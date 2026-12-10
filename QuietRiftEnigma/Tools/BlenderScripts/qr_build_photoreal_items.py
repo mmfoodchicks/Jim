@@ -1638,11 +1638,7 @@ B.update({
     "KIT_MILITIA_BASIC": militia_kit,
     "LDR_DOCTRINE_SEAL": seal_stamp,
     "LDR_PROOF_TOKEN": token,
-    "MAT_GLASS_TUBE": glass_tube,
-    "MAT_POLYMER_SHEET": polymer_sheet,
-    "MAT_RAW_HIDE": raw_hide,
-    "MAT_SILICA_SAND": lambda: grain_sack("SM_MAT_SILICA_SAND", "hessian", HAND, h=0.2, sand=True),
-    "MAT_SINEW_STRAND": sinew_bundle,
+    # every MAT_* raw material (SM_MAT_*) is built by qr_build_photoreal_materials.py
     "TEC_DATA_CORE": data_core,
     # a snapped-off corner of a scanned mainboard (memory chips + caps)
     "TEC_INTEL_FRAGMENT": lambda: scan_item("SM_TEC_INTEL_FRAGMENT", "circuit_board", kind="tech",

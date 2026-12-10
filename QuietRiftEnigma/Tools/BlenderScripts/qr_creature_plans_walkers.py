@@ -63,6 +63,7 @@ R = None   # qr_rift_materials, bound in register()
 _CUR = [""]       # species id of the plan being built (for hooks)
 SOFT = "_soft"   # dummy group: pre-weighted parts (the armature ignores it)
 EDGE_ATTR = "qr_edge"
+_DEBUG = bool(__import__("os").environ.get("QR_C4_DEBUG"))
 
 
 def _V(*a):
@@ -203,6 +204,44 @@ def _tile(name, rx, ry, thick, mat, rnd, sides=7, irregular=0.18, bend=0.0, dome
     if bend > 0:
         for v in bm.verts:
             v.co.z -= (v.co.x ** 2 + v.co.y ** 2) / (2.0 * bend)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    o = P.mesh_object(name, bm)
+    P.shade_smooth_auto(o, 40)
+    P.assign(o, mat)
+    return o
+
+
+def _band(name, x0, hl, ry, rz, zc, t_max, thick, lap, mat, nt=18):
+    """Transverse armour band: an elliptic arch (semi-axes ry, rz about
+    height zc, from -t_max to +t_max rad off the top) swept from x0 - hl
+    to x0 + hl, rear rim raised by `lap` * length (shingle overlap),
+    shell `thick` thick with a rolled rear lip."""
+    bm = bmesh.new()
+    xs = (x0 + hl, x0 + hl * 0.3, x0 - hl * 0.4, x0 - hl)
+    outer, inner = [], []
+    for i, x in enumerate(xs):
+        u = (x0 + hl - x) / (2 * hl)                 # 0 front -> 1 rear
+        g = 1.0 + 0.06 * u + lap * u * u * 0.5       # rear rim stands proud
+        ro, ri = [], []
+        for j in range(nt + 1):
+            t = -t_max + 2 * t_max * j / nt
+            y, z = ry * g * math.sin(t), rz * g * math.cos(t)
+            nrm = Vector((0.0, math.sin(t) / ry, math.cos(t) / rz)).normalized()
+            p0 = Vector((x, y, zc + z))
+            ro.append(bm.verts.new(p0))
+            ri.append(bm.verts.new(p0 - nrm * thick * (1.6 if i == len(xs) - 1 else 1.0)))
+        outer.append(ro)
+        inner.append(ri)
+    for i in range(len(xs) - 1):
+        for j in range(nt):
+            bm.faces.new((outer[i][j], outer[i + 1][j], outer[i + 1][j + 1], outer[i][j + 1]))
+            bm.faces.new((inner[i][j + 1], inner[i + 1][j + 1], inner[i + 1][j], inner[i][j]))
+    for i in (0, len(xs) - 1):
+        for j in range(nt):
+            bm.faces.new((outer[i][j], outer[i][j + 1], inner[i][j + 1], inner[i][j]))
+    for j in (0, nt):
+        for i in range(len(xs) - 1):
+            bm.faces.new((outer[i][j], inner[i][j], inner[i + 1][j], outer[i + 1][j]))
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     o = P.mesh_object(name, bm)
     P.shade_smooth_auto(o, 40)
@@ -426,13 +465,60 @@ def _foot(B, K, lg, kind, mat=None, scale=1.0):
             B.part(nail, c)
 
 
-def _face(B, K, hb, spec, face_mat, slit_mat):
+def _shell_plate(name, bvh, center, normal, a, b, thick, mat, rings=6, segs=24):
+    """Plate grown ON the skin: an elliptical patch (semi-axes a along
+    the up hint, b sideways) projected onto the probe surface along
+    -normal, thickest in the middle, feathered to a thin rim, its
+    underside sunk a little into the skin -- an integrated shield, not a
+    lens stuck on."""
+    n = Vector(normal).normalized()
+    F = _frame(n, (0, 0, 1), center)
+    bm = bmesh.new()
+    top, bot = [], []
+    for i in range(rings + 1):
+        t = i / rings
+        rt, rb = [], []
+        for j in range(1 if i == 0 else segs):
+            ang = math.tau * j / segs
+            q = F @ Vector((a * t * math.cos(ang), b * t * math.sin(ang), 0.0))
+            hit, hn = _ray(bvh, q + n * 0.3, -n, 0.8)
+            if hit is None:
+                hit, hn = q, n
+            h = thick * (1.0 - 0.75 * t ** 4)
+            rt.append(bm.verts.new(hit + hn * h))
+            rb.append(bm.verts.new(hit - hn * 0.004))
+        top.append(rt)
+        bot.append(rb)
+    for lay, flip in ((top, False), (bot, True)):
+        for j in range(segs):
+            f = (lay[0][0], lay[1][j], lay[1][(j + 1) % segs])
+            bm.faces.new(f[::-1] if flip else f)
+        for i in range(1, rings):
+            for j in range(segs):
+                k = (j + 1) % segs
+                f = (lay[i][j], lay[i + 1][j], lay[i + 1][k], lay[i][k])
+                bm.faces.new(f[::-1] if flip else f)
+    for j in range(segs):
+        k = (j + 1) % segs
+        bm.faces.new((top[rings][j], bot[rings][j], bot[rings][k], top[rings][k]))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    o = P.mesh_object(name, bm)
+    P.shade_smooth_auto(o, 50)
+    P.assign(o, mat)
+    return o
+
+
+def _face(B, K, hb, spec, face_mat, slit_mat, conform=None):
     """Flat sensor plate + lateral slit nostrils + a mouth slit, rigid on
     the head bone. spec: plate=(offset, normal, a, b, depth),
-    nostrils=(offset, len, half-gap) or None, mouth=(offset, half-width)."""
+    nostrils=(offset, len, half-gap) or None, mouth=(offset, half-width).
+    `conform` (a probe BVH) grows the plate on the skin instead."""
     off, nrm, a, b, dp = spec["plate"]
-    pl = _plate("faceplate", a, b, dp, face_mat)
-    _place(pl, _frame(nrm, (0, 0, 1), hb + Vector(off)))
+    if conform is not None:
+        pl = _shell_plate("faceplate", conform, hb + Vector(off), nrm, a, b, dp, face_mat)
+    else:
+        pl = _plate("faceplate", a, b, dp, face_mat)
+        _place(pl, _frame(nrm, (0, 0, 1), hb + Vector(off)))
     B.part(pl, "head")
     ns = spec.get("nostrils")
     if ns:
@@ -585,6 +671,99 @@ def _tip_glow(m, tip, direction, length, rgb, strength=3.0):
     return m
 
 
+def _root_glow(sid, rgb, strength=3.0):
+    """Glowing root tissue (spike sockets): dark, slightly wet flesh whose
+    emission (glow colour from DESIGN) is masked brightest at the inner
+    collar. Emission Strength stays unlinked (the bake's e_ref)."""
+    k = ("c4_rootglow", sid)
+    if k in R._M:
+        return R._M[k]
+    m, nt, b, tc = R._new("RootGlow_" + sid)
+    n = R._noise(nt, tc, 40.0, 3.0)
+    nt.links.new(R._ramp(nt, n.outputs["Fac"], [(0.3, R.lin((0.09, 0.035, 0.025))), (0.7, R.lin((0.16, 0.06, 0.035)))]),
+                 b.inputs["Base Color"])
+    b.inputs["Roughness"].default_value = 0.32
+    em = R._ramp(nt, n.outputs["Fac"], [(0.25, tuple(c * 0.6 for c in R.lin(rgb))), (0.75, R.lin(rgb))])
+    nt.links.new(em, b.inputs["Emission Color"])
+    b.inputs["Emission Strength"].default_value = strength
+    R.glaze(m, R.S1)
+    R._M[k] = m
+    return m
+
+
+def _mud_cake(sid, z_lo, z_hi, mud=(0.3, 0.25, 0.18), dry=(0.4, 0.34, 0.25)):
+    """Wet, mud-caked hide (MireOx cue): the species' wet skin keeps its
+    gloss up top; legs and belly are caked in drying wetland mud --
+    matte, paler where dry, cracked -- with splash spatter above the
+    line. Edits Skin_<sid> so it bakes into BC / ORM / N."""
+    m = bpy.data.materials.get("Skin_" + sid)
+    if m is None:
+        return
+    nt = m.node_tree
+    b = R._principled(m)
+    tc = nt.nodes.new("ShaderNodeTexCoord")
+    sep = nt.nodes.new("ShaderNodeSeparateXYZ")
+    nt.links.new(tc.outputs["Object"], sep.inputs[0])
+    n = R._noise(nt, tc, 2.2, 5.0, 0.6)
+    zz = R._math(nt, 'ADD', sep.outputs["Z"], R._math(nt, 'MULTIPLY', R._math(nt, 'SUBTRACT', n.outputs["Fac"], 0.5),
+                                                       (z_hi - z_lo) * 0.9))
+    line = R._mr(nt, zz, z_hi, z_lo, 0.0, 1.0, smooth=True)            # 1 low on the body
+    sp = R._noise(nt, tc, 14.0, 3.0, 0.7)
+    spat = R._mr(nt, sp.outputs["Fac"], 0.6, 0.68, 0.0, 1.0)              # splash flecks
+    spat = R._math(nt, 'MULTIPLY', spat, R._mr(nt, sep.outputs["Z"], z_hi + 0.5, z_hi, 0.0, 1.0))
+    mask = R._math(nt, 'MAXIMUM', line, spat)
+    # dry/wet mud colour and cracks (Voronoi edges)
+    vo = nt.nodes.new("ShaderNodeTexVoronoi")
+    vo.feature = 'DISTANCE_TO_EDGE'
+    vo.inputs["Scale"].default_value = 11.0
+    nt.links.new(tc.outputs["Object"], vo.inputs["Vector"])
+    crack = R._mr(nt, vo.outputs["Distance"], 0.0, 0.035, 1.0, 0.0)
+    dryf = R._mr(nt, n.outputs["Fac"], 0.42, 0.6, 0.0, 1.0)
+    mcol = R._mix_rgb(nt, dryf, R.lin(mud), R.lin(dry))
+    mcol = R._mix_rgb(nt, R._math(nt, 'MULTIPLY', crack, 0.65), mcol, R.lin(tuple(c * 0.45 for c in mud)))
+    nt.links.new(R._mix_rgb(nt, mask, R._color_socket(nt, b), mcol), b.inputs["Base Color"])
+    nt.links.new(R._mix_f(nt, mask, R._rough_socket(nt, b), R._mix_f(nt, dryf, 0.62, 0.9)), b.inputs["Roughness"])
+    cw = b.inputs["Coat Weight"]
+    cw_src = cw.links[0].from_socket if cw.is_linked else cw.default_value
+    nt.links.new(R._mix_f(nt, mask, cw_src, R._math(nt, 'MULTIPLY', R._math(nt, 'SUBTRACT', 1.0, dryf), 0.25)),
+                 cw)
+    R._chain_normal(nt, b, R._math(nt, 'MULTIPLY', mask, R._math(nt, 'SUBTRACT', 1.0, crack)), 0.35, distance=0.004)
+
+
+def _glide_membrane(sid, root=(0.0, 1.0)):
+    """Pale Rafter patagium: thin translucent-looking grey-pearl sheet
+    (darker than the body: you see the cave through it) carrying
+    branching pale light-pipe veins that run from the flank out to the
+    trailing edge (stretched ridge noise along Z), thin pale rim."""
+    k = ("c4_glide", sid)
+    if k in R._M:
+        return R._M[k]
+    m, nt, b, tc = R._new("Glide_" + sid)
+    n = R._noise(nt, tc, 9.0, 3.0)
+    base = R._ramp(nt, n.outputs["Fac"], [(0.3, R.lin((0.36, 0.37, 0.37))), (0.75, R.lin((0.5, 0.5, 0.49)))])
+    # light-pipe veins fan out from the shoulder like wing fingers: bands
+    # of the angle about the membrane's root, wobbled by noise
+    sep = nt.nodes.new("ShaderNodeSeparateXYZ")
+    nt.links.new(tc.outputs["Object"], sep.inputs[0])
+    ang = R._math(nt, 'ARCTAN2', R._math(nt, 'SUBTRACT', sep.outputs["Z"], root[1]),
+                  R._math(nt, 'SUBTRACT', sep.outputs["X"], root[0]))
+    wob = R._math(nt, 'MULTIPLY', R._math(nt, 'SUBTRACT', n.outputs["Fac"], 0.5), 0.09)
+    wave = R._math(nt, 'COSINE', R._math(nt, 'MULTIPLY', R._math(nt, 'ADD', ang, wob), 30.0))
+    vein = R._mr(nt, wave, 0.8, 0.97, 0.0, 1.0, smooth=True)
+    col = R._mix_rgb(nt, R._math(nt, 'MULTIPLY', vein, 0.85), base, R.lin((0.93, 0.93, 0.9)))
+    nt.links.new(col, b.inputs["Base Color"])
+    nt.links.new(R._mix_f(nt, vein, 0.38, 0.25), b.inputs["Roughness"])
+    R._chain_normal(nt, b, vein, 0.3, distance=0.0015)
+    R.glaze(m, (0.45, 0.12))
+    R.thin_edges(m, (0.86, 0.86, 0.83), amount=0.6)
+    R._M[k] = m
+    return m
+
+
+def hook_mireox(B, info, p, f, mats, K):
+    _mud_cake(info["sid"], 0.55 * p["H"] / 1.9, 0.95 * p["H"] / 1.9)
+
+
 # ─── Animation ───────────────────────────────────────────────────────
 
 def _gait(arm, info, p, K, name, cycle, run):
@@ -664,19 +843,25 @@ def _death(arm, info, p, K):
         K._k(arm, "pelvis", fr, rot=pel[fr][0], loc=(0, 0, pel[fr][1]))
         K._k(arm, "spine_01", fr, rot=(0, 0.06 * s, -0.03 * s))
         K._k(arm, "spine_02", fr, rot=(-0.04 * s, 0.04 * s, 0))
-        K._k(arm, "neck", fr, rot=(-info.get("neck_drop", 0.35) * s, 0, -info.get("neck_side", 0.3) * s))
-        K._k(arm, "head", fr, rot=(-0.3 * s, 0, -0.2 * s))
+        K._k(arm, "neck", fr, rot=(-info.get("neck_drop", 0.35) * s, info.get("neck_twist", 0.0) * s,
+                                   -info.get("neck_side", 0.3) * s))
+        K._k(arm, "head", fr, rot=(-info.get("head_drop", 0.3) * s, info.get("head_twist", 0.0) * s, -0.2 * s))
         K._k(arm, "jaw", fr, rot=(-0.25 * s, 0, 0))
         for lg in info["legs"]:
             a, b, c = lg["names"]
             sd = 1.0 if lg["side"] >= 0 else -1.0
-            if lg["splay"] and roll < 0.6:
+            if info.get("flip_death"):     # on its back, legs curled in over the belly
+                K._k(arm, a, fr, rot=(0, 0, -sd * 0.3 * s))
+                K._k(arm, b, fr, rot=(0, 0, -sd * 0.95 * s))
+                K._k(arm, c, fr, rot=(0, 0, -sd * 0.75 * s))
+            elif lg["splay"] and roll < 0.6:
                 sl = info.get("splay_lift", 0.6)
                 K._k(arm, a, fr, rot=(0, 0, sd * sl * s))
                 K._k(arm, b, fr, rot=(0, 0, -sd * 0.35 * s))
                 K._k(arm, c, fr, rot=(0, 0, -sd * 0.25 * s))
             elif lg["splay"]:
-                K._k(arm, a, fr, rot=(0, 0, info.get("splay_fold", 0.45) * s))
+                fold = info.get("splay_fold", 0.45) if sd > 0 else lift_dn + 0.55
+                K._k(arm, a, fr, rot=(0, 0, fold * s))
                 K._k(arm, b, fr, rot=(0, 0, -sd * 0.5 * s))
                 K._k(arm, c, fr, rot=(0, 0, -sd * 0.3 * s))
             else:
@@ -743,21 +928,157 @@ def _ground_pass(arm, info, K, pel):
     scn.frame_set(keep)
 
 
+def _skin_of(arm):
+    """The skinned body mesh (the object whose Armature modifier drives
+    from `arm`); core attaches it before animate() in both the export
+    and the preview path."""
+    for o in bpy.data.objects:
+        if o.type == 'MESH' and any(m.type == 'ARMATURE' and m.object == arm for m in o.modifiers):
+            return o
+    return None
+
+
+def _leg_verts(obj, info, bones=None):
+    """Indices of the vertices whose strongest real bone is a leg bone
+    (or one of `bones`)."""
+    import numpy as np
+    legs = set(bones) if bones else {n for lg in info["legs"] for n in lg["names"]}
+    names = [g.name for g in obj.vertex_groups]
+    keep = []
+    for v in obj.data.vertices:
+        best, bw = None, 0.0
+        for g in v.groups:
+            n = names[g.group]
+            if n != SOFT and g.weight > bw:
+                best, bw = n, g.weight
+        if best in legs:
+            keep.append(v.index)
+    return np.array(keep, dtype=np.int64)
+
+
+def _zmin(obj, idx=None):
+    import numpy as np
+    dg = bpy.context.evaluated_depsgraph_get()
+    eo = obj.evaluated_get(dg)
+    me = eo.to_mesh()
+    co = np.empty(len(me.vertices) * 3)
+    me.vertices.foreach_get("co", co)
+    eo.to_mesh_clear()
+    co = co.reshape(-1, 3)
+    if idx is not None and len(idx):
+        co = co[idx]
+    m = np.array(obj.matrix_world)
+    return float((co @ m[2, :3] + m[2, 3]).min())
+
+
+def _floor_pass(arm, K, act, frames, obj, idx, mode, hold_from=None):
+    """Re-key the pelvis height per key frame from the EVALUATED skin:
+    'contact' puts the lowest vertex exactly on z = 0 (walk: a stance
+    foot always carries the body; death from `hold_from` on: the carcass
+    rests on the ground), 'raise' only lifts out of the ground (run has
+    flight phases; idle; the start of the death fall)."""
+    a = bpy.data.actions.get(act)
+    if a is None or obj is None:
+        return
+    arm.animation_data.action = a
+    pb = arm.pose.bones["pelvis"]
+    scn = bpy.context.scene
+    keep = scn.frame_current
+    for fr in frames:
+        for b in arm.pose.bones:   # unkeyed channels read as bind pose, as in UE
+            b.rotation_euler = (0, 0, 0)
+            b.location = (0, 0, 0)
+        scn.frame_set(fr)
+        z = _zmin(obj, idx)
+        contact = mode == "contact" or (hold_from is not None and fr >= hold_from)
+        lift = -z if contact else max(0.0, -z)
+        if _DEBUG and act == "A_Death" and fr in (28, 41):
+            print(f"[c4 floor] {act}@{fr}: lift {lift:+.3f}")
+        if abs(lift) > 2e-4:
+            loc = Vector(pb.location)
+            loc.z += lift
+            rot = tuple(pb.rotation_euler) if act != "A_Idle" else None
+            K._k(arm, "pelvis", fr, rot=rot, loc=tuple(loc))
+    scn.frame_set(keep)
+
+
+def _tune_death(arm, info, p, K, obj):
+    """Pick the neck slump / twist and the down-side leg lift that let
+    the rolled carcass rest its FLANK on the ground (not propped up on
+    the head, antlers or a leg): a small grid over the death knobs,
+    scored on the final pose by how far the torso hangs above the
+    lowest point of the evaluated skin."""
+    torso = _leg_verts(obj, info, ("pelvis", "spine_01", "spine_02"))
+    if not len(torso):
+        return
+    scn = bpy.context.scene
+    base = {k: info.get(k) for k in ("neck_side", "neck_twist", "leg_lift", "head_twist")}
+    ns0 = info.get("neck_side", 0.3)
+    best = None
+    for ns in (ns0, ns0 - 0.4, ns0 + 0.4, -0.5, 0.8):
+        for tw in (0.0, -0.6, 0.6):
+            for ll in (0.12, 0.45):
+                info.update(neck_side=ns, neck_twist=tw, head_twist=tw * 0.5, leg_lift=ll)
+                old = bpy.data.actions.get("A_Death")
+                if old is not None:
+                    bpy.data.actions.remove(old)
+                _death(arm, info, p, K)
+                for b in arm.pose.bones:
+                    b.rotation_euler = (0, 0, 0)
+                    b.location = (0, 0, 0)
+                scn.frame_set(41)
+                gap = _zmin(obj, torso) - _zmin(obj)
+                score = gap + 0.02 * (abs(ns - ns0) + abs(tw) + (ll - 0.12))   # prefer the authored knobs on ties
+                if best is None or score < best[0]:
+                    best = (score, ns, tw, ll, gap)
+    old = bpy.data.actions.get("A_Death")
+    if old is not None:
+        bpy.data.actions.remove(old)
+    for k, v in base.items():
+        if v is None:
+            info.pop(k, None)
+        else:
+            info[k] = v
+    _, ns, tw, ll, gap = best
+    info.update(neck_side=ns, neck_twist=tw, head_twist=tw * 0.5, leg_lift=ll)
+    if _DEBUG:
+        print(f"[c4 death] {info.get('sid')}: neck_side {ns:+.2f} twist {tw:+.2f} leg_lift {ll:.2f} "
+              f"torso gap {gap:.3f}")
+
+
 def _animate(arm, info, p, K):
     g = p.get("gait", 1.0)
     K.anim_idle_walker(arm, info, p)
     extra = info.get("extra_anim")
     if extra:
         extra(arm, info, p, K, "A_Idle", 97)
+    cycles = {}
     for name, cyc, run in (("A_Walk", max(16, int(round(36 / g))), False),
                            ("A_Run", max(10, int(round(20 / g))), True)):
         _gait(arm, info, p, K, name, cyc, run)
+        cycles[name] = cyc
         if extra:
             extra(arm, info, p, K, name, cyc + 1)
+    obj = _skin_of(arm)
+    if obj is not None and not info.get("no_death_search"):
+        _tune_death(arm, info, p, K, obj)
     pel = _death(arm, info, p, K)
     if extra:
         extra(arm, info, p, K, "A_Death", 41)
-    _ground_pass(arm, info, K, pel)
+    if obj is None:
+        _ground_pass(arm, info, K, pel)
+    else:
+        legs = _leg_verts(obj, info)
+        _floor_pass(arm, K, "A_Idle", range(1, 98, 2), obj, legs, "raise")
+        _floor_pass(arm, K, "A_Walk", range(1, cycles["A_Walk"] + 2), obj, legs, "contact")
+        _floor_pass(arm, K, "A_Run", range(1, cycles["A_Run"] + 2), obj, legs, "raise")
+        _floor_pass(arm, K, "A_Death", [fr for fr, _ in _DKEYS], obj, None, "raise", hold_from=28)
+        if _DEBUG:
+            bpy.context.scene.frame_set(41)
+            print(f"[c4 floor] torso clearance at rest {_zmin(obj, _leg_verts(obj, info, ('pelvis', 'spine_01', 'spine_02'))):.3f}")
+    for b in arm.pose.bones:
+        b.rotation_euler = (0, 0, 0)
+        b.location = (0, 0, 0)
 
 
 def _info(B, body_z, rz, ry, legs, hb, hn, rh, **kw):
@@ -806,10 +1127,10 @@ def plan_courser(sid, p, f, mats, K):
     hn = hb + Vector((0.38, 0, -0.06 + tilt * 0.3))
     B.bone("head", hb, hn, "neck", 0.11, 0.07)
     face = R.opal(sid + "_Face", (0.87, 0.85, 0.79), rough=0.28, coat=R.S2_HI, edge=0.45)
-    _face(B, K, hb, dict(plate=((0.318, 0, -0.035 + tilt * 0.25), (1, 0, -0.32 + tilt), 0.122, 0.096, 0.024),
-                         nostrils=((0.24, 0, 0.03), 0.05, 0.085),
-                         mouth=((0.27, 0, -0.118 + tilt * 0.25), 0.06)), face, mats["slit"])
     bvh = _probe(B)
+    _face(B, K, hb, dict(plate=((0.3, 0, -0.03 + tilt * 0.25), (1, 0, -0.28 + tilt), 0.13, 0.1, 0.014),
+                         nostrils=((0.2, 0, 0.055), 0.05, 0.08),
+                         mouth=((0.27, 0, -0.118 + tilt * 0.25), 0.06)), face, mats["slit"], conform=bvh)
     nail = R.opal(sid + "_Nail", (0.2, 0.18, 0.16), rough=0.45, coat=R.S1, edge=0.2, sparkle_m=0.0)
     legs = []
     # spring forelegs: long, slender, J-curved blade feet
@@ -994,21 +1315,20 @@ def plan_ironstag(sid, p, f, mats, K):
     # tines -- "antler-like ferric blade growths", knife sections not tines
     for sd in (1, -1):
         b0 = hb + Vector((0.0, sd * 0.07, 0.1))
-        main = [b0, b0 + Vector((-0.1, sd * 0.16, 0.3)), b0 + Vector((-0.28, sd * 0.32, 0.6)),
-                b0 + Vector((-0.42, sd * 0.44, 0.84)), b0 + Vector((-0.44, sd * 0.5, 1.04))]
+        main = [b0, b0 + Vector((-0.1, sd * 0.2, 0.28)), b0 + Vector((-0.28, sd * 0.42, 0.55)),
+                b0 + Vector((-0.44, sd * 0.58, 0.78)), b0 + Vector((-0.5, sd * 0.66, 0.96))]
         wd = [Vector((1, -sd * 0.1, 0.25)), Vector((1, -sd * 0.25, 0.3)), Vector((1, -sd * 0.3, 0.2)),
               Vector((1, -sd * 0.3, 0.05)), Vector((1, -sd * 0.2, -0.1))]
-        B.part(_ribbon_blade("antler", main, [0.045, 0.085, 0.1, 0.08, 0.04], wd,
-                             [0.034, 0.028, 0.022, 0.016, 0.01], blade), "head")
-        for k, (t, ln, up, fw) in enumerate(((0.22, 0.26, 0.55, 1.0), (0.5, 0.36, 0.8, 0.9),
-                                             (0.76, 0.3, 1.0, 0.6))):
+        B.part(_ribbon_blade("antler", main, [0.06, 0.15, 0.2, 0.17, 0.07], wd,
+                             [0.036, 0.03, 0.024, 0.017, 0.01], blade), "head")
+        for k, (t, ln, up, fw) in enumerate(((0.3, 0.24, 0.45, 1.0), (0.66, 0.3, 0.8, 0.8))):
             seg = min(int(t * 4), 3)
             u = t * 4 - seg
             a_ = main[seg].lerp(main[seg + 1], u)
             d = Vector((fw, sd * 0.1, up)).normalized()
             tine = [a_ - d * 0.02, a_ + d * ln * 0.5 + Vector((0.0, 0, 0.015)), a_ + d * ln]
             tw = [d.cross(Vector((0, 1, 0))).normalized()] * 3
-            B.part(_ribbon_blade("tine", tine, [0.05, 0.04, 0.018], tw, [0.018, 0.013, 0.008], blade), "head")
+            B.part(_ribbon_blade("tine", tine, [0.08, 0.06, 0.022], tw, [0.018, 0.013, 0.008], blade), "head")
     # rigid spark-catching chest plate (magnetite, rust rims)
     plate_m = R.magnetite(sid + "_Chest", (0.4, 0.4, 0.42), rough=0.38)
     R.rust_edges(plate_m, amount=0.7)
@@ -1109,7 +1429,7 @@ def plan_ridgeback(sid, p, f, mats, K):
         _foot(B, K, lg, "column", nail)
     _tail(B, [V(-0.9, 0, 1.05), V(-1.1, 0, 0.98), V(-1.25, 0, 0.88), V(-1.35, 0, 0.76)], [0.1, 0.07, 0.045, 0.02])
     # frosted opal ridge plates (S2: satin, milky thin edges)
-    plate = R.opal(sid + "_Ridge", (0.86, 0.84, 0.78), rough=0.36, coat=R.S2, edge=0.55, milk=(0.95, 0.94, 0.9))
+    plate = R.opal(sid + "_Ridge", (0.74, 0.75, 0.72), rough=0.3, coat=R.S2, edge=0.7, milk=(0.95, 0.95, 0.92))
     rnd = random.Random(sid)
     n = 11
     for i in range(n):
@@ -1127,7 +1447,7 @@ def plan_ridgeback(sid, p, f, mats, K):
                    (-c * 0.4, 0.72 * h), (-c * 0.5, -0.04)]
 
         def th(xx, zz, h=h):
-            return max(0.005, 0.024 * (1.0 - min(1.0, max(zz, 0.0) / h)) ** 0.8 + 0.004)
+            return max(0.008, 0.045 * (1.0 - min(1.0, max(zz, 0.0) / h)) ** 0.7 + 0.006)
         m = Matrix.Translation(loc - Vector((0, 0, 0.025))) @ Matrix.Rotation(-sd * (0.12 + lean), 4, 'X') \
             @ Matrix.Rotation(rnd.uniform(-0.08, 0.08), 4, 'Z')
         B.part(_slab_plate(outline, th, plate, m), _sbone(x, -0.15 * sx, 0.25 * sx))
@@ -1231,16 +1551,16 @@ def plan_ashback(sid, p, f, mats, K):
         K.horn(B, "jaw", [b0, b0 + Vector((0.08, sd * 0.03, 0.0)), b0 + Vector((0.16, sd * 0.06, 0.05)),
                           b0 + Vector((0.2, sd * 0.07, 0.13))], 0.024, tusk)
     bvh = _probe(B)
-    crust = R.ceramic_plate(sid + "_Crust", (0.43, 0.41, 0.39), grime=(0.12, 0.11, 0.1), rough=0.62, coat=(0.2, 0.3))
+    crust = R.ceramic_plate(sid + "_Crust", (0.47, 0.46, 0.44), grime=(0.1, 0.095, 0.09), rough=0.66, coat=(0.2, 0.3))
     rnd = random.Random(sid)
-    rows = [0.36, 0.22, 0.08, -0.06, -0.2, -0.34, -0.46]
+    rows = [0.4, 0.29, 0.18, 0.07, -0.04, -0.15, -0.26, -0.37, -0.47]
     for i, x0 in enumerate(rows):
         x = x0 * sx
         zc = (0.7 + 0.08 * max(0.0, x0)) * sz
-        angs = (-58, -20, 20, 58) if i % 2 == 0 else (-40, 0, 40)
+        angs = (-72, -43, -14, 14, 43, 72) if i % 2 == 0 else (-58, -29, 0, 29, 58)
         for a, loc, nrm in _radial_hits(bvh, Vector((x, 0, zc - 0.05)), angs):
-            t = _tile("crust", 0.085 * sx * rnd.uniform(0.85, 1.15), 0.075 * rnd.uniform(0.85, 1.15),
-                      0.022, crust, rnd, sides=rnd.choice((5, 6, 7)), irregular=0.22, bend=0.35)
+            t = _tile("crust", 0.075 * sx * rnd.uniform(0.85, 1.15), 0.07 * rnd.uniform(0.85, 1.15),
+                      0.03, crust, rnd, sides=rnd.choice((5, 6, 7)), irregular=0.25, bend=0.3)
             _place(t, _frame(nrm, (1, 0, 0), loc - nrm * 0.006))
             B.part(t, _sbone(x, -0.1 * sx, 0.15 * sx))
     nail = R.opal(sid + "_Nail", (0.2, 0.19, 0.18), rough=0.45, coat=R.S1, edge=0.2, sparkle_m=0.0)
@@ -1280,9 +1600,9 @@ def plan_hookjaw(sid, p, f, mats, K):
     jb = hb + Vector((0.18, 0, -0.05))
     B.bone("jaw", jb, hb + Vector((0.42, 0, -0.05)), "head", 0.05)
     for sd in (1, -1):
-        b0 = hb + Vector((0.24, sd * 0.06, -0.035))
-        K.horn(B, "jaw", [b0, b0 + Vector((0.09, sd * 0.06, -0.01)), b0 + Vector((0.19, sd * 0.05, 0.0)),
-                          b0 + Vector((0.25, -sd * 0.0, 0.01)), b0 + Vector((0.27, -sd * 0.05, 0.02))], 0.024, jaw_m)
+        b0 = hb + Vector((0.2, sd * 0.06, -0.04))
+        K.horn(B, "jaw", [b0, b0 + Vector((0.1, sd * 0.13, -0.02)), b0 + Vector((0.24, sd * 0.16, -0.01)),
+                          b0 + Vector((0.36, sd * 0.1, 0.0)), b0 + Vector((0.4, -sd * 0.02, 0.02))], 0.034, jaw_m)
     bvh = _probe(B)
     nail = R.opal(sid + "_Nail", (0.14, 0.1, 0.09), rough=0.45, coat=R.S1, edge=0.2, sparkle_m=0.0)
     legs = []
@@ -1364,13 +1684,13 @@ def plan_mireox(sid, p, f, mats, K):
                          nostrils=((0.34, 0, 0.0), 0.08, 0.22), mouth=None), face, mats["slit"])
     horn = R.ceramic_plate(sid + "_Horn", (0.64, 0.6, 0.52), coat=R.S2)
     B.part(K._blob(hb + Vector((0.42, 0, -0.27)), (0.07, 0.2, 0.04), horn), "head")           # scraper lip
-    shield = _dish("brow", 0.2, 0.3, 0.07, 0.03, horn)
-    _place(shield, _frame((0.55, 0, 0.83), (0, 0, 1), hb + Vector((0.2, 0, 0.13))))
+    shield = _dish("brow", 0.22, 0.34, 0.08, 0.035, horn)
+    _place(shield, _frame((0.55, 0, 0.83), (0, 0, 1), hb + Vector((0.2, 0, 0.14))))
     B.part(shield, "head")
     for sd in (1, -1):
-        b0 = hb + Vector((0.16, sd * 0.24, 0.14))
-        K.horn(B, "head", [b0, b0 + Vector((-0.05, sd * 0.28, 0.02)), b0 + Vector((0.04, sd * 0.52, 0.1)),
-                           b0 + Vector((0.22, sd * 0.62, 0.24))], 0.075, horn)
+        b0 = hb + Vector((0.14, sd * 0.26, 0.16))
+        K.horn(B, "head", [b0, b0 + Vector((-0.04, sd * 0.3, -0.02)), b0 + Vector((-0.06, sd * 0.6, 0.06)),
+                           b0 + Vector((0.02, sd * 0.78, 0.3)), b0 + Vector((0.14, sd * 0.76, 0.5))], 0.1, horn)
     bvh = _probe(B)
     nail = R.ceramic_plate(sid + "_Nail", (0.3, 0.26, 0.2), coat=(0.25, 0.25))
     legs = []
@@ -1407,8 +1727,8 @@ def plan_ironmantle(sid, p, f, mats, K):
     face = R.ceramic_plate(sid + "_Face", (0.2, 0.19, 0.19), coat=(0.15, 0.3))
     _face(B, K, hb, dict(plate=((0.095, 0, -0.012), (1, 0, -0.2), 0.035, 0.06, 0.008), nostrils=None, mouth=None),
           face, mats["slit"])
-    iron = R.magnetite(sid + "_Mantle", (0.42, 0.42, 0.44), rough=0.36)
-    R.rust_edges(iron, amount=0.8)
+    iron = R.magnetite(sid + "_Mantle", (0.44, 0.44, 0.46), rough=0.32)
+    R.rust_edges(iron, amount=0.4, rgb=(0.3, 0.16, 0.08))
     jb = hb + Vector((0.06, 0, -0.03))
     B.bone("jaw", jb, hb + Vector((0.16, 0, -0.03)), "head", 0.03)
     for sd in (1, -1):
@@ -1416,27 +1736,29 @@ def plan_ironmantle(sid, p, f, mats, K):
         K.horn(B, "jaw", [b0, b0 + Vector((0.04, sd * 0.03, 0.0)), b0 + Vector((0.08, sd * 0.01, 0.005)),
                           b0 + Vector((0.095, -sd * 0.02, 0.008))], 0.012, iron)
     bvh = _probe(B)
-    plates = [(0.17, 0.1, 0.27, 0.075), (0.03, 0.085, 0.3, 0.085), (-0.1, 0.085, 0.31, 0.09),
-              (-0.23, 0.085, 0.29, 0.085), (-0.35, 0.075, 0.24, 0.07)]
-    for i, (x0, a, b_, dp) in enumerate(plates):
+    # transverse mantle bands (chiton / pill-bug plates): arched across
+    # the body and down over the leg roots, flat fore-aft, each rear rim
+    # lifted to lap over the next plate like shingles
+    zmid = 0.27 * sz
+    for i, (x0, hl) in enumerate(((0.21, 0.085), (0.09, 0.08), (-0.03, 0.08), (-0.15, 0.08), (-0.27, 0.08),
+                                  (-0.38, 0.065))):
         x = x0 * sx
-        loc, nrm = _down(bvh, x, 0.0)
-        if loc is None:
+        top, _n = _down(bvh, x, 0.0)
+        side, _n2 = _toward(bvh, Vector((x, 3.0, zmid)), Vector((x, 0.0, zmid)))
+        if top is None or side is None:
             continue
-        sh = _dish("mantle", a * sx, b_, dp, 0.012, iron, segs=24, rings=5)
-        nz = Vector((0.16, 0, 1)).normalized()
-        _place(sh, _frame(nz, (1, 0, 0), Vector((x, 0, loc.z - dp * 0.62 + 0.012 * i))))
-        B.part(sh, _sbone(x, -0.05 * sx, 0.12 * sx))
+        ry, rz = side.y + 0.06, top.z - zmid + 0.012
+        B.part(_band("mantle", x, hl * sx, ry, rz, zmid, 1.5, 0.012, 0.22, iron), _sbone(x, -0.05 * sx, 0.12 * sx))
     leg_m = R.opal(sid + "_Leg", (0.16, 0.15, 0.15), rough=0.42, coat=R.S1, edge=0.2, sparkle_m=0.0)
     legs = []
-    for i, (hx, kx, ax) in enumerate(((0.14, 0.24, 0.3), (0.0, 0.02, 0.0), (-0.13, -0.22, -0.32))):
-        legs += _pair(B, 2 * i, [V(hx, 0.12, 0.22), V(kx, 0.31, 0.3), V(ax, 0.43, 0.07), V(ax * 1.05, 0.46, 0.0)],
-                      (0.03, 0.023, 0.016, 0.012), "spine_02" if i == 0 else ("spine_01" if i == 1 else "pelvis"),
+    for i, (hx, kx, ax) in enumerate(((0.14, 0.22, 0.27), (0.0, 0.01, 0.0), (-0.13, -0.2, -0.28))):
+        legs += _pair(B, 2 * i, [V(hx, 0.12, 0.2), V(kx, 0.27, 0.27), V(ax, 0.34, 0.06), V(ax * 1.04, 0.36, 0.0)],
+                      (0.04, 0.03, 0.021, 0.015), "spine_02" if i == 0 else ("spine_01" if i == 1 else "pelvis"),
                       i == 0, splay=True, lift=0.6)
     for lg in legs:
         _foot(B, K, lg, "spike", leg_m)
-    return B, _info(B, 0.28 * sz, 0.12, 0.22, legs, hb, hn, 0.07, stride=0.9, spine=0.3, roll=0.25,
-                    splay_lift=0.5, neck_drop=0.1, pitch=0.05)
+    return B, _info(B, 0.28 * sz, 0.12, 0.22, legs, hb, hn, 0.07, stride=0.9, spine=0.3, roll=math.pi - 0.2,
+                    flip_death=True, neck_drop=0.1, pitch=0.05, no_death_search=True)
 
 
 def plan_palerafter(sid, p, f, mats, K):
@@ -1471,15 +1793,15 @@ def plan_palerafter(sid, p, f, mats, K):
     bvh = _probe(B)
     nail = R.opal(sid + "_Nail", (0.5, 0.48, 0.44), rough=0.4, coat=R.S1, edge=0.2, sparkle_m=0.0)
     legs = []
-    legs += _pair(B, 0, [V(0.22, 0.09, 1.0), V(0.26, 0.2, 0.6), V(0.24, 0.28, 0.15), V(0.3, 0.29, 0.0)],
+    legs += _pair(B, 0, [V(0.22, 0.09, 1.0), V(0.27, 0.3, 0.68), V(0.25, 0.46, 0.18), V(0.31, 0.49, 0.0)],
                   (0.05, 0.03, 0.022, 0.017), "spine_02", True)
-    legs += _pair(B, 2, [V(-0.26, 0.09, 1.02), V(-0.14, 0.2, 0.62), V(-0.32, 0.28, 0.2), V(-0.26, 0.29, 0.0)],
+    legs += _pair(B, 2, [V(-0.26, 0.09, 1.02), V(-0.14, 0.3, 0.7), V(-0.32, 0.46, 0.22), V(-0.26, 0.49, 0.0)],
                   (0.06, 0.034, 0.024, 0.018), "pelvis", False, muscle=(V(-0.22, 0.09, 0.92), (0.08 * sx, 0.06, 0.12)))
     for lg in legs:
         _foot(B, K, lg, "claws", nail)
     _tail(B, [V(-0.36, 0, 1.1), V(-0.55, 0, 1.0), V(-0.7, 0, 0.85), V(-0.8, 0, 0.68)], [0.04, 0.025, 0.015, 0.005])
     # glide membranes (patagia): flank -> forelimb / hindlimb, slack edge
-    mem = R.membrane(sid + "_Glide", (0.9, 0.88, 0.82), vein_rgb=(0.97, 0.96, 0.92), rough=0.38)
+    mem = _glide_membrane(sid, root=(0.2 * sx, 1.04 * sz))
     for k, sd in enumerate((1, -1)):
         fl, hl = legs[k], legs[2 + k]
         A = V(0.2, sd * 0.1, 1.04)
@@ -1496,10 +1818,10 @@ def plan_palerafter(sid, p, f, mats, K):
             for i in range(nu + 1):
                 u = i / nu
                 top = A.lerp(Bt, u)
-                bot = Df.lerp(Ch, u) + Vector((0, 0, 0.16 * sz * math.sin(math.pi * u)))   # slack arch
+                bot = Df.lerp(Ch, u) + Vector((0, 0, 0.07 * sz * math.sin(math.pi * u)))   # trailing edge
                 q = top.lerp(bot, v)
-                q.y += sd * 0.05 * math.sin(math.pi * u) * math.sin(math.pi * v)          # billow
-                q.z -= 0.03 * math.sin(math.pi * u) * math.sin(math.pi * v)
+                q.y += sd * 0.035 * math.sin(math.pi * u) * math.sin(math.pi * v)          # billow
+                q.z -= 0.015 * math.sin(math.pi * u) * math.sin(math.pi * v)
                 row.append(bm.verts.new(q))
                 w = {}
                 top_w = (1 - v) ** 1.5
@@ -1556,8 +1878,8 @@ def plan_stonebelly(sid, p, f, mats, K):
     face = R.ceramic_plate(sid + "_Face", (0.36, 0.34, 0.31), coat=(0.12, 0.35))
     _face(B, K, hb, dict(plate=((0.188, 0, -0.012), (1, 0, -0.12), 0.06, 0.07, 0.012),
                          nostrils=((0.12, 0, 0.04), 0.035, 0.08), mouth=((0.16, 0, -0.07), 0.05)), face, mats["slit"])
-    scute = R.ceramic_plate(sid + "_Scute", (0.5, 0.48, 0.44), grime=(0.14, 0.13, 0.12), rough=0.48, coat=R.S2)
-    seam = R.ceramic_plate(sid + "_Seam", (0.16, 0.15, 0.14), coat=(0.1, 0.4))
+    scute = R.ceramic_plate(sid + "_Scute", (0.55, 0.51, 0.44), grime=(0.2, 0.17, 0.13), rough=0.48, coat=R.S2)
+    seam = R.ceramic_plate(sid + "_Seam", (0.27, 0.24, 0.2), coat=(0.1, 0.4))
     A_, Bw, C_, zb = 0.68 * sx, 0.56, 0.48 * sz, 0.3 * sz
     dome = P.lathe("dome", [(C_, 0.0)] + [(C_ * math.cos(math.radians(t)), math.sin(math.radians(t)))
                                            for t in range(12, 96, 12)] + [(-0.03, 0.98), (-0.03, 0.0)], 40, axis='Z')
@@ -1574,7 +1896,7 @@ def plan_stonebelly(sid, p, f, mats, K):
         q = Vector((A_ * math.sin(t) * math.cos(f_), Bw * math.sin(t) * math.sin(f_), zb + C_ * math.cos(t)))
         n_ = Vector((q.x / A_ ** 2, q.y / Bw ** 2, (q.z - zb) / C_ ** 2)).normalized()
         return q, n_
-    for th, cnt, size in ((0, 1, 0.13), (30, 6, 0.13), (58, 11, 0.12), (82, 18, 0.095)):
+    for th, cnt, size in ((0, 1, 0.15), (30, 6, 0.155), (58, 11, 0.14), (82, 18, 0.11)):
         for k in range(cnt):
             ph = 360.0 * (k + 0.5 * (th == 58)) / cnt
             q, n_ = surf(th, ph)
@@ -1625,31 +1947,33 @@ def plan_embermane(sid, p, f, mats, K):
     B.bone("jaw", hb + Vector((0.2, 0, -0.12)), hb + Vector((0.5, 0, -0.18)), "head", 0.1)
     bvh = _probe(B)
     spike = R.opal(sid + "_Spike", (0.95, 0.5, 0.18), rough=0.12, coat=R.S3, edge=0.6, milk=(1.0, 0.82, 0.55))
-    glow_rgb = K.DESIGN.get(_base(sid, K), {}).get("glow") or (1.0, 0.28, 0.08)
-    glow = mats.get("glow") or R.biolum(sid + "_Glow", glow_rgb)
+    glow = _root_glow(sid, K.DESIGN.get(_base(sid, K), {}).get("glow") or (1.0, 0.28, 0.08))
     rnd = random.Random(sid)
-    k = 0
-    for x0, angs, ln in ((0.62, (-70, -35, 0, 35, 70), 0.5), (0.86, (-85, -50, -17, 17, 50, 85), 0.46),
-                         (1.06, (-40, 0, 40), 0.34)):
+    # the mane: rows of fire-opal spikes over the nape, withers and
+    # shoulders, longest on the dorsal line, swept back; each root sits in
+    # a raised collar of glowing tissue (the far-red root glow)
+    for x0, angs, ln in ((0.45, (-62, -31, 0, 31, 62), 0.42), (0.62, (-74, -46, -16, 16, 46, 74), 0.56),
+                         (0.79, (-66, -36, -8, 22, 52), 0.6), (0.96, (-58, -27, 5, 35), 0.52),
+                         (1.12, (-40, -12, 18, 45), 0.4), (1.26, (-22, 10), 0.28)):
         x = x0 * sx
-        zc = (1.68 + 0.12 * (x0 - 0.6)) * sz
+        zc = (1.66 + 0.18 * max(0.0, x0 - 0.6)) * sz
         for a, loc, nrm in _radial_hits(bvh, Vector((x, 0, zc)), angs):
-            d = (nrm + Vector((-0.9, 0, 0.25))).normalized()
-            L_ = ln * sz * rnd.uniform(0.85, 1.12) * (1.0 - 0.3 * abs(a) / 90)
-            bn = "neck" if x0 > 0.8 else "spine_02"
-            B.part(K.shard(loc - nrm * 0.02, d, L_, 0.038, spike, sides=6), bn)
-            col = P.lathe("socket", [(0.0, 0.0), (0.0, 0.07), (0.012, 0.066), (0.03, 0.05), (0.045, 0.0)], 12, axis='Z')
-            _place(col, _frame(nrm, (1, 0, 0), loc - nrm * 0.012))
+            d = (nrm * 0.75 + Vector((-0.85, 0, 0.3))).normalized()
+            L_ = ln * sz * rnd.uniform(0.85, 1.12) * (1.0 - 0.45 * (abs(a) / 80) ** 1.5)
+            bn = "neck" if x0 > 0.75 else "spine_02"
+            B.part(K.shard(loc - nrm * 0.02, d, L_, 0.042 * (0.7 + 0.3 * L_ / (0.6 * sz)), spike, sides=6), bn)
+            col = P.lathe("socket", [(0.0, 0.0), (0.0, 0.056), (0.012, 0.05), (0.022, 0.036), (0.026, 0.0)], 10,
+                          axis='Z')
+            _place(col, _frame(nrm, (1, 0, 0), loc - nrm * 0.016))
             P.shade_smooth_auto(col, 60)
             P.assign(col, glow)
             B.part(col, bn)
-            k += 1
     claw = R.opal(sid + "_Claw", (0.3, 0.22, 0.2), rough=0.3, coat=R.S1, edge=0.3, sparkle_m=0.0)
     legs = []
     legs += _pair(B, 0, [V(0.55, 0.24, 1.42), V(0.45, 0.28, 0.85), V(0.55, 0.28, 0.2), V(0.65, 0.28, 0.0)],
-                  (0.16, 0.1, 0.07, 0.06), "spine_02", True, muscle=(V(0.52, 0.24, 1.25), (0.18, 0.14, 0.28)))
+                  (0.2, 0.13, 0.095, 0.08), "spine_02", True, muscle=(V(0.52, 0.24, 1.2), (0.22, 0.17, 0.34)))
     legs += _pair(B, 2, [V(-0.85, 0.24, 1.5), V(-0.55, 0.28, 1.0), V(-0.98, 0.28, 0.38), V(-0.86, 0.28, 0.0)],
-                  (0.18, 0.1, 0.07, 0.06), "pelvis", False, muscle=(V(-0.75, 0.22, 1.32), (0.26 * sx, 0.17, 0.32)))
+                  (0.22, 0.13, 0.09, 0.075), "pelvis", False, muscle=(V(-0.75, 0.22, 1.3), (0.3 * sx, 0.2, 0.36)))
     for lg in legs:
         _foot(B, K, lg, "claws", claw, scale=1.2)
     _tail(B, [V(-1.25, 0, 1.65), V(-1.6, 0, 1.55), V(-1.95, 0, 1.35), V(-2.2, 0, 1.1)], [0.14, 0.09, 0.06, 0.02])
@@ -1674,6 +1998,7 @@ PLANS = {
 }
 HOOKS = {
     "ANI_RIDGE_COURSER": hook_courser,
+    "ANM_MireOx": hook_mireox,
 }
 
 
