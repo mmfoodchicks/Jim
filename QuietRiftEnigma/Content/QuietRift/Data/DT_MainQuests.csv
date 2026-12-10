@@ -8,7 +8,7 @@ MQ_005,MQ_005,"Act 1 - Stabilization","No Global Stockpile","Build Log Yard + St
 MQ_006,MQ_006,"Act 1 - Stabilization","A Place for Work","Build ST_CAMP_WORKBENCH; craft first repair kit","Repair loop unlocked; leader issue state can report maintenance debt",MQ_007
 MQ_007,MQ_007,"Act 1 - Stabilization","Names on the Board","Assign at least 3 roles; appoint temporary leader for one department","Leadership XP begins; leader panel unlocked",MQ_008
 MQ_008,MQ_008,"Act 1 - Stabilization","Safe Known Unknown Suspect","Classify first food source OR rely on sealed Earth food until researched","CodexDiscoveryState + EdibilityState UI unlocked",MQ_009
-MQ_009,MQ_009,"Act 1 - Stabilization","The Missing Tool Chain","Recover REF_BASIC_TOOLING from tool-gated wreck","Unlock basic tool recipes; micro-research queue slot 1",MQ_010
+MQ_009,MQ_009,"Act 1 - Stabilization","The Missing Tool Chain","Recover REF_TOOLMAKING_JIG from tool-gated wreck","Unlock basic tool recipes; micro-research queue slot 1",MQ_010
 MQ_010,MQ_010,"Act 2 - Industry","Smoke Clay and Metal","Build ST_ANVIL_FORGE + ST_KILN_FURNACE or prerequisites","Metalwork/Ceramics T0 tech; +Engineer MR",MQ_011
 MQ_011,MQ_011,"Act 2 - Industry","The First Real Schedule","Create role priority trees + fallback arrays for 4 departments","FallbackTaskArray enabled; idle-worker warnings reduce",MQ_012
 MQ_012,MQ_012,"Act 2 - Industry","Militia Without Magic Guns","Build emergency weapon rack; load MilitiaKit; drill 3 civilians","Civilian DEFEND/HIDE/FLEE simulation unlocked; +MR Security",MQ_013

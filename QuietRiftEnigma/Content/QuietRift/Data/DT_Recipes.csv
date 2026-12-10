@@ -18,8 +18,8 @@ RC_CON_CONTACT_CLEANER_CAN,Contact Cleaner Can ×1,Sour Brine Jar ×1; Pitch Jar
 RC_CON_DEGREASER_SPRAY,Degreaser Spray ×1,Sour Brine Jar ×1; Pitch Jar ×1; Glass Bottle ×1,54s,Camp Workbench,—,Field Manual Table 12 - Camp Workbench Recipes
 RC_CON_FIBER_TAPE_ROLL,Fiber Tape Roll ×1,Cloth Patch ×2; Adhesive Cartridge ×1,36s,Camp Workbench,—,Field Manual Table 12 - Camp Workbench Recipes
 RC_CON_FILTER_INSERT,Filter Insert ×1,Filter Pellets Pouch ×1; Filter Membrane ×1; Binding Rope ×1,48s,Camp Workbench,—,Field Manual Table 12 - Camp Workbench Recipes
-RC_CON_FILTER_MEMBRANE,Filter Membrane ×1,Filter Pellets Pouch ×1; Filter Membrane ×1; Binding Rope ×1,48s,Camp Workbench,—,Field Manual Table 12 - Camp Workbench Recipes
-RC_CON_FILTER_PELLETS_POUCH,Filter Pellets Pouch ×1,Filter Pellets Pouch ×1; Filter Membrane ×1; Binding Rope ×1,48s,Camp Workbench,—,Field Manual Table 12 - Camp Workbench Recipes
+RC_CON_FILTER_MEMBRANE,Filter Membrane ×1,Fiber Bundle ×2; MAT_RESIN_BLOCK ×1,48s,Camp Workbench,—,Field Manual Table 12 - Camp Workbench Recipes
+RC_CON_FILTER_PELLETS_POUCH,Filter Pellets Pouch ×1,Clear Grit ×2; MAT_SLAGROOT_CINDER ×1; Fiber Bundle ×1,48s,Camp Workbench,—,Field Manual Table 12 - Camp Workbench Recipes
 RC_CON_LUBE_PACKET,Lube Packet ×1,Wax Clump ×1; Tar Glob ×1; Glass Bottle ×1,42s,Camp Workbench,—,Field Manual Table 12 - Camp Workbench Recipes
 RC_CON_LUBE_TUBE,Lubricant Tube ×1,Wax Clump ×1; Tar Glob ×1; Glass Bottle ×1,42s,Camp Workbench,—,Field Manual Table 12 - Camp Workbench Recipes
 RC_CON_PATCH_STRIP,Patch Strip ×1,Cloth Patch ×2; Adhesive Cartridge ×1,36s,Camp Workbench,—,Field Manual Table 12 - Camp Workbench Recipes
@@ -41,9 +41,9 @@ RC_MAT_GLASSBARK_PLANK,Glassbark Plank ×4,Glassbark Log ×1,36s,Sawbench,—,Fi
 RC_MAT_SLAGROOT_PLANK,Slagroot Plank ×4,Slagroot Log ×1,36s,Sawbench,—,Field Manual Table 13 - Sawbench Recipes
 RC_MAT_VELVETSPINE_PLANK,Velvetspine Plank ×4,Velvetspine Log ×1,36s,Sawbench,—,Field Manual Table 13 - Sawbench Recipes
 RC_FOD_COOKED_MEAT,Cooked Meat ×1,Raw Meat ×1,30s,Cookfire,Cooking,Field Manual Table 14 - Cookfire Recipes
-RC_FOD_HOT_PORRIDGE,Hot Porridge ×1,Grain Sack ×1; Sour Brine Jar ×1,54s,Cookfire,Cooking,Field Manual Table 14 - Cookfire Recipes
+RC_FOD_HOT_PORRIDGE,Hot Porridge ×1,FOD_REED_GRAIN ×2; Sour Brine Jar ×1,54s,Cookfire,Cooking,Field Manual Table 14 - Cookfire Recipes
 RC_FOD_JERKY_STRIP,Jerky Strip ×1,Raw Meat ×1; Wood Ash Bag ×1,60s,Cookfire,Cooking,Field Manual Table 14 - Cookfire Recipes
-RC_FOD_TUBER_STEW,Tuber Stew ×1,Tuber Crate ×1; Aroma Pod ×1; Sour Brine Jar ×1,66s,Cookfire,Cooking,Field Manual Table 14 - Cookfire Recipes
+RC_FOD_TUBER_STEW,Tuber Stew ×1,FOD_LATTICE_TUBER ×2; FOD_RUSTCAP_CAP ×1; Sour Brine Jar ×1,66s,Cookfire,Cooking,Field Manual Table 14 - Cookfire Recipes
 RC_AMO_DMR,DMR Rounds ×20,Scrap Metal ×2; Strike Chip ×1; Flux Pebble ×1,111s,Anvil Forge,Ammo Rifle,Field Manual Table 15 - Anvil Forge Recipes
 RC_AMO_SUBSONIC_PISTOL,Subsonic Pistol Rounds ×18,Scrap Metal ×1; Polymer Flakes ×1; Strike Chip ×1,94s,Anvil Forge,Ammo Pistol,Field Manual Table 15 - Anvil Forge Recipes
 RC_CMP_FASTENER_SET,Fastener Set ×1,Scrap Metal ×1; Flux Pebble ×1,51s,Anvil Forge,—,Field Manual Table 15 - Anvil Forge Recipes
@@ -92,13 +92,9 @@ RC_CMP_WIRE_COIL,Wire Coil ×1,Sunwire Ingot ×1; Wire Sleeve ×1; Heat-Shrink S
 RC_EQP_COMPOSITE_VEST,Composite Vest ×1,Armor Plate Insert ×2; Insulation Bat ×1; Binding Rope ×2; Buckle Set ×2,160s,Machine Bench,Armor,Field Manual Table 19 - Machine Bench Recipes
 RC_EQP_HATCHET_T1,Hatchet (T1) ×1,Scrap Metal ×1; Velvetspine Plank ×1; Binding Rope ×1; Lube Packet ×1; Screw Set ×1,133s,Machine Bench,Tools,Field Manual Table 19 - Machine Bench Recipes
 RC_EQP_HATCHET_T2,Hatchet (Reinforced) ×1,Magnet Ingot ×1; Velvetspine Plank ×1; Sinew Strand ×2; Threadlock Vial ×1; Bracket Set ×1,200s,Machine Bench,Tools,Field Manual Table 19 - Machine Bench Recipes
-RC_EQP_HATCHET_T2,Hatchet (Reinforced) ×1,Magnet Ingot ×1; Velvetspine Plank ×1; Sinew Strand ×2; Threadlock Vial ×1; Bracket Set ×1,200s,Machine Bench,Tools,Field Manual Table 19 - Machine Bench Recipes
-RC_EQP_HATCHET_T3,Hatchet (Precision) ×1,Blackglass Plate ×1; Magnet Ingot ×1; Velvetspine Plank ×1; Bearing Set ×1; Polish Paste ×1; Screw Set ×1,267s,Machine Bench,Tools,Field Manual Table 19 - Machine Bench Recipes
 RC_EQP_HATCHET_T3,Hatchet (Precision) ×1,Blackglass Plate ×1; Magnet Ingot ×1; Velvetspine Plank ×1; Bearing Set ×1; Polish Paste ×1; Screw Set ×1,267s,Machine Bench,Tools,Field Manual Table 19 - Machine Bench Recipes
 RC_EQP_PICKAXE_T1,Pickaxe (T1) ×1,Scrap Metal ×2; Velvetspine Plank ×1; Binding Rope ×1; Lube Packet ×1; Screw Set ×1,147s,Machine Bench,Tools,Field Manual Table 19 - Machine Bench Recipes
 RC_EQP_PICKAXE_T2,Pickaxe (Reinforced) ×1,Magnet Ingot ×1; Scrap Metal ×1; Velvetspine Plank ×1; Sinew Strand ×2; Threadlock Vial ×1,213s,Machine Bench,Tools,Field Manual Table 19 - Machine Bench Recipes
-RC_EQP_PICKAXE_T2,Pickaxe (Reinforced) ×1,Magnet Ingot ×1; Scrap Metal ×1; Velvetspine Plank ×1; Sinew Strand ×2; Threadlock Vial ×1,213s,Machine Bench,Tools,Field Manual Table 19 - Machine Bench Recipes
-RC_EQP_PICKAXE_T3,Pickaxe (Precision) ×1,Blackglass Plate ×1; Magnet Ingot ×1; Scrap Metal ×1; Bearing Set ×1; Polish Paste ×1; Screw Set ×1,280s,Machine Bench,Tools,Field Manual Table 19 - Machine Bench Recipes
 RC_EQP_PICKAXE_T3,Pickaxe (Precision) ×1,Blackglass Plate ×1; Magnet Ingot ×1; Scrap Metal ×1; Bearing Set ×1; Polish Paste ×1; Screw Set ×1,280s,Machine Bench,Tools,Field Manual Table 19 - Machine Bench Recipes
 RC_WPN_CARBINE,Rifle Carbine ×1,Pipe Section ×2; Spring Coil ×2; Screw Set ×1; Lubricant Tube ×1,253s,Machine Bench,Wpn Carbine,Field Manual Table 19 - Machine Bench Recipes
 RC_WPN_DMR,Marksman Rifle ×1,Pipe Section ×2; Spring Coil ×2; Screw Set ×1; Lubricant Tube ×1; Optic Lens ×1,280s,Machine Bench,Wpn Dmr,Field Manual Table 19 - Machine Bench Recipes

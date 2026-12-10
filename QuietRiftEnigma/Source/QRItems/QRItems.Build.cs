@@ -17,7 +17,8 @@ public class QRItems : ModuleRules
 
 		PrivateDependencyModuleNames.AddRange(new string[]
 		{
-			"NetCore"
+			"NetCore",
+			"AssetRegistry"
 		});
 	}
 }

@@ -178,7 +178,21 @@ void UQRCraftingWidget::RebuildRecipeList()
 	if (!RecipeList) return;
 	RecipeList->ClearChildren();
 
-	if (!Crafting || !Crafting->RecipeTable) return;
+	if (!Crafting) return;
+	if (!Crafting->RecipeTable)
+	{
+		// Say why the list is empty instead of showing a blank panel.
+		if (WidgetTree)
+		{
+			UTextBlock* Msg = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
+			Msg->SetText(NSLOCTEXT("QR", "CraftNoRecipeTable",
+				"No recipes loaded. In the editor, run qr_import_datatables.py: run(overwrite=True)."));
+			Msg->SetColorAndOpacity(FSlateColor(FLinearColor(1.0f, 0.7f, 0.4f)));
+			Msg->SetAutoWrapText(true);
+			RecipeList->AddChild(Msg);
+		}
+		return;
+	}
 
 	for (const TPair<FName, uint8*>& Pair : Crafting->RecipeTable->GetRowMap())
 	{

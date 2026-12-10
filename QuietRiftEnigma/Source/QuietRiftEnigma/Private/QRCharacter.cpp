@@ -1058,20 +1058,11 @@ void AQRCharacter::Server_Interact_Implementation(AActor* Target)
 	DoInteract(Target);
 }
 
-// Resolve a QRItem primary asset by id (sync load if needed). Used by the
+// Resolve an item id to its definition (sync load if needed). Used by the
 // harvest branch to turn yield ids into inventory stacks.
 static const UQRItemDefinition* QRResolveItemDefinition(FName ItemId)
 {
-	if (ItemId.IsNone()) return nullptr;
-	UAssetManager* AM = UAssetManager::GetIfInitialized();
-	if (!AM) return nullptr;
-	const FPrimaryAssetId AssetId(TEXT("QRItem"), ItemId);
-	if (const UQRItemDefinition* Def = Cast<UQRItemDefinition>(AM->GetPrimaryAssetObject(AssetId)))
-	{
-		return Def;
-	}
-	const FSoftObjectPath Path = AM->GetPrimaryAssetPath(AssetId);
-	return Path.IsValid() ? Cast<UQRItemDefinition>(Path.TryLoad()) : nullptr;
+	return UQRItemDefinition::FindById(ItemId);
 }
 
 // Tool tags the held item provides. Authored Tool.* item tags first, then

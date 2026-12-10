@@ -12,4 +12,4 @@ MR_PATROL_DETECTION,MR_PATROL_DETECTION,"Guard Pattern Optimization",Military,Pa
 MR_RAID_EARLY_WARNING,MR_RAID_EARLY_WARNING,"Raid Early Warning",Military,RaidDetectionLeadTime,0.15,3,100,MAT_WIRE:2+CMP_FUSE_PACK:1,"Each stack: +15% raid approach warning time"
 MR_LEATHER_YIELD,MR_LEATHER_YIELD,"Tanning Efficiency",Materials,HarvestYield_Leather,0.08,5,60,MAT_SMOKEBARK_RESIN:1+MAT_BOAR_HIDE:1,"Each stack: +8% leather processing yield"
 MR_FUEL_EFFICIENCY,MR_FUEL_EFFICIENCY,"Generator Fuel Efficiency",Electronics,FuelConsumptionReduction,0.08,5,80,MAT_SCRAP_METAL:2,"Each stack: -8% generator fuel consumption"
-MR_REMNANT_INTERFERENCE,MR_REMNANT_INTERFERENCE,"Remnant Signal Suppression",Remnant,RemnantWakeChanceReduction,0.1,3,150,REF_BASIC_TOOLING:0+MAT_WIRE:3,"Each stack: -10% Remnant wake escalation chance. Ref not consumed"
+MR_REMNANT_INTERFERENCE,MR_REMNANT_INTERFERENCE,"Remnant Signal Suppression",Remnant,RemnantWakeChanceReduction,0.1,3,150,REF_TOOLMAKING_JIG:0+MAT_WIRE:3,"Each stack: -10% Remnant wake escalation chance. Ref not consumed"

@@ -172,4 +172,14 @@ public:
 	{
 		return FPrimaryAssetId(TEXT("QRItem"), ItemId);
 	}
+
+	// The one item-id -> definition lookup (slice 6, S6-1). Checks the
+	// Asset Manager's QRItem primary assets, then an asset-registry index of
+	// every UQRItemDefinition (seeders nest them in Items/<Bucket>/), then
+	// the legacy /Game/QuietRift/Data/Items/<Id> path. Sync-loads on a hit.
+	// The index re-scans while the registry is still loading and, after a
+	// miss, at most once a minute -- a partial early scan never sticks.
+	// Game thread only. Plain C++ (not a UFUNCTION): this UCLASS is Const,
+	// which UHT applies to every reflected function.
+	static UQRItemDefinition* FindById(FName ItemId);
 };

@@ -221,7 +221,10 @@ def _arrow_recipes():
 #         UnlockedRecipeIds, Notes
 def _tech_rows():
     def T(tid, name, tier, family, prereq, points, unlocks, notes):
-        return ["---", tid, '"{}"'.format(name), tier, family,
+        # Row name = the node id (F6-1): a literal "---" row name made
+        # every appended node collide on import, and the extra quote
+        # layer leaked into DisplayName as """Name""".
+        return [tid, tid, name, tier, family,
                 prereq, "", points, unlocks, notes]
     return [
         T("TN_METALWORK_T1", "Metalwork Tier 1", "T1_Basic", "Materials",

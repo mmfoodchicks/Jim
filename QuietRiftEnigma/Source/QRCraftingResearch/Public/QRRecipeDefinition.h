@@ -120,7 +120,10 @@ struct QRCRAFTINGRESEARCH_API FQRRecipeTableRow : public FTableRowBase
 	UPROPERTY(EditAnywhere, BlueprintReadOnly)
 	FName RequiredReferenceComponentId;
 
-	// ── Ingredient slots (up to 6) ────────────────
+	// ── Ingredient slots (up to 12) ───────────────
+	// 12 since slice 6 (F6-4): the armory recipes carry up to 11 inputs
+	// and the old 6-slot importer silently truncated them. Must match
+	// RECIPE_INGREDIENT_SLOTS in qr_import_datatables.py.
 	UPROPERTY(EditAnywhere, BlueprintReadOnly) FName  Ingredient1;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly) int32  Ingredient1Qty = 0;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly) bool   Ingredient1Reusable = false;
@@ -139,6 +142,24 @@ struct QRCRAFTINGRESEARCH_API FQRRecipeTableRow : public FTableRowBase
 	UPROPERTY(EditAnywhere, BlueprintReadOnly) FName  Ingredient6;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly) int32  Ingredient6Qty = 0;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly) bool   Ingredient6Reusable = false;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) FName  Ingredient7;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) int32  Ingredient7Qty = 0;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) bool   Ingredient7Reusable = false;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) FName  Ingredient8;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) int32  Ingredient8Qty = 0;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) bool   Ingredient8Reusable = false;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) FName  Ingredient9;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) int32  Ingredient9Qty = 0;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) bool   Ingredient9Reusable = false;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) FName  Ingredient10;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) int32  Ingredient10Qty = 0;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) bool   Ingredient10Reusable = false;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) FName  Ingredient11;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) int32  Ingredient11Qty = 0;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) bool   Ingredient11Reusable = false;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) FName  Ingredient12;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) int32  Ingredient12Qty = 0;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) bool   Ingredient12Reusable = false;
 
 	// ── Output slots ──────────────────────────────
 	UPROPERTY(EditAnywhere, BlueprintReadOnly) FName  OutputItemId;
@@ -175,6 +196,12 @@ struct QRCRAFTINGRESEARCH_API FQRRecipeTableRow : public FTableRowBase
 		Push(Ingredient4, Ingredient4Qty, Ingredient4Reusable);
 		Push(Ingredient5, Ingredient5Qty, Ingredient5Reusable);
 		Push(Ingredient6, Ingredient6Qty, Ingredient6Reusable);
+		Push(Ingredient7, Ingredient7Qty, Ingredient7Reusable);
+		Push(Ingredient8, Ingredient8Qty, Ingredient8Reusable);
+		Push(Ingredient9, Ingredient9Qty, Ingredient9Reusable);
+		Push(Ingredient10, Ingredient10Qty, Ingredient10Reusable);
+		Push(Ingredient11, Ingredient11Qty, Ingredient11Reusable);
+		Push(Ingredient12, Ingredient12Qty, Ingredient12Reusable);
 		return Out;
 	}
 

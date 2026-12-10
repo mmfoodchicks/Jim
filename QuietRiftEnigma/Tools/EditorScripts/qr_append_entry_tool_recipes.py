@@ -57,7 +57,10 @@ def _recipe_rows():
 
 def _tech_rows():
     def T(tid, name, tier, family, prereq, points, unlocks, notes):
-        return ["---", tid, '"{}"'.format(name), tier, family,
+        # Row name = the node id (F6-1): a literal "---" row name made
+        # every appended node collide on import, and the extra quote
+        # layer leaked into DisplayName as """Name""".
+        return [tid, tid, name, tier, family,
                 prereq, "", points, unlocks, notes]
     return [
         T("TN_DECRYPTION", "Signal Decryption", "T2_Intermediate", "Energy",

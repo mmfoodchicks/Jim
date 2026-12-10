@@ -7,21 +7,28 @@
 // data table row struct is expected to have a UPROPERTY ObjectPtr column
 // called "Definition" pointing at a UQRItemDefinition — but we avoid
 // hard-coding that row struct here so any project-defined schema works.
+// Without a table (or on a table miss) the shared id lookup answers
+// instead (slice 6, S6-2), so loot works with no item-definition table.
 static UQRItemDefinition* ResolveDefinition(const UDataTable* DefTable, FName ItemId)
 {
-	if (!DefTable || ItemId.IsNone()) return nullptr;
-	uint8* RowPtr = DefTable->FindRowUnchecked(ItemId);
-	if (!RowPtr) return nullptr;
-	const UScriptStruct* RowStruct = DefTable->GetRowStruct();
-	if (!RowStruct) return nullptr;
-	FProperty* DefProp = RowStruct->FindPropertyByName(TEXT("Definition"));
-	if (!DefProp) return nullptr;
-	if (FObjectPropertyBase* ObjProp = CastField<FObjectPropertyBase>(DefProp))
+	if (ItemId.IsNone()) return nullptr;
+	if (DefTable)
 	{
-		UObject* Obj = ObjProp->GetObjectPropertyValue(ObjProp->ContainerPtrToValuePtr<void>(RowPtr));
-		return Cast<UQRItemDefinition>(Obj);
+		if (uint8* RowPtr = DefTable->FindRowUnchecked(ItemId))
+		{
+			const UScriptStruct* RowStruct = DefTable->GetRowStruct();
+			FProperty* DefProp = RowStruct ? RowStruct->FindPropertyByName(TEXT("Definition")) : nullptr;
+			if (FObjectPropertyBase* ObjProp = CastField<FObjectPropertyBase>(DefProp))
+			{
+				UObject* Obj = ObjProp->GetObjectPropertyValue(ObjProp->ContainerPtrToValuePtr<void>(RowPtr));
+				if (UQRItemDefinition* Def = Cast<UQRItemDefinition>(Obj))
+				{
+					return Def;
+				}
+			}
+		}
 	}
-	return nullptr;
+	return UQRItemDefinition::FindById(ItemId);
 }
 
 const FQRLootTableRow* UQRLootLibrary::FindRow(const UDataTable* Table, FName RowName)
@@ -141,7 +148,6 @@ int32 UQRLootLibrary::RollAndDepositWithOverflow(const UDataTable* Table, FName 
 	for (const FQRRolledLoot& R : Rolled)
 	{
 		if (R.ItemId.IsNone() || R.Quantity <= 0) continue;
-		if (!ItemDefinitionTable) continue;
 
 		UQRItemDefinition* Def = ResolveDefinition(ItemDefinitionTable, R.ItemId);
 		if (!Def) continue;

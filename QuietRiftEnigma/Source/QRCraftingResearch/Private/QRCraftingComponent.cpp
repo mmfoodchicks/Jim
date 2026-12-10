@@ -30,6 +30,29 @@ void UQRCraftingComponent::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>&
 void UQRCraftingComponent::BeginPlay()
 {
 	Super::BeginPlay();
+
+	// Slice 6 (S6-1): benches no longer need the table wired by hand on a
+	// Blueprint -- load the imported DT_Recipes when nothing is set.
+	if (!RecipeTable)
+	{
+		RecipeTable = LoadObject<UDataTable>(nullptr,
+			TEXT("/Game/QuietRift/Data/DT_Recipes.DT_Recipes"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+	}
+	// The widget and FindRecipeRow read rows as FQRRecipeTableRow; a table
+	// imported with another struct would be read as garbage.
+	if (RecipeTable && !(RecipeTable->GetRowStruct()
+		&& RecipeTable->GetRowStruct()->IsChildOf(FQRRecipeTableRow::StaticStruct())))
+	{
+		UE_LOG(LogTemp, Warning, TEXT("[Crafting] %s: recipe table %s has the wrong row struct; "
+			"re-run qr_import_datatables.py run(overwrite=True)."),
+			*GetNameSafe(GetOwner()), *GetNameSafe(RecipeTable));
+		RecipeTable = nullptr;
+	}
+	if (!RecipeTable)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("[Crafting] %s has no recipe table. Run qr_import_datatables.py "
+			"run(overwrite=True) in the editor."), *GetNameSafe(GetOwner()));
+	}
 }
 
 const FQRRecipeTableRow* UQRCraftingComponent::FindRecipeRow(FName RecipeId) const
@@ -49,27 +72,29 @@ UQRInventoryComponent* UQRCraftingComponent::GetOwnerInventory() const
 
 UQRItemDefinition* UQRCraftingComponent::FindItemDefinition(FName ItemId) const
 {
-	if (!ItemDefinitionTable || ItemId.IsNone()) return nullptr;
+	if (ItemId.IsNone()) return nullptr;
 
-	// Reflection-based lookup so any project-defined row struct works,
-	// as long as it has a UPROPERTY ObjectPtr column named "Definition"
-	// pointing at a UQRItemDefinition. Avoids hard-coding a row struct
-	// here that the project might not actually use.
-	uint8* RowPtr = ItemDefinitionTable->FindRowUnchecked(ItemId);
-	if (!RowPtr) return nullptr;
-
-	const UScriptStruct* RowStruct = ItemDefinitionTable->GetRowStruct();
-	if (!RowStruct) return nullptr;
-
-	FProperty* DefProp = RowStruct->FindPropertyByName(TEXT("Definition"));
-	if (!DefProp) return nullptr;
-
-	if (FObjectPropertyBase* ObjProp = CastField<FObjectPropertyBase>(DefProp))
+	// Optional project table first: reflection-based so any row struct
+	// with a UPROPERTY ObjectPtr column named "Definition" works.
+	if (ItemDefinitionTable)
 	{
-		UObject* Obj = ObjProp->GetObjectPropertyValue(ObjProp->ContainerPtrToValuePtr<void>(RowPtr));
-		return Cast<UQRItemDefinition>(Obj);
+		if (uint8* RowPtr = ItemDefinitionTable->FindRowUnchecked(ItemId))
+		{
+			const UScriptStruct* RowStruct = ItemDefinitionTable->GetRowStruct();
+			FProperty* DefProp = RowStruct ? RowStruct->FindPropertyByName(TEXT("Definition")) : nullptr;
+			if (FObjectPropertyBase* ObjProp = CastField<FObjectPropertyBase>(DefProp))
+			{
+				UObject* Obj = ObjProp->GetObjectPropertyValue(ObjProp->ContainerPtrToValuePtr<void>(RowPtr));
+				if (UQRItemDefinition* Def = Cast<UQRItemDefinition>(Obj))
+				{
+					return Def;
+				}
+			}
+		}
 	}
-	return nullptr;
+
+	// No table (the shipped setup) or a miss: the shared id lookup.
+	return UQRItemDefinition::FindById(ItemId);
 }
 
 float UQRCraftingComponent::GetCurrentProgress01() const

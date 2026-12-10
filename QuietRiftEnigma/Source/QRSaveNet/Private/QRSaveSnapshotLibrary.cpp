@@ -5,48 +5,15 @@
 #include "QRSurvivalComponent.h"
 #include "QRResearchComponent.h"
 #include "QRLeaderComponent.h"
-#include "AssetRegistry/AssetRegistryModule.h"
-#include "AssetRegistry/IAssetRegistry.h"
 
 // ── Definition resolver ──────────────────────────────────────────
 
 UQRItemDefinition* FQRSaveSnapshot::ResolveItemDefinition(FName ItemId)
 {
-	if (ItemId.IsNone()) return nullptr;
-
-	// ItemId -> object path, built once from the asset registry. Item defs
-	// are seeded into nested buckets (Items/Weapons, Items/Containers, ...)
-	// so path construction by convention can't find them all.
-	static TMap<FName, FSoftObjectPath> PathById;
-	static bool bScanned = false;
-	if (!bScanned)
-	{
-		bScanned = true;
-		IAssetRegistry& Registry =
-			FModuleManager::LoadModuleChecked<FAssetRegistryModule>("AssetRegistry").Get();
-		TArray<FAssetData> Assets;
-		Registry.GetAssetsByClass(UQRItemDefinition::StaticClass()->GetClassPathName(),
-			Assets, /*bSearchSubClasses*/ true);
-		for (const FAssetData& Asset : Assets)
-		{
-			// Asset name == ItemId by seeding convention. If they ever
-			// diverge the load below still verifies via the def's ItemId.
-			PathById.Add(Asset.AssetName, Asset.ToSoftObjectPath());
-		}
-	}
-
-	if (const FSoftObjectPath* Path = PathById.Find(ItemId))
-	{
-		if (UQRItemDefinition* Def = Cast<UQRItemDefinition>(Path->TryLoad()))
-		{
-			return Def;
-		}
-	}
-
-	// Fallback: legacy root-folder layout.
-	const FString RootPath = FString::Printf(
-		TEXT("/Game/QuietRift/Data/Items/%s.%s"), *ItemId.ToString(), *ItemId.ToString());
-	return LoadObject<UQRItemDefinition>(nullptr, *RootPath, nullptr, LOAD_NoWarn | LOAD_Quiet);
+	// One lookup for the whole game (slice 6, S6-1): asset manager, then an
+	// asset-registry index that can't latch on a partial scan, then the
+	// legacy root path.
+	return UQRItemDefinition::FindById(ItemId);
 }
 
 // ── Inventory ────────────────────────────────────────────────────

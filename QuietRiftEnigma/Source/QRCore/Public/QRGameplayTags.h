@@ -176,6 +176,20 @@ namespace QRGameplayTags
 	QR_DECLARE_GAMEPLAY_TAG_EXTERN(Station_CartographyBoard)
 	QR_DECLARE_GAMEPLAY_TAG_EXTERN(Station_WeaponRack)
 	QR_DECLARE_GAMEPLAY_TAG_EXTERN(Station_Generator)
+	// Crafting stations (slice 6): DT_Recipes "Building / Station Required"
+	// maps onto these via qr_import_datatables.STATION_TAGS. Camp Workbench
+	// = Station.Workbench, Anvil Forge = Station.AnvilForge, Kiln Furnace =
+	// Station.Kiln.
+	QR_DECLARE_GAMEPLAY_TAG_EXTERN(Station_MachineBench)
+	QR_DECLARE_GAMEPLAY_TAG_EXTERN(Station_ArmoryBench)
+	QR_DECLARE_GAMEPLAY_TAG_EXTERN(Station_ChemBench)
+	QR_DECLARE_GAMEPLAY_TAG_EXTERN(Station_ElectronicsBench)
+	QR_DECLARE_GAMEPLAY_TAG_EXTERN(Station_KilnOven)
+	QR_DECLARE_GAMEPLAY_TAG_EXTERN(Station_RemnantLathe)
+	QR_DECLARE_GAMEPLAY_TAG_EXTERN(Station_Grinder)
+	QR_DECLARE_GAMEPLAY_TAG_EXTERN(Station_Sawbench)
+	QR_DECLARE_GAMEPLAY_TAG_EXTERN(Station_Cookfire)
+	QR_DECLARE_GAMEPLAY_TAG_EXTERN(Station_ResearchBench)
 	QR_DECLARE_GAMEPLAY_TAG_EXTERN(Depot_Category_Wood)
 	QR_DECLARE_GAMEPLAY_TAG_EXTERN(Depot_Category_Stone)
 	QR_DECLARE_GAMEPLAY_TAG_EXTERN(Depot_Category_Food)
