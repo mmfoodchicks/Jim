@@ -80,6 +80,28 @@ public:
 		meta = (ClampMin = "0.5"))
 	float IdleDwellMax = 6.0f;
 
+	// A target handed over by NotifyThreat (damage, herd alert) is kept
+	// this long even when the animal's own perception can't see it, so
+	// a herd-mate alerted from 40 m away doesn't drop it on the next think.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "QR|Wildlife",
+		meta = (ClampMin = "0.0", ClampMax = "60.0"))
+	float PushedTargetMemorySeconds = 8.0f;
+
+	// AI LOD. Farther than DormantDistance from every player the animal
+	// sleeps (no scans, no movement, no nav tiles); it wakes inside
+	// WakeDistance. The gap is hysteresis.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "QR|Wildlife|LOD",
+		meta = (ClampMin = "1000.0"))
+	float DormantDistance = 35000.0f;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "QR|Wildlife|LOD",
+		meta = (ClampMin = "1000.0"))
+	float WakeDistance = 30000.0f;
+
+	// Called by AQRWildlifeBase::NotifyThreat: make Threat this animal's
+	// current target and remember it for PushedTargetMemorySeconds.
+	void SetThreatTarget(AActor* Threat);
+
 protected:
 	virtual void OnPossess(APawn* InPawn) override;
 	virtual void OnUnPossess() override;
@@ -114,6 +136,16 @@ public:
 private:
 	float NextAttackAtSec = 0.0f;
 	bool bMoveOutstanding = false;
+	// World time until which a pushed target survives an empty scan.
+	float PushedTargetUntilSec = 0.0f;
+	// Seconds until the next dormancy distance check.
+	float NextLODCheckSec = 0.0f;
+
+	/** Once a second: sleep the pawn beyond DormantDistance from every
+	 *  player, wake it inside WakeDistance. */
+	void UpdateDormancy(float Now);
+	/** Dead wildlife, or a dead player / NPC (survival component). */
+	static bool IsActorDead(const AActor* Actor);
 
 	FTimerHandle ThinkTimerHandle;
 

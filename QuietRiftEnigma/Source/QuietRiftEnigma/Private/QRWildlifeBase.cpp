@@ -487,9 +487,123 @@ void AQRWildlifeBase::TakeDamage_Wildlife(float Amount, AActor* DamageCauser)
 	CurrentHealth = FMath::Max(0.0f, CurrentHealth - Amount);
 
 	if (CurrentHealth <= 0.0f)
+	{
 		OnDied(DamageCauser);
-	else if (AIState != EQRWildlifeAIState::Fleeing_Injured && CurrentHealth / MaxHealth < 0.3f)
+		return;
+	}
+
+	// Being hurt is noticing a threat. Before this, damage only changed
+	// state below 30% HP, so a shot animal kept grazing and predators
+	// never retaliated. Skip null / self / same-herd causers (Ironstag's
+	// swipe hits mates), throttle to 1 s, and stamp BEFORE dispatch so a
+	// species that deals damage from its override can't loop.
+	if (DamageCauser && DamageCauser != this && !bInThreatDispatch && GetWorld())
+	{
+		const AQRWildlifeBase* CauserWildlife = Cast<AQRWildlifeBase>(DamageCauser);
+		const bool bSameHerd = CauserWildlife && HerdGroupId > 0 &&
+			CauserWildlife->HerdGroupId == HerdGroupId;
+		const double Now = GetWorld()->GetTimeSeconds();
+		if (!bSameHerd && Now - LastDamageNotifyTime >= 1.0)
+		{
+			LastDamageNotifyTime = Now;
+			if (bDormant) SetDormant(false);
+			NotifyThreat(DamageCauser);
+		}
+	}
+
+	// Badly hurt: run, whatever the override chose (an Attacking override
+	// must not cancel Fleeing_Injured).
+	if (!bIsDead && AIState != EQRWildlifeAIState::Fleeing_Injured && CurrentHealth / MaxHealth < 0.3f)
 		SetAIState(EQRWildlifeAIState::Fleeing_Injured);
+}
+
+void AQRWildlifeBase::OnThreatDetected_Implementation(AActor* Threat)
+{
+	// Default for species without an override.
+	switch (BehaviorRole)
+	{
+	case EQRWildlifeBehaviorRole::Predator:
+		// Don't cancel an injured / bigger-fish flee with a herd alert.
+		if (AIState != EQRWildlifeAIState::Fleeing &&
+			AIState != EQRWildlifeAIState::Fleeing_Injured)
+		{
+			SetAIState(EQRWildlifeAIState::Stalking);
+		}
+		break;
+	case EQRWildlifeBehaviorRole::Prey:
+	case EQRWildlifeBehaviorRole::Scavenger:
+		if (AIState != EQRWildlifeAIState::Fleeing &&
+			AIState != EQRWildlifeAIState::Fleeing_Injured)
+		{
+			SetAIState(EQRWildlifeAIState::Alert);
+		}
+		break;
+	default:
+		break;   // ambient / hazard: no reaction
+	}
+}
+
+void AQRWildlifeBase::NotifyThreat(AActor* Threat)
+{
+	if (!HasAuthority() || bIsDead || !Threat || Threat == this) return;
+	if (bInThreatDispatch) return;
+	TGuardValue<bool> DispatchGuard(bInThreatDispatch, true);
+
+	OnThreatDetected(Threat);
+	if (bIsDead) return;   // an override's synchronous attack can end badly
+
+	// Hand the threat to the FSM only if the reaction actually uses a
+	// target. Before this, overrides set a state with no target and the
+	// controller dropped straight back to Wandering on its next think.
+	switch (AIState)
+	{
+	case EQRWildlifeAIState::Alert:
+	case EQRWildlifeAIState::Fleeing:
+	case EQRWildlifeAIState::Fleeing_Injured:
+	case EQRWildlifeAIState::Stalking:
+	case EQRWildlifeAIState::Charging:
+	case EQRWildlifeAIState::Attacking:
+		if (AQRWildlifeAIController* AIC = Cast<AQRWildlifeAIController>(GetController()))
+		{
+			AIC->SetThreatTarget(Threat);
+		}
+		break;
+	default:
+		break;
+	}
+
+	// Warn the herd. Cooldown-gated, so this is a no-op if the override
+	// already called it; keeps the herd alert for species whose override
+	// doesn't (Glasshorn, Pillarback, Boar), which the controller used to
+	// send on the flee edge.
+	AlertHerd(Threat);
+}
+
+void AQRWildlifeBase::SetDormant(bool bNewDormant)
+{
+	if (bDormant == bNewDormant || bIsDead) return;
+	UCharacterMovementComponent* Move = GetCharacterMovement();
+	if (bNewDormant)
+	{
+		// Only sleep on the ground: disabling movement mid-fall would
+		// leave the animal hanging in the air.
+		if (Move && !Move->IsMovingOnGround()) return;
+		bDormant = true;
+		if (Move)
+		{
+			Move->StopMovementImmediately();
+			Move->DisableMovement();
+		}
+		if (NavInvoker) NavInvoker->Deactivate();
+		GetWorldTimerManager().PauseTimer(AnimSwapTimer);
+	}
+	else
+	{
+		bDormant = false;
+		if (Move) Move->SetMovementMode(MOVE_Walking);
+		if (NavInvoker) NavInvoker->Activate();
+		GetWorldTimerManager().UnPauseTimer(AnimSwapTimer);
+	}
 }
 
 void AQRWildlifeBase::SetAIState(EQRWildlifeAIState NewState)
@@ -530,8 +644,10 @@ void AQRWildlifeBase::AlertHerd(AActor* Threat)
 	// OnThreatDetected, and this function calls OnThreatDetected on every
 	// herd-mate — with no gate two herd-mates ping-pong alerts until the
 	// stack overflows (2026-08-13 crash report).
+	// Clamp in code: the 0.5 s floor is editor metadata only, and at 0 the
+	// gate below is never true and the 99081833 recursion comes back.
 	const double Now = GetWorld()->GetTimeSeconds();
-	if (Now - LastHerdAlertTime < HerdAlertCooldownSeconds) return;
+	if (Now - LastHerdAlertTime < FMath::Max(0.5f, HerdAlertCooldownSeconds)) return;
 	LastHerdAlertTime = Now;
 
 	// Find all wildlife in same herd group and alert them
@@ -540,13 +656,15 @@ void AQRWildlifeBase::AlertHerd(AActor* Threat)
 		AQRWildlifeBase* Other = *It;
 		if (!Other || Other == this || Other->HerdGroupId != HerdGroupId || Other->bIsDead)
 			continue;
+		// A sleeping (far-from-player) mate stays asleep.
+		if (Other->bDormant) continue;
 		// Skip mates already alerted this wave, and stamp BEFORE notifying
-		// so the receiver's own OnThreatDetected → AlertHerd is a no-op
-		// instead of a recursive wave.
-		if (Now - Other->LastHerdAlertTime < Other->HerdAlertCooldownSeconds)
+		// so the receiver's own NotifyThreat → AlertHerd is a no-op
+		// instead of a recursive wave. Keep this order.
+		if (Now - Other->LastHerdAlertTime < FMath::Max(0.5f, Other->HerdAlertCooldownSeconds))
 			continue;
 		Other->LastHerdAlertTime = Now;
-		Other->OnThreatDetected(Threat);
+		Other->NotifyThreat(Threat);
 	}
 }
 
@@ -631,10 +749,14 @@ void AQRWildlifeBase::OnDied_Implementation(AActor* Killer)
 		}
 	}
 
-	// Detach AI controller so the corpse doesn't keep ticking decisions.
+	// Detach AI controller so the corpse doesn't keep ticking decisions,
+	// and get rid of it -- an unpossessed controller was left behind for
+	// every kill. Lifespan (not Destroy) because this can run inside that
+	// controller's own Think via a synchronous retaliation chain.
 	if (AAIController* AIC = Cast<AAIController>(GetController()))
 	{
 		AIC->UnPossess();
+		AIC->SetLifeSpan(0.5f);
 	}
 
 	// Roll the death drop table and scatter the loot as pickupable world
@@ -650,9 +772,21 @@ void AQRWildlifeBase::OnDied_Implementation(AActor* Killer)
 			FActorSpawnParameters SP;
 			SP.SpawnCollisionHandlingOverride =
 				ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
-			const FVector Loc = GetActorLocation()
+			FVector Loc = GetActorLocation()
 				+ FVector(FMath::FRandRange(-40.0f, 40.0f),
 				          FMath::FRandRange(-40.0f, 40.0f), 20.0f);
+			// Drop onto the ground: the actor location is the capsule
+			// centre, so a big animal's loot used to float in mid-air.
+			{
+				FHitResult GroundHit;
+				FCollisionQueryParams GQ(SCENE_QUERY_STAT(QRWildlifeDropGround), false, this);
+				const FVector TraceFrom = Loc + FVector(0.0f, 0.0f, 100.0f);
+				const FVector TraceTo   = Loc - FVector(0.0f, 0.0f, 1500.0f);
+				if (GetWorld()->LineTraceSingleByChannel(GroundHit, TraceFrom, TraceTo, ECC_Visibility, GQ))
+				{
+					Loc = GroundHit.ImpactPoint + FVector(0.0f, 0.0f, 10.0f);
+				}
+			}
 			AQRWorldItem* Item = GetWorld()->SpawnActor<AQRWorldItem>(
 				AQRWorldItem::StaticClass(), Loc, FRotator::ZeroRotator, SP);
 			if (!Item) continue;

@@ -245,6 +245,21 @@ public:
 	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Wildlife")
 	void AlertHerd(AActor* Threat);
 
+	// THE entry point for "this animal has noticed Threat". Runs the
+	// species' OnThreatDetected override, hands the threat to the AI
+	// controller as its target (only if the override left the animal in a
+	// state that uses a target -- a buried Shellmaw out of snap range stays
+	// buried), then alerts the herd (cooldown-gated, so a no-op when the
+	// override already did). Called from the controller's detection edge,
+	// from AlertHerd for each mate, and from damage. Re-entrancy guarded.
+	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Wildlife")
+	void NotifyThreat(AActor* Threat);
+
+	// Far-from-every-player sleep (AI LOD): movement, nav invoker and the
+	// anim-swap timer stop. Driven by the AI controller.
+	void SetDormant(bool bNewDormant);
+	bool IsDormant() const { return bDormant; }
+
 	UFUNCTION(BlueprintPure, Category = "Wildlife")
 	bool IsDead() const { return bIsDead; }
 
@@ -255,9 +270,12 @@ public:
 	void OnDied(AActor* Killer);
 	virtual void OnDied_Implementation(AActor* Killer);
 
+	// Species reaction to a threat. Don't call directly -- go through
+	// NotifyThreat. The base default (species with no override) picks a
+	// role-appropriate state: predators stalk, prey / scavengers go Alert.
 	UFUNCTION(BlueprintNativeEvent, Category = "Wildlife")
 	void OnThreatDetected(AActor* Threat);
-	virtual void OnThreatDetected_Implementation(AActor* Threat) {}
+	virtual void OnThreatDetected_Implementation(AActor* Threat);
 
 	virtual void BeginPlay() override;
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
@@ -300,4 +318,17 @@ protected:
 
 	FTimerHandle AnimSwapTimer;
 	TWeakObjectPtr<UAnimSequence> LastPlayedAnim;
+
+private:
+	// NotifyThreat in progress on this animal. Two species deal damage
+	// synchronously from their threat override (SutureWisp filament bind,
+	// Shellmaw snap), so damage -> notify -> override -> damage could
+	// otherwise recurse between two of them.
+	bool bInThreatDispatch = false;
+
+	// Last time damage turned into a NotifyThreat (1 s throttle; stamped
+	// before dispatch).
+	double LastDamageNotifyTime = -1.0e9;
+
+	bool bDormant = false;
 };

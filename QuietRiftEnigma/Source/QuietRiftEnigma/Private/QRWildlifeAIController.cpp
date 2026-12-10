@@ -1,5 +1,6 @@
 #include "QRWildlifeAIController.h"
 #include "QRWildlifeBase.h"
+#include "QRSurvivalComponent.h"
 #include "EngineUtils.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
@@ -60,6 +61,73 @@ void AQRWildlifeAIController::OnUnPossess()
 	CurrentTarget = nullptr;
 	bMoveOutstanding = false;
 	Super::OnUnPossess();
+}
+
+
+bool AQRWildlifeAIController::IsActorDead(const AActor* Actor)
+{
+	if (!IsValid(Actor)) return true;
+	if (const AQRWildlifeBase* W = Cast<AQRWildlifeBase>(Actor)) return W->IsDead();
+	if (const UQRSurvivalComponent* S = Actor->FindComponentByClass<UQRSurvivalComponent>())
+	{
+		return S->bIsDead;
+	}
+	return false;
+}
+
+
+void AQRWildlifeAIController::SetThreatTarget(AActor* Threat)
+{
+	if (!WildlifePawn || !GetWorld() || !Threat || IsActorDead(Threat)) return;
+	const bool bNewTarget = (CurrentTarget != Threat);
+	CurrentTarget = Threat;
+	PushedTargetUntilSec = GetWorld()->GetTimeSeconds() + PushedTargetMemorySeconds;
+	// Stay awake while reacting, even if the threat is a long-range shot
+	// from beyond DormantDistance.
+	NextLODCheckSec = FMath::Max(NextLODCheckSec, PushedTargetUntilSec);
+	if (bNewTarget)
+	{
+		// Drop a wander path in progress so the state branch re-kicks a
+		// flee / chase move on its next think.
+		StopMovement();
+		bMoveOutstanding = false;
+	}
+}
+
+
+void AQRWildlifeAIController::UpdateDormancy(float Now)
+{
+	if (!WildlifePawn || Now < NextLODCheckSec) return;
+	NextLODCheckSec = Now + 1.0f;   // distance check once a second is plenty
+
+	float NearestSq = FLT_MAX;
+	for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
+	{
+		const APlayerController* PC = It->Get();
+		const APawn* P = PC ? PC->GetPawn() : nullptr;
+		if (!P) continue;
+		NearestSq = FMath::Min(NearestSq,
+			(float)FVector::DistSquared(P->GetActorLocation(), WildlifePawn->GetActorLocation()));
+	}
+	if (NearestSq == FLT_MAX) return;   // no player pawn yet (loading): leave as is
+
+	if (!WildlifePawn->IsDormant() && NearestSq > DormantDistance * DormantDistance)
+	{
+		WildlifePawn->SetDormant(true);   // refuses while falling; retried next check
+		if (WildlifePawn->IsDormant())
+		{
+			StopMovement();
+			bMoveOutstanding = false;
+			CurrentTarget = nullptr;
+		}
+	}
+	else if (WildlifePawn->IsDormant() && NearestSq < WakeDistance * WakeDistance)
+	{
+		WildlifePawn->SetDormant(false);
+		HomeLocation = WildlifePawn->GetActorLocation();
+		SetState(EQRWildlifeAIState::Idle);
+		DwellUntilSec = Now + FMath::FRandRange(0.0f, IdleDwellMax);
+	}
 }
 
 
@@ -138,10 +206,15 @@ AActor* AQRWildlifeAIController::ScanForThreat() const
 		}
 	}
 
-	// The player counts as a threat too (closest wins).
-	if (APlayerController* PC = GetWorld()->GetFirstPlayerController())
+	// The player counts as a threat too (closest wins) -- but not to a
+	// predator. Predators ran this scan first and fled from the player
+	// every think, so no predator could ever attack the player (and the
+	// close-range player clause in ScanForPrey was unreachable). A hurt
+	// predator still runs via Fleeing_Injured. A dead player is no threat.
+	if (APlayerController* PC = bSelfIsPredator ? nullptr : GetWorld()->GetFirstPlayerController())
 	{
-		if (APawn* PlayerPawn = PC->GetPawn())
+		APawn* PlayerPawn = PC->GetPawn();
+		if (PlayerPawn && !IsActorDead(PlayerPawn))
 		{
 			const float D2 = FVector::DistSquared(PlayerPawn->GetActorLocation(), Origin);
 			if (D2 <= PerceptionSq && D2 < BestDistSq)
@@ -208,7 +281,8 @@ AActor* AQRWildlifeAIController::ScanForPrey() const
 	// they hunt the ecosystem and only engage the player on contact.
 	if (APlayerController* PC = GetWorld()->GetFirstPlayerController())
 	{
-		if (APawn* PlayerPawn = PC->GetPawn())
+		APawn* PlayerPawn = PC->GetPawn();
+		if (PlayerPawn && !IsActorDead(PlayerPawn))
 		{
 			const float CloseRadius = PerceptionRadius * 0.20f;
 			const float D2 = FVector::DistSquared(PlayerPawn->GetActorLocation(), Origin);
@@ -311,6 +385,12 @@ void AQRWildlifeAIController::Think()
 	}
 
 	const float Now = GetWorld()->GetTimeSeconds();
+
+	// AI LOD: hundreds of animals each running whole-world scans at 4 Hz
+	// is the cost; a sleeping animal skips all of it.
+	UpdateDormancy(Now);
+	if (WildlifePawn->IsDormant()) return;
+
 	const EQRWildlifeAIState CurState = WildlifePawn->AIState;
 	const bool bAmbient = IsAmbientRole();
 
@@ -320,12 +400,9 @@ void AQRWildlifeAIController::Think()
 	// player alike.
 	if (CurrentTarget)
 	{
-		bool bTargetDead = false;
-		if (const AQRWildlifeBase* TargetWildlife = Cast<AQRWildlifeBase>(CurrentTarget))
-		{
-			bTargetDead = TargetWildlife->IsDead();
-		}
-		if (bTargetDead)
+		// Covers a dead player too (survival component): predators used to
+		// keep mauling the player's corpse through the death screen.
+		if (IsActorDead(CurrentTarget))
 		{
 			CurrentTarget = nullptr;
 			StopMovement();
@@ -357,7 +434,10 @@ void AQRWildlifeAIController::Think()
 			         CurState != EQRWildlifeAIState::Charging &&
 			         CurState != EQRWildlifeAIState::Attacking)
 			{
-				CurrentTarget = ScanForPrey();
+				// Keep a pushed target (damage / herd alert) through its
+				// memory window instead of overwriting it with "nothing".
+				AActor* Seen = ScanForPrey();
+				if (Seen || Now >= PushedTargetUntilSec) CurrentTarget = Seen;
 			}
 		}
 		else
@@ -367,7 +447,10 @@ void AQRWildlifeAIController::Think()
 			if (CurState != EQRWildlifeAIState::Fleeing &&
 				CurState != EQRWildlifeAIState::Fleeing_Injured)
 			{
-				CurrentTarget = ScanForThreat();
+				// Same memory rule as predators: a herd-mate told about a
+				// threat outside its own perception keeps it for a while.
+				AActor* Seen = ScanForThreat();
+				if (Seen || Now >= PushedTargetUntilSec) CurrentTarget = Seen;
 			}
 		}
 	}
@@ -397,6 +480,11 @@ void AQRWildlifeAIController::Think()
 			SetState(IsPredatorRole()
 				? EQRWildlifeAIState::Stalking
 				: EQRWildlifeAIState::Alert);
+			// Detection edge: let the species react (its override used to
+			// run only on herd-mates, never on the animal that saw the
+			// threat) and alert the herd. After our SetState so the
+			// override's choice wins.
+			WildlifePawn->NotifyThreat(CurrentTarget);
 			break;
 		}
 		if (Now >= DwellUntilSec)
@@ -417,6 +505,7 @@ void AQRWildlifeAIController::Think()
 				? EQRWildlifeAIState::Stalking
 				: EQRWildlifeAIState::Alert);
 			bMoveOutstanding = false;
+			WildlifePawn->NotifyThreat(CurrentTarget);   // detection edge
 			break;
 		}
 		// If we arrived (PathFollowing reports idle), drop to Idle for
@@ -449,12 +538,8 @@ void AQRWildlifeAIController::Think()
 			MoveToLocation(PickFleeTarget(CurrentTarget));
 			SetState(EQRWildlifeAIState::Fleeing);
 			bMoveOutstanding = true;
-
-			// Alert the herd if this pawn is part of one.
-			if (WildlifePawn->HerdGroupId > 0)
-			{
-				WildlifePawn->AlertHerd(CurrentTarget);
-			}
+			// (The herd was already alerted by NotifyThreat on the
+			// detection edge.)
 		}
 		break;
 	}
@@ -490,11 +575,15 @@ void AQRWildlifeAIController::Think()
 			NoTargetFleeUntilSec = 0.0f;
 		}
 
-		// Reached safe distance? Stand down.
+		// Reached safe distance? Stand down. A pushed threat (damage / herd
+		// alert) keeps the animal running for its memory window even when
+		// the source is already beyond SafeFleeDistance (a long-range shot).
+		const bool bPushedLive = Now < PushedTargetUntilSec;
 		if (!CurrentTarget ||
-			FVector::DistSquared(CurrentTarget->GetActorLocation(),
-			                     WildlifePawn->GetActorLocation()) >
-			SafeFleeDistance * SafeFleeDistance)
+			(!bPushedLive &&
+			 FVector::DistSquared(CurrentTarget->GetActorLocation(),
+			                      WildlifePawn->GetActorLocation()) >
+			 SafeFleeDistance * SafeFleeDistance))
 		{
 			// Re-anchor home wherever we ended up so wandering resumes
 			// here rather than dragging us back into the threat zone.
@@ -532,7 +621,7 @@ void AQRWildlifeAIController::Think()
 		}
 		// Lost line of sight / too far -- give up after the perception
 		// 4x buffer.
-		if (DistSq > PerceptionRadius * PerceptionRadius * 16.0f)
+		if (DistSq > PerceptionRadius * PerceptionRadius * 16.0f && Now >= PushedTargetUntilSec)
 		{
 			CurrentTarget = nullptr;
 			SetState(EQRWildlifeAIState::Wandering);
@@ -567,7 +656,7 @@ void AQRWildlifeAIController::Think()
 			SetState(EQRWildlifeAIState::Attacking);
 			break;
 		}
-		if (DistSq > PerceptionRadius * PerceptionRadius * 16.0f)
+		if (DistSq > PerceptionRadius * PerceptionRadius * 16.0f && Now >= PushedTargetUntilSec)
 		{
 			CurrentTarget = nullptr;
 			SetState(EQRWildlifeAIState::Wandering);
@@ -622,6 +711,7 @@ void AQRWildlifeAIController::Think()
 		{
 			SetState(EQRWildlifeAIState::Alert);
 			DwellUntilSec = Now;
+			WildlifePawn->NotifyThreat(CurrentTarget);   // detection edge
 		}
 		break;
 	}

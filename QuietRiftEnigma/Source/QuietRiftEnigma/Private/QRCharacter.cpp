@@ -10,6 +10,8 @@
 #include "QRVaultComponent.h"
 #include "QRHotbarComponent.h"
 #include "QRWorldItem.h"
+#include "QRHarvestableBase.h"
+#include "Engine/AssetManager.h"
 #include "QRCrashSiteActor.h"
 #include "QRHUD.h"
 #include "Animation/AnimSequence.h"
@@ -1034,6 +1036,53 @@ void AQRCharacter::Server_Interact_Implementation(AActor* Target)
 	DoInteract(Target);
 }
 
+// Resolve a QRItem primary asset by id (sync load if needed). Used by the
+// harvest branch to turn yield ids into inventory stacks.
+static const UQRItemDefinition* QRResolveItemDefinition(FName ItemId)
+{
+	if (ItemId.IsNone()) return nullptr;
+	UAssetManager* AM = UAssetManager::GetIfInitialized();
+	if (!AM) return nullptr;
+	const FPrimaryAssetId AssetId(TEXT("QRItem"), ItemId);
+	if (const UQRItemDefinition* Def = Cast<UQRItemDefinition>(AM->GetPrimaryAssetObject(AssetId)))
+	{
+		return Def;
+	}
+	const FSoftObjectPath Path = AM->GetPrimaryAssetPath(AssetId);
+	return Path.IsValid() ? Cast<UQRItemDefinition>(Path.TryLoad()) : nullptr;
+}
+
+// Tool tags the held item provides. Authored Tool.* item tags first, then
+// a name fallback (the item seeder doesn't author Tool.* tags yet): a
+// heavy axe also counts as an axe, a machete as a knife, etc.
+static void QRHeldToolTags(const UQRItemDefinition* Def, TArray<FGameplayTag>& Out)
+{
+	if (!Def) return;
+	for (const FGameplayTag& T : Def->ItemTags)
+	{
+		if (T.ToString().StartsWith(TEXT("Tool."))) Out.AddUnique(T);
+	}
+	const FString S = Def->ItemId.ToString().ToUpper();
+	if (S.Contains(TEXT("AXE")) && !S.Contains(TEXT("PICK")))
+	{
+		if (S.Contains(TEXT("HEAVY")) || S.Contains(TEXT("GREAT")) || S.Contains(TEXT("FELL")))
+		{
+			Out.AddUnique(FGameplayTag(QRGameplayTags::Tool_HeavyAxe));
+		}
+		Out.AddUnique(FGameplayTag(QRGameplayTags::Tool_Axe));
+	}
+	if (S.Contains(TEXT("HATCHET")))
+		Out.AddUnique(FGameplayTag(QRGameplayTags::Tool_Axe));
+	if (S.Contains(TEXT("KNIFE")) || S.Contains(TEXT("DAGGER")) || S.Contains(TEXT("MACHETE")))
+		Out.AddUnique(FGameplayTag(QRGameplayTags::Tool_Knife));
+	if (S.Contains(TEXT("PICK")))
+		Out.AddUnique(FGameplayTag(QRGameplayTags::Tool_Pickaxe));
+	if (S.Contains(TEXT("SICKLE")) || S.Contains(TEXT("SCYTHE")))
+		Out.AddUnique(FGameplayTag(QRGameplayTags::Tool_Sickle));
+	if (S.Contains(TEXT("GLOVE")))
+		Out.AddUnique(FGameplayTag(QRGameplayTags::Tool_Gloves));
+}
+
 void AQRCharacter::DoInteract(AActor* Target)
 {
 	if (!Target) return;
@@ -1067,6 +1116,90 @@ void AQRCharacter::DoInteract(AActor* Target)
 	if (AQRWorldItem* WorldItem = Cast<AQRWorldItem>(Target))
 	{
 		WorldItem->TryPickup(this);
+	}
+
+	// Harvestable flora: E gathers. Harvest() had no caller, so no plant in
+	// the game could be gathered. Pick the held tool's tag that satisfies
+	// one of the node's yields (a heavy axe also works as an axe), harvest
+	// once, and put the yield in the pack; overflow drops at the feet.
+	if (AQRHarvestableBase* Node = Cast<AQRHarvestableBase>(Target))
+	{
+		if (!Node->CanBeHarvested())
+		{
+			NotifyHUD(NSLOCTEXT("QR", "HarvestDepleted", "Picked clean. It will grow back."));
+		}
+		else
+		{
+			const UQRItemDefinition* HeldDef =
+				(Inventory && Inventory->HandSlot) ? Inventory->HandSlot->Definition.Get() : nullptr;
+			TArray<FGameplayTag> HeldTools;
+			QRHeldToolTags(HeldDef, HeldTools);
+
+			FGameplayTag UseTag;   // empty = bare hands
+			FGameplayTag MissingTool;
+			bool bHasBareHandYield = false;
+			for (const FQRHarvestYield& Y : Node->HarvestYields)
+			{
+				if (!Y.RequiredToolTag.IsValid()) { bHasBareHandYield = true; continue; }
+				bool bHave = false;
+				for (const FGameplayTag& T : HeldTools)
+				{
+					if (T.MatchesTag(Y.RequiredToolTag)) { UseTag = T; bHave = true; break; }
+				}
+				if (!bHave && !MissingTool.IsValid()) MissingTool = Y.RequiredToolTag;
+				if (bHave) break;
+			}
+
+			const TArray<FQRHarvestYield> Got = Node->Harvest(UseTag, 1.0f);
+			if (Got.Num() > 0) Node->OnHarvest(this);
+
+			int32 Gathered = 0;
+			for (const FQRHarvestYield& Y : Got)
+			{
+				const int32 Qty = Y.MinQuantity;
+				if (Qty <= 0) continue;
+				const UQRItemDefinition* Def = QRResolveItemDefinition(Y.ItemId);
+				if (!Def)
+				{
+					UE_LOG(LogTemp, Warning, TEXT("[QRCharacter] Harvest yield '%s' has no item definition"),
+						*Y.ItemId.ToString());
+					continue;
+				}
+				int32 Remainder = 0;
+				if (Inventory) Inventory->TryAddByDefinition(Def, Qty, Remainder);
+				else Remainder = Qty;
+				if (Remainder > 0 && GetWorld())
+				{
+					FActorSpawnParameters SP;
+					SP.SpawnCollisionHandlingOverride =
+						ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
+					const FVector Feet = GetActorLocation() + GetActorForwardVector() * 60.0f;
+					if (AQRWorldItem* Drop = GetWorld()->SpawnActor<AQRWorldItem>(
+						AQRWorldItem::StaticClass(), Feet, FRotator::ZeroRotator, SP))
+					{
+						Drop->ItemId = Y.ItemId;
+						Drop->InitializeFrom(Def, Remainder);
+					}
+				}
+				Gathered += Qty;
+			}
+
+			if (Gathered > 0)
+			{
+				NotifyHUD(FText::Format(NSLOCTEXT("QR", "Harvested", "Gathered {0} from {1}."),
+					FText::AsNumber(Gathered),
+					Node->DisplayName.IsEmpty() ? FText::FromName(Node->SpeciesId) : Node->DisplayName));
+			}
+			else if (MissingTool.IsValid() && !UseTag.IsValid() && !bHasBareHandYield)
+			{
+				NotifyHUD(FText::Format(NSLOCTEXT("QR", "HarvestNeedsTool", "Needs tool: {0}"),
+					FText::FromString(MissingTool.ToString().RightChop(5))));   // "Tool.Axe" -> "Axe"
+			}
+			else
+			{
+				NotifyHUD(NSLOCTEXT("QR", "HarvestNothing", "Nothing usable this time."));
+			}
+		}
 	}
 
 	// Tool-gated crash site: F with the required tool in the pack breaches

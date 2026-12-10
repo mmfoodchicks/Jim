@@ -22,3 +22,10 @@ Opus accepts every Fable change and all six misses (M1–M6). There are no open 
 - **S3-G1 (spawn)**: flora spawning. Slice 5, plus the user question.
 - **S3-G2**: dog follow/guard (feature; needs its own role branch).
 - **S3-G3**: herd routes (parked).
+
+## Diff sign-off (Fable, `03_wildlife_flora_diff_fable.md`): resolved
+
+- **Blocker 1:** fixed. The Fleeing stand-down is skipped while the pushed-target memory is live, so a long-range shot makes the animal run for 8 s.
+- **Note 2:** fixed. The base predator default doesn't cancel a Fleeing or Fleeing_Injured state.
+- **Note 3:** fixed. The Stalking and Charging give-up honours the memory window, so a predator shot from beyond 60 m comes for the shooter.
+- **Note 4:** fixed. The "Needs tool" message is shown only when the node has no bare-hand yield. The `UpdateDormancy` comment is corrected.

@@ -28,11 +28,15 @@ TArray<FQRHarvestYield> AQRHarvestableBase::Harvest(FGameplayTag ToolTag, float 
 	TArray<FQRHarvestYield> Results;
 	if (!CanBeHarvested()) return Results;
 
+	// Did the tool qualify for at least one yield? Punching a tree that
+	// needs an axe used to burn a charge for nothing.
+	bool bAnyToolMatch = false;
 	for (const FQRHarvestYield& Yield : HarvestYields)
 	{
 		// Check tool requirement
 		if (Yield.RequiredToolTag.IsValid() && !ToolTag.MatchesTag(Yield.RequiredToolTag))
 			continue;
+		bAnyToolMatch = true;
 
 		if (FMath::FRand() > Yield.DropChance)
 			continue;
@@ -42,6 +46,11 @@ TArray<FQRHarvestYield> AQRHarvestableBase::Harvest(FGameplayTag ToolTag, float 
 		Result.MinQuantity = FMath::RoundToInt(BaseQty * EfficiencyMultiplier);
 		Result.MaxQuantity = Result.MinQuantity;
 		Results.Add(Result);
+	}
+
+	if (!bAnyToolMatch)
+	{
+		return Results;   // wrong tool: nothing taken, nothing spent
 	}
 
 	--RemainingCharges;

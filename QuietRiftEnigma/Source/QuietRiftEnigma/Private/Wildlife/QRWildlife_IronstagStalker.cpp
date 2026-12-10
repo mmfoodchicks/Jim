@@ -1,5 +1,42 @@
 #include "Wildlife/QRWildlife_IronstagStalker.h"
+#include "Wildlife/QRWildlife_ColonyDog.h"
 #include "Kismet/GameplayStatics.h"
+#include "Engine/OverlapResult.h"
+#include "Engine/World.h"
+
+namespace
+{
+	// Area hit for the stag's swipe / discharge. A pawn-channel sphere
+	// overlap instead of GetAllActorsOfClass(AActor) -- that was a scan of
+	// every actor in the world per swing, and it hurt build pieces,
+	// herd-mates and the colony dog too.
+	void IronstagAreaDamage(AQRWildlife_IronstagStalker* Self, const FVector& Origin,
+		float Radius, float Damage)
+	{
+		UWorld* World = Self ? Self->GetWorld() : nullptr;
+		if (!World || Radius <= 0.0f || Damage <= 0.0f) return;
+
+		TArray<FOverlapResult> Overlaps;
+		FCollisionQueryParams Params(SCENE_QUERY_STAT(QRIronstagArea), false, Self);
+		World->OverlapMultiByObjectType(Overlaps, Origin, FQuat::Identity,
+			FCollisionObjectQueryParams(ECC_Pawn), FCollisionShape::MakeSphere(Radius), Params);
+
+		TSet<AActor*> Hit;
+		for (const FOverlapResult& O : Overlaps)
+		{
+			AActor* Target = O.GetActor();
+			if (!Target || Target == Self || Hit.Contains(Target)) continue;
+			Hit.Add(Target);
+			if (const AQRWildlifeBase* W = Cast<AQRWildlifeBase>(Target))
+			{
+				if (W->IsDead()) continue;
+				if (Self->HerdGroupId > 0 && W->HerdGroupId == Self->HerdGroupId) continue;
+				if (W->IsA<AQRWildlife_ColonyDog>()) continue;
+			}
+			UGameplayStatics::ApplyDamage(Target, Damage, Self->GetController(), Self, nullptr);
+		}
+	}
+}
 
 AQRWildlife_IronstagStalker::AQRWildlife_IronstagStalker()
 {
@@ -29,16 +66,7 @@ void AQRWildlife_IronstagStalker::TriggerAntlerSwipe()
 {
 	if (!GetWorld()) return;
 	const FVector SwipeOrigin = GetActorLocation() + GetActorForwardVector() * AntlerSwipeRadius * 0.5f;
-	const float RadiusSq = FMath::Square(AntlerSwipeRadius);
-
-	TArray<AActor*> AllActors;
-	UGameplayStatics::GetAllActorsOfClass(GetWorld(), AActor::StaticClass(), AllActors);
-	for (AActor* Target : AllActors)
-	{
-		if (Target == this) continue;
-		if (FVector::DistSquared(Target->GetActorLocation(), SwipeOrigin) <= RadiusSq)
-			UGameplayStatics::ApplyDamage(Target, AntlerSwipeDamage, GetController(), this, nullptr);
-	}
+	IronstagAreaDamage(this, SwipeOrigin, AntlerSwipeRadius, AntlerSwipeDamage);
 }
 
 void AQRWildlife_IronstagStalker::TriggerStaticDischarge()
@@ -46,16 +74,7 @@ void AQRWildlife_IronstagStalker::TriggerStaticDischarge()
 	if (!GetWorld()) return;
 	const float Damage = bMagneticStormActive ? StaticDischargeDamage * 2.0f : StaticDischargeDamage;
 	const FVector Origin = GetActorLocation();
-	const float RadiusSq = FMath::Square(StaticDischargeRadius);
-
-	TArray<AActor*> AllActors;
-	UGameplayStatics::GetAllActorsOfClass(GetWorld(), AActor::StaticClass(), AllActors);
-	for (AActor* Target : AllActors)
-	{
-		if (Target == this) continue;
-		if (FVector::DistSquared(Target->GetActorLocation(), Origin) <= RadiusSq)
-			UGameplayStatics::ApplyDamage(Target, Damage, GetController(), this, nullptr);
-	}
+	IronstagAreaDamage(this, Origin, StaticDischargeRadius, Damage);
 }
 
 void AQRWildlife_IronstagStalker::OnThreatDetected_Implementation(AActor* Threat)
