@@ -8,20 +8,22 @@ SkeletalMesh or AnimBlueprint to it — so PIE has no visible body.
 This script:
   1. Finds the best available SkeletalMesh on disk (mannequin first,
      FuturisticWarrior second, anything else third).
-  2. Finds an AnimBlueprint (ABP_QRPlayer if it exists; otherwise any).
-  3. Creates /Game/QuietRift/Characters/BP_QRCharacter as a Blueprint
+  2. Creates /Game/QuietRift/Characters/BP_QRCharacter as a Blueprint
      child of AQRCharacter.
-  4. Sets the inherited Mesh component's SkeletalMesh + AnimClass.
-  5. Positions the body roughly under the camera so the user isn't
+  3. Sets the inherited Mesh component's SkeletalMesh. NO AnimClass by
+     default: AQRCharacter then plays single-node idle / walk / run on
+     the body (the set is saved into the BP, matched to the mesh's
+     skeleton). run(with_anim_bp=True) attaches ABP_QRPlayer instead --
+     only once it has a compiling state machine.
+  4. Positions the body roughly under the camera so the user isn't
      standing on their own head.
 
 AQRGameMode is updated separately (C++ side) to prefer BP_QRCharacter
 over the bare C++ class when this asset exists.
 
-After the asset is created, animations themselves (the state machine
-inside ABP_QRPlayer) still need to be authored in the Anim Blueprint
-editor — there's no automatic state-machine generator. This script
-just gives you a body to put anims on.
+A richer locomotion set (jump / fall / land) needs a state machine
+authored in ABP_QRPlayer by hand -- there's no automatic state-machine
+generator -- then a re-run with with_anim_bp=True.
 
 Run from the UE Python console:
   exec(open(r'<Project>/Tools/EditorScripts/qr_create_player_blueprint.py').read())
@@ -250,12 +252,43 @@ def _stamp_tp_defaults(bp_path, sk_mesh):
     if not bp:
         return
     cdo = unreal.get_default_object(bp.generated_class())
+    try:
+        mesh_skel = sk_mesh.get_editor_property("skeleton")
+    except Exception:
+        mesh_skel = None
+
+    # The Blueprint's defaults are saved only where they differ from the
+    # C++ class defaults in memory; qr_assign_npc_appearance may have
+    # stamped those with the same anims. Blank them for the save.
+    native, stash = None, {}
+    try:
+        native = unreal.get_default_object(
+            unreal.load_object(None, "/Script/QuietRiftEnigma.QRCharacter"))
+    except Exception:
+        native = None
+    props = (("default_body_mesh", None),) + TP_DEFAULTS
+    if native:
+        for prop, _ in props:
+            try:
+                stash[prop] = native.get_editor_property(prop)
+                native.set_editor_property(prop, None)
+            except Exception:
+                pass
+
     stamped = []
-    for prop, path in (("default_body_mesh", None),) + TP_DEFAULTS:
+    for prop, path in props:
         asset = sk_mesh if path is None else (
             unreal.load_asset(path) if _asset_exists(path) else None)
         if not asset:
             continue
+        if path is not None and mesh_skel is not None:
+            try:
+                if asset.get_editor_property("skeleton") != mesh_skel:
+                    print("[player-bp]   {} skipped: {} is on a different skeleton "
+                          "than the body mesh (it would T-pose)".format(prop, path))
+                    continue
+            except Exception:
+                pass
         try:
             cdo.set_editor_property(prop, asset)
             stamped.append(prop)
@@ -264,6 +297,12 @@ def _stamp_tp_defaults(bp_path, sk_mesh):
     if stamped:
         unreal.EditorAssetLibrary.save_asset(bp_path, only_if_is_dirty=False)
         print("[player-bp] third-person defaults: {}".format(", ".join(stamped)))
+    if native:
+        for prop, val in stash.items():
+            try:
+                native.set_editor_property(prop, val)
+            except Exception:
+                pass
 
 
 def run(with_anim_bp=False):

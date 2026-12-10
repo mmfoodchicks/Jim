@@ -99,12 +99,15 @@ UE's Python console, in order:
       skeleton (`/Game/MPMECH/MESHES/SK_MPMECH_LOD0`) isn't in the
       project. The script unhooks BP_QRCharacter from the AnimBP (the C++
       single-node idle/walk/run drives the third-person body, saved into
-      the BP on the ControlRig Manny), keeps the old graph as
-      `_Old/ABP_QRPlayer_OldDraft`, and rebuilds ABP_QRPlayer as a clean
-      ControlRig-skeleton shell. `fix_dog()` (optional, interactive)
-      opens the German Shepherd mesh + anims so UE prompts for their
-      missing skeleton — answer **No** to "create a new Skeleton", pick
-      `SKEL_Dogs_type1`; **Yes** + `SKEL_Dogs_type1` for the anims.
+      the BP on the ControlRig Manny). **Restart the editor afterwards**
+      (the broken AnimBP is already loaded that session).
+      `run(reset_abp=True)` also backs the old graph up to
+      `_Old/ABP_QRPlayer_OldDraft*` and rebuilds ABP_QRPlayer as a clean
+      ControlRig-skeleton shell (never deletes without a saved backup).
+      `fix_dog()` (optional, interactive) opens the German Shepherd mesh +
+      each anim so UE prompts for the missing skeleton — answer **No** to
+      "create a new Skeleton", pick `SKEL_Dogs_type1`; **Yes** +
+      `SKEL_Dogs_type1` for each anim; then Save All.
 - [ ] `qr_fix_broken_anims.py` → `run(delete=True)` — deletes the
       MPMECH pack's corrupt `MM_*_ANIM` sequences (skeleton == None)
       that spam `ABP_QRPlayer` with 'missing skeleton' compile errors

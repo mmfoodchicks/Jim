@@ -441,8 +441,9 @@ Build-blockers (urgent — gameplay fails without these):
   body runs C++ single-node idle/walk/run on the ControlRig Manny.
   A user-drawn graph that pointed at skeleton-less MPMECH anims caused a
   "Blueprint Compilation Errors" dialog on every Play;
-  `qr_repair_player_anims.run()` fixes it (old graph kept as
-  `_Old/ABP_QRPlayer_OldDraft`). Only wire an AnimBP back in with
+  `qr_repair_player_anims.run()` fixes it (then restart the editor;
+  `run(reset_abp=True)` also rebuilds a clean shell, backing the old
+  graph up to `_Old/ABP_QRPlayer_OldDraft*`). Only wire an AnimBP back in with
   `qr_create_player_blueprint.run(with_anim_bp=True)` once it compiles.
   **Deferred 2026-06-05:** game is first-person and the third-person
   body is hidden from the owning player (`OwnerNoSee=true`), so the
