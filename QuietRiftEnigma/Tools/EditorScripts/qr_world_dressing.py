@@ -43,7 +43,7 @@ import unreal
 # Biome materials -- the actual Fab content the project already ships.
 SOIL_MTL = ("/Game/ScifiJungle/Materials/Nature/Ground/"
             "MI_Soil_Jungle.MI_Soil_Jungle")
-ROCK_MTL = ("/Game/ScifiJungle/Materials/Nature/Rock/"
+ROCK_MTL = ("/Game/ScifiJungle/Materials/Nature/Rocks/"
             "MI_Rock_Jungle_Large.MI_Rock_Jungle_Large")
 
 # Fallback: MWLandscapeAutoMaterial example -- always present in the
@@ -532,10 +532,10 @@ def _spawn_tile_scatter(center_x, center_y, half_tile_cm, profile_map, target_co
 # happened here" without stealing the majors' thunder.
 
 CRASH_WRECK_CHUNKS = [
-    "/Game/Ruined_Modern_Buildings/Meshes/SM_Destroyed_Skyscraper_01",
-    "/Game/Ruined_Modern_Buildings/Meshes/SM_Destroyed_Skyscraper_05",
-    "/Game/Ruined_Modern_Buildings/Meshes/SM_Destroyed_Skyscraper_09",
-    "/Game/Ruined_Modern_Buildings/Meshes/SM_Destroyed_Skyscraper_12",
+    "/Game/Ruined_Modern_Buildings/Assets/Meshes/Destroyed_Skyscrapers/SM_Destroyed_Skyscraper_01",
+    "/Game/Ruined_Modern_Buildings/Assets/Meshes/Destroyed_Skyscrapers/SM_Destroyed_Skyscraper_05",
+    "/Game/Ruined_Modern_Buildings/Assets/Meshes/Destroyed_Skyscrapers/SM_Destroyed_Skyscraper_09",
+    "/Game/Ruined_Modern_Buildings/Assets/Meshes/Destroyed_Skyscrapers/SM_Destroyed_Skyscraper_12",
 ]
 CRASH_BODIES = [
     "/Game/Horror_Props/Mesh/SM_Dead_Man",

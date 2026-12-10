@@ -41,17 +41,17 @@ PLT_IRONBRINE_CUPS = "/Game/Meshes/Flora/Flora/SM_PLT_IRONBRINE_CUPS"
 PLT_CINDER_THORN   = "/Game/Meshes/Flora/Flora/SM_PLT_CINDER_THORN"
 
 # Rocks / ice — no bespoke QR meshes yet; Fab packs stand in.
-ROCK_1       = "/Game/Rock_Collection_04/Meshes/SM_Rock01.SM_Rock01"
-ROCK_2       = "/Game/Rock_Collection_04/Meshes/SM_Rock02.SM_Rock02"
-ROCK_3       = "/Game/Rock_Collection_04/Meshes/SM_Rock03.SM_Rock03"
-POLAR_ICE_1  = "/Game/Polar/Meshes/SM_Polar_Ice_01.SM_Polar_Ice_01"
-POLAR_ROCK_1 = "/Game/Polar/Meshes/SM_Polar_Rock_01.SM_Polar_Rock_01"
+ROCK_1       = "/Game/Rock_Collection_04/Meshes/Rock_01/StaticMeshes/SM_Rock_01.SM_Rock_01"
+ROCK_2       = "/Game/Rock_Collection_04/Meshes/Rock_02/StaticMeshes/SM_Rock_02.SM_Rock_02"
+ROCK_3       = "/Game/Rock_Collection_04/Meshes/Rock_03/StaticMeshes/SM_Rock_03.SM_Rock_03"
+POLAR_ICE_1  = "/Game/Polar/Meshes/Props/SM_Ground_Glass.SM_Ground_Glass"
+POLAR_ROCK_1 = "/Game/Polar/Meshes/Props/SM_Ground_Rocks_01.SM_Ground_Rocks_01"
 
 # Wreckage / construction debris -- sparse scatter in surface biomes
 # near player-start sells "crashed colony ship" baseline. From
 # Ruined_Modern_Buildings + IndustryPropsPack6 the user already has.
-WRECKAGE_1   = "/Game/Ruined_Modern_Buildings/Meshes/SM_Destroyed_Skyscraper_01.SM_Destroyed_Skyscraper_01"
-WRECKAGE_2   = "/Game/Ruined_Modern_Buildings/Meshes/SM_Destroyed_Skyscraper_05.SM_Destroyed_Skyscraper_05"
+WRECKAGE_1   = "/Game/Ruined_Modern_Buildings/Assets/Meshes/Destroyed_Skyscrapers/SM_Destroyed_Skyscraper_01.SM_Destroyed_Skyscraper_01"
+WRECKAGE_2   = "/Game/Ruined_Modern_Buildings/Assets/Meshes/Destroyed_Skyscrapers/SM_Destroyed_Skyscraper_05.SM_Destroyed_Skyscraper_05"
 SCRAP_BARREL = "/Game/IndustryPropsPack6/Meshes/SM_Barrel01.SM_Barrel01"
 SCRAP_PALLET = "/Game/IndustryPropsPack6/Meshes/SM_Pallet01.SM_Pallet01"
 SCRAP_BOX    = "/Game/IndustryPropsPack6/Meshes/SM_Box01.SM_Box01"
@@ -65,14 +65,14 @@ OWD_G_1  = "/Game/OWD_Plants_Pack/Plants/Meshes/SM_Plant_01_2_G.SM_Plant_01_2_G"
 OWD_G_2  = "/Game/OWD_Plants_Pack/Plants/Meshes/SM_Plant_05_3_G.SM_Plant_05_3_G"
 OWD_G_3  = "/Game/OWD_Plants_Pack/Plants/Meshes/SM_Plant_07_3_G.SM_Plant_07_3_G"
 OWD_G_4  = "/Game/OWD_Plants_Pack/Plants/Meshes/SM_Plant_02_2_G.SM_Plant_02_2_G"
-OWD_Y_1  = "/Game/OWD_Plants_Pack/Plants/Meshes/SM_Plant_07_7_Y.SM_Plant_07_7_Y"
-OWD_GR_1 = "/Game/OWD_Plants_Pack/Plants/Meshes/SM_Plant_09_1_GR.SM_Plant_09_1_GR"
-OWD_GR_2 = "/Game/OWD_Plants_Pack/Plants/Meshes/SM_Plant_03_4_GR.SM_Plant_03_4_GR"
+OWD_Y_1  = "/Game/OWD_Plants_Pack/Plants/Meshes/Variation/SM_Plant_07_7_Y.SM_Plant_07_7_Y"
+OWD_GR_1 = "/Game/OWD_Plants_Pack/Plants/Meshes/Variation/SM_Plant_09_1_GR.SM_Plant_09_1_GR"
+OWD_GR_2 = "/Game/OWD_Plants_Pack/Plants/Meshes/Variation/SM_Plant_03_4_GR.SM_Plant_03_4_GR"
 
 # Sound + landscape material stand-ins.
 AMBIENT_WIND   = "/Game/Free_Sounds_Pack/cue/Ambient_Wind_Loop_1_Cue.Ambient_Wind_Loop_1_Cue"
 AMBIENT_BIRDS  = "/Game/Free_Sounds_Pack/cue/Ambient_Birds_Loop_04_Cue.Ambient_Birds_Loop_04_Cue"
-LANDSCAPE_AUTO = "/Game/MWLandscapeAutoMaterial/Materials/M_MWAM_Landscape.M_MWAM_Landscape"
+LANDSCAPE_AUTO = "/Game/MWLandscapeAutoMaterial/Materials/Landscape/MTL_MWAM_Landscape_IslandExample.MTL_MWAM_Landscape_IslandExample"
 
 
 # Each biome entry follows GDD §4 Biome Catalog mapping. Palette is

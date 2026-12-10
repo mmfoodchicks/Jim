@@ -1,4 +1,5 @@
 ﻿"""
+CANONICAL generator for the 18 named SM_POI_* props the runtime loads (in regenerate_all_fbx.bat).
 Quiet Rift: Enigma â€” POI Archetype Set-Dressing Generator (Blender 4.x)
 
 Upgraded in Batch 8 of the Blender detail pass â€” every POI archetype

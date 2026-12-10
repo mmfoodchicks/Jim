@@ -29,13 +29,13 @@ MAP_PATH = "/Game/Maps/L_ProcTest"
 # even after pack changes).
 SCATTER_PALETTE = [
     # path, weight, min_scale, max_scale, z_offset, align
-    ("/Game/Rock_Collection_04/Meshes/SM_Rock01.SM_Rock01",                 2.0, 0.6, 1.4, -10.0, True),
-    ("/Game/Rock_Collection_04/Meshes/SM_Rock02.SM_Rock02",                 1.5, 0.7, 1.6, -20.0, True),
-    ("/Game/Rock_Collection_04/Meshes/SM_Rock03.SM_Rock03",                 1.0, 0.8, 1.8,   0.0, True),
+    ("/Game/Rock_Collection_04/Meshes/Rock_01/StaticMeshes/SM_Rock_01.SM_Rock_01",                 2.0, 0.6, 1.4, -10.0, True),
+    ("/Game/Rock_Collection_04/Meshes/Rock_02/StaticMeshes/SM_Rock_02.SM_Rock_02",                 1.5, 0.7, 1.6, -20.0, True),
+    ("/Game/Rock_Collection_04/Meshes/Rock_03/StaticMeshes/SM_Rock_03.SM_Rock_03",                 1.0, 0.8, 1.8,   0.0, True),
     # Plants take much higher weight so they're the dominant decor.
-    ("/Game/OWD_Plants_Pack/Plants/SM_Plant_01.SM_Plant_01",                4.0, 0.7, 1.3,   0.0, False),
-    ("/Game/OWD_Plants_Pack/Plants/SM_Plant_02.SM_Plant_02",                4.0, 0.7, 1.3,   0.0, False),
-    ("/Game/ScifiJungle/Models/Trees/SM_Tree_Jungle_01.SM_Tree_Jungle_01",  0.5, 0.8, 1.5,   0.0, False),
+    ("/Game/OWD_Plants_Pack/Plants/Meshes/SM_Plant_01_2_G.SM_Plant_01_2_G", 4.0, 0.7, 1.3,   0.0, False),
+    ("/Game/OWD_Plants_Pack/Plants/Meshes/SM_Plant_02_2_G.SM_Plant_02_2_G", 4.0, 0.7, 1.3,   0.0, False),
+    ("/Game/ScifiJungle/Models/Nature/Foliage/Jungle/SM_Jungle_HollowTree1.SM_Jungle_HollowTree1", 0.5, 0.8, 1.5,   0.0, False),
 ]
 
 

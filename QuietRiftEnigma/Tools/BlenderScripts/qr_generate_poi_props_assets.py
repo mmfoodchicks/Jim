@@ -1,4 +1,5 @@
 """
+Table-driven TEMPLATE (needs --dt_file); NOT the canonical SM_POI_* source -- keep it out of regenerate_all_fbx.bat.
 Quiet Rift: Enigma — POI Prop Procedural Asset Generator (Blender 4.x)
 
 Run this in Blender's Scripting workspace or via:

@@ -71,6 +71,7 @@ set FAILED_SCRIPT=
 
 for %%S in (
     qr_generate_weapons_assets_assets.py
+    qr_generate_crude_arsenal_assets.py
     qr_generate_wildlife_assets.py
     qr_generate_wildlife_rigged.py
     qr_generate_flora_assets.py

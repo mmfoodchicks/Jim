@@ -1,0 +1,46 @@
+# Allowlist for qr_check_asset_paths.py -- one /Game/ path PREFIX per
+# line (case-insensitive). Only list paths that are not supposed to exist
+# on disk in the repo; a real miss should be fixed, not listed here.
+
+# Created in the editor by the importer / seeders (not committed)
+/Game/QuietRift/Data/DT_Recipes
+/Game/QuietRift/Data/DT_ResearchGraph
+/Game/QuietRift/Data/DT_MissionTemplates
+/Game/QuietRift/Data/Items/Icons
+/Game/QuietRift/Data/Worldgen
+/Game/QuietRift/Materials/Masters
+/Game/QuietRift/Materials/Instances
+/Game/QuietRift/Materials/Scan
+/Game/QuietRift/Animations/Retargeted
+/Game/Meshes/WildlifeRigged
+
+# Probe lists: the scripts try each candidate and take the first that loads
+/Game/Characters
+/Game/Mannequins
+/Game/ThirdPerson
+/Game/QuietRift/Animations/ControlRig
+/Game/QuietRift/Animations/RamsterZ
+/Game/QuietRift/Animations/DeadBodies
+/Game/QuietRift/Animations/FreeAnimsMix
+/Game/Custom
+/Game/Anims
+
+# Prefixes the C++ completes at runtime with an id
+/Game/QuietRift/Data/FaunaRules/FR_
+/Game/QuietRift/Data/Biomes/BP_
+/Game/Meshes/Remnant/SM_REM_STR_
+/Game/QuietRift/Materials/M_
+
+# Legacy layouts the loaders retry as a fallback
+/Game/Fabs
+/Game/NiagaraExamples
+
+# Examples in comments / docstrings
+/Game/...
+/Game/A/
+/Game/X/
+/Game/Foo/
+/Game/Path/
+/Game/Pack/
+/Game/Data/Items
+/Game/QuietRift/UI/T_BodySilhouette

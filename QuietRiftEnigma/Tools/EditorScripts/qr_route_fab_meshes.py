@@ -65,8 +65,8 @@ BUILD_CATALOG_PATH = "/Game/QuietRift/Data/Build/DT_BuildCatalog"
 MESH_RULES = [
     # ── Weapons ──────────────────────────────────────────────────
     (r"\bLONGRANGE\b|\bSNIPER\b|\bDMR\b", [
-        "/Game/WeaponSniper/Meshes/SM_Weapon_Sniper_4",
-        "/Game/WeaponSniper/Meshes/SM_Weapon_Sniper_1",
+        "/Game/WeaponSniper/Mesh/StaticMesh/SM_Weapon_Sniper_4",
+        "/Game/WeaponSniper/Mesh/StaticMesh/SM_Weapon_Sniper_1",
     ]),
     (r"\bBULLPUP\b|\bCARBINE\b|\bSMG\b|\bASSAULT\b", [
         "/Game/MPMECH/Meshes/SM_BULLPUP_LOD0",
@@ -159,14 +159,13 @@ MESH_RULES = [
 
     # ── Rocks / minerals as held items ───────────────────────────
     (r"\bROCK\b|\bSTONE\b|\bORE\b|\bMINERAL\b|\bMETAL_SCRAP\b", [
-        "/Game/Rock_Collection_04/Meshes/SM_Rock01",
-        "/Game/Rock_Collection_04/Meshes/SM_Rock02",
-        "/Game/Rock_Collection_04/Meshes/SM_Rock03",
+        "/Game/Rock_Collection_04/Meshes/Rock_01/StaticMeshes/SM_Rock_01",
+        "/Game/Rock_Collection_04/Meshes/Rock_02/StaticMeshes/SM_Rock_02",
+        "/Game/Rock_Collection_04/Meshes/Rock_03/StaticMeshes/SM_Rock_03",
         "/Game/DeepWaterStation/Meshes/SM_RockPart12",
     ]),
-    (r"\bICE\b|\bFROST\b|\bSNOW\b", [
-        "/Game/Polar/Meshes/SM_Polar_Ice_01",
-    ]),
+    # (D8-1: the ICE/FROST/SNOW rule is gone -- the Polar pack has no ice
+    # mesh, and its ground-glass stand-in reads wrong in the hand.)
 
     # ── Construction_VOL1 (73 SM) — raw materials + tools ────────
     (r"\bBRICK\b|\bMASONRY\b", [
