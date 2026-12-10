@@ -14,7 +14,15 @@ outputs follow one contract:
         T_<Mesh>[_<k>]_BC.png   base colour (sRGB)
         T_<Mesh>[_<k>]_N.png    tangent normal, DirectX (green down) for UE
         T_<Mesh>[_<k>]_ORM.png  R = ambient occlusion, G = roughness,
-                                B = metallic (linear)
+                                B = metallic (linear); A = clear-coat
+                                weight when the slot has "coat"
+        T_<Mesh>[_<k>]_E.png    emissive colour (sRGB), only when the
+                                source has glowing parts; the slot's
+                                "e_nits" is its luminance at full white
+  * Clear coat models a thin glassy layer over a diffuse body (the
+    biogenic-silica cuticle on Rift organisms, a resin or lacquer
+    finish). The slot's "coat" value is the coat roughness; UE uses the
+    clear-coat master for those slots.
   * Content/Meshes/QR_PBR_Manifest.json records every mesh, its slots
     and textures, and where the source came from (licence). The UE
     script qr_apply_pbr_manifest.py reads it to build the materials.
@@ -734,6 +742,89 @@ def _bake_channel(obj, img, channel):
             nt.links.new(s, out.inputs["Surface"])
 
 
+def _input_used(obj, name):
+    """True if any slot's Principled input `name` is linked or non-zero."""
+    for slot in obj.material_slots:
+        mat = slot.material
+        if not mat or not mat.use_nodes:
+            continue
+        b = _principled(mat)
+        if not b or name not in b.inputs:
+            continue
+        sock = b.inputs[name]
+        if sock.is_linked:
+            return True
+        v = sock.default_value
+        if (max(v[:3]) if hasattr(v, "__len__") else v) > 1e-4:
+            return True
+    return False
+
+
+def _input_max(obj, name, default):
+    """Largest unlinked value of a scalar Principled input (or default)."""
+    vals = []
+    for slot in obj.material_slots:
+        mat = slot.material
+        b = _principled(mat) if mat and mat.use_nodes else None
+        if b and name in b.inputs and not b.inputs[name].is_linked:
+            vals.append(float(b.inputs[name].default_value))
+    vals = [v for v in vals if v > 1e-4]
+    return max(vals) if vals else default
+
+
+def _coat_rough(obj):
+    """Mean coat roughness over the slots that actually carry a coat."""
+    vals = []
+    for slot in obj.material_slots:
+        mat = slot.material
+        b = _principled(mat) if mat and mat.use_nodes else None
+        if not b or "Coat Weight" not in b.inputs:
+            continue
+        w = b.inputs["Coat Weight"]
+        if w.is_linked or w.default_value > 1e-4:
+            vals.append(float(b.inputs["Coat Roughness"].default_value))
+    return round(sum(vals) / len(vals), 3) if vals else 0.05
+
+
+def _bake_emission(obj, img, e_ref):
+    """Bake Emission Color x Emission Strength / e_ref (so the brightest
+    unlinked emitter lands at 1.0 in the PNG)."""
+    saved = []
+    for slot in obj.material_slots:
+        mat = slot.material
+        if not mat:
+            continue
+        nt = mat.node_tree
+        b, out = _principled(mat), _output(mat)
+        if not b or not out:
+            continue
+        old = [l.from_socket for l in out.inputs["Surface"].links]
+        em = nt.nodes.new("ShaderNodeEmission")
+        extra = [em]
+        col, st = b.inputs["Emission Color"], b.inputs["Emission Strength"]
+        if col.is_linked:
+            nt.links.new(col.links[0].from_socket, em.inputs["Color"])
+        else:
+            em.inputs["Color"].default_value = tuple(col.default_value)
+        if st.is_linked:
+            dv = nt.nodes.new("ShaderNodeMath")
+            dv.operation = 'DIVIDE'
+            dv.inputs[1].default_value = e_ref
+            nt.links.new(st.links[0].from_socket, dv.inputs[0])
+            nt.links.new(dv.outputs[0], em.inputs["Strength"])
+            extra.append(dv)
+        else:
+            em.inputs["Strength"].default_value = st.default_value / e_ref
+        nt.links.new(em.outputs["Emission"], out.inputs["Surface"])
+        saved.append((nt, out, old, extra))
+    _bake(obj, img, 'EMIT')
+    for nt, out, old, extra in saved:
+        for n in extra:
+            nt.nodes.remove(n)
+        for s in old:
+            nt.links.new(s, out.inputs["Surface"])
+
+
 def _px(img):
     a = np.empty(len(img.pixels), dtype=np.float32)
     img.pixels.foreach_get(a)
@@ -750,8 +841,8 @@ def src_image_occ(mat):
     return None
 
 
-def _new_image(name, res, non_color):
-    im = bpy.data.images.new(name, res, res, alpha=False)
+def _new_image(name, res, non_color, alpha=False):
+    im = bpy.data.images.new(name, res, res, alpha=alpha)
     im.colorspace_settings.name = 'Non-Color' if non_color else 'sRGB'
     return im
 
@@ -774,10 +865,17 @@ def atlas_uv(obj, margin=0.004):
     bpy.ops.object.mode_set(mode='OBJECT')
 
 
-def bake_pbr_atlas(obj, mesh_name, folder, res=1024, ao_samples=32, ao=True):
+def bake_pbr_atlas(obj, mesh_name, folder, res=1024, ao_samples=32, ao=True, e_nits=None):
     """Bake every material on obj into ONE texture set (new atlas UV),
-    replace the materials with a single slot, write BC/N/ORM PNGs.
+    replace the materials with a single slot, write BC/N/ORM PNGs (+ E
+    when anything glows, + ORM alpha = clear-coat weight when anything
+    has a coat). e_nits: luminance (cd/m2) of full-white emissive in UE;
+    default 30 -- a bioluminescent organ that reads at night and
+    vanishes in daylight, as real bioluminescence does.
     Returns the slot record for the manifest."""
+    has_e = _input_used(obj, "Emission Strength")
+    has_coat = _input_used(obj, "Coat Weight")
+    coat_rough = _coat_rough(obj) if has_coat else None
     atlas_uv(obj)
     tex_dir = os.path.join(MESH_ROOT, folder, "Textures")
     base = f"T_{mesh_name}"
@@ -788,6 +886,16 @@ def bake_pbr_atlas(obj, mesh_name, folder, res=1024, ao_samples=32, ao=True):
     _bake_channel(obj, bc, "Base Color")
     _bake_channel(obj, rgh, "Roughness")
     _bake_channel(obj, met, "Metallic")
+    cw = None
+    if has_coat:
+        cw = _new_image(base + "_CW", res, True)
+        _bake_channel(obj, cw, "Coat Weight")
+    em = None
+    e_ref = 1.0
+    if has_e:
+        e_ref = _input_max(obj, "Emission Strength", 1.0)
+        em = _new_image(base + "_E", res, False)
+        _bake_emission(obj, em, e_ref)
     sc = bpy.context.scene
     sc.render.bake.normal_space = 'TANGENT'
     sc.render.bake.normal_r = 'POS_X'
@@ -798,34 +906,48 @@ def bake_pbr_atlas(obj, mesh_name, folder, res=1024, ao_samples=32, ao=True):
     if ao:
         occ = _new_image(base + "_AO", res, True)
         _bake(obj, occ, 'AO', samples=ao_samples)
-    orm = _new_image(base + "_ORM", res, True)
+    orm = _new_image(base + "_ORM", res, True, alpha=has_coat)
     r, m = _px(rgh), _px(met)
     a = _px(occ) if occ else np.ones_like(r)
     px = np.ones_like(r)
     px[0::4], px[1::4], px[2::4] = a[0::4], r[0::4], m[0::4]
+    if cw is not None:
+        px[3::4] = _px(cw)[0::4]
     orm.pixels.foreach_set(px)
     paths = {
         "bc": os.path.join(tex_dir, base + "_BC.png"),
         "n": os.path.join(tex_dir, base + "_N.png"),
         "orm": os.path.join(tex_dir, base + "_ORM.png"),
     }
+    if em is not None:
+        paths["e"] = os.path.join(tex_dir, base + "_E.png")
+    else:
+        stale = os.path.join(tex_dir, base + "_E.png")
+        if os.path.exists(stale):
+            os.remove(stale)
     _save_png(bc, paths["bc"])
     _save_png(nrm, paths["n"])
     _save_png(orm, paths["orm"])
+    if em is not None:
+        _save_png(em, paths["e"])
     # Swap to a single preview material that uses the baked maps, so the
     # FBX carries one slot and a render of the result shows the bake.
-    preview = baked_material("M_" + mesh_name, paths)
+    preview = baked_material("M_" + mesh_name, paths, e_strength=e_ref, coat_rough=coat_rough)
     obj.data.materials.clear()
     obj.data.materials.append(preview)
-    return {"slot": "M_" + mesh_name,
-            "bc": os.path.relpath(paths["bc"], MESH_ROOT).replace("\\", "/"),
-            "n": os.path.relpath(paths["n"], MESH_ROOT).replace("\\", "/"),
-            "orm": os.path.relpath(paths["orm"], MESH_ROOT).replace("\\", "/")}
+    rec = {"slot": "M_" + mesh_name}
+    for k, v in paths.items():
+        rec[k] = os.path.relpath(v, MESH_ROOT).replace("\\", "/")
+    if em is not None:
+        rec["e_nits"] = float(e_nits if e_nits is not None else 30.0)
+    if has_coat:
+        rec["coat"] = coat_rough
+    return rec
 
 
-def baked_material(name, paths):
-    """Material that reads the exported BC/N(DX)/ORM set (for previews and
-    so the FBX's slot is named sensibly)."""
+def baked_material(name, paths, e_strength=1.0, coat_rough=None):
+    """Material that reads the exported BC/N(DX)/ORM(+E) set (for previews
+    and so the FBX's slot is named sensibly)."""
     mat = bpy.data.materials.new(name)
     mat.use_nodes = True
     nt = mat.node_tree
@@ -839,6 +961,14 @@ def baked_material(name, paths):
     nt.links.new(o.outputs["Color"], sep.inputs["Color"])
     nt.links.new(sep.outputs["Green"], b.inputs["Roughness"])
     nt.links.new(sep.outputs["Blue"], b.inputs["Metallic"])
+    if coat_rough is not None:
+        nt.links.new(o.outputs["Alpha"], b.inputs["Coat Weight"])
+        b.inputs["Coat Roughness"].default_value = coat_rough
+    if paths.get("e"):
+        et = nt.nodes.new("ShaderNodeTexImage")
+        et.image = _img(paths["e"])
+        nt.links.new(et.outputs["Color"], b.inputs["Emission Color"])
+        b.inputs["Emission Strength"].default_value = e_strength
     nimg = nt.nodes.new("ShaderNodeTexImage")
     nimg.image = _img(paths["n"], True)
     # DX -> GL for Blender preview: invert green.

@@ -57,6 +57,7 @@ import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import qr_pbr_pipeline as P  # noqa: E402
 import qr_build_photoreal_melee as ML  # noqa: E402
+import qr_rift_materials as R  # noqa: E402
 from qr_generate_wildlife_rigged import SPECIES  # noqa: E402
 from mathutils import Matrix, Quaternion, Vector  # noqa: E402
 
@@ -73,6 +74,171 @@ STATIC_ALIAS = {
     "ANM_ShardbackGrazer": "ANI_SHARDBACK_GRAZER",
     "ANM_ShellmawAmbusher": "PRD_SHELLMAW_AMBUSHER",
 }
+
+# ─── Planet-native design (PLANET_MATERIALS_SCIENCE.md, Visual_Fauna) ──
+# Rift fauna build hard parts from biogenic opal (SiO2.nH2O) and iron
+# biominerals; one SIGNATURE material cue per species (Visual World Bible
+# rule). Palettes are the bible's (sRGB). Material specs:
+#   ("opal", tint[, rough])  frosted biogenic silica, glassy coat
+#   ("ceramic", tint)        opal-apatite composite plate
+#   ("chitin", tint[, rust]) silicified cuticle (+ goethite rims)
+#   ("magnetite",) ("goethite",) ("pyrite",) ("obsidian",) ("smoked",)
+#   ("scuffed", tint)        sand-abraded dark opal (matte, bright worn edges)
+#   ("glow", rgb)            bioluminescent organ (bakes to T_*_E)
+#   ("guanine", base)        oil-sheen structural colour
+#   ("membrane", tint[, vein_glow])
+# skin: coat = silica-cuticle gloss (S1..S2), iron = magnetite flecks,
+#       stain = (rgb, height 0..1) low-body staining
+# feats_add / feats_drop / over: body-plan changes vs the SPECIES table.
+_BONE = (0.86, 0.82, 0.72)
+DESIGN = {
+    # ── legacy ANM_ roster: same animals, Rift material language ─────
+    "ANM_RidgebackGrazer": dict(
+        cue="frosted opal ridge plates", back=(0.56, 0.48, 0.37), belly=(0.74, 0.68, 0.58),
+        skin=dict(coat=R.S1), crystal=("opal", _BONE), ivory=("opal", _BONE)),
+    "ANM_GlasshornRunner": dict(
+        cue="optical-grade light-pipe horn (sponge-spicule silica) with a lit tip",
+        back=(0.6, 0.53, 0.42), belly=(0.8, 0.76, 0.68),
+        skin=dict(coat=R.S1), crystal=("opal", (0.82, 0.9, 0.93), 0.12), glow=(0.55, 0.85, 1.0),
+        feats_add=["horn_tip_glow"]),
+    "ANM_AshbackBoar": dict(
+        cue="ash-grey crust plates, bone-opal tusks", back=(0.36, 0.34, 0.32), belly=(0.55, 0.5, 0.44),
+        skin=dict(coat=R.S1), ivory=("ceramic", (0.75, 0.7, 0.6)), crystal=("ceramic", (0.4, 0.38, 0.36))),
+    "ANM_HookjawStalker": dict(
+        cue="glassy bone-opal hook jaws", back=(0.2, 0.12, 0.11), belly=(0.34, 0.25, 0.22),
+        skin=dict(coat=R.S1), chitin=("opal", (0.82, 0.78, 0.7), 0.25)),
+    "ANM_ThornhideDray": dict(
+        cue="ring of frosted opal thorns", back=(0.45, 0.36, 0.27), belly=(0.62, 0.55, 0.45),
+        skin=dict(coat=R.S1), crystal=("opal", (0.8, 0.74, 0.62))),
+    "ANM_MireOx": dict(
+        cue="wet mud-caked hide, ceramic horns", back=(0.4, 0.33, 0.24), belly=(0.55, 0.48, 0.38),
+        skin=dict(coat=(0.45, 0.15), stain=((0.2, 0.18, 0.12), 0.35)), ivory=("ceramic", (0.62, 0.58, 0.5))),
+    "ANM_LanternMiteSwarm": dict(
+        cue="green bioluminescent abdomens (GFP-like, ~509 nm)", back=(0.22, 0.24, 0.18), belly=(0.3, 0.32, 0.25),
+        skin=dict(coat=R.S1), glow=(0.35, 1.0, 0.45), membrane=("membrane", (0.75, 0.82, 0.7))),
+    "ANM_BurrowEel": dict(
+        cue="opal-ringed segments, wet red maw", back=(0.4, 0.42, 0.32), belly=(0.55, 0.52, 0.42),
+        skin=dict(coat=(0.6, 0.1)), chitin=("opal", (0.7, 0.72, 0.62)), ivory=("opal", _BONE), interior=True),
+    "ANM_IronmantleBeetle": dict(
+        cue="iron-mineralised mantle plates (magnetite + goethite)", back=(0.22, 0.21, 0.22), belly=(0.3, 0.27, 0.25),
+        skin=dict(coat=R.S1), chitin=("magnetite",)),
+    "ANM_PaleRafter": dict(
+        cue="translucent pale glide membranes with light-pipe veins", back=(0.8, 0.79, 0.74), belly=(0.86, 0.85, 0.8),
+        skin=dict(coat=R.S1), membrane=("membrane", (0.9, 0.88, 0.82)), chitin=("opal", (0.8, 0.78, 0.72))),
+    "ANM_StonebellyTortoise": dict(
+        cue="opal-apatite scute shell, basalt-grey", back=(0.42, 0.4, 0.36), belly=(0.6, 0.56, 0.48),
+        skin=dict(coat=R.S1), shell=("ceramic", (0.5, 0.48, 0.44))),
+    "ANM_EmbermaneAlpha": dict(
+        cue="fire-opal mane spikes (Fe3+ tint) with far-red glow at the roots", back=(0.2, 0.12, 0.1),
+        belly=(0.32, 0.22, 0.18), skin=dict(coat=(0.35, 0.2)),
+        crystal=("opal", (0.95, 0.5, 0.18), 0.12), glow=(1.0, 0.28, 0.08), ivory=("opal", (0.3, 0.22, 0.2)),
+        feats_add=["spike_root_glow"]),
+    # ── canonical v15 ANI_ roster ────────────────────────────────────
+    "ANI_PEBBLE_SKITTER": dict(
+        cue="stone-grey opal dome that reads as a pebble", back=(0.42, 0.41, 0.4), belly=(0.82, 0.76, 0.68),
+        skin=dict(coat=R.S1), crystal=("ceramic", (0.45, 0.44, 0.43)),
+        over=dict(legs=10, leg_h=0.06), feats_add=["radial_legs", "stilt_legs", "pebble_dome"]),
+    "ANI_GLEAM_LARVER": dict(
+        cue="reflective guanine plates on a segmented tube", back=(0.78, 0.74, 0.66), belly=(0.82, 0.76, 0.66),
+        skin=dict(coat=(0.8, 0.08)), crystal=("guanine", (0.62, 0.64, 0.68)), ivory=("opal", _BONE),
+        over=dict(hover=0.0), feats_add=["larva", "hook_anchors:3"], feats_drop=["segments"]),
+    "ANI_SHARDBACK_GRAZER": dict(
+        cue="overlapping ceramic back plates: a moving armoured stone", back=(0.62, 0.56, 0.45),
+        belly=(0.3, 0.25, 0.21), skin=dict(coat=R.S1), crystal=("ceramic", (0.84, 0.8, 0.7)),
+        over=dict(leg_h=0.45, H=1.25), feats_add=["imbricate_plates:7", "trilobe_mouth"],
+        feats_drop=["dorsal_plates"]),
+    "ANI_SILT_STRIDER": dict(
+        cue="teal buoyant GAS sac whose walls are laced with haemocyanin (copper blood, blue when oxygenated)", back=(0.4, 0.3, 0.21),
+        belly=(0.74, 0.7, 0.62), skin=dict(coat=(0.45, 0.15)), membrane=("membrane", (0.25, 0.62, 0.6)),
+        feats_add=["spring_legs", "teal_sac"]),
+    "ANI_PILLARBACK_HAULER": dict(
+        cue="stacked basalt-like vertebral columns with opal-filled mineral cavities",
+        back=(0.12, 0.11, 0.1), belly=(0.5, 0.45, 0.36), skin=dict(coat=R.S1),
+        crystal=("ceramic", (0.16, 0.15, 0.14)), shell=("opal", (0.7, 0.64, 0.5)),
+        over=dict(L=6.0, W=2.4, H=4.2, leg_h=2.1),
+        feats_add=["vertebra_columns:6", "mineral_cavities:5"], feats_drop=["dorsal_plates", "glow_nodes"]),
+    "ANI_BASIN_TREADER": dict(
+        cue="ceramic-sheathed piston legs: reads like machinery", back=(0.4, 0.41, 0.43), belly=(0.6, 0.6, 0.58),
+        skin=dict(coat=R.S1), chitin=("ceramic", (0.46, 0.47, 0.5)), crystal=("ceramic", (0.46, 0.47, 0.5)),
+        feats_add=["radial_legs", "pistons", "cilia:40"]),
+    "ANI_NESTWEAVER_DRIFTER": dict(
+        cue="cream membrane kite fins with light-pipe veins", back=(0.6, 0.6, 0.58), belly=(0.72, 0.7, 0.66),
+        skin=dict(coat=R.S1), membrane=("membrane", (0.92, 0.88, 0.78), (0.9, 0.95, 1.0)),
+        feats_add=["kite", "gas_sacs:3"], feats_drop=["fins", "belly_sac"]),
+    "ANI_MILKBLADDER_HERDLING": dict(
+        cue="pale ventral milk sac", back=(0.62, 0.53, 0.4), belly=(0.78, 0.72, 0.6),
+        skin=dict(coat=R.S1, stain=((0.35, 0.42, 0.22), 0.3)), membrane=("membrane", (0.95, 0.93, 0.86)),
+        feats_add=["milk_sac", "blunt_face"], feats_drop=["belly_sac"]),
+    "ANI_BONE_LANTERN": dict(
+        cue="cold blue bioluminescence (~480 nm) in an ivory gas bladder", back=(0.88, 0.86, 0.8),
+        belly=(0.9, 0.88, 0.82), skin=dict(coat=R.S1), glow=(0.3, 0.62, 1.0),
+        feats_add=["photophores:6", "tendril_glow"]),
+    "ANI_LATCHFIN_MITE": dict(
+        cue="adhesive fin skirt with translucent edges", back=(0.22, 0.16, 0.11), belly=(0.3, 0.22, 0.15),
+        skin=dict(coat=R.S1), membrane=("membrane", (0.6, 0.5, 0.36)),
+        over=dict(legs=0, leg_h=0.0, L=0.014, W=0.011, H=0.005), feats_add=["fin_skirt"]),
+    "ANI_CRACKRUNNER": dict(
+        cue="black silicified spine-wheel with goethite rust rims", back=(0.08, 0.07, 0.07), belly=(0.14, 0.11, 0.1),
+        skin=dict(coat=R.S1), chitin=("chitin", (0.07, 0.065, 0.065), True), crystal=("goethite",)),
+    "ANI_RIDGE_COURSER": dict(
+        cue="pale opal sensory faceplate", back=(0.6, 0.5, 0.36), belly=(0.7, 0.62, 0.5),
+        skin=dict(coat=R.S1), crystal=("opal", (0.88, 0.86, 0.8)), chitin=("chitin", (0.16, 0.14, 0.12)),
+        feats_add=["outriggers", "vane_tail"]),
+    "ANI_VAULTBACK_DRAY": dict(
+        cue="harness ribs over a dorsal vault; black tread skin with magnetite flecks", back=(0.37, 0.33, 0.28),
+        belly=(0.12, 0.11, 0.1), skin=dict(coat=R.S1, iron=True), crystal=("ceramic", (0.42, 0.38, 0.33)),
+        feats_add=["vault", "harness_ribs:5"], feats_drop=["shell_dome"]),
+    "ANI_TETHERBACK_PACKGRAZER": dict(
+        cue="dorsal anchor ridges (ceramic knobs a load can be lashed to)", back=(0.5, 0.47, 0.42),
+        belly=(0.64, 0.58, 0.47), skin=dict(coat=R.S1), crystal=("ceramic", (0.66, 0.6, 0.5)),
+        feats_add=["anchor_ridges:4"]),
+    # ── canonical v15 PRD_ roster ────────────────────────────────────
+    "PRD_SUTURE_WISP": dict(
+        cue="oil-sheen ribbon: thin-film structural colour, violet edges REFLECTED (no emission); stands, does not float", back=(0.06, 0.05, 0.07), belly=(0.08, 0.07, 0.09),
+        skin=dict(coat=R.S3), guanine=(0.05, 0.04, 0.06), over=dict(hover=0.0),
+        feats_add=["violet_sheen_edges"]),
+    "PRD_NEEDLE_MAW": dict(
+        cue="ring of opal needle plates: idle, it reads as a rock", back=(0.72, 0.66, 0.56), belly=(0.6, 0.55, 0.46),
+        skin=dict(coat=R.S1), crystal=("opal", (0.84, 0.8, 0.7)), interior=True,
+        feats_add=["cone", "slit_mouth"], feats_drop=["maw"]),
+    "PRD_DRIFT_STALKER": dict(
+        cue="smoked-glass vent vanes; red bioluminescence (~620 nm) at the vents only", back=(0.42, 0.41, 0.4), belly=(0.5, 0.49, 0.47),
+        skin=dict(coat=R.S1), crystal=("smoked",), glow=(1.0, 0.3, 0.1),
+        feats_add=["sled", "vent_vanes:5"], feats_drop=["canopy", "fins"]),
+    "PRD_VANE_RIPPERS": dict(
+        cue="knife-thin dark opal dorsal vanes, sand-scuffed matte with bright worn edges; pale sensor face", back=(0.17, 0.16, 0.17), belly=(0.26, 0.25, 0.25),
+        skin=dict(coat=R.S1), crystal=("scuffed", (0.13, 0.13, 0.14)), faceplate=("opal", (0.84, 0.82, 0.78))),
+    "PRD_GLASSJAW_CLUSTER": dict(
+        cue="glassy translucent-beige jaw pods on pink tendon cords", back=(0.78, 0.7, 0.58), belly=(0.8, 0.72, 0.6),
+        skin=dict(coat=R.S1), crystal=("opal", (0.86, 0.78, 0.64), 0.2), membrane=("membrane", (0.85, 0.55, 0.58)),
+        over=dict(hover=0.0), feats_add=["jaw_pods:16"], feats_drop=["swarm"]),
+    "PRD_SILT_HOUNDS": dict(
+        cue="teal wet sheen (haemocyanin under thin skin)", back=(0.07, 0.065, 0.06), belly=(0.12, 0.13, 0.12),
+        skin=dict(coat=(0.8, 0.06), teal=True), chitin=("chitin", (0.1, 0.1, 0.1)),
+        over=dict(leg_h=0.18, H=0.42), feats_add=["stab_limbs", "breath_slits"], feats_drop=["hook_jaw"]),
+    "PRD_TRENCH_DIGGERS": dict(
+        cue="rotating magnetite-capped tooth collars, iron dust", back=(0.1, 0.09, 0.09), belly=(0.18, 0.16, 0.15),
+        skin=dict(coat=R.S1, iron=True), chitin=("magnetite",), ivory=("ceramic", (0.75, 0.7, 0.58)),
+        over=dict(legs=0, leg_h=0.0), feats_add=["tooth_collar"], feats_drop=["drill", "collar_rings"]),
+    "PRD_CARRION_CHOIR": dict(
+        cue="flock of pale bladders with cold blue sacs", back=(0.76, 0.72, 0.62), belly=(0.8, 0.76, 0.66),
+        skin=dict(coat=R.S1), glow=(0.3, 0.6, 1.0), feats_add=["bladder_flock:8"], feats_drop=["swarm"]),
+    "PRD_FOGLEECH_SWARM": dict(
+        cue="faint green bioluminescent dots on grey-black leeches", back=(0.1, 0.1, 0.1), belly=(0.14, 0.14, 0.13),
+        skin=dict(coat=(0.7, 0.1)), glow=(0.4, 1.0, 0.5), membrane=("membrane", (0.3, 0.3, 0.3)),
+        feats_add=["leech_swarm:16"], feats_drop=["swarm"]),
+    "PRD_IRONSTAG_STALKER": dict(
+        cue="ferric blade antlers (goethite-haematite, magnetite edges) and a spark-catching chest plate",
+        back=(0.32, 0.12, 0.08), belly=(0.12, 0.1, 0.1), skin=dict(coat=(0.35, 0.2), iron=True),
+        crystal=("goethite",), chitin=("magnetite",), feats_add=["blade_antlers"],
+        feats_drop=["antlers"]),
+    "PRD_SHELLMAW_AMBUSHER": dict(
+        cue="black shell hump crusted with mud and opal mineral growths; trapdoor maw",
+        back=(0.36, 0.27, 0.19), belly=(0.7, 0.6, 0.5), skin=dict(coat=R.S1),
+        shell=("chitin", (0.06, 0.055, 0.05)), crystal=("opal", (0.8, 0.76, 0.66)), interior=True,
+        feats_add=["trapdoor", "encrust:14"]),
+}
+
 
 _M = {}
 
@@ -123,7 +289,8 @@ def _hide_rgb(c, cap=0.52, sat=1.3):
     return tuple(v * k for v in c)
 
 
-def skin_mat(name, back_srgb, belly_srgb, z_lo, z_hi, L, ry, stripe=False, wet=False, scan="Leather037"):
+def skin_mat(name, back_srgb, belly_srgb, z_lo, z_hi, L, ry, stripe=False, wet=False, scan="Leather037",
+             stain=None):
     """Countershaded, mottled animal skin over a scanned leather relief.
     Colour = mix(belly, back, height) x mottling (x stripe darkening);
     roughness + normal from the scan (greyed: only its relief is used)."""
@@ -213,6 +380,20 @@ def skin_mat(name, back_srgb, belly_srgb, z_lo, z_hi, L, ry, stripe=False, wet=F
     nt.links.new(col, mul2.inputs[6])
     nt.links.new(ramp2.outputs["Color"], mul2.inputs[7])
     col = mul2.outputs[2]
+    if stain:   # low-body staining (mud, reed-green): strongest on the legs
+        srgb, frac = stain
+        sm_ = nt.nodes.new("ShaderNodeMapRange")
+        sm_.inputs["From Min"].default_value = z_lo
+        sm_.inputs["From Max"].default_value = z_lo + (z_hi - z_lo) * frac * 2.0
+        sm_.inputs["To Min"].default_value = 0.75
+        sm_.inputs["To Max"].default_value = 0.0
+        nt.links.new(sep.outputs["Z"], sm_.inputs["Value"])
+        smx = nt.nodes.new("ShaderNodeMix")
+        smx.data_type = 'RGBA'
+        nt.links.new(sm_.outputs["Result"], smx.inputs["Factor"])
+        nt.links.new(col, smx.inputs[6])
+        smx.inputs[7].default_value = (*_lin(srgb), 1)
+        col = smx.outputs[2]
     # scanned relief (normal + roughness + pore colour), box-projected so
     # one tile covers ~15-25 cm of hide whatever the animal's size
     mp = nt.nodes.new("ShaderNodeMapping")
@@ -446,6 +627,47 @@ def _ring_y(r, y):
 
 # ─── Body plans ─────────────────────────────────────────────────────
 
+def _blob(loc, scale, mat, rot=(0, 0, 0)):
+    bpy.ops.mesh.primitive_uv_sphere_add(radius=1.0, location=loc, segments=16, ring_count=10)
+    o = bpy.context.active_object
+    o.scale = scale
+    o.rotation_euler = rot
+    P.apply_all(o)
+    P.shade_smooth_auto(o, 60)
+    P.assign(o, mat)
+    return o
+
+
+def face_parts(B, hb, rh, head, mats):
+    """Flat sensor plate + lateral slit nostrils + a mouth slit (or the
+    Shardback's tri-lobed scraping mouth). Rigid on the head bone."""
+    c = hb + Vector((rh * 1.55, 0, -rh * 0.12))
+    wide = 1.2 if head == "blunt" else 1.0
+    if head == "blunt":
+        c = hb + Vector((rh * 1.38, 0, -rh * 0.2))
+    plate = P.lathe("faceplate", [(0.0, 0.0), (0.0, rh * 0.6), (rh * 0.05, rh * 0.6), (rh * 0.11, rh * 0.5),
+                                  (rh * 0.13, 0.0)], 28, axis='Z')
+    plate.scale = (wide, 0.78, 1.0)
+    P.apply_all(plate)
+    _orient(plate, c - Vector((rh * 0.08, 0, 0)), (1, 0, -0.3))
+    P.shade_smooth_auto(plate, 50)
+    P.assign(plate, mats["face"])
+    B.part(plate, "head")
+    for sd in (1, -1):    # lateral slit nostrils (Courser canon)
+        B.part(_blob(hb + Vector((rh * 1.2, sd * rh * 0.5, rh * 0.02)), (rh * 0.22, rh * 0.03, rh * 0.06),
+                     mats["slit"], rot=(0, 0.2, -sd * 0.35)), "head")
+    if head == "trilobe":
+        m = hb + Vector((rh * 1.42, 0, -rh * 0.62))
+        for a in (90, 210, 330):
+            r = math.radians(a)
+            B.part(_blob(m + Vector((0, math.cos(r) * rh * 0.26, math.sin(r) * rh * 0.26)),
+                         (rh * 0.2, rh * 0.17, rh * 0.17), mats["face"]), "head")
+        B.part(_blob(m + Vector((rh * 0.08, 0, 0)), (rh * 0.12, rh * 0.12, rh * 0.12), mats["slit"]), "head")
+    else:
+        B.part(_blob(hb + Vector((rh * 1.32, 0, -rh * 0.56)), (rh * 0.08, rh * 0.42 * wide, rh * 0.035),
+                     mats["slit"]), "head")
+
+
 def plan_walker(sid, p, f, mats):
     L, W, H, lh = p["L"], p["W"], p["H"], p["leg_h"]
     n = p.get("legs", 4)
@@ -490,37 +712,36 @@ def plan_walker(sid, p, f, mats):
     B.bone("spine_01", (0.0, 0, body_z), (xf * 0.55, 0, body_z + rz * 0.05), "pelvis", rz)
     B.bone("spine_02", (xf * 0.55, 0, body_z + rz * 0.05), (xf, 0, body_z + rz * 0.12), "spine_01", rz * 0.95)
 
-    # neck + head
+    # neck + head. Canon: no muzzles, no eyeballs -- faces are "flat
+    # sensor plates", ring-mouths, tri-lobed scrapers, blunt grazing faces.
+    head = f.get("head_type") or ("none" if splay else "plate")
     if splay:
         hb = Vector((xf + L * 0.06, 0, body_z + rz * 0.1))
         rh = min(W * 0.22, (H - lh) * 0.38)
         hn = hb + Vector((rh * 1.8, 0, -rh * 0.25))
-        B.ellipsoid(hb + Vector((rh * 0.6, 0, 0)), (rh * 1.1, rh * 0.95, rh * 0.75))
+        if head != "none":
+            B.ellipsoid(hb + Vector((rh * 0.6, 0, 0)), (rh * 1.1, rh * 0.95, rh * 0.75))
         B.bone("neck", (xf, 0, body_z + rz * 0.1), hb, "spine_02", rh * 0.9)
     else:
         rh = max(min(W * 0.27, (H - lh) * 0.3), 0.01)
-        neck_up = rz * (1.25 if H > (H - lh) * 1.6 else 0.8)
+        neck_up = rz * (1.25 if H > (H - lh) * 1.6 else 0.8) * f.get("neck_lift", 1.0)
         hb = Vector((L * 0.36, 0, body_z + neck_up))
-        muzzle = 1.7 if "snout" in f else 1.35
-        hn = hb + Vector((rh * muzzle * 1.25, 0, -rh * 0.55))
+        hn = hb + Vector((rh * 1.5, 0, -rh * 0.35))
         B.tube((xf * 0.95, 0, body_z + rz * 0.35), hb, rz * 0.62, rh * 0.82)
-        B.ellipsoid(hb + Vector((rh * 0.15, 0, rh * 0.1)), (rh * 1.05, rh * 0.82, rh * 0.85))
-        B.tube(hb + Vector((rh * 0.4, 0, -rh * 0.15)), hn, rh * (0.72 if "snout" in f else 0.62),
-               rh * (0.5 if "snout" in f else 0.38))
+        if head == "blunt":      # short, broad, flat-fronted grazing face
+            B.ellipsoid(hb + Vector((rh * 0.35, 0, 0)), (rh * 1.05, rh * 0.95, rh * 0.8))
+            B.ellipsoid(hb + Vector((rh * 0.95, 0, -rh * 0.2)), (rh * 0.45, rh * 0.85, rh * 0.6))
+        else:                    # wedge skull that ends in a flat plate
+            B.ellipsoid(hb + Vector((rh * 0.45, 0, 0)), (rh * 1.25, rh * 0.78, rh * 0.68))
+            B.ellipsoid(hb + Vector((rh * 1.05, 0, -rh * 0.12)), (rh * 0.6, rh * 0.62, rh * 0.5))
         B.bone("neck", (xf, 0, body_z + rz * 0.12), hb, "spine_02", rz * 0.6, rh * 0.85)
     B.bone("head", hb, hn, "neck", rh, rh * 0.5)
     if "hook_jaw" in f or "maw" in f:
         jb = hb + Vector((rh * 0.2, 0, -rh * 0.45))
         B.bone("jaw", jb, hn + Vector((0, 0, -rh * 0.35)), "head", rh * 0.4)
-    info.update(hb=hb, hn=hn, rh=rh)
-
-    # eyes
-    for s in (1, -1):
-        e = hb + Vector((rh * 0.55, s * rh * 0.62, rh * 0.3))
-        bpy.ops.mesh.primitive_uv_sphere_add(radius=rh * 0.15, location=e, segments=16, ring_count=10)
-        o = bpy.context.active_object
-        P.assign(o, hard_mat("eye"))
-        B.part(o, "head")
+    info.update(hb=hb, hn=hn, rh=rh, head=head)
+    if head in ("plate", "blunt", "trilobe") and not splay:
+        face_parts(B, hb, rh, head, mats)
 
     # tail
     if "tail" in f:
@@ -580,22 +801,19 @@ def plan_walker(sid, p, f, mats):
         for k in range(3):
             B.bone(names[k], joints[k], joints[k + 1], parent if k == 0 else names[k - 1], radii[k], radii[k + 1])
         legs.append(dict(names=names, side=side, front=front, x=sx, splay=splay, toe=joints[3], r=radii[3]))
-        # hoof / claws
-        if not splay:
-            if "claws" in f and front:
-                for c in (-1, 0, 1):
-                    d = Vector((1, c * 0.35, -0.6))
-                    B.part(shard(joints[3] + Vector((radii[3] * 0.6, c * radii[3] * 0.5, -radii[3] * 0.4)), d,
-                                 radii[3] * 1.6, radii[3] * 0.28, hard_mat("ivory"), sides=8), names[2])
-            else:
-                hv = P.lathe("hoof", [(0.0, 0.0), (0.0, radii[3] * 1.1), (radii[3] * 0.9, radii[3] * 0.95),
-                                      (radii[3] * 1.1, 0.0)], 20, axis='Z')
-                hv.scale = (1.15, 1.0, 1.0)
-                hv.location = (toe.x + radii[3] * 0.1, toe.y, 0.0)
-                P.apply_all(hv)
-                P.shade_smooth_auto(hv, 50)
-                P.assign(hv, hard_mat("hoof"))
-                B.part(hv, names[2])
+        # feet: claws, spike tips (stilt / spring legs) or a broad pad --
+        # never hooves (no bible animal has them)
+        if "claws" in f and front and not splay:
+            for c in (-1, 0, 1):
+                d = Vector((1, c * 0.35, -0.6))
+                B.part(shard(joints[3] + Vector((radii[3] * 0.6, c * radii[3] * 0.5, -radii[3] * 0.4)), d,
+                             radii[3] * 1.6, radii[3] * 0.28, mats["ivory"], sides=8), names[2])
+        elif splay or "stilt_legs" in f or "spring_legs" in f:
+            B.part(shard(joints[3] + Vector((0, 0, radii[3] * 0.4)), (0, 0, -1), radii[3] * 2.2, radii[3] * 0.7,
+                         mats["chitin"], sides=8), names[2])
+        else:
+            pad = radii[3] * (1.35 if "stump_legs" in f else 1.15)
+            B.ellipsoid(Vector((toe.x + radii[3] * 0.1, toe.y, pad * 0.45)), (pad * 1.15, pad, pad * 0.5))
     info["legs"] = legs
     return B, info
 
@@ -729,7 +947,7 @@ def plan_buried(sid, p, f, mats):
         for k in range(14):
             a = 2 * math.pi * k / 14
             B.part(shard((math.cos(a) * R * 0.42, math.sin(a) * R * 0.42, top),
-                         (-math.cos(a) * 0.6, -math.sin(a) * 0.6, 0.8), R * 0.28, R * 0.05, hard_mat("ivory"), sides=5),
+                         (-math.cos(a) * 0.6, -math.sin(a) * 0.6, 0.8), R * 0.28, R * 0.05, mats["ivory"], sides=5),
                    "head")
     for k in range(f.get("needle_ring", 0)):
         a = 2 * math.pi * k / f["needle_ring"]
@@ -809,12 +1027,7 @@ def plan_roller(sid, p, f, mats):
         P.assign(tor, mats["chitin"])
         B.part(tor, "pelvis")
     for s_ in (1, -1):
-        bpy.ops.mesh.primitive_uv_sphere_add(radius=rad * 0.18, location=hd + Vector((rad * 0.75, s_ * th * 0.55, rad * 0.2)),
-                                             segments=14, ring_count=8)
-        o = bpy.context.active_object
-        P.assign(o, hard_mat("eye"))
-        B.part(o, "pelvis")
-        # antennae swept back over the rim
+        # no eyes (canon): sensory micro-spines swept back over the rim
         horn(B, "pelvis", [hd + Vector((rad * 0.9, s_ * th * 0.4, rad * 0.1)),
                            hd + Vector((rad * 1.3, s_ * th * 0.75, rad * 0.9)),
                            hd + Vector((rad * 0.7, s_ * th * 0.85, rad * 2.3))], rad * 0.05, mats["chitin"])
@@ -897,13 +1110,13 @@ def add_features(B, info, p, f, mats):
         for s in (1, -1):
             pts = [hb + Vector((0, s * rh * 0.6, rh * 0.5)), hb + Vector((-rh * 0.1, s * rh * 1.6, rh * 0.6)),
                    hb + Vector((rh * 0.3, s * rh * 2.4, rh * 1.0)), hb + Vector((rh * 0.8, s * rh * 2.6, rh * 1.6))]
-            horn(B, "head", pts, rh * 0.3, hard_mat("ivory"))
+            horn(B, "head", pts, rh * 0.3, mats["ivory"])
     if "tusks" in f:
         for s in (1, -1):
             b0 = hb.lerp(hn, 0.65) + Vector((0, s * rh * 0.35, -rh * 0.15))
             pts = [b0, b0 + Vector((rh * 0.4, s * rh * 0.15, -rh * 0.1)), b0 + Vector((rh * 0.75, s * rh * 0.25, rh * 0.25)),
                    b0 + Vector((rh * 0.85, s * rh * 0.2, rh * 0.6))]
-            horn(B, "head", pts, rh * 0.11, hard_mat("ivory"))
+            horn(B, "head", pts, rh * 0.11, mats["ivory"])
     if "antlers" in f:
         for s in (1, -1):
             b0 = hb + Vector((-rh * 0.1, s * rh * 0.45, rh * 0.7))
@@ -1268,41 +1481,177 @@ def anim_other(arm, info, p, name, cycle, speed, death=False):
 
 # ─── Build one species ──────────────────────────────────────────────
 
-def build(sid, p):
+# ─── Per-species plug-ins ────────────────────────────────────────────
+# Body plans that don't fit the four archetypes live in their own modules
+# (qr_creature_plans_*.py). Each module has register(K) where K is this
+# module; it fills:
+#   K.CUSTOM_PLANS[sid]  = fn(sid, p, f, mats, K) -> (Body, info)
+#   K.FEATURE_HOOKS[sid] = fn(B, info, p, f, mats, K)   (after add_features)
+# info may carry "animate": fn(arm, info, p, K) to replace the stock anims.
+CUSTOM_PLANS = {}
+FEATURE_HOOKS = {}
+_PLUGINS_LOADED = []
+
+
+def _load_plugins():
+    if _PLUGINS_LOADED:
+        return
+    import glob
+    import importlib
+    here = os.path.dirname(os.path.abspath(__file__))
+    K = sys.modules[__name__]
+    for path in sorted(glob.glob(os.path.join(here, "qr_creature_plans_*.py"))):
+        mod = importlib.import_module(os.path.splitext(os.path.basename(path))[0])
+        mod.register(K)
+    _PLUGINS_LOADED.append(True)
+
+
+# Elites (VB s7): same body, altered proportion / accent / material --
+# "rather than a cheap colour swap". Built from their base species.
+ELITES = {
+    "ANI_PILLARBACK_TITAN": dict(base="ANI_PILLARBACK_HAULER", over=dict(H=5.6, L=7.4, W=2.9, leg_h=2.8),
+                                 design=dict(back=(0.09, 0.085, 0.08), glow=(1.0, 0.62, 0.22),
+                                             cue="taller column stacks; dorsal cavities glow amber (biotic heat)",
+                                             feats_add=["cavity_glow"])),
+    "ANI_RIDGE_COURSER_STORMLINE": dict(base="ANI_RIDGE_COURSER", over=dict(L=2.9),
+                                        design=dict(back=(0.42, 0.41, 0.4), belly=(0.14, 0.13, 0.13),
+                                                    cue="longer vane tail, stiff outriggers, bright pale vane edges",
+                                                    feats_add=["long_vane_tail"])),
+    "ANI_VAULTBACK_DRAY_BASTION": dict(base="ANI_VAULTBACK_DRAY", over=dict(W=2.7, L=5.4),
+                                       design=dict(back=(0.16, 0.15, 0.15), belly=(0.3, 0.2, 0.13),
+                                                   cue="deeper dorsal vaults, heavier armour folds, broader stance",
+                                                   feats_add=["armor_folds"])),
+    "PRD_SUTURE_WISP_PRIME": dict(base="PRD_SUTURE_WISP", over=dict(H=3.2, W=0.4, L=0.85),
+                                  design=dict(cue="denser ribbon body, harder violet refraction, aggressive filament tail",
+                                              feats_add=["dense_ribbon"])),
+    "PRD_VANE_RIPPERS_GALEPACK": dict(base="PRD_VANE_RIPPERS", over=dict(L=1.45),
+                                      design=dict(back=(0.22, 0.22, 0.23), cue="larger vanes with pale edges",
+                                                  feats_add=["big_vanes"])),
+    "PRD_TRENCH_DIGGERS_SAPPER": dict(base="PRD_TRENCH_DIGGERS", over=dict(L=3.0, W=1.05, H=1.15),
+                                      design=dict(back=(0.16, 0.08, 0.06), crystal=("goethite",), cue="larger tooth collars, rust-red reinforced head plates",
+                                                  feats_add=["head_plates", "big_collar"])),
+}
+
+
+def species(sid):
+    """Merged spec for a species or elite: SPECIES row (+ elite base) with
+    the DESIGN overrides applied. Returns (p, design)."""
+    if sid in ELITES:
+        e = ELITES[sid]
+        p0, d0 = species(e["base"])
+        p = dict(p0, **e.get("over", {}))
+        d = dict(d0)
+        ed = dict(e.get("design", {}))
+        d["feats_add"] = list(d0.get("feats_add", [])) + ed.pop("feats_add", [])
+        d.update(ed)
+        return p, d
+    d = DESIGN.get(sid, {})
+    p = dict(SPECIES[sid], **d.get("over", {}))
+    feats = [x for x in p.get("feats", []) if x.partition(":")[0] not in d.get("feats_drop", [])]
+    p["feats"] = feats + list(d.get("feats_add", []))
+    return p, d
+
+
+def all_ids():
+    return list(SPECIES) + list(ELITES)
+
+
+def design_mat(spec, key):
+    """DESIGN material spec -> material (see the DESIGN legend)."""
+    kind = spec[0]
+    if kind == "opal":
+        return R.opal(key, spec[1], rough=spec[2] if len(spec) > 2 else 0.32)
+    if kind == "ceramic":
+        return R.ceramic_plate(key, spec[1])
+    if kind == "chitin":   # silicified cuticle: dark opal, optional goethite rims
+        m = R.opal("Chitin" + key, spec[1], rough=0.38, coat=R.S2, edge=0.15,
+                   milk=tuple(min(1.0, c * 1.6 + 0.05) for c in spec[1]))
+        if len(spec) > 2 and spec[2]:
+            R.rust_edges(m)
+        return m
+    if kind == "scuffed":  # sand-abraded dark opal: matte faces, bright worn edges
+        m = R.opal("Scuffed" + key, spec[1], rough=0.62, coat=(0.15, 0.3), edge=0.0, sparkle_m=0.0)
+        return R.thin_edges(m, (0.62, 0.6, 0.57), amount=0.8, lo=0.5, hi=0.56)
+    if kind == "magnetite":
+        return R.magnetite(key, spec[1] if len(spec) > 1 else (0.1, 0.1, 0.11))
+    if kind == "goethite":
+        return R.goethite(key)
+    if kind in ("pyrite", "greigite"):
+        return R.iron_sulfide(key, kind)
+    if kind == "obsidian":
+        return R.obsidian(key)
+    if kind == "smoked":
+        return R.smoked_glass(key)
+    if kind == "glow":
+        return R.biolum(key, spec[1])
+    if kind == "guanine":
+        return R.guanine_sheen(key, spec[1])
+    if kind == "membrane":
+        return R.membrane(key, spec[1], vein_glow=spec[2] if len(spec) > 2 else None)
+    raise KeyError(spec)
+
+
+def build(sid, p, d=None):
     _reset()
+    _load_plugins()
+    d = d if d is not None else species(sid)[1]
     f = _feats(p)
     arch = p["arch"]
     L, W, H = p["L"], p["W"], p["H"]
-    body_rgb = p["body"][0]
-    acc = p["acc"]
     rnd = random.Random(sid)
-    # Skin colours: the table colour as the back, a paler warm belly.
-    back = _hide_rgb(tuple(min(1.0, c * (0.92 + 0.12 * rnd.random())) for c in body_rgb))
-    belly = tuple(min(1.0, c * 0.6 + w * 0.4) for c, w in zip(back, (0.86, 0.8, 0.7)))
+    # Hide palette: the bible's (sRGB), lightly varied, capped at a real
+    # skin albedo; fall back to the SPECIES table colour.
+    src = d.get("back") or p["body"][0]
+    back = _hide_rgb(tuple(min(1.0, c * (0.95 + 0.08 * rnd.random())) for c in src), cap=0.72, sat=1.05)
+    belly = d.get("belly") or tuple(min(1.0, c * 0.6 + w * 0.4) for c, w in zip(back, (0.86, 0.8, 0.7)))
+    belly = _hide_rgb(belly, cap=0.78, sat=1.0)
+    face_tint = tuple(min(1.0, c * 1.12 + 0.03) for c in back)
     mats = {
-        "crystal": hard_mat(crystal_kind(acc)),
-        "chitin": hard_mat("chitin", tuple(min(1.0, c * 0.7) for c in acc[0])),
-        "shell": hard_mat("shell", acc[0]),
-        "membrane": hard_mat("membrane", tuple(c * 0.85 for c in acc[0])),
+        "crystal": design_mat(d.get("crystal", ("opal", (0.86, 0.82, 0.72))), "Cue_" + sid),
+        "chitin": design_mat(d.get("chitin", ("chitin", tuple(c * 0.55 for c in back))), "Chitin_" + sid),
+        "shell": design_mat(d.get("shell", ("ceramic", tuple(c * 1.1 for c in back))), "Shell_" + sid),
+        "membrane": design_mat(d.get("membrane", ("membrane", belly)), "Membrane_" + sid),
+        "ivory": design_mat(d.get("ivory", ("opal", (0.86, 0.82, 0.72))), "Bone_" + sid),
+        "face": design_mat(d["faceplate"], "Face_" + sid) if "faceplate" in d else R.ceramic_plate(
+            "Face_" + sid, face_tint, coat=(0.12, 0.35)),
+        "slit": R.wet_interior("Slit_" + sid, (0.06, 0.035, 0.035)),
+        "interior": R.wet_interior("Maw_" + sid),
+        "eye": hard_mat("eye"),
     }
-    if arch == "walker":
+    if d.get("glow"):
+        mats["glow"] = design_mat(("glow", d["glow"]), "Glow_" + sid)
+    if d.get("guanine"):
+        mats["guanine"] = design_mat(("guanine", d["guanine"]), "Sheen_" + sid)
+    mats["skin"] = P.flat_material("SkinPlaceholder", (0.5, 0.4, 0.3))
+    custom = CUSTOM_PLANS.get(sid) or (CUSTOM_PLANS.get(ELITES[sid]["base"]) if sid in ELITES else None)
+    if custom:
+        B, info = custom(sid, p, f, mats, sys.modules[__name__])
+    elif arch == "walker":
         B, info = plan_walker(sid, p, f, mats)
     elif arch == "floater":
         B, info = plan_floater(sid, p, f, mats)
     elif arch == "buried":
-        mats["skin"] = P.flat_material("SkinPlaceholder", (0.5, 0.4, 0.3))
         B, info = plan_buried(sid, p, f, mats)
     else:
         B, info = plan_roller(sid, p, f, mats)
     bz, rz, ry = info["body_z"], info["rz"], info["ry"]
+    sk = d.get("skin", {})
     skin = skin_mat(f"Skin_{sid}", back, belly, bz - rz, bz + rz * 0.8, L, ry, stripe="dorsal_stripe" in f,
-                    wet=arch in ("buried", "floater"))
-    if arch == "buried":   # lip torus was assigned before the skin existed
-        for o, _b in B.parts:
-            if o.data.materials and o.data.materials[0] is mats["skin"]:
-                P.assign(o, skin)
-    if arch == "walker":
+                    wet=arch in ("buried", "floater") or bool(sk.get("teal")),
+                    stain=sk.get("stain"))
+    # matte pebble-grain body (cue rule): a thin cuticle sheen + seam glints
+    R.glaze(skin, sk.get("coat", (0.1, 0.3)))
+    R.sparkle(skin, cell_m=min(max(L * 0.0025, 0.0015), 0.012), density=0.05, gloss=0.5, strength=0.12)
+    if sk.get("iron"):
+        R.iron_flecks(skin, cell_m=min(max(L * 0.004, 0.002), 0.02), density=0.06)
+    for o, _b in B.parts:          # parts assigned before the skin existed
+        if o.data.materials and o.data.materials[0] is mats["skin"]:
+            P.assign(o, skin)
+    if arch == "walker" and not custom:
         add_features(B, info, p, f, mats)
+    hook = FEATURE_HOOKS.get(sid) or (FEATURE_HOOKS.get(ELITES[sid]["base"]) if sid in ELITES else None)
+    if hook:
+        hook(B, info, p, f, mats, sys.modules[__name__])
     big = max(L, H)
     target = 16000 if big > 2.5 else (10000 if big > 0.8 else 6000)
     body = B.build_mesh(f"SK_{sid}", target, lump=rz * 0.03, lump_scale=max(L, H) * 0.12)
@@ -1319,7 +1668,9 @@ def build(sid, p):
 
 def animate(arm, info, p):
     g = p.get("gait", 1.0)
-    if p["arch"] == "walker" and info["legs"]:
+    if info.get("animate"):
+        info["animate"](arm, info, p, sys.modules[__name__])
+    elif p["arch"] == "walker" and info["legs"]:
         anim_idle_walker(arm, info, p)
         anim_walker(arm, info, p, "A_Walk", max(16, int(round(36 / g))), run=False)
         anim_walker(arm, info, p, "A_Run", max(10, int(round(20 / g))), run=True)
@@ -1351,9 +1702,9 @@ def _record_skeletal(sid, slots, obj):
 
 
 def gen(sid):
-    p = SPECIES[sid]
+    p, d = species(sid)
     print(f"[photoreal creatures] {sid}")
-    obj, arm, info = build(sid, p)
+    obj, arm, info = build(sid, p, d)
     if os.environ.get("QR_PREVIEW_ONLY"):
         _preview([obj], f"SK_{sid}")
         if os.environ.get("QR_PREVIEW_ANIM"):
@@ -1371,7 +1722,7 @@ def gen(sid):
             _preview([obj], f"SK_{sid}_death")
         return
     res = 2048 if max(p["L"], p["H"]) > 1.5 else 1024
-    slots = [P.bake_pbr_atlas(obj, f"SK_{sid}", RIG_FOLDER, res=res, ao_samples=16)]
+    slots = [P.bake_pbr_atlas(obj, f"SK_{sid}", RIG_FOLDER, res=res, ao_samples=16, e_nits=d.get("e_nits", 30.0))]
     # static rest-pose copy for the wildlife/ fallback set (same textures)
     statics = [f"SM_{sid}"] + [f"SM_{k}" for k, v in STATIC_ALIAS.items() if v == sid]
     for sname in statics:
@@ -1394,7 +1745,7 @@ def gen(sid):
 
 
 def main(only=None):
-    for sid in SPECIES:
+    for sid in all_ids():
         if only and sid not in only:
             continue
         try:

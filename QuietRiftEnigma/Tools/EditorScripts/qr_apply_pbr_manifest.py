@@ -11,12 +11,15 @@ for every mesh listed there:
      hard-surface shading + baked normal maps need the authored
      normals), sockets (SOCKET_Grip / SOCKET_Muzzle) and UCX collision
      come from the FBX.
-  2. Imports its BC / N / ORM textures into /Game/Meshes/<Bucket>/Textures
-     with the right settings (BC sRGB, N = normal map, ORM = masks,
-     linear).
-  3. Builds one master material M_QR_PBR (once) and a material instance
-     per texture set in /Game/QuietRift/Materials/PBR, and assigns them
-     to the mesh's slots.
+  2. Imports its BC / N / ORM (+ E) textures into /Game/Meshes/<Bucket>/Textures
+     with the right settings (BC + E sRGB, N = normal map, ORM = masks,
+     linear; ORM alpha = clear-coat weight on coated slots).
+  3. Builds two master materials (once, rebuilt in place when the graph
+     version changes): M_QR_PBR (default lit) and M_QR_PBR_Coat (clear
+     coat: the glassy biogenic-silica cuticle on Rift organisms and
+     natural-material gear). Both take EmissiveTex x EmissiveStrength
+     (cd/m2) for glow organs. A material instance per texture set in
+     /Game/QuietRift/Materials/PBR, assigned to the mesh's slots.
 
 Skeletal meshes listed in the manifest (creatures) are handled the same
 way for steps 2-3 if their SkeletalMesh already exists (import those
@@ -40,6 +43,8 @@ import unreal
 
 MASTER_DIR = "/Game/QuietRift/Materials/Masters"
 MASTER_NAME = "M_QR_PBR"
+MASTER_COAT_NAME = "M_QR_PBR_Coat"
+MASTER_VERSION = "2"        # bump when the master graph changes
 MI_DIR = "/Game/QuietRift/Materials/PBR"
 MESH_PKG_ROOT = "/Game/Meshes"
 
@@ -63,7 +68,8 @@ FOLDER_TO_BUCKET = {
 # mesh's maps.
 NEUTRAL = {"bc": ("T_QR_PBR_Default_BC", (128, 128, 128)),
            "n": ("T_QR_PBR_Default_N", (128, 128, 255)),
-           "orm": ("T_QR_PBR_Default_ORM", (255, 204, 0))}
+           "orm": ("T_QR_PBR_Default_ORM", (255, 204, 0)),
+           "e": ("T_QR_PBR_Default_E", (0, 0, 0))}
 _neutral_cache = {}
 
 
@@ -209,21 +215,37 @@ def _neutral(key):
 
 # ─── Master material ─────────────────────────────────────────────────
 
-def _master(defaults):
-    path = "{}/{}".format(MASTER_DIR, MASTER_NAME)
+def _master(defaults, coat=False):
+    name = MASTER_COAT_NAME if coat else MASTER_NAME
+    path = "{}/{}".format(MASTER_DIR, name)
     if EAL.does_asset_exist(path):
-        return unreal.load_asset(path)
-    _ensure_dir(MASTER_DIR)
-    mat = _tools().create_asset(MASTER_NAME, MASTER_DIR, unreal.Material,
-                                unreal.MaterialFactoryNew())
+        mat = unreal.load_asset(path)
+        if EAL.get_metadata_tag(mat, "qr_pbr_ver") == MASTER_VERSION:
+            return mat
+        # older graph: rebuild in place so every MI keeps its parent
+        MEL.delete_all_material_expressions(mat)
+        unreal.log("[qr-pbr] rebuilding master " + path)
+    else:
+        _ensure_dir(MASTER_DIR)
+        mat = _tools().create_asset(name, MASTER_DIR, unreal.Material,
+                                    unreal.MaterialFactoryNew())
 
-    def tex_param(name, sampler, default, x, y):
+    def tex_param(pname, sampler, default, x, y):
         e = MEL.create_material_expression(mat, unreal.MaterialExpressionTextureSampleParameter2D, x, y)
-        e.set_editor_property("parameter_name", name)
+        e.set_editor_property("parameter_name", pname)
         e.set_editor_property("sampler_type", sampler)
         if default:
             e.set_editor_property("texture", default)
         return e
+
+    def scalar(pname, value, x, y):
+        e = MEL.create_material_expression(mat, unreal.MaterialExpressionScalarParameter, x, y)
+        e.set_editor_property("parameter_name", pname)
+        e.set_editor_property("default_value", value)
+        return e
+
+    mat.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_CLEAR_COAT if coat
+                            else unreal.MaterialShadingModel.MSM_DEFAULT_LIT)
 
     bc = tex_param("BaseColorTex", unreal.MaterialSamplerType.SAMPLERTYPE_COLOR, defaults.get("bc"), -900, -300)
     tint = MEL.create_material_expression(mat, unreal.MaterialExpressionVectorParameter, -900, -480)
@@ -239,27 +261,45 @@ def _master(defaults):
 
     orm = tex_param("ORMTex", unreal.MaterialSamplerType.SAMPLERTYPE_MASKS, defaults.get("orm"), -900, 300)
     MEL.connect_material_property(orm, "R", unreal.MaterialProperty.MP_AMBIENT_OCCLUSION)
-    rs = MEL.create_material_expression(mat, unreal.MaterialExpressionScalarParameter, -900, 520)
-    rs.set_editor_property("parameter_name", "RoughnessScale")
-    rs.set_editor_property("default_value", 1.0)
+    rs = scalar("RoughnessScale", 1.0, -900, 520)
     rmul = MEL.create_material_expression(mat, unreal.MaterialExpressionMultiply, -500, 380)
     MEL.connect_material_expressions(orm, "G", rmul, "A")
     MEL.connect_material_expressions(rs, "", rmul, "B")
     MEL.connect_material_property(rmul, "", unreal.MaterialProperty.MP_ROUGHNESS)
     MEL.connect_material_property(orm, "B", unreal.MaterialProperty.MP_METALLIC)
 
-    em = MEL.create_material_expression(mat, unreal.MaterialExpressionVectorParameter, -900, 700)
+    # Emissive = EmissiveTex x EmissiveStrength (cd/m2 at full white) + Emissive
+    et = tex_param("EmissiveTex", unreal.MaterialSamplerType.SAMPLERTYPE_COLOR, defaults.get("e"), -900, 700)
+    es = scalar("EmissiveStrength", 0.0, -900, 900)
+    emul = MEL.create_material_expression(mat, unreal.MaterialExpressionMultiply, -500, 760)
+    MEL.connect_material_expressions(et, "RGB", emul, "A")
+    MEL.connect_material_expressions(es, "", emul, "B")
+    em = MEL.create_material_expression(mat, unreal.MaterialExpressionVectorParameter, -900, 1000)
     em.set_editor_property("parameter_name", "Emissive")
     em.set_editor_property("default_value", unreal.LinearColor(0, 0, 0, 1))
-    MEL.connect_material_property(em, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    eadd = MEL.create_material_expression(mat, unreal.MaterialExpressionAdd, -300, 820)
+    MEL.connect_material_expressions(emul, "", eadd, "A")
+    MEL.connect_material_expressions(em, "", eadd, "B")
+    MEL.connect_material_property(eadd, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+
+    if coat:
+        # ClearCoat = ORM alpha x CoatScale, ClearCoatRoughness = CoatRoughness
+        cs = scalar("CoatScale", 1.0, -900, 1200)
+        cmul = MEL.create_material_expression(mat, unreal.MaterialExpressionMultiply, -500, 1150)
+        MEL.connect_material_expressions(orm, "A", cmul, "A")
+        MEL.connect_material_expressions(cs, "", cmul, "B")
+        MEL.connect_material_property(cmul, "", unreal.MaterialProperty.MP_CUSTOM_DATA0)
+        cr = scalar("CoatRoughness", 0.05, -900, 1350)
+        MEL.connect_material_property(cr, "", unreal.MaterialProperty.MP_CUSTOM_DATA1)
 
     MEL.recompile_material(mat)
+    EAL.set_metadata_tag(mat, "qr_pbr_ver", MASTER_VERSION)
     EAL.save_loaded_asset(mat)
-    unreal.log("[qr-pbr] created master " + path)
+    unreal.log("[qr-pbr] master ready " + path)
     return mat
 
 
-def _mic(slot_name, master, texs):
+def _mic(slot_name, master, texs, slot=None):
     _ensure_dir(MI_DIR)
     base = slot_name[2:] if slot_name.startswith("M_") else slot_name
     name = "MI_PBR_" + "".join(c if (c.isalnum() or c == "_") else "_" for c in base)
@@ -267,12 +307,18 @@ def _mic(slot_name, master, texs):
     mic = unreal.load_asset(path) if EAL.does_asset_exist(path) else _tools().create_asset(
         name, MI_DIR, unreal.MaterialInstanceConstant, unreal.MaterialInstanceConstantFactoryNew())
     mic.set_editor_property("parent", master)
-    for param, key in (("BaseColorTex", "bc"), ("NormalTex", "n"), ("ORMTex", "orm")):
+    slot = slot or {}
+    for param, key in (("BaseColorTex", "bc"), ("NormalTex", "n"), ("ORMTex", "orm"),
+                       ("EmissiveTex", "e")):
         # every parameter set explicitly: a missing map means neutral,
         # never whatever the master happened to default to
         tex = texs.get(key) or _neutral(key)
         if tex:
             MEL.set_material_instance_texture_parameter_value(mic, param, tex)
+    MEL.set_material_instance_scalar_parameter_value(
+        mic, "EmissiveStrength", float(slot.get("e_nits", 0.0)) if texs.get("e") else 0.0)
+    if "coat" in slot:
+        MEL.set_material_instance_scalar_parameter_value(mic, "CoatRoughness", float(slot["coat"]))
     EAL.save_loaded_asset(mic)
     return mic
 
@@ -305,7 +351,7 @@ def run(only=None, reimport=True):
         return
     content = _content_dir()
     fbx_opts = _fbx_options()
-    master = None
+    masters = {}        # coat flag -> master material
     imported_tex = {}   # shared texture sets (creature SK + SM) import once per run
     done, failed = 0, []
     for mesh_name, rec in sorted(meshes.items()):
@@ -333,7 +379,7 @@ def run(only=None, reimport=True):
         mics_by_slot, mic_list = {}, []
         for slot in rec["slots"]:
             texs = {}
-            for key in ("bc", "n", "orm"):
+            for key in ("bc", "n", "orm", "e"):
                 rel = slot.get(key)
                 if not rel:
                     continue
@@ -348,9 +394,10 @@ def run(only=None, reimport=True):
                     texs[key] = imported_tex[tex_path]
                 else:
                     texs[key] = imported_tex[tex_path] = _import_texture(png, tex_pkg, key)
-            if master is None:
-                master = _master({k: _neutral(k) for k in NEUTRAL})
-            mic = _mic(slot["slot"], master, texs)
+            coat = "coat" in slot
+            if coat not in masters:
+                masters[coat] = _master({k: _neutral(k) for k in NEUTRAL}, coat=coat)
+            mic = _mic(slot["slot"], masters[coat], texs, slot)
             mics_by_slot[slot["slot"]] = mic
             mic_list.append(mic)
         if mic_list:
