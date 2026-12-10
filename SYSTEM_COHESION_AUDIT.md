@@ -151,7 +151,9 @@ Main menu Continue → enabled iff QuickSave slot exists
 | Colony infrastructure | `AQRDepotActor`, `AQRFarmPlotActor`, `AQRArmoryRackActor` as build pieces | `AQRGameMode::SpawnColonyInfrastructure` (fresh boot / pre-v6 load) + Build mode | State (depot contents, crop) saves via `CapturePieceState` (v6) |
 | Colony leader + food | `AQRGameState::ColonyLeader` | GameState | GameMode: game-hour clock, food blocker, daily rations; director: `BindColonyLeader` |
 | HUD toasts | `AQRHUD::PushNotification` / `DrawHUD` | `AQRGameMode::HUDClass` | Canvas-drawn; `BroadcastColonyAlert`, `AQRCharacter::NotifyHUD` |
-| Procedural scatter | `AQRProceduralScatterActor` | Designer-placed | Optional `bUseWorldGenSubsystem` queries cell grid |
+| Procedural scatter | `AQRProceduralScatterActor` | Designer-placed | Optional `bUseWorldGenSubsystem` queries cell grid. Skips harvestable species (`SM_TRE_` / `SM_PLT_` meshes, `AQRHarvestableBase` classes) by default |
+| Gatherables | `AQRResourceStreamer`, `AQRHarvestableBase` (17 flora), `AQRMineralNode` (13 `EQRNodeKind`s) | Spawned by `AQRGameMode::EnsureWorldBootstrapped` | 250 m tiles around the player, per-biome rosters, starter cluster at `GetStartAnchor()`, minor-POI clusters as extra slots. Stable ids `RN_<x>_<y>_<slot>`; harvest state saves in `FQRChunkDelta.HarvestNodes` (GameMode capture/apply). Regrowth in game hours. F on a node: `QRCharacter::DoInteract`; focus prompt via `AQRHUD::ShowInteractionPrompt` |
+| Minor POIs | `AQRMinorPOIActor` | `AQRWorldGenSpawner` (deferred, archetype stamped) | Landmark mesh + name only |
 | Biome system | `UQRBiomeProfile` | Data assets | Scatter actor + AQRBiomeZone + character poll |
 
 ---

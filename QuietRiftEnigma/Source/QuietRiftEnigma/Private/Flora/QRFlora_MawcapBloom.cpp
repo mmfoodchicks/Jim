@@ -1,4 +1,5 @@
 #include "Flora/QRFlora_MawcapBloom.h"
+#include "Engine/StaticMesh.h"
 #include "Kismet/GameplayStatics.h"
 
 AQRFlora_MawcapBloom::AQRFlora_MawcapBloom()
@@ -7,6 +8,9 @@ AQRFlora_MawcapBloom::AQRFlora_MawcapBloom()
 	DisplayName    = FText::FromString("Mawcap Bloom");
 	MaxHarvestCharges = 2;
 	RegrowthTimeHours = 48.0f;
+	// Body (2026-12-10): mesh, height, walk-through.
+	DefaultMesh    = TSoftObjectPtr<UStaticMesh>(FSoftObjectPath(TEXT("/Game/Meshes/Flora/Flora/SM_PLT_MAWCAP_BLOOM.SM_PLT_MAWCAP_BLOOM")));
+	TargetHeightCm = 90.0f;
 
 	HarvestYields.Add({ FName("MAT_MAWCAP_CAP"),   1, 1, 1.0f,  FGameplayTag::RequestGameplayTag("Tool.Knife") });
 	HarvestYields.Add({ FName("MAT_SPORE_DUST"),    1, 3, 0.9f,  FGameplayTag::RequestGameplayTag("Tool.Knife") });

@@ -43,6 +43,11 @@ public:
 		return DayLengthRealSeconds > 0.0f ? WorldTimeSeconds / DayLengthRealSeconds * 24.0f : 0.0f;
 	}
 
+	// The surface start when computed, else the level's PlayerStart, else
+	// the origin. Village, fauna burst, colony dog, respawn and the
+	// resource streamer's starter cluster use this.
+	FVector GetStartAnchor() const;
+
 	UPROPERTY(BlueprintReadOnly, Category = "World")
 	bool bIsNight = false;
 
@@ -168,6 +173,11 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "World|Worldgen",
 		meta = (ClampMin = "0", ClampMax = "100"))
 	float BootstrapFaunaPerKm2 = 6.0f;   // was 2 — playtest read as "no animals"
+
+	// Spawn AQRResourceStreamer with the world: gatherable plants and ore
+	// nodes stream around the player everywhere on the map.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "QR|World")
+	bool bStreamResources = true;
 
 	// ── Session Setup ─────────────────────────
 	// Maximum players this session was created for (set by lobby before travel).
@@ -326,10 +336,6 @@ private:
 	// without moving anything. The APlayerStart is never moved: it's a
 	// level actor, and moving it at runtime is lost on the next load.
 	void ComputeSurfaceStart();
-
-	// The surface start when computed, else the level's PlayerStart, else
-	// the origin. Village, fauna burst, colony dog and respawn use this.
-	FVector GetStartAnchor() const;
 
 	// Resume path: put a colony dog back near the start if none lives.
 	// (A dog that died before the save comes back -- known side effect.)

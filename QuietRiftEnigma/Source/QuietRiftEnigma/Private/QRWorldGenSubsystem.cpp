@@ -533,7 +533,9 @@ void UQRWorldGenSubsystem::PlacePOIs()
 		const FVector Loc = WorldPosForCell(C.X, C.Y);
 		if (!MinSpacingOK(Loc, 800.0f * 100.0f)) continue;
 
-		FName Archetype = TEXT("SurveyMarker");
+		// Default landmark is the meteor field (its mesh); the old name
+		// "SurveyMarker" labelled a crater as a survey marker.
+		FName Archetype = TEXT("MeteorImpactField");
 		if (C.MacroBiome == TEXT("ThermalCracks"))   Archetype = TEXT("ThermalVentField");
 		else if (C.MacroBiome == TEXT("MagneticRidges")) Archetype = TEXT("RazorstoneRidge");
 		else if (C.MacroBiome == TEXT("WetBasins"))      Archetype = TEXT("FloodedSinkhole");

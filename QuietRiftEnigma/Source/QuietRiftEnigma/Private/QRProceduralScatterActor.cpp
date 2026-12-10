@@ -1,6 +1,7 @@
 #include "QRProceduralScatterActor.h"
 #include "QRBiomeProfile.h"
 #include "QRWorldGenSubsystem.h"
+#include "QRHarvestableBase.h"
 #include "Components/BoxComponent.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -210,6 +211,15 @@ bool AQRProceduralScatterActor::TryPlaceOne(
 	if (EntryIdx == INDEX_NONE) return false;
 	const FQRScatterEntry& Entry = (*ActivePalette)[EntryIdx];
 
+	if (bSkipHarvestableSpecies)
+	{
+		const FString MeshName = Entry.Mesh.ToSoftObjectPath().GetAssetName();
+		if (MeshName.StartsWith(TEXT("SM_TRE_")) || MeshName.StartsWith(TEXT("SM_PLT_")))
+		{
+			return false;
+		}
+	}
+
 	// Slope check.
 	const float SlopeDeg = FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(Hit.ImpactNormal.Z, -1.f, 1.f)));
 	if (SlopeDeg > MaxSlopeDeg) return false;
@@ -262,6 +272,10 @@ bool AQRProceduralScatterActor::TryPlaceOne(
 	// Actor path: SpawnActor.
 	if (UClass* Cls = Entry.ActorClass.LoadSynchronous())
 	{
+		if (bSkipHarvestableSpecies && Cls->IsChildOf(AQRHarvestableBase::StaticClass()))
+		{
+			return false;
+		}
 		FActorSpawnParameters SpawnParams;
 		SpawnParams.Owner = this;
 		SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;

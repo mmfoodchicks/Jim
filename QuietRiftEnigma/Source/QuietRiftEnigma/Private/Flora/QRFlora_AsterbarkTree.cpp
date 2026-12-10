@@ -1,4 +1,5 @@
 #include "Flora/QRFlora_AsterbarkTree.h"
+#include "Engine/StaticMesh.h"
 #include "Net/UnrealNetwork.h"
 
 AQRFlora_AsterbarkTree::AQRFlora_AsterbarkTree()
@@ -7,6 +8,10 @@ AQRFlora_AsterbarkTree::AQRFlora_AsterbarkTree()
 	DisplayName    = FText::FromString("Asterbark");
 	MaxHarvestCharges = 3;
 	RegrowthTimeHours = 480.0f;
+	// Body (2026-12-10): mesh, height, blocks pawns and bullets like a trunk.
+	DefaultMesh    = TSoftObjectPtr<UStaticMesh>(FSoftObjectPath(TEXT("/Game/Meshes/Flora/Trees/SM_TRE_ASTERBARK.SM_TRE_ASTERBARK")));
+	TargetHeightCm = 900.0f;
+	bBlocksPawns   = true;
 
 	HarvestYields.Add({ FName("MAT_ASTERBARK_LOG"),   2, 4, 1.0f,  FGameplayTag::RequestGameplayTag("Tool.Axe") });
 	HarvestYields.Add({ FName("MAT_ASTERBARK_FLECK"), 2, 6, 0.9f,  FGameplayTag() });

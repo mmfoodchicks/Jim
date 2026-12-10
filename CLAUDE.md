@@ -396,7 +396,9 @@ Genuinely-missing gaps, in priority order (see §N of
     at ~9k live instances. Enable with
     `qr_world_dressing.enable_streaming()` (also fixes the worldgen
     tiles' empty-palette early-return that made `run_full` tiles spawn
-    nothing). Actor streaming + chunk delta saves still open.
+    nothing). 2026-12-10: `AQRResourceStreamer` streams gatherable
+    flora + ore nodes (always on, spawned by the GameMode) and saves
+    harvest state in `FQRChunkDelta`. Actor streaming still open.
 
 Build-blockers (urgent — gameplay fails without these):
 - NavMesh on `L_DevTest` (now scriptable via `qr_dev_test_dressup.py`).

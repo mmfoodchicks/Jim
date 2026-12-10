@@ -1,4 +1,5 @@
 #include "Flora/QRFlora_RustcapFungus.h"
+#include "Engine/StaticMesh.h"
 #include "Net/UnrealNetwork.h"
 
 AQRFlora_RustcapFungus::AQRFlora_RustcapFungus()
@@ -8,6 +9,9 @@ AQRFlora_RustcapFungus::AQRFlora_RustcapFungus()
 	PreferredBiome = EQRBiomeType::Cave;
 	MaxHarvestCharges = 4;
 	RegrowthTimeHours = 36.0f;
+	// Body (2026-12-10): mesh, height, walk-through.
+	DefaultMesh    = TSoftObjectPtr<UStaticMesh>(FSoftObjectPath(TEXT("/Game/ScifiJungle/Models/Nature/Foliage/Jungle/SM_Jungle_Spore1.SM_Jungle_Spore1")));
+	TargetHeightCm = 70.0f;
 
 	HarvestYields.Add({ FName("FOD_RUSTCAP_CAP"),       2, 5, 1.0f,  FGameplayTag() });
 	HarvestYields.Add({ FName("MAT_FUNGAL_SPORE"),       1, 3, 0.7f,  FGameplayTag() }); // Medicine ingredient

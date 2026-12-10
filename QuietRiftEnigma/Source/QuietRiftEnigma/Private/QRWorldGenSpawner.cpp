@@ -4,6 +4,7 @@
 #include "QRRemnantSite.h"
 #include "QRCrashSiteActor.h"
 #include "QRCaveEntrance.h"
+#include "QRMinorPOIActor.h"
 #include "QRWildlifeActor.h"
 #include "QRWildlifeBase.h"
 #include "QRNPCActor.h"
@@ -30,6 +31,7 @@ AQRWorldGenSpawner::AQRWorldGenSpawner()
 	RemnantSiteClass     = AQRRemnantSite::StaticClass();
 	CrashSiteClass       = AQRCrashSiteActor::StaticClass();
 	CaveEntranceClass    = AQRCaveEntrance::StaticClass();
+	MinorPOIClass        = AQRMinorPOIActor::StaticClass();
 	WildlifeFallbackClass = AQRWildlifeActor::StaticClass();
 	FactionSatelliteClass = AQRFactionCamp::StaticClass();
 	// Was the only POI class with no default — bootstrap worlds spawned
@@ -459,6 +461,18 @@ void AQRWorldGenSpawner::SpawnPOIs()
 					}
 				}
 			}
+		}
+		else if (MinorPOIClass && AQRMinorPOIActor::IsMinorArchetype(P.ArchetypeId))
+		{
+			// Landmark only; deferred so BeginPlay picks the right mesh.
+			// Minor POIs had no spawn path: all 20 placements were dropped.
+			SpawnAtDeferred(MinorPOIClass, SpawnLoc, Rot, [&](AActor* Pre)
+			{
+				if (AQRMinorPOIActor* M = Cast<AQRMinorPOIActor>(Pre))
+				{
+					M->ArchetypeId = P.ArchetypeId;
+				}
+			});
 		}
 		else if (CrashSiteClass && CrashLootTemplates.Contains(P.ArchetypeId))
 		{

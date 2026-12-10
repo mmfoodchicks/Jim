@@ -1,4 +1,5 @@
 #include "Flora/QRFlora_GlasbarkTree.h"
+#include "Engine/StaticMesh.h"
 #include "Net/UnrealNetwork.h"
 
 AQRFlora_GlasbarkTree::AQRFlora_GlasbarkTree()
@@ -7,6 +8,10 @@ AQRFlora_GlasbarkTree::AQRFlora_GlasbarkTree()
 	DisplayName    = FText::FromString("Glassbark");
 	MaxHarvestCharges = 3;
 	RegrowthTimeHours = 240.0f;
+	// Body (2026-12-10): mesh, height, blocks pawns and bullets like a trunk.
+	DefaultMesh    = TSoftObjectPtr<UStaticMesh>(FSoftObjectPath(TEXT("/Game/Meshes/Flora/Trees/SM_TRE_GLASSBARK.SM_TRE_GLASSBARK")));
+	TargetHeightCm = 800.0f;
+	bBlocksPawns   = true;
 
 	HarvestYields.Add({ FName("MAT_GLASSBARK_LOG"),   2, 4, 1.0f,  FGameplayTag::RequestGameplayTag("Tool.Axe") });
 	HarvestYields.Add({ FName("MAT_GLASSBARK_FLAKE"), 2, 5, 0.8f,  FGameplayTag() });

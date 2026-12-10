@@ -1,4 +1,5 @@
 #include "Flora/QRFlora_SourLanternBerry.h"
+#include "Engine/StaticMesh.h"
 #include "Net/UnrealNetwork.h"
 
 AQRFlora_SourLanternBerry::AQRFlora_SourLanternBerry()
@@ -8,6 +9,9 @@ AQRFlora_SourLanternBerry::AQRFlora_SourLanternBerry()
 	PreferredBiome = EQRBiomeType::ForestEdge;
 	MaxHarvestCharges = 10;
 	RegrowthTimeHours = 18.0f;
+	// Body (2026-12-10): mesh, height, walk-through.
+	DefaultMesh    = TSoftObjectPtr<UStaticMesh>(FSoftObjectPath(TEXT("/Game/ScifiJungle/Models/Nature/Foliage/Jungle/SM_Jungle_BigLeaf_Bush1.SM_Jungle_BigLeaf_Bush1")));
+	TargetHeightCm = 150.0f;
 
 	// Berry drops; edibility depends on ripeness (Blueprint handles the actual swap)
 	HarvestYields.Add({ FName("FOD_LANTERN_BERRY_RIPE"),   2, 5, 1.0f,  FGameplayTag() });

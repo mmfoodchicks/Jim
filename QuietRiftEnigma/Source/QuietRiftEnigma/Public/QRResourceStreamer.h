@@ -1,0 +1,141 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/Actor.h"
+#include "Engine/StreamableManager.h"
+#include "QRMineralNode.h"
+#include "QRResourceStreamer.generated.h"
+
+class AQRHarvestableBase;
+struct FQRChunkDelta;
+
+// One planned spawn inside a tile (plain C++; not reflected).
+struct FQRResourceSlot
+{
+	int32      Slot = 0;
+	FVector2D  XY = FVector2D::ZeroVector;
+	UClass*    FloraClass = nullptr;      // null = AQRMineralNode of Kind
+	EQRNodeKind Kind = EQRNodeKind::Stone;
+	int32      Variant = 0;
+	float      Yaw = 0.0f;
+};
+
+// Remembered state of a node that differs from full-grown.
+struct FQRResourceMemory
+{
+	float  Fraction = 1.0f;       // remaining charges / max
+	double RegrowAtHour = -1.0;   // game hour it regrows; < 0 = not depleted
+};
+
+// Flora classes and node kinds one macro biome grows.
+struct FQRResourceRoster
+{
+	TArray<UClass*> Flora;
+	TArray<EQRNodeKind> Nodes;
+};
+
+struct FQRResourceLiveTile
+{
+	TArray<int32> Slots;
+	TArray<TWeakObjectPtr<AQRHarvestableBase>> Nodes;
+};
+
+/**
+ * Keeps gatherable plants and ground nodes (AQRHarvestableBase /
+ * AQRMineralNode) around the player, everywhere on the map.
+ *
+ *  - 250 m tiles in a ring around the player, one generated per 0.2 s,
+ *    nearest first; tiles unload one ring further out (hysteresis).
+ *  - Each slot is deterministic: hash(tile, WorldSeed) picks the point,
+ *    the biome roster (UQRWorldGenSubsystem::GetBiomeAt) picks the class.
+ *    A slot whose ground is not real ground (dressing canopy, wreck,
+ *    another node, no hit at all) stays empty -- never Z = 0.
+ *  - Node ids are stable (tile + slot), so depletion and partial harvests
+ *    survive streaming and save/load (FQRChunkDelta, captured by the
+ *    GameMode). Regrowth runs in game hours, so sleeping counts.
+ *  - A starter cluster sits near the start anchor (wood, stone, fiber,
+ *    food) whatever biome the start rolled, and minor POIs add their
+ *    themed cluster as extra slots of the tile they stand in.
+ *
+ * Spawned by AQRGameMode::EnsureWorldBootstrapped. Authority only.
+ */
+UCLASS()
+class QUIETRIFTENIGMA_API AQRResourceStreamer : public AActor
+{
+	GENERATED_BODY()
+
+public:
+	AQRResourceStreamer();
+
+	UPROPERTY(EditAnywhere, Category = "QR|Resources", meta = (ClampMin = "50"))
+	float TileSizeM = 250.0f;
+
+	UPROPERTY(EditAnywhere, Category = "QR|Resources", meta = (ClampMin = "1", ClampMax = "4"))
+	int32 RingRadiusTiles = 2;
+
+	UPROPERTY(EditAnywhere, Category = "QR|Resources", meta = (ClampMin = "0.02"))
+	float TileGenInterval = 0.2f;
+
+	UPROPERTY(EditAnywhere, Category = "QR|Resources", meta = (ClampMin = "0", ClampMax = "64"))
+	int32 FloraPerTile = 12;
+
+	UPROPERTY(EditAnywhere, Category = "QR|Resources", meta = (ClampMin = "0", ClampMax = "64"))
+	int32 NodesPerTile = 7;
+
+	UPROPERTY(EditAnywhere, Category = "QR|Resources", meta = (ClampMin = "0", ClampMax = "80"))
+	float MaxSlopeDeg = 35.0f;
+
+	// Save glue, called by AQRGameMode (documented module-boundary
+	// exception: the streamer is a game-module actor).
+	void CaptureChunkDeltas(TArray<FQRChunkDelta>& Out);
+	void ApplyChunkDeltas(const TArray<FQRChunkDelta>& In);
+
+	// Destroy every live node; optionally forget depletion (new world).
+	UFUNCTION(BlueprintCallable, Category = "QR|Resources")
+	void ResetAll(bool bForgetDepletion);
+
+	UFUNCTION(BlueprintPure, Category = "QR|Resources")
+	int32 GetLiveNodeCount() const;
+
+	virtual void Tick(float DeltaTime) override;
+
+protected:
+	virtual void BeginPlay() override;
+
+private:
+	UFUNCTION()
+	void HandleWorldGenComplete();
+
+	TMap<FName, FQRResourceRoster> Rosters;
+
+	void BuildRosters();
+	void PreloadMeshes();
+	void RefreshWorldInfo();
+
+	FIntPoint TileAt(const FVector& P) const;
+	float TileCm() const { return TileSizeM * 100.0f; }
+	double NowGameHours() const;
+
+	void RefreshRing(const FIntPoint& Center);
+	void BuildTileSlots(const FIntPoint& Tile, TArray<FQRResourceSlot>& Out) const;
+	void GenerateTile(const FIntPoint& Tile);
+	void UnloadTile(const FIntPoint& Tile);
+	AQRHarvestableBase* SpawnSlot(const FIntPoint& Tile, const FQRResourceSlot& S, double Now);
+	bool TraceGround(const FVector2D& XY, FVector& OutLoc) const;
+	void SyncMemory(const FIntVector& Key, AQRHarvestableBase* Node, double Now);
+	void SyncAllLive(double Now);
+	void TickRegrowth();
+
+	TMap<FIntVector, FQRResourceMemory> Memory;   // (tile x, tile y, slot)
+	TMap<FIntPoint, FQRResourceLiveTile> LiveTiles;
+	TArray<FIntPoint> PendingTiles;
+	FIntPoint CenterTile;
+	float GenCooldown = 0.0f;
+	float RegrowCooldown = 0.0f;
+
+	int32 WorldSeed = 0;
+	bool bHaveStart = false;
+	FVector2D StartXY = FVector2D::ZeroVector;
+
+	TSharedPtr<FStreamableHandle> PreloadHandle;
+};

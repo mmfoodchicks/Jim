@@ -8,6 +8,7 @@
 class AQRRemnantSite;
 class AQRCrashSiteActor;
 class AQRCaveEntrance;
+class AQRMinorPOIActor;
 class AQRNPCActor;
 class AQRWildlifeActor;
 class AActor;
@@ -51,6 +52,11 @@ public:
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "QR|Spawner|Caves")
 	TSubclassOf<AQRCaveEntrance> CaveEntranceClass;
+
+	// Minor POI landmarks (Razorstone Ridge, Thermal Vent Field, ...).
+	// Their gatherable clusters come from AQRResourceStreamer.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "QR|Spawner|POI")
+	TSubclassOf<AQRMinorPOIActor> MinorPOIClass;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "QR|Spawner|Factions")
 	TSubclassOf<AActor> ConcordatCapitalClass;

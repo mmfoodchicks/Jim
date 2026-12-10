@@ -646,6 +646,11 @@ private:
 	void ScanForInteractable();
 	TWeakObjectPtr<AActor> CurrentInteractable;
 
+	// Show "[F] <verb> <name>" for a usable focus target, hide otherwise.
+	// Called on focus change and after an interaction (state may change:
+	// a plant picked clean, a crate looted, a wreck breached).
+	void UpdateInteractPrompt(AActor* Target);
+
 	// Cached view component for lean routing; resolved on BeginPlay.
 	UPROPERTY()
 	TObjectPtr<UQRFPViewComponent> CachedView = nullptr;

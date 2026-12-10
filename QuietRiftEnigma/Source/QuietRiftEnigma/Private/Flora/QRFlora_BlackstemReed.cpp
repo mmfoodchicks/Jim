@@ -1,4 +1,5 @@
 #include "Flora/QRFlora_BlackstemReed.h"
+#include "Engine/StaticMesh.h"
 
 AQRFlora_BlackstemReed::AQRFlora_BlackstemReed()
 {
@@ -7,6 +8,9 @@ AQRFlora_BlackstemReed::AQRFlora_BlackstemReed()
 	PreferredBiome = EQRBiomeType::RiverFlat;
 	MaxHarvestCharges = 8;
 	RegrowthTimeHours = 12.0f;
+	// Body (2026-12-10): mesh, height, walk-through.
+	DefaultMesh    = TSoftObjectPtr<UStaticMesh>(FSoftObjectPath(TEXT("/Game/ScifiJungle/Models/Nature/Foliage/Jungle/SM_Jungle_LongLeaf_Bush1.SM_Jungle_LongLeaf_Bush1")));
+	TargetHeightCm = 140.0f;
 
 	HarvestYields.Add({ FName("MAT_REED_FIBER"),   3, 6, 1.0f,   FGameplayTag() });
 	HarvestYields.Add({ FName("MAT_REED_THATCH"),  2, 4, 0.9f,   FGameplayTag() });

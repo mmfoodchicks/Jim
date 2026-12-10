@@ -27,17 +27,20 @@ import unreal
 ITEMS_PKG_ROOT = "/Game/QuietRift/Data/Items"
 
 # id -> (bucket, category enum name, mass_kg, max_stack)
-# Category names must match EQRItemCategory entries.
+# Category names must match EQRItemCategory python members (UPPER_SNAKE).
+# There is no MATERIAL member: the old "MATERIAL" resolved to nothing, so
+# MAT_/RAW_/PLT_/REM_ drops were seeded with Category = None. Re-run with
+# run(overwrite=True) to fix assets made before 2026-12-10.
 PREFIX_RULES = {
     "FOD_": ("Food",      "FOOD",      0.4, 20),
-    "MAT_": ("Materials", "MATERIAL",  0.8, 50),
-    "RAW_": ("Materials", "MATERIAL",  0.5, 50),
-    "PLT_": ("Flora",     "MATERIAL",  0.3, 20),
+    "MAT_": ("Materials", "RESOURCE",  0.8, 50),
+    "RAW_": ("Materials", "RESOURCE",  0.5, 50),
+    "PLT_": ("Flora",     "FLORA",     0.3, 20),
     "MED_": ("Medical",   "MEDICINE",  0.2, 10),
     "TOL_": ("Handheld",  "TOOL",      1.0, 1),
     "ATT_": ("AmmoAttachments", "ATTACHMENT", 0.5, 1),
     "AMM_": ("AmmoAttachments", "AMMO",       0.02, 120),
-    "REM_": ("Remnant",   "MATERIAL",  0.6, 10),
+    "REM_": ("Remnant",   "RESOURCE",  0.6, 10),
 }
 
 DROP_ITEM_IDS = [
@@ -122,7 +125,7 @@ def _rule_for(item_id):
     for prefix, rule in PREFIX_RULES.items():
         if item_id.startswith(prefix):
             return rule
-    return ("Materials", "MATERIAL", 0.5, 20)
+    return ("Materials", "RESOURCE", 0.5, 20)
 
 
 def run(overwrite=False):

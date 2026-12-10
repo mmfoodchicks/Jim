@@ -775,6 +775,7 @@ void AQRCharacter::ScanForInteractable()
 	{
 		CurrentInteractable = NewInteractable;
 		if (NewInteractable) OnInteractableFound(NewInteractable);
+		UpdateInteractPrompt(NewInteractable);
 	}
 }
 
@@ -870,6 +871,7 @@ void AQRCharacter::TryInteract()
 	// has no subscribers — so pickup / loot / dialogue / crash-breach
 	// were all dead in single-player.
 	DoInteract(CurrentInteractable.Get());
+	UpdateInteractPrompt(CurrentInteractable.Get());   // picked up / depleted / looted
 }
 
 void AQRCharacter::OnFirePressed()
@@ -1128,7 +1130,7 @@ void AQRCharacter::DoInteract(AActor* Target)
 		if (!Msg.IsEmpty()) NotifyHUD(Msg);
 	}
 
-	// Harvestable flora: E gathers. Harvest() had no caller, so no plant in
+	// Harvestable flora / ore: F gathers. Harvest() had no caller, so no plant in
 	// the game could be gathered. Pick the held tool's tag that satisfies
 	// one of the node's yields (a heavy axe also works as an axe), harvest
 	// once, and put the yield in the pack; overflow drops at the feet.
@@ -1251,6 +1253,67 @@ void AQRCharacter::NotifyHUD(const FText& Message)
 			HUD->PushNotification(Message, 5.0f, false);
 		}
 	}
+}
+
+void AQRCharacter::UpdateInteractPrompt(AActor* Target)
+{
+	if (!IsLocallyControlled()) return;
+	APlayerController* PC = Cast<APlayerController>(GetController());
+	AQRHUD* HUD = PC ? Cast<AQRHUD>(PC->GetHUD()) : nullptr;
+	if (!HUD) return;
+
+	// A picked-up world item is pending kill but still the weak focus.
+	if (!IsValid(Target))
+	{
+		HUD->HideInteractionPrompt();
+		return;
+	}
+
+	FText Verb, Name;
+	if (AQRHarvestableBase* Node = Cast<AQRHarvestableBase>(Target))
+	{
+		Name = Node->DisplayName.IsEmpty() ? FText::FromName(Node->SpeciesId) : Node->DisplayName;
+		Verb = Node->CanBeHarvested() ? Node->GetInteractVerb()
+		                              : NSLOCTEXT("QR", "PromptPickedClean", "Picked clean:");
+	}
+	else if (AQRWorldItem* Item = Cast<AQRWorldItem>(Target))
+	{
+		const UQRItemDefinition* Def = QRResolveItemDefinition(Item->ItemId);
+		Name = (Def && !Def->DisplayName.IsEmpty()) ? Def->DisplayName : FText::FromName(Item->ItemId);
+		if (Item->Quantity > 1)
+		{
+			Name = FText::Format(NSLOCTEXT("QR", "PromptQty", "{0} x{1}"), Name, FText::AsNumber(Item->Quantity));
+		}
+		Verb = NSLOCTEXT("QR", "PromptPickUp", "Pick up");
+	}
+	else if (AQRRemnantSite* Site = Cast<AQRRemnantSite>(Target))
+	{
+		Verb = NSLOCTEXT("QR", "PromptStudy", "Study");
+		Name = StaticEnum<EQRRemnantStructureType>()->GetDisplayNameTextByValue(static_cast<int64>(Site->Kind));
+	}
+	else if (AQRCrashSiteActor* Crash = Cast<AQRCrashSiteActor>(Target))
+	{
+		Verb = (Crash->bUnlocked || Crash->RequiredToolItemId.IsNone())
+			? NSLOCTEXT("QR", "PromptSearch", "Search")
+			: NSLOCTEXT("QR", "PromptBreach", "Breach");
+		Name = Crash->DisplayName.IsEmpty() ? FText::FromName(Crash->ArchetypeId) : Crash->DisplayName;
+	}
+	else if (AQRCraftingBench* Bench = Cast<AQRCraftingBench>(Target))
+	{
+		Verb = NSLOCTEXT("QR", "PromptUse", "Use");
+		Name = Bench->DisplayName.IsEmpty() ? FText::FromString(Bench->GetName()) : Bench->DisplayName;
+	}
+	else if (Target->FindComponentByClass<UQRDialogueComponent>())
+	{
+		Verb = NSLOCTEXT("QR", "PromptTalk", "Talk");
+	}
+	else if (UQRLootContainerComponent* Loot = Target->FindComponentByClass<UQRLootContainerComponent>())
+	{
+		if (!Loot->IsLooted()) Verb = NSLOCTEXT("QR", "PromptLoot", "Search");
+	}
+
+	if (Verb.IsEmpty()) HUD->HideInteractionPrompt();
+	else                HUD->ShowInteractionPrompt(Verb, Name);
 }
 
 void AQRCharacter::HandleJumpPressed()

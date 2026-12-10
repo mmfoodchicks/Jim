@@ -1,11 +1,116 @@
 #include "QRHarvestableBase.h"
 #include "QRCoreSettings.h"
 #include "Net/UnrealNetwork.h"
+#include "Components/SphereComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
 
 AQRHarvestableBase::AQRHarvestableBase()
 {
 	PrimaryActorTick.bCanEverTick = false;
 	bReplicates = true;
+
+	// Same idea as AQRWorldItem / AQRCaveEntrance: a Visibility-only
+	// sphere for the E-trace, a collision-free mesh. A BlockAll mesh made
+	// every fern a wall, blocked the WorldStatic ground traces and
+	// dirtied the dynamic navmesh on every spawn / stump.
+	NodeRoot = CreateDefaultSubobject<USceneComponent>(TEXT("NodeRoot"));
+	SetRootComponent(NodeRoot);
+
+	InteractSphere = CreateDefaultSubobject<USphereComponent>(TEXT("InteractSphere"));
+	InteractSphere->SetupAttachment(NodeRoot);
+	InteractSphere->InitSphereRadius(40.0f);
+	InteractSphere->SetRelativeLocation(FVector(0.0f, 0.0f, 40.0f));
+	InteractSphere->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+	InteractSphere->SetCollisionResponseToAllChannels(ECR_Ignore);
+	InteractSphere->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
+	InteractSphere->SetGenerateOverlapEvents(false);
+	InteractSphere->SetCanEverAffectNavigation(false);
+
+	NodeMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("NodeMesh"));
+	NodeMesh->SetupAttachment(NodeRoot);
+	NodeMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	NodeMesh->SetGenerateOverlapEvents(false);
+	NodeMesh->SetCanEverAffectNavigation(false);
+}
+
+void AQRHarvestableBase::ApplyBodyMesh()
+{
+	if (!NodeMesh) return;
+	if (!NodeMesh->GetStaticMesh() && !DefaultMesh.IsNull())
+	{
+		if (UStaticMesh* Loaded = DefaultMesh.LoadSynchronous())
+		{
+			NodeMesh->SetStaticMesh(Loaded);
+		}
+	}
+	UStaticMesh* M = NodeMesh->GetStaticMesh();
+	if (!M)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("[QRHarvestable] %s has no mesh (DefaultMesh '%s')"),
+			*GetName(), *DefaultMesh.ToString());
+		return;
+	}
+
+	// Uniform scale to TargetHeightCm. Idempotent: everything below is
+	// derived from the mesh bounds, nothing accumulates.
+	const FBoxSphereBounds B = M->GetBounds();
+	const float HeightCm = FMath::Max(1.0f, B.BoxExtent.Z * 2.0f);
+	GrownScale     = FMath::Clamp(TargetHeightCm / HeightCm, 0.01f, 100.0f);
+	MeshBaseLocalZ = B.Origin.Z - B.BoxExtent.Z;
+
+	// Sphere on the lower body: covers the smaller half-width, capped.
+	if (InteractSphere)
+	{
+		const float HalfW  = FMath::Min(B.BoxExtent.X, B.BoxExtent.Y) * GrownScale;
+		const float Radius = FMath::Clamp(FMath::Min(HalfW, TargetHeightCm * 0.5f), 25.0f, 90.0f);
+		InteractSphere->SetSphereRadius(Radius);
+		InteractSphere->SetRelativeLocation(FVector(0.0f, 0.0f, FMath::Min(Radius, TargetHeightCm * 0.5f)));
+	}
+
+	if (bBlocksPawns)
+	{
+		NodeMesh->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
+		NodeMesh->SetCollisionResponseToAllChannels(ECR_Ignore);
+		NodeMesh->SetCollisionResponseToChannel(ECC_Pawn, ECR_Block);
+		NodeMesh->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
+		NodeMesh->SetCollisionResponseToChannel(ECC_Camera, ECR_Block);
+		NodeMesh->SetCanEverAffectNavigation(true);
+	}
+	ApplyDepletedVisual();
+}
+
+void AQRHarvestableBase::ApplyDepletedVisual()
+{
+	if (!NodeMesh) return;
+	const float S = bIsDepleted ? GrownScale * DepletedScale : GrownScale;
+	NodeMesh->SetRelativeScale3D(FVector(S));
+	NodeMesh->SetRelativeLocation(FVector(0.0f, 0.0f, -MeshBaseLocalZ * S));
+}
+
+void AQRHarvestableBase::RestoreCharges(int32 Charges)
+{
+	if (!HasAuthority()) return;
+	GetWorldTimerManager().ClearTimer(RegrowthTimerHandle);
+	RemainingCharges = FMath::Clamp(Charges, 0, MaxHarvestCharges);
+	bIsDepleted = RemainingCharges <= 0;
+	RegrowthTimeRemaining = bIsDepleted ? RegrowthTimeHours : 0.0f;
+	ApplyDepletedVisual();
+}
+
+FText AQRHarvestableBase::GetInteractVerb() const
+{
+	// Named by the main tool the node asks for: logs need an axe ("Chop"),
+	// ore a pickaxe ("Mine"); everything else is picked by hand.
+	static const FName AxeTag(TEXT("Tool.Axe"));
+	static const FName PickTag(TEXT("Tool.Pickaxe"));
+	for (const FQRHarvestYield& Y : HarvestYields)
+	{
+		const FName T = Y.RequiredToolTag.GetTagName();
+		if (T == AxeTag)  return NSLOCTEXT("QR", "VerbChop", "Chop");
+		if (T == PickTag) return NSLOCTEXT("QR", "VerbMine", "Mine");
+	}
+	return NSLOCTEXT("QR", "VerbGather", "Gather");
 }
 
 void AQRHarvestableBase::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
@@ -20,7 +125,11 @@ void AQRHarvestableBase::BeginPlay()
 {
 	Super::BeginPlay();
 	RemainingCharges = MaxHarvestCharges;
-	NodeId           = FName(*FGuid::NewGuid().ToString());
+	if (NodeId.IsNone())
+	{
+		NodeId = FName(*FGuid::NewGuid().ToString());
+	}
+	ApplyBodyMesh();
 }
 
 TArray<FQRHarvestYield> AQRHarvestableBase::Harvest(FGameplayTag ToolTag, float EfficiencyMultiplier)
@@ -78,15 +187,18 @@ void AQRHarvestableBase::OnRegrowthTimerFired()
 	bIsDepleted           = false;
 	RemainingCharges      = MaxHarvestCharges;
 	RegrowthTimeRemaining = 0.0f;
+	ApplyDepletedVisual();
 	OnRegrown();
 }
 
 void AQRHarvestableBase::OnDepleted_Implementation()
 {
 	OnNodeDepleted.Broadcast(this);
+	ApplyDepletedVisual();   // stump; the sphere stays so E answers "Picked clean"
 
-	// Schedule automatic regrowth using real-world seconds derived from settings day length
-	if (HasAuthority() && RegrowthTimeHours > 0.0f)
+	// Schedule automatic regrowth using real-world seconds derived from
+	// settings day length -- unless an owner clocks it in game hours.
+	if (HasAuthority() && RegrowthTimeHours > 0.0f && !bClockedExternally)
 	{
 		const UQRCoreSettings* S = GetDefault<UQRCoreSettings>();
 		const float DayLenSec    = S ? S->DayLengthSeconds : 1200.0f;

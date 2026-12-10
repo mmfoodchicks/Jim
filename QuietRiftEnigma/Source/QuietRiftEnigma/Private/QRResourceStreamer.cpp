@@ -1,0 +1,612 @@
+#include "QRResourceStreamer.h"
+#include "QRHarvestableBase.h"
+#include "QRMineralNode.h"
+#include "QRMinorPOIActor.h"
+#include "QRWorldGenSubsystem.h"
+#include "QRGameMode.h"
+#include "QRSaveTypes.h"
+#include "Flora/QRFlora_AsterbarkTree.h"
+#include "Flora/QRFlora_BlackstemReed.h"
+#include "Flora/QRFlora_CinderThorn.h"
+#include "Flora/QRFlora_FerricBloom.h"
+#include "Flora/QRFlora_GlasbarkTree.h"
+#include "Flora/QRFlora_IronbrineCups.h"
+#include "Flora/QRFlora_LatticeBulb.h"
+#include "Flora/QRFlora_MawcapBloom.h"
+#include "Flora/QRFlora_MeltpodRind.h"
+#include "Flora/QRFlora_NullmintNodes.h"
+#include "Flora/QRFlora_ResinChimney.h"
+#include "Flora/QRFlora_RustcapFungus.h"
+#include "Flora/QRFlora_SlagrootTree.h"
+#include "Flora/QRFlora_SmokebarkTree.h"
+#include "Flora/QRFlora_SourLanternBerry.h"
+#include "Flora/QRFlora_SpiralReed.h"
+#include "Flora/QRFlora_VelvetspineTree.h"
+#include "Engine/AssetManager.h"
+#include "Engine/Brush.h"
+#include "Engine/HitResult.h"
+#include "Engine/StaticMeshActor.h"
+#include "Engine/World.h"
+#include "CollisionQueryParams.h"
+#include "GameFramework/Pawn.h"
+#include "Kismet/GameplayStatics.h"
+#include "Math/RandomStream.h"
+
+namespace
+{
+	// Marks our FQRChunkDelta entries (FGuid D) so other systems can
+	// share ChunkDeltas later without their entries being misread.
+	constexpr uint32 QRResourceGuidTag = 0x52455331;   // "RES1"
+
+	// Slot index bases: random slots, then the starter cluster, then
+	// minor-POI clusters (2000 + poiIndex * 16 + n).
+	constexpr int32 QRStarterSlotBase = 1000;
+	constexpr int32 QRPOISlotBase     = 2000;
+
+	// Never-regrowing nodes (RegrowthTimeHours <= 0) remember forever.
+	constexpr double QRNeverHours = 1.0e9;
+
+	const FIntPoint QRNoTile(TNumericLimits<int32>::Min(), TNumericLimits<int32>::Min());
+}
+
+AQRResourceStreamer::AQRResourceStreamer()
+{
+	PrimaryActorTick.bCanEverTick = true;
+	CenterTile = QRNoTile;
+}
+
+void AQRResourceStreamer::BeginPlay()
+{
+	Super::BeginPlay();
+	if (!HasAuthority())
+	{
+		SetActorTickEnabled(false);
+		return;
+	}
+	BuildRosters();
+	PreloadMeshes();
+	RefreshWorldInfo();
+	if (UQRWorldGenSubsystem* Sub = GetWorld() ? GetWorld()->GetSubsystem<UQRWorldGenSubsystem>() : nullptr)
+	{
+		Sub->OnWorldGenComplete.AddDynamic(this, &AQRResourceStreamer::HandleWorldGenComplete);
+	}
+}
+
+void AQRResourceStreamer::RefreshWorldInfo()
+{
+	if (UQRWorldGenSubsystem* Sub = GetWorld() ? GetWorld()->GetSubsystem<UQRWorldGenSubsystem>() : nullptr)
+	{
+		WorldSeed = Sub->WorldSeed;
+	}
+	bHaveStart = false;   // latched on the next Tick from the GameMode
+}
+
+void AQRResourceStreamer::HandleWorldGenComplete()
+{
+	// A different world: old depletion keys point at other ground.
+	RefreshWorldInfo();
+	ResetAll(/*bForgetDepletion=*/true);
+}
+
+void AQRResourceStreamer::BuildRosters()
+{
+	auto Add = [this](const TCHAR* Biome, std::initializer_list<UClass*> Flora, std::initializer_list<EQRNodeKind> Nodes)
+	{
+		FQRResourceRoster& R = Rosters.Add(FName(Biome));
+		R.Flora = TArray<UClass*>(Flora);
+		R.Nodes = TArray<EQRNodeKind>(Nodes);
+	};
+	using K = EQRNodeKind;
+	UClass* Glasbark    = AQRFlora_GlasbarkTree::StaticClass();
+	UClass* Lattice     = AQRFlora_LatticeBulb::StaticClass();
+	UClass* Smokebark   = AQRFlora_SmokebarkTree::StaticClass();
+	UClass* SpiralReed  = AQRFlora_SpiralReed::StaticClass();
+	UClass* Velvetspine = AQRFlora_VelvetspineTree::StaticClass();
+	UClass* Slagroot    = AQRFlora_SlagrootTree::StaticClass();
+	UClass* Cinder      = AQRFlora_CinderThorn::StaticClass();
+	UClass* Ironbrine   = AQRFlora_IronbrineCups::StaticClass();
+	UClass* Mawcap      = AQRFlora_MawcapBloom::StaticClass();
+	UClass* Blackstem   = AQRFlora_BlackstemReed::StaticClass();
+	UClass* Meltpod     = AQRFlora_MeltpodRind::StaticClass();
+	UClass* Resin       = AQRFlora_ResinChimney::StaticClass();
+	UClass* Nullmint    = AQRFlora_NullmintNodes::StaticClass();
+	UClass* Rustcap     = AQRFlora_RustcapFungus::StaticClass();
+	UClass* Lantern     = AQRFlora_SourLanternBerry::StaticClass();
+	UClass* Asterbark   = AQRFlora_AsterbarkTree::StaticClass();
+	UClass* Ferric      = AQRFlora_FerricBloom::StaticClass();
+
+	// From the species header comments (slice 5 agreed table). Smokebark
+	// is in every Surface biome so a fresh start always has wood. Brine
+	// pools arrive with the water feature.
+	Add(TEXT("BasaltShelf"),    { Glasbark, Lattice, Smokebark },         { K::Stone, K::Razorstone });
+	Add(TEXT("WindPlains"),     { SpiralReed, Velvetspine, Smokebark },   { K::Stone, K::ClearGrit, K::Fiber });
+	Add(TEXT("MeltlineEdges"),  { Glasbark, Lattice, Smokebark },         { K::Stone, K::Fluxstone, K::Sunwire });
+	Add(TEXT("CraterFloors"),   { Slagroot, Cinder, Smokebark },          { K::Stone, K::Scrap, K::Vitrified, K::ClearGrit });
+	Add(TEXT("WetBasins"),      { Ironbrine, Mawcap, Blackstem },         { K::Stone, K::TarSeep });
+	Add(TEXT("ShallowFens"),    { SpiralReed, Blackstem, Mawcap },        { K::Stone, K::Fiber });
+	Add(TEXT("ThermalCracks"),  { Meltpod, Slagroot, Cinder, Resin },     { K::Fluxstone, K::TarSeep, K::Stone });
+	Add(TEXT("GlassDunes"),     { Lattice, SpiralReed },                  { K::ClearGrit, K::Vitrified, K::Stone });
+	Add(TEXT("MossFields"),     { Nullmint, Rustcap, Lantern },           { K::Stone, K::Fiber });
+	Add(TEXT("MagneticRidges"), { Asterbark, Ferric },                    { K::Magnet, K::Razorstone, K::Stone });
+	Add(TEXT("HighRims"),       { Asterbark, Velvetspine },               { K::Darkglass, K::Sunwire, K::Stone });
+	Add(TEXT("ColdBasins"),     { Nullmint },                             { K::Frostspark, K::BrineCrust, K::Stone });
+	Add(TEXT("CanyonWebs"),     { Rustcap, Velvetspine },                 { K::Razorstone, K::Darkglass, K::Stone });
+	Add(TEXT("RidgeShadows"),   { Velvetspine, Lantern, Smokebark },      { K::Darkglass, K::Stone });
+}
+
+void AQRResourceStreamer::PreloadMeshes()
+{
+	// First-use synchronous loads hitched each new species; warm them all.
+	TArray<FSoftObjectPath> Paths;
+	TSet<UClass*> Seen;
+	for (const TPair<FName, FQRResourceRoster>& Pair : Rosters)
+	{
+		for (UClass* C : Pair.Value.Flora)
+		{
+			if (!C || Seen.Contains(C)) continue;
+			Seen.Add(C);
+			if (const AQRHarvestableBase* CDO = C->GetDefaultObject<AQRHarvestableBase>())
+			{
+				if (!CDO->DefaultMesh.IsNull()) Paths.AddUnique(CDO->DefaultMesh.ToSoftObjectPath());
+			}
+		}
+	}
+	const UEnum* KE = StaticEnum<EQRNodeKind>();
+	for (int32 i = 0; KE && i < KE->NumEnums() - 1; ++i)   // last entry is _MAX
+	{
+		AQRMineralNode::GetKindMeshPaths(static_cast<EQRNodeKind>(KE->GetValueByIndex(i)), Paths);
+	}
+	if (Paths.Num() > 0)
+	{
+		PreloadHandle = UAssetManager::GetStreamableManager().RequestAsyncLoad(Paths, FStreamableDelegate());
+	}
+}
+
+FIntPoint AQRResourceStreamer::TileAt(const FVector& P) const
+{
+	return FIntPoint(FMath::FloorToInt(P.X / TileCm()), FMath::FloorToInt(P.Y / TileCm()));
+}
+
+double AQRResourceStreamer::NowGameHours() const
+{
+	UWorld* W = GetWorld();
+	if (const AQRGameMode* GM = W ? W->GetAuthGameMode<AQRGameMode>() : nullptr)
+	{
+		return GM->GetTotalGameHours();
+	}
+	return W ? W->GetTimeSeconds() / 3600.0 : 0.0;
+}
+
+int32 AQRResourceStreamer::GetLiveNodeCount() const
+{
+	int32 N = 0;
+	for (const TPair<FIntPoint, FQRResourceLiveTile>& Pair : LiveTiles)
+	{
+		for (const TWeakObjectPtr<AQRHarvestableBase>& Weak : Pair.Value.Nodes)
+		{
+			if (Weak.IsValid()) ++N;
+		}
+	}
+	return N;
+}
+
+void AQRResourceStreamer::Tick(float DeltaTime)
+{
+	Super::Tick(DeltaTime);
+
+	UWorld* W = GetWorld();
+	UQRWorldGenSubsystem* Sub = W ? W->GetSubsystem<UQRWorldGenSubsystem>() : nullptr;
+	if (!Sub || !Sub->bGenerated) return;
+
+	APawn* Player = UGameplayStatics::GetPlayerPawn(this, 0);
+	if (!Player) return;
+
+	// The GameMode computes the surface start during its BeginPlay, after
+	// this actor spawned; latch it on the first tick.
+	if (!bHaveStart)
+	{
+		if (const AQRGameMode* GM = W->GetAuthGameMode<AQRGameMode>())
+		{
+			const FVector A = GM->GetStartAnchor();
+			StartXY = FVector2D(A.X, A.Y);
+			bHaveStart = true;
+		}
+	}
+
+	const FVector PlayerLoc = Player->GetActorLocation();
+	const FIntPoint NowTile = TileAt(PlayerLoc);
+	if (NowTile != CenterTile)
+	{
+		CenterTile = NowTile;
+		RefreshRing(NowTile);
+	}
+
+	GenCooldown -= DeltaTime;
+	if (GenCooldown <= 0.0f && PendingTiles.Num() > 0)
+	{
+		GenCooldown = TileGenInterval;
+		const FIntPoint T = PendingTiles[0];
+		PendingTiles.RemoveAt(0);
+		if (!LiveTiles.Contains(T)) GenerateTile(T);
+	}
+
+	RegrowCooldown -= DeltaTime;
+	if (RegrowCooldown <= 0.0f)
+	{
+		RegrowCooldown = 1.0f;
+		TickRegrowth();
+	}
+}
+
+void AQRResourceStreamer::RefreshRing(const FIntPoint& Center)
+{
+	// Unload only beyond radius + 1: walking along a tile edge used to
+	// destroy and respawn a whole row per crossing.
+	TArray<FIntPoint> Drop;
+	for (const TPair<FIntPoint, FQRResourceLiveTile>& Pair : LiveTiles)
+	{
+		const FIntPoint D = Pair.Key - Center;
+		if (FMath::Max(FMath::Abs(D.X), FMath::Abs(D.Y)) > RingRadiusTiles + 1)
+		{
+			Drop.Add(Pair.Key);
+		}
+	}
+	for (const FIntPoint& T : Drop) UnloadTile(T);
+
+	PendingTiles.Reset();
+	for (int32 Dx = -RingRadiusTiles; Dx <= RingRadiusTiles; ++Dx)
+	{
+		for (int32 Dy = -RingRadiusTiles; Dy <= RingRadiusTiles; ++Dy)
+		{
+			const FIntPoint T = Center + FIntPoint(Dx, Dy);
+			if (!LiveTiles.Contains(T)) PendingTiles.Add(T);
+		}
+	}
+	PendingTiles.Sort([Center](const FIntPoint& A, const FIntPoint& B)
+	{
+		return (A - Center).SizeSquared() < (B - Center).SizeSquared();
+	});
+}
+
+void AQRResourceStreamer::BuildTileSlots(const FIntPoint& Tile, TArray<FQRResourceSlot>& Out) const
+{
+	const UQRWorldGenSubsystem* Sub = GetWorld() ? GetWorld()->GetSubsystem<UQRWorldGenSubsystem>() : nullptr;
+	if (!Sub) return;
+
+	const float T = TileCm();
+	const FVector2D Origin(Tile.X * T, Tile.Y * T);
+	FRandomStream Rng(static_cast<int32>(HashCombine(GetTypeHash(Tile),
+		static_cast<uint32>(WorldSeed) ^ 0x5EED0F10u)));
+
+	// Random slots. Every slot draws the same five numbers whatever it
+	// ends up being, so one slot's outcome never shifts another's.
+	const int32 Total = FloraPerTile + NodesPerTile;
+	for (int32 i = 0; i < Total; ++i)
+	{
+		const float Px   = Rng.FRand();
+		const float Py   = Rng.FRand();
+		const float Pick = Rng.FRand();
+		const int32 Var  = Rng.RandRange(0, 9999);
+		const float Yaw  = Rng.FRandRange(0.0f, 360.0f);
+
+		FQRResourceSlot S;
+		S.Slot    = i;
+		S.XY      = Origin + FVector2D(Px * T, Py * T);
+		S.Variant = Var;
+		S.Yaw     = Yaw;
+
+		const FName Biome = Sub->GetBiomeAt(FVector(S.XY.X, S.XY.Y, 0.0f));
+		const FQRResourceRoster* R = Rosters.Find(Biome);   // HazardBelt / off-map: none
+		if (!R) continue;
+		if (i < FloraPerTile)
+		{
+			if (R->Flora.Num() == 0) continue;
+			S.FloraClass = R->Flora[FMath::Min(FMath::FloorToInt(Pick * R->Flora.Num()), R->Flora.Num() - 1)];
+		}
+		else
+		{
+			if (R->Nodes.Num() == 0) continue;
+			S.Kind = R->Nodes[FMath::Min(FMath::FloorToInt(Pick * R->Nodes.Num()), R->Nodes.Num() - 1)];
+		}
+		Out.Add(S);
+	}
+
+	// Starter cluster: guaranteed wood, stone, fiber, flint and food near
+	// the start whatever biome it rolled (band distortion can put the
+	// start in a treeless Mid biome). 55-75 m out: past the colony
+	// infrastructure (~15 m) and the villager ring (40 m).
+	if (bHaveStart && TileAt(FVector(StartXY.X, StartXY.Y, 0.0f)) == Tile)
+	{
+		struct FStarter { UClass* Flora; EQRNodeKind Kind; };
+		const FStarter Starters[] = {
+			{ AQRFlora_SmokebarkTree::StaticClass(),   EQRNodeKind::Stone },
+			{ nullptr,                                 EQRNodeKind::Stone },
+			{ nullptr,                                 EQRNodeKind::Fiber },
+			{ AQRFlora_SmokebarkTree::StaticClass(),   EQRNodeKind::Stone },
+			{ nullptr,                                 EQRNodeKind::Razorstone },
+			{ nullptr,                                 EQRNodeKind::Stone },
+			{ AQRFlora_SmokebarkTree::StaticClass(),   EQRNodeKind::Stone },
+			{ AQRFlora_SourLanternBerry::StaticClass(), EQRNodeKind::Stone },
+			{ nullptr,                                 EQRNodeKind::Fiber },
+		};
+		const int32 N = UE_ARRAY_COUNT(Starters);
+		for (int32 i = 0; i < N; ++i)
+		{
+			const float Ang = (static_cast<float>(i) / N) * 2.0f * PI + 0.35f;
+			const float Rad = (5500.0f + (i % 3) * 1000.0f);
+			FQRResourceSlot S;
+			S.Slot       = QRStarterSlotBase + i;
+			S.XY         = StartXY + FVector2D(FMath::Cos(Ang), FMath::Sin(Ang)) * Rad;
+			S.FloraClass = Starters[i].Flora;
+			S.Kind       = Starters[i].Kind;
+			S.Variant    = i * 7 + 3;
+			S.Yaw        = i * 41.0f;
+			Out.Add(S);
+		}
+	}
+
+	// Minor POI clusters: extra slots of the tile the POI stands in, so
+	// they stream and remember depletion like everything else.
+	for (int32 k = 0; k < Sub->POIPlacements.Num(); ++k)
+	{
+		const FQRPOIPlacement& P = Sub->POIPlacements[k];
+		if (!AQRMinorPOIActor::IsMinorArchetype(P.ArchetypeId)) continue;
+		if (TileAt(P.WorldLocation) != Tile) continue;
+
+		TArray<FQRMinorPOIClusterEntry> Spec;
+		AQRMinorPOIActor::GetClusterSpec(P.ArchetypeId, Spec);
+		FRandomStream PRng(static_cast<int32>(HashCombine(static_cast<uint32>(k) * 2654435761u,
+			static_cast<uint32>(WorldSeed) ^ 0xC1057E12u)));
+		for (int32 n = 0; n < Spec.Num() && n < 16; ++n)
+		{
+			const float Ang = PRng.FRandRange(0.0f, 2.0f * PI);
+			const float Rad = PRng.FRandRange(1200.0f, 3000.0f);   // clear of the landmark mesh
+			FQRResourceSlot S;
+			S.Slot       = QRPOISlotBase + k * 16 + n;
+			S.XY         = FVector2D(P.WorldLocation.X, P.WorldLocation.Y) + FVector2D(FMath::Cos(Ang), FMath::Sin(Ang)) * Rad;
+			S.FloraClass = Spec[n].FloraClass;
+			S.Kind       = Spec[n].Kind;
+			S.Variant    = PRng.RandRange(0, 9999);
+			S.Yaw        = PRng.FRandRange(0.0f, 360.0f);
+			Out.Add(S);
+		}
+	}
+}
+
+bool AQRResourceStreamer::TraceGround(const FVector2D& XY, FVector& OutLoc) const
+{
+	UWorld* W = GetWorld();
+	if (!W) return false;
+
+	// By object type, and the FIRST thing hit must be real ground: a
+	// dressing canopy, wreck, build piece or another node means "no slot
+	// here" -- never spawn inside or under it, and never at Z = 0.
+	FCollisionObjectQueryParams OP;
+	OP.AddObjectTypesToQuery(ECC_WorldStatic);
+	OP.AddObjectTypesToQuery(ECC_WorldDynamic);
+	FCollisionQueryParams QP(SCENE_QUERY_STAT(QRResourceGround), /*bTraceComplex*/ false, this);
+	FHitResult Hit;
+	if (!W->LineTraceSingleByObjectType(Hit,
+		FVector(XY.X, XY.Y, 100000.0f), FVector(XY.X, XY.Y, -100000.0f), OP, QP))
+	{
+		return false;
+	}
+	const AActor* A = Hit.GetActor();
+	const bool bGround = A && (A->IsA<AStaticMeshActor>() || A->IsA<ABrush>()
+		|| A->GetClass()->GetName().Contains(TEXT("Landscape")));
+	if (!bGround) return false;
+
+	const float SlopeDeg = FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(Hit.ImpactNormal.Z, -1.0f, 1.0f)));
+	if (SlopeDeg > MaxSlopeDeg) return false;
+
+	OutLoc = Hit.ImpactPoint;
+	return true;
+}
+
+AQRHarvestableBase* AQRResourceStreamer::SpawnSlot(const FIntPoint& Tile, const FQRResourceSlot& S, double Now)
+{
+	UWorld* W = GetWorld();
+	if (!W) return nullptr;
+	FVector Loc;
+	if (!TraceGround(S.XY, Loc)) return nullptr;
+
+	UClass* Cls = S.FloraClass ? S.FloraClass : AQRMineralNode::StaticClass();
+	const FTransform Xf(FRotator(0.0f, S.Yaw, 0.0f), Loc);
+	AQRHarvestableBase* Node = W->SpawnActorDeferred<AQRHarvestableBase>(Cls, Xf, this, nullptr,
+		ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+	if (!Node) return nullptr;
+
+	// Before BeginPlay: the stable id (keeps BeginPlay from rolling a
+	// random GUID), game-hour regrowth, and the mineral's kind.
+	Node->NodeId = FName(*FString::Printf(TEXT("RN_%d_%d_%d"), Tile.X, Tile.Y, S.Slot));
+	Node->bClockedExternally = true;
+	if (AQRMineralNode* M = Cast<AQRMineralNode>(Node))
+	{
+		M->Kind    = S.Kind;
+		M->Variant = S.Variant;
+	}
+	Node->FinishSpawning(Xf);
+
+	const FIntVector Key(Tile.X, Tile.Y, S.Slot);
+	if (const FQRResourceMemory* Mem = Memory.Find(Key))
+	{
+		if (Mem->RegrowAtHour >= 0.0 && Now >= Mem->RegrowAtHour)
+		{
+			Memory.Remove(Key);   // grew back while nobody was here
+		}
+		else
+		{
+			const int32 Max = FMath::Max(1, Node->MaxHarvestCharges);
+			const int32 Charges = (Mem->RegrowAtHour >= 0.0) ? 0
+				: FMath::Clamp(FMath::RoundToInt(Mem->Fraction * Max), 1, Max);
+			if (Charges < Max) Node->RestoreCharges(Charges);
+		}
+	}
+	return Node;
+}
+
+void AQRResourceStreamer::GenerateTile(const FIntPoint& Tile)
+{
+	TArray<FQRResourceSlot> Slots;
+	BuildTileSlots(Tile, Slots);
+
+	const double Now = NowGameHours();
+	FQRResourceLiveTile& Live = LiveTiles.Add(Tile);
+	for (const FQRResourceSlot& S : Slots)
+	{
+		if (AQRHarvestableBase* Node = SpawnSlot(Tile, S, Now))
+		{
+			Live.Slots.Add(S.Slot);
+			Live.Nodes.Add(Node);
+		}
+	}
+}
+
+void AQRResourceStreamer::UnloadTile(const FIntPoint& Tile)
+{
+	FQRResourceLiveTile* Live = LiveTiles.Find(Tile);
+	if (!Live) return;
+	const double Now = NowGameHours();
+	for (int32 i = 0; i < Live->Nodes.Num(); ++i)
+	{
+		if (AQRHarvestableBase* Node = Live->Nodes[i].Get())
+		{
+			SyncMemory(FIntVector(Tile.X, Tile.Y, Live->Slots[i]), Node, Now);
+			Node->Destroy();
+		}
+	}
+	LiveTiles.Remove(Tile);
+}
+
+void AQRResourceStreamer::SyncMemory(const FIntVector& Key, AQRHarvestableBase* Node, double Now)
+{
+	if (!IsValid(Node)) return;
+	const int32 Max = FMath::Max(1, Node->MaxHarvestCharges);
+	if (Node->bIsDepleted || Node->RemainingCharges <= 0)
+	{
+		FQRResourceMemory& M = Memory.FindOrAdd(Key);
+		M.Fraction = 0.0f;
+		if (M.RegrowAtHour < 0.0)
+		{
+			M.RegrowAtHour = (Node->RegrowthTimeHours > 0.0f) ? Now + Node->RegrowthTimeHours : QRNeverHours;
+		}
+	}
+	else if (Node->RemainingCharges < Max)
+	{
+		FQRResourceMemory& M = Memory.FindOrAdd(Key);
+		M.Fraction = static_cast<float>(Node->RemainingCharges) / Max;
+		M.RegrowAtHour = -1.0;
+	}
+	else
+	{
+		Memory.Remove(Key);
+	}
+}
+
+void AQRResourceStreamer::SyncAllLive(double Now)
+{
+	for (TPair<FIntPoint, FQRResourceLiveTile>& Pair : LiveTiles)
+	{
+		FQRResourceLiveTile& Live = Pair.Value;
+		for (int32 i = 0; i < Live.Nodes.Num(); ++i)
+		{
+			if (AQRHarvestableBase* Node = Live.Nodes[i].Get())
+			{
+				SyncMemory(FIntVector(Pair.Key.X, Pair.Key.Y, Live.Slots[i]), Node, Now);
+			}
+		}
+	}
+}
+
+void AQRResourceStreamer::TickRegrowth()
+{
+	const double Now = NowGameHours();
+	for (TPair<FIntPoint, FQRResourceLiveTile>& Pair : LiveTiles)
+	{
+		FQRResourceLiveTile& Live = Pair.Value;
+		for (int32 i = 0; i < Live.Nodes.Num(); ++i)
+		{
+			AQRHarvestableBase* Node = Live.Nodes[i].Get();
+			if (!Node) continue;
+			const FIntVector Key(Pair.Key.X, Pair.Key.Y, Live.Slots[i]);
+			SyncMemory(Key, Node, Now);
+			if (!Node->bIsDepleted) continue;
+			const FQRResourceMemory* M = Memory.Find(Key);
+			if (M && M->RegrowAtHour >= 0.0 && Now >= M->RegrowAtHour)
+			{
+				Node->ForceRegrow();
+				Memory.Remove(Key);
+			}
+		}
+	}
+}
+
+void AQRResourceStreamer::ResetAll(bool bForgetDepletion)
+{
+	if (!bForgetDepletion) SyncAllLive(NowGameHours());
+	for (TPair<FIntPoint, FQRResourceLiveTile>& Pair : LiveTiles)
+	{
+		for (const TWeakObjectPtr<AQRHarvestableBase>& Weak : Pair.Value.Nodes)
+		{
+			if (AQRHarvestableBase* Node = Weak.Get()) Node->Destroy();
+		}
+	}
+	LiveTiles.Reset();
+	PendingTiles.Reset();
+	CenterTile = QRNoTile;   // next Tick rebuilds the ring
+	if (bForgetDepletion) Memory.Reset();
+}
+
+void AQRResourceStreamer::CaptureChunkDeltas(TArray<FQRChunkDelta>& Out)
+{
+	const double Now = NowGameHours();
+	SyncAllLive(Now);
+
+	TMap<FIntPoint, int32> TileToDelta;
+	for (auto It = Memory.CreateIterator(); It; ++It)
+	{
+		const FQRResourceMemory& M = It->Value;
+		// Expired: it would regrow on the next spawn anyway.
+		if (M.RegrowAtHour >= 0.0 && Now >= M.RegrowAtHour)
+		{
+			It.RemoveCurrent();
+			continue;
+		}
+		const FIntVector& Key = It->Key;
+		const FIntPoint Tile(Key.X, Key.Y);
+		int32* Idx = TileToDelta.Find(Tile);
+		if (!Idx)
+		{
+			FQRChunkDelta& D = Out.AddDefaulted_GetRef();
+			D.ChunkCoord = FIntVector(Key.X, Key.Y, 0);
+			Idx = &TileToDelta.Add(Tile, Out.Num() - 1);
+		}
+		FQRHarvestNodeSaveData& N = Out[*Idx].HarvestNodes.AddDefaulted_GetRef();
+		N.NodeGuid = FGuid(static_cast<uint32>(Key.X), static_cast<uint32>(Key.Y),
+			static_cast<uint32>(Key.Z), QRResourceGuidTag);
+		N.RemainingYield = M.Fraction;
+		// Hours LEFT (not an absolute hour) so a clock change can't strand it.
+		N.RegrowthTimeHours = (M.RegrowAtHour >= 0.0) ? static_cast<float>(M.RegrowAtHour - Now) : 0.0f;
+	}
+}
+
+void AQRResourceStreamer::ApplyChunkDeltas(const TArray<FQRChunkDelta>& In)
+{
+	ResetAll(/*bForgetDepletion=*/true);
+	const double Now = NowGameHours();
+	int32 Applied = 0;
+	for (const FQRChunkDelta& D : In)
+	{
+		for (const FQRHarvestNodeSaveData& N : D.HarvestNodes)
+		{
+			if (N.NodeGuid.D != QRResourceGuidTag) continue;   // someone else's entry
+			const FIntVector Key(static_cast<int32>(N.NodeGuid.A), static_cast<int32>(N.NodeGuid.B),
+				static_cast<int32>(N.NodeGuid.C));
+			FQRResourceMemory& M = Memory.FindOrAdd(Key);
+			M.Fraction = FMath::Clamp(N.RemainingYield, 0.0f, 1.0f);
+			M.RegrowAtHour = (M.Fraction <= 0.0f) ? Now + FMath::Max(0.0f, N.RegrowthTimeHours) : -1.0;
+			++Applied;
+		}
+	}
+	UE_LOG(LogTemp, Log, TEXT("[QRResourceStreamer] restored %d harvested node(s)"), Applied);
+}

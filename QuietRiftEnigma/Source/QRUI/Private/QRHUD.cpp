@@ -128,12 +128,14 @@ void AQRHUD::ShowDebugOverlay(bool bShow)
 
 void AQRHUD::ShowInteractionPrompt(FText ActionText, FText TargetName)
 {
-	// Blueprint implements the visual; C++ just triggers the event via BPImplementableEvent
+	InteractPrompt = TargetName.IsEmpty()
+		? FText::Format(NSLOCTEXT("QR", "PromptNoTarget", "[F] {0}"), ActionText)
+		: FText::Format(NSLOCTEXT("QR", "PromptTarget", "[F] {0} {1}"), ActionText, TargetName);
 }
 
 void AQRHUD::HideInteractionPrompt()
 {
-	// Companion to ShowInteractionPrompt
+	InteractPrompt = FText::GetEmpty();
 }
 
 void AQRHUD::PushNotification(FText Message, float Duration, bool bIsWarning)
@@ -153,13 +155,27 @@ void AQRHUD::PushNotification(FText Message, float Duration, bool bIsWarning)
 void AQRHUD::DrawHUD()
 {
 	Super::DrawHUD();
-	if (!bDrawNativeToasts || !Canvas || Toasts.Num() == 0) return;
+	if (!Canvas) return;
+
+	UFont* Font = GEngine ? GEngine->GetMediumFont() : nullptr;
+
+	// Interact prompt, just under the crosshair.
+	if (bDrawNativePrompt && !InteractPrompt.IsEmpty())
+	{
+		float PW = 0.0f, PH = 0.0f;
+		GetTextSize(InteractPrompt, PW, PH, Font, 1.0f);
+		const float PX = (Canvas->ClipX - PW) * 0.5f;
+		const float PY = Canvas->ClipY * 0.5f + 36.0f;
+		DrawRect(FLinearColor(0.0f, 0.0f, 0.0f, 0.45f), PX - 10.0f, PY - 4.0f, PW + 20.0f, PH + 8.0f);
+		DrawText(InteractPrompt, FLinearColor(1.0f, 0.95f, 0.75f), PX, PY, Font, 1.0f);
+	}
+
+	if (!bDrawNativeToasts || Toasts.Num() == 0) return;
 
 	const UWorld* W = GetWorld();
 	const double Now = W ? W->GetRealTimeSeconds() : 0.0;
 	Toasts.RemoveAll([Now](const FQRHUDToast& T) { return T.ExpireRealTime <= Now; });
 
-	UFont* Font = GEngine ? GEngine->GetMediumFont() : nullptr;
 	float Y = Canvas->ClipY * 0.16f;
 	for (const FQRHUDToast& T : Toasts)
 	{

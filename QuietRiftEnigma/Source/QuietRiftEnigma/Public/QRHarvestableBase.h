@@ -7,6 +7,10 @@
 #include "QRHarvestableBase.generated.h"
 
 class UQRItemDefinition;
+class USceneComponent;
+class USphereComponent;
+class UStaticMeshComponent;
+class UStaticMesh;
 
 // A yield entry for a harvestable node
 USTRUCT(BlueprintType)
@@ -44,9 +48,52 @@ class QUIETRIFTENIGMA_API AQRHarvestableBase : public AActor
 public:
 	AQRHarvestableBase();
 
+	// ── Body ─────────────────────────────────
+	// Root at the ground point the spawner traced; the mesh base sits on it.
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Harvestable|Body")
+	TObjectPtr<USceneComponent> NodeRoot;
+
+	// Blocks only the Visibility channel, so the player's E-trace finds
+	// the node while pawns and ground (WorldStatic) traces pass through.
+	// Sized from the mesh, capped at 90 cm so it can't wall off bullets
+	// or build placement around a big plant.
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Harvestable|Body")
+	TObjectPtr<USphereComponent> InteractSphere;
+
+	// Visual only (no collision) unless bBlocksPawns.
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Harvestable|Body")
+	TObjectPtr<UStaticMeshComponent> NodeMesh;
+
+	// Mesh loaded at BeginPlay when NodeMesh has none (designer-set
+	// meshes win). Subclasses set it in their constructor.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Harvestable|Body")
+	TSoftObjectPtr<UStaticMesh> DefaultMesh;
+
+	// The mesh is uniformly scaled so its height is about this (cm).
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Harvestable|Body", meta = (ClampMin = "10"))
+	float TargetHeightCm = 120.0f;
+
+	// Trees and big rocks: the mesh blocks pawns (players / NPCs /
+	// wildlife) and Visibility (bullets, sight lines), and affects
+	// navigation. Everything else is walk-through.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Harvestable|Body")
+	bool bBlocksPawns = false;
+
+	// Stump scale while depleted (fraction of the full-grown scale).
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Harvestable|Body", meta = (ClampMin = "0.05", ClampMax = "1"))
+	float DepletedScale = 0.35f;
+
+	// Load DefaultMesh (if no mesh is set), normalise scale to
+	// TargetHeightCm and size the interact sphere. BeginPlay calls it.
+	UFUNCTION(BlueprintCallable, Category = "Harvestable|Body")
+	void ApplyBodyMesh();
+
 	// ── Identity ─────────────────────────────
+	// Unique id. A random GUID at BeginPlay unless a spawner stamped a
+	// stable key first (AQRResourceStreamer: tile + slot), which is what
+	// lets depletion survive streaming and save/load.
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Harvestable")
-	FName NodeId;          // Unique per-instance GUID set at BeginPlay
+	FName NodeId;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Harvestable")
 	FName SpeciesId;       // e.g. PLT_SmokebarkTree
@@ -75,8 +122,11 @@ public:
 	UPROPERTY(BlueprintReadOnly, Replicated, Category = "Harvestable")
 	float RegrowthTimeRemaining = 0.0f;
 
-	UPROPERTY(BlueprintReadOnly, Replicated, Category = "Harvestable")
+	UPROPERTY(BlueprintReadOnly, ReplicatedUsing = OnRep_IsDepleted, Category = "Harvestable")
 	bool bIsDepleted = false;
+
+	UFUNCTION()
+	void OnRep_IsDepleted() { ApplyDepletedVisual(); }   // clients: stump / regrown
 
 	// ── Codex ────────────────────────────────
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Harvestable")
@@ -103,6 +153,21 @@ public:
 	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Harvestable")
 	void ForceRegrow();
 
+	// When true an owner (AQRResourceStreamer) clocks regrowth in game
+	// hours and calls ForceRegrow; the node sets no real-time timer.
+	// Real-time timers ignored time skips (sleep).
+	UPROPERTY(BlueprintReadWrite, Category = "Harvestable")
+	bool bClockedExternally = false;
+
+	// Restore a remembered state after spawn (streaming / save). Charges
+	// <= 0 = depleted (stump).
+	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Harvestable")
+	void RestoreCharges(int32 Charges);
+
+	// "Gather" / "Mine" / "Chop" for the interact prompt.
+	UFUNCTION(BlueprintPure, Category = "Harvestable")
+	virtual FText GetInteractVerb() const;
+
 	UFUNCTION(BlueprintNativeEvent, Category = "Harvestable")
 	void OnHarvest(AActor* Harvester);
 	virtual void OnHarvest_Implementation(AActor* Harvester) {}
@@ -118,7 +183,17 @@ public:
 	virtual void BeginPlay() override;
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
+protected:
+	// Scale/visibility for the current depleted state.
+	void ApplyDepletedVisual();
+
 private:
 	FTimerHandle RegrowthTimerHandle;
 	void OnRegrowthTimerFired();
+
+	// Full-grown uniform scale and the mesh's unscaled base Z, from
+	// ApplyBodyMesh. The stump re-derives its offset from these so the
+	// base stays on the ground whatever the mesh pivot.
+	float GrownScale = 1.0f;
+	float MeshBaseLocalZ = 0.0f;
 };

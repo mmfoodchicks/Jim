@@ -140,6 +140,13 @@ public:
 		meta = (ClampMin = "0", ClampMax = "90"))
 	float MaxSlopeDeg = 45.0f;
 
+	// Harvestable species (SM_TRE_* / SM_PLT_* meshes, AQRHarvestableBase
+	// actor classes) are skipped: AQRResourceStreamer spawns the real,
+	// gatherable ones, and a decorative copy looked identical but did
+	// nothing on F.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "QR|Scatter")
+	bool bSkipHarvestableSpecies = true;
+
 	// Deterministic seed. Same seed + same Palette + same Bounds =
 	// same scattered world.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "QR|Scatter")

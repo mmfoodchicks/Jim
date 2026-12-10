@@ -1,4 +1,5 @@
 #include "Flora/QRFlora_SmokebarkTree.h"
+#include "Engine/StaticMesh.h"
 #include "Net/UnrealNetwork.h"
 
 AQRFlora_SmokebarkTree::AQRFlora_SmokebarkTree()
@@ -8,6 +9,10 @@ AQRFlora_SmokebarkTree::AQRFlora_SmokebarkTree()
 	PreferredBiome = EQRBiomeType::Forest;
 	MaxHarvestCharges = 3;
 	RegrowthTimeHours = 72.0f;
+	// Body (2026-12-10): mesh, height, blocks pawns and bullets like a trunk.
+	DefaultMesh    = TSoftObjectPtr<UStaticMesh>(FSoftObjectPath(TEXT("/Game/ScifiJungle/Models/Nature/Foliage/Jungle/SM_Jungle_Pine1.SM_Jungle_Pine1")));
+	TargetHeightCm = 1000.0f;
+	bBlocksPawns   = true;
 
 	// Chop yields — axe required for logs; hand-pick for bark/resin
 	HarvestYields.Add({ FName("MAT_SMOKEBARK_LOG"),    2, 5, 1.0f,   FGameplayTag::RequestGameplayTag("Tool.Axe") });

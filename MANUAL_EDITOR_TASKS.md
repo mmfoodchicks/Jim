@@ -39,6 +39,12 @@ them is safe.
 - [ ] `qr_seed_items.py` — bulk-imports every SM_*.fbx under
       `Content/Meshes/` and creates a `UQRItemDefinition` per mesh.
       _(may take 5-10 minutes on a fresh project — 200+ FBX imports)_
+- [ ] `qr_seed_master_items.py` → `run()` (2026-12-10) — creates a
+      `UQRItemDefinition` for every `DT_Items_Master.csv` row that has
+      none (145 rows: MAT_ / CMP_ / REF_ / FOD_ / buildables). Without it
+      the new gatherable plants and ore nodes yield nothing. Then
+      `qr_seed_drop_items.py` → `run(overwrite=True)` once, to fix the
+      categories of drop items made before the category fix.
 - [ ] `qr_assign_fab_materials.py` — walks all `SM_*` meshes and
       assigns a fitting Fab material per category prefix. Greybox →
       textured in one pass.

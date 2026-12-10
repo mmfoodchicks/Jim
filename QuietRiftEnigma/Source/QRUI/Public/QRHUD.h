@@ -107,6 +107,9 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "HUD")
 	void ShowDebugOverlay(bool bShow);
 
+	// "[F] Gather Smokebark Tree" under the crosshair while the player
+	// looks at something usable. QRCharacter::ScanForInteractable calls
+	// it on focus change. Drawn natively unless bDrawNativePrompt is off.
 	UFUNCTION(BlueprintCallable, Category = "HUD")
 	void ShowInteractionPrompt(FText ActionText, FText TargetName);
 
@@ -122,6 +125,9 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "HUD|Toasts")
 	bool bDrawNativeToasts = true;
 
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "HUD|Prompt")
+	bool bDrawNativePrompt = true;
+
 	// Most toasts kept on screen at once; the oldest drops first.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "HUD|Toasts",
 		meta = (ClampMin = "1", ClampMax = "12"))
@@ -132,6 +138,7 @@ public:
 
 private:
 	TArray<FQRHUDToast> Toasts;
+	FText InteractPrompt;   // empty = hidden
 
 	UUserWidget* CreateAndAddWidget(TSubclassOf<UUserWidget> WidgetClass, int32 ZOrder = 0);
 };

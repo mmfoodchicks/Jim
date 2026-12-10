@@ -33,7 +33,7 @@ Legend: ✅ shipped · 🟡 partial · 🔧 scaffolded only · ❌ missing
 | Canonical biome list (BasaltShelf, WindPlains, WetBasins, etc.) | All 14 created by `qr_seed_biome_profiles.py`; the subsystem assigns them per depth band | ✅ |
 | Traversal validation from PlayerStart to each depth band | None | ❌ |
 | Depth-band gating (surface → mid → deep → remnant) | `EQRDepthBand` per cell in concentric rings; gameplay gating on the band is partial | 🟡 |
-| Place order: Remnant → faction capital → wrecks → minor POIs → fauna | `UQRWorldGenSubsystem::PlacePOIs` + `AQRWorldGenSpawner` place in canonical order. v1 (2026-12-10): crashes retry until placed with same-family spacing scaled to the map and a 300 m keep-out around the surface start (`GetSurfaceStartXY`); remnant spacing fits the Remnant band. On a 16 km map the old rules never placed the CommandBridge (the only `TOL_MED_KEY` source); v0 worlds get it back through an append-only repair pass. Fauna loads the `FR_<Biome>` rules at runtime with an alias table for biomes that have none | ✅ |
+| Place order: Remnant → faction capital → wrecks → minor POIs → fauna | `UQRWorldGenSubsystem::PlacePOIs` + `AQRWorldGenSpawner` place in canonical order. v1 (2026-12-10): crashes retry until placed with same-family spacing scaled to the map and a 300 m keep-out around the surface start (`GetSurfaceStartXY`); remnant spacing fits the Remnant band. On a 16 km map the old rules never placed the CommandBridge (the only `TOL_MED_KEY` source); v0 worlds get it back through an append-only repair pass. Fauna loads the `FR_<Biome>` rules at runtime with an alias table for biomes that have none . Minor POIs spawn as `AQRMinorPOIActor` landmarks (Razorstone Ridge, Thermal Vent Field, Flooded Sinkhole, Ice Tunnel, Meteor Impact Field -- formerly "SurveyMarker"); their themed node clusters are resource-streamer slots | ✅ |
 | Navmesh + chunk IDs + discovery + save deltas | World partition / save deltas: missing | ❌ |
 
 **Worldgen Phase 1 + 2 are built** (post-dates the 2026-05-15 audit).
@@ -66,18 +66,23 @@ deleted on seeder run.
 
 | GDD species | Biome | Tier / role | Implementation |
 |---|---|---|---|
-| Glassbark | BasaltShelf, MeltlineEdges, WindPlains | Surface / general wood | 🟡 `SM_TRE_GLASSBARK` mesh in Surface biome palettes; no item def |
-| Velvetspine | WindPlains, RidgeShadows | Mid / fibrous long-grain | ❌ no mesh |
-| Slagroot | ThermalCracks, CraterFloors | Mid / dense structural | 🟡 `SM_TRE_SLAGROOT` mesh in Mid biome palettes; no item def |
-| Asterbark | MagneticRidges, HighRims | **Deep / premium** | 🟡 `SM_TRE_ASTERBARK` mesh in Deep biome palettes; no item def |
+| Glassbark | BasaltShelf, MeltlineEdges, WindPlains | Surface / general wood | ✅ gatherable `AQRFlora_GlasbarkTree` (`SM_TRE_GLASSBARK`) streamed by `AQRResourceStreamer` |
+| Velvetspine | WindPlains, RidgeShadows | Mid / fibrous long-grain | 🟡 gatherable, borrowed `SM_Jungle_Trunk1` mesh (no bespoke mesh) |
+| Slagroot | ThermalCracks, CraterFloors | Mid / dense structural | ✅ gatherable `AQRFlora_SlagrootTree` (`SM_TRE_SLAGROOT`) |
+| Asterbark | MagneticRidges, HighRims | **Deep / premium** | ✅ gatherable `AQRFlora_AsterbarkTree` (`SM_TRE_ASTERBARK`) |
 
 The "trees get progressively different as you go deeper" thread —
 canonically Glassbark→Velvetspine→Slagroot→Asterbark with palette
 shift visible at distance. Three of the four tree meshes now exist
 (`SM_TRE_GLASSBARK / SLAGROOT / ASTERBARK`) and `qr_seed_biome_profiles.py`
 wires them into the biome scatter palettes by depth band; Velvetspine
-has no mesh yet. Still missing: `UQRItemDefinition`s so harvested wood
-becomes an inventory item.
+has no mesh yet. Since 2026-12-10 (slice 5 part 2) the trees are real
+gatherables: `AQRResourceStreamer` spawns all 17 flora classes and 13
+ground-node kinds (`AQRMineralNode`: stone, razorstone, ore veins, scrap,
+tar, fiber...) per biome around the player, F gathers with the right tool
+(axe = Chop, pickaxe = Mine), and the decoration scatter no longer uses the
+harvestable species' meshes. Their yield items exist once the user runs
+`qr_seed_master_items.py` (145 missing master rows).
 
 ### Flora pool (Visual World Bible §5, 17 plants + 4 trees)
 
@@ -89,7 +94,7 @@ Ironbrine Cups / (+ trees above).
 | Implementation | Status |
 |---|---|
 | `DT_Species_Flora.csv` exists w/ 9 plants (Smokebark, Blackstem, etc.) | 🟡 legacy names from pre-v1.5 |
-| Item definitions for each as `UQRItemDefinition` | ❌ |
+| Item definitions for each as `UQRItemDefinition` | 🟡 `qr_seed_master_items.py` (2026-12-10) creates every missing `DT_Items_Master` row; run it in the editor |
 | Edibility state machine (Unknown → Observed → Sampled → Researched) | `EQREdibilityState` enum exists; no UI / state advance code | 🔧 |
 
 ### Fauna (Visual World Bible §6, ~17 animals + 9 predators + 4 mounts)
@@ -234,7 +239,7 @@ Galepack, Trench Diggers Sapper): ❌ no system.
 | Co-op save authority (listen-server / dedi) | Single slot for v1 (per-PC slots later) | 🟡 |
 | Looted-container registry persistence | `UQRLootedRegistry` + `FQRGameSaveData.LootedContainerIds` field | 🟡 (no save/load glue yet) |
 | Buildable persistence | `FQRBuildableSaveData` + `ColonyBuildables` array; no save/load glue | 🟡 |
-| Chunk delta saves | `FQRChunkDelta` defined; no use | ❌ |
+| Chunk delta saves | `FQRChunkDelta.HarvestNodes`: harvested / partly gathered resource nodes per 250 m tile (`AQRResourceStreamer`, captured by the GameMode, 2026-12-10). Buildables / destroyed actors in deltas: unused | 🟡 |
 | Save migration (version → version) | `MigrateToCurrentVersion` stub | 🔧 |
 
 ---
@@ -418,8 +423,10 @@ sprint closed items 2, 4-9 but only CLAUDE.md said so). CLAUDE.md's
     side is addressed 2026-07-08 by `AQRDressingStreamer` (a moving
     (2R+1)² scatter-tile bubble that follows the player, one tile per
     0.25 s, deterministic per-tile seeds — the whole 64 km map reads
-    dressed at ~9k live instances). True World Partition actor
-    streaming + chunk delta SAVES remain open.
+    dressed at ~9k live instances). 2026-12-10: `AQRResourceStreamer`
+    streams gatherable plants / ore nodes the same way and saves their
+    depletion in `FQRChunkDelta.HarvestNodes`. True World Partition actor
+    streaming remains open.
 
 ### Build-blockers (urgent — gameplay fails without these)
 

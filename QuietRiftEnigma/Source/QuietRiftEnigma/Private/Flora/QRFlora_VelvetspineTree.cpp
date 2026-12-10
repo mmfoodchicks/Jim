@@ -1,4 +1,5 @@
 #include "Flora/QRFlora_VelvetspineTree.h"
+#include "Engine/StaticMesh.h"
 #include "Net/UnrealNetwork.h"
 
 AQRFlora_VelvetspineTree::AQRFlora_VelvetspineTree()
@@ -7,6 +8,10 @@ AQRFlora_VelvetspineTree::AQRFlora_VelvetspineTree()
 	DisplayName    = FText::FromString("Velvetspine");
 	MaxHarvestCharges = 3;
 	RegrowthTimeHours = 300.0f;
+	// Body (2026-12-10): mesh, height, blocks pawns and bullets like a trunk.
+	DefaultMesh    = TSoftObjectPtr<UStaticMesh>(FSoftObjectPath(TEXT("/Game/ScifiJungle/Models/Nature/Foliage/Jungle/SM_Jungle_Trunk1.SM_Jungle_Trunk1")));
+	TargetHeightCm = 800.0f;
+	bBlocksPawns   = true;
 
 	HarvestYields.Add({ FName("MAT_VELVETSPINE_LOG"),   2, 5, 1.0f,  FGameplayTag::RequestGameplayTag("Tool.Axe") });
 	HarvestYields.Add({ FName("MAT_VELVETSPINE_SPINE"), 1, 3, 0.8f,  FGameplayTag::RequestGameplayTag("Tool.Gloves") });

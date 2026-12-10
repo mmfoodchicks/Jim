@@ -46,6 +46,7 @@
 #include "QRDepotActor.h"
 #include "QRArmoryRackActor.h"
 #include "QRHUD.h"
+#include "QRResourceStreamer.h"
 #include "UObject/UObjectHash.h"
 #include "UObject/UObjectIterator.h"
 #include "HAL/PlatformTime.h"
@@ -387,6 +388,17 @@ void AQRGameMode::HandleLoadComplete(bool bSuccess, const FQRGameSaveData& Data)
 		if (const FQRLeaderSaveData* LD = Data.LeaderStates.Find(static_cast<uint8>(ColonyLeader->LeaderType)))
 		{
 			FQRSaveSnapshot::ApplyLeader(ColonyLeader, *LD);
+		}
+	}
+
+	// Harvested / partly gathered nodes. After WorldTimeSeconds: regrowth
+	// is stored as hours left and re-anchored on the restored clock.
+	if (W)
+	{
+		for (TActorIterator<AQRResourceStreamer> It(W); It; ++It)
+		{
+			It->ApplyChunkDeltas(Data.ChunkDeltas);
+			break;
 		}
 	}
 
@@ -1011,6 +1023,16 @@ bool AQRGameMode::BuildSaveData(FQRGameSaveData& Data)
 			}
 		}
 	}
+	// Harvested nodes (resource streamer), per 250 m tile.
+	Data.ChunkDeltas.Reset();
+	if (UWorld* RW = GetWorld())
+	{
+		for (TActorIterator<AQRResourceStreamer> It(RW); It; ++It)
+		{
+			It->CaptureChunkDeltas(Data.ChunkDeltas);
+			break;
+		}
+	}
 	Data.WorldTimeSeconds    = WorldTimeSeconds;
 	Data.DayNumber           = DayNumber;
 	Data.CompletedMissionIds = CompletedMissionIds;
@@ -1375,6 +1397,20 @@ void AQRGameMode::EnsureWorldBootstrapped(int32 Seed, float MapSizeKm, float Cel
 		UE_LOG(LogTemp, Log,
 			TEXT("[QRGameMode] world bootstrapped (seed %d, %.0fkm, %d POI actors live)"),
 			Seed, WG->WorldMapSizeKm, WSpawner ? WSpawner->GetSpawnedActorCount() : -1);
+
+		// 3. Gatherables: plants and ore nodes around the player. Nothing
+		//    in the world could be gathered before (no harvestable was
+		//    ever spawned).
+		if (bStreamResources)
+		{
+			bool bHave = false;
+			for (TActorIterator<AQRResourceStreamer> It(W); It; ++It) { bHave = true; break; }
+			if (!bHave)
+			{
+				W->SpawnActor<AQRResourceStreamer>(AQRResourceStreamer::StaticClass(),
+					FVector::ZeroVector, FRotator::ZeroRotator);
+			}
+		}
 	}
 
 	// Worldgen spawns the Concordat; find it now that it exists.
