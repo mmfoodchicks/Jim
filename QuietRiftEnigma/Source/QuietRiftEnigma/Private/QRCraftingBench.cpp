@@ -73,6 +73,21 @@ const TArray<FQRStationSpec>& AQRCraftingBench::GetStationSpecs()
 	return Specs;
 }
 
+bool AQRCraftingBench::HasOpenFire() const
+{
+	static const FName Fires[] = {
+		FName(TEXT("BLD_STATION_COOKFIRE")),
+		FName(TEXT("BLD_STATION_KILN_OVEN")),
+		FName(TEXT("BLD_STATION_KILN_FURNACE")),
+		FName(TEXT("BLD_STATION_ANVIL_FORGE")),
+	};
+	for (const FName& F : Fires)
+	{
+		if (StationPieceId == F) return true;
+	}
+	return false;
+}
+
 const FQRStationSpec* AQRCraftingBench::FindStationSpec(FName PieceId)
 {
 	if (PieceId.IsNone()) return nullptr;

@@ -504,6 +504,16 @@ private:
 	// W4: drink up to 250 mL from a held canteen. Authority.
 	void DrinkFromCanteen(UQRItemInstance* Canteen);
 
+	// W5 / F10-7: holding a canteen of unsafe water while focused on a
+	// fire station. TryInteract checks it BEFORE opening the crafting
+	// menu and routes F through the server interact path; DoInteract
+	// boils; the prompt reads "[F] Boil water".
+	bool WantsToBoilAt(const class AQRCraftingBench* Bench) const;
+
+	// W5 / F10-7: using a Filter Pellets Pouch purifies the first canteen
+	// of unsafe water and spends one pouch. Authority.
+	void UsePurifyPellets(UQRItemInstance* Pouch);
+
 	// True when the character is (all but) fully hydrated: drinking would
 	// only roll the infection chance.
 	bool IsSlaked() const;

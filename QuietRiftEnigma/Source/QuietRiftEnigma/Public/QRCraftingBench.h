@@ -82,6 +82,10 @@ public:
 	// widget instead of the crafting one and works one project at a time.
 	bool IsResearchBench() const { return StationPieceId == ResearchBenchPieceId(); }
 
+	// W5: a station with a fire in it (Cookfire, kilns, forge) -- F there
+	// while holding unsafe water boils it instead of opening the menu.
+	bool HasOpenFire() const;
+
 	// The node this bench is researching (None = idle). Saved with the
 	// piece; a paid project that was stopped shows Resume in the widget.
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Replicated, Category = "QR|Research")

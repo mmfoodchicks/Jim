@@ -838,7 +838,9 @@ void AQRCharacter::TryInteract()
 	// Client-side: if the focus is a crafting bench, open the local UI.
 	// This is purely cosmetic; the queue/cancel buttons inside the
 	// widget call into the component which RPCs the server.
-	if (CraftingWidgetClass)
+	// W5 / F10-7: unsafe water at a fire station boils instead -- checked
+	// here, before the menu opens and returns, so F reaches DoInteract.
+	if (CraftingWidgetClass && !WantsToBoilAt(Cast<AQRCraftingBench>(CurrentInteractable.Get())))
 	{
 		if (AQRCraftingBench* Bench = Cast<AQRCraftingBench>(CurrentInteractable.Get()))
 		{
@@ -1228,6 +1230,19 @@ void AQRCharacter::DoInteract(AActor* Target)
 	// the game could be gathered. Pick the held tool's tag that satisfies
 	// one of the node's yields (a heavy axe also works as an axe), harvest
 	// once, and put the yield in the pack; overflow drops at the feet.
+	// W5: boil at a fire station (TryInteract skipped the menu for this).
+	if (AQRCraftingBench* Bench = Cast<AQRCraftingBench>(Target))
+	{
+		if (WantsToBoilAt(Bench))
+		{
+			UQRItemInstance* Held = Inventory->HandSlot;
+			Held->bLiquidSafe = true;
+			Inventory->OnInventoryChanged.Broadcast();   // labels
+			NotifyHUD(FText::Format(NSLOCTEXT("QR", "BoiledWater", "Boiled the water ({0} mL). Safe to drink."),
+				FText::AsNumber(Held->LiquidML)));
+		}
+	}
+
 	// Water first (F10-6): a pool is a harvestable with no yields, and the
 	// generic branch below answered every drink "Nothing usable this time."
 	if (AQRWaterSource* Water = Cast<AQRWaterSource>(Target))
@@ -1472,6 +1487,44 @@ void AQRCharacter::DrinkFromCanteen(UQRItemInstance* Canteen)
 		FText::AsNumber(Canteen->LiquidML)));
 }
 
+bool AQRCharacter::WantsToBoilAt(const AQRCraftingBench* Bench) const
+{
+	if (!Bench || !Bench->HasOpenFire() || !Inventory) return false;
+	const UQRItemInstance* Held = Inventory->HandSlot;
+	const UQRItemDefinition* Def = (Held && Held->IsValid()) ? Held->Definition.Get() : nullptr;
+	return Def && Def->LiquidCapacityML > 0 && Held->LiquidML > 0 && !Held->bLiquidSafe;
+}
+
+void AQRCharacter::UsePurifyPellets(UQRItemInstance* Pouch)
+{
+	if (!Pouch || !Inventory) return;
+	auto Unsafe = [](const UQRItemInstance* I)
+	{
+		return I && I->IsValid() && I->Definition && I->Definition->LiquidCapacityML > 0
+			&& I->LiquidML > 0 && !I->bLiquidSafe;
+	};
+	// The pouch is in hand, so the canteen is in the offhand or the pack.
+	UQRItemInstance* Canteen = Unsafe(Inventory->OffhandSlot) ? Inventory->OffhandSlot.Get() : nullptr;
+	for (UQRItemInstance* I : Inventory->Items)
+	{
+		if (Canteen) break;
+		if (Unsafe(I)) Canteen = I;
+	}
+	if (!Canteen)
+	{
+		NotifyHUD(NSLOCTEXT("QR", "NothingToPurify", "No unsafe water to purify."));
+		QRUISound::PlayDeny(this);
+		return;
+	}
+	Canteen->bLiquidSafe = true;   // before the consume: its broadcast refreshes the labels
+	const int32 ML = Canteen->LiquidML;
+	if (Inventory->ConsumeInstance(Pouch, 1) && !Pouch->IsValid() && Hotbar)
+	{
+		Hotbar->ForgetInstance(Pouch);
+	}
+	NotifyHUD(FText::Format(NSLOCTEXT("QR", "PurifiedWater", "Purified {0} mL of water."), FText::AsNumber(ML)));
+}
+
 void AQRCharacter::UpdateInteractPrompt(AActor* Target)
 {
 	if (!IsLocallyControlled()) return;
@@ -1536,8 +1589,15 @@ void AQRCharacter::UpdateInteractPrompt(AActor* Target)
 	}
 	else if (AQRCraftingBench* Bench = Cast<AQRCraftingBench>(Target))
 	{
-		Verb = NSLOCTEXT("QR", "PromptUse", "Use");
-		Name = Bench->DisplayName.IsEmpty() ? FText::FromString(Bench->GetName()) : Bench->DisplayName;
+		if (WantsToBoilAt(Bench))
+		{
+			Verb = NSLOCTEXT("QR", "PromptBoil", "Boil water");
+		}
+		else
+		{
+			Verb = NSLOCTEXT("QR", "PromptUse", "Use");
+			Name = Bench->DisplayName.IsEmpty() ? FText::FromString(Bench->GetName()) : Bench->DisplayName;
+		}
 	}
 	else if (Target->FindComponentByClass<UQRDialogueComponent>())
 	{
@@ -1977,6 +2037,15 @@ void AQRCharacter::DoUseHeld(bool bPressed)
 	if (Def->LiquidCapacityML > 0)
 	{
 		DrinkFromCanteen(Held);
+		return;
+	}
+
+	// W5 / F10-7: filter pellets purify a canteen. By id, before the
+	// switch: the pouch's category has no use branch there.
+	static const FName PelletsId(TEXT("CON_FILTER_PELLETS_POUCH"));
+	if (Def->ItemId == PelletsId)
+	{
+		UsePurifyPellets(Held);
 		return;
 	}
 
