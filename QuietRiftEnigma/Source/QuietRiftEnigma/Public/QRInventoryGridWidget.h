@@ -153,8 +153,9 @@ public:
 	void HandleItemUnhovered(UQRItemInstance* Item);
 
 	// Single dispatch for context-menu action buttons (UQRInventoryAction
-	// Button). ActionId: 1=Equip 2=Remove 3=Inspect 4=Destroy 5=Cancel
-	// 6=CloseBackdrop 7=InspectClose.
+	// Button). ActionId: 1=Equip 2=Remove 3=Inspect 4=Destroy (asks to
+	// confirm) 5=Cancel 6=CloseBackdrop 7=InspectClose 8=ConfirmDestroy
+	// 9=Drop.
 	void HandleContextAction(int32 ActionId);
 	// Right-click on an equipped slot -> open the menu against its item.
 	void OpenContextMenuForEquipped(UQRItemInstance* Item, FVector2D ScreenPos);
@@ -176,8 +177,16 @@ private:
 
 	// Build + show / hide the context menu. ScreenPos is in absolute
 	// screen pixels; the menu is positioned just below that point.
-	void OpenContextMenu(UQRItemInstance* Item, FVector2D ScreenPos);
+	// bConfirmDestroy shows only "Confirm destroy" + Cancel (UI-4).
+	void OpenContextMenu(UQRItemInstance* Item, FVector2D ScreenPos, bool bConfirmDestroy = false);
 	void CloseContextMenu();
+	FVector2D LastContextMenuPos = FVector2D::ZeroVector;
+
+	// Destroy / Drop: take worn armour, rig or pack off first so the item
+	// is loose in Items. Hand and offhand items are left alone —
+	// ConsumeInstance clears those itself. False = the unequip failed
+	// (e.g. a pack whose contents won't fit back in the grid).
+	bool UnequipForRemoval(UQRItemInstance* Item);
 	void ShowInspectPopup(UQRItemInstance* Item);
 	void HideInspectPopup();
 

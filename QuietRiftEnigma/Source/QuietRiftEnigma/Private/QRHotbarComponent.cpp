@@ -19,6 +19,56 @@ void UQRHotbarComponent::BeginPlay()
 {
 	Super::BeginPlay();
 	if (Slots.Num() != NumSlots) Slots.SetNum(NumSlots);
+
+	if (UQRInventoryComponent* Inv = GetOwnerInventory())
+	{
+		Inv->OnInventoryChanged.AddDynamic(this, &UQRHotbarComponent::HandleOwnerInventoryChanged);
+	}
+}
+
+void UQRHotbarComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	if (UQRInventoryComponent* Inv = GetOwnerInventory())
+	{
+		Inv->OnInventoryChanged.RemoveDynamic(this, &UQRHotbarComponent::HandleOwnerInventoryChanged);
+	}
+	Super::EndPlay(EndPlayReason);
+}
+
+void UQRHotbarComponent::HandleOwnerInventoryChanged()
+{
+	if (bPruning) return;
+	TGuardValue<bool> Guard(bPruning, true);
+
+	const AActor* Owner = GetOwner();
+	UQRInventoryComponent* Inv = GetOwnerInventory();
+	if (Owner && Owner->HasAuthority() && Inv)
+	{
+		TArray<UQRItemInstance*> Equipped;
+		Inv->GetEquippedInstances(Equipped);
+
+		bool bHandPruned = false;
+		for (int32 i = 0; i < Slots.Num(); ++i)
+		{
+			UQRItemInstance* S = Slots[i];
+			if (!S) continue;
+			const bool bLive = S->IsValid()
+				&& (Inv->Items.Contains(S) || Equipped.Contains(S));
+			if (bLive) continue;
+
+			Slots[i] = nullptr;
+			OnSlotChanged.Broadcast(i, nullptr);
+			if (Inv->HandSlot == S) bHandPruned = true;
+		}
+		if (bHandPruned)
+		{
+			Inv->ClearHandSlot();
+		}
+	}
+
+	// Stack counts may have moved outside the hotbar (eating from the grid,
+	// a gather topping up the same stack). -1 = re-read every slot.
+	OnSlotChanged.Broadcast(-1, nullptr);
 }
 
 void UQRHotbarComponent::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
@@ -134,11 +184,22 @@ void UQRHotbarComponent::ApplyActiveSlotToHand()
 
 AQRWorldItem* UQRHotbarComponent::DropActiveItem(int32 QuantityToDrop)
 {
-	UQRItemInstance* Held = GetActiveItem();
+	return DropInstance(GetActiveItem(), QuantityToDrop);
+}
+
+AQRWorldItem* UQRHotbarComponent::DropInstance(UQRItemInstance* Held, int32 QuantityToDrop)
+{
 	if (!Held || !Held->IsValid()) return nullptr;
 
 	UQRInventoryComponent* Inv = GetOwnerInventory();
 	if (!Inv) return nullptr;
+
+	// Only drop what the owner actually holds loose or in hand — a worn
+	// item would be spawned on the ground and also stay worn.
+	if (!Inv->Items.Contains(Held) && Inv->HandSlot != Held && Inv->OffhandSlot != Held)
+	{
+		return nullptr;
+	}
 
 	UWorld* World = GetWorld();
 	AActor* Owner = GetOwner();
@@ -180,7 +241,12 @@ AQRWorldItem* UQRHotbarComponent::DropActiveItem(int32 QuantityToDrop)
 
 	// Remove from THIS instance. TryRemoveItem(id) drained a loose pack
 	// stack of the same id first, so the held stack stayed in hand.
-	Inv->ConsumeInstance(Held, Qty);
+	if (!Inv->ConsumeInstance(Held, Qty))
+	{
+		// Nothing left the inventory — don't leave a duplicate on the ground.
+		World_Item->Destroy();
+		return nullptr;
+	}
 
 	if (!Held->IsValid())
 	{

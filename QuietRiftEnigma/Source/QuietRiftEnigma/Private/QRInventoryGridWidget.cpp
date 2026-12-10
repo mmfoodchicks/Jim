@@ -4,6 +4,9 @@
 #include "QRItemDefinition.h"
 #include "QRUISound.h"
 #include "QRUIInput.h"
+#include "QRHotbarComponent.h"
+#include "QRWorldItem.h"
+#include "GameFramework/Actor.h"
 #include "Blueprint/WidgetTree.h"
 #include "Components/CanvasPanel.h"
 #include "Components/CanvasPanelSlot.h"
@@ -690,6 +693,7 @@ bool UQRInventoryGridWidget::CanEquipItem(UQRItemInstance* Item) const
 	switch (Item->Definition->Category)
 	{
 	case EQRItemCategory::Weapon:    return true;   // hand slot
+	case EQRItemCategory::Tool:      return true;   // hand slot (UI-6: axes, pickaxes)
 	case EQRItemCategory::Clothing:
 		return Id.Contains(TEXT("HELM"))  ||
 		       Id.Contains(TEXT("CHEST")) ||
@@ -747,12 +751,13 @@ static UTextBlock* _MakeMenuLabel(UWidgetTree* Tree, const FString& Text)
 	return T;
 }
 
-void UQRInventoryGridWidget::OpenContextMenu(UQRItemInstance* Item, FVector2D ScreenPos)
+void UQRInventoryGridWidget::OpenContextMenu(UQRItemInstance* Item, FVector2D ScreenPos, bool bConfirmDestroy)
 {
 	CloseContextMenu();
 	if (!Item) return;
 
 	ContextTarget = Item;
+	LastContextMenuPos = ScreenPos;
 
 	UCanvasPanel* Root = Cast<UCanvasPanel>(WidgetTree->RootWidget);
 	if (!Root) return;
@@ -833,12 +838,37 @@ void UQRInventoryGridWidget::OpenContextMenu(UQRItemInstance* Item, FVector2D Sc
 		if (S) S->SetPadding(FMargin(2));
 	};
 
-	// ActionId: 1=Equip 2=Remove 3=Inspect 4=Destroy 5=Cancel.
+	// UI-4: one misclick used to destroy an item. Destroy now re-opens
+	// the menu with only the confirm row.
+	if (bConfirmDestroy)
+	{
+		AddRow(TEXT("Confirm destroy"), 8);
+		AddRow(TEXT("Cancel"),          5);
+		return;
+	}
+
+	// ActionId: 1=Equip 2=Remove 3=Inspect 4=Destroy 5=Cancel 9=Drop.
 	if (CanEquipItem(Item) && !IsItemEquipped(Item)) AddRow(TEXT("Equip"),  1);
 	if (IsItemEquipped(Item))                         AddRow(TEXT("Remove"), 2);
 	AddRow(TEXT("Inspect"), 3);
+	AddRow(TEXT("Drop"),    9);
 	AddRow(TEXT("Destroy"), 4);
 	AddRow(TEXT("Cancel"),  5);
+}
+
+bool UQRInventoryGridWidget::UnequipForRemoval(UQRItemInstance* Item)
+{
+	if (!Inventory || !Item) return false;
+	UQRItemInstance* Removed = nullptr;
+	if (Inventory->EquippedHelm        == Item) return Inventory->TryUnequipArmour(EQRArmourSlot::Helm,  Removed);
+	if (Inventory->EquippedChestArmour == Item) return Inventory->TryUnequipArmour(EQRArmourSlot::Chest, Removed);
+	if (Inventory->EquippedLegsArmour  == Item) return Inventory->TryUnequipArmour(EQRArmourSlot::Legs,  Removed);
+	if (Inventory->EquippedChestRig    == Item)
+		return Inventory->TryUnequipContainer(EQRContainerSlotType::ChestRig, Removed) == EQRInventoryResult::Success;
+	if (Inventory->EquippedBackpack    == Item)
+		return Inventory->TryUnequipContainer(EQRContainerSlotType::Backpack, Removed) == EQRInventoryResult::Success;
+	// Loose, in hand or in the offhand: nothing to take off.
+	return true;
 }
 
 void UQRInventoryGridWidget::OpenContextMenuForEquipped(UQRItemInstance* Item, FVector2D ScreenPos)
@@ -878,7 +908,8 @@ void UQRInventoryGridWidget::HandleContextAction(int32 ActionId)
 		if      (Cat == EQRItemCategory::Clothing)  Inventory->TryEquipArmour(Item);
 		else if (Cat == EQRItemCategory::ChestRig
 		      || Cat == EQRItemCategory::Backpack)  Inventory->TryEquipContainer(Item);
-		else if (Cat == EQRItemCategory::Weapon)    Inventory->TryEquipToHandSlot(Item);
+		else if (Cat == EQRItemCategory::Weapon
+		      || Cat == EQRItemCategory::Tool)      Inventory->TryEquipToHandSlot(Item);
 		break;
 	}
 	case 2: // Remove (unequip)
@@ -890,23 +921,58 @@ void UQRInventoryGridWidget::HandleContextAction(int32 ActionId)
 		else if (Inventory->EquippedChestRig    == Item) Inventory->TryUnequipContainer(EQRContainerSlotType::ChestRig, Removed);
 		else if (Inventory->EquippedBackpack    == Item) Inventory->TryUnequipContainer(EQRContainerSlotType::Backpack, Removed);
 		else if (Inventory->HandSlot            == Item) Inventory->ClearHandSlot();
+		else if (Inventory->OffhandSlot         == Item) Inventory->ClearOffhand();
 		break;
 	}
 	case 3: // Inspect
 		ShowInspectPopup(Item);
 		CloseContextMenu();
 		return;  // keep inspect popup open
-	case 4: // Destroy -- unequip from any slot first, then drop from Items.
+	case 4: // Destroy -- ask first. Return before the trailing
+	        // CloseContextMenu, which would null ContextTarget again.
 	{
-		UQRItemInstance* Dummy = nullptr;
-		if      (Inventory->EquippedHelm        == Item) Inventory->TryUnequipArmour(EQRArmourSlot::Helm,  Dummy);
-		else if (Inventory->EquippedChestArmour == Item) Inventory->TryUnequipArmour(EQRArmourSlot::Chest, Dummy);
-		else if (Inventory->EquippedLegsArmour  == Item) Inventory->TryUnequipArmour(EQRArmourSlot::Legs,  Dummy);
-		else if (Inventory->EquippedChestRig    == Item) Inventory->TryUnequipContainer(EQRContainerSlotType::ChestRig, Dummy);
-		else if (Inventory->EquippedBackpack    == Item) Inventory->TryUnequipContainer(EQRContainerSlotType::Backpack, Dummy);
-		else if (Inventory->HandSlot            == Item) Inventory->ClearHandSlot();
-		Inventory->Items.Remove(Item);
-		if (HoveredItem == Item) HoveredItem = nullptr;
+		const FVector2D Pos = LastContextMenuPos;
+		CloseContextMenu();
+		OpenContextMenu(Item, Pos, /*bConfirmDestroy*/ true);
+		return;
+	}
+	case 8: // Confirm destroy
+	{
+		// The old path did Items.Remove directly: no OnInventoryChanged, so
+		// the hotbar kept a ghost of the item, offhand items were missed,
+		// and a failed pack unequip silently did nothing.
+		bool bDone = false;
+		if (UnequipForRemoval(Item))
+		{
+			bDone = Inventory->ConsumeInstance(Item, Item->Quantity);
+		}
+		if (bDone)
+		{
+			if (HoveredItem == Item) HoveredItem = nullptr;
+		}
+		else
+		{
+			QRUISound::PlayDeny(this);
+		}
+		break;
+	}
+	case 9: // Drop to the ground
+	{
+		UQRHotbarComponent* Hotbar = Inventory->GetOwner()
+			? Inventory->GetOwner()->FindComponentByClass<UQRHotbarComponent>() : nullptr;
+		AQRWorldItem* Dropped = nullptr;
+		if (Hotbar && UnequipForRemoval(Item))
+		{
+			Dropped = Hotbar->DropInstance(Item, -1);
+		}
+		if (Dropped)
+		{
+			if (HoveredItem == Item) HoveredItem = nullptr;
+		}
+		else
+		{
+			QRUISound::PlayDeny(this);
+		}
 		break;
 	}
 	case 5: // Cancel

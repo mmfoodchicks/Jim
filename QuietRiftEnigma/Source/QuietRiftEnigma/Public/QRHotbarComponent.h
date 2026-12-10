@@ -96,6 +96,14 @@ public:
 	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Hotbar")
 	class AQRWorldItem* DropActiveItem(int32 QuantityToDrop = -1);
 
+	// Drop any instance the owner holds in Items / hand / offhand (the
+	// grid's Drop action, UI-4). QuantityToDrop <= 0 drops the whole stack.
+	// Worn armour and containers must be unequipped by the caller first.
+	// Shares the ground snap, wear / spoil capture and slot cleanup with
+	// DropActiveItem. Authority only.
+	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Hotbar")
+	class AQRWorldItem* DropInstance(UQRItemInstance* Item, int32 QuantityToDrop = -1);
+
 	// Clear every slot bound to Item (call after it was used up), and
 	// re-sync the hand if the active slot was one of them.
 	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Hotbar")
@@ -105,8 +113,24 @@ public:
 
 protected:
 	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 private:
+	// UI-5: the hotbar holds raw instance pointers, and crafting, depot
+	// deposits, grid Destroy and death drops all remove instances without
+	// telling it. On every owner-inventory change (authority) any slot whose
+	// instance is empty or no longer in Items / an equip slot is cleared.
+	// The hand is only touched when the hand holds the pruned instance, so
+	// a rifle equipped from the grid is never put away by an unrelated
+	// prune. Always ends with OnSlotChanged(-1) so the HUD re-reads stack
+	// counts that changed outside the hotbar.
+	UFUNCTION()
+	void HandleOwnerInventoryChanged();
+
+	// ClearHandSlot broadcasts OnInventoryChanged; this stops the prune
+	// from re-entering itself.
+	bool bPruning = false;
+
 	UFUNCTION(Server, Reliable)
 	void Server_SelectSlot(int32 SlotIndex);
 
