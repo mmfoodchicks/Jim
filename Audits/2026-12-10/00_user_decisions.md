@@ -24,3 +24,11 @@ Still open, to ask later:
 - **Plots and depots: both.** The starter village comes with a few farm plots and one depot, and both can also be built as build pieces.
 - **Old raid system: Concordat = super-camp.** Fold the Vanguard Concordat into the working camp-sim raid system as one large late-game faction. Delete the dead raid-scheduler path.
 - Not asked yet, Opus defaults: Q4, the colony leader, is a GameState-level leader (S4-G2 proposal). Q6, the dead `AQRNPCSurvivor` / `UQRNPCRoleComponent` stack, is left in place and logged, not deleted.
+
+## Slice 6 (crafting / research), asked 2026-12-10
+- **Research points:** both. A Research Bench where you spend supply items (per `DT_Research`), plus small passive points from crafting, harvesting and studying remnant sites.
+- **Stations:** real stations. Each recipe needs its named station; the 12 stations become build pieces with mesh fallbacks, and the starter colony gets a Camp Workbench.
+
+## Slice 5 (worldgen), asked 2026-12-10
+- **World seed:** roll a new seed per New Game (logged and saved). Existing saves keep their world.
+- **Harvestable vs decoration:** remove harvestable species from the decoration scatter; those plants appear only as real, gatherable nodes, spawned a bit denser.
