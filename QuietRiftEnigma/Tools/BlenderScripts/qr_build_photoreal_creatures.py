@@ -1501,8 +1501,13 @@ def _load_plugins():
     here = os.path.dirname(os.path.abspath(__file__))
     K = sys.modules[__name__]
     for path in sorted(glob.glob(os.path.join(here, "qr_creature_plans_*.py"))):
-        mod = importlib.import_module(os.path.splitext(os.path.basename(path))[0])
-        mod.register(K)
+        try:   # one broken plug-in must not take the whole batch down
+            mod = importlib.import_module(os.path.splitext(os.path.basename(path))[0])
+            mod.register(K)
+        except Exception:
+            import traceback
+            traceback.print_exc()
+            print(f"[photoreal creatures] plug-in FAILED: {os.path.basename(path)}")
     _PLUGINS_LOADED.append(True)
 
 

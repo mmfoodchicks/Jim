@@ -109,11 +109,12 @@ exec(open(r'D:\QuietRiftEnigma\Jim\QuietRiftEnigma\Tools\EditorScripts\qr_setup_
 run()
 ```
 
-Exposure is LOCKED (no auto-exposure blowout). If the map is too bright
-or too dark, nudge the EV knob — higher = darker:
+Exposure is BOUNDED AUTO (histogram, EV −2…14, matching the player
+camera), so day and Jovianlight night both read. `exposure_ev` is a
+bias in stops on top of it: 0 = neutral, + = brighter, − = darker:
 
 ```
-run(exposure_ev=15.0)   # darker than the 13.0 default
+run(exposure_ev=-1.0)   # one stop darker than neutral
 ```
 
 Add rolling hills (half-buried engine spheres — no Fab dependency) to
