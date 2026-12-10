@@ -231,15 +231,15 @@ def _charcoal():
     col = RM._scale_col(nt, col, RM._madd(nt, fib.outputs["Fac"], 0.6, 0.7))
     col = RM._mix_rgb(nt, crack, col, lin((0.015, 0.015, 0.015)))
     nt.links.new(col, b.inputs["Base Color"])
-    RM._set_rough(nt, b, RM._mix_f(nt, crack, RM._madd(nt, fib.outputs["Fac"], 0.25, 0.24), 0.9))
-    b.inputs["Metallic"].default_value = 0.3
+    RM._set_rough(nt, b, RM._mix_f(nt, crack, RM._madd(nt, fib.outputs["Fac"], 0.25, 0.42), 0.95))
+    b.inputs["Metallic"].default_value = 0.25
     RM._chain_normal(nt, b, RM._math(nt, 'SUBTRACT', 1.0, crack), 0.6, distance=0.0012)
     RM._chain_normal(nt, b, fib.outputs["Fac"], 0.2, distance=0.0005)
     RM.sparkle(m, cell_m=0.0015, density=0.08, gloss=0.5, strength=0.2)
     return m
 
 
-def _cglass(key, tint=(0.25, 0.3, 0.27), edge=(0.45, 0.66, 0.5), rough=0.02, seeds=0.03, wave=0.0, ground=False):
+def _cglass(key, tint=(0.11, 0.145, 0.125), edge=(0.38, 0.66, 0.46), rough=0.02, seeds=0.03, wave=0.0, ground=False):
     """Colonist soda-lime glass (Clear Grit + Flux Pebble soda + lime) as
     an opaque PBR surface: a dark body light falls into, mirror coat,
     iron-green thick edges, sparse seed bubbles. Smooth and uniform -- no
@@ -292,9 +292,9 @@ def _recycled(key="Sheet"):
 def _remnant():
     """Remnant stone-metal composite: pale fine-grained stone polished to
     'impossible seam tolerances', with metallic flecks bound in it."""
-    m = _proc("RemnantComposite", [(0.3, (0.6, 0.61, 0.59)), (0.7, (0.7, 0.71, 0.69))], scale=40.0, rough=0.24,
-              bump=0.03, detail=3.0)
-    return RM._flecks(m, 0.0006, 0.1, (0.8, 0.8, 0.82), rough=0.1, tilt=0.3)
+    m = _proc("RemnantComposite", [(0.3, (0.6, 0.605, 0.6)), (0.7, (0.67, 0.675, 0.665))], scale=9.0, rough=0.16,
+              bump=0.01, detail=2.0)
+    return RM._flecks(m, 0.0005, 0.06, (0.82, 0.82, 0.84), rough=0.08, tilt=0.2)
 
 
 def _meat_sack():
@@ -355,16 +355,16 @@ KINDS = {
                                      edge=0.6),
     "tar": lambda: RM.tar("Glob", "tar"),
     "pitch": lambda: RM.tar("Jar", "pitch"),
-    "resin": lambda: RM.resin("Nodule"),
+    "resin": lambda: RM.resin("Nodule", tint=(0.68, 0.4, 0.09)),
     "wax_clump": lambda: RM.wax("Clump"),
     "sand_clear": lambda: RM.sinter_sand("Grit", "clear"),
     "sand_silica": lambda: RM.sinter_sand("Sand", "silica"),
     "sand_basalt": lambda: RM.sinter_sand("Grit", "basalt"),
     "glass_dust": lambda: _granular("GlassDust", 0.0005, [(0.0, (0.72, 0.76, 0.74)), (1.0, (0.92, 0.94, 0.93))],
                                     glint=0.4, rough=0.35, gap=0.3),
-    "clay_wet": lambda: RM.glaze(_proc("BindingClay", [(0.3, (0.36, 0.31, 0.26)), (0.65, (0.47, 0.41, 0.33)),
-                                                       (0.9, (0.55, 0.45, 0.32))], scale=14.0, rough=0.42,
-                                       bump=0.2, detail=7.0), (0.3, 0.22)),
+    "clay_wet": lambda: RM.glaze(_proc("BindingClay", [(0.3, (0.25, 0.22, 0.19)), (0.6, (0.33, 0.29, 0.24)),
+                                                       (0.9, (0.4, 0.33, 0.25))], scale=14.0, rough=0.5,
+                                       bump=0.35, detail=7.0), (0.18, 0.3)),
     # powders and pastes
     "ash": lambda: _proc("WoodAsh", [(0.3, (0.48, 0.47, 0.45)), (0.7, (0.66, 0.65, 0.62))], scale=40.0, rough=0.95,
                          bump=0.4, spots=((0.06, 0.06, 0.06), 0.72, 90.0)),
@@ -390,8 +390,12 @@ KINDS = {
     "hide_flesh": lambda: RM.rawhide("Flesh", tint=(0.76, 0.62, 0.44)),
     "tawed_grain": lambda: RM.tawed_leather("Sheet"),
     "tawed_flesh": lambda: RM.tawed_leather("SheetFlesh", tint=(0.86, 0.79, 0.66)),
-    "sinew_strand": lambda: RM.sinew("Strand", axis='X'),
+    "sinew_strand": lambda: RM.sinew("Strand", tint=(0.66, 0.43, 0.17), axis='X'),
     "rawhide_bag": lambda: RM.rawhide("Parfleche", tint=(0.74, 0.6, 0.4)),
+    # dried calabash: hard waxy rind, tan with brown mottle (S1)
+    "calabash": lambda: RM.glaze(_proc("Calabash", [(0.25, (0.42, 0.3, 0.16)), (0.5, (0.6, 0.46, 0.27)),
+                                                    (0.8, (0.7, 0.57, 0.36))], scale=7.0, rough=0.42, bump=0.06,
+                                       spots=((0.33, 0.22, 0.12), 0.62, 18.0)), (0.3, 0.25)),
     "meat_sack": _meat_sack,
     "glassbark_bowl": lambda: RM.native_wood("glassbark", "Bowl", axis='X', pith=(0.02, -0.12)),
     "glassbark_y": lambda: RM.native_wood("glassbark", "Reel", axis='Y', pith=(0.03, 0.2)),
@@ -407,9 +411,10 @@ KINDS = {
                              glaze=((0.33, 0.17, 0.06), (0.55, 0.36, 0.17), 1.6), top_only=False),
     "earthenware": lambda: _ceramic("Earthenware", body=(0.64, 0.4, 0.27), dark=(0.48, 0.27, 0.17), rough=0.88),
     "cglass": lambda: _cglass("Clear"),
-    "cglass_sheet": lambda: _cglass("Sheet", wave=0.05),
+    "cglass_sheet": lambda: _cglass("Sheet", tint=(0.16, 0.2, 0.18), wave=0.05),
     "cglass_ground": lambda: _cglass("Ground", ground=True, seeds=0.0),
-    "cglass_tempered": lambda: _cglass("Tempered", seeds=0.0),
+    "cglass_break": lambda: _cglass("Break", tint=(0.2, 0.32, 0.24), seeds=0.0),
+    "cglass_tempered": lambda: _cglass("Tempered", tint=(0.15, 0.19, 0.17), seeds=0.0),
     # salvage and Remnant
     "recycled": _recycled,
     "voidfilament": lambda: P.flat_material("Voidfilament", (0.004, 0.004, 0.0045), rough=1.0),
@@ -438,15 +443,24 @@ def mat(kind):
 # ─── Geometry helpers ───────────────────────────────────────────────
 
 def slots(obj, kinds):
-    obj.data.materials.clear()
-    for k in kinds:
-        obj.data.materials.append(mat(k) if isinstance(k, str) else k)
+    """Set the material slots in place (materials.clear() would reset
+    every face's material index to 0)."""
+    ms = obj.data.materials
+    for i, k in enumerate(kinds):
+        m = mat(k) if isinstance(k, str) else k
+        if i < len(ms):
+            ms[i] = m
+        else:
+            ms.append(m)
     return obj
 
 
 def part(obj, kinds, bev=0.0, seg=2, angle=30, smooth=45, flat=False):
     """Apply modifiers + transforms, shade, set material slots (a kind,
-    a material, or a list of them for multi-slot meshes)."""
+    a material, or a list of them for multi-slot meshes). The slots go on
+    first: applying a modifier or transform to a mesh with no material
+    slots clamps every face's material index to 0."""
+    slots(obj, kinds if isinstance(kinds, (list, tuple)) else [kinds])
     if bev:
         P.bevel(obj, bev, seg, angle)
     P.apply_all(obj)
@@ -454,7 +468,7 @@ def part(obj, kinds, bev=0.0, seg=2, angle=30, smooth=45, flat=False):
         P.shade_flat(obj)
     elif smooth:
         P.shade_smooth_auto(obj, smooth)
-    return slots(obj, kinds if isinstance(kinds, (list, tuple)) else [kinds])
+    return obj
 
 
 def _ax(axis, a, u, v):
@@ -582,8 +596,8 @@ def scar(obj, d, R, depth, seg=28):
     extreme point along direction d (a struck-off flake leaves a shallow
     spherical cup with ripple rings)."""
     d = Vector(d).normalized()
-    s = max(v.co.dot(d) for v in obj.data.vertices)
-    bpy.ops.mesh.primitive_uv_sphere_add(segments=seg, ring_count=seg // 2, radius=R, location=d * (s + R - depth))
+    p = max((v.co for v in obj.data.vertices), key=lambda c: c.dot(d)).copy()
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=seg, ring_count=seg // 2, radius=R, location=p + d * (R - depth))
     P.boolean_cut(obj, bpy.context.active_object)
     return obj
 
@@ -957,17 +971,17 @@ def wood_plank(sp):
 
 
 BARKS = {   # length, curl radius, arc (rad), thickness (m)
-    "glassbark": (0.42, 0.07, 2.7, 0.006),
-    "velvetspine": (0.4, 0.09, 2.0, 0.011),
-    "slagroot": (0.3, 0.12, 1.25, 0.015),
-    "asterbark": (0.36, 0.1, 1.6, 0.012),
+    "glassbark": (0.4, 0.055, 3.7, 0.006),
+    "velvetspine": (0.38, 0.075, 2.9, 0.011),
+    "slagroot": (0.3, 0.11, 1.75, 0.015),
+    "asterbark": (0.36, 0.085, 2.4, 0.012),
 }
 
 
 def bark_slab(sp):
     """A peeled slab of bark, curling inward as it dries, ragged where it
-    tore; outer bark up, the pale inner bark on the underside and in the
-    torn edges."""
+    tore; outer bark on the convex face, the pale inner bark on the
+    concave face and in the torn edges."""
     _reset()
     L, R, arc, th = BARKS[sp]
     MN.seed_set(11)
@@ -977,7 +991,7 @@ def bark_slab(sp):
         ea = 1.0 - 0.07 * (1 + MN.noise(Vector((u * 4.0, 5.0, 1.7))))
         x = (u - 0.5) * L * ex
         a = math.pi / 2 + (v - 0.5) * arc * ea
-        rr = R * (1.0 - 0.12 * abs(2 * v - 1) ** 3) + _relief(sp, x, a)
+        rr = R * (1.0 - 0.18 * abs(2 * v - 1) ** 2) + _relief(sp, x, a)
         return (x, math.cos(a) * rr, math.sin(a) * rr - R)
     o, bm = grid_sheet("bark", 32, 24, fn)
     bm.free()
@@ -985,7 +999,7 @@ def bark_slab(sp):
     slots(o, ["bark_" + sp, "inner_" + sp])
     solidify(o, th)
     o = part(o, ["bark_" + sp, "inner_" + sp], smooth=55)
-    P.rotate(o, 'X', 16)
+    P.rotate(o, 'X', -38)
     return item(f"SM_MAT_{sp.upper()}_BARK", [o], view=(0.4, -1.0, 0.5))
 
 
@@ -1002,34 +1016,35 @@ SAPS = {   # (deep, meniscus) sRGB
 
 
 def sap_jar(sp):
-    """Sap jar: a cut-gourd vessel (canon's T0 container -- glass comes
-    later), mouth cut clean, fibre cord round the neck, the sap's surface
-    just below the rim and one run down the outside."""
+    """Sap jar: a calabash cut at the shoulder (canon's T0 container --
+    glass comes later), fibre cord round the neck, the sap standing just
+    below the cut and one run down the outside."""
     _reset()
     deep, shallow = SAPS[sp]
     sap = _liquid("Sap_" + sp, deep, shallow, rough=0.04 if sp != "slagroot" else 0.08)
-    outer = _spline([(0.0, 0.028), (0.006, 0.05), (0.025, 0.068), (0.05, 0.075), (0.08, 0.07), (0.105, 0.056),
-                     (0.122, 0.045), (0.133, 0.04)], 3)
-    prof = [(0.0, 0.0)] + outer + [(0.136, 0.0385), (0.135, 0.035), (0.122, 0.0395), (0.108, 0.049), (0.104, 0.0505),
-                                   (0.104, 0.0)]
+    outer = _spline([(0.0, 0.03), (0.006, 0.052), (0.03, 0.071), (0.06, 0.078), (0.09, 0.073), (0.11, 0.063),
+                     (0.122, 0.056)], 3)
+    fill = 0.114
+    prof = [(0.0, 0.0)] + outer + [(0.1235, 0.0545), (0.1225, 0.0515), (0.116, 0.0545), (fill, 0.0552),
+                                   (fill, 0.0)]
     mats = [0] * (len(prof) - 2) + [1]
 
     def rf(a, t):
         return 1.0 + 0.03 * math.sin(t * 2 + 0.7) * min(1.0, a / 0.06) + 0.012 * math.sin(t * 5 + 1.3)
-    jar = part(lathe_m("gourd", prof, mats, 44, 'Z', rfun=rf), ["gourd", sap], smooth=55)
+    jar = part(lathe_m("gourd", prof, mats, 48, 'Z', rfun=rf), ["calabash", sap], smooth=55)
     parts = [jar]
-    for z in (0.113, 0.119):
-        parts.append(part(P.torus("cord", (0, 0, z), _interp(outer, z) + 0.0012, 0.0024, 'Z', 40, 6), "cord",
-                          smooth=60))
-    a = 0.6
+    for z in (0.1, 0.106):
+        parts.append(part(P.torus("cord", (0, 0, z), _interp(outer, z) * rf(z, 0.0) + 0.0016, 0.0024, 'Z', 44, 6),
+                          "cord", smooth=60))
+    a = -1.35
     pts, radii = [], []
-    for k in range(9):
-        z = 0.136 - k * 0.006
-        rr = (_interp(outer, min(z, 0.133)) * rf(z, a) + 0.0016) if z < 0.133 else 0.0405
+    for k in range(12):
+        z = 0.1245 - k * 0.0068
+        rr = _interp(outer, min(z, 0.122)) * rf(z, a) + 0.0012 if z < 0.122 else 0.054
         pts.append((math.cos(a) * rr, math.sin(a) * rr, z))
-        radii.append(0.0026 - 0.00008 * k + (0.0012 if k == 8 else 0.0))
-    parts.append(part(P.tube_path("drip", pts, 0.002, 8, radii), sap, smooth=60))
-    return item(f"SM_MAT_{sp.upper()}_SAP", parts, view=(0.35, -1.0, 0.75))
+        radii.append(0.0032 - 0.00012 * k + (0.0016 if k == 11 else 0.0))
+    parts.append(part(P.tube_path("drip", pts, 0.003, 8, radii), sap, smooth=60))
+    return item(f"SM_MAT_{sp.upper()}_SAP", parts, view=(0.3, -0.75, 1.0))
 
 
 # ─── Rock, ore and mineral ──────────────────────────────────────────
@@ -1055,7 +1070,7 @@ def stone_block():
     bmesh.ops.create_cube(bm, size=1.0)
     for v in bm.verts:
         v.co = Vector((v.co.x * hx * 2, v.co.y * hy * 2, v.co.z * hz * 2))
-    bmesh.ops.subdivide_edges(bm, edges=bm.edges[:], cuts=14, use_grid_fill=True)
+    bmesh.ops.subdivide_edges(bm, edges=bm.edges[:], cuts=18, use_grid_fill=True)
     half = (hx, hy, hz)
     MN.seed_set(4)
     for v in bm.verts:
@@ -1065,12 +1080,12 @@ def stone_block():
         a = on[0]
         b, c = [k for k in range(3) if k != a]
         dd = min(half[b] - abs(v.co[b]), half[c] - abs(v.co[c]))
-        k = max(0.0, min(1.0, (dd - 0.014) / 0.022))
+        k = max(0.0, min(1.0, (dd - 0.012) / 0.016))
         k = k * k * (3 - 2 * k)
-        push = 0.011 * k * (0.75 + 0.45 * MN.noise(v.co * 18.0)) + 0.0025 * k * MN.fractal(v.co * 70.0, 0.6, 2.0, 3)
+        push = k * (0.016 + 0.009 * MN.noise(v.co * 14.0) + 0.006 * MN.fractal(v.co * 45.0, 0.6, 2.0, 4))
         v.co[a] += math.copysign(push, v.co[a])
     o = P.mesh_object("block", bm)
-    return item("SM_MAT_STONE_BLOCK", [part(o, "basalt_ashlar", bev=0.002, seg=1, angle=50, smooth=35)])
+    return item("SM_MAT_STONE_BLOCK", [part(o, "basalt_ashlar", bev=0.002, seg=1, angle=50, smooth=32)])
 
 
 def stone_brick():
@@ -1085,24 +1100,38 @@ def stone_brick():
 
 
 def gravel():
-    """Sharp Gravel: a heap of angular crushed basalt, 1.5-3.5 cm."""
+    """Sharp Gravel: a heap of angular crushed basalt, 1.2-3 cm, laid up
+    in courses like a real tipped heap (only the visible shell is
+    modelled)."""
     _reset()
     rnd = random.Random(11)
     parts = []
-    for i in range(28):
-        s = rnd.uniform(0.016, 0.034)
-        g = hull("g", _ell_pts(9, (s, s * rnd.uniform(0.6, 0.9), s * rnd.uniform(0.45, 0.75)), rnd, 0.25))
-        g.rotation_euler = (rnd.random() * TAU, rnd.random() * TAU, rnd.random() * TAU)
-        a, d = rnd.random() * TAU, 0.08 * math.sqrt(rnd.random())
-        g.location = (math.cos(a) * d, math.sin(a) * d, 0.045 * (1 - (d / 0.085) ** 2) * rnd.uniform(0.4, 1.0) + s * 0.25)
-        parts.append(part(g, "basalt_gravel", flat=True))
+    H, R0, step = 0.056, 0.08, 0.017
+    layers = [i * 0.011 for i in range(6)]
+    for li, z in enumerate(layers):
+        R = R0 * (1 - z / H)
+        Rn = R0 * (1 - (z + 0.011) / H) if li + 1 < len(layers) else 0.0
+        if R <= 0.004:
+            continue
+        for i in range(-6, 7):
+            for j in range(-6, 7):
+                x = (i + 0.5 * (j % 2)) * step + rnd.uniform(-0.004, 0.004)
+                y = j * step * 0.866 + rnd.uniform(-0.004, 0.004)
+                r = math.hypot(x, y)
+                if r > R or r < Rn - 0.012:
+                    continue
+                s = rnd.uniform(0.012, 0.03)
+                g = hull("g", _ell_pts(9, (s, s * rnd.uniform(0.6, 0.9), s * rnd.uniform(0.45, 0.75)), rnd, 0.25))
+                g.rotation_euler = (rnd.uniform(-0.5, 0.5), rnd.uniform(-0.5, 0.5), rnd.random() * TAU)
+                g.location = (x, y, z + s * 0.3)
+                parts.append(part(g, "basalt_gravel", flat=True))
     return item("SM_MAT_GRAVEL_SHARP", parts)
 
 
 def sack_open(name, h, r, sack, fill, squash=0.82, rim=0.008, mound=0.02, lump=0.008, folds=9, seed=1,
-              view=V34, extra=()):
+              view=V34, extra=(), tie=None):
     """Open sack / bag / pouch, its mouth rolled down, the load heaped
-    in the mouth."""
+    in the mouth. tie: material kind of a drawstring cord under the rim."""
     _reset()
     dip = 0.006
     prof = [(0.0, 0.0), (0.0, r * 0.8), (0.012, r * 0.96), (h * 0.3, r * 1.03), (h * 0.7, r * 1.0), (h, r * 0.95),
@@ -1128,6 +1157,18 @@ def sack_open(name, h, r, sack, fill, squash=0.82, rim=0.008, mound=0.02, lump=0
     rl.scale = (1.0, squash, 1.0)
     roughen(rl, rim * 0.3, 40.0, seed=seed + 1, sub=0)
     parts.append(part(rl, sack, smooth=70))
+    if tie:
+        z = h - rim * 2.6
+        t = P.torus("tie", (0, 0, z), r * 0.97 * (1 + 0.035 * 0.5) + 0.002, 0.0022, 'Z', 48, 6)
+        t.scale = (1.0, squash, 1.0)
+        parts.append(part(t, tie, smooth=60))
+        a = -1.2
+        rr = r + 0.004
+        tail = [(math.cos(a) * rr, math.sin(a) * rr * squash, z), (math.cos(a) * (rr + 0.01), math.sin(a) * (rr + 0.012)
+                                                                     * squash, z - 0.01),
+                (math.cos(a) * (rr + 0.014), math.sin(a) * (rr + 0.02) * squash, z - 0.035),
+                (math.cos(a) * (rr + 0.012), math.sin(a) * (rr + 0.022) * squash, z - 0.055)]
+        parts.append(part(P.tube_path("tail", tail, 0.0022, 6), tie, smooth=60))
     parts += [e() for e in extra]
     return item(name, parts, view=view)
 
@@ -1178,46 +1219,59 @@ def blackglass_plate():
     return item("SM_MAT_BLACKGLASS_PLATE", [part(o, ["blackglass", "darkglass_edge"], smooth=30)], view=VTOP)
 
 
-def _flake(name, L, W, T, seed, jitter=0.3, bulb=0.002, uniform=False, cuts=4):
-    """Knapped flake in the XY plane (thickness Z): striking platform at
-    -X, bulb of percussion below it, feathering to razor edges; dorsal
-    side carries the scars of earlier removals (jitter)."""
+def _flake(name, L, W, T, seed, scars=4, bulb=0.0015, ridge=0.0):
+    """Knapped flake, ventral face down (z = 0), striking platform at -X:
+    a convex hull of a feather-thin outline, the platform and a dorsal
+    ridge, then the dorsal side bitten by the shallow spherical scars of
+    earlier removals (the arrises between them stay sharp). A bulb of
+    percussion swells the ventral face below the platform."""
     rnd = random.Random(seed)
+    pts = []
     n = 22
-    out = []
     for i in range(n):
         a = TAU * i / n
-        u = 0.5 - 0.5 * math.cos(a)
-        hw = W / 2 * math.sin(math.pi * (0.12 + 0.88 * u)) ** 0.7 * (1 + 0.12 * (rnd.random() - 0.5))
-        out.append(((u - 0.5) * L, math.copysign(hw, math.sin(a)) if abs(math.sin(a)) > 1e-6 else 0.0))
-
-    def th(x, z):
-        if uniform:
-            return T
-        u = (x / L) + 0.5
-        hw = max(W / 2 * math.sin(math.pi * (0.12 + 0.88 * min(max(u, 0.0), 1.0))) ** 0.7, 1e-4)
-        w = min(abs(z) / hw, 1.0)
-        t = T * (1 - w * w) ** 0.6 * (1.0 - 0.6 * u) + bulb * math.exp(-((u - 0.1) / 0.1) ** 2) * (1 - w)
-        return max(t + 0.0018 * max(0.0, 1 - abs(z / hw - 0.15) / 0.3) * (1 - u), 0.0006)
-    o = P.profile_slab(name, out, th, cuts=cuts, jitter=jitter, seed=seed)
-    P.rotate(o, 'X', 90)
+        rx = L / 2 * (1 + 0.1 * (rnd.random() - 0.5))
+        ry = W / 2 * (1 + 0.14 * (rnd.random() - 0.5))
+        x = math.cos(a) * rx
+        if x < -L * 0.38:                     # the platform end is struck off square
+            x = -L * 0.38 - (x + L * 0.38) * 0.25
+        pts.append(Vector((x, math.sin(a) * ry * (0.75 + 0.25 * math.cos(a)), 0.0003)))
+    for k in range(7):                        # dorsal ridge, highest behind the platform
+        u = k / 6
+        x = -L * 0.34 + L * 0.7 * u
+        pts.append(Vector((x, ridge * W * math.sin(u * 3.0), T * (1 - u ** 1.6) * (0.85 + 0.15 * rnd.random()))))
+    for y in (-W * 0.16, W * 0.16):          # platform
+        pts.append(Vector((-L * 0.4, y, T * 0.55)))
+    pts.append(Vector((-L * 0.3, 0.0, -bulb)))
+    o = hull(name, pts, dissolve=1.0)
+    m = o.modifiers.new("sub", 'SUBSURF')
+    m.subdivision_type = 'SIMPLE'
+    m.levels = 3
+    P.apply_all(o)
+    for i in range(scars):
+        a = (i + rnd.uniform(-0.3, 0.3)) * TAU / scars
+        d = (math.cos(a) * 0.55, math.sin(a) * 0.9, 1.0)
+        R = rnd.uniform(0.55, 0.95) * W
+        scar(o, d, R, T * rnd.uniform(0.22, 0.34), seg=36)
+    roughen(o, T * 0.012, 400.0, seed=seed, sub=0, octaves=2)
     return o
 
 
 def razor_shard():
-    """Razor Shard: a chert flake -- conchoidal, waxy, honey at the thin
-    edges; palm-sized."""
+    """Razor Shard: a chert flake -- conchoidal scars on the back, a flat
+    ventral face with its bulb, feather edges going honey where thin;
+    waxy (S2); palm-sized."""
     _reset()
-    o = _flake("razor", 0.075, 0.046, 0.011, 3, jitter=0.35)
-    return item("SM_MAT_RAZOR_SHARD", [part(o, "chert", smooth=26)], view=VTOP)
+    o = _flake("razor", 0.078, 0.046, 0.0105, 3, scars=7, ridge=0.08)
+    return item("SM_MAT_RAZOR_SHARD", [part(o, "chert", smooth=22)], view=(0.3, -0.8, 1.0))
 
 
 def strike_chip():
     """Strike Chip: a chunky flint chip, grey-black and glassy, a patch of
     chalky cortex from the nodule rind."""
     _reset()
-    o = _flake("chip", 0.046, 0.036, 0.013, 7, jitter=0.5, bulb=0.003)
-    return item("SM_MAT_STRIKE_CHIP", [part(o, "flint", smooth=24)], view=VTOP)
+    o = _flake("chip", 0.046, 0.036, 0.013, 7, scars=6, bulb=0.002, ridge=0.15)
+    return item("SM_MAT_STRIKE_CHIP", [part(o, "flint", smooth=22)], view=(0.3, -0.8, 1.0))
 
 
 def sparkstone_core():
@@ -1349,52 +1403,82 @@ def frostspark_nodule():
 
 
 def sunwire_vein():
-    """Sunwire Vein: native copper in its wire habit, grown from a pale
-    calcite-zeolite vein through amygdaloidal basalt (Keweenaw-type);
-    the wires tarnish brown, green brochantite in the hollows."""
+    """Sunwire Vein: native copper grown in a calcite vein through
+    amygdaloidal basalt (Keweenaw-type), the rock split along the vein:
+    flat dendritic copper (branches at 60 degrees, the cubic habit) on
+    the pale vein face, a few wires curling free; the copper tarnished
+    brown, green brochantite in the hollows."""
     _reset()
     rnd = random.Random(21)
-    rock = hull("matrix", _ell_pts(20, (0.13, 0.1, 0.065), rnd, 0.2))
+    rock = hull("matrix", _ell_pts(22, (0.13, 0.1, 0.075), rnd, 0.18))
     roughen(rock, 0.003, 28, seed=2, sub=2)
-    vein = P.box("vein", (0.0, 0.0, 0.005), (0.18, 0.009, 0.1))
-    P.rotate(vein, 'Z', 22)
-    shell = rock.copy()
-    shell.data = rock.data.copy()
-    bpy.context.collection.objects.link(shell)
-    shell.scale = (1.025, 1.025, 1.025)
-    P.apply_all(shell)
-    m = vein.modifiers.new("isect", 'BOOLEAN')
-    m.operation = 'INTERSECT'
-    m.solver = 'EXACT'
-    m.object = shell
-    P.apply_all(vein)
-    bpy.data.objects.remove(shell, do_unlink=True)
-    parts = [part(rock, "basalt_matrix", smooth=38), part(vein, "vein_calcite", smooth=30)]
-    ca, sa = math.cos(math.radians(22)), math.sin(math.radians(22))
-    for k in range(7):
-        s = -0.04 + 0.08 * k / 6 + rnd.uniform(-0.006, 0.006)
-        x, y = ca * s, sa * s
-        z0 = ztop(rock, x, y, 0.01) - 0.004
-        h = rnd.uniform(0.018, 0.042)
-        om = rnd.uniform(2.5, 5.5) * rnd.choice((-1, 1))
-        rc = rnd.uniform(0.004, 0.009)
+    zc = 0.012
+    bm = bmesh.new()
+    bm.from_mesh(rock.data)
+    for f in bm.faces:
+        f.material_index = 0
+    bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], plane_co=(0, 0, zc),
+                           plane_no=(0.0, 0.0, 1.0), clear_outer=True)
+    res = bmesh.ops.holes_fill(bm, edges=[e for e in bm.edges if e.is_boundary], sides=0)
+    bmesh.ops.triangulate(bm, faces=res["faces"])
+    face = [f for f in bm.faces if all(abs(v.co.z - zc) < 1e-5 for v in f.verts)]
+    for f in face:
+        f.material_index = 1
+    rim = [v.co.copy() for v in bm.verts if abs(v.co.z - zc) < 1e-5]
+    bm.to_mesh(rock.data)
+    bm.free()
+    parts = [part(rock, ["basalt_matrix", "vein_calcite"], smooth=38)]
+
+    def inside(x, y, margin=0.008):
+        # within the vein face: every rim point further out than (x, y) in its direction
+        d = math.hypot(x, y)
+        if d < 1e-6:
+            return True
+        a = math.atan2(y, x)
+        best = min(rim, key=lambda c: abs(math.atan2(math.sin(math.atan2(c.y, c.x) - a),
+                                                     math.cos(math.atan2(c.y, c.x) - a))))
+        return d < math.hypot(best.x, best.y) - margin
+
+    segs = []
+
+    def grow(p, ang, length, r, depth):
+        n = max(2, int(length / 0.004))
+        pts = [p]
+        for i in range(1, n + 1):
+            a = ang + rnd.uniform(-0.12, 0.12)
+            q = pts[-1] + Vector((math.cos(a), math.sin(a), 0.0)) * (length / n)
+            if not inside(q.x, q.y):
+                break
+            pts.append(q)
+        if len(pts) < 2:
+            return
+        segs.append((pts, r))
+        if depth == 0:
+            return
+        for i in range(1, len(pts) - 1, 2 if depth > 1 else 3):
+            for s in (-1, 1):
+                if rnd.random() < 0.7:
+                    grow(pts[i], ang + s * math.radians(60), length * rnd.uniform(0.3, 0.45), r * 0.6, depth - 1)
+
+    for p0, ang in (((-0.03, -0.012), 0.35), ((0.0, 0.016), -0.5), ((0.012, -0.022), 1.3)):
+        grow(Vector((p0[0], p0[1], zc)), ang, 0.045, 0.0011, 2)
+    for pts, r in segs:
+        path = [(q.x, q.y, zc + r * 0.35) for q in pts]
+        parts.append(part(P.tube_path("dendrite", path, r, 6, [r * (1 - 0.35 * i / len(path)) for i in range(len(path))]),
+                          "copper_vein", smooth=60))
+    for k in range(3):                       # wire habit: a few curls standing free of the face
+        x0, y0 = rnd.uniform(-0.02, 0.02), rnd.uniform(-0.015, 0.015)
+        h = rnd.uniform(0.012, 0.022)
+        om = rnd.uniform(4.0, 6.5) * rnd.choice((-1, 1))
         ph = rnd.uniform(0, TAU)
-        side = Vector((-sa, ca, 0.0)) * rnd.choice((-1, 1))
-        fwd = Vector((ca, sa, 0.0))
-        pts, radii = [], []
-        for i in range(22):
-            q = i / 21
-            curl = (side * (math.cos(om * q + ph) - math.cos(ph)) + fwd * (math.sin(om * q + ph) - math.sin(ph))) * rc * q
-            pts.append(Vector((x, y, z0)) + Vector((0, 0, h * q)) + curl + side * 0.012 * q * q)
-            radii.append(0.0015 * (1 - 0.55 * q))
-        parts.append(part(P.tube_path("wire", pts, 0.0015, 6, radii), "copper_vein", smooth=60))
-        if k % 3 == 1:   # an arborescent sprig: short side branches at ~60 deg
-            for j in (6, 10, 14):
-                b0 = pts[j]
-                bd = (Vector((0, 0, 0.4)) + side * (1 if j % 2 else -1) + fwd * 0.3).normalized()
-                parts.append(part(P.tube_path("twig", [b0, b0 + bd * 0.005, b0 + bd * 0.009 + Vector((0, 0, 0.002))],
-                                              0.0008, 6, [0.0009, 0.0007, 0.0004]), "copper_vein", smooth=60))
-    return item("SM_MAT_SUNWIRE_VEIN", parts, view=(0.3, -1.0, 0.55))
+        pts = []
+        for i in range(18):
+            q = i / 17
+            pts.append((x0 + 0.005 * q * (math.cos(om * q + ph) - math.cos(ph)),
+                        y0 + 0.005 * q * (math.sin(om * q + ph) - math.sin(ph)), zc - 0.001 + h * q))
+        parts.append(part(P.tube_path("wire", pts, 0.0009, 6, [0.001 * (1 - 0.5 * i / 17) for i in range(18)]),
+                          "copper_vein", smooth=60))
+    return item("SM_MAT_SUNWIRE_VEIN", parts, view=(0.3, -0.8, 1.0))
 
 
 def _bar(name, L, wb, wt, h, cuts=(16, 4, 3)):
@@ -1414,7 +1498,7 @@ def _bar(name, L, wb, wt, h, cuts=(16, 4, 3)):
 
 def sunwire_ingot():
     """Sunwire Ingot: native copper smelted and cast in an open stone
-    mould -- drafted sides, a puckered, shrink-rippled open face, cuprite
+    mould -- drafted sides, a puckered, shrink-pitted open face, cuprite
     tarnish with bright handled edges."""
     _reset()
     L, h = 0.13, 0.02
@@ -1424,43 +1508,58 @@ def sunwire_ingot():
         u = 2 * v.co.x / L
         v.co.x *= 1.0 - 0.08 * ((v.co.z / h) + 0.5)
         if v.co.z > h * 0.49:
-            v.co.z -= 0.0018 * (1 - u * u) * (1 - (2 * v.co.y / 0.034) ** 2) - 0.0005 * MN.noise(v.co * 260)
-    return item("SM_MAT_SUNWIRE_INGOT", [part(o, "copper_ingot", bev=0.0022, seg=2, angle=40, smooth=35)])
+            v.co.z -= 0.0022 * (1 - u * u) * (1 - (2 * v.co.y / 0.034) ** 2) - 0.0007 * MN.noise(v.co * 260)
+    o.data.update()
+    P.bevel(o, 0.0022, 2, 40)
+    P.apply_all(o)
+    roughen(o, 0.0004, 300, seed=4, sub=1, mask=lambda c: 1.0 if c.z > h * 0.4 else 0.25)
+    return item("SM_MAT_SUNWIRE_INGOT", [part(o, "copper_ingot", smooth=35)])
 
 
 def magnet_ingot():
     """Magnet Ingot: bloomery iron from magnetite + charcoal, the bloom
     forge-welded and drawn into a bar -- hammer facets, blue-black scale,
-    slag stringers along the bar."""
+    slag stringers along the bar, the ends left ragged."""
     _reset()
-    o = _bar("bar", 0.16, 0.034, 0.036, 0.028, cuts=(10, 3, 2))
+    o = _bar("bar", 0.16, 0.034, 0.036, 0.028, cuts=(14, 4, 3))
     MN.seed_set(5)
+    rnd = random.Random(5)
     for v in o.data.vertices:
-        u = abs(2 * v.co.x / 0.16)
-        k = 1.0 - 0.18 * max(0.0, u - 0.7) / 0.3
+        u = 2 * v.co.x / 0.16
+        k = 1.0 - 0.22 * max(0.0, abs(u) - 0.65) / 0.35
         v.co.y *= k
         v.co.z *= k
-        v.co += Vector([MN.noise(v.co * 40 + Vector((i * 3.1, 0, 0))) for i in range(3)]) * 0.0014
-    return item("SM_MAT_MAGNET_INGOT", [part(o, "magnet_ingot", bev=0.0015, seg=1, angle=35, flat=True)])
+        v.co.z += 0.002 * (1 - u * u)                      # a slight set from the anvil
+        v.co += Vector([MN.noise(v.co * 22 + Vector((i * 3.1, 0, 0))) for i in range(3)]) * 0.0026
+    o.data.update()
+    for i in range(14):                                    # hammer blows: shallow flat-bottomed dents
+        x = rnd.uniform(-0.07, 0.07)
+        d = Vector((0.0, rnd.uniform(-0.6, 0.6), rnd.choice((1.0, 1.0, -1.0))))
+        for v in o.data.vertices:
+            if abs(v.co.x - x) < 0.011 and v.normal.dot(d.normalized()) > 0.6:
+                v.co -= v.normal * 0.0009 * (1 - abs(v.co.x - x) / 0.011)
+    o.data.update()
+    return item("SM_MAT_MAGNET_INGOT", [part(o, "magnet_ingot", bev=0.0012, seg=1, angle=35, flat=True)])
 
 
 def magnet_grain():
     """Magnet Grain: magnetite (Fe3O4) sand -- black, sub-metallic,
-    glittering -- in an open tawed-leather pouch."""
+    glittering -- in an open tawed-leather pouch with a cord drawstring."""
     return sack_open("SM_MAT_MAGNET_GRAIN", 0.085, 0.052, "tawed", "magnetite_sand", squash=0.85, rim=0.006,
-                     mound=0.014, lump=0.005, folds=6, seed=5)
+                     mound=0.014, lump=0.006, folds=6, seed=5, tie="cord")
 
 
 def flux_pebble():
     """Flux Pebble: trona (Na2CO3.NaHCO3.2H2O), a soda evaporite from the
-    alkaline basins -- a crusty white-grey pebble."""
+    alkaline basins -- a crusty white-grey pebble of fibrous crystal."""
     _reset()
     bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=4, radius=1.0)
     o = bpy.context.active_object
     o.scale = (0.029, 0.022, 0.016)
-    roughen(o, 0.0025, 30, seed=3, sub=0)
-    roughen(o, 0.0009, 120, seed=4, sub=0)
-    return item("SM_MAT_FLUX_PEBBLE", [part(o, "trona", smooth=60)], view=(0.35, -1.0, 0.7))
+    roughen(o, 0.0028, 30, seed=3, sub=0)
+    roughen(o, 0.0012, 140, seed=4, sub=0, octaves=2)
+    roughen(o, 0.0005, 420, seed=5, sub=0, octaves=1)
+    return item("SM_MAT_FLUX_PEBBLE", [part(o, "trona", smooth=50)], view=(0.35, -1.0, 0.7))
 
 
 def bitter_crystal():
@@ -1522,13 +1621,28 @@ def tar_glob():
 
 
 def resin_nodule():
-    """Resin Nodule: a hardened bead of terpenoid resin from a sap line
-    -- an amber drip run, honey-pale where thin."""
+    """Resin Nodule: a hardened tear of terpenoid resin from a sap line
+    -- an amber run with flow ripples, honey-pale where thin."""
     _reset()
-    o = blob("resin", [((0, 0, 0), 0.013, (1, 1, 0.9)), ((0.0, 0.002, 0.012), 0.0105, (1, 1, 1)),
-                       ((0.001, 0.003, 0.022), 0.0075, (1, 1, 1)), ((0.002, 0.004, 0.03), 0.0045, (1, 1, 1)),
-                       ((0.012, -0.004, -0.004), 0.007, (1, 1, 0.8))], 0.0011)
-    P.rotate(o, 'Y', 70)
+    L = 0.042
+    prof = [(0.0, 0.0)]
+    for i in range(1, 20):
+        z = L * i / 20
+        t = z / L
+        prof.append((z, 0.0125 * math.sin(math.pi * min(1.0, t ** 0.75)) ** 0.8 * (1 - 0.25 * t)
+                     * (1 + 0.04 * math.sin(t * 19))))
+    prof.append((L, 0.0))
+
+    def rf(a, t):
+        return 1.0 + 0.06 * math.sin(2 * t + a * 120) + 0.04 * math.sin(3 * t + 1.0)
+    o = lathe_m("resin", prof, 0, 32, 'Z', rfun=rf)
+    for v in o.data.vertices:
+        t = v.co.z / L
+        v.co.x += 0.007 * t * t
+        v.co.y *= 0.85
+    o.data.update()
+    roughen(o, 0.0003, 120, seed=3, sub=1, smooth_sub=True)
+    P.rotate(o, 'Y', 72)
     return item("SM_MAT_RESIN_NODULE", [part(o, "resin", smooth=60)], view=(0.3, -1.0, 0.7))
 
 
@@ -1547,14 +1661,15 @@ def wax_clump():
 
 def clay_binding():
     """Binding Clay: a kneaded lump of sticky clay weathered from basalt
-    -- grey-brown, damp sheen, finger presses."""
+    -- grey-brown, damp satin sheen, finger presses."""
     _reset()
     o = blob("clay", [((0, 0, 0), 0.055, (1.25, 1.0, 0.65)), ((0.04, 0.02, 0.01), 0.035, (1, 1, 0.8)),
                       ((-0.04, -0.015, 0.006), 0.038, (1, 1, 0.75))], 0.0035, floor=-0.03, slump=0.03)
-    for c, r, d in (((0.02, -0.01, 0.045), 0.02, 0.006), ((-0.03, 0.02, 0.04), 0.017, 0.005),
-                    ((0.05, 0.03, 0.02), 0.015, 0.004)):
+    for c, r, d in (((0.02, -0.01, 0.04), 0.022, 0.009), ((-0.03, 0.02, 0.036), 0.019, 0.008),
+                    ((0.05, 0.03, 0.02), 0.017, 0.007), ((-0.05, -0.03, 0.018), 0.016, 0.006)):
         dent(o, c, r, d)
-    roughen(o, 0.0008, 70, seed=2, sub=0)
+    roughen(o, 0.0018, 35, seed=2, sub=0)
+    roughen(o, 0.0005, 160, seed=3, sub=0, octaves=2)
     return item("SM_MAT_CLAY_BINDING", [part(o, "clay_wet", smooth=60)], view=(0.35, -1.0, 0.8))
 
 
@@ -1582,8 +1697,8 @@ def clear_grit():
 
 def charcoal_chunk():
     """Charcoal Chunk: Glassbark split and carbonised in a clamp kiln --
-    a wedge that kept its wood fibre, cracked across the grain, black
-    with a silvery graphitic sheen."""
+    a wedge that kept its wood fibre, cracked across the grain into
+    cubical checks, black with a silvery graphitic sheen."""
     _reset()
     rnd = random.Random(3)
     pts = []
@@ -1594,10 +1709,17 @@ def charcoal_chunk():
             pts.append(Vector((x + rnd.uniform(-0.004, 0.004), math.sin(a) * r, math.cos(a) * r - 0.035)))
     o = hull("charcoal", pts, dissolve=2.0)
     roughen(o, 0.002, 35, seed=4, sub=2)
-    for x in (-0.035, 0.004, 0.04):
-        cut = P.profile_extrude("check", [(x - 0.003, 0.03), (x + 0.003, 0.03), (x + 0.0004, 0.012), (x - 0.0004, 0.012)],
-                                0.1)
+    x = -0.05
+    while x < 0.05:
+        w = rnd.uniform(0.0015, 0.0035)
+        dep = rnd.uniform(0.006, 0.016)
+        sk = rnd.uniform(-0.004, 0.004)
+        cut = P.profile_extrude("check", [(x - w + sk, 0.03), (x + w + sk, 0.03), (x + 0.0003, 0.023 - dep),
+                                          (x - 0.0003, 0.023 - dep)], 0.13)
+        cut.rotation_euler = (0.0, 0.0, rnd.uniform(-0.12, 0.12))
+        P.apply_all(cut)
         P.boolean_cut(o, cut)
+        x += rnd.uniform(0.018, 0.03)
     return item("SM_MAT_CHARCOAL_CHUNK", [part(o, "charcoal", smooth=35)])
 
 
@@ -1609,25 +1731,25 @@ def wood_ash():
 
 def lime_powder():
     """Lime Powder: quicklime (CaO) burnt from vent travertine -- chalk
-    white, dead matte, kept dry in a rawhide parfleche."""
-    return sack_open("SM_MAT_LIME_POWDER", 0.14, 0.08, "rawhide_bag", "lime", squash=0.75, rim=0.006, lump=0.004,
-                     folds=5, seed=7)
+    white, dead matte, kept dry in a stiff rawhide bag."""
+    return sack_open("SM_MAT_LIME_POWDER", 0.14, 0.08, "rawhide_bag", "lime", squash=0.75, rim=0.006, lump=0.011,
+                     folds=7, seed=7, tie="cord")
 
 
 def mortar_paste():
     """Mortar Paste: lime + clay + basalt grit worked to a paste in a
-    turned Glassbark bowl, trowel-ridged."""
+    turned Slagroot bowl, trowel-ridged."""
     _reset()
     prof = _spline([(0.0, 0.05), (0.004, 0.09), (0.025, 0.118), (0.055, 0.13), (0.062, 0.128)], 3)
     prof = [(0.0, 0.0)] + prof + [(0.06, 0.12), (0.035, 0.105), (0.035, 0.0)]
-    bowl = part(lathe_m("bowl", prof, 0, 56, 'Z'), "glassbark_bowl", smooth=50)
+    bowl = part(lathe_m("bowl", prof, 0, 56, 'Z'), "slagroot", smooth=50)
     paste = lathe_m("paste", [(0.034, 0.0), (0.034, 0.108), (0.05, 0.11), (0.066, 0.08), (0.076, 0.03),
                               (0.078, 0.0)], 0, 48, 'Z')
-    MN.seed_set(5)
     roughen(paste, 0.003, 30, seed=5, sub=2)
     for v in paste.data.vertices:
         if v.co.z > 0.052:
             v.co.z += 0.0022 * math.sin(v.co.x * 160 + 0.6 * v.co.y * 160)
+    paste.data.update()
     return item("SM_MAT_MORTAR_PASTE", [bowl, part(paste, "mortar", smooth=55)], view=(0.3, -1.0, 0.9))
 
 
@@ -1688,14 +1810,14 @@ def ceramic_crucible():
     prof = [(0.0, 0.0), (0.0, 0.026), (0.006, 0.033), (0.03, 0.042), (h - 0.004, 0.052), (h, 0.051),
             (h, 0.046), (0.03, 0.035), (0.016, 0.024), (0.016, 0.0)]
     o = lathe_m("crucible", prof, 0, 48, 'Z', rfun=rf)
-    slag = lathe_m("slag", [(0.015, 0.0), (0.015, 0.026), (0.021, 0.024), (0.025, 0.012), (0.026, 0.0)], 0, 32, 'Z')
+    slag = lathe_m("slag", [(0.015, 0.0), (0.015, 0.026), (0.022, 0.024), (0.027, 0.012), (0.028, 0.0)], 0, 32, 'Z')
     roughen(slag, 0.0008, 90, seed=3, sub=1)
     parts = [part(o, "pipe", smooth=50), part(slag, "impact_glass", smooth=60)]
     C = _centre(parts)
     body = _ceramic("Crucible", body=(0.78, 0.76, 0.72), dark=(0.62, 0.6, 0.56), rough=0.86, speck=0.06,
-                    soot=(0.0 - C.z, 0.06 - C.z))
+                    soot=(0.0 - C.z, 0.085 - C.z))
     _mat_slot(parts[0], 0, body)
-    return item("SM_MAT_CERAMIC_CRUCIBLE", parts, view=(0.35, -1.0, 0.8))
+    return item("SM_MAT_CERAMIC_CRUCIBLE", parts, view=(0.3, -0.8, 1.0))
 
 
 def _jar(name, outer_keys, rim, inner, fill_z, vessel, content, view=(0.35, -1.0, 0.75), extra=None, segs=48,
@@ -1783,11 +1905,11 @@ def glass_sheet():
     on, seed bubbles."""
     _reset()
     o = P.box("sheet", (0, 0, 0), (0.3, 0.24, 0.005))
-    P.bevel(o, 0.0022, 3, 40)
+    P.bevel(o, 0.0022, 2, 40)
     P.apply_all(o)
     m = o.modifiers.new("sub", 'SUBSURF')
     m.subdivision_type = 'SIMPLE'
-    m.levels = 3
+    m.levels = 2
     P.apply_all(o)
     MN.seed_set(4)
     for v in o.data.vertices:
@@ -1809,21 +1931,30 @@ def glass_tempered():
 
 def glass_shard():
     """Glass Shard: a broken piece of sheet -- uniform thickness, curved
-    conchoidal break edges, sharp corners."""
+    conchoidal break edges, sharp corners, iron-green edges."""
     _reset()
     rnd = random.Random(3)
-    out = [(-0.05, -0.012), (-0.012, -0.03), (0.02, -0.024), (0.048, 0.006), (0.006, 0.026), (-0.03, 0.02)]
-    pts = []
-    for (x0, z0), (x1, z1) in zip(out, out[1:] + out[:1]):
-        for k in range(5):
-            t = k / 5
-            bow = 0.004 * math.sin(math.pi * t) * rnd.uniform(-1, 1)
-            nx, nz = -(z1 - z0), (x1 - x0)
-            ln = math.hypot(nx, nz) or 1.0
-            pts.append((x0 + (x1 - x0) * t + nx / ln * bow, z0 + (z1 - z0) * t + nz / ln * bow))
-    o = P.profile_slab("shard", pts, lambda x, z: 0.005, cuts=2)
-    P.rotate(o, 'X', 90)
-    return item("SM_MAT_GLASS_SHARD", [part(o, "cglass", smooth=30)], view=VTOP)
+    corners = [(-0.052, -0.008), (-0.006, -0.03), (0.046, -0.016), (0.018, 0.024), (-0.028, 0.02)]
+    out = []
+    for (x0, y0), (x1, y1) in zip(corners, corners[1:] + corners[:1]):
+        bow = rnd.uniform(-0.12, 0.12)
+        nx, ny = -(y1 - y0), (x1 - x0)
+        for k in range(6):
+            t = k / 6
+            b = bow * math.sin(math.pi * t)
+            out.append((x0 + (x1 - x0) * t + nx * b, y0 + (y1 - y0) * t + ny * b))
+    bm = bmesh.new()
+    f = bm.faces.new([bm.verts.new((x, y, 0.0)) for x, y in out])
+    if f.normal.z < 0:
+        f.normal_flip()
+    ex = bmesh.ops.extrude_face_region(bm, geom=[f])
+    bmesh.ops.translate(bm, verts=[v for v in ex["geom"] if isinstance(v, bmesh.types.BMVert)], vec=(0, 0, 0.005))
+    bmesh.ops.triangulate(bm, faces=bm.faces[:], quad_method='BEAUTY', ngon_method='BEAUTY')
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    o = P.mesh_object("shard", bm)
+    for p in o.data.polygons:
+        p.material_index = 0 if abs(p.normal.z) > 0.9 else 1
+    return item("SM_MAT_GLASS_SHARD", [part(o, ["cglass", "cglass_break"], smooth=30)], view=VTOP)
 
 
 def glass_bottle():
@@ -1890,16 +2021,18 @@ def leather_sheet():
         x = (u - 0.5) * 0.56
         y = (v - 0.5) * 0.42
         if v > 0.5:
-            y *= 1.0 + 0.1 * MN.noise(Vector((u * 5.0, 1.3, 0.0))) * (v - 0.5) * 2
-        k = max(0.0, (u - 0.62) / 0.38) * max(0.0, (v - 0.55) / 0.45)
-        z = 0.06 * k * k + 0.003 * MN.noise(Vector((u * 4, v * 4, 2.0)))
+            y *= 1.0 + 0.16 * MN.noise(Vector((u * 6.0, 1.3, 0.0))) * (v - 0.5) * 2
+        k = max(0.0, (u - 0.6) / 0.4) * max(0.0, (v - 0.5) / 0.5)
+        z = 0.07 * k * k + 0.008 * MN.noise(Vector((u * 2.5, v * 2.5, 2.0))) + 0.0025 * MN.noise(
+            Vector((u * 9, v * 9, 4.0)))
         return (x, y, z)
-    o, bm = grid_sheet("leather", 30, 24, fn)
+    o, bm = grid_sheet("leather", 36, 28, fn)
     bm.free()
     _orient(o, lambda c: (0.0, 0.0, 1.0))
     slots(o, ["tawed_grain", "tawed_flesh"])
-    solidify(o, 0.0025)
-    return item("SM_MAT_LEATHER_SHEET", [part(o, ["tawed_grain", "tawed_flesh"], smooth=50)], view=VTOP, res=2048)
+    solidify(o, 0.0032)
+    return item("SM_MAT_LEATHER_SHEET", [part(o, ["tawed_grain", "tawed_flesh"], smooth=50)], view=(0.3, -0.8, 0.8),
+                res=2048)
 
 
 def sinew_strand():
@@ -1909,19 +2042,22 @@ def sinew_strand():
     _reset()
     rnd = random.Random(8)
     parts = []
-    for k in range(10):
-        y, z = rnd.gauss(0, 0.0045), rnd.gauss(0, 0.003)
-        ln = rnd.uniform(0.22, 0.27)
-        pts = [(-ln / 2 + ln * i / 10, y + 0.004 * math.sin(i * 0.8 + k) * (abs(i - 5) / 5) ** 1.5,
-                z + 0.003 * math.cos(i * 1.1 + k)) for i in range(11)]
-        t = P.tube_path("fibre", pts, 0.002, 8, [0.0022 * (1 - 0.5 * abs(i - 5) / 5 * rnd.random()) for i in range(11)])
-        c = Vector((0, y, z))
+    for k in range(12):
+        y, z = rnd.gauss(0, 0.004), rnd.gauss(0, 0.0018)
+        ln = rnd.uniform(0.22, 0.28)
+        w = rnd.uniform(0.0016, 0.0024)
+        pts = [(-ln / 2 + ln * i / 10, y + 0.005 * math.sin(i * 0.8 + k) * (abs(i - 5) / 5) ** 1.5,
+                z + 0.003 * math.cos(i * 1.1 + k) * (abs(i - 5) / 5)) for i in range(11)]
+        t = P.tube_path("fibre", pts, w, 8, [w * (1 - 0.45 * (abs(i - 5) / 5) ** 2) for i in range(11)])
         for v in t.data.vertices:
-            v.co.z = c.z + (v.co.z - c.z) * 0.45
+            v.co.z = z + (v.co.z - z) * 0.3
+        t.data.update()
         parts.append(part(t, "sinew_strand", smooth=60))
-    for x in (-0.006, 0.0, 0.006):
-        parts.append(part(P.torus("wrap", (x, 0, 0), 0.0105, 0.0013, 'X', 24, 6), "sinew_strand", smooth=60))
-    return item("SM_MAT_SINEW_STRAND", parts, view=(0.3, -1.0, 0.6))
+    for x in (-0.006, -0.002, 0.002, 0.006):
+        tt = P.torus("wrap", (x, 0, 0), 0.0098, 0.0011, 'X', 24, 6)
+        tt.scale = (1.0, 1.0, 0.55)
+        parts.append(part(tt, "sinew_strand", smooth=60))
+    return item("SM_MAT_SINEW_STRAND", parts, view=(0.3, -1.0, 0.7))
 
 
 def fiber_bundle():
@@ -1930,28 +2066,39 @@ def fiber_bundle():
     splaying; straw-tan satin with sparse phytolith glints."""
     _reset()
     rnd = random.Random(5)
-    pts, radii = [], []
+    spine = []
     for i in range(14):
-        x = -0.2 + 0.38 * i / 13
-        pts.append((x, -0.012, 0.0))
+        spine.append(Vector((-0.2 + 0.38 * i / 13, -0.012, 0.0)))
     for k in range(1, 8):
         a = -math.pi / 2 + math.pi * k / 8
-        pts.append((0.18 + 0.012 * math.cos(a), 0.012 * math.sin(a), 0.0))
+        spine.append(Vector((0.18 + 0.012 * math.cos(a), 0.012 * math.sin(a), 0.0)))
     for i in range(14):
-        x = 0.18 - 0.38 * i / 13
-        pts.append((x, 0.012, 0.0))
-    radii = [0.0105 * (0.7 if j in (0, len(pts) - 1) else 1.0) for j in range(len(pts))]
-    hank = P.tube_path("hank", pts, 0.0105, 12, radii)
-    for v in hank.data.vertices:
-        v.co.z *= 0.7
-    parts = [part(hank, "bast", smooth=60)]
-    for k in range(18):
+        spine.append(Vector((0.18 - 0.38 * i / 13, 0.012, 0.0)))
+    core = P.tube_path("core", [tuple(p) for p in spine], 0.0085, 10)
+    for v in core.data.vertices:
+        v.co.z *= 0.6
+    core.data.update()
+    parts = [part(core, "bast", smooth=60)]
+    for s in range(22):                       # surface strands, each wandering through the hank
+        a = TAU * s / 22 + rnd.uniform(-0.1, 0.1)
+        ph = rnd.uniform(0, TAU)
+        path = []
+        for j, p in enumerate(spine):
+            nxt = spine[min(j + 1, len(spine) - 1)] - spine[max(j - 1, 0)]
+            side = Vector((-nxt.y, nxt.x, 0.0)).normalized()
+            aa = a + 0.35 * math.sin(j * 0.45 + ph)
+            q = p + side * math.cos(aa) * 0.0086 + Vector((0, 0, math.sin(aa) * 0.0058))
+            path.append(tuple(q))
+        cut = rnd.randint(0, 2)
+        parts.append(part(P.tube_path("strand", path[cut:len(path) - rnd.randint(0, 2)], 0.0016, 4), "bast",
+                          smooth=60))
+    for k in range(20):
         y0 = rnd.choice((-0.012, 0.012)) + rnd.gauss(0, 0.004)
         z0 = rnd.gauss(0, 0.003)
         sp = Vector((rnd.gauss(0, 0.012), rnd.gauss(0, 0.012), rnd.gauss(0, 0.004)))
         fp = [(-0.19, y0, z0), (-0.23, y0 + sp.y * 0.5, z0 + sp.z * 0.5), (-0.27 - rnd.uniform(0, 0.02), y0 + sp.y,
                                                                         z0 + sp.z - 0.004)]
-        parts.append(part(P.tube_path("tail", fp, 0.0008, 5, [0.0009, 0.0007, 0.0004]), "bast", smooth=60))
+        parts.append(part(P.tube_path("tail", fp, 0.0008, 5, [0.0011, 0.0008, 0.0004]), "bast", smooth=60))
     for x in (0.115, 0.122, 0.129):
         t = P.torus("tie", (x, 0, 0), 0.025, 0.0016, 'X', 32, 6)
         t.scale = (1.0, 1.0, 0.42)
@@ -1964,23 +2111,22 @@ def binding_rope():
     its own tail, the end hanging free."""
     _reset()
     d, R, turns, n = 0.011, 0.11, 6, 40
+    rnd = random.Random(2)
     pts = []
     for i in range(turns * n + 1):
         t = TAU * i / n
         k = i / n
-        rr = R + 0.006 * math.sin(k * 2.1) + 0.004 * math.sin(t * 2 + k)
-        pts.append((math.cos(t) * rr, math.sin(t) * rr, d * 0.5 + d * 0.62 * k + 0.002 * math.sin(t * 3 + k)))
+        rr = R + 0.01 * math.sin(k * 2.1 + 0.4) + 0.004 * math.sin(t * 2 + k)
+        pts.append((math.cos(t) * rr, math.sin(t) * rr, d * 0.5 + 0.009 * (0.5 + 0.5 * math.sin(k * 3.3))
+                    + 0.0015 * math.sin(t * 3 + k)))
     last = Vector(pts[-1])
     for j in range(1, 7):
         pts.append((last.x + 0.03 * j, last.y - 0.012 * j, max(d * 0.5, last.z - 0.012 * j)))
     parts = [part(P.tube_path("coil", pts, d / 2, 10), "rope", smooth=60)]
-    zc = d * 0.5 + d * 0.62 * turns / 2
-    for a in (0.0, math.pi):
-        for off in (-0.012, 0.0, 0.012):
-            c = (math.cos(a) * R, off, zc) if a == 0.0 else (math.cos(a) * R, off, zc)
-            t = P.torus("wrap", c, 0.026, d * 0.45, 'Y', 32, 8)
-            t.scale = (0.75, 1.0, 1.0)
-            parts.append(part(t, "rope", smooth=60))
+    for off in (-0.012, -0.006, 0.0, 0.006, 0.012):
+        t = P.torus("wrap", (-R, off, 0.0115), 0.0205, d * 0.42, 'Y', 32, 8)
+        t.scale = (0.85, 1.0, 0.8)
+        parts.append(part(t, "rope", smooth=60))
     return item("SM_MAT_BINDING_ROPE", parts, view=(0.3, -0.9, 0.9))
 
 
@@ -2095,24 +2241,31 @@ def polymer_sheet():
 
 
 def polymer_flakes():
-    """Polymer Flakes: shredded wreck plastics, a heap of mixed colours."""
+    """Polymer Flakes: shredded wreck plastics, a heap of mixed colours
+    (mostly greys and whites, a few coloured housings)."""
     _reset()
     rnd = random.Random(7)
-    kinds = ["plastic_white", "plastic_black", "plastic_blue", "plastic_red", "plastic_green", "plastic_white",
-             "plastic_black"]
+    kinds = ["plastic_white", "plastic_black", "plastic_white", "plastic_black", "plastic_blue", "plastic_white",
+             "plastic_black", "plastic_red", "plastic_green", "plastic_black"]
     parts = []
-    for i in range(48):
-        s = rnd.uniform(0.008, 0.02)
+    flakes = []
+    for i in range(60):
+        r = 0.065 * math.sqrt(rnd.random())
+        flakes.append((r, rnd.random() * TAU))
+    flakes.sort(key=lambda f: -f[0])
+    for r, a in flakes:
+        s = rnd.uniform(0.008, 0.018)
         n = rnd.randint(5, 7)
         out = []
         for k in range(n):
-            a = TAU * k / n + rnd.uniform(-0.3, 0.3)
+            aa = TAU * k / n + rnd.uniform(-0.3, 0.3)
             rr = s * rnd.uniform(0.5, 1.0)
-            out.append((math.cos(a) * rr, math.sin(a) * rr))
+            out.append((math.cos(aa) * rr, math.sin(aa) * rr))
         f = P.profile_slab("flake", out, lambda x, z: 0.0012, cuts=0)
-        f.rotation_euler = (rnd.uniform(-0.8, 0.8), rnd.uniform(-0.8, 0.8), rnd.uniform(0, TAU))
-        a, d = rnd.random() * TAU, 0.07 * math.sqrt(rnd.random())
-        f.location = (math.cos(a) * d, math.sin(a) * d, 0.035 * (1 - (d / 0.075) ** 2) * rnd.uniform(0.3, 1.0))
+        P.rotate(f, 'X', 90)
+        top = 0.03 * max(0.0, 1.0 - (r / 0.07) ** 1.5)
+        f.rotation_euler = (rnd.uniform(-0.35, 0.35), rnd.uniform(-0.35, 0.35), rnd.uniform(0, TAU))
+        f.location = (math.cos(a) * r, math.sin(a) * r, top * rnd.uniform(0.7, 1.0))
         parts.append(part(f, rnd.choice(kinds), flat=True))
     return item("SM_MAT_POLYMER_FLAKES", parts)
 
@@ -2190,8 +2343,8 @@ def scrap_metal():
 def voidfilament():
     """Voidfilament Strand: Remnant micro-conductor -- 'light-drinking',
     an almost perfectly absorbing black strand (the real analogue is a
-    carbon-nanotube forest) wound on a stone-metal bobbin finished to
-    impossible tolerances."""
+    carbon-nanotube forest) close-wound on a stone-metal bobbin finished
+    to impossible tolerances."""
     _reset()
     prof = [(-0.019, 0.004), (-0.019, 0.022), (-0.0155, 0.022), (-0.0155, 0.009), (0.0155, 0.009), (0.0155, 0.022),
             (0.019, 0.022), (0.019, 0.004)]
@@ -2200,18 +2353,20 @@ def voidfilament():
         parts.append(part(lathe_m("inlay", [(x - 0.0004, 0.02205), (x + 0.0004, 0.02205), (x + 0.0004, 0.0215),
                                             (x - 0.0004, 0.0215)], 0, 48, 'X', closed=True), "alloy", smooth=30))
     pts = []
-    turns = 11
-    for i in range(turns * 24 + 1):
-        t = TAU * i / 24
-        x = -0.0145 + 0.029 * i / (turns * 24)
-        pts.append((x, math.cos(t) * 0.0102, math.sin(t) * 0.0102))
+    turns, rw = 17, 0.00085
+    for layer, (r0, sgn) in enumerate(((0.0099, 1), (0.0114, -1))):
+        for i in range(turns * 20 + 1):
+            t = TAU * i / 20
+            q = i / (turns * 20)
+            x = (-0.0145 + 0.029 * q) * sgn
+            pts.append((x, math.cos(t) * r0, math.sin(t) * r0))
     last = Vector(pts[-1])
     a0 = math.atan2(last.z, last.y)
-    for j in range(1, 16):
-        a = a0 + 0.12 * j
-        pts.append((last.x + 0.004 * j, math.cos(a) * (0.0102 + 0.0035 * j), math.sin(a) * (0.0102 + 0.002 * j)
-                    - 0.0012 * j))
-    parts.append(part(P.tube_path("strand", pts, 0.0008, 6), "voidfilament", smooth=60))
+    for j in range(1, 16):                    # the free end lifts off the winding and trails away
+        a = a0 + 0.1 * min(j, 5)
+        rr = 0.0114 + 0.003 * j
+        pts.append((last.x + 0.0004 * j, math.cos(a) * rr, math.sin(a) * rr - 0.0016 * max(0, j - 5)))
+    parts.append(part(P.tube_path("strand", pts, rw, 6), "voidfilament", smooth=60))
     return item("SM_MAT_VOIDFILAMENT_STRAND", parts, view=(0.35, -1.0, 0.5))
 
 

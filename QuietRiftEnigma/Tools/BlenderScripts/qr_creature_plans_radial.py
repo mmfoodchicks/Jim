@@ -309,6 +309,21 @@ def body(K, res, max_tris=None):
     return _ScaledBody(res)
 
 
+def _carrier(B, name, body_bone="pelvis", eps=1e-4):
+    """A still child of the body bone that carries its animated
+    accessory bones (legs, fins). The core skin solve blends a body
+    bone's distal vertices up to 50/50 with its nearest child bone; with
+    the accessories parented here, that child is this bone (same capsule,
+    radius a hair smaller: never primary, always the nearest child), so
+    the disc no longer crumples when a leg or fin moves. Never keyed, so
+    it follows the body bone exactly. Add it before the accessories."""
+    for b in B.bones:
+        if b[0] == body_bone:
+            B.bone(name, b[1], b[2], body_bone, b[4] - eps, b[5] - eps)
+            return name
+    raise KeyError(body_bone)
+
+
 # ─── materials (built per build; R / P helpers, no core changes) ─────
 
 def _lin(c):
@@ -446,6 +461,42 @@ def _sinter_mat(K, key, tint=(0.8, 0.77, 0.68)):
                     laminae=0.003, sparkle_m=0.002, variation=0.22)
 
 
+def _mud_stain(K, m, rgb, z0, z1, scale):
+    """Dried-mud staining low on a body (rest-pose object Z: the bake is
+    made in rest pose): fully mud at z0, clean by z1, the line broken by
+    noise, plus splash patches higher up. Mud is matte, so it also kills
+    the clear coat and roughens the surface where it lies."""
+    R = K.R
+    nt = m.node_tree
+    b = R._principled(m)
+    tc = nt.nodes.new("ShaderNodeTexCoord")
+    sep = nt.nodes.new("ShaderNodeSeparateXYZ")
+    nt.links.new(tc.outputs["Object"], sep.inputs["Vector"])
+    n = R._noise(nt, tc, scale, 5.0, 0.6)
+    zj = R._math(nt, 'ADD', sep.outputs["Z"], R._math(nt, 'MULTIPLY', R._math(nt, 'SUBTRACT', n.outputs["Fac"], 0.5),
+                                                     (z1 - z0) * 0.9))
+    mr = R._node(nt, "ShaderNodeMapRange")
+    mr.inputs["From Min"].default_value = z0
+    mr.inputs["From Max"].default_value = z1
+    mr.inputs["To Min"].default_value = 1.0
+    mr.inputs["To Max"].default_value = 0.0
+    nt.links.new(zj, mr.inputs["Value"])
+    low = R._math(nt, 'POWER', mr.outputs["Result"], 1.4)
+    n2 = R._noise(nt, tc, scale * 2.6, 4.0, 0.55)
+    sm = R._node(nt, "ShaderNodeMapRange")
+    sm.inputs["From Min"].default_value = 0.6
+    sm.inputs["From Max"].default_value = 0.68
+    nt.links.new(n2.outputs["Fac"], sm.inputs["Value"])
+    fac = R._math(nt, 'MULTIPLY', R._math(nt, 'MAXIMUM', low, R._math(nt, 'MULTIPLY', sm.outputs["Result"], 0.85)),
+                  0.92)
+    nt.links.new(R._mix_rgb(nt, fac, R._color_socket(nt, b), _lin(rgb)), b.inputs["Base Color"])
+    nt.links.new(R._mix_f(nt, fac, R._rough_socket(nt, b), 0.92), b.inputs["Roughness"])
+    cw = b.inputs["Coat Weight"]
+    src = cw.links[0].from_socket if cw.is_linked else cw.default_value
+    nt.links.new(R._mix_f(nt, fac, src, 0.0), cw)
+    return m
+
+
 def _matte(K, key, rgb, rough=0.6, coat=None):
     R = K.R
     m, nt, b, tc = R._new("Matte_" + key)
@@ -523,6 +574,7 @@ def plan_pebble_skitter(sid, p, f, mats, K):
     B.ellipsoid((0, 0, bz), (rd, rd * 0.97, tz))
     B.ellipsoid((0, 0, bz - tz * 0.4), (rd * 0.78, rd * 0.76, tz * 0.8))      # pale underflesh
     B.bone("pelvis", (-0.01 * s, 0, bz), (0.01 * s, 0, bz), "root", rd * 1.15)
+    legroot = _carrier(B, "leg_ring")
 
     # the cue: frosted opal-ceramic shield that passes for a pebble
     peb = _pebble_mat(K, sid, (0.37, 0.36, 0.345))
@@ -552,7 +604,7 @@ def plan_pebble_skitter(sid, p, f, mats, K):
         ankle = u * 0.088 * s + Z * 0.017 * s
         toe = u * 0.0915 * s
         names = [f"leg_{i:02d}_a", f"leg_{i:02d}_b", f"leg_{i:02d}_c"]
-        B.bone(names[0], hip, knee, "pelvis", 0.0)
+        B.bone(names[0], hip, knee, legroot, 0.0)
         B.bone(names[1], knee, ankle, names[0], 0.0)
         B.bone(names[2], ankle, toe, names[1], 0.0)
         bow = (knee - hip).length * 0.07
@@ -682,6 +734,7 @@ def plan_basin_treader(sid, p, f, mats, K):
             zt = bz + 0.06 * s + 0.24 * s * math.sqrt(max(0.0, 1 - (r_ / 0.82) ** 2)) if r_ < 0.82 else bz + 0.08 * s
             B.ellipsoid(u * r_ * s + Z * (zt - 0.035 * s), tuple(v * s for v in sz), quat=Quaternion(Z, a))
     B.bone("pelvis", (-0.25 * s, 0, bz), (0.25 * s, 0, bz), "root", 1.08 * s)
+    legroot = _carrier(B, "leg_ring")
 
     cer = K.R.ceramic_plate("Piston_" + sid, (0.33, 0.34, 0.36), grime=(0.12, 0.12, 0.11), rough=0.52)
     seal = K.R.wet_interior("Seal_" + sid, (0.17, 0.155, 0.145))
@@ -702,7 +755,7 @@ def plan_basin_treader(sid, p, f, mats, K):
         B.ellipsoid(socket + Z * 0.03 * s, (0.15 * s, 0.15 * s, 0.11 * s))     # fleshy hip socket (pelvis skin)
         jb, jc = at(0.36 * s), at(0.14 * s)
         names = [f"leg_{i:02d}_a", f"leg_{i:02d}_b", f"leg_{i:02d}_c"]
-        B.bone(names[0], hip, jb, "pelvis", 0.0)
+        B.bone(names[0], hip, jb, legroot, 0.0)
         B.bone(names[1], jb, jc, names[0], 0.0)
         B.bone(names[2], jc, foot, names[1], 0.0)
         # nested sleeves (outer -> inner), each with a chipped collar rim
@@ -838,6 +891,7 @@ def plan_latchfin_mite(sid, p, f, mats, K):
     for sd in (1, -1):                                                                  # paired dorsal swellings
         B.ellipsoid((-0.0012 * s, sd * b_ * 0.38, bz + 0.0009 * s), (a_ * 0.45, b_ * 0.3, 0.0006 * s))
     B.bone("pelvis", (-0.002 * s, 0, bz), (0.002 * s, 0, bz), "root", 0.0062 * s)
+    finroot = _carrier(B, "fin_ring")
     fin = _fin_mat(K, sid, (0.24, 0.16, 0.095), (0.82, 0.68, 0.46), r0=0.0056 * s, r1=0.0074 * s)
     for sd in (1, -1):     # paired sensory palps at the capitulum
         B.part(_path(K, [Vector((a_ * 0.95, sd * 0.0006 * s, bz - 0.0001 * s)),
@@ -865,7 +919,7 @@ def plan_latchfin_mite(sid, p, f, mats, K):
         o.data.transform(Matrix.Translation(rim))
         tip = rim + (Matrix.Rotation(heading, 3, 'Z') @ Matrix.Rotation(droop, 3, 'Y') @ X) * Rx
         name = f"fin_{i:02d}"
-        B.bone(name, rim, tip, "pelvis", 0.0)
+        B.bone(name, rim, tip, finroot, 0.0)
         B.part(o, name)
         fins.append(dict(name=name, n=nrm, t=Z.cross(nrm).normalized(), th=th))
     info = dict(body_z=bz, rz=0.0016 * s, ry=b_, legs=[], fins=fins, pivot=Vector((-0.002 * s, 0, bz)),
@@ -1665,6 +1719,9 @@ def plan_shellmaw(sid, p, f, mats, K):
     # the DESIGN shell black, a thin worn silica sheen
     shell_m = _rock_mat(K, "Shell" + sid, (0.075, 0.07, 0.064), scale=1.1)
     K.R.glaze(shell_m, (0.2, 0.32))
+    # canon: "mud and mineral encrustation are key to the visual read" --
+    # the lower flanks are caked in dried basin mud, splashed higher up
+    _mud_stain(K, shell_m, (0.27, 0.21, 0.15), zr, zr + (apex - zr) * 0.8, 1.4 / s)
 
     shell = grid(rhos, phis, lambda rc, pc: not (abs(wrap(pc)) < PH0 and rc > RH0), True, "shell")
     lid_r = [RH0 + 0.012 + (1.0 - RH0 - 0.012) * i / 9 for i in range(10)]
@@ -1704,44 +1761,69 @@ def plan_shellmaw(sid, p, f, mats, K):
         d = (-rv.normalized() * 0.55 + mn * 0.8).normalized()
         B.part(K.shard(base, d, 0.07 * s * rnd.uniform(0.8, 1.2), 0.018 * s, mats["ivory"], sides=6, flat=0.8),
                "head")
-    # encrustation: dried mud crusts and botryoidal opal sinter
+    # encrustation: dried mud cakes splashed up the flanks and botryoidal
+    # opal-sinter crusts on the crown. Each piece is an ellipsoid sunk
+    # part-way into the shell, so its edges bed in (no lifted sticker rims)
+    # and only the lumpy top shows; nothing straddles the trapdoor seam.
     mud = _mud_mat(K, sid, (0.3, 0.24, 0.17))
-    sinter = _sinter_mat(K, sid, (0.74, 0.7, 0.62))
+    sinter = _sinter_mat(K, sid, (0.6, 0.57, 0.5))
     nenc = int(f.get("encrust", 14)) if f.get("encrust", 14) is not True else 14
-    for k in range(nenc):
-        rho = rnd.uniform(0.15, 0.92)
+    rmean = 0.5 * (Rx + Ry)
+
+    def seam_clear(rho, phi, ext):
+        ext += 0.05 * s
+        r_m = max(rho, 0.05) * rmean
+        along_seam = rho * Rx > RH0 * Rx - ext and abs(abs(phi) - PH0) * r_m < ext
+        across_hinge = abs(phi) * r_m < PH0 * r_m + ext and abs(rho - RH0) * Rx < ext
+        return not (along_seam or across_hinge)
+
+    def place(o, c, nn, yaw):
+        o.data.transform(Matrix.Rotation(yaw, 4, 'Z'))
+        o.data.transform(Z.rotation_difference(nn).to_matrix().to_4x4())
+        o.data.transform(Matrix.Translation(c))
+        return o
+
+    total, k, tries = nenc + 7, 0, 0
+    while k < total and tries < 400:
+        tries += 1
+        mud_site = k % 3 != 2                     # two mud cakes per sinter crust
+        rho = rnd.uniform(0.45, 0.95) if mud_site else rnd.uniform(0.08, 0.68)
         phi = rnd.uniform(-math.pi, math.pi)
+        sz = rnd.uniform(0.15, 0.32) * s if mud_site else rnd.uniform(0.11, 0.2) * s
+        if not seam_clear(rho, phi, sz):
+            continue
         c = shell_pt(rho, phi)
         nn = shell_n(rho, phi)
-        on_lid = abs(phi) < PH0 - 0.03 and rho > RH0 + 0.03
-        bone_ = "jaw" if on_lid else "pelvis"
-        if abs(abs(phi) - PH0) < 0.08 and rho > RH0 - 0.04:
-            continue                     # keep the trapdoor seam free
-        if k % 2 == 0:
-            sz = rnd.uniform(0.18, 0.34) * s
-            o = _lump_sphere(K, (0, 0, 0), (sz, sz * 0.75, sz * 0.09), mud, seed=k + 5, amp=0.45, freq=2.2, seg=18,
-                             rings=8, flat_bottom=0.9, name="mudcrust")
-            o.data.transform(Matrix.Rotation(rnd.uniform(0, 6.28), 4, 'Z'))
-            o.data.transform(Z.rotation_difference(nn).to_matrix().to_4x4())
-            o.data.transform(Matrix.Translation(c + nn * 0.004 * s))
-            B.part(o, bone_)
+        bone_ = "jaw" if (abs(phi) < PH0 and rho > RH0) else "pelvis"
+        yaw = rnd.uniform(0, 2 * math.pi)
+        if mud_site:
+            o = _lump_sphere(K, (0, 0, 0), (sz, sz * rnd.uniform(0.55, 0.85), sz * 0.2), mud, seed=k + 5, amp=0.5,
+                             freq=2.6, seg=16, rings=8, name="mudcrust")
+            B.part(place(o, c - nn * sz * 0.07, nn, yaw), bone_)
         else:
-            for j in range(rnd.randint(4, 7)):
-                sz = rnd.uniform(0.025, 0.07) * s
-                o2 = Vector((rnd.uniform(-1, 1), rnd.uniform(-1, 1), 0)) * 0.09 * s
-                cc = shell_pt(rho + o2.x / Rx, phi + o2.y / max(rho * Ry, 0.1))
-                B.part(_lump_sphere(K, cc + nn * sz * 0.3, (sz, sz, sz * 0.75), sinter, seed=k * 10 + j, amp=0.12,
-                                    seg=10, rings=6, name="sinter"), bone_)
+            o = _lump_sphere(K, (0, 0, 0), (sz, sz * 0.8, sz * 0.22), sinter, seed=k + 31, amp=0.35, freq=3.2,
+                             seg=14, rings=7, name="sinter")
+            B.part(place(o, c - nn * sz * 0.06, nn, yaw), bone_)
+            t1 = nn.orthogonal().normalized()
+            t2 = nn.cross(t1)
+            for j in range(rnd.randint(5, 8)):     # botryoidal knobs on the crust
+                r = rnd.uniform(0.018, 0.045) * s
+                a = rnd.uniform(0, 2 * math.pi)
+                dd = math.sqrt(rnd.random()) * sz * 0.7
+                cc = c + (t1 * math.cos(a) + t2 * math.sin(a)) * dd + nn * sz * 0.1
+                B.part(_lump_sphere(K, cc, (r, r, r * 0.8), sinter, seed=k * 10 + j, amp=0.15, seg=8, rings=5,
+                                    name="sinter"), bone_)
+        k += 1
     # mud skirt bedding the rim into the ground (kept off the trapdoor)
     for k in range(18):
         phi = -math.pi + 2 * math.pi * (k + 0.5) / 18
         if abs(phi) < PH0 + 0.12:
             continue
         c = shell_pt(1.0, phi) * 1.0
-        c.z = 0.0
         sz = rnd.uniform(0.22, 0.34) * s
-        B.part(_lump_sphere(K, c, (sz * 1.2, sz, sz * 0.25), mud, seed=k + 60, amp=0.3, seg=14, rings=7,
-                            flat_bottom=0.75, name="mudskirt"), "pelvis")
+        c.z = -0.03 * sz
+        B.part(_lump_sphere(K, c, (sz * 1.2, sz, sz * 0.32), mud, seed=k + 60, amp=0.3, seg=14, rings=7,
+                            flat_bottom=0.6, name="mudskirt"), "pelvis")
     info = dict(body_z=bz, rz=0.3 * s, ry=Ry, legs=[], s=s, Rx=Rx, animate=anim_shellmaw)
     return B, info
 

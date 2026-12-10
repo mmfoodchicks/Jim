@@ -66,10 +66,6 @@ EDGE_ATTR = "qr_edge"
 _DEBUG = bool(__import__("os").environ.get("QR_C4_DEBUG"))
 
 
-def _V(*a):
-    return Vector(a)
-
-
 def _mir(v):
     return Vector((v.x, -v.y, v.z))
 
@@ -249,14 +245,6 @@ def _band(name, x0, hl, ry, rz, zc, t_max, thick, lap, mat, nt=18):
     return o
 
 
-def _set_edge_attr(o, fn):
-    """Per-vertex float attribute EDGE_ATTR = fn(vertex) (0..1)."""
-    me = o.data
-    at = me.attributes.get(EDGE_ATTR) or me.attributes.new(EDGE_ATTR, 'FLOAT', 'POINT')
-    for v in me.vertices:
-        at.data[v.index].value = float(fn(v))
-
-
 def _ribbon_blade(name, pts, widths, wdirs, thick, mat, tip=True):
     """Flat knife-section blade swept along a 3D polyline. Section: two
     sharp edges at +-width (EDGE_ATTR = 1), full thickness across the
@@ -310,16 +298,6 @@ def _ribbon_blade(name, pts, widths, wdirs, thick, mat, tip=True):
     return o
 
 
-def _fin(name, outline, thick_fn, m, mat, cuts=3):
-    """Flat fin / vane: outline in local (x along, z across), thickness
-    along local Y from thick_fn(x, z); placed with 4x4 m."""
-    o = P.profile_slab(name, outline, thick_fn, cuts=cuts)
-    _place(o, m)
-    P.shade_smooth_auto(o, 50)
-    P.assign(o, mat)
-    return o
-
-
 def _soft_fn(B, obj, fn):
     """Pre-weight a part from its rest position: fn(co) -> {bone: w}."""
     P.apply_all(obj)
@@ -331,15 +309,6 @@ def _soft_fn(B, obj, fn):
             if n not in groups:
                 groups[n] = obj.vertex_groups.new(name=n)
             groups[n].add([v.index], w, 'REPLACE')
-    B.part(obj, SOFT)
-    return obj
-
-
-def _soft_skin(B, K, obj, bones):
-    """Pre-weight a part with the core capsule solve over a bone subset."""
-    P.apply_all(obj)
-    names = set(bones)
-    K.skin_weights(obj, [b for b in B.bones if b[0] in names])
     B.part(obj, SOFT)
     return obj
 
@@ -1250,9 +1219,12 @@ def plan_rippers(sid, p, f, mats, K):
     tp = [V(-0.42, 0, 0.72), V(-0.58, 0, 0.7), V(-0.73, 0, 0.67), V(-0.9, 0, 0.62)]
     _tail(B, tp, [0.045, 0.028, 0.017, 0.006])
     # dorsal steering vanes: knife-thin, swept back
-    edge = (0.88, 0.87, 0.83) if gale else (0.64, 0.62, 0.58)
+    edge = (0.9, 0.89, 0.85) if gale else (0.7, 0.68, 0.63)
     vmat = _scuffed(sid + "_Vane", (0.13, 0.13, 0.14), edge, edge=1.0 if gale else 0.8)
-    vk = 1.35 if gale else 1.0
+    # the free rim of every vane is sand-polished: a bright worn bead
+    # (S2) that reads at range; Galepack's is paler and wider
+    emat = R.opal(sid + "_VaneEdge", edge, rough=0.3, coat=R.S2, edge=0.3, sparkle_m=0.0)
+    vk = 1.55 if gale else 1.0
     for i, (x, h, c) in enumerate(((0.12, 0.3, 0.17), (-0.09, 0.24, 0.15), (-0.27, 0.15, 0.12))):
         x *= sx
         loc, nrm = _down(bvh, x, 0.0)
@@ -1268,10 +1240,25 @@ def plan_rippers(sid, p, f, mats, K):
         def th(xx, zz, h=h):
             return max(0.0012, 0.007 * (1.0 - min(1.0, zz / h)) ** 1.2 + 0.0012)
         vane = P.profile_slab("vane", outline, th, cuts=3)   # XZ outline, Y thickness
-        vane.data.transform(Matrix.Translation(loc - Vector((0, 0, 0.012))))
+        off = loc - Vector((0, 0, 0.012))
+        vane.data.transform(Matrix.Translation(off))
         P.shade_smooth_auto(vane, 50)
         P.assign(vane, vmat)
-        B.part(vane, _sbone(x, -0.02 * sx, 0.16 * sx))
+        bn = _sbone(x, -0.02 * sx, 0.16 * sx)
+        B.part(vane, bn)
+        pts, rad = [], []
+        for a_, b_ in zip(outline[:-1], outline[1:]):
+            for k in range(4):
+                u = k / 4
+                px, pz = a_[0] + (b_[0] - a_[0]) * u, a_[1] + (b_[1] - a_[1]) * u
+                pts.append(off + Vector((px, 0.0, max(pz, 0.004))))
+                rad.append(0.5 * th(px, max(pz, 0.0)) + (0.0022 if gale else 0.0012))
+        pts.append(off + Vector((outline[-1][0], 0.0, 0.004)))
+        rad.append(rad[-1])
+        rim = P.tube_path("vane_edge", pts, rad[0], 6, rad)
+        P.shade_smooth_auto(rim, 60)
+        P.assign(rim, emat)
+        B.part(rim, bn)
     info = _info(B, 0.69 * sz, 0.15, 0.08, legs, hb, hn, 0.06, stride=1.1, spine=1.0, head=0.6, roll=1.35,
                  neck_drop=0.3)
     return B, info
@@ -2011,6 +1998,20 @@ def _wrap(fn):
     return plan
 
 
+# DESIGN notes for this group (in place, own species only): limb counts
+# of the six-limbed plans (documentation: the custom plans build the
+# legs) and cue wording that matches what the plans now build.
+_DESIGN = {
+    "ANI_RIDGE_COURSER": dict(over=dict(legs=6)),
+    "ANM_RidgebackGrazer": dict(over=dict(legs=6)),
+    "ANM_MireOx": dict(over=dict(legs=6)),
+    "ANM_StonebellyTortoise": dict(over=dict(legs=6)),
+    "ANM_IronmantleBeetle": dict(over=dict(legs=6),
+                                 cue="iron-mineralised mantle bands (magnetite, goethite-rusted rims)"),
+    "ANM_AshbackBoar": dict(cue="ash-grey sinter-crust tiles over the back; ceramic rooting tusks"),
+}
+
+
 def register(K):
     global P, R
     P, R = K.P, K.R
@@ -2018,3 +2019,9 @@ def register(K):
         K.CUSTOM_PLANS[sid] = _wrap(fn)
     for sid, fn in HOOKS.items():
         K.FEATURE_HOOKS[sid] = fn
+    for sid, upd in _DESIGN.items():
+        d = K.DESIGN.get(sid)
+        if d is None:
+            continue
+        for k, v in upd.items():
+            d[k] = dict(d.get(k, {}), **v) if isinstance(v, dict) else v
