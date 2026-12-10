@@ -11,6 +11,8 @@
 #include "QRSaveSnapshotLibrary.h"
 #include "QRSurvivalComponent.h"
 #include "QRRaidPartyAI.h"
+#include "QRColonyStateComponent.h"
+#include "GameFramework/GameStateBase.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 
@@ -33,23 +35,91 @@ void AQRNPCColonist::BeginPlay()
 	// Hauler colonists get the logistics FSM. The component existed but
 	// was never attached to ANY actor, so depot→station hauling never
 	// ran in any session.
-	if (ColonistRole == EQRNPCRole::Hauler &&
-		!FindComponentByClass<UQRHaulerComponent>())
+	EnsureHaulerKit();
+
+	// HomePosition stays at the spawn location (Brain::BeginPlay already
+	// wrote it). Work post snaps to the nearest role fit so the daytime
+	// loop is meaningful out of the box.
+	RefreshWorkPost();
+
+	// Colony registry: the colony report, morale aggregate and the
+	// per-colonist morale the raid reaction reads (S4-G3 / P6).
+	if (HasAuthority())
+	{
+		if (UQRColonyStateComponent* CS = FindColonyState())
+		{
+			FQRSurvivorRecord R;
+			R.SurvivorId  = GetFName();
+			R.DisplayName = DisplayName;
+			R.CurrentRole = ColonistRole;
+			R.Morale      = CS->ColonyMorale;
+			CS->RegisterSurvivor(R);
+			bInColonyRegistry = true;
+		}
+	}
+}
+
+
+void AQRNPCColonist::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	// Despawned alive (a load wiping the village before respawning it):
+	// drop the record so the registry doesn't keep a phantom colonist.
+	if (bInColonyRegistry)
+	{
+		bInColonyRegistry = false;
+		if (UQRColonyStateComponent* CS = FindColonyState())
+		{
+			CS->UnregisterSurvivor(GetFName());
+		}
+	}
+	Super::EndPlay(EndPlayReason);
+}
+
+
+void AQRNPCColonist::OnNPCDied()
+{
+	if (bInColonyRegistry)
+	{
+		bInColonyRegistry = false;
+		if (UQRColonyStateComponent* CS = FindColonyState())
+		{
+			CS->MarkSurvivorDead(GetFName());
+		}
+	}
+}
+
+
+UQRColonyStateComponent* AQRNPCColonist::FindColonyState() const
+{
+	const UWorld* W = GetWorld();
+	const AGameStateBase* GS = W ? W->GetGameState() : nullptr;
+	return GS ? GS->FindComponentByClass<UQRColonyStateComponent>() : nullptr;
+}
+
+
+void AQRNPCColonist::EnsureHaulerKit()
+{
+	if (ColonistRole != EQRNPCRole::Hauler || !HasAuthority()) return;
+	if (!FindComponentByClass<UQRInventoryComponent>())
+	{
+		UQRInventoryComponent* Pack = NewObject<UQRInventoryComponent>(this, TEXT("HaulerPack_RT"));
+		Pack->RegisterComponent();
+	}
+	if (!FindComponentByClass<UQRHaulerComponent>())
 	{
 		UQRHaulerComponent* Hauler = NewObject<UQRHaulerComponent>(this, TEXT("Hauler_RT"));
 		Hauler->RegisterComponent();
 	}
+}
 
-	if (Brain)
+
+void AQRNPCColonist::RefreshWorkPost()
+{
+	if (!Brain) return;
+	const FVector Post = ResolveWorkPostForRole();
+	if (!Post.IsZero())
 	{
-		// HomePosition stays at the spawn location (Brain::BeginPlay
-		// already wrote it). Work post snaps to the nearest role
-		// fit so the daytime loop is meaningful out of the box.
-		const FVector Post = ResolveWorkPostForRole();
-		if (!Post.IsZero())
-		{
-			Brain->AssignedWorkPost = Post;
-		}
+		Brain->AssignedWorkPost = Post;
 	}
 }
 
@@ -59,6 +129,14 @@ void AQRNPCColonist::Tick(float DeltaTime)
 	Super::Tick(DeltaTime);
 
 	if (!HasAuthority() || !Brain) return;
+
+	// A role switched to Hauler after BeginPlay (designer, cheat) still
+	// gets its pack + FSM.
+	if (ColonistRole == EQRNPCRole::Hauler && !FindComponentByClass<UQRHaulerComponent>())
+	{
+		EnsureHaulerKit();
+	}
+
 	if (Brain->State != EQRNPCBrainState::Work) return;
 
 	const bool bAtPost =
@@ -112,7 +190,7 @@ void AQRNPCColonist::TickFarmerJob()
 			// Read the yield BEFORE Harvest() soft-resets the plot.
 			const FName Yield = Plot->CurrentYieldItemId;
 			Plot->Harvest();
-			DepositToNearestDepot(Yield, 2);
+			DepositToNearestDepot(Yield, HarvestYieldPerPlot);
 		}
 		else if (Plot->PlantedSeedId.IsNone())
 		{

@@ -2,6 +2,7 @@
 #include "QRNPCMovement.h"
 #include "QRCivilianReactionComponent.h"
 #include "QRRaidPartyAI.h"
+#include "QRHaulerComponent.h"
 #include "QRGameMode.h"
 #include "GameFramework/Actor.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -92,7 +93,9 @@ void UQRNPCBrainComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 	// our movement so we don't fight it for actor transform. We still
 	// drive the anim swap so a fleeing NPC plays Walk while the
 	// reaction component moves the capsule.
-	if (State != EQRNPCBrainState::Reacting)
+	const UQRHaulerComponent* H = Hauler.Get();
+	const bool bHauling = H && H->IsComponentTickEnabled() && H->State != EQRHaulerState::Idle;
+	if (State != EQRNPCBrainState::Reacting && !bHauling)
 	{
 		StepTowardTarget(DeltaTime);
 	}
@@ -198,6 +201,10 @@ void UQRNPCBrainComponent::Think()
 	{
 		bYieldToRaidAI = GetOwner()->FindComponentByClass<UQRRaidPartyAI>() != nullptr;
 		if (bYieldToRaidAI) return;
+	}
+	if (!Hauler.IsValid())
+	{
+		Hauler = GetOwner()->FindComponentByClass<UQRHaulerComponent>();
 	}
 
 	// Yield to the civilian-reaction FSM whenever it's active.

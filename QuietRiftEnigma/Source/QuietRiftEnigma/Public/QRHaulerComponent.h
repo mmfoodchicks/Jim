@@ -82,8 +82,20 @@ public:
 		meta = (ClampMin = "500", ClampMax = "50000"))
 	float SearchRadiusCm = 8000.0f;
 
+	// Seconds of Blocked steps (a wall, a mesh wider than InteractRange)
+	// before the run is abandoned and the cargo goes back (S4 N4).
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "QR|Hauler",
+		meta = (ClampMin = "1", ClampMax = "30"))
+	float BlockedGiveUpSeconds = 4.0f;
+
 	UPROPERTY(BlueprintReadOnly, Category = "QR|Hauler|State")
 	EQRHaulerState State = EQRHaulerState::Idle;
+
+	// Abandon the current run: carried cargo goes back into the depot it
+	// came from (else the nearest one), then Idle. Safe to call any time
+	// (owner died, raid reaction took the body, target vanished).
+	UFUNCTION(BlueprintCallable, Category = "QR|Hauler")
+	void AbortRun();
 
 	virtual void TickComponent(float DeltaTime, ELevelTick TickType,
 		FActorComponentTickFunction* ThisTickFunction) override;
@@ -95,6 +107,15 @@ private:
 	float StateTimer = 0.0f;
 	FName ActiveItemId;
 	int32 ActiveQuantity = 0;
+
+	// Units actually in the pack (set at pickup, cleared at delivery).
+	int32 CarriedQuantity = 0;
+
+	float BlockedSeconds = 0.0f;
+
+	// Pack -> depot (ActiveDepot, else the nearest). Leftovers that fit
+	// nowhere stay in the pack and ride the next return.
+	void ReturnCargo();
 	TWeakObjectPtr<AQRDepotActor> ActiveDepot;
 	TWeakObjectPtr<AActor>        ActiveStation;
 

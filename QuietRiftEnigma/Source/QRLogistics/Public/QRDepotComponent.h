@@ -13,6 +13,13 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnDepotChanged);
 
 // A physical depot that stores items of specific categories
 // NPCs haul items to/from depots; stations pull from nearby depots
+//
+// One depot model (2026-12-10, audit S4-G1): the game's depot is the
+// game module's AQRDepotActor (UQRInventoryComponent storage) -- colonists,
+// the hauler, missions, build mode and saves all use it. This component is
+// the dormant station-pull API behind AQRStationBase / UQRCraftingComponent;
+// nothing places it today (no station subclass exists). When stations ship,
+// route their pull through AQRDepotActor instead of placing this.
 UCLASS(ClassGroup=(QuietRift), meta=(BlueprintSpawnableComponent))
 class QRLOGISTICS_API UQRDepotComponent : public UActorComponent
 {
@@ -49,6 +56,9 @@ public:
 	FOnDepotChanged OnDepotChanged;
 
 	// ── Transactions ─────────────────────────
+	// True when anything was stored. The depot keeps its own copy of what
+	// it accepted; afterwards Item->Quantity is the leftover that did not
+	// fit (0 = all of it), still owned by the caller.
 	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Depot")
 	bool DepositItem(UQRItemInstance* Item);
 

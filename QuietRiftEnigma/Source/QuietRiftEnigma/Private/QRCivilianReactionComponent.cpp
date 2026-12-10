@@ -1,6 +1,4 @@
 #include "QRCivilianReactionComponent.h"
-#include "QRFactionCamp.h"
-#include "QRCampSimComponent.h"
 #include "QRSurvivalComponent.h"
 #include "QRInventoryComponent.h"
 #include "QRItemInstance.h"
@@ -9,6 +7,11 @@
 #include "QRRaidPartyAI.h"
 #include "QRNPCActor.h"
 #include "QRNPCMovement.h"
+#include "QRNPCColonist.h"
+#include "QRArmoryRackActor.h"
+#include "QRColonyStateComponent.h"
+#include "GameFramework/GameStateBase.h"
+#include "Misc/Crc.h"
 #include "GameFramework/Actor.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -22,86 +25,153 @@ UQRCivilianReactionComponent::UQRCivilianReactionComponent()
 }
 
 
-void UQRCivilianReactionComponent::BeginPlay()
-{
-	Super::BeginPlay();
-
-	// Subscribe to every existing AQRFactionCamp's Sim — they're spawned
-	// by worldgen before player NPCs typically, so this catches the
-	// strategy layer cleanly.
-	if (UWorld* W = GetWorld())
-	{
-		for (TActorIterator<AQRFactionCamp> It(W); It; ++It)
-		{
-			if (AQRFactionCamp* Camp = *It)
-			{
-				if (Camp->Sim)
-				{
-					Camp->Sim->OnRaidLaunched.AddDynamic(this, &UQRCivilianReactionComponent::HandleRaidLaunched);
-				}
-			}
-		}
-	}
-}
-
-
 void UQRCivilianReactionComponent::EndPlay(const EEndPlayReason::Type Reason)
 {
-	if (UWorld* W = GetWorld())
-	{
-		for (TActorIterator<AQRFactionCamp> It(W); It; ++It)
-		{
-			if (AQRFactionCamp* Camp = *It)
-			{
-				if (Camp->Sim)
-				{
-					Camp->Sim->OnRaidLaunched.RemoveDynamic(this, &UQRCivilianReactionComponent::HandleRaidLaunched);
-				}
-			}
-		}
-	}
+	// Despawned mid-fight: the kit goes back on the rack.
+	ReleaseArmoryKit();
 	Super::EndPlay(Reason);
 }
 
 
-void UQRCivilianReactionComponent::HandleRaidLaunched(FQRRaidPlan Plan)
+AActor* UQRCivilianReactionComponent::FindNearestLiveRaider(float RadiusCm) const
+{
+	const AActor* Owner = GetOwner();
+	UWorld* W = GetWorld();
+	if (!Owner || !W) return nullptr;
+
+	const FVector MyLoc = Owner->GetActorLocation();
+	AActor* Best = nullptr;
+	float BestDistSq = RadiusCm * RadiusCm;
+	for (TActorIterator<AQRNPCActor> It(W); It; ++It)
+	{
+		AQRNPCActor* A = *It;
+		if (!A || A == Owner) continue;
+		const UQRRaidPartyAI* Raid = A->FindComponentByClass<UQRRaidPartyAI>();
+		if (!Raid || Raid->State == EQRRaidPartyState::Dead) continue;
+		if (A->Survival && A->Survival->bIsDead) continue;
+		const float DistSq = FVector::DistSquared(MyLoc, A->GetActorLocation());
+		if (DistSq < BestDistSq)
+		{
+			BestDistSq = DistSq;
+			Best = A;
+		}
+	}
+	return Best;
+}
+
+
+void UQRCivilianReactionComponent::DecideReaction(const FVector& ThreatLocation)
 {
 	AActor* Owner = GetOwner();
 	if (!Owner) return;
-	// Raiders are AQRNPCActors too and carry this component: a raider
-	// must not flee / hide from its own side's next raid (S4-P10).
-	if (Owner->FindComponentByClass<UQRRaidPartyAI>()) return;
-	// Only react if the raid target is close enough to us.
-	const float DistSq = FVector::DistSquared(Plan.TargetLocation, Owner->GetActorLocation());
-	if (DistSq > TriggerRadiusCm * TriggerRadiusCm) return;
 
-	// Decide mode based on personal state.
 	const float Morale = GetMorale();
-	const float HP     = GetHealthFraction();
-	EQRCivilianMode Choice = EQRCivilianMode::AlertCalm;
-
-	if (Morale < FleeMoraleThreshold || HP < FleeHealthThreshold)
+	if (GetHealthFraction() < FleeHealthThreshold || Morale < FleeMoraleThreshold)
 	{
-		Choice = EQRCivilianMode::Flee;
+		EnterMode(EQRCivilianMode::Flee, ThreatLocation);
+		return;
 	}
-	else if (IsArmed())
+	if (Morale >= FightMoraleThreshold)
 	{
-		Choice = EQRCivilianMode::Fight;
+		// Brave enough to fight -- but only with a weapon. Colonists carry
+		// none, so they run to a weapon rack first (S4-P6).
+		if (IsArmed())
+		{
+			EnterMode(EQRCivilianMode::Fight, ThreatLocation);
+			return;
+		}
+		if (AQRArmoryRackActor* Rack = AQRArmoryRackActor::FindNearestWithKit(
+			GetWorld(), Owner->GetActorLocation(), ArmorySearchRadiusCm))
+		{
+			EnterMode(EQRCivilianMode::Fight, ThreatLocation);
+			TargetRack = Rack;
+			return;
+		}
 	}
-	else
-	{
-		// Unarmed but composed — hide.
-		Choice = EQRCivilianMode::Hide;
-	}
-	EnterMode(Choice, Plan.OriginLocation);
+	EnterMode(EQRCivilianMode::Hide, ThreatLocation);
 }
 
 
 void UQRCivilianReactionComponent::EnterMode(EQRCivilianMode NewMode, FVector ThreatLocation)
 {
+	if (Mode == EQRCivilianMode::Fight && NewMode != EQRCivilianMode::Fight)
+	{
+		ReleaseArmoryKit();
+	}
+	const bool bWasReacting = (Mode != EQRCivilianMode::Normal && Mode != EQRCivilianMode::AlertCalm);
 	Mode = NewMode;
 	LastThreatLocation = ThreatLocation;
 	StateTimer = 0.0f;
+	SecondsSinceThreat = 0.0f;
+	BlockedSeconds = 0.0f;
+	TargetRack = nullptr;
+
+	// Reacting moves the body every tick: 4 Hz steps read as teleport
+	// hops at run speed. Back to the cheap 4 Hz scan when calm.
+	const bool bReacting = (Mode != EQRCivilianMode::Normal && Mode != EQRCivilianMode::AlertCalm);
+	if (bReacting != bWasReacting)
+	{
+		SetComponentTickInterval(bReacting ? 0.0f : 0.25f);
+	}
+}
+
+
+void UQRCivilianReactionComponent::ReleaseArmoryKit()
+{
+	if (bHasKit)
+	{
+		if (AQRArmoryRackActor* Rack = HeldKitRack.Get())
+		{
+			Rack->ReturnKit();
+		}
+	}
+	bHasKit = false;
+	HeldKitRack = nullptr;
+}
+
+
+bool UQRCivilianReactionComponent::TickArmoryRun(float DeltaTime)
+{
+	AActor* Owner = GetOwner();
+	if (!Owner) return false;
+	if (bHasKit || IsArmed()) return true;
+
+	AQRArmoryRackActor* Rack = TargetRack.Get();
+	if (!Rack || Rack->GetKitsAvailable() <= 0)
+	{
+		// The rack emptied (other fighters) or vanished on the way: the
+		// next one in range, else hide.
+		Rack = AQRArmoryRackActor::FindNearestWithKit(GetWorld(), Owner->GetActorLocation(), ArmorySearchRadiusCm);
+		if (!Rack)
+		{
+			EnterMode(EQRCivilianMode::Hide, LastThreatLocation);
+			return false;
+		}
+		TargetRack = Rack;
+	}
+
+	const EQRNPCMoveResult R = FQRNPCMovement::StepToward(
+		Owner, Rack->GetActorLocation(), FleeSpeed, DeltaTime, Rack->GrabRadiusCm);
+	if (R == EQRNPCMoveResult::Arrived)
+	{
+		if (Rack->CheckOutKit())
+		{
+			bHasKit     = true;
+			HeldKitRack = Rack;
+			TargetRack  = nullptr;
+			return true;
+		}
+		TargetRack = nullptr;   // taken just now: re-pick next tick
+		return false;
+	}
+
+	// Walled off from the rack: hide instead of running in place.
+	BlockedSeconds = (R == EQRNPCMoveResult::Blocked) ? BlockedSeconds + DeltaTime : 0.0f;
+	if (BlockedSeconds > 4.0f)
+	{
+		EnterMode(EQRCivilianMode::Hide, LastThreatLocation);
+	}
+	return false;
 }
 
 
@@ -111,47 +181,86 @@ void UQRCivilianReactionComponent::TickComponent(float DeltaTime, ELevelTick Tic
 	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
 
 	StateTimer += DeltaTime;
+	SecondsSinceThreat += DeltaTime;
 
 	AActor* Owner = GetOwner();
 	if (!Owner) return;
+	// Raiders are AQRNPCActors too and carry this component: a raider
+	// must not flee / hide from its own side (S4-P10).
+	if (Owner->FindComponentByClass<UQRRaidPartyAI>()) return;
+
+	const bool bCalm = (Mode == EQRCivilianMode::Normal || Mode == EQRCivilianMode::AlertCalm);
+
+	// Threat scan, ~1 Hz (S4-P5). Calm: a raider inside TriggerRadiusCm
+	// starts a reaction. Reacting: keep the threat position fresh (twice
+	// the radius, so a fleeing villager doesn't lose track at once).
+	ScanCooldown -= DeltaTime;
+	if (ScanCooldown <= 0.0f)
+	{
+		ScanCooldown = 1.0f;
+		if (AActor* Raider = FindNearestLiveRaider(bCalm ? TriggerRadiusCm : TriggerRadiusCm * 2.0f))
+		{
+			LastThreatLocation = Raider->GetActorLocation();
+			SecondsSinceThreat = 0.0f;
+			if (bCalm)
+			{
+				DecideReaction(LastThreatLocation);
+				return;
+			}
+		}
+	}
 
 	switch (Mode)
 	{
 	case EQRCivilianMode::Flee:
 	{
-		// Run directly away from the threat. After a while, exit.
+		// Run straight away from the threat until well clear of it.
 		FVector Away = Owner->GetActorLocation() - LastThreatLocation;
 		Away.Z = 0.0f;
-		if (!Away.IsNearlyZero())
+		if (!Away.IsNearlyZero() && Away.SizeSquared() < FMath::Square(TriggerRadiusCm * 2.0f))
 		{
-			// Ground-following, wall-sliding move (S4-P8). The old Z-locked
-			// unswept step ran villagers through walls and into hillsides.
+			// Ground-following, wall-sliding move (S4-P8).
 			const FVector Dest = Owner->GetActorLocation() + Away.GetSafeNormal() * 1000.0f;
 			FQRNPCMovement::StepToward(Owner, Dest, FleeSpeed, DeltaTime, 1.0f);
 		}
-		if (StateTimer > 30.0f) EnterMode(EQRCivilianMode::Normal, LastThreatLocation);
+		if (StateTimer > 30.0f && SecondsSinceThreat > 10.0f)
+		{
+			EnterMode(EQRCivilianMode::Normal, LastThreatLocation);
+		}
 		break;
 	}
 	case EQRCivilianMode::Hide:
 	{
-		// v1 hide behavior — back away from threat at half flee speed.
-		// Real hide-in-cover finds nearby AbandonedStructure cells; that's
-		// a follow-up.
+		// v1 hide: back off to the edge of the trigger radius and hold.
+		// (Real hide-in-cover would pick a nearby structure.)
 		FVector Away = Owner->GetActorLocation() - LastThreatLocation;
 		Away.Z = 0.0f;
-		if (!Away.IsNearlyZero())
+		if (!Away.IsNearlyZero() && Away.SizeSquared() < FMath::Square(TriggerRadiusCm * 1.5f))
 		{
 			const FVector Dest = Owner->GetActorLocation() + Away.GetSafeNormal() * 1000.0f;
 			FQRNPCMovement::StepToward(Owner, Dest, FleeSpeed * 0.4f, DeltaTime, 1.0f);
 		}
-		if (StateTimer > 60.0f) EnterMode(EQRCivilianMode::Normal, LastThreatLocation);
+		if (SecondsSinceThreat > 30.0f)
+		{
+			EnterMode(EQRCivilianMode::Normal, LastThreatLocation);
+		}
 		break;
 	}
 	case EQRCivilianMode::Fight:
 	{
-		// Face the live threat and fire on an interval. Militia-grade
-		// behavior, not soldier AI: stand ground, slow aimed shots, lots
-		// of misses under stress.
+		// Phase 1: get a weapon from the rack.
+		if (!TickArmoryRun(DeltaTime))
+		{
+			// Give up a run that drags on (a rack across the map).
+			if (Mode == EQRCivilianMode::Fight && StateTimer > 45.0f)
+			{
+				EnterMode(EQRCivilianMode::Hide, LastThreatLocation);
+			}
+			break;
+		}
+
+		// Phase 2: militia-grade fighting, not soldier AI. Face the live
+		// threat and fire slow aimed shots; close in when none is in range.
 		FireCooldown -= DeltaTime;
 
 		AActor* Target = AcquireFightTarget();
@@ -162,15 +271,26 @@ void UQRCivilianReactionComponent::TickComponent(float DeltaTime, ELevelTick Tic
 			Owner->SetActorRotation(FRotator(0, To.Rotation().Yaw, 0));
 		}
 
-		if (Target && FireCooldown <= 0.0f)
+		if (Target)
 		{
-			FireAtTarget(Target);
-			FireCooldown = FMath::Max(0.3f, FireIntervalSeconds);
+			SecondsSinceThreat = 0.0f;
+			if (FireCooldown <= 0.0f)
+			{
+				FireAtTarget(Target);
+				FireCooldown = FMath::Max(0.3f, FireIntervalSeconds);
+			}
+		}
+		else if (SecondsSinceThreat < 5.0f)
+		{
+			FQRNPCMovement::StepToward(Owner, LastThreatLocation, FleeSpeed * 0.6f, DeltaTime,
+				EngageRangeCm * 0.5f);
 		}
 
-		// Stand down when no raider has been visible for a while.
-		if (Target)      StateTimer = 0.0f;
-		if (StateTimer > 20.0f) EnterMode(EQRCivilianMode::Normal, LastThreatLocation);
+		// Stand down when no raider has been seen for a while.
+		if (SecondsSinceThreat > 20.0f)
+		{
+			EnterMode(EQRCivilianMode::Normal, LastThreatLocation);
+		}
 		break;
 	}
 	default: break;
@@ -230,9 +350,15 @@ void UQRCivilianReactionComponent::FireAtTarget(AActor* Target)
 	const bool bHit = W->LineTraceSingleByChannel(Hit, From, To, ECC_Visibility, Params);
 	if (bHit && Hit.GetActor() != Target) return;   // something in the way
 
-	// A real weapon in the hand slot hits harder than improvised swings.
+	// A rack kit deals the rack's damage; a real weapon in the hand slot
+	// hits harder than improvised swings.
 	float Damage = FightDamage;
-	if (UQRInventoryComponent* Inv = Owner->FindComponentByClass<UQRInventoryComponent>())
+	if (bHasKit)
+	{
+		const AQRArmoryRackActor* Rack = HeldKitRack.Get();
+		Damage = Rack ? Rack->KitDamage : FightDamage * 1.5f;
+	}
+	else if (UQRInventoryComponent* Inv = Owner->FindComponentByClass<UQRInventoryComponent>())
 	{
 		if (Inv->HandSlot && Inv->HandSlot->Definition &&
 			Inv->HandSlot->Definition->Category == EQRItemCategory::Weapon)
@@ -274,13 +400,38 @@ bool UQRCivilianReactionComponent::IsArmed() const
 
 float UQRCivilianReactionComponent::GetMorale() const
 {
-	AActor* Owner = GetOwner();
+	const AActor* Owner = GetOwner();
 	if (!Owner) return 50.0f;
-	if (UQRLeaderComponent* L = Owner->FindComponentByClass<UQRLeaderComponent>())
+
+	// A leader component on the owner (camp leaders) carries its own.
+	if (const UQRLeaderComponent* L = Owner->FindComponentByClass<UQRLeaderComponent>())
 	{
 		return L->MoraleIndex;
 	}
-	return 50.0f;
+
+	// The colony registry record, seeded from colony morale (S4-G3).
+	float Morale = 50.0f;
+	const UWorld* W = GetWorld();
+	const AGameStateBase* GS = W ? W->GetGameState() : nullptr;
+	if (const UQRColonyStateComponent* CS = GS ? GS->FindComponentByClass<UQRColonyStateComponent>() : nullptr)
+	{
+		Morale = CS->GetSurvivorMorale(Owner->GetFName());
+	}
+
+	// Temperament: a stable ±10 from the display name, so the same
+	// colonist is always the brave (or jumpy) one -- otherwise one colony
+	// morale value would send every villager the same way.
+	if (const AQRNPCActor* NPC = Cast<AQRNPCActor>(Owner))
+	{
+		const uint32 H = FCrc::StrCrc32(*NPC->DisplayName.ToString());
+		Morale += static_cast<float>(H % 21u) - 10.0f;
+	}
+	// Guards are the colony's trained fighters.
+	if (const AQRNPCColonist* C = Cast<AQRNPCColonist>(Owner))
+	{
+		if (C->ColonistRole == EQRNPCRole::Guard) Morale += 20.0f;
+	}
+	return FMath::Clamp(Morale, 0.0f, 100.0f);
 }
 
 

@@ -219,6 +219,13 @@ private:
 	// movement but keeps driving anims (velocity-based walk/run).
 	bool bYieldToRaidAI = false;
 
+	// A hauler colonist's logistics FSM walks the body while it's on a
+	// run (not Idle); the brain stops stepping so the two don't fight
+	// over the transform. Probed at think rate (the colonist can attach
+	// the component after the brain's BeginPlay).
+	UPROPERTY()
+	TWeakObjectPtr<class UQRHaulerComponent> Hauler;
+
 	// One-shot anim overlay countdown; state-loop swaps pause while > 0.
 	float FlashTimeRemaining = 0.0f;
 

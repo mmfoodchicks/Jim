@@ -1,7 +1,6 @@
 #include "QRVanguardColony.h"
 #include "QRSatelliteOutpost.h"
 #include "QRFactionComponent.h"
-#include "QRRaidScheduler.h"
 #include "QRGameplayTags.h"
 #include "Net/UnrealNetwork.h"
 
@@ -66,25 +65,15 @@ float AQRVanguardColony::GetOutpostIntegrityRatio() const
 	return (float)ActiveOutpostCount / (float)TotalOutpostCount;
 }
 
-void AQRVanguardColony::IssueDirectRaid(AQRRaidScheduler* Scheduler)
-{
-	if (!Scheduler) return;
-	if (HoursSinceLastDirectRaid < DirectRaidCooldownHours) return;
-
-	HoursSinceLastDirectRaid = 0.0f;
-	// Direct raids are always Fanatic-tier — these are Voss's personal guard
-	Scheduler->TriggerRaid(QRGameplayTags::Faction_Vanguard, EQRRaidExperienceTier::Fanatic);
-}
-
 void AQRVanguardColony::AdvanceTime(float GameHoursElapsed)
 {
 	HoursSinceLastDirectRaid += GameHoursElapsed;
 
-	// High hostility causes the Concordat to issue unsolicited direct raids
+	// Hostility above 75 decays slowly once the direct-raid cooldown has
+	// lapsed, so sustained pressure doesn't lock it at the top. (Raids
+	// themselves come from the garrison camp sim -- see the header.)
 	if (HostilityScore >= 75.0f && HoursSinceLastDirectRaid >= DirectRaidCooldownHours)
 	{
-		// Blueprint connects a RaidScheduler reference and calls IssueDirectRaid when ready
-		// Hostility decays slowly so sustained pressure doesn't permanently lock raid cadence
 		HostilityScore = FMath::Max(0.0f, HostilityScore - 2.0f * GameHoursElapsed);
 	}
 }

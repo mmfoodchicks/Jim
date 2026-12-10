@@ -2,6 +2,10 @@
 #include "QRBuildPieceTag.h"
 #include "QRInventoryComponent.h"
 #include "QRSaveTypes.h"
+#include "QRSaveSnapshotLibrary.h"
+#include "QRDepotActor.h"
+#include "QRFarmPlotActor.h"
+#include "QRArmoryRackActor.h"
 #include "Camera/CameraComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
@@ -78,7 +82,31 @@ void UQRBuildModeComponent::SelectPiece(FName PieceId)
 	// keep package references light when build mode is off, but we
 	// need the actual UStaticMesh* to spawn the ghost mesh component.
 	UStaticMesh* Mesh = Row->Mesh.LoadSynchronous();
-	if (Mesh) SpawnGhost(Mesh);
+	FVector GhostScale = FVector::OneVector;
+	if (UClass* Cls = ResolvePieceClass(Row, PieceId))
+	{
+		// Gameplay pieces: preview the class's own mesh at its own scale
+		// (the depot scales its crate), falling back to the row mesh.
+		if (const AActor* CDO = Cls->GetDefaultObject<AActor>())
+		{
+			if (const UStaticMeshComponent* CDOMesh = CDO->FindComponentByClass<UStaticMeshComponent>())
+			{
+				if (CDOMesh->GetStaticMesh())
+				{
+					Mesh       = CDOMesh->GetStaticMesh();
+					GhostScale = CDOMesh->GetRelativeScale3D();
+				}
+			}
+		}
+	}
+	if (Mesh)
+	{
+		SpawnGhost(Mesh);
+		if (GhostActor && GhostActor->GetRootComponent())
+		{
+			GhostActor->GetRootComponent()->SetRelativeScale3D(GhostScale);
+		}
+	}
 }
 
 void UQRBuildModeComponent::RotateGhost(float DeltaYawDeg)
@@ -341,7 +369,8 @@ bool UQRBuildModeComponent::TryConfirmPlacement()
 	if (!Row) return false;
 
 	UStaticMesh* Mesh = Row->Mesh.LoadSynchronous();
-	if (!Mesh) return false;
+	UClass* PieceClass = ResolvePieceClass(Row, CurrentPieceId);
+	if (!Mesh && !PieceClass) return false;
 
 	// Check, spawn, THEN consume: materials used to be taken before the
 	// spawn, and a failed spawn refunded nothing.
@@ -356,7 +385,7 @@ bool UQRBuildModeComponent::TryConfirmPlacement()
 	if (!W) return false;
 
 	const FTransform Xform(GhostActor->GetActorRotation(), GhostActor->GetActorLocation());
-	AActor* Piece = SpawnPlacedPiece(W, Mesh, CurrentPieceId, Xform, FGuid::NewGuid());
+	AActor* Piece = SpawnPlacedPiece(W, Mesh, CurrentPieceId, Xform, FGuid::NewGuid(), PieceClass);
 	if (!Piece) return false;
 
 	if (!ConsumeMaterials(Row->MaterialCost))
@@ -374,10 +403,39 @@ bool UQRBuildModeComponent::TryConfirmPlacement()
 	return true;
 }
 
-AActor* UQRBuildModeComponent::SpawnPlacedPiece(UWorld* World, UStaticMesh* Mesh,
-	FName PieceId, const FTransform& Xform, const FGuid& Guid)
+UClass* UQRBuildModeComponent::ResolvePieceClass(const FQRBuildPieceRow* Row, FName PieceId)
 {
-	if (!World || !Mesh) return nullptr;
+	if (Row && !Row->ActorClass.IsNull())
+	{
+		if (UClass* Cls = Row->ActorClass.LoadSynchronous()) return Cls;
+	}
+	if (PieceId == StorageDepotPieceId()) return AQRDepotActor::StaticClass();
+	if (PieceId == FarmPlotPieceId())     return AQRFarmPlotActor::StaticClass();
+	if (PieceId == WeaponRackPieceId())   return AQRArmoryRackActor::StaticClass();
+	return nullptr;
+}
+
+AActor* UQRBuildModeComponent::SpawnPlacedPiece(UWorld* World, UStaticMesh* Mesh,
+	FName PieceId, const FTransform& Xform, const FGuid& Guid, UClass* ActorClass)
+{
+	if (!World) return nullptr;
+
+	if (ActorClass)
+	{
+		// Gameplay piece: the class owns its visuals and collision. Tag it
+		// like any other piece so saves, restores and guard patrols see it.
+		AActor* Piece = World->SpawnActorDeferred<AActor>(ActorClass, Xform, nullptr, nullptr,
+			ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+		if (!Piece) return nullptr;
+		Piece->FinishSpawning(Xform);
+		UQRBuildPieceTag* Tag = NewObject<UQRBuildPieceTag>(Piece);
+		Tag->PieceId   = PieceId;
+		Tag->PieceGuid = Guid;
+		Tag->RegisterComponent();
+		return Piece;
+	}
+
+	if (!Mesh) return nullptr;
 
 	// Spawn the placed piece as a generic AActor + mesh component +
 	// UQRBuildPieceTag. Keeps the actor class simple while letting the
@@ -414,18 +472,63 @@ AActor* UQRBuildModeComponent::SpawnPlacedPiece(UWorld* World, UStaticMesh* Mesh
 	return Piece;
 }
 
+void UQRBuildModeComponent::CapturePieceState(const AActor* Piece, FQRBuildableSaveData& Out)
+{
+	if (const AQRDepotActor* Depot = Cast<AQRDepotActor>(Piece))
+	{
+		// Depot contents: the colony stockpile (harvests, mission rewards)
+		// used to vanish on every load.
+		FQRInventorySaveData Inv;
+		FQRSaveSnapshot::CaptureInventory(Depot->Storage, Inv);
+		Out.StoredItems = MoveTemp(Inv.Items);
+	}
+	else if (const AQRFarmPlotActor* Plot = Cast<AQRFarmPlotActor>(Piece))
+	{
+		Out.CropSeedId       = Plot->PlantedSeedId;
+		Out.CropYieldId      = Plot->CurrentYieldItemId;
+		Out.CropGrowthHours  = Plot->GrowthProgressHours;
+		Out.CropState        = static_cast<uint8>(Plot->BaseState);
+		Out.bCropHarvestable = Plot->bHarvestable;
+	}
+}
+
+void UQRBuildModeComponent::ApplyPieceState(AActor* Piece, const FQRBuildableSaveData& Saved)
+{
+	if (AQRDepotActor* Depot = Cast<AQRDepotActor>(Piece))
+	{
+		if (Depot->Storage && Saved.StoredItems.Num() > 0)
+		{
+			FQRInventorySaveData Inv;
+			Inv.Items = Saved.StoredItems;
+			FQRSaveSnapshot::ApplyInventory(Depot->Storage, Inv);
+		}
+	}
+	else if (AQRFarmPlotActor* Plot = Cast<AQRFarmPlotActor>(Piece))
+	{
+		Plot->PlantedSeedId       = Saved.CropSeedId;
+		Plot->CurrentYieldItemId  = Saved.CropYieldId;
+		Plot->GrowthProgressHours = Saved.CropGrowthHours;
+		Plot->BaseState           = static_cast<EQREarthCropBaseState>(
+			FMath::Min<uint8>(Saved.CropState, static_cast<uint8>(EQREarthCropBaseState::Mutated)));
+		Plot->bHarvestable        = Saved.bCropHarvestable;
+	}
+}
+
 int32 UQRBuildModeComponent::RestoreFromSave(UWorld* World, UDataTable* Catalog,
 	const TArray<FQRBuildableSaveData>& Saved,
 	TArray<FQRBuildableSaveData>* OutUnrestored)
 {
 	if (OutUnrestored) OutUnrestored->Reset();
-	if (!World || !Catalog)
+	if (!World)
 	{
 		// Can't restore anything — everything is "unrestored" so the
 		// caller keeps the data instead of losing the whole base.
 		if (OutUnrestored) *OutUnrestored = Saved;
 		return 0;
 	}
+	// No catalog is survivable now: the gameplay pieces (depot, farm plot,
+	// weapon rack) resolve their class by id. Mesh pieces without a row
+	// land in OutUnrestored as before.
 
 	// Tear down whatever tagged pieces already exist — loading mid-session
 	// must not duplicate the base.
@@ -443,9 +546,11 @@ int32 UQRBuildModeComponent::RestoreFromSave(UWorld* World, UDataTable* Catalog,
 	for (const FQRBuildableSaveData& S : Saved)
 	{
 		if (S.PieceId.IsNone()) continue;
-		const FQRBuildPieceRow* Row = Catalog->FindRow<FQRBuildPieceRow>(S.PieceId, TEXT("QRBuildRestore"), false);
+		const FQRBuildPieceRow* Row = Catalog
+			? Catalog->FindRow<FQRBuildPieceRow>(S.PieceId, TEXT("QRBuildRestore"), false) : nullptr;
 		UStaticMesh* Mesh = Row ? Row->Mesh.LoadSynchronous() : nullptr;
-		if (!Mesh)
+		UClass* PieceClass = ResolvePieceClass(Row, S.PieceId);
+		if (!Mesh && !PieceClass)
 		{
 			// Unresolvable today (catalog row missing / mesh not imported
 			// yet). Hand it back so the next autosave RETAINS it — the old
@@ -458,9 +563,10 @@ int32 UQRBuildModeComponent::RestoreFromSave(UWorld* World, UDataTable* Catalog,
 		}
 
 		const FTransform Xform(S.Rotation, S.Location);
-		if (SpawnPlacedPiece(World, Mesh, S.PieceId, Xform,
-			S.BuildableGuid.IsValid() ? S.BuildableGuid : FGuid::NewGuid()))
+		if (AActor* Piece = SpawnPlacedPiece(World, Mesh, S.PieceId, Xform,
+			S.BuildableGuid.IsValid() ? S.BuildableGuid : FGuid::NewGuid(), PieceClass))
 		{
+			ApplyPieceState(Piece, S);
 			++Restored;
 		}
 		else if (OutUnrestored)

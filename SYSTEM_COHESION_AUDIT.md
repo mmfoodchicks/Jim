@@ -128,13 +128,17 @@ Main menu Continue → enabled iff QuickSave slot exists
 | Remnants | `AQRRemnantSite` (5-state FSM) | Spawner | Concordat research-tier escalation |
 | Faction camps | `AQRFactionCamp` + `UQRCampSimComponent` | Spawner (FactionSatellite POIs) | `AQRGameMode::Tick` advances sim |
 | Raid party | `UQRRaidPartyAI` | Spawned NPCs | Faction camp `OnRaidLaunched` |
-| Civilian reaction | `UQRCivilianReactionComponent` | Friendly NPCs | Subscribes to every camp's `OnRaidLaunched` |
+| Civilian reaction | `UQRCivilianReactionComponent` | Friendly NPCs | ~1 Hz scan for live raiders within `TriggerRadiusCm`; morale → fight (via `AQRArmoryRackActor` kit) / hide / flee |
 | Depots | `AQRDepotActor` (+ `UQRInventoryComponent`) | Level | Hauler queries |
 | Haulers | `UQRHaulerComponent` | NPCs | FSM ticks depot→station route |
 | Missions | `UQRMissionDirector` | AQRGameMode subobject | Auto-hooks events on BeginPlay |
 | Day/night | `AQRSkyManager` | Auto-spawned | Tick reads `GameMode->GetDayProgress` |
 | Weather VFX | `AQRWeatherFXManager` | Auto-spawned | Subscribes to `UQRWeatherComponent` on GameState |
-| Concordat raids | `AQRRaidScheduler` | Designer-placed (optional) | Reflective reads of weather + concordat hostility |
+| Concordat raids | `AQRFactionCamp` "Camp_Concordat" (garrison) | Worldgen, beside the capital | Its `UQRCampSimComponent` raids the colony like any camp (`AQRRaidScheduler` removed 2026-12-10) |
+| Raid march | `UQRCampSimComponent` `MarchingRaids` | Camp sim | `OnRaidLaunched` = HUD warning; `OnRaidArrived` → `AQRFactionCamp` spawns the party ~300 m from `AQRGameMode::GetColonyAnchor` |
+| Colony infrastructure | `AQRDepotActor`, `AQRFarmPlotActor`, `AQRArmoryRackActor` as build pieces | `AQRGameMode::SpawnColonyInfrastructure` (fresh boot / pre-v6 load) + Build mode | State (depot contents, crop) saves via `CapturePieceState` (v6) |
+| Colony leader + food | `AQRGameState::ColonyLeader` | GameState | GameMode: game-hour clock, food blocker, daily rations; director: `BindColonyLeader` |
+| HUD toasts | `AQRHUD::PushNotification` / `DrawHUD` | `AQRGameMode::HUDClass` | Canvas-drawn; `BroadcastColonyAlert`, `AQRCharacter::NotifyHUD` |
 | Procedural scatter | `AQRProceduralScatterActor` | Designer-placed | Optional `bUseWorldGenSubsystem` queries cell grid |
 | Biome system | `UQRBiomeProfile` | Data assets | Scatter actor + AQRBiomeZone + character poll |
 

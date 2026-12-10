@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Engine/DataTable.h"
+#include "GameFramework/Actor.h"
 #include "QRRecipeDefinition.h"   // reuse FQRRecipeIngredient for material cost
 #include "QRBuildTypes.generated.h"
 
@@ -57,4 +58,11 @@ struct QUIETRIFTENIGMA_API FQRBuildPieceRow : public FTableRowBase
 	// build mode is unlocked.
 	UPROPERTY(EditAnywhere, BlueprintReadOnly)
 	FName RequiredTechNodeId;
+
+	// Optional: a gameplay actor to spawn instead of the plain mesh piece
+	// (storage depot, farm plot, emergency weapon rack). Mesh still drives
+	// the ghost preview. The placed actor gets a UQRBuildPieceTag like any
+	// other piece, so it saves, restores and counts as a guard waypoint.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly)
+	TSoftClassPtr<AActor> ActorClass;
 };

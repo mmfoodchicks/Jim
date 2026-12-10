@@ -64,7 +64,96 @@ void UQRCampSimComponent::AdvanceGameHours(float DeltaGameHours)
 	State.HoursSinceLastRaid    += DeltaGameHours;
 	State.HoursSinceLastDefeat  += DeltaGameHours;
 
+	// The camp leader's clocks run on game hours now (S4-P12); the sim is
+	// the camp's clock.
+	if (AActor* Owner = GetOwner())
+	{
+		if (UQRLeaderComponent* L = Owner->FindComponentByClass<UQRLeaderComponent>())
+		{
+			L->AdvanceGameHours(DeltaGameHours);
+		}
+	}
+
+	AdvanceMarches(DeltaGameHours);
 	TryDecideRaid();
+}
+
+
+float UQRCampSimComponent::ComputeMarchHours(const FVector& Target) const
+{
+	const FVector From = GetOwner() ? GetOwner()->GetActorLocation() : Target;
+	const float Km = FVector::Dist2D(From, Target) / 100000.0f;
+	const float Lo = FMath::Max(0.0f, MinMarchHours);
+	return FMath::Clamp(Km / FMath::Max(MarchKmPerGameHour, 0.1f), Lo, FMath::Max(Lo, MaxMarchHours));
+}
+
+
+void UQRCampSimComponent::LaunchRaid(const FVector& Target, float TravelHours)
+{
+	const int32 PartySize = FMath::Max(1,
+		FMath::FloorToInt(State.MilitaryStrength * MilitaryRaidCommitment));
+	State.MilitaryStrength = FMath::Max(0, State.MilitaryStrength - PartySize);
+	State.DeployedMilitary += PartySize;
+	State.HoursSinceLastRaid = 0.0f;
+
+	FQRRaidPlan Plan;
+	Plan.SourceCampId      = CampId;
+	Plan.RaidSerial        = State.NextRaidSerial++;
+	Plan.OriginLocation    = GetOwner() ? GetOwner()->GetActorLocation() : FVector::ZeroVector;
+	Plan.TargetLocation    = Target;
+	Plan.PartySize         = PartySize;
+	Plan.HostilityAtLaunch = State.Hostility;
+	Plan.Experience        = DetermineRaidTier();
+	Plan.TravelHours       = FMath::Max(0.0f, TravelHours);
+	MarchingRaids.Add(Plan);
+	OnRaidLaunched.Broadcast(Plan);
+
+	UE_LOG(LogTemp, Log,
+		TEXT("[QRCamp %s] launching raid #%d — party=%d hostility=%.2f march=%.1fh"),
+		*CampId.ToString(), Plan.RaidSerial, PartySize, State.Hostility, Plan.TravelHours);
+}
+
+
+void UQRCampSimComponent::AdvanceMarches(float DeltaGameHours)
+{
+	if (MarchingRaids.Num() == 0) return;
+
+	TArray<FQRRaidPlan> Arrived;
+	for (int32 i = MarchingRaids.Num() - 1; i >= 0; --i)
+	{
+		MarchingRaids[i].TravelHours -= DeltaGameHours;
+		if (MarchingRaids[i].TravelHours <= 0.0f)
+		{
+			Arrived.Add(MarchingRaids[i]);
+			MarchingRaids.RemoveAt(i);
+		}
+	}
+	// Broadcast after the array is settled (a handler may launch again).
+	for (int32 i = Arrived.Num() - 1; i >= 0; --i)
+	{
+		FQRRaidPlan& Plan = Arrived[i];
+		Plan.TravelHours = 0.0f;
+		// The colony may have moved during the march: aim at where it is now.
+		FVector Now;
+		if (FindRaidTargetLocation(Now)) Plan.TargetLocation = Now;
+		OnRaidArrived.Broadcast(Plan);
+	}
+}
+
+
+bool UQRCampSimComponent::ForceLaunchRaid(bool bSkipMarch)
+{
+	FVector Target;
+	if (!FindRaidTargetLocation(Target)) return false;
+	if (State.MilitaryStrength <= 0)
+	{
+		// Debug path: conscript one so the cheat always shows a raid.
+		State.MilitaryStrength = 1;
+		State.Population = FMath::Max(State.Population,
+			State.MilitaryStrength + State.DeployedMilitary);
+	}
+	LaunchRaid(Target, bSkipMarch ? 0.0f : ComputeMarchHours(Target));
+	return true;
 }
 
 
@@ -152,6 +241,10 @@ void UQRCampSimComponent::RestoreSavedState(const FQRCampState& Saved, float Sav
 	State.DeployedMilitary = 0;
 	State.NextRaidSerial   = FMath::Max(State.NextRaidSerial, State.LastCreditedSerial + 1);
 	PopulationFraction     = FMath::Clamp(SavedPopulationFraction, 0.0f, 0.999f);
+	// Marches aren't saved (their soldiers were folded back into
+	// MilitaryStrength at capture). A mid-session load must not let a
+	// pre-load march arrive with soldiers the restored state never sent.
+	MarchingRaids.Reset();
 }
 
 
@@ -209,26 +302,8 @@ void UQRCampSimComponent::TryDecideRaid()
 	FVector Target;
 	if (!FindRaidTargetLocation(Target)) return;
 
-	// All gates passed — commit a fraction of military to a raid.
-	const int32 PartySize = FMath::Max(1,
-		FMath::FloorToInt(State.MilitaryStrength * MilitaryRaidCommitment));
-	State.MilitaryStrength -= PartySize;
-	State.DeployedMilitary += PartySize;
-	State.HoursSinceLastRaid = 0.0f;
-
-	FQRRaidPlan Plan;
-	Plan.SourceCampId      = CampId;
-	Plan.RaidSerial        = State.NextRaidSerial++;
-	Plan.OriginLocation    = GetOwner() ? GetOwner()->GetActorLocation() : FVector::ZeroVector;
-	Plan.TargetLocation    = Target;
-	Plan.PartySize         = PartySize;
-	Plan.HostilityAtLaunch = State.Hostility;
-	Plan.Experience        = DetermineRaidTier();
-	OnRaidLaunched.Broadcast(Plan);
-
-	UE_LOG(LogTemp, Log,
-		TEXT("[QRCamp %s] launching raid — party=%d hostility=%.2f leadership=%.1f"),
-		*CampId.ToString(), PartySize, State.Hostility, Leadership);
+	// All gates passed — commit a fraction of military and start the march.
+	LaunchRaid(Target, ComputeMarchHours(Target));
 }
 
 
@@ -239,62 +314,48 @@ bool UQRCampSimComponent::FindRaidTargetLocation(FVector& OutTarget) const
 	AActor* Owner = GetOwner();
 	const FVector OwnerLoc = Owner ? Owner->GetActorLocation() : FVector::ZeroVector;
 
-	// Score candidates by:
-	//   • Relative weakness  (target weaker than us = preferred)
-	//   • Distance           (closer = preferred)
-	//   • Hostility relative (high-hostility target = preferred)
-	// Player gets a base hostility-bonus equal to this camp's Hostility.
-	// Other camps contribute their own hostility differential.
-	FVector BestLoc = OwnerLoc;
-	float BestScore = -1.0f;
+	// Raids go for the player's COLONY (user decision, S4-P4): its depot,
+	// else the colonist centroid, else the build pieces, else the start
+	// anchor. Aiming at the pawn's launch-time position sent parties to a
+	// spot the player had long left.
+	FVector ColonyLoc;
+	AQRGameMode* GM = W->GetAuthGameMode<AQRGameMode>();
+	if (!GM || !GM->GetColonyAnchor(ColonyLoc)) return false;
 
+	if (!bAllowInterCampRaids)
+	{
+		OutTarget = ColonyLoc;
+		return true;
+	}
+
+	// Inter-camp raids (off by default): score the colony against rival
+	// camps by distance, relative weakness and hostility.
 	auto Score = [&](const FVector& Loc, float TargetMilitary, float HostilityToTarget) -> float
 	{
 		const float DistKm = FVector::Distance(OwnerLoc, Loc) / 100000.0f;
-		// Prefer closer + weaker + hostile targets.
 		const float DistScore     = FMath::Clamp(1.0f - (DistKm / 25.0f), 0.0f, 1.0f);
 		const float WeaknessScore = FMath::Clamp(1.0f - (TargetMilitary / FMath::Max(1.0f, (float)State.MilitaryStrength)), 0.0f, 1.5f);
 		const float HostScore     = FMath::Clamp(HostilityToTarget, 0.0f, 1.0f);
 		return DistScore * 0.35f + WeaknessScore * 0.30f + HostScore * 0.35f;
 	};
 
-	// 1. Player pawn — treated as a single "target" with unknown
-	//    military but high importance. Use a soft military stand-in of 5.
-	if (APlayerController* PC = W->GetFirstPlayerController())
+	// The colony: unknown military, soft stand-in of 5.
+	FVector BestLoc = ColonyLoc;
+	float BestScore = Score(ColonyLoc, 5.0f, State.Hostility);
+
+	for (TActorIterator<AActor> It(W); It; ++It)
 	{
-		if (APawn* P = PC->GetPawn())
-		{
-			const float S = Score(P->GetActorLocation(), 5.0f, State.Hostility);
-			if (S > BestScore) { BestScore = S; BestLoc = P->GetActorLocation(); }
-		}
+		AActor* A = *It;
+		if (!A || A == Owner) continue;
+		UQRCampSimComponent* Other = A->FindComponentByClass<UQRCampSimComponent>();
+		if (!Other || Other == this) continue;
+		if (Other->CampId == CampId) continue;          // same faction id: allies
+		if (State.Hostility < 0.55f) continue;           // only hot camps look at rivals
+		const float S = Score(A->GetActorLocation(),
+			static_cast<float>(Other->State.MilitaryStrength), State.Hostility);
+		if (S > BestScore) { BestScore = S; BestLoc = A->GetActorLocation(); }
 	}
 
-	// 2. Other camps. We compare faction tags via UQRFactionComponent
-	//    if both sides carry one. For v1 we use a simple "different
-	//    actor + different camp id" heuristic — any other AQRFactionCamp
-	//    is a potential rival.
-	{
-		// Walk actors via the world's actor list.
-		for (TActorIterator<AActor> It(W); It; ++It)
-		{
-			AActor* A = *It;
-			if (!A || A == Owner) continue;
-			UQRCampSimComponent* Other = A->FindComponentByClass<UQRCampSimComponent>();
-			if (!Other) continue;
-			if (Other == this) continue;
-			// Don't attack camps with same-faction id (treat as allies).
-			if (Other->CampId == CampId) continue;
-			// Camps only consider each other when both above mid hostility.
-			if (State.Hostility < 0.55f) continue;
-
-			const float S = Score(A->GetActorLocation(),
-				static_cast<float>(Other->State.MilitaryStrength),
-				State.Hostility);
-			if (S > BestScore) { BestScore = S; BestLoc = A->GetActorLocation(); }
-		}
-	}
-
-	if (BestScore < 0.0f) return false;   // nothing scored: no target
 	OutTarget = BestLoc;
 	return true;
 }
@@ -345,16 +406,18 @@ bool UQRCampSimComponent::AreConditionsFavorable() const
 		if (Weather->HasActiveEvent()) ++Score;
 	}
 
-	// Player far from this camp (out exploring, undefended base)
-	// ≈ +1. "Far" = more than 8 km away.
+	// Player away from the colony (out exploring: an undefended base)
+	// ≈ +1. The old test measured the player's distance from THIS camp
+	// (> 8 km), which on the 8 km map almost never fired and said nothing
+	// about the base the raid now targets.
 	if (APlayerController* PC = W->GetFirstPlayerController())
 	{
 		APawn* P = PC->GetPawn();
-		if (P && GetOwner())
+		FVector ColonyLoc;
+		if (P && GM->GetColonyAnchor(ColonyLoc) &&
+			FVector::Dist2D(P->GetActorLocation(), ColonyLoc) > 40000.0f)   // 400 m
 		{
-			const float DistKm = FVector::Distance(P->GetActorLocation(),
-				GetOwner()->GetActorLocation()) / 100000.0f;
-			if (DistKm > 8.0f) ++Score;
+			++Score;
 		}
 	}
 

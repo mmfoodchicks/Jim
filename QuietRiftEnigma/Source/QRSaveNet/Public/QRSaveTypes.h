@@ -143,6 +143,9 @@ struct QRSAVENET_API FQRLeaderSaveData
 	// Camp alignment (8-axis; padded/truncated to current axis count on load)
 	UPROPERTY() TArray<float> CampPolicyVector;
 	UPROPERTY() float CampAlignmentScore = 0.0f;
+
+	// v6: the stat the live blocker is about (the colony's food item).
+	UPROPERTY() FName CurrentBlockerStat;
 };
 
 // Save data for a single survivor
@@ -200,6 +203,15 @@ struct QRSAVENET_API FQRBuildableSaveData
 	// SaveVersion 2: row id into DT_BuildCatalog — what kind of piece this
 	// is, so load can respawn the right mesh. Matches UQRBuildPieceTag::PieceId.
 	UPROPERTY() FName PieceId;
+
+	// SaveVersion 6: gameplay-piece state (UQRBuildModeComponent::
+	// Capture/ApplyPieceState). A depot's contents go in StoredItems above;
+	// a farm plot's crop goes here. CropState is EQREarthCropBaseState.
+	UPROPERTY() FName CropSeedId;
+	UPROPERTY() FName CropYieldId;
+	UPROPERTY() float CropGrowthHours = 0.0f;
+	UPROPERTY() uint8 CropState = 0;
+	UPROPERTY() bool bCropHarvestable = false;
 };
 
 // One codex entry snapshot — mirrors the game module's FQRCodexEntry,
@@ -367,4 +379,10 @@ struct QRSAVENET_API FQRGameSaveData
 	// every camp to Pop 5 / Mil 2 / Hostility 0.4, so most camps could
 	// never build up to a first raid inside one session.
 	UPROPERTY() TArray<FQRCampSaveData> FactionCamps;
+
+	// SaveVersion 6: the colony's starter infrastructure (storage depot,
+	// farm plots, weapon rack) has been placed. A v5 save reads false, so
+	// the loader adds it once to an older village; v6 saves always carry
+	// true, so a depot the player later removes stays removed.
+	UPROPERTY() bool bColonyInfraSeeded = false;
 };

@@ -167,9 +167,16 @@ void AQRNPCActor::HandleDied()
 	// a hauler kept running on the corpse for the despawn window: a dead
 	// medic healed, a dead farmer planted (M3).
 	if (Brain)    Brain->SetComponentTickEnabled(false);
-	if (Reaction) Reaction->SetComponentTickEnabled(false);
+	if (Reaction)
+	{
+		// A fighter's weapon kit goes back on the rack (S4-P6).
+		Reaction->ReleaseArmoryKit();
+		Reaction->SetComponentTickEnabled(false);
+	}
 	if (UQRHaulerComponent* Hauler = FindComponentByClass<UQRHaulerComponent>())
 	{
+		// Carried cargo goes back to its depot, not into the grave.
+		Hauler->AbortRun();
 		Hauler->SetComponentTickEnabled(false);
 	}
 	SetActorTickEnabled(false);
@@ -222,6 +229,8 @@ void AQRNPCActor::HandleDied()
 			if (IsValid(this)) Destroy();
 		}), FMath::Max(CorpseDespawnSeconds, 1.0f), false);
 	}
+
+	OnNPCDied();
 }
 
 

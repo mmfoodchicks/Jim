@@ -6,6 +6,7 @@
 #include "QRItemDefinition.h"
 #include "QRItemInstance.h"
 #include "QRCraftingComponent.h"
+#include "QRCivilianReactionComponent.h"
 #include "GameFramework/Actor.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -29,6 +30,71 @@ void UQRHaulerComponent::SetState(EQRHaulerState NewState)
 {
 	State = NewState;
 	StateTimer = 0.0f;
+	BlockedSeconds = 0.0f;
+}
+
+
+void UQRHaulerComponent::ReturnCargo()
+{
+	AActor* Owner = GetOwner();
+	UQRInventoryComponent* MyInv = Owner ? Owner->FindComponentByClass<UQRInventoryComponent>() : nullptr;
+	if (!MyInv || ActiveItemId.IsNone() || CarriedQuantity <= 0)
+	{
+		CarriedQuantity = 0;
+		return;
+	}
+	const UQRItemDefinition* Def = FQRSaveSnapshot::ResolveItemDefinition(ActiveItemId);
+	const int32 InPack = FMath::Min(CarriedQuantity, MyInv->CountItem(ActiveItemId));
+	if (!Def || InPack <= 0)
+	{
+		CarriedQuantity = 0;
+		return;
+	}
+
+	AQRDepotActor* Depot = ActiveDepot.Get();
+	if (!Depot || !Depot->Storage)
+	{
+		// The source depot is gone: the nearest live one takes it.
+		Depot = nullptr;
+		float BestD2 = TNumericLimits<float>::Max();
+		for (TActorIterator<AQRDepotActor> It(GetWorld()); It; ++It)
+		{
+			if (!It->Storage) continue;
+			const float D2 = FVector::DistSquared(Owner->GetActorLocation(), It->GetActorLocation());
+			if (D2 < BestD2) { BestD2 = D2; Depot = *It; }
+		}
+	}
+	if (!Depot) return;   // nowhere to put it: it stays in the pack
+
+	if (MyInv->TryRemoveItem(ActiveItemId, InPack))
+	{
+		int32 Remainder = 0;
+		Depot->Storage->TryAddByDefinition(Def, InPack, Remainder);
+		if (Remainder > 0)
+		{
+			// The depot is full: what didn't fit goes back in the pack.
+			int32 Lost = 0;
+			MyInv->TryAddByDefinition(Def, Remainder, Lost);
+			if (Lost > 0)
+			{
+				UE_LOG(LogTemp, Warning, TEXT("[QRHauler] %d x %s fit nowhere on return"),
+					Lost, *ActiveItemId.ToString());
+			}
+		}
+		CarriedQuantity = Remainder;
+	}
+}
+
+
+void UQRHaulerComponent::AbortRun()
+{
+	ReturnCargo();
+	ActiveDepot    = nullptr;
+	ActiveStation  = nullptr;
+	ActiveItemId   = NAME_None;
+	ActiveQuantity = 0;
+	CarriedQuantity = 0;
+	SetState(EQRHaulerState::Idle);
 }
 
 
@@ -36,6 +102,19 @@ void UQRHaulerComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 	FActorComponentTickFunction* ThisTickFunction)
 {
 	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
+
+	// A raid reaction (flee / hide / fight) owns the body: drop the run.
+	if (State != EQRHaulerState::Idle && GetOwner())
+	{
+		if (const UQRCivilianReactionComponent* R = GetOwner()->FindComponentByClass<UQRCivilianReactionComponent>())
+		{
+			if (R->Mode != EQRCivilianMode::Normal && R->Mode != EQRCivilianMode::AlertCalm)
+			{
+				AbortRun();
+				return;
+			}
+		}
+	}
 
 	switch (State)
 	{
@@ -87,12 +166,21 @@ void UQRHaulerComponent::TickMoveTo(AActor* Target, EQRHaulerState OnArrivedStat
 {
 	if (!Target)
 	{
-		SetState(EQRHaulerState::Idle);
+		AbortRun();
 		return;
 	}
 	if (MoveToward(Target->GetActorLocation(), DeltaTime))
 	{
 		SetState(OnArrivedState);
+		return;
+	}
+	// Stuck on a wall, or on a station mesh wider than InteractRange:
+	// give up and put the cargo back instead of walking in place forever.
+	if (BlockedSeconds >= BlockedGiveUpSeconds)
+	{
+		UE_LOG(LogTemp, Log, TEXT("[QRHauler] %s blocked for %.0fs, abandoning run"),
+			GetOwner() ? *GetOwner()->GetName() : TEXT("?"), BlockedSeconds);
+		AbortRun();
 	}
 }
 
@@ -143,12 +231,22 @@ void UQRHaulerComponent::TickPickUp()
 		return;
 	}
 
+	int32 Remainder = 0;
+	MyInv->TryAddByDefinition(Def, ToMove, Remainder);
+	if (Remainder > 0)
 	{
-		int32 Remainder = 0;
-		MyInv->TryAddByDefinition(Def, ToMove, Remainder);
+		// The pack was full: what didn't fit goes straight back.
+		int32 Lost = 0;
+		Depot->Storage->TryAddByDefinition(Def, Remainder, Lost);
 	}
 
-	ActiveQuantity = ToMove;
+	ActiveQuantity  = ToMove - Remainder;
+	CarriedQuantity = ActiveQuantity;
+	if (ActiveQuantity <= 0)
+	{
+		AbortRun();
+		return;
+	}
 	SetState(EQRHaulerState::MoveToStation);
 }
 
@@ -166,25 +264,29 @@ void UQRHaulerComponent::TickDeliver()
 	UQRInventoryComponent* StationInv = Station->FindComponentByClass<UQRInventoryComponent>();
 	if (!MyInv || !StationInv)
 	{
-		SetState(EQRHaulerState::Idle);
+		AbortRun();
 		return;
 	}
 
-	if (const UQRItemDefinition* Def = FQRSaveSnapshot::ResolveItemDefinition(ActiveItemId))
+	const UQRItemDefinition* Def = FQRSaveSnapshot::ResolveItemDefinition(ActiveItemId);
+	const int32 ToGive = FMath::Min(CarriedQuantity, MyInv->CountItem(ActiveItemId));
+	if (Def && ToGive > 0 && MyInv->TryRemoveItem(ActiveItemId, ToGive))
 	{
-		if (MyInv->TryRemoveItem(ActiveItemId, ActiveQuantity))
+		int32 Remainder = 0;
+		StationInv->TryAddByDefinition(Def, ToGive, Remainder);
+		CarriedQuantity -= ToGive;
+		if (Remainder > 0)
 		{
-			int32 Remainder = 0;
-			StationInv->TryAddByDefinition(Def, ActiveQuantity, Remainder);
+			// The station was full: the leftover goes back to the depot
+			// (via the pack) rather than vanishing.
+			int32 Lost = 0;
+			MyInv->TryAddByDefinition(Def, Remainder, Lost);
+			CarriedQuantity += Remainder - Lost;
 		}
 	}
 
-	// Clear state and idle.
-	ActiveDepot    = nullptr;
-	ActiveStation  = nullptr;
-	ActiveItemId   = NAME_None;
-	ActiveQuantity = 0;
-	SetState(EQRHaulerState::Idle);
+	// AbortRun returns anything still carried, then clears and idles.
+	AbortRun();
 }
 
 
@@ -200,8 +302,10 @@ bool UQRHaulerComponent::MoveToward(const FVector& Destination, float DeltaTime)
 
 	// Shared ground movement (S4-P8): the old Z-locked unswept step
 	// hovered downhill and walked through walls.
-	return FQRNPCMovement::StepToward(Owner, Destination, MoveSpeed, DeltaTime, InteractRange)
-		== EQRNPCMoveResult::Arrived;
+	const EQRNPCMoveResult R =
+		FQRNPCMovement::StepToward(Owner, Destination, MoveSpeed, DeltaTime, InteractRange);
+	BlockedSeconds = (R == EQRNPCMoveResult::Blocked) ? BlockedSeconds + DeltaTime : 0.0f;
+	return R == EQRNPCMoveResult::Arrived;
 }
 
 

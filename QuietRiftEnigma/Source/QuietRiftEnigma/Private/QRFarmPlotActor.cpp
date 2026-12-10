@@ -2,6 +2,8 @@
 #include "QRMath.h"
 #include "QRCodexSubsystem.h"
 #include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
+#include "UObject/ConstructorHelpers.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 
@@ -13,6 +15,33 @@ AQRFarmPlotActor::AQRFarmPlotActor()
 	PlotMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("PlotMesh"));
 	PlotMesh->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
 	SetRootComponent(PlotMesh);
+
+	// Visible default (S4-G1): the plot had no mesh on any code path, so
+	// a placed or starter plot was invisible. A flat soil patch from the
+	// ScifiJungle pack, scaled to a ~3 m bed; the engine cube flattened to
+	// a slab if the pack is missing.
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> SoilAsset(
+		TEXT("/Game/ScifiJungle/Models/Nature/Soil/SM_Soil_Flat2"));
+	if (SoilAsset.Succeeded())
+	{
+		PlotMesh->SetStaticMesh(SoilAsset.Object);
+		const FVector Ext = SoilAsset.Object->GetBounds().BoxExtent;
+		const float Horiz = FMath::Max(Ext.X, Ext.Y);
+		if (Horiz > 1.0f)
+		{
+			PlotMesh->SetRelativeScale3D(FVector(150.0f / Horiz));
+		}
+	}
+	else
+	{
+		static ConstructorHelpers::FObjectFinder<UStaticMesh> SlabAsset(
+			TEXT("/Engine/BasicShapes/Cube"));
+		if (SlabAsset.Succeeded())
+		{
+			PlotMesh->SetStaticMesh(SlabAsset.Object);
+			PlotMesh->SetRelativeScale3D(FVector(3.0f, 3.0f, 0.1f));
+		}
+	}
 }
 
 

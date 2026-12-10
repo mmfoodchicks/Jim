@@ -1,5 +1,9 @@
 #include "QRHUD.h"
 #include "Blueprint/UserWidget.h"
+#include "Engine/Canvas.h"
+#include "Engine/Engine.h"
+#include "Engine/Font.h"
+#include "Engine/World.h"
 
 AQRHUD::AQRHUD()
 {
@@ -134,5 +138,37 @@ void AQRHUD::HideInteractionPrompt()
 
 void AQRHUD::PushNotification(FText Message, float Duration, bool bIsWarning)
 {
-	// Delegate to Blueprint implementation for animated notification display
+	// The body used to be empty ("delegate to Blueprint") with no event for
+	// a Blueprint to implement, so every toast in the game went nowhere.
+	const UWorld* W = GetWorld();
+	if (!W || Message.IsEmpty()) return;
+	FQRHUDToast T;
+	T.Text           = Message.ToString();
+	T.ExpireRealTime = W->GetRealTimeSeconds() + FMath::Max(0.5f, Duration);
+	T.bWarning       = bIsWarning;
+	Toasts.Add(MoveTemp(T));
+	while (Toasts.Num() > FMath::Max(1, MaxToasts)) Toasts.RemoveAt(0);
+}
+
+void AQRHUD::DrawHUD()
+{
+	Super::DrawHUD();
+	if (!bDrawNativeToasts || !Canvas || Toasts.Num() == 0) return;
+
+	const UWorld* W = GetWorld();
+	const double Now = W ? W->GetRealTimeSeconds() : 0.0;
+	Toasts.RemoveAll([Now](const FQRHUDToast& T) { return T.ExpireRealTime <= Now; });
+
+	UFont* Font = GEngine ? GEngine->GetMediumFont() : nullptr;
+	float Y = Canvas->ClipY * 0.16f;
+	for (const FQRHUDToast& T : Toasts)
+	{
+		float TW = 0.0f, TH = 0.0f;
+		GetTextSize(T.Text, TW, TH, Font, 1.0f);
+		const float X = (Canvas->ClipX - TW) * 0.5f;
+		DrawRect(FLinearColor(0.0f, 0.0f, 0.0f, 0.5f), X - 12.0f, Y - 5.0f, TW + 24.0f, TH + 10.0f);
+		DrawText(T.Text, T.bWarning ? FLinearColor(1.0f, 0.55f, 0.35f) : FLinearColor(0.92f, 0.96f, 1.0f),
+			X, Y, Font, 1.0f);
+		Y += TH + 16.0f;
+	}
 }

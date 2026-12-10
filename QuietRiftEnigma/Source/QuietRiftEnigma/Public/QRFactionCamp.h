@@ -58,6 +58,13 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "QR|Camp")
 	TSubclassOf<class AQRNPCActor> RaiderClass;
 
+	// Where an arriving raid party appears (S4-P4): this far (cm) out from
+	// its target, on the camp's side. A camp closer than that spawns the
+	// party at its own door, as before.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "QR|Camp",
+		meta = (ClampMin = "2000", ClampMax = "100000"))
+	float RaidStagingDistanceCm = 30000.0f;
+
 	// Drops effective leadership to 0 and applies a hostility decay.
 	// Call when the camp's leader NPC is killed by the player or in
 	// faction-vs-faction combat. The sim then reads chaotic leadership
@@ -70,8 +77,16 @@ protected:
 	virtual void BeginPlay() override;
 
 private:
+	// Launch = early-warning HUD message only; nobody spawns yet.
 	UFUNCTION()
 	void HandleRaidLaunched(struct FQRRaidPlan Plan);
+
+	// March over: spawn the party at the staging point.
+	UFUNCTION()
+	void HandleRaidArrived(struct FQRRaidPlan Plan);
+
+	// Ground under XY (WorldStatic, from far above), else FallbackZ.
+	FVector GroundAt(const FVector& XY, float FallbackZ) const;
 
 	// Track whether the leader is still alive — sim reads this via the
 	// component's accessor. Cleared by OnLeaderDied.

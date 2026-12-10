@@ -41,6 +41,10 @@
 #include "QRWorldItem.h"
 #include "QRWildlifeActor.h"
 #include "QRCrashSiteActor.h"
+#include "QRLeaderComponent.h"
+#include "QRDepotActor.h"
+#include "QRArmoryRackActor.h"
+#include "QRHUD.h"
 #include "UObject/UObjectHash.h"
 #include "UObject/UObjectIterator.h"
 #include "HAL/PlatformTime.h"
@@ -94,6 +98,11 @@ AQRGameMode::AQRGameMode()
 	// Default death-screen widget class — C++ placeholder, swap via BP.
 	DeathScreenClass = UQRDeathScreenWidget::StaticClass();
 
+	// AQRHUD draws the one-line toasts (raid warnings, NotifyHUD). Nothing
+	// set it before, so the engine's bare AHUD ran and every toast in the
+	// game went to the log only.
+	HUDClass = AQRHUD::StaticClass();
+
 	// Atmosphere defaults.
 	SkyManagerClass       = AQRSkyManager::StaticClass();
 	WeatherFXManagerClass = AQRWeatherFXManager::StaticClass();
@@ -130,9 +139,24 @@ void AQRGameMode::BeginPlay()
 		}
 	}
 
-	// The Concordat is placed once by the level designer; locate it by class.
-	VanguardConcordat = Cast<AQRVanguardColony>(
-		UGameplayStatics::GetActorOfClass(GetWorld(), AQRVanguardColony::StaticClass()));
+	// The colony leader (S4-G2) lives on the GameState too. A BP GameState
+	// without one gets a runtime component, like the three above. The
+	// mission director turns its escalated blockers into directive quests.
+	if (AGameStateBase* GS = GetGameState<AGameStateBase>())
+	{
+		if (AQRGameState* QGS = Cast<AQRGameState>(GS)) ColonyLeader = QGS->ColonyLeader;
+		if (!ColonyLeader) ColonyLeader = GS->FindComponentByClass<UQRLeaderComponent>();
+		if (!ColonyLeader)
+		{
+			ColonyLeader = NewObject<UQRLeaderComponent>(GS, TEXT("ColonyLeader_RT"));
+			ColonyLeader->LeaderType = EQRLeaderType::Logistics;
+			ColonyLeader->RegisterComponent();
+		}
+	}
+	if (MissionDirector) MissionDirector->BindColonyLeader(ColonyLeader);
+
+	// The Concordat is spawned by worldgen, so it's looked up after the
+	// world bootstrap (RefreshConcordat) -- here it was always null.
 
 	// Activate tutorial mission
 	ActivateMission(FName("MQ_000"));
@@ -336,7 +360,16 @@ void AQRGameMode::HandleLoadComplete(bool bSuccess, const FQRGameSaveData& Data)
 	DayNumber             = FMath::Max(1, Data.DayNumber);
 	CompletedMissionIds   = Data.CompletedMissionIds;
 	ActiveMissionIds      = Data.ActiveMissionIds;
-	if (ColonyState) ColonyState->ColonyMorale = Data.ColonyMorale;
+	// SetColonyMorale moves the living records too; a bare field write was
+	// snapped back by the next RecalculateColonyStats average.
+	if (ColonyState) ColonyState->SetColonyMorale(Data.ColonyMorale);
+	if (ColonyLeader)
+	{
+		if (const FQRLeaderSaveData* LD = Data.LeaderStates.Find(static_cast<uint8>(ColonyLeader->LeaderType)))
+		{
+			FQRSaveSnapshot::ApplyLeader(ColonyLeader, *LD);
+		}
+	}
 
 	UE_LOG(LogTemp, Log, TEXT("[QR] Loaded save '%s' (Day %d, %.0fs)"),
 		*AutosaveSlotName, DayNumber, WorldTimeSeconds);
@@ -413,6 +446,15 @@ void AQRGameMode::ApplyLoadedDataToPlayer(AQRCharacter* Player)
 				N, PendingLoadedData.ColonyBuildables.Num(), UnrestoredBuildables.Num());
 		}
 
+		// Saves from before v6 never had starter infrastructure (depot,
+		// farm plots, weapon rack). Give the colony its kit once; the next
+		// save records bColonyInfraSeeded so it isn't placed twice.
+		const bool bSeedInfraNow = !PendingLoadedData.bColonyInfraSeeded;
+		if (bSeedInfraNow)
+		{
+			SpawnColonyInfrastructure();
+		}
+
 		// Despawn any AQRNPCActor that's still in the level from the
 		// fresh load, then respawn from the save. Without the wipe,
 		// loading mid-session would double the village.
@@ -458,6 +500,13 @@ void AQRGameMode::ApplyLoadedDataToPlayer(AQRCharacter* Player)
 		}
 		UE_LOG(LogTemp, Log, TEXT("[QR] Restored %d NPC actors"),
 			PendingLoadedData.NPCActors.Num());
+
+		// The restored colonists carry their saved (pre-infrastructure)
+		// work posts: farmers re-aim at the new plots.
+		if (bSeedInfraNow)
+		{
+			RefreshColonistWorkPosts();
+		}
 
 		// Wildlife isn't saved, so the colony dog only existed on the
 		// fresh boot. Put one back with the restored village.
@@ -736,6 +785,9 @@ void AQRGameMode::Tick(float DeltaTime)
 		}
 	}
 
+	// Colony leader clock + food blocker (S4-G2).
+	TickColonyLeader(GameHoursElapsed);
+
 	// Drive mount husbandry on every tameable animal — taming days
 	// advance, stress decays, panic fires. Iterates the components
 	// themselves (class-hash lookup) instead of every actor in the world
@@ -767,7 +819,11 @@ void AQRGameMode::Tick(float DeltaTime)
 	int32 NewDay = FMath::FloorToInt(WorldTimeSeconds / DayLengthRealSeconds) + 1;
 	if (NewDay != DayNumber)
 	{
+		// A time skip can cross several days; a stale save pair can't
+		// eat a week of food at once.
+		const int32 DaysPassed = FMath::Clamp(NewDay - DayNumber, 0, 7);
 		DayNumber = NewDay;
+		if (DaysPassed > 0) ConsumeDailyRations(DaysPassed);
 		OnDayStarted(DayNumber);
 	}
 
@@ -960,6 +1016,8 @@ bool AQRGameMode::BuildSaveData(FQRGameSaveData& Data)
 				B.PieceId       = Tag->PieceId;
 				B.Location      = It->GetActorLocation();
 				B.Rotation      = It->GetActorRotation();
+				// Depot contents, farm plot crop (v6).
+				UQRBuildModeComponent::CapturePieceState(*It, B);
 				Data.ColonyBuildables.Add(MoveTemp(B));
 			}
 
@@ -1016,6 +1074,18 @@ bool AQRGameMode::BuildSaveData(FQRGameSaveData& Data)
 
 		// v5: faction camp sims.
 		CaptureCamps(W, Data.FactionCamps);
+
+		// v6: the starter infrastructure has been placed in this world
+		// (fresh boot or a migrated load), so a load must not add it again.
+		Data.bColonyInfraSeeded = true;
+	}
+
+	// v6: the colony leader, keyed by its type.
+	if (ColonyLeader)
+	{
+		FQRLeaderSaveData LD;
+		FQRSaveSnapshot::CaptureLeader(ColonyLeader, LD);
+		Data.LeaderStates.Add(static_cast<uint8>(ColonyLeader->LeaderType), MoveTemp(LD));
 	}
 	return true;
 }
@@ -1203,6 +1273,9 @@ void AQRGameMode::EnsureWorldBootstrapped(int32 Seed, float MapSizeKm, float Cel
 			TEXT("[QRGameMode] world bootstrapped (seed %d, %.0fkm, %d POI actors live)"),
 			Seed, WG->WorldMapSizeKm, WSpawner ? WSpawner->GetSpawnedActorCount() : -1);
 	}
+
+	// Worldgen spawns the Concordat; find it now that it exists.
+	RefreshConcordat();
 }
 
 void AQRGameMode::ComputeSurfaceStart()
@@ -1314,6 +1387,11 @@ void AQRGameMode::SpawnStarterVillageAtStart()
 	// Anchor on the Surface-ring start (or the PlayerStart before one
 	// has been computed).
 	const FVector Center = GetStartAnchor();
+
+	// Depot, farm plots and weapon rack first, so the colonists' BeginPlay
+	// work-post resolution finds the plots. Self-guards against doubling,
+	// and runs even when an editor village already exists.
+	SpawnColonyInfrastructure();
 
 	// Don't double a village that already exists near the start (editor-
 	// authored, or an earlier call).
@@ -1428,4 +1506,315 @@ void AQRGameMode::SpawnStarterFaunaBurst()
 		}
 	}
 	UE_LOG(LogTemp, Log, TEXT("[QRGameMode] starter fauna burst: %d animals near spawn"), Spawned);
+}
+
+// ── Colony: anchor, alerts, food loop, leader, infrastructure ───────────
+
+// Living, non-raider colonists. Raiders are plain AQRNPCActors today, but
+// the raid-AI check keeps a future raider colonist subclass out of the
+// mouths-to-feed and the anchor centroid.
+static int32 QRForEachLivingColonist(UWorld* W, TFunctionRef<void(AQRNPCColonist*)> Fn)
+{
+	int32 N = 0;
+	if (!W) return 0;
+	for (TActorIterator<AQRNPCColonist> It(W); It; ++It)
+	{
+		AQRNPCColonist* C = *It;
+		if (!C || C->IsActorBeingDestroyed()) continue;
+		if (C->Survival && C->Survival->bIsDead) continue;
+		if (C->FindComponentByClass<UQRRaidPartyAI>()) continue;
+		Fn(C);
+		++N;
+	}
+	return N;
+}
+
+bool AQRGameMode::GetColonyAnchor(FVector& OutLocation) const
+{
+	UWorld* W = GetWorld();
+	if (!W) return false;
+
+	// Reference point: the colonists' centroid, else the start anchor.
+	FVector Sum = FVector::ZeroVector;
+	const int32 N = QRForEachLivingColonist(W, [&Sum](AQRNPCColonist* C) { Sum += C->GetActorLocation(); });
+	const FVector Start = GetStartAnchor();
+	const FVector Ref = (N > 0) ? Sum / static_cast<float>(N) : Start;
+
+	// 1. The storage depot nearest the colony.
+	const AQRDepotActor* BestDepot = nullptr;
+	float BestD2 = TNumericLimits<float>::Max();
+	for (TActorIterator<AQRDepotActor> It(W); It; ++It)
+	{
+		const float D2 = FVector::DistSquared2D(It->GetActorLocation(), Ref);
+		if (D2 < BestD2) { BestD2 = D2; BestDepot = *It; }
+	}
+	if (BestDepot)
+	{
+		OutLocation = BestDepot->GetActorLocation();
+		return true;
+	}
+
+	// 2. The colonists themselves.
+	if (N > 0)
+	{
+		OutLocation = Ref;
+		return true;
+	}
+
+	// 3. The player's base: the build piece nearest the start.
+	const AActor* BestPiece = nullptr;
+	BestD2 = TNumericLimits<float>::Max();
+	for (TActorIterator<AActor> It(W); It; ++It)
+	{
+		if (!It->FindComponentByClass<UQRBuildPieceTag>()) continue;
+		const float D2 = FVector::DistSquared2D(It->GetActorLocation(), Start);
+		if (D2 < BestD2) { BestD2 = D2; BestPiece = *It; }
+	}
+	OutLocation = BestPiece ? BestPiece->GetActorLocation() : Start;
+	return true;
+}
+
+void AQRGameMode::BroadcastColonyAlert(const FText& Message) const
+{
+	UE_LOG(LogTemp, Log, TEXT("[QR Colony] %s"), *Message.ToString());
+	UWorld* W = GetWorld();
+	if (!W) return;
+	for (FConstPlayerControllerIterator It = W->GetPlayerControllerIterator(); It; ++It)
+	{
+		APlayerController* PC = It->Get();
+		if (!PC || !PC->IsLocalController()) continue;
+		if (AQRHUD* HUD = Cast<AQRHUD>(PC->GetHUD()))
+		{
+			HUD->PushNotification(Message, 8.0f, /*bIsWarning*/ true);
+		}
+	}
+}
+
+int32 AQRGameMode::CountDepotFood() const
+{
+	UWorld* W = GetWorld();
+	if (!W) return 0;
+	int32 Total = 0;
+	for (TActorIterator<AQRDepotActor> It(W); It; ++It)
+	{
+		const UQRInventoryComponent* Inv = It->Storage;
+		if (!Inv) continue;
+		for (const UQRItemInstance* I : Inv->Items)
+		{
+			if (I && I->Definition && I->Definition->Category == EQRItemCategory::Food)
+			{
+				Total += FMath::Max(0, I->Quantity);
+			}
+		}
+	}
+	return Total;
+}
+
+float AQRGameMode::GetColonyFoodDays() const
+{
+	const int32 Mouths = QRForEachLivingColonist(GetWorld(), [](AQRNPCColonist*) {});
+	const float PerDay = Mouths * FoodRationPerColonistPerDay;
+	if (PerDay <= 0.0f) return 0.0f;
+	return CountDepotFood() / PerDay;
+}
+
+void AQRGameMode::ConsumeDailyRations(int32 Days)
+{
+	UWorld* W = GetWorld();
+	if (!W || Days <= 0 || FoodRationPerColonistPerDay <= 0.0f) return;
+	const int32 Mouths = QRForEachLivingColonist(W, [](AQRNPCColonist*) {});
+	if (Mouths <= 0) return;
+
+	const float Need = Mouths * FoodRationPerColonistPerDay * Days + RationCarry;
+	const int32 Wanted = FMath::FloorToInt(Need);
+	RationCarry = Need - Wanted;
+	int32 ToEat = Wanted;
+
+	for (TActorIterator<AQRDepotActor> It(W); It && ToEat > 0; ++It)
+	{
+		UQRInventoryComponent* Inv = It->Storage;
+		if (!Inv) continue;
+		// Tally by id first: TryRemoveItem reshapes Items.
+		TMap<FName, int32> Have;
+		for (const UQRItemInstance* I : Inv->Items)
+		{
+			if (I && I->Definition && I->Definition->Category == EQRItemCategory::Food && I->Quantity > 0)
+			{
+				Have.FindOrAdd(I->Definition->ItemId) += I->Quantity;
+			}
+		}
+		for (const TPair<FName, int32>& P : Have)
+		{
+			if (ToEat <= 0) break;
+			const int32 Take = FMath::Min(ToEat, P.Value);
+			if (Inv->TryRemoveItem(P.Key, Take)) ToEat -= Take;
+		}
+	}
+
+	UE_LOG(LogTemp, Log, TEXT("[QR Colony] %d colonist(s) ate %d of %d ration(s) over %d day(s)"),
+		Mouths, Wanted - ToEat, Wanted, Days);
+
+	if (ToEat > 0 && Wanted > 0)
+	{
+		// A day with nothing to eat costs 10 colony morale, scaled by the
+		// share that went missing (capped at three days' worth).
+		const float Missing = static_cast<float>(ToEat) / Wanted;
+		if (ColonyState) ColonyState->ApplyColonyMoraleEvent(-10.0f * Missing * FMath::Min(Days, 3));
+		BroadcastColonyAlert(FText::Format(
+			NSLOCTEXT("QR", "ColonyHungry", "The colony went hungry: {0} of {1} rations missing. Stock the depot with food."),
+			FText::AsNumber(ToEat), FText::AsNumber(Wanted)));
+	}
+}
+
+void AQRGameMode::TickColonyLeader(float GameHoursElapsed)
+{
+	if (GameHoursElapsed <= 0.0f) return;
+	if (ColonyState) ColonyState->AdvanceGameHours(GameHoursElapsed);
+
+	UQRLeaderComponent* L = ColonyLeader;
+	if (!L) return;
+	L->AdvanceGameHours(GameHoursElapsed);
+
+	// The colony's one blocker (S4-G2): food. Below FoodBlockerDays the
+	// leader escalates toward a FetchItem directive for the staple crop;
+	// it clears a day of food above the line so it doesn't flicker.
+	static const FName FoodStat(TEXT("FOD_LATTICE_TUBER"));
+	const int32 Mouths = QRForEachLivingColonist(GetWorld(), [](AQRNPCColonist*) {});
+	if (Mouths <= 0 || FoodRationPerColonistPerDay <= 0.0f)
+	{
+		return;
+	}
+	const float FoodDays = GetColonyFoodDays();
+	if (FoodDays < FoodBlockerDays)
+	{
+		L->CurrentBlockerStat = FoodStat;
+		const float Short = 1.0f - FoodDays / FMath::Max(FoodBlockerDays, 0.01f);
+		L->AdvanceIssueEscalation(FMath::Lerp(4.0f, 8.0f, FMath::Clamp(Short, 0.0f, 1.0f)), GameHoursElapsed);
+		if (!bFoodAlertSent)
+		{
+			bFoodAlertSent = true;
+			BroadcastColonyAlert(FText::Format(
+				NSLOCTEXT("QR", "ColonyFoodLow", "Colony food is low: {0} day(s) left in the depot."),
+				FText::AsNumber(FMath::FloorToInt(FoodDays))));
+		}
+	}
+	else if (L->CurrentBlockerStat == FoodStat && FoodDays >= FoodBlockerDays + 1.0f)
+	{
+		if (L->IssueState != EQRLeaderIssueState::None && L->IssueState != EQRLeaderIssueState::Resolved)
+		{
+			L->ResolveCurrentIssue();
+		}
+		L->CurrentBlockerStat = NAME_None;
+		bFoodAlertSent = false;
+	}
+}
+
+void AQRGameMode::SpawnColonyInfrastructure()
+{
+	UWorld* W = GetWorld();
+	if (!W) return;
+	const FVector Center = GetStartAnchor();
+	const float Near2 = FMath::Square(300000.0f);   // same 3 km as the village guard
+
+	// Per kind, so an editor-placed depot doesn't block the plots.
+	auto HasNear = [W, &Center, Near2](UClass* Cls) -> bool
+	{
+		for (TActorIterator<AActor> It(W, Cls); It; ++It)
+		{
+			if (FVector::DistSquared2D(It->GetActorLocation(), Center) < Near2) return true;
+		}
+		return false;
+	};
+
+	// WorldStatic only: the pawn standing on the start must not be "ground".
+	auto Ground = [W](FVector P) -> FVector
+	{
+		FHitResult Hit;
+		FCollisionQueryParams QP(SCENE_QUERY_STAT(QRColonyInfraGround), false);
+		if (W->LineTraceSingleByObjectType(Hit, P + FVector(0, 0, 100000.0f),
+			P - FVector(0, 0, 100000.0f), FCollisionObjectQueryParams(ECC_WorldStatic), QP))
+		{
+			P.Z = Hit.ImpactPoint.Z;
+		}
+		return P;
+	};
+
+	UDataTable* Catalog = UQRBuildModeComponent::LoadDefaultPieceCatalog();
+	auto Place = [W, Catalog, &Ground](FName PieceId, const FVector& At, float Yaw) -> AActor*
+	{
+		const FQRBuildPieceRow* Row = Catalog
+			? Catalog->FindRow<FQRBuildPieceRow>(PieceId, TEXT("QRColonyInfra"), false) : nullptr;
+		UClass* Cls = UQRBuildModeComponent::ResolvePieceClass(Row, PieceId);
+		if (!Cls) return nullptr;
+		const FTransform Xf(FRotator(0.0f, Yaw, 0.0f), Ground(At));
+		return UQRBuildModeComponent::SpawnPlacedPiece(W, nullptr, PieceId, Xf, FGuid::NewGuid(), Cls);
+	};
+
+	int32 Placed = 0;
+
+	// Storage depot, 9 m east of the start, stocked with ~3 days of food
+	// for the starter village (8 x 0.5 a day).
+	if (!HasNear(AQRDepotActor::StaticClass()))
+	{
+		if (AQRDepotActor* Depot = Cast<AQRDepotActor>(
+			Place(UQRBuildModeComponent::StorageDepotPieceId(), Center + FVector(900.0f, 0.0f, 0.0f), 180.0f)))
+		{
+			++Placed;
+			Depot->DisplayName = NSLOCTEXT("QR", "ColonyStores", "Colony Stores");
+			if (Depot->Storage)
+			{
+				if (const UQRItemDefinition* Food = FQRSaveSnapshot::ResolveItemDefinition(FName(TEXT("FOD_LATTICE_TUBER"))))
+				{
+					int32 Rem = 0;
+					Depot->Storage->TryAddByDefinition(Food, 12, Rem);
+				}
+			}
+		}
+	}
+
+	// Emergency weapon rack beside the depot (S4-P6: high-morale
+	// colonists collect a weapon here before they fight).
+	if (!HasNear(AQRArmoryRackActor::StaticClass()))
+	{
+		if (Place(UQRBuildModeComponent::WeaponRackPieceId(), Center + FVector(900.0f, -500.0f, 0.0f), 90.0f))
+		{
+			++Placed;
+		}
+	}
+
+	// A 2 x 3 farm-plot bed, 14 m west, planted with the staple crop.
+	if (!HasNear(AQRFarmPlotActor::StaticClass()))
+	{
+		for (int32 BedRow = 0; BedRow < 2; ++BedRow)
+		{
+			for (int32 BedCol = 0; BedCol < 3; ++BedCol)
+			{
+				const FVector At = Center + FVector(-1400.0f - BedRow * 350.0f, -350.0f + BedCol * 350.0f, 0.0f);
+				if (AQRFarmPlotActor* Plot = Cast<AQRFarmPlotActor>(
+					Place(UQRBuildModeComponent::FarmPlotPieceId(), At, 0.0f)))
+				{
+					++Placed;
+					Plot->Plant(FName(TEXT("FOD_LATTICE_TUBER")));
+				}
+			}
+		}
+	}
+
+	UE_LOG(LogTemp, Log, TEXT("[QRGameMode] colony infrastructure: %d piece(s) at (%.0f, %.0f)"),
+		Placed, Center.X, Center.Y);
+}
+
+void AQRGameMode::RefreshColonistWorkPosts()
+{
+	QRForEachLivingColonist(GetWorld(), [](AQRNPCColonist* C) { C->RefreshWorkPost(); });
+}
+
+void AQRGameMode::RefreshConcordat()
+{
+	if (IsValid(VanguardConcordat)) return;
+	VanguardConcordat = nullptr;
+	if (UWorld* W = GetWorld())
+	{
+		for (TActorIterator<AQRVanguardColony> It(W); It; ++It) { VanguardConcordat = *It; break; }
+	}
 }

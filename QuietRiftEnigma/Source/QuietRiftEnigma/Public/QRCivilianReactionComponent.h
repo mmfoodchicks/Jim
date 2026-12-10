@@ -25,21 +25,23 @@ enum class EQRCivilianMode : uint8
 
 /**
  * Drop on any friendly AQRNPCActor (player-side villagers, traders,
- * researchers) and they'll react to incoming raid plans:
+ * researchers) and they react to raiders that reach the colony.
  *
- *   • High morale + armed + close-to-attack-radius   → Fight
- *   • High morale + unarmed                           → Hide (run to
- *                                                       nearest cover)
- *   • Low morale OR injured                           → Flee
+ * Trigger (S4-P5): about once a second the component looks for a live
+ * raider (an AQRNPCActor carrying UQRRaidPartyAI) within TriggerRadiusCm.
+ * The raid LAUNCH is only a HUD warning now (the camp broadcasts it); the
+ * old launch-time check compared the plan's target with each villager,
+ * and with raids aimed at other camps it never fired.
  *
- * Subscribes to every AQRFactionCamp's Sim->OnRaidLaunched event on
- * BeginPlay so any camp's raid plan is evaluated against this
- * civilian's position. If the plan's TargetLocation is within
- * TriggerRadiusCm of me, I react.
- *
- * v1 ships the reaction-mode switch + a simple Flee implementation.
- * Real Fight / Hide AI behavior (combat shooting / running to
- * marked safe rooms) is the next pass.
+ * Choice (S4-P6, user design): morale decides.
+ *   • Injured, or morale below FleeMoraleThreshold      → Flee
+ *   • Morale at or above FightMoraleThreshold           → Fight: a colonist
+ *     with no weapon first runs to the nearest weapon rack with a kit
+ *     (AQRArmoryRackActor), takes one, then engages. No rack → Hide.
+ *   • Anything in between                               → Hide
+ * Morale is per colonist: the colony registry record (seeded from colony
+ * morale), a stable temperament offset from the name (±10), +20 for guards.
+ * The kit goes back on the rack at stand-down, death or despawn.
  */
 UCLASS(ClassGroup=(QuietRift), meta=(BlueprintSpawnableComponent))
 class QUIETRIFTENIGMA_API UQRCivilianReactionComponent : public UActorComponent
@@ -49,25 +51,35 @@ class QUIETRIFTENIGMA_API UQRCivilianReactionComponent : public UActorComponent
 public:
 	UQRCivilianReactionComponent();
 
-	// How close to me a raid plan must come before I react.
+	// A live raider this close (cm) to me triggers a reaction.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "QR|Civilian",
 		meta = (ClampMin = "500", ClampMax = "50000"))
 	float TriggerRadiusCm = 5000.0f;
 
-	// Morale below this → Flee regardless of armed status.
+	// Morale below this → Flee.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "QR|Civilian",
 		meta = (ClampMin = "0", ClampMax = "100"))
 	float FleeMoraleThreshold = 35.0f;
+
+	// Morale at or above this → Fight (via the weapon rack).
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "QR|Civilian",
+		meta = (ClampMin = "0", ClampMax = "100"))
+	float FightMoraleThreshold = 65.0f;
 
 	// Health fraction below this → Flee regardless of morale.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "QR|Civilian",
 		meta = (ClampMin = "0", ClampMax = "1"))
 	float FleeHealthThreshold = 0.40f;
 
-	// Movement speed while fleeing (cm/s).
+	// Movement speed while fleeing / running to the rack (cm/s).
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "QR|Civilian",
 		meta = (ClampMin = "50", ClampMax = "1000"))
 	float FleeSpeed = 400.0f;
+
+	// How far (cm, 2D) a would-be fighter will run for a weapon rack.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "QR|Civilian|Fight",
+		meta = (ClampMin = "500", ClampMax = "50000"))
+	float ArmorySearchRadiusCm = 8000.0f;
 
 	// ── Fight mode ───────────────────────────────────────────────
 	// Seconds between shots while in Fight. Civilians are not soldiers —
@@ -76,14 +88,15 @@ public:
 		meta = (ClampMin = "0.3", ClampMax = "10"))
 	float FireIntervalSeconds = 1.8f;
 
-	// Max engagement range (cm). Beyond this they hold fire and keep
-	// facing the threat.
+	// Max engagement range (cm). Beyond this a fighter with a weapon
+	// closes in on the last known raider position.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "QR|Civilian|Fight",
 		meta = (ClampMin = "500", ClampMax = "10000"))
 	float EngageRangeCm = 3000.0f;
 
-	// Damage per landed shot. Militia with a real weapon in the hand slot
-	// hit ~50% harder (checked at fire time).
+	// Damage per landed shot with an own weapon and no rack kit. A real
+	// weapon in the hand slot hits ~50% harder; a rack kit uses the
+	// rack's KitDamage.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "QR|Civilian|Fight",
 		meta = (ClampMin = "1", ClampMax = "100"))
 	float FightDamage = 10.0f;
@@ -99,20 +112,41 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "QR|Civilian")
 	void EnterMode(EQRCivilianMode NewMode, FVector ThreatLocation);
 
+	// This colonist's morale as the reaction reads it (0..100).
+	UFUNCTION(BlueprintPure, Category = "QR|Civilian")
+	float GetMorale() const;
+
+	// Put a checked-out rack kit back (stand-down, death, despawn).
+	void ReleaseArmoryKit();
+
 	virtual void TickComponent(float DeltaTime, ELevelTick TickType,
 		FActorComponentTickFunction* ThisTickFunction) override;
 
 protected:
-	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 
 private:
-	UFUNCTION()
-	void HandleRaidLaunched(FQRRaidPlan Plan);
-
 	FVector LastThreatLocation = FVector::ZeroVector;
 	float StateTimer = 0.0f;
 	float FireCooldown = 0.0f;
+	float ScanCooldown = 0.0f;
+	float SecondsSinceThreat = 0.0f;
+	float BlockedSeconds = 0.0f;
+
+	// Rack this fighter is running to, and the one whose kit it holds.
+	TWeakObjectPtr<class AQRArmoryRackActor> TargetRack;
+	TWeakObjectPtr<class AQRArmoryRackActor> HeldKitRack;
+	bool bHasKit = false;
+
+	// Nearest live raider within RadiusCm, or null.
+	AActor* FindNearestLiveRaider(float RadiusCm) const;
+
+	// Morale / health / weapon → Flee, Hide or Fight.
+	void DecideReaction(const FVector& ThreatLocation);
+
+	// Fight, phase 1: run to a rack and take a kit. False while still
+	// on the way (or after falling back to Hide).
+	bool TickArmoryRun(float DeltaTime);
 
 	// Nearest live raider (actor carrying UQRRaidPartyAI) within
 	// EngageRangeCm, or null. Refreshes LastThreatLocation when found.
@@ -122,6 +156,5 @@ private:
 	void FireAtTarget(AActor* Target);
 
 	bool IsArmed() const;
-	float GetMorale() const;
 	float GetHealthFraction() const;
 };

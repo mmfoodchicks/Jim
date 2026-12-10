@@ -228,6 +228,13 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "QR|Missions")
 	FName IssueDirectiveMission(EQRLeaderType LeaderType, FName AffectedStat);
 
+	// Listen to the colony leader's OnQuestIssued (S4-G2). Only the
+	// player colony's leader issues directive quests -- camp leaders are
+	// enemy leaders. AQRGameMode calls this once the GameState's leader
+	// exists (the director's own BeginPlay runs before worldgen, and used
+	// to bind every leader in the world, camps included).
+	void BindColonyLeader(class UQRLeaderComponent* Leader);
+
 	// Report progress against an active mission. Family-aware: for
 	// FetchItem you'd pass the item count delta; for KillTarget the
 	// kill count delta; etc. Completes the mission when CurrentProgress
@@ -268,6 +275,9 @@ private:
 
 	UFUNCTION()
 	void HandleLeaderQuestIssued(EQRLeaderType LeaderType, FName AffectedStat);
+
+	UPROPERTY()
+	TWeakObjectPtr<class UQRLeaderComponent> BoundColonyLeader;
 
 	// ── Instantiation, rewards, location (v2) ─────────────────────
 

@@ -92,6 +92,11 @@ UE's Python console, in order:
       open ABP_QRPlayer once and Compile — it should be clean.
 - [ ] `qr_seed_data_tables.py` — re-run so `DT_BuildCatalog` picks up
       the four new `SM_BLD_*` placeables as build rows.
+- [ ] `qr_seed_data_tables.py` — re-run `run()` once more (2026-12-10) so
+      `DT_BuildCatalog` gets the three gameplay pieces with an
+      `ActorClass`: `BLD_STORAGE_DEPOT`, `BLD_FARM_PLOT`,
+      `PLACE_EMERGENCY_WEAPON_RACK`. The starter village places them
+      without the rows; the rows make them buildable from Build mode.
 - [ ] `qr_create_test_maps.py` — re-run; the dev floor now prefers the
       scanned forest-floor material (no more checkerboard).
 - [ ] Optional cleanup: `qr_build_qr_materials.py` `run()` still works

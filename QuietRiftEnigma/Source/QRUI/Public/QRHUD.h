@@ -13,6 +13,15 @@ class UQRCodexWidget;
 class UQRCrosshairWidget;
 class UQRDebugOverlayWidget;
 
+// One on-screen toast line (PushNotification). Plain struct: the HUD
+// draws these itself, nothing reflects them.
+struct FQRHUDToast
+{
+	FString Text;
+	double  ExpireRealTime = 0.0;
+	bool    bWarning = false;
+};
+
 // Central HUD actor — owns and controls all UMG widget layers
 UCLASS(BlueprintType, Blueprintable)
 class QRUI_API AQRHUD : public AHUD
@@ -104,12 +113,25 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "HUD")
 	void HideInteractionPrompt();
 
-	// Notification system for transient on-screen messages
+	// Notification system for transient on-screen messages. Drawn by the
+	// HUD itself (top-centre, newest last) so toasts show without any WBP;
+	// a designer HUD can turn bDrawNativeToasts off and render its own.
 	UFUNCTION(BlueprintCallable, Category = "HUD")
 	void PushNotification(FText Message, float Duration = 5.0f, bool bIsWarning = false);
 
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "HUD|Toasts")
+	bool bDrawNativeToasts = true;
+
+	// Most toasts kept on screen at once; the oldest drops first.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "HUD|Toasts",
+		meta = (ClampMin = "1", ClampMax = "12"))
+	int32 MaxToasts = 5;
+
 	virtual void BeginPlay() override;
+	virtual void DrawHUD() override;
 
 private:
+	TArray<FQRHUDToast> Toasts;
+
 	UUserWidget* CreateAndAddWidget(TSubclassOf<UUserWidget> WidgetClass, int32 ZOrder = 0);
 };

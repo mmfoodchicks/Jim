@@ -4,8 +4,9 @@
 
 UQRLeaderComponent::UQRLeaderComponent()
 {
-	PrimaryComponentTick.bCanEverTick = true;
-	PrimaryComponentTick.TickInterval = 60.0f; // tick once per in-game minute
+	// No component tick: the owner advances it in game hours
+	// (AdvanceGameHours). See the header.
+	PrimaryComponentTick.bCanEverTick = false;
 	SetIsReplicatedByDefault(true);
 
 	// Pre-allocate 8-axis policy vector (one slot per EQRMoralCompassAxis)
@@ -36,31 +37,29 @@ void UQRLeaderComponent::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& O
 	DOREPLIFETIME(UQRLeaderComponent, ActiveConditions);
 }
 
-void UQRLeaderComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
+void UQRLeaderComponent::AdvanceGameHours(float DeltaGameHours)
 {
-	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
-	if (!GetOwner()->HasAuthority()) return;
+	if (DeltaGameHours <= 0.0f || !FMath::IsFinite(DeltaGameHours)) return;
+	if (!GetOwner() || !GetOwner()->HasAuthority()) return;
 
-	TickDirectiveEscalation(DeltaTime);
-	TickConditionRecovery(DeltaTime);
+	TickDirectiveEscalation(DeltaGameHours);
+	TickConditionRecovery(DeltaGameHours);
 	RecalculateDefectionRisk();
 
-	// Passive morale decay toward 50
-	float Target = 50.0f;
-	float Prev   = MoraleIndex;
-	MoraleIndex  = FMath::FInterpTo(MoraleIndex, Target, DeltaTime, 0.001f);
+	// Passive morale drift toward 50: 5% of the gap per game hour (the old
+	// tick's rate, which ran 0.1%/real s at 50 real s per game hour).
+	const float Prev = MoraleIndex;
+	MoraleIndex    = FMath::FInterpTo(MoraleIndex, 50.0f, DeltaGameHours, 0.05f);
 	MoraleGradient = MoraleIndex - Prev;
 }
 
-void UQRLeaderComponent::TickDirectiveEscalation(float DeltaTime)
+void UQRLeaderComponent::TickDirectiveEscalation(float DeltaGameHours)
 {
-	const float GameHoursPerTick = DeltaTime / 3600.0f;
-
 	for (FQRLeaderDirective& Dir : ActiveDirectives)
 	{
 		if (Dir.bIsResolved) continue;
 
-		Dir.EscalationTimeHours -= GameHoursPerTick;
+		Dir.EscalationTimeHours -= DeltaGameHours;
 		if (Dir.EscalationTimeHours <= 0.0f)
 		{
 			// Escalate — apply morale penalty
@@ -70,16 +69,14 @@ void UQRLeaderComponent::TickDirectiveEscalation(float DeltaTime)
 	}
 }
 
-void UQRLeaderComponent::TickConditionRecovery(float DeltaTime)
+void UQRLeaderComponent::TickConditionRecovery(float DeltaGameHours)
 {
-	const float GameHoursPerTick = DeltaTime / 3600.0f;
-
 	for (int32 i = ActiveConditions.Num() - 1; i >= 0; --i)
 	{
 		FQRLeaderCondition& Cond = ActiveConditions[i];
 		if (Cond.RemainingHours > 0.0f)
 		{
-			Cond.RemainingHours -= GameHoursPerTick;
+			Cond.RemainingHours -= DeltaGameHours;
 			if (Cond.RemainingHours <= 0.0f)
 				ActiveConditions.RemoveAt(i);
 		}

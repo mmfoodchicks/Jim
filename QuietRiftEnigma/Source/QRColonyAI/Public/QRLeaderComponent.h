@@ -277,11 +277,18 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Leader")
 	float GetEfficiencyMultiplier() const { return FMath::Clamp(0.50f + 0.007f * MoraleIndex, 0.0f, 1.2f); }
 
-	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
+	// Advance directive escalation, condition recovery and morale drift by
+	// GAME hours (S4-P12). The old 60 s component tick divided REAL seconds
+	// by 3600, so a 48 h directive took 48 real hours (~144 game days).
+	// QRColonyAI can't see the game module's clock: the owner drives this
+	// (AQRGameMode for the colony leader, the camp sim for camp leaders).
+	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Leader")
+	void AdvanceGameHours(float DeltaGameHours);
+
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
 private:
-	void TickDirectiveEscalation(float DeltaTime);
-	void TickConditionRecovery(float DeltaTime);
+	void TickDirectiveEscalation(float DeltaGameHours);
+	void TickConditionRecovery(float DeltaGameHours);
 	void RecalculateDefectionRisk();
 };

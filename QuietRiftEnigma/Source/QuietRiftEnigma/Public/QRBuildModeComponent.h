@@ -117,11 +117,31 @@ public:
 
 	// ── API ──────────────────────────────────
 
-	// Spawn a placed build piece: generic AActor + static mesh root +
-	// UQRBuildPieceTag. Shared by TryConfirmPlacement (fresh placement,
-	// new guid) and the save-restore path (existing guid from the save).
+	// Spawn a placed build piece + UQRBuildPieceTag. With ActorClass set
+	// (gameplay pieces: depot, farm plot, weapon rack) that class is
+	// spawned and Mesh is ignored; otherwise a generic AActor with a
+	// static mesh root. Shared by TryConfirmPlacement (fresh placement,
+	// new guid), the save-restore path (existing guid) and the starter
+	// village.
 	static AActor* SpawnPlacedPiece(UWorld* World, UStaticMesh* Mesh,
-		FName PieceId, const FTransform& Xform, const FGuid& Guid);
+		FName PieceId, const FTransform& Xform, const FGuid& Guid,
+		UClass* ActorClass = nullptr);
+
+	// Gameplay pieces that work without a catalog row, so a save made
+	// before DT_BuildCatalog was reseeded still restores them.
+	static FName StorageDepotPieceId() { return FName(TEXT("BLD_STORAGE_DEPOT")); }
+	static FName FarmPlotPieceId()     { return FName(TEXT("BLD_FARM_PLOT")); }
+	static FName WeaponRackPieceId()   { return FName(TEXT("PLACE_EMERGENCY_WEAPON_RACK")); }
+
+	// The actor class a piece spawns: the row's ActorClass, else the
+	// built-in class for the ids above, else null (plain mesh piece).
+	static UClass* ResolvePieceClass(const FQRBuildPieceRow* Row, FName PieceId);
+
+	// Per-piece gameplay state for the save (depot contents, farm plot
+	// crop). Capture fills Out's state fields; Apply restores them onto a
+	// freshly spawned piece. Plain mesh pieces have no state.
+	static void CapturePieceState(const AActor* Piece, struct FQRBuildableSaveData& Out);
+	static void ApplyPieceState(AActor* Piece, const struct FQRBuildableSaveData& Saved);
 
 	// Respawn every saved build piece. Destroys existing tagged pieces
 	// first so loading mid-session doesn't duplicate the base. Returns

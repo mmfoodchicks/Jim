@@ -57,10 +57,22 @@ public:
 		meta = (ClampMin = "1", ClampMax = "100"))
 	float MedicHealPerTick = 8.0f;
 
+	// Food units a farmer deposits per harvested plot. With the colony's
+	// 0.5-a-day ration, six plots on a 72 h cycle feed about twelve.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "QR|Colonist|Job",
+		meta = (ClampMin = "1", ClampMax = "50"))
+	int32 HarvestYieldPerPlot = 4;
+
 	virtual void Tick(float DeltaTime) override;
+
+	// Re-snap AssignedWorkPost to the nearest station for the role (the
+	// GameMode calls this after giving an older save its farm plots).
+	void RefreshWorkPost();
 
 protected:
 	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
+	virtual void OnNPCDied() override;
 
 private:
 	// Best-fit world point for Role. Returns the actor location when no
@@ -83,4 +95,15 @@ private:
 
 	// Brain blocked-leg counter last seen by the guard patrol.
 	int32 LastSeenBlockedLegs = 0;
+
+	// Hauler role: the logistics FSM plus the small pack it carries cargo
+	// in (colonists have no inventory otherwise, so every pickup failed).
+	void EnsureHaulerKit();
+
+	// Colony registry (S4-G3): one FQRSurvivorRecord per living colonist,
+	// keyed by actor name. Dead -> MarkSurvivorDead; despawned alive (a
+	// load wiping the village) -> UnregisterSurvivor.
+	bool bInColonyRegistry = false;
+	class UQRColonyStateComponent* FindColonyState() const;
+
 };

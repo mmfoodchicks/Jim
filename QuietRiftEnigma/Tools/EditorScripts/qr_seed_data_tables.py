@@ -136,6 +136,26 @@ def _build_pretty_name(mesh_name):
     return " ".join(p.capitalize() for p in parts)
 
 
+# Gameplay pieces (2026-12-10, audit S4-G1/P6): rows that spawn a C++
+# actor (FQRBuildPieceRow.ActorClass) instead of a plain mesh piece. The
+# mesh is the ghost preview. The C++ side resolves these three ids even
+# without a row (UQRBuildModeComponent::ResolvePieceClass), so saves keep
+# working before this table is reseeded; the rows put them in the build
+# menu. Build pieces aren't inventory items, so no recipe / tech rows.
+GAMEPLAY_PIECES = [
+    # (RowId, DisplayName, Category, MeshObjectPath, ActorClassPath)
+    ("BLD_STORAGE_DEPOT", "Storage Depot", "Structural",
+     "/Game/Meshes/stations/SM_ST_DEPOT.SM_ST_DEPOT",
+     "/Script/QuietRiftEnigma.QRDepotActor"),
+    ("BLD_FARM_PLOT", "Farm Plot", "Structural",
+     "/Game/ScifiJungle/Models/Nature/Soil/SM_Soil_Flat2.SM_Soil_Flat2",
+     "/Script/QuietRiftEnigma.QRFarmPlotActor"),
+    ("PLACE_EMERGENCY_WEAPON_RACK", "Emergency Weapon Rack", "Structural",
+     "/Game/Meshes/stations/SM_ST_ARMORY_BENCH.SM_ST_ARMORY_BENCH",
+     "/Script/QuietRiftEnigma.QRArmoryRackActor"),
+]
+
+
 def seed_build_catalog(overwrite=False):
     """(Re)generate DT_BuildCatalog from the SM_BLD_* meshes on disk.
 
@@ -174,11 +194,10 @@ def seed_build_catalog(overwrite=False):
 
     if not rows:
         print("[seed-dt] no SM_BLD_* meshes under {} — import them first "
-              "(qr_seed_items)".format(BLD_MESH_ROOT))
-        return 0
+              "(qr_seed_items); seeding the gameplay pieces only".format(BLD_MESH_ROOT))
 
     existing = {str(n) for n in dt.get_row_names()}
-    wanted = {r[0] for r in rows}
+    wanted = {r[0] for r in rows} | {g[0] for g in GAMEPLAY_PIECES}
     if not overwrite and wanted.issubset(existing):
         print("[seed-dt] DT_BuildCatalog : all {} piece rows present — "
               "skipped (run(overwrite=True) to rebuild)".format(len(wanted)))
@@ -187,16 +206,21 @@ def seed_build_catalog(overwrite=False):
         print("[seed-dt] DT_BuildCatalog : rebuilding {} rows (hand-edited "
               "costs/tech gates reset to defaults)".format(len(wanted)))
 
-    lines = ["---,DisplayName,Category,Mesh,MaterialCost,RequiredTechNodeId"]
+    lines = ["---,DisplayName,Category,Mesh,MaterialCost,RequiredTechNodeId,ActorClass"]
     for row_id, pretty, category, obj_path in sorted(rows):
-        lines.append('{},"{}",{},"{}",,'.format(
+        lines.append('{},"{}",{},"{}",,,'.format(
             row_id, pretty, category, obj_path))
+    for row_id, pretty, category, obj_path, cls_path in GAMEPLAY_PIECES:
+        lines.append('{},"{}",{},"{}",,,"{}"'.format(
+            row_id, pretty, category, obj_path, cls_path))
     if not _fill_table_from_csv(dt, "\n".join(lines) + "\n"):
         return 0
 
     unreal.EditorAssetLibrary.save_loaded_asset(dt)
-    print("[seed-dt] DT_BuildCatalog : {} rows".format(len(rows)))
-    return len(rows)
+    total = len(rows) + len(GAMEPLAY_PIECES)
+    print("[seed-dt] DT_BuildCatalog : {} rows ({} gameplay pieces)".format(
+        total, len(GAMEPLAY_PIECES)))
+    return total
 
 
 # ─── DT_Recipes ───────────────────────────────────────────────────────

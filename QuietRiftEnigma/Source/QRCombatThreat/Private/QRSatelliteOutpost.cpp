@@ -1,7 +1,6 @@
 #include "QRSatelliteOutpost.h"
 #include "QRVanguardColony.h"
 #include "QRFactionComponent.h"
-#include "QRRaidScheduler.h"
 #include "QRGameplayTags.h"
 #include "Net/UnrealNetwork.h"
 
@@ -45,11 +44,15 @@ void AQRSatelliteOutpost::BeginPlay()
 
 EQRVanguardHardpointTier AQRSatelliteOutpost::ComputeTierFromDistance(float DistanceM) const
 {
-	if (DistanceM > ListeningPostMaxDistM) return EQRVanguardHardpointTier::ListeningPost;
-	if (DistanceM > ForwardPostMaxDistM)   return EQRVanguardHardpointTier::ForwardPost;
-	if (DistanceM > HardpointMaxDistM)     return EQRVanguardHardpointTier::Hardpoint;
-	if (DistanceM > InnerSanctumMaxDistM)  return EQRVanguardHardpointTier::InnerSanctum;
-	return EQRVanguardHardpointTier::Concordat;
+	// The fields are named MaxDistM but were read as minimums, which put
+	// every outpost one tier too hard (5-8 km came out ForwardPost, and
+	// ListeningPost only existed past 8 km) -- S4-P15. The Concordat tier
+	// is the capital itself (DistanceM ~0), never a ring outpost.
+	if (DistanceM <= 1.0f)                 return EQRVanguardHardpointTier::Concordat;
+	if (DistanceM <= InnerSanctumMaxDistM) return EQRVanguardHardpointTier::InnerSanctum;
+	if (DistanceM <= HardpointMaxDistM)    return EQRVanguardHardpointTier::Hardpoint;
+	if (DistanceM <= ForwardPostMaxDistM)  return EQRVanguardHardpointTier::ForwardPost;
+	return EQRVanguardHardpointTier::ListeningPost;
 }
 
 EQRRaidExperienceTier AQRSatelliteOutpost::GetRaidTier() const
@@ -75,10 +78,4 @@ void AQRSatelliteOutpost::SetDestroyed()
 		ParentColony->OnOutpostLost(this);
 
 	OnOutpostDestroyed.Broadcast(this);
-}
-
-void AQRSatelliteOutpost::IssueRaid(AQRRaidScheduler* Scheduler)
-{
-	if (!Scheduler || bIsDestroyed) return;
-	Scheduler->TriggerRaid(QRGameplayTags::Faction_Vanguard_Satellite, GetRaidTier());
 }

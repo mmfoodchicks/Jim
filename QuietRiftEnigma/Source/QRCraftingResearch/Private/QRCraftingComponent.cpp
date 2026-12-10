@@ -315,16 +315,19 @@ void UQRCraftingComponent::DepositToInputs(FName ItemId, int32 Quantity)
 	if (AQRStationBase* Station = Cast<AQRStationBase>(GetOwner()))
 	{
 		TArray<UQRDepotComponent*> Depots = Station->FindNearbyDepots(FGameplayTag());
+		// One instance across depots: a deposit takes what fits and leaves
+		// the rest in Inst->Quantity for the next depot (S4-P14).
+		UQRItemInstance* Inst = NewObject<UQRItemInstance>(this);
+		Inst->Initialize(Def, Quantity);
 		for (UQRDepotComponent* D : Depots)
 		{
 			if (!D) continue;
-			UQRItemInstance* Inst = NewObject<UQRItemInstance>(this);
-			Inst->Initialize(Def, Quantity);
-			if (D->DepositItem(Inst)) return;
+			D->DepositItem(Inst);
+			if (Inst->Quantity <= 0) return;
 		}
 		UE_LOG(LogTemp, Warning,
-			TEXT("[QRCraft] Rollback found no depot to take back %d x %s"),
-			Quantity, *ItemId.ToString());
+			TEXT("[QRCraft] Rollback found no depot room for %d x %s"),
+			Inst->Quantity, *ItemId.ToString());
 	}
 }
 

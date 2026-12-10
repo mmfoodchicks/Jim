@@ -3,7 +3,6 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
 #include "QRTypes.h"
-#include "QRRaidScheduler.h"
 #include "QRSatelliteOutpost.generated.h"
 
 class UQRFactionComponent;
@@ -42,7 +41,9 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Outpost")
 	bool bOverrideTierManually = false;
 
-	// Distance thresholds (meters from the Concordat) that define each tier.
+	// Distance thresholds (meters from the Concordat) that define each tier:
+	// a tier covers distances up to its MaxDistM (InnerSanctum <= 1 km,
+	// Hardpoint <= 2.5 km, ForwardPost <= 5 km, ListeningPost beyond).
 	// Defaults match a ~10km map; tune in BP_QRSatelliteOutpost for your world size.
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Outpost|Tiers")
 	float ListeningPostMaxDistM = 8000.0f;
@@ -83,7 +84,7 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Outpost")
 	EQRVanguardHardpointTier ComputeTierFromDistance(float DistanceM) const;
 
-	// Maps hardpoint tier to the equivalent raid experience tier used by the raid scheduler.
+	// Maps hardpoint tier to the equivalent raid experience tier.
 	UFUNCTION(BlueprintPure, Category = "Outpost")
 	EQRRaidExperienceTier GetRaidTier() const;
 
@@ -91,9 +92,9 @@ public:
 	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Outpost")
 	void SetDestroyed();
 
-	// Issue a raid from this outpost toward the player colony via the given scheduler.
-	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Outpost")
-	void IssueRaid(AQRRaidScheduler* Scheduler);
+	// (IssueRaid(AQRRaidScheduler*) removed 2026-12-10 with the dead raid
+	// scheduler, audit S4-G4. Raids come from camp sims; the Concordat's
+	// garrison camp is the Vanguard's raiding arm.)
 
 	virtual void BeginPlay() override;
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;

@@ -95,6 +95,10 @@ protected:
 	// drops blocking collision, schedules despawn.
 	UFUNCTION()
 	void HandleDied();
+
+	// Subclass hook, last thing HandleDied does (the colonist marks its
+	// colony-registry record dead here).
+	virtual void OnNPCDied() {}
 };
 
 

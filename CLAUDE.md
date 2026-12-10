@@ -198,7 +198,7 @@ Source/
   QRLogistics          — routes, stations
   QRCraftingResearch   — crafting, research, micro-research
   QRColonyAI           — NPCs, leaders, Vanguard colony
-  QRCombatThreat       — weapons, Niagara FX, raid scheduler, satellite outpost
+  QRCombatThreat       — weapons, Niagara FX, raid AI, satellite outpost
   QRSaveNet            — save game system + save types
   QRUI                 — (placeholder; widgets live in main module)
   QuietRiftEnigma      — game module, pulls from all others
@@ -359,21 +359,28 @@ Genuinely-missing gaps, in priority order (see §N of
 6. **Mount husbandry loop** — ✅ closed 2026-06-11.
    `UQRMountHusbandryComponent` owns BaseTameDays, P_tameFailPerDay,
    CurrentStressPool, PanicThreshold; Courser + Dray subclassed.
-7. **Leader directive chains + Moral Compass vectors** — 🟡 reopened
-   2026-12-10 (audit S4-G2): nothing calls `AdvanceIssueEscalation` /
-   `AddDirective`, and the GameState has no leader component, so no
-   directive quest is ever issued. Fix is slice 4 part 2. Previously
-   marked ✅ 2026-06-11 (chain side). `UQRLeaderComponent::OnQuestIssued` fires
-   at the Escalating→QuestIssued FSM edge; mission director's
-   `IssueDirectiveMission` materializes a family-matched mission.
-   Moral Compass vector math already lived in `UpdateCampAlignment`.
+7. **Leader directive chains + Moral Compass vectors** — ✅ closed
+   2026-12-10 (slice 4 part 2). The colony leader is a
+   `UQRLeaderComponent` on `AQRGameState` (`ColonyLeader`), clocked in
+   game hours by `AQRGameMode::TickColonyLeader`. Its one blocker is
+   food: below `FoodBlockerDays` of depot food, `AdvanceIssueEscalation`
+   runs; at QuestIssued, `OnQuestIssued` → the mission director's
+   `IssueDirectiveMission` (bound via `BindColonyLeader`) issues a
+   FetchItem for `FOD_LATTICE_TUBER`. Colonists eat 0.5 food/day from
+   the depots at each day rollover. Leader state saves in
+   `LeaderStates` (save v6). Moral Compass math is in
+   `UpdateCampAlignment`. Still open: `AddDirective` has no caller.
 8. **Faction raid leader experience bands** — ✅ closed 2026-06-11.
    `FQRRaidPlan::Experience` set by `DetermineRaidTier`; the raid AI
    restamps perception/speed/damage/retreat per tier.
-9. **Civilian Fight mode** — 🟡 reopened 2026-12-10 (audit S4-P6): Fight
-   is unreachable (colonists carry no inventory, so `IsArmed` is never
-   true). User design: morale decides (great = fight via an armory
-   station, good = hide, bad = flee). Slice 4 part 2.
+9. **Civilian Fight mode** — ✅ closed 2026-12-10 (slice 4 part 2).
+   Villagers react when a live raider comes within `TriggerRadiusCm`.
+   Morale decides: ≥65 → run to the nearest `AQRArmoryRackActor`, take
+   a kit, fight; 35–65 → hide; <35 or injured → flee. Morale is the
+   colonist's registry record + a name-seeded temperament (±10) + 20
+   for guards. Raids target the colony (anchor = depot / colonists /
+   build pieces) and march in the abstract: launch = HUD warning, the
+   party spawns ~300 m out when the march ends.
 10. **Codex save persistence** — ✅ closed (verified 2026-12-10 audit):
     research-side codex states persist via `FQRSaveSnapshot`, and the
     `UQRCodexSubsystem::Entries` map via `ExportEntries`/`ImportEntries`
@@ -403,5 +410,5 @@ Build-blockers (urgent — gameplay fails without these):
 
 Already-built — DO NOT add these back to the priority list without
 checking code first: Codex (subsystem + K-key widget), Mission director
-(runtime), Remnant FSM (5-state), Raid scheduler, Faction component,
+(runtime), Remnant FSM (5-state), Faction camps + camp sim (raids), Faction component,
 Satellite outposts, Civilian reaction component, Hauler component.

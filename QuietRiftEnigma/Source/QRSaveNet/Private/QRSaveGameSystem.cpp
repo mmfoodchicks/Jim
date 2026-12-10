@@ -43,6 +43,15 @@ void UQRSaveGameSystem::MigrateToCurrentVersion(FQRGameSaveData& Data)
 		// keep their fresh defaults, which is what v4 loads did anyway.
 		Data.SaveVersion = 5;
 	}
+	if (Data.SaveVersion < 6)
+	{
+		// v5 → v6: per-piece state on ColonyBuildables (depot contents,
+		// farm plot crop), the colony leader in LeaderStates, and
+		// bColonyInfraSeeded. All default cleanly: no crop, a fresh
+		// leader, and false = the loader adds the starter depot / plots /
+		// rack to the older village once.
+		Data.SaveVersion = 6;
+	}
 }
 
 UQRSaveGame* UQRSaveGameSystem::MakeSaveObject(const FQRGameSaveData& DataToSave, const FString& SlotName) const

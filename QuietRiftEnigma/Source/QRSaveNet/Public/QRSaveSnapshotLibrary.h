@@ -6,6 +6,7 @@
 class UQRInventoryComponent;
 class UQRSurvivalComponent;
 class UQRResearchComponent;
+class UQRLeaderComponent;
 class UQRItemDefinition;
 class UQRItemInstance;
 
@@ -42,6 +43,12 @@ struct QRSAVENET_API FQRSaveSnapshot
 	// ── Research / tech tree / codex ─────────────────────────────
 	static void CaptureResearch(const UQRResearchComponent* Research, FQRResearchSaveData& Out);
 	static void ApplyResearch(UQRResearchComponent* Research, const FQRResearchSaveData& Data);
+
+	// ── Leader (save v6: the colony leader on the GameState) ─────
+	// Stats, the issue-escalation FSM and its blocker. Directives and
+	// conditions are transient (re-raised by the GameMode's blocker feed).
+	static void CaptureLeader(const UQRLeaderComponent* Leader, FQRLeaderSaveData& Out);
+	static void ApplyLeader(UQRLeaderComponent* Leader, const FQRLeaderSaveData& Data);
 
 	// ── Item definition resolution ───────────────────────────────
 	// ItemId -> UQRItemDefinition. Definitions live in nested buckets under

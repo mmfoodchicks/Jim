@@ -6,8 +6,9 @@
 #include "QRItemDefinition.h"
 #include "QRColonyStateComponent.h"
 #include "QRResearchComponent.h"
-#include "QRRaidScheduler.h"
-#include "QRGameplayTags.h"
+#include "QRFactionCamp.h"
+#include "QRCampSimComponent.h"
+#include "EngineUtils.h"
 #include "QRWeatherComponent.h"
 #include "QRScentComponent.h"
 #include "QRWeaponComponent.h"
@@ -71,7 +72,9 @@ void UQRCheatManager::QRSetMorale(float Value)
 	{
 		if (UQRColonyStateComponent* Colony = GS->FindComponentByClass<UQRColonyStateComponent>())
 		{
-			Colony->ColonyMorale = FMath::Clamp(Value, 0.0f, 100.0f);
+			// SetColonyMorale moves every colonist's record too; a bare
+			// field write was averaged back on the next 60 s recalculation.
+			Colony->SetColonyMorale(FMath::Clamp(Value, 0.0f, 100.0f));
 			UE_LOG(LogTemp, Log, TEXT("[QRCheat] SetMorale → %.1f"), Colony->ColonyMorale);
 		}
 	}
@@ -81,20 +84,31 @@ void UQRCheatManager::QRSetMorale(float Value)
 void UQRCheatManager::QRForceRaid()
 {
 #if !UE_BUILD_SHIPPING
-	// AQRRaidScheduler is an actor placed in the level — find the first one and trigger it
-	TArray<AActor*> Found;
-	UGameplayStatics::GetAllActorsOfClass(GetPlayerController(), AQRRaidScheduler::StaticClass(), Found);
-	if (Found.Num() == 0)
+	// The nearest faction camp (the Concordat garrison included) launches
+	// at the colony and skips the march: the party spawns at the staging
+	// point on the next world tick. (The old AQRRaidScheduler path was
+	// never placed in any level and is gone.)
+	APlayerController* PC = GetPlayerController();
+	UWorld* W = PC ? PC->GetWorld() : nullptr;
+	if (!W) return;
+	const FVector From = PC->GetPawn() ? PC->GetPawn()->GetActorLocation() : FVector::ZeroVector;
+
+	AQRFactionCamp* Best = nullptr;
+	float BestD2 = TNumericLimits<float>::Max();
+	for (TActorIterator<AQRFactionCamp> It(W); It; ++It)
 	{
-		UE_LOG(LogTemp, Warning, TEXT("[QRCheat] No AQRRaidScheduler in world — place one in your level"));
+		if (!It->Sim) continue;
+		const float D2 = FVector::DistSquared2D(From, It->GetActorLocation());
+		if (D2 < BestD2) { BestD2 = D2; Best = *It; }
+	}
+	if (!Best)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("[QRCheat] ForceRaid: no faction camp in the world"));
 		return;
 	}
-
-	if (AQRRaidScheduler* Sched = Cast<AQRRaidScheduler>(Found[0]))
-	{
-		Sched->TriggerRaid(QRGameplayTags::Faction_Hostile_Generic, EQRRaidExperienceTier::Competent);
-		UE_LOG(LogTemp, Log, TEXT("[QRCheat] ForceRaid triggered (Hostile.Generic / Competent tier)"));
-	}
+	const bool bOk = Best->Sim->ForceLaunchRaid(/*bSkipMarch*/ true);
+	UE_LOG(LogTemp, Log, TEXT("[QRCheat] ForceRaid: %s %s"), *Best->Sim->CampId.ToString(),
+		bOk ? TEXT("launched (arrives next tick)") : TEXT("found no target"));
 #endif
 }
 

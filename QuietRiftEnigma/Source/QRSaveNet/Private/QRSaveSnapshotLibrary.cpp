@@ -4,6 +4,7 @@
 #include "QRItemDefinition.h"
 #include "QRSurvivalComponent.h"
 #include "QRResearchComponent.h"
+#include "QRLeaderComponent.h"
 #include "AssetRegistry/AssetRegistryModule.h"
 #include "AssetRegistry/IAssetRegistry.h"
 
@@ -296,4 +297,55 @@ void FQRSaveSnapshot::ApplyResearch(UQRResearchComponent* Research, const FQRRes
 	Research->MicroResearchStates = Data.MicroResearchStates;
 	Research->MicroResearchQueue  = Data.MicroResearchQueue;
 	Research->CodexStates         = Data.CodexStates;
+}
+
+// ── Leader ───────────────────────────────────────────────────────
+
+void FQRSaveSnapshot::CaptureLeader(const UQRLeaderComponent* Leader, FQRLeaderSaveData& Out)
+{
+	if (!Leader) return;
+	Out.LeadershipAptitude   = Leader->LeadershipAptitude;
+	Out.SkillAptitude        = Leader->SkillAptitude;
+	Out.Composure            = Leader->Composure;
+	Out.MoraleIndex          = Leader->MoraleIndex;
+	Out.MoraleResilience     = Leader->MoraleResilience;
+	Out.MoraleGradient       = Leader->MoraleGradient;
+	Out.LeaderXP             = Leader->LeaderXP;
+	Out.DefectionRisk        = Leader->DefectionRisk;
+	Out.MoralCompassVector   = Leader->MoralCompassVector;
+	Out.IssueState           = Leader->IssueState;
+	Out.IssueEscalationScore = Leader->IssueEscalationScore;
+	Out.BlockerDurationHours = Leader->BlockerDurationHours;
+	Out.CampPolicyVector     = Leader->CampPolicyVector;
+	Out.CampAlignmentScore   = Leader->CampAlignmentScore;
+	Out.CurrentBlockerStat   = Leader->CurrentBlockerStat;
+}
+
+void FQRSaveSnapshot::ApplyLeader(UQRLeaderComponent* Leader, const FQRLeaderSaveData& Data)
+{
+	if (!Leader) return;
+	Leader->LeadershipAptitude   = Data.LeadershipAptitude;
+	Leader->SkillAptitude        = Data.SkillAptitude;
+	Leader->Composure            = Data.Composure;
+	Leader->MoraleIndex          = Data.MoraleIndex;
+	Leader->MoraleResilience     = Data.MoraleResilience;
+	Leader->MoraleGradient       = Data.MoraleGradient;
+	Leader->LeaderXP             = Data.LeaderXP;
+	Leader->DefectionRisk        = Data.DefectionRisk;
+	Leader->MoralCompassVector   = Data.MoralCompassVector;
+	Leader->IssueState           = Data.IssueState;
+	Leader->IssueEscalationScore = Data.IssueEscalationScore;
+	Leader->BlockerDurationHours = Data.BlockerDurationHours;
+	Leader->CampAlignmentScore   = Data.CampAlignmentScore;
+	Leader->CurrentBlockerStat   = Data.CurrentBlockerStat;
+
+	// Axis count is fixed by the component's defaults: pad or truncate
+	// so an older vector can't change its length.
+	for (int32 i = 0; i < Leader->CampPolicyVector.Num() && i < Data.CampPolicyVector.Num(); ++i)
+	{
+		Leader->CampPolicyVector[i] = Data.CampPolicyVector[i];
+	}
+
+	// LeaderBuff / level / cross-craft penalty derive from the aptitudes.
+	Leader->RecalculateLeaderDerivedStats();
 }

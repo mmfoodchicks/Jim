@@ -6,6 +6,7 @@
 #include "QRRaidPartyAI.h"
 #include "QRCivilianReactionComponent.h"
 #include "QRNPCMovement.h"
+#include "QRGameMode.h"
 #include "NavigationInvokerComponent.h"
 #include "Components/SphereComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -58,11 +59,49 @@ void AQRFactionCamp::BeginPlay()
 	if (Sim)
 	{
 		Sim->OnRaidLaunched.AddDynamic(this, &AQRFactionCamp::HandleRaidLaunched);
+		Sim->OnRaidArrived.AddDynamic(this, &AQRFactionCamp::HandleRaidArrived);
 	}
 }
 
 
 void AQRFactionCamp::HandleRaidLaunched(FQRRaidPlan Plan)
+{
+	if (!HasAuthority()) return;
+	// A zero-length march (the QRForceRaid cheat) arrives next tick and
+	// gets the arrival alert instead.
+	if (Plan.TravelHours < 0.05f) return;
+
+	AQRGameMode* GM = GetWorld() ? GetWorld()->GetAuthGameMode<AQRGameMode>() : nullptr;
+	FVector Anchor;
+	if (!GM || !GM->GetColonyAnchor(Anchor)) return;
+	// Only raids aimed at the colony are the player's business (inter-
+	// camp raids are off by default but stay a designer option).
+	if (FVector::DistSquared2D(Anchor, Plan.TargetLocation) > FMath::Square(50000.0f)) return;
+
+	GM->BroadcastColonyAlert(FText::Format(
+		NSLOCTEXT("QR", "RaidLaunched", "Scouts: {0} raiders left {1}. They could reach the colony in about {2} hour(s)."),
+		FText::AsNumber(Plan.PartySize), DisplayName,
+		FText::AsNumber(FMath::Max(1, FMath::RoundToInt(Plan.TravelHours)))));
+}
+
+
+FVector AQRFactionCamp::GroundAt(const FVector& XY, float FallbackZ) const
+{
+	FVector P(XY.X, XY.Y, FallbackZ);
+	UWorld* W = GetWorld();
+	if (!W) return P;
+	FHitResult Hit;
+	FCollisionQueryParams QP(SCENE_QUERY_STAT(QRRaidStageGround), false, this);
+	if (W->LineTraceSingleByObjectType(Hit, FVector(XY.X, XY.Y, FallbackZ + 200000.0f),
+		FVector(XY.X, XY.Y, FallbackZ - 200000.0f), FCollisionObjectQueryParams(ECC_WorldStatic), QP))
+	{
+		P.Z = Hit.ImpactPoint.Z;
+	}
+	return P;
+}
+
+
+void AQRFactionCamp::HandleRaidArrived(FQRRaidPlan Plan)
 {
 	if (!HasAuthority()) return;
 	UWorld* W = GetWorld();
@@ -77,38 +116,50 @@ void AQRFactionCamp::HandleRaidLaunched(FQRRaidPlan Plan)
 		return;
 	}
 
-	const FVector Origin = Plan.OriginLocation;
-
-	// Spawn ring OUTSIDE the camp mesh (M6): the old 250 cm ring sat
-	// inside the ~16 m outpost, so raiders spawned on its roof, and a
-	// swept mover starting inside it could never leave. Home on retreat
-	// is just outside the same ring.
+	// Ring radius around the camp mesh (M6): the old 250 cm ring sat
+	// inside the ~16 m outpost, so raiders spawned on its roof.
 	float MeshRadius = 250.0f;
 	if (CampMesh && CampMesh->GetStaticMesh())
 	{
 		MeshRadius = FMath::Max(MeshRadius, CampMesh->Bounds.BoxExtent.Size2D());
 	}
-	const float RingRadius = MeshRadius + 150.0f;
 
-	// Spawn the party in a ring around the camp so they don't pile on
-	// top of each other. Each gets its own UQRRaidPartyAI.
+	// Staging point (S4-P4): the march is abstract, so the party appears
+	// RaidStagingDistanceCm out from the target on the camp's side and
+	// walks the last stretch. Raiders retreat to it and report home from
+	// there. A camp nearer than that uses its own door.
+	const FVector Origin = Plan.OriginLocation;
+	FVector Dir = (Origin - Plan.TargetLocation).GetSafeNormal2D();
+	if (Dir.IsNearlyZero()) Dir = FVector::ForwardVector;
+	const bool bFromDoor =
+		FVector::Dist2D(Origin, Plan.TargetLocation) <= RaidStagingDistanceCm + MeshRadius;
+	const FVector Stage = bFromDoor
+		? Origin
+		: GroundAt(Plan.TargetLocation + Dir * RaidStagingDistanceCm, Plan.TargetLocation.Z);
+	const float RingRadius = bFromDoor ? MeshRadius + 150.0f : 300.0f;
+
+	int32 Spawned = 0;
 	for (int32 i = 0; i < Plan.PartySize; ++i)
 	{
 		const float Angle = (i / static_cast<float>(FMath::Max(1, Plan.PartySize))) * 2.0f * PI;
 		const FVector Offset(FMath::Cos(Angle) * RingRadius, FMath::Sin(Angle) * RingRadius, 0.0f);
+		// Each ring point finds its own ground: 300 m from the colony the
+		// terrain can sit far above or below the target's height.
+		const FVector At = GroundAt(Stage + Offset, Stage.Z) + FVector(0.0f, 0.0f, 120.0f);
 
 		FActorSpawnParameters SP;
 		SP.Owner = this;
 		SP.SpawnCollisionHandlingOverride =
 			ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
 
-		AQRNPCActor* Raider = W->SpawnActor<AQRNPCActor>(RaiderClass,
-			Origin + Offset, FRotator::ZeroRotator, SP);
+		AQRNPCActor* Raider = W->SpawnActor<AQRNPCActor>(RaiderClass, At,
+			FRotator(0.0f, (-Dir).Rotation().Yaw, 0.0f), SP);
 		if (!Raider)
 		{
 			if (Sim) Sim->ReturnUnreportedRaider();
 			continue;
 		}
+		++Spawned;
 
 		FQRNPCMovement::SnapToGround(Raider, this);
 
@@ -124,13 +175,23 @@ void AQRFactionCamp::HandleRaidLaunched(FQRRaidPlan Plan)
 		// Attach raid AI dynamically.
 		UQRRaidPartyAI* AI = NewObject<UQRRaidPartyAI>(Raider);
 		AI->TargetLocation     = Plan.TargetLocation;
-		AI->CampOrigin         = Origin;
+		AI->CampOrigin         = Stage;
 		AI->SourceCampId       = Plan.SourceCampId;
 		AI->SourceCamp         = this;
 		AI->RaidSerial         = Plan.RaidSerial;
 		AI->HomeArriveRadiusCm = RingRadius + 200.0f;
 		AI->RegisterComponent();
 		AI->ApplyExperienceTier(Plan.Experience);
+	}
+
+	if (Spawned > 0)
+	{
+		if (AQRGameMode* GM = W->GetAuthGameMode<AQRGameMode>())
+		{
+			GM->BroadcastColonyAlert(FText::Format(
+				NSLOCTEXT("QR", "RaidArrived", "Raid! {0} raiders from {1} are closing on the colony."),
+				FText::AsNumber(Spawned), DisplayName));
+		}
 	}
 }
 

@@ -3,7 +3,6 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
 #include "QRTypes.h"
-#include "QRRaidScheduler.h"
 #include "QRVanguardColony.generated.h"
 
 class UQRFactionComponent;
@@ -103,9 +102,10 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Concordat")
 	float GetOutpostIntegrityRatio() const;
 
-	// Issue a direct Concordat raid at Fanatic tier (bypasses satellite routing)
-	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Concordat")
-	void IssueDirectRaid(AQRRaidScheduler* Scheduler);
+	// Raids: the Concordat raids like a camp (S4-G4, 2026-12-10). Worldgen
+	// spawns a garrison AQRFactionCamp ("Camp_Concordat") on the capital;
+	// its camp sim launches the raids. The dead scheduler path
+	// (IssueDirectRaid(AQRRaidScheduler*)) is gone.
 
 	// Advance the cooldown clock — call from GameMode tick with game-hours elapsed
 	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Concordat")

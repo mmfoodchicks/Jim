@@ -4,7 +4,7 @@
 UQRColonyStateComponent::UQRColonyStateComponent()
 {
 	PrimaryComponentTick.bCanEverTick = true;
-	PrimaryComponentTick.TickInterval = 60.0f; // game-minute cadence
+	PrimaryComponentTick.TickInterval = 60.0f; // colony report cadence (real seconds)
 	SetIsReplicatedByDefault(true);
 }
 
@@ -27,13 +27,51 @@ void UQRColonyStateComponent::TickComponent(float DeltaTime, ELevelTick TickType
 	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
 	if (!GetOwner()->HasAuthority()) return;
 
-	// Instability decays toward 0 at ~5 pts per game-minute (TickInterval = 60s)
+	// Instability decay moved to AdvanceGameHours (game time).
+	RecalculateColonyStats();
+}
+
+void UQRColonyStateComponent::AdvanceGameHours(float DeltaGameHours)
+{
+	if (DeltaGameHours <= 0.0f || !FMath::IsFinite(DeltaGameHours)) return;
+	// 4 pts per game hour -- the rate the old tick actually ran at (5 pts
+	// per 60 real s = 1.2 game hours), now independent of the day length.
 	if (LeadershipInstabilityScore > 0.0f)
 	{
-		LeadershipInstabilityScore = FMath::Max(LeadershipInstabilityScore - 5.0f, 0.0f);
+		LeadershipInstabilityScore = FMath::Max(LeadershipInstabilityScore - 4.0f * DeltaGameHours, 0.0f);
 	}
+}
 
-	RecalculateColonyStats();
+void UQRColonyStateComponent::UnregisterSurvivor(FName SurvivorId)
+{
+	const int32 Removed = SurvivorRecords.RemoveAll([SurvivorId](const FQRSurvivorRecord& R)
+	{
+		return R.SurvivorId == SurvivorId && R.bIsAlive;
+	});
+	if (Removed > 0) RecalculateColonyStats();
+}
+
+void UQRColonyStateComponent::SetColonyMorale(float NewMorale)
+{
+	NewMorale = FMath::Clamp(NewMorale, 0.0f, 100.0f);
+	for (FQRSurvivorRecord& Record : SurvivorRecords)
+	{
+		if (Record.bIsAlive) Record.Morale = NewMorale;
+	}
+	if (!FMath::IsNearlyEqual(NewMorale, ColonyMorale))
+	{
+		ColonyMorale = NewMorale;
+		OnColonyMoraleChanged.Broadcast(ColonyMorale);
+	}
+}
+
+float UQRColonyStateComponent::GetSurvivorMorale(FName SurvivorId) const
+{
+	for (const FQRSurvivorRecord& Record : SurvivorRecords)
+	{
+		if (Record.SurvivorId == SurvivorId && Record.bIsAlive) return Record.Morale;
+	}
+	return ColonyMorale;
 }
 
 void UQRColonyStateComponent::RegisterSurvivor(FQRSurvivorRecord Record)
@@ -110,10 +148,18 @@ void UQRColonyStateComponent::RecalculateColonyStats()
 
 void UQRColonyStateComponent::ApplyColonyMoraleEvent(float Delta)
 {
+	bool bAnyAlive = false;
 	for (FQRSurvivorRecord& Record : SurvivorRecords)
 	{
 		if (!Record.bIsAlive) continue;
 		Record.Morale = FMath::Clamp(Record.Morale + Delta, 0.0f, 100.0f);
+		bAnyAlive = true;
+	}
+	if (!bAnyAlive)
+	{
+		// No registered survivors: the aggregate is the only morale there
+		// is (the recalc below leaves it alone with nobody to average).
+		SetColonyMorale(ColonyMorale + Delta);
 	}
 	RecalculateColonyStats();
 }

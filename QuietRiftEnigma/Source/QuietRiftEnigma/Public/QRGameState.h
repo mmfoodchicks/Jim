@@ -7,6 +7,7 @@
 class UQRColonyStateComponent;
 class UQRResearchComponent;
 class UQRWeatherComponent;
+class UQRLeaderComponent;
 
 /**
  * Game state that actually CARRIES the three shared world components
@@ -17,7 +18,7 @@ class UQRWeatherComponent;
  *
  * AQRGameMode sets GameStateClass to this in its constructor; a BP
  * subclass can swap in its own GameState, and the GameMode's BeginPlay
- * fallback-creates any of the three that are missing.
+ * fallback-creates any of these that are missing.
  */
 UCLASS(BlueprintType, Blueprintable)
 class QUIETRIFTENIGMA_API AQRGameState : public AGameStateBase
@@ -35,4 +36,11 @@ public:
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "QR")
 	TObjectPtr<UQRWeatherComponent> Weather;
+
+	// The player colony's leader (S4-G2). AQRGameMode feeds it the colony's
+	// one blocker (food stock) and the game-hour clock; when its issue FSM
+	// escalates to QuestIssued, the mission director issues a directive
+	// mission. Mission completion XP lands here too.
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "QR")
+	TObjectPtr<UQRLeaderComponent> ColonyLeader;
 };

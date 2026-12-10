@@ -20,16 +20,27 @@ AQRDepotActor::AQRDepotActor()
 	DepotMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("DepotMesh"));
 	DepotMesh->SetupAttachment(InteractSphere);
 	DepotMesh->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
-	// Visible default — depots had no mesh asset on any code path.
-	static ConstructorHelpers::FObjectFinder<UStaticMesh> DefaultCrate(
-		TEXT("/Game/Meshes/Food/SM_FOD_TUBER_CRATE"));
-	if (DefaultCrate.Succeeded())
+	// Visible default — depots had no mesh asset on any code path. The
+	// project's own depot station mesh (authored at scale, so no rescale);
+	// the tuber crate scaled to ~2.4 m if it's missing.
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> DepotAsset(
+		TEXT("/Game/Meshes/stations/SM_ST_DEPOT"));
+	if (DepotAsset.Succeeded())
 	{
-		DepotMesh->SetStaticMesh(DefaultCrate.Object);
-		const float MaxExtent = DefaultCrate.Object->GetBounds().BoxExtent.GetMax();
-		if (MaxExtent > 1.0f)
+		DepotMesh->SetStaticMesh(DepotAsset.Object);
+	}
+	else
+	{
+		static ConstructorHelpers::FObjectFinder<UStaticMesh> DefaultCrate(
+			TEXT("/Game/Meshes/Food/SM_FOD_TUBER_CRATE"));
+		if (DefaultCrate.Succeeded())
 		{
-			DepotMesh->SetRelativeScale3D(FVector(120.0f / MaxExtent)); // ~2.4 m crate
+			DepotMesh->SetStaticMesh(DefaultCrate.Object);
+			const float MaxExtent = DefaultCrate.Object->GetBounds().BoxExtent.GetMax();
+			if (MaxExtent > 1.0f)
+			{
+				DepotMesh->SetRelativeScale3D(FVector(120.0f / MaxExtent)); // ~2.4 m crate
+			}
 		}
 	}
 

@@ -30,7 +30,7 @@ public:
 	UFUNCTION(Exec)
 	void QRSetMorale(float Value);
 
-	// Immediately trigger a raid event at maximum threat
+	// The nearest faction camp raids the colony now (march skipped).
 	UFUNCTION(Exec)
 	void QRForceRaid();
 

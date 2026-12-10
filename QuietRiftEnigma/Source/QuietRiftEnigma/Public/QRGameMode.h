@@ -10,7 +10,7 @@ class UQRColonyStateComponent;
 class UQRResearchComponent;
 class UQRSaveGameSystem;
 class UQRWeatherComponent;
-class AQRRaidScheduler;
+class UQRLeaderComponent;
 class AQRVanguardColony;
 class AQRCharacter;
 class UQRDeathScreenWidget;
@@ -56,11 +56,46 @@ public:
 	UPROPERTY(BlueprintReadOnly, Category = "World")
 	TObjectPtr<UQRWeatherComponent> Weather;
 
-	// The hardcoded Vanguard Concordat actor, located in the level by class on BeginPlay.
-	// GameMode drives its game-hours clock each tick so its raid cooldowns and hostility
-	// decay advance regardless of which Blueprint subclass the level designer used.
+	// The player colony's leader (on the GameState, S4-G2). The GameMode
+	// drives its game-hour clock and feeds it the colony's one blocker
+	// (food stock); the mission director listens for its directive quests.
+	UPROPERTY(BlueprintReadOnly, Category = "Colony")
+	TObjectPtr<UQRLeaderComponent> ColonyLeader;
+
+	// The Vanguard Concordat actor. Worldgen spawns it, so it's looked up
+	// after the world bootstrap (the old BeginPlay lookup ran before
+	// worldgen and always came back null). GameMode drives its game-hours
+	// clock each tick. Its raids come from the garrison camp worldgen
+	// places on it.
 	UPROPERTY(BlueprintReadOnly, Category = "Concordat")
 	TObjectPtr<AQRVanguardColony> VanguardConcordat;
+
+	// ── Colony food loop (S4-G2) ─────────────
+	// Food units each living colonist eats per game day, taken from the
+	// depots (Food-category items) at each day rollover. A shortfall hurts
+	// colony morale.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "Colony",
+		meta = (ClampMin = "0", ClampMax = "10"))
+	float FoodRationPerColonistPerDay = 0.5f;
+
+	// Below this many days of food in the depots, the colony leader's
+	// blocker is live and escalates toward a directive (FetchItem) quest.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "Colony",
+		meta = (ClampMin = "0", ClampMax = "30"))
+	float FoodBlockerDays = 2.0f;
+
+	// Days of food the depots hold at the current ration (0 with no
+	// colonists or no ration).
+	UFUNCTION(BlueprintPure, Category = "Colony")
+	float GetColonyFoodDays() const;
+
+	// Where raids aim (S4-P4): the storage depot nearest the colonists,
+	// else the colonist centroid, else the nearest build piece, else the
+	// start anchor. False only with no world.
+	bool GetColonyAnchor(FVector& OutLocation) const;
+
+	// One-line HUD message to every local player (also logged).
+	void BroadcastColonyAlert(const FText& Message) const;
 
 	// ── Save System ───────────────────────────
 	UPROPERTY(BlueprintReadOnly, Category = "Save")
@@ -299,6 +334,35 @@ private:
 	// FPlatformTime::Seconds() of the last blocking save; collapses the
 	// Quit-to-Desktop save and the EndPlay save into one write.
 	double LastBlockingSaveTime = -1.0;
+
+	// The colony's starter infrastructure (S4-G1), placed as build pieces
+	// so it saves and restores like anything the player builds: one
+	// storage depot (pre-stocked with a few days of food), a 2x3 farm-plot
+	// bed and an emergency weapon rack, around the start anchor. Runs
+	// before the colonists spawn so farmers claim the plots.
+	void SpawnColonyInfrastructure();
+
+	// After an older (pre-v6) village gets its infrastructure on load:
+	// colonists re-resolve their work posts so farmers walk to the plots.
+	void RefreshColonistWorkPosts();
+
+	// Leader clock + food blocker (1 Hz from Tick).
+	void TickColonyLeader(float GameHoursElapsed);
+
+	// Day rollover: each colonist eats from the depots.
+	void ConsumeDailyRations(int32 Days);
+
+	// Total Food-category units across every depot.
+	int32 CountDepotFood() const;
+
+	// Find the Concordat once worldgen has spawned it.
+	void RefreshConcordat();
+
+	// Fractional ration left over between days (3 colonists x 0.5 = 1.5).
+	float RationCarry = 0.0f;
+
+	// The low-food alert fires once per shortage, not every second.
+	bool bFoodAlertSent = false;
 
 	// Runtime starter village around the ACTUAL start. The editor
 	// script version placed colonists at the editor PlayerStart (the

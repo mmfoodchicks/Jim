@@ -346,7 +346,9 @@ void UQRMissionDirector::GrantRewards(const FQRActiveMission& Mission)
 			{
 				if (UQRColonyStateComponent* Colony = GS->FindComponentByClass<UQRColonyStateComponent>())
 				{
-					Colony->ColonyMorale = FMath::Clamp(Colony->ColonyMorale + 5.0f, 0.0f, 100.0f);
+					// Through the registry: a direct write was snapped back to
+					// the survivors' average by the next recalc.
+					Colony->ApplyColonyMoraleEvent(5.0f);
 				}
 			}
 		}
@@ -535,16 +537,22 @@ void UQRMissionDirector::BeginPlay()
 		W->GetTimerManager().SetTimer(ScoutTimerHandle, this,
 			&UQRMissionDirector::TickScoutCheck, 1.0f, /*bLoop*/ true);
 
-		// Listen for leader-issued quests. Every leader component in the
-		// world routes its FSM transition through OnQuestIssued; the
-		// director materializes the mission.
-		for (TActorIterator<AActor> It(W); It; ++It)
-		{
-			if (UQRLeaderComponent* Leader = It->FindComponentByClass<UQRLeaderComponent>())
-			{
-				Leader->OnQuestIssued.AddDynamic(this, &UQRMissionDirector::HandleLeaderQuestIssued);
-			}
-		}
+		// Leader-issued quests: AQRGameMode calls BindColonyLeader once the
+		// GameState's colony leader exists (S4-G2).
+	}
+}
+
+
+void UQRMissionDirector::BindColonyLeader(UQRLeaderComponent* Leader)
+{
+	if (UQRLeaderComponent* Old = BoundColonyLeader.Get())
+	{
+		Old->OnQuestIssued.RemoveDynamic(this, &UQRMissionDirector::HandleLeaderQuestIssued);
+	}
+	BoundColonyLeader = Leader;
+	if (Leader)
+	{
+		Leader->OnQuestIssued.AddUniqueDynamic(this, &UQRMissionDirector::HandleLeaderQuestIssued);
 	}
 }
 
@@ -592,14 +600,8 @@ void UQRMissionDirector::EndPlay(const EEndPlayReason::Type Reason)
 		{
 			Codex->OnEntryUpdated.RemoveDynamic(this, &UQRMissionDirector::HandleCodexUpdated);
 		}
-		for (TActorIterator<AActor> It(W); It; ++It)
-		{
-			if (UQRLeaderComponent* Leader = It->FindComponentByClass<UQRLeaderComponent>())
-			{
-				Leader->OnQuestIssued.RemoveDynamic(this, &UQRMissionDirector::HandleLeaderQuestIssued);
-			}
-		}
 	}
+	BindColonyLeader(nullptr);
 	Super::EndPlay(Reason);
 }
 

@@ -438,6 +438,41 @@ void AQRWorldGenSpawner::SpawnPOIs()
 			}
 		}
 	}
+
+	// The Concordat raids like a camp (S4-G4): a garrison camp beside the
+	// capital, with a big, well-led, fast-growing sim. Spawned after the
+	// loop so the regular Camp_NNN ids (keyed by spawn order) don't shift
+	// in saves made before it existed.
+	if (FactionSatelliteClass)
+	{
+		AQRVanguardColony* Capital = nullptr;
+		for (AActor* A : SpawnedActors)
+		{
+			if (AQRVanguardColony* V = Cast<AQRVanguardColony>(A)) { Capital = V; break; }
+		}
+		if (Capital)
+		{
+			const FVector Side = Capital->GetActorRotation().RotateVector(FVector(6000.0f, 0.0f, 0.0f));
+			FVector At = Capital->GetActorLocation() + Side;
+			FVector GroundHit;
+			if (TraceGround(At, GroundHit)) At = GroundHit;
+			if (AQRFactionCamp* Garrison = Cast<AQRFactionCamp>(SpawnAt(FactionSatelliteClass, At, Capital->GetActorRotation())))
+			{
+				Garrison->DisplayName = NSLOCTEXT("QR", "ConcordatGarrison", "the Concordat Garrison");
+				if (UQRCampSimComponent* GarrisonSim = Garrison->Sim)
+				{
+					GarrisonSim->CampId                 = FName(TEXT("Camp_Concordat"));
+					GarrisonSim->FallbackLeadership     = 8.0f;
+					GarrisonSim->PopulationCap          = 80;
+					GarrisonSim->BasePopGrowthPerDay    = 1.5f;
+					GarrisonSim->ResourceIncomePerDay   = 12.0f;
+					GarrisonSim->RaidMilitaryThreshold  = 8;
+					GarrisonSim->State.Population       = 20;
+					GarrisonSim->State.MilitaryStrength = 6;
+				}
+			}
+		}
+	}
 }
 
 

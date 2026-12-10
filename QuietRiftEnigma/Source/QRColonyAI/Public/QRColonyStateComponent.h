@@ -64,7 +64,7 @@ public:
 	// ── Leadership Stability ──────────────────
 	// Accumulates each time a leader is promoted or replaced. Decays over time.
 	// High instability drags colony morale down and is visible in the colony report UI.
-	// Range [0..100]. Each leadership swap adds to this; it decays ~5 pts per game-minute.
+	// Range [0..100]. Each leadership swap adds to this; it decays 4 pts per game hour.
 	UPROPERTY(BlueprintReadOnly, Replicated, Category = "Colony")
 	float LeadershipInstabilityScore = 0.0f;
 
@@ -91,6 +91,27 @@ public:
 
 	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Colony")
 	void MarkSurvivorDead(FName SurvivorId);
+
+	// Drop a living survivor's record without a death (the NPC despawned,
+	// e.g. a load wiping the village before respawning it from the save).
+	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Colony")
+	void UnregisterSurvivor(FName SurvivorId);
+
+	// Set colony morale outright (save load, cheats): every living record
+	// moves to it too, so the next RecalculateColonyStats doesn't snap the
+	// aggregate back to the records' old average.
+	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Colony")
+	void SetColonyMorale(float NewMorale);
+
+	// Per-NPC morale from the registry, or ColonyMorale when the id isn't
+	// registered.
+	UFUNCTION(BlueprintPure, Category = "Colony")
+	float GetSurvivorMorale(FName SurvivorId) const;
+
+	// Leadership instability decays in GAME hours (S4-P12); the owner
+	// (AQRGameMode) drives it. The 60 s tick only refreshes the report.
+	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Colony")
+	void AdvanceGameHours(float DeltaGameHours);
 
 	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Colony")
 	void RecalculateColonyStats();

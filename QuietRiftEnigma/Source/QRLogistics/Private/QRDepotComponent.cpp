@@ -25,37 +25,48 @@ bool UQRDepotComponent::DepositItem(UQRItemInstance* Item)
 {
 	if (!Item || !CanAccept(Item->Definition)) return false;
 
-	// Snapshot original quantity so we can restore if deposit fails entirely
-	const int32 OriginalQuantity = Item->Quantity;
+	// Clamp everything to the free capacity FIRST (S4-P14). The old merge
+	// loop filled stacks with no capacity check; when the remainder was
+	// then refused it restored the caller's full quantity while the
+	// merged units stayed here -- a dupe -- and an accepted remainder
+	// could overflow MaxCapacity.
+	int32 Free = MaxCapacity - GetTotalStoredCount();
+	if (Free <= 0 || Item->Quantity <= 0) return false;
 
-	// Try to merge into existing stacks
+	bool bStoredAny = false;
 	const int32 StackMax = FMath::Max(Item->Definition->MaxStackSize, 1);
 	for (UQRItemInstance* Existing : StoredItems)
 	{
+		if (Free <= 0 || Item->Quantity <= 0) break;
 		if (!Existing || Existing->Definition != Item->Definition || Existing->Quantity >= StackMax)
 			continue;
 
-		int32 Space = StackMax - Existing->Quantity;
-		int32 ToAdd = FMath::Min(Space, Item->Quantity);
+		const int32 ToAdd = FMath::Min3(StackMax - Existing->Quantity, Item->Quantity, Free);
 		Existing->Quantity += ToAdd;
-		Item->Quantity -= ToAdd;
-		if (Item->Quantity <= 0)
-		{
-			OnDepotChanged.Broadcast();
-			return true;
-		}
+		Item->Quantity     -= ToAdd;
+		Free               -= ToAdd;
+		bStoredAny = true;
 	}
 
-	if (GetTotalStoredCount() < MaxCapacity)
+	if (Item->Quantity > 0 && Free > 0)
 	{
-		StoredItems.Add(Item);
-		OnDepotChanged.Broadcast();
-		return true;
+		// Store a NEW instance (a copy, so durability / spoil state carry
+		// over) for the accepted part; the caller's instance keeps only
+		// the leftover. Never adopting the caller's object keeps one rule
+		// for every outcome: afterwards Item->Quantity is what didn't fit.
+		const int32 Accepted = FMath::Min(Item->Quantity, Free);
+		UQRItemInstance* Part = DuplicateObject<UQRItemInstance>(Item, GetOwner());
+		Part->Quantity = Accepted;
+		StoredItems.Add(Part);
+		Item->Quantity -= Accepted;
+		Free           -= Accepted;
+		bStoredAny = true;
 	}
 
-	// Nothing was stored — restore the caller's quantity to avoid silent partial consumption
-	Item->Quantity = OriginalQuantity;
-	return false;
+	if (bStoredAny) OnDepotChanged.Broadcast();
+	// True = something was stored; Item->Quantity is the leftover (0 when
+	// all of it fit) for the caller to place elsewhere.
+	return bStoredAny;
 }
 
 UQRItemInstance* UQRDepotComponent::WithdrawItem(FName ItemId, int32 Quantity)

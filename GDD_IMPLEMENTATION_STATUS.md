@@ -205,7 +205,7 @@ Galepack, Trench Diggers Sapper): ❌ no system.
 |---|---|---|
 | Vanguard Concordat as hardcoded mega-faction | `AQRVanguardColony` actor (located by class) | ✅ |
 | Satellite outposts (rings of difficulty) | None — single Concordat actor only | ❌ |
-| Raid scheduler (weather-aware, base-aware) | `AQRRaidScheduler` forward-decl; **no implementation** | ❌ |
+| Raid scheduler (weather-aware, base-aware) | Removed 2026-12-10 (dead code). Raids come from `UQRCampSimComponent` on every `AQRFactionCamp`, including the Concordat garrison (`Camp_Concordat`), aimed at the colony anchor | 🟡 (not weather-aware) |
 | Faction contracts (DT_MissionsFactionContracts) | Data row exists; no contract system | 🟡 |
 | Hostility decay + cooldowns | `VanguardConcordat->AdvanceTime` ticked from GameMode | ✅ |
 | Voss as leader (Fanatic-tier guard) | Lore only | 🔧 |
@@ -376,18 +376,21 @@ sprint closed items 2, 4-9 but only CLAUDE.md said so). CLAUDE.md's
 6. **Mount husbandry loop** — ✅ closed 2026-06-11.
    `UQRMountHusbandryComponent` (BaseTameDays, stress pool, panic);
    Courser + Dray subclassed. 2026-07-08: farmer NPCs FeedOrPet daily.
-7. **Leader directive chains + Moral Compass** — 🟡 reopened 2026-12-10
-   (audit S4-G2): `OnQuestIssued` / `IssueDirectiveMission` exist, but
-   nothing calls `AdvanceIssueEscalation` / `AddDirective` and the
-   GameState has no leader component, so no directive quest is ever
-   issued. Fix is slice 4 part 2 (GameState-level colony leader).
+7. **Leader directive chains + Moral Compass** — ✅ closed 2026-12-10
+   (slice 4 part 2). `AQRGameState::ColonyLeader` is clocked in game
+   hours by the GameMode and fed one blocker (depot food below
+   `FoodBlockerDays`); its QuestIssued edge reaches the mission director
+   through `BindColonyLeader` and issues a FetchItem directive. Daily
+   rations come out of the depots; a shortfall costs colony morale.
+   Saved in `LeaderStates` (v6). `AddDirective` still has no caller.
 8. **Faction raid experience bands** — ✅ closed 2026-06-11.
    `FQRRaidPlan::Experience` via `DetermineRaidTier`; raid AI restamps
    perception/speed/damage/retreat per tier.
-9. **Civilian Fight mode** — 🟡 reopened 2026-12-10 (audit S4-P6):
-   Fight is unreachable (colonists carry no inventory, so `IsArmed` is
-   never true). User design: morale decides (great = fight via an armory
-   station, good = hide, bad = flee). Slice 4 part 2.
+9. **Civilian Fight mode** — ✅ closed 2026-12-10 (slice 4 part 2).
+   Proximity trigger (live raider within `TriggerRadiusCm`); morale
+   decides: ≥65 fight after collecting a kit at an
+   `AQRArmoryRackActor`, 35–65 hide, <35 or injured flee. Per-colonist
+   morale = registry record + name temperament + guard bonus.
 10. **Codex save persistence** — ✅ closed (verified 2026-12-10 audit).
     Research-side codex states persist via `FQRSaveSnapshot` (save v2),
     and the game-module `UQRCodexSubsystem::Entries` map (SeenCount /
@@ -431,7 +434,7 @@ sprint closed items 2, 4-9 but only CLAUDE.md said so). CLAUDE.md's
 | Codex aggregator + UI | `UQRCodexSubsystem` + `UQRCodexWidget` (K key) |
 | Mission director | `UQRMissionDirector` (template-fed, runtime-active) |
 | Remnant wake-state FSM | `AQRRemnantSite` 5-state FSM (Dormant→Warm→Active→Overclock→Dead) |
-| Raid scheduler | `AQRRaidScheduler` (weather + concordat + opportunity scoring) |
+| Raid sources | `AQRFactionCamp` + `UQRCampSimComponent` (the Concordat garrison is one); `AQRRaidScheduler` was removed 2026-12-10 |
 | Faction component + camps | `UQRFactionComponent`, `AQRFactionCamp`, `UQRCampSimComponent` |
 | Civilian reaction component | `UQRCivilianReactionComponent` (Fight mode no-op flagged separately) |
 | Satellite outposts | `AQRSatelliteOutpost` placed by spawner |

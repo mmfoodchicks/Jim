@@ -84,10 +84,16 @@ struct QUIETRIFTENIGMA_API FQRRaidPlan
 	// UQRCampSimComponent::DetermineRaidTier from camp size, successful
 	// raid count, and a fanatic-faction tag.
 	UPROPERTY(BlueprintReadOnly) EQRRaidExperienceTier Experience = EQRRaidExperienceTier::Competent;
+
+	// Game hours of abstracted march left before the party reaches its
+	// staging point near the target (S4-P4). Set at launch; counts down in
+	// the sim; OnRaidArrived fires at zero.
+	UPROPERTY(BlueprintReadOnly) float TravelHours = 0.0f;
 };
 
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnRaidLaunched, FQRRaidPlan, Plan);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnRaidArrived, FQRRaidPlan, Plan);
 
 
 /**
@@ -176,6 +182,28 @@ public:
 		meta = (ClampMin = "0.1", ClampMax = "1"))
 	float MilitaryRaidCommitment = 0.6f;
 
+	// Camp-vs-camp raids (S4-P4). Off: a raid on another camp has no
+	// outcome yet (camps have no NPCs to fight, and the target sim is
+	// never touched), so they only burned the party's march.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "QR|Camp|Raid")
+	bool bAllowInterCampRaids = false;
+
+	// Abstracted march (S4-P4): instead of walking kilometres in real
+	// time (7-46 real minutes, by which time the target had moved), the
+	// party travels off-map at this pace, then appears at a staging point
+	// a few hundred metres from the colony. Clamped to Min/Max hours.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "QR|Camp|Raid",
+		meta = (ClampMin = "0.5", ClampMax = "20"))
+	float MarchKmPerGameHour = 2.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "QR|Camp|Raid",
+		meta = (ClampMin = "0", ClampMax = "24"))
+	float MinMarchHours = 1.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "QR|Camp|Raid",
+		meta = (ClampMin = "0", ClampMax = "48"))
+	float MaxMarchHours = 4.0f;
+
 	// ── Leadership influence ──────────────────────────────────────
 	// The camp's effective leader skill drives raid quality:
 	//   Low leadership  (< 3): camp launches early, ignores conditions,
@@ -212,8 +240,14 @@ public:
 	UPROPERTY(BlueprintReadOnly, Category = "QR|Camp|State")
 	FQRCampState State;
 
+	// Fires at launch: an early warning (HUD message). Nobody spawns yet.
 	UPROPERTY(BlueprintAssignable, Category = "QR|Camp|Events")
 	FOnRaidLaunched OnRaidLaunched;
+
+	// Fires when the march ends: the owner spawns the party at a staging
+	// point near Plan.TargetLocation (re-resolved at arrival).
+	UPROPERTY(BlueprintAssignable, Category = "QR|Camp|Events")
+	FOnRaidArrived OnRaidArrived;
 
 	// ── API ───────────────────────────────────────────────────────
 
@@ -257,6 +291,15 @@ public:
 	FQRCampState CaptureStateForSave(float& OutPopulationFraction) const;
 	void RestoreSavedState(const FQRCampState& Saved, float SavedPopulationFraction);
 
+	// Cheat / debug: launch a raid now, ignoring cooldown, thresholds and
+	// conditions (one soldier is conscripted if the garrison is empty).
+	// bSkipMarch = arrive on the next sim step. False when no target.
+	bool ForceLaunchRaid(bool bSkipMarch);
+
+	// Raids still on the march (not saved: capture folds Deployed back
+	// into the garrison, which is where these soldiers return on load).
+	int32 GetMarchingRaidCount() const { return MarchingRaids.Num(); }
+
 	// Designer hook -- Remnant/cult camps spawn as Fanatic regardless of
 	// their kill count. Set true on the BP class for that faction.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "QR|Camp|Raid")
@@ -264,6 +307,13 @@ public:
 
 private:
 	void TryDecideRaid();
+	// Commit a party and start its march (shared by TryDecideRaid and
+	// ForceLaunchRaid).
+	void LaunchRaid(const FVector& Target, float TravelHours);
+	void AdvanceMarches(float DeltaGameHours);
+	float ComputeMarchHours(const FVector& Target) const;
+
+	TArray<FQRRaidPlan> MarchingRaids;
 	// False = no valid target: don't launch (M5).
 	bool FindRaidTargetLocation(FVector& OutTarget) const;
 	float   GetEffectiveLeadership() const;
