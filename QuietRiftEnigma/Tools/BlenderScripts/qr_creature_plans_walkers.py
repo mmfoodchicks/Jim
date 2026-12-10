@@ -471,7 +471,7 @@ def _skin_seams(sid, cell_m=0.14, width_m=0.0035, pale=0.28, coat=(0.6, 0.12), s
     w = width_m / cell_m
     line = R._mr(nt, vo.outputs["Distance"], w, 0.0, 0.0, 1.0)
     brk = R._noise(nt, tc, 1.0 / (cell_m * 2.5), 2.0, 0.5)
-    keep = R._mr(nt, brk.outputs["Fac"], 0.42, 0.5, 0.0, 1.0)
+    keep = R._mr(nt, brk.outputs["Fac"], 0.47, 0.55, 0.0, 1.0)
     mask = R._math(nt, 'MULTIPLY', line, keep, clamp=True)
     col = R._color_socket(nt, b)
     pal = R._mix_rgb(nt, 1.0, col, (1.0 + pale, 1.0 + pale, 1.0 + pale * 0.9), 'MULTIPLY')
@@ -655,7 +655,8 @@ def _death(arm, info, p, K):
     roll = info.get("roll", 1.3)
     rest = math.hypot(ry * math.sin(roll), rz * math.cos(roll))
     drop = max(0.0, bz - rest)
-    lift = max(0.0, math.pi / 2 - roll) + info.get("leg_lift", 0.25)
+    lift_dn = max(0.0, math.pi / 2 - roll) + info.get("leg_lift", 0.12)
+    lift_up = max(0.0, math.pi / 2 - roll) - info.get("leg_droop", 0.12)
     pel = {}
     for fr, s in _DKEYS:
         pitch = -info.get("pitch", 0.14) * math.sin(math.pi * min(1.0, s * 1.25))
@@ -682,6 +683,7 @@ def _death(arm, info, p, K):
                 k = 1.0 if lg["front"] else -1.0
                 buck = math.sin(math.pi * min(1.0, s * 1.6)) * 0.35 if lg["front"] else 0.0
                 dk = lg.get("dfold", (0.22, -0.45, -0.3))
+                lift = lift_up if sd > 0 else lift_dn
                 K._k(arm, a, fr, rot=(dk[0] * k * s - buck, 0, lift * s))
                 K._k(arm, b, fr, rot=(dk[1] * k * s + buck * 1.6, 0, 0))
                 K._k(arm, c, fr, rot=(dk[2] * k * s, 0, 0))
@@ -777,38 +779,43 @@ def plan_courser(sid, p, f, mats, K):
     def V(x, y, z):
         return Vector((x * sx, y, z * sz))
 
-    B = K.Body(max(p["L"], p["H"]) / 120.0)
+    B = K.Body(max(p["L"], p["H"]) / 125.0)
     _trunk(B, [
         (V(-0.55, 0, 1.33), (0.30 * sx, 0.19, 0.23)),       # haunch
-        (V(-0.20, 0, 1.35), (0.28 * sx, 0.16, 0.18)),       # loin (tucked waist)
-        (V(0.12, 0, 1.31), (0.30 * sx, 0.19, 0.23)),        # ribs
-        (V(0.45, 0, 1.26), (0.30 * sx, 0.21, 0.29)),        # chest
-        (V(0.42, 0, 1.09), (0.24 * sx, 0.13, 0.14)),        # keel
+        (V(-0.20, 0, 1.36), (0.28 * sx, 0.155, 0.17)),      # loin (tucked waist)
+        (V(0.12, 0, 1.31), (0.30 * sx, 0.19, 0.24)),        # ribs
+        (V(0.45, 0, 1.25), (0.30 * sx, 0.21, 0.31)),        # chest
+        (V(0.42, 0, 1.06), (0.25 * sx, 0.13, 0.15)),        # keel
         (V(0.58, 0, 1.40), (0.18 * sx, 0.16, 0.18)),        # withers
     ])
+    for sd in (1, -1):        # scapulae, hip points, ribcage flare
+        B.ellipsoid(V(0.48, sd * 0.13, 1.36), (0.17 * sx, 0.07, 0.16))
+        B.ellipsoid(V(-0.5, sd * 0.13, 1.46), (0.1 * sx, 0.07, 0.07))
+        B.ellipsoid(V(0.15, sd * 0.06, 1.25), (0.22 * sx, 0.15, 0.17))
     _spine(B, [V(-0.62, 0, 1.36), V(-0.05, 0, 1.37), V(0.32, 0, 1.36), V(0.66, 0, 1.40)], 0.25)
     if storm:     # predatory sprint posture: neck long and low, head forward
         npts = [V(0.62, 0, 1.40), V(0.9, 0, 1.47), V(1.13, 0, 1.52)]
     else:
         npts = [V(0.62, 0, 1.40), V(0.85, 0, 1.52), V(1.04, 0, 1.62)]
-    _neck(B, npts, [0.15, 0.11, 0.085])
+    _neck(B, npts, [0.17, 0.115, 0.088])
+    B.tube(npts[0] + Vector((0.02, 0, -0.1)), npts[1] + Vector((0, 0, -0.05)), 0.12, 0.07)   # ventral neck
     hb = npts[-1]
     tilt = -0.12 if storm else 0.0
-    B.ellipsoid(hb + Vector((0.08, 0, 0.01)), (0.15, 0.095, 0.10))
-    B.ellipsoid(hb + Vector((0.24, 0, -0.03 + tilt * 0.2)), (0.13, 0.08, 0.085))
+    B.ellipsoid(hb + Vector((0.08, 0, 0.01)), (0.15, 0.1, 0.105))
+    B.ellipsoid(hb + Vector((0.23, 0, -0.03 + tilt * 0.2)), (0.13, 0.095, 0.1))
     hn = hb + Vector((0.38, 0, -0.06 + tilt * 0.3))
     B.bone("head", hb, hn, "neck", 0.11, 0.07)
     face = R.opal(sid + "_Face", (0.87, 0.85, 0.79), rough=0.28, coat=R.S2_HI, edge=0.45)
-    _face(B, K, hb, dict(plate=((0.352, 0, -0.035 + tilt * 0.25), (1, 0, -0.28 + tilt), 0.105, 0.08, 0.022),
-                         nostrils=((0.27, 0, 0.012), 0.045, 0.072),
-                         mouth=((0.3, 0, -0.103 + tilt * 0.25), 0.05)), face, mats["slit"])
+    _face(B, K, hb, dict(plate=((0.318, 0, -0.035 + tilt * 0.25), (1, 0, -0.32 + tilt), 0.122, 0.096, 0.024),
+                         nostrils=((0.24, 0, 0.03), 0.05, 0.085),
+                         mouth=((0.27, 0, -0.118 + tilt * 0.25), 0.06)), face, mats["slit"])
     bvh = _probe(B)
     nail = R.opal(sid + "_Nail", (0.2, 0.18, 0.16), rough=0.45, coat=R.S1, edge=0.2, sparkle_m=0.0)
     legs = []
     # spring forelegs: long, slender, J-curved blade feet
-    legs += _pair(B, 0, [V(0.50, 0.12, 1.12), V(0.57, 0.14, 0.66), V(0.45, 0.14, 0.22), V(0.56, 0.14, 0.0)],
-                  (0.07, 0.04, 0.028, 0.02), "spine_02", True, bend=(0.1, -0.85, 1.05, 0.3),
-                  muscle=(V(0.52, 0.12, 0.98), (0.08, 0.065, 0.14)))
+    legs += _pair(B, 0, [V(0.50, 0.12, 1.12), V(0.6, 0.14, 0.68), V(0.44, 0.14, 0.2), V(0.6, 0.14, 0.0)],
+                  (0.082, 0.045, 0.03, 0.022), "spine_02", True, bend=(0.1, -0.85, 1.05, 0.3),
+                  muscle=(V(0.53, 0.12, 0.98), (0.095, 0.075, 0.17)))
     # stabiliser outriggers: slim, splayed, light ground contact
     if storm:   # stiff: nearly straight, longer reach, barely flex
         oj = [V(0.10, 0.16, 1.14), V(0.07, 0.52, 0.80), V(0.03, 0.74, 0.3), V(0.03, 0.78, 0.0)]
@@ -820,8 +827,8 @@ def plan_courser(sid, p, f, mats, K):
         lg["flex"] = 0.2 if storm else 1.0
     # drive hindlegs: heavy thigh, padded clawed feet
     legs += _pair(B, 4, [V(-0.56, 0.14, 1.2), V(-0.33, 0.16, 0.8), V(-0.68, 0.16, 0.3), V(-0.57, 0.16, 0.0)],
-                  (0.10, 0.06, 0.04, 0.034), "pelvis", False,
-                  muscle=(V(-0.47, 0.14, 1.04), (0.17 * sx, 0.11, 0.21)))
+                  (0.11, 0.062, 0.042, 0.035), "pelvis", False,
+                  muscle=(V(-0.46, 0.14, 1.05), (0.2 * sx, 0.125, 0.24)))
     for lg in legs[0:2]:
         _foot(B, K, lg, "blade", nail)
     for lg in legs[2:4]:
@@ -873,7 +880,7 @@ def plan_courser(sid, p, f, mats, K):
 
 
 def hook_courser(B, info, p, f, mats, K):
-    _skin_seams(info["sid"], cell_m=0.13 * p["L"] / 2.6)
+    _skin_seams(info["sid"], cell_m=0.17 * p["L"] / 2.6, width_m=0.003, stretch=3.0)
 
 
 # ═════════════════════════════════════════════════════════════════════
@@ -982,23 +989,26 @@ def plan_ironstag(sid, p, f, mats, K):
                          mouth=((0.38, 0, -0.16), 0.055)), face, mats["slit"])
     bvh = _probe(B)
     blade = _ferric(sid)
-    # ferric blade antlers: a swept main blade per side + three tines
+    # ferric blade antlers: per side a broad swept main blade (flat faces
+    # outward, cutting edges fore and aft) carrying three forward blade
+    # tines -- "antler-like ferric blade growths", knife sections not tines
     for sd in (1, -1):
-        b0 = hb + Vector((0.02, sd * 0.075, 0.1))
-        main = [b0, b0 + Vector((-0.12, sd * 0.2, 0.32)), b0 + Vector((-0.3, sd * 0.38, 0.62)),
-                b0 + Vector((-0.36, sd * 0.5, 0.86)), b0 + Vector((-0.3, sd * 0.56, 1.02))]
-        wd = [Vector((1, 0, 0.35)), Vector((1, -sd * 0.25, 0.4)), Vector((1, -sd * 0.35, 0.25)),
-              Vector((1, -sd * 0.3, 0.1)), Vector((1, -sd * 0.2, 0.0))]
-        B.part(_ribbon_blade("antler", main, [0.035, 0.055, 0.062, 0.05, 0.03], wd,
-                             [0.03, 0.026, 0.02, 0.015, 0.01], blade), "head")
-        for k, (t, ln, up) in enumerate(((0.3, 0.3, 0.7), (0.55, 0.36, 0.85), (0.8, 0.26, 1.0))):
+        b0 = hb + Vector((0.0, sd * 0.07, 0.1))
+        main = [b0, b0 + Vector((-0.1, sd * 0.16, 0.3)), b0 + Vector((-0.28, sd * 0.32, 0.6)),
+                b0 + Vector((-0.42, sd * 0.44, 0.84)), b0 + Vector((-0.44, sd * 0.5, 1.04))]
+        wd = [Vector((1, -sd * 0.1, 0.25)), Vector((1, -sd * 0.25, 0.3)), Vector((1, -sd * 0.3, 0.2)),
+              Vector((1, -sd * 0.3, 0.05)), Vector((1, -sd * 0.2, -0.1))]
+        B.part(_ribbon_blade("antler", main, [0.045, 0.085, 0.1, 0.08, 0.04], wd,
+                             [0.034, 0.028, 0.022, 0.016, 0.01], blade), "head")
+        for k, (t, ln, up, fw) in enumerate(((0.22, 0.26, 0.55, 1.0), (0.5, 0.36, 0.8, 0.9),
+                                             (0.76, 0.3, 1.0, 0.6))):
             seg = min(int(t * 4), 3)
             u = t * 4 - seg
-            a = main[seg].lerp(main[seg + 1], u)
-            d = Vector((0.75, sd * 0.12, up)).normalized()
-            tine = [a, a + d * ln * 0.45 + Vector((0.0, 0, 0.02)), a + d * ln]
+            a_ = main[seg].lerp(main[seg + 1], u)
+            d = Vector((fw, sd * 0.1, up)).normalized()
+            tine = [a_ - d * 0.02, a_ + d * ln * 0.5 + Vector((0.0, 0, 0.015)), a_ + d * ln]
             tw = [d.cross(Vector((0, 1, 0))).normalized()] * 3
-            B.part(_ribbon_blade("tine", tine, [0.03, 0.026, 0.012], tw, [0.016, 0.012, 0.008], blade), "head")
+            B.part(_ribbon_blade("tine", tine, [0.05, 0.04, 0.018], tw, [0.018, 0.013, 0.008], blade), "head")
     # rigid spark-catching chest plate (magnetite, rust rims)
     plate_m = R.magnetite(sid + "_Chest", (0.4, 0.4, 0.42), rough=0.38)
     R.rust_edges(plate_m, amount=0.7)
@@ -1024,10 +1034,643 @@ def plan_ironstag(sid, p, f, mats, K):
     return B, info
 
 
+# ═════════════════════════════════════════════════════════════════════
+#  Legacy ANM_ walkers
+# ═════════════════════════════════════════════════════════════════════
+
+def _scaler(p, L0, H0):
+    sx, sz = p["L"] / L0, p["H"] / H0
+
+    def V(x, y, z):
+        return Vector((x * sx, y, z * sz))
+    return V, sx, sz
+
+
+def _head(B, hb, masses, hn, r0, r1):
+    for off, semi in masses:
+        B.ellipsoid(hb + Vector(off), semi)
+    B.bone("head", hb, hn, "neck", r0, r1)
+
+
+def _slab_plate(outline, thick_fn, mat, m):
+    o = P.profile_slab("plate", outline, thick_fn, cuts=2)
+    _place(o, m)
+    P.shade_smooth_auto(o, 50)
+    P.assign(o, mat)
+    return o
+
+
+def _radial_hits(bvh, c, angs, axis_x=True):
+    """Skin points around a body cross-section centred at c: angles in
+    degrees from straight up, positive toward +Y."""
+    out = []
+    for a in angs:
+        r = math.radians(a)
+        d = Vector((0.0, math.sin(r), math.cos(r)))
+        loc, nrm = _toward(bvh, Vector(c) + d * 3.0, c)
+        if loc is not None:
+            out.append((a, loc, nrm))
+    return out
+
+
+def plan_ridgeback(sid, p, f, mats, K):
+    """Hexapod herd grazer: deep barrel on six columnar legs, neck carried
+    low to graze, blunt scraper face; a dorsal ridge of FROSTED OPAL
+    plates in two staggered rows (the cue), tallest over the mid-back."""
+    V, sx, sz = _scaler(p, 2.2, 1.5)
+    B = K.Body(max(p["L"], p["H"]) / 115.0)
+    _trunk(B, [
+        (V(-0.6, 0, 1.0), (0.32 * sx, 0.3, 0.27)),
+        (V(-0.1, 0, 0.98), (0.45 * sx, 0.34, 0.31)),
+        (V(0.45, 0, 1.0), (0.32 * sx, 0.31, 0.3)),
+        (V(-0.05, 0, 0.82), (0.38 * sx, 0.27, 0.18)),
+        (V(0.4, 0, 1.15), (0.25 * sx, 0.22, 0.15)),
+    ])
+    _spine(B, [V(-0.7, 0, 1.05), V(-0.15, 0, 1.07), V(0.25, 0, 1.1), V(0.62, 0, 1.12)], 0.3)
+    npts = [V(0.6, 0, 1.08), V(0.84, 0, 1.0), V(1.04, 0, 0.88)]
+    _neck(B, npts, [0.22, 0.165, 0.13])
+    hb = npts[-1]
+    hn = hb + Vector((0.33, 0, -0.06))
+    _head(B, hb, [((0.1, 0, 0.0), (0.17, 0.14, 0.13)), ((0.24, 0, -0.05), (0.1, 0.13, 0.11))], hn, 0.14, 0.1)
+    face = R.ceramic_plate(sid + "_Face", (0.62, 0.56, 0.46), coat=(0.12, 0.35))
+    _face(B, K, hb, dict(plate=((0.31, 0, -0.03), (1, 0, -0.3), 0.105, 0.115, 0.02),
+                         nostrils=((0.22, 0, 0.05), 0.06, 0.12), mouth=None), face, mats["slit"])
+    B.part(K._blob(hb + Vector((0.3, 0, -0.145)), (0.045, 0.1, 0.026), face), "head")    # scraper lip
+    bvh = _probe(B)
+    nail = R.ceramic_plate(sid + "_Nail", (0.36, 0.32, 0.27), coat=(0.2, 0.3))
+    legs = []
+    legs += _pair(B, 0, [V(0.45, 0.2, 0.85), V(0.4, 0.24, 0.45), V(0.47, 0.24, 0.12), V(0.52, 0.24, 0.0)],
+                  (0.1, 0.065, 0.05, 0.045), "spine_02", True, muscle=(V(0.44, 0.2, 0.75), (0.11, 0.09, 0.16)))
+    legs += _pair(B, 2, [V(-0.05, 0.22, 0.8), V(-0.1, 0.27, 0.42), V(-0.04, 0.27, 0.12), V(0.0, 0.27, 0.0)],
+                  (0.09, 0.06, 0.048, 0.043), "spine_01", True)
+    legs += _pair(B, 4, [V(-0.55, 0.21, 0.9), V(-0.38, 0.24, 0.5), V(-0.6, 0.24, 0.15), V(-0.54, 0.24, 0.0)],
+                  (0.12, 0.07, 0.05, 0.045), "pelvis", False, muscle=(V(-0.5, 0.2, 0.78), (0.17 * sx, 0.11, 0.2)))
+    for lg in legs:
+        _foot(B, K, lg, "column", nail)
+    _tail(B, [V(-0.9, 0, 1.05), V(-1.1, 0, 0.98), V(-1.25, 0, 0.88), V(-1.35, 0, 0.76)], [0.1, 0.07, 0.045, 0.02])
+    # frosted opal ridge plates (S2: satin, milky thin edges)
+    plate = R.opal(sid + "_Ridge", (0.86, 0.84, 0.78), rough=0.36, coat=R.S2, edge=0.55, milk=(0.95, 0.94, 0.9))
+    rnd = random.Random(sid)
+    n = 11
+    for i in range(n):
+        u = i / (n - 1)
+        x = (0.58 - 1.45 * u) * sx
+        sd = 1 if i % 2 == 0 else -1
+        y = sd * 0.04
+        h = (0.1 + 0.26 * math.sin(math.pi * (0.15 + 0.75 * u)) ** 1.3) * sz * rnd.uniform(0.9, 1.08)
+        c = 0.17 * (0.75 + 0.5 * math.sin(math.pi * (0.15 + 0.75 * u))) * sx
+        loc, nrm = _down(bvh, x, y)
+        if loc is None:
+            continue
+        lean = rnd.uniform(-0.12, -0.04)
+        outline = [(c * 0.5, -0.04), (c * 0.48, 0.42 * h), (c * 0.18, 0.9 * h), (-c * 0.12, h),
+                   (-c * 0.4, 0.72 * h), (-c * 0.5, -0.04)]
+
+        def th(xx, zz, h=h):
+            return max(0.005, 0.024 * (1.0 - min(1.0, max(zz, 0.0) / h)) ** 0.8 + 0.004)
+        m = Matrix.Translation(loc - Vector((0, 0, 0.025))) @ Matrix.Rotation(-sd * (0.12 + lean), 4, 'X') \
+            @ Matrix.Rotation(rnd.uniform(-0.08, 0.08), 4, 'Z')
+        B.part(_slab_plate(outline, th, plate, m), _sbone(x, -0.15 * sx, 0.25 * sx))
+    return B, _info(B, 0.98 * sz, 0.3, 0.32, legs, hb, hn, 0.14, stride=0.85, spine=0.6, roll=1.25,
+                    neck_drop=0.3, probes=[("neck", 0.12)])
+
+
+def plan_glasshorn(sid, p, f, mats, K):
+    """Gracile fast runner, long spring hindlegs, small sensor-plate head;
+    ONE clear, lens-grade light-pipe horn (sponge-spicule silica bundle)
+    whose tip carries a faint piped glow."""
+    V, sx, sz = _scaler(p, 1.3, 1.0)
+    B = K.Body(max(p["L"], p["H"]) / 125.0)
+    _trunk(B, [
+        (V(-0.28, 0, 0.72), (0.17 * sx, 0.105, 0.13)),
+        (V(-0.05, 0, 0.73), (0.16 * sx, 0.085, 0.1)),
+        (V(0.18, 0, 0.7), (0.17 * sx, 0.105, 0.15)),
+        (V(0.2, 0, 0.6), (0.11 * sx, 0.07, 0.07)),
+    ])
+    _spine(B, [V(-0.32, 0, 0.74), V(-0.05, 0, 0.75), V(0.12, 0, 0.74), V(0.3, 0, 0.77)], 0.13)
+    npts = [V(0.27, 0, 0.78), V(0.37, 0, 0.88), V(0.44, 0, 0.96)]
+    _neck(B, npts, [0.07, 0.05, 0.04])
+    hb = npts[-1]
+    hn = hb + Vector((0.2, 0, -0.04))
+    _head(B, hb, [((0.05, 0, 0.0), (0.08, 0.05, 0.055)), ((0.13, 0, -0.025), (0.06, 0.042, 0.042))], hn, 0.05, 0.03)
+    face = R.ceramic_plate(sid + "_Face", (0.66, 0.6, 0.5), coat=(0.12, 0.35))
+    _face(B, K, hb, dict(plate=((0.178, 0, -0.03), (1, 0, -0.4), 0.044, 0.036, 0.01),
+                         nostrils=((0.13, 0, 0.0), 0.025, 0.04), mouth=((0.15, 0, -0.06), 0.025)), face,
+          mats["slit"])
+    # the horn: optical-grade biosilica light-pipe, clear with fibre lines
+    hbase = hb + Vector((0.07, 0, 0.04))
+    hdir = Vector((0.5, 0, 0.86)).normalized()
+    hl = 0.42 * sz
+    horn_m = R.glass(sid + "_Horn", (0.5, 0.56, 0.58), rough=0.03, edge_rgb=(0.86, 0.95, 0.98), edge=0.65, ior=1.46)
+    nt = horn_m.node_tree
+    hbsdf = R._principled(horn_m)
+    tc = nt.nodes.new("ShaderNodeTexCoord")
+    mp = nt.nodes.new("ShaderNodeMapping")
+    mp.vector_type = 'TEXTURE'          # inverse transform: into the horn's frame, then stretch
+    rot = Vector((0, 0, 1)).rotation_difference(hdir).to_euler()
+    mp.inputs["Rotation"].default_value = rot
+    mp.inputs["Scale"].default_value = (1 / 90.0, 1 / 90.0, 0.5)
+    nt.links.new(tc.outputs["Object"], mp.inputs["Vector"])
+    fib = nt.nodes.new("ShaderNodeTexNoise")
+    fib.inputs["Scale"].default_value = 3.0
+    fib.inputs["Detail"].default_value = 2.0
+    nt.links.new(mp.outputs["Vector"], fib.inputs["Vector"])
+    fl = R._mr(nt, fib.outputs["Fac"], 0.5, 0.68, 0.0, 1.0)
+    nt.links.new(R._mix_rgb(nt, R._math(nt, 'MULTIPLY', fl, 0.35), R._color_socket(nt, hbsdf),
+                            R.lin((0.85, 0.93, 0.96))), hbsdf.inputs["Base Color"])
+    glow = (0.55, 0.85, 1.0)
+    _tip_glow(horn_m, hbase + hdir * hl, hdir, 0.05 * sz, glow, strength=3.0)
+    horn = P.lathe("horn", [(0.0, 0.0), (0.0, 0.024), (hl * 0.08, 0.023), (hl * 0.5, 0.016), (hl * 0.9, 0.007),
+                            (hl, 0.0025), (hl * 1.01, 0.0)], 16, axis='Z')
+    _place(horn, _frame(hdir, (1, 0, 0), hbase))
+    P.shade_smooth_auto(horn, 60)
+    P.assign(horn, horn_m)
+    B.part(horn, "head")
+    bvh = _probe(B)
+    nail = R.opal(sid + "_Nail", (0.24, 0.21, 0.18), rough=0.45, coat=R.S1, edge=0.2, sparkle_m=0.0)
+    legs = []
+    legs += _pair(B, 0, [V(0.2, 0.06, 0.62), V(0.16, 0.07, 0.38), V(0.21, 0.07, 0.1), V(0.26, 0.07, 0.0)],
+                  (0.04, 0.024, 0.017, 0.014), "spine_02", True, muscle=(V(0.2, 0.06, 0.56), (0.045, 0.035, 0.08)))
+    legs += _pair(B, 2, [V(-0.3, 0.07, 0.68), V(-0.15, 0.085, 0.45), V(-0.4, 0.085, 0.17), V(-0.31, 0.085, 0.0)],
+                  (0.055, 0.032, 0.02, 0.016), "pelvis", False, muscle=(V(-0.25, 0.07, 0.6), (0.1 * sx, 0.06, 0.13)))
+    for lg in legs[:2]:
+        _foot(B, K, lg, "pad", nail)
+    for lg in legs[2:]:
+        _foot(B, K, lg, "blade", nail)
+    _tail(B, [V(-0.42, 0, 0.76), V(-0.52, 0, 0.74), V(-0.6, 0, 0.7), V(-0.66, 0, 0.64)], [0.035, 0.025, 0.015, 0.006])
+    return B, _info(B, 0.72 * sz, 0.14, 0.1, legs, hb, hn, 0.05, stride=1.15, head=0.6, roll=1.35,
+                    neck_drop=0.4, probes=[("head", 0.05)])
+
+
+def plan_ashback(sid, p, f, mats, K):
+    """Wedge-bodied rooting scavenger: high armoured shoulders, low rump,
+    broad shovel face with a wide sensor band; ASH-GREY CRUST TILES over
+    the back (opal-ash sinter crust) and two ceramic rooting tusks."""
+    V, sx, sz = _scaler(p, 1.4, 0.9)
+    B = K.Body(max(p["L"], p["H"]) / 115.0)
+    _trunk(B, [
+        (V(-0.38, 0, 0.6), (0.22 * sx, 0.22, 0.2)),
+        (V(-0.05, 0, 0.62), (0.3 * sx, 0.26, 0.24)),
+        (V(0.28, 0, 0.66), (0.24 * sx, 0.28, 0.28)),
+        (V(0.22, 0, 0.82), (0.2 * sx, 0.2, 0.14)),
+    ])
+    _spine(B, [V(-0.45, 0, 0.66), V(-0.1, 0, 0.68), V(0.15, 0, 0.74), V(0.38, 0, 0.76)], 0.24)
+    npts = [V(0.36, 0, 0.72), V(0.46, 0, 0.64), V(0.54, 0, 0.56)]
+    _neck(B, npts, [0.2, 0.16, 0.13])
+    hb = npts[-1]
+    hn = hb + Vector((0.3, 0, -0.06))
+    _head(B, hb, [((0.06, 0, 0.02), (0.13, 0.13, 0.1)), ((0.18, 0, -0.06), (0.11, 0.14, 0.065))], hn, 0.12, 0.08)
+    face = R.ceramic_plate(sid + "_Face", (0.3, 0.28, 0.26), coat=(0.12, 0.35))
+    _face(B, K, hb, dict(plate=((0.268, 0, -0.05), (1, 0, -0.12), 0.05, 0.115, 0.014),
+                         nostrils=((0.17, 0, 0.04), 0.04, 0.11), mouth=((0.22, 0, -0.115), 0.07)), face, mats["slit"])
+    tusk = R.ceramic_plate(sid + "_Tusk", (0.75, 0.7, 0.6), coat=R.S2)
+    jb = hb + Vector((0.12, 0, -0.08))
+    B.bone("jaw", jb, hb + Vector((0.3, 0, -0.1)), "head", 0.06)
+    for sd in (1, -1):
+        b0 = hb + Vector((0.18, sd * 0.1, -0.1))
+        K.horn(B, "jaw", [b0, b0 + Vector((0.08, sd * 0.03, 0.0)), b0 + Vector((0.16, sd * 0.06, 0.05)),
+                          b0 + Vector((0.2, sd * 0.07, 0.13))], 0.024, tusk)
+    bvh = _probe(B)
+    crust = R.ceramic_plate(sid + "_Crust", (0.43, 0.41, 0.39), grime=(0.12, 0.11, 0.1), rough=0.62, coat=(0.2, 0.3))
+    rnd = random.Random(sid)
+    rows = [0.36, 0.22, 0.08, -0.06, -0.2, -0.34, -0.46]
+    for i, x0 in enumerate(rows):
+        x = x0 * sx
+        zc = (0.7 + 0.08 * max(0.0, x0)) * sz
+        angs = (-58, -20, 20, 58) if i % 2 == 0 else (-40, 0, 40)
+        for a, loc, nrm in _radial_hits(bvh, Vector((x, 0, zc - 0.05)), angs):
+            t = _tile("crust", 0.085 * sx * rnd.uniform(0.85, 1.15), 0.075 * rnd.uniform(0.85, 1.15),
+                      0.022, crust, rnd, sides=rnd.choice((5, 6, 7)), irregular=0.22, bend=0.35)
+            _place(t, _frame(nrm, (1, 0, 0), loc - nrm * 0.006))
+            B.part(t, _sbone(x, -0.1 * sx, 0.15 * sx))
+    nail = R.opal(sid + "_Nail", (0.2, 0.19, 0.18), rough=0.45, coat=R.S1, edge=0.2, sparkle_m=0.0)
+    legs = []
+    legs += _pair(B, 0, [V(0.28, 0.17, 0.55), V(0.24, 0.2, 0.3), V(0.29, 0.2, 0.08), V(0.33, 0.2, 0.0)],
+                  (0.08, 0.055, 0.04, 0.035), "spine_02", True, muscle=(V(0.27, 0.17, 0.48), (0.09, 0.08, 0.12)))
+    legs += _pair(B, 2, [V(-0.38, 0.16, 0.55), V(-0.27, 0.19, 0.32), V(-0.42, 0.19, 0.1), V(-0.37, 0.19, 0.0)],
+                  (0.085, 0.055, 0.04, 0.035), "pelvis", False)
+    for lg in legs:
+        _foot(B, K, lg, "claws", nail)
+    _tail(B, [V(-0.58, 0, 0.66), V(-0.66, 0, 0.62), V(-0.72, 0, 0.57), V(-0.76, 0, 0.52)], [0.05, 0.035, 0.02, 0.008])
+    return B, _info(B, 0.63 * sz, 0.26, 0.27, legs, hb, hn, 0.12, stride=0.9, roll=1.25, neck_drop=0.2)
+
+
+def plan_hookjaw(sid, p, f, mats, K):
+    """Low, long, near-silent stalker: head carried low and forward, long
+    narrow skull with a small dark sensor plate; two big PALE OPAL HOOK
+    MANDIBLES that close sideways (the cue), padded feet, long tail."""
+    V, sx, sz = _scaler(p, 1.8, 1.1)
+    B = K.Body(max(p["L"], p["H"]) / 125.0)
+    _trunk(B, [
+        (V(-0.42, 0, 0.72), (0.22 * sx, 0.15, 0.15)),
+        (V(-0.1, 0, 0.72), (0.25 * sx, 0.13, 0.13)),
+        (V(0.25, 0, 0.68), (0.24 * sx, 0.16, 0.19)),
+        (V(0.35, 0, 0.8), (0.15 * sx, 0.14, 0.12)),
+    ])
+    _spine(B, [V(-0.5, 0, 0.74), V(-0.08, 0, 0.74), V(0.18, 0, 0.74), V(0.45, 0, 0.76)], 0.16)
+    npts = [V(0.42, 0, 0.76), V(0.58, 0, 0.72), V(0.72, 0, 0.66)]
+    _neck(B, npts, [0.12, 0.09, 0.075])
+    hb = npts[-1]
+    hn = hb + Vector((0.36, 0, -0.02))
+    _head(B, hb, [((0.12, 0, 0.0), (0.18, 0.07, 0.07)), ((0.28, 0, -0.01), (0.08, 0.06, 0.055))], hn, 0.08, 0.05)
+    face = R.ceramic_plate(sid + "_Face", (0.22, 0.15, 0.14), coat=(0.12, 0.35))
+    _face(B, K, hb, dict(plate=((0.348, 0, -0.008), (1, 0, -0.05), 0.048, 0.044, 0.01),
+                         nostrils=((0.25, 0, 0.035), 0.04, 0.05), mouth=None), face, mats["slit"])
+    jaw_m = R.opal(sid + "_Hook", (0.84, 0.8, 0.72), rough=0.22, coat=R.S2_HI, edge=0.55)
+    jb = hb + Vector((0.18, 0, -0.05))
+    B.bone("jaw", jb, hb + Vector((0.42, 0, -0.05)), "head", 0.05)
+    for sd in (1, -1):
+        b0 = hb + Vector((0.24, sd * 0.06, -0.035))
+        K.horn(B, "jaw", [b0, b0 + Vector((0.09, sd * 0.06, -0.01)), b0 + Vector((0.19, sd * 0.05, 0.0)),
+                          b0 + Vector((0.25, -sd * 0.0, 0.01)), b0 + Vector((0.27, -sd * 0.05, 0.02))], 0.024, jaw_m)
+    bvh = _probe(B)
+    nail = R.opal(sid + "_Nail", (0.14, 0.1, 0.09), rough=0.45, coat=R.S1, edge=0.2, sparkle_m=0.0)
+    legs = []
+    legs += _pair(B, 0, [V(0.3, 0.12, 0.62), V(0.24, 0.16, 0.36), V(0.32, 0.17, 0.09), V(0.38, 0.17, 0.0)],
+                  (0.065, 0.04, 0.028, 0.024), "spine_02", True, muscle=(V(0.3, 0.12, 0.55), (0.07, 0.06, 0.11)))
+    legs += _pair(B, 2, [V(-0.45, 0.12, 0.66), V(-0.28, 0.16, 0.42), V(-0.5, 0.16, 0.14), V(-0.42, 0.16, 0.0)],
+                  (0.08, 0.045, 0.03, 0.025), "pelvis", False, muscle=(V(-0.4, 0.12, 0.58), (0.13 * sx, 0.08, 0.14)))
+    for lg in legs:
+        _foot(B, K, lg, "pad", nail)
+    _tail(B, [V(-0.62, 0, 0.74), V(-0.9, 0, 0.68), V(-1.15, 0, 0.58), V(-1.35, 0, 0.48)], [0.06, 0.04, 0.025, 0.008])
+    return B, _info(B, 0.71 * sz, 0.17, 0.15, legs, hb, hn, 0.08, stride=1.05, head=0.5, roll=1.35, neck_drop=0.2)
+
+
+def plan_thornhide(sid, p, f, mats, K):
+    """Small hunched carrion scavenger: high shoulders, sloping back, head
+    low; a RUFF OF FROSTED OPAL THORNS round the shoulder girdle (ten
+    long, seven short behind), pointing out and back."""
+    V, sx, sz = _scaler(p, 1.0, 0.7)
+    B = K.Body(max(p["L"], p["H"]) / 120.0)
+    _trunk(B, [
+        (V(-0.25, 0, 0.45), (0.15 * sx, 0.13, 0.13)),
+        (V(-0.02, 0, 0.5), (0.2 * sx, 0.15, 0.15)),
+        (V(0.18, 0, 0.55), (0.15 * sx, 0.16, 0.17)),
+    ])
+    _spine(B, [V(-0.3, 0, 0.48), V(-0.05, 0, 0.52), V(0.1, 0, 0.57), V(0.25, 0, 0.58)], 0.15)
+    npts = [V(0.24, 0, 0.58), V(0.33, 0, 0.5), V(0.4, 0, 0.42)]
+    _neck(B, npts, [0.1, 0.075, 0.06])
+    hb = npts[-1]
+    hn = hb + Vector((0.18, 0, -0.03))
+    _head(B, hb, [((0.05, 0, 0.0), (0.08, 0.06, 0.055)), ((0.12, 0, -0.02), (0.05, 0.05, 0.045))], hn, 0.06, 0.04)
+    face = R.ceramic_plate(sid + "_Face", (0.4, 0.33, 0.25), coat=(0.12, 0.35))
+    _face(B, K, hb, dict(plate=((0.158, 0, -0.022), (1, 0, -0.3), 0.04, 0.036, 0.009),
+                         nostrils=((0.11, 0, 0.012), 0.024, 0.045), mouth=((0.13, 0, -0.058), 0.03)), face,
+          mats["slit"])
+    bvh = _probe(B)
+    thorn = R.opal(sid + "_Thorn", (0.82, 0.78, 0.66), rough=0.34, coat=R.S2, edge=0.55, milk=(0.94, 0.92, 0.86))
+    rnd = random.Random(sid)
+    for ring, (x0, angs, ln, rr) in enumerate(((0.16, [-100 + 200 * k / 9 for k in range(10)], 0.2, 0.017),
+                                               (0.04, [-80 + 160 * k / 6 for k in range(7)], 0.11, 0.012))):
+        x = x0 * sx
+        for a, loc, nrm in _radial_hits(bvh, Vector((x, 0, 0.5 * sz)), angs):
+            d = (nrm + Vector((-0.75, 0, 0.1))).normalized()
+            L_ = ln * sz * rnd.uniform(0.85, 1.15) * (1.0 - 0.25 * abs(a) / 100)
+            B.part(K.shard(loc - nrm * 0.01, d, L_, rr, thorn, sides=6), _sbone(x, -0.05 * sx, 0.1 * sx))
+    nail = R.opal(sid + "_Nail", (0.2, 0.16, 0.12), rough=0.45, coat=R.S1, edge=0.2, sparkle_m=0.0)
+    legs = []
+    legs += _pair(B, 0, [V(0.18, 0.1, 0.42), V(0.15, 0.12, 0.24), V(0.19, 0.12, 0.06), V(0.23, 0.12, 0.0)],
+                  (0.045, 0.03, 0.022, 0.019), "spine_02", True)
+    legs += _pair(B, 2, [V(-0.26, 0.1, 0.42), V(-0.17, 0.12, 0.25), V(-0.3, 0.12, 0.09), V(-0.25, 0.12, 0.0)],
+                  (0.05, 0.032, 0.022, 0.019), "pelvis", False, muscle=(V(-0.23, 0.1, 0.37), (0.07 * sx, 0.05, 0.08)))
+    for lg in legs:
+        _foot(B, K, lg, "claws", nail)
+    _tail(B, [V(-0.36, 0, 0.48), V(-0.46, 0, 0.44), V(-0.54, 0, 0.38), V(-0.6, 0, 0.32)], [0.035, 0.025, 0.015, 0.006])
+    return B, _info(B, 0.5 * sz, 0.15, 0.15, legs, hb, hn, 0.06, roll=1.3, neck_drop=0.25)
+
+
+def plan_mireox(sid, p, f, mats, K):
+    """350 kg wetland grazer on SIX broad-padded legs (lower ground
+    pressure on mud), massive barrel, short low neck, broad flat face
+    with a scraper lip; a bony brow shield carrying two CERAMIC HORNS;
+    wet, mud-caked hide (DESIGN stain + wet coat)."""
+    V, sx, sz = _scaler(p, 3.4, 1.9)
+    B = K.Body(max(p["L"], p["H"]) / 110.0)
+    _trunk(B, [
+        (V(-0.9, 0, 1.28), (0.5 * sx, 0.55, 0.45)),
+        (V(-0.15, 0, 1.25), (0.7 * sx, 0.62, 0.5)),
+        (V(0.65, 0, 1.3), (0.5 * sx, 0.58, 0.5)),
+        (V(-0.1, 0, 1.0), (0.6 * sx, 0.5, 0.3)),
+        (V(0.55, 0, 1.58), (0.4 * sx, 0.38, 0.22)),
+    ])
+    _spine(B, [V(-1.05, 0, 1.35), V(-0.2, 0, 1.38), V(0.4, 0, 1.45), V(0.95, 0, 1.48)], 0.5)
+    npts = [V(0.92, 0, 1.45), V(1.18, 0, 1.32), V(1.38, 0, 1.18)]
+    _neck(B, npts, [0.36, 0.3, 0.25])
+    hb = npts[-1]
+    hn = hb + Vector((0.5, 0, -0.12))
+    _head(B, hb, [((0.12, 0, 0.02), (0.26, 0.26, 0.2)), ((0.32, 0, -0.1), (0.14, 0.24, 0.16))], hn, 0.25, 0.16)
+    face = R.ceramic_plate(sid + "_Face", (0.32, 0.27, 0.2), coat=(0.25, 0.25))
+    _face(B, K, hb, dict(plate=((0.44, 0, -0.1), (1, 0, -0.3), 0.13, 0.19, 0.022),
+                         nostrils=((0.34, 0, 0.0), 0.08, 0.22), mouth=None), face, mats["slit"])
+    horn = R.ceramic_plate(sid + "_Horn", (0.64, 0.6, 0.52), coat=R.S2)
+    B.part(K._blob(hb + Vector((0.42, 0, -0.27)), (0.07, 0.2, 0.04), horn), "head")           # scraper lip
+    shield = _dish("brow", 0.2, 0.3, 0.07, 0.03, horn)
+    _place(shield, _frame((0.55, 0, 0.83), (0, 0, 1), hb + Vector((0.2, 0, 0.13))))
+    B.part(shield, "head")
+    for sd in (1, -1):
+        b0 = hb + Vector((0.16, sd * 0.24, 0.14))
+        K.horn(B, "head", [b0, b0 + Vector((-0.05, sd * 0.28, 0.02)), b0 + Vector((0.04, sd * 0.52, 0.1)),
+                           b0 + Vector((0.22, sd * 0.62, 0.24))], 0.075, horn)
+    bvh = _probe(B)
+    nail = R.ceramic_plate(sid + "_Nail", (0.3, 0.26, 0.2), coat=(0.25, 0.25))
+    legs = []
+    legs += _pair(B, 0, [V(0.65, 0.36, 1.05), V(0.6, 0.42, 0.55), V(0.68, 0.44, 0.16), V(0.72, 0.44, 0.0)],
+                  (0.2, 0.14, 0.11, 0.1), "spine_02", True)
+    legs += _pair(B, 2, [V(-0.1, 0.4, 1.0), V(-0.15, 0.46, 0.52), V(-0.08, 0.48, 0.15), V(-0.04, 0.48, 0.0)],
+                  (0.19, 0.13, 0.1, 0.095), "spine_01", True)
+    legs += _pair(B, 4, [V(-0.85, 0.38, 1.12), V(-0.65, 0.44, 0.62), V(-0.88, 0.46, 0.18), V(-0.8, 0.46, 0.0)],
+                  (0.22, 0.14, 0.11, 0.1), "pelvis", False, muscle=(V(-0.8, 0.36, 1.0), (0.3 * sx, 0.18, 0.32)))
+    for lg in legs:
+        _foot(B, K, lg, "column", nail, scale=1.15)
+    _tail(B, [V(-1.35, 0, 1.35), V(-1.6, 0, 1.2), V(-1.78, 0, 1.0), V(-1.88, 0, 0.8)], [0.13, 0.09, 0.06, 0.025])
+    return B, _info(B, 1.25 * sz, 0.52, 0.6, legs, hb, hn, 0.25, stride=0.8, spine=0.5, bob=0.8, roll=1.15,
+                    neck_drop=0.25, pitch=0.08, probes=[("neck", 0.3)])
+
+
+def plan_ironmantle(sid, p, f, mats, K):
+    """Low hexapod under an IRON MANTLE: a pronotum shield and four
+    overlapping transverse plates of magnetite (metallic, chiton-tooth
+    chemistry) with goethite rust in the rims; six splayed legs, short
+    iron mandibles under the shield."""
+    V, sx, sz = _scaler(p, 1.0, 0.45)
+    B = K.Body(max(p["L"], p["H"]) / 140.0)
+    _trunk(B, [
+        (V(-0.18, 0, 0.28), (0.26 * sx, 0.22, 0.12)),
+        (V(0.14, 0, 0.27), (0.14 * sx, 0.18, 0.11)),
+    ])
+    _spine(B, [V(-0.4, 0, 0.28), V(-0.05, 0, 0.28), V(0.12, 0, 0.28), V(0.24, 0, 0.27)], 0.12)
+    npts = [V(0.24, 0, 0.27), V(0.3, 0, 0.25)]
+    _neck(B, npts, [0.08, 0.07])
+    hb = npts[-1]
+    hn = hb + Vector((0.1, 0, -0.02))
+    _head(B, hb, [((0.04, 0, -0.01), (0.07, 0.09, 0.06))], hn, 0.07, 0.05)
+    face = R.ceramic_plate(sid + "_Face", (0.2, 0.19, 0.19), coat=(0.15, 0.3))
+    _face(B, K, hb, dict(plate=((0.095, 0, -0.012), (1, 0, -0.2), 0.035, 0.06, 0.008), nostrils=None, mouth=None),
+          face, mats["slit"])
+    iron = R.magnetite(sid + "_Mantle", (0.42, 0.42, 0.44), rough=0.36)
+    R.rust_edges(iron, amount=0.8)
+    jb = hb + Vector((0.06, 0, -0.03))
+    B.bone("jaw", jb, hb + Vector((0.16, 0, -0.03)), "head", 0.03)
+    for sd in (1, -1):
+        b0 = hb + Vector((0.07, sd * 0.04, -0.035))
+        K.horn(B, "jaw", [b0, b0 + Vector((0.04, sd * 0.03, 0.0)), b0 + Vector((0.08, sd * 0.01, 0.005)),
+                          b0 + Vector((0.095, -sd * 0.02, 0.008))], 0.012, iron)
+    bvh = _probe(B)
+    plates = [(0.17, 0.1, 0.27, 0.075), (0.03, 0.085, 0.3, 0.085), (-0.1, 0.085, 0.31, 0.09),
+              (-0.23, 0.085, 0.29, 0.085), (-0.35, 0.075, 0.24, 0.07)]
+    for i, (x0, a, b_, dp) in enumerate(plates):
+        x = x0 * sx
+        loc, nrm = _down(bvh, x, 0.0)
+        if loc is None:
+            continue
+        sh = _dish("mantle", a * sx, b_, dp, 0.012, iron, segs=24, rings=5)
+        nz = Vector((0.16, 0, 1)).normalized()
+        _place(sh, _frame(nz, (1, 0, 0), Vector((x, 0, loc.z - dp * 0.62 + 0.012 * i))))
+        B.part(sh, _sbone(x, -0.05 * sx, 0.12 * sx))
+    leg_m = R.opal(sid + "_Leg", (0.16, 0.15, 0.15), rough=0.42, coat=R.S1, edge=0.2, sparkle_m=0.0)
+    legs = []
+    for i, (hx, kx, ax) in enumerate(((0.14, 0.24, 0.3), (0.0, 0.02, 0.0), (-0.13, -0.22, -0.32))):
+        legs += _pair(B, 2 * i, [V(hx, 0.12, 0.22), V(kx, 0.31, 0.3), V(ax, 0.43, 0.07), V(ax * 1.05, 0.46, 0.0)],
+                      (0.03, 0.023, 0.016, 0.012), "spine_02" if i == 0 else ("spine_01" if i == 1 else "pelvis"),
+                      i == 0, splay=True, lift=0.6)
+    for lg in legs:
+        _foot(B, K, lg, "spike", leg_m)
+    return B, _info(B, 0.28 * sz, 0.12, 0.22, legs, hb, hn, 0.07, stride=0.9, spine=0.3, roll=0.25,
+                    splay_lift=0.5, neck_drop=0.1, pitch=0.05)
+
+
+def plan_palerafter(sid, p, f, mats, K):
+    """Gaunt pale cave predator that drops from ceilings and glides: tall
+    on long splayed limbs, TRANSLUCENT GLIDE MEMBRANES with light-pipe
+    veins slung from the flank to fore- and hindlimb (pre-weighted to
+    spine and leg bones so they stretch with the gait), small pale opal
+    hook jaws."""
+    V, sx, sz = _scaler(p, 1.2, 1.7)
+    B = K.Body(max(p["L"], p["H"]) / 130.0)
+    _trunk(B, [
+        (V(-0.25, 0, 1.08), (0.14 * sx, 0.12, 0.13)),
+        (V(0.0, 0, 1.12), (0.2 * sx, 0.11, 0.13)),
+        (V(0.22, 0, 1.15), (0.15 * sx, 0.13, 0.17)),
+    ])
+    _spine(B, [V(-0.3, 0, 1.1), V(0.0, 0, 1.12), V(0.15, 0, 1.16), V(0.32, 0, 1.22)], 0.14)
+    npts = [V(0.3, 0, 1.22), V(0.4, 0, 1.38), V(0.46, 0, 1.52)]
+    _neck(B, npts, [0.07, 0.055, 0.045])
+    hb = npts[-1]
+    hn = hb + Vector((0.2, 0, -0.04))
+    _head(B, hb, [((0.06, 0, 0.0), (0.09, 0.06, 0.065)), ((0.15, 0, -0.03), (0.06, 0.045, 0.05))], hn, 0.06, 0.04)
+    face = R.ceramic_plate(sid + "_Face", (0.8, 0.78, 0.72), coat=(0.12, 0.35))
+    _face(B, K, hb, dict(plate=((0.198, 0, -0.04), (1, 0, -0.35), 0.045, 0.035, 0.009),
+                         nostrils=((0.15, 0, 0.0), 0.025, 0.045), mouth=None), face, mats["slit"])
+    jaw_m = R.opal(sid + "_Hook", (0.8, 0.78, 0.72), rough=0.3, coat=R.S1, edge=0.4)
+    jb = hb + Vector((0.1, 0, -0.06))
+    B.bone("jaw", jb, hb + Vector((0.22, 0, -0.07)), "head", 0.03)
+    for sd in (1, -1):
+        b0 = hb + Vector((0.13, sd * 0.035, -0.07))
+        K.horn(B, "jaw", [b0, b0 + Vector((0.05, sd * 0.02, -0.01)), b0 + Vector((0.09, sd * 0.01, 0.0)),
+                          b0 + Vector((0.11, -sd * 0.015, 0.01))], 0.011, jaw_m)
+    bvh = _probe(B)
+    nail = R.opal(sid + "_Nail", (0.5, 0.48, 0.44), rough=0.4, coat=R.S1, edge=0.2, sparkle_m=0.0)
+    legs = []
+    legs += _pair(B, 0, [V(0.22, 0.09, 1.0), V(0.26, 0.2, 0.6), V(0.24, 0.28, 0.15), V(0.3, 0.29, 0.0)],
+                  (0.05, 0.03, 0.022, 0.017), "spine_02", True)
+    legs += _pair(B, 2, [V(-0.26, 0.09, 1.02), V(-0.14, 0.2, 0.62), V(-0.32, 0.28, 0.2), V(-0.26, 0.29, 0.0)],
+                  (0.06, 0.034, 0.024, 0.018), "pelvis", False, muscle=(V(-0.22, 0.09, 0.92), (0.08 * sx, 0.06, 0.12)))
+    for lg in legs:
+        _foot(B, K, lg, "claws", nail)
+    _tail(B, [V(-0.36, 0, 1.1), V(-0.55, 0, 1.0), V(-0.7, 0, 0.85), V(-0.8, 0, 0.68)], [0.04, 0.025, 0.015, 0.005])
+    # glide membranes (patagia): flank -> forelimb / hindlimb, slack edge
+    mem = R.membrane(sid + "_Glide", (0.9, 0.88, 0.82), vein_rgb=(0.97, 0.96, 0.92), rough=0.38)
+    for k, sd in enumerate((1, -1)):
+        fl, hl = legs[k], legs[2 + k]
+        A = V(0.2, sd * 0.1, 1.04)
+        Bt = V(-0.22, sd * 0.1, 1.03)
+        Df = fl["joints"][1].lerp(fl["joints"][2], 0.45)
+        Ch = hl["joints"][1].lerp(hl["joints"][2], 0.5)
+        nu, nv = 14, 8
+        bm = bmesh.new()
+        grid = []
+        wts = []
+        for j in range(nv + 1):
+            v = j / nv
+            row = []
+            for i in range(nu + 1):
+                u = i / nu
+                top = A.lerp(Bt, u)
+                bot = Df.lerp(Ch, u) + Vector((0, 0, 0.16 * sz * math.sin(math.pi * u)))   # slack arch
+                q = top.lerp(bot, v)
+                q.y += sd * 0.05 * math.sin(math.pi * u) * math.sin(math.pi * v)          # billow
+                q.z -= 0.03 * math.sin(math.pi * u) * math.sin(math.pi * v)
+                row.append(bm.verts.new(q))
+                w = {}
+                top_w = (1 - v) ** 1.5
+                w["spine_02" if u < 0.35 else ("spine_01" if u < 0.65 else "pelvis")] = top_w
+                lw = 1 - top_w
+                fa, fb = fl["names"][0], fl["names"][1]
+                ha, hb_ = hl["names"][0], hl["names"][1]
+                w[fa] = w.get(fa, 0) + lw * (1 - u) * (1 - v * 0.6)
+                w[fb] = w.get(fb, 0) + lw * (1 - u) * v * 0.6
+                w[ha] = w.get(ha, 0) + lw * u * (1 - v * 0.6)
+                w[hb_] = w.get(hb_, 0) + lw * u * v * 0.6
+                wts.append(w)
+            grid.append(row)
+        for j in range(nv):
+            for i in range(nu):
+                bm.faces.new((grid[j][i], grid[j][i + 1], grid[j + 1][i + 1], grid[j + 1][i]))
+        bmesh.ops.solidify(bm, geom=bm.faces[:], thickness=0.003)
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+        me = bpy.data.meshes.new("glide")
+        n0 = len(wts)
+        bm.to_mesh(me)
+        bm.free()
+        o = P.link(bpy.data.objects.new("glide", me))
+        P.shade_smooth_auto(o, 60)
+        P.assign(o, mem)
+        groups = {}
+        for vtx in o.data.vertices:
+            w = wts[vtx.index % n0]
+            for nm_, val in w.items():
+                if val <= 1e-4:
+                    continue
+                if nm_ not in groups:
+                    groups[nm_] = o.vertex_groups.new(name=nm_)
+                groups[nm_].add([vtx.index], val, 'REPLACE')
+        B.part(o, SOFT)
+    return B, _info(B, 1.12 * sz, 0.15, 0.12, legs, hb, hn, 0.06, stride=1.0, head=0.6, roll=1.35,
+                    neck_drop=0.5, probes=[("head", 0.06)])
+
+
+def plan_stonebelly(sid, p, f, mats, K):
+    """Hexapod shell-bearer: a high dome of OPAL-APATITE CERAMIC SCUTES
+    (hexagonal tiles in rings, dark seams between) over a flat stone
+    plastron; short columnar legs with nail plates, flat sensor-plate
+    head on a short thick neck (no beak)."""
+    V, sx, sz = _scaler(p, 1.5, 0.8)
+    B = K.Body(max(p["L"], p["H"]) / 110.0)
+    _trunk(B, [(V(0.0, 0, 0.42), (0.6 * sx, 0.46, 0.22)), (V(0.38, 0, 0.42), (0.18 * sx, 0.24, 0.13))])
+    _spine(B, [V(-0.5, 0, 0.44), V(-0.1, 0, 0.45), V(0.2, 0, 0.45), V(0.5, 0, 0.43)], 0.2)
+    npts = [V(0.48, 0, 0.42), V(0.66, 0, 0.43), V(0.8, 0, 0.45)]
+    _neck(B, npts, [0.12, 0.1, 0.09])
+    hb = npts[-1]
+    hn = hb + Vector((0.2, 0, -0.02))
+    _head(B, hb, [((0.06, 0, 0.0), (0.12, 0.1, 0.09)), ((0.14, 0, -0.01), (0.06, 0.085, 0.07))], hn, 0.09, 0.06)
+    face = R.ceramic_plate(sid + "_Face", (0.36, 0.34, 0.31), coat=(0.12, 0.35))
+    _face(B, K, hb, dict(plate=((0.188, 0, -0.012), (1, 0, -0.12), 0.06, 0.07, 0.012),
+                         nostrils=((0.12, 0, 0.04), 0.035, 0.08), mouth=((0.16, 0, -0.07), 0.05)), face, mats["slit"])
+    scute = R.ceramic_plate(sid + "_Scute", (0.5, 0.48, 0.44), grime=(0.14, 0.13, 0.12), rough=0.48, coat=R.S2)
+    seam = R.ceramic_plate(sid + "_Seam", (0.16, 0.15, 0.14), coat=(0.1, 0.4))
+    A_, Bw, C_, zb = 0.68 * sx, 0.56, 0.48 * sz, 0.3 * sz
+    dome = P.lathe("dome", [(C_, 0.0)] + [(C_ * math.cos(math.radians(t)), math.sin(math.radians(t)))
+                                           for t in range(12, 96, 12)] + [(-0.03, 0.98), (-0.03, 0.0)], 40, axis='Z')
+    dome.scale = (A_, Bw, 1.0)
+    P.apply_all(dome)
+    dome.data.transform(Matrix.Translation((0, 0, zb)))
+    P.shade_smooth_auto(dome, 60)
+    P.assign(dome, seam)
+    B.part(dome, "spine_01")
+    rnd = random.Random(sid)
+
+    def surf(th, ph):
+        t, f_ = math.radians(th), math.radians(ph)
+        q = Vector((A_ * math.sin(t) * math.cos(f_), Bw * math.sin(t) * math.sin(f_), zb + C_ * math.cos(t)))
+        n_ = Vector((q.x / A_ ** 2, q.y / Bw ** 2, (q.z - zb) / C_ ** 2)).normalized()
+        return q, n_
+    for th, cnt, size in ((0, 1, 0.13), (30, 6, 0.13), (58, 11, 0.12), (82, 18, 0.095)):
+        for k in range(cnt):
+            ph = 360.0 * (k + 0.5 * (th == 58)) / cnt
+            q, n_ = surf(th, ph)
+            t = _tile("scute", size * sx * 1.05, size * 1.05, 0.035 * sz, scute, rnd, sides=6, irregular=0.06,
+                      bend=0.6, dome=0.4)
+            _place(t, _frame(n_, (1, 0, 0), q - n_ * 0.01))
+            B.part(t, "spine_01")
+    plast = _plate("plastron", 0.56 * sx, 0.42, 0.03, scute, segs=28)
+    _place(plast, _frame((0, 0, -1), (1, 0, 0), V(0.0, 0, 0.3)))
+    B.part(plast, "spine_01")
+    nail = R.ceramic_plate(sid + "_Nail", (0.3, 0.28, 0.25), coat=(0.2, 0.3))
+    legs = []
+    for i, (hx, sd_x) in enumerate(((0.38, 1.0), (0.0, 0.0), (-0.38, -1.0))):
+        legs += _pair(B, 2 * i, [V(hx, 0.3, 0.38), V(hx + 0.08 * sd_x, 0.52, 0.28), V(hx + 0.1 * sd_x, 0.58, 0.1),
+                                 V(hx + 0.12 * sd_x, 0.6, 0.0)],
+                      (0.085, 0.075, 0.068, 0.062), "spine_02" if i == 0 else ("spine_01" if i == 1 else "pelvis"),
+                      i < 2, bend=(0.0, -0.3, 0.4, 0.1))
+    for lg in legs:
+        _foot(B, K, lg, "column", nail)
+    _tail(B, [V(-0.6, 0, 0.38), V(-0.68, 0, 0.34), V(-0.74, 0, 0.3), V(-0.78, 0, 0.26)], [0.06, 0.04, 0.025, 0.01])
+    return B, _info(B, 0.45 * sz, 0.4, 0.5, legs, hb, hn, 0.09, stride=0.6, spine=0.15, head=0.6, bob=0.6,
+                    roll=0.35, neck_drop=0.3, pitch=0.05, probes=[("neck", 0.1)])
+
+
+def plan_embermane(sid, p, f, mats, K):
+    """Heavy burn-zone predator: massive forequarters, thick forward neck,
+    heavy plate-faced head with a wide mouth slit, big claws; a MANE OF
+    FIRE-OPAL SPIKES (Fe3+-tinted opal) over neck and shoulders, each
+    rooted in a socket of tissue that glows (DESIGN glow, ~30 cd/m2)."""
+    V, sx, sz = _scaler(p, 3.4, 2.3)
+    B = K.Body(max(p["L"], p["H"]) / 115.0)
+    _trunk(B, [
+        (V(-0.85, 0, 1.55), (0.42 * sx, 0.32, 0.35)),
+        (V(-0.3, 0, 1.55), (0.42 * sx, 0.3, 0.32)),
+        (V(0.45, 0, 1.58), (0.45 * sx, 0.38, 0.45)),
+        (V(0.45, 0, 1.25), (0.32 * sx, 0.25, 0.22)),
+        (V(0.55, 0, 1.85), (0.32 * sx, 0.3, 0.22)),
+    ])
+    _spine(B, [V(-0.95, 0, 1.62), V(-0.15, 0, 1.65), V(0.35, 0, 1.75), V(0.82, 0, 1.85)], 0.4)
+    npts = [V(0.8, 0, 1.85), V(1.08, 0, 1.88), V(1.32, 0, 1.82)]
+    _neck(B, npts, [0.32, 0.25, 0.2])
+    hb = npts[-1]
+    hn = hb + Vector((0.56, 0, -0.08))
+    _head(B, hb, [((0.12, 0, 0.02), (0.26, 0.2, 0.19)), ((0.36, 0, -0.06), (0.18, 0.16, 0.14))], hn, 0.2, 0.12)
+    face = R.ceramic_plate(sid + "_Face", (0.2, 0.13, 0.11), coat=(0.12, 0.35))
+    _face(B, K, hb, dict(plate=((0.5, 0, -0.06), (1, 0, -0.25), 0.12, 0.11, 0.02),
+                         nostrils=((0.38, 0, 0.05), 0.08, 0.15), mouth=((0.4, 0, -0.2), 0.14)), face, mats["slit"])
+    B.bone("jaw", hb + Vector((0.2, 0, -0.12)), hb + Vector((0.5, 0, -0.18)), "head", 0.1)
+    bvh = _probe(B)
+    spike = R.opal(sid + "_Spike", (0.95, 0.5, 0.18), rough=0.12, coat=R.S3, edge=0.6, milk=(1.0, 0.82, 0.55))
+    glow_rgb = K.DESIGN.get(_base(sid, K), {}).get("glow") or (1.0, 0.28, 0.08)
+    glow = mats.get("glow") or R.biolum(sid + "_Glow", glow_rgb)
+    rnd = random.Random(sid)
+    k = 0
+    for x0, angs, ln in ((0.62, (-70, -35, 0, 35, 70), 0.5), (0.86, (-85, -50, -17, 17, 50, 85), 0.46),
+                         (1.06, (-40, 0, 40), 0.34)):
+        x = x0 * sx
+        zc = (1.68 + 0.12 * (x0 - 0.6)) * sz
+        for a, loc, nrm in _radial_hits(bvh, Vector((x, 0, zc)), angs):
+            d = (nrm + Vector((-0.9, 0, 0.25))).normalized()
+            L_ = ln * sz * rnd.uniform(0.85, 1.12) * (1.0 - 0.3 * abs(a) / 90)
+            bn = "neck" if x0 > 0.8 else "spine_02"
+            B.part(K.shard(loc - nrm * 0.02, d, L_, 0.038, spike, sides=6), bn)
+            col = P.lathe("socket", [(0.0, 0.0), (0.0, 0.07), (0.012, 0.066), (0.03, 0.05), (0.045, 0.0)], 12, axis='Z')
+            _place(col, _frame(nrm, (1, 0, 0), loc - nrm * 0.012))
+            P.shade_smooth_auto(col, 60)
+            P.assign(col, glow)
+            B.part(col, bn)
+            k += 1
+    claw = R.opal(sid + "_Claw", (0.3, 0.22, 0.2), rough=0.3, coat=R.S1, edge=0.3, sparkle_m=0.0)
+    legs = []
+    legs += _pair(B, 0, [V(0.55, 0.24, 1.42), V(0.45, 0.28, 0.85), V(0.55, 0.28, 0.2), V(0.65, 0.28, 0.0)],
+                  (0.16, 0.1, 0.07, 0.06), "spine_02", True, muscle=(V(0.52, 0.24, 1.25), (0.18, 0.14, 0.28)))
+    legs += _pair(B, 2, [V(-0.85, 0.24, 1.5), V(-0.55, 0.28, 1.0), V(-0.98, 0.28, 0.38), V(-0.86, 0.28, 0.0)],
+                  (0.18, 0.1, 0.07, 0.06), "pelvis", False, muscle=(V(-0.75, 0.22, 1.32), (0.26 * sx, 0.17, 0.32)))
+    for lg in legs:
+        _foot(B, K, lg, "claws", claw, scale=1.2)
+    _tail(B, [V(-1.25, 0, 1.65), V(-1.6, 0, 1.55), V(-1.95, 0, 1.35), V(-2.2, 0, 1.1)], [0.14, 0.09, 0.06, 0.02])
+    return B, _info(B, 1.55 * sz, 0.42, 0.34, legs, hb, hn, 0.2, stride=1.0, head=0.7, roll=1.3, neck_drop=0.45,
+                    probes=[("neck", 0.25)])
+
+
 PLANS = {
     "ANI_RIDGE_COURSER": plan_courser,
     "PRD_VANE_RIPPERS": plan_rippers,
     "PRD_IRONSTAG_STALKER": plan_ironstag,
+    "ANM_RidgebackGrazer": plan_ridgeback,
+    "ANM_GlasshornRunner": plan_glasshorn,
+    "ANM_AshbackBoar": plan_ashback,
+    "ANM_HookjawStalker": plan_hookjaw,
+    "ANM_ThornhideDray": plan_thornhide,
+    "ANM_MireOx": plan_mireox,
+    "ANM_IronmantleBeetle": plan_ironmantle,
+    "ANM_PaleRafter": plan_palerafter,
+    "ANM_StonebellyTortoise": plan_stonebelly,
+    "ANM_EmbermaneAlpha": plan_embermane,
 }
 HOOKS = {
     "ANI_RIDGE_COURSER": hook_courser,
