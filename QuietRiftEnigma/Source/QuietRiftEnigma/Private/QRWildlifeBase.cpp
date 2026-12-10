@@ -59,6 +59,18 @@ AQRWildlifeBase::AQRWildlifeBase()
 	// Let the controller, not the spawn rotation, drive facing.
 	bUseControllerRotationYaw = false;
 
+	// Animation LOD. ACharacter defaults its mesh to AlwaysTickPose, so
+	// every skinned animal in the world evaluated its pose every frame,
+	// on screen or not -- ~1,500 worldgen animals took PIE to ~2 fps.
+	// Off-screen animals now skip the pose, and distant ones update at a
+	// reduced rate (URO). No gameplay reads bone transforms: hits land on
+	// the capsule + the FallbackMesh hull.
+	if (USkeletalMeshComponent* SMC = GetMesh())
+	{
+		SMC->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::OnlyTickPoseWhenRendered;
+		SMC->bEnableUpdateRateOptimizations = true;
+	}
+
 	// NOTE: the capsule's ECC_Visibility response is set in BeginPlay, NOT
 	// here. Setting it in the constructor gets wiped when the component
 	// registers and re-applies the "Pawn" collision profile, which is why
@@ -426,6 +438,15 @@ void AQRWildlifeBase::BeginPlay()
 	// Show a placeholder body so an animal without a skeletal mesh is
 	// visible instead of an invisible biting capsule.
 	SetupFallbackVisual();
+	// Draw distance by body size. Every skinned body in view costs a
+	// skinning pass and a shadow even as a few pixels; a 1 m animal is
+	// that past ~400 m. Pillarback-size bodies stay visible to 2 km.
+	{
+		const float BodyM  = FMath::Max(BodyLengthMeters, BodyHeightMeters);
+		const float CullCm = FMath::Clamp(BodyM * 25000.0f, 40000.0f, 200000.0f);
+		if (USkeletalMeshComponent* SMC = GetMesh()) SMC->SetCullDistance(CullCm);
+		if (FallbackMesh) FallbackMesh->SetCullDistance(CullCm);
+	}
 	// Make the animal shootable (must run after registration + after the
 	// visible mesh is set up).
 	SetupHitCollision();
@@ -596,11 +617,21 @@ void AQRWildlifeBase::SetDormant(bool bNewDormant)
 		}
 		if (NavInvoker) NavInvoker->Deactivate();
 		GetWorldTimerManager().PauseTimer(AnimSwapTimer);
+		// A sleeping animal (> DormantDistance from every player) costs
+		// nothing per frame: no movement tick, no pose (it holds its last
+		// frame -- at 350 m+ a standing animal reads the same).
+		if (Move) Move->SetComponentTickEnabled(false);
+		if (USkeletalMeshComponent* SMC = GetMesh()) SMC->SetComponentTickEnabled(false);
 	}
 	else
 	{
 		bDormant = false;
-		if (Move) Move->SetMovementMode(MOVE_Walking);
+		if (USkeletalMeshComponent* SMC = GetMesh()) SMC->SetComponentTickEnabled(true);
+		if (Move)
+		{
+			Move->SetComponentTickEnabled(true);
+			Move->SetMovementMode(MOVE_Walking);
+		}
 		if (NavInvoker) NavInvoker->Activate();
 		GetWorldTimerManager().UnPauseTimer(AnimSwapTimer);
 	}
@@ -689,6 +720,13 @@ TArray<FQRWildlifeDrop> AQRWildlifeBase::Harvest()
 
 void AQRWildlifeBase::OnDied_Implementation(AActor* Killer)
 {
+	// A long shot can kill a sleeping animal: tick its mesh again so the
+	// death anim / ragdoll actually plays.
+	if (bDormant)
+	{
+		bDormant = false;
+		if (USkeletalMeshComponent* SMC = GetMesh()) SMC->SetComponentTickEnabled(true);
+	}
 	bIsDead = true;
 	SetAIState(EQRWildlifeAIState::Dead);
 

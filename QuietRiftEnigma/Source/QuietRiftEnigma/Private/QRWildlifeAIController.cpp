@@ -5,6 +5,7 @@
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/Character.h"
+#include "GameFramework/CharacterMovementComponent.h"
 #include "NavigationSystem.h"
 #include "Navigation/PathFollowingComponent.h"
 #include "TimerManager.h"
@@ -99,6 +100,29 @@ void AQRWildlifeAIController::UpdateDormancy(float Now)
 {
 	if (!WildlifePawn || Now < NextLODCheckSec) return;
 	NextLODCheckSec = Now + 1.0f;   // distance check once a second is plenty
+
+	// Falling for 30 s straight means there is no ground under it (spawned
+	// past the edge of a small level). It never lands, so it never sleeps,
+	// and it burns a falling-movement tick all the way to KillZ. Remove it.
+	// Lifespan, not Destroy: we're inside this controller's own Think.
+	if (const UCharacterMovementComponent* Move = WildlifePawn->GetCharacterMovement())
+	{
+		if (!Move->IsFalling())
+		{
+			FallingSinceSec = -1.0f;
+		}
+		else if (FallingSinceSec < 0.0f)
+		{
+			FallingSinceSec = Now;
+		}
+		else if (Now - FallingSinceSec > 30.0f && WildlifePawn->GetLifeSpan() <= 0.0f)
+		{
+			UE_LOG(LogTemp, Warning, TEXT("[Wildlife] %s fell for 30 s with no ground -- removed"),
+				*WildlifePawn->GetName());
+			WildlifePawn->SetLifeSpan(0.1f);
+			return;
+		}
+	}
 
 	float NearestSq = FLT_MAX;
 	for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)

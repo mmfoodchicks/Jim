@@ -690,8 +690,13 @@ void AQRWorldGenSpawner::SpawnFauna()
 	int32 Placed = 0;
 	int32 Attempts = 0;
 	const int32 MaxAttempts = TotalDesired * 8;
+	// A sample that lands where the level has no ground gives up its share
+	// of the budget instead of being retried, so density is per km² of
+	// REAL ground. Retrying crammed a 16 km map's 1,536 animals onto
+	// L_DevTest's 8 km floor at 4x density (PIE dropped to ~2 fps).
+	int32 Target = TotalDesired;
 
-	while (Placed < TotalDesired && Attempts < MaxAttempts)
+	while (Placed < Target && Attempts < MaxAttempts)
 	{
 		++Attempts;
 		const int32 CellIdx = Rng.RandRange(0, Sub->Cells.Num() - 1);
@@ -720,7 +725,7 @@ void AQRWorldGenSpawner::SpawnFauna()
 				((Cell.Y - Sub->GridH * 0.5f) + Rng.FRand()) * Sub->CellSizeMeters * 100.0f,
 				0.0f);
 			FVector Hit;
-			if (!TraceGround(WorldXY, Hit)) continue;
+			if (!TraceGround(WorldXY, Hit)) { --Target; continue; }
 			if (AActor* A = SpawnAt(WildlifeFallbackClass, Hit, FRotator(0, Rng.FRandRange(0.0f, 360.0f), 0)))
 				++Placed;
 			continue;
@@ -749,7 +754,11 @@ void AQRWorldGenSpawner::SpawnFauna()
 			((Cell.Y - Sub->GridH * 0.5f) + Rng.FRand()) * Sub->CellSizeMeters * 100.0f,
 			0.0f);
 		FVector Hit;
-		if (!TraceGround(WorldXY, Hit)) continue;
+		if (!TraceGround(WorldXY, Hit))
+		{
+			Target -= FMath::Max(1, (Entry.MinGroupSize + FMath::Max(Entry.MinGroupSize, Entry.MaxGroupSize)) / 2);
+			continue;
+		}
 
 		const int32 GroupSize = Rng.RandRange(Entry.MinGroupSize,
 			FMath::Max(Entry.MinGroupSize, Entry.MaxGroupSize));
@@ -761,7 +770,7 @@ void AQRWorldGenSpawner::SpawnFauna()
 		// HerdGroupId, so AlertHerd() and every species' herd reaction
 		// were dead code. Solitary spawns stay 0 (no herd).
 		const int32 HerdId = (GroupSize > 1) ? Attempts : 0;
-		for (int32 g = 0; g < GroupSize && Placed < TotalDesired; ++g)
+		for (int32 g = 0; g < GroupSize && Placed < Target; ++g)
 		{
 			const FVector Offset(Rng.FRandRange(-200.0f, 200.0f),
 				Rng.FRandRange(-200.0f, 200.0f), 0.0f);
@@ -776,8 +785,8 @@ void AQRWorldGenSpawner::SpawnFauna()
 		}
 	}
 
-	UE_LOG(LogTemp, Log, TEXT("[QRWorldGenSpawner] SpawnFauna placed %d / %d"),
-		Placed, TotalDesired);
+	UE_LOG(LogTemp, Log, TEXT("[QRWorldGenSpawner] SpawnFauna placed %d / %d (%d dropped: no ground there)"),
+		Placed, TotalDesired, FMath::Max(0, TotalDesired - Target));
 }
 
 
@@ -853,7 +862,10 @@ bool AQRWorldGenSpawner::TraceGround(const FVector& XY, FVector& OutHit) const
 	FHitResult Hit;
 	FCollisionQueryParams Params(SCENE_QUERY_STAT(QRSpawnerTrace), /*bComplex*/ false);
 	Params.AddIgnoredActor(this);
-	if (W->LineTraceSingleByChannel(Hit, Start, End, ECC_WorldStatic, Params))
+	// Object-type query, not the WorldStatic trace CHANNEL: pawns block
+	// that channel, so a later animal could be placed on an earlier
+	// one's capsule.
+	if (W->LineTraceSingleByObjectType(Hit, Start, End, FCollisionObjectQueryParams(ECC_WorldStatic), Params))
 	{
 		OutHit = Hit.ImpactPoint;
 		return true;

@@ -1544,6 +1544,35 @@ void AQRGameMode::EnsureWorldBootstrapped(int32 Seed, float MapSizeKm, float Cel
 	RefreshConcordat();
 }
 
+// Ground under XY: the WorldStatic surface (landscape, floor, rock)
+// within +-2 km. Pawns, props and the player standing there don't count.
+static bool QRTraceStaticGround(UWorld* W, const FVector& XY, FHitResult& OutHit)
+{
+	FCollisionQueryParams QP(SCENE_QUERY_STAT(QRStartGround), false);
+	return W->LineTraceSingleByObjectType(OutHit,
+		FVector(XY.X, XY.Y,  200000.0f), FVector(XY.X, XY.Y, -200000.0f),
+		FCollisionObjectQueryParams(ECC_WorldStatic), QP);
+}
+
+// A start site needs walkable ground at the centre AND solid ground out
+// to 60 m, so the colony pieces, the colonist ring (40 m) and the dog
+// don't spawn over an edge into the void.
+static bool QRIsGoodStartSite(UWorld* W, const FVector& XY, float& OutZ)
+{
+	FHitResult Hit;
+	if (!QRTraceStaticGround(W, XY, Hit) || Hit.ImpactNormal.Z < 0.7f) return false;
+	for (int32 k = 0; k < 8; ++k)
+	{
+		const float A = k * (PI / 4.0f);
+		const FVector P = XY + FVector(FMath::Cos(A), FMath::Sin(A), 0.0f) * 6000.0f;
+		FHitResult Ring;
+		if (!QRTraceStaticGround(W, P, Ring)) return false;
+		if (FMath::Abs(Ring.ImpactPoint.Z - Hit.ImpactPoint.Z) > 3000.0f) return false;
+	}
+	OutZ = Hit.ImpactPoint.Z;
+	return true;
+}
+
 void AQRGameMode::ComputeSurfaceStart()
 {
 	UWorld* W = GetWorld();
@@ -1553,25 +1582,51 @@ void AQRGameMode::ComputeSurfaceStart()
 
 	// Seeded azimuth on the outer Surface ring (band Frac > 0.70). The
 	// subsystem owns the formula so worldgen can keep wrecks clear of it.
-	FVector Start = WG->GetSurfaceStartXY();
+	const FVector Seeded = WG->GetSurfaceStartXY();
+	const float RingCm = Seeded.Size2D();
+	const float Az0    = FMath::Atan2(Seeded.Y, Seeded.X);
 
-	FHitResult Hit;
-	FCollisionQueryParams QP(SCENE_QUERY_STAT(QRSurfaceStart), false);
-	if (W->LineTraceSingleByChannel(Hit,
-		Start + FVector(0, 0, 200000.0f), Start - FVector(0, 0, 200000.0f),
-		ECC_Visibility, QP))
+	// The seeded point only has ground when the level's terrain reaches
+	// the ring. A smaller level (L_DevTest's 8 km floor under a 16 km
+	// worldgen map) used to put the player, the village and the fauna
+	// burst in the void: they fell for minutes and the pawn died at
+	// KillZ, leaving an empty blue sky. Search outward-first: the seeded
+	// azimuth, then the rest of the ring, then smaller rings.
+	bHasSurfaceStart = false;
+	static const float RadiusFrac[] = { 1.0f, 0.85f, 0.7f, 0.55f, 0.4f, 0.25f, 0.1f, 0.0f };
+	const int32 NumAz = 16;
+	for (const float Frac : RadiusFrac)
 	{
-		Start.Z = Hit.ImpactPoint.Z + 150.0f;
-	}
-	else
-	{
-		Start.Z = 300.0f;
+		for (int32 a = 0; a < NumAz; ++a)
+		{
+			// 0, +1, -1, +2, -2 ... steps around the ring from the seed.
+			const int32 Step = ((a + 1) / 2) * ((a % 2) ? 1 : -1);
+			const float Az = Az0 + Step * (2.0f * PI / NumAz);
+			const FVector XY(FMath::Cos(Az) * RingCm * Frac, FMath::Sin(Az) * RingCm * Frac, 0.0f);
+			float GroundZ = 0.0f;
+			if (!QRIsGoodStartSite(W, XY, GroundZ)) continue;
+
+			SurfaceStartLocation = FVector(XY.X, XY.Y, GroundZ + 150.0f);
+			bHasSurfaceStart     = true;
+			if (Frac < 1.0f || a > 0)
+			{
+				UE_LOG(LogTemp, Warning, TEXT("[QRGameMode] no ground at the seeded Surface start (%.1f km out) -- "
+					"the level's terrain is smaller than the %.0f km worldgen map. Using (%.0f, %.0f), %.1f km from center."),
+					RingCm / 100000.0f, WG->WorldMapSizeKm, XY.X, XY.Y, XY.Size2D() / 100000.0f);
+			}
+			else
+			{
+				UE_LOG(LogTemp, Log, TEXT("[QRGameMode] surface start at (%.0f, %.0f) -- %.1f km from center"),
+					XY.X, XY.Y, XY.Size2D() / 100000.0f);
+			}
+			return;
+		}
 	}
 
-	SurfaceStartLocation = Start;
-	bHasSurfaceStart     = true;
-	UE_LOG(LogTemp, Log, TEXT("[QRGameMode] surface start at (%.0f, %.0f) — %.1f km from center"),
-		Start.X, Start.Y, Start.Size2D() / 100000.0f);
+	// No ground anywhere on the pattern. Leave bHasSurfaceStart false:
+	// the player, village and respawn all use the level's PlayerStart.
+	UE_LOG(LogTemp, Warning, TEXT("[QRGameMode] no walkable ground found for a Surface start -- "
+		"using the level's PlayerStart. Does this level have a floor or landscape?"));
 }
 
 void AQRGameMode::PlacePlayerAtSurfaceStart()
@@ -1686,13 +1741,11 @@ void AQRGameMode::SpawnStarterVillageAtStart()
 	{
 		const float Angle = (i / static_cast<float>(Count)) * 2.0f * PI;
 		FVector Loc = Center + FVector(FMath::Cos(Angle), FMath::Sin(Angle), 0.0f) * 4000.0f;
+		// WorldStatic ground only (not a pawn), and no ground = no
+		// colonist: one spawned over the void falls until KillZ.
 		FHitResult Hit;
-		FCollisionQueryParams QP(SCENE_QUERY_STAT(QRVillageGround), false);
-		if (W->LineTraceSingleByChannel(Hit, Loc + FVector(0, 0, 100000.0f),
-			Loc - FVector(0, 0, 100000.0f), ECC_Visibility, QP))
-		{
-			Loc.Z = Hit.ImpactPoint.Z + 95.0f;
-		}
+		if (!QRTraceStaticGround(W, Loc, Hit)) continue;
+		Loc.Z = Hit.ImpactPoint.Z + 95.0f;
 
 		FTransform Xform(FRotator(0, FMath::FRandRange(0.0f, 360.0f), 0), Loc);
 		AQRNPCColonist* NPC = W->SpawnActorDeferred<AQRNPCColonist>(
@@ -1750,13 +1803,11 @@ void AQRGameMode::SpawnStarterFaunaBurst()
 			const float Ang  = Rng.FRandRange(0.0f, 2.0f * PI);
 			const float Dist = Rng.FRandRange(15000.0f, 50000.0f);   // 150–500 m
 			FVector Loc = Center + FVector(FMath::Cos(Ang) * Dist, FMath::Sin(Ang) * Dist, 0.0f);
+			// Skip a spot with no ground under it (off the edge of a small
+			// level): the animal would fall forever and never sleep.
 			FHitResult Hit;
-			FCollisionQueryParams QP(SCENE_QUERY_STAT(QRFaunaGround), false);
-			if (W->LineTraceSingleByChannel(Hit, Loc + FVector(0, 0, 100000.0f),
-				Loc - FVector(0, 0, 100000.0f), ECC_Visibility, QP))
-			{
-				Loc.Z = Hit.ImpactPoint.Z;
-			}
+			if (!QRTraceStaticGround(W, Loc, Hit) || Hit.ImpactNormal.Z < 0.6f) continue;
+			Loc.Z = Hit.ImpactPoint.Z;
 			FActorSpawnParameters SP;
 			SP.SpawnCollisionHandlingOverride =
 				ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;

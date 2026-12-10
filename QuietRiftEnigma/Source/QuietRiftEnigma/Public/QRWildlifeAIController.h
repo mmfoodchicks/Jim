@@ -140,6 +140,8 @@ private:
 	float PushedTargetUntilSec = 0.0f;
 	// Seconds until the next dormancy distance check.
 	float NextLODCheckSec = 0.0f;
+	// World time the pawn started its current fall (-1 = on the ground).
+	float FallingSinceSec = -1.0f;
 
 	/** Once a second: sleep the pawn beyond DormantDistance from every
 	 *  player, wake it inside WakeDistance. */
