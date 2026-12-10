@@ -664,12 +664,19 @@ def run(overwrite=False, rebuild_meshes=False, with_icons=False,
     total = len(discovered)
     unreal.log(f"qr_seed_items: discovered {total} FBX files")
     pbr_owned = set()
-    try:
+    _man = os.path.join(FBX_DISK_ROOT, 'QR_PBR_Manifest.json')
+    if os.path.exists(_man):
         import json
-        pbr_owned = set(json.load(open(os.path.join(FBX_DISK_ROOT, 'QR_PBR_Manifest.json')))
-                        .get('meshes', {}).keys())
-    except Exception:
-        pass
+        _raw = open(_man, 'rb').read()
+        try:
+            pbr_owned = set(json.loads(_raw.decode('utf-8')).get('meshes', {}).keys())
+        except ValueError:
+            # Unreadable manifest (usually a Git LFS pointer): stop, or the
+            # photoreal meshes get reimported here and flat-painted.
+            unreal.log_error("qr_seed_items: {} unreadable{} -- run 'git lfs pull' first. "
+                             "Aborting so photoreal meshes are not overwritten.".format(
+                                 _man, " (Git LFS pointer)" if _raw.startswith(b'version https://git-lfs') else ""))
+            return
 
     for idx, (bucket, folder, mesh_name, item_id, fbx_path) in enumerate(discovered):
         rule = _resolve_rule(item_id)

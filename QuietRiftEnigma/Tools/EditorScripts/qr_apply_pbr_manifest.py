@@ -46,6 +46,26 @@ MESH_PKG_ROOT = "/Game/Meshes"
 MEL = unreal.MaterialEditingLibrary
 EAL = unreal.EditorAssetLibrary
 
+# Disk folder -> /Game/Meshes/<Bucket> (mirror of FOLDER_TO_BUCKET in
+# Tools/BlenderScripts/qr_pbr_pipeline.py -- keep the two in step).
+FOLDER_TO_BUCKET = {
+    'weapons_assets': 'Weapons', 'food_assets': 'Food',
+    'attachments_ammo': 'AmmoAttachments', 'rigs_packs': 'RigsPacks',
+    'cosmetic_clothing': 'Clothing', 'wildlife': 'Wildlife',
+    'Flora': 'Flora', 'remnant_assets': 'Remnant', 'poi_props': 'POIProps',
+    'stations': 'Stations', 'vanguard_assets': 'Vanguard',
+    'walls_structures': 'Building', 'items_handheld': 'Handheld',
+    'wildlife_rigged': 'WildlifeRigged',
+}
+
+# Neutral defaults: flat grey albedo, flat normal, AO 1 / rough 0.8 /
+# metal 0. The master and every MI fall back to these, never to another
+# mesh's maps.
+NEUTRAL = {"bc": ("T_QR_PBR_Default_BC", (128, 128, 128)),
+           "n": ("T_QR_PBR_Default_N", (128, 128, 255)),
+           "orm": ("T_QR_PBR_Default_ORM", (255, 204, 0))}
+_neutral_cache = {}
+
 
 def _content_dir():
     return os.path.normpath(unreal.Paths.convert_relative_path_to_full(
@@ -61,7 +81,23 @@ def load_manifest():
     if not os.path.exists(p):
         unreal.log_error("[qr-pbr] manifest not found: " + p)
         return {}
-    return json.load(open(p)).get("meshes", {})
+    raw = open(p, "rb").read()
+    if raw.startswith(b"version https://git-lfs"):
+        unreal.log_error("[qr-pbr] {} is still a Git LFS pointer -- run "
+                         "'git lfs pull' in the repo, then run() again.".format(p))
+        return {}
+    try:
+        return json.loads(raw.decode("utf-8")).get("meshes", {})
+    except ValueError as e:
+        unreal.log_error("[qr-pbr] manifest unreadable ({}): {}".format(e, p))
+        return {}
+
+
+def _bucket_pkg(rel_path):
+    """/Game/Meshes/<Bucket>/Textures for a manifest texture path, from
+    the folder the PNG lives in (shared sets import once, in one place)."""
+    folder = rel_path.replace("\\", "/").split("/")[0]
+    return "{}/{}/Textures".format(MESH_PKG_ROOT, FOLDER_TO_BUCKET.get(folder, folder))
 
 
 def _tools():
@@ -137,6 +173,40 @@ def _import_texture(png, dest_pkg, kind):
     return tex
 
 
+def _write_png(path, rgb, size=4):
+    """Tiny solid-colour PNG (stdlib only)."""
+    import struct
+    import zlib
+    row = b"\x00" + bytes(rgb) * size
+    raw = row * size
+
+    def chunk(tag, data):
+        return (struct.pack(">I", len(data)) + tag + data +
+                struct.pack(">I", zlib.crc32(tag + data) & 0xffffffff))
+    png = (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", size, size, 8, 2, 0, 0, 0)) +
+           chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b""))
+    with open(path, "wb") as f:
+        f.write(png)
+
+
+def _neutral(key):
+    if key in _neutral_cache:
+        return _neutral_cache[key]
+    name, rgb = NEUTRAL[key]
+    path = "{}/{}".format(MASTER_DIR, name)
+    tex = unreal.load_asset(path) if EAL.does_asset_exist(path) else None
+    if tex is None:
+        _ensure_dir(MASTER_DIR)
+        out = os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_saved_dir()),
+                           "QRPBRDefaults")
+        os.makedirs(out, exist_ok=True)
+        png = os.path.join(out, name + ".png")
+        _write_png(png, rgb)
+        tex = _import_texture(png, MASTER_DIR, key)
+    _neutral_cache[key] = tex
+    return tex
+
+
 # ─── Master material ─────────────────────────────────────────────────
 
 def _master(defaults):
@@ -198,8 +268,11 @@ def _mic(slot_name, master, texs):
         name, MI_DIR, unreal.MaterialInstanceConstant, unreal.MaterialInstanceConstantFactoryNew())
     mic.set_editor_property("parent", master)
     for param, key in (("BaseColorTex", "bc"), ("NormalTex", "n"), ("ORMTex", "orm")):
-        if texs.get(key):
-            MEL.set_material_instance_texture_parameter_value(mic, param, texs[key])
+        # every parameter set explicitly: a missing map means neutral,
+        # never whatever the master happened to default to
+        tex = texs.get(key) or _neutral(key)
+        if tex:
+            MEL.set_material_instance_texture_parameter_value(mic, param, tex)
     EAL.save_loaded_asset(mic)
     return mic
 
@@ -212,14 +285,16 @@ def _assign(mesh, mics_by_slot, mic_list):
         for i, sm in enumerate(mats):
             slot = str(sm.material_slot_name)
             mic = mics_by_slot.get(slot) or (mic_list[i] if i < len(mic_list) else mic_list[-1])
-            mats[i] = unreal.StaticMaterial(material_interface=mic, material_slot_name=sm.material_slot_name)
+            sm.set_editor_property("material_interface", mic)   # keeps slot name, import name, UV data
+            mats[i] = sm
         mesh.set_editor_property("static_materials", mats)
     elif isinstance(mesh, unreal.SkeletalMesh):
         mats = list(mesh.materials)
         for i, sm in enumerate(mats):
             slot = str(sm.material_slot_name)
             mic = mics_by_slot.get(slot) or (mic_list[i] if i < len(mic_list) else mic_list[-1])
-            mats[i] = unreal.SkeletalMaterial(material_interface=mic, material_slot_name=sm.material_slot_name)
+            sm.set_editor_property("material_interface", mic)
+            mats[i] = sm
         mesh.set_editor_property("materials", mats)
     EAL.save_loaded_asset(mesh)
 
@@ -231,6 +306,7 @@ def run(only=None, reimport=True):
     content = _content_dir()
     fbx_opts = _fbx_options()
     master = None
+    imported_tex = {}   # shared texture sets (creature SK + SM) import once per run
     done, failed = 0, []
     for mesh_name, rec in sorted(meshes.items()):
         folder = rec["folder"]
@@ -254,16 +330,26 @@ def run(only=None, reimport=True):
             unreal.log_warning("[qr-pbr] mesh missing: " + mesh_path)
             continue
 
-        tex_pkg = "{}/{}/Textures".format(MESH_PKG_ROOT, bucket)
         mics_by_slot, mic_list = {}, []
         for slot in rec["slots"]:
             texs = {}
             for key in ("bc", "n", "orm"):
-                png = os.path.join(content, "Meshes", slot[key].replace("/", os.sep))
-                if os.path.exists(png):
-                    texs[key] = _import_texture(png, tex_pkg, key)
+                rel = slot.get(key)
+                if not rel:
+                    continue
+                png = os.path.join(content, "Meshes", rel.replace("/", os.sep))
+                if not os.path.exists(png):
+                    unreal.log_warning("[qr-pbr] {}: {} map missing on disk ({}) -- neutral used"
+                                       .format(mesh_name, key, rel))
+                    continue
+                tex_pkg = _bucket_pkg(rel)
+                tex_path = "{}/{}".format(tex_pkg, os.path.splitext(os.path.basename(png))[0])
+                if tex_path in imported_tex:
+                    texs[key] = imported_tex[tex_path]
+                else:
+                    texs[key] = imported_tex[tex_path] = _import_texture(png, tex_pkg, key)
             if master is None:
-                master = _master(texs)
+                master = _master({k: _neutral(k) for k in NEUTRAL})
             mic = _mic(slot["slot"], master, texs)
             mics_by_slot[slot["slot"]] = mic
             mic_list.append(mic)

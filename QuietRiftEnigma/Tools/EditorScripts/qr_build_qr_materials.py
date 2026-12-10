@@ -364,10 +364,16 @@ def _pbr_manifest_names():
     import os
     p = os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_content_dir()),
                      "Meshes", "QR_PBR_Manifest.json")
-    try:
-        return set(json.load(open(p)).get("meshes", {}).keys())
-    except Exception:
+    if not os.path.exists(p):
         return set()
+    raw = open(p, "rb").read()
+    try:
+        return set(json.loads(raw.decode("utf-8")).get("meshes", {}).keys())
+    except ValueError:
+        unreal.log_error("[qr-mat] {} unreadable{} -- run 'git lfs pull'. Aborting so the flat "
+                         "palette does not paint over photoreal meshes.".format(
+                             p, " (Git LFS pointer)" if raw.startswith(b"version https://git-lfs") else ""))
+        return None
 
 
 def run(force=False):
@@ -388,6 +394,8 @@ def run(force=False):
     touched = 0
     meshes = _all_meshes()
     pbr = _pbr_manifest_names()
+    if pbr is None:
+        return
     print("[qr-mat] {} meshes under {} ({} owned by the photoreal manifest -- skipped)".format(
         len(meshes), MESH_ROOT, len(pbr)))
     for path, cls in meshes:

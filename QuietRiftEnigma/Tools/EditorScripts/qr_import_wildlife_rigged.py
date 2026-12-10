@@ -173,7 +173,11 @@ def run(reimport=False, fresh=False):
         if fresh and unreal.EditorAssetLibrary.does_directory_exist(dest_dir):
             # old skeleton / anims out first so the new bone hierarchy
             # imports clean instead of merging into the old skeleton
-            unreal.EditorAssetLibrary.delete_directory(dest_dir)
+            if not unreal.EditorAssetLibrary.delete_directory(dest_dir):
+                print("[wl-rig]   {}: could not delete {} (asset open or locked?) -- "
+                      "skipped so the new skeleton does not merge into the old one. "
+                      "Close its editors and re-run.".format(sid, dest_dir))
+                continue
         have = unreal.EditorAssetLibrary.does_asset_exist(
             "{}/SK_{}".format(dest_dir, sid))
         if reimport or fresh or not have:
