@@ -200,6 +200,7 @@ void AQRWorldGenSpawner::PopulateDefaultCrashTemplates()
 		T.Entries.Add(MakeEntry(TEXT("MAT_GLASS_BOTTLE"),   1, 3, 0.80f));
 		T.Entries.Add(MakeEntry(TEXT("MAT_SOUR_BRINE_JAR"), 1, 2, 0.70f));
 		T.Entries.Add(MakeEntry(TEXT("MAT_WAX_CLUMP"),      1, 2, 0.60f));
+		T.Entries.Add(MakeEntry(TEXT("MAT_POLYMER_FLAKES"), 1, 2, 0.40f));   // food packaging
 		CrashLootTemplates.Add(TEXT("GalleyWreck"), T);
 	}
 
@@ -221,6 +222,9 @@ void AQRWorldGenSpawner::PopulateDefaultCrashTemplates()
 		T.Entries.Add(MakeEntry(TEXT("CMP_PLATE_PANEL"),    1, 3, 0.80f));
 		T.Entries.Add(MakeEntry(TEXT("CMP_TERMINAL_BLOCK"), 1, 3, 0.70f));
 		T.Entries.Add(MakeEntry(TEXT("MAT_LIME_POWDER"),    1, 3, 0.60f));
+		// Seals + insulation off the engine bay (also Chem Bench recipes).
+		T.Entries.Add(MakeEntry(TEXT("MAT_RUBBER_STRIP"),   1, 3, 0.65f));
+		T.Entries.Add(MakeEntry(TEXT("MAT_POLYMER_FLAKES"), 1, 3, 0.55f));
 		CrashLootTemplates.Add(TEXT("EngineeringWreck"), T);
 	}
 
@@ -250,6 +254,7 @@ void AQRWorldGenSpawner::PopulateDefaultCrashTemplates()
 		T.Entries.Add(MakeEntry(TEXT("TOL_LIGHTER"),          1, 1, 0.45f));
 		T.Entries.Add(MakeEntry(TEXT("REF_SAWBLADE_PATTERN"), 1, 1, 0.60f));
 		T.Entries.Add(MakeEntry(TEXT("REF_SURVIVAL_MANUAL"), 1, 1, 0.40f));
+		T.Entries.Add(MakeEntry(TEXT("MAT_CLOTH_PATCH"),    2, 4, 0.80f));   // torn clothing
 		CrashLootTemplates.Add(TEXT("LuggageWreck"), T);
 	}
 

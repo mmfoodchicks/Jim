@@ -24,6 +24,8 @@ AQRWildlife_AshbackBoar::AQRWildlife_AshbackBoar()
 	DeathDrops.Add({ FName("MAT_BOAR_HIDE"),    1, 2, 0.9f });
 	DeathDrops.Add({ FName("MAT_RAW_HIDE"),      1, 2, 0.9f });   // Tanning research supply
 	DeathDrops.Add({ FName("MAT_BOAR_TUSK"),    1, 2, 0.7f });
+	DeathDrops.Add({ FName("FOD_RAW_MEAT"),     1, 2, 1.0f });   // Cookfire / jerky input
+	DeathDrops.Add({ FName("MAT_SINEW_STRAND"), 1, 2, 0.8f });
 	DeathDrops.Add({ FName("MAT_BONE_MEDIUM"),  1, 2, 0.75f });
 }
 

@@ -61,6 +61,8 @@ AQRWildlife_IronstagStalker::AQRWildlife_IronstagStalker()
 	DeathDrops.Add({ FName("MAT_CHEST_PLATE_IRON"),  1, 1, 0.9f });
 	DeathDrops.Add({ FName("MAT_IRONSTAG_HIDE"),     2, 3, 0.8f });
 	DeathDrops.Add({ FName("MAT_RAW_HIDE"),      1, 2, 0.9f });   // Tanning research supply
+	DeathDrops.Add({ FName("FOD_RAW_MEAT"),      1, 3, 1.0f });   // Cookfire / jerky input
+	DeathDrops.Add({ FName("MAT_SINEW_STRAND"),  1, 3, 0.9f });
 }
 
 void AQRWildlife_IronstagStalker::TriggerAntlerSwipe()

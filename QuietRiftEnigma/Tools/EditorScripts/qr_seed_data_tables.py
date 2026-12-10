@@ -1,16 +1,18 @@
 """
 Quiet Rift: Enigma — seed all gameplay DataTables in one editor pass.
 
-Creates four DataTable assets under /Game/QuietRift/Data/ if they don't
+Creates four DataTable assets under /Game/QuietRift/Data/ (the build
+catalog under Data/Build/, where the C++ loads it) if they don't
 already exist, and populates them with starter content drawn from the
 meshes / item definitions / dialogue we already have:
 
   DT_BuildCatalog   — one row per SM_BLD_* mesh under /Game/Meshes/
                       walls_structures/. Category inferred from the
                       filename token (WALL/FLOOR/ROOF/DOOR/PILLAR/RAMP/
-                      STAIRS/FOUNDATION). Material cost defaults to
-                      a couple of wood / stone ingredients per piece —
-                      placeholder values the designer can tune.
+                      STAIRS/FOUNDATION). Material cost defaults by
+                      name token (wood -> Glassbark Log, stone -> Cut
+                      Stone Block, reinforced -> Plate Panel + Rivet
+                      Set) -- placeholder values the designer can tune.
 
   DT_Recipes        — five sample recipes covering each item category:
                       a food cook-off, a medicine craft, a tool craft,
@@ -44,7 +46,13 @@ import unreal
 # ─── Paths ────────────────────────────────────────────────────────────
 
 DT_ROOT          = "/Game/QuietRift/Data"
+# The build catalog lives one folder down: UQRBuildModeComponent loads
+# /Game/QuietRift/Data/Build/DT_BuildCatalog. This script used to write
+# /Game/QuietRift/Data/DT_BuildCatalog, which nothing reads -- so the
+# station / depot / farm-plot rows never reached the build menu.
+DT_BUILD_ROOT    = "/Game/QuietRift/Data/Build"
 DT_BUILDS_PATH   = "DT_BuildCatalog"
+STALE_BUILDS     = "/Game/QuietRift/Data/DT_BuildCatalog"
 DT_RECIPES_PATH  = "DT_Recipes"
 DT_NPC_PATH      = "DT_NPC_Greetings"
 DT_LOOT_PATH     = "DT_LootTables"
@@ -59,10 +67,11 @@ def _ensure_dir(path):
         unreal.EditorAssetLibrary.make_directory(path)
 
 
-def _load_or_create_data_table(asset_name, row_struct):
-    """Returns an existing DataTable at /Game/QuietRift/Data/<name> or
-    creates a new one bound to the given USTRUCT."""
-    full = "{}/{}".format(DT_ROOT, asset_name)
+def _load_or_create_data_table(asset_name, row_struct, package_path=DT_ROOT):
+    """Returns an existing DataTable at <package_path>/<name> or creates a
+    new one bound to the given USTRUCT."""
+    _ensure_dir(package_path)
+    full = "{}/{}".format(package_path, asset_name)
     if unreal.EditorAssetLibrary.does_asset_exist(full):
         return unreal.load_asset(full)
 
@@ -71,7 +80,7 @@ def _load_or_create_data_table(asset_name, row_struct):
     tools = unreal.AssetToolsHelpers.get_asset_tools()
     return tools.create_asset(
         asset_name=asset_name,
-        package_path=DT_ROOT,
+        package_path=package_path,
         asset_class=unreal.DataTable,
         factory=factory)
 
@@ -128,6 +137,24 @@ def _build_category(mesh_name):
         if token in upper:
             return cat
     return "Structural"
+
+
+# Default cost for an SM_BLD_* mesh piece (the docstring always promised
+# this; the rows used to land with an empty MaterialCost, i.e. free in
+# survival). Material from the name token, count from the category.
+# Wood costs raw logs so a first shelter needs no Sawbench.
+def _build_cost(mesh_name, category):
+    upper = mesh_name.upper()
+    n = {"Wall": 3, "Floor": 2, "Roof": 3, "Door": 2}.get(category, 2)
+    if "FOUNDATION" in upper:
+        n = 4
+    elif "HALF" in upper or "TRIANGLE" in upper or "RIDGE" in upper:
+        n = max(1, n - 1)
+    if "STONE" in upper:
+        return [("MAT_STONE_BLOCK", n)]
+    if "REINFORCED" in upper or "STEEL" in upper or "METAL" in upper:
+        return [("CMP_PLATE_PANEL", n), ("CMP_RIVET_SET", n)]
+    return [("MAT_GLASSBARK_LOG", n)]
 
 
 def _build_pretty_name(mesh_name):
@@ -212,10 +239,13 @@ def seed_build_catalog(overwrite=False):
         print("[seed-dt] FQRBuildPieceRow not found — skipping build catalog")
         return 0
 
-    dt = _load_or_create_data_table(DT_BUILDS_PATH, struct)
+    dt = _load_or_create_data_table(DT_BUILDS_PATH, struct, DT_BUILD_ROOT)
     if not dt:
         print("[seed-dt] failed to create DT_BuildCatalog")
         return 0
+    if unreal.EditorAssetLibrary.does_asset_exist(STALE_BUILDS):
+        print("[seed-dt] note: {} is an old copy the game never loads -- "
+              "safe to delete".format(STALE_BUILDS))
 
     ar = unreal.AssetRegistryHelpers.get_asset_registry()
     ar.scan_paths_synchronous([BLD_MESH_ROOT], True)
@@ -252,8 +282,10 @@ def seed_build_catalog(overwrite=False):
 
     lines = ["---,DisplayName,Category,Mesh,MaterialCost,RequiredTechNodeId,ActorClass"]
     for row_id, pretty, category, obj_path in sorted(rows):
-        lines.append('{},"{}",{},"{}",,,'.format(
-            row_id, pretty, category, obj_path))
+        mesh_name = obj_path.rsplit(".", 1)[-1]
+        lines.append('{},"{}",{},"{}","{}",,'.format(
+            row_id, pretty, category, obj_path,
+            _cost_cell(_build_cost(mesh_name, category))))
     for row_id, pretty, category, obj_path, cls_path in GAMEPLAY_PIECES:
         lines.append('{},"{}",{},"{}",,,"{}"'.format(
             row_id, pretty, category, obj_path, cls_path))

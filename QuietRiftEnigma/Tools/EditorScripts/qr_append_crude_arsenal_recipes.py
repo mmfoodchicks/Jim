@@ -41,7 +41,7 @@ METALS_INGOT = {
     "SUNWIRE":    "MAT_SUNWIRE_INGOT",
     "SPARKSTONE": "MAT_SPARKSTONE_CORE",
     "FROSTSPARK": "MAT_FROSTSPARK_CRYSTAL",
-    "REMNANT":    "REF_REMNANT_SLATE",
+    "REMNANT":    "MAT_BLACKGLASS_PLATE",
 }
 
 
@@ -62,22 +62,22 @@ def _crude_melee_recipes():
            "MAT_SCRAP_METAL x2; MAT_FIBER_BUNDLE x1",
            90, "Anvil Forge",   "TN_BASIC_TOOLING"),
         _r("RC_WPN_HATCHET",       "WPN_HATCHET",
-           "MAT_SCRAP_METAL x1; MAT_WOOD_LOG x1; MAT_FIBER_BUNDLE x1",
+           "MAT_SCRAP_METAL x1; MAT_GLASSBARK_LOG x1; MAT_FIBER_BUNDLE x1",
            90, "Anvil Forge",   "TN_BASIC_TOOLING"),
         _r("RC_WPN_STONE_AXE",     "WPN_STONE_AXE",
-           "MAT_STONE_BLOCK x1; MAT_WOOD_LOG x1; MAT_FIBER_BUNDLE x1",
+           "MAT_STONE_BLOCK x1; MAT_GLASSBARK_LOG x1; MAT_FIBER_BUNDLE x1",
            60, "Camp Workbench", "T0 Primitive"),
         _r("RC_WPN_WOOD_CLUB",     "WPN_WOOD_CLUB",
-           "MAT_WOOD_LOG x1",
+           "MAT_GLASSBARK_LOG x1",
            30, "Camp Workbench", "T0 Primitive"),
         _r("RC_WPN_STONE_SPEAR",   "WPN_STONE_SPEAR",
-           "MAT_STONE_BLOCK x1; MAT_WOOD_LOG x1; MAT_FIBER_BUNDLE x1",
+           "MAT_STONE_BLOCK x1; MAT_GLASSBARK_LOG x1; MAT_FIBER_BUNDLE x1",
            60, "Camp Workbench", "T0 Primitive"),
         _r("RC_WPN_PICKAXE",       "WPN_PICKAXE",
-           "MAT_SCRAP_METAL x2; MAT_WOOD_LOG x1; MAT_FIBER_BUNDLE x1",
+           "MAT_SCRAP_METAL x2; MAT_GLASSBARK_LOG x1; MAT_FIBER_BUNDLE x1",
            100, "Anvil Forge",  "TN_BASIC_TOOLING"),
         _r("RC_WPN_KNUCKLE_DUSTER","WPN_KNUCKLE_DUSTER",
-           "MAT_SCRAP_METAL x1; MAT_LEATHER_ROLL x1",
+           "MAT_SCRAP_METAL x1; CMP_LEATHER_ROLL x1",
            60, "Camp Workbench", "TN_BASIC_TOOLING"),
     ]
 
@@ -100,7 +100,7 @@ def _metal_blade_recipes():
                 "FROSTSPARK": "TN_CRYO_T2",
                 "REMNANT":    "TN_REMNANT_INTERFACE_T2",
             }[metal]
-            ingredients = "{} x2; MAT_WOOD_LOG x1; MAT_FIBER_BUNDLE x1; CMP_RIVET_SET x1".format(mat)
+            ingredients = "{} x2; MAT_GLASSBARK_LOG x1; MAT_FIBER_BUNDLE x1; CMP_RIVET_SET x1".format(mat)
             rows.append(_r(rid, out, ingredients, time_s, station, unlock))
     return rows
 
@@ -108,16 +108,16 @@ def _metal_blade_recipes():
 def _bow_recipes():
     return [
         _r("RC_WPN_SHORTBOW",     "WPN_SHORTBOW",
-           "MAT_WOOD_LOG x1; MAT_FIBER_BUNDLE x2; MAT_SINEW_STRAND x1",
+           "MAT_GLASSBARK_LOG x1; MAT_FIBER_BUNDLE x2; MAT_SINEW_STRAND x1",
            75, "Camp Workbench", "TN_BASIC_TOOLING"),
         _r("RC_WPN_RECURVE_BOW",  "WPN_RECURVE_BOW",
-           "MAT_WOOD_LOG x2; MAT_SINEW_STRAND x2; MAT_LEATHER_ROLL x1",
+           "MAT_GLASSBARK_LOG x2; MAT_SINEW_STRAND x2; CMP_LEATHER_ROLL x1",
            150, "Camp Workbench", "TN_METALWORK_T1"),
         _r("RC_WPN_CROSSBOW",     "WPN_CROSSBOW",
-           "MAT_WOOD_LOG x2; MAT_SCRAP_METAL x2; CMP_BEARING_SET x1; CMP_SPRING_COIL x1",
+           "MAT_GLASSBARK_LOG x2; MAT_SCRAP_METAL x2; CMP_BEARING_SET x1; CMP_SPRING_COIL x1",
            240, "Machine Bench", "TN_METALWORK_T1"),
         _r("RC_WPN_SLING",        "WPN_SLING",
-           "MAT_LEATHER_ROLL x1; MAT_FIBER_BUNDLE x2",
+           "CMP_LEATHER_ROLL x1; MAT_FIBER_BUNDLE x2",
            30, "Camp Workbench", "T0 Primitive"),
     ]
 
@@ -125,16 +125,16 @@ def _bow_recipes():
 def _shield_recipes():
     return [
         _r("RC_WPN_WOOD_SHIELD",  "WPN_WOOD_SHIELD",
-           "MAT_WOOD_LOG x3; MAT_FIBER_BUNDLE x2; CMP_RIVET_SET x2",
+           "MAT_GLASSBARK_LOG x3; MAT_FIBER_BUNDLE x2; CMP_RIVET_SET x2",
            120, "Camp Workbench", "TN_BASIC_TOOLING"),
         _r("RC_WPN_SCRAP_SHIELD", "WPN_SCRAP_SHIELD",
-           "MAT_SCRAP_METAL x4; CMP_RIVET_SET x4; MAT_LEATHER_ROLL x1",
+           "MAT_SCRAP_METAL x4; CMP_RIVET_SET x4; CMP_LEATHER_ROLL x1",
            180, "Anvil Forge", "TN_METALWORK_T1"),
         _r("RC_WPN_RIOT_SHIELD",  "WPN_RIOT_SHIELD",
-           "MAT_METAL_PLATE x2; MAT_GLASS_PANE x2; CMP_BUCKLE_SET x2; MAT_POLYMER_SHEET x2",
+           "CMP_PLATE_PANEL x2; MAT_GLASS_SHEET x2; CMP_BUCKLE_SET x2; MAT_POLYMER_SHEET x2",
            300, "Machine Bench", "TN_METALWORK_T2"),
         _r("RC_WPN_PLASMA_SHIELD","WPN_PLASMA_SHIELD",
-           "REF_REMNANT_SLATE x1; MAT_SPARKSTONE_CORE x1; CMP_CAPACITOR_BANK x2; CMP_HEATSINK_BLOCK x1",
+           "MAT_BLACKGLASS_PLATE x1; MAT_SPARKSTONE_CORE x1; CMP_CAPACITOR_BANK x2; CMP_HEATSINK_BLOCK x1",
            600, "Remnant Lathe", "TN_REMNANT_INTERFACE_T2"),
     ]
 
@@ -157,7 +157,7 @@ def _armor_recipes():
         for slot, time_s, qty in (("HELM", 180, 2), ("CHEST", 300, 4), ("LEGS", 240, 3)):
             rid = "RC_ARM_{}_{}".format(metal, slot)
             out = "ARM_{}_{}".format(metal, slot)
-            ingredients = "{} x{}; MAT_LEATHER_ROLL x1; CMP_BUCKLE_SET x2; MAT_FIBER_BUNDLE x1".format(
+            ingredients = "{} x{}; CMP_LEATHER_ROLL x1; CMP_BUCKLE_SET x2; MAT_FIBER_BUNDLE x1".format(
                 mat, qty)
             rows.append(_r(rid, out, ingredients, time_s, station, unlock))
     return rows
@@ -171,19 +171,19 @@ def _arrow_recipes():
         station, unlock, "Crude Arsenal (auto-seeded)"]
     return [
         A("RC_AMO_ARROW_STANDARD",      "AMO_ARROW_STANDARD",
-          "MAT_WOOD_LOG x1; MAT_FEATHER x4; MAT_SCRAP_METAL x1",
+          "MAT_GLASSBARK_LOG x1; MAT_MEMBRANE_FIN x4; MAT_SCRAP_METAL x1",
           30, "Camp Workbench", "TN_BASIC_TOOLING"),
         A("RC_AMO_ARROW_BROADHEAD",     "AMO_ARROW_BROADHEAD",
-          "MAT_WOOD_LOG x1; MAT_FEATHER x4; MAT_SCRAP_METAL x2",
+          "MAT_GLASSBARK_LOG x1; MAT_MEMBRANE_FIN x4; MAT_SCRAP_METAL x2",
           45, "Anvil Forge",   "TN_METALWORK_T1"),
         A("RC_AMO_ARROW_ARMOR_PIERCING","AMO_ARROW_ARMOR_PIERCING",
-          "MAT_WOOD_LOG x1; MAT_FEATHER x4; MAT_BLACKGLASS_PLATE x1; MAT_MAGNET_INGOT x1",
+          "MAT_GLASSBARK_LOG x1; MAT_MEMBRANE_FIN x4; MAT_BLACKGLASS_PLATE x1; MAT_MAGNET_INGOT x1",
           60, "Anvil Forge",   "TN_METALWORK_T2"),
         A("RC_AMO_ARROW_POISON",        "AMO_ARROW_POISON",
           "AMO_ARROW_STANDARD x10; MAT_PREDATOR_GLAND x1; MAT_BITTER_CRYSTAL x1",
           60, "Chem Bench",    "TN_CHEMISTRY_T1"),
         A("RC_AMO_ARROW_TRANQ",         "AMO_ARROW_TRANQ",
-          "AMO_ARROW_STANDARD x10; MAT_FUNGAL_SPORE x2; MAT_RESIN_POUCH x1",
+          "AMO_ARROW_STANDARD x10; MAT_FUNGAL_SPORE x2; MAT_RESIN_NODULE x1",
           60, "Chem Bench",    "TN_CHEMISTRY_T1"),
         A("RC_AMO_ARROW_CRYO",          "AMO_ARROW_CRYO",
           "AMO_ARROW_STANDARD x10; MAT_FROSTSPARK_CRYSTAL x1",
@@ -198,16 +198,16 @@ def _arrow_recipes():
           "AMO_ARROW_STANDARD x10; CMP_CIRCUIT_BOARD x1; MAT_FUNGAL_SPORE x1",
           90, "Machine Bench", "TN_ELECTRONICS_T1"),
         A("RC_AMO_ARROW_FIRE",          "AMO_ARROW_FIRE",
-          "AMO_ARROW_STANDARD x10; MAT_RESIN_POUCH x1; MAT_TINDER x2",
+          "AMO_ARROW_STANDARD x10; MAT_RESIN_NODULE x1; MAT_GLASSBARK_FLAKE x2",
           45, "Camp Workbench", "TN_BASIC_TOOLING"),
         A("RC_AMO_ARROW_EXPLOSIVE",     "AMO_ARROW_EXPLOSIVE",
           "AMO_ARROW_STANDARD x10; MAT_SPARKSTONE_CORE x1; CMP_FUSE_PACK x1",
           120, "Machine Bench", "TN_ENERGETICS_T2"),
         A("RC_AMO_BOLT_STANDARD",       "AMO_BOLT_STANDARD",
-          "MAT_WOOD_LOG x1; MAT_SCRAP_METAL x2",
+          "MAT_GLASSBARK_LOG x1; MAT_SCRAP_METAL x2",
           30, "Camp Workbench", "TN_BASIC_TOOLING"),
         A("RC_AMO_BOLT_ARMOR_PIERCING", "AMO_BOLT_ARMOR_PIERCING",
-          "MAT_WOOD_LOG x1; MAT_BLACKGLASS_PLATE x1; MAT_MAGNET_INGOT x1",
+          "MAT_GLASSBARK_LOG x1; MAT_BLACKGLASS_PLATE x1; MAT_MAGNET_INGOT x1",
           60, "Anvil Forge",   "TN_METALWORK_T2"),
         A("RC_AMO_BOLT_EXPLOSIVE",      "AMO_BOLT_EXPLOSIVE",
           "AMO_BOLT_STANDARD x10; MAT_SPARKSTONE_CORE x1; CMP_FUSE_PACK x1",

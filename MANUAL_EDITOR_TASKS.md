@@ -188,14 +188,15 @@ once the game is playable.
 
 The Python seeder created the assets and row keys; you fill in fields.
 
-### DT_BuildCatalog (`/Game/QuietRift/Data/DT_BuildCatalog`)
-- [ ] Open the table. 19 rows pre-populated (BLD_WALL_WOOD, etc.).
-- [ ] For each row:
-  - [ ] **DisplayName**: set a player-readable name.
-  - [ ] **Category**: verify (auto-set; correct if any are wrong).
-  - [ ] **Mesh**: drag the matching `SM_BLD_*` mesh into the slot.
-  - [ ] **MaterialCost**: add 1-2 ingredient entries (e.g. WALL_WOOD
-        costs `RAW_WOOD_PLANK x 4`).
+### DT_BuildCatalog (`/Game/QuietRift/Data/Build/DT_BuildCatalog`)
+- [ ] Seeded by `qr_seed_data_tables` `run(overwrite=True)` (also run by
+      `qr_dev_test_dressup` / `everything()`): one row per `SM_BLD_*`
+      mesh with a default cost (wood → Glassbark Log, stone → Cut Stone
+      Block, reinforced → Plate Panel + Rivet Set), the depot / farm
+      plot / armory rack, and the 13 crafting stations.
+- [ ] Before 2026-12-10 the seeder wrote `/Game/QuietRift/Data/DT_BuildCatalog`,
+      which the game never loads — delete that old copy after re-seeding.
+- [ ] Optional: tune DisplayName / MaterialCost per row.
 
 ### DT_Recipes + DT_ResearchGraph (generated — don't hand-edit)
 - [ ] Since slice 6 (2026-12-10) both come from the design CSVs:

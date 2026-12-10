@@ -24,6 +24,7 @@ AQRWildlife_HookjawStalker::AQRWildlife_HookjawStalker()
 	DeathDrops.Add({ FName("MAT_STALKER_HIDE"),     1, 2, 0.9f });
 	DeathDrops.Add({ FName("MAT_HOOKJAW_FANG"),     1, 2, 0.75f }); // Crafting component
 	DeathDrops.Add({ FName("MAT_PREDATOR_GLAND"),   0, 1, 0.5f });  // Rare medicine drop
+	DeathDrops.Add({ FName("MAT_SINEW_STRAND"),     1, 2, 0.7f });
 }
 
 void AQRWildlife_HookjawStalker::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const

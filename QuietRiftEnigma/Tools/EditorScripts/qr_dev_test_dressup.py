@@ -9,10 +9,10 @@ Does (idempotent, safe to re-run):
      scaled to cover the dev-test play area. Without this AI can't
      path -- wildlife, NPCs, raiders all stand still.
 
-  2. Creates DT_BuildCatalog at /Game/QuietRift/Data/Build/ with 19
-     starter rows (walls/floors/doors/foundation in three tiers) so
-     UQRBuildModeComponent.PieceCatalog has rows to find. Designer
-     fills in the Mesh / RequiredTechNodeId fields per piece later.
+  2. Seeds DT_BuildCatalog at /Game/QuietRift/Data/Build/ (the path
+     UQRBuildModeComponent loads) by running qr_seed_data_tables'
+     seed_build_catalog(): SM_BLD_* mesh pieces, depot / farm plot /
+     armory rack, and the 13 crafting stations with real costs.
 
   3. Creates DT_LootTables at /Game/QuietRift/Data/Loot/ with three
      tier rows (T1 / T2 / T3) so AQRLootContainer rolls produce
@@ -34,15 +34,11 @@ What this script CANNOT do (manual editor follow-ups):
     machine you author by hand. The list of anim assets to drag in
     is printed by qr_wire_anim_blueprint.py.
 
-  - Fill in mesh references on the build-catalog rows. The 19 rows
-    land with empty TSoftObjectPtr<UStaticMesh> fields. The build
-    mode component checks for null and skips placement, so this
-    won't crash anything -- it just means each piece type needs a
-    designer to drop the right SM_BLD_* mesh in the catalog row.
-
 Run from the UE Python console (with L_DevTest open):
   exec(open(r'D:\\QuietRiftEnigma\\Jim\\QuietRiftEnigma\\Tools\\EditorScripts\\qr_dev_test_dressup.py').read())
 """
+
+import os
 
 import unreal
 
@@ -167,66 +163,52 @@ def _fill_datatable_from_csv(table, csv_string):
         return False
 
 
-# -- Build catalog seed data --------------------------------------------
-
-# 19 starter rows, three tiers. Mesh + RequiredTechNodeId are left blank
-# (designer wires them once SM_BLD_* assets land). Material costs are
-# placeholders -- ItemId references resources that should exist in the
-# items master DataTable; if an id is missing the build mode will log
-# a warning but not crash.
+# -- Build catalog ------------------------------------------------------
 #
-# Category enum values match EQRBuildCategory in QRBuildTypes.h
-# (Wall=0, Floor=1, Roof=2, Door=3, Window=4, Stair=5, Foundation=6,
-# Storage=7, Defense=8, Lighting=9, Decoration=10).
-BUILD_CATALOG_CSV = """\
-Name,DisplayName,Category,Mesh,MaterialCost,RequiredTechNodeId
-BLD_FOUNDATION_WOOD,"Wood Foundation",Foundation,"None","((ItemId=""MAT_WOOD_LOG"",Quantity=4))",
-BLD_FOUNDATION_STONE,"Stone Foundation",Foundation,"None","((ItemId=""MAT_STONE_BLOCK"",Quantity=6))",TECH_MASONRY_T1
-BLD_FOUNDATION_METAL,"Metal Foundation",Foundation,"None","((ItemId=""MAT_METAL_PLATE"",Quantity=4),(ItemId=""MAT_RIVET_SET"",Quantity=8))",TECH_FORGING_T1
-BLD_WALL_WOOD,"Wood Wall",Wall,"None","((ItemId=""MAT_WOOD_PLANK"",Quantity=3))",
-BLD_WALL_STONE,"Stone Wall",Wall,"None","((ItemId=""MAT_STONE_BLOCK"",Quantity=4))",TECH_MASONRY_T1
-BLD_WALL_METAL,"Metal Wall",Wall,"None","((ItemId=""MAT_METAL_PLATE"",Quantity=2),(ItemId=""MAT_RIVET_SET"",Quantity=4))",TECH_FORGING_T1
-BLD_FLOOR_WOOD,"Wood Floor",Floor,"None","((ItemId=""MAT_WOOD_PLANK"",Quantity=2))",
-BLD_FLOOR_STONE,"Stone Floor",Floor,"None","((ItemId=""MAT_STONE_BLOCK"",Quantity=3))",TECH_MASONRY_T1
-BLD_FLOOR_METAL,"Metal Floor",Floor,"None","((ItemId=""MAT_METAL_PLATE"",Quantity=2))",TECH_FORGING_T1
-BLD_ROOF_WOOD,"Wood Roof",Roof,"None","((ItemId=""MAT_WOOD_PLANK"",Quantity=3))",
-BLD_ROOF_METAL,"Metal Roof",Roof,"None","((ItemId=""MAT_METAL_PLATE"",Quantity=3))",TECH_FORGING_T1
-BLD_DOOR_WOOD,"Wood Door",Door,"None","((ItemId=""MAT_WOOD_PLANK"",Quantity=2),(ItemId=""MAT_HINGE_SET"",Quantity=1))",
-BLD_DOOR_METAL,"Metal Door",Door,"None","((ItemId=""MAT_METAL_PLATE"",Quantity=2),(ItemId=""MAT_HINGE_SET"",Quantity=1),(ItemId=""MAT_RIVET_SET"",Quantity=4))",TECH_FORGING_T1
-BLD_WINDOW_WOOD,"Wood Window Frame",Window,"None","((ItemId=""MAT_WOOD_PLANK"",Quantity=2),(ItemId=""MAT_GLASS_PANE"",Quantity=1))",
-BLD_STAIR_WOOD,"Wood Stair",Stair,"None","((ItemId=""MAT_WOOD_PLANK"",Quantity=4))",
-BLD_STORAGE_CRATE,"Storage Crate",Storage,"None","((ItemId=""MAT_WOOD_PLANK"",Quantity=4),(ItemId=""MAT_HINGE_SET"",Quantity=1))",
-BLD_DEFENSE_PALISADE,"Wood Palisade",Defense,"None","((ItemId=""MAT_WOOD_LOG"",Quantity=2))",
-BLD_LIGHTING_TORCH,"Wall Torch",Lighting,"None","((ItemId=""MAT_WOOD_STICK"",Quantity=1),(ItemId=""MAT_TINDER"",Quantity=1))",
-BLD_DECOR_BENCH,"Wood Bench",Decoration,"None","((ItemId=""MAT_WOOD_PLANK"",Quantity=3))",
-"""
+# The catalog has ONE seed: qr_seed_data_tables.seed_build_catalog() (mesh
+# pieces + depot / farm plot / armory rack + the 13 crafting stations).
+# This script used to carry its own 19-row starter CSV here, written
+# straight into the table the C++ reads -- with category names
+# EQRBuildCategory doesn't have, no meshes, and costs in item ids that
+# don't exist (MAT_WOOD_LOG, MAT_METAL_PLATE, TECH_* nodes...), so every
+# piece was unbuildable. It now just runs the real seeder.
 
-# Three loot tier rows. Entries reference common item ids; ids that don't
-# resolve at runtime drop nothing and log a warning. Weights are
+# Three loot tier rows for AQRLootContainer instances a designer points at
+# this table (the procedural crash sites use the C++ templates in
+# QRWorldGenSpawner.cpp instead). Every id is a real item. Weights are
 # relative within the table.
 LOOT_TABLES_CSV = """\
 Name,DisplayName,RollCount,bAllowDuplicates,Entries
-LOOT_TIER_1,"Tier 1 (Surface Wreck)",3,False,"((ItemId=""MAT_SCRAP_METAL"",MinCount=1,MaxCount=3,Weight=40,DropChance=1.0),(ItemId=""MAT_WIRE_BUNDLE"",MinCount=1,MaxCount=2,Weight=25,DropChance=0.8),(ItemId=""FOD_RATION_PACK"",MinCount=1,MaxCount=1,Weight=15,DropChance=0.6),(ItemId=""CMP_BATTERY_AA"",MinCount=1,MaxCount=2,Weight=15,DropChance=0.7),(ItemId=""AMO_PISTOL"",MinCount=4,MaxCount=10,Weight=5,DropChance=0.4))"
-LOOT_TIER_2,"Tier 2 (Mid Wreck / Cache)",4,False,"((ItemId=""MAT_METAL_PLATE"",MinCount=1,MaxCount=2,Weight=25,DropChance=1.0),(ItemId=""CMP_CIRCUIT_BOARD"",MinCount=1,MaxCount=1,Weight=20,DropChance=0.8),(ItemId=""CMP_FUEL_CELL"",MinCount=1,MaxCount=1,Weight=15,DropChance=0.6),(ItemId=""AMO_RIFLE"",MinCount=10,MaxCount=20,Weight=15,DropChance=0.6),(ItemId=""ATT_RED_DOT"",MinCount=1,MaxCount=1,Weight=10,DropChance=0.3),(ItemId=""REF_LATHE_HEAD"",MinCount=1,MaxCount=1,Weight=10,DropChance=0.15),(ItemId=""WPN_SERVICE_PISTOL"",MinCount=1,MaxCount=1,Weight=5,DropChance=0.2))"
-LOOT_TIER_3,"Tier 3 (Deep / Remnant)",5,False,"((ItemId=""CMP_NANOPROC_CHIP"",MinCount=1,MaxCount=1,Weight=20,DropChance=1.0),(ItemId=""MAT_SILICATE_INGOT"",MinCount=1,MaxCount=3,Weight=20,DropChance=0.8),(ItemId=""REF_REMNANT_SLATE"",MinCount=1,MaxCount=1,Weight=15,DropChance=0.5),(ItemId=""AMO_SNIPER"",MinCount=5,MaxCount=10,Weight=15,DropChance=0.5),(ItemId=""ATT_4X_SCOPE"",MinCount=1,MaxCount=1,Weight=10,DropChance=0.3),(ItemId=""WPN_DMR"",MinCount=1,MaxCount=1,Weight=10,DropChance=0.2),(ItemId=""REF_OPTICS_LENS"",MinCount=1,MaxCount=1,Weight=10,DropChance=0.15))"
+LOOT_TIER_1,"Tier 1 (Surface Wreck)",3,False,"((ItemId=""MAT_SCRAP_METAL"",MinCount=1,MaxCount=3,Weight=40,DropChance=1.0),(ItemId=""RAW_WIRE"",MinCount=1,MaxCount=2,Weight=25,DropChance=0.8),(ItemId=""FOD_RATION_BAR"",MinCount=1,MaxCount=1,Weight=15,DropChance=0.6),(ItemId=""RAW_BATTERY"",MinCount=1,MaxCount=2,Weight=15,DropChance=0.7),(ItemId=""AMO_PISTOL"",MinCount=4,MaxCount=10,Weight=5,DropChance=0.4))"
+LOOT_TIER_2,"Tier 2 (Mid Wreck / Cache)",4,False,"((ItemId=""CMP_PLATE_PANEL"",MinCount=1,MaxCount=2,Weight=25,DropChance=1.0),(ItemId=""CMP_CIRCUIT_BOARD"",MinCount=1,MaxCount=1,Weight=20,DropChance=0.8),(ItemId=""RAW_POWER_CELL"",MinCount=1,MaxCount=1,Weight=15,DropChance=0.6),(ItemId=""AMO_RIFLE"",MinCount=10,MaxCount=20,Weight=15,DropChance=0.6),(ItemId=""ATT_RED_DOT"",MinCount=1,MaxCount=1,Weight=10,DropChance=0.3),(ItemId=""REF_TOOLMAKING_JIG"",MinCount=1,MaxCount=1,Weight=10,DropChance=0.15),(ItemId=""WPN_SERVICE_PISTOL"",MinCount=1,MaxCount=1,Weight=5,DropChance=0.2))"
+LOOT_TIER_3,"Tier 3 (Deep / Remnant)",5,False,"((ItemId=""TEC_DATA_CORE"",MinCount=1,MaxCount=1,Weight=20,DropChance=1.0),(ItemId=""MAT_BLACKGLASS_PLATE"",MinCount=1,MaxCount=3,Weight=20,DropChance=0.8),(ItemId=""MAT_VOIDFILAMENT_STRAND"",MinCount=1,MaxCount=1,Weight=15,DropChance=0.5),(ItemId=""AMO_SNIPER"",MinCount=5,MaxCount=10,Weight=15,DropChance=0.5),(ItemId=""ATT_4X_SCOPE"",MinCount=1,MaxCount=1,Weight=10,DropChance=0.3),(ItemId=""WPN_DMR"",MinCount=1,MaxCount=1,Weight=10,DropChance=0.2),(ItemId=""REF_OPTICS_CALIBRATION_PRISM"",MinCount=1,MaxCount=1,Weight=10,DropChance=0.15))"
 """
 
 
+def _here():
+    try:
+        return os.path.dirname(os.path.abspath(__file__))
+    except NameError:
+        # exec(open(...)) from the UE console: no __file__.
+        cand = os.path.normpath(os.path.join(
+            unreal.Paths.project_dir(), "Tools", "EditorScripts"))
+        if os.path.isdir(cand):
+            return cand
+        return os.path.normpath(os.path.join(
+            unreal.Paths.project_dir(), "..", "Tools", "EditorScripts"))
+
+
 def ensure_build_catalog():
-    table = _ensure_datatable(BUILD_CATALOG_PATH, BUILD_CATALOG_PKG,
-                              BUILD_CATALOG_NAME, BUILD_ROW_STRUCT_PATH)
-    if not table:
+    """Seed /Game/QuietRift/Data/Build/DT_BuildCatalog through
+    qr_seed_data_tables (skips itself when every piece row is present)."""
+    path = os.path.join(_here(), "qr_seed_data_tables.py")
+    if not os.path.isfile(path):
+        print("[dressup] qr_seed_data_tables.py not found next to this "
+              "script -- build catalog not seeded")
         return None
-    # Skip the bulk fill if the table already has rows (idempotent).
-    existing_rows = unreal.DataTableFunctionLibrary.get_data_table_row_names(table)
-    if existing_rows:
-        print("[dressup] {} already has {} rows -- skipping fill"
-              .format(BUILD_CATALOG_PATH, len(existing_rows)))
-        return table
-    ok = _fill_datatable_from_csv(table, BUILD_CATALOG_CSV)
-    if ok:
-        print("[dressup] seeded {} with 19 starter rows".format(BUILD_CATALOG_PATH))
-    return table
+    g = {"__name__": "__qr_dressup_sub__", "__file__": path}
+    exec(open(path).read(), g)
+    return g["seed_build_catalog"]()
 
 
 def ensure_loot_tables():
@@ -339,10 +321,7 @@ def run():
     print("[dressup] MANUAL FOLLOW-UPS:")
     print("[dressup]   1. Save the level (Ctrl+S) to trigger the nav build.")
     print("[dressup]   2. Press P in the viewport to verify the green nav overlay.")
-    print("[dressup]   3. Open DT_BuildCatalog and assign SM_BLD_* meshes per row.")
-    print("[dressup]   4. UQRBuildModeComponent.PieceCatalog needs to point at")
-    print("[dressup]      /Game/QuietRift/Data/Build/DT_BuildCatalog in the BP defaults.")
-    print("[dressup]   5. AQRLootContainer's loot-table reference needs to point at")
+    print("[dressup]   3. (optional) point a placed loot container's LootTable at")
     print("[dressup]      /Game/QuietRift/Data/Loot/DT_LootTables.")
 
 

@@ -192,7 +192,7 @@ bool AQRRemnantSite::TryStudy(AActor* By, FText& OutMessage)
 	// Studies of an Active site walk a fixed reward ladder (S6-9, slice 6
 	// diff review F6D-2). Each rung is learned as it is handed over, so it
 	// is once-only per world; afterwards every Active study yields a Data
-	// Core (the T4 Remnant research spends two).
+	// Core (the T4 Remnant research spends two) and a Voidfilament Strand.
 	//   1. Remnant Printhead         -- top Remnant research reference.
 	//   2. Encrypted Core Capsule    -- reference for the T3/T4 nodes.
 	//   3. Proof Token ("Remnant trials") -- reference, and the T4 supply.
@@ -226,9 +226,13 @@ bool AQRRemnantSite::TryStudy(AActor* By, FText& OutMessage)
 		}
 		else
 		{
+			// Voidfilament is the T3 sniper-round material; Remnant sites
+			// are its only source.
+			static const FName VoidfilamentId(TEXT("MAT_VOIDFILAMENT_STRAND"));
 			GiveItem(DataCoreId, 1);
+			GiveItem(VoidfilamentId, 1);
 			OutMessage = FText::Format(
-				NSLOCTEXT("QR", "RemnantDataCore", "{0}\nRecovered a Data Core."), OutMessage);
+				NSLOCTEXT("QR", "RemnantDataCore", "{0}\nRecovered a Data Core and a Voidfilament Strand."), OutMessage);
 		}
 	}
 	return true;

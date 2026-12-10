@@ -23,6 +23,8 @@ AQRWildlife_RidgebackGrazer::AQRWildlife_RidgebackGrazer()
 	DeathDrops.Add({ FName("MAT_GRAZER_HIDE"),       1, 2, 0.9f });
 	DeathDrops.Add({ FName("MAT_RAW_HIDE"),      1, 2, 0.9f });   // Tanning research supply
 	DeathDrops.Add({ FName("MAT_BONE_LARGE"),         1, 3, 0.8f });
+	DeathDrops.Add({ FName("FOD_RAW_MEAT"),           1, 3, 1.0f });   // Cookfire / jerky input
+	DeathDrops.Add({ FName("MAT_SINEW_STRAND"),       1, 2, 0.8f });
 }
 
 void AQRWildlife_RidgebackGrazer::OnThreatDetected_Implementation(AActor* Threat)

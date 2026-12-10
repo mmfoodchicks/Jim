@@ -42,7 +42,7 @@ def _recipe_rows():
            "MAT_SCRAP_METAL x2",
            45, "Camp Workbench", "T0 Primitive"),
         _r("RC_TOL_CUTTING_TORCH", "TOL_CUTTING_TORCH",
-           "MAT_SCRAP_METAL x2; CMP_VALVE_SET x1; MAT_FUEL_CANISTER x1",
+           "MAT_SCRAP_METAL x2; CMP_VALVE_CORE x1; MAT_PITCH_JAR x1",
            180, "Machine Bench", "TN_BASIC_TOOLING"),
         _r("RC_TOL_POWER_COUPLER", "TOL_POWER_COUPLER",
            "MAT_SCRAP_METAL x1; RAW_WIRE x3; RAW_CAPACITOR x1",

@@ -200,7 +200,7 @@ SALVAGE_EXTRA = [
 _WORLD_SOURCE_PATTERNS = [
     r'MakeEntry\(TEXT\("([A-Z][A-Z0-9_]+)"\)',                 # crash loot
     r'HarvestYields\.Add\(\{\s*FName\("([A-Z][A-Z0-9_]+)"\)',  # flora
-    r'DeathDrops\.Add\(\{\s*FName\("([A-Z][A-Z0-9_]+)"\)',     # wildlife
+    r'\w*Drops\.Add\(\{\s*FName\("([A-Z][A-Z0-9_]+)"\)',        # wildlife (Death/DorsalMineral)
     r'\bY\(TEXT\("([A-Z][A-Z0-9_]+)"\)',                        # mineral nodes
 ]
 # Ids handed out by code the patterns above don't match. Each must still
@@ -214,6 +214,7 @@ EXTRA_WORLD_SOURCES = {
     "REF_ENCRYPTED_CORE_CAPSULE": "QRRemnantSite.cpp study ladder",
     "LDR_PROOF_TOKEN":            "QRRemnantSite.cpp study ladder",
     "TEC_DATA_CORE":              "QRRemnantSite.cpp study ladder",
+    "MAT_VOIDFILAMENT_STRAND":    "QRRemnantSite.cpp study ladder",
 }
 
 
@@ -594,10 +595,15 @@ def _build_recipes(data_dir, resolve, id_to_name, nodes, rs_by_name, report):
     return recipes
 
 
-def validate_research_graph(nodes, recipes, found, known, names, report):
+def validate_research_graph(nodes, recipes, found, known, names, report,
+                            strict=False):
     """Fixpoint reachability from a fresh survival start: which research
     nodes and recipes can never be completed. Points are assumed earnable
-    (passive + bench); items, reference parts and stations are not."""
+    (passive + bench); items, reference parts and stations are not.
+
+    strict=True (found = the ids Source/ really spawns): an ingredient
+    with no item row, no world source and no recipe is a PHANTOM, not an
+    obtainable seeder-only drop."""
     def ids_of(display_names):
         out = set()
         for dn in display_names:
@@ -611,13 +617,22 @@ def validate_research_graph(nodes, recipes, found, known, names, report):
     # Ids referenced by recipes that are neither in a table nor crafted
     # are seeder-only drops (crude arsenal, flora yields) -- obtainable.
     outputs = {r['out'][0] for r in recipes}
-    external = set()
+    external = {}
     for r in recipes:
         for iid, _q in r['ings']:
             if iid not in known and iid not in outputs:
-                external.add(iid)
+                external.setdefault(iid, []).append(r['id'])
+    if strict:
+        for iid in sorted(external):
+            if iid not in found:
+                users = external[iid]
+                report.append("PHANTOM: {} (used by {}{}) has no item row, world "
+                              "source or recipe".format(
+                                  iid, ", ".join(users[:3]),
+                                  " +{}".format(len(users) - 3) if len(users) > 3 else ""))
+        external = {}
 
-    have = set(found) | external | ids_of(STARTER_ITEMS) | ids_of(SALVAGE_EXTRA)
+    have = set(found) | set(external) | ids_of(STARTER_ITEMS) | ids_of(SALVAGE_EXTRA)
     stations = set(STARTER_STATIONS)
     unlocked = {'RS_CAMP_T0'} if 'RS_CAMP_T0' in nodes else set()
     for nid in unlocked:
@@ -738,7 +753,8 @@ def _build_crafting_tables(data_dir, out_dir):
     world = _scan_world_sources(SOURCE_DISK, report)
     counts = validate_research_graph(nodes, recipes,
                                      found if world is None else world,
-                                     known, names, report)
+                                     known, names, report,
+                                     strict=world is not None)
 
     os.makedirs(out_dir, exist_ok=True)
     paths = {
@@ -753,7 +769,7 @@ def _build_crafting_tables(data_dir, out_dir):
     print("[dt-import] research graph: {} nodes; recipes: {}; report lines: {}".format(
         len(nodes), len(recipes), len(report)))
     print("[dt-import] unreachable from a fresh start: {} nodes, {} recipes".format(*counts))
-    loud = [l for l in report if l.startswith(("UNRESOLVED", "UNREACHABLE", "OVERFLOW", "VALIDATOR"))]
+    loud = [l for l in report if l.startswith(("UNRESOLVED", "UNREACHABLE", "OVERFLOW", "VALIDATOR", "PHANTOM"))]
     for line in loud[:15]:
         print("[dt-import]   " + line)
     if len(loud) > 15:

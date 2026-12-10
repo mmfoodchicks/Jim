@@ -116,6 +116,7 @@ void AQRMineralNode::ConfigureFromKind()
 	case EQRNodeKind::ClearGrit:
 		Y(TEXT("MAT_CLEAR_GRIT"), 1, 3, 1.0f, Hand);
 		Y(TEXT("MAT_SAND_GRIT"),  1, 2, 0.7f, Hand);
+		Y(TEXT("MAT_SILICA_SAND"), 1, 2, 0.6f, Hand);   // Ceramic Insulator input
 		break;
 	case EQRNodeKind::Fluxstone:
 		Y(TEXT("MAT_FLUX_PEBBLE"), 1, 1, 0.5f, Hand);
