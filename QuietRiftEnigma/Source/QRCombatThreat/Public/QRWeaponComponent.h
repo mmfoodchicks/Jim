@@ -46,6 +46,18 @@ enum class EQRFireMode : uint8
 	FullAuto    UMETA(DisplayName = "Full-Auto"),
 };
 
+// What a reload request did (A2). The owner turns refusals into toasts.
+UENUM(BlueprintType)
+enum class EQRReloadResult : uint8
+{
+	Started     UMETA(DisplayName = "Started"),
+	Busy        UMETA(DisplayName = "Busy (firing / already reloading / holstered)"),
+	Jammed      UMETA(DisplayName = "Jammed (clear the jam first)"),
+	Full        UMETA(DisplayName = "Magazine already full"),
+	NoAmmo      UMETA(DisplayName = "No rounds carried"),
+	NoMagazine  UMETA(DisplayName = "Weapon has no magazine"),
+};
+
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnWeaponFired,   AActor*, Target, float, Damage);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnWeaponJammed);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnWeaponReloaded);
@@ -174,6 +186,18 @@ public:
 	// directly via the BP for testing.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Replicated, Category = "Weapon|Ammo")
 	FName EquippedAmmoItemId;
+
+	// The inventory item a survival reload takes (A2), set by
+	// ConfigureForWeaponId. NAME_None on a weapon that uses ammo means free
+	// ammo (sling, unrecognised guns -- F10-5), never "can't reload".
+	UPROPERTY(BlueprintReadOnly, Replicated, Category = "Weapon|Ammo")
+	FName AmmoItemId;
+
+	// Fouling builds per shot only when true. Off until a cleaning item
+	// exists (F10-2): with nothing to clean the bore, fouling only ever
+	// ratchets the jam chance up.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon")
+	bool bSimulateFouling = false;
 
 	// Noise radius in meters when fired (affects wildlife flee and enemy detection)
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon")
@@ -330,11 +354,40 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Weapon")
 	float GetEffectiveSpreadDegrees(bool bIsAimed, bool bIsMoving) const;
 
+	// Starts the reload timer. Refuses (and says why) when jammed, busy,
+	// already full, or -- with real ammo -- when no rounds are carried.
 	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Weapon")
-	void BeginReload();
+	EQRReloadResult BeginReload();
 
+	// Ends a reload: takes min(missing, carried) rounds of
+	// GetReloadAmmoId() from the owner's inventory (free with unlimited
+	// ammo or no ammo id) and loads them. The reload timer and
+	// UQRReloadFinishNotify both call this (F10-4). No-op unless Reloading.
+	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Weapon")
+	void CompleteReload();
+
+	// Stops an in-flight reload without loading anything (weapon swapped).
+	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Weapon")
+	void CancelReload();
+
+	// Sets the magazine count and leaves Reloading. Low level: it does not
+	// touch the inventory -- gameplay goes through CompleteReload.
 	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Weapon")
 	void FinishReload(int32 NewAmmoCount);
+
+	// The item a reload takes: a drawn weapon's selected arrow / bolt
+	// (EquippedAmmoItemId), else AmmoItemId.
+	UFUNCTION(BlueprintPure, Category = "Weapon|Ammo")
+	FName GetReloadAmmoId() const;
+
+	// True when this weapon spends nothing (creative, melee, shields, or a
+	// gun with no ammo id).
+	UFUNCTION(BlueprintPure, Category = "Weapon|Ammo")
+	bool IsAmmoFree() const { return bUnlimitedAmmo || !UsesAmmo() || AmmoItemId.IsNone(); }
+
+	// Rounds of GetReloadAmmoId() the owner carries (0 without an inventory).
+	UFUNCTION(BlueprintPure, Category = "Weapon|Ammo")
+	int32 GetReserveAmmo() const;
 
 	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Weapon")
 	void ClearJam();

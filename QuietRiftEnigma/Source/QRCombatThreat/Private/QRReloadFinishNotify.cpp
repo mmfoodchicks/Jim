@@ -14,6 +14,13 @@ void UQRReloadFinishNotify::Notify(USkeletalMeshComponent* MeshComp,
 	UQRWeaponComponent* W = Owner->FindComponentByClass<UQRWeaponComponent>();
 	if (!W) return;
 
-	const int32 Resolved = (NewAmmoCount < 0) ? W->MagazineCapacity : NewAmmoCount;
-	W->FinishReload(Resolved);
+	// F10-4: one completion path with the reload timer, so the notify
+	// takes rounds from the inventory too. A hand-set count only applies
+	// when the weapon spends nothing.
+	if (NewAmmoCount >= 0 && W->IsAmmoFree() && W->WeaponState == EQRWeaponState::Reloading)
+	{
+		W->FinishReload(NewAmmoCount);
+		return;
+	}
+	W->CompleteReload();
 }

@@ -1,4 +1,5 @@
 #include "QRCharacter.h"
+#include "QRGameState.h"
 #include "QRRemnantSite.h"
 #include "QRInventoryComponent.h"
 #include "QRItemInstance.h"
@@ -306,6 +307,10 @@ void AQRCharacter::BeginPlay()
 	{
 		Inventory->OnInventoryChanged.AddDynamic(this, &AQRCharacter::RefreshHeldItemMesh);
 		Inventory->OnInventoryChanged.AddDynamic(this, &AQRCharacter::RefreshArmour);
+	}
+	if (Weapon)
+	{
+		Weapon->OnAmmoChanged.AddUniqueDynamic(this, &AQRCharacter::HandleWeaponAmmoChanged);
 	}
 	RefreshHeldItemMesh();
 	RefreshArmour();
@@ -1051,16 +1056,83 @@ void AQRCharacter::TryReload()
 	}
 	if (!Weapon) return;
 	if (!HasAuthority()) { Server_Reload(); return; }
-	Weapon->BeginReload();
-	// FinishReload(NewAmmoCount) is called by the animation/notify after
-	// ReloadTimeSeconds; gameplay code can also call it directly for an
-	// instant reload (debug / cheats). Hooking the animation up to call
-	// FinishReload at the end of the reload pose is a BP-side task.
+	DoReload();
 }
 
 void AQRCharacter::Server_Reload_Implementation()
 {
-	if (Weapon) Weapon->BeginReload();
+	DoReload();
+}
+
+void AQRCharacter::DoReload()
+{
+	if (!Weapon) return;
+
+	// F10-2: R while jammed clears the jam. Nothing else ever called
+	// ClearJam, so the first survival jam used to end that gun for good.
+	if (Weapon->bIsJammed)
+	{
+		Weapon->ClearJam();
+		NotifyHUD(NSLOCTEXT("QR", "JamCleared", "Jam cleared."));
+		return;
+	}
+
+	// The timer (or a reload notify) ends it through CompleteReload, which
+	// takes the rounds from the inventory in survival (F10-4).
+	if (Weapon->BeginReload() == EQRReloadResult::NoAmmo)
+	{
+		const FName AmmoId = Weapon->GetReloadAmmoId();
+		const UQRItemDefinition* AmmoDef = UQRItemDefinition::FindById(AmmoId);
+		const FText AmmoName = (AmmoDef && !AmmoDef->DisplayName.IsEmpty())
+			? AmmoDef->DisplayName : FText::FromName(AmmoId);
+		NotifyHUD(FText::Format(NSLOCTEXT("QR", "NoAmmo", "No {0}."), AmmoName));
+		QRUISound::PlayDeny(this);
+	}
+}
+
+void AQRCharacter::HandleWeaponAmmoChanged(int32 Remaining)
+{
+	if (!HasAuthority() || !Weapon || Weapon->IsAmmoFree()) return;
+	if (UQRItemInstance* Hand = LastConfiguredHand.Get())
+	{
+		Hand->LoadedRounds = FMath::Max(0, Remaining);
+	}
+}
+
+void AQRCharacter::ConfigureWeaponForHand(UQRItemInstance* HandInst, const UQRItemDefinition* HandDef)
+{
+	if (!Weapon || !HandDef) return;
+
+	// Fire mode, rate of fire, magazine size and ammo id for this gun
+	// (name-based until the armory DataTable is wired into C++). Runs on
+	// the owning client too so its hold-to-fire cadence matches.
+	Weapon->CancelReload();   // an in-flight reload belonged to the previous gun
+	Weapon->ConfigureForWeaponId(HandDef->ItemId);
+	if (!HasAuthority()) return;
+
+	// A1/A2: creative (read at use time from the replicated game state,
+	// F10-10) never spends ammo; nor does a gun with no ammo id (F10-5).
+	Weapon->bUnlimitedAmmo = AQRGameState::IsCreativeMode(this) || Weapon->AmmoItemId.IsNone();
+	Weapon->bIsJammed = false;
+	Weapon->FoulingFactor = 0.0f;
+	if (Weapon->IsAmmoFree())
+	{
+		Weapon->CurrentAmmo = Weapon->MagazineCapacity;
+	}
+	else
+	{
+		// F10-3: this gun's own magazine. A never-loaded gun (-1) comes
+		// with a full magazine, like a weapon found loaded.
+		if (HandInst && HandInst->LoadedRounds < 0)
+		{
+			HandInst->LoadedRounds = Weapon->MagazineCapacity;
+		}
+		Weapon->CurrentAmmo = HandInst
+			? FMath::Clamp(HandInst->LoadedRounds, 0, Weapon->MagazineCapacity)
+			: 0;
+	}
+	Weapon->WeaponState = (Weapon->CurrentAmmo > 0 || !Weapon->UsesAmmo())
+		? EQRWeaponState::Ready : EQRWeaponState::Empty;
 }
 
 void AQRCharacter::Server_Interact_Implementation(AActor* Target)
@@ -1795,6 +1867,15 @@ void AQRCharacter::DoUseHeld(bool bPressed)
 
 void AQRCharacter::OnCreativeBrowserPressed()
 {
+	// A1: the item browser is creative-only. Read the replicated flag at
+	// use time -- Continue applies the saved mode after BeginPlay.
+	if (!AQRGameState::IsCreativeMode(this))
+	{
+		if (CreativeBrowser && CreativeBrowser->IsOpen()) CreativeBrowser->Toggle();   // close only
+		NotifyHUD(NSLOCTEXT("QR", "CreativeOnly", "Creative mode only."));
+		QRUISound::PlayDeny(this);
+		return;
+	}
 	OnCreativeBrowserToggled.Broadcast();
 	if (CreativeBrowser) CreativeBrowser->Toggle();
 }
@@ -1878,32 +1959,29 @@ void AQRCharacter::RefreshHeldItemMesh()
 	HeldItemMesh->SetStaticMesh(TargetMesh);
 	HeldItemMesh->SetVisibility(TargetMesh != nullptr);
 
-	// Creative-mode auto-equip for weapons: the QRWeaponComponent
-	// defaults to CurrentAmmo=0 + WeaponState=Holstered, so CanFire()
-	// returns false on every LMB until you "reload" — but there's no
-	// real ammo pipeline yet. Top the mag off here whenever a Weapon-
-	// category item becomes active so LMB actually fires. Clear back
-	// to Holstered when the slot becomes empty so the component isn't
-	// claiming to be ready while you're empty-handed.
+	// Arm the weapon component for a newly held weapon. F10-1: only when
+	// the hand INSTANCE changes -- this runs on every inventory broadcast,
+	// and re-arming each time refilled the magazine (and broke reloads,
+	// whose own item removal broadcasts). Empty hand / non-weapon =
+	// Holstered so the component never claims to be ready.
 	if (Weapon)
 	{
+		UQRItemInstance* HandInst = Inventory ? Inventory->HandSlot.Get() : nullptr;
 		if (HandDef && HandDef->Category == EQRItemCategory::Weapon)
 		{
-			// Pick the fire mode + rate of fire for this specific gun
-			// (full-auto SMG/carbine, semi pistol/DMR, bolt/pump sniper &
-			// shotgun). Name-based until the armory DataTable is wired in C++.
-			Weapon->ConfigureForWeaponId(HandDef->ItemId);
-			// TESTING: unlimited ammo so every gun is range-ready, and
-			// clear any leftover jam/fouling so a previously-gunked weapon
-			// doesn't come back Jammed.
-			Weapon->bUnlimitedAmmo = true;
-			Weapon->bIsJammed = false;
-			Weapon->FoulingFactor = 0.0f;
-			Weapon->CurrentAmmo = Weapon->MagazineCapacity;
-			Weapon->WeaponState = EQRWeaponState::Ready;
+			if (HandInst != LastConfiguredHand.Get())
+			{
+				LastConfiguredHand = HandInst;
+				ConfigureWeaponForHand(HandInst, HandDef);
+			}
 		}
 		else
 		{
+			if (LastConfiguredHand.IsValid() || Weapon->WeaponState != EQRWeaponState::Holstered)
+			{
+				Weapon->CancelReload();
+			}
+			LastConfiguredHand = nullptr;
 			Weapon->WeaponState = EQRWeaponState::Holstered;
 		}
 	}

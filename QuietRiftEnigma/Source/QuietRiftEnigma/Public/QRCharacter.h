@@ -13,6 +13,8 @@ class UQRFPViewComponent;
 class UQRVaultComponent;
 class UQRHotbarComponent;
 class UQRBuildModeComponent;
+class UQRItemInstance;
+class UQRItemDefinition;
 class UCameraComponent;
 class UStaticMeshComponent;
 class USpringArmComponent;
@@ -289,6 +291,10 @@ public:
 
 	UFUNCTION(Server, Reliable)
 	void Server_Reload();
+
+	// Authority side of R: clears a jam (F10-2), otherwise starts a reload
+	// and toasts a refusal ("No Pistol Rounds").
+	void DoReload();
 
 	UFUNCTION(BlueprintCallable, Category = "Character")
 	void SetSprinting(bool bSprint);
@@ -632,6 +638,20 @@ private:
 	// to inventory OnInventoryChanged in BeginPlay.
 	UFUNCTION()
 	void RefreshHeldItemMesh();
+
+	// F10-1: the hand instance the weapon component was last configured
+	// for. The weapon is re-armed only when this changes -- not on every
+	// inventory broadcast (a reload's own TryRemoveItem broadcasts).
+	TWeakObjectPtr<UQRItemInstance> LastConfiguredHand;
+
+	// Arms Weapon for the current hand item: fire mode, free-or-real ammo
+	// from the game state's mode, and the instance's LoadedRounds (F10-3).
+	void ConfigureWeaponForHand(UQRItemInstance* HandInst, const UQRItemDefinition* HandDef);
+
+	// F10-3: writes the magazine count back to the hand instance so each
+	// gun keeps its own rounds across swaps, drops and saves.
+	UFUNCTION()
+	void HandleWeaponAmmoChanged(int32 Remaining);
 
 	// Third-person single-node anim: swap idle/walk/run/crouch on velocity
 	// edges. Token stops PlayAnimation restarting the current loop.

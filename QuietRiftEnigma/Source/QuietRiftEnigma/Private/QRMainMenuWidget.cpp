@@ -79,12 +79,14 @@ TSharedRef<SWidget> UQRMainMenuWidget::RebuildWidget()
 			SubSlot->SetPadding(FMargin(0, 0, 0, 60));
 		}
 
-		NewGameButton  = MakeMenuButton(Column, TEXT("New Game"), &NewGameLabel);
-		ContinueButton = MakeMenuButton(Column, TEXT("Continue"));
+		NewGameButton     = MakeMenuButton(Column, TEXT("New Survival Game"), &NewGameLabel);
+		NewCreativeButton = MakeMenuButton(Column, TEXT("New Creative Game"), &NewCreativeLabel);
+		ContinueButton    = MakeMenuButton(Column, TEXT("Continue"));
 		SettingsButton = MakeMenuButton(Column, TEXT("Settings"));
 		QuitButton     = MakeMenuButton(Column, TEXT("Quit"));
 
 		if (NewGameButton)  NewGameButton->OnClicked.AddDynamic(this, &UQRMainMenuWidget::HandleNewGame);
+		if (NewCreativeButton) NewCreativeButton->OnClicked.AddDynamic(this, &UQRMainMenuWidget::HandleNewCreativeGame);
 		if (ContinueButton) ContinueButton->OnClicked.AddDynamic(this, &UQRMainMenuWidget::HandleContinue);
 		if (SettingsButton) SettingsButton->OnClicked.AddDynamic(this, &UQRMainMenuWidget::HandleSettings);
 		if (QuitButton)     QuitButton->OnClicked.AddDynamic(this, &UQRMainMenuWidget::HandleQuit);
@@ -171,10 +173,27 @@ void UQRMainMenuWidget::HandleNewGame()
 		QRUISound::PlayDeny(this);
 		return;
 	}
+	StartNewGame(/*bCreative*/ false);
+}
+
+void UQRMainMenuWidget::HandleNewCreativeGame()
+{
+	if (!ConfirmOverwrite(NewCreativeButton, NewCreativeLabel))
+	{
+		QRUISound::PlayDeny(this);
+		return;
+	}
+	StartNewGame(/*bCreative*/ true);
+}
+
+void UQRMainMenuWidget::StartNewGame(bool bCreative)
+{
 	QRUISound::PlayConfirm(this);
 	// Wipe any previous quick-save so the gameplay map starts fresh.
 	UGameplayStatics::DeleteGameInSlot(AutosaveSlotName, 0);
-	UGameplayStatics::OpenLevel(this, GameplayLevelName);
+	// AQRGameMode::InitGame reads the option (A1). OpenLevel adds the '?'.
+	UGameplayStatics::OpenLevel(this, GameplayLevelName, /*bAbsolute*/ true,
+		bCreative ? TEXT("Mode=Creative") : TEXT("Mode=Survival"));
 }
 
 void UQRMainMenuWidget::HandleContinue()

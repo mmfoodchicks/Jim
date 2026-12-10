@@ -1,6 +1,7 @@
 #include "QRWeaponComponent.h"
 #include "QRItemInstance.h"
 #include "QRItemDefinition.h"
+#include "QRInventoryComponent.h"
 #include "QRSurvivalComponent.h"
 #include "GameplayTagContainer.h"
 #include "Net/UnrealNetwork.h"
@@ -97,6 +98,7 @@ void UQRWeaponComponent::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& O
 	DOREPLIFETIME(UQRWeaponComponent, ShieldMaxHP);
 	DOREPLIFETIME(UQRWeaponComponent, EquippedAmmoItemId);
 	DOREPLIFETIME(UQRWeaponComponent, bUnlimitedAmmo);
+	DOREPLIFETIME(UQRWeaponComponent, AmmoItemId);
 }
 
 bool UQRWeaponComponent::CanFire() const
@@ -133,6 +135,7 @@ void UQRWeaponComponent::ConfigureForWeaponId(FName WeaponId)
 	WeaponType = EQRWeaponType::Ranged;
 	MagazineCapacity = 10;
 	ReloadTimeSeconds = 3.0f;
+	AmmoItemId = NAME_None;   // free unless a branch below names a round
 
 	// Magazine + reload, per DT_ArmoryWeapons.csv (Mag / ReloadS columns).
 	auto Mag = [this](int32 Capacity, float ReloadS)
@@ -187,23 +190,27 @@ void UQRWeaponComponent::ConfigureForWeaponId(FName WeaponId)
 	{
 		Apply(EQRFireMode::FullAuto,  750.f, 28.f, 120.f, 300.f, 0.8f);
 		Mag(30, 2.1f);
+		AmmoItemId = TEXT("AMO_SMG");
 	}
 	else if (S.Contains(TEXT("CARBINE")))
 	{
 		Apply(EQRFireMode::FullAuto,  650.f, 44.f, 200.f, 400.f, 1.4f);
 		Mag(30, 2.4f);
+		AmmoItemId = TEXT("AMO_RIFLE");
 	}
 	else if (S.Contains(TEXT("LONGRANGE")))
 	{
 		Apply(EQRFireMode::SingleShot, 35.f, 150.f, 1200.f, 2000.f, 6.5f);
 		Mag(5, 3.4f);
 		bIsPrecisionWeapon = true;
+		AmmoItemId = TEXT("AMO_SNIPER");
 	}
 	else if (S.Contains(TEXT("BOLT")) && S.Contains(TEXT("SNIPER")))
 	{
 		Apply(EQRFireMode::SingleShot, 40.f, 120.f, 900.f, 1500.f, 5.5f);
 		Mag(5, 3.2f);
 		bIsPrecisionWeapon = true;
+		AmmoItemId = TEXT("AMO_SNIPER");
 	}
 	else if (S.Contains(TEXT("PUMP")) || S.Contains(TEXT("SHOTGUN")))
 	{
@@ -213,23 +220,27 @@ void UQRWeaponComponent::ConfigureForWeaponId(FName WeaponId)
 		Mag(6, 4.8f);
 		PelletsPerShot = 8;
 		PelletConeDegrees = 6.0f;
+		AmmoItemId = TEXT("AMO_SHOTGUN");
 	}
 	else if (S.Contains(TEXT("DMR")))
 	{
 		Apply(EQRFireMode::SemiAuto,  240.f, 72.f, 600.f, 1200.f, 3.0f);
 		Mag(20, 2.8f);
 		bIsPrecisionWeapon = true;
+		AmmoItemId = TEXT("AMO_DMR");
 	}
 	else if (S.Contains(TEXT("SNIPER")))
 	{
 		Apply(EQRFireMode::SingleShot, 40.f, 120.f, 900.f, 1500.f, 5.5f);
 		Mag(5, 3.2f);
 		bIsPrecisionWeapon = true;
+		AmmoItemId = TEXT("AMO_SNIPER");
 	}
 	else if (S.Contains(TEXT("PISTOL")))
 	{
 		Apply(EQRFireMode::SemiAuto,  360.f, 38.f, 80.f, 200.f, 1.0f);
 		Mag(15, 1.7f);
+		AmmoItemId = TEXT("AMO_PISTOL");
 	}
 
 	// ── Bows / drawn ─────────────────────────
@@ -241,6 +252,7 @@ void UQRWeaponComponent::ConfigureForWeaponId(FName WeaponId)
 		Mag(1, 1.2f);   // one bolt, slow crank
 		WeaponType = EQRWeaponType::Bow;
 		bIsPrecisionWeapon = true;
+		AmmoItemId = TEXT("AMO_BOLT_STANDARD");
 	}
 	else if (S.Contains(TEXT("BOW")))
 	{
@@ -248,12 +260,14 @@ void UQRWeaponComponent::ConfigureForWeaponId(FName WeaponId)
 		Mag(1, 0.6f);   // nock the next arrow
 		WeaponType = EQRWeaponType::Bow;
 		bIsPrecisionWeapon = true;
+		AmmoItemId = TEXT("AMO_ARROW_STANDARD");
 	}
 	else if (S.Contains(TEXT("SLING")))
 	{
 		Apply(EQRFireMode::SingleShot, 80.f, 22.f, 40.f, 150.f, 1.5f);
 		Mag(1, 0.8f);
 		WeaponType = EQRWeaponType::Bow;
+		// No ammo id: stones are free (F10-5).
 	}
 
 	// ── Shields ──────────────────────────────
@@ -392,7 +406,10 @@ bool UQRWeaponComponent::TryFire(AActor* Target, UQRItemInstance* AmmoInstance)
 	// chance never degrade during a long range session.
 	if (!bUnlimitedAmmo && UsesAmmo())
 	{
-		FoulingFactor = FMath::Clamp(FoulingFactor + GetFoulingIncrement(bIsDirtyAmmo, bHasSuppressor), 0.0f, 1.0f);
+		if (bSimulateFouling)
+		{
+			FoulingFactor = FMath::Clamp(FoulingFactor + GetFoulingIncrement(bIsDirtyAmmo, bHasSuppressor), 0.0f, 1.0f);
+		}
 
 		--CurrentAmmo;
 		if (CurrentAmmo <= 0)
@@ -401,6 +418,14 @@ bool UQRWeaponComponent::TryFire(AActor* Target, UQRItemInstance* AmmoInstance)
 
 	OnWeaponFired.Broadcast(Target, Damage);
 	OnAmmoChanged.Broadcast(CurrentAmmo);
+
+	// F10-5: a bow / crossbow holds one round -- nock the next one
+	// automatically when one is carried, instead of making R a per-shot
+	// chore.
+	if (CurrentAmmo <= 0 && MagazineCapacity == 1 && !IsAmmoFree() && GetReserveAmmo() > 0)
+	{
+		BeginReload();
+	}
 	return true;
 }
 
@@ -413,18 +438,26 @@ float UQRWeaponComponent::ComputeEffectiveDamage(float DistanceMeters) const
 	return BaseDamage * Falloff;
 }
 
-void UQRWeaponComponent::BeginReload()
+EQRReloadResult UQRWeaponComponent::BeginReload()
 {
 	// Cannot reload while jammed (WeaponState check alone is insufficient — bIsJammed can be
 	// true while state is Empty, which would let FinishReload silently set state=Ready while
 	// the jam persists, creating a soft-lock where CanFire() is permanently false).
-	if (bIsJammed) return;
-	if (WeaponState == EQRWeaponState::Firing || WeaponState == EQRWeaponState::Reloading) return;
+	// The owner clears the jam on R instead (F10-2).
+	if (bIsJammed) return EQRReloadResult::Jammed;
+	if (!UsesAmmo()) return EQRReloadResult::NoMagazine;
+	if (WeaponState == EQRWeaponState::Firing || WeaponState == EQRWeaponState::Reloading
+		|| WeaponState == EQRWeaponState::Holstered)
+	{
+		return EQRReloadResult::Busy;
+	}
+	// F10-5: never charge rounds (or play a reload) into a full magazine.
+	if (CurrentAmmo >= MagazineCapacity) return EQRReloadResult::Full;
+	if (!IsAmmoFree() && GetReserveAmmo() <= 0) return EQRReloadResult::NoAmmo;
 	WeaponState = EQRWeaponState::Reloading;
 
 	// Complete the reload after ReloadTimeSeconds. A reload-animation
-	// notify may call FinishReload sooner; if so this timer fires into a
-	// no-op, since FinishReload only acts while the state is Reloading.
+	// notify may call CompleteReload sooner; it clears this timer.
 	if (UWorld* W = GetWorld())
 	{
 		W->GetTimerManager().SetTimer(ReloadTimerHandle, this,
@@ -435,14 +468,70 @@ void UQRWeaponComponent::BeginReload()
 	{
 		HandleReloadTimerElapsed();
 	}
+	return EQRReloadResult::Started;
 }
 
 void UQRWeaponComponent::HandleReloadTimerElapsed()
 {
-	// Refill the magazine to capacity. Pulling rounds from the player's
-	// inventory and enforcing per-magazine ammo types is the upcoming
-	// magazine system — for now the reload simply tops the mag off.
-	FinishReload(MagazineCapacity);
+	CompleteReload();
+}
+
+FName UQRWeaponComponent::GetReloadAmmoId() const
+{
+	if (WeaponType == EQRWeaponType::Bow && !AmmoItemId.IsNone() && !EquippedAmmoItemId.IsNone())
+	{
+		return EquippedAmmoItemId;   // the selected arrow / bolt type
+	}
+	return AmmoItemId;
+}
+
+int32 UQRWeaponComponent::GetReserveAmmo() const
+{
+	const FName Id = GetReloadAmmoId();
+	if (Id.IsNone() || !GetOwner()) return 0;
+	const UQRInventoryComponent* Inv = GetOwner()->FindComponentByClass<UQRInventoryComponent>();
+	return Inv ? Inv->CountItem(Id) : 0;
+}
+
+void UQRWeaponComponent::CompleteReload()
+{
+	if (WeaponState != EQRWeaponState::Reloading) return;
+	if (UWorld* W = GetWorld())
+	{
+		W->GetTimerManager().ClearTimer(ReloadTimerHandle);
+	}
+
+	if (IsAmmoFree())
+	{
+		FinishReload(MagazineCapacity);
+		return;
+	}
+
+	// Survival: load only what is carried (min(missing, carried)).
+	int32 Taken = 0;
+	const FName Id = GetReloadAmmoId();
+	UQRInventoryComponent* Inv = GetOwner() ? GetOwner()->FindComponentByClass<UQRInventoryComponent>() : nullptr;
+	if (Inv && !Id.IsNone())
+	{
+		const int32 Want = FMath::Min(FMath::Max(0, MagazineCapacity - CurrentAmmo), Inv->CountItem(Id));
+		if (Want > 0 && Inv->TryRemoveItem(Id, Want))
+		{
+			Taken = Want;
+		}
+	}
+	FinishReload(CurrentAmmo + Taken);
+}
+
+void UQRWeaponComponent::CancelReload()
+{
+	if (UWorld* W = GetWorld())
+	{
+		W->GetTimerManager().ClearTimer(ReloadTimerHandle);
+	}
+	if (WeaponState == EQRWeaponState::Reloading)
+	{
+		WeaponState = CurrentAmmo > 0 ? EQRWeaponState::Ready : EQRWeaponState::Empty;
+	}
 }
 
 void UQRWeaponComponent::FinishReload(int32 NewAmmoCount)
@@ -462,9 +551,12 @@ void UQRWeaponComponent::ClearJam()
 	if (bIsJammed || WeaponState == EQRWeaponState::Jammed)
 	{
 		bIsJammed     = false;
-		WeaponState   = CurrentAmmo > 0 ? EQRWeaponState::Ready : EQRWeaponState::Empty;
+		WeaponState   = (CurrentAmmo > 0 || bUnlimitedAmmo) ? EQRWeaponState::Ready : EQRWeaponState::Empty;
 		// Jam clearing physically removes debris — small fouling addition from the action
-		FoulingFactor = FMath::Clamp(FoulingFactor + 0.05f, 0.0f, 1.0f);
+		if (bSimulateFouling)
+		{
+			FoulingFactor = FMath::Clamp(FoulingFactor + 0.05f, 0.0f, 1.0f);
+		}
 	}
 }
 

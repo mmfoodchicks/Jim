@@ -224,25 +224,25 @@ void UQRAmmoHUDWidget::RefreshAll()
 			: ESlateVisibility::HitTestInvisible);
 	}
 
-	// Magazine count.
+	// Magazine count. Melee weapons and shields have no magazine.
+	const bool bHasMag = Weapon->UsesAmmo();
 	if (MagText)
 	{
-		MagText->SetText(FText::AsNumber(Weapon->CurrentAmmo));
+		MagText->SetText(bHasMag ? FText::AsNumber(Weapon->CurrentAmmo) : FText::FromString(TEXT("-")));
 	}
 
-	// Reserve — total Ammo-category rounds carried in the inventory.
-	int32 Reserve = 0;
-	if (Inventory)
-	{
-		const TArray<UQRItemInstance*> AmmoStacks =
-			Inventory->GetItemsByCategory(EQRItemCategory::Ammo);
-		for (const UQRItemInstance* Stack : AmmoStacks)
-		{
-			if (Stack) Reserve += Stack->Quantity;
-		}
-	}
+	// Reserve: rounds of THIS weapon's ammo carried (the slice 7 note --
+	// it used to sum every Ammo-category stack), or infinity when the
+	// weapon spends nothing (creative, or a gun with no ammo id).
 	if (ReserveText)
 	{
-		ReserveText->SetText(FText::FromString(FString::Printf(TEXT("/ %d"), Reserve)));
+		FString R;
+		if (bHasMag)
+		{
+			R = Weapon->IsAmmoFree()
+				? FString(TEXT("/ \u221E"))
+				: FString::Printf(TEXT("/ %d"), Weapon->GetReserveAmmo());
+		}
+		ReserveText->SetText(FText::FromString(R));
 	}
 }

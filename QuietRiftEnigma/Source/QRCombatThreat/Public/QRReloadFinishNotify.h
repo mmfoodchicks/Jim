@@ -9,10 +9,10 @@
  * weapon component finishes the reload on the exact animation frame
  * instead of via the existing duration timer fallback.
  *
- * Finds the owning actor's UQRWeaponComponent and calls FinishReload
- * with the new magazine count. NewAmmoCount defaults to -1 which means
- * "fill to MagazineCapacity"; designer can hand-set a value for
- * partial-reload anims.
+ * Finds the owning actor's UQRWeaponComponent and calls CompleteReload
+ * (the same path as the reload timer: survival takes rounds from the
+ * inventory). NewAmmoCount >= 0 sets an exact count, honoured only when
+ * the weapon spends nothing (creative / no ammo id).
  */
 UCLASS(meta = (DisplayName = "QR Reload Finish"))
 class QRCOMBATTHREAT_API UQRReloadFinishNotify : public UAnimNotify

@@ -39,6 +39,11 @@ private:
 	UPROPERTY()
 	TObjectPtr<UButton> NewGameButton = nullptr;
 
+	// A1: "New Creative Game" (free ammo + item browser). NewGameButton is
+	// "New Survival Game".
+	UPROPERTY()
+	TObjectPtr<UButton> NewCreativeButton = nullptr;
+
 	UPROPERTY()
 	TObjectPtr<UButton> ContinueButton = nullptr;
 
@@ -49,6 +54,10 @@ private:
 	TObjectPtr<UButton> QuitButton = nullptr;
 
 	UFUNCTION() void HandleNewGame();
+	UFUNCTION() void HandleNewCreativeGame();
+
+	// Wipes the quick-save and opens the gameplay map with ?Mode=...
+	void StartNewGame(bool bCreative);
 	UFUNCTION() void HandleContinue();
 	UFUNCTION() void HandleSettings();
 	UFUNCTION() void HandleQuit();
@@ -65,6 +74,9 @@ private:
 
 	UPROPERTY()
 	TObjectPtr<UTextBlock> NewGameLabel = nullptr;
+
+	UPROPERTY()
+	TObjectPtr<UTextBlock> NewCreativeLabel = nullptr;
 
 	TWeakObjectPtr<UButton>    ArmedButton;
 	TWeakObjectPtr<UTextBlock> ArmedLabel;
