@@ -27,6 +27,15 @@ void AQRDressingStreamer::BeginPlay()
 
 void AQRDressingStreamer::HandleWorldGenComplete()
 {
+	// Follow the regenerated world's seed so per-tile scatter varies
+	// with it too (the biomes already come from the subsystem).
+	if (UWorld* W = GetWorld())
+	{
+		if (UQRWorldGenSubsystem* Sub = W->GetSubsystem<UQRWorldGenSubsystem>())
+		{
+			if (Sub->bGenerated) WorldSeed = Sub->WorldSeed;
+		}
+	}
 	DestroyAllTiles();
 	// Sentinel: the next Tick rebuilds the ring around the player.
 	CenterTile = FIntPoint(TNumericLimits<int32>::Min(), TNumericLimits<int32>::Min());

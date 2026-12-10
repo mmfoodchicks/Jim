@@ -297,6 +297,12 @@ Galepack, Trench Diggers Sapper): ❌ no system.
 - Ground coverage: POIs and fauna need real ground under each cell. Off the
   scripted floor, POIs spawn at Z = 0 and fauna is skipped.
 - Co-op: `AQRSkyManager` reads `GetAuthGameMode` (client-side null).
+- Rolled seed vs level-baked content: a map saved after `run_full` keeps
+  seed-1337 POI actors, and level-placed scatter tiles / a baked heightmap
+  keep the level seed's biomes, so they disagree with a rolled New Game
+  world. Fix: tag `SpawnAll` actors and clear tagged leftovers at runtime,
+  or set `bRollWorldSeedOnNewGame = false` on hand-dressed maps. If a level
+  spawner populated first, a resumed save's seed only warns (slice 5 N1-N3).
 - Programmatic Landscape heightmap import (currently editor-assisted)
 - Landscape layer-blend material consuming the biome weightmaps
 - Traversal validation PlayerStart → each depth band

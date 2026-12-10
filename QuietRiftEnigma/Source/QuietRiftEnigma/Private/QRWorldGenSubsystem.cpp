@@ -1,5 +1,6 @@
 #include "QRWorldGenSubsystem.h"
 #include "Engine/Texture2D.h"
+#include "TextureResource.h"   // FTexturePlatformData / FTexture2DMipMap (minimap)
 #include "Engine/World.h"
 #include "Math/UnrealMathUtility.h"
 
@@ -115,7 +116,14 @@ void UQRWorldGenSubsystem::Generate(int32 InWorldSeed,
 	// so offsets in [0, 256) reach every distinct region of the field.
 	if (WorldGenVersion >= 1)
 	{
-		auto Off = [this]() { return FVector2D(BiomeRng.FRandRange(0.0f, 256.0f), BiomeRng.FRandRange(0.0f, 256.0f)); };
+		// X then Y in separate statements: argument evaluation order is
+		// unspecified, so one expression could swap them per compiler.
+		auto Off = [this]()
+		{
+			const float X = BiomeRng.FRandRange(0.0f, 256.0f);
+			const float Y = BiomeRng.FRandRange(0.0f, 256.0f);
+			return FVector2D(X, Y);
+		};
 		NoiseOffBand  = Off();
 		NoiseOffMacro = Off();
 		NoiseOffMicro = Off();

@@ -328,6 +328,15 @@ void AQRWorldGenSpawner::SpawnPOIs()
 
 	for (const FQRPOIPlacement& P : Sub->POIPlacements)
 	{
+		// Remnant ids follow POI order, claimed before the spawn so a
+		// failed spawn can't shift later ids (and their saved cooldowns).
+		const int32 RemnantIdx = (P.ArchetypeId == TEXT("RemnantSite")) ? RemnantCycleIdx++ : INDEX_NONE;
+		auto StampRemnant = [&](AQRRemnantSite* R)
+		{
+			const int32 Ix = (RemnantIdx != INDEX_NONE) ? RemnantIdx : RemnantCycleIdx++;
+			R->SiteId = FName(*FString::Printf(TEXT("Remnant_%02d"), Ix));
+			R->Kind   = RemnantCycle[Ix % RemnantCycle.Num()];
+		};
 		FVector SpawnLoc = P.WorldLocation;
 		FVector GroundHit;
 		if (TraceGround(P.WorldLocation, GroundHit)) SpawnLoc = GroundHit;
@@ -363,8 +372,7 @@ void AQRWorldGenSpawner::SpawnPOIs()
 				{
 					if (AQRRemnantSite* R = Cast<AQRRemnantSite>(Pre))
 					{
-						R->SiteId = FName(*FString::Printf(TEXT("Remnant_%02d"), RemnantCycleIdx));
-						R->Kind   = RemnantCycle[RemnantCycleIdx++ % RemnantCycle.Num()];
+						StampRemnant(R);
 					}
 				}))
 			{
@@ -424,10 +432,8 @@ void AQRWorldGenSpawner::SpawnPOIs()
 			{
 				if (AQRRemnantSite* R = Cast<AQRRemnantSite>(Pre))
 				{
-					R->SiteId = FName(*FString::Printf(TEXT("Remnant_%02d"), RemnantCycleIdx));
-					R->Kind   = RemnantCycle[RemnantCycleIdx % RemnantCycle.Num()];
+					StampRemnant(R);
 				}
-				++RemnantCycleIdx;
 			});
 		}
 		else if (P.ArchetypeId == TEXT("FactionSatellite") && FactionSatelliteClass)
