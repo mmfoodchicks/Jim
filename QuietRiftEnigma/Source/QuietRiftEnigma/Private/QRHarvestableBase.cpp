@@ -1,5 +1,7 @@
 #include "QRHarvestableBase.h"
 #include "QRCoreSettings.h"
+#include "QRResearchComponent.h"
+#include "GameFramework/GameStateBase.h"
 #include "Net/UnrealNetwork.h"
 #include "Components/SphereComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -165,6 +167,15 @@ TArray<FQRHarvestYield> AQRHarvestableBase::Harvest(FGameplayTag ToolTag, float 
 	}
 
 	--RemainingCharges;
+
+	if (Results.Num() > 0 && ResearchPointsPerHarvest > 0.0f && HasAuthority())
+	{
+		const AGameStateBase* GS = GetWorld() ? GetWorld()->GetGameState() : nullptr;
+		if (UQRResearchComponent* Research = GS ? GS->FindComponentByClass<UQRResearchComponent>() : nullptr)
+		{
+			Research->AddResearchPoints(ResearchPointsPerHarvest, HarvestResearchFamily);
+		}
+	}
 
 	if (RemainingCharges <= 0)
 	{

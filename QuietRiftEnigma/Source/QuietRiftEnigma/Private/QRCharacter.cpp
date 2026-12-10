@@ -35,6 +35,7 @@
 #include "QRCraftingBench.h"
 #include "QRDialogueWidget.h"
 #include "QRBuildPieceSelectorWidget.h"
+#include "QRResearchWidget.h"
 #include "QRInventoryGridWidget.h"
 #include "QRBiomeProfile.h"
 #include "QRWorldGenSubsystem.h"
@@ -120,6 +121,7 @@ AQRCharacter::AQRCharacter()
 	PauseMenuClass        = UQRPauseMenuWidget::StaticClass();
 	SettingsWidgetClass   = UQRSettingsWidget::StaticClass();
 	CraftingWidgetClass   = UQRCraftingWidget::StaticClass();
+	ResearchWidgetClass   = UQRResearchWidget::StaticClass();
 	DialogueWidgetClass   = UQRDialogueWidget::StaticClass();
 	BuildPieceSelectorClass = UQRBuildPieceSelectorWidget::StaticClass();
 	InventoryGridClass    = UQRInventoryGridWidget::StaticClass();
@@ -804,11 +806,14 @@ void AQRCharacter::TryInteract()
 	// restores game input. Without this the bench stacked a fresh widget
 	// per press and the dialogue overlay had no exit at all.
 	if ((CraftingWidgetOpen && CraftingWidgetOpen->IsInViewport()) ||
+		(ResearchWidgetOpen && ResearchWidgetOpen->IsInViewport()) ||
 		(DialogueWidgetOpen && DialogueWidgetOpen->IsInViewport()))
 	{
 		if (CraftingWidgetOpen) CraftingWidgetOpen->RemoveFromParent();
+		if (ResearchWidgetOpen) ResearchWidgetOpen->RemoveFromParent();
 		if (DialogueWidgetOpen) DialogueWidgetOpen->RemoveFromParent();
 		CraftingWidgetOpen = nullptr;
+		ResearchWidgetOpen = nullptr;
 		DialogueWidgetOpen = nullptr;
 		if (APlayerController* PC = Cast<APlayerController>(GetController()))
 		{
@@ -831,6 +836,20 @@ void AQRCharacter::TryInteract()
 		if (AQRCraftingBench* Bench = Cast<AQRCraftingBench>(CurrentInteractable.Get()))
 		{
 			APlayerController* PC = Cast<APlayerController>(GetController());
+			if (PC && PC->IsLocalController() && Bench->IsResearchBench() && ResearchWidgetClass)
+			{
+				if (UQRResearchWidget* RW = CreateWidget<UQRResearchWidget>(PC, ResearchWidgetClass))
+				{
+					RW->AddToViewport(/*ZOrder*/ 200);
+					RW->Bind(Bench);
+					ResearchWidgetOpen = RW;
+					PC->bShowMouseCursor = true;
+					FInputModeGameAndUI Mode;
+					Mode.SetWidgetToFocus(RW->TakeWidget());
+					PC->SetInputMode(Mode);
+				}
+				return;
+			}
 			if (PC && PC->IsLocalController())
 			{
 				UQRCraftingWidget* W = CreateWidget<UQRCraftingWidget>(PC, CraftingWidgetClass);

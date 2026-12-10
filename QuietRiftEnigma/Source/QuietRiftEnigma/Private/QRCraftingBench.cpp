@@ -6,10 +6,17 @@
 #include "Engine/StaticMesh.h"
 #include "GameplayTagContainer.h"
 #include "Net/UnrealNetwork.h"
+#include "QRResearchComponent.h"
+#include "QRItemDefinition.h"
+#include "QRWorldItem.h"
+#include "GameFramework/GameStateBase.h"
 
 AQRCraftingBench::AQRCraftingBench()
 {
-	PrimaryActorTick.bCanEverTick = false;
+	// Ticks only as a Research Bench, on the server (enabled in BeginPlay).
+	PrimaryActorTick.bCanEverTick = true;
+	PrimaryActorTick.bStartWithTickEnabled = false;
+	PrimaryActorTick.TickInterval = 1.0f;
 	bReplicates = true;
 
 	InteractSphere = CreateDefaultSubobject<USphereComponent>(TEXT("InteractSphere"));
@@ -59,6 +66,8 @@ const TArray<FQRStationSpec>& AQRCraftingBench::GetStationSpecs()
 		Out.Add(Make(TEXT("BLD_STATION_ELECTRONICS_BENCH"), TEXT("Station.ElectronicsBench"), TEXT("Electronics Bench"), TEXT("SM_ST_ELECTRONICS_BENCH"), TEXT("RS_ELECTRONICS_T1")));
 		// No dedicated mesh yet: the machine bench body stands in.
 		Out.Add(Make(TEXT("BLD_STATION_REMNANT_LATHE"),     TEXT("Station.RemnantLathe"),     TEXT("Remnant Lathe"),     TEXT("SM_ST_MACHINE_BENCH"),     TEXT("TN_REMNANT_INTERFACE_T2")));
+		// No dedicated mesh yet: the electronics bench (terminal) stands in.
+		Out.Add(Make(TEXT("BLD_STATION_RESEARCH_BENCH"),    TEXT("Station.ResearchBench"),    TEXT("Research Bench"),    TEXT("SM_ST_ELECTRONICS_BENCH"), TEXT("RS_CAMP_T0")));
 		return Out;
 	}();
 	return Specs;
@@ -78,6 +87,7 @@ void AQRCraftingBench::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 	DOREPLIFETIME(AQRCraftingBench, StationPieceId);
+	DOREPLIFETIME(AQRCraftingBench, ResearchProjectId);
 }
 
 void AQRCraftingBench::ConfigureStation(FName PieceId)
@@ -109,6 +119,127 @@ void AQRCraftingBench::BeginPlay()
 	{
 		ConfigureStation(StationPieceId.IsNone() ? CampWorkbenchPieceId() : StationPieceId);
 	}
+
+	if (HasAuthority())
+	{
+		if (Crafting)
+		{
+			Crafting->OnOverflow.AddUObject(this, &AQRCraftingBench::HandleCraftOverflow);
+		}
+		SetActorTickEnabled(IsResearchBench());
+	}
+}
+
+void AQRCraftingBench::HandleCraftOverflow(FName ItemId, int32 Quantity)
+{
+	UWorld* W = GetWorld();
+	const UQRItemDefinition* Def = UQRItemDefinition::FindById(ItemId);
+	if (!W || !Def || Quantity <= 0) return;
+	FActorSpawnParameters SP;
+	SP.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
+	const FVector At = GetActorLocation() + GetActorForwardVector() * 120.0f + FVector(0, 0, 40.0f);
+	if (AQRWorldItem* Drop = W->SpawnActor<AQRWorldItem>(AQRWorldItem::StaticClass(), At, FRotator::ZeroRotator, SP))
+	{
+		Drop->InitializeFrom(Def, Quantity);
+	}
+}
+
+UQRResearchComponent* AQRCraftingBench::GetResearch() const
+{
+	const UWorld* W = GetWorld();
+	const AGameStateBase* GS = W ? W->GetGameState() : nullptr;
+	return GS ? GS->FindComponentByClass<UQRResearchComponent>() : nullptr;
+}
+
+bool AQRCraftingBench::StartResearchProject(FName NodeId, FText& OutReason)
+{
+	UQRResearchComponent* Research = GetResearch();
+	const UQRTechNode* Node = Research ? Research->GetNodeDefinition(NodeId) : nullptr;
+	const FQRTechNodeRuntime* RT = Research ? Research->FindNodeRuntime(NodeId) : nullptr;
+	if (!Node || !RT)
+	{
+		OutReason = NSLOCTEXT("QR", "ResearchNoNode", "Unknown research.");
+		return false;
+	}
+	if (RT->State == EQRTechNodeState::Unlocked)
+	{
+		OutReason = NSLOCTEXT("QR", "ResearchDone", "Already researched.");
+		return false;
+	}
+	if (RT->State == EQRTechNodeState::Locked)
+	{
+		OutReason = NSLOCTEXT("QR", "ResearchLocked", "Research the prerequisites first.");
+		return false;
+	}
+
+	// Pay the supply cost once; it stays paid if the project is stopped.
+	if (Node->SupplyCost.Num() > 0 && !RT->bSupplyPaid)
+	{
+		if (!Crafting)
+		{
+			OutReason = NSLOCTEXT("QR", "ResearchNoPool", "This bench can't take supplies.");
+			return false;
+		}
+		TArray<FQRRecipeIngredient> Cost;
+		for (const FQRResearchSupply& S : Node->SupplyCost)
+		{
+			FQRRecipeIngredient& I = Cost.AddDefaulted_GetRef();
+			I.ItemId   = S.ItemId;
+			I.Quantity = S.Quantity;
+		}
+		if (!Crafting->TryConsumeItems(Cost, OutReason)) return false;
+		Research->MarkSupplyPaid(NodeId);
+	}
+
+	ResearchProjectId = NodeId;
+	OutReason = FText::GetEmpty();
+	return true;
+}
+
+void AQRCraftingBench::StopResearchProject()
+{
+	ResearchProjectId = NAME_None;
+}
+
+int32 AQRCraftingBench::StudyReferenceParts()
+{
+	UQRResearchComponent* Research = GetResearch();
+	if (!Research || !Crafting) return 0;
+	TSet<FName> Wanted;
+	for (const FQRTechNodeRuntime& RT : Research->TechNodeStates)
+	{
+		if (RT.State == EQRTechNodeState::Unlocked) continue;
+		for (const FName& Ref : Research->GetMissingReferences(RT.TechNodeId)) Wanted.Add(Ref);
+	}
+	int32 Learned = 0;
+	for (const FName& Ref : Wanted)
+	{
+		if (Crafting->GetAvailableCount(Ref) > 0)
+		{
+			Research->LearnReference(Ref);
+			++Learned;
+		}
+	}
+	return Learned;
+}
+
+void AQRCraftingBench::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+	if (ResearchProjectId.IsNone() || ResearchPointsPerSecond <= 0.0f) return;
+	UQRResearchComponent* Research = GetResearch();
+	if (!Research) return;
+
+	const EQRTechNodeState State = Research->GetTechNodeState(ResearchProjectId);
+	if (State == EQRTechNodeState::Unlocked || State == EQRTechNodeState::Locked)
+	{
+		// Finished (or the tree changed under it): free the bench.
+		ResearchProjectId = NAME_None;
+		return;
+	}
+	// AwaitingRefComp / points full: nothing to add until the parts are
+	// studied, but the project stays on the bench.
+	Research->AddPointsToNode(ResearchProjectId, ResearchPointsPerSecond * DeltaSeconds);
 }
 
 void AQRCraftingBench::OnRep_StationPieceId()

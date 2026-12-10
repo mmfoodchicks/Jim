@@ -212,6 +212,16 @@ struct QRSAVENET_API FQRBuildableSaveData
 	UPROPERTY() float CropGrowthHours = 0.0f;
 	UPROPERTY() uint8 CropState = 0;
 	UPROPERTY() bool bCropHarvestable = false;
+
+	// SaveVersion 8 (F6-6): a crafting station's queue and its in-flight
+	// craft (inputs were already consumed when it started, so dropping it
+	// ate them), plus a Research Bench's project. Bench storage goes in
+	// StoredItems.
+	UPROPERTY() TArray<FName> CraftQueue;
+	UPROPERTY() FName CraftRecipeId;
+	UPROPERTY() float CraftTimeRemaining = 0.0f;
+	UPROPERTY() float CraftTotalTime = 0.0f;
+	UPROPERTY() FName ResearchProjectId;
 };
 
 // One codex entry snapshot — mirrors the game module's FQRCodexEntry,
@@ -332,6 +342,12 @@ struct QRSAVENET_API FQRGameSaveData
 	// SaveVersion 2: the mission director's live instances (template id →
 	// current progress), so in-flight procedural missions resume mid-count.
 	UPROPERTY() TMap<FName, int32> DirectorMissionProgress;
+
+	// SaveVersion 8 (F6-9): each live mission's target and quantity. A
+	// leader directive patches the template's target (the food it asks
+	// for), so restarting from the template alone lost it on load.
+	UPROPERTY() TMap<FName, FName> DirectorMissionTargets;
+	UPROPERTY() TMap<FName, int32> DirectorMissionQuantities;
 
 	// World delta
 	UPROPERTY() TArray<FQRChunkDelta> ChunkDeltas;

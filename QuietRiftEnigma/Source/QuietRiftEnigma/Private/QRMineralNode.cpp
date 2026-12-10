@@ -42,6 +42,7 @@ namespace
 AQRMineralNode::AQRMineralNode()
 {
 	PreferredBiome = EQRBiomeType::RockyHighland;
+	HarvestResearchFamily = EQRResearchFamily::Materials;
 }
 
 void AQRMineralNode::GetKindMeshPaths(EQRNodeKind InKind, TArray<FSoftObjectPath>& Out)

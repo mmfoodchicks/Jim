@@ -188,6 +188,9 @@ STATION_PIECES = [
      [("MAT_SCRAP_METAL", 6), ("CMP_WIRE_COIL", 2), ("CMP_FASTENER_SET", 2)]),
     ("BLD_STATION_REMNANT_LATHE", "Remnant Lathe", "SM_ST_MACHINE_BENCH", "TN_REMNANT_INTERFACE_T2",
      [("MAT_SCRAP_METAL", 16), ("CMP_PLATE_PANEL", 4), ("CMP_FASTENER_SET", 4)]),
+    # Opens the research widget instead of crafting (S6-8).
+    ("BLD_STATION_RESEARCH_BENCH", "Research Bench", "SM_ST_ELECTRONICS_BENCH", "RS_CAMP_T0",
+     [("MAT_GLASSBARK_LOG", 4), ("MAT_STONE_CHUNK", 2), ("MAT_SCRAP_METAL", 2)]),
 ]
 STATION_CLASS = "/Script/QuietRiftEnigma.QRCraftingBench"
 

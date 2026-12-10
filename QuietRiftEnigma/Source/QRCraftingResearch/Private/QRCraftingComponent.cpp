@@ -70,6 +70,41 @@ UQRInventoryComponent* UQRCraftingComponent::GetOwnerInventory() const
 	return nullptr;
 }
 
+// F6-7: a bound player inventory only counts while its owner stands at
+// the bench. Walk away and the queue runs on bench storage alone, and
+// finished items land in the bench instead of teleporting to the player.
+static bool QRIsInReach(const UActorComponent* Inv, const AActor* Bench, float MaxDistCm)
+{
+	if (!Inv) return false;
+	const AActor* InvOwner = Inv->GetOwner();
+	if (!InvOwner || !Bench || InvOwner == Bench || MaxDistCm <= 0.0f) return true;
+	return FVector::DistSquared(InvOwner->GetActorLocation(), Bench->GetActorLocation()) <= FMath::Square(MaxDistCm);
+}
+
+UQRInventoryComponent* UQRCraftingComponent::GetReachableInput() const
+{
+	return QRIsInReach(InputInventory.Get(), GetOwner(), MaxBoundInventoryDistanceCm) ? InputInventory.Get() : nullptr;
+}
+
+UQRInventoryComponent* UQRCraftingComponent::GetReachableOutput() const
+{
+	return QRIsInReach(OutputInventory.Get(), GetOwner(), MaxBoundInventoryDistanceCm) ? OutputInventory.Get() : nullptr;
+}
+
+void UQRCraftingComponent::EmitOverflow(FName ItemId, int32 Quantity)
+{
+	if (ItemId.IsNone() || Quantity <= 0) return;
+	if (OnOverflow.IsBound())
+	{
+		OnOverflow.Broadcast(ItemId, Quantity);
+	}
+	else
+	{
+		UE_LOG(LogTemp, Warning, TEXT("[QRCraft] No room for %d x %s and no ground drop bound -- lost"),
+			Quantity, *ItemId.ToString());
+	}
+}
+
 UQRItemDefinition* UQRCraftingComponent::FindItemDefinition(FName ItemId) const
 {
 	if (ItemId.IsNone()) return nullptr;
@@ -241,13 +276,14 @@ int32 UQRCraftingComponent::CountAvailable(FName ItemId) const
 	// InputInventory-only early return meant hauler-delivered stock at
 	// the bench was invisible to CanCraft.
 	int32 Total = 0;
-	if (InputInventory)
+	UQRInventoryComponent* Input = GetReachableInput();
+	if (Input)
 	{
-		Total += InputInventory->CountItem(ItemId);
+		Total += Input->CountItem(ItemId);
 	}
 	if (UQRInventoryComponent* OwnerInv = GetOwnerInventory())
 	{
-		if (OwnerInv != InputInventory) Total += OwnerInv->CountItem(ItemId);
+		if (OwnerInv != Input) Total += OwnerInv->CountItem(ItemId);
 	}
 	if (const AQRStationBase* Station = Cast<AQRStationBase>(GetOwner()))
 	{
@@ -299,10 +335,11 @@ int32 UQRCraftingComponent::ConsumeFromInputs(FName ItemId, int32 Quantity)
 			Taken += ToTake;
 		}
 	};
-	TakeFromInv(InputInventory);
+	UQRInventoryComponent* Input = GetReachableInput();
+	TakeFromInv(Input);
 	if (UQRInventoryComponent* OwnerInv = GetOwnerInventory())
 	{
-		if (OwnerInv != InputInventory) TakeFromInv(OwnerInv);
+		if (OwnerInv != Input) TakeFromInv(OwnerInv);
 	}
 	if (Taken >= Quantity) return Taken;
 
@@ -327,7 +364,29 @@ int32 UQRCraftingComponent::ConsumeFromInputs(FName ItemId, int32 Quantity)
 
 bool UQRCraftingComponent::ConsumeIngredients(const FQRRecipeTableRow& Recipe, FText& OutReason)
 {
-	const TArray<FQRRecipeIngredient> Ingredients = Recipe.GetIngredients();
+	return ConsumeList(Recipe.GetIngredients(), OutReason);
+}
+
+bool UQRCraftingComponent::TryConsumeItems(const TArray<FQRRecipeIngredient>& Items, FText& OutReason)
+{
+	for (const FQRRecipeIngredient& Ing : Items)
+	{
+		const int32 Avail = CountAvailable(Ing.ItemId);
+		if (Avail < Ing.Quantity)
+		{
+			const UQRItemDefinition* Def = FindItemDefinition(Ing.ItemId);
+			const FString Name = (Def && !Def->DisplayName.IsEmpty())
+				? Def->DisplayName.ToString() : Ing.ItemId.ToString();
+			OutReason = FText::FromString(FString::Printf(
+				TEXT("Missing %d x %s (have %d)"), Ing.Quantity, *Name, Avail));
+			return false;
+		}
+	}
+	return ConsumeList(Items, OutReason);
+}
+
+bool UQRCraftingComponent::ConsumeList(const TArray<FQRRecipeIngredient>& Ingredients, FText& OutReason)
+{
 
 	// Track what we've consumed for rollback on failure.
 	TArray<TPair<FName, int32>> Consumed;
@@ -369,36 +428,43 @@ void UQRCraftingComponent::DepositToInputs(FName ItemId, int32 Quantity)
 		return;
 	}
 
-	if (InputInventory)
+	// F6-5: refunds go back where they can -- the player (if still at
+	// the bench), bench storage, station depots -- and spill onto the
+	// ground rather than vanish.
+	int32 Left = Quantity;
+	auto AddTo = [&](UQRInventoryComponent* Inv)
 	{
-		int32 Remainder = 0;
-		InputInventory->TryAddByDefinition(Def, Quantity, Remainder);
-		if (Remainder > 0)
-		{
-			UE_LOG(LogTemp, Warning,
-				TEXT("[QRCraft] Rollback couldn't fit %d x %s back into the input inventory"),
-				Remainder, *ItemId.ToString());
-		}
-		return;
+		if (!Inv || Left <= 0) return;
+		int32 Remainder = Left;
+		Inv->TryAddByDefinition(Def, Left, Remainder);
+		Left = FMath::Clamp(Remainder, 0, Left);
+	};
+	UQRInventoryComponent* Input = GetReachableInput();
+	AddTo(Input);
+	if (UQRInventoryComponent* OwnerInv = GetOwnerInventory())
+	{
+		if (OwnerInv != Input) AddTo(OwnerInv);
 	}
 
-	if (AQRStationBase* Station = Cast<AQRStationBase>(GetOwner()))
+	if (Left > 0)
 	{
-		TArray<UQRDepotComponent*> Depots = Station->FindNearbyDepots(FGameplayTag());
-		// One instance across depots: a deposit takes what fits and leaves
-		// the rest in Inst->Quantity for the next depot (S4-P14).
-		UQRItemInstance* Inst = NewObject<UQRItemInstance>(this);
-		Inst->Initialize(Def, Quantity);
-		for (UQRDepotComponent* D : Depots)
+		if (AQRStationBase* Station = Cast<AQRStationBase>(GetOwner()))
 		{
-			if (!D) continue;
-			D->DepositItem(Inst);
-			if (Inst->Quantity <= 0) return;
+			TArray<UQRDepotComponent*> Depots = Station->FindNearbyDepots(FGameplayTag());
+			// One instance across depots: a deposit takes what fits and leaves
+			// the rest in Inst->Quantity for the next depot (S4-P14).
+			UQRItemInstance* Inst = NewObject<UQRItemInstance>(this);
+			Inst->Initialize(Def, Left);
+			for (UQRDepotComponent* D : Depots)
+			{
+				if (!D) continue;
+				D->DepositItem(Inst);
+				if (Inst->Quantity <= 0) break;
+			}
+			Left = FMath::Max(0, Inst->Quantity);
 		}
-		UE_LOG(LogTemp, Warning,
-			TEXT("[QRCraft] Rollback found no depot room for %d x %s"),
-			Inst->Quantity, *ItemId.ToString());
 	}
+	EmitOverflow(ItemId, Left);
 }
 
 FName UQRCraftingComponent::FindFirstMissingIngredient(const FQRRecipeTableRow& Recipe, int32& OutMissingQty) const
@@ -432,14 +498,30 @@ void UQRCraftingComponent::DeliverOutput(FName ItemId, int32 Quantity, TArray<FN
 {
 	if (ItemId.IsNone() || Quantity <= 0) return;
 
-	if (OutputInventory)
+	// F6-5: the crafter's pocket (while at the bench), then bench storage,
+	// then the ground. Full inventories used to delete finished items.
+	UQRInventoryComponent* Output = GetReachableOutput();
+	UQRInventoryComponent* OwnerInv = GetOwnerInventory();
+	if (Output || OwnerInv)
 	{
 		UQRItemDefinition* Def = FindItemDefinition(ItemId);
-		if (!Def) return; // can't spawn without definition
-		int32 Remainder = 0;
-		OutputInventory->TryAddByDefinition(Def, Quantity, Remainder);
-		// Items that don't fit are dropped — caller can listen on OnCompleted
-		// and spawn the remainder somewhere else if they want.
+		if (!Def)
+		{
+			UE_LOG(LogTemp, Warning, TEXT("[QRCraft] Output '%s' has no item definition -- not delivered"),
+				*ItemId.ToString());
+			return;
+		}
+		int32 Left = Quantity;
+		auto AddTo = [&](UQRInventoryComponent* Inv)
+		{
+			if (!Inv || Left <= 0) return;
+			int32 Remainder = Left;
+			Inv->TryAddByDefinition(Def, Left, Remainder);
+			Left = FMath::Clamp(Remainder, 0, Left);
+		};
+		AddTo(Output);
+		if (OwnerInv != Output) AddTo(OwnerInv);
+		EmitOverflow(ItemId, Left);
 	}
 
 	for (int32 i = 0; i < Quantity; ++i)
@@ -506,10 +588,32 @@ void UQRCraftingComponent::CompleteCurrentRecipe()
 		}
 	}
 
+	if (Row) AwardCraftResearch(*Row);
+
 	CurrentRecipeId = NAME_None;
 	CurrentTaskTimeRemaining = 0.0f;
 	CurrentTaskTotalTime = 0.0f;
 	OnCompleted.Broadcast(Id, Delivered);
+}
+
+void UQRCraftingComponent::AwardCraftResearch(const FQRRecipeTableRow& Recipe)
+{
+	// S6-8 passive points: hands-on work teaches the colony. The recipe's
+	// research family gets the points (Materials when it has no node);
+	// longer crafts teach a little more.
+	if (ResearchPointsPerCraft <= 0.0f || !GetOwner() || !GetOwner()->HasAuthority()) return;
+	const UWorld* W = GetWorld();
+	const AGameStateBase* GS = W ? W->GetGameState() : nullptr;
+	UQRResearchComponent* Research = GS ? GS->FindComponentByClass<UQRResearchComponent>() : nullptr;
+	if (!Research) return;
+
+	EQRResearchFamily Family = EQRResearchFamily::Materials;
+	if (!Recipe.RequiredTechNodeId.IsNone())
+	{
+		Research->GetNodeFamily(Recipe.RequiredTechNodeId, Family);
+	}
+	const float Scale = FMath::Clamp(1.0f + Recipe.CraftTimeSeconds / 60.0f, 1.0f, 3.0f);
+	Research->AddResearchPoints(ResearchPointsPerCraft * Scale, Family);
 }
 
 void UQRCraftingComponent::TickComponent(float DeltaTime, ELevelTick TickType,

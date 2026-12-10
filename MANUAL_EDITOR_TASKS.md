@@ -197,13 +197,15 @@ The Python seeder created the assets and row keys; you fill in fields.
   - [ ] **MaterialCost**: add 1-2 ingredient entries (e.g. WALL_WOOD
         costs `RAW_WOOD_PLANK x 4`).
 
-### DT_Recipes (`/Game/QuietRift/Data/DT_Recipes`)
-- [ ] Open the table. 5 starter row keys.
-- [ ] For each row:
-  - [ ] DisplayName, OutputItemId, OutputQuantity, CraftTimeSeconds.
-  - [ ] Ingredient1..N (ItemId + Quantity).
-  - [ ] Optional: RequiredStationTag, RequiredTechNodeId.
-- [ ] **Add more recipes** as gameplay grows.
+### DT_Recipes + DT_ResearchGraph (generated — don't hand-edit)
+- [ ] Since slice 6 (2026-12-10) both come from the design CSVs:
+      `exec(open(r'D:\QuietRiftEnigma\Jim\QuietRiftEnigma\Tools\EditorScripts\qr_import_datatables.py').read())`
+      then `run(overwrite=True)`. It writes `_generated/*_struct.csv`,
+      imports them, and prints the reachability check (expect 0
+      unreachable nodes / recipes). Edit `DT_Recipes.csv`,
+      `DT_Research.csv`, `DT_TechNodes.csv` and re-run.
+- [ ] Then `qr_seed_data_tables` `run(overwrite=True)` so
+      DT_BuildCatalog gains the 13 station rows (costs + research gates).
 
 ### DT_NPC_Greetings (`/Game/QuietRift/Data/DT_NPC_Greetings`)
 - [ ] Open the table. 3 sample row keys.

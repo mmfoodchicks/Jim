@@ -231,7 +231,9 @@ the reverse). Keep it that way.
   added colonist roles + hotbar; v4 2026-12-10 added ground items
   (`AQRWorldItem`) + world size; v5 2026-12-10 added faction camp sims;
   v6 2026-12-10 colony piece state + leader; v7 2026-12-10 worldgen
-  version + remnant study cooldowns —
+  version + remnant study cooldowns; v8 2026-12-10 research (known
+  reference parts, paid supply), bench queues + research project,
+  mission targets, starter-workbench flag —
   hotbar, ground-item, camp, world and remnant capture live in `AQRGameMode` as the
   documented module-boundary exception): all capture/apply
   logic lives in `FQRSaveSnapshot` (`QRSaveNet/QRSaveSnapshotLibrary`).

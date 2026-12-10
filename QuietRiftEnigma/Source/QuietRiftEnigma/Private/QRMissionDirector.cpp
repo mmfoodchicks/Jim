@@ -610,7 +610,9 @@ void UQRMissionDirector::HookPlayerEvents(AQRCharacter* Player)
 {
 	UnhookPlayerEvents();
 	if (!Player || !Player->Inventory) return;
-	Player->Inventory->OnItemAdded.AddDynamic(this, &UQRMissionDirector::HandleItemAdded);
+	// F6-8: quantity events count stack merges too (OnItemAdded only
+	// fired for new slots, so the 2nd..Nth pickup of a stack never counted).
+	Player->Inventory->OnItemQuantityAdded.AddDynamic(this, &UQRMissionDirector::HandleItemQuantityAdded);
 	HookedPlayer = Player;
 }
 
@@ -621,7 +623,7 @@ void UQRMissionDirector::UnhookPlayerEvents()
 	{
 		if (P->Inventory)
 		{
-			P->Inventory->OnItemAdded.RemoveDynamic(this, &UQRMissionDirector::HandleItemAdded);
+			P->Inventory->OnItemQuantityAdded.RemoveDynamic(this, &UQRMissionDirector::HandleItemQuantityAdded);
 		}
 	}
 	HookedPlayer = nullptr;
@@ -631,8 +633,13 @@ void UQRMissionDirector::UnhookPlayerEvents()
 void UQRMissionDirector::HandleItemAdded(UQRItemInstance* Item, int32 SlotIndex)
 {
 	if (!Item || !Item->Definition) return;
-	const FName ItemId = Item->Definition->ItemId;
-	const int32 Qty    = Item->Quantity;
+	HandleItemQuantityAdded(Item->Definition->ItemId, Item->Quantity);
+}
+
+
+void UQRMissionDirector::HandleItemQuantityAdded(FName ItemId, int32 Qty)
+{
+	if (ItemId.IsNone() || Qty <= 0) return;
 
 	// Collect ids FIRST — ReportProgress→CompleteMission RemoveAt()s
 	// from ActiveMissions, and GrantRewards can re-enter this handler

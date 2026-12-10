@@ -176,14 +176,15 @@ Galepack, Trench Diggers Sapper): ❌ no system.
 
 | GDD item | Implementation | Status |
 |---|---|---|
-| Crafting queue + ingredient consume + station tag check | `UQRCraftingComponent` | ✅ |
-| Recipe DataTable | `DT_Recipes.csv` (extensive content) + `FQRRecipeTableRow` | ✅ (data) / 🟡 (some recipes not exposed via DataAssets) |
-| Crafting bench actor + widget | `AQRCraftingBench` + `UQRCraftingWidget` | ✅ Post |
-| Station list: Workbench, LogYard, Pantry, AnvilForge, Generator | Encyclopedia + DT_ReferenceComponents; **only Workbench-equivalent shipped via AQRCraftingBench** | 🔧 |
-| Tech tree (TechNodes + unlock by Reference Components) | `UQRResearchComponent` (261 lines cpp) + `DT_TechNodes.csv` | ✅ |
+| Crafting queue + ingredient consume + station tag check | `UQRCraftingComponent`: station + research gate in `QueueRecipe`/`CanCraft` with readable reasons; the bound player inventory only counts within 6 m; outputs/refunds overflow player → bench storage → ground (slice 6) | ✅ |
+| Recipe DataTable | `DT_Recipes.csv` (design format) → `qr_import_datatables` converts to `FQRRecipeTableRow` (12 ingredient slots, `Station.*` tags, reusable REF/TOL inputs) and validates reachability (0 unreachable) | ✅ |
+| Crafting bench actor + widget | `AQRCraftingBench` + `UQRCraftingWidget`: lists only that station's recipes, have/need per ingredient, lock reason; Build... button opens the piece picker | ✅ |
+| Station list | 12 crafting stations + Research Bench as build pieces through one bench class (`AQRCraftingBench::GetStationSpecs`, mirrored by `STATION_PIECES` in `qr_seed_data_tables.py`); placement research-gated; starter Camp Workbench by the depot. Polymer Vat / Remnant Printer not built | ✅ |
+| Tech tree (TechNodes + unlock by Reference Components) | `DT_ResearchGraph` (generated from `DT_Research` + `DT_TechNodes`) builds the tree at boot: prerequisites, supply cost (paid at a Research Bench), colony-known reference parts, effort points. Start unlock `RS_CAMP_T0`. Saved states merge by id (save v8) | ✅ |
+| Research Bench | `BLD_STATION_RESEARCH_BENCH` → `UQRResearchWidget`: Pay + Start / Resume a project (1 pt/s), Study Parts (learn held REF parts, kept) | ✅ |
 | Micro-research stacking (repeatable family research) | `MicroResearchFinalScalar` math + DT_MicroResearch* CSVs; no scheduler code | 🟡 |
-| Passive learning (carcass / plant observation) | Tags exist; no observer code | ❌ |
-| Reference Components (haul physical objects to unlock) | concept defined; **no "I just hauled a regulator home" event** | ❌ |
+| Passive learning | Family points from every finished craft (recipe's family), every harvest (plants → Ecology, ore → Materials) and remnant study; they reach free or paid nodes only | ✅ |
+| Reference Components (haul physical objects to unlock) | REF parts in crash loot by wreck type (hero crashes guarantee the T0 ones), starter depot kit, first Active remnant study gives the Printhead; Study Parts at the Research Bench teaches them | ✅ |
 
 ---
 

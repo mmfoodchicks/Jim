@@ -11,6 +11,10 @@ class UQRItemInstance;
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnItemAdded,   UQRItemInstance*, Item, int32, SlotIndex);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnItemRemoved, UQRItemInstance*, Item, int32, Quantity);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnInventoryChanged);
+// F6-8: how many of an item just arrived, whether it merged into an
+// existing stack or opened a new slot. OnItemAdded only fires for new
+// slots (and for equipping a container), so it under-counts pickups.
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnItemQuantityAdded, FName, ItemId, int32, Delta);
 
 // Result of an inventory transaction
 UENUM(BlueprintType)
@@ -133,6 +137,9 @@ public:
 	// ── Events ───────────────────────────────
 	UPROPERTY(BlueprintAssignable, Category = "Inventory|Events")
 	FOnItemAdded OnItemAdded;
+
+	UPROPERTY(BlueprintAssignable, Category = "Inventory|Events")
+	FOnItemQuantityAdded OnItemQuantityAdded;
 
 	UPROPERTY(BlueprintAssignable, Category = "Inventory|Events")
 	FOnItemRemoved OnItemRemoved;

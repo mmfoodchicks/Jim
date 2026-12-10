@@ -75,6 +75,40 @@ public:
 	static const FQRStationSpec* FindStationSpec(FName PieceId);
 
 	static FName CampWorkbenchPieceId() { return FName(TEXT("BLD_STATION_CAMP_WORKBENCH")); }
+	static FName ResearchBenchPieceId() { return FName(TEXT("BLD_STATION_RESEARCH_BENCH")); }
+
+	// ── Research Bench (S6-8) ────────────────
+	// A bench built as BLD_STATION_RESEARCH_BENCH opens the research
+	// widget instead of the crafting one and works one project at a time.
+	bool IsResearchBench() const { return StationPieceId == ResearchBenchPieceId(); }
+
+	// The node this bench is researching (None = idle). Saved with the
+	// piece; a paid project that was stopped shows Resume in the widget.
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Replicated, Category = "QR|Research")
+	FName ResearchProjectId;
+
+	// Research points the bench puts into its project per second.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "QR|Research", meta = (ClampMin = "0"))
+	float ResearchPointsPerSecond = 1.0f;
+
+	// Start (or resume) a project. An unpaid supply cost is taken from the
+	// bench pool (player in reach + bench storage) first. False + reason
+	// when the node can't take effort or the supply is short.
+	UFUNCTION(BlueprintCallable, Category = "QR|Research")
+	bool StartResearchProject(FName NodeId, FText& OutReason);
+
+	UFUNCTION(BlueprintCallable, Category = "QR|Research")
+	void StopResearchProject();
+
+	// Teach the colony every reference part a locked node still needs
+	// that the bench pool holds. Parts are kept (they're also reusable
+	// recipe tools). Returns how many were learned.
+	UFUNCTION(BlueprintCallable, Category = "QR|Research")
+	int32 StudyReferenceParts();
+
+	class UQRResearchComponent* GetResearch() const;
+
+	virtual void Tick(float DeltaSeconds) override;
 
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
@@ -83,4 +117,7 @@ protected:
 
 	UFUNCTION()
 	void OnRep_StationPieceId();
+
+	// F6-5: crafted items / refunds with nowhere to go drop at the bench.
+	void HandleCraftOverflow(FName ItemId, int32 Quantity);
 };

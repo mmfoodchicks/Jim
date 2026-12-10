@@ -130,7 +130,7 @@ Main menu Continue → enabled iff QuickSave slot exists
 | Creative browser | `QRCreativeBrowserWidget` | Local PC | Backtick |
 | Death screen | `QRDeathScreenWidget` | Local PC | `AQRGameMode::HandlePlayerDied` |
 | Scope overlay | `QRScopeOverlayWidget` | Local PC | Bound to FPView; visible while scope ADS |
-| Crafting bench | `AQRCraftingBench` + `QRCraftingWidget` | Level | F-interact opens widget |
+| Crafting bench | `AQRCraftingBench` + `QRCraftingWidget` | Level / build piece (13 station ids) | F-interact opens the station's recipe list; a Research Bench opens `UQRResearchWidget` |
 | NPC dialogue | `AQRNPCActor` + `UQRDialogueComponent` + `QRDialogueWidget` | Level + PC | F-interact starts conversation |
 | Build piece selector | `QRBuildPieceSelectorWidget` | Local PC | Auto on entering build mode |
 | Wildlife actors | `AQRWildlifeActor` (FSM) | Spawner | `UQRWorldGenSpawner.SpawnFauna` |

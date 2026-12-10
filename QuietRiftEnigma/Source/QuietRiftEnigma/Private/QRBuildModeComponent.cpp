@@ -7,6 +7,7 @@
 #include "QRFarmPlotActor.h"
 #include "QRArmoryRackActor.h"
 #include "QRCraftingBench.h"
+#include "QRCraftingComponent.h"
 #include "QRResearchComponent.h"
 #include "GameFramework/GameStateBase.h"
 #include "Camera/CameraComponent.h"
@@ -536,6 +537,23 @@ void UQRBuildModeComponent::CapturePieceState(const AActor* Piece, FQRBuildableS
 		FQRSaveSnapshot::CaptureInventory(Depot->Storage, Inv);
 		Out.StoredItems = MoveTemp(Inv.Items);
 	}
+	else if (const AQRCraftingBench* Bench = Cast<AQRCraftingBench>(Piece))
+	{
+		if (Bench->Storage)
+		{
+			FQRInventorySaveData Inv;
+			FQRSaveSnapshot::CaptureInventory(Bench->Storage, Inv);
+			Out.StoredItems = MoveTemp(Inv.Items);
+		}
+		if (const UQRCraftingComponent* C = Bench->Crafting)
+		{
+			Out.CraftQueue         = C->RecipeQueue;
+			Out.CraftRecipeId      = C->CurrentRecipeId;
+			Out.CraftTimeRemaining = C->CurrentTaskTimeRemaining;
+			Out.CraftTotalTime     = C->CurrentTaskTotalTime;
+		}
+		Out.ResearchProjectId = Bench->ResearchProjectId;
+	}
 	else if (const AQRFarmPlotActor* Plot = Cast<AQRFarmPlotActor>(Piece))
 	{
 		Out.CropSeedId       = Plot->PlantedSeedId;
@@ -556,6 +574,23 @@ void UQRBuildModeComponent::ApplyPieceState(AActor* Piece, const FQRBuildableSav
 			Inv.Items = Saved.StoredItems;
 			FQRSaveSnapshot::ApplyInventory(Depot->Storage, Inv);
 		}
+	}
+	else if (AQRCraftingBench* Bench = Cast<AQRCraftingBench>(Piece))
+	{
+		if (Bench->Storage && Saved.StoredItems.Num() > 0)
+		{
+			FQRInventorySaveData Inv;
+			Inv.Items = Saved.StoredItems;
+			FQRSaveSnapshot::ApplyInventory(Bench->Storage, Inv);
+		}
+		if (UQRCraftingComponent* C = Bench->Crafting)
+		{
+			C->RecipeQueue              = Saved.CraftQueue;
+			C->CurrentRecipeId          = Saved.CraftRecipeId;
+			C->CurrentTaskTotalTime     = FMath::Max(0.0f, Saved.CraftTotalTime);
+			C->CurrentTaskTimeRemaining = FMath::Clamp(Saved.CraftTimeRemaining, 0.0f, C->CurrentTaskTotalTime);
+		}
+		Bench->ResearchProjectId = Saved.ResearchProjectId;
 	}
 	else if (AQRFarmPlotActor* Plot = Cast<AQRFarmPlotActor>(Piece))
 	{

@@ -3,6 +3,9 @@
 #include "QRGameMode.h"
 #include "QRResearchComponent.h"
 #include "QRCodexSubsystem.h"
+#include "QRInventoryComponent.h"
+#include "QRItemDefinition.h"
+#include "QRWorldItem.h"
 #include "Components/SphereComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
@@ -157,6 +160,39 @@ bool AQRRemnantSite::TryStudy(AActor* By, FText& OutMessage)
 	OutMessage = FText::Format(
 		NSLOCTEXT("QR", "RemnantStudied", "Studied the {0} (+{1} Remnant research)"),
 		KindText, FText::AsNumber(FMath::RoundToInt(Points)));
+
+	// S6-9: the first study of an Active site yields the Remnant
+	// Printhead -- the only reliable source of the part the top Remnant
+	// research needs. Learning it at the same time keeps it once-only.
+	static const FName PrintheadId(TEXT("REF_REMNANT_PRINTHEAD"));
+	if (WakeState == EQRRemnantWakeState::Active && !GM->Research->IsReferenceKnown(PrintheadId))
+	{
+		GM->Research->LearnReference(PrintheadId);
+		if (const UQRItemDefinition* Def = UQRItemDefinition::FindById(PrintheadId))
+		{
+			int32 Rem = 1;
+			if (UQRInventoryComponent* Inv = By ? By->FindComponentByClass<UQRInventoryComponent>() : nullptr)
+			{
+				Inv->TryAddByDefinition(Def, 1, Rem);
+			}
+			if (Rem > 0 && By)
+			{
+				FActorSpawnParameters SP;
+				SP.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
+				if (AQRWorldItem* Drop = GetWorld()->SpawnActor<AQRWorldItem>(AQRWorldItem::StaticClass(),
+					By->GetActorLocation() + By->GetActorForwardVector() * 80.0f, FRotator::ZeroRotator, SP))
+				{
+					Drop->InitializeFrom(Def, Rem);
+				}
+			}
+		}
+		else
+		{
+			UE_LOG(LogTemp, Warning, TEXT("[QRRemnant] REF_REMNANT_PRINTHEAD has no item definition -- run qr_seed_master_items"));
+		}
+		OutMessage = FText::Format(
+			NSLOCTEXT("QR", "RemnantPrinthead", "{0}\nRecovered a Remnant Printhead."), OutMessage);
+	}
 	return true;
 }
 

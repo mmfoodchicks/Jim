@@ -466,6 +466,15 @@ void AQRGameMode::ApplyLoadedDataToPlayer(AQRCharacter* Player)
 				{
 					if (M.MissionId == Pair.Key)
 					{
+						// v8: the saved target wins over the template's.
+						if (const FName* T = PendingLoadedData.DirectorMissionTargets.Find(Pair.Key))
+						{
+							if (!T->IsNone()) M.TargetId = *T;
+						}
+						if (const int32* Q = PendingLoadedData.DirectorMissionQuantities.Find(Pair.Key))
+						{
+							if (*Q > 0) M.TargetQuantity = *Q;
+						}
 						M.CurrentProgress = FMath::Clamp(Pair.Value, 0, M.TargetQuantity);
 						break;
 					}
@@ -508,8 +517,18 @@ void AQRGameMode::ApplyLoadedDataToPlayer(AQRCharacter* Player)
 		else if (!PendingLoadedData.bStarterWorkbenchSeeded)
 		{
 			// Saves from before v8 have the depot and plots but no Camp
-			// Workbench (crafting is station-gated since slice 6).
+			// Workbench (crafting is station-gated since slice 6) and none
+			// of the reference parts the first research needs.
 			SpawnStarterWorkbench();
+			const FVector Start = GetStartAnchor();
+			AQRDepotActor* Nearest = nullptr;
+			double BestD2 = TNumericLimits<double>::Max();
+			for (TActorIterator<AQRDepotActor> It(W); It; ++It)
+			{
+				const double D2 = FVector::DistSquared2D(It->GetActorLocation(), Start);
+				if (D2 < BestD2) { BestD2 = D2; Nearest = *It; }
+			}
+			StockStarterResearchKit(Nearest);
 		}
 
 		// Despawn any AQRNPCActor that's still in the level from the
@@ -1058,6 +1077,8 @@ bool AQRGameMode::BuildSaveData(FQRGameSaveData& Data)
 		for (const FQRActiveMission& M : MissionDirector->ActiveMissions)
 		{
 			Data.DirectorMissionProgress.Add(M.MissionId, M.CurrentProgress);
+			Data.DirectorMissionTargets.Add(M.MissionId, M.TargetId);
+			Data.DirectorMissionQuantities.Add(M.MissionId, M.TargetQuantity);
 		}
 	}
 
@@ -1922,6 +1943,7 @@ void AQRGameMode::SpawnColonyInfrastructure()
 					Depot->Storage->TryAddByDefinition(Food, 12, Rem);
 				}
 			}
+			StockStarterResearchKit(Depot);
 		}
 	}
 
@@ -1957,6 +1979,30 @@ void AQRGameMode::SpawnColonyInfrastructure()
 
 	UE_LOG(LogTemp, Log, TEXT("[QRGameMode] colony infrastructure: %d piece(s) at (%.0f, %.0f)"),
 		Placed, Center.X, Center.Y);
+}
+
+void AQRGameMode::StockStarterResearchKit(AQRDepotActor* Depot)
+{
+	if (!Depot || !Depot->Storage) return;
+	// The reference parts the first research projects need (Camp tools,
+	// T0 stations) plus the Fastener Set their supply cost asks for.
+	static const TPair<const TCHAR*, int32> Kit[] = {
+		{ TEXT("REF_SURVIVAL_MANUAL"), 1 },
+		{ TEXT("REF_TOOLMAKING_JIG"),  1 },
+		{ TEXT("CMP_FASTENER_SET"),    2 },
+	};
+	for (const TPair<const TCHAR*, int32>& K : Kit)
+	{
+		if (const UQRItemDefinition* Def = FQRSaveSnapshot::ResolveItemDefinition(FName(K.Key)))
+		{
+			int32 Rem = 0;
+			Depot->Storage->TryAddByDefinition(Def, K.Value, Rem);
+		}
+		else
+		{
+			UE_LOG(LogTemp, Warning, TEXT("[QRGameMode] starter kit item '%s' has no definition -- run qr_seed_master_items"), K.Key);
+		}
+	}
 }
 
 bool AQRGameMode::SpawnStarterWorkbench()

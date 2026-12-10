@@ -350,6 +350,10 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "UI")
 	TSubclassOf<class UQRCraftingWidget> CraftingWidgetClass;
 
+	// Opened instead of the crafting widget at a Research Bench (S6-8).
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "UI")
+	TSubclassOf<class UQRResearchWidget> ResearchWidgetClass;
+
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "UI")
 	TSubclassOf<class UQRDialogueWidget> DialogueWidgetClass;
 
@@ -513,6 +517,9 @@ private:
 	// the guards every F press at a bench stacked another widget copy.
 	UPROPERTY()
 	TObjectPtr<class UQRCraftingWidget> CraftingWidgetOpen = nullptr;
+
+	UPROPERTY()
+	TObjectPtr<class UQRResearchWidget> ResearchWidgetOpen = nullptr;
 
 	UPROPERTY()
 	TObjectPtr<class UQRDialogueWidget> DialogueWidgetOpen = nullptr;

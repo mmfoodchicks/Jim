@@ -124,6 +124,14 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Harvestable")
 	float RegrowthTimeHours = 24.0f;
 
+	// S6-8 passive research: each successful harvest teaches the colony a
+	// little. Plants feed Ecology; mineral nodes set Materials.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Harvestable|Research")
+	EQRResearchFamily HarvestResearchFamily = EQRResearchFamily::Ecology;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Harvestable|Research", meta = (ClampMin = "0"))
+	float ResearchPointsPerHarvest = 0.5f;
+
 	UPROPERTY(BlueprintReadOnly, Replicated, Category = "Harvestable")
 	float RegrowthTimeRemaining = 0.0f;
 

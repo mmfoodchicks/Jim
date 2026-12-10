@@ -14,6 +14,9 @@ class UQRDepotComponent;
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnCraftingProgress, FName, RecipeId, float, Progress01);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnCraftingCompleted, FName, RecipeId, const TArray<FName>&, OutputItemIds);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnCraftingFailed, FName, RecipeId, FText, Reason);
+// Items with nowhere to go (player away or full, bench storage full).
+// The owning bench spawns them on the ground.
+DECLARE_MULTICAST_DELEGATE_TwoParams(FQRCraftOverflow, FName /*ItemId*/, int32 /*Quantity*/);
 
 /**
  * Per-actor crafting runner. Drop on a workbench / forge / kiln (anything
@@ -87,6 +90,16 @@ public:
 		meta = (ClampMin = "0.1", ClampMax = "10"))
 	float CraftSpeedMultiplier = 1.0f;
 
+	// F6-7: the bound player inventory only feeds the bench (and receives
+	// its output) while its owner is this close. 0 = no limit.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Crafting", meta = (ClampMin = "0"))
+	float MaxBoundInventoryDistanceCm = 600.0f;
+
+	// S6-8: research points per finished craft, to the recipe's research
+	// family (scaled up to 3x for long crafts). 0 = none.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Crafting", meta = (ClampMin = "0"))
+	float ResearchPointsPerCraft = 2.0f;
+
 	// ── State ────────────────────────────────
 	UPROPERTY(BlueprintReadOnly, Replicated, Category = "Crafting")
 	TArray<FName> RecipeQueue;
@@ -115,6 +128,9 @@ public:
 
 	UPROPERTY(BlueprintAssignable, Category = "Crafting|Events")
 	FOnCraftingFailed OnFailed;
+
+	// Outputs and refunds that fit nowhere (F6-5). Not a UPROPERTY.
+	FQRCraftOverflow OnOverflow;
 
 	// ── API ──────────────────────────────────
 
@@ -163,6 +179,11 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Crafting")
 	int32 GetAvailableCount(FName ItemId) const { return CountAvailable(ItemId); }
 
+	// Take a list of items from the bench's pool (player pocket in reach,
+	// bench storage, station depots) all-or-nothing; reusable entries are
+	// only checked. Used by the Research Bench to pay a project's supply.
+	bool TryConsumeItems(const TArray<FQRRecipeIngredient>& Items, FText& OutReason);
+
 	// 0..1 progress for UI bars. Returns 0 when nothing is crafting.
 	UFUNCTION(BlueprintPure, Category = "Crafting")
 	float GetCurrentProgress01() const;
@@ -183,6 +204,15 @@ private:
 	// where haulers deliver) — distinct from the bound InputInventory
 	// (the interacting player's pocket).
 	UQRInventoryComponent* GetOwnerInventory() const;
+
+	// InputInventory / OutputInventory while their owner is within
+	// MaxBoundInventoryDistanceCm of the bench, else nullptr.
+	UQRInventoryComponent* GetReachableInput() const;
+	UQRInventoryComponent* GetReachableOutput() const;
+
+	void EmitOverflow(FName ItemId, int32 Quantity);
+	bool ConsumeList(const TArray<FQRRecipeIngredient>& Ingredients, FText& OutReason);
+	void AwardCraftResearch(const FQRRecipeTableRow& Recipe);
 
 	// Look up a UQRItemDefinition by id. Returns nullptr if missing.
 	UQRItemDefinition* FindItemDefinition(FName ItemId) const;

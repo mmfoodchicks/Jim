@@ -377,6 +377,10 @@ private:
 	// a pre-v8 save. Skips when a Camp Workbench is already near the start.
 	bool SpawnStarterWorkbench();
 
+	// Slice 6: REF_SURVIVAL_MANUAL, REF_TOOLMAKING_JIG and 2 Fastener Sets
+	// into the colony depot (new colonies, and once for a pre-v8 save).
+	void StockStarterResearchKit(class AQRDepotActor* Depot);
+
 	// After an older (pre-v6) village gets its infrastructure on load:
 	// colonists re-resolve their work posts so farmers walk to the plots.
 	void RefreshColonistWorkPosts();

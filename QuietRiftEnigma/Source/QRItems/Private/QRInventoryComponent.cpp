@@ -151,6 +151,10 @@ EQRInventoryResult UQRInventoryComponent::TryAddItem(UQRItemInstance* Item, int3
 
 	// Any quantity that couldn't fit (slots full or capacity hit mid-loop)
 	OutRemainder = Item->Quantity - MaxFit + Remaining;
+	if (MaxFit - Remaining > 0)
+	{
+		OnItemQuantityAdded.Broadcast(Item->Definition->ItemId, MaxFit - Remaining);
+	}
 	OnInventoryChanged.Broadcast();
 	return OutRemainder == 0 ? EQRInventoryResult::Success : EQRInventoryResult::Full;
 }
@@ -195,6 +199,7 @@ UQRItemInstance* UQRInventoryComponent::ForceAddByDefinition(const UQRItemDefini
 	// the grid is full.
 	(void)TryAutoPlaceItem(Inst);
 	OnItemAdded.Broadcast(Inst, SlotIdx);
+	OnItemQuantityAdded.Broadcast(Def->ItemId, Quantity);
 	OnInventoryChanged.Broadcast();
 	return Inst;
 }

@@ -270,6 +270,10 @@ private:
 	UFUNCTION()
 	void HandleItemAdded(class UQRItemInstance* Item, int32 SlotIndex);
 
+	// F6-8: bound to UQRInventoryComponent::OnItemQuantityAdded.
+	UFUNCTION()
+	void HandleItemQuantityAdded(FName ItemId, int32 Qty);
+
 	UFUNCTION()
 	void HandleCodexUpdated(FName EntryId, EQRCodexDiscoveryState NewState);
 

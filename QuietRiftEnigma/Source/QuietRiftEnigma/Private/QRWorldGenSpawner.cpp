@@ -133,8 +133,13 @@ void AQRWorldGenSpawner::PopulateDefaultCrashTemplates()
 		return E;
 	};
 
-	// Ids must be real UQRItemDefinition ids or the entry is silently
-	// dropped. Ammo is AMO_PISTOL / AMO_RIFLE (what DT_ArmoryWeapons
+	// Slice 6 (S6-9): every wreck type also carries the reference parts
+	// and bootstrap salvage the research tree needs (REF_ parts per the
+	// item sheet's "where to find"; the two hero crashes near the start
+	// guarantee the T0 ones). qr_import_datatables' validator assumes
+	// these are findable -- keep the two lists in step.
+	// Ids must be real UQRItemDefinition ids or the entry is dropped
+	// with a warning. Ammo is AMO_PISTOL / AMO_RIFLE (what DT_ArmoryWeapons
 	// fires); RAW_METAL_SCRAP and MED_PAINKILLERS are defined by
 	// qr_seed_drop_items.py.
 
@@ -149,6 +154,11 @@ void AQRWorldGenSpawner::PopulateDefaultCrashTemplates()
 		T.Entries.Add(MakeEntry(TEXT("AMO_PISTOL"),           20, 60, 0.95f));
 		T.Entries.Add(MakeEntry(TEXT("AMO_RIFLE"),            10, 40, 0.85f));
 		T.Entries.Add(MakeEntry(TEXT("TOL_CLEANING_KIT"),     1, 2, 0.70f));
+		T.Entries.Add(MakeEntry(TEXT("REF_RECEIVER_ALIGNMENT_JIG"), 1, 1, 0.85f));
+		T.Entries.Add(MakeEntry(TEXT("REF_PRIMER_DIE_SET"), 1, 1, 0.60f));
+		T.Entries.Add(MakeEntry(TEXT("CMP_RECEIVER_FRAME"), 1, 2, 0.80f));
+		T.Entries.Add(MakeEntry(TEXT("CMP_BARREL_BLANK"),   1, 2, 0.80f));
+		T.Entries.Add(MakeEntry(TEXT("CMP_TRIGGER_GROUP"),  1, 2, 0.80f));
 		CrashLootTemplates.Add(TEXT("ArmoryWreck"), T);
 	}
 
@@ -161,6 +171,10 @@ void AQRWorldGenSpawner::PopulateDefaultCrashTemplates()
 		T.Entries.Add(MakeEntry(TEXT("MED_BLOOD_BAG"),        1, 2, 0.40f));
 		T.Entries.Add(MakeEntry(TEXT("MED_SUTURE_KIT"),       1, 3, 0.55f));
 		T.Entries.Add(MakeEntry(TEXT("TOL_SCALPEL"),          1, 1, 0.45f));
+		T.Entries.Add(MakeEntry(TEXT("REF_REACTOR_GLASS_SET"), 1, 1, 0.85f));
+		T.Entries.Add(MakeEntry(TEXT("REF_POLYMER_EXTRUDER_NOZZLE"), 1, 1, 0.60f));
+		T.Entries.Add(MakeEntry(TEXT("CMP_SEALANT_TUBE"),   1, 3, 0.85f));
+		T.Entries.Add(MakeEntry(TEXT("MAT_CERAMIC_CRUCIBLE"), 1, 1, 0.60f));
 		CrashLootTemplates.Add(TEXT("MedBayWreck"), T);
 	}
 
@@ -173,6 +187,11 @@ void AQRWorldGenSpawner::PopulateDefaultCrashTemplates()
 		T.Entries.Add(MakeEntry(TEXT("RAW_SALT"),             1, 3, 0.55f));
 		T.Entries.Add(MakeEntry(TEXT("RAW_GRAIN"),            2, 6, 0.55f));
 		T.Entries.Add(MakeEntry(TEXT("TOL_COOKWARE"),         1, 2, 0.45f));
+		T.Entries.Add(MakeEntry(TEXT("REF_GALLEY_BURNER_HEAD"), 1, 1, 0.90f));
+		T.Entries.Add(MakeEntry(TEXT("MAT_CERAMIC_TILE"),   2, 4, 0.85f));
+		T.Entries.Add(MakeEntry(TEXT("MAT_CHARCOAL_CHUNK"), 2, 6, 0.90f));
+		T.Entries.Add(MakeEntry(TEXT("MAT_CERAMIC_CRUCIBLE"), 1, 1, 0.50f));
+		T.Entries.Add(MakeEntry(TEXT("CMP_SEALANT_TUBE"),   1, 2, 0.50f));
 		CrashLootTemplates.Add(TEXT("GalleyWreck"), T);
 	}
 
@@ -186,6 +205,13 @@ void AQRWorldGenSpawner::PopulateDefaultCrashTemplates()
 		T.Entries.Add(MakeEntry(TEXT("RAW_WIRE"),             3, 10, 0.85f));
 		T.Entries.Add(MakeEntry(TEXT("RAW_DUCT_TAPE"),        1, 4, 0.55f));
 		T.Entries.Add(MakeEntry(TEXT("RAW_GLUE"),             1, 3, 0.45f));
+		T.Entries.Add(MakeEntry(TEXT("REF_TOOLMAKING_JIG"), 1, 1, 0.70f));
+		T.Entries.Add(MakeEntry(TEXT("REF_FORGE_DIE_SET"),  1, 1, 0.60f));
+		T.Entries.Add(MakeEntry(TEXT("REF_GRINDING_WHEEL_CORE"), 1, 1, 0.50f));
+		T.Entries.Add(MakeEntry(TEXT("REF_KILN_THERMOCOUPLE"), 1, 1, 0.50f));
+		T.Entries.Add(MakeEntry(TEXT("CMP_FASTENER_SET"),   2, 6, 0.90f));
+		T.Entries.Add(MakeEntry(TEXT("CMP_PLATE_PANEL"),    1, 3, 0.80f));
+		T.Entries.Add(MakeEntry(TEXT("CMP_TERMINAL_BLOCK"), 1, 3, 0.70f));
 		CrashLootTemplates.Add(TEXT("EngineeringWreck"), T);
 	}
 
@@ -197,6 +223,8 @@ void AQRWorldGenSpawner::PopulateDefaultCrashTemplates()
 		T.Entries.Add(MakeEntry(TEXT("REM_ART_DATA_SHARD"),   1, 2, 0.25f));
 		T.Entries.Add(MakeEntry(TEXT("RAW_BATTERY"),          1, 4, 0.65f));
 		T.Entries.Add(MakeEntry(TEXT("RAW_ANTENNA_PARTS"),    1, 3, 0.55f));
+		T.Entries.Add(MakeEntry(TEXT("REF_OPTICS_CALIBRATION_PRISM"), 1, 1, 0.60f));
+		T.Entries.Add(MakeEntry(TEXT("REF_ELECTRONICS_DIAGNOSTIC_TESTER"), 1, 1, 0.60f));
 		CrashLootTemplates.Add(TEXT("AvionicsWreck"), T);
 	}
 
@@ -209,6 +237,8 @@ void AQRWorldGenSpawner::PopulateDefaultCrashTemplates()
 		T.Entries.Add(MakeEntry(TEXT("FOD_RATION_BAR"),       1, 4, 0.55f));
 		T.Entries.Add(MakeEntry(TEXT("RAW_FABRIC"),           2, 6, 0.75f));
 		T.Entries.Add(MakeEntry(TEXT("TOL_LIGHTER"),          1, 1, 0.45f));
+		T.Entries.Add(MakeEntry(TEXT("REF_SAWBLADE_PATTERN"), 1, 1, 0.60f));
+		T.Entries.Add(MakeEntry(TEXT("REF_SURVIVAL_MANUAL"), 1, 1, 0.40f));
 		CrashLootTemplates.Add(TEXT("LuggageWreck"), T);
 	}
 
@@ -220,6 +250,8 @@ void AQRWorldGenSpawner::PopulateDefaultCrashTemplates()
 		T.Entries.Add(MakeEntry(TEXT("RAW_CAPACITOR"),        2, 6, 0.85f));
 		T.Entries.Add(MakeEntry(TEXT("REM_ART_POWER_CELL"),   1, 1, 0.15f));
 		T.Entries.Add(MakeEntry(TEXT("RAW_METAL_INGOT"),      2, 5, 0.65f));
+		T.Entries.Add(MakeEntry(TEXT("REF_INVERTER_MODULE"), 1, 1, 0.85f));
+		T.Entries.Add(MakeEntry(TEXT("REF_THERMAL_COUPLER"), 1, 1, 0.60f));
 		CrashLootTemplates.Add(TEXT("PowerModuleWreck"), T);
 	}
 
@@ -240,6 +272,10 @@ void AQRWorldGenSpawner::PopulateDefaultCrashTemplates()
 		// tool design) and this hero crash is its guaranteed source --
 		// the command bridge is where the crew keys would be.
 		T.Entries.Add(MakeEntry(TEXT("TOL_MED_KEY"),           1, 1, 1.0f));
+		T.Entries.Add(MakeEntry(TEXT("REF_SURVIVAL_MANUAL"), 1, 1, 1.00f));
+		T.Entries.Add(MakeEntry(TEXT("REF_GALLEY_BURNER_HEAD"), 1, 1, 1.00f));
+		T.Entries.Add(MakeEntry(TEXT("REF_OPTICS_CALIBRATION_PRISM"), 1, 1, 0.85f));
+		T.Entries.Add(MakeEntry(TEXT("REF_ELECTRONICS_DIAGNOSTIC_TESTER"), 1, 1, 0.85f));
 		CrashLootTemplates.Add(TEXT("MajorCrash_CommandBridge"), T);
 	}
 	{
@@ -251,6 +287,16 @@ void AQRWorldGenSpawner::PopulateDefaultCrashTemplates()
 		T.Entries.Add(MakeEntry(TEXT("TOL_WRENCH"),           2, 3, 0.95f));
 		T.Entries.Add(MakeEntry(TEXT("TOL_POWER_COUPLER"),    1, 1, 0.65f));
 		T.Entries.Add(MakeEntry(TEXT("REM_ART_POWER_CELL"),   1, 2, 0.45f));
+		T.Entries.Add(MakeEntry(TEXT("REF_TOOLMAKING_JIG"), 1, 1, 1.00f));
+		T.Entries.Add(MakeEntry(TEXT("REF_FORGE_DIE_SET"),  1, 1, 1.00f));
+		T.Entries.Add(MakeEntry(TEXT("REF_SAWBLADE_PATTERN"), 1, 1, 0.90f));
+		T.Entries.Add(MakeEntry(TEXT("REF_GRINDING_WHEEL_CORE"), 1, 1, 0.90f));
+		T.Entries.Add(MakeEntry(TEXT("REF_KILN_THERMOCOUPLE"), 1, 1, 0.90f));
+		T.Entries.Add(MakeEntry(TEXT("REF_MACHINE_BENCH_GUIDE_RAIL"), 1, 1, 0.85f));
+		T.Entries.Add(MakeEntry(TEXT("REF_INVERTER_MODULE"), 1, 1, 0.85f));
+		T.Entries.Add(MakeEntry(TEXT("CMP_FASTENER_SET"),   4, 8, 1.00f));
+		T.Entries.Add(MakeEntry(TEXT("CMP_PLATE_PANEL"),    2, 4, 0.95f));
+		T.Entries.Add(MakeEntry(TEXT("CMP_TERMINAL_BLOCK"), 2, 4, 0.85f));
 		CrashLootTemplates.Add(TEXT("MajorCrash_EngineeringCore"), T);
 	}
 
