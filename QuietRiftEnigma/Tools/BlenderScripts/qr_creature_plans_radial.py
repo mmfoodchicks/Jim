@@ -485,6 +485,30 @@ def _skin_relief(sid, tiles_per_m):
             n.inputs["Scale"].default_value = (tiles_per_m,) * 3
 
 
+def _stone_skin(sid, K, scan="Rock030", tiles_per_m=2.2):
+    """FEATURE_HOOK helper: swap the scanned relief under Skin_<sid> from
+    hide to weathered stone (same colour logic, keeps the palette), so a
+    rock-mimic's exposed body takes the grain of the stones around it."""
+    m = bpy.data.materials.get(f"Skin_{sid}")
+    if m is None:
+        return
+    maps = K.P.ambientcg(scan)
+    for n in m.node_tree.nodes:
+        if n.type == 'TEX_IMAGE' and n.image is not None:
+            fp = n.image.filepath.lower()
+            if "_color" in fp and "diff" in maps:
+                n.image = K.P._img(maps["diff"], False)
+            elif "_roughness" in fp and "rough" in maps:
+                n.image = K.P._img(maps["rough"], True)
+            elif "_normalgl" in fp and "nor_gl" in maps:
+                n.image = K.P._img(maps["nor_gl"], True)
+        elif n.type == 'MAPPING':
+            n.inputs["Scale"].default_value = (tiles_per_m,) * 3
+        elif n.type == 'MATH' and n.operation == 'MULTIPLY_ADD' and n.use_clamp and \
+                abs(n.inputs[2].default_value - 0.45) < 1e-6 and "diff" in maps:
+            n.inputs[1].default_value = 0.55 / max(K._scan_mean_max(maps["diff"]), 0.02)
+
+
 # ════════════════════════════════════════════════════════════════════
 #  ANI_PEBBLE_SKITTER
 # ════════════════════════════════════════════════════════════════════
@@ -616,11 +640,13 @@ def anim_skitter(arm, info, p, K):
         A.key("pelvis", fr, q=Qp, dw=tp)
         c = _ease((fr - 8) / 22.0)
         tw = 0.08 * math.sin((fr - 26) * 1.3) * (1 - _ease((fr - 26) / 15.0)) if fr >= 26 else 0.0
+        # on its back the legs draw up and curl in over the belly (femur
+        # ~45 deg up, tibia folding inward, tarsus hooked in)
         for lg in legs:
             tt = Z.cross(lg["u"]).normalized()
-            A.key(lg["names"][0], fr, q=_qa(tt, (0.55 + tw) * c))
-            A.key(lg["names"][1], fr, q=_qa(tt, 1.25 * c))
-            A.key(lg["names"][2], fr, q=_qa(tt, 0.7 * c))
+            A.key(lg["names"][0], fr, q=_qa(tt, (1.0 + tw) * c))
+            A.key(lg["names"][1], fr, q=_qa(tt, 0.15 * c))
+            A.key(lg["names"][2], fr, q=_qa(tt, 0.9 * c))
 
 
 # ════════════════════════════════════════════════════════════════════
@@ -1087,7 +1113,7 @@ def plan_trench_diggers(sid, p, f, mats, K):
     p, f = _resolved(sid, p, f, K)
     s, sw, sh = p["L"] / 2.6, p["W"] / 0.9, p["H"] / 1.0
     big = "big_collar" in f
-    B = body(K, 0.022 * s)
+    B = body(K, 0.022 * s, max_tris=13000)     # the carapace bands cover the back
     segx = [0.56, 0.28, 0.0, -0.28, -0.55, -0.81, -1.05]
     segr = [0.37, 0.39, 0.4, 0.39, 0.36, 0.31, 0.24]
 
@@ -1172,7 +1198,8 @@ def plan_trench_diggers(sid, p, f, mats, K):
             d = (rad * outw + tg * (1 - outw * 0.6)).normalized()
             base = C + rad * cr * 0.98
             ln = tl * (0.85 + 0.3 * rnd.random())
-            for o in _tooth(K, base, d, ln, ln * 0.13, tooth, cap, bend=tg.cross(rad) * (1 if ci % 2 else -1)):
+            for o in _tooth(K, base, d, ln, ln * 0.13, tooth, cap, bend=tg.cross(rad) * (1 if ci % 2 else -1),
+                            seg=6):
                 B.part(o, name)
         collars.append(name)
     # toothed ring-mouth at the snout tip
@@ -1439,12 +1466,12 @@ def plan_needle_maw(sid, p, f, mats, K):
                       (0.15, 0.64, 0.12), (0.26, 0.49, 0.11), (0.36, 0.33, 0.09), (0.44, 0.2, 0.07)):
         B.ellipsoid((0, 0, z * s), (R_ * s, R_ * s * 0.94, hz * s))
     prof = [(0.0, 0.8), (0.1, 0.71), (0.2, 0.57), (0.3, 0.42), (0.4, 0.27), (0.47, 0.17), (0.52, 0.05)]
-    for k in range(10):                 # weathered, asymmetric knobs
-        a = 2 * math.pi * k / 10 + rnd.uniform(-0.25, 0.25)
-        z = rnd.uniform(0.04, 0.3)
-        r = _interp(prof, z) * 0.82
-        sz = rnd.uniform(0.09, 0.17)
-        B.ellipsoid((math.cos(a) * r * s, math.sin(a) * r * s, z * s), (sz * s, sz * 0.8 * s, sz * 0.6 * s))
+    for k in range(18):                 # weathered, asymmetric knobs
+        a = 2 * math.pi * k / 18 + rnd.uniform(-0.2, 0.2)
+        z = rnd.uniform(0.03, 0.34)
+        r = _interp(prof, z) * 0.9
+        sz = rnd.uniform(0.08, 0.18)
+        B.ellipsoid((math.cos(a) * r * s, math.sin(a) * r * s, z * s), (sz * s, sz * 0.8 * s, sz * 0.5 * s))
     B.bone("pelvis", (0, 0, -0.6 * s), (0, 0, 0.02 * s), "root", 0.7 * s)
     B.bone("spine_01", (0, 0, 0.02 * s), (0, 0, 0.2 * s), "pelvis", 0.82 * s, 0.6 * s)
     B.bone("spine_02", (0, 0, 0.2 * s), (0, 0, 0.38 * s), "spine_01", 0.6 * s, 0.38 * s)
@@ -1457,13 +1484,33 @@ def plan_needle_maw(sid, p, f, mats, K):
         r = rnd.uniform(0.72, 0.9) * s
         sz = rnd.uniform(0.07, 0.14) * s
         B.part(_lump_sphere(K, (math.cos(a) * r, math.sin(a) * r, sz * 0.15), (sz, sz * 0.85, sz * 0.62), rock,
-                            seed=k + 11, amp=0.16, seg=16, rings=9, flat_bottom=0.5, name="stone"), "pelvis")
+                            seed=k + 11, amp=0.16, seg=12, rings=8, flat_bottom=0.5, name="stone"), "pelvis")
     for k in range(12):
         a = 2 * math.pi * k / 12 + 0.13
         r = rnd.uniform(0.74, 0.86) * s
         sz = rnd.uniform(0.1, 0.16) * s
         B.part(_lump_sphere(K, (math.cos(a) * r, math.sin(a) * r, -0.01 * s), (sz * 1.3, sz, sz * 0.32), mud,
                             seed=k + 31, amp=0.25, seg=14, rings=7, flat_bottom=0.7, name="dirt"), "pelvis")
+    # grit and pebbles cemented into the flanks (decorator camouflage)
+    for k in range(26):
+        a = rnd.uniform(-math.pi, math.pi)
+        z = rnd.uniform(0.04, 0.36)
+        r = _interp(prof, z) * 1.04
+        sz = rnd.uniform(0.02, 0.065) * s
+        B.part(_lump_sphere(K, (math.cos(a) * r * s, math.sin(a) * r * s, z * s), (sz, sz * 0.8, sz * 0.55), rock,
+                            seed=k + 70, amp=0.2, seg=10, rings=6, name="grit"), "spine_01" if z < 0.2 else "spine_02")
+    for k in range(8):                  # dried dirt caked on the flanks
+        a = 2 * math.pi * k / 8 + rnd.uniform(-0.3, 0.3)
+        z = rnd.uniform(0.05, 0.22)
+        r = _interp(prof, z) * 1.0
+        sl = math.atan2(0.14, 0.1)
+        nn = Vector((math.cos(a) * math.sin(sl), math.sin(a) * math.sin(sl), math.cos(sl)))
+        sz = rnd.uniform(0.12, 0.2) * s
+        o = _lump_sphere(K, (0, 0, 0), (sz, sz * 0.7, sz * 0.12), mud, seed=k + 90, amp=0.45, freq=2.2, seg=14,
+                         rings=7, flat_bottom=0.9, name="dirtcake")
+        o.data.transform(Z.rotation_difference(nn).to_matrix().to_4x4())
+        o.data.transform(Matrix.Translation((math.cos(a) * r * s, math.sin(a) * r * s, z * s)))
+        B.part(o, "spine_01")
     # slit mouth: two lips on hinge bones (siblings of the head, so the
     # head end of the skin never blends onto them) over a wet red slit
     zl = 0.468 * s
@@ -1475,20 +1522,22 @@ def plan_needle_maw(sid, p, f, mats, K):
                  name="slit"), "spine_02")
     # needle plates: n large + n small, folded down the cone at rest
     n = int(f.get("needle_ring", 9)) if f.get("needle_ring", 9) is not True else 9
-    plate = mats["crystal"]          # DESIGN: opal (0.84, 0.8, 0.7)
+    # dust-dulled bone-opal (opaque, S1 satin): stone-like at rest, the
+    # opal laminae and milky edges show when they flare
+    plate = _bone_mat(K, sid, (0.62, 0.58, 0.5), coat=(0.25, 0.3), rough=0.62)
     needles = []
-    beta = math.radians(33)
     for k in range(2 * n):
         big = k % 2 == 0
-        a = 2 * math.pi * k / (2 * n) + rnd.uniform(-0.04, 0.04)
+        a = 2 * math.pi * k / (2 * n) + rnd.uniform(-0.08, 0.08)
+        beta = math.radians(33 + rnd.uniform(-4, 4))
         rh_ = (0.19 if big else 0.215) * s
         rad = Vector((math.cos(a), math.sin(a), 0))
         H_ = rad * rh_ + Z * (0.47 * s if big else 0.455 * s)
         d = rad * math.cos(beta) - Z * math.sin(beta)
         nrm = rad * math.sin(beta) + Z * math.cos(beta)
-        ln = (0.4 if big else 0.26) * s * rnd.uniform(0.9, 1.08)
-        bl = _blade(K, ln, (0.075 if big else 0.052) * s, 0.012 * s, plate, curl=-0.04, name="needle")
-        _frame(bl, H_ + nrm * 0.018 * s, d, nrm)
+        ln = (0.46 if big else 0.3) * s * rnd.uniform(0.85, 1.1)
+        bl = _blade(K, ln, (0.062 if big else 0.046) * s, 0.012 * s, plate, curl=-0.04, name="needle")
+        _frame(bl, H_ + nrm * 0.012 * s, d, nrm)
         nm = f"needle_{k:02d}"
         B.bone(nm, H_, H_ + d * ln * 0.5, "spine_02", 0.0)
         B.part(bl, nm)
@@ -1606,11 +1655,16 @@ def plan_shellmaw(sid, p, f, mats, K):
         so.offset = -1.0
         P.apply_all(o)
         P.shade_smooth_auto(o, 40)
-        P.assign(o, mats["shell"])          # DESIGN: black silicified shell
+        P.assign(o, shell_m)
         return o
 
     def wrap(ph):
         return (ph + math.pi) % (2 * math.pi) - math.pi
+
+    # black silicified shell, weathered matte: scanned rock relief dyed to
+    # the DESIGN shell black, a thin worn silica sheen
+    shell_m = _rock_mat(K, "Shell" + sid, (0.075, 0.07, 0.064), scale=1.1)
+    K.R.glaze(shell_m, (0.2, 0.32))
 
     shell = grid(rhos, phis, lambda rc, pc: not (abs(wrap(pc)) < PH0 and rc > RH0), True, "shell")
     lid_r = [RH0 + 0.012 + (1.0 - RH0 - 0.012) * i / 9 for i in range(10)]
@@ -1619,7 +1673,7 @@ def plan_shellmaw(sid, p, f, mats, K):
     bz = 0.3 * s
     B = body(K, 0.06 * s, max_tris=5000)       # hidden under the shell
     B.ellipsoid((0, 0, 0.26 * s), (Rx * 0.86, Ry * 0.86, 0.24 * s))
-    B.ellipsoid((Rx * 0.55, 0, 0.24 * s), (Rx * 0.38, Ry * 0.5, 0.2 * s))
+    B.ellipsoid((Rx * 0.42, 0, 0.22 * s), (Rx * 0.3, Ry * 0.46, 0.17 * s))
     B.bone("pelvis", (-Rx * 0.55, 0, bz), (Rx * 0.2, 0, bz), "root", 1.35 * s)
     B.bone("head", (Rx * 0.2, 0, bz), (Rx * 0.85, 0, bz), "pelvis", 0.95 * s, 0.6 * s)
     hp = shell_pt(RH0, 0.0)
@@ -1629,30 +1683,30 @@ def plan_shellmaw(sid, p, f, mats, K):
     B.part(lid, "jaw")
     # the maw under the trapdoor: wide fleshy rim, red throat, bone pegs
     flesh = K.R.wet_interior("MawFlesh_" + sid, (0.5, 0.38, 0.3))
-    mc = Vector((Rx * 0.68, 0, 0.34 * s))
+    mc = Vector((Rx * 0.56, 0, 0.3 * s))
     mn = Vector((0.55, 0, 0.84)).normalized()
     rim = P.torus("maw_rim", (0, 0, 0), 1.0, 0.11, 'Z', 40, 10)
-    rim.data.transform(Matrix.Diagonal((0.36 * s, Ry * 0.42, 0.55 * s, 1.0)))
+    rim.data.transform(Matrix.Diagonal((0.3 * s, Ry * 0.36, 0.5 * s, 1.0)))
     rim.data.transform(Z.rotation_difference(mn).to_matrix().to_4x4())
     rim.data.transform(Matrix.Translation(mc))
     P.shade_smooth_auto(rim, 60)
     P.assign(rim, flesh)
     B.part(rim, "head")
-    thr = _ball(K, (0, 0, 0), (0.34 * s, Ry * 0.4, 0.06 * s), mats["interior"], seg=24, rings=10, name="throat")
+    thr = _ball(K, (0, 0, 0), (0.29 * s, Ry * 0.34, 0.06 * s), mats["interior"], seg=24, rings=10, name="throat")
     thr.data.transform(Z.rotation_difference(mn).to_matrix().to_4x4())
     thr.data.transform(Matrix.Translation(mc - mn * 0.03 * s))
     B.part(thr, "head")
     side = mn.cross(Y).normalized()
     for k in range(16):
         a = 2 * math.pi * k / 16
-        rv = (side * math.cos(a) * 0.36 * s + Y * math.sin(a) * Ry * 0.42)
+        rv = (side * math.cos(a) * 0.3 * s + Y * math.sin(a) * Ry * 0.36)
         base = mc + rv * 0.98 + mn * 0.02 * s
         d = (-rv.normalized() * 0.55 + mn * 0.8).normalized()
         B.part(K.shard(base, d, 0.07 * s * rnd.uniform(0.8, 1.2), 0.018 * s, mats["ivory"], sides=6, flat=0.8),
                "head")
     # encrustation: dried mud crusts and botryoidal opal sinter
     mud = _mud_mat(K, sid, (0.3, 0.24, 0.17))
-    sinter = _sinter_mat(K, sid, (0.8, 0.76, 0.66))
+    sinter = _sinter_mat(K, sid, (0.74, 0.7, 0.62))
     nenc = int(f.get("encrust", 14)) if f.get("encrust", 14) is not True else 14
     for k in range(nenc):
         rho = rnd.uniform(0.15, 0.92)
@@ -1665,11 +1719,11 @@ def plan_shellmaw(sid, p, f, mats, K):
             continue                     # keep the trapdoor seam free
         if k % 2 == 0:
             sz = rnd.uniform(0.18, 0.34) * s
-            o = _lump_sphere(K, (0, 0, 0), (sz, sz * 0.75, sz * 0.16), mud, seed=k + 5, amp=0.3, seg=18, rings=8,
-                             flat_bottom=0.8, name="mudcrust")
+            o = _lump_sphere(K, (0, 0, 0), (sz, sz * 0.75, sz * 0.09), mud, seed=k + 5, amp=0.45, freq=2.2, seg=18,
+                             rings=8, flat_bottom=0.9, name="mudcrust")
             o.data.transform(Matrix.Rotation(rnd.uniform(0, 6.28), 4, 'Z'))
             o.data.transform(Z.rotation_difference(nn).to_matrix().to_4x4())
-            o.data.transform(Matrix.Translation(c + nn * 0.02 * s))
+            o.data.transform(Matrix.Translation(c + nn * 0.004 * s))
             B.part(o, bone_)
         else:
             for j in range(rnd.randint(4, 7)):
@@ -1753,9 +1807,12 @@ def plan_crackrunner(sid, p, f, mats, K):
     # (accessory) leg bones of the end segments
     B.bone("snout", (joints[-1], 0, z0), (joints[-1] + 0.012 * s, 0, z0), front[-1], 0.03 * s)
     B.bone("tail_tip", (joints[0], 0, z0), (joints[0] - 0.01 * s, 0, z0), back[-1], 0.024 * s)
-    plate = mats["chitin"]          # DESIGN: black opal chitin, goethite-rusted rims
+    # black silicified tergites (matte opal-chitin); the goethite is laid
+    # down only as a rim strip on each trailing edge + the edge spines
+    plate = K.R.opal("Tergite_" + sid, (0.07, 0.065, 0.065), rough=0.5, coat=(0.3, 0.25), edge=0.06,
+                     milk=(0.2, 0.19, 0.19), laminae=0.004, sparkle_m=0.002)
     spine = mats["crystal"]         # DESIGN: goethite
-    legm = mats["chitin"]
+    legm = plate
     legs = []
     for k in range(nseg):
         bn = span_of(xc[k])
@@ -1763,25 +1820,29 @@ def plan_crackrunner(sid, p, f, mats, K):
         pl = _arc_plate(K, xc[k] + seg * 0.56, xc[k] - seg * 0.5, lambda xx, rr=rr: rr, -1.72, 1.72, 0.0024 * s,
                         plate, nu=4, nv=12, zc=z0, taper=0.12, name="tergite")
         B.part(pl, bn)
+        xb = xc[k] - seg * 0.5
+        rim = [Vector((xb, math.sin(a) * (rr + 0.0014 * s), z0 + math.cos(a) * (rr + 0.0014 * s)))
+               for a in [-1.5 + 3.0 * i / 14 for i in range(15)]]
+        B.part(_path(K, rim, [0.0017 * s] * len(rim), spine, seg=6, name="rim"), bn)
         for sd in (1, -1):
             a = sd * 1.66
             base = Vector((xc[k], math.sin(a) * rr, z0 + math.cos(a) * rr))
-            d = Vector((-0.25, sd * 1.0, 0.35)).normalized()
-            B.part(K.shard(base, d, 0.02 * s * (0.8 if k in (0, nseg - 1) else 1.0), 0.0032 * s, spine, sides=5,
+            d = Vector((-0.3, sd * 1.0, 0.18)).normalized()
+            B.part(K.shard(base, d, 0.027 * s * (0.75 if k in (0, nseg - 1) else 1.0), 0.0036 * s, spine, sides=5,
                            flat=0.6), bn)
             a2 = sd * 0.5
             base2 = Vector((xc[k] - seg * 0.1, math.sin(a2) * rr, z0 + math.cos(a2) * rr))
             d2 = Vector((-0.3, math.sin(a2), math.cos(a2))).normalized()
-            B.part(K.shard(base2, d2, 0.011 * s, 0.0024 * s, spine, sides=5, flat=0.7), bn)
+            B.part(K.shard(base2, d2, 0.013 * s, 0.0028 * s, spine, sides=5, flat=0.7), bn)
         # leg pair (the two legs of a segment step together, as in millipedes)
         ln = f"legs_{k:02d}"
         hb = Vector((xc[k], 0, z0 - rb[k] * 0.55))
         B.bone(ln, hb, hb - Z * 0.008 * s, bn, 0.0)
         for sd in (1, -1):
-            pts = [Vector((xc[k], sd * rb[k] * 0.5, z0 - rb[k] * 0.55)),
-                   Vector((xc[k] + 0.002 * s, sd * (rb[k] * rw + 0.008 * s), z0 - 0.004 * s)),
-                   Vector((xc[k] + 0.004 * s, sd * (rb[k] * rw + 0.013 * s), 0.0012 * s))]
-            B.part(_path(K, pts, [0.0022 * s, 0.0017 * s, 0.0009 * s], legm, seg=6, name="leg"), ln)
+            pts = [Vector((xc[k], sd * rb[k] * 0.45, z0 - rb[k] * 0.7)),
+                   Vector((xc[k] + 0.003 * s, sd * (rb[k] * rw * 0.95 + 0.004 * s), z0 - rb[k] * 0.42)),
+                   Vector((xc[k] + 0.005 * s, sd * (rb[k] * rw * 0.8 + 0.006 * s), 0.0012 * s))]
+            B.part(_path(K, pts, [0.0025 * s, 0.0019 * s, 0.001 * s], legm, seg=6, name="leg"), ln)
         legs.append(dict(name=ln, k=k))
     # flat sensor plate face + paired short palps
     hx = xc[0] + seg * 0.78
@@ -1794,7 +1855,7 @@ def plan_crackrunner(sid, p, f, mats, K):
                Vector((hx + 0.016 * s, sd * 0.02 * s, z0 - 0.02 * s))]
         B.part(_path(K, pts, [0.0026 * s, 0.002 * s, 0.0012 * s], mats["skin"], seg=6, name="palp"), front[-1])
     inr = seg / (2 * math.tan(math.pi / nseg))
-    reach = max(rb) * max(rw, rh) * 1.07 + 0.0024 * s + 0.011 * s * 0.85
+    reach = max(rb) * max(rw, rh) * 1.07 + 0.0024 * s + 0.013 * s * 0.85
     info = dict(body_z=z0, rz=max(rb) * rh, ry=max(rb) * rw, legs=[], legpairs=legs, front=front, back=back,
                 seg=seg, inr=inr, reach=reach, z0=z0, hp=Vector((joints[5], 0, z0)),
                 pmid=Vector(((joints[5] + joints[6]) / 2, 0, z0)), s=s, animate=anim_crackrunner)
@@ -1877,7 +1938,8 @@ def register(K):
     K.CUSTOM_PLANS["PRD_TRENCH_DIGGERS"] = plan_trench_diggers       # the Sapper elite inherits it
     K.CUSTOM_PLANS["ANM_BurrowEel"] = plan_burrow_eel
     K.CUSTOM_PLANS["PRD_NEEDLE_MAW"] = plan_needle_maw
-    K.FEATURE_HOOKS["PRD_NEEDLE_MAW"] = lambda B, info, p, f, mats, K_: _dry_skin("PRD_NEEDLE_MAW")
+    K.FEATURE_HOOKS["PRD_NEEDLE_MAW"] = lambda B, info, p, f, mats, K_: (_dry_skin("PRD_NEEDLE_MAW"),
+                                                                          _stone_skin("PRD_NEEDLE_MAW", K_))
     K.CUSTOM_PLANS["PRD_SHELLMAW_AMBUSHER"] = plan_shellmaw
     K.CUSTOM_PLANS["ANI_CRACKRUNNER"] = plan_crackrunner
     d = K.DESIGN.get("PRD_SHELLMAW_AMBUSHER")

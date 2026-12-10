@@ -7,9 +7,10 @@ PLANET_MATERIALS_SCIENCE.md section 7 (one signature material cue per
 species; bodies stay matte, the cue gets the S2/S3 shine):
 
   ANI_PILLARBACK_HAULER (+ elite ANI_PILLARBACK_TITAN)
-      Lean, tall, pillar-legged quadruped. A dorsal row of stacked
-      hexagonal vertebral columns (dark opal-protein drums, worn rims
-      showing the paler opal core) whose lateral fossae hold milky opal
+      Tall, pillar-legged quadruped, neck carried high. A dorsal row of
+      stacked vertebral columns (basalt-dark mineralised drums, waisted
+      like real centra, irregular like columnar-jointed rock, faint
+      mineral glints, opal core on the worn tops) whose lateral fossae hold milky opal
       nodules -- pneumatic-vertebra anatomy (sauropod pleurocoels) filled
       the way opal fills vesicles in basalt. Lean frame, mostly hollow
       mineral column: why it yields only 95 kg of meat.
@@ -18,25 +19,28 @@ species; bodies stay matte, the cue gets the S2/S3 shine):
   ANI_VAULTBACK_DRAY (+ elite ANI_VAULTBACK_DRAY_BASTION)
       Massive oval body on four stump legs plus two rear brace-limbs
       (kick-stands that plant at rest and fold when walking). A CONCAVE
-      dorsal vault carved into the back, crossed by five ceramic harness
-      ribs that end in anchor hooks at the rims. Flank skin layered like
-      tyre tread; magnetite flecks (iron-ground animal); breath vents.
-      Bastion: deeper vault, heavy hide armour folds with dusted pale
-      edges, broader stance.
+      dorsal vault pressed into the back between raised rims, crossed by
+      five ceramic harness ribs whose ends hook down over the rims. Flank
+      skin layered like tyre tread; magnetite flecks (iron-ground
+      animal); breath vents.
+      Bastion: deeper vault, heavy hide armour-fold ridges girdling the
+      shoulders and haunches, thicker tread, broader stance.
   ANI_TETHERBACK_PACKGRAZER
-      Broad, flat-backed oval grazer. Four CONVEX transverse hide ridges
-      across the back, each ending in waisted ceramic bollard knuckles a
-      load can be lashed to, with a low stud on the midline.
+      Massive, calm, flat-backed oval on stocky legs. Four CONVEX
+      transverse hide ridges across the back, each studded with five
+      ceramic knuckles (larger at the ends) a load can be lashed between.
   ANI_SHARDBACK_GRAZER
-      Low-slung hexapod under seven imbricate bone-white ceramic plates
-      (each anterior plate overlaps the next, pangolin fashion): a moving
-      armoured stone. Tri-lobed scraping mouth under the head shield.
+      Low-slung hexapod under seven imbricate bands (each anterior band
+      overlaps the next, pangolin fashion), every band a row of rounded
+      bone-white ceramic scutes with dark joint tissue in the seams: a
+      moving armoured stone. Tri-lobed scraping mouth under the shield.
   ANI_MILKBLADDER_HERDLING
-      Low six-limbed crawler with a pale, veined ventral milk sac on its
-      own swinging bone; blunt grazing face with a hard scraping lip.
+      Low six-limbed crawler (knees out, feet wide) with a pendulous pale
+      ventral milk sac (lipid-protein gel behind a smooth membrane) on
+      its own swinging bone; blunt grazing face with a hard scraping lip.
   ANI_SILT_STRIDER
       Tripod on three Z-folded spring limbs with webbed marsh feet;
-      lateral and caudal stabiliser fins; a teal GAS sac under the body
+      rayed, cambered lateral and caudal stabiliser fins; a teal GAS sac under the body
       (haemocyanin-laced walls) on its own bone.
 
 Everything is in metres. Only data for these ids (and their elites) is
@@ -142,6 +146,9 @@ def _build_hollow(B, name, target_tris, lump, lump_scale):
         dec = body.modifiers.new("dec", 'DECIMATE')
         dec.ratio = target_tris / tris
     P.apply_all(body)
+    for v in body.data.vertices:      # load-bearing soles flatten on the ground
+        if v.co.z < 0.0:
+            v.co.z = 0.0
     for p_ in body.data.polygons:
         p_.use_smooth = True
     return body
@@ -166,8 +173,6 @@ def _body(K, res):
                 self.dents.append((cx, cy, ax, ay, depth, zmin, zfade))
 
             def build_mesh(self, name, target_tris, lump=0.0, lump_scale=1.0):
-                if not self.hollows and not self.dents:
-                    return K.Body.build_mesh(self, name, target_tris, lump, lump_scale)
                 return _build_hollow(self, name, target_tris, lump, lump_scale)
 
         cls = _CLS[id(K)] = HBody
@@ -240,7 +245,7 @@ def _leg(B, i, joints, radii, parent, side, front, splay=False, bend=None, pad=N
     if pad:
         sx, sy, sz = pad
         B.ellipsoid((toe.x + radii[3] * 0.1, toe.y, sz * 1.2), (sx, sy, sz))
-    lg = dict(names=names, side=side, front=front, x=js[0].x, splay=splay, toe=js[3], r=radii[3])
+    lg = dict(names=names, side=side, front=front, x=js[0].x, splay=splay, toe=js[3], r=radii[3], r0=radii[0])
     if bend:
         lg["bend"] = bend
     return lg
@@ -607,7 +612,7 @@ def _gait(arm, info, p, K, name, cycle, run):
             a, b, c = lg["names"]
             if lg["splay"]:
                 sd = 1.0 if lg["side"] > 0 else -1.0
-                K._k(arm, a, fr, rot=(swing * 0.9, 0, sd * 0.5 * bend))
+                K._k(arm, a, fr, rot=(swing * 0.9, 0, sd * info.get("splay_step", 0.5) * bend))
                 K._k(arm, b, fr, rot=(0, 0, sd * 0.3 * bend))
                 K._k(arm, c, fr, rot=(0, 0, sd * 0.2 * bend))
             else:
@@ -671,7 +676,7 @@ def _death(arm, info, p, K):
                 K._k(arm, c, fr, rot=(-0.3 * k * s, 0, 0))
         for kk, tb in enumerate(("tail_01", "tail_02", "tail_03")):
             K._k(arm, tb, fr, rot=(-0.12 * s, 0, -0.12 * s))
-    _ground_pass(arm, info, K, pel)
+    return pel
 
 
 def _ground_pass(arm, info, K, pel):
@@ -680,8 +685,32 @@ def _ground_pass(arm, info, K, pel):
     rolling body never drives its legs through the terrain."""
     pb = arm.pose.bones
     probes = [(lg["names"][2], lg["r"] * 1.05) for lg in info["legs"]]
+    probes += [(lg["names"][k], lg["r"] * f) for lg in info["legs"] for k, f in ((0, 1.3), (1, 1.15))]
+    probes += [(n, b.get("r", 0.05)) for b in info.get("braces", ()) for n in b["names"]]
+    probes += [(n, 0.02) for n in info.get("fins", ())]
     probes += [(n, r) for n, r in (("head", info.get("rh", 0.1) * 0.55), ("tail_03", 0.02)) if n in pb]
     probes = [(n, r) for n, r in probes if n in pb]
+    # the torso: a ring of rest-pose points round each spine bone, carried
+    # rigidly by that bone (slightly inside the skin: a carcass settles)
+    ry, rz = info["ry"], info["rz"]
+    ring = []
+    for n in ("pelvis", "spine_01", "spine_02"):
+        if n not in pb:
+            continue
+        bl = pb[n].bone
+        inv = bl.matrix_local.inverted()
+        for pos in (bl.head_local, bl.tail_local):
+            for k in range(12):
+                a = 2.0 * math.pi * k / 12
+                ring.append((n, inv @ Vector((pos.x, ry * 0.88 * math.sin(a), pos.z + rz * 0.88 * math.cos(a))), 0.0))
+    for lg in info["legs"]:            # hip and mid-thigh spheres
+        n = lg["names"][0]
+        if n in pb:
+            bl = pb[n].bone
+            inv = bl.matrix_local.inverted()
+            for t in (0.0, 0.5):
+                ring.append((n, inv @ bl.head_local.lerp(bl.tail_local, t),
+                             max(lg["r"] * 1.35, lg.get("r0", 0.0) * info.get("hip_k", 1.12))))
     scn = bpy.context.scene
     keep = scn.frame_current
     lift_prev = 0.0
@@ -690,6 +719,8 @@ def _ground_pass(arm, info, K, pel):
         bpy.context.view_layer.update()
         mw = arm.matrix_world
         low = min((mw @ pb[n].tail).z - r for n, r in probes)
+        if ring:
+            low = min(low, min((mw @ pb[n].matrix @ q).z - r for n, q, r in ring))
         lift = max(0.0, -low)
         if fr >= 28:                       # the held pose: one constant lift
             lift = max(lift, lift_prev)
@@ -711,9 +742,10 @@ def _anim_std(arm, info, p, K):
         _gait(arm, info, p, K, name, cyc, run)
         if extra:
             extra(arm, info, p, K, name, cyc + 1)
-    _death(arm, info, p, K)
+    pel = _death(arm, info, p, K)
     if extra:
         extra(arm, info, p, K, "A_Death", 41)
+    _ground_pass(arm, info, K, pel)       # after the extras: braces / fins count
 
 
 def _anim_braces(arm, info, p, K, name, frames):
@@ -762,7 +794,7 @@ def _anim_sac(arm, info, p, K, name, frames):
         for fb in info.get("fins", ()):
             if fin is None:   # death: down-side (right) fin folds up, left one droops
                 s = min(1.0, u * 1.5)
-                K._k(arm, fb, fr, rot=((0.9 if fb.endswith("_r") else -0.3) * s, 0, 0))
+                K._k(arm, fb, fr, rot=((1.5 if fb.endswith("_r") else -0.3) * s, 0, 0))
             else:
                 K._k(arm, fb, fr, rot=(fin, 0, 0))
 
@@ -983,7 +1015,7 @@ def plan_dray(sid, p, f, mats, K):
         names = (f"brace_{k}_a", f"brace_{k}_b")
         B.bone(names[0], j0, j1, "pelvis", rb, rb * 0.8)
         B.bone(names[1], j1, j2, names[0], rb * 0.8, rb * 0.72)
-        braces.append(dict(names=names, side=s))
+        braces.append(dict(names=names, side=s, r=rb * 0.8))
 
     # ── short thick neck, blunt head, breath vents ──
     rh = 0.058 * L
@@ -1072,7 +1104,7 @@ def plan_tetherback(sid, p, f, mats, K):
     hn = _head(B, K, mats, n0, hb, rh, "blunt", rn0)
     _tail(B, (xr * 1.0, 0, bz + rz * 0.1), L * 0.17, rz * 0.34, droop=0.7)
     info = dict(body_z=bz, rz=rz, ry=ry, xr=xr, xf=xf, hb=hb, hn=hn, rh=rh, head="blunt", legs=legs,
-                stride=0.85, spine=0.6, roll=1.3, animate=_anim_std)
+                stride=0.85, spine=0.6, roll=1.3, hip_k=1.3, animate=_anim_std)
     return B, info
 
 
@@ -1188,7 +1220,7 @@ def plan_milkbladder(sid, p, f, mats, K):
     hy = ry * 0.78
     r0 = 0.055 * L
     i = 0
-    for x in (xf * 0.88, xf * 0.5, xr * 0.88):
+    for x in (xf * 0.98, xf * 0.05, xr * 0.9):     # spaced: no web between neighbours
         for s in (1, -1):
             # sprawled: the knee rides above the hip, the foot lands well out
             js = [(x, s * hy, bz - rz * 0.3), (x + 0.01 * L, s * (hy + 0.17 * L), bz - rz * 0.05),
@@ -1206,7 +1238,8 @@ def plan_milkbladder(sid, p, f, mats, K):
     B.part(K._blob(hb + Vector((rh * 1.3, 0, -rh * 0.7)), (rh * 0.13, rh * 0.56, rh * 0.075), mats["face"]), "head")
     _tail(B, (xr * 0.98, 0, bz), L * 0.14, rz * 0.45, droop=0.5)
     info = dict(body_z=bz, rz=rz, ry=ry, xr=xr, xf=xf, hb=hb, hn=hn, rh=rh, head="blunt", legs=legs,
-                stride=1.0, spine=1.0, roll=1.3, splay_lift=0.4, extra_anim=_anim_sac, animate=_anim_std)
+                stride=0.6, spine=0.8, roll=1.3, splay_lift=0.4, splay_step=0.26, extra_anim=_anim_sac,
+                animate=_anim_std)
     return B, info
 
 
