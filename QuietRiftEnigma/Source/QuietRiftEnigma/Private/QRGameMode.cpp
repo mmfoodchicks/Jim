@@ -155,8 +155,9 @@ void AQRGameMode::BeginPlay()
 	}
 	if (MissionDirector) MissionDirector->BindColonyLeader(ColonyLeader);
 
-	// The Concordat is spawned by worldgen, so it's looked up after the
-	// world bootstrap (RefreshConcordat) -- here it was always null.
+	// A designer-placed Concordat is found here; one spawned by worldgen
+	// is found again after the world bootstrap (RefreshConcordat).
+	RefreshConcordat();
 
 	// Activate tutorial mission
 	ActivateMission(FName("MQ_000"));
@@ -777,16 +778,28 @@ void AQRGameMode::Tick(float DeltaTime)
 	// grow population, train military, accumulate hostility, and
 	// launch raids independently. The Concordat above is the mega-
 	// faction special-case; these are the regular satellite camps.
-	for (TActorIterator<AQRFactionCamp> It(GetWorld()); It; ++It)
+	// Camp sims and the colony leader run at 1 Hz on the accumulated
+	// game hours: their raid checks, depot walks and colonist scans were
+	// running every frame. A time-skip flushes immediately.
+	SlowSimHours   += GameHoursElapsed;
+	SlowSimSeconds += SimDelta;
+	if (SlowSimSeconds >= 1.0f)
 	{
-		if (AQRFactionCamp* Camp = *It)
-		{
-			if (Camp->Sim) Camp->Sim->AdvanceGameHours(GameHoursElapsed);
-		}
-	}
+		const float SlowHours = SlowSimHours;
+		SlowSimHours   = 0.0f;
+		SlowSimSeconds = 0.0f;
 
-	// Colony leader clock + food blocker (S4-G2).
-	TickColonyLeader(GameHoursElapsed);
+		for (TActorIterator<AQRFactionCamp> It(GetWorld()); It; ++It)
+		{
+			if (AQRFactionCamp* Camp = *It)
+			{
+				if (Camp->Sim) Camp->Sim->AdvanceGameHours(SlowHours);
+			}
+		}
+
+		// Colony leader clock + food blocker (S4-G2).
+		TickColonyLeader(SlowHours);
+	}
 
 	// Drive mount husbandry on every tameable animal — taming days
 	// advance, stress decays, panic fires. Iterates the components

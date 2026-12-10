@@ -429,7 +429,7 @@ float UQRCivilianReactionComponent::GetMorale() const
 	// Guards are the colony's trained fighters.
 	if (const AQRNPCColonist* C = Cast<AQRNPCColonist>(Owner))
 	{
-		if (C->ColonistRole == EQRNPCRole::Guard) Morale += 20.0f;
+		if (C->ColonistRole == EQRNPCRole::Guard) Morale += 25.0f;   // both starter guards clear the 65 fight line at colony morale 50
 	}
 	return FMath::Clamp(Morale, 0.0f, 100.0f);
 }

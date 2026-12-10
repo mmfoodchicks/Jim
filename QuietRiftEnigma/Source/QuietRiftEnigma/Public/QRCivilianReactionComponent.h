@@ -40,7 +40,7 @@ enum class EQRCivilianMode : uint8
  *     (AQRArmoryRackActor), takes one, then engages. No rack → Hide.
  *   • Anything in between                               → Hide
  * Morale is per colonist: the colony registry record (seeded from colony
- * morale), a stable temperament offset from the name (±10), +20 for guards.
+ * morale), a stable temperament offset from the name (±10), +25 for guards.
  * The kit goes back on the rack at stand-down, death or despawn.
  */
 UCLASS(ClassGroup=(QuietRift), meta=(BlueprintSpawnableComponent))

@@ -40,6 +40,21 @@ void UQRColonyStateComponent::AdvanceGameHours(float DeltaGameHours)
 	{
 		LeadershipInstabilityScore = FMath::Max(LeadershipInstabilityScore - 4.0f * DeltaGameHours, 0.0f);
 	}
+
+	// Morale recovers slowly toward the resting level. Deaths (-15) and
+	// hungry days (up to -10) were the only movers, so two losses left
+	// the whole village below the flee line for good.
+	const float Step = MoraleRecoveryPerDay * DeltaGameHours / 24.0f;
+	bool bMoved = false;
+	for (FQRSurvivorRecord& Record : SurvivorRecords)
+	{
+		if (!Record.bIsAlive) continue;
+		const float Before = Record.Morale;
+		if (Record.Morale < RestingMorale)      Record.Morale = FMath::Min(Record.Morale + Step, RestingMorale);
+		else if (Record.Morale > RestingMorale) Record.Morale = FMath::Max(Record.Morale - Step, RestingMorale);
+		bMoved |= (Record.Morale != Before);
+	}
+	if (bMoved) RecalculateColonyStats();
 }
 
 void UQRColonyStateComponent::UnregisterSurvivor(FName SurvivorId)

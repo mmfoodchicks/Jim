@@ -230,6 +230,12 @@ FQRCampState UQRCampSimComponent::CaptureStateForSave(float& OutPopulationFracti
 	// Raiders in the field aren't saved -- they come home on load.
 	Out.MilitaryStrength += Out.DeployedMilitary;
 	Out.DeployedMilitary  = 0;
+	// A raid still marching is cancelled by the load, so don't make the
+	// camp pay the cooldown it started at launch: it may raid again.
+	if (MarchingRaids.Num() > 0)
+	{
+		Out.HoursSinceLastRaid = FMath::Max(Out.HoursSinceLastRaid, RaidCooldownHours);
+	}
 	OutPopulationFraction = PopulationFraction;
 	return Out;
 }

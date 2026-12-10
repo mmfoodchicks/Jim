@@ -68,6 +68,14 @@ public:
 	UPROPERTY(BlueprintReadOnly, Replicated, Category = "Colony")
 	float LeadershipInstabilityScore = 0.0f;
 
+	// Per-colonist morale drifts toward RestingMorale by this many points
+	// per game day (AdvanceGameHours), so losses heal over time.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Colony", meta = (ClampMin = "0"))
+	float MoraleRecoveryPerDay = 2.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Colony", meta = (ClampMin = "0", ClampMax = "100"))
+	float RestingMorale = 50.0f;
+
 	// ── Ending State ─────────────────────────
 	UPROPERTY(BlueprintReadOnly, Replicated, Category = "Colony")
 	EQREndingPath ActiveEndingPath = EQREndingPath::None;

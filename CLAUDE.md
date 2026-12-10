@@ -198,7 +198,7 @@ Source/
   QRLogistics          — routes, stations
   QRCraftingResearch   — crafting, research, micro-research
   QRColonyAI           — NPCs, leaders, Vanguard colony
-  QRCombatThreat       — weapons, Niagara FX, raid AI, satellite outpost
+  QRCombatThreat       — weapons, Niagara FX, satellite outpost (raid party AI lives in the game module)
   QRSaveNet            — save game system + save types
   QRUI                 — (placeholder; widgets live in main module)
   QuietRiftEnigma      — game module, pulls from all others

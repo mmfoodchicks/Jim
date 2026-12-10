@@ -446,9 +446,9 @@ void AQRWorldGenSpawner::SpawnPOIs()
 	if (FactionSatelliteClass)
 	{
 		AQRVanguardColony* Capital = nullptr;
-		for (AActor* A : SpawnedActors)
+		for (const TWeakObjectPtr<AActor>& Weak : SpawnedActors)
 		{
-			if (AQRVanguardColony* V = Cast<AQRVanguardColony>(A)) { Capital = V; break; }
+			if (AQRVanguardColony* V = Cast<AQRVanguardColony>(Weak.Get())) { Capital = V; break; }
 		}
 		if (Capital)
 		{

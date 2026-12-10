@@ -364,6 +364,10 @@ private:
 	// The low-food alert fires once per shortage, not every second.
 	bool bFoodAlertSent = false;
 
+	// 1 Hz accumulator for the camp sims + colony leader (Tick).
+	float SlowSimHours   = 0.0f;
+	float SlowSimSeconds = 0.0f;
+
 	// Runtime starter village around the ACTUAL start. The editor
 	// script version placed colonists at the editor PlayerStart (the
 	// origin) — 25 km from where the player now begins. Skips itself if

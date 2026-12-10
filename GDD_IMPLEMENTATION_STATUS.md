@@ -205,7 +205,7 @@ Galepack, Trench Diggers Sapper): ❌ no system.
 |---|---|---|
 | Vanguard Concordat as hardcoded mega-faction | `AQRVanguardColony` actor (located by class) | ✅ |
 | Satellite outposts (rings of difficulty) | None — single Concordat actor only | ❌ |
-| Raid scheduler (weather-aware, base-aware) | Removed 2026-12-10 (dead code). Raids come from `UQRCampSimComponent` on every `AQRFactionCamp`, including the Concordat garrison (`Camp_Concordat`), aimed at the colony anchor | 🟡 (not weather-aware) |
+| Raid scheduler (weather-aware, base-aware) | Removed 2026-12-10 (dead code). Raids come from `UQRCampSimComponent` on every `AQRFactionCamp`, including the Concordat garrison (`Camp_Concordat`), aimed at the colony anchor; `AreConditionsFavorable` counts an active weather event | 🟡 (no base-defence scoring) |
 | Faction contracts (DT_MissionsFactionContracts) | Data row exists; no contract system | 🟡 |
 | Hostility decay + cooldowns | `VanguardConcordat->AdvanceTime` ticked from GameMode | ✅ |
 | Voss as leader (Fanatic-tier guard) | Lore only | 🔧 |
@@ -436,9 +436,9 @@ sprint closed items 2, 4-9 but only CLAUDE.md said so). CLAUDE.md's
 | Remnant wake-state FSM | `AQRRemnantSite` 5-state FSM (Dormant→Warm→Active→Overclock→Dead) |
 | Raid sources | `AQRFactionCamp` + `UQRCampSimComponent` (the Concordat garrison is one); `AQRRaidScheduler` was removed 2026-12-10 |
 | Faction component + camps | `UQRFactionComponent`, `AQRFactionCamp`, `UQRCampSimComponent` |
-| Civilian reaction component | `UQRCivilianReactionComponent` (Fight mode no-op flagged separately) |
+| Civilian reaction component | `UQRCivilianReactionComponent` (morale-driven fight / hide / flee; fighters arm at an `AQRArmoryRackActor`) |
 | Satellite outposts | `AQRSatelliteOutpost` placed by spawner |
-| Hauler component | `UQRHaulerComponent` (hardcoded-item bug flagged separately) |
+| Hauler component | `UQRHaulerComponent` (demand-driven since 2026-06-11; aborts on raids / blocked paths) |
 
 ### Doc maintenance rule
 
