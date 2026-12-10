@@ -291,6 +291,11 @@ private:
 	// Hotbar rebind after an inventory restore (save v3+).
 	void RestoreHotbar(AQRCharacter* Player);
 
+	// Faction camp sims (save v5). Game-module struct, so the GameMode
+	// copies it -- same documented exception as the hotbar.
+	void CaptureCamps(UWorld* W, TArray<FQRCampSaveData>& Out) const;
+	void RestoreCamps(UWorld* W, const TArray<FQRCampSaveData>& Camps);
+
 	// FPlatformTime::Seconds() of the last blocking save; collapses the
 	// Quit-to-Desktop save and the EndPlay save into one write.
 	double LastBlockingSaveTime = -1.0;

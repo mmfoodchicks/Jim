@@ -7,6 +7,8 @@
 #include "QRItemDefinition.h"
 #include "QRLeaderComponent.h"
 #include "QRRaidPartyAI.h"
+#include "QRNPCActor.h"
+#include "QRNPCMovement.h"
 #include "GameFramework/Actor.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -66,6 +68,9 @@ void UQRCivilianReactionComponent::HandleRaidLaunched(FQRRaidPlan Plan)
 {
 	AActor* Owner = GetOwner();
 	if (!Owner) return;
+	// Raiders are AQRNPCActors too and carry this component: a raider
+	// must not flee / hide from its own side's next raid (S4-P10).
+	if (Owner->FindComponentByClass<UQRRaidPartyAI>()) return;
 	// Only react if the raid target is close enough to us.
 	const float DistSq = FVector::DistSquared(Plan.TargetLocation, Owner->GetActorLocation());
 	if (DistSq > TriggerRadiusCm * TriggerRadiusCm) return;
@@ -119,9 +124,10 @@ void UQRCivilianReactionComponent::TickComponent(float DeltaTime, ELevelTick Tic
 		Away.Z = 0.0f;
 		if (!Away.IsNearlyZero())
 		{
-			const FVector Dir = Away.GetSafeNormal();
-			Owner->SetActorLocation(Owner->GetActorLocation() + Dir * FleeSpeed * DeltaTime);
-			Owner->SetActorRotation(FRotator(0, Dir.Rotation().Yaw, 0));
+			// Ground-following, wall-sliding move (S4-P8). The old Z-locked
+			// unswept step ran villagers through walls and into hillsides.
+			const FVector Dest = Owner->GetActorLocation() + Away.GetSafeNormal() * 1000.0f;
+			FQRNPCMovement::StepToward(Owner, Dest, FleeSpeed, DeltaTime, 1.0f);
 		}
 		if (StateTimer > 30.0f) EnterMode(EQRCivilianMode::Normal, LastThreatLocation);
 		break;
@@ -135,8 +141,8 @@ void UQRCivilianReactionComponent::TickComponent(float DeltaTime, ELevelTick Tic
 		Away.Z = 0.0f;
 		if (!Away.IsNearlyZero())
 		{
-			const FVector Dir = Away.GetSafeNormal();
-			Owner->SetActorLocation(Owner->GetActorLocation() + Dir * (FleeSpeed * 0.4f) * DeltaTime);
+			const FVector Dest = Owner->GetActorLocation() + Away.GetSafeNormal() * 1000.0f;
+			FQRNPCMovement::StepToward(Owner, Dest, FleeSpeed * 0.4f, DeltaTime, 1.0f);
 		}
 		if (StateTimer > 60.0f) EnterMode(EQRCivilianMode::Normal, LastThreatLocation);
 		break;
@@ -182,12 +188,16 @@ AActor* UQRCivilianReactionComponent::AcquireFightTarget()
 	AActor* Best = nullptr;
 	float BestDistSq = EngageRangeCm * EngageRangeCm;
 
-	for (TActorIterator<AActor> It(W); It; ++It)
+	// NPC actors only (raiders are AQRNPCActors), and the corpse test
+	// reads the survival flag: a dead raider's FSM state was never set
+	// to Dead, so militia kept shooting bodies for 30 s (M2, S4-P9).
+	for (TActorIterator<AQRNPCActor> It(W); It; ++It)
 	{
-		AActor* A = *It;
+		AQRNPCActor* A = *It;
 		if (!A || A == Owner) continue;
 		UQRRaidPartyAI* Raid = A->FindComponentByClass<UQRRaidPartyAI>();
 		if (!Raid || Raid->State == EQRRaidPartyState::Dead) continue;
+		if (A->Survival && A->Survival->bIsDead) continue;
 		const float DistSq = FVector::DistSquared(MyLoc, A->GetActorLocation());
 		if (DistSq < BestDistSq)
 		{

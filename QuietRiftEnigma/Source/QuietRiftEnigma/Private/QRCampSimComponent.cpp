@@ -50,7 +50,8 @@ void UQRCampSimComponent::AdvanceGameHours(float DeltaGameHours)
 
 	// Military recruitment — convert resources into soldiers when we
 	// have spare population to train.
-	const int32 SpareCivilians = State.Population - State.MilitaryStrength;
+	// Deployed raiders are neither spare nor garrison (S4-P3).
+	const int32 SpareCivilians = State.Population - State.MilitaryStrength - State.DeployedMilitary;
 	if (State.Resources >= ResourcesPerSoldier && SpareCivilians > 0)
 	{
 		const int32 NewSoldiers = FMath::Min(
@@ -73,32 +74,78 @@ void UQRCampSimComponent::ModifyHostility(float Delta)
 }
 
 
+void UQRCampSimComponent::ReportRaiderLost(int32 RaidSerial)
+{
+	// The whole party left MilitaryStrength at launch; a dead raider now
+	// leaves the camp for good -- killing raiders used to never shrink a
+	// camp, it just refilled (S4-P3).
+	State.DeployedMilitary = FMath::Max(0, State.DeployedMilitary - 1);
+	State.Population       = FMath::Max(State.MilitaryStrength + State.DeployedMilitary,
+		State.Population - 1);
+	// Defeat cooldown: push the next raid out (never pulled back in by a
+	// later returner -- ReportRaiderReturned leaves the clock alone).
+	State.HoursSinceLastRaid   = FMath::Min(State.HoursSinceLastRaid, -DefeatExtraCooldownHours);
+	State.HoursSinceLastDefeat = 0.0f;
+	// Losses discourage further hostility, scaled per raider.
+	State.Hostility = FMath::Max(0.0f, State.Hostility - 0.02f);
+}
+
+
+void UQRCampSimComponent::ReportRaiderReturned(int32 RaidSerial, bool bDealtDamage)
+{
+	if (State.DeployedMilitary > 0) State.DeployedMilitary -= 1;
+	State.MilitaryStrength += 1;
+
+	// One success per raid, not per returner: a party of 3 that walked to
+	// an empty spot and back used to add 3 "successful raids" (Veteran
+	// after two raids) and +0.15 hostility (S4-P2).
+	if (bDealtDamage && RaidSerial > State.LastCreditedSerial)
+	{
+		State.LastCreditedSerial = RaidSerial;
+		State.SuccessfulRaids++;
+		State.Hostility = FMath::Min(1.0f, State.Hostility + 0.05f);
+	}
+}
+
+
+void UQRCampSimComponent::ReturnUnreportedRaider()
+{
+	if (State.DeployedMilitary <= 0) return;
+	State.DeployedMilitary -= 1;
+	State.MilitaryStrength += 1;
+}
+
+
 void UQRCampSimComponent::ReportRaidDefeated(int32 PartySize)
 {
-	// NOTE: the whole party was already deducted from MilitaryStrength at
-	// launch (TryDecideRaid), and this is called once PER DEAD RAIDER by
-	// the raid FSM / NPC death flow — the old version subtracted the
-	// party AGAIN on every call, double-charging the garrison.
-	State.HoursSinceLastRaid = -DefeatExtraCooldownHours;  // negative pushes cooldown out
-	State.HoursSinceLastDefeat = 0.0f;
-	// Losses discourage further hostility — scaled per raider lost so
-	// per-death reporting doesn't crater hostility (-0.10 apiece did).
-	State.Hostility = FMath::Max(0.0f,
-		State.Hostility - 0.02f * FMath::Max(1, PartySize));
+	for (int32 i = 0; i < FMath::Max(1, PartySize); ++i) ReportRaiderLost(0);
 }
 
 
 void UQRCampSimComponent::ReportRaidSuccessful(int32 SurvivingMilitary, float LootedResources)
 {
-	// Survivors REJOIN the garrison. This is also called once per
-	// returning raider — the old assignment replaced the entire home
-	// garrison with the survivor count (one survivor home = army of 1).
-	State.MilitaryStrength += FMath::Max(0, SurvivingMilitary);
-	State.Resources       += LootedResources;
-	State.HoursSinceLastRaid = 0.0f;
-	State.SuccessfulRaids++;
-	// Success emboldens the camp.
-	State.Hostility = FMath::Min(1.0f, State.Hostility + 0.05f);
+	State.Resources += FMath::Max(0.0f, LootedResources);
+	for (int32 i = 0; i < FMath::Max(0, SurvivingMilitary); ++i) ReportRaiderReturned(0, false);
+}
+
+
+FQRCampState UQRCampSimComponent::CaptureStateForSave(float& OutPopulationFraction) const
+{
+	FQRCampState Out = State;
+	// Raiders in the field aren't saved -- they come home on load.
+	Out.MilitaryStrength += Out.DeployedMilitary;
+	Out.DeployedMilitary  = 0;
+	OutPopulationFraction = PopulationFraction;
+	return Out;
+}
+
+
+void UQRCampSimComponent::RestoreSavedState(const FQRCampState& Saved, float SavedPopulationFraction)
+{
+	State = Saved;
+	State.DeployedMilitary = 0;
+	State.NextRaidSerial   = FMath::Max(State.NextRaidSerial, State.LastCreditedSerial + 1);
+	PopulationFraction     = FMath::Clamp(SavedPopulationFraction, 0.0f, 0.999f);
 }
 
 
@@ -150,16 +197,24 @@ void UQRCampSimComponent::TryDecideRaid()
 		return;
 	}
 
+	// Pick the target BEFORE committing anyone (M5): with no valid
+	// target the old code still launched -- at the camp itself -- and the
+	// party "arrived" at once and walked home as N successes.
+	FVector Target;
+	if (!FindRaidTargetLocation(Target)) return;
+
 	// All gates passed — commit a fraction of military to a raid.
 	const int32 PartySize = FMath::Max(1,
 		FMath::FloorToInt(State.MilitaryStrength * MilitaryRaidCommitment));
 	State.MilitaryStrength -= PartySize;
+	State.DeployedMilitary += PartySize;
 	State.HoursSinceLastRaid = 0.0f;
 
 	FQRRaidPlan Plan;
 	Plan.SourceCampId      = CampId;
+	Plan.RaidSerial        = State.NextRaidSerial++;
 	Plan.OriginLocation    = GetOwner() ? GetOwner()->GetActorLocation() : FVector::ZeroVector;
-	Plan.TargetLocation    = FindRaidTargetLocation();
+	Plan.TargetLocation    = Target;
 	Plan.PartySize         = PartySize;
 	Plan.HostilityAtLaunch = State.Hostility;
 	Plan.Experience        = DetermineRaidTier();
@@ -171,10 +226,10 @@ void UQRCampSimComponent::TryDecideRaid()
 }
 
 
-FVector UQRCampSimComponent::FindRaidTargetLocation() const
+bool UQRCampSimComponent::FindRaidTargetLocation(FVector& OutTarget) const
 {
 	UWorld* W = GetWorld();
-	if (!W) return FVector::ZeroVector;
+	if (!W) return false;
 	AActor* Owner = GetOwner();
 	const FVector OwnerLoc = Owner ? Owner->GetActorLocation() : FVector::ZeroVector;
 
@@ -233,7 +288,9 @@ FVector UQRCampSimComponent::FindRaidTargetLocation() const
 		}
 	}
 
-	return BestLoc;
+	if (BestScore < 0.0f) return false;   // nothing scored: no target
+	OutTarget = BestLoc;
+	return true;
 }
 
 

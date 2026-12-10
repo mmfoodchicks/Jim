@@ -63,6 +63,21 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "QR|Raid")
 	FName SourceCampId;
 
+	// The launching camp actor (the movement sweeps ignore it; reports
+	// go to its sim without a world scan). Set by AQRFactionCamp.
+	UPROPERTY()
+	TWeakObjectPtr<AActor> SourceCamp;
+
+	// Which launch this raider belongs to (FQRRaidPlan::RaidSerial): the
+	// camp credits a successful raid once per serial, not per returner.
+	UPROPERTY(BlueprintReadOnly, Category = "QR|Raid")
+	int32 RaidSerial = 0;
+
+	// 2D distance from CampOrigin that counts as "home" on retreat. Set
+	// by the camp to clear its mesh (the old 300 cm sat inside it).
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "QR|Raid")
+	float HomeArriveRadiusCm = 300.0f;
+
 	// March / engage / retreat speeds (cm/s).
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "QR|Raid|Movement",
 		meta = (ClampMin = "50", ClampMax = "1000"))
@@ -109,13 +124,32 @@ public:
 	virtual void TickComponent(float DeltaTime, ELevelTick TickType,
 		FActorComponentTickFunction* ThisTickFunction) override;
 
+	// Owner died: state -> Dead, tick off, the loss reported once.
+	void NotifyOwnerDied();
+
 protected:
 	virtual void BeginPlay() override;
+
+	// A raider removed without reporting (load wipe, level change) hands
+	// its soldier back to the camp, so DeployedMilitary can't leak.
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 private:
 	TWeakObjectPtr<AActor> CurrentTarget;
 	float AttackTimer = 0.0f;
 	float StateTimer  = 0.0f;
+
+	// Raid accounting: reported once (death or return), and whether this
+	// raider landed a hit (a raid that hurt nobody isn't a success).
+	bool bReported    = false;
+	bool bDealtDamage = false;
+
+	// No-progress / no-hit timers so a raid always ends (S4-P7, M4).
+	float BlockedSeconds  = 0.0f;
+	float SecondsSinceHit = 0.0f;
+
+	class UQRCampSimComponent* FindSourceSim() const;
+	void ReportReturnedAndDespawn();
 
 	void SetState(EQRRaidPartyState NewState);
 

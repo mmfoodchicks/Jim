@@ -80,4 +80,7 @@ private:
 
 	// Guard patrol waypoint cursor into the name-sorted build-piece list.
 	int32 PatrolCursor = 0;
+
+	// Brain blocked-leg counter last seen by the guard patrol.
+	int32 LastSeenBlockedLegs = 0;
 };

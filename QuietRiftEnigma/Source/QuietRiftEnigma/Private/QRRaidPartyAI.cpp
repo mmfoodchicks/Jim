@@ -4,6 +4,7 @@
 #include "QRSurvivalComponent.h"
 #include "QRFactionCamp.h"
 #include "QRCampSimComponent.h"
+#include "QRNPCMovement.h"
 #include "GameFramework/Actor.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/Pawn.h"
@@ -77,6 +78,8 @@ void UQRRaidPartyAI::SetState(EQRRaidPartyState NewState)
 {
 	State = NewState;
 	StateTimer = 0.0f;
+	BlockedSeconds  = 0.0f;
+	SecondsSinceHit = 0.0f;
 	if (NewState == EQRRaidPartyState::Dead)
 	{
 		PrimaryComponentTick.SetTickFunctionEnable(false);
@@ -93,27 +96,13 @@ void UQRRaidPartyAI::TickComponent(float DeltaTime, ELevelTick TickType,
 
 	StateTimer += DeltaTime;
 
-	// Survival check — if our survival component is dead, transition.
+	// Survival check (backstop -- AQRNPCActor::HandleDied normally gets
+	// here first through NotifyOwnerDied).
 	if (UQRSurvivalComponent* Surv = Owner->FindComponentByClass<UQRSurvivalComponent>())
 	{
 		if (Surv->bIsDead && State != EQRRaidPartyState::Dead)
 		{
-			// Report the loss back to the source camp.
-			if (UWorld* W = GetWorld())
-			{
-				for (TActorIterator<AQRFactionCamp> It(W); It; ++It)
-				{
-					if (AQRFactionCamp* Camp = *It)
-					{
-						if (Camp->Sim && Camp->Sim->CampId == SourceCampId)
-						{
-							Camp->Sim->ReportRaidDefeated(1);
-							break;
-						}
-					}
-				}
-			}
-			SetState(EQRRaidPartyState::Dead);
+			NotifyOwnerDied();
 			return;
 		}
 	}
@@ -138,8 +127,10 @@ void UQRRaidPartyAI::TickComponent(float DeltaTime, ELevelTick TickType,
 		// If we've reached the target location and no hostiles found,
 		// the raid effectively wasted itself — retreat with what we have.
 		// 2D distance: MoveToward ground-follows, so a target picked at a
-		// different altitude would never satisfy a 3D check.
-		if (FVector::DistSquared2D(Owner->GetActorLocation(), TargetLocation) < 200.0f * 200.0f)
+		// different altitude would never satisfy a 3D check. Walled in
+		// (no progress for a while) counts the same: the raid must end.
+		if (FVector::DistSquared2D(Owner->GetActorLocation(), TargetLocation) < 200.0f * 200.0f ||
+			BlockedSeconds > 8.0f)
 		{
 			SetState(EQRRaidPartyState::Retreat);
 		}
@@ -158,15 +149,40 @@ void UQRRaidPartyAI::TickComponent(float DeltaTime, ELevelTick TickType,
 			SetState(EQRRaidPartyState::Marching);
 			break;
 		}
-		const float DistSq = FVector::DistSquared(T->GetActorLocation(), Owner->GetActorLocation());
-		if (DistSq > PerceptionRadius * PerceptionRadius * 1.5f * 1.5f)
+		// A target that died stops being one (raiders used to keep
+		// hitting the dead).
+		if (UQRSurvivalComponent* TS = T->FindComponentByClass<UQRSurvivalComponent>())
+		{
+			if (TS->bIsDead)
+			{
+				CurrentTarget = nullptr;
+				SetState(EQRRaidPartyState::Marching);
+				break;
+			}
+		}
+		// No hit landed for a long while (target on a roof, behind a
+		// wall, out of reach): give up the raid instead of standing under
+		// it forever (M4).
+		SecondsSinceHit += DeltaTime;
+		if (SecondsSinceHit > 15.0f)
+		{
+			CurrentTarget = nullptr;
+			SetState(EQRRaidPartyState::Retreat);
+			break;
+		}
+		const FVector Delta = T->GetActorLocation() - Owner->GetActorLocation();
+		const float DistSq2D = Delta.SizeSquared2D();
+		if (DistSq2D > PerceptionRadius * PerceptionRadius * 1.5f * 1.5f)
 		{
 			// Lost line of sight — break and march again.
 			CurrentTarget = nullptr;
 			SetState(EQRRaidPartyState::Marching);
 			break;
 		}
-		if (DistSq > AttackRadius * AttackRadius)
+		// Melee reach is 2D plus a height limit: a pure 3D check never
+		// connected with a target above/below 180 cm, and reached
+		// through walls sideways.
+		if (DistSq2D > AttackRadius * AttackRadius || FMath::Abs(Delta.Z) > 150.0f)
 		{
 			MoveToward(T->GetActorLocation(), EngageSpeed, DeltaTime);
 			break;
@@ -189,6 +205,8 @@ void UQRRaidPartyAI::TickComponent(float DeltaTime, ELevelTick TickType,
 					// Melee wounds bleed — bare ApplyDamage carried no
 					// injury type, so raider hits never left a mark.
 					TSurv->ApplyDamage(AttackDamage, EQRInjuryType::Bleeding, GetOwner());
+					bDealtDamage    = true;
+					SecondsSinceHit = 0.0f;
 				}
 			}
 		}
@@ -203,24 +221,13 @@ void UQRRaidPartyAI::TickComponent(float DeltaTime, ELevelTick TickType,
 	case EQRRaidPartyState::Retreat:
 	{
 		MoveToward(CampOrigin, EngageSpeed, DeltaTime);
-		if (FVector::DistSquared2D(Owner->GetActorLocation(), CampOrigin) < 300.0f * 300.0f)
+		// Home (outside the camp mesh), or walled off from home for long
+		// enough: either way the raider is done.
+		if (FVector::DistSquared2D(Owner->GetActorLocation(), CampOrigin) <
+				HomeArriveRadiusCm * HomeArriveRadiusCm ||
+			BlockedSeconds > 12.0f)
 		{
-			// Made it home — report success (survivors return) and despawn.
-			if (UWorld* W = GetWorld())
-			{
-				for (TActorIterator<AQRFactionCamp> It(W); It; ++It)
-				{
-					if (AQRFactionCamp* Camp = *It)
-					{
-						if (Camp->Sim && Camp->Sim->CampId == SourceCampId)
-						{
-							Camp->Sim->ReportRaidSuccessful(1, 0.0f);
-							break;
-						}
-					}
-				}
-			}
-			Owner->Destroy();
+			ReportReturnedAndDespawn();
 		}
 		break;
 	}
@@ -234,35 +241,77 @@ bool UQRRaidPartyAI::MoveToward(const FVector& Destination, float Speed, float D
 	AActor* Owner = GetOwner();
 	if (!Owner) return false;
 
-	FVector Cur = Owner->GetActorLocation();
-	FVector To  = Destination - Cur;
-	To.Z = 0.0f;
-	if (To.SizeSquared() < 1.0f) return true;
+	// Shared ground movement (S4-P7): swept, so raiders no longer walk
+	// through walls or climb anything up to ~3.9 m; steps up kerbs and
+	// slides along walls. Ignores the source camp so the party can leave
+	// it. Blocked time feeds the no-progress timeouts above.
+	const EQRNPCMoveResult R = FQRNPCMovement::StepToward(Owner, Destination, Speed, DeltaTime,
+		/*AcceptRadiusCm*/ 1.0f, SourceCamp.Get());
+	if (R == EQRNPCMoveResult::Blocked) BlockedSeconds += DeltaTime;
+	else                                BlockedSeconds = 0.0f;
+	return R == EQRNPCMoveResult::Arrived;
+}
 
-	const FVector Dir = To.GetSafeNormal();
-	FVector NewLoc = Cur + Dir * Speed * DeltaTime;
-	// Follow the terrain instead of freezing Z at spawn height — the old
-	// Z-lock left raiders hovering or stuck against the first slope while
-	// the 3D arrival checks never triggered.
-	NewLoc.Z = Cur.Z;
+
+UQRCampSimComponent* UQRRaidPartyAI::FindSourceSim() const
+{
+	if (AQRFactionCamp* Camp = Cast<AQRFactionCamp>(SourceCamp.Get()))
+	{
+		return Camp->Sim;
+	}
 	if (UWorld* W = GetWorld())
 	{
-		FHitResult Ground;
-		FCollisionQueryParams QP(SCENE_QUERY_STAT(QRRaidGround), false, Owner);
-		if (W->LineTraceSingleByChannel(Ground,
-			NewLoc + FVector(0, 0, 300.0f), NewLoc - FVector(0, 0, 1000.0f),
-			ECC_Visibility, QP))
+		for (TActorIterator<AQRFactionCamp> It(W); It; ++It)
 		{
-			// AQRNPCActor capsule half-height is 90.
-			NewLoc.Z = Ground.ImpactPoint.Z + 90.0f;
+			if (It->Sim && It->Sim->CampId == SourceCampId) return It->Sim;
 		}
 	}
-	Owner->SetActorLocation(NewLoc);
-	if (!Dir.IsNearlyZero())
+	return nullptr;
+}
+
+
+void UQRRaidPartyAI::NotifyOwnerDied()
+{
+	if (State == EQRRaidPartyState::Dead) return;
+	if (!bReported)
 	{
-		Owner->SetActorRotation(FRotator(0, Dir.Rotation().Yaw, 0));
+		bReported = true;
+		if (UQRCampSimComponent* Sim = FindSourceSim())
+		{
+			Sim->ReportRaiderLost(RaidSerial);
+		}
 	}
-	return false;
+	SetState(EQRRaidPartyState::Dead);
+}
+
+
+void UQRRaidPartyAI::ReportReturnedAndDespawn()
+{
+	if (!bReported)
+	{
+		bReported = true;
+		if (UQRCampSimComponent* Sim = FindSourceSim())
+		{
+			Sim->ReportRaiderReturned(RaidSerial, bDealtDamage);
+		}
+	}
+	if (AActor* Owner = GetOwner()) Owner->Destroy();
+}
+
+
+void UQRRaidPartyAI::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	// Destroyed without a report (a load wiping NPC actors, a level
+	// change): the soldier goes back to the garrison, uncredited.
+	if (!bReported && State != EQRRaidPartyState::Dead)
+	{
+		bReported = true;
+		if (UQRCampSimComponent* Sim = FindSourceSim())
+		{
+			Sim->ReturnUnreportedRaider();
+		}
+	}
+	Super::EndPlay(EndPlayReason);
 }
 
 
@@ -275,12 +324,13 @@ AActor* UQRRaidPartyAI::ScanForHostile() const
 	const FVector Loc = Owner->GetActorLocation();
 	const float R2 = PerceptionRadius * PerceptionRadius;
 
-	// Player pawn first.
+	// Player pawn first (unless dead -- respawn-in-place keeps the pawn).
 	if (APlayerController* PC = W->GetFirstPlayerController())
 	{
 		if (APawn* P = PC->GetPawn())
 		{
-			if (FVector::DistSquared(P->GetActorLocation(), Loc) <= R2) return P;
+			const UQRSurvivalComponent* PS = P->FindComponentByClass<UQRSurvivalComponent>();
+			if ((!PS || !PS->bIsDead) && FVector::DistSquared(P->GetActorLocation(), Loc) <= R2) return P;
 		}
 	}
 

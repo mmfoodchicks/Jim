@@ -8,6 +8,8 @@
 #include "QRFactionCamp.h"
 #include "QRCampSimComponent.h"
 #include "QRMissionDirector.h"
+#include "QRHaulerComponent.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "NavigationInvokerComponent.h"
 #include "EngineUtils.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -70,6 +72,42 @@ void AQRNPCActor::BeginPlay()
 			MeshComp->SetSkeletalMesh(Mesh);
 		}
 	}
+
+	// Fallback body (S4-P1). Raiders, save-restored colonists and the
+	// runtime village had no mesh: the appearance script only edits CDOs
+	// in editor memory, and the old village stamp pointed at
+	// /Game/Characters/..., which this project doesn't have. The
+	// mannequins live in the ControlRig pack, with matching anims.
+	if (MeshComp && !MeshComp->GetSkeletalMeshAsset())
+	{
+		static const TCHAR* MeshPaths[] = {
+			TEXT("/Game/Characters/Mannequins/Meshes/SKM_Quinn_Simple.SKM_Quinn_Simple"),
+			TEXT("/Game/ControlRig/Characters/Mannequins/Meshes/SKM_Quinn_Simple.SKM_Quinn_Simple"),
+			TEXT("/Game/ControlRig/Characters/Mannequins/Meshes/SKM_Manny_Simple.SKM_Manny_Simple"),
+			TEXT("/Game/ControlRig/Characters/Mannequins/Meshes/SKM_Quinn.SKM_Quinn"),
+			TEXT("/Game/ControlRig/Characters/Mannequins/Meshes/SKM_Manny.SKM_Manny"),
+		};
+		for (const TCHAR* P : MeshPaths)
+		{
+			if (USkeletalMesh* Mesh = LoadObject<USkeletalMesh>(nullptr, P, nullptr, LOAD_NoWarn | LOAD_Quiet))
+			{
+				MeshComp->SetSkeletalMesh(Mesh);
+				break;
+			}
+		}
+	}
+	// Locomotion fallback on the same skeleton (only these three are in
+	// the repo; death/attack stay empty -- the pose-freeze covers death).
+	if (Brain)
+	{
+		auto Fallback = [](TSoftObjectPtr<UAnimSequence>& Slot, const TCHAR* Path)
+		{
+			if (Slot.IsNull()) Slot = TSoftObjectPtr<UAnimSequence>(FSoftObjectPath(Path));
+		};
+		Fallback(Brain->IdleAnim, TEXT("/Game/ControlRig/Characters/Mannequins/Animations/Manny/MM_Idle.MM_Idle"));
+		Fallback(Brain->WalkAnim, TEXT("/Game/ControlRig/Characters/Mannequins/Animations/Manny/MM_Walk_Fwd.MM_Walk_Fwd"));
+		Fallback(Brain->RunAnim,  TEXT("/Game/ControlRig/Characters/Mannequins/Animations/Manny/MM_Run_Fwd.MM_Run_Fwd"));
+	}
 	Super::BeginPlay();
 
 	if (Survival)
@@ -90,27 +128,40 @@ float AQRNPCActor::TakeDamage(float DamageAmount, const FDamageEvent& DamageEven
 	return Applied;
 }
 
+void AQRNPCActor::ApplyHostileTint(const FLinearColor& Color)
+{
+	if (!MeshComp) return;
+	for (int32 i = 0; i < MeshComp->GetNumMaterials(); ++i)
+	{
+		if (UMaterialInstanceDynamic* MID = MeshComp->CreateDynamicMaterialInstance(i))
+		{
+			MID->SetVectorParameterValue(TEXT("Tint"), Color);
+			MID->SetVectorParameterValue(TEXT("BaseColor"), Color);
+			MID->SetVectorParameterValue(TEXT("Color"), Color);
+			MID->SetVectorParameterValue(TEXT("Paint Tint"), Color);
+		}
+	}
+}
+
 void AQRNPCActor::HandleDied()
 {
-	// Freeze every AI layer so the corpse stops wandering / raiding.
+	// Freeze every AI layer so the corpse stops wandering / raiding /
+	// working. The colonist's own Tick (farm / guard / medic duties) and
+	// a hauler kept running on the corpse for the despawn window: a dead
+	// medic healed, a dead farmer planted (M3).
 	if (Brain)    Brain->SetComponentTickEnabled(false);
 	if (Reaction) Reaction->SetComponentTickEnabled(false);
+	if (UQRHaulerComponent* Hauler = FindComponentByClass<UQRHaulerComponent>())
+	{
+		Hauler->SetComponentTickEnabled(false);
+	}
+	SetActorTickEnabled(false);
 	if (UQRRaidPartyAI* RaidAI = FindComponentByClass<UQRRaidPartyAI>())
 	{
-		RaidAI->SetComponentTickEnabled(false);
-		// The FSM's own death-report can't run once its tick is off —
-		// tell the source camp directly that it lost this raider.
-		if (UWorld* W = GetWorld())
-		{
-			for (TActorIterator<AQRFactionCamp> It(W); It; ++It)
-			{
-				if ((*It)->Sim && (*It)->Sim->CampId == RaidAI->SourceCampId)
-				{
-					(*It)->Sim->ReportRaidDefeated(1);
-					break;
-				}
-			}
-		}
+		// Puts the FSM in Dead (every "is it alive" test saw a corpse as
+		// Marching/Engage before -- M2) and reports the loss to the
+		// source camp exactly once.
+		RaidAI->NotifyOwnerDied();
 	}
 
 	// KillTarget mission progress — directive missions can target a
@@ -126,6 +177,9 @@ void AQRNPCActor::HandleDied()
 	if (CapsuleComp)
 	{
 		CapsuleComp->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+		// Movement sweeps are queries too: QueryOnly alone still stopped
+		// the player and villagers on a corpse for 30 s (M7).
+		CapsuleComp->SetCollisionResponseToChannel(ECC_Pawn, ECR_Ignore);
 	}
 
 	// Death pose from the brain's authored slot; freeze the current pose

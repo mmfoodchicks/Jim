@@ -64,15 +64,18 @@ public:
 	float ArriveRadius = 80.0f;
 
 	// ── Schedule ──────────────────────────────────────────────────
-	// Day fraction [0..1] where work starts / ends. Sleep occupies the
-	// rest of the night past WorkEnd. Defaults: work 0.30 -> 0.70.
+	// Day fraction [0..1] where work starts / ends, in the GAME's day
+	// convention (AQRGameMode::GetDayProgress / QRSkyManager): 0 =
+	// sunrise, 0.25 = noon, 0.5 = sunset, > 0.5 = night (the brain
+	// sleeps then). Defaults: 0.05 (~07:12) -> 0.45 (~16:48). The old
+	// 0.30 -> 0.70 assumed 0 = midnight: work ran 13:12 -> sunset.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "QR|NPC|Brain|Schedule",
 		meta = (ClampMin = "0", ClampMax = "1"))
-	float WorkStartFrac = 0.30f;
+	float WorkStartFrac = 0.05f;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "QR|NPC|Brain|Schedule",
 		meta = (ClampMin = "0", ClampMax = "1"))
-	float WorkEndFrac = 0.70f;
+	float WorkEndFrac = 0.45f;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "QR|NPC|Brain|Schedule")
 	FVector AssignedWorkPost = FVector::ZeroVector;
@@ -172,12 +175,28 @@ public:
 	virtual void TickComponent(float DeltaTime, ELevelTick TickType,
 		FActorComponentTickFunction* ThisTickFunction) override;
 
+	// Counts legs abandoned because the NPC was blocked (wall, cliff).
+	// Callers with their own waypoint cursor (guard patrol) watch it to
+	// skip an unreachable waypoint instead of stalling on it forever.
+	int32 GetBlockedLegCount() const { return BlockedLegCount; }
+
 protected:
 	virtual void BeginPlay() override;
 
 private:
 	// 2 Hz "what should I be doing now" planner. Cheap.
 	void Think();
+
+	// Blocked-leg give-up (S4-P8): after BlockedGiveUpSeconds of no real
+	// progress the leg is abandoned, and the same target is not retried
+	// for AbandonCooldownSeconds (Think re-assigns work / bed targets
+	// every 0.5 s, which would otherwise grind into the same wall).
+	float   BlockedSeconds  = 0.0f;
+	int32   BlockedLegCount = 0;
+	FVector AbandonedTarget = FVector::ZeroVector;
+	float   AbandonedUntil  = -1.0f;
+	static constexpr float BlockedGiveUpSeconds   = 2.5f;
+	static constexpr float AbandonCooldownSeconds = 20.0f;
 
 	// Per-frame interpolation toward CurrentTarget at WalkSpeed.
 	bool StepTowardTarget(float DeltaSeconds);

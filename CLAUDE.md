@@ -229,8 +229,9 @@ the reverse). Keep it that way.
   slot.
 - **Save extension rule** (since save v2, 2026-06-11; v3 2026-08-09
   added colonist roles + hotbar; v4 2026-12-10 added ground items
-  (`AQRWorldItem`) + world size — hotbar and ground-item capture live in
-  `AQRGameMode` as the documented module-boundary exception): all capture/apply
+  (`AQRWorldItem`) + world size; v5 2026-12-10 added faction camp sims —
+  hotbar, ground-item and camp capture live in `AQRGameMode` as the
+  documented module-boundary exception): all capture/apply
   logic lives in `FQRSaveSnapshot` (`QRSaveNet/QRSaveSnapshotLibrary`).
   A system persists iff it has a Capture/Apply pair there — never
   hand-copy fields in `QuickSave` again; that's how research, armour
@@ -358,16 +359,21 @@ Genuinely-missing gaps, in priority order (see §N of
 6. **Mount husbandry loop** — ✅ closed 2026-06-11.
    `UQRMountHusbandryComponent` owns BaseTameDays, P_tameFailPerDay,
    CurrentStressPool, PanicThreshold; Courser + Dray subclassed.
-7. **Leader directive chains + Moral Compass vectors** — ✅ closed
-   2026-06-11 (chain side). `UQRLeaderComponent::OnQuestIssued` fires
+7. **Leader directive chains + Moral Compass vectors** — 🟡 reopened
+   2026-12-10 (audit S4-G2): nothing calls `AdvanceIssueEscalation` /
+   `AddDirective`, and the GameState has no leader component, so no
+   directive quest is ever issued. Fix is slice 4 part 2. Previously
+   marked ✅ 2026-06-11 (chain side). `UQRLeaderComponent::OnQuestIssued` fires
    at the Escalating→QuestIssued FSM edge; mission director's
    `IssueDirectiveMission` materializes a family-matched mission.
    Moral Compass vector math already lived in `UpdateCampAlignment`.
 8. **Faction raid leader experience bands** — ✅ closed 2026-06-11.
    `FQRRaidPlan::Experience` set by `DetermineRaidTier`; the raid AI
    restamps perception/speed/damage/retreat per tier.
-9. **Civilian Fight mode** — ✅ closed 2026-06-11. Fight state acquires
-   the nearest live raider and fires on `FireIntervalSeconds`.
+9. **Civilian Fight mode** — 🟡 reopened 2026-12-10 (audit S4-P6): Fight
+   is unreachable (colonists carry no inventory, so `IsArmed` is never
+   true). User design: morale decides (great = fight via an armory
+   station, good = hide, bad = flee). Slice 4 part 2.
 10. **Codex save persistence** — ✅ closed (verified 2026-12-10 audit):
     research-side codex states persist via `FQRSaveSnapshot`, and the
     `UQRCodexSubsystem::Entries` map via `ExportEntries`/`ImportEntries`

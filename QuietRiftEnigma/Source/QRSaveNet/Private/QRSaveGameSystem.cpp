@@ -37,6 +37,12 @@ void UQRSaveGameSystem::MigrateToCurrentVersion(FQRGameSaveData& Data)
 		// mode's bootstrap size" -- no data patching needed.
 		Data.SaveVersion = 4;
 	}
+	if (Data.SaveVersion < 5)
+	{
+		// v4 → v5: FactionCamps (camp strategy sims). Empty = the camps
+		// keep their fresh defaults, which is what v4 loads did anyway.
+		Data.SaveVersion = 5;
+	}
 }
 
 UQRSaveGame* UQRSaveGameSystem::MakeSaveObject(const FQRGameSaveData& DataToSave, const FString& SlotName) const

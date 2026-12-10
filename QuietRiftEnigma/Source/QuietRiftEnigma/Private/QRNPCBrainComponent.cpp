@@ -1,4 +1,5 @@
 #include "QRNPCBrainComponent.h"
+#include "QRNPCMovement.h"
 #include "QRCivilianReactionComponent.h"
 #include "QRRaidPartyAI.h"
 #include "QRGameMode.h"
@@ -259,21 +260,40 @@ void UQRNPCBrainComponent::Think()
 bool UQRNPCBrainComponent::StepTowardTarget(float DeltaSeconds)
 {
 	AActor* Owner = GetOwner();
-	if (!Owner) return false;
+	UWorld* W = GetWorld();
+	if (!Owner || !W) return false;
 
-	const FVector Loc = Owner->GetActorLocation();
-	FVector To = CurrentTarget - Loc;
-	To.Z = 0.0f;
-	const float Dist = To.Size();
-	if (Dist <= ArriveRadius) return true;
+	// A leg given up recently: stand rather than grind into the wall.
+	const float Now = W->GetTimeSeconds();
+	if (Now < AbandonedUntil && FVector::DistSquared2D(CurrentTarget, AbandonedTarget) < 100.0f * 100.0f)
+	{
+		return true;
+	}
 
-	const FVector Dir = To.GetSafeNormal();
-	FVector NewLoc = Loc + Dir * WalkSpeed * DeltaSeconds;
-	NewLoc.Z = Loc.Z;   // 2D step — wildlife slope conformance handles Z elsewhere
-	Owner->SetActorLocation(NewLoc, /*bSweep*/ true);
-
-	const FRotator Look = Dir.Rotation();
-	Owner->SetActorRotation(FRotator(0.0f, Look.Yaw, 0.0f));
+	// Shared ground movement: steps up kerbs, follows slopes down, slides
+	// along walls. The old Z-locked swept move stopped on any 5 cm rise
+	// and hovered downhill.
+	const EQRNPCMoveResult R = FQRNPCMovement::StepToward(Owner, CurrentTarget,
+		WalkSpeed, DeltaSeconds, ArriveRadius);
+	if (R == EQRNPCMoveResult::Arrived)
+	{
+		BlockedSeconds = 0.0f;
+		return true;
+	}
+	if (R == EQRNPCMoveResult::Blocked)
+	{
+		BlockedSeconds += DeltaSeconds;
+		if (BlockedSeconds >= BlockedGiveUpSeconds)
+		{
+			BlockedSeconds  = 0.0f;
+			++BlockedLegCount;
+			AbandonedTarget = CurrentTarget;
+			AbandonedUntil  = Now + AbandonCooldownSeconds;
+			return true;   // treat as arrived: Think re-rolls a wander leg
+		}
+		return false;
+	}
+	BlockedSeconds = 0.0f;
 	return false;
 }
 

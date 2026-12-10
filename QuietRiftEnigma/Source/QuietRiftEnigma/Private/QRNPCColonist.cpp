@@ -10,6 +10,7 @@
 #include "QRMountHusbandryComponent.h"
 #include "QRSaveSnapshotLibrary.h"
 #include "QRSurvivalComponent.h"
+#include "QRRaidPartyAI.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 
@@ -69,8 +70,18 @@ void AQRNPCColonist::Tick(float DeltaTime)
 		if (bAtPost) TickFarmerJob();
 		break;
 	case EQRNPCRole::Guard:
-		if (bAtPost) TickGuardJob();
+	{
+		// A waypoint the brain gave up on (wall between two posts) used
+		// to stall the patrol for good: the cursor only advanced AT the
+		// post (M8). Skip to the next one instead.
+		const int32 Blocked = Brain->GetBlockedLegCount();
+		if (bAtPost || Blocked != LastSeenBlockedLegs)
+		{
+			LastSeenBlockedLegs = Blocked;
+			TickGuardJob();
+		}
 		break;
+	}
 	case EQRNPCRole::Medic:
 		// Medics roam to their patients; gating on the post would strand
 		// them the moment they left it to treat someone.
@@ -178,6 +189,10 @@ void AQRNPCColonist::TickMedicJob()
 		if (!A || A == this) continue;
 		UQRSurvivalComponent* S = A->FindComponentByClass<UQRSurvivalComponent>();
 		if (!S) continue;
+		// Never the dead (ApplyHealing no-ops on them, so the medic stood
+		// over a corpse for its whole despawn window) and never raiders.
+		if (S->bIsDead) continue;
+		if (A->FindComponentByClass<UQRRaidPartyAI>()) continue;
 		if (FVector::DistSquared(MyLoc, A->GetActorLocation()) > Range2) continue;
 
 		const float Pct = S->GetHealthPercent();

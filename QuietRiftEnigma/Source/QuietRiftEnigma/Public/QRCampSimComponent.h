@@ -48,6 +48,15 @@ struct QUIETRIFTENIGMA_API FQRCampState
 	// Determined at launch time by DetermineRaidTier(); influences the
 	// per-raider perception, march speed, retreat threshold, damage.
 	UPROPERTY(BlueprintReadOnly) int32 SuccessfulRaids = 0;
+
+	// Soldiers out on a raid right now. Not spare civilians (the old
+	// Pop - Mil recruited them twice) and not garrison until they return.
+	UPROPERTY(BlueprintReadOnly) int32 DeployedMilitary = 0;
+
+	// Raid serials: each launch takes NextRaidSerial; a raid is credited
+	// as a success once (LastCreditedSerial), not once per returner.
+	UPROPERTY(BlueprintReadOnly) int32 NextRaidSerial = 1;
+	UPROPERTY(BlueprintReadOnly) int32 LastCreditedSerial = 0;
 };
 
 
@@ -65,6 +74,9 @@ struct QUIETRIFTENIGMA_API FQRRaidPlan
 	UPROPERTY(BlueprintReadOnly) FVector TargetLocation = FVector::ZeroVector;
 	UPROPERTY(BlueprintReadOnly) int32 PartySize = 3;
 	UPROPERTY(BlueprintReadOnly) float HostilityAtLaunch = 0.5f;
+
+	// Launch id, carried by every raider of this party (S4-P2).
+	UPROPERTY(BlueprintReadOnly) int32 RaidSerial = 0;
 
 	// Per DT_RaidExperienceTiers (Inexperienced / Competent / Veteran /
 	// Fanatic). UQRRaidPartyAI applies tier-specific perception, march
@@ -215,15 +227,35 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "QR|Camp")
 	void ModifyHostility(float Delta);
 
-	// External signal that a launched raid was defeated. Camp gains
-	// cooldown + loses military it was banking on returning.
+	// One raider of raid RaidSerial died: it leaves the camp for good
+	// (Deployed and Population both drop), the camp backs off (defeat
+	// cooldown) and cools a little.
+	UFUNCTION(BlueprintCallable, Category = "QR|Camp")
+	void ReportRaiderLost(int32 RaidSerial);
+
+	// One raider of raid RaidSerial got home: back into the garrison. The
+	// raid counts as a success (tier ladder, hostility) only once per
+	// serial, and only if a raider actually hurt someone.
+	UFUNCTION(BlueprintCallable, Category = "QR|Camp")
+	void ReportRaiderReturned(int32 RaidSerial, bool bDealtDamage);
+
+	// A raider removed without a report (load wipe): its soldier returns
+	// to the garrison, uncredited. No-op when nothing is deployed (a
+	// freshly restored camp already folded its raiders back).
+	void ReturnUnreportedRaider();
+
+	// Legacy wrappers (Blueprint-callable before 2026-12-10): per-party
+	// counts routed through the per-raider reports above.
 	UFUNCTION(BlueprintCallable, Category = "QR|Camp")
 	void ReportRaidDefeated(int32 PartySize);
 
-	// External signal of a successful raid (player damaged, resources
-	// taken). Camp gains a small Hostility cooldown and resource boost.
 	UFUNCTION(BlueprintCallable, Category = "QR|Camp")
 	void ReportRaidSuccessful(int32 SurvivingMilitary, float LootedResources);
+
+	// Save support (S4-G6). Capture folds deployed raiders back into the
+	// garrison (raiders aren't saved); Restore takes that state as-is.
+	FQRCampState CaptureStateForSave(float& OutPopulationFraction) const;
+	void RestoreSavedState(const FQRCampState& Saved, float SavedPopulationFraction);
 
 	// Designer hook -- Remnant/cult camps spawn as Fanatic regardless of
 	// their kill count. Set true on the BP class for that faction.
@@ -232,7 +264,8 @@ public:
 
 private:
 	void TryDecideRaid();
-	FVector FindRaidTargetLocation() const;
+	// False = no valid target: don't launch (M5).
+	bool FindRaidTargetLocation(FVector& OutTarget) const;
 	float   GetEffectiveLeadership() const;
 	bool    AreConditionsFavorable() const;
 

@@ -1,4 +1,5 @@
 #include "QRHaulerComponent.h"
+#include "QRNPCMovement.h"
 #include "QRDepotActor.h"
 #include "QRSaveSnapshotLibrary.h"
 #include "QRInventoryComponent.h"
@@ -197,16 +198,10 @@ bool UQRHaulerComponent::MoveToward(const FVector& Destination, float DeltaTime)
 	const float Dist = To.Size();
 	if (Dist < InteractRange) return true;
 
-	const FVector Dir = To.GetSafeNormal();
-	FVector NewLoc = Cur + Dir * MoveSpeed * DeltaTime;
-	NewLoc.Z = Cur.Z;  // 2D pathing — no falling
-	Owner->SetActorLocation(NewLoc);
-	if (!Dir.IsNearlyZero())
-	{
-		const FRotator R = Dir.Rotation();
-		Owner->SetActorRotation(FRotator(0.0f, R.Yaw, 0.0f));
-	}
-	return false;
+	// Shared ground movement (S4-P8): the old Z-locked unswept step
+	// hovered downhill and walked through walls.
+	return FQRNPCMovement::StepToward(Owner, Destination, MoveSpeed, DeltaTime, InteractRange)
+		== EQRNPCMoveResult::Arrived;
 }
 
 

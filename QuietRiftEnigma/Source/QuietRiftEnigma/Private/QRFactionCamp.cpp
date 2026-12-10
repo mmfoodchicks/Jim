@@ -4,6 +4,9 @@
 #include "QRFactionComponent.h"
 #include "QRNPCActor.h"
 #include "QRRaidPartyAI.h"
+#include "QRCivilianReactionComponent.h"
+#include "QRNPCMovement.h"
+#include "NavigationInvokerComponent.h"
 #include "Components/SphereComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
@@ -67,12 +70,23 @@ void AQRFactionCamp::HandleRaidLaunched(FQRRaidPlan Plan)
 
 	const FVector Origin = Plan.OriginLocation;
 
-	// Spawn the party in a small ring around the camp so they don't
-	// pile on top of each other. Each gets its own UQRRaidPartyAI.
+	// Spawn ring OUTSIDE the camp mesh (M6): the old 250 cm ring sat
+	// inside the ~16 m outpost, so raiders spawned on its roof, and a
+	// swept mover starting inside it could never leave. Home on retreat
+	// is just outside the same ring.
+	float MeshRadius = 250.0f;
+	if (CampMesh && CampMesh->GetStaticMesh())
+	{
+		MeshRadius = FMath::Max(MeshRadius, CampMesh->Bounds.BoxExtent.Size2D());
+	}
+	const float RingRadius = MeshRadius + 150.0f;
+
+	// Spawn the party in a ring around the camp so they don't pile on
+	// top of each other. Each gets its own UQRRaidPartyAI.
 	for (int32 i = 0; i < Plan.PartySize; ++i)
 	{
 		const float Angle = (i / static_cast<float>(FMath::Max(1, Plan.PartySize))) * 2.0f * PI;
-		const FVector Offset(FMath::Cos(Angle) * 250.0f, FMath::Sin(Angle) * 250.0f, 0.0f);
+		const FVector Offset(FMath::Cos(Angle) * RingRadius, FMath::Sin(Angle) * RingRadius, 0.0f);
 
 		FActorSpawnParameters SP;
 		SP.Owner = this;
@@ -83,12 +97,26 @@ void AQRFactionCamp::HandleRaidLaunched(FQRRaidPlan Plan)
 			Origin + Offset, FRotator::ZeroRotator, SP);
 		if (!Raider) continue;
 
+		FQRNPCMovement::SnapToGround(Raider, this);
+
+		// A marching party dragged three 50/65 m nav-generation bubbles
+		// across kilometres of terrain it never paths on (the raid FSM
+		// moves without nav) -- the invoker load slice 3 tied to freezes.
+		if (Raider->NavInvoker) Raider->NavInvoker->Deactivate();
+		// Raiders don't run the villager reaction (S4-P10).
+		if (Raider->Reaction) Raider->Reaction->SetComponentTickEnabled(false);
+		// Same grey mannequin as the villagers: give the player a tell.
+		Raider->ApplyHostileTint(FLinearColor(0.55f, 0.06f, 0.04f));
+
 		// Attach raid AI dynamically.
 		UQRRaidPartyAI* AI = NewObject<UQRRaidPartyAI>(Raider);
+		AI->TargetLocation     = Plan.TargetLocation;
+		AI->CampOrigin         = Origin;
+		AI->SourceCampId       = Plan.SourceCampId;
+		AI->SourceCamp         = this;
+		AI->RaidSerial         = Plan.RaidSerial;
+		AI->HomeArriveRadiusCm = RingRadius + 200.0f;
 		AI->RegisterComponent();
-		AI->TargetLocation = Plan.TargetLocation;
-		AI->CampOrigin     = Origin;
-		AI->SourceCampId   = Plan.SourceCampId;
 		AI->ApplyExperienceTier(Plan.Experience);
 	}
 }

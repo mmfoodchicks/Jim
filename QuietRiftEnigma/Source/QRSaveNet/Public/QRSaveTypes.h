@@ -70,6 +70,28 @@ struct QRSAVENET_API FQRWorldItemSaveData
 	UPROPERTY() FString ClassPath;
 };
 
+// SaveVersion 5: one faction camp's strategy sim (UQRCampSimComponent,
+// game module -- mirrored here field by field; AQRGameMode copies it).
+// Keyed by CampId, which is stable across loads (same seed, same spawn
+// order). Deployed raiders are folded into MilitaryStrength at capture.
+USTRUCT()
+struct QRSAVENET_API FQRCampSaveData
+{
+	GENERATED_BODY()
+
+	UPROPERTY() FName CampId;
+	UPROPERTY() int32 Population = 5;
+	UPROPERTY() int32 MilitaryStrength = 2;
+	UPROPERTY() float Resources = 0.0f;
+	UPROPERTY() float Hostility = 0.4f;
+	UPROPERTY() float HoursSinceLastRaid = 0.0f;
+	UPROPERTY() float HoursSinceLastDefeat = 9999.0f;
+	UPROPERTY() int32 SuccessfulRaids = 0;
+	UPROPERTY() int32 NextRaidSerial = 1;
+	UPROPERTY() int32 LastCreditedSerial = 0;
+	UPROPERTY() float PopulationFraction = 0.0f;
+};
+
 // Serializable weapon runtime state (per-equipped weapon on a survivor)
 USTRUCT()
 struct QRSAVENET_API FQRWeaponSaveData
@@ -340,4 +362,9 @@ struct QRSAVENET_API FQRGameSaveData
 	// the game mode's bootstrap size is used.
 	UPROPERTY() float WorldMapSizeKm = 0.0f;
 	UPROPERTY() float WorldCellSizeMeters = 0.0f;
+
+	// SaveVersion 5: faction camp sims. Without this every load reset
+	// every camp to Pop 5 / Mil 2 / Hostility 0.4, so most camps could
+	// never build up to a first raid inside one session.
+	UPROPERTY() TArray<FQRCampSaveData> FactionCamps;
 };

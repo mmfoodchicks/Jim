@@ -83,6 +83,11 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "QR|NPC|Appearance")
 	TSoftObjectPtr<USkeletalMesh> DefaultSkeletalMesh;
 
+	// Visible "this one is hostile" tell for raiders: every villager and
+	// raider shares the grey mannequin. Sets the colour on the common
+	// tint parameter names of each material (a missing name is a no-op).
+	void ApplyHostileTint(const FLinearColor& Color);
+
 protected:
 	virtual void BeginPlay() override;
 

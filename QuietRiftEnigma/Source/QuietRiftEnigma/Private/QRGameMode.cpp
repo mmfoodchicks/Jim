@@ -326,6 +326,10 @@ void AQRGameMode::HandleLoadComplete(bool bSuccess, const FQRGameSaveData& Data)
 	{
 		RestoreWorldItems(W, Data.WorldItems);
 	}
+	if (W && Data.FactionCamps.Num() > 0)
+	{
+		RestoreCamps(W, Data.FactionCamps);
+	}
 
 	// Restore world-level state that doesn't need a player pawn.
 	WorldTimeSeconds      = Data.WorldTimeSeconds;
@@ -426,27 +430,30 @@ void AQRGameMode::ApplyLoadedDataToPlayer(AQRCharacter* Player)
 					Cls = Loaded;
 				}
 			}
-			FActorSpawnParameters Params;
-			Params.SpawnCollisionHandlingOverride =
-				ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
-			AQRNPCActor* NPC = W->SpawnActor<AQRNPCActor>(Cls, N.Location, N.Rotation, Params);
+			// Deferred spawn (as the starter village does): the role must be
+			// set BEFORE BeginPlay, which is where a Hauler gets its hauler
+			// component -- set after, a loaded hauler never hauled again.
+			const FTransform Xform(N.Rotation, N.Location);
+			AQRNPCActor* NPC = W->SpawnActorDeferred<AQRNPCActor>(Cls, Xform, nullptr, nullptr,
+				ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn);
 			if (!NPC) continue;
+			NPC->DisplayName = N.DisplayName;
+			if (AQRNPCColonist* Col = Cast<AQRNPCColonist>(NPC))
+			{
+				Col->ColonistRole = static_cast<EQRNPCRole>(N.ColonistRole);
+			}
+			NPC->FinishSpawning(Xform);
 #if WITH_EDITOR
 			if (!N.ActorLabel.IsEmpty()) NPC->SetActorLabel(N.ActorLabel);
 #endif
-			NPC->DisplayName  = N.DisplayName;
+			// After FinishSpawning: AQRNPCColonist::BeginPlay assigns a
+			// default work post, which would overwrite the saved one.
 			if (UQRNPCBrainComponent* Brain = NPC->Brain)
 			{
 				Brain->HomePosition     = N.HomePosition;
 				Brain->AssignedWorkPost = N.AssignedWorkPost;
 				Brain->AssignedBed      = N.AssignedBed;
 				Brain->State            = static_cast<EQRNPCBrainState>(N.BrainState);
-			}
-			// v3: restore the colonist's job so the farm/guard/medic AI
-			// resumes instead of everyone reverting to Unassigned.
-			if (AQRNPCColonist* Col = Cast<AQRNPCColonist>(NPC))
-			{
-				Col->ColonistRole = static_cast<EQRNPCRole>(N.ColonistRole);
 			}
 		}
 		UE_LOG(LogTemp, Log, TEXT("[QR] Restored %d NPC actors"),
@@ -637,6 +644,62 @@ void AQRGameMode::RestoreWorldItems(UWorld* W, const TArray<FQRWorldItemSaveData
 	{
 		It->RearmIfNotLooted();
 	}
+}
+
+void AQRGameMode::CaptureCamps(UWorld* W, TArray<FQRCampSaveData>& Out) const
+{
+	Out.Reset();
+	if (!W) return;
+	for (TActorIterator<AQRFactionCamp> It(W); It; ++It)
+	{
+		const UQRCampSimComponent* Sim = It->Sim;
+		if (!Sim || Sim->CampId.IsNone()) continue;
+		float PopFrac = 0.0f;
+		const FQRCampState St = Sim->CaptureStateForSave(PopFrac);
+		FQRCampSaveData C;
+		C.CampId               = Sim->CampId;
+		C.Population           = St.Population;
+		C.MilitaryStrength     = St.MilitaryStrength;
+		C.Resources            = St.Resources;
+		C.Hostility            = St.Hostility;
+		C.HoursSinceLastRaid   = St.HoursSinceLastRaid;
+		C.HoursSinceLastDefeat = St.HoursSinceLastDefeat;
+		C.SuccessfulRaids      = St.SuccessfulRaids;
+		C.NextRaidSerial       = St.NextRaidSerial;
+		C.LastCreditedSerial   = St.LastCreditedSerial;
+		C.PopulationFraction   = PopFrac;
+		Out.Add(C);
+	}
+}
+
+void AQRGameMode::RestoreCamps(UWorld* W, const TArray<FQRCampSaveData>& Camps)
+{
+	if (!W) return;
+	TMap<FName, const FQRCampSaveData*> ById;
+	for (const FQRCampSaveData& C : Camps) ById.Add(C.CampId, &C);
+
+	int32 Matched = 0;
+	for (TActorIterator<AQRFactionCamp> It(W); It; ++It)
+	{
+		UQRCampSimComponent* Sim = It->Sim;
+		if (!Sim) continue;
+		const FQRCampSaveData* const* Found = ById.Find(Sim->CampId);
+		if (!Found) continue;
+		const FQRCampSaveData& C = **Found;
+		FQRCampState St;
+		St.Population           = C.Population;
+		St.MilitaryStrength     = C.MilitaryStrength;
+		St.Resources            = C.Resources;
+		St.Hostility            = C.Hostility;
+		St.HoursSinceLastRaid   = C.HoursSinceLastRaid;
+		St.HoursSinceLastDefeat = C.HoursSinceLastDefeat;
+		St.SuccessfulRaids      = C.SuccessfulRaids;
+		St.NextRaidSerial       = C.NextRaidSerial;
+		St.LastCreditedSerial   = C.LastCreditedSerial;
+		Sim->RestoreSavedState(St, C.PopulationFraction);
+		++Matched;
+	}
+	UE_LOG(LogTemp, Log, TEXT("[QR] Restored %d/%d faction camps"), Matched, Camps.Num());
 }
 
 void AQRGameMode::QR_Save() { QuickSave(); }
@@ -950,6 +1013,9 @@ bool AQRGameMode::BuildSaveData(FQRGameSaveData& Data)
 		// v4: ground items (drops, wreck loot not picked up, overflow).
 		CaptureWorldItems(W, Data.WorldItems);
 		Data.bWorldItemsCaptured = true;
+
+		// v5: faction camp sims.
+		CaptureCamps(W, Data.FactionCamps);
 	}
 	return true;
 }
@@ -1259,21 +1325,9 @@ void AQRGameMode::SpawnStarterVillageAtStart()
 		}
 	}
 
-	// The appearance script stamps meshes onto spawned actors, not the
-	// C++ CDO — so stamp the shared Mannequin here or runtime colonists
-	// spawn invisible. Deferred spawn: DefaultSkeletalMesh resolves in
-	// BeginPlay, which for plain SpawnActor runs before we could set it.
-	const TCHAR* MannequinPaths[] = {
-		TEXT("/Game/Characters/Mannequins/Meshes/SKM_Quinn_Simple.SKM_Quinn_Simple"),
-		TEXT("/Game/Characters/Mannequins/Meshes/SKM_Manny_Simple.SKM_Manny_Simple"),
-		TEXT("/Game/Characters/Mannequins/Meshes/SKM_Quinn.SKM_Quinn"),
-		TEXT("/Game/Characters/Mannequins/Meshes/SKM_Manny.SKM_Manny"),
-	};
-	FSoftObjectPath MannequinPath;
-	for (const TCHAR* P : MannequinPaths)
-	{
-		if (LoadObject<USkeletalMesh>(nullptr, P)) { MannequinPath = FSoftObjectPath(P); break; }
-	}
+	// Body: AQRNPCActor::BeginPlay falls back to the ControlRig
+	// mannequin (the old stamp here pointed at /Game/Characters/..., which
+	// this project doesn't have, so the runtime village was invisible).
 
 	static const EQRNPCRole Roles[] = {
 		EQRNPCRole::Farmer, EQRNPCRole::Guard, EQRNPCRole::Medic,
@@ -1306,10 +1360,6 @@ void AQRGameMode::SpawnStarterVillageAtStart()
 		if (!NPC) continue;
 		NPC->ColonistRole = Roles[i % UE_ARRAY_COUNT(Roles)];
 		NPC->DisplayName  = FText::FromString(Names[i % UE_ARRAY_COUNT(Names)]);
-		if (MannequinPath.IsValid())
-		{
-			NPC->DefaultSkeletalMesh = TSoftObjectPtr<USkeletalMesh>(MannequinPath);
-		}
 		NPC->FinishSpawning(Xform);
 		++Placed;
 	}
