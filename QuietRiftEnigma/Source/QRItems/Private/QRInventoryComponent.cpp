@@ -244,6 +244,31 @@ bool UQRInventoryComponent::TryRemoveItem(FName ItemId, int32 Quantity)
 	return Remaining == 0;
 }
 
+bool UQRInventoryComponent::ConsumeInstance(UQRItemInstance* Item, int32 Quantity)
+{
+	if (!Item || Quantity <= 0 || Item->Quantity <= 0) return false;
+	const bool bInGrid = Items.Contains(Item);
+	if (!bInGrid && HandSlot != Item && OffhandSlot != Item) return false;
+
+	const int32 ToRemove = FMath::Min(Quantity, Item->Quantity);
+	Item->Quantity -= ToRemove;
+	OnItemRemoved.Broadcast(Item, ToRemove);
+
+	if (Item->Quantity <= 0)
+	{
+		if (bInGrid) Items.Remove(Item);
+		if (HandSlot == Item)
+		{
+			HandSlot = nullptr;
+			HandsSlotState = EQRHandsSlotState::Empty;
+		}
+		if (OffhandSlot == Item) OffhandSlot = nullptr;
+	}
+
+	OnInventoryChanged.Broadcast();
+	return true;
+}
+
 bool UQRInventoryComponent::TryEquipToHandSlot(UQRItemInstance* Item)
 {
 	if (!Item || !Item->IsValid()) return false;

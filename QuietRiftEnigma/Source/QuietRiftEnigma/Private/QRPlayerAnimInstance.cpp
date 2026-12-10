@@ -32,14 +32,19 @@ void UQRPlayerAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
 	Vel.Z = 0.0f;
 	Speed = Vel.Size();
 
+	// Direction = signed angle (degrees, -180..180) from the facing to the
+	// velocity: 0 forward, +90 strafe right, -90 strafe left, ±180 back.
+	// Same convention as the engine's CalculateDirection (which lives in
+	// AnimGraphRuntime -- not a module dependency here). The old
+	// dot*sign(cross) value was 0 for both pure strafes and -1 for
+	// backward-right, so a strafe blend space couldn't tell them apart.
 	const FRotator Facing = OwnerCharacter->GetActorRotation();
 	const FVector  Forward = FRotationMatrix(Facing).GetUnitAxis(EAxis::X);
+	const FVector  Right   = FRotationMatrix(Facing).GetUnitAxis(EAxis::Y);
 	const FVector  VelDir  = Vel.GetSafeNormal();
-	const float    Dot     = FVector::DotProduct(Forward, VelDir);
-	// Signed: positive = forward, negative = backward. Strafe contributes
-	// via the side cross product.
-	const float    Cross   = FVector::CrossProduct(Forward, VelDir).Z;
-	Direction = (Speed > 1.0f) ? FMath::Clamp(Dot * FMath::Sign(Cross != 0.0f ? Cross : 1.0f), -1.0f, 1.0f) : 0.0f;
+	Direction = (Speed > 1.0f)
+		? FMath::RadiansToDegrees(FMath::Atan2(FVector::DotProduct(Right, VelDir), FVector::DotProduct(Forward, VelDir)))
+		: 0.0f;
 
 	if (UCharacterMovementComponent* CMC = OwnerCharacter->GetCharacterMovement())
 	{

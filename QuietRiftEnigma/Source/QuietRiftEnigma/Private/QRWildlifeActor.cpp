@@ -318,7 +318,7 @@ void AQRWildlifeActor::Tick(float DeltaTime)
 			{
 				if (Prey->HasAuthority())
 				{
-					Surv->ApplyDamage(AttackDamage);
+					Surv->ApplyDamage(AttackDamage, EQRInjuryType::Bleeding, this);
 				}
 			}
 		}

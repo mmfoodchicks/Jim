@@ -441,6 +441,26 @@ public:
 	virtual float TakeDamage(float DamageAmount, const struct FDamageEvent& DamageEvent,
 		AController* EventInstigator, AActor* DamageCauser) override;
 
+	// Fall damage. Velocity is still the falling velocity here.
+	virtual void Landed(const FHitResult& Hit) override;
+
+	// Landing faster than this (cm/s, ~5 m drop) hurts.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "Survival|Fall")
+	float FallDamageMinSpeed = 1000.0f;
+
+	// Damage per cm/s above FallDamageMinSpeed.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "Survival|Fall")
+	float FallDamagePerSpeed = 0.12f;
+
+	// Landing faster than this (~13 m drop) also breaks a leg.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "Survival|Fall")
+	float FallFractureSpeed = 1600.0f;
+
+	// Oxygen drain in the map's outer hazard belt (no biome asset exists
+	// for it, so it's keyed by the worldgen macro-biome name).
+	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "Survival|Oxygen")
+	float HazardBeltOxygenDrainPerSecond = 0.5f;
+
 private:
 	UFUNCTION(Server, Reliable)
 	void Server_Interact(AActor* Target);
@@ -546,17 +566,39 @@ private:
 	// Apply a biome profile (swap ambient audio, set active name).
 	void ApplyBiomeProfile(class UQRBiomeProfile* Profile);
 
-	// Last observed health value — used by HandleHealthChanged to detect
-	// damage (drop) vs healing (rise) so we only play the hit SFX on hits.
-	float LastObservedHealth = 100.0f;
+	// Last worldgen cell biome the 1 Hz poll saw. Separate from
+	// ActiveBiomeName: cells report bare names ("BasaltShelf") while
+	// profiles carry tags ("Biome.BasaltShelf"), so comparing the two
+	// never matched and the poll reloaded the profile every second.
+	FName LastPolledCellBiome;
+
+	// Pick the highest-priority manual zone still active and apply it.
+	void ReapplyBestBiomeZone();
+
+	// Shield block + hit feedback for every damage source. Installed as
+	// the survival component's PreDamageFilter in BeginPlay.
+	float FilterIncomingDamage(float Amount, AActor* DamageCauser);
+	double LastHitSfxTime = -1000.0;
+
+	// Energy-shield absorb pool (ShieldMaxHP on the weapon). -1 = full on
+	// first block. Refills after 4 s without a blocked hit.
+	float ShieldHP = -1.0f;
+	double LastShieldHitTime = -1000.0;
+
+	// One place that sets walk + crouch speed: sprint x encumbrance x
+	// injuries/exhaustion. Re-run on a 0.25 s throttle from Tick.
+	void RefreshMovementSpeed();
+	float MoveSpeedRefreshAccum = 0.0f;
+
+	// Use a MED_ item: treat the matching injury. Returns false (item
+	// kept) when there was nothing for it to treat.
+	bool ApplyMedicine(FName ItemId);
 
 	// Resting relative transform of the third-person mesh, captured in
 	// BeginPlay so Revive can put it back after a death ragdoll.
 	FVector  MeshBaseRelLocation = FVector::ZeroVector;
 	FRotator MeshBaseRelRotation = FRotator::ZeroRotator;
 
-	UFUNCTION()
-	void HandleHealthChanged(float NewHealth);
 	void OnHotbarSlotInput(int32 SlotIndex);
 	void OnHotbarNext();
 	void OnHotbarPrev();

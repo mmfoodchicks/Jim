@@ -199,9 +199,18 @@ void AQRCharacter::BeginPlay()
 	if (Survival)
 	{
 		Survival->OnDeath.AddDynamic(this, &AQRCharacter::OnDied);
-		Survival->OnHealthChanged.AddDynamic(this, &AQRCharacter::HandleHealthChanged);
-		LastObservedHealth = Survival->Health;
+
+		// Shield block + hit feedback for EVERY damage source. Weapons,
+		// raiders and hazards call Survival->ApplyDamage directly, so the
+		// shield used to work only on the TakeDamage path.
+		TWeakObjectPtr<AQRCharacter> WeakThis(this);
+		Survival->PreDamageFilter = [WeakThis](float Amount, AActor* Causer) -> float
+		{
+			AQRCharacter* Self = WeakThis.Get();
+			return Self ? Self->FilterIncomingDamage(Amount, Causer) : Amount;
+		};
 	}
+	RefreshMovementSpeed();
 
 	// Remember the mesh's resting pose so Revive can undo a death ragdoll.
 	if (USkeletalMeshComponent* M = GetMesh())
@@ -449,8 +458,18 @@ void AQRCharacter::Tick(float DeltaTime)
 		if (bOver != bIsOverEncumbered)
 		{
 			bIsOverEncumbered = bOver;
-			GetCharacterMovement()->MaxWalkSpeed = bOver ? WalkSpeed * 0.5f : WalkSpeed;
+			RefreshMovementSpeed();
 		}
+	}
+
+	// Injuries / exhaustion change speed over time, and a sprint that
+	// becomes blocked mid-run (exhausted, over-encumbered) must end.
+	MoveSpeedRefreshAccum += DeltaTime;
+	if (MoveSpeedRefreshAccum >= 0.25f)
+	{
+		MoveSpeedRefreshAccum = 0.0f;
+		if (bIsSprinting && !CanSprint() && (IsLocallyControlled() || HasAuthority())) StopSprint();
+		RefreshMovementSpeed();
 	}
 
 	// Interaction scan (local only)
@@ -544,17 +563,27 @@ void AQRCharacter::Tick(float DeltaTime)
 					if (Sub->bGenerated)
 					{
 						const FName Biome = Sub->GetBiomeAt(GetActorLocation());
-						if (Biome != ActiveBiomeName)
+						if (Biome != LastPolledCellBiome)
 						{
+							// Record first, so a biome with no BP_ asset
+							// isn't retried (and warned about) every second.
+							LastPolledCellBiome = Biome;
+
+							float O2Drain = (Biome == FName(TEXT("HazardBelt")))
+								? HazardBeltOxygenDrainPerSecond : 0.0f;
+
 							// Look up the BP_<biome> data asset under the
 							// canonical path and swap ambient if found.
 							const FString AssetPath = FString::Printf(
 								TEXT("/Game/QuietRift/Data/Biomes/BP_%s.BP_%s"),
 								*Biome.ToString(), *Biome.ToString());
-							if (UQRBiomeProfile* Profile = LoadObject<UQRBiomeProfile>(nullptr, *AssetPath))
+							if (UQRBiomeProfile* Profile = LoadObject<UQRBiomeProfile>(
+								nullptr, *AssetPath, nullptr, LOAD_NoWarn | LOAD_Quiet))
 							{
 								ApplyBiomeProfile(Profile);
+								O2Drain = FMath::Max(O2Drain, Profile->OxygenDrainPerSecond);
 							}
+							if (Survival) Survival->OxygenDrainPerSecond = O2Drain;
 						}
 					}
 				}
@@ -699,11 +728,21 @@ void AQRCharacter::HandleCrouchPressed()
 void AQRCharacter::SetSprinting(bool bSprint)
 {
 	bIsSprinting = bSprint;
-	float NewSpeed = bSprint ? SprintSpeed : WalkSpeed;
-	if (bIsOverEncumbered) NewSpeed *= 0.5f;
-	GetCharacterMovement()->MaxWalkSpeed = NewSpeed;
+	RefreshMovementSpeed();
 
 	// Sprinting drains fatigue faster (handled in survival tick through locomotion tags)
+}
+
+void AQRCharacter::RefreshMovementSpeed()
+{
+	UCharacterMovementComponent* Move = GetCharacterMovement();
+	if (!Move) return;
+	float Mult = bIsOverEncumbered ? 0.5f : 1.0f;
+	// Fractures, severe bleeding, exhaustion, suffocation. Computed by the
+	// survival component but never applied before.
+	if (Survival) Mult *= Survival->GetMovementSpeedMultiplier();
+	Move->MaxWalkSpeed         = (bIsSprinting ? SprintSpeed : WalkSpeed) * Mult;
+	Move->MaxWalkSpeedCrouched = CrouchSpeed * Mult;   // crouched movement reads this, not MaxWalkSpeed
 }
 
 bool AQRCharacter::CanSprint() const
@@ -1469,16 +1508,20 @@ void AQRCharacter::DoUseHeld(bool bPressed)
 		break;
 
 	case EQRItemCategory::Food:
-		if (Survival) Survival->ConsumeFood(Held);
-		// ConsumeFood is expected to decrement the stack; if it leaves
-		// the instance valid we trust the API. No double-remove here.
+		// Eat one unit of THIS stack; drop it from the hotbar when empty
+		// (used to leave a zero-quantity ghost in the hand).
+		if (Survival && Inventory && Survival->ConsumeFood(Held))
+		{
+			Inventory->ConsumeInstance(Held, 1);
+			if (!Held->IsValid()) Hotbar->ForgetInstance(Held);
+		}
 		break;
 
 	case EQRItemCategory::Medicine:
-		if (Survival)
+		if (Survival && Inventory && ApplyMedicine(Def->ItemId))
 		{
-			Survival->ApplyHealing(25.0f);
-			if (Inventory) Inventory->TryRemoveItem(Def->ItemId, 1);
+			Inventory->ConsumeInstance(Held, 1);
+			if (!Held->IsValid()) Hotbar->ForgetInstance(Held);
 		}
 		break;
 
@@ -1802,48 +1845,118 @@ void AQRCharacter::RefreshArmour()
 	UE_LOG(LogTemp, Log, TEXT("[QRCharacter] Armour refreshed: %.0f%% reduction"), Total * 100.0f);
 }
 
-void AQRCharacter::HandleHealthChanged(float NewHealth)
-{
-	if (NewHealth < LastObservedHealth - KINDA_SMALL_NUMBER)
-	{
-		QRUISound::PlayHitImpact(this, GetActorLocation());
-	}
-	LastObservedHealth = NewHealth;
-}
-
 float AQRCharacter::TakeDamage(float DamageAmount, const FDamageEvent& DamageEvent,
 	AController* EventInstigator, AActor* DamageCauser)
 {
 	const float Actual = Super::TakeDamage(DamageAmount, DamageEvent, EventInstigator, DamageCauser);
 
-	float Incoming = DamageAmount;
-
-	// Shield block: if a shield is equipped and raised (ADS/RMB), mitigate
-	// frontal damage. Only blocks hits coming from in front of the player --
-	// you can't block what's behind you.
-	if (Incoming > 0.0f && Weapon && Weapon->bIsShield && FPView && FPView->IsADS())
-	{
-		bool bFrontal = true;
-		if (DamageCauser)
-		{
-			const FVector ToThreat = (DamageCauser->GetActorLocation() - GetActorLocation()).GetSafeNormal();
-			bFrontal = FVector::DotProduct(GetActorForwardVector(), ToThreat) > 0.25f;
-		}
-		if (bFrontal)
-		{
-			const float Before = Incoming;
-			Incoming *= (1.0f - FMath::Clamp(Weapon->ShieldDamageReduction, 0.0f, 1.0f));
-			UE_LOG(LogTemp, Log, TEXT("[QRCharacter] SHIELD blocked %.0f -> %.0f"),
-				Before, Incoming);
-		}
-	}
-
 	// Only the server mutates vitals; clients see the change via OnRep_Health.
-	if (HasAuthority() && Survival && Incoming > 0.0f)
+	// The shield block now lives in FilterIncomingDamage (run by
+	// ApplyDamage for every source), so it isn't applied twice here.
+	if (HasAuthority() && Survival && DamageAmount > 0.0f)
 	{
-		Survival->ApplyDamage(Incoming, EQRInjuryType::Bleeding);
+		Survival->ApplyDamage(DamageAmount, EQRInjuryType::Bleeding, DamageCauser);
 	}
 	return Actual;
+}
+
+float AQRCharacter::FilterIncomingDamage(float Amount, AActor* DamageCauser)
+{
+	float Incoming = Amount;
+	UWorld* W = GetWorld();
+	const double Now = W ? W->GetTimeSeconds() : 0.0;
+
+	// Shield: a raised shield blocks a KNOWN attacker in front of you. No
+	// causer (hazard zones, DoT, falls) = unblockable.
+	if (DamageCauser && Weapon && Weapon->bIsShield && FPView && FPView->IsADS())
+	{
+		const FVector ToThreat = (DamageCauser->GetActorLocation() - GetActorLocation()).GetSafeNormal2D();
+		if (FVector::DotProduct(GetActorForwardVector(), ToThreat) > 0.25f)
+		{
+			float Blocked = Incoming * FMath::Clamp(Weapon->ShieldDamageReduction, 0.0f, 1.0f);
+
+			// Energy shields absorb from a pool that refills after 4 s
+			// without a blocked hit. Empty pool = no block.
+			if (Weapon->ShieldMaxHP > 0.0f)
+			{
+				if (ShieldHP < 0.0f || Now - LastShieldHitTime >= 4.0)
+				{
+					ShieldHP = Weapon->ShieldMaxHP;
+				}
+				Blocked = FMath::Min(Blocked, ShieldHP);
+				ShieldHP -= Blocked;
+				LastShieldHitTime = Now;
+			}
+
+			UE_LOG(LogTemp, Log, TEXT("[QRCharacter] SHIELD blocked %.0f of %.0f"), Blocked, Incoming);
+			Incoming -= Blocked;
+		}
+	}
+
+	// Hit feedback. Rate-limited: hazard zones and the fogleech swarm
+	// apply damage every frame.
+	if (Incoming > 0.0f && Now - LastHitSfxTime >= 0.4)
+	{
+		LastHitSfxTime = Now;
+		QRUISound::PlayHitImpact(this, GetActorLocation());
+	}
+	return Incoming;
+}
+
+void AQRCharacter::Landed(const FHitResult& Hit)
+{
+	Super::Landed(Hit);
+	if (!HasAuthority() || !Survival || Survival->bIsDead) return;
+
+	const float ImpactSpeed = -GetVelocity().Z;
+	if (ImpactSpeed <= FallDamageMinSpeed) return;
+
+	// Falls bypass armour and shield (DrainHealth), so play the hit cue here.
+	const float Dmg = (ImpactSpeed - FallDamageMinSpeed) * FallDamagePerSpeed;
+	Survival->DrainHealth(Dmg);
+	if (ImpactSpeed >= FallFractureSpeed && !Survival->bIsDead)
+	{
+		Survival->AddInjury(EQRInjuryType::Fracture, EQRInjurySeverity::Severe);
+	}
+	QRUISound::PlayHitImpact(this, GetActorLocation());
+	UE_LOG(LogTemp, Log, TEXT("[QRCharacter] Fall: %.0f cm/s -> %.0f dmg"), ImpactSpeed, Dmg);
+}
+
+bool AQRCharacter::ApplyMedicine(FName ItemId)
+{
+	if (!Survival) return false;
+	const FString S = ItemId.ToString().ToUpper();
+	bool bUsed = false;
+
+	// Treatments by id. Every MED_ item used to be a flat +25 HP that
+	// cured nothing, so infection/toxin/fracture were effectively fatal.
+	auto Treat = [&](EQRInjuryType Type, float Heal)
+	{
+		if (Survival->TreatInjury(Type, Heal)) bUsed = true;
+	};
+	auto Heal = [&](float Amount)
+	{
+		if (Survival->Health < Survival->MaxHealth)
+		{
+			Survival->ApplyHealing(Amount);
+			bUsed = true;
+		}
+	};
+
+	if      (S.Contains(TEXT("BANDAGE")))                                Treat(EQRInjuryType::Bleeding, 10.0f);
+	else if (S.Contains(TEXT("SUTURE")))                                 Treat(EQRInjuryType::Bleeding, 25.0f);
+	else if (S.Contains(TEXT("ANTIBIOTIC")))                             Treat(EQRInjuryType::Infection, 10.0f);
+	else if (S.Contains(TEXT("NULLMINT")) || S.Contains(TEXT("ANTITOXIN"))) Treat(EQRInjuryType::Toxin, 10.0f);
+	else if (S.Contains(TEXT("SPLINT")))                                 Treat(EQRInjuryType::Fracture, 5.0f);
+	else if (S.Contains(TEXT("BLOOD")))                                  Heal(60.0f);
+	else if (S.Contains(TEXT("PAINKILL")))                               Heal(15.0f);
+	else                                                                 Heal(25.0f);   // unknown medicine: legacy flat heal
+
+	if (!bUsed && IsLocallyControlled())
+	{
+		NotifyHUD(NSLOCTEXT("QR", "MedNothingToTreat", "Nothing for that to treat."));
+	}
+	return bUsed;
 }
 
 void AQRCharacter::OnDied_Implementation()
@@ -1878,7 +1991,7 @@ void AQRCharacter::Revive(FVector Location, FRotator Rotation)
 	if (Survival)
 	{
 		Survival->Revive();
-		LastObservedHealth = Survival->Health;
+		ShieldHP = -1.0f;
 	}
 
 	// Undo the death ragdoll: stop simulating, reattach the mesh to the
@@ -1913,7 +2026,9 @@ void AQRCharacter::Revive(FVector Location, FRotator Rotation)
 
 void AQRCharacter::ApplyBiomeProfile(UQRBiomeProfile* Profile)
 {
-	if (!Profile || !BiomeAmbient) return;
+	if (!Profile) return;
+	if (Survival) Survival->OxygenDrainPerSecond = Profile->OxygenDrainPerSecond;
+	if (!BiomeAmbient) return;
 	if (Profile->BiomeTag == ActiveBiomeName) return;
 	ActiveBiomeName = Profile->BiomeTag;
 
@@ -1941,7 +2056,11 @@ void AQRCharacter::OnBiomeZoneEnter(UQRBiomeProfile* Profile, int32 Priority)
 	if (!Profile) return;
 	ActiveBiomeStack.Add(Profile);
 	ActiveBiomeStackPriorities.Add(Priority);
+	ReapplyBestBiomeZone();
+}
 
+void AQRCharacter::ReapplyBestBiomeZone()
+{
 	// Highest-priority active zone wins.
 	int32 BestIdx = INDEX_NONE;
 	int32 BestPriority = TNumericLimits<int32>::Min();
@@ -1968,9 +2087,17 @@ void AQRCharacter::OnBiomeZoneExit(UQRBiomeProfile* Profile, int32 Priority)
 		}
 	}
 
-	// Fall back to worldgen biome at current position (handled on tick).
-	if (ActiveBiomeStack.Num() == 0)
+	if (ActiveBiomeStack.Num() > 0)
 	{
-		ActiveBiomeName = NAME_None;  // forces tick to re-apply
+		// Still inside another zone: it takes over (the zone just left
+		// used to keep playing).
+		ReapplyBestBiomeZone();
+	}
+	else
+	{
+		// Fall back to the worldgen biome at our position (1 Hz poll).
+		ActiveBiomeName     = NAME_None;
+		LastPolledCellBiome = NAME_None;
+		if (Survival) Survival->OxygenDrainPerSecond = 0.0f;
 	}
 }

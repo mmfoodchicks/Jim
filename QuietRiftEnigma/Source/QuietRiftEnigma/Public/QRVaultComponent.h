@@ -15,8 +15,10 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnVaultStarted);
  * skipped, otherwise the character falls through to ACharacter::Jump().
  *
  * Detection (all distances in cm):
- *   1. Trace forward from chest height for VaultForwardReach. If nothing
- *      is hit close in front, no vault.
+ *   1. Trace forward from chest height AND from just above the movement
+ *      component's step height, for VaultForwardReach; the nearer hit
+ *      wins (the chest trace alone missed every crate / sandbag / low
+ *      wall under ~88 cm). If nothing is hit close in front, no vault.
  *   2. From the forward hit point, trace straight down starting from
  *      VaultMaxObstacleHeight above the player's feet. The hit's Z gives
  *      the obstacle top.
@@ -26,6 +28,9 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnVaultStarted);
  *   4. Capsule sweep at the landing spot (a short distance past the
  *      forward face, on top of the obstacle) to confirm the player fits.
  *   5. If everything passes, LaunchCharacter with an up + forward kick.
+ *      The up speed is solved per obstacle (sqrt(2*g*(h+25)), floored at
+ *      VaultLaunchUp) and the forward speed is slowed so the capsule has
+ *      risen above the top before it reaches the face.
  *
  * Networking: LaunchCharacter goes through CharacterMovement's standard
  * replicated move buffer, so calling it on the autonomous proxy is safe.
@@ -108,7 +113,8 @@ private:
 
 	float LastVaultTimeSeconds = -1000.0f;
 
-	// Run all detection traces; if everything passes, fill OutLaunchOrigin
-	// with the launch location for debug and return true.
-	bool DetectVault(FVector& OutLandSpot) const;
+	// Run all detection traces; if everything passes, fill OutLandSpot,
+	// the obstacle height above the feet and the horizontal gap from the
+	// capsule surface to the obstacle face, then return true.
+	bool DetectVault(FVector& OutLandSpot, float& OutObstacleHeight, float& OutFaceDistance) const;
 };

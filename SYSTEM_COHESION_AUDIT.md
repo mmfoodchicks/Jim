@@ -220,9 +220,9 @@ After loading L_DevTest:
 - [ ] I toggles inventory grid; click-pickup, R-rotate, click-place.
 - [ ] K toggles Codex; pick up an item → entry appears as `Item / SAMPLED`.
 - [ ] Esc pauses; menu Save persists; Continue from menu reloads.
-- [ ] Take damage (`QR.Damage 50` console) — hit sound, HP drops; full damage → death screen + 3.5s respawn.
+- [ ] Take damage (`QRDamage 50` console) — hit sound, HP drops; full damage → death screen + 3.5s respawn.
 - [ ] Wait ~1 game-day in editor — sun rotates, biome ambient swaps if walking across biome boundaries.
-- [ ] Approach a faction camp — its sim ticks population/military. Wait for raid (faster with `QR.AdvanceTime` cheat).
+- [ ] Approach a faction camp — its sim ticks population/military. Wait for raid (faster with `QRAdvanceTime 12` cheat — skips 12 game hours).
 - [ ] Kill a wildlife actor — meat + hide drop on ground.
 
 ---

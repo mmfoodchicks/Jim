@@ -149,7 +149,7 @@ void AQRRemnantSite::Tick(float DeltaTime)
 			{
 				if (UQRSurvivalComponent* Surv = A->FindComponentByClass<UQRSurvivalComponent>())
 				{
-					Surv->ApplyDamage(HostileDamagePerSecond * DeltaTime);
+					Surv->DrainHealth(HostileDamagePerSecond * DeltaTime);   // DoT: no armour, no hit cue
 				}
 			}
 			else

@@ -135,6 +135,13 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "World")
 	float GetDayProgress() const;
 
+	// Skip the world clock forward by GameHours. Applied on the next Tick
+	// as one large step, so weather, camp sims, husbandry, farm plots,
+	// the sky and the day counter all see the jump. Used by the
+	// QRAdvanceTime cheat.
+	UFUNCTION(BlueprintCallable, Category = "World")
+	void AdvanceWorldTime(float GameHours);
+
 	UFUNCTION(BlueprintCallable, Category = "World")
 	bool IsCurrentlyNight() const { return bIsNight; }
 
@@ -209,6 +216,9 @@ public:
 	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 
 private:
+	// Real seconds queued by AdvanceWorldTime, folded into the next Tick.
+	float PendingTimeSkipSeconds = 0.0f;
+
 	// Cached save snapshot from the most recent successful load.
 	// AQRCharacter peeks at this on its own BeginPlay via
 	// ApplyLoadedDataToPlayer so vitals + inventory restore correctly

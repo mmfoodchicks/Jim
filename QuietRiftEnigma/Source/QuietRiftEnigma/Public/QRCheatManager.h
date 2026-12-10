@@ -8,12 +8,14 @@
 // Exec functions are invoked from the UE console (~ key) or via -ExecCmds on the command line.
 // None of these compile in shipping builds (wrapped by WITH_EDITOR || !UE_BUILD_SHIPPING).
 //
-// Usage examples:
-//   qr.GiveItem stone_axe 3
-//   qr.SetMorale 90
-//   qr.ForceRaid
-//   qr.UnlockTech T1_Metalwork
-//   qr.SetWeather AcidRain 0.8
+// Usage examples (the console command is the function name):
+//   QRGiveItem WPN_SERVICE_PISTOL 1
+//   QRSetMorale 90
+//   QRForceRaid
+//   QRUnlockTech T1_Metalwork
+//   QRSetWeather AcidRain 0.8
+//   QRDamage 50
+//   QRAdvanceTime 12
 UCLASS()
 class QUIETRIFTENIGMA_API UQRCheatManager : public UCheatManager
 {
@@ -36,9 +38,18 @@ public:
 	UFUNCTION(Exec)
 	void QRUnlockTech(const FString& TechNodeId);
 
-	// Set local player's health to Value
+	// Set local player's health to Value (0 kills on the next vitals tick)
 	UFUNCTION(Exec)
 	void QRSetHealth(float Value);
+
+	// Hit the local player for Amount through the real damage path
+	// (armour, shield filter, hit sound, death): QRDamage 50
+	UFUNCTION(Exec)
+	void QRDamage(float Amount);
+
+	// Skip the world clock forward: QRAdvanceTime 6 (game hours)
+	UFUNCTION(Exec)
+	void QRAdvanceTime(float GameHours);
 
 	// Remove all active injuries from the local player
 	UFUNCTION(Exec)

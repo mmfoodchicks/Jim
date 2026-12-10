@@ -3,6 +3,7 @@
 #include "GameFramework/Character.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/Controller.h"
+#include "Components/CapsuleComponent.h"
 #include "Engine/HitResult.h"
 #include "Engine/World.h"
 #include "UObject/UnrealType.h"
@@ -30,6 +31,7 @@ void UQRFPViewComponent::BeginPlay()
 	if (CameraTarget)
 	{
 		BaseCameraRelLocation = CameraTarget->GetRelativeLocation();
+		CurrentEyeZ = BaseCameraRelLocation.Z;
 	}
 }
 
@@ -39,6 +41,8 @@ void UQRFPViewComponent::SetCameraTarget(UCameraComponent* InCamera)
 	if (CameraTarget)
 	{
 		BaseCameraRelLocation = CameraTarget->GetRelativeLocation();
+		CurrentEyeZ = BaseCameraRelLocation.Z;
+		CurrentADSOffset = FVector::ZeroVector;
 	}
 }
 
@@ -134,32 +138,30 @@ void UQRFPViewComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 	CameraTarget->SetFieldOfView(NewFOV);
 
 	// ── 2. Eye-height blend (crouch) ────────────
+	// Member state only -- never read back from the camera (see header).
+	if (const UCapsuleComponent* Cap = OwnerCharacter->GetCapsuleComponent())
+	{
+		const float HH = Cap->GetScaledCapsuleHalfHeight();
+		if (LastCapsuleHalfHeight > 0.0f && !FMath::IsNearlyEqual(HH, LastCapsuleHalfHeight))
+		{
+			// Capsule shrank (crouch) or grew (stand): its centre -- and
+			// the attached camera -- just jumped by the difference. Hold
+			// the eye's world height and let the interp below ease it.
+			CurrentEyeZ += (LastCapsuleHalfHeight - HH);
+		}
+		LastCapsuleHalfHeight = HH;
+	}
 	const float TargetEyeZ = bCrouched ? CrouchedEyeHeight : StandingEyeHeight;
-	FVector RelLoc = BaseCameraRelLocation;
-	RelLoc.Z = FMath::FInterpTo(CameraTarget->GetRelativeLocation().Z, TargetEyeZ,
-	                             DeltaTime, CrouchInterpSpeed);
+	CurrentEyeZ = FMath::FInterpTo(CurrentEyeZ, TargetEyeZ, DeltaTime, CrouchInterpSpeed);
 
 	// ── 3. ADS camera offset ────────────────────
 	const FVector TargetADSOffset = bIsADS ? ADSCameraOffset : FVector::ZeroVector;
-	// We blend ADS offset on X and Y; Z is owned by the eye-height path above.
-	const FVector CurOffset(
-		CameraTarget->GetRelativeLocation().X - BaseCameraRelLocation.X,
-		CameraTarget->GetRelativeLocation().Y - BaseCameraRelLocation.Y,
-		0.0f
-	);
-	const FVector NewOffset(
-		FMath::FInterpTo(CurOffset.X, TargetADSOffset.X, DeltaTime, ADSInterpSpeed),
-		FMath::FInterpTo(CurOffset.Y, TargetADSOffset.Y, DeltaTime, ADSInterpSpeed),
-		0.0f
-	);
-	RelLoc.X = BaseCameraRelLocation.X + NewOffset.X;
-	RelLoc.Y = BaseCameraRelLocation.Y + NewOffset.Y;
-	// ADS also pushes Z slightly — fold it into the eye-height target so the
-	// two systems compose without fighting.
-	if (bIsADS)
-	{
-		RelLoc.Z += ADSCameraOffset.Z * 1.0f;
-	}
+	CurrentADSOffset = FMath::VInterpTo(CurrentADSOffset, TargetADSOffset, DeltaTime, ADSInterpSpeed);
+
+	// Rebuilt from the base every frame; bob and lean below add on top
+	// and are gone again next frame.
+	FVector RelLoc = BaseCameraRelLocation + CurrentADSOffset;
+	RelLoc.Z = CurrentEyeZ + CurrentADSOffset.Z;
 
 	// ── 4. Head bob ─────────────────────────────
 	if (bHeadBobEnabled && !bIsADS)

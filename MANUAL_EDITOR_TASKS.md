@@ -249,7 +249,7 @@ L_MainMenu and L_DevTest are functional but plain.
   - [ ] `Esc` toggles pause menu.
   - [ ] Walking plays footstep sounds (surface defaults to concrete
         if no PhysMat is on the floor mesh).
-- [ ] Damage yourself in console: `QR.Damage 50` — verify HP bar
+- [ ] Damage yourself in console: `QRDamage 50` — verify HP bar
       drops and hit SFX plays.
 - [ ] Damage to zero — verify death screen + respawn after 3.5s.
 - [ ] Save + quit + relaunch — verify QuickLoad on level restart.

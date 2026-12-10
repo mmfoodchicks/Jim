@@ -104,8 +104,9 @@ bool UQRWeaponComponent::CanFire() const
 	if (bIsJammed) return false;
 	if (WeaponState == EQRWeaponState::Holstered || WeaponState == EQRWeaponState::Reloading)
 		return false;
-	// Unlimited-ammo (testing) ignores the magazine entirely.
-	if (!bUnlimitedAmmo && CurrentAmmo <= 0) return false;
+	// Unlimited-ammo (testing) ignores the magazine entirely. Melee and
+	// shields have no magazine at all -- a swing / bash never runs dry.
+	if (UsesAmmo() && !bUnlimitedAmmo && CurrentAmmo <= 0) return false;
 	return true;
 }
 
@@ -130,6 +131,15 @@ void UQRWeaponComponent::ConfigureForWeaponId(FName WeaponId)
 	ShieldDamageReduction = 0.0f;
 	ShieldMaxHP = 0.0f;
 	WeaponType = EQRWeaponType::Ranged;
+	MagazineCapacity = 10;
+	ReloadTimeSeconds = 3.0f;
+
+	// Magazine + reload, per DT_ArmoryWeapons.csv (Mag / ReloadS columns).
+	auto Mag = [this](int32 Capacity, float ReloadS)
+	{
+		MagazineCapacity = Capacity;
+		ReloadTimeSeconds = ReloadS;
+	};
 
 	// One place to set every per-weapon stat. EffRange = the distance out
 	// to which damage is full; past it ComputeEffectiveDamage falls off.
@@ -149,9 +159,10 @@ void UQRWeaponComponent::ConfigureForWeaponId(FName WeaponId)
 	// Melee helper: short-range sphere-sweep "swing", no falloff, no recoil.
 	// RangeM is the reach; SwingRPM is the swing cadence; Sweep is the hit
 	// forgiveness radius (cm).
-	auto Melee = [this, &Apply](float Dmg, float RangeM, float SwingRPM, float Sweep)
+	auto Melee = [this, &Apply, &Mag](float Dmg, float RangeM, float SwingRPM, float Sweep)
 	{
 		Apply(EQRFireMode::SemiAuto, SwingRPM, Dmg, 9999.f, RangeM, 0.0f);
+		Mag(1, 0.0f);   // no magazine; CanFire() skips the ammo check
 		WeaponType = EQRWeaponType::Melee;
 		MeleeSweepRadius = Sweep;
 	};
@@ -173,37 +184,53 @@ void UQRWeaponComponent::ConfigureForWeaponId(FName WeaponId)
 	//        mode                    RPM    dmg  eff   max   recoil
 	// ── Firearms ─────────────────────────────
 	if      (S.Contains(TEXT("SMG")))
-		Apply(EQRFireMode::FullAuto,  900.f, 28.f, 120.f, 300.f, 0.8f);
+	{
+		Apply(EQRFireMode::FullAuto,  750.f, 28.f, 120.f, 300.f, 0.8f);
+		Mag(30, 2.1f);
+	}
 	else if (S.Contains(TEXT("CARBINE")))
-		Apply(EQRFireMode::FullAuto,  500.f, 44.f, 200.f, 400.f, 1.4f);
+	{
+		Apply(EQRFireMode::FullAuto,  650.f, 44.f, 200.f, 400.f, 1.4f);
+		Mag(30, 2.4f);
+	}
 	else if (S.Contains(TEXT("LONGRANGE")))
 	{
 		Apply(EQRFireMode::SingleShot, 35.f, 150.f, 1200.f, 2000.f, 6.5f);
+		Mag(5, 3.4f);
 		bIsPrecisionWeapon = true;
 	}
 	else if (S.Contains(TEXT("BOLT")) && S.Contains(TEXT("SNIPER")))
 	{
 		Apply(EQRFireMode::SingleShot, 40.f, 120.f, 900.f, 1500.f, 5.5f);
+		Mag(5, 3.2f);
 		bIsPrecisionWeapon = true;
 	}
 	else if (S.Contains(TEXT("PUMP")) || S.Contains(TEXT("SHOTGUN")))
 	{
+		// 12 dmg x 8 pellets. The CSV's 0.8 s ReloadS is per shell, so a
+		// full 6-shell tube reload is ~4.8 s (reload is one timer here).
 		Apply(EQRFireMode::SingleShot, 90.f, 12.f, 15.f, 60.f, 4.0f);
+		Mag(6, 4.8f);
 		PelletsPerShot = 8;
 		PelletConeDegrees = 6.0f;
 	}
 	else if (S.Contains(TEXT("DMR")))
 	{
 		Apply(EQRFireMode::SemiAuto,  240.f, 72.f, 600.f, 1200.f, 3.0f);
+		Mag(20, 2.8f);
 		bIsPrecisionWeapon = true;
 	}
 	else if (S.Contains(TEXT("SNIPER")))
 	{
 		Apply(EQRFireMode::SingleShot, 40.f, 120.f, 900.f, 1500.f, 5.5f);
+		Mag(5, 3.2f);
 		bIsPrecisionWeapon = true;
 	}
 	else if (S.Contains(TEXT("PISTOL")))
+	{
 		Apply(EQRFireMode::SemiAuto,  360.f, 38.f, 80.f, 200.f, 1.0f);
+		Mag(15, 1.7f);
+	}
 
 	// ── Bows / drawn ─────────────────────────
 	// Single-shot, slow cadence (the "draw"), precise on ADS, hitscan MVP
@@ -211,29 +238,33 @@ void UQRWeaponComponent::ConfigureForWeaponId(FName WeaponId)
 	else if (S.Contains(TEXT("CROSSBOW")))
 	{
 		Apply(EQRFireMode::SingleShot, 50.f, 90.f, 120.f, 400.f, 2.5f);
+		Mag(1, 1.2f);   // one bolt, slow crank
 		WeaponType = EQRWeaponType::Bow;
 		bIsPrecisionWeapon = true;
 	}
 	else if (S.Contains(TEXT("BOW")))
 	{
 		Apply(EQRFireMode::SingleShot, 70.f, 55.f, 100.f, 350.f, 2.0f);
+		Mag(1, 0.6f);   // nock the next arrow
 		WeaponType = EQRWeaponType::Bow;
 		bIsPrecisionWeapon = true;
 	}
 	else if (S.Contains(TEXT("SLING")))
 	{
 		Apply(EQRFireMode::SingleShot, 80.f, 22.f, 40.f, 150.f, 1.5f);
+		Mag(1, 0.8f);
 		WeaponType = EQRWeaponType::Bow;
 	}
 
 	// ── Shields ──────────────────────────────
 	else if (S.Contains(TEXT("SHIELD")))
 	{
+		// A shove / bash if you "attack". Go through Apply so fire mode,
+		// recoil and falloff range don't leak in from the previous gun.
+		Apply(EQRFireMode::SemiAuto, 60.f, 8.f, 9999.f, 2.0f, 0.0f);
+		Mag(1, 0.0f);
 		WeaponType = EQRWeaponType::Shield;
 		bIsShield = true;
-		MaxRangeMeters = 2.0f;
-		BaseDamage = 8.0f;             // a shove / bash if you "attack"
-		RoundsPerMinute = 60.f;
 		if (S.Contains(TEXT("PLASMA")) || S.Contains(TEXT("ENERGY")) || S.Contains(TEXT("REMNANT")))
 		{
 			ShieldDamageReduction = 0.92f;   // Halo-style energy shield
@@ -266,7 +297,13 @@ void UQRWeaponComponent::ConfigureForWeaponId(FName WeaponId)
 		Melee(18.f  * MetalMult(), 1.6f, 260.f, 16.f);
 
 	else
+	{
 		Apply(EQRFireMode::SemiAuto,  360.f, 30.f, 150.f, 300.f, 1.2f);
+		Mag(10, 2.0f);
+	}
+
+	// Never carry more rounds than the new weapon's magazine holds.
+	CurrentAmmo = FMath::Min(CurrentAmmo, MagazineCapacity);
 }
 
 float UQRWeaponComponent::GetFoulingIncrement(bool bIsDirtyAmmo, bool bUseSuppressor) const
@@ -333,7 +370,7 @@ bool UQRWeaponComponent::TryFire(AActor* Target, UQRItemInstance* AmmoInstance)
 	{
 		if (UQRSurvivalComponent* Survival = Target->FindComponentByClass<UQRSurvivalComponent>())
 		{
-			Survival->ApplyDamage(Damage, AmmoInjury);
+			Survival->ApplyDamage(Damage, AmmoInjury, GetOwner());
 		}
 		else
 		{
@@ -353,7 +390,7 @@ bool UQRWeaponComponent::TryFire(AActor* Target, UQRItemInstance* AmmoInstance)
 	// v1.17: canonical fouling increment (dirty ammo ×5, suppressor ×1.5).
 	// Unlimited-ammo (test) mode keeps the bore clean so accuracy + jam
 	// chance never degrade during a long range session.
-	if (!bUnlimitedAmmo)
+	if (!bUnlimitedAmmo && UsesAmmo())
 	{
 		FoulingFactor = FMath::Clamp(FoulingFactor + GetFoulingIncrement(bIsDirtyAmmo, bHasSuppressor), 0.0f, 1.0f);
 
@@ -481,7 +518,7 @@ void UQRWeaponComponent::ApplyPelletDamage(AActor* HitActor, const FHitResult& H
 
 	if (UQRSurvivalComponent* Survival = HitActor->FindComponentByClass<UQRSurvivalComponent>())
 	{
-		Survival->ApplyDamage(Damage, Injury);
+		Survival->ApplyDamage(Damage, Injury, GetOwner());
 	}
 	else
 	{
@@ -636,10 +673,17 @@ void UQRWeaponComponent::Multicast_PlayFireFX_Implementation(
 	UWorld* W = GetWorld();
 	if (!W) return;
 
+	// What kind of "shot" this is decides the FX. Only firearms get a
+	// muzzle flash, flash light, tracer and gunshot; bows / slings get a
+	// faint arrow streak; melee swings and shield bashes get nothing but
+	// the impact puff where they connect.
+	const bool bFirearm  = (WeaponType == EQRWeaponType::Ranged || WeaponType == EQRWeaponType::Improvised);
+	const bool bDrawn    = (WeaponType == EQRWeaponType::Bow || WeaponType == EQRWeaponType::Thrown);
+
 	// Muzzle flash. Prefer attaching to the owner's mesh at MuzzleSocketName
 	// when both are present so the flash follows weapon motion; otherwise
 	// just spawn at the supplied muzzle location.
-	if (MuzzleFlashFX)
+	if (bFirearm && MuzzleFlashFX)
 	{
 		USceneComponent* AttachMesh = nullptr;
 		if (AActor* OwnerActor = GetOwner())
@@ -670,7 +714,7 @@ void UQRWeaponComponent::Multicast_PlayFireFX_Implementation(
 	}
 
 	// Tracer ribbon from muzzle to hit point (or trace end if miss).
-	if (TracerFX)
+	if (bFirearm && TracerFX)
 	{
 		const FVector Delta = HitLoc - MuzzleLoc;
 		const FRotator TracerRot = Delta.Rotation();
@@ -678,7 +722,7 @@ void UQRWeaponComponent::Multicast_PlayFireFX_Implementation(
 	}
 
 	// ── Built-in fallbacks (no Niagara assets in the library) ──────
-	if (!MuzzleFlashFX)
+	if (bFirearm && !MuzzleFlashFX)
 	{
 		// Hot flash sphere + a one-frame warm point light so shots kick
 		// light onto nearby walls, which sells the fire far more than
@@ -703,20 +747,23 @@ void UQRWeaponComponent::Multicast_PlayFireFX_Implementation(
 			LightHolder->SetLifeSpan(0.06f);
 		}
 	}
-	if (!TracerFX && bHit)
+	if (((bFirearm && !TracerFX) || bDrawn) && bHit)
 	{
 		// Thin emissive beam from muzzle to impact, one frame's worth of
-		// travel — reads as a tracer streak at fire cadence.
+		// travel — reads as a tracer streak at fire cadence. Bows get a
+		// thinner, pale, slightly longer-lived streak (the arrow's path).
 		const FVector Delta = HitLoc - MuzzleLoc;
 		const float Len = Delta.Size();
 		if (Len > 150.0f)
 		{
 			const FVector Mid = MuzzleLoc + Delta * 0.5f;
 			const FRotator BeamRot = FRotationMatrix::MakeFromZ(Delta.GetSafeNormal()).Rotator();
+			const float Thick = bDrawn ? 0.012f : 0.025f;
+			const FLinearColor Tint = bDrawn ? FLinearColor(0.85f, 0.9f, 1.0f) : FLinearColor(1.0f, 0.75f, 0.35f);
 			// Engine cylinder is 100 cm tall / 100 cm wide at scale 1.
 			SpawnTransientMeshFX(W, TEXT("/Engine/BasicShapes/Cylinder.Cylinder"),
-				Mid, BeamRot, FVector(0.025f, 0.025f, Len / 100.0f),
-				FLinearColor(1.0f, 0.75f, 0.35f), 0.07f);
+				Mid, BeamRot, FVector(Thick, Thick, Len / 100.0f),
+				Tint, bDrawn ? 0.10f : 0.07f);
 		}
 	}
 	if (!ImpactFX && bHit)
@@ -733,22 +780,30 @@ void UQRWeaponComponent::Multicast_PlayFireFX_Implementation(
 	// while keeping the audio default working when the Fab pack is
 	// present. LoadObject simply returns null when the asset is missing
 	// and we play nothing in that case.
+	// The default gunshot is for firearms only -- a sword swing or a bow
+	// release playing a rifle crack was the old behaviour.
 	USoundBase* SoundToPlay = FireSound;
-	if (!SoundToPlay)
+	if (!SoundToPlay && bFirearm)
 	{
-		static USoundBase* CachedDefault = nullptr;
-		static bool bTriedLoad = false;
-		if (!bTriedLoad)
+		// Weak pointer: the cue isn't rooted by anything, so a raw static
+		// pointer could dangle after a GC (e.g. across PIE sessions). If
+		// it was collected, reload it; if the pack is missing, stop
+		// retrying after the first failure.
+		static TWeakObjectPtr<USoundBase> CachedDefault;
+		static bool bDefaultMissing = false;
+		if (!CachedDefault.IsValid() && !bDefaultMissing)
 		{
-			bTriedLoad = true;
 			// Root layout (packs live at /Game/<Pack> since 2026-06-11)
 			// and Gunshot_7-1 is the cue the pack actually ships -- the
 			// old "/Game/Fabs/.../Gunshot_1-1_Cue" was doubly wrong
 			// (stale prefix + nonexistent cue), so no shot ever sounded.
-			CachedDefault = LoadObject<USoundBase>(nullptr,
-				TEXT("/Game/Free_Sounds_Pack/cue/Gunshot_7-1_Cue.Gunshot_7-1_Cue"));
+			USoundBase* Loaded = LoadObject<USoundBase>(nullptr,
+				TEXT("/Game/Free_Sounds_Pack/cue/Gunshot_7-1_Cue.Gunshot_7-1_Cue"),
+				nullptr, LOAD_NoWarn | LOAD_Quiet);
+			CachedDefault = Loaded;
+			bDefaultMissing = (Loaded == nullptr);
 		}
-		SoundToPlay = CachedDefault;
+		SoundToPlay = CachedDefault.Get();
 	}
 	if (SoundToPlay)
 	{

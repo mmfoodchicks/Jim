@@ -188,7 +188,7 @@ void UQRRaidPartyAI::TickComponent(float DeltaTime, ELevelTick TickType,
 				{
 					// Melee wounds bleed — bare ApplyDamage carried no
 					// injury type, so raider hits never left a mark.
-					TSurv->ApplyDamage(AttackDamage, EQRInjuryType::Bleeding);
+					TSurv->ApplyDamage(AttackDamage, EQRInjuryType::Bleeding, GetOwner());
 				}
 			}
 		}

@@ -55,6 +55,13 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "QR|Biome")
 	EQRDepthBand DepthBand = EQRDepthBand::Surface;
 
+	// Oxygen drained per second while the player is in this biome. 0 =
+	// breathable (canon: the O2 meter only matters in caves, underwater
+	// and hazard zones). Pushed onto the player's survival component.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "QR|Biome",
+		meta = (ClampMin = "0.0"))
+	float OxygenDrainPerSecond = 0.0f;
+
 	// Scatter palette for this biome. Same struct
 	// AQRProceduralScatterActor::Palette uses, so a profile is a
 	// drop-in replacement.

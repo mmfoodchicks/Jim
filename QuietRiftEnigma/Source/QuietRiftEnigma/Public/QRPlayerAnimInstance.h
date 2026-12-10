@@ -27,8 +27,9 @@ public:
 	UPROPERTY(BlueprintReadOnly, Category = "QR|Anim")
 	float Speed = 0.0f;
 
-	// Signed velocity along the facing direction in [-1..1] (for strafe
-	// blend spaces).
+	// Signed angle from facing to velocity in degrees, [-180..180]:
+	// 0 forward, +90 right, -90 left, ±180 back (CalculateDirection
+	// convention, for strafe blend spaces).
 	UPROPERTY(BlueprintReadOnly, Category = "QR|Anim")
 	float Direction = 0.0f;
 

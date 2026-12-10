@@ -31,7 +31,7 @@ void AQRWildlife_FogleechSwarm::ApplySwarmEffects(AActor* Target, float DeltaTim
 	if (Survival)
 	{
 		// Apply bleed damage
-		Survival->ApplyDamage(BleedDamagePerSecond * DeltaTime);
+		Survival->DrainHealth(BleedDamagePerSecond * DeltaTime);   // DoT: no armour, no hit cue
 		// Composure drain is handled via tag application in Blueprint
 	}
 }

@@ -169,20 +169,33 @@ AQRWorldItem* UQRHotbarComponent::DropActiveItem(int32 QuantityToDrop)
 
 	World_Item->InitializeFrom(Held->Definition, Qty);
 
-	// Remove from inventory. Track whether this empties the held stack so
-	// we can clear the slot reference (otherwise we'd leave a dangling ref
-	// to a quantity-0 instance in the hotbar).
-	Inv->TryRemoveItem(Held->Definition->ItemId, Qty);
+	// Remove from THIS instance. TryRemoveItem(id) drained a loose pack
+	// stack of the same id first, so the held stack stayed in hand.
+	Inv->ConsumeInstance(Held, Qty);
 
 	if (!Held->IsValid())
 	{
 		// Stack emptied — drop the slot binding and refresh the held mesh.
-		Slots[ActiveSlotIndex] = nullptr;
-		OnSlotChanged.Broadcast(ActiveSlotIndex, nullptr);
-		ApplyActiveSlotToHand();
+		ForgetInstance(Held);
 	}
 
 	return World_Item;
+}
+
+void UQRHotbarComponent::ForgetInstance(UQRItemInstance* Item)
+{
+	if (!Item) return;
+	bool bActiveCleared = false;
+	for (int32 i = 0; i < Slots.Num(); ++i)
+	{
+		if (Slots[i] == Item)
+		{
+			Slots[i] = nullptr;
+			OnSlotChanged.Broadcast(i, nullptr);
+			if (i == ActiveSlotIndex) bActiveCleared = true;
+		}
+	}
+	if (bActiveCleared) ApplyActiveSlotToHand();
 }
 
 void UQRHotbarComponent::OnRep_Slots()

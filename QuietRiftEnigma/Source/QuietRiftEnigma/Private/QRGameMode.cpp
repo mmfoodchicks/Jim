@@ -476,14 +476,18 @@ void AQRGameMode::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
 
-	WorldTimeSeconds += DeltaTime;
+	// World-sim step = this frame plus any queued time skip (cheat).
+	const float SimDelta = DeltaTime + PendingTimeSkipSeconds;
+	PendingTimeSkipSeconds = 0.0f;
+
+	WorldTimeSeconds += SimDelta;
 
 	// Guard the divisor — a 0 typed into the editor (or a cheat) would be a
 	// division-by-zero crash on the very next tick.
 	DayLengthRealSeconds = FMath::Max(DayLengthRealSeconds, 1.0f);
 
 	// Convert real-seconds elapsed into game-hours for time-driven subsystems
-	const float GameHoursElapsed = DeltaTime * 24.0f / DayLengthRealSeconds;
+	const float GameHoursElapsed = SimDelta * 24.0f / DayLengthRealSeconds;
 	if (Weather)           Weather->AdvanceByHours(GameHoursElapsed);
 	if (VanguardConcordat) VanguardConcordat->AdvanceTime(GameHoursElapsed);
 
@@ -547,6 +551,12 @@ int32 AQRGameMode::GetStartingNPCCount() const
 float AQRGameMode::GetDayProgress() const
 {
 	return FMath::Fmod(WorldTimeSeconds, DayLengthRealSeconds) / DayLengthRealSeconds;
+}
+
+void AQRGameMode::AdvanceWorldTime(float GameHours)
+{
+	if (GameHours <= 0.0f) return;
+	PendingTimeSkipSeconds += GameHours * FMath::Max(DayLengthRealSeconds, 1.0f) / 24.0f;
 }
 
 void AQRGameMode::CompleteMission(FName MissionId)

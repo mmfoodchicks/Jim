@@ -121,7 +121,34 @@ void UQRCheatManager::QRSetHealth(float Value)
 	{
 		const float Clamped = FMath::Clamp(Value, 0.0f, Surv->MaxHealth);
 		Surv->Health = Clamped;
+		// Tell the HUD / listeners -- a bare field write left the health
+		// bar showing the old value until the next real damage event.
+		Surv->OnHealthChanged.Broadcast(Surv->Health);
 		UE_LOG(LogTemp, Log, TEXT("[QRCheat] SetHealth → %.1f"), Clamped);
+	}
+#endif
+}
+
+void UQRCheatManager::QRDamage(float Amount)
+{
+#if !UE_BUILD_SHIPPING
+	AQRCharacter* Chr = GetLocalCharacter(GetPlayerController());
+	if (!Chr || Amount <= 0.0f) return;
+	if (UQRSurvivalComponent* Surv = Chr->FindComponentByClass<UQRSurvivalComponent>())
+	{
+		Surv->ApplyDamage(Amount, EQRInjuryType::None, /*DamageCauser*/ nullptr);
+		UE_LOG(LogTemp, Log, TEXT("[QRCheat] Damage %.1f → HP %.1f"), Amount, Surv->Health);
+	}
+#endif
+}
+
+void UQRCheatManager::QRAdvanceTime(float GameHours)
+{
+#if !UE_BUILD_SHIPPING
+	if (AQRGameMode* GM = GetWorld() ? GetWorld()->GetAuthGameMode<AQRGameMode>() : nullptr)
+	{
+		GM->AdvanceWorldTime(GameHours);
+		UE_LOG(LogTemp, Log, TEXT("[QRCheat] Advancing world clock %.1f game hours"), GameHours);
 	}
 #endif
 }

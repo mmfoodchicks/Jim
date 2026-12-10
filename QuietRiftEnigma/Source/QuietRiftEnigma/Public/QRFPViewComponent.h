@@ -212,6 +212,18 @@ private:
 	// Wall-clamp smoothing state (anti-shake) -- see TickComponent.
 	float SmoothedLeanClamp = 0.0f;
 
+	// Smoothed camera state. Kept here, never read back from the camera:
+	// reading the camera's own relative location as the interp base fed
+	// last frame's lean/bob/ADS offsets back in, so they accumulated to
+	// offset/k (about 1 m of lean at 60 fps, 2 m at 120 fps).
+	float CurrentEyeZ = 0.0f;
+	FVector CurrentADSOffset = FVector::ZeroVector;
+
+	// Capsule half-height last frame. Crouch snaps the capsule centre (and
+	// the camera attached to it) down instantly; the delta is folded into
+	// CurrentEyeZ so the eye eases instead of popping.
+	float LastCapsuleHalfHeight = -1.0f;
+
 	// Read bIsSprinting reflectively so we don't have a hard dep on AQRCharacter.
 	bool QueryIsSprinting() const;
 

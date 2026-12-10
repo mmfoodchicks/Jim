@@ -53,6 +53,23 @@ void UQRInputDefaults::Apply(AQRCharacter* Character)
 		}
 	}
 
+	// Apply runs from both BeginPlay and SetupPlayerInputComponent. A
+	// second NewObject with the same outer + name re-constructs the live
+	// context in place while the input subsystem still holds it, so if
+	// the runtime context already exists, just (re)register it and stop.
+	// The actions it maps are only ever created when null above, so the
+	// existing context still points at the right ones.
+	if (UInputMappingContext* Existing = FindObject<UInputMappingContext>(Character, TEXT("IMC_QR_Runtime")))
+	{
+		if (UEnhancedInputLocalPlayerSubsystem* Subsystem =
+			ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(PC->GetLocalPlayer()))
+		{
+			// Re-adding an applied context only refreshes its priority.
+			Subsystem->AddMappingContext(Existing, /*Priority*/ 0);
+		}
+		return;
+	}
+
 	// ── Build the mapping context ──
 	UInputMappingContext* IMC = NewObject<UInputMappingContext>(Character, "IMC_QR_Runtime");
 

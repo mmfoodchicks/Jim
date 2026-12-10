@@ -157,6 +157,16 @@ public:
 	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Inventory")
 	bool TryRemoveItem(FName ItemId, int32 Quantity);
 
+	// Remove Quantity units from THIS instance (eat / use / drop the stack
+	// actually in hand). Unlike TryRemoveItem(id), which drains loose grid
+	// stacks first, this never touches a different stack. At 0 the
+	// instance leaves Items / HandSlot / OffhandSlot. Worn armour and
+	// containers are not consumable here. Returns false if the instance
+	// isn't held by this inventory. Callers that keep their own pointers
+	// (hotbar slots) must drop them when the instance empties.
+	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Inventory")
+	bool ConsumeInstance(UQRItemInstance* Item, int32 Quantity = 1);
+
 	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Inventory")
 	bool TryEquipToHandSlot(UQRItemInstance* Item);
 

@@ -89,6 +89,11 @@ public:
 	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Hotbar")
 	class AQRWorldItem* DropActiveItem(int32 QuantityToDrop = -1);
 
+	// Clear every slot bound to Item (call after it was used up), and
+	// re-sync the hand if the active slot was one of them.
+	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Hotbar")
+	void ForgetInstance(UQRItemInstance* Item);
+
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
 protected:

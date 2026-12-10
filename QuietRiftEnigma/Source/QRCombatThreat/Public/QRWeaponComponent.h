@@ -345,6 +345,11 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Weapon")
 	bool CanFire() const;
 
+	// Melee weapons and shields have no magazine: they never run dry,
+	// never foul, and never play gunfire FX.
+	UFUNCTION(BlueprintPure, Category = "Weapon")
+	bool UsesAmmo() const { return WeaponType != EQRWeaponType::Melee && WeaponType != EQRWeaponType::Shield; }
+
 	// Minimum seconds between shots implied by RoundsPerMinute.
 	UFUNCTION(BlueprintPure, Category = "Weapon|Fire")
 	float GetFireIntervalSeconds() const { return 60.0f / FMath::Max(RoundsPerMinute, 1.0f); }
@@ -376,7 +381,7 @@ public:
 
 	// v1.17: True when jammed or state is Empty/Reloading
 	UFUNCTION(BlueprintPure, Category = "Weapon")
-	bool IsReadyToFire() const { return !bIsJammed && WeaponState == EQRWeaponState::Ready && CurrentAmmo > 0; }
+	bool IsReadyToFire() const { return !bIsJammed && WeaponState == EQRWeaponState::Ready && (CurrentAmmo > 0 || !UsesAmmo()); }
 
 	// Plays the muzzle / impact / tracer FX on every client. Called from
 	// TryFireFromTrace on the authority. Unreliable — losing one cosmetic

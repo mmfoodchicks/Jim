@@ -106,6 +106,35 @@ public:
 		meta = (ClampMin = "1.0", ClampMax = "10.0"))
 	float SprintFatigueDrainMultiplier = 3.0f;
 
+	// Fatigue recovered per second while the owner is standing still
+	// (horizontal speed under ~10 cm/s). Replaces the drain while idle.
+	// Rest() had no caller anywhere, so fatigue used to be a one-way
+	// meter: ~5 h of walking left the player permanently exhausted.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Survival|Config",
+		meta = (ClampMin = "0.0"))
+	float FatigueIdleRegenPerSecond = 0.05f;
+
+	// Hits below this (post-armour) don't open a Bleeding wound -- a
+	// single shotgun pellet or a scratch used to start a 300 s bleed.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Survival|Config",
+		meta = (ClampMin = "0.0"))
+	float BleedInjuryMinDamage = 8.0f;
+
+	// Used when an item definition's FoodStats were never authored (all
+	// zero). No seeder writes FoodStats yet, so without this every meal
+	// restored nothing.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Survival|Config")
+	float FallbackFoodCalories = 450.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Survival|Config")
+	float FallbackFoodWaterML = 150.0f;
+
+	// Oxygen regained per second whenever OxygenDrainPerSecond is 0
+	// (breathable air). Nothing used to refill it at all.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Survival|Config",
+		meta = (ClampMin = "0.0"))
+	float OxygenRefillPerSecond = 8.0f;
+
 	// ── Hyperthermia ───────────────────────────
 	// Symmetric with the existing hypothermia path (CoreTemperature < 35).
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Survival|Config")
@@ -151,8 +180,23 @@ public:
 	FOnDeath OnDeath;
 
 	// ── Interface ────────────────────────────
+	// Combat / hazard damage: runs PreDamageFilter (shield), then armour,
+	// then may open an injury. DamageCauser is optional; a null causer is
+	// treated as unblockable by the owner's filter (DoT zones, falls).
 	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Survival")
-	void ApplyDamage(float Amount, EQRInjuryType InjuryType = EQRInjuryType::None);
+	void ApplyDamage(float Amount, EQRInjuryType InjuryType = EQRInjuryType::None,
+		AActor* DamageCauser = nullptr);
+
+	// Internal attrition (starvation, thirst, suffocation, temperature).
+	// No armour, no shield, no injury -- body armour must not make you
+	// immune to starving.
+	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Survival")
+	void DrainHealth(float Amount);
+
+	// Native hook the owning pawn installs (e.g. AQRCharacter's shield +
+	// hit feedback). Receives the incoming amount and causer, returns the
+	// amount to keep. Not a UPROPERTY; capture weak pointers only.
+	TFunction<float(float /*Amount*/, AActor* /*DamageCauser*/)> PreDamageFilter;
 
 	// ── Armour ──────────────────────────────
 	// Wear-protection: fraction of incoming damage absorbed by equipped
@@ -175,10 +219,11 @@ public:
 	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Survival")
 	void Revive();
 
-	// Applies nutrition from FoodItem and decrements its Quantity by 1.
-	// Caller must remove the item instance from inventory when Quantity reaches 0.
+	// Applies one serving of FoodItem's nutrition. Does NOT touch the
+	// item -- the caller removes one unit (UQRInventoryComponent::
+	// ConsumeInstance) when this returns true.
 	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Survival")
-	void ConsumeFood(UQRItemInstance* FoodItem);
+	bool ConsumeFood(UQRItemInstance* FoodItem);
 
 	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Survival")
 	void DrinkWater(float WaterML, bool bIsPurified = false);
@@ -256,4 +301,10 @@ private:
 
 	// Reflectively look up the owner's bIsSprinting flag.
 	bool QueryOwnerIsSprinting() const;
+
+	// True when the owner is moving horizontally faster than ~10 cm/s.
+	bool QueryOwnerIsMoving() const;
+
+	// Damage-per-second + duration for an injury's type and severity.
+	static void InitInjury(FQRInjury& Injury);
 };

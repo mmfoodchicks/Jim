@@ -49,14 +49,28 @@ void UQRSurvivalComponent::DrainNeeds(float DeltaTime)
 	// Sprint burns fatigue faster — multiplier read from config so designers
 	// can retune without code changes. Owner state is reflected (we don't
 	// hard-link to AQRCharacter so any sprinting subclass works).
-	const float FatigueMult = QueryOwnerIsSprinting() ? SprintFatigueDrainMultiplier : 1.0f;
-	Fatigue = FMath::Max(0.0f, Fatigue - FatigueDrainPerSecond * FatigueMult * DeltaTime);
+	// Standing still recovers fatigue (replaces the drain); moving drains
+	// it, x3 only while actually sprinting -- bIsSprinting stays true with
+	// Shift held at a standstill, so it's gated on speed too.
+	if (!QueryOwnerIsMoving())
+	{
+		Fatigue = FMath::Min(MaxFatigue, Fatigue + FatigueIdleRegenPerSecond * DeltaTime);
+	}
+	else
+	{
+		const float FatigueMult = QueryOwnerIsSprinting() ? SprintFatigueDrainMultiplier : 1.0f;
+		Fatigue = FMath::Max(0.0f, Fatigue - FatigueDrainPerSecond * FatigueMult * DeltaTime);
+	}
 
 	// Oxygen drains in environments that have OxygenDrainPerSecond > 0.
 	// Triggers / volumes / suit gear should set this on entry/exit.
 	if (OxygenDrainPerSecond > 0.0f)
 	{
 		Oxygen = FMath::Max(0.0f, Oxygen - OxygenDrainPerSecond * DeltaTime);
+	}
+	else if (Oxygen < MaxOxygen)
+	{
+		Oxygen = FMath::Min(MaxOxygen, Oxygen + OxygenRefillPerSecond * DeltaTime);
 	}
 }
 
@@ -79,7 +93,7 @@ void UQRSurvivalComponent::ApplyNeedDamage(float DeltaTime)
 	if (IsSuffocating())
 		Dmg += 2.0f * DeltaTime;
 
-	if (Dmg > 0.0f) ApplyDamage(Dmg);
+	if (Dmg > 0.0f) DrainHealth(Dmg);
 }
 
 void UQRSurvivalComponent::TickInjuries(float DeltaTime)
@@ -150,19 +164,38 @@ void UQRSurvivalComponent::SetArmourDamageReduction(float NewValue)
 	ArmourDamageReduction = FMath::Clamp(NewValue, 0.0f, 0.95f);
 }
 
-void UQRSurvivalComponent::ApplyDamage(float Amount, EQRInjuryType InjuryType)
+void UQRSurvivalComponent::ApplyDamage(float Amount, EQRInjuryType InjuryType, AActor* DamageCauser)
 {
 	if (bIsDead || Amount <= 0.0f) return;
-	// Armour mitigates incoming damage by ArmourDamageReduction. Stacks
-	// multiplicatively after the shield (shield is applied earlier in
-	// AQRCharacter::TakeDamage).
+
+	// Owner hook first (shield block + hit feedback). Every damage source
+	// funnels through here, so a raised shield now stops raider and NPC
+	// hits too -- it used to live only in AQRCharacter::TakeDamage.
+	if (PreDamageFilter)
+	{
+		Amount = PreDamageFilter(Amount, DamageCauser);
+		if (Amount <= 0.0f) return;
+	}
+
+	// Armour mitigates what's left.
 	Amount *= (1.0f - FMath::Clamp(ArmourDamageReduction, 0.0f, 0.95f));
 	Health = FMath::Max(0.0f, Health - Amount);
 	OnHealthChanged.Broadcast(Health);
 
-	if (InjuryType != EQRInjuryType::None)
+	if (InjuryType != EQRInjuryType::None &&
+		(InjuryType != EQRInjuryType::Bleeding || Amount >= BleedInjuryMinDamage))
+	{
 		AddInjury(InjuryType, Amount > 40.0f ? EQRInjurySeverity::Severe : EQRInjurySeverity::Minor);
+	}
 
+	if (Health <= 0.0f) TriggerDeath();
+}
+
+void UQRSurvivalComponent::DrainHealth(float Amount)
+{
+	if (bIsDead || Amount <= 0.0f) return;
+	Health = FMath::Max(0.0f, Health - Amount);
+	OnHealthChanged.Broadcast(Health);
 	if (Health <= 0.0f) TriggerDeath();
 }
 
@@ -188,10 +221,10 @@ void UQRSurvivalComponent::Revive()
 	OnStatusChanged.Broadcast(ActiveStatusTags);
 }
 
-void UQRSurvivalComponent::ConsumeFood(UQRItemInstance* FoodItem)
+bool UQRSurvivalComponent::ConsumeFood(UQRItemInstance* FoodItem)
 {
-	if (!FoodItem || !FoodItem->Definition) return;
-	if (FoodItem->Quantity <= 0) return;  // prevent multi-consume exploit on same instance
+	if (!FoodItem || !FoodItem->Definition) return false;
+	if (FoodItem->Quantity <= 0) return false;  // prevent multi-consume exploit on same instance
 
 	const FQRFoodStats& Stats  = FoodItem->Definition->FoodStats;
 	const UQRItemDefinition* Def = FoodItem->Definition;
@@ -211,9 +244,22 @@ void UQRSurvivalComponent::ConsumeFood(UQRItemInstance* FoodItem)
 		}
 	}
 
-	const float Cals = bIsSafe ? Stats.CaloriesCooked : Stats.CaloriesRaw;
-	Hunger = FMath::Min(MaxHunger, Hunger + (Cals / 2200.0f) * MaxHunger);
-	Thirst = FMath::Min(MaxThirst, Thirst + (Stats.WaterContentML / 2500.0f) * MaxThirst);
+	float Cals    = bIsSafe ? Stats.CaloriesCooked : Stats.CaloriesRaw;
+	float WaterML = Stats.WaterContentML;
+	// No seeder writes FoodStats yet, so seeded defs carry all zeros and
+	// every meal restored nothing. Fall back to a generic serving until
+	// real per-item values are authored.
+	if (Stats.CaloriesRaw <= 0.0f && Stats.CaloriesCooked <= 0.0f && Stats.WaterContentML <= 0.0f)
+	{
+		Cals    = bIsSafe ? FallbackFoodCalories : FallbackFoodCalories * 0.6f;
+		WaterML = FallbackFoodWaterML;
+	}
+
+	const UQRCoreSettings* Core = GetDefault<UQRCoreSettings>();
+	const float DailyCal   = (Core && Core->BaseDailyCalorieNeed > 0.0f) ? Core->BaseDailyCalorieNeed : 2200.0f;
+	const float DailyWater = (Core && Core->BaseDailyWaterNeedML > 0.0f) ? Core->BaseDailyWaterNeedML : 2500.0f;
+	Hunger = FMath::Min(MaxHunger, Hunger + (Cals / DailyCal) * MaxHunger);
+	Thirst = FMath::Min(MaxThirst, Thirst + (WaterML / DailyWater) * MaxThirst);
 
 	// Toxin risk for raw/unknown food
 	if (!bIsSafe && Stats.RawRiskChance > 0.0f)
@@ -229,8 +275,9 @@ void UQRSurvivalComponent::ConsumeFood(UQRItemInstance* FoodItem)
 		SpreadInfectionNearby(300.0f, EQRInjuryType::Infection, 0.30f);
 	}
 
-	// Decrement quantity — caller is responsible for removing the instance when Quantity == 0
-	--FoodItem->Quantity;
+	// The caller removes the eaten unit (ConsumeInstance) -- decrementing
+	// here left a zero-quantity ghost stack in the hand/grid.
+	return true;
 }
 
 void UQRSurvivalComponent::SpreadInfectionNearby(float RadiusCm, EQRInjuryType Type, float Chance)
@@ -262,7 +309,9 @@ void UQRSurvivalComponent::SpreadInfectionNearby(float RadiusCm, EQRInjuryType T
 
 void UQRSurvivalComponent::DrinkWater(float WaterML, bool bIsPurified)
 {
-	Thirst = FMath::Min(MaxThirst, Thirst + (WaterML / 2500.0f) * MaxThirst);
+	const UQRCoreSettings* Core = GetDefault<UQRCoreSettings>();
+	const float DailyWater = (Core && Core->BaseDailyWaterNeedML > 0.0f) ? Core->BaseDailyWaterNeedML : 2500.0f;
+	Thirst = FMath::Min(MaxThirst, Thirst + (WaterML / DailyWater) * MaxThirst);
 
 	if (!bIsPurified && FMath::FRand() < 0.25f)
 	{
@@ -283,7 +332,13 @@ void UQRSurvivalComponent::AddInjury(EQRInjuryType Type, EQRInjurySeverity Sever
 	{
 		if (Existing.Type == Type)
 		{
-			if (Severity > Existing.Severity) Existing.Severity = Severity;
+			// A worse wound of the same kind takes the worse wound's rate
+			// and duration -- it used to keep the Minor 0.1/s forever.
+			if (Severity > Existing.Severity)
+			{
+				Existing.Severity = Severity;
+				InitInjury(Existing);
+			}
 			return;
 		}
 	}
@@ -291,18 +346,22 @@ void UQRSurvivalComponent::AddInjury(EQRInjuryType Type, EQRInjurySeverity Sever
 	FQRInjury New;
 	New.Type     = Type;
 	New.Severity = Severity;
-
-	switch (Type)
-	{
-	case EQRInjuryType::Bleeding:   New.DamagePerSecond = (Severity == EQRInjurySeverity::Severe) ? 0.3f : 0.1f; New.RemainingHours = 6.0f; break;
-	case EQRInjuryType::Infection:  New.DamagePerSecond = 0.05f; New.RemainingHours = 48.0f; break;
-	case EQRInjuryType::Toxin:      New.DamagePerSecond = 0.2f;  New.RemainingHours = 8.0f;  break;
-	case EQRInjuryType::Fracture:   New.DamagePerSecond = 0.0f;  New.RemainingHours = -1.0f; break; // permanent until treated
-	case EQRInjuryType::Concussion: New.DamagePerSecond = 0.01f; New.RemainingHours = 12.0f; break;
-	default: New.RemainingHours = 4.0f; break;
-	}
-
+	InitInjury(New);
 	ActiveInjuries.Add(New);
+}
+
+void UQRSurvivalComponent::InitInjury(FQRInjury& Inj)
+{
+	const bool bSevere = Inj.Severity >= EQRInjurySeverity::Severe;
+	switch (Inj.Type)
+	{
+	case EQRInjuryType::Bleeding:   Inj.DamagePerSecond = bSevere ? 0.3f : 0.1f; Inj.RemainingHours = 6.0f; break;
+	case EQRInjuryType::Infection:  Inj.DamagePerSecond = 0.05f; Inj.RemainingHours = 48.0f; break;
+	case EQRInjuryType::Toxin:      Inj.DamagePerSecond = 0.2f;  Inj.RemainingHours = 8.0f;  break;
+	case EQRInjuryType::Fracture:   Inj.DamagePerSecond = 0.0f;  Inj.RemainingHours = -1.0f; break; // permanent until treated
+	case EQRInjuryType::Concussion: Inj.DamagePerSecond = 0.01f; Inj.RemainingHours = 12.0f; break;
+	default:                        Inj.DamagePerSecond = 0.0f;  Inj.RemainingHours = 4.0f;  break;
+	}
 }
 
 bool UQRSurvivalComponent::TreatInjury(EQRInjuryType Type, float HealBoost)
@@ -378,6 +437,12 @@ bool UQRSurvivalComponent::IsSprintBlockedByCondition() const
 		    Inj.Severity >= EQRInjurySeverity::Severe) return true;
 	}
 	return false;
+}
+
+bool UQRSurvivalComponent::QueryOwnerIsMoving() const
+{
+	const AActor* Owner = GetOwner();
+	return Owner && Owner->GetVelocity().SizeSquared2D() > FMath::Square(10.0f);
 }
 
 bool UQRSurvivalComponent::QueryOwnerIsSprinting() const
