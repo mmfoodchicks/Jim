@@ -78,6 +78,17 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Harvestable|Body", meta = (ClampMin = "10"))
 	float TargetHeightCm = 120.0f;
 
+	// Flat meshes (water planes) have no height to scale by. When > 0 the
+	// mesh is scaled so its larger XY size is about this (cm) and the
+	// interact sphere sits at the surface (radius 90).
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Harvestable|Body", meta = (ClampMin = "0"))
+	float TargetWidthCm = 0.0f;
+
+	// Lifts the mesh above the traced ground point (water: a few cm so the
+	// plane doesn't z-fight the ground).
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Harvestable|Body")
+	float MeshZOffsetCm = 0.0f;
+
 	// Trees and big rocks: the mesh blocks pawns (players / NPCs /
 	// wildlife) and Visibility (bullets, sight lines), and affects
 	// navigation. Everything else is walk-through.

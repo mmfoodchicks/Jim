@@ -39,6 +39,13 @@ void UQRItemInstance::Initialize(const UQRItemDefinition* InDefinition, int32 In
 	}
 }
 
+FString UQRItemInstance::GetLiquidLabel() const
+{
+	if (!Definition || Definition->LiquidCapacityML <= 0) return FString();
+	if (LiquidML <= 0) return TEXT("empty");
+	return FString::Printf(TEXT("%d mL, %s"), LiquidML, bLiquidSafe ? TEXT("safe") : TEXT("unsafe"));
+}
+
 void UQRItemInstance::CopyStateFrom(const UQRItemInstance* Other)
 {
 	if (!Other) return;

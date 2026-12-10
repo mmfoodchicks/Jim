@@ -1038,6 +1038,9 @@ void UQRInventoryGridWidget::ShowInspectPopup(UQRItemInstance* Item)
 	Field(TEXT("Stack"),    FString::FromInt(Def->MaxStackSize));
 	if (Def->MaxDurability > 0.0f)
 		Field(TEXT("Durability"), FString::Printf(TEXT("%.0f"), Def->MaxDurability));
+	if (Def->LiquidCapacityML > 0)   // F10-11: level + safety
+		Field(TEXT("Water"), FString::Printf(TEXT("%s (holds %d mL)"),
+			*Item->GetLiquidLabel(), Def->LiquidCapacityML));
 	if (!Def->Description.IsEmpty())
 		Field(TEXT("Description"), Def->Description.ToString());
 

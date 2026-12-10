@@ -1,5 +1,5 @@
 Research,Tier,Prerequisites,Required Components,Supply Cost,Research Effort,Unlocks,Source Section
-Camp,0,None,Survival Manual (Ripped Edition); Toolmaking Jig,Scrap Metal ×4; Fiber Bundle ×2; Fastener Set ×1,100 effort,Stations: Camp Workbench,Field Manual Table 1 - Major Research Catalog
+Camp,0,None,Survival Manual (Ripped Edition); Toolmaking Jig,Scrap Metal ×4; Fiber Bundle ×2; Fastener Set ×1,100 effort,Stations: Camp Workbench | Recipes: Canteen,Field Manual Table 1 - Major Research Catalog
 Tools,0,Camp,Toolmaking Jig,Scrap Metal ×4; Fiber Bundle ×2; Fastener Set ×1,100 effort,"Recipes: Hatchet (T1), Pickaxe (T1)",Field Manual Table 1 - Major Research Catalog
 Woodwork,0,Tools,Sawblade Pattern; Toolmaking Jig,Glassbark Log ×8; Fastener Set ×2; Binding Rope ×1,100 effort,Stations: Sawbench,Field Manual Table 1 - Major Research Catalog
 Cooking,0,Camp,Galley Burner Head; Toolmaking Jig,Charcoal Chunk ×2; Ceramic Tile ×2; Pitch Jar ×1,100 effort,"Stations: Cookfire | Recipes: Cooked Meat, Hot Porridge, Jerky Strip, Tuber Stew",Field Manual Table 1 - Major Research Catalog

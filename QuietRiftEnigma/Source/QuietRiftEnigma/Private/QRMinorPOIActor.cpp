@@ -5,6 +5,7 @@
 #include "Flora/QRFlora_MeltpodRind.h"
 #include "Flora/QRFlora_MawcapBloom.h"
 #include "Flora/QRFlora_BlackstemReed.h"
+#include "QRWaterSource.h"
 
 AQRMinorPOIActor::AQRMinorPOIActor()
 {
@@ -67,15 +68,17 @@ void AQRMinorPOIActor::GetClusterSpec(FName Archetype, TArray<FQRMinorPOICluster
 	}
 	else if (A == TEXT("FloodedSinkhole"))
 	{
-		// Brine pool (water source) arrives with the water / canteen feature.
 		Node(EQRNodeKind::Stone, 1);
 		Plant(AQRFlora_MawcapBloom::StaticClass(), 2);
 		Plant(AQRFlora_BlackstemReed::StaticClass(), 2);
+		// Last, so the saved slots of the entries above don't shift.
+		Plant(AQRWaterSource::StaticClass(), 1);   // the flooded floor (W1)
 	}
 	else if (A == TEXT("IceTunnel"))
 	{
 		Node(EQRNodeKind::Frostspark, 3);
 		Node(EQRNodeKind::BrineCrust, 2);
+		Plant(AQRWaterSource::StaticClass(), 1);   // meltwater (W1), last as above
 	}
 	else if (A == TEXT("MeteorImpactField"))
 	{

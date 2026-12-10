@@ -104,6 +104,10 @@ public:
 	// split, transfer) goes through this so new fields can't be dropped.
 	void CopyStateFrom(const UQRItemInstance* Other);
 
+	// F10-11: "600 mL, unsafe" / "empty" for a liquid container (canteen),
+	// "" for anything else. Hotbar label + inventory inspect.
+	FString GetLiquidLabel() const;
+
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
 	// Required for UQRInventoryComponent::ReplicateSubobjects to ship these

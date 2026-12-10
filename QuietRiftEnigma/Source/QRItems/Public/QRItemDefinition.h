@@ -100,6 +100,12 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Durability", meta = (ClampMin = "0"))
 	float MaxDurability = 0.0f;   // 0 = indestructible / consumable
 
+	// ── Liquid container (W2, 2026-12-10) ─────
+	// > 0 = a canteen: the instance carries LiquidML / bLiquidSafe. F at a
+	// water source fills it; use-held drinks from it.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Liquid", meta = (ClampMin = "0"))
+	int32 LiquidCapacityML = 0;
+
 	// ── Food Properties ───────────────────────
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Food",
 		meta = (EditCondition = "Category == EQRItemCategory::Food"))

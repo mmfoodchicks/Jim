@@ -276,3 +276,4 @@ COS_BRA_SPORTS,Sports Bra,Cosmetic,0,Common,Found,Luggage wreck,—,—,"Cosmeti
 COS_UNDERWEAR_BRIEFS,Briefs,Cosmetic,0,Common,Found,Luggage wreck,—,—,"Cosmetic only — basic briefs. No gameplay effect.",Cosmetic / Undergarment,Cosmetic Set
 COS_UNDERWEAR_BOXERS,Boxer Shorts,Cosmetic,0,Common,Found,Luggage wreck,—,—,"Cosmetic only — boxer shorts. No gameplay effect.",Cosmetic / Undergarment,Cosmetic Set
 COS_UNDERWEAR_PANTIES,Panties,Cosmetic,0,Common,Found,Luggage wreck,—,—,"Cosmetic only — basic panties. No gameplay effect.",Cosmetic / Undergarment,Cosmetic Set
+EQP_CANTEEN,Canteen,Equipment,0,Common,Crafted,Crafted at: Camp Workbench; one in the survival starter kit,Camp Workbench,Camp,Use,Water feature W2 (2026-12-10 audit),Recipe Output: RC_EQP_CANTEEN

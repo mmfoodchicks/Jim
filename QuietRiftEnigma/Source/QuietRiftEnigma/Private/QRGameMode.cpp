@@ -243,11 +243,7 @@ void AQRGameMode::BeginPlay()
 		const bool bResumingSave = SaveSystem && SaveSystem->DoesSaveExist(AutosaveSlotName);
 		if (!bResumingSave)
 		{
-			RollNewGameSeed();
-			EnsureWorldBootstrapped(BootstrapWorldSeed);
-			PlacePlayerAtSurfaceStart();
-			SpawnStarterVillageAtStart();
-			SpawnStarterFaunaBurst();
+			BeginFreshWorld();
 		}
 	}
 
@@ -285,6 +281,55 @@ void AQRGameMode::BeginPlay()
 			/*bLoop*/ true,
 			/*FirstDelay*/ AutosaveIntervalSeconds);
 	}
+}
+
+void AQRGameMode::BeginFreshWorld()
+{
+	RollNewGameSeed();
+	EnsureWorldBootstrapped(BootstrapWorldSeed);
+	PlacePlayerAtSurfaceStart();
+	SpawnStarterVillageAtStart();
+	SpawnStarterFaunaBurst();
+
+	bStarterKitPending = true;
+	if (APlayerController* PC = GetWorld() ? GetWorld()->GetFirstPlayerController() : nullptr)
+	{
+		GrantPendingStarterKit(Cast<AQRCharacter>(PC->GetPawn()));
+	}
+}
+
+void AQRGameMode::GrantPendingStarterKit(AQRCharacter* Player)
+{
+	if (!bStarterKitPending || !Player || !Player->HasAuthority() || !Player->Inventory) return;
+	bStarterKitPending = false;
+	if (bCreativeMode) return;   // creative has the item browser
+
+	// The crash-survivor kit: one canteen, half full of safe water.
+	const UQRItemDefinition* Def = FQRSaveSnapshot::ResolveItemDefinition(FName(TEXT("EQP_CANTEEN")));
+	if (!Def)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("[QRGameMode] starter canteen EQP_CANTEEN has no definition -- run qr_seed_items"));
+		return;
+	}
+	UQRItemInstance* Canteen = Player->Inventory->ForceAddByDefinition(Def, 1);
+	if (!Canteen) return;
+	Canteen->LiquidML    = FMath::Min(500, FMath::Max(Def->LiquidCapacityML, 0));
+	Canteen->bLiquidSafe = Canteen->LiquidML > 0;
+	Player->Inventory->OnInventoryChanged.Broadcast();   // labels show the water
+
+	// First empty hotbar slot, so it's in reach from the first minute.
+	if (UQRHotbarComponent* Bar = Player->Hotbar)
+	{
+		for (int32 i = 0; i < UQRHotbarComponent::NumSlots; ++i)
+		{
+			if (Bar->Slots.IsValidIndex(i) && !Bar->Slots[i])
+			{
+				Bar->AssignSlot(i, Canteen);
+				break;
+			}
+		}
+	}
+	UE_LOG(LogTemp, Log, TEXT("[QRGameMode] survival starter kit: canteen with %d mL"), Canteen->LiquidML);
 }
 
 void AQRGameMode::HandleAutosaveTick()
@@ -342,11 +387,7 @@ void AQRGameMode::HandleLoadComplete(bool bSuccess, const FQRGameSaveData& Data)
 		// New Game instead of an empty floor.
 		if (bAutoBootstrapWorld && GetWorld())
 		{
-			RollNewGameSeed();
-			EnsureWorldBootstrapped(BootstrapWorldSeed);
-			PlacePlayerAtSurfaceStart();
-			SpawnStarterVillageAtStart();
-			SpawnStarterFaunaBurst();
+			BeginFreshWorld();
 		}
 		return;
 	}
@@ -361,11 +402,7 @@ void AQRGameMode::HandleLoadComplete(bool bSuccess, const FQRGameSaveData& Data)
 			TEXT("[QR] Save predates world-seed capture — starting fresh instead of resuming it"));
 		if (bAutoBootstrapWorld && GetWorld())
 		{
-			RollNewGameSeed();
-			EnsureWorldBootstrapped(BootstrapWorldSeed);
-			PlacePlayerAtSurfaceStart();
-			SpawnStarterVillageAtStart();
-			SpawnStarterFaunaBurst();
+			BeginFreshWorld();
 		}
 		return;
 	}

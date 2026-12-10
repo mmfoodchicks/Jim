@@ -167,12 +167,16 @@ void UQRHotbarHUDWidget::RefreshSlot(int32 SlotIndex)
 
 	// Label: slot number alone when empty or icon-backed; the item name
 	// is shown only as a fallback for icon-less items.
+	// A canteen shows its water instead of a count (F10-11).
 	FString DisplayText = FString::Printf(TEXT("%d"), SlotIndex + 1);
 	if (Def)
 	{
+		const FString Liquid = Item->GetLiquidLabel();
 		if (IconTex)
 		{
-			if (Item->Quantity > 1)
+			if (!Liquid.IsEmpty())
+				DisplayText = FString::Printf(TEXT("%d   %s"), SlotIndex + 1, *Liquid);
+			else if (Item->Quantity > 1)
 				DisplayText = FString::Printf(TEXT("%d   x%d"), SlotIndex + 1, Item->Quantity);
 		}
 		else
@@ -180,7 +184,9 @@ void UQRHotbarHUDWidget::RefreshSlot(int32 SlotIndex)
 			const FString Name = Def->DisplayName.IsEmpty()
 				? Def->ItemId.ToString()
 				: Def->DisplayName.ToString();
-			DisplayText = FString::Printf(TEXT("%d\n%s\nx%d"), SlotIndex + 1, *Name, Item->Quantity);
+			DisplayText = Liquid.IsEmpty()
+				? FString::Printf(TEXT("%d\n%s\nx%d"), SlotIndex + 1, *Name, Item->Quantity)
+				: FString::Printf(TEXT("%d\n%s\n%s"), SlotIndex + 1, *Name, *Liquid);
 		}
 	}
 	SlotLabels[SlotIndex]->SetText(FText::FromString(DisplayText));

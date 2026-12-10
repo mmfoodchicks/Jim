@@ -54,8 +54,11 @@ struct FQRResourceLiveTile
  *    survive streaming and save/load (FQRChunkDelta, captured by the
  *    GameMode). Regrowth runs in game hours, so sleeping counts.
  *  - A starter cluster sits near the start anchor (wood, stone, fiber,
- *    food) whatever biome the start rolled, and minor POIs add their
- *    themed cluster as extra slots of the tile they stand in.
+ *    food, and a fresh pool) whatever biome the start rolled, and minor
+ *    POIs add their themed cluster as extra slots of the tile they stand in.
+ *  - Wet biomes roll one water pool per tile (AQRWaterSource; brine in the
+ *    thermal cracks) on its own random stream, so the other slots don't
+ *    shift. Pools never deplete, so they store nothing.
  *
  * Spawned by AQRGameMode::EnsureWorldBootstrapped. Authority only.
  */
@@ -84,6 +87,11 @@ public:
 
 	UPROPERTY(EditAnywhere, Category = "QR|Resources", meta = (ClampMin = "0", ClampMax = "80"))
 	float MaxSlopeDeg = 35.0f;
+
+	// Water pools are flat 3.5 m planes: steeper ground buries one side
+	// (at 10 degrees a side sits ~30 cm under the ground).
+	UPROPERTY(EditAnywhere, Category = "QR|Resources", meta = (ClampMin = "0", ClampMax = "20"))
+	float MaxWaterSlopeDeg = 4.0f;
 
 	// Save glue, called by AQRGameMode (documented module-boundary
 	// exception: the streamer is a game-module actor).
@@ -121,7 +129,7 @@ private:
 	void GenerateTile(const FIntPoint& Tile);
 	void UnloadTile(const FIntPoint& Tile);
 	AQRHarvestableBase* SpawnSlot(const FIntPoint& Tile, const FQRResourceSlot& S, double Now);
-	bool TraceGround(const FVector2D& XY, FVector& OutLoc) const;
+	bool TraceGround(const FVector2D& XY, FVector& OutLoc, float MaxSlope) const;
 	void SyncMemory(const FIntVector& Key, AQRHarvestableBase* Node, double Now);
 	void SyncAllLive(double Now);
 	void TickRegrowth();

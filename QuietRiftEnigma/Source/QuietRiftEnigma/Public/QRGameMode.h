@@ -266,6 +266,12 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Save")
 	void ApplyLoadedDataToPlayer(AQRCharacter* Player);
 
+	// W2: a survival New Game hands the player a canteen with 500 mL of
+	// safe water, once. Queued by BeginFreshWorld; AQRCharacter::BeginPlay
+	// calls this (and BeginFreshWorld does too when the pawn already
+	// exists), so either order of BeginPlays works.
+	void GrantPendingStarterKit(AQRCharacter* Player);
+
 	// ── Death / Respawn ─────────────────────────
 	// Called by AQRCharacter::OnDied. Mounts a death screen on the local
 	// PC, sets a timer for RespawnDelaySeconds, then RestartPlayer-s.
@@ -429,6 +435,12 @@ private:
 	// origin) — 25 km from where the player now begins. Skips itself if
 	// colonists already live within 3 km.
 	void SpawnStarterVillageAtStart();
+
+	// New Game world: roll the seed, generate, place the player, spawn
+	// the starter village + fauna, queue the starter kit. One body for
+	// BeginPlay's fresh boot and the corrupt / legacy-save fallbacks.
+	void BeginFreshWorld();
+	bool bStarterKitPending = false;
 
 	// A dozen animals within a few hundred metres of the start so the
 	// world reads alive immediately (worldgen fauna is spread across

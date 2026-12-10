@@ -2,6 +2,7 @@
 #include "QRHarvestableBase.h"
 #include "QRMineralNode.h"
 #include "QRMinorPOIActor.h"
+#include "QRWaterSource.h"
 #include "QRWorldGenSubsystem.h"
 #include "QRGameMode.h"
 #include "QRSaveTypes.h"
@@ -39,10 +40,23 @@ namespace
 	// share ChunkDeltas later without their entries being misread.
 	constexpr uint32 QRResourceGuidTag = 0x52455331;   // "RES1"
 
-	// Slot index bases: random slots, then the starter cluster, then
-	// minor-POI clusters (2000 + poiIndex * 16 + n).
-	constexpr int32 QRStarterSlotBase = 1000;
-	constexpr int32 QRPOISlotBase     = 2000;
+	// Slot index bases: random slots, the tile's water pool, the starter
+	// cluster (1000-1008 nodes, 1009 the starter pool), then minor-POI
+	// clusters (2000 + poiIndex * 16 + n).
+	constexpr int32 QRWaterSlot        = 900;
+	constexpr int32 QRStarterSlotBase  = 1000;
+	constexpr int32 QRStarterWaterSlot = QRStarterSlotBase + 9;
+	constexpr int32 QRPOISlotBase      = 2000;
+
+	// W1: chance a tile of this biome holds a pool, and whether it is brine.
+	struct FQRWaterChance { const TCHAR* Biome; float Chance; bool bBrine; };
+	const FQRWaterChance QRWaterChances[] = {
+		{ TEXT("WetBasins"),     0.45f, false },
+		{ TEXT("ShallowFens"),   0.45f, false },
+		{ TEXT("MeltlineEdges"), 0.30f, false },
+		{ TEXT("MossFields"),    0.20f, false },
+		{ TEXT("ThermalCracks"), 0.25f, true  },
+	};
 
 	// Never-regrowing nodes (RegrowthTimeHours <= 0) remember forever.
 	constexpr double QRNeverHours = 1.0e9;
@@ -117,8 +131,8 @@ void AQRResourceStreamer::BuildRosters()
 	UClass* Ferric      = AQRFlora_FerricBloom::StaticClass();
 
 	// From the species header comments (slice 5 agreed table). Smokebark
-	// is in every Surface biome so a fresh start always has wood. Brine
-	// pools arrive with the water feature.
+	// is in every Surface biome so a fresh start always has wood. Water
+	// pools roll separately (QRWaterChances).
 	Add(TEXT("BasaltShelf"),    { Glasbark, Lattice, Smokebark },         { K::Stone, K::Razorstone });
 	Add(TEXT("WindPlains"),     { SpiralReed, Velvetspine, Smokebark },   { K::Stone, K::ClearGrit, K::Fiber });
 	Add(TEXT("MeltlineEdges"),  { Glasbark, Lattice, Smokebark },         { K::Stone, K::Fluxstone, K::Sunwire });
@@ -152,6 +166,7 @@ void AQRResourceStreamer::PreloadMeshes()
 			}
 		}
 	}
+	AQRWaterSource::GetMeshPaths(Paths);
 	const UEnum* KE = StaticEnum<EQRNodeKind>();
 	for (int32 i = 0; KE && i < KE->NumEnums() - 1; ++i)   // last entry is _MAX
 	{
@@ -312,6 +327,32 @@ void AQRResourceStreamer::BuildTileSlots(const FIntPoint& Tile, TArray<FQRResour
 		Out.Add(S);
 	}
 
+	// Water pool: its own stream, so adding it shifted no other slot.
+	{
+		FRandomStream WRng(static_cast<int32>(HashCombine(GetTypeHash(Tile),
+			static_cast<uint32>(WorldSeed) ^ 0x3A7E7001u)));
+		const float Px   = WRng.FRand();
+		const float Py   = WRng.FRand();
+		const float Roll = WRng.FRand();
+		const float Yaw  = WRng.FRandRange(0.0f, 360.0f);
+		const FVector2D XY = Origin + FVector2D(Px * T, Py * T);
+		const FString Biome = Sub->GetBiomeAt(FVector(XY.X, XY.Y, 0.0f)).ToString();
+		for (const FQRWaterChance& C : QRWaterChances)
+		{
+			if (Biome != C.Biome) continue;
+			if (Roll < C.Chance)
+			{
+				FQRResourceSlot S;
+				S.Slot       = QRWaterSlot;
+				S.XY         = XY;
+				S.FloraClass = C.bBrine ? AQRWaterSource_Brine::StaticClass() : AQRWaterSource::StaticClass();
+				S.Yaw        = Yaw;
+				Out.Add(S);
+			}
+			break;
+		}
+	}
+
 	// Starter cluster: guaranteed wood, stone, fiber, flint and food near
 	// the start whatever biome it rolled (band distortion can put the
 	// start in a treeless Mid biome). 55-75 m out: past the colony
@@ -344,6 +385,25 @@ void AQRResourceStreamer::BuildTileSlots(const FIntPoint& Tile, TArray<FQRResour
 			S.Yaw        = i * 41.0f;
 			Out.Add(S);
 		}
+
+		// Starter pool, 40 m out: drinkable water from the first minute.
+		// First flat-enough point on the ring, so one bad slope doesn't
+		// leave the start dry (a pool stores nothing, so its exact spot
+		// can move freely).
+		for (int32 a = 0; a < 12; ++a)
+		{
+			const float Ang = 0.35f + PI / N + a * (2.0f * PI / 12.0f);
+			const FVector2D XY = StartXY + FVector2D(FMath::Cos(Ang), FMath::Sin(Ang)) * 4000.0f;
+			FVector Ground;
+			if (!TraceGround(XY, Ground, MaxWaterSlopeDeg)) continue;
+			FQRResourceSlot S;
+			S.Slot       = QRStarterWaterSlot;
+			S.XY         = XY;
+			S.FloraClass = AQRWaterSource::StaticClass();
+			S.Yaw        = a * 30.0f;
+			Out.Add(S);
+			break;
+		}
 	}
 
 	// Minor POI clusters: extra slots of the tile the POI stands in, so
@@ -374,7 +434,7 @@ void AQRResourceStreamer::BuildTileSlots(const FIntPoint& Tile, TArray<FQRResour
 	}
 }
 
-bool AQRResourceStreamer::TraceGround(const FVector2D& XY, FVector& OutLoc) const
+bool AQRResourceStreamer::TraceGround(const FVector2D& XY, FVector& OutLoc, float MaxSlope) const
 {
 	UWorld* W = GetWorld();
 	if (!W) return false;
@@ -400,7 +460,7 @@ bool AQRResourceStreamer::TraceGround(const FVector2D& XY, FVector& OutLoc) cons
 	if (!bGround) return false;
 
 	const float SlopeDeg = FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(Hit.ImpactNormal.Z, -1.0f, 1.0f)));
-	if (SlopeDeg > MaxSlopeDeg) return false;
+	if (SlopeDeg > MaxSlope) return false;
 
 	OutLoc = Hit.ImpactPoint;
 	return true;
@@ -411,7 +471,8 @@ AQRHarvestableBase* AQRResourceStreamer::SpawnSlot(const FIntPoint& Tile, const 
 	UWorld* W = GetWorld();
 	if (!W) return nullptr;
 	FVector Loc;
-	if (!TraceGround(S.XY, Loc)) return nullptr;
+	const bool bWater = S.FloraClass && S.FloraClass->IsChildOf(AQRWaterSource::StaticClass());
+	if (!TraceGround(S.XY, Loc, bWater ? MaxWaterSlopeDeg : MaxSlopeDeg)) return nullptr;
 
 	UClass* Cls = S.FloraClass ? S.FloraClass : AQRMineralNode::StaticClass();
 	const FTransform Xf(FRotator(0.0f, S.Yaw, 0.0f), Loc);
@@ -431,7 +492,11 @@ AQRHarvestableBase* AQRResourceStreamer::SpawnSlot(const FIntPoint& Tile, const 
 	Node->FinishSpawning(Xf);
 
 	const FIntVector Key(Tile.X, Tile.Y, S.Slot);
-	if (const FQRResourceMemory* Mem = Memory.Find(Key))
+	if (bWater)
+	{
+		Memory.Remove(Key);   // pools never deplete; nothing to restore
+	}
+	else if (const FQRResourceMemory* Mem = Memory.Find(Key))
 	{
 		if (Mem->RegrowAtHour >= 0.0 && Now >= Mem->RegrowAtHour)
 		{

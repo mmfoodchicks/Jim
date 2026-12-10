@@ -139,6 +139,23 @@ FOLDER_TO_BUCKET = {
 }
 
 
+# Items with no FBX of their own: they borrow another item's mesh.
+# (item_id, source folder, bucket, borrowed mesh asset, overrides)
+# Created after the FBX pass, so the borrowed mesh is imported by then.
+BORROWED_MESH_ITEMS = [
+    # W2 (2026-12-10): canteen. Tool category (the EQP_ rule), one per
+    # slot, no wear. 1 L of water; LiquidML / bLiquidSafe live on the
+    # instance. Recipe + research: qr_append_water_recipes.py.
+    ('EQP_CANTEEN', 'items_handheld', 'Handheld',
+     '/Game/Meshes/Handheld/SM_CON_SOLVENT_BOTTLE',
+     ('Tool', {'mass': 0.4, 'vol': 1.2, 'stack': 1, 'durability': 0.0,
+               'footprint': (1, 2), 'liquid_capacity_ml': 1000,
+               'display': 'Canteen',
+               'desc': 'Holds 1 L of water. F at a pool fills it; use it to '
+                       'drink. Pool water is unsafe unless filtered or boiled.'})),
+]
+
+
 # ── Helpers ────────────────────────────────────────────────────
 
 def _category(name):
@@ -289,6 +306,14 @@ def _create_item_def(item_id, mesh_asset_path, prefix_rule, bucket, def_class, o
     _set(asset, 'grid_footprint_w', int(fp_w))
     _set(asset, 'grid_footprint_h', int(fp_h))
     _set(asset, 'max_durability',   float(durab))
+
+    # Borrowed-mesh items carry their own name, text and liquid capacity.
+    if defaults.get('display'):
+        _set(asset, 'display_name', unreal.Text(defaults['display']))
+    if defaults.get('desc'):
+        _set(asset, 'description', unreal.Text(defaults['desc']))
+    if defaults.get('liquid_capacity_ml'):
+        _set(asset, 'liquid_capacity_ml', int(defaults['liquid_capacity_ml']))
 
     # Wire the static mesh. Loading the asset and assigning lets UE
     # coerce to the TSoftObjectPtr<UStaticMesh> field.
@@ -676,6 +701,21 @@ def run(overwrite=False, rebuild_meshes=False, with_icons=False,
 
         if (idx + 1) % 25 == 0:
             unreal.log(f"  progress: {idx + 1}/{total}")
+
+    # Items that borrow another item's mesh (no FBX of their own).
+    for item_id, folder, bucket, mesh_pkg_path, rule in BORROWED_MESH_ITEMS:
+        if folder_filter is not None and folder not in folder_filter:
+            continue
+        if not unreal.EditorAssetLibrary.does_asset_exist(mesh_pkg_path):
+            unreal.log_warning(f"  {item_id}: borrowed mesh {mesh_pkg_path} missing -- created without a mesh")
+        try:
+            if _create_item_def(item_id, mesh_pkg_path, rule, bucket, def_class, overwrite):
+                created_items += 1
+            else:
+                skipped_items += 1
+        except Exception as e:
+            unreal.log_error(f"  item def failed for {item_id}: {e}")
+            failed += 1
 
     # Nudge the asset manager so the creative menu sees new items right away.
     try:

@@ -492,6 +492,22 @@ private:
 	// authority path only broadcast OnInteract (zero subscribers), so
 	// F-interact was dead in single-player.
 	void DoInteract(AActor* Target);
+
+	// W3: F at a water source -- fill a held canteen that isn't full,
+	// else drink from the pool. Authority; DoInteract calls it before the
+	// harvest branch (F10-6).
+	void InteractWithWater(class AQRWaterSource* Water);
+
+	// A carried, unbroken EQP_WATER_FILTER (hand, offhand or pack), or null.
+	UQRItemInstance* FindWorkingWaterFilter() const;
+
+	// W4: drink up to 250 mL from a held canteen. Authority.
+	void DrinkFromCanteen(UQRItemInstance* Canteen);
+
+	// True when the character is (all but) fully hydrated: drinking would
+	// only roll the infection chance.
+	bool IsSlaked() const;
+
 	void Move(const struct FInputActionValue& Value);
 	void Look(const struct FInputActionValue& Value);
 	void StartSprint();

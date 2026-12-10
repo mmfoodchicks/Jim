@@ -56,20 +56,41 @@ void AQRHarvestableBase::ApplyBodyMesh()
 		return;
 	}
 
-	// Uniform scale to TargetHeightCm. Idempotent: everything below is
-	// derived from the mesh bounds, nothing accumulates.
+	// Uniform scale to TargetHeightCm (or TargetWidthCm for flat meshes:
+	// a plane's Z extent is ~0, which clamped the height scale to 100x).
+	// Idempotent: everything below is derived from the mesh bounds,
+	// nothing accumulates.
 	const FBoxSphereBounds B = M->GetBounds();
-	const float HeightCm = FMath::Max(1.0f, B.BoxExtent.Z * 2.0f);
-	GrownScale     = FMath::Clamp(TargetHeightCm / HeightCm, 0.01f, 100.0f);
+	const bool bByWidth = TargetWidthCm > 0.0f;
+	if (bByWidth)
+	{
+		const float WidthCm = FMath::Max(1.0f, FMath::Max(B.BoxExtent.X, B.BoxExtent.Y) * 2.0f);
+		GrownScale = FMath::Clamp(TargetWidthCm / WidthCm, 0.01f, 100.0f);
+	}
+	else
+	{
+		const float HeightCm = FMath::Max(1.0f, B.BoxExtent.Z * 2.0f);
+		GrownScale = FMath::Clamp(TargetHeightCm / HeightCm, 0.01f, 100.0f);
+	}
 	MeshBaseLocalZ = B.Origin.Z - B.BoxExtent.Z;
 
-	// Sphere on the lower body: covers the smaller half-width, capped.
 	if (InteractSphere)
 	{
-		const float HalfW  = FMath::Min(B.BoxExtent.X, B.BoxExtent.Y) * GrownScale;
-		const float Radius = FMath::Clamp(FMath::Min(HalfW, TargetHeightCm * 0.5f), 25.0f, 90.0f);
-		InteractSphere->SetSphereRadius(Radius);
-		InteractSphere->SetRelativeLocation(FVector(0.0f, 0.0f, FMath::Min(Radius, TargetHeightCm * 0.5f)));
+		if (bByWidth)
+		{
+			// At the surface: a camera looking down at the pool hits its
+			// upper half.
+			InteractSphere->SetSphereRadius(90.0f);
+			InteractSphere->SetRelativeLocation(FVector(0.0f, 0.0f, MeshZOffsetCm));
+		}
+		else
+		{
+			// Sphere on the lower body: covers the smaller half-width, capped.
+			const float HalfW  = FMath::Min(B.BoxExtent.X, B.BoxExtent.Y) * GrownScale;
+			const float Radius = FMath::Clamp(FMath::Min(HalfW, TargetHeightCm * 0.5f), 25.0f, 90.0f);
+			InteractSphere->SetSphereRadius(Radius);
+			InteractSphere->SetRelativeLocation(FVector(0.0f, 0.0f, FMath::Min(Radius, TargetHeightCm * 0.5f)));
+		}
 	}
 
 	if (bBlocksPawns)
@@ -89,7 +110,7 @@ void AQRHarvestableBase::ApplyDepletedVisual()
 	if (!NodeMesh) return;
 	const float S = bIsDepleted ? GrownScale * DepletedScale : GrownScale;
 	NodeMesh->SetRelativeScale3D(FVector(S));
-	NodeMesh->SetRelativeLocation(FVector(0.0f, 0.0f, -MeshBaseLocalZ * S));
+	NodeMesh->SetRelativeLocation(FVector(0.0f, 0.0f, -MeshBaseLocalZ * S + MeshZOffsetCm));
 }
 
 void AQRHarvestableBase::RestoreCharges(int32 Charges)

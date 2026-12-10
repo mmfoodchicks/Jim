@@ -34,6 +34,7 @@
 #include "QRSettingsWidget.h"
 #include "QRCraftingWidget.h"
 #include "QRCraftingBench.h"
+#include "QRWaterSource.h"
 #include "QRDialogueWidget.h"
 #include "QRBuildPieceSelectorWidget.h"
 #include "QRResearchWidget.h"
@@ -418,6 +419,7 @@ void AQRCharacter::BeginPlay()
 		if (AQRGameMode* GM = GetWorld() ? GetWorld()->GetAuthGameMode<AQRGameMode>() : nullptr)
 		{
 			GM->ApplyLoadedDataToPlayer(this);
+			GM->GrantPendingStarterKit(this);   // survival New Game: canteen
 		}
 	}
 }
@@ -1226,7 +1228,13 @@ void AQRCharacter::DoInteract(AActor* Target)
 	// the game could be gathered. Pick the held tool's tag that satisfies
 	// one of the node's yields (a heavy axe also works as an axe), harvest
 	// once, and put the yield in the pack; overflow drops at the feet.
-	if (AQRHarvestableBase* Node = Cast<AQRHarvestableBase>(Target))
+	// Water first (F10-6): a pool is a harvestable with no yields, and the
+	// generic branch below answered every drink "Nothing usable this time."
+	if (AQRWaterSource* Water = Cast<AQRWaterSource>(Target))
+	{
+		InteractWithWater(Water);
+	}
+	else if (AQRHarvestableBase* Node = Cast<AQRHarvestableBase>(Target))
 	{
 		if (!Node->CanBeHarvested())
 		{
@@ -1347,6 +1355,123 @@ void AQRCharacter::NotifyHUD(const FText& Message)
 	}
 }
 
+bool AQRCharacter::IsSlaked() const
+{
+	return Survival && Survival->Thirst >= Survival->MaxThirst - 0.5f;
+}
+
+UQRItemInstance* AQRCharacter::FindWorkingWaterFilter() const
+{
+	if (!Inventory) return nullptr;
+	static const FName FilterId(TEXT("EQP_WATER_FILTER"));
+	auto Works = [](const UQRItemInstance* I)
+	{
+		return I && I->IsValid() && I->Definition && I->Definition->ItemId == FilterId && !I->IsBroken();
+	};
+	if (Works(Inventory->HandSlot))    return Inventory->HandSlot;
+	if (Works(Inventory->OffhandSlot)) return Inventory->OffhandSlot;
+	for (UQRItemInstance* I : Inventory->Items)
+	{
+		if (Works(I)) return I;
+	}
+	return nullptr;
+}
+
+void AQRCharacter::InteractWithWater(AQRWaterSource* Water)
+{
+	if (!Water || !Inventory) return;
+	UQRItemInstance* Filter = FindWorkingWaterFilter();
+	const bool bFiltered = Filter != nullptr;
+
+	// Filter wear (W3): one point per filtered fill or drink, when the
+	// filter tracks durability. A worn-out filter stays in the pack as
+	// broken (FindWorkingWaterFilter skips it) until it's repaired.
+	auto WearFilter = [this, Filter]()
+	{
+		if (!Filter || !Filter->Definition || Filter->Definition->MaxDurability <= 0.0f) return;
+		Filter->ApplyDurabilityDamage(1.0f);
+		if (Filter->IsBroken())
+		{
+			NotifyHUD(NSLOCTEXT("QR", "FilterWorn", "Your water filter is worn out."));
+		}
+	};
+
+	UQRItemInstance* Held = Inventory->HandSlot;
+	const UQRItemDefinition* HeldDef = (Held && Held->IsValid()) ? Held->Definition.Get() : nullptr;
+	const int32 Cap = HeldDef ? HeldDef->LiquidCapacityML : 0;
+
+	if (Cap > 0 && Held->LiquidML < Cap)
+	{
+		// F10-8: a canteen stores volume and a safe flag only, so brine
+		// would hydrate at full value once carried. It goes in through a
+		// filter (which makes it ordinary safe water) or not at all.
+		if (Water->bBrine && !bFiltered)
+		{
+			NotifyHUD(NSLOCTEXT("QR", "BrineNeedsFilter", "Too salty to carry: needs a filter."));
+			QRUISound::PlayDeny(this);
+			return;
+		}
+		const bool bNewSafe = bFiltered;
+		// Topping up safe water with unsafe water spoils the lot.
+		Held->bLiquidSafe = (Held->LiquidML <= 0) ? bNewSafe : (Held->bLiquidSafe && bNewSafe);
+		Held->LiquidML    = Cap;
+		WearFilter();
+		Inventory->OnInventoryChanged.Broadcast();   // hotbar / inspect labels
+		NotifyHUD(Held->bLiquidSafe
+			? NSLOCTEXT("QR", "CanteenFilledSafe", "Canteen filled (filtered).")
+			: NSLOCTEXT("QR", "CanteenFilledUnsafe", "Canteen filled: unsafe, boil or filter it."));
+		return;
+	}
+
+	// Drink straight from the pool. Raw pool water rolls the infection
+	// chance; a carried filter makes it safe (and strips brine's salt,
+	// as it does for a canteen fill). Raw brine hydrates half as much.
+	if (!Survival) return;
+	if (IsSlaked())
+	{
+		NotifyHUD(NSLOCTEXT("QR", "NotThirsty", "You're not thirsty."));
+		return;
+	}
+	const float ML = (Water->bBrine && !bFiltered) ? Water->DrinkML * 0.5f : Water->DrinkML;
+	Survival->DrinkWater(ML, bFiltered);
+	WearFilter();
+	NotifyHUD(bFiltered
+		? FText::Format(NSLOCTEXT("QR", "DrankFiltered", "Drank from the {0} (filtered)."), Water->DisplayName)
+		: FText::Format(NSLOCTEXT("QR", "DrankRaw", "Drank from the {0}. Unfiltered water can make you sick."), Water->DisplayName));
+}
+
+void AQRCharacter::DrinkFromCanteen(UQRItemInstance* Canteen)
+{
+	if (!Canteen || !Survival || !Inventory) return;
+	if (Canteen->LiquidML <= 0)
+	{
+		Canteen->LiquidML    = 0;
+		Canteen->bLiquidSafe = false;
+		NotifyHUD(NSLOCTEXT("QR", "CanteenEmpty", "Canteen is empty."));
+		QRUISound::PlayDeny(this);
+		return;
+	}
+	if (IsSlaked())
+	{
+		NotifyHUD(NSLOCTEXT("QR", "NotThirsty", "You're not thirsty."));
+		return;
+	}
+	const int32 Sip = FMath::Min(250, Canteen->LiquidML);
+	const bool bSafe = Canteen->bLiquidSafe;
+	Survival->DrinkWater(static_cast<float>(Sip), bSafe);
+	Canteen->LiquidML -= Sip;
+	if (Canteen->LiquidML <= 0)
+	{
+		Canteen->LiquidML    = 0;
+		Canteen->bLiquidSafe = false;   // an empty canteen holds nothing safe
+	}
+	Inventory->OnInventoryChanged.Broadcast();
+	NotifyHUD(FText::Format(NSLOCTEXT("QR", "CanteenDrank", "Drank {0} mL{1}. {2} mL left."),
+		FText::AsNumber(Sip),
+		bSafe ? FText::GetEmpty() : NSLOCTEXT("QR", "CanteenDrankUnsafe", " of unsafe water"),
+		FText::AsNumber(Canteen->LiquidML)));
+}
+
 void AQRCharacter::UpdateInteractPrompt(AActor* Target)
 {
 	if (!IsLocallyControlled()) return;
@@ -1364,7 +1489,23 @@ void AQRCharacter::UpdateInteractPrompt(AActor* Target)
 
 	FText Verb, Name;
 	bool bShowKey = true;
-	if (AQRHarvestableBase* Node = Cast<AQRHarvestableBase>(Target))
+	if (AQRWaterSource* Water = Cast<AQRWaterSource>(Target))
+	{
+		// Own branch (F10-6): the verb depends on what the viewer holds,
+		// which the node's GetInteractVerb() can't see.
+		const UQRItemInstance* Held = Inventory ? Inventory->HandSlot.Get() : nullptr;
+		const UQRItemDefinition* HeldDef = (Held && Held->IsValid()) ? Held->Definition.Get() : nullptr;
+		if (HeldDef && HeldDef->LiquidCapacityML > 0 && Held->LiquidML < HeldDef->LiquidCapacityML)
+		{
+			Verb = NSLOCTEXT("QR", "PromptFillCanteen", "Fill Canteen");
+		}
+		else
+		{
+			Verb = Water->GetInteractVerb();
+			Name = Water->DisplayName;
+		}
+	}
+	else if (AQRHarvestableBase* Node = Cast<AQRHarvestableBase>(Target))
 	{
 		Name = Node->DisplayName.IsEmpty() ? FText::FromName(Node->SpeciesId) : Node->DisplayName;
 		bShowKey = Node->CanBeHarvested();
@@ -1830,6 +1971,14 @@ void AQRCharacter::DoUseHeld(bool bPressed)
 		Def ? *Def->ItemId.ToString() : TEXT("null"),
 		Def ? (int32)Def->Category : -1);
 	if (!Def) return;
+
+	// W4: a canteen drinks from itself. Before the category switch: it's
+	// a Tool, which the switch ignores.
+	if (Def->LiquidCapacityML > 0)
+	{
+		DrinkFromCanteen(Held);
+		return;
+	}
 
 	switch (Def->Category)
 	{
