@@ -137,7 +137,7 @@ Galepack, Trench Diggers Sapper): ❌ no system.
 | Health, Hunger, Thirst, Fatigue, Oxygen, CoreTemperature | `UQRSurvivalComponent` | ✅ |
 | Vitals HUD | `UQRVitalsHUDWidget` | ✅ Post |
 | Eat / heal / drink / rest APIs | `ConsumeFood`, `ApplyHealing`, `DrinkWater`, `Rest` | ✅ |
-| Water sources (2026-12-10) | `AQRWaterSource` (Fresh Pool) / `AQRWaterSource_Brine`: streamed by `AQRResourceStreamer` (one roll per tile in wet biomes, brine in Thermal Cracks, starter pool 40 m from the start, pools in Flooded Sinkhole / Ice Tunnel POIs). F drinks 250 mL (raw brine 125); unfiltered water rolls the 25% infection | ✅ |
+| Water sources (2026-12-10) | `AQRWaterSource` (Fresh Pool) / `AQRWaterSource_Brine`: streamed by `AQRResourceStreamer` (one roll per tile in wet biomes, brine in Thermal Cracks, starter pool 30 m from the start, pools in Flooded Sinkhole / Ice Tunnel POIs). F drinks 250 mL (raw brine 125); unfiltered water rolls the 25% infection | ✅ |
 | Canteen + purification (2026-12-10) | `EQP_CANTEEN` (1 L, `LiquidCapacityML`); instance `LiquidML` / `bLiquidSafe` saved since v9. F at a pool fills it (safe only with an `EQP_WATER_FILTER` carried; brine refused without one); use-held drinks; F at a fire station boils; Filter Pellets Pouch purifies. Survival New Game starts with one canteen, 500 mL safe. Hotbar + inspect show "600 mL, unsafe" | ✅ |
 | Death + respawn flow | `OnDied` → `AQRGameMode::HandlePlayerDied` → death screen → timer → `RestartPlayer` | ✅ Post |
 | Injuries (Bleed / Fracture / Infection / Burn / Hypothermia / Heatstroke) | `EQRInjuryType` enum + `AddInjury / TreatInjury` | ✅ |

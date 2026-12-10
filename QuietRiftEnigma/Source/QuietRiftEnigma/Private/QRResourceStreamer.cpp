@@ -386,14 +386,15 @@ void AQRResourceStreamer::BuildTileSlots(const FIntPoint& Tile, TArray<FQRResour
 			Out.Add(S);
 		}
 
-		// Starter pool, 40 m out: drinkable water from the first minute.
+		// Starter pool, 30 m out (inside the 40 m villager ring, past the
+		// ~15 m colony infrastructure): drinkable water from the first minute.
 		// First flat-enough point on the ring, so one bad slope doesn't
 		// leave the start dry (a pool stores nothing, so its exact spot
 		// can move freely).
 		for (int32 a = 0; a < 12; ++a)
 		{
 			const float Ang = 0.35f + PI / N + a * (2.0f * PI / 12.0f);
-			const FVector2D XY = StartXY + FVector2D(FMath::Cos(Ang), FMath::Sin(Ang)) * 4000.0f;
+			const FVector2D XY = StartXY + FVector2D(FMath::Cos(Ang), FMath::Sin(Ang)) * 3000.0f;
 			FVector Ground;
 			if (!TraceGround(XY, Ground, MaxWaterSlopeDeg)) continue;
 			FQRResourceSlot S;

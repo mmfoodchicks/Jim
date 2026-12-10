@@ -62,7 +62,7 @@ private:
 	UFUNCTION() void HandleSettings();
 	UFUNCTION() void HandleQuit();
 
-	UButton* MakeMenuButton(UVerticalBox* Parent, const FString& Label, UTextBlock** OutLabel = nullptr);
+	UButton* MakeMenuButton(UVerticalBox* Parent, const FString& Label, TObjectPtr<UTextBlock>* OutLabel = nullptr);
 
 	// UI-9: New Game used to delete the save on the first click. Now, when
 	// a save exists, the first click arms that button ("Overwrite save?

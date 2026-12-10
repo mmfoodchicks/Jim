@@ -279,7 +279,7 @@ L_MainMenu and L_DevTest are functional but plain.
 - [ ] Save + quit + relaunch — verify QuickLoad on level restart.
 - [ ] Survival (2026-12-10): main menu → New Survival Game. Verify:
   - [ ] Hotbar slot holds a Canteen labelled "500 mL, safe".
-  - [ ] A Fresh Pool ~40 m from the start; `F` with the canteen held
+  - [ ] A Fresh Pool ~30 m from the start; `F` with the canteen held
         reads "[F] Fill Canteen" and fills to 1000 mL, unsafe.
   - [ ] `RMB` with the canteen drinks 250 mL; empty says "Canteen is
         empty".

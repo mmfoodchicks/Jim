@@ -103,7 +103,7 @@ TSharedRef<SWidget> UQRMainMenuWidget::RebuildWidget()
 	return Super::RebuildWidget();
 }
 
-UButton* UQRMainMenuWidget::MakeMenuButton(UVerticalBox* Parent, const FString& Label, UTextBlock** OutLabel)
+UButton* UQRMainMenuWidget::MakeMenuButton(UVerticalBox* Parent, const FString& Label, TObjectPtr<UTextBlock>* OutLabel)
 {
 	if (!Parent || !WidgetTree) return nullptr;
 

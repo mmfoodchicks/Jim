@@ -60,7 +60,7 @@ shipped until both agreed.*
 - **Fresh Pools** appear in Wet Basins, Shallow Fens, Meltline Edges
   and Moss Fields. **Brine Pools** appear in the Thermal Cracks. The
   Flooded Sinkhole and Ice Tunnel landmarks each have one too. A
-  guaranteed fresh pool sits about 40 m from your start.
+  guaranteed fresh pool sits about 30 m from your start.
 - Press **F** at a pool to drink. Raw pool water can make you sick, and
   raw brine quenches only half as much. Carry a **Portable Water
   Filter** and both are safe.

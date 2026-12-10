@@ -92,7 +92,7 @@ void AQRWaterSource::PlaceLilies()
 	for (int32 i = 0; i < 2; ++i)
 	{
 		UStaticMeshComponent* C = Lilies[i];
-		const int32 Pick = Rng.RandRange(0, UE_ARRAY_COUNT(QRLilyPaths) - 1);
+		const int32 Pick = Rng.RandRange(0, static_cast<int32>(UE_ARRAY_COUNT(QRLilyPaths)) - 1);
 		const float Ang  = Rng.FRandRange(0.0f, 2.0f * PI);
 		const float Rad  = Rng.FRandRange(0.25f, 0.6f) * PoolRadius;
 		const float Yaw  = Rng.FRandRange(0.0f, 360.0f);
