@@ -50,6 +50,13 @@ SK_CANDIDATES = [
     "/Game/Characters/Mannequins/Meshes/SKM_Manny",
     "/Game/Characters/Mannequins/Meshes/SKM_Quinn",
 
+    # ─── ControlRig mannequins (Epic) ───────────────────────────────
+    # Same skeleton as the MM_Idle / MM_Walk_Fwd / MM_Run_Fwd set the
+    # body plays, and the materials resolve (the FreeAnimsMixPack Manny's
+    # textures point at the old /Game/Fabs/ layout and are missing).
+    "/Game/ControlRig/Characters/Mannequins/Meshes/SKM_Manny",
+    "/Game/ControlRig/Characters/Mannequins/Meshes/SKM_Quinn",
+
     # ─── RamsterZ_FreeAnims_Volume1 (audit's cleanest pack) ──────────
     # 44 anims, UE4_Mannequin_Skeleton (UE5-compatible), 1 broken dep.
     "/Game/RamsterZ_FreeAnims_Volume1/Demo/Mannequin/Character/Mesh/SK_Mannequin",
@@ -228,7 +235,38 @@ def _set_mesh_defaults_on_bp(bp_path, sk_mesh, anim_bp_class):
     return True
 
 
-def run():
+# Third-person single-node set, saved INTO the Blueprint (a stamp on
+# the C++ class default doesn't survive an editor restart). Same
+# skeleton as the ControlRig body mesh above.
+TP_DEFAULTS = (
+    ("tp_idle_anim", "/Game/ControlRig/Characters/Mannequins/Animations/Manny/MM_Idle"),
+    ("tp_walk_anim", "/Game/ControlRig/Characters/Mannequins/Animations/Manny/MM_Walk_Fwd"),
+    ("tp_run_anim",  "/Game/ControlRig/Characters/Mannequins/Animations/Manny/MM_Run_Fwd"),
+)
+
+
+def _stamp_tp_defaults(bp_path, sk_mesh):
+    bp = unreal.load_asset(bp_path)
+    if not bp:
+        return
+    cdo = unreal.get_default_object(bp.generated_class())
+    stamped = []
+    for prop, path in (("default_body_mesh", None),) + TP_DEFAULTS:
+        asset = sk_mesh if path is None else (
+            unreal.load_asset(path) if _asset_exists(path) else None)
+        if not asset:
+            continue
+        try:
+            cdo.set_editor_property(prop, asset)
+            stamped.append(prop)
+        except Exception as e:
+            print("[player-bp]   {} not set: {}".format(prop, e))
+    if stamped:
+        unreal.EditorAssetLibrary.save_asset(bp_path, only_if_is_dirty=False)
+        print("[player-bp] third-person defaults: {}".format(", ".join(stamped)))
+
+
+def run(with_anim_bp=False):
     _ensure_dir(BP_DIR)
 
     # 1. Find SkeletalMesh
@@ -240,13 +278,20 @@ def run():
         return
     print("[player-bp] using SkeletalMesh: {}".format(sk_path))
 
-    # 2. Find AnimBlueprint (optional — body still renders without one)
-    ab_path, ab = _find_first_loadable(ANIM_BP_CANDIDATES, unreal.AnimBlueprint)
-    ab_class = ab.generated_class() if ab else None
-    if ab:
-        print("[player-bp] using AnimBlueprint: {}".format(ab_path))
-    else:
-        print("[player-bp] no AnimBlueprint found — body will render in default pose.")
+    # 2. AnimBlueprint: OFF by default. With no AnimClass, AQRCharacter
+    #    plays single-node idle / walk / run on the body (stamped below),
+    #    the same way the villagers animate. Opt in with
+    #    run(with_anim_bp=True) once ABP_QRPlayer has a real, compiling
+    #    state machine -- an empty or broken one leaves the body T-posed
+    #    and pops "Blueprint Compilation Errors" on every Play.
+    ab_class = None
+    if with_anim_bp:
+        ab_path, ab = _find_first_loadable(ANIM_BP_CANDIDATES, unreal.AnimBlueprint)
+        ab_class = ab.generated_class() if ab else None
+        if ab:
+            print("[player-bp] using AnimBlueprint: {}".format(ab_path))
+        else:
+            print("[player-bp] no AnimBlueprint found — single-node body anims instead.")
 
     # 3. Locate the QRCharacter parent class
     parent_cls = getattr(unreal, 'QRCharacter', None)
@@ -270,6 +315,7 @@ def run():
     # 5. Wire the Mesh component defaults.
     if _set_mesh_defaults_on_bp(BP_PATH, sk_mesh, ab_class):
         print("[player-bp] mesh + anim defaults wired on {}".format(BP_PATH))
+        _stamp_tp_defaults(BP_PATH, sk_mesh)
     else:
         print("[player-bp] component wire-up failed — open the BP in editor "
               "to set Mesh -> SkeletalMesh manually.")

@@ -219,7 +219,7 @@ Sources and credits: `ART_CREDITS.md`.
 | Faction-faction alliances | Multi-camp coordination (gang up / split targets) | Camp sim already considers other camps as targets; alliance + shared planning is the next layer |
 | Camp recovery after leader death | Leader killed → no rebuild path | Add a promotion-from-ranks timer that picks a new leader and slowly rebuilds skill |
 | Master material authoring | All meshes use Fab MIs assigned by Python script | Designer authors project-specific master mats later |
-| AnimBP state machines | `ABP_QRPlayer` shell created; state graph empty | Designer builds state machine reading `UQRPlayerAnimInstance` publics |
+| AnimBP state machines | `ABP_QRPlayer` clean shell (ControlRig skeleton); NOT used by BP_QRCharacter — the third-person body runs C++ single-node idle/walk/run (`qr_repair_player_anims.py`, 2026-12-10) | Designer builds a state machine reading `UQRPlayerAnimInstance` publics, then `qr_create_player_blueprint.run(with_anim_bp=True)` |
 | DataTable row content | Python seeded 4 DataTables with row keys; field contents need designer fill | UE5.7 Python limit — designer edits in table editor |
 | L_MainMenu visuals | Map functional; backdrop / skybox / mood lighting plain | Editor decoration pass |
 | Canteen water in depots / bench storage | Storage saves items by id + qty, so a canteen left in a depot or bench reloads empty | Route storage capture through `FQRSaveSnapshot::CaptureOne` (the player path already keeps it) |

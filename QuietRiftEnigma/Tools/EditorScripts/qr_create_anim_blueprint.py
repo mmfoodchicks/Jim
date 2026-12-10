@@ -38,6 +38,10 @@ ABP_PATH    = "{}/{}".format(OUTPUT_DIR, ABP_NAME)
 # as qr_retarget_anims_to_mannequin.py — most Fab anim packs bundle the
 # Mannequin asset under their Demo folder.
 SKELETON_CANDIDATES = [
+    # ControlRig first: it ships the MM_* locomotion anims on the SAME
+    # skeleton (the FreeAnimsMixPack copy is a different skeleton asset,
+    # so ControlRig anims dropped into an ABP targeting it fail to compile).
+    "/Game/ControlRig/Characters/Mannequins/Meshes/SK_Mannequin",
     "/Game/Characters/Mannequins/Meshes/SK_Mannequin",
     "/Game/FreeAnimsMixPack/Demo/Mannequins/Meshes/SK_Mannequin",
     "/Game/DynamicFalling/Demo/Characters/Mannequins/Meshes/SK_Mannequin",

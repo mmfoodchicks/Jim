@@ -93,6 +93,18 @@ UE's Python console, in order:
       first version failed to compile and everything fell back to the
       checkerboard. The script force-rebuilds the master + instances,
       so just re-run it.)**
+- [ ] **`qr_repair_player_anims.py` → `run()` (2026-12-10) — fixes the
+      "Blueprint Compilation Errors: ABP_QRPlayer" dialog on Play.** The
+      AnimBP's sequence players pointed at MPMECH `MM_*_ANIM` anims whose
+      skeleton (`/Game/MPMECH/MESHES/SK_MPMECH_LOD0`) isn't in the
+      project. The script unhooks BP_QRCharacter from the AnimBP (the C++
+      single-node idle/walk/run drives the third-person body, saved into
+      the BP on the ControlRig Manny), keeps the old graph as
+      `_Old/ABP_QRPlayer_OldDraft`, and rebuilds ABP_QRPlayer as a clean
+      ControlRig-skeleton shell. `fix_dog()` (optional, interactive)
+      opens the German Shepherd mesh + anims so UE prompts for their
+      missing skeleton — answer **No** to "create a new Skeleton", pick
+      `SKEL_Dogs_type1`; **Yes** + `SKEL_Dogs_type1` for the anims.
 - [ ] `qr_fix_broken_anims.py` → `run(delete=True)` — deletes the
       MPMECH pack's corrupt `MM_*_ANIM` sequences (skeleton == None)
       that spam `ABP_QRPlayer` with 'missing skeleton' compile errors
