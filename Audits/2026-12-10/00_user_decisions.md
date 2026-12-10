@@ -16,3 +16,11 @@ Still open, to ask later:
 - Pump damage (12x8 kept)
 - Food-value seeding into the CSV
 - BLD_ pieces outside creative (S2-G7)
+
+## Slice 4 answers (NPCs / colony / raids), 2026-12-10
+
+- **Raid target: the colony.** Faction raiders march on the player's village or base, not on the player. They aim at a live colony anchor, not a stale position. Camps stop raiding each other.
+- **Who fights: by morale.** When raiders arrive, each colonist reacts by morale: **great → fights**, **good → hides**, **bad → flees**. Fighters carry no gun: they must first **run to an armory station to collect one**, then engage. (This supersedes "Guards only".)
+- **Plots and depots: both.** The starter village comes with a few farm plots and one depot, and both can also be built as build pieces.
+- **Old raid system: Concordat = super-camp.** Fold the Vanguard Concordat into the working camp-sim raid system as one large late-game faction. Delete the dead raid-scheduler path.
+- Not asked yet, Opus defaults: Q4, the colony leader, is a GameState-level leader (S4-G2 proposal). Q6, the dead `AQRNPCSurvivor` / `UQRNPCRoleComponent` stack, is left in place and logged, not deleted.
