@@ -90,6 +90,13 @@ public:
 	UPROPERTY()
 	bool bHasPendingLoot = false;
 
+	// Mid-session QuickLoad: if this tool-gated wreck was breached after
+	// the save, the load reset the looted registry and wiped its ground
+	// loot, but the live actor stayed unlocked with nothing pending --
+	// the loot was gone until relaunch. Re-locks it with its stashed
+	// template so the player can breach it again. No-op otherwise.
+	void RearmIfNotLooted();
+
 	// Populate this wreck by scattering AQRWorldItem actors for each
 	// loot template entry that passes its SpawnChance roll. Quantities
 	// roll in [MinQty, MaxQty]. Each spawned actor sits on the ground
@@ -101,6 +108,10 @@ public:
 	// Wipe scattered loot actors (used on regen).
 	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "QR|CrashSite")
 	void ClearScatteredLoot();
+
+	// Deterministic per-wreck id (archetype + placement), the key this
+	// wreck's scatter is recorded under in UQRLootedRegistry.
+	FGuid GetWreckGuid() const;
 
 	// Swap WreckMesh to the SM_POI_* asset matching ArchetypeId (Armory,
 	// MedBay, Galley, ...). Called by the worldgen spawner right after it

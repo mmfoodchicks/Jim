@@ -89,6 +89,31 @@ void AQRCrashSiteActor::ClearScatteredLoot()
 	ScatteredLoot.Reset();
 }
 
+FGuid AQRCrashSiteActor::GetWreckGuid() const
+{
+	const FString WreckKey = FString::Printf(TEXT("WRECK_%s_%d_%d"),
+		*ArchetypeId.ToString(),
+		FMath::RoundToInt(GetActorLocation().X),
+		FMath::RoundToInt(GetActorLocation().Y));
+	return FGuid(GetTypeHash(WreckKey),
+		GetTypeHash(WreckKey + TEXT("::QR")), 0x57524B21u,
+		static_cast<uint32>(WreckKey.Len()));
+}
+
+void AQRCrashSiteActor::RearmIfNotLooted()
+{
+	if (!HasAuthority()) return;
+	// Only a tool-gated wreck that was breached and has used its stash.
+	if (RequiredToolItemId.IsNone() || !bUnlocked || bHasPendingLoot) return;
+	UWorld* W = GetWorld();
+	UQRLootedRegistry* Registry = W ? W->GetSubsystem<UQRLootedRegistry>() : nullptr;
+	if (!Registry || Registry->HasBeenLooted(GetWreckGuid())) return;   // breached before the save
+
+	ScatteredLoot.Reset();      // those actors were wiped by the load
+	bUnlocked       = false;
+	bHasPendingLoot = true;     // PendingLootTemplate / Seed are still held
+}
+
 bool AQRCrashSiteActor::TryUnlockWithInventory(UQRInventoryComponent* Inventory)
 {
 	if (bUnlocked) return true;
@@ -122,13 +147,7 @@ void AQRCrashSiteActor::PopulateLoot(const FQRCrashLootTemplate& Template, int32
 	// the full hero-wreck haul (an infinite loot exploit). Keyed by a
 	// deterministic id from the wreck's placement, persisted through
 	// UQRLootedRegistry alongside container looted-state.
-	const FString WreckKey = FString::Printf(TEXT("WRECK_%s_%d_%d"),
-		*ArchetypeId.ToString(),
-		FMath::RoundToInt(GetActorLocation().X),
-		FMath::RoundToInt(GetActorLocation().Y));
-	const FGuid WreckGuid(GetTypeHash(WreckKey),
-		GetTypeHash(WreckKey + TEXT("::QR")), 0x57524B21u,
-		static_cast<uint32>(WreckKey.Len()));
+	const FGuid WreckGuid = GetWreckGuid();
 	if (UQRLootedRegistry* Registry = W->GetSubsystem<UQRLootedRegistry>())
 	{
 		if (Registry->HasBeenLooted(WreckGuid)) return;

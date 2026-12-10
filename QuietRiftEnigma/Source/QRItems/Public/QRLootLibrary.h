@@ -94,15 +94,6 @@ struct QRITEMS_API FQRRolledLoot
 	UPROPERTY(BlueprintReadOnly) int32 Quantity = 0;
 };
 
-/**
- * Static helpers for resolving loot tables. Tables are looked up by row
- * name in a UDataTable (FQRLootTableRow row type). Spawning the rolled
- * items into a UQRInventoryComponent is a separate convenience helper.
- *
- * Determinism: pass an explicit RandomStream to RollTableSeeded for
- * reproducible loot (save-system replay, world-gen, automated tests).
- * The non-Seeded variant uses FMath::RandRange (global RNG).
- */
 // A rolled stack that didn't fit the target inventory. Plain C++ (not
 // reflected): the game module turns these into ground items, which this
 // module can't reference.
@@ -112,6 +103,15 @@ struct FQRLootOverflow
 	int32 Quantity = 0;
 };
 
+/**
+ * Static helpers for resolving loot tables. Tables are looked up by row
+ * name in a UDataTable (FQRLootTableRow row type). Spawning the rolled
+ * items into a UQRInventoryComponent is a separate convenience helper.
+ *
+ * Determinism: pass an explicit RandomStream to RollTableSeeded for
+ * reproducible loot (save-system replay, world-gen, automated tests).
+ * The non-Seeded variant uses FMath::RandRange (global RNG).
+ */
 UCLASS()
 class QRITEMS_API UQRLootLibrary : public UBlueprintFunctionLibrary
 {

@@ -40,6 +40,7 @@
 #include "QRWildlifeBase.h"
 #include "QRWorldItem.h"
 #include "QRWildlifeActor.h"
+#include "QRCrashSiteActor.h"
 #include "UObject/UObjectHash.h"
 #include "UObject/UObjectIterator.h"
 #include "HAL/PlatformTime.h"
@@ -627,6 +628,15 @@ void AQRGameMode::RestoreWorldItems(UWorld* W, const TArray<FQRWorldItemSaveData
 	}
 	UE_LOG(LogTemp, Log, TEXT("[QR] Restored %d/%d ground items (%d cleared)"),
 		Restored, Items.Num(), ToKill.Num());
+
+	// A tool-gated wreck breached after the save just lost its scatter
+	// (registry reset + ground wiped): re-lock it so it can be breached
+	// again. Wrecks breached before the save are in the registry and
+	// their loot came back above.
+	for (TActorIterator<AQRCrashSiteActor> It(W); It; ++It)
+	{
+		It->RearmIfNotLooted();
+	}
 }
 
 void AQRGameMode::QR_Save() { QuickSave(); }
@@ -1054,18 +1064,24 @@ void AQRGameMode::EnsureWorldBootstrapped(int32 Seed, float MapSizeKm, float Cel
 	UQRWorldGenSubsystem* WG = W->GetSubsystem<UQRWorldGenSubsystem>();
 	if (!WG) return;
 
+	const float WantKm   = (MapSizeKm > 0.0f) ? MapSizeKm : BootstrapMapSizeKm;
+	const float WantCell = (CellM > 0.0f)     ? CellM     : BootstrapCellSizeMeters;
+
 	// Something already generated this session (a level-saved seed actor
-	// with bGenerateOnBeginPlay, or an earlier call) -- with another seed,
-	// a resumed save's positions belong to a different world.
+	// with bGenerateOnBeginPlay, or an earlier call) -- with another seed
+	// or size, a resumed save's positions belong to a different world.
 	if (WG->bGenerated && WG->WorldSeed != Seed)
 	{
 		UE_LOG(LogTemp, Warning,
 			TEXT("[QRGameMode] world already generated with seed %d, wanted %d -- "
 			     "saved positions may not match the terrain/POIs"), WG->WorldSeed, Seed);
 	}
-
-	const float WantKm   = (MapSizeKm > 0.0f) ? MapSizeKm : BootstrapMapSizeKm;
-	const float WantCell = (CellM > 0.0f)     ? CellM     : BootstrapCellSizeMeters;
+	if (WG->bGenerated && MapSizeKm > 0.0f && !FMath::IsNearlyEqual(WG->WorldMapSizeKm, MapSizeKm))
+	{
+		UE_LOG(LogTemp, Warning,
+			TEXT("[QRGameMode] world already generated at %.1f km, save wants %.1f km -- "
+			     "saved positions may not match the terrain/POIs"), WG->WorldMapSizeKm, MapSizeKm);
+	}
 
 	// 1. Generation — find-or-spawn the seed actor and Generate. A seed
 	//    actor saved into the level (the dressing script does this) only
