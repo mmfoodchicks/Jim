@@ -144,6 +144,18 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "World|Worldgen")
 	bool bAutoBootstrapWorld = true;
 
+	// Survival (false) or creative (true): free ammo + the item browser.
+	// New Game sets it from the ?Mode=Survival / ?Mode=Creative travel
+	// option (InitGame); Continue takes the saved flag; PIE straight into
+	// a map with no option is creative so the dev workflow keeps working.
+	// Mirrored to AQRGameState::bCreativeMode -- gameplay code reads the
+	// game state at use time (AQRGameState::IsCreativeMode), never this.
+	UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, Category = "QR|Mode")
+	bool bCreativeMode = true;
+
+	UFUNCTION(BlueprintCallable, Category = "QR|Mode")
+	void SetCreativeMode(bool bCreative);
+
 	// Seed used when auto-bootstrapping. With bRollWorldSeedOnNewGame
 	// (default) every New Game replaces it with a fresh random seed
 	// (logged, and saved, so the world resumes); turn that off to get
@@ -279,6 +291,8 @@ public:
 	void OnMissionCompleted(FName MissionId);
 	virtual void OnMissionCompleted_Implementation(FName MissionId) {}
 
+	virtual void InitGame(const FString& MapName, const FString& Options, FString& ErrorMessage) override;
+	virtual void InitGameState() override;
 	virtual void BeginPlay() override;
 	virtual void Tick(float DeltaTime) override;
 	virtual void PostLogin(APlayerController* NewPlayer) override;

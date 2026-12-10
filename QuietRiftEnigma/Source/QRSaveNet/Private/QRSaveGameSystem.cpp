@@ -72,6 +72,17 @@ void UQRSaveGameSystem::MigrateToCurrentVersion(FQRGameSaveData& Data)
 		// built tree by UQRResearchComponent::RestoreNodeStates.
 		Data.SaveVersion = 8;
 	}
+	if (Data.SaveVersion < 9)
+	{
+		// v8 → v9 (water + survival ammo): LiquidML / bLiquidSafe /
+		// LoadedRounds on FQRItemSaveData default to empty, unsafe and
+		// never loaded. bCreativeMode is patched to TRUE: every older save
+		// was played with free ammo and the creative browser, so it stays
+		// a creative game rather than turning into survival with whatever
+		// ammo it happens to hold (F10-10).
+		Data.bCreativeMode = true;
+		Data.SaveVersion = 9;
+	}
 }
 
 UQRSaveGame* UQRSaveGameSystem::MakeSaveObject(const FQRGameSaveData& DataToSave, const FString& SlotName) const

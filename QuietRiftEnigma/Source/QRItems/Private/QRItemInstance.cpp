@@ -12,6 +12,9 @@ void UQRItemInstance::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutL
 	DOREPLIFETIME(UQRItemInstance, SpoilProgress);
 	DOREPLIFETIME(UQRItemInstance, EdibilityState);
 	DOREPLIFETIME(UQRItemInstance, InstanceGuid);
+	DOREPLIFETIME(UQRItemInstance, LiquidML);
+	DOREPLIFETIME(UQRItemInstance, bLiquidSafe);
+	DOREPLIFETIME(UQRItemInstance, LoadedRounds);
 	DOREPLIFETIME(UQRItemInstance, ContainerKind);
 	DOREPLIFETIME(UQRItemInstance, GridX);
 	DOREPLIFETIME(UQRItemInstance, GridY);
@@ -25,12 +28,27 @@ void UQRItemInstance::Initialize(const UQRItemDefinition* InDefinition, int32 In
 	InstanceGuid   = FGuid::NewGuid();
 	SpoilProgress  = 0.0f;
 	SpoilState     = EQRSpoilState::Fresh;
+	LiquidML       = 0;
+	bLiquidSafe    = false;
+	LoadedRounds   = -1;
 
 	if (Definition)
 	{
 		Durability     = Definition->MaxDurability > 0.0f ? Definition->MaxDurability : -1.0f;
 		EdibilityState = Definition->FoodStats.DefaultEdibility;
 	}
+}
+
+void UQRItemInstance::CopyStateFrom(const UQRItemInstance* Other)
+{
+	if (!Other) return;
+	Durability     = Other->Durability;
+	SpoilProgress  = Other->SpoilProgress;
+	EdibilityState = Other->EdibilityState;
+	LiquidML       = Other->LiquidML;
+	bLiquidSafe    = Other->bLiquidSafe;
+	LoadedRounds   = Other->LoadedRounds;
+	RefreshSpoilState();
 }
 
 void UQRItemInstance::AdvanceSpoilByHours(float GameHoursElapsed)

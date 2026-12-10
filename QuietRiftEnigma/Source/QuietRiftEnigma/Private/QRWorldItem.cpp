@@ -88,6 +88,9 @@ void AQRWorldItem::CaptureInstanceState(const UQRItemInstance* From)
 	Durability        = From->Durability;
 	SpoilProgress     = From->SpoilProgress;
 	EdibilityState    = From->EdibilityState;
+	LiquidML          = From->LiquidML;
+	bLiquidSafe       = From->bLiquidSafe;
+	LoadedRounds      = From->LoadedRounds;
 }
 
 bool AQRWorldItem::TryPickup(AActor* Picker)
@@ -114,7 +117,8 @@ bool AQRWorldItem::TryPickup(AActor* Picker)
 	if (!Def) return false;
 
 	// Build the staging instance here (not TryAddByDefinition) so a
-	// dropped item's durability / spoil / edibility survive the pickup.
+	// dropped item's durability / spoil / edibility / water / rounds
+	// survive the pickup.
 	UQRItemInstance* Staging = NewObject<UQRItemInstance>(Inv);
 	Staging->Initialize(Def, Quantity);
 	if (bHasInstanceState)
@@ -122,6 +126,9 @@ bool AQRWorldItem::TryPickup(AActor* Picker)
 		Staging->Durability     = Durability;
 		Staging->SpoilProgress  = SpoilProgress;
 		Staging->EdibilityState = EdibilityState;
+		Staging->LiquidML       = LiquidML;
+		Staging->bLiquidSafe    = bLiquidSafe;
+		Staging->LoadedRounds   = LoadedRounds;
 	}
 	int32 Remainder = 0;
 	const EQRInventoryResult R = Inv->TryAddItem(Staging, Remainder);

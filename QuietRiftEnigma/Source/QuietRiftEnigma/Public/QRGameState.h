@@ -43,4 +43,19 @@ public:
 	// mission. Mission completion XP lands here too.
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "QR")
 	TObjectPtr<UQRLeaderComponent> ColonyLeader;
+
+	// Survival (false) or creative (true): free ammo + the item browser.
+	// Set by AQRGameMode (travel option, then the save on Continue).
+	// Replicated, so co-op clients -- which have no game mode -- read the
+	// same flag. Read it at use time: Continue applies the saved value
+	// after the character's BeginPlay (F10-10).
+	UPROPERTY(Replicated, BlueprintReadOnly, Category = "QR|Mode")
+	bool bCreativeMode = true;
+
+	// True in creative, or when there is no AQRGameState at all (menus,
+	// foreign game modes) so dev maps keep free ammo.
+	UFUNCTION(BlueprintPure, Category = "QR|Mode", meta = (WorldContext = "WorldContextObject"))
+	static bool IsCreativeMode(const UObject* WorldContextObject);
+
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 };

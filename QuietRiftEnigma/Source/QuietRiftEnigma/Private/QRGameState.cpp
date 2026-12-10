@@ -3,6 +3,9 @@
 #include "QRResearchComponent.h"
 #include "QRWeatherComponent.h"
 #include "QRLeaderComponent.h"
+#include "Net/UnrealNetwork.h"
+#include "Engine/World.h"
+#include "Engine/Engine.h"
 
 AQRGameState::AQRGameState()
 {
@@ -19,4 +22,19 @@ AQRGameState::AQRGameState()
 	// its constructor. Colony + research already declare replicated props;
 	// weather reaches clients through its broadcast events. Single-player
 	// behavior is unaffected either way.
+}
+
+void AQRGameState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+	DOREPLIFETIME(AQRGameState, bCreativeMode);
+}
+
+bool AQRGameState::IsCreativeMode(const UObject* WorldContextObject)
+{
+	const UWorld* World = GEngine
+		? GEngine->GetWorldFromContextObject(WorldContextObject, EGetWorldErrorMode::ReturnNull)
+		: nullptr;
+	const AQRGameState* GS = World ? World->GetGameState<AQRGameState>() : nullptr;
+	return GS ? GS->bCreativeMode : true;
 }

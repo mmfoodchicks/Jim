@@ -111,6 +111,45 @@ AQRGameMode::AQRGameMode()
 	WeatherFXManagerClass = AQRWeatherFXManager::StaticClass();
 }
 
+void AQRGameMode::InitGame(const FString& MapName, const FString& Options, FString& ErrorMessage)
+{
+	Super::InitGame(MapName, Options, ErrorMessage);
+
+	// New Game passes ?Mode=Survival or ?Mode=Creative (main menu). No
+	// option = PIE straight into a map, or Continue (the save's flag is
+	// applied in HandleLoadComplete): creative until a save says otherwise.
+	const FString Mode = UGameplayStatics::ParseOption(Options, TEXT("Mode"));
+	if (Mode.Equals(TEXT("Survival"), ESearchCase::IgnoreCase))
+	{
+		bCreativeMode = false;
+	}
+	else if (Mode.Equals(TEXT("Creative"), ESearchCase::IgnoreCase))
+	{
+		bCreativeMode = true;
+	}
+	else
+	{
+		bCreativeMode = true;
+		UE_LOG(LogTemp, Log, TEXT("[QR] No ?Mode= travel option: creative mode "
+			"(free ammo, item browser) unless a loaded save says otherwise."));
+	}
+}
+
+void AQRGameMode::InitGameState()
+{
+	Super::InitGameState();
+	SetCreativeMode(bCreativeMode);   // push the parsed flag to the replicated copy
+}
+
+void AQRGameMode::SetCreativeMode(bool bCreative)
+{
+	bCreativeMode = bCreative;
+	if (AQRGameState* QGS = GetGameState<AQRGameState>())
+	{
+		QGS->bCreativeMode = bCreative;
+	}
+}
+
 void AQRGameMode::BeginPlay()
 {
 	Super::BeginPlay();
@@ -333,6 +372,9 @@ void AQRGameMode::HandleLoadComplete(bool bSuccess, const FQRGameSaveData& Data)
 
 	PendingLoadedData     = Data;
 	bHasPendingLoadedData = true;
+
+	// v9: Continue keeps the game's mode (pre-v9 saves migrate to creative).
+	SetCreativeMode(Data.bCreativeMode);
 
 	// Resuming skipped the BeginPlay world bootstrap on purpose — we
 	// needed the SAVED seed first. Regenerate/populate the deterministic
@@ -703,6 +745,9 @@ void AQRGameMode::CaptureWorldItems(UWorld* W, TArray<FQRWorldItemSaveData>& Out
 			S.Item.Durability     = WI->Durability;
 			S.Item.SpoilProgress  = WI->SpoilProgress;
 			S.Item.EdibilityState = WI->EdibilityState;
+			S.Item.LiquidML       = WI->LiquidML;        // v9
+			S.Item.bLiquidSafe    = WI->bLiquidSafe;
+			S.Item.LoadedRounds   = WI->LoadedRounds;
 		}
 		S.Location = WI->GetActorLocation();
 		S.Rotation = WI->GetActorRotation();
@@ -755,6 +800,9 @@ void AQRGameMode::RestoreWorldItems(UWorld* W, const TArray<FQRWorldItemSaveData
 			WI->Durability        = S.Item.Durability;
 			WI->SpoilProgress     = S.Item.SpoilProgress;
 			WI->EdibilityState    = S.Item.EdibilityState;
+			WI->LiquidML          = S.Item.LiquidML;
+			WI->bLiquidSafe       = S.Item.bLiquidSafe;
+			WI->LoadedRounds      = S.Item.LoadedRounds;
 		}
 		++Restored;
 	}
@@ -1200,6 +1248,9 @@ bool AQRGameMode::BuildSaveData(FQRGameSaveData& Data)
 		// v8: the starter Camp Workbench too.
 		Data.bStarterWorkbenchSeeded = true;
 	}
+
+	// v9: survival or creative.
+	Data.bCreativeMode = bCreativeMode;
 
 	// v6: the colony leader, keyed by its type.
 	if (ColonyLeader)

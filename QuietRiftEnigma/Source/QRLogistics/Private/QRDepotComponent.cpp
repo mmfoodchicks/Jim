@@ -84,7 +84,10 @@ UQRItemInstance* UQRDepotComponent::WithdrawItem(FName ItemId, int32 Quantity)
 		if (!Inst || !Inst->Definition || Inst->Definition->ItemId != ItemId) continue;
 
 		if (!Result->IsValid())
+		{
 			Result->Initialize(Inst->Definition, 0);
+			Result->CopyStateFrom(Inst);   // a stored canteen keeps its water
+		}
 
 		int32 ToTake = FMath::Min(Inst->Quantity, Remaining);
 		Inst->Quantity -= ToTake;

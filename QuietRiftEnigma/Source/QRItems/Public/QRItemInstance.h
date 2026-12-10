@@ -39,6 +39,21 @@ public:
 	UPROPERTY(BlueprintReadOnly, Replicated, Category = "Item")
 	EQREdibilityState EdibilityState = EQREdibilityState::Unknown;
 
+	// Liquid carried (canteens, F10 W2). 0 on every other item. Save v9.
+	UPROPERTY(BlueprintReadOnly, Replicated, Category = "Item|Liquid")
+	int32 LiquidML = 0;
+
+	// True when the carried liquid is safe to drink (filtered / boiled).
+	// Mixing rule on a fill: (LiquidML == 0) ? bNewSafe : (bLiquidSafe && bNewSafe).
+	UPROPERTY(BlueprintReadOnly, Replicated, Category = "Item|Liquid")
+	bool bLiquidSafe = false;
+
+	// Rounds in this weapon's magazine (F10-3), so swapping guns keeps
+	// each one's count. -1 = never loaded; survival fills the magazine on
+	// first equip. Creative ignores it. Save v9.
+	UPROPERTY(BlueprintReadOnly, Replicated, Category = "Item|Weapon")
+	int32 LoadedRounds = -1;
+
 	// Unique runtime ID for save/load and network tracking
 	UPROPERTY(BlueprintReadOnly, Replicated, Category = "Item")
 	FGuid InstanceGuid;
@@ -82,6 +97,12 @@ public:
 
 	UFUNCTION(BlueprintCallable, Category = "Item")
 	void Initialize(const UQRItemDefinition* InDefinition, int32 InQuantity = 1);
+
+	// Copies the per-instance state (durability, spoil, edibility, liquid,
+	// loaded rounds) from another instance -- not the id, quantity, guid or
+	// grid placement. Every path that rebuilds an instance (pickup, stack
+	// split, transfer) goes through this so new fields can't be dropped.
+	void CopyStateFrom(const UQRItemInstance* Other);
 
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 

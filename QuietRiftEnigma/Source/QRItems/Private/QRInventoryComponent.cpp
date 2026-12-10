@@ -136,9 +136,9 @@ EQRInventoryResult UQRInventoryComponent::TryAddItem(UQRItemInstance* Item, int3
 
 		UQRItemInstance* NewInst = NewObject<UQRItemInstance>(this);
 		NewInst->Initialize(Item->Definition, FMath::Min(Remaining, SlotMax));
-		NewInst->SpoilProgress  = Item->SpoilProgress;
-		NewInst->EdibilityState = Item->EdibilityState;
-		NewInst->Durability     = Item->Durability;   // was reset to new on every pickup
+		// Durability / spoil / edibility / canteen water / loaded rounds
+		// (durability was once reset to new on every pickup).
+		NewInst->CopyStateFrom(Item);
 
 		int32 SlotIdx = Items.Add(NewInst);
 		Remaining -= NewInst->Quantity;

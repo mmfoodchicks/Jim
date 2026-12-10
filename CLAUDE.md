@@ -233,7 +233,9 @@ the reverse). Keep it that way.
   v6 2026-12-10 colony piece state + leader; v7 2026-12-10 worldgen
   version + remnant study cooldowns; v8 2026-12-10 research (known
   reference parts, paid supply), bench queues + research project,
-  mission targets, starter-workbench flag —
+  mission targets, starter-workbench flag; v9 2026-12-10 canteen water
+  + loaded rounds per item instance, survival/creative flag (pre-v9 →
+  creative) —
   hotbar, ground-item, camp, world and remnant capture live in `AQRGameMode` as the
   documented module-boundary exception): all capture/apply
   logic lives in `FQRSaveSnapshot` (`QRSaveNet/QRSaveSnapshotLibrary`).

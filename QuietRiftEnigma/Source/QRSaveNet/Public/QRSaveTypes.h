@@ -51,6 +51,12 @@ struct QRSAVENET_API FQRItemSaveData
 	// SaveVersion 2: non-None means this entry was equipped, not loose in
 	// the grid. Restored via the matching TryEquip* path on load.
 	UPROPERTY() EQRSavedEquipSlot EquippedSlot = EQRSavedEquipSlot::None;
+
+	// SaveVersion 9: canteen water and a weapon's loaded rounds
+	// (UQRItemInstance). Defaults = empty, unsafe, never loaded.
+	UPROPERTY() int32 LiquidML = 0;
+	UPROPERTY() bool bLiquidSafe = false;
+	UPROPERTY() int32 LoadedRounds = -1;
 };
 
 // SaveVersion 4: an item lying on the ground (dropped, wreck loot not yet
@@ -419,4 +425,9 @@ struct QRSAVENET_API FQRGameSaveData
 	// reads false, so the loader adds the bench once (crafting needs a
 	// station since slice 6); v8 saves always carry true.
 	UPROPERTY() bool bStarterWorkbenchSeeded = false;
+
+	// SaveVersion 9: survival (false) or creative (true). Creative = free
+	// ammo + the item browser. Pre-v9 saves migrate to true: they were all
+	// played with free ammo and the browser.
+	UPROPERTY() bool bCreativeMode = false;
 };

@@ -64,7 +64,19 @@ public:
 	UPROPERTY(BlueprintReadOnly, Category = "World Item")
 	EQREdibilityState EdibilityState = EQREdibilityState::Unknown;
 
-	// Copy durability / spoil / edibility from an inventory instance.
+	// F10-9: a dropped canteen keeps its water and a dropped gun its
+	// magazine (otherwise drop + pickup would empty or refill them).
+	UPROPERTY(BlueprintReadOnly, Category = "World Item")
+	int32 LiquidML = 0;
+
+	UPROPERTY(BlueprintReadOnly, Category = "World Item")
+	bool bLiquidSafe = false;
+
+	UPROPERTY(BlueprintReadOnly, Category = "World Item")
+	int32 LoadedRounds = -1;
+
+	// Copy durability / spoil / edibility / liquid / loaded rounds from an
+	// inventory instance.
 	void CaptureInstanceState(const UQRItemInstance* From);
 
 	// Optional editor-time def pointer — if set in a placed actor, BeginPlay
