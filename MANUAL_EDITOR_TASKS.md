@@ -117,6 +117,36 @@ UE's Python console, in order:
 > degenerate-geometry cleanup (`clean_mesh` in `qr_blender_photoreal`)
 > so regenerated meshes stop emitting them.
 
+### Content-pass additions (2026-12-10) — scanned + modelled PBR meshes
+
+Guns, melee, tools, ammo, attachments, handheld items, food, clothing,
+rigs/packs and all 37 creatures were rebuilt at real size with CC0
+photo-scans (Poly Haven) or modelled meshes dressed in scanned
+ambientCG materials. Each mesh has its own baked `T_<Mesh>_{BC,N,ORM}`
+set. Sources are listed in `ART_CREDITS.md`, and the per-mesh record is
+`Content/Meshes/QR_PBR_Manifest.json`. The creatures have **new
+skeletons** (spine, neck, jaw, 3-bone tail and legs) and new
+Idle/Walk/Run/Death takes. After pulling, run these in UE's Python
+console, in this order:
+
+- [ ] `qr_import_wildlife_rigged.py` → `run(fresh=True)`. It deletes each
+      `/Game/Meshes/WildlifeRigged/<species>` folder and imports the new
+      skeletal FBX. `fresh` is needed once, because a plain reimport would
+      merge into the old skeleton. It re-stamps every `AQRWildlife_*`
+      class default (body mesh + 4 anim slots).
+- [ ] `qr_apply_pbr_manifest.py` → `run()`. It imports every manifest
+      static FBX (bucketed under `/Game/Meshes/<Bucket>`) and its textures,
+      builds `M_QR_PBR` plus one MI per texture set, and assigns them by
+      slot, including the skinned creatures imported in the step above.
+      `run(only='wildlife_rigged')` redoes just the creatures.
+- [ ] PIE spot-check: equip a rifle, an axe, a canteen and a ration.
+      Each should sit in the hand at real size, because the Grip socket
+      drives the hold. Spawn wildlife and confirm the walk/run gait
+      plays and the death collapse fires.
+
+`qr_seed_items.run(rebuild_meshes=True)` skips manifest-owned meshes,
+so it will not clobber these.
+
 How to run each (paste verbatim — the path is literal, swap only the
 script name; passing `<full-path>` literally throws
 `OSError: [Errno 22] Invalid argument`):

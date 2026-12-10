@@ -299,6 +299,25 @@ material assignment, anim retarget, DataTable seeding, map creation,
 biome profile authoring, Fab wiring. **All idempotent** — safe to re-run.
 Order documented in `MANUAL_EDITOR_TASKS.md` Phase 1.
 
+**Photoreal mesh pipeline (2026-12-10).** The final meshes for guns,
+melee, tools, ammo, attachments, items, food, clothing, rigs and
+creatures come from `Tools/BlenderScripts/qr_build_photoreal_*.py`:
+- `guns`, `melee`, `ammo_att` and `items` build the static meshes;
+  `creatures` builds the rigged, skinned, animated bodies plus static
+  fallbacks.
+- Shared toolkit: `qr_pbr_pipeline.py`.
+- Sources are CC0 Poly Haven scans and ambientCG materials, listed in
+  `ART_CREDITS.md` and cached in `Saved/QRArtCache`.
+- Each mesh is baked to `T_<Mesh>_{BC,N,ORM}` and recorded in
+  `Content/Meshes/QR_PBR_Manifest.json`.
+- UE side: `qr_import_wildlife_rigged.run(fresh=True)` once, then
+  `qr_apply_pbr_manifest.run()`.
+- The builders run headless with bpy. Set `QR_PREVIEW_ONLY=1` and
+  `QR_PREVIEW_DIR` for fast look-dev renders without exporting; pass
+  `-- <ID ...>` to build only those items or species.
+- Real scale: SOCKET_Grip sits at the mesh origin and drives the
+  in-hand hold.
+
 ---
 
 ## What I cannot verify (limits of static editing)

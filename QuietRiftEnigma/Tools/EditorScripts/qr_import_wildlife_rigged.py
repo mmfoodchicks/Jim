@@ -1,6 +1,7 @@
 """
 qr_import_wildlife_rigged.py -- import the rigged wildlife FBX set
-(Tools/BlenderScripts/qr_generate_wildlife_rigged.py output) as
+(Tools/BlenderScripts/qr_build_photoreal_creatures.py output; the
+older qr_generate_wildlife_rigged.py wrote the same file names) as
 SkeletalMeshes + AnimSequences, then stamp every AQRWildlife_* class
 default with its skinned body + Idle/Walk/Run/Death anims.
 
@@ -14,6 +15,13 @@ Run from the UE Python console AFTER regenerate_all_fbx.bat:
   exec(open(r'D:\\QuietRiftEnigma\\Jim\\QuietRiftEnigma\\Tools\\EditorScripts\\qr_import_wildlife_rigged.py').read())
   run()                  # import missing + stamp classes
   run(reimport=True)     # force reimport all FBX
+  run(fresh=True)        # delete each species folder first, then import
+                         # (needed once after the 2026-12 photoreal pass:
+                         # the new skeleton has spine/neck/jaw/3-bone legs,
+                         # and a reimport would merge into the old one)
+Then apply the scanned PBR materials:
+  exec(open(r'D:\\QuietRiftEnigma\\Jim\\QuietRiftEnigma\\Tools\\EditorScripts\\qr_apply_pbr_manifest.py').read())
+  run(only="wildlife_rigged"); run(only="wildlife")
 
 Idempotent -- skips FBX whose SkeletalMesh already exists unless
 reimport=True; stamping is safe to re-run.
@@ -145,7 +153,7 @@ def _stamp_class(cls_stub, sid, dest_dir):
     return True
 
 
-def run(reimport=False):
+def run(reimport=False, fresh=False):
     print("\n=== qr_import_wildlife_rigged ===")
     if not os.path.isdir(FBX_DIR):
         print("[wl-rig] {} missing -- run qr_generate_wildlife_rigged.py "
@@ -162,9 +170,13 @@ def run(reimport=False):
         dest_dir = _dest_dir_for(sid)
         # Import each species into its own folder so anim takes can be
         # matched by name without cross-species collisions.
+        if fresh and unreal.EditorAssetLibrary.does_directory_exist(dest_dir):
+            # old skeleton / anims out first so the new bone hierarchy
+            # imports clean instead of merging into the old skeleton
+            unreal.EditorAssetLibrary.delete_directory(dest_dir)
         have = unreal.EditorAssetLibrary.does_asset_exist(
             "{}/SK_{}".format(dest_dir, sid))
-        if reimport or not have:
+        if reimport or fresh or not have:
             _import_one(fbx, dest_dir, reimport=True)
             imported += 1
         if cls_stub and _stamp_class(cls_stub, sid, dest_dir):
@@ -172,8 +184,8 @@ def run(reimport=False):
 
     print("[wl-rig] done -- {} imported, {} classes stamped.".format(
         imported, stamped))
-    print("[wl-rig] Run qr_build_qr_materials.run() next so the skinned")
-    print("[wl-rig] bodies pick up their per-species materials.")
+    print("[wl-rig] Next: qr_apply_pbr_manifest.run(only='wildlife_rigged')")
+    print("[wl-rig] so the skinned bodies get their baked PBR materials.")
 
 
 if __name__ == "__main__":

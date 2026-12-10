@@ -97,6 +97,8 @@ for %%S in (
     qr_build_photoreal_guns.py
     qr_build_photoreal_melee.py
     qr_build_photoreal_ammo_att.py
+    qr_build_photoreal_items.py
+    qr_build_photoreal_creatures.py
 ) do (
     if not defined FAILED_SCRIPT (
         if not exist "%%S" (
@@ -127,8 +129,12 @@ echo === All FBXs regenerated successfully ===
 echo Next: open UE, Output Log -^> Python, run:
 echo   exec(open(r'%SCRIPT_DIR%..\EditorScripts\qr_seed_items.py').read())
 echo and then call run(rebuild_meshes=True) to reimport every mesh.
+echo Then the rigged creatures ^(new skeletons -- fresh import once^):
+echo   exec(open(r'%SCRIPT_DIR%..\EditorScripts\qr_import_wildlife_rigged.py').read())
+echo and call run(fresh=True).
 echo Then dress the photoreal meshes with their PBR texture sets:
 echo   exec(open(r'%SCRIPT_DIR%..\EditorScripts\qr_apply_pbr_manifest.py').read())
+echo and call run().
 echo.
 pause
 endlocal

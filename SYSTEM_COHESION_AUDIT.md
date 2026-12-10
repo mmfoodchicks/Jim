@@ -113,6 +113,30 @@ Main menu Continue → enabled iff QuickSave slot exists
 
 **Verified.**
 
+### Art pipeline: photoreal meshes (2026-12-10)
+
+```
+Tools/BlenderScripts/qr_build_photoreal_{guns,melee,ammo_att,items,creatures}.py
+  (headless bpy; shared toolkit qr_pbr_pipeline.py)
+  → CC0 sources cached in Saved/QRArtCache (Poly Haven scans + ambientCG PBR)
+  → model / scan at real metres, bake one atlas: T_<Mesh>_{BC, N(DirectX), ORM}
+  → export Content/Meshes/<folder>/SM_<id>.fbx  (SOCKET_Grip at origin,
+       SOCKET_Muzzle on guns, UCX_ hull) or wildlife_rigged/SK_<sid>.fbx
+       (skeleton + takes A_Idle/A_Walk/A_Run/A_Death)
+  → record Content/Meshes/QR_PBR_Manifest.json (folder, bucket, slots,
+       size_cm, sockets, kind, skeletal + ue_path)
+UE: qr_import_wildlife_rigged.run(fresh=True) → /Game/Meshes/WildlifeRigged/<sid>
+      + stamps AQRWildlife_* CDOs (default_body_mesh, idle/walk/run/death_anim)
+    qr_apply_pbr_manifest.run() → /Game/Meshes/<Bucket>/SM_* + M_QR_PBR MIs
+    qr_seed_items / qr_build_qr_materials skip manifest-owned meshes
+Runtime: AQRCharacter::RefreshHeldItemMesh holds Grip-socket meshes at scale 1
+      (per-class hand anchor); legacy meshes keep the 60 cm fit.
+    AQRWildlifeBase: skinned DefaultBodyMesh, else static
+      /Game/Meshes/{wildlife,Wildlife}/SM_{ANM_,ANI_,PRD_}<Species>.
+```
+
+Sources and credits: `ART_CREDITS.md`.
+
 ---
 
 ## C. Per-system reference

@@ -1064,7 +1064,7 @@ def render_preview(objs, path, res=(1200, 600), view=(0.0, -1.0, 0.0), samples=4
     cam.data.ortho_scale = max(wd, ht * aspect, 0.01) * 1.06
     sc.camera = cam
     lights = []
-    for i, (rot, e) in enumerate([((50, 10, 30), 3.0), ((60, -20, -140), 1.2)]):
+    for i, (rot, e) in enumerate([((50, 10, 30), 3.0), ((60, -20, -95), 1.2)]):
         s = link(bpy.data.objects.new(f"PreviewSun{i}", bpy.data.lights.new(f"PreviewSun{i}", 'SUN')))
         s.data.energy = e
         s.rotation_euler = [math.radians(a) for a in rot]
