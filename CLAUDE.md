@@ -8,6 +8,13 @@ plays without WBP authoring because every widget is built in C++.
 and `GDD_IMPLEMENTATION_STATUS.md` before touching code.** Don't make the
 user re-explain the project.
 
+**2026-12-10 two-model audit:** `Audits/2026-12-10/` — per slice, Opus
+audits (`NN_<slice>_opus.md`), ONE Fable agent reviews (`_fable.md`),
+the two reconcile (`_agreed.md`), Opus implements, Fable signs off the
+diff (`_diff_fable.md`). User decisions: `00_user_decisions.md`.
+**Hard rule: never more than one Fable agent at a time, scoped tight** —
+the user pays for every agent; no fan-outs of parallel reviewers.
+
 **2026-08-09 full-game deep audit:** `FULL_GAME_AUDIT_2026-08-09.md` —
 16-slice static playthrough; five fix batches landed (audit A–E commits).
 Read its §G for what's fixed and what's still open (four slices never
@@ -49,8 +56,10 @@ on the SkyAtmosphere's star field if added.
 
 ## Working branch
 
-**`claude/unreal-cpp-blueprint-project-0F07i`** — the long-running dev branch.
-All work lands here by default. Do not push to `main`, do not open PRs, do
+**`claude/unreal-cpp-blueprint-catchup-nGaRb`** — the long-running dev
+branch since 2026-12-10 (it carries all of the old
+`claude/unreal-cpp-blueprint-project-0F07i` history plus the 2026-12-10
+audit). All work lands here by default. Do not push to `main`, do not open PRs, do
 not switch branches without the user explicitly saying so.
 
 The harness may put new sessions on a fresh `claude/*` branch — switch back
@@ -61,8 +70,8 @@ to the dev branch unless the user says otherwise.
 After Claude pushes commits, pull them into your local UE project with:
 
 ```
-git checkout claude/unreal-cpp-blueprint-project-0F07i
-git pull origin claude/unreal-cpp-blueprint-project-0F07i
+git checkout claude/unreal-cpp-blueprint-catchup-nGaRb
+git pull origin claude/unreal-cpp-blueprint-catchup-nGaRb
 ```
 
 If git refuses because of local editor-generated changes, `git stash`

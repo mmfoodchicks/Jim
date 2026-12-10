@@ -16,7 +16,7 @@ cd "${CLAUDE_PROJECT_DIR:-.}"
 git rev-parse --is-inside-work-tree >/dev/null 2>&1 || exit 0
 
 # The long-running dev branch all work lands on.
-DEV_BRANCH="claude/unreal-cpp-blueprint-project-0F07i"
+DEV_BRANCH="claude/unreal-cpp-blueprint-catchup-nGaRb"
 
 echo "## Session start snapshot — $(date -u '+%Y-%m-%d %H:%M UTC')"
 echo
