@@ -357,6 +357,19 @@ def _assign_skeletal(mesh, masters, created, force):
     return changed
 
 
+def _pbr_manifest_names():
+    """Meshes rebuilt by the photoreal pass carry real texture sets; they
+    are dressed by qr_apply_pbr_manifest.py, never by the flat palette."""
+    import json
+    import os
+    p = os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_content_dir()),
+                     "Meshes", "QR_PBR_Manifest.json")
+    try:
+        return set(json.load(open(p)).get("meshes", {}).keys())
+    except Exception:
+        return set()
+
+
 def run(force=False):
     print("\n=== qr_build_qr_materials ===")
     _ensure_dir(MASTER_DIR)
@@ -374,8 +387,12 @@ def run(force=False):
     created = []
     touched = 0
     meshes = _all_meshes()
-    print("[qr-mat] {} meshes under {}".format(len(meshes), MESH_ROOT))
+    pbr = _pbr_manifest_names()
+    print("[qr-mat] {} meshes under {} ({} owned by the photoreal manifest -- skipped)".format(
+        len(meshes), MESH_ROOT, len(pbr)))
     for path, cls in meshes:
+        if path.rsplit(".", 1)[-1] in pbr:
+            continue    # textured PBR material from qr_apply_pbr_manifest.py
         mesh = unreal.load_asset(path)
         if not mesh:
             continue

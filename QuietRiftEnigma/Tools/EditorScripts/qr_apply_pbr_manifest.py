@@ -1,0 +1,278 @@
+"""
+qr_apply_pbr_manifest.py -- bring the photoreal model pass into UE.
+
+Reads Content/Meshes/QR_PBR_Manifest.json (written by the Blender
+photoreal builders, Tools/BlenderScripts/qr_build_photoreal_*.py) and
+for every mesh listed there:
+
+  1. (Re)imports the FBX as a StaticMesh at /Game/Meshes/<Bucket>/<Mesh>
+     -- the same path qr_seed_items.py uses, so existing item
+     definitions keep pointing at it. Normals are IMPORTED (bevelled
+     hard-surface shading + baked normal maps need the authored
+     normals), sockets (SOCKET_Grip / SOCKET_Muzzle) and UCX collision
+     come from the FBX.
+  2. Imports its BC / N / ORM textures into /Game/Meshes/<Bucket>/Textures
+     with the right settings (BC sRGB, N = normal map, ORM = masks,
+     linear).
+  3. Builds one master material M_QR_PBR (once) and a material instance
+     per texture set in /Game/QuietRift/Materials/PBR, and assigns them
+     to the mesh's slots.
+
+Skeletal meshes listed in the manifest (creatures) are handled the same
+way for steps 2-3 if their SkeletalMesh already exists (import those
+with qr_import_wildlife_rigged.py first).
+
+Run from the UE Python console AFTER pulling (and after qr_seed_items.py
+if you re-seed items -- run this one LAST, it owns these meshes):
+  exec(open(r'D:\\QuietRiftEnigma\\Jim\\QuietRiftEnigma\\Tools\\EditorScripts\\qr_apply_pbr_manifest.py').read())
+  run()                       # import / update everything in the manifest
+  run(only='weapons_assets')  # one folder
+  run(reimport=False)         # textures + materials only, keep meshes
+
+Idempotent. qr_build_qr_materials.py skips every mesh in the manifest
+so it never paints flat colours over these materials.
+"""
+
+import json
+import os
+
+import unreal
+
+MASTER_DIR = "/Game/QuietRift/Materials/Masters"
+MASTER_NAME = "M_QR_PBR"
+MI_DIR = "/Game/QuietRift/Materials/PBR"
+MESH_PKG_ROOT = "/Game/Meshes"
+
+MEL = unreal.MaterialEditingLibrary
+EAL = unreal.EditorAssetLibrary
+
+
+def _content_dir():
+    return os.path.normpath(unreal.Paths.convert_relative_path_to_full(
+        unreal.Paths.project_content_dir()))
+
+
+def manifest_path():
+    return os.path.join(_content_dir(), "Meshes", "QR_PBR_Manifest.json")
+
+
+def load_manifest():
+    p = manifest_path()
+    if not os.path.exists(p):
+        unreal.log_error("[qr-pbr] manifest not found: " + p)
+        return {}
+    return json.load(open(p)).get("meshes", {})
+
+
+def _tools():
+    return unreal.AssetToolsHelpers.get_asset_tools()
+
+
+def _ensure_dir(path):
+    if not EAL.does_directory_exist(path):
+        EAL.make_directory(path)
+
+
+# ─── Imports ─────────────────────────────────────────────────────────
+
+def _fbx_options():
+    opts = unreal.FbxImportUI()
+    opts.set_editor_property("import_mesh", True)
+    opts.set_editor_property("import_as_skeletal", False)
+    opts.set_editor_property("import_materials", False)
+    opts.set_editor_property("import_textures", False)
+    opts.set_editor_property("import_animations", False)
+    opts.set_editor_property("create_physics_asset", False)
+    opts.set_editor_property("mesh_type_to_import", unreal.FBXImportType.FBXIT_STATIC_MESH)
+    sm = opts.static_mesh_import_data
+    sm.set_editor_property("combine_meshes", True)
+    sm.set_editor_property("generate_lightmap_u_vs", True)
+    sm.set_editor_property("auto_generate_collision", False)   # UCX_ from the FBX
+    sm.set_editor_property("remove_degenerates", True)
+    try:
+        sm.set_editor_property("normal_import_method",
+                               unreal.FBXNormalImportMethod.FBXNIM_IMPORT_NORMALS)
+        sm.set_editor_property("normal_generation_method",
+                               unreal.FBXNormalGenerationMethod.MIKK_T_SPACE)
+    except Exception:
+        pass
+    return opts
+
+
+def _import(filename, dest_pkg, dest_name, options=None):
+    task = unreal.AssetImportTask()
+    task.set_editor_property("filename", filename)
+    task.set_editor_property("destination_path", dest_pkg)
+    task.set_editor_property("destination_name", dest_name)
+    task.set_editor_property("replace_existing", True)
+    task.set_editor_property("automated", True)
+    task.set_editor_property("save", True)
+    if options is not None:
+        task.set_editor_property("options", options)
+    _tools().import_asset_tasks([task])
+    path = "{}/{}".format(dest_pkg, dest_name)
+    return unreal.load_asset(path) if EAL.does_asset_exist(path) else None
+
+
+def _import_texture(png, dest_pkg, kind):
+    name = os.path.splitext(os.path.basename(png))[0]
+    tex = _import(png, dest_pkg, name)
+    if not tex:
+        unreal.log_warning("[qr-pbr] texture import failed: " + png)
+        return None
+    if kind == "n":
+        tex.set_editor_property("compression_settings",
+                                unreal.TextureCompressionSettings.TC_NORMALMAP)
+        tex.set_editor_property("srgb", False)
+        tex.set_editor_property("flip_green_channel", False)   # already DirectX
+    elif kind == "orm":
+        tex.set_editor_property("compression_settings",
+                                unreal.TextureCompressionSettings.TC_MASKS)
+        tex.set_editor_property("srgb", False)
+    else:
+        tex.set_editor_property("compression_settings",
+                                unreal.TextureCompressionSettings.TC_DEFAULT)
+        tex.set_editor_property("srgb", True)
+    EAL.save_loaded_asset(tex)
+    return tex
+
+
+# ─── Master material ─────────────────────────────────────────────────
+
+def _master(defaults):
+    path = "{}/{}".format(MASTER_DIR, MASTER_NAME)
+    if EAL.does_asset_exist(path):
+        return unreal.load_asset(path)
+    _ensure_dir(MASTER_DIR)
+    mat = _tools().create_asset(MASTER_NAME, MASTER_DIR, unreal.Material,
+                                unreal.MaterialFactoryNew())
+
+    def tex_param(name, sampler, default, x, y):
+        e = MEL.create_material_expression(mat, unreal.MaterialExpressionTextureSampleParameter2D, x, y)
+        e.set_editor_property("parameter_name", name)
+        e.set_editor_property("sampler_type", sampler)
+        if default:
+            e.set_editor_property("texture", default)
+        return e
+
+    bc = tex_param("BaseColorTex", unreal.MaterialSamplerType.SAMPLERTYPE_COLOR, defaults.get("bc"), -900, -300)
+    tint = MEL.create_material_expression(mat, unreal.MaterialExpressionVectorParameter, -900, -480)
+    tint.set_editor_property("parameter_name", "Tint")
+    tint.set_editor_property("default_value", unreal.LinearColor(1, 1, 1, 1))
+    mul = MEL.create_material_expression(mat, unreal.MaterialExpressionMultiply, -500, -360)
+    MEL.connect_material_expressions(bc, "RGB", mul, "A")
+    MEL.connect_material_expressions(tint, "", mul, "B")
+    MEL.connect_material_property(mul, "", unreal.MaterialProperty.MP_BASE_COLOR)
+
+    n = tex_param("NormalTex", unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL, defaults.get("n"), -900, 0)
+    MEL.connect_material_property(n, "RGB", unreal.MaterialProperty.MP_NORMAL)
+
+    orm = tex_param("ORMTex", unreal.MaterialSamplerType.SAMPLERTYPE_MASKS, defaults.get("orm"), -900, 300)
+    MEL.connect_material_property(orm, "R", unreal.MaterialProperty.MP_AMBIENT_OCCLUSION)
+    rs = MEL.create_material_expression(mat, unreal.MaterialExpressionScalarParameter, -900, 520)
+    rs.set_editor_property("parameter_name", "RoughnessScale")
+    rs.set_editor_property("default_value", 1.0)
+    rmul = MEL.create_material_expression(mat, unreal.MaterialExpressionMultiply, -500, 380)
+    MEL.connect_material_expressions(orm, "G", rmul, "A")
+    MEL.connect_material_expressions(rs, "", rmul, "B")
+    MEL.connect_material_property(rmul, "", unreal.MaterialProperty.MP_ROUGHNESS)
+    MEL.connect_material_property(orm, "B", unreal.MaterialProperty.MP_METALLIC)
+
+    em = MEL.create_material_expression(mat, unreal.MaterialExpressionVectorParameter, -900, 700)
+    em.set_editor_property("parameter_name", "Emissive")
+    em.set_editor_property("default_value", unreal.LinearColor(0, 0, 0, 1))
+    MEL.connect_material_property(em, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+
+    MEL.recompile_material(mat)
+    EAL.save_loaded_asset(mat)
+    unreal.log("[qr-pbr] created master " + path)
+    return mat
+
+
+def _mic(slot_name, master, texs):
+    _ensure_dir(MI_DIR)
+    base = slot_name[2:] if slot_name.startswith("M_") else slot_name
+    name = "MI_PBR_" + "".join(c if (c.isalnum() or c == "_") else "_" for c in base)
+    path = "{}/{}".format(MI_DIR, name)
+    mic = unreal.load_asset(path) if EAL.does_asset_exist(path) else _tools().create_asset(
+        name, MI_DIR, unreal.MaterialInstanceConstant, unreal.MaterialInstanceConstantFactoryNew())
+    mic.set_editor_property("parent", master)
+    for param, key in (("BaseColorTex", "bc"), ("NormalTex", "n"), ("ORMTex", "orm")):
+        if texs.get(key):
+            MEL.set_material_instance_texture_parameter_value(mic, param, texs[key])
+    EAL.save_loaded_asset(mic)
+    return mic
+
+
+# ─── Assignment ──────────────────────────────────────────────────────
+
+def _assign(mesh, mics_by_slot, mic_list):
+    if isinstance(mesh, unreal.StaticMesh):
+        mats = list(mesh.static_materials)
+        for i, sm in enumerate(mats):
+            slot = str(sm.material_slot_name)
+            mic = mics_by_slot.get(slot) or (mic_list[i] if i < len(mic_list) else mic_list[-1])
+            mats[i] = unreal.StaticMaterial(material_interface=mic, material_slot_name=sm.material_slot_name)
+        mesh.set_editor_property("static_materials", mats)
+    elif isinstance(mesh, unreal.SkeletalMesh):
+        mats = list(mesh.materials)
+        for i, sm in enumerate(mats):
+            slot = str(sm.material_slot_name)
+            mic = mics_by_slot.get(slot) or (mic_list[i] if i < len(mic_list) else mic_list[-1])
+            mats[i] = unreal.SkeletalMaterial(material_interface=mic, material_slot_name=sm.material_slot_name)
+        mesh.set_editor_property("materials", mats)
+    EAL.save_loaded_asset(mesh)
+
+
+def run(only=None, reimport=True):
+    meshes = load_manifest()
+    if not meshes:
+        return
+    content = _content_dir()
+    fbx_opts = _fbx_options()
+    master = None
+    done, failed = 0, []
+    for mesh_name, rec in sorted(meshes.items()):
+        folder = rec["folder"]
+        if only and folder != only and mesh_name != only:
+            continue
+        bucket = rec.get("bucket", folder)
+        dest = "{}/{}".format(MESH_PKG_ROOT, bucket)
+        skeletal = rec.get("skeletal", False)
+        mesh_path = "{}/{}".format(dest, mesh_name)
+        if skeletal:
+            dest = rec.get("ue_path", "/Game/Meshes/WildlifeRigged")
+            mesh_path = "{}/{}".format(dest, mesh_name)
+            mesh = unreal.load_asset(mesh_path) if EAL.does_asset_exist(mesh_path) else None
+        elif reimport or not EAL.does_asset_exist(mesh_path):
+            fbx = os.path.join(content, "Meshes", folder, mesh_name + ".fbx")
+            mesh = _import(fbx, dest, mesh_name, fbx_opts)
+        else:
+            mesh = unreal.load_asset(mesh_path)
+        if not mesh:
+            failed.append(mesh_name)
+            unreal.log_warning("[qr-pbr] mesh missing: " + mesh_path)
+            continue
+
+        tex_pkg = "{}/{}/Textures".format(MESH_PKG_ROOT, bucket)
+        mics_by_slot, mic_list = {}, []
+        for slot in rec["slots"]:
+            texs = {}
+            for key in ("bc", "n", "orm"):
+                png = os.path.join(content, "Meshes", slot[key].replace("/", os.sep))
+                if os.path.exists(png):
+                    texs[key] = _import_texture(png, tex_pkg, key)
+            if master is None:
+                master = _master(texs)
+            mic = _mic(slot["slot"], master, texs)
+            mics_by_slot[slot["slot"]] = mic
+            mic_list.append(mic)
+        if mic_list:
+            _assign(mesh, mics_by_slot, mic_list)
+        done += 1
+        unreal.log("[qr-pbr] {} -> {} slot(s)".format(mesh_name, len(mic_list)))
+    unreal.log("[qr-pbr] done: {} mesh(es), {} missing {}".format(done, len(failed), failed[:10]))
+
+
+if __name__ == "__main__":
+    run()

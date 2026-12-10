@@ -200,9 +200,23 @@ def overhaul_fbx(fbx_path, treatment):
     return True
 
 
+def _pbr_manifest_names():
+    """Meshes owned by the photoreal pass (qr_build_photoreal_*.py).
+    They already carry scanned PBR texture sets; overhauling them would
+    replace those with procedural bakes, so they are skipped."""
+    import json
+    path = os.path.join(MESH_ROOT, "QR_PBR_Manifest.json")
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            return set(json.load(f).get("meshes", {}).keys())
+    except (OSError, ValueError):
+        return set()
+
+
 def main(category_filter=None, limit=0):
     print("=== qr_photoreal_overhaul ===")
     done = failed = 0
+    pbr_owned = _pbr_manifest_names()
     for cat, treatment in CATEGORIES.items():
         if category_filter and not any(f.lower() in cat.lower()
                                        for f in category_filter):
@@ -213,7 +227,8 @@ def main(category_filter=None, limit=0):
         fbxes = []
         for root, _dirs, files in os.walk(cat_dir):
             for fn in sorted(files):
-                if fn.lower().endswith(".fbx") and not fn.startswith("SK_"):
+                if (fn.lower().endswith(".fbx") and not fn.startswith("SK_")
+                        and os.path.splitext(fn)[0] not in pbr_owned):
                     fbxes.append(os.path.join(root, fn))
         if limit:
             fbxes = fbxes[:limit]

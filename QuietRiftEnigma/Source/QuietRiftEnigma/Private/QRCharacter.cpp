@@ -55,6 +55,7 @@
 #include "Kismet/GameplayStatics.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
+#include "Engine/StaticMeshSocket.h"
 #include "Blueprint/UserWidget.h"
 #include "Camera/CameraComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -2204,25 +2205,79 @@ void AQRCharacter::RefreshHeldItemMesh()
 		}
 	}
 
-	// Uniform held-item scale: drive every weapon / prop down to a
-	// consistent ~25 cm visible footprint regardless of how the source
-	// FBX was authored. SM_WPN_LONGRANGE_SNIPER imports at real-world
-	// metres (~150 cm) and at scale 1.0 it fills the whole screen;
-	// the pistol mesh is ~20 cm so a fixed scale wouldn't suit both.
-	// Compute from the mesh's bounds so every item lands at the same
-	// visible size.
+	// Held-item placement. Photoreal meshes (2026-12-10 model pass) are
+	// authored at real size with a "Grip" socket where the hand closes;
+	// hold them at scale 1 with that socket on a per-class hand anchor so
+	// a pistol reads as a pistol and a rifle as a rifle. Anything without
+	// the socket keeps the legacy fit-to-60-cm placement.
+	bHeldUsesGripSocket = false;
+	HeldGripOffset   = FVector::ZeroVector;
+	HeldHandAnchor   = FVector(38.0f, 9.0f, -14.0f);
+	HeldHandRotation = FRotator(-2.0f, -3.0f, 0.0f);
 	if (TargetMesh)
 	{
-		// Scale by the mesh's LONGEST horizontal extent (X) so guns sit at
-		// roughly the right length in first-person view (the previous
-		// max-of-3-axes scaling shrunk long thin weapons to read tiny).
-		// Target ~30 cm half-length = 60 cm gun in hand, which matches a
-		// real carbine / SMG silhouette.
-		const FBoxSphereBounds B = TargetMesh->GetBounds();
-		const float LongExtent = FMath::Max(B.BoxExtent.X, B.BoxExtent.Y);
-		const float TargetHalfLengthCm = 30.0f;
-		const float S = (LongExtent > 0.01f) ? (TargetHalfLengthCm / LongExtent) : 1.0f;
-		HeldItemMesh->SetRelativeScale3D(FVector(S));
+		const UStaticMeshSocket* GripSocket = TargetMesh->FindSocket(TEXT("Grip"));
+		if (GripSocket)
+		{
+			bHeldUsesGripSocket = true;
+			HeldGripOffset = GripSocket->RelativeLocation;
+			HeldItemMesh->SetRelativeScale3D(FVector(1.0f));
+
+			// How far the item reaches forward of the hand decides the hold.
+			const FBox Box = TargetMesh->GetBoundingBox();
+			const float Reach = Box.Max.X - HeldGripOffset.X;
+			const bool bFirearm = TargetMesh->FindSocket(TEXT("Muzzle")) != nullptr;
+			const bool bShield = HandDef && HandDef->ItemId.ToString().Contains(TEXT("SHIELD"));
+			if (bShield)
+			{
+				// Shield on the forearm (strike face = mesh +X), pushed low
+				// and toward centre so it frames rather than fills the
+				// screen.
+				HeldHandAnchor   = FVector(46.0f, -6.0f, -36.0f);
+				HeldHandRotation = FRotator(0.0f, -25.0f, 0.0f);
+			}
+			else if (!bFirearm && Reach > 90.0f)
+			{
+				// Spear / polearm: carried nearly level, point forward.
+				HeldHandAnchor   = FVector(14.0f, 16.0f, -26.0f);
+				HeldHandRotation = FRotator(10.0f, -4.0f, 0.0f);
+			}
+			else if (bFirearm && Reach > 35.0f)
+			{
+				// Shouldered long gun: hand low-right, stock runs back
+				// past the camera, muzzle well out in front.
+				HeldHandAnchor   = FVector(20.0f, 11.0f, -19.0f);
+				HeldHandRotation = FRotator(-1.0f, -2.0f, 0.0f);
+			}
+			else if (bFirearm)
+			{
+				// Handgun held out in front.
+				HeldHandAnchor   = FVector(32.0f, 10.0f, -16.0f);
+				HeldHandRotation = FRotator(-1.0f, -3.0f, 0.0f);
+			}
+			else if (Reach > 20.0f)
+			{
+				// Hafted tool / melee weapon: carried upright-forward.
+				HeldHandAnchor   = FVector(30.0f, 18.0f, -30.0f);
+				HeldHandRotation = FRotator(40.0f, -8.0f, 0.0f);
+			}
+			else
+			{
+				// Small object in the palm.
+				HeldHandAnchor   = FVector(30.0f, 12.0f, -17.0f);
+				HeldHandRotation = FRotator(-5.0f, -10.0f, 0.0f);
+			}
+		}
+		else
+		{
+			// Legacy: scale by the LONGEST horizontal extent so placeholder
+			// meshes of any authoring scale land at a ~60 cm gun length.
+			const FBoxSphereBounds B = TargetMesh->GetBounds();
+			const float LongExtent = FMath::Max(B.BoxExtent.X, B.BoxExtent.Y);
+			const float TargetHalfLengthCm = 30.0f;
+			const float S = (LongExtent > 0.01f) ? (TargetHalfLengthCm / LongExtent) : 1.0f;
+			HeldItemMesh->SetRelativeScale3D(FVector(S));
+		}
 	}
 	else
 	{
@@ -2274,8 +2329,9 @@ void AQRCharacter::ApplyHandednessToHeldMesh()
 	// Kept in sync with the constructor's initial values for HeldItemBase*.
 	// Mirroring across the XZ plane (negate Y) flips the gun to the left
 	// hand and inverts Yaw + Roll so e.g. the muzzle still points away.
-	HeldItemBaseLocation = FVector(38.0f, 9.0f, -14.0f);
-	HeldItemBaseRotation = FRotator(-2.0f, -3.0f, 0.0f);
+	// Anchor + rotation picked per item in RefreshHeldItemMesh.
+	HeldItemBaseLocation = HeldHandAnchor;
+	HeldItemBaseRotation = HeldHandRotation;
 
 	if (bIsLeftHanded)
 	{
@@ -2284,15 +2340,22 @@ void AQRCharacter::ApplyHandednessToHeldMesh()
 		HeldItemBaseRotation.Roll = -HeldItemBaseRotation.Roll;
 	}
 
-	HeldItemMesh->SetRelativeLocation(HeldItemBaseLocation);
-	HeldItemMesh->SetRelativeRotation(HeldItemBaseRotation);
-
 	// Mirror the geometry itself so the ejection port, charging handle,
 	// scope offset etc. land on the visually-correct side. Preserves the
 	// uniform scale magnitude set above; only flips the sign on Y.
 	FVector Scale = HeldItemMesh->GetRelativeScale3D();
 	Scale.Y = FMath::Abs(Scale.Y) * (bIsLeftHanded ? -1.0f : 1.0f);
 	HeldItemMesh->SetRelativeScale3D(Scale);
+
+	// Socketed meshes: shift so the Grip socket (not the mesh origin)
+	// lands on the anchor, through the same rotation + mirrored scale.
+	if (bHeldUsesGripSocket)
+	{
+		HeldItemBaseLocation -= HeldItemBaseRotation.RotateVector(HeldGripOffset * Scale);
+	}
+
+	HeldItemMesh->SetRelativeLocation(HeldItemBaseLocation);
+	HeldItemMesh->SetRelativeRotation(HeldItemBaseRotation);
 }
 
 void AQRCharacter::SetLeftHanded(bool bLeft)

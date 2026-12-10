@@ -69,6 +69,12 @@ echo.
 
 set FAILED_SCRIPT=
 
+REM The qr_build_photoreal_* builders run LAST: they overwrite the
+REM placeholder FBX of the same name with real-size scanned/modelled
+REM meshes + PBR texture sets (Content/Meshes/QR_PBR_Manifest.json).
+REM First run downloads CC0 sources from Poly Haven / ambientCG into
+REM Saved/QRArtCache (needs curl, which ships with Windows 10+).
+
 for %%S in (
     qr_generate_weapons_assets_assets.py
     qr_generate_crude_arsenal_assets.py
@@ -88,6 +94,7 @@ for %%S in (
     qr_generate_player_base.py
     qr_generate_player_rigged.py
     qr_generate_player_morphs.py
+    qr_build_photoreal_guns.py
 ) do (
     if not defined FAILED_SCRIPT (
         if not exist "%%S" (
@@ -118,6 +125,8 @@ echo === All FBXs regenerated successfully ===
 echo Next: open UE, Output Log -^> Python, run:
 echo   exec(open(r'%SCRIPT_DIR%..\EditorScripts\qr_seed_items.py').read())
 echo and then call run(rebuild_meshes=True) to reimport every mesh.
+echo Then dress the photoreal meshes with their PBR texture sets:
+echo   exec(open(r'%SCRIPT_DIR%..\EditorScripts\qr_apply_pbr_manifest.py').read())
 echo.
 pause
 endlocal

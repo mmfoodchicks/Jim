@@ -738,6 +738,16 @@ private:
 	// Recoil offsets are added on top and decayed back to zero each Tick.
 	FRotator HeldItemBaseRotation = FRotator::ZeroRotator;
 	FVector  HeldItemBaseLocation = FVector::ZeroVector;
+
+	// Photoreal hold (2026-12-10). Meshes from the photoreal pass are real
+	// size and carry a "Grip" socket at the hand; they are held at scale 1
+	// with that socket on HeldHandAnchor. Meshes without the socket keep
+	// the legacy bounds-fit placement. Picked per item in
+	// RefreshHeldItemMesh, consumed by ApplyHandednessToHeldMesh.
+	bool     bHeldUsesGripSocket = false;
+	FVector  HeldGripOffset = FVector::ZeroVector;     // socket, mesh space (cm)
+	FVector  HeldHandAnchor = FVector(38.0f, 9.0f, -14.0f);
+	FRotator HeldHandRotation = FRotator(-2.0f, -3.0f, 0.0f);
 	FRotator WeaponRecoilRot = FRotator::ZeroRotator;
 	FVector  WeaponRecoilLoc = FVector::ZeroVector;
 

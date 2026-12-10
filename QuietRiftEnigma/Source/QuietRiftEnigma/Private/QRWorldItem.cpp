@@ -67,7 +67,9 @@ void AQRWorldItem::InitializeFrom(const UQRItemDefinition* Definition, int32 InQ
 			// MaxAllowedHalfExtentCm gets scaled down uniformly.
 			const FBoxSphereBounds B = Loaded->GetBounds();
 			const float MaxExtent = FMath::Max3(B.BoxExtent.X, B.BoxExtent.Y, B.BoxExtent.Z);
-			const float MaxAllowedHalfExtentCm = 100.0f;   // = 2 m largest dimension
+			// 125 cm half = 2.5 m: photoreal spears / long rifles are real
+			// size (2.2 m / 1.45 m) and should drop at that size.
+			const float MaxAllowedHalfExtentCm = 125.0f;
 			if (MaxExtent > MaxAllowedHalfExtentCm)
 			{
 				const float S = MaxAllowedHalfExtentCm / MaxExtent;

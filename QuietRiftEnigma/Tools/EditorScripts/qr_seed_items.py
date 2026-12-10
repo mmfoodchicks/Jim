@@ -663,6 +663,13 @@ def run(overwrite=False, rebuild_meshes=False, with_icons=False,
 
     total = len(discovered)
     unreal.log(f"qr_seed_items: discovered {total} FBX files")
+    pbr_owned = set()
+    try:
+        import json
+        pbr_owned = set(json.load(open(os.path.join(FBX_DISK_ROOT, 'QR_PBR_Manifest.json')))
+                        .get('meshes', {}).keys())
+    except Exception:
+        pass
 
     for idx, (bucket, folder, mesh_name, item_id, fbx_path) in enumerate(discovered):
         rule = _resolve_rule(item_id)
@@ -678,7 +685,11 @@ def run(overwrite=False, rebuild_meshes=False, with_icons=False,
         # When rebuild_meshes is False, skip the import only if the mesh
         # already exists.
         asset_exists = unreal.EditorAssetLibrary.does_asset_exist(mesh_pkg_path)
-        if asset_exists and not rebuild_meshes:
+        if asset_exists and mesh_name in pbr_owned:
+            # Photoreal pass owns this mesh (imported normals, sockets,
+            # UCX, PBR material) -- qr_apply_pbr_manifest.py reimports it.
+            skipped_meshes += 1
+        elif asset_exists and not rebuild_meshes:
             skipped_meshes += 1
         else:
             result = _import_fbx(fbx_path, dest_pkg, mesh_name, fbx_opts)
@@ -724,6 +735,8 @@ def run(overwrite=False, rebuild_meshes=False, with_icons=False,
     except Exception:
         pass
 
+    if pbr_owned:
+        unreal.log("qr_seed_items: photoreal meshes are dressed by qr_apply_pbr_manifest.py -- run it next.")
     unreal.log(
         f"qr_seed_items: done. "
         f"meshes imported={imported_meshes} skipped={skipped_meshes}; "
