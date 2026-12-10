@@ -769,12 +769,31 @@ void AQRCharacter::ScanForInteractable()
 
 	bool bHit = GetWorld()->LineTraceSingleByChannel(Hit, Start, End, ECC_Visibility, Params);
 
+	// Walk-through gatherables answer only the QRInteract channel. Take
+	// that hit when it is nearer than whatever Visibility hit, so a plant
+	// behind a wall still can't be gathered through it.
+	FHitResult NodeHit;
+	if (GetWorld()->LineTraceSingleByChannel(NodeHit, Start, End,
+			AQRHarvestableBase::InteractTraceChannel, Params)
+		&& NodeHit.GetActor()
+		&& (!bHit || NodeHit.Distance <= Hit.Distance + 1.0f))
+	{
+		Hit  = NodeHit;
+		bHit = true;
+	}
+
 	AActor* NewInteractable = bHit ? Hit.GetActor() : nullptr;
 
 	if (NewInteractable != CurrentInteractable.Get())
 	{
 		CurrentInteractable = NewInteractable;
 		if (NewInteractable) OnInteractableFound(NewInteractable);
+		UpdateInteractPrompt(NewInteractable);
+	}
+	else if (NewInteractable && GetWorld()->GetTimeSeconds() - LastPromptRefreshTime >= 0.5f)
+	{
+		// Same focus: re-read twice a second so a node that regrows (or a
+		// crate another player empties) under the crosshair updates.
 		UpdateInteractPrompt(NewInteractable);
 	}
 }
@@ -1258,6 +1277,7 @@ void AQRCharacter::NotifyHUD(const FText& Message)
 void AQRCharacter::UpdateInteractPrompt(AActor* Target)
 {
 	if (!IsLocallyControlled()) return;
+	if (const UWorld* W = GetWorld()) LastPromptRefreshTime = W->GetTimeSeconds();
 	APlayerController* PC = Cast<APlayerController>(GetController());
 	AQRHUD* HUD = PC ? Cast<AQRHUD>(PC->GetHUD()) : nullptr;
 	if (!HUD) return;
@@ -1270,11 +1290,13 @@ void AQRCharacter::UpdateInteractPrompt(AActor* Target)
 	}
 
 	FText Verb, Name;
+	bool bShowKey = true;
 	if (AQRHarvestableBase* Node = Cast<AQRHarvestableBase>(Target))
 	{
 		Name = Node->DisplayName.IsEmpty() ? FText::FromName(Node->SpeciesId) : Node->DisplayName;
-		Verb = Node->CanBeHarvested() ? Node->GetInteractVerb()
-		                              : NSLOCTEXT("QR", "PromptPickedClean", "Picked clean:");
+		bShowKey = Node->CanBeHarvested();
+		Verb = bShowKey ? Node->GetInteractVerb()
+		                : NSLOCTEXT("QR", "PromptPickedClean", "Picked clean:");
 	}
 	else if (AQRWorldItem* Item = Cast<AQRWorldItem>(Target))
 	{
@@ -1313,7 +1335,7 @@ void AQRCharacter::UpdateInteractPrompt(AActor* Target)
 	}
 
 	if (Verb.IsEmpty()) HUD->HideInteractionPrompt();
-	else                HUD->ShowInteractionPrompt(Verb, Name);
+	else                HUD->ShowInteractionPrompt(Verb, Name, bShowKey);
 }
 
 void AQRCharacter::HandleJumpPressed()

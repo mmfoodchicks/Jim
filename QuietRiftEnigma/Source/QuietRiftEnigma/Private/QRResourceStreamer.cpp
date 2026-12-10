@@ -26,6 +26,7 @@
 #include "Engine/Brush.h"
 #include "Engine/HitResult.h"
 #include "Engine/StaticMeshActor.h"
+#include "GameFramework/Volume.h"
 #include "Engine/World.h"
 #include "CollisionQueryParams.h"
 #include "GameFramework/Pawn.h"
@@ -164,7 +165,7 @@ void AQRResourceStreamer::PreloadMeshes()
 
 FIntPoint AQRResourceStreamer::TileAt(const FVector& P) const
 {
-	return FIntPoint(FMath::FloorToInt(P.X / TileCm()), FMath::FloorToInt(P.Y / TileCm()));
+	return FIntPoint(FMath::FloorToInt32(P.X / TileCm()), FMath::FloorToInt32(P.Y / TileCm()));
 }
 
 double AQRResourceStreamer::NowGameHours() const
@@ -392,8 +393,10 @@ bool AQRResourceStreamer::TraceGround(const FVector2D& XY, FVector& OutLoc) cons
 		return false;
 	}
 	const AActor* A = Hit.GetActor();
-	const bool bGround = A && (A->IsA<AStaticMeshActor>() || A->IsA<ABrush>()
-		|| A->GetClass()->GetName().Contains(TEXT("Landscape")));
+	// AVolume is an ABrush: a query-enabled volume's top face is not ground.
+	const bool bGround = A && !A->IsA<AVolume>()
+		&& (A->IsA<AStaticMeshActor>() || A->IsA<ABrush>()
+		    || A->GetClass()->GetName().Contains(TEXT("Landscape")));
 	if (!bGround) return false;
 
 	const float SlopeDeg = FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(Hit.ImpactNormal.Z, -1.0f, 1.0f)));
@@ -437,7 +440,7 @@ AQRHarvestableBase* AQRResourceStreamer::SpawnSlot(const FIntPoint& Tile, const 
 		else
 		{
 			const int32 Max = FMath::Max(1, Node->MaxHarvestCharges);
-			const int32 Charges = (Mem->RegrowAtHour >= 0.0) ? 0
+			const int32 Charges = (Mem->Fraction <= 0.0f) ? 0
 				: FMath::Clamp(FMath::RoundToInt(Mem->Fraction * Max), 1, Max);
 			if (Charges < Max) Node->RestoreCharges(Charges);
 		}
@@ -482,20 +485,23 @@ void AQRResourceStreamer::SyncMemory(const FIntVector& Key, AQRHarvestableBase* 
 {
 	if (!IsValid(Node)) return;
 	const int32 Max = FMath::Max(1, Node->MaxHarvestCharges);
+	const double RegrowAt = (Node->RegrowthTimeHours > 0.0f) ? Now + Node->RegrowthTimeHours : QRNeverHours;
 	if (Node->bIsDepleted || Node->RemainingCharges <= 0)
 	{
 		FQRResourceMemory& M = Memory.FindOrAdd(Key);
+		// Restart the clock on the pick that emptied it (a partial entry
+		// may already carry an earlier refill hour).
+		if (M.RegrowAtHour < 0.0 || M.Fraction > 0.0f) M.RegrowAtHour = RegrowAt;
 		M.Fraction = 0.0f;
-		if (M.RegrowAtHour < 0.0)
-		{
-			M.RegrowAtHour = (Node->RegrowthTimeHours > 0.0f) ? Now + Node->RegrowthTimeHours : QRNeverHours;
-		}
 	}
 	else if (Node->RemainingCharges < Max)
 	{
+		// Partly picked: tops back up one regrowth period after the last
+		// pick, so a bush picked once doesn't stay short forever.
 		FQRResourceMemory& M = Memory.FindOrAdd(Key);
-		M.Fraction = static_cast<float>(Node->RemainingCharges) / Max;
-		M.RegrowAtHour = -1.0;
+		const float NewFraction = static_cast<float>(Node->RemainingCharges) / Max;
+		if (M.RegrowAtHour < 0.0 || NewFraction < M.Fraction) M.RegrowAtHour = RegrowAt;
+		M.Fraction = NewFraction;
 	}
 	else
 	{
@@ -530,8 +536,7 @@ void AQRResourceStreamer::TickRegrowth()
 			if (!Node) continue;
 			const FIntVector Key(Pair.Key.X, Pair.Key.Y, Live.Slots[i]);
 			SyncMemory(Key, Node, Now);
-			if (!Node->bIsDepleted) continue;
-			const FQRResourceMemory* M = Memory.Find(Key);
+			const FQRResourceMemory* M = Memory.Find(Key);   // depleted or partly picked
 			if (M && M->RegrowAtHour >= 0.0 && Now >= M->RegrowAtHour)
 			{
 				Node->ForceRegrow();
@@ -604,7 +609,10 @@ void AQRResourceStreamer::ApplyChunkDeltas(const TArray<FQRChunkDelta>& In)
 				static_cast<int32>(N.NodeGuid.C));
 			FQRResourceMemory& M = Memory.FindOrAdd(Key);
 			M.Fraction = FMath::Clamp(N.RemainingYield, 0.0f, 1.0f);
-			M.RegrowAtHour = (M.Fraction <= 0.0f) ? Now + FMath::Max(0.0f, N.RegrowthTimeHours) : -1.0;
+			// Partial entries carry a refill hour too; an old partial entry
+			// with none gets one on its first sync after it respawns.
+			M.RegrowAtHour = (M.Fraction <= 0.0f || N.RegrowthTimeHours > 0.0f)
+				? Now + FMath::Max(0.0f, N.RegrowthTimeHours) : -1.0;
 			++Applied;
 		}
 	}

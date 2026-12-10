@@ -110,8 +110,10 @@ public:
 	// "[F] Gather Smokebark Tree" under the crosshair while the player
 	// looks at something usable. QRCharacter::ScanForInteractable calls
 	// it on focus change. Drawn natively unless bDrawNativePrompt is off.
+	// bShowKey=false drops the "[F]" when nothing can be done (a node
+	// picked clean).
 	UFUNCTION(BlueprintCallable, Category = "HUD")
-	void ShowInteractionPrompt(FText ActionText, FText TargetName);
+	void ShowInteractionPrompt(FText ActionText, FText TargetName, bool bShowKey = true);
 
 	UFUNCTION(BlueprintCallable, Category = "HUD")
 	void HideInteractionPrompt();

@@ -650,6 +650,7 @@ private:
 	// Called on focus change and after an interaction (state may change:
 	// a plant picked clean, a crate looted, a wreck breached).
 	void UpdateInteractPrompt(AActor* Target);
+	float LastPromptRefreshTime = 0.0f;
 
 	// Cached view component for lean routing; resolved on BeginPlay.
 	UPROPERTY()

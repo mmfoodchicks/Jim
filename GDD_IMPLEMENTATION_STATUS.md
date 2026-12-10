@@ -308,6 +308,12 @@ Galepack, Trench Diggers Sapper): ❌ no system.
   world. Fix: tag `SpawnAll` actors and clear tagged leftovers at runtime,
   or set `bRollWorldSeedOnNewGame = false` on hand-dressed maps. If a level
   spawner populated first, a resumed save's seed only warns (slice 5 N1-N3).
+- Gatherable streaming follow-ups (slice 5 part 2 sign-off, logged):
+  mineral `Kind`/`Variant` not replicated and client `BeginPlay` resets
+  charges (co-op); resource tiles follow player 0 only (co-op); the ground
+  test accepts any `AStaticMeshActor` (nodes can sit on props); the
+  dressing scatter filter skips only `SM_TRE_`/`SM_PLT_`, so `SM_Jungle_*`
+  and rock look-alikes from palettes can still double the gatherables.
 - Programmatic Landscape heightmap import (currently editor-assisted)
 - Landscape layer-blend material consuming the biome weightmaps
 - Traversal validation PlayerStart → each depth band

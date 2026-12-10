@@ -23,7 +23,9 @@ AQRHarvestableBase::AQRHarvestableBase()
 	InteractSphere->SetRelativeLocation(FVector(0.0f, 0.0f, 40.0f));
 	InteractSphere->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
 	InteractSphere->SetCollisionResponseToAllChannels(ECR_Ignore);
-	InteractSphere->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
+	// Only the interact channel: a Visibility-blocking sphere stopped
+	// bullets and AI sight at every fern (Fable N1, slice 5 part 2).
+	InteractSphere->SetCollisionResponseToChannel(InteractTraceChannel, ECR_Block);
 	InteractSphere->SetGenerateOverlapEvents(false);
 	InteractSphere->SetCanEverAffectNavigation(false);
 

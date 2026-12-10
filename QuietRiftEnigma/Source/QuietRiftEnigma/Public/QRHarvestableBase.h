@@ -48,6 +48,11 @@ class QUIETRIFTENIGMA_API AQRHarvestableBase : public AActor
 public:
 	AQRHarvestableBase();
 
+	// F-key interact trace channel (DefaultEngine.ini: "QRInteract",
+	// default Ignore). The walk-through interact sphere blocks only this,
+	// so it no longer stops bullets or AI sight lines on Visibility.
+	static constexpr ECollisionChannel InteractTraceChannel = ECC_GameTraceChannel1;
+
 	// ── Body ─────────────────────────────────
 	// Root at the ground point the spawner traced; the mesh base sits on it.
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Harvestable|Body")
