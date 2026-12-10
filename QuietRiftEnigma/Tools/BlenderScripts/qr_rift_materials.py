@@ -854,11 +854,11 @@ def native_bark(species, key="", axis='Z'):
         return _M[k]
     m, nt, b, tc = _new(f"Bark_{species}_{axis}{key}")
     if species == "glassbark":
-        ribs = _voronoi(nt, _stretch(nt, tc, axis, 0.09), 0.007, 'DISTANCE_TO_EDGE')
+        ribs = _voronoi(nt, _stretch(nt, tc, axis, 0.03), 0.006, 'DISTANCE_TO_EDGE')
         rib = _mr(nt, ribs.outputs["Distance"], 0.0, 0.09, 1.0, 0.0, smooth=True)
         n = _noise(nt, tc, 26.0, 5.0, 0.55)
-        body = _ramp(nt, n.outputs["Fac"], [(0.3, lin((0.52, 0.64, 0.67))), (0.55, lin((0.63, 0.72, 0.74))),
-                                           (0.8, lin((0.72, 0.78, 0.79)))])
+        body = _ramp(nt, n.outputs["Fac"], [(0.3, lin((0.56, 0.64, 0.66))), (0.55, lin((0.66, 0.72, 0.73))),
+                                           (0.8, lin((0.74, 0.78, 0.785)))])
         deep = _noise(nt, tc, 4.0, 3.0, 0.5)
         nt.links.new(_stretch(nt, tc, axis, 0.25), deep.inputs["Vector"])
         body = _mix_rgb(nt, _math(nt, 'MULTIPLY', _mr(nt, deep.outputs["Fac"], 0.5, 0.75), 0.5), body,
@@ -964,7 +964,7 @@ def basalt(key="", polish=0.0, weather=0.0, vesicles=0.05, tint=(0.27, 0.265, 0.
         r = _mix_f(nt, hole, r, 0.95)
     nt.links.new(col, b.inputs["Base Color"])
     _set_rough(nt, b, r)
-    _scan_normal(nt, b, vec, maps["nor_gl"], 0.8 - 0.55 * polish)
+    _scan_normal(nt, b, vec, maps["nor_gl"], 0.8 * (1.0 - polish) + 0.06)
     if vesicles:
         _chain_normal(nt, b, _math(nt, 'SUBTRACT', 1.0, hole), 0.6, distance=0.0012)
     b.inputs["IOR"].default_value = 1.6
@@ -1048,8 +1048,8 @@ def marcasite(key="Sparkstone", tarnish=0.25):
     radw = _math(nt, 'SINE', _math(nt, 'MULTIPLY', rad.outputs["Fac"], 420.0))
     dom = _voronoi(nt, tc.outputs["Object"], 0.006)
     ds = _sep(nt, dom.outputs["Color"])
-    base = lin((0.75, 0.73, 0.64))
-    shade = _madd(nt, ds.outputs["Red"], 0.2, 0.86)
+    base = lin((0.77, 0.73, 0.6))
+    shade = _madd(nt, ds.outputs["Red"], 0.1, 0.93)
     col = _scale_col(nt, base, shade)
     film = _noise(nt, tc, 9.0, 3.0, 0.5)
     tf = _ramp(nt, film.outputs["Fac"], [(0.3, lin((0.5, 0.39, 0.27))), (0.5, lin((0.56, 0.45, 0.33))),
@@ -1065,7 +1065,7 @@ def marcasite(key="Sparkstone", tarnish=0.25):
     b.inputs["Metallic"].default_value = 1.0
     _chain_normal(nt, b, fib.outputs["Fac"], 0.25, distance=0.0008)
     _chain_normal(nt, b, radw, 0.06, distance=0.0006)
-    _chain_normal(nt, b, ds.outputs["Blue"], 0.3, distance=0.001)      # domain facets
+    _chain_normal(nt, b, ds.outputs["Blue"], 0.12, distance=0.001)     # grain domains, subtle
     sparkle(m, cell_m=0.0016, density=0.18, gloss=0.45, strength=0.3)
     _M[k] = m
     return m
@@ -1090,9 +1090,9 @@ def elbaite(key="Frostspark", tint=(0.6, 0.74, 0.8), axis='X'):
     nt.links.new(_stretch(nt, tc, axis, 0.02), st.inputs["Vector"])
     stri = _mr(nt, st.outputs["Fac"], 0.35, 0.65)
     fr = _voronoi(nt, _stretch(nt, tc, axis, 0.5), 0.012, 'DISTANCE_TO_EDGE')
-    plane = _mr(nt, fr.outputs["Distance"], 0.0, 0.03, 1.0, 0.0, smooth=True)
-    col = _mix_rgb(nt, _math(nt, 'MULTIPLY', plane, 0.35), col, lin((0.9, 0.95, 0.97)))
-    col = _scale_col(nt, col, _madd(nt, stri, 0.2, 0.9))
+    plane = _mr(nt, fr.outputs["Distance"], 0.0, 0.012, 1.0, 0.0, smooth=True)
+    col = _mix_rgb(nt, _math(nt, 'MULTIPLY', plane, 0.14), col, lin((0.86, 0.92, 0.95)))
+    col = _scale_col(nt, col, _madd(nt, stri, 0.28, 0.84))
     nt.links.new(col, b.inputs["Base Color"])
     _set_rough(nt, b, _madd(nt, stri, 0.04, 0.03))
     b.inputs["IOR"].default_value = 1.63
@@ -1174,7 +1174,7 @@ def native_copper(key="Sunwire", tarnish=0.65, verdigris=0.15):
     vec = _map(nt, tc, (7.0, 7.0, 7.0))
     clean = (0.98, 0.815, 0.755)
     n = _noise(nt, tc, 6.0, 5.0, 0.6)
-    worn = _convex(nt, 0.002)
+    worn = _math(nt, 'MULTIPLY', _convex(nt, 0.0008), 0.8)
     tm = _math(nt, 'MULTIPLY', _mr(nt, n.outputs["Fac"], 0.2, 0.55), tarnish * 1.6)
     tm = _math(nt, 'MINIMUM', _math(nt, 'MULTIPLY', tm, _math(nt, 'SUBTRACT', 1.0, worn)), 1.0)
     cup = _ramp(nt, n.outputs["Fac"], [(0.3, lin((0.33, 0.15, 0.1))), (0.7, lin((0.56, 0.29, 0.19)))])
@@ -1215,10 +1215,12 @@ def bloom_iron(key="MagnetIron", axis='X', polish=0.5):
     n = _noise(nt, tc, 10.0, 5.0, 0.6)
     edge = _convex(nt, 0.002)
     gm = _math(nt, 'MINIMUM', _math(nt, 'ADD', _math(nt, 'MULTIPLY', edge, 1.2),
-                                     _math(nt, 'MULTIPLY', _mr(nt, n.outputs["Fac"], 0.55, 0.7), polish)), 1.0)
+                                     _math(nt, 'MULTIPLY', _mr(nt, n.outputs["Fac"], 0.62, 0.74), polish * 0.5)), 1.0)
     # forge scale (Fe3O4, blue-black) flaked off in patches to grey iron
-    fl = _noise(nt, tc, 22.0, 6.0, 0.65)
-    flake = _mr(nt, fl.outputs["Fac"], 0.57, 0.61, smooth=True)
+    fl = _noise(nt, tc, 14.0, 4.0, 0.6)
+    sp = _voronoi(nt, tc.outputs["Object"], 0.0028)
+    flake = _math(nt, 'MULTIPLY', _math(nt, 'LESS_THAN', _sep(nt, sp.outputs["Color"]).outputs["Red"], 0.3),
+                  _mr(nt, fl.outputs["Fac"], 0.55, 0.58))
     scale_c = _ramp(nt, n.outputs["Fac"], [(0.3, lin((0.19, 0.195, 0.21))), (0.7, lin((0.27, 0.27, 0.285)))])
     bare = _ramp(nt, n.outputs["Fac"], [(0.3, lin((0.33, 0.325, 0.32))), (0.7, lin((0.41, 0.4, 0.39)))])
     col = _mix_rgb(nt, flake, scale_c, bare)
@@ -1471,8 +1473,9 @@ def rawhide(key="Rawhide", tint=(0.78, 0.63, 0.41)):
         return _M[k]
     m, nt, b, tc = _new("Rawhide_" + key)
     n = _noise(nt, tc, 5.0, 6.0, 0.65)
-    col = _ramp(nt, n.outputs["Fac"], [(0.22, tuple(c * 0.5 for c in lin(tint))), (0.45, tuple(c * 0.8 for c in lin(tint))),
-                                      (0.65, lin(tint)), (0.85, tuple(min(1.0, c * 1.12) for c in lin(tint)))])
+    t = lin(tint)
+    col = _ramp(nt, n.outputs["Fac"], [(0.22, tuple(c * 0.5 for c in t)), (0.45, tuple(c * 0.8 for c in t)),
+                                      (0.65, t), (0.85, tuple(min(1.0, c * 1.12) for c in t))])
     vn = _voronoi(nt, _map(nt, tc, (1.0, 1.6, 1.0)), 0.022, 'DISTANCE_TO_EDGE')
     vein = _math(nt, 'MULTIPLY', _mr(nt, vn.outputs["Distance"], 0.0, 0.035, 1.0, 0.0, smooth=True), 0.18)
     col = _mix_rgb(nt, vein, col, tuple(c * 0.55 for c in lin(tint)))
@@ -1510,28 +1513,6 @@ def sinew(key="Sinew", tint=(0.72, 0.52, 0.28), axis='X'):
     _chain_normal(nt, b, fb.outputs["Fac"], 0.22, distance=0.0004)
     glaze(m, (0.3, 0.22))
     edge_tint(m, (0.88, 0.7, 0.44), amount=0.4, radius=0.0004)
-    _M[k] = m
-    return m
-
-
-def sinew(key="Sinew", tint=(0.8, 0.64, 0.42)):
-    """Dried collagen tendon (Sinew Strand; bowstrings, hafting lashings
-    that shrink tight as they dry): translucent amber, fine fibres; S1."""
-    k = ("sinew", key, tint)
-    if k in _M:
-        return _M[k]
-    m, nt, b, tc = _new("Sinew_" + key)
-    fb = _noise(nt, tc, 900.0, 2.0, 0.5)
-    nt.links.new(_stretch(nt, tc, 'X', 0.15), fb.inputs["Vector"])
-    n = _noise(nt, tc, 40.0, 3.0, 0.5)
-    col = _ramp(nt, n.outputs["Fac"], [(0.3, tuple(c * 0.72 for c in lin(tint))), (0.7, lin(tint))])
-    col = _scale_col(nt, col, _madd(nt, fb.outputs["Fac"], 0.2, 0.9))
-    col = _mix_rgb(nt, _math(nt, 'MULTIPLY', _cavity(nt, 0.004), 0.6), col, tuple(c * 0.45 for c in lin(tint)))
-    nt.links.new(col, b.inputs["Base Color"])
-    _set_rough(nt, b, _madd(nt, fb.outputs["Fac"], 0.14, 0.32))
-    _chain_normal(nt, b, fb.outputs["Fac"], 0.15, distance=0.0004)
-    glaze(m, (0.25, 0.25))
-    edge_tint(m, (0.94, 0.83, 0.62), amount=0.5)
     _M[k] = m
     return m
 
@@ -1580,7 +1561,7 @@ def fibre_weave(key="Fiberweave", tint=(0.64, 0.56, 0.41), scale=6.0):
     return m
 
 
-def opal_bone(key="Bone", tint=(0.86, 0.83, 0.76), axis='X'):
+def opal_bone(key="Bone", tint=(0.84, 0.8, 0.7), axis='X'):
     """Rift 'bone': opaque off-white opal-A + protein composite (silica
     laminae bonded by protein; pores and interfaces scatter, so never
     clear). Laminae along `axis`, satin glaze, milky thin edges, grime in
@@ -1610,7 +1591,7 @@ def opal_bone(key="Bone", tint=(0.86, 0.83, 0.76), axis='X'):
     hs = _sep(nt, hp.outputs["Color"])
     pore = _math(nt, 'MULTIPLY', _math(nt, 'LESS_THAN', hs.outputs["Red"], 0.12),
                  _math(nt, 'LESS_THAN', hp.outputs["Distance"], 0.2))
-    col = _mix_rgb(nt, _math(nt, 'MULTIPLY', pore, 0.7), col, lin((0.36, 0.32, 0.26)))
+    col = _mix_rgb(nt, _math(nt, 'MULTIPLY', pore, 0.3), col, lin((0.55, 0.5, 0.42)))
     col = _mix_rgb(nt, _math(nt, 'MULTIPLY', _cavity(nt, 0.01), 0.7), col, lin((0.42, 0.37, 0.29)))
     nt.links.new(col, b.inputs["Base Color"])
     _set_rough(nt, b, _scan_rough(nt, vec, maps["rough"], 0.3, 0.5) if "rough" in maps

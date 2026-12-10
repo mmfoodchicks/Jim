@@ -155,17 +155,17 @@ def mat(kind):
     elif kind == "alloy":      # Remnant alloy: pale titanium
         m = S("RemnantAlloy", A("Metal050B"), scale=6.0, tint=(0.6, 0.62, 0.68), rough_add=0.08,
               edge_wear=((0.92, 0.93, 0.96), 0.3), wear_dist=0.0015)
-    elif kind == "obsidian":   # blackglass: knapped volcanic glass
+    elif kind == "obsidian":   # legacy scan glass (creature builder); gear uses "blackglass"
         m = S("Blackglass", A("Rock035"), scale=9.0, tint=(0.09, 0.09, 0.1), rough=0.07, metal=0.0,
               normal_strength=0.35)
-    elif kind == "frost":      # frostspark crystal: pale ice-blue
+    elif kind == "frost":      # legacy scan ice (creature builder); gear uses "elbaite"
         m = S("Frostspark", A("Ice002"), scale=5.0, hue_sat_val=(0.5, 0.25, 1.25),
               tint=(0.72, 0.9, 1.05), rough=0.1, metal=0.0, normal_strength=0.4)
-    elif kind == "amber":      # sparkstone: smoky amber energy crystal
+    elif kind == "amber":      # legacy scan (creature builder); Sparkstone gear is "marcasite"
         m = S("Sparkstone", A("Rock030"), scale=7.0, hue_sat_val=(0.5, 0.4, 2.2), tint=(1.0, 0.56, 0.16),
               rough=0.12, metal=0.0,
               normal_strength=0.35)
-    elif kind == "bone":
+    elif kind == "bone":       # legacy scan ivory (creature builder); gear uses "opal_bone"
         m = S("Bone", A("Ivory001A"), scale=6.0, tint=(0.92, 0.88, 0.78), metal=0.0)
     elif kind == "ash":        # light ash / hickory hafts and shafts
         m = S("Ash", A("Wood049"), scale=3.0, rough_add=0.05)
@@ -271,10 +271,11 @@ def lash_z(z0, z1, r, kind="sinew", x=0.0, cord=0.0022, xscale=1.0, yscale=1.0):
 
 def pitch_band(x0, x1, r, yscale=1.0, z=0.0):
     """Pitch (dry-distilled tar) smeared over a hafting joint before the
-    lashing goes on: a thin glossy black collar that bulges slightly."""
+    lashing goes on: a thin glossy black collar that bulges slightly.
+    r must clear the haft radius at x0..x1 (ends sit at 0.99 r)."""
     xm = (x0 + x1) / 2
-    prof = [(0, 0), (0, r * 0.98), (0.25 * (x1 - x0), r * 1.05), (xm - x0, r * 1.09),
-            (0.75 * (x1 - x0), r * 1.05), (x1 - x0, r * 0.98), (x1 - x0, 0)]
+    prof = [(0, 0), (0, r * 0.99), (0.25 * (x1 - x0), r * 1.025), (xm - x0, r * 1.04),
+            (0.75 * (x1 - x0), r * 1.025), (x1 - x0, r * 0.99), (x1 - x0, 0)]
     return lathe_x("pitch", prof, "pitch", x0=x0, z=z, yscale=yscale)
 
 
@@ -382,12 +383,16 @@ def axe_head(x_eye, kind="steel", facet=False, scale=1.0, beard=True, seed=7):
 
 
 def haft(x0, x1, r0, r1, kind="glassbark", bend=0.012, yscale=0.78, segs=16):
-    """Slightly S-curved oval haft along X."""
-    n = 14
+    """Slightly S-curved oval haft along X. The curve lives in the middle
+    of the haft; the grip end and the eye end run straight on the X axis
+    so grip wraps, lashings and heads (all built at z=0) sit centred."""
+    n = 20
     pts, radii = [], []
     for i in range(n + 1):
         u = i / n
-        pts.append((x0 + (x1 - x0) * u, 0, bend * math.sin(u * math.pi * 1.6)))
+        t = (u - 0.18) / 0.58
+        zc = 0.75 * bend * math.sin(2 * math.pi * t) * math.sin(math.pi * t) if 0.0 < t < 1.0 else 0.0
+        pts.append((x0 + (x1 - x0) * u, 0, zc))
         radii.append(r0 + (r1 - r0) * u + (0.003 if u < 0.06 else 0.0))   # swelled knob
     o = P.tube_path("haft", pts, r0, segs, radii=radii)
     o.scale = (1, yscale, 1)
@@ -565,15 +570,15 @@ def axe(metal):
     yr = 0.78
     if how == "hafted":
         parts.append(mineral_head(blade, 0.57, seed=len(metal) + 11))
-        parts.append(pitch_band(0.535, 0.605, 0.01465, yscale=yr))
+        parts.append(pitch_band(0.535, 0.605, 0.0153, yscale=yr))
         parts.append(lash(0.505, 0.535, 0.0166, "sinew", cord=0.0019, yscale=yr))
         parts.append(lash(0.605, 0.633, 0.0162, "sinew", cord=0.0019, yscale=yr))
     else:
         parts.append(axe_head(0.57, blade, seed=len(metal) + 11))
         parts.append(part(P.box("wedge", (0.645, 0, 0.0), (0.012, 0.004, 0.024)), fit, 0.001))
     parts.append(lash(-0.065, 0.07, 0.0192, wrap, cord=0.0017, yscale=yr))
-    if metal == "SUNWIRE":
-        parts.append(lash(0.1, 0.5, 0.0158, "sunwire_wire", cord=0.0011, turns=40, yscale=yr))
+    if metal == "SUNWIRE":      # drawn-wire collar below the eye (the curved mid-haft stays bare)
+        parts.append(lash(0.47, 0.52, 0.0155, "sunwire_wire", cord=0.0011, yscale=yr))
     return finish(f"SM_WPN_{metal}_AXE", parts)
 
 
@@ -591,7 +596,7 @@ def spear(metal):
             parts.append(leaf_head(1.1, 0.27, 0.056, 0.011, blade))
         else:
             parts.append(leaf_head(1.1, 0.25, 0.058, 0.013, blade, facet=True, seed=len(metal)))
-        parts.append(pitch_band(1.1, 1.145, 0.0136))
+        parts.append(pitch_band(1.1, 1.145, 0.0141))
         parts.append(lash(1.07, 1.15, 0.0157, "sinew", cord=0.0019))
     else:
         parts.append(lathe_x("butt", [(0, 0), (0, 0.012), (0.004, 0.016), (0.05, 0.0155), (0.05, 0)],
@@ -651,7 +656,7 @@ def stone_axe():
         return 0.0016 + 0.034 * u * butt * side
     head = P.profile_slab("celt", out, th, cuts=4)
     parts.append(part(head, "basalt_ground", smooth=60))
-    parts.append(pitch_band(0.392, 0.448, 0.0238, yscale=0.9))
+    parts.append(pitch_band(0.392, 0.448, 0.0242, yscale=0.9))
     for x0, x1 in ((0.364, 0.392), (0.448, 0.476)):
         parts.append(lash(x0, x1, 0.0262, "sinew", cord=0.0022, yscale=0.9))
     return finish("SM_WPN_STONE_AXE", parts)
@@ -664,7 +669,7 @@ def stone_spear():
     parts = [P.cylinder_between("shaft", (-0.7, 0, 0), (1.05, 0, 0), 0.015, 16, radius1=0.013)]
     part(parts[0], "glassbark", smooth=60)
     parts.append(leaf_head(1.02, 0.2, 0.05, 0.014, "basalt", facet=True, seed=33))
-    parts.append(pitch_band(1.02, 1.056, 0.0132))
+    parts.append(pitch_band(1.02, 1.056, 0.0137))
     parts.append(lash(0.985, 1.06, 0.0154, "sinew", cord=0.0021))
     return finish("SM_WPN_STONE_SPEAR", parts)
 
@@ -693,8 +698,8 @@ def wood_club():
     for k in range(5):   # knots
         a = rnd.random() * 6.28
         x = 0.2 + rnd.random() * 0.25
-        r = 0.019 + 0.03 * max(0.0, ((x + 0.09) / 0.6 - 0.25) / 0.75) ** 1.3
-        bpy.ops.mesh.primitive_uv_sphere_add(radius=0.009, location=(x, math.cos(a) * r, math.sin(a) * r),
+        r = 0.016 + 0.03 * max(0.0, ((x + 0.09) / 0.6 - 0.25) / 0.75) ** 1.3
+        bpy.ops.mesh.primitive_uv_sphere_add(radius=0.0075, location=(x, math.cos(a) * r, math.sin(a) * r),
                                              segments=12, ring_count=8)
         k_obj = bpy.context.active_object
         k_obj.scale = (1.4, 1, 1)
@@ -758,8 +763,9 @@ def shortbow():
         return -0.16 * s ** 1.8
     parts = _limbs(H, 0.05, xf, lambda s: 0.034 * (1 - 0.55 * s) + 0.006, lambda s: 0.016 * (1 - 0.45 * s),
                    "glassbark_z")
-    parts.append(lathe_z("riser", [(0, 0), (0, 0.016), (0.03, 0.0175), (0.07, 0.0175), (0.1, 0.016),
-                                   (0.1, 0)], "glassbark_z", x=0.0, z0=-0.05, xscale=1.0, yscale=1.2))
+    parts.append(lathe_z("riser", [(0, 0), (0, 0.0105), (0.03, 0.016), (0.05, 0.0175), (0.09, 0.0175),
+                                   (0.11, 0.016), (0.14, 0.0105), (0.14, 0)], "glassbark_z", x=0.0, z0=-0.07,
+                         xscale=1.0, yscale=1.2))
     parts.append(lash_z(-0.055, 0.04, 0.0182, "cord", cord=0.0017, yscale=1.2))
     tip = xf(1.0)
     parts.append(part(P.cylinder_between("string", (tip + 0.004, 0, -H + 0.012), (tip + 0.004, 0, H - 0.012),
@@ -1009,8 +1015,13 @@ def hatchet(name, tier, folder):
     hk, head, lk = _TOOL[tier]
     _reset()
     xe, sc, ys = 0.325, 0.68, 0.74
-    parts = [haft(-0.09, 0.355, 0.0155, 0.0138, kind=hk, bend=0.01, yscale=ys)]
+    parts = [haft(-0.09, 0.355, 0.0155, 0.0138, kind=hk, bend=0.006, yscale=ys)]
     parts.append(axe_head(xe, head, scale=sc, beard=(tier != "t3"), seed=len(name)))
+    # forged eye: the head wraps the haft (a small hatchet's cheeks are
+    # thinner than the haft)
+    hw = 0.035 * sc
+    parts.append(lathe_x("eye", [(0, 0), (0, 0.0176), (0.004, 0.0186), (2 * hw - 0.004, 0.0186), (2 * hw, 0.0176),
+                                 (2 * hw, 0)], head, x0=xe - hw, yscale=ys + 0.12))
     parts.append(part(P.box("wedge", (0.356, 0, 0.0), (0.004, 0.0025, 0.02)),
                       "bloom_iron" if head == "bloom_iron" else "dark_iron", 0.0005))
     r = 0.0141

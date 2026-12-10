@@ -5,14 +5,19 @@ Quiet Rift: Enigma -- photoreal items, food, clothing, rigs and packs
 Replaces the identical-black-box placeholders in items_handheld,
 food_assets, cosmetic_clothing and rigs_packs with real-size meshes:
   * Poly Haven CC0 photoscans where a real object matches (spray cans,
-    bottles, tins, pliers multi-tool, gas mask, ammo can, sweet-potato
-    tuber, wooden crate, ration cans, Remnant instrument, circuit board).
+    bottles, tins, pliers multi-tool, gas mask, ammo can, ration cans,
+    Remnant instrument, circuit board).
   * Everything else modelled here from archetypes (folded garments,
     footwear pairs, plate carriers, chest rigs, backpacks, sacks,
     pouches, gun components, consumables, meat cuts, bowls of food)
     with scanned fabric / leather / metal / wood textures (Poly Haven,
     ambientCG -- all CC0) or baked procedural shading where no scan
     exists (meat, porridge, native flora).
+  * Gear made from the planet's own stock takes the native finishes from
+    qr_rift_materials (PLANET_MATERIALS_SCIENCE.md): alum-tawed and boiled
+    leather, rawhide, sinew, fibre cord / weave, Glassbark, Velvetspine,
+    Slagroot and Asterbark wood, wax, resin; native flora follows the
+    flora cards (Lattice Bulb, Mawcap, Nullmint). No fur anywhere.
 Each mesh bakes to one BC / N / ORM atlas (or keeps the scan's own maps)
 and lands in the manifest for qr_apply_pbr_manifest.py.
 
@@ -33,6 +38,7 @@ import qr_pbr_pipeline as P  # noqa: E402
 import qr_build_photoreal_guns as G  # noqa: E402
 import qr_build_photoreal_melee as ML  # noqa: E402
 import qr_build_photoreal_ammo_att as AM  # noqa: E402
+import qr_rift_materials as RM  # noqa: E402
 from mathutils import Vector  # noqa: E402
 
 HAND = "items_handheld"
@@ -51,6 +57,7 @@ def _reset():
     _M.clear()
     ML._M.clear()
     AM._M.clear()
+    RM.clear_cache()
     G._MATS.clear()
 
 
@@ -171,9 +178,84 @@ def _dyed(name, maps, scale, srgb, rough_add=0.0):
                            rough_add=rough_add)
 
 
+def _native_item(kind):
+    """Planet-native finishes for gear and food (qr_rift_materials,
+    PLANET_MATERIALS_SCIENCE.md; food palettes from the flora cards).
+    None for every other kind."""
+    if kind in ("tawed", "boiled", "rawhide", "cord", "fiberweave", "wax"):
+        return {"tawed": RM.tawed_leather, "boiled": RM.boiled_leather, "rawhide": RM.rawhide,
+                "cord": RM.fibre_cord, "fiberweave": RM.fibre_weave, "wax": RM.wax}[kind]()
+    if kind == "fur":           # there is no fur on the Rift: the hair side is pebble-grain hide
+        return RM.pebble_hide("Hide", tint=(0.46, 0.42, 0.36))
+    if kind == "hide":          # scraped, dried flesh side
+        return RM.rawhide("Flesh", tint=(0.74, 0.6, 0.42))
+    if kind == "resin_leather":  # tawed leather hardened and sealed with hot resin
+        m = RM.boiled_leather("Resined", tint=(0.4, 0.23, 0.08))
+        return RM.glaze(m, (0.85, 0.07), ior=1.54)
+    if kind == "grit_wax":      # Abrasive Pad: Clear Grit bound in Wax Clump
+        return RM.sinter_sand("Pad", grade="clear", binder=(0.82, 0.75, 0.56))
+    if kind == "slagroot":      # turned rootwood bowls and spoons
+        return RM.native_wood("slagroot", "Bowl", axis='Y', pith=(0.04, 0.09))
+    if kind == "asterbark_z":
+        return RM.native_wood("asterbark", "Z", axis='Z', pith=(0.03, 0.02))
+    if kind == "velvetspine_z":
+        return RM.native_wood("velvetspine", "Z", axis='Z', pith=(0.02, 0.015))
+    if kind == "lattice_skin":  # Lattice Bulb: frosted glass-white skin with smoky-grey haze
+        m = _proc("LatticeSkin", [(0.25, (0.3, 0.315, 0.325)), (0.5, (0.52, 0.53, 0.535)),
+                                  (0.8, (0.7, 0.71, 0.705))], scale=9.0, rough=0.45, bump=0.15)
+        RM.glaze(m, (0.6, 0.12))
+        return RM.sparkle(m, cell_m=0.0018, density=0.08, gloss=0.3, strength=0.15)
+    if kind == "lattice_rib":   # black internal ribbing seen through the frosted skin: charcoal, softened
+        m = _proc("LatticeRib", [(0.25, (0.05, 0.053, 0.056)), (0.45, (0.11, 0.115, 0.12)), (0.7, (0.27, 0.28, 0.285)),
+                                 (0.9, (0.42, 0.43, 0.435))], scale=55.0, rough=0.45, bump=0.08, detail=4.0,
+                  stretch=(1, 1, 2))
+        return RM.glaze(m, (0.6, 0.12))
+    if kind == "lattice_flesh":  # cut bulb wall: pale starchy, faintly grey-translucent
+        return _proc("LatticeFlesh", [(0.3, (0.55, 0.53, 0.45)), (0.7, (0.68, 0.66, 0.57))], scale=14.0, rough=0.42,
+                     bump=0.15)
+    if kind == "lattice_root":
+        return _proc("LatticeRoot", [(0.3, (0.05, 0.045, 0.04)), (0.7, (0.12, 0.105, 0.09))], scale=30.0, rough=0.7,
+                     bump=0.6, stretch=(1, 1, 6))
+    if kind == "mawcap_top":    # rot green, mottled
+        m = _proc("MawcapTop", [(0.2, (0.035, 0.045, 0.02)), (0.5, (0.09, 0.11, 0.045)),
+                                (0.85, (0.17, 0.18, 0.09))], scale=14.0, rough=0.5, bump=0.8, detail=8.0,
+                  spots=((0.1, 0.06, 0.07), 0.6, 7.0))
+        return RM.glaze(m, (0.35, 0.22))
+    if kind == "mawcap_lip":    # fleshy beige, wet
+        m = _proc("MawcapLip", [(0.3, (0.42, 0.3, 0.21)), (0.7, (0.6, 0.46, 0.33))], scale=18.0, rough=0.32,
+                  bump=0.3, stretch=(1, 1, 4))
+        return RM.glaze(m, (0.9, 0.08), ior=1.36)
+    if kind == "mawcap_under":  # bruised purple underside
+        return _proc("MawcapUnder", [(0.25, (0.07, 0.025, 0.07)), (0.55, (0.17, 0.065, 0.14)),
+                                     (0.85, (0.3, 0.15, 0.24))], scale=12.0, rough=0.5, bump=0.6)
+    if kind == "mawcap_stalk":  # thick fleshy stalk, cut
+        return _proc("MawcapStalk", [(0.3, (0.36, 0.3, 0.21)), (0.7, (0.52, 0.44, 0.32))], scale=20.0, rough=0.55,
+                     bump=0.4, stretch=(1, 1, 6))
+    if kind == "moss":          # Nullmint bed: black moss
+        return _proc("BlackMoss", [(0.3, (0.01, 0.012, 0.009)), (0.7, (0.035, 0.04, 0.028))], scale=140.0, rough=0.9,
+                     bump=1.0, detail=10.0)
+    if kind == "mint_node":     # grey pebble nodules; the mint colour is only the vapour
+        m = _proc("NullmintNode", [(0.3, (0.17, 0.18, 0.175)), (0.7, (0.31, 0.32, 0.31))], scale=16.0, rough=0.72,
+                  bump=0.6, spots=((0.36, 0.45, 0.4), 0.74, 30.0))
+        return RM.sparkle(m, cell_m=0.0012, density=0.05, gloss=0.4, strength=0.15)
+    if kind == "gourd":         # Gourd Pouch: dried lignified rind, phytolith satin
+        m = _proc("GourdRind", [(0.25, (0.2, 0.15, 0.085)), (0.55, (0.33, 0.26, 0.15)), (0.85, (0.43, 0.36, 0.22))],
+                  scale=5.0, rough=0.42, bump=0.25, stretch=(1, 1, 5))
+        RM.glaze(m, (0.55, 0.14))
+        return RM.sparkle(m, cell_m=0.0018, density=0.04, gloss=0.4, strength=0.12)
+    if kind == "rustcap":       # Rustcap Cap pieces in the stew
+        return _proc("Rustcap", [(0.3, (0.17, 0.05, 0.018)), (0.7, (0.34, 0.12, 0.045))], scale=14.0, rough=0.45,
+                     bump=0.3)
+    return None
+
+
 def mat(kind):
     if kind in _M:
         return _M[kind]
+    m = _native_item(kind)
+    if m is not None:
+        _M[kind] = m
+        return m
     S = P.scan_material
     PH = P.polyhaven_texture
     A = P.ambientcg
@@ -235,11 +317,6 @@ def mat(kind):
         m = P.flat_material("ClearGlass", (0.72, 0.78, 0.76), rough=0.04, metal=0.0)
     elif kind == "sand":
         m = S("Sand", A("Ground054"), scale=6.0)
-    elif kind == "fur":        # short coarse pelt: fibre-stretched noise + heavy bump
-        m = _proc("Fur", [(0.25, (0.05, 0.035, 0.022)), (0.55, (0.16, 0.11, 0.065)), (0.85, (0.3, 0.22, 0.14))],
-                  scale=60.0, rough=0.75, bump=0.9, stretch=(1, 1, 14), detail=10.0)
-    elif kind == "hide":       # flesh side of a raw / scraped hide
-        m = _dyed("Hide", A("Leather008"), 4.0, (0.72, 0.6, 0.47), rough_add=0.1)
     elif kind == "scouring":
         m = _dyed("Scouring", A("Carpet016"), 10.0, (0.22, 0.42, 0.2))
     elif kind == "meat_raw":   # wet red muscle, fine marbling
@@ -266,22 +343,11 @@ def mat(kind):
                   bump=0.8)
     elif kind == "stew":
         m = _proc("Stew", [(0.3, (0.1, 0.04, 0.015)), (0.7, (0.24, 0.1, 0.035))], scale=10.0, rough=0.3, bump=0.15)
-    elif kind == "tuber_flesh":
-        m = _proc("TuberFlesh", [(0.3, (0.82, 0.45, 0.14)), (0.7, (0.95, 0.6, 0.22))], scale=10.0, rough=0.4, bump=0.2)
-    elif kind == "mawcap":
-        m = _proc("Mawcap", [(0.3, (0.2, 0.08, 0.16)), (0.7, (0.42, 0.2, 0.3))], scale=8.0, rough=0.5, bump=0.4,
-                  spots=((0.85, 0.82, 0.7), 0.7, 9.0))
-    elif kind == "gills":
-        m = _proc("Gills", [(0.3, (0.72, 0.62, 0.55)), (0.7, (0.86, 0.78, 0.7))], scale=60.0, rough=0.6, bump=0.5,
-                  stretch=(1, 1, 8))
+    elif kind == "tuber_flesh":   # Lattice Bulb flesh chunks: pale, starchy (never sweet-potato orange)
+        m = _proc("TuberFlesh", [(0.3, (0.52, 0.5, 0.42)), (0.7, (0.66, 0.64, 0.55))], scale=10.0, rough=0.4, bump=0.2)
     elif kind == "pod":
         m = _proc("AromaPod", [(0.3, (0.12, 0.3, 0.2)), (0.6, (0.25, 0.5, 0.32)), (0.85, (0.55, 0.35, 0.6))],
                   scale=7.0, rough=0.35, bump=0.4)
-    elif kind == "mint":
-        m = _proc("Nullmint", [(0.3, (0.3, 0.62, 0.45)), (0.7, (0.55, 0.85, 0.7))], scale=12.0, rough=0.25, bump=0.3)
-    elif kind == "gourd":
-        m = _proc("Gourd", [(0.3, (0.48, 0.34, 0.16)), (0.7, (0.66, 0.5, 0.26))], scale=5.0, rough=0.45, bump=0.3,
-                  stretch=(1, 1, 4))
     elif kind == "sinew_raw":
         m = _proc("SinewRaw", [(0.3, (0.72, 0.62, 0.48)), (0.7, (0.86, 0.78, 0.64))], scale=6.0, rough=0.5, bump=0.3,
                   stretch=(1, 20, 20))
@@ -606,7 +672,7 @@ def mag_pouch(x, y, z, kind, w=0.06, h=0.12, d=0.03):
     return out
 
 
-def chest_rig(name, kind, n_pouches=3, plate=False, folder=RIGS):
+def chest_rig(name, kind, n_pouches=3, plate=False, folder=RIGS, strap="webbing"):
     _reset()
     parts = [_panel("panel", 0.3, 0.2 if not plate else 0.36, 0.1, 1.0, kind, 0.015, 0.03)]
     for i in range(n_pouches):
@@ -620,17 +686,18 @@ def chest_rig(name, kind, n_pouches=3, plate=False, folder=RIGS):
         h.scale = (1, 6.5, 1)
         h.location.y = sgn * 0.1
         P.apply_all(h)
-        parts.append(part(h, "webbing", smooth=60))
+        parts.append(part(h, strap, smooth=60))
     belt = P.tube_path("belt", [(0.095 * math.cos(2 * math.pi * i / 32) + 0.0, 0.16 * math.sin(2 * math.pi * i / 32),
                                  -0.1) for i in range(33)], 0.006, 8)
     belt.scale = (1, 1, 4.0)
     belt.location.z = 0.3
     P.apply_all(belt)
-    parts.append(part(belt, "webbing", smooth=60))
+    parts.append(part(belt, strap, smooth=60))
     return item(name, parts, folder=folder, res=2048, kind="rig")
 
 
-def bandolier(name, folder=RIGS):
+def bandolier(name, folder=RIGS, kind="tawed"):
+    """Raw Hide x3 tawed into a strap with five pockets, sinew-stitched."""
     _reset()
     pts = []
     for i in range(17):
@@ -639,16 +706,16 @@ def bandolier(name, folder=RIGS):
     strap = P.tube_path("strap", pts, 0.012, 8)
     strap.scale = (1, 3.5, 1)
     P.apply_all(strap)
-    parts = [part(strap, "leather_brown", smooth=60)]
+    parts = [part(strap, kind, smooth=60)]
     for k in range(5):
         a = math.radians(-60 + k * 22)
         parts.append(soft_box("pocket", (0.15 * math.cos(a) + 0.02, 0.0, 0.23 * math.sin(a)), (0.035, 0.07, 0.07),
-                              "leather_brown", bev=0.008))
+                              kind, bev=0.008))
     return item(name, parts, folder=folder, res=1024, kind="rig")
 
 
 def backpack(name, body, accent, w=0.32, d=0.2, h=0.5, frame=False, lid=True, side=True, drawstring=False,
-             patch=None, back_panel=None, folder=RIGS):
+             patch=None, back_panel=None, folder=RIGS, strap="webbing", buckle="plastic_black", cord="rope"):
     """Backpack standing on its base; harness side -X, front +X."""
     _reset()
     parts = [soft_box("body", (0, 0, h / 2), (d, w, h), body, bev=min(0.05, d * 0.3), lump=0.006, seed=len(name))]
@@ -658,7 +725,7 @@ def backpack(name, body, accent, w=0.32, d=0.2, h=0.5, frame=False, lid=True, si
         parts.append(soft_box("lid", (0.02, 0, h + 0.03), (d * 1.05, w * 1.02, 0.08), accent or body, bev=0.03,
                               lump=0.003))
     if drawstring:
-        parts.append(part(P.torus("drawstring", (0, 0, h - 0.02), w * 0.42, 0.004, 'Z', 40, 6), "rope", smooth=60))
+        parts.append(part(P.torus("drawstring", (0, 0, h - 0.02), w * 0.42, 0.004, 'Z', 40, 6), cord, smooth=60))
     if side:
         for sgn in (-1, 1):
             parts.append(soft_box("side", (0.0, sgn * (w / 2 + 0.025), h * 0.3), (d * 0.6, 0.05, h * 0.3), accent or body,
@@ -669,13 +736,13 @@ def backpack(name, body, accent, w=0.32, d=0.2, h=0.5, frame=False, lid=True, si
         st = P.tube_path("strap", pts, 0.014, 8)
         st.scale = (0.6, 1.0, 1.0)
         P.apply_all(st)
-        parts.append(part(st, "webbing", smooth=60))
+        parts.append(part(st, strap, smooth=60))
     for k in range(2):   # compression straps + buckles (first across the pocket, second above it)
         z = h * (0.35 + 0.3 * k)
         sx = d / 2 + (0.061 if k == 0 else 0.003)
         sw = w * (0.77 if k == 0 else 1.01)
-        parts.append(part(P.box("comp", (sx, 0, z), (0.004, sw, 0.022)), "webbing", 0.001, smooth=0))
-        parts.append(part(P.box("buckle", (sx + 0.006, sw * 0.3, z), (0.008, 0.03, 0.026)), "plastic_black", 0.002))
+        parts.append(part(P.box("comp", (sx, 0, z), (0.004, sw, 0.022)), strap, 0.001, smooth=0))
+        parts.append(part(P.box("buckle", (sx + 0.006, sw * 0.3, z), (0.008, 0.03, 0.026)), buckle, 0.002))
     if patch:
         parts.append(soft_box("patch", (d / 2 + 0.002, -w * 0.25, h * 0.75), (0.006, w * 0.35, h * 0.2), patch,
                               bev=0.003))
@@ -755,7 +822,7 @@ def bowl_of(name, fill, chunks=None):
     prof = [(0.0, 0.0), (0.0, 0.035), (0.006, 0.04), (0.03, 0.07), (0.06, 0.085), (0.062, 0.08), (0.033, 0.064),
             (0.012, 0.0)]
     bowl = P.lathe("bowl", prof, 48, axis='Z')
-    parts = [part(bowl, "walnut", smooth=50)]
+    parts = [part(bowl, "slagroot", smooth=50)]       # turned Slagroot rootwood
     surf = P.lathe("food", [(0.02, 0.0), (0.02, 0.045), (0.05, 0.072), (0.053, 0.0)], 40, axis='Z')
     disp = surf.modifiers.new("d", 'DISPLACE')
     disp.texture = bpy.data.textures.new("foodnoise", 'CLOUDS')
@@ -775,58 +842,91 @@ def bowl_of(name, fill, chunks=None):
     spoon.scale = (1, 1, 0.35)
     spoon.location = (0.03, 0.0, 0.06)
     spoon.rotation_euler.y = math.radians(-15)
-    parts.append(part(spoon, "walnut", smooth=50))
-    parts.append(part(P.cylinder_between("spoon_handle", (0.03, 0, 0.065), (0.13, 0, 0.1), 0.004, 10), "walnut", smooth=50))
+    parts.append(part(spoon, "slagroot", smooth=50))
+    parts.append(part(P.cylinder_between("spoon_handle", (0.03, 0, 0.065), (0.13, 0, 0.1), 0.004, 10), "slagroot",
+                      smooth=50))
     return item(name, parts, folder=FOOD, kind="food")
 
 
-def tuber_crate():
+def _lattice_bulb(loc, size, seed, tilt=(0.0, 0.0, 0.0), stem=True):
+    """One Lattice Bulb (PLT_LATTICE_BULB: 'hollow polygon bulbs; frosted
+    glass skin with dark internal ribs'): a faceted polyhedral bulb, the
+    ribs showing dark along every facet edge, a short dark root-stem."""
+    import bmesh
+    rnd = random.Random(seed)
+    bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=1, radius=size, location=(0, 0, 0))   # icosahedron
+    o = bpy.context.active_object
+    for v in o.data.vertices:
+        v.co *= 1.0 + 0.1 * (rnd.random() - 0.5)
+    bm = bmesh.new()
+    bm.from_mesh(o.data)                  # flat grid inside each facet so it can pillow out
+    bmesh.ops.subdivide_edges(bm, edges=bm.edges[:], cuts=3, use_grid_fill=True)
+    bm.to_mesh(o.data)
+    bm.free()
+    o.data.materials.append(mat("lattice_skin"))
+    o.data.materials.append(mat("lattice_rib"))   # slot must exist before the bevel applies
+    bv = P.bevel(o, size * 0.045, 2, 25)  # only the 30 facet creases pass the angle limit
+    bv.material = 1                       # the bevel strips along every facet edge are the ribs
+    P.apply_all(o)
+    for v in o.data.vertices:             # hollow bulb under pressure: facets pillow, creases stay
+        ln = v.co.length
+        v.co *= (ln + 0.4 * (size - ln)) / ln
+        v.co.z *= 1.22
+    o.data.update()
+    P.shade_smooth_auto(o, 30)
+    out = [o]
+    if stem:
+        s = P.lathe("stem", [(size * 1.12, 0.0), (size * 1.12, size * 0.11), (size * 1.32, size * 0.07),
+                             (size * 1.36, 0.0)], 8, axis='Z')
+        out.append(part(s, "lattice_root", smooth=40))
+    for p in out:
+        p.rotation_euler = tilt
+        p.location = loc
+        P.apply_all(p)
+    return out
+
+
+def lattice_tuber():
+    """FOD_LATTICE_TUBER: one harvested Lattice Bulb, ~9 cm tall."""
     _reset()
-    objs = G._import_gltf(P.polyhaven_model("wooden_crate_01", "2k"))
-    crate = [o for o in objs.values() if o.type == 'MESH' and o.name in ("wooden_crate_01", "wooden_crate_01_latch")]
-    for o in objs.values():
-        if o.type == 'MESH' and o not in crate:
-            bpy.data.objects.remove(o, do_unlink=True)
-    cmn, cmx = P.bounds(crate)
-    pots = []
-    src = [o for o in G._import_gltf(P.polyhaven_model("sweet_potato", "2k")).values() if o.type == 'MESH'][0]
-    P.apply_all(src)
-    smn, smx = P.bounds([src])
-    P.set_origin(src, (smn + smx) / 2)
+    return item("SM_FOD_LATTICE_TUBER", _lattice_bulb((0, 0, 0), 0.037, 4), folder=FOOD, kind="food")
+
+
+def tuber_crate():
+    """FOD_TUBER_CRATE: a slatted Glassbark-plank crate, two layers of
+    Lattice Bulbs inside."""
+    _reset()
+    L, W, H, t = 0.56, 0.38, 0.27, 0.014
+    parts = []
+    for k, z in enumerate((0.03, 0.115, 0.2)):          # slats, gaps between
+        for s in (-1, 1):
+            parts.append(part(P.box("slat", (0, s * (W / 2 - t / 2), z + 0.035), (L, t, 0.07)), "glassbark", 0.0015))
+            parts.append(part(P.box("slat", (s * (L / 2 - t / 2), 0, z + 0.035), (t, W - 2 * t, 0.07)), "glassbark_y",
+                              0.0015))
+    for sx in (-1, 1):                                   # corner posts
+        for sy in (-1, 1):
+            parts.append(part(P.box("post", (sx * (L / 2 - t * 1.5), sy * (W / 2 - t * 1.5), H / 2),
+                                    (0.026, 0.026, H)), "glassbark_z", 0.002))
+    for k in range(4):                                   # floor boards
+        y = -W / 2 + W * (k + 0.5) / 4
+        parts.append(part(P.box("floor", (0, y, 0.008), (L - 0.01, W / 4 - 0.006, 0.012)), "glassbark", 0.0015))
     rnd = random.Random(11)
-    nx, ny = 7, 4
-    px, py = (cmx.x - cmn.x - 0.08) / nx, (cmx.y - cmn.y - 0.06) / ny
+    nx, ny = 5, 3
     for layer in range(2):
         for i in range(nx):
             for j in range(ny):
-                c = src.copy()
-                c.data = src.data.copy()
-                bpy.context.collection.objects.link(c)
-                c.rotation_euler = (rnd.uniform(-0.3, 0.3), math.radians(90) + rnd.uniform(-0.3, 0.3),
-                                    rnd.uniform(-0.4, 0.4))
-                c.location = (cmn.x + 0.04 + px * (i + 0.5 + 0.5 * layer) + rnd.uniform(-0.01, 0.01),
-                              cmn.y + 0.03 + py * (j + 0.5) + rnd.uniform(-0.01, 0.01),
-                              cmx.z - 0.07 + 0.045 * layer + rnd.uniform(-0.008, 0.008))
-                if layer and (i == nx - 1 or rnd.random() < 0.3):
-                    bpy.data.objects.remove(c, do_unlink=True)
+                if layer and rnd.random() < 0.35:
                     continue
-                pots.append(c)
-    bpy.data.objects.remove(src, do_unlink=True)
-    obj = P.join(crate + pots, "SM_FOD_TUBER_CRATE")
-    P.apply_all(obj)
-    mn, mx = P.bounds([obj])
-    P.set_origin(obj, (mn + mx) / 2)
-    if os.environ.get("QR_PREVIEW_ONLY"):
-        if PREVIEW_DIR:
-            P.render_preview([obj], os.path.join(PREVIEW_DIR, "SM_FOD_TUBER_CRATE.png"), view=(0.5, -1, 0.8), samples=24)
-        return None
-    slots = P.export_scan_textures(obj, "SM_FOD_TUBER_CRATE", FOOD, max_res=2048)
-    return P.finish_static(obj, "SM_FOD_TUBER_CRATE", FOOD, slots,
-                           "Poly Haven 'wooden_crate_01' + 'sweet_potato' (CC0)",
-                           [P.socket("Grip", (0, 0, 0))], collision='box', extra={"kind": "food"})
+                x = -L / 2 + 0.06 + (L - 0.12) * (i + 0.5 * layer) / (nx - 1 + 0.5 * layer)
+                y = -W / 2 + 0.07 + (W - 0.14) * j / (ny - 1)
+                z = 0.06 + 0.075 * layer + rnd.uniform(-0.006, 0.006)
+                tilt = (rnd.uniform(-0.5, 0.5), rnd.uniform(1.0, 1.9), rnd.uniform(0, 6.28))
+                parts += _lattice_bulb((x, y, z), 0.036 + rnd.uniform(-0.004, 0.004), 20 + i * 7 + j * 3 + layer,
+                                       tilt=tilt, stem=rnd.random() < 0.6)
+    return item("SM_FOD_TUBER_CRATE", parts, folder=FOOD, res=2048, kind="food")
 
 
-def grain_sack(name="SM_FOD_GRAIN_SACK", fill="hessian", folder=FOOD, h=0.55, sand=False):
+def grain_sack(name="SM_FOD_GRAIN_SACK", fill="fiberweave", folder=FOOD, h=0.55, sand=False):
     _reset()
     prof = [(0.0, 0.0), (0.0, 0.17), (0.04, 0.2), (h * 0.55, 0.205), (h * 0.8, 0.17), (h * 0.9, 0.07), (h * 0.93, 0.035),
             (h * 1.05, 0.06), (h * 1.12, 0.045), (h * 1.1, 0.0)]
@@ -842,7 +942,7 @@ def grain_sack(name="SM_FOD_GRAIN_SACK", fill="hessian", folder=FOOD, h=0.55, sa
     d.strength = 0.02
     parts = [part(s, fill, smooth=70)]
     if not sand:
-        parts.append(part(P.torus("tie", (0, 0, h * 0.93), 0.038, 0.005, 'Z', 24, 6), "rope", smooth=60))
+        parts.append(part(P.torus("tie", (0, 0, h * 0.93), 0.038, 0.005, 'Z', 24, 6), "cord", smooth=60))
     else:
         top = P.lathe("sand", [(h - 0.004, 0.0), (h - 0.004, 0.105), (h + 0.012, 0.06), (h + 0.02, 0.0)], 32, axis='Z')
         top.scale = (1.0, 0.75, 1.0)
@@ -851,12 +951,31 @@ def grain_sack(name="SM_FOD_GRAIN_SACK", fill="hessian", folder=FOOD, h=0.55, sa
 
 
 def mushroom(name="SM_FOD_MAWCAP_CAP"):
+    """Mawcap Bloom cap (PLT_MAWCAP_BLOOM): a bulbous cap closed by a
+    puckered, lip-like iris mouth -- rot-green dome, fleshy beige lips,
+    bruised purple underside -- on a stub of the thick stalk."""
     _reset()
-    cap = P.lathe("cap", [(0.0, 0.0), (0.0, 0.07), (0.012, 0.072), (0.03, 0.06), (0.045, 0.035), (0.052, 0.0)], 40, axis='Z')
-    parts = [part(cap, "mawcap", smooth=60)]
-    gills = P.lathe("gills", [(-0.001, 0.0), (-0.001, 0.068), (0.002, 0.068), (0.012, 0.012), (0.012, 0.0)], 40, axis='Z')
-    parts.append(part(gills, "gills", smooth=60))
-    parts.append(lathe_z("stem", [(-0.035, 0.0), (-0.035, 0.016), (0.0, 0.013), (0.0, 0.0)], "gills"))
+    folds = 7
+
+    def pucker(o, z0, amp):
+        for v in o.data.vertices:
+            w = max(0.0, (v.co.z - z0) / 0.03)
+            a = math.atan2(v.co.y, v.co.x)
+            k = 1.0 + amp * min(1.0, w) * math.cos(folds * a)
+            v.co.x *= k
+            v.co.y *= k
+        o.data.update()
+        return o
+    under = P.lathe("under", [(0.0, 0.0), (0.0, 0.024), (0.006, 0.042), (0.014, 0.056), (0.016, 0.0)], 56, axis='Z')
+    parts = [part(under, "mawcap_under", smooth=60)]
+    dome = P.lathe("dome", [(0.014, 0.056), (0.026, 0.062), (0.04, 0.059), (0.05, 0.05), (0.056, 0.04)], 56,
+                   axis='Z', cap=False)
+    parts.append(part(pucker(dome, 0.035, 0.07), "mawcap_top", smooth=60))
+    lips = P.lathe("lips", [(0.054, 0.042), (0.062, 0.036), (0.068, 0.026), (0.069, 0.016), (0.066, 0.009),
+                            (0.06, 0.005), (0.052, 0.002), (0.048, 0.0)], 56, axis='Z', cap=False)
+    parts.append(part(pucker(lips, 0.04, 0.16), "mawcap_lip", smooth=60))
+    stalk = P.lathe("stalk", [(-0.03, 0.0), (-0.03, 0.019), (-0.012, 0.021), (0.002, 0.024), (0.002, 0.0)], 32, axis='Z')
+    parts.append(part(stalk, "mawcap_stalk", smooth=50))
     return item(name, parts, folder=FOOD, kind="food")
 
 
@@ -870,19 +989,30 @@ def pod(name="SM_FOD_AROMA_POD"):
 
 
 def nullmint(name="SM_FOD_NULLMINT_NODE"):
+    """Nullmint Nodes: grey pebble nodules bedded in a clump of black
+    moss (the pale mint is only the vapour released when crushed)."""
     _reset()
-    parts = []
     rnd = random.Random(5)
-    core = P.lathe("node", [(-0.02, 0), (-0.018, 0.012), (0.0, 0.018), (0.018, 0.012), (0.022, 0)], 7, axis='Z')
-    parts.append(part(core, "mint", flat=True))
-    for k in range(6):
-        a = k * math.pi / 3 + rnd.random() * 0.3
-        leaf = P.profile_slab("leaf", [(0.0, 0.0), (0.02, 0.012), (0.05, 0.008), (0.065, 0.0), (0.05, -0.008), (0.02, -0.012)],
-                              lambda x, z: 0.0015, cuts=2)
-        P.rotate(leaf, 'X', 90)
-        leaf.rotation_euler = (0, math.radians(-25), a)
-        P.apply_all(leaf)
-        parts.append(part(leaf, "mint", smooth=40))
+    bed = P.lathe("moss", [(0.0, 0.0), (0.0, 0.034), (0.008, 0.036), (0.018, 0.028), (0.024, 0.012), (0.026, 0.0)],
+                  28, axis='Z')
+    sub = bed.modifiers.new("sub", 'SUBSURF')
+    sub.levels = 2
+    d = bed.modifiers.new("d", 'DISPLACE')
+    d.texture = bpy.data.textures.new("mossnoise", 'CLOUDS')
+    d.texture.noise_scale = 0.012
+    d.strength = 0.004
+    parts = [part(bed, "moss", smooth=70)]
+    for k in range(5):
+        a = k * 2 * math.pi / 5 + rnd.random() * 0.4
+        r = 0.006 + 0.012 * (k % 2) + rnd.random() * 0.004
+        s = 0.008 + rnd.random() * 0.004
+        bpy.ops.mesh.primitive_uv_sphere_add(radius=s, location=(math.cos(a) * r, math.sin(a) * r,
+                                                                 0.02 - 0.3 * r + s * 0.4), segments=16, ring_count=10)
+        n = bpy.context.active_object
+        n.scale = (1.0, 0.85 + rnd.random() * 0.2, 0.75)
+        for v in n.data.vertices:              # knobbly pebble, not a bead
+            v.co *= 1.0 + 0.12 * math.sin(v.co.x * 900 + k) * math.sin(v.co.y * 700 + 2 * k) + 0.06 * rnd.random()
+        parts.append(part(n, "mint_node", smooth=60))
     return item(name, parts, folder=FOOD, kind="food")
 
 
@@ -991,17 +1121,35 @@ def CALIBERS_R(cal):
 
 
 def gourd():
+    """Gourd Pouch: a dried native gourd (lignified rind, phytolith
+    satin), a Velvetspine plug sealed with wax, a fibre-cord carry loop."""
     _reset()
-    prof = [(0.0, 0.0), (0.0, 0.05), (0.03, 0.062), (0.07, 0.055), (0.1, 0.03), (0.13, 0.034), (0.16, 0.022),
-            (0.18, 0.014), (0.18, 0.0)]
-    g = P.lathe("gourd", prof, 32, axis='Z')
+    keys = [(0.0, 0.016), (0.006, 0.04), (0.02, 0.056), (0.045, 0.063), (0.07, 0.057), (0.092, 0.04), (0.106, 0.03),
+            (0.122, 0.033), (0.14, 0.03), (0.158, 0.02), (0.172, 0.0135), (0.18, 0.0125)]
+    prof = [(0.0, 0.0)]
+    for i in range(len(keys) - 1):             # Catmull-Rom through the keys: a grown, not turned, outline
+        p0, p1, p2, p3 = keys[max(i - 1, 0)], keys[i], keys[i + 1], keys[min(i + 2, len(keys) - 1)]
+        for k in range(4):
+            t = k / 4
+            prof.append(tuple(0.5 * (2 * p1[j] + (-p0[j] + p2[j]) * t + (2 * p0[j] - 5 * p1[j] + 4 * p2[j] - p3[j]) * t * t
+                                     + (-p0[j] + 3 * p1[j] - 3 * p2[j] + p3[j]) * t ** 3) for j in range(2)))
+    prof += [keys[-1], (0.18, 0.0)]
+    g = P.lathe("gourd", prof, 40, axis='Z')
+    rnd = random.Random(8)
+    for v in g.data.vertices:                  # slightly lopsided, as grown
+        a = math.atan2(v.co.y, v.co.x)
+        k = 1.0 + 0.035 * math.sin(a * 2 + 0.7) * min(1.0, v.co.z / 0.06) + 0.015 * math.sin(a * 5 + rnd.random())
+        v.co.x *= k
+        v.co.y *= k
     parts = [part(g, "gourd", smooth=60)]
-    parts.append(lathe_z("cork", [(0.175, 0.0), (0.175, 0.013), (0.2, 0.014), (0.2, 0.0)], "ash"))
-    parts.append(part(P.torus("cord", (0, 0, 0.105), 0.031, 0.003, 'Z', 24, 6), "rope", smooth=60))
+    parts.append(lathe_z("plug", [(0.172, 0.0), (0.172, 0.0118), (0.196, 0.0126), (0.198, 0.0)], "velvetspine_z"))
+    parts.append(lathe_z("seal", [(0.168, 0.0), (0.168, 0.0152), (0.176, 0.0158), (0.184, 0.0136), (0.186, 0.0)],
+                         "wax"))
+    parts.append(part(P.torus("cord", (0, 0, 0.105), 0.031, 0.003, 'Z', 24, 6), "cord", smooth=60))
     return item("SM_CMP_GOURD_POUCH", parts)
 
 
-def pouch(name, kind, w=0.1, h=0.12, tie=True, folder=HAND):
+def pouch(name, kind, w=0.1, h=0.12, tie=True, folder=HAND, tie_kind="cord"):
     _reset()
     prof = [(0.0, 0.0), (0.0, w * 0.4), (0.01, w * 0.5), (h * 0.7, w * 0.48), (h * 0.85, w * 0.28), (h, w * 0.35),
             (h * 1.05, 0.0)]
@@ -1013,7 +1161,7 @@ def pouch(name, kind, w=0.1, h=0.12, tie=True, folder=HAND):
     d.strength = 0.006
     parts = [part(o, kind, smooth=70)]
     if tie:
-        parts.append(part(P.torus("tie", (0, 0, h * 0.85), w * 0.29, 0.0025, 'Z', 24, 6), "rope", smooth=60))
+        parts.append(part(P.torus("tie", (0, 0, h * 0.85), w * 0.29, 0.0025, 'Z', 24, 6), tie_kind, smooth=60))
     return item(name, parts, folder=folder)
 
 
@@ -1206,7 +1354,7 @@ def data_core():
     for k in range(4):
         a = k * math.pi / 2
         P.boolean_cut(parts[0], P.box("window", (math.cos(a) * 0.03, math.sin(a) * 0.03, 0.06), (0.03, 0.03, 0.07)))
-    parts.append(lathe_z("crystal", [(0.012, 0.0), (0.02, 0.018), (0.1, 0.018), (0.108, 0.0)], "frost", segs=6))
+    parts.append(lathe_z("crystal", [(0.012, 0.0), (0.02, 0.018), (0.1, 0.018), (0.108, 0.0)], "elbaite_z", segs=6))
     for z in (0.003, 0.117):   # retaining rings (not end discs: a solid black cap read as a hole)
         parts.append(lathe_z("band", [(z - 0.003, 0.0332), (z + 0.003, 0.0332), (z + 0.003, 0.026),
                                       (z - 0.003, 0.026)], "dark_iron", closed=True))
@@ -1217,7 +1365,8 @@ def seal_stamp():
     _reset()
     parts = [lathe_z("die", [(0.0, 0.0), (0.0, 0.02), (0.012, 0.02), (0.016, 0.009), (0.05, 0.0075), (0.06, 0.012),
                              (0.07, 0.0)], "brass")]
-    parts.append(lathe_z("handle", [(0.055, 0.0), (0.055, 0.011), (0.075, 0.016), (0.1, 0.012), (0.1, 0.0)], "walnut"))
+    parts.append(lathe_z("handle", [(0.055, 0.0), (0.055, 0.011), (0.075, 0.016), (0.1, 0.012), (0.1, 0.0)],
+                         "asterbark_z"))
     for k in range(8):
         a = 2 * math.pi * k / 8
         parts.append(part(P.box("relief", (math.cos(a) * 0.012, math.sin(a) * 0.012, -0.0008), (0.004, 0.0015, 0.0016)),
@@ -1230,24 +1379,26 @@ def token():
     parts = [lathe_z("coin", [(0.0, 0.0), (0.0, 0.019), (0.0005, 0.02), (0.0025, 0.02), (0.003, 0.019), (0.003, 0.0)], "brass",
                      segs=48)]
     parts.append(part(P.torus("rim", (0, 0, 0.003), 0.017, 0.0008, 'Z', 48, 6), "brass", smooth=60))
-    parts.append(lathe_z("boss", [(0.0025, 0.0), (0.0025, 0.007), (0.0036, 0.0055), (0.0036, 0.0)], "frost", segs=6))
+    parts.append(lathe_z("boss", [(0.0025, 0.0), (0.0025, 0.007), (0.0036, 0.0055), (0.0036, 0.0)], "elbaite_z",
+                         segs=6))
     return item("SM_LDR_PROOF_TOKEN", parts)
 
 
 def sewing_kit():
     _reset()
-    parts = [soft_box("roll", (0, 0, 0.02), (0.16, 0.06, 0.04), "leather_brown", bev=0.018)]
+    parts = [soft_box("roll", (0, 0, 0.02), (0.16, 0.06, 0.04), "fiberweave", bev=0.018)]   # Cloth Patch roll
     strap = [(0.0, 0.032 * math.cos(2 * math.pi * i / 32), 0.02 + 0.0215 * math.sin(2 * math.pi * i / 32))
              for i in range(33)]
     st = P.tube_path("strap", strap, 0.003, 8)
     st.scale = (3.0, 1, 1)
     P.apply_all(st)
-    parts.append(part(st, "leather_black", smooth=60))
+    parts.append(part(st, "cord", smooth=60))
     for k in range(3):
         parts.append(part(P.cylinder_between("needle", (-0.05 + k * 0.012, -0.031, 0.025), (-0.01 + k * 0.012, -0.031, 0.03),
                                              0.0006, 6), "steel", smooth=0))
     parts.append(lathe_x("spool", [(0.0, 0.006), (0.0, 0.01), (0.004, 0.01), (0.004, 0.008), (0.02, 0.008), (0.02, 0.01),
-                                   (0.024, 0.01), (0.024, 0.006)], "ash", x0=0.03, y=-0.035, z=0.012, closed=True))
+                                   (0.024, 0.01), (0.024, 0.006)], "glassbark", x0=0.03, y=-0.035, z=0.012,
+                          closed=True))
     return item("SM_EQP_SEWING_KIT", parts)
 
 
@@ -1261,56 +1412,60 @@ def water_filter():
 
 
 def drag_sled():
-    """Moulded HDPE pull sled: a tub (outer loft minus inner loft) whose
-    front curls up into a lip, then a rope towline through two holes."""
+    """Plank toboggan (Tier 0 drag-haul): Glassbark planks steamed and
+    bent up into a curl at the front, Glassbark crossbars, fibre-cord
+    side rails and towline."""
     _reset()
 
     def lift(x):
-        return 0.13 * max(0.0, (x - 0.32) / 0.28) ** 2
+        return 0.24 * max(0.0, (x - 0.3) / 0.32) ** 2
 
-    def rrect(hw, z0, z1, r):
-        q = []
-        for cx, cz, a0 in ((hw - r, z0 + r, -90), (hw - r, z1 - r, 0), (-hw + r, z1 - r, 90), (-hw + r, z0 + r, 180)):
-            for k in range(4):
-                a = math.radians(a0 + 30 * k)
-                q.append((cx + r * math.cos(a), cz + r * math.sin(a)))
-        return q
+    def slope(x):
+        return 0.48 * max(0.0, x - 0.3) / 0.32 ** 2
 
-    n = 25
-    outer = P.loft("sled", [(-0.6 + 1.2 * i / (n - 1), rrect(0.3, 0.0, 0.14, 0.03)) for i in range(n)])
-    inner = P.loft("sled_in", [(-0.57 + 1.14 * i / (n - 1), rrect(0.285, 0.012, 0.4, 0.02)) for i in range(n)])
-    P.boolean_cut(outer, inner)
-    for v in outer.data.vertices:
-        v.co.z += lift(v.co.x)
-    bev = outer.modifiers.new("bev", 'BEVEL')
-    bev.width = 0.004
-    bev.segments = 2
-    bev.limit_method = 'ANGLE'
-    P.apply_all(outer)
-    parts = [part(outer, "hdpe_red", smooth=40)]
-    # two moulded runners along the base
-    for y in (-0.2, 0.2):
-        r = P.tube_path("runner", [(x, y, lift(x) - 0.002) for x in (-0.58, -0.2, 0.2, 0.4, 0.52)], 0.008, 8)
-        r.scale = (1, 1.6, 0.5)
-        P.apply_all(r)
-        parts.append(part(r, "hdpe_red", smooth=40))
-    zl = lift(0.6) + 0.1
-    pts = [(0.59, -0.22, zl), (0.75, -0.16, zl - 0.06), (1.0, 0.0, 0.06), (0.75, 0.16, zl - 0.06), (0.59, 0.22, zl)]
-    parts.append(part(P.tube_path("towline", pts, 0.006, 8), "rope", smooth=60))
+    t, pw, n = 0.012, 0.142, 26
+    parts = []
+    for k in range(4):
+        y0 = -0.29 + k * (pw + 0.0047) + pw / 2
+        secs = []
+        for i in range(n):
+            x = -0.62 + 1.24 * i / (n - 1)
+            secs.append((x, [(-pw / 2, 0.0), (pw / 2, 0.0), (pw / 2, t), (-pw / 2, t)]))
+        pl = P.loft("plank", secs)
+        for v in pl.data.vertices:      # bend along the curl, thickness kept normal to it
+            x, h = v.co.x, v.co.z
+            k = 1.0 / math.sqrt(1.0 + slope(x) ** 2)
+            v.co.y += y0
+            v.co.x = x - h * slope(x) * k
+            v.co.z = lift(x) + h * k
+        pl.data.update()
+        parts.append(part(pl, "glassbark", 0.002, 2, smooth=40))
+    for x in (-0.5, -0.12, 0.24):
+        z = lift(x) + t + 0.011
+        parts.append(part(P.box("crossbar", (x, 0, z), (0.035, 0.6, 0.022)), "glassbark_y", 0.003, 2))
+    for s in (-1, 1):
+        pts = [(-0.58, s * 0.3, lift(-0.58) + 0.03), (-0.12, s * 0.302, 0.036), (0.24, s * 0.302, lift(0.24) + 0.036),
+               (0.5, s * 0.3, lift(0.5) + 0.03), (0.6, s * 0.29, lift(0.6) + 0.02)]
+        parts.append(part(P.tube_path("rail", pts, 0.0045, 8), "cord", smooth=60))
+    zl = lift(0.62)
+    pts = [(0.6, -0.24, zl), (0.75, -0.16, zl - 0.08), (1.0, 0.0, 0.06), (0.75, 0.16, zl - 0.08), (0.6, 0.24, zl)]
+    parts.append(part(P.tube_path("towline", pts, 0.006, 8), "cord", smooth=60))
     return item("SM_EQP_DRAG_SLED", parts, res=2048, kind="tool")
 
 
 def travois():
+    """Travois: two Glassbark poles crossed at the harness end, Glassbark
+    crossbars lashed with sinew, a rawhide bed."""
     _reset()
     parts = []
     for y in (-0.35, 0.35):
         parts.append(part(P.cylinder_between("pole", (-1.2, y * 1.6, 0.03), (1.4, y * 0.15, 0.6), 0.025, 12,
-                                             radius1=0.02), "darkwood", smooth=60))
+                                             radius1=0.02), "glassbark", smooth=60))
     for k, x in enumerate((-0.9, -0.5, -0.1)):
         t = (x + 1.2) / 2.6
         yy = 0.35 * 1.6 * (1 - t) + 0.35 * 0.15 * t
         z = 0.03 + 0.57 * t
-        parts.append(part(P.cylinder_between("cross", (x, -yy, z), (x, yy, z), 0.018, 10), "darkwood", smooth=60))
+        parts.append(part(P.cylinder_between("cross", (x, -yy, z), (x, yy, z), 0.018, 10), "glassbark_y", smooth=60))
         parts.append(ML.lash(x - 0.02, x + 0.02, 0.022, "sinew", y=-yy, z=z))
         parts.append(ML.lash(x - 0.02, x + 0.02, 0.022, "sinew", y=yy, z=z))
     hide = P.profile_slab("bed", [(-0.95, -0.42), (-0.05, -0.28), (-0.05, 0.28), (-0.95, 0.42)], lambda x, z: 0.005, cuts=3)
@@ -1318,7 +1473,7 @@ def travois():
     hide.rotation_euler.y = math.radians(-12.4)
     hide.location.z = 0.18
     P.apply_all(hide)
-    parts.append(part(hide, "hide", smooth=40))
+    parts.append(part(hide, "rawhide", smooth=40))
     return item("SM_EQP_TRAVOIS", parts, res=2048, kind="tool")
 
 
@@ -1341,7 +1496,7 @@ def barding():
             inner = [(a * 0.96, b * 0.96) for a, b in reversed(outer)]
             plate_secs.append((x + dx, outer + inner))
         pl = P.loft("plate", plate_secs)
-        parts.append(part(pl, "iron" if k == 1 else "leather_black", 0.004, 2, smooth=40))
+        parts.append(part(pl, "iron" if k == 1 else "boiled", 0.004, 2, smooth=40))
     for k in range(10):
         a = math.pi * (0.2 + 0.6 * k / 9)
         bpy.ops.mesh.primitive_uv_sphere_add(radius=0.008, location=(0.0, math.cos(a) * 0.452, math.sin(a) * 0.402),
@@ -1388,20 +1543,21 @@ B.update({
 })
 # Armour / rigs / packs
 B.update({
-    "EQP_BOILED_LEATHER_VEST": lambda: vest("SM_EQP_BOILED_LEATHER_VEST", "leather_brown", "leather_black",
+    "EQP_BOILED_LEATHER_VEST": lambda: vest("SM_EQP_BOILED_LEATHER_VEST", "boiled", "tawed",
                                             webbing=False, plates=False, laced=True),
     "EQP_COMPOSITE_VEST": lambda: vest("SM_EQP_COMPOSITE_VEST", "nylon_coyote", "nylon_coyote"),
     "EQP_LIGHT_ARMOR_VEST": lambda: vest("SM_EQP_LIGHT_ARMOR_VEST", "nylon_black", "nylon_black", plates=False),
     "EQP_SCAVENGER_COMPOSITE_VEST": lambda: vest("SM_EQP_SCAVENGER_COMPOSITE_VEST", "nylon_olive", "leather_brown"),
     "RIG_RECON_PLATE": lambda: vest("SM_RIG_RECON_PLATE", "nylon_olive", "nylon_olive", folder=RIGS),
     "RIG_PATROL": lambda: chest_rig("SM_RIG_PATROL", "nylon_coyote", 3),
-    "RIG_FIBERWEAVE": lambda: chest_rig("SM_RIG_FIBERWEAVE", "hessian", 2),
+    "RIG_FIBERWEAVE": lambda: chest_rig("SM_RIG_FIBERWEAVE", "fiberweave", 2, strap="fiberweave"),
     "RIG_SCAVENGER": lambda: chest_rig("SM_RIG_SCAVENGER", "nylon_grey", 3),
     "RIG_LEATHER_BANDOLIER": lambda: bandolier("SM_RIG_LEATHER_BANDOLIER"),
-    "PACK_FIELD_SATCHEL": lambda: backpack("SM_PACK_FIELD_SATCHEL", "linen_khaki", "leather_brown", w=0.3, d=0.1, h=0.24,
-                                           lid=True, side=False),
-    "PACK_LEATHER_KNAPSACK": lambda: backpack("SM_PACK_LEATHER_KNAPSACK", "leather_brown", None, w=0.3, d=0.16, h=0.38,
-                                              lid=False, side=False, drawstring=True),
+    "PACK_FIELD_SATCHEL": lambda: backpack("SM_PACK_FIELD_SATCHEL", "fiberweave", "tawed", w=0.3, d=0.1, h=0.24,
+                                           lid=True, side=False, strap="tawed", buckle="dark_iron"),
+    "PACK_LEATHER_KNAPSACK": lambda: backpack("SM_PACK_LEATHER_KNAPSACK", "boiled", None, w=0.3, d=0.16, h=0.38,
+                                              lid=False, side=False, drawstring=True, strap="tawed",
+                                              buckle="dark_iron", cord="sinew"),
     "PACK_SCRAP_BACKPACK": lambda: backpack("SM_PACK_SCRAP_BACKPACK", "nylon_grey", "denim", w=0.3, d=0.18, h=0.42,
                                             patch="hessian"),
     "PACK_PATROL_RUCKSACK": lambda: backpack("SM_PACK_PATROL_RUCKSACK", "nylon_olive", "nylon_olive", w=0.34, d=0.22, h=0.5),
@@ -1418,14 +1574,14 @@ B.update({
     "FOD_DRAY_MEAT": lambda: meat_slab("SM_FOD_DRAY_MEAT", "meat_dark", 0.32, 0.2, 0.06, seed=3),
     "FOD_COOKED_MEAT": lambda: meat_slab("SM_FOD_COOKED_MEAT", "meat_cooked", 0.19, 0.12, 0.03, bone=True, seed=4),
     "FOD_JERKY_STRIP": jerky,
-    "FOD_LATTICE_TUBER": lambda: scan_item("SM_FOD_LATTICE_TUBER", "sweet_potato", FOOD, kind="food"),
+    "FOD_LATTICE_TUBER": lattice_tuber,
     "FOD_TUBER_CRATE": tuber_crate,
     "FOD_FIELD_RATION": lambda: scan_item("SM_FOD_FIELD_RATION", "long_life_food", FOOD,
                                           keep={"long_life_food_beans"}, kind="food"),
     "FOD_GRAIN_SACK": grain_sack,
     "FOD_HOT_PORRIDGE": lambda: bowl_of("SM_FOD_HOT_PORRIDGE", "porridge"),
     "FOD_REED_PORRIDGE": lambda: bowl_of("SM_FOD_REED_PORRIDGE", "reed_porridge"),
-    "FOD_TUBER_STEW": lambda: bowl_of("SM_FOD_TUBER_STEW", "stew", chunks=["tuber_flesh", "meat_cooked"]),
+    "FOD_TUBER_STEW": lambda: bowl_of("SM_FOD_TUBER_STEW", "stew", chunks=["tuber_flesh", "rustcap"]),
     "FOD_MAWCAP_CAP": mushroom,
     "FOD_AROMA_POD": pod,
     "FOD_NULLMINT_NODE": nullmint,
@@ -1444,11 +1600,11 @@ B.update({
     "CMP_SNIPER_CASING_SET": lambda: casing_set("SM_CMP_SNIPER_CASING_SET", "338", n=6),
     "CMP_SHOT_HULL_SET": lambda: casing_set("SM_CMP_SHOT_HULL_SET", hull=True, n=6),
     "CMP_GOURD_POUCH": gourd,
-    "CMP_RESIN_POUCH": lambda: pouch("SM_CMP_RESIN_POUCH", "leather_brown"),
+    "CMP_RESIN_POUCH": lambda: pouch("SM_CMP_RESIN_POUCH", "resin_leather", tie_kind="sinew"),
     "CMP_SCRAP_PLASTIC_TUB": plastic_tub,
-    "CON_ABRASIVE_GRIT_BAG": lambda: pouch("SM_CON_ABRASIVE_GRIT_BAG", "hessian", w=0.12, h=0.16),
+    "CON_ABRASIVE_GRIT_BAG": lambda: pouch("SM_CON_ABRASIVE_GRIT_BAG", "fiberweave", w=0.12, h=0.16),
     "CON_ABRASIVE_PAD": lambda: (_reset(), item("SM_CON_ABRASIVE_PAD",
-                                                [soft_box("pad", (0, 0, 0.006), (0.15, 0.1, 0.012), "scouring",
+                                                [soft_box("pad", (0, 0, 0.006), (0.15, 0.1, 0.012), "grit_wax",
                                                           bev=0.003, lump=0.001)]))[1],
     "CON_BATTERY_CELL": battery,
     "CON_CLOTH_WIPES_BUNDLE": wipes,
