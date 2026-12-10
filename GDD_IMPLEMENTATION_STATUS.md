@@ -137,6 +137,8 @@ Galepack, Trench Diggers Sapper): ❌ no system.
 | Health, Hunger, Thirst, Fatigue, Oxygen, CoreTemperature | `UQRSurvivalComponent` | ✅ |
 | Vitals HUD | `UQRVitalsHUDWidget` | ✅ Post |
 | Eat / heal / drink / rest APIs | `ConsumeFood`, `ApplyHealing`, `DrinkWater`, `Rest` | ✅ |
+| Water sources (2026-12-10) | `AQRWaterSource` (Fresh Pool) / `AQRWaterSource_Brine`: streamed by `AQRResourceStreamer` (one roll per tile in wet biomes, brine in Thermal Cracks, starter pool 40 m from the start, pools in Flooded Sinkhole / Ice Tunnel POIs). F drinks 250 mL (raw brine 125); unfiltered water rolls the 25% infection | ✅ |
+| Canteen + purification (2026-12-10) | `EQP_CANTEEN` (1 L, `LiquidCapacityML`); instance `LiquidML` / `bLiquidSafe` saved since v9. F at a pool fills it (safe only with an `EQP_WATER_FILTER` carried; brine refused without one); use-held drinks; F at a fire station boils; Filter Pellets Pouch purifies. Survival New Game starts with one canteen, 500 mL safe. Hotbar + inspect show "600 mL, unsafe" | ✅ |
 | Death + respawn flow | `OnDied` → `AQRGameMode::HandlePlayerDied` → death screen → timer → `RestartPlayer` | ✅ Post |
 | Injuries (Bleed / Fracture / Infection / Burn / Hypothermia / Heatstroke) | `EQRInjuryType` enum + `AddInjury / TreatInjury` | ✅ |
 | Food edibility state machine | enum + `FoodOriginClass` + `bIsBulkItem` + `PackageIntegrity` | 🟡 (state advance code missing) |
@@ -147,6 +149,8 @@ Galepack, Trench Diggers Sapper): ❌ no system.
 | GDD item | Implementation | Status |
 |---|---|---|
 | Fire / reload / jam / fouling / suppressor | `UQRWeaponComponent` full system | ✅ |
+| Survival vs creative ammo (2026-12-10) | Survival: reloads draw the weapon's `AmmoItemId` (AMO_*) from the pack, each gun keeps its `LoadedRounds` (saved v9), R while jammed clears the jam, "No {ammo}" when out. Creative (and Sling / no-ammo weapons): free, HUD shows ∞. Fouling off until a cleaning kit exists | ✅ |
+| New Survival / New Creative (2026-12-10) | Main menu buttons pass `?Mode=`; `AQRGameState::bCreativeMode` (replicated, saved v9; pre-v9 saves load as creative; PIE without the option = creative). Item browser is creative-only | ✅ |
 | Spread cone + recoil + ADS multiplier | `TryFireFromTrace` | ✅ |
 | Muzzle flash + impact + tracer Niagara FX | Replicated multicast | ✅ Post |
 | Weapon fire SFX | Free_Sounds_Pack Gunshot_1-1 | ✅ Post |
@@ -256,7 +260,7 @@ Galepack, Trench Diggers Sapper): ❌ no system.
 | Dialogue widget | shipped | ✅ Post |
 | Build piece selector | shipped | ✅ Post |
 | Death screen | shipped | ✅ Post |
-| Creative-mode item browser (dev) | shipped | ✅ Post |
+| Creative-mode item browser | shipped; creative games only since 2026-12-10 | ✅ Post |
 | Codex UI (species discovery / lore) | None | ❌ |
 | Codex tracking back-end | `EQREdibilityState` + Status tags; **no aggregator** | 🟡 |
 | Damage / hit indicator | None (audio only) | 🟡 |

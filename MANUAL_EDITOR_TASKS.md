@@ -39,6 +39,9 @@ them is safe.
 - [ ] `qr_seed_items.py` — bulk-imports every SM_*.fbx under
       `Content/Meshes/` and creates a `UQRItemDefinition` per mesh.
       _(may take 5-10 minutes on a fresh project — 200+ FBX imports)_
+      Since 2026-12-10 it also makes items that borrow another mesh
+      (`BORROWED_MESH_ITEMS`): the canteen `EQP_CANTEEN` (1 L) on the
+      solvent-bottle mesh. Re-run `run()` once to create it.
 - [ ] `qr_seed_master_items.py` → `run()` (2026-12-10) — creates a
       `UQRItemDefinition` for every `DT_Items_Master.csv` row that has
       none (145 rows: MAT_ / CMP_ / REF_ / FOD_ / buildables). Without it
@@ -207,6 +210,11 @@ The Python seeder created the assets and row keys; you fill in fields.
       `DT_Research.csv`, `DT_TechNodes.csv` and re-run.
 - [ ] Then `qr_seed_data_tables` `run(overwrite=True)` so
       DT_BuildCatalog gains the 13 station rows (costs + research gates).
+- [ ] The `qr_append_*_recipes.py` appenders run from a shell, not UE
+      (they edit the CSVs, already committed): crude arsenal, entry
+      tools, refine, and `qr_append_water_recipes.py` (2026-12-10:
+      canteen item row, `RC_EQP_CANTEEN`, Camp research lists it).
+      Re-running them is a no-op; then re-run the importer above.
 
 ### DT_NPC_Greetings (`/Game/QuietRift/Data/DT_NPC_Greetings`)
 - [ ] Open the table. 3 sample row keys.
@@ -252,7 +260,9 @@ L_MainMenu and L_DevTest are functional but plain.
   - [ ] HP / Stamina / Hunger / Thirst / Oxygen all draining or
         regenerating sensibly.
   - [ ] `WASD` moves, `Space` jumps, `Shift` sprints, `C` crouches.
-  - [ ] `\`` opens creative browser, can drag items to hotbar slots.
+  - [ ] `\`` opens creative browser, can drag items to hotbar slots
+        (creative games only: PIE straight into a map is creative; a
+        New Survival Game refuses with "Creative mode only.").
   - [ ] `1..9` selects hotbar slot, held item appears in hand.
   - [ ] `G` drops held item (or enters build mode if a BLD_ item).
   - [ ] `LMB` fires when a weapon is held.
@@ -267,6 +277,15 @@ L_MainMenu and L_DevTest are functional but plain.
       drops and hit SFX plays.
 - [ ] Damage to zero — verify death screen + respawn after 3.5s.
 - [ ] Save + quit + relaunch — verify QuickLoad on level restart.
+- [ ] Survival (2026-12-10): main menu → New Survival Game. Verify:
+  - [ ] Hotbar slot holds a Canteen labelled "500 mL, safe".
+  - [ ] A Fresh Pool ~40 m from the start; `F` with the canteen held
+        reads "[F] Fill Canteen" and fills to 1000 mL, unsafe.
+  - [ ] `RMB` with the canteen drinks 250 mL; empty says "Canteen is
+        empty".
+  - [ ] `F` at a Cookfire with unsafe water reads "[F] Boil water".
+  - [ ] A gun reloads only from carried AMO_* rounds ("No ..." when
+        out); the ammo HUD shows the pack count, not ∞.
 
 ---
 

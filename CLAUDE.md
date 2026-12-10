@@ -404,6 +404,16 @@ Genuinely-missing gaps, in priority order (see §N of
     flora + ore nodes (always on, spawned by the GameMode) and saves
     harvest state in `FQRChunkDelta`. Actor streaming still open.
 
+14. **Survival loop (water / ammo / modes)** — ✅ closed 2026-12-10
+    (audit 07-10). Main menu: New Survival / New Creative
+    (`AQRGameState::bCreativeMode`; PIE without the menu = creative).
+    Survival reloads draw AMO_* rounds and each gun keeps its loaded
+    rounds; creative is free ammo + item browser. Water pools stream in
+    wet biomes (`AQRWaterSource`); canteen `EQP_CANTEEN` fills / drinks /
+    boils / pellets; a survival start gives one with 500 mL safe.
+    Still open: canteen water in depot/bench storage isn't saved,
+    no cleaning kit (fouling off), temperature (deferred by the user).
+
 Build-blockers (urgent — gameplay fails without these):
 - NavMesh on `L_DevTest` (now scriptable via `qr_dev_test_dressup.py`).
 - `ABP_QRPlayer` state machine empty (graph authoring is manual).

@@ -127,7 +127,10 @@ Main menu Continue → enabled iff QuickSave slot exists
 | Pause menu | `QRPauseMenuWidget` | Local PC | `Esc` |
 | Main menu | `QRMainMenuWidget` + `QRMainMenuGameMode` | `L_MainMenu` | Game default map |
 | Settings | `QRSettingsWidget` | Local PC | `QR_OpenSettings` exec from pause/main |
-| Creative browser | `QRCreativeBrowserWidget` | Local PC | Backtick |
+| Creative browser | `QRCreativeBrowserWidget` | Local PC | Backtick; refuses unless `AQRGameState::IsCreativeMode` |
+| Game mode (survival / creative) | `AQRGameMode::bCreativeMode` → `AQRGameState::bCreativeMode` (replicated) | GameMode + GameState | `?Mode=Survival/Creative` from the main menu's New buttons (`InitGame`); saved in `FQRGameSaveData::bCreativeMode` (v9); no option = creative |
+| Ammo + reload | `UQRWeaponComponent` (`AmmoItemId`, `BeginReload` / `CompleteReload`) + `AQRCharacter::ConfigureWeaponForHand` | AQRCharacter | Survival draws AMO_* from the pack; per-gun `UQRItemInstance::LoadedRounds` (v9); creative / no-ammo weapons are free (`bUnlimitedAmmo`) |
+| Water + canteen | `AQRWaterSource` (+ `_Brine`), `EQP_CANTEEN` (`UQRItemDefinition::LiquidCapacityML`, instance `LiquidML` / `bLiquidSafe`) | Streamer slots 900 / 1009 / POI clusters | F at a pool: `AQRCharacter::InteractWithWater` (fill / drink, before the harvest branch); use-held `DrinkFromCanteen`; boil at a fire bench (`WantsToBoilAt`, before the menu opens); pellets `UsePurifyPellets`. Survival starter canteen: `AQRGameMode::GrantPendingStarterKit` |
 | Death screen | `QRDeathScreenWidget` | Local PC | `AQRGameMode::HandlePlayerDied` |
 | Scope overlay | `QRScopeOverlayWidget` | Local PC | Bound to FPView; visible while scope ADS |
 | Crafting bench | `AQRCraftingBench` + `QRCraftingWidget` | Level / build piece (13 station ids) | F-interact opens the station's recipe list; a Research Bench opens `UQRResearchWidget` |
@@ -195,6 +198,9 @@ Main menu Continue → enabled iff QuickSave slot exists
 | AnimBP state machines | `ABP_QRPlayer` shell created; state graph empty | Designer builds state machine reading `UQRPlayerAnimInstance` publics |
 | DataTable row content | Python seeded 4 DataTables with row keys; field contents need designer fill | UE5.7 Python limit — designer edits in table editor |
 | L_MainMenu visuals | Map functional; backdrop / skybox / mood lighting plain | Editor decoration pass |
+| Canteen water in depots / bench storage | Storage saves items by id + qty, so a canteen left in a depot or bench reloads empty | Route storage capture through `FQRSaveSnapshot::CaptureOne` (the player path already keeps it) |
+| Weapon fouling | `bSimulateFouling = false` until a cleaning kit exists | Add a cleaning-kit item + recipe, then turn fouling back on |
+| Co-op toasts | Water / reload toasts from server RPCs show on the host only | Route `NotifyHUD` through a client RPC when co-op is tested |
 
 ---
 
