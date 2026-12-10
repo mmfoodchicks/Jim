@@ -29,6 +29,7 @@ public:
 
 protected:
 	virtual TSharedRef<SWidget> RebuildWidget() override;
+	virtual void NativeDestruct() override;
 
 private:
 	UPROPERTY()
@@ -51,6 +52,16 @@ private:
 	UFUNCTION() void HandleSettings();
 	UFUNCTION() void HandleQuitToMenu();
 	UFUNCTION() void HandleQuitToDesktop();
+
+	// UI-10: Save used to give no feedback. A status line under the
+	// buttons shows "Saving...", then "Saved" / "Save failed" from
+	// UQRSaveGameSystem::OnSaveComplete.
+	UPROPERTY()
+	TObjectPtr<UTextBlock> SaveStatusText = nullptr;
+
+	UFUNCTION() void HandleSaveComplete(bool bSuccess);
+	void UnbindSaveComplete();
+	void SetSaveStatus(const FString& Text, const FLinearColor& Color);
 
 	UButton* MakeMenuButton(UVerticalBox* Parent, const FString& Label);
 };

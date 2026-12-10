@@ -22,6 +22,14 @@
 #include "Engine/Texture2D.h"
 #include "Styling/SlateBrush.h"
 
+// UI-12: player-facing name — DisplayName, falling back to the id when the
+// row has no name authored yet.
+static FString QRGridDisplayName(const UQRItemDefinition* Def)
+{
+	if (!Def) return TEXT("?");
+	return Def->DisplayName.IsEmpty() ? Def->ItemId.ToString() : Def->DisplayName.ToString();
+}
+
 // ─── Click handlers for sub-buttons ──────────────────────────────────
 
 UQRInventoryItemButton::UQRInventoryItemButton()
@@ -412,7 +420,7 @@ void UQRInventoryGridWidget::AddPaperDollSlot(const TCHAR* Label, int32 KindInde
 
 	UTextBlock* Lbl = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
 	const FString Display = Item && Item->Definition
-		? FString::Printf(TEXT("%s\n%s"), Label, *Item->Definition->ItemId.ToString())
+		? FString::Printf(TEXT("%s\n%s"), Label, *QRGridDisplayName(Item->Definition))
 		: FString(Label);
 	Lbl->SetText(FText::FromString(Display));
 	Lbl->SetColorAndOpacity(FSlateColor(FLinearColor::White));
@@ -568,9 +576,10 @@ void UQRInventoryGridWidget::AddItem(UCanvasPanel* Panel, EQRContainerKind Kind,
 	if (Item->Definition)
 	{
 		UTextBlock* Label = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
-		const FString Name = Item->Definition->DisplayName.IsEmpty()
-			? Item->Definition->ItemId.ToString()
-			: Item->Definition->DisplayName.ToString();
+		// UI-12: stacks show their count.
+		const FString Name = (Item->Quantity > 1)
+			? FString::Printf(TEXT("%s x%d"), *QRGridDisplayName(Item->Definition), Item->Quantity)
+			: QRGridDisplayName(Item->Definition);
 		Label->SetText(FText::FromString(Name));
 		Label->SetColorAndOpacity(FSlateColor(FLinearColor::White));
 		{
@@ -808,7 +817,7 @@ void UQRInventoryGridWidget::OpenContextMenu(UQRItemInstance* Item, FVector2D Sc
 	// Header: item id, dim.
 	{
 		UTextBlock* Header = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
-		Header->SetText(FText::FromString(Item->Definition ? Item->Definition->ItemId.ToString() : TEXT("?")));
+		Header->SetText(FText::FromString(QRGridDisplayName(Item->Definition)));
 		Header->SetColorAndOpacity(FSlateColor(FLinearColor(0.7f, 0.7f, 0.7f, 1.0f)));
 		FSlateFontInfo Font = Header->GetFont();
 		Font.Size = 11;
@@ -1021,8 +1030,9 @@ void UQRInventoryGridWidget::ShowInspectPopup(UQRItemInstance* Item)
 	};
 
 	Field(TEXT("Id"),       Def->ItemId.ToString());
-	Field(TEXT("Name"),     Def->DisplayName.ToString());
-	Field(TEXT("Category"), FString::FromInt((int32)Def->Category));
+	Field(TEXT("Name"),     QRGridDisplayName(Def));
+	Field(TEXT("Category"), StaticEnum<EQRItemCategory>()->GetDisplayNameTextByValue(
+		static_cast<int64>(Def->Category)).ToString());
 	Field(TEXT("Mass"),     FString::Printf(TEXT("%.2f kg"), Def->MassKg));
 	Field(TEXT("Volume"),   FString::Printf(TEXT("%.2f L"),  Def->VolumeLiters));
 	Field(TEXT("Stack"),    FString::FromInt(Def->MaxStackSize));

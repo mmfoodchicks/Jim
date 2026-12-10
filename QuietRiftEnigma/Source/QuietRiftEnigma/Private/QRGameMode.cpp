@@ -961,13 +961,14 @@ bool AQRGameMode::IsMissionComplete(FName MissionId) const
 	return CompletedMissionIds.Contains(MissionId);
 }
 
-void AQRGameMode::QuickSave()
+bool AQRGameMode::QuickSave()
 {
-	if (!SaveSystem) return;
+	if (!SaveSystem) return false;
 	FQRGameSaveData Data;
-	if (!BuildSaveData(Data)) return;
+	if (!BuildSaveData(Data)) return false;
 	SaveSystem->SaveGame(Data, AutosaveSlotName, 0);
 	UE_LOG(LogTemp, Log, TEXT("[QR] QuickSave -> '%s' (Day %d)"), *AutosaveSlotName, DayNumber);
+	return true;
 }
 
 void AQRGameMode::QuickSaveBlocking()

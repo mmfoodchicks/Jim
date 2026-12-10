@@ -79,7 +79,7 @@ TSharedRef<SWidget> UQRMainMenuWidget::RebuildWidget()
 			SubSlot->SetPadding(FMargin(0, 0, 0, 60));
 		}
 
-		NewGameButton  = MakeMenuButton(Column, TEXT("New Game"));
+		NewGameButton  = MakeMenuButton(Column, TEXT("New Game"), &NewGameLabel);
 		ContinueButton = MakeMenuButton(Column, TEXT("Continue"));
 		SettingsButton = MakeMenuButton(Column, TEXT("Settings"));
 		QuitButton     = MakeMenuButton(Column, TEXT("Quit"));
@@ -101,7 +101,7 @@ TSharedRef<SWidget> UQRMainMenuWidget::RebuildWidget()
 	return Super::RebuildWidget();
 }
 
-UButton* UQRMainMenuWidget::MakeMenuButton(UVerticalBox* Parent, const FString& Label)
+UButton* UQRMainMenuWidget::MakeMenuButton(UVerticalBox* Parent, const FString& Label, UTextBlock** OutLabel)
 {
 	if (!Parent || !WidgetTree) return nullptr;
 
@@ -117,6 +117,7 @@ UButton* UQRMainMenuWidget::MakeMenuButton(UVerticalBox* Parent, const FString& 
 		TB->SetFont(Font);
 	}
 	Btn->AddChild(TB);
+	if (OutLabel) *OutLabel = TB;
 
 	UVerticalBoxSlot* BtnSlot = Parent->AddChildToVerticalBox(Btn);
 	if (BtnSlot)
@@ -127,8 +128,49 @@ UButton* UQRMainMenuWidget::MakeMenuButton(UVerticalBox* Parent, const FString& 
 	return Btn;
 }
 
+bool UQRMainMenuWidget::ConfirmOverwrite(UButton* Button, UTextBlock* Label)
+{
+	// Nothing to lose: go straight ahead.
+	if (!UGameplayStatics::DoesSaveGameExist(AutosaveSlotName, 0)) return true;
+
+	const double Now = FPlatformTime::Seconds();
+	if (ArmedButton.Get() == Button && Now - ArmedAtSeconds <= ConfirmWindowSeconds)
+	{
+		Disarm();
+		return true;
+	}
+
+	// First click (or the window ran out): arm this button.
+	Disarm();
+	ArmedButton    = Button;
+	ArmedLabel     = Label;
+	ArmedAtSeconds = Now;
+	if (Label)
+	{
+		ArmedOriginalText = Label->GetText();
+		Label->SetText(FText::FromString(TEXT("Overwrite save? Click again")));
+	}
+	return false;
+}
+
+void UQRMainMenuWidget::Disarm()
+{
+	if (UTextBlock* L = ArmedLabel.Get())
+	{
+		L->SetText(ArmedOriginalText);
+	}
+	ArmedButton.Reset();
+	ArmedLabel.Reset();
+	ArmedAtSeconds = 0.0;
+}
+
 void UQRMainMenuWidget::HandleNewGame()
 {
+	if (!ConfirmOverwrite(NewGameButton, NewGameLabel))
+	{
+		QRUISound::PlayDeny(this);
+		return;
+	}
 	QRUISound::PlayConfirm(this);
 	// Wipe any previous quick-save so the gameplay map starts fresh.
 	UGameplayStatics::DeleteGameInSlot(AutosaveSlotName, 0);
@@ -137,12 +179,14 @@ void UQRMainMenuWidget::HandleNewGame()
 
 void UQRMainMenuWidget::HandleContinue()
 {
+	Disarm();
 	QRUISound::PlayConfirm(this);
 	UGameplayStatics::OpenLevel(this, GameplayLevelName);
 }
 
 void UQRMainMenuWidget::HandleSettings()
 {
+	Disarm();
 	QRUISound::PlayClick(this);
 	APlayerController* PC = GetOwningPlayer();
 	if (!PC) return;
@@ -154,6 +198,7 @@ void UQRMainMenuWidget::HandleSettings()
 
 void UQRMainMenuWidget::HandleQuit()
 {
+	Disarm();
 	QRUISound::PlayDeny(this);
 	if (APlayerController* PC = GetOwningPlayer())
 	{

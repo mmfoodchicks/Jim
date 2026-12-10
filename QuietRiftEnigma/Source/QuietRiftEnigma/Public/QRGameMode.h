@@ -214,8 +214,11 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Missions")
 	bool IsMissionComplete(FName MissionId) const;
 
+	// Starts an async save. False when the save was refused up front (no
+	// save system, load still in flight, player dead). True only means
+	// "queued": the result arrives on SaveSystem->OnSaveComplete (UI-10).
 	UFUNCTION(BlueprintCallable, Category = "Save")
-	void QuickSave();
+	bool QuickSave();
 
 	// Synchronous save for shutdown paths (Quit to Desktop, EndPlay,
 	// Logout). The async QuickSave can still be writing on a worker when

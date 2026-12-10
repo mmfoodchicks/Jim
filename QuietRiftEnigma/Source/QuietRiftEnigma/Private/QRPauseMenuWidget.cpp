@@ -1,5 +1,6 @@
 #include "QRPauseMenuWidget.h"
 #include "QRGameMode.h"
+#include "QRSaveGameSystem.h"
 #include "QRUISound.h"
 #include "QRUIInput.h"
 #include "Blueprint/WidgetTree.h"
@@ -73,8 +74,59 @@ TSharedRef<SWidget> UQRPauseMenuWidget::RebuildWidget()
 		if (SettingsButton)      SettingsButton->OnClicked.AddDynamic(this, &UQRPauseMenuWidget::HandleSettings);
 		if (QuitToMenuButton)    QuitToMenuButton->OnClicked.AddDynamic(this, &UQRPauseMenuWidget::HandleQuitToMenu);
 		if (QuitToDesktopButton) QuitToDesktopButton->OnClicked.AddDynamic(this, &UQRPauseMenuWidget::HandleQuitToDesktop);
+
+		SaveStatusText = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
+		SaveStatusText->SetJustification(ETextJustify::Center);
+		SaveStatusText->SetText(FText::GetEmpty());
+		{
+			FSlateFontInfo Font = SaveStatusText->GetFont();
+			Font.Size = 14;
+			SaveStatusText->SetFont(Font);
+		}
+		if (UVerticalBoxSlot* StatusSlot = Column->AddChildToVerticalBox(SaveStatusText))
+		{
+			StatusSlot->SetHorizontalAlignment(HAlign_Center);
+			StatusSlot->SetPadding(FMargin(0, 12, 0, 0));
+		}
 	}
 	return Super::RebuildWidget();
+}
+
+void UQRPauseMenuWidget::NativeDestruct()
+{
+	UnbindSaveComplete();
+	Super::NativeDestruct();
+}
+
+void UQRPauseMenuWidget::SetSaveStatus(const FString& Text, const FLinearColor& Color)
+{
+	if (!SaveStatusText) return;
+	SaveStatusText->SetText(FText::FromString(Text));
+	SaveStatusText->SetColorAndOpacity(FSlateColor(Color));
+}
+
+void UQRPauseMenuWidget::UnbindSaveComplete()
+{
+	AQRGameMode* GM = GetWorld() ? GetWorld()->GetAuthGameMode<AQRGameMode>() : nullptr;
+	if (GM && GM->SaveSystem)
+	{
+		GM->SaveSystem->OnSaveComplete.RemoveDynamic(this, &UQRPauseMenuWidget::HandleSaveComplete);
+	}
+}
+
+void UQRPauseMenuWidget::HandleSaveComplete(bool bSuccess)
+{
+	UnbindSaveComplete();
+	if (bSuccess)
+	{
+		SetSaveStatus(TEXT("Saved"), FLinearColor(0.55f, 0.90f, 0.55f, 1.0f));
+		QRUISound::PlayConfirm(this);
+	}
+	else
+	{
+		SetSaveStatus(TEXT("Save failed"), FLinearColor(0.95f, 0.45f, 0.40f, 1.0f));
+		QRUISound::PlayDeny(this);
+	}
 }
 
 UButton* UQRPauseMenuWidget::MakeMenuButton(UVerticalBox* Parent, const FString& Label)
@@ -116,10 +168,23 @@ void UQRPauseMenuWidget::HandleResume()
 
 void UQRPauseMenuWidget::HandleSave()
 {
-	QRUISound::PlayConfirm(this);
-	if (AQRGameMode* GM = GetWorld() ? GetWorld()->GetAuthGameMode<AQRGameMode>() : nullptr)
+	QRUISound::PlayClick(this);
+	AQRGameMode* GM = GetWorld() ? GetWorld()->GetAuthGameMode<AQRGameMode>() : nullptr;
+	if (!GM || !GM->SaveSystem)
 	{
-		GM->QuickSave();
+		SetSaveStatus(TEXT("Can't save here"), FLinearColor(0.95f, 0.45f, 0.40f, 1.0f));
+		QRUISound::PlayDeny(this);
+		return;
+	}
+
+	// Bind before saving: a refused write broadcasts synchronously.
+	SetSaveStatus(TEXT("Saving..."), FLinearColor(0.85f, 0.85f, 0.85f, 1.0f));
+	GM->SaveSystem->OnSaveComplete.AddUniqueDynamic(this, &UQRPauseMenuWidget::HandleSaveComplete);
+	if (!GM->QuickSave())
+	{
+		UnbindSaveComplete();
+		SetSaveStatus(TEXT("Can't save right now"), FLinearColor(0.95f, 0.45f, 0.40f, 1.0f));
+		QRUISound::PlayDeny(this);
 	}
 }
 

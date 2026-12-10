@@ -6,6 +6,7 @@
 
 class UButton;
 class UVerticalBox;
+class UTextBlock;
 
 /**
  * Main menu shown by AQRMainMenuGameMode on L_MainMenu. Programmatic
@@ -52,5 +53,22 @@ private:
 	UFUNCTION() void HandleSettings();
 	UFUNCTION() void HandleQuit();
 
-	UButton* MakeMenuButton(UVerticalBox* Parent, const FString& Label);
+	UButton* MakeMenuButton(UVerticalBox* Parent, const FString& Label, UTextBlock** OutLabel = nullptr);
+
+	// UI-9: New Game used to delete the save on the first click. Now, when
+	// a save exists, the first click arms that button ("Overwrite save?
+	// Click again") and a second click within ConfirmWindowSeconds goes
+	// ahead. Armed per button (pointer + timestamp) so a second New-style
+	// button can share it. Any other button disarms.
+	bool ConfirmOverwrite(UButton* Button, UTextBlock* Label);
+	void Disarm();
+
+	UPROPERTY()
+	TObjectPtr<UTextBlock> NewGameLabel = nullptr;
+
+	TWeakObjectPtr<UButton>    ArmedButton;
+	TWeakObjectPtr<UTextBlock> ArmedLabel;
+	FText  ArmedOriginalText;
+	double ArmedAtSeconds = 0.0;
+	static constexpr double ConfirmWindowSeconds = 4.0;
 };
