@@ -177,8 +177,8 @@ def _ceramic(key, body, dark, rough=0.8, speck=0.05, glaze=None, top_only=True, 
     z = _xyz(nt, tc).outputs["Z"]
     if soot:
         sn = RM._noise(nt, tc, 9.0, 4.0, 0.6)
-        sm = RM._math(nt, 'MULTIPLY', RM._mr(nt, z, soot[1], soot[0], 0.0, 1.0, smooth=True),
-                      RM._madd(nt, sn.outputs["Fac"], 0.8, 0.6))
+        sm = RM._math(nt, 'MULTIPLY', RM._mr(nt, z, soot[0], soot[1], 1.0, 0.0),
+                      RM._madd(nt, sn.outputs["Fac"], 1.4, 0.75))
         sm = RM._math(nt, 'MINIMUM', sm, 1.0)
         col = RM._mix_rgb(nt, sm, col, lin((0.05, 0.045, 0.04)))
         r = RM._mix_f(nt, sm, r, 0.9)
@@ -224,18 +224,64 @@ def _charcoal():
     m, nt, b, tc = RM._new("Charcoal")
     fib = RM._noise(nt, tc, 240.0, 3.0, 0.6)
     nt.links.new(RM._stretch(nt, tc, 'X', 0.04), fib.inputs["Vector"])
-    ck = RM._voronoi(nt, RM._stretch(nt, tc, 'X', 0.55), 0.011, 'DISTANCE_TO_EDGE')
-    crack = RM._mr(nt, ck.outputs["Distance"], 0.0, 0.05, 1.0, 0.0, smooth=True)
+    ck = RM._voronoi(nt, RM._stretch(nt, tc, 'X', 0.3), 0.016, 'DISTANCE_TO_EDGE')
+    crack = RM._math(nt, 'MULTIPLY', RM._mr(nt, ck.outputs["Distance"], 0.0, 0.03, 1.0, 0.0, smooth=True), 0.7)
     n = RM._noise(nt, tc, 8.0, 4.0, 0.5)
     col = RM._ramp(nt, n.outputs["Fac"], [(0.3, lin((0.07, 0.07, 0.075))), (0.7, lin((0.15, 0.15, 0.16)))])
     col = RM._scale_col(nt, col, RM._madd(nt, fib.outputs["Fac"], 0.6, 0.7))
     col = RM._mix_rgb(nt, crack, col, lin((0.015, 0.015, 0.015)))
     nt.links.new(col, b.inputs["Base Color"])
-    RM._set_rough(nt, b, RM._mix_f(nt, crack, RM._madd(nt, fib.outputs["Fac"], 0.25, 0.42), 0.95))
-    b.inputs["Metallic"].default_value = 0.25
+    RM._set_rough(nt, b, RM._mix_f(nt, crack, RM._madd(nt, fib.outputs["Fac"], 0.2, 0.55), 0.95))
+    b.inputs["Metallic"].default_value = 0.15
     RM._chain_normal(nt, b, RM._math(nt, 'SUBTRACT', 1.0, crack), 0.6, distance=0.0012)
     RM._chain_normal(nt, b, fib.outputs["Fac"], 0.2, distance=0.0005)
     RM.sparkle(m, cell_m=0.0015, density=0.08, gloss=0.5, strength=0.2)
+    return m
+
+
+def _knapped(key, tint, band, edge, cortex=0.0, platform=(-0.03, 0.0, 0.0)):
+    """Knapped chert / flint at hand scale (RM.chert's banding and ripple
+    are sized for tools and blocks): waxy (S2) microcrystalline quartz,
+    centimetre mottle, millimetre colour banding, conchoidal ripple rings
+    centred on the point of percussion (`platform`, object space), thin
+    edges going honey; cortex 0-1 = chalky nodule rind."""
+    m, nt, b, tc = RM._new("Knapped_" + key)
+    n = RM._noise(nt, tc, 70.0, 5.0, 0.6)
+    col = RM._ramp(nt, n.outputs["Fac"], [(0.3, tuple(c * 0.8 for c in lin(tint))),
+                                         (0.72, tuple(min(1.0, c * 1.15) for c in lin(tint)))])
+    wb = nt.nodes.new("ShaderNodeTexWave")
+    wb.wave_type = 'BANDS'
+    wb.bands_direction = 'DIAGONAL'
+    wb.inputs["Scale"].default_value = 60.0
+    wb.inputs["Distortion"].default_value = 8.0
+    wb.inputs["Detail"].default_value = 3.0
+    nt.links.new(tc.outputs["Object"], wb.inputs["Vector"])
+    col = RM._mix_rgb(nt, RM._math(nt, 'MULTIPLY', RM._mr(nt, wb.outputs["Fac"], 0.55, 0.9), 0.6), col, lin(band))
+    rp = nt.nodes.new("ShaderNodeTexWave")
+    rp.wave_type = 'RINGS'
+    rp.rings_direction = 'SPHERICAL'
+    rp.inputs["Scale"].default_value = 150.0
+    rp.inputs["Distortion"].default_value = 3.0
+    rp.inputs["Detail"].default_value = 1.0
+    nt.links.new(RM._map(nt, tc, loc=tuple(-c for c in platform)), rp.inputs["Vector"])
+    r = RM._madd(nt, n.outputs["Fac"], 0.12, 0.3)
+    if cortex:
+        cn = RM._noise(nt, tc, 45.0, 5.0, 0.6)
+        cm = RM._math(nt, 'MINIMUM', RM._math(nt, 'MULTIPLY', RM._mr(nt, cn.outputs["Fac"], 0.56, 0.62, smooth=True),
+                                              cortex * 2.0), 1.0)
+        col = RM._mix_rgb(nt, cm, col, RM._ramp(nt, cn.outputs["Fac"], [(0.5, lin((0.62, 0.58, 0.5))),
+                                                                         (0.8, lin((0.76, 0.72, 0.64)))]))
+        r = RM._mix_f(nt, cm, r, 0.9)
+        RM._coat_mask(nt, b, RM._mix_f(nt, cm, 0.6, 0.0), 0.12)
+        RM._chain_normal(nt, b, RM._math(nt, 'MULTIPLY', cm, RM._noise(nt, tc, 600.0, 3.0, 0.6).outputs["Fac"]),
+                         0.4, distance=0.0005)
+    else:
+        RM.glaze(m, RM.S2, ior=1.54)
+    nt.links.new(col, b.inputs["Base Color"])
+    RM._set_rough(nt, b, r)
+    RM._chain_normal(nt, b, rp.outputs["Fac"], 0.07, distance=0.0006)
+    b.inputs["IOR"].default_value = 1.54
+    RM.edge_tint(m, edge, amount=0.35, radius=0.0007)
     return m
 
 
@@ -331,19 +377,22 @@ KINDS = {
     "basalt_brick": lambda: RM.basalt("Brick", polish=0.5, vesicles=0.015),
     "basalt_gravel": lambda: RM.basalt("Gravel", vesicles=0.03, weather=0.08),
     "basalt_matrix": lambda: RM.basalt("Amygdaloid", vesicles=0.1, weather=0.25),
-    "vein_calcite": lambda: RM.glaze(_proc("VeinCalcite", [(0.3, (0.74, 0.72, 0.64)), (0.7, (0.88, 0.86, 0.8))],
-                                           scale=60.0, rough=0.35, bump=0.25), RM.S2),
+    "vein_calcite": lambda: RM.glaze(_proc("VeinCalcite", [(0.25, (0.5, 0.5, 0.45)), (0.5, (0.66, 0.64, 0.57)),
+                                                           (0.8, (0.76, 0.74, 0.67))], scale=45.0, rough=0.4,
+                                           bump=0.3, spots=((0.36, 0.5, 0.36), 0.7, 25.0)), (0.4, 0.2)),
     "darkglass": lambda: RM.tachylite(),
     "darkglass_edge": lambda: RM.tachylite("Edge", knapped=True),
     "blackglass": lambda: RM.blackglass(),
-    "chert": lambda: RM.chert(),
-    "flint": lambda: RM.flint("StrikeChip", cortex=0.3),
+    "chert": lambda: _knapped("Chert", (0.4, 0.35, 0.29), (0.29, 0.25, 0.21), (0.55, 0.45, 0.31),
+                              platform=(-0.026, 0.0, 0.0)),
+    "flint": lambda: _knapped("Flint", (0.17, 0.165, 0.165), (0.11, 0.105, 0.105), (0.32, 0.28, 0.23), cortex=0.28,
+                              platform=(-0.016, 0.0, 0.0)),
     "marcasite_fresh": lambda: RM.marcasite("Fresh", tarnish=0.05),
     "marcasite_crust": lambda: RM.marcasite("Crust", tarnish=0.95),
     "elbaite": lambda: RM.elbaite("Crystal", axis='X'),
     "elbaite_nodule": lambda: _frosted(RM.elbaite("Nodule", tint=(0.58, 0.7, 0.75), axis='X')),
     "copper_vein": lambda: RM.native_copper("Vein", tarnish=0.7, verdigris=0.22),
-    "copper_ingot": lambda: RM.native_copper("Ingot", tarnish=0.35, verdigris=0.0),
+    "copper_ingot": lambda: RM.native_copper("Ingot", tarnish=0.05, verdigris=0.0),
     "magnet_ingot": lambda: RM.bloom_iron("Ingot", axis='X', polish=0.3),
     "magnetite_sand": lambda: _granular("Magnetite", 0.0007, [(0.0, (0.07, 0.07, 0.075)), (0.6, (0.15, 0.15, 0.16)),
                                                               (1.0, (0.24, 0.24, 0.25))],
@@ -1120,11 +1169,14 @@ def gravel():
                 r = math.hypot(x, y)
                 if r > R or r < Rn - 0.012:
                     continue
-                s = rnd.uniform(0.012, 0.03)
+                s = rnd.uniform(0.016, 0.032)
                 g = hull("g", _ell_pts(9, (s, s * rnd.uniform(0.6, 0.9), s * rnd.uniform(0.45, 0.75)), rnd, 0.25))
                 g.rotation_euler = (rnd.uniform(-0.5, 0.5), rnd.uniform(-0.5, 0.5), rnd.random() * TAU)
                 g.location = (x, y, z + s * 0.3)
                 parts.append(part(g, "basalt_gravel", flat=True))
+    core = lathe_m("core", [(0.0, 0.0), (0.0, R0 * 0.9), (H * 0.8, 0.0)], 0, 24, 'Z')
+    roughen(core, 0.003, 60, seed=2, sub=2)
+    parts.append(part(core, "basalt_gravel", flat=True))
     return item("SM_MAT_GRAVEL_SHARP", parts)
 
 
@@ -1461,7 +1513,7 @@ def sunwire_vein():
                     grow(pts[i], ang + s * math.radians(60), length * rnd.uniform(0.3, 0.45), r * 0.6, depth - 1)
 
     for p0, ang in (((-0.03, -0.012), 0.35), ((0.0, 0.016), -0.5), ((0.012, -0.022), 1.3)):
-        grow(Vector((p0[0], p0[1], zc)), ang, 0.045, 0.0011, 2)
+        grow(Vector((p0[0], p0[1], zc)), ang, 0.045, 0.0016, 2)
     for pts, r in segs:
         path = [(q.x, q.y, zc + r * 0.35) for q in pts]
         parts.append(part(P.tube_path("dendrite", path, r, 6, [r * (1 - 0.35 * i / len(path)) for i in range(len(path))]),
@@ -1557,8 +1609,8 @@ def flux_pebble():
     o = bpy.context.active_object
     o.scale = (0.029, 0.022, 0.016)
     roughen(o, 0.0028, 30, seed=3, sub=0)
-    roughen(o, 0.0012, 140, seed=4, sub=0, octaves=2)
-    roughen(o, 0.0005, 420, seed=5, sub=0, octaves=1)
+    roughen(o, 0.0018, 120, seed=4, sub=0, octaves=2)
+    roughen(o, 0.0007, 380, seed=5, sub=0, octaves=1)
     return item("SM_MAT_FLUX_PEBBLE", [part(o, "trona", smooth=50)], view=(0.35, -1.0, 0.7))
 
 
@@ -1815,7 +1867,7 @@ def ceramic_crucible():
     parts = [part(o, "pipe", smooth=50), part(slag, "impact_glass", smooth=60)]
     C = _centre(parts)
     body = _ceramic("Crucible", body=(0.78, 0.76, 0.72), dark=(0.62, 0.6, 0.56), rough=0.86, speck=0.06,
-                    soot=(0.0 - C.z, 0.085 - C.z))
+                    soot=(0.0 - C.z, 0.1 - C.z))
     _mat_slot(parts[0], 0, body)
     return item("SM_MAT_CERAMIC_CRUCIBLE", parts, view=(0.3, -0.8, 1.0))
 
@@ -2124,8 +2176,8 @@ def binding_rope():
         pts.append((last.x + 0.03 * j, last.y - 0.012 * j, max(d * 0.5, last.z - 0.012 * j)))
     parts = [part(P.tube_path("coil", pts, d / 2, 10), "rope", smooth=60)]
     for off in (-0.012, -0.006, 0.0, 0.006, 0.012):
-        t = P.torus("wrap", (-R, off, 0.0115), 0.0205, d * 0.42, 'Y', 32, 8)
-        t.scale = (0.85, 1.0, 0.8)
+        t = P.torus("wrap", (-R, off, 0.0112), 0.0205, d * 0.4, 'Y', 32, 8)
+        t.scale = (1.05, 1.0, 0.62)
         parts.append(part(t, "rope", smooth=60))
     return item("SM_MAT_BINDING_ROPE", parts, view=(0.3, -0.9, 0.9))
 
@@ -2249,8 +2301,8 @@ def polymer_flakes():
              "plastic_black", "plastic_red", "plastic_green", "plastic_black"]
     parts = []
     flakes = []
-    for i in range(60):
-        r = 0.065 * math.sqrt(rnd.random())
+    for i in range(90):
+        r = 0.055 * math.sqrt(rnd.random())
         flakes.append((r, rnd.random() * TAU))
     flakes.sort(key=lambda f: -f[0])
     for r, a in flakes:
@@ -2263,7 +2315,7 @@ def polymer_flakes():
             out.append((math.cos(aa) * rr, math.sin(aa) * rr))
         f = P.profile_slab("flake", out, lambda x, z: 0.0012, cuts=0)
         P.rotate(f, 'X', 90)
-        top = 0.03 * max(0.0, 1.0 - (r / 0.07) ** 1.5)
+        top = 0.032 * max(0.0, 1.0 - (r / 0.06) ** 1.5)
         f.rotation_euler = (rnd.uniform(-0.35, 0.35), rnd.uniform(-0.35, 0.35), rnd.uniform(0, TAU))
         f.location = (math.cos(a) * r, math.sin(a) * r, top * rnd.uniform(0.7, 1.0))
         parts.append(part(f, rnd.choice(kinds), flat=True))
@@ -2362,10 +2414,10 @@ def voidfilament():
             pts.append((x, math.cos(t) * r0, math.sin(t) * r0))
     last = Vector(pts[-1])
     a0 = math.atan2(last.z, last.y)
-    for j in range(1, 16):                    # the free end lifts off the winding and trails away
-        a = a0 + 0.1 * min(j, 5)
-        rr = 0.0114 + 0.003 * j
-        pts.append((last.x + 0.0004 * j, math.cos(a) * rr, math.sin(a) * rr - 0.0016 * max(0, j - 5)))
+    for j in range(1, 13):                    # the free end comes off the top and hangs down the side
+        a = a0 + 0.22 * min(j, 4)
+        rr = 0.0114 + 0.0012 * min(j, 4) + 0.0015 * max(0, j - 4)
+        pts.append((last.x + 0.0006 * j, math.cos(a) * rr, math.sin(a) * rr - 0.0045 * max(0, j - 4)))
     parts.append(part(P.tube_path("strand", pts, rw, 6), "voidfilament", smooth=60))
     return item("SM_MAT_VOIDFILAMENT_STRAND", parts, view=(0.35, -1.0, 0.5))
 

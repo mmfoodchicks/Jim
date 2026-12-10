@@ -462,35 +462,41 @@ def _sinter_mat(K, key, tint=(0.8, 0.77, 0.68)):
 
 
 def _mud_stain(K, m, rgb, z0, z1, scale):
-    """Dried-mud staining low on a body (rest-pose object Z: the bake is
-    made in rest pose): fully mud at z0, clean by z1, the line broken by
-    noise, plus splash patches higher up. Mud is matte, so it also kills
-    the clear coat and roughens the surface where it lies."""
+    """Dried-mud cake low on a body (rest-pose object Z: the bake is made
+    in rest pose). Mud dries in crisp-edged sheets, so the mask is a
+    narrow threshold on (height + noise): mud up to about the middle of
+    z0..z1 with a ragged edge, plus splash patches higher up. Mud is
+    matte, so it also kills the clear coat and roughens the surface."""
     R = K.R
     nt = m.node_tree
     b = R._principled(m)
     tc = nt.nodes.new("ShaderNodeTexCoord")
     sep = nt.nodes.new("ShaderNodeSeparateXYZ")
     nt.links.new(tc.outputs["Object"], sep.inputs["Vector"])
-    n = R._noise(nt, tc, scale, 5.0, 0.6)
-    zj = R._math(nt, 'ADD', sep.outputs["Z"], R._math(nt, 'MULTIPLY', R._math(nt, 'SUBTRACT', n.outputs["Fac"], 0.5),
-                                                     (z1 - z0) * 0.9))
-    mr = R._node(nt, "ShaderNodeMapRange")
-    mr.inputs["From Min"].default_value = z0
-    mr.inputs["From Max"].default_value = z1
-    mr.inputs["To Min"].default_value = 1.0
-    mr.inputs["To Max"].default_value = 0.0
-    nt.links.new(zj, mr.inputs["Value"])
-    low = R._math(nt, 'POWER', mr.outputs["Result"], 1.4)
-    n2 = R._noise(nt, tc, scale * 2.6, 4.0, 0.55)
+    n = R._noise(nt, tc, scale, 6.0, 0.62)
+    h = R._node(nt, "ShaderNodeMapRange")                  # 1 at z0 .. 0 at z1
+    h.inputs["From Min"].default_value = z0
+    h.inputs["From Max"].default_value = z1
+    h.inputs["To Min"].default_value = 1.0
+    h.inputs["To Max"].default_value = 0.0
+    nt.links.new(sep.outputs["Z"], h.inputs["Value"])
+    v = R._math(nt, 'ADD', h.outputs["Result"], R._math(nt, 'MULTIPLY', R._math(nt, 'SUBTRACT', n.outputs["Fac"], 0.5),
+                                                        1.3))
+    edge = R._node(nt, "ShaderNodeMapRange")
+    edge.inputs["From Min"].default_value = 0.46
+    edge.inputs["From Max"].default_value = 0.54
+    nt.links.new(v, edge.inputs["Value"])
+    n2 = R._noise(nt, tc, scale * 2.6, 5.0, 0.6)
     sm = R._node(nt, "ShaderNodeMapRange")
-    sm.inputs["From Min"].default_value = 0.6
-    sm.inputs["From Max"].default_value = 0.68
+    sm.inputs["From Min"].default_value = 0.63
+    sm.inputs["From Max"].default_value = 0.67
     nt.links.new(n2.outputs["Fac"], sm.inputs["Value"])
-    fac = R._math(nt, 'MULTIPLY', R._math(nt, 'MAXIMUM', low, R._math(nt, 'MULTIPLY', sm.outputs["Result"], 0.85)),
-                  0.92)
-    nt.links.new(R._mix_rgb(nt, fac, R._color_socket(nt, b), _lin(rgb)), b.inputs["Base Color"])
-    nt.links.new(R._mix_f(nt, fac, R._rough_socket(nt, b), 0.92), b.inputs["Roughness"])
+    fac = R._math(nt, 'MULTIPLY', R._math(nt, 'MAXIMUM', edge.outputs["Result"], sm.outputs["Result"]), 0.95)
+    # the mud itself: mottled, darker where thick
+    n3 = R._noise(nt, tc, scale * 14.0, 6.0, 0.6)
+    mudc = R._ramp(nt, n3.outputs["Fac"], [(0.35, tuple(c * 0.75 for c in _lin(rgb))), (0.65, _lin(rgb))])
+    nt.links.new(R._mix_rgb(nt, fac, R._color_socket(nt, b), mudc), b.inputs["Base Color"])
+    nt.links.new(R._mix_f(nt, fac, R._rough_socket(nt, b), 0.93), b.inputs["Roughness"])
     cw = b.inputs["Coat Weight"]
     src = cw.links[0].from_socket if cw.is_linked else cw.default_value
     nt.links.new(R._mix_f(nt, fac, src, 0.0), cw)

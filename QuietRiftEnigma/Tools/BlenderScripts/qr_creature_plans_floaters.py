@@ -202,6 +202,21 @@ def _soft_fn(B, obj, fn):
     return obj
 
 
+def _carrier(B, name, body_bone="pelvis", eps=1e-4):
+    """A still child of the body bone that carries its animated accessory
+    bones (fins, palps, sacs). The core skin solve blends a body bone's
+    distal vertices up to 50/50 with its nearest child bone; with the
+    accessories parented here, that child is this bone (same capsule,
+    radius a hair smaller: never primary, always the nearest child), so
+    the body no longer swings with a palp or a fin. Never keyed. Add it
+    before the accessories."""
+    for b in B.bones:
+        if b[0] == body_bone:
+            B.bone(name, b[1], b[2], body_bone, b[4] - eps, b[5] - eps)
+            return name
+    raise KeyError(body_bone)
+
+
 # ─── animation helper ───────────────────────────────────────────────
 
 class Anim:
@@ -717,6 +732,7 @@ def anim_bone_lantern(arm, info, p, K):
     # the tendril roots (pelvis-weighted) hang ~6 cm under the gondola:
     # the body comes to rest propped on them, not through the ground
     drop = info["z_bottom"] - 0.07
+    bag_sink = (info["zb"] - drop) - 0.02        # bag base from the gondola top to ~2 cm
     for fr in (1, 4, 8, 12, 16, 20, 24, 28, 32, 36, 41):
         u = (fr - 1) / 40
         s = _ease(u * 1.25)
@@ -724,8 +740,11 @@ def anim_bone_lantern(arm, info, p, K):
         shake = 0.06 * math.sin(fr * 1.9) * (1 - _ease((fr - 1) / 14))
         Qp = _qa(X, 0.08 * sag + shake) @ _qa(Y, 0.06 * sag)
         A.key("pelvis", fr, q=Qp, dw=(0.04 * s, 0.02 * s, -drop * s))
-        A.key("bladder", fr, q=_qa(Y, 0.12 * sag) @ _qa(X, -0.06 * sag))
-        A.scale("bladder", fr, 1.0 + 0.2 * sag, 1.0 - 0.74 * sag)
+        # vented: the empty wall spreads out thin (a 0.68 m bag lies ~0.9 m
+        # across) and settles over the body onto the ground, a flat sheet
+        # with the gondola as the hump under it
+        A.key("bladder", fr, q=_qa(Y, 0.07 * sag) @ _qa(X, -0.05 * sag), dw=(0.0, 0.0, -bag_sink * sag))
+        A.scale("bladder", fr, 1.0 + 0.3 * sag, 1.0 - 0.78 * sag)
         for k, chn in enumerate(ch):
             a = TAU * k / len(ch) + 0.3
             out = Vector((math.cos(a), math.sin(a), -0.045)).normalized()
@@ -840,20 +859,21 @@ def _splay_keys(A, fr, chains, centre_dirs, Qparent, s, z_slope=-0.045, wob=0.0)
 
 _CC_GLOW = (0.3, 0.6, 1.0)
 # a smaller, slacker bag than the Bone Lantern's: rounder, shorter
-_CC_PROF = [(0.0, 0.16), (0.06, 0.46), (0.18, 0.78), (0.36, 0.96), (0.55, 1.0), (0.72, 0.93), (0.86, 0.74),
+_CC_PROF = [(0.0, 0.11), (0.06, 0.42), (0.18, 0.78), (0.36, 0.96), (0.55, 1.0), (0.72, 0.93), (0.86, 0.74),
             (0.95, 0.44), (1.0, 0.0)]
 
 
 def plan_carrion_choir(sid, p, f, mats, K):
-    """A flock of small H2 bladders (0.32-0.46 m; ~25-55 L, 30-60 g of
-    lift each) over 10 cm bodies. Each body carries a pair of cold blue
-    resonator sacs: inflatable air sacs like a frog's vocal sacs, the
-    animals' layered low calls, lit from inside."""
+    """A flock of small H2 bladders (0.38-0.55 m; ~30-80 L, 35-90 g of
+    lift each) over 8 cm spongy bodies (~0.25 L at Bone Lantern density,
+    ~50 g). Each body carries a pair of cold blue resonator sacs:
+    inflatable air sacs like a frog's vocal sacs, the animals' layered
+    low calls, lit from inside."""
     P = K.P
     n = int(f.get("bladder_flock", 8))
     rnd = random.Random(11)
     zc = 1.55
-    cols = _scatter(n, (0, 0, zc), (1.05, 0.85, 0.3), 0.55, 5)
+    cols = _scatter(n, (0, 0, zc), (1.2, 1.0, 0.32), 0.64, 5)
     B = _body(K, 0.004, max_tris=3600, lump_cap=0.0008)
     B.bone("pelvis", (0, 0, zc - 0.08), (0, 0, zc + 0.08), "root", -0.05)
     blad = _gas_bladder_mat(K, sid, (0.76, 0.72, 0.58), (0.5, 0.43, 0.3), vein_m=0.06, blotch=(0.6, 0.58, 0.38),
@@ -863,26 +883,27 @@ def plan_carrion_choir(sid, p, f, mats, K):
     members = []
     for i, c in enumerate(cols):
         sc = rnd.uniform(0.8, 1.15)
-        r = 0.2 * sc
+        r = 0.24 * sc
+        bs = 0.8 * sc       # body scale: the body stays small under the bag
         hb = 1.75 * r
         yaw = rnd.uniform(0, TAU)
         side = Vector((math.cos(yaw), math.sin(yaw), 0))
-        B.ellipsoid(c + Vector((0, 0, -0.05 * sc)), (0.042 * sc, 0.038 * sc, 0.05 * sc))
-        B.ball(c + Vector((0, 0, -0.004)), 0.03 * sc)
+        B.ellipsoid(c + Vector((0, 0, -0.05 * bs)), (0.042 * bs, 0.038 * bs, 0.05 * bs))
+        B.ball(c + Vector((0, 0, -0.004)), 0.03 * bs)
         for k in range(5):
             a = TAU * k / 5 + yaw
-            B.ball(c + Vector((math.cos(a) * 0.018 * sc, math.sin(a) * 0.018 * sc, -0.097 * sc)), 0.009 * sc)
+            B.ball(c + Vector((math.cos(a) * 0.018 * bs, math.sin(a) * 0.018 * bs, -0.097 * bs)), 0.009 * bs)
         mb = f"m{i}"
-        B.bone(mb, c + Vector((0, 0, -0.105 * sc)), c, "root", 0.06 * sc)
+        B.bone(mb, c + Vector((0, 0, -0.105 * bs)), c, "root", 0.06 * bs)
         B.bone(mb + "_bl", c, c + Vector((0, 0, hb)), mb, 0.0)
-        B.bone(mb + "_sac", c + Vector((0, 0, -0.02 * sc)), c + Vector((0, 0, -0.075 * sc)), mb, -0.03)
-        mouth = K._blob(c + Vector((0, 0, -0.106 * sc)), (0.01 * sc, 0.01 * sc, 0.003 * sc), mats["slit"])
+        B.bone(mb + "_sac", c + Vector((0, 0, -0.02 * bs)), c + Vector((0, 0, -0.075 * bs)), mb, -0.03)
+        mouth = K._blob(c + Vector((0, 0, -0.106 * bs)), (0.01 * bs, 0.01 * bs, 0.003 * bs), mats["slit"])
         B.part(mouth, mb)
         bl = _lumpy_lathe(K, _CC_PROF, c, hb, r, 26, 15, blad, 0.07, i + 1)
         B.part(bl, mb + "_bl")
         for sg in (-1, 1):
-            o = _ell(K, c + side * (sg * 0.05 * sc) + Vector((0, 0, -0.046 * sc)),
-                     (0.036 * sc, 0.03 * sc, 0.034 * sc), sac, seg=12, rings=8, rot=_qa(Z, yaw), name="sac")
+            o = _ell(K, c + side * (sg * 0.05 * bs) + Vector((0, 0, -0.046 * bs)),
+                     (0.036 * bs, 0.03 * bs, 0.034 * bs), sac, seg=12, rings=8, rot=_qa(Z, yaw), name="sac")
             B.part(o, mb + "_sac")
         chains, dirs = [], []
         for a_ in range(3):
@@ -893,9 +914,9 @@ def plan_carrion_choir(sid, p, f, mats, K):
             pts, radii = [], []
             for j in range(9):
                 u = j / 8
-                pts.append(c + d * (0.02 + 0.03 * u) * sc + Vector((-d.y, d.x, 0)) * 0.01 * math.sin(3 * u + ph) +
-                           Vector((0, 0, -0.09 * sc - ln * u)))
-                radii.append((0.0032 * (1 - u) + 0.0009 * u) * sc)
+                pts.append(c + d * (0.02 + 0.03 * u) * bs + Vector((-d.y, d.x, 0)) * 0.01 * math.sin(3 * u + ph) +
+                           Vector((0, 0, -0.09 * bs - ln * u)))
+                radii.append((0.0032 * (1 - u) + 0.0009 * u) * bs)
             tb = _tube(K, pts, radii, tmat, seg=6, name="tendril")
             ch = [f"{mb}_t{a_}_0", f"{mb}_t{a_}_1"]
             B.bone(ch[0], pts[0], pts[4], mb, 0.003)
@@ -903,7 +924,7 @@ def plan_carrion_choir(sid, p, f, mats, K):
             _soft(B, K, tb, [mb] + ch)
             chains.append(ch)
             dirs.append(d)
-        members.append(dict(bone=mb, c=c.copy(), s=sc, hb=hb, chains=chains, dirs=dirs, low=c.z - 0.105 * sc,
+        members.append(dict(bone=mb, c=c.copy(), s=bs, hb=hb, chains=chains, dirs=dirs, low=c.z - 0.105 * bs,
                             ph=rnd.uniform(0, TAU), rate=2 + i % 3, st=rnd.randint(0, 9),
                             tilt=(rnd.uniform(-0.4, 0.4), 0.0), fall=rnd.choice((-1, 1)) * rnd.uniform(1.3, 1.45),
                             slide=(rnd.uniform(-0.08, 0.08), rnd.uniform(-0.08, 0.08))))
@@ -1426,6 +1447,7 @@ def plan_nestweaver(sid, p, f, mats, K):
     B.ellipsoid((0.0, 0, zc - 0.018), (0.15, 0.06, 0.03))     # warm belly keel
     B.tube((-0.22, 0, zc), (-0.34, 0, zc + 0.004), 0.022, 0.012)
     B.bone("pelvis", (-0.2, 0, zc), (0.22, 0, zc), "root", 0.085)
+    trim = _carrier(B, "trim")
     tail_pts = [Vector((-0.2, 0, zc)), Vector((-0.34, 0, zc + 0.004)), Vector((-0.52, 0, zc - 0.01)),
                 Vector((-0.72, 0, zc - 0.03)), Vector((-0.92, 0, zc - 0.06))]
     tails = []
@@ -1450,7 +1472,7 @@ def plan_nestweaver(sid, p, f, mats, K):
                for u in (0.0, 0.2, 0.4, 0.6, 0.8, 1.0)]
         tb = _tube(K, pts, [0.0042, 0.0038, 0.0032, 0.0026, 0.0019, 0.0011], tmat, seg=7, name="palp")
         names = [f"palp{'L' if sg > 0 else 'R'}_{j}" for j in range(2)]
-        B.bone(names[0], pts[0], pts[3], "pelvis", -0.02)
+        B.bone(names[0], pts[0], pts[3], trim, -0.02)
         B.bone(names[1], pts[3], pts[5], names[0], -0.02)
         _soft_fn(B, tb, _chain_w([pts[0], pts[3], pts[5]], names))
         palps.append(names)
@@ -1460,7 +1482,7 @@ def plan_nestweaver(sid, p, f, mats, K):
     sacs = []
     for k, (x, r) in enumerate(((0.08, 0.042), (-0.015, 0.05), (-0.105, 0.038))):
         o = _ell(K, (x, 0, zc + 0.03 + r * 0.55), (r * 1.15, r, r * 0.8), smat, seg=16, rings=10, name="sac")
-        B.bone(f"sac{k}", (x, 0, zc + 0.02), (x, 0, zc + 0.03 + r * 1.3), "pelvis", -0.03)
+        B.bone(f"sac{k}", (x, 0, zc + 0.02), (x, 0, zc + 0.03 + r * 1.3), trim, -0.03)
         B.part(o, f"sac{k}")
         sacs.append(f"sac{k}")
     # four kite fins: cream membrane with pale light-pipe veins, an opal
@@ -1485,7 +1507,7 @@ def plan_nestweaver(sid, p, f, mats, K):
             sdir = Vector((0, sdir.y, sdir.z)).normalized()
             spn = (tip - root).dot(sdir)
             mid = ffn(0.5, 0.0)
-            B.bone(names[0], root, mid, "pelvis", -0.03)
+            B.bone(names[0], root, mid, trim, -0.03)
             B.bone(names[1], mid, ffn(1.0, 0.0), names[0], -0.03)
             wfn = _span_w(root, sdir, spn, ["pelvis"] + names)
             _soft_fn(B, o, wfn)
@@ -1838,7 +1860,7 @@ def anim_suture_wisp(arm, info, p, K):
         for i, ch in enumerate(fronds):
             for j, bn in enumerate(ch):
                 A.key(bn, fr, q=_qa(X, flut * (1 + j) * math.sin(t * 1.0 - 0.9 * j + i * 1.3)) @
-                      _qa(Y, flut * 0.6 * (1 + j) * math.sin(t * 1.3 - 0.7 * j + i)))
+                      _qa(Y, flut * 0.6 * (1 + j) * math.sin(t * 1.5 - 0.7 * j + i)))
         for j, bn in enumerate(tails):
             A.key(bn, fr, q=_qa(Z, 0.05 * (1 + j) * math.sin(t * 0.5 - 0.8 * j)))
 
@@ -1849,7 +1871,9 @@ def anim_suture_wisp(arm, info, p, K):
         Qp, tp = QI, Vector((0, 0, 0.006 * math.sin(2 * t)))
         A.key("pelvis", fr, dw=tp[:])
         legs_ik(fr, Qp, tp, [lg["foot"] for lg in legs])
-        upper(fr, t, 0.03, 0.0, 0.08, look=0.25 * math.sin(t))
+        # upper() runs its slow terms at t/2 and the frond flutter at 1.5 t:
+        # fed 2t, every term closes on the loop (t alone left a seam)
+        upper(fr, 2 * t, 0.03, 0.0, 0.08, look=0.25 * math.sin(t))
     # walk / run (stalk / lunge): lateral-sequence gait, feet planted
     for name, n, stride, duty, lift, lean, sway in (("A_Walk", 48, 0.45, 0.72, 0.1, 0.06, 0.04),
                                                      ("A_Run", 28, 0.85, 0.52, 0.16, 0.22, 0.07)):
