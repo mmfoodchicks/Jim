@@ -1,6 +1,7 @@
 #include "QRCodexWidget.h"
 #include "QRCodexSubsystem.h"
 #include "QRUISound.h"
+#include "QRUIInput.h"
 #include "Blueprint/WidgetTree.h"
 #include "Components/CanvasPanel.h"
 #include "Components/CanvasPanelSlot.h"
@@ -14,6 +15,7 @@
 #include "Components/Button.h"
 #include "GameFramework/PlayerController.h"
 #include "Engine/World.h"
+#include "InputCoreTypes.h"
 
 
 // ─── Category button ──────────────────────────────────────────────
@@ -228,10 +230,22 @@ void UQRCodexWidget::RefreshEntryList()
 void UQRCodexWidget::HandleClose()
 {
 	QRUISound::PlayClick(this);
-	if (APlayerController* PC = GetOwningPlayer())
-	{
-		PC->bShowMouseCursor = false;
-		PC->SetInputMode(FInputModeGameOnly());
-	}
+	APlayerController* PC = GetOwningPlayer();
 	RemoveFromParent();
+	QRUIInput::ReturnToGame(PC);
+}
+
+FReply UQRCodexWidget::NativeOnKeyDown(const FGeometry& InGeometry, const FKeyEvent& InKeyEvent)
+{
+	// UI-13: Esc closes the codex. Held-key repeats are swallowed so one
+	// long press can't close the codex and then open the pause menu.
+	if (InKeyEvent.GetKey() == EKeys::Escape)
+	{
+		if (!InKeyEvent.IsRepeat())
+		{
+			HandleClose();
+		}
+		return FReply::Handled();
+	}
+	return Super::NativeOnKeyDown(InGeometry, InKeyEvent);
 }

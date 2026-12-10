@@ -372,6 +372,18 @@ public:
 	UPROPERTY()
 	TObjectPtr<class UQRCodexWidget> CodexWidget = nullptr;
 
+	// Settings opened via QR_OpenSettings (pause menu or console). Tracked
+	// so QRUIInput::ReturnToGame can hand focus back to it (UI-0).
+	UPROPERTY()
+	TObjectPtr<class UQRSettingsWidget> SettingsWidgetOpen = nullptr;
+
+	// The top-most QR modal still on screen, or null. Order: settings,
+	// pause menu, codex, inventory, build picker, research, crafting,
+	// dialogue, creative browser. Used by QRUIInput::ReturnToGame so
+	// closing one modal re-focuses the one under it instead of dropping
+	// to game input (audit 07-10 UI-0).
+	class UUserWidget* GetTopOpenModal() const;
+
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "UI")
 	TSubclassOf<class UQRScopeOverlayWidget> ScopeOverlayClass;
 

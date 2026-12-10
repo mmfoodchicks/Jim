@@ -1,5 +1,6 @@
 #include "QRSettingsWidget.h"
 #include "QRUISound.h"
+#include "QRUIInput.h"
 #include "Blueprint/WidgetTree.h"
 #include "Components/CanvasPanel.h"
 #include "Components/CanvasPanelSlot.h"
@@ -247,39 +248,10 @@ void UQRSettingsWidget::HandleClose()
 {
 	QRUISound::PlayClick(this);
 
-	// QR_OpenSettings switched the controller to GameAndUI; without undoing
-	// that here, closing Settings opened from gameplay (console command, no
-	// pause menu underneath) left the player stuck in UI input — WASD dead.
-	// If the pause menu is still up, hand focus back to it instead.
-	if (APlayerController* PC = GetOwningPlayer())
-	{
-		UQRPauseMenuWidget* Pause = nullptr;
-		if (AQRCharacter* Char = Cast<AQRCharacter>(PC->GetPawn()))
-		{
-			Pause = (Char->PauseMenu && Char->PauseMenu->IsInViewport())
-				? Char->PauseMenu.Get() : nullptr;
-		}
-		if (Pause)
-		{
-			FInputModeGameAndUI Mode;
-			Mode.SetWidgetToFocus(Pause->TakeWidget());
-			PC->SetInputMode(Mode);
-			PC->bShowMouseCursor = true;
-		}
-		else if (Cast<AQRCharacter>(PC->GetPawn()))
-		{
-			PC->SetInputMode(FInputModeGameOnly());
-			PC->bShowMouseCursor = false;
-		}
-		else
-		{
-			// Opened from the MAIN MENU: there is no gameplay pawn, so
-			// dropping to GameOnly + hidden cursor made every menu button
-			// unclickable — a hard soft-lock. Stay in UI-only input.
-			PC->SetInputMode(FInputModeUIOnly());
-			PC->bShowMouseCursor = true;
-		}
-	}
-
+	// Remove first, then let the shared helper pick the mode: the pause
+	// menu (if still up) gets focus back, gameplay gets GameOnly, and the
+	// main menu (no QR pawn) stays in UI-only input so its buttons work.
+	APlayerController* PC = GetOwningPlayer();
 	RemoveFromParent();
+	QRUIInput::ReturnToGame(PC);
 }

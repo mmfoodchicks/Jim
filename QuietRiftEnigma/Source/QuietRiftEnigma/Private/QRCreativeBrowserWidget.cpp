@@ -3,6 +3,7 @@
 #include "QRItemBrowserHelper.h"
 #include "QRItemDefinition.h"
 #include "QRUISound.h"
+#include "QRUIInput.h"
 #include "Blueprint/WidgetTree.h"
 #include "Components/CanvasPanel.h"
 #include "Components/CanvasPanelSlot.h"
@@ -150,16 +151,12 @@ void UQRCreativeBrowserWidget::ApplyInputMode()
 	if (!PC) return;
 	if (bOpen)
 	{
-		FInputModeGameAndUI Mode;
-		Mode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
-		Mode.SetHideCursorDuringCapture(false);
-		PC->SetInputMode(Mode);
-		PC->bShowMouseCursor = true;
+		QRUIInput::EnterUI(PC, nullptr);
 	}
 	else
 	{
-		PC->SetInputMode(FInputModeGameOnly());
-		PC->bShowMouseCursor = false;
+		// F7-2: closing the browser over another modal keeps that one live.
+		QRUIInput::ReturnToGame(PC);
 	}
 }
 

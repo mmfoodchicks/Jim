@@ -49,6 +49,7 @@
 #include "AudioDevice.h"
 #include "QRGameMode.h"
 #include "QRUISound.h"
+#include "QRUIInput.h"
 #include "Kismet/GameplayStatics.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
@@ -819,8 +820,7 @@ void AQRCharacter::TryInteract()
 		{
 			if (PC->IsLocalController())
 			{
-				PC->bShowMouseCursor = false;
-				PC->SetInputMode(FInputModeGameOnly());
+				QRUIInput::ReturnToGame(PC);
 			}
 		}
 		return;
@@ -843,10 +843,7 @@ void AQRCharacter::TryInteract()
 					RW->AddToViewport(/*ZOrder*/ 200);
 					RW->Bind(Bench);
 					ResearchWidgetOpen = RW;
-					PC->bShowMouseCursor = true;
-					FInputModeGameAndUI Mode;
-					Mode.SetWidgetToFocus(RW->TakeWidget());
-					PC->SetInputMode(Mode);
+					QRUIInput::EnterUI(PC, RW);
 				}
 				return;
 			}
@@ -858,10 +855,7 @@ void AQRCharacter::TryInteract()
 					W->AddToViewport(/*ZOrder*/ 200);
 					W->Bind(Bench);
 					CraftingWidgetOpen = W;
-					PC->bShowMouseCursor = true;
-					FInputModeGameAndUI Mode;
-					Mode.SetWidgetToFocus(W->TakeWidget());
-					PC->SetInputMode(Mode);
+					QRUIInput::EnterUI(PC, W);
 				}
 				return;
 			}
@@ -888,10 +882,7 @@ void AQRCharacter::TryInteract()
 					// Cursor + UI input so the Continue button is actually
 					// clickable — the bench branch always did this, the
 					// dialogue branch never did.
-					PC->bShowMouseCursor = true;
-					FInputModeGameAndUI Mode;
-					Mode.SetWidgetToFocus(W->TakeWidget());
-					PC->SetInputMode(Mode);
+					QRUIInput::EnterUI(PC, W);
 				}
 			}
 		}
@@ -1516,10 +1507,7 @@ void AQRCharacter::OpenBuildMenu()
 
 	// UI-1: the picker is clickable. Not focused, so G still leaves build
 	// mode; picking a piece or Close hands input back to the game.
-	PC->bShowMouseCursor = true;
-	FInputModeGameAndUI Mode;
-	Mode.SetHideCursorDuringCapture(false);
-	PC->SetInputMode(Mode);
+	QRUIInput::EnterUI(PC, nullptr);
 }
 
 void AQRCharacter::OnUseHeldPressed()  { TryUseHeld(true);  }
@@ -1534,8 +1522,7 @@ void AQRCharacter::OnInventoryPressed()
 	if (InventoryGrid && InventoryGrid->IsInViewport())
 	{
 		InventoryGrid->RemoveFromParent();
-		PC->bShowMouseCursor = false;
-		PC->SetInputMode(FInputModeGameOnly());
+		QRUIInput::ReturnToGame(PC);
 		return;
 	}
 
@@ -1546,10 +1533,7 @@ void AQRCharacter::OnInventoryPressed()
 	InventoryGrid->AddToViewport(/*ZOrder*/ 300);
 	InventoryGrid->Bind(Inventory);
 
-	PC->bShowMouseCursor = true;
-	FInputModeGameAndUI Mode;
-	Mode.SetWidgetToFocus(InventoryGrid->TakeWidget());
-	PC->SetInputMode(Mode);
+	QRUIInput::EnterUI(PC, InventoryGrid.Get());
 }
 
 void AQRCharacter::OnCodexPressed()
@@ -1560,8 +1544,7 @@ void AQRCharacter::OnCodexPressed()
 	if (CodexWidget && CodexWidget->IsInViewport())
 	{
 		CodexWidget->RemoveFromParent();
-		PC->bShowMouseCursor = false;
-		PC->SetInputMode(FInputModeGameOnly());
+		QRUIInput::ReturnToGame(PC);
 		return;
 	}
 
@@ -1570,10 +1553,7 @@ void AQRCharacter::OnCodexPressed()
 	if (!CodexWidget) return;
 	CodexWidget->AddToViewport(/*ZOrder*/ 350);
 
-	PC->bShowMouseCursor = true;
-	FInputModeGameAndUI Mode;
-	Mode.SetWidgetToFocus(CodexWidget->TakeWidget());
-	PC->SetInputMode(Mode);
+	QRUIInput::EnterUI(PC, CodexWidget.Get());
 }
 
 void AQRCharacter::QR_StudyItem(FName Id)
@@ -1632,17 +1612,37 @@ void AQRCharacter::QR_OpenSettings()
 	APlayerController* PC = Cast<APlayerController>(GetController());
 	if (!PC || !PC->IsLocalController()) return;
 
+	// One settings panel at a time; a second open just re-focuses it.
+	if (SettingsWidgetOpen && SettingsWidgetOpen->IsInViewport())
+	{
+		QRUIInput::EnterUI(PC, SettingsWidgetOpen.Get());
+		return;
+	}
+
 	UQRSettingsWidget* W = CreateWidget<UQRSettingsWidget>(PC, SettingsWidgetClass);
 	if (!W) return;
 	W->AddToViewport(/*ZOrder*/ 600);
+	SettingsWidgetOpen = W;
 
-	// Keep cursor + UI input while open. If launched from the pause
-	// menu, the game is already paused; otherwise pause now so the
-	// world freezes while the player tweaks knobs.
-	PC->bShowMouseCursor = true;
-	FInputModeGameAndUI Mode;
-	Mode.SetWidgetToFocus(W->TakeWidget());
-	PC->SetInputMode(Mode);
+	// Cursor + UI input while open. Launched from the pause menu the game
+	// is already paused; launched from the console it is not.
+	QRUIInput::EnterUI(PC, W);
+}
+
+UUserWidget* AQRCharacter::GetTopOpenModal() const
+{
+	// Highest Z order first, so the re-focused modal is the one on top.
+	if (SettingsWidgetOpen && SettingsWidgetOpen->IsInViewport()) return SettingsWidgetOpen.Get();
+	if (PauseMenu          && PauseMenu->IsInViewport())          return PauseMenu.Get();
+	if (CodexWidget        && CodexWidget->IsInViewport())        return CodexWidget.Get();
+	if (InventoryGrid      && InventoryGrid->IsInViewport())      return InventoryGrid.Get();
+	if (BuildSelectorOpen  && BuildSelectorOpen->IsInViewport())  return BuildSelectorOpen.Get();
+	if (ResearchWidgetOpen && ResearchWidgetOpen->IsInViewport()) return ResearchWidgetOpen.Get();
+	if (CraftingWidgetOpen && CraftingWidgetOpen->IsInViewport()) return CraftingWidgetOpen.Get();
+	if (DialogueWidgetOpen && DialogueWidgetOpen->IsInViewport()) return DialogueWidgetOpen.Get();
+	// The creative browser collapses instead of leaving the viewport.
+	if (CreativeBrowser    && CreativeBrowser->IsOpen())          return CreativeBrowser.Get();
+	return nullptr;
 }
 
 void AQRCharacter::OnPausePressed()
@@ -1650,19 +1650,29 @@ void AQRCharacter::OnPausePressed()
 	APlayerController* PC = Cast<APlayerController>(GetController());
 	if (!PC || !PC->IsLocalController()) return;
 
+	// Esc pops the top layer: settings first (it sits over the pause
+	// menu), then the pause menu itself.
+	if (SettingsWidgetOpen && SettingsWidgetOpen->IsInViewport())
+	{
+		SettingsWidgetOpen->RemoveFromParent();
+		SettingsWidgetOpen = nullptr;
+		QRUIInput::ReturnToGame(PC);
+		return;
+	}
+
 	const bool bCurrentlyPaused = UGameplayStatics::IsGamePaused(this);
 	if (bCurrentlyPaused)
 	{
 		// Resume — pause widget handles its own teardown via Resume button,
 		// but Esc-while-open should also dismiss it.
 		UGameplayStatics::SetGamePaused(this, false);
-		PC->bShowMouseCursor = false;
-		PC->SetInputMode(FInputModeGameOnly());
 		if (PauseMenu)
 		{
 			PauseMenu->RemoveFromParent();
 			PauseMenu = nullptr;
 		}
+		// F7-2: anything still open under the pause menu keeps focus.
+		QRUIInput::ReturnToGame(PC);
 		return;
 	}
 
@@ -1672,10 +1682,7 @@ void AQRCharacter::OnPausePressed()
 	{
 		PauseMenu->AddToViewport(/*ZOrder*/ 500);
 		UGameplayStatics::SetGamePaused(this, true);
-		PC->bShowMouseCursor = true;
-		FInputModeGameAndUI Mode;
-		Mode.SetWidgetToFocus(PauseMenu->TakeWidget());
-		PC->SetInputMode(Mode);
+		QRUIInput::EnterUI(PC, PauseMenu.Get());
 	}
 }
 

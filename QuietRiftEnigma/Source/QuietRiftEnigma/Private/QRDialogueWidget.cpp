@@ -1,6 +1,7 @@
 #include "QRDialogueWidget.h"
 #include "QRDialogueComponent.h"
 #include "QRUISound.h"
+#include "QRUIInput.h"
 #include "Blueprint/WidgetTree.h"
 #include "Components/CanvasPanel.h"
 #include "Components/CanvasPanelSlot.h"
@@ -103,7 +104,12 @@ void UQRDialogueWidget::HandleLineSpoken(FText Speaker, FText SubstitutedText)
 
 void UQRDialogueWidget::HandleEnded()
 {
+	// UI-3: the conversation ending closed the overlay but left the
+	// controller in GameAndUI with the cursor up — WASD dead until the
+	// player pressed F on nothing.
+	APlayerController* PC = GetOwningPlayer();
 	RemoveFromParent();
+	QRUIInput::ReturnToGame(PC);
 }
 
 void UQRDialogueWidget::HandleContinue()

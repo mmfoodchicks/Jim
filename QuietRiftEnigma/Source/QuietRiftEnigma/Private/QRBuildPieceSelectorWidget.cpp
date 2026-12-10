@@ -2,6 +2,7 @@
 #include "QRBuildModeComponent.h"
 #include "QRBuildTypes.h"
 #include "QRUISound.h"
+#include "QRUIInput.h"
 #include "Blueprint/WidgetTree.h"
 #include "Components/CanvasPanel.h"
 #include "Components/CanvasPanelSlot.h"
@@ -150,10 +151,7 @@ void UQRBuildPieceSelectorWidget::HandleClose()
 
 void UQRBuildPieceSelectorWidget::CloseAndReturnToGame()
 {
+	APlayerController* PC = GetOwningPlayer();
 	RemoveFromParent();
-	if (APlayerController* PC = GetOwningPlayer())
-	{
-		PC->bShowMouseCursor = false;
-		PC->SetInputMode(FInputModeGameOnly());
-	}
+	QRUIInput::ReturnToGame(PC);
 }

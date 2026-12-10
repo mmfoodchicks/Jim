@@ -1,6 +1,7 @@
 #include "QRPauseMenuWidget.h"
 #include "QRGameMode.h"
 #include "QRUISound.h"
+#include "QRUIInput.h"
 #include "Blueprint/WidgetTree.h"
 #include "Components/CanvasPanel.h"
 #include "Components/CanvasPanelSlot.h"
@@ -105,13 +106,12 @@ UButton* UQRPauseMenuWidget::MakeMenuButton(UVerticalBox* Parent, const FString&
 void UQRPauseMenuWidget::HandleResume()
 {
 	QRUISound::PlayClick(this);
-	if (APlayerController* PC = GetOwningPlayer())
-	{
-		UGameplayStatics::SetGamePaused(this, false);
-		PC->bShowMouseCursor = false;
-		PC->SetInputMode(FInputModeGameOnly());
-	}
+	UGameplayStatics::SetGamePaused(this, false);
+	APlayerController* PC = GetOwningPlayer();
 	RemoveFromParent();
+	// F7-2: a modal open under the pause menu (inventory, codex, bench)
+	// keeps focus instead of being stranded with game input on.
+	QRUIInput::ReturnToGame(PC);
 }
 
 void UQRPauseMenuWidget::HandleSave()

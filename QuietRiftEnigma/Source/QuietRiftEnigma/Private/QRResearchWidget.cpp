@@ -6,6 +6,7 @@
 #include "QRItemDefinition.h"
 #include "QRInventoryComponent.h"
 #include "QRUISound.h"
+#include "QRUIInput.h"
 #include "Blueprint/WidgetTree.h"
 #include "Components/CanvasPanel.h"
 #include "Components/CanvasPanelSlot.h"
@@ -463,10 +464,7 @@ void UQRResearchWidget::HandleStop()
 void UQRResearchWidget::HandleClose()
 {
 	QRUISound::PlayClick(this);
-	if (APlayerController* PC = GetOwningPlayer())
-	{
-		PC->bShowMouseCursor = false;
-		PC->SetInputMode(FInputModeGameOnly());
-	}
+	APlayerController* PC = GetOwningPlayer();
 	RemoveFromParent();
+	QRUIInput::ReturnToGame(PC);
 }

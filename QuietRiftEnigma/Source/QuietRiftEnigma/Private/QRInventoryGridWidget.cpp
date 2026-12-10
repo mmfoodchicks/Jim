@@ -3,6 +3,7 @@
 #include "QRItemInstance.h"
 #include "QRItemDefinition.h"
 #include "QRUISound.h"
+#include "QRUIInput.h"
 #include "Blueprint/WidgetTree.h"
 #include "Components/CanvasPanel.h"
 #include "Components/CanvasPanelSlot.h"
@@ -660,7 +661,11 @@ FReply UQRInventoryGridWidget::NativeOnKeyDown(const FGeometry& InGeometry, cons
 			Rebuild();
 			return FReply::Handled();
 		}
+		// UI-2: Esc removed the grid but left UI input on — the player
+		// could not move until they pressed I twice.
+		APlayerController* PC = GetOwningPlayer();
 		RemoveFromParent();
+		QRUIInput::ReturnToGame(PC);
 		return FReply::Handled();
 	}
 	return Super::NativeOnKeyDown(InGeometry, InKeyEvent);
