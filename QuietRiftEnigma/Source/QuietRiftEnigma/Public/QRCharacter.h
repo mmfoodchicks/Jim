@@ -525,6 +525,12 @@ private:
 	float MouseSensitivityMult = 1.0f;
 
 public:
+	// Enters build mode and shows the piece picker (one at a time) with a
+	// cursor. Called by a held BLD_ item and the crafting bench's Build...
+	// button — the survival route into building stations.
+	UFUNCTION(BlueprintCallable, Category = "QR|Build")
+	void OpenBuildMenu();
+
 	// Settings widget pushes slider changes live through this.
 	UFUNCTION(BlueprintCallable, Category = "QR|Controls")
 	void SetMouseSensitivity(float NewMult);

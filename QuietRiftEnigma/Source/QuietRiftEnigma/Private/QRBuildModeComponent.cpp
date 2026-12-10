@@ -6,6 +6,9 @@
 #include "QRDepotActor.h"
 #include "QRFarmPlotActor.h"
 #include "QRArmoryRackActor.h"
+#include "QRCraftingBench.h"
+#include "QRResearchComponent.h"
+#include "GameFramework/GameStateBase.h"
 #include "Camera/CameraComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
@@ -73,6 +76,14 @@ void UQRBuildModeComponent::SelectPiece(FName PieceId)
 	if (!bBuildModeActive) return;
 	const FQRBuildPieceRow* Row = FindPieceRow(PieceId);
 	if (!Row) return;
+
+	FText LockReason;
+	if (!IsPieceUnlocked(PieceId, LockReason))
+	{
+		LastBlockerReason = LockReason;
+		OnPlacementBlocked.Broadcast(LastBlockerReason);
+		return;
+	}
 
 	CurrentPieceId   = PieceId;
 	CurrentGhostYaw  = 0.0f;
@@ -372,6 +383,14 @@ bool UQRBuildModeComponent::TryConfirmPlacement()
 	UClass* PieceClass = ResolvePieceClass(Row, CurrentPieceId);
 	if (!Mesh && !PieceClass) return false;
 
+	FText LockReason;
+	if (!IsPieceUnlocked(CurrentPieceId, LockReason))
+	{
+		LastBlockerReason = LockReason;
+		OnPlacementBlocked.Broadcast(LastBlockerReason);
+		return false;
+	}
+
 	// Check, spawn, THEN consume: materials used to be taken before the
 	// spawn, and a failed spawn refunded nothing.
 	if (!HasMaterialsFor(CurrentPieceId))
@@ -412,7 +431,35 @@ UClass* UQRBuildModeComponent::ResolvePieceClass(const FQRBuildPieceRow* Row, FN
 	if (PieceId == StorageDepotPieceId()) return AQRDepotActor::StaticClass();
 	if (PieceId == FarmPlotPieceId())     return AQRFarmPlotActor::StaticClass();
 	if (PieceId == WeaponRackPieceId())   return AQRArmoryRackActor::StaticClass();
+	if (AQRCraftingBench::FindStationSpec(PieceId)) return AQRCraftingBench::StaticClass();
 	return nullptr;
+}
+
+bool UQRBuildModeComponent::IsPieceUnlocked(FName PieceId, FText& OutReason) const
+{
+	OutReason = FText::GetEmpty();
+	FName NodeId = NAME_None;
+	if (const FQRBuildPieceRow* Row = FindPieceRow(PieceId))
+	{
+		NodeId = Row->RequiredTechNodeId;
+	}
+	if (NodeId.IsNone())
+	{
+		if (const FQRStationSpec* Spec = AQRCraftingBench::FindStationSpec(PieceId))
+		{
+			NodeId = Spec->RequiredTechNodeId;
+		}
+	}
+	if (NodeId.IsNone()) return true;
+
+	const AGameStateBase* GS = GetWorld() ? GetWorld()->GetGameState() : nullptr;
+	const UQRResearchComponent* Research = GS ? GS->FindComponentByClass<UQRResearchComponent>() : nullptr;
+	if (!Research || Research->IsTechUnlocked(NodeId)) return true;
+
+	const UQRTechNode* Node = Research->GetNodeDefinition(NodeId);
+	OutReason = FText::FromString(FString::Printf(TEXT("Requires research: %s"),
+		Node ? *Node->DisplayName.ToString() : *NodeId.ToString()));
+	return false;
 }
 
 AActor* UQRBuildModeComponent::SpawnPlacedPiece(UWorld* World, UStaticMesh* Mesh,
@@ -427,6 +474,13 @@ AActor* UQRBuildModeComponent::SpawnPlacedPiece(UWorld* World, UStaticMesh* Mesh
 		AActor* Piece = World->SpawnActorDeferred<AActor>(ActorClass, Xform, nullptr, nullptr,
 			ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
 		if (!Piece) return nullptr;
+		// One bench class serves every crafting station: stamp which one
+		// before BeginPlay runs (new placement and save restore both come
+		// through here).
+		if (AQRCraftingBench* Bench = Cast<AQRCraftingBench>(Piece))
+		{
+			Bench->ConfigureStation(PieceId);
+		}
 		Piece->FinishSpawning(Xform);
 		UQRBuildPieceTag* Tag = NewObject<UQRBuildPieceTag>(Piece);
 		Tag->PieceId   = PieceId;

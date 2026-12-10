@@ -45,6 +45,7 @@
 #include "QRLeaderComponent.h"
 #include "QRDepotActor.h"
 #include "QRArmoryRackActor.h"
+#include "QRCraftingBench.h"
 #include "QRHUD.h"
 #include "QRResourceStreamer.h"
 #include "UObject/UObjectHash.h"
@@ -139,6 +140,14 @@ void AQRGameMode::BeginPlay()
 			Weather = NewObject<UQRWeatherComponent>(GS, TEXT("Weather_RT"));
 			Weather->RegisterComponent();
 		}
+	}
+
+	// Slice 6: the tech tree comes from DT_ResearchGraph. Built here, before
+	// worldgen (SpawnAll reads research) and before the save is applied
+	// (ApplyResearch merges saved states into this tree by id).
+	if (Research && Research->TechNodeStates.Num() == 0)
+	{
+		Research->BuildTechTreeFromTable();
 	}
 
 	// The colony leader (S4-G2) lives on the GameState too. A BP GameState
@@ -495,6 +504,12 @@ void AQRGameMode::ApplyLoadedDataToPlayer(AQRCharacter* Player)
 		if (bSeedInfraNow)
 		{
 			SpawnColonyInfrastructure();
+		}
+		else if (!PendingLoadedData.bStarterWorkbenchSeeded)
+		{
+			// Saves from before v8 have the depot and plots but no Camp
+			// Workbench (crafting is station-gated since slice 6).
+			SpawnStarterWorkbench();
 		}
 
 		// Despawn any AQRNPCActor that's still in the level from the
@@ -1160,6 +1175,8 @@ bool AQRGameMode::BuildSaveData(FQRGameSaveData& Data)
 		// v6: the starter infrastructure has been placed in this world
 		// (fresh boot or a migrated load), so a load must not add it again.
 		Data.bColonyInfraSeeded = true;
+		// v8: the starter Camp Workbench too.
+		Data.bStarterWorkbenchSeeded = true;
 	}
 
 	// v6: the colony leader, keyed by its type.
@@ -1936,8 +1953,48 @@ void AQRGameMode::SpawnColonyInfrastructure()
 		}
 	}
 
+	if (SpawnStarterWorkbench()) ++Placed;
+
 	UE_LOG(LogTemp, Log, TEXT("[QRGameMode] colony infrastructure: %d piece(s) at (%.0f, %.0f)"),
 		Placed, Center.X, Center.Y);
+}
+
+bool AQRGameMode::SpawnStarterWorkbench()
+{
+	UWorld* W = GetWorld();
+	if (!W) return false;
+	const FVector Center = GetStartAnchor();
+	const float Near2 = FMath::Square(300000.0f);   // same 3 km guard as the depot
+
+	// Any Camp Workbench near the start counts (an editor-placed bench has
+	// no piece id but defaults to the Camp Workbench in its BeginPlay).
+	const FName CampId = AQRCraftingBench::CampWorkbenchPieceId();
+	for (TActorIterator<AQRCraftingBench> It(W); It; ++It)
+	{
+		if ((It->StationPieceId.IsNone() || It->StationPieceId == CampId) &&
+			FVector::DistSquared2D(It->GetActorLocation(), Center) < Near2)
+		{
+			return false;
+		}
+	}
+
+	// 7 m north-east of the start, across from the weapon rack.
+	FVector At = Center + FVector(700.0f, 600.0f, 0.0f);
+	FHitResult Hit;
+	FCollisionQueryParams QP(SCENE_QUERY_STAT(QRStarterBenchGround), false);
+	if (W->LineTraceSingleByObjectType(Hit, At + FVector(0, 0, 100000.0f),
+		At - FVector(0, 0, 100000.0f), FCollisionObjectQueryParams(ECC_WorldStatic), QP))
+	{
+		At.Z = Hit.ImpactPoint.Z;
+	}
+
+	UDataTable* Catalog = UQRBuildModeComponent::LoadDefaultPieceCatalog();
+	const FQRBuildPieceRow* Row = Catalog
+		? Catalog->FindRow<FQRBuildPieceRow>(CampId, TEXT("QRStarterBench"), false) : nullptr;
+	UClass* Cls = UQRBuildModeComponent::ResolvePieceClass(Row, CampId);
+	if (!Cls) return false;
+	const FTransform Xf(FRotator(0.0f, -135.0f, 0.0f), At);
+	return UQRBuildModeComponent::SpawnPlacedPiece(W, nullptr, CampId, Xf, FGuid::NewGuid(), Cls) != nullptr;
 }
 
 void AQRGameMode::RefreshColonistWorkPosts()

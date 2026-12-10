@@ -16,6 +16,19 @@ enum class EQRTechNodeState : uint8
 	Unlocked        UMETA(DisplayName = "Unlocked"),
 };
 
+// One consumable research supply line ("CMP_PLATE_PANEL x2").
+USTRUCT(BlueprintType)
+struct QRCRAFTINGRESEARCH_API FQRResearchSupply
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "TechNode")
+	FName ItemId;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "TechNode", meta = (ClampMin = "1"))
+	int32 Quantity = 1;
+};
+
 // Defines a technology unlock node in the tech tree
 UCLASS(BlueprintType, Const)
 class QRCRAFTINGRESEARCH_API UQRTechNode : public UPrimaryDataAsset
@@ -57,6 +70,24 @@ public:
 	// Stations this node unlocks for construction
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "TechNode")
 	TArray<FName> UnlockedStationIds;
+
+	// Every reference component the node needs (research-catalog nodes
+	// can need two or three). Merged with RequiredReferenceComponentId by
+	// GetAllReferenceIds().
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "TechNode")
+	TArray<FName> RequiredReferenceIds;
+
+	// Consumed once when the project is started at a Research Bench.
+	// Until paid, the node takes no research points.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "TechNode")
+	TArray<FQRResearchSupply> SupplyCost;
+
+	TArray<FName> GetAllReferenceIds() const
+	{
+		TArray<FName> Out = RequiredReferenceIds;
+		if (!RequiredReferenceComponentId.IsNone()) Out.AddUnique(RequiredReferenceComponentId);
+		return Out;
+	}
 
 	virtual FPrimaryAssetId GetPrimaryAssetId() const override
 	{
@@ -126,6 +157,13 @@ struct QRCRAFTINGRESEARCH_API FQRTechNodeRuntime
 	float AccumulatedResearchPoints = 0.0f;
 
 	// True if the Reference Component has been physically delivered
+	// (legacy single-reference path; the colony-wide KnownReferenceIds on
+	// UQRResearchComponent is what research-catalog nodes check).
 	UPROPERTY(BlueprintReadOnly)
 	bool bRefComponentDelivered = false;
+
+	// Supply cost consumed at a Research Bench (save v8). A node with a
+	// supply cost takes no points until this is true.
+	UPROPERTY(BlueprintReadOnly)
+	bool bSupplyPaid = false;
 };

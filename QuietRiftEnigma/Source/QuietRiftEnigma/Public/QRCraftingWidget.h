@@ -12,6 +12,15 @@ class UTextBlock;
 class UQRCraftingComponent;
 class AQRCraftingBench;
 
+// Widgets of one recipe row, refreshed at 4 Hz (inputs have/need, lock
+// reason, Queue enabled). Owned by the widget tree; weak here.
+struct FQRCraftRowRefs
+{
+	FName                     RecipeId;
+	TWeakObjectPtr<UTextBlock> Detail;
+	TWeakObjectPtr<UButton>    Queue;
+};
+
 /**
  * Crafting bench overlay. Pure C++ UMG.
  *
@@ -80,6 +89,11 @@ private:
 	UPROPERTY()
 	TObjectPtr<UButton> CloseButton = nullptr;
 
+	UPROPERTY()
+	TObjectPtr<UButton> BuildButton = nullptr;
+
+	TArray<FQRCraftRowRefs> RowRefs;
+
 	float RefreshAccum = 0.0f;
 
 	void RebuildRecipeList();
@@ -88,8 +102,13 @@ private:
 	UFUNCTION() void HandleCancel();
 	UFUNCTION() void HandleClear();
 	UFUNCTION() void HandleClose();
+	UFUNCTION() void HandleBuild();
 
 	UButton* MakeQueueRow(const FName& RecipeId, const FString& DisplayName);
+
+	// "Plate Panel 1/2 · Fastener Set 0/1" plus the lock reason, if any.
+	FString BuildRecipeDetail(FName RecipeId, bool& bOutAvailable) const;
+	void RefreshRows();
 };
 
 /**

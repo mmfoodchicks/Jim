@@ -10,6 +10,7 @@
 class UQRTechNode;
 class UQRMicroResearchDefinition;
 class UQRInventoryComponent;
+class UDataTable;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnTechNodeUnlocked, FName, TechNodeId);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnMicroResearchStacked, FName, MicroResearchId, int32, NewStackCount);
@@ -49,9 +50,64 @@ public:
 	UPROPERTY(BlueprintAssignable, Category = "Research|Events")
 	FOnResearchQueued OnResearchQueued;
 
+	// Reference components the colony has presented at a Research Bench
+	// (save v8). Once a part is known, nodes that need it no longer need
+	// the physical item -- losing the only Toolmaking Jig can't kill the
+	// tree.
+	UPROPERTY(BlueprintReadOnly, Replicated, Category = "Research")
+	TArray<FName> KnownReferenceIds;
+
+	// Nodes set Unlocked at init without any research (RS_CAMP_T0: the
+	// colony starts with a Camp Workbench).
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Research")
+	TArray<FName> StartUnlockedNodeIds;
+
 	// ── Tech Tree ────────────────────────────
 	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Research")
 	void InitializeTechNodes(const TArray<UQRTechNode*>& AllNodes);
+
+	// Build the tree from DT_ResearchGraph rows (FQRResearchGraphRow). The
+	// nodes are transient objects owned by this component. Null loads
+	// /Game/QuietRift/Data/DT_ResearchGraph. Returns the node count.
+	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Research")
+	int32 BuildTechTreeFromTable(UDataTable* Graph = nullptr);
+
+	// Load path: merge saved node states into the current tree by id.
+	// Saved ids the tree doesn't know are kept; tree ids the save doesn't
+	// know keep their fresh state. Then Locked nodes whose prerequisites
+	// are met become ResearchPending.
+	void RestoreNodeStates(const TArray<FQRTechNodeRuntime>& Saved);
+
+	UFUNCTION(BlueprintPure, Category = "Research")
+	bool IsReferenceKnown(FName ReferenceId) const { return KnownReferenceIds.Contains(ReferenceId); }
+
+	// Record a reference part as known and re-check nodes waiting on it.
+	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Research")
+	void LearnReference(FName ReferenceId);
+
+	// Mark a node's supply cost paid (the bench consumes the items).
+	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Research")
+	bool MarkSupplyPaid(FName NodeId);
+
+	// Directed effort from a Research Bench into one node. Respects the
+	// supply gate; returns false if the node can't take points.
+	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Research")
+	bool AddPointsToNode(FName NodeId, float Points);
+
+	// True if the node is pending and can take points right now
+	// (prerequisites met; supply paid or none).
+	UFUNCTION(BlueprintPure, Category = "Research")
+	bool CanTakePoints(FName NodeId) const;
+
+	UFUNCTION(BlueprintPure, Category = "Research")
+	bool GetNodeFamily(FName NodeId, EQRResearchFamily& OutFamily) const;
+
+	const UQRTechNode* GetNodeDefinition(FName NodeId) const;
+	const FQRTechNodeRuntime* FindNodeRuntime(FName NodeId) const;
+	const TArray<TObjectPtr<UQRTechNode>>& GetOwnedNodes() const { return OwnedNodes; }
+
+	// References the node still needs that the colony doesn't know yet.
+	TArray<FName> GetMissingReferences(FName NodeId) const;
 
 	UFUNCTION(BlueprintPure, Category = "Research")
 	EQRTechNodeState GetTechNodeState(FName NodeId) const;
@@ -96,6 +152,11 @@ public:
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
 private:
+	// Owns the transient nodes built by BuildTechTreeFromTable so GC keeps
+	// them alive; NodeDefinitions below is a plain lookup map.
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UQRTechNode>> OwnedNodes;
+
 	// Cached reference to all node definitions (loaded at init)
 	TMap<FName, const UQRTechNode*> NodeDefinitions;
 	TMap<FName, const UQRMicroResearchDefinition*> MicroResearchDefinitions;
@@ -103,4 +164,10 @@ private:
 	void TickResearchQueue(float DeltaTime);
 	void TryUnlockNode(FQRTechNodeRuntime& Runtime);
 	bool ArePrerequisitesMet(const UQRTechNode* Node) const;
+	bool AreReferencesMet(const UQRTechNode* Node, const FQRTechNodeRuntime& Runtime) const;
+	FQRTechNodeRuntime* FindNodeRuntimeMutable(FName NodeId);
+
+	// Locked -> ResearchPending where prerequisites are met, then unlock
+	// anything already complete; repeats until nothing changes.
+	void RefreshNodeStates();
 };

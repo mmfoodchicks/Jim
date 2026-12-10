@@ -117,7 +117,15 @@ void UQRCraftingComponent::ClearBlocker()
 
 bool UQRCraftingComponent::QueueRecipe(FName RecipeId)
 {
-	if (!FindRecipeRow(RecipeId)) return false;
+	// Station + research are checked here so the queue never holds a
+	// recipe that can't run at this bench; ingredients are checked when
+	// it reaches the head (players queue while still gathering).
+	FText Reason;
+	if (!IsRecipeAvailable(RecipeId, Reason))
+	{
+		OnFailed.Broadcast(RecipeId, Reason);
+		return false;
+	}
 	RecipeQueue.Add(RecipeId);
 	return true;
 }
@@ -151,7 +159,38 @@ void UQRCraftingComponent::ClearQueue()
 	CancelCurrentTask();
 }
 
-bool UQRCraftingComponent::CanCraft(FName RecipeId, FText& OutReason) const
+FString UQRCraftingComponent::StationDisplayName(const FGameplayTag& Tag)
+{
+	FString Leaf = Tag.ToString();
+	int32 Dot = INDEX_NONE;
+	if (Leaf.FindLastChar(TEXT('.'), Dot)) Leaf = Leaf.Mid(Dot + 1);
+	FString Out;
+	for (int32 i = 0; i < Leaf.Len(); ++i)
+	{
+		if (i > 0 && FChar::IsUpper(Leaf[i]) && !FChar::IsUpper(Leaf[i - 1])) Out.AppendChar(TEXT(' '));
+		Out.AppendChar(Leaf[i]);
+	}
+	return Out;
+}
+
+FGameplayTag UQRCraftingComponent::GetEffectiveStationTag() const
+{
+	if (StationTag.IsValid()) return StationTag;
+	if (const AQRStationBase* Station = Cast<AQRStationBase>(GetOwner()))
+	{
+		return Station->StationTag;
+	}
+	return FGameplayTag();
+}
+
+bool UQRCraftingComponent::IsRecipeForThisStation(FName RecipeId) const
+{
+	const FQRRecipeTableRow* Row = FindRecipeRow(RecipeId);
+	if (!Row) return false;
+	return !Row->RequiredStation.IsValid() || Row->RequiredStation == GetEffectiveStationTag();
+}
+
+bool UQRCraftingComponent::IsRecipeAvailable(FName RecipeId, FText& OutReason) const
 {
 	const FQRRecipeTableRow* Row = FindRecipeRow(RecipeId);
 	if (!Row)
@@ -160,14 +199,11 @@ bool UQRCraftingComponent::CanCraft(FName RecipeId, FText& OutReason) const
 		return false;
 	}
 
-	// Station tag check — only enforced if the owner is a station with a tag.
-	if (const AQRStationBase* Station = Cast<AQRStationBase>(GetOwner()))
+	if (Row->RequiredStation.IsValid() && Row->RequiredStation != GetEffectiveStationTag())
 	{
-		if (Row->RequiredStation.IsValid() && Station->StationTag != Row->RequiredStation)
-		{
-			OutReason = FText::FromString(TEXT("Wrong station for this recipe"));
-			return false;
-		}
+		OutReason = FText::FromString(FString::Printf(TEXT("Needs a %s"),
+			*StationDisplayName(Row->RequiredStation)));
+		return false;
 	}
 
 	// Tech-node gate. The research component lives on the GameState. If no
@@ -180,14 +216,21 @@ bool UQRCraftingComponent::CanCraft(FName RecipeId, FText& OutReason) const
 			? GS->FindComponentByClass<UQRResearchComponent>() : nullptr;
 		if (Research && !Research->IsTechUnlocked(Row->RequiredTechNodeId))
 		{
-			OutReason = FText::FromString(FString::Printf(
-				TEXT("Requires research: %s"), *Row->RequiredTechNodeId.ToString()));
+			const UQRTechNode* Node = Research->GetNodeDefinition(Row->RequiredTechNodeId);
+			const FString NodeName = Node ? Node->DisplayName.ToString() : Row->RequiredTechNodeId.ToString();
+			OutReason = FText::FromString(FString::Printf(TEXT("Requires research: %s"), *NodeName));
 			return false;
 		}
 	}
+	OutReason = FText::GetEmpty();
+	return true;
+}
 
-	// Ingredient availability.
-	return HasAllIngredients(*Row, OutReason);
+bool UQRCraftingComponent::CanCraft(FName RecipeId, FText& OutReason) const
+{
+	if (!IsRecipeAvailable(RecipeId, OutReason)) return false;
+	const FQRRecipeTableRow* Row = FindRecipeRow(RecipeId);
+	return Row && HasAllIngredients(*Row, OutReason);
 }
 
 int32 UQRCraftingComponent::CountAvailable(FName ItemId) const
@@ -227,9 +270,11 @@ bool UQRCraftingComponent::HasAllIngredients(const FQRRecipeTableRow& Recipe, FT
 		const int32 Avail = CountAvailable(Ing.ItemId);
 		if (Avail < Ing.Quantity)
 		{
+			const UQRItemDefinition* Def = FindItemDefinition(Ing.ItemId);
+			const FString Name = (Def && !Def->DisplayName.IsEmpty())
+				? Def->DisplayName.ToString() : Ing.ItemId.ToString();
 			OutReason = FText::FromString(FString::Printf(
-				TEXT("Missing %d x %s (have %d)"),
-				Ing.Quantity, *Ing.ItemId.ToString(), Avail));
+				TEXT("Missing %d x %s (have %d)"), Ing.Quantity, *Name, Avail));
 			return false;
 		}
 	}

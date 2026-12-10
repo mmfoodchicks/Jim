@@ -30,6 +30,11 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "QR|UI")
 	void Bind(UQRBuildModeComponent* InBuild);
 
+	// Removes the picker and hands input back to the game (cursor off,
+	// GameOnly). Build mode itself stays active.
+	UFUNCTION(BlueprintCallable, Category = "QR|UI")
+	void CloseAndReturnToGame();
+
 protected:
 	virtual TSharedRef<SWidget> RebuildWidget() override;
 

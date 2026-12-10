@@ -248,6 +248,7 @@ void FQRSaveSnapshot::CaptureResearch(const UQRResearchComponent* Research, FQRR
 	Out.MicroResearchStates = Research->MicroResearchStates;
 	Out.MicroResearchQueue  = Research->MicroResearchQueue;
 	Out.CodexStates         = Research->CodexStates;
+	Out.KnownReferenceIds   = Research->KnownReferenceIds;
 }
 
 void FQRSaveSnapshot::ApplyResearch(UQRResearchComponent* Research, const FQRResearchSaveData& Data)
@@ -256,11 +257,17 @@ void FQRSaveSnapshot::ApplyResearch(UQRResearchComponent* Research, const FQRRes
 	// Empty save (new game / pre-v2 file) — don't stomp a freshly-seeded
 	// tech tree with nothing.
 	if (Data.TechNodeStates.Num() == 0 && Data.MicroResearchStates.Num() == 0 &&
-		Data.CodexStates.Num() == 0)
+		Data.CodexStates.Num() == 0 && Data.KnownReferenceIds.Num() == 0)
 	{
 		return;
 	}
-	Research->TechNodeStates      = Data.TechNodeStates;
+	// Merge by id into the tree built at startup (slice 6). Assigning the
+	// array wholesale wiped the tree on every save made before it existed.
+	for (const FName& Ref : Data.KnownReferenceIds)
+	{
+		if (!Research->KnownReferenceIds.Contains(Ref)) Research->KnownReferenceIds.Add(Ref);
+	}
+	Research->RestoreNodeStates(Data.TechNodeStates);
 	Research->MicroResearchStates = Data.MicroResearchStates;
 	Research->MicroResearchQueue  = Data.MicroResearchQueue;
 	Research->CodexStates         = Data.CodexStates;

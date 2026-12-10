@@ -1,5 +1,6 @@
 #include "QRResearchComponent.h"
 #include "QRInventoryComponent.h"
+#include "Engine/DataTable.h"
 #include "Net/UnrealNetwork.h"
 
 UQRResearchComponent::UQRResearchComponent()
@@ -7,6 +8,7 @@ UQRResearchComponent::UQRResearchComponent()
 	PrimaryComponentTick.bCanEverTick = true;
 	PrimaryComponentTick.TickInterval = 1.0f;
 	SetIsReplicatedByDefault(true);
+	StartUnlockedNodeIds.Add(FName(TEXT("RS_CAMP_T0")));
 }
 
 void UQRResearchComponent::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
@@ -16,6 +18,7 @@ void UQRResearchComponent::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>&
 	DOREPLIFETIME(UQRResearchComponent, MicroResearchStates);
 	DOREPLIFETIME(UQRResearchComponent, MicroResearchQueue);
 	DOREPLIFETIME(UQRResearchComponent, ResearchPointsPerSecond);
+	DOREPLIFETIME(UQRResearchComponent, KnownReferenceIds);
 }
 
 void UQRResearchComponent::InitializeTechNodes(const TArray<UQRTechNode*>& AllNodes)
@@ -25,7 +28,7 @@ void UQRResearchComponent::InitializeTechNodes(const TArray<UQRTechNode*>& AllNo
 
 	for (const UQRTechNode* Node : AllNodes)
 	{
-		if (!Node) continue;
+		if (!Node || Node->TechNodeId.IsNone()) continue;
 		NodeDefinitions.Add(Node->TechNodeId, Node);
 
 		FQRTechNodeRuntime Runtime;
@@ -33,15 +36,145 @@ void UQRResearchComponent::InitializeTechNodes(const TArray<UQRTechNode*>& AllNo
 		Runtime.State      = Node->Prerequisites.IsEmpty() ? EQRTechNodeState::ResearchPending : EQRTechNodeState::Locked;
 		TechNodeStates.Add(Runtime);
 	}
+
+	// Starting unlocks are set directly: ForceUnlockTechNode would store
+	// FLT_MAX points into the save.
+	for (const FName& Id : StartUnlockedNodeIds)
+	{
+		if (FQRTechNodeRuntime* RT = FindNodeRuntimeMutable(Id))
+		{
+			RT->State = EQRTechNodeState::Unlocked;
+		}
+	}
+	RefreshNodeStates();
+}
+
+int32 UQRResearchComponent::BuildTechTreeFromTable(UDataTable* Graph)
+{
+	if (!Graph)
+	{
+		Graph = LoadObject<UDataTable>(nullptr,
+			TEXT("/Game/QuietRift/Data/DT_ResearchGraph.DT_ResearchGraph"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+	}
+	if (!Graph || !Graph->GetRowStruct()
+		|| !Graph->GetRowStruct()->IsChildOf(FQRResearchGraphRow::StaticStruct()))
+	{
+		UE_LOG(LogTemp, Warning, TEXT("[Research] No DT_ResearchGraph (or wrong row struct). Run "
+			"qr_import_datatables.py run(overwrite=True) in the editor; research stays empty."));
+		return 0;
+	}
+
+	OwnedNodes.Reset();
+	TArray<UQRTechNode*> Nodes;
+	for (const TPair<FName, uint8*>& Pair : Graph->GetRowMap())
+	{
+		const FQRResearchGraphRow* Row = reinterpret_cast<const FQRResearchGraphRow*>(Pair.Value);
+		if (!Row) continue;
+
+		UQRTechNode* N = NewObject<UQRTechNode>(this, NAME_None, RF_Transient);
+		N->TechNodeId             = Pair.Key;
+		N->DisplayName            = Row->DisplayName.IsEmpty() ? FText::FromName(Pair.Key) : Row->DisplayName;
+		N->Description            = Row->Description;
+		N->Tier                   = Row->Tier;
+		N->Family                 = Row->Family;
+		N->Prerequisites          = Row->Prerequisites;
+		N->RequiredReferenceIds   = Row->RequiredReferenceIds;
+		N->ResearchPointsRequired = FMath::Max(0.0f, Row->ResearchPoints);
+		N->UnlockedRecipeIds      = Row->UnlockedRecipeIds;
+		N->UnlockedStationIds     = Row->UnlockedStationIds;
+
+		// "ITEM:qty+ITEM:qty"
+		TArray<FString> Parts;
+		Row->SupplyCost.ParseIntoArray(Parts, TEXT("+"), /*CullEmpty*/ true);
+		for (const FString& Part : Parts)
+		{
+			FString Id, Qty;
+			FQRResearchSupply S;
+			if (Part.Split(TEXT(":"), &Id, &Qty))
+			{
+				S.ItemId   = FName(*Id.TrimStartAndEnd());
+				S.Quantity = FMath::Max(1, FCString::Atoi(*Qty));
+			}
+			else
+			{
+				S.ItemId = FName(*Part.TrimStartAndEnd());
+			}
+			if (!S.ItemId.IsNone()) N->SupplyCost.Add(S);
+		}
+
+		OwnedNodes.Add(N);
+		Nodes.Add(N);
+	}
+	InitializeTechNodes(Nodes);
+	UE_LOG(LogTemp, Log, TEXT("[Research] Tech tree built from %s: %d nodes."), *Graph->GetName(), Nodes.Num());
+	return Nodes.Num();
+}
+
+void UQRResearchComponent::RestoreNodeStates(const TArray<FQRTechNodeRuntime>& Saved)
+{
+	for (const FQRTechNodeRuntime& S : Saved)
+	{
+		if (S.TechNodeId.IsNone()) continue;
+		if (FQRTechNodeRuntime* RT = FindNodeRuntimeMutable(S.TechNodeId))
+		{
+			*RT = S;
+		}
+		else
+		{
+			// A node the current tree doesn't define (renamed or removed
+			// data): keep it so a later data fix can still read it.
+			TechNodeStates.Add(S);
+		}
+	}
+	// Starting unlocks hold even for saves made before they existed.
+	for (const FName& Id : StartUnlockedNodeIds)
+	{
+		if (FQRTechNodeRuntime* RT = FindNodeRuntimeMutable(Id))
+		{
+			RT->State = EQRTechNodeState::Unlocked;
+		}
+	}
+	RefreshNodeStates();
+}
+
+const UQRTechNode* UQRResearchComponent::GetNodeDefinition(FName NodeId) const
+{
+	const UQRTechNode* const* Found = NodeDefinitions.Find(NodeId);
+	return Found ? *Found : nullptr;
+}
+
+const FQRTechNodeRuntime* UQRResearchComponent::FindNodeRuntime(FName NodeId) const
+{
+	for (const FQRTechNodeRuntime& RT : TechNodeStates)
+	{
+		if (RT.TechNodeId == NodeId) return &RT;
+	}
+	return nullptr;
+}
+
+FQRTechNodeRuntime* UQRResearchComponent::FindNodeRuntimeMutable(FName NodeId)
+{
+	for (FQRTechNodeRuntime& RT : TechNodeStates)
+	{
+		if (RT.TechNodeId == NodeId) return &RT;
+	}
+	return nullptr;
+}
+
+bool UQRResearchComponent::GetNodeFamily(FName NodeId, EQRResearchFamily& OutFamily) const
+{
+	if (const UQRTechNode* Node = GetNodeDefinition(NodeId))
+	{
+		OutFamily = Node->Family;
+		return true;
+	}
+	return false;
 }
 
 EQRTechNodeState UQRResearchComponent::GetTechNodeState(FName NodeId) const
 {
-	for (const FQRTechNodeRuntime& RT : TechNodeStates)
-	{
-		if (RT.TechNodeId == NodeId) return RT.State;
-	}
-	return EQRTechNodeState::Locked;
+	const FQRTechNodeRuntime* RT = FindNodeRuntime(NodeId);
+	return RT ? RT->State : EQRTechNodeState::Locked;
 }
 
 bool UQRResearchComponent::IsTechUnlocked(FName NodeId) const
@@ -49,34 +182,97 @@ bool UQRResearchComponent::IsTechUnlocked(FName NodeId) const
 	return GetTechNodeState(NodeId) == EQRTechNodeState::Unlocked;
 }
 
+TArray<FName> UQRResearchComponent::GetMissingReferences(FName NodeId) const
+{
+	TArray<FName> Out;
+	const UQRTechNode* Node = GetNodeDefinition(NodeId);
+	const FQRTechNodeRuntime* RT = FindNodeRuntime(NodeId);
+	if (!Node || !RT) return Out;
+	for (const FName& Ref : Node->GetAllReferenceIds())
+	{
+		const bool bLegacyDelivered = RT->bRefComponentDelivered && Ref == Node->RequiredReferenceComponentId;
+		if (!bLegacyDelivered && !IsReferenceKnown(Ref)) Out.Add(Ref);
+	}
+	return Out;
+}
+
+bool UQRResearchComponent::AreReferencesMet(const UQRTechNode* Node, const FQRTechNodeRuntime& Runtime) const
+{
+	for (const FName& Ref : Node->GetAllReferenceIds())
+	{
+		const bool bLegacyDelivered = Runtime.bRefComponentDelivered && Ref == Node->RequiredReferenceComponentId;
+		if (!bLegacyDelivered && !IsReferenceKnown(Ref)) return false;
+	}
+	return true;
+}
+
+void UQRResearchComponent::LearnReference(FName ReferenceId)
+{
+	if (ReferenceId.IsNone() || KnownReferenceIds.Contains(ReferenceId)) return;
+	KnownReferenceIds.Add(ReferenceId);
+	RefreshNodeStates();
+}
+
 bool UQRResearchComponent::DeliverReferenceComponent(FName ReferenceComponentId)
 {
-	// Find the tech node that needs this ref component
-	for (FQRTechNodeRuntime& RT : TechNodeStates)
+	// Legacy entry point: delivering a part now teaches it to the colony.
+	bool bNeeded = false;
+	for (const FQRTechNodeRuntime& RT : TechNodeStates)
 	{
-		auto* NodePtr = NodeDefinitions.Find(RT.TechNodeId);
-		if (!NodePtr || !(*NodePtr)) continue;
-
-		if ((*NodePtr)->RequiredReferenceComponentId == ReferenceComponentId && !RT.bRefComponentDelivered)
+		const UQRTechNode* Node = GetNodeDefinition(RT.TechNodeId);
+		if (Node && RT.State != EQRTechNodeState::Unlocked
+			&& Node->GetAllReferenceIds().Contains(ReferenceComponentId))
 		{
-			RT.bRefComponentDelivered = true;
-			TryUnlockNode(RT);
-			return true;
+			bNeeded = true;
+			break;
 		}
 	}
-	return false;
+	LearnReference(ReferenceComponentId);
+	return bNeeded;
+}
+
+bool UQRResearchComponent::MarkSupplyPaid(FName NodeId)
+{
+	FQRTechNodeRuntime* RT = FindNodeRuntimeMutable(NodeId);
+	if (!RT || RT->bSupplyPaid) return false;
+	RT->bSupplyPaid = true;
+	TryUnlockNode(*RT);
+	return true;
+}
+
+bool UQRResearchComponent::CanTakePoints(FName NodeId) const
+{
+	const FQRTechNodeRuntime* RT = FindNodeRuntime(NodeId);
+	const UQRTechNode* Node = GetNodeDefinition(NodeId);
+	if (!RT || !Node) return false;
+	if (RT->State != EQRTechNodeState::ResearchPending) return false;
+	if (Node->SupplyCost.Num() > 0 && !RT->bSupplyPaid) return false;
+	return Node->ResearchPointsRequired <= 0.0f
+		|| RT->AccumulatedResearchPoints < Node->ResearchPointsRequired;
+}
+
+bool UQRResearchComponent::AddPointsToNode(FName NodeId, float Points)
+{
+	if (Points <= 0.0f || !CanTakePoints(NodeId)) return false;
+	FQRTechNodeRuntime* RT = FindNodeRuntimeMutable(NodeId);
+	if (!RT) return false;
+	RT->AccumulatedResearchPoints += Points;
+	TryUnlockNode(*RT);
+	return true;
 }
 
 void UQRResearchComponent::AddResearchPoints(float Points, EQRResearchFamily Family)
 {
-	// Distribute to nodes in ResearchPending state that match the family
+	// Passive family points reach every pending node of the family that
+	// is free or already paid for -- an unpaid project never finishes
+	// itself from background points.
 	for (FQRTechNodeRuntime& RT : TechNodeStates)
 	{
 		if (RT.State != EQRTechNodeState::ResearchPending) continue;
 
-		auto* NodePtr = NodeDefinitions.Find(RT.TechNodeId);
-		if (!NodePtr || !(*NodePtr)) continue;
-		if ((*NodePtr)->Family != Family) continue;
+		const UQRTechNode* Node = GetNodeDefinition(RT.TechNodeId);
+		if (!Node || Node->Family != Family) continue;
+		if (Node->SupplyCost.Num() > 0 && !RT.bSupplyPaid) continue;
 
 		RT.AccumulatedResearchPoints += Points;
 		TryUnlockNode(RT);
@@ -85,19 +281,21 @@ void UQRResearchComponent::AddResearchPoints(float Points, EQRResearchFamily Fam
 
 void UQRResearchComponent::TryUnlockNode(FQRTechNodeRuntime& Runtime)
 {
-	auto* NodePtr = NodeDefinitions.Find(Runtime.TechNodeId);
-	if (!NodePtr || !(*NodePtr)) return;
-	const UQRTechNode* Node = *NodePtr;
+	const UQRTechNode* Node = GetNodeDefinition(Runtime.TechNodeId);
+	if (!Node || Runtime.State == EQRTechNodeState::Unlocked) return;
 
 	// Check prerequisites
 	if (!ArePrerequisitesMet(Node)) return;
+
+	// Supply cost must be paid before the project counts.
+	if (Node->SupplyCost.Num() > 0 && !Runtime.bSupplyPaid) return;
 
 	// Check research progress
 	if (Node->ResearchPointsRequired > 0.0f && Runtime.AccumulatedResearchPoints < Node->ResearchPointsRequired)
 		return;
 
-	// Check ref component
-	if (!Node->RequiredReferenceComponentId.IsNone() && !Runtime.bRefComponentDelivered)
+	// Check reference components
+	if (!AreReferencesMet(Node, Runtime))
 	{
 		Runtime.State = EQRTechNodeState::AwaitingRefComp;
 		return;
@@ -112,9 +310,33 @@ void UQRResearchComponent::TryUnlockNode(FQRTechNodeRuntime& Runtime)
 	{
 		if (OtherRT.State == EQRTechNodeState::Locked)
 		{
-			auto* OtherNodePtr = NodeDefinitions.Find(OtherRT.TechNodeId);
-			if (OtherNodePtr && *OtherNodePtr && ArePrerequisitesMet(*OtherNodePtr))
+			const UQRTechNode* Other = GetNodeDefinition(OtherRT.TechNodeId);
+			if (Other && ArePrerequisitesMet(Other))
 				OtherRT.State = EQRTechNodeState::ResearchPending;
+		}
+	}
+}
+
+void UQRResearchComponent::RefreshNodeStates()
+{
+	bool bChanged = true;
+	for (int32 Pass = 0; bChanged && Pass < 64; ++Pass)
+	{
+		bChanged = false;
+		for (FQRTechNodeRuntime& RT : TechNodeStates)
+		{
+			if (RT.State == EQRTechNodeState::Unlocked) continue;
+			const UQRTechNode* Node = GetNodeDefinition(RT.TechNodeId);
+			if (!Node) continue;
+			if (RT.State == EQRTechNodeState::Locked)
+			{
+				if (!ArePrerequisitesMet(Node)) continue;
+				RT.State = EQRTechNodeState::ResearchPending;
+				bChanged = true;
+			}
+			const EQRTechNodeState Before = RT.State;
+			TryUnlockNode(RT);
+			if (RT.State != Before) bChanged = true;
 		}
 	}
 }
@@ -247,21 +469,21 @@ void UQRResearchComponent::TickResearchQueue(float DeltaTime)
 
 void UQRResearchComponent::ForceUnlockTechNode(FName NodeId)
 {
-	for (FQRTechNodeRuntime& RT : TechNodeStates)
+	// Cheat path: set the state directly. Supply and reference gates
+	// would block TryUnlockNode, and FLT_MAX points used to land in saves.
+	if (FQRTechNodeRuntime* RT = FindNodeRuntimeMutable(NodeId))
 	{
-		if (RT.TechNodeId == NodeId)
-		{
-			RT.AccumulatedResearchPoints = TNumericLimits<float>::Max();
-			RT.bRefComponentDelivered    = true;
-			TryUnlockNode(RT);
-			return;
-		}
+		if (RT->State == EQRTechNodeState::Unlocked) return;
+		RT->State = EQRTechNodeState::Unlocked;
 	}
-	// Node not yet in TechNodeStates — add a minimal runtime and mark unlocked
-	FQRTechNodeRuntime New;
-	New.TechNodeId               = NodeId;
-	New.State                    = EQRTechNodeState::Unlocked;
-	New.bRefComponentDelivered   = true;
-	TechNodeStates.Add(New);
+	else
+	{
+		// Node not in the tree — add a minimal runtime and mark unlocked
+		FQRTechNodeRuntime New;
+		New.TechNodeId = NodeId;
+		New.State      = EQRTechNodeState::Unlocked;
+		TechNodeStates.Add(New);
+	}
 	OnTechNodeUnlocked.Broadcast(NodeId);
+	RefreshNodeStates();
 }

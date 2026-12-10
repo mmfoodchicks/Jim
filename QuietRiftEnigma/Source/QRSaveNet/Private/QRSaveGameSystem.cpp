@@ -60,6 +60,18 @@ void UQRSaveGameSystem::MigrateToCurrentVersion(FQRGameSaveData& Data)
 		// cooldowns.
 		Data.SaveVersion = 7;
 	}
+	if (Data.SaveVersion < 8)
+	{
+		// v7 → v8 (slice 6, crafting + research): KnownReferenceIds on
+		// ResearchData, bSupplyPaid on each tech-node runtime,
+		// bStarterWorkbenchSeeded, bench craft queues in piece state and
+		// mission target/quantity. All default cleanly: no references
+		// learned, supply unpaid, false = the loader adds the starter Camp
+		// Workbench once, empty queues, and missions fall back to their
+		// template targets. Old TechNodeStates are merged onto the table-
+		// built tree by UQRResearchComponent::RestoreNodeStates.
+		Data.SaveVersion = 8;
+	}
 }
 
 UQRSaveGame* UQRSaveGameSystem::MakeSaveObject(const FQRGameSaveData& DataToSave, const FString& SlotName) const

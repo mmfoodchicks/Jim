@@ -74,6 +74,13 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Crafting")
 	TObjectPtr<UQRInventoryComponent> OutputInventory;
 
+	// Which station this component crafts at (Station.Workbench,
+	// Station.MachineBench, ...). A recipe with a RequiredStation is only
+	// craftable where this matches; the bench widget lists only those
+	// recipes. Empty falls back to an AQRStationBase owner's tag.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Crafting")
+	FGameplayTag StationTag;
+
 	// Multiplier on recipe craft time. < 1 speeds up (skilled NPC,
 	// upgraded station), > 1 slows down (low fatigue, damaged station).
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Crafting",
@@ -132,6 +139,29 @@ public:
 
 	UFUNCTION(BlueprintPure, Category = "Crafting")
 	bool IsCrafting() const { return !CurrentRecipeId.IsNone(); }
+
+	// StationTag, or the AQRStationBase owner's tag when unset.
+	UFUNCTION(BlueprintPure, Category = "Crafting")
+	FGameplayTag GetEffectiveStationTag() const;
+
+	// True if the recipe belongs at this station (no station required, or
+	// the required one matches). Used by CanCraft, QueueRecipe and the
+	// bench widget's list filter.
+	UFUNCTION(BlueprintPure, Category = "Crafting")
+	bool IsRecipeForThisStation(FName RecipeId) const;
+
+	// Station + research gate only (no ingredient check). False with a
+	// reason when the recipe can never run here right now.
+	UFUNCTION(BlueprintPure, Category = "Crafting")
+	bool IsRecipeAvailable(FName RecipeId, FText& OutReason) const;
+
+	// "Station.MachineBench" -> "Machine Bench".
+	static FString StationDisplayName(const FGameplayTag& Tag);
+
+	// How many of an item this bench can draw on right now (player pocket
+	// + bench storage + station depots) -- the widget's have/need column.
+	UFUNCTION(BlueprintPure, Category = "Crafting")
+	int32 GetAvailableCount(FName ItemId) const { return CountAvailable(ItemId); }
 
 	// 0..1 progress for UI bars. Returns 0 when nothing is crafting.
 	UFUNCTION(BlueprintPure, Category = "Crafting")

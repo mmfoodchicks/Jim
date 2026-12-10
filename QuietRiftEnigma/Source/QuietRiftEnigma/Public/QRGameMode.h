@@ -372,6 +372,11 @@ private:
 	// before the colonists spawn so farmers claim the plots.
 	void SpawnColonyInfrastructure();
 
+	// Slice 6: the Camp Workbench every colony starts with (crafting is
+	// station-gated). Part of SpawnColonyInfrastructure; also run once for
+	// a pre-v8 save. Skips when a Camp Workbench is already near the start.
+	bool SpawnStarterWorkbench();
+
 	// After an older (pre-v6) village gets its infrastructure on load:
 	// colonists re-resolve their work posts so farmers walk to the plots.
 	void RefreshColonistWorkPosts();

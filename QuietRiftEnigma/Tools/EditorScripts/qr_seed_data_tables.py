@@ -156,6 +156,46 @@ GAMEPLAY_PIECES = [
 ]
 
 
+# Crafting stations (2026-12-10, audit slice 6 S6-2): each row spawns an
+# AQRCraftingBench; the C++ side (AQRCraftingBench::GetStationSpecs)
+# stamps the station tag + mesh from the piece id, so this list MUST
+# mirror those specs. RequiredTechNodeId gates placement on research.
+# Costs are gatherable for T0 stations, crafted components later.
+STATION_MESH = "/Game/Meshes/stations/{0}.{0}"
+STATION_PIECES = [
+    # (RowId, DisplayName, Mesh, RequiredTechNodeId, [(ItemId, Qty), ...])
+    ("BLD_STATION_CAMP_WORKBENCH", "Camp Workbench", "SM_ST_CAMP_WORKBENCH", "RS_CAMP_T0",
+     [("MAT_GLASSBARK_LOG", 4), ("MAT_FIBER_BUNDLE", 2), ("MAT_STONE_CHUNK", 2)]),
+    ("BLD_STATION_SAWBENCH", "Sawbench", "SM_ST_SAWBENCH", "RS_WOODWORK_T0",
+     [("MAT_GLASSBARK_LOG", 6), ("MAT_STONE_CHUNK", 2), ("MAT_FIBER_BUNDLE", 2)]),
+    ("BLD_STATION_COOKFIRE", "Cookfire", "SM_ST_COOKFIRE", "RS_COOKING_T0",
+     [("MAT_STONE_CHUNK", 6), ("MAT_BRANCH", 4)]),
+    ("BLD_STATION_ANVIL_FORGE", "Anvil Forge", "SM_ST_ANVIL_FORGE", "RS_METALWORK_T0",
+     [("MAT_STONE_CHUNK", 10), ("MAT_SCRAP_METAL", 6), ("MAT_CLAY_BINDING", 4)]),
+    ("BLD_STATION_KILN_FURNACE", "Kiln Furnace", "SM_ST_KILN_FURNACE", "RS_CERAMICS_T0",
+     [("MAT_STONE_CHUNK", 12), ("MAT_CLAY_BINDING", 6)]),
+    ("BLD_STATION_KILN_OVEN", "Kiln Oven", "SM_ST_KILN_OVEN", "RS_CERAMICS_T0",
+     [("MAT_STONE_CHUNK", 8), ("MAT_CLAY_BINDING", 4)]),
+    ("BLD_STATION_GRINDER", "Grinder", "SM_ST_GRINDER", "RS_FINISHING_T0",
+     [("MAT_STONE_CHUNK", 6), ("MAT_GLASSBARK_LOG", 3), ("MAT_SCRAP_METAL", 2)]),
+    ("BLD_STATION_CHEM_BENCH", "Chem Bench", "SM_ST_CHEM_BENCH", "RS_CHEMISTRY_T0",
+     [("MAT_GLASSBARK_LOG", 4), ("MAT_SCRAP_METAL", 4), ("MAT_RESIN_BLOCK", 2)]),
+    ("BLD_STATION_ARMORY_BENCH", "Armory Bench", "SM_ST_ARMORY_BENCH", "RS_ARMORY_T0",
+     [("MAT_GLASSBARK_LOG", 4), ("MAT_SCRAP_METAL", 8), ("CMP_FASTENER_SET", 2)]),
+    ("BLD_STATION_MACHINE_BENCH", "Machine Bench", "SM_ST_MACHINE_BENCH", "RS_MACHINING_T1",
+     [("MAT_SCRAP_METAL", 12), ("CMP_FASTENER_SET", 4), ("CMP_PLATE_PANEL", 2)]),
+    ("BLD_STATION_ELECTRONICS_BENCH", "Electronics Bench", "SM_ST_ELECTRONICS_BENCH", "RS_ELECTRONICS_T1",
+     [("MAT_SCRAP_METAL", 6), ("CMP_WIRE_COIL", 2), ("CMP_FASTENER_SET", 2)]),
+    ("BLD_STATION_REMNANT_LATHE", "Remnant Lathe", "SM_ST_MACHINE_BENCH", "TN_REMNANT_INTERFACE_T2",
+     [("MAT_SCRAP_METAL", 16), ("CMP_PLATE_PANEL", 4), ("CMP_FASTENER_SET", 4)]),
+]
+STATION_CLASS = "/Script/QuietRiftEnigma.QRCraftingBench"
+
+
+def _cost_cell(costs):
+    return "(" + ",".join("(ItemId={},Quantity={})".format(i, q) for i, q in costs) + ")"
+
+
 def seed_build_catalog(overwrite=False):
     """(Re)generate DT_BuildCatalog from the SM_BLD_* meshes on disk.
 
@@ -197,7 +237,8 @@ def seed_build_catalog(overwrite=False):
               "(qr_seed_items); seeding the gameplay pieces only".format(BLD_MESH_ROOT))
 
     existing = {str(n) for n in dt.get_row_names()}
-    wanted = {r[0] for r in rows} | {g[0] for g in GAMEPLAY_PIECES}
+    wanted = ({r[0] for r in rows} | {g[0] for g in GAMEPLAY_PIECES}
+              | {st[0] for st in STATION_PIECES})
     if not overwrite and wanted.issubset(existing):
         print("[seed-dt] DT_BuildCatalog : all {} piece rows present — "
               "skipped (run(overwrite=True) to rebuild)".format(len(wanted)))
@@ -213,13 +254,17 @@ def seed_build_catalog(overwrite=False):
     for row_id, pretty, category, obj_path, cls_path in GAMEPLAY_PIECES:
         lines.append('{},"{}",{},"{}",,,"{}"'.format(
             row_id, pretty, category, obj_path, cls_path))
+    for row_id, pretty, mesh, node, costs in STATION_PIECES:
+        lines.append('{},"{}",Structural,"{}","{}",{},"{}"'.format(
+            row_id, pretty, STATION_MESH.format(mesh), _cost_cell(costs),
+            node, STATION_CLASS))
     if not _fill_table_from_csv(dt, "\n".join(lines) + "\n"):
         return 0
 
     unreal.EditorAssetLibrary.save_loaded_asset(dt)
-    total = len(rows) + len(GAMEPLAY_PIECES)
-    print("[seed-dt] DT_BuildCatalog : {} rows ({} gameplay pieces)".format(
-        total, len(GAMEPLAY_PIECES)))
+    total = len(rows) + len(GAMEPLAY_PIECES) + len(STATION_PIECES)
+    print("[seed-dt] DT_BuildCatalog : {} rows ({} gameplay pieces, {} "
+          "stations)".format(total, len(GAMEPLAY_PIECES), len(STATION_PIECES)))
     return total
 
 

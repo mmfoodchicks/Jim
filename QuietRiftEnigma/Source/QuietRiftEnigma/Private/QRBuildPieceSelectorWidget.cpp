@@ -14,6 +14,7 @@
 #include "Components/TextBlock.h"
 #include "Components/Button.h"
 #include "Engine/DataTable.h"
+#include "GameFramework/PlayerController.h"
 
 UQRBuildPieceButton::UQRBuildPieceButton()
 {
@@ -27,9 +28,13 @@ void UQRBuildPieceButton::HandleClicked()
 	{
 		TargetBuild->SelectPiece(PieceId);
 	}
-	// Dismiss the picker — designer can show it again by re-entering
-	// the build menu key. Build mode stays active.
-	if (OwningWidget.IsValid())
+	// Dismiss the picker. Build mode stays active; the bench's Build...
+	// button (or a held BLD_ item) shows it again.
+	if (UQRBuildPieceSelectorWidget* Sel = Cast<UQRBuildPieceSelectorWidget>(OwningWidget.Get()))
+	{
+		Sel->CloseAndReturnToGame();
+	}
+	else if (OwningWidget.IsValid())
 	{
 		OwningWidget->RemoveFromParent();
 	}
@@ -108,9 +113,18 @@ void UQRBuildPieceSelectorWidget::RebuildList()
 	{
 		const FQRBuildPieceRow* Row = reinterpret_cast<const FQRBuildPieceRow*>(Pair.Value);
 		if (!Row) continue;
-		const FString Display = Row->DisplayName.IsEmpty()
+		FString Display = Row->DisplayName.IsEmpty()
 			? Pair.Key.ToString()
 			: Row->DisplayName.ToString();
+
+		// Research-locked pieces (crafting stations) stay listed so the
+		// player can see what research opens them, but can't be picked.
+		FText LockReason;
+		const bool bUnlocked = Build->IsPieceUnlocked(Pair.Key, LockReason);
+		if (!bUnlocked)
+		{
+			Display += FString::Printf(TEXT("  (%s)"), *LockReason.ToString());
+		}
 
 		UQRBuildPieceButton* Btn = WidgetTree->ConstructWidget<UQRBuildPieceButton>(UQRBuildPieceButton::StaticClass());
 		Btn->PieceId      = Pair.Key;
@@ -120,8 +134,9 @@ void UQRBuildPieceSelectorWidget::RebuildList()
 		UTextBlock* Label = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
 		Label->SetText(FText::FromString(Display));
 		Label->SetJustification(ETextJustify::Left);
-		Label->SetColorAndOpacity(FSlateColor(FLinearColor::White));
+		Label->SetColorAndOpacity(FSlateColor(bUnlocked ? FLinearColor::White : FLinearColor(0.55f, 0.55f, 0.55f)));
 		Btn->AddChild(Label);
+		Btn->SetIsEnabled(bUnlocked);
 
 		List->AddChild(Btn);
 	}
@@ -130,5 +145,15 @@ void UQRBuildPieceSelectorWidget::RebuildList()
 void UQRBuildPieceSelectorWidget::HandleClose()
 {
 	QRUISound::PlayClick(this);
+	CloseAndReturnToGame();
+}
+
+void UQRBuildPieceSelectorWidget::CloseAndReturnToGame()
+{
 	RemoveFromParent();
+	if (APlayerController* PC = GetOwningPlayer())
+	{
+		PC->bShowMouseCursor = false;
+		PC->SetInputMode(FInputModeGameOnly());
+	}
 }

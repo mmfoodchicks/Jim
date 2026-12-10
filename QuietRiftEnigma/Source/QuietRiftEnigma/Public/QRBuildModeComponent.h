@@ -171,6 +171,12 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Build")
 	bool HasMaterialsFor(FName PieceId) const;
 
+	// Research gate (slice 6): the row's RequiredTechNodeId, else the
+	// crafting-station spec's node. True when no research component exists
+	// (bare dev maps). OutReason names the missing research.
+	UFUNCTION(BlueprintPure, Category = "Build")
+	bool IsPieceUnlocked(FName PieceId, FText& OutReason) const;
+
 	virtual void TickComponent(float DeltaTime, ELevelTick TickType,
 		FActorComponentTickFunction* ThisTickFunction) override;
 

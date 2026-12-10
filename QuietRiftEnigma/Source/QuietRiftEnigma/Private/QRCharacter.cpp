@@ -1362,7 +1362,7 @@ void AQRCharacter::OnDropPressed()
 		Build->ExitBuildMode();
 		if (BuildSelectorOpen)
 		{
-			BuildSelectorOpen->RemoveFromParent();
+			if (BuildSelectorOpen->IsInViewport()) BuildSelectorOpen->CloseAndReturnToGame();
 			BuildSelectorOpen = nullptr;
 		}
 		return;
@@ -1461,28 +1461,46 @@ void AQRCharacter::DoDropHeld()
 	{
 		Build->EnterBuildMode();
 		Build->SelectPiece(Def->ItemId);
-
 		// Pop the piece selector so the player can swap to a different
-		// piece without leaving build mode. Local-only UI.
-		if (BuildPieceSelectorClass)
-		{
-			APlayerController* PC = Cast<APlayerController>(GetController());
-			if (PC && PC->IsLocalController())
-			{
-				UQRBuildPieceSelectorWidget* W = CreateWidget<UQRBuildPieceSelectorWidget>(PC, BuildPieceSelectorClass);
-				if (W)
-				{
-					W->AddToViewport(/*ZOrder*/ 220);
-					W->Bind(Build);
-					BuildSelectorOpen = W;
-				}
-			}
-		}
+		// piece without leaving build mode.
+		OpenBuildMenu();
 		return;
 	}
 
 	// Default: drop as a world item.
 	Hotbar->DropActiveItem(-1);
+}
+
+void AQRCharacter::OpenBuildMenu()
+{
+	if (!Build) return;
+	Build->EnterBuildMode();
+
+	// Local-only UI.
+	APlayerController* PC = Cast<APlayerController>(GetController());
+	if (!PC || !PC->IsLocalController() || !BuildPieceSelectorClass) return;
+
+	// F7-1: one picker at a time. A second press re-lists (research may
+	// have unlocked a station) instead of stacking another copy.
+	if (BuildSelectorOpen && BuildSelectorOpen->IsInViewport())
+	{
+		BuildSelectorOpen->Bind(Build);
+	}
+	else
+	{
+		UQRBuildPieceSelectorWidget* W = CreateWidget<UQRBuildPieceSelectorWidget>(PC, BuildPieceSelectorClass);
+		if (!W) return;
+		W->AddToViewport(/*ZOrder*/ 220);
+		W->Bind(Build);
+		BuildSelectorOpen = W;
+	}
+
+	// UI-1: the picker is clickable. Not focused, so G still leaves build
+	// mode; picking a piece or Close hands input back to the game.
+	PC->bShowMouseCursor = true;
+	FInputModeGameAndUI Mode;
+	Mode.SetHideCursorDuringCapture(false);
+	PC->SetInputMode(Mode);
 }
 
 void AQRCharacter::OnUseHeldPressed()  { TryUseHeld(true);  }

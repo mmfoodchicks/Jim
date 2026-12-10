@@ -3,6 +3,8 @@
 #include "QRCraftingComponent.h"
 #include "QRInventoryComponent.h"
 #include "QRRecipeDefinition.h"
+#include "QRItemDefinition.h"
+#include "QRCharacter.h"
 #include "QRUISound.h"
 #include "Blueprint/WidgetTree.h"
 #include "Components/CanvasPanel.h"
@@ -131,10 +133,12 @@ TSharedRef<SWidget> UQRCraftingWidget::RebuildWidget()
 		};
 		CancelButton = MakeBtn(TEXT("Cancel Current"));
 		ClearButton  = MakeBtn(TEXT("Clear Queue"));
+		BuildButton  = MakeBtn(TEXT("Build..."));
 		CloseButton  = MakeBtn(TEXT("Close"));
 
 		if (CancelButton) CancelButton->OnClicked.AddDynamic(this, &UQRCraftingWidget::HandleCancel);
 		if (ClearButton)  ClearButton->OnClicked.AddDynamic(this,  &UQRCraftingWidget::HandleClear);
+		if (BuildButton)  BuildButton->OnClicked.AddDynamic(this,  &UQRCraftingWidget::HandleBuild);
 		if (CloseButton)  CloseButton->OnClicked.AddDynamic(this,  &UQRCraftingWidget::HandleClose);
 
 		UVerticalBoxSlot* BtnRowSlot = Column->AddChildToVerticalBox(ButtonRow);
@@ -177,6 +181,7 @@ void UQRCraftingWidget::RebuildRecipeList()
 {
 	if (!RecipeList) return;
 	RecipeList->ClearChildren();
+	RowRefs.Reset();
 
 	if (!Crafting) return;
 	if (!Crafting->RecipeTable)
@@ -194,14 +199,76 @@ void UQRCraftingWidget::RebuildRecipeList()
 		return;
 	}
 
+	// Only this station's recipes (slice 6): a Sawbench lists planks, not
+	// rifles. Unlocked first, then locked, each group in table order.
+	TArray<TPair<FName, FString>> Unlocked, Locked;
 	for (const TPair<FName, uint8*>& Pair : Crafting->RecipeTable->GetRowMap())
 	{
 		const FQRRecipeTableRow* Row = reinterpret_cast<const FQRRecipeTableRow*>(Pair.Value);
-		if (!Row) continue;
+		if (!Row || Row->bNPCOnly) continue;
+		if (!Crafting->IsRecipeForThisStation(Pair.Key)) continue;
 		const FString Display = Row->DisplayName.IsEmpty()
 			? Pair.Key.ToString()
 			: Row->DisplayName.ToString();
-		MakeQueueRow(Pair.Key, Display);
+		FText Reason;
+		(Crafting->IsRecipeAvailable(Pair.Key, Reason) ? Unlocked : Locked).Emplace(Pair.Key, Display);
+	}
+	for (const TPair<FName, FString>& R : Unlocked) MakeQueueRow(R.Key, R.Value);
+	for (const TPair<FName, FString>& R : Locked)   MakeQueueRow(R.Key, R.Value);
+
+	if (Unlocked.Num() + Locked.Num() == 0 && WidgetTree)
+	{
+		UTextBlock* Msg = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
+		Msg->SetText(NSLOCTEXT("QR", "CraftNoStationRecipes", "No recipes use this station."));
+		Msg->SetColorAndOpacity(FSlateColor(FLinearColor(0.7f, 0.7f, 0.7f)));
+		RecipeList->AddChild(Msg);
+	}
+	RefreshRows();
+}
+
+FString UQRCraftingWidget::BuildRecipeDetail(FName RecipeId, bool& bOutAvailable) const
+{
+	bOutAvailable = false;
+	if (!Crafting || !Crafting->RecipeTable) return FString();
+	const FQRRecipeTableRow* Row = Crafting->RecipeTable->FindRow<FQRRecipeTableRow>(RecipeId, TEXT("QRCraftUI"), false);
+	if (!Row) return FString();
+
+	FString Inputs;
+	for (const FQRRecipeIngredient& Ing : Row->GetIngredients())
+	{
+		const UQRItemDefinition* Def = UQRItemDefinition::FindById(Ing.ItemId);
+		const FString Name = (Def && !Def->DisplayName.IsEmpty()) ? Def->DisplayName.ToString() : Ing.ItemId.ToString();
+		if (!Inputs.IsEmpty()) Inputs += TEXT("  ·  ");
+		Inputs += FString::Printf(TEXT("%s %d/%d%s"), *Name,
+			FMath::Min(Crafting->GetAvailableCount(Ing.ItemId), 999), Ing.Quantity,
+			Ing.bIsReusable ? TEXT(" (kept)") : TEXT(""));
+	}
+
+	FText Reason;
+	bOutAvailable = Crafting->IsRecipeAvailable(RecipeId, Reason);
+	if (!bOutAvailable && !Reason.IsEmpty())
+	{
+		return Reason.ToString() + TEXT("\n") + Inputs;
+	}
+	return Inputs;
+}
+
+void UQRCraftingWidget::RefreshRows()
+{
+	for (const FQRCraftRowRefs& R : RowRefs)
+	{
+		bool bAvailable = false;
+		const FString Detail = BuildRecipeDetail(R.RecipeId, bAvailable);
+		if (UTextBlock* T = R.Detail.Get())
+		{
+			T->SetText(FText::FromString(Detail));
+			T->SetColorAndOpacity(FSlateColor(bAvailable
+				? FLinearColor(0.75f, 0.75f, 0.75f) : FLinearColor(1.0f, 0.65f, 0.35f)));
+		}
+		if (UButton* B = R.Queue.Get())
+		{
+			B->SetIsEnabled(bAvailable);
+		}
 	}
 }
 
@@ -209,7 +276,9 @@ UButton* UQRCraftingWidget::MakeQueueRow(const FName& RecipeId, const FString& D
 {
 	if (!RecipeList || !WidgetTree) return nullptr;
 
+	UVerticalBox* Block = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
 	UHorizontalBox* Row = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass());
+	Block->AddChildToVerticalBox(Row);
 
 	UTextBlock* Name = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
 	Name->SetText(FText::FromString(DisplayName));
@@ -237,7 +306,24 @@ UButton* UQRCraftingWidget::MakeQueueRow(const FName& RecipeId, const FString& D
 		BtnSlot->SetPadding(FMargin(4));
 	}
 
-	RecipeList->AddChild(Row);
+	// Inputs with have/need, and why it's locked (RefreshRows fills it).
+	UTextBlock* Detail = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
+	{
+		FSlateFontInfo Font = Detail->GetFont();
+		Font.Size = 10;
+		Detail->SetFont(Font);
+	}
+	Detail->SetAutoWrapText(true);
+	if (UVerticalBoxSlot* DS = Block->AddChildToVerticalBox(Detail))
+	{
+		DS->SetPadding(FMargin(12, 0, 4, 6));
+	}
+
+	RecipeList->AddChild(Block);
+	FQRCraftRowRefs& Refs = RowRefs.AddDefaulted_GetRef();
+	Refs.RecipeId = RecipeId;
+	Refs.Detail   = Detail;
+	Refs.Queue    = Btn;
 	return Btn;
 }
 
@@ -260,13 +346,23 @@ void UQRCraftingWidget::RefreshDynamic()
 	if (CurrentTaskBar) CurrentTaskBar->SetPercent(Progress);
 	if (CurrentTaskText)
 	{
-		const FString Body = Crafting->IsCrafting()
-			? FString::Printf(TEXT("Crafting %s — %d%%"),
-				*Crafting->CurrentRecipeId.ToString(),
-				FMath::RoundToInt(Progress * 100.0f))
-			: TEXT("Idle");
+		FString Body = TEXT("Idle");
+		if (Crafting->IsCrafting())
+		{
+			const FQRRecipeTableRow* Row = Crafting->RecipeTable
+				? Crafting->RecipeTable->FindRow<FQRRecipeTableRow>(Crafting->CurrentRecipeId, TEXT("QRCraftUI"), false)
+				: nullptr;
+			const FString Name = (Row && !Row->DisplayName.IsEmpty())
+				? Row->DisplayName.ToString() : Crafting->CurrentRecipeId.ToString();
+			Body = FString::Printf(TEXT("Crafting %s — %d%%"), *Name, FMath::RoundToInt(Progress * 100.0f));
+		}
+		else if (Crafting->bIsBlocked && !Crafting->BlockerReason.IsEmpty())
+		{
+			Body = FString::Printf(TEXT("Waiting: %s"), *Crafting->BlockerReason.ToString());
+		}
 		CurrentTaskText->SetText(FText::FromString(Body));
 	}
+	RefreshRows();
 	if (QueueCountText)
 	{
 		const FString Body = FString::Printf(TEXT("Queued: %d"), Crafting->RecipeQueue.Num());
@@ -284,6 +380,19 @@ void UQRCraftingWidget::HandleClear()
 {
 	QRUISound::PlayDeny(this);
 	if (Crafting) Crafting->ClearQueue();
+}
+
+void UQRCraftingWidget::HandleBuild()
+{
+	// Build mode from the bench: the only way into the station pieces in
+	// survival, where nothing hands the player a BLD_ blueprint item.
+	QRUISound::PlayClick(this);
+	AQRCharacter* Char = Cast<AQRCharacter>(GetOwningPlayerPawn());
+	RemoveFromParent();
+	if (Char)
+	{
+		Char->OpenBuildMenu();
+	}
 }
 
 void UQRCraftingWidget::HandleClose()

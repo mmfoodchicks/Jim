@@ -240,6 +240,8 @@ struct QRSAVENET_API FQRResearchSaveData
 	UPROPERTY() TArray<FQRTechNodeRuntime> TechNodeStates;
 	UPROPERTY() TArray<FQRMicroResearchRuntime> MicroResearchStates;
 	UPROPERTY() TArray<FName> MicroResearchQueue;
+	// v8: reference parts the colony has presented at a Research Bench.
+	UPROPERTY() TArray<FName> KnownReferenceIds;
 	UPROPERTY() TMap<FName, EQRCodexDiscoveryState> CodexStates;
 };
 
@@ -396,4 +398,9 @@ struct QRSAVENET_API FQRGameSaveData
 	// Study (AQRRemnantSite::LastStudyGameHour). Keeps the once-a-day
 	// cooldown across quit-and-resume.
 	UPROPERTY() TMap<FName, float> RemnantLastStudyHours;
+
+	// SaveVersion 8: the starter Camp Workbench has been placed. A v7 save
+	// reads false, so the loader adds the bench once (crafting needs a
+	// station since slice 6); v8 saves always carry true.
+	UPROPERTY() bool bStarterWorkbenchSeeded = false;
 };
