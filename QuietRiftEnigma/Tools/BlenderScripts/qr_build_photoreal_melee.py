@@ -1122,6 +1122,11 @@ def scanned(mesh_name, asset, axis_map, grip_from_butt, folder, flip_edge=False)
     xg = min(xs) + grip_from_butt
     grip = G._centroid(obj, lambda p: abs(p.x - xg) < 0.015)
     P.set_origin(obj, grip)
+    if os.environ.get("QR_PREVIEW_ONLY"):     # look-dev: never write FBX, textures or the manifest
+        if PREVIEW_DIR:
+            view = tuple(float(v) for v in os.environ.get("QR_PREVIEW_VIEW", "0,-1,0").split(","))
+            P.render_preview([obj], os.path.join(PREVIEW_DIR, mesh_name + ".png"), view=view, samples=24)
+        return None
     slots = P.export_scan_textures(obj, mesh_name, folder, max_res=2048)
     rec = P.finish_static(obj, mesh_name, folder, slots,
                           f"Poly Haven '{asset}' (CC0)", [P.socket("Grip", (0, 0, 0))],
