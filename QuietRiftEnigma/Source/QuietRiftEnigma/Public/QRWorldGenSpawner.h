@@ -128,6 +128,13 @@ public:
 	UFUNCTION(CallInEditor, BlueprintCallable, Category = "QR|Spawner|Remnants")
 	void BumpAllRemnantsToState(EQRRemnantWakeState NewState);
 
+	// Re-derive every site's wake state from the research tree (highest
+	// unlocked RiftTechNodeProgression entry wins; nothing unlocked =
+	// unchanged). Called at the end of SpawnAll, on each unlock, and by
+	// the GameMode after a save's research is applied.
+	UFUNCTION(BlueprintCallable, Category = "QR|Spawner|Remnants")
+	void RefreshRemnantWakeFromResearch();
+
 protected:
 	virtual void BeginPlay() override;
 
@@ -157,10 +164,17 @@ private:
 
 	void SpawnPOIs();
 	void SpawnFauna();
+	// Fills an empty FaunaRulesPerBiome from the FR_<Biome> assets
+	// (with aliases for biomes that have no rule of their own).
+	void EnsureFaunaRulesLoaded(const class UQRWorldGenSubsystem* Sub);
 	void SpawnCaves();
 
 	// Helpers
 	AActor* SpawnAt(UClass* Cls, const FVector& Loc, const FRotator& Rot);
+	// SpawnActorDeferred + configure + FinishSpawning, so fields BeginPlay
+	// reads (a remnant's Kind) are set in time.
+	AActor* SpawnAtDeferred(UClass* Cls, const FVector& Loc, const FRotator& Rot,
+		TFunctionRef<void(AActor*)> ConfigureBeforeBeginPlay);
 	bool    TraceGround(const FVector& XY, FVector& OutHit) const;
 	int32   ResolveFaunaSpawnCount(const class UQRWorldGenSubsystem* Sub) const;
 };

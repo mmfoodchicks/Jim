@@ -25,6 +25,9 @@ struct QUIETRIFTENIGMA_API FQRWeatherFXBinding
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) EQRWeatherEvent Event = EQRWeatherEvent::None;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) TSoftObjectPtr<UNiagaraSystem> FX;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) TSoftObjectPtr<USoundBase>     AmbientLoop;
+	// FX offset from the pawn root (cm). Rain wants to start above the
+	// head, not at the capsule centre.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FVector FXOffset = FVector::ZeroVector;
 };
 
 
@@ -63,6 +66,14 @@ private:
 
 	UFUNCTION()
 	void HandleWeatherEnded(EQRWeatherEvent EventType);
+
+	// Despawn the active FX + loop. Separate from HandleWeatherEnded so
+	// a new event replacing an old one doesn't fire an "ended" toast.
+	void StopActiveFX();
+
+	// Neutral HUD line on start / end. Weather has no gameplay effect
+	// wired yet, so the text promises none.
+	void NotifyWeather(EQRWeatherEvent EventType, bool bStarted) const;
 
 	UPROPERTY()
 	TWeakObjectPtr<UQRWeatherComponent> BoundComp;

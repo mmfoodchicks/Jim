@@ -1,4 +1,5 @@
 #include "QRCharacter.h"
+#include "QRRemnantSite.h"
 #include "QRInventoryComponent.h"
 #include "QRItemInstance.h"
 #include "QRItemDefinition.h"
@@ -1116,6 +1117,15 @@ void AQRCharacter::DoInteract(AActor* Target)
 	if (AQRWorldItem* WorldItem = Cast<AQRWorldItem>(Target))
 	{
 		WorldItem->TryPickup(this);
+	}
+
+	// Remnant site: E studies it for Remnant research points (once per
+	// site per game day). The sites had no interaction at all.
+	if (AQRRemnantSite* Site = Cast<AQRRemnantSite>(Target))
+	{
+		FText Msg;
+		Site->TryStudy(this, Msg);
+		if (!Msg.IsEmpty()) NotifyHUD(Msg);
 	}
 
 	// Harvestable flora: E gathers. Harvest() had no caller, so no plant in

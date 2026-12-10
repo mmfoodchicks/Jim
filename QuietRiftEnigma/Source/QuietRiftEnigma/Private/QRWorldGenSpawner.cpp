@@ -38,6 +38,11 @@ AQRWorldGenSpawner::AQRWorldGenSpawner()
 	// found its actor.
 	ConcordatCapitalClass = AQRVanguardColony::StaticClass();
 
+	// The two real remnant tech nodes (DT_TechNodes). First unlock wakes
+	// every site to Stirring, second to Active. Was empty, so remnants
+	// stayed Dormant forever.
+	RiftTechNodeProgression = { TEXT("TN_REMNANT_STUDY_T1"), TEXT("TN_REMNANT_INTERFACE_T2") };
+
 	PopulateDefaultCrashTemplates();
 }
 
@@ -63,20 +68,42 @@ void AQRWorldGenSpawner::HandleTechUnlocked(FName TechNodeId)
 	const int32 Idx = RiftTechNodeProgression.IndexOfByKey(TechNodeId);
 	if (Idx == INDEX_NONE) return;
 
-	// Map index → wake state. Surface (0) doesn't escalate; first Rift
-	// node bumps Dormant→Stirring (1), second→Active (2), third→Hostile
-	// (3, dangerous!), fourth→Subsiding (4).
+	// A node unlocked out of order must not pull the sites back down:
+	// re-derive from everything unlocked (highest index wins).
+	RefreshRemnantWakeFromResearch();
+
+	UE_LOG(LogTemp, Log, TEXT("[QRWorldGenSpawner] Rift research '%s' (progression step %d) unlocked"),
+		*TechNodeId.ToString(), Idx);
+}
+
+// Progression index → wake state: index 0 (first node) → Stirring,
+// 1 → Active, 2 → Hostile (dangerous!), 3+ → Subsiding.
+static EQRRemnantWakeState QRWakeStateForProgressionIndex(int32 Idx)
+{
 	static const EQRRemnantWakeState States[] = {
 		EQRRemnantWakeState::Stirring,
 		EQRRemnantWakeState::Active,
 		EQRRemnantWakeState::Hostile,
 		EQRRemnantWakeState::Subsiding,
 	};
-	const int32 StateIdx = FMath::Clamp(Idx, 0, UE_ARRAY_COUNT(States) - 1);
-	BumpAllRemnantsToState(States[StateIdx]);
+	return States[FMath::Clamp(Idx, 0, static_cast<int32>(UE_ARRAY_COUNT(States)) - 1)];
+}
 
-	UE_LOG(LogTemp, Log, TEXT("[QRWorldGenSpawner] Rift research '%s' advanced remnants to state %d"),
-		*TechNodeId.ToString(), static_cast<int32>(States[StateIdx]));
+void AQRWorldGenSpawner::RefreshRemnantWakeFromResearch()
+{
+	AQRGameMode* GM = GetWorld() ? GetWorld()->GetAuthGameMode<AQRGameMode>() : nullptr;
+	UQRResearchComponent* Research = GM ? GM->Research.Get() : nullptr;
+	if (!Research) return;
+
+	for (int32 i = RiftTechNodeProgression.Num() - 1; i >= 0; --i)
+	{
+		if (Research->IsTechUnlocked(RiftTechNodeProgression[i]))
+		{
+			BumpAllRemnantsToState(QRWakeStateForProgressionIndex(i));
+			return;
+		}
+	}
+	// Nothing unlocked: leave the sites as they are (fresh sites are Dormant).
 }
 
 void AQRWorldGenSpawner::BumpAllRemnantsToState(EQRRemnantWakeState NewState)
@@ -104,6 +131,11 @@ void AQRWorldGenSpawner::PopulateDefaultCrashTemplates()
 		return E;
 	};
 
+	// Ids must be real UQRItemDefinition ids or the entry is silently
+	// dropped. Ammo is AMO_PISTOL / AMO_RIFLE (what DT_ArmoryWeapons
+	// fires); RAW_METAL_SCRAP and MED_PAINKILLERS are defined by
+	// qr_seed_drop_items.py.
+
 	// ArmoryWreck — military hardware
 	{
 		FQRCrashLootTemplate T;
@@ -112,8 +144,8 @@ void AQRWorldGenSpawner::PopulateDefaultCrashTemplates()
 		T.Entries.Add(MakeEntry(TEXT("WPN_BOLT_SNIPER"),      1, 1, 0.15f));
 		T.Entries.Add(MakeEntry(TEXT("ATT_SUPPRESSOR"),       1, 2, 0.55f));
 		T.Entries.Add(MakeEntry(TEXT("ATT_OPTIC_RDS"),        1, 2, 0.55f));
-		T.Entries.Add(MakeEntry(TEXT("AMM_9MM"),              20, 60, 0.95f));
-		T.Entries.Add(MakeEntry(TEXT("AMM_556"),              10, 40, 0.85f));
+		T.Entries.Add(MakeEntry(TEXT("AMO_PISTOL"),           20, 60, 0.95f));
+		T.Entries.Add(MakeEntry(TEXT("AMO_RIFLE"),            10, 40, 0.85f));
 		T.Entries.Add(MakeEntry(TEXT("TOL_CLEANING_KIT"),     1, 2, 0.70f));
 		CrashLootTemplates.Add(TEXT("ArmoryWreck"), T);
 	}
@@ -169,9 +201,9 @@ void AQRWorldGenSpawner::PopulateDefaultCrashTemplates()
 	// LuggageWreck — civilian / personal
 	{
 		FQRCrashLootTemplate T;
-		T.Entries.Add(MakeEntry(TEXT("CLT_JACKET"),           1, 1, 0.55f));
-		T.Entries.Add(MakeEntry(TEXT("CLT_BACKPACK"),         1, 1, 0.45f));
-		T.Entries.Add(MakeEntry(TEXT("CSM_HAT"),              1, 1, 0.35f));
+		T.Entries.Add(MakeEntry(TEXT("COS_JACKET_DENIM"),     1, 1, 0.55f));
+		T.Entries.Add(MakeEntry(TEXT("PACK_FIELD_SATCHEL"),   1, 1, 0.45f));
+		T.Entries.Add(MakeEntry(TEXT("COS_HOODIE"),           1, 1, 0.35f));
 		T.Entries.Add(MakeEntry(TEXT("FOD_RATION_BAR"),       1, 4, 0.55f));
 		T.Entries.Add(MakeEntry(TEXT("RAW_FABRIC"),           2, 6, 0.75f));
 		T.Entries.Add(MakeEntry(TEXT("TOL_LIGHTER"),          1, 1, 0.45f));
@@ -197,7 +229,7 @@ void AQRWorldGenSpawner::PopulateDefaultCrashTemplates()
 		T.Entries.Add(MakeEntry(TEXT("WPN_CARBINE"),          2, 4, 0.95f));
 		T.Entries.Add(MakeEntry(TEXT("WPN_SERVICE_PISTOL"),   2, 4, 0.95f));
 		T.Entries.Add(MakeEntry(TEXT("WPN_BOLT_SNIPER"),      1, 2, 0.55f));
-		T.Entries.Add(MakeEntry(TEXT("AMM_556"),              40, 120, 0.95f));
+		T.Entries.Add(MakeEntry(TEXT("AMO_RIFLE"),            40, 120, 0.95f));
 		T.Entries.Add(MakeEntry(TEXT("REM_ART_DATA_SHARD"),   2, 4, 0.85f));
 		T.Entries.Add(MakeEntry(TEXT("RAW_CIRCUIT_BOARD"),    5, 12, 0.95f));
 		T.Entries.Add(MakeEntry(TEXT("TOL_DECRYPT_SPIKE"),    1, 1, 0.65f));
@@ -222,18 +254,22 @@ void AQRWorldGenSpawner::PopulateDefaultCrashTemplates()
 
 	// Minor crashes reuse the legacy templates 1:1 (loot DNA preserved
 	// despite the renamed archetype) so designers don't have to re-author.
-	if (FQRCrashLootTemplate* P = CrashLootTemplates.Find(TEXT("ArmoryWreck")))
-		CrashLootTemplates.Add(TEXT("MinorCrash_Armory"),    *P);
-	if (FQRCrashLootTemplate* P = CrashLootTemplates.Find(TEXT("MedBayWreck")))
-		CrashLootTemplates.Add(TEXT("MinorCrash_MedBay"),    *P);
-	if (FQRCrashLootTemplate* P = CrashLootTemplates.Find(TEXT("GalleyWreck")))
-		CrashLootTemplates.Add(TEXT("MinorCrash_Galley"),    *P);
-	if (FQRCrashLootTemplate* P = CrashLootTemplates.Find(TEXT("AvionicsWreck")))
-		CrashLootTemplates.Add(TEXT("MinorCrash_Avionics"),  *P);
-	if (FQRCrashLootTemplate* P = CrashLootTemplates.Find(TEXT("LuggageWreck")))
-		CrashLootTemplates.Add(TEXT("MinorCrash_Luggage"),   *P);
-	if (FQRCrashLootTemplate* P = CrashLootTemplates.Find(TEXT("PowerModuleWreck")))
-		CrashLootTemplates.Add(TEXT("MinorCrash_PowerCore"), *P);
+	// Copy to a local first: Add() can grow the map and leave a pointer
+	// into it dangling mid-copy.
+	auto CopyTemplate = [this](const TCHAR* From, const TCHAR* To)
+	{
+		if (const FQRCrashLootTemplate* P = CrashLootTemplates.Find(From))
+		{
+			const FQRCrashLootTemplate Copy = *P;
+			CrashLootTemplates.Add(To, Copy);
+		}
+	};
+	CopyTemplate(TEXT("ArmoryWreck"),      TEXT("MinorCrash_Armory"));
+	CopyTemplate(TEXT("MedBayWreck"),      TEXT("MinorCrash_MedBay"));
+	CopyTemplate(TEXT("GalleyWreck"),      TEXT("MinorCrash_Galley"));
+	CopyTemplate(TEXT("AvionicsWreck"),    TEXT("MinorCrash_Avionics"));
+	CopyTemplate(TEXT("LuggageWreck"),     TEXT("MinorCrash_Luggage"));
+	CopyTemplate(TEXT("PowerModuleWreck"), TEXT("MinorCrash_PowerCore"));
 }
 
 
@@ -245,6 +281,10 @@ void AQRWorldGenSpawner::SpawnAll()
 	SpawnPOIs();
 	SpawnFauna();
 	SpawnCaves();
+	// New games: research is already live. Resumed games call this
+	// again after FQRSaveSnapshot::ApplyResearch (research restores
+	// after the world is rebuilt).
+	RefreshRemnantWakeFromResearch();
 	UE_LOG(LogTemp, Log, TEXT("[QRWorldGenSpawner] SpawnAll done — %d actors live"),
 		SpawnedActors.Num());
 }
@@ -317,13 +357,17 @@ void AQRWorldGenSpawner::SpawnPOIs()
 
 		if (OverrideCls)
 		{
-			if (AActor* A = SpawnAt(OverrideCls, SpawnLoc, Rot))
-			{
-				// Common cases: remnant kind cycling + crash site loot.
-				if (AQRRemnantSite* R = Cast<AQRRemnantSite>(A))
+			// Deferred: a remnant's Kind must be set before BeginPlay
+			// picks its mesh (SpawnActor runs BeginPlay synchronously).
+			if (AActor* A = SpawnAtDeferred(OverrideCls, SpawnLoc, Rot, [&](AActor* Pre)
 				{
-					R->Kind = RemnantCycle[RemnantCycleIdx++ % RemnantCycle.Num()];
-				}
+					if (AQRRemnantSite* R = Cast<AQRRemnantSite>(Pre))
+					{
+						R->SiteId = FName(*FString::Printf(TEXT("Remnant_%02d"), RemnantCycleIdx));
+						R->Kind   = RemnantCycle[RemnantCycleIdx++ % RemnantCycle.Num()];
+					}
+				}))
+			{
 				if (AQRCrashSiteActor* Crash = Cast<AQRCrashSiteActor>(A))
 				{
 					Crash->ArchetypeId = P.ArchetypeId;
@@ -372,14 +416,19 @@ void AQRWorldGenSpawner::SpawnPOIs()
 		}
 		else if (P.ArchetypeId == TEXT("RemnantSite") && RemnantSiteClass)
 		{
-			if (AActor* A = SpawnAt(RemnantSiteClass, SpawnLoc, Rot))
+			// Deferred: Kind (and the stable SiteId) must be stamped
+			// before BeginPlay, which picks the structure mesh from Kind.
+			// Stamped after SpawnActor, every site read the default and
+			// showed the SignalSpire mesh.
+			SpawnAtDeferred(RemnantSiteClass, SpawnLoc, Rot, [&](AActor* Pre)
 			{
-				if (AQRRemnantSite* R = Cast<AQRRemnantSite>(A))
+				if (AQRRemnantSite* R = Cast<AQRRemnantSite>(Pre))
 				{
-					R->Kind = RemnantCycle[RemnantCycleIdx % RemnantCycle.Num()];
-					++RemnantCycleIdx;
+					R->SiteId = FName(*FString::Printf(TEXT("Remnant_%02d"), RemnantCycleIdx));
+					R->Kind   = RemnantCycle[RemnantCycleIdx % RemnantCycle.Num()];
 				}
-			}
+				++RemnantCycleIdx;
+			});
 		}
 		else if (P.ArchetypeId == TEXT("FactionSatellite") && FactionSatelliteClass)
 		{
@@ -478,12 +527,58 @@ void AQRWorldGenSpawner::SpawnPOIs()
 
 // ─── Fauna ──────────────────────────────────────────────────────────
 
+// Worldgen biomes with no FR_ rule asset borrow a close relative's.
+static const TMap<FName, FName>& QRFaunaRuleAliases()
+{
+	static const TMap<FName, FName> Map = {
+		{ TEXT("ShallowFens"), TEXT("WetBasins")     },
+		{ TEXT("MossFields"),  TEXT("WetBasins")     },
+		{ TEXT("GlassDunes"),  TEXT("WindPlains")    },
+		{ TEXT("ColdBasins"),  TEXT("HighRims")      },
+		{ TEXT("CanyonWebs"),  TEXT("TrenchSystems") },
+	};
+	return Map;
+}
+
+void AQRWorldGenSpawner::EnsureFaunaRulesLoaded(const UQRWorldGenSubsystem* Sub)
+{
+	// Designer / test-map rules win. Only a runtime-spawned spawner (the
+	// GameMode bootstrap) arrives empty -- it used to fall through to
+	// the 5% generic fallback for every biome.
+	if (!Sub || FaunaRulesPerBiome.Num() > 0) return;
+
+	auto LoadRule = [](FName Biome) -> UQRFaunaSpawnRule*
+	{
+		const FString B = Biome.ToString();
+		const FString Path = FString::Printf(TEXT("/Game/QuietRift/Data/FaunaRules/FR_%s.FR_%s"), *B, *B);
+		return LoadObject<UQRFaunaSpawnRule>(nullptr, *Path, nullptr, LOAD_NoWarn | LOAD_Quiet);
+	};
+
+	for (const TPair<EQRDepthBand, FQRBiomeBandPool>& Pair : Sub->BandPools)
+	{
+		for (const FName& Biome : Pair.Value.Biomes)
+		{
+			if (FaunaRulesPerBiome.Contains(Biome)) continue;
+			UQRFaunaSpawnRule* Rule = LoadRule(Biome);
+			if (!Rule)
+			{
+				if (const FName* Alias = QRFaunaRuleAliases().Find(Biome)) Rule = LoadRule(*Alias);
+			}
+			if (Rule) FaunaRulesPerBiome.Add(Biome, Rule);
+		}
+	}
+	UE_LOG(LogTemp, Log, TEXT("[QRWorldGenSpawner] loaded %d fauna rule(s) from /Game/QuietRift/Data/FaunaRules"),
+		FaunaRulesPerBiome.Num());
+}
+
 void AQRWorldGenSpawner::SpawnFauna()
 {
 	UWorld* W = GetWorld();
 	if (!W) return;
 	UQRWorldGenSubsystem* Sub = W->GetSubsystem<UQRWorldGenSubsystem>();
 	if (!Sub || !Sub->bGenerated) return;
+
+	EnsureFaunaRulesLoaded(Sub);
 
 	FRandomStream Rng(Sub->WorldSeed ^ 0x0F4B0FAB);  // "FaB" — fauna seed
 
@@ -505,6 +600,15 @@ void AQRWorldGenSpawner::SpawnFauna()
 		if (Cell.MacroBiome == TEXT("HazardBelt")) continue;
 
 		TObjectPtr<UQRFaunaSpawnRule>* RuleFound = FaunaRulesPerBiome.Find(Cell.MacroBiome);
+		if (!RuleFound)
+		{
+			// A designer map keyed by the rule names (TrenchSystems...)
+			// still serves the worldgen biomes that alias to them.
+			if (const FName* Alias = QRFaunaRuleAliases().Find(Cell.MacroBiome))
+			{
+				RuleFound = FaunaRulesPerBiome.Find(*Alias);
+			}
+		}
 		const UQRFaunaSpawnRule* Rule = RuleFound ? RuleFound->Get() : nullptr;
 		if (!Rule || Rule->Entries.Num() == 0)
 		{
@@ -623,6 +727,21 @@ AActor* AQRWorldGenSpawner::SpawnAt(UClass* Cls, const FVector& Loc, const FRota
 		return A;
 	}
 	return nullptr;
+}
+
+
+AActor* AQRWorldGenSpawner::SpawnAtDeferred(UClass* Cls, const FVector& Loc, const FRotator& Rot,
+	TFunctionRef<void(AActor*)> ConfigureBeforeBeginPlay)
+{
+	if (!Cls || !GetWorld()) return nullptr;
+	const FTransform Xf(Rot, Loc);
+	AActor* A = GetWorld()->SpawnActorDeferred<AActor>(Cls, Xf, this, nullptr,
+		ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn);
+	if (!A) return nullptr;
+	ConfigureBeforeBeginPlay(A);
+	A->FinishSpawning(Xf);
+	SpawnedActors.Add(A);
+	return A;
 }
 
 

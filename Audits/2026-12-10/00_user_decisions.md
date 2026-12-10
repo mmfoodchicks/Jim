@@ -32,3 +32,6 @@ Still open, to ask later:
 ## Slice 5 (worldgen), asked 2026-12-10
 - **World seed:** roll a new seed per New Game (logged and saved). Existing saves keep their world.
 - **Harvestable vs decoration:** remove harvestable species from the decoration scatter; those plants appear only as real, gatherable nodes, spawned a bit denser.
+
+## Standing instruction, 2026-12-10
+- "For now on in the interest of time cause I'm working. Just do all recommended changes. Unless it's mega mega important, scour all the plans and MD's first." → Opus takes the recommended option on design questions without asking, after checking the plans and docs. It only asks on something critical.

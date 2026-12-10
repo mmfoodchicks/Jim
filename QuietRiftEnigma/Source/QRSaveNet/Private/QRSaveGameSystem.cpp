@@ -52,6 +52,14 @@ void UQRSaveGameSystem::MigrateToCurrentVersion(FQRGameSaveData& Data)
 		// rack to the older village once.
 		Data.SaveVersion = 6;
 	}
+	if (Data.SaveVersion < 7)
+	{
+		// v6 → v7: WorldGenVersion and RemnantLastStudyHours. Both
+		// default cleanly: 0 = the legacy worldgen these saves were made
+		// with (the GameMode regenerates that exact world), and no study
+		// cooldowns.
+		Data.SaveVersion = 7;
+	}
 }
 
 UQRSaveGame* UQRSaveGameSystem::MakeSaveObject(const FQRGameSaveData& DataToSave, const FString& SlotName) const

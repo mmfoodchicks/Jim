@@ -28,6 +28,9 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "QR|WorldGen")
 	int32 WorldSeed = 1337;
 
+	// Note: a level-placed seed actor's size wins on a fresh New Game
+	// (the GameMode's BootstrapMapSizeKm only sizes a seed actor it
+	// spawns itself). A resumed save regenerates at its saved size.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "QR|WorldGen",
 		meta = (ClampMin = "16", ClampMax = "256"))
 	float WorldMapSizeKm = 64.0f;

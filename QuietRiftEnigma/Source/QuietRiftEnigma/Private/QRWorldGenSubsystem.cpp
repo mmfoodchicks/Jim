@@ -1,7 +1,6 @@
 #include "QRWorldGenSubsystem.h"
 #include "Engine/Texture2D.h"
 #include "Engine/World.h"
-#include "ImageUtils.h"
 #include "Math/UnrealMathUtility.h"
 
 
@@ -93,9 +92,10 @@ void UQRWorldGenSubsystem::PopulateDefaultBandPools()
 // ─── Top-level Generate ─────────────────────────────────────────────
 
 void UQRWorldGenSubsystem::Generate(int32 InWorldSeed,
-	float InWorldMapSizeKm, float InCellSizeMeters)
+	float InWorldMapSizeKm, float InCellSizeMeters, int32 InWorldGenVersion)
 {
 	WorldSeed       = InWorldSeed;
+	WorldGenVersion = InWorldGenVersion < 0 ? CurrentWorldGenVersion : InWorldGenVersion;
 	WorldMapSizeKm  = FMath::Clamp(InWorldMapSizeKm, 16.0f, 256.0f);
 	CellSizeMeters  = FMath::Clamp(InCellSizeMeters, 32.0f, 1024.0f);
 
@@ -110,6 +110,22 @@ void UQRWorldGenSubsystem::Generate(int32 InWorldSeed,
 	FactionRng.Initialize(WorldSeed ^ 0xD4E5F607);
 	LootRng.Initialize(   WorldSeed ^ 0xE5F60718);
 
+	// Version 1+: per-layer noise offsets so the seed reshapes the biome
+	// map, not just POI placement. UE's Perlin repeats every 256 units,
+	// so offsets in [0, 256) reach every distinct region of the field.
+	if (WorldGenVersion >= 1)
+	{
+		auto Off = [this]() { return FVector2D(BiomeRng.FRandRange(0.0f, 256.0f), BiomeRng.FRandRange(0.0f, 256.0f)); };
+		NoiseOffBand  = Off();
+		NoiseOffMacro = Off();
+		NoiseOffMicro = Off();
+		NoiseOffHab   = Off();
+	}
+	else
+	{
+		NoiseOffBand = NoiseOffMacro = NoiseOffMicro = NoiseOffHab = FVector2D::ZeroVector;
+	}
+
 	Cells.Reset();
 	Cells.SetNum(GridW * GridH);
 	POIPlacements.Reset();
@@ -121,9 +137,21 @@ void UQRWorldGenSubsystem::Generate(int32 InWorldSeed,
 	OnWorldGenComplete.Broadcast();
 
 	UE_LOG(LogTemp, Log,
-		TEXT("[QRWorldGen] seed=%d size=%.0fkm grid=%dx%d cells=%d POIs=%d"),
-		WorldSeed, WorldMapSizeKm, GridW, GridH,
+		TEXT("[QRWorldGen] seed=%d version=%d size=%.0fkm grid=%dx%d cells=%d POIs=%d"),
+		WorldSeed, WorldGenVersion, WorldMapSizeKm, GridW, GridH,
 		Cells.Num(), POIPlacements.Num());
+}
+
+
+FVector UQRWorldGenSubsystem::GetSurfaceStartXY() const
+{
+	// Must match the formula AQRGameMode used before this moved here:
+	// a seed-derived azimuth on the 0.78-radius ring (Surface band,
+	// inside the hazard belt).
+	FRandomStream Rng(WorldSeed ^ 0x57A27000);
+	const float Az = Rng.FRandRange(0.0f, 2.0f * PI);
+	const float RadiusCm = WorldMapSizeKm * 1000.0f * 0.5f * 100.0f * 0.78f;
+	return FVector(FMath::Cos(Az) * RadiusCm, FMath::Sin(Az) * RadiusCm, 0.0f);
 }
 
 
@@ -157,9 +185,13 @@ void UQRWorldGenSubsystem::GenerateCellGrid()
 
 			// Sample macro noise to distort the band boundary so the
 			// tier rings aren't perfect circles.
+			const bool bV1 = WorldGenVersion >= 1;
 			const float MNoise = FMath::PerlinNoise2D(
-				FVector2D(WX * MacroNoiseScale, WY * MacroNoiseScale));
-			const float DistortedDistM = DistM + MNoise * 4000.0f;
+				FVector2D(WX * MacroNoiseScale, WY * MacroNoiseScale) + NoiseOffBand);
+			// v1 scales the wobble to the map: a fixed 4 km swing on a
+			// 16 km map (8 km radius) could push a cell two bands over.
+			const float DistortM = bV1 ? FMath::Min(4000.0f, HalfWorldM * 0.12f) : 4000.0f;
+			const float DistortedDistM = DistM + MNoise * DistortM;
 			Cell.DepthBand = DepthBandForDistanceKm(DistortedDistM / 1000.0f);
 
 			// Hazard belt at the outer edge — set BiomeTag to HazardBelt
@@ -175,23 +207,26 @@ void UQRWorldGenSubsystem::GenerateCellGrid()
 			// together into patches.
 			const float V1 = FMath::PerlinNoise2D(FVector2D(
 				WX * MacroNoiseScale * 1.7f + 1000.0f,
-				WY * MacroNoiseScale * 1.7f - 1000.0f));
+				WY * MacroNoiseScale * 1.7f - 1000.0f) + NoiseOffMacro);
 			const float V2 = FMath::PerlinNoise2D(FVector2D(
 				WX * MacroNoiseScale * 3.1f - 2000.0f,
-				WY * MacroNoiseScale * 3.1f + 2000.0f));
-			const float Sample = (V1 + V2 * 0.5f);
+				WY * MacroNoiseScale * 3.1f + 2000.0f) + NoiseOffMacro);
+			// v1 stretches the sample: Perlin sums cluster near 0, so the
+			// pool-edge biomes (BasaltShelf, CraterFloors, MossFields,
+			// RidgeShadows) were rare. PickBiomeForBand clamps.
+			const float Sample = (V1 + V2 * 0.5f) * (bV1 ? 1.6f : 1.0f);
 
 			Cell.MacroBiome = PickBiomeForBand(Cell.DepthBand, Sample);
 
 			// Micro overlay sampling.
 			const float UNoise = FMath::PerlinNoise2D(
-				FVector2D(WX * MicroNoiseScale, WY * MicroNoiseScale));
+				FVector2D(WX * MicroNoiseScale, WY * MicroNoiseScale) + NoiseOffMicro);
 			Cell.MicroBiome = PickMicroOverlay(Cell, UNoise);
 
 			// Habitat flags via thresholded micro noise.
 			const float HabSample = FMath::PerlinNoise2D(
 				FVector2D(WX * MicroNoiseScale * 2.0f + 5000.0f,
-				          WY * MicroNoiseScale * 2.0f - 5000.0f));
+				          WY * MicroNoiseScale * 2.0f - 5000.0f) + NoiseOffHab);
 			if (HabSample > 0.45f)
 			{
 				Cell.HabitatFlags |= static_cast<uint8>(EQRHabitatFlag::Caves);
@@ -239,8 +274,9 @@ FName UQRWorldGenSubsystem::PickMicroOverlay(const FQRWorldCell& Cell, float Noi
 {
 	// Only thermal/vent biomes get vent-rim micro overlays; ridge
 	// biomes get IronBasalt; cold biomes get IceCaves at thresholds.
-	if (Cell.MacroBiome == TEXT("ThermalCracks") && NoiseSample > 0.35f) return TEXT("VentRims");
+	// Stricter threshold first, or SteamVents can never be returned.
 	if (Cell.MacroBiome == TEXT("ThermalCracks") && NoiseSample > 0.55f) return TEXT("SteamVents");
+	if (Cell.MacroBiome == TEXT("ThermalCracks") && NoiseSample > 0.35f) return TEXT("VentRims");
 	if (Cell.MacroBiome == TEXT("MagneticRidges") && NoiseSample < -0.30f) return TEXT("IronBasalt");
 	if (Cell.MacroBiome == TEXT("ColdBasins")     && NoiseSample > 0.50f) return TEXT("IceCaves");
 	if (Cell.MacroBiome == TEXT("WetBasins")      && NoiseSample < -0.40f) return TEXT("ShadowFens");
@@ -327,11 +363,38 @@ void UQRWorldGenSubsystem::PlacePOIs()
 		}
 	}
 
+	// Version 1+ measures start safety from the real surface start (the
+	// player spawns on the outer ring, not at the capital) and scales
+	// every spacing to the map. Version 0 keeps the legacy rules so old
+	// saves regenerate the exact same POIs.
+	const bool bV1 = WorldGenVersion >= 1;
+	const FVector StartXY = GetSurfaceStartXY();
+	auto StartSafeOK = [&](const FVector& Loc, float SafeM) -> bool
+	{
+		const FVector From = bV1 ? StartXY : FVector::ZeroVector;
+		return FVector::DistSquared2D(Loc, From) >= FMath::Square(SafeM * 100.0f);
+	};
+	auto MinSpacingOKPrefix = [&](const FVector& Loc, float MinDistCm, const TCHAR* Prefix) -> bool
+	{
+		for (const FQRPOIPlacement& P : POIPlacements)
+		{
+			if (!P.ArchetypeId.ToString().StartsWith(Prefix)) continue;
+			if (FVector::DistSquared(P.WorldLocation, Loc) < MinDistCm * MinDistCm)
+				return false;
+		}
+		return true;
+	};
+
 	// ── 2. Remnant sites — 4 in the Remnant band. Retry-until-placed
 	// (the old 4-sample loop consumed an attempt on every spacing
 	// rejection), spaced only against other remnants and scaled to map.
 	{
-		const float RemnantSpacingCm = FMath::Min(8000.0f, MapHalfM * 0.4f) * 100.0f;
+		// v1: spacing fits the Remnant band (inner 15% of the radius) so
+		// all four can place; the legacy 40%-of-radius spacing let only
+		// one or two fit on a 16 km map.
+		const float RemnantSpacingCm = (bV1
+			? FMath::Min(8000.0f, MapHalfM * 0.15f * 0.8f)
+			: FMath::Min(8000.0f, MapHalfM * 0.4f)) * 100.0f;
 		int32 PlacedRemnants = 0;
 		for (int32 Try = 0; Try < 200 && PlacedRemnants < 4; ++Try)
 		{
@@ -339,7 +402,7 @@ void UQRWorldGenSubsystem::PlacePOIs()
 			if (Idx == INDEX_NONE) break;
 			const FQRWorldCell& C = Cells[Idx];
 			const FVector Loc = WorldPosForCell(C.X, C.Y);
-			if (Loc.SizeSquared() < StartSafeRadiusMeters * StartSafeRadiusMeters * 10000.0f) continue;
+			if (!StartSafeOK(Loc, StartSafeRadiusMeters)) continue;
 			if (!MinSpacingOKSameType(Loc, RemnantSpacingCm, TEXT("RemnantSite"))) continue;
 			AddPlacement(TEXT("RemnantSite"), Loc, 2000.0f, C);
 			++PlacedRemnants;
@@ -392,29 +455,64 @@ void UQRWorldGenSubsystem::PlacePOIs()
 		{ TEXT("MinorCrash_PowerCore"), 900.0f, TEXT("TOL_POWER_COUPLER")  },
 	};
 
-	// 2 hero crashes -- generous radius, generous min-spacing so each
-	// reads as a hero location and never overlaps.
-	for (const FCrashEntry& E : MajorCrashes)
+	// v1 crash rules: retry until placed; spacing only against the same
+	// family (hero vs hero, minor vs minor) plus a small all-type
+	// clearance; a 300 m keep-out around the surface start. The legacy
+	// 6 km all-placement check could never pass on a 16 km map (the
+	// capital and satellites blank the whole Surface ring), so the
+	// CommandBridge -- the only TOL_MED_KEY source -- never spawned.
+	const float ClearanceCm = FMath::Min(1500.0f, MapHalfM * 0.15f) * 100.0f;
+	auto PlaceCrashV1 = [&](const FCrashEntry& E, bool bMajor, FRandomStream& Rng) -> bool
 	{
-		const int32 Idx = SampleRandomCellInBand(EQRDepthBand::Surface, 200);
-		if (Idx == INDEX_NONE) break;
-		const FQRWorldCell& C = Cells[Idx];
-		const FVector Loc = WorldPosForCell(C.X, C.Y);
-		if (Loc.SizeSquared() < StartSafeRadiusMeters * StartSafeRadiusMeters * 10000.0f) continue;
-		if (!MinSpacingOK(Loc, 6000.0f * 100.0f)) continue;
-		AddPlacement(E.ArchetypeId, Loc, E.RadiusCm, C, E.RequiredToolItemId);
-	}
+		const float FamilyCm = (bMajor
+			? FMath::Min(6000.0f, MapHalfM * 0.5f)
+			: FMath::Min(2000.0f, MapHalfM * 0.2f)) * 100.0f;
+		const TCHAR* Family = bMajor ? TEXT("MajorCrash_") : TEXT("MinorCrash_");
+		for (int32 Try = 0; Try < 400; ++Try)
+		{
+			const int32 Idx = Rng.RandRange(0, Cells.Num() - 1);
+			const FQRWorldCell& C = Cells[Idx];
+			if (C.DepthBand != EQRDepthBand::Surface) continue;
+			if (C.MacroBiome == TEXT("HazardBelt")) continue;
+			const FVector Loc = WorldPosForCell(C.X, C.Y);
+			if (FVector::DistSquared2D(Loc, StartXY) < FMath::Square(30000.0f)) continue;
+			if (!MinSpacingOK(Loc, ClearanceCm)) continue;
+			if (!MinSpacingOKPrefix(Loc, FamilyCm, Family)) continue;
+			AddPlacement(E.ArchetypeId, Loc, E.RadiusCm, C, E.RequiredToolItemId);
+			return true;
+		}
+		return false;
+	};
 
-	// 6 tool-gated smaller wrecks, scattered.
-	for (const FCrashEntry& E : MinorCrashes)
+	if (bV1)
 	{
-		const int32 Idx = SampleRandomCellInBand(EQRDepthBand::Surface, 200);
-		if (Idx == INDEX_NONE) break;
-		const FQRWorldCell& C = Cells[Idx];
-		const FVector Loc = WorldPosForCell(C.X, C.Y);
-		if (Loc.SizeSquared() < StartSafeRadiusMeters * StartSafeRadiusMeters * 10000.0f) continue;
-		if (!MinSpacingOK(Loc, 2000.0f * 100.0f)) continue;
-		AddPlacement(E.ArchetypeId, Loc, E.RadiusCm, C, E.RequiredToolItemId);
+		for (const FCrashEntry& E : MajorCrashes) PlaceCrashV1(E, true,  POIRng);
+		for (const FCrashEntry& E : MinorCrashes) PlaceCrashV1(E, false, POIRng);
+	}
+	else
+	{
+		// Legacy (v0) placement, kept bit-for-bit so old saves get the
+		// same wrecks back. Single attempt each.
+		for (const FCrashEntry& E : MajorCrashes)
+		{
+			const int32 Idx = SampleRandomCellInBand(EQRDepthBand::Surface, 200);
+			if (Idx == INDEX_NONE) break;
+			const FQRWorldCell& C = Cells[Idx];
+			const FVector Loc = WorldPosForCell(C.X, C.Y);
+			if (Loc.SizeSquared() < StartSafeRadiusMeters * StartSafeRadiusMeters * 10000.0f) continue;
+			if (!MinSpacingOK(Loc, 6000.0f * 100.0f)) continue;
+			AddPlacement(E.ArchetypeId, Loc, E.RadiusCm, C, E.RequiredToolItemId);
+		}
+		for (const FCrashEntry& E : MinorCrashes)
+		{
+			const int32 Idx = SampleRandomCellInBand(EQRDepthBand::Surface, 200);
+			if (Idx == INDEX_NONE) break;
+			const FQRWorldCell& C = Cells[Idx];
+			const FVector Loc = WorldPosForCell(C.X, C.Y);
+			if (Loc.SizeSquared() < StartSafeRadiusMeters * StartSafeRadiusMeters * 10000.0f) continue;
+			if (!MinSpacingOK(Loc, 2000.0f * 100.0f)) continue;
+			AddPlacement(E.ArchetypeId, Loc, E.RadiusCm, C, E.RequiredToolItemId);
+		}
 	}
 
 	// ── 5. Minor POIs — biome-specific filler.
@@ -433,6 +531,22 @@ void UQRWorldGenSubsystem::PlacePOIs()
 		else if (C.MacroBiome == TEXT("WetBasins"))      Archetype = TEXT("FloodedSinkhole");
 		else if (C.MacroBiome == TEXT("ColdBasins"))     Archetype = TEXT("IceTunnel");
 		AddPlacement(Archetype, Loc, 500.0f, C);
+	}
+
+	// v0 repair (append-only): legacy rules almost never placed the hero
+	// crashes, so a v0 world can be missing the CommandBridge -- the only
+	// TOL_MED_KEY source -- forever. Place any missing hero with the v1
+	// rules from a SEPARATE stream: nothing already placed moves, and
+	// PopulateLoot's per-wreck guard scatters it once.
+	if (!bV1)
+	{
+		FRandomStream RepairRng(WorldSeed ^ 0x4E120C4A);
+		for (const FCrashEntry& E : MajorCrashes)
+		{
+			const bool bHave = POIPlacements.ContainsByPredicate(
+				[&E](const FQRPOIPlacement& P) { return P.ArchetypeId == E.ArchetypeId; });
+			if (!bHave) PlaceCrashV1(E, true, RepairRng);
+		}
 	}
 }
 
@@ -489,14 +603,17 @@ TArray<FQRPOIPlacement> UQRWorldGenSubsystem::GetPOIs(FName Archetype) const
 
 // ─── Minimap texture ────────────────────────────────────────────────
 
-UTexture2D* UQRWorldGenSubsystem::BuildMinimapTexture(int32 PixelsPerCell) const
+bool UQRWorldGenSubsystem::BuildMinimapPixels(int32 PixelsPerCell,
+	TArray<FColor>& OutPixels, int32& OutW, int32& OutH) const
 {
-	if (!bGenerated || Cells.Num() == 0) return nullptr;
+	OutPixels.Reset();
+	OutW = OutH = 0;
+	if (!bGenerated || Cells.Num() == 0) return false;
 	PixelsPerCell = FMath::Clamp(PixelsPerCell, 1, 8);
 
 	const int32 W = GridW * PixelsPerCell;
 	const int32 H = GridH * PixelsPerCell;
-	TArray<FColor> Pixels;
+	TArray<FColor>& Pixels = OutPixels;
 	Pixels.SetNumUninitialized(W * H);
 
 	const TMap<FName, FColor>& Palette = BiomeColorPalette();
@@ -546,9 +663,35 @@ UTexture2D* UQRWorldGenSubsystem::BuildMinimapTexture(int32 PixelsPerCell) const
 		}
 	}
 
-	UTexture2D* Tex = FImageUtils::CreateTexture2D(
-		W, H, Pixels, GetTransientPackage(),
-		TEXT("T_QRMinimap"), RF_Transient,
-		FCreateTexture2DParameters());
+	OutW = W;
+	OutH = H;
+	return true;
+}
+
+
+UTexture2D* UQRWorldGenSubsystem::BuildMinimapTexture(int32 PixelsPerCell) const
+{
+	// Runtime-safe: FImageUtils::CreateTexture2D is editor-only (Fatal
+	// in a packaged build) and reused the fixed name T_QRMinimap.
+	// CreateTransient gets a unique name and raw B8G8R8A8 mip data.
+	TArray<FColor> Pixels;
+	int32 W = 0, H = 0;
+	if (!BuildMinimapPixels(PixelsPerCell, Pixels, W, H)) return nullptr;
+
+	UTexture2D* Tex = UTexture2D::CreateTransient(W, H, PF_B8G8R8A8);
+	if (!Tex || !Tex->GetPlatformData() || Tex->GetPlatformData()->Mips.Num() == 0)
+	{
+		return nullptr;
+	}
+	Tex->SRGB = true;
+	Tex->Filter = TF_Nearest;
+	FTexture2DMipMap& Mip = Tex->GetPlatformData()->Mips[0];
+	void* Data = Mip.BulkData.Lock(LOCK_READ_WRITE);
+	if (Data)
+	{
+		FMemory::Memcpy(Data, Pixels.GetData(), static_cast<SIZE_T>(W) * H * sizeof(FColor));
+	}
+	Mip.BulkData.Unlock();
+	Tex->UpdateResource();
 	return Tex;
 }

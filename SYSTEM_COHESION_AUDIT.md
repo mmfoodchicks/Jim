@@ -82,6 +82,18 @@ AQRGameMode.BeginPlay() →
                                    weather event)
 ```
 
+Since 2026-12-10 the weather manager ships default bindings (Fab rain /
+dust Niagara + rain / wind loops) and toasts each event's start and end
+with neutral text. Weather still has no gameplay effect (the weather
+component's damage / fouling / temperature getters have no callers).
+
+World generation runs once per session through
+`AQRGameMode::EnsureWorldBootstrapped`. A New Game rolls a seed; a resume
+passes the saved seed, size and worldgen version (save v7). A world that a
+level seed actor already generated with different values is regenerated
+while nothing is populated yet; `AQRDressingStreamer` drops and rebuilds
+its tiles on `OnWorldGenComplete`.
+
 **Verified.** Both managers fall back to no-ops if their dependencies
 aren't present — sky finds no DirectionalLight = idle; weather has no
 component = idle.
@@ -125,7 +137,7 @@ Main menu Continue → enabled iff QuickSave slot exists
 | Wildlife death loot | `AQRWildlifeActor.Dead state` | inherited from AQRWorldItem | spawns FOD_RAW_MEAT + RAW_HIDE on death |
 | Crash sites | `AQRCrashSiteActor` (hardcoded loot) | Spawner | `UQRWorldGenSpawner.SpawnPOIs` |
 | Caves | `AQRCaveEntrance` | Spawner | Spawned per Nth cell w/ Caves habitat flag |
-| Remnants | `AQRRemnantSite` (5-state FSM) | Spawner | Concordat research-tier escalation |
+| Remnants | `AQRRemnantSite` (5-state FSM) | Spawner (deferred spawn: `Kind` + `SiteId` before BeginPlay) | Research escalation (`RiftTechNodeProgression`, re-derived after load via `RefreshRemnantWakeFromResearch`); E = Study → Remnant research points + codex |
 | Faction camps | `AQRFactionCamp` + `UQRCampSimComponent` | Spawner (FactionSatellite POIs) | `AQRGameMode::Tick` advances sim |
 | Raid party | `UQRRaidPartyAI` | Spawned NPCs | Faction camp `OnRaidLaunched` |
 | Civilian reaction | `UQRCivilianReactionComponent` | Friendly NPCs | ~1 Hz scan for live raiders within `TriggerRadiusCm`; morale → fight (via `AQRArmoryRackActor` kit) / hide / flee |

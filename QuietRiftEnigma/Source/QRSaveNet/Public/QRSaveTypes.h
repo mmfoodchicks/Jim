@@ -385,4 +385,15 @@ struct QRSAVENET_API FQRGameSaveData
 	// the loader adds it once to an older village; v6 saves always carry
 	// true, so a depot the player later removes stays removed.
 	UPROPERTY() bool bColonyInfraSeeded = false;
+
+	// SaveVersion 7: the worldgen algorithm version the world was built
+	// with (UQRWorldGenSubsystem::WorldGenVersion). A v6-and-older save
+	// reads 0 = legacy worldgen, so it rebuilds the exact world it was
+	// played on.
+	UPROPERTY() int32 WorldGenVersion = 0;
+
+	// SaveVersion 7: remnant site id → total game hours at its last
+	// Study (AQRRemnantSite::LastStudyGameHour). Keeps the once-a-day
+	// cooldown across quit-and-resume.
+	UPROPERTY() TMap<FName, float> RemnantLastStudyHours;
 };

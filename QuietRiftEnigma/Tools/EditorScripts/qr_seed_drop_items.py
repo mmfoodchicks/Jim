@@ -85,6 +85,12 @@ DROP_ITEM_IDS = [
     # Crash-site loot table entries flagged by the 2026-08-13 playtest log.
     "AMM_556", "TOL_DECRYPT_SPIKE", "TOL_MED_KEY", "TOL_POWER_COUPLER",
     "RAW_METAL_INGOT",
+    # 2026-12-10 audit (slice 5): crash-loot ids with no definition.
+    # RAW_METAL_SCRAP is the engineering wrecks' scrap until the master
+    # MAT_SCRAP_METAL gets an asset (qr_seed_master_items.py);
+    # MED_PAINKILLERS is MedBay loot (crafted by RCP_PAINKILLERS in
+    # qr_seed_data_tables.py).
+    "RAW_METAL_SCRAP", "MED_PAINKILLERS",
 ]
 
 

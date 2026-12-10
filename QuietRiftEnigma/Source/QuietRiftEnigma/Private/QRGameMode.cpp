@@ -22,6 +22,7 @@
 #include "QRWorldGenSubsystem.h"
 #include "QRWorldGenSeedActor.h"
 #include "QRWorldGenSpawner.h"
+#include "QRRemnantSite.h"
 #include "QRItemInstance.h"
 #include "QRItemDefinition.h"
 #include "QRSaveTypes.h"
@@ -193,6 +194,7 @@ void AQRGameMode::BeginPlay()
 		const bool bResumingSave = SaveSystem && SaveSystem->DoesSaveExist(AutosaveSlotName);
 		if (!bResumingSave)
 		{
+			RollNewGameSeed();
 			EnsureWorldBootstrapped(BootstrapWorldSeed);
 			PlacePlayerAtSurfaceStart();
 			SpawnStarterVillageAtStart();
@@ -291,6 +293,7 @@ void AQRGameMode::HandleLoadComplete(bool bSuccess, const FQRGameSaveData& Data)
 		// New Game instead of an empty floor.
 		if (bAutoBootstrapWorld && GetWorld())
 		{
+			RollNewGameSeed();
 			EnsureWorldBootstrapped(BootstrapWorldSeed);
 			PlacePlayerAtSurfaceStart();
 			SpawnStarterVillageAtStart();
@@ -309,6 +312,7 @@ void AQRGameMode::HandleLoadComplete(bool bSuccess, const FQRGameSaveData& Data)
 			TEXT("[QR] Save predates world-seed capture — starting fresh instead of resuming it"));
 		if (bAutoBootstrapWorld && GetWorld())
 		{
+			RollNewGameSeed();
 			EnsureWorldBootstrapped(BootstrapWorldSeed);
 			PlacePlayerAtSurfaceStart();
 			SpawnStarterVillageAtStart();
@@ -340,8 +344,22 @@ void AQRGameMode::HandleLoadComplete(bool bSuccess, const FQRGameSaveData& Data)
 	}
 	if (bAutoBootstrapWorld && W)
 	{
-		EnsureWorldBootstrapped(Data.WorldSeed, Data.WorldMapSizeKm, Data.WorldCellSizeMeters);
+		// v7: rebuild with the worldgen version the save was made with
+		// (0 for v6-and-older saves = the legacy world they were played on).
+		EnsureWorldBootstrapped(Data.WorldSeed, Data.WorldMapSizeKm, Data.WorldCellSizeMeters,
+			Data.WorldGenVersion);
 		ComputeSurfaceStart();   // respawn / dog anchor; the pawn goes to its saved spot
+	}
+	// v7: per-site remnant study cooldowns (sites exist now).
+	if (W && Data.RemnantLastStudyHours.Num() > 0)
+	{
+		for (TActorIterator<AQRRemnantSite> It(W); It; ++It)
+		{
+			if (const float* H = Data.RemnantLastStudyHours.Find(It->SiteId))
+			{
+				It->LastStudyGameHour = *H;
+			}
+		}
 	}
 	if (Looted && !Data.bWorldItemsCaptured)
 	{
@@ -404,6 +422,17 @@ void AQRGameMode::ApplyLoadedDataToPlayer(AQRCharacter* Player)
 
 	// Research / tech tree / codex — was never restored before v2.
 	FQRSaveSnapshot::ApplyResearch(Research, PendingLoadedData.ResearchData);
+
+	// Remnant wake state follows research, but the world (and its
+	// remnants) was rebuilt before research was restored, and
+	// ApplyResearch does not broadcast unlocks. Re-derive it now.
+	if (UWorld* RW = GetWorld())
+	{
+		for (TActorIterator<AQRWorldGenSpawner> It(RW); It; ++It)
+		{
+			It->RefreshRemnantWakeFromResearch();
+		}
+	}
 
 	// In-flight procedural missions resume with their saved progress.
 	if (MissionDirector)
@@ -964,6 +993,24 @@ bool AQRGameMode::BuildSaveData(FQRGameSaveData& Data)
 			Data.WorldCellSizeMeters = WG->CellSizeMeters;
 		}
 	}
+	// v7: the worldgen version, so a resume rebuilds with the same rules.
+	{
+		const UQRWorldGenSubsystem* WGv = GetWorld() ? GetWorld()->GetSubsystem<UQRWorldGenSubsystem>() : nullptr;
+		Data.WorldGenVersion = (WGv && WGv->bGenerated)
+			? WGv->WorldGenVersion : UQRWorldGenSubsystem::CurrentWorldGenVersion;
+	}
+	// v7: remnant study cooldowns.
+	Data.RemnantLastStudyHours.Reset();
+	if (UWorld* SW = GetWorld())
+	{
+		for (TActorIterator<AQRRemnantSite> It(SW); It; ++It)
+		{
+			if (!It->SiteId.IsNone() && It->LastStudyGameHour >= 0.0f)
+			{
+				Data.RemnantLastStudyHours.Add(It->SiteId, It->LastStudyGameHour);
+			}
+		}
+	}
 	Data.WorldTimeSeconds    = WorldTimeSeconds;
 	Data.DayNumber           = DayNumber;
 	Data.CompletedMissionIds = CompletedMissionIds;
@@ -1206,7 +1253,21 @@ void AQRGameMode::HandlePlayerDied(AQRCharacter* DeadPawn)
 		}), RespawnDelaySeconds, /*bLoop*/ false);
 }
 
-void AQRGameMode::EnsureWorldBootstrapped(int32 Seed, float MapSizeKm, float CellM)
+void AQRGameMode::RollNewGameSeed()
+{
+	if (!bRollWorldSeedOnNewGame) return;
+	FRandomStream Rng(static_cast<int32>(FDateTime::Now().GetTicks() & 0x7FFFFFFF)
+		^ static_cast<int32>(FPlatformTime::Cycles()));
+	int32 NewSeed = 0;
+	while (NewSeed == 0)   // 0 marks a legacy save (see HandleLoadComplete)
+	{
+		NewSeed = Rng.RandRange(1, MAX_int32 - 1);
+	}
+	BootstrapWorldSeed = NewSeed;
+	UE_LOG(LogTemp, Log, TEXT("[QRGameMode] New Game world seed: %d"), NewSeed);
+}
+
+void AQRGameMode::EnsureWorldBootstrapped(int32 Seed, float MapSizeKm, float CellM, int32 Version)
 {
 	UWorld* W = GetWorld();
 	if (!W) return;
@@ -1215,21 +1276,44 @@ void AQRGameMode::EnsureWorldBootstrapped(int32 Seed, float MapSizeKm, float Cel
 
 	const float WantKm   = (MapSizeKm > 0.0f) ? MapSizeKm : BootstrapMapSizeKm;
 	const float WantCell = (CellM > 0.0f)     ? CellM     : BootstrapCellSizeMeters;
+	const int32 WantVersion = (Version < 0) ? UQRWorldGenSubsystem::CurrentWorldGenVersion : Version;
 
-	// Something already generated this session (a level-saved seed actor
-	// with bGenerateOnBeginPlay, or an earlier call) -- with another seed
-	// or size, a resumed save's positions belong to a different world.
-	if (WG->bGenerated && WG->WorldSeed != Seed)
+	// Something already generated this session -- usually a level-saved
+	// seed actor with auto-generate on (qr_world_dressing.enable_streaming
+	// sets it). With another seed, size or worldgen version, a resumed
+	// save's positions (or a rolled New Game seed) belong to a different
+	// world: regenerate. Cheap while nothing is populated yet; once the
+	// spawner has populated, a rebuild would strand every POI, so warn.
+	if (WG->bGenerated)
 	{
-		UE_LOG(LogTemp, Warning,
-			TEXT("[QRGameMode] world already generated with seed %d, wanted %d -- "
-			     "saved positions may not match the terrain/POIs"), WG->WorldSeed, Seed);
-	}
-	if (WG->bGenerated && MapSizeKm > 0.0f && !FMath::IsNearlyEqual(WG->WorldMapSizeKm, MapSizeKm))
-	{
-		UE_LOG(LogTemp, Warning,
-			TEXT("[QRGameMode] world already generated at %.1f km, save wants %.1f km -- "
-			     "saved positions may not match the terrain/POIs"), WG->WorldMapSizeKm, MapSizeKm);
+		const bool bSeedDiff = WG->WorldSeed != Seed;
+		const bool bSizeDiff = MapSizeKm > 0.0f
+			&& !FMath::IsNearlyEqual(WG->WorldMapSizeKm, FMath::Clamp(MapSizeKm, 16.0f, 256.0f));
+		const bool bCellDiff = CellM > 0.0f
+			&& !FMath::IsNearlyEqual(WG->CellSizeMeters, FMath::Clamp(CellM, 32.0f, 1024.0f));
+		const bool bVerDiff  = WG->WorldGenVersion != WantVersion;
+		if (bSeedDiff || bSizeDiff || bCellDiff || bVerDiff)
+		{
+			AQRWorldGenSpawner* Populated = nullptr;
+			for (TActorIterator<AQRWorldGenSpawner> It(W); It; ++It)
+			{
+				if (It->HasPopulated()) { Populated = *It; break; }
+			}
+			if (Populated)
+			{
+				UE_LOG(LogTemp, Warning,
+					TEXT("[QRGameMode] world already generated AND populated (seed %d v%d %.1f km), wanted "
+					     "seed %d v%d -- cannot rebuild; positions may not match the terrain/POIs"),
+					WG->WorldSeed, WG->WorldGenVersion, WG->WorldMapSizeKm, Seed, WantVersion);
+			}
+			else
+			{
+				UE_LOG(LogTemp, Log,
+					TEXT("[QRGameMode] regenerating world: seed %d -> %d, version %d -> %d, %.1f km"),
+					WG->WorldSeed, Seed, WG->WorldGenVersion, WantVersion, WG->WorldMapSizeKm);
+				WG->bGenerated = false;   // falls into step 1
+			}
+		}
 	}
 
 	// 1. Generation — find-or-spawn the seed actor and Generate. A seed
@@ -1257,7 +1341,13 @@ void AQRGameMode::EnsureWorldBootstrapped(int32 Seed, float MapSizeKm, float Cel
 			if (MapSizeKm > 0.0f) SeedActor->WorldMapSizeKm = MapSizeKm;
 			if (CellM > 0.0f)     SeedActor->CellSizeMeters = CellM;
 			SeedActor->WorldSeed = Seed;
-			SeedActor->Generate();
+			// Straight to the subsystem: the seed actor's Generate()
+			// always uses the current worldgen version.
+			WG->Generate(Seed, SeedActor->WorldMapSizeKm, SeedActor->CellSizeMeters, WantVersion);
+		}
+		else
+		{
+			WG->Generate(Seed, WantKm, WantCell, WantVersion);
 		}
 	}
 
@@ -1298,12 +1388,9 @@ void AQRGameMode::ComputeSurfaceStart()
 	UQRWorldGenSubsystem* WG = W->GetSubsystem<UQRWorldGenSubsystem>();
 	if (!WG || !WG->bGenerated) return;
 
-	// Seeded azimuth on the outer Surface ring (band Frac > 0.70).
-	FRandomStream Rng(WG->WorldSeed ^ 0x57A27000);
-	const float PlayableRadCm = WG->WorldMapSizeKm * 1000.0f * 0.5f * 100.0f;
-	const float Az = Rng.FRandRange(0.0f, 2.0f * PI);
-	FVector Start(FMath::Cos(Az), FMath::Sin(Az), 0.0f);
-	Start *= PlayableRadCm * 0.78f;
+	// Seeded azimuth on the outer Surface ring (band Frac > 0.70). The
+	// subsystem owns the formula so worldgen can keep wrecks clear of it.
+	FVector Start = WG->GetSurfaceStartXY();
 
 	FHitResult Hit;
 	FCollisionQueryParams QP(SCENE_QUERY_STAT(QRSurfaceStart), false);

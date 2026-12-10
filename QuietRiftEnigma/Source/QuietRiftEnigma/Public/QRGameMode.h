@@ -35,6 +35,14 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "World")
 	float DayLengthRealSeconds = 1200.0f;  // 20 real-minutes per game-day
 
+	// Game hours since the world clock started (day 1, 00:00 + start).
+	// Monotonic: use it for cooldowns that must survive day rollover.
+	UFUNCTION(BlueprintPure, Category = "QR|Time")
+	float GetTotalGameHours() const
+	{
+		return DayLengthRealSeconds > 0.0f ? WorldTimeSeconds / DayLengthRealSeconds * 24.0f : 0.0f;
+	}
+
 	UPROPERTY(BlueprintReadOnly, Category = "World")
 	bool bIsNight = false;
 
@@ -131,17 +139,24 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "World|Worldgen")
 	bool bAutoBootstrapWorld = true;
 
-	// Seed used when auto-bootstrapping. Same value = same world
-	// every New Game. Override per-level for designer test scenes.
+	// Seed used when auto-bootstrapping. With bRollWorldSeedOnNewGame
+	// (default) every New Game replaces it with a fresh random seed
+	// (logged, and saved, so the world resumes); turn that off to get
+	// this same world every New Game (designer test scenes).
 	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "World|Worldgen")
 	int32 BootstrapWorldSeed = 1337;
 
-	// World size for the auto-bootstrap path. Defaults to 8 km so the
-	// generated world fits inside the L_DevTest floor + nearby terrain.
-	// Bump to 64 km once you have a Landscape covering the full area.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "World|Worldgen")
+	bool bRollWorldSeedOnNewGame = true;
+
+	// World size for the auto-bootstrap path. 16 km is the worldgen
+	// minimum (UQRWorldGenSubsystem::Generate clamps to 16..256), so the
+	// old 8 km default always produced 16 km anyway. Only sizes a seed
+	// actor the GameMode spawns itself: a level-placed AQRWorldGenSeedActor
+	// (qr_world_dressing saves one, default 64 km) keeps its own size.
 	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "World|Worldgen",
-		meta = (ClampMin = "1", ClampMax = "128"))
-	float BootstrapMapSizeKm = 8.0f;
+		meta = (ClampMin = "16", ClampMax = "128"))
+	float BootstrapMapSizeKm = 16.0f;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "World|Worldgen",
 		meta = (ClampMin = "32", ClampMax = "1024"))
@@ -288,9 +303,18 @@ private:
 	// a seed actor into the map, which used to make every PIE session
 	// skip the whole bootstrap: no POIs, no fauna.)
 	// MapSizeKm / CellM > 0 override the Bootstrap* sizes (a resumed save
-	// regenerates at the size it was made with). Logs a warning when a
-	// world is already generated from a different seed.
-	void EnsureWorldBootstrapped(int32 Seed, float MapSizeKm = 0.0f, float CellM = 0.0f);
+	// regenerates at the size it was made with). Version < 0 = the
+	// current worldgen version; a resumed save passes its saved one.
+	// A world already generated (level seed actor) with a different
+	// seed, size or version is REGENERATED while nothing is populated
+	// yet; once populated it can only warn.
+	void EnsureWorldBootstrapped(int32 Seed, float MapSizeKm = 0.0f, float CellM = 0.0f,
+		int32 Version = -1);
+
+	// New Game: replace BootstrapWorldSeed with a fresh non-zero seed
+	// (when bRollWorldSeedOnNewGame). 0 is reserved: a save with seed 0
+	// is treated as a pre-seed-capture legacy save.
+	void RollNewGameSeed();
 
 	// Fresh-boot placement: depth bands run OUTER = Surface → CENTER =
 	// Remnant, so New Game starts on the outer Surface ring (seeded

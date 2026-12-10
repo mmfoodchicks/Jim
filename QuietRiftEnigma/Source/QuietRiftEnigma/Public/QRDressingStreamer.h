@@ -97,7 +97,15 @@ public:
 	virtual void Tick(float DeltaTime) override;
 
 protected:
+	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
+
+	// The world can be regenerated after tiles were built (a resumed
+	// save or a rolled New Game seed differs from the level seed
+	// actor's). Tiles read biomes from the subsystem when they build,
+	// so drop them all and rebuild the ring from the new map.
+	UFUNCTION()
+	void HandleWorldGenComplete();
 
 private:
 	// Live tiles keyed by integer tile coordinate.

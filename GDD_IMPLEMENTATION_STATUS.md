@@ -27,13 +27,13 @@ Legend: ✅ shipped · 🟡 partial · 🔧 scaffolded only · ❌ missing
 | GDD item | Implementation | Status |
 |---|---|---|
 | 64 km finite world + hazard belt + hard wall | `UQRWorldGenSubsystem` builds the biome cell grid with an outer HazardBelt ring; `AQRWorldGenSeedActor` drives it from an editor button | ✅ |
-| WorldSeed → BiomeSeed / POISeed / EcologySeed / FactionSeed / LootSeed | `UQRWorldGenSubsystem` derives all 5 `FRandomStream`s from one WorldSeed | ✅ |
+| WorldSeed → BiomeSeed / POISeed / EcologySeed / FactionSeed / LootSeed | `UQRWorldGenSubsystem` derives all 5 `FRandomStream`s from one WorldSeed. Since 2026-12-10 (worldgen version 1) BiomeRng seeds per-layer noise offsets, so the seed reshapes the biome map, not just POIs. Each New Game rolls a random seed (`AQRGameMode::bRollWorldSeedOnNewGame`, logged); saves keep seed, size and `WorldGenVersion` (save v7), and v6-and-older saves rebuild with the legacy (v0) rules. EcologyRng / FactionRng / LootRng are still unread | ✅ |
 | Macro terrain generation pipeline | `qr_generate_heightmap.py` bakes a heightmap + per-biome ground weightmaps from the cell grid; Landscape import is editor-assisted | 🟡 |
 | Macro / Micro / Habitat / Context biome tag layering | `FQRWorldCell` carries MacroBiome + MicroBiome + HabitatFlags + DepthBand per cell | ✅ |
 | Canonical biome list (BasaltShelf, WindPlains, WetBasins, etc.) | All 14 created by `qr_seed_biome_profiles.py`; the subsystem assigns them per depth band | ✅ |
 | Traversal validation from PlayerStart to each depth band | None | ❌ |
 | Depth-band gating (surface → mid → deep → remnant) | `EQRDepthBand` per cell in concentric rings; gameplay gating on the band is partial | 🟡 |
-| Place order: Remnant → faction capital → wrecks → minor POIs → fauna | `UQRWorldGenSubsystem::PlacePOIs` + `AQRWorldGenSpawner` place in canonical order | ✅ |
+| Place order: Remnant → faction capital → wrecks → minor POIs → fauna | `UQRWorldGenSubsystem::PlacePOIs` + `AQRWorldGenSpawner` place in canonical order. v1 (2026-12-10): crashes retry until placed with same-family spacing scaled to the map and a 300 m keep-out around the surface start (`GetSurfaceStartXY`); remnant spacing fits the Remnant band. On a 16 km map the old rules never placed the CommandBridge (the only `TOL_MED_KEY` source); v0 worlds get it back through an append-only repair pass. Fauna loads the `FR_<Biome>` rules at runtime with an alias table for biomes that have none | ✅ |
 | Navmesh + chunk IDs + discovery + save deltas | World partition / save deltas: missing | ❌ |
 
 **Worldgen Phase 1 + 2 are built** (post-dates the 2026-05-15 audit).
@@ -216,8 +216,8 @@ Galepack, Trench Diggers Sapper): ❌ no system.
 
 | GDD item | Implementation | Status |
 |---|---|---|
-| Signal Spires / Power Cores / Data Archives / Resonance Chambers | DT_Items_Master items exist (REM_*); **no actor classes** | 🟡 |
-| Wake states: Dormant → Stirring → Active → Hostile → Subsiding | Enum scaffolding implicit in gameplay tags; no FSM | ❌ |
+| Signal Spires / Power Cores / Data Archives / Resonance Chambers | `AQRRemnantSite` (one per Remnant-band POI, kind cycled; the spawner stamps `Kind` before BeginPlay so each shows its own `SM_REM_STR_<Kind>` mesh). E on a site = Study: `BaseStudyPoints × wake yield` Remnant research points + a codex entry, once per site per game day (cooldown saved in v7). `AQRRemnantStructure` / `AQRRemnantArtifact` are dead classes | ✅ |
+| Wake states: Dormant → Stirring → Active → Hostile → Subsiding | `AQRRemnantSite` 5-state FSM. Research drives it: `TN_REMNANT_STUDY_T1` → Stirring, `TN_REMNANT_INTERFACE_T2` → Active (`AQRWorldGenSpawner::RiftTechNodeProgression`), re-derived after a load. Hostile/Subsiding are reachable only via `BumpAllRemnantsToState` (two-node progression) | 🟡 |
 | Artifacts: Data Shards / Power Cells / Signal Fragments / Memory Cores | Item definitions exist (REM_ART_*) | 🟡 |
 | Codex lore unlock on Memory Core pickup | None | ❌ |
 
@@ -290,6 +290,13 @@ Galepack, Trench Diggers Sapper): ❌ no system.
 | ScifiJungle PCG integration | Coexists with scatter; works alongside | ✅ |
 
 **Open worldgen gaps:**
+- Weather has no gameplay effect: `UQRWeatherComponent`'s acid-rain damage,
+  fouling and temperature getters have no callers. Events now show FX,
+  play a loop and toast (`AQRWeatherFXManager` default bindings, 2026-12-10)
+  with neutral text that promises no effect.
+- Ground coverage: POIs and fauna need real ground under each cell. Off the
+  scripted floor, POIs spawn at Z = 0 and fauna is skipped.
+- Co-op: `AQRSkyManager` reads `GetAuthGameMode` (client-side null).
 - Programmatic Landscape heightmap import (currently editor-assisted)
 - Landscape layer-blend material consuming the biome weightmaps
 - Traversal validation PlayerStart → each depth band

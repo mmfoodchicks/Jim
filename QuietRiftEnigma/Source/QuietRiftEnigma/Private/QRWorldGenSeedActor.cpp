@@ -16,7 +16,11 @@ AQRWorldGenSeedActor::AQRWorldGenSeedActor()
 void AQRWorldGenSeedActor::BeginPlay()
 {
 	Super::BeginPlay();
-	if (bAutoGenerateOnBeginPlay) Generate();
+	// Skip when something (the GameMode bootstrap) already generated
+	// this session: regenerating here, after the world was populated,
+	// would leave every spawned POI on a different map.
+	const UQRWorldGenSubsystem* Sub = GetWorld() ? GetWorld()->GetSubsystem<UQRWorldGenSubsystem>() : nullptr;
+	if (bAutoGenerateOnBeginPlay && !(Sub && Sub->bGenerated)) Generate();
 }
 
 void AQRWorldGenSeedActor::Generate()
@@ -33,6 +37,9 @@ void AQRWorldGenSeedActor::Generate()
 		UE_LOG(LogTemp, Warning, TEXT("[QRWorldGenSeed] subsystem not loaded — compile C++"));
 		return;
 	}
+	// Level-actor generation always uses the current worldgen version.
+	// AQRGameMode::EnsureWorldBootstrapped regenerates with the saved
+	// seed/size/version when a save disagrees.
 	Sub->Generate(WorldSeed, WorldMapSizeKm, CellSizeMeters);
 }
 
@@ -47,10 +54,14 @@ void AQRWorldGenSeedActor::ExportMinimap()
 		return;
 	}
 
-	UTexture2D* Tex = Sub->BuildMinimapTexture(MinimapPixelsPerCell);
-	if (!Tex)
+	// PNG-encode the raw pixels. Reading them back out of a texture was
+	// wrong: the editor path compressed it (BC1, ~W·H/2 bytes) and the
+	// W·H·4 memcpy read past the buffer.
+	TArray<FColor> Out;
+	int32 W2 = 0, H2 = 0;
+	if (!Sub->BuildMinimapPixels(MinimapPixelsPerCell, Out, W2, H2))
 	{
-		UE_LOG(LogTemp, Warning, TEXT("[QRWorldGenSeed] minimap texture creation failed"));
+		UE_LOG(LogTemp, Warning, TEXT("[QRWorldGenSeed] minimap pixel build failed"));
 		return;
 	}
 
@@ -60,24 +71,8 @@ void AQRWorldGenSeedActor::ExportMinimap()
 	const FString Dir = FPaths::ProjectSavedDir() / TEXT("QRWorldGen");
 	IPlatformFile& PF = FPlatformFileManager::Get().GetPlatformFile();
 	if (!PF.DirectoryExists(*Dir)) PF.CreateDirectoryTree(*Dir);
-	const FString FileName = FString::Printf(TEXT("Minimap_seed_%d.png"), WorldSeed);
+	const FString FileName = FString::Printf(TEXT("Minimap_seed_%d.png"), Sub->WorldSeed);
 	const FString FilePath = Dir / FileName;
-
-	// Read the texture's source pixels (CreateTexture2D embeds them).
-	TArray<FColor> Out;
-	const int32 W2 = Tex->GetSizeX();
-	const int32 H2 = Tex->GetSizeY();
-	Out.Init(FColor::Black, W2 * H2);
-	if (Tex->GetPlatformData() && Tex->GetPlatformData()->Mips.Num() > 0)
-	{
-		FTexture2DMipMap& Mip = Tex->GetPlatformData()->Mips[0];
-		const void* Data = Mip.BulkData.LockReadOnly();
-		if (Data)
-		{
-			FMemory::Memcpy(Out.GetData(), Data, W2 * H2 * sizeof(FColor));
-		}
-		Mip.BulkData.Unlock();
-	}
 
 	TArray64<uint8> CompressedPng;
 	FImageUtils::PNGCompressImageArray(W2, H2, Out, CompressedPng);

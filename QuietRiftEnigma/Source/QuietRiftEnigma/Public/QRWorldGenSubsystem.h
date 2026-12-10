@@ -51,6 +51,15 @@ public:
 	UPROPERTY(BlueprintReadOnly, Category = "QR|WorldGen")
 	int32 WorldSeed = 1337;
 
+	// Worldgen algorithm version. 0 = legacy (pre-2026-12-10: no seeded
+	// noise offsets, original POI spacing) so v6-and-older saves rebuild
+	// the exact world they were played on. New games use the current
+	// version. Saved in FQRGameSaveData::WorldGenVersion.
+	static constexpr int32 CurrentWorldGenVersion = 1;
+
+	UPROPERTY(BlueprintReadOnly, Category = "QR|WorldGen")
+	int32 WorldGenVersion = CurrentWorldGenVersion;
+
 	UPROPERTY(BlueprintReadOnly, Category = "QR|WorldGen")
 	float WorldMapSizeKm = 64.0f;
 
@@ -106,10 +115,19 @@ public:
 
 	// Full pipeline run. Idempotent — call again with a different
 	// seed for a new world. Output structs are overwritten.
+	// InWorldGenVersion < 0 means CurrentWorldGenVersion. Pass the saved
+	// version when rebuilding a loaded world.
 	UFUNCTION(BlueprintCallable, Category = "QR|WorldGen")
 	void Generate(int32 InWorldSeed,
 		float InWorldMapSizeKm = 64.0f,
-		float InCellSizeMeters = 128.0f);
+		float InCellSizeMeters = 128.0f,
+		int32 InWorldGenVersion = -1);
+
+	// Where a fresh player lands on the outer ring (XY only, Z = 0).
+	// Derived from WorldSeed + WorldMapSizeKm alone, so it is known
+	// before anything spawns. AQRGameMode::ComputeSurfaceStart uses it.
+	UFUNCTION(BlueprintPure, Category = "QR|WorldGen")
+	FVector GetSurfaceStartXY() const;
 
 	// World-space → grid coordinates. Returns false if the position is
 	// outside the playable interior.
@@ -137,6 +155,11 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "QR|WorldGen")
 	UTexture2D* BuildMinimapTexture(int32 PixelsPerCell = 1) const;
 
+	// The minimap as raw pixels (row-major, W × H). False if Generate()
+	// hasn't run. The PNG export uses this directly.
+	bool BuildMinimapPixels(int32 PixelsPerCell, TArray<FColor>& OutPixels,
+		int32& OutW, int32& OutH) const;
+
 	// ── UWorldSubsystem overrides ─────────────────────────────────
 	virtual void Initialize(FSubsystemCollectionBase& Collection) override;
 
@@ -146,6 +169,13 @@ private:
 	FRandomStream EcologyRng;
 	FRandomStream FactionRng;
 	FRandomStream LootRng;
+
+	// Per-layer Perlin offsets drawn from BiomeRng (version 1+), so the
+	// seed actually changes the biome map. Zero for version 0.
+	FVector2D NoiseOffBand  = FVector2D::ZeroVector;
+	FVector2D NoiseOffMacro = FVector2D::ZeroVector;
+	FVector2D NoiseOffMicro = FVector2D::ZeroVector;
+	FVector2D NoiseOffHab   = FVector2D::ZeroVector;
 
 	void PopulateDefaultBandPools();
 	void GenerateCellGrid();

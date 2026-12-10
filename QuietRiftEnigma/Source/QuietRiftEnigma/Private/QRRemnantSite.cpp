@@ -1,5 +1,8 @@
 #include "QRRemnantSite.h"
 #include "QRSurvivalComponent.h"
+#include "QRGameMode.h"
+#include "QRResearchComponent.h"
+#include "QRCodexSubsystem.h"
 #include "Components/SphereComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
@@ -50,30 +53,7 @@ void AQRRemnantSite::BeginPlay()
 		ProximitySphere->OnComponentEndOverlap.AddDynamic(this, &AQRRemnantSite::HandleSphereEndOverlap);
 	}
 
-	// Kind-specific structure mesh — the library ships one per wake
-	// archetype but nothing ever assigned ANY mesh (invisible remnants).
-	// Note: Kind is stamped by the spawner right after SpawnActor, which
-	// is before the first render frame, so reading it here is safe.
-	if (StructureMesh && !StructureMesh->GetStaticMesh())
-	{
-		const TCHAR* KindName =
-			Kind == EQRRemnantStructureType::PowerCore        ? TEXT("PowerCore") :
-			Kind == EQRRemnantStructureType::DataArchive      ? TEXT("DataArchive") :
-			Kind == EQRRemnantStructureType::ResonanceChamber ? TEXT("ResonanceChamber") :
-			TEXT("SignalSpire");
-		const FString Path = FString::Printf(
-			TEXT("/Game/Meshes/Remnant/SM_REM_STR_%s.SM_REM_STR_%s"), KindName, KindName);
-		if (UStaticMesh* M = LoadObject<UStaticMesh>(nullptr, *Path))
-		{
-			StructureMesh->SetStaticMesh(M);
-			const float MaxExtent = M->GetBounds().BoxExtent.GetMax();
-			if (MaxExtent > 1.0f)
-			{
-				StructureMesh->SetRelativeScale3D(FVector(600.0f / MaxExtent)); // ~12 m
-			}
-		}
-	}
-
+	ApplyKindVisual();
 	ApplyVisualForState();
 }
 
@@ -104,6 +84,80 @@ float AQRRemnantSite::CurrentResearchYieldScalar() const
 {
 	if (const float* Found = ResearchYieldByState.Find(WakeState)) return *Found;
 	return 1.0f;
+}
+
+void AQRRemnantSite::ApplyKindVisual()
+{
+	// Kind-specific structure mesh — the library ships one per wake
+	// archetype. A designer-set mesh is kept; one this function set
+	// before (e.g. under the default Kind) is replaced.
+	if (!StructureMesh) return;
+	if (StructureMesh->GetStaticMesh() && !bAutoAssignedMesh) return;
+
+	const TCHAR* KindName =
+		Kind == EQRRemnantStructureType::PowerCore        ? TEXT("PowerCore") :
+		Kind == EQRRemnantStructureType::DataArchive      ? TEXT("DataArchive") :
+		Kind == EQRRemnantStructureType::ResonanceChamber ? TEXT("ResonanceChamber") :
+		TEXT("SignalSpire");
+	const FString Path = FString::Printf(
+		TEXT("/Game/Meshes/Remnant/SM_REM_STR_%s.SM_REM_STR_%s"), KindName, KindName);
+	if (UStaticMesh* M = LoadObject<UStaticMesh>(nullptr, *Path))
+	{
+		StructureMesh->SetStaticMesh(M);
+		bAutoAssignedMesh = true;
+		const float MaxExtent = M->GetBounds().BoxExtent.GetMax();
+		if (MaxExtent > 1.0f)
+		{
+			StructureMesh->SetRelativeScale3D(FVector(600.0f / MaxExtent)); // ~12 m
+		}
+	}
+}
+
+bool AQRRemnantSite::TryStudy(AActor* By, FText& OutMessage)
+{
+	if (!HasAuthority()) return false;
+
+	if (WakeState == EQRRemnantWakeState::Hostile)
+	{
+		OutMessage = NSLOCTEXT("QR", "RemnantHostile", "Too dangerous to approach.");
+		return false;
+	}
+
+	AQRGameMode* GM = GetWorld() ? GetWorld()->GetAuthGameMode<AQRGameMode>() : nullptr;
+	if (!GM || !GM->Research)
+	{
+		return false;
+	}
+
+	const float NowH = GM->GetTotalGameHours();
+	if (LastStudyGameHour >= 0.0f && NowH - LastStudyGameHour < StudyCooldownGameHours)
+	{
+		const int32 HoursLeft = FMath::Max(1, FMath::CeilToInt(StudyCooldownGameHours - (NowH - LastStudyGameHour)));
+		OutMessage = FText::Format(
+			NSLOCTEXT("QR", "RemnantStudyCooldown", "Nothing new here yet. Come back in {0} h."),
+			FText::AsNumber(HoursLeft));
+		return false;
+	}
+
+	const float Points = BaseStudyPoints * CurrentResearchYieldScalar();
+	GM->Research->AddResearchPoints(Points, EQRResearchFamily::Remnant);
+	LastStudyGameHour = NowH;
+
+	const UEnum* KindEnum = StaticEnum<EQRRemnantStructureType>();
+	const FText KindText = KindEnum
+		? KindEnum->GetDisplayNameTextByValue(static_cast<int64>(Kind))
+		: FText::FromString(TEXT("Remnant"));
+	if (UQRCodexSubsystem* Codex = GetWorld()->GetSubsystem<UQRCodexSubsystem>())
+	{
+		const FName CodexId(*FString::Printf(TEXT("REM_%s"),
+			KindEnum ? *KindEnum->GetNameStringByValue(static_cast<int64>(Kind)) : TEXT("Site")));
+		Codex->Record(CodexId, TEXT("Remnant"), KindText, EQRCodexDiscoveryState::Observed);
+	}
+
+	OutMessage = FText::Format(
+		NSLOCTEXT("QR", "RemnantStudied", "Studied the {0} (+{1} Remnant research)"),
+		KindText, FText::AsNumber(FMath::RoundToInt(Points)));
+	return true;
 }
 
 void AQRRemnantSite::ApplyVisualForState()

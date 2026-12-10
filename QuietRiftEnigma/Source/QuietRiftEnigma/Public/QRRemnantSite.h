@@ -88,6 +88,40 @@ public:
 	UFUNCTION(BlueprintPure, Category = "QR|Remnant")
 	float CurrentResearchYieldScalar() const;
 
+	// Stable id ("Remnant_00".."Remnant_03"), stamped by the spawner in
+	// placement order. Same seed + worldgen version = same ids, so the
+	// per-site study cooldown survives a reload.
+	UPROPERTY(BlueprintReadOnly, Category = "QR|Remnant")
+	FName SiteId;
+
+	// Remnant research points granted per Study, before the wake-state
+	// yield scalar (ResearchYieldByState).
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "QR|Remnant|Study",
+		meta = (ClampMin = "0"))
+	float BaseStudyPoints = 40.0f;
+
+	// One study per site per this many game hours.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "QR|Remnant|Study",
+		meta = (ClampMin = "0"))
+	float StudyCooldownGameHours = 24.0f;
+
+	// Total game hours at the last study. -1 = never studied. Saved
+	// (FQRGameSaveData::RemnantLastStudyHours) so quit-and-resume does
+	// not reset the cooldown.
+	UPROPERTY(BlueprintReadWrite, Category = "QR|Remnant|Study")
+	float LastStudyGameHour = -1.0f;
+
+	// E on the site: grant Remnant research points, record a codex
+	// entry. OutMessage is the HUD line (success or why not). Server.
+	bool TryStudy(AActor* By, FText& OutMessage);
+
+	// Pick the structure mesh for Kind. Replaces a mesh this function
+	// assigned earlier; leaves a designer-set mesh alone. BeginPlay
+	// calls it; the spawner stamps Kind before BeginPlay (deferred
+	// spawn), so it normally runs once with the right Kind.
+	UFUNCTION(BlueprintCallable, Category = "QR|Remnant")
+	void ApplyKindVisual();
+
 	virtual void Tick(float DeltaTime) override;
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
@@ -112,6 +146,9 @@ protected:
 	void ApplyVisualForState();
 
 private:
+	// True when ApplyKindVisual (not a designer) set StructureMesh.
+	bool bAutoAssignedMesh = false;
+
 	float HostileTimer = 0.0f;
 	TSet<TWeakObjectPtr<AActor>> OverlapsInside;
 };

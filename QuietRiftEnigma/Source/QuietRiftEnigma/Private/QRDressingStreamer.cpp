@@ -1,5 +1,6 @@
 #include "QRDressingStreamer.h"
 #include "QRProceduralScatterActor.h"
+#include "QRWorldGenSubsystem.h"
 #include "Components/BoxComponent.h"
 #include "Engine/World.h"
 #include "GameFramework/Pawn.h"
@@ -11,6 +12,24 @@ AQRDressingStreamer::AQRDressingStreamer()
 	// Per-frame tick is fine: the hot path is one FIntPoint compare;
 	// actual generation is metered by TileGenInterval.
 	PrimaryActorTick.bCanEverTick = true;
+}
+
+
+void AQRDressingStreamer::BeginPlay()
+{
+	Super::BeginPlay();
+	if (UQRWorldGenSubsystem* Sub = GetWorld() ? GetWorld()->GetSubsystem<UQRWorldGenSubsystem>() : nullptr)
+	{
+		Sub->OnWorldGenComplete.AddDynamic(this, &AQRDressingStreamer::HandleWorldGenComplete);
+	}
+}
+
+
+void AQRDressingStreamer::HandleWorldGenComplete()
+{
+	DestroyAllTiles();
+	// Sentinel: the next Tick rebuilds the ring around the player.
+	CenterTile = FIntPoint(TNumericLimits<int32>::Min(), TNumericLimits<int32>::Min());
 }
 
 

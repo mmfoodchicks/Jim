@@ -229,8 +229,10 @@ the reverse). Keep it that way.
   slot.
 - **Save extension rule** (since save v2, 2026-06-11; v3 2026-08-09
   added colonist roles + hotbar; v4 2026-12-10 added ground items
-  (`AQRWorldItem`) + world size; v5 2026-12-10 added faction camp sims —
-  hotbar, ground-item and camp capture live in `AQRGameMode` as the
+  (`AQRWorldItem`) + world size; v5 2026-12-10 added faction camp sims;
+  v6 2026-12-10 colony piece state + leader; v7 2026-12-10 worldgen
+  version + remnant study cooldowns —
+  hotbar, ground-item, camp, world and remnant capture live in `AQRGameMode` as the
   documented module-boundary exception): all capture/apply
   logic lives in `FQRSaveSnapshot` (`QRSaveNet/QRSaveSnapshotLibrary`).
   A system persists iff it has a Capture/Apply pair there — never
