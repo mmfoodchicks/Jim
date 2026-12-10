@@ -21,6 +21,7 @@ AQRWildlife_RidgebackGrazer::AQRWildlife_RidgebackGrazer()
 	// Death drops — large food source
 	DeathDrops.Add({ FName("FOD_GRAZER_MEAT_LARGE"), 4, 8, 1.0f });
 	DeathDrops.Add({ FName("MAT_GRAZER_HIDE"),       1, 2, 0.9f });
+	DeathDrops.Add({ FName("MAT_RAW_HIDE"),      1, 2, 0.9f });   // Tanning research supply
 	DeathDrops.Add({ FName("MAT_BONE_LARGE"),         1, 3, 0.8f });
 }
 

@@ -175,6 +175,7 @@ void AQRWorldGenSpawner::PopulateDefaultCrashTemplates()
 		T.Entries.Add(MakeEntry(TEXT("REF_POLYMER_EXTRUDER_NOZZLE"), 1, 1, 0.60f));
 		T.Entries.Add(MakeEntry(TEXT("CMP_SEALANT_TUBE"),   1, 3, 0.85f));
 		T.Entries.Add(MakeEntry(TEXT("MAT_CERAMIC_CRUCIBLE"), 1, 1, 0.60f));
+		T.Entries.Add(MakeEntry(TEXT("MAT_GLASS_BOTTLE"),   1, 3, 0.85f));
 		CrashLootTemplates.Add(TEXT("MedBayWreck"), T);
 	}
 
@@ -192,6 +193,13 @@ void AQRWorldGenSpawner::PopulateDefaultCrashTemplates()
 		T.Entries.Add(MakeEntry(TEXT("MAT_CHARCOAL_CHUNK"), 2, 6, 0.90f));
 		T.Entries.Add(MakeEntry(TEXT("MAT_CERAMIC_CRUCIBLE"), 1, 1, 0.50f));
 		T.Entries.Add(MakeEntry(TEXT("CMP_SEALANT_TUBE"),   1, 2, 0.50f));
+		// Bootstrap chemistry: Cookfire research needs a Pitch Jar, and the
+		// solvent / lube / cleaner recipes need bottles, brine and wax.
+		// Each also has a renewable recipe or harvest source later.
+		T.Entries.Add(MakeEntry(TEXT("MAT_PITCH_JAR"),      1, 2, 0.85f));
+		T.Entries.Add(MakeEntry(TEXT("MAT_GLASS_BOTTLE"),   1, 3, 0.80f));
+		T.Entries.Add(MakeEntry(TEXT("MAT_SOUR_BRINE_JAR"), 1, 2, 0.70f));
+		T.Entries.Add(MakeEntry(TEXT("MAT_WAX_CLUMP"),      1, 2, 0.60f));
 		CrashLootTemplates.Add(TEXT("GalleyWreck"), T);
 	}
 
@@ -212,6 +220,7 @@ void AQRWorldGenSpawner::PopulateDefaultCrashTemplates()
 		T.Entries.Add(MakeEntry(TEXT("CMP_FASTENER_SET"),   2, 6, 0.90f));
 		T.Entries.Add(MakeEntry(TEXT("CMP_PLATE_PANEL"),    1, 3, 0.80f));
 		T.Entries.Add(MakeEntry(TEXT("CMP_TERMINAL_BLOCK"), 1, 3, 0.70f));
+		T.Entries.Add(MakeEntry(TEXT("MAT_LIME_POWDER"),    1, 3, 0.60f));
 		CrashLootTemplates.Add(TEXT("EngineeringWreck"), T);
 	}
 
@@ -225,6 +234,8 @@ void AQRWorldGenSpawner::PopulateDefaultCrashTemplates()
 		T.Entries.Add(MakeEntry(TEXT("RAW_ANTENNA_PARTS"),    1, 3, 0.55f));
 		T.Entries.Add(MakeEntry(TEXT("REF_OPTICS_CALIBRATION_PRISM"), 1, 1, 0.60f));
 		T.Entries.Add(MakeEntry(TEXT("REF_ELECTRONICS_DIAGNOSTIC_TESTER"), 1, 1, 0.60f));
+		T.Entries.Add(MakeEntry(TEXT("MAT_GLASS_SHARD"),    2, 5, 0.90f));   // shattered canopy
+		T.Entries.Add(MakeEntry(TEXT("TEC_DATA_CORE"),      1, 1, 0.25f));
 		CrashLootTemplates.Add(TEXT("AvionicsWreck"), T);
 	}
 
@@ -274,8 +285,20 @@ void AQRWorldGenSpawner::PopulateDefaultCrashTemplates()
 		T.Entries.Add(MakeEntry(TEXT("TOL_MED_KEY"),           1, 1, 1.0f));
 		T.Entries.Add(MakeEntry(TEXT("REF_SURVIVAL_MANUAL"), 1, 1, 1.00f));
 		T.Entries.Add(MakeEntry(TEXT("REF_GALLEY_BURNER_HEAD"), 1, 1, 1.00f));
-		T.Entries.Add(MakeEntry(TEXT("REF_OPTICS_CALIBRATION_PRISM"), 1, 1, 0.85f));
-		T.Entries.Add(MakeEntry(TEXT("REF_ELECTRONICS_DIAGNOSTIC_TESTER"), 1, 1, 0.85f));
+		// F6D-3: loot rolls once per wreck, so every reference part the
+		// research graph needs has one guaranteed (1.00) source on a hero
+		// crash. The minor wrecks keep their lower rolls as extra copies.
+		T.Entries.Add(MakeEntry(TEXT("REF_OPTICS_CALIBRATION_PRISM"), 1, 1, 1.00f));
+		T.Entries.Add(MakeEntry(TEXT("REF_ELECTRONICS_DIAGNOSTIC_TESTER"), 1, 1, 1.00f));
+		T.Entries.Add(MakeEntry(TEXT("REF_REACTOR_GLASS_SET"), 1, 1, 1.00f));
+		T.Entries.Add(MakeEntry(TEXT("REF_POLYMER_EXTRUDER_NOZZLE"), 1, 1, 1.00f));
+		// F6D-2: guaranteed first copies of the chemistry bootstrap items.
+		T.Entries.Add(MakeEntry(TEXT("MAT_PITCH_JAR"),      2, 3, 1.00f));
+		T.Entries.Add(MakeEntry(TEXT("MAT_GLASS_BOTTLE"),   2, 4, 1.00f));
+		T.Entries.Add(MakeEntry(TEXT("MAT_SOUR_BRINE_JAR"), 1, 2, 1.00f));
+		T.Entries.Add(MakeEntry(TEXT("MAT_WAX_CLUMP"),      2, 3, 1.00f));
+		T.Entries.Add(MakeEntry(TEXT("MAT_GLASS_SHARD"),    4, 8, 1.00f));
+		T.Entries.Add(MakeEntry(TEXT("TEC_DATA_CORE"),      1, 2, 1.00f));
 		CrashLootTemplates.Add(TEXT("MajorCrash_CommandBridge"), T);
 	}
 	{
@@ -289,11 +312,16 @@ void AQRWorldGenSpawner::PopulateDefaultCrashTemplates()
 		T.Entries.Add(MakeEntry(TEXT("REM_ART_POWER_CELL"),   1, 2, 0.45f));
 		T.Entries.Add(MakeEntry(TEXT("REF_TOOLMAKING_JIG"), 1, 1, 1.00f));
 		T.Entries.Add(MakeEntry(TEXT("REF_FORGE_DIE_SET"),  1, 1, 1.00f));
-		T.Entries.Add(MakeEntry(TEXT("REF_SAWBLADE_PATTERN"), 1, 1, 0.90f));
-		T.Entries.Add(MakeEntry(TEXT("REF_GRINDING_WHEEL_CORE"), 1, 1, 0.90f));
-		T.Entries.Add(MakeEntry(TEXT("REF_KILN_THERMOCOUPLE"), 1, 1, 0.90f));
-		T.Entries.Add(MakeEntry(TEXT("REF_MACHINE_BENCH_GUIDE_RAIL"), 1, 1, 0.85f));
-		T.Entries.Add(MakeEntry(TEXT("REF_INVERTER_MODULE"), 1, 1, 0.85f));
+		// F6D-3: every station / research reference part guaranteed here.
+		T.Entries.Add(MakeEntry(TEXT("REF_SAWBLADE_PATTERN"), 1, 1, 1.00f));
+		T.Entries.Add(MakeEntry(TEXT("REF_GRINDING_WHEEL_CORE"), 1, 1, 1.00f));
+		T.Entries.Add(MakeEntry(TEXT("REF_KILN_THERMOCOUPLE"), 1, 1, 1.00f));
+		T.Entries.Add(MakeEntry(TEXT("REF_MACHINE_BENCH_GUIDE_RAIL"), 1, 1, 1.00f));
+		T.Entries.Add(MakeEntry(TEXT("REF_INVERTER_MODULE"), 1, 1, 1.00f));
+		T.Entries.Add(MakeEntry(TEXT("REF_RECEIVER_ALIGNMENT_JIG"), 1, 1, 1.00f));
+		T.Entries.Add(MakeEntry(TEXT("REF_THERMAL_COUPLER"), 1, 1, 1.00f));
+		T.Entries.Add(MakeEntry(TEXT("REF_PRIMER_DIE_SET"), 1, 1, 1.00f));
+		T.Entries.Add(MakeEntry(TEXT("MAT_LIME_POWDER"),    2, 4, 1.00f));
 		T.Entries.Add(MakeEntry(TEXT("CMP_FASTENER_SET"),   4, 8, 1.00f));
 		T.Entries.Add(MakeEntry(TEXT("CMP_PLATE_PANEL"),    2, 4, 0.95f));
 		T.Entries.Add(MakeEntry(TEXT("CMP_TERMINAL_BLOCK"), 2, 4, 0.85f));

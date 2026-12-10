@@ -161,37 +161,75 @@ bool AQRRemnantSite::TryStudy(AActor* By, FText& OutMessage)
 		NSLOCTEXT("QR", "RemnantStudied", "Studied the {0} (+{1} Remnant research)"),
 		KindText, FText::AsNumber(FMath::RoundToInt(Points)));
 
-	// S6-9: the first study of an Active site yields the Remnant
-	// Printhead -- the only reliable source of the part the top Remnant
-	// research needs. Learning it at the same time keeps it once-only.
-	static const FName PrintheadId(TEXT("REF_REMNANT_PRINTHEAD"));
-	if (WakeState == EQRRemnantWakeState::Active && !GM->Research->IsReferenceKnown(PrintheadId))
+	// Hand an item to the studier, or drop it at their feet if they're full.
+	auto GiveItem = [this, By](FName ItemId, int32 Qty) -> bool
 	{
-		GM->Research->LearnReference(PrintheadId);
-		if (const UQRItemDefinition* Def = UQRItemDefinition::FindById(PrintheadId))
+		const UQRItemDefinition* Def = UQRItemDefinition::FindById(ItemId);
+		if (!Def)
 		{
-			int32 Rem = 1;
-			if (UQRInventoryComponent* Inv = By ? By->FindComponentByClass<UQRInventoryComponent>() : nullptr)
+			UE_LOG(LogTemp, Warning, TEXT("[QRRemnant] %s has no item definition -- run qr_seed_master_items"),
+				*ItemId.ToString());
+			return false;
+		}
+		int32 Rem = Qty;
+		if (UQRInventoryComponent* Inv = By ? By->FindComponentByClass<UQRInventoryComponent>() : nullptr)
+		{
+			Inv->TryAddByDefinition(Def, Qty, Rem);
+		}
+		if (Rem > 0 && By)
+		{
+			FActorSpawnParameters SP;
+			SP.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
+			if (AQRWorldItem* Drop = GetWorld()->SpawnActor<AQRWorldItem>(AQRWorldItem::StaticClass(),
+				By->GetActorLocation() + By->GetActorForwardVector() * 80.0f, FRotator::ZeroRotator, SP))
 			{
-				Inv->TryAddByDefinition(Def, 1, Rem);
+				Drop->InitializeFrom(Def, Rem);
 			}
-			if (Rem > 0 && By)
-			{
-				FActorSpawnParameters SP;
-				SP.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
-				if (AQRWorldItem* Drop = GetWorld()->SpawnActor<AQRWorldItem>(AQRWorldItem::StaticClass(),
-					By->GetActorLocation() + By->GetActorForwardVector() * 80.0f, FRotator::ZeroRotator, SP))
-				{
-					Drop->InitializeFrom(Def, Rem);
-				}
-			}
+		}
+		return true;
+	};
+
+	// Studies of an Active site walk a fixed reward ladder (S6-9, slice 6
+	// diff review F6D-2). Each rung is learned as it is handed over, so it
+	// is once-only per world; afterwards every Active study yields a Data
+	// Core (the T4 Remnant research spends two).
+	//   1. Remnant Printhead         -- top Remnant research reference.
+	//   2. Encrypted Core Capsule    -- reference for the T3/T4 nodes.
+	//   3. Proof Token ("Remnant trials") -- reference, and the T4 supply.
+	if (WakeState == EQRRemnantWakeState::Active)
+	{
+		static const FName PrintheadId(TEXT("REF_REMNANT_PRINTHEAD"));
+		static const FName CapsuleId(TEXT("REF_ENCRYPTED_CORE_CAPSULE"));
+		static const FName TokenId(TEXT("LDR_PROOF_TOKEN"));
+		static const FName DataCoreId(TEXT("TEC_DATA_CORE"));
+
+		if (!GM->Research->IsReferenceKnown(PrintheadId))
+		{
+			GM->Research->LearnReference(PrintheadId);
+			GiveItem(PrintheadId, 1);
+			OutMessage = FText::Format(
+				NSLOCTEXT("QR", "RemnantPrinthead", "{0}\nRecovered a Remnant Printhead."), OutMessage);
+		}
+		else if (!GM->Research->IsReferenceKnown(CapsuleId))
+		{
+			GM->Research->LearnReference(CapsuleId);
+			GiveItem(CapsuleId, 1);
+			OutMessage = FText::Format(
+				NSLOCTEXT("QR", "RemnantCapsule", "{0}\nRecovered an Encrypted Core Capsule."), OutMessage);
+		}
+		else if (!GM->Research->IsReferenceKnown(TokenId))
+		{
+			GM->Research->LearnReference(TokenId);
+			GiveItem(TokenId, 1);
+			OutMessage = FText::Format(
+				NSLOCTEXT("QR", "RemnantToken", "{0}\nThe site yields a Proof Token."), OutMessage);
 		}
 		else
 		{
-			UE_LOG(LogTemp, Warning, TEXT("[QRRemnant] REF_REMNANT_PRINTHEAD has no item definition -- run qr_seed_master_items"));
+			GiveItem(DataCoreId, 1);
+			OutMessage = FText::Format(
+				NSLOCTEXT("QR", "RemnantDataCore", "{0}\nRecovered a Data Core."), OutMessage);
 		}
-		OutMessage = FText::Format(
-			NSLOCTEXT("QR", "RemnantPrinthead", "{0}\nRecovered a Remnant Printhead."), OutMessage);
 	}
 	return true;
 }

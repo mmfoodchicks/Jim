@@ -11,6 +11,10 @@ namespace QRItemLookup
 	static TMap<FName, FSoftObjectPath> GPathById;
 	static double GLastScanSeconds = -1.0;
 	static bool   GScanComplete    = false;
+	// Ids that resolved to nothing since the last scan. The bench and
+	// research widgets look ingredients up several times a second; without
+	// this an unseeded id fell through to LoadObject on every call.
+	static TSet<FName> GMissing;
 
 	static void Rescan()
 	{
@@ -20,6 +24,7 @@ namespace QRItemLookup
 		Registry.GetAssetsByClass(UQRItemDefinition::StaticClass()->GetClassPathName(),
 			Assets, /*bSearchSubClasses*/ true);
 		GPathById.Reset();
+		GMissing.Reset();
 		for (const FAssetData& Asset : Assets)
 		{
 			GPathById.Add(Asset.AssetName, Asset.ToSoftObjectPath());
@@ -51,6 +56,10 @@ UQRItemDefinition* UQRItemDefinition::FindById(FName ItemId)
 	{
 		Rescan();
 	}
+	if (GMissing.Contains(ItemId) && Now - GLastScanSeconds <= 60.0)
+	{
+		return nullptr;
+	}
 	const FSoftObjectPath* Path = GPathById.Find(ItemId);
 	if (!Path && Now - GLastScanSeconds > 60.0)
 	{
@@ -80,5 +89,10 @@ UQRItemDefinition* UQRItemDefinition::FindById(FName ItemId)
 	// 3. Legacy root-folder layout.
 	const FString RootPath = FString::Printf(
 		TEXT("/Game/QuietRift/Data/Items/%s.%s"), *ItemId.ToString(), *ItemId.ToString());
-	return LoadObject<UQRItemDefinition>(nullptr, *RootPath, nullptr, LOAD_NoWarn | LOAD_Quiet);
+	UQRItemDefinition* Legacy = LoadObject<UQRItemDefinition>(nullptr, *RootPath, nullptr, LOAD_NoWarn | LOAD_Quiet);
+	if (!Legacy)
+	{
+		GMissing.Add(ItemId);
+	}
+	return Legacy;
 }

@@ -22,6 +22,7 @@ AQRWildlife_GlasshornRunner::AQRWildlife_GlasshornRunner()
 	DeathDrops.Add({ FName("FOD_RUNNER_MEAT"),   2, 4, 1.0f });
 	DeathDrops.Add({ FName("MAT_GLASSHORN"),     1, 2, 0.85f }); // Optics crafting
 	DeathDrops.Add({ FName("MAT_RUNNER_HIDE"),   1, 1, 0.9f });
+	DeathDrops.Add({ FName("MAT_RAW_HIDE"),      1, 2, 0.9f });   // Tanning research supply
 }
 
 void AQRWildlife_GlasshornRunner::OnThreatDetected_Implementation(AActor* Threat)

@@ -261,12 +261,13 @@ void FQRSaveSnapshot::ApplyResearch(UQRResearchComponent* Research, const FQRRes
 	{
 		return;
 	}
-	// Merge by id into the tree built at startup (slice 6). Assigning the
-	// array wholesale wiped the tree on every save made before it existed.
-	for (const FName& Ref : Data.KnownReferenceIds)
-	{
-		if (!Research->KnownReferenceIds.Contains(Ref)) Research->KnownReferenceIds.Add(Ref);
-	}
+	// Reference parts are assigned, not merged: nothing seeds them at
+	// startup, and a union kept parts learned after this save when the
+	// player reloaded mid-session (slice 6 diff review).
+	Research->KnownReferenceIds = Data.KnownReferenceIds;
+	// Node states merge by id into the tree built at startup (slice 6).
+	// Assigning that array wholesale wiped the tree on every save made
+	// before it existed.
 	Research->RestoreNodeStates(Data.TechNodeStates);
 	Research->MicroResearchStates = Data.MicroResearchStates;
 	Research->MicroResearchQueue  = Data.MicroResearchQueue;

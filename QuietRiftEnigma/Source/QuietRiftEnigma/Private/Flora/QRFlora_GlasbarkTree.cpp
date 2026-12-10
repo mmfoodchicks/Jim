@@ -16,6 +16,7 @@ AQRFlora_GlasbarkTree::AQRFlora_GlasbarkTree()
 	HarvestYields.Add({ FName("MAT_GLASSBARK_LOG"),   2, 4, 1.0f,  FGameplayTag::RequestGameplayTag("Tool.Axe") });
 	HarvestYields.Add({ FName("MAT_GLASSBARK_FLAKE"), 2, 5, 0.8f,  FGameplayTag() });
 	HarvestYields.Add({ FName("MAT_BRANCH"),           1, 3, 1.0f,  FGameplayTag() });
+	HarvestYields.Add({ FName("MAT_RESIN_NODULE"),     1, 2, 0.5f,  FGameplayTag() });  // Polymers / Tanning research
 }
 
 void AQRFlora_GlasbarkTree::Fell()

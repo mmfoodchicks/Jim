@@ -23,6 +23,7 @@ AQRWildlife_NestweaverDrifter::AQRWildlife_NestweaverDrifter()
 
 	DeathDrops.Add({ FName("MAT_MEMBRANE_FIN"),  2, 4, 1.0f });
 	DeathDrops.Add({ FName("FOD_DRIFTER_MEAT"),  1, 2, 1.0f });
+	DeathDrops.Add({ FName("MAT_WAX_CLUMP"),     1, 2, 0.9f });   // nest wax: lube packets, sealant
 }
 
 bool AQRWildlife_NestweaverDrifter::CollectEgg(TArray<FQRWildlifeDrop>& OutEggs)

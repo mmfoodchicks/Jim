@@ -15,6 +15,7 @@ AQRFlora_AsterbarkTree::AQRFlora_AsterbarkTree()
 
 	HarvestYields.Add({ FName("MAT_ASTERBARK_LOG"),   2, 4, 1.0f,  FGameplayTag::RequestGameplayTag("Tool.Axe") });
 	HarvestYields.Add({ FName("MAT_ASTERBARK_FLECK"), 2, 6, 0.9f,  FGameplayTag() });
+	HarvestYields.Add({ FName("MAT_RESIN_NODULE"),    1, 2, 0.6f,  FGameplayTag() });   // Polymers / Tanning research
 }
 
 void AQRFlora_AsterbarkTree::Fell()

@@ -60,6 +60,7 @@ AQRWildlife_IronstagStalker::AQRWildlife_IronstagStalker()
 	DeathDrops.Add({ FName("MAT_FERRIC_ANTLER"),     2, 2, 1.0f });
 	DeathDrops.Add({ FName("MAT_CHEST_PLATE_IRON"),  1, 1, 0.9f });
 	DeathDrops.Add({ FName("MAT_IRONSTAG_HIDE"),     2, 3, 0.8f });
+	DeathDrops.Add({ FName("MAT_RAW_HIDE"),      1, 2, 0.9f });   // Tanning research supply
 }
 
 void AQRWildlife_IronstagStalker::TriggerAntlerSwipe()

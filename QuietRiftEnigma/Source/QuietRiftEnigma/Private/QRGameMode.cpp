@@ -1987,21 +1987,24 @@ void AQRGameMode::StockStarterResearchKit(AQRDepotActor* Depot)
 	if (!Depot || !Depot->Storage) return;
 	// The reference parts the first research projects need (Camp tools,
 	// T0 stations) plus the Fastener Set their supply cost asks for.
-	static const TPair<const TCHAR*, int32> Kit[] = {
+	// F6D-1: a plain struct, not TPair — TTuple's forwarding constructor is
+	// explicit, so brace-initialising an array of them may not compile.
+	struct FQRKitEntry { const TCHAR* Id; int32 Qty; };
+	static const FQRKitEntry Kit[] = {
 		{ TEXT("REF_SURVIVAL_MANUAL"), 1 },
 		{ TEXT("REF_TOOLMAKING_JIG"),  1 },
 		{ TEXT("CMP_FASTENER_SET"),    2 },
 	};
-	for (const TPair<const TCHAR*, int32>& K : Kit)
+	for (const FQRKitEntry& K : Kit)
 	{
-		if (const UQRItemDefinition* Def = FQRSaveSnapshot::ResolveItemDefinition(FName(K.Key)))
+		if (const UQRItemDefinition* Def = FQRSaveSnapshot::ResolveItemDefinition(FName(K.Id)))
 		{
 			int32 Rem = 0;
-			Depot->Storage->TryAddByDefinition(Def, K.Value, Rem);
+			Depot->Storage->TryAddByDefinition(Def, K.Qty, Rem);
 		}
 		else
 		{
-			UE_LOG(LogTemp, Warning, TEXT("[QRGameMode] starter kit item '%s' has no definition -- run qr_seed_master_items"), K.Key);
+			UE_LOG(LogTemp, Warning, TEXT("[QRGameMode] starter kit item '%s' has no definition -- run qr_seed_master_items"), K.Id);
 		}
 	}
 }

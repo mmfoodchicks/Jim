@@ -498,8 +498,8 @@ void UQRCraftingComponent::DeliverOutput(FName ItemId, int32 Quantity, TArray<FN
 {
 	if (ItemId.IsNone() || Quantity <= 0) return;
 
-	// F6-5: the crafter's pocket (while at the bench), then bench storage,
-	// then the ground. Full inventories used to delete finished items.
+	// F6-5: the crafter's pocket (while at the bench), else the ground at
+	// the bench. Full inventories used to delete finished items.
 	UQRInventoryComponent* Output = GetReachableOutput();
 	UQRInventoryComponent* OwnerInv = GetOwnerInventory();
 	if (Output || OwnerInv)
@@ -520,7 +520,9 @@ void UQRCraftingComponent::DeliverOutput(FName ItemId, int32 Quantity, TArray<FN
 			Left = FMath::Clamp(Remainder, 0, Left);
 		};
 		AddTo(Output);
-		if (OwnerInv != Output) AddTo(OwnerInv);
+		// F6D-4: no fallback into the station's own storage for OUTPUTS —
+		// nothing in the game takes finished items back out of it. What
+		// can't reach the player drops at the bench as a world item.
 		EmitOverflow(ItemId, Left);
 	}
 

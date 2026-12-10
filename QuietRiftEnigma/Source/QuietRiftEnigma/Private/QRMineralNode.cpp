@@ -150,6 +150,7 @@ void AQRMineralNode::ConfigureFromKind()
 	case EQRNodeKind::Vitrified:
 		Y(TEXT("MAT_VITRIFIED_NODULE"), 1, 1, 0.6f, Hand);
 		Y(TEXT("MAT_VITRIFIED_NODULE"), 1, 2, 1.0f, Pick);
+		Y(TEXT("MAT_GLASS_SHARD"),      1, 2, 0.6f, Pick);   // glass dust, lenses, vials
 		break;
 	case EQRNodeKind::Fiber:
 		Y(TEXT("MAT_FIBER_BUNDLE"), 1, 3, 1.0f, Hand);

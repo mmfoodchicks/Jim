@@ -64,10 +64,14 @@ DATA_PKG  = "/Game/QuietRift/Data"
 if unreal is not None:
     DATA_DISK = os.path.normpath(
         os.path.join(unreal.Paths.project_content_dir(), "QuietRift", "Data"))
+    SOURCE_DISK = os.path.normpath(
+        os.path.join(unreal.Paths.project_dir(), "Source"))
 else:
     DATA_DISK = os.path.normpath(os.path.join(
         os.path.dirname(os.path.abspath(__file__)), "..", "..",
         "Content", "QuietRift", "Data"))
+    SOURCE_DISK = os.path.normpath(os.path.join(
+        os.path.dirname(os.path.abspath(__file__)), "..", "..", "Source"))
 
 
 # (csv_basename, asset_name, row_struct_python_class_name, owning_module)
@@ -187,6 +191,55 @@ SALVAGE_EXTRA = [
     # Armory wrecks
     "Receiver Frame", "Barrel Blank", "Trigger Group",
 ]
+
+
+# ── World sources (slice 6 diff review F6D-2) ──────────────────────────
+# The reachability check used to trust DT_Items_Master's "How to Obtain"
+# column, which promises sources the game never spawns (30 of 59 nodes were
+# really unreachable). It now reads what the C++ hands out in the world:
+_WORLD_SOURCE_PATTERNS = [
+    r'MakeEntry\(TEXT\("([A-Z][A-Z0-9_]+)"\)',                 # crash loot
+    r'HarvestYields\.Add\(\{\s*FName\("([A-Z][A-Z0-9_]+)"\)',  # flora
+    r'DeathDrops\.Add\(\{\s*FName\("([A-Z][A-Z0-9_]+)"\)',     # wildlife
+    r'\bY\(TEXT\("([A-Z][A-Z0-9_]+)"\)',                        # mineral nodes
+]
+# Ids handed out by code the patterns above don't match. Each must still
+# appear as a literal somewhere in Source/, or the check reports drift.
+EXTRA_WORLD_SOURCES = {
+    "REF_SURVIVAL_MANUAL":        "QRGameMode.cpp starter research kit",
+    "REF_TOOLMAKING_JIG":         "QRGameMode.cpp starter research kit",
+    "CMP_FASTENER_SET":           "QRGameMode.cpp starter research kit",
+    "FOD_LATTICE_TUBER":          "QRGameMode.cpp depot food + starter farm plots",
+    "REF_REMNANT_PRINTHEAD":      "QRRemnantSite.cpp study ladder",
+    "REF_ENCRYPTED_CORE_CAPSULE": "QRRemnantSite.cpp study ladder",
+    "LDR_PROOF_TOKEN":            "QRRemnantSite.cpp study ladder",
+    "TEC_DATA_CORE":              "QRRemnantSite.cpp study ladder",
+}
+
+
+def _scan_world_sources(source_dir, report):
+    """Item ids the C++ actually spawns, or None if Source/ isn't there."""
+    if not os.path.isdir(source_dir):
+        report.append("VALIDATOR: Source/ not found at {} -- falling back to the "
+                      "sheet's How to Obtain column (optimistic)".format(source_dir))
+        return None
+    found, literals = set(), set()
+    for root, _dirs, files in os.walk(source_dir):
+        for fn in files:
+            if not fn.endswith('.cpp'):
+                continue
+            with io.open(os.path.join(root, fn), encoding='utf-8', errors='ignore') as f:
+                text = f.read()
+            for pat in _WORLD_SOURCE_PATTERNS:
+                found.update(re.findall(pat, text))
+            literals.update(re.findall(r'"([A-Z][A-Z0-9]*_[A-Z0-9_]+)"', text))
+    for iid, why in EXTRA_WORLD_SOURCES.items():
+        if iid in literals:
+            found.add(iid)
+        else:
+            report.append("VALIDATOR: extra world source {} ({}) no longer appears "
+                          "in Source/".format(iid, why))
+    return found
 
 
 def _parse_time_seconds(raw):
@@ -682,7 +735,10 @@ def _build_crafting_tables(data_dir, out_dir):
     resolve = _make_resolver(names)
     nodes, rs_by_name = _build_research_graph(data_dir, resolve, known, report)
     recipes = _build_recipes(data_dir, resolve, id_to_name, nodes, rs_by_name, report)
-    counts = validate_research_graph(nodes, recipes, found, known, names, report)
+    world = _scan_world_sources(SOURCE_DISK, report)
+    counts = validate_research_graph(nodes, recipes,
+                                     found if world is None else world,
+                                     known, names, report)
 
     os.makedirs(out_dir, exist_ok=True)
     paths = {
