@@ -731,8 +731,10 @@ def _flecks(m, cell_m, density, rgb, rough=0.15, tilt=0.6, metal=1.0):
 # early / late wood (sRGB), ring spacing (m), ring wobble, fibre streak
 # strength, base roughness. Palettes are the bible's (XL:Visual_Flora).
 _WOODS = {
-    # Glassbark: "grey wood core", tight straight grain, springy hardwood
-    "glassbark":   ((0.64, 0.64, 0.615), (0.525, 0.53, 0.515), 0.0016, 0.5, 0.22, 0.55),
+    # Glassbark: "grey wood core", tight straight grain, springy hardwood.
+    # Silver-grey, with enough latewood contrast that a turned haft still
+    # reads as wood (a near-white, low-contrast core reads as PVC dowel)
+    "glassbark":   ((0.6, 0.6, 0.58), (0.43, 0.435, 0.425), 0.0016, 0.5, 0.26, 0.55),
     # Velvetspine: deep brown / dusty mauve; "grain pulls into long, tough
     # ribbons" -> coarse, strong longitudinal fibre (the tool-handle wood)
     "velvetspine": ((0.42, 0.3, 0.255), (0.275, 0.185, 0.16), 0.0028, 0.8, 0.42, 0.52),
@@ -1494,10 +1496,11 @@ def rawhide(key="Rawhide", tint=(0.78, 0.63, 0.41)):
     return m
 
 
-def sinew(key="Sinew", tint=(0.72, 0.52, 0.28), axis='X'):
+def sinew(key="Sinew", tint=(0.6, 0.48, 0.32), axis='X'):
     """Dried collagen tendon (Sinew Strand; bowstrings, hafting lashings
-    that shrink tight as they dry): translucent honey-amber, fine
-    parallel fibres along `axis`; S1."""
+    that shrink tight as they dry): translucent honey-tan, fine parallel
+    fibres along `axis`; S1 -- satin, never the saturated orange gloss of
+    copper wire (a lashing that shines like metal reads as a coil spring)."""
     k = ("sinew", key, tint, axis)
     if k in _M:
         return _M[k]
@@ -1505,14 +1508,14 @@ def sinew(key="Sinew", tint=(0.72, 0.52, 0.28), axis='X'):
     fb = _noise(nt, tc, 900.0, 2.0, 0.5)
     nt.links.new(_stretch(nt, tc, axis, 0.06), fb.inputs["Vector"])
     n = _noise(nt, tc, 40.0, 3.0, 0.5)
-    col = _ramp(nt, n.outputs["Fac"], [(0.3, tuple(c * 0.62 for c in lin(tint))), (0.7, lin(tint))])
-    col = _scale_col(nt, col, _madd(nt, fb.outputs["Fac"], 0.34, 0.8))
-    col = _mix_rgb(nt, _math(nt, 'MULTIPLY', _cavity(nt, 0.004), 0.6), col, tuple(c * 0.4 for c in lin(tint)))
+    col = _ramp(nt, n.outputs["Fac"], [(0.3, tuple(c * 0.7 for c in lin(tint))), (0.7, lin(tint))])
+    col = _scale_col(nt, col, _madd(nt, fb.outputs["Fac"], 0.3, 0.82))
+    col = _mix_rgb(nt, _math(nt, 'MULTIPLY', _cavity(nt, 0.004), 0.5), col, tuple(c * 0.5 for c in lin(tint)))
     nt.links.new(col, b.inputs["Base Color"])
-    _set_rough(nt, b, _madd(nt, fb.outputs["Fac"], 0.14, 0.3))
+    _set_rough(nt, b, _madd(nt, fb.outputs["Fac"], 0.16, 0.44))     # S1 base 0.44-0.6
     _chain_normal(nt, b, fb.outputs["Fac"], 0.22, distance=0.0004)
-    glaze(m, (0.3, 0.22))
-    edge_tint(m, (0.88, 0.7, 0.44), amount=0.4, radius=0.0004)
+    glaze(m, S1)
+    edge_tint(m, (0.8, 0.68, 0.5), amount=0.3, radius=0.0004)
     _M[k] = m
     return m
 

@@ -57,6 +57,7 @@ from mathutils.bvhtree import BVHTree
 
 P = None   # qr_pbr_pipeline, bound in register()
 R = None   # qr_rift_materials, bound in register()
+_CUR = [""]   # species id of the plan being built
 
 
 # ─── Proportion overrides ────────────────────────────────────────────
@@ -65,8 +66,8 @@ R = None   # qr_rift_materials, bound in register()
 # loads plug-ins, so the first species of a batch would miss them.
 _OVER = {
     "ANI_VAULTBACK_DRAY": dict(leg_h=1.0, H=2.8),          # four thick STUMP legs
-    "ANI_SHARDBACK_GRAZER": dict(leg_h=0.3),               # low-slung armoured stones
-    "ANI_MILKBLADDER_HERDLING": dict(leg_h=0.2, H=0.66),   # a crawler
+    "ANI_SHARDBACK_GRAZER": dict(leg_h=0.24),              # low-slung armoured stones
+    "ANI_MILKBLADDER_HERDLING": dict(leg_h=0.27, H=0.76),  # a crawler, clearance for the sac
     "ANI_TETHERBACK_PACKGRAZER": dict(leg_h=0.72),         # massive calm oval
 }
 
@@ -251,22 +252,167 @@ def _leg(B, i, joints, radii, parent, side, front, splay=False, bend=None, pad=N
     return lg
 
 
-def _head(B, K, mats, n0, hb, rh, kind, rn0, parent="spine_02"):
-    """Neck tube + head masses + the stock flat sensor plate face (no
-    muzzle, no eyes). kind: 'blunt' | 'plate' | 'trilobe'."""
+def _head(B, K, mats, n0, hb, rh, kind, rn0, parent="spine_02", lip=False):
+    """Neck tube + a SHORT, broad head whose whole front is one flat
+    sensor plate grown on the skin (no muzzle, no snout, no eyes): the
+    stock face_parts disc on a long rounded head read as a pig snout.
+    kind: 'blunt' (broad grazer / hauler face) | 'plate' | 'trilobe'
+    (Shardback's tri-lobed scraping mouth under the plate). lip: a hard
+    ceramic scraping lip (Milkbladder)."""
     B.tube(n0, hb, rn0, rh * 0.82)
     if kind == "blunt":
-        B.ellipsoid(hb + Vector((rh * 0.3, 0, 0)), (rh * 1.0, rh * 1.0, rh * 0.82))
-        B.ellipsoid(hb + Vector((rh * 0.82, 0, -rh * 0.18)), (rh * 0.55, rh * 1.02, rh * 0.7))
-        B.ellipsoid(hb + Vector((rh * 0.98, 0, rh * 0.4)), (rh * 0.55, rh * 0.98, rh * 0.28))    # brow shelf
+        # short head whose face block FLARES wider and deeper than the neck
+        # (a shovel / hammer face): a tube ending in a disc reads as a snout
+        masses = [((rh * 0.1, 0, rh * 0.05), (rh * 0.8, rh * 0.95, rh * 0.8)),          # cranium
+                  ((rh * 0.55, 0, -rh * 0.12), (rh * 0.38, rh * 1.3, rh * 0.92)),       # flared face block
+                  ((rh * 0.52, 0, rh * 0.55), (rh * 0.34, rh * 1.18, rh * 0.24))]       # brow shelf
+        plate = ((rh * 0.42, 0, -rh * 0.06), (1.0, 0.0, -0.02), math.radians(68), math.radians(80))
     else:
-        B.ellipsoid(hb + Vector((rh * 0.45, 0, 0)), (rh * 1.25, rh * 0.78, rh * 0.68))
-        B.ellipsoid(hb + Vector((rh * 1.05, 0, -rh * 0.12)), (rh * 0.6, rh * 0.62, rh * 0.5))
+        masses = [((rh * 0.2, 0, 0), (rh * 0.85, rh * 0.75, rh * 0.68)),
+                  ((rh * 0.6, 0, -rh * 0.1), (rh * 0.34, rh * 0.98, rh * 0.74))]
+        plate = ((rh * 0.5, 0, -rh * 0.06), (1.0, 0.0, -0.28), math.radians(58), math.radians(76))
+    for off, semi in masses:
+        B.ellipsoid(hb + Vector(off), semi)
     hn = hb + Vector((rh * 1.5, 0, -rh * 0.35))
     B.bone("neck", n0, hb, parent, rn0, rh * 0.85)
     B.bone("head", hb, hn, "neck", rh, rh * 0.5)
-    K.face_parts(B, hb, rh, kind, mats)
+    _face_plate(B, K, mats, hb, rh, kind, masses, plate, lip)
     return hn
+
+
+def _frame(zdir, xhint, origin=(0, 0, 0)):
+    """4x4 with local Z -> zdir, local X -> xhint (orthogonalised)."""
+    z = Vector(zdir).normalized()
+    x = Vector(xhint) - z * Vector(xhint).dot(z)
+    if x.length < 1e-6:
+        x = z.orthogonal()
+    x.normalize()
+    y = z.cross(x)
+    m = Matrix((x, y, z)).transposed().to_4x4()
+    m.translation = Vector(origin)
+    return m
+
+
+def _slit(K, bvh, c, n, along, semi, mat):
+    """A slit lying IN the skin at c (outward normal n): the long axis
+    follows the surface tangent nearest `along`, and the slit sinks by the
+    head's curvature under its ends, so neither end stands proud. A long
+    blob tilted by a fixed Euler angle pokes out of a curved head like a
+    thorn. semi = (depth, width, half-length)."""
+    n = Vector(n).normalized()
+    t = Vector(along) - n * Vector(along).dot(n)
+    if t.length < 1e-6:
+        t = n.orthogonal()
+    t.normalize()
+    s = t.cross(n)
+    sink = 0.0
+    for e in (1.0, -1.0):
+        q = Vector(c) + t * semi[2] * e * 0.85
+        hit, _hn = _ray(bvh, q + n * semi[2], -n, semi[2] * 3.0)
+        if hit is not None:
+            sink = max(sink, (q - hit).dot(n))
+    sink = min(sink, semi[0] * 0.75) + semi[0] * 0.2
+    o = K._blob((0, 0, 0), semi, mat)
+    m = Matrix((n, s, t)).transposed().to_4x4()
+    m.translation = Vector(c) - n * sink
+    o.data.transform(m)
+    return o
+
+
+def _face_mat(K, mats):
+    """Sensor shield (S1-S2): a horn-dark, desaturated version of the hide.
+    A pale disc on a protruding head reads as a pig's nose; a dark
+    keratinous shield reads as an armoured face."""
+    sid = _CUR[0]
+    base = K.ELITES[sid]["base"] if sid in K.ELITES else sid
+    d = dict(K.DESIGN.get(base, {}), **(K.ELITES[sid].get("design", {}) if sid in K.ELITES else {}))
+    back = d.get("back") or (0.4, 0.37, 0.33)
+    g = sum(back) / 3.0
+    tint = tuple(max(0.05, (c * 0.4 + g * 0.6) * 0.72) for c in back)
+    return R.ceramic_plate("C3Face_" + sid, tint, grime=(0.1, 0.09, 0.08), rough=0.5, coat=(0.3, 0.25))
+
+
+def _face_plate(B, K, mats, hb, rh, kind, masses, plate, lip):
+    """The whole front of the head is ONE sensor shield grown on the skin:
+    a spherical-cap projection from inside the face block, so the plate
+    wraps the front and cheeks like an armadillo's head shield (thick in
+    the middle, feathered rim, sunk a little into the skin). Long lateral
+    slit nostrils sit low behind the rim (never at eye height), and the
+    mouth is underneath: a slit, a ceramic scraping lip, or the tri-lobed
+    scraper."""
+    # probe the WHOLE body so far (neck tube + torso included): the neck's
+    # metaball field swells the back of the head, and a head-only probe
+    # let that skin poke through the shield rim in patches
+    bvh = _probe(B)
+    c0, nrm, th_v, th_l = plate
+    c0 = hb + Vector(c0)
+    n = Vector(nrm).normalized()
+    up = Vector((0, 0, 1)) - n * n.z
+    up.normalize()
+    side = n.cross(up).normalized()
+    far = rh * 4.0
+
+    def surf(theta, phi):
+        ax = (up * math.cos(phi) + side * math.sin(phi))
+        d = (n * math.cos(theta) + ax * math.sin(theta)).normalized()
+        hit, hn_ = _ray(bvh, c0 + d * far, -d, far * 1.5)
+        if hit is None:
+            hit, hn_ = c0 + d * rh, d
+        return hit, hn_
+
+    rings, segs, thick = 7, 32, rh * 0.075
+    face_m = _face_mat(K, mats)
+    bm = bmesh.new()
+    top, bot = [], []
+    for i in range(rings + 1):
+        t = i / rings
+        rt, rb = [], []
+        for j in range(1 if i == 0 else segs):
+            phi = math.tau * j / segs
+            tmax = 1.0 / math.sqrt((math.cos(phi) / th_v) ** 2 + (math.sin(phi) / th_l) ** 2)
+            hit, hn_ = surf(t * tmax, phi)
+            h = thick * (1.0 - 0.5 * t ** 3)
+            rt.append(bm.verts.new(hit + hn_ * h))
+            rb.append(bm.verts.new(hit - hn_ * rh * 0.025))
+        top.append(rt)
+        bot.append(rb)
+    for lay, flip in ((top, False), (bot, True)):
+        for j in range(segs):
+            fc = (lay[0][0], lay[1][j], lay[1][(j + 1) % segs])
+            bm.faces.new(fc[::-1] if flip else fc)
+        for i in range(1, rings):
+            for j in range(segs):
+                k = (j + 1) % segs
+                fc = (lay[i][j], lay[i + 1][j], lay[i + 1][k], lay[i][k])
+                bm.faces.new(fc[::-1] if flip else fc)
+    for j in range(segs):
+        k = (j + 1) % segs
+        bm.faces.new((top[rings][j], bot[rings][j], bot[rings][k], top[rings][k]))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    po = P.mesh_object("faceplate", bm)
+    P.shade_smooth_auto(po, 50)
+    P.assign(po, face_m)
+    B.part(po, "head")
+    # long lateral slit nostrils, low on the cheeks just behind the rim
+    for sd in (1, -1):
+        phi = sd * math.radians(118)
+        tmax = 1.0 / math.sqrt((math.cos(phi) / th_v) ** 2 + (math.sin(phi) / th_l) ** 2)
+        hit, hn_ = surf(tmax * 1.12, phi)
+        B.part(_slit(K, bvh, hit, hn_, (0.5, 0.0, 1.0), (rh * 0.03, rh * 0.03, rh * 0.2), mats["slit"]), "head")
+    lo, _hn = _ray(bvh, c0 + Vector((rh * 0.15, 0, -far)), (0, 0, 1), far * 1.5)
+    m = (lo if lo is not None else c0 + Vector((rh * 0.15, 0, -rh * 0.7))) + Vector((0, 0, rh * 0.02))
+    if kind == "trilobe":       # tri-lobed scraping mouth under the plate
+        for ang in (90, 210, 330):
+            r = math.radians(ang)
+            B.part(K._blob(m + Vector((0, math.cos(r) * rh * 0.2, math.sin(r) * rh * 0.12 - rh * 0.04)),
+                           (rh * 0.15, rh * 0.14, rh * 0.11), face_m), "head")
+        B.part(K._blob(m + Vector((rh * 0.04, 0, -rh * 0.04)), (rh * 0.09, rh * 0.09, rh * 0.08), mats["slit"]),
+               "head")
+    else:
+        B.part(K._blob(m, (rh * 0.12, rh * 0.46, rh * 0.03), mats["slit"]), "head")
+        if lip:                 # hard ceramic scraping lip
+            B.part(K._blob(m + Vector((rh * 0.06, 0, -rh * 0.05)), (rh * 0.12, rh * 0.5, rh * 0.055),
+                           face_m), "head")
 
 
 def _tail(B, t0, length, r0, droop=0.3, parent="pelvis"):
@@ -380,9 +526,21 @@ def _column(M, r, h, rnd, col_mat, joint_mat, core_mat, nod_mat=None, cavities=0
             joints.append(j)
         z += dh
     # worn top: the opal core of the vertebra shows through
-    cap = P.lathe("core", [(0.0, 0.0), (0.0, r * 0.46), (r * 0.06, r * 0.42), (r * 0.1, r * 0.22), (r * 0.11, 0.0)],
-                  6, axis='Z')
-    cap.data.transform(M @ Matrix.Translation((0, 0, z - unit * gap - r * 0.05)))
+    # (an irregular, worn, slightly sunken patch: a regular hex disc on a hex
+    # drum reads as a machined bolt head)
+    cap = P.lathe("core", [(0.0, 0.0), (0.0, r * 0.4), (r * 0.04, r * 0.37), (r * 0.07, r * 0.2), (r * 0.075, 0.0)],
+                  11, axis='Z')
+    jit = {}
+    for v in cap.data.vertices:
+        if abs(v.co.x) + abs(v.co.y) < 1e-6:
+            continue
+        key = round(math.atan2(v.co.y, v.co.x), 3)
+        if key not in jit:
+            jit[key] = rnd.uniform(0.72, 1.12)
+        v.co.x *= jit[key]
+        v.co.y *= jit[key]
+    cap.data.transform(M @ Matrix.Translation((0, 0, z - unit * gap - r * 0.06)) @
+                       Matrix.Rotation(rnd.uniform(0, math.tau), 4, 'Z'))
     out = []
     dj = P.join(drums, "col_drums")
     P.shade_smooth_auto(dj, 64)        # hex facets soften: weathered rock, not machined
@@ -882,7 +1040,7 @@ def plan_pillarback(sid, p, f, mats, K):
                          pad=(rr[3] * 1.3, rr[3] * 1.2, rr[3] * 0.5)))
 
     # ── neck + blunt head; low cervical stubs continue the column row ──
-    rh = 0.052 * L
+    rh = 0.062 * L
     rn0 = rz * 0.48
     n0 = Vector((xf * 1.05, 0, bz + rz * 0.3))
     hb = Vector((xf + L * 0.27, 0, bz + rz * 1.55))      # neck carried high: a tall browser
@@ -1018,10 +1176,10 @@ def plan_dray(sid, p, f, mats, K):
         braces.append(dict(names=names, side=s, r=rb * 0.8))
 
     # ── short thick neck, blunt head, breath vents ──
-    rh = 0.058 * L
+    rh = 0.08 * L           # big, broad head: as wide as the neck, no snout taper
     rn0 = rz * 0.6
-    n0 = Vector((xf * 0.95, 0, bz + rz * 0.15))
-    hb = Vector((xf + L * 0.13, 0, bz - rz * 0.12))
+    n0 = Vector((xf * 0.95, 0, bz + rz * 0.12))
+    hb = Vector((xf + L * 0.1, 0, bz - rz * 0.14))
     hn = _head(B, K, mats, n0, hb, rh, "blunt", rn0)
     for t in (0.3, 0.46, 0.62):
         c = n0.lerp(hb, t)
@@ -1056,7 +1214,9 @@ def plan_tetherback(sid, p, f, mats, K):
     # ── convex anchor ridges: raised hide + ceramic bollard knuckles ──
     nr = f.get("anchor_ridges", 4)
     rr = 0.036 * L
-    knob = mats["crystal"]
+    # weathered ceramic bollards (S2 satin, rope-worn pale rims), not cream beads
+    knob = R.ceramic_plate("Knuckle_" + sid, (0.47, 0.43, 0.36), grime=(0.16, 0.14, 0.11), rough=0.55, coat=R.S2)
+    R.thin_edges(knob, (0.72, 0.68, 0.6), amount=0.4, lo=0.5, hi=0.58)
     for i in range(nr):
         x = xf * 0.66 + (xr * 0.66 - xf * 0.66) * i / max(1, nr - 1)
         samp = []
@@ -1097,10 +1257,10 @@ def plan_tetherback(sid, p, f, mats, K):
                          pad=(rr_[3] * 1.3, rr_[3] * 1.2, rr_[3] * 0.5)))
 
     # ── low-carried blunt grazing head, short tail ──
-    rh = 0.068 * L
+    rh = 0.085 * L
     rn0 = rz * 0.58
     n0 = Vector((xf * 0.95, 0, bz + rz * 0.1))
-    hb = Vector((xf + L * 0.16, 0, bz - rz * 0.55))
+    hb = Vector((xf + L * 0.14, 0, bz - rz * 0.5))
     hn = _head(B, K, mats, n0, hb, rh, "blunt", rn0)
     _tail(B, (xr * 1.0, 0, bz + rz * 0.1), L * 0.17, rz * 0.34, droop=0.7)
     info = dict(body_z=bz, rz=rz, ry=ry, xr=xr, xf=xf, hb=hb, hn=hn, rh=rh, head="blunt", legs=legs,
@@ -1136,7 +1296,7 @@ def plan_shardback(sid, p, f, mats, K):
     for i in range(n):
         c = xa - step * i
         mid = abs(i - (n - 1) / 2) / ((n - 1) / 2)
-        span = math.radians(102 - 14 * mid ** 2)
+        span = math.radians(114 - 14 * mid ** 2)     # skirts come down over the legs
         # each band is a row of rounded ceramic scutes, dark joint tissue
         # showing in the seams: a herd reads as moving armoured stones
         k, g = 5, math.radians(2.5)
@@ -1148,7 +1308,7 @@ def plan_shardback(sid, p, f, mats, K):
             tiles.append(_shell_plate(f"plate{i}_{t}", bvh, 0.0, bz - rz * 0.1, c + plen * 0.5,
                                       c - plen * 0.5 * rnd.uniform(0.9, 1.0), a0, a0 + w, 6, 7,
                                       gap=0.006 * sc, lift=0.07 * sc, t0=0.055 * sc,
-                                      flare=0.0, rnd=rnd, jitter=0.25, crown=0.9, taper=0.12))
+                                      flare=0.0, rnd=rnd, jitter=0.25, crown=0.3, taper=0.12))
             if edge > 0.9:   # skirt scutes flare out over the legs
                 for v in tiles[-1].data.vertices:
                     v.co.y *= 1.0 + 0.04 * max(0.0, (bz - v.co.z) / rz)
@@ -1200,16 +1360,23 @@ def plan_milkbladder(sid, p, f, mats, K):
 
     # ── ventral milk sac (pale veined membrane over lipid-protein gel) ──
     xs_ = xr * 0.18
-    zt, zb = bz - rz * 0.35, 0.075 * (L / 1.3)
+    zt, zb = bz - rz * 0.35, 0.05 * (L / 1.3)
     hs = zt - zb
-    rs = ry * 0.68
+    rs = ry * 0.74
     # pendulous bag: narrow neck at the belly, heavy rounded bottom
-    sac = P.lathe("milk_sac", [(zt, 0.0), (zt, rs * 0.62), (zt - hs * 0.15, rs * 0.78), (zt - hs * 0.38, rs * 0.94),
-                               (zt - hs * 0.6, rs), (zt - hs * 0.78, rs * 0.93), (zt - hs * 0.9, rs * 0.72),
-                               (zt - hs * 0.97, rs * 0.4), (zb, 0.0)], 40, axis='Z')
-    sac.data.transform(Matrix.Translation((xs_, 0, 0)) @ Matrix.Diagonal((1.5, 1.0, 1.0, 1.0)))
+    prof = [(zt, 0.0)]
+    for k in range(19):       # narrow neck at the belly, full rounded bottom
+        t = k / 18
+        r = rs * (0.55 + 0.45 * math.sin(math.pi * 0.5 * min(1.0, t / 0.66)) ** 1.2)
+        if t > 0.66:
+            r = rs * math.sqrt(max(0.0, 1.0 - ((t - 0.66) / 0.34) ** 2))
+        prof.append((zt - hs * t, r))
+    prof[-1] = (zb, 0.0)
+    sac = P.lathe("milk_sac", prof, 40, axis='Z')
+    sac.data.transform(Matrix.Translation((xs_, 0, 0)) @ Matrix.Diagonal((1.35, 1.0, 1.0, 1.0)))
     P.shade_smooth_auto(sac, 60)
-    milk = R.membrane("Milk_" + sid, (0.92, 0.89, 0.8), veins=False, rough=0.3)
+    # cream, not paper white: an emulsion seen through a living membrane
+    milk = R.membrane("Milk_" + sid, (0.76, 0.72, 0.62), veins=False, rough=0.3)
     R.glaze(milk, R.S2)
     P.assign(sac, milk)
     B.bone("sac", (xs_, 0, zt), (xs_, 0, zb), "pelvis", 0.01, 0.01)
@@ -1231,11 +1398,10 @@ def plan_milkbladder(sid, p, f, mats, K):
             i += 1
 
     # ── blunt grazing face with a hard scraping lip ──
-    rh = 0.075 * L
+    rh = 0.1 * L
     n0 = Vector((xf * 0.88, 0, bz + rz * 0.05))
-    hb = Vector((xf + L * 0.09, 0, bz - rz * 0.3))
-    hn = _head(B, K, mats, n0, hb, rh, "blunt", rz * 0.66)
-    B.part(K._blob(hb + Vector((rh * 1.3, 0, -rh * 0.7)), (rh * 0.13, rh * 0.56, rh * 0.075), mats["face"]), "head")
+    hb = Vector((xf + L * 0.08, 0, bz - rz * 0.25))
+    hn = _head(B, K, mats, n0, hb, rh, "blunt", rz * 0.66, lip=True)
     _tail(B, (xr * 0.98, 0, bz), L * 0.14, rz * 0.45, droop=0.5)
     info = dict(body_z=bz, rz=rz, ry=ry, xr=xr, xf=xf, hb=hb, hn=hn, rh=rh, head="blunt", legs=legs,
                 stride=0.6, spine=0.8, roll=1.3, splay_lift=0.4, splay_step=0.26, extra_anim=_anim_sac,
@@ -1273,7 +1439,8 @@ def plan_strider(sid, p, f, mats, K):
     B.part(sac, "sac")
 
     # ── stabiliser fins: two lateral, one caudal ──
-    fin_mat = R.membrane("Fin_" + sid, (0.4, 0.31, 0.22), veins=True, vein_rgb=(0.26, 0.19, 0.13), rough=0.45)
+    # thin, pale, faintly translucent fin membrane between darker rays
+    fin_mat = R.membrane("Fin_" + sid, (0.56, 0.48, 0.38), veins=True, vein_rgb=(0.42, 0.34, 0.26), rough=0.45)
     R.glaze(fin_mat, (0.25, 0.25))
     fins = []
     fo = _fan(0.1 * L, -0.17 * L, 0.23 * L, scallops=4, skew=0.4)
@@ -1338,11 +1505,20 @@ PLANS = {
 }
 
 
+def _wrap(fn):
+    def plan(sid, p, f, mats, K):
+        _CUR[0] = sid
+        return fn(sid, p, f, mats, K)
+    plan.__name__ = fn.__name__
+    plan.__doc__ = fn.__doc__
+    return plan
+
+
 def register(K):
     global P, R
     P, R = K.P, K.R
     for sid, fn in PLANS.items():
-        K.CUSTOM_PLANS[sid] = fn
+        K.CUSTOM_PLANS[sid] = _wrap(fn)
     D = K.DESIGN
     # Dray: "four thick STUMP legs" under a massive oval -- shorter legs,
     # deeper body (vault rims ~2.8 m, a ridden freight platform).

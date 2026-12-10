@@ -112,6 +112,19 @@ def _place(o, m):
     return o
 
 
+def _thorn(K, base, direction, length, radius, mat, sides=9):
+    """Organic spine: a continuous taper from a flared root to a sharp
+    tip, smooth-shaded (K.shard's straight hex shaft + cone tip reads as a
+    pencil). Root sunk below `base` so it grows out of the skin."""
+    L, r = length, radius
+    o = P.lathe("thorn", [(-r * 0.6, 0.0), (-r * 0.6, r * 1.05), (0.0, r), (L * 0.2, r * 0.8), (L * 0.45, r * 0.55),
+                          (L * 0.7, r * 0.3), (L * 0.9, r * 0.1), (L, 0.0)], sides, axis='Z')
+    K._orient(o, base, direction)
+    P.shade_smooth_auto(o, 70)
+    P.assign(o, mat)
+    return o
+
+
 def _probe(B, tag="QRProbeC4"):
     """Polygonise the elements added so far and return a BVH of that
     surface (same smoothing as the final skin, no lump / decimation)."""
@@ -449,8 +462,12 @@ def _shell_plate(name, bvh, center, normal, a, b, thick, mat, rings=6, segs=24):
         rt, rb = [], []
         for j in range(1 if i == 0 else segs):
             ang = math.tau * j / segs
-            q = F @ Vector((a * t * math.cos(ang), b * t * math.sin(ang), 0.0))
-            hit, hn = _ray(bvh, q + n * 0.3, -n, 0.8)
+            hit = None
+            for sh in (1.0, 0.92, 0.84, 0.76, 0.68, 0.6, 0.5, 0.4):   # off the silhouette: pull in
+                q = F @ Vector((a * t * sh * math.cos(ang), b * t * sh * math.sin(ang), 0.0))
+                hit, hn = _ray(bvh, q + n * 0.3, -n, 0.8)
+                if hit is not None:
+                    break
             if hit is None:
                 hit, hn = q, n
             h = thick * (1.0 - 0.75 * t ** 4)
@@ -477,24 +494,72 @@ def _shell_plate(name, bvh, center, normal, a, b, thick, mat, rings=6, segs=24):
     return o
 
 
+# Canon gives a PALE sensor faceplate only to the Courser and the Vane
+# Rippers; elsewhere a pale disc at the tip of the head reads as a pig's
+# nose, so the other species get a horn-dark shield.
+_PALE_FACE = ("ANI_RIDGE_COURSER", "PRD_VANE_RIPPERS")
+
+
+def _dark_face(K, sid):
+    base = _base(sid, K)
+    d = dict(K.DESIGN.get(base, {}), **(K.ELITES[sid].get("design", {}) if sid in K.ELITES else {}))
+    back = d.get("back") or (0.4, 0.37, 0.33)
+    g = sum(back) / 3.0
+    tint = tuple(max(0.05, (c * 0.4 + g * 0.6) * 0.72) for c in back)
+    return R.ceramic_plate(sid + "_FaceShield", tint, grime=(0.1, 0.09, 0.08), rough=0.5, coat=(0.3, 0.25))
+
+
+def _slit(K, bvh, c, n, along, semi, mat):
+    """A slit lying IN the skin at c (outward normal n): the long axis
+    follows the surface tangent nearest `along`, and the slit sinks by the
+    head's curvature under its ends, so neither end stands proud. A long
+    blob tilted by a fixed Euler angle pokes out of a curved head like a
+    thorn. semi = (depth, width, half-length)."""
+    n = Vector(n).normalized()
+    t = Vector(along) - n * Vector(along).dot(n)
+    if t.length < 1e-6:
+        t = n.orthogonal()
+    t.normalize()
+    s = t.cross(n)
+    sink = 0.0
+    for e in (1.0, -1.0):
+        q = Vector(c) + t * semi[2] * e * 0.85
+        hit, _hn = _ray(bvh, q + n * semi[2], -n, semi[2] * 3.0)
+        if hit is not None:
+            sink = max(sink, (q - hit).dot(n))
+    sink = min(sink, semi[0] * 0.75) + semi[0] * 0.2
+    o = K._blob((0, 0, 0), semi, mat)
+    m = Matrix((n, s, t)).transposed().to_4x4()
+    m.translation = Vector(c) - n * sink
+    o.data.transform(m)
+    return o
+
+
 def _face(B, K, hb, spec, face_mat, slit_mat, conform=None):
     """Flat sensor plate + lateral slit nostrils + a mouth slit, rigid on
     the head bone. spec: plate=(offset, normal, a, b, depth),
     nostrils=(offset, len, half-gap) or None, mouth=(offset, half-width).
-    `conform` (a probe BVH) grows the plate on the skin instead."""
+    The plate is always grown ON the head (projected onto a probe of the
+    body so far) and sized to cover the whole front of the head: a small
+    lens on the tip of a tapered head reads as a snout. Nostrils are
+    long, near-vertical slits LOW on the sides of the face, behind the
+    plate rim -- a horizontal slit high on the head reads as an eye."""
     off, nrm, a, b, dp = spec["plate"]
-    if conform is not None:
-        pl = _shell_plate("faceplate", conform, hb + Vector(off), nrm, a, b, dp, face_mat)
-    else:
-        pl = _plate("faceplate", a, b, dp, face_mat)
-        _place(pl, _frame(nrm, (0, 0, 1), hb + Vector(off)))
+    bvh = conform if conform is not None else _probe(B, "QRFaceProbeC4")
+    sid = _CUR[0]
+    if not any(sid.startswith(k) for k in _PALE_FACE):
+        face_mat = _dark_face(K, sid)
+    pl = _shell_plate("faceplate", bvh, hb + Vector(off), nrm, a * 1.3, b * 1.25, dp, face_mat)
     B.part(pl, "head")
     ns = spec.get("nostrils")
     if ns:
         o, ln, gap = ns
         for sd in (1, -1):
-            c = hb + Vector((o[0], sd * gap, o[2]))
-            B.part(K._blob(c, (ln, ln * 0.12, ln * 0.26), slit_mat, rot=(0, 0.15, -sd * 0.25)), "head")
+            tgt = hb + Vector((o[0] + ln * 0.5, 0.0, o[2] - ln * 1.3))
+            hit, hn = _ray(bvh, tgt + Vector((0, sd * (gap + 2.0), 0)), (0, -sd, 0), gap + 4.0)
+            if hit is None:
+                hit, hn = hb + Vector((o[0], sd * gap, o[2] - ln * 1.3)), Vector((0, sd, 0))
+            B.part(_slit(K, bvh, hit, hn, (0.55, 0.0, 1.0), (ln * 0.09, ln * 0.07, ln * 0.7), slit_mat), "head")
     mo = spec.get("mouth")
     if mo:
         o, hw = mo
@@ -575,7 +640,7 @@ def _ferric(key):
     nt.links.new(tc.outputs["Object"], wv.inputs["Vector"])
     f = R._math(nt, 'MULTIPLY_ADD', n.outputs["Fac"], 0.7)
     f.node.inputs[2].default_value = 0.0
-    f = R._math(nt, 'ADD', f, R._math(nt, 'MULTIPLY', wv.outputs["Fac"], 0.3))
+    f = R._math(nt, 'ADD', f, R._math(nt, 'MULTIPLY', wv.outputs["Fac"], 0.14))   # faint banding, not wood grain
     col = R._ramp(nt, f, [(0.25, R.lin((0.16, 0.06, 0.045))), (0.5, R.lin((0.3, 0.1, 0.06))),
                           (0.75, R.lin((0.42, 0.19, 0.08)))])
     nt.links.new(col, b.inputs["Base Color"])
@@ -1297,25 +1362,28 @@ def plan_ironstag(sid, p, f, mats, K):
                          mouth=((0.38, 0, -0.16), 0.055)), face, mats["slit"])
     bvh = _probe(B)
     blade = _ferric(sid)
-    # ferric blade antlers: per side a broad swept main blade (flat faces
-    # outward, cutting edges fore and aft) carrying three forward blade
-    # tines -- "antler-like ferric blade growths", knife sections not tines
+    # ferric blade antlers: per side a swept main beam (flat faces outward,
+    # cutting edges fore and aft) carrying a forward brow blade and three
+    # rising blade tines -- "antler-like ferric blade growths", knife
+    # sections not round tines. A broad paddle with stub tines read as a
+    # pair of rabbit ears; the tines must out-reach the beam's width.
     for sd in (1, -1):
         b0 = hb + Vector((0.0, sd * 0.07, 0.1))
         main = [b0, b0 + Vector((-0.1, sd * 0.2, 0.28)), b0 + Vector((-0.28, sd * 0.42, 0.55)),
                 b0 + Vector((-0.44, sd * 0.58, 0.78)), b0 + Vector((-0.5, sd * 0.66, 0.96))]
         wd = [Vector((1, -sd * 0.1, 0.25)), Vector((1, -sd * 0.25, 0.3)), Vector((1, -sd * 0.3, 0.2)),
               Vector((1, -sd * 0.3, 0.05)), Vector((1, -sd * 0.2, -0.1))]
-        B.part(_ribbon_blade("antler", main, [0.06, 0.15, 0.2, 0.17, 0.07], wd,
-                             [0.036, 0.03, 0.024, 0.017, 0.01], blade), "head")
-        for k, (t, ln, up, fw) in enumerate(((0.3, 0.24, 0.45, 1.0), (0.66, 0.3, 0.8, 0.8))):
+        B.part(_ribbon_blade("antler", main, [0.05, 0.085, 0.1, 0.085, 0.04], wd,
+                             [0.034, 0.028, 0.022, 0.016, 0.01], blade), "head")
+        for k, (t, ln, up, fw) in enumerate(((0.1, 0.26, 0.12, 1.0), (0.36, 0.32, 0.55, 0.9),
+                                             (0.6, 0.36, 0.8, 0.65), (0.84, 0.28, 0.95, 0.35))):
             seg = min(int(t * 4), 3)
             u = t * 4 - seg
             a_ = main[seg].lerp(main[seg + 1], u)
             d = Vector((fw, sd * 0.1, up)).normalized()
             tine = [a_ - d * 0.02, a_ + d * ln * 0.5 + Vector((0.0, 0, 0.015)), a_ + d * ln]
             tw = [d.cross(Vector((0, 1, 0))).normalized()] * 3
-            B.part(_ribbon_blade("tine", tine, [0.08, 0.06, 0.022], tw, [0.018, 0.013, 0.008], blade), "head")
+            B.part(_ribbon_blade("tine", tine, [0.062, 0.045, 0.016], tw, [0.017, 0.012, 0.007], blade), "head")
     # rigid spark-catching chest plate (magnetite, rust rims)
     plate_m = R.magnetite(sid + "_Chest", (0.4, 0.4, 0.42), rough=0.38)
     R.rust_edges(plate_m, amount=0.7)
@@ -1416,7 +1484,8 @@ def plan_ridgeback(sid, p, f, mats, K):
         _foot(B, K, lg, "column", nail)
     _tail(B, [V(-0.9, 0, 1.05), V(-1.1, 0, 0.98), V(-1.25, 0, 0.88), V(-1.35, 0, 0.76)], [0.1, 0.07, 0.045, 0.02])
     # frosted opal ridge plates (S2: satin, milky thin edges)
-    plate = R.opal(sid + "_Ridge", (0.74, 0.75, 0.72), rough=0.3, coat=R.S2, edge=0.7, milk=(0.95, 0.95, 0.92))
+    # (a grey-milky body and real thickness: near-white thin slabs read as paper cards)
+    plate = R.opal(sid + "_Ridge", (0.6, 0.62, 0.6), rough=0.3, coat=R.S2, edge=0.6, milk=(0.9, 0.91, 0.88))
     rnd = random.Random(sid)
     n = 11
     for i in range(n):
@@ -1434,7 +1503,7 @@ def plan_ridgeback(sid, p, f, mats, K):
                    (-c * 0.4, 0.72 * h), (-c * 0.5, -0.04)]
 
         def th(xx, zz, h=h):
-            return max(0.008, 0.045 * (1.0 - min(1.0, max(zz, 0.0) / h)) ** 0.7 + 0.006)
+            return max(0.012, 0.075 * (1.0 - min(1.0, max(zz, 0.0) / h)) ** 0.7 + 0.008)
         m = Matrix.Translation(loc - Vector((0, 0, 0.025))) @ Matrix.Rotation(-sd * (0.12 + lean), 4, 'X') \
             @ Matrix.Rotation(rnd.uniform(-0.08, 0.08), 4, 'Z')
         B.part(_slab_plate(outline, th, plate, m), _sbone(x, -0.15 * sx, 0.25 * sx))
@@ -1633,7 +1702,7 @@ def plan_thornhide(sid, p, f, mats, K):
         for a, loc, nrm in _radial_hits(bvh, Vector((x, 0, 0.5 * sz)), angs):
             d = (nrm + Vector((-0.75, 0, 0.1))).normalized()
             L_ = ln * sz * rnd.uniform(0.85, 1.15) * (1.0 - 0.25 * abs(a) / 100)
-            B.part(K.shard(loc - nrm * 0.01, d, L_, rr, thorn, sides=6), _sbone(x, -0.05 * sx, 0.1 * sx))
+            B.part(_thorn(K, loc - nrm * 0.01, d, L_, rr, thorn), _sbone(x, -0.05 * sx, 0.1 * sx))
     nail = R.opal(sid + "_Nail", (0.2, 0.16, 0.12), rough=0.45, coat=R.S1, edge=0.2, sparkle_m=0.0)
     legs = []
     legs += _pair(B, 0, [V(0.18, 0.1, 0.42), V(0.15, 0.12, 0.24), V(0.19, 0.12, 0.06), V(0.23, 0.12, 0.0)],
@@ -1933,7 +2002,8 @@ def plan_embermane(sid, p, f, mats, K):
                          nostrils=((0.38, 0, 0.05), 0.08, 0.15), mouth=((0.4, 0, -0.2), 0.14)), face, mats["slit"])
     B.bone("jaw", hb + Vector((0.2, 0, -0.12)), hb + Vector((0.5, 0, -0.18)), "head", 0.1)
     bvh = _probe(B)
-    spike = R.opal(sid + "_Spike", (0.95, 0.5, 0.18), rough=0.12, coat=R.S3, edge=0.6, milk=(1.0, 0.82, 0.55))
+    # fire opal: Fe3+-tinted, deep orange-red body, paler where thin (S3)
+    spike = R.opal(sid + "_Spike", (0.78, 0.27, 0.07), rough=0.1, coat=R.S3, edge=0.55, milk=(0.98, 0.6, 0.28))
     glow = _root_glow(sid, K.DESIGN.get(_base(sid, K), {}).get("glow") or (1.0, 0.28, 0.08))
     rnd = random.Random(sid)
     # the mane: rows of fire-opal spikes over the nape, withers and
@@ -1948,10 +2018,11 @@ def plan_embermane(sid, p, f, mats, K):
             d = (nrm * 0.75 + Vector((-0.85, 0, 0.3))).normalized()
             L_ = ln * sz * rnd.uniform(0.85, 1.12) * (1.0 - 0.45 * (abs(a) / 80) ** 1.5)
             bn = "neck" if x0 > 0.75 else "spine_02"
-            B.part(K.shard(loc - nrm * 0.02, d, L_, 0.042 * (0.7 + 0.3 * L_ / (0.6 * sz)), spike, sides=6), bn)
-            col = P.lathe("socket", [(0.0, 0.0), (0.0, 0.056), (0.012, 0.05), (0.022, 0.036), (0.026, 0.0)], 10,
+            B.part(_thorn(K, loc - nrm * 0.02, d, L_, 0.042 * (0.7 + 0.3 * L_ / (0.6 * sz)), spike), bn)
+            # a low, round rim of tissue (a tall 10-sided collar read as a washer)
+            col = P.lathe("socket", [(0.0, 0.0), (0.0, 0.052), (0.008, 0.047), (0.015, 0.034), (0.018, 0.0)], 16,
                           axis='Z')
-            _place(col, _frame(nrm, (1, 0, 0), loc - nrm * 0.016))
+            _place(col, _frame(nrm, (1, 0, 0), loc - nrm * 0.012))
             P.shade_smooth_auto(col, 60)
             P.assign(col, glow)
             B.part(col, bn)

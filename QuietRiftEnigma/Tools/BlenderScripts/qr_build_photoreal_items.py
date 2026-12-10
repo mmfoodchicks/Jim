@@ -206,9 +206,9 @@ def _native_item(kind):
         RM.glaze(m, (0.6, 0.12))
         return RM.sparkle(m, cell_m=0.0018, density=0.08, gloss=0.3, strength=0.15)
     if kind == "lattice_rib":   # black internal ribbing seen through the frosted skin: charcoal, softened
-        m = _proc("LatticeRib", [(0.25, (0.05, 0.053, 0.056)), (0.45, (0.11, 0.115, 0.12)), (0.7, (0.27, 0.28, 0.285)),
-                                 (0.9, (0.42, 0.43, 0.435))], scale=55.0, rough=0.45, bump=0.08, detail=4.0,
-                  stretch=(1, 1, 2))
+        m = _proc("LatticeRib", [(0.25, (0.025, 0.027, 0.029)), (0.5, (0.05, 0.053, 0.056)),
+                                 (0.8, (0.11, 0.115, 0.12))], scale=55.0, rough=0.45, bump=0.08, detail=4.0,
+                  stretch=(1, 1, 2))   # canon "black ribbing", softened by the frosted skin above it
         return RM.glaze(m, (0.6, 0.12))
     if kind == "lattice_flesh":  # cut bulb wall: pale starchy, faintly grey-translucent
         return _proc("LatticeFlesh", [(0.3, (0.55, 0.53, 0.45)), (0.7, (0.68, 0.66, 0.57))], scale=14.0, rough=0.42,
@@ -234,9 +234,10 @@ def _native_item(kind):
     if kind == "moss":          # Nullmint bed: black moss
         return _proc("BlackMoss", [(0.3, (0.01, 0.012, 0.009)), (0.7, (0.035, 0.04, 0.028))], scale=140.0, rough=0.9,
                      bump=1.0, detail=10.0)
-    if kind == "mint_node":     # grey pebble nodules; the mint colour is only the vapour
-        m = _proc("NullmintNode", [(0.3, (0.17, 0.18, 0.175)), (0.7, (0.31, 0.32, 0.31))], scale=16.0, rough=0.72,
-                  bump=0.6, spots=((0.36, 0.45, 0.4), 0.74, 30.0))
+    if kind == "mint_node":     # grey pebble nodules ("pebble-like"); the mint colour is only the vapour
+        m = _proc("NullmintNode", [(0.25, (0.06, 0.064, 0.062)), (0.55, (0.11, 0.115, 0.11)),
+                                   (0.8, (0.17, 0.175, 0.168))], scale=60.0, rough=0.78, bump=0.9, detail=8.0,
+                  spots=((0.16, 0.21, 0.18), 0.72, 45.0))
         return RM.sparkle(m, cell_m=0.0012, density=0.05, gloss=0.4, strength=0.15)
     if kind == "gourd":         # Gourd Pouch: dried lignified rind, phytolith satin
         m = _proc("GourdRind", [(0.25, (0.2, 0.15, 0.085)), (0.55, (0.33, 0.26, 0.15)), (0.85, (0.43, 0.36, 0.22))],
@@ -348,6 +349,9 @@ def mat(kind):
     elif kind == "pod":
         m = _proc("AromaPod", [(0.3, (0.12, 0.3, 0.2)), (0.6, (0.25, 0.5, 0.32)), (0.85, (0.55, 0.35, 0.6))],
                   scale=7.0, rough=0.35, bump=0.4)
+    elif kind == "pod_stalk":   # dried fibrous pedicel: plant tissue, not timber (no Earth woods)
+        m = _proc("PodStalk", [(0.3, (0.15, 0.14, 0.075)), (0.7, (0.29, 0.26, 0.15))], scale=30.0, rough=0.62,
+                  bump=0.3, stretch=(1, 25, 25))
     elif kind == "sinew_raw":
         m = _proc("SinewRaw", [(0.3, (0.72, 0.62, 0.48)), (0.7, (0.86, 0.78, 0.64))], scale=6.0, rough=0.5, bump=0.3,
                   stretch=(1, 20, 20))
@@ -725,7 +729,23 @@ def backpack(name, body, accent, w=0.32, d=0.2, h=0.5, frame=False, lid=True, si
         parts.append(soft_box("lid", (0.02, 0, h + 0.03), (d * 1.05, w * 1.02, 0.08), accent or body, bev=0.03,
                               lump=0.003))
     if drawstring:
-        parts.append(part(P.torus("drawstring", (0, 0, h - 0.02), w * 0.42, 0.004, 'Z', 40, 6), cord, smooth=60))
+        # cinch cord drawn around the neck: each point snapped onto the
+        # (rounded, lumpy) body so the cord lies on the leather instead of
+        # floating as a hoop; the two ends hang from a knot at the front
+        body, zc, rc = parts[0], h - 0.065, 0.0035
+        ring = []
+        for i in range(48):
+            a = 2 * math.pi * i / 48
+            _, loc, nrm, _ = body.closest_point_on_mesh(Vector((math.cos(a) * d * 0.6, math.sin(a) * w * 0.6, zc)))
+            nrm.z = 0.0
+            ring.append(tuple(loc + nrm.normalized() * rc * 0.8))
+        parts.append(part(P.tube_path("drawstring", ring + [ring[0]], rc, 6), cord, smooth=60))
+        xf = max(p[0] for p in ring) + rc
+        bpy.ops.mesh.primitive_uv_sphere_add(radius=rc * 2.0, location=(xf, 0.0, zc), segments=12, ring_count=8)
+        parts.append(part(bpy.context.active_object, cord, smooth=60))
+        for s in (-1, 1):
+            end = [(xf, s * 0.004, zc - 0.004), (xf + 0.006, s * 0.012, zc - 0.04), (xf + 0.008, s * 0.016, zc - 0.075)]
+            parts.append(part(P.tube_path("drawstring_end", end, rc * 0.9, 6), cord, smooth=60))
     if side:
         for sgn in (-1, 1):
             parts.append(soft_box("side", (0.0, sgn * (w / 2 + 0.025), h * 0.3), (d * 0.6, 0.05, h * 0.3), accent or body,
@@ -835,8 +855,14 @@ def bowl_of(name, fill, chunks=None):
             a = rnd.random() * 6.28
             r = rnd.random() * 0.045
             kind = chunks[k % len(chunks)]
-            c = P.box("chunk", (math.cos(a) * r, math.sin(a) * r, 0.05), (0.016, 0.014, 0.012))
-            c.rotation_euler = (rnd.random(), rnd.random(), rnd.random())
+            zs = 0.053 - 0.003 * r / 0.072      # the broth surface at radius r
+            sz = 0.85 + 0.35 * rnd.random()     # chunks ride half out of the broth
+            # built at the origin, then tumbled and placed: P.box bakes its
+            # centre into the vertices, so rotating it in place would swing
+            # the chunk about the bowl's axis (into the floor / out the wall)
+            c = P.box("chunk", (0.0, 0.0, 0.0), (0.016 * sz, 0.014 * sz, 0.011 * sz))
+            c.rotation_euler = (rnd.uniform(-0.4, 0.4), rnd.uniform(-0.4, 0.4), rnd.random() * 6.28)
+            c.location = (math.cos(a) * r, math.sin(a) * r, zs + 0.0012)
             parts.append(part(c, kind, 0.003, 2, smooth=50))
     spoon = P.lathe("spoon", [(-0.03, 0), (-0.03, 0.012), (-0.01, 0.018), (0.0, 0.0)], 20, axis='X')
     spoon.scale = (1, 1, 0.35)
@@ -984,7 +1010,7 @@ def pod(name="SM_FOD_AROMA_POD"):
     prof = [(0.0, 0.0)] + [(0.11 * i / 12, 0.034 * math.sin(math.pi * i / 12) ** 0.8 + 0.002) for i in range(1, 12)] + [(0.11, 0.0)]
     o = P.lathe("pod", prof, 12, axis='X')
     parts = [part(o, "pod", smooth=35)]
-    parts.append(part(P.cylinder_between("stalk", (-0.03, 0, 0), (0.002, 0, 0), 0.004, 8), "ash", smooth=50))
+    parts.append(part(P.cylinder_between("stalk", (-0.03, 0, 0), (0.002, 0, 0), 0.004, 8), "pod_stalk", smooth=50))
     return item(name, parts, folder=FOOD, kind="food")
 
 

@@ -251,9 +251,12 @@ def lash(x0, x1, r, kind="sinew", z=0.0, turns=None, cord=0.0022, y=0.0, yscale=
     o = part(P.tube_path("lash", pts, cord, 6), kind, smooth=60)
     if not (bed and dense and y == 0.0):
         return o
-    rb = r - cord * 0.25
+    # Sinew is laid on wet and shrinks into a flat, glue-set sheath: the
+    # bed rides high so only shallow ridges show. Cord keeps deep grooves.
+    off = cord * (0.4 if kind.startswith("sinew") else -0.25)
+    rb = r + off
     b = lathe_x("lash_bed", [(0, 0), (0, rb), (x1 - x0, rb), (x1 - x0, 0)], kind, x0=x0, z=z,
-                yscale=(r * yscale - cord * 0.25) / rb)
+                yscale=(r * yscale + off) / rb)
     return P.join([o, b], "lash")
 
 
@@ -439,6 +442,31 @@ def _edge_z(x, xc, z_mid, z_corner, half):
     return z_mid + (z_corner - z_mid) * ((x - xc) / half) ** 2
 
 
+def _flake_scars(o, seed, n=14, radius=(0.01, 0.024), depth=(0.0018, 0.0036), min_half=0.00015):
+    """Cobbing scars on a profile_slab (faces at +-Y): n shallow dished
+    removals per face, the deepest one winning at each vertex, so
+    neighbouring scars meet in crisp ridges -- the scalloped fracture of a
+    hammer-dressed nodule, instead of per-vertex noise (which reads as a
+    low-poly triangle soup). Thin regions bottom out at min_half, which
+    leaves a sharp working edge."""
+    rnd = random.Random(seed * 7919 + 3)
+    vs = o.data.vertices
+    for side in (1.0, -1.0):
+        face = [v for v in vs if v.co.y * side > 0.0]
+        scars = []
+        for _ in range(n):
+            c = rnd.choice(face).co
+            scars.append((c.x, c.z, rnd.uniform(*radius), rnd.uniform(*depth)))
+        for v in face:
+            cut = 0.0
+            for cx, cz, r, d in scars:
+                q = ((v.co.x - cx) ** 2 + (v.co.z - cz) ** 2) / (r * r)
+                if q < 1.0:
+                    cut = max(cut, d * (1.0 - q))
+            v.co.y = side * max(abs(v.co.y) - cut, min_half)
+    o.data.update()
+
+
 def mineral_head(kind, x_eye, seed=7):
     """A mineral axe head that passes through a slot in the haft (edge
     toward -Z). blackglass: sawn plate, flat lapped faces, long ground
@@ -461,8 +489,9 @@ def mineral_head(kind, x_eye, seed=7):
         def th(x, z):
             u = max(0.0, min(1.0, (z - _edge_z(x, x_eye, -0.15, -0.11, 0.046)) / 0.11))
             return 0.0022 + 0.03 * u ** 0.9
-        o = P.profile_slab("cobble", out, th, cuts=4, jitter=0.5, seed=seed)
-        return part(o, kind, flat=True)
+        o = P.profile_slab("cobble", out, th, cuts=8, seed=seed)
+        _flake_scars(o, seed)
+        return part(o, kind, smooth=15)
     # elbaite: the c-axis runs down the head (Z)
     out = [(-0.022, 0.034), (0.022, 0.034), (0.026, -0.06), (0.036, -0.13), (0.02, -0.148),
            (-0.004, -0.152), (-0.028, -0.142), (-0.036, -0.12), (-0.026, -0.06)]
@@ -858,6 +887,37 @@ def crossbow():
     return finish("SM_WPN_CROSSBOW", parts, muzzle=(0.445, 0, zb + 0.026), kind="bow")
 
 
+def _sling_cradle(half_len=0.034, z_tab=-0.418, z_belly=-0.482, half_w=0.024, cup=0.018, t=0.0025,
+                  nu=24, nv=10):
+    """The sling pouch: a leather pad hanging in a U between the two cord
+    ends (tabs at x = +-half_len), wide at the belly, its sides curled up
+    around the stone. Built as a sheet (top surface) plus a parallel lower
+    surface t below, so it reads as one piece of leather."""
+    import bmesh
+    bm = bmesh.new()
+
+    def surf(u, v, dz):
+        x = u * half_len
+        z = z_belly + (z_tab - z_belly) * abs(u) ** 3
+        w = half_w * (1.0 - 0.72 * abs(u) ** 1.6)          # narrow tabs, wide belly
+        return (x, v * w, z + cup * v * v * (1.0 - u * u) - dz)
+
+    grid = [[[bm.verts.new(surf(-1 + 2 * i / nu, -1 + 2 * j / nv, dz)) for j in range(nv + 1)]
+             for i in range(nu + 1)] for dz in (0.0, t)]
+    top, bot = grid
+    for i in range(nu):
+        for j in range(nv):
+            bm.faces.new((top[i][j], top[i + 1][j], top[i + 1][j + 1], top[i][j + 1]))
+            bm.faces.new((bot[i][j], bot[i][j + 1], bot[i + 1][j + 1], bot[i + 1][j]))
+    rim = ([(i, 0) for i in range(nu)] + [(nu, j) for j in range(nv)] +
+           [(i, nv) for i in range(nu, 0, -1)] + [(0, j) for j in range(nv, 0, -1)])
+    for k, (i, j) in enumerate(rim):
+        i2, j2 = rim[(k + 1) % len(rim)]
+        bm.faces.new((top[i][j], bot[i][j], bot[i2][j2], top[i2][j2]))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+    return P.mesh_object("pouch", bm)
+
+
 def sling():
     """Leather Roll (tawed) pouch on two Fiber Bundle cords, a
     stream-rounded basalt stone in the pouch."""
@@ -866,16 +926,12 @@ def sling():
     loop = P.torus("loop", (0, 0, 0), 0.012, 0.0028, 'Y', 24, 8)
     parts.append(part(loop, "cord", smooth=60))
     for sgn in (-1, 1):
-        pts = [(0.0, 0, -0.012), (sgn * 0.008, 0.0, -0.15), (sgn * 0.02, 0.0, -0.3), (sgn * 0.03, 0, -0.42)]
+        pts = [(0.0, 0, -0.012), (sgn * 0.008, 0.0, -0.15), (sgn * 0.02, 0.0, -0.3), (sgn * 0.031, 0, -0.41),
+               (sgn * 0.0325, 0, -0.424)]      # threaded through the pouch tab
         parts.append(part(P.tube_path("cord", pts, 0.0025, 8), "cord", smooth=60))
-    pouch = P.profile_slab("pouch", [(-0.04, -0.42), (0.04, -0.42), (0.03, -0.47), (0.0, -0.485),
-                                     (-0.03, -0.47)], lambda x, z: 0.004, cuts=3)
-    pouch.rotation_euler.z = math.radians(90)
-    P.apply_all(pouch)
-    pouch.location.x = 0.0
-    parts.append(part(pouch, "tawed", smooth=40))
+    parts.append(part(_sling_cradle(), "tawed", smooth=40))
     stone = P.lathe("stone", [(-0.02, 0), (-0.016, 0.014), (0.0, 0.019), (0.016, 0.014), (0.02, 0)], 16, axis='X')
-    stone.location = (0, 0, -0.46)
+    stone.location = (0, 0, -0.459)
     parts.append(part(stone, "basalt_pebble", smooth=60))
     return finish("SM_WPN_SLING", parts, res=1024)
 

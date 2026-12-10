@@ -88,7 +88,7 @@ The bibles were searched as text extracts, with line numbers cited:
    - The `QRVanguardColony.h` comment says he "arrived on Tharsis IV six years before the Meridian's Threshold".
    - **Resolution:** Voss leaves in 2044 on a faster, smaller ship, arrives in 2051 and has six years on the ground before the *Meridian* arrives. The code comment stays true. GAME_OVERVIEW changes to "Five years before the *Meridian's Threshold* launched" and "By the time your colony ship arrived, he had been there six years."
 
-### 1.3 Documents to change when this ships (integration step, §11.8)
+### 1.3 Documents to change when this ships (integration step, §11.9)
 
 | File | Change |
 |---|---|
@@ -289,7 +289,7 @@ The origin is the aft-west corner of Main Street at floor level. Values below ar
 | **Galley Three** | X 0–13, Y 3–15 | Hauser's counter; Lindqvist's corner table. Bible POI_GALLEY_RIB_03. | DeepWaterStation `SM_LabTable01` as long tables, `SM_ChairA04`, `SM_ScreensA01` as a menu board. IndustryProps `SM_Rack01` and `SM_Box*` as pantry. |
 | **Commons** | X 13–21, Y 3–15 | Abreu family. Lina's corner has a paper "Capitão" drawing (a decal is optional). | `SM_DecompChairA01` as lounge seats, IndustryProps pallet as a low table, `SM_Tarp01` over crates. |
 | **Observation Lounge** | X 21–28, Y 3–15 | Long Window on the +Y wall (6 × 2.4 m); floor cupola (3 m diameter, centred X 24.5, Y 9). Raman at the window; Haddad at the back. | `MI_glass_01` window panes, `railing_*` around the cupola, `lamp_80_01` dimmed. |
-| **Cryo Bay C** | X 28–44, Y 3–15 | 24 cradles: front row 613–624 at Y 12, back row 601–612 on a 0.6 m riser at Y 8, all facing the +Y Long Window. Player = **614**, Lina = 613, Tomas = 615, Sato = 616, Reyes = 624, Okafor = 612. Bible POI_START_CRYO_FAN source. | Cradles are Track F meshes (§11.7). Placeholder: `SM_BedBase01` tilted 60° with a `SM_WinMetal01` lid. Ceiling `lamp_120_02` night-dimmed. |
+| **Cryo Bay C** | X 28–44, Y 3–15 | 24 cradles: front row 613–624 at Y 12, back row 601–612 on a 0.6 m riser at Y 8, all facing the +Y Long Window. Player = **614**, Lina = 613, Tomas = 615, Sato = 616, Reyes = 624, Okafor = 612. Bible POI_START_CRYO_FAN source. | Cradles are Track F meshes (§11.8). Placeholder: `SM_BedBase01` tilted 60° with a `SM_WinMetal01` lid. Ceiling `lamp_120_02` night-dimmed. |
 | **Whitebox** | X 44–56, Y 3–15 | Player wakes in the decompression chair. Bible POI_MEDBAY_WHITEBOX. | `MI_tiles_wall_01` walls, `MI_cross_red` decals, 3 × `SM_BedBase01` + `SM_BedSheets01`, `SM_DecompChairA01`, `SM_Terminal01`, `SM_ScreensA02`, `SM_LabLampA01`, `SM_OxygenCylinder01`. |
 | **The Well** | X 56–84, Y 3–19, Z 0–7 | Assessment bay (§5). Gantry at Z 3.5 along X 62–74, Y 7–9, with stairs at X 64. Reyes's desk is on the gantry. | `scaffold_*` gantry, `stairs_01`, `railing_*`, `ladder_200` (out of the foam pit), `hydraulic_pillar`. Station hardware is in §5.3. |
 
@@ -327,7 +327,7 @@ Each character has:
 - A post (where they stand).
 - Dialogue nodes in `DT_PrologueDialogue`, keyed `<ID3>_<node>`.
 
-All characters are `AQRPrologueNPC`: brain off, faces the player when talked to, invulnerable (§11.3). Mannequin bodies come from the existing NPC appearance pipeline (Manny / Quinn), with a per-row jumpsuit tint:
+All characters are `AQRPrologueNPC`: brain off, faces the player when talked to, invulnerable (§11.4). Mannequin bodies come from the existing NPC appearance pipeline (Manny / Quinn), with a per-row jumpsuit tint:
 - Crew: slate blue.
 - Security: olive-black.
 - Colonial Authority: charcoal.
@@ -537,7 +537,7 @@ This is the one survival skill taught on the ship, because the surface opens wit
 - **Weapons never leave their station.**
   - The pistol and rounds are issued at the S10 rack and removed when the player leaves the lane volume.
   - The crash axe is issued at S11 and removed when the player leaves the S11 volume.
-  - With no weapon anywhere else on the ship, NPC safety becomes a backstop, not the main defence (§11.3).
+  - With no weapon anywhere else on the ship, NPC safety becomes a backstop, not the main defence (§11.4).
 - **Reyes watches from the gantry.** Her station lines are PA cues (`EQRCueBus::PA`), with a slight reverb so they read as coming from the room. Talking to her directly uses the dialogue nodes in §4.2.
 - **Order is free after S01.** Stations unlock in sequence by default. `bStrictOrder=false` on a row lets later stations be done early. Default: S01–S06 strict, S07–S13 free, S14 last.
 - **Vitals on entry to the prologue:** Hunger 35, Thirst 30 ("seven years on a drip"). Health is clamped to at least 20 for the whole prologue.
@@ -665,7 +665,7 @@ Expected total: 8–11 minutes for a first-timer.
 
 ## 7. Fall cinematic (`FallCinematic`, about 99 s)
 
-**Driver.** `AQRPrologueCinematic` (§11.4). Times are seconds from the start of the fall.
+**Driver.** `AQRPrologueCinematic` (§11.5). Times are seconds from the start of the fall.
 - **POV shots** use the pod's `EyeCamera`, which moves with the pod rig the cinematic animates.
 - **Exterior shots** use a `UCineCameraComponent`.
 - **Gating:** F05 and F08 are exterior by default. They fall back to POV when `bExteriorShots=false` (Track C setting) or until Track F's exterior meshes exist.
@@ -814,7 +814,7 @@ In `PostAssessment` the wall clocks step with each ORA line: 20:40, then 20:45, 
 ### 9.2 Handoff
 
 1. The director sets `PrologueSeen=true` and `PlayPrologue=false`, auto-unchecking the box after the first full or skipped run. The player can tick it again.
-2. It runs `UGameplayStatics::OpenLevel(this, NextLevel, true, "Mode=<Survival|Creative>?Start=CrashPod?Prologue=1")`.
+2. It runs `UGameplayStatics::OpenLevel(this, NextLevel, true, "Mode=<Survival|Creative>?Start=CrashPod?Prologue=1")`. `Prologue=1` is passed only if `MedBayWake` was completed, so the Okafor echo always refers to something the player saw.
 3. `NextLevel` comes from the `Next=` travel option the main menu passes. The menu's `GameplayLevelName` ("L_DevTest") **(exists)** stays the single source of truth. The default when the option is missing (PIE on the ship map) is `L_DevTest`; `Mode` defaults to Survival.
 
 ### 9.3 Skips
@@ -1038,3 +1038,613 @@ Placeholders are synthesized by the same script: detuned saw pads, low-passed, D
 
 Track E must **check each Piper model card's licence** before a voice ships. All TTS is placeholder by design.
 
+---
+
+## 11. Technical build plan
+
+### 11.0 Principles
+
+- **All C++, in the game module** (`QuietRiftEnigma`). There are no new modules, and the one-way rule holds: the game module uses `QRCore`, `QRItems`, `QRSurvival` and `QRCombatThreat` APIs that already exist, and nothing in those modules changes.
+- **Programmatic UMG** (WidgetTree), as everywhere else.
+- **Data in DataTables** imported from files under `Content/QuietRift/Data/Prologue/`, so lines, timings and shots are tuned without recompiling.
+- **No Level Sequences.** The cinematic is a C++ timeline that reads keys from a table:
+  - It is diffable and CSV-tunable.
+  - It needs no Sequencer authoring, and the Sequencer Python API has drifted in 5.7.
+  - `AQRPrologueCinematic` keeps an `OverrideSequence` hook for a designer's Level Sequence later (needs the `LevelSequence` + `MovieScene` modules; not in this plan).
+- **One new module dependency:** `CinematicCamera`, for `UCineCameraComponent` (Track C edits `QuietRiftEnigma.Build.cs`).
+- **No save changes.** No `QRCurrentSaveVersion` bump; MQ_000 resume is re-derived (§8.5).
+- **No new items.** Every id used exists: `MED_BANDAGE`, `FOD_FIELD_RATION`, `FOD_MRE`, `EQP_CANTEEN`, `EQP_MULTI_TOOL`, `WPN_SERVICE_PISTOL`, `AMO_PISTOL`, `EQP_HATCHET_T1`. **The recipe and research mirror rule is therefore not triggered.** (`MED_BANDAGE` has a pre-existing gap; see R16.)
+- **Include convention:** headers in `Public/Prologue/`, sources flat in `Private/`, included as `#include "Prologue/QRPrologueTypes.h"`. This is the same pattern as `Public/Flora/` **(exists)**.
+
+### 11.1 File ownership
+
+Ownership is disjoint: **no file appears in two tracks.** A track may *include* another track's header only where §11.2 says so.
+
+| Track | Owns (creates) | Edits (existing files) |
+|---|---|---|
+| **A0, contract** (first commit; then frozen) | `Public/Prologue/QRPrologueTypes.h`, `Public/Prologue/QRPrologueSubsystem.h`, `Public/QRInteractable.h` | — |
+| **A, core flow and UI** | `Private/QRPrologueTypes.cpp` (settings helpers), `Private/QRPrologueSubsystem.cpp`, `Public/Prologue/` + `Private/` `QRPrologueGameMode`, `QRPrologueDirector`, `QRPrologueCuePlayer`, `QRSubtitleWidget`, `QRObjectivePromptWidget`, `QRSkipPromptWidget`, `QRPrologueCardWidget` (.h/.cpp each) | `QRMainMenuWidget.h/.cpp`, `QRPauseMenuWidget.h/.cpp`, `QRSettingsWidget.h/.cpp` |
+| **B, ship interactables and NPCs** | `QRPrologueNPC`, `QRAssessmentStation`, `QRAssessmentTarget`, `QRStrikePad`, `QRIssueLocker` (.h in `Public/Prologue/`, .cpp in `Private/`) | `QRCharacter.h/.cpp` (interactable hook, input lock), `QRDialogueComponent.h/.cpp` (`VoiceFolder`, auto-advance) |
+| **C, pod and cinematic** | `QRCryoPodActor`, `QRPrologueCinematic`, `QRCineDebris`, `QRCineBody`, `QRSpaceBackdrop`, `QRScreenFXComponent` | `QuietRiftEnigma.Build.cs` (add `"CinematicCamera"`) |
+| **D, surface start** | `QRSurfaceWakePod`, `QRWakeKitBag`, `QRSignalFlare` | `QRGameMode.h/.cpp` |
+| **E, data, map and audio pipeline** | `Content/QuietRift/Data/Prologue/*.csv` and `*.json`; `Tools/EditorScripts/qr_seed_prologue_tables.py`, `qr_build_prologue_ship.py`, `qr_import_prologue_audio.py`; `Tools/AudioScripts/qr_synth_prologue_sfx.py`, `qr_tts_prologue_vo.py` (new folder) | — |
+| **F, Blender art** | `Tools/BlenderScripts/qr_build_prologue_ship_exterior.py`, `qr_build_prologue_cryocradle.py`, `qr_bake_prologue_planet.py` | — (the manifest is a build *output* of running Blender, not hand-edited) |
+| **Integration** (orchestrator, last) | — | `CLAUDE.md`, `GDD_IMPLEMENTATION_STATUS.md`, `SYSTEM_COHESION_AUDIT.md`, `MANUAL_EDITOR_TASKS.md`, `ART_CREDITS.md`, `QuietRiftEnigma/GAME_OVERVIEW.md`, and `QRCheatManager.h/.cpp` only if the exec fallback in §9.9 is needed |
+
+**Allowed cross-track includes:**
+- Everyone may include the three A0 contract headers.
+- D includes `QRGameMode.h` (its own edit).
+- B and C include `QRCharacter.h` (existing class; B adds members, C only uses existing public members).
+- **Nobody includes another track's new class headers.** Cross-track talk goes through `UQRPrologueSubsystem` delegates and services, actor tags, or engine base classes (`AActor`, `USkeletalMeshComponent`).
+
+### 11.2 The contract (Track A0, written first, then frozen)
+
+```cpp
+// Source/QuietRiftEnigma/Public/Prologue/QRPrologueTypes.h
+#pragma once
+#include "CoreMinimal.h"
+#include "Engine/DataTable.h"
+#include "QRPrologueTypes.generated.h"
+
+class USoundBase; class UStaticMesh; class USkeletalMesh; class UAnimSequence;
+
+namespace QRPrologue
+{
+	inline const TCHAR* DT_Cues       = TEXT("/Game/QuietRift/Data/Prologue/DT_PrologueCues.DT_PrologueCues");
+	inline const TCHAR* DT_Beats      = TEXT("/Game/QuietRift/Data/Prologue/DT_PrologueBeats.DT_PrologueBeats");
+	inline const TCHAR* DT_Dialogue   = TEXT("/Game/QuietRift/Data/Prologue/DT_PrologueDialogue.DT_PrologueDialogue");
+	inline const TCHAR* DT_Assessment = TEXT("/Game/QuietRift/Data/Prologue/DT_PrologueAssessment.DT_PrologueAssessment");
+	inline const TCHAR* DT_Passengers = TEXT("/Game/QuietRift/Data/Prologue/DT_ProloguePassengers.DT_ProloguePassengers");
+	inline const TCHAR* DT_Shots      = TEXT("/Game/QuietRift/Data/Prologue/DT_PrologueShots.DT_PrologueShots");
+	inline const TCHAR* DT_CameraKeys = TEXT("/Game/QuietRift/Data/Prologue/DT_PrologueCameraKeys.DT_PrologueCameraKeys");
+	inline const TCHAR* DT_Debris     = TEXT("/Game/QuietRift/Data/Prologue/DT_PrologueDebris.DT_PrologueDebris");
+	inline const TCHAR* VoiceFolder   = TEXT("/Game/QuietRift/Audio/Prologue/VO");
+	inline const TCHAR* ShipMap       = TEXT("L_Prologue_Ship");
+	inline const TCHAR* ShipMapPackage= TEXT("/Game/QuietRift/Maps/L_Prologue_Ship");
+}
+
+UENUM(BlueprintType) enum class EQRPrologueState : uint8 { None, TitleCard, MedBayWake, ShipOpen, PostAssessment, PodSequence, FallCinematic, Handoff, Done };
+UENUM(BlueprintType) enum class EQRPrologueSequence : uint8 { Pod, Fall, SurfaceWake };
+UENUM(BlueprintType) enum class EQRPrologueSkip : uint8 { Station, Assessment, Cinematic, Prologue };
+UENUM(BlueprintType) enum class EQRStationEvent : uint8 { Entered, Passed, Failed, Hinted, SkipOffered, Skipped, Exited };
+UENUM(BlueprintType) enum class EQRAssessmentCheck : uint8 { Baseline, SprintTime, JumpGap, Vault, CrouchDuct, LeanRead, LockerIssue, OpenInventory, EatDrink, FiringLane, StrikePad, OpenCodex, OpenPause, SignOff };
+UENUM(BlueprintType) enum class EQRCueBus : uint8 { VO, PA, Intercom, PlayerVO, SFX, Ambience, Music };
+UENUM(BlueprintType) enum class EQRShipLightState : uint8 { Normal, Night, Alarm, Dark };
+UENUM(BlueprintType) enum class EQRCardStyle : uint8 { ShipLog, GameTitle };
+UENUM(BlueprintType) enum class EQRBeatAction : uint8 { PlayCue, StopBus, LowPass, SetLights, Fade, Blink, Blur, Vignette, Chromatic, FovPulse, Shake, Flash, TimeDilation, BackdropSpin, LookAssist, WindowState, WindowOverlay, ClockText, SpawnDebris, Stage, Mark };
+UENUM(BlueprintType) enum class EQRCineCameraMode : uint8 { PodPOV, Exterior, Black };
+UENUM(BlueprintType) enum class EQRCineInterp : uint8 { Linear, EaseIn, EaseOut, EaseInOut, Cut };
+UENUM(BlueprintType) enum class EQRDebrisKind : uint8 { HullPanel, Truss, Cradle, Pod, CargoLander, Tote, Cluster, Body, ShipHalf, Trail };
+
+USTRUCT(BlueprintType) struct QUIETRIFTENIGMA_API FQRPrologueCueRow : public FTableRowBase
+{
+	GENERATED_BODY()
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) EQRCueBus Bus = EQRCueBus::VO;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) FName Speaker;            // passenger id, ORA, POD, PLAYER, or None (caption)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) FText Subtitle;           // pronoun + {key:X} tokens; [brackets] = caption
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) TSoftObjectPtr<USoundBase> Sound;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) TSoftObjectPtr<USoundBase> SoundB;   // player take B
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) float FallbackSeconds = 0.f;         // 0 = 0.9 + 0.06 per char
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) float VolumeDb = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) bool bLoop = false;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) bool bDuckOthers = false;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) bool bAttachToSource = false;
+};
+
+USTRUCT(BlueprintType) struct QUIETRIFTENIGMA_API FQRPrologueBeatRow : public FTableRowBase
+{
+	GENERATED_BODY()
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) EQRPrologueSequence Sequence = EQRPrologueSequence::Pod;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) float Time = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) EQRBeatAction Action = EQRBeatAction::Mark;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) FName Target;             // actor tag, if any
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) float A = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) float B = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) float C = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) FString Param;
+};
+
+USTRUCT(BlueprintType) struct QUIETRIFTENIGMA_API FQRAssessmentStationRow : public FTableRowBase
+{
+	GENERATED_BODY()
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) int32 Order = 0;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) FText DisplayName;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) EQRAssessmentCheck Check = EQRAssessmentCheck::Baseline;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) float ParamA = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) float ParamB = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) float ParamC = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) FName IntroCue;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) FName IntroCue2;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) FName PassCue;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) FName FailCue;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) FName HintCue;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) FText Prompt;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) float HintAfterSeconds = 45.f;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) float SkipAfterSeconds = 150.f;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) bool bStrictOrder = true;
+};
+
+USTRUCT(BlueprintType) struct QUIETRIFTENIGMA_API FQRCineShotRow : public FTableRowBase
+{
+	GENERATED_BODY()
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) float StartTime = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) float EndTime = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) EQRCineCameraMode Mode = EQRCineCameraMode::PodPOV;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) FName KeyTrack;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) float FocalLengthMM = 24.f;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) float Aperture = 4.f;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) bool bExteriorOptional = false;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) FName Stage;              // Space | Descent | Black
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) FString Note;
+};
+
+USTRUCT(BlueprintType) struct QUIETRIFTENIGMA_API FQRCineKeyRow : public FTableRowBase
+{
+	GENERATED_BODY()
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) FName Track;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) float Time = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) FVector Location = FVector::ZeroVector;   // cm, relative to the Stage anchor
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) FRotator Rotation = FRotator::ZeroRotator;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) float FOV = 90.f;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) EQRCineInterp Interp = EQRCineInterp::EaseInOut;
+};
+
+USTRUCT(BlueprintType) struct QUIETRIFTENIGMA_API FQRCineDebrisRow : public FTableRowBase
+{
+	GENERATED_BODY()
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) FName Group;              // spawned by a SpawnDebris beat
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) float SpawnTime = 0.f;    // relative to the group trigger
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) EQRDebrisKind Kind = EQRDebrisKind::HullPanel;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) TSoftObjectPtr<UStaticMesh> Mesh;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) TSoftObjectPtr<USkeletalMesh> SkelMesh;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) TSoftObjectPtr<UAnimSequence> Pose;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) FVector Location = FVector::ZeroVector;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) FRotator Rotation = FRotator::ZeroRotator;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) FVector Velocity = FVector::ZeroVector;     // cm/s
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) FVector AngularVelocityDeg = FVector::ZeroVector;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) float Scale = 1.f;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) int32 Count = 1;          // >1 = instanced cluster
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) float Spread = 0.f;       // cm, cluster radius
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) float LifeSeconds = 30.f;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) bool bGraphic = false;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) FName Stage;
+};
+
+USTRUCT(BlueprintType) struct QUIETRIFTENIGMA_API FQRPassengerRow : public FTableRowBase
+{
+	GENERATED_BODY()
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) FText DisplayName;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) FText Role;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) FName SpawnTag;           // PRO_NPC_<Id>
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) TSoftObjectPtr<USkeletalMesh> Mesh;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) FLinearColor Tint = FLinearColor::White;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) float Scale = 1.f;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) FName StartNodeId;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) FName RepeatNodeId;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) FName PostNodeId;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) EQRPrologueState AutoTalkOnState = EQRPrologueState::None;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) bool bHideOnPost = false;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) FName CradleId;
+};
+
+// Settings in GGameUserSettingsIni, section /Script/QuietRiftEnigma.UserSettings (same as QRSettingsWidget).
+struct QUIETRIFTENIGMA_API FQRPrologueSettings
+{
+	static bool  GetBool(const TCHAR* Key, bool bDefault);
+	static float GetFloat(const TCHAR* Key, float Default);
+	static int32 GetInt(const TCHAR* Key, int32 Default);
+	static void  SetBool(const TCHAR* Key, bool b);
+	static void  SetFloat(const TCHAR* Key, float F);
+	static void  SetInt(const TCHAR* Key, int32 I);
+	// Keys: Subtitles, SubtitleScale, SpeakerNames, ReduceCameraShake, ReduceFlashing,
+	//       ReduceGraphicContent, PlayPrologue, PrologueSeen, PlayerVoice, TitleDropShown
+};
+```
+
+```cpp
+// Source/QuietRiftEnigma/Public/Prologue/QRPrologueSubsystem.h
+#pragma once
+#include "CoreMinimal.h"
+#include "Subsystems/WorldSubsystem.h"
+#include "Prologue/QRPrologueTypes.h"
+#include "QRPrologueSubsystem.generated.h"
+
+class UQRPrologueCuePlayer;
+
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FQRPrologueStateChanged, EQRPrologueState, OldState, EQRPrologueState, NewState);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FQRStationEventSig, FName, StationId, EQRStationEvent, Event);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FQRPrologueBeatSig, FName, BeatId);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FQRSequenceFinishedSig, EQRPrologueSequence, Sequence);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FQRSkipRequestedSig, EQRPrologueSkip, What);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FQRInputLockSig, bool, bLocked, bool, bAllowLook);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FQRShipLightsSig, EQRShipLightState, State);
+
+// Exists in every world (cheap). The ship map's director drives it; the surface wake pod uses its services.
+UCLASS()
+class QUIETRIFTENIGMA_API UQRPrologueSubsystem : public UWorldSubsystem
+{
+	GENERATED_BODY()
+public:
+	static UQRPrologueSubsystem* Get(const UObject* WorldContext);
+
+	// State: only AQRPrologueDirector calls SetState.
+	EQRPrologueState GetState() const { return State; }
+	void SetState(EQRPrologueState NewState);
+	bool IsPrologueWorld() const;            // auth GameMode class name == QRPrologueGameMode
+
+	// Reports, from any track to the director (broadcast on the matching delegate).
+	void ReportStation(FName StationId, EQRStationEvent Event);
+	void ReportBeat(FName BeatId);
+	void ReportSequenceFinished(EQRPrologueSequence Sequence);
+	void RequestSkip(EQRPrologueSkip What);
+
+	// Services (Track A implements).
+	float PlayCue(FName CueId, AActor* Source = nullptr);   // returns the duration in seconds
+	void  StopBus(EQRCueBus Bus, float FadeSeconds = 0.25f);
+	void  SetBusLowPass(EQRCueBus Bus, float CutoffHz);     // 0 = off
+	void  SetShipLights(EQRShipLightState NewLights);       // by PRO_Light_* tags
+	void  SetInputLock(bool bLocked, bool bAllowLook);      // broadcast; the character obeys
+	void  SetObjective(const FText& Text);                  // empty hides
+	void  ShowPrompt(const FText& Text, float Seconds = 0.f);
+	void  ClearPrompt();
+	void  ShowCard(const FText& Text, float Seconds, EQRCardStyle Style);
+	FText ResolveKeyTokens(const FText& In) const;          // {key:Sprint}, {key:Hotbar2}, ...
+
+	UPROPERTY(BlueprintAssignable) FQRPrologueStateChanged OnStateChanged;
+	UPROPERTY(BlueprintAssignable) FQRStationEventSig      OnStationEvent;
+	UPROPERTY(BlueprintAssignable) FQRPrologueBeatSig      OnBeat;
+	UPROPERTY(BlueprintAssignable) FQRSequenceFinishedSig  OnSequenceFinished;
+	UPROPERTY(BlueprintAssignable) FQRSkipRequestedSig     OnSkipRequested;
+	UPROPERTY(BlueprintAssignable) FQRInputLockSig         OnInputLockChanged;
+	UPROPERTY(BlueprintAssignable) FQRShipLightsSig        OnShipLightsChanged;
+
+private:
+	EQRPrologueState State = EQRPrologueState::None;
+	UPROPERTY() TObjectPtr<UQRPrologueCuePlayer> CuePlayer;   // lazily created by PlayCue
+};
+```
+
+```cpp
+// Source/QuietRiftEnigma/Public/QRInteractable.h
+#pragma once
+#include "CoreMinimal.h"
+#include "UObject/Interface.h"
+#include "QRInteractable.generated.h"
+
+class AQRCharacter;
+
+UINTERFACE(MinimalAPI, Blueprintable)
+class UQRInteractable : public UInterface { GENERATED_BODY() };
+
+// Generic interact target. AQRCharacter::DoInteract checks this before its built-in dispatch.
+class QUIETRIFTENIGMA_API IQRInteractable
+{
+	GENERATED_BODY()
+public:
+	UFUNCTION(BlueprintNativeEvent, Category = "QR|Interact") bool  CanInteract(AQRCharacter* By) const;
+	UFUNCTION(BlueprintNativeEvent, Category = "QR|Interact") FText GetInteractPrompt(AQRCharacter* By) const;
+	UFUNCTION(BlueprintNativeEvent, Category = "QR|Interact") void  Interact(AQRCharacter* By);
+};
+```
+
+**Conventions every track follows:**
+
+| Area | Convention |
+|---|---|
+| Actor tags (all `FName`) | `PRO_Built` on every builder-spawned actor. `PRO_Light_{Normal,Night,Alarm,Emergency}`. `PRO_Clock`. `PRO_WindowAnchor_{Lounge,BayC}`. `PRO_Window_BayC`. `PRO_Stage_{Space,Descent}`. `PRO_NPC_<PassengerId>`. Station hardware: `PRO_S01_Lamp_{1..3}`, `PRO_S06_Placard_{1..3}`, `PRO_S10_Target_{1..3}`, `PRO_S11_Pad`. |
+| Beat ids (`ReportBeat`) | `AQRPrologueNPC` reports `<NodeId>_L<n>` on each `OnLineSpoken` (n from 1) and `<NodeId>_End` on `OnDialogueEnded`. Sequences report their `Mark` rows. |
+| Director's beat hooks | `OKA_MB_02_L1`: apply Bleeding, give 2 × `MED_BANDAGE`. `LIN_02_L1`: `PlayCue(SFX_TheSong)`. `OKA_MB_03_End`: go to `ShipOpen`. `PRO_PodEntered`: go to `PodSequence`. |
+
+### 11.3 Track A: core flow and UI
+
+| Class | Responsibilities |
+|---|---|
+| `AQRPrologueGameMode : AGameModeBase` | **`InitGame`:** parses `Mode` (default Survival), `Next` (default `L_DevTest`), `Jump` (dev). **Classes:** `GameStateClass = AQRGameState`; `InitGameState` sets **`bCreativeMode = false`** (the default is true **(exists)**, and creative means unlimited ammo, which would void the S10 reload check). `DefaultPawnClass` is loaded the way `AQRGameMode` does (`BP_QRCharacter`, falling back to `AQRCharacter`). `HUDClass = AQRHUD`. **`PreLogin`:** rejects remote players. **`StartPlay`:** spawns `AQRPrologueDirector`. **Saves:** never. Holds the §9.9 exec functions. |
+| `AQRPrologueDirector : AActor` | Owns the state machine (§9.1) and calls `Subsystem->SetState`. **Ship setup:** title card via `ShowCard(ShipLog)`; vitals init (Hunger 35, Thirst 30); a health floor of 20 each tick (writes `Survival->Health`, which is public); ORA PA scheduler; `PRO_Clock` text per state. **Stations:** tracks the 14 S-rows via `OnStationEvent`; handles skip requests and the beat hooks (§11.2). **Handoff:** writes the settings and calls `OpenLevel`. **State watchers:** in `PostAssessment` the cradle reports the beat `PRO_PodEntered` and the director sets `PodSequence`. The director advances on `OnSequenceFinished`. Allowed transitions are a hard-coded table, so an illegal `SetState` logs and is ignored. |
+| `UQRPrologueCuePlayer : UObject` | §10.1. Loads `DT_PrologueCues`; plays 2D, at location, or attached; buses, ducking, low-pass; pronoun substitution; `PlayerVoice` take choice; subtitle and caption push. |
+| `UQRSubtitleWidget`, `UQRObjectivePromptWidget`, `UQRSkipPromptWidget`, `UQRPrologueCardWidget` | Programmatic UMG. **Subtitle:** bottom-centre, 2 lines max, 60 % black backing, speaker colour, scale setting. **Objective:** top-left; key prompt bottom-centre. **Skip:** ring fill bound to the Jump action held. **Card:** typewriter `ShipLog` and fade `GameTitle`. All are added at Z-order 50 above the HUD. |
+| Menus and settings | §9.5–§9.7 |
+
+Estimate: about 1,700 lines of C++.
+
+### 11.4 Track B: ship interactables and NPCs
+
+- **`QRCharacter` edits:**
+  1. In `DoInteract`, **first**:
+     ```cpp
+     if (Target && Target->Implements<UQRInteractable>()) {
+         if (IQRInteractable::Execute_CanInteract(Target, this)) IQRInteractable::Execute_Interact(Target, this);
+         return;
+     }
+     ```
+     Mirror it in `ScanForInteractable`'s prompt text with `Execute_GetInteractPrompt`.
+  2. Bind `UQRPrologueSubsystem::OnInputLockChanged` in BeginPlay and store `bCinematicLock` / `bCinematicAllowLook`. Every Enhanced Input handler except Look (when allowed) and Pause returns early while locked. Movement also calls `GetController()->SetIgnoreMoveInput`.
+- **`QRDialogueComponent` edits:** an optional `FString VoiceFolder`. When a line starts, it tries `LoadObject<USoundBase>(VoiceFolder/VO_<NodeId>_<NN>)`. If found, it plays 2D, and with `bAutoAdvanceWithVoice` it advances 0.3 s after the sound ends. The existing behaviour is unchanged when `VoiceFolder` is empty.
+- **`AQRPrologueNPC : AQRNPCActor`:**
+  - `PassengerId` reads its `FQRPassengerRow`: mesh, tint (dynamic MI, parameter `Tint`, skipped if absent), scale, dialogue table and nodes.
+  - Brain and Reaction are deactivated.
+  - It faces the player while talking (yaw interp 6 °/frame).
+  - **Invulnerable:** `SetCanBeDamaged(false)`, and `Survival->OnHealthChanged` resets health to max, because weapon damage goes to the Survival component directly **(exists)**.
+  - On `OnStateChanged` it swaps `StartNodeId` to the repeat or post node, and hides when `bHideOnPost`.
+  - It auto-talks on `AutoTalkOnState`.
+  - It reports line and end beats (§11.2).
+- **`AQRAssessmentStation : AActor`:**
+  - Components: `ZoneBox`, `StartBox`, `FinishBox`, `FailBox`, `CoverBox`, all `UBoxComponent`, VisibleAnywhere and BlueprintReadOnly so the builder can size them.
+  - Properties: `StationId`, `TargetTags` (`TArray<FName>`).
+  - It runs one `switch (Row.Check)` per §5.3, plays cues through the subsystem, and runs the hint and skip timers.
+  - It reports `Entered`, `Passed`, `Failed`, `Hinted`, `SkipOffered` and `Exited`.
+  - It reads the existing public character members (`Vault`, `FPView`, `Weapon`, `Survival`, `InventoryGrid`, `CodexWidget`, `PauseMenu`, `Hotbar`, `Inventory`).
+- **`AQRIssueLocker : AActor, IQRInteractable`** (also used for the range rack and the axe box):
+  - `GrantSpec` (`ITEM:QTY[:slotN][:mlN][:roundsN];…`), e.g. `WPN_SERVICE_PISTOL:1:slot4:rounds4;AMO_PISTOL:12`.
+  - `StripStationId`: when that station reports `Exited`, it removes every granted instance.
+  - `PromptText`.
+- **`AQRAssessmentTarget`:** flips 90° when hit and resets after 2 s. **`AQRStrikePad`:** flash plus metal clang. Both override `TakeDamage` and expose `NotifyHit()` for the station.
+
+Estimate: about 1,500 lines.
+
+### 11.5 Track C: pod and cinematic
+
+- **`AQRCryoPodActor : AActor, IQRInteractable`:**
+  - Components: `CradleMesh`, `LidMesh`, `EyeCamera` (UCameraComponent).
+  - Properties: `CradleId`, `bIsPlayerCradle`.
+  - **On `Interact`** (state `PostAssessment` only):
+    1. `ReportBeat("PRO_PodEntered")`, so the director sets `PodSequence`. Hides the pawn and turns off its collision.
+    2. `SetInputLock(true, true)`, then `SetViewTargetWithBlend(this, 0.4)`.
+    3. Runs every `DT_PrologueBeats` row with `Sequence == Pod` on world timers.
+  - **Look:** clamps the eye look to ±50° yaw and −30°/+20° pitch around the pod forward, from the controller's rotation delta.
+  - **Scene beats:** poses tagged NPCs through generic `USkeletalMeshComponent::PlayAnimation` (Lina: `AS_ReachingForward` from `FreeAnimsMixPack`), and swaps `PRO_Window_BayC` from intact to cracked to gone.
+  - **Skip:** listens for `OnSkipRequested(Cinematic)` and jumps to the end.
+  - Ends with `ReportSequenceFinished(Pod)`.
+- **`AQRPrologueCinematic : AActor`:**
+  - Starts on `OnStateChanged(FallCinematic)`.
+  - Owns a `PodRig` scene component with a `PodCamera`, plus a `UCineCameraComponent`. It reads `DT_PrologueShots` and `DT_PrologueCameraKeys` (interpolated per `EQRCineInterp`), runs the `Sequence == Fall` beats, and spawns `DT_PrologueDebris` groups.
+  - F01–F03 start the `PodRig` at the cradle's eye transform, so there is no visible cut. F04's launch-tube black hides the move to the Space stage.
+  - On skip it jumps to F11.
+  - It plays F11–F12 itself, then calls `ReportSequenceFinished(Fall)`.
+- **`AQRCineDebris`** (kinematic drift; instanced for `Count > 1`) and **`AQRCineBody`** (skeletal mesh plus a frozen pose).
+- **`AQRSpaceBackdrop`** (§3.3):
+  - **Sky set:** camera-following; `SetSpinRate`; `SetRangeKm`.
+  - **Near set:** anchored at the window.
+  - **`SetStage(Space | Descent)`:**
+    - Descent enables its own `USkyAtmosphereComponent` (planet top at the `PRO_Stage_Descent` anchor; default ground at X +60 km, Z −20 km), `UVolumetricCloudComponent` and `UExponentialHeightFogComponent`.
+    - It disables the sky set.
+    - The same directional light stays (4,700 lux) and is flagged as the atmosphere sun, so the atmosphere does the dimming to about 2,800 lux at the ground.
+- **`UQRScreenFXComponent`:**
+  - An unbound `UPostProcessComponent` (priority 100) plus a UMG overlay for blink, flash and fade.
+  - Controls: blur (Gaussian DOF), vignette, chromatic aberration (`SceneFringeIntensity`), saturation, FOV pulse.
+  - It honours `ReduceCameraShake` and `ReduceFlashing`.
+  - It is reached through `UQRScreenFXComponent::Get(World)`, which spawns a holder actor on demand.
+- **`Build.cs`:** add `"CinematicCamera"` to `PublicDependencyModuleNames`.
+
+Estimate: about 1,900 lines.
+
+### 11.6 Track D: surface start
+
+- **`QRGameMode` edits:**
+  - `InitGame` parses `Start=CrashPod` into `bCrashPodStart` and `Prologue=1` into `bProloguePlayed`.
+  - In `BeginFreshWorld`, after `PlacePlayerAtSurfaceStart` **(exists)**, when `bCrashPodStart` is set:
+    1. `WorldTimeSeconds = DayLengthRealSeconds * 5/24`.
+    2. Compute the crash-pod spot deterministically (§8.1).
+    3. Spawn `AQRSurfaceWakePod` and hand it the player.
+    4. Set `bSuppressAutosave`. The periodic autosave timer callback returns early while it is set.
+  - `GrantPendingStarterKit` skips the canteen when `bCrashPodStart` is set; the pod kit has one.
+  - **Load path:** if MQ_000 is active and not completed, spawn the opened-wreck pod (§8.5).
+  - **Codex carry-over** (§8.4) when `bProloguePlayed`.
+  - The `ActivateMission("MQ_000")` in BeginPlay stays as is **(exists, idempotent)**.
+- **`AQRSurfaceWakePod : AActor, IQRInteractable`:**
+  - Runs the §8.3 beat list (hard-coded; short enough not to need a table) using subsystem services: `PlayCue`, `SetObjective`, `ShowPrompt`, `SetInputLock`, `ShowCard(GameTitle)`.
+  - While the lid is shut the view target is its eye camera and the pawn is hidden. On release, the pawn is placed at the pod's exit point and the view blends back (0.3 s).
+  - **Missions:** calls `ActivateMission("MQ_001")` and `CompleteMission("MQ_000")` on `GetAuthGameMode<AQRGameMode>()`.
+  - **Daylight:** `GetDayProgress() * 24 >= 6`.
+  - **Wake look:** a blur post-process of its own plus `PlayerCameraManager->StartCameraFade`. It does not use Track C's screen FX, to keep the tracks independent.
+- **`AQRWakeKitBag`** grants the kit (§8.3).
+- **`AQRSignalFlare`:** a rising emissive sphere, point light and smoke-trail ribbon; one at the pod, two answering.
+- The cue rows `POD_W_*`, `PLY_GASP`, `OKA_ECHO_01` and `WAKE_TINNITUS` live in `DT_PrologueCues` (Track E).
+
+Estimate: about 800 lines.
+
+### 11.7 Track E: data, map builder, audio pipeline
+
+**Tables** (sources in `QuietRiftEnigma/Content/QuietRift/Data/Prologue/`, assets in `/Game/QuietRift/Data/Prologue/`):
+
+| Table | Row struct | Source format | Columns |
+|---|---|---|---|
+| `DT_PrologueCues` | `FQRPrologueCueRow` | CSV | `---,Bus,Speaker,Subtitle,Sound,SoundB,FallbackSeconds,VolumeDb,bLoop,bDuckOthers,bAttachToSource` |
+| `DT_PrologueBeats` | `FQRPrologueBeatRow` | CSV | `---,Sequence,Time,Action,Target,A,B,C,Param` |
+| `DT_PrologueAssessment` | `FQRAssessmentStationRow` | CSV | `---,Order,DisplayName,Check,ParamA,ParamB,ParamC,IntroCue,IntroCue2,PassCue,FailCue,HintCue,Prompt,HintAfterSeconds,SkipAfterSeconds,bStrictOrder` |
+| `DT_ProloguePassengers` | `FQRPassengerRow` | CSV | `---,DisplayName,Role,SpawnTag,Mesh,Tint,Scale,StartNodeId,RepeatNodeId,PostNodeId,AutoTalkOnState,bHideOnPost,CradleId` |
+| `DT_PrologueShots` | `FQRCineShotRow` | CSV | `---,StartTime,EndTime,Mode,KeyTrack,FocalLengthMM,Aperture,bExteriorOptional,Stage,Note` |
+| `DT_PrologueCameraKeys` | `FQRCineKeyRow` | CSV | `---,Track,Time,Location,Rotation,FOV,Interp` |
+| `DT_PrologueDebris` | `FQRCineDebrisRow` | CSV | `---,Group,SpawnTime,Kind,Mesh,SkelMesh,Pose,Location,Rotation,Velocity,AngularVelocityDeg,Scale,Count,Spread,LifeSeconds,bGraphic,Stage` |
+| `DT_PrologueDialogue` | `FQRDialogueNodeRow` **(exists)** | **JSON** generated from the flat `DT_PrologueDialogue_Authoring.csv` (`NodeId,Line,Speaker,Text,NextNodeId`) | — |
+
+Example rows:
+
+```
+---,Bus,Speaker,Subtitle,Sound,SoundB,FallbackSeconds,VolumeDb,bLoop,bDuckOthers,bAttachToSource
+ORA_ALM_04,VO,ORA,"Impact imminent. Brace. Brace. Brace.",/Game/QuietRift/Audio/Prologue/VO/VO_ORA_ALM_04.VO_ORA_ALM_04,,4.2,0,False,True,False
+PLY_NO_02,PlayerVO,PLAYER,"NO!",/Game/QuietRift/Audio/Prologue/VO/Player/VO_PLY_NO_02_A.VO_PLY_NO_02_A,/Game/QuietRift/Audio/Prologue/VO/Player/VO_PLY_NO_02_B.VO_PLY_NO_02_B,0.8,0,False,False,False
+CAP_SILENCE,SFX,None,"[silence]",,,1.5,0,False,False,False
+
+---,Sequence,Time,Action,Target,A,B,C,Param
+POD_033a,Pod,33.0,SetLights,,0,0,0,Alarm
+POD_033b,Pod,33.0,PlayCue,,0,0,0,SFX_GeneralAlarm
+POD_033c,Pod,33.0,PlayCue,,0,0,0,ORA_ALM_01
+POD_052,Pod,52.5,TimeDilation,PRO_Impactor,0.35,3.7,0,
+POD_056a,Pod,56.2,Flash,,0.12,0,0,
+POD_056b,Pod,56.2,WindowState,PRO_Window_BayC,0,0,0,Cracked
+
+---,Track,Time,Location,Rotation,FOV,Interp
+K_F05_a,F05_Wide,34.0,"(X=-1800000,Y=-600000,Z=240000)","(Pitch=-8,Yaw=22,Roll=-4)",40,EaseInOut
+```
+
+Text cells avoid inner double quotes (§4 writing rules). Text imports as plain strings; namespaced localization keys are a later localization pass.
+
+The dialogue JSON row shape the seed script emits:
+
+```json
+[{"Name":"RAM_03","Lines":[{"Speaker":"Raman","Text":"Old sailors' rule, if you ever stand a watch. A light that drifts across your window is going somewhere else."},{"Speaker":"Raman","Text":"A light that doesn't move is coming straight at you. Constant bearing, decreasing range."}],"NextNodeId":"None","RequiredTags":{"GameplayTags":[]}}]
+```
+
+JSON import (`fill_data_table_from_json_string`) is more reliable than CSV for nested `TArray<FQRDialogueLine>`.
+
+**Scripts:**
+
+- **`qr_seed_prologue_tables.py`**, `run()`:
+  1. Creates or updates each DataTable asset with its row struct, e.g. `unreal.load_object(None, "/Script/QuietRiftEnigma.QRPrologueCueRow")`.
+  2. Folds the authoring CSV into JSON and fills every table.
+  3. Re-reads the row counts and prints any mismatch.
+  4. Saves. Idempotent.
+- **`qr_build_prologue_ship.py`**, `run(rebuild=True)`:
+  1. Creates `/Game/QuietRift/Maps/L_Prologue_Ship`.
+  2. Sets the World Settings GameMode to `/Script/QuietRiftEnigma.QRPrologueGameMode`, using the `_set_game_mode` pattern from `qr_create_test_maps.py` **(exists)**.
+  3. **Measures** each Fab kit piece's bounds before tiling. Never assume 400 cm.
+  4. Builds the §3.2 rooms. Places lights with tags, clocks, window anchors, stage anchors, `AQRSpaceBackdrop`, `AQRPrologueCinematic`, 24 × `AQRCryoPodActor` (`cradle_id`, `is_player_cradle` for 614), 11 × `AQRPrologueNPC` (`passenger_id`), 14 × `AQRAssessmentStation` with sized boxes and hardware, lockers and racks with `grant_spec`, and a PlayerStart at the Whitebox chair.
+  5. **Lays invisible `BlockingVolume`s** along every floor and wall, because Fab collision cannot be trusted and Fab assets must not be edited.
+  6. Adds a PostProcessVolume with bounded auto exposure (EV −2 to 14, as in the rest of the project).
+  7. Deletes everything tagged `PRO_Built` first, so it is idempotent.
+  8. Python property names drop the `b` prefix (CLAUDE.md drift note).
+- **`qr_import_prologue_audio.py`**, `run()`:
+  - Imports `Saved/QRPrologueAudio/**/*.wav` into `/Game/QuietRift/Audio/Prologue/...` and sets looping on `AMB_*`, `SFX_Tinnitus` and `SFX_Heartbeat_*`.
+  - Resolves Fab cues by asset-registry name.
+  - Writes `Sound`/`SoundB` paths into `DT_PrologueCues` by name match.
+  - Prints missing cues as text-only.
+- **`Tools/AudioScripts/qr_synth_prologue_sfx.py`** (numpy only) and **`qr_tts_prologue_vo.py`** (Piper CLI + ffmpeg; `--audition`; `--only <CueId…>`). Plain Python 3 outside UE. Output goes to `Saved/QRPrologueAudio/`.
+
+Estimate: about 1,600 lines of Python plus data.
+
+### 11.8 Track F: Blender art
+
+Built with the shared `qr_pbr_pipeline.py` toolkit **(exists)**, ambientCG CC0 materials (painted metal, scratched aluminium, rubber, glass) and the existing bake (`T_<Mesh>_{BC,N,ORM}`). Exports go to `Content/Meshes/Prologue/` and are recorded in `QR_PBR_Manifest.json` through the pipeline. Imported with `qr_apply_pbr_manifest.run()` **(exists)**.
+
+| Script | Meshes |
+|---|---|
+| `qr_build_prologue_cryocradle.py` | `SM_PRO_Cradle` (frame, mattress, harness, side rail); `SM_PRO_CradleLid` (separate, for the lid animation) and `SM_PRO_CradleLid_Cracked`; `SM_PRO_CradleWreck`, `SM_PRO_CradleWreckLid` (surface: scorched ablative shell, release handle with a yellow-black stripe); `SM_PRO_KitBag` (orange, tethered) |
+| `qr_build_prologue_ship_exterior.py` | `SM_PRO_MeridianFwd` and `SM_PRO_MeridianAft`: the 480 m ship split at the Waist, low-poly at distance. `SM_PRO_RingA_Face`, `SM_PRO_Waist` (near set). `SM_PRO_HullPanel_01..04`, `SM_PRO_Truss_01..02`, `SM_PRO_CargoLander`, `SM_PRO_SeedTote`, `SM_PRO_SeedPotato`, `SM_PRO_PodExterior` (backshell, chute canister, beacon), `SM_PRO_Canopy` and `SM_PRO_Canopy_Fouled` |
+| `qr_bake_prologue_planet.py` | `T_PRO_Moon_BC` (basalt plains, bright meltline edges, biome tints matching the worldgen palette), `T_PRO_Moon_Clouds`, `T_PRO_Jupiter_BC` (cream-tan bands), `T_PRO_Stars` (procedural star field; Saturn and the other planets as bright points, per canon) |
+
+Every code path that references `/Game/Meshes/Prologue/SM_PRO_*` falls back to `/Engine/BasicShapes/*` while the asset is missing, so Tracks B–E never wait on F.
+
+Estimate: about 1,500 lines of Python.
+
+### 11.9 Order, integration and review
+
+1. **A0** lands the three contract headers on their own.
+2. **A, B, C, D, E and F** can then run in parallel. Each touches only its own files.
+   - Recommended order if run one at a time: A → E → B → C → D → F. A and E make the prologue *playable* as a text-only, greybox ship early.
+3. **Integration:** doc updates (§1.3), plus the exec fallback if needed.
+4. **Review:** one Fable agent signs off the combined diff. Per the hard rule, **never more than one Fable agent at a time**. If it is split by track, the reviews run one after another, never in parallel.
+5. **Static checks before handing to the user:**
+   - Brace and paren balance on every new or edited C++ file.
+   - `python3 -m py_compile` on every new script.
+   - `Tools/qr_check_asset_paths.py` **(exists)** over the new `/Game/` paths.
+   - CSV column counts per row.
+
+### 11.10 In-editor acceptance checklist (for the user after `Ctrl+B`)
+
+1. Main menu shows **Play prologue**. New Survival lands in Whitebox after the title card.
+2. Okafor's bleed lesson works, and the bandage clears Bleeding.
+3. All 14 stations pass and fail as specified. Prompts show *your* bindings (rebind Sprint and check S02).
+4. The pistol and axe disappear when leaving their stations. NPCs cannot be hurt.
+5. Lounge: the sun sweeps every 21 s; Jupiter passes the cupola; Ring A counter-rotates.
+6. Cradle 614: the full 60 s sequence, the stars stop at despin, alarm and red lights, "NO!", the window blows out, silence.
+7. The fall plays F01–F12. Hold Space skips to the black-and-explosion ending.
+8. Surface: wake in the pod, release, kit, bandage, sunrise about 50 s in, title drop, flares. MQ_001 activates on leaving the pod; MQ_000 completes.
+9. Save mid-MQ_000, reload: the opened wreck is there and the objectives resume.
+10. Settings toggles behave (subtitles, reduce flashing, reduce graphic content, player voice).
+
+---
+
+## 12. Risks and what needs the editor
+
+### 12.1 Risks
+
+| # | Risk | Mitigation |
+|---|---|---|
+| R1 | All code is written without compiling (CLAUDE.md limits) | The contract comes first and stays small. Existing patterns are reused (`GetAuthGameMode` guards, programmatic UMG, the `Flora/` include style). Expect a round of `Ctrl+B` fixes; paste the errors. |
+| R2 | `CinematicCamera` dependency | One Build.cs line. Track C wraps the CineCamera use so swapping to `UCameraComponent` is a one-line change. |
+| R3 | One map with two lighting rigs (space, descent) causes an exposure or Lumen pop | Stage switches happen under plasma glare (F06) and launch-tube black (F04). Exposure bias per stage is set by `Stage` beats. Fallback: a gradient sky-sphere for F07–F10. |
+| R4 | SkyAtmosphere seen from 80 km altitude | Supported by the engine (space views). The descent ground patch is small and fogged. |
+| R5 | DataTable import of nested arrays | Dialogue uses JSON. Flat tables use CSV. The seed script verifies row counts. |
+| R6 | Fab modular pieces: pivots, sizes, missing collision | The builder measures bounds and lays its own blocking volumes. Fab assets are never edited. |
+| R7 | `BP_QRCharacter` Blueprint logic may bypass the C++ input lock | The lock sits in the C++ handlers plus `SetIgnoreMoveInput`. Check BP input nodes after the build. |
+| R8 | `AQRGameState::bCreativeMode` defaults to **true**, giving unlimited ammo, so the reload check never fires | `AQRPrologueGameMode::InitGameState` sets it false (§11.3) |
+| R9 | Motion sickness (rotating window, FOV breath pulses, look-assist) | Slow rotation (21 s per lap). `ReduceCameraShake` kills the pulses and the assist. |
+| R10 | Pacing: the Rat Run may feel long | One verb per station, an 8–11 min budget, hints at 45 s, skips at 150 s, Skip assessment, Skip prologue. Playtest and tune the CSV params. |
+| R11 | Lina as a 0.72-scale Quinn reads as a small adult | She is mostly seen seated or in her cradle. Replace with a proper child mesh later (one row in `DT_ProloguePassengers`). |
+| R12 | Content: falling bodies, a child in danger | Silhouettes only, ≥ 40 m, no gore. `ReduceGraphicContent`. Lina's pod is seen ejecting, so her fate is open. |
+| R13 | TTS quality and licences | Placeholders by design; the per-model licence check is in Track E. The screams are recorded, never synthesized. |
+| R14 | Exec functions on a GameMode may not be reachable in 5.7 | Fallback to `UQRCheatManager` at integration (§9.9) |
+| R15 | Level-load hitch at handoff | It happens during black plus tinnitus, which is designed to sit there. |
+| R16 | `MED_BANDAGE` exists only via `qr_seed_drop_items.py`, not in `DT_Items_Master`, and has no recipe. This is a pre-existing mirror-rule gap. | The prologue needs only the definition to resolve (and logs if it does not). Follow-up outside this plan: add its recipe and tech-node rows. |
+| R17 | Pause during the pod or fall | World timers pause with the game, and so do cues. Hold-to-skip ignores input while paused. |
+| R18 | Packaging | Add `L_Prologue_Ship` to *Project Settings → Packaging → Maps to Cook* (not needed for editor play) |
+
+### 12.2 Editor steps (append to `MANUAL_EDITOR_TASKS.md` at integration)
+
+1. **Build** (`Ctrl+B`) after the code lands; paste any errors.
+2. **Seed the tables** in the UE Python console:
+   ```
+   exec(open(r'D:\QuietRiftEnigma\Jim\QuietRiftEnigma\Tools\EditorScripts\qr_seed_prologue_tables.py').read())
+   run()
+   ```
+3. **Art (optional; greybox works without it).** Run Blender headless, then import in UE:
+   ```
+   "C:\Program Files\Blender Foundation\Blender 5.1\blender.exe" -b -P D:\QuietRiftEnigma\Jim\QuietRiftEnigma\Tools\BlenderScripts\qr_build_prologue_cryocradle.py
+   "C:\Program Files\Blender Foundation\Blender 5.1\blender.exe" -b -P D:\QuietRiftEnigma\Jim\QuietRiftEnigma\Tools\BlenderScripts\qr_build_prologue_ship_exterior.py
+   "C:\Program Files\Blender Foundation\Blender 5.1\blender.exe" -b -P D:\QuietRiftEnigma\Jim\QuietRiftEnigma\Tools\BlenderScripts\qr_bake_prologue_planet.py
+   ```
+   ```
+   exec(open(r'D:\QuietRiftEnigma\Jim\QuietRiftEnigma\Tools\EditorScripts\qr_apply_pbr_manifest.py').read())
+   run()
+   ```
+4. **Audio (optional; text-only works without it).** In a Windows terminal. This needs `pip install numpy piper-tts`, ffmpeg on PATH, and a one-time voice-model download into `Saved\QRPrologueAudio\voices\`.
+   ```
+   cd D:\QuietRiftEnigma\Jim\QuietRiftEnigma
+   python Tools\AudioScripts\qr_synth_prologue_sfx.py
+   python Tools\AudioScripts\qr_tts_prologue_vo.py --audition
+   python Tools\AudioScripts\qr_tts_prologue_vo.py
+   ```
+   Then in UE:
+   ```
+   exec(open(r'D:\QuietRiftEnigma\Jim\QuietRiftEnigma\Tools\EditorScripts\qr_import_prologue_audio.py').read())
+   run()
+   ```
+5. **Build the ship map:**
+   ```
+   exec(open(r'D:\QuietRiftEnigma\Jim\QuietRiftEnigma\Tools\EditorScripts\qr_build_prologue_ship.py').read())
+   run()
+   ```
+6. **Play:** Main menu → tick **Play prologue** → **New Survival**. Or open `L_Prologue_Ship` and press Play (PIE defaults to Survival).
+7. **Record the player's lines** (optional, §10.4): save `VO_PLY_HYPER_A.wav`, `VO_PLY_NO_01_A.wav`, `VO_PLY_NO_02_A.wav`, `VO_PLY_GASP_A.wav` (and `_B` takes) into `Saved\QRPrologueAudio\VO\Player\`, then re-run step 4's UE import.
+8. **Look-dev by eye** (Claude cannot see the editor):
+   - Descent-stage sky colour and exposure.
+   - Long Window glass.
+   - Plasma strength.
+   - Whether 0.72-scale Lina reads acceptably.
+9. **For packaged builds:** add the map to Maps to Cook (R18).
+
+### 12.3 Open decisions for the user (defaults are what gets built if you say nothing)
+
+| # | Question | Default |
+|---|---|---|
+| D1 | Where is the starter colony relative to the crash pod? | Pod **250 m west** of the colony, which stays where it spawns today. You wake alone, walk out of the smoke at sunrise and see the colony's smoke. Alternative: hold the colony until MQ_002. |
+| D2 | Say "Tharsis IV" out loud? | Yes. One string entry if you'd rather rename the moon. |
+| D3 | Show falling people in the fall cinematic? | Yes: distant silhouettes, with a toggle. |
+| D4 | Lina's fate | Pod 613 is seen ejecting. Her beacon becomes a natural MQ_002 lead, and Capitão a keepsake to find. |
+| D5 | Player's voice | Record two takes (A/B) yourself. Until then: synthesized breath plus subtitles. |
+| D6 | Prologue for New Creative too? | No. Creative stays a sandbox start. |
+| D7 | Keep the Haddad thread (unlisted, vanishes before despin)? | Yes, as an unanswered hook. |
+
+### 12.4 Hooks this sets up (not built here)
+
+- **MQ_002 "Voices in the Debris"** can name its first survivors from `DT_ProloguePassengers`:
+  - Reyes first (bible: "first potential leader candidate", with Okafor as the alternative).
+  - Pod 613 as a beacon lead.
+- **Wreck POIs echo rooms the player walked through:**
+  - POI_GALLEY_RIB_03 has Hauser's menu board.
+  - POI_MEDBAY_WHITEBOX has the decompression chair.
+  - POI_START_CRYO_FAN has the cradles.
+- **POI_MERIDIAN_HULL_SCAR** is the forward half seen falling in F08.
+- **Rib B6 / Blackglass:** Kessler's sealed manifest.
+- **The Song:** its motif in `MUS_FirstLight` and Lindqvist's line set up the signal mystery and the Remnants. "Unless something keeps feeding it" and "Somebody tidied it" both point the same way without saying it.

@@ -439,7 +439,8 @@ KINDS = {
     "hide_flesh": lambda: RM.rawhide("Flesh", tint=(0.76, 0.62, 0.44)),
     "tawed_grain": lambda: RM.tawed_leather("Sheet"),
     "tawed_flesh": lambda: RM.tawed_leather("SheetFlesh", tint=(0.86, 0.79, 0.66)),
-    "sinew_strand": lambda: RM.sinew("Strand", tint=(0.66, 0.43, 0.17), axis='X'),
+    # dried tendon: pale honey-tan (a saturated orange reads as copper wire)
+    "sinew_strand": lambda: RM.sinew("Strand", tint=(0.7, 0.55, 0.34), axis='X'),
     "rawhide_bag": lambda: RM.rawhide("Parfleche", tint=(0.74, 0.6, 0.4)),
     # dried calabash: hard waxy rind, tan with brown mottle (S1)
     "calabash": lambda: RM.glaze(_proc("Calabash", [(0.25, (0.42, 0.3, 0.16)), (0.5, (0.6, 0.46, 0.27)),
