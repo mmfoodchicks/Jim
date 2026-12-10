@@ -228,7 +228,7 @@ The stream:
 
 ### 2.9 Landing site and time
 
-- Pods land along the **dawn terminator**, the side of the moon turning into sunlight. The game clock starts at **05:00** on Day 1, so in this code the sun crosses the horizon at 06:00. See §8.4 for how that compresses to about 50 real seconds.
+- Pods land along the **dawn terminator**, the side of the moon turning into sunlight. The game clock starts at **05:00** on Day 1, so in this code the sun crosses the horizon at 06:00. See §8.2 for how that compresses to about 50 real seconds.
 - **"Reach daylight" in MQ_000 is literal:** walk out of the smoke and watch the sunrise.
 - At first light the sky is the canon blue: Rayleigh scattering in the N₂/O₂ atmosphere, dimmer than Earth's. Jupiter is a cream-banded 4° disk low in the west.
 
@@ -777,4 +777,264 @@ They then save normally through `ExportEntries`.
   - `Prologue=1` is absent: no Okafor echo, no codex carry-over.
   - Movement and look prompts appear for 6 s after control unlocks, because the player never did the Rat Run.
 - **New Creative** is unchanged: no pod, the existing start.
+
+---
+
+## 9. Flow and options
+
+### 9.1 States (`EQRPrologueState`, owned by `AQRPrologueDirector`)
+
+Wall clocks are `ATextRenderActor`s tagged `PRO_Clock`. They show `MISSION DAY 2,637 · hh:mm`, set per state. Ship time jumps between states and does not run in real time, so the fiction never fights the player's pace.
+
+| State | Ship clock | What the player can do | Enters on | Exits when |
+|---|---|---|---|---|
+| `TitleCard` | — | Nothing (any key skips after 2 s) | Map BeginPlay | 8 s or skip. Card text (typewriter, `ShipLog` style): `UCAV MERIDIAN'S THRESHOLD` / `MISSION DAY 2,637 · SHIP TIME 17:52` / `RANGE TO THARSIS IV: 71,400 KM` / `MOON ORBIT INSERTION: 00:41` |
+| `MedBayWake` | 17:58 | Look; movement unlocks after `OKA_MB_01` | — | Bleeding treated and `OKA_MB_03` finished |
+| `ShipOpen` | 18:10 | Everything. Stations live. ORA PA every 150 s (cycling `ORA_PA_01…05`, skipped while any VO/PA cue is playing). | — | S14 passed (or skip assessment) |
+| `PostAssessment` | 20:40 | Roam. Bay C lights go `Night`. NPCs switch to `_POST` nodes. Haddad's actor hides. Okafor moves to cradle 612 (teleported while not rendered). Cradle 614 becomes interactable. | — | Player climbs into 614 |
+| `PodSequence` | 20:52 → 23:55 (lid HUD) | Look only; hold-to-skip | Cradle interact | `ReportSequenceFinished(Pod)` |
+| `FallCinematic` | — | Hold-to-skip | Pod finished | `ReportSequenceFinished(Fall)` |
+| `Handoff` | — | — | Fall finished or skip | Level opens |
+
+ORA's PA and post-assessment lines:
+
+| Cue | Line |
+|---|---|
+| `ORA_PA_01` | "Attention, Group C. The Readiness Assessment is open in Rib B5, the Well." |
+| `ORA_PA_02` | "Range to Tharsis Four: sixty-eight thousand kilometres. Moon orbit insertion is scheduled for zero zero forty-one." |
+| `ORA_PA_03` | "Galley Three closes at nineteen hundred." |
+| `ORA_PA_04` | "Ring B despin begins at twenty-one hundred. All passengers to cradles by twenty fifty." |
+| `ORA_PA_05` | "Reminder. Rib B6 is a restricted section." |
+| `ORA_POST_01` (on entry) | "Passenger six-one-four, Readiness Assessment complete. Please report to Cryo Bay C, cradle six-one-four." |
+| `ORA_POST_02` (+90 s) | "Passenger six-one-four, despin in fifteen minutes. Please report to Cryo Bay C." |
+| `ORA_POST_03` (+180 s) | "Six-one-four. The doctor is waiting." |
+
+In `PostAssessment` the wall clocks step with each ORA line: 20:40, then 20:45, then 20:50.
+
+### 9.2 Handoff
+
+1. The director sets `PrologueSeen=true` and `PlayPrologue=false`, auto-unchecking the box after the first full or skipped run. The player can tick it again.
+2. It runs `UGameplayStatics::OpenLevel(this, NextLevel, true, "Mode=<Survival|Creative>?Start=CrashPod?Prologue=1")`.
+3. `NextLevel` comes from the `Next=` travel option the main menu passes. The menu's `GameplayLevelName` ("L_DevTest") **(exists)** stays the single source of truth. The default when the option is missing (PIE on the ship map) is `L_DevTest`; `Mode` defaults to Survival.
+
+### 9.3 Skips
+
+| What | How | Result |
+|---|---|---|
+| Title card | Any key after 2 s | `MedBayWake` |
+| A dialogue line | Existing Continue button **(exists)** | Next line |
+| A station | Pause menu **Skip this station** (appears after `SkipAfterSeconds`) | Station passed |
+| The assessment | Pause menu **Skip assessment** (in `ShipOpen`) | All stations passed, S07 items granted, `PostAssessment` |
+| The cinematic | Hold `{key:Jump}` 1.5 s in `PodSequence` or `FallCinematic`. A ring-fill prompt appears on the first press. | Jump to **F11** (black, silence, earthy explosion), then `Handoff`. A skip still ends on the bridge sound. |
+| The whole prologue | Pause menu **Skip prologue** (any state; double-click confirm like the main menu's overwrite arm **(exists)**) | Fade, F11–F12, then `Handoff` |
+| Never see it | Main menu: untick **Play prologue** | Straight to the crash pod (§8.6) |
+
+### 9.4 What carries to the surface
+
+- **Carries:**
+  - The mode (`Mode=`).
+  - The fact that the prologue was played (`Prologue=1`): the Okafor echo and the codex carry-over (§8.4).
+  - Settings, which live in the ini.
+- **Does not carry:**
+  - Inventory. The ship's ration, canteen and spare bandage stay on the ship; the pod's cord kit replaces them.
+  - Vitals. The surface start sets its own: Health 70 plus Bleeding, Hunger and Thirst at the defaults.
+- No save is written in the prologue. Quitting mid-prologue means it restarts next time unless the box is unticked.
+
+### 9.5 Main menu (`QRMainMenuWidget`, Track A)
+
+- A new checkbox row under **New Survival**: `[x] Play prologue (about 15 minutes)`.
+  - Its value is read from and written to the `PlayPrologue` setting.
+  - It is hidden when no prologue map exists. The check is `FPackageName::DoesPackageExist("/Game/QuietRift/Maps/L_Prologue_Ship")`, so a checkout without the map degrades cleanly.
+- **New Survival** deletes the slot as today **(exists)**, then does one of two things:
+  - If Play prologue is ticked: `OpenLevel("L_Prologue_Ship", "Mode=Survival?Next=<GameplayLevelName>")`.
+  - Otherwise: `OpenLevel(GameplayLevelName, "Mode=Survival?Start=CrashPod")`.
+- **New Creative** and **Continue** are unchanged.
+
+### 9.6 Pause menu (`QRPauseMenuWidget`, Track A) in the prologue world
+
+| Entry | Behaviour |
+|---|---|
+| Resume, Settings, Quit to Menu, Quit to Desktop | As today. The quit paths already only save through `AQRGameMode`. |
+| **Skip this station** | Visible only while a station has offered a skip |
+| **Skip assessment** | Visible in `ShipOpen` only |
+| **Skip prologue** | Always visible; double-click confirm |
+| Save | Replaced with a disabled label reading **The ship keeps its own log.** Today's "Can't save here" check stays as the fallback for other non-`AQRGameMode` maps. |
+
+The prologue world is detected with `UQRPrologueSubsystem::Get(this)->IsPrologueWorld()`.
+
+### 9.7 Settings (`QRSettingsWidget`, Track A)
+
+New keys live in the existing GConfig section `/Script/QuietRiftEnigma.UserSettings` in `GGameUserSettingsIni` **(exists)**, read through `FQRPrologueSettings`.
+
+| Key | Default | UI | Effect |
+|---|---|---|---|
+| `Subtitles` | true | toggle | All cue and dialogue subtitles |
+| `SubtitleScale` | 1.0 | slider 0.8–1.6 | Font scale |
+| `SpeakerNames` | true | toggle | "Okafor:" prefixes |
+| `ReduceCameraShake` | false | toggle | Shake ×0.25; disables FOV breath pulses and the pod look-assist |
+| `ReduceFlashing` | false | toggle | Impact flash becomes a 0.4 s fade; alarm lights steady instead of 1 Hz |
+| `ReduceGraphicContent` | false | toggle | Drops `bGraphic` debris rows (falling bodies) |
+| `PlayPrologue` | true | (main menu checkbox) | §9.5 |
+| `PrologueSeen` | false | hidden | Set at handoff |
+| `PlayerVoice` | 0 | A / B / Silent | Which `PLY_*` take plays; Silent = subtitles only |
+| `TitleDropShown` | false | hidden | §8.3 |
+
+### 9.8 Co-op
+
+- The prologue is **host or solo only**. `AQRPrologueGameMode::PreLogin` rejects remote joins with "The host is in the prologue. Join after landing."
+- After handoff the host is on `L_DevTest` and the existing join flow applies.
+- `bCrashPodStart` affects the host's pawn only. Clients spawn as today.
+
+### 9.9 Developer commands and options
+
+- **Exec functions on `AQRPrologueGameMode`:**
+
+  | Command | Effect |
+  |---|---|
+  | `QRPro_Jump <State>` | e.g. `QRPro_Jump PodSequence` |
+  | `QRPro_PassAll` | Pass every station |
+  | `QRPro_Cue <CueId>` | Play one cue |
+  | `QRPro_Lights <Normal\|Night\|Alarm\|Dark>` | Set the ship lights |
+  | `QRPro_Handoff` | Run the handoff now |
+
+  GameMode exec functions are reached through the player controller's console exec chain. If that fails in 5.7, move them to `UQRCheatManager`. That is a one-line change, but the file belongs to no track, so the integration step does it.
+- **Travel option:** `?Jump=<State>`, e.g. `open L_Prologue_Ship?Jump=FallCinematic` from the console.
+
+### 9.10 Time budget
+
+| Segment | First-time player | Skipping everything optional |
+|---|---|---|
+| Title card | 0:08 | 0:02 |
+| Med bay and bandage | 1:30 | 0:45 |
+| Roaming and talking (optional) | 2:00–5:00 | 0 |
+| Readiness Assessment | 8:00–11:00 | 0:05 (skip) |
+| To the cradle | 0:45 | 0:30 |
+| Pod sequence | 1:00 | 0 (hold-skip) |
+| Fall cinematic | 1:39 | 0:05 (F11–F12) |
+| **Total** | **about 15–20 minutes** | **about 1.5 minutes** |
+
+---
+
+## 10. Audio plan
+
+### 10.1 How cues play
+
+`UQRPrologueCuePlayer` (Track A) owns playback. It needs no SoundClass or SoundMix assets.
+
+- **Per bus** it keeps the live `UAudioComponent`s.
+  - `VO` and `PA` cues with `bDuckOthers` dip `Ambience` and `Music` by −8 dB over 0.2 s, and restore them over 0.6 s.
+  - `SetBusLowPass(Bus, Hz)` calls `SetLowPassFilterEnabled` / `SetLowPassFilterFrequency` on that bus's components. This gives "inside the cradle" (cutoff 900 Hz) and the adrenaline dip (cutoff 2,500 Hz).
+- **Volume** = row `VolumeDb` × the existing `MasterVolume` setting **(exists)**.
+- **Duration** = the sound's duration if one is set. Otherwise `FallbackSeconds`, or 0.9 s + 0.06 s per character. Text-only cues therefore pace naturally, and the whole prologue plays before any audio exists.
+- **Subtitles:**
+  - Text passes through `UQRPronounLibrary::Substitute` with the local player's `FQRPlayerIdentity` **(exists)**.
+  - Bracketed text renders in italics as a caption.
+  - Speaker colours: ORA pale cyan, Pod 614 amber, Reyes khaki, Okafor white, You italic white, others light grey.
+- **Pause:** world timers pause with `SetGamePaused`, so cues pause too. Audio components are created with `bIsUISound=false`, so they pause with the world.
+
+### 10.2 Paths and names
+
+| Kind | Path | Name |
+|---|---|---|
+| Cue VO | `/Game/QuietRift/Audio/Prologue/VO/` | `VO_<CueId>` (e.g. `VO_ORA_ALM_04`) |
+| Dialogue VO | same | `VO_<NodeId>_<NN>` (line index from 01, e.g. `VO_RAM_02_03`). `UQRDialogueComponent` looks these up through `VoiceFolder` (§11.4). |
+| Player VO | `/Game/QuietRift/Audio/Prologue/VO/Player/` | `VO_PLY_<Cue>_A`, `VO_PLY_<Cue>_B` |
+| SFX | `/Game/QuietRift/Audio/Prologue/SFX/` | `SFX_<Name>` |
+| Ambience / Music | `…/Amb/`, `…/Music/` | `AMB_<Name>`, `MUS_<Name>` |
+| Raw renders | `QuietRiftEnigma/Saved/QRPrologueAudio/` | not committed; regenerated by the scripts |
+
+A drop-in recording with the right name simply replaces the placeholder. The re-import script rewires the cue table by name.
+
+### 10.3 Voice production (placeholders now, actors later)
+
+`Tools/AudioScripts/qr_tts_prologue_vo.py` (Track E) **reads the line text from the same CSV/JSON the game uses**, so the voice never drifts from the subtitles. It renders with **Piper** (offline neural TTS) and processes with **ffmpeg**.
+
+| Speaker | Placeholder voice | Processing chain (ffmpeg `-af`) |
+|---|---|---|
+| ORA (ship PA) | `en_US-ljspeech-high` | `highpass=f=150,lowpass=f=7000,acompressor=threshold=-20dB:ratio=3:attack=5:release=80,aecho=0.8:0.6:28\|47:0.25\|0.15,loudnorm=I=-18:TP=-2:LRA=7` |
+| ORA (cradle speaker, close) | same | `highpass=f=90,lowpass=f=11000,acompressor=threshold=-22dB:ratio=2.5,loudnorm=I=-16:TP=-1.5` |
+| ORA (degraded, post-hit) | same | the cradle chain, plus `acrusher=bits=10:mode=log:aa=1:mix=0.35,tremolo=f=7:d=0.15`. The script also cuts 3–5 random 40–120 ms dropouts. |
+| **Pod 614** (compressed ORA) | same voice, "a cheap copy" | `aresample=11025,highpass=f=350,lowpass=f=3400,acrusher=bits=8:mix=0.4,aresample=48000,asetrate=48000*0.97,aresample=48000,loudnorm=I=-16:TP=-1.5` |
+| Reyes (Well PA) | `en_US-libritts_r-medium`, speaker chosen at audition | `highpass=f=200,lowpass=f=6000,aecho=0.7:0.5:60\|90:0.3\|0.2,loudnorm=I=-18` |
+| Intercom (pod scene: Okafor, Reyes) | as cast | `highpass=f=400,lowpass=f=3200,acompressor=threshold=-24dB:ratio=4,asoftclip=type=tanh,loudnorm=I=-17` |
+| Okafor memory echo (`OKA_ECHO_01`) | as cast | `aecho=0.8:0.7:180\|360:0.4\|0.25,lowpass=f=5000,volume=0.7` |
+| Room dialogue (everyone else) | libritts_r speakers; Hollis from a Scottish-accented `en_GB-vctk-medium` speaker | `highpass=f=80,acompressor=threshold=-20dB:ratio=2,loudnorm=I=-18` |
+
+- `--audition` renders three lines per candidate speaker id into `Saved/QRPrologueAudio/audition/`, so the user can pick ids. The picks go in a `VOICE_MAP` dict at the top of the script.
+- The ORA voice should sound like **one person across four processing chains**. Her identity holds even as the ship dies. That is the point of the pod being "a cheap copy".
+- **Direction for real actors (later):**
+  - **ORA:** never emotes, never rushes. "Impact imminent" is read at the same tempo as "Galley Three closes at nineteen hundred."
+  - **Okafor:** warm only in the pod.
+  - **Reyes:** never louder than conversational, except `REY_POD_01`.
+
+### 10.4 The player's voice (hyperventilation and "NO")
+
+TTS cannot scream convincingly, so these are **record-it-yourself** slots with two takes (A and B), chosen by the `PlayerVoice` setting.
+
+| Cue | Content | Direction |
+|---|---|---|
+| `PLY_HYPER` | 12 s loop, fast shallow breaths speeding from about 0.5 to 1.6 Hz | Through the nose at first, then the mouth. Panic, not exertion. Record lying down; it changes the sound. |
+| `PLY_NO_01` | "No. No, no, no." | Denial, not volume. Each "no" faster than the last. |
+| `PLY_NO_02` | "NO!" | The voice breaks halfway. It is cut off by the impact at 56.2 s, so let it run long. |
+| `PLY_GASP` | One sharp inhale (surface wake) | The first breath after being winded |
+
+**Placeholder** until recorded: a synthesized breath (band-passed noise bursts) for `PLY_HYPER` and `PLY_GASP`, and **subtitles only** for the two "no" lines. A bad TTS scream is worse than silence plus text.
+
+### 10.5 Sound effects
+
+**Synthesized** by `Tools/AudioScripts/qr_synth_prologue_sfx.py` (numpy; 48 kHz, 24-bit WAV; Track E):
+
+| Name | Recipe |
+|---|---|
+| `SFX_GeneralAlarm` | 7 × (0.9 s on, 0.5 s off) + 1 × 3.5 s long, about 13.3 s. Tone: 440 + 880 + 1320 Hz odd-weighted, 6 Hz vibrato ±1 %, soft-clipped. |
+| `SFX_Tinnitus` | 6.8 kHz sine + faint 7.1 kHz, −26 dBFS, 0.2 Hz amplitude drift. 12 s loop; the cue fades in over 3 s. |
+| `SFX_SubThump` | Exponential sweep 55 → 24 Hz over 1.4 s, decay τ 0.45 s, 20 ms noise transient, tanh soft-clip |
+| `SFX_HullGroan` | Brown noise through three resonant band-passes (62, 91, 138 Hz, Q 12), pitch drifting ±8 % over 4 s |
+| `SFX_Decompression` | Pink noise; low-pass sweeps 9 kHz → 150 Hz (exponential) over 3.2 s while the level falls 0 → −60 dB over 3.4 s. Sound dying with the air. |
+| `SFX_Heartbeat_{60,90,120,140}` | "Lub-dub" pairs of decaying 45 / 60 Hz sines; 8 s loops at each tempo, crossfaded by the beat table |
+| `AMB_RingHum` | 48 + 96 Hz hum, 33 Hz bearing rumble amplitude-modulated at 1/21.2 Hz. The loop is **exactly 21.2 s**, so the ship breathes once per rotation. |
+| `SFX_Despin` | `AMB_RingHum` pitch-ramped 100 % → 40 % over 6 s with a fade-out |
+| `SFX_Servo`, `SFX_SealHiss`, `SFX_IVPump`, `SFX_PyroBang` | Saw 220 → 330 Hz low-passed (1.6 s); noise band-passed 3–8 kHz (1.2 s); three soft ticks; 30 ms noise burst + 80 Hz thump |
+| `SFX_TheSong` | The signal "sped up 600×": a 13-pulse repeating pattern on D3, F3, A3, C4, D4 with slow attacks and irregular-but-repeating spacing; 6 s. **Its first four notes are the motif of `MUS_FirstLight`.** |
+| `SFX_BreathPlaceholder`, `SFX_GaspPlaceholder` | Band-passed (600–2500 Hz) noise bursts, inhale 0.35 s / exhale 0.3 s |
+
+**From Fab packs** (referenced, never edited). Track E's import script finds them by asset name through the asset registry, so a moved pack still resolves. If one is missing it logs and plays nothing.
+
+| Use | Asset |
+|---|---|
+| Hit, F12 | `/Game/Free_Sounds_Pack/cue/Explosion_Large_1-1_Cue`, `Rock_Large_Debris_1-3_Cue`, `Rock_Impact_11_Cue`, `Rock_Impact_37_Cue` |
+| Shockwave layer, F12 | Vefects `Easy_Shockwaves_VFX` audio cues `SFX_Vefects_Shockwave_*` (2 s variants) |
+| Ring clamps | `Shield_Metal_Impact_1-3_Cue` ×3, pitched 0.8 / 0.7 / 0.9 |
+| Window overlay chirp, UI | `Sci-Fi_Interface_8-1_Cue`, `Interface_1-1_Cue` |
+| Doors, cradle rail | `Door_Open_4-1_Cue`, `Door_Close_4-1_Cue` |
+| Pod lid pyro (surface) | `Explosion_Medium_2-1_Cue` + `Whoosh_4-1_Cue` |
+| Surface ambience | `Ambient_Wind_Loop_1_Cue`, `Fire_Burning_Loop_2_Cue` |
+| Debris knocks | `Hit_Generic_2-1_Cue`, `Hit_Generic_5-1_Cue` |
+| Range, axe | The existing weapon fire and reload sounds **(exist)**. `Shield_Metal_Impact_*` on the strike pad. |
+
+### 10.6 Music
+
+Placeholders are synthesized by the same script: detuned saw pads, low-passed, D minor.
+
+| Cue | Where | Shape |
+|---|---|---|
+| `MUS_Prologue_Ship` | `ShipOpen`, very low, ducked under every line | 90 s loop. Warm, slightly too calm. |
+| `MUS_Prologue_Fall` | F04–F10 | Builds from a single held note to full pad by F07 (first blue sky), **cuts dead at F11** |
+| `MUS_FirstLight` | Surface sunrise and title drop | The Song's first four notes, resolving D minor → **D major** |
+
+### 10.7 Captions (shown even when subtitles are off, if `Subtitles` is on)
+
+`[general alarm]`, `[impact]`, `[air rushing out]`, `[silence]`, `[ringing]`, `[muffled shouting]`, `[breathing fast]`, `[heartbeat]`, `[debris raining down]`, `[wind]`.
+
+### 10.8 Licences (to `ART_CREDITS.md` at integration)
+
+| Source | Licence | Note |
+|---|---|---|
+| Piper (TTS engine) | Run locally | Its output is our audio |
+| LJSpeech voice data | Public domain | ORA / Pod 614 |
+| LibriTTS-R | CC BY 4.0 | Attribution required |
+| VCTK | CC BY 4.0 (CSTR, University of Edinburgh) | Attribution required |
+| Fab packs | Project's existing Fab licences | |
+
+Track E must **check each Piper model card's licence** before a voice ships. All TTS is placeholder by design.
 
