@@ -7,11 +7,28 @@
 
 namespace
 {
-	// Each PlayX helper caches its sound across calls. UE GC keeps the
-	// asset alive while the cache pointer is non-null because
-	// PlaySound2D / PlaySoundAtLocation hands the reference to the
-	// audio component it spawns.
-	//
+	// Each PlayX helper caches its sound across calls in a function-static
+	// raw pointer. Nothing else references the asset once it stops playing,
+	// and outside the editor (no RF_Standalone) GC can collect it, leaving
+	// a dangling pointer for the next PlaySound2D. UI-8: every successful
+	// load is rooted once. These are a handful of tiny cues.
+	USoundBase* RootSound(USoundBase* S)
+	{
+		if (S && !S->IsRooted())
+		{
+			S->AddToRoot();
+		}
+		return S;
+	}
+
+	// Paths that failed both layouts. Without this a missing pack retried
+	// two disk lookups on every click.
+	TSet<FString>& MissingSoundPaths()
+	{
+		static TSet<FString> Missing;
+		return Missing;
+	}
+
 	// Layout-proof: the Fab library lived under /Game/Fabs/<Pack> for a
 	// while and now lives at /Game/<Pack> (2026-06-11 re-upload). The
 	// loader tries the root layout first, then the legacy Fabs prefix,
@@ -20,6 +37,8 @@ namespace
 	{
 		if (!Cache)
 		{
+			if (MissingSoundPaths().Contains(AssetPath)) return nullptr;
+
 			Cache = LoadObject<USoundBase>(nullptr, AssetPath, nullptr, LOAD_NoWarn | LOAD_Quiet);
 			if (!Cache)
 			{
@@ -31,6 +50,12 @@ namespace
 					Cache = LoadObject<USoundBase>(nullptr, *Legacy, nullptr, LOAD_NoWarn | LOAD_Quiet);
 				}
 			}
+			if (!Cache)
+			{
+				MissingSoundPaths().Add(AssetPath);
+				return nullptr;
+			}
+			RootSound(Cache);
 		}
 		return Cache;
 	}
@@ -41,6 +66,10 @@ namespace
 	constexpr int32 NumSurfaces = 10;
 	constexpr int32 NumGaits    = 5;
 	USoundBase* GFootstepCache[NumSurfaces][NumGaits] = {};
+	// Set once a surface/gait has been probed, hit or miss. Without it a
+	// missing footstep pack re-ran 8 failed loads (plus 8 for the Concrete
+	// fallback) on every single step.
+	bool GFootstepTried[NumSurfaces][NumGaits] = {};
 
 	const TCHAR* SurfaceFolderName(EQRFootSurface S)
 	{
@@ -90,7 +119,8 @@ namespace
 		const int32 SI = static_cast<int32>(S);
 		const int32 GI = static_cast<int32>(G);
 		if (SI < 0 || SI >= NumSurfaces || GI < 0 || GI >= NumGaits) return nullptr;
-		if (GFootstepCache[SI][GI]) return GFootstepCache[SI][GI];
+		if (GFootstepTried[SI][GI]) return GFootstepCache[SI][GI];
+		GFootstepTried[SI][GI] = true;
 
 		// Cue path convention from the Fab pack:
 		//   /Game/Essential_Foosteps_SK/CUE/<Surface>/
@@ -108,10 +138,10 @@ namespace
 			const FString Path = FString::Printf(
 				TEXT("/Game/Essential_Foosteps_SK/CUE/%s/%s.%s"),
 				SurfaceFolderName(S), *Stem, *Stem);
-			S2 = LoadObject<USoundBase>(nullptr, *Path);
+			S2 = LoadObject<USoundBase>(nullptr, *Path, nullptr, LOAD_NoWarn | LOAD_Quiet);
 			if (S2) break;
 		}
-		GFootstepCache[SI][GI] = S2;
+		GFootstepCache[SI][GI] = RootSound(S2);
 
 		// Concrete Walk is the universal fallback if the surface-gait
 		// combo doesn't exist; populate it lazily so subsequent misses

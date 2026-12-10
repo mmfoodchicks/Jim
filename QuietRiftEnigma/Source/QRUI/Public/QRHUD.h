@@ -139,6 +139,12 @@ public:
 	virtual void DrawHUD() override;
 
 private:
+	// UI-11: was a function-static TObjectPtr — invisible to GC and kept
+	// across PIE sessions, so the next session called RemoveFromParent on
+	// a dead widget.
+	UPROPERTY()
+	TObjectPtr<UUserWidget> DebugOverlayWidget = nullptr;
+
 	TArray<FQRHUDToast> Toasts;
 	FText InteractPrompt;   // empty = hidden
 

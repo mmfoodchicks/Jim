@@ -114,15 +114,14 @@ void AQRHUD::ShowDebugOverlay(bool bShow)
 {
 	if (!DebugOverlayWidgetClass) return;
 	// Debug overlay created on demand
-	static TObjectPtr<UUserWidget> DebugWidget = nullptr;
-	if (bShow && !DebugWidget)
+	if (bShow && !DebugOverlayWidget)
 	{
-		DebugWidget = CreateAndAddWidget(DebugOverlayWidgetClass, 100);
+		DebugOverlayWidget = CreateAndAddWidget(DebugOverlayWidgetClass, 100);
 	}
-	else if (!bShow && DebugWidget)
+	else if (!bShow && DebugOverlayWidget)
 	{
-		DebugWidget->RemoveFromParent();
-		DebugWidget = nullptr;
+		DebugOverlayWidget->RemoveFromParent();
+		DebugOverlayWidget = nullptr;
 	}
 }
 

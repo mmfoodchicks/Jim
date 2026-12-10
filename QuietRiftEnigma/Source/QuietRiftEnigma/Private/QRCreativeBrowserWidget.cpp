@@ -180,14 +180,14 @@ void UQRCreativeBrowserWidget::RebuildResultList()
 	{
 		if (!Def) continue;
 
+		// UI-7: NAME_None. Fixed names re-used on every search keystroke
+		// made NewObject replace a live widget Slate could still hold.
 		UQRResultButton* Btn = WidgetTree->ConstructWidget<UQRResultButton>(
-			UQRResultButton::StaticClass(),
-			*FString::Printf(TEXT("ResBtn_%s"), *Def->ItemId.ToString()));
+			UQRResultButton::StaticClass(), NAME_None);
 		Btn->CarriedDefinition = Def;
 		Btn->OnResultRowClicked.AddDynamic(this, &UQRCreativeBrowserWidget::HandleResultRowClicked);
 
-		UTextBlock* Label = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass(),
-			*FString::Printf(TEXT("ResLbl_%s"), *Def->ItemId.ToString()));
+		UTextBlock* Label = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass(), NAME_None);
 		const FString Name = Def->DisplayName.IsEmpty() ? Def->ItemId.ToString()
 		                                                : Def->DisplayName.ToString();
 		Label->SetText(FText::FromString(FString::Printf(TEXT("%s   [%s]"),
@@ -199,7 +199,7 @@ void UQRCreativeBrowserWidget::RebuildResultList()
 
 	if (Filtered.Num() == 0 && AllDefs.Num() == 0)
 	{
-		UTextBlock* Empty = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass(), TEXT("Empty"));
+		UTextBlock* Empty = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass(), NAME_None);
 		Empty->SetText(FText::FromString(TEXT(
 			"No items found. Make sure Project Settings → Asset Manager has a "
 			"'QRItem' primary asset type entry scanning your item folder.")));
