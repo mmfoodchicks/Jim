@@ -64,9 +64,18 @@ void AQRFactionCamp::BeginPlay()
 
 void AQRFactionCamp::HandleRaidLaunched(FQRRaidPlan Plan)
 {
-	if (!HasAuthority() || !RaiderClass) return;
+	if (!HasAuthority()) return;
 	UWorld* W = GetWorld();
-	if (!W) return;
+	if (!W || !RaiderClass)
+	{
+		// The sim already moved the party into DeployedMilitary; soldiers
+		// that never spawn must come straight back or they leak for good.
+		if (Sim)
+		{
+			for (int32 i = 0; i < Plan.PartySize; ++i) Sim->ReturnUnreportedRaider();
+		}
+		return;
+	}
 
 	const FVector Origin = Plan.OriginLocation;
 
@@ -95,7 +104,11 @@ void AQRFactionCamp::HandleRaidLaunched(FQRRaidPlan Plan)
 
 		AQRNPCActor* Raider = W->SpawnActor<AQRNPCActor>(RaiderClass,
 			Origin + Offset, FRotator::ZeroRotator, SP);
-		if (!Raider) continue;
+		if (!Raider)
+		{
+			if (Sim) Sim->ReturnUnreportedRaider();
+			continue;
+		}
 
 		FQRNPCMovement::SnapToGround(Raider, this);
 

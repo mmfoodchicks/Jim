@@ -376,14 +376,18 @@ sprint closed items 2, 4-9 but only CLAUDE.md said so). CLAUDE.md's
 6. **Mount husbandry loop** — ✅ closed 2026-06-11.
    `UQRMountHusbandryComponent` (BaseTameDays, stress pool, panic);
    Courser + Dray subclassed. 2026-07-08: farmer NPCs FeedOrPet daily.
-7. **Leader directive chains + Moral Compass** — ✅ closed 2026-06-11
-   (chain side): `OnQuestIssued` fires at Escalating→QuestIssued;
-   `IssueDirectiveMission` materializes a family-matched mission.
+7. **Leader directive chains + Moral Compass** — 🟡 reopened 2026-12-10
+   (audit S4-G2): `OnQuestIssued` / `IssueDirectiveMission` exist, but
+   nothing calls `AdvanceIssueEscalation` / `AddDirective` and the
+   GameState has no leader component, so no directive quest is ever
+   issued. Fix is slice 4 part 2 (GameState-level colony leader).
 8. **Faction raid experience bands** — ✅ closed 2026-06-11.
    `FQRRaidPlan::Experience` via `DetermineRaidTier`; raid AI restamps
    perception/speed/damage/retreat per tier.
-9. **Civilian Fight mode** — ✅ closed 2026-06-11. Fight state
-   acquires nearest live raider, fires on `FireIntervalSeconds`.
+9. **Civilian Fight mode** — 🟡 reopened 2026-12-10 (audit S4-P6):
+   Fight is unreachable (colonists carry no inventory, so `IsArmed` is
+   never true). User design: morale decides (great = fight via an armory
+   station, good = hide, bad = flee). Slice 4 part 2.
 10. **Codex save persistence** — ✅ closed (verified 2026-12-10 audit).
     Research-side codex states persist via `FQRSaveSnapshot` (save v2),
     and the game-module `UQRCodexSubsystem::Entries` map (SeenCount /

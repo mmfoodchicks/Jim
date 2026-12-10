@@ -160,16 +160,6 @@ void UQRRaidPartyAI::TickComponent(float DeltaTime, ELevelTick TickType,
 				break;
 			}
 		}
-		// No hit landed for a long while (target on a roof, behind a
-		// wall, out of reach): give up the raid instead of standing under
-		// it forever (M4).
-		SecondsSinceHit += DeltaTime;
-		if (SecondsSinceHit > 15.0f)
-		{
-			CurrentTarget = nullptr;
-			SetState(EQRRaidPartyState::Retreat);
-			break;
-		}
 		const FVector Delta = T->GetActorLocation() - Owner->GetActorLocation();
 		const float DistSq2D = Delta.SizeSquared2D();
 		if (DistSq2D > PerceptionRadius * PerceptionRadius * 1.5f * 1.5f)
@@ -182,9 +172,19 @@ void UQRRaidPartyAI::TickComponent(float DeltaTime, ELevelTick TickType,
 		// Melee reach is 2D plus a height limit: a pure 3D check never
 		// connected with a target above/below 180 cm, and reached
 		// through walls sideways.
-		if (DistSq2D > AttackRadius * AttackRadius || FMath::Abs(Delta.Z) > 150.0f)
+		const bool bIn2D = DistSq2D <= AttackRadius * AttackRadius;
+		if (!bIn2D || FMath::Abs(Delta.Z) > 150.0f)
 		{
 			MoveToward(T->GetActorLocation(), EngageSpeed, DeltaTime);
+			// Out of reach for a long while (target on a roof, behind a
+			// wall): give up the raid instead of standing under it forever
+			// (M4). Only stalled time counts -- an honest chase across open
+			// ground must not send the party home.
+			if ((bIn2D || BlockedSeconds > 0.0f) && (SecondsSinceHit += DeltaTime) > 15.0f)
+			{
+				CurrentTarget = nullptr;
+				SetState(EQRRaidPartyState::Retreat);
+			}
 			break;
 		}
 		// In attack range.

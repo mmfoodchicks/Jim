@@ -93,8 +93,14 @@ void UQRCampSimComponent::ReportRaiderLost(int32 RaidSerial)
 
 void UQRCampSimComponent::ReportRaiderReturned(int32 RaidSerial, bool bDealtDamage)
 {
-	if (State.DeployedMilitary > 0) State.DeployedMilitary -= 1;
-	State.MilitaryStrength += 1;
+	// Only a soldier that is actually out can come home (the legacy
+	// ReportRaidSuccessful wrapper, or a return landing after a restore,
+	// used to mint military from nothing).
+	if (State.DeployedMilitary > 0)
+	{
+		State.DeployedMilitary -= 1;
+		State.MilitaryStrength += 1;
+	}
 
 	// One success per raid, not per returner: a party of 3 that walked to
 	// an empty spot and back used to add 3 "successful raids" (Veteran

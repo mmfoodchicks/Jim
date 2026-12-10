@@ -81,7 +81,6 @@ void AQRNPCActor::BeginPlay()
 	if (MeshComp && !MeshComp->GetSkeletalMeshAsset())
 	{
 		static const TCHAR* MeshPaths[] = {
-			TEXT("/Game/Characters/Mannequins/Meshes/SKM_Quinn_Simple.SKM_Quinn_Simple"),
 			TEXT("/Game/ControlRig/Characters/Mannequins/Meshes/SKM_Quinn_Simple.SKM_Quinn_Simple"),
 			TEXT("/Game/ControlRig/Characters/Mannequins/Meshes/SKM_Manny_Simple.SKM_Manny_Simple"),
 			TEXT("/Game/ControlRig/Characters/Mannequins/Meshes/SKM_Quinn.SKM_Quinn"),
@@ -131,15 +130,33 @@ float AQRNPCActor::TakeDamage(float DamageAmount, const FDamageEvent& DamageEven
 void AQRNPCActor::ApplyHostileTint(const FLinearColor& Color)
 {
 	if (!MeshComp) return;
+	// The mannequin material's colour parameter name can't be checked
+	// outside the editor, so try the usual ones and say so when none of
+	// them exist (then raiders stay grey -- report the log line).
+	static const TCHAR* ParamNames[] = {
+		TEXT("Tint"), TEXT("BaseColor"), TEXT("Color"), TEXT("Paint Tint"),
+	};
+	bool bAnyParam = false;
 	for (int32 i = 0; i < MeshComp->GetNumMaterials(); ++i)
 	{
 		if (UMaterialInstanceDynamic* MID = MeshComp->CreateDynamicMaterialInstance(i))
 		{
-			MID->SetVectorParameterValue(TEXT("Tint"), Color);
-			MID->SetVectorParameterValue(TEXT("BaseColor"), Color);
-			MID->SetVectorParameterValue(TEXT("Color"), Color);
-			MID->SetVectorParameterValue(TEXT("Paint Tint"), Color);
+			for (const TCHAR* Name : ParamNames)
+			{
+				FLinearColor Existing;
+				if (MID->GetVectorParameterValue(FHashedMaterialParameterInfo(FName(Name)), Existing))
+				{
+					bAnyParam = true;
+				}
+				MID->SetVectorParameterValue(FName(Name), Color);
+			}
 		}
+	}
+	if (!bAnyParam)
+	{
+		UE_LOG(LogTemp, Warning,
+			TEXT("[QRNPC] ApplyHostileTint: none of Tint/BaseColor/Color/Paint Tint exist on %s's materials -- raiders will look like villagers"),
+			*GetName());
 	}
 }
 

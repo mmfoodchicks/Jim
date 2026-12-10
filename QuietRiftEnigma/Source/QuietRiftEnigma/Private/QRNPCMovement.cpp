@@ -1,6 +1,7 @@
 #include "QRNPCMovement.h"
 #include "GameFramework/Actor.h"
 #include "Components/CapsuleComponent.h"
+#include "Components/PrimitiveComponent.h"
 #include "Engine/World.h"
 #include "Engine/HitResult.h"
 #include "CollisionQueryParams.h"
@@ -8,6 +9,7 @@
 namespace
 {
 	constexpr float QRClearanceCm = 2.5f;    // keep the capsule off the seams
+	constexpr float QRSkinCm      = 1.5f;    // gap left between capsule and a wall it hit
 	constexpr float QRMaxDropCm   = 150.0f;  // per step; more = a fall
 	constexpr float QRMinWalkableZ = 0.55f;  // ~57 degrees
 
@@ -77,33 +79,72 @@ EQRNPCMoveResult FQRNPCMovement::StepToward(AActor* Actor, const FVector& Dest,
 	if (IgnoreActor) QP.AddIgnoredActor(IgnoreActor);
 
 	// 1. Lifted horizontal sweep, with one slide along a blocking wall.
+	// Every contact is backed off by a skin: an exact-contact end left the
+	// next sweep starting IN the wall, which either took the step unswept
+	// (through the wall) or zeroed the slide (false Blocked on every
+	// oblique wall).
 	const FVector Lift(0, 0, StepHeightCm);
 	const FVector Start = Cur + Lift;
-	FVector End = Start + Dir * StepLen;
-	FHitResult Hit;
-	if (Sweep(W, Hit, Start, End, Shape, QP))
+	const FVector Target = Start + Dir * StepLen;
+
+	// False when the sweep starts inside something (OutPen = that component).
+	auto SweepAndSlide = [&](const FCollisionQueryParams& Params, FVector& OutEnd,
+		const UPrimitiveComponent*& OutPen) -> bool
 	{
+		FHitResult Hit;
+		if (!Sweep(W, Hit, Start, Target, Shape, Params))
+		{
+			OutEnd = Target;
+			return true;
+		}
 		if (Hit.bStartPenetrating)
 		{
-			// Spawned/pushed into geometry: let it walk out unswept
-			// rather than freezing inside the wall.
+			OutPen = Hit.GetComponent();
+			OutEnd = Start;
+			return false;
+		}
+		FVector N = Hit.ImpactNormal;
+		N.Z = 0.0f;
+		N = N.GetSafeNormal();
+		const FVector Reached = N.IsNearlyZero()
+			? Hit.Location - Dir * QRSkinCm
+			: Hit.Location + N * QRSkinCm;
+		OutEnd = Reached;
+		if (N.IsNearlyZero()) return true;
+
+		FVector Slide = FVector::VectorPlaneProject(Target - Hit.Location, N);
+		Slide.Z = 0.0f;
+		if (Slide.SizeSquared() <= 1.0f) return true;
+		FHitResult SlideHit;
+		if (!Sweep(W, SlideHit, Reached, Reached + Slide, Shape, Params))
+		{
+			OutEnd = Reached + Slide;
+		}
+		else if (!SlideHit.bStartPenetrating)
+		{
+			OutEnd = Reached + Slide.GetSafeNormal() * FMath::Max(0.0f, SlideHit.Distance - QRSkinCm);
+		}
+		return true;
+	};
+
+	FCollisionQueryParams MoveQP = QP;
+	FVector End = Start;
+	const UPrimitiveComponent* Pen = nullptr;
+	if (!SweepAndSlide(MoveQP, End, Pen))
+	{
+		// Starting inside something (spawned into a wall, lifted into a low
+		// roof): ignore just that one component and try once more, so the
+		// NPC can leave it but still stops on every other wall. Still stuck
+		// -> stay put and let the caller's Blocked timers decide.
+		const UPrimitiveComponent* Pen2 = nullptr;
+		if (Pen)
+		{
+			MoveQP.AddIgnoredComponent(Pen);
+			if (!SweepAndSlide(MoveQP, End, Pen2)) End = Start;
 		}
 		else
 		{
-			const FVector Reached = Hit.Location;
-			FVector N = Hit.ImpactNormal;
-			N.Z = 0.0f;
-			N = N.GetSafeNormal();
-			FVector Slide = FVector::VectorPlaneProject(End - Reached, N);
-			Slide.Z = 0.0f;
-			End = Reached;
-			if (!N.IsNearlyZero() && Slide.SizeSquared() > 1.0f)
-			{
-				FHitResult SlideHit;
-				End = Sweep(W, SlideHit, Reached, Reached + Slide, Shape, QP)
-					? (SlideHit.bStartPenetrating ? Reached : SlideHit.Location)
-					: Reached + Slide;
-			}
+			End = Start;
 		}
 	}
 
@@ -120,7 +161,7 @@ EQRNPCMoveResult FQRNPCMovement::StepToward(AActor* Actor, const FVector& Dest,
 		// short fall). Nothing there -> keep the old height.
 		FHitResult Far;
 		if (W->LineTraceSingleByChannel(Far, End, End - FVector(0, 0, 3000.0f),
-			ECC_Pawn, QP, MakeResponses()) && Far.ImpactNormal.Z >= QRMinWalkableZ)
+			ECC_Pawn, MoveQP, MakeResponses()) && Far.ImpactNormal.Z >= QRMinWalkableZ)
 		{
 			NewLoc.Z = Far.ImpactPoint.Z + HalfHeight + QRClearanceCm;
 		}
