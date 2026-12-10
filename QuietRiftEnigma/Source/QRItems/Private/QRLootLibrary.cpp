@@ -124,6 +124,16 @@ int32 UQRLootLibrary::RollAndDeposit(const UDataTable* Table, FName RowName, int
                                       UQRInventoryComponent* Target,
                                       const UDataTable* ItemDefinitionTable)
 {
+	TArray<FQRLootOverflow> Ignored;
+	return RollAndDepositWithOverflow(Table, RowName, Tier, Target, ItemDefinitionTable, Ignored);
+}
+
+int32 UQRLootLibrary::RollAndDepositWithOverflow(const UDataTable* Table, FName RowName, int32 Tier,
+                                      UQRInventoryComponent* Target,
+                                      const UDataTable* ItemDefinitionTable,
+                                      TArray<FQRLootOverflow>& OutOverflow)
+{
+	OutOverflow.Reset();
 	if (!Target) return 0;
 	const TArray<FQRRolledLoot> Rolled = RollTable(Table, RowName, Tier);
 	int32 Added = 0;
@@ -139,6 +149,12 @@ int32 UQRLootLibrary::RollAndDeposit(const UDataTable* Table, FName RowName, int
 		int32 Remainder = 0;
 		Target->TryAddByDefinition(Def, R.Quantity, Remainder);
 		Added += (R.Quantity - Remainder);
+		if (Remainder > 0)
+		{
+			FQRLootOverflow& O = OutOverflow.AddDefaulted_GetRef();
+			O.Def = Def;
+			O.Quantity = Remainder;
+		}
 	}
 
 	return Added;

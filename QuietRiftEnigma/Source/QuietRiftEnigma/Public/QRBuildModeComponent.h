@@ -55,8 +55,15 @@ public:
 	UQRBuildModeComponent();
 
 	// ── Config ───────────────────────────────
+	// Left unset, BeginPlay loads the shipped catalog
+	// (/Game/QuietRift/Data/Build/DT_BuildCatalog) -- with no native
+	// default, a BP that forgot to assign it had no build menu and a
+	// load sent the whole base to "carried forward".
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Build")
 	TObjectPtr<UDataTable> PieceCatalog;
+
+	// The shipped catalog, loaded on demand (null if the asset is missing).
+	static UDataTable* LoadDefaultPieceCatalog();
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Build")
 	TObjectPtr<UDataTable> ItemDefinitionTable;

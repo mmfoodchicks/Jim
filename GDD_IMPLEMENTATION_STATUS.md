@@ -384,13 +384,11 @@ sprint closed items 2, 4-9 but only CLAUDE.md said so). CLAUDE.md's
    perception/speed/damage/retreat per tier.
 9. **Civilian Fight mode** — ✅ closed 2026-06-11. Fight state
    acquires nearest live raider, fires on `FireIntervalSeconds`.
-10. **Codex save persistence** — 🟡 partial (2026-06-11). Save v2
-    persists `UQRResearchComponent` state (tech nodes, micro-research,
-    `CodexStates`) via `FQRSaveSnapshot`. Still missing: the game-
-    module `UQRCodexSubsystem::Entries` map (SeenCount / FirstSeen /
-    per-entry state) — it lives in the game module so QRSaveNet can't
-    reference its struct; needs an export/import pair like
-    `UQRLootedRegistry` uses.
+10. **Codex save persistence** — ✅ closed (verified 2026-12-10 audit).
+    Research-side codex states persist via `FQRSaveSnapshot` (save v2),
+    and the game-module `UQRCodexSubsystem::Entries` map (SeenCount /
+    FirstSeen) persists through `ExportEntries` / `ImportEntries` into
+    `FQRGameSaveData::CodexEntries`, wired in `AQRGameMode`.
 11. **Co-op transaction-ID safety net** — GDD demands server-authored
     transaction IDs on every inventory mutation to prevent dupes.
     Standard UE replication is used; no transaction-ID layer yet.

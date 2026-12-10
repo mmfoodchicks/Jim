@@ -103,6 +103,15 @@ struct QRITEMS_API FQRRolledLoot
  * reproducible loot (save-system replay, world-gen, automated tests).
  * The non-Seeded variant uses FMath::RandRange (global RNG).
  */
+// A rolled stack that didn't fit the target inventory. Plain C++ (not
+// reflected): the game module turns these into ground items, which this
+// module can't reference.
+struct FQRLootOverflow
+{
+	const UQRItemDefinition* Def = nullptr;
+	int32 Quantity = 0;
+};
+
 UCLASS()
 class QRITEMS_API UQRLootLibrary : public UBlueprintFunctionLibrary
 {
@@ -120,11 +129,18 @@ public:
 
 	// Convenience: roll a table and push every result into an inventory.
 	// Returns the number of items added (sum of quantities). Items that
-	// won't fit (weight/volume/slots) are silently dropped.
+	// won't fit (weight/volume/slots) are lost -- prefer the overflow
+	// variant below, which reports them so the caller can drop them.
 	UFUNCTION(BlueprintCallable, Category = "Loot")
 	static int32 RollAndDeposit(const UDataTable* Table, FName RowName, int32 Tier,
 	                             UQRInventoryComponent* Target,
 	                             const UDataTable* ItemDefinitionTable);
+
+	// Same, but anything that doesn't fit is returned in OutOverflow.
+	static int32 RollAndDepositWithOverflow(const UDataTable* Table, FName RowName, int32 Tier,
+	                             UQRInventoryComponent* Target,
+	                             const UDataTable* ItemDefinitionTable,
+	                             TArray<FQRLootOverflow>& OutOverflow);
 
 	// Compute total weight of all valid entries for a tier — useful for UI
 	// previews that show "this container has ~N candidate items."

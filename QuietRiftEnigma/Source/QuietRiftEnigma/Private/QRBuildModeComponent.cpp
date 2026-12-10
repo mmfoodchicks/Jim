@@ -21,6 +21,17 @@ UQRBuildModeComponent::UQRBuildModeComponent()
 void UQRBuildModeComponent::BeginPlay()
 {
 	Super::BeginPlay();
+	if (!PieceCatalog) PieceCatalog = LoadDefaultPieceCatalog();
+}
+
+UDataTable* UQRBuildModeComponent::LoadDefaultPieceCatalog()
+{
+	// Lazy LoadObject, not a ConstructorHelpers finder: a missing asset at
+	// CDO time spams load errors (the project backed away from
+	// FObjectFinder for that reason).
+	return LoadObject<UDataTable>(nullptr,
+		TEXT("/Game/QuietRift/Data/Build/DT_BuildCatalog.DT_BuildCatalog"),
+		nullptr, LOAD_NoWarn | LOAD_Quiet);
 }
 
 const FQRBuildPieceRow* UQRBuildModeComponent::FindPieceRow(FName PieceId) const
@@ -332,7 +343,9 @@ bool UQRBuildModeComponent::TryConfirmPlacement()
 	UStaticMesh* Mesh = Row->Mesh.LoadSynchronous();
 	if (!Mesh) return false;
 
-	if (!ConsumeMaterials(Row->MaterialCost))
+	// Check, spawn, THEN consume: materials used to be taken before the
+	// spawn, and a failed spawn refunded nothing.
+	if (!HasMaterialsFor(CurrentPieceId))
 	{
 		LastBlockerReason = FText::FromString(TEXT("Missing materials at confirm time"));
 		OnPlacementBlocked.Broadcast(LastBlockerReason);
@@ -345,6 +358,14 @@ bool UQRBuildModeComponent::TryConfirmPlacement()
 	const FTransform Xform(GhostActor->GetActorRotation(), GhostActor->GetActorLocation());
 	AActor* Piece = SpawnPlacedPiece(W, Mesh, CurrentPieceId, Xform, FGuid::NewGuid());
 	if (!Piece) return false;
+
+	if (!ConsumeMaterials(Row->MaterialCost))
+	{
+		Piece->Destroy();
+		LastBlockerReason = FText::FromString(TEXT("Missing materials at confirm time"));
+		OnPlacementBlocked.Broadcast(LastBlockerReason);
+		return false;
+	}
 
 	OnPiecePlaced.Broadcast(Piece);
 
@@ -366,17 +387,24 @@ AActor* UQRBuildModeComponent::SpawnPlacedPiece(UWorld* World, UStaticMesh* Mesh
 	AActor* Piece = World->SpawnActor<AActor>(AActor::StaticClass(), Xform, Params);
 	if (!Piece) return nullptr;
 
+	// Configure everything, root it and place it BEFORE registering. A bare
+	// AActor has no root, so the spawn transform was dropped; the old order
+	// then registered the component as Static and called SetWorldTransform,
+	// which the engine refuses for a registered Static component in a live
+	// world ("Mobility ... has to be 'Movable'") -- every piece landed at the
+	// world origin. Mesh before mobility: a registered Static component also
+	// refuses SetStaticMesh, should this ever be reordered.
 	UStaticMeshComponent* SMC = NewObject<UStaticMeshComponent>(Piece);
-	SMC->RegisterComponent();
 	SMC->SetStaticMesh(Mesh);
 	SMC->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
-	SMC->SetMobility(EComponentMobility::Static);
 	// Match the object type to the mobility — a runtime StaticMeshComponent
 	// defaults to WorldDynamic, which the snap/overlap queries (and this
 	// class's own AllStaticObjects searches) never saw.
 	SMC->SetCollisionObjectType(ECC_WorldStatic);
+	SMC->SetMobility(EComponentMobility::Static);
 	Piece->SetRootComponent(SMC);
 	SMC->SetWorldTransform(Xform);
+	SMC->RegisterComponent();
 
 	UQRBuildPieceTag* Tag = NewObject<UQRBuildPieceTag>(Piece);
 	Tag->PieceId   = PieceId;

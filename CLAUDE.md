@@ -214,11 +214,14 @@ the reverse). Keep it that way.
   so the project plays without designer WBP authoring. Designer can
   subclass to swap in polished WBP_ later.
 - **Save lifecycle**: `AQRGameMode` autosaves on BeginPlay (load),
-  Logout, EndPlay, and every 5 min. Pause menu Save button + Main menu
-  Continue both use the QuickSave slot.
+  Logout, EndPlay, and every 5 min. Shutdown paths (EndPlay, Logout,
+  Quit to Desktop / Menu) use the synchronous `QuickSaveBlocking`.
+  Pause menu Save button + Main menu Continue both use the QuickSave
+  slot.
 - **Save extension rule** (since save v2, 2026-06-11; v3 2026-08-09
-  added colonist roles + hotbar — hotbar capture lives in `AQRGameMode`
-  as the documented module-boundary exception): all capture/apply
+  added colonist roles + hotbar; v4 2026-12-10 added ground items
+  (`AQRWorldItem`) + world size — hotbar and ground-item capture live in
+  `AQRGameMode` as the documented module-boundary exception): all capture/apply
   logic lives in `FQRSaveSnapshot` (`QRSaveNet/QRSaveSnapshotLibrary`).
   A system persists iff it has a Capture/Apply pair there — never
   hand-copy fields in `QuickSave` again; that's how research, armour
@@ -356,9 +359,10 @@ Genuinely-missing gaps, in priority order (see §N of
    restamps perception/speed/damage/retreat per tier.
 9. **Civilian Fight mode** — ✅ closed 2026-06-11. Fight state acquires
    the nearest live raider and fires on `FireIntervalSeconds`.
-10. **Codex save persistence** — 🟡 partial 2026-06-11: research-side
-    codex states persist via save v2 (`FQRSaveSnapshot`); the game-
-    module `UQRCodexSubsystem::Entries` map still doesn't.
+10. **Codex save persistence** — ✅ closed (verified 2026-12-10 audit):
+    research-side codex states persist via `FQRSaveSnapshot`, and the
+    `UQRCodexSubsystem::Entries` map via `ExportEntries`/`ImportEntries`
+    (`FQRGameSaveData::CodexEntries`).
 11. **Co-op transaction-ID safety net.**
 12. **Programmatic Landscape import.**
 13. **World partition streaming + chunk delta saves** — 🟡 visual side

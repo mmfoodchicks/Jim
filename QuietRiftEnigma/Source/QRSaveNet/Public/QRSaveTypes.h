@@ -53,6 +53,23 @@ struct QRSAVENET_API FQRItemSaveData
 	UPROPERTY() EQRSavedEquipSlot EquippedSlot = EQRSavedEquipSlot::None;
 };
 
+// SaveVersion 4: an item lying on the ground (dropped, wreck loot not yet
+// picked up, loot overflow, death drops), with its per-instance state.
+USTRUCT()
+struct QRSAVENET_API FQRWorldItemSaveData
+{
+	GENERATED_BODY()
+
+	UPROPERTY() FQRItemSaveData Item;
+	UPROPERTY() FVector Location = FVector::ZeroVector;
+	UPROPERTY() FRotator Rotation = FRotator::ZeroRotator;
+	// False = fresh loot: restore with the definition's defaults.
+	UPROPERTY() bool bHasInstanceState = false;
+	// Blueprint subclass path (a crash site's WorldItemClass). Empty =
+	// the native AQRWorldItem.
+	UPROPERTY() FString ClassPath;
+};
+
 // Serializable weapon runtime state (per-equipped weapon on a survivor)
 USTRUCT()
 struct QRSAVENET_API FQRWeaponSaveData
@@ -308,4 +325,19 @@ struct QRSAVENET_API FQRGameSaveData
 	// the everything-in-FQRSaveSnapshot rule.
 	UPROPERTY() TArray<FName> HotbarSlotItemIds;
 	UPROPERTY() int32 HotbarActiveSlot = -1;
+
+	// SaveVersion 4: ground items. Captured/applied by AQRGameMode (the
+	// AQRWorldItem actor is game-module) -- same documented exception as
+	// the hotbar. Without this, wreck loot either re-scattered on every
+	// load or (once that was fixed) vanished if not yet picked up.
+	UPROPERTY() TArray<FQRWorldItemSaveData> WorldItems;
+	// True when WorldItems was captured (v4+). A v3 save deserializes this
+	// as false, so the loader can tell "no ground items" from "never saved
+	// ground items" and keep the world's freshly scattered loot.
+	UPROPERTY() bool bWorldItemsCaptured = false;
+
+	// SaveVersion 4: the generated world's size. 0 = not recorded (v3):
+	// the game mode's bootstrap size is used.
+	UPROPERTY() float WorldMapSizeKm = 0.0f;
+	UPROPERTY() float WorldCellSizeMeters = 0.0f;
 };

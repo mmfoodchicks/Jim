@@ -113,6 +113,13 @@ EQRInventoryResult UQRInventoryComponent::TryAddItem(UQRItemInstance* Item, int3
 			int32 ToAdd = FMath::Min(Space, Remaining);
 			Existing->Quantity += ToAdd;
 			Remaining -= ToAdd;
+			// A merged stack takes the WORSE spoil of the two: fresh food
+			// mixed with rotting food doesn't reset the rot.
+			if (ToAdd > 0 && Item->SpoilProgress > Existing->SpoilProgress)
+			{
+				Existing->SpoilProgress  = Item->SpoilProgress;
+				Existing->EdibilityState = Item->EdibilityState;
+			}
 		}
 	}
 
@@ -131,6 +138,7 @@ EQRInventoryResult UQRInventoryComponent::TryAddItem(UQRItemInstance* Item, int3
 		NewInst->Initialize(Item->Definition, FMath::Min(Remaining, SlotMax));
 		NewInst->SpoilProgress  = Item->SpoilProgress;
 		NewInst->EdibilityState = Item->EdibilityState;
+		NewInst->Durability     = Item->Durability;   // was reset to new on every pickup
 
 		int32 SlotIdx = Items.Add(NewInst);
 		Remaining -= NewInst->Quantity;
@@ -604,6 +612,10 @@ void UQRInventoryComponent::TickComponent(float DeltaTime, ELevelTick TickType, 
 		{
 			if (Inst) Inst->AdvanceSpoilByHours(SpoilAccumulatedHours);
 		}
+		// Equipping moves an instance out of Items, so food held in the
+		// hand / offhand never spoiled.
+		if (HandSlot)    HandSlot->AdvanceSpoilByHours(SpoilAccumulatedHours);
+		if (OffhandSlot) OffhandSlot->AdvanceSpoilByHours(SpoilAccumulatedHours);
 		SpoilAccumulatedHours = 0.0f;
 	}
 }

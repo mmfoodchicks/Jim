@@ -71,6 +71,13 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Hotbar")
 	void SelectSlot(int32 SlotIndex);
 
+	// Save-restore path: set the active slot WITHOUT the SelectSlot toggle
+	// (SelectSlot(i) on an already-active i deactivates). -1 = no active
+	// slot. bSyncHand re-routes the hand to the slot (and empties it for
+	// -1); pass false to leave a restored hand item alone. Authority only.
+	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Hotbar")
+	void RestoreActiveSlot(int32 SlotIndex, bool bSyncHand = true);
+
 	UFUNCTION(BlueprintCallable, Category = "Hotbar")
 	void SelectNext();
 

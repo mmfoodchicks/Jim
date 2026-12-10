@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
+#include "QRTypes.h"
 #include "QRWorldItem.generated.h"
 
 class UStaticMeshComponent;
@@ -46,6 +47,25 @@ public:
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Replicated, Category = "World Item")
 	int32 Quantity = 1;
+
+	// Per-instance state carried through a drop -> pickup (and a save),
+	// so a worn tool or half-spoiled food doesn't come back factory-new.
+	// Only applied when bHasInstanceState (fresh loot uses the def's
+	// defaults).
+	UPROPERTY(BlueprintReadOnly, Category = "World Item")
+	bool bHasInstanceState = false;
+
+	UPROPERTY(BlueprintReadOnly, Category = "World Item")
+	float Durability = -1.0f;
+
+	UPROPERTY(BlueprintReadOnly, Category = "World Item")
+	float SpoilProgress = 0.0f;
+
+	UPROPERTY(BlueprintReadOnly, Category = "World Item")
+	EQREdibilityState EdibilityState = EQREdibilityState::Unknown;
+
+	// Copy durability / spoil / edibility from an inventory instance.
+	void CaptureInstanceState(const UQRItemInstance* From);
 
 	// Optional editor-time def pointer — if set in a placed actor, BeginPlay
 	// applies its mesh + ids automatically so designers don't have to keep

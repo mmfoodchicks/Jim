@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/SaveGame.h"
+#include "Async/Future.h"
 #include "QRSaveTypes.h"
 #include "QRSaveGameSystem.generated.h"
 
@@ -27,7 +28,7 @@ public:
 
 // Current save layout version — bump this whenever FQRGameSaveData or its nested structs change.
 // MigrateToCurrentVersion() must handle every intermediate step.
-static constexpr int32 QRCurrentSaveVersion = 3;
+static constexpr int32 QRCurrentSaveVersion = 4;
 
 // Singleton-accessible save/load coordinator
 UCLASS(BlueprintType, Blueprintable)
@@ -45,7 +46,19 @@ public:
 
 	// ── Interface ────────────────────────────
 	// C++ only: FQRGameSaveData isn't a BlueprintType.
+	// Serialises on the game thread, writes the file on a worker thread.
+	// Only one write is ever in flight: a new save waits for the previous
+	// write first, so two writers never touch the slot file at once.
 	void SaveGame(const FQRGameSaveData& DataToSave, const FString& SlotName, int32 UserIndex = 0);
+
+	// Shutdown path (quit, level travel, PIE stop): waits for any in-
+	// flight write, then writes synchronously, so the file is on disk
+	// before the process can exit. Returns success.
+	bool SaveGameBlocking(const FQRGameSaveData& DataToSave, const FString& SlotName, int32 UserIndex = 0);
+
+	// Block until the in-flight async write (if any) has hit the disk.
+	// Call before deleting or overwriting the slot from another path.
+	void WaitForPendingWrite();
 
 	UFUNCTION(BlueprintCallable, Category = "Save")
 	void LoadGame(const FString& SlotName, int32 UserIndex = 0);
@@ -65,6 +78,12 @@ public:
 
 	// ── Async Callbacks ──────────────────────
 private:
+	// Builds the UQRSaveGame wrapper with version / slot / timestamp.
+	class UQRSaveGame* MakeSaveObject(const FQRGameSaveData& DataToSave, const FString& SlotName) const;
+
+	// The in-flight worker-thread write (invalid when none).
+	TFuture<bool> PendingWrite;
+
 	void OnSaveToSlotComplete(const FString& SlotName, int32 UserIndex, bool bSuccess);
 	void OnLoadFromSlotComplete(const FString& SlotName, int32 UserIndex, USaveGame* SaveGame);
 };

@@ -141,7 +141,10 @@ void UQRPauseMenuWidget::HandleQuitToMenu()
 	QRUISound::PlayClick(this);
 	if (AQRGameMode* GM = GetWorld() ? GetWorld()->GetAuthGameMode<AQRGameMode>() : nullptr)
 	{
-		GM->QuickSave();  // autosave on leave
+		// Blocking: OpenLevel tears this world down next frame, and an
+		// async write still running then raced Main Menu -> New Game's
+		// slot delete (the old game came back).
+		GM->QuickSaveBlocking();
 	}
 	UGameplayStatics::SetGamePaused(this, false);
 	UGameplayStatics::OpenLevel(this, FName(TEXT("L_MainMenu")));
@@ -152,7 +155,8 @@ void UQRPauseMenuWidget::HandleQuitToDesktop()
 	QRUISound::PlayDeny(this);
 	if (AQRGameMode* GM = GetWorld() ? GetWorld()->GetAuthGameMode<AQRGameMode>() : nullptr)
 	{
-		GM->QuickSave();
+		// Blocking: the process can exit before an async write lands.
+		GM->QuickSaveBlocking();
 	}
 	if (APlayerController* PC = GetOwningPlayer())
 	{

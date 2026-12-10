@@ -157,6 +157,13 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Save")
 	void QuickSave();
 
+	// Synchronous save for shutdown paths (Quit to Desktop, EndPlay,
+	// Logout). The async QuickSave can still be writing on a worker when
+	// the process exits; this one returns after the file is on disk.
+	// Collapses repeat calls within one second (Quit -> EndPlay).
+	UFUNCTION(BlueprintCallable, Category = "Save")
+	void QuickSaveBlocking();
+
 	UFUNCTION(BlueprintCallable, Category = "Save")
 	void QuickLoad();
 
@@ -245,13 +252,48 @@ private:
 	// seed actor no longer blocks population. (The dressing script saves
 	// a seed actor into the map, which used to make every PIE session
 	// skip the whole bootstrap: no POIs, no fauna.)
-	void EnsureWorldBootstrapped(int32 Seed);
+	// MapSizeKm / CellM > 0 override the Bootstrap* sizes (a resumed save
+	// regenerates at the size it was made with). Logs a warning when a
+	// world is already generated from a different seed.
+	void EnsureWorldBootstrapped(int32 Seed, float MapSizeKm = 0.0f, float CellM = 0.0f);
 
 	// Fresh-boot placement: depth bands run OUTER = Surface → CENTER =
 	// Remnant, so New Game starts on the outer Surface ring (seeded
 	// azimuth, ~78% of playable radius) — not at the origin, which is
 	// the DEEPEST zone and used to surround spawn with endgame flora.
 	void PlacePlayerAtSurfaceStart();
+
+	// Computes the seeded Surface-ring start into SurfaceStartLocation
+	// without moving anything. The APlayerStart is never moved: it's a
+	// level actor, and moving it at runtime is lost on the next load.
+	void ComputeSurfaceStart();
+
+	// The surface start when computed, else the level's PlayerStart, else
+	// the origin. Village, fauna burst, colony dog and respawn use this.
+	FVector GetStartAnchor() const;
+
+	// Resume path: put a colony dog back near the start if none lives.
+	// (A dog that died before the save comes back -- known side effect.)
+	void EnsureColonyDog();
+
+	FVector SurfaceStartLocation = FVector::ZeroVector;
+	bool    bHasSurfaceStart     = false;
+
+	// Builds the full snapshot. False = refused (load in flight, player
+	// dead); the caller must not write anything.
+	bool BuildSaveData(FQRGameSaveData& Out);
+
+	// Ground items (AQRWorldItem, not wildlife) -- the save-snapshot
+	// library can't see game-module actors, same exception as the hotbar.
+	void CaptureWorldItems(UWorld* W, TArray<FQRWorldItemSaveData>& Out) const;
+	void RestoreWorldItems(UWorld* W, const TArray<FQRWorldItemSaveData>& Items);
+
+	// Hotbar rebind after an inventory restore (save v3+).
+	void RestoreHotbar(AQRCharacter* Player);
+
+	// FPlatformTime::Seconds() of the last blocking save; collapses the
+	// Quit-to-Desktop save and the EndPlay save into one write.
+	double LastBlockingSaveTime = -1.0;
 
 	// Runtime starter village around the ACTUAL start. The editor
 	// script version placed colonists at the editor PlayerStart (the

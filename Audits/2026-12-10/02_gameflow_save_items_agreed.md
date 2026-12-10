@@ -33,3 +33,14 @@ Opus accepts every Fable change and all six misses (M1–M6). There are no open 
 - **M5** placement validity vs pawns and terrain. Low priority; logged.
 
 PIE checks for the user: S2-P1, whether a mobility warning appears on placement and the piece lands at the origin; S2-P4, whether the PlayerStart moves on a fresh boot.
+
+## Implementation notes (Opus, recorded for the diff review)
+
+- **S2-P9 deviation:** the game mode already ticks at 1 Hz (`PrimaryActorTick.TickInterval = 1.0f` in the constructor), which both audits missed. No accumulator was added. Only the husbandry loop changed: `TObjectIterator<UQRMountHusbandryComponent>`, filtered by world and `IsTemplate`, replaces `TActorIterator<AActor>` + `FindComponentByClass`.
+- **M4:** materials are checked before the spawn and consumed only after it succeeds, so a failed spawn never takes anything. There is nothing to refund.
+- **S2-P2 for v3 saves:** a new `bWorldItemsCaptured` marker separates "no ground items" from "never saved ground items". A v3 save keeps the old order (bootstrap first, then import), so its wrecks re-scatter one last time rather than the player losing loot they hadn't picked up. Its next save is v4.
+- **S2-P4:** on the resume path, `ComputeSurfaceStart` runs without moving the pawn, because the saved location wins. The surface start is used only when the saved location is zero. The colony dog spawns next to the first restored colonist, or at the anchor. `RestartPlayer` is not overridden: pawns already exist at `BeginPlay` (AGameModeBase spawns them in PostLogin), so moving the live pawn is enough for single-player.
+- **S2-P3:** the slots are written directly, with an `OnSlotChanged` broadcast for each, instead of through `AssignSlot`, which re-equips when the index is the stale active one. The new `UQRHotbarComponent::RestoreActiveSlot(Index, bSyncHand)` sets the index without the toggle. The hand is synced only when the active slot actually bound.
+- **S2-P8 + M6:** `QuickSaveBlocking` collapses calls made within 1 s into a wait. Quit to Menu is blocking too, because OpenLevel tears the world down and the menu's New Game delete would race an async write. `EndPlay` always ends with `WaitForPendingWrite`.
+- **S2-P10:** saved sizes are also applied to a seed actor saved into the level, so a resumed world regenerates at the size it was made with.
+- **Extra:** the load-failed fallback now also spawns the village and the fauna burst, matching the legacy-save path.

@@ -72,6 +72,14 @@ bool UQRHotbarComponent::AssignDefinitionToSlot(int32 SlotIndex, const UQRItemDe
 	return true;
 }
 
+void UQRHotbarComponent::RestoreActiveSlot(int32 SlotIndex, bool bSyncHand)
+{
+	if (!GetOwner() || !GetOwner()->HasAuthority()) return;
+	ActiveSlotIndex = Slots.IsValidIndex(SlotIndex) ? SlotIndex : -1;
+	if (bSyncHand) ApplyActiveSlotToHand();
+	OnActiveSlotChanged.Broadcast(ActiveSlotIndex);
+}
+
 void UQRHotbarComponent::SelectSlot(int32 SlotIndex)
 {
 	if (!GetOwner()) return;
@@ -168,6 +176,7 @@ AQRWorldItem* UQRHotbarComponent::DropActiveItem(int32 QuantityToDrop)
 	if (!World_Item) return nullptr;
 
 	World_Item->InitializeFrom(Held->Definition, Qty);
+	World_Item->CaptureInstanceState(Held);   // keep wear / spoil on the ground
 
 	// Remove from THIS instance. TryRemoveItem(id) drained a loose pack
 	// stack of the same id first, so the held stack stayed in hand.

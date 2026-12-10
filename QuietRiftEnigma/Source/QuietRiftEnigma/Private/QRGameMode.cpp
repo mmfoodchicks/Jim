@@ -38,7 +38,11 @@
 #include "QRRaidPartyAI.h"
 #include "QRHotbarComponent.h"
 #include "QRWildlifeBase.h"
+#include "QRWorldItem.h"
+#include "QRWildlifeActor.h"
 #include "UObject/UObjectHash.h"
+#include "UObject/UObjectIterator.h"
+#include "HAL/PlatformTime.h"
 #include "Engine/SkeletalMesh.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
@@ -219,7 +223,9 @@ void AQRGameMode::Logout(AController* Exiting)
 	// next. v1 keeps a single shared slot; per-PC slots come later.
 	if (Exiting && Exiting->IsPlayerController())
 	{
-		QuickSave();
+		// Blocking: Logout also fires during shutdown, where an async
+		// write could still be on a worker when the process exits.
+		QuickSaveBlocking();
 	}
 	Super::Logout(Exiting);
 }
@@ -234,10 +240,16 @@ void AQRGameMode::EndPlay(const EEndPlayReason::Type Reason)
 	// Autosave on graceful shutdown. Quit / level-travel / PIE-stop
 	// all route through EndPlay, so this gives us a single hook that
 	// covers every "session is ending" path.
+	// Synchronous: the process (or PIE world) can be gone before an async
+	// write lands. Quit-to-Desktop / Quit-to-Menu already saved; the 1 s
+	// collapse in QuickSaveBlocking turns this into a wait, not a 2nd write.
 	if (Reason != EEndPlayReason::Destroyed)
 	{
-		QuickSave();
+		QuickSaveBlocking();
 	}
+	// Whatever happened above, no write may outlive this game mode (New
+	// Game's delete in the main menu would race it).
+	if (SaveSystem) SaveSystem->WaitForPendingWrite();
 	Super::EndPlay(Reason);
 }
 
@@ -255,6 +267,8 @@ void AQRGameMode::HandleLoadComplete(bool bSuccess, const FQRGameSaveData& Data)
 		{
 			EnsureWorldBootstrapped(BootstrapWorldSeed);
 			PlacePlayerAtSurfaceStart();
+			SpawnStarterVillageAtStart();
+			SpawnStarterFaunaBurst();
 		}
 		return;
 	}
@@ -283,10 +297,33 @@ void AQRGameMode::HandleLoadComplete(bool bSuccess, const FQRGameSaveData& Data)
 	// Resuming skipped the BeginPlay world bootstrap on purpose — we
 	// needed the SAVED seed first. Regenerate/populate the deterministic
 	// world now (granular: a level-saved seed actor no longer blocks the
-	// POI/fauna population pass).
-	if (bAutoBootstrapWorld && GetWorld())
+	// POI/fauna population pass), at the size the save was made with.
+	//
+	// The looted registry goes in FIRST: regeneration re-runs every
+	// wreck's PopulateLoot, which skips wrecks the registry already
+	// holds. Imported after (the old order), every load re-scattered
+	// every wreck's loot on top of what the player had left lying there.
+	// v3 saves never recorded ground items, so they keep the old order
+	// one last time: the wrecks re-scatter rather than the player losing
+	// loot they hadn't picked up. Their next save is v4.
+	UWorld* W = GetWorld();
+	UQRLootedRegistry* Looted = W ? W->GetSubsystem<UQRLootedRegistry>() : nullptr;
+	if (Looted && Data.bWorldItemsCaptured)
 	{
-		EnsureWorldBootstrapped(Data.WorldSeed);
+		Looted->ImportLootedIds(Data.LootedContainerIds);
+	}
+	if (bAutoBootstrapWorld && W)
+	{
+		EnsureWorldBootstrapped(Data.WorldSeed, Data.WorldMapSizeKm, Data.WorldCellSizeMeters);
+		ComputeSurfaceStart();   // respawn / dog anchor; the pawn goes to its saved spot
+	}
+	if (Looted && !Data.bWorldItemsCaptured)
+	{
+		Looted->ImportLootedIds(Data.LootedContainerIds);
+	}
+	if (W && Data.bWorldItemsCaptured)
+	{
+		RestoreWorldItems(W, Data.WorldItems);
 	}
 
 	// Restore world-level state that doesn't need a player pawn.
@@ -348,14 +385,11 @@ void AQRGameMode::ApplyLoadedDataToPlayer(AQRCharacter* Player)
 		}
 	}
 
-	// World-state restore: looted containers stay empty, codex keeps its
-	// discovery history, and the placed base comes back.
+	// World-state restore: codex keeps its discovery history and the
+	// placed base comes back. (The looted registry is imported in
+	// HandleLoadComplete, before world regeneration -- see there.)
 	if (UWorld* W = GetWorld())
 	{
-		if (UQRLootedRegistry* Looted = W->GetSubsystem<UQRLootedRegistry>())
-		{
-			Looted->ImportLootedIds(PendingLoadedData.LootedContainerIds);
-		}
 		if (UQRCodexSubsystem* Codex = W->GetSubsystem<UQRCodexSubsystem>())
 		{
 			Codex->ImportEntries(PendingLoadedData.CodexEntries);
@@ -367,6 +401,7 @@ void AQRGameMode::ApplyLoadedDataToPlayer(AQRCharacter* Player)
 			// pieceless save loaded mid-session). Unresolvable entries
 			// are carried forward so the next autosave keeps them.
 			UDataTable* Catalog = (Player->Build) ? Player->Build->PieceCatalog.Get() : nullptr;
+			if (!Catalog) Catalog = UQRBuildModeComponent::LoadDefaultPieceCatalog();
 			const int32 N = UQRBuildModeComponent::RestoreFromSave(
 				W, Catalog, PendingLoadedData.ColonyBuildables, &UnrestoredBuildables);
 			UE_LOG(LogTemp, Log, TEXT("[QR] Restored %d/%d build pieces (%d carried forward)"),
@@ -415,6 +450,10 @@ void AQRGameMode::ApplyLoadedDataToPlayer(AQRCharacter* Player)
 		}
 		UE_LOG(LogTemp, Log, TEXT("[QR] Restored %d NPC actors"),
 			PendingLoadedData.NPCActors.Num());
+
+		// Wildlife isn't saved, so the colony dog only existed on the
+		// fresh boot. Put one back with the restored village.
+		EnsureColonyDog();
 	}
 
 	// Identity (name + pronouns + voice profile). Appearance lives on
@@ -422,37 +461,8 @@ void AQRGameMode::ApplyLoadedDataToPlayer(AQRCharacter* Player)
 	// creator runs only at New Game.
 	Player->PlayerIdentity = PendingLoadedData.PlayerIdentity;
 
-	// Hotbar rebinding (v3): match saved per-slot item ids against the
-	// restored inventory instances. First unclaimed instance with the id
-	// wins, so two stacks of the same item fill two slots correctly.
-	if (Player->Hotbar && Player->Inventory &&
-		PendingLoadedData.HotbarSlotItemIds.Num() > 0)
-	{
-		TSet<UQRItemInstance*> Claimed;
-		const int32 N = FMath::Min(Player->Hotbar->Slots.Num(),
-			PendingLoadedData.HotbarSlotItemIds.Num());
-		for (int32 i = 0; i < N; ++i)
-		{
-			Player->Hotbar->Slots[i] = nullptr;
-			const FName WantId = PendingLoadedData.HotbarSlotItemIds[i];
-			if (WantId.IsNone()) continue;
-			for (UQRItemInstance* Inst : Player->Inventory->Items)
-			{
-				if (Inst && Inst->IsValid() && Inst->Definition &&
-					Inst->Definition->ItemId == WantId && !Claimed.Contains(Inst))
-				{
-					Player->Hotbar->Slots[i] = Inst;
-					Claimed.Add(Inst);
-					break;
-				}
-			}
-		}
-		const int32 WantActive = PendingLoadedData.HotbarActiveSlot;
-		if (WantActive >= 0 && WantActive < Player->Hotbar->Slots.Num())
-		{
-			Player->Hotbar->SelectSlot(WantActive);
-		}
-	}
+	// Hotbar rebinding (v3) -- after the inventory restore above.
+	RestoreHotbar(Player);
 
 	// Move the pawn to the saved location if non-zero. Avoids zeroing
 	// out a freshly-spawned PlayerStart when there's no saved transform.
@@ -461,12 +471,162 @@ void AQRGameMode::ApplyLoadedDataToPlayer(AQRCharacter* Player)
 	{
 		Player->SetActorLocation(SavedLoc);
 	}
+	else if (bHasSurfaceStart)
+	{
+		Player->SetActorLocation(SurfaceStartLocation);
+	}
 
 	// One-shot: without clearing, every later authoritative pawn BeginPlay
 	// (respawns, co-op joins) re-applied this stale snapshot.
 	bHasPendingLoadedData = false;
 
 	UE_LOG(LogTemp, Log, TEXT("[QR] Applied save snapshot to player pawn '%s'"), *Player->GetName());
+}
+
+void AQRGameMode::RestoreHotbar(AQRCharacter* Player)
+{
+	UQRHotbarComponent*    HB  = Player ? Player->Hotbar.Get() : nullptr;
+	UQRInventoryComponent* Inv = Player ? Player->Inventory.Get() : nullptr;
+	const TArray<FName>& Ids = PendingLoadedData.HotbarSlotItemIds;
+	if (!HB || !Inv || Ids.Num() == 0) return;
+
+	auto Matches = [](const UQRItemInstance* I, FName Id)
+	{
+		return I && I->IsValid() && I->Definition && I->Definition->ItemId == Id;
+	};
+
+	const int32 N = FMath::Min(HB->Slots.Num(), Ids.Num());
+	const int32 WantActive = PendingLoadedData.HotbarActiveSlot;
+	TArray<UQRItemInstance*> Bound;
+	Bound.Init(nullptr, HB->Slots.Num());
+	TSet<UQRItemInstance*> Claimed;
+	UQRItemInstance* const Hand = Inv->HandSlot.Get();
+	UQRItemInstance* const Off  = Inv->OffhandSlot.Get();
+
+	// 1. The active slot claims the HAND instance first. ApplyInventory
+	//    puts the held item in HandSlot, outside Items -- matching only
+	//    against Items bound the active slot to a second stack (or to
+	//    nothing), and the old SelectSlot then swapped the hand to it.
+	if (WantActive >= 0 && WantActive < N && Matches(Hand, Ids[WantActive]))
+	{
+		Bound[WantActive] = Hand;
+		Claimed.Add(Hand);
+	}
+
+	// 2. Every other slot: first unclaimed grid instance with the id (so
+	//    two stacks fill two slots), then the hand / offhand if unclaimed.
+	for (int32 i = 0; i < N; ++i)
+	{
+		if (Bound[i] || Ids[i].IsNone()) continue;
+		auto TryClaim = [&](UQRItemInstance* Inst) -> bool
+		{
+			if (!Matches(Inst, Ids[i]) || Claimed.Contains(Inst)) return false;
+			Bound[i] = Inst;
+			Claimed.Add(Inst);
+			return true;
+		};
+		bool bFound = false;
+		for (UQRItemInstance* Inst : Inv->Items)
+		{
+			if (TryClaim(Inst)) { bFound = true; break; }
+		}
+		if (!bFound && !TryClaim(Hand)) TryClaim(Off);
+	}
+
+	// 3. Write the slots without AssignSlot (it re-equips when the index
+	//    is the CURRENT active one, which on a mid-session reload is stale).
+	for (int32 i = 0; i < HB->Slots.Num(); ++i)
+	{
+		HB->Slots[i] = Bound[i];
+		HB->OnSlotChanged.Broadcast(i, Bound[i]);
+	}
+
+	// 4. Set the active index directly -- SelectSlot toggles, so a re-
+	//    select of the restored index emptied the hands. Only sync the
+	//    hand when the active slot actually bound; otherwise leave the
+	//    restored hand item where ApplyInventory put it.
+	const bool bActiveBound = Bound.IsValidIndex(WantActive) && Bound[WantActive] != nullptr;
+	HB->RestoreActiveSlot(bActiveBound ? WantActive : -1, /*bSyncHand*/ bActiveBound);
+}
+
+void AQRGameMode::CaptureWorldItems(UWorld* W, TArray<FQRWorldItemSaveData>& Out) const
+{
+	Out.Reset();
+	if (!W) return;
+	for (TActorIterator<AQRWorldItem> It(W); It; ++It)
+	{
+		AQRWorldItem* WI = *It;
+		// Wildlife actors subclass AQRWorldItem (carcass pickup) but are
+		// live creatures, not ground items.
+		if (!IsValid(WI) || WI->IsA<AQRWildlifeActor>()) continue;
+		if (WI->ItemId.IsNone() || WI->Quantity <= 0) continue;
+
+		FQRWorldItemSaveData S;
+		S.Item.ItemId   = WI->ItemId;
+		S.Item.Quantity = WI->Quantity;
+		S.bHasInstanceState = WI->bHasInstanceState;
+		if (WI->bHasInstanceState)
+		{
+			S.Item.Durability     = WI->Durability;
+			S.Item.SpoilProgress  = WI->SpoilProgress;
+			S.Item.EdibilityState = WI->EdibilityState;
+		}
+		S.Location = WI->GetActorLocation();
+		S.Rotation = WI->GetActorRotation();
+		if (WI->GetClass() != AQRWorldItem::StaticClass())
+		{
+			S.ClassPath = WI->GetClass()->GetPathName();
+		}
+		Out.Add(MoveTemp(S));
+	}
+}
+
+void AQRGameMode::RestoreWorldItems(UWorld* W, const TArray<FQRWorldItemSaveData>& Items)
+{
+	if (!W) return;
+
+	// The save is the truth for ground items: clear what regeneration or
+	// the level put down, then respawn the saved set. Without the wipe a
+	// mid-session QuickLoad doubled every item on the ground.
+	TArray<AQRWorldItem*> ToKill;
+	for (TActorIterator<AQRWorldItem> It(W); It; ++It)
+	{
+		if (!It->IsA<AQRWildlifeActor>()) ToKill.Add(*It);
+	}
+	for (AQRWorldItem* A : ToKill) A->Destroy();
+
+	int32 Restored = 0;
+	for (const FQRWorldItemSaveData& S : Items)
+	{
+		UQRItemDefinition* Def = FQRSaveSnapshot::ResolveItemDefinition(S.Item.ItemId);
+		if (!Def)
+		{
+			UE_LOG(LogTemp, Warning, TEXT("[QR] ground item '%s' has no definition -- dropped"),
+				*S.Item.ItemId.ToString());
+			continue;
+		}
+		UClass* Cls = AQRWorldItem::StaticClass();
+		if (!S.ClassPath.IsEmpty())
+		{
+			UClass* Loaded = LoadObject<UClass>(nullptr, *S.ClassPath);
+			if (Loaded && Loaded->IsChildOf(AQRWorldItem::StaticClass())) Cls = Loaded;
+		}
+		FActorSpawnParameters P;
+		P.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		AQRWorldItem* WI = W->SpawnActor<AQRWorldItem>(Cls, S.Location, S.Rotation, P);
+		if (!WI) continue;
+		WI->InitializeFrom(Def, S.Item.Quantity);
+		if (S.bHasInstanceState)
+		{
+			WI->bHasInstanceState = true;
+			WI->Durability        = S.Item.Durability;
+			WI->SpoilProgress     = S.Item.SpoilProgress;
+			WI->EdibilityState    = S.Item.EdibilityState;
+		}
+		++Restored;
+	}
+	UE_LOG(LogTemp, Log, TEXT("[QR] Restored %d/%d ground items (%d cleared)"),
+		Restored, Items.Num(), ToKill.Num());
 }
 
 void AQRGameMode::QR_Save() { QuickSave(); }
@@ -504,13 +664,16 @@ void AQRGameMode::Tick(float DeltaTime)
 	}
 
 	// Drive mount husbandry on every tameable animal — taming days
-	// advance, stress decays, panic fires.
-	for (TActorIterator<AActor> It(GetWorld()); It; ++It)
+	// advance, stress decays, panic fires. Iterates the components
+	// themselves (class-hash lookup) instead of every actor in the world
+	// with a FindComponentByClass each. TObjectIterator spans all worlds
+	// (the editor world too, in PIE), hence the world + template filter.
+	UWorld* const ThisWorld = GetWorld();
+	for (TObjectIterator<UQRMountHusbandryComponent> It; It; ++It)
 	{
-		if (UQRMountHusbandryComponent* H = It->FindComponentByClass<UQRMountHusbandryComponent>())
-		{
-			H->TickGameHours(GameHoursElapsed);
-		}
+		UQRMountHusbandryComponent* H = *It;
+		if (!IsValid(H) || H->IsTemplate() || H->GetWorld() != ThisWorld) continue;
+		H->TickGameHours(GameHoursElapsed);
 	}
 
 	// Advance every farm plot's grow cycle + run the cross-contam
@@ -584,14 +747,47 @@ bool AQRGameMode::IsMissionComplete(FName MissionId) const
 void AQRGameMode::QuickSave()
 {
 	if (!SaveSystem) return;
+	FQRGameSaveData Data;
+	if (!BuildSaveData(Data)) return;
+	SaveSystem->SaveGame(Data, AutosaveSlotName, 0);
+	UE_LOG(LogTemp, Log, TEXT("[QR] QuickSave -> '%s' (Day %d)"), *AutosaveSlotName, DayNumber);
+}
 
+void AQRGameMode::QuickSaveBlocking()
+{
+	if (!SaveSystem) return;
+
+	// Quit-to-Desktop saves, then EndPlay (and Logout) fire in the same
+	// shutdown: collapse those into one write. Still wait, in case an
+	// autosave slipped in between.
+	const double Now = FPlatformTime::Seconds();
+	if (LastBlockingSaveTime >= 0.0 && Now - LastBlockingSaveTime < 1.0)
+	{
+		SaveSystem->WaitForPendingWrite();
+		return;
+	}
+
+	FQRGameSaveData Data;
+	if (!BuildSaveData(Data))
+	{
+		SaveSystem->WaitForPendingWrite();
+		return;
+	}
+	SaveSystem->SaveGameBlocking(Data, AutosaveSlotName, 0);
+	LastBlockingSaveTime = Now;
+	UE_LOG(LogTemp, Log, TEXT("[QR] QuickSaveBlocking -> '%s' (Day %d)"), *AutosaveSlotName, DayNumber);
+}
+
+bool AQRGameMode::BuildSaveData(FQRGameSaveData& Data)
+{
 	// Never overwrite the slot while its own async load is still in
 	// flight — EndPlay / the autosave timer could clobber a good save
-	// with fresh-spawn state before the snapshot applies.
+	// with fresh-spawn state before the snapshot applies. Covers the
+	// blocking shutdown path too.
 	if (bLoadInFlight)
 	{
-		UE_LOG(LogTemp, Log, TEXT("[QR] QuickSave skipped — load in flight"));
-		return;
+		UE_LOG(LogTemp, Log, TEXT("[QR] Save skipped — load in flight"));
+		return false;
 	}
 
 	// Never snapshot mid-death: restoring a 0-HP pawn produces an
@@ -603,13 +799,12 @@ void AQRGameMode::QuickSave()
 		{
 			if (P->Survival && P->Survival->bIsDead)
 			{
-				UE_LOG(LogTemp, Log, TEXT("[QR] QuickSave skipped — player dead (respawn pending)"));
-				return;
+				UE_LOG(LogTemp, Log, TEXT("[QR] Save skipped — player dead (respawn pending)"));
+				return false;
 			}
 		}
 	}
 
-	FQRGameSaveData Data;
 	Data.SaveSlotName        = AutosaveSlotName;
 	Data.SaveTimestamp       = FDateTime::Now();
 
@@ -618,7 +813,14 @@ void AQRGameMode::QuickSave()
 	Data.WorldSeed = BootstrapWorldSeed;
 	if (UQRWorldGenSubsystem* WG = GetWorld() ? GetWorld()->GetSubsystem<UQRWorldGenSubsystem>() : nullptr)
 	{
-		if (WG->bGenerated) Data.WorldSeed = WG->WorldSeed;
+		if (WG->bGenerated)
+		{
+			Data.WorldSeed = WG->WorldSeed;
+			// v4: the size too -- regenerating a saved seed at a different
+			// BootstrapMapSizeKm (designer changed it) is a different world.
+			Data.WorldMapSizeKm      = WG->WorldMapSizeKm;
+			Data.WorldCellSizeMeters = WG->CellSizeMeters;
+		}
 	}
 	Data.WorldTimeSeconds    = WorldTimeSeconds;
 	Data.DayNumber           = DayNumber;
@@ -734,10 +936,12 @@ void AQRGameMode::QuickSave()
 		{
 			Codex->ExportEntries(Data.CodexEntries);
 		}
-	}
 
-	SaveSystem->SaveGame(Data, AutosaveSlotName, 0);
-	UE_LOG(LogTemp, Log, TEXT("[QR] QuickSave -> '%s' (Day %d)"), *AutosaveSlotName, DayNumber);
+		// v4: ground items (drops, wreck loot not picked up, overflow).
+		CaptureWorldItems(W, Data.WorldItems);
+		Data.bWorldItemsCaptured = true;
+	}
+	return true;
 }
 
 void AQRGameMode::QuickLoad()
@@ -833,16 +1037,35 @@ void AQRGameMode::HandlePlayerDied(AQRCharacter* DeadPawn)
 				SpawnLoc = Start->GetActorLocation();
 				SpawnRot = Start->GetActorRotation();
 			}
+			// The Surface-ring start lives in a member now (the PlayerStart
+			// stays where the level put it -- the origin, the DEEPEST zone).
+			if (bHasSurfaceStart)
+			{
+				SpawnLoc = SurfaceStartLocation;
+			}
 			Pawn->Revive(SpawnLoc, SpawnRot);
 		}), RespawnDelaySeconds, /*bLoop*/ false);
 }
 
-void AQRGameMode::EnsureWorldBootstrapped(int32 Seed)
+void AQRGameMode::EnsureWorldBootstrapped(int32 Seed, float MapSizeKm, float CellM)
 {
 	UWorld* W = GetWorld();
 	if (!W) return;
 	UQRWorldGenSubsystem* WG = W->GetSubsystem<UQRWorldGenSubsystem>();
 	if (!WG) return;
+
+	// Something already generated this session (a level-saved seed actor
+	// with bGenerateOnBeginPlay, or an earlier call) -- with another seed,
+	// a resumed save's positions belong to a different world.
+	if (WG->bGenerated && WG->WorldSeed != Seed)
+	{
+		UE_LOG(LogTemp, Warning,
+			TEXT("[QRGameMode] world already generated with seed %d, wanted %d -- "
+			     "saved positions may not match the terrain/POIs"), WG->WorldSeed, Seed);
+	}
+
+	const float WantKm   = (MapSizeKm > 0.0f) ? MapSizeKm : BootstrapMapSizeKm;
+	const float WantCell = (CellM > 0.0f)     ? CellM     : BootstrapCellSizeMeters;
 
 	// 1. Generation — find-or-spawn the seed actor and Generate. A seed
 	//    actor saved into the level (the dressing script does this) only
@@ -858,12 +1081,16 @@ void AQRGameMode::EnsureWorldBootstrapped(int32 Seed)
 				FVector::ZeroVector, FRotator::ZeroRotator);
 			if (SeedActor)
 			{
-				SeedActor->WorldMapSizeKm = BootstrapMapSizeKm;
-				SeedActor->CellSizeMeters = BootstrapCellSizeMeters;
+				SeedActor->WorldMapSizeKm = WantKm;
+				SeedActor->CellSizeMeters = WantCell;
 			}
 		}
 		if (SeedActor)
 		{
+			// A resumed save regenerates at the size it was made with,
+			// even on a level-saved seed actor configured differently.
+			if (MapSizeKm > 0.0f) SeedActor->WorldMapSizeKm = MapSizeKm;
+			if (CellM > 0.0f)     SeedActor->CellSizeMeters = CellM;
 			SeedActor->WorldSeed = Seed;
 			SeedActor->Generate();
 		}
@@ -896,7 +1123,7 @@ void AQRGameMode::EnsureWorldBootstrapped(int32 Seed)
 	}
 }
 
-void AQRGameMode::PlacePlayerAtSurfaceStart()
+void AQRGameMode::ComputeSurfaceStart()
 {
 	UWorld* W = GetWorld();
 	if (!W) return;
@@ -923,21 +1150,78 @@ void AQRGameMode::PlacePlayerAtSurfaceStart()
 		Start.Z = 300.0f;
 	}
 
-	// Move the respawn anchor and any already-spawned pawn.
-	for (TActorIterator<APlayerStart> It(W); It; ++It)
-	{
-		It->SetActorLocation(Start);
-		break;
-	}
-	if (APlayerController* PC = W->GetFirstPlayerController())
+	SurfaceStartLocation = Start;
+	bHasSurfaceStart     = true;
+	UE_LOG(LogTemp, Log, TEXT("[QRGameMode] surface start at (%.0f, %.0f) — %.1f km from center"),
+		Start.X, Start.Y, Start.Size2D() / 100000.0f);
+}
+
+void AQRGameMode::PlacePlayerAtSurfaceStart()
+{
+	ComputeSurfaceStart();
+	if (!bHasSurfaceStart) return;
+
+	// Move the already-spawned pawn only. The APlayerStart is NOT moved:
+	// it's a level actor (Static mobility warns), and the move was never
+	// saved, so a resumed game respawned at the origin -- the deepest
+	// zone. Respawn reads SurfaceStartLocation instead.
+	if (APlayerController* PC = GetWorld() ? GetWorld()->GetFirstPlayerController() : nullptr)
 	{
 		if (APawn* P = PC->GetPawn())
 		{
-			P->SetActorLocation(Start);
+			P->SetActorLocation(SurfaceStartLocation);
 		}
 	}
-	UE_LOG(LogTemp, Log, TEXT("[QRGameMode] surface start at (%.0f, %.0f) — %.1f km from center"),
-		Start.X, Start.Y, Start.Size2D() / 100000.0f);
+}
+
+FVector AQRGameMode::GetStartAnchor() const
+{
+	if (bHasSurfaceStart) return SurfaceStartLocation;
+	if (UWorld* W = GetWorld())
+	{
+		TActorIterator<APlayerStart> It(W);
+		if (It) return It->GetActorLocation();
+	}
+	return FVector::ZeroVector;
+}
+
+// One colony dog class, found by name (Blueprint children of the C++
+// AQRWildlife_ColonyDog count too). Null if the class isn't compiled in.
+static UClass* QRFindColonyDogClass()
+{
+	TArray<UClass*> Derived;
+	GetDerivedClasses(AQRWildlifeBase::StaticClass(), Derived, true);
+	for (UClass* C : Derived)
+	{
+		if (C && !C->HasAnyClassFlags(CLASS_Abstract) && C->GetName().Contains(TEXT("ColonyDog")))
+		{
+			return C;
+		}
+	}
+	return nullptr;
+}
+
+void AQRGameMode::EnsureColonyDog()
+{
+	UWorld* W = GetWorld();
+	if (!W) return;
+	UClass* DogClass = QRFindColonyDogClass();
+	if (!DogClass) return;
+
+	for (TActorIterator<AQRWildlifeBase> It(W); It; ++It)
+	{
+		if (It->IsA(DogClass) && !It->IsDead()) return;   // one already lives
+	}
+
+	// Next to the restored village if there is one, else the start.
+	FVector Center = GetStartAnchor();
+	for (TActorIterator<AQRNPCColonist> It(W); It; ++It) { Center = It->GetActorLocation(); break; }
+
+	FActorSpawnParameters SP;
+	SP.SpawnCollisionHandlingOverride =
+		ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
+	W->SpawnActor<AQRWildlifeBase>(DogClass, Center + FVector(600.0f, 0.0f, 100.0f),
+		FRotator::ZeroRotator, SP);
 }
 
 void AQRGameMode::SpawnStarterVillageAtStart()
@@ -945,9 +1229,9 @@ void AQRGameMode::SpawnStarterVillageAtStart()
 	UWorld* W = GetWorld();
 	if (!W) return;
 
-	// Anchor on the (already relocated) PlayerStart.
-	FVector Center = FVector::ZeroVector;
-	for (TActorIterator<APlayerStart> It(W); It; ++It) { Center = It->GetActorLocation(); break; }
+	// Anchor on the Surface-ring start (or the PlayerStart before one
+	// has been computed).
+	const FVector Center = GetStartAnchor();
 
 	// Don't double a village that already exists near the start (editor-
 	// authored, or an earlier call).
@@ -1014,20 +1298,8 @@ void AQRGameMode::SpawnStarterVillageAtStart()
 		++Placed;
 	}
 
-	// One colony dog, per tradition.
-	{
-		TArray<UClass*> Derived;
-		GetDerivedClasses(AQRWildlifeBase::StaticClass(), Derived, true);
-		for (UClass* C : Derived)
-		{
-			if (C->GetName().Contains(TEXT("ColonyDog")))
-			{
-				FVector Loc = Center + FVector(600.0f, 0.0f, 100.0f);
-				W->SpawnActor<AQRWildlifeBase>(C, Loc, FRotator::ZeroRotator);
-				break;
-			}
-		}
-	}
+	// One colony dog, per tradition (skipped if one already lives).
+	EnsureColonyDog();
 
 	UE_LOG(LogTemp, Log, TEXT("[QRGameMode] runtime starter village: %d colonists at (%.0f, %.0f)"),
 		Placed, Center.X, Center.Y);
@@ -1037,8 +1309,7 @@ void AQRGameMode::SpawnStarterFaunaBurst()
 {
 	UWorld* W = GetWorld();
 	if (!W) return;
-	FVector Center = FVector::ZeroVector;
-	for (TActorIterator<APlayerStart> It(W); It; ++It) { Center = It->GetActorLocation(); break; }
+	const FVector Center = GetStartAnchor();
 
 	// Starter ecology: mostly grazers, one predator to make it honest.
 	static const TCHAR* StarterSpecies[] = {

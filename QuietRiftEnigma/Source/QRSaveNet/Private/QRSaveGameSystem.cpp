@@ -1,5 +1,6 @@
 #include "QRSaveGameSystem.h"
 #include "Kismet/GameplayStatics.h"
+#include "Async/Async.h"
 
 void UQRSaveGameSystem::MigrateToCurrentVersion(FQRGameSaveData& Data)
 {
@@ -28,21 +29,79 @@ void UQRSaveGameSystem::MigrateToCurrentVersion(FQRGameSaveData& Data)
 		// (role Unassigned, hotbar empty) — no data patching needed.
 		Data.SaveVersion = 3;
 	}
+	if (Data.SaveVersion < 4)
+	{
+		// v3 → v4: WorldItems (ground items with durability / spoil) and
+		// WorldMapSizeKm / WorldCellSizeMeters. Defaults: no ground items
+		// (a v3 world simply has none restored) and 0 = "use the game
+		// mode's bootstrap size" -- no data patching needed.
+		Data.SaveVersion = 4;
+	}
 }
 
-void UQRSaveGameSystem::SaveGame(const FQRGameSaveData& DataToSave, const FString& SlotName, int32 UserIndex)
+UQRSaveGame* UQRSaveGameSystem::MakeSaveObject(const FQRGameSaveData& DataToSave, const FString& SlotName) const
 {
 	UQRSaveGame* SaveObj = Cast<UQRSaveGame>(UGameplayStatics::CreateSaveGameObject(UQRSaveGame::StaticClass()));
-	if (!SaveObj) { OnSaveComplete.Broadcast(false); return; }
-
+	if (!SaveObj) return nullptr;
 	SaveObj->GameData = DataToSave;
 	SaveObj->GameData.SaveVersion    = QRCurrentSaveVersion;
 	SaveObj->GameData.SaveSlotName   = SlotName;
 	SaveObj->GameData.SaveTimestamp  = FDateTime::Now();
+	return SaveObj;
+}
 
-	FAsyncSaveGameToSlotDelegate Delegate;
-	Delegate.BindUObject(this, &UQRSaveGameSystem::OnSaveToSlotComplete);
-	UGameplayStatics::AsyncSaveGameToSlot(SaveObj, SlotName, UserIndex, Delegate);
+void UQRSaveGameSystem::WaitForPendingWrite()
+{
+	if (PendingWrite.IsValid())
+	{
+		PendingWrite.Wait();
+		PendingWrite.Reset();
+	}
+}
+
+void UQRSaveGameSystem::SaveGame(const FQRGameSaveData& DataToSave, const FString& SlotName, int32 UserIndex)
+{
+	UQRSaveGame* SaveObj = MakeSaveObject(DataToSave, SlotName);
+	if (!SaveObj) { OnSaveComplete.Broadcast(false); return; }
+
+	// Serialise now (game thread), write on a worker. Same split as the
+	// engine's AsyncSaveGameToSlot, but we keep the future so a shutdown
+	// save or a New Game delete can wait for this write instead of racing
+	// it (the engine version gave no way to wait).
+	TArray<uint8> Bytes;
+	if (!UGameplayStatics::SaveGameToMemory(SaveObj, Bytes))
+	{
+		OnSaveComplete.Broadcast(false);
+		return;
+	}
+
+	WaitForPendingWrite();   // one writer at a time
+
+	TWeakObjectPtr<UQRSaveGameSystem> WeakThis(this);
+	PendingWrite = Async(EAsyncExecution::ThreadPool,
+		[Bytes = MoveTemp(Bytes), SlotName, UserIndex, WeakThis]() -> bool
+		{
+			const bool bOk = UGameplayStatics::SaveDataToSlot(Bytes, SlotName, UserIndex);
+			AsyncTask(ENamedThreads::GameThread, [WeakThis, SlotName, UserIndex, bOk]()
+			{
+				if (UQRSaveGameSystem* Self = WeakThis.Get())
+				{
+					Self->OnSaveToSlotComplete(SlotName, UserIndex, bOk);
+				}
+			});
+			return bOk;
+		});
+}
+
+bool UQRSaveGameSystem::SaveGameBlocking(const FQRGameSaveData& DataToSave, const FString& SlotName, int32 UserIndex)
+{
+	UQRSaveGame* SaveObj = MakeSaveObject(DataToSave, SlotName);
+	if (!SaveObj) { OnSaveComplete.Broadcast(false); return false; }
+
+	WaitForPendingWrite();   // never two writers on the slot file
+	const bool bOk = UGameplayStatics::SaveGameToSlot(SaveObj, SlotName, UserIndex);
+	OnSaveComplete.Broadcast(bOk);
+	return bOk;
 }
 
 void UQRSaveGameSystem::LoadGame(const FString& SlotName, int32 UserIndex)
@@ -60,6 +119,9 @@ void UQRSaveGameSystem::LoadGame(const FString& SlotName, int32 UserIndex)
 
 bool UQRSaveGameSystem::DeleteSave(const FString& SlotName, int32 UserIndex)
 {
+	// A queued autosave landing after the delete would resurrect the old
+	// game (Quit to Menu -> New Game).
+	WaitForPendingWrite();
 	return UGameplayStatics::DeleteGameInSlot(SlotName, UserIndex);
 }
 
