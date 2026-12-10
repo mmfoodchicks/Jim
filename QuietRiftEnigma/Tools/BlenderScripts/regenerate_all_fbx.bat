@@ -95,6 +95,8 @@ for %%S in (
     qr_generate_player_rigged.py
     qr_generate_player_morphs.py
     qr_build_photoreal_guns.py
+    qr_build_photoreal_melee.py
+    qr_build_photoreal_ammo_att.py
 ) do (
     if not defined FAILED_SCRIPT (
         if not exist "%%S" (

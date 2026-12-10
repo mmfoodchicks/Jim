@@ -339,18 +339,29 @@ def sling_swivel(x, z, kind="dark"):
     return [o]
 
 
-def assemble(name, parts, grip=(0, 0, 0), muzzle=None, res=2048):
+def assemble(name, parts, grip=(0, 0, 0), muzzle=None, res=2048, folder=FOLDER,
+             kind="firearm", source="qr_build_photoreal_guns.py", extra_sockets=()):
+    """Join parts, bake one PBR atlas, add sockets, export + manifest.
+    Shared by the melee / ammo / item builders (folder, kind, source)."""
     parts = [p for p in parts if p is not None]
     gun = P.join(parts, name)
     P.apply_all(gun)
     P.set_origin(gun, grip)
-    slots = [P.bake_pbr_atlas(gun, name, FOLDER, res=res, ao_samples=24)]
+    if os.environ.get("QR_PREVIEW_ONLY"):
+        # Fast look-dev: render the unbaked shading, export nothing.
+        if PREVIEW_DIR:
+            view = tuple(float(v) for v in os.environ.get("QR_PREVIEW_VIEW", "0,-1,0").split(","))
+            P.render_preview([gun], os.path.join(PREVIEW_DIR, name + ".png"), view=view, samples=24)
+        return None
+    slots = [P.bake_pbr_atlas(gun, name, folder, res=res, ao_samples=24)]
     socks = [P.socket("Grip", (0, 0, 0))]
     if muzzle is not None:
         socks.append(P.socket("Muzzle", Vector(muzzle) - Vector(grip)))
-    rec = P.finish_static(gun, name, FOLDER, slots,
-                          "Modelled in qr_build_photoreal_guns.py; ambientCG CC0 scanned finishes",
-                          socks, collision='hull', extra={"kind": "firearm"})
+    for sname, sloc in extra_sockets:
+        socks.append(P.socket(sname, Vector(sloc) - Vector(grip)))
+    rec = P.finish_static(gun, name, folder, slots,
+                          "Modelled in " + source + "; ambientCG CC0 scanned finishes",
+                          socks, collision='hull', extra={"kind": kind})
     if PREVIEW_DIR:
         P.render_preview([gun], os.path.join(PREVIEW_DIR, name + ".png"))
     return rec

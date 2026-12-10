@@ -239,15 +239,23 @@ def join(objs, name):
 
 
 def bounds(objs):
+    """World-space AABB from the actual vertices. (Object.bound_box is a
+    cached evaluation and goes stale after bmesh / data edits until the
+    depsgraph updates, which framed previews and collision on the old
+    shape.)"""
+    import numpy as np
     mn = Vector((1e9, 1e9, 1e9))
     mx = Vector((-1e9, -1e9, -1e9))
     for o in objs:
-        if o.type != 'MESH':
+        if o.type != 'MESH' or not o.data.vertices:
             continue
-        for c in o.bound_box:
-            w = o.matrix_world @ Vector(c)
-            mn = Vector(map(min, mn, w))
-            mx = Vector(map(max, mx, w))
+        co = np.empty(len(o.data.vertices) * 3, dtype=np.float64)
+        o.data.vertices.foreach_get("co", co)
+        co = co.reshape(-1, 3)
+        m = np.array(o.matrix_world)
+        w = co @ m[:3, :3].T + m[:3, 3]
+        mn = Vector(map(min, mn, w.min(axis=0)))
+        mx = Vector(map(max, mx, w.max(axis=0)))
     return mn, mx
 
 
@@ -335,6 +343,95 @@ def lathe(name, profile_rx, segments=32, axis='X', cap=True):
             bm.faces.new(rings[-1])
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     return mesh_object(name, bm)
+
+
+def loft(name, sections, axis='X', cap=True):
+    """Skin consecutive cross-sections. sections = [(pos, [(a, b), ...])]:
+    axis 'X' -> section points are (y, z) at x = pos; axis 'Z' -> (x, y)
+    at z = pos. Every section has the same point count, except that the
+    first / last may be a single point (pointed tip). Points run
+    counter-clockwise seen from +axis."""
+    bm = bmesh.new()
+    rings = []
+    for pos, pts in sections:
+        if axis == 'X':
+            rings.append([bm.verts.new((pos, a, b)) for a, b in pts])
+        else:
+            rings.append([bm.verts.new((a, b, pos)) for a, b in pts])
+    for r0, r1 in zip(rings, rings[1:]):
+        if len(r0) == 1:
+            for s in range(len(r1)):
+                bm.faces.new((r0[0], r1[s], r1[(s + 1) % len(r1)]))
+        elif len(r1) == 1:
+            for s in range(len(r0)):
+                bm.faces.new((r0[(s + 1) % len(r0)], r0[s], r1[0]))
+        else:
+            for s in range(len(r0)):
+                t = (s + 1) % len(r0)
+                bm.faces.new((r0[s], r0[t], r1[t], r1[s]))
+    if cap:
+        if len(rings[0]) > 2:
+            bm.faces.new(rings[0][::-1])
+        if len(rings[-1]) > 2:
+            bm.faces.new(rings[-1])
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    return mesh_object(name, bm)
+
+
+def profile_slab(name, pts_xz, thickness_fn, cuts=3, jitter=0.0, seed=1):
+    """Flat outline in the XZ plane, filled + subdivided, given a
+    per-point thickness along Y: thickness_fn(x, z) -> metres. Used for
+    axe heads and knapped stone that thin to an edge. jitter (0..1) adds
+    random facet relief proportional to local thickness (knapping)."""
+    import random
+    rnd = random.Random(seed)
+    bm = bmesh.new()
+    vs = [bm.verts.new((x, 0.0, z)) for x, z in pts_xz]
+    f = bm.faces.new(vs)
+    bmesh.ops.triangulate(bm, faces=[f], quad_method='BEAUTY', ngon_method='EAR_CLIP')
+    if cuts:
+        bmesh.ops.subdivide_edges(bm, edges=bm.edges[:], cuts=cuts, use_grid_fill=True)
+    bmesh.ops.beautify_fill(bm, faces=bm.faces[:], edges=bm.edges[:])
+    bmesh.ops.solidify(bm, geom=bm.faces[:], thickness=1.0)
+    for v in bm.verts:
+        side = 1.0 if abs(v.co.y) < 0.5 else -1.0
+        t = max(thickness_fn(v.co.x, v.co.z), 0.0004)
+        if jitter and not v.is_boundary:
+            t *= 1.0 + jitter * (rnd.random() - 0.5)
+        v.co.y = side * t * 0.5
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    return mesh_object(name, bm)
+
+
+def rotate(obj, axis, deg):
+    """Rotate about a world axis through the origin and apply."""
+    idx = "XYZ".index(axis)
+    r = list(obj.rotation_euler)
+    r[idx] += math.radians(deg)
+    obj.rotation_euler = r
+    apply_all(obj)
+    return obj
+
+
+def torus(name, center, major, minor, axis='X', seg=48, minor_seg=12):
+    """Ring around an axis through center."""
+    bpy.ops.mesh.primitive_torus_add(major_radius=major, minor_radius=minor,
+                                     major_segments=seg, minor_segments=minor_seg)
+    o = bpy.context.active_object
+    o.name = name
+    if axis == 'X':
+        o.rotation_euler = (0, math.radians(90), 0)
+    elif axis == 'Y':
+        o.rotation_euler = (math.radians(90), 0, 0)
+    o.location = center
+    apply_all(o)
+    return o
+
+
+def shade_flat(obj):
+    for p in obj.data.polygons:
+        p.use_smooth = False
+    return obj
 
 
 def box(name, center, size):
@@ -953,10 +1050,18 @@ def render_preview(objs, path, res=(1200, 600), view=(0.0, -1.0, 0.0), samples=4
     d = Vector(view).normalized()
     cam = link(bpy.data.objects.new("PreviewCam", bpy.data.cameras.new("PreviewCam")))
     cam.data.type = 'ORTHO'
-    cam.data.ortho_scale = max(ext.length, 0.01) * 1.02
     cam.location = ctr + d * ext.length * 4
     cam.data.clip_end = ext.length * 10
     cam.rotation_euler = (ctr - cam.location).to_track_quat('-Z', 'Y').to_euler()
+    # Fit the projected bounding box (not its diagonal) to the frame so
+    # tall or square items are not cropped in the 2:1 preview.
+    rot = cam.rotation_euler.to_matrix()
+    right, up = rot.col[0], rot.col[1]
+    corners = [Vector((x, y, z)) - ctr for x in (mn.x, mx.x) for y in (mn.y, mx.y) for z in (mn.z, mx.z)]
+    wd = max(c.dot(right) for c in corners) - min(c.dot(right) for c in corners)
+    ht = max(c.dot(up) for c in corners) - min(c.dot(up) for c in corners)
+    aspect = res[0] / res[1]
+    cam.data.ortho_scale = max(wd, ht * aspect, 0.01) * 1.06
     sc.camera = cam
     lights = []
     for i, (rot, e) in enumerate([((50, 10, 30), 3.0), ((60, -20, -140), 1.2)]):
