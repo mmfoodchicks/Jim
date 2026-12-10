@@ -77,10 +77,12 @@ real materials.*
   tactical boots, running and tennis shoes. Each one is folded, in
   real fabric.
 - **Vests, rigs and packs:**
-  - Boiled leather, fibreweave and recon-plate vests carry MOLLE
-    webbing that follows the panel.
-  - Chest rigs with magazine pouches, a leather bandolier.
-  - Six backpacks, from the scrap backpack to the expedition longhaul.
+  - Boiled-leather, composite and light-armour vests, and the recon
+    plate carrier. Their MOLLE webbing follows the curve of the panel.
+  - Patrol, scavenger and fibreweave chest rigs with magazine pouches,
+    and a leather bandolier.
+  - Seven backpacks, from the scrap backpack and field satchel to the
+    expedition longhaul.
 - **Field kit:**
   - Water filter, drag sled (a moulded sled with a towline), travois,
     pack-animal barding, sewing kit, wipes, tape, batteries, fuses.
