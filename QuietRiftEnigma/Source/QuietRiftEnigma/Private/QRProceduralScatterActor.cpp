@@ -1,6 +1,7 @@
 #include "QRProceduralScatterActor.h"
 #include "QRBiomeProfile.h"
 #include "QRWorldGenSubsystem.h"
+#include "QRBootLog.h"
 #include "QRHarvestableBase.h"
 #include "Components/BoxComponent.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
@@ -30,6 +31,10 @@ void AQRProceduralScatterActor::BeginPlay()
 	Super::BeginPlay();
 	if (bAutoGenerateOnBeginPlay)
 	{
+		// Level-placed dressing generates during the map's BeginPlay pass
+		// (streamer tiles turn this off and are timed by their streamer).
+		FQRBootScope Boot(FString::Printf(TEXT("level scatter %s Generate (%d target)"),
+			*GetName(), TargetCount));
 		Generate();
 	}
 }

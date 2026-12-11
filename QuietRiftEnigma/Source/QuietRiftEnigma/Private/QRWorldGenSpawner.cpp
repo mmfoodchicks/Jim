@@ -13,6 +13,7 @@
 #include "QRVanguardColony.h"
 #include "QRGameMode.h"
 #include "QRResearchComponent.h"
+#include "QRBootLog.h"
 #include "GameFramework/GameStateBase.h"
 #include "Engine/DataTable.h"
 #include "Engine/StaticMesh.h"
@@ -21,6 +22,8 @@
 #include "Engine/HitResult.h"
 #include "CollisionQueryParams.h"
 #include "Math/RandomStream.h"
+#include "TimerManager.h"
+#include "HAL/PlatformTime.h"
 
 
 AQRWorldGenSpawner::AQRWorldGenSpawner()
@@ -63,6 +66,13 @@ void AQRWorldGenSpawner::BeginPlay()
 			Research->OnTechNodeUnlocked.AddDynamic(this, &AQRWorldGenSpawner::HandleTechUnlocked);
 		}
 	}
+}
+
+void AQRWorldGenSpawner::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	// A PIE stop / travel mid-pass must not leave a next-tick timer behind.
+	CancelPendingFauna();
+	Super::EndPlay(EndPlayReason);
 }
 
 void AQRWorldGenSpawner::HandleTechUnlocked(FName TechNodeId)
@@ -359,20 +369,33 @@ void AQRWorldGenSpawner::PopulateDefaultCrashTemplates()
 void AQRWorldGenSpawner::SpawnAll()
 {
 	ClearAll();
-	SpawnPOIs();
-	SpawnFauna();
-	SpawnCaves();
+	{
+		FQRBootScope Boot(TEXT("WorldGenSpawner SpawnPOIs"));
+		SpawnPOIs();
+	}
+	{
+		// In a game world this only PLANS the animals; they spawn a batch
+		// per frame afterwards (see TickFaunaSpawn).
+		FQRBootScope Boot(TEXT("WorldGenSpawner SpawnFauna (plan)"));
+		SpawnFauna();
+	}
+	{
+		FQRBootScope Boot(TEXT("WorldGenSpawner SpawnCaves"));
+		SpawnCaves();
+	}
 	// New games: research is already live. Resumed games call this
 	// again after FQRSaveSnapshot::ApplyResearch (research restores
 	// after the world is rebuilt).
 	RefreshRemnantWakeFromResearch();
-	UE_LOG(LogTemp, Log, TEXT("[QRWorldGenSpawner] SpawnAll done — %d actors live"),
-		SpawnedActors.Num());
+	UE_LOG(LogTemp, Log, TEXT("[QRWorldGenSpawner] SpawnAll done — %d actors live, %d animals still queued"),
+		SpawnedActors.Num(), FMath::Max(0, PendingFauna.Num() - FaunaSpawnCursor));
 }
 
 
 void AQRWorldGenSpawner::ClearAll()
 {
+	// An unfinished fauna pass belongs to the world being cleared.
+	CancelPendingFauna();
 	for (TWeakObjectPtr<AActor>& W : SpawnedActors)
 	{
 		if (AActor* A = W.Get()) A->Destroy();
@@ -672,34 +695,99 @@ void AQRWorldGenSpawner::EnsureFaunaRulesLoaded(const UQRWorldGenSubsystem* Sub)
 
 void AQRWorldGenSpawner::SpawnFauna()
 {
+	// A re-run replaces an unfinished pass (SpawnFaunaOnly, a regenerate).
+	CancelPendingFauna();
+
 	UWorld* W = GetWorld();
 	if (!W) return;
 	UQRWorldGenSubsystem* Sub = W->GetSubsystem<UQRWorldGenSubsystem>();
-	if (!Sub || !Sub->bGenerated) return;
+	if (!Sub || !Sub->bGenerated || Sub->Cells.Num() == 0 || Sub->GridW <= 0 || Sub->GridH <= 0) return;
 
 	EnsureFaunaRulesLoaded(Sub);
 
 	FRandomStream Rng(Sub->WorldSeed ^ 0x0F4B0FAB);  // "FaB" — fauna seed
 
-	const float WorldKm2 = Sub->WorldMapSizeKm * Sub->WorldMapSizeKm;
-	const int32 TotalDesired = FMath::FloorToInt(FaunaPerKm2Base * WorldKm2);
-	if (TotalDesired <= 0) return;
+	// ── Budget per km² of REAL ground (2026-12-11) ──────────────────
+	// The worldgen square is usually bigger than the level's terrain
+	// (L_DevTest: an 8 km floor under a 16 or 64 km map). Probe a 32x32
+	// grid of vertical traces first: the fraction that hits ground scales
+	// the budget, and only the probe squares with ground are sampled, so
+	// almost no attempt is wasted over the void. A full landscape probes
+	// 100% and keeps the old FaunaPerKm2Base x map-area budget.
+	constexpr int32 ProbeN = 32;
+	const float CellCm = Sub->CellSizeMeters * 100.0f;
+	const float SpanX  = Sub->GridW * CellCm;
+	const float SpanY  = Sub->GridH * CellCm;
+	const float SqX    = SpanX / ProbeN;
+	const float SqY    = SpanY / ProbeN;
+	TArray<FIntPoint> GroundSquares;
+	GroundSquares.Reserve(ProbeN * ProbeN);
+	for (int32 i = 0; i < ProbeN; ++i)
+	{
+		for (int32 j = 0; j < ProbeN; ++j)
+		{
+			const FVector Probe(-SpanX * 0.5f + (i + 0.5f) * SqX, -SpanY * 0.5f + (j + 0.5f) * SqY, 0.0f);
+			FVector ProbeHit;
+			if (TraceGround(Probe, ProbeHit)) GroundSquares.Add(FIntPoint(i, j));
+		}
+	}
+	const float GroundFrac = GroundSquares.Num() / static_cast<float>(ProbeN * ProbeN);
+	const float WorldKm2   = Sub->WorldMapSizeKm * Sub->WorldMapSizeKm;
+	const int32 Uncapped   = FMath::FloorToInt(FaunaPerKm2Base * WorldKm2 * GroundFrac);
+	const int32 TotalDesired = FMath::Clamp(Uncapped, 0, FMath::Max(0, MaxFaunaPerPopulate));
+	if (Uncapped > TotalDesired)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("[QRWorldGenSpawner] fauna budget %d capped at MaxFaunaPerPopulate=%d"),
+			Uncapped, TotalDesired);
+	}
+	UE_LOG(LogTemp, Log, TEXT("[QRWorldGenSpawner] fauna budget: %.0f km2 map, %.0f%% has ground -> %d animals (%.1f/km2 base)"),
+		WorldKm2, GroundFrac * 100.0f, TotalDesired, FaunaPerKm2Base);
+	if (TotalDesired <= 0 || GroundSquares.Num() == 0) return;
 
-	// Sample cells at random and place a group of the appropriate
-	// biome's fauna there.
-	int32 Placed = 0;
+	// One class resolve per species for the whole pass, misses included
+	// (a missing class used to retry LoadSynchronous for every group).
+	TMap<FSoftObjectPath, UClass*> ClassCache;
+	auto ResolveClass = [&](const FQRFaunaEntry& Entry) -> UClass*
+	{
+		if (Entry.ActorClass.IsNull()) return WildlifeFallbackClass.Get();
+		const FSoftObjectPath Path = Entry.ActorClass.ToSoftObjectPath();
+		if (UClass** Known = ClassCache.Find(Path)) return *Known;
+		UClass* Loaded = Entry.ActorClass.LoadSynchronous();
+		ClassCache.Add(Path, Loaded);
+		if (Loaded) PendingFaunaClasses.AddUnique(Loaded);
+		return Loaded;
+	};
+
+	auto Plan = [this](UClass* Cls, const FVector& Loc, float Yaw, int32 HerdId)
+	{
+		FQRPendingFaunaSpawn P;
+		P.Cls = Cls;
+		P.Location = Loc;
+		P.Yaw = Yaw;
+		P.HerdId = HerdId;
+		PendingFauna.Add(P);
+	};
+
+	// Sample ground squares at random and place a group of the cell
+	// biome's fauna there. Every iteration counts toward MaxAttempts.
+	int32 Planned  = 0;
 	int32 Attempts = 0;
+	int32 NoGround = 0;
 	const int32 MaxAttempts = TotalDesired * 8;
-	// A sample that lands where the level has no ground gives up its share
-	// of the budget instead of being retried, so density is per km² of
-	// REAL ground. Retrying crammed a 16 km map's 1,536 animals onto
-	// L_DevTest's 8 km floor at 4x density (PIE dropped to ~2 fps).
-	int32 Target = TotalDesired;
+	PendingFauna.Reserve(TotalDesired);
 
-	while (Placed < Target && Attempts < MaxAttempts)
+	while (Planned < TotalDesired && Attempts < MaxAttempts)
 	{
 		++Attempts;
-		const int32 CellIdx = Rng.RandRange(0, Sub->Cells.Num() - 1);
+		const FIntPoint Sq = GroundSquares[Rng.RandRange(0, GroundSquares.Num() - 1)];
+		// Separate statements: argument evaluation order is unspecified.
+		const float Fx = Rng.FRand();
+		const float Fy = Rng.FRand();
+		const FVector WorldXY(-SpanX * 0.5f + (Sq.X + Fx) * SqX, -SpanY * 0.5f + (Sq.Y + Fy) * SqY, 0.0f);
+		int32 CX = 0, CY = 0;
+		if (!Sub->WorldToCell(WorldXY, CX, CY)) continue;
+		const int32 CellIdx = CY * Sub->GridW + CX;
+		if (!Sub->Cells.IsValidIndex(CellIdx)) continue;
 		const FQRWorldCell& Cell = Sub->Cells[CellIdx];
 		if (Cell.MacroBiome == TEXT("HazardBelt")) continue;
 
@@ -720,14 +808,11 @@ void AQRWorldGenSpawner::SpawnFauna()
 			// a wildlife class wired so the world isn't completely empty.
 			if (!WildlifeFallbackClass) continue;
 			if (Rng.FRand() > 0.05f) continue;  // 5% sparse fallback
-			FVector WorldXY(
-				((Cell.X - Sub->GridW * 0.5f) + Rng.FRand()) * Sub->CellSizeMeters * 100.0f,
-				((Cell.Y - Sub->GridH * 0.5f) + Rng.FRand()) * Sub->CellSizeMeters * 100.0f,
-				0.0f);
 			FVector Hit;
-			if (!TraceGround(WorldXY, Hit)) { --Target; continue; }
-			if (AActor* A = SpawnAt(WildlifeFallbackClass, Hit, FRotator(0, Rng.FRandRange(0.0f, 360.0f), 0)))
-				++Placed;
+			if (!TraceGround(WorldXY, Hit)) { ++NoGround; continue; }
+			const float Yaw = Rng.FRandRange(0.0f, 360.0f);
+			Plan(WildlifeFallbackClass.Get(), Hit, Yaw, 0);
+			++Planned;
 			continue;
 		}
 
@@ -748,45 +833,163 @@ void AQRWorldGenSpawner::SpawnFauna()
 		// Predator density cap.
 		if (Entry.bIsPredator && Rng.FRand() > Rule->MaxPredatorFraction) continue;
 
-		// Anchor location within this cell, ground-traced.
-		FVector WorldXY(
-			((Cell.X - Sub->GridW * 0.5f) + Rng.FRand()) * Sub->CellSizeMeters * 100.0f,
-			((Cell.Y - Sub->GridH * 0.5f) + Rng.FRand()) * Sub->CellSizeMeters * 100.0f,
-			0.0f);
+		// Anchor location, ground-traced. A probe square can straddle the
+		// level's edge, so a miss is still possible: retry elsewhere.
 		FVector Hit;
-		if (!TraceGround(WorldXY, Hit))
-		{
-			Target -= FMath::Max(1, (Entry.MinGroupSize + FMath::Max(Entry.MinGroupSize, Entry.MaxGroupSize)) / 2);
-			continue;
-		}
+		if (!TraceGround(WorldXY, Hit)) { ++NoGround; continue; }
 
 		const int32 GroupSize = Rng.RandRange(Entry.MinGroupSize,
 			FMath::Max(Entry.MinGroupSize, Entry.MaxGroupSize));
 
-		UClass* Cls = Entry.ActorClass.IsNull() ? *WildlifeFallbackClass : Entry.ActorClass.LoadSynchronous();
+		UClass* Cls = ResolveClass(Entry);
 		if (!Cls) continue;
 
 		// One herd id per spawned GROUP — nothing ever assigned
 		// HerdGroupId, so AlertHerd() and every species' herd reaction
 		// were dead code. Solitary spawns stay 0 (no herd).
 		const int32 HerdId = (GroupSize > 1) ? Attempts : 0;
-		for (int32 g = 0; g < GroupSize && Placed < Target; ++g)
+		for (int32 g = 0; g < GroupSize && Planned < TotalDesired; ++g)
 		{
-			const FVector Offset(Rng.FRandRange(-200.0f, 200.0f),
-				Rng.FRandRange(-200.0f, 200.0f), 0.0f);
-			if (AActor* A = SpawnAt(Cls, Hit + Offset, FRotator(0, Rng.FRandRange(0.0f, 360.0f), 0)))
-			{
-				if (AQRWildlifeBase* WB = Cast<AQRWildlifeBase>(A))
-				{
-					WB->HerdGroupId = HerdId;
-				}
-				++Placed;
-			}
+			const float Ox  = Rng.FRandRange(-200.0f, 200.0f);
+			const float Oy  = Rng.FRandRange(-200.0f, 200.0f);
+			const float Yaw = Rng.FRandRange(0.0f, 360.0f);
+			Plan(Cls, Hit + FVector(Ox, Oy, 0.0f), Yaw, HerdId);
+			++Planned;
 		}
 	}
 
-	UE_LOG(LogTemp, Log, TEXT("[QRWorldGenSpawner] SpawnFauna placed %d / %d (%d dropped: no ground there)"),
-		Placed, TotalDesired, FMath::Max(0, TotalDesired - Target));
+	if (Planned < TotalDesired)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("[QRWorldGenSpawner] SpawnFauna hit the %d-attempt cap: planned %d / %d "
+			"(%d samples had no ground under them)"), MaxAttempts, Planned, TotalDesired, NoGround);
+	}
+
+	FaunaSpawnCursor      = 0;
+	FaunaPlacedThisPass   = 0;
+	FaunaBatchesThisPass  = 0;
+	FaunaPassStartSeconds = FPlatformTime::Seconds();
+	UE_LOG(LogTemp, Log, TEXT("[QRWorldGenSpawner] SpawnFauna planned %d / %d in %d samples (%d without ground), %d species class(es)"),
+		Planned, TotalDesired, Attempts, NoGround, ClassCache.Num());
+
+	if (PendingFauna.Num() == 0)
+	{
+		FinishFaunaPass();
+		return;
+	}
+
+	if (W->IsGameWorld())
+	{
+		// Each animal is a skinned ACharacter + AI controller with its own
+		// BeginPlay loads. Spawning hundreds inside the GameMode's BeginPlay
+		// froze the first frame; a batch per frame keeps the editor pumping.
+		QRBoot::Mark(FString::Printf(TEXT("SpawnFauna: %d animals queued, %d per frame"),
+			PendingFauna.Num(), FMath::Max(1, FaunaSpawnsPerFrame)));
+		FaunaSpawnTimer = W->GetTimerManager().SetTimerForNextTick(
+			FTimerDelegate::CreateUObject(this, &AQRWorldGenSpawner::TickFaunaSpawn));
+	}
+	else
+	{
+		// Editor world (CallInEditor buttons): its timers may not tick, and
+		// a designer pressing the button expects the result now.
+		SpawnPendingFauna(PendingFauna.Num());
+		FinishFaunaPass();
+	}
+}
+
+
+int32 AQRWorldGenSpawner::SpawnPendingFauna(int32 MaxCount)
+{
+	int32 Done = 0;
+	while (Done < MaxCount && FaunaSpawnCursor < PendingFauna.Num())
+	{
+		// Copy: a spawned actor's BeginPlay could (in theory) clear the
+		// queue; the loop condition re-checks the cursor every pass.
+		const FQRPendingFaunaSpawn P = PendingFauna[FaunaSpawnCursor++];
+		++Done;
+		if (!P.Cls) continue;
+		if (AActor* A = SpawnAt(P.Cls, P.Location, FRotator(0.0f, P.Yaw, 0.0f)))
+		{
+			if (AQRWildlifeBase* WB = Cast<AQRWildlifeBase>(A))
+			{
+				WB->HerdGroupId = P.HerdId;
+			}
+			++FaunaPlacedThisPass;
+		}
+	}
+	return Done;
+}
+
+
+void AQRWorldGenSpawner::TickFaunaSpawn()
+{
+	FaunaSpawnTimer.Invalidate();
+	if (!IsFaunaSpawnPending()) return;
+
+	const double T0 = FPlatformTime::Seconds();
+	const int32 Consumed = SpawnPendingFauna(FMath::Max(1, FaunaSpawnsPerFrame));
+	++FaunaBatchesThisPass;
+	if (FaunaBatchesThisPass == 1)
+	{
+		QRBoot::Mark(FString::Printf(TEXT("SpawnFauna first batch: %d animals in %.1f ms"),
+			Consumed, (FPlatformTime::Seconds() - T0) * 1000.0));
+	}
+
+	if (!IsFaunaSpawnPending())
+	{
+		FinishFaunaPass();
+		return;
+	}
+
+	// Every batch consumes >= 1 placement, so this ends after at most
+	// PendingFauna.Num() frames; the cap is a belt-and-braces stop.
+	const int32 MaxBatches = PendingFauna.Num() + 8;
+	if (FaunaBatchesThisPass >= MaxBatches)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("[QRWorldGenSpawner] SpawnFauna stopped after %d batches with %d animals unspawned"),
+			FaunaBatchesThisPass, PendingFauna.Num() - FaunaSpawnCursor);
+		FinishFaunaPass();
+		return;
+	}
+
+	if (UWorld* W = GetWorld())
+	{
+		FaunaSpawnTimer = W->GetTimerManager().SetTimerForNextTick(
+			FTimerDelegate::CreateUObject(this, &AQRWorldGenSpawner::TickFaunaSpawn));
+	}
+}
+
+
+void AQRWorldGenSpawner::FinishFaunaPass()
+{
+	const int32 Planned = PendingFauna.Num();
+	QRBoot::Mark(FString::Printf(TEXT("SpawnFauna done: placed %d / %d planned over %d frame(s), %.1f s"),
+		FaunaPlacedThisPass, Planned, FaunaBatchesThisPass,
+		FPlatformTime::Seconds() - FaunaPassStartSeconds));
+	if (UWorld* W = GetWorld())
+	{
+		W->GetTimerManager().ClearTimer(FaunaSpawnTimer);
+	}
+	PendingFauna.Reset();
+	PendingFaunaClasses.Reset();   // the spawned animals hold their classes now
+	FaunaSpawnCursor = 0;
+}
+
+
+void AQRWorldGenSpawner::CancelPendingFauna()
+{
+	if (UWorld* W = GetWorld())
+	{
+		W->GetTimerManager().ClearTimer(FaunaSpawnTimer);
+	}
+	FaunaSpawnTimer.Invalidate();
+	if (FaunaSpawnCursor < PendingFauna.Num())
+	{
+		UE_LOG(LogTemp, Log, TEXT("[QRWorldGenSpawner] fauna pass cancelled with %d animals unspawned"),
+			PendingFauna.Num() - FaunaSpawnCursor);
+	}
+	PendingFauna.Reset();
+	PendingFaunaClasses.Reset();
+	FaunaSpawnCursor = 0;
 }
 
 

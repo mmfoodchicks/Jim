@@ -6,6 +6,7 @@
 #include "QRWorldGenSubsystem.h"
 #include "QRGameMode.h"
 #include "QRSaveTypes.h"
+#include "QRBootLog.h"
 #include "Flora/QRFlora_AsterbarkTree.h"
 #include "Flora/QRFlora_BlackstemReed.h"
 #include "Flora/QRFlora_CinderThorn.h"
@@ -243,7 +244,17 @@ void AQRResourceStreamer::Tick(float DeltaTime)
 		GenCooldown = TileGenInterval;
 		const FIntPoint T = PendingTiles[0];
 		PendingTiles.RemoveAt(0);
-		if (!LiveTiles.Contains(T)) GenerateTile(T);
+		if (!LiveTiles.Contains(T))
+		{
+			TUniquePtr<FQRBootScope> Boot;
+			if (!bBootFirstTileLogged)
+			{
+				bBootFirstTileLogged = true;
+				Boot = MakeUnique<FQRBootScope>(FString::Printf(
+					TEXT("ResourceStreamer first tile fill (%d,%d)"), T.X, T.Y));
+			}
+			GenerateTile(T);
+		}
 	}
 
 	RegrowCooldown -= DeltaTime;

@@ -260,6 +260,13 @@ public:
 	void SetDormant(bool bNewDormant);
 	bool IsDormant() const { return bDormant; }
 
+	// Nav-invoker LOD (2026-12-11). The invoker starts OFF: hundreds of
+	// worldgen animals each registering one at spawn queued nav tiles all
+	// over the dynamic, invoker-only navmesh. The wildlife controller turns
+	// it on for an awake animal within DormantDistance of a player;
+	// SetDormant(true) turns it off again.
+	void SetNavInvokerActive(bool bActive);
+
 	UFUNCTION(BlueprintPure, Category = "Wildlife")
 	bool IsDead() const { return bIsDead; }
 

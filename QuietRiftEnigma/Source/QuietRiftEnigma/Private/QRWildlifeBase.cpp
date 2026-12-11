@@ -5,6 +5,8 @@
 #include "QRMissionDirector.h"
 #include "NavigationInvokerComponent.h"
 #include "Engine/AssetManager.h"
+#include "UObject/ObjectKey.h"
+#include "UObject/SoftObjectPath.h"
 #include "EngineUtils.h"
 #include "Net/UnrealNetwork.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -35,6 +37,10 @@ AQRWildlifeBase::AQRWildlifeBase()
 	// which silently fails without runtime tiles (animals stand inert).
 	NavInvoker = CreateDefaultSubobject<UNavigationInvokerComponent>(TEXT("NavInvoker"));
 	NavInvoker->SetGenerationRadii(5000.0f, 6500.0f);
+	// Starts inactive (2026-12-11): ~400-700 worldgen animals all
+	// registering at spawn flooded the invoker-only navmesh. The wildlife
+	// controller activates it near a player (SetNavInvokerActive).
+	NavInvoker->bAutoActivate = false;
 
 	FallbackMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("FallbackMesh"));
 	FallbackMesh->SetupAttachment(GetCapsuleComponent());
@@ -245,6 +251,25 @@ void AQRWildlifeBase::ApplyBodySizing()
 	}
 }
 
+namespace
+{
+	// SetupFallbackVisual's class-name mesh probe tries up to 12 asset
+	// paths, and every spawned animal ran it again, failed loads included.
+	// Cached per class (hit or miss) for the current world only, so a mesh
+	// imported between PIE sessions is still picked up.
+	struct FQRFallbackMeshProbeCache
+	{
+		TWeakObjectPtr<UWorld> World;
+		TMap<FObjectKey, FSoftObjectPath> ByClass;   // empty path = no mesh
+	};
+
+	FQRFallbackMeshProbeCache& QRFallbackMeshProbeCache()
+	{
+		static FQRFallbackMeshProbeCache Cache;
+		return Cache;
+	}
+}
+
 void AQRWildlifeBase::SetupFallbackVisual()
 {
 	if (!FallbackMesh) return;
@@ -299,7 +324,26 @@ void AQRWildlifeBase::SetupFallbackVisual()
 	{
 		RealMesh = LoadObject<UStaticMesh>(nullptr, *FallbackMeshPath, nullptr, QuietLoadFlags);
 	}
+	FQRFallbackMeshProbeCache& ProbeCache = QRFallbackMeshProbeCache();
+	if (ProbeCache.World.Get() != GetWorld())
+	{
+		ProbeCache.World = GetWorld();
+		ProbeCache.ByClass.Reset();
+	}
+	const FObjectKey ProbeKey(GetClass());
+	bool bProbeCached = false;
 	if (!RealMesh)
+	{
+		if (const FSoftObjectPath* Known = ProbeCache.ByClass.Find(ProbeKey))
+		{
+			bProbeCached = true;
+			if (Known->IsValid())
+			{
+				RealMesh = Cast<UStaticMesh>(Known->TryLoad());
+			}
+		}
+	}
+	if (!RealMesh && !bProbeCached)
 	{
 		FString ClassName = GetClass()->GetName(); // e.g. "QRWildlife_AshbackBoar"
 		const FString Prefix = TEXT("QRWildlife_");
@@ -345,6 +389,7 @@ void AQRWildlifeBase::SetupFallbackVisual()
 				if (RealMesh) break;
 			}
 		}
+		ProbeCache.ByClass.Add(ProbeKey, RealMesh ? FSoftObjectPath(RealMesh) : FSoftObjectPath());
 	}
 
 	if (RealMesh)
@@ -460,6 +505,15 @@ void AQRWildlifeBase::BeginPlay()
 		{
 			if (BehaviorTree)
 				AIC->RunBehaviorTree(BehaviorTree);
+		}
+
+		// The invoker spawned inactive. AQRWildlifeAIController's dormancy
+		// LOD switches it on near a player; anything that controller does
+		// not drive (a designer BT, another controller class) keeps the old
+		// always-on invoker.
+		if (BehaviorTree || !Cast<AQRWildlifeAIController>(GetController()))
+		{
+			SetNavInvokerActive(true);
 		}
 	}
 }
@@ -615,7 +669,7 @@ void AQRWildlifeBase::SetDormant(bool bNewDormant)
 			Move->StopMovementImmediately();
 			Move->DisableMovement();
 		}
-		if (NavInvoker) NavInvoker->Deactivate();
+		SetNavInvokerActive(false);
 		GetWorldTimerManager().PauseTimer(AnimSwapTimer);
 		// A sleeping animal (> DormantDistance from every player) costs
 		// nothing per frame: no movement tick, no pose (it holds its last
@@ -632,8 +686,21 @@ void AQRWildlifeBase::SetDormant(bool bNewDormant)
 			Move->SetComponentTickEnabled(true);
 			Move->SetMovementMode(MOVE_Walking);
 		}
-		if (NavInvoker) NavInvoker->Activate();
+		SetNavInvokerActive(true);
 		GetWorldTimerManager().UnPauseTimer(AnimSwapTimer);
+	}
+}
+
+void AQRWildlifeBase::SetNavInvokerActive(bool bActive)
+{
+	if (!NavInvoker || NavInvoker->IsActive() == bActive) return;
+	if (bActive)
+	{
+		NavInvoker->Activate();
+	}
+	else
+	{
+		NavInvoker->Deactivate();
 	}
 }
 

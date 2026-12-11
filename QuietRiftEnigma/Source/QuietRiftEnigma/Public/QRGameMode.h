@@ -456,4 +456,18 @@ private:
 
 	// Periodic procedural-mission roll (BeginPlay, 120s cadence).
 	FTimerHandle MissionRollTimerHandle;
+
+	// ── [QRBoot] boot-phase log (QRBootLog.h, 2026-12-11) ──────────
+	// Every big boot step logs "begin" + "took N ms", flushed to disk, so
+	// a force-closed editor still shows where boot stopped.
+	double BootStartSeconds        = 0.0;   // InitGame
+	double BootBeginPlayEndSeconds = 0.0;
+	bool   bBootFirstFrameLogged   = false;
+	bool   bBootFirstSaveLogged    = false;
+	int32  BootFirstFrameChecks    = 0;
+	FTimerHandle BootFrameTimerHandle;
+
+	// Next-tick check after BeginPlay: logs "[QRBoot] first playable frame"
+	// once a local pawn is possessed (capped re-arm).
+	void CheckFirstPlayableFrame();
 };

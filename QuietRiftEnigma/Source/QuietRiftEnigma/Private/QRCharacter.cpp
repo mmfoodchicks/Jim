@@ -52,6 +52,7 @@
 #include "QRGameMode.h"
 #include "QRUISound.h"
 #include "QRUIInput.h"
+#include "QRBootLog.h"
 #include "Kismet/GameplayStatics.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
@@ -190,6 +191,23 @@ void AQRCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLife
 	DOREPLIFETIME(AQRCharacter, bIsSprinting);
 	DOREPLIFETIME_CONDITION(AQRCharacter, bIsOverEncumbered, COND_OwnerOnly);
 	DOREPLIFETIME(AQRCharacter, PlayerIdentity);
+}
+
+void AQRCharacter::PawnClientRestart()
+{
+	Super::PawnClientRestart();
+
+	APlayerController* PC = Cast<APlayerController>(GetController());
+	if (!PC || !PC->IsLocalController()) return;
+
+	// Input after travel / possession. ClientRestart already reset the
+	// ignore-input counters; do it again in case a modal close path or a
+	// cutscene stacked them on the old pawn. ReturnToGame keeps a QR modal
+	// that is open (GameAndUI + cursor), else GameOnly with the cursor hidden.
+	PC->ResetIgnoreInputFlags();
+	QRUIInput::ReturnToGame(PC);
+	QRBoot::Mark(FString::Printf(TEXT("local pawn %s possessed by %s -- input mode restored to game"),
+		*GetName(), *PC->GetName()));
 }
 
 void AQRCharacter::BeginPlay()

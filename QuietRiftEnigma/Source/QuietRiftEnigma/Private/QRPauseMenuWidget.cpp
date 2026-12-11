@@ -212,7 +212,9 @@ void UQRPauseMenuWidget::HandleQuitToMenu()
 		GM->QuickSaveBlocking();
 	}
 	UGameplayStatics::SetGamePaused(this, false);
-	UGameplayStatics::OpenLevel(this, FName(TEXT("L_MainMenu")));
+	// Long package path: a short map name costs a recursive content-folder
+	// scan (FPackageName::SearchForPackageOnDisk) before the load.
+	UGameplayStatics::OpenLevel(this, FName(TEXT("/Game/Maps/L_MainMenu")));
 }
 
 void UQRPauseMenuWidget::HandleQuitToDesktop()

@@ -142,6 +142,11 @@ private:
 	float NextLODCheckSec = 0.0f;
 	// World time the pawn started its current fall (-1 = on the ground).
 	float FallingSinceSec = -1.0f;
+	// Beyond DormantDistance of every player at the last LOD check. Starts
+	// true, so a fresh spawn does no AI work (and builds no nav tiles) until
+	// the first check with a player pawn says it is near. Also covers an
+	// animal that should sleep but can't yet (still settling / falling).
+	bool bFarFromPlayers = true;
 
 	/** Once a second: sleep the pawn beyond DormantDistance from every
 	 *  player, wake it inside WakeDistance. */

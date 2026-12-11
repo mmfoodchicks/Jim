@@ -13,6 +13,9 @@
 #include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
 #include "Kismet/KismetSystemLibrary.h"
+#include "Engine/World.h"
+#include "TimerManager.h"
+#include "QRBootLog.h"
 
 UQRMainMenuWidget::UQRMainMenuWidget(const FObjectInitializer& OI)
 	: Super(OI)
@@ -188,19 +191,54 @@ void UQRMainMenuWidget::HandleNewCreativeGame()
 
 void UQRMainMenuWidget::StartNewGame(bool bCreative)
 {
+	if (bTravelQueued) return;
 	QRUISound::PlayConfirm(this);
 	// Wipe any previous quick-save so the gameplay map starts fresh.
 	UGameplayStatics::DeleteGameInSlot(AutosaveSlotName, 0);
 	// AQRGameMode::InitGame reads the option (A1). OpenLevel adds the '?'.
-	UGameplayStatics::OpenLevel(this, GameplayLevelName, /*bAbsolute*/ true,
-		bCreative ? TEXT("Mode=Creative") : TEXT("Mode=Survival"));
+	QueueTravel(bCreative ? TEXT("Mode=Creative") : TEXT("Mode=Survival"),
+		bCreative ? NewCreativeLabel.Get() : NewGameLabel.Get());
 }
 
 void UQRMainMenuWidget::HandleContinue()
 {
+	if (bTravelQueued) return;
 	Disarm();
 	QRUISound::PlayConfirm(this);
-	UGameplayStatics::OpenLevel(this, GameplayLevelName);
+	QueueTravel(FString(), nullptr);
+}
+
+void UQRMainMenuWidget::QueueTravel(const FString& Options, UTextBlock* Label)
+{
+	bTravelQueued = true;
+	if (Label)
+	{
+		Label->SetText(FText::FromString(TEXT("Loading...")));
+	}
+	UButton* const Buttons[] = { NewGameButton.Get(), NewCreativeButton.Get(), ContinueButton.Get(),
+		SettingsButton.Get(), QuitButton.Get() };
+	for (UButton* B : Buttons)
+	{
+		if (B) B->SetIsEnabled(false);
+	}
+
+	const FName Level = GameplayLevelName;
+	QRBoot::Mark(FString::Printf(TEXT("main menu: OpenLevel '%s' options '%s' (next frame)"),
+		*Level.ToString(), *Options));
+
+	UWorld* W = GetWorld();
+	// A paused world never runs its timers: travel right away instead of
+	// leaving the menu stuck on "Loading...".
+	if (!W || W->IsPaused())
+	{
+		UGameplayStatics::OpenLevel(this, Level, /*bAbsolute*/ true, Options);
+		return;
+	}
+	W->GetTimerManager().SetTimerForNextTick(FTimerDelegate::CreateWeakLambda(this,
+		[this, Level, Options]()
+		{
+			UGameplayStatics::OpenLevel(this, Level, /*bAbsolute*/ true, Options);
+		}));
 }
 
 void UQRMainMenuWidget::HandleSettings()

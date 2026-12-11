@@ -228,6 +228,14 @@ the reverse). Keep it that way.
   Quit to Desktop / Menu) use the synchronous `QuickSaveBlocking`.
   Pause menu Save button + Main menu Continue both use the QuickSave
   slot.
+- **Boot diagnostics (2026-12-11)**: every big one-shot boot step
+  logs `[QRBoot] begin X` / `[QRBoot] X took N ms`, flushed to disk
+  (`QRBootLog.h`, `FQRBootScope`). After an editor hang, the last
+  `begin` with no `took` in the renamed `QuietRiftEnigma-backup-*.log`
+  names the stuck step. Never put a scope in a per-tick path.
+  Worldgen fauna is budgeted to the level's real ground (probe traces)
+  and spawned 24/frame; wildlife nav invokers start off and wake near
+  the player. The main menu travels by long path (`/Game/Maps/...`).
 - **Save extension rule** (since save v2, 2026-06-11; v3 2026-08-09
   added colonist roles + hotbar; v4 2026-12-10 added ground items
   (`AQRWorldItem`) + world size; v5 2026-12-10 added faction camp sims;

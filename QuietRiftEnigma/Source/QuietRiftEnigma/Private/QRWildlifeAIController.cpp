@@ -82,6 +82,9 @@ void AQRWildlifeAIController::SetThreatTarget(AActor* Threat)
 	if (!WildlifePawn || !GetWorld() || !Threat || IsActorDead(Threat)) return;
 	const bool bNewTarget = (CurrentTarget != Threat);
 	CurrentTarget = Threat;
+	// A long-range shot from beyond DormantDistance must still get a
+	// reaction: count as near until the next LOD check.
+	bFarFromPlayers = false;
 	PushedTargetUntilSec = GetWorld()->GetTimeSeconds() + PushedTargetMemorySeconds;
 	// Stay awake while reacting, even if the threat is a long-range shot
 	// from beyond DormantDistance.
@@ -135,7 +138,8 @@ void AQRWildlifeAIController::UpdateDormancy(float Now)
 	}
 	if (NearestSq == FLT_MAX) return;   // no player pawn yet (loading): leave as is
 
-	if (!WildlifePawn->IsDormant() && NearestSq > DormantDistance * DormantDistance)
+	bFarFromPlayers = NearestSq > DormantDistance * DormantDistance;
+	if (!WildlifePawn->IsDormant() && bFarFromPlayers)
 	{
 		WildlifePawn->SetDormant(true);   // refuses while falling; retried next check
 		if (WildlifePawn->IsDormant())
@@ -151,6 +155,13 @@ void AQRWildlifeAIController::UpdateDormancy(float Now)
 		HomeLocation = WildlifePawn->GetActorLocation();
 		SetState(EQRWildlifeAIState::Idle);
 		DwellUntilSec = Now + FMath::FRandRange(0.0f, IdleDwellMax);
+	}
+
+	// Nav tiles only around animals that are awake near a player (the
+	// invoker spawns inactive; SetDormant(true) switches it off again).
+	if (!WildlifePawn->IsDormant() && !bFarFromPlayers)
+	{
+		WildlifePawn->SetNavInvokerActive(true);
 	}
 }
 
@@ -413,7 +424,13 @@ void AQRWildlifeAIController::Think()
 	// AI LOD: hundreds of animals each running whole-world scans at 4 Hz
 	// is the cost; a sleeping animal skips all of it.
 	UpdateDormancy(Now);
-	if (WildlifePawn->IsDormant()) return;
+	// Asleep, or far and not asleep yet (fresh spawn still settling onto
+	// the ground): no scans, no wandering.
+	if (WildlifePawn->IsDormant() || bFarFromPlayers) return;
+	// Any animal that thinks may path, so it needs nav tiles. Covers a far
+	// animal that SetThreatTarget woke (the LOD check that would switch
+	// the invoker on is postponed while it reacts). No-op when already on.
+	WildlifePawn->SetNavInvokerActive(true);
 
 	const EQRWildlifeAIState CurState = WildlifePawn->AIState;
 	const bool bAmbient = IsAmbientRole();

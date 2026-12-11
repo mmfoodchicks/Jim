@@ -24,10 +24,13 @@ class QUIETRIFTENIGMA_API UQRMainMenuWidget : public UUserWidget
 public:
 	UQRMainMenuWidget(const FObjectInitializer& OI);
 
-	// Gameplay level to open on New Game / Continue. Defaults to
-	// "L_DevTest"; override per project.
+	// Gameplay level to open on New Game / Continue; override per project.
+	// A LONG package path: a short name ("L_DevTest") makes the engine
+	// resolve it with FPackageName::SearchForPackageOnDisk, a recursive
+	// file scan of the Engine, Game and every plugin content folder, on
+	// the game thread, before the map even starts loading.
 	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "QR|Menu")
-	FName GameplayLevelName = TEXT("L_DevTest");
+	FName GameplayLevelName = TEXT("/Game/Maps/L_DevTest");
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "QR|Menu")
 	FString AutosaveSlotName = TEXT("QuickSave");
@@ -59,6 +62,12 @@ private:
 	// Wipes the quick-save and opens the gameplay map with ?Mode=...
 	void StartNewGame(bool bCreative);
 	UFUNCTION() void HandleContinue();
+
+	// Shows "Loading..." on Label, disables every button (a second click
+	// can't queue a second travel) and opens the gameplay map NEXT frame,
+	// so the label paints before the synchronous map load starts.
+	void QueueTravel(const FString& Options, UTextBlock* Label);
+	bool bTravelQueued = false;
 	UFUNCTION() void HandleSettings();
 	UFUNCTION() void HandleQuit();
 

@@ -1,6 +1,7 @@
 #include "QRDressingStreamer.h"
 #include "QRProceduralScatterActor.h"
 #include "QRWorldGenSubsystem.h"
+#include "QRBootLog.h"
 #include "Components/BoxComponent.h"
 #include "Engine/World.h"
 #include "GameFramework/Pawn.h"
@@ -61,6 +62,12 @@ void AQRDressingStreamer::Tick(float DeltaTime)
 	if (GenCooldown <= 0.0f && PendingTiles.Num() > 0)
 	{
 		GenCooldown = TileGenInterval;
+		TUniquePtr<FQRBootScope> Boot;
+		if (!bBootFirstTileLogged)
+		{
+			bBootFirstTileLogged = true;
+			Boot = MakeUnique<FQRBootScope>(TEXT("DressingStreamer first tile fill"));
+		}
 		GenerateOnePending(PlayerLoc);
 	}
 }

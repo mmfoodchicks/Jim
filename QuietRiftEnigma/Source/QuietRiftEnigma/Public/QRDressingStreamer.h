@@ -120,6 +120,9 @@ private:
 
 	float GenCooldown = 0.0f;
 
+	// [QRBoot]: the first tile Generate is timed.
+	bool bBootFirstTileLogged = false;
+
 	FIntPoint TileAt(const FVector& WorldPos) const;
 	void RefreshRing(const FIntPoint& NewCenter);
 	void GenerateOnePending(const FVector& PlayerLoc);

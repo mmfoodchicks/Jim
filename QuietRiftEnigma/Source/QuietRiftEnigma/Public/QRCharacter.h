@@ -452,6 +452,11 @@ public:
 	float FootstepVolumeMult = 0.7f;
 
 	virtual void BeginPlay() override;
+	// Runs on the owning client after every possession, including the one
+	// a map load does before BeginPlay. Puts the controller back in game
+	// input (the main menu leaves UIOnly + cursor, and in PIE that survives
+	// OpenLevel) unless a QR modal is open.
+	virtual void PawnClientRestart() override;
 	virtual void Tick(float DeltaTime) override;
 	virtual void SetupPlayerInputComponent(UInputComponent* PlayerInputComponent) override;
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;

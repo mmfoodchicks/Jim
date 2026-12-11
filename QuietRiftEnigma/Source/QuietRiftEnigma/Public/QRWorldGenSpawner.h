@@ -14,6 +14,18 @@ class AQRWildlifeActor;
 class AActor;
 class UQRFaunaSpawnRule;
 
+// One planned worldgen animal. SpawnFauna plans every placement in one pass
+// (traces + one class load per species); in a game world they are then
+// spawned a batch per frame. Not reflected: the class is kept alive by
+// AQRWorldGenSpawner::PendingFaunaClasses.
+struct FQRPendingFaunaSpawn
+{
+	UClass* Cls      = nullptr;
+	FVector Location = FVector::ZeroVector;
+	float   Yaw      = 0.0f;
+	int32   HerdId   = 0;
+};
+
 /**
  * Consumes UQRWorldGenSubsystem's output and physically spawns every
  * world entity the GDD §4 pipeline asks for:
@@ -100,6 +112,25 @@ public:
 		meta = (ClampMin = "0", ClampMax = "200"))
 	float FaunaPerKm2Base = 6.0f;
 
+	// Hard cap on the animals one SpawnFauna pass places, after the budget
+	// is scaled to the level's real ground. Nothing streams wildlife: 6/km²
+	// over a 64 km landscape would be ~24,600 live skinned characters.
+	// 2000 sits above the default 16 km world on full ground (1,536), so
+	// it only bites on the 64 km option; L_DevTest's 8 km floor gets ~384.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "QR|Spawner|Fauna",
+		meta = (ClampMin = "0", ClampMax = "20000"))
+	int32 MaxFaunaPerPopulate = 2000;
+
+	// In a game world the planned animals spawn this many per frame (timer)
+	// instead of all inside the GameMode's BeginPlay. Editor-world runs
+	// (the CallInEditor buttons) still spawn everything at once.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "QR|Spawner|Fauna",
+		meta = (ClampMin = "1", ClampMax = "500"))
+	int32 FaunaSpawnsPerFrame = 24;
+
+	// True while a time-sliced fauna pass still has animals to spawn.
+	bool IsFaunaSpawnPending() const { return FaunaSpawnCursor < PendingFauna.Num(); }
+
 	// 1 cave entrance per N cells that carry the Caves habitat flag.
 	// Higher = sparser. Default 50 keeps caves rare-feeling.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "QR|Spawner|Caves",
@@ -143,6 +174,7 @@ public:
 
 protected:
 	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 	UFUNCTION()
 	void HandleTechUnlocked(FName TechNodeId);
@@ -160,7 +192,9 @@ public:
 	// level-saved spawner starts false every PIE run (bSpawnOnBeginPlay
 	// defaults false), which used to make the GameMode's "spawner
 	// pre-existing" check skip population entirely.
-	bool HasPopulated() const { return SpawnedActors.Num() > 0; }
+	// A time-sliced fauna pass still queued counts too (its animals are
+	// on their way), so a second bootstrap can't re-run SpawnAll over it.
+	bool HasPopulated() const { return SpawnedActors.Num() > 0 || IsFaunaSpawnPending(); }
 
 	int32 GetSpawnedActorCount() const { return SpawnedActors.Num(); }
 
@@ -174,6 +208,28 @@ private:
 	// (with aliases for biomes that have no rule of their own).
 	void EnsureFaunaRulesLoaded(const class UQRWorldGenSubsystem* Sub);
 	void SpawnCaves();
+
+	// ── Time-sliced fauna (2026-12-11 New Survival hang) ──────────
+	// Planned placements, spawned FaunaSpawnsPerFrame at a time.
+	TArray<FQRPendingFaunaSpawn> PendingFauna;
+	int32  FaunaSpawnCursor     = 0;
+	int32  FaunaPlacedThisPass  = 0;
+	int32  FaunaBatchesThisPass = 0;
+	double FaunaPassStartSeconds = 0.0;
+	FTimerHandle FaunaSpawnTimer;
+
+	// Keeps the species classes of the planned placements alive between
+	// frames (a Blueprint class with no instance yet could be collected).
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UClass>> PendingFaunaClasses;
+
+	// Spawns up to MaxCount planned animals from the cursor; returns how
+	// many placements it consumed.
+	int32 SpawnPendingFauna(int32 MaxCount);
+	// Timer callback: one batch, then re-arms for the next frame.
+	void TickFaunaSpawn();
+	void FinishFaunaPass();
+	void CancelPendingFauna();
 
 	// Helpers
 	AActor* SpawnAt(UClass* Cls, const FVector& Loc, const FRotator& Rot);

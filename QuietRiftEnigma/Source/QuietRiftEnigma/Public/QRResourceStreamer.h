@@ -139,6 +139,9 @@ private:
 	TArray<FIntPoint> PendingTiles;
 	FIntPoint CenterTile;
 	float GenCooldown = 0.0f;
+
+	// [QRBoot]: the first tile fill (it flushes the mesh preload) is timed.
+	bool bBootFirstTileLogged = false;
 	float RegrowCooldown = 0.0f;
 
 	int32 WorldSeed = 0;

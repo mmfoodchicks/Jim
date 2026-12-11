@@ -48,6 +48,7 @@
 #include "QRCraftingBench.h"
 #include "QRHUD.h"
 #include "QRResourceStreamer.h"
+#include "QRBootLog.h"
 #include "UObject/UObjectHash.h"
 #include "UObject/UObjectIterator.h"
 #include "HAL/PlatformTime.h"
@@ -113,6 +114,12 @@ AQRGameMode::AQRGameMode()
 
 void AQRGameMode::InitGame(const FString& MapName, const FString& Options, FString& ErrorMessage)
 {
+	// [QRBoot] boot-phase timing, flushed to disk per step so a force-close
+	// still shows the last step that started (2026-12-11 New Survival hang).
+	BootStartSeconds = FPlatformTime::Seconds();
+	QRBoot::Mark(FString::Printf(TEXT("InitGame map='%s' options='%s'"), *MapName, *Options));
+	FQRBootScope Boot(TEXT("InitGame"));
+
 	Super::InitGame(MapName, Options, ErrorMessage);
 
 	// New Game passes ?Mode=Survival or ?Mode=Creative (main menu). No
@@ -137,6 +144,7 @@ void AQRGameMode::InitGame(const FString& MapName, const FString& Options, FStri
 
 void AQRGameMode::InitGameState()
 {
+	FQRBootScope Boot(TEXT("InitGameState"));
 	Super::InitGameState();
 	SetCreativeMode(bCreativeMode);   // push the parsed flag to the replicated copy
 }
@@ -152,7 +160,10 @@ void AQRGameMode::SetCreativeMode(bool bCreative)
 
 void AQRGameMode::BeginPlay()
 {
+	FQRBootScope BootAll(TEXT("GameMode BeginPlay (all)"));
 	Super::BeginPlay();
+
+	TUniquePtr<FQRBootScope> BootComponents = MakeUnique<FQRBootScope>(TEXT("BeginPlay: GameState components + tech tree + leader"));
 
 	// Colony state, research, and weather components live on the GameState
 	// actor (AQRGameState carries all three by default). If a BP override
@@ -211,11 +222,13 @@ void AQRGameMode::BeginPlay()
 
 	// Activate tutorial mission
 	ActivateMission(FName("MQ_000"));
+	BootComponents.Reset();
 
 	// Auto-spawn atmosphere managers if the level didn't pre-place them.
 	// Designer-placed instances win (TActorIterator finds them first).
 	if (bAutoSpawnAtmosphere && GetWorld())
 	{
+		FQRBootScope Boot(TEXT("BeginPlay: atmosphere managers"));
 		if (SkyManagerClass && !SkyManager)
 		{
 			for (TActorIterator<AQRSkyManager> It(GetWorld()); It; ++It) { SkyManager = *It; break; }
@@ -238,11 +251,17 @@ void AQRGameMode::BeginPlay()
 
 	// Auto-bootstrap the procedural world. Fresh boot only — a save
 	// defers to HandleLoadComplete so generation can use the SAVED seed.
+	const bool bSaveInSlot = SaveSystem && SaveSystem->DoesSaveExist(AutosaveSlotName);
+	QRBoot::Mark(FString::Printf(TEXT("save slot '%s' %s -> %s (%s mode)"), *AutosaveSlotName,
+		bSaveInSlot ? TEXT("exists") : TEXT("is empty"),
+		bSaveInSlot ? TEXT("resume after async load") : TEXT("fresh world"),
+		bCreativeMode ? TEXT("creative") : TEXT("survival")));
 	if (bAutoBootstrapWorld && GetWorld())
 	{
-		const bool bResumingSave = SaveSystem && SaveSystem->DoesSaveExist(AutosaveSlotName);
+		const bool bResumingSave = bSaveInSlot;
 		if (!bResumingSave)
 		{
+			FQRBootScope Boot(TEXT("BeginPlay: BeginFreshWorld"));
 			BeginFreshWorld();
 		}
 	}
@@ -252,6 +271,7 @@ void AQRGameMode::BeginPlay()
 	// share of the snapshot.
 	if (SaveSystem && SaveSystem->DoesSaveExist(AutosaveSlotName))
 	{
+		FQRBootScope Boot(TEXT("BeginPlay: request async save load"));
 		if (!bLoadDelegateBound)
 		{
 			SaveSystem->OnLoadComplete.AddUObject(this, &AQRGameMode::HandleLoadComplete);
@@ -281,19 +301,78 @@ void AQRGameMode::BeginPlay()
 			/*bLoop*/ true,
 			/*FirstDelay*/ AutosaveIntervalSeconds);
 	}
+
+	// "[QRBoot] first playable frame" once the local pawn is possessed and
+	// the world ticks again after this BeginPlay.
+	BootBeginPlayEndSeconds = FPlatformTime::Seconds();
+	BootFirstFrameChecks    = 0;
+	bBootFirstFrameLogged   = false;
+	BootFrameTimerHandle = GetWorldTimerManager().SetTimerForNextTick(
+		FTimerDelegate::CreateUObject(this, &AQRGameMode::CheckFirstPlayableFrame));
+}
+
+void AQRGameMode::CheckFirstPlayableFrame()
+{
+	BootFrameTimerHandle.Invalidate();
+	if (bBootFirstFrameLogged) return;
+	UWorld* W = GetWorld();
+	if (!W) return;
+
+	APlayerController* LocalPC = nullptr;
+	for (FConstPlayerControllerIterator It = W->GetPlayerControllerIterator(); It; ++It)
+	{
+		APlayerController* PC = It->Get();
+		if (PC && PC->IsLocalController()) { LocalPC = PC; break; }
+	}
+	if (LocalPC && LocalPC->GetPawn())
+	{
+		bBootFirstFrameLogged = true;
+		const double Now = FPlatformTime::Seconds();
+		QRBoot::Mark(FString::Printf(TEXT("first playable frame: pawn %s possessed by %s -- "
+			"%.1f s after InitGame, %.1f s after GameMode BeginPlay ended"),
+			*LocalPC->GetPawn()->GetName(), *LocalPC->GetName(),
+			Now - BootStartSeconds, Now - BootBeginPlayEndSeconds));
+		return;
+	}
+
+	// Dedicated server / spectator start: no local pawn ever comes. Hard
+	// cap so this never re-arms forever.
+	constexpr int32 MaxFirstFrameChecks = 600;
+	if (++BootFirstFrameChecks >= MaxFirstFrameChecks)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("[QRBoot] no possessed local pawn after %d frames -- "
+			"stopped waiting for the first playable frame"), BootFirstFrameChecks);
+		QRBoot::Flush();
+		return;
+	}
+	BootFrameTimerHandle = GetWorldTimerManager().SetTimerForNextTick(
+		FTimerDelegate::CreateUObject(this, &AQRGameMode::CheckFirstPlayableFrame));
 }
 
 void AQRGameMode::BeginFreshWorld()
 {
 	RollNewGameSeed();
-	EnsureWorldBootstrapped(BootstrapWorldSeed);
-	PlacePlayerAtSurfaceStart();
-	SpawnStarterVillageAtStart();
-	SpawnStarterFaunaBurst();
+	{
+		FQRBootScope Boot(FString::Printf(TEXT("EnsureWorldBootstrapped (fresh, seed %d)"), BootstrapWorldSeed));
+		EnsureWorldBootstrapped(BootstrapWorldSeed);
+	}
+	{
+		FQRBootScope Boot(TEXT("PlacePlayerAtSurfaceStart"));
+		PlacePlayerAtSurfaceStart();
+	}
+	{
+		FQRBootScope Boot(TEXT("SpawnStarterVillageAtStart (infrastructure + colonists + dog)"));
+		SpawnStarterVillageAtStart();
+	}
+	{
+		FQRBootScope Boot(TEXT("SpawnStarterFaunaBurst"));
+		SpawnStarterFaunaBurst();
+	}
 
 	bStarterKitPending = true;
 	if (APlayerController* PC = GetWorld() ? GetWorld()->GetFirstPlayerController() : nullptr)
 	{
+		FQRBootScope Boot(TEXT("GrantPendingStarterKit"));
 		GrantPendingStarterKit(Cast<AQRCharacter>(PC->GetPawn()));
 	}
 }
@@ -365,18 +444,24 @@ void AQRGameMode::EndPlay(const EEndPlayReason::Type Reason)
 	// Synchronous: the process (or PIE world) can be gone before an async
 	// write lands. Quit-to-Desktop / Quit-to-Menu already saved; the 1 s
 	// collapse in QuickSaveBlocking turns this into a wait, not a 2nd write.
-	if (Reason != EEndPlayReason::Destroyed)
+	GetWorldTimerManager().ClearTimer(BootFrameTimerHandle);
 	{
-		QuickSaveBlocking();
+		FQRBootScope Boot(TEXT("GameMode EndPlay save (blocking)"));
+		if (Reason != EEndPlayReason::Destroyed)
+		{
+			QuickSaveBlocking();
+		}
+		// Whatever happened above, no write may outlive this game mode (New
+		// Game's delete in the main menu would race it).
+		if (SaveSystem) SaveSystem->WaitForPendingWrite();
 	}
-	// Whatever happened above, no write may outlive this game mode (New
-	// Game's delete in the main menu would race it).
-	if (SaveSystem) SaveSystem->WaitForPendingWrite();
 	Super::EndPlay(Reason);
 }
 
 void AQRGameMode::HandleLoadComplete(bool bSuccess, const FQRGameSaveData& Data)
 {
+	FQRBootScope Boot(FString::Printf(TEXT("HandleLoadComplete (resume, load %s)"),
+		bSuccess ? TEXT("ok") : TEXT("FAILED")));
 	bLoadInFlight = false;
 	if (!bSuccess)
 	{
@@ -435,6 +520,7 @@ void AQRGameMode::HandleLoadComplete(bool bSuccess, const FQRGameSaveData& Data)
 	{
 		// v7: rebuild with the worldgen version the save was made with
 		// (0 for v6-and-older saves = the legacy world they were played on).
+		FQRBootScope BootWorld(FString::Printf(TEXT("EnsureWorldBootstrapped (resume, seed %d)"), Data.WorldSeed));
 		EnsureWorldBootstrapped(Data.WorldSeed, Data.WorldMapSizeKm, Data.WorldCellSizeMeters,
 			Data.WorldGenVersion);
 		ComputeSurfaceStart();   // respawn / dog anchor; the pawn goes to its saved spot
@@ -508,6 +594,7 @@ void AQRGameMode::HandleLoadComplete(bool bSuccess, const FQRGameSaveData& Data)
 void AQRGameMode::ApplyLoadedDataToPlayer(AQRCharacter* Player)
 {
 	if (!bHasPendingLoadedData || !Player) return;
+	FQRBootScope Boot(TEXT("ApplyLoadedDataToPlayer"));
 
 	// Survival vitals + active injuries — a fracture survives a reload
 	// instead of healing for free.
@@ -1049,6 +1136,12 @@ bool AQRGameMode::IsMissionComplete(FName MissionId) const
 bool AQRGameMode::QuickSave()
 {
 	if (!SaveSystem) return false;
+	TUniquePtr<FQRBootScope> Boot;
+	if (!bBootFirstSaveLogged)
+	{
+		bBootFirstSaveLogged = true;
+		Boot = MakeUnique<FQRBootScope>(TEXT("first QuickSave (build snapshot + queue write)"));
+	}
 	FQRGameSaveData Data;
 	if (!BuildSaveData(Data)) return false;
 	SaveSystem->SaveGame(Data, AutosaveSlotName, 0);
@@ -1315,7 +1408,12 @@ void AQRGameMode::QuickLoad()
 
 void AQRGameMode::PostLogin(APlayerController* NewPlayer)
 {
-	Super::PostLogin(NewPlayer);
+	{
+		// Super spawns + possesses the pawn (HandleStartingNewPlayer).
+		FQRBootScope Boot(FString::Printf(TEXT("PostLogin %s (login + pawn spawn)"),
+			NewPlayer ? *NewPlayer->GetName() : TEXT("<null>")));
+		Super::PostLogin(NewPlayer);
+	}
 
 	// Register the QR cheat manager. The class existed but nothing ever
 	// assigned it to a PlayerController, so every qr.* console command
@@ -1485,6 +1583,7 @@ void AQRGameMode::EnsureWorldBootstrapped(int32 Seed, float MapSizeKm, float Cel
 		}
 		if (SeedActor)
 		{
+			FQRBootScope Boot(TEXT("worldgen Generate (seed actor's size)"));
 			// A resumed save regenerates at the size it was made with,
 			// even on a level-saved seed actor configured differently.
 			if (MapSizeKm > 0.0f) SeedActor->WorldMapSizeKm = MapSizeKm;
@@ -1496,6 +1595,7 @@ void AQRGameMode::EnsureWorldBootstrapped(int32 Seed, float MapSizeKm, float Cel
 		}
 		else
 		{
+			FQRBootScope Boot(TEXT("worldgen Generate"));
 			WG->Generate(Seed, WantKm, WantCell, WantVersion);
 		}
 	}
@@ -1519,6 +1619,7 @@ void AQRGameMode::EnsureWorldBootstrapped(int32 Seed, float MapSizeKm, float Cel
 		// This is why PIE kept running with zero POIs and zero fauna.
 		if (WSpawner && !WSpawner->HasPopulated())
 		{
+			FQRBootScope Boot(TEXT("WorldGenSpawner SpawnAll (POIs + fauna plan + caves)"));
 			WSpawner->SpawnAll();
 		}
 		UE_LOG(LogTemp, Log,
@@ -1534,6 +1635,7 @@ void AQRGameMode::EnsureWorldBootstrapped(int32 Seed, float MapSizeKm, float Cel
 			for (TActorIterator<AQRResourceStreamer> It(W); It; ++It) { bHave = true; break; }
 			if (!bHave)
 			{
+				FQRBootScope Boot(TEXT("spawn ResourceStreamer"));
 				W->SpawnActor<AQRResourceStreamer>(AQRResourceStreamer::StaticClass(),
 					FVector::ZeroVector, FRotator::ZeroRotator);
 			}
@@ -1709,7 +1811,10 @@ void AQRGameMode::SpawnStarterVillageAtStart()
 	// Depot, farm plots and weapon rack first, so the colonists' BeginPlay
 	// work-post resolution finds the plots. Self-guards against doubling,
 	// and runs even when an editor village already exists.
-	SpawnColonyInfrastructure();
+	{
+		FQRBootScope Boot(TEXT("SpawnColonyInfrastructure"));
+		SpawnColonyInfrastructure();
+	}
 
 	// Don't double a village that already exists near the start (editor-
 	// authored, or an earlier call).
@@ -1759,7 +1864,10 @@ void AQRGameMode::SpawnStarterVillageAtStart()
 	}
 
 	// One colony dog, per tradition (skipped if one already lives).
-	EnsureColonyDog();
+	{
+		FQRBootScope Boot(TEXT("EnsureColonyDog"));
+		EnsureColonyDog();
+	}
 
 	UE_LOG(LogTemp, Log, TEXT("[QRGameMode] runtime starter village: %d colonists at (%.0f, %.0f)"),
 		Placed, Center.X, Center.Y);
