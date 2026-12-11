@@ -17,16 +17,22 @@ Poly Haven map -> library map:
     Diffuse      -> Color             (sRGB, bytes kept as downloaded)
     nor_gl       -> NormalGL          (OpenGL convention, bytes kept;
                                        qr_import_scan_textures flips green in UE)
-    Rough        -> Roughness         (greyscale, stored as 8-bit L)
-    AO           -> AmbientOcclusion  (greyscale, stored as 8-bit L)
-    Displacement -> Displacement      (greyscale, stored as 8-bit L)
+    Rough        -> Roughness         (greyscale, 8-bit L, 1024 px)
+    AO           -> AmbientOcclusion  (greyscale, 8-bit L, 1024 px)
+    Displacement -> Displacement      (greyscale, 8-bit L, 1024 px)
+Colour and normal keep the full download resolution (2k: the visible
+grain the player walks on). The greyscale maps only drive roughness, AO
+and the blend / cavity masks of the ground material, so they are stored
+at 1024 px to keep the repo light (--grey-px to change).
 When a set has no separate Rough / AO map, they are split out of its ARM
 map (R = AO, G = roughness). Maps that exist nowhere are skipped.
 
 It also writes ScanTextures/QR_GroundScanStats.json: the mean linear
-luminance and mean sRGB colour of every Color map. The UE ground
-material uses it to re-dye a scan to its canon colour while keeping
-the scan's own light/dark grain (qr_ground_materials.py).
+luminance and mean sRGB colour of every Color map, and the percentiles
+of its Displacement (full and macro scale) and AO maps. The UE ground material uses it to
+re-dye a scan to its canon colour while keeping the scan's own
+light/dark grain, and to centre its blend masks on each scan's real
+height distribution (qr_ground_materials.py).
 
 Downloads (Poly Haven API JSON + JPGs) land in a dedicated cache,
 QuietRiftEnigma/Saved/QRArtCache/ground_scans/<id>/<res>/ (gitignored),
@@ -36,6 +42,7 @@ executed. Run it isolated (it parses downloaded files):
     python3 -I qr_fetch_ground_scans.py              # every family, 2k
     python3 -I qr_fetch_ground_scans.py GroundBasalt # one family
     python3 -I qr_fetch_ground_scans.py --res 1k     # smaller set
+    python3 -I qr_fetch_ground_scans.py --force      # rewrite from the cache
 
 Idempotent: a scan whose five library JPGs already exist is skipped
 (stats are still refreshed). Needs Pillow + numpy for the greyscale
@@ -79,6 +86,7 @@ PH_MAPS = (
     ("Displacement", "Displacement", True),
 )
 LIB_MAPS = [m for _k, m, _g in PH_MAPS]
+GREY_PX = 1024      # greyscale maps are stored at most this size
 
 
 def folder_for(src):
@@ -145,9 +153,10 @@ def _fetch_set(pid, res):
     return got
 
 
-def _write_grey(src_path, dst_path, channel=None):
-    """Store a greyscale map as an 8-bit L JPG (channel: pick one band
-    of an RGB map, e.g. ARM). Falls back to a byte copy without PIL."""
+def _write_grey(src_path, dst_path, channel=None, max_px=None):
+    """Store a greyscale map as an 8-bit L JPG of at most max_px
+    (channel: pick one band of an RGB map, e.g. ARM). Falls back to a
+    byte copy without PIL."""
     if not HAVE_PIL:
         if channel is not None:
             return False
@@ -158,7 +167,10 @@ def _write_grey(src_path, dst_path, channel=None):
         im = im.convert("RGB").getchannel(channel)
     elif im.mode != "L":
         im = im.convert("L")
-    im.save(dst_path, "JPEG", quality=95, subsampling=0, optimize=True)
+    max_px = max_px or GREY_PX
+    if max(im.size) > max_px:
+        im.thumbnail((max_px, max_px), Image.LANCZOS)
+    im.save(dst_path, "JPEG", quality=95, optimize=True)
     return True
 
 
@@ -192,8 +204,26 @@ def install_set(src, res="2k", force=False):
     return folder
 
 
+QUANTILES = (2, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80,
+             85, 90, 92, 94, 95, 96, 98)
+
+
+def _grey_quantiles(path, px=256):
+    """{"<p>": value 0..1} percentiles of a greyscale map, box-reduced to
+    px first (px=64 ~ the 1024 px map's mip 4, which is what the ground
+    material's macro masks sample). The material centres its masks on
+    these, so every scan blends by area the same way."""
+    if not (HAVE_PIL and os.path.exists(path)):
+        return None
+    im = Image.open(path).convert("L")
+    im = im.resize((px, px), Image.BOX)
+    a = np.asarray(im, dtype=np.float64) / 255.0
+    return {str(q): round(float(np.percentile(a, q)), 4) for q in QUANTILES}
+
+
 def color_stats(folder):
-    """Mean linear luminance + mean sRGB colour of a Color map."""
+    """Mean linear luminance + mean sRGB colour of a Color map, plus the
+    percentiles of its Displacement and AO maps."""
     p = os.path.join(SCAN_ROOT, folder, "T_{}_Color.jpg".format(folder))
     if not (HAVE_PIL and os.path.exists(p)):
         return None
@@ -202,8 +232,16 @@ def color_stats(folder):
     a = np.asarray(im, dtype=np.float64) / 255.0
     lin = np.where(a <= 0.04045, a / 12.92, ((a + 0.055) / 1.055) ** 2.4)
     lum = lin @ np.array([0.2126, 0.7152, 0.0722])
-    return {"mean_lum_linear": round(float(lum.mean()), 5),
-            "mean_srgb": [round(float(x), 4) for x in a.reshape(-1, 3).mean(axis=0)]}
+    out = {"mean_lum_linear": round(float(lum.mean()), 5),
+           "mean_srgb": [round(float(x), 4) for x in a.reshape(-1, 3).mean(axis=0)]}
+    for key, lib, px in (("disp_q", "Displacement", 256),
+                         ("disp_mq", "Displacement", 64),
+                         ("ao_q", "AmbientOcclusion", 256)):
+        q = _grey_quantiles(os.path.join(SCAN_ROOT, folder,
+                                         "T_{}_{}.jpg".format(folder, lib)), px)
+        if q:
+            out[key] = q
+    return out
 
 
 def run(families=None, res="2k", force=False):
@@ -247,6 +285,10 @@ if __name__ == "__main__":
     if "--res" in args:
         i = args.index("--res")
         res = args[i + 1]
+        del args[i:i + 2]
+    if "--grey-px" in args:
+        i = args.index("--grey-px")
+        GREY_PX = int(args[i + 1])
         del args[i:i + 2]
     force = "--force" in args
     args = [a for a in args if a != "--force"]
