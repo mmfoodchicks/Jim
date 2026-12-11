@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Blueprint/UserWidget.h"
+#include "QRLoadingScreenTypes.h"
 #include "QRMainMenuWidget.generated.h"
 
 class UButton;
@@ -64,9 +65,12 @@ private:
 	UFUNCTION() void HandleContinue();
 
 	// Shows "Loading..." on Label, disables every button (a second click
-	// can't queue a second travel) and opens the gameplay map NEXT frame,
-	// so the label paints before the synchronous map load starts.
-	void QueueTravel(const FString& Options, UTextBlock* Label);
+	// can't queue a second travel), then hands the travel to the loading
+	// screen (UQRLoadingScreenSubsystem::TravelToMap: screen up, async map
+	// preload with a real bar, then OpenLevel). Without the subsystem it
+	// falls back to opening the gameplay map NEXT frame, so the label
+	// paints before the synchronous map load starts.
+	void QueueTravel(const FString& Options, UTextBlock* Label, EQRLoadReason Reason);
 	bool bTravelQueued = false;
 	UFUNCTION() void HandleSettings();
 	UFUNCTION() void HandleQuit();

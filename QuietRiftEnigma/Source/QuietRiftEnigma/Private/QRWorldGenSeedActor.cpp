@@ -1,6 +1,7 @@
 #include "QRWorldGenSeedActor.h"
 #include "QRWorldGenSubsystem.h"
 #include "QRBootLog.h"
+#include "QRGameMode.h"
 #include "Engine/World.h"
 #include "Engine/Texture2D.h"
 #include "Engine/Engine.h"
@@ -21,8 +22,17 @@ void AQRWorldGenSeedActor::BeginPlay()
 	// this session: regenerating here, after the world was populated,
 	// would leave every spawned POI on a different map.
 	const UQRWorldGenSubsystem* Sub = GetWorld() ? GetWorld()->GetSubsystem<UQRWorldGenSubsystem>() : nullptr;
-	if (bAutoGenerateOnBeginPlay && !(Sub && Sub->bGenerated))
+	if (bAutoGenerateOnBeginPlay && !(Sub && (Sub->bGenerated || Sub->IsGenerating())))
 	{
+		// A running loading-screen world build generates incrementally
+		// (its WorldGen stage) instead of a one-shot here.
+		const AQRGameMode* BuildGM = GetWorld() ? GetWorld()->GetAuthGameMode<AQRGameMode>() : nullptr;
+		if (BuildGM && BuildGM->IsWorldBuildActive())
+		{
+			bAwaitingWorldBuild = true;
+			QRBoot::Mark(FString::Printf(TEXT("level seed actor %s: worldgen deferred to the world build"), *GetName()));
+			return;
+		}
 		// Level-placed seed actors BeginPlay before the GameMode does.
 		FQRBootScope Boot(FString::Printf(TEXT("level seed actor %s worldgen Generate (%.0f km, %.0f m cells)"),
 			*GetName(), WorldMapSizeKm, CellSizeMeters));

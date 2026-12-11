@@ -96,6 +96,17 @@ public:
 
 	virtual void Tick(float DeltaTime) override;
 
+	// Loading-screen world build (AQRGameMode stage Flora). On the server
+	// Tick idles while the build runs (clients keep streaming); the build
+	// primes the ring around the play spot and fills the inner tiles.
+	void  PrimeAround(const FVector& Center);
+	// Fills the nearest pending tile (box altitude from RefLoc). False
+	// when nothing was pending.
+	bool  GenerateNextPendingTile(const FVector& RefLoc);
+	int32 GetPendingTileCount() const { return PendingTiles.Num(); }
+	// Pending tiles within RadiusTiles (Chebyshev) of the ring center.
+	int32 GetPendingTileCountWithin(int32 RadiusTiles) const;
+
 protected:
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;

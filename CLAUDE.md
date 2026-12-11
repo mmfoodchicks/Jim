@@ -456,6 +456,15 @@ Genuinely-missing gaps, in priority order (see §N of
     photoreal meshes for stick / flake / stone pick / forage nodes,
     dog follow.
 
+16. **Loading screen + staged world build** — 🟡 code landed 2026-12-11,
+    unreviewed and uncompiled by Claude. `UQRLoadingScreenSubsystem` +
+    `UQRLoadingScreenWidget` show a progress bar with stage lines and tips;
+    `AQRGameMode` builds the world in time-budgeted stages
+    (`QRGameModeWorldBuild.cpp`, `[QRBoot] stage X took ...` logs) with the
+    player held until reveal. Kill switch: `bUseWorldBuildPipeline` on the
+    GameMode. Design: `LOADING_SCREEN_DESIGN.md`. Still open: a review
+    pass and a co-op test.
+
 Build-blockers (urgent — gameplay fails without these):
 - NavMesh on `L_DevTest` (now scriptable via `qr_dev_test_dressup.py`).
 - `ABP_QRPlayer` state machine empty (graph authoring is manual).

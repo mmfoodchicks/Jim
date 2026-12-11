@@ -140,10 +140,10 @@ public:
 		meta = (ClampMin = "0", ClampMax = "90"))
 	float MaxSlopeDeg = 45.0f;
 
-	// Harvestable species (SM_TRE_* / SM_PLT_* meshes, AQRHarvestableBase
-	// actor classes) are skipped: AQRResourceStreamer spawns the real,
-	// gatherable ones, and a decorative copy looked identical but did
-	// nothing on F.
+	// Harvestable species (SM_TRE_* / SM_PLT_* / SM_FLR_* meshes except
+	// SM_FLR_*_SAPLING dressing, AQRHarvestableBase actor classes) are
+	// skipped: AQRResourceStreamer spawns the real, gatherable ones, and
+	// a decorative copy looked identical but did nothing on F.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "QR|Scatter")
 	bool bSkipHarvestableSpecies = true;
 
@@ -155,6 +155,8 @@ public:
 	// Per-instance culling (cm). Instances start fading at Start and are
 	// fully culled at End. 150 m / 300 m defaults keep huge worlds
 	// playable; bump End for hero landmarks that must read from afar.
+	// Each mesh scales both by its size (bounds radius / 1 m, clamped
+	// 0.2-4): pebbles cull at 30-60 m, 20 m landforms at 600-1200 m.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "QR|Scatter|Performance",
 		meta = (ClampMin = "0", ClampMax = "200000"))
 	float CullStartDistance = 15000.0f;
@@ -179,6 +181,13 @@ public:
 
 	virtual void BeginPlay() override;
 
+	// Loading-screen world build: a level-placed scatter with
+	// bAutoGenerateOnBeginPlay defers to a running AQRGameMode build,
+	// which calls GenerateAfterWorldBuild once worldgen exists (so a
+	// worldgen-mode scatter reads the real biomes, not a stale grid).
+	bool IsAwaitingWorldBuild() const { return bAwaitingWorldBuild; }
+	void GenerateAfterWorldBuild();
+
 protected:
 	// Instanced-mesh components owned by this actor, keyed by mesh ptr
 	// so multiple palette entries that share a mesh pack together.
@@ -190,6 +199,8 @@ protected:
 	TArray<TWeakObjectPtr<AActor>> SpawnedActors;
 
 private:
+	bool bAwaitingWorldBuild = false;
+
 	// Pick a palette index weighted by FQRScatterEntry::Weight.
 	int32 PickPaletteIndex(const TArray<FQRScatterEntry>& Pool, FRandomStream& Rng) const;
 

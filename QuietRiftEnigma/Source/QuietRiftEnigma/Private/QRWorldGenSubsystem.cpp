@@ -3,6 +3,7 @@
 #include "TextureResource.h"   // FTexturePlatformData / FTexture2DMipMap (minimap)
 #include "Engine/World.h"
 #include "Math/UnrealMathUtility.h"
+#include "HAL/PlatformTime.h"
 
 
 // ─── Canonical biome → color palette for minimap output ─────────────
@@ -95,6 +96,17 @@ void UQRWorldGenSubsystem::PopulateDefaultBandPools()
 void UQRWorldGenSubsystem::Generate(int32 InWorldSeed,
 	float InWorldMapSizeKm, float InCellSizeMeters, int32 InWorldGenVersion)
 {
+	// One-shot (editor tools, the seed actor's button, the fallback boot):
+	// the staged path run back to back, so both give the same world.
+	BeginGenerate(InWorldSeed, InWorldMapSizeKm, InCellSizeMeters, InWorldGenVersion);
+	StepGenerate(TNumericLimits<double>::Max());
+	FinishGenerate();
+}
+
+
+void UQRWorldGenSubsystem::BeginGenerate(int32 InWorldSeed,
+	float InWorldMapSizeKm, float InCellSizeMeters, int32 InWorldGenVersion)
+{
 	WorldSeed       = InWorldSeed;
 	WorldGenVersion = InWorldGenVersion < 0 ? CurrentWorldGenVersion : InWorldGenVersion;
 	WorldMapSizeKm  = FMath::Clamp(InWorldMapSizeKm, 16.0f, 256.0f);
@@ -138,7 +150,37 @@ void UQRWorldGenSubsystem::Generate(int32 InWorldSeed,
 	Cells.SetNum(GridW * GridH);
 	POIPlacements.Reset();
 
-	GenerateCellGrid();
+	// Nothing may read the grid until FinishGenerate.
+	bGenerated   = false;
+	bGenerating  = true;
+	GenRowCursor = 0;
+}
+
+
+bool UQRWorldGenSubsystem::StepGenerate(double DeadlineSeconds)
+{
+	if (!bGenerating) return true;
+	// At least one row per call, then rows until the deadline.
+	do
+	{
+		if (GenRowCursor >= GridH) break;
+		GenerateCellRows(GenRowCursor, GenRowCursor + 1);
+		++GenRowCursor;
+	}
+	while (FPlatformTime::Seconds() < DeadlineSeconds);
+	return GenRowCursor >= GridH;
+}
+
+
+void UQRWorldGenSubsystem::FinishGenerate()
+{
+	if (!bGenerating) return;
+	if (GenRowCursor < GridH)
+	{
+		StepGenerate(TNumericLimits<double>::Max());
+	}
+	bGenerating = false;
+
 	PlacePOIs();
 
 	bGenerated = true;
@@ -148,6 +190,16 @@ void UQRWorldGenSubsystem::Generate(int32 InWorldSeed,
 		TEXT("[QRWorldGen] seed=%d version=%d size=%.0fkm grid=%dx%d cells=%d POIs=%d"),
 		WorldSeed, WorldGenVersion, WorldMapSizeKm, GridW, GridH,
 		Cells.Num(), POIPlacements.Num());
+}
+
+
+float UQRWorldGenSubsystem::GetGenerateFraction() const
+{
+	if (bGenerating)
+	{
+		return GridH > 0 ? FMath::Clamp(static_cast<float>(GenRowCursor) / GridH, 0.0f, 1.0f) : 1.0f;
+	}
+	return bGenerated ? 1.0f : 0.0f;
 }
 
 
@@ -165,7 +217,7 @@ FVector UQRWorldGenSubsystem::GetSurfaceStartXY() const
 
 // ─── Cell grid ──────────────────────────────────────────────────────
 
-void UQRWorldGenSubsystem::GenerateCellGrid()
+void UQRWorldGenSubsystem::GenerateCellRows(int32 RowBegin, int32 RowEnd)
 {
 	const float HalfWorldM    = WorldMapSizeKm * 1000.0f * 0.5f;
 	const float PlayableRadM  = HalfWorldM;
@@ -176,7 +228,9 @@ void UQRWorldGenSubsystem::GenerateCellGrid()
 	const float EffectiveBeltM = FMath::Min(HazardBeltMeters, PlayableRadM * 0.15f);
 	const float HazardInnerM  = FMath::Max(0.0f, PlayableRadM - EffectiveBeltM);
 
-	for (int32 Y = 0; Y < GridH; ++Y)
+	RowBegin = FMath::Max(0, RowBegin);
+	RowEnd   = FMath::Min(GridH, RowEnd);
+	for (int32 Y = RowBegin; Y < RowEnd; ++Y)
 	{
 		for (int32 X = 0; X < GridW; ++X)
 		{

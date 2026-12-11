@@ -110,6 +110,15 @@ public:
 	UFUNCTION(BlueprintPure, Category = "QR|Resources")
 	int32 GetLiveNodeCount() const;
 
+	// Loading-screen world build (AQRGameMode stage Flora). Tick idles
+	// while the build runs; the build primes the ring around the play
+	// spot (latching the start anchor first, so the starter cluster is
+	// in it) and fills it tile by tile under its frame budget.
+	void  PrimeAround(const FVector& Center);
+	// Fills the nearest pending tile. False when nothing was pending.
+	bool  GenerateNextPendingTile();
+	int32 GetPendingTileCount() const { return PendingTiles.Num(); }
+
 	virtual void Tick(float DeltaTime) override;
 
 protected:

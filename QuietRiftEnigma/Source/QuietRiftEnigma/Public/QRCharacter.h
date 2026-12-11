@@ -476,6 +476,15 @@ public:
 	virtual void PawnClientRestart() override;
 	virtual void Tick(float DeltaTime) override;
 
+	// ── Loading-screen world build hold (2026-12-11) ─────────────────
+	// While AQRGameMode builds the world behind the loading screen, the
+	// pawn is frozen: no movement (can't fall through ground that isn't
+	// there yet), no move/look/pawn input, no vitals drain, no damage.
+	// Authority sets it (the GameMode); the input part applies where the
+	// controller is local. Re-applied by BeginPlay and PawnClientRestart,
+	// which reset tick / movement / input flags.
+	void SetHeldForWorldBuild(bool bHeld);
+	bool IsHeldForWorldBuild() const { return bHeldForWorldBuild; }
 	virtual void SetupPlayerInputComponent(UInputComponent* PlayerInputComponent) override;
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
@@ -686,6 +695,10 @@ private:
 	// the survival component's PreDamageFilter in BeginPlay.
 	float FilterIncomingDamage(float Amount, AActor* DamageCauser);
 
+	// World-build hold state (SetHeldForWorldBuild).
+	bool bHeldForWorldBuild      = false;
+	bool bCanBeDamagedBeforeHold = true;
+	void ApplyWorldBuildHoldState();
 	double LastHitSfxTime = -1000.0;
 
 	// Energy-shield absorb pool (ShieldMaxHP on the weapon). -1 = full on

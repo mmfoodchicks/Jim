@@ -61,4 +61,13 @@ public:
 	void ExportMinimap();
 
 	virtual void BeginPlay() override;
+
+	// While AQRGameMode's loading-screen world build runs, the BeginPlay
+	// auto-generate is deferred: the build's WorldGen stage generates
+	// with this actor's seed/size incrementally and then clears the flag.
+	bool IsAwaitingWorldBuild() const { return bAwaitingWorldBuild; }
+	void ClearAwaitingWorldBuild() { bAwaitingWorldBuild = false; }
+
+private:
+	bool bAwaitingWorldBuild = false;
 };

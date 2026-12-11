@@ -4,6 +4,7 @@
 #include "GameFramework/GameModeBase.h"
 #include "QRTypes.h"
 #include "QRSaveTypes.h"
+#include "QRBootLog.h"
 #include "QRGameMode.generated.h"
 
 class UQRColonyStateComponent;
@@ -15,6 +16,26 @@ class AQRVanguardColony;
 class AQRCharacter;
 class UQRDeathScreenWidget;
 class UQRMissionDirector;
+class AQRWorldGenSpawner;
+class AQRResourceStreamer;
+class AQRDressingStreamer;
+class AQRProceduralScatterActor;
+
+// Loading-screen world build stages (LOADING_SCREEN_DESIGN.md §3). Ids on
+// the screen are the QRLoadStage:: names; this is the GameMode's cursor.
+enum class EQRWorldBuildStage : uint8
+{
+	None,
+	Prepare,
+	WorldGen,
+	Landmarks,
+	Wildlife,
+	Colony,
+	Flora,
+	Paths,
+	Light,
+	Done
+};
 
 // Main game mode — controls session start, tutorial unlock flow, and ending resolution
 UCLASS(BlueprintType, Blueprintable)
@@ -190,6 +211,32 @@ public:
 	// nodes stream around the player everywhere on the map.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "QR|World")
 	bool bStreamResources = true;
+
+	// ── Loading-screen world build (2026-12-11) ─────────────────────
+	// The world is built behind the loading screen in weighted stages,
+	// a slice of work per frame (LOADING_SCREEN_DESIGN.md), and revealed
+	// when it is ready. Off = the old one-shot boot inside BeginPlay
+	// (emergency fallback).
+	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "World|Loading")
+	bool bUseWorldBuildPipeline = true;
+
+	// Milliseconds of world-build work per frame (at least one unit of
+	// work runs every frame whatever this says).
+	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "World|Loading",
+		meta = (ClampMin = "1", ClampMax = "200"))
+	float WorldBuildBudgetMs = 10.0f;
+
+	// Total cap: past this the build finishes its remaining work in one
+	// go, skips every wait and reveals.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "World|Loading",
+		meta = (ClampMin = "10", ClampMax = "1800"))
+	float WorldBuildWatchdogSeconds = 240.0f;
+
+	// True from InitGame until the loading screen reveals the world.
+	// Streamers, scatter actors, the worldgen seed actor and spawner and
+	// player pawns all defer to the build while it is.
+	UFUNCTION(BlueprintPure, Category = "World|Loading")
+	bool IsWorldBuildActive() const { return bWorldBuildActive; }
 
 	// ── Session Setup ─────────────────────────
 	// Maximum players this session was created for (set by lobby before travel).
@@ -470,4 +517,91 @@ private:
 	// Next-tick check after BeginPlay: logs "[QRBoot] first playable frame"
 	// once a local pawn is possessed (capped re-arm).
 	void CheckFirstPlayableFrame();
+
+	// Mission roll + autosave timers. BeginPlay starts them on the one-shot
+	// boot; the world build starts them at reveal.
+	void StartSessionTimers();
+
+	// World state from a save that needs no pawn (remnant cooldowns,
+	// legacy looted ids, ground items, camps, clock / missions / morale /
+	// leader, harvested nodes), in HandleLoadComplete's order. Runs after
+	// the world is regenerated and populated.
+	void RestoreSavedWorldState(const FQRGameSaveData& Data);
+
+	// Starter village pieces (SpawnStarterVillageAtStart and the build's
+	// Colony stage share them).
+	static constexpr int32 StarterColonistCount = 8;
+	bool HasStarterVillageNear(const FVector& Center) const;
+	bool SpawnStarterColonist(int32 Index, const FVector& Center);
+
+	// Spawn the AQRResourceStreamer if bStreamResources and none exists.
+	void EnsureResourceStreamer();
+
+	// ── World-build pipeline (Private/QRGameModeWorldBuild.cpp) ──────
+	bool bWorldBuildActive = false;
+
+	void StartWorldBuild(bool bResumeFromSave);
+	void TickWorldBuild();
+	void EnterWorldBuildStage(EQRWorldBuildStage Stage);
+	bool StepWorldBuildStage(double DeadlineSeconds);
+	bool StepWBPrepare(double DeadlineSeconds);
+	bool StepWBWorldGen(double DeadlineSeconds);
+	bool StepWBLandmarks(double DeadlineSeconds);
+	bool StepWBWildlife(double DeadlineSeconds);
+	bool StepWBColony(double DeadlineSeconds);
+	bool StepWBFlora(double DeadlineSeconds);
+	bool StepWBPaths(double DeadlineSeconds);
+	bool StepWBLight(double DeadlineSeconds);
+	void FinishWorldBuild();
+
+	// Freeze / release every AQRCharacter (AQRCharacter::SetHeldForWorldBuild).
+	void HoldPlayersForWorldBuild(bool bHold);
+
+	// The host's pawn (first local player controller), else the first PC's.
+	AQRCharacter* GetHostCharacter() const;
+
+	// Moves the held host pawn to the play spot: the saved location on a
+	// resume, else the surface start.
+	void PlaceHostAtPlaySpot();
+
+	// Progress / detail for the current stage on the loading screen.
+	void ReportWorldBuildProgress(float Fraction01, const FText& Detail = FText::GetEmpty());
+	// A wait's bar value: max(work fraction, half the elapsed/timeout share).
+	float WorldBuildWaitProgress(float WorkFraction01, double TimeoutSeconds) const;
+	double WBStepElapsed() const;
+	double WBStageElapsed() const;
+	// Moves to the next sub-step of the current stage (resets its timer).
+	void WBNextStep();
+
+	EQRWorldBuildStage WBStage = EQRWorldBuildStage::None;
+	int32  WBStep               = 0;
+	double WBStartSeconds       = 0.0;
+	double WBStageStartSeconds  = 0.0;
+	double WBStepStartSeconds   = 0.0;
+	double WBWorkSeconds        = 0.0;
+	int32  WBFrames             = 0;
+	bool   bWBResume            = false;   // resuming a save (else a fresh world)
+	bool   bWBFlush             = false;   // watchdog fired: no waits, no budget
+	bool   bWBAwaitingSaveLoad  = false;
+	bool   bWBLoadResultReady   = false;
+	bool   bWBLoadSucceeded     = false;
+	bool   bWBIgnoreNextLoadResult = false;
+	int32  WBSeed               = 0;
+	float  WBMapKm              = 0.0f;
+	float  WBCellM              = 0.0f;
+	int32  WBVersion            = -1;
+	bool   bWBSkipVillage       = false;
+	int32  WBColonistsPlaced    = 0;
+	FVector WBVillageCenter     = FVector::ZeroVector;
+	int32  WBPlannedFauna       = 0;
+	float  WBPeakRemaining      = 0.0f;
+	FVector WBPlaySpot          = FVector::ZeroVector;
+	int32  WBScatterCursor      = 0;
+	FTimerHandle WorldBuildTimerHandle;
+	FQRBootStage WBBootStage;
+
+	TWeakObjectPtr<AQRWorldGenSpawner>  WBSpawner;
+	TWeakObjectPtr<AQRResourceStreamer> WBResourceStreamer;
+	TArray<TWeakObjectPtr<AQRDressingStreamer>>       WBDressingStreamers;
+	TArray<TWeakObjectPtr<AQRProceduralScatterActor>> WBScatterActors;
 };

@@ -2,6 +2,7 @@
 #include "QRBiomeProfile.h"
 #include "QRWorldGenSubsystem.h"
 #include "QRBootLog.h"
+#include "QRGameMode.h"
 #include "QRHarvestableBase.h"
 #include "Components/BoxComponent.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
@@ -31,12 +32,29 @@ void AQRProceduralScatterActor::BeginPlay()
 	Super::BeginPlay();
 	if (bAutoGenerateOnBeginPlay)
 	{
+		// A running loading-screen world build generates this after
+		// worldgen (GenerateAfterWorldBuild), one scatter per frame.
+		const AQRGameMode* BuildGM = GetWorld() ? GetWorld()->GetAuthGameMode<AQRGameMode>() : nullptr;
+		if (BuildGM && BuildGM->IsWorldBuildActive())
+		{
+			bAwaitingWorldBuild = true;
+			return;
+		}
 		// Level-placed dressing generates during the map's BeginPlay pass
 		// (streamer tiles turn this off and are timed by their streamer).
 		FQRBootScope Boot(FString::Printf(TEXT("level scatter %s Generate (%d target)"),
 			*GetName(), TargetCount));
 		Generate();
 	}
+}
+
+void AQRProceduralScatterActor::GenerateAfterWorldBuild()
+{
+	if (!bAwaitingWorldBuild) return;
+	bAwaitingWorldBuild = false;
+	FQRBootScope Boot(FString::Printf(TEXT("level scatter %s Generate (%d target, world build)"),
+		*GetName(), TargetCount));
+	Generate();
 }
 
 void AQRProceduralScatterActor::ClearGenerated()
@@ -219,7 +237,10 @@ bool AQRProceduralScatterActor::TryPlaceOne(
 	if (bSkipHarvestableSpecies)
 	{
 		const FString MeshName = Entry.Mesh.ToSoftObjectPath().GetAssetName();
-		if (MeshName.StartsWith(TEXT("SM_TRE_")) || MeshName.StartsWith(TEXT("SM_PLT_")))
+		// SM_FLR_* are the photoreal species meshes; only their *_SAPLING
+		// dressing variants may be scattered (qr_flora_catalog.py).
+		const bool bFlrSpecies = MeshName.StartsWith(TEXT("SM_FLR_")) && !MeshName.Contains(TEXT("_SAPLING"));
+		if (MeshName.StartsWith(TEXT("SM_TRE_")) || MeshName.StartsWith(TEXT("SM_PLT_")) || bFlrSpecies)
 		{
 			return false;
 		}
@@ -262,9 +283,14 @@ bool AQRProceduralScatterActor::TryPlaceOne(
 			// worlds. Instances fade out between Start..End so a 64 km map
 			// only renders the vegetation bubble around the player. 0 on
 			// either knob disables that bound.
+			// Scaled by the mesh's size (bounds radius / 1 m, clamped
+			// 0.2-4): a 10 cm pebble vanishes long before 300 m, a 20 m
+			// basalt shelf must not pop out there. ~2 m meshes keep the
+			// knobs as set.
+			const float SizeK = FMath::Clamp(Mesh->GetBounds().SphereRadius / 100.0f, 0.2f, 4.0f);
 			HISM->SetCullDistances(
-				FMath::RoundToInt(CullStartDistance),
-				FMath::RoundToInt(CullEndDistance));
+				FMath::RoundToInt(CullStartDistance * SizeK),
+				FMath::RoundToInt(CullEndDistance * SizeK));
 			MeshInstances.Add(Mesh, HISM);
 		}
 		const FTransform InstanceXform(Rot, Loc, FVector(Scale));

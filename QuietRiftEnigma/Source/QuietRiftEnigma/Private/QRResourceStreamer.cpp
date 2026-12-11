@@ -25,6 +25,7 @@
 #include "Flora/QRFlora_SpiralReed.h"
 #include "Flora/QRFlora_VelvetspineTree.h"
 #include "Engine/AssetManager.h"
+#include "Misc/PackageName.h"
 #include "Engine/Brush.h"
 #include "Engine/HitResult.h"
 #include "Engine/StaticMeshActor.h"
@@ -167,7 +168,18 @@ void AQRResourceStreamer::PreloadMeshes()
 			Seen.Add(C);
 			if (const AQRHarvestableBase* CDO = C->GetDefaultObject<AQRHarvestableBase>())
 			{
-				if (!CDO->DefaultMesh.IsNull()) Paths.AddUnique(CDO->DefaultMesh.ToSoftObjectPath());
+				// The mesh ApplyBodyMesh will use: DefaultMesh once it is
+				// imported, else FallbackMesh (no missing-package warnings).
+				for (const TSoftObjectPtr<UStaticMesh>* Soft : { &CDO->DefaultMesh, &CDO->FallbackMesh })
+				{
+					if (Soft->IsNull()) continue;
+					const FSoftObjectPath P = Soft->ToSoftObjectPath();
+					if (FPackageName::DoesPackageExist(P.GetLongPackageName()))
+					{
+						Paths.AddUnique(P);
+						break;
+					}
+				}
 			}
 		}
 	}
@@ -219,6 +231,13 @@ void AQRResourceStreamer::Tick(float DeltaTime)
 	UQRWorldGenSubsystem* Sub = W ? W->GetSubsystem<UQRWorldGenSubsystem>() : nullptr;
 	if (!Sub || !Sub->bGenerated) return;
 
+	// Behind the loading screen the world build drives this streamer
+	// (PrimeAround + GenerateNextPendingTile).
+	if (const AQRGameMode* BuildGM = W->GetAuthGameMode<AQRGameMode>())
+	{
+		if (BuildGM->IsWorldBuildActive()) return;
+	}
+
 	APawn* Player = UGameplayStatics::GetPlayerPawn(this, 0);
 	if (!Player) return;
 
@@ -246,19 +265,7 @@ void AQRResourceStreamer::Tick(float DeltaTime)
 	if (GenCooldown <= 0.0f && PendingTiles.Num() > 0)
 	{
 		GenCooldown = TileGenInterval;
-		const FIntPoint T = PendingTiles[0];
-		PendingTiles.RemoveAt(0);
-		if (!LiveTiles.Contains(T))
-		{
-			TUniquePtr<FQRBootScope> Boot;
-			if (!bBootFirstTileLogged)
-			{
-				bBootFirstTileLogged = true;
-				Boot = MakeUnique<FQRBootScope>(FString::Printf(
-					TEXT("ResourceStreamer first tile fill (%d,%d)"), T.X, T.Y));
-			}
-			GenerateTile(T);
-		}
+		GenerateNextPendingTile();
 	}
 
 	RegrowCooldown -= DeltaTime;
@@ -267,6 +274,46 @@ void AQRResourceStreamer::Tick(float DeltaTime)
 		RegrowCooldown = 1.0f;
 		TickRegrowth();
 	}
+}
+
+void AQRResourceStreamer::PrimeAround(const FVector& Center)
+{
+	// Tick latches the start anchor on its first frame; the world build
+	// fills tiles before any Tick, and without the anchor the starter
+	// cluster (wood, stone, fiber, food, a pool) is missing.
+	if (!bHaveStart)
+	{
+		if (const AQRGameMode* GM = GetWorld() ? GetWorld()->GetAuthGameMode<AQRGameMode>() : nullptr)
+		{
+			const FVector A = GM->GetStartAnchor();
+			StartXY = FVector2D(A.X, A.Y);
+			bHaveStart = true;
+		}
+	}
+	const FIntPoint T = TileAt(Center);
+	CenterTile = T;
+	RefreshRing(T);
+}
+
+bool AQRResourceStreamer::GenerateNextPendingTile()
+{
+	while (PendingTiles.Num() > 0)
+	{
+		const FIntPoint T = PendingTiles[0];
+		PendingTiles.RemoveAt(0);
+		if (LiveTiles.Contains(T)) continue;
+
+		TUniquePtr<FQRBootScope> Boot;
+		if (!bBootFirstTileLogged)
+		{
+			bBootFirstTileLogged = true;
+			Boot = MakeUnique<FQRBootScope>(FString::Printf(
+				TEXT("ResourceStreamer first tile fill (%d,%d)"), T.X, T.Y));
+		}
+		GenerateTile(T);
+		return true;
+	}
+	return false;
 }
 
 void AQRResourceStreamer::RefreshRing(const FIntPoint& Center)
@@ -309,6 +356,12 @@ void AQRResourceStreamer::BuildTileSlots(const FIntPoint& Tile, TArray<FQRResour
 	FRandomStream Rng(static_cast<int32>(HashCombine(GetTypeHash(Tile),
 		static_cast<uint32>(WorldSeed) ^ 0x5EED0F10u)));
 
+	// Ferric Bloom leans toward the local magnetic field (its mesh tilts
+	// toward +X): one field yaw per tile, from its own stream so no other
+	// draw shifts; each bloom gets it +/- 15 deg (qr_flora_catalog.py).
+	const float FieldYaw = FRandomStream(static_cast<int32>(HashCombine(GetTypeHash(Tile),
+		static_cast<uint32>(WorldSeed) ^ 0xFE771C0Du))).FRandRange(0.0f, 360.0f);
+
 	// Random slots. Every slot draws the same five numbers whatever it
 	// ends up being, so one slot's outcome never shifts another's.
 	const int32 Total = FloraPerTile + NodesPerTile;
@@ -333,6 +386,10 @@ void AQRResourceStreamer::BuildTileSlots(const FIntPoint& Tile, TArray<FQRResour
 		{
 			if (R->Flora.Num() == 0) continue;
 			S.FloraClass = R->Flora[FMath::Min(FMath::FloorToInt(Pick * R->Flora.Num()), R->Flora.Num() - 1)];
+			if (S.FloraClass && S.FloraClass->IsChildOf(AQRFlora_FerricBloom::StaticClass()))
+			{
+				S.Yaw = FieldYaw + (Yaw / 360.0f - 0.5f) * 30.0f;
+			}
 		}
 		else
 		{

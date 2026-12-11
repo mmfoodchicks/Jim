@@ -219,6 +219,85 @@ void AQRCharacter::PawnClientRestart()
 	QRUIInput::ReturnToGame(PC);
 	QRBoot::Mark(FString::Printf(TEXT("local pawn %s possessed by %s -- input mode restored to game"),
 		*GetName(), *PC->GetName()));
+
+	// Still behind the loading screen: the reset above cleared the hold's
+	// ignore flags.
+	if (bHeldForWorldBuild)
+	{
+		ApplyWorldBuildHoldState();
+	}
+}
+
+void AQRCharacter::SetHeldForWorldBuild(bool bHeld)
+{
+	if (bHeld == bHeldForWorldBuild)
+	{
+		// Re-apply: BeginPlay re-enables component ticks, possession
+		// restores the default movement mode and input flags.
+		if (bHeld) ApplyWorldBuildHoldState();
+		return;
+	}
+	bHeldForWorldBuild = bHeld;
+
+	if (bHeld)
+	{
+		bCanBeDamagedBeforeHold = CanBeDamaged();
+		ApplyWorldBuildHoldState();
+		QRBoot::Mark(FString::Printf(TEXT("pawn %s held for the world build"), *GetName()));
+		return;
+	}
+
+	// Release: fall onto the (now built) ground, vitals and damage back on.
+	if (UCharacterMovementComponent* CMC = GetCharacterMovement())
+	{
+		if (CMC->MovementMode == MOVE_None)
+		{
+			CMC->SetMovementMode(MOVE_Falling);
+		}
+	}
+	if (Survival)
+	{
+		Survival->SetComponentTickEnabled(true);
+	}
+	SetCanBeDamaged(bCanBeDamagedBeforeHold);
+	if (APlayerController* PC = Cast<APlayerController>(GetController()))
+	{
+		if (PC->IsLocalController())
+		{
+			PC->ResetIgnoreInputFlags();
+			EnableInput(PC);
+			QRUIInput::ReturnToGame(PC);
+		}
+	}
+	QRBoot::Mark(FString::Printf(TEXT("pawn %s released from the world-build hold"), *GetName()));
+}
+
+void AQRCharacter::ApplyWorldBuildHoldState()
+{
+	if (UCharacterMovementComponent* CMC = GetCharacterMovement())
+	{
+		CMC->StopMovementImmediately();
+		CMC->DisableMovement();   // MOVE_None: no gravity, no input movement
+	}
+	if (Survival)
+	{
+		// Hunger / thirst / O2 / injuries all run from the survival tick.
+		Survival->SetComponentTickEnabled(false);
+	}
+	SetCanBeDamaged(false);
+
+	if (APlayerController* PC = Cast<APlayerController>(GetController()))
+	{
+		if (PC->IsLocalController())
+		{
+			// Ignore flags are counters: set each once, never stack them.
+			if (!PC->IsMoveInputIgnored()) PC->SetIgnoreMoveInput(true);
+			if (!PC->IsLookInputIgnored()) PC->SetIgnoreLookInput(true);
+			// Pawn input component out of the input stack (inventory,
+			// hotbar, interact... every action bound on the pawn).
+			DisableInput(PC);
+		}
+	}
 }
 
 void AQRCharacter::BeginPlay()
@@ -457,8 +536,17 @@ void AQRCharacter::BeginPlay()
 	{
 		if (AQRGameMode* GM = GetWorld() ? GetWorld()->GetAuthGameMode<AQRGameMode>() : nullptr)
 		{
-			GM->ApplyLoadedDataToPlayer(this);
-			GM->GrantPendingStarterKit(this);   // survival New Game: canteen
+			if (GM->IsWorldBuildActive())
+			{
+				// Behind the loading screen: stay frozen. The world build
+				// applies the save / starter kit when it reveals the world.
+				SetHeldForWorldBuild(true);
+			}
+			else
+			{
+				GM->ApplyLoadedDataToPlayer(this);
+				GM->GrantPendingStarterKit(this);   // survival New Game: canteen
+			}
 		}
 
 		// Field Notes: every item that reaches the pack counts as handled
@@ -2801,6 +2889,9 @@ float AQRCharacter::TakeDamage(float DamageAmount, const FDamageEvent& DamageEve
 
 float AQRCharacter::FilterIncomingDamage(float Amount, AActor* DamageCauser)
 {
+	// Frozen behind the loading screen: nothing hurts yet.
+	if (bHeldForWorldBuild) return 0.0f;
+
 	float Incoming = Amount;
 	UWorld* W = GetWorld();
 	const double Now = W ? W->GetTimeSeconds() : 0.0;

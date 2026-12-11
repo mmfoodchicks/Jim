@@ -63,3 +63,59 @@ private:
 	FString Step;
 	double  StartSeconds;
 };
+
+
+/**
+ * A boot step that spans many frames (the loading-screen world build runs
+ * each stage under a per-frame time budget, so an RAII scope can't wrap
+ * it). Same log contract as FQRBootScope:
+ *
+ *   "[QRBoot] begin stage <Name>"                        (Begin, flushed)
+ *   "[QRBoot] stage <Name> took N ms work over F frame(s), W s wall"
+ *                                                        (End, flushed)
+ *
+ * AddFrame(WorkSeconds) once per frame the stage did work. Not a per-tick
+ * log: it only logs at Begin and End.
+ */
+struct FQRBootStage
+{
+	void Begin(const FString& InStage)
+	{
+		if (bActive) End(TEXT("(superseded)"));
+		Stage         = InStage;
+		StartSeconds  = FPlatformTime::Seconds();
+		WorkSeconds   = 0.0;
+		Frames        = 0;
+		bActive       = true;
+		UE_LOG(LogTemp, Log, TEXT("[QRBoot] begin stage %s"), *Stage);
+		QRBoot::Flush();
+	}
+
+	void AddFrame(double InWorkSeconds)
+	{
+		if (!bActive) return;
+		WorkSeconds += InWorkSeconds;
+		++Frames;
+	}
+
+	void End(const FString& Note = FString())
+	{
+		if (!bActive) return;
+		bActive = false;
+		UE_LOG(LogTemp, Log, TEXT("[QRBoot] stage %s took %.1f ms work over %d frame(s), %.2f s wall%s%s"),
+			*Stage, WorkSeconds * 1000.0, Frames, FPlatformTime::Seconds() - StartSeconds,
+			Note.IsEmpty() ? TEXT("") : TEXT(" -- "), *Note);
+		QRBoot::Flush();
+	}
+
+	bool   IsActive() const { return bActive; }
+	double GetElapsedSeconds() const { return bActive ? FPlatformTime::Seconds() - StartSeconds : 0.0; }
+	const FString& GetStage() const { return Stage; }
+
+private:
+	FString Stage;
+	double  StartSeconds = 0.0;
+	double  WorkSeconds  = 0.0;
+	int32   Frames       = 0;
+	bool    bActive      = false;
+};

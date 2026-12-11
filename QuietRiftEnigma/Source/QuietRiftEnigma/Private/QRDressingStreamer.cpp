@@ -2,6 +2,7 @@
 #include "QRProceduralScatterActor.h"
 #include "QRWorldGenSubsystem.h"
 #include "QRBootLog.h"
+#include "QRGameMode.h"
 #include "Components/BoxComponent.h"
 #include "Engine/World.h"
 #include "GameFramework/Pawn.h"
@@ -47,6 +48,14 @@ void AQRDressingStreamer::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
 
+	// Behind the loading screen the server's world build drives this
+	// streamer (PrimeAround + GenerateNextPendingTile). Clients have no
+	// auth GameMode and keep streaming.
+	if (const AQRGameMode* BuildGM = GetWorld() ? GetWorld()->GetAuthGameMode<AQRGameMode>() : nullptr)
+	{
+		if (BuildGM->IsWorldBuildActive()) return;
+	}
+
 	APawn* Player = UGameplayStatics::GetPlayerPawn(this, 0);
 	if (!Player) return;   // editor world / dedicated lull -- idle cheaply
 
@@ -62,14 +71,43 @@ void AQRDressingStreamer::Tick(float DeltaTime)
 	if (GenCooldown <= 0.0f && PendingTiles.Num() > 0)
 	{
 		GenCooldown = TileGenInterval;
-		TUniquePtr<FQRBootScope> Boot;
-		if (!bBootFirstTileLogged)
-		{
-			bBootFirstTileLogged = true;
-			Boot = MakeUnique<FQRBootScope>(TEXT("DressingStreamer first tile fill"));
-		}
-		GenerateOnePending(PlayerLoc);
+		GenerateNextPendingTile(PlayerLoc);
 	}
+}
+
+
+void AQRDressingStreamer::PrimeAround(const FVector& Center)
+{
+	const FIntPoint T = TileAt(Center);
+	CenterTile = T;
+	RefreshRing(T);
+}
+
+
+bool AQRDressingStreamer::GenerateNextPendingTile(const FVector& RefLoc)
+{
+	if (PendingTiles.Num() == 0) return false;
+	TUniquePtr<FQRBootScope> Boot;
+	if (!bBootFirstTileLogged)
+	{
+		bBootFirstTileLogged = true;
+		Boot = MakeUnique<FQRBootScope>(TEXT("DressingStreamer first tile fill"));
+	}
+	GenerateOnePending(RefLoc);
+	return true;
+}
+
+
+int32 AQRDressingStreamer::GetPendingTileCountWithin(int32 RadiusTiles) const
+{
+	if (CenterTile.X == TNumericLimits<int32>::Min()) return PendingTiles.Num();   // not primed yet
+	int32 N = 0;
+	for (const FIntPoint& T : PendingTiles)
+	{
+		const FIntPoint D = T - CenterTile;
+		if (FMath::Max(FMath::Abs(D.X), FMath::Abs(D.Y)) <= RadiusTiles) ++N;
+	}
+	return N;
 }
 
 

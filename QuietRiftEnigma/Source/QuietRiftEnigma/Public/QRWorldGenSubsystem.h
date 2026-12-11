@@ -123,6 +123,34 @@ public:
 		float InCellSizeMeters = 128.0f,
 		int32 InWorldGenVersion = -1);
 
+	// ── Staged generation (loading-screen world build, 2026-12-11) ──
+	// Generate() is exactly BeginGenerate + StepGenerate(no deadline) +
+	// FinishGenerate. Grid rows are independent (the noise offsets are
+	// drawn in BeginGenerate, POIRng is only used by the POI pass in
+	// FinishGenerate), so any split of the rows over frames gives the
+	// identical grid and POI plan. bGenerated stays false until
+	// FinishGenerate, so nothing reads a half-filled grid.
+	void BeginGenerate(int32 InWorldSeed,
+		float InWorldMapSizeKm = 64.0f,
+		float InCellSizeMeters = 128.0f,
+		int32 InWorldGenVersion = -1);
+
+	// Fills grid rows until FPlatformTime::Seconds() >= DeadlineSeconds
+	// (at least one row per call). True once every row is done, or when
+	// no staged generation is running.
+	bool StepGenerate(double DeadlineSeconds);
+
+	// Remaining rows (if any), the POI pass, bGenerated = true and
+	// OnWorldGenComplete. No-op unless a BeginGenerate is in progress.
+	void FinishGenerate();
+
+	bool IsGenerating() const { return bGenerating; }
+
+	// 0..1 over the grid rows (1 once generated).
+	float GetGenerateFraction() const;
+
+	int32 GetGeneratedRowCount() const { return bGenerating ? GenRowCursor : GridH; }
+
 	// Where a fresh player lands on the outer ring (XY only, Z = 0).
 	// Derived from WorldSeed + WorldMapSizeKm alone, so it is known
 	// before anything spawns. AQRGameMode::ComputeSurfaceStart uses it.
@@ -177,8 +205,13 @@ private:
 	FVector2D NoiseOffMicro = FVector2D::ZeroVector;
 	FVector2D NoiseOffHab   = FVector2D::ZeroVector;
 
+	// Staged generation state (BeginGenerate .. FinishGenerate).
+	bool  bGenerating  = false;
+	int32 GenRowCursor = 0;
+
 	void PopulateDefaultBandPools();
-	void GenerateCellGrid();
+	// Grid rows [RowBegin, RowEnd). The whole grid is GenerateCellRows(0, GridH).
+	void GenerateCellRows(int32 RowBegin, int32 RowEnd);
 	void PlacePOIs();
 
 	EQRDepthBand DepthBandForDistanceKm(float DistKm) const;

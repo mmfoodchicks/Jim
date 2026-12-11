@@ -2,6 +2,8 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
+#include "Engine/StreamableManager.h"
+#include "Math/RandomStream.h"
 #include "QRWorldGenTypes.h"
 #include "QRWorldGenSpawner.generated.h"
 
@@ -13,6 +15,8 @@ class AQRNPCActor;
 class AQRWildlifeActor;
 class AActor;
 class UQRFaunaSpawnRule;
+class UQRWorldGenSubsystem;
+struct FQRFaunaEntry;
 
 // One planned worldgen animal. SpawnFauna plans every placement in one pass
 // (traces + one class load per species); in a game world they are then
@@ -172,6 +176,54 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "QR|Spawner|Remnants")
 	void RefreshRemnantWakeFromResearch();
 
+	// ── Staged spawn (loading-screen world build, 2026-12-11) ─────
+	// SpawnAll() runs these back to back; AQRGameMode's world-build
+	// pipeline runs them under a per-frame time budget instead. Same
+	// order, same RNG streams -> the same actors in the same places:
+	//   BeginStagedSpawn, StepPOIs*, BeginFaunaPlan, StepFaunaPlan*,
+	//   BeginCaves, StepCaves*, FinishStagedSpawn; then StepFaunaSpawn*
+	//   drains the planned animals (or HandOffFaunaToTimer).
+	// Step* functions work until FPlatformTime::Seconds() >= the deadline
+	// (at least one unit per call) and return true when their part is done.
+	void  BeginStagedSpawn();
+	bool  StepPOIs(double DeadlineSeconds);
+	float GetPOIFraction() const;
+
+	void  BeginFaunaPlan();
+	// Plans only: never arms the per-frame timer (SpawnFauna does that).
+	bool  StepFaunaPlan(double DeadlineSeconds);
+	float GetFaunaPlanFraction() const;
+
+	void  BeginCaves();
+	bool  StepCaves(double DeadlineSeconds);
+	float GetCaveFraction() const;
+
+	// Remnant wake refresh + summary log. Caves still unvisited (a timed-
+	// out build) are skipped with a Warning.
+	void  FinishStagedSpawn();
+
+	// Pipeline-driven fauna drain (instead of FaunaSpawnsPerFrame on a
+	// timer). True once the planned queue is empty.
+	bool  StepFaunaSpawn(double DeadlineSeconds);
+	float GetFaunaSpawnFraction() const;
+	int32 GetPlannedFaunaCount() const { return PendingFauna.Num(); }
+	int32 GetSpawnedFaunaCursor() const { return FaunaSpawnCursor; }
+
+	// Build timeout: the rest of the queue drains on this spawner's own
+	// next-tick timer (still incremental) after the reveal.
+	void  HandOffFaunaToTimer();
+
+	// Async-loads every species class the FR_<Biome> rules name, so the
+	// fauna plan's class resolve doesn't hitch on LoadSynchronous. Started
+	// early (stage Prepare); the plan waits for it with a cap.
+	void  BeginFaunaClassPreload();
+	bool  IsFaunaClassPreloadDone() const;
+	float GetFaunaClassPreloadProgress() const;
+
+	// A level-placed spawner with bSpawnOnBeginPlay defers to a running
+	// world build; BeginStagedSpawn clears it.
+	bool  IsAwaitingWorldBuild() const { return bAwaitingWorldBuild; }
+
 protected:
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
@@ -203,6 +255,10 @@ private:
 	void PopulateDefaultCrashTemplates();
 
 	void SpawnPOIs();
+	// One POI placement (the body of the old SpawnPOIs loop).
+	void SpawnOnePOI(const FQRPOIPlacement& P, const UQRWorldGenSubsystem* Sub);
+	// The Concordat garrison camp beside the capital (after every POI).
+	void SpawnConcordatGarrison();
 	void SpawnFauna();
 	// Fills an empty FaunaRulesPerBiome from the FR_<Biome> assets
 	// (with aliases for biomes that have no rule of their own).
@@ -222,6 +278,34 @@ private:
 	// frames (a Blueprint class with no instance yet could be collected).
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<UClass>> PendingFaunaClasses;
+
+	// ── Staged-spawn cursors (BeginStagedSpawn / Begin* reset them) ──
+	bool  bAwaitingWorldBuild = false;
+	bool  bPOIPassActive      = false;
+	int32 POICursor           = 0;
+	int32 RemnantCycleIdx     = 0;
+
+	bool  bCavePassActive = false;
+	int32 CaveCursor      = 0;
+	int32 CaveSinceLast   = 0;
+	FRandomStream CaveRng;
+
+	// Fauna plan state (was SpawnFauna's locals; same draw order).
+	bool  bFaunaPlanActive  = false;
+	FRandomStream FaunaPlanRng;
+	TArray<FIntPoint> FaunaGroundSquares;
+	int32 FaunaProbeCursor  = 0;
+	int32 FaunaPlanTotal    = -1;   // -1 until the ground probe is done
+	int32 FaunaPlanned      = 0;
+	int32 FaunaAttempts     = 0;
+	int32 FaunaNoGround     = 0;
+	int32 FaunaMaxAttempts  = 0;
+	// One class resolve per species, misses included. Loaded classes are
+	// also held by PendingFaunaClasses (UPROPERTY), so they can't be GC'd.
+	TMap<FSoftObjectPath, UClass*> FaunaClassCache;
+	UClass* ResolveFaunaClass(const FQRFaunaEntry& Entry);
+
+	TSharedPtr<FStreamableHandle> FaunaClassPreloadHandle;
 
 	// Spawns up to MaxCount planned animals from the cursor; returns how
 	// many placements it consumed.

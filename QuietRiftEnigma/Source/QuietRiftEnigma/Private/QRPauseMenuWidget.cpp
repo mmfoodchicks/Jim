@@ -3,6 +3,7 @@
 #include "QRSaveGameSystem.h"
 #include "QRUISound.h"
 #include "QRUIInput.h"
+#include "QRLoadingScreenSubsystem.h"
 #include "Blueprint/WidgetTree.h"
 #include "Components/CanvasPanel.h"
 #include "Components/CanvasPanelSlot.h"
@@ -12,6 +13,7 @@
 #include "Components/Button.h"
 #include "Components/TextBlock.h"
 #include "GameFramework/PlayerController.h"
+#include "GameFramework/Pawn.h"
 #include "Kismet/GameplayStatics.h"
 #include "Kismet/KismetSystemLibrary.h"
 
@@ -203,6 +205,7 @@ void UQRPauseMenuWidget::HandleSettings()
 
 void UQRPauseMenuWidget::HandleQuitToMenu()
 {
+	if (bQuitToMenuStarted) return;
 	QRUISound::PlayClick(this);
 	if (AQRGameMode* GM = GetWorld() ? GetWorld()->GetAuthGameMode<AQRGameMode>() : nullptr)
 	{
@@ -211,6 +214,32 @@ void UQRPauseMenuWidget::HandleQuitToMenu()
 		// slot delete (the old game came back).
 		GM->QuickSaveBlocking();
 	}
+
+	// Loading screen: up now, the menu map preloads asynchronously, then
+	// OpenLevel; AQRMainMenuGameMode reveals once the menu is built. The
+	// world STAYS PAUSED behind the screen (the screen ticks on the core
+	// ticker, not world timers), so nothing runs or drains meanwhile.
+	if (UQRLoadingScreenSubsystem* Loading = UQRLoadingScreenSubsystem::Get(this))
+	{
+		Loading->TravelToMap(TEXT("/Game/Maps/L_MainMenu"), FString(), EQRLoadReason::ReturnToMenu);
+		if (Loading->IsTravelInProgress())
+		{
+			bQuitToMenuStarted = true;
+			SetIsEnabled(false);   // no second click / keyboard activation
+			// Esc (unpause), inventory, fire... are pawn bindings: switch
+			// them off so the paused world can't be resumed behind the screen.
+			if (APlayerController* PC = GetOwningPlayer())
+			{
+				if (APawn* Pawn = PC->GetPawn())
+				{
+					Pawn->DisableInput(PC);
+				}
+			}
+			return;
+		}
+		// Refused (no world): fall through to the plain travel.
+	}
+
 	UGameplayStatics::SetGamePaused(this, false);
 	// Long package path: a short map name costs a recursive content-folder
 	// scan (FPackageName::SearchForPackageOnDisk) before the load.

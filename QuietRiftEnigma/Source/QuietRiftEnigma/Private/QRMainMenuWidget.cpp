@@ -16,6 +16,7 @@
 #include "Engine/World.h"
 #include "TimerManager.h"
 #include "QRBootLog.h"
+#include "QRLoadingScreenSubsystem.h"
 
 UQRMainMenuWidget::UQRMainMenuWidget(const FObjectInitializer& OI)
 	: Super(OI)
@@ -197,7 +198,8 @@ void UQRMainMenuWidget::StartNewGame(bool bCreative)
 	UGameplayStatics::DeleteGameInSlot(AutosaveSlotName, 0);
 	// AQRGameMode::InitGame reads the option (A1). OpenLevel adds the '?'.
 	QueueTravel(bCreative ? TEXT("Mode=Creative") : TEXT("Mode=Survival"),
-		bCreative ? NewCreativeLabel.Get() : NewGameLabel.Get());
+		bCreative ? NewCreativeLabel.Get() : NewGameLabel.Get(),
+		bCreative ? EQRLoadReason::NewCreative : EQRLoadReason::NewSurvival);
 }
 
 void UQRMainMenuWidget::HandleContinue()
@@ -205,10 +207,10 @@ void UQRMainMenuWidget::HandleContinue()
 	if (bTravelQueued) return;
 	Disarm();
 	QRUISound::PlayConfirm(this);
-	QueueTravel(FString(), nullptr);
+	QueueTravel(FString(), nullptr, EQRLoadReason::Continue);
 }
 
-void UQRMainMenuWidget::QueueTravel(const FString& Options, UTextBlock* Label)
+void UQRMainMenuWidget::QueueTravel(const FString& Options, UTextBlock* Label, EQRLoadReason Reason)
 {
 	bTravelQueued = true;
 	if (Label)
@@ -223,6 +225,22 @@ void UQRMainMenuWidget::QueueTravel(const FString& Options, UTextBlock* Label)
 	}
 
 	const FName Level = GameplayLevelName;
+
+	// Loading screen: full-screen bar from the click on, the map package
+	// preloads asynchronously, then OpenLevel. It persists across the
+	// travel and AQRGameMode's world build drives it to 100%.
+	if (UQRLoadingScreenSubsystem* Loading = UQRLoadingScreenSubsystem::Get(this))
+	{
+		QRBoot::Mark(FString::Printf(TEXT("main menu: travel to '%s' options '%s' (loading screen + async preload)"),
+			*Level.ToString(), *Options));
+		Loading->TravelToMap(Level.ToString(), Options, Reason);
+		if (Loading->IsTravelInProgress())
+		{
+			return;
+		}
+		// Refused (no world): fall through to the plain travel.
+	}
+
 	QRBoot::Mark(FString::Printf(TEXT("main menu: OpenLevel '%s' options '%s' (next frame)"),
 		*Level.ToString(), *Options));
 

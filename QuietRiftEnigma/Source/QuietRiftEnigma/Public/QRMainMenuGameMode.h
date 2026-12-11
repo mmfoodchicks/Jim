@@ -13,6 +13,10 @@ class UQRMainMenuWidget;
  *
  * Separate from AQRGameMode so its BeginPlay doesn't trigger the
  * gameplay-side autoload or activate the tutorial mission.
+ *
+ * Pause -> Quit to Menu arrives behind the loading screen
+ * (UQRLoadingScreenSubsystem): once the menu is built, BeginPlay asks it
+ * to reveal. No-op when nothing is loading (PIE straight into L_MainMenu).
  */
 UCLASS(BlueprintType, Blueprintable)
 class QUIETRIFTENIGMA_API AQRMainMenuGameMode : public AGameModeBase
@@ -30,4 +34,7 @@ public:
 protected:
 	UPROPERTY()
 	TObjectPtr<UQRMainMenuWidget> MainMenu = nullptr;
+
+	// Creates the menu widget + UI input mode (the old BeginPlay body).
+	void ShowMainMenu();
 };

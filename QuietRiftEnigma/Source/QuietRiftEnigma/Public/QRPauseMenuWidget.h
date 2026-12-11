@@ -64,4 +64,8 @@ private:
 	void SetSaveStatus(const FString& Text, const FLinearColor& Color);
 
 	UButton* MakeMenuButton(UVerticalBox* Parent, const FString& Label);
+
+	// Quit to Menu already handed to the loading screen: a second click or
+	// key press must not save + travel again.
+	bool bQuitToMenuStarted = false;
 };

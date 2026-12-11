@@ -24,6 +24,8 @@
 #include "Math/RandomStream.h"
 #include "TimerManager.h"
 #include "HAL/PlatformTime.h"
+#include "Engine/AssetManager.h"
+#include "Misc/PackageName.h"
 
 
 AQRWorldGenSpawner::AQRWorldGenSpawner()
@@ -55,7 +57,21 @@ AQRWorldGenSpawner::AQRWorldGenSpawner()
 void AQRWorldGenSpawner::BeginPlay()
 {
 	Super::BeginPlay();
-	if (bSpawnOnBeginPlay) SpawnAll();
+	if (bSpawnOnBeginPlay)
+	{
+		// A running loading-screen world build stages this spawner itself
+		// (after worldgen) instead of a one-shot SpawnAll in BeginPlay.
+		const AQRGameMode* BuildGM = GetWorld() ? GetWorld()->GetAuthGameMode<AQRGameMode>() : nullptr;
+		if (BuildGM && BuildGM->IsWorldBuildActive())
+		{
+			bAwaitingWorldBuild = true;
+			QRBoot::Mark(TEXT("WorldGenSpawner: SpawnAll deferred to the world build"));
+		}
+		else
+		{
+			SpawnAll();
+		}
+	}
 
 	// Subscribe to research events so Rift-tier unlocks bump every
 	// spawned RemnantSite to the next wake state.
@@ -368,10 +384,12 @@ void AQRWorldGenSpawner::PopulateDefaultCrashTemplates()
 
 void AQRWorldGenSpawner::SpawnAll()
 {
-	ClearAll();
+	// The staged spawn run back to back (the world-build pipeline runs the
+	// same steps under a per-frame budget -> identical results).
+	BeginStagedSpawn();
 	{
 		FQRBootScope Boot(TEXT("WorldGenSpawner SpawnPOIs"));
-		SpawnPOIs();
+		StepPOIs(TNumericLimits<double>::Max());
 	}
 	{
 		// In a game world this only PLANS the animals; they spawn a batch
@@ -382,6 +400,46 @@ void AQRWorldGenSpawner::SpawnAll()
 	{
 		FQRBootScope Boot(TEXT("WorldGenSpawner SpawnCaves"));
 		SpawnCaves();
+	}
+	FinishStagedSpawn();
+}
+
+
+void AQRWorldGenSpawner::BeginStagedSpawn()
+{
+	ClearAll();
+	bAwaitingWorldBuild = false;
+	POICursor           = 0;
+	RemnantCycleIdx     = 0;
+	bPOIPassActive      = true;
+	bFaunaPlanActive    = false;
+	bCavePassActive     = false;
+	CaveCursor          = 0;
+	CaveSinceLast       = 0;
+}
+
+
+void AQRWorldGenSpawner::FinishStagedSpawn()
+{
+	if (bPOIPassActive)
+	{
+		const UQRWorldGenSubsystem* Sub = GetWorld() ? GetWorld()->GetSubsystem<UQRWorldGenSubsystem>() : nullptr;
+		UE_LOG(LogTemp, Warning, TEXT("[QRWorldGenSpawner] staged spawn finished with %d POI placement(s) unvisited"),
+			Sub ? FMath::Max(0, Sub->POIPlacements.Num() - POICursor) : 0);
+		bPOIPassActive = false;
+	}
+	if (bFaunaPlanActive)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("[QRWorldGenSpawner] staged spawn finished mid fauna plan (%d planned so far)"),
+			PendingFauna.Num());
+		bFaunaPlanActive = false;
+		FaunaClassCache.Reset();
+	}
+	if (bCavePassActive)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("[QRWorldGenSpawner] staged spawn timed out in the cave pass: cells from %d on were skipped"),
+			CaveCursor);
+		bCavePassActive = false;
 	}
 	// New games: research is already live. Resumed games call this
 	// again after FQRSaveSnapshot::ApplyResearch (research restores
@@ -413,203 +471,252 @@ void AQRWorldGenSpawner::SpawnCavesOnly() { /* keep POIs */ SpawnCaves(); }
 
 void AQRWorldGenSpawner::SpawnPOIs()
 {
+	// One-shot: the staged POI pass run to the end.
+	POICursor       = 0;
+	RemnantCycleIdx = 0;
+	bPOIPassActive  = true;
+	StepPOIs(TNumericLimits<double>::Max());
+}
+
+
+bool AQRWorldGenSpawner::StepPOIs(double DeadlineSeconds)
+{
+	if (!bPOIPassActive) return true;
 	UWorld* W = GetWorld();
-	if (!W) return;
+	if (!W)
+	{
+		bPOIPassActive = false;
+		return true;
+	}
 	UQRWorldGenSubsystem* Sub = W->GetSubsystem<UQRWorldGenSubsystem>();
 	if (!Sub || !Sub->bGenerated)
 	{
 		UE_LOG(LogTemp, Warning, TEXT("[QRWorldGenSpawner] worldgen subsystem not generated; run AQRWorldGenSeedActor::Generate first"));
-		return;
+		bPOIPassActive = false;
+		return true;
 	}
 
-	int32 RemnantCycleIdx = 0;
-	const TArray<EQRRemnantStructureType> RemnantCycle = {
+	// One placement per unit, in POI order (Camp_NNN and Remnant_NN ids
+	// follow it), then the Concordat garrison as the last unit.
+	do
+	{
+		if (POICursor < Sub->POIPlacements.Num())
+		{
+			const int32 Idx = POICursor++;
+			SpawnOnePOI(Sub->POIPlacements[Idx], Sub);
+		}
+		else
+		{
+			SpawnConcordatGarrison();
+			bPOIPassActive = false;
+			return true;
+		}
+	}
+	while (FPlatformTime::Seconds() < DeadlineSeconds);
+	return false;
+}
+
+
+float AQRWorldGenSpawner::GetPOIFraction() const
+{
+	if (!bPOIPassActive) return 1.0f;
+	const UQRWorldGenSubsystem* Sub = GetWorld() ? GetWorld()->GetSubsystem<UQRWorldGenSubsystem>() : nullptr;
+	const int32 N = Sub ? Sub->POIPlacements.Num() : 0;
+	return N > 0 ? FMath::Clamp(static_cast<float>(POICursor) / (N + 1), 0.0f, 1.0f) : 0.0f;
+}
+
+
+void AQRWorldGenSpawner::SpawnOnePOI(const FQRPOIPlacement& P, const UQRWorldGenSubsystem* Sub)
+{
+	static const EQRRemnantStructureType RemnantCycle[] = {
 		EQRRemnantStructureType::SignalSpire,
 		EQRRemnantStructureType::PowerCore,
 		EQRRemnantStructureType::DataArchive,
 		EQRRemnantStructureType::ResonanceChamber,
 	};
+	constexpr int32 RemnantCycleNum = static_cast<int32>(UE_ARRAY_COUNT(RemnantCycle));
 
-	for (const FQRPOIPlacement& P : Sub->POIPlacements)
+	// Remnant ids follow POI order, claimed before the spawn so a
+	// failed spawn can't shift later ids (and their saved cooldowns).
+	const int32 RemnantIdx = (P.ArchetypeId == TEXT("RemnantSite")) ? RemnantCycleIdx++ : INDEX_NONE;
+	auto StampRemnant = [&](AQRRemnantSite* R)
 	{
-		// Remnant ids follow POI order, claimed before the spawn so a
-		// failed spawn can't shift later ids (and their saved cooldowns).
-		const int32 RemnantIdx = (P.ArchetypeId == TEXT("RemnantSite")) ? RemnantCycleIdx++ : INDEX_NONE;
-		auto StampRemnant = [&](AQRRemnantSite* R)
-		{
-			const int32 Ix = (RemnantIdx != INDEX_NONE) ? RemnantIdx : RemnantCycleIdx++;
-			R->SiteId = FName(*FString::Printf(TEXT("Remnant_%02d"), Ix));
-			R->Kind   = RemnantCycle[Ix % RemnantCycle.Num()];
-		};
-		FVector SpawnLoc = P.WorldLocation;
-		FVector GroundHit;
-		if (TraceGround(P.WorldLocation, GroundHit)) SpawnLoc = GroundHit;
-		// Seed-derived yaw — FMath::FRandRange broke the deterministic-
-		// world contract (every run/resume re-rotated each POI).
-		FRandomStream YawRng(Sub->WorldSeed ^ static_cast<int32>(GetTypeHash(P.WorldLocation.ToString())));
-		const FRotator Rot(0.0f, YawRng.FRandRange(0.0f, 360.0f), 0.0f);
+		const int32 Ix = (RemnantIdx != INDEX_NONE) ? RemnantIdx : RemnantCycleIdx++;
+		R->SiteId = FName(*FString::Printf(TEXT("Remnant_%02d"), Ix));
+		R->Kind   = RemnantCycle[Ix % RemnantCycleNum];
+	};
+	FVector SpawnLoc = P.WorldLocation;
+	FVector GroundHit;
+	if (TraceGround(P.WorldLocation, GroundHit)) SpawnLoc = GroundHit;
+	// Seed-derived yaw — FMath::FRandRange broke the deterministic-
+	// world contract (every run/resume re-rotated each POI).
+	FRandomStream YawRng(Sub->WorldSeed ^ static_cast<int32>(GetTypeHash(P.WorldLocation.ToString())));
+	const FRotator Rot(0.0f, YawRng.FRandRange(0.0f, 360.0f), 0.0f);
 
-		// 1. POIArchetypeTable override path — if set and a row matches
-		//    the archetype id, use the table's actor class + loot.
-		UClass*                       OverrideCls    = nullptr;
-		const FQRCrashLootTemplate*   OverrideTemplate = nullptr;
-		UStaticMesh*                  OverrideMesh   = nullptr;
-		if (POIArchetypeTable)
+	// 1. POIArchetypeTable override path — if set and a row matches
+	//    the archetype id, use the table's actor class + loot.
+	UClass*                       OverrideCls    = nullptr;
+	const FQRCrashLootTemplate*   OverrideTemplate = nullptr;
+	UStaticMesh*                  OverrideMesh   = nullptr;
+	if (POIArchetypeTable)
+	{
+		if (FQRPOIArchetypeRow* Row = POIArchetypeTable->FindRow<FQRPOIArchetypeRow>(P.ArchetypeId, TEXT("")))
 		{
-			if (FQRPOIArchetypeRow* Row = POIArchetypeTable->FindRow<FQRPOIArchetypeRow>(P.ArchetypeId, TEXT("")))
+			OverrideCls = Row->ActorClass.LoadSynchronous();
+			if (Row->LootTemplate.Entries.Num() > 0) OverrideTemplate = &Row->LootTemplate;
+			if (Row->MeshOptions.Num() > 0)
 			{
-				OverrideCls = Row->ActorClass.LoadSynchronous();
-				if (Row->LootTemplate.Entries.Num() > 0) OverrideTemplate = &Row->LootTemplate;
-				if (Row->MeshOptions.Num() > 0)
-				{
-					const int32 PickIdx = static_cast<int32>(GetTypeHash(P.WorldLocation.ToString()) % static_cast<uint32>(Row->MeshOptions.Num()));
-					OverrideMesh = Row->MeshOptions[PickIdx].LoadSynchronous();
-				}
+				const int32 PickIdx = static_cast<int32>(GetTypeHash(P.WorldLocation.ToString()) % static_cast<uint32>(Row->MeshOptions.Num()));
+				OverrideMesh = Row->MeshOptions[PickIdx].LoadSynchronous();
 			}
 		}
+	}
 
-		if (OverrideCls)
-		{
-			// Deferred: a remnant's Kind must be set before BeginPlay
-			// picks its mesh (SpawnActor runs BeginPlay synchronously).
-			if (AActor* A = SpawnAtDeferred(OverrideCls, SpawnLoc, Rot, [&](AActor* Pre)
-				{
-					if (AQRRemnantSite* R = Cast<AQRRemnantSite>(Pre))
-					{
-						StampRemnant(R);
-					}
-				}))
-			{
-				if (AQRCrashSiteActor* Crash = Cast<AQRCrashSiteActor>(A))
-				{
-					Crash->ArchetypeId = P.ArchetypeId;
-					Crash->ApplyArchetypeVisual();
-					const int32 LootSeed = Sub->WorldSeed
-						^ GetTypeHash(P.ArchetypeId)
-						^ GetTypeHash(P.WorldLocation.ToString());
-					if (OverrideTemplate)
-					{
-						Crash->PopulateLoot(*OverrideTemplate, LootSeed);
-					}
-					else if (CrashLootTemplates.Contains(P.ArchetypeId))
-					{
-						Crash->PopulateLoot(CrashLootTemplates[P.ArchetypeId], LootSeed);
-					}
-				}
-				if (AQRFactionCamp* Camp = Cast<AQRFactionCamp>(A))
-				{
-					const int32 Idx = SpawnedActors.Num();
-					const FString IdStr = FString::Printf(TEXT("Camp_%03d"), Idx);
-					Camp->DisplayName = FText::FromString(IdStr);
-					if (Camp->Sim)
-					{
-						Camp->Sim->CampId = FName(*IdStr);
-						const uint32 LeadHash = GetTypeHash(P.WorldLocation.ToString()) ^ static_cast<uint32>(Sub->WorldSeed);
-						Camp->Sim->FallbackLeadership = (LeadHash % 100u) / 10.0f;
-					}
-				}
-				// Optional mesh override — assigns to the first
-				// UStaticMeshComponent on the spawned actor.
-				if (OverrideMesh)
-				{
-					if (UStaticMeshComponent* SMC = A->FindComponentByClass<UStaticMeshComponent>())
-					{
-						SMC->SetStaticMesh(OverrideMesh);
-					}
-				}
-			}
-			continue;
-		}
-
-		// 2. Hardcoded fallback path — same logic as before.
-		if (P.ArchetypeId == TEXT("ConcordatCapital") && ConcordatCapitalClass)
-		{
-			SpawnAt(ConcordatCapitalClass, SpawnLoc, Rot);
-		}
-		else if (P.ArchetypeId == TEXT("RemnantSite") && RemnantSiteClass)
-		{
-			// Deferred: Kind (and the stable SiteId) must be stamped
-			// before BeginPlay, which picks the structure mesh from Kind.
-			// Stamped after SpawnActor, every site read the default and
-			// showed the SignalSpire mesh.
-			SpawnAtDeferred(RemnantSiteClass, SpawnLoc, Rot, [&](AActor* Pre)
+	if (OverrideCls)
+	{
+		// Deferred: a remnant's Kind must be set before BeginPlay
+		// picks its mesh (SpawnActor runs BeginPlay synchronously).
+		if (AActor* A = SpawnAtDeferred(OverrideCls, SpawnLoc, Rot, [&](AActor* Pre)
 			{
 				if (AQRRemnantSite* R = Cast<AQRRemnantSite>(Pre))
 				{
 					StampRemnant(R);
 				}
-			});
-		}
-		else if (P.ArchetypeId == TEXT("FactionSatellite") && FactionSatelliteClass)
+			}))
 		{
-			if (AActor* A = SpawnAt(FactionSatelliteClass, SpawnLoc, Rot))
+			if (AQRCrashSiteActor* Crash = Cast<AQRCrashSiteActor>(A))
 			{
-				// Seed each camp's sim with a deterministic but varied
-				// CampId + leadership. Same WorldSeed → same camps.
-				if (AQRFactionCamp* Camp = Cast<AQRFactionCamp>(A))
+				Crash->ArchetypeId = P.ArchetypeId;
+				Crash->ApplyArchetypeVisual();
+				const int32 LootSeed = Sub->WorldSeed
+					^ GetTypeHash(P.ArchetypeId)
+					^ GetTypeHash(P.WorldLocation.ToString());
+				if (OverrideTemplate)
 				{
-					const int32 Idx = SpawnedActors.Num();  // grows as we spawn
-					const FString IdStr = FString::Printf(TEXT("Camp_%03d"), Idx);
-					Camp->DisplayName = FText::FromString(IdStr);
-					if (Camp->Sim)
-					{
-						Camp->Sim->CampId = FName(*IdStr);
-						// Spread leadership across the camps so some are
-						// dangerous strategists, others rush blindly.
-						// Seeded by world+position so it's deterministic.
-						const uint32 LeadHash = GetTypeHash(P.WorldLocation.ToString()) ^ static_cast<uint32>(Sub->WorldSeed);
-						const float Leadership = (LeadHash % 100u) / 10.0f;  // 0..10
-						Camp->Sim->FallbackLeadership = Leadership;
-					}
+					Crash->PopulateLoot(*OverrideTemplate, LootSeed);
+				}
+				else if (CrashLootTemplates.Contains(P.ArchetypeId))
+				{
+					Crash->PopulateLoot(CrashLootTemplates[P.ArchetypeId], LootSeed);
+				}
+			}
+			if (AQRFactionCamp* Camp = Cast<AQRFactionCamp>(A))
+			{
+				const int32 Idx = SpawnedActors.Num();
+				const FString IdStr = FString::Printf(TEXT("Camp_%03d"), Idx);
+				Camp->DisplayName = FText::FromString(IdStr);
+				if (Camp->Sim)
+				{
+					Camp->Sim->CampId = FName(*IdStr);
+					const uint32 LeadHash = GetTypeHash(P.WorldLocation.ToString()) ^ static_cast<uint32>(Sub->WorldSeed);
+					Camp->Sim->FallbackLeadership = (LeadHash % 100u) / 10.0f;
+				}
+			}
+			// Optional mesh override — assigns to the first
+			// UStaticMeshComponent on the spawned actor.
+			if (OverrideMesh)
+			{
+				if (UStaticMeshComponent* SMC = A->FindComponentByClass<UStaticMeshComponent>())
+				{
+					SMC->SetStaticMesh(OverrideMesh);
 				}
 			}
 		}
-		else if (MinorPOIClass && AQRMinorPOIActor::IsMinorArchetype(P.ArchetypeId))
-		{
-			// Landmark only; deferred so BeginPlay picks the right mesh.
-			// Minor POIs had no spawn path: all 20 placements were dropped.
-			SpawnAtDeferred(MinorPOIClass, SpawnLoc, Rot, [&](AActor* Pre)
-			{
-				if (AQRMinorPOIActor* M = Cast<AQRMinorPOIActor>(Pre))
-				{
-					M->ArchetypeId = P.ArchetypeId;
-				}
-			});
-		}
-		else if (CrashSiteClass && CrashLootTemplates.Contains(P.ArchetypeId))
-		{
-			if (AActor* A = SpawnAt(CrashSiteClass, SpawnLoc, Rot))
-			{
-				if (AQRCrashSiteActor* Crash = Cast<AQRCrashSiteActor>(A))
-				{
-					Crash->ArchetypeId        = P.ArchetypeId;
-					Crash->RequiredToolItemId = P.RequiredToolItemId;
-					Crash->ApplyArchetypeVisual();
+		return;
+	}
 
-					const int32 LootSeed = Sub->WorldSeed
-						^ GetTypeHash(P.ArchetypeId)
-						^ GetTypeHash(P.WorldLocation.ToString());
-
-					// Major (unkeyed) crashes scatter their loot immediately
-					// -- they're the always-accessible hero locations. Tool-
-					// gated minor crashes stash the template + seed so
-					// TryUnlockWithInventory (F-interact with the right tool
-					// in the pack) scatters it on first unlock.
-					if (P.RequiredToolItemId.IsNone())
-					{
-						Crash->PopulateLoot(CrashLootTemplates[P.ArchetypeId], LootSeed);
-					}
-					else
-					{
-						Crash->PendingLootTemplate = CrashLootTemplates[P.ArchetypeId];
-						Crash->PendingLootSeed     = LootSeed;
-						Crash->bHasPendingLoot     = true;
-					}
+	// 2. Hardcoded fallback path — same logic as before.
+	if (P.ArchetypeId == TEXT("ConcordatCapital") && ConcordatCapitalClass)
+	{
+		SpawnAt(ConcordatCapitalClass, SpawnLoc, Rot);
+	}
+	else if (P.ArchetypeId == TEXT("RemnantSite") && RemnantSiteClass)
+	{
+		// Deferred: Kind (and the stable SiteId) must be stamped
+		// before BeginPlay, which picks the structure mesh from Kind.
+		// Stamped after SpawnActor, every site read the default and
+		// showed the SignalSpire mesh.
+		SpawnAtDeferred(RemnantSiteClass, SpawnLoc, Rot, [&](AActor* Pre)
+		{
+			if (AQRRemnantSite* R = Cast<AQRRemnantSite>(Pre))
+			{
+				StampRemnant(R);
+			}
+		});
+	}
+	else if (P.ArchetypeId == TEXT("FactionSatellite") && FactionSatelliteClass)
+	{
+		if (AActor* A = SpawnAt(FactionSatelliteClass, SpawnLoc, Rot))
+		{
+			// Seed each camp's sim with a deterministic but varied
+			// CampId + leadership. Same WorldSeed → same camps.
+			if (AQRFactionCamp* Camp = Cast<AQRFactionCamp>(A))
+			{
+				const int32 Idx = SpawnedActors.Num();  // grows as we spawn
+				const FString IdStr = FString::Printf(TEXT("Camp_%03d"), Idx);
+				Camp->DisplayName = FText::FromString(IdStr);
+				if (Camp->Sim)
+				{
+					Camp->Sim->CampId = FName(*IdStr);
+					// Spread leadership across the camps so some are
+					// dangerous strategists, others rush blindly.
+					// Seeded by world+position so it's deterministic.
+					const uint32 LeadHash = GetTypeHash(P.WorldLocation.ToString()) ^ static_cast<uint32>(Sub->WorldSeed);
+					const float Leadership = (LeadHash % 100u) / 10.0f;  // 0..10
+					Camp->Sim->FallbackLeadership = Leadership;
 				}
 			}
 		}
 	}
+	else if (MinorPOIClass && AQRMinorPOIActor::IsMinorArchetype(P.ArchetypeId))
+	{
+		// Landmark only; deferred so BeginPlay picks the right mesh.
+		// Minor POIs had no spawn path: all 20 placements were dropped.
+		SpawnAtDeferred(MinorPOIClass, SpawnLoc, Rot, [&](AActor* Pre)
+		{
+			if (AQRMinorPOIActor* M = Cast<AQRMinorPOIActor>(Pre))
+			{
+				M->ArchetypeId = P.ArchetypeId;
+			}
+		});
+	}
+	else if (CrashSiteClass && CrashLootTemplates.Contains(P.ArchetypeId))
+	{
+		if (AActor* A = SpawnAt(CrashSiteClass, SpawnLoc, Rot))
+		{
+			if (AQRCrashSiteActor* Crash = Cast<AQRCrashSiteActor>(A))
+			{
+				Crash->ArchetypeId        = P.ArchetypeId;
+				Crash->RequiredToolItemId = P.RequiredToolItemId;
+				Crash->ApplyArchetypeVisual();
 
+				const int32 LootSeed = Sub->WorldSeed
+					^ GetTypeHash(P.ArchetypeId)
+					^ GetTypeHash(P.WorldLocation.ToString());
+
+				// Major (unkeyed) crashes scatter their loot immediately
+				// -- they're the always-accessible hero locations. Tool-
+				// gated minor crashes stash the template + seed so
+				// TryUnlockWithInventory (F-interact with the right tool
+				// in the pack) scatters it on first unlock.
+				if (P.RequiredToolItemId.IsNone())
+				{
+					Crash->PopulateLoot(CrashLootTemplates[P.ArchetypeId], LootSeed);
+				}
+				else
+				{
+					Crash->PendingLootTemplate = CrashLootTemplates[P.ArchetypeId];
+					Crash->PendingLootSeed     = LootSeed;
+					Crash->bHasPendingLoot     = true;
+				}
+			}
+		}
+	}
+}
+
+
+void AQRWorldGenSpawner::SpawnConcordatGarrison()
+{
 	// The Concordat raids like a camp (S4-G4): a garrison camp beside the
 	// capital, with a big, well-led, fast-growing sim. Spawned after the
 	// loop so the regular Camp_NNN ids (keyed by spawn order) don't shift
@@ -695,8 +802,52 @@ void AQRWorldGenSpawner::EnsureFaunaRulesLoaded(const UQRWorldGenSubsystem* Sub)
 
 void AQRWorldGenSpawner::SpawnFauna()
 {
+	BeginFaunaPlan();
+	StepFaunaPlan(TNumericLimits<double>::Max());
+
+	// Nothing to spawn: no budget / no ground (plain return, as before),
+	// or an empty plan (StepFaunaPlan already ran FinishFaunaPass).
+	if (!IsFaunaSpawnPending()) return;
+	UWorld* W = GetWorld();
+	if (!W) return;
+
+	if (W->IsGameWorld())
+	{
+		// Each animal is a skinned ACharacter + AI controller with its own
+		// BeginPlay loads. Spawning hundreds inside the GameMode's BeginPlay
+		// froze the first frame; a batch per frame keeps the editor pumping.
+		QRBoot::Mark(FString::Printf(TEXT("SpawnFauna: %d animals queued, %d per frame"),
+			PendingFauna.Num(), FMath::Max(1, FaunaSpawnsPerFrame)));
+		FaunaSpawnTimer = W->GetTimerManager().SetTimerForNextTick(
+			FTimerDelegate::CreateUObject(this, &AQRWorldGenSpawner::TickFaunaSpawn));
+	}
+	else
+	{
+		// Editor world (CallInEditor buttons): its timers may not tick, and
+		// a designer pressing the button expects the result now.
+		SpawnPendingFauna(PendingFauna.Num());
+		FinishFaunaPass();
+	}
+}
+
+
+// The fauna plan's 32x32 ground probe (budget per km2 of REAL ground).
+static constexpr int32 QRFaunaProbeN = 32;
+
+void AQRWorldGenSpawner::BeginFaunaPlan()
+{
 	// A re-run replaces an unfinished pass (SpawnFaunaOnly, a regenerate).
 	CancelPendingFauna();
+
+	bFaunaPlanActive = false;
+	FaunaGroundSquares.Reset();
+	FaunaProbeCursor = 0;
+	FaunaPlanTotal   = -1;
+	FaunaPlanned     = 0;
+	FaunaAttempts    = 0;
+	FaunaNoGround    = 0;
+	FaunaMaxAttempts = 0;
+	FaunaClassCache.Reset();
 
 	UWorld* W = GetWorld();
 	if (!W) return;
@@ -705,7 +856,41 @@ void AQRWorldGenSpawner::SpawnFauna()
 
 	EnsureFaunaRulesLoaded(Sub);
 
-	FRandomStream Rng(Sub->WorldSeed ^ 0x0F4B0FAB);  // "FaB" — fauna seed
+	FaunaPlanRng.Initialize(Sub->WorldSeed ^ 0x0F4B0FAB);  // "FaB" — fauna seed
+	FaunaGroundSquares.Reserve(QRFaunaProbeN * QRFaunaProbeN);
+	bFaunaPlanActive = true;
+}
+
+
+UClass* AQRWorldGenSpawner::ResolveFaunaClass(const FQRFaunaEntry& Entry)
+{
+	// One class resolve per species for the whole pass, misses included
+	// (a missing class used to retry LoadSynchronous for every group).
+	// BeginFaunaClassPreload normally has the classes in memory already.
+	if (Entry.ActorClass.IsNull()) return WildlifeFallbackClass.Get();
+	const FSoftObjectPath Path = Entry.ActorClass.ToSoftObjectPath();
+	if (UClass** Known = FaunaClassCache.Find(Path)) return *Known;
+	UClass* Loaded = Entry.ActorClass.LoadSynchronous();
+	FaunaClassCache.Add(Path, Loaded);
+	if (Loaded) PendingFaunaClasses.AddUnique(Loaded);
+	return Loaded;
+}
+
+
+bool AQRWorldGenSpawner::StepFaunaPlan(double DeadlineSeconds)
+{
+	if (!bFaunaPlanActive) return true;
+	UWorld* W = GetWorld();
+	UQRWorldGenSubsystem* Sub = W ? W->GetSubsystem<UQRWorldGenSubsystem>() : nullptr;
+	if (!Sub || !Sub->bGenerated || Sub->Cells.Num() == 0 || Sub->GridW <= 0 || Sub->GridH <= 0)
+	{
+		bFaunaPlanActive = false;
+		FaunaClassCache.Reset();
+		return true;
+	}
+
+	FRandomStream& Rng = FaunaPlanRng;
+	int32 Units = 0;
 
 	// ── Budget per km² of REAL ground (2026-12-11) ──────────────────
 	// The worldgen square is usually bigger than the level's terrain
@@ -714,49 +899,47 @@ void AQRWorldGenSpawner::SpawnFauna()
 	// the budget, and only the probe squares with ground are sampled, so
 	// almost no attempt is wasted over the void. A full landscape probes
 	// 100% and keeps the old FaunaPerKm2Base x map-area budget.
-	constexpr int32 ProbeN = 32;
+	constexpr int32 ProbeN = QRFaunaProbeN;
 	const float CellCm = Sub->CellSizeMeters * 100.0f;
 	const float SpanX  = Sub->GridW * CellCm;
 	const float SpanY  = Sub->GridH * CellCm;
 	const float SqX    = SpanX / ProbeN;
 	const float SqY    = SpanY / ProbeN;
-	TArray<FIntPoint> GroundSquares;
-	GroundSquares.Reserve(ProbeN * ProbeN);
-	for (int32 i = 0; i < ProbeN; ++i)
+	while (FaunaProbeCursor < ProbeN * ProbeN)
 	{
-		for (int32 j = 0; j < ProbeN; ++j)
-		{
-			const FVector Probe(-SpanX * 0.5f + (i + 0.5f) * SqX, -SpanY * 0.5f + (j + 0.5f) * SqY, 0.0f);
-			FVector ProbeHit;
-			if (TraceGround(Probe, ProbeHit)) GroundSquares.Add(FIntPoint(i, j));
-		}
+		// Same order as the old nested loop (i outer, j inner).
+		const int32 i = FaunaProbeCursor / ProbeN;
+		const int32 j = FaunaProbeCursor % ProbeN;
+		++FaunaProbeCursor;
+		const FVector Probe(-SpanX * 0.5f + (i + 0.5f) * SqX, -SpanY * 0.5f + (j + 0.5f) * SqY, 0.0f);
+		FVector ProbeHit;
+		if (TraceGround(Probe, ProbeHit)) FaunaGroundSquares.Add(FIntPoint(i, j));
+		if ((++Units % 32) == 0 && FPlatformTime::Seconds() >= DeadlineSeconds) return false;
 	}
-	const float GroundFrac = GroundSquares.Num() / static_cast<float>(ProbeN * ProbeN);
-	const float WorldKm2   = Sub->WorldMapSizeKm * Sub->WorldMapSizeKm;
-	const int32 Uncapped   = FMath::FloorToInt(FaunaPerKm2Base * WorldKm2 * GroundFrac);
-	const int32 TotalDesired = FMath::Clamp(Uncapped, 0, FMath::Max(0, MaxFaunaPerPopulate));
-	if (Uncapped > TotalDesired)
-	{
-		UE_LOG(LogTemp, Warning, TEXT("[QRWorldGenSpawner] fauna budget %d capped at MaxFaunaPerPopulate=%d"),
-			Uncapped, TotalDesired);
-	}
-	UE_LOG(LogTemp, Log, TEXT("[QRWorldGenSpawner] fauna budget: %.0f km2 map, %.0f%% has ground -> %d animals (%.1f/km2 base)"),
-		WorldKm2, GroundFrac * 100.0f, TotalDesired, FaunaPerKm2Base);
-	if (TotalDesired <= 0 || GroundSquares.Num() == 0) return;
 
-	// One class resolve per species for the whole pass, misses included
-	// (a missing class used to retry LoadSynchronous for every group).
-	TMap<FSoftObjectPath, UClass*> ClassCache;
-	auto ResolveClass = [&](const FQRFaunaEntry& Entry) -> UClass*
+	if (FaunaPlanTotal < 0)
 	{
-		if (Entry.ActorClass.IsNull()) return WildlifeFallbackClass.Get();
-		const FSoftObjectPath Path = Entry.ActorClass.ToSoftObjectPath();
-		if (UClass** Known = ClassCache.Find(Path)) return *Known;
-		UClass* Loaded = Entry.ActorClass.LoadSynchronous();
-		ClassCache.Add(Path, Loaded);
-		if (Loaded) PendingFaunaClasses.AddUnique(Loaded);
-		return Loaded;
-	};
+		const float GroundFrac = FaunaGroundSquares.Num() / static_cast<float>(ProbeN * ProbeN);
+		const float WorldKm2   = Sub->WorldMapSizeKm * Sub->WorldMapSizeKm;
+		const int32 Uncapped   = FMath::FloorToInt(FaunaPerKm2Base * WorldKm2 * GroundFrac);
+		const int32 TotalDesired = FMath::Clamp(Uncapped, 0, FMath::Max(0, MaxFaunaPerPopulate));
+		if (Uncapped > TotalDesired)
+		{
+			UE_LOG(LogTemp, Warning, TEXT("[QRWorldGenSpawner] fauna budget %d capped at MaxFaunaPerPopulate=%d"),
+				Uncapped, TotalDesired);
+		}
+		UE_LOG(LogTemp, Log, TEXT("[QRWorldGenSpawner] fauna budget: %.0f km2 map, %.0f%% has ground -> %d animals (%.1f/km2 base)"),
+			WorldKm2, GroundFrac * 100.0f, TotalDesired, FaunaPerKm2Base);
+		FaunaPlanTotal = TotalDesired;
+		if (TotalDesired <= 0 || FaunaGroundSquares.Num() == 0)
+		{
+			bFaunaPlanActive = false;
+			FaunaClassCache.Reset();
+			return true;
+		}
+		FaunaMaxAttempts = TotalDesired * 8;
+		PendingFauna.Reserve(TotalDesired);
+	}
 
 	auto Plan = [this](UClass* Cls, const FVector& Loc, float Yaw, int32 HerdId)
 	{
@@ -770,16 +953,15 @@ void AQRWorldGenSpawner::SpawnFauna()
 
 	// Sample ground squares at random and place a group of the cell
 	// biome's fauna there. Every iteration counts toward MaxAttempts.
-	int32 Planned  = 0;
-	int32 Attempts = 0;
-	int32 NoGround = 0;
-	const int32 MaxAttempts = TotalDesired * 8;
-	PendingFauna.Reserve(TotalDesired);
-
-	while (Planned < TotalDesired && Attempts < MaxAttempts)
+	const int32 TotalDesired = FaunaPlanTotal;
+	while (FaunaPlanned < TotalDesired && FaunaAttempts < FaunaMaxAttempts)
 	{
-		++Attempts;
-		const FIntPoint Sq = GroundSquares[Rng.RandRange(0, GroundSquares.Num() - 1)];
+		// Budget check BEFORE the attempt draws anything, so a resumed
+		// step continues the exact same RNG sequence.
+		if ((++Units % 8) == 0 && FPlatformTime::Seconds() >= DeadlineSeconds) return false;
+
+		++FaunaAttempts;
+		const FIntPoint Sq = FaunaGroundSquares[Rng.RandRange(0, FaunaGroundSquares.Num() - 1)];
 		// Separate statements: argument evaluation order is unspecified.
 		const float Fx = Rng.FRand();
 		const float Fy = Rng.FRand();
@@ -809,10 +991,10 @@ void AQRWorldGenSpawner::SpawnFauna()
 			if (!WildlifeFallbackClass) continue;
 			if (Rng.FRand() > 0.05f) continue;  // 5% sparse fallback
 			FVector Hit;
-			if (!TraceGround(WorldXY, Hit)) { ++NoGround; continue; }
+			if (!TraceGround(WorldXY, Hit)) { ++FaunaNoGround; continue; }
 			const float Yaw = Rng.FRandRange(0.0f, 360.0f);
 			Plan(WildlifeFallbackClass.Get(), Hit, Yaw, 0);
-			++Planned;
+			++FaunaPlanned;
 			continue;
 		}
 
@@ -836,32 +1018,32 @@ void AQRWorldGenSpawner::SpawnFauna()
 		// Anchor location, ground-traced. A probe square can straddle the
 		// level's edge, so a miss is still possible: retry elsewhere.
 		FVector Hit;
-		if (!TraceGround(WorldXY, Hit)) { ++NoGround; continue; }
+		if (!TraceGround(WorldXY, Hit)) { ++FaunaNoGround; continue; }
 
 		const int32 GroupSize = Rng.RandRange(Entry.MinGroupSize,
 			FMath::Max(Entry.MinGroupSize, Entry.MaxGroupSize));
 
-		UClass* Cls = ResolveClass(Entry);
+		UClass* Cls = ResolveFaunaClass(Entry);
 		if (!Cls) continue;
 
 		// One herd id per spawned GROUP — nothing ever assigned
 		// HerdGroupId, so AlertHerd() and every species' herd reaction
 		// were dead code. Solitary spawns stay 0 (no herd).
-		const int32 HerdId = (GroupSize > 1) ? Attempts : 0;
-		for (int32 g = 0; g < GroupSize && Planned < TotalDesired; ++g)
+		const int32 HerdId = (GroupSize > 1) ? FaunaAttempts : 0;
+		for (int32 g = 0; g < GroupSize && FaunaPlanned < TotalDesired; ++g)
 		{
 			const float Ox  = Rng.FRandRange(-200.0f, 200.0f);
 			const float Oy  = Rng.FRandRange(-200.0f, 200.0f);
 			const float Yaw = Rng.FRandRange(0.0f, 360.0f);
 			Plan(Cls, Hit + FVector(Ox, Oy, 0.0f), Yaw, HerdId);
-			++Planned;
+			++FaunaPlanned;
 		}
 	}
 
-	if (Planned < TotalDesired)
+	if (FaunaPlanned < TotalDesired)
 	{
 		UE_LOG(LogTemp, Warning, TEXT("[QRWorldGenSpawner] SpawnFauna hit the %d-attempt cap: planned %d / %d "
-			"(%d samples had no ground under them)"), MaxAttempts, Planned, TotalDesired, NoGround);
+			"(%d samples had no ground under them)"), FaunaMaxAttempts, FaunaPlanned, TotalDesired, FaunaNoGround);
 	}
 
 	FaunaSpawnCursor      = 0;
@@ -869,31 +1051,129 @@ void AQRWorldGenSpawner::SpawnFauna()
 	FaunaBatchesThisPass  = 0;
 	FaunaPassStartSeconds = FPlatformTime::Seconds();
 	UE_LOG(LogTemp, Log, TEXT("[QRWorldGenSpawner] SpawnFauna planned %d / %d in %d samples (%d without ground), %d species class(es)"),
-		Planned, TotalDesired, Attempts, NoGround, ClassCache.Num());
+		FaunaPlanned, TotalDesired, FaunaAttempts, FaunaNoGround, FaunaClassCache.Num());
 
+	bFaunaPlanActive = false;
+	FaunaClassCache.Reset();          // PendingFaunaClasses holds the classes now
+	FaunaClassPreloadHandle.Reset();  // the plan resolved them; drop the preload
 	if (PendingFauna.Num() == 0)
 	{
 		FinishFaunaPass();
+	}
+	return true;
+}
+
+
+float AQRWorldGenSpawner::GetFaunaPlanFraction() const
+{
+	if (!bFaunaPlanActive) return 1.0f;
+	constexpr float ProbeShare = 0.3f;
+	if (FaunaPlanTotal < 0)
+	{
+		return ProbeShare * FaunaProbeCursor / static_cast<float>(QRFaunaProbeN * QRFaunaProbeN);
+	}
+	const float ByPlanned  = FaunaPlanTotal > 0 ? FaunaPlanned / static_cast<float>(FaunaPlanTotal) : 1.0f;
+	const float ByAttempts = FaunaMaxAttempts > 0 ? FaunaAttempts / static_cast<float>(FaunaMaxAttempts) : 1.0f;
+	return ProbeShare + (1.0f - ProbeShare) * FMath::Clamp(FMath::Max(ByPlanned, ByAttempts), 0.0f, 1.0f);
+}
+
+
+bool AQRWorldGenSpawner::StepFaunaSpawn(double DeadlineSeconds)
+{
+	if (!IsFaunaSpawnPending()) return true;
+	// The pipeline drives the drain now: a timer left armed by SpawnFauna
+	// (or a hand-off) would spawn a second batch each frame.
+	if (UWorld* W = GetWorld())
+	{
+		W->GetTimerManager().ClearTimer(FaunaSpawnTimer);
+	}
+	FaunaSpawnTimer.Invalidate();
+
+	const double T0 = FPlatformTime::Seconds();
+	int32 Consumed = 0;
+	do
+	{
+		Consumed += SpawnPendingFauna(1);
+	}
+	while (IsFaunaSpawnPending() && FPlatformTime::Seconds() < DeadlineSeconds);
+
+	++FaunaBatchesThisPass;
+	if (FaunaBatchesThisPass == 1)
+	{
+		QRBoot::Mark(FString::Printf(TEXT("SpawnFauna first batch: %d animals in %.1f ms"),
+			Consumed, (FPlatformTime::Seconds() - T0) * 1000.0));
+	}
+	if (!IsFaunaSpawnPending())
+	{
+		FinishFaunaPass();
+		return true;
+	}
+	return false;
+}
+
+
+float AQRWorldGenSpawner::GetFaunaSpawnFraction() const
+{
+	return PendingFauna.Num() > 0
+		? FMath::Clamp(FaunaSpawnCursor / static_cast<float>(PendingFauna.Num()), 0.0f, 1.0f)
+		: 1.0f;
+}
+
+
+void AQRWorldGenSpawner::HandOffFaunaToTimer()
+{
+	if (!IsFaunaSpawnPending() || FaunaSpawnTimer.IsValid()) return;
+	UWorld* W = GetWorld();
+	if (!W) return;
+	QRBoot::Mark(FString::Printf(TEXT("SpawnFauna: %d animals left to the per-frame timer (%d per frame)"),
+		PendingFauna.Num() - FaunaSpawnCursor, FMath::Max(1, FaunaSpawnsPerFrame)));
+	FaunaSpawnTimer = W->GetTimerManager().SetTimerForNextTick(
+		FTimerDelegate::CreateUObject(this, &AQRWorldGenSpawner::TickFaunaSpawn));
+}
+
+
+void AQRWorldGenSpawner::BeginFaunaClassPreload()
+{
+	if (FaunaClassPreloadHandle.IsValid()) return;
+	UWorld* W = GetWorld();
+	const UQRWorldGenSubsystem* Sub = W ? W->GetSubsystem<UQRWorldGenSubsystem>() : nullptr;
+	EnsureFaunaRulesLoaded(Sub);
+
+	TArray<FSoftObjectPath> Paths;
+	for (const TPair<FName, TObjectPtr<UQRFaunaSpawnRule>>& Pair : FaunaRulesPerBiome)
+	{
+		const UQRFaunaSpawnRule* Rule = Pair.Value.Get();
+		if (!Rule) continue;
+		for (const FQRFaunaEntry& E : Rule->Entries)
+		{
+			if (E.ActorClass.IsNull() || E.ActorClass.Get()) continue;   // nothing to load / already loaded
+			const FSoftObjectPath P = E.ActorClass.ToSoftObjectPath();
+			// Skip missing packages: the plan's resolve logs those once.
+			if (!FPackageName::DoesPackageExist(P.GetLongPackageName())) continue;
+			Paths.AddUnique(P);
+		}
+	}
+	if (Paths.Num() == 0)
+	{
+		QRBoot::Mark(TEXT("fauna class preload: nothing to load"));
 		return;
 	}
+	QRBoot::Mark(FString::Printf(TEXT("fauna class preload: %d species class(es) requested"), Paths.Num()));
+	FaunaClassPreloadHandle = UAssetManager::GetStreamableManager().RequestAsyncLoad(Paths, FStreamableDelegate());
+}
 
-	if (W->IsGameWorld())
-	{
-		// Each animal is a skinned ACharacter + AI controller with its own
-		// BeginPlay loads. Spawning hundreds inside the GameMode's BeginPlay
-		// froze the first frame; a batch per frame keeps the editor pumping.
-		QRBoot::Mark(FString::Printf(TEXT("SpawnFauna: %d animals queued, %d per frame"),
-			PendingFauna.Num(), FMath::Max(1, FaunaSpawnsPerFrame)));
-		FaunaSpawnTimer = W->GetTimerManager().SetTimerForNextTick(
-			FTimerDelegate::CreateUObject(this, &AQRWorldGenSpawner::TickFaunaSpawn));
-	}
-	else
-	{
-		// Editor world (CallInEditor buttons): its timers may not tick, and
-		// a designer pressing the button expects the result now.
-		SpawnPendingFauna(PendingFauna.Num());
-		FinishFaunaPass();
-	}
+
+bool AQRWorldGenSpawner::IsFaunaClassPreloadDone() const
+{
+	return !FaunaClassPreloadHandle.IsValid()
+		|| FaunaClassPreloadHandle->HasLoadCompleted()
+		|| FaunaClassPreloadHandle->WasCanceled();
+}
+
+
+float AQRWorldGenSpawner::GetFaunaClassPreloadProgress() const
+{
+	return IsFaunaClassPreloadDone() ? 1.0f : FMath::Clamp(FaunaClassPreloadHandle->GetProgress(), 0.0f, 1.0f);
 }
 
 
@@ -997,20 +1277,47 @@ void AQRWorldGenSpawner::CancelPendingFauna()
 
 void AQRWorldGenSpawner::SpawnCaves()
 {
+	BeginCaves();
+	StepCaves(TNumericLimits<double>::Max());
+}
+
+
+void AQRWorldGenSpawner::BeginCaves()
+{
+	bCavePassActive = false;
+	CaveCursor      = 0;
+	CaveSinceLast   = 0;
 	UWorld* W = GetWorld();
 	if (!W || !CaveEntranceClass) return;
 	UQRWorldGenSubsystem* Sub = W->GetSubsystem<UQRWorldGenSubsystem>();
 	if (!Sub || !Sub->bGenerated) return;
 
-	FRandomStream Rng(Sub->WorldSeed ^ 0x0CAFE100);
+	CaveRng.Initialize(Sub->WorldSeed ^ 0x0CAFE100);
+	bCavePassActive = true;
+}
 
-	int32 SinceLastSpawn = 0;
-	for (const FQRWorldCell& Cell : Sub->Cells)
+
+bool AQRWorldGenSpawner::StepCaves(double DeadlineSeconds)
+{
+	if (!bCavePassActive) return true;
+	UWorld* W = GetWorld();
+	UQRWorldGenSubsystem* Sub = W ? W->GetSubsystem<UQRWorldGenSubsystem>() : nullptr;
+	if (!Sub || !Sub->bGenerated || !CaveEntranceClass)
 	{
+		bCavePassActive = false;
+		return true;
+	}
+
+	int32 Units = 0;
+	while (CaveCursor < Sub->Cells.Num())
+	{
+		if ((++Units % 256) == 0 && FPlatformTime::Seconds() >= DeadlineSeconds) return false;
+
+		const FQRWorldCell& Cell = Sub->Cells[CaveCursor++];
 		if (!(Cell.HabitatFlags & static_cast<uint8>(EQRHabitatFlag::Caves))) continue;
-		++SinceLastSpawn;
-		if (SinceLastSpawn < OneCavePerNFlaggedCells) continue;
-		SinceLastSpawn = 0;
+		++CaveSinceLast;
+		if (CaveSinceLast < OneCavePerNFlaggedCells) continue;
+		CaveSinceLast = 0;
 
 		FVector WorldXY(
 			((Cell.X - Sub->GridW * 0.5f) + 0.5f) * Sub->CellSizeMeters * 100.0f,
@@ -1018,8 +1325,19 @@ void AQRWorldGenSpawner::SpawnCaves()
 			0.0f);
 		FVector Hit;
 		if (!TraceGround(WorldXY, Hit)) continue;
-		SpawnAt(CaveEntranceClass, Hit, FRotator(0, Rng.FRandRange(0.0f, 360.0f), 0));
+		SpawnAt(CaveEntranceClass, Hit, FRotator(0, CaveRng.FRandRange(0.0f, 360.0f), 0));
 	}
+	bCavePassActive = false;
+	return true;
+}
+
+
+float AQRWorldGenSpawner::GetCaveFraction() const
+{
+	if (!bCavePassActive) return 1.0f;
+	const UQRWorldGenSubsystem* Sub = GetWorld() ? GetWorld()->GetSubsystem<UQRWorldGenSubsystem>() : nullptr;
+	const int32 N = Sub ? Sub->Cells.Num() : 0;
+	return N > 0 ? FMath::Clamp(CaveCursor / static_cast<float>(N), 0.0f, 1.0f) : 0.0f;
 }
 
 
