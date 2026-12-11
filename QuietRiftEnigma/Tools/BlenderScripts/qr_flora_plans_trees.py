@@ -198,10 +198,10 @@ TILE = 1.2          # catalog bark relief tile_m: one bark repeat = 1.2 x 1.2 m
 GLASSBARK = {
     # mature, open crown (catalog silhouette)
     "A": dict(r0=0.17, flare_r=0.275, flare_h=0.75, lean_deg=3.0, clear=3.5, leader_h=6.4,
-              n_limbs=(3, 4), limb_z=(3.4, 4.3), limb_angle=(36, 50), limb_len=(2.8, 3.4),
-              limb_ratio=(0.62, 0.72), sec_per_limb=(6, 8), sec_len=(1.0, 1.7), sec_angle=(35, 58),
-              leader_secs=(6, 8), twig_per_sec=(6, 8), twig_len=(0.25, 0.5),
-              card=0.5, cards_per_twig=(3, 4), sides=(20, 11, 6, 4)),
+              n_limbs=(3, 4), limb_z=(3.4, 4.3), limb_angle=(34, 46), limb_len=(2.5, 3.0),
+              limb_ratio=(0.62, 0.72), sec_per_limb=(6, 8), sec_len=(0.95, 1.6), sec_angle=(35, 58),
+              leader_secs=(7, 9), twig_per_sec=(7, 9), twig_len=(0.25, 0.5),
+              card=0.5, cards_per_twig=(4, 5), sides=(20, 11, 6, 4)),
     # whip sapling: trunk 5 cm, a few short twigs, 8 small sprays
     "S": dict(r0=0.025, flare_r=0.035, flare_h=0.12, lean_deg=2.0, clear=0.9, leader_h=2.25,
               n_limbs=(0, 0), limb_z=(0, 0), limb_angle=(0, 0), limb_len=(0, 0), limb_ratio=(0, 0),
@@ -316,7 +316,7 @@ def glassbark_sprays(job, rnd, n=4):
     twig = _twig_material()
     sprays = []
     for i in range(n):
-        s = F.leaf_spray("Spray%d" % i, rnd, length=0.42, n_leaves=(11, 16), leaf_len=(0.06, 0.10),
+        s = F.leaf_spray("Spray%d" % i, rnd, length=0.4, n_leaves=(11, 16), leaf_len=(0.06, 0.10),
                          width_ratio=0.68, twig_r=(0.0032, 0.0012), droop=0.04, spread_deg=(38, 70),
                          petiole=(0.01, 0.018), profile=lambda s: F._ovate(s, 0.38, 1.25), fold=0.12,
                          arch=0.1)
