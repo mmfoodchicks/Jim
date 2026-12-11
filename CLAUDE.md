@@ -244,7 +244,8 @@ the reverse). Keep it that way.
   reference parts, paid supply), bench queues + research project,
   mission targets, starter-workbench flag; v9 2026-12-10 canteen water
   + loaded rounds per item instance, survival/creative flag (pre-v9 →
-  creative) —
+  creative); v10 2026-12-11 villager recruitment (bRecruited, Rapport,
+  need) on `FQRNPCSaveData` (pre-v10 → recruited) —
   hotbar, ground-item, camp, world and remnant capture live in `AQRGameMode` as the
   documented module-boundary exception): all capture/apply
   logic lives in `FQRSaveSnapshot` (`QRSaveNet/QRSaveSnapshotLibrary`).
@@ -441,6 +442,19 @@ Genuinely-missing gaps, in priority order (see §N of
     boils / pellets; a survival start gives one with 500 mL safe.
     Still open: canteen water in depot/bench storage isn't saved,
     no cleaning kit (fouling off), temperature (deferred by the user).
+
+15. **Primitive survival + research-gated crafting + villager recruit** —
+    ✅ closed 2026-12-11 (user playtest feedback). Sticks / pebbles lie
+    on the ground (`AQRMineralNode` Sticks / Pebbles, streamed); bare
+    hands on a tree give two twigs, bark / resin / fiber need a stone
+    flake, logs an axe. B = hand crafting (`Station.Hand`,
+    `RC_HAND_*`). Field Notes research: picking items up unlocks
+    `TN_PRIM_*` (`RequiredDiscoveries`). Every bench lists only researched
+    recipes. F on a villager = `UQRColonistTalkWidget`; in survival the
+    starter village are survivors you recruit (trust + their need, GDD
+    MQ_002). One-button data: `qr_setup_survival.run()`. Still open:
+    photoreal meshes for stick / flake / stone pick / forage nodes,
+    dog follow.
 
 Build-blockers (urgent — gameplay fails without these):
 - NavMesh on `L_DevTest` (now scriptable via `qr_dev_test_dressup.py`).

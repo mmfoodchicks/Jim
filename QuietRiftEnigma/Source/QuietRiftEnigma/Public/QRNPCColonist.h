@@ -5,6 +5,36 @@
 #include "QRTypes.h"
 #include "QRNPCColonist.generated.h"
 
+class AQRCharacter;
+class UQRItemInstance;
+
+// What an unrecruited survivor is short of. Meeting it is the big step
+// toward them trusting the player (GDD MQ_002 "Voices in the Debris":
+// survivors are recovered and brought to camp, never bought).
+UENUM(BlueprintType)
+enum class EQRSurvivorNeed : uint8
+{
+	Unset     UMETA(DisplayName = "Unset"),
+	Food      UMETA(DisplayName = "Food"),
+	Water     UMETA(DisplayName = "Clean water"),
+	Medicine  UMETA(DisplayName = "Medicine"),
+	Tool      UMETA(DisplayName = "A tool"),
+	Weapon    UMETA(DisplayName = "A weapon"),
+};
+
+// One line of the colonist talk menu (UQRColonistTalkWidget).
+UENUM(BlueprintType)
+enum class EQRColonistTalkCmd : uint8
+{
+	Chat,        // "Who are you?" -- a little trust, once a day
+	GiveFood,    // hand over one food item
+	GiveNeed,    // hand over the thing they need
+	Join,        // invite them to the camp
+	Follow,      // follow me
+	Wait,        // wait here
+	Resume,      // back to your routine
+	NextRole,    // recruited only: cycle their job
+};
 
 /**
  * Subclass of AQRNPCActor that knows its role. Designer drops a
@@ -32,7 +62,7 @@ class QUIETRIFTENIGMA_API AQRNPCColonist : public AQRNPCActor
 public:
 	AQRNPCColonist();
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "QR|Colonist")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Replicated, Category = "QR|Colonist")
 	EQRNPCRole ColonistRole = EQRNPCRole::Unassigned;
 
 	// Max distance (cm) the colonist will walk to claim a work post.
@@ -68,6 +98,48 @@ public:
 	// Re-snap AssignedWorkPost to the nearest station for the role (the
 	// GameMode calls this after giving an older save its farm plots).
 	void RefreshWorkPost();
+
+	// ── Recruitment (talk menu) ───────────────────────────────────
+	// False = a survivor who isn't part of the colony yet: no registry
+	// record, no job, doesn't eat from the depots. A survival start
+	// spawns the starter village this way; creative and editor-placed
+	// colonists default to recruited.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Replicated, Category = "QR|Colonist|Recruit")
+	bool bRecruited = true;
+
+	// 0..100 trust in the player. Talking, food and meeting their need
+	// raise it; Join works at RecruitRapportNeeded or above.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Replicated, Category = "QR|Colonist|Recruit",
+		meta = (ClampMin = "0", ClampMax = "100"))
+	float Rapport = 20.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "QR|Colonist|Recruit",
+		meta = (ClampMin = "0", ClampMax = "100"))
+	float RecruitRapportNeeded = 50.0f;
+
+	// Left Unset, it's picked from the name on BeginPlay.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Replicated, Category = "QR|Colonist|Recruit")
+	EQRSurvivorNeed Need = EQRSurvivorNeed::Unset;
+
+	UPROPERTY(BlueprintReadOnly, Replicated, Category = "QR|Colonist|Recruit")
+	bool bNeedMet = false;
+
+	// Join / leave the colony: registry record, job and work post. Safe to
+	// call either way at any time (a save restore sets it after spawn).
+	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "QR|Colonist|Recruit")
+	void SetRecruited(bool bInRecruited);
+
+	// Server: run one talk-menu line from Player; returns what the
+	// colonist says back.
+	FText HandleTalk(AQRCharacter* Player, EQRColonistTalkCmd Cmd);
+
+	// Client-safe readouts for the talk menu (replicated state only).
+	FText GetNeedLabel() const;
+	FText GetRoleLabel() const;
+	bool  CanJoinNow() const { return !bRecruited && Rapport >= RecruitRapportNeeded; }
+	bool  IsColonistDead() const;
+
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
 protected:
 	virtual void BeginPlay() override;
@@ -105,5 +177,20 @@ private:
 	// load wiping the village) -> UnregisterSurvivor.
 	bool bInColonyRegistry = false;
 	class UQRColonyStateComponent* FindColonyState() const;
+	void RegisterInColony();
+
+	// Talk-menu pacing: one trust bump from chatting and up to two food
+	// gifts per in-game day.
+	int32 LastChatDay = -1;
+	int32 GiftDay     = -1;
+	int32 GiftsToday  = 0;
+	int32 CurrentGameDay() const;
+
+	// Server: take one item that satisfies Pred from the player's pack.
+	// Returns its display name, or empty when there was none.
+	FText TakeFromPlayer(AQRCharacter* Player, TFunctionRef<bool(const UQRItemInstance*)> Pred);
+	// Server: pour ~250 mL of safe water from one of the player's
+	// canteens. False when none holds that much safe water.
+	bool TakeWaterFromPlayer(AQRCharacter* Player);
 
 };

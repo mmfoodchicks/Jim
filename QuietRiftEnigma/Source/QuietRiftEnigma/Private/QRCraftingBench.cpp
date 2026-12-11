@@ -55,7 +55,10 @@ const TArray<FQRStationSpec>& AQRCraftingBench::GetStationSpecs()
 		TArray<FQRStationSpec> Out;
 		Out.Add(Make(TEXT("BLD_STATION_CAMP_WORKBENCH"),    TEXT("Station.Workbench"),        TEXT("Camp Workbench"),    TEXT("SM_ST_CAMP_WORKBENCH"),    TEXT("RS_CAMP_T0")));
 		Out.Add(Make(TEXT("BLD_STATION_SAWBENCH"),          TEXT("Station.Sawbench"),         TEXT("Sawbench"),          TEXT("SM_ST_SAWBENCH"),          TEXT("RS_WOODWORK_T0")));
-		Out.Add(Make(TEXT("BLD_STATION_COOKFIRE"),          TEXT("Station.Cookfire"),         TEXT("Cookfire"),          TEXT("SM_ST_COOKFIRE"),          TEXT("RS_COOKING_T0")));
+		// Firecraft (a Field Notes node: handle sparkstone, sticks, fiber),
+		// not the Cooking research -- a fire is day-one survival. Cooking
+		// still gates the cooked recipes.
+		Out.Add(Make(TEXT("BLD_STATION_COOKFIRE"),          TEXT("Station.Cookfire"),         TEXT("Cookfire"),          TEXT("SM_ST_COOKFIRE"),          TEXT("TN_PRIM_FIRE")));
 		Out.Add(Make(TEXT("BLD_STATION_ANVIL_FORGE"),       TEXT("Station.AnvilForge"),       TEXT("Anvil Forge"),       TEXT("SM_ST_ANVIL_FORGE"),       TEXT("RS_METALWORK_T0")));
 		Out.Add(Make(TEXT("BLD_STATION_KILN_FURNACE"),      TEXT("Station.Kiln"),             TEXT("Kiln Furnace"),      TEXT("SM_ST_KILN_FURNACE"),      TEXT("RS_CERAMICS_T0")));
 		Out.Add(Make(TEXT("BLD_STATION_KILN_OVEN"),         TEXT("Station.KilnOven"),         TEXT("Kiln Oven"),         TEXT("SM_ST_KILN_OVEN"),         TEXT("RS_CERAMICS_T0")));

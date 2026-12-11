@@ -22,6 +22,8 @@ class UInputMappingContext;
 class UInputAction;
 class UAnimSequence;
 class USkeletalMesh;
+class AQRNPCColonist;
+class UQRColonistTalkWidget;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnInteract, AActor*, Target);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnCrouchToggled);
@@ -57,6 +59,12 @@ public:
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
 	TObjectPtr<UQRBuildModeComponent> Build;
+
+	// Crafting in the hands (Station.Hand): the primitive tier -- cordage,
+	// knapped flakes, hafted stone tools -- with no bench. B opens it.
+	// Pulls from and delivers to the pack.
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
+	TObjectPtr<class UQRCraftingComponent> HandCrafting;
 
 	// First-person view driver (ADS state + FOV interpolation). RMB
 	// SetADS(true) lowers weapon spread because GetEffectiveSpreadDegrees
@@ -185,6 +193,10 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input")
 	TObjectPtr<UInputAction> CodexAction;
 
+	// B — hand crafting (HandCrafting). C stays crouch.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input")
+	TObjectPtr<UInputAction> CraftAction;
+
 	// Class spawned by Drop when the held item's category is Wildlife.
 	// Defaults to AQRWildlifeActor (static-mesh wanderer).
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Items")
@@ -276,6 +288,11 @@ public:
 	// ── Interface ────────────────────────────
 	UFUNCTION(BlueprintCallable, Category = "Character")
 	void TryInteract();
+
+	// Colonist talk menu (UQRColonistTalkWidget) -> the colonist's
+	// HandleTalk on the authority; the reply comes back to the open menu.
+	// Cmd is an EQRColonistTalkCmd (QRNPCColonist.h).
+	void RequestColonistTalk(AQRNPCColonist* Colonist, uint8 Cmd);
 
 	// Fire the equipped weapon along the camera forward vector. Local
 	// caller (input event); routes through Server_Fire on a client.
@@ -458,6 +475,7 @@ public:
 	// OpenLevel) unless a QR modal is open.
 	virtual void PawnClientRestart() override;
 	virtual void Tick(float DeltaTime) override;
+
 	virtual void SetupPlayerInputComponent(UInputComponent* PlayerInputComponent) override;
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
@@ -491,6 +509,14 @@ public:
 private:
 	UFUNCTION(Server, Reliable)
 	void Server_Interact(AActor* Target);
+
+	// Colonist talk RPCs (Cmd is an EQRColonistTalkCmd).
+	UFUNCTION(Server, Reliable)
+	void Server_ColonistTalk(AQRNPCColonist* Colonist, uint8 Cmd);
+	UFUNCTION(Client, Reliable)
+	void Client_ColonistReply(AQRNPCColonist* Colonist, const FText& Reply);
+	void DoColonistTalk(AQRNPCColonist* Colonist, uint8 Cmd);
+	void ShowColonistReply(AQRNPCColonist* Colonist, const FText& Reply);
 	// Shared interact dispatch (dialogue / loot / pickup / crash breach).
 	// Runs on authority — called directly by TryInteract on the host and
 	// via Server_Interact for remote clients. Before this existed the
@@ -554,6 +580,22 @@ private:
 	void OnPausePressed();
 	void OnInventoryPressed();
 	void OnCodexPressed();
+	void OnCraftPressed();
+
+	// Field Notes: everything that enters the pack counts as handled, so
+	// the research component can unlock the primitive ideas (cordage
+	// from fiber, knapping from stone...). Authority only.
+	UFUNCTION()
+	void HandleInvItemAdded(UQRItemInstance* Item, int32 SlotIndex);
+	UFUNCTION()
+	void HandleInvQuantityAdded(FName ItemId, int32 Delta);
+	UFUNCTION()
+	void HandleTechNodeUnlocked(FName NodeId);
+	void NoteItemDiscovered(FName ItemId);
+
+	// Bare-hand pickings per tree this session: a tree gives a few dead
+	// twigs by hand without spending its charges, then needs a tool.
+	TMap<TWeakObjectPtr<AActor>, int32> TreeHandPicks;
 
 	// Per-category drop dispatch; runs on the server.
 	void DoDropHeld();
@@ -572,6 +614,9 @@ private:
 
 	UPROPERTY()
 	TObjectPtr<class UQRDialogueWidget> DialogueWidgetOpen = nullptr;
+
+	UPROPERTY()
+	TObjectPtr<UQRColonistTalkWidget> ColonistTalkOpen = nullptr;
 
 	// Piece picker mounted on entering build mode; G-exit dismisses it.
 	UPROPERTY()
@@ -640,6 +685,7 @@ private:
 	// Shield block + hit feedback for every damage source. Installed as
 	// the survival component's PreDamageFilter in BeginPlay.
 	float FilterIncomingDamage(float Amount, AActor* DamageCauser);
+
 	double LastHitSfxTime = -1000.0;
 
 	// Energy-shield absorb pool (ShieldMaxHP on the weapon). -1 = full on

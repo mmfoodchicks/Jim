@@ -109,6 +109,17 @@ public:
 	// References the node still needs that the colony doesn't know yet.
 	TArray<FName> GetMissingReferences(FName NodeId) const;
 
+	// Field Notes items the node still needs someone to pick up.
+	TArray<FName> GetMissingDiscoveries(FName NodeId) const;
+
+	// The node whose UnlockedRecipeIds lists this recipe (None if none).
+	FName FindRecipeNode(FName RecipeId) const;
+
+	// An item entered a player's hands for the first time: record it
+	// (codex Observed) so Field Notes nodes waiting on it can unlock.
+	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Research")
+	void NotifyItemDiscovered(FName ItemId);
+
 	UFUNCTION(BlueprintPure, Category = "Research")
 	EQRTechNodeState GetTechNodeState(FName NodeId) const;
 
@@ -165,6 +176,15 @@ private:
 	void TryUnlockNode(FQRTechNodeRuntime& Runtime);
 	bool ArePrerequisitesMet(const UQRTechNode* Node) const;
 	bool AreReferencesMet(const UQRTechNode* Node, const FQRTechNodeRuntime& Runtime) const;
+	bool AreDiscoveriesMet(const UQRTechNode* Node) const;
+
+	// The built-in primitive tier (Cordage, Knapping, Hafting, Firecraft),
+	// added when the graph table doesn't define those ids.
+	void AppendBuiltinPrimitiveNodes(TArray<UQRTechNode*>& Nodes);
+
+	// Recipe id -> the node whose UnlockedRecipeIds lists it (built in
+	// InitializeTechNodes; FindRecipeNode is called per recipe per UI tick).
+	TMap<FName, FName> RecipeNodeIndex;
 	FQRTechNodeRuntime* FindNodeRuntimeMutable(FName NodeId);
 
 	// Locked -> ResearchPending where prerequisites are met, then unlock

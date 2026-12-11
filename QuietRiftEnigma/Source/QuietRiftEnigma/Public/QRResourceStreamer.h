@@ -85,6 +85,11 @@ public:
 	UPROPERTY(EditAnywhere, Category = "QR|Resources", meta = (ClampMin = "0", ClampMax = "64"))
 	int32 NodesPerTile = 7;
 
+	// Fallen sticks + loose stones per tile (the primitive tier's stock),
+	// on their own random stream so they shift no other slot.
+	UPROPERTY(EditAnywhere, Category = "QR|Resources", meta = (ClampMin = "0", ClampMax = "64"))
+	int32 ForagePerTile = 14;
+
 	UPROPERTY(EditAnywhere, Category = "QR|Resources", meta = (ClampMin = "0", ClampMax = "80"))
 	float MaxSlopeDeg = 35.0f;
 

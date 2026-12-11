@@ -222,6 +222,9 @@ void UQRNPCBrainComponent::Think()
 		}
 	}
 
+	// A player's order (follow / wait here) outranks the schedule.
+	if (ThinkOrders()) return;
+
 	// Out of reaction? Default state stays Idle/Wander; Schedule
 	// promotes to Work / Sleep when the hour matches.
 	const bool bNight = IsNightHour();
@@ -280,8 +283,18 @@ bool UQRNPCBrainComponent::StepTowardTarget(float DeltaSeconds)
 	// Shared ground movement: steps up kerbs, follows slopes down, slides
 	// along walls. The old Z-locked swept move stopped on any 5 cm rise
 	// and hovered downhill.
+	// A follower jogs to catch up and runs when left far behind, so a
+	// walking player doesn't outpace a 1.3 m/s villager.
+	float Speed = WalkSpeed;
+	if (FollowLeader.IsValid())
+	{
+		const float Gap = FVector::Dist2D(Owner->GetActorLocation(), CurrentTarget);
+		if      (Gap > 1200.0f) Speed = WalkSpeed * 4.0f;
+		else if (Gap >  400.0f) Speed = WalkSpeed * 2.2f;
+	}
+
 	const EQRNPCMoveResult R = FQRNPCMovement::StepToward(Owner, CurrentTarget,
-		WalkSpeed, DeltaSeconds, ArriveRadius);
+		Speed, DeltaSeconds, ArriveRadius);
 	if (R == EQRNPCMoveResult::Arrived)
 	{
 		BlockedSeconds = 0.0f;
@@ -301,6 +314,74 @@ bool UQRNPCBrainComponent::StepTowardTarget(float DeltaSeconds)
 		return false;
 	}
 	BlockedSeconds = 0.0f;
+	return false;
+}
+
+
+void UQRNPCBrainComponent::OrderFollow(AActor* Leader)
+{
+	FollowLeader = Leader;
+	bHoldOrder   = false;
+	StateTimer   = 0.0f;
+	Think();   // react now, not on the next 0.5 s think
+}
+
+
+void UQRNPCBrainComponent::OrderHold(const FVector& Where)
+{
+	FollowLeader.Reset();
+	bHoldOrder = true;
+	HoldPoint  = Where;
+	Think();
+}
+
+
+void UQRNPCBrainComponent::ClearOrders()
+{
+	FollowLeader.Reset();
+	bHoldOrder = false;
+	StateTimer = 0.0f;
+	CurrentTarget = GetOwner() ? GetOwner()->GetActorLocation() : CurrentTarget;
+}
+
+
+bool UQRNPCBrainComponent::ThinkOrders()
+{
+	const AActor* Owner = GetOwner();
+	if (!Owner) return false;
+
+	if (AActor* Leader = FollowLeader.Get())
+	{
+		// A dead leader (pawn torn down, or a corpse) ends the order.
+		if (Leader->IsActorBeingDestroyed())
+		{
+			FollowLeader.Reset();
+			return false;
+		}
+		const FVector Me = Owner->GetActorLocation();
+		const FVector L  = Leader->GetActorLocation();
+		State = EQRNPCBrainState::Wander;
+		StateTimer = 0.0f;
+		if (FVector::Dist2D(Me, L) > FollowDistanceCm)
+		{
+			// Aim for a point short of the leader on our side, so the
+			// follower stops beside them instead of walking into them.
+			const FVector Back = (Me - L).GetSafeNormal2D();
+			CurrentTarget = L + Back * (FollowDistanceCm * 0.7f);
+		}
+		else
+		{
+			CurrentTarget = Me;   // close enough: stand
+		}
+		return true;
+	}
+	if (bHoldOrder)
+	{
+		State = EQRNPCBrainState::Idle;
+		StateTimer = 0.0f;
+		CurrentTarget = HoldPoint;
+		return true;
+	}
 	return false;
 }
 

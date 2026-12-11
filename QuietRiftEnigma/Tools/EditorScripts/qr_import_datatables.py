@@ -137,14 +137,60 @@ STATION_TAGS = {
     "grinder":           "Station.Grinder",
     "sawbench":          "Station.Sawbench",
     "cookfire":          "Station.Cookfire",
+    # Primitive tier (2026-12-11): crafted in the hands (B), no bench.
+    "hand":              "Station.Hand",
+    "by hand":           "Station.Hand",
 }
 # Named by DT_Research but no recipe uses them and they have no build
 # piece yet (slice 6 agreed: skipped, logged).
 UNBUILT_STATIONS = {"polymer vat", "remnant printer"}
-# Built at game start (the starter Camp Workbench).
-STARTER_STATIONS = {"Station.Workbench"}
+# Built at game start (the starter Camp Workbench) -- and the hands.
+STARTER_STATIONS = {"Station.Workbench", "Station.Hand"}
+
+# 2026-12-11 "everything should need researched": a recipe whose
+# 'Unlocked By' is blank gets the node that owns its station (you research
+# the Sawbench, you learn its planks). Camp Workbench rows are split by
+# what they make. Every fallback is a report line, never silent.
+STATION_DEFAULT_NODE = {
+    "Station.Sawbench":         "RS_WOODWORK_T0",
+    "Station.AnvilForge":       "RS_METALWORK_T0",
+    "Station.Kiln":             "RS_CERAMICS_T0",
+    "Station.KilnOven":         "RS_CERAMICS_T0",
+    "Station.Grinder":          "RS_FINISHING_T0",
+    "Station.ChemBench":        "RS_CHEMISTRY_T0",
+    "Station.MachineBench":     "RS_MACHINING_T1",
+    "Station.ElectronicsBench": "RS_ELECTRONICS_T1",
+    "Station.ArmoryBench":      "RS_ARMORY_T0",
+    "Station.Cookfire":         "RS_COOKING_T0",
+    "Station.RemnantLathe":     "TN_REMNANT_INTERFACE_T2",
+}
+# Camp Workbench: (output id prefix or exact id, node). First match wins.
+WORKBENCH_OUTPUT_NODE = [
+    ("MAT_BINDING_ROPE",        "TN_PRIM_CORDAGE"),
+    ("MAT_STONE_BLOCK",         "TN_PRIM_KNAPPING"),
+    ("MAT_PITCH_JAR",           "TN_PRIM_FIRE"),
+    ("MAT_CLOTH_PATCH",         "TN_TAILORING_T0"),
+    ("MAT_ROPE_REEL",           "TN_TAILORING_T0"),
+    ("MAT_LEATHER_SHEET",       "RS_TANNING_T0"),
+    ("CMP_LEATHER_ROLL",        "RS_TANNING_T0"),
+    ("MAT_SOUR_BRINE_JAR",      "RS_CHEMISTRY_T0"),
+    ("MAT_MORTAR_PASTE",        "RS_CERAMICS_T0"),
+    ("CON_FILTER_",             "TN_WATER_SAFETY"),
+    ("EQP_WATER_FILTER",        "TN_WATER_SAFETY"),
+    ("EQP_RESPIRATOR",          "TN_WATER_SAFETY"),
+    ("EQP_SEWING_KIT",          "TN_TAILORING_T0"),
+    ("EQP_FIELD_JACKET",        "TN_TAILORING_T1"),
+    ("EQP_THERMAL_UNDERLAYER",  "TN_TAILORING_T1"),
+    ("EQP_MULTI_TOOL",          "RS_TOOLS_T1"),
+    ("CMP_",                    "TN_TAILORING_T0"),   # buckles, thread, cloth, liners
+    ("CON_",                    "RS_FIELD_KIT_T0"),   # tapes, lubes, cleaners
+    ("",                        "RS_FIELD_KIT_T0"),
+]
+# 'T0 Primitive' (the crude arsenal) is the hafting tier.
+PRIMITIVE_NODE = "TN_PRIM_HAFTING"
 # Stations a TN_ node unlocks (DT_TechNodes has no station column).
-TN_STATION_UNLOCKS = {"TN_REMNANT_INTERFACE_T2": ["Station.RemnantLathe"]}
+TN_STATION_UNLOCKS = {"TN_REMNANT_INTERFACE_T2": ["Station.RemnantLathe"],
+                      "TN_PRIM_FIRE": ["Station.Cookfire"]}
 # DT_TechNodes uses "Energy", which EQRResearchFamily doesn't have.
 TN_FAMILY_FIX = {"Energy": "Electronics"}
 # Research-catalog name -> EQRResearchFamily.
@@ -367,6 +413,7 @@ def _build_research_graph(data_dir, resolve, known, report):
             'stations': list(TN_STATION_UNLOCKS.get(tid, [])),
             'unlock_names': set(),
             'desc': (row.get('Notes') or '').strip(),
+            'discover': _split(row.get('RequiredDiscoveries'), r'[+,;]'),
         }
 
     rs_by_name = {}
@@ -459,6 +506,7 @@ def _build_research_graph(data_dir, resolve, known, report):
             'stations': stations,
             'unlock_names': unlock_names,
             'desc': (row.get('Unlocks') or '').strip(),
+            'discover': [],
         }
 
     for nid, n in nodes.items():
@@ -468,6 +516,9 @@ def _build_research_graph(data_dir, resolve, known, report):
         for r in n['refs']:
             if r not in known:
                 report.append("GRAPH: {} reference component {} is not an item".format(nid, r))
+        for d in n['discover']:
+            if d not in known:
+                report.append("GRAPH: {} discovery {} is not an item".format(nid, d))
     return nodes, rs_by_name
 
 
@@ -507,17 +558,73 @@ def _map_one_unlock(tok, out_name, nodes, rs_by_name):
     return cands[0][1], "'{}' tier ambiguous for '{}' -> lowest {}".format(tok, out_name, cands[0][1])
 
 
-def _map_unlocked_by(rid, ub, out_name, nodes, rs_by_name, tn_listed, report):
+_FALLBACK_RIDS = set()
+
+
+def _break_fallback_cycles(nodes, recipes, found, known, names, strict, report):
+    """A fallback can close a loop: RS_CERAMICS_T0's supply cost wants
+    Mortar Paste, whose fallback node was RS_CERAMICS_T0. Re-run the
+    reachability check and demote each unreachable FALLBACK recipe that is
+    blocked on its node: Camp Workbench rows to the start research
+    (RS_CAMP_T0), others to their station's own gate (no extra node)."""
+    for _pass in range(12):
+        scratch = []
+        validate_research_graph(nodes, recipes, found, known, names, scratch, strict=strict)
+        blocked = set()
+        for line in scratch:
+            m = re.match(r'^UNREACHABLE recipe (\S+): (.*)$', line)
+            if m and m.group(1) in _FALLBACK_RIDS and 'node ' in m.group(2):
+                blocked.add(m.group(1))
+        if not blocked:
+            return
+        for r in recipes:
+            if r['id'] not in blocked:
+                continue
+            old = r['node']
+            new = 'RS_CAMP_T0' if (r['station'] == 'Station.Workbench' and 'RS_CAMP_T0' in nodes) else ''
+            if old == new:
+                new = ''
+            if old in nodes and r['id'] in nodes[old]['recipes']:
+                nodes[old]['recipes'].remove(r['id'])
+            r['node'] = new
+            r['tier'] = nodes[new]['tier'] if new else 'T0_Primitive'
+            if new:
+                nodes[new]['recipes'].append(r['id'])
+            _FALLBACK_RIDS.discard(r['id'])
+            report.append("CYCLE: {} fallback {} would lock itself out -> {}".format(
+                r['id'], old, new or 'station gate only'))
+
+
+def _fallback_node(rid, out_id, station, nodes, report):
+    """A node for a recipe the table left unassigned (see STATION_DEFAULT_NODE)."""
+    nid = ''
+    if station == "Station.Workbench":
+        for prefix, cand in WORKBENCH_OUTPUT_NODE:
+            if out_id.startswith(prefix):
+                nid = cand
+                break
+    else:
+        nid = STATION_DEFAULT_NODE.get(station, '')
+    if nid and nid in nodes:
+        report.append("FALLBACK: {} ({} at {}) had no 'Unlocked By' -> {}".format(
+            rid, out_id, station or 'no station', nid))
+        _FALLBACK_RIDS.add(rid)
+        return nid
+    report.append("UNGATED: {} ({} at {}) has no research node".format(rid, out_id, station or 'no station'))
+    return ''
+
+
+def _map_unlocked_by(rid, ub, out_name, nodes, rs_by_name, tn_listed, report,
+                     out_id='', station=''):
     ub = (ub or '').strip()
     if _is_none(ub) or ub.lower() == 't0 primitive':
         tn = tn_listed.get(rid)
         if tn:
             report.append("{}: no 'Unlocked By' but listed under {} -> {}".format(rid, tn, tn))
             return tn
-        return ''
-    if ub.lower().startswith('tailoring'):
-        report.append("{}: '{}' has no research node -- recipe left unlocked".format(rid, ub))
-        return ''
+        if ub.lower() == 't0 primitive' and PRIMITIVE_NODE in nodes:
+            return PRIMITIVE_NODE
+        return _fallback_node(rid, out_id, station, nodes, report)
     parts = _split(ub, r',')
     for p in parts:
         nid, note = _map_one_unlock(p, out_name, nodes, rs_by_name)
@@ -528,7 +635,7 @@ def _map_unlocked_by(rid, ub, out_name, nodes, rs_by_name, tn_listed, report):
                 report.append("{}: '{}' needs several nodes; gated on {} only".format(rid, ub, nid))
             return nid
     report.append("UNRESOLVED: {} 'Unlocked By' '{}'".format(rid, ub))
-    return ''
+    return _fallback_node(rid, out_id, station, nodes, report)
 
 
 def _build_recipes(data_dir, resolve, id_to_name, nodes, rs_by_name, report):
@@ -573,7 +680,8 @@ def _build_recipes(data_dir, resolve, id_to_name, nodes, rs_by_name, report):
                 report.append("UNRESOLVED: {} station '{}'".format(rid, st_raw))
 
         node = _map_unlocked_by(rid, row.get('Unlocked By'), out_nm.lower(),
-                                nodes, rs_by_name, tn_listed, report)
+                                nodes, rs_by_name, tn_listed, report,
+                                out_id=out_id, station=station)
         if node:
             nodes[node]['recipes'].append(rid)
 
@@ -647,6 +755,7 @@ def validate_research_graph(nodes, recipes, found, known, names, report,
                 continue
             if (all(p in unlocked for p in n['prereqs'])
                     and all(r in have for r in n['refs'])
+                    and all(d in have for d in n.get('discover', []))
                     and all(i in have for i, _q in n['supply'])):
                 unlocked.add(nid)
                 stations.update(n['stations'])
@@ -667,6 +776,7 @@ def validate_research_graph(nodes, recipes, found, known, names, report,
             continue
         why = (["prereq " + p for p in n['prereqs'] if p not in unlocked] +
                ["ref " + x for x in n['refs'] if x not in have] +
+               ["discover " + d for d in n.get('discover', []) if d not in have] +
                ["supply " + i for i, _q in n['supply'] if i not in have])
         bad_nodes.append("UNREACHABLE node {}: {}".format(nid, ", ".join(why)))
     for r in recipes:
@@ -687,7 +797,8 @@ def validate_research_graph(nodes, recipes, found, known, names, report,
 def _write_research_graph_csv(nodes, out_path):
     header = ['---', 'DisplayName', 'Description', 'Tier', 'Family',
               'Prerequisites', 'RequiredReferenceIds', 'SupplyCost',
-              'ResearchPoints', 'UnlockedRecipeIds', 'UnlockedStationIds']
+              'ResearchPoints', 'UnlockedRecipeIds', 'UnlockedStationIds',
+              'RequiredDiscoveries']
     with io.open(out_path, 'w', newline='', encoding='utf-8') as f:
         w = csv.writer(f)
         w.writerow(header)
@@ -700,6 +811,7 @@ def _write_research_graph_csv(nodes, out_path):
                 n['points'],
                 _fname_array(n['recipes']),
                 _fname_array(n['stations']),
+                _fname_array(n.get('discover', [])),
             ])
 
 
@@ -749,8 +861,11 @@ def _build_crafting_tables(data_dir, out_dir):
     names, id_to_name, known, found = _load_item_names(data_dir)
     resolve = _make_resolver(names)
     nodes, rs_by_name = _build_research_graph(data_dir, resolve, known, report)
+    _FALLBACK_RIDS.clear()
     recipes = _build_recipes(data_dir, resolve, id_to_name, nodes, rs_by_name, report)
     world = _scan_world_sources(SOURCE_DISK, report)
+    _break_fallback_cycles(nodes, recipes, found if world is None else world,
+                           known, names, world is not None, report)
     counts = validate_research_graph(nodes, recipes,
                                      found if world is None else world,
                                      known, names, report,
@@ -769,7 +884,7 @@ def _build_crafting_tables(data_dir, out_dir):
     print("[dt-import] research graph: {} nodes; recipes: {}; report lines: {}".format(
         len(nodes), len(recipes), len(report)))
     print("[dt-import] unreachable from a fresh start: {} nodes, {} recipes".format(*counts))
-    loud = [l for l in report if l.startswith(("UNRESOLVED", "UNREACHABLE", "OVERFLOW", "VALIDATOR", "PHANTOM"))]
+    loud = [l for l in report if l.startswith(("UNRESOLVED", "UNREACHABLE", "OVERFLOW", "VALIDATOR", "PHANTOM", "UNGATED"))]
     for line in loud[:15]:
         print("[dt-import]   " + line)
     if len(loud) > 15:

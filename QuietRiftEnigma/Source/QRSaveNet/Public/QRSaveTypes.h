@@ -298,6 +298,14 @@ struct QRSAVENET_API FQRNPCSaveData
 	// every colonist forget their job on reload — the job AI keyed off a
 	// role that reset to Unassigned.
 	UPROPERTY() uint8   ColonistRole       = 0;
+
+	// SaveVersion 10: villager recruitment. A survivor met but not yet
+	// recruited keeps their trust, need and whether it was met. Older
+	// saves default to recruited (every colonist was a member then).
+	UPROPERTY() bool    bRecruited         = true;
+	UPROPERTY() float   Rapport            = 20.0f;
+	UPROPERTY() uint8   SurvivorNeed       = 0;   // EQRSurvivorNeed; 0 = re-pick from the name
+	UPROPERTY() bool    bNeedMet           = false;
 };
 
 // Top-level save game structure

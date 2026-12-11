@@ -83,6 +83,18 @@ void UQRSaveGameSystem::MigrateToCurrentVersion(FQRGameSaveData& Data)
 		Data.bCreativeMode = true;
 		Data.SaveVersion = 9;
 	}
+	if (Data.SaveVersion < 10)
+	{
+		// v9 → v10 (villager talk + recruit): bRecruited / Rapport /
+		// SurvivorNeed / bNeedMet on FQRNPCSaveData. Struct defaults make
+		// every older colonist a recruited member with its need re-picked
+		// from its name -- exactly what they were before.
+		for (FQRNPCSaveData& N : Data.NPCActors)
+		{
+			N.bRecruited = true;
+		}
+		Data.SaveVersion = 10;
+	}
 }
 
 UQRSaveGame* UQRSaveGameSystem::MakeSaveObject(const FQRGameSaveData& DataToSave, const FString& SlotName) const

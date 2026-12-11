@@ -12,6 +12,10 @@
 #include "QRSurvivalComponent.h"
 #include "QRRaidPartyAI.h"
 #include "QRColonyStateComponent.h"
+#include "QRCharacter.h"
+#include "QRItemInstance.h"
+#include "QRGameMode.h"
+#include "Net/UnrealNetwork.h"
 #include "GameFramework/GameStateBase.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -35,28 +39,322 @@ void AQRNPCColonist::BeginPlay()
 	// Hauler colonists get the logistics FSM. The component existed but
 	// was never attached to ANY actor, so depot→station hauling never
 	// ran in any session.
-	EnsureHaulerKit();
+	// (Unrecruited survivors have no job, so no pack either.)
+	if (bRecruited) EnsureHaulerKit();
 
 	// HomePosition stays at the spawn location (Brain::BeginPlay already
 	// wrote it). Work post snaps to the nearest role fit so the daytime
 	// loop is meaningful out of the box.
 	RefreshWorkPost();
 
-	// Colony registry: the colony report, morale aggregate and the
-	// per-colonist morale the raid reaction reads (S4-G3 / P6).
-	if (HasAuthority())
+	// What a stranger is short of, stable per name so a reload asks for
+	// the same thing.
+	if (Need == EQRSurvivorNeed::Unset)
 	{
+		const uint32 H = GetTypeHash(DisplayName.ToString());
+		static const EQRSurvivorNeed Needs[] = {
+			EQRSurvivorNeed::Food, EQRSurvivorNeed::Water, EQRSurvivorNeed::Medicine,
+			EQRSurvivorNeed::Tool, EQRSurvivorNeed::Food,  EQRSurvivorNeed::Weapon,
+		};
+		Need = Needs[H % static_cast<uint32>(UE_ARRAY_COUNT(Needs))];
+	}
+
+	// Colony registry: the colony report, morale aggregate and the
+	// per-colonist morale the raid reaction reads (S4-G3 / P6). Only
+	// colony members have a record.
+	if (HasAuthority() && bRecruited)
+	{
+		RegisterInColony();
+	}
+}
+
+
+void AQRNPCColonist::RegisterInColony()
+{
+	if (bInColonyRegistry) return;
+	if (UQRColonyStateComponent* CS = FindColonyState())
+	{
+		FQRSurvivorRecord R;
+		R.SurvivorId  = GetFName();
+		R.DisplayName = DisplayName;
+		R.CurrentRole = ColonistRole;
+		R.Morale      = CS->ColonyMorale;
+		CS->RegisterSurvivor(R);
+		bInColonyRegistry = true;
+	}
+}
+
+
+void AQRNPCColonist::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+	DOREPLIFETIME(AQRNPCColonist, ColonistRole);
+	DOREPLIFETIME(AQRNPCColonist, bRecruited);
+	DOREPLIFETIME(AQRNPCColonist, Rapport);
+	DOREPLIFETIME(AQRNPCColonist, Need);
+	DOREPLIFETIME(AQRNPCColonist, bNeedMet);
+}
+
+
+bool AQRNPCColonist::IsColonistDead() const
+{
+	return Survival && Survival->bIsDead;
+}
+
+
+void AQRNPCColonist::SetRecruited(bool bInRecruited)
+{
+	bRecruited = bInRecruited;
+	if (!HasAuthority()) return;
+
+	if (bRecruited)
+	{
+		if (ColonistRole == EQRNPCRole::Unassigned) ColonistRole = EQRNPCRole::Gatherer;
+		RegisterInColony();
+		EnsureHaulerKit();
+		RefreshWorkPost();
+	}
+	else if (bInColonyRegistry)
+	{
+		bInColonyRegistry = false;
 		if (UQRColonyStateComponent* CS = FindColonyState())
 		{
-			FQRSurvivorRecord R;
-			R.SurvivorId  = GetFName();
-			R.DisplayName = DisplayName;
-			R.CurrentRole = ColonistRole;
-			R.Morale      = CS->ColonyMorale;
-			CS->RegisterSurvivor(R);
-			bInColonyRegistry = true;
+			CS->UnregisterSurvivor(GetFName());
 		}
 	}
+}
+
+
+int32 AQRNPCColonist::CurrentGameDay() const
+{
+	const UWorld* W = GetWorld();
+	const AQRGameMode* GM = W ? W->GetAuthGameMode<AQRGameMode>() : nullptr;
+	return GM ? GM->DayNumber : 0;
+}
+
+
+FText AQRNPCColonist::GetNeedLabel() const
+{
+	switch (Need)
+	{
+	case EQRSurvivorNeed::Food:     return NSLOCTEXT("QR", "NeedFood",   "something to eat");
+	case EQRSurvivorNeed::Water:    return NSLOCTEXT("QR", "NeedWater",  "clean water (a canteen with 250 mL safe)");
+	case EQRSurvivorNeed::Medicine: return NSLOCTEXT("QR", "NeedMed",    "medicine for a wound");
+	case EQRSurvivorNeed::Tool:     return NSLOCTEXT("QR", "NeedTool",   "a tool to work with");
+	case EQRSurvivorNeed::Weapon:   return NSLOCTEXT("QR", "NeedWeapon", "a weapon to defend themself");
+	default:                        return FText::GetEmpty();
+	}
+}
+
+
+FText AQRNPCColonist::GetRoleLabel() const
+{
+	if (const UEnum* E = StaticEnum<EQRNPCRole>())
+	{
+		return E->GetDisplayNameTextByValue(static_cast<int64>(ColonistRole));
+	}
+	return FText::GetEmpty();
+}
+
+
+FText AQRNPCColonist::TakeFromPlayer(AQRCharacter* Player,
+	TFunctionRef<bool(const UQRItemInstance*)> Pred)
+{
+	UQRInventoryComponent* Inv = Player ? Player->Inventory.Get() : nullptr;
+	if (!Inv) return FText::GetEmpty();
+
+	TArray<UQRItemInstance*> Pool;
+	for (UQRItemInstance* It : Inv->Items) Pool.Add(It);
+	if (Inv->HandSlot) Pool.Add(Inv->HandSlot);
+	for (UQRItemInstance* It : Pool)
+	{
+		if (!It || !It->IsValid() || !Pred(It)) continue;
+		const FText Name = It->Definition->DisplayName.IsEmpty()
+			? FText::FromName(It->Definition->ItemId) : It->Definition->DisplayName;
+		if (Inv->ConsumeInstance(It, 1)) return Name;
+	}
+	return FText::GetEmpty();
+}
+
+
+bool AQRNPCColonist::TakeWaterFromPlayer(AQRCharacter* Player)
+{
+	UQRInventoryComponent* Inv = Player ? Player->Inventory.Get() : nullptr;
+	if (!Inv) return false;
+	static constexpr int32 SipML = 250;
+
+	TArray<UQRItemInstance*> Pool;
+	for (UQRItemInstance* It : Inv->Items) Pool.Add(It);
+	if (Inv->HandSlot) Pool.Add(Inv->HandSlot);
+	for (UQRItemInstance* It : Pool)
+	{
+		if (It && It->IsValid() && It->bLiquidSafe && It->LiquidML >= SipML)
+		{
+			It->LiquidML -= SipML;
+			if (It->LiquidML <= 0) It->bLiquidSafe = false;
+			Inv->OnInventoryChanged.Broadcast();
+			return true;
+		}
+	}
+	return false;
+}
+
+
+FText AQRNPCColonist::HandleTalk(AQRCharacter* Player, EQRColonistTalkCmd Cmd)
+{
+	if (!HasAuthority() || !Player || IsColonistDead()) return FText::GetEmpty();
+
+	const FText Me = DisplayName;
+	const int32 Day = CurrentGameDay();
+	auto Say = [](const TCHAR* Fmt, const FText& A = FText::GetEmpty(), const FText& B = FText::GetEmpty())
+	{
+		return FText::Format(FText::FromString(Fmt), A, B);
+	};
+	auto Bump = [this](float Delta) { Rapport = FMath::Clamp(Rapport + Delta, 0.0f, 100.0f); };
+
+	switch (Cmd)
+	{
+	case EQRColonistTalkCmd::Chat:
+	{
+		if (bRecruited)
+		{
+			return Say(TEXT("I'm {0}. {1} for the colony. We'll get through this."), Me, GetRoleLabel());
+		}
+		const bool bFirstToday = LastChatDay != Day;
+		LastChatDay = Day;
+		if (bFirstToday) Bump(5.0f);
+		if (bNeedMet)
+		{
+			return Say(TEXT("{0}. You helped me when you didn't have to. I haven't forgotten."), Me);
+		}
+		return Say(TEXT("{0}. I came down with the wreck like everyone else. Truth is, I need {1}."),
+			Me, GetNeedLabel());
+	}
+	case EQRColonistTalkCmd::GiveFood:
+	{
+		if (GiftDay != Day) { GiftDay = Day; GiftsToday = 0; }
+		if (GiftsToday >= 2)
+		{
+			return Say(TEXT("Keep it. You'll need it more than I do today."));
+		}
+		const FText Given = TakeFromPlayer(Player, [](const UQRItemInstance* I)
+			{ return I->Definition->Category == EQRItemCategory::Food; });
+		if (Given.IsEmpty())
+		{
+			return Say(TEXT("(You have nothing to eat to give.)"));
+		}
+		++GiftsToday;
+		const bool bWasNeed = !bNeedMet && Need == EQRSurvivorNeed::Food;
+		Bump(bWasNeed ? 30.0f : 10.0f);
+		if (bWasNeed) bNeedMet = true;
+		return Say(bWasNeed ? TEXT("{0}... I haven't eaten in days. Thank you.") : TEXT("{0}. Thanks."), Given);
+	}
+	case EQRColonistTalkCmd::GiveNeed:
+	{
+		if (bNeedMet) return Say(TEXT("You already helped me. I'm all right."));
+		FText Given;
+		switch (Need)
+		{
+		case EQRSurvivorNeed::Water:
+			if (TakeWaterFromPlayer(Player)) Given = NSLOCTEXT("QR", "GiftWater", "Water");
+			break;
+		case EQRSurvivorNeed::Food:
+			Given = TakeFromPlayer(Player, [](const UQRItemInstance* I)
+				{ return I->Definition->Category == EQRItemCategory::Food; });
+			break;
+		case EQRSurvivorNeed::Medicine:
+			Given = TakeFromPlayer(Player, [](const UQRItemInstance* I)
+				{ return I->Definition->Category == EQRItemCategory::Medicine; });
+			break;
+		case EQRSurvivorNeed::Tool:
+			Given = TakeFromPlayer(Player, [](const UQRItemInstance* I)
+				{ return I->Definition->Category == EQRItemCategory::Tool; });
+			break;
+		case EQRSurvivorNeed::Weapon:
+			Given = TakeFromPlayer(Player, [](const UQRItemInstance* I)
+				{ return I->Definition->Category == EQRItemCategory::Weapon; });
+			break;
+		default: break;
+		}
+		if (Given.IsEmpty())
+		{
+			return Say(TEXT("(You don't have {0} to give.)"), GetNeedLabel());
+		}
+		bNeedMet = true;
+		Bump(30.0f);
+		return Say(TEXT("{0}. You don't know what this means. If you've got a camp... I'd work for it."), Given);
+	}
+	case EQRColonistTalkCmd::Join:
+	{
+		if (bRecruited) return Say(TEXT("I'm already with you."));
+		if (Rapport < RecruitRapportNeeded)
+		{
+			return bNeedMet
+				? Say(TEXT("Give me a little more time. I want to know who I'm throwing in with."))
+				: Say(TEXT("I don't know you yet. Help me out first -- I need {0}."), GetNeedLabel());
+		}
+		SetRecruited(true);
+		Bump(10.0f);
+		// They walk back with the player (GDD MQ_002: escort survivors home).
+		if (Brain) Brain->OrderFollow(Player);
+		return Say(TEXT("All right. I'm with you. I'll work as a {0} -- lead the way."), GetRoleLabel());
+	}
+	case EQRColonistTalkCmd::Follow:
+		if (!bRecruited && Rapport < RecruitRapportNeeded * 0.6f)
+		{
+			return Say(TEXT("Follow you where? I don't know you."));
+		}
+		if (Brain) Brain->OrderFollow(Player);
+		return Say(TEXT("Right behind you."));
+	case EQRColonistTalkCmd::Wait:
+		if (Brain) Brain->OrderHold(GetActorLocation());
+		return Say(TEXT("I'll wait here."));
+	case EQRColonistTalkCmd::Resume:
+		if (Brain) Brain->ClearOrders();
+		if (bRecruited)
+		{
+			// Home is wherever they were sent off from: a survivor escorted
+			// to camp settles there.
+			if (Brain) Brain->HomePosition = GetActorLocation();
+			RefreshWorkPost();
+		}
+		return Say(bRecruited ? TEXT("Back to work, then.") : TEXT("I'll be around."));
+	case EQRColonistTalkCmd::NextRole:
+	{
+		if (!bRecruited) return FText::GetEmpty();
+		static const EQRNPCRole Cycle[] = {
+			EQRNPCRole::Gatherer, EQRNPCRole::Farmer, EQRNPCRole::Hauler,
+			EQRNPCRole::Builder,  EQRNPCRole::Cook,   EQRNPCRole::Guard,
+			EQRNPCRole::Medic,    EQRNPCRole::Researcher, EQRNPCRole::Scout,
+		};
+		const int32 NumRoles = static_cast<int32>(UE_ARRAY_COUNT(Cycle));
+		int32 Next = 0;
+		for (int32 i = 0; i < NumRoles; ++i)
+		{
+			if (Cycle[i] == ColonistRole) { Next = (i + 1) % NumRoles; break; }
+		}
+		ColonistRole = Cycle[Next];
+		// The registry record carries the role; re-register it.
+		if (bInColonyRegistry)
+		{
+			if (UQRColonyStateComponent* CS = FindColonyState())
+			{
+				const float Morale = CS->GetSurvivorMorale(GetFName());
+				CS->UnregisterSurvivor(GetFName());
+				FQRSurvivorRecord R;
+				R.SurvivorId  = GetFName();
+				R.DisplayName = DisplayName;
+				R.CurrentRole = ColonistRole;
+				R.Morale      = Morale;
+				CS->RegisterSurvivor(R);
+			}
+		}
+		EnsureHaulerKit();
+		RefreshWorkPost();
+		return Say(TEXT("{0}? I can do that."), GetRoleLabel());
+	}
+	}
+	return FText::GetEmpty();
 }
 
 
@@ -132,11 +430,12 @@ void AQRNPCColonist::Tick(float DeltaTime)
 
 	// A role switched to Hauler after BeginPlay (designer, cheat) still
 	// gets its pack + FSM.
-	if (ColonistRole == EQRNPCRole::Hauler && !FindComponentByClass<UQRHaulerComponent>())
+	if (bRecruited && ColonistRole == EQRNPCRole::Hauler && !FindComponentByClass<UQRHaulerComponent>())
 	{
 		EnsureHaulerKit();
 	}
 
+	if (!bRecruited) return;   // strangers have no colony job
 	if (Brain->State != EQRNPCBrainState::Work) return;
 
 	const bool bAtPost =

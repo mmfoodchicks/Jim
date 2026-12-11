@@ -30,6 +30,12 @@ AQRNPCActor::AQRNPCActor()
 	CapsuleComp->InitCapsuleSize(40.0f, 90.0f);
 	CapsuleComp->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
 	CapsuleComp->SetCollisionProfileName(TEXT("Pawn"));
+	// The stock Pawn profile IGNORES the Visibility trace, and the F-key
+	// interact trace is Visibility + QRInteract -- so no villager could
+	// ever be focused, talked to or recruited. Answer QRInteract
+	// (ECC_GameTraceChannel1, AQRHarvestableBase::InteractTraceChannel)
+	// only, so Visibility line-of-sight checks are unchanged.
+	CapsuleComp->SetCollisionResponseToChannel(ECC_GameTraceChannel1, ECR_Block);
 
 	MeshComp = CreateDefaultSubobject<USkeletalMeshComponent>(TEXT("Mesh"));
 	MeshComp->SetupAttachment(CapsuleComp);

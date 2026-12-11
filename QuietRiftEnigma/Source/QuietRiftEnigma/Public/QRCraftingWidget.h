@@ -17,12 +17,20 @@ class AQRCraftingBench;
 struct FQRCraftRowRefs
 {
 	FName                     RecipeId;
+	TWeakObjectPtr<UTextBlock> Name;
 	TWeakObjectPtr<UTextBlock> Detail;
 	TWeakObjectPtr<UButton>    Queue;
 };
 
 /**
- * Crafting bench overlay. Pure C++ UMG.
+ * Crafting overlay for a bench OR the player's hands (B). Pure C++ UMG.
+ *
+ * 2026-12-11 rework: only recipes this station knows (researched) are
+ * listed, grouped by what they make (Tools, Weapons, Materials, ...),
+ * each with have/need per input. Unknown recipes are not listed; a
+ * "Next to learn" footer names up to four research nodes that are in
+ * reach and what they need (handle an item, bring a reference part,
+ * research at the Research Bench). Creative mode lists everything.
  *
  *  ┌──────────────────────────────┐
  *  │  Workbench                   │
@@ -53,6 +61,11 @@ public:
 
 	UFUNCTION(BlueprintCallable, Category = "QR|UI")
 	void Bind(AQRCraftingBench* InBench);
+
+	// Any crafting component (the player's HandCrafting). Its own
+	// Input/OutputInventory must already be set.
+	UFUNCTION(BlueprintCallable, Category = "QR|UI")
+	void BindComponent(UQRCraftingComponent* InCrafting, const FText& InTitle);
 
 protected:
 	virtual TSharedRef<SWidget> RebuildWidget() override;
@@ -92,9 +105,23 @@ private:
 	UPROPERTY()
 	TObjectPtr<UButton> BuildButton = nullptr;
 
+	UPROPERTY()
+	TObjectPtr<UTextBlock> FooterText = nullptr;
+
 	TArray<FQRCraftRowRefs> RowRefs;
 
 	float RefreshAccum = 0.0f;
+	float RelistAccum = 0.0f;
+
+	// Known-recipe count at the last list build; a research unlock while
+	// the window is open changes it and the list rebuilds.
+	int32 LastKnownCount = -1;
+
+	int32 CountKnownRecipes() const;
+	FString RecipeDisplayName(FName RecipeId) const;
+	FString BuildLearnHints(int32& OutUnknownCount) const;
+	void AddSectionHeader(const FString& Text);
+	void AddInfoLine(const FString& Text, const FLinearColor& Color);
 
 	void RebuildRecipeList();
 	void RefreshDynamic();

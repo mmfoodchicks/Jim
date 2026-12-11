@@ -25,11 +25,16 @@ void UQRResearchComponent::InitializeTechNodes(const TArray<UQRTechNode*>& AllNo
 {
 	NodeDefinitions.Empty();
 	TechNodeStates.Empty();
+	RecipeNodeIndex.Reset();
 
 	for (const UQRTechNode* Node : AllNodes)
 	{
 		if (!Node || Node->TechNodeId.IsNone()) continue;
 		NodeDefinitions.Add(Node->TechNodeId, Node);
+		for (const FName& RecipeId : Node->UnlockedRecipeIds)
+		{
+			if (!RecipeNodeIndex.Contains(RecipeId)) RecipeNodeIndex.Add(RecipeId, Node->TechNodeId);
+		}
 
 		FQRTechNodeRuntime Runtime;
 		Runtime.TechNodeId = Node->TechNodeId;
@@ -56,17 +61,18 @@ int32 UQRResearchComponent::BuildTechTreeFromTable(UDataTable* Graph)
 		Graph = LoadObject<UDataTable>(nullptr,
 			TEXT("/Game/QuietRift/Data/DT_ResearchGraph.DT_ResearchGraph"), nullptr, LOAD_NoWarn | LOAD_Quiet);
 	}
-	if (!Graph || !Graph->GetRowStruct()
-		|| !Graph->GetRowStruct()->IsChildOf(FQRResearchGraphRow::StaticStruct()))
+	const bool bHaveTable = Graph && Graph->GetRowStruct()
+		&& Graph->GetRowStruct()->IsChildOf(FQRResearchGraphRow::StaticStruct());
+	if (!bHaveTable)
 	{
 		UE_LOG(LogTemp, Warning, TEXT("[Research] No DT_ResearchGraph (or wrong row struct). Run "
-			"qr_import_datatables.py run(overwrite=True) in the editor; research stays empty."));
-		return 0;
+			"qr_import_datatables.py run(overwrite=True) in the editor; only the built-in "
+			"primitive Field Notes are researchable until then."));
 	}
 
 	OwnedNodes.Reset();
 	TArray<UQRTechNode*> Nodes;
-	for (const TPair<FName, uint8*>& Pair : Graph->GetRowMap())
+	if (bHaveTable) for (const TPair<FName, uint8*>& Pair : Graph->GetRowMap())
 	{
 		const FQRResearchGraphRow* Row = reinterpret_cast<const FQRResearchGraphRow*>(Pair.Value);
 		if (!Row) continue;
@@ -82,6 +88,7 @@ int32 UQRResearchComponent::BuildTechTreeFromTable(UDataTable* Graph)
 		N->ResearchPointsRequired = FMath::Max(0.0f, Row->ResearchPoints);
 		N->UnlockedRecipeIds      = Row->UnlockedRecipeIds;
 		N->UnlockedStationIds     = Row->UnlockedStationIds;
+		N->RequiredDiscoveries    = Row->RequiredDiscoveries;
 
 		// "ITEM:qty+ITEM:qty"
 		TArray<FString> Parts;
@@ -105,9 +112,101 @@ int32 UQRResearchComponent::BuildTechTreeFromTable(UDataTable* Graph)
 		OwnedNodes.Add(N);
 		Nodes.Add(N);
 	}
+	AppendBuiltinPrimitiveNodes(Nodes);
 	InitializeTechNodes(Nodes);
-	UE_LOG(LogTemp, Log, TEXT("[Research] Tech tree built from %s: %d nodes."), *Graph->GetName(), Nodes.Num());
+	UE_LOG(LogTemp, Log, TEXT("[Research] Tech tree built from %s: %d nodes."),
+		bHaveTable ? *Graph->GetName() : TEXT("built-ins only"), Nodes.Num());
 	return Nodes.Num();
+}
+
+void UQRResearchComponent::AppendBuiltinPrimitiveNodes(TArray<UQRTechNode*>& Nodes)
+{
+	// The primitive tier is learned by handling materials (Green Hell /
+	// Vintage Story style "Field Notes"): no bench, no points. A row with
+	// the same id in DT_ResearchGraph overrides the built-in.
+	struct FBuiltin
+	{
+		const TCHAR* Id; const TCHAR* Name; const TCHAR* Desc;
+		TArray<const TCHAR*> Prereqs;
+		TArray<const TCHAR*> Discover;
+		TArray<const TCHAR*> Recipes;
+		TArray<const TCHAR*> Stations;
+	};
+	static const FBuiltin Builtins[] = {
+		{ TEXT("TN_PRIM_CORDAGE"), TEXT("Cordage"),
+		  TEXT("Twisted plant fiber holds a knot. Fiber into binding rope; a lashed club."),
+		  {}, { TEXT("MAT_FIBER_BUNDLE") },
+		  { TEXT("RC_HAND_BINDING_ROPE"), TEXT("RC_HAND_WOOD_CLUB") }, {} },
+		{ TEXT("TN_PRIM_KNAPPING"), TEXT("Knapping"),
+		  TEXT("Strike sparkstone with a hammerstone and it flakes to a razor edge."),
+		  {}, { TEXT("MAT_STONE_CHUNK"), TEXT("MAT_SPARKSTONE_SHARD") },
+		  { TEXT("RC_HAND_STONE_FLAKE") }, {} },
+		{ TEXT("TN_PRIM_HAFTING"), TEXT("Hafting"),
+		  TEXT("A stone head lashed to a stick: the axe, the pick and the spear."),
+		  { TEXT("TN_PRIM_CORDAGE"), TEXT("TN_PRIM_KNAPPING") }, { TEXT("MAT_BRANCH") },
+		  { TEXT("RC_HAND_STONE_AXE"), TEXT("RC_HAND_STONE_PICK"), TEXT("RC_HAND_STONE_SPEAR") }, {} },
+		{ TEXT("TN_PRIM_FIRE"), TEXT("Firecraft"),
+		  TEXT("Sparkstone, dry fiber and sticks make fire. Build a Cookfire to cook, boil water and keep the night back."),
+		  {}, { TEXT("MAT_SPARKSTONE_SHARD"), TEXT("MAT_BRANCH"), TEXT("MAT_FIBER_BUNDLE") },
+		  {}, { TEXT("Station.Cookfire") } },
+	};
+
+	TSet<FName> Have;
+	for (const UQRTechNode* N : Nodes) if (N) Have.Add(N->TechNodeId);
+	for (const FBuiltin& B : Builtins)
+	{
+		const FName Id(B.Id);
+		if (Have.Contains(Id)) continue;
+		UQRTechNode* N = NewObject<UQRTechNode>(this, NAME_None, RF_Transient);
+		N->TechNodeId             = Id;
+		N->DisplayName            = FText::FromString(B.Name);
+		N->Description            = FText::FromString(B.Desc);
+		N->Tier                   = EQRTechTier::T0_Primitive;
+		N->Family                 = EQRResearchFamily::Materials;
+		N->ResearchPointsRequired = 0.0f;
+		for (const TCHAR* P : B.Prereqs)  N->Prerequisites.Add(FName(P));
+		for (const TCHAR* D : B.Discover) N->RequiredDiscoveries.Add(FName(D));
+		for (const TCHAR* R : B.Recipes)  N->UnlockedRecipeIds.Add(FName(R));
+		for (const TCHAR* S : B.Stations) N->UnlockedStationIds.Add(FName(S));
+		OwnedNodes.Add(N);
+		Nodes.Add(N);
+	}
+}
+
+bool UQRResearchComponent::AreDiscoveriesMet(const UQRTechNode* Node) const
+{
+	if (!Node) return false;
+	for (const FName& Id : Node->RequiredDiscoveries)
+	{
+		if (GetCodexState(Id) < EQRCodexDiscoveryState::Observed) return false;
+	}
+	return true;
+}
+
+TArray<FName> UQRResearchComponent::GetMissingDiscoveries(FName NodeId) const
+{
+	TArray<FName> Out;
+	if (const UQRTechNode* Node = GetNodeDefinition(NodeId))
+	{
+		for (const FName& Id : Node->RequiredDiscoveries)
+		{
+			if (GetCodexState(Id) < EQRCodexDiscoveryState::Observed) Out.Add(Id);
+		}
+	}
+	return Out;
+}
+
+FName UQRResearchComponent::FindRecipeNode(FName RecipeId) const
+{
+	const FName* Found = RecipeNodeIndex.Find(RecipeId);
+	return Found ? *Found : NAME_None;
+}
+
+void UQRResearchComponent::NotifyItemDiscovered(FName ItemId)
+{
+	if (ItemId.IsNone()) return;
+	if (GetCodexState(ItemId) >= EQRCodexDiscoveryState::Observed) return;
+	AdvanceCodexState(ItemId, EQRCodexDiscoveryState::Observed);
 }
 
 void UQRResearchComponent::RestoreNodeStates(const TArray<FQRTechNodeRuntime>& Saved)
@@ -290,6 +389,9 @@ void UQRResearchComponent::TryUnlockNode(FQRTechNodeRuntime& Runtime)
 	// Supply cost must be paid before the project counts.
 	if (Node->SupplyCost.Num() > 0 && !Runtime.bSupplyPaid) return;
 
+	// Field Notes: every required item must have been handled.
+	if (!AreDiscoveriesMet(Node)) return;
+
 	// Check research progress
 	if (Node->ResearchPointsRequired > 0.0f && Runtime.AccumulatedResearchPoints < Node->ResearchPointsRequired)
 		return;
@@ -407,8 +509,15 @@ float UQRResearchComponent::GetMicroResearchMultiplier(FName MicroResearchId) co
 void UQRResearchComponent::AdvanceCodexState(FName Id, EQRCodexDiscoveryState NewState)
 {
 	EQRCodexDiscoveryState* Existing = CodexStates.Find(Id);
+	const bool bCrossedObserved = (!Existing || *Existing < EQRCodexDiscoveryState::Observed)
+		&& NewState >= EQRCodexDiscoveryState::Observed;
 	if (!Existing || *Existing < NewState)
 		CodexStates.Add(Id, NewState);
+	// A first sighting can complete a Field Notes node.
+	if (bCrossedObserved && TechNodeStates.Num() > 0)
+	{
+		RefreshNodeStates();
+	}
 }
 
 EQRCodexDiscoveryState UQRResearchComponent::GetCodexState(FName Id) const

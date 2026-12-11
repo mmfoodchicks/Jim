@@ -180,6 +180,32 @@ public:
 	// skip an unreachable waypoint instead of stalling on it forever.
 	int32 GetBlockedLegCount() const { return BlockedLegCount; }
 
+	// ── Player orders (colonist talk menu) ────────────────────────
+	// Follow: keep within FollowDistanceCm of Leader, running to catch
+	// up, ignoring the work/sleep schedule. Hold: stand at a point.
+	// Both still yield to the civilian-reaction FSM -- a raid trumps an
+	// order. A leader that dies or despawns drops the order by itself.
+	UFUNCTION(BlueprintCallable, Category = "QR|NPC|Brain|Orders")
+	void OrderFollow(AActor* Leader);
+
+	UFUNCTION(BlueprintCallable, Category = "QR|NPC|Brain|Orders")
+	void OrderHold(const FVector& Where);
+
+	// Back to the daily schedule.
+	UFUNCTION(BlueprintCallable, Category = "QR|NPC|Brain|Orders")
+	void ClearOrders();
+
+	UFUNCTION(BlueprintPure, Category = "QR|NPC|Brain|Orders")
+	bool IsFollowing() const { return FollowLeader.IsValid(); }
+
+	UFUNCTION(BlueprintPure, Category = "QR|NPC|Brain|Orders")
+	bool IsHolding() const { return bHoldOrder; }
+
+	// How close a follower keeps to its leader.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "QR|NPC|Brain|Orders",
+		meta = (ClampMin = "150", ClampMax = "2000"))
+	float FollowDistanceCm = 350.0f;
+
 protected:
 	virtual void BeginPlay() override;
 
@@ -247,4 +273,12 @@ private:
 
 	float ThinkAccumulator = 0.0f;
 	float StateTimer = 0.0f;
+
+	// Player orders (see OrderFollow / OrderHold).
+	TWeakObjectPtr<AActor> FollowLeader;
+	bool    bHoldOrder = false;
+	FVector HoldPoint  = FVector::ZeroVector;
+
+	// Think() helper: true when an order set this think's target.
+	bool ThinkOrders();
 };

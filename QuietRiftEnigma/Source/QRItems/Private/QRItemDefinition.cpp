@@ -1,4 +1,5 @@
 #include "QRItemDefinition.h"
+#include "QRItemCatalog.h"
 #include "Engine/AssetManager.h"
 #include "AssetRegistry/AssetRegistryModule.h"
 #include "AssetRegistry/IAssetRegistry.h"
@@ -34,9 +35,23 @@ namespace QRItemLookup
 	}
 }
 
+// The seeded-asset lookup (asset manager, registry index, legacy root).
+static UQRItemDefinition* QRFindSeededItem(FName ItemId);
+
 UQRItemDefinition* UQRItemDefinition::FindById(FName ItemId)
 {
 	if (ItemId.IsNone()) return nullptr;
+	if (UQRItemDefinition* Seeded = QRFindSeededItem(ItemId))
+	{
+		return Seeded;
+	}
+	// No asset (seeders not re-run since the item was added): a transient
+	// stand-in from the runtime catalog, so the item still exists in play.
+	return FQRItemCatalog::Synthesize(ItemId);
+}
+
+static UQRItemDefinition* QRFindSeededItem(FName ItemId)
+{
 
 	// 1. Asset Manager: already-loaded primary asset, then its known path.
 	UAssetManager* AM = UAssetManager::GetIfInitialized();

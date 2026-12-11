@@ -48,6 +48,10 @@ namespace
 	constexpr int32 QRStarterSlotBase  = 1000;
 	constexpr int32 QRStarterWaterSlot = QRStarterSlotBase + 9;
 	constexpr int32 QRPOISlotBase      = 2000;
+	// Forage litter (sticks / loose stones): 100000 + n, starter litter
+	// 1020 + n -- both clear of every range above.
+	constexpr int32 QRForageSlotBase        = 100000;
+	constexpr int32 QRStarterForageSlotBase = QRStarterSlotBase + 20;
 
 	// W1: chance a tile of this biome holds a pool, and whether it is brine.
 	struct FQRWaterChance { const TCHAR* Biome; float Chance; bool bBrine; };
@@ -338,6 +342,35 @@ void AQRResourceStreamer::BuildTileSlots(const FIntPoint& Tile, TArray<FQRResour
 		Out.Add(S);
 	}
 
+	// Forage litter: fallen sticks under trees, loose stones everywhere.
+	// Own stream (adding it shifted no other slot). Treeless biomes get
+	// mostly stones.
+	{
+		FRandomStream FRng(static_cast<int32>(HashCombine(GetTypeHash(Tile),
+			static_cast<uint32>(WorldSeed) ^ 0xF0A6E5A1u)));
+		for (int32 n = 0; n < ForagePerTile; ++n)
+		{
+			const float Px   = FRng.FRand();
+			const float Py   = FRng.FRand();
+			const float Pick = FRng.FRand();
+			const int32 Var  = FRng.RandRange(0, 9999);
+			const float Yaw  = FRng.FRandRange(0.0f, 360.0f);
+			FQRResourceSlot S;
+			S.Slot    = QRForageSlotBase + n;
+			S.XY      = Origin + FVector2D(Px * T, Py * T);
+			S.Variant = Var;
+			S.Yaw     = Yaw;
+			const FQRResourceRoster* R = Rosters.Find(Sub->GetBiomeAt(FVector(S.XY.X, S.XY.Y, 0.0f)));
+			if (!R) continue;
+			const bool bWooded = R->Flora.ContainsByPredicate([](const UClass* C)
+			{
+				return C && C->GetName().Contains(TEXT("Tree"));
+			});
+			S.Kind = (Pick < (bWooded ? 0.55f : 0.15f)) ? EQRNodeKind::Sticks : EQRNodeKind::Pebbles;
+			Out.Add(S);
+		}
+	}
+
 	// Water pool: its own stream, so adding it shifted no other slot.
 	{
 		FRandomStream WRng(static_cast<int32>(HashCombine(GetTypeHash(Tile),
@@ -394,6 +427,22 @@ void AQRResourceStreamer::BuildTileSlots(const FIntPoint& Tile, TArray<FQRResour
 			S.Kind       = Starters[i].Kind;
 			S.Variant    = i * 7 + 3;
 			S.Yaw        = i * 41.0f;
+			Out.Add(S);
+		}
+
+		// Starter litter, 8-22 m out: the first sticks and stones are in
+		// sight of the spawn (knap, twist fiber, haft -- the stone axe in
+		// the first few minutes, Vintage Story / Green Hell style).
+		for (int32 i = 0; i < 8; ++i)
+		{
+			const float Ang = 0.9f + i * (2.0f * PI / 8.0f);
+			const float Rad = 800.0f + (i % 4) * 450.0f;
+			FQRResourceSlot S;
+			S.Slot    = QRStarterForageSlotBase + i;
+			S.XY      = StartXY + FVector2D(FMath::Cos(Ang), FMath::Sin(Ang)) * Rad;
+			S.Kind    = (i % 2 == 0) ? EQRNodeKind::Sticks : EQRNodeKind::Pebbles;
+			S.Variant = i * 13 + 5;
+			S.Yaw     = i * 67.0f;
 			Out.Add(S);
 		}
 

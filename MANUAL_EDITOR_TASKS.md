@@ -260,6 +260,22 @@ The Python seeder created the assets and row keys; you fill in fields.
       tools, refine, and `qr_append_water_recipes.py` (2026-12-10:
       canteen item row, `RC_EQP_CANTEEN`, Camp research lists it).
       Re-running them is a no-op; then re-run the importer above.
+- [ ] **Survival crafting data, one button (2026-12-11).** Runs the
+      primitive appender (`qr_append_primitive_survival.py`: Stick,
+      Stone Flake, Stone Pick, the `RC_HAND_*` hand recipes, the
+      `TN_PRIM_*` Field Notes nodes and the `RequiredDiscoveries`
+      column), then `qr_seed_items.run()`, then the importer above with
+      `overwrite=True`. It fixes the log's "DT_ResearchGraph missing"
+      and "no item def" lines, and makes every bench list only
+      researched recipes:
+      ```python
+      exec(open(r'D:\QuietRiftEnigma\Jim\QuietRiftEnigma\Tools\EditorScripts\qr_setup_survival.py').read())
+      run()
+      ```
+      `run(seed_items=False)` skips the item seeder. The primitive tier
+      also works before this runs (C++ fallbacks); the script makes the
+      imported tables match. In game: B = craft by hand, F on a
+      villager = talk / recruit.
 
 ### DT_NPC_Greetings (`/Game/QuietRift/Data/DT_NPC_Greetings`)
 - [ ] Open the table. 3 sample row keys.

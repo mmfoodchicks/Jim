@@ -157,8 +157,13 @@ Sources and credits: `ART_CREDITS.md`.
 | Water + canteen | `AQRWaterSource` (+ `_Brine`), `EQP_CANTEEN` (`UQRItemDefinition::LiquidCapacityML`, instance `LiquidML` / `bLiquidSafe`) | Streamer slots 900 / 1009 / POI clusters | F at a pool: `AQRCharacter::InteractWithWater` (fill / drink, before the harvest branch); use-held `DrinkFromCanteen`; boil at a fire bench (`WantsToBoilAt`, before the menu opens); pellets `UsePurifyPellets`. Survival starter canteen: `AQRGameMode::GrantPendingStarterKit` |
 | Death screen | `QRDeathScreenWidget` | Local PC | `AQRGameMode::HandlePlayerDied` |
 | Scope overlay | `QRScopeOverlayWidget` | Local PC | Bound to FPView; visible while scope ADS |
-| Crafting bench | `AQRCraftingBench` + `QRCraftingWidget` | Level / build piece (13 station ids) | F-interact opens the station's recipe list; a Research Bench opens `UQRResearchWidget` |
-| NPC dialogue | `AQRNPCActor` + `UQRDialogueComponent` + `QRDialogueWidget` | Level + PC | F-interact starts conversation |
+| Crafting bench | `AQRCraftingBench` + `QRCraftingWidget` | Level / build piece (13 station ids) | F-interact opens the station's **known** recipes (gate: `RequiredTechNodeId`, else `UQRResearchComponent::FindRecipeNode`); footer lists the next nodes to research; a Research Bench opens `UQRResearchWidget` |
+| Hand crafting | `AQRCharacter::HandCrafting` (`UQRCraftingComponent`, `Station.Hand`, pack in + out) + the same widget via `BindComponent` | AQRCharacter | B toggles it. Built-in `RC_HAND_*` recipes (`UQRCraftingComponent::GetBuiltinRecipes`) work before DT_Recipes is reimported; the table wins |
+| Field Notes research | `UQRTechNode::RequiredDiscoveries` + `UQRResearchComponent::NotifyItemDiscovered` / `AppendBuiltinPrimitiveNodes` | Research on GameState | Inventory `OnItemAdded` / `OnItemQuantityAdded` → `AQRCharacter::NoteItemDiscovered` → codex Observed → `RefreshNodeStates` auto-unlocks 0-point `TN_PRIM_*` nodes; the unlock toast says "Press B" |
+| Item fallbacks | `FQRItemCatalog` (`QRItems`) | `UQRItemDefinition::FindById` | Synthesizes a transient definition for a known id (built-in specs + `DT_Items_Master.csv` + `SM_<Id>` mesh) when no seeded asset exists, so primitive items work before `qr_seed_items` |
+| Ground forage | `AQRMineralNode` kinds `Sticks` / `Pebbles` | `AQRResourceStreamer` (14 per tile, forage stream 0xF0A6E5A1, slots 100000+) + 8 starter slots | Bare-hand pick-up: sticks (+fiber), stones (+sparkstone) |
+| NPC dialogue | `AQRNPCActor` + `UQRDialogueComponent` + `QRDialogueWidget` | Level + PC | F-interact starts a conversation -- only when the component has a table + start node (most NPCs carry an empty one) |
+| Villager talk + recruit | `AQRNPCColonist` (`bRecruited`, `Rapport`, `Need`, `HandleTalk`) + `UQRColonistTalkWidget` + brain orders (`OrderFollow` / `OrderHold` / `ClearOrders`) | AQRCharacter (`RequestColonistTalk` → `Server_ColonistTalk` → `Client_ColonistReply`) | F on a living colonist. The NPC capsule blocks QRInteract (`ECC_GameTraceChannel1`) so the trace can focus it. Unrecruited colonists: no registry record, no job, not fed. Saved v10 |
 | Build piece selector | `QRBuildPieceSelectorWidget` | Local PC | Auto on entering build mode |
 | Wildlife actors | `AQRWildlifeActor` (FSM) | Spawner | `UQRWorldGenSpawner.SpawnFauna` |
 | Wildlife death loot | `AQRWildlifeActor.Dead state` | inherited from AQRWorldItem | spawns FOD_RAW_MEAT + RAW_HIDE on death |
@@ -196,6 +201,7 @@ Sources and credits: `ART_CREDITS.md`.
 | C | Crouch | engine `ToggleCrouch` |
 | Q / E | Lean L/R | `AQRCharacter::LeanLeftPressed` etc |
 | F | Interact | `AQRCharacter::TryInteract` |
+| B | Craft by hand | `AQRCharacter::OnCraftPressed` |
 | G | Drop / build / wildlife place | `AQRCharacter::TryDropHeld` (category dispatch) |
 | LMB | Fire weapon | `UQRWeaponComponent::TryFireFromTrace` |
 | RMB | Use held / ADS | `AQRCharacter::TryUseHeld` |

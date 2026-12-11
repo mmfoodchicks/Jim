@@ -23,6 +23,10 @@ enum class EQRNodeKind : uint8
 	BrineCrust  UMETA(DisplayName = "Brine Crust"),
 	Vitrified   UMETA(DisplayName = "Vitrified Glass"),
 	Fiber       UMETA(DisplayName = "Fiber Grass"),
+	// Forage litter (2026-12-11): the primitive tier's raw stock. Small,
+	// walk-through, picked up by hand. Appended so saved values stay put.
+	Sticks      UMETA(DisplayName = "Fallen Sticks"),
+	Pebbles     UMETA(DisplayName = "Loose Stones"),
 };
 
 /**

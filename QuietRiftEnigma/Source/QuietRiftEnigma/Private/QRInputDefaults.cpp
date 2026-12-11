@@ -41,6 +41,7 @@ void UQRInputDefaults::Apply(AQRCharacter* Character)
 	if (Character->PauseAction)       Character->PauseAction->bTriggerWhenPaused = true;
 	if (!Character->InventoryAction)  Character->InventoryAction  = MakeAction(Character, "IA_Inventory_RT",  EInputActionValueType::Boolean);
 	if (!Character->CodexAction)      Character->CodexAction      = MakeAction(Character, "IA_Codex_RT",      EInputActionValueType::Boolean);
+	if (!Character->CraftAction)      Character->CraftAction      = MakeAction(Character, "IA_Craft_RT",      EInputActionValueType::Boolean);
 
 	if (Character->HotbarSlotActions.Num() < 9) Character->HotbarSlotActions.SetNum(9);
 	for (int32 i = 0; i < 9; ++i)
@@ -111,6 +112,7 @@ void UQRInputDefaults::Apply(AQRCharacter* Character)
 	IMC->MapKey(Character->PauseAction,            EKeys::Escape);
 	IMC->MapKey(Character->InventoryAction,        EKeys::I);
 	IMC->MapKey(Character->CodexAction,            EKeys::K);
+	IMC->MapKey(Character->CraftAction,            EKeys::B);
 
 	const FKey SlotKeys[9] = {
 		EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five,

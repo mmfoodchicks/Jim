@@ -725,6 +725,12 @@ void AQRGameMode::ApplyLoadedDataToPlayer(AQRCharacter* Player)
 			if (AQRNPCColonist* Col = Cast<AQRNPCColonist>(NPC))
 			{
 				Col->ColonistRole = static_cast<EQRNPCRole>(N.ColonistRole);
+				// v10: before BeginPlay, so a stranger never gets a registry
+				// record or a hauler kit.
+				Col->bRecruited = N.bRecruited;
+				Col->Rapport    = N.Rapport;
+				Col->Need       = static_cast<EQRSurvivorNeed>(N.SurvivorNeed);
+				Col->bNeedMet   = N.bNeedMet;
 			}
 			NPC->FinishSpawning(Xform);
 #if WITH_EDITOR
@@ -1347,6 +1353,10 @@ bool AQRGameMode::BuildSaveData(FQRGameSaveData& Data)
 				if (const AQRNPCColonist* Col = Cast<AQRNPCColonist>(NPC))
 				{
 					N.ColonistRole = static_cast<uint8>(Col->ColonistRole);
+					N.bRecruited   = Col->bRecruited;
+					N.Rapport      = Col->Rapport;
+					N.SurvivorNeed = static_cast<uint8>(Col->Need);
+					N.bNeedMet     = Col->bNeedMet;
 				}
 				Data.NPCActors.Add(MoveTemp(N));
 			}
@@ -1859,6 +1869,15 @@ void AQRGameMode::SpawnStarterVillageAtStart()
 		if (!NPC) continue;
 		NPC->ColonistRole = Roles[i % UE_ARRAY_COUNT(Roles)];
 		NPC->DisplayName  = FText::FromString(Names[i % UE_ARRAY_COUNT(Names)]);
+		// Survival: fellow crash survivors, not a colony yet -- the player
+		// talks them round and invites them in (GDD MQ_002, talk menu).
+		// Starting trust 15..35 by name, so a few come round quickly.
+		// Creative keeps the ready-made colony.
+		if (!bCreativeMode)
+		{
+			NPC->bRecruited = false;
+			NPC->Rapport    = 15.0f + static_cast<float>(GetTypeHash(NPC->DisplayName.ToString()) % 21u);
+		}
 		NPC->FinishSpawning(Xform);
 		++Placed;
 	}
@@ -1932,9 +1951,10 @@ void AQRGameMode::SpawnStarterFaunaBurst()
 
 // ── Colony: anchor, alerts, food loop, leader, infrastructure ───────────
 
-// Living, non-raider colonists. Raiders are plain AQRNPCActors today, but
-// the raid-AI check keeps a future raider colonist subclass out of the
-// mouths-to-feed and the anchor centroid.
+// Living, non-raider colony MEMBERS. Raiders are plain AQRNPCActors today,
+// but the raid-AI check keeps a future raider colonist subclass out of the
+// mouths-to-feed and the anchor centroid. Unrecruited survivors (talk menu)
+// aren't colony yet: they don't eat from the depots or anchor raids.
 static int32 QRForEachLivingColonist(UWorld* W, TFunctionRef<void(AQRNPCColonist*)> Fn)
 {
 	int32 N = 0;
@@ -1944,6 +1964,7 @@ static int32 QRForEachLivingColonist(UWorld* W, TFunctionRef<void(AQRNPCColonist
 		AQRNPCColonist* C = *It;
 		if (!C || C->IsActorBeingDestroyed()) continue;
 		if (C->Survival && C->Survival->bIsDead) continue;
+		if (!C->bRecruited) continue;
 		if (C->FindComponentByClass<UQRRaidPartyAI>()) continue;
 		Fn(C);
 		++N;

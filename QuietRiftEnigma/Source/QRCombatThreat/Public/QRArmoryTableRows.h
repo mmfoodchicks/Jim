@@ -113,4 +113,7 @@ struct QRCOMBATTHREAT_API FQRTechNodeRow : public FTableRowBase
 	UPROPERTY(EditAnywhere, BlueprintReadOnly) int32  ResearchPointsRequired = 0;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly) FString UnlockedRecipeIds;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly) FString Notes;
+	// Field Notes: "+"-separated item ids the player must have handled
+	// (picked up) before the node completes (2026-12-11 primitive tier).
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) FString RequiredDiscoveries;
 };

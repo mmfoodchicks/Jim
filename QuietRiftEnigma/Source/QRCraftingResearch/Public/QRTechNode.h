@@ -82,6 +82,14 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "TechNode")
 	TArray<FQRResearchSupply> SupplyCost;
 
+	// "Learn by doing" (2026-12-11): items the colony must have handled --
+	// codex state Observed or better, set when one enters a player's
+	// inventory -- before this node can unlock. A node with discoveries
+	// and no points/references/supply unlocks the moment the last one is
+	// picked up (Field Notes: Cordage, Knapping, Hafting, Firecraft).
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "TechNode")
+	TArray<FName> RequiredDiscoveries;
+
 	TArray<FName> GetAllReferenceIds() const
 	{
 		TArray<FName> Out = RequiredReferenceIds;
@@ -139,6 +147,10 @@ struct QRCRAFTINGRESEARCH_API FQRResearchGraphRow : public FTableRowBase
 	// colony build.
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Research")
 	TArray<FName> UnlockedStationIds;
+
+	// Item ids that must have been discovered (see UQRTechNode).
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Research")
+	TArray<FName> RequiredDiscoveries;
 };
 
 // Runtime state tracking for a tech node (stored in the colony save)

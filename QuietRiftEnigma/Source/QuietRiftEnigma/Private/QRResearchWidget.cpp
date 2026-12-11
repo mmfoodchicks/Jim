@@ -234,6 +234,14 @@ FString UQRResearchWidget::BuildNodeDetail(FName NodeId) const
 		}
 		Parts.Add(TEXT("Parts: ") + FString::Join(Names, TEXT(", ")));
 	}
+	// Field Notes nodes complete themselves once every item was handled.
+	const TArray<FName> NotFound = Research->GetMissingDiscoveries(NodeId);
+	if (NotFound.Num() > 0)
+	{
+		TArray<FString> Names;
+		for (const FName& M : NotFound) Names.Add(QRItemName(M));
+		Parts.Add(TEXT("Field notes - pick up: ") + FString::Join(Names, TEXT(", ")));
+	}
 	return FString::Join(Parts, TEXT("  |  "));
 }
 

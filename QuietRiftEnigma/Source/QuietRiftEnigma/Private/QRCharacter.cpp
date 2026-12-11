@@ -34,8 +34,16 @@
 #include "QRSettingsWidget.h"
 #include "QRCraftingWidget.h"
 #include "QRCraftingBench.h"
+#include "QRCraftingComponent.h"
+#include "QRResearchComponent.h"
+#include "QRTechNode.h"
+#include "GameFramework/GameStateBase.h"
 #include "QRWaterSource.h"
 #include "QRDialogueWidget.h"
+#include "QRColonistTalkWidget.h"
+#include "QRNPCColonist.h"
+#include "QRNPCActor.h"
+#include "QRRaidPartyAI.h"
 #include "QRBuildPieceSelectorWidget.h"
 #include "QRResearchWidget.h"
 #include "QRInventoryGridWidget.h"
@@ -161,6 +169,9 @@ AQRCharacter::AQRCharacter()
 	Vault         = CreateDefaultSubobject<UQRVaultComponent>(TEXT("Vault"));
 	Hotbar        = CreateDefaultSubobject<UQRHotbarComponent>(TEXT("Hotbar"));
 	Build         = CreateDefaultSubobject<UQRBuildModeComponent>(TEXT("Build"));
+	HandCrafting  = CreateDefaultSubobject<UQRCraftingComponent>(TEXT("HandCrafting"));
+	HandCrafting->ResearchPointsPerCraft      = 1.0f;
+	HandCrafting->MaxBoundInventoryDistanceCm = 0.0f;   // the pack is on the crafter
 	// First-person view driver. Owns ADS state + FOV interpolation. Without
 	// this component RMB toggling ADS was a no-op (FindComponentByClass
 	// returned null), so the weapon's spread function never knew you were
@@ -238,6 +249,15 @@ void AQRCharacter::BeginPlay()
 		};
 	}
 	RefreshMovementSpeed();
+
+	// Hand crafting: Station.Hand recipes, from and into the pack. Set
+	// here, not in the ctor: native gameplay tags register after CDOs.
+	if (HandCrafting)
+	{
+		HandCrafting->StationTag      = FGameplayTag(QRGameplayTags::Station_Hand);
+		HandCrafting->InputInventory  = Inventory;
+		HandCrafting->OutputInventory = Inventory;
+	}
 
 	// Remember the mesh's resting pose so Revive can undo a death ragdoll.
 	if (USkeletalMeshComponent* M = GetMesh())
@@ -440,7 +460,94 @@ void AQRCharacter::BeginPlay()
 			GM->ApplyLoadedDataToPlayer(this);
 			GM->GrantPendingStarterKit(this);   // survival New Game: canteen
 		}
+
+		// Field Notes: every item that reaches the pack counts as handled
+		// (research unlocks the primitive ideas from it). Sweep what the
+		// save / starter kit already put there, then listen.
+		if (Inventory)
+		{
+			Inventory->OnItemAdded.AddUniqueDynamic(this, &AQRCharacter::HandleInvItemAdded);
+			Inventory->OnItemQuantityAdded.AddUniqueDynamic(this, &AQRCharacter::HandleInvQuantityAdded);
+			for (const UQRItemInstance* I : Inventory->Items)
+			{
+				if (I && I->Definition) NoteItemDiscovered(I->Definition->ItemId);
+			}
+			if (Inventory->HandSlot && Inventory->HandSlot->Definition)
+			{
+				NoteItemDiscovered(Inventory->HandSlot->Definition->ItemId);
+			}
+		}
 	}
+
+	// "New idea" toast when research unlocks something (the research
+	// component lives on the GameState and broadcasts on the server).
+	if (IsLocallyControlled() && HasAuthority())
+	{
+		const AGameStateBase* GS = GetWorld() ? GetWorld()->GetGameState() : nullptr;
+		if (UQRResearchComponent* Research = GS ? GS->FindComponentByClass<UQRResearchComponent>() : nullptr)
+		{
+			Research->OnTechNodeUnlocked.AddUniqueDynamic(this, &AQRCharacter::HandleTechNodeUnlocked);
+		}
+	}
+}
+
+void AQRCharacter::HandleInvItemAdded(UQRItemInstance* Item, int32 /*SlotIndex*/)
+{
+	if (Item && Item->Definition) NoteItemDiscovered(Item->Definition->ItemId);
+}
+
+void AQRCharacter::HandleInvQuantityAdded(FName ItemId, int32 /*Delta*/)
+{
+	NoteItemDiscovered(ItemId);
+}
+
+void AQRCharacter::NoteItemDiscovered(FName ItemId)
+{
+	if (!HasAuthority() || ItemId.IsNone() || !GetWorld()) return;
+	const AGameStateBase* GS = GetWorld()->GetGameState();
+	if (UQRResearchComponent* Research = GS ? GS->FindComponentByClass<UQRResearchComponent>() : nullptr)
+	{
+		Research->NotifyItemDiscovered(ItemId);
+	}
+}
+
+void AQRCharacter::HandleTechNodeUnlocked(FName NodeId)
+{
+	if (!IsLocallyControlled() || !GetWorld()) return;
+	const AGameStateBase* GS = GetWorld()->GetGameState();
+	const UQRResearchComponent* Research = GS ? GS->FindComponentByClass<UQRResearchComponent>() : nullptr;
+	const UQRTechNode* Node = Research ? Research->GetNodeDefinition(NodeId) : nullptr;
+	const FText Name = (Node && !Node->DisplayName.IsEmpty()) ? Node->DisplayName : FText::FromName(NodeId);
+
+	bool bByHand = false;
+	if (Node && HandCrafting)
+	{
+		for (const FName& RecipeId : Node->UnlockedRecipeIds)
+		{
+			if (HandCrafting->IsRecipeForThisStation(RecipeId)
+				&& HandCrafting->GetRecipe(RecipeId)
+				&& HandCrafting->GetRecipe(RecipeId)->RequiredStation.IsValid())
+			{
+				bByHand = true;
+				break;
+			}
+		}
+	}
+	FText Msg;
+	if (bByHand)
+	{
+		Msg = FText::Format(NSLOCTEXT("QR", "NewIdeaHand", "New idea: {0}. Press B to craft it by hand."), Name);
+	}
+	else if (Node && Node->UnlockedStationIds.Num() > 0)
+	{
+		Msg = FText::Format(NSLOCTEXT("QR", "NewIdeaBuild", "New idea: {0}. Something new to build (Build menu at the workbench)."), Name);
+	}
+	else
+	{
+		Msg = FText::Format(NSLOCTEXT("QR", "ResearchDone", "Research complete: {0}. New recipes at the bench."), Name);
+	}
+	NotifyHUD(Msg);
+	QRUISound::PlayConfirm(this);
 }
 
 void AQRCharacter::Tick(float DeltaTime)
@@ -683,6 +790,10 @@ void AQRCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCompone
 		{
 			EI->BindAction(CodexAction, ETriggerEvent::Started, this, &AQRCharacter::OnCodexPressed);
 		}
+		if (CraftAction)
+		{
+			EI->BindAction(CraftAction, ETriggerEvent::Started, this, &AQRCharacter::OnCraftPressed);
+		}
 
 		// Per-slot bindings carry the slot index as a payload, so the same
 		// handler routes all 9 keys without 9 trampoline functions.
@@ -834,14 +945,17 @@ void AQRCharacter::TryInteract()
 	// per press and the dialogue overlay had no exit at all.
 	if ((CraftingWidgetOpen && CraftingWidgetOpen->IsInViewport()) ||
 		(ResearchWidgetOpen && ResearchWidgetOpen->IsInViewport()) ||
-		(DialogueWidgetOpen && DialogueWidgetOpen->IsInViewport()))
+		(DialogueWidgetOpen && DialogueWidgetOpen->IsInViewport()) ||
+		(ColonistTalkOpen   && ColonistTalkOpen->IsInViewport()))
 	{
 		if (CraftingWidgetOpen) CraftingWidgetOpen->RemoveFromParent();
 		if (ResearchWidgetOpen) ResearchWidgetOpen->RemoveFromParent();
 		if (DialogueWidgetOpen) DialogueWidgetOpen->RemoveFromParent();
+		if (ColonistTalkOpen)   ColonistTalkOpen->RemoveFromParent();
 		CraftingWidgetOpen = nullptr;
 		ResearchWidgetOpen = nullptr;
 		DialogueWidgetOpen = nullptr;
+		ColonistTalkOpen   = nullptr;
 		if (APlayerController* PC = Cast<APlayerController>(GetController()))
 		{
 			if (PC->IsLocalController())
@@ -890,13 +1004,37 @@ void AQRCharacter::TryInteract()
 		}
 	}
 
+	// A living villager: the talk / recruit menu is the whole interaction
+	// (no DoInteract -- their empty dialogue component would only open a
+	// blank box).
+	if (AQRNPCColonist* Col = Cast<AQRNPCColonist>(CurrentInteractable.Get()))
+	{
+		if (!Col->IsColonistDead())
+		{
+			APlayerController* PC = Cast<APlayerController>(GetController());
+			if (PC && PC->IsLocalController())
+			{
+				if (UQRColonistTalkWidget* W = CreateWidget<UQRColonistTalkWidget>(PC, UQRColonistTalkWidget::StaticClass()))
+				{
+					W->AddToViewport(/*ZOrder*/ 150);
+					W->Bind(Col);
+					ColonistTalkOpen = W;
+					QRUIInput::EnterUI(PC, W);
+				}
+			}
+			return;
+		}
+	}
+
 	// Client-side dialogue overlay: if the focus has a UQRDialogueComponent,
 	// mount the dialogue widget locally and let the DoInteract path below
 	// actually start the conversation (component lives on the actor,
-	// the widget just subscribes to its events).
+	// the widget just subscribes to its events). Only when it has a
+	// conversation to run: every NPC carries the component, most empty.
 	if (DialogueWidgetClass)
 	{
-		if (UQRDialogueComponent* Dlg = CurrentInteractable->FindComponentByClass<UQRDialogueComponent>())
+		UQRDialogueComponent* Dlg = CurrentInteractable->FindComponentByClass<UQRDialogueComponent>();
+		if (Dlg && Dlg->DialogueTable && !Dlg->StartNodeId.IsNone())
 		{
 			APlayerController* PC = Cast<APlayerController>(GetController());
 			if (PC && PC->IsLocalController())
@@ -1191,7 +1329,8 @@ static void QRHeldToolTags(const UQRItemDefinition* Def, TArray<FGameplayTag>& O
 	}
 	if (S.Contains(TEXT("HATCHET")))
 		Out.AddUnique(FGameplayTag(QRGameplayTags::Tool_Axe));
-	if (S.Contains(TEXT("KNIFE")) || S.Contains(TEXT("DAGGER")) || S.Contains(TEXT("MACHETE")))
+	if (S.Contains(TEXT("KNIFE")) || S.Contains(TEXT("DAGGER")) || S.Contains(TEXT("MACHETE"))
+		|| S.Contains(TEXT("FLAKE")) || S.Contains(TEXT("BLADE")))
 		Out.AddUnique(FGameplayTag(QRGameplayTags::Tool_Knife));
 	if (S.Contains(TEXT("PICK")))
 		Out.AddUnique(FGameplayTag(QRGameplayTags::Tool_Pickaxe));
@@ -1199,6 +1338,71 @@ static void QRHeldToolTags(const UQRItemDefinition* Def, TArray<FGameplayTag>& O
 		Out.AddUnique(FGameplayTag(QRGameplayTags::Tool_Sickle));
 	if (S.Contains(TEXT("GLOVE")))
 		Out.AddUnique(FGameplayTag(QRGameplayTags::Tool_Gloves));
+}
+
+// A tree: something on it needs an axe (logs).
+static bool QRIsTreeNode(const AQRHarvestableBase* Node)
+{
+	if (!Node) return false;
+	for (const FQRHarvestYield& Y : Node->HarvestYields)
+	{
+		if (Y.RequiredToolTag.IsValid() && Y.RequiredToolTag.ToString().Contains(TEXT("Axe"))) return true;
+	}
+	return false;
+}
+
+// Bark, resin, flecks and long fiber come off a tree with a cutting edge
+// (a knapped stone flake will do), not fingernails; logs take an axe.
+// Only loose sticks stay bare-hand. Idempotent; runs on first touch.
+static void QRGateTreeYields(AQRHarvestableBase* Node)
+{
+	if (!Node) return;
+	const FGameplayTag Knife(QRGameplayTags::Tool_Knife);
+	for (FQRHarvestYield& Y : Node->HarvestYields)
+	{
+		if (Y.RequiredToolTag.IsValid()) continue;
+		const FString Id = Y.ItemId.ToString();
+		if (Id.Contains(TEXT("BRANCH")) || Id.Contains(TEXT("STICK"))) continue;
+		Y.RequiredToolTag = Knife;
+	}
+}
+
+void AQRCharacter::RequestColonistTalk(AQRNPCColonist* Colonist, uint8 Cmd)
+{
+	if (!Colonist) return;
+	if (HasAuthority()) DoColonistTalk(Colonist, Cmd);
+	else                Server_ColonistTalk(Colonist, Cmd);
+}
+
+void AQRCharacter::Server_ColonistTalk_Implementation(AQRNPCColonist* Colonist, uint8 Cmd)
+{
+	DoColonistTalk(Colonist, Cmd);
+}
+
+void AQRCharacter::DoColonistTalk(AQRNPCColonist* Colonist, uint8 Cmd)
+{
+	// Same reach as the menu's own auto-close, plus lag slack.
+	if (!Colonist || Cmd > static_cast<uint8>(EQRColonistTalkCmd::NextRole) ||
+		FVector::Dist(Colonist->GetActorLocation(), GetActorLocation()) > 1000.0f)
+	{
+		return;
+	}
+	const FText Reply = Colonist->HandleTalk(this, static_cast<EQRColonistTalkCmd>(Cmd));
+	if (IsLocallyControlled()) ShowColonistReply(Colonist, Reply);
+	else                       Client_ColonistReply(Colonist, Reply);
+}
+
+void AQRCharacter::Client_ColonistReply_Implementation(AQRNPCColonist* Colonist, const FText& Reply)
+{
+	ShowColonistReply(Colonist, Reply);
+}
+
+void AQRCharacter::ShowColonistReply(AQRNPCColonist* Colonist, const FText& Reply)
+{
+	if (ColonistTalkOpen && ColonistTalkOpen->IsInViewport() && ColonistTalkOpen->GetColonist() == Colonist)
+	{
+		ColonistTalkOpen->ShowReply(Reply);
+	}
 }
 
 void AQRCharacter::DoInteract(AActor* Target)
@@ -1211,8 +1415,9 @@ void AQRCharacter::DoInteract(AActor* Target)
 	// here — anything subscribed to OnInteract can still handle the event
 	// however it likes; this is just the default convenience for the
 	// most common case (NPC with dialogue).
-	if (UActorComponent* DlgComp = Target->FindComponentByClass(
-		UQRDialogueComponent::StaticClass()))
+	UActorComponent* DlgComp = Target->IsA<AQRNPCColonist>() ? nullptr   // talk menu instead
+		: Target->FindComponentByClass(UQRDialogueComponent::StaticClass());
+	if (DlgComp)
 	{
 		if (UQRDialogueComponent* Dialogue = Cast<UQRDialogueComponent>(DlgComp))
 		{
@@ -1281,6 +1486,9 @@ void AQRCharacter::DoInteract(AActor* Target)
 			TArray<FGameplayTag> HeldTools;
 			QRHeldToolTags(HeldDef, HeldTools);
 
+			const bool bTree = QRIsTreeNode(Node);
+			if (bTree) QRGateTreeYields(Node);
+
 			FGameplayTag UseTag;   // empty = bare hands
 			FGameplayTag MissingTool;
 			bool bHasBareHandYield = false;
@@ -1296,8 +1504,41 @@ void AQRCharacter::DoInteract(AActor* Target)
 				if (bHave) break;
 			}
 
-			const TArray<FQRHarvestYield> Got = Node->Harvest(UseTag, 1.0f);
-			if (Got.Num() > 0) Node->OnHarvest(this);
+			// Bare hands on a tree: snap off a few dead twigs (no charge
+			// spent), twice per tree; the rest of the tree needs tools.
+			TArray<FQRHarvestYield> Got;
+			bool bHandPicked = false;
+			if (bTree && !UseTag.IsValid())
+			{
+				if (TreeHandPicks.Num() > 256)
+				{
+					for (auto It = TreeHandPicks.CreateIterator(); It; ++It)
+					{
+						if (!It->Key.IsValid()) It.RemoveCurrent();
+					}
+				}
+				int32& Picks = TreeHandPicks.FindOrAdd(TWeakObjectPtr<AActor>(Node));
+				if (Picks >= 2)
+				{
+					NotifyHUD(NSLOCTEXT("QR", "TreeBareHandsDone",
+						"No more dead twigs in reach. Logs need an axe; bark and resin need a cutting edge (knap a stone flake)."));
+				}
+				else
+				{
+					++Picks;
+					FQRHarvestYield Twigs;
+					Twigs.ItemId      = FName(TEXT("MAT_BRANCH"));
+					Twigs.MinQuantity = FMath::RandRange(1, 2);
+					Twigs.MaxQuantity = Twigs.MinQuantity;
+					Got.Add(Twigs);
+				}
+				bHandPicked = true;
+			}
+			else
+			{
+				Got = Node->Harvest(UseTag, 1.0f);
+			}
+			if (Got.Num() > 0 && !bHandPicked) Node->OnHarvest(this);
 
 			int32 Gathered = 0;
 			for (const FQRHarvestYield& Y : Got)
@@ -1330,7 +1571,16 @@ void AQRCharacter::DoInteract(AActor* Target)
 				Gathered += Qty;
 			}
 
-			if (Gathered > 0)
+			if (bHandPicked)
+			{
+				if (Gathered > 0)
+				{
+					NotifyHUD(FText::Format(NSLOCTEXT("QR", "TreeTwigs",
+						"Snapped off {0} dead twig(s). An axe takes logs; a stone flake strips bark and resin."),
+						FText::AsNumber(Gathered)));
+				}
+			}
+			else if (Gathered > 0)
 			{
 				NotifyHUD(FText::Format(NSLOCTEXT("QR", "Harvested", "Gathered {0} from {1}."),
 					FText::AsNumber(Gathered),
@@ -1338,8 +1588,13 @@ void AQRCharacter::DoInteract(AActor* Target)
 			}
 			else if (MissingTool.IsValid() && !UseTag.IsValid() && !bHasBareHandYield)
 			{
-				NotifyHUD(FText::Format(NSLOCTEXT("QR", "HarvestNeedsTool", "Needs tool: {0}"),
-					FText::FromString(MissingTool.ToString().RightChop(5))));   // "Tool.Axe" -> "Axe"
+				const FString ToolName = MissingTool.ToString().RightChop(5);   // "Tool.Axe" -> "Axe"
+				const FText Hint =
+					ToolName == TEXT("Knife")   ? NSLOCTEXT("QR", "NeedKnife", "Needs a cutting edge. Knap a stone flake (B).") :
+					ToolName == TEXT("Axe")     ? NSLOCTEXT("QR", "NeedAxe", "Needs an axe. Haft a stone axe (B).") :
+					ToolName == TEXT("Pickaxe") ? NSLOCTEXT("QR", "NeedPick", "Needs a pick. Haft a stone pick (B).") :
+					FText::Format(NSLOCTEXT("QR", "HarvestNeedsTool", "Needs tool: {0}"), FText::FromString(ToolName));
+				NotifyHUD(Hint);
 			}
 			else
 			{
@@ -1618,6 +1873,27 @@ void AQRCharacter::UpdateInteractPrompt(AActor* Target)
 			Name = Bench->DisplayName.IsEmpty() ? FText::FromString(Bench->GetName()) : Bench->DisplayName;
 		}
 	}
+	else if (AQRNPCActor* NPC = Cast<AQRNPCActor>(Target))
+	{
+		// Living NPCs only (a corpse falls through to nothing). Raiders
+		// don't chat; colonists always do; anyone else needs dialogue data.
+		const bool bDead = NPC->Survival && NPC->Survival->bIsDead;
+		const UQRDialogueComponent* Dlg = NPC->FindComponentByClass<UQRDialogueComponent>();
+		if (bDead || NPC->FindComponentByClass<UQRRaidPartyAI>())
+		{
+		}
+		else if (const AQRNPCColonist* Col = Cast<AQRNPCColonist>(NPC))
+		{
+			Verb = Col->bRecruited ? NSLOCTEXT("QR", "PromptTalk", "Talk")
+			                       : NSLOCTEXT("QR", "PromptTalkSurvivor", "Talk to survivor");
+			Name = Col->DisplayName;
+		}
+		else if (Dlg && Dlg->DialogueTable && !Dlg->StartNodeId.IsNone())
+		{
+			Verb = NSLOCTEXT("QR", "PromptTalk", "Talk");
+			Name = NPC->DisplayName;
+		}
+	}
 	else if (Target->FindComponentByClass<UQRDialogueComponent>())
 	{
 		Verb = NSLOCTEXT("QR", "PromptTalk", "Talk");
@@ -1848,6 +2124,28 @@ void AQRCharacter::OnCodexPressed()
 	QRUIInput::EnterUI(PC, CodexWidget.Get());
 }
 
+void AQRCharacter::OnCraftPressed()
+{
+	APlayerController* PC = Cast<APlayerController>(GetController());
+	if (!PC || !PC->IsLocalController()) return;
+
+	// Toggle. Shares the bench overlay's slot, so F / Esc close it too.
+	if (CraftingWidgetOpen && CraftingWidgetOpen->IsInViewport())
+	{
+		CraftingWidgetOpen->RemoveFromParent();
+		CraftingWidgetOpen = nullptr;
+		QRUIInput::ReturnToGame(PC);
+		return;
+	}
+	if (!CraftingWidgetClass || !HandCrafting) return;
+	UQRCraftingWidget* W = CreateWidget<UQRCraftingWidget>(PC, CraftingWidgetClass);
+	if (!W) return;
+	W->AddToViewport(/*ZOrder*/ 200);
+	W->BindComponent(HandCrafting, NSLOCTEXT("QR", "HandCraftTitle", "Crafting by Hand"));
+	CraftingWidgetOpen = W;
+	QRUIInput::EnterUI(PC, W);
+}
+
 void AQRCharacter::QR_StudyItem(FName Id)
 {
 	if (UWorld* W = GetWorld())
@@ -1932,6 +2230,7 @@ UUserWidget* AQRCharacter::GetTopOpenModal() const
 	if (ResearchWidgetOpen && ResearchWidgetOpen->IsInViewport()) return ResearchWidgetOpen.Get();
 	if (CraftingWidgetOpen && CraftingWidgetOpen->IsInViewport()) return CraftingWidgetOpen.Get();
 	if (DialogueWidgetOpen && DialogueWidgetOpen->IsInViewport()) return DialogueWidgetOpen.Get();
+	if (ColonistTalkOpen   && ColonistTalkOpen->IsInViewport())   return ColonistTalkOpen.Get();
 	// The creative browser collapses instead of leaving the viewport.
 	if (CreativeBrowser    && CreativeBrowser->IsOpen())          return CreativeBrowser.Get();
 	return nullptr;

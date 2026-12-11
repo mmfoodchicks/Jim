@@ -174,6 +174,22 @@ public:
 	// "Station.MachineBench" -> "Machine Bench".
 	static FString StationDisplayName(const FGameplayTag& Tag);
 
+	// Every recipe id this component knows: DT_Recipes rows plus the
+	// built-in primitive hand recipes (stick + stone + fiber tier), which
+	// exist even when DT_Recipes was never imported. Not filtered by
+	// station or research -- pair with IsRecipeForThisStation /
+	// IsRecipeAvailable.
+	UFUNCTION(BlueprintPure, Category = "Crafting")
+	TArray<FName> GetAllRecipeIds() const;
+
+	// Recipe row by id (table first, then the built-ins). nullptr if unknown.
+	const FQRRecipeTableRow* GetRecipe(FName RecipeId) const { return FindRecipeRow(RecipeId); }
+
+	// The built-in primitive hand recipes (RC_HAND_*), keyed by id. Built
+	// on first use (gameplay tags must be registered). A DT_Recipes row
+	// with the same id overrides the built-in.
+	static const TMap<FName, FQRRecipeTableRow>& GetBuiltinRecipes();
+
 	// How many of an item this bench can draw on right now (player pocket
 	// + bench storage + station depots) -- the widget's have/need column.
 	UFUNCTION(BlueprintPure, Category = "Crafting")

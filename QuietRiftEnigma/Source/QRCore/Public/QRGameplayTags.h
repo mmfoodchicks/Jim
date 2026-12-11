@@ -190,6 +190,9 @@ namespace QRGameplayTags
 	QR_DECLARE_GAMEPLAY_TAG_EXTERN(Station_Sawbench)
 	QR_DECLARE_GAMEPLAY_TAG_EXTERN(Station_Cookfire)
 	QR_DECLARE_GAMEPLAY_TAG_EXTERN(Station_ResearchBench)
+	// Hand (field) crafting: recipes with this station need no bench --
+	// the player's own crafting component (B key) makes them (2026-12-11).
+	QR_DECLARE_GAMEPLAY_TAG_EXTERN(Station_Hand)
 	QR_DECLARE_GAMEPLAY_TAG_EXTERN(Depot_Category_Wood)
 	QR_DECLARE_GAMEPLAY_TAG_EXTERN(Depot_Category_Stone)
 	QR_DECLARE_GAMEPLAY_TAG_EXTERN(Depot_Category_Food)

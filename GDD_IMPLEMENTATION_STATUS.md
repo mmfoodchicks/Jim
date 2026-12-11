@@ -182,7 +182,10 @@ Galepack, Trench Diggers Sapper): ❌ no system.
 |---|---|---|
 | Crafting queue + ingredient consume + station tag check | `UQRCraftingComponent`: station + research gate in `QueueRecipe`/`CanCraft` with readable reasons; the bound player inventory only counts within 6 m; outputs/refunds overflow player → bench storage → ground (slice 6) | ✅ |
 | Recipe DataTable | `DT_Recipes.csv` (design format) → `qr_import_datatables` converts to `FQRRecipeTableRow` (12 ingredient slots, `Station.*` tags, reusable REF/TOL inputs) and validates reachability (0 unreachable) | ✅ |
-| Crafting bench actor + widget | `AQRCraftingBench` + `UQRCraftingWidget`: lists only that station's recipes, have/need per ingredient, lock reason; Build... button opens the piece picker | ✅ |
+| Crafting bench actor + widget | `AQRCraftingBench` + `UQRCraftingWidget`: lists only the **known** (researched) recipes for that station, grouped by category, have/need per ingredient; a footer names the next nodes to research and how (pick up X / bring a part / study). Creative also lists locked ones. Build... opens the piece picker (2026-12-11) | ✅ |
+| Everything needs research | Every recipe is gated: its own `RequiredTechNodeId`, else the node that lists it (`UQRResearchComponent::FindRecipeNode`); the importer gives every recipe a node (station default / output prefix, cycle breaker) -- 0 unreachable (2026-12-11) | ✅ |
+| Primitive tier (sticks, stones, fiber) | Ground forage nodes `Sticks` / `Pebbles` (`AQRMineralNode`, streamed 14 per tile + a ring around the start). Bare hands on a tree give 2 dead twigs, not the tree; bark / resin / fiber need a cutting edge (stone flake), logs an axe. Hand crafting (B, `Station.Hand`): cordage, stone flake, club, stone axe / pick / spear. Recipes `RC_HAND_*`, nodes `TN_PRIM_*` (2026-12-11) | ✅ |
+| Field Notes research (learn by handling) | `UQRTechNode::RequiredDiscoveries`: picking up every listed item (codex Observed) auto-unlocks a 0-point node -- Cordage (fiber), Knapping (stone + sparkstone), Hafting (sticks), Fire (all three, unlocks the Cookfire). C++ fallbacks work before the tables are reimported (2026-12-11) | ✅ |
 | Station list | 12 crafting stations + Research Bench as build pieces through one bench class (`AQRCraftingBench::GetStationSpecs`, mirrored by `STATION_PIECES` in `qr_seed_data_tables.py`); placement research-gated; starter Camp Workbench by the depot. Polymer Vat / Remnant Printer not built | ✅ |
 | Tech tree (TechNodes + unlock by Reference Components) | `DT_ResearchGraph` (generated from `DT_Research` + `DT_TechNodes`) builds the tree at boot: prerequisites, supply cost (paid at a Research Bench), colony-known reference parts, effort points. Start unlock `RS_CAMP_T0`. Saved states merge by id (save v8) | ✅ |
 | Research Bench | `BLD_STATION_RESEARCH_BENCH` → `UQRResearchWidget`: Pay + Start / Resume a project (1 pt/s), Study Parts (learn held REF parts, kept) | ✅ |
@@ -198,6 +201,7 @@ Galepack, Trench Diggers Sapper): ❌ no system.
 |---|---|---|
 | NPC base class | `AQRNPCActor` + `AQRNPCSpawner` | ✅ Post |
 | NPC role component | `UQRNPCRoleComponent` | ✅ |
+| Talk to villagers + recruit (MQ_002 "Voices in the Debris") | F on a villager opens `UQRColonistTalkWidget`. In survival the starter village are unrecruited survivors: no job, no colony record, don't eat from the depots. Trust (`Rapport`) rises from talking (once a day), food (2 a day) and meeting their name-seeded need (food / clean water / medicine / tool / weapon); Join at 50 makes them colony members who follow you home. Follow me / Wait here / Back to routine / Change job. Saved in `FQRNPCSaveData` (save v10). The villager capsule now blocks the QRInteract trace -- before that no NPC could be focused at all (2026-12-11) | ✅ |
 | Leader component (Aptitudes + Morale + Issues) | `UQRLeaderComponent` + `FQRLeaderSaveData` | ✅ |
 | Faction component | `UQRFactionComponent` | ✅ |
 | Dialogue | `UQRDialogueComponent` + `UQRDialogueWidget` + pronoun substitution | ✅ |
@@ -245,7 +249,7 @@ Galepack, Trench Diggers Sapper): ❌ no system.
 | Looted-container registry persistence | `UQRLootedRegistry` + `FQRGameSaveData.LootedContainerIds` field | 🟡 (no save/load glue yet) |
 | Buildable persistence | `FQRBuildableSaveData` + `ColonyBuildables` array; no save/load glue | 🟡 |
 | Chunk delta saves | `FQRChunkDelta.HarvestNodes`: harvested / partly gathered resource nodes per 250 m tile (`AQRResourceStreamer`, captured by the GameMode, 2026-12-10). Buildables / destroyed actors in deltas: unused | 🟡 |
-| Save migration (version → version) | `MigrateToCurrentVersion` stub | 🔧 |
+| Save migration (version → version) | `MigrateToCurrentVersion` steps v1→v10 (v10 2026-12-11: villager recruitment fields) | ✅ |
 
 ---
 

@@ -7,6 +7,7 @@ namespace
 	const TCHAR* QRRockDir   = TEXT("/Game/ScifiJungle/Models/Nature/Rocks/");
 	const TCHAR* QRDebrisDir = TEXT("/Game/ScifiJungle/Models/Nature/Rocks/Debris/");
 	const TCHAR* QRJungleDir = TEXT("/Game/ScifiJungle/Models/Nature/Foliage/Jungle/");
+	const TCHAR* QRWoodDir   = TEXT("/Game/WoodenProps/StaticMeshes/SingleParts/");
 
 	FSoftObjectPath QRMeshPath(const TCHAR* Dir, const FString& Name)
 	{
@@ -34,6 +35,10 @@ namespace
 		case EQRNodeKind::BrineCrust: return {  45.0f, false, 3,  96.0f };
 		case EQRNodeKind::Vitrified:  return {  80.0f, false, 3, 168.0f };
 		case EQRNodeKind::Fiber:      return {  80.0f, false, 4,  24.0f };
+		// Lying litter: TargetHeightCm is the mesh's Z extent, so a log
+		// mesh scaled to 9 cm thick reads as an arm-length stick.
+		case EQRNodeKind::Sticks:     return {   9.0f, false, 2,  36.0f };
+		case EQRNodeKind::Pebbles:    return {  16.0f, false, 2,  48.0f };
 		}
 		return { 100.0f, false, 3, 96.0f };
 	}
@@ -78,6 +83,14 @@ void AQRMineralNode::GetKindMeshPaths(EQRNodeKind InKind, TArray<FSoftObjectPath
 	case EQRNodeKind::BrineCrust: Range(QRRockDir, TEXT("SM_Rock_Flake"), 1, 3); break;
 	case EQRNodeKind::Vitrified:  Range(QRRockDir, TEXT("SM_Rock_Shard_"), 1, 5); break;
 	case EQRNodeKind::Fiber:      Out.Add(QRMeshPath(QRJungleDir, TEXT("SM_Jungle_BushGrass1"))); break;
+	case EQRNodeKind::Sticks:
+		Out.Add(QRMeshPath(QRWoodDir, TEXT("SingleLog1")));
+		Out.Add(QRMeshPath(QRWoodDir, TEXT("SingleLog2")));
+		break;
+	case EQRNodeKind::Pebbles:
+		Out.Add(QRMeshPath(QRDebrisDir, TEXT("SM_Debris_Dry_Rocks1")));
+		Range(QRDebrisDir, TEXT("SM_Debris_Dry_Rocks_"), 2, 4);
+		break;
 	}
 }
 
@@ -103,11 +116,13 @@ void AQRMineralNode::ConfigureFromKind()
 		Y(TEXT("MAT_STONE_CHUNK"),  1, 2, 1.0f,  Hand);
 		Y(TEXT("MAT_SAND_GRIT"),    1, 2, 0.5f,  Hand);
 		Y(TEXT("MAT_CLAY_BINDING"), 1, 1, 0.3f,  Hand);
+		Y(TEXT("MAT_SPARKSTONE_SHARD"), 1, 1, 0.15f, Hand);   // "Stone outcrop: stone, flint chance"
 		Y(TEXT("MAT_STONE_CHUNK"),  2, 4, 1.0f,  Pick);
 		Y(TEXT("MAT_GRAVEL_SHARP"), 1, 2, 0.6f,  Pick);
 		break;
 	case EQRNodeKind::Razorstone:
 		Y(TEXT("MAT_RAZOR_SHARD"),      1, 1, 0.6f,  Hand);
+		Y(TEXT("MAT_SPARKSTONE_SHARD"), 1, 1, 0.3f,  Hand);   // loose chips at the base
 		Y(TEXT("MAT_RAZOR_SHARD"),      1, 3, 1.0f,  Pick);
 		Y(TEXT("MAT_STRIKE_CHIP"),      1, 2, 0.8f,  Pick);
 		Y(TEXT("MAT_SPARKSTONE_SHARD"), 1, 1, 0.4f,  Pick);
@@ -156,6 +171,14 @@ void AQRMineralNode::ConfigureFromKind()
 	case EQRNodeKind::Fiber:
 		Y(TEXT("MAT_FIBER_BUNDLE"), 1, 3, 1.0f, Hand);
 		break;
+	case EQRNodeKind::Sticks:
+		Y(TEXT("MAT_BRANCH"),       2, 4, 1.0f, Hand);
+		Y(TEXT("MAT_FIBER_BUNDLE"), 1, 1, 0.25f, Hand);   // dry bark strips
+		break;
+	case EQRNodeKind::Pebbles:
+		Y(TEXT("MAT_STONE_CHUNK"),      1, 2, 1.0f,  Hand);
+		Y(TEXT("MAT_SPARKSTONE_SHARD"), 1, 1, 0.45f, Hand);   // the knapping stone
+		break;
 	}
 
 	const FQRKindBody Body = QRKindBody(Kind);
@@ -200,6 +223,8 @@ FText AQRMineralNode::GetInteractVerb() const
 	case EQRNodeKind::TarSeep:
 	case EQRNodeKind::BrineCrust:
 	case EQRNodeKind::Fiber:      return NSLOCTEXT("QR", "VerbGather", "Gather");
+	case EQRNodeKind::Sticks:
+	case EQRNodeKind::Pebbles:    return NSLOCTEXT("QR", "VerbPickUp", "Pick up");
 	default:                      return NSLOCTEXT("QR", "VerbMine", "Mine");
 	}
 }

@@ -57,8 +57,91 @@ void UQRCraftingComponent::BeginPlay()
 
 const FQRRecipeTableRow* UQRCraftingComponent::FindRecipeRow(FName RecipeId) const
 {
-	if (!RecipeTable || RecipeId.IsNone()) return nullptr;
-	return RecipeTable->FindRow<FQRRecipeTableRow>(RecipeId, TEXT("QRCraft"), false);
+	if (RecipeId.IsNone()) return nullptr;
+	if (RecipeTable)
+	{
+		if (const FQRRecipeTableRow* Row = RecipeTable->FindRow<FQRRecipeTableRow>(RecipeId, TEXT("QRCraft"), false))
+		{
+			return Row;
+		}
+	}
+	return GetBuiltinRecipes().Find(RecipeId);
+}
+
+TArray<FName> UQRCraftingComponent::GetAllRecipeIds() const
+{
+	TArray<FName> Out;
+	if (RecipeTable)
+	{
+		Out = RecipeTable->GetRowNames();
+	}
+	for (const TPair<FName, FQRRecipeTableRow>& Pair : GetBuiltinRecipes())
+	{
+		Out.AddUnique(Pair.Key);
+	}
+	return Out;
+}
+
+// Primitive tier, crafted in the hands (Station.Hand). Researched by
+// DISCOVERY, not points: picking up fiber, stone and sticks unlocks the
+// TN_PRIM_* nodes in UQRResearchComponent (Vintage Story / Green Hell
+// style -- you learn knapping by holding a stone). Ids mirror the rows
+// qr_append_primitive_survival.py writes to DT_Recipes.csv, so the
+// imported table and these agree; the table wins if both exist.
+const TMap<FName, FQRRecipeTableRow>& UQRCraftingComponent::GetBuiltinRecipes()
+{
+	static TMap<FName, FQRRecipeTableRow> Recipes;
+	static bool bBuilt = false;
+	if (bBuilt) return Recipes;
+	bBuilt = true;
+
+	struct FIn { const TCHAR* Id; int32 Qty; };
+	struct FDef
+	{
+		const TCHAR* RecipeId;
+		const TCHAR* Display;
+		const TCHAR* Node;
+		const TCHAR* Output;
+		int32 OutQty;
+		float Seconds;
+		TArray<FIn> Inputs;
+	};
+	static const FDef Defs[] = {
+		{ TEXT("RC_HAND_BINDING_ROPE"), TEXT("Twist Cordage"),      TEXT("TN_PRIM_CORDAGE"),  TEXT("MAT_BINDING_ROPE"), 1, 3.0f,
+			{ { TEXT("MAT_FIBER_BUNDLE"), 3 } } },
+		{ TEXT("RC_HAND_STONE_FLAKE"),  TEXT("Knap a Stone Flake"), TEXT("TN_PRIM_KNAPPING"), TEXT("TOL_STONE_FLAKE"),  1, 4.0f,
+			{ { TEXT("MAT_SPARKSTONE_SHARD"), 1 }, { TEXT("MAT_STONE_CHUNK"), 1 } } },
+		{ TEXT("RC_HAND_WOOD_CLUB"),    TEXT("Wooden Club"),        TEXT("TN_PRIM_CORDAGE"),  TEXT("WPN_WOOD_CLUB"),    1, 5.0f,
+			{ { TEXT("MAT_BRANCH"), 4 }, { TEXT("MAT_BINDING_ROPE"), 1 } } },
+		{ TEXT("RC_HAND_STONE_AXE"),    TEXT("Stone Axe"),          TEXT("TN_PRIM_HAFTING"),  TEXT("WPN_STONE_AXE"),    1, 8.0f,
+			{ { TEXT("MAT_BRANCH"), 2 }, { TEXT("MAT_STONE_CHUNK"), 2 }, { TEXT("MAT_BINDING_ROPE"), 1 } } },
+		{ TEXT("RC_HAND_STONE_PICK"),   TEXT("Stone Pick"),         TEXT("TN_PRIM_HAFTING"),  TEXT("TOL_STONE_PICK"),   1, 8.0f,
+			{ { TEXT("MAT_BRANCH"), 2 }, { TEXT("MAT_STONE_CHUNK"), 3 }, { TEXT("MAT_BINDING_ROPE"), 1 } } },
+		{ TEXT("RC_HAND_STONE_SPEAR"),  TEXT("Stone Spear"),        TEXT("TN_PRIM_HAFTING"),  TEXT("WPN_STONE_SPEAR"),  1, 8.0f,
+			{ { TEXT("MAT_BRANCH"), 3 }, { TEXT("MAT_SPARKSTONE_SHARD"), 1 }, { TEXT("MAT_BINDING_ROPE"), 1 } } },
+	};
+
+	const FGameplayTag HandTag = FGameplayTag::RequestGameplayTag(FName(TEXT("Station.Hand")), false);
+	for (const FDef& D : Defs)
+	{
+		FQRRecipeTableRow Row;
+		Row.DisplayName        = FText::FromString(D.Display);
+		Row.RequiredStation    = HandTag;
+		Row.RequiredTier       = EQRTechTier::T0_Primitive;
+		Row.RequiredTechNodeId = FName(D.Node);
+		Row.OutputItemId       = FName(D.Output);
+		Row.OutputQty          = D.OutQty;
+		Row.CraftTimeSeconds   = D.Seconds;
+		FName*  Ids[]  = { &Row.Ingredient1, &Row.Ingredient2, &Row.Ingredient3, &Row.Ingredient4 };
+		int32*  Qtys[] = { &Row.Ingredient1Qty, &Row.Ingredient2Qty, &Row.Ingredient3Qty, &Row.Ingredient4Qty };
+		for (int32 i = 0; i < D.Inputs.Num() && i < 4; ++i)
+		{
+			*Ids[i]  = FName(D.Inputs[i].Id);
+			*Qtys[i] = D.Inputs[i].Qty;
+		}
+		Recipes.Add(FName(D.RecipeId), Row);
+	}
+	return Recipes;
 }
 
 UQRInventoryComponent* UQRCraftingComponent::GetOwnerInventory() const
@@ -243,16 +326,19 @@ bool UQRCraftingComponent::IsRecipeAvailable(FName RecipeId, FText& OutReason) c
 
 	// Tech-node gate. The research component lives on the GameState. If no
 	// research component exists (bare dev maps), crafting stays open so test
-	// maps don't brick — with one, locked means locked.
-	if (!Row->RequiredTechNodeId.IsNone())
+	// maps don't brick — with one, locked means locked. A row with no
+	// RequiredTechNodeId is still gated by any node that lists it in its
+	// UnlockedRecipeIds (2026-12-11: "everything should need researched").
 	{
 		const AGameStateBase* GS = GetWorld() ? GetWorld()->GetGameState() : nullptr;
 		const UQRResearchComponent* Research = GS
 			? GS->FindComponentByClass<UQRResearchComponent>() : nullptr;
-		if (Research && !Research->IsTechUnlocked(Row->RequiredTechNodeId))
+		const FName NodeId = !Row->RequiredTechNodeId.IsNone() ? Row->RequiredTechNodeId
+			: (Research ? Research->FindRecipeNode(RecipeId) : NAME_None);
+		if (Research && !NodeId.IsNone() && !Research->IsTechUnlocked(NodeId))
 		{
-			const UQRTechNode* Node = Research->GetNodeDefinition(Row->RequiredTechNodeId);
-			const FString NodeName = Node ? Node->DisplayName.ToString() : Row->RequiredTechNodeId.ToString();
+			const UQRTechNode* Node = Research->GetNodeDefinition(NodeId);
+			const FString NodeName = Node ? Node->DisplayName.ToString() : NodeId.ToString();
 			OutReason = FText::FromString(FString::Printf(TEXT("Requires research: %s"), *NodeName));
 			return false;
 		}

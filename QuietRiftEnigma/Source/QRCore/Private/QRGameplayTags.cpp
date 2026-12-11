@@ -161,6 +161,7 @@ namespace QRGameplayTags
 	UE_DEFINE_GAMEPLAY_TAG(Station_Sawbench,                 "Station.Sawbench")
 	UE_DEFINE_GAMEPLAY_TAG(Station_Cookfire,                 "Station.Cookfire")
 	UE_DEFINE_GAMEPLAY_TAG(Station_ResearchBench,            "Station.ResearchBench")
+	UE_DEFINE_GAMEPLAY_TAG(Station_Hand,                     "Station.Hand")
 	UE_DEFINE_GAMEPLAY_TAG(Depot_Category_Wood,              "Depot.Category.Wood")
 	UE_DEFINE_GAMEPLAY_TAG(Depot_Category_Stone,             "Depot.Category.Stone")
 	UE_DEFINE_GAMEPLAY_TAG(Depot_Category_Food,              "Depot.Category.Food")
