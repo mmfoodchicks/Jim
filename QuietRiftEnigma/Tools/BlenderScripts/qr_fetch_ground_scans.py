@@ -29,7 +29,8 @@ map (R = AO, G = roughness). Maps that exist nowhere are skipped.
 
 It also writes ScanTextures/QR_GroundScanStats.json: the mean linear
 luminance and mean sRGB colour of every Color map, and the percentiles
-of its Displacement (full and macro scale) and AO maps. The UE ground material uses it to
+of its Displacement (full and macro scale) and AO maps (plain and
+high-passed: the cracks). The UE ground material uses it to
 re-dye a scan to its canon colour while keeping the scan's own
 light/dark grain, and to centre its blend masks on each scan's real
 height distribution (qr_ground_materials.py).
@@ -221,6 +222,21 @@ def _grey_quantiles(path, px=256):
     return {str(q): round(float(np.percentile(a, q)), 4) for q in QUANTILES}
 
 
+def _highpass_quantiles(path, px=256, blur_px=8):
+    """Percentiles of (blurred - original) for a greyscale map: how much
+    darker a pixel is than its neighbourhood. blur_px=8 of 256 matches
+    mip 5 of the 1024 px map, the blur the ground material samples, so
+    these pick the real cracks out of an AO map instead of its broad
+    dark patches."""
+    if not (HAVE_PIL and os.path.exists(path)):
+        return None
+    im = Image.open(path).convert("L").resize((px, px), Image.BOX)
+    blur = im.resize((blur_px, blur_px), Image.BOX).resize((px, px), Image.BILINEAR)
+    a = np.asarray(im, dtype=np.float64) / 255.0
+    b = np.asarray(blur, dtype=np.float64) / 255.0
+    return {str(q): round(float(np.percentile(b - a, q)), 4) for q in QUANTILES}
+
+
 def color_stats(folder):
     """Mean linear luminance + mean sRGB colour of a Color map, plus the
     percentiles of its Displacement and AO maps."""
@@ -241,6 +257,10 @@ def color_stats(folder):
                                          "T_{}_{}.jpg".format(folder, lib)), px)
         if q:
             out[key] = q
+    hp = _highpass_quantiles(os.path.join(SCAN_ROOT, folder,
+                                          "T_{}_AmbientOcclusion.jpg".format(folder)))
+    if hp:
+        out["ao_hp_q"] = hp
     return out
 
 

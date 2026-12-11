@@ -23,8 +23,11 @@ species' primary mesh name (SM_FLR_GLASSBARK -> TRE_GLASSBARK).
 Env (as for the other photoreal builders):
     QR_PREVIEW_DIR    write <mesh>.png review renders there
     QR_PREVIEW_ONLY   fast look-dev: build + render, bake only what the render
-                      needs (foliage cards, into QR_PREVIEW_DIR/_bake), export
-                      nothing, touch neither Content/ nor the manifest
+                      needs (foliage cards and decimated scans, into
+                      QR_PREVIEW_DIR/_bake), export nothing, touch neither
+                      Content/ nor the manifest
+    QR_PREVIEW_BAKE   with QR_PREVIEW_ONLY: bake every texture set too, so
+                      the preview shows the shipped textures
     QR_PREVIEW_VIEW   "x,y,z" view direction for the main render
 
 OUTPUT CONTRACT (checked here after every builder; a failed check fails
@@ -527,9 +530,11 @@ def _venation_uv(s, t):
 def venation_maps():
     """{'diff', 'nor_gl', 'veins'}: the venation scan plus a derived vein
     mask (luminance high-pass of the diffuse: the light secondary veins and
-    the midrib flanks), computed once into the art cache."""
+    the midrib flanks), computed once into the art cache. The mask is
+    thickened (max filter + blur) so the midrib and secondaries survive the
+    ~5x minification onto a game-size leaf atlas instead of aliasing away."""
     maps = dict(gltf_images(source(VENATION["source"])))
-    out = os.path.join(P.CACHE, "derived", "anthurium_botany_01_veins_2k.png")
+    out = os.path.join(P.CACHE, "derived", "anthurium_botany_01_veins_thick_2k.png")
     if not os.path.exists(out):
         im = bpy.data.images.load(maps["diff"], check_existing=True)
         w, h = im.size
@@ -542,6 +547,16 @@ def venation_maps():
         blur = (ii[2 * k + 1:, 2 * k + 1:] - ii[:-2 * k - 1, 2 * k + 1:] - ii[2 * k + 1:, :-2 * k - 1]
                 + ii[:-2 * k - 1, :-2 * k - 1]) / float((2 * k + 1) ** 2)
         mask = np.clip((lum - blur[:h, :w] - 0.006) / 0.012, 0.0, 1.0)
+        thick = mask.copy()
+        for _ in range(3):                        # max filter, radius 3 px
+            t = thick.copy()
+            for dy, dx in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                t = np.maximum(t, np.roll(np.roll(thick, dy, 0), dx, 1))
+            thick = t
+        k = 2
+        ii = np.pad(thick, ((k + 1, k), (k + 1, k)), mode='edge').cumsum(0).cumsum(1)
+        mask = (ii[2 * k + 1:, 2 * k + 1:] - ii[:-2 * k - 1, 2 * k + 1:] - ii[2 * k + 1:, :-2 * k - 1]
+                + ii[:-2 * k - 1, :-2 * k - 1])[:h, :w] / float((2 * k + 1) ** 2)
         o = bpy.data.images.new("venation_mask", w, h, alpha=False)
         o.colorspace_settings.name = 'Non-Color'
         o.pixels.foreach_set(np.dstack([mask, mask, mask, np.ones_like(mask)]).reshape(-1))
@@ -595,12 +610,19 @@ def leaf_glass(name, tint_stops, uv="UVSrc", cell_m=(0.004, 0.012), coat=None, t
     ve = RM._voronoi(nt, mp.outputs["Vector"], cell, 'DISTANCE_TO_EDGE', 0.9)
     rnd = RM._sep(nt, vo.outputs["Color"])
     stops = _ramp_stops(tint_stops)
-    pane = RM._ramp(nt, rnd.outputs["Red"], stops)
+    # neighbouring panes are related (pigment patches ~3 cm) but each
+    # still jitters its own hue: stained glass, not confetti
+    patch = nt.nodes.new("ShaderNodeTexNoise")
+    patch.inputs["Scale"].default_value = 1.0 / 0.03
+    patch.inputs["Detail"].default_value = 2.0
+    nt.links.new(mp.outputs["Vector"], patch.inputs["Vector"])
+    hue = RM._mix_f(nt, 0.45, RM._mr(nt, patch.outputs["Fac"], 0.3, 0.7), rnd.outputs["Red"])
+    pane = RM._ramp(nt, hue, stops)
     pane = RM._scale_col(nt, pane, RM._madd(nt, rnd.outputs["Green"], 0.3, 0.85))
     pane = RM._scale_col(nt, pane, RM._math(nt, 'MINIMUM', RM._madd(nt, norm, 0.45, 0.55), 1.6))
     # pane walls: 0.4-1.2 mm lines between areoles
     wall = RM._mr(nt, ve.outputs["Distance"], 0.03, 0.09, 1.0, 0.0, smooth=True)
-    vein = RM._math(nt, 'MAXIMUM', major, RM._math(nt, 'MULTIPLY', wall, 0.85))
+    vein = RM._math(nt, 'MAXIMUM', major, RM._math(nt, 'MULTIPLY', wall, 0.55))
     hs = nt.nodes.new("ShaderNodeHueSaturation")
     hs.inputs["Saturation"].default_value = 0.5
     hs.inputs["Value"].default_value = vein_mul
@@ -909,6 +931,13 @@ def import_scan(key, nodes=None):
             bpy.data.objects.remove(o, do_unlink=True)
     obj = P.join(keep, keep[0].name.split(".")[0])
     P.apply_all(obj)
+    # glTF splits vertices at every UV seam; weld them (UVs live on the
+    # loops and survive) so decimation and smooth normals see one surface
+    bm = bmesh.new()
+    bm.from_mesh(obj.data)
+    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5)
+    bm.to_mesh(obj.data)
+    bm.free()
     return obj
 
 
@@ -1143,7 +1172,8 @@ def smart_uv(obj, layer="UVBake", margin=0.003):
     except (TypeError, RuntimeError):
         bpy.ops.uv.pack_islands(rotate=True, margin=margin)
     bpy.ops.object.mode_set(mode='OBJECT')
-    return uvl
+    # edit mode reallocates the layers: the old RNA pointer now dangles
+    return me.uv_layers[layer]
 
 
 def _keep_only_uv(obj, layer):
@@ -1180,7 +1210,7 @@ def _dilate(px, cov, iters=12):
 
 
 def bake(job, obj, slot=None, res=None, sources=None, uv="smart", ao="auto", e_nits=None,
-         extrusion=0.03, ray=0.0, ao_samples=16, alpha=None):
+         extrusion=0.03, ray=0.0, ao_samples=16, alpha=None, preview_bake=None):
     """Bake one texture set for obj (all its materials -> one slot).
       sources   high-poly objects to bake FROM (selected-to-active): their
                 shading (scan maps, dye, overlays) and their surface detail
@@ -1192,13 +1222,19 @@ def bake(job, obj, slot=None, res=None, sources=None, uv="smart", ao="auto", e_n
                 (scan AO maps), 'both', 'none', 'auto' (= both if any
                 QR_AO node exists, else geo)
       alpha     None = auto (any Alpha < 1 / linked): BC alpha = mask
+      preview_bake  bake under QR_PREVIEW_ONLY too (into QR_PREVIEW_DIR/
+                _bake): True for meshes whose preview would lie without it
+                (a decimated scan only looks right with its baked normals);
+                None = the QR_PREVIEW_BAKE env var
     Returns the slot record; obj's materials are replaced by the single
-    baked material (named in the record). Under QR_PREVIEW_ONLY nothing is
-    baked: the record is {"slot", "preview": True} and obj keeps its
-    procedural materials for the look-dev render."""
+    baked material (named in the record). Under QR_PREVIEW_ONLY (and no
+    preview_bake) nothing is baked: the record is {"slot", "preview": True}
+    and obj keeps its procedural materials for the look-dev render."""
     mname, tbase = _slot_names(job, slot)
     res = res or job.tex_res
-    if job.preview_only:
+    if preview_bake is None:
+        preview_bake = bool(os.environ.get("QR_PREVIEW_BAKE"))
+    if job.preview_only and not preview_bake:
         return {"slot": mname, "preview": True}
     shade = list(sources) if sources else [obj]
     has_e = _used(shade, "Emission Strength")
@@ -1290,8 +1326,11 @@ def bake(job, obj, slot=None, res=None, sources=None, uv="smart", ao="auto", e_n
     obj.data.materials.clear()
     obj.data.materials.append(mat)
     rec = {"slot": mat.name}
-    for k, v in paths.items():
-        rec[k] = _rel(v)
+    if job.preview_only:
+        rec["preview"] = True
+    else:
+        for k, v in paths.items():
+            rec[k] = _rel(v)
     if em is not None:
         rec["e_nits"] = float(e_nits if e_nits is not None else 30.0)
     if has_coat:
@@ -1528,8 +1567,16 @@ def bend_normals(obj, center, amount=0.6, mat_index=None):
             v = me.vertices[me.loops[li].vertex_index].co
             rad = (v - c)
             rad = rad.normalized() if rad.length > 1e-6 else fn
-            nrm = fn if fn.dot(rad) >= 0 else -fn
-            normals.append((nrm * (1.0 - amount) + rad * amount).normalized())
+            # never bend past the face's own hemisphere: a shading normal
+            # facing away from the geometric one renders the card black (and
+            # UE's two-sided flip would invert it again on the back face)
+            if rad.dot(fn) < 0.0:
+                rad = rad - fn * rad.dot(fn)
+                rad = rad.normalized() if rad.length > 1e-6 else fn
+            n = (fn * (1.0 - amount) + rad * amount).normalized()
+            if n.dot(fn) < 0.35:
+                n = (n + fn * (0.35 - n.dot(fn))).normalized()
+            normals.append(n)
     me.normals_split_custom_set(normals)
 
 
@@ -1555,6 +1602,7 @@ def render(objs, path, view=(0.55, -1.0, 0.3), focus=None, res=(1200, 800), samp
     sc.render.engine = 'CYCLES'
     sc.cycles.samples = samples
     sc.cycles.use_denoising = True
+    sc.cycles.transparent_max_bounces = 64       # stacked alpha leaf cards
     sc.render.resolution_x, sc.render.resolution_y = res
     sc.render.film_transparent = False
     sc.view_settings.view_transform = 'AgX'
@@ -1622,12 +1670,13 @@ def _finish(job, out, t0):
         raise RuntimeError("builder returned no mesh object")
     P.apply_all(obj)
     obj.name = obj.data.name = job.mesh
-    for c in out.collision_from or []:
+    others = [c for c in out.collision_from or [] if c is not obj]
+    for c in others:
         P.apply_all(c)
     mn, mx = P.bounds([obj])
     dz = -mn.z
     obj.data.transform(Matrix.Translation((0, 0, dz)))
-    for c in out.collision_from or []:
+    for c in others:
         c.data.transform(Matrix.Translation((0, 0, dz)))
     mn, mx = P.bounds([obj])
     size = mx - mn
