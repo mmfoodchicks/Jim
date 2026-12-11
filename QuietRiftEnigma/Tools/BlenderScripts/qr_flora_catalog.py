@@ -37,8 +37,10 @@ Units and conventions
     alpha and the slot's "coat" key -> M_QR_PBR_Coat in UE.
   * Folders: plants -> disk folder "Flora" (UE /Game/Meshes/Flora/<Mesh>);
     rocks and landforms -> disk folder "nature_rocks", UE bucket "Rocks"
-    (/Game/Meshes/Rocks/<Mesh>). qr_pbr_pipeline.FOLDER_TO_BUCKET needs a
-    'nature_rocks': 'Rocks' entry before the first rock export.
+    (/Game/Meshes/Rocks/<Mesh>). FOLDER_TO_BUCKET needs a
+    'nature_rocks': 'Rocks' entry before the first rock export, in all
+    three copies: qr_pbr_pipeline.py, EditorScripts/qr_apply_pbr_manifest.py
+    and EditorScripts/qr_seed_items.py.
   * Texture budget (Git LFS): 1024 px per texture set; 2048 only where
     "tex_res" says so (trees, large outcrops and cliffs).
 
@@ -70,13 +72,20 @@ Module-level names
   ROCKS            SM_NAT_* rocks and landforms: source, size_m, bury_m,
                    geology, parts, tri_budget, tex_res, nanite, collision
   GROUND_FAMILIES  ground texture families: "soil" (flat) and "slope"
-                   (rock) layers, each a scan set + dye + tile size in metres
+                   (rock) layers, each a scan set + dye + tile size in
+                   metres, plus optional "soil_b" / "overlay" layers and the
+                   world-aligned ground material they assume (GROUND_MASTER)
   BIOME_GROUND     biome profile name (BP_*) -> GROUND_FAMILIES key
+  GROUND_PROFILE_TWEAKS  per-profile adjustments on top of the family
+                   (tint multiply, brightness, wetness, layer mixes)
+  FIXED_YAW_MESHES meshes that must not get a random yaw (wind-combed)
   BIOME_PALETTES   biome profile name -> scatter palette, a list of
                    (mesh_name, weight, min_scale, max_scale, z_offset_cm,
                    align_to_surface) -- the QRScatterEntry fields that
                    qr_seed_biome_profiles._build_palette writes
   SOURCES          every external asset id -> site, kind, licence, url, use
+  ue_path(mesh), built_meshes(), all_meshes(), harvestable_meshes(),
+  palette_paths(profile)   helpers (no engine imports)
 
 PART KEYS (one dict per material slot)
   part      slot name ("bark", "leaf", "bulb_skin", ...)
@@ -1277,4 +1286,646 @@ COVER = {
         "tri_budget": 4000, "tex_res": 1024, "collision": "none",
         "notes": "Folder nature_rocks (bucket Rocks).",
     },
+}
+
+
+# ─── Rocks and landforms ─────────────────────────────────────────────
+# Real scans, re-toned to canon geology. Rule: keep the scan's own
+# normal map and relief (that is the real micro-detail), convert its
+# colour to luminance, re-dye it with the geology's colour and add the
+# canon overlays. The base rock of the moon is iron-rich BASALT (VB s2,
+# s3.1): matte charcoal, S0, plagioclase salt, gas vesicles, pale dust
+# in every crack. Angular, fractured, jointed scans were chosen over
+# rounded granite boulders, which would read as black granite.
+# "bury_m": sink the mesh this far below z = 0 (origin at the resting
+# plane). Large pieces: Nanite on, collision from a decimated hull.
+
+ROCKS = {
+    "SM_NAT_ROCK_BASALT_A": {
+        "display": "Basalt cobble", "geology": "basalt", "approach": "scan_mod",
+        "folder": FOLDER_ROCKS, "source": "ph:moon_rock_02", "size_m": 0.25, "bury_m": 0.04,
+        "parts": [{"part": "rock", "base": "ph:moon_rock_02", "gloss": "S0",
+                   "tint": [(0.0, _rgb(0.11, 0.11, 0.105)), (1.0, _rgb(0.27, 0.265, 0.26))],
+                   "features": [("rm_basalt_detail", "rm:basalt groundmass salt over the scan"),
+                                ("cavity_dust", {"rgb": _rgb(0.62, 0.61, 0.58), "amount": 0.45})]}],
+        "biomes": ["BP_BasaltShelf", "BP_WindPlains", "BP_CraterFloors", "BP_RidgeShadows",
+                   "BP_HighRims", "BP_CanyonWebs"],
+        "tri_budget": 1500, "tex_res": 1024, "nanite": False, "collision": "none",
+    },
+    "SM_NAT_ROCK_BASALT_B": {
+        "display": "Vesicular basalt stone", "geology": "basalt", "approach": "scan_mod",
+        "folder": FOLDER_ROCKS, "source": "ph:moon_rock_07", "size_m": 0.10, "bury_m": 0.015,
+        "parts": [{"part": "rock", "base": "ph:moon_rock_07", "gloss": "S0",
+                   "tint": [(0.0, _rgb(0.09, 0.09, 0.088)), (1.0, _rgb(0.24, 0.235, 0.23))],
+                   "features": [("vesicles", "keep the scan's gas holes; add rm:basalt vesicles 5 %"),
+                                ("cavity_dust", {"rgb": _rgb(0.60, 0.59, 0.56), "amount": 0.35})]}],
+        "biomes": ["BP_BasaltShelf", "BP_CraterFloors", "BP_ThermalCracks", "BP_GlassDunes"],
+        "tri_budget": 1200, "tex_res": 1024, "nanite": False, "collision": "none",
+    },
+    "SM_NAT_ROCK_IRON": {
+        "display": "Iron-weathered basalt block", "geology": "iron_basalt", "approach": "scan_mod",
+        "folder": FOLDER_ROCKS, "source": "ph:rock_07", "size_m": 0.32, "bury_m": 0.05,
+        "parts": [{"part": "rock", "base": "ph:rock_07", "gloss": "S0",
+                   "tint": [(0.0, _rgb(0.07, 0.065, 0.06)), (1.0, _rgb(0.20, 0.18, 0.17))],
+                   "features": [("keep_scan_oxide", "the scan's real rust-brown weathering rind is "
+                                                    "kept (hue mask) and pushed to 0.42,0.20,0.10"),
+                                ("iron_flecks", {"cell_m": 0.003, "density": 0.06,
+                                                 "note": "magnetite glints, metallic"})]}],
+        "biomes": ["BP_MagneticRidges", "BP_WetBasins", "BP_CraterFloors"],
+        "tri_budget": 1500, "tex_res": 1024, "nanite": False, "collision": "none",
+    },
+    "SM_NAT_BOULDER_BASALT": {
+        "display": "Fractured basalt boulder", "geology": "basalt", "approach": "scan_mod",
+        "folder": FOLDER_ROCKS, "source": "ph:boulder_01", "size_m": 1.8, "bury_m": 0.25,
+        "parts": [{"part": "rock", "base": "ph:boulder_01", "gloss": "S0",
+                   "tint": [(0.0, _rgb(0.09, 0.09, 0.088)), (1.0, _rgb(0.28, 0.275, 0.27))],
+                   "features": [("rm_basalt_detail", "groundmass salt + 4 % vesicles"),
+                                ("lichen_to_dust", "the scan's lichen patches become pale mineral "
+                                                   "dust 0.58,0.57,0.54 (S0)"),
+                                ("cavity_dust", {"rgb": _rgb(0.62, 0.61, 0.58), "amount": 0.5})]}],
+        "biomes": ["BP_BasaltShelf", "BP_WindPlains", "BP_MeltlineEdges", "BP_CraterFloors",
+                   "BP_RidgeShadows", "BP_HighRims", "BP_ColdBasins", "BP_CanyonWebs",
+                   "BP_WetBasins"],
+        "tri_budget": 8000, "tex_res": 1024, "nanite": True, "collision": "hull",
+        "notes": "Same geometry carries the Meltpod Rind pods (SM_FLR_MELTPOD_RIND); keep "
+                 "them apart in scatter (Meltpod only spawns in ThermalCracks).",
+    },
+    "SM_NAT_BLOCK_BASALT": {
+        "display": "Jointed basalt block", "geology": "basalt", "approach": "scan_mod",
+        "folder": FOLDER_ROCKS, "source": "ph:namaqualand_boulder_03", "size_m": 3.1, "bury_m": 0.35,
+        "parts": [{"part": "rock", "base": "ph:namaqualand_boulder_03", "gloss": "S0",
+                   "tint": [(0.0, _rgb(0.08, 0.08, 0.078)), (1.0, _rgb(0.26, 0.255, 0.25))],
+                   "features": [("joint_faces", "flat joint faces slightly smoother, darker"),
+                                ("cavity_dust", {"rgb": _rgb(0.62, 0.61, 0.58), "amount": 0.5})]}],
+        "biomes": ["BP_BasaltShelf", "BP_CraterFloors", "BP_RidgeShadows", "BP_HighRims",
+                   "BP_CanyonWebs", "BP_WindPlains"],
+        "tri_budget": 10000, "tex_res": 2048, "nanite": True, "collision": "hull",
+    },
+    "SM_NAT_BOULDER_IRON": {
+        "display": "Iron-oxide basalt boulder", "geology": "iron_basalt", "approach": "scan_mod",
+        "folder": FOLDER_ROCKS, "source": "ph:namaqualand_boulder_04", "size_m": 2.5, "bury_m": 0.3,
+        "parts": [{"part": "rock", "base": "ph:namaqualand_boulder_04", "gloss": "S0",
+                   "tint": [(0.0, _rgb(0.07, 0.06, 0.055)), (1.0, _rgb(0.22, 0.19, 0.17))],
+                   "features": [("scan_orange_to_oxide", "the scan's orange lichen mask becomes "
+                                                         "haematite/goethite weathering 0.45,0.18,0.08"),
+                                ("rm_basalt_weather", "rm:basalt(weather=0.8) overlay"),
+                                ("iron_flecks", {"cell_m": 0.004, "density": 0.05})]}],
+        "biomes": ["BP_MagneticRidges", "BP_CraterFloors", "BP_ThermalCracks"],
+        "tri_budget": 9000, "tex_res": 1024, "nanite": True, "collision": "hull",
+    },
+    "SM_NAT_SLAB_SINTER": {
+        "display": "Sinter crust slab", "geology": "sinter", "approach": "scan_mod",
+        "folder": FOLDER_ROCKS, "source": "ph:namaqualand_boulder_05", "size_m": 1.4, "bury_m": 0.2,
+        "parts": [{"part": "rock", "base": "ph:namaqualand_boulder_05", "gloss": "S1",
+                   "coat": (0.2, 0.3),
+                   "tint": [(0.0, _rgb(0.46, 0.44, 0.40)), (0.6, _rgb(0.70, 0.68, 0.63)),
+                            (1.0, _rgb(0.82, 0.80, 0.75))],
+                   "features": [("laminae", "fine horizontal growth laminae (opaline sinter)"),
+                                ("stain", "sulfur yellow 0.78,0.68,0.26 and rust 0.48,0.24,0.10 "
+                                          "seep stains on the lower third"),
+                                ("sparkle", {"cell_m": 0.0008, "density": 0.05})]}],
+        "biomes": ["BP_ThermalCracks", "BP_CraterFloors", "BP_GlassDunes"],
+        "tri_budget": 6000, "tex_res": 1024, "nanite": True, "collision": "hull",
+        "notes": "'sintered crater floors', 'ceramic crust', 'broken mineral plates' (VB s2, s3): "
+                 "hot-spring opaline sinter is the clear-grit source rock (s3.1 Clear Grit).",
+    },
+    "SM_NAT_BOULDER_GLASS": {
+        "display": "Wind-polished tachylite boulder", "geology": "glass", "approach": "scan_mod",
+        "folder": FOLDER_ROCKS, "source": "ph:namaqualand_boulder_06", "size_m": 1.2, "bury_m": 0.2,
+        "parts": [{"part": "rock", "base": "rm:tachylite('Darkglass', knapped=False)",
+                   "relief": ("ph:namaqualand_boulder_06", 0.35, 1.0), "gloss": "S3",
+                   "features": [("polish", "windward faces (+X) polished rough 0.05; lee faces "
+                                           "frosted by sand-blast rough 0.35"),
+                                ("conchoidal_chips", "3-6 fresh chip scars with ripple rings"),
+                                ("thin_edges", "brown-black, never clear (s3.1)")]}],
+        "biomes": ["BP_GlassDunes", "BP_HighRims"],
+        "tri_budget": 6000, "tex_res": 1024, "nanite": True, "collision": "hull",
+        "notes": "GlassDunes 'polished wave ridges ... catches hard highlights' (VB s3).",
+    },
+    "SM_NAT_OUTCROP_STRATA": {
+        "display": "Stacked basalt-flow outcrop", "geology": "basalt", "approach": "scan_mod",
+        "folder": FOLDER_ROCKS, "source": "ph:rock_face_01", "size_m": 7.1, "bury_m": 0.8,
+        "parts": [{"part": "rock", "base": "ph:rock_face_01", "gloss": "S0",
+                   "tint": [(0.0, _rgb(0.07, 0.07, 0.068)), (1.0, _rgb(0.25, 0.245, 0.24))],
+                   "features": [("strata", "keep the scan's layering: alternate flows charcoal / "
+                                           "slate; 1-2 thin iron-red 'bole' layers 0.42,0.18,0.10 "
+                                           "between flows (real weathered flow tops)"),
+                                ("cavity_dust", {"rgb": _rgb(0.60, 0.59, 0.56), "amount": 0.4}),
+                                ("drip_stains", "dark wet streaks under ledges")]}],
+        "biomes": ["BP_RidgeShadows", "BP_CanyonWebs", "BP_HighRims", "BP_CraterFloors",
+                   "BP_MeltlineEdges"],
+        "tri_budget": 30000, "tex_res": 2048, "nanite": True, "collision": "hull",
+        "notes": "VB s2: 'terrain strata, crack directionality ... mineral banding'.",
+    },
+    "SM_NAT_SHELF_BASALT": {
+        "display": "Fractured basalt shelf", "geology": "basalt", "approach": "scan_mod",
+        "folder": FOLDER_ROCKS, "source": "ph:namaqualand_cliff_02", "size_m": 20.0, "bury_m": 1.0,
+        "parts": [{"part": "rock", "base": "ph:namaqualand_cliff_02", "gloss": "S0",
+                   "tint": [(0.0, _rgb(0.06, 0.06, 0.058)), (1.0, _rgb(0.23, 0.225, 0.22))],
+                   "features": [("joint_cracks", "the scan's joint network keeps its depth; pale "
+                                                 "dust packed into every crack (canon BasaltShelf)"),
+                                ("cavity_dust", {"rgb": _rgb(0.64, 0.63, 0.60), "amount": 0.6})]}],
+        "biomes": ["BP_BasaltShelf", "BP_WindPlains", "BP_CraterFloors", "BP_RidgeShadows"],
+        "tri_budget": 40000, "tex_res": 2048, "nanite": True, "collision": "hull",
+        "notes": "The landform that gives the flat dev map 'shelf edges' (VB s3 BasaltShelf). "
+                 "Collision: 3-4 convex hulls, not one.",
+    },
+    "SM_NAT_CLIFF_BASALT": {
+        "display": "Craggy basalt cliff", "geology": "basalt", "approach": "scan_mod",
+        "folder": FOLDER_ROCKS, "source": "ph:mountainside", "size_m": 10.5, "bury_m": 1.0,
+        "parts": [{"part": "rock", "base": "ph:mountainside", "gloss": "S0",
+                   "tint": [(0.0, _rgb(0.06, 0.06, 0.06)), (1.0, _rgb(0.24, 0.235, 0.23))],
+                   "features": [("moss_to_lichen", "the scan's green moss (hue mask) is dyed "
+                                                   "pale mineral grey 0.50,0.52,0.52 with "
+                                                   "rm:sparkle, so it reads as crust lichen in "
+                                                   "every biome; one texture set only"),
+                                ("cavity_dust", {"rgb": _rgb(0.58, 0.58, 0.56), "amount": 0.4}),
+                                ("iron_seep", "sparse rust seep streaks 0.40,0.20,0.10")]}],
+        "biomes": ["BP_RidgeShadows", "BP_HighRims", "BP_CanyonWebs", "BP_MagneticRidges",
+                   "BP_ColdBasins"],
+        "tri_budget": 40000, "tex_res": 2048, "nanite": True, "collision": "hull",
+        "notes": "CraterWalls / RidgeShadows 'steep exposed walls with ledges ... visible "
+                 "geological history' (VB s3).",
+    },
+}
+
+
+# ─── Biome scatter palettes ──────────────────────────────────────────
+# One list per BP_* profile in Tools/EditorScripts/qr_seed_biome_profiles.py,
+# in that script's tuple shape:
+#     (mesh_name, weight, min_scale, max_scale, z_offset_cm, align_to_surface)
+# mesh_name is a bare SM_ name; ue_path(mesh_name) gives the asset path.
+# Meshes are built at REAL scale, so scales stay near 1.0 (rocks have no
+# canonical size and range wider).
+#
+# HARVESTABLE RULE: the harvestable species meshes (the SPECIES "mesh"
+# names, variant role "harvestable") are NEVER in a palette. They are
+# placed only by AQRResourceStreamer as AQRHarvestable* actors, so every
+# copy the player sees can be harvested. A palette may carry a species
+# only through a built NON-harvestable dressing variant (role
+# "dressing": SM_FLR_GLASSBARK_SAPLING, SM_FLR_SMOKEBARK_SAPLING), which
+# looks like a young plant and yields nothing. Cover and rocks never
+# yield anything either; ore nodes stay with AQRMineralNode.
+#
+# align_to_surface: True for things that lie on the ground (rocks,
+# moss, lichen, pebbles, litter, deadfall); False for things that grow
+# up against gravity (grass, shrubs, saplings, snags).
+#
+# FIXED_YAW_MESHES: built with a lean or comb along +X (the prevailing
+# wind, PLANET canon). _build_palette sets random_yaw=True for every
+# entry today; for these the editor step must set random_yaw False (or
+# jitter yaw by at most +/-15 deg) so a field reads as wind-combed.
+FIXED_YAW_MESHES = ("SM_NAT_WINDGRASS",)
+
+BIOME_PALETTES = {
+    # Surface ----------------------------------------------------------
+    "BP_BasaltShelf": [   # charcoal shelves, pale dust in cracks, clean sightlines
+        ("SM_NAT_SHELF_BASALT",        0.4, 0.7, 1.2, -40.0, True),
+        ("SM_NAT_BLOCK_BASALT",        1.0, 0.6, 1.3, -15.0, True),
+        ("SM_NAT_BOULDER_BASALT",      1.5, 0.6, 1.4, -10.0, True),
+        ("SM_NAT_ROCK_BASALT_A",       4.0, 0.7, 1.6,   0.0, True),
+        ("SM_NAT_PEBBLES_BASALT",      4.0, 0.8, 1.3,   0.0, True),
+        ("SM_NAT_PEBBLE_SUCCULENT",    2.5, 0.8, 1.3,   0.0, True),
+        ("SM_NAT_WINDGRASS",           3.0, 0.7, 1.2,   0.0, False),
+        ("SM_FLR_GLASSBARK_SAPLING",   0.8, 0.8, 1.2,   0.0, False),
+        ("SM_NAT_GLASSBARK_SNAG",      0.4, 0.8, 1.2,  -5.0, False),
+        ("SM_NAT_DEADFALL_GLASSBARK",  0.4, 0.8, 1.2,  -5.0, True),
+        ("SM_NAT_STUMP_SMOKEBARK",     0.4, 0.8, 1.2,  -3.0, True),
+        ("SM_NAT_LITTER_BRANCHES",     1.0, 0.8, 1.2,   0.0, True),
+    ],
+    "BP_WindPlains": [    # hardpan, low growth in parallel wind bands
+        ("SM_NAT_WINDGRASS",           8.0, 0.7, 1.3,   0.0, False),
+        ("SM_NAT_SHRUB_DRY",           2.0, 0.7, 1.2,   0.0, False),
+        ("SM_FLR_SMOKEBARK_SAPLING",   0.6, 0.8, 1.2,   0.0, False),
+        ("SM_NAT_STUMP_SMOKEBARK",     0.4, 0.8, 1.2,  -3.0, True),
+        ("SM_NAT_DEADFALL_GLASSBARK",  0.2, 0.8, 1.1,  -5.0, True),
+        ("SM_NAT_LITTER_BRANCHES",     0.8, 0.8, 1.2,   0.0, True),
+        ("SM_NAT_ROCK_BASALT_A",       2.0, 0.6, 1.4,   0.0, True),
+        ("SM_NAT_PEBBLES_BASALT",      2.0, 0.8, 1.3,   0.0, True),
+        ("SM_NAT_BOULDER_BASALT",      0.5, 0.6, 1.2, -10.0, True),
+        ("SM_NAT_BLOCK_BASALT",        0.2, 0.6, 1.1, -15.0, True),
+        ("SM_NAT_SHELF_BASALT",        0.1, 0.6, 1.0, -40.0, True),
+    ],
+    "BP_MeltlineEdges": [  # wet stone, drip lines, mixed plant life
+        ("SM_NAT_MOSS_TEAL",           4.0, 0.8, 1.4,   0.0, True),
+        ("SM_NAT_WINDGRASS",           2.0, 0.7, 1.1,   0.0, False),
+        ("SM_FLR_GLASSBARK_SAPLING",   1.0, 0.8, 1.2,   0.0, False),
+        ("SM_FLR_SMOKEBARK_SAPLING",   0.8, 0.8, 1.2,   0.0, False),
+        ("SM_NAT_GLASSBARK_SNAG",      0.3, 0.8, 1.2,  -5.0, False),
+        ("SM_NAT_DEADFALL_GLASSBARK",  0.5, 0.8, 1.2,  -5.0, True),
+        ("SM_NAT_LITTER_BRANCHES",     1.2, 0.8, 1.2,   0.0, True),
+        ("SM_NAT_BOULDER_BASALT",      1.5, 0.6, 1.4, -10.0, True),
+        ("SM_NAT_ROCK_BASALT_A",       2.5, 0.6, 1.5,   0.0, True),
+        ("SM_NAT_OUTCROP_STRATA",      0.2, 0.6, 1.1, -60.0, True),
+    ],
+    "BP_CraterFloors": [   # compacted dust, debris fans, broken mineral plates
+        ("SM_NAT_SLAB_SINTER",         1.0, 0.6, 1.4, -10.0, True),
+        ("SM_NAT_ROCK_BASALT_A",       4.0, 0.6, 1.6,   0.0, True),
+        ("SM_NAT_ROCK_BASALT_B",       3.0, 0.8, 1.6,   0.0, True),
+        ("SM_NAT_ROCK_IRON",           1.0, 0.7, 1.4,   0.0, True),
+        ("SM_NAT_PEBBLES_BASALT",      4.0, 0.8, 1.3,   0.0, True),
+        ("SM_NAT_BOULDER_BASALT",      1.0, 0.6, 1.4, -10.0, True),
+        ("SM_NAT_BLOCK_BASALT",        0.6, 0.6, 1.3, -15.0, True),
+        ("SM_NAT_BOULDER_IRON",        0.3, 0.6, 1.2, -15.0, True),
+        ("SM_NAT_SHRUB_DRY",           1.2, 0.6, 1.0,   0.0, False),
+        ("SM_NAT_PEBBLE_SUCCULENT",    1.5, 0.8, 1.3,   0.0, True),
+        ("SM_NAT_WINDGRASS",           1.0, 0.6, 0.9,   0.0, False),
+        ("SM_NAT_STUMP_SMOKEBARK",     0.2, 0.8, 1.1,  -3.0, True),
+        ("SM_NAT_OUTCROP_STRATA",      0.1, 0.6, 1.0, -60.0, True),
+    ],
+    # Mid --------------------------------------------------------------
+    "BP_WetBasins": [      # damp, stained, olive-teal moss mats, amber fungus
+        ("SM_NAT_MOSS_DARK",           5.0, 0.8, 1.5,   0.0, True),
+        ("SM_NAT_MOSS_TEAL",           3.0, 0.8, 1.4,   0.0, True),
+        ("SM_NAT_AMBER_FUNGUS",        2.5, 0.7, 1.3,   0.0, True),
+        ("SM_NAT_ROCK_IRON",           1.0, 0.7, 1.3,   0.0, True),
+        ("SM_NAT_BOULDER_BASALT",      0.8, 0.6, 1.2, -15.0, True),
+        ("SM_NAT_LITTER_BRANCHES",     0.6, 0.8, 1.2,   0.0, True),
+    ],
+    "BP_ShallowFens": [    # ink-black flats, reeds come from the streamer
+        ("SM_NAT_MOSS_TEAL",           4.0, 0.8, 1.5,   0.0, True),
+        ("SM_NAT_MOSS_DARK",           3.0, 0.8, 1.4,   0.0, True),
+        ("SM_NAT_AMBER_FUNGUS",        1.5, 0.7, 1.2,   0.0, True),
+        ("SM_NAT_LITTER_BRANCHES",     0.5, 0.8, 1.2,   0.0, True),
+        ("SM_NAT_ROCK_BASALT_A",       0.8, 0.6, 1.2,  -3.0, True),
+    ],
+    "BP_ThermalCracks": [  # ceramic crust, sulfur runoff, black rock
+        ("SM_NAT_SLAB_SINTER",         2.5, 0.6, 1.5, -10.0, True),
+        ("SM_NAT_ROCK_BASALT_B",       4.0, 0.8, 1.8,   0.0, True),
+        ("SM_NAT_BOULDER_IRON",        0.6, 0.6, 1.2, -15.0, True),
+        # no SM_NAT_BOULDER_BASALT here: it shares the boulder_01 scan with
+        # the harvestable Meltpod Rind, which lives only in this biome.
+        ("SM_NAT_BLOCK_BASALT",        0.5, 0.6, 1.2, -15.0, True),
+        ("SM_NAT_ICEPLANT",            1.5, 0.8, 1.3,   0.0, True),
+        ("SM_NAT_PEBBLES_BASALT",      2.0, 0.8, 1.3,   0.0, True),
+    ],
+    "BP_GlassDunes": [     # smoke-black glass sand, polished wave ridges
+        ("SM_NAT_BOULDER_GLASS",       1.0, 0.6, 1.6, -15.0, True),
+        ("SM_NAT_ROCK_BASALT_B",       1.5, 0.8, 1.6,   0.0, True),
+        ("SM_NAT_KNIFELEAF_FAN",       2.5, 0.7, 1.3,   0.0, False),
+        ("SM_NAT_PEBBLE_SUCCULENT",    1.5, 0.8, 1.3,   0.0, True),
+        ("SM_NAT_ICEPLANT",            2.0, 0.8, 1.3,   0.0, True),
+        ("SM_NAT_GLASSBARK_SNAG",      0.3, 0.8, 1.2, -10.0, False),
+        ("SM_NAT_SLAB_SINTER",         0.4, 0.6, 1.2, -10.0, True),
+    ],
+    "BP_MossFields": [     # spongey dark moss, nodule growths, soft depressions
+        ("SM_NAT_MOSS_DARK",           8.0, 0.8, 1.6,   0.0, True),
+        ("SM_NAT_MOSS_TEAL",           3.0, 0.8, 1.4,   0.0, True),
+        ("SM_NAT_AMBER_FUNGUS",        1.5, 0.7, 1.3,   0.0, True),
+        ("SM_NAT_ROCK_BASALT_A",       1.0, 0.6, 1.3,  -3.0, True),
+        ("SM_NAT_BOULDER_BASALT",      0.3, 0.6, 1.1, -15.0, True),
+        ("SM_NAT_LITTER_BRANCHES",     0.5, 0.8, 1.2,   0.0, True),
+    ],
+    # Deep -------------------------------------------------------------
+    "BP_MagneticRidges": [  # iron red, gunmetal, stone fins, ferric blooms (streamer)
+        ("SM_NAT_BOULDER_IRON",        1.5, 0.6, 1.4, -15.0, True),
+        ("SM_NAT_ROCK_IRON",           4.0, 0.6, 1.6,   0.0, True),
+        ("SM_NAT_BLOCK_BASALT",        0.8, 0.6, 1.3, -15.0, True),
+        ("SM_NAT_CLIFF_BASALT",        0.2, 0.6, 1.1, -80.0, True),
+        ("SM_NAT_PEBBLES_BASALT",      2.0, 0.8, 1.3,   0.0, True),
+        ("SM_NAT_SHRUB_DRY",           0.6, 0.6, 1.0,   0.0, False),
+    ],
+    "BP_HighRims": [       # frost grey, hard black, white edge light
+        ("SM_NAT_CRYSTAL_LICHEN",      4.0, 0.8, 1.4,   0.0, True),
+        ("SM_NAT_BLOCK_BASALT",        1.2, 0.6, 1.4, -15.0, True),
+        ("SM_NAT_BOULDER_BASALT",      1.2, 0.6, 1.4, -10.0, True),
+        ("SM_NAT_BOULDER_GLASS",       0.4, 0.6, 1.2, -15.0, True),
+        ("SM_NAT_CLIFF_BASALT",        0.3, 0.6, 1.1, -80.0, True),
+        ("SM_NAT_OUTCROP_STRATA",      0.3, 0.6, 1.1, -60.0, True),
+        ("SM_NAT_ROCK_BASALT_A",       3.0, 0.6, 1.5,   0.0, True),
+        ("SM_NAT_PEBBLES_BASALT",      2.0, 0.8, 1.3,   0.0, True),
+        ("SM_NAT_PEBBLE_SUCCULENT",    1.0, 0.8, 1.2,   0.0, True),
+        ("SM_NAT_SHRUB_DRY",           0.6, 0.6, 0.9,   0.0, False),
+    ],
+    "BP_ColdBasins": [     # frost crust, mineral ponds, black basalt
+        ("SM_NAT_CRYSTAL_LICHEN",      3.0, 0.8, 1.5,   0.0, True),
+        ("SM_NAT_MOSS_DARK",           2.0, 0.7, 1.2,   0.0, True),
+        ("SM_NAT_ICEPLANT",            1.0, 0.8, 1.2,   0.0, True),
+        ("SM_NAT_BOULDER_BASALT",      1.0, 0.6, 1.3, -15.0, True),
+        ("SM_NAT_ROCK_BASALT_A",       2.0, 0.6, 1.4,   0.0, True),
+        ("SM_NAT_CLIFF_BASALT",        0.1, 0.6, 1.0, -80.0, True),
+    ],
+    "BP_CanyonWebs": [     # ravines, hanging fibre, damp green, web ivory
+        ("SM_NAT_SILKCYST_VINE",       4.0, 0.7, 1.4,   0.0, True),
+        ("SM_NAT_MOSS_TEAL",           2.5, 0.8, 1.4,   0.0, True),
+        ("SM_NAT_OUTCROP_STRATA",      0.6, 0.6, 1.2, -60.0, True),
+        ("SM_NAT_CLIFF_BASALT",        0.4, 0.6, 1.1, -80.0, True),
+        ("SM_NAT_BLOCK_BASALT",        0.8, 0.6, 1.3, -15.0, True),
+        ("SM_NAT_BOULDER_BASALT",      1.0, 0.6, 1.3, -10.0, True),
+        ("SM_NAT_ROCK_BASALT_A",       2.0, 0.6, 1.4,   0.0, True),
+        ("SM_NAT_LITTER_BRANCHES",     0.6, 0.8, 1.2,   0.0, True),
+    ],
+    "BP_RidgeShadows": [   # cobalt shadow corridors under broken ridges
+        ("SM_NAT_CLIFF_BASALT",        0.5, 0.6, 1.2, -80.0, True),
+        ("SM_NAT_OUTCROP_STRATA",      0.6, 0.6, 1.2, -60.0, True),
+        ("SM_NAT_SHELF_BASALT",        0.2, 0.6, 1.0, -40.0, True),
+        ("SM_NAT_BLOCK_BASALT",        1.0, 0.6, 1.3, -15.0, True),
+        ("SM_NAT_BOULDER_BASALT",      1.2, 0.6, 1.4, -10.0, True),
+        ("SM_NAT_ROCK_BASALT_A",       2.5, 0.6, 1.5,   0.0, True),
+        ("SM_NAT_PEBBLES_BASALT",      1.5, 0.8, 1.3,   0.0, True),
+        ("SM_NAT_SILKCYST_VINE",       1.0, 0.7, 1.2,   0.0, True),
+        ("SM_NAT_SHRUB_DRY",           1.0, 0.6, 1.1,   0.0, False),
+        ("SM_FLR_SMOKEBARK_SAPLING",   0.5, 0.8, 1.2,   0.0, False),
+        ("SM_NAT_LITTER_BRANCHES",     0.8, 0.8, 1.2,   0.0, True),
+    ],
+}
+
+
+# ─── Helpers (pure Python; safe in Blender and in the UE editor) ─────
+
+def _entry(mesh):
+    """Return (catalog entry, folder) for any built mesh name, or (None, None)."""
+    for v in SPECIES.values():
+        for var in v["variants"]:
+            if var.get("mesh") == mesh:
+                return v, FOLDER_FLORA
+    if mesh in COVER:
+        return COVER[mesh], COVER[mesh].get("folder", FOLDER_FLORA)
+    if mesh in ROCKS:
+        return ROCKS[mesh], ROCKS[mesh].get("folder", FOLDER_ROCKS)
+    return None, None
+
+
+def ue_path(mesh):
+    """'/Game/Meshes/<Bucket>/<Mesh>.<Mesh>' for a built mesh name."""
+    _, folder = _entry(mesh)
+    if folder is None:
+        raise KeyError("not a catalog mesh: %s" % mesh)
+    bucket = BUCKETS[folder]
+    return "/Game/Meshes/%s/%s.%s" % (bucket, mesh, mesh)
+
+
+def built_meshes():
+    """Every mesh this pass builds, in build order: species primaries and
+    their built variants, then cover, then rocks."""
+    out = []
+    for v in SPECIES.values():
+        for var in v["variants"]:
+            if var.get("build") and var.get("mesh"):
+                out.append(var["mesh"])
+    out.extend(COVER)
+    out.extend(ROCKS)
+    return out
+
+
+def harvestable_meshes():
+    """The species primaries (placed only by AQRResourceStreamer)."""
+    return [v["mesh"] for v in SPECIES.values()]
+
+
+def all_meshes():
+    """Alias kept for the editor scripts: same as built_meshes()."""
+    return built_meshes()
+
+
+def palette_paths(profile):
+    """BIOME_PALETTES[profile] with mesh names turned into UE asset paths,
+    in qr_seed_biome_profiles.py's tuple shape."""
+    return [(ue_path(m), w, mn, mx, z, al)
+            for (m, w, mn, mx, z, al) in BIOME_PALETTES[profile]]
+
+
+# ─── Ground: texture families per biome ──────────────────────────────
+# What the floor is made of. Every layer is a real Poly Haven ground or
+# rock scan. Its colour map is turned to luminance and re-dyed to the
+# biome's canon colour script (VB s3), so the scan supplies the real
+# relief, roughness and grain while canon supplies the colour.
+#
+# GROUND_MASTER is the material every family assumes. The existing
+# M_QR_Scan uses TexCoord x UVTiling, so on the 8 km dev-map cube one
+# texture tile stretches across kilometres. That is the main reason the
+# ground does not read as ground. The ground material must:
+#   * use world-aligned UVs: tile_m is the real size of one repeat, in
+#     metres, on the world XY plane;
+#   * blend soil -> slope by the world normal (slope_deg_start/_end), with
+#     the slope layer projected triplanar so cliffs do not stretch;
+#   * break repetition with two macro passes: a low-frequency world noise
+#     (macro_m) that varies brightness and hue by macro_var, and the same
+#     soil texture sampled again at 0.37x scale and rotated, lerped in by
+#     that noise;
+#   * add an optional overlay (dust streaks, frost, sulfur, sparkle)
+#     driven by world noise or the soil's cavity (AO) channel.
+#
+# Layer keys
+#   src        SOURCES key ("pht:<id>"). Download at 1k (budget); 2k only
+#              where tex_res says so.
+#   tile_m     metres per repeat (about the scan's real captured size)
+#   desat      0..1 colour removed before the dye (1 = pure luminance)
+#   tint       sRGB multiply applied after desaturation
+#   brightness extra multiply on the dyed albedo
+#   rough_mul  multiply on the scan's roughness (<1 = wetter, glossier)
+#   cavity     None or (sRGB, amount): colour pushed into the scan's AO
+#              cavities (pale dust in cracks, sulfur in seams)
+#   gloss      silica gloss stop for the layer (GLOSS); S0 unless stated
+#   notes      art intent
+
+GROUND_MASTER = {
+    "name": "M_QR_Ground",
+    "uv": "world_aligned_xy",
+    "slope_projection": "triplanar",
+    "slope_deg_start": 28.0,
+    "slope_deg_end": 42.0,
+    "macro_m": 37.0,
+    "macro_second_scale": 0.37,
+    "macro_var": 0.18,
+    "replaces": "MI_QR_Scan_GroundForest_x1p0 on the L_DevTest floor; the "
+                "keyword BIOME_GROUND list in qr_import_scan_textures.py",
+}
+
+_BASALT_DUST = _rgb(0.60, 0.59, 0.56)   # pale mineral dust in basalt cracks
+
+GROUND_FAMILIES = {
+    "GroundBasalt": {
+        "display": "Fractured basalt shelf",
+        "canon": "BasaltShelf: 'matte charcoal with pale dust trapped in cracks'; "
+                 "charcoal, ash grey, pale frost (VB s3).",
+        "soil": {"src": "pht:rock_ground_02", "tile_m": 3.0, "desat": 0.9,
+                 "tint": _rgb(0.30, 0.30, 0.29), "brightness": 0.85, "rough_mul": 1.0,
+                 "cavity": (_BASALT_DUST, 0.55),
+                 "notes": "fine gravelly soil reads as weathered basalt grit"},
+        "slope": {"src": "pht:dark_rock_02", "tile_m": 4.0, "desat": 0.6,
+                  "tint": _rgb(0.32, 0.32, 0.31), "brightness": 1.0, "rough_mul": 1.0,
+                  "cavity": (_BASALT_DUST, 0.45),
+                  "notes": "already black and jointed: the shelf edges"},
+        "overlay": None,
+    },
+    "GroundHardpan": {
+        "display": "Wind-scoured hardpan",
+        "canon": "WindPlains: 'open hardpan plains carved by steady crosswinds ... "
+                 "dust streamers run along the ground'; slate, muted tan (VB s3).",
+        "soil": {"src": "pht:dry_ground_01", "tile_m": 4.0, "desat": 0.7,
+                 "tint": _rgb(0.52, 0.50, 0.46), "brightness": 0.9, "rough_mul": 1.0,
+                 "cavity": None,
+                 "notes": "pale cracked crust; slate-tan, never Earth beige"},
+        "soil_b": {"src": "pht:mud_cracked_dry_riverbed_002", "tile_m": 2.0, "desat": 0.8,
+                   "tint": _rgb(0.44, 0.42, 0.39), "brightness": 0.9, "rough_mul": 1.0,
+                   "mix": 0.3, "notes": "deeper polygon cracks in macro-noise patches"},
+        "slope": {"src": "pht:dark_rock_02", "tile_m": 4.0, "desat": 0.6,
+                  "tint": _rgb(0.34, 0.34, 0.33), "brightness": 1.0, "rough_mul": 1.0,
+                  "cavity": (_BASALT_DUST, 0.4)},
+        "overlay": {"kind": "dust_streaks", "axis": "+X", "stretch": 12.0,
+                    "rgb": _rgb(0.62, 0.60, 0.55), "amount": 0.35,
+                    "notes": "streamers stretched along the prevailing wind"},
+    },
+    "GroundCraterDust": {
+        "display": "Compacted crater dust",
+        "canon": "CraterFloors: 'layered debris fans, compacted dust, broken mineral "
+                 "plates'; dust grey, rusty brown, dull black (VB s3).",
+        "soil": {"src": "pht:moon_01", "tile_m": 3.1, "desat": 0.85,
+                 "tint": _rgb(0.46, 0.45, 0.43), "brightness": 0.85, "rough_mul": 1.0,
+                 "cavity": None, "notes": "fine regolith with small impact pits"},
+        "soil_b": {"src": "pht:gray_rocks", "tile_m": 1.8, "desat": 0.9,
+                   "tint": _rgb(0.26, 0.25, 0.24), "brightness": 1.0, "rough_mul": 1.0,
+                   "mix": 0.25, "notes": "angular debris fans, in macro-noise bands"},
+        "slope": {"src": "pht:dark_rock", "tile_m": 4.0, "desat": 0.6,
+                  "tint": _rgb(0.30, 0.29, 0.28), "brightness": 1.0, "rough_mul": 1.0,
+                  "cavity": (_BASALT_DUST, 0.35)},
+        "overlay": {"kind": "macro_tint", "rgb": _rgb(0.46, 0.32, 0.22), "amount": 0.25,
+                    "notes": "rusty-brown patches at macro scale"},
+    },
+    "GroundWetSilt": {
+        "display": "Wet black silt",
+        "canon": "WetBasins: 'mineral water, silt, moss mats ... damp, stained, slightly "
+                 "reflective'; ShallowFens 'ink black, hidden mud shelves'; MeltlineEdges "
+                 "'wet stone, drip lines'; CanyonWebs 'dark brown-black, damp green' (VB s3).",
+        "soil": {"src": "pht:brown_mud_03", "tile_m": 1.3, "desat": 0.7,
+                 "tint": _rgb(0.20, 0.18, 0.16), "brightness": 0.8, "rough_mul": 0.55,
+                 "cavity": None,
+                 "notes": "glossy wet mud with puddle pockets; the scan's puddles "
+                          "keep their low roughness"},
+        "soil_b": {"src": "pht:brown_mud_rocks_01", "tile_m": 1.3, "desat": 0.75,
+                   "tint": _rgb(0.22, 0.20, 0.18), "brightness": 0.85, "rough_mul": 0.7,
+                   "mix": 0.3, "notes": "gravelly damp stone ground; mix per profile"},
+        "slope": {"src": "pht:lichen_rock", "tile_m": 2.0, "desat": 0.7,
+                  "tint": _rgb(0.24, 0.22, 0.20), "brightness": 0.9, "rough_mul": 0.7,
+                  "cavity": None,
+                  "notes": "layered brown-black rock; its lichen dyed mineral grey"},
+        "overlay": {"kind": "stain", "rgb": _rgb(0.30, 0.38, 0.32), "amount": 0.2,
+                    "notes": "olive-teal mineral staining in low macro areas"},
+    },
+    "GroundThermal": {
+        "display": "Ceramic vent crust",
+        "canon": "ThermalCracks: 'glowing seams, ceramic crust, and mineral runoff'; "
+                 "sulfur yellow, ember orange, black rock. SulfurRock: 'chalky "
+                 "heat-burned stone' (VB s3).",
+        "soil": {"src": "pht:rock_boulder_cracked", "tile_m": 1.4, "desat": 0.9,
+                 "tint": _rgb(0.17, 0.16, 0.15), "brightness": 0.85, "rough_mul": 0.9,
+                 "cavity": (_rgb(0.78, 0.68, 0.26), 0.5),
+                 "notes": "polygon-cracked crust, soot black, sulfur in every crack"},
+        "soil_b": {"src": "pht:rock_boulder_dry", "tile_m": 1.8, "desat": 0.8,
+                   "tint": _rgb(0.80, 0.76, 0.58), "brightness": 0.85, "rough_mul": 1.0,
+                   "mix": 0.2, "notes": "chalky sulfur-white patches"},
+        "slope": {"src": "pht:dark_rock", "tile_m": 3.0, "desat": 0.7,
+                  "tint": _rgb(0.22, 0.20, 0.19), "brightness": 1.0, "rough_mul": 1.0,
+                  "cavity": (_rgb(0.50, 0.26, 0.10), 0.3)},
+        "overlay": {"kind": "seam_glow", "rgb": _rgb(1.0, 0.45, 0.12), "nits": 0.0,
+                    "notes": "ember-orange tint in the deepest cracks; colour only, no "
+                             "emissive (vent glow belongs to the vent set pieces)"},
+    },
+    "GroundGlassSand": {
+        "display": "Black glass sand",
+        "canon": "GlassDunes: 'dune fields of translucent particulate glass and polished "
+                 "wave ridges ... catches hard highlights'; smoke black, pale glass, "
+                 "silver-blue (VB s3).",
+        "soil": {"src": "pht:damp_sand", "tile_m": 2.0, "desat": 1.0,
+                 "tint": _rgb(0.11, 0.11, 0.12), "brightness": 1.0, "rough_mul": 0.45,
+                 "cavity": None, "gloss": "S2",
+                 "notes": "wind ripples from the scan; glass grains = low roughness"},
+        "slope": {"src": "pht:dark_rock", "tile_m": 3.0, "desat": 0.9,
+                  "tint": _rgb(0.14, 0.14, 0.15), "brightness": 1.0, "rough_mul": 0.4,
+                  "cavity": None, "gloss": "S2",
+                  "notes": "wind-polished dark glass outcrop"},
+        "overlay": {"kind": "sparkle", "cell_m": 0.0015, "density": 0.08,
+                    "rgb": _rgb(0.80, 0.86, 0.92),
+                    "notes": "glass-grain glints that read silver-blue under the sky"},
+    },
+    "GroundMossMat": {
+        "display": "Dark moss mat",
+        "canon": "MossFields: 'low spongey expanses of dark moss, nodule growths, and "
+                 "soft depressions'; deep green-black, pale teal, mineral grey (VB s3).",
+        "soil": {"src": "pht:mossy_rock", "tile_m": 3.0, "desat": 0.6,
+                 "tint": _rgb(0.16, 0.22, 0.18), "brightness": 0.7, "rough_mul": 1.0,
+                 "cavity": (_rgb(0.42, 0.44, 0.43), 0.3),
+                 "notes": "moss cushions dyed green-black; rock showing through "
+                          "becomes the canon mineral grey"},
+        "slope": {"src": "pht:lichen_rock", "tile_m": 2.0, "desat": 0.8,
+                  "tint": _rgb(0.24, 0.25, 0.24), "brightness": 0.9, "rough_mul": 1.0,
+                  "cavity": None},
+        "overlay": {"kind": "macro_tint", "rgb": _rgb(0.32, 0.52, 0.50), "amount": 0.15,
+                    "notes": "pale teal patches on raised macro areas"},
+    },
+    "GroundIronOxide": {
+        "display": "Iron-oxide ridge soil",
+        "canon": "MagneticRidges: 'metallic dust, ferric blooms, compass-distorting "
+                 "stone fins'; iron red, gunmetal, violet shadow. IronBasalt: 'reddish "
+                 "weathering ... metallic glint' (VB s3).",
+        "soil": {"src": "pht:red_mud_stones", "tile_m": 1.5, "desat": 0.3,
+                 "tint": _rgb(0.80, 0.70, 0.66), "brightness": 0.7, "rough_mul": 1.0,
+                 "cavity": None,
+                 "notes": "keeps the scan's real iron red, darkened; stones pushed "
+                          "toward gunmetal"},
+        "slope": {"src": "pht:tiger_rock", "tile_m": 2.5, "desat": 0.2,
+                  "tint": _rgb(0.75, 0.68, 0.66), "brightness": 0.7, "rough_mul": 1.0,
+                  "cavity": None,
+                  "notes": "rust-brown weathering over black: iron-rich basalt"},
+        "overlay": {"kind": "iron_flecks", "cell_m": 0.002, "density": 0.06,
+                    "metal": 1.0, "rgb": _rgb(0.30, 0.31, 0.33),
+                    "notes": "magnetite dust glints (metallic)"},
+    },
+    "GroundFrost": {
+        "display": "Frost crust over basalt",
+        "canon": "ColdBasins: 'trapped cold fog, frost crust, quiet mineral ponds'; frost "
+                 "white, steel blue, black basalt. HighRims: frost grey, hard black, "
+                 "white edge light (VB s3).",
+        "soil": {"src": "pht:snow_03", "tile_m": 2.0, "desat": 0.85,
+                 "tint": _rgb(0.80, 0.84, 0.88), "brightness": 0.9, "rough_mul": 0.9,
+                 "cavity": None,
+                 "notes": "thin dirty frost crust, steel-blue cast; the scan's dirt "
+                          "shows through as black basalt grit"},
+        "soil_b": {"src": "pht:rock_ground_02", "tile_m": 3.0, "desat": 0.9,
+                   "tint": _rgb(0.28, 0.28, 0.29), "brightness": 0.85, "rough_mul": 1.0,
+                   "mix": 0.4, "notes": "bare basalt grit between frost patches"},
+        "slope": {"src": "pht:dark_rock_02", "tile_m": 4.0, "desat": 0.7,
+                  "tint": _rgb(0.30, 0.31, 0.33), "brightness": 1.0, "rough_mul": 1.0,
+                  "cavity": (_rgb(0.82, 0.86, 0.90), 0.4),
+                  "notes": "frost packed into the joints"},
+        "overlay": None,
+    },
+}
+
+BIOME_GROUND = {
+    "BP_BasaltShelf":    "GroundBasalt",
+    "BP_WindPlains":     "GroundHardpan",
+    "BP_MeltlineEdges":  "GroundWetSilt",
+    "BP_CraterFloors":   "GroundCraterDust",
+    "BP_WetBasins":      "GroundWetSilt",
+    "BP_ShallowFens":    "GroundWetSilt",
+    "BP_ThermalCracks":  "GroundThermal",
+    "BP_GlassDunes":     "GroundGlassSand",
+    "BP_MossFields":     "GroundMossMat",
+    "BP_MagneticRidges": "GroundIronOxide",
+    "BP_HighRims":       "GroundFrost",
+    "BP_ColdBasins":     "GroundFrost",
+    "BP_CanyonWebs":     "GroundWetSilt",
+    "BP_RidgeShadows":   "GroundBasalt",
+}
+
+# Per-profile adjustments on top of the family. Keys: tint_mul (sRGB
+# multiply on both layers), brightness (multiply), rough_mul (multiply,
+# <1 = wetter), soil_b_mix (overrides the family's soil_b "mix"),
+# overlay_amount (overrides the overlay amount).
+GROUND_PROFILE_TWEAKS = {
+    "BP_RidgeShadows":   {"tint_mul": _rgb(0.92, 0.95, 1.05), "brightness": 0.9,
+                          "note": "cobalt shadow cast"},
+    "BP_WetBasins":      {"soil_b_mix": 0.15, "overlay_amount": 0.3,
+                          "note": "olive-teal stains, mostly open mud"},
+    "BP_ShallowFens":    {"tint_mul": _rgb(0.85, 0.88, 0.88), "rough_mul": 0.8,
+                          "soil_b_mix": 0.0, "note": "ink black, wettest"},
+    "BP_MeltlineEdges":  {"soil_b_mix": 0.55, "tint_mul": _rgb(1.0, 0.97, 0.92),
+                          "note": "brown-black damp stone, muted amber"},
+    "BP_CanyonWebs":     {"soil_b_mix": 0.45, "brightness": 0.85,
+                          "note": "dark ravine floor, damp green stains"},
+    "BP_HighRims":       {"soil_b_mix": 0.65, "brightness": 1.05,
+                          "note": "more bare rock than frost; hard black"},
+    "BP_ColdBasins":     {"soil_b_mix": 0.25, "note": "mostly frost crust"},
 }

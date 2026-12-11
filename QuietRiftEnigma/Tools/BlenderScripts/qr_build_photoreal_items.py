@@ -1008,7 +1008,13 @@ def mushroom(name="SM_FOD_MAWCAP_CAP"):
 def pod(name="SM_FOD_AROMA_POD"):
     _reset()
     prof = [(0.0, 0.0)] + [(0.11 * i / 12, 0.034 * math.sin(math.pi * i / 12) ** 0.8 + 0.002) for i in range(1, 12)] + [(0.11, 0.0)]
-    o = P.lathe("pod", prof, 12, axis='X')
+    o = P.lathe("pod", prof, 72, axis='X')
+    for v in o.data.vertices:   # three carpels (a seed-pod's lobes) + fine longitudinal ribs, not a smooth lemon
+        th = math.atan2(v.co.z, v.co.y)
+        f = 1.0 + 0.07 * math.cos(3 * th) + 0.012 * math.cos(18 * th)
+        v.co.y *= f
+        v.co.z *= f
+    o.data.update()
     parts = [part(o, "pod", smooth=35)]
     parts.append(part(P.cylinder_between("stalk", (-0.03, 0, 0), (0.002, 0, 0), 0.004, 8), "pod_stalk", smooth=50))
     return item(name, parts, folder=FOOD, kind="food")

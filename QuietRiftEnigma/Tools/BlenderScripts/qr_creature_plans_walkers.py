@@ -455,6 +455,27 @@ def _shell_plate(name, bvh, center, normal, a, b, thick, mat, rings=6, segs=24):
     lens stuck on."""
     n = Vector(normal).normalized()
     F = _frame(n, (0, 0, 1), center)
+    deep = max(a, b) * 1.1   # a hit deeper than this grazed past the head (neck / chest behind)
+
+    def proj(t, ang, sh):
+        q = F @ Vector((a * t * sh * math.cos(ang), b * t * sh * math.sin(ang), 0.0))
+        hit, hn = _ray(bvh, q + n * 0.3, -n, 0.8)
+        if hit is not None and (q - hit).dot(n) > deep:
+            hit = None
+        return q, hit, hn
+
+    # off the silhouette the rim pulls in: one pull-in per angle, smoothed
+    # round the rim (per-vertex pull-ins left a sawtooth edge)
+    shs = []
+    for j in range(segs):
+        s_ = 0.4
+        for sh in (1.0, 0.92, 0.84, 0.76, 0.68, 0.6, 0.5, 0.4):
+            if proj(1.0, math.tau * j / segs, sh)[1] is not None:
+                s_ = sh
+                break
+        shs.append(s_)
+    shs = [min(shs[j - 1], shs[j], shs[(j + 1) % segs]) for j in range(segs)]
+    shs = [(shs[j - 1] + 2.0 * shs[j] + shs[(j + 1) % segs]) * 0.25 for j in range(segs)]
     bm = bmesh.new()
     top, bot = [], []
     for i in range(rings + 1):
@@ -462,12 +483,12 @@ def _shell_plate(name, bvh, center, normal, a, b, thick, mat, rings=6, segs=24):
         rt, rb = [], []
         for j in range(1 if i == 0 else segs):
             ang = math.tau * j / segs
-            hit = None
-            for sh in (1.0, 0.92, 0.84, 0.76, 0.68, 0.6, 0.5, 0.4):   # off the silhouette: pull in
-                q = F @ Vector((a * t * sh * math.cos(ang), b * t * sh * math.sin(ang), 0.0))
-                hit, hn = _ray(bvh, q + n * 0.3, -n, 0.8)
-                if hit is not None:
-                    break
+            q, hit, hn = proj(t, ang, shs[j])
+            if hit is None:
+                for sh in (0.84, 0.68, 0.5, 0.3):
+                    q, hit, hn = proj(t, ang, shs[j] * sh)
+                    if hit is not None:
+                        break
             if hit is None:
                 hit, hn = q, n
             h = thick * (1.0 - 0.75 * t ** 4)

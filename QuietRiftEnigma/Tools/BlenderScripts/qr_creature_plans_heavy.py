@@ -263,10 +263,13 @@ def _head(B, K, mats, n0, hb, rh, kind, rn0, parent="spine_02", lip=False):
     if kind == "blunt":
         # short head whose face block FLARES wider and deeper than the neck
         # (a shovel / hammer face): a tube ending in a disc reads as a snout
-        masses = [((rh * 0.1, 0, rh * 0.05), (rh * 0.8, rh * 0.95, rh * 0.8)),          # cranium
-                  ((rh * 0.55, 0, -rh * 0.12), (rh * 0.38, rh * 1.3, rh * 0.92)),       # flared face block
-                  ((rh * 0.52, 0, rh * 0.55), (rh * 0.34, rh * 1.18, rh * 0.24))]       # brow shelf
-        plate = ((rh * 0.42, 0, -rh * 0.06), (1.0, 0.0, -0.02), math.radians(68), math.radians(80))
+        # The face block sits LOW under an overhanging brow and the shield
+        # faces forward-DOWN (a wedge / shovel face): a vertical disc on the
+        # end of a round head read as a pig's nose from three-quarter view.
+        masses = [((rh * 0.05, 0, rh * 0.12), (rh * 0.85, rh * 1.0, rh * 0.74)),        # cranium
+                  ((rh * 0.5, 0, -rh * 0.3), (rh * 0.42, rh * 1.35, rh * 0.76)),        # low flared face block
+                  ((rh * 0.48, 0, rh * 0.46), (rh * 0.38, rh * 1.25, rh * 0.26))]       # overhanging brow shelf
+        plate = ((rh * 0.38, 0, -rh * 0.22), (1.0, 0.0, -0.55), math.radians(64), math.radians(80))
     else:
         masses = [((rh * 0.2, 0, 0), (rh * 0.85, rh * 0.75, rh * 0.68)),
                   ((rh * 0.6, 0, -rh * 0.1), (rh * 0.34, rh * 0.98, rh * 0.74))]
@@ -846,7 +849,7 @@ def _ground_pass(arm, info, K, pel):
     probes += [(lg["names"][k], lg["r"] * f) for lg in info["legs"] for k, f in ((0, 1.3), (1, 1.15))]
     probes += [(n, b.get("r", 0.05)) for b in info.get("braces", ()) for n in b["names"]]
     probes += [(n, 0.02) for n in info.get("fins", ())]
-    probes += [(n, r) for n, r in (("head", info.get("rh", 0.1) * 0.55), ("tail_03", 0.02)) if n in pb]
+    probes += [(n, r) for n, r in (("tail_03", 0.02),) if n in pb]
     probes = [(n, r) for n, r in probes if n in pb]
     # the torso: a ring of rest-pose points round each spine bone, carried
     # rigidly by that bone (slightly inside the skin: a carcass settles)
@@ -861,6 +864,16 @@ def _ground_pass(arm, info, K, pel):
             for k in range(12):
                 a = 2.0 * math.pi * k / 12
                 ring.append((n, inv @ Vector((pos.x, ry * 0.88 * math.sin(a), pos.z + rz * 0.88 * math.cos(a))), 0.0))
+    # the head: points just inside the underside of the cranium and face
+    # block, carried by the head bone. (A sphere on the head bone's TAIL --
+    # out past the face plate and below it -- floated the whole carcass:
+    # the Shardback ended its death 11 cm off the ground.)
+    if "head" in pb and info.get("hb") is not None:
+        bl = pb["head"].bone
+        inv = bl.matrix_local.inverted()
+        hb, rh = Vector(info["hb"]), info.get("rh", 0.1)
+        for off in ((0.1, 0.0, -0.62), (0.55, 0.0, -0.78), (0.55, 0.45, -0.62), (0.55, -0.45, -0.62)):
+            ring.append(("head", inv @ (hb + Vector(off) * rh), 0.0))
     for lg in info["legs"]:            # hip and mid-thigh spheres
         n = lg["names"][0]
         if n in pb:
