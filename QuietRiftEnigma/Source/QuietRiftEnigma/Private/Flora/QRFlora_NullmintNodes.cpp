@@ -8,8 +8,12 @@ AQRFlora_NullmintNodes::AQRFlora_NullmintNodes()
 	MaxHarvestCharges = NodeCount;
 	RegrowthTimeHours = 20.0f;
 	// Body (2026-12-10): mesh, height, walk-through.
-	DefaultMesh    = TSoftObjectPtr<UStaticMesh>(FSoftObjectPath(TEXT("/Game/ScifiJungle/Models/Nature/Foliage/Jungle/SM_Jungle_RoundFernBush1.SM_Jungle_RoundFernBush1")));
+	// Photoreal nature-pass mesh (qr_flora_catalog.py); the old mesh is the
+	// fallback until qr_apply_pbr_manifest.py has imported it.
+	DefaultMesh    = TSoftObjectPtr<UStaticMesh>(FSoftObjectPath(TEXT("/Game/Meshes/Flora/SM_FLR_NULLMINT_NODES.SM_FLR_NULLMINT_NODES")));
+	FallbackMesh   = TSoftObjectPtr<UStaticMesh>(FSoftObjectPath(TEXT("/Game/ScifiJungle/Models/Nature/Foliage/Jungle/SM_Jungle_RoundFernBush1.SM_Jungle_RoundFernBush1")));
 	TargetHeightCm = 80.0f;
+	TargetWidthCm  = 100.0f;   // flat moss mat: scale by width, not height
 
 	HarvestYields.Add({ FName("MED_NULLMINT"), 1, 1, 1.0f, FGameplayTag() });
 }

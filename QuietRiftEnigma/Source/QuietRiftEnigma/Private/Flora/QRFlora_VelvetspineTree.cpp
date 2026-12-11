@@ -9,7 +9,10 @@ AQRFlora_VelvetspineTree::AQRFlora_VelvetspineTree()
 	MaxHarvestCharges = 3;
 	RegrowthTimeHours = 300.0f;
 	// Body (2026-12-10): mesh, height, blocks pawns and bullets like a trunk.
-	DefaultMesh    = TSoftObjectPtr<UStaticMesh>(FSoftObjectPath(TEXT("/Game/ScifiJungle/Models/Nature/Foliage/Jungle/SM_Jungle_Trunk1.SM_Jungle_Trunk1")));
+	// Photoreal nature-pass mesh (qr_flora_catalog.py); the old mesh is the
+	// fallback until qr_apply_pbr_manifest.py has imported it.
+	DefaultMesh    = TSoftObjectPtr<UStaticMesh>(FSoftObjectPath(TEXT("/Game/Meshes/Flora/SM_FLR_VELVETSPINE.SM_FLR_VELVETSPINE")));
+	FallbackMesh   = TSoftObjectPtr<UStaticMesh>(FSoftObjectPath(TEXT("/Game/ScifiJungle/Models/Nature/Foliage/Jungle/SM_Jungle_Trunk1.SM_Jungle_Trunk1")));
 	TargetHeightCm = 800.0f;
 	bBlocksPawns   = true;
 

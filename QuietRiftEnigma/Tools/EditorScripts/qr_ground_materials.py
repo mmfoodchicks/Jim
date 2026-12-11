@@ -74,6 +74,7 @@ DEV_PROFILE = "BP_BasaltShelf"  # the dev map stands on the basalt shelf
 LEVEL_LABELS = ("Floor_DevTest", "ProcGround")
 LEVEL_PREFIXES = ("QR_Terrain_",)   # dev-test hill domes, mounds, landscape
 
+ALBEDO_FLOOR = 0.025            # mean linear albedo floor (charcoal ~0.02-0.04)
 ROT_DEG = 37.0                  # anti-tile rotation of the second soil sample
 MACRO_B_SCALE = 2.7             # second macro sample: 2.7x larger, rotated
 
@@ -213,9 +214,17 @@ def ground_params(name, stats=None):
         # Mostly-desaturated layers are re-dyed to the canon albedo; the
         # colour-keeping ones (iron oxide) are a plain multiply.
         sc[prefix + "DyeNormalize"] = 1.0 if desat >= 0.5 else 0.0
-        sc[prefix + "Brightness"] = float(L.get("brightness", 1.0))
+        tint = _lin(L["tint"])
+        bright = float(L.get("brightness", 1.0))
+        # PBR floor: nothing natural is darker than charcoal. A layer whose
+        # mean albedo would land below ALBEDO_FLOOR is lifted to it.
+        mean = (1.0 if sc[prefix + "DyeNormalize"] else sc[prefix + "MeanLum"]) \
+            * (0.2126 * tint[0] + 0.7152 * tint[1] + 0.0722 * tint[2]) * bright
+        if 0.0 < mean < ALBEDO_FLOOR:
+            bright *= ALBEDO_FLOOR / mean
+        sc[prefix + "Brightness"] = round(bright, 4)
         sc[prefix + "RoughMul"] = float(L.get("rough_mul", 1.0))
-        vec[prefix + "Tint"] = _lin(L["tint"])
+        vec[prefix + "Tint"] = tint
         cav = L.get("cavity")
         if cav:
             vec[prefix + "CavityColor"] = _lin(cav[0])
@@ -223,11 +232,12 @@ def ground_params(name, stats=None):
         else:
             vec[prefix + "CavityColor"] = (0.2, 0.2, 0.2)
             sc[prefix + "CavityAmount"] = 0.0
-        # Cavity = the darkest ~10-25 % of the scan's AO.
-        hi = _quant(stats, folder, "ao_q", 25, 0.6)
-        lo = _quant(stats, folder, "ao_q", 10, 0.4)
-        sc[prefix + "CavityHi"] = round(hi, 4)
-        sc[prefix + "CavityLo"] = round(min(lo, hi - 0.02), 4)
+        # Cavity = the pixels most darker than their blurred AO (the
+        # cracks, not the scan's broad dark patches): high-pass p80..p96.
+        lo = _quant(stats, folder, "ao_hp_q", 80, 0.05)
+        hi = _quant(stats, folder, "ao_hp_q", 96, 0.2)
+        sc[prefix + "CavityLo"] = round(lo, 4)
+        sc[prefix + "CavityHi"] = round(max(hi, lo + 0.02), 4)
         for lib_key, lib in TEX_MAPS:
             if prefix == "Slope" and lib_key not in SLOPE_MAPS:
                 continue
@@ -290,10 +300,10 @@ def ground_params(name, stats=None):
                "StreakHi": round(_quant(stats, soil_folder, "disp_mq", 92, 0.75), 4),
                "FleckAmount": 0.0, "FleckTileM": 0.2, "FleckLo": 0.9, "FleckHi": 0.98,
                "FleckMetal": 0.0, "FleckRough": 0.3})
-    ao_lo = _quant(stats, soil_folder, "ao_q", 2, 0.2)
-    ao_hi = _quant(stats, soil_folder, "ao_q", 10, 0.4)
-    sc["OverlayAOHi"] = round(ao_hi, 4)
-    sc["OverlayAOLo"] = round(min(ao_lo, ao_hi - 0.02), 4)
+    hp_lo = _quant(stats, soil_folder, "ao_hp_q", 92, 0.15)
+    hp_hi = _quant(stats, soil_folder, "ao_hp_q", 98, 0.3)
+    sc["OverlayHPLo"] = round(hp_lo, 4)
+    sc["OverlayHPHi"] = round(max(hp_hi, hp_lo + 0.02), 4)
     vec["OverlayColor"] = (0.5, 0.5, 0.5)
     vec["FleckColor"] = (0.5, 0.5, 0.5)
     ov = rec.get("overlay")
@@ -304,7 +314,7 @@ def ground_params(name, stats=None):
             cell = float(ov.get("cell_m", 0.002))
             dens = float(ov.get("density", 0.06))
             sc["FleckAmount"] = 1.0
-            sc["FleckTileM"] = round(cell * 100.0, 4)
+            sc["FleckTileM"] = round(cell * 400.0, 4)   # grains of a few mm at 1k px
             lo = _quant(stats, soil_folder, "disp_q", 100.0 * (1.0 - dens), 0.9)
             hi = _quant(stats, soil_folder, "disp_q", 98, 0.98)
             sc["FleckLo"] = round(lo, 4)
@@ -371,15 +381,18 @@ def build_graph(B):
                rotate(mask(B.tex("SoilNormal", uv_a2, "RGB"), "rg")), w_rot)
     r_a = lerp(B.tex("SoilRough", uv_a, "R"), B.tex("SoilRough", uv_a2, "R"), w_rot)
     ao_a = lerp(B.tex("SoilAO", uv_a, "R"), B.tex("SoilAO", uv_a2, "R"), w_rot)
+    hp_a = sub(B.tex("SoilAO", uv_a, "R", mip=5), ao_a)     # crack mask source
     h_a = B.tex("SoilDisp", uv_a, "R")
 
-    def dye(pfx, col, ao):
+    def dye(pfx, col, hp):
+        """Desaturate, re-dye to the canon tint, push the cavity colour
+        into the cracks (hp = blurred AO - AO)."""
         lum = B.dot(col, B.const3(0.2126, 0.7152, 0.0722))
         d = lerp(col, lum, S(pfx + "Desat"))
         d = lerp(d, div(d, S(pfx + "MeanLum")), S(pfx + "DyeNormalize"))
         d = mul(mul(d, V(pfx + "Tint")), S(pfx + "Brightness"))
-        hi = S(pfx + "CavityHi")
-        cav = sat(div(sub(hi, ao), B.max(sub(hi, S(pfx + "CavityLo")), K(0.02))))
+        lo = S(pfx + "CavityLo")
+        cav = sat(div(sub(hp, lo), B.max(sub(S(pfx + "CavityHi"), lo), K(0.02))))
         return lerp(d, V(pfx + "CavityColor"), mul(cav, S(pfx + "CavityAmount")))
 
     # Second soil in macro patches.
@@ -388,6 +401,7 @@ def build_graph(B):
     t_b = mask(B.tex("SoilBNormal", uv_b, "RGB"), "rg")
     r_b = B.tex("SoilBRough", uv_b, "R")
     ao_b = B.tex("SoilBAO", uv_b, "R")
+    hp_b = sub(B.tex("SoilBAO", uv_b, "R", mip=5), ao_b)
     h_b = B.tex("SoilBDisp", uv_b, "R")
     w_sb = add(mul(mul(sub(m_b, S("SoilBThreshold")), gain), S("SoilBSharp")),
                mul(mul(sub(h_b, S("SoilBDispMid")), S("SoilBDispGain")), S("SoilBHeightBlend")))
@@ -401,12 +415,14 @@ def build_graph(B):
     wx, wy, wz = mask(w3, "r"), mask(w3, "g"), mask(w3, "b")
     nstr = S("NormalStrength")
     n_x, n_y, n_z = mask(N, "r"), mask(N, "g"), mask(N, "b")
-    col_s = r_s = ao_s = n_s = None
+    col_s = r_s = ao_s = hp_s = n_s = None
     for q, w, axis in ((qx, wx, "x"), (qy, wy, "y"), (qz, wz, "z")):
         uv = div(q, S("SlopeTileM"))
         c = mul(B.tex("SlopeColor", uv, "RGB"), w)
         r = mul(B.tex("SlopeRough", uv, "R"), w)
-        o = mul(B.tex("SlopeAO", uv, "R"), w)
+        o_raw = B.tex("SlopeAO", uv, "R")
+        o = mul(o_raw, w)
+        hp = mul(sub(B.tex("SlopeAO", uv, "R", mip=5), o_raw), w)
         t = mul(mask(B.tex("SlopeNormal", uv, "RGB"), "rg"), nstr)
         tx, ty = mask(t, "r"), mask(t, "g")
         if axis == "x":      # U = +Y, image-up = +Z
@@ -419,6 +435,7 @@ def build_graph(B):
         col_s = c if col_s is None else add(col_s, c)
         r_s = r if r_s is None else add(r_s, r)
         ao_s = o if ao_s is None else add(ao_s, o)
+        hp_s = hp if hp_s is None else add(hp_s, hp)
         n_s = n if n_s is None else add(n_s, n)
     n_s = B.normalize(n_s)
 
@@ -430,11 +447,12 @@ def build_graph(B):
     # Combine.
     t_soil = mul(lerp(t_a, t_b, w_sb), nstr)
     n_soil = B.normalize(app(add(t_soil, mask(N, "rg")), n_z))
-    albedo = lerp(lerp(dye("Soil", col_a, ao_a), dye("SoilB", col_b, ao_b), w_sb),
-                  dye("Slope", col_s, ao_s), w_s)
+    albedo = lerp(lerp(dye("Soil", col_a, hp_a), dye("SoilB", col_b, hp_b), w_sb),
+                  dye("Slope", col_s, hp_s), w_s)
     rough = lerp(lerp(mul(r_a, S("SoilRoughMul")), mul(r_b, S("SoilBRoughMul")), w_sb),
                  mul(r_s, S("SlopeRoughMul")), w_s)
     ao = lerp(lerp(ao_a, ao_b, w_sb), ao_s, w_s)
+    hp = lerp(lerp(hp_a, hp_b, w_sb), hp_s, w_s)
     normal = B.normalize(lerp(n_soil, n_s, w_s))
 
     # Macro brightness + hue.
@@ -444,8 +462,8 @@ def build_graph(B):
 
     # Overlay: macro tint / stain / cavity seams / wind streaks.
     w_m = lerp(macro, B.one_minus(macro), S("OverlayInvert"))
-    ohi = S("OverlayAOHi")
-    w_c = sat(div(sub(ohi, ao), B.max(sub(ohi, S("OverlayAOLo")), K(0.02))))
+    olo = S("OverlayHPLo")
+    w_c = sat(div(sub(hp, olo), B.max(sub(S("OverlayHPHi"), olo), K(0.02))))
     st = B.tex("SoilDisp", app(div(mask(qz, "r"), S("StreakLenM")),
                                div(mask(qz, "g"), S("StreakWidthM"))), "R", mip=3)
     slo = S("StreakLo")
@@ -510,6 +528,7 @@ class _UEBackend(object):
         self.params = {}
         self.consts = {}
         self.textures = {}
+        self.n_samples = 0
         self.MEL = unreal.MaterialEditingLibrary
 
     def _new(self, cls):
@@ -603,6 +622,7 @@ class _UEBackend(object):
     def tex(self, name, uv, out, mip=None):
         t = self._texture(name)
         node = self._new(unreal.MaterialExpressionTextureSampleParameter2D)
+        self.n_samples += 1
         node.set_editor_property("parameter_name", name)
         # Default texture FIRST: sampler_type is validated against it.
         node.set_editor_property("texture", t)
@@ -712,8 +732,9 @@ def build_master(force=False):
     MEL.recompile_material(mat)
     EAL.set_metadata_tag(mat, VERSION_TAG, MASTER_VERSION)
     EAL.save_loaded_asset(mat)
-    print("[ground] {} built: {} expressions, {} parameters, {} texture samples".format(
-        MASTER_NAME, B.n, len(B.params), len(B.textures)))
+    print("[ground] {} built: {} expressions, {} parameters, {} texture samples "
+          "({} textures)".format(MASTER_NAME, B.n, len(B.params), B.n_samples,
+                                 len(B.textures)))
     return mat
 
 

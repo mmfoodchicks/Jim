@@ -6,7 +6,11 @@ Builds /Game/Maps/L_ProcTest with:
   • Directional + sky light + atmospheric fog
   • PlayerStart 200cm up
   • One AQRProceduralScatterActor covering the full ground, palette
-    pre-filled with rocks + plants from the Fab packs you already have
+    pre-filled from the flora catalog's BP_BasaltShelf palette (scanned
+    cover + rocks, qr_flora_catalog.py) once those meshes are imported;
+    until then rocks + plants from the Fab packs you already have
+  • The ground painted with the scanned basalt ground
+    (MI_QR_Ground_Basalt) when qr_import_scan_textures has built it
   • One ScifiJungle BP_PCG_Manager near origin so you can compare the
     PCG approach side-by-side with our scatter actor
   • World Settings → DefaultGameMode = AQRGameMode
@@ -16,8 +20,11 @@ The scatter actor is pre-configured with Seed = 1337 and TargetCount =
 re-roll. Press Play to wander the resulting world.
 
 Run from the UE Python console:
-  exec(open(r'<Project>/Tools/EditorScripts/qr_create_proc_world_map.py').read())
+  exec(open(r'D:\\QuietRiftEnigma\\Jim\\QuietRiftEnigma\\Tools\\EditorScripts\\qr_create_proc_world_map.py').read())
 """
+
+import importlib.util
+import os
 
 import unreal
 
@@ -37,6 +44,27 @@ SCATTER_PALETTE = [
     ("/Game/OWD_Plants_Pack/Plants/Meshes/SM_Plant_02_2_G.SM_Plant_02_2_G", 4.0, 0.7, 1.3,   0.0, False),
     ("/Game/ScifiJungle/Models/Nature/Foliage/Jungle/SM_Jungle_HollowTree1.SM_Jungle_HollowTree1", 0.5, 0.8, 1.5,   0.0, False),
 ]
+
+
+CATALOG_PROFILE = "BP_BasaltShelf"
+SCANNED_GROUND = "/Game/QuietRift/Materials/Ground/MI_QR_Ground_Basalt.MI_QR_Ground_Basalt"
+
+
+def _catalog_palette():
+    """(palette tuples, fixed-yaw mesh names) from the flora catalog's
+    BP_BasaltShelf palette, or (None, ()) if the catalog is missing."""
+    path = os.path.join(unreal.Paths.project_dir(), "Tools", "BlenderScripts",
+                        "qr_flora_catalog.py")
+    if not os.path.isfile(path):
+        return None, ()
+    try:
+        spec = importlib.util.spec_from_file_location("qr_flora_catalog", path)
+        C = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(C)
+        return C.palette_paths(CATALOG_PROFILE), tuple(C.FIXED_YAW_MESHES)
+    except Exception as e:
+        print("[proc-map] flora catalog unreadable ({}) -- Fab palette".format(e))
+        return None, ()
 
 
 def _ensure_dir(path):
@@ -64,6 +92,8 @@ def _spawn_floor(extent_m=100.0):
     # Engine cube is 100cm; scale X/Y to extent_m * 2 in metres → * 2
     a.set_actor_scale3d(unreal.Vector(extent_m * 2.0, extent_m * 2.0, 1.0))
     a.set_actor_label("ProcGround")
+    if unreal.EditorAssetLibrary.does_asset_exist(SCANNED_GROUND):
+        a.static_mesh_component.set_material(0, unreal.load_asset(SCANNED_GROUND))
     return a
 
 
@@ -85,20 +115,29 @@ def _spawn_scatter(extent_m=100.0):
         box.set_box_extent(unreal.Vector(extent_m * 100.0, extent_m * 100.0, 500.0))
 
     # Build the palette array — only include entries whose mesh exists.
-    palette = []
-    StructType = unreal.load_object(None, "/Script/QuietRiftEnigma.QRScatterEntry")
-    for path, weight, min_s, max_s, z_off, align in SCATTER_PALETTE:
-        if not unreal.EditorAssetLibrary.does_asset_exist(path):
-            continue
-        entry = unreal.QRScatterEntry()
-        entry.set_editor_property("mesh",              unreal.load_asset(path))
-        entry.set_editor_property("weight",            weight)
-        entry.set_editor_property("min_scale",         min_s)
-        entry.set_editor_property("max_scale",         max_s)
-        entry.set_editor_property("z_offset",          z_off)
-        entry.set_editor_property("random_yaw",        True)
-        entry.set_editor_property("align_to_surface",  align)
-        palette.append(entry)
+    # The catalog's scanned BasaltShelf palette wins once its meshes are
+    # imported; the Fab palette covers the gap until then.
+    def build(specs, fixed_yaw=()):
+        out = []
+        for path, weight, min_s, max_s, z_off, align in specs:
+            if not unreal.EditorAssetLibrary.does_asset_exist(path):
+                continue
+            entry = unreal.QRScatterEntry()
+            entry.set_editor_property("mesh",              unreal.load_asset(path))
+            entry.set_editor_property("weight",            weight)
+            entry.set_editor_property("min_scale",         min_s)
+            entry.set_editor_property("max_scale",         max_s)
+            entry.set_editor_property("z_offset",          z_off)
+            mesh_name = path.rsplit("/", 1)[-1].split(".")[0]
+            entry.set_editor_property("random_yaw",        mesh_name not in fixed_yaw)
+            entry.set_editor_property("align_to_surface",  align)
+            out.append(entry)
+        return out
+
+    cat_specs, fixed_yaw = _catalog_palette()
+    palette = build(cat_specs, fixed_yaw) if cat_specs else []
+    if not palette:
+        palette = build(SCATTER_PALETTE)
 
     actor.set_editor_property("palette",      palette)
     actor.set_editor_property("target_count", 500)

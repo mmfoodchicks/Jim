@@ -9,7 +9,10 @@ AQRFlora_MawcapBloom::AQRFlora_MawcapBloom()
 	MaxHarvestCharges = 2;
 	RegrowthTimeHours = 48.0f;
 	// Body (2026-12-10): mesh, height, walk-through.
-	DefaultMesh    = TSoftObjectPtr<UStaticMesh>(FSoftObjectPath(TEXT("/Game/Meshes/Flora/Flora/SM_PLT_MAWCAP_BLOOM.SM_PLT_MAWCAP_BLOOM")));
+	// Photoreal nature-pass mesh (qr_flora_catalog.py); the old mesh is the
+	// fallback until qr_apply_pbr_manifest.py has imported it.
+	DefaultMesh    = TSoftObjectPtr<UStaticMesh>(FSoftObjectPath(TEXT("/Game/Meshes/Flora/SM_FLR_MAWCAP_BLOOM.SM_FLR_MAWCAP_BLOOM")));
+	FallbackMesh   = TSoftObjectPtr<UStaticMesh>(FSoftObjectPath(TEXT("/Game/Meshes/Flora/Flora/SM_PLT_MAWCAP_BLOOM.SM_PLT_MAWCAP_BLOOM")));
 	TargetHeightCm = 90.0f;
 
 	HarvestYields.Add({ FName("MAT_MAWCAP_CAP"),   1, 1, 1.0f,  FGameplayTag::RequestGameplayTag("Tool.Knife") });

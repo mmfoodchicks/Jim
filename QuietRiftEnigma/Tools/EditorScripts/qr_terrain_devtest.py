@@ -36,8 +36,19 @@ Run from the UE Python console with L_DevTest open:
 
   # try landscape path first, fall back to hills if it fails
   run(try_landscape=True)
+
+  # photoreal nature pass: also place the catalog's scanned landforms
+  # (20 m basalt shelves, 10 m cliffs, strata outcrops, jointed blocks;
+  # real scale, sunk by their catalog bury depth, collision on)
+  run(landforms=True)
+  run(landforms='only')   # landforms instead of the engine-sphere domes
+
+Landforms are labelled QR_Landform_* (they keep their own scanned
+materials; the ground painters only touch QR_Terrain_*). They need the
+nature meshes imported first: qr_apply_pbr_manifest.run(only='nature_rocks').
 """
 
+import importlib.util
 import math
 import os
 import struct
@@ -180,6 +191,7 @@ def _clear_previous_terrain():
         try:
             label = a.get_actor_label()
             if (label.startswith("QR_Terrain_")
+                    or label.startswith("QR_Landform_")
                     or label.startswith("StarterHill_")):
                 _try(lambda act=a: unreal.EditorLevelLibrary.destroy_actor(act),
                      "destroy stale terrain actor")
@@ -436,9 +448,118 @@ def static_mesh_path(seed=1):
     return _spawn_hills(seed=seed)
 
 
+# ─── Scanned landforms (photoreal nature pass) ─────────────────────────
+
+# Catalog rocks at least this big (largest dimension, m) are landforms.
+LANDFORM_MIN_M = 3.0
+
+
+def _catalog():
+    """Tools/BlenderScripts/qr_flora_catalog.py (pure data), or None."""
+    cands = [os.path.join(unreal.Paths.project_dir(), "Tools", "BlenderScripts")]
+    f = globals().get("__file__")
+    if f:
+        cands.insert(0, os.path.join(os.path.dirname(os.path.abspath(f)), "..", "BlenderScripts"))
+    for d in cands:
+        path = os.path.normpath(os.path.join(d, "qr_flora_catalog.py"))
+        if os.path.isfile(path):
+            spec = importlib.util.spec_from_file_location("qr_flora_catalog", path)
+            mod = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(mod)
+            return mod
+    print("[terrain] qr_flora_catalog.py not found -- no landforms")
+    return None
+
+
+def _simple_collision_count(mesh):
+    for get in (lambda: unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem)
+                .get_simple_collision_count(mesh),
+                lambda: unreal.EditorStaticMeshLibrary.get_simple_collision_count(mesh)):
+        try:
+            return int(get())
+        except Exception:
+            continue
+    return -1          # unknown: trust the FBX's UCX hulls
+
+
+def _spawn_landform(label, mesh, x, y, yaw, scale, bury_cm):
+    actor = _spawn(unreal.StaticMeshActor,
+                   unreal.Vector(x, y, -bury_cm * scale),
+                   unreal.Rotator(0.0, yaw, 0.0), label)
+    if not actor:
+        return None
+    smc = actor.static_mesh_component
+    smc.set_static_mesh(mesh)
+    actor.set_actor_scale3d(unreal.Vector(scale, scale, scale))
+    smc.set_collision_enabled(unreal.CollisionEnabled.QUERY_AND_PHYSICS)
+    try:
+        smc.set_collision_profile_name("BlockAll")
+    except Exception:
+        pass
+    if _simple_collision_count(mesh) == 0:
+        # No UCX hulls came with the FBX: collide on the visual triangles.
+        body = smc.get_editor_property("body_instance")
+        if body:
+            try:
+                body.set_editor_property(
+                    "collision_complexity",
+                    unreal.CollisionTraceFlag.CTF_USE_COMPLEX_AS_SIMPLE)
+                smc.set_editor_property("body_instance", body)
+            except Exception as e:
+                print("[terrain]   (collision_complexity skip: {})".format(e))
+    return actor
+
+
+def _spawn_landforms(seed=1):
+    """Place the catalog's big scanned rocks (SM_NAT_* with size_m >=
+    LANDFORM_MIN_M) around the bowl at real scale (+-15 %), sunk by
+    their catalog bury_m. Keeps a 20 m clearing at the spawn. Returns
+    the count placed (0 when the meshes are not imported yet)."""
+    C = _catalog()
+    if C is None:
+        return 0
+    rng_state = [(seed * 7919 + 17) & 0x7FFFFFFF]
+
+    def rand():
+        rng_state[0] = (rng_state[0] * 1103515245 + 12345) & 0x7FFFFFFF
+        return rng_state[0] / float(0x7FFFFFFF)
+
+    forms = sorted(((name, e) for name, e in C.ROCKS.items()
+                    if float(e.get("size_m", 0.0)) >= LANDFORM_MIN_M),
+                   key=lambda kv: -float(kv[1]["size_m"]))
+    placed = 0
+    for name, e in forms:
+        path = C.ue_path(name)
+        mesh = _load_static_mesh(path) if unreal.EditorAssetLibrary.does_asset_exist(path) else None
+        if not mesh:
+            print("[terrain]   landform {} not imported -- skipped".format(name))
+            continue
+        size = float(e["size_m"])
+        # Fewer of the giants, set further out so they frame the bowl.
+        if size >= 15.0:
+            count, r0, r1 = 3, 7000.0, 11000.0
+        elif size >= 8.0:
+            count, r0, r1 = 3, 8000.0, 12000.0
+        elif size >= 4.0:
+            count, r0, r1 = 4, 3500.0, 8000.0
+        else:
+            count, r0, r1 = 5, 2000.0, 7000.0
+        bury_cm = float(e.get("bury_m", 0.0)) * 100.0
+        for i in range(count):
+            angle = rand() * math.tau
+            r = r0 + (r1 - r0) * rand()
+            scale = 0.85 + rand() * 0.3
+            if _spawn_landform("QR_Landform_{}_{:02d}".format(name[len("SM_NAT_"):], i),
+                               mesh, math.cos(angle) * r, math.sin(angle) * r,
+                               rand() * 360.0, scale, bury_cm):
+                placed += 1
+    print("[terrain] placed {} scanned landforms".format(placed))
+    return placed
+
+
 # ─── Top-level run() ───────────────────────────────────────────────────
 
-def run(try_landscape=False, seed=1):
+def run(try_landscape=False, seed=1, landforms=False):
     """Drop dev-test terrain onto whatever level is currently open.
 
     try_landscape -- attempt the real Landscape path first. UE Python's
@@ -446,6 +567,9 @@ def run(try_landscape=False, seed=1):
       and falls through cleanly. Default False so re-running this
       script is always fast.
     seed -- deterministic seed for the hill scatter / heightmap.
+    landforms -- True: also place the catalog's scanned landforms;
+      'only': landforms instead of the engine-sphere domes (the domes
+      come back if no landform mesh is imported yet).
     """
     print("\n=== qr_terrain_devtest ===")
     world = _editor_world()
@@ -459,7 +583,9 @@ def run(try_landscape=False, seed=1):
     if try_landscape:
         landscape = try_landscape_path(seed=seed)
 
-    if not landscape:
+    n_forms = _spawn_landforms(seed=seed) if landforms else 0
+
+    if not landscape and not (landforms == "only" and n_forms > 0):
         n = static_mesh_path(seed=seed)
         if n == 0:
             print("[terrain] FAILED -- no terrain placed (engine Sphere mesh")

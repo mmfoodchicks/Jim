@@ -10,7 +10,10 @@ AQRFlora_SourLanternBerry::AQRFlora_SourLanternBerry()
 	MaxHarvestCharges = 10;
 	RegrowthTimeHours = 18.0f;
 	// Body (2026-12-10): mesh, height, walk-through.
-	DefaultMesh    = TSoftObjectPtr<UStaticMesh>(FSoftObjectPath(TEXT("/Game/ScifiJungle/Models/Nature/Foliage/Jungle/SM_Jungle_BigLeaf_Bush1.SM_Jungle_BigLeaf_Bush1")));
+	// Photoreal nature-pass mesh (qr_flora_catalog.py); the old mesh is the
+	// fallback until qr_apply_pbr_manifest.py has imported it.
+	DefaultMesh    = TSoftObjectPtr<UStaticMesh>(FSoftObjectPath(TEXT("/Game/Meshes/Flora/SM_FLR_SOUR_LANTERN_BERRY.SM_FLR_SOUR_LANTERN_BERRY")));
+	FallbackMesh   = TSoftObjectPtr<UStaticMesh>(FSoftObjectPath(TEXT("/Game/ScifiJungle/Models/Nature/Foliage/Jungle/SM_Jungle_BigLeaf_Bush1.SM_Jungle_BigLeaf_Bush1")));
 	TargetHeightCm = 150.0f;
 
 	// Berry drops; edibility depends on ripeness (Blueprint handles the actual swap)

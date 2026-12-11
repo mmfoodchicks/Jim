@@ -9,7 +9,10 @@ AQRFlora_IronbrineCups::AQRFlora_IronbrineCups()
 	MaxHarvestCharges = 4;
 	RegrowthTimeHours = 6.0f;
 	// Body (2026-12-10): mesh, height, walk-through.
-	DefaultMesh    = TSoftObjectPtr<UStaticMesh>(FSoftObjectPath(TEXT("/Game/Meshes/Flora/Flora/SM_PLT_IRONBRINE_CUPS.SM_PLT_IRONBRINE_CUPS")));
+	// Photoreal nature-pass mesh (qr_flora_catalog.py); the old mesh is the
+	// fallback until qr_apply_pbr_manifest.py has imported it.
+	DefaultMesh    = TSoftObjectPtr<UStaticMesh>(FSoftObjectPath(TEXT("/Game/Meshes/Flora/SM_FLR_IRONBRINE_CUPS.SM_FLR_IRONBRINE_CUPS")));
+	FallbackMesh   = TSoftObjectPtr<UStaticMesh>(FSoftObjectPath(TEXT("/Game/Meshes/Flora/Flora/SM_PLT_IRONBRINE_CUPS.SM_PLT_IRONBRINE_CUPS")));
 	TargetHeightCm = 60.0f;
 
 	HarvestYields.Add({ FName("MAT_IRONBRINE"), 1, 2, 1.0f, FGameplayTag() });

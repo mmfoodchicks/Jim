@@ -654,6 +654,10 @@ def run(overwrite=False, rebuild_meshes=False, with_icons=False,
             mesh_name = os.path.splitext(fname)[0]
             if not mesh_name.startswith('SM_'):
                 continue
+            # Nature-pass dressing (plants, cover, rocks): never items.
+            # qr_apply_pbr_manifest.py imports these meshes.
+            if mesh_name.startswith(('SM_FLR_', 'SM_NAT_')):
+                continue
             item_id = mesh_name[3:]  # strip SM_
             discovered.append((bucket, folder_name, mesh_name, item_id,
                                os.path.join(cat_dir, fname)))

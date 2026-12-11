@@ -17,11 +17,25 @@ have no bespoke QR meshes yet, so Fab rock packs still stand in —
 _build_palette silently drops any path that doesn't resolve, so
 swapping a rock for a real mesh later is a one-line edit.
 
+PHOTOREAL NATURE PASS (2026-12-11): the palettes and the ground now come
+from the flora catalog (Tools/BlenderScripts/qr_flora_catalog.py):
+  * Palette = BIOME_PALETTES[profile] (scanned cover, rocks, landforms,
+    sapling dressing -- never a harvestable species; SM_NAT_WINDGRASS
+    keeps a fixed yaw so a field reads wind-combed). The legacy BIOMES
+    palettes below are used only while none of a profile's catalog
+    meshes is imported yet (run qr_apply_pbr_manifest.run(only=['Flora',
+    'nature_rocks']) first).
+  * LandscapeMaterial = the profile's scanned ground (MI_QR_Ground_*,
+    qr_ground_materials.py), else the old auto-material.
+
 Already-existing profiles are updated in place (idempotent).
 
 Run from the UE Python console:
-  exec(open(r'<Project>/Tools/EditorScripts/qr_seed_biome_profiles.py').read())
+  exec(open(r'D:\\QuietRiftEnigma\\Jim\\QuietRiftEnigma\\Tools\\EditorScripts\\qr_seed_biome_profiles.py').read())
+  run()
 """
+
+import os
 
 import unreal
 
@@ -325,22 +339,78 @@ def _make_or_load(name):
         factory=factory)
 
 
-def _build_palette(specs):
+def _build_palette(specs, fixed_yaw=(), quiet=False):
     out = []
     for path, w, mn, mx, z, align in specs:
         if not unreal.EditorAssetLibrary.does_asset_exist(path):
-            print("[biome]   skip (missing): {}".format(path))
+            if not quiet:
+                print("[biome]   skip (missing): {}".format(path))
             continue
+        mesh_name = path.rsplit("/", 1)[-1].split(".")[0]
         e = unreal.QRScatterEntry()
         e.set_editor_property("mesh",               unreal.load_asset(path))
         e.set_editor_property("weight",             w)
         e.set_editor_property("min_scale",          mn)
         e.set_editor_property("max_scale",          mx)
         e.set_editor_property("z_offset",           z)
-        e.set_editor_property("random_yaw",         True)
+        # Wind-combed meshes (built leaning along +X) keep a fixed yaw.
+        e.set_editor_property("random_yaw",         mesh_name not in fixed_yaw)
         e.set_editor_property("align_to_surface",   align)
         out.append(e)
     return out
+
+
+# ─── Photoreal nature pass: catalog palettes + scanned ground ───────
+
+def _here():
+    """This script's folder (exec() from the UE console has no __file__)."""
+    cands = [os.path.join(unreal.Paths.project_dir(), "Tools", "EditorScripts")]
+    f = globals().get("__file__")
+    if f:
+        cands.insert(0, os.path.dirname(os.path.abspath(f)))
+    for c in cands:
+        c = os.path.normpath(c)
+        if os.path.isfile(os.path.join(c, "qr_ground_materials.py")):
+            return c
+    return os.path.normpath(cands[-1])
+
+
+def _load_ground():
+    """qr_ground_materials.py namespace (it also loads the flora catalog),
+    or None."""
+    path = os.path.join(_here(), "qr_ground_materials.py")
+    g = {"__name__": "qr_ground_materials", "__file__": path}
+    try:
+        with open(path, encoding="utf-8") as f:
+            exec(compile(f.read(), path, "exec"), g)
+        g["catalog"](reload=True)
+        return g
+    except Exception as e:
+        print("[biome] flora catalog / ground script unavailable ({}) -- "
+              "legacy palettes".format(e))
+        return None
+
+
+def _catalog_palette(ground, name):
+    """(entries, fixed_yaw) from the catalog, or (None, ()) when the
+    catalog has no palette for this profile."""
+    if ground is None:
+        return None, ()
+    C = ground["catalog"]()
+    if name not in getattr(C, "BIOME_PALETTES", {}):
+        return None, ()
+    return C.palette_paths(name), tuple(getattr(C, "FIXED_YAW_MESHES", ()))
+
+
+def _ground_material(ground, name):
+    """The profile's scanned ground MI if it has been built."""
+    if ground is None:
+        return None
+    try:
+        path = ground["mi_for_profile"](name)
+    except Exception:
+        return None
+    return unreal.load_asset(path) if unreal.EditorAssetLibrary.does_asset_exist(path) else None
 
 
 _DEPTH_MAP = {
@@ -351,7 +421,7 @@ _DEPTH_MAP = {
 }
 
 
-def _populate(asset, spec):
+def _populate(asset, spec, ground=None):
     asset.set_editor_property("display_name",         unreal.Text(spec["DisplayName"]))
     asset.set_editor_property("biome_tag",            unreal.Name(spec["Tag"]))
     asset.set_editor_property("depth_band",           _DEPTH_MAP.get(spec["Depth"], unreal.QRDepthBand.SURFACE))
@@ -361,16 +431,31 @@ def _populate(asset, spec):
     asset.set_editor_property("suggested_min_spacing",    sug["spacing"])
     asset.set_editor_property("suggested_max_slope_deg",  sug["slope"])
 
-    palette = _build_palette(spec["Palette"])
+    name = asset.get_name()
+    source = "legacy"
+    cat_specs, fixed_yaw = _catalog_palette(ground, name)
+    palette = []
+    if cat_specs is not None:
+        palette = _build_palette(cat_specs, fixed_yaw, quiet=True)
+        if palette:
+            source = "catalog {}/{}".format(len(palette), len(cat_specs))
+        else:
+            print("[biome]   {}: no catalog mesh imported yet -- legacy palette for now".format(name))
+    if not palette:
+        palette = _build_palette(spec["Palette"])
     asset.set_editor_property("palette", palette)
 
-    if spec.get("Landscape") and unreal.EditorAssetLibrary.does_asset_exist(spec["Landscape"]):
+    ground_mi = _ground_material(ground, name)
+    if ground_mi is not None:
+        asset.set_editor_property("landscape_material", ground_mi)
+    elif spec.get("Landscape") and unreal.EditorAssetLibrary.does_asset_exist(spec["Landscape"]):
         asset.set_editor_property("landscape_material", unreal.load_asset(spec["Landscape"]))
     if spec.get("Ambient") and unreal.EditorAssetLibrary.does_asset_exist(spec["Ambient"]):
         asset.set_editor_property("ambient_loop", unreal.load_asset(spec["Ambient"]))
 
-    print("[biome] {:<24s} depth={:<7s} palette={} entries".format(
-        asset.get_name(), spec["Depth"], len(palette)))
+    print("[biome] {:<24s} depth={:<7s} palette={} entries ({}), ground={}".format(
+        asset.get_name(), spec["Depth"], len(palette), source,
+        ground_mi.get_name() if ground_mi is not None else "auto-material"))
 
 
 def run():
@@ -383,11 +468,12 @@ def run():
             unreal.EditorAssetLibrary.delete_asset(legacy_path)
             print("[biome] deleted legacy " + legacy)
 
+    ground = _load_ground()
     for name, spec in BIOMES.items():
         asset = _make_or_load(name)
         if not asset:
             continue
-        _populate(asset, spec)
+        _populate(asset, spec, ground)
         unreal.EditorAssetLibrary.save_loaded_asset(asset)
     print("[biome] done — {} canonical biome profiles".format(len(BIOMES)))
 

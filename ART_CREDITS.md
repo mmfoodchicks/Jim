@@ -58,7 +58,9 @@ Scanned textures: `bark_platanus`, `bark_willow_02`, `chinese_cedar_bark`,
 `dark_rock`, `dark_rock_02`, `dry_ground_01`, `gray_rocks`, `lichen_rock`, `moon_01`,
 `mossy_rock`, `mud_cracked_dry_riverbed_002`, `red_mud_stones`, `rock_boulder_cracked`,
 `rock_boulder_dry`, `rock_ground`, `rock_ground_02`, `rust_coarse_01`, `snow_03`, `tiger_rock`
-(biome ground families and plant parts).
+(biome ground families and plant parts). The ground-family sets live in
+`Content/QuietRift/ScanTextures/<Id in CamelCase>/` (for example `RockGround02`), fetched
+by `Tools/BlenderScripts/qr_fetch_ground_scans.py`.
 
 ## ambientCG — https://ambientcg.com (CC0)
 

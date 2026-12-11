@@ -92,7 +92,11 @@ UE's Python console, in order:
       texture params with default scans so it actually compiles — the
       first version failed to compile and everything fell back to the
       checkerboard. The script force-rebuilds the master + instances,
-      so just re-run it.)**
+      so just re-run it.)** Since 2026-12-11 it also builds the
+      world-aligned scanned ground (`M_QR_Ground`,
+      `MI_QR_Ground_<Family>`), sets every biome's landscape material
+      from the flora catalog, and paints the open level's floor with
+      `MI_QR_Ground_Basalt` (see "photoreal ground + flora" below).
 - [ ] **`qr_repair_player_anims.py` → `run()` (2026-12-10) — fixes the
       "Blueprint Compilation Errors: ABP_QRPlayer" dialog on Play.** The
       AnimBP's sequence players pointed at MPMECH `MM_*_ANIM` anims whose
@@ -161,6 +165,63 @@ console, in this order:
 
 `qr_seed_items.run(rebuild_meshes=True)` skips manifest-owned meshes,
 so it will not clobber these.
+
+### Content-pass additions (2026-12-11) — photoreal ground + flora
+
+The dev floor was one Earth forest photo stretched over an 8 km cube,
+and the plants were stylized ScifiJungle meshes. The nature pass
+replaces both with CC0 scans (credits: `ART_CREDITS.md`, "Nature pass").
+Its source of truth is `Tools/BlenderScripts/qr_flora_catalog.py`:
+- **Ground:** `M_QR_Ground` takes its UVs from world position, so every
+  texture repeats at its real size. It blends a soil scan, a second
+  soil, and a triplanar rock layer on slopes over 28-42 deg. It breaks
+  up the repeat with a rotated low-frequency sample and adds macro
+  brightness and hue variation. There is one `MI_QR_Ground_<Family>`
+  per biome ground family. The dev floor and the hill domes use
+  `MI_QR_Ground_Basalt`.
+- **Plants:** the 17 harvestable species now use `SM_FLR_*` meshes. The
+  biome palettes now use `SM_NAT_*` cover (grass, moss, lichen,
+  litter) and scanned rocks and landforms. Leaf cards use the new
+  `M_QR_PBR_Foliage` (two-sided foliage, wind).
+
+With the dev map open, paste this one button into UE's Python console.
+It imports the ground scans and builds the ground MIs, then imports the
+plants and rocks, reseeds the biome palettes, and dresses the level
+(scanned landforms included) and saves it:
+```python
+exec(open(r'D:\QuietRiftEnigma\Jim\QuietRiftEnigma\Tools\EditorScripts\qr_photoreal_nature.py').read())
+run()
+```
+Variants: `run(dress=False)` (assets only, open level untouched),
+`run(landforms='only')` (scanned landforms instead of the sphere domes),
+`run(streaming=True)` (also sets up the moving dressing bubble).
+
+The steps one at a time, if one needs redoing:
+```python
+exec(open(r'D:\QuietRiftEnigma\Jim\QuietRiftEnigma\Tools\EditorScripts\qr_import_scan_textures.py').read())
+run()                                   # scan library + M_QR_Ground + MI_QR_Ground_* + paints the open level
+exec(open(r'D:\QuietRiftEnigma\Jim\QuietRiftEnigma\Tools\EditorScripts\qr_apply_pbr_manifest.py').read())
+run(only=['Flora', 'nature_rocks'])     # SM_FLR_* / SM_NAT_* meshes + foliage master
+exec(open(r'D:\QuietRiftEnigma\Jim\QuietRiftEnigma\Tools\EditorScripts\qr_seed_biome_profiles.py').read())
+run()                                   # catalog palettes + scanned grounds on the 14 profiles
+exec(open(r'D:\QuietRiftEnigma\Jim\QuietRiftEnigma\Tools\EditorScripts\qr_world_dressing.py').read())
+run(landforms=True)                     # paint floor + domes, landforms, scatter zones, save
+```
+- [ ] **Rebuild C++ (Ctrl+B).** The harvestable plants point at the new
+      `SM_FLR_*` meshes and keep their old mesh as `FallbackMesh` until
+      the import step has run. Cinder Thorn is now 55 cm and Nullmint
+      is scaled by width (1 m mat). Ferric Blooms in a tile share one
+      field-aligned yaw. Scatter cull distances now scale with mesh
+      size.
+- [ ] PIE spot-check: the ground reads as dark basalt grit at every
+      distance, with no visible repeat grid from a hill top. Hill flanks
+      turn to rock. Grass leans one way (+X wind). Leaves glow when
+      back-lit. Pressing F on any plant that looks like a species
+      harvests it (saplings are dressing only).
+
+The ground scans already ship in `Content/QuietRift/ScanTextures/`.
+To re-fetch them (maintainers only, plain Python, not UE):
+`python3 -I QuietRiftEnigma/Tools/BlenderScripts/qr_fetch_ground_scans.py`.
 
 How to run each (paste verbatim — the path is literal, swap only the
 script name; passing `<full-path>` literally throws

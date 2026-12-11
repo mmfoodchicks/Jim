@@ -6,6 +6,33 @@
 #include "Components/SphereComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
+#include "Misc/PackageName.h"
+
+namespace
+{
+	// LoadSynchronous on a mesh that is not in the project logs a load
+	// warning on every call, and the resource streamer spawns hundreds of
+	// plants. Check once per path per world whether the package exists.
+	UStaticMesh* LoadMeshIfPresent(const TSoftObjectPtr<UStaticMesh>& Soft, const UWorld* World)
+	{
+		if (Soft.IsNull()) return nullptr;
+		if (UStaticMesh* Already = Soft.Get()) return Already;
+		static TMap<FSoftObjectPath, bool> Exists;
+		static TWeakObjectPtr<const UWorld> CacheWorld;
+		if (CacheWorld.Get() != World)
+		{
+			Exists.Reset();          // re-check after an import between PIE runs
+			CacheWorld = World;
+		}
+		const FSoftObjectPath Path = Soft.ToSoftObjectPath();
+		const bool* Known = Exists.Find(Path);
+		if (!Known)
+		{
+			Known = &Exists.Add(Path, FPackageName::DoesPackageExist(Path.GetLongPackageName()));
+		}
+		return *Known ? Soft.LoadSynchronous() : nullptr;
+	}
+}
 
 AQRHarvestableBase::AQRHarvestableBase()
 {
@@ -41,9 +68,14 @@ AQRHarvestableBase::AQRHarvestableBase()
 void AQRHarvestableBase::ApplyBodyMesh()
 {
 	if (!NodeMesh) return;
-	if (!NodeMesh->GetStaticMesh() && !DefaultMesh.IsNull())
+	if (!NodeMesh->GetStaticMesh())
 	{
-		if (UStaticMesh* Loaded = DefaultMesh.LoadSynchronous())
+		UStaticMesh* Loaded = LoadMeshIfPresent(DefaultMesh, GetWorld());
+		if (!Loaded)
+		{
+			Loaded = LoadMeshIfPresent(FallbackMesh, GetWorld());
+		}
+		if (Loaded)
 		{
 			NodeMesh->SetStaticMesh(Loaded);
 		}
@@ -51,8 +83,8 @@ void AQRHarvestableBase::ApplyBodyMesh()
 	UStaticMesh* M = NodeMesh->GetStaticMesh();
 	if (!M)
 	{
-		UE_LOG(LogTemp, Warning, TEXT("[QRHarvestable] %s has no mesh (DefaultMesh '%s')"),
-			*GetName(), *DefaultMesh.ToString());
+		UE_LOG(LogTemp, Warning, TEXT("[QRHarvestable] %s has no mesh (DefaultMesh '%s', FallbackMesh '%s')"),
+			*GetName(), *DefaultMesh.ToString(), *FallbackMesh.ToString());
 		return;
 	}
 

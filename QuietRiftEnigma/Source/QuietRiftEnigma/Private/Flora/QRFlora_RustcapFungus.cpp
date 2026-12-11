@@ -10,7 +10,10 @@ AQRFlora_RustcapFungus::AQRFlora_RustcapFungus()
 	MaxHarvestCharges = 4;
 	RegrowthTimeHours = 36.0f;
 	// Body (2026-12-10): mesh, height, walk-through.
-	DefaultMesh    = TSoftObjectPtr<UStaticMesh>(FSoftObjectPath(TEXT("/Game/ScifiJungle/Models/Nature/Foliage/Jungle/SM_Jungle_Spore1.SM_Jungle_Spore1")));
+	// Photoreal nature-pass mesh (qr_flora_catalog.py); the old mesh is the
+	// fallback until qr_apply_pbr_manifest.py has imported it.
+	DefaultMesh    = TSoftObjectPtr<UStaticMesh>(FSoftObjectPath(TEXT("/Game/Meshes/Flora/SM_FLR_RUSTCAP_FUNGUS.SM_FLR_RUSTCAP_FUNGUS")));
+	FallbackMesh   = TSoftObjectPtr<UStaticMesh>(FSoftObjectPath(TEXT("/Game/ScifiJungle/Models/Nature/Foliage/Jungle/SM_Jungle_Spore1.SM_Jungle_Spore1")));
 	TargetHeightCm = 70.0f;
 
 	HarvestYields.Add({ FName("FOD_RUSTCAP_CAP"),       2, 5, 1.0f,  FGameplayTag() });

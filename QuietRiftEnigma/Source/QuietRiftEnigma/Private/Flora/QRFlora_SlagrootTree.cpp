@@ -9,7 +9,10 @@ AQRFlora_SlagrootTree::AQRFlora_SlagrootTree()
 	MaxHarvestCharges = 4;
 	RegrowthTimeHours = 360.0f;
 	// Body (2026-12-10): mesh, height, blocks pawns and bullets like a trunk.
-	DefaultMesh    = TSoftObjectPtr<UStaticMesh>(FSoftObjectPath(TEXT("/Game/Meshes/Flora/Trees/SM_TRE_SLAGROOT.SM_TRE_SLAGROOT")));
+	// Photoreal nature-pass mesh (qr_flora_catalog.py); the old mesh is the
+	// fallback until qr_apply_pbr_manifest.py has imported it.
+	DefaultMesh    = TSoftObjectPtr<UStaticMesh>(FSoftObjectPath(TEXT("/Game/Meshes/Flora/SM_FLR_SLAGROOT.SM_FLR_SLAGROOT")));
+	FallbackMesh   = TSoftObjectPtr<UStaticMesh>(FSoftObjectPath(TEXT("/Game/Meshes/Flora/Trees/SM_TRE_SLAGROOT.SM_TRE_SLAGROOT")));
 	TargetHeightCm = 700.0f;
 	bBlocksPawns   = true;
 

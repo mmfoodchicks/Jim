@@ -20,6 +20,15 @@ for every mesh listed there:
      natural-material gear). Both take EmissiveTex x EmissiveStrength
      (cd/m2) for glow organs. A material instance per texture set in
      /Game/QuietRift/Materials/PBR, assigned to the mesh's slots.
+     Alpha-tested slots (manifest slot "alpha": true -- leaves, fronds,
+     grass cards) use a third master, M_QR_PBR_Foliage: masked, two-
+     sided, Two Sided Foliage shading (subsurface = base colour x
+     SubsurfaceTint, so leaves glow when back-lit) and a gentle engine
+     SimpleGrassWind sway weighted from the plant's base up. Each master
+     carries its own graph version, so only a changed one rebuilds.
+  4. Nature meshes (Flora / nature_rocks): manifest "nanite": true builds
+     Nanite at import; the others get the Foliage / SmallProp / LargeProp
+     LOD group. UCX collision always comes from the FBX.
 
 Skeletal meshes listed in the manifest (creatures) are handled the same
 way for steps 2-3 if their SkeletalMesh already exists (import those
@@ -30,6 +39,7 @@ if you re-seed items -- run this one LAST, it owns these meshes):
   exec(open(r'D:\\QuietRiftEnigma\\Jim\\QuietRiftEnigma\\Tools\\EditorScripts\\qr_apply_pbr_manifest.py').read())
   run()                       # import / update everything in the manifest
   run(only='weapons_assets')  # one folder
+  run(only=['Flora', 'nature_rocks'])   # the nature pass (plants, cover, rocks)
   run(reimport=False)         # textures + materials only, keep meshes
 
 Idempotent. qr_build_qr_materials.py skips every mesh in the manifest
@@ -44,11 +54,18 @@ import unreal
 MASTER_DIR = "/Game/QuietRift/Materials/Masters"
 MASTER_NAME = "M_QR_PBR"
 MASTER_COAT_NAME = "M_QR_PBR_Coat"
-# Alpha-tested foliage (slot "alpha": BC alpha = opacity mask): masked +
-# two-sided copies of the two masters above.
+# Alpha-tested foliage (slot "alpha": BC alpha = opacity mask): every
+# alpha slot, coated or not, uses M_QR_PBR_Foliage built by
+# _foliage_master() (Two Sided Foliage shading has no clear coat).
+# _master(masked=True) and the FoliageCoat name are unused legacy.
 MASTER_FOLIAGE_NAME = "M_QR_PBR_Foliage"
 MASTER_FOLIAGE_COAT_NAME = "M_QR_PBR_FoliageCoat"
 MASTER_VERSION = "2"        # bump when the master graph changes
+MASTER_FOLIAGE_VERSION = "f1"   # M_QR_PBR_Foliage graph version (own counter)
+# Engine wind function (same one qr_add_wind_sway.py uses).
+GRASS_WIND_FN = ("/Engine/Functions/Engine_MaterialFunctions01/WorldPositionOffset/"
+                 "SimpleGrassWind.SimpleGrassWind")
+NATURE_FOLDERS = ("Flora", "nature_rocks")
 MI_DIR = "/Game/QuietRift/Materials/PBR"
 MESH_PKG_ROOT = "/Game/Meshes"
 
@@ -121,7 +138,26 @@ def _ensure_dir(path):
 
 # ─── Imports ─────────────────────────────────────────────────────────
 
-def _fbx_options():
+_fbx_cache = {}
+
+
+def _fbx_options(rec=None):
+    """Shared FBX options; nature meshes (Flora / nature_rocks) also get
+    Nanite (manifest "nanite": true) or a sensible LOD group."""
+    rec = rec or {}
+    nanite = bool(rec.get("nanite"))
+    lod_group = None
+    if rec.get("folder") in NATURE_FOLDERS and not nanite:
+        size = rec.get("size_cm") or [0, 0, 0]
+        if any(sl.get("alpha") for sl in rec.get("slots", [])):
+            lod_group = "Foliage"
+        elif max([float(x) for x in size] or [0.0]) < 150.0:
+            lod_group = "SmallProp"
+        else:
+            lod_group = "LargeProp"
+    key = (nanite, lod_group)
+    if key in _fbx_cache:
+        return _fbx_cache[key]
     opts = unreal.FbxImportUI()
     opts.set_editor_property("import_mesh", True)
     opts.set_editor_property("import_as_skeletal", False)
@@ -142,6 +178,17 @@ def _fbx_options():
                                unreal.FBXNormalGenerationMethod.MIKK_T_SPACE)
     except Exception:
         pass
+    if nanite:
+        try:
+            sm.set_editor_property("build_nanite", True)
+        except Exception:
+            pass            # _enable_nanite() after import covers it
+    if lod_group:
+        try:
+            sm.set_editor_property("static_mesh_lod_group", lod_group)
+        except Exception:
+            pass
+    _fbx_cache[key] = opts
     return opts
 
 
@@ -310,6 +357,140 @@ def _master(defaults, coat=False, masked=False):
     return mat
 
 
+def _foliage_master(defaults):
+    """M_QR_PBR_Foliage: alpha-tested leaves, fronds and grass cards.
+    Masked (BaseColorTex alpha), two-sided, Two Sided Foliage shading
+    with SubsurfaceColor = base colour x SubsurfaceTint, and the engine
+    SimpleGrassWind on World Position Offset, weighted 0 at the plant's
+    base (object origin) to 1 at WindHeightCm above it. Rebuilt in place
+    only when MASTER_FOLIAGE_VERSION changes."""
+    name = MASTER_FOLIAGE_NAME
+    path = "{}/{}".format(MASTER_DIR, name)
+    if EAL.does_asset_exist(path):
+        mat = unreal.load_asset(path)
+        if EAL.get_metadata_tag(mat, "qr_pbr_ver") == MASTER_FOLIAGE_VERSION:
+            return mat
+        MEL.delete_all_material_expressions(mat)
+        unreal.log("[qr-pbr] rebuilding master " + path)
+    else:
+        _ensure_dir(MASTER_DIR)
+        mat = _tools().create_asset(name, MASTER_DIR, unreal.Material,
+                                    unreal.MaterialFactoryNew())
+
+    def node(cls, x, y):
+        return MEL.create_material_expression(mat, cls, x, y)
+
+    def tex_param(pname, sampler, default, x, y):
+        e = node(unreal.MaterialExpressionTextureSampleParameter2D, x, y)
+        e.set_editor_property("parameter_name", pname)
+        e.set_editor_property("sampler_type", sampler)
+        if default:
+            e.set_editor_property("texture", default)
+        return e
+
+    def scalar(pname, value, x, y):
+        e = node(unreal.MaterialExpressionScalarParameter, x, y)
+        e.set_editor_property("parameter_name", pname)
+        e.set_editor_property("default_value", value)
+        return e
+
+    def vector(pname, rgb, x, y):
+        e = node(unreal.MaterialExpressionVectorParameter, x, y)
+        e.set_editor_property("parameter_name", pname)
+        e.set_editor_property("default_value", unreal.LinearColor(rgb[0], rgb[1], rgb[2], 1))
+        return e
+
+    def binop(cls, a, a_out, b, b_out, x, y):
+        e = node(cls, x, y)
+        MEL.connect_material_expressions(a, a_out, e, "A")
+        MEL.connect_material_expressions(b, b_out, e, "B")
+        return e
+
+    MP = unreal.MaterialProperty
+    mat.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_TWO_SIDED_FOLIAGE)
+    mat.set_editor_property("blend_mode", unreal.BlendMode.BLEND_MASKED)
+    mat.set_editor_property("two_sided", True)
+    for flag in ("used_with_instanced_static_meshes", "used_with_nanite",
+                 "dithered_lod_transition"):
+        try:
+            mat.set_editor_property(flag, True)
+        except Exception:
+            pass
+
+    bc = tex_param("BaseColorTex", unreal.MaterialSamplerType.SAMPLERTYPE_COLOR,
+                   defaults.get("bc"), -900, -300)
+    MEL.connect_material_property(bc, "A", MP.MP_OPACITY_MASK)
+    tint = vector("Tint", (1, 1, 1), -900, -480)
+    col = binop(unreal.MaterialExpressionMultiply, bc, "RGB", tint, "", -500, -360)
+    MEL.connect_material_property(col, "", MP.MP_BASE_COLOR)
+    sss = vector("SubsurfaceTint", (0.75, 0.75, 0.75), -900, -600)
+    scol = binop(unreal.MaterialExpressionMultiply, col, "", sss, "", -300, -520)
+    MEL.connect_material_property(scol, "", MP.MP_SUBSURFACE_COLOR)
+
+    n = tex_param("NormalTex", unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL,
+                  defaults.get("n"), -900, 0)
+    MEL.connect_material_property(n, "RGB", MP.MP_NORMAL)
+
+    orm = tex_param("ORMTex", unreal.MaterialSamplerType.SAMPLERTYPE_MASKS,
+                    defaults.get("orm"), -900, 300)
+    MEL.connect_material_property(orm, "R", MP.MP_AMBIENT_OCCLUSION)
+    rs = scalar("RoughnessScale", 1.0, -900, 520)
+    rmul = binop(unreal.MaterialExpressionMultiply, orm, "G", rs, "", -500, 380)
+    MEL.connect_material_property(rmul, "", MP.MP_ROUGHNESS)
+    MEL.connect_material_property(orm, "B", MP.MP_METALLIC)
+
+    # Emissive (glow organs), same parameters as M_QR_PBR.
+    et = tex_param("EmissiveTex", unreal.MaterialSamplerType.SAMPLERTYPE_COLOR,
+                   defaults.get("e"), -900, 700)
+    es = scalar("EmissiveStrength", 0.0, -900, 900)
+    emul = binop(unreal.MaterialExpressionMultiply, et, "RGB", es, "", -500, 760)
+    em = vector("Emissive", (0, 0, 0), -900, 1000)
+    eadd = binop(unreal.MaterialExpressionAdd, emul, "", em, "", -300, 820)
+    MEL.connect_material_property(eadd, "", MP.MP_EMISSIVE_COLOR)
+
+    # Wind: SimpleGrassWind, weight ramps with height above the origin.
+    fn = unreal.load_asset(GRASS_WIND_FN)
+    if fn:
+        call = node(unreal.MaterialExpressionMaterialFunctionCall, -300, 1300)
+        call.set_editor_property("material_function", fn)
+        wi = scalar("WindIntensity", 5.0, -900, 1200)
+        ww = scalar("WindWeight", 0.85, -900, 1300)
+        wsp = scalar("WindSpeed", 1.2, -900, 1400)
+        wh = scalar("WindHeightCm", 100.0, -900, 1500)
+        wp = node(unreal.MaterialExpressionWorldPosition, -1300, 1550)
+        op = node(unreal.MaterialExpressionObjectPositionWS, -1300, 1650)
+        wpz = node(unreal.MaterialExpressionComponentMask, -1100, 1550)
+        opz = node(unreal.MaterialExpressionComponentMask, -1100, 1650)
+        for m in (wpz, opz):
+            m.set_editor_property("r", False)
+            m.set_editor_property("g", False)
+            m.set_editor_property("b", True)
+            m.set_editor_property("a", False)
+        MEL.connect_material_expressions(wp, "", wpz, "")
+        MEL.connect_material_expressions(op, "", opz, "")
+        dz = binop(unreal.MaterialExpressionSubtract, wpz, "", opz, "", -900, 1600)
+        one = node(unreal.MaterialExpressionConstant, -900, 1700)
+        one.set_editor_property("r", 1.0)
+        hmax = binop(unreal.MaterialExpressionMax, wh, "", one, "", -700, 1650)
+        frac = binop(unreal.MaterialExpressionDivide, dz, "", hmax, "", -700, 1550)
+        sat = node(unreal.MaterialExpressionSaturate, -550, 1550)
+        MEL.connect_material_expressions(frac, "", sat, "")
+        wgt = binop(unreal.MaterialExpressionMultiply, sat, "", ww, "", -450, 1400)
+        MEL.connect_material_expressions(wi, "", call, "WindIntensity")
+        MEL.connect_material_expressions(wgt, "", call, "WindWeight")
+        MEL.connect_material_expressions(wsp, "", call, "WindSpeed")
+        if not MEL.connect_material_property(call, "", MP.MP_WORLD_POSITION_OFFSET):
+            unreal.log_warning("[qr-pbr] foliage wind: WPO connect failed")
+    else:
+        unreal.log_warning("[qr-pbr] SimpleGrassWind missing -- foliage master without wind")
+
+    MEL.recompile_material(mat)
+    EAL.set_metadata_tag(mat, "qr_pbr_ver", MASTER_FOLIAGE_VERSION)
+    EAL.save_loaded_asset(mat)
+    unreal.log("[qr-pbr] master ready " + path)
+    return mat
+
+
 def _mic(slot_name, master, texs, slot=None):
     _ensure_dir(MI_DIR)
     base = slot_name[2:] if slot_name.startswith("M_") else slot_name
@@ -332,6 +513,37 @@ def _mic(slot_name, master, texs, slot=None):
         MEL.set_material_instance_scalar_parameter_value(mic, "CoatRoughness", float(slot["coat"]))
     EAL.save_loaded_asset(mic)
     return mic
+
+
+def _foliage_params(mic, rec, slot):
+    """Per-plant wind / subsurface on an M_QR_PBR_Foliage instance.
+    Wind by plant height (trees sway slowly, grass quickly); a slot or
+    mesh record may override with "wind": [intensity, weight, speed]
+    or "wind": false, and "sss_tint": [r, g, b]."""
+    size = rec.get("size_cm") or [100.0, 100.0, 100.0]
+    h = max(float(rec.get("height_cm") or size[2]), 10.0)
+    if h > 300.0:
+        wind = (1.6, 0.35, 0.7)          # trees (qr_add_wind_sway's tree tuning)
+    elif h < 60.0:
+        wind = (8.0, 1.0, 1.6)           # grass / low cover
+    else:
+        wind = (5.0, 0.85, 1.2)          # plants and shrubs
+    w = slot.get("wind", rec.get("wind"))
+    if w is False or w == 0:
+        wind = (0.0, 0.0, 1.0)
+    elif isinstance(w, (list, tuple)) and len(w) == 3:
+        wind = tuple(float(x) for x in w)
+    for pname, v in (("WindIntensity", wind[0]), ("WindWeight", wind[1]),
+                     ("WindSpeed", wind[2]), ("WindHeightCm", h)):
+        MEL.set_material_instance_scalar_parameter_value(mic, pname, float(v))
+    sss = slot.get("sss_tint", rec.get("sss_tint")) or (0.75, 0.75, 0.75)
+    MEL.set_material_instance_vector_parameter_value(
+        mic, "SubsurfaceTint", unreal.LinearColor(float(sss[0]), float(sss[1]), float(sss[2]), 1))
+    # Foliage shading has no clear coat: a coated (silica cuticle) leaf
+    # reads glossier instead.
+    MEL.set_material_instance_scalar_parameter_value(
+        mic, "RoughnessScale", 0.8 if "coat" in slot else 1.0)
+    EAL.save_loaded_asset(mic)
 
 
 # ─── Assignment ──────────────────────────────────────────────────────
@@ -373,15 +585,17 @@ def run(only=None, reimport=True):
     if not meshes:
         return
     content = _content_dir()
-    fbx_opts = _fbx_options()
+    if isinstance(only, str):
+        only = (only,)
+    only = set(only or ())    # folders, buckets or mesh names
     masters = {}        # (coat, masked) -> master material
     imported_tex = {}   # shared texture sets (creature SK + SM) import once per run
     done, failed = 0, []
     for mesh_name, rec in sorted(meshes.items()):
         folder = rec["folder"]
-        if only and folder != only and mesh_name != only:
-            continue
         bucket = rec.get("bucket", folder)
+        if only and not ({folder, bucket, mesh_name} & only):
+            continue
         dest = "{}/{}".format(MESH_PKG_ROOT, bucket)
         skeletal = rec.get("skeletal", False)
         mesh_path = "{}/{}".format(dest, mesh_name)
@@ -391,7 +605,7 @@ def run(only=None, reimport=True):
             mesh = unreal.load_asset(mesh_path) if EAL.does_asset_exist(mesh_path) else None
         elif reimport or not EAL.does_asset_exist(mesh_path):
             fbx = os.path.join(content, "Meshes", folder, mesh_name + ".fbx")
-            mesh = _import(fbx, dest, mesh_name, fbx_opts)
+            mesh = _import(fbx, dest, mesh_name, _fbx_options(rec))
         else:
             mesh = unreal.load_asset(mesh_path)
         if not mesh:
@@ -417,10 +631,16 @@ def run(only=None, reimport=True):
                     texs[key] = imported_tex[tex_path]
                 else:
                     texs[key] = imported_tex[tex_path] = _import_texture(png, tex_pkg, key)
-            key = ("coat" in slot, bool(slot.get("alpha")))
+            alpha = bool(slot.get("alpha"))
+            # alpha-tested slots: the foliage master (coat or not)
+            key = (False, True) if alpha else ("coat" in slot, False)
             if key not in masters:
-                masters[key] = _master({k: _neutral(k) for k in NEUTRAL}, coat=key[0], masked=key[1])
+                defaults = {k: _neutral(k) for k in NEUTRAL}
+                masters[key] = (_foliage_master(defaults) if alpha
+                                else _master(defaults, coat=key[0], masked=key[1]))
             mic = _mic(slot["slot"], masters[key], texs, slot)
+            if alpha:
+                _foliage_params(mic, rec, slot)
             mics_by_slot[slot["slot"]] = mic
             mic_list.append(mic)
         if mic_list:

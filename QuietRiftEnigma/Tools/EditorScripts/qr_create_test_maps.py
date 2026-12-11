@@ -215,7 +215,10 @@ def _spawn_floor():
     # failed to load and every dev floor fell through to the engine
     # checkerboard. These paths are verified on disk.
     candidate_materials = [
-        "/Game/QuietRift/Materials/Scan/MI_QR_Scan_GroundForest_x1p0",  # photo scan
+        # Scanned BasaltShelf ground (qr_ground_materials.py): world-
+        # aligned UVs, so it tiles at real size across the 8 km cube.
+        "/Game/QuietRift/Materials/Ground/MI_QR_Ground_Basalt.MI_QR_Ground_Basalt",
+        "/Game/QuietRift/Materials/Scan/MI_QR_Scan_GroundForest_x1p0",  # old photo scan
         "/Game/ScifiJungle/Materials/Nature/Ground/MI_Soil_Jungle",
         "/Game/MWLandscapeAutoMaterial/Materials/Landscape/MTL_MWAM_Landscape_IslandExample",
         "/Game/ROCKY_SAND_PACK/materials/M_LANDSCAPE",

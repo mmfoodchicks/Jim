@@ -9,7 +9,10 @@ AQRFlora_BlackstemReed::AQRFlora_BlackstemReed()
 	MaxHarvestCharges = 8;
 	RegrowthTimeHours = 12.0f;
 	// Body (2026-12-10): mesh, height, walk-through.
-	DefaultMesh    = TSoftObjectPtr<UStaticMesh>(FSoftObjectPath(TEXT("/Game/ScifiJungle/Models/Nature/Foliage/Jungle/SM_Jungle_LongLeaf_Bush1.SM_Jungle_LongLeaf_Bush1")));
+	// Photoreal nature-pass mesh (qr_flora_catalog.py); the old mesh is the
+	// fallback until qr_apply_pbr_manifest.py has imported it.
+	DefaultMesh    = TSoftObjectPtr<UStaticMesh>(FSoftObjectPath(TEXT("/Game/Meshes/Flora/SM_FLR_BLACKSTEM_REED.SM_FLR_BLACKSTEM_REED")));
+	FallbackMesh   = TSoftObjectPtr<UStaticMesh>(FSoftObjectPath(TEXT("/Game/ScifiJungle/Models/Nature/Foliage/Jungle/SM_Jungle_LongLeaf_Bush1.SM_Jungle_LongLeaf_Bush1")));
 	TargetHeightCm = 140.0f;
 
 	HarvestYields.Add({ FName("MAT_REED_FIBER"),   3, 6, 1.0f,   FGameplayTag() });

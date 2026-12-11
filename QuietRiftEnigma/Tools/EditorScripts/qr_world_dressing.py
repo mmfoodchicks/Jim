@@ -15,10 +15,12 @@ This script wires it end-to-end against the currently-open map:
      exist (idempotent re-seed).
   2. Calls qr_terrain_devtest.run() so the hill-dome terrain exists
      (engine spheres -- collision-reliable). Idempotent.
-  3. Paints the half-buried engine-sphere hills with the ScifiJungle
-     ROCK material so they read as boulders instead of blobs.
-  4. Paints the existing engine floor with the ScifiJungle SOIL
-     material (kills the white-ground problem).
+  3. Paints the dev floor and the half-buried engine-sphere hills with
+     the scanned BasaltShelf ground (MI_QR_Ground_Basalt, built by
+     qr_import_scan_textures.run(); world-aligned, rock on the steep
+     dome flanks). Without it: ScifiJungle ROCK on the hills.
+  4. (no scanned ground) Paints the terrain ground with the ScifiJungle
+     SOIL material.
   5. Drops 4 AQRProceduralScatterActor instances around the playable
      bowl, each bound to a different Surface-tier biome profile
      (BasaltShelf / WindPlains / MeltlineEdges / CraterFloors). The
@@ -31,6 +33,10 @@ script tears them down first so the dev map stays clean.
 Run from the UE Python console with the dev map open:
   exec(open(r'D:\\QuietRiftEnigma\\Jim\\QuietRiftEnigma\\Tools\\EditorScripts\\qr_world_dressing.py').read())
   run()
+  run(landforms=True)   # also place the scanned basalt shelves / cliffs / outcrops
+
+The whole photoreal nature pass (ground scans, plants, rocks, biome
+palettes, then this dressing) is one button in qr_photoreal_nature.py.
 """
 
 import os
@@ -52,6 +58,12 @@ FALLBACK_GROUND_MTL = ("/Game/MWLandscapeAutoMaterial/Materials/Landscape/"
                        "MTL_MWAM_Landscape_IslandExample.MTL_MWAM_Landscape_IslandExample")
 
 BIOME_DIR = "/Game/QuietRift/Data/Biomes"
+
+# Scanned ground (qr_ground_materials.py): the dev map stands on the
+# BasaltShelf family. Painted on the dev floor, the proc-world ground and
+# the QR_Terrain_* hill domes when it exists.
+SCANNED_GROUND_MTL = "/Game/QuietRift/Materials/Ground/MI_QR_Ground_Basalt.MI_QR_Ground_Basalt"
+GROUND_LABELS = ("Floor_DevTest", "ProcGround")
 
 # The four Surface-tier profiles the biome seeder authors. Each gets a
 # dedicated scatter actor on the dev map so the player walks through a
@@ -221,17 +233,26 @@ def _seed_biomes():
     _run_sibling("qr_seed_biome_profiles.py")
 
 
-def _seed_terrain():
+def _seed_terrain(landforms=False):
     print("[dress] step 2: ensure rolling-hills terrain exists")
-    _run_sibling("qr_terrain_devtest.py")
+    _run_sibling("qr_terrain_devtest.py", landforms=landforms)
 
 
 # ─── Step 3: paint the hill spheres with the rock material ───────────
 
 def _paint_terrain_geometry():
-    print("[dress] step 3/4: paint terrain geometry with Fab materials")
-    rock_mtl, rock_path = _load_rock_mtl()
-    soil_mtl, soil_path = _load_ground_mtl()
+    scanned = None
+    if unreal.EditorAssetLibrary.does_asset_exist(SCANNED_GROUND_MTL):
+        scanned = unreal.load_asset(SCANNED_GROUND_MTL)
+    if scanned:
+        print("[dress] step 3/4: paint floor + terrain with the scanned basalt ground")
+        rock_mtl, rock_path = scanned, SCANNED_GROUND_MTL
+        soil_mtl, soil_path = scanned, SCANNED_GROUND_MTL
+    else:
+        print("[dress] step 3/4: paint terrain geometry with Fab materials "
+              "(no MI_QR_Ground_Basalt yet -- run qr_import_scan_textures.run())")
+        rock_mtl, rock_path = _load_rock_mtl()
+        soil_mtl, soil_path = _load_ground_mtl()
 
     painted_rocks = 0
     painted_ground = 0
@@ -245,8 +266,19 @@ def _paint_terrain_geometry():
             continue
 
         # qr_terrain_devtest labels its hill domes QR_Terrain_Hill_* and
-        # the optional ground plane QR_Terrain_Ground.
-        if not label.startswith("QR_Terrain_"):
+        # the optional ground plane QR_Terrain_Ground. The dev floor and
+        # proc-world ground take the scanned ground too (never the Fab
+        # soil: that was a TexCoord-stretched texture over 8 km).
+        if not (label.startswith("QR_Terrain_")
+                or (scanned and label in GROUND_LABELS)):
+            continue
+        if isinstance(a, unreal.LandscapeProxy):
+            if scanned:
+                try:
+                    a.set_editor_property("landscape_material", scanned)
+                    painted_ground += 1
+                except Exception:
+                    pass
             continue
 
         # Walk every StaticMeshComponent on the actor and override its
@@ -347,7 +379,8 @@ def _spawn_biome_scatters():
 
 # ─── Public entry ────────────────────────────────────────────────────
 
-def run(skip_biomes=False, skip_terrain=False, skip_sky=False, skip_dev_test=False):
+def run(skip_biomes=False, skip_terrain=False, skip_sky=False, skip_dev_test=False,
+        landforms=False):
     """Wire the open dev map for visual content. By default this is
     truly one-button: sky + nav + biomes + terrain + ground materials
     + four scatter zones, in that order.
@@ -361,6 +394,10 @@ def run(skip_biomes=False, skip_terrain=False, skip_sky=False, skip_dev_test=Fal
                      a hand-authored atmosphere).
       skip_dev_test: pass True to skip qr_dev_test_dressup (no NavMesh
                      touch, no DT_BuildCatalog seed).
+      landforms:     True also places the scanned basalt landforms
+                     (shelves, cliffs, outcrops) around the bowl
+                     (qr_terrain_devtest.run(landforms=True)); 'only'
+                     places them instead of the engine-sphere hills.
     """
     print("\n=== qr_world_dressing ===")
     world = _editor_world()
@@ -372,7 +409,7 @@ def run(skip_biomes=False, skip_terrain=False, skip_sky=False, skip_dev_test=Fal
     if not skip_sky:      _seed_sky()
     if not skip_dev_test: _seed_dev_test()
     if not skip_biomes:   _seed_biomes()
-    if not skip_terrain:  _seed_terrain()
+    if not skip_terrain:  _seed_terrain(landforms)
     _paint_terrain_geometry()
     _spawn_biome_scatters()
 

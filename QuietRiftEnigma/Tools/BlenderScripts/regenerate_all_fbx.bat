@@ -99,6 +99,7 @@ for %%S in (
     qr_build_photoreal_ammo_att.py
     qr_build_photoreal_items.py
     qr_build_photoreal_materials.py
+    qr_build_photoreal_flora.py
     qr_build_photoreal_creatures.py
 ) do (
     if not defined FAILED_SCRIPT (

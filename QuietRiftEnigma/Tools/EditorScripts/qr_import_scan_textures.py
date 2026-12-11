@@ -1,7 +1,7 @@
 """
 qr_import_scan_textures.py -- wire the CC0 photo-scan library
 (Content/QuietRift/ScanTextures/<Family>/T_<Family>_<Map>.jpg,
-downloaded from ambientCG -- public domain) into the game:
+CC0 scans from ambientCG and Poly Haven) into the game:
 
   1. Imports every scan JPG as a UTexture2D (sRGB only on Color,
      green-channel flip on the OpenGL-convention normals).
@@ -10,15 +10,23 @@ downloaded from ambientCG -- public domain) into the game:
   3. Creates MI_QR_Scan_<Family> per scan set.
   4. Re-dresses the surfaces where TILING photo detail beats the
      per-asset baked atlases: build pieces (wood/stone/metal),
-     boulders, tree bark slots, and the dev-map ground.
-  5. Restamps biome profiles' LandscapeMaterial to matching scan MIs
-     so worldgen terrain paint uses photo ground.
+     boulders, tree bark slots.
+  5. Builds the photoreal GROUND (qr_ground_materials.py): the
+     world-aligned anti-tiling master M_QR_Ground + MI_QR_Ground_<Family>
+     per catalog ground family (Poly Haven ground scans fetched by
+     Tools/BlenderScripts/qr_fetch_ground_scans.py), restamps every biome
+     profile's LandscapeMaterial from the catalog's BIOME_GROUND, and
+     paints the open level's dev floor / terrain domes with the
+     BasaltShelf ground (MI_QR_Ground_Basalt).
 
-Small props keep their baked atlases (right tool at their scale).
+Small props keep their baked atlases (right tool at their scale), and
+meshes the photoreal pipeline bakes (QR_PBR_Manifest.json, SM_FLR_*,
+SM_NAT_*) are never re-dressed.
 
 Run AFTER qr_seed_items has imported the meshes:
   exec(open(r'D:\\QuietRiftEnigma\\Jim\\QuietRiftEnigma\\Tools\\EditorScripts\\qr_import_scan_textures.py').read())
-  run()
+  run()                    # textures + scan MIs + ground + paint the open level
+  run(paint_level=False)   # same, but leave the open level alone
 
 Idempotent -- textures/materials are created once, assignment re-runs
 are safe.
@@ -86,9 +94,10 @@ TREE_BARK = {
     "PRISMLEAF": "BarkRough",
 }
 
-# Biome PROFILE NAME (BP_<Name>, lowercased) -> ground family. The 14
-# canonical profiles from qr_seed_biome_profiles.py are matched by name,
-# not by generic keywords (the old swamp/burn tokens matched none).
+# LEGACY fallback only: biome ground now comes from the flora catalog's
+# BIOME_GROUND via qr_ground_materials.py (MI_QR_Ground_*). This keyword
+# list is used only if that module cannot run (e.g. catalog missing).
+# Biome PROFILE NAME (BP_<Name>, lowercased) -> scan family.
 BIOME_GROUND = [
     (("basaltshelf", "magneticridges", "highrims", "canyonwebs",
       "ridgeshadows"), "RockCliff"),
@@ -100,8 +109,58 @@ BIOME_GROUND = [
 BIOME_GROUND_DEFAULT = "GroundForest"
 
 
+# Never re-dress these: the photoreal pipeline bakes their materials
+# (QR_PBR_Manifest.json) and the nature pass owns SM_FLR_* / SM_NAT_*.
+PROTECTED_PREFIXES = ("SM_FLR_", "SM_NAT_")
+
+
 def _asset_tools():
     return unreal.AssetToolsHelpers.get_asset_tools()
+
+
+def _here():
+    """This script's folder (exec() from the UE console has no __file__)."""
+    cands = [os.path.join(unreal.Paths.project_dir(), "Tools", "EditorScripts")]
+    f = globals().get("__file__")
+    if f:
+        cands.insert(0, os.path.dirname(os.path.abspath(f)))
+    for c in cands:
+        c = os.path.normpath(c)
+        if os.path.isfile(os.path.join(c, "qr_ground_materials.py")):
+            return c
+    return os.path.normpath(cands[-1])
+
+
+def _load_sibling(name):
+    """exec a sibling editor script into its own namespace (no run())."""
+    path = os.path.join(_here(), name + ".py")
+    g = {"__name__": name, "__file__": path}
+    with open(path, encoding="utf-8") as f:
+        exec(compile(f.read(), path, "exec"), g)
+    return g
+
+
+def _manifest_meshes():
+    p = os.path.join(unreal.Paths.project_dir(), "Content", "Meshes",
+                     "QR_PBR_Manifest.json")
+    try:
+        import json
+        with open(p, encoding="utf-8") as f:
+            return set(json.load(f).get("meshes", {}))
+    except (OSError, ValueError):
+        return set()
+
+
+def _sampler_for(tex, fallback):
+    """Sampler type matching the texture's real compression (an L-mode
+    JPG can import as TC_Grayscale; a mismatch fails the master)."""
+    try:
+        return _GROUND["mod"]["_sampler_for"](tex)
+    except Exception:
+        return fallback
+
+
+_GROUND = {"mod": None}
 
 
 def _ensure_dir(path):
@@ -220,6 +279,7 @@ def _build_scan_master(default_maps):
         # whatever texture is currently on the node.
         if default_tex is not None:
             node.set_editor_property("texture", default_tex)
+            sampler = _sampler_for(default_tex, sampler)
         if sampler is not None:
             node.set_editor_property("sampler_type", sampler)
         MEL.connect_material_expressions(mul, "", node, "UVs")
@@ -346,6 +406,7 @@ def _redress_build_piece(mesh, mesh_name):
 def _redress_meshes():
     registry = unreal.AssetRegistryHelpers.get_asset_registry()
     registry.scan_paths_synchronous([MESH_ROOT], True)
+    protected = _manifest_meshes()
     dressed = 0
     for ad in registry.get_assets_by_path(MESH_ROOT, recursive=True):
         try:
@@ -354,6 +415,8 @@ def _redress_meshes():
         except Exception:
             continue
         name = str(ad.asset_name)
+        if name in protected or name.startswith(PROTECTED_PREFIXES):
+            continue          # baked by the photoreal pipeline
         obj = "{}.{}".format(ad.package_name, ad.asset_name)
 
         if name.startswith("SM_BLD_"):
@@ -413,11 +476,16 @@ def _restamp_biomes():
     print("[scan] {} biome profiles now paint photo ground".format(stamped))
 
 
-def run():
+def run(paint_level=True):
     print("\n=== qr_import_scan_textures ===")
     families = _import_textures()
     if not families:
         return
+    try:
+        _GROUND["mod"] = _load_sibling("qr_ground_materials")
+    except Exception as e:
+        _GROUND["mod"] = None
+        print("[scan] qr_ground_materials unavailable ({}) -- legacy ground".format(e))
     # Seed the master's parameter defaults from a COMPLETE family (all
     # four maps present), else the missing-map params keep the engine's
     # sRGB DefaultTexture and the Normal/Linear sampler override re-
@@ -440,17 +508,27 @@ def run():
     _MI["families"] = families
     _MI["master"] = master
     _MI["cache"] = {}
-    # Pre-create the ground MIs so a mostly-empty mesh set still yields
-    # the dev-floor material.
-    ground_fams = set(fam for _tokens, fam in BIOME_GROUND)
-    ground_fams.add(BIOME_GROUND_DEFAULT)
-    for fam in ground_fams:
-        _mi_for(fam, 1.0)
     _redress_meshes()
-    _restamp_biomes()
+    ground = None
+    if _GROUND["mod"] is not None:
+        try:
+            ground = _GROUND["mod"]["run"](paint_level=paint_level)
+        except Exception as e:
+            print("[scan] ground build failed: {}".format(e))
+    if not ground:
+        # Legacy path: TexCoord-tiled scan MIs on the biome profiles.
+        ground_fams = set(fam for _tokens, fam in BIOME_GROUND)
+        ground_fams.add(BIOME_GROUND_DEFAULT)
+        for fam in ground_fams:
+            _mi_for(fam, 1.0)
+        _restamp_biomes()
     print("[scan] {} scan material instances built".format(
         len([v for v in _MI["cache"].values() if v])))
-    print("[scan] DONE. Dev floor uses MI_QR_Scan_GroundForest_x1p0.")
+    if ground:
+        print("[scan] DONE. Dev floor / terrain use MI_QR_Ground_Basalt "
+              "(scanned basalt shelf ground).")
+    else:
+        print("[scan] DONE (legacy ground). Dev floor uses MI_QR_Scan_GroundForest_x1p0.")
 
 
 if __name__ == "__main__":

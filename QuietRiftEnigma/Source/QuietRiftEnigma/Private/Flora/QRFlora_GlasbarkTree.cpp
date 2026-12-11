@@ -9,7 +9,10 @@ AQRFlora_GlasbarkTree::AQRFlora_GlasbarkTree()
 	MaxHarvestCharges = 3;
 	RegrowthTimeHours = 240.0f;
 	// Body (2026-12-10): mesh, height, blocks pawns and bullets like a trunk.
-	DefaultMesh    = TSoftObjectPtr<UStaticMesh>(FSoftObjectPath(TEXT("/Game/Meshes/Flora/Trees/SM_TRE_GLASSBARK.SM_TRE_GLASSBARK")));
+	// Photoreal nature-pass mesh (qr_flora_catalog.py); the old mesh is the
+	// fallback until qr_apply_pbr_manifest.py has imported it.
+	DefaultMesh    = TSoftObjectPtr<UStaticMesh>(FSoftObjectPath(TEXT("/Game/Meshes/Flora/SM_FLR_GLASSBARK.SM_FLR_GLASSBARK")));
+	FallbackMesh   = TSoftObjectPtr<UStaticMesh>(FSoftObjectPath(TEXT("/Game/Meshes/Flora/Trees/SM_TRE_GLASSBARK.SM_TRE_GLASSBARK")));
 	TargetHeightCm = 800.0f;
 	bBlocksPawns   = true;
 

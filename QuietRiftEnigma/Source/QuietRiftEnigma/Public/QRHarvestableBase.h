@@ -74,6 +74,12 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Harvestable|Body")
 	TSoftObjectPtr<UStaticMesh> DefaultMesh;
 
+	// Used when DefaultMesh is not in the project yet (the photoreal
+	// SM_FLR_* plants before qr_apply_pbr_manifest.py imports them), so
+	// the plant stays visible. Subclasses set it to their previous mesh.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Harvestable|Body")
+	TSoftObjectPtr<UStaticMesh> FallbackMesh;
+
 	// The mesh is uniformly scaled so its height is about this (cm).
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Harvestable|Body", meta = (ClampMin = "10"))
 	float TargetHeightCm = 120.0f;

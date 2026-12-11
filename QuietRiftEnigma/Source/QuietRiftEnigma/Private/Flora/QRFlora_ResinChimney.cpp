@@ -9,7 +9,10 @@ AQRFlora_ResinChimney::AQRFlora_ResinChimney()
 	MaxHarvestCharges = 4;
 	RegrowthTimeHours = 16.0f;
 	// Body (2026-12-10): mesh, height, walk-through.
-	DefaultMesh    = TSoftObjectPtr<UStaticMesh>(FSoftObjectPath(TEXT("/Game/ScifiJungle/Models/Nature/Foliage/Jungle/SM_Jungle_Spore2.SM_Jungle_Spore2")));
+	// Photoreal nature-pass mesh (qr_flora_catalog.py); the old mesh is the
+	// fallback until qr_apply_pbr_manifest.py has imported it.
+	DefaultMesh    = TSoftObjectPtr<UStaticMesh>(FSoftObjectPath(TEXT("/Game/Meshes/Flora/SM_FLR_RESIN_CHIMNEY.SM_FLR_RESIN_CHIMNEY")));
+	FallbackMesh   = TSoftObjectPtr<UStaticMesh>(FSoftObjectPath(TEXT("/Game/ScifiJungle/Models/Nature/Foliage/Jungle/SM_Jungle_Spore2.SM_Jungle_Spore2")));
 	TargetHeightCm = 140.0f;
 
 	HarvestYields.Add({ FName("MAT_RESIN_BLOCK"), 1, 3, 1.0f, FGameplayTag::RequestGameplayTag("Tool.Knife") });
