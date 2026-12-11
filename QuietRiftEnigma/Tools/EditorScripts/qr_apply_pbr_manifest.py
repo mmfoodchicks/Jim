@@ -44,6 +44,10 @@ import unreal
 MASTER_DIR = "/Game/QuietRift/Materials/Masters"
 MASTER_NAME = "M_QR_PBR"
 MASTER_COAT_NAME = "M_QR_PBR_Coat"
+# Alpha-tested foliage (slot "alpha": BC alpha = opacity mask): masked +
+# two-sided copies of the two masters above.
+MASTER_FOLIAGE_NAME = "M_QR_PBR_Foliage"
+MASTER_FOLIAGE_COAT_NAME = "M_QR_PBR_FoliageCoat"
 MASTER_VERSION = "2"        # bump when the master graph changes
 MI_DIR = "/Game/QuietRift/Materials/PBR"
 MESH_PKG_ROOT = "/Game/Meshes"
@@ -60,7 +64,7 @@ FOLDER_TO_BUCKET = {
     'Flora': 'Flora', 'remnant_assets': 'Remnant', 'poi_props': 'POIProps',
     'stations': 'Stations', 'vanguard_assets': 'Vanguard',
     'walls_structures': 'Building', 'items_handheld': 'Handheld',
-    'wildlife_rigged': 'WildlifeRigged',
+    'wildlife_rigged': 'WildlifeRigged', 'nature_rocks': 'Rocks',
 }
 
 # Neutral defaults: flat grey albedo, flat normal, AO 1 / rough 0.8 /
@@ -215,8 +219,11 @@ def _neutral(key):
 
 # ─── Master material ─────────────────────────────────────────────────
 
-def _master(defaults, coat=False):
-    name = MASTER_COAT_NAME if coat else MASTER_NAME
+def _master(defaults, coat=False, masked=False):
+    if masked:
+        name = MASTER_FOLIAGE_COAT_NAME if coat else MASTER_FOLIAGE_NAME
+    else:
+        name = MASTER_COAT_NAME if coat else MASTER_NAME
     path = "{}/{}".format(MASTER_DIR, name)
     if EAL.does_asset_exist(path):
         mat = unreal.load_asset(path)
@@ -248,6 +255,10 @@ def _master(defaults, coat=False):
                             else unreal.MaterialShadingModel.MSM_DEFAULT_LIT)
 
     bc = tex_param("BaseColorTex", unreal.MaterialSamplerType.SAMPLERTYPE_COLOR, defaults.get("bc"), -900, -300)
+    if masked:
+        mat.set_editor_property("blend_mode", unreal.BlendMode.BLEND_MASKED)
+        mat.set_editor_property("two_sided", True)
+        MEL.connect_material_property(bc, "A", unreal.MaterialProperty.MP_OPACITY_MASK)
     tint = MEL.create_material_expression(mat, unreal.MaterialExpressionVectorParameter, -900, -480)
     tint.set_editor_property("parameter_name", "Tint")
     tint.set_editor_property("default_value", unreal.LinearColor(1, 1, 1, 1))
@@ -345,13 +356,25 @@ def _assign(mesh, mics_by_slot, mic_list):
     EAL.save_loaded_asset(mesh)
 
 
+def _enable_nanite(mesh):
+    """Rocks, trunks and geometry-leaf plants (manifest "nanite": true)."""
+    try:
+        ns = mesh.get_editor_property("nanite_settings")
+        if not ns.get_editor_property("enabled"):
+            ns.set_editor_property("enabled", True)
+            mesh.set_editor_property("nanite_settings", ns)
+            EAL.save_loaded_asset(mesh)
+    except Exception as e:      # older API: leave it for the user to tick
+        unreal.log_warning("[qr-pbr] could not enable Nanite on {}: {}".format(mesh.get_name(), e))
+
+
 def run(only=None, reimport=True):
     meshes = load_manifest()
     if not meshes:
         return
     content = _content_dir()
     fbx_opts = _fbx_options()
-    masters = {}        # coat flag -> master material
+    masters = {}        # (coat, masked) -> master material
     imported_tex = {}   # shared texture sets (creature SK + SM) import once per run
     done, failed = 0, []
     for mesh_name, rec in sorted(meshes.items()):
@@ -394,14 +417,16 @@ def run(only=None, reimport=True):
                     texs[key] = imported_tex[tex_path]
                 else:
                     texs[key] = imported_tex[tex_path] = _import_texture(png, tex_pkg, key)
-            coat = "coat" in slot
-            if coat not in masters:
-                masters[coat] = _master({k: _neutral(k) for k in NEUTRAL}, coat=coat)
-            mic = _mic(slot["slot"], masters[coat], texs, slot)
+            key = ("coat" in slot, bool(slot.get("alpha")))
+            if key not in masters:
+                masters[key] = _master({k: _neutral(k) for k in NEUTRAL}, coat=key[0], masked=key[1])
+            mic = _mic(slot["slot"], masters[key], texs, slot)
             mics_by_slot[slot["slot"]] = mic
             mic_list.append(mic)
         if mic_list:
             _assign(mesh, mics_by_slot, mic_list)
+        if rec.get("nanite") and isinstance(mesh, unreal.StaticMesh):
+            _enable_nanite(mesh)
         done += 1
         unreal.log("[qr-pbr] {} -> {} slot(s)".format(mesh_name, len(mic_list)))
     unreal.log("[qr-pbr] done: {} mesh(es), {} missing {}".format(done, len(failed), failed[:10]))

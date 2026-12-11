@@ -36,6 +36,30 @@ field of each record in `QuietRiftEnigma/Content/Meshes/QR_PBR_Manifest.json`.
 `brown_leather`, `cotton_jersey`, `denim_fabric`, `hessian_230`,
 `knitted_fleece`, `rough_linen`, `terry_cloth`, `waffle_pique_cotton`
 
+### Nature pass — flora, ground cover, rocks, ground (2026-12-11)
+
+Listed in `Tools/BlenderScripts/qr_flora_catalog.py` (`SOURCES`), with what each is used for.
+Scans are re-dyed to the moon's geology and flora palettes; nothing is used in its Earth colours.
+
+| Scan (model) | Used for |
+|---|---|
+| `boulder_01`, `moon_rock_02`, `moon_rock_04`, `moon_rock_07`, `rock_07` | basalt and iron-basalt rocks; Meltpod Rind host rock; Crystal Lichen chip |
+| `namaqualand_boulder_03` … `_06`, `namaqualand_stones_01` | jointed basalt block, iron-oxide boulder, sinter slab, tachylite boulder, pebbles |
+| `namaqualand_cliff_02`, `rock_face_01`, `mountainside` | basalt shelf, stacked-flow outcrop, cliff landforms |
+| `wild_rooibos_bush`, `searsia_lucida` | Cinder Thorn and dry shrub; Sour Lantern Berry |
+| `cheiridopsis_succulent`, `crystalline_iceplant` | pebble-mimic succulent; bladder-cell crust plant |
+| `tree_stump_01`, `tree_stump_02`, `dead_tree_trunk_02`, `dead_quiver_trunk` | Smokebark stump, Rustcap host stump, Glassbark deadfall and snag |
+| `dry_branches_medium_01`, `bark_debris_01` | branch and bark litter; Silk Cyst Vine stems |
+| `grass_medium_02`, `anthurium_botany_01`, `calathea_orbifolia_01` | textures only: grass blade atlas, leaf venation for the stained-glass leaves |
+
+Scanned textures: `bark_platanus`, `bark_willow_02`, `chinese_cedar_bark`,
+`japanese_hackberry_bark`, `pine_bark`, `palm_bark` (Rift timbers), `brown_mud_02`,
+`brown_mud_03`, `brown_mud_rocks_01`, `burned_ground_01`, `clean_pebbles`, `damp_sand`,
+`dark_rock`, `dark_rock_02`, `dry_ground_01`, `gray_rocks`, `lichen_rock`, `moon_01`,
+`mossy_rock`, `mud_cracked_dry_riverbed_002`, `red_mud_stones`, `rock_boulder_cracked`,
+`rock_boulder_dry`, `rock_ground`, `rock_ground_02`, `rust_coarse_01`, `snow_03`, `tiger_rock`
+(biome ground families and plant parts).
+
 ## ambientCG — https://ambientcg.com (CC0)
 
 Scanned / photogrammetry PBR materials:
@@ -43,11 +67,14 @@ Scanned / photogrammetry PBR materials:
 `Cardboard002`, `Carpet016`, `CorrugatedSteel007A`, `Fabric030`, `Ground054`,
 `Ice002`, `Ivory001A`, `Leather008`, `Leather014`, `Leather037`, `Metal027`,
 `Metal038`, `Metal046B`, `Metal047A`, `Metal048A`, `Metal050B`, `Metal054A`,
-`PaintedMetal006`, `Plastic012B`, `Plastic018B`, `Rock030`, `Rock035`,
-`Rope001`, `Rubber004`, `Rust009`, `Wood049`, `Wood051`, `Wood067`
+`Moss001`, `PaintedMetal006`, `Plastic012B`, `Plastic018B`, `Rock030`,
+`Rock035`, `Rope001`, `Rubber004`, `Rust009`, `Wood049`, `Wood051`, `Wood067`
 
 Creature hides use `Leather037` for skin relief and pore colour, `Rock035` and
 `Rock030` for chitin and shell, and `Ivory001A` for hooves.
+
+The nature pass uses `Moss001` (photogrammetry) for the moss cushions and
+Nullmint Nodes, and `Leather037` for fungal and membrane skin.
 
 ## Everything else
 

@@ -55,7 +55,9 @@ MESH_ROOT = os.path.join(PROJECT, "Content", "Meshes")
 CACHE = os.path.join(PROJECT, "Saved", "QRArtCache")
 MANIFEST = os.path.join(MESH_ROOT, "QR_PBR_Manifest.json")
 
-# Disk folder -> UE bucket, mirrors qr_seed_items.FOLDER_TO_BUCKET.
+# Disk folder -> UE bucket, mirrors qr_seed_items.FOLDER_TO_BUCKET
+# (plus 'nature_rocks', which qr_seed_items must NOT map: rocks are world
+# dressing, never items) and EditorScripts/qr_apply_pbr_manifest.py.
 FOLDER_TO_BUCKET = {
     'weapons_assets': 'Weapons', 'food_assets': 'Food',
     'attachments_ammo': 'AmmoAttachments', 'rigs_packs': 'RigsPacks',
@@ -63,7 +65,7 @@ FOLDER_TO_BUCKET = {
     'Flora': 'Flora', 'remnant_assets': 'Remnant', 'poi_props': 'POIProps',
     'stations': 'Stations', 'vanguard_assets': 'Vanguard',
     'walls_structures': 'Building', 'items_handheld': 'Handheld',
-    'wildlife_rigged': 'WildlifeRigged',
+    'wildlife_rigged': 'WildlifeRigged', 'nature_rocks': 'Rocks',
 }
 
 
@@ -760,6 +762,16 @@ def _input_used(obj, name):
     return False
 
 
+def _alpha_used(obj):
+    """True if any slot's Principled Alpha is linked or below 1 (cut-out)."""
+    for slot in obj.material_slots:
+        mat = slot.material
+        b = _principled(mat) if mat and mat.use_nodes else None
+        if b and (b.inputs["Alpha"].is_linked or b.inputs["Alpha"].default_value < 0.999):
+            return True
+    return False
+
+
 def _input_max(obj, name, default):
     """Largest unlinked value of a scalar Principled input (or default)."""
     vals = []
@@ -876,14 +888,21 @@ def bake_pbr_atlas(obj, mesh_name, folder, res=1024, ao_samples=32, ao=True, e_n
     has_e = _input_used(obj, "Emission Strength")
     has_coat = _input_used(obj, "Coat Weight")
     coat_rough = _coat_rough(obj) if has_coat else None
+    has_alpha = _alpha_used(obj)
     atlas_uv(obj)
     tex_dir = os.path.join(MESH_ROOT, folder, "Textures")
     base = f"T_{mesh_name}"
-    bc = _new_image(base + "_BC", res, False)
+    bc = _new_image(base + "_BC", res, False, alpha=has_alpha)
     rgh = _new_image(base + "_R", res, True)
     met = _new_image(base + "_M", res, True)
     nrm = _new_image(base + "_N", res, True)
     _bake_channel(obj, bc, "Base Color")
+    if has_alpha:              # opacity mask -> BC alpha (alpha-tested foliage)
+        am = _new_image(base + "_A", res, True)
+        _bake_channel(obj, am, "Alpha")
+        px = _px(bc)
+        px[3::4] = _px(am)[0::4]
+        bc.pixels.foreach_set(px)
     _bake_channel(obj, rgh, "Roughness")
     _bake_channel(obj, met, "Metallic")
     cw = None
@@ -932,7 +951,8 @@ def bake_pbr_atlas(obj, mesh_name, folder, res=1024, ao_samples=32, ao=True, e_n
         _save_png(em, paths["e"])
     # Swap to a single preview material that uses the baked maps, so the
     # FBX carries one slot and a render of the result shows the bake.
-    preview = baked_material("M_" + mesh_name, paths, e_strength=e_ref, coat_rough=coat_rough)
+    preview = baked_material("M_" + mesh_name, paths, e_strength=e_ref, coat_rough=coat_rough,
+                             alpha=has_alpha)
     obj.data.materials.clear()
     obj.data.materials.append(preview)
     rec = {"slot": "M_" + mesh_name}
@@ -942,12 +962,15 @@ def bake_pbr_atlas(obj, mesh_name, folder, res=1024, ao_samples=32, ao=True, e_n
         rec["e_nits"] = float(e_nits if e_nits is not None else 30.0)
     if has_coat:
         rec["coat"] = coat_rough
+    if has_alpha:
+        rec["alpha"] = True
     return rec
 
 
-def baked_material(name, paths, e_strength=1.0, coat_rough=None):
+def baked_material(name, paths, e_strength=1.0, coat_rough=None, alpha=False):
     """Material that reads the exported BC/N(DX)/ORM(+E) set (for previews
-    and so the FBX's slot is named sensibly)."""
+    and so the FBX's slot is named sensibly). alpha=True: BC alpha is an
+    opacity mask (alpha-tested foliage)."""
     mat = bpy.data.materials.new(name)
     mat.use_nodes = True
     nt = mat.node_tree
@@ -955,6 +978,14 @@ def baked_material(name, paths, e_strength=1.0, coat_rough=None):
     t = nt.nodes.new("ShaderNodeTexImage")
     t.image = _img(paths["bc"])
     nt.links.new(t.outputs["Color"], b.inputs["Base Color"])
+    if alpha:
+        # a hard mask at UE's default clip value (1/3), as it will render
+        t.image.alpha_mode = 'STRAIGHT'
+        clip = nt.nodes.new("ShaderNodeMath")
+        clip.operation = 'GREATER_THAN'
+        clip.inputs[1].default_value = 0.333
+        nt.links.new(t.outputs["Alpha"], clip.inputs[0])
+        nt.links.new(clip.outputs[0], b.inputs["Alpha"])
     o = nt.nodes.new("ShaderNodeTexImage")
     o.image = _img(paths["orm"], True)
     sep = nt.nodes.new("ShaderNodeSeparateColor")
@@ -1016,6 +1047,9 @@ def export_scan_textures(obj, mesh_name, folder, max_res=2048):
         diff = src_image(b.inputs["Base Color"])
         mr = src_image(b.inputs["Roughness"])          # glTF metal-rough pack
         nimg = src_image(b.inputs["Normal"])
+        # alpha-tested scan (glTF MASK / BLEND cards): the opacity lives in
+        # the diffuse alpha (or a separate map) and must survive into BC
+        aimg = src_image(b.inputs["Alpha"]) if b.inputs["Alpha"].is_linked else None
         res = min(max_res, diff.size[0] if diff else max_res)
         paths = {
             "bc": os.path.join(tex_dir, base + "_BC.png"),
@@ -1030,7 +1064,15 @@ def export_scan_textures(obj, mesh_name, folder, max_res=2048):
                 c.scale(res, res)
             return c
 
-        if diff:
+        if diff and aimg is not None:
+            c = resized(diff, False)
+            px = _px(c)
+            if aimg is not diff:                         # separate opacity map: its R
+                px[3::4] = _px(resized(aimg, True))[0::4]
+            rgba = _new_image(base + "_BCA", res, False, alpha=True)
+            rgba.pixels.foreach_set(px)
+            _save_png(rgba, paths["bc"])
+        elif diff:
             _save_png(resized(diff, False), paths["bc"])
         if nimg:
             n = resized(nimg, True)
@@ -1052,12 +1094,15 @@ def export_scan_textures(obj, mesh_name, folder, max_res=2048):
                 out[0::4] = o[0::4]
             g.pixels.foreach_set(out)
             _save_png(g, paths["orm"])
-        newmat = baked_material(f"M_{mesh_name}_{k}" if multi else f"M_{mesh_name}", paths)
+        newmat = baked_material(f"M_{mesh_name}_{k}" if multi else f"M_{mesh_name}", paths,
+                                alpha=aimg is not None)
         slot.material = newmat
         slots.append({"slot": newmat.name,
                       "bc": os.path.relpath(paths["bc"], MESH_ROOT).replace("\\", "/"),
                       "n": os.path.relpath(paths["n"], MESH_ROOT).replace("\\", "/"),
                       "orm": os.path.relpath(paths["orm"], MESH_ROOT).replace("\\", "/")})
+        if aimg is not None:
+            slots[-1]["alpha"] = True        # BC alpha = opacity mask (masked, two-sided)
     return slots
 
 
@@ -1139,19 +1184,62 @@ def finish_static(obj, mesh_name, folder, slots, source, sockets=(),
     return rec
 
 
-def record(mesh_name, rec):
-    data = {}
-    if os.path.exists(MANIFEST):
+_LOCK_STALE_S = 60.0     # a lock older than this was left by a crashed builder
+_LOCK_TIMEOUT_S = 120.0
+
+
+def _manifest_lock():
+    """Exclusive lock file next to the manifest (O_CREAT | O_EXCL), so
+    builders running in parallel never lose each other's entries.
+    Returns the lock path; release with os.remove."""
+    import time
+    lock = MANIFEST + ".lock"
+    os.makedirs(os.path.dirname(lock), exist_ok=True)
+    t0 = time.time()
+    while True:
         try:
-            data = json.load(open(MANIFEST))
-        except ValueError:
-            raise RuntimeError(MANIFEST + " is not JSON -- it is Git LFS tracked; "
-                               "run `git lfs pull` before rebuilding photoreal meshes")
-    data.setdefault("meshes", {})[mesh_name] = rec
-    data["contract"] = ("+X forward, +Z up, metres->cm, origin at SOCKET_Grip for "
-                        "hand-held items; textures BC sRGB, N DirectX, ORM linear "
-                        "(R=AO,G=Rough,B=Metal)")
-    json.dump(data, open(MANIFEST, "w"), indent=1, sort_keys=True)
+            fd = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+            os.write(fd, f"{os.getpid()} {time.time():.0f}".encode())
+            os.close(fd)
+            return lock
+        except FileExistsError:
+            try:
+                if time.time() - os.path.getmtime(lock) > _LOCK_STALE_S:
+                    os.remove(lock)        # stale: its owner died mid-write
+                    continue
+            except OSError:
+                continue                   # released between the two calls
+            if time.time() - t0 > _LOCK_TIMEOUT_S:
+                raise RuntimeError("manifest lock busy for %.0f s: %s" % (_LOCK_TIMEOUT_S, lock))
+            time.sleep(0.1)
+
+
+def record(mesh_name, rec):
+    """Add / replace one mesh entry. Safe with several builders running
+    at once: read-modify-write under the lock, then an atomic replace."""
+    lock = _manifest_lock()
+    try:
+        data = {}
+        if os.path.exists(MANIFEST):
+            try:
+                with open(MANIFEST) as f:
+                    data = json.load(f)
+            except ValueError:
+                raise RuntimeError(MANIFEST + " is not JSON -- it is Git LFS tracked; "
+                                   "run `git lfs pull` before rebuilding photoreal meshes")
+        data.setdefault("meshes", {})[mesh_name] = rec
+        data["contract"] = ("+X forward, +Z up, metres->cm, origin at SOCKET_Grip for "
+                            "hand-held items; textures BC sRGB, N DirectX, ORM linear "
+                            "(R=AO,G=Rough,B=Metal)")
+        tmp = f"{MANIFEST}.{os.getpid()}.tmp"
+        with open(tmp, "w") as f:
+            json.dump(data, f, indent=1, sort_keys=True)
+        os.replace(tmp, MANIFEST)
+    finally:
+        try:
+            os.remove(lock)
+        except OSError:
+            pass
 
 
 # ─── Preview render (for reviewing output without UE) ────────────────

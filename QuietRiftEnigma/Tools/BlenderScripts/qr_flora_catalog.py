@@ -17,7 +17,7 @@ Canon it follows (do not invent around it):
     visual table, s5 flora table (quoted in each species' "canon").
   * PLANET_MATERIALS_SCIENCE.md (repo root) -- s1 silica premise,
     s4 gloss scale S0-S3, s6 glow, s7b flora tissue map.
-  * CLAUDE.md "World canon": leaves are prismatic cellulose with
+  * Project "World canon": leaves are prismatic cellulose with
     crystalline light-pipe veins -- they look like stained glass and work
     like normal leaves (LEAF_GLASS below).
   * Real elements and minerals only; invented organisms only from
@@ -37,17 +37,32 @@ Units and conventions
     alpha and the slot's "coat" key -> M_QR_PBR_Coat in UE.
   * Folders: plants -> disk folder "Flora" (UE /Game/Meshes/Flora/<Mesh>);
     rocks and landforms -> disk folder "nature_rocks", UE bucket "Rocks"
-    (/Game/Meshes/Rocks/<Mesh>). FOLDER_TO_BUCKET needs a
-    'nature_rocks': 'Rocks' entry before the first rock export, in all
-    three copies: qr_pbr_pipeline.py, EditorScripts/qr_apply_pbr_manifest.py
-    and EditorScripts/qr_seed_items.py.
+    (/Game/Meshes/Rocks/<Mesh>). qr_apply_pbr_manifest.py imports these
+    meshes itself, so:
+      - add 'nature_rocks': 'Rocks' to FOLDER_TO_BUCKET in
+        qr_pbr_pipeline.py and EditorScripts/qr_apply_pbr_manifest.py
+        only. Do NOT add it to EditorScripts/qr_seed_items.py.
+      - qr_seed_items.py makes an item definition for every SM_*.fbx in
+        a folder it maps, and "Flora" is mapped. Unknown prefixes become
+        'Resource' items, so SM_FLR_* / SM_NAT_* would turn into floating
+        FLR_* / NAT_* items with no recipe or research node. Before the
+        first export, its discovery loop must skip NON_ITEM_PREFIXES.
+  * C++: every species' DefaultMesh becomes cpp_default_mesh(SpeciesId)
+    (the SM_FLR_* asset). Change TargetHeightCm / TargetWidthCm only where
+    "cpp_change" says so.
+  * Scans: "scan_node" names the object inside a multi-object Poly Haven
+    glTF that the builder keeps (sizes, triangle counts and alpha modes
+    were read from the 2k glTF, 2026-12-11). Never keep a node or material
+    with alphaMode MASK / BLEND: the PBR masters are opaque.
   * Texture budget (Git LFS): 1024 px per texture set; 2048 only where
     "tex_res" says so (trees, large outcrops and cliffs).
 
 Source references (keys of SOURCES)
   "ph:<id>"   Poly Haven model, fetched by qr_pbr_pipeline.polyhaven_model
   "pht:<id>"  Poly Haven texture set, qr_pbr_pipeline.polyhaven_texture
-  "acg:<id>"  ambientCG material, qr_pbr_pipeline.ambientcg
+  "acg:<id>"  ambientCG material, qr_pbr_pipeline.ambientcg (photographed
+              sets only: ambientCG's procedural sets, e.g. Rock035 and
+              Rust009, are not real micro-detail and are not used here)
 Material references (not downloads)
   "rm:<fn>"   a qr_rift_materials function (shared native look library)
   "item:<k>"  qr_build_photoreal_items.mat(<k>) -- the harvested item's own
@@ -83,9 +98,27 @@ Module-level names
                    (mesh_name, weight, min_scale, max_scale, z_offset_cm,
                    align_to_surface) -- the QRScatterEntry fields that
                    qr_seed_biome_profiles._build_palette writes
-  SOURCES          every external asset id -> site, kind, licence, url, use
+  GROUND_MASTER    the world-aligned ground material the families assume
+  SOURCES          every external asset id -> site, kind, licence, url,
+                   use, capture ("scan" for every source used here), and
+                   what was verified (glTF 2k / map set at 2k)
+  NON_ITEM_PREFIXES  dressing prefixes qr_seed_items.py must skip
   ue_path(mesh), built_meshes(), all_meshes(), harvestable_meshes(),
-  palette_paths(profile)   helpers (no engine imports)
+  palette_paths(profile), cpp_default_mesh(species_id),
+  ground_layers(profile)   helpers (no engine imports)
+
+Where the editor scripts plug in
+  qr_seed_biome_profiles.py   BIOMES[p]["Palette"] = palette_paths(p)
+                              (drops today's harvestable TRE_/PLT_ meshes
+                              from the scatter); BIOMES[p]["Landscape"] =
+                              the M_QR_Ground MI built for BIOME_GROUND[p]
+  qr_import_scan_textures.py  its BIOME_GROUND keyword list is replaced by
+                              BIOME_GROUND + ground_layers(p)
+  qr_world_dressing.py        SOIL_MTL / ROCK_MTL (ScifiJungle) -> the
+                              M_QR_Ground MIs; per-biome scatter from
+                              palette_paths(p)
+  qr_create_proc_world_map.py SCATTER_PALETTE -> palette_paths("BP_BasaltShelf")
+  _build_palette              random_yaw False for FIXED_YAW_MESHES
 
 PART KEYS (one dict per material slot)
   part      slot name ("bark", "leaf", "bulb_skin", ...)
@@ -113,6 +146,10 @@ FOLDER_FLORA = "Flora"
 FOLDER_ROCKS = "nature_rocks"
 BUCKETS = {FOLDER_FLORA: "Flora", FOLDER_ROCKS: "Rocks"}
 
+# Mesh-name prefixes that are world dressing, never inventory items
+# (qr_seed_items.py must skip them; see "Folders" above).
+NON_ITEM_PREFIXES = ("SM_FLR_", "SM_NAT_")
+
 
 # ─── Silica gloss scale (PLANET_MATERIALS_SCIENCE s4) ───────────────
 
@@ -130,7 +167,7 @@ GLOSS = {
 
 
 # ─── Rift leaves: prismatic cellulose, opal light-pipe veins ─────────
-# CLAUDE.md canon + PLANET_MATERIALS_SCIENCE s7b. A leaf blade is a
+# World canon + PLANET_MATERIALS_SCIENCE s7b. A leaf blade is a
 # mosaic of panes (the areoles between veins): each pane is cellulose
 # walled with thin opal, its colour set by a pigment at its own depth, so
 # neighbouring panes differ in hue the way stained glass does. The veins
@@ -191,7 +228,7 @@ SPECIES = {
                  "softly in the wind. Frosted glass white, smoky grey, black ribbing (VB s5, XL).",
         "biomes_bible": ["BasaltShelf", "MeltlineEdges"],
         "biomes_profiles": ["BP_BasaltShelf", "BP_MeltlineEdges", "BP_GlassDunes"],
-        "sources": ["ph:cheiridopsis_succulent", "pht:brown_mud_02", "pht:rock_ground"],
+        "sources": ["ph:cheiridopsis_succulent", "ph:grass_medium_02", "pht:rock_ground"],
         "silhouette": "A loose patch 0.8-1.0 m across: 14-22 hollow faceted bulbs, 7-16 cm, "
                       "carried on wiry branching stalks 15-70 cm high from a half-buried knobbly "
                       "crown (25 cm), so bulbs hang at every height like a cluster of lanterns. "
@@ -295,7 +332,7 @@ SPECIES = {
                  "light-pipe ribs, ordinary grey carbon wood inside (s3.2).",
         "biomes_bible": ["BasaltShelf", "MeltlineEdges"],
         "biomes_profiles": ["BP_BasaltShelf", "BP_MeltlineEdges"],
-        "sources": ["pht:bark_platanus", "ph:anthurium_botany_01", "ph:dead_quiver_trunk"],
+        "sources": ["pht:bark_platanus", "ph:anthurium_botany_01"],
         "silhouette": "Clean pale bole 0.34 m at the base (slight root flare to 0.55 m), straight "
                       "with a gentle lean, unbranched to ~3.5 m; 3-4 ascending limbs then an open "
                       "rounded crown 5.5 m wide whose leaf masses leave sky gaps. Fresh flake "
@@ -446,7 +483,10 @@ SPECIES.update({
                  "(VB s5, XL). Opal-protein rind like Shardback plate; carbohydrate gel (s7b).",
         "biomes_bible": ["ThermalCracks", "SteamVents"],
         "biomes_profiles": ["BP_ThermalCracks"],
-        "sources": ["ph:boulder_01", "acg:Rock035", "pht:burned_ground_01"],
+        "sources": ["ph:boulder_01", "pht:rock_boulder_cracked"],
+        "scan_node": {"ph:boulder_01": "boulder_01", "size_m": (1.27, 1.83, 1.0),
+                      "scan_tris": 66122, "decimate_to": 8000,
+                      "note": "same scan as SM_NAT_BOULDER_BASALT; re-toned, pods added"},
         "silhouette": "A warm vent boulder (the boulder_01 scan, 1.0 m, re-toned to vent-stained "
                       "basalt) with 5-7 flat ovoid pods fused to its flanks and top: pods 22-38 cm "
                       "long, 14-24 cm wide, only 7-11 cm high, each welded to the rock by a "
@@ -454,7 +494,7 @@ SPECIES.update({
                       "seams parted 1-2 cm showing glistening gel.",
         "parts": [
             {"part": "rind", "base": "rm:ceramic_plate", "tint": _rgb(0.74, 0.64, 0.50),
-             "relief": ("acg:Rock035", 0.25, 0.3), "gloss": "S2", "coat": (0.5, 0.15),
+             "relief": ("pht:rock_boulder_cracked", 0.25, 0.3), "gloss": "S2", "coat": (0.5, 0.15),
              "features": [("growth_seams", {"rgb": _rgb(0.85, 0.38, 0.12), "width_mm": (2, 4),
                                             "note": "ember-orange pigment line, NOT emissive"}),
                           ("crazing", "fine hexagonal craze over the rind, darker"),
@@ -495,7 +535,7 @@ SPECIES.update({
                  "(VB s5, XL). Resin is terpenoid; collars harden in rings (s3.2).",
         "biomes_bible": ["VentRims", "SulfurRock"],
         "biomes_profiles": ["BP_ThermalCracks"],
-        "sources": ["pht:palm_bark", "pht:burned_ground_01", "acg:Rock035"],
+        "sources": ["pht:palm_bark", "pht:burned_ground_01"],
         "silhouette": "2-4 stout hollow stalks (14-22 cm thick, 0.6-1.4 m) leaning slightly apart "
                       "from a crusted mound, each open at the top in a 6 cm vent throat with a lip. "
                       "Every stalk wears 4-9 stacked resin collars 1.5-4 cm thick: old lower "
@@ -534,44 +574,56 @@ SPECIES.update({
         "cpp": "QRFlora_CinderThorn.cpp",
         "depth": "Mid",
         "approach": "scan_mod",
-        "height_m": 1.2,
+        "height_m": 0.55,
         "target_height_cm": 120.0,
-        "cpp_change": None,
+        "cpp_change": {"TargetHeightCm": 55.0,
+                       "why": "the tallest wild_rooibos_bush in the scan is 0.54 m; 120 cm would "
+                              "blow it up 2.2x (stems, bark texels and thorns all 2.2x). Canon "
+                              "says 'Low black shrub clusters', so the cluster stays at real size"},
         "canon": "Low black shrub clusters with ember-red thorn clusters and tiny ash pods; "
                  "heat-baked and aggressively defensive. Charcoal black, ember red, ash grey "
                  "(VB s5, XL). Thorns are opal-capped needles; red is pigment, not iron.",
         "biomes_bible": ["VentRims", "CraterWalls"],
         "biomes_profiles": ["BP_CraterFloors", "BP_ThermalCracks"],
         "sources": ["ph:wild_rooibos_bush", "pht:burned_ground_01"],
-        "silhouette": "The largest wild_rooibos_bush scan (a dense, many-stemmed dryland shrub with "
-                      "needle leaves) at real size up to 1.3x: its stems become charcoal-black "
-                      "heat-baked wood, its needle leaves become ember-red thorns, clustered in "
-                      "whorls of 5-9 at every node; tiny grey ash pods (6-10 mm) bunch at the "
-                      "branch tips. Dead lower stems, char-crackled.",
+        "scan_node": {"ph:wild_rooibos_bush": ["wild_rooibos_bush_a", "wild_rooibos_bush_b",
+                                               "wild_rooibos_bush_c"],
+                      "size_m": "a 0.70 x 0.84 x 0.54, b 0.52 x 0.47 x 0.54, c 0.43 x 0.47 x 0.45",
+                      "scan_tris": "13151 + 6287 + 4204",
+                      "keep_material": "wild_rooibos_bush (opaque stems)",
+                      "replace": "materials wild_rooibos_bush_leaves and _twigs are alpha-BLEND "
+                                 "cards: delete them and grow geometry thorns / twigs along each "
+                                 "card's long axis (same count, same transforms)"},
+        "silhouette": "A low cluster ~1.2 m across: three wild_rooibos_bush scans (a, b, c) at real "
+                      "size, set 0.3-0.4 m apart with their stems interleaving. Stems become "
+                      "charcoal-black heat-baked wood; the needle cards become ember-red geometry "
+                      "thorns (8-14 mm, 1.5 mm at the base) in whorls of 5-9 at every node; tiny "
+                      "grey ash pods (6-10 mm) bunch at the branch tips. Dead lower stems, "
+                      "char-crackled.",
         "parts": [
             {"part": "stems", "base": "ph:wild_rooibos_bush", "tint": _rgb(0.055, 0.05, 0.045),
              "gloss": "S1", "coat": (0.2, 0.3),
              "features": [("char_crackle", "fine alligator crackle, slightly glossy char (S1)")]},
-            {"part": "thorns", "base": "ph:wild_rooibos_bush",
+            {"part": "thorns", "base": "proc", "relief": ("ph:wild_rooibos_bush", 0.2, 0.02),
              "tint": [(0.0, _rgb(0.07, 0.03, 0.02)), (0.6, _rgb(0.62, 0.12, 0.05)),
                       (1.0, _rgb(0.80, 0.25, 0.10))],
              "gloss": "S2", "coat": (0.6, 0.1),
              "features": [("tip_cap", "last 2 mm pale opal (S2): the silica cap"),
-                          ("note", "re-dye the scan's needle leaves; thicken to 1.5 mm at base")]},
+                          ("note", "geometry cones; the colour ramp runs base to tip")]},
             {"part": "ash_pods", "base": "proc", "relief": ("pht:burned_ground_01", 0.4, 0.05),
              "tint": _rgb(0.55, 0.53, 0.50), "gloss": "S0", "rough": (0.85, 0.95)},
         ],
         "variants": [
-            {"key": "A", "mesh": "SM_FLR_CINDER_THORN", "height_m": 1.2, "seed": 81,
-             "shape": "dense dome", "role": "harvestable", "build": True},
-            {"key": "B", "height_m": 0.8, "seed": 82, "shape": "smaller rooibos variant",
+            {"key": "A", "mesh": "SM_FLR_CINDER_THORN", "height_m": 0.55, "seed": 81,
+             "shape": "cluster of nodes a + b + c", "role": "harvestable", "build": True},
+            {"key": "B", "height_m": 0.54, "seed": 82, "shape": "single bush (node a)",
              "role": "harvestable", "build": False},
-            {"key": "C", "height_m": 0.6, "seed": 83, "shape": "sprawling, 1.4 m wide, half dead",
-             "role": "harvestable", "build": False},
+            {"key": "C", "height_m": 0.45, "seed": 83, "shape": "sprawling c + d + e, 1.4 m wide, "
+             "half dead", "role": "harvestable", "build": False},
         ],
         "tri_budget": 20000, "tex_res": 1024, "collision": "none",
-        "notes": "If the rooibos scan's leaves are alpha cards, cut them to geometry needles "
-                 "(thorns must be opaque).",
+        "notes": "Nodes d and e are left for SM_NAT_SHRUB_DRY. Thorns are opaque geometry "
+                 "(the masters have no alpha).",
     },
     "TRE_SLAGROOT": {
         "mesh": "SM_FLR_SLAGROOT",
@@ -664,8 +716,10 @@ SPECIES.update({
              "role": "harvestable", "build": False},
         ],
         "tri_budget": 12000, "tex_res": 1024, "collision": "none",
-        "notes": "Reuse IT.mat('mawcap_*') and IT.mushroom()'s pucker() for the mouth so the "
-                 "plant and the harvested cap are one organism.",
+        "notes": "Reuse IT.mat('mawcap_*') so the plant and the harvested cap are one organism. "
+                 "The lip-mouth comes from IT.mushroom(): pucker() is nested inside it, so either "
+                 "build the bud caps by calling IT.mushroom() and copying its cap, or copy the "
+                 "pucker() logic into the flora builder (do not edit the items builder).",
     },
     "PLT_IRONBRINE_CUPS": {
         "mesh": "SM_FLR_IRONBRINE_CUPS",
@@ -682,7 +736,7 @@ SPECIES.update({
                  "Earth-mass moon: drips fall at 1 g (ignore VB 'low gravity').",
         "biomes_bible": ["WetBasins", "IronBasalt"],
         "biomes_profiles": ["BP_WetBasins"],
-        "sources": ["acg:Rust009", "pht:dark_rock_02", "pht:brown_mud_03"],
+        "sources": ["pht:rust_coarse_01", "pht:dark_rock_02", "pht:brown_mud_03"],
         "silhouette": "A clump of 5-9 thick-walled cups (lathe; 12-35 cm across, 10-45 cm tall, "
                       "walls 1-2 cm, flared rims) packed together on a wet black silt / basalt "
                       "base, each filled 70-85 % with brine. Rust streaks run down the outer walls "
@@ -690,7 +744,7 @@ SPECIES.update({
         "parts": [
             {"part": "cup_wall", "base": "proc", "relief": ("pht:dark_rock_02", 0.25, 0.25),
              "tint": _rgb(0.55, 0.50, 0.45), "gloss": "S2", "coat": (0.45, 0.15),
-             "features": [("rust_streaks", {"scan": "acg:Rust009", "rgb": _rgb(0.48, 0.18, 0.08),
+             "features": [("rust_streaks", {"scan": "pht:rust_coarse_01", "rgb": _rgb(0.48, 0.18, 0.08),
                                              "where": "vertical drip streaks from the rim"}),
                           ("goethite", "rm:goethite on the stain bands (metal 0)")]},
             {"part": "brine", "base": "proc",
@@ -729,7 +783,7 @@ SPECIES.update({
                  "(Equisetum hyemale) -- up to ~25 % silica by dry weight (s1 precedent table).",
         "biomes_bible": [],
         "biomes_profiles": ["BP_WetBasins", "BP_ShallowFens"],
-        "sources": ["ph:grass_medium_02", "pht:brown_mud_03"],
+        "sources": ["ph:grass_medium_02", "pht:brown_mud_03", "acg:Leather037"],
         "silhouette": "A dense stand 0.6 m across of 50-70 straight hollow jointed stems (6-12 mm), "
                       "1.0-1.4 m, unbranched; 18-30 fine longitudinal ridges; a pale sheath band "
                       "with a black rim at every node (6-10 cm apart); a few stems tipped by small "
@@ -765,7 +819,7 @@ SPECIES.update({
         "display": "Nullmint Nodes",
         "cpp": "QRFlora_NullmintNodes.cpp",
         "depth": "Mid",
-        "approach": "scan_mod",
+        "approach": "proc_scan",
         "height_m": 0.18,
         "target_height_cm": 80.0,
         "cpp_change": {"TargetWidthCm": 100.0,
@@ -775,14 +829,16 @@ SPECIES.update({
                  "cooling vapour. Black moss, pale mint vapour, grey nodules (VB s5, XL).",
         "biomes_bible": ["MossFields", "ColdBasins"],
         "biomes_profiles": ["BP_MossFields", "BP_ColdBasins"],
-        "sources": ["ph:moss_01", "pht:clean_pebbles"],
-        "silhouette": "A low cushion mat ~1.0 x 0.8 m, 10-18 cm high, built from 4-6 moss_01 scan "
-                      "clumps merged and flattened; 10-16 grey pebble-like nodules (3-6 cm, "
-                      "knobbly ovoids) half sunk into it in a loose cluster.",
+        "sources": ["acg:Moss001", "pht:clean_pebbles"],
+        "silhouette": "A low cushion mat ~1.0 x 0.8 m, 10-18 cm high: 4-6 merged domes whose "
+                      "surface is displaced by the Moss001 scan's height map (real moss relief, "
+                      "~8k tris), edges tucked below z = 0; 10-16 grey pebble-like nodules "
+                      "(3-6 cm, knobbly ovoids) half sunk into it in a loose cluster.",
         "parts": [
-            {"part": "moss", "base": "ph:moss_01", "tint": _rgb(0.05, 0.065, 0.045), "gloss": "S0",
+            {"part": "moss", "base": "acg:Moss001", "tint": _rgb(0.05, 0.065, 0.045), "gloss": "S0",
              "rough": (0.8, 0.95),
              "features": [("match", "same hue as item:moss (SM_FOD_NULLMINT_NODE bed)"),
+                          ("displace", "Moss001 displacement, 6-10 mm, before the bake"),
                           ("tips", "sparse paler tips 0.09,0.11,0.08")]},
             {"part": "nodule", "base": "item:mint_node", "relief": ("pht:clean_pebbles", 0.4, 0.06),
              "gloss": "S1", "coat": (0.35, 0.25),
@@ -815,7 +871,9 @@ SPECIES.update({
         "biomes_bible": [],
         "biomes_profiles": ["BP_MossFields", "BP_CanyonWebs"],
         "sources": ["ph:tree_stump_02", "acg:Leather037"],
-        "silhouette": "A rotting Smokebark stump (the tree_stump_02 scan, 0.5 m, re-materialled: "
+        "scan_node": {"ph:tree_stump_02": "tree_stump_02", "size_m": (1.52, 1.39, 0.52),
+                      "scan_tris": 62345, "decimate_to": 10000},
+        "silhouette": "A rotting Smokebark stump (the tree_stump_02 scan, 0.52 m, re-materialled: "
                       "grey furrowed bark half sloughed, soft dark punky wood at the top) carrying "
                       "12-25 rust caps in overlapping tiers, 4-14 cm across, convex with paler "
                       "margins and cream-ochre gills; the biggest at the top lift it to 0.7 m.",
@@ -858,7 +916,15 @@ SPECIES.update({
         "biomes_bible": [],
         "biomes_profiles": ["BP_MossFields", "BP_RidgeShadows"],
         "sources": ["ph:searsia_lucida", "ph:anthurium_botany_01"],
-        "silhouette": "The largest searsia_lucida scan (a dense, rounded shrub) at real size: its "
+        "scan_node": {"ph:searsia_lucida": "searsia_lucida_d_LOD0",
+                      "size_m": (1.10, 0.95, 1.42), "scan_tris": 56320, "scale": 1.056,
+                      "keep_material": "searsia_lucida (opaque branches)",
+                      "replace": "searsia_lucida_leaves / _twigs are alpha-BLEND cards: delete "
+                                 "them; grow geometry twigs along each card's axis and LEAF_GLASS "
+                                 "leaves (3-5 cm) at the card's leaf positions",
+                      "why": "node d is the one nearest the C++ 150 cm; x1.056 is natural "
+                             "variation (node e, 1.02 m, is variant B)"},
+        "silhouette": "A searsia_lucida scan (a dense, rounded shrub, node d) at real size: its "
                       "branching kept, its leaves re-made as stained-glass leaves; 25-40 hanging "
                       "five-ribbed lantern husks (4-6 cm, inflated, papery membrane veined with "
                       "opal) each holding one 1.5-2 cm translucent berry, a few husks split.",
@@ -885,8 +951,7 @@ SPECIES.update({
              "role": "harvestable", "build": False},
         ],
         "tri_budget": 30000, "tex_res": 1024, "collision": "none",
-        "notes": "If the searsia leaves are alpha cards, replace them with geometry leaves at the "
-                 "same transforms.",
+        "notes": "Leaves are geometry (Nanite on); the scan's own leaf cards are discarded.",
     },
 
     # ── Deep band: wet obsidian, magnetic red, bruise violet, cold blue
@@ -898,20 +963,25 @@ SPECIES.update({
         "approach": "proc_scan",
         "height_m": 0.9,
         "target_height_cm": 90.0,
-        "cpp_change": None,
+        "cpp_change": {"streamer_yaw": "AQRResourceStreamer gives every flora a random yaw "
+                                       "(FRandRange 0-360). For AQRFlora_FerricBloom use one field "
+                                       "yaw per tile (from the tile seed) +/- 15 deg instead",
+                       "why": "the mesh tilts every bloom toward +X; a random yaw per plant "
+                              "destroys the canon 'orient toward local fields' read"},
         "canon": "Metallic petal forms with a dull red magnetic sheen that subtly orient toward "
                  "local fields. Dark iron red, gunmetal, black stems (VB s5, XL). Petals are thin "
                  "magnetite-goethite laminae on cellulose; the dust needs a NonSparkTool (s7b).",
         "biomes_bible": ["IronBasalt", "MagneticRidges"],
         "biomes_profiles": ["BP_MagneticRidges"],
-        "sources": ["acg:Rust009", "pht:red_mud_stones"],
+        "sources": ["pht:rust_coarse_01", "pht:red_mud_stones", "ph:grass_medium_02",
+                    "ph:anthurium_botany_01"],
         "silhouette": "3-5 wiry black stems (1-1.5 cm) from a rosette of narrow gunmetal leaves, "
                       "each ending in a cupped bloom of 6-9 rigid petals (12-20 cm long, 1.5 mm "
                       "thick, gently curved). Every bloom axis tilts ~25 deg toward the SAME "
                       "direction (+X, the local field) -- a whole patch faces one way like "
                       "compass needles.",
         "parts": [
-            {"part": "petal", "base": "rm:goethite", "relief": ("acg:Rust009", 0.3, 0.1),
+            {"part": "petal", "base": "rm:goethite", "relief": ("pht:rust_coarse_01", 0.3, 0.1),
              "tint": _rgb(0.36, 0.13, 0.08), "gloss": "S2", "coat": (0.4, 0.25),
              "features": [("magnetite_lamina", {"material": "rm:magnetite", "metal": 1.0,
                                                 "where": "petal margins (3-5 mm) and fine "
@@ -935,8 +1005,8 @@ SPECIES.update({
              "role": "harvestable", "build": False},
         ],
         "tri_budget": 9000, "tex_res": 1024, "collision": "none",
-        "notes": "Keep +X as the field direction in every variant so scatter can align patches "
-                 "(random_yaw off for this mesh, or yaw jitter <= 15 deg).",
+        "notes": "Keep +X as the field direction in every variant. The actors come from the "
+                 "resource streamer, not a scatter palette, so the yaw rule is the cpp_change.",
     },
     "TRE_ASTERBARK": {
         "mesh": "SM_FLR_ASTERBARK",
@@ -992,14 +1062,19 @@ SPECIES.update({
 COVER = {
     "SM_NAT_WINDGRASS": {
         "display": "Wind-combed grass growth",
-        "role": "ground cover", "approach": "scan_mod", "folder": FOLDER_FLORA,
+        "role": "ground cover", "approach": "proc_scan", "folder": FOLDER_FLORA,
         "canon": "WindPlains: 'low grass-like alien growths bend in parallel bands' (VB s3); "
                  "surface palette 'dry muted reeds' (VB s2). Grass blades are phytolith-rich on "
                  "Earth too -- the Rift form only has more silica.",
         "sources": ["ph:grass_medium_02"],
-        "height_m": 0.45,
-        "silhouette": "One grass_medium_02 tuft at real size; all blades combed 25-40 deg toward +X "
-                      "so scattered tufts line up into parallel wind bands; outer blades dry.",
+        "height_m": 0.4,
+        "silhouette": "A tuft 0.35 m across of 60-90 blade ribbons (3-6 mm wide, 0.15-0.40 m, the "
+                      "size range of the grass_medium_02 tufts), all combed 25-40 deg toward +X so "
+                      "scattered tufts line up into parallel wind bands; outer blades dry and kinked.",
+        "scan_node": {"texture_only": "ph:grass_medium_02",
+                      "why": "its 5 tufts (0.16-0.40 m, 0.7-2.5k tris) are alpha-BLEND blade cards; "
+                             "the masters are opaque, so blades are real ribbon geometry and each "
+                             "blade's UV strip is mapped onto one blade of the scan's atlas"},
         "parts": [
             {"part": "blades", "base": "ph:grass_medium_02",
              "tint": [(0.0, _rgb(0.30, 0.31, 0.28)), (0.4, _rgb(0.48, 0.45, 0.36)),
@@ -1009,40 +1084,45 @@ COVER = {
                           ("teal_cast", "10 % of blades soft teal 0.40,0.48,0.46")]},
         ],
         "biomes": ["BP_WindPlains", "BP_BasaltShelf", "BP_CraterFloors", "BP_MeltlineEdges"],
-        "tri_budget": 5000, "tex_res": 1024, "collision": "none",
-        "notes": "Use random_yaw OFF (or +-20 deg) so the combing stays parallel.",
+        "tri_budget": 9000, "tex_res": 1024, "collision": "none",
+        "notes": "Use random_yaw OFF (or +-20 deg) so the combing stays parallel "
+                 "(FIXED_YAW_MESHES). Same blade builder as Spiral Reed's stalks.",
     },
     "SM_NAT_MOSS_DARK": {
         "display": "Black-green moss cushion",
-        "role": "ground cover", "approach": "scan_mod", "folder": FOLDER_FLORA,
+        "role": "ground cover", "approach": "proc_scan", "folder": FOLDER_FLORA,
         "canon": "MossFields: 'low spongey expanses of dark moss, nodule growths'; deep "
                  "green-black (VB s3).",
-        "sources": ["ph:moss_01"],
-        "height_m": 0.25,
-        "silhouette": "The moss_01 cushion at real size (~0.8 m), lightly flattened.",
+        "sources": ["acg:Moss001"],
+        "height_m": 0.14,
+        "silhouette": "A spongy cushion 0.8 x 0.6 m, 0.14 m high: 3-5 merged domes displaced by the "
+                      "Moss001 height map (6-10 mm of real moss relief), edges tucked below z = 0. "
+                      "(Poly Haven moss_01 is 1-4 cm alpha-BLEND sprig cards, not a cushion.)",
         "parts": [
-            {"part": "moss", "base": "ph:moss_01", "tint": _rgb(0.06, 0.08, 0.055), "gloss": "S0",
+            {"part": "moss", "base": "acg:Moss001", "tint": _rgb(0.06, 0.08, 0.055), "gloss": "S0",
              "rough": (0.8, 0.95), "features": [("tips", "paler mineral-grey tips 0.20,0.23,0.21")]},
         ],
         "biomes": ["BP_MossFields", "BP_WetBasins", "BP_ColdBasins", "BP_ShallowFens"],
         "tri_budget": 6000, "tex_res": 1024, "collision": "none",
-        "notes": "Same scan as the Nullmint bed, darker and without nodules.",
+        "notes": "Same build as the Nullmint bed, darker and without nodules. Mask the scan's "
+                 "few needle-litter specks to moss colour.",
     },
     "SM_NAT_MOSS_TEAL": {
         "display": "Teal moss mat",
-        "role": "ground cover", "approach": "scan_mod", "folder": FOLDER_FLORA,
+        "role": "ground cover", "approach": "proc_scan", "folder": FOLDER_FLORA,
         "canon": "Mid-depth 'teal moss' (VB s2 colour script); MeltlineEdges 'damp teal'; "
                  "CanyonWebs 'damp green'.",
-        "sources": ["ph:moss_01"],
-        "height_m": 0.12,
-        "silhouette": "Three moss_01 clumps merged and squashed into a 1.2 x 0.7 m creeping mat "
-                      "that drapes over a ground edge.",
+        "sources": ["acg:Moss001"],
+        "height_m": 0.06,
+        "silhouette": "A thin creeping mat 1.2 x 0.7 m, 3-6 cm high, irregular lobed outline, "
+                      "displaced by the Moss001 height map; drapes over a ground edge.",
         "parts": [
-            {"part": "moss", "base": "ph:moss_01",
+            {"part": "moss", "base": "acg:Moss001",
              "tint": [(0.0, _rgb(0.10, 0.20, 0.19)), (1.0, _rgb(0.22, 0.36, 0.33))],
              "gloss": "S0", "rough": (0.7, 0.9), "features": [("wet", {"amount": 0.35})]},
         ],
-        "biomes": ["BP_MeltlineEdges", "BP_ShallowFens", "BP_CanyonWebs", "BP_WetBasins"],
+        "biomes": ["BP_MeltlineEdges", "BP_ShallowFens", "BP_CanyonWebs",
+                   "BP_WetBasins", "BP_MossFields"],
         "tri_budget": 6000, "tex_res": 1024, "collision": "none",
         "notes": "",
     },
@@ -1097,7 +1177,11 @@ COVER = {
                  "'mineral crust flora'). Real precedent: Karoo quartz-field succulents that mimic "
                  "pebbles; the scan is one.",
         "sources": ["ph:cheiridopsis_succulent"],
-        "height_m": 0.12,
+        "height_m": 0.23,
+        "scan_node": {"ph:cheiridopsis_succulent": "cheiridopsis_succulent_f_LOD0",
+                      "size_m": (0.45, 0.40, 0.23), "scan_tris": 10128,
+                      "why": "largest clump without the alpha-BLEND flower material "
+                             "(nodes d, e, g, h, i carry flowers)"},
         "silhouette": "One cheiridopsis_succulent clump at real size: paired fleshy leaves in tight "
                       "mounds that read as pebbles until you are close.",
         "parts": [
@@ -1117,6 +1201,10 @@ COVER = {
                  "crystalline ice plant, whose epidermal bladder cells glitter like glass beads.",
         "sources": ["ph:crystalline_iceplant"],
         "height_m": 0.08,
+        "scan_node": {"ph:crystalline_iceplant": "crystalline_iceplant_a_LOD0",
+                      "size_m": (0.28, 0.32, 0.08), "scan_tris": 3076,
+                      "alpha_cut": "the material is alphaMode MASK: subdivide, delete faces whose "
+                                   "UV alpha < 0.5, then bake opaque"},
         "silhouette": "A crystalline_iceplant rosette mat at real size (8-20 cm rosettes); "
                       "bladder cells become clear glass beads over a smoky body.",
         "parts": [
@@ -1135,9 +1223,13 @@ COVER = {
         "canon": "Surface 'dry muted reeds' (VB s2); WindPlains slate / muted tan; CraterFloors dust "
                  "grey, rusty brown (VB s3).",
         "sources": ["ph:wild_rooibos_bush"],
-        "height_m": 0.7,
-        "silhouette": "A mid-sized wild_rooibos_bush variant (not the one Cinder Thorn uses) at real "
-                      "size: wiry stems, fine needle leaves.",
+        "height_m": 0.42,
+        "scan_node": {"ph:wild_rooibos_bush": "wild_rooibos_bush_d",
+                      "size_m": (0.33, 0.38, 0.42), "scan_tris": 2684,
+                      "keep_material": "wild_rooibos_bush (opaque stems)",
+                      "replace": "needle and twig cards (alpha-BLEND) -> geometry needles"},
+        "silhouette": "The wild_rooibos_bush node d (Cinder Thorn uses a, b, c) at real size: wiry "
+                      "stems, fine geometry needle leaves.",
         "parts": [
             {"part": "stems", "base": "ph:wild_rooibos_bush", "tint": _rgb(0.30, 0.27, 0.24),
              "gloss": "S1"},
@@ -1145,9 +1237,10 @@ COVER = {
              "tint": [(0.0, _rgb(0.42, 0.40, 0.33)), (1.0, _rgb(0.60, 0.58, 0.50))],
              "gloss": "S1", "coat": (0.25, 0.3)},
         ],
-        "biomes": ["BP_WindPlains", "BP_CraterFloors", "BP_RidgeShadows", "BP_HighRims"],
-        "tri_budget": 12000, "tex_res": 1024, "collision": "none",
-        "notes": "Must not read as Cinder Thorn: no black, no red, no pods.",
+        "biomes": ["BP_WindPlains", "BP_CraterFloors", "BP_RidgeShadows", "BP_HighRims",
+                   "BP_MagneticRidges"],
+        "tri_budget": 9000, "tex_res": 1024, "collision": "none",
+        "notes": "Must not read as Cinder Thorn: no black, no red, no pods, single bush.",
     },
     "SM_NAT_SILKCYST_VINE": {
         "display": "Silk Cyst Vine mass",
@@ -1196,8 +1289,11 @@ COVER = {
         "role": "deadfall", "approach": "scan_mod", "folder": FOLDER_FLORA,
         "canon": "Glassbark bark sheds flakes; grey wood core (ENC TRE-01). Deadfall is the "
                  "surface biomes' most common litter.",
-        "sources": ["ph:dead_tree_trunk_02", "pht:bark_platanus"],
-        "height_m": 0.9,
+        "sources": ["ph:dead_tree_trunk_02"],
+        "height_m": 1.05,
+        "scan_node": {"ph:dead_tree_trunk_02": "dead_tree_trunk_02",
+                      "size_m": (4.05, 1.06, 1.06), "scan_tris": 83128,
+                      "decimate_to": 12000},
         "silhouette": "The dead_tree_trunk_02 scan (a ~4 m forked log, bark peeling in patches) at "
                       "real size: intact bark patches become weathered Glassbark cuticle, the "
                       "peeled areas silver-grey weathered wood.",
@@ -1208,7 +1304,7 @@ COVER = {
             {"part": "wood", "base": "ph:dead_tree_trunk_02", "tint": _rgb(0.55, 0.55, 0.53),
              "gloss": "S0", "features": [("note", "silver-grey weathered grey core wood")]},
         ],
-        "biomes": ["BP_BasaltShelf", "BP_MeltlineEdges", "BP_WindPlains"],
+        "biomes": ["BP_BasaltShelf", "BP_MeltlineEdges"],
         "tri_budget": 9000, "tex_res": 1024, "collision": "hull",
         "notes": "Mask the scan's bark vs wood regions from its own diffuse (bark darker).",
     },
@@ -1218,6 +1314,8 @@ COVER = {
         "canon": "Pale trunk, frosted bark (ENC TRE-01).",
         "sources": ["ph:dead_quiver_trunk"],
         "height_m": 2.0,
+        "scan_node": {"ph:dead_quiver_trunk": "dead_quiver_trunk_LOD0",
+                      "size_m": (0.31, 0.27, 1.99), "scan_tris": 17978},
         "silhouette": "The dead_quiver_trunk scan: a 2 m pale broken-topped trunk, scarred; "
                       "re-materialled as a dead Glassbark stub.",
         "parts": [
@@ -1234,7 +1332,9 @@ COVER = {
         "canon": "Project Smokebark (the common lumber tree); stumps tell the player trees are "
                  "felled here.",
         "sources": ["ph:tree_stump_01"],
-        "height_m": 0.55,
+        "height_m": 0.57,
+        "scan_node": {"ph:tree_stump_01": "tree_stump_01", "size_m": (1.43, 1.59, 0.57),
+                      "scan_tris": 41046, "decimate_to": 6000},
         "silhouette": "The tree_stump_01 scan (root-flared stump) at real size, bark dyed Smokebark "
                       "smoke grey with old resin beads; the top re-cut flat with axe facets.",
         "parts": [
@@ -1256,13 +1356,23 @@ COVER = {
         "canon": "Ground under trees: fallen twigs and shed bark (generic; dyed per surface timber).",
         "sources": ["ph:dry_branches_medium_01", "ph:bark_debris_01"],
         "height_m": 0.15,
+        "scan_node": {"ph:dry_branches_medium_01": ["dry_branches_medium_01_b",
+                                                    "dry_branches_medium_01_c"],
+                      "ph:bark_debris_01": ["bark_debris_01_a", "bark_debris_01_b",
+                                            "bark_debris_01_c", "bark_debris_01_d"],
+                      "size_m": "branches 1.04 and 0.78 m long, 0.14 m high; bark chunks "
+                                 "0.40-0.61 m, 0.07-0.11 m high",
+                      "scan_tris": "branches ~5.5k each; bark chunks 38-65k each",
+                      "decimate_to": "1200 per bark chunk, 1500 per branch"},
         "silhouette": "A 1.5 m litter patch: 2 dry branches + 4 bark chunks from the scans, laid flat.",
         "parts": [
             {"part": "branches", "base": "ph:dry_branches_medium_01", "tint": _rgb(0.38, 0.37, 0.35),
              "gloss": "S0"},
             {"part": "bark", "base": "ph:bark_debris_01", "tint": _rgb(0.25, 0.24, 0.23), "gloss": "S1"},
         ],
-        "biomes": ["BP_BasaltShelf", "BP_MeltlineEdges", "BP_WindPlains", "BP_RidgeShadows"],
+        "biomes": ["BP_BasaltShelf", "BP_MeltlineEdges", "BP_WindPlains",
+                   "BP_RidgeShadows", "BP_WetBasins", "BP_ShallowFens", "BP_MossFields",
+                   "BP_CanyonWebs"],
         "tri_budget": 5000, "tex_res": 1024, "collision": "none",
         "notes": "",
     },
@@ -1273,6 +1383,11 @@ COVER = {
                  "cracks'.",
         "sources": ["ph:namaqualand_stones_01"],
         "height_m": 0.06,
+        "scan_node": {"ph:namaqualand_stones_01": ["namaqualand_stones_01_a", "namaqualand_stones_01_b",
+                                                   "namaqualand_stones_01_c", "namaqualand_stones_01_d",
+                                                   "namaqualand_stones_01_e"],
+                      "size_m": "0.08-0.15 m long, 0.04-0.08 m high",
+                      "scan_tris": "5.9k-24k each", "decimate_to": "500 per pebble before instancing"},
         "silhouette": "The namaqualand_stones_01 set (5 pebbles 4-15 cm) re-laid as a loose spread "
                       "1.2 m across, half sunk, plus 20 instanced copies at 30-60 %.",
         "parts": [
@@ -1282,7 +1397,7 @@ COVER = {
                           ("cavity_dust", {"rgb": _rgb(0.62, 0.61, 0.58), "amount": 0.4})]},
         ],
         "biomes": ["BP_BasaltShelf", "BP_CraterFloors", "BP_WindPlains", "BP_HighRims",
-                   "BP_RidgeShadows", "BP_MagneticRidges"],
+                   "BP_RidgeShadows", "BP_MagneticRidges", "BP_ThermalCracks"],
         "tri_budget": 4000, "tex_res": 1024, "collision": "none",
         "notes": "Folder nature_rocks (bucket Rocks).",
     },
@@ -1304,17 +1419,23 @@ ROCKS = {
     "SM_NAT_ROCK_BASALT_A": {
         "display": "Basalt cobble", "geology": "basalt", "approach": "scan_mod",
         "folder": FOLDER_ROCKS, "source": "ph:moon_rock_02", "size_m": 0.25, "bury_m": 0.04,
+        "scan_node": {"ph:moon_rock_02": "moon_rock_02_LOD0",
+                      "size_m": (0.25, 0.25, 0.2), "scan_tris": 3304},
         "parts": [{"part": "rock", "base": "ph:moon_rock_02", "gloss": "S0",
                    "tint": [(0.0, _rgb(0.11, 0.11, 0.105)), (1.0, _rgb(0.27, 0.265, 0.26))],
                    "features": [("rm_basalt_detail", "rm:basalt groundmass salt over the scan"),
                                 ("cavity_dust", {"rgb": _rgb(0.62, 0.61, 0.58), "amount": 0.45})]}],
-        "biomes": ["BP_BasaltShelf", "BP_WindPlains", "BP_CraterFloors", "BP_RidgeShadows",
-                   "BP_HighRims", "BP_CanyonWebs"],
+        "biomes": ["BP_BasaltShelf", "BP_WindPlains", "BP_CraterFloors",
+                   "BP_RidgeShadows", "BP_HighRims", "BP_CanyonWebs",
+                   "BP_MeltlineEdges", "BP_ShallowFens", "BP_MossFields",
+                   "BP_ColdBasins"],
         "tri_budget": 1500, "tex_res": 1024, "nanite": False, "collision": "none",
     },
     "SM_NAT_ROCK_BASALT_B": {
         "display": "Vesicular basalt stone", "geology": "basalt", "approach": "scan_mod",
         "folder": FOLDER_ROCKS, "source": "ph:moon_rock_07", "size_m": 0.10, "bury_m": 0.015,
+        "scan_node": {"ph:moon_rock_07": "moon_rock_07_LOD0",
+                      "size_m": (0.1, 0.07, 0.06), "scan_tris": 6820, "decimate_to": 1200},
         "parts": [{"part": "rock", "base": "ph:moon_rock_07", "gloss": "S0",
                    "tint": [(0.0, _rgb(0.09, 0.09, 0.088)), (1.0, _rgb(0.24, 0.235, 0.23))],
                    "features": [("vesicles", "keep the scan's gas holes; add rm:basalt vesicles 5 %"),
@@ -1325,6 +1446,8 @@ ROCKS = {
     "SM_NAT_ROCK_IRON": {
         "display": "Iron-weathered basalt block", "geology": "iron_basalt", "approach": "scan_mod",
         "folder": FOLDER_ROCKS, "source": "ph:rock_07", "size_m": 0.32, "bury_m": 0.05,
+        "scan_node": {"ph:rock_07": "rock_07",
+                      "size_m": (0.17, 0.32, 0.14), "scan_tris": 14844, "decimate_to": 1500},
         "parts": [{"part": "rock", "base": "ph:rock_07", "gloss": "S0",
                    "tint": [(0.0, _rgb(0.07, 0.065, 0.06)), (1.0, _rgb(0.20, 0.18, 0.17))],
                    "features": [("keep_scan_oxide", "the scan's real rust-brown weathering rind is "
@@ -1337,15 +1460,17 @@ ROCKS = {
     "SM_NAT_BOULDER_BASALT": {
         "display": "Fractured basalt boulder", "geology": "basalt", "approach": "scan_mod",
         "folder": FOLDER_ROCKS, "source": "ph:boulder_01", "size_m": 1.8, "bury_m": 0.25,
+        "scan_node": {"ph:boulder_01": "boulder_01",
+                      "size_m": (1.27, 1.83, 1.0), "scan_tris": 66122, "decimate_to": 8000},
         "parts": [{"part": "rock", "base": "ph:boulder_01", "gloss": "S0",
                    "tint": [(0.0, _rgb(0.09, 0.09, 0.088)), (1.0, _rgb(0.28, 0.275, 0.27))],
                    "features": [("rm_basalt_detail", "groundmass salt + 4 % vesicles"),
                                 ("lichen_to_dust", "the scan's lichen patches become pale mineral "
                                                    "dust 0.58,0.57,0.54 (S0)"),
                                 ("cavity_dust", {"rgb": _rgb(0.62, 0.61, 0.58), "amount": 0.5})]}],
-        "biomes": ["BP_BasaltShelf", "BP_WindPlains", "BP_MeltlineEdges", "BP_CraterFloors",
-                   "BP_RidgeShadows", "BP_HighRims", "BP_ColdBasins", "BP_CanyonWebs",
-                   "BP_WetBasins"],
+        "biomes": ["BP_BasaltShelf", "BP_WindPlains", "BP_MeltlineEdges",
+                   "BP_CraterFloors", "BP_RidgeShadows", "BP_HighRims", "BP_ColdBasins",
+                   "BP_CanyonWebs", "BP_WetBasins", "BP_MossFields"],
         "tri_budget": 8000, "tex_res": 1024, "nanite": True, "collision": "hull",
         "notes": "Same geometry carries the Meltpod Rind pods (SM_FLR_MELTPOD_RIND); keep "
                  "them apart in scatter (Meltpod only spawns in ThermalCracks).",
@@ -1353,17 +1478,22 @@ ROCKS = {
     "SM_NAT_BLOCK_BASALT": {
         "display": "Jointed basalt block", "geology": "basalt", "approach": "scan_mod",
         "folder": FOLDER_ROCKS, "source": "ph:namaqualand_boulder_03", "size_m": 3.1, "bury_m": 0.35,
+        "scan_node": {"ph:namaqualand_boulder_03": "boulder_03_LOD0",
+                      "size_m": (2.41, 3.07, 1.47), "scan_tris": 64826, "decimate_to": 10000},
         "parts": [{"part": "rock", "base": "ph:namaqualand_boulder_03", "gloss": "S0",
                    "tint": [(0.0, _rgb(0.08, 0.08, 0.078)), (1.0, _rgb(0.26, 0.255, 0.25))],
                    "features": [("joint_faces", "flat joint faces slightly smoother, darker"),
                                 ("cavity_dust", {"rgb": _rgb(0.62, 0.61, 0.58), "amount": 0.5})]}],
-        "biomes": ["BP_BasaltShelf", "BP_CraterFloors", "BP_RidgeShadows", "BP_HighRims",
-                   "BP_CanyonWebs", "BP_WindPlains"],
+        "biomes": ["BP_BasaltShelf", "BP_CraterFloors", "BP_RidgeShadows",
+                   "BP_HighRims", "BP_CanyonWebs", "BP_WindPlains", "BP_ThermalCracks",
+                   "BP_MagneticRidges"],
         "tri_budget": 10000, "tex_res": 2048, "nanite": True, "collision": "hull",
     },
     "SM_NAT_BOULDER_IRON": {
         "display": "Iron-oxide basalt boulder", "geology": "iron_basalt", "approach": "scan_mod",
         "folder": FOLDER_ROCKS, "source": "ph:namaqualand_boulder_04", "size_m": 2.5, "bury_m": 0.3,
+        "scan_node": {"ph:namaqualand_boulder_04": "boulder_04",
+                      "size_m": (2.52, 2.5, 1.9), "scan_tris": 59066, "decimate_to": 9000},
         "parts": [{"part": "rock", "base": "ph:namaqualand_boulder_04", "gloss": "S0",
                    "tint": [(0.0, _rgb(0.07, 0.06, 0.055)), (1.0, _rgb(0.22, 0.19, 0.17))],
                    "features": [("scan_orange_to_oxide", "the scan's orange lichen mask becomes "
@@ -1376,6 +1506,8 @@ ROCKS = {
     "SM_NAT_SLAB_SINTER": {
         "display": "Sinter crust slab", "geology": "sinter", "approach": "scan_mod",
         "folder": FOLDER_ROCKS, "source": "ph:namaqualand_boulder_05", "size_m": 1.4, "bury_m": 0.2,
+        "scan_node": {"ph:namaqualand_boulder_05": "namaqualand_boulder_05",
+                      "size_m": (1.36, 0.75, 0.54), "scan_tris": 89618, "decimate_to": 6000},
         "parts": [{"part": "rock", "base": "ph:namaqualand_boulder_05", "gloss": "S1",
                    "coat": (0.2, 0.3),
                    "tint": [(0.0, _rgb(0.46, 0.44, 0.40)), (0.6, _rgb(0.70, 0.68, 0.63)),
@@ -1392,6 +1524,8 @@ ROCKS = {
     "SM_NAT_BOULDER_GLASS": {
         "display": "Wind-polished tachylite boulder", "geology": "glass", "approach": "scan_mod",
         "folder": FOLDER_ROCKS, "source": "ph:namaqualand_boulder_06", "size_m": 1.2, "bury_m": 0.2,
+        "scan_node": {"ph:namaqualand_boulder_06": "namaqualand_boulder_06",
+                      "size_m": (0.67, 1.21, 0.65), "scan_tris": 109114, "decimate_to": 6000},
         "parts": [{"part": "rock", "base": "rm:tachylite('Darkglass', knapped=False)",
                    "relief": ("ph:namaqualand_boulder_06", 0.35, 1.0), "gloss": "S3",
                    "features": [("polish", "windward faces (+X) polished rough 0.05; lee faces "
@@ -1404,7 +1538,9 @@ ROCKS = {
     },
     "SM_NAT_OUTCROP_STRATA": {
         "display": "Stacked basalt-flow outcrop", "geology": "basalt", "approach": "scan_mod",
-        "folder": FOLDER_ROCKS, "source": "ph:rock_face_01", "size_m": 7.1, "bury_m": 0.8,
+        "folder": FOLDER_ROCKS, "source": "ph:rock_face_01", "size_m": 4.95, "bury_m": 0.6,
+        "scan_node": {"ph:rock_face_01": "rock_face_01",
+                      "size_m": (4.95, 3.83, 3.56), "scan_tris": 20174},
         "parts": [{"part": "rock", "base": "ph:rock_face_01", "gloss": "S0",
                    "tint": [(0.0, _rgb(0.07, 0.07, 0.068)), (1.0, _rgb(0.25, 0.245, 0.24))],
                    "features": [("strata", "keep the scan's layering: alternate flows charcoal / "
@@ -1415,11 +1551,16 @@ ROCKS = {
         "biomes": ["BP_RidgeShadows", "BP_CanyonWebs", "BP_HighRims", "BP_CraterFloors",
                    "BP_MeltlineEdges"],
         "tri_budget": 30000, "tex_res": 2048, "nanite": True, "collision": "hull",
-        "notes": "VB s2: 'terrain strata, crack directionality ... mineral banding'.",
+        "notes": "VB s2: 'terrain strata, crack directionality ... mineral banding'. The Poly "
+                 "Haven listing says 7.1 m but the 2k glTF's accessor bounds are 4.95 x 3.83 x "
+                 "3.56 m (no node transform): build at what the file gives, and measure after "
+                 "import.",
     },
     "SM_NAT_SHELF_BASALT": {
         "display": "Fractured basalt shelf", "geology": "basalt", "approach": "scan_mod",
         "folder": FOLDER_ROCKS, "source": "ph:namaqualand_cliff_02", "size_m": 20.0, "bury_m": 1.0,
+        "scan_node": {"ph:namaqualand_cliff_02": "drone_rock_02_LOD0",
+                      "size_m": (20.23, 6.59, 7.18), "scan_tris": 194080, "decimate_to": 40000},
         "parts": [{"part": "rock", "base": "ph:namaqualand_cliff_02", "gloss": "S0",
                    "tint": [(0.0, _rgb(0.06, 0.06, 0.058)), (1.0, _rgb(0.23, 0.225, 0.22))],
                    "features": [("joint_cracks", "the scan's joint network keeps its depth; pale "
@@ -1433,6 +1574,8 @@ ROCKS = {
     "SM_NAT_CLIFF_BASALT": {
         "display": "Craggy basalt cliff", "geology": "basalt", "approach": "scan_mod",
         "folder": FOLDER_ROCKS, "source": "ph:mountainside", "size_m": 10.5, "bury_m": 1.0,
+        "scan_node": {"ph:mountainside": "mountainside",
+                      "size_m": (10.21, 5.25, 10.52), "scan_tris": 153472, "decimate_to": 40000},
         "parts": [{"part": "rock", "base": "ph:mountainside", "gloss": "S0",
                    "tint": [(0.0, _rgb(0.06, 0.06, 0.06)), (1.0, _rgb(0.24, 0.235, 0.23))],
                    "features": [("moss_to_lichen", "the scan's green moss (hue mask) is dyed "
@@ -1498,7 +1641,6 @@ BIOME_PALETTES = {
         ("SM_NAT_SHRUB_DRY",           2.0, 0.7, 1.2,   0.0, False),
         ("SM_FLR_SMOKEBARK_SAPLING",   0.6, 0.8, 1.2,   0.0, False),
         ("SM_NAT_STUMP_SMOKEBARK",     0.4, 0.8, 1.2,  -3.0, True),
-        ("SM_NAT_DEADFALL_GLASSBARK",  0.2, 0.8, 1.1,  -5.0, True),
         ("SM_NAT_LITTER_BRANCHES",     0.8, 0.8, 1.2,   0.0, True),
         ("SM_NAT_ROCK_BASALT_A",       2.0, 0.6, 1.4,   0.0, True),
         ("SM_NAT_PEBBLES_BASALT",      2.0, 0.8, 1.3,   0.0, True),
@@ -1928,4 +2070,342 @@ GROUND_PROFILE_TWEAKS = {
     "BP_HighRims":       {"soil_b_mix": 0.65, "brightness": 1.05,
                           "note": "more bare rock than frost; hard black"},
     "BP_ColdBasins":     {"soil_b_mix": 0.25, "note": "mostly frost crust"},
+}
+
+
+# ─── Helpers that need the ground data ──────────────────────────────
+
+def cpp_default_mesh(species_id):
+    """The DefaultMesh soft path the species' C++ constructor should set,
+    e.g. TEXT("/Game/Meshes/Flora/SM_FLR_GLASSBARK.SM_FLR_GLASSBARK")."""
+    return ue_path(SPECIES[species_id]["mesh"])
+
+
+def ground_layers(profile):
+    """The ground recipe for one BP_* profile: the family's layers with
+    GROUND_PROFILE_TWEAKS applied. Returns {"family", "soil", "soil_b",
+    "slope", "overlay"}; absent layers are None. Colours stay sRGB."""
+    fam_name = BIOME_GROUND[profile]
+    fam = GROUND_FAMILIES[fam_name]
+    tw = GROUND_PROFILE_TWEAKS.get(profile, {})
+    out = {"family": fam_name}
+    for key in ("soil", "soil_b", "slope"):
+        layer = fam.get(key)
+        if layer is None:
+            out[key] = None
+            continue
+        layer = dict(layer)
+        if "tint_mul" in tw:
+            layer["tint"] = _rgb(*(a * b for a, b in zip(layer["tint"], tw["tint_mul"])))
+        layer["brightness"] = round(layer.get("brightness", 1.0) * tw.get("brightness", 1.0), 3)
+        layer["rough_mul"] = round(layer.get("rough_mul", 1.0) * tw.get("rough_mul", 1.0), 3)
+        if key == "soil_b" and "soil_b_mix" in tw:
+            layer["mix"] = tw["soil_b_mix"]
+        out[key] = layer
+    ov = fam.get("overlay")
+    if ov is not None:
+        ov = dict(ov)
+        if "overlay_amount" in tw:
+            ov["amount"] = tw["overlay_amount"]
+    out["overlay"] = ov
+    return out
+
+
+# ─── External sources (every id referenced above) ───────────────────
+# All CC0. "capture": "scan" = photographed / photogrammetry (Poly Haven
+# models and textures are scans; the ambientCG sets were checked against
+# its API creationMethod). "verified" = what the Poly Haven files API
+# offered on 2026-12-11 (models: a 2k glTF; textures: the maps
+# qr_pbr_pipeline.polyhaven_texture needs). "dims_m" = listing size in
+# metres (models: w, d, h of the whole file; the per-object sizes the
+# builder uses are in each entry's "scan_node"). Every one also gets a
+# line in ART_CREDITS.md.
+
+SOURCES = {
+    "acg:Leather037": {"site": "ambientCG", "kind": "material", "licence": "CC0",
+        "url": "https://ambientcg.com/a/Leather037",
+        "capture": "scan", "verified": "1K-JPG cached in Saved/QRArtCache",
+        "use": "fungal and membrane skin relief: Mawcap, Rustcap caps, Silk Cyst cysts, amber "
+               "fungus, Blackstem cones"},
+    "acg:Moss001": {"site": "ambientCG", "kind": "material", "licence": "CC0",
+        "url": "https://ambientcg.com/a/Moss001",
+        "capture": "scan", "verified": "API: colour/normal/rough/displacement/AO",
+        "use": "moss cushions SM_NAT_MOSS_DARK / SM_NAT_MOSS_TEAL and the Nullmint bed "
+               "(colour, normal, displacement)"},
+    "ph:anthurium_botany_01": {"site": "Poly Haven", "kind": "model", "licence": "CC0",
+        "url": "https://polyhaven.com/a/anthurium_botany_01",
+        "capture": "scan", "verified": "gltf 2k",
+        "dims_m": (2.81, 1.8, 0.51),
+        "use": "leaf venation texture for LEAF_GLASS panes and the Knifeleaf blade relief "
+               "(texture only: its geometry is alpha-MASK cards)"},
+    "ph:bark_debris_01": {"site": "Poly Haven", "kind": "model", "licence": "CC0",
+        "url": "https://polyhaven.com/a/bark_debris_01",
+        "capture": "scan", "verified": "gltf 2k",
+        "dims_m": (1.21, 0.67, 0.11),
+        "use": "SM_NAT_LITTER_BRANCHES bark chunks"},
+    "pht:bark_platanus": {"site": "Poly Haven", "kind": "texture", "licence": "CC0",
+        "url": "https://polyhaven.com/a/bark_platanus",
+        "capture": "scan", "verified": "Diffuse+nor_gl+rough at 1k+2k",
+        "dims_m": (1.5, 1.5),
+        "use": "Glassbark bark macro relief (under rm:native_bark)"},
+    "pht:bark_willow_02": {"site": "Poly Haven", "kind": "texture", "licence": "CC0",
+        "url": "https://polyhaven.com/a/bark_willow_02",
+        "capture": "scan", "verified": "Diffuse+nor_gl+rough at 1k+2k",
+        "dims_m": (2.15, 2.15),
+        "use": "Smokebark bark"},
+    "ph:boulder_01": {"site": "Poly Haven", "kind": "model", "licence": "CC0",
+        "url": "https://polyhaven.com/a/boulder_01",
+        "capture": "scan", "verified": "gltf 2k",
+        "dims_m": (1.27, 1.83, 1.0),
+        "use": "SM_NAT_BOULDER_BASALT; Meltpod Rind host rock"},
+    "pht:brown_mud_02": {"site": "Poly Haven", "kind": "texture", "licence": "CC0",
+        "url": "https://polyhaven.com/a/brown_mud_02",
+        "capture": "scan", "verified": "Diffuse+nor_gl+rough at 1k+2k",
+        "dims_m": (1.3, 1.3),
+        "use": "Spiral Reed root bed"},
+    "pht:brown_mud_03": {"site": "Poly Haven", "kind": "texture", "licence": "CC0",
+        "url": "https://polyhaven.com/a/brown_mud_03",
+        "capture": "scan", "verified": "Diffuse+nor_gl+rough at 1k+2k",
+        "dims_m": (1.3, 1.3),
+        "use": "wet black silt: GroundWetSilt soil; Mawcap, Ironbrine, Blackstem and amber-"
+               "fungus bases"},
+    "pht:brown_mud_rocks_01": {"site": "Poly Haven", "kind": "texture", "licence": "CC0",
+        "url": "https://polyhaven.com/a/brown_mud_rocks_01",
+        "capture": "scan", "verified": "Diffuse+nor_gl+rough at 1k+2k",
+        "dims_m": (1.3, 1.3),
+        "use": "GroundWetSilt soil_b"},
+    "pht:burned_ground_01": {"site": "Poly Haven", "kind": "texture", "licence": "CC0",
+        "url": "https://polyhaven.com/a/burned_ground_01",
+        "capture": "scan", "verified": "Diffuse+nor_gl+rough at 1k+2k",
+        "dims_m": (1.0, 1.0),
+        "use": "Resin Chimney crust mound; Cinder Thorn ash-pod relief"},
+    "ph:calathea_orbifolia_01": {"site": "Poly Haven", "kind": "model", "licence": "CC0",
+        "url": "https://polyhaven.com/a/calathea_orbifolia_01",
+        "capture": "scan", "verified": "gltf 2k",
+        "dims_m": (2.49, 1.19, 0.42),
+        "use": "alternate leaf venation texture for LEAF_GLASS"},
+    "ph:cheiridopsis_succulent": {"site": "Poly Haven", "kind": "model", "licence": "CC0",
+        "url": "https://polyhaven.com/a/cheiridopsis_succulent",
+        "capture": "scan", "verified": "gltf 2k",
+        "dims_m": (2.16, 0.96, 0.27),
+        "use": "SM_NAT_PEBBLE_SUCCULENT geometry (flower-free node f); papillate relief on the"
+               " Lattice Bulb skin and crown"},
+    "pht:chinese_cedar_bark": {"site": "Poly Haven", "kind": "texture", "licence": "CC0",
+        "url": "https://polyhaven.com/a/chinese_cedar_bark",
+        "capture": "scan", "verified": "Diffuse+nor_gl+rough at 1k+2k",
+        "dims_m": (2.27, 2.27),
+        "use": "Velvetspine bark fibre relief"},
+    "pht:clean_pebbles": {"site": "Poly Haven", "kind": "texture", "licence": "CC0",
+        "url": "https://polyhaven.com/a/clean_pebbles",
+        "capture": "scan", "verified": "Diffuse+nor_gl+rough at 1k+2k",
+        "dims_m": (2.0, 2.0),
+        "use": "Nullmint nodule relief"},
+    "ph:crystalline_iceplant": {"site": "Poly Haven", "kind": "model", "licence": "CC0",
+        "url": "https://polyhaven.com/a/crystalline_iceplant",
+        "capture": "scan", "verified": "gltf 2k",
+        "dims_m": (1.69, 0.74, 0.08),
+        "use": "SM_NAT_ICEPLANT geometry (node a, alpha-MASK cut to geometry)"},
+    "pht:damp_sand": {"site": "Poly Haven", "kind": "texture", "licence": "CC0",
+        "url": "https://polyhaven.com/a/damp_sand",
+        "capture": "scan", "verified": "Diffuse+nor_gl+rough at 1k+2k",
+        "dims_m": (2.04, 2.04),
+        "use": "GroundGlassSand soil (wind ripples)"},
+    "pht:dark_rock": {"site": "Poly Haven", "kind": "texture", "licence": "CC0",
+        "url": "https://polyhaven.com/a/dark_rock",
+        "capture": "scan", "verified": "Diffuse+nor_gl+rough at 1k+2k",
+        "dims_m": (2.42, 2.42),
+        "use": "slope layer of GroundCraterDust, GroundThermal, GroundGlassSand; Knifeleaf "
+               "crown"},
+    "pht:dark_rock_02": {"site": "Poly Haven", "kind": "texture", "licence": "CC0",
+        "url": "https://polyhaven.com/a/dark_rock_02",
+        "capture": "scan", "verified": "Diffuse+nor_gl+rough at 1k+2k",
+        "dims_m": (2.0, 2.0),
+        "use": "slope layer of GroundBasalt, GroundHardpan, GroundFrost; Ironbrine cup relief"},
+    "ph:dead_quiver_trunk": {"site": "Poly Haven", "kind": "model", "licence": "CC0",
+        "url": "https://polyhaven.com/a/dead_quiver_trunk",
+        "capture": "scan", "verified": "gltf 2k",
+        "dims_m": (0.31, 0.27, 2.0),
+        "use": "SM_NAT_GLASSBARK_SNAG"},
+    "ph:dead_tree_trunk_02": {"site": "Poly Haven", "kind": "model", "licence": "CC0",
+        "url": "https://polyhaven.com/a/dead_tree_trunk_02",
+        "capture": "scan", "verified": "gltf 2k",
+        "dims_m": (4.05, 1.06, 1.06),
+        "use": "SM_NAT_DEADFALL_GLASSBARK"},
+    "ph:dry_branches_medium_01": {"site": "Poly Haven", "kind": "model", "licence": "CC0",
+        "url": "https://polyhaven.com/a/dry_branches_medium_01",
+        "capture": "scan", "verified": "gltf 2k",
+        "dims_m": (1.06, 1.3, 0.34),
+        "use": "SM_NAT_LITTER_BRANCHES branches; Silk Cyst Vine stems"},
+    "pht:dry_ground_01": {"site": "Poly Haven", "kind": "texture", "licence": "CC0",
+        "url": "https://polyhaven.com/a/dry_ground_01",
+        "capture": "scan", "verified": "Diffuse+nor_gl+rough at 1k+2k",
+        "dims_m": (4.0, 4.0),
+        "use": "GroundHardpan soil"},
+    "ph:grass_medium_02": {"site": "Poly Haven", "kind": "model", "licence": "CC0",
+        "url": "https://polyhaven.com/a/grass_medium_02",
+        "capture": "scan", "verified": "gltf 2k",
+        "dims_m": (3.58, 1.41, 1.45),
+        "use": "blade atlas for the SM_NAT_WINDGRASS ribbons; fibre relief for Spiral Reed, "
+               "Blackstem Reed, Lattice stalks, Ferric Bloom stems (texture only: its tufts "
+               "are alpha-BLEND cards)"},
+    "pht:gray_rocks": {"site": "Poly Haven", "kind": "texture", "licence": "CC0",
+        "url": "https://polyhaven.com/a/gray_rocks",
+        "capture": "scan", "verified": "Diffuse+nor_gl+rough at 1k+2k",
+        "dims_m": (1.8, 1.8),
+        "use": "GroundCraterDust soil_b"},
+    "pht:japanese_hackberry_bark": {"site": "Poly Haven", "kind": "texture", "licence": "CC0",
+        "url": "https://polyhaven.com/a/japanese_hackberry_bark",
+        "capture": "scan", "verified": "Diffuse+nor_gl+rough at 1k+2k",
+        "dims_m": (1.89, 1.89),
+        "use": "Asterbark bark relief"},
+    "pht:lichen_rock": {"site": "Poly Haven", "kind": "texture", "licence": "CC0",
+        "url": "https://polyhaven.com/a/lichen_rock",
+        "capture": "scan", "verified": "Diffuse+nor_gl+rough at 1k+2k",
+        "dims_m": (2.0, 2.0),
+        "use": "slope layer of GroundWetSilt and GroundMossMat"},
+    "pht:moon_01": {"site": "Poly Haven", "kind": "texture", "licence": "CC0",
+        "url": "https://polyhaven.com/a/moon_01",
+        "capture": "scan", "verified": "Diffuse+nor_gl+rough at 1k+2k",
+        "dims_m": (3.1, 3.1),
+        "use": "GroundCraterDust soil"},
+    "ph:moon_rock_02": {"site": "Poly Haven", "kind": "model", "licence": "CC0",
+        "url": "https://polyhaven.com/a/moon_rock_02",
+        "capture": "scan", "verified": "gltf 2k",
+        "dims_m": (0.25, 0.25, 0.2),
+        "use": "SM_NAT_ROCK_BASALT_A"},
+    "ph:moon_rock_04": {"site": "Poly Haven", "kind": "model", "licence": "CC0",
+        "url": "https://polyhaven.com/a/moon_rock_04",
+        "capture": "scan", "verified": "gltf 2k",
+        "dims_m": (0.12, 0.17, 0.05),
+        "use": "SM_NAT_CRYSTAL_LICHEN host chip"},
+    "ph:moon_rock_07": {"site": "Poly Haven", "kind": "model", "licence": "CC0",
+        "url": "https://polyhaven.com/a/moon_rock_07",
+        "capture": "scan", "verified": "gltf 2k",
+        "dims_m": (0.1, 0.07, 0.06),
+        "use": "SM_NAT_ROCK_BASALT_B"},
+    "pht:mossy_rock": {"site": "Poly Haven", "kind": "texture", "licence": "CC0",
+        "url": "https://polyhaven.com/a/mossy_rock",
+        "capture": "scan", "verified": "Diffuse+nor_gl+rough at 1k+2k",
+        "dims_m": (3.0, 3.0),
+        "use": "GroundMossMat soil"},
+    "ph:mountainside": {"site": "Poly Haven", "kind": "model", "licence": "CC0",
+        "url": "https://polyhaven.com/a/mountainside",
+        "capture": "scan", "verified": "gltf 2k",
+        "dims_m": (10.21, 5.25, 10.53),
+        "use": "SM_NAT_CLIFF_BASALT"},
+    "pht:mud_cracked_dry_riverbed_002": {"site": "Poly Haven", "kind": "texture", "licence": "CC0",
+        "url": "https://polyhaven.com/a/mud_cracked_dry_riverbed_002",
+        "capture": "scan", "verified": "Diffuse+nor_gl+rough at 1k+2k",
+        "dims_m": (2.0, 2.0),
+        "use": "GroundHardpan soil_b"},
+    "ph:namaqualand_boulder_03": {"site": "Poly Haven", "kind": "model", "licence": "CC0",
+        "url": "https://polyhaven.com/a/namaqualand_boulder_03",
+        "capture": "scan", "verified": "gltf 2k",
+        "dims_m": (2.41, 3.07, 1.47),
+        "use": "SM_NAT_BLOCK_BASALT"},
+    "ph:namaqualand_boulder_04": {"site": "Poly Haven", "kind": "model", "licence": "CC0",
+        "url": "https://polyhaven.com/a/namaqualand_boulder_04",
+        "capture": "scan", "verified": "gltf 2k",
+        "dims_m": (2.52, 2.5, 1.9),
+        "use": "SM_NAT_BOULDER_IRON"},
+    "ph:namaqualand_boulder_05": {"site": "Poly Haven", "kind": "model", "licence": "CC0",
+        "url": "https://polyhaven.com/a/namaqualand_boulder_05",
+        "capture": "scan", "verified": "gltf 2k",
+        "dims_m": (1.36, 0.75, 0.54),
+        "use": "SM_NAT_SLAB_SINTER"},
+    "ph:namaqualand_boulder_06": {"site": "Poly Haven", "kind": "model", "licence": "CC0",
+        "url": "https://polyhaven.com/a/namaqualand_boulder_06",
+        "capture": "scan", "verified": "gltf 2k",
+        "dims_m": (0.68, 1.21, 0.65),
+        "use": "SM_NAT_BOULDER_GLASS (geometry + relief)"},
+    "ph:namaqualand_cliff_02": {"site": "Poly Haven", "kind": "model", "licence": "CC0",
+        "url": "https://polyhaven.com/a/namaqualand_cliff_02",
+        "capture": "scan", "verified": "gltf 2k",
+        "dims_m": (20.23, 6.59, 7.19),
+        "use": "SM_NAT_SHELF_BASALT"},
+    "ph:namaqualand_stones_01": {"site": "Poly Haven", "kind": "model", "licence": "CC0",
+        "url": "https://polyhaven.com/a/namaqualand_stones_01",
+        "capture": "scan", "verified": "gltf 2k",
+        "dims_m": (1.02, 0.11, 0.08),
+        "use": "SM_NAT_PEBBLES_BASALT"},
+    "pht:palm_bark": {"site": "Poly Haven", "kind": "texture", "licence": "CC0",
+        "url": "https://polyhaven.com/a/palm_bark",
+        "capture": "scan", "verified": "Diffuse+nor_gl+rough at 1k+2k",
+        "dims_m": (1.86, 1.86),
+        "use": "Resin Chimney stalks"},
+    "pht:pine_bark": {"site": "Poly Haven", "kind": "texture", "licence": "CC0",
+        "url": "https://polyhaven.com/a/pine_bark",
+        "capture": "scan", "verified": "Diffuse+nor_gl+rough at 1k+2k",
+        "dims_m": (2.0, 2.0),
+        "use": "Slagroot bark plate relief"},
+    "pht:red_mud_stones": {"site": "Poly Haven", "kind": "texture", "licence": "CC0",
+        "url": "https://polyhaven.com/a/red_mud_stones",
+        "capture": "scan", "verified": "Diffuse+nor_gl+rough at 1k+2k",
+        "dims_m": (1.5, 1.5),
+        "use": "GroundIronOxide soil; Ferric Bloom soil"},
+    "ph:rock_07": {"site": "Poly Haven", "kind": "model", "licence": "CC0",
+        "url": "https://polyhaven.com/a/rock_07",
+        "capture": "scan", "verified": "gltf 2k",
+        "dims_m": (0.17, 0.32, 0.14),
+        "use": "SM_NAT_ROCK_IRON"},
+    "pht:rock_boulder_cracked": {"site": "Poly Haven", "kind": "texture", "licence": "CC0",
+        "url": "https://polyhaven.com/a/rock_boulder_cracked",
+        "capture": "scan", "verified": "Diffuse+nor_gl+rough at 1k+2k",
+        "dims_m": (1.39, 1.39),
+        "use": "GroundThermal soil; Meltpod rind craze relief"},
+    "pht:rock_boulder_dry": {"site": "Poly Haven", "kind": "texture", "licence": "CC0",
+        "url": "https://polyhaven.com/a/rock_boulder_dry",
+        "capture": "scan", "verified": "Diffuse+nor_gl+rough at 1k+2k",
+        "dims_m": (1.8, 1.8),
+        "use": "GroundThermal soil_b"},
+    "ph:rock_face_01": {"site": "Poly Haven", "kind": "model", "licence": "CC0",
+        "url": "https://polyhaven.com/a/rock_face_01",
+        "capture": "scan", "verified": "gltf 2k",
+        "dims_m": (7.11, 5.62, 4.98),
+        "use": "SM_NAT_OUTCROP_STRATA"},
+    "pht:rock_ground": {"site": "Poly Haven", "kind": "texture", "licence": "CC0",
+        "url": "https://polyhaven.com/a/rock_ground",
+        "capture": "scan", "verified": "Diffuse+nor_gl+rough at 1k+2k",
+        "dims_m": (1.5, 1.5),
+        "use": "Lattice Bulb soil collar"},
+    "pht:rock_ground_02": {"site": "Poly Haven", "kind": "texture", "licence": "CC0",
+        "url": "https://polyhaven.com/a/rock_ground_02",
+        "capture": "scan", "verified": "Diffuse+nor_gl+rough at 1k+2k",
+        "dims_m": (3.0, 3.0),
+        "use": "GroundBasalt soil; GroundFrost soil_b"},
+    "pht:rust_coarse_01": {"site": "Poly Haven", "kind": "texture", "licence": "CC0",
+        "url": "https://polyhaven.com/a/rust_coarse_01",
+        "capture": "scan", "verified": "Diffuse+nor_gl+rough at 1k+2k",
+        "dims_m": (2.2, 2.2),
+        "use": "Ironbrine rust streaks; Ferric Bloom petal relief"},
+    "ph:searsia_lucida": {"site": "Poly Haven", "kind": "model", "licence": "CC0",
+        "url": "https://polyhaven.com/a/searsia_lucida",
+        "capture": "scan", "verified": "gltf 2k",
+        "dims_m": (4.78, 2.84, 2.34),
+        "use": "Sour Lantern Berry branching (SM_FLR_SOUR_LANTERN_BERRY)"},
+    "pht:snow_03": {"site": "Poly Haven", "kind": "texture", "licence": "CC0",
+        "url": "https://polyhaven.com/a/snow_03",
+        "capture": "scan", "verified": "Diffuse+nor_gl+rough at 1k+2k",
+        "dims_m": (2.0, 2.0),
+        "use": "GroundFrost soil"},
+    "pht:tiger_rock": {"site": "Poly Haven", "kind": "texture", "licence": "CC0",
+        "url": "https://polyhaven.com/a/tiger_rock",
+        "capture": "scan", "verified": "Diffuse+nor_gl+rough at 1k+2k",
+        "dims_m": (2.55, 2.55),
+        "use": "GroundIronOxide slope"},
+    "ph:tree_stump_01": {"site": "Poly Haven", "kind": "model", "licence": "CC0",
+        "url": "https://polyhaven.com/a/tree_stump_01",
+        "capture": "scan", "verified": "gltf 2k",
+        "dims_m": (1.43, 1.59, 0.57),
+        "use": "SM_NAT_STUMP_SMOKEBARK; root-flare relief on the Slagroot pedestal"},
+    "ph:tree_stump_02": {"site": "Poly Haven", "kind": "model", "licence": "CC0",
+        "url": "https://polyhaven.com/a/tree_stump_02",
+        "capture": "scan", "verified": "gltf 2k",
+        "dims_m": (1.52, 1.39, 0.52),
+        "use": "Rustcap Fungus host stump (SM_FLR_RUSTCAP_FUNGUS)"},
+    "ph:wild_rooibos_bush": {"site": "Poly Haven", "kind": "model", "licence": "CC0",
+        "url": "https://polyhaven.com/a/wild_rooibos_bush",
+        "capture": "scan", "verified": "gltf 2k",
+        "dims_m": (2.29, 0.85, 0.54),
+        "use": "Cinder Thorn (SM_FLR_CINDER_THORN) and SM_NAT_SHRUB_DRY"},
 }
