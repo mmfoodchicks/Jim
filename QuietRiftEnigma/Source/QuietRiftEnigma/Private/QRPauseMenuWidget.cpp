@@ -185,7 +185,7 @@ void UQRPauseMenuWidget::HandleSave()
 	if (!GM->QuickSave())
 	{
 		UnbindSaveComplete();
-		SetSaveStatus(TEXT("Can't save right now"), FLinearColor(0.95f, 0.45f, 0.40f, 1.0f));
+		SetSaveStatus(GM->IsSaveProtected() ? TEXT("Load failed. Previous save protected.") : TEXT("Can't save right now"), FLinearColor(0.95f, 0.45f, 0.40f, 1.0f));
 		QRUISound::PlayDeny(this);
 	}
 }
@@ -209,9 +209,7 @@ void UQRPauseMenuWidget::HandleQuitToMenu()
 	QRUISound::PlayClick(this);
 	if (AQRGameMode* GM = GetWorld() ? GetWorld()->GetAuthGameMode<AQRGameMode>() : nullptr)
 	{
-		// Blocking: OpenLevel tears this world down next frame, and an
-		// async write still running then raced Main Menu -> New Game's
-		// slot delete (the old game came back).
+		// Finish before the menu checks whether Continue is available.
 		GM->QuickSaveBlocking();
 	}
 

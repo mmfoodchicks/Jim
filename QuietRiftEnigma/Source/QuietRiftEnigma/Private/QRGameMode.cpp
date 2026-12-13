@@ -130,6 +130,10 @@ void AQRGameMode::InitGame(const FString& MapName, const FString& Options, FStri
 	QRBoot::Mark(FString::Printf(TEXT("world build pipeline %s (budget %.1f ms/frame)"),
 		bWorldBuildActive ? TEXT("ON") : TEXT("OFF -- one-shot boot in BeginPlay"), WorldBuildBudgetMs));
 
+	const FString Start = UGameplayStatics::ParseOption(Options, TEXT("QRStart"));
+	if (Start == TEXT("New")) SessionStart = FQRSessionSave::EStart::NewGame;
+	else if (Start == TEXT("Continue")) SessionStart = FQRSessionSave::EStart::Continue;
+
 	// New Game passes ?Mode=Survival or ?Mode=Creative (main menu). No
 	// option = PIE straight into a map, or Continue (the save's flag is
 	// applied in HandleLoadComplete): creative until a save says otherwise.
@@ -260,57 +264,41 @@ void AQRGameMode::BeginPlay()
 	// Auto-bootstrap the procedural world. Fresh boot only — a save
 	// defers to HandleLoadComplete so generation can use the SAVED seed.
 	const bool bSaveInSlot = SaveSystem && SaveSystem->DoesSaveExist(AutosaveSlotName);
+	const bool bResume = SessionSave.Begin(SessionStart, bSaveInSlot);
 	QRBoot::Mark(FString::Printf(TEXT("save slot '%s' %s -> %s (%s mode)"), *AutosaveSlotName,
 		bSaveInSlot ? TEXT("exists") : TEXT("is empty"),
-		bSaveInSlot ? TEXT("resume after async load") : TEXT("fresh world"),
+		bResume ? TEXT("resume after async load") : TEXT("fresh world"),
 		bCreativeMode ? TEXT("creative") : TEXT("survival")));
+
+	if (SaveSystem)
+	{
+		SaveSystem->OnLoadComplete.AddUObject(this, &AQRGameMode::HandleLoadComplete);
+		SaveSystem->OnSaveComplete.AddUniqueDynamic(this, &AQRGameMode::HandleSessionWrite);
+	}
+	// LoadGame can answer synchronously for a missing slot. Set the
+	// session state first, shared by both boot paths.
+	if (bResume)
+	{
+		FQRBootScope Boot(TEXT("BeginPlay: request async save load"));
+		if (SaveSystem) SaveSystem->LoadGame(AutosaveSlotName);
+		else HandleLoadComplete(false, FQRGameSaveData());
+	}
 
 	// Loading-screen world build (2026-12-11): the world is built in
 	// weighted stages behind the loading screen, a slice per frame
-	// (Private/QRGameModeWorldBuild.cpp). The async save load starts now;
+	// (Private/QRGameModeWorldBuild.cpp). A requested load is already in flight or complete, and
 	// stage Prepare waits for it. Session timers start at the reveal.
 	if (bWorldBuildActive)
 	{
-		if (bSaveInSlot)
-		{
-			FQRBootScope Boot(TEXT("BeginPlay: request async save load (the world build waits for it)"));
-			if (!bLoadDelegateBound)
-			{
-				SaveSystem->OnLoadComplete.AddUObject(this, &AQRGameMode::HandleLoadComplete);
-				bLoadDelegateBound = true;
-			}
-			bLoadInFlight       = true;
-			bWBAwaitingSaveLoad = true;
-			SaveSystem->LoadGame(AutosaveSlotName);
-		}
-		StartWorldBuild(bSaveInSlot);
+		StartWorldBuild(bResume);
 		BootBeginPlayEndSeconds = FPlatformTime::Seconds();
 		return;
 	}
 
-	if (bAutoBootstrapWorld && GetWorld())
+	if (!bResume && bAutoBootstrapWorld && GetWorld())
 	{
-		const bool bResumingSave = bSaveInSlot;
-		if (!bResumingSave)
-		{
-			FQRBootScope Boot(TEXT("BeginPlay: BeginFreshWorld"));
-			BeginFreshWorld();
-		}
-	}
-
-	// Auto-load on session start. Async — applies to player pawn from
-	// ApplyLoadedDataToPlayer once the character spawns + asks for its
-	// share of the snapshot.
-	if (SaveSystem && SaveSystem->DoesSaveExist(AutosaveSlotName))
-	{
-		FQRBootScope Boot(TEXT("BeginPlay: request async save load"));
-		if (!bLoadDelegateBound)
-		{
-			SaveSystem->OnLoadComplete.AddUObject(this, &AQRGameMode::HandleLoadComplete);
-			bLoadDelegateBound = true;
-		}
-		bLoadInFlight = true;
-		SaveSystem->LoadGame(AutosaveSlotName);
+		FQRBootScope Boot(TEXT("BeginPlay: BeginFreshWorld"));
+		BeginFreshWorld();
 	}
 
 	StartSessionTimers();
@@ -374,6 +362,7 @@ void AQRGameMode::CheckFirstPlayableFrame()
 	if (LocalPC && LocalPC->GetPawn())
 	{
 		bBootFirstFrameLogged = true;
+		if (SessionSave.IsProtected()) WarnSaveProtected();
 		const double Now = FPlatformTime::Seconds();
 		QRBoot::Mark(FString::Printf(TEXT("first playable frame: pawn %s possessed by %s -- "
 			"%.1f s after InitGame, %.1f s after GameMode BeginPlay ended"),
@@ -516,78 +505,58 @@ void AQRGameMode::EndPlay(const EEndPlayReason::Type Reason)
 		{
 			QuickSaveBlocking();
 		}
-		// Whatever happened above, no write may outlive this game mode (New
-		// Game's delete in the main menu would race it).
+		// Finish the write before the menu can inspect the slot.
 		if (SaveSystem) SaveSystem->WaitForPendingWrite();
 	}
 	Super::EndPlay(Reason);
 }
 
+void AQRGameMode::HandleSessionWrite(bool bSuccess)
+{
+	SessionSave.OnWriteComplete(bSuccess);
+}
+
+void AQRGameMode::WarnSaveProtected()
+{
+	APlayerController* PC = GetWorld() ? GetWorld()->GetFirstPlayerController() : nullptr;
+	if (AQRHUD* HUD = PC ? Cast<AQRHUD>(PC->GetHUD()) : nullptr)
+	{
+		HUD->PushNotification(FText::FromString(TEXT("Load failed. Saving is disabled to protect your previous game. Return to the menu to retry.")), 15.0f, true);
+	}
+}
+
 void AQRGameMode::HandleLoadComplete(bool bSuccess, const FQRGameSaveData& Data)
 {
-	// The world build gave up waiting for this load and built a fresh
-	// world: ignore it, and keep saving disabled (bLoadInFlight stays
-	// true) so the slot nobody read is never overwritten this session.
-	if (bWBIgnoreNextLoadResult)
+	if (!SessionSave.IsReading())
 	{
-		bWBIgnoreNextLoadResult = false;
-		UE_LOG(LogTemp, Warning, TEXT("[QRWorldBuild] late save load result (%s) ignored: the world build "
-			"timed out waiting and built a fresh world. Saving stays off this session so slot '%s' is kept."),
-			bSuccess ? TEXT("ok") : TEXT("failed"), *AutosaveSlotName);
-		QRBoot::Flush();
+		QRBoot::Mark(TEXT("ignoring late or unsolicited save load result"));
+		return;
+	}
+	const bool bStartup = SessionSave.IsStartupRead();
+	const bool bUsable = bSuccess && Data.WorldSeed != 0
+		&& Data.SaveVersion <= QRCurrentSaveVersion
+		&& Data.WorldGenVersion >= 0 && Data.WorldGenVersion <= UQRWorldGenSubsystem::CurrentWorldGenVersion;
+	SessionSave.FinishRead(bUsable);
+	if (!bUsable)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("[QR] Slot '%s' unusable (read=%d seed=%d save=v%d world=v%d). Saving disabled for this session."),
+			*AutosaveSlotName, bSuccess ? 1 : 0, Data.WorldSeed, Data.SaveVersion, Data.WorldGenVersion);
+		if (bBootFirstFrameLogged) WarnSaveProtected();
+		// Only startup skipped its bootstrap. A failed mid-game QuickLoad
+		// must never spawn a second village or roll a different seed.
+		if (bStartup && !bWorldBuildActive && bAutoBootstrapWorld && GetWorld()) BeginFreshWorld();
 		return;
 	}
 
-	// Loading-screen world build: stash the result; stage Prepare applies
-	// it (seed, mode, looted ids) and the later stages rebuild the world.
-	if (bWorldBuildActive && bWBAwaitingSaveLoad)
+	if (bWorldBuildActive)
 	{
-		bLoadInFlight      = false;
-		bWBLoadResultReady = true;
-		bWBLoadSucceeded   = bSuccess;
-		if (bSuccess)
-		{
-			PendingLoadedData = Data;
-		}
-		QRBoot::Mark(FString::Printf(TEXT("save load %s -- handed to the world build"),
-			bSuccess ? TEXT("ok") : TEXT("FAILED")));
+		PendingLoadedData = Data;
+		QRBoot::Mark(TEXT("save load OK -- handed to the world build"));
 		return;
 	}
 
-	FQRBootScope Boot(FString::Printf(TEXT("HandleLoadComplete (resume, load %s)"),
-		bSuccess ? TEXT("ok") : TEXT("FAILED")));
-	bLoadInFlight = false;
-	if (!bSuccess)
-	{
-		UE_LOG(LogTemp, Warning, TEXT("[QR] Save load failed for slot '%s'"), *AutosaveSlotName);
-
-		// The BeginPlay bootstrap was skipped because a save EXISTED —
-		// if that save turns out corrupt/unreadable, degrade to a fresh
-		// New Game instead of an empty floor.
-		if (bAutoBootstrapWorld && GetWorld())
-		{
-			BeginFreshWorld();
-		}
-		return;
-	}
-	// Legacy-save cleanse: saves written before the seed-capture fix
-	// carry WorldSeed==0 and predate the Surface-ring start — resuming
-	// them strands the player at the origin (the DEEPEST zone) in a
-	// world we can't reconstruct. Treat them as New Game instead of
-	// poisoning every session with stale state.
-	if (Data.WorldSeed == 0)
-	{
-		UE_LOG(LogTemp, Warning,
-			TEXT("[QR] Save predates world-seed capture — starting fresh instead of resuming it"));
-		if (bAutoBootstrapWorld && GetWorld())
-		{
-			BeginFreshWorld();
-		}
-		return;
-	}
-
-	PendingLoadedData     = Data;
-	bHasPendingLoadedData = true;
+	FQRBootScope Boot(TEXT("HandleLoadComplete (resume)"));
+	PendingLoadedData = Data;
 
 	// v9: Continue keeps the game's mode (pre-v9 saves migrate to creative).
 	SetCreativeMode(Data.bCreativeMode);
@@ -621,16 +590,8 @@ void AQRGameMode::HandleLoadComplete(bool bSuccess, const FQRGameSaveData& Data)
 	}
 	RestoreSavedWorldState(Data);
 
-	// If a player pawn already exists (e.g. reloading mid-session), push
-	// the snapshot to them now. Otherwise AQRCharacter::BeginPlay will
-	// pull it on its own.
-	if (APlayerController* PC = GetWorld() ? GetWorld()->GetFirstPlayerController() : nullptr)
-	{
-		if (AQRCharacter* Player = Cast<AQRCharacter>(PC->GetPawn()))
-		{
-			ApplyLoadedDataToPlayer(Player);
-		}
-	}
+	// Otherwise AQRCharacter::BeginPlay consumes the pending snapshot.
+	if (AQRCharacter* Player = GetHostCharacter()) ApplyLoadedDataToPlayer(Player);
 }
 
 void AQRGameMode::RestoreSavedWorldState(const FQRGameSaveData& Data)
@@ -695,12 +656,16 @@ void AQRGameMode::RestoreSavedWorldState(const FQRGameSaveData& Data)
 
 void AQRGameMode::ApplyLoadedDataToPlayer(AQRCharacter* Player)
 {
-	if (!bHasPendingLoadedData || !Player) return;
+	if (!SessionSave.HasSnapshot() || !Player) return;
 	FQRBootScope Boot(TEXT("ApplyLoadedDataToPlayer"));
 
 	// Survival vitals + active injuries — a fracture survives a reload
 	// instead of healing for free.
 	FQRSaveSnapshot::ApplySurvival(Player->Survival, PendingLoadedData.PlayerData);
+
+	// ForceAddByDefinition broadcasts item discoveries during restore. Load
+	// research first so those Field Notes survive even on pre-v10 saves.
+	FQRSaveSnapshot::ApplyResearch(Research, PendingLoadedData.ResearchData);
 
 	// Inventory — full restore: grid placement, equipped armour/containers,
 	// hand + offhand, durability/spoil. The snapshot library also resolves
@@ -708,9 +673,6 @@ void AQRGameMode::ApplyLoadedDataToPlayer(AQRCharacter* Player)
 	// nested buckets (Items/Weapons, Items/Containers, ...) restore too —
 	// the old root-path LoadObject silently dropped all of those.
 	FQRSaveSnapshot::ApplyInventory(Player->Inventory, PendingLoadedData.PlayerInventory);
-
-	// Research / tech tree / codex — was never restored before v2.
-	FQRSaveSnapshot::ApplyResearch(Research, PendingLoadedData.ResearchData);
 
 	// Remnant wake state follows research, but the world (and its
 	// remnants) was rebuilt before research was restored, and
@@ -885,7 +847,7 @@ void AQRGameMode::ApplyLoadedDataToPlayer(AQRCharacter* Player)
 
 	// One-shot: without clearing, every later authoritative pawn BeginPlay
 	// (respawns, co-op joins) re-applied this stale snapshot.
-	bHasPendingLoadedData = false;
+	SessionSave.AppliedToPlayer();
 
 	UE_LOG(LogTemp, Log, TEXT("[QR] Applied save snapshot to player pawn '%s'"), *Player->GetName());
 }
@@ -1281,44 +1243,31 @@ void AQRGameMode::QuickSaveBlocking()
 		SaveSystem->WaitForPendingWrite();
 		return;
 	}
-	SaveSystem->SaveGameBlocking(Data, AutosaveSlotName, 0);
-	LastBlockingSaveTime = Now;
-	UE_LOG(LogTemp, Log, TEXT("[QR] QuickSaveBlocking -> '%s' (Day %d)"), *AutosaveSlotName, DayNumber);
+	if (SaveSystem->SaveGameBlocking(Data, AutosaveSlotName, 0))
+	{
+		LastBlockingSaveTime = Now;
+		UE_LOG(LogTemp, Log, TEXT("[QR] QuickSaveBlocking -> '%s' (Day %d)"), *AutosaveSlotName, DayNumber);
+	}
+	else
+	{
+		UE_LOG(LogTemp, Warning, TEXT("[QR] Failed to write slot '%s'"), *AutosaveSlotName);
+	}
 }
 
 bool AQRGameMode::BuildSaveData(FQRGameSaveData& Data)
 {
-	// Never overwrite the slot while its own async load is still in
-	// flight — EndPlay / the autosave timer could clobber a good save
-	// with fresh-spawn state before the snapshot applies. Covers the
-	// blocking shutdown path too.
-	if (bLoadInFlight)
+	// Shared by manual, timer, Logout and EndPlay saves. Even after the
+	// async read completes, the pawn may not have its snapshot yet.
+	if (!SessionSave.CanSave(bWorldBuildActive))
 	{
-		UE_LOG(LogTemp, Log, TEXT("[QR] Save skipped — load in flight"));
+		UE_LOG(LogTemp, Log, TEXT("[QR] Save skipped (building, restoring or protected slot)"));
 		return false;
 	}
-
-	// Never save a half-built world (stopping PIE or a Logout during the
-	// loading screen): the previous save stands.
-	if (bWorldBuildActive)
+	AQRCharacter* Player = GetHostCharacter();
+	if (!IsValid(Player) || !Player->Inventory || !Player->Survival || Player->Survival->bIsDead)
 	{
-		UE_LOG(LogTemp, Log, TEXT("[QR] Save skipped — world still building behind the loading screen"));
+		UE_LOG(LogTemp, Log, TEXT("[QR] Save skipped (no live host character)"));
 		return false;
-	}
-
-	// Never snapshot mid-death: restoring a 0-HP pawn produces an
-	// unkillable zombie with no death flow. The previous autosave stands;
-	// respawn re-enables saving a few seconds later.
-	if (APlayerController* DeadPC = GetWorld() ? GetWorld()->GetFirstPlayerController() : nullptr)
-	{
-		if (AQRCharacter* P = Cast<AQRCharacter>(DeadPC->GetPawn()))
-		{
-			if (P->Survival && P->Survival->bIsDead)
-			{
-				UE_LOG(LogTemp, Log, TEXT("[QR] Save skipped — player dead (respawn pending)"));
-				return false;
-			}
-		}
 	}
 
 	Data.SaveSlotName        = AutosaveSlotName;
@@ -1381,38 +1330,31 @@ bool AQRGameMode::BuildSaveData(FQRGameSaveData& Data)
 		}
 	}
 
-	// Snapshot the first local player's vitals + inventory. Multi-player
-	// per-PC save expansion goes here later.
-	if (APlayerController* PC = GetWorld() ? GetWorld()->GetFirstPlayerController() : nullptr)
+	// Capture the same host checked above.
+	Data.PlayerData.SurvivorId    = Player->SurvivorId;
+	Data.PlayerData.WorldLocation = Player->GetActorLocation();
+	Data.PlayerData.bIsAlive      = true;
+	Data.PlayerIdentity           = Player->PlayerIdentity;
+
+	// Snapshot library captures vitals + injuries, the full spatial
+	// inventory (placement, equipped slots, durability), so a system
+	// is saved iff it has a Capture/Apply pair — fields can't fall
+	// out of the save by someone forgetting to extend this function.
+	FQRSaveSnapshot::CaptureSurvival(Player->Survival, Data.PlayerData);
+	FQRSaveSnapshot::CaptureInventory(Player->Inventory, Data.PlayerInventory);
+
+	// Hotbar bindings (v3). Lives here, not in FQRSaveSnapshot:
+	// UQRHotbarComponent is game-module, unreachable from QRSaveNet.
+	if (Player->Hotbar)
 	{
-		if (AQRCharacter* Player = Cast<AQRCharacter>(PC->GetPawn()))
+		Data.HotbarSlotItemIds.Reset();
+		for (UQRItemInstance* Slot : Player->Hotbar->Slots)
 		{
-			Data.PlayerData.SurvivorId    = Player->SurvivorId;
-			Data.PlayerData.WorldLocation = Player->GetActorLocation();
-			Data.PlayerData.bIsAlive      = true;
-			Data.PlayerIdentity           = Player->PlayerIdentity;
-
-			// Snapshot library captures vitals + injuries, the full spatial
-			// inventory (placement, equipped slots, durability), so a system
-			// is saved iff it has a Capture/Apply pair — fields can't fall
-			// out of the save by someone forgetting to extend this function.
-			FQRSaveSnapshot::CaptureSurvival(Player->Survival, Data.PlayerData);
-			FQRSaveSnapshot::CaptureInventory(Player->Inventory, Data.PlayerInventory);
-
-			// Hotbar bindings (v3). Lives here, not in FQRSaveSnapshot:
-			// UQRHotbarComponent is game-module, unreachable from QRSaveNet.
-			if (Player->Hotbar)
-			{
-				Data.HotbarSlotItemIds.Reset();
-				for (UQRItemInstance* Slot : Player->Hotbar->Slots)
-				{
-					Data.HotbarSlotItemIds.Add(
-						(Slot && Slot->IsValid() && Slot->Definition)
-							? Slot->Definition->ItemId : NAME_None);
-				}
-				Data.HotbarActiveSlot = Player->Hotbar->ActiveSlotIndex;
-			}
+			Data.HotbarSlotItemIds.Add(
+				(Slot && Slot->IsValid() && Slot->Definition)
+					? Slot->Definition->ItemId : NAME_None);
 		}
+		Data.HotbarActiveSlot = Player->Hotbar->ActiveSlotIndex;
 	}
 
 	// Research / tech tree / codex — the ResearchData field existed since
@@ -1518,20 +1460,9 @@ bool AQRGameMode::BuildSaveData(FQRGameSaveData& Data)
 
 void AQRGameMode::QuickLoad()
 {
-	if (!SaveSystem) return;
-	if (bWorldBuildActive)
-	{
-		UE_LOG(LogTemp, Warning, TEXT("[QR] QuickLoad refused — the world is still building behind the loading screen"));
-		return;
-	}
-	// Bind exactly once — AddUObject does NOT dedupe (the old comment
-	// claiming it does was wrong; repeated QuickLoads stacked handlers).
-	if (!bLoadDelegateBound)
-	{
-		SaveSystem->OnLoadComplete.AddUObject(this, &AQRGameMode::HandleLoadComplete);
-		bLoadDelegateBound = true;
-	}
-	bLoadInFlight = true;
+	if (!SaveSystem || !SessionSave.CanSave(bWorldBuildActive)) return;
+	SaveSystem->WaitForPendingWrite();
+	if (!SaveSystem->DoesSaveExist(AutosaveSlotName) || !SessionSave.BeginQuickLoad()) return;
 	SaveSystem->LoadGame(AutosaveSlotName, 0);
 }
 

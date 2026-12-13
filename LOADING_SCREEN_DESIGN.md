@@ -25,14 +25,15 @@ T2 only ever talks to the subsystem; T1 never includes game-mode / world-build h
 
 ```
 NEW SURVIVAL / NEW CREATIVE (menu)
- click (overwrite confirm as today) -> DeleteGameInSlot -> Sub->TravelToMap(L_DevTest, "Mode=Survival|Creative", NewX)
+ confirm overwrite -> Sub->TravelToMap(L_DevTest, "Mode=Survival|Creative?QRStart=New", NewX)
+   leave QuickSave intact during travel and world build. The first save replaces the old slot.
    screen up, stage "Travel" "Charting the moon...", bar 0..15% from GetAsyncLoadPercentage
    LoadPackageAsync done (or 60 s timeout) -> MoviePlayer setup (standalone only) -> OpenLevel
    [synchronous LoadMap: PIE shows the frozen last frame; standalone shows the MoviePlayer screen]
    PostLoadMapWithWorld -> drop the preloaded UPackage ref, re-assert the viewport widget
    AQRGameMode::BeginPlay -> BeginLoading (claim, keeps reason) -> SetStagePlan (maps into 15..100%)
    pipeline stages (§3) -> release hold -> RequestReveal -> 100%, fade 0.75 s -> OnRevealed
-CONTINUE (menu): same travel, no Mode option, reason Continue. GameMode sees the save slot, starts
+CONTINUE (menu): travel with QRStart=Continue, no Mode option. GameMode starts
    the async LoadGame in BeginPlay; stage Prepare waits for it (§4), then builds the SAVED world.
 QUIT TO MENU (pause): QuickSaveBlocking() (unchanged) -> TravelToMap(L_MainMenu, "", ReturnToMenu)
    world stays paused during the preload (ticker-driven travel needs no world timers)
@@ -161,14 +162,14 @@ GameMode `{IsWorldBuildActive, WorldBuildBudgetMs, bUseWorldBuildPipeline}`; rec
   are generated in stage Flora, AFTER worldgen, so worldgen-mode ones read the real biomes (they used
   to read the level seed's biomes, then the GameMode regenerated). Streamer tiles are unaffected.
 - Streamers stay paused during the build; stage Flora primes them around the play spot.
-- Saves refused while the build is active (BuildSaveData, like bLoadInFlight): stopping PIE or Logout
+- Saves refused while the build is active (BuildSaveData and FQRSessionSave): stopping PIE or Logout
   mid-load must never write a half-built world (e.g. no colonists). QR_Load refused while active.
 - GameMode Tick: no world clock / camp sims / leader / farms while active (Super::Tick only).
 - EndPlay mid-build: clear the pipeline timer, CancelPendingFauna (exists), no save; the subsystem's
   Deinitialize / CancelLoading path removes the screen.
 - Continue load timeout (60 s): Warning, ignore any late load result, build a fresh world, and keep
-  saving DISABLED for the session (bLoadInFlight stays true) so the unread slot is never overwritten.
-  Load failed / legacy seed 0: as today -> fresh world (same plan, label unchanged).
+  saving disabled for the session. Failed reads, unsupported versions and seed 0 get the same protection.
+  A failed manual QuickLoad keeps the live world. The HUD warns when the slot is protected.
 
 ## 8. Map preload + MoviePlayer (T1)
 

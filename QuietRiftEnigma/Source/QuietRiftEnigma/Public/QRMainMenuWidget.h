@@ -60,7 +60,7 @@ private:
 	UFUNCTION() void HandleNewGame();
 	UFUNCTION() void HandleNewCreativeGame();
 
-	// Wipes the quick-save and opens the gameplay map with ?Mode=...
+	// Confirmed replacement. Open a new world without deleting the previous save during travel.
 	void StartNewGame(bool bCreative);
 	UFUNCTION() void HandleContinue();
 

@@ -1,5 +1,6 @@
 # Quiet Rift: Enigma — Claude session pointer
 
+Read [AI_HANDOFF.md](AI_HANDOFF.md) first for current work, test results and outstanding checks.
 UE 5.7 first-person survival sim. Solo/co-op, 64km finite world on a Jovian
 moon (2057 crash). C++ heavy — Blueprints are subclassable but the project
 plays without WBP authoring because every widget is built in C++.

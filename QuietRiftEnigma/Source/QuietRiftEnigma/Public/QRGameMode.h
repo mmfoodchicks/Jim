@@ -5,6 +5,7 @@
 #include "QRTypes.h"
 #include "QRSaveTypes.h"
 #include "QRBootLog.h"
+#include "QRSessionSave.h"
 #include "QRGameMode.generated.h"
 
 class UQRColonyStateComponent;
@@ -289,6 +290,8 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Save")
 	void QuickLoad();
 
+	bool IsSaveProtected() const { return SessionSave.IsProtected(); }
+
 	// Autosave interval in real seconds. 0 disables the periodic timer
 	// (manual + lifecycle saves still work).
 	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "Save",
@@ -361,15 +364,12 @@ private:
 	// ApplyLoadedDataToPlayer so vitals + inventory restore correctly
 	// after the async LoadFromSlot completes.
 	FQRGameSaveData PendingLoadedData;
-	bool            bHasPendingLoadedData = false;
+	FQRSessionSave SessionSave;
+	FQRSessionSave::EStart SessionStart = FQRSessionSave::EStart::Auto;
 
-	// True while an async LoadGame is outstanding. QuickSave refuses to
-	// run during this window so EndPlay/autosave can't clobber the slot
-	// with fresh-spawn state before the loaded snapshot applies.
-	bool bLoadInFlight = false;
-
-	// OnLoadComplete.AddUObject does NOT dedupe — bind exactly once.
-	bool bLoadDelegateBound = false;
+	UFUNCTION()
+	void HandleSessionWrite(bool bSuccess);
+	void WarnSaveProtected();
 
 	// Saved build pieces the last load couldn't respawn (missing catalog
 	// row / mesh). QuickSave appends these so they survive until the
@@ -582,10 +582,6 @@ private:
 	int32  WBFrames             = 0;
 	bool   bWBResume            = false;   // resuming a save (else a fresh world)
 	bool   bWBFlush             = false;   // watchdog fired: no waits, no budget
-	bool   bWBAwaitingSaveLoad  = false;
-	bool   bWBLoadResultReady   = false;
-	bool   bWBLoadSucceeded     = false;
-	bool   bWBIgnoreNextLoadResult = false;
 	int32  WBSeed               = 0;
 	float  WBMapKm              = 0.0f;
 	float  WBCellM              = 0.0f;

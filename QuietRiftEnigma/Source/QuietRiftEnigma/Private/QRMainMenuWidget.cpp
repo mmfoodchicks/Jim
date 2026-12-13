@@ -194,10 +194,8 @@ void UQRMainMenuWidget::StartNewGame(bool bCreative)
 {
 	if (bTravelQueued) return;
 	QRUISound::PlayConfirm(this);
-	// Wipe any previous quick-save so the gameplay map starts fresh.
-	UGameplayStatics::DeleteGameInSlot(AutosaveSlotName, 0);
-	// AQRGameMode::InitGame reads the option (A1). OpenLevel adds the '?'.
-	QueueTravel(bCreative ? TEXT("Mode=Creative") : TEXT("Mode=Survival"),
+	// Only a completed world's first save should replace the previous slot.
+	QueueTravel(bCreative ? TEXT("Mode=Creative?QRStart=New") : TEXT("Mode=Survival?QRStart=New"),
 		bCreative ? NewCreativeLabel.Get() : NewGameLabel.Get(),
 		bCreative ? EQRLoadReason::NewCreative : EQRLoadReason::NewSurvival);
 }
@@ -207,7 +205,7 @@ void UQRMainMenuWidget::HandleContinue()
 	if (bTravelQueued) return;
 	Disarm();
 	QRUISound::PlayConfirm(this);
-	QueueTravel(FString(), nullptr, EQRLoadReason::Continue);
+	QueueTravel(TEXT("QRStart=Continue"), nullptr, EQRLoadReason::Continue);
 }
 
 void UQRMainMenuWidget::QueueTravel(const FString& Options, UTextBlock* Label, EQRLoadReason Reason)

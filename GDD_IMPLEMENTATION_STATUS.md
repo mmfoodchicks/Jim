@@ -242,7 +242,7 @@ Galepack, Trench Diggers Sapper): ❌ no system.
 | GDD item | Implementation | Status |
 |---|---|---|
 | Save player vitals + inventory + identity + location | `AQRGameMode::QuickSave` | ✅ Post |
-| Restore on load | `ApplyLoadedDataToPlayer` | ✅ Post |
+| Restore on load | `FQRSessionSave` guards QuickSave until `ApplyLoadedDataToPlayer` finishes. Bad reads disable writes for the session. New Game skips the old slot until it saves. | Standalone state tests passed, PIE pending |
 | Periodic autosave (5 min default) | Timer in BeginPlay | ✅ Post |
 | Logout / EndPlay autosave | Hooks | ✅ Post |
 | Co-op save authority (listen-server / dedi) | Single slot for v1 (per-PC slots later) | 🟡 |

@@ -274,10 +274,12 @@ void FQRSaveSnapshot::ApplyResearch(UQRResearchComponent* Research, const FQRRes
 	// Node states merge by id into the tree built at startup (slice 6).
 	// Assigning that array wholesale wiped the tree on every save made
 	// before it existed.
-	Research->RestoreNodeStates(Data.TechNodeStates);
 	Research->MicroResearchStates = Data.MicroResearchStates;
 	Research->MicroResearchQueue  = Data.MicroResearchQueue;
 	Research->CodexStates         = Data.CodexStates;
+	// RestoreNodeStates immediately checks discovery gates. It must see the
+	// saved discoveries, not the ones the player is rolling back.
+	Research->RestoreNodeStates(Data.TechNodeStates);
 }
 
 // ── Leader ───────────────────────────────────────────────────────

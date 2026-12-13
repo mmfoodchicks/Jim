@@ -101,7 +101,7 @@ component = idle.
 ### Save / load
 
 ```
-AQRGameMode.BeginPlay() → if QuickSave exists, async LoadGame
+AQRGameMode.BeginPlay() → FQRSessionSave selects fresh world or async LoadGame
   → OnLoadComplete → ApplyLoadedDataToPlayer (restores vitals + inventory
                                               + identity + location)
 AQRGameMode.EndPlay  → QuickSave (autosave on quit/level travel/PIE-stop)
@@ -111,7 +111,11 @@ Pause menu Save button → QuickSave
 Main menu Continue → enabled iff QuickSave slot exists
 ```
 
-**Verified.**
+**2026-12-13.** Explicit New Game leaves QuickSave intact through travel and boot. Continue
+and direct play with a slot wait for the read and host restore. Failed startup loads create
+a temporary world with saving disabled. A failed manual QuickLoad leaves the world in place.
+Field Notes restore in dependency order (codex state, research nodes, inventory).
+The state transitions have standalone C++ tests. Unreal lifecycle tests remain open.
 
 ### Art pipeline: photoreal meshes (2026-12-10)
 

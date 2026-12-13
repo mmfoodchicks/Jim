@@ -108,8 +108,7 @@ namespace QRWB
 
 void AQRGameMode::StartWorldBuild(bool bResumeFromSave)
 {
-	// Load-result flags are NOT reset here: the save load was kicked just
-	// before this call and may already have answered.
+	// SessionSave already tracks the read, which may have answered inline.
 	bWBResume         = bResumeFromSave;
 	bWBFlush          = false;
 	WBStage           = EQRWorldBuildStage::None;
@@ -301,8 +300,7 @@ AQRCharacter* AQRGameMode::GetHostCharacter() const
 
 void AQRGameMode::PlaceHostAtPlaySpot()
 {
-	APlayerController* PC = GetWorld() ? GetWorld()->GetFirstPlayerController() : nullptr;
-	APawn* P = PC ? PC->GetPawn() : nullptr;
+	AQRCharacter* P = GetHostCharacter();
 	if (!P) return;
 
 	// Resume: the saved spot (ApplyLoadedDataToPlayer moves it there again
@@ -310,7 +308,7 @@ void AQRGameMode::PlaceHostAtPlaySpot()
 	// PlacePlayerAtSurfaceStart). Either way the streamers and the nav
 	// wait then work around where the player will actually stand.
 	const FVector& Saved = PendingLoadedData.PlayerData.WorldLocation;
-	if (bWBResume && bHasPendingLoadedData && !Saved.IsNearlyZero())
+	if (bWBResume && SessionSave.HasSnapshot() && !Saved.IsNearlyZero())
 	{
 		P->SetActorLocation(Saved);
 	}
@@ -336,7 +334,7 @@ bool AQRGameMode::StepWBPrepare(double DeadlineSeconds)
 	// Step 0: what world are we building? Continue waits for the save.
 	if (WBStep == 0)
 	{
-		if (bWBResume && !bWBLoadResultReady)
+		if (bWBResume && SessionSave.IsReading())
 		{
 			if (!bWBFlush && WBStepElapsed() < QRWB::SaveLoadTimeout)
 			{
@@ -344,42 +342,16 @@ bool AQRGameMode::StepWBPrepare(double DeadlineSeconds)
 					LOCTEXT("DetailReadingSave", "Reading your save..."));
 				return false;
 			}
-			// Timed out: a fresh world. The late result is ignored and
-			// saving stays off (bLoadInFlight stays true), so the slot
-			// nobody read is never overwritten this session.
-			UE_LOG(LogTemp, Warning, TEXT("[QRWorldBuild] save load did not finish in %.0f s -- building a fresh "
-				"world. Saving is disabled this session so slot '%s' is kept."),
-				QRWB::SaveLoadTimeout, *AutosaveSlotName);
+			// FinishRead makes this terminal. Even a late successful callback
+			// cannot unlock the slot or apply a save to the fallback world.
+			SessionSave.FinishRead(false);
+			UE_LOG(LogTemp, Warning, TEXT("[QRWorldBuild] Save read timed out. Protecting slot '%s'."), *AutosaveSlotName);
 			QRBoot::Mark(TEXT("stage Prepare: save load timed out -> fresh world, saving disabled"));
-			bWBAwaitingSaveLoad     = false;
-			bWBIgnoreNextLoadResult = true;
-			bWBResume               = false;
 		}
-		else if (bWBResume)
-		{
-			bWBAwaitingSaveLoad = false;
-			if (!bWBLoadSucceeded)
-			{
-				// The bootstrap was skipped because a save EXISTED: a corrupt
-				// or unreadable one degrades to a fresh New Game.
-				UE_LOG(LogTemp, Warning, TEXT("[QR] Save load failed for slot '%s' -- building a fresh world"),
-					*AutosaveSlotName);
-				bWBResume = false;
-			}
-			else if (PendingLoadedData.WorldSeed == 0)
-			{
-				// Legacy-save cleanse (see HandleLoadComplete): a pre-seed-
-				// capture save can't be reconstructed.
-				UE_LOG(LogTemp, Warning,
-					TEXT("[QR] Save predates world-seed capture — starting fresh instead of resuming it"));
-				bWBResume = false;
-			}
-		}
+		bWBResume = bWBResume && SessionSave.HasSnapshot();
 
 		if (bWBResume)
 		{
-			bHasPendingLoadedData = true;
-
 			// v9: Continue keeps the game's mode (pre-v9 saves migrate to creative).
 			SetCreativeMode(PendingLoadedData.bCreativeMode);
 
@@ -402,7 +374,6 @@ bool AQRGameMode::StepWBPrepare(double DeadlineSeconds)
 		}
 		else
 		{
-			bHasPendingLoadedData = false;
 			if (bAutoBootstrapWorld) RollNewGameSeed();
 			WBSeed    = BootstrapWorldSeed;
 			WBMapKm   = 0.0f;
@@ -782,7 +753,7 @@ bool AQRGameMode::StepWBLandmarks(double DeadlineSeconds)
 
 		// Resume: the save's pawn-free world state, in HandleLoadComplete's
 		// order (after the world is regenerated and populated).
-		if (bWBResume && bHasPendingLoadedData)
+		if (bWBResume && SessionSave.HasSnapshot())
 		{
 			FQRBootScope Boot(TEXT("RestoreSavedWorldState (resume)"));
 			RestoreSavedWorldState(PendingLoadedData);
@@ -954,8 +925,7 @@ bool AQRGameMode::StepWBFlora(double DeadlineSeconds)
 	{
 		// Where the player will actually stand (stage Colony may have moved
 		// the pawn to its saved spot).
-		APlayerController* PC = W->GetFirstPlayerController();
-		const APawn* P = PC ? PC->GetPawn() : nullptr;
+		const AQRCharacter* P = GetHostCharacter();
 		WBPlaySpot = P ? P->GetActorLocation() : GetStartAnchor();
 
 		WBResourceStreamer.Reset();
@@ -1170,12 +1140,7 @@ void AQRGameMode::FinishWorldBuild()
 
 	// The save / starter kit go to the host now if stage Colony had no
 	// pawn to give them to (both no-op once consumed).
-	AQRCharacter* Target = GetHostCharacter();
-	if (!Target && GetWorld())
-	{
-		for (TActorIterator<AQRCharacter> It(GetWorld()); It; ++It) { Target = *It; break; }
-	}
-	if (Target)
+	if (AQRCharacter* Target = GetHostCharacter())
 	{
 		ApplyLoadedDataToPlayer(Target);
 		GrantPendingStarterKit(Target);
