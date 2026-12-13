@@ -71,7 +71,11 @@ private:
 	// falls back to opening the gameplay map NEXT frame, so the label
 	// paints before the synchronous map load starts.
 	void QueueTravel(const FString& Options, UTextBlock* Label, EQRLoadReason Reason);
+	void RestoreAfterTravelFailure();
 	bool bTravelQueued = false;
+
+	UPROPERTY()
+	TObjectPtr<UTextBlock> TravelError = nullptr;
 	UFUNCTION() void HandleSettings();
 	UFUNCTION() void HandleQuit();
 

@@ -67,5 +67,7 @@ private:
 
 	// Quit to Menu already handed to the loading screen: a second click or
 	// key press must not save + travel again.
+	void RestoreAfterTravelFailure();
+	TWeakObjectPtr<class APawn> TravelPawn;
 	bool bQuitToMenuStarted = false;
 };

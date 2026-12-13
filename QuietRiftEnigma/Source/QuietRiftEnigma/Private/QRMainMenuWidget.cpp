@@ -89,6 +89,11 @@ TSharedRef<SWidget> UQRMainMenuWidget::RebuildWidget()
 		SettingsButton = MakeMenuButton(Column, TEXT("Settings"));
 		QuitButton     = MakeMenuButton(Column, TEXT("Quit"));
 
+		TravelError = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
+		TravelError->SetJustification(ETextJustify::Center);
+		TravelError->SetVisibility(ESlateVisibility::Collapsed);
+		Column->AddChildToVerticalBox(TravelError);
+
 		if (NewGameButton)  NewGameButton->OnClicked.AddDynamic(this, &UQRMainMenuWidget::HandleNewGame);
 		if (NewCreativeButton) NewCreativeButton->OnClicked.AddDynamic(this, &UQRMainMenuWidget::HandleNewCreativeGame);
 		if (ContinueButton) ContinueButton->OnClicked.AddDynamic(this, &UQRMainMenuWidget::HandleContinue);
@@ -211,6 +216,12 @@ void UQRMainMenuWidget::HandleContinue()
 void UQRMainMenuWidget::QueueTravel(const FString& Options, UTextBlock* Label, EQRLoadReason Reason)
 {
 	bTravelQueued = true;
+	if (TravelError) TravelError->SetVisibility(ESlateVisibility::Collapsed);
+	if (GameplayLevelName.IsNone())
+	{
+		RestoreAfterTravelFailure();
+		return;
+	}
 	if (Label)
 	{
 		Label->SetText(FText::FromString(TEXT("Loading...")));
@@ -231,7 +242,8 @@ void UQRMainMenuWidget::QueueTravel(const FString& Options, UTextBlock* Label, E
 	{
 		QRBoot::Mark(FString::Printf(TEXT("main menu: travel to '%s' options '%s' (loading screen + async preload)"),
 			*Level.ToString(), *Options));
-		Loading->TravelToMap(Level.ToString(), Options, Reason);
+		Loading->TravelToMap(Level.ToString(), Options, Reason,
+			FSimpleDelegate::CreateUObject(this, &UQRMainMenuWidget::RestoreAfterTravelFailure));
 		if (Loading->IsTravelInProgress())
 		{
 			return;
@@ -255,6 +267,25 @@ void UQRMainMenuWidget::QueueTravel(const FString& Options, UTextBlock* Label, E
 		{
 			UGameplayStatics::OpenLevel(this, Level, /*bAbsolute*/ true, Options);
 		}));
+}
+
+void UQRMainMenuWidget::RestoreAfterTravelFailure()
+{
+	if (!bTravelQueued) return;
+	bTravelQueued = false;
+	Disarm();
+	if (NewGameLabel) NewGameLabel->SetText(FText::FromString(TEXT("New Survival Game")));
+	if (NewCreativeLabel) NewCreativeLabel->SetText(FText::FromString(TEXT("New Creative Game")));
+	for (UButton* Button : { NewGameButton.Get(), NewCreativeButton.Get(), SettingsButton.Get(), QuitButton.Get() })
+	{
+		if (Button) Button->SetIsEnabled(true);
+	}
+	if (ContinueButton) ContinueButton->SetIsEnabled(UGameplayStatics::DoesSaveGameExist(AutosaveSlotName, 0));
+	if (TravelError)
+	{
+		TravelError->SetText(FText::FromString(TEXT("Could not open the game map. Try again.")));
+		TravelError->SetVisibility(ESlateVisibility::HitTestInvisible);
+	}
 }
 
 void UQRMainMenuWidget::HandleSettings()

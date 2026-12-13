@@ -114,7 +114,9 @@ constants (Travel, Prepare, WorldGen, Landmarks, Wildlife, Colony, Flora, Paths,
 
 `UQRLoadingScreenSubsystem` public API (semantics are part of the contract):
 - `static Get(WorldContextObject)` -> world -> game instance -> subsystem (null-safe).
-- `TravelToMap(LongPackageName, Options, Reason)`: BeginLoading(Reason), stage Travel, async preload,
+- `TravelToMap(LongPackageName, Options, Reason, OnFailure = {})` (2026-12-13). A single
+  weak callback restores the originating menu if travel fails or is cancelled. Clear it on
+  successful arrival and shutdown. BeginLoading(Reason), stage Travel, async preload,
   then OpenLevel via the game instance's world (absolute travel). Re-entrant calls are ignored.
 - `BeginLoading(Reason)`: shows the screen (adds to viewport now, or on the next tick if no viewport yet),
   suppresses world rendering, marks the screen CLAIMED. Already loading: only claims; reason kept.

@@ -42,8 +42,10 @@ public:
 	// BeginLoading(Reason), stage Travel, LoadPackageAsync(LongPackageName)
 	// with GetAsyncLoadPercentage driving [0, TravelProgressShare], then
 	// OpenLevel(LongPackageName, absolute, Options) on the next ticker tick.
-	// Ignored while a travel is already in progress.
-	void TravelToMap(const FString& LongPackageName, const FString& Options, EQRLoadReason Reason);
+	// The initiating menu supplies a weak callback to restore its input
+	// if travel aborts. Re-entrant requests do not replace that callback.
+	void TravelToMap(const FString& LongPackageName, const FString& Options, EQRLoadReason Reason,
+		FSimpleDelegate OnFailure = FSimpleDelegate());
 
 	// ── Loading screen (world build) ─────────────────────────────
 	// Show the screen (now, or on the next tick if no viewport yet),
@@ -230,6 +232,7 @@ private:
 	FString TravelMapName;
 	FName   TravelMapFName;
 	FString TravelOptions;
+	FSimpleDelegate TravelFailureCallback;
 	double  TravelStartSeconds = 0.0;
 	double  OpenIssuedSeconds = 0.0;
 	int32   PreloadSerial = 0;

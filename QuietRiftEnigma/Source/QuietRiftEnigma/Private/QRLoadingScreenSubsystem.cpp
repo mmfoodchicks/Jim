@@ -126,6 +126,7 @@ void UQRLoadingScreenSubsystem::Deinitialize()
 
 	// PIE stop / shutdown mid-load: no widget left behind, world rendering
 	// back on, no world package held.
+	TravelFailureCallback.Unbind();
 	TravelState = ETravelState::None;
 	if (bLoading)
 	{
@@ -145,7 +146,8 @@ void UQRLoadingScreenSubsystem::Deinitialize()
 // ─────────────────────────────────────────────────────────────────────
 // Travel
 // ─────────────────────────────────────────────────────────────────────
-void UQRLoadingScreenSubsystem::TravelToMap(const FString& LongPackageName, const FString& Options, EQRLoadReason Reason)
+void UQRLoadingScreenSubsystem::TravelToMap(const FString& LongPackageName, const FString& Options, EQRLoadReason Reason,
+	FSimpleDelegate OnFailure)
 {
 	if (TravelState != ETravelState::None)
 	{
@@ -181,6 +183,7 @@ void UQRLoadingScreenSubsystem::TravelToMap(const FString& LongPackageName, cons
 		ShowScreen(Reason);
 	}
 
+	TravelFailureCallback = MoveTemp(OnFailure);
 	TravelMapName      = LongPackageName;
 	TravelMapFName     = FName(*LongPackageName);
 	TravelOptions      = Options;
@@ -331,10 +334,20 @@ void UQRLoadingScreenSubsystem::OnPreLoadMap(const UGameInstance* OwningGameInst
 
 void UQRLoadingScreenSubsystem::OnPostLoadMap(UWorld* LoadedWorld)
 {
+	// A failed synchronous LoadMap can post a null world. There is no
+	// instance to compare in that case. Only the instance whose matching
+	// PreLoadMap entered LoadingMap owns this failed synchronous call.
+	if (!LoadedWorld && TravelState == ETravelState::LoadingMap)
+	{
+		OnTravelFailed(nullptr, TEXT("LoadMap returned no world"));
+		return;
+	}
 	if (!LoadedWorld || LoadedWorld->GetGameInstance() != GetGameInstance())
 	{
 		return;
 	}
+
+	TravelFailureCallback.Unbind();
 
 	// Never hold a world package past travel (World Memory Leaks fatal on
 	// the next travel).
@@ -582,6 +595,12 @@ void UQRLoadingScreenSubsystem::InternalCancel(const TCHAR* Why)
 	{
 		QRBoot::Mark(FString::Printf(TEXT("loading screen: cancelled (%s)"), Why));
 	}
+
+	// This also runs on the paused-world core ticker (OpenLevel timeout).
+	// Clear first in case the callback queues another travel.
+	FSimpleDelegate RestoreMenu = MoveTemp(TravelFailureCallback);
+	TravelFailureCallback.Unbind();
+	RestoreMenu.ExecuteIfBound();
 }
 
 void UQRLoadingScreenSubsystem::CancelLoading()

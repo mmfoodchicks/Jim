@@ -219,7 +219,8 @@ void UQRPauseMenuWidget::HandleQuitToMenu()
 	// ticker, not world timers), so nothing runs or drains meanwhile.
 	if (UQRLoadingScreenSubsystem* Loading = UQRLoadingScreenSubsystem::Get(this))
 	{
-		Loading->TravelToMap(TEXT("/Game/Maps/L_MainMenu"), FString(), EQRLoadReason::ReturnToMenu);
+		Loading->TravelToMap(TEXT("/Game/Maps/L_MainMenu"), FString(), EQRLoadReason::ReturnToMenu,
+			FSimpleDelegate::CreateUObject(this, &UQRPauseMenuWidget::RestoreAfterTravelFailure));
 		if (Loading->IsTravelInProgress())
 		{
 			bQuitToMenuStarted = true;
@@ -230,6 +231,7 @@ void UQRPauseMenuWidget::HandleQuitToMenu()
 			{
 				if (APawn* Pawn = PC->GetPawn())
 				{
+					TravelPawn = Pawn;
 					Pawn->DisableInput(PC);
 				}
 			}
@@ -242,6 +244,19 @@ void UQRPauseMenuWidget::HandleQuitToMenu()
 	// Long package path: a short map name costs a recursive content-folder
 	// scan (FPackageName::SearchForPackageOnDisk) before the load.
 	UGameplayStatics::OpenLevel(this, FName(TEXT("/Game/Maps/L_MainMenu")));
+}
+
+void UQRPauseMenuWidget::RestoreAfterTravelFailure()
+{
+	if (!bQuitToMenuStarted) return;
+	bQuitToMenuStarted = false;
+	SetIsEnabled(true);
+	if (APlayerController* PC = GetOwningPlayer())
+	{
+		if (TravelPawn.IsValid() && PC->GetPawn() == TravelPawn.Get()) TravelPawn->EnableInput(PC);
+	}
+	TravelPawn.Reset();
+	SetSaveStatus(TEXT("Could not open the main menu. Try again."), FLinearColor(0.95f, 0.45f, 0.40f, 1.0f));
 }
 
 void UQRPauseMenuWidget::HandleQuitToDesktop()

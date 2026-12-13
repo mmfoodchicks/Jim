@@ -464,3 +464,14 @@ These genuinely need human judgment:
 
 Everything else either ships in C++ or runs from the Python scripts
 above.
+
+## Patch 0.12 verification after the December 13 changes
+
+Use a disposable QuickSave or back up your saves before exercising overwrite paths.
+Repeat the save checks with **Use World Build Pipeline** on and off.
+
+- [ ] Start Survival with an existing save. During the staged build, stop PIE before reveal. Confirm the original slot is unchanged. Repeat with Creative.
+- [ ] Start again, finish loading, save and Continue. Check mode, seed, pack, Field Notes, villager trust and harvested resources. For a pre-v10 pack, fiber should teach Cordage.
+- [ ] Try a bad test slot. Verify the HUD warning, disabled saves and unchanged file after quit. Failed manual QR_Load should leave the current village in place.
+- [ ] On a test menu, use a missing gameplay map. The overlay should close and the menu should accept another click. In a paused game, a failed return to menu should leave Resume and Esc usable.
+- [ ] Check successful travel separately in PIE and standalone. Only standalone uses MoviePlayer. Inspect the eight QRBoot stages and confirm input, damage and vitals return after reveal.
