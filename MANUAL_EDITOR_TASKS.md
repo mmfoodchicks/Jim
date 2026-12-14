@@ -170,6 +170,24 @@ so it will not clobber these.
 
 The December 13 importer checks the manifest, nature FBXs, textures and ground scans before editing. If the log reports LFS pointers, finish the Git LFS pull first. Loading the script defines its functions. Choose **one** run variant. The assets-only option leaves the open level alone. A failed asset step stops before dressing, though already imported assets can remain.
 
+**Retry after a mesh or clear-coat failure.** If the log already showed
+`[scan] Scanned ground materials built.`, stop PIE and reload the script
+after pulling the fix. Use the Python console.
+
+```python
+import runpy
+nature = runpy.run_path(r'D:\QuietRiftEnigma\Jim\QuietRiftEnigma\Tools\EditorScripts\qr_photoreal_nature.py')
+nature["resume_assets"]()
+```
+
+This checks for the ground assets, retries the four meshes and materials,
+and updates the biome profiles. It leaves level dressing and level saving
+off. Look for `[nature] Assets ready. Open level unchanged.` If required
+ground assets are missing, use `nature["run"](dress=False)` instead.
+Check Ferric Bloom, Glassbark, the sapling and the basalt boulder in the
+mesh editor after shaders finish. A Default Lit warning means the extra
+clear coat was unavailable. Keep the regular surface maps for inspection.
+
 The dev floor was one Earth forest photo stretched over an 8 km cube,
 and the plants were stylized ScifiJungle meshes. The nature pass
 replaces both with CC0 scans (credits: `ART_CREDITS.md`, "Nature pass").

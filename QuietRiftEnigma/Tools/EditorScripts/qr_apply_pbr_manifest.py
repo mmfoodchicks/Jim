@@ -60,8 +60,8 @@ MASTER_COAT_NAME = "M_QR_PBR_Coat"
 # _master(masked=True) and the FoliageCoat name are unused legacy.
 MASTER_FOLIAGE_NAME = "M_QR_PBR_Foliage"
 MASTER_FOLIAGE_COAT_NAME = "M_QR_PBR_FoliageCoat"
-MASTER_VERSION = "2"        # bump when the master graph changes
-MASTER_FOLIAGE_VERSION = "f1"   # M_QR_PBR_Foliage graph version (own counter)
+MASTER_VERSION = "3"        # bump when the master graph changes
+MASTER_FOLIAGE_VERSION = "f2"   # M_QR_PBR_Foliage graph version (own counter)
 # Engine wind function (same one qr_add_wind_sway.py uses).
 GRASS_WIND_FN = ("/Engine/Functions/Engine_MaterialFunctions01/WorldPositionOffset/"
                  "SimpleGrassWind.SimpleGrassWind")
@@ -108,7 +108,8 @@ def load_manifest():
     if not os.path.exists(p):
         unreal.log_error("[qr-pbr] manifest not found: " + p)
         return {}
-    raw = open(p, "rb").read()
+    with open(p, "rb") as src:
+        raw = src.read()
     if raw.startswith(b"version https://git-lfs"):
         unreal.log_error("[qr-pbr] {} is still a Git LFS pointer -- run "
                          "'git lfs pull' in the repo, then run() again.".format(p))
@@ -266,6 +267,48 @@ def _neutral(key):
 
 # ─── Master material ─────────────────────────────────────────────────
 
+def _texture_parameter(mat, name, sampler, texture, x, y):
+    if not texture:
+        raise RuntimeError("Missing PBR default texture for " + name)
+    node = MEL.create_material_expression(mat, unreal.MaterialExpressionTextureSampleParameter2D, x, y)
+    node.set_editor_property("parameter_name", name)
+    # Unreal validates the sampler against the currently assigned texture.
+    node.set_editor_property("texture", texture)
+    node.set_editor_property("sampler_type", sampler)
+    return node
+
+
+def _connect_coat(mat, outputs, amount, roughness):
+    """UE 5.7 Python hides the custom-data properties on the material root.
+    Use MakeMaterialAttributes and discover the actual editor pin names.
+    Keep the conventional outputs available if a build lacks the coat pins.
+    """
+    if not hasattr(MEL, "get_material_expression_input_names"):
+        return False
+    attrs = MEL.create_material_expression(mat, unreal.MaterialExpressionMakeMaterialAttributes, 0, 0)
+    if not attrs:
+        return False
+
+    def key(name):
+        return "".join(c for c in str(name).lower() if c.isalnum())
+
+    inputs = {key(pin): pin for pin in MEL.get_material_expression_input_names(attrs)}
+    wires = [(expr, channel, (name,)) for name, expr, channel, _ in outputs]
+    wires.extend([(amount, "", ("ClearCoat", "CustomData0")),
+                  (roughness, "", ("ClearCoatRoughness", "CustomData1"))])
+    for expr, channel, names in wires:
+        pin = next((inputs[key(n)] for n in names if key(n) in inputs), None)
+        if not pin or not MEL.connect_material_expressions(expr, channel, attrs, pin):
+            break
+    else:
+        mat.set_editor_property("use_material_attributes", True)
+        if MEL.connect_material_property(attrs, "", unreal.MaterialProperty.MP_MATERIAL_ATTRIBUTES):
+            return True
+        mat.set_editor_property("use_material_attributes", False)
+    MEL.delete_material_expression(mat, attrs)
+    return False
+
+
 def _master(defaults, coat=False, masked=False):
     if masked:
         name = MASTER_FOLIAGE_COAT_NAME if coat else MASTER_FOLIAGE_NAME
@@ -284,14 +327,6 @@ def _master(defaults, coat=False, masked=False):
         mat = _tools().create_asset(name, MASTER_DIR, unreal.Material,
                                     unreal.MaterialFactoryNew())
 
-    def tex_param(pname, sampler, default, x, y):
-        e = MEL.create_material_expression(mat, unreal.MaterialExpressionTextureSampleParameter2D, x, y)
-        e.set_editor_property("parameter_name", pname)
-        e.set_editor_property("sampler_type", sampler)
-        if default:
-            e.set_editor_property("texture", default)
-        return e
-
     def scalar(pname, value, x, y):
         e = MEL.create_material_expression(mat, unreal.MaterialExpressionScalarParameter, x, y)
         e.set_editor_property("parameter_name", pname)
@@ -301,33 +336,34 @@ def _master(defaults, coat=False, masked=False):
     mat.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_CLEAR_COAT if coat
                             else unreal.MaterialShadingModel.MSM_DEFAULT_LIT)
 
-    bc = tex_param("BaseColorTex", unreal.MaterialSamplerType.SAMPLERTYPE_COLOR, defaults.get("bc"), -900, -300)
+    outputs = []
+    bc = _texture_parameter(mat, "BaseColorTex", unreal.MaterialSamplerType.SAMPLERTYPE_COLOR, defaults.get("bc"), -900, -300)
     if masked:
         mat.set_editor_property("blend_mode", unreal.BlendMode.BLEND_MASKED)
         mat.set_editor_property("two_sided", True)
-        MEL.connect_material_property(bc, "A", unreal.MaterialProperty.MP_OPACITY_MASK)
+        outputs.append(("OpacityMask", bc, "A", unreal.MaterialProperty.MP_OPACITY_MASK))
     tint = MEL.create_material_expression(mat, unreal.MaterialExpressionVectorParameter, -900, -480)
     tint.set_editor_property("parameter_name", "Tint")
     tint.set_editor_property("default_value", unreal.LinearColor(1, 1, 1, 1))
     mul = MEL.create_material_expression(mat, unreal.MaterialExpressionMultiply, -500, -360)
     MEL.connect_material_expressions(bc, "RGB", mul, "A")
     MEL.connect_material_expressions(tint, "", mul, "B")
-    MEL.connect_material_property(mul, "", unreal.MaterialProperty.MP_BASE_COLOR)
+    outputs.append(("BaseColor", mul, "", unreal.MaterialProperty.MP_BASE_COLOR))
 
-    n = tex_param("NormalTex", unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL, defaults.get("n"), -900, 0)
-    MEL.connect_material_property(n, "RGB", unreal.MaterialProperty.MP_NORMAL)
+    n = _texture_parameter(mat, "NormalTex", unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL, defaults.get("n"), -900, 0)
+    outputs.append(("Normal", n, "", unreal.MaterialProperty.MP_NORMAL))
 
-    orm = tex_param("ORMTex", unreal.MaterialSamplerType.SAMPLERTYPE_MASKS, defaults.get("orm"), -900, 300)
-    MEL.connect_material_property(orm, "R", unreal.MaterialProperty.MP_AMBIENT_OCCLUSION)
+    orm = _texture_parameter(mat, "ORMTex", unreal.MaterialSamplerType.SAMPLERTYPE_MASKS, defaults.get("orm"), -900, 300)
+    outputs.append(("AmbientOcclusion", orm, "R", unreal.MaterialProperty.MP_AMBIENT_OCCLUSION))
     rs = scalar("RoughnessScale", 1.0, -900, 520)
     rmul = MEL.create_material_expression(mat, unreal.MaterialExpressionMultiply, -500, 380)
     MEL.connect_material_expressions(orm, "G", rmul, "A")
     MEL.connect_material_expressions(rs, "", rmul, "B")
-    MEL.connect_material_property(rmul, "", unreal.MaterialProperty.MP_ROUGHNESS)
-    MEL.connect_material_property(orm, "B", unreal.MaterialProperty.MP_METALLIC)
+    outputs.append(("Roughness", rmul, "", unreal.MaterialProperty.MP_ROUGHNESS))
+    outputs.append(("Metallic", orm, "B", unreal.MaterialProperty.MP_METALLIC))
 
     # Emissive = EmissiveTex x EmissiveStrength (cd/m2 at full white) + Emissive
-    et = tex_param("EmissiveTex", unreal.MaterialSamplerType.SAMPLERTYPE_COLOR, defaults.get("e"), -900, 700)
+    et = _texture_parameter(mat, "EmissiveTex", unreal.MaterialSamplerType.SAMPLERTYPE_COLOR, defaults.get("e"), -900, 700)
     es = scalar("EmissiveStrength", 0.0, -900, 900)
     emul = MEL.create_material_expression(mat, unreal.MaterialExpressionMultiply, -500, 760)
     MEL.connect_material_expressions(et, "RGB", emul, "A")
@@ -338,7 +374,7 @@ def _master(defaults, coat=False, masked=False):
     eadd = MEL.create_material_expression(mat, unreal.MaterialExpressionAdd, -300, 820)
     MEL.connect_material_expressions(emul, "", eadd, "A")
     MEL.connect_material_expressions(em, "", eadd, "B")
-    MEL.connect_material_property(eadd, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    outputs.append(("EmissiveColor", eadd, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR))
 
     if coat:
         # ClearCoat = ORM alpha x CoatScale, ClearCoatRoughness = CoatRoughness
@@ -346,13 +382,22 @@ def _master(defaults, coat=False, masked=False):
         cmul = MEL.create_material_expression(mat, unreal.MaterialExpressionMultiply, -500, 1150)
         MEL.connect_material_expressions(orm, "A", cmul, "A")
         MEL.connect_material_expressions(cs, "", cmul, "B")
-        MEL.connect_material_property(cmul, "", unreal.MaterialProperty.MP_CUSTOM_DATA0)
         cr = scalar("CoatRoughness", 0.05, -900, 1350)
-        MEL.connect_material_property(cr, "", unreal.MaterialProperty.MP_CUSTOM_DATA1)
+        coat = _connect_coat(mat, outputs, cmul, cr)
+        if not coat:
+            unreal.log_warning("[qr-pbr] Clear coat pins unavailable. Using Default Lit for " + path)
+            mat.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_DEFAULT_LIT)
+
+    if not coat:
+        mat.set_editor_property("use_material_attributes", False)
+        for label, expr, channel, prop in outputs:
+            if not MEL.connect_material_property(expr, channel, prop):
+                raise RuntimeError("Could not connect {} on {}".format(label, path))
 
     MEL.recompile_material(mat)
     EAL.set_metadata_tag(mat, "qr_pbr_ver", MASTER_VERSION)
-    EAL.save_loaded_asset(mat)
+    if EAL.save_loaded_asset(mat) is False:
+        raise RuntimeError("Could not save material " + path)
     unreal.log("[qr-pbr] master ready " + path)
     return mat
 
@@ -379,14 +424,6 @@ def _foliage_master(defaults):
 
     def node(cls, x, y):
         return MEL.create_material_expression(mat, cls, x, y)
-
-    def tex_param(pname, sampler, default, x, y):
-        e = node(unreal.MaterialExpressionTextureSampleParameter2D, x, y)
-        e.set_editor_property("parameter_name", pname)
-        e.set_editor_property("sampler_type", sampler)
-        if default:
-            e.set_editor_property("texture", default)
-        return e
 
     def scalar(pname, value, x, y):
         e = node(unreal.MaterialExpressionScalarParameter, x, y)
@@ -417,7 +454,7 @@ def _foliage_master(defaults):
         except Exception:
             pass
 
-    bc = tex_param("BaseColorTex", unreal.MaterialSamplerType.SAMPLERTYPE_COLOR,
+    bc = _texture_parameter(mat, "BaseColorTex", unreal.MaterialSamplerType.SAMPLERTYPE_COLOR,
                    defaults.get("bc"), -900, -300)
     MEL.connect_material_property(bc, "A", MP.MP_OPACITY_MASK)
     tint = vector("Tint", (1, 1, 1), -900, -480)
@@ -427,11 +464,11 @@ def _foliage_master(defaults):
     scol = binop(unreal.MaterialExpressionMultiply, col, "", sss, "", -300, -520)
     MEL.connect_material_property(scol, "", MP.MP_SUBSURFACE_COLOR)
 
-    n = tex_param("NormalTex", unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL,
+    n = _texture_parameter(mat, "NormalTex", unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL,
                   defaults.get("n"), -900, 0)
-    MEL.connect_material_property(n, "RGB", MP.MP_NORMAL)
+    MEL.connect_material_property(n, "", MP.MP_NORMAL)
 
-    orm = tex_param("ORMTex", unreal.MaterialSamplerType.SAMPLERTYPE_MASKS,
+    orm = _texture_parameter(mat, "ORMTex", unreal.MaterialSamplerType.SAMPLERTYPE_MASKS,
                     defaults.get("orm"), -900, 300)
     MEL.connect_material_property(orm, "R", MP.MP_AMBIENT_OCCLUSION)
     rs = scalar("RoughnessScale", 1.0, -900, 520)
@@ -440,7 +477,7 @@ def _foliage_master(defaults):
     MEL.connect_material_property(orm, "B", MP.MP_METALLIC)
 
     # Emissive (glow organs), same parameters as M_QR_PBR.
-    et = tex_param("EmissiveTex", unreal.MaterialSamplerType.SAMPLERTYPE_COLOR,
+    et = _texture_parameter(mat, "EmissiveTex", unreal.MaterialSamplerType.SAMPLERTYPE_COLOR,
                    defaults.get("e"), -900, 700)
     es = scalar("EmissiveStrength", 0.0, -900, 900)
     emul = binop(unreal.MaterialExpressionMultiply, et, "RGB", es, "", -500, 760)
@@ -476,17 +513,20 @@ def _foliage_master(defaults):
         sat = node(unreal.MaterialExpressionSaturate, -550, 1550)
         MEL.connect_material_expressions(frac, "", sat, "")
         wgt = binop(unreal.MaterialExpressionMultiply, sat, "", ww, "", -450, 1400)
-        MEL.connect_material_expressions(wi, "", call, "WindIntensity")
-        MEL.connect_material_expressions(wgt, "", call, "WindWeight")
-        MEL.connect_material_expressions(wsp, "", call, "WindSpeed")
-        if not MEL.connect_material_property(call, "", MP.MP_WORLD_POSITION_OFFSET):
-            unreal.log_warning("[qr-pbr] foliage wind: WPO connect failed")
+        # Some engine versions require an explicit offset on the fourth input.
+        zero = node(unreal.MaterialExpressionConstant3Vector, -900, 1750)
+        wind_ok = all(MEL.connect_material_expressions(expr, "", call, pin)
+                      for expr, pin in ((wi, "WindIntensity"), (wgt, "WindWeight"),
+                                        (wsp, "WindSpeed"), (zero, "AdditionalWPO")))
+        if not wind_ok or not MEL.connect_material_property(call, "", MP.MP_WORLD_POSITION_OFFSET):
+            unreal.log_warning("[qr-pbr] wind inputs unavailable, using static foliage")
     else:
         unreal.log_warning("[qr-pbr] SimpleGrassWind missing -- foliage master without wind")
 
     MEL.recompile_material(mat)
     EAL.set_metadata_tag(mat, "qr_pbr_ver", MASTER_FOLIAGE_VERSION)
-    EAL.save_loaded_asset(mat)
+    if EAL.save_loaded_asset(mat) is False:
+        raise RuntimeError("Could not save material " + path)
     unreal.log("[qr-pbr] master ready " + path)
     return mat
 
@@ -511,7 +551,8 @@ def _mic(slot_name, master, texs, slot=None):
         mic, "EmissiveStrength", float(slot.get("e_nits", 0.0)) if texs.get("e") else 0.0)
     if "coat" in slot:
         MEL.set_material_instance_scalar_parameter_value(mic, "CoatRoughness", float(slot["coat"]))
-    EAL.save_loaded_asset(mic)
+    if EAL.save_loaded_asset(mic) is False:
+        raise RuntimeError("Could not save material instance " + path)
     return mic
 
 
@@ -543,29 +584,31 @@ def _foliage_params(mic, rec, slot):
     # reads glossier instead.
     MEL.set_material_instance_scalar_parameter_value(
         mic, "RoughnessScale", 0.8 if "coat" in slot else 1.0)
-    EAL.save_loaded_asset(mic)
+    if EAL.save_loaded_asset(mic) is False:
+        raise RuntimeError("Could not save foliage settings for " + mic.get_name())
 
 
 # ─── Assignment ──────────────────────────────────────────────────────
 
 def _assign(mesh, mics_by_slot, mic_list):
     if isinstance(mesh, unreal.StaticMesh):
-        mats = list(mesh.static_materials)
+        mats = list(mesh.get_editor_property("static_materials"))
         for i, sm in enumerate(mats):
-            slot = str(sm.material_slot_name)
+            slot = str(sm.get_editor_property("material_slot_name"))
             mic = mics_by_slot.get(slot) or (mic_list[i] if i < len(mic_list) else mic_list[-1])
             sm.set_editor_property("material_interface", mic)   # keeps slot name, import name, UV data
             mats[i] = sm
         mesh.set_editor_property("static_materials", mats)
     elif isinstance(mesh, unreal.SkeletalMesh):
-        mats = list(mesh.materials)
+        mats = list(mesh.get_editor_property("materials"))
         for i, sm in enumerate(mats):
-            slot = str(sm.material_slot_name)
+            slot = str(sm.get_editor_property("material_slot_name"))
             mic = mics_by_slot.get(slot) or (mic_list[i] if i < len(mic_list) else mic_list[-1])
             sm.set_editor_property("material_interface", mic)
             mats[i] = sm
         mesh.set_editor_property("materials", mats)
-    EAL.save_loaded_asset(mesh)
+    if EAL.save_loaded_asset(mesh) is False:
+        raise RuntimeError("Could not save mesh " + mesh.get_name())
 
 
 def _enable_nanite(mesh):
@@ -636,6 +679,8 @@ def run(only=None, reimport=True):
             key = (False, True) if alpha else ("coat" in slot, False)
             if key not in masters:
                 defaults = {k: _neutral(k) for k in NEUTRAL}
+                if not all(defaults.values()):
+                    raise RuntimeError("Could not load neutral PBR textures. Existing masters left intact.")
                 masters[key] = (_foliage_master(defaults) if alpha
                                 else _master(defaults, coat=key[0], masked=key[1]))
             # A sapling and its mature tree can have identically named

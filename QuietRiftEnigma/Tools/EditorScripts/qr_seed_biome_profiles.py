@@ -486,13 +486,8 @@ def _populate(asset, spec, ground=None):
 def run():
     _ensure_dir(BIOME_DIR)
 
-    # Delete the legacy placeholders if they're hanging around.
-    for legacy in ("BP_AlienJungle", "BP_PolarTundra", "BP_DesertSand"):
-        legacy_path = "{}/{}".format(BIOME_DIR, legacy)
-        if unreal.EditorAssetLibrary.does_asset_exist(legacy_path):
-            unreal.EditorAssetLibrary.delete_asset(legacy_path)
-            print("[biome] deleted legacy " + legacy)
-
+    # Existing maps can still reference older profiles. Updating the
+    # canonical set must not delete assets or invalidate level references.
     ground = _load_ground()
     failed = []
     for name, spec in BIOMES.items():

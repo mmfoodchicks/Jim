@@ -2,6 +2,19 @@
 
 Use only `claude/unreal-cpp-blueprint-catchup-nGaRb`. Check the remote tip and local changes before editing. Keep work and notes on this branch.
 
+## 2026-12-13 | Codex | Gameplay confirmed and nature import retry
+
+Brodey confirmed villager dialogue and the B menu. The L_DevTest PIE log shows eight colonists and a successful reveal. Crafting an item, recruiting and save/restore still need separate checks.
+
+The assets-only import configured 170 scan textures and built 16 ground instances, then stopped on the first mesh (Ferric Bloom). UE 5.7 Python does not expose MP_CUSTOM_DATA0 or MP_CUSTOM_DATA1. The PBR builder now discovers clear coat inputs on MakeMaterialAttributes and uses the public material-attributes output. Missing or rejected coat pins fall back to Default Lit with a warning. Textures precede sampler selection, and profile seeding leaves legacy assets intact. Reload the script and use `nature["resume_assets"]()` per MANUAL_EDITOR_TASKS. It verifies the ground assets and skips the scan pass, which had already updated 65 meshes. Only the Python path has been tested with engine stand-ins. Check the actual shaders and all four meshes in UE before dressing the level.
+
+Other observations from the same log, separate from the traceback:
+
+- Paths used 20.01 s of a 24.7 s world build, timing out with 28 tasks left. Check local walkability before making the player wait for all distant tiles.
+- Twelve wildlife actors were removed after 30 s falling. Inspect herd offsets and capsule placement at the dev floor edges. The log does not establish the cause.
+- The host character was unavailable for both shutdown save attempts. Verify Pause → Save Game while possessed and Continue independently. Keep the existing slot protection.
+- ScifiJungle foliage/trunk shader failures and Nanite warnings for waterlilies and SM_Cave_Hexa4 predate the Python command. Check M_QR_Scan after its rebuild, as the normal sampler warnings occurred before the rebuild completion message. Fiber, stone and sparkstone used fallback definitions.
+
 ## 2026-12-13 | Player check after the villager UI fix
 
 Brodey reports that the game loads and the loading screen is visible after the fix in `56b6d23`. Still confirm that the overlay clears, movement returns, B opens hand crafting and F opens a nearby villager's dialogue. The survival table import and the optional terrain plugin have not been confirmed. Next, stop PIE and use `qr_photoreal_nature.py` with `dress=False` to test the scan and mesh imports before changing the level.

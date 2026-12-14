@@ -27,6 +27,7 @@ Open the dev map first, then in the UE Python console:
   exec(open(r'D:\\QuietRiftEnigma\\Jim\\QuietRiftEnigma\\Tools\\EditorScripts\\qr_photoreal_nature.py').read())
   run()                        # all four steps
   run(dress=False)             # assets only (steps 1-3), leave the level alone
+  resume_assets()              # retry steps 2-3 after a successful scan pass
   run(landforms='only')        # scanned landforms instead of the sphere domes
   run(streaming=True)          # also set up the moving dressing bubble
 
@@ -114,19 +115,50 @@ def _preflight(mesh_root):
     return count
 
 
-def run(dress=True, landforms=True, streaming=False):
+def _verify_ground():
+    """A mesh retry can reuse a completed ground pass, never a partial one."""
+    ground = _load("qr_ground_materials.py")
+    catalog = ground["catalog"]()
+    names = set(catalog.GROUND_FAMILIES)
+    names.update(set(catalog.GROUND_PROFILE_TWEAKS) & set(catalog.BIOME_GROUND))
+    required = {ground["MASTER_DIR"] + "/" + ground["MASTER_NAME"]}
+    for name in names:
+        required.add(ground["GROUND_DIR"] + "/" + ground["mi_name"](name))
+        required.update(ground["ground_params"](name)["textures"].values())
+    missing = sorted(path for path in required if not unreal.EditorAssetLibrary.does_asset_exist(path))
+    if missing:
+        raise RuntimeError("Missing {} ground asset(s), first: {}. Run run(dress=False) first."
+                           .format(len(missing), missing[0]))
+    print("[nature] Reusing {} ground instances. Skipping scan import.".format(len(names)))
+
+
+def _import_assets(reuse_ground):
     print("\n=== qr_photoreal_nature ===")
     root = unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_content_dir())
     expected = _preflight(os.path.join(root, "Meshes"))
     print("[nature] verified sources for {} mesh(es)".format(expected))
 
-    ground = _call("qr_import_scan_textures.py", paint_level=False)
-    if not ground or not all(ground.values()):
-        raise RuntimeError("Scanned ground incomplete. Level dressing skipped.")
+    if reuse_ground:
+        _verify_ground()
+    else:
+        ground = _call("qr_import_scan_textures.py", paint_level=False)
+        if not ground or not all(ground.values()):
+            raise RuntimeError("Scanned ground incomplete. Level dressing skipped.")
     imported = _call("qr_apply_pbr_manifest.py", only=["Flora", "nature_rocks"])
     if imported != expected:
         raise RuntimeError("Imported {} of {} nature meshes. Level dressing skipped.".format(imported, expected))
     _call("qr_seed_biome_profiles.py")
+
+
+def resume_assets():
+    """Retry the mesh and profile steps only. Never edits or saves the level."""
+    _import_assets(reuse_ground=True)
+    print("[nature] Assets ready. Open level unchanged.")
+    return True
+
+
+def run(dress=True, landforms=True, streaming=False):
+    _import_assets(reuse_ground=False)
     if not dress:
         print("[nature] Assets ready. Open level unchanged.")
         return True
