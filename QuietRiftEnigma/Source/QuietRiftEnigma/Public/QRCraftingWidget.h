@@ -6,6 +6,7 @@
 #include "QRCraftingWidget.generated.h"
 
 class UVerticalBox;
+class UEditableTextBox;
 class UScrollBox;
 class UProgressBar;
 class UTextBlock;
@@ -53,6 +54,7 @@ public:
 
 protected:
 	virtual TSharedRef<SWidget> RebuildWidget() override;
+	virtual FReply NativeOnPreviewKeyDown(const FGeometry& Geometry, const FKeyEvent& Key) override;
 	virtual void NativeTick(const FGeometry& InGeometry, float DeltaTime) override;
 
 private:
@@ -109,6 +111,9 @@ private:
 
 	void RebuildRecipeList();
 	void RefreshDynamic();
+
+	UPROPERTY()
+	TObjectPtr<UEditableTextBox> Search = nullptr;
 
 	FString SearchTerm;
 	UFUNCTION() void HandleSearch(const FText& Value);

@@ -1,4 +1,5 @@
 #include "QRMissionHUDWidget.h"
+#include "QRFieldUI.h"
 #include "QRMissionDirector.h"
 #include "Blueprint/WidgetTree.h"
 #include "Components/CanvasPanel.h"
@@ -16,20 +17,15 @@ TSharedRef<SWidget> UQRMissionHUDWidget::RebuildWidget()
 		WidgetTree->RootWidget = Canvas;
 
 		UBorder* Panel = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass());
-		Panel->SetBrushColor(FLinearColor(0.0f, 0.0f, 0.0f, 0.35f));
+		Panel->SetBrushColor(FLinearColor(.008f,.016f,.030f,.83f));
 		Panel->SetPadding(FMargin(10.0f, 8.0f));
-		UCanvasPanelSlot* PS = Canvas->AddChildToCanvas(Panel);
-		if (PS)
-		{
-			// Top-right, under the vitals area.
-			PS->SetAnchors(FAnchors(1.0f, 0.0f));
-			PS->SetAlignment(FVector2D(1.0f, 0.0f));
-			PS->SetPosition(FVector2D(-16.0f, 120.0f));
-			PS->SetAutoSize(true);
-		}
+		QRFieldUI::Dock(WidgetTree,Canvas,Panel,QRFieldGeometry::Objectives,HAlign_Right,VAlign_Top);
 
 		MissionList = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
-		Panel->SetContent(MissionList);
+		auto* Limit = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass());
+		Limit->SetMaxDesiredWidth(345);
+		Limit->SetContent(MissionList);
+		Panel->SetContent(Limit);
 	}
 	return Super::RebuildWidget();
 }
@@ -93,6 +89,7 @@ void UQRMissionHUDWidget::Refresh()
 	{
 		UTextBlock* T = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
 		T->SetText(FText::FromString(Text));
+		T->SetAutoWrapText(true);
 		T->SetColorAndOpacity(FSlateColor(Color));
 		FSlateFontInfo Font = T->GetFont();
 		Font.Size = Size;
@@ -101,7 +98,7 @@ void UQRMissionHUDWidget::Refresh()
 		if (S) S->SetPadding(FMargin(0, 1));
 	};
 
-	AddLine(TEXT("MISSIONS"), 11, FLinearColor(0.8f, 0.75f, 0.5f, 1.0f));
+	AddLine(TEXT("MISSIONS"), 11, QRFieldUI::Dawn);
 
 	for (const FQRActiveMission& M : Director->ActiveMissions)
 	{

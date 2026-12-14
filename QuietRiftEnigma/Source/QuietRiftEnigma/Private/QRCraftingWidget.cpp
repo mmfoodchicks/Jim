@@ -1,5 +1,8 @@
 #include "QRCraftingWidget.h"
 #include "QRFieldUI.h"
+#include "InputCoreTypes.h"
+#include "Components/Image.h"
+#include "Engine/Texture2D.h"
 #include "Components/EditableTextBox.h"
 #include "QRCraftingBench.h"
 #include "QRCraftingComponent.h"
@@ -50,6 +53,7 @@ void UQRRecipeQueueButton::HandleClicked()
 UQRCraftingWidget::UQRCraftingWidget(const FObjectInitializer& OI)
 	: Super(OI)
 {
+	bIsFocusable = true;
 }
 
 TSharedRef<SWidget> UQRCraftingWidget::RebuildWidget()
@@ -71,7 +75,7 @@ TSharedRef<SWidget> UQRCraftingWidget::RebuildWidget()
 		auto* Left = Split->AddChildToHorizontalBox(Recipes);
 		Left->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
 		Left->SetPadding(FMargin(0,0,18,0));
-		auto* Search = WidgetTree->ConstructWidget<UEditableTextBox>(UEditableTextBox::StaticClass());
+		Search = WidgetTree->ConstructWidget<UEditableTextBox>(UEditableTextBox::StaticClass());
 		Search->SetHintText(FText::FromString(TEXT("Find a recipe or ingredient")));
 		Search->OnTextChanged.AddDynamic(this,&UQRCraftingWidget::HandleSearch);
 		auto* Input = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass());
@@ -296,6 +300,22 @@ FString UQRCraftingWidget::BuildLearnHints(int32& OutUnknownCount) const
 	return Out;
 }
 
+FReply UQRCraftingWidget::NativeOnPreviewKeyDown(const FGeometry& Geometry, const FKeyEvent& Key)
+{
+	if (Key.GetKey()!=EKeys::Escape) return Super::NativeOnPreviewKeyDown(Geometry,Key);
+	if (!Key.IsRepeat())
+	{
+		if (Search && !Search->GetText().IsEmpty())
+		{
+			Search->SetText(FText::GetEmpty());
+			if (!SearchTerm.IsEmpty()) HandleSearch(FText::GetEmpty());
+			SetKeyboardFocus();
+		}
+		else HandleClose();
+	}
+	return FReply::Handled();
+}
+
 void UQRCraftingWidget::HandleSearch(const FText& Value)
 {
 	SearchTerm = Value.ToString().TrimStartAndEnd();
@@ -315,7 +335,7 @@ void UQRCraftingWidget::RebuildRecipeList()
 	if (AllIds.Num() == 0)
 	{
 		// Say why the list is empty instead of showing a blank panel.
-		AddInfoLine(TEXT("No recipes loaded. In the editor, run qr_import_datatables.py: run(overwrite=True)."),
+		AddInfoLine(TEXT("Recipes are unavailable. Check the crafting data in the editor log."),
 			FLinearColor(1.0f, 0.7f, 0.4f));
 		return;
 	}
@@ -398,7 +418,7 @@ void UQRCraftingWidget::RebuildRecipeList()
 	else if (KnownCount == 0 && !bCreative)
 	{
 		AddInfoLine(Unknown > 0
-			? TEXT("You don't know how to make anything here yet. Research unlocks recipes -- see below.")
+			? TEXT("You don't know how to make anything here yet. Check Field Notes for the next unlock.")
 			: TEXT("No recipes use this station."), FLinearColor(0.75f, 0.75f, 0.75f));
 	}
 	if (FooterText)
@@ -486,6 +506,22 @@ UButton* UQRCraftingWidget::MakeQueueRow(const FName& RecipeId, const FString& D
 	UVerticalBox* Block = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
 	UHorizontalBox* Row = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass());
 	Block->AddChildToVerticalBox(Row);
+	const FQRRecipeTableRow* Recipe = Crafting ? Crafting->GetRecipe(RecipeId) : nullptr;
+	const UQRItemDefinition* Out = Recipe && !Recipe->OutputItemId.IsNone()
+		? UQRItemDefinition::FindById(Recipe->OutputItemId) : nullptr;
+	if (Out)
+	{
+		if (auto* Tex = Out->InventoryIcon.LoadSynchronous())
+		{
+			auto* Frame = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass());
+			Frame->SetWidthOverride(36);
+			Frame->SetHeightOverride(36);
+			auto* Icon = WidgetTree->ConstructWidget<UImage>(UImage::StaticClass());
+			Icon->SetBrushFromTexture(Tex,false);
+			Frame->SetContent(Icon);
+			Row->AddChildToHorizontalBox(Frame)->SetVerticalAlignment(VAlign_Center);
+		}
+	}
 
 	UTextBlock* Name = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
 	QRFieldUI::Type(Name,14,QRFieldUI::Paper);

@@ -49,7 +49,7 @@ TSharedRef<SWidget> UQRSettingsWidget::RebuildWidget()
 		QRFieldUI::Shade(WidgetTree,Canvas);
 		UBorder* Panel = QRFieldUI::Sheet(WidgetTree,Canvas,640,500);
 		UVerticalBox* Column = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
-		Panel->SetContent(Column);
+		QRFieldUI::ScrollColumn(WidgetTree,Panel,Column);
 		Panel->SetPadding(FMargin(24.0f));
 
 		UTextBlock* Title = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
@@ -96,6 +96,7 @@ TSharedRef<SWidget> UQRSettingsWidget::RebuildWidget()
 			LeftRow->AddChildToHorizontalBox(LeftHandedCheck);
 
 			UTextBlock* LeftLabel = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
+			LeftLabel->SetAutoWrapText(true);
 			LeftLabel->SetText(FText::FromString(TEXT("  Left-Handed (mirror held weapon)")));
 			LeftLabel->SetColorAndOpacity(FSlateColor(FLinearColor::White));
 			UHorizontalBoxSlot* LblSlot = LeftRow->AddChildToHorizontalBox(LeftLabel);

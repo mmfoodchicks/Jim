@@ -33,7 +33,7 @@ TSharedRef<SWidget> UQRPauseMenuWidget::RebuildWidget()
 		QRFieldUI::Shade(WidgetTree,Canvas);
 		auto* Panel = QRFieldUI::Sheet(WidgetTree,Canvas,432,480,HAlign_Center,28);
 		auto* Column = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
-		Panel->SetContent(Column);
+		QRFieldUI::ScrollColumn(WidgetTree,Panel,Column);
 		QRFieldUI::Line(WidgetTree,Column,TEXT("QUIET RIFT    /    ENIGMA"),11,QRFieldUI::Ice,160,8);
 		QRFieldUI::Line(WidgetTree,Column,TEXT("Paused"),30,QRFieldUI::Paper,0,22);
 

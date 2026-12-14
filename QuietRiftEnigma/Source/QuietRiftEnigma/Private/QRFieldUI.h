@@ -1,6 +1,8 @@
 #pragma once
 
 #include "Blueprint/WidgetTree.h"
+#include "QRFieldGeometry.h"
+#include "Components/ScrollBox.h"
 #include "Components/Border.h"
 #include "Components/Button.h"
 #include "Components/ButtonSlot.h"
@@ -63,6 +65,28 @@ namespace QRFieldUI
 		S.NormalPadding = FMargin(X,Y);
 		S.PressedPadding = FMargin(X,Y+1,X,FMath::Max(0.f,Y-1));
 		B->SetStyle(S);
+	}
+
+	inline void Dock(UWidgetTree* Tree, UCanvasPanel* Canvas, UWidget* Content,
+		QRFieldGeometry::Region R, EHorizontalAlignment X, EVerticalAlignment Y)
+	{
+		auto* Fit = Tree->ConstructWidget<UScaleBox>(UScaleBox::StaticClass());
+		Fit->SetStretch(EStretch::ScaleToFit);
+		Fit->SetStretchDirection(EStretchDirection::DownOnly);
+		Fit->SetVisibility(ESlateVisibility::HitTestInvisible);
+		auto* Area = Canvas->AddChildToCanvas(Fit);
+		Area->SetAnchors(FAnchors(R.Left,R.Top,R.Right,R.Bottom));
+		Area->SetOffsets(FMargin(0));
+		auto* Child = CastChecked<UScaleBoxSlot>(Fit->AddChild(Content));
+		Child->SetHorizontalAlignment(X);
+		Child->SetVerticalAlignment(Y);
+	}
+
+	inline void ScrollColumn(UWidgetTree* Tree, UBorder* Panel, UVerticalBox* Column)
+	{
+		auto* Scroll = Tree->ConstructWidget<UScrollBox>(UScrollBox::StaticClass());
+		Panel->SetContent(Scroll);
+		Scroll->AddChild(Column);
 	}
 
 	inline void Shade(UWidgetTree* Tree, UCanvasPanel* Canvas)

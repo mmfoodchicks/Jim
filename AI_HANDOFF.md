@@ -2,6 +2,17 @@
 
 Use only `claude/unreal-cpp-blueprint-catchup-nGaRb`. Check the remote tip and local changes before editing. Keep work and notes on this branch.
 
+## 2026-12-14 | Codex | HUD fit and inventory handling
+
+After 4e327fb. Brodey wants UI fit and usability kept high priority throughout the overhaul. A fixed 738-unit hotbar could overlap the independently anchored vitals. QRFieldGeometry now gives those elements, the lower-right readout and objectives separate viewport regions. QRFieldUI fits each to its own region. The active item has a full caption including liquid amount and safety, and inactive canteens still show Safe / Unsafe / Empty. Main, pause and settings panels can scroll if a message grows. Crafting Escape clears a populated search, then closes. Recipe outputs and worn gear use existing icon references where available.
+
+Inventory now has separate weight and volume bars. The sprint warning reads IsSprintBlocked. Selecting an item lights legal top-left grid cells using the existing IsRectFree and the pending orientation. R updates the hints without moving anything, a failed drop keeps the selection, and missing items clear it. No inventory capacity, recipe unlock, stats, save format or input map changes. 12 C++ executables and 27 Python tests passed. Geometry coverage includes 224 combinations of width, height and DPI plus 756 popup cases. These are bounds checks, not rendered screenshots.
+
+Next checkpoint for Brodey and Claude on Windows. Back up Saved/SaveGames/QuickSave.sav before testing New Survival Game. Close UE, pull this branch with --ff-only and build Development Editor Win64. With PIE stopped run the one command below (same entry as the wildlife notes). Verify [QRsurface] and [QRmotion], then start a new Survival game. Old saves keep their generation version. Check the Main Menu, Escape, settings, B, I, large bags, rotation, gear swaps, active canteen, mission text and lower HUD together in a narrow docked PIE window and fullscreen. Check the [QRCheck] snapshots at 2 and 80 seconds. No engine build or PIE was possible here. Preserve local map and DefaultEngine.ini edits.
+
+    import runpy, unreal
+    runpy.run_path(unreal.Paths.project_dir() + "Tools/EditorScripts/qr_wildlife_setup.py")["run"]()
+
 ## 2026-12-14 | Codex | Forest floor, waterline and survivor camp
 
 After 7508d83. Scope is the fitted v4 map. QRHabitat now carries the macro-biome as an index in the same 40×40 replicated field. The original canopy weights and harvest slot RNG are preserved. Rebuild host and clients together. Both procedural terrain meshes get world-space RGBA masks for moss, silt, frost and basalt over hardpan. Slopes expose rock, creek margins get silt, the worn pod clearing blends back into the seeded biome. No Landscape, map, config, save schema or major crash site changes. More detailed local foliage uses the existing 9 near tiles with the same culling distances. Added bankside reeds, fungus clusters, short fallen trunks with root and branch pieces and gravel. The campsite, second damaged cradle, sparks, low mist cards, moving reeds and nearby wildlife calls are cosmetic only. Existing profile ambience takes priority over the forest loop.

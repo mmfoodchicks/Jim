@@ -1,4 +1,5 @@
 #include "QRVitalsHUDWidget.h"
+#include "QRFieldUI.h"
 #include "QRSurvivalComponent.h"
 #include "Blueprint/WidgetTree.h"
 #include "Components/CanvasPanel.h"
@@ -40,27 +41,19 @@ TSharedRef<SWidget> UQRVitalsHUDWidget::RebuildWidget()
 
 		// Dark translucent backing panel groups the vitals into one block.
 		UBorder* Panel = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass());
-		Panel->SetBrushColor(FLinearColor(0.03f, 0.04f, 0.06f, 0.72f));
+		Panel->SetBrushColor(FLinearColor(.008f,.016f,.030f,.83f));
 		Panel->SetPadding(FMargin(12.0f, 10.0f));
 
 		Root = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
 		Panel->SetContent(Root);
-		UCanvasPanelSlot* RootSlot = Canvas->AddChildToCanvas(Panel);
-		if (RootSlot)
-		{
-			// Anchor bottom-left. Position the box ~24px from the screen edges.
-			RootSlot->SetAnchors(FAnchors(0.0f, 1.0f));  // bottom-left
-			RootSlot->SetAlignment(FVector2D(0.0f, 1.0f));
-			RootSlot->SetPosition(FVector2D(24.0f, -24.0f));
-			RootSlot->SetAutoSize(true);
-		}
+		QRFieldUI::Dock(WidgetTree,Canvas,Panel,QRFieldGeometry::Vitals,HAlign_Left,VAlign_Bottom);
 
 		Bars.SetNum(VI_Count);
 		Labels.SetNum(VI_Count);
 		Rows.SetNum(VI_Count);
 
 		MakeRow(VI_Health,  FText::FromString(TEXT("HP")),  FLinearColor(0.85f, 0.20f, 0.20f, 1.0f));
-		MakeRow(VI_Stamina, FText::FromString(TEXT("STA")), FLinearColor(0.85f, 0.85f, 0.20f, 1.0f));
+		MakeRow(VI_Stamina, FText::FromString(TEXT("STA")), QRFieldUI::Ice);
 		MakeRow(VI_Hunger,  FText::FromString(TEXT("FOOD")),FLinearColor(0.85f, 0.55f, 0.20f, 1.0f));
 		MakeRow(VI_Thirst,  FText::FromString(TEXT("H2O")), FLinearColor(0.30f, 0.65f, 0.95f, 1.0f));
 		MakeRow(VI_Oxygen,  FText::FromString(TEXT("OX")),  FLinearColor(0.65f, 0.90f, 0.95f, 1.0f));
@@ -100,8 +93,8 @@ UHorizontalBox* UQRVitalsHUDWidget::MakeRow(int32 Index, const FText& LabelText,
 	Bar->SetPercent(1.0f);
 
 	USizeBox* BarBox = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass());
-	BarBox->SetWidthOverride(190.0f);
-	BarBox->SetHeightOverride(16.0f);
+	BarBox->SetWidthOverride(163.0f);
+	BarBox->SetHeightOverride(9.0f);
 	BarBox->SetContent(Bar);
 
 	UHorizontalBoxSlot* BarSlot = Row->AddChildToHorizontalBox(BarBox);

@@ -90,6 +90,12 @@ private:
 	UPROPERTY()
 	TObjectPtr<UProgressBar> LoadBar = nullptr;
 
+	UPROPERTY()
+	TObjectPtr<UProgressBar> VolumeBar = nullptr;
+
+	UPROPERTY()
+	TObjectPtr<UTextBlock> VolumeText = nullptr;
+
 	bool FitsSlot(int32 KindIndex) const;
 	void UpdateHint();
 

@@ -139,14 +139,22 @@ TSharedRef<SWidget> UQRInventoryGridWidget::RebuildWidget()
 		QRFieldUI::Type(Title,22,QRFieldUI::Paper,35);
 		Title->SetText(FText::FromString(TEXT("Inventory")));
 		Head->AddChildToHorizontalBox(Title)->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
-		WeightText = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
-		QRFieldUI::Type(WeightText,13,QRFieldUI::Soft);
-		Head->AddChildToHorizontalBox(WeightText)->SetVerticalAlignment(VAlign_Center);
-		auto* Gauge = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass());
-		Gauge->SetHeightOverride(5);
-		LoadBar = WidgetTree->ConstructWidget<UProgressBar>(UProgressBar::StaticClass());
-		Gauge->SetContent(LoadBar);
-		Column->AddChildToVerticalBox(Gauge)->SetPadding(FMargin(0,8,0,3));
+		auto Meter = [&](TObjectPtr<UTextBlock>& Text, TObjectPtr<UProgressBar>& Bar)
+		{
+			auto* Stack = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
+			Text = QRFieldUI::Line(WidgetTree,Stack,TEXT(""),12,QRFieldUI::Soft,0,5);
+			auto* Gauge = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass());
+			Gauge->SetWidthOverride(258);
+			Gauge->SetHeightOverride(5);
+			Bar = WidgetTree->ConstructWidget<UProgressBar>(UProgressBar::StaticClass());
+			Gauge->SetContent(Bar);
+			Stack->AddChildToVerticalBox(Gauge);
+			auto* MeterSlot = Head->AddChildToHorizontalBox(Stack);
+			MeterSlot->SetPadding(FMargin(22,0,0,0));
+			MeterSlot->SetVerticalAlignment(VAlign_Center);
+		};
+		Meter(WeightText,LoadBar);
+		Meter(VolumeText,VolumeBar);
 
 		// Main row: paper-doll on the left, the three container grids stacked
 		// on the right (Tarkov GEAR-tab layout).
@@ -274,6 +282,11 @@ void UQRInventoryGridWidget::Rebuild()
 {
 	if (!Inventory) return;
 	HoveredItem = nullptr;
+	if (GrabbedItem && !Inventory->Items.Contains(GrabbedItem))
+	{
+		GrabbedItem = nullptr;
+		bGrabbedRotation = false;
+	}
 	UpdateHint();
 	RebuildPaperDoll();
 	RebuildKind(BodyGrid,     EQRContainerKind::Body);
@@ -396,6 +409,19 @@ void UQRInventoryGridWidget::AddPaperDollSlot(const TCHAR* Label, int32 KindInde
 		bMatch ? QRFieldUI::Dawn : QRFieldUI::Soft,15,4);
 	Tag->SetJustification(ETextJustify::Center);
 	const FString Full = Item && Item->Definition ? QRGridDisplayName(Item->Definition) : FString();
+	if (Item && Item->Definition)
+	{
+		if (auto* Texture = Item->Definition->InventoryIcon.LoadSynchronous())
+		{
+			auto* Frame = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass());
+			Frame->SetWidthOverride(28);
+			Frame->SetHeightOverride(28);
+			auto* Icon = WidgetTree->ConstructWidget<UImage>(UImage::StaticClass());
+			Icon->SetBrushFromTexture(Texture,false);
+			Frame->SetContent(Icon);
+			Box->AddChildToVerticalBox(Frame)->SetHorizontalAlignment(HAlign_Center);
+		}
+	}
 	FString Short = Full.IsEmpty() ? (bMatch ? TEXT("Place") : TEXT("Empty")) : Full;
 	if (Short.Len() > 8) Short = Short.Left(7) + TEXT("…");
 	auto* Value = QRFieldUI::Line(WidgetTree,Box,Short,10,Item ? QRFieldUI::Paper : QRFieldUI::Soft);
@@ -532,6 +558,12 @@ void UQRInventoryGridWidget::AddCellGrid(UCanvasPanel* Panel, EQRContainerKind K
 	int32 W = 0, H = 0;
 	if (!Inventory || !Inventory->GetGridSize(Kind, W, H)) return;
 
+	int32 SpanX=1, SpanY=1;
+	if (GrabbedItem)
+	{
+		Inventory->GetItemFootprint(GrabbedItem,SpanX,SpanY);
+		if (GrabbedItem->bRotated!=bGrabbedRotation) Swap(SpanX,SpanY);
+	}
 	for (int32 Y = 0; Y < H; ++Y)
 	{
 		for (int32 X = 0; X < W; ++X)
@@ -542,10 +574,9 @@ void UQRInventoryGridWidget::AddCellGrid(UCanvasPanel* Panel, EQRContainerKind K
 			CellBtn->X = X;
 			CellBtn->Y = Y;
 
-			// Tarkov palette: near-black cell with a faint warm border read
-			// (the 1px gap between cells against the panel acts as the
-			// grid line).
-			QRFieldUI::Style(CellBtn,QRFieldUI::Well,0,0);
+			// Every lit cell is a legal top-left for the entire rotated item.
+			const bool bFits = GrabbedItem && Inventory->IsRectFree(Kind,X,Y,SpanX,SpanY,GrabbedItem);
+			QRFieldUI::Style(CellBtn,bFits ? FLinearColor(.025f,.137f,.138f) : QRFieldUI::Well,0,0);
 
 			UCanvasPanelSlot* S = Panel->AddChildToCanvas(CellBtn);
 			if (S)
@@ -614,17 +645,18 @@ void UQRInventoryGridWidget::RefreshHeader()
 	const float Cur = Inventory->GetCurrentWeightKg();
 	const float Max = Inventory->MaxCarryWeightKg;
 	const float Liters = Inventory->GetCurrentVolumeLiters();
-	const bool bOver = Cur>Max || Liters>Inventory->MaxVolumeLiters;
-	WeightText->SetText(FText::FromString(FString::Printf(
-		TEXT("%s%.1f / %.1f kg     •     %.1f / %.1f L"), bOver ? TEXT("Over capacity     ") : TEXT(""),
-		Cur,Max,Liters,Inventory->MaxVolumeLiters)));
-	WeightText->SetColorAndOpacity(FSlateColor(bOver ? QRFieldUI::Dawn : QRFieldUI::Soft));
-	if (LoadBar)
+	auto Meter = [](UTextBlock* Text, UProgressBar* Bar, const TCHAR* Title, const TCHAR* Unit,
+		float Used, float Capacity, bool bWarn)
 	{
-		LoadBar->SetFillColorAndOpacity(bOver ? QRFieldUI::Dawn : QRFieldUI::Ice);
-		LoadBar->SetPercent(FMath::Clamp(FMath::Max(Cur/FMath::Max(.01f,Max),
-			Liters/FMath::Max(.01f,Inventory->MaxVolumeLiters)),0.f,1.f));
-	}
+		if (!Text || !Bar) return;
+		Text->SetText(FText::FromString(FString::Printf(TEXT("%s     %.1f / %.1f %s"),Title,Used,Capacity,Unit)));
+		Text->SetColorAndOpacity(FSlateColor(bWarn ? QRFieldUI::Dawn : QRFieldUI::Paper));
+		Bar->SetFillColorAndOpacity(bWarn ? QRFieldUI::Dawn : QRFieldUI::Ice);
+		Bar->SetPercent(FMath::Clamp(Used/FMath::Max(.01f,Capacity),0.f,1.f));
+	};
+	const bool bHeavy = Inventory->IsSprintBlocked();
+	Meter(WeightText,LoadBar,bHeavy ? TEXT("No sprint") : TEXT("Weight"),TEXT("kg"),Cur,Max,bHeavy || Cur>Max);
+	Meter(VolumeText,VolumeBar,TEXT("Volume"),TEXT("L"),Liters,Inventory->MaxVolumeLiters,Liters>=Inventory->MaxVolumeLiters);
 }
 
 void UQRInventoryGridWidget::UpdateHint()
@@ -638,7 +670,7 @@ void UQRInventoryGridWidget::UpdateHint()
 			*QRGridDisplayName(Focus->Definition).Left(50), Focus->Quantity,
 			Focus->Quantity*Focus->Definition->MassKg,
 			GrabbedItem ? (bGrabbedRotation ? TEXT("Rotated   /   R to turn   /   Esc to cancel") :
-				TEXT("Click grid or slot   /   R to turn   /   Esc to cancel")) : TEXT("Right-click for actions"));
+				TEXT("Choose a lit cell or slot   /   R to turn   /   Esc to cancel")) : TEXT("Right-click for actions"));
 	}
 	StatusText->SetText(FText::FromString(Hint));
 }
@@ -682,6 +714,8 @@ void UQRInventoryGridWidget::HandleCellClicked(int32 PackedKey)
 	else
 	{
 		QRUISound::PlayDeny(this);
+		if (StatusText) StatusText->SetText(FText::FromString(TEXT("No room there. Choose a lit cell or press R to rotate.")));
+		return;
 	}
 	GrabbedItem = nullptr;
 	bGrabbedRotation = false;
@@ -695,9 +729,7 @@ FReply UQRInventoryGridWidget::NativeOnKeyDown(const FGeometry& InGeometry, cons
 	{
 		bGrabbedRotation = !bGrabbedRotation;
 		QRUISound::PlayClick(this);
-		UpdateHint();
-		// Re-render to update visual hint (no actual server change yet —
-		// rotation is applied when the player commits the move).
+		Rebuild(); // refresh legal destinations without committing the rotation
 		return FReply::Handled();
 	}
 	if (Key == EKeys::Escape)

@@ -46,7 +46,7 @@ TSharedRef<SWidget> UQRMainMenuWidget::RebuildWidget()
 
 		auto* Panel = QRFieldUI::Sheet(WidgetTree,Canvas,436,530,HAlign_Left,30);
 		auto* Column = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
-		Panel->SetContent(Column);
+		QRFieldUI::ScrollColumn(WidgetTree,Panel,Column);
 		const bool bHasSave = UGameplayStatics::DoesSaveGameExist(AutosaveSlotName, 0);
 		QRFieldUI::Line(WidgetTree,Column,TEXT("MERIDIAN   /   JOVIAN ORBIT"),10,QRFieldUI::Ice,170,14);
 		QRFieldUI::Line(WidgetTree,Column,TEXT("QUIET RIFT"),38,QRFieldUI::Paper,75);

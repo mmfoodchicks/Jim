@@ -46,6 +46,12 @@ private:
 	TArray<TObjectPtr<UBorder>> SlotBorders;
 
 	UPROPERTY()
+	TObjectPtr<UTextBlock> ActiveName = nullptr;
+
+	UPROPERTY()
+	TObjectPtr<UBorder> ActiveCaption = nullptr;
+
+	UPROPERTY()
 	TArray<TObjectPtr<UTextBlock>> SlotLabels;
 
 	UPROPERTY()

@@ -1,4 +1,5 @@
 #include "QRHotbarHUDWidget.h"
+#include "QRFieldUI.h"
 #include "QRHotbarComponent.h"
 #include "QRItemInstance.h"
 #include "QRItemDefinition.h"
@@ -29,6 +30,25 @@ TSharedRef<SWidget> UQRHotbarHUDWidget::RebuildWidget()
 
 		UHorizontalBox* Row = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass(), TEXT("HotbarRow"));
 
+		auto* Stack = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
+		auto* Caption = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass());
+		Caption->SetBrushColor(QRFieldUI::Ink);
+		Caption->SetPadding(FMargin(12,4));
+		ActiveName = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
+		QRFieldUI::Type(ActiveName,12,QRFieldUI::Paper);
+		ActiveName->SetJustification(ETextJustify::Center);
+		ActiveName->SetAutoWrapText(true);
+		auto* Limit = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass());
+		Limit->SetMaxDesiredWidth(570);
+		Limit->SetContent(ActiveName);
+		Caption->SetContent(Limit);
+		Caption->SetVisibility(ESlateVisibility::Collapsed);
+		ActiveCaption = Caption;
+		auto* CaptionSlot = Stack->AddChildToVerticalBox(Caption);
+		CaptionSlot->SetHorizontalAlignment(HAlign_Center);
+		CaptionSlot->SetPadding(FMargin(0,0,0,6));
+		Stack->AddChildToVerticalBox(Row);
+
 		SlotBorders.Reset();
 		SlotLabels.Reset();
 		SlotIcons.Reset();
@@ -45,6 +65,7 @@ TSharedRef<SWidget> UQRHotbarHUDWidget::RebuildWidget()
 				*FString::Printf(TEXT("SlotBorder_%d"), i));
 			Border->SetBrushColor(FLinearColor(0.04f, 0.05f, 0.07f, 0.82f));
 			Border->SetPadding(FMargin(3.0f));
+			Border->SetClipping(EWidgetClipping::ClipToBounds);
 			Border->SetHorizontalAlignment(HAlign_Fill);
 			Border->SetVerticalAlignment(VAlign_Fill);
 
@@ -57,6 +78,7 @@ TSharedRef<SWidget> UQRHotbarHUDWidget::RebuildWidget()
 			Icon->SetVisibility(ESlateVisibility::Collapsed);
 			if (UOverlaySlot* IconSlot = Cell->AddChildToOverlay(Icon))
 			{
+				IconSlot->SetPadding(FMargin(10,1,10,19));
 				IconSlot->SetHorizontalAlignment(HAlign_Fill);
 				IconSlot->SetVerticalAlignment(VAlign_Fill);
 			}
@@ -87,11 +109,7 @@ TSharedRef<SWidget> UQRHotbarHUDWidget::RebuildWidget()
 			SlotIcons.Add(Icon);
 		}
 
-		UCanvasPanelSlot* RowSlot = Root->AddChildToCanvas(Row);
-		RowSlot->SetAnchors(FAnchors(0.5f, 1.0f, 0.5f, 1.0f));
-		RowSlot->SetAlignment(FVector2D(0.5f, 1.0f));
-		RowSlot->SetAutoSize(true);
-		RowSlot->SetPosition(FVector2D(0.0f, -40.0f));
+		QRFieldUI::Dock(WidgetTree,Root,Stack,QRFieldGeometry::Belt,HAlign_Center,VAlign_Bottom);
 	}
 
 	return Super::RebuildWidget();
@@ -137,6 +155,7 @@ void UQRHotbarHUDWidget::HandleActiveSlotChanged(int32 /*NewActiveSlot*/)
 
 void UQRHotbarHUDWidget::RefreshAll()
 {
+	if (ActiveCaption) ActiveCaption->SetVisibility(ESlateVisibility::Collapsed);
 	for (int32 i = 0; i < SlotBorders.Num(); ++i) RefreshSlot(i);
 }
 
@@ -165,34 +184,32 @@ void UQRHotbarHUDWidget::RefreshSlot(int32 SlotIndex)
 		}
 	}
 
-	// Label: slot number alone when empty or icon-backed; the item name
-	// is shown only as a fallback for icon-less items.
-	// A canteen shows its water instead of a count (F10-11).
-	FString DisplayText = FString::Printf(TEXT("%d"), SlotIndex + 1);
+	// A stable slot number, a compact tile and a separate, full active label.
+	const bool bActive = Hotbar && Hotbar->ActiveSlotIndex == SlotIndex;
+	FString Caption;
+	FString Compact = FString::FromInt(SlotIndex+1);
 	if (Def)
 	{
+		const FString Name = Def->DisplayName.IsEmpty() ? Def->ItemId.ToString() : Def->DisplayName.ToString();
 		const FString Liquid = Item->GetLiquidLabel();
-		if (IconTex)
+		const FString Count = Item->Quantity>1 ? FString::Printf(TEXT("×%d"),Item->Quantity) : FString();
+		Caption = Name;
+		if (!Liquid.IsEmpty()) Caption += TEXT("    •    ")+Liquid;
+		else if (!Count.IsEmpty()) Caption += TEXT("    ")+Count;
+		if (!IconTex) Compact += TEXT("\n") + (Name.Len()>7 ? Name.Left(6)+TEXT("…") : Name);
+		FString Amount = Count;
+		if (!Liquid.IsEmpty())
 		{
-			if (!Liquid.IsEmpty())
-				DisplayText = FString::Printf(TEXT("%d   %s"), SlotIndex + 1, *Liquid);
-			else if (Item->Quantity > 1)
-				DisplayText = FString::Printf(TEXT("%d   x%d"), SlotIndex + 1, Item->Quantity);
+			Amount = Item->LiquidML<=0 ? TEXT("Empty") : Item->bLiquidSafe ? TEXT("Safe") : TEXT("Unsafe");
 		}
-		else
-		{
-			const FString Name = Def->DisplayName.IsEmpty()
-				? Def->ItemId.ToString()
-				: Def->DisplayName.ToString();
-			DisplayText = Liquid.IsEmpty()
-				? FString::Printf(TEXT("%d\n%s\nx%d"), SlotIndex + 1, *Name, Item->Quantity)
-				: FString::Printf(TEXT("%d\n%s\n%s"), SlotIndex + 1, *Name, *Liquid);
-		}
+		if (!Amount.IsEmpty()) Compact += (IconTex ? TEXT("  ") : TEXT("\n")) + Amount;
 	}
-	SlotLabels[SlotIndex]->SetText(FText::FromString(DisplayText));
-
-	const bool bActive = Hotbar && Hotbar->ActiveSlotIndex == SlotIndex;
-	SlotBorders[SlotIndex]->SetBrushColor(bActive
-		? FLinearColor(0.95f, 0.72f, 0.15f, 0.95f)
-		: FLinearColor(0.04f, 0.05f, 0.07f, 0.82f));
+	if (bActive && ActiveName && ActiveCaption)
+	{
+		ActiveName->SetText(FText::FromString(Caption));
+		ActiveCaption->SetVisibility(Caption.IsEmpty() ? ESlateVisibility::Collapsed : ESlateVisibility::HitTestInvisible);
+	}
+	QRFieldUI::Type(SlotLabels[SlotIndex],10,bActive ? QRFieldUI::Ink : QRFieldUI::Paper);
+	SlotLabels[SlotIndex]->SetText(FText::FromString(Compact));
+	SlotBorders[SlotIndex]->SetBrushColor(bActive ? QRFieldUI::Dawn : FLinearColor(.009f,.023f,.045f,.84f));
 }

@@ -12,6 +12,14 @@ namespace QRFieldGeometry
 	static_assert(PackX >= 0 && RigX+Wide <= DollWidth);
 	static_assert(PackX+Wide < (DollWidth-Slot)/2 && RigX > (DollWidth+Slot)/2);
 
+	// Normalised bounds keep independently spawned HUD widgets disjoint.
+	struct Region { float Left, Top, Right, Bottom; };
+	constexpr Region Vitals{.018f,.69f,.233f,.967f};
+	constexpr Region Belt{.245f,.73f,.755f,.967f};
+	constexpr Region Readout{.767f,.69f,.982f,.967f};
+	constexpr Region Objectives{.708f,.055f,.982f,.385f};
+	static_assert(Vitals.Right < Belt.Left && Belt.Right < Readout.Left && Objectives.Bottom < Readout.Top);
+
 	struct Axis { double Position, Size; };
 	inline Axis Popup(double View, double Pointer, double Wanted)
 	{

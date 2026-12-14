@@ -1,4 +1,5 @@
 #include "QRAmmoHUDWidget.h"
+#include "QRFieldUI.h"
 #include "QRWeaponComponent.h"
 #include "QRHotbarComponent.h"
 #include "QRInventoryComponent.h"
@@ -32,7 +33,7 @@ TSharedRef<SWidget> UQRAmmoHUDWidget::RebuildWidget()
 
 		// Dark translucent panel, anchored bottom-right.
 		Panel = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass(), TEXT("AmmoPanel"));
-		Panel->SetBrushColor(FLinearColor(0.03f, 0.04f, 0.06f, 0.78f));
+		Panel->SetBrushColor(FLinearColor(.008f,.016f,.030f,.83f));
 		Panel->SetPadding(FMargin(14.0f, 10.0f));
 		Panel->SetHorizontalAlignment(HAlign_Fill);
 		Panel->SetVerticalAlignment(VAlign_Fill);
@@ -103,13 +104,7 @@ TSharedRef<SWidget> UQRAmmoHUDWidget::RebuildWidget()
 
 		Panel->SetContent(Stack);
 
-		if (UCanvasPanelSlot* PanelSlot = Canvas->AddChildToCanvas(Panel))
-		{
-			PanelSlot->SetAnchors(FAnchors(1.0f, 1.0f, 1.0f, 1.0f));
-			PanelSlot->SetAlignment(FVector2D(1.0f, 1.0f));
-			PanelSlot->SetAutoSize(true);
-			PanelSlot->SetPosition(FVector2D(-32.0f, -32.0f));
-		}
+		QRFieldUI::Dock(WidgetTree,Canvas,Panel,QRFieldGeometry::Readout,HAlign_Right,VAlign_Bottom);
 
 		// Hidden until a weapon is equipped.
 		Panel->SetVisibility(ESlateVisibility::Collapsed);
