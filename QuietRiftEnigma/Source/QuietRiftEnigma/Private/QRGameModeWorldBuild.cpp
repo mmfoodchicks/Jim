@@ -958,6 +958,17 @@ bool AQRGameMode::StepWBFlora(double DeadlineSeconds)
 		// the pawn to its saved spot).
 		const AQRCharacter* P = GetHostCharacter();
 		WBPlaySpot = P ? P->GetActorLocation() : GetStartAnchor();
+		if (AQRCrashClearing* Site = CrashClearing.Get())
+		{
+			while (!Site->StepForest(WBPlaySpot,true))
+			{
+				if (!bWBFlush && QRWB::Now() >= DeadlineSeconds)
+				{
+					ReportWorldBuildProgress(0.f, LOCTEXT("DetailWoodland","Filling the forest floor..."));
+					return false;
+				}
+			}
+		}
 
 		WBResourceStreamer.Reset();
 		for (TActorIterator<AQRResourceStreamer> It(W); It; ++It)

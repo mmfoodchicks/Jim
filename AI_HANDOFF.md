@@ -2,6 +2,14 @@
 
 Use only `claude/unreal-cpp-blueprint-catchup-nGaRb`. Check the remote tip and local changes before editing. Keep work and notes on this branch.
 
+## 2026-12-14 | Codex | Streamed woodland and harvestable groves
+
+After 7e6e14e, extended the forest in v4 using the existing terrain actor. The crash clearing retains its detailed inner canopy. A 128 m grid streams beyond it. A coarse field sampled from the seeded worldgen biomes softens the change from woodland into scrub and open ground. The player's machine draws at most 49 canopy and 9 understory tile batches. One step generates one batch. The staged load fills only the inner 3×3 for each layer. Distant work follows the local player after reveal, independent of server resource streaming. [QRCheck] reports terrain completion, creek count and loaded forest work at 2 and 80 seconds.
+
+The canopy, ferns and grass are decorative, without collision or interaction. A separate fraction of lattice positions are reserved for real harvestable Glassbarks in QRResourceStreamer. Neither the canopy nor the understory owns their depletion. Their slots start at 200000, use signed world cells converted to stable positive IDs, and use the normal save and regrowth paths. No change to the old slots. The server resource ring still follows the first player, so distant co-op players may see fewer harvestables. Optional existing editor scatter remains independent.
+
+Standalone woodland checks cover 128 seeds, stable tree spacing, four resource tile sizes, negative coordinates, boundary ownership, the 58-batch limit and landmark/creek exclusions. In PIE head through the meadow toward the creek and out past 400 m. Check tree silhouettes, slope contact, shadow cost, frame pacing on tile transitions and save/return after harvesting. Inspect [QRCheck] after 80 s. Healthy stationary runs should reach terrain=100%, creeks=1 and forestBatches=58/58. No Python setup changes or Unreal build here.
+
 ## 2026-12-14 | Codex | Rolling terrain and Meltwater Creek
 
 Started at fc14d98. Brodey approved continuing the environment pass while away. The previous canopy stopped at 218 m and the old test plate outside the pod terrain was flat. New worldgen **v4** on the fitted L_DevTest plate adds 64 procedural 1 km terrain sectors with a 20 m grid. This is a runtime dev pass. The full Landscape / World Partition import remains separate. No map, binary, project settings or UE Python changes. The original floor stays under the new hills as a fallback. The land tapers below it at the outer edge, the pod perimeter and around worldgen landmarks. Check for a second nav layer beneath raised areas. Both boot paths finish collision before world population. The staged path obeys the Landmarks budget per sector. The synchronous path and joining clients build them in one pass. Measure those hitches and Recast build time in Unreal.

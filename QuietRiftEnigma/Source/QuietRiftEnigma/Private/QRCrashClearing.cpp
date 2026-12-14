@@ -1,6 +1,11 @@
 #include "QRCrashClearing.h"
 #include "QRClearingLayout.h"
 #include "QRWildlands.h"
+#include "QRWoodland.h"
+#include "CollisionQueryParams.h"
+#include "Engine/StaticMeshActor.h"
+#include "Kismet/GameplayStatics.h"
+#include "GameFramework/Pawn.h"
 #include "QRGameMode.h"
 #include "QRBootLog.h"
 #include "ProceduralMeshComponent.h"
@@ -41,7 +46,9 @@ AQRCrashClearing::AQRCrashClearing()
 {
 	bReplicates = true;
 	bAlwaysRelevant = true;
-	PrimaryActorTick.bCanEverTick = false;
+	PrimaryActorTick.bCanEverTick = true;
+	PrimaryActorTick.bStartWithTickEnabled = false;
+	PrimaryActorTick.TickInterval = .08f;
 	Ground = CreateDefaultSubobject<UProceduralMeshComponent>(TEXT("ImpactTerrain"));
 	SetRootComponent(Ground);
 	Ground->SetCollisionProfileName(TEXT("BlockAll"));
@@ -62,6 +69,7 @@ void AQRCrashClearing::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out
 void AQRCrashClearing::BeginPlay()
 {
 	Super::BeginPlay();
+	SetActorTickEnabled(HasWildlands() && GetNetMode() != NM_DedicatedServer);
 	BuildGround();
 	const AQRGameMode* GM = GetWorld()->GetAuthGameMode<AQRGameMode>();
 	if (!GM || !GM->IsWorldBuildActive())
@@ -320,4 +328,166 @@ void AQRCrashClearing::BuildForest(bool bUnderstory)
 	}
 	UE_LOG(LogTemp, Log, TEXT("[QRClearing] %s: %d instances"),
 		bUnderstory ? TEXT("understory") : TEXT("canopy and saplings"), Total);
+}
+
+void AQRCrashClearing::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+	const AQRGameMode* GM = GetWorld()->GetAuthGameMode<AQRGameMode>();
+	if (GM && GM->IsWorldBuildActive()) return;
+	if (const APawn* Viewer = UGameplayStatics::GetPlayerPawn(this,0))
+		StepForest(Viewer->GetActorLocation(),false);
+}
+
+void AQRCrashClearing::RefreshForest(const FIntPoint& Center)
+{
+	using namespace QRWoodland;
+	ForestCenter = Center;
+	ForestQueue.Reset();
+	// Layer 0 carries the canopy three tiles out. Layer 1 carries dense
+	// ground cover one tile out. Even a teleport never retains old batches.
+	for (auto It = ForestTiles.CreateIterator(); It; ++It)
+	{
+		const FIntVector K = It->Key;
+		const int32 Limit = K.Z == 0 ? Radius : 1;
+		if (FMath::Abs(K.X-Center.X) <= Limit && FMath::Abs(K.Y-Center.Y) <= Limit) continue;
+		for (auto& Weak : It->Value)
+			if (auto* H = Weak.Get()) H->DestroyComponent();
+		It.RemoveCurrent();
+	}
+	// Nearest ring first, with stable ties and no stale pending work.
+	EachTile(Center.X,Center.Y,[&](int32 I,int32 J,int32 Layer)
+	{
+		const FIntVector Key(I,J,Layer);
+		if (!ForestTiles.Contains(Key)) ForestQueue.Add(Key);
+	});
+}
+
+bool AQRCrashClearing::StepForest(const FVector& Viewer, bool bPrime)
+{
+	if (!HasWildlands() || GetNetMode() == NM_DedicatedServer) return true;
+	constexpr double Edge = QRWoodland::Tile * 100.0;
+	const FIntPoint Center(FMath::FloorToInt32(Viewer.X/Edge),FMath::FloorToInt32(Viewer.Y/Edge));
+	if (Center != ForestCenter) RefreshForest(Center);
+	if (ForestQueue.IsEmpty()) return true;
+	const FIntVector Key = ForestQueue[0];
+	if (bPrime && (FMath::Abs(Key.X-Center.X)>1 || FMath::Abs(Key.Y-Center.Y)>1)) return true;
+	ForestQueue.RemoveAt(0);
+	BuildForestTile(Key);
+	return ForestQueue.IsEmpty();
+}
+
+int32 AQRCrashClearing::ForestInstanceCount() const
+{
+	int32 Total = 0;
+	for (const auto& Pair : ForestTiles)
+		for (const auto& Weak : Pair.Value)
+			if (const auto* H = Weak.Get()) Total += H->GetInstanceCount();
+	return Total;
+}
+
+void AQRCrashClearing::BuildForestTile(const FIntVector& TileKey)
+{
+	using namespace QRWoodland;
+	const bool bLow = TileKey.Z != 0;
+	FForestBatch& Live = ForestTiles.Add(TileKey);
+	if (ForestMeshes.IsEmpty())
+	{
+		for (const TCHAR* Path : {
+			TEXT("/Game/ScifiJungle/Models/Nature/Foliage/Jungle/SM_Jungle_Pine1.SM_Jungle_Pine1"),
+			TEXT("/Game/ScifiJungle/Models/Nature/Foliage/Jungle/SM_Jungle_Pine2.SM_Jungle_Pine2"),
+			TEXT("/Game/Meshes/Flora/SM_FLR_GLASSBARK.SM_FLR_GLASSBARK"),
+			TEXT("/Game/Meshes/Flora/SM_FLR_GLASSBARK_SAPLING.SM_FLR_GLASSBARK_SAPLING"),
+			TEXT("/Game/MWLandscapeAutoMaterial/Meshes/Plants/SM_MWAM_GrassA.SM_MWAM_GrassA"),
+			TEXT("/Game/ScifiJungle/Models/Nature/Foliage/Jungle/SM_Jungle_FernBush1.SM_Jungle_FernBush1"),
+			TEXT("/Game/ScifiJungle/Models/Nature/Foliage/Jungle/SM_Jungle_FernBush2.SM_Jungle_FernBush2"),
+			TEXT("/Game/Meshes/Rocks/SM_NAT_BOULDER_BASALT.SM_NAT_BOULDER_BASALT")})
+		{
+			ForestMeshes.Add(QRClearing::Asset<UStaticMesh>(Path));
+		}
+		if (!ForestMeshes[2]) ForestMeshes[2] = QRClearing::Asset<UStaticMesh>(
+			TEXT("/Game/Meshes/Flora/Trees/SM_TRE_GLASSBARK.SM_TRE_GLASSBARK"));
+		if (!ForestMeshes[0]) ForestMeshes[0] = ForestMeshes[2];
+		if (!ForestMeshes[1]) ForestMeshes[1] = ForestMeshes[0];
+		if (!ForestMeshes[2]) ForestMeshes[2] = ForestMeshes[0];
+	}
+
+	TArray<FTransform> Groups[8];
+	const FVector Pod = GetActorLocation()*.01;
+	const FCollisionObjectQueryParams StaticGround(ECC_WorldStatic);
+	const FCollisionQueryParams Params(SCENE_QUERY_STAT(QRForestGround),false);
+	auto Add = [&](int32 Kind, double X, double Y, double HeightCm, double Yaw)
+	{
+		UStaticMesh* Mesh = ForestMeshes[Kind];
+		if (!Mesh || FMath::Abs(X)>=QRWildlands::HalfMap || FMath::Abs(Y)>=QRWildlands::HalfMap) return;
+		const FVector Top(X*100,Y*100,15000);
+		FHitResult Hit;
+		if (!GetWorld()->LineTraceSingleByObjectType(Hit,Top,Top-FVector(0,0,30000),StaticGround,Params)
+			|| Hit.ImpactNormal.Z < (Kind < 4 ? .78 : .68) || !Hit.GetComponent() ||
+			Hit.GetComponent()->GetCollisionResponseToChannel(ECC_Pawn) != ECR_Block) return;
+		if (Hit.GetActor() == this)
+		{
+			if (!IsTerrain(Hit.GetComponent())) return;
+		}
+		else if (!Cast<AStaticMeshActor>(Hit.GetActor())) return;
+		const double Sink = HeightCm * (Kind == 7 ? .28 : Kind < 4 ? .052 : .11);
+		Groups[Kind].Add(QRClearing::Fit(Mesh,Hit.ImpactPoint-GetActorLocation(),
+			FRotator(0,Yaw,0),HeightCm,true,Sink));
+	};
+
+	const int32 N = bLow ? Width*2 : Width;
+	for (int32 J=TileKey.Y*N; J<(TileKey.Y+1)*N; ++J)
+	for (int32 I=TileKey.X*N; I<(TileKey.X+1)*N; ++I)
+	{
+		if (!bLow)
+		{
+			const FCell P = Cell(LayoutSeed,I,J);
+			if (P.Harvest || !Grow(LayoutSeed,I,J,P,Pod.X,Pod.Y,
+				GroveDensity(P.X,P.Y),PadDistance(P.X,P.Y))) continue;
+			const double H = Noise(LayoutSeed ^ 0xd142u,P.X/65,P.Y/65);
+			const double Pick = Random(LayoutSeed ^ 0x983u,I,J);
+			const int32 Kind = Pick < .28 ? 0 : Pick < .56 ? 1 : Pick < .88 ? 2 : 3;
+			const double Size = Random(LayoutSeed ^ 0xcfa9u,I,J);
+			Add(Kind,P.X,P.Y,Kind == 3 ? 220 + 250*Size : 780 + 610*H + 650*Size,
+				Random(LayoutSeed ^ 0x447au,I,J)*360);
+			continue;
+		}
+
+		const double X = (I+Random(LayoutSeed ^ 0x7f24u,I,J))*4;
+		const double Y = (J+Random(LayoutSeed ^ 0x12afu,I,J))*4;
+		const double DX = X-Pod.X, DY = Y-Pod.Y, R = std::hypot(DX,DY);
+		if (R<101 || PadDistance(X,Y)<4 || QRWildlands::Bank(LayoutSeed,DX,DY)<1.5) continue;
+		const double Patch = Noise(LayoutSeed ^ 0x8915u,X/18,Y/18);
+		const double Lush = Density(GroveDensity(X,Y),R);
+		const double Roll = Random(LayoutSeed ^ 0x4282u,I,J);
+		const double Size = Random(LayoutSeed ^ 0x57d1u,I,J);
+		const double Yaw = Random(LayoutSeed ^ 0xabc6u,I,J)*360;
+		if (Roll < .034 && !QRWildlands::CreekPath(DX,DY))
+		{
+			Add(7,X,Y,25+Size*140,Yaw);
+		}
+		else if (Roll < Patch*Lush*1.6)
+		{
+			const bool bFern = Size > .65 && !QRWildlands::CreekPath(DX,DY);
+			Add(bFern ? (Size>.83 ? 5 : 6) : 4,X,Y,bFern ? 60+90*Patch : 18+41*Patch,Yaw);
+			if (Patch>.53)
+				Add(4,X+.74,Y-.58,17+28*Size,Yaw+72);
+		}
+	}
+
+	for (int32 K=0; K<8; ++K)
+	{
+		if (Groups[K].IsEmpty()) continue;
+		auto* H = NewObject<UHierarchicalInstancedStaticMeshComponent>(this);
+		H->SetupAttachment(Ground);
+		H->SetStaticMesh(ForestMeshes[K]);
+		H->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		H->SetGenerateOverlapEvents(false);
+		H->SetCanEverAffectNavigation(false);
+		H->SetCastShadow(!bLow);
+		H->SetCullDistances(bLow ? 6500 : 28000,bLow ? 9800 : 36000);
+		H->RegisterComponent();
+		H->AddInstances(Groups[K],false,false,false);
+		Live.Add(H);
+	}
 }

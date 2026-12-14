@@ -7,6 +7,8 @@
 class UProceduralMeshComponent;
 class UQRWorldGenSubsystem;
 class UPrimitiveComponent;
+class UStaticMesh;
+class UHierarchicalInstancedStaticMeshComponent;
 
 // Procedural dev terrain. Clients receive the seed, a coarse biome field
 // and landmark reservations. Geometry is built locally and never saved.
@@ -18,6 +20,7 @@ class QUIETRIFTENIGMA_API AQRCrashClearing : public AActor
 public:
 	AQRCrashClearing();
 	virtual void BeginPlay() override;
+	virtual void Tick(float DeltaSeconds) override;
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out) const override;
 
 	UPROPERTY(Replicated)
@@ -39,6 +42,12 @@ public:
 	double PadDistance(double X, double Y) const;
 	double GroveDensity(double X, double Y) const;
 
+	// One batch per step. Boot fills the nearest cells, then Tick follows
+	// the local camera independently on each machine.
+	bool StepForest(const FVector& Viewer, bool bPrime);
+	int32 ForestTileCount() const { return ForestTiles.Num(); }
+	int32 ForestInstanceCount() const;
+
 private:
 	UPROPERTY()
 	TObjectPtr<UProceduralMeshComponent> Ground;
@@ -48,6 +57,16 @@ private:
 
 	UPROPERTY(Replicated)
 	TArray<uint8> GroveMap;
+
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UStaticMesh>> ForestMeshes;
+
+	using FForestBatch = TArray<TWeakObjectPtr<UHierarchicalInstancedStaticMeshComponent>>;
+	TMap<FIntVector, FForestBatch> ForestTiles;
+	TArray<FIntVector> ForestQueue;
+	FIntPoint ForestCenter = FIntPoint(1000000,1000000);
+	void RefreshForest(const FIntPoint& Center);
+	void BuildForestTile(const FIntVector& Tile);
 
 	int32 SectorCursor = 0;
 	TArray<float> Heights;

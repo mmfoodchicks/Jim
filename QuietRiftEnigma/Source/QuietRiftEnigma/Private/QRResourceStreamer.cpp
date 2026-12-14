@@ -2,6 +2,7 @@
 #include "QRCrashClearing.h"
 #include "QRClearingLayout.h"
 #include "QRWildlands.h"
+#include "QRWoodland.h"
 #include "QRHarvestableBase.h"
 #include "QRMineralNode.h"
 #include "QRMinorPOIActor.h"
@@ -575,6 +576,33 @@ void AQRResourceStreamer::BuildTileSlots(const FIntPoint& Tile, TArray<FQRResour
 			Out.Add(S);
 		}
 	}
+	// Same world lattice as the visual canopy. These sparse Glassbarks
+	// belong exclusively to the resource streamer, including when felled.
+	const AQRCrashClearing* Site = GM ? GM->GetCrashClearing() : nullptr;
+	if (Site && Site->HasWildlands())
+	{
+		const FVector Pod = Site->GetActorLocation() * .01;
+		constexpr double CellCm = QRWoodland::Pitch * 100.0;
+		const int32 FirstX = FMath::FloorToInt32(Origin.X / CellCm);
+		const int32 FirstY = FMath::FloorToInt32(Origin.Y / CellCm);
+		const int32 LastX = FMath::FloorToInt32((Origin.X + T) / CellCm);
+		const int32 LastY = FMath::FloorToInt32((Origin.Y + T) / CellCm);
+		for (int32 J=FirstY; J<=LastY; ++J)
+		for (int32 I=FirstX; I<=LastX; ++I)
+		{
+			const auto P = QRWoodland::Cell(Site->LayoutSeed,I,J);
+			if (!P.Harvest || TileAt(FVector(P.X*100,P.Y*100,0)) != Tile) continue;
+			if (!QRWoodland::Grow(Site->LayoutSeed,I,J,P,Pod.X,Pod.Y,
+				Site->GroveDensity(P.X,P.Y),Site->PadDistance(P.X,P.Y))) continue;
+			FQRResourceSlot S;
+			S.XY = FVector2D(P.X*100,P.Y*100);
+			S.Slot = P.Slot;
+			S.FloraClass = AQRFlora_GlasbarkTree::StaticClass();
+			S.Yaw = float(QRClearing::Random(Site->LayoutSeed ^ 0x447au,I,J)*360);
+			Out.Add(S);
+		}
+	}
+
 }
 
 bool AQRResourceStreamer::TraceGround(const FVector2D& XY, FVector& OutLoc, float MaxSlope) const

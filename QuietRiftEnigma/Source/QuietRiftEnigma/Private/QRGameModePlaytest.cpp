@@ -3,6 +3,8 @@
 #if !UE_BUILD_SHIPPING
 #include "QRCharacter.h"
 #include "QRCrashSiteActor.h"
+#include "QRCrashClearing.h"
+#include "QRWaterSource.h"
 #include "QRInventoryComponent.h"
 #include "QRNPCColonist.h"
 #include "QRRaidPartyAI.h"
@@ -73,6 +75,17 @@ namespace QRDevReport
 		UE_LOG(LogTemp, Log, TEXT("[QRCheck] seed=%d v%d %.1f km clearing=%d navAtHost=%d major=%d minor=%d grounded=%d gated=%d key(world/mesh+floor/host)=%d/%d/%d"),
 			WG->WorldSeed, WG->WorldGenVersion, WG->WorldMapSizeKm, GM->HasCrashClearing() ? 1 : 0,
 			bNav ? 1 : 0, Major, Minor, Grounded, Gated, WorldKeys, VisibleOnFloor, Carried);
+
+		if (const AQRCrashClearing* Site = GM->GetCrashClearing())
+		{
+			if (Site->HasWildlands())
+			{
+				int32 Creeks = 0;
+				for (TActorIterator<AQRWaterSource_Runoff> It(W); It; ++It) ++Creeks;
+				UE_LOG(LogTemp, Log, TEXT("[QRCheck] terrain=%.0f%% creeks=%d forestBatches=%d/58 streamedInstances=%d"),
+					Site->SectorProgress()*100.0, Creeks, Site->ForestTileCount(), Site->ForestInstanceCount());
+			}
+		}
 
 		int32 Nearby = 0, Awake = 0, Grazers = 0, Companions = 0;
 		double DogMeters = -1;
