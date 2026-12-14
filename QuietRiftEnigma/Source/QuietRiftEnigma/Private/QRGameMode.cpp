@@ -39,6 +39,7 @@
 #include "QRRaidPartyAI.h"
 #include "QRHotbarComponent.h"
 #include "QRWildlifeBase.h"
+#include "Components/PrimitiveComponent.h"
 #include "QRWorldItem.h"
 #include "QRWildlifeActor.h"
 #include "QRCrashSiteActor.h"
@@ -1989,7 +1990,12 @@ void AQRGameMode::SpawnStarterFaunaBurst()
 	TArray<UClass*> Derived;
 	GetDerivedClasses(AQRWildlifeBase::StaticClass(), Derived, true);
 
+	// Reuse the two starter grazers. The 60 m start-site check covers
+	// this area, outside the 40 m village and the grazer's 20 m flee radius.
+	const APlayerController* Host = W->GetFirstPlayerController();
+	const FRotator Heading(0.0, Host ? Host->GetControlRotation().Yaw : 0.0, 0.0);
 	FRandomStream Rng(0xFA0A);
+	int32 CloseGrazers = 0;
 	int32 Spawned = 0;
 	for (int32 s = 0; s < UE_ARRAY_COUNT(StarterSpecies); ++s)
 	{
@@ -2005,17 +2011,35 @@ void AQRGameMode::SpawnStarterFaunaBurst()
 		if (!Cls) continue;
 		const AQRWildlifeBase* CDO = Cls->GetDefaultObject<AQRWildlifeBase>();
 		const float HoistCm = FMath::Max(CDO ? CDO->BodyHeightMeters : 1.0f, 0.5f) * 100.0f;
+		const bool bGrazers = CDO && CDO->SpeciesId == TEXT("ANM_RidgebackGrazer");
 		const int32 HerdId = 9000 + s;
 		for (int32 i = 0; i < CountPer[s]; ++i)
 		{
 			const float Ang  = Rng.FRandRange(0.0f, 2.0f * PI);
 			const float Dist = Rng.FRandRange(15000.0f, 50000.0f);   // 150–500 m
 			FVector Loc = Center + FVector(FMath::Cos(Ang) * Dist, FMath::Sin(Ang) * Dist, 0.0f);
-			// Skip a spot with no ground under it (off the edge of a small
-			// level): the animal would fall forever and never sleep.
 			FHitResult Hit;
-			if (!QRTraceStaticGround(W, Loc, Hit) || Hit.ImpactNormal.Z < 0.6f) continue;
-			Loc.Z = Hit.ImpactPoint.Z;
+			bool bClose = false;
+			if (bGrazers)
+			{
+				// Try both sides of the initial view before the normal distant
+				// fallback. Do not move the predator or add animals on load.
+				for (const double Side : {1.0, -1.0})
+				{
+					const FVector Offset(5100.0 + 400.0 * i, Side * (700.0 + 450.0 * i), 0.0);
+					const FVector Candidate = Center + Heading.RotateVector(Offset);
+					if (!QRTraceStaticGround(W, Candidate, Hit) || Hit.ImpactNormal.Z < 0.7 ||
+						!Hit.GetComponent() || Hit.GetComponent()->GetCollisionResponseToChannel(ECC_Pawn) != ECR_Block)
+						continue;
+					if (W->LineTraceTestByChannel(Center, Hit.ImpactPoint + FVector(0, 0, 100),
+						ECC_Visibility, FCollisionQueryParams(SCENE_QUERY_STAT(QRGrazerView), false,
+							Host ? Host->GetPawn() : nullptr))) continue;
+					bClose = true;
+					break;
+				}
+			}
+			if (!bClose && (!QRTraceStaticGround(W, Loc, Hit) || Hit.ImpactNormal.Z < 0.6f)) continue;
+			Loc = Hit.ImpactPoint;
 			FActorSpawnParameters SP;
 			SP.SpawnCollisionHandlingOverride =
 				ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
@@ -2023,11 +2047,13 @@ void AQRGameMode::SpawnStarterFaunaBurst()
 				Cls, Loc + FVector(0, 0, HoistCm), FRotator(0, Rng.FRandRange(0.0f, 360.0f), 0), SP))
 			{
 				A->HerdGroupId = (CountPer[s] > 1) ? HerdId : 0;
+				if (bClose) ++CloseGrazers;
 				++Spawned;
 			}
 		}
 	}
-	UE_LOG(LogTemp, Log, TEXT("[QRGameMode] starter fauna burst: %d animals near spawn"), Spawned);
+	UE_LOG(LogTemp, Log, TEXT("[QRGameMode] starter fauna burst: %d animals near spawn, %d close grazers"),
+		Spawned, CloseGrazers);
 }
 
 // ── Colony: anchor, alerts, food loop, leader, infrastructure ───────────

@@ -120,8 +120,10 @@ void AQRWildlifeAIController::UpdateDormancy(float Now)
 		}
 		else if (Now - FallingSinceSec > 30.0f && WildlifePawn->GetLifeSpan() <= 0.0f)
 		{
-			UE_LOG(LogTemp, Warning, TEXT("[Wildlife] %s fell for 30 s with no ground -- removed"),
-				*WildlifePawn->GetName());
+			UE_LOG(LogTemp, Warning, TEXT("[Wildlife] %s fell for 30 s with no ground -- removed "
+				"(herd=%d home=%s current=%s velocityZ=%.1f)"),
+				*WildlifePawn->GetName(), WildlifePawn->HerdGroupId, *HomeLocation.ToString(),
+				*WildlifePawn->GetActorLocation().ToString(), Move->Velocity.Z);
 			WildlifePawn->SetLifeSpan(0.1f);
 			return;
 		}

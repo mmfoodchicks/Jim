@@ -1,4 +1,5 @@
 #include "QRNPCBrainComponent.h"
+#include "QRNPCColonist.h"
 #include "QRNPCMovement.h"
 #include "QRCivilianReactionComponent.h"
 #include "QRRaidPartyAI.h"
@@ -388,6 +389,12 @@ bool UQRNPCBrainComponent::ThinkOrders()
 
 bool UQRNPCBrainComponent::IsWorkHour() const
 {
+	// A stranger has no colony job. Sending the whole starter village
+	// to its default posts (home) parked everyone a minute after dawn.
+	// Read live recruitment so joining or loading a save takes effect.
+	const AQRNPCColonist* Colonist = Cast<AQRNPCColonist>(GetOwner());
+	if (Colonist && !Colonist->bRecruited) return false;
+
 	if (UWorld* W = GetWorld())
 	{
 		if (AQRGameMode* GM = W->GetAuthGameMode<AQRGameMode>())

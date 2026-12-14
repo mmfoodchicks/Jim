@@ -7,6 +7,9 @@
 #include "QRMinorPOIActor.h"
 #include "QRWildlifeActor.h"
 #include "QRWildlifeBase.h"
+#include "QRFaunaPlacement.h"
+#include "Components/CapsuleComponent.h"
+#include "GameFramework/CharacterMovementComponent.h"
 #include "QRNPCActor.h"
 #include "QRFactionCamp.h"
 #include "QRCampSimComponent.h"
@@ -1030,12 +1033,60 @@ bool AQRWorldGenSpawner::StepFaunaPlan(double DeadlineSeconds)
 		// HerdGroupId, so AlertHerd() and every species' herd reaction
 		// were dead code. Solitary spawns stay 0 (no herd).
 		const int32 HerdId = (GroupSize > 1) ? FaunaAttempts : 0;
+		const AQRWildlifeBase* Animal = Cast<AQRWildlifeBase>(Cls->GetDefaultObject());
+		const UCharacterMovementComponent* Move = Animal ? Animal->GetCharacterMovement() : nullptr;
+		FQRFaunaCapsule Body{};
+		if (Animal)
+		{
+			Body = FQRFaunaCapsule::FromBody(Animal->BodyLengthMeters, Animal->BodyHeightMeters);
+			if (const UCapsuleComponent* Initial = Animal->GetCapsuleComponent())
+			{
+				Body.IncludeInitial(Initial->GetScaledCapsuleRadius(), Initial->GetScaledCapsuleHalfHeight());
+			}
+		}
+
+		const int32 FirstMember = PendingFauna.Num();
+		// A separate stream keeps retries out of the seed's species and yaw draws.
+		FRandomStream SpacingRng(Rng.GetCurrentSeed() ^ 0x49BD13);
 		for (int32 g = 0; g < GroupSize && FaunaPlanned < TotalDesired; ++g)
 		{
 			const float Ox  = Rng.FRandRange(-200.0f, 200.0f);
 			const float Oy  = Rng.FRandRange(-200.0f, 200.0f);
 			const float Yaw = Rng.FRandRange(0.0f, 360.0f);
-			Plan(Cls, Hit + FVector(Ox, Oy, 0.0f), Yaw, HerdId);
+			FVector XY = Hit + FVector(Ox, Oy, 0.0f);
+			if (Animal)
+			{
+				// A tight herd can start with two capsules inside one another.
+				// Widen only the conflicting offsets, before tracing the final XY.
+				auto Crowded = [&]()
+				{
+					for (int32 i = FirstMember; i < PendingFauna.Num(); ++i)
+					{
+						if (Body.Overlaps(FVector::DistSquared2D(XY, PendingFauna[i].Location))) return true;
+					}
+					return false;
+				};
+				for (int32 Retry = 0; Retry < 8 && Crowded(); ++Retry)
+				{
+					const float Spread = 200.0f + (Retry + 1) * Body.Radius;
+					XY.X = Hit.X + SpacingRng.FRandRange(-Spread, Spread);
+					XY.Y = Hit.Y + SpacingRng.FRandRange(-Spread, Spread);
+				}
+				if (Crowded()) continue;
+			}
+
+			// The anchor can be on a different hill or just inside a floor edge.
+			FHitResult Surface;
+			if (!TraceSurface(XY, Surface)) { ++FaunaNoGround; continue; }
+			FVector Loc = Surface.ImpactPoint;
+			if (Animal)
+			{
+				const UPrimitiveComponent* Ground = Surface.GetComponent();
+				if (!Ground || Ground->GetCollisionResponseToChannel(ECC_Pawn) != ECR_Block ||
+					!Move || Surface.ImpactNormal.Z <= 0.0 || !Move->IsWalkable(Surface)) continue;
+				Loc.Z += Body.LiftCm(Surface.ImpactNormal.Z);
+			}
+			Plan(Cls, Loc, Yaw, HerdId);
 			++FaunaPlanned;
 		}
 	}
@@ -1376,20 +1427,23 @@ AActor* AQRWorldGenSpawner::SpawnAtDeferred(UClass* Cls, const FVector& Loc, con
 
 bool AQRWorldGenSpawner::TraceGround(const FVector& XY, FVector& OutHit) const
 {
+	FHitResult Hit;
+	if (!TraceSurface(XY, Hit)) return false;
+	OutHit = Hit.ImpactPoint;
+	return true;
+}
+
+
+bool AQRWorldGenSpawner::TraceSurface(const FVector& XY, FHitResult& Hit) const
+{
 	UWorld* W = GetWorld();
 	if (!W) return false;
 	const FVector Start(XY.X, XY.Y, 50000.0f);
 	const FVector End  (XY.X, XY.Y, -50000.0f);
-	FHitResult Hit;
 	FCollisionQueryParams Params(SCENE_QUERY_STAT(QRSpawnerTrace), /*bComplex*/ false);
 	Params.AddIgnoredActor(this);
 	// Object-type query, not the WorldStatic trace CHANNEL: pawns block
 	// that channel, so a later animal could be placed on an earlier
 	// one's capsule.
-	if (W->LineTraceSingleByObjectType(Hit, Start, End, FCollisionObjectQueryParams(ECC_WorldStatic), Params))
-	{
-		OutHit = Hit.ImpactPoint;
-		return true;
-	}
-	return false;
+	return W->LineTraceSingleByObjectType(Hit, Start, End, FCollisionObjectQueryParams(ECC_WorldStatic), Params);
 }

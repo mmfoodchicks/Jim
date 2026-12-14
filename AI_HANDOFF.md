@@ -2,6 +2,16 @@
 
 Use only `claude/unreal-cpp-blueprint-catchup-nGaRb`. Check the remote tip and local changes before editing. Keep work and notes on this branch.
 
+## 2026-12-13 | Codex | Village schedule and grazer placement
+
+Brodey's PIE screenshots show textured ground, scattered plants and a villager in L_DevTest. The player could move, but the people stopped and no animals were obvious. Two Ridgebacks hit the 30-second falling guard. A screenshot cannot identify the exact mesh, confirm a streamer ran or establish why each animal fell.
+
+The starter strangers have no jobs. At 5% of the default day (60 seconds), the brain still sent them to their job posts, usually home, until 45% (540 seconds). The work check now reads live recruitment. Sleep, reactions and player orders retain priority. Tested the actual work/night methods over all 1,200 seconds with stand-ins for a stranger, a recruit and a generic NPC.
+
+Worldgen previously traced only a herd anchor and placed pawn centers at floor height. Now each final XY needs ground. Wildlife characters additionally need a walkable surface blocking pawns, with clearance for both spawn and BeginPlay capsule sizes. Crowded members retry with a separate seeded stream. A persistent fall now logs herd, home, position and vertical speed. Two existing starter Ridgebacks try the opening view at ~51–56 m instead of 150–500 m on fresh starts. No extra loot, predators, or starter burst on Continue.
+
+Both standalone C++ tests passed under UBSan and 20 Python tests passed. No Unreal build here. In a fresh Survival game check the “close grazers” count, watch the log past 30 seconds, watch strangers past 90 seconds, then verify Wait, Follow, recruitment and sleep. A direct PIE run can resume a slot. Brodey also wants a forested crash clearing with actual terrain, next on this branch.
+
 ## 2026-12-13 | Codex | Nature retry succeeded, preview next
 
 Brodey's second editor log includes the original failed run. The **later** resume after `a1b0cba` reused 16 ground instances, imported Ferric Bloom, Glassbark, Glassbark sapling and the basalt boulder (4/4 meshes, 6 material slots), and saved all 14 profiles. No further Python error or new QR master compile failure appears after resume. The open level was unchanged. Do not repeat the import just to see the plants.

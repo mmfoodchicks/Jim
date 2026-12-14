@@ -321,6 +321,7 @@ private:
 	// reads (a remnant's Kind) are set in time.
 	AActor* SpawnAtDeferred(UClass* Cls, const FVector& Loc, const FRotator& Rot,
 		TFunctionRef<void(AActor*)> ConfigureBeforeBeginPlay);
+	bool    TraceSurface(const FVector& XY, FHitResult& Hit) const;
 	bool    TraceGround(const FVector& XY, FVector& OutHit) const;
 	int32   ResolveFaunaSpawnCount(const class UQRWorldGenSubsystem* Sub) const;
 };

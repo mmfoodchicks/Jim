@@ -1,4 +1,5 @@
 #include "QRWildlifeBase.h"
+#include "QRFaunaPlacement.h"
 #include "QRWildlifeAIController.h"
 #include "QRWorldItem.h"
 #include "QRItemDefinition.h"
@@ -168,13 +169,11 @@ void AQRWildlifeBase::TickAnimSwap()
 
 void AQRWildlifeBase::ApplyBodySizing()
 {
-	const float HeightCm = FMath::Max(BodyHeightMeters * 100.0f, 20.0f);
+	const FQRFaunaCapsule Body = FQRFaunaCapsule::FromBody(BodyLengthMeters, BodyHeightMeters);
+	const float HalfHeight = Body.HalfHeight;
+	const float Radius = Body.Radius;
+	const float HeightCm = HalfHeight * 2.0f;
 	const float LengthCm = FMath::Max(BodyLengthMeters * 100.0f, 20.0f);
-	const float HalfHeight = HeightCm * 0.5f;
-
-	// Radius from body length, capped below the half-height so the capsule
-	// stays geometrically valid (UE requires radius <= half-height).
-	const float Radius = FMath::Clamp(LengthCm * 0.25f, 10.0f, HalfHeight - 1.0f);
 
 	// Auto crit zone. Default = the head (forward + up). Armoured-head
 	// species put the weak point at the soft underbelly instead (lower,
