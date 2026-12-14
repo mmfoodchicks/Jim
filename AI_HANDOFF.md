@@ -2,6 +2,10 @@
 
 Use only `claude/unreal-cpp-blueprint-catchup-nGaRb`. Check the remote tip and local changes before editing. Keep work and notes on this branch.
 
+## 2026-12-13 | Player check after the villager UI fix
+
+Brodey reports that the game loads and the loading screen is visible after the fix in `56b6d23`. Still confirm that the overlay clears, movement returns, B opens hand crafting and F opens a nearby villager's dialogue. The survival table import and the optional terrain plugin have not been confirmed. Next, stop PIE and use `qr_photoreal_nature.py` with `dress=False` to test the scan and mesh imports before changing the level.
+
 ## 2026-12-13 | Codex | First Windows build report
 
 The UE 5.7 editor build reported three C2664 errors in QRColonistTalkWidget.cpp at lines 109, 110 and 114. The private AddOption helper now takes a pointer to the actual TObjectPtr<UTextBlock> storage for NeedLabel, JoinLabel and RoleLabel. No casts, menu changes or asset updates. MSB3073 was the failed build result. The other entries were warnings.
