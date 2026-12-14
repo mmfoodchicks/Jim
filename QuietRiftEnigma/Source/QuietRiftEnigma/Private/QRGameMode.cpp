@@ -24,6 +24,10 @@
 #include "QRWeatherFXManager.h"
 #include "QRWorldGenSubsystem.h"
 #include "QRWorldFootprint.h"
+#include "QRNavCoverage.h"
+#include "NavigationSystem.h"
+#include "NavMesh/NavMeshBoundsVolume.h"
+#include "Components/SceneComponent.h"
 #include "QRWorldGenSeedActor.h"
 #include "QRWorldGenSpawner.h"
 #include "QRRemnantSite.h"
@@ -1754,6 +1758,52 @@ static bool QRIsGoodStartSite(UWorld* W, const FVector& XY, float& OutZ)
 	return true;
 }
 
+// Old qr_dev_test_dressup used 250x250x25 on a 200 cm brush. Only
+// correct that exact setup in the game world. Never edit the source map.
+static void QRFitDevNavigation(UWorld* World)
+{
+	if (!World->IsGameWorld()) return;
+	UNavigationSystemV1* Nav = UNavigationSystemV1::GetCurrent(World);
+	if (!Nav) return;
+	bool bFound = false;
+	for (TActorIterator<ANavMeshBoundsVolume> It(World); It; ++It)
+	{
+		ANavMeshBoundsVolume* Volume = *It;
+		bFound = true;
+		const FVector Old = Volume->GetActorScale3D();
+		if (!Old.Equals(FVector(250,250,25), 0.01) ||
+			!Volume->GetActorLocation().Equals(FVector(0,0,1000), 1.0) ||
+			!Volume->GetActorRotation().IsNearlyZero()) continue;
+		USceneComponent* Root = Volume->GetRootComponent();
+		const FBox Box = Volume->GetComponentsBoundingBox(true);
+		if (!Root || !Box.IsValid || !Box.GetCenter().Equals(Volume->GetActorLocation(), 1.0)) continue;
+		const FVector Ext = Box.GetExtent();
+		if (Ext.GetMin() < 1.0) continue;
+		const double Half = QRWorldFootprint::DevKm * 50000.0 + 1000.0;
+		const FVector Factor(QRNavCoverage::ScaleFactor(Ext.X, Half),
+			QRNavCoverage::ScaleFactor(Ext.Y, Half), QRNavCoverage::ScaleFactor(Ext.Z, 9000.0));
+		if (Factor.Equals(FVector::OneVector)) return;
+
+		const EComponentMobility::Type Mobility = Root->Mobility;
+		if (Mobility != EComponentMobility::Movable) Root->SetMobility(EComponentMobility::Movable);
+		Volume->SetActorScale3D(Old * Factor);
+		if (Mobility != EComponentMobility::Movable) Root->SetMobility(Mobility);
+		Nav->OnNavigationBoundsUpdated(Volume);
+		const FVector Updated = Volume->GetComponentsBoundingBox(true).GetExtent();
+		UE_LOG(LogTemp, Log, TEXT("[QRNav] Dev brush half extents (cm) %s -> %s"),
+			*Ext.ToString(), *Updated.ToString());
+		if (Updated.X < Half - 1 || Updated.Y < Half - 1 || Updated.Z < 8999)
+		{
+			UE_LOG(LogTemp, Warning, TEXT("[QRNav] Check QR_NavBounds coverage on the dev map."));
+		}
+		return;
+	}
+	if (!bFound)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("[QRNav] L_DevTest has no navigation bounds volume. Check the level before testing AI."));
+	}
+}
+
 void AQRGameMode::PrepareCrashClearing()
 {
 	UWorld* W = GetWorld();
@@ -1761,6 +1811,11 @@ void AQRGameMode::PrepareCrashClearing()
 		UGameplayStatics::GetCurrentLevelName(W, true) != TEXT("L_DevTest")) return;
 	const UQRWorldGenSubsystem* WG = W->GetSubsystem<UQRWorldGenSubsystem>();
 	if (!WG || !WG->bGenerated || WG->WorldGenVersion < 2) return;
+
+	if (WG->WorldGenVersion >= 3 && WG->WorldMapSizeKm == QRWorldFootprint::DevKm)
+	{
+		QRFitDevNavigation(W);
+	}
 
 	// Resolve the real start on the original floor before any system
 	// traces the raised ground. Never use the pawn's saved location here.

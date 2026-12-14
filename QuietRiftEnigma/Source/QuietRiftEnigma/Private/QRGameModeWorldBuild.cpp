@@ -35,6 +35,7 @@
 #include "QRLootedRegistry.h"
 #include "QRBootLog.h"
 #include "NavigationSystem.h"
+#include "QRNavCoverage.h"
 #include "ContentStreaming.h"
 #include "Misc/App.h"
 #include "HAL/PlatformTime.h"
@@ -214,6 +215,8 @@ void AQRGameMode::EnterWorldBuildStage(EQRWorldBuildStage Stage)
 	WBStageStartSeconds = QRWB::Now();
 	WBStepStartSeconds  = WBStageStartSeconds;
 	WBPeakRemaining     = 0.0f;
+	WBNextNavProbe      = QRWB::NavMinSeconds;
+	bWBLocalNavReady    = false;
 	if (Stage == EQRWorldBuildStage::Done) return;
 
 	const TCHAR* Id = QRWB::StageId(Stage);
@@ -1045,10 +1048,34 @@ bool AQRGameMode::StepWBPaths(double DeadlineSeconds)
 	WBPeakRemaining = FMath::Max(WBPeakRemaining, static_cast<float>(Left));
 	const double Elapsed = WBStageElapsed();
 
-	if (Elapsed >= QRWB::NavMinSeconds && Left == 0 && !bBuilding)
+	// Dynamic invokers can be building distant tiles indefinitely. Test
+	// the actual play spot (including Continue) no more than four times/s.
+	const bool bIdle = Left == 0 && !bBuilding;
+	if (Elapsed >= WBNextNavProbe || (bIdle && Elapsed >= QRWB::NavMinSeconds))
 	{
-		ReportWorldBuildProgress(1.0f);
-		return true;
+		WBNextNavProbe = Elapsed + 0.25;
+		auto HasTile = [&](double X, double Y)
+		{
+			FNavLocation Projected;
+			const FVector Sample = WBPlaySpot + FVector(X, Y, 0);
+			return Nav->ProjectPointToNavigation(Sample, Projected, FVector(150,150,250))
+				&& FVector::DistSquared2D(Projected.Location, Sample) <= 150.0 * 150.0
+				&& FMath::Abs(Projected.Location.Z - Sample.Z) <= 250.0;
+		};
+		const bool bCenter = HasTile(0,0);
+		const int32 Spokes = HasTile(1000,0) + HasTile(-1000,0) + HasTile(0,1000) + HasTile(0,-1000);
+		const bool bStable = QRNavCoverage::Sample(bCenter, Spokes, bWBLocalNavReady);
+		if (bStable || bIdle)
+		{
+			QRBoot::Mark(FString::Printf(TEXT("stage Paths: center=%d spokes=%d/4 global tasks=%d idle=%d"),
+				bCenter ? 1 : 0, Spokes, Left, bIdle ? 1 : 0));
+			if (!bCenter)
+			{
+				UE_LOG(LogTemp, Warning, TEXT("[QRNav] Idle without a tile at %s. Check nav bounds and invokers."), *WBPlaySpot.ToString());
+			}
+			ReportWorldBuildProgress(1.0f);
+			return true;
+		}
 	}
 	if (Elapsed >= QRWB::NavTimeout)
 	{

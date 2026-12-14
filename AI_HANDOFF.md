@@ -2,6 +2,12 @@
 
 Use only `claude/unreal-cpp-blueprint-catchup-nGaRb`. Check the remote tip and local changes before editing. Keep work and notes on this branch.
 
+## 2026-12-14 | Codex | Local navigation and loading
+
+After 3496522, addressed the earlier Paths timeout with 28 tasks remaining. The old dev dressup script scaled a 200 cm brush to 500 m across, leaving most of the plate outside navigation. New brush defaults cover the plate and raised terrain. A v3 game on the 8 km test map recognizes the exact old transform, measures the brush, scales it up in the play world only and notifies navigation. Other transforms and source maps are untouched. No need to run the dressup script. Missing volume or idle without a center tile logs [QRNav]. The existing dynamic invoker configuration is important here.
+
+Paths now permits background work after two good projections a quarter second apart, with the center and at least three of four probes 10 m away. It retains the one second minimum, global idle exit and 20 s timeout. This checks local tiles, not connected paths. Check [QRBoot] stage Paths timing and [QRNav] in PIE, plus P near start and after travel. No speedup measured yet. Five standalone C++ checks including nav readiness and scale tests passed under UBSan, as did all 20 Python tests and parsing the changed editor script. UE build still pending.
+
 ## 2026-12-14 | Codex | Dev floor and wreck progression
 
 Starting at 02a1666e, checked why two seeded story wrecks could be unreachable. The test-map script creates an 8 km plate, but the generator imposed a 16 km minimum. The game moved the player inward while still scattering wrecks on the distant Surface ring.

@@ -90,10 +90,8 @@ def ensure_navmesh_bounds_volume():
               .format(existing.get_actor_label()))
         return existing
 
-    # L_DevTest's floor is centred at the origin and a few thousand cm
-    # across. 50 km cube around origin comfortably covers anything the
-    # dev map cares about while staying well inside the 64 km world
-    # bound. Designers can resize the actor in the editor afterward.
+    # Dev plate is 8 km across. Include a 10 m margin and the raised
+    # forest. Runtime nav tiles are generated locally around invokers.
     loc = unreal.Vector(0.0, 0.0, 1000.0)
     rot = unreal.Rotator(0.0, 0.0, 0.0)
     vol = _try(lambda: unreal.EditorLevelLibrary.spawn_actor_from_class(
@@ -104,10 +102,10 @@ def ensure_navmesh_bounds_volume():
         return None
 
     vol.set_actor_label("QR_NavBounds")
-    # The default brush is a 200-unit cube; scale to ~50 km cube.
-    _try(lambda: vol.set_actor_scale3d(unreal.Vector(250.0, 250.0, 25.0)),
+    # Default brush is 200 cm across. Target 8020 x 8020 x 180 meters.
+    _try(lambda: vol.set_actor_scale3d(unreal.Vector(4010.0, 4010.0, 90.0)),
          "NavMesh scale")
-    print("[dressup] NavMeshBoundsVolume QR_NavBounds spawned at origin, scale 250x250x25.")
+    print("[dressup] NavMeshBoundsVolume QR_NavBounds spawned at origin, scale 4010x4010x90.")
     print("[dressup]   Save the level (Ctrl+S) to trigger a nav build,")
     print("[dressup]   or press P in the viewport to verify the green overlay.")
     return vol

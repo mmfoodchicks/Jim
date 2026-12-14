@@ -595,6 +595,8 @@ private:
 	FVector WBVillageCenter     = FVector::ZeroVector;
 	int32  WBPlannedFauna       = 0;
 	float  WBPeakRemaining      = 0.0f;
+	double WBNextNavProbe = 0.0;
+	bool bWBLocalNavReady = false;
 	FVector WBPlaySpot          = FVector::ZeroVector;
 	int32  WBScatterCursor      = 0;
 	FTimerHandle WorldBuildTimerHandle;
