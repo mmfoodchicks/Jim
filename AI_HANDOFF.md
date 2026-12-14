@@ -2,6 +2,14 @@
 
 Use only `claude/unreal-cpp-blueprint-catchup-nGaRb`. Check the remote tip and local changes before editing. Keep work and notes on this branch.
 
+## 2026-12-14 | Codex | Dev floor and wreck progression
+
+Starting at 02a1666e, checked why two seeded story wrecks could be unreachable. The test-map script creates an 8 km plate, but the generator imposed a 16 km minimum. The game moved the player inward while still scattering wrecks on the distant Surface ring.
+
+* Worldgen v3 uses 8 km and at most 128 m cells for a fresh auto-bootstrapped L_DevTest with a measured centered 8 km blocking plate. The seeded start radius is 3.12 km. A 580 m exclusion around the planned start clears even the corners of the 768 m square. After 400 failed draws, scan eligible cells without consuming more RNG. No change to the design of two majors and six gated minors. Existing saves retain their sizes and old placement algorithm. No repair of already captured off-map or buried drops. Save format remains 10.
+* Both POI spawn paths now honor gates, custom hulls and the guaranteed Command Bridge key. New loot scatters on walkable-looking static hits outside mesh bounds. Failed key placement rolls back the batch and permits F to retry. Continue and QuickLoad restore lock state from the registry. Pickups share the item catalog with spawning and saves. Unmeshed base pickups show a pouch, with a cube as last resort. The Medbay Override Key has a catalog definition matching the seeder.
+* Standalone C++ tests with UBSan passed, including 4,096 synthetic surface layouts and forced misses. 20 Python tests passed. No Unreal build available here. In UE, test Menu → New Game → Survival, look for the fitted size and [QRWreck] warnings, confirm both majors and all six minors in the world, collect the key, save before and after opening Medbay, Continue and QuickLoad. Check that loot is reachable, the key is reusable and the ground inventory never duplicates. The previous forest and villager changes still need PIE too.
+
 ## 2026-12-13 | Codex | First Impact Cryo Fan and runtime forest
 
 After `6bf3c5c`, Brodey confirmed only the people stopped, and he had yet to spot an animal. He requested real terrain, a forest and a crash site. He asked whether the two major wrecks should move. My recommendation is the existing policy of seeded positions per New Game, stable through Continue. This is advice, not a new design lock. The Command Bridge supplies the Med Key. The new [QRWreck] warning identifies a major wreck whose static ground trace missed. No main wreck positions, loot, quest flags, map files or engine .ini files changed. A trace hit alone does not prove reachability. Check both wrecks before claiming the dev floor supports the campaign.

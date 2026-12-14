@@ -52,6 +52,12 @@ namespace QRItemCatalogImpl
 				TEXT("Plied plant-fiber cord. Lashes tool heads, frames and bundles."),
 				C::Resource, 0.15f, 20, 0.0f, nullptr, nullptr);
 
+			// The Command Bridge is the sole source. It must also resolve on
+			// machines that have not run the optional entry tool seeder.
+			Add(TEXT("TOL_MED_KEY"), TEXT("Medbay Override Key"),
+				TEXT("A crew access key recovered from the Command Bridge. Opens the sealed Medbay wreck."),
+				C::Tool, 0.1f, 1, 0.0f, nullptr, nullptr);
+
 			// Hand-crafted primitive tools (Station.Hand recipes).
 			Add(TEXT("TOL_STONE_FLAKE"), TEXT("Sharp Stone Flake"),
 				TEXT("A knapped sparkstone edge. Cuts fiber, strips bark, taps resin and butchers small game. Dulls fast."),

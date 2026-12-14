@@ -5,6 +5,7 @@
 #include "QRWorldGenTypes.h"
 #include "QRCrashSiteActor.generated.h"
 
+class UStaticMesh;
 class UStaticMeshComponent;
 class USphereComponent;
 class AQRWorldItem;
@@ -44,7 +45,7 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "QR|CrashSite")
 	FText DisplayName;
 
-	// Radius (cm) within which loot items scatter on Populate.
+	// Width (cm) of the loot band outside the visible wreck.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "QR|CrashSite",
 		meta = (ClampMin = "100", ClampMax = "3000"))
 	float ScatterRadiusCm = 600.0f;
@@ -78,9 +79,8 @@ public:
 	bool TryUnlockWithInventory(class UQRInventoryComponent* Inventory);
 
 	// Loot held back until unlock. The spawner stashes the archetype's
-	// template + deterministic seed here for tool-gated sites instead of
-	// scattering immediately (an always-open site never uses these --
-	// the spawner populates it directly).
+	// template + deterministic seed here for locked sites and retrying
+	// failed ground placement on open sites.
 	UPROPERTY()
 	FQRCrashLootTemplate PendingLootTemplate;
 
@@ -90,11 +90,8 @@ public:
 	UPROPERTY()
 	bool bHasPendingLoot = false;
 
-	// Mid-session QuickLoad: if this tool-gated wreck was breached after
-	// the save, the load reset the looted registry and wiped its ground
-	// loot, but the live actor stayed unlocked with nothing pending --
-	// the loot was gone until relaunch. Re-locks it with its stashed
-	// template so the player can breach it again. No-op otherwise.
+	// Restore lock state from the save in either direction without
+	// scattering again. RestoreWorldItems owns the actual saved drops.
 	void RearmIfNotLooted();
 
 	// Populate this wreck by scattering AQRWorldItem actors for each
@@ -120,6 +117,7 @@ public:
 	// no code path ever assigned a mesh asset.
 	UFUNCTION(BlueprintCallable, Category = "QR|CrashSite")
 	void ApplyArchetypeVisual();
+	void SetWreckVisual(UStaticMesh* Mesh);
 
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 

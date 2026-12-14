@@ -26,6 +26,7 @@
 #include "QRLoadingScreenSubsystem.h"
 #include "QRLoadingScreenTypes.h"
 #include "QRWorldGenSubsystem.h"
+#include "QRWorldFootprint.h"
 #include "QRWorldGenSeedActor.h"
 #include "QRWorldGenSpawner.h"
 #include "QRResourceStreamer.h"
@@ -442,7 +443,7 @@ bool AQRGameMode::StepWBWorldGen(double DeadlineSeconds)
 			{
 				const bool bSeedDiff = WG->WorldSeed != WBSeed;
 				const bool bSizeDiff = WBMapKm > 0.0f
-					&& !FMath::IsNearlyEqual(WG->WorldMapSizeKm, FMath::Clamp(WBMapKm, 16.0f, 256.0f));
+					&& !FMath::IsNearlyEqual(WG->WorldMapSizeKm, QRWorldFootprint::SizeKm(WBMapKm, WantVersion, false));
 				const bool bCellDiff = WBCellM > 0.0f
 					&& !FMath::IsNearlyEqual(WG->CellSizeMeters, FMath::Clamp(WBCellM, 32.0f, 1024.0f));
 				const bool bVerDiff  = WG->WorldGenVersion != WantVersion;
@@ -501,7 +502,7 @@ bool AQRGameMode::StepWBWorldGen(double DeadlineSeconds)
 				}
 				QRBoot::Mark(FString::Printf(TEXT("worldgen BeginGenerate: seed %d, %.0f km, %.0f m cells, v%d"),
 					WBSeed, GenKm, GenCell, WantVersion));
-				WG->BeginGenerate(WBSeed, GenKm, GenCell, WantVersion);
+				WG->BeginGenerate(WBSeed, GenKm, GenCell, WBVersion);
 			}
 		}
 		else

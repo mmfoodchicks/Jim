@@ -23,6 +23,7 @@
 #include "QRSkyManager.h"
 #include "QRWeatherFXManager.h"
 #include "QRWorldGenSubsystem.h"
+#include "QRWorldFootprint.h"
 #include "QRWorldGenSeedActor.h"
 #include "QRWorldGenSpawner.h"
 #include "QRRemnantSite.h"
@@ -1610,7 +1611,7 @@ void AQRGameMode::EnsureWorldBootstrapped(int32 Seed, float MapSizeKm, float Cel
 	{
 		const bool bSeedDiff = WG->WorldSeed != Seed;
 		const bool bSizeDiff = MapSizeKm > 0.0f
-			&& !FMath::IsNearlyEqual(WG->WorldMapSizeKm, FMath::Clamp(MapSizeKm, 16.0f, 256.0f));
+			&& !FMath::IsNearlyEqual(WG->WorldMapSizeKm, QRWorldFootprint::SizeKm(MapSizeKm, WantVersion, false));
 		const bool bCellDiff = CellM > 0.0f
 			&& !FMath::IsNearlyEqual(WG->CellSizeMeters, FMath::Clamp(CellM, 32.0f, 1024.0f));
 		const bool bVerDiff  = WG->WorldGenVersion != WantVersion;
@@ -1666,12 +1667,12 @@ void AQRGameMode::EnsureWorldBootstrapped(int32 Seed, float MapSizeKm, float Cel
 			SeedActor->WorldSeed = Seed;
 			// Straight to the subsystem: the seed actor's Generate()
 			// always uses the current worldgen version.
-			WG->Generate(Seed, SeedActor->WorldMapSizeKm, SeedActor->CellSizeMeters, WantVersion);
+			WG->Generate(Seed, SeedActor->WorldMapSizeKm, SeedActor->CellSizeMeters, Version);
 		}
 		else
 		{
 			FQRBootScope Boot(TEXT("worldgen Generate"));
-			WG->Generate(Seed, WantKm, WantCell, WantVersion);
+			WG->Generate(Seed, WantKm, WantCell, Version);
 		}
 	}
 

@@ -1,4 +1,10 @@
 #include "QRWorldGenSubsystem.h"
+#include "QRWorldFootprint.h"
+#include "QRGameMode.h"
+#include "Engine/StaticMeshActor.h"
+#include "Components/StaticMeshComponent.h"
+#include "EngineUtils.h"
+#include "Kismet/GameplayStatics.h"
 #include "Engine/Texture2D.h"
 #include "TextureResource.h"   // FTexturePlatformData / FTexture2DMipMap (minimap)
 #include "Engine/World.h"
@@ -104,13 +110,42 @@ void UQRWorldGenSubsystem::Generate(int32 InWorldSeed,
 }
 
 
+// Restrict the override to the dev map's centred, pawn-blocking plate.
+// A future Landscape, the heightmap exporter and authored maps keep their sizes.
+static bool QRUsesDevPlate(UWorld* World)
+{
+	if (!World || !World->IsGameWorld() ||
+		UGameplayStatics::GetCurrentLevelName(World, true) != TEXT("L_DevTest")) return false;
+	const AQRGameMode* GM = World->GetAuthGameMode<AQRGameMode>();
+	if (!GM || !GM->bAutoBootstrapWorld) return false;
+	for (TActorIterator<AStaticMeshActor> It(World); It; ++It)
+	{
+		const UStaticMeshComponent* Floor = It->GetStaticMeshComponent();
+		if (!Floor || !Floor->IsQueryCollisionEnabled() || Floor->GetCollisionObjectType() != ECC_WorldStatic ||
+			Floor->GetCollisionResponseToChannel(ECC_Pawn) != ECR_Block) continue;
+		const FBox Box = It->GetComponentsBoundingBox();
+		const double Half = QRWorldFootprint::DevKm * 50000.0;
+		if (Box.GetSize().Z <= 300 && FMath::Abs(Box.Min.X + Half) < 100 &&
+			FMath::Abs(Box.Min.Y + Half) < 100 && FMath::Abs(Box.Max.X - Half) < 100 &&
+			FMath::Abs(Box.Max.Y - Half) < 100) return true;
+	}
+	return false;
+}
+
+
 void UQRWorldGenSubsystem::BeginGenerate(int32 InWorldSeed,
 	float InWorldMapSizeKm, float InCellSizeMeters, int32 InWorldGenVersion)
 {
 	WorldSeed       = InWorldSeed;
 	WorldGenVersion = InWorldGenVersion < 0 ? CurrentWorldGenVersion : InWorldGenVersion;
-	WorldMapSizeKm  = FMath::Clamp(InWorldMapSizeKm, 16.0f, 256.0f);
-	CellSizeMeters  = FMath::Clamp(InCellSizeMeters, 32.0f, 1024.0f);
+	const bool bFitPlate = InWorldGenVersion < 0 && QRUsesDevPlate(GetWorld());
+	WorldMapSizeKm  = QRWorldFootprint::SizeKm(InWorldMapSizeKm, WorldGenVersion, bFitPlate, InWorldGenVersion >= 0);
+	CellSizeMeters  = QRWorldFootprint::CellMeters(InCellSizeMeters, WorldMapSizeKm);
+	if (bFitPlate)
+	{
+		UE_LOG(LogTemp, Log, TEXT("[QRWorldGen] Fitted new dev world to %.0f km plate (requested %.0f km)"),
+			WorldMapSizeKm, InWorldMapSizeKm);
+	}
 
 	GridW = FMath::Max(1, FMath::FloorToInt(WorldMapSizeKm * 1000.0f / CellSizeMeters));
 	GridH = GridW;
@@ -530,26 +565,35 @@ void UQRWorldGenSubsystem::PlacePOIs()
 			? FMath::Min(6000.0f, MapHalfM * 0.5f)
 			: FMath::Min(2000.0f, MapHalfM * 0.2f)) * 100.0f;
 		const TCHAR* Family = bMajor ? TEXT("MajorCrash_") : TEXT("MinorCrash_");
-		for (int32 Try = 0; Try < 400; ++Try)
+		// A failed random sample must not silently delete a progression
+		// wreck. Scan the remaining candidates without consuming more RNG.
+		return QRWorldFootprint::PlaceWreck(WorldGenVersion, Cells.Num(),
+			[&]() { return Rng.RandRange(0, Cells.Num() - 1); }, [&](int32 Idx)
 		{
-			const int32 Idx = Rng.RandRange(0, Cells.Num() - 1);
 			const FQRWorldCell& C = Cells[Idx];
-			if (C.DepthBand != EQRDepthBand::Surface) continue;
-			if (C.MacroBiome == TEXT("HazardBelt")) continue;
+			if (C.DepthBand != EQRDepthBand::Surface) return false;
+			if (C.MacroBiome == TEXT("HazardBelt")) return false;
 			const FVector Loc = WorldPosForCell(C.X, C.Y);
-			if (FVector::DistSquared2D(Loc, StartXY) < FMath::Square(30000.0f)) continue;
-			if (!MinSpacingOK(Loc, ClearanceCm)) continue;
-			if (!MinSpacingOKPrefix(Loc, FamilyCm, Family)) continue;
+			if (FVector::DistSquared2D(Loc, StartXY) < FMath::Square(QRWorldFootprint::WreckKeepoutCm(WorldGenVersion))) return false;
+			if (!MinSpacingOK(Loc, ClearanceCm)) return false;
+			if (!MinSpacingOKPrefix(Loc, FamilyCm, Family)) return false;
 			AddPlacement(E.ArchetypeId, Loc, E.RadiusCm, C, E.RequiredToolItemId);
 			return true;
-		}
-		return false;
+		});
 	};
 
 	if (bV1)
 	{
-		for (const FCrashEntry& E : MajorCrashes) PlaceCrashV1(E, true,  POIRng);
-		for (const FCrashEntry& E : MinorCrashes) PlaceCrashV1(E, false, POIRng);
+		auto PlaceRequired = [&](const FCrashEntry& E, bool bMajor)
+		{
+			if (!PlaceCrashV1(E, bMajor, POIRng))
+			{
+				UE_LOG(LogTemp, Warning, TEXT("[QRWreck] No eligible site for %s (seed %d, v%d)"),
+					*E.ArchetypeId.ToString(), WorldSeed, WorldGenVersion);
+			}
+		};
+		for (const FCrashEntry& E : MajorCrashes) PlaceRequired(E, true);
+		for (const FCrashEntry& E : MinorCrashes) PlaceRequired(E, false);
 	}
 	else
 	{

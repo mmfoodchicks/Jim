@@ -5,6 +5,7 @@
 #include "QRLootedRegistry.h"
 #include "QRSaveSnapshotLibrary.h"
 #include "Components/SphereComponent.h"
+#include "Components/PrimitiveComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Net/UnrealNetwork.h"
 #include "Engine/World.h"
@@ -32,7 +33,12 @@ void AQRCrashSiteActor::ApplyArchetypeVisual()
 		TEXT("SM_POI_LuggageWreck");
 	const FString Path = FString::Printf(
 		TEXT("/Game/Meshes/POIProps/%s.%s"), MeshName, MeshName);
-	if (UStaticMesh* M = LoadObject<UStaticMesh>(nullptr, *Path))
+	SetWreckVisual(LoadObject<UStaticMesh>(nullptr, *Path));
+}
+
+void AQRCrashSiteActor::SetWreckVisual(UStaticMesh* M)
+{
+	if (WreckMesh && M)
 	{
 		WreckMesh->SetStaticMesh(M);
 		// Normalize to hero-wreck size: the generated FBX imports at
@@ -103,19 +109,18 @@ FGuid AQRCrashSiteActor::GetWreckGuid() const
 void AQRCrashSiteActor::RearmIfNotLooted()
 {
 	if (!HasAuthority()) return;
-	// Only a tool-gated wreck that was breached and has used its stash.
-	if (RequiredToolItemId.IsNone() || !bUnlocked || bHasPendingLoot) return;
+	if (PendingLootTemplate.Entries.Num() == 0) return;
 	UWorld* W = GetWorld();
 	UQRLootedRegistry* Registry = W ? W->GetSubsystem<UQRLootedRegistry>() : nullptr;
-	if (!Registry || Registry->HasBeenLooted(GetWreckGuid())) return;   // breached before the save
-
-	ScatteredLoot.Reset();      // those actors were wiped by the load
-	bUnlocked       = false;
-	bHasPendingLoot = true;     // PendingLootTemplate / Seed are still held
+	if (!Registry) return;
+	ScatteredLoot.Reset();
+	bUnlocked = Registry->HasBeenLooted(GetWreckGuid());
+	bHasPendingLoot = !bUnlocked;
 }
 
 bool AQRCrashSiteActor::TryUnlockWithInventory(UQRInventoryComponent* Inventory)
 {
+	if (!HasAuthority()) return false;
 	if (bUnlocked) return true;
 	if (!RequiredToolItemId.IsNone())
 	{
@@ -132,13 +137,13 @@ bool AQRCrashSiteActor::TryUnlockWithInventory(UQRInventoryComponent* Inventory)
 		bHasPendingLoot = false;
 		PopulateLoot(PendingLootTemplate, PendingLootSeed);
 	}
-	return true;
+	return bUnlocked;
 }
 
 
 void AQRCrashSiteActor::PopulateLoot(const FQRCrashLootTemplate& Template, int32 Seed)
 {
-	if (!HasAuthority()) return;
+	if (!HasAuthority() || (!RequiredToolItemId.IsNone() && !bUnlocked)) return;
 	UWorld* W = GetWorld();
 	if (!W || !WorldItemClass) return;
 
@@ -148,15 +153,29 @@ void AQRCrashSiteActor::PopulateLoot(const FQRCrashLootTemplate& Template, int32
 	// deterministic id from the wreck's placement, persisted through
 	// UQRLootedRegistry alongside container looted-state.
 	const FGuid WreckGuid = GetWreckGuid();
-	if (UQRLootedRegistry* Registry = W->GetSubsystem<UQRLootedRegistry>())
+	UQRLootedRegistry* Registry = W->GetSubsystem<UQRLootedRegistry>();
+	if (Registry && Registry->HasBeenLooted(WreckGuid))
 	{
-		if (Registry->HasBeenLooted(WreckGuid)) return;
-		Registry->MarkLooted(WreckGuid);
+		bUnlocked = true;
+		bHasPendingLoot = false;
+		return;
 	}
+	const bool bNeedsKey = ArchetypeId == TEXT("MajorCrash_CommandBridge");
+	bool bKeyPlaced = false;
 
 	ClearScatteredLoot();
 	FRandomStream Rng(Seed);
 	const FVector Center = GetActorLocation();
+	double Inner = 125.0;
+	if (WreckMesh && WreckMesh->GetStaticMesh())
+	{
+		const FBoxSphereBounds B = WreckMesh->GetStaticMesh()->GetBounds().TransformBy(WreckMesh->GetComponentTransform());
+		Inner += (B.Origin - Center).Size2D() + B.BoxExtent.Size2D();
+	}
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(QRCrashScatter));
+	Params.AddIgnoredActor(this);
+	const FCollisionObjectQueryParams Ground(ECC_WorldStatic);
+	TArray<FVector> Occupied;
 
 	for (const FQRCrashLootEntry& Entry : Template.Entries)
 	{
@@ -177,33 +196,62 @@ void AQRCrashSiteActor::PopulateLoot(const FQRCrashLootTemplate& Template, int32
 
 		const int32 Quantity = Rng.RandRange(Entry.MinQty, FMath::Max(Entry.MinQty, Entry.MaxQty));
 
-		// Random offset within scatter radius, ground-traced.
+		// Keep one RNG draw per angle, radius and yaw. Retries are local
+		// so a blocked slot cannot reroll later items in the template.
 		const float Angle = Rng.FRandRange(0.0f, 2.0f * PI);
-		const float Dist  = Rng.FRandRange(80.0f, ScatterRadiusCm);
-		const FVector XYOffset(FMath::Cos(Angle) * Dist, FMath::Sin(Angle) * Dist, 0.0f);
-		const FVector TraceStart = Center + XYOffset + FVector(0, 0, 500.0f);
-		const FVector TraceEnd   = Center + XYOffset - FVector(0, 0, 500.0f);
-
-		FHitResult Hit;
-		FCollisionQueryParams Params(SCENE_QUERY_STAT(QRCrashScatter));
-		Params.AddIgnoredActor(this);
-		FVector SpawnLoc = Center + XYOffset;
-		if (W->LineTraceSingleByChannel(Hit, TraceStart, TraceEnd, ECC_WorldStatic, Params))
+		const float Radius = Rng.FRandRange(80.0f, FMath::Max(100.0f, ScatterRadiusCm));
+		const FRotator SpawnRot(0.0f, Rng.FRandRange(0.0f, 360.0f), 0.0f);
+		FVector SpawnLoc = FVector::ZeroVector;
+		bool bFound = false;
+		for (int32 Attempt = 0; Attempt < 48; ++Attempt)
 		{
-			SpawnLoc = Hit.ImpactPoint + FVector(0, 0, 5.0f);
+			const double A = Angle + Attempt * 2.39996323;
+			const double Dist = Inner + Radius + (Attempt / 16) * 125.0;
+			const FVector At = Center + FVector(FMath::Cos(A) * Dist, FMath::Sin(A) * Dist, 0);
+			if (Occupied.ContainsByPredicate([&](const FVector& Other)
+				{ return FVector::DistSquared2D(At, Other) < 10000.0; })) continue;
+			FHitResult Hit;
+			const FVector Up(0, 0, 1500);
+			if (!W->LineTraceSingleByObjectType(Hit, At + Up, At - Up, Ground, Params) ||
+				!Hit.GetComponent() || Hit.GetComponent()->GetCollisionResponseToChannel(ECC_Pawn) != ECR_Block ||
+				Hit.ImpactNormal.Z < 0.75) continue;
+			SpawnLoc = Hit.ImpactPoint + FVector(0, 0, 3);
+			bFound = true;
+			break;
+		}
+		if (!bFound)
+		{
+			UE_LOG(LogTemp, Warning, TEXT("[QRWreck] %s has no ground slot for %s at %s"),
+				*ArchetypeId.ToString(), *Entry.ItemId.ToString(), *Center.ToString());
+			continue;
 		}
 
 		FActorSpawnParameters SpawnParams;
 		SpawnParams.Owner = this;
 		SpawnParams.SpawnCollisionHandlingOverride =
-			ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
-		const FRotator SpawnRot(0.0f, Rng.FRandRange(0.0f, 360.0f), 0.0f);
+			ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 		AQRWorldItem* Spawned = W->SpawnActor<AQRWorldItem>(
 			WorldItemClass, SpawnLoc, SpawnRot, SpawnParams);
 		if (Spawned)
 		{
 			Spawned->InitializeFrom(Def, Quantity);
 			ScatteredLoot.Add(Spawned);
+			Occupied.Add(SpawnLoc);
+			if (Entry.ItemId == TEXT("TOL_MED_KEY")) bKeyPlaced = true;
 		}
 	}
+
+	// Keep a failed attempt atomic. F can retry once collision is ready.
+	// Never save a "looted" bridge with its only key missing.
+	if ((bNeedsKey && !bKeyPlaced) || (Occupied.IsEmpty() && !Template.Entries.IsEmpty()))
+	{
+		ClearScatteredLoot();
+		bUnlocked = false;
+		bHasPendingLoot = true;
+		UE_LOG(LogTemp, Warning, TEXT("[QRWreck] Scatter failed for %s. Search to retry."), *ArchetypeId.ToString());
+		return;
+	}
+	if (Registry) Registry->MarkLooted(WreckGuid);
+	bUnlocked = true;
+	bHasPendingLoot = false;
 }

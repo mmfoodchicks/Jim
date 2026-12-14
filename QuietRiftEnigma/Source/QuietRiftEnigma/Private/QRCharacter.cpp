@@ -1697,9 +1697,15 @@ void AQRCharacter::DoInteract(AActor* Target)
 	if (AQRCrashSiteActor* Crash = Cast<AQRCrashSiteActor>(Target))
 	{
 		const bool bWasUnlocked = Crash->bUnlocked;
+		const bool bMissingTool = !Crash->RequiredToolItemId.IsNone()
+			&& (!Inventory || Inventory->CountItem(Crash->RequiredToolItemId) <= 0);
 		if (Crash->TryUnlockWithInventory(Inventory))
 		{
-			if (!bWasUnlocked)
+			if (bWasUnlocked || Crash->RequiredToolItemId.IsNone())
+			{
+				NotifyHUD(NSLOCTEXT("QR", "CrashPerimeter", "Look for salvage on the ground around the wreck."));
+			}
+			else
 			{
 				UE_LOG(LogTemp, Log, TEXT("[QRCharacter] Breached crash site %s"),
 					*Crash->ArchetypeId.ToString());
@@ -1708,11 +1714,16 @@ void AQRCharacter::DoInteract(AActor* Target)
 					FText::FromName(Crash->ArchetypeId)));
 			}
 		}
-		else
+		else if (bMissingTool)
 		{
+			const UQRItemDefinition* Tool = QRResolveItemDefinition(Crash->RequiredToolItemId);
 			NotifyHUD(FText::Format(
 				NSLOCTEXT("QR", "CrashLocked", "Sealed. Requires: {0}"),
-				FText::FromName(Crash->RequiredToolItemId)));
+				Tool && !Tool->DisplayName.IsEmpty() ? Tool->DisplayName : FText::FromName(Crash->RequiredToolItemId)));
+		}
+		else
+		{
+			NotifyHUD(NSLOCTEXT("QR", "CrashRetry", "Salvage unavailable. Try searching again."));
 		}
 	}
 }

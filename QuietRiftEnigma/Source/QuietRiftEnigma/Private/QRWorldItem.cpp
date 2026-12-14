@@ -5,7 +5,6 @@
 #include "QRCodexSubsystem.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/SphereComponent.h"
-#include "Engine/AssetManager.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "Net/UnrealNetwork.h"
@@ -47,6 +46,16 @@ void AQRWorldItem::BeginPlay()
 	}
 }
 
+void AQRWorldItem::OnRep_ItemId()
+{
+	// Ordinary pickups replicate an ID, not a mesh component. Subclasses
+	// such as the legacy wildlife actors own their own visuals.
+	if (GetClass() == AQRWorldItem::StaticClass())
+	{
+		InitializeFrom(UQRItemDefinition::FindById(ItemId), Quantity);
+	}
+}
+
 void AQRWorldItem::InitializeFrom(const UQRItemDefinition* Definition, int32 InQuantity)
 {
 	if (!Definition) return;
@@ -56,6 +65,24 @@ void AQRWorldItem::InitializeFrom(const UQRItemDefinition* Definition, int32 InQ
 	if (Mesh)
 	{
 		UStaticMesh* Loaded = Definition->WorldMesh.LoadSynchronous();
+		if (GetClass() == AQRWorldItem::StaticClass())
+		{
+			Mesh->SetRelativeLocation(FVector::ZeroVector);
+			if (!Loaded)
+			{
+				// A catalog-only drop still needs a visible pickup target.
+				Loaded = LoadObject<UStaticMesh>(nullptr,
+					TEXT("/Game/Meshes/Handheld/SM_CMP_RESIN_POUCH.SM_CMP_RESIN_POUCH"));
+				if (!Loaded) Loaded = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
+				if (!Loaded) return;
+				const FBoxSphereBounds Bounds = Loaded->GetBounds();
+				const double Scale = 18.0 / FMath::Max(1.0, Bounds.BoxExtent.GetMax());
+				Mesh->SetStaticMesh(Loaded);
+				Mesh->SetRelativeScale3D(FVector(Scale));
+				Mesh->SetRelativeLocation((FVector(0, 0, Bounds.BoxExtent.Z) - Bounds.Origin) * Scale);
+				return;
+			}
+		}
 		if (Loaded)
 		{
 			Mesh->SetStaticMesh(Loaded);
@@ -102,20 +129,9 @@ bool AQRWorldItem::TryPickup(AActor* Picker)
 	UQRInventoryComponent* Inv = Picker->FindComponentByClass<UQRInventoryComponent>();
 	if (!Inv) return false;
 
-	// Resolve the definition. If we still have the editor reference it's
-	// fastest to use it; otherwise fall back to the asset manager by id.
+	// Use the same registry and runtime catalog as spawning and save restore.
 	const UQRItemDefinition* Def = DefinitionForEditorPlacement.LoadSynchronous();
-	if (!Def)
-	{
-		// Asset-manager lookup keyed by the registered "QRItem" primary type.
-		// Defined in QRItemDefinition::GetPrimaryAssetId.
-		const FPrimaryAssetId AssetId(TEXT("QRItem"), ItemId);
-		if (UAssetManager* AM = UAssetManager::GetIfInitialized())
-		{
-			const FSoftObjectPath Path = AM->GetPrimaryAssetPath(AssetId);
-			Def = Cast<UQRItemDefinition>(Path.TryLoad());
-		}
-	}
+	if (!Def || Def->ItemId != ItemId) Def = UQRItemDefinition::FindById(ItemId);
 	if (!Def) return false;
 
 	// Build the staging instance here (not TryAddByDefinition) so a

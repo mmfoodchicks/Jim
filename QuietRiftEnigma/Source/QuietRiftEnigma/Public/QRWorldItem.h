@@ -42,8 +42,11 @@ public:
 	TObjectPtr<USphereComponent> InteractionVolume;
 
 	// What this pickup represents. Set via InitializeFrom or in the editor.
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Replicated, Category = "World Item")
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, ReplicatedUsing=OnRep_ItemId, Category = "World Item")
 	FName ItemId;
+
+	UFUNCTION()
+	void OnRep_ItemId();
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Replicated, Category = "World Item")
 	int32 Quantity = 1;

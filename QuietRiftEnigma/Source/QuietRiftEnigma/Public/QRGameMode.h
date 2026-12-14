@@ -190,9 +190,9 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "World|Worldgen")
 	bool bRollWorldSeedOnNewGame = true;
 
-	// World size for the auto-bootstrap path. 16 km is the worldgen
-	// minimum (UQRWorldGenSubsystem::Generate clamps to 16..256), so the
-	// old 8 km default always produced 16 km anyway. Only sizes a seed
+	// Requested size for auto-bootstrap. Fresh v3 dev runs fit the
+	// 8 km floor. Other maps retain the normal 16..256 km range.
+	// Only sizes a seed
 	// actor the GameMode spawns itself: a level-placed AQRWorldGenSeedActor
 	// (qr_world_dressing saves one, default 64 km) keeps its own size.
 	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "World|Worldgen",

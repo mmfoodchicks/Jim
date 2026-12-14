@@ -582,6 +582,39 @@ void AQRWorldGenSpawner::SpawnOnePOI(const FQRPOIPlacement& P, const UQRWorldGen
 		}
 	}
 
+	// Table rows and built-in sites obey identical gates. Resolve the final
+	// mesh before computing the drop ring, including a mesh-only override.
+	auto ConfigureCrash = [&](AQRCrashSiteActor* Crash)
+	{
+		Crash->ArchetypeId = P.ArchetypeId;
+		Crash->RequiredToolItemId = P.RequiredToolItemId;
+		if (OverrideMesh) Crash->SetWreckVisual(OverrideMesh);
+		else Crash->ApplyArchetypeVisual();
+		const FQRCrashLootTemplate* Loot = OverrideTemplate ? OverrideTemplate : CrashLootTemplates.Find(P.ArchetypeId);
+		if (!Loot) return;
+		const uint32 SiteHash = Sub->WorldGenVersion >= 3
+			? GetTypeHash(P.ArchetypeId.ToString()) : GetTypeHash(P.ArchetypeId);
+		const int32 LootSeed = Sub->WorldSeed ^ SiteHash ^ GetTypeHash(P.WorldLocation.ToString());
+		Crash->PendingLootTemplate = *Loot;
+		Crash->PendingLootSeed = LootSeed;
+		Crash->bHasPendingLoot = true;
+		if (P.ArchetypeId == TEXT("MajorCrash_CommandBridge"))
+		{
+			// A custom row must preserve the only source of this key.
+			auto& Entries = Crash->PendingLootTemplate.Entries;
+			FQRCrashLootEntry* Key = Entries.FindByPredicate([](const FQRCrashLootEntry& E)
+				{ return E.ItemId == TEXT("TOL_MED_KEY"); });
+			if (!Key) Key = &Entries.AddDefaulted_GetRef();
+			Key->ItemId = TEXT("TOL_MED_KEY");
+			Key->MinQty = Key->MaxQty = 1;
+			Key->SpawnChance = 1.0f;
+		}
+		if (P.RequiredToolItemId.IsNone())
+		{
+			Crash->PopulateLoot(Crash->PendingLootTemplate, LootSeed);
+		}
+	};
+
 	if (OverrideCls)
 	{
 		// Deferred: a remnant's Kind must be set before BeginPlay
@@ -596,19 +629,7 @@ void AQRWorldGenSpawner::SpawnOnePOI(const FQRPOIPlacement& P, const UQRWorldGen
 		{
 			if (AQRCrashSiteActor* Crash = Cast<AQRCrashSiteActor>(A))
 			{
-				Crash->ArchetypeId = P.ArchetypeId;
-				Crash->ApplyArchetypeVisual();
-				const int32 LootSeed = Sub->WorldSeed
-					^ GetTypeHash(P.ArchetypeId)
-					^ GetTypeHash(P.WorldLocation.ToString());
-				if (OverrideTemplate)
-				{
-					Crash->PopulateLoot(*OverrideTemplate, LootSeed);
-				}
-				else if (CrashLootTemplates.Contains(P.ArchetypeId))
-				{
-					Crash->PopulateLoot(CrashLootTemplates[P.ArchetypeId], LootSeed);
-				}
+				ConfigureCrash(Crash);
 			}
 			if (AQRFactionCamp* Camp = Cast<AQRFactionCamp>(A))
 			{
@@ -624,7 +645,7 @@ void AQRWorldGenSpawner::SpawnOnePOI(const FQRPOIPlacement& P, const UQRWorldGen
 			}
 			// Optional mesh override — assigns to the first
 			// UStaticMeshComponent on the spawned actor.
-			if (OverrideMesh)
+			if (OverrideMesh && !A->IsA<AQRCrashSiteActor>())
 			{
 				if (UStaticMeshComponent* SMC = A->FindComponentByClass<UStaticMeshComponent>())
 				{
@@ -696,29 +717,7 @@ void AQRWorldGenSpawner::SpawnOnePOI(const FQRPOIPlacement& P, const UQRWorldGen
 		{
 			if (AQRCrashSiteActor* Crash = Cast<AQRCrashSiteActor>(A))
 			{
-				Crash->ArchetypeId        = P.ArchetypeId;
-				Crash->RequiredToolItemId = P.RequiredToolItemId;
-				Crash->ApplyArchetypeVisual();
-
-				const int32 LootSeed = Sub->WorldSeed
-					^ GetTypeHash(P.ArchetypeId)
-					^ GetTypeHash(P.WorldLocation.ToString());
-
-				// Major (unkeyed) crashes scatter their loot immediately
-				// -- they're the always-accessible hero locations. Tool-
-				// gated minor crashes stash the template + seed so
-				// TryUnlockWithInventory (F-interact with the right tool
-				// in the pack) scatters it on first unlock.
-				if (P.RequiredToolItemId.IsNone())
-				{
-					Crash->PopulateLoot(CrashLootTemplates[P.ArchetypeId], LootSeed);
-				}
-				else
-				{
-					Crash->PendingLootTemplate = CrashLootTemplates[P.ArchetypeId];
-					Crash->PendingLootSeed     = LootSeed;
-					Crash->bHasPendingLoot     = true;
-				}
+				ConfigureCrash(Crash);
 			}
 		}
 	}
