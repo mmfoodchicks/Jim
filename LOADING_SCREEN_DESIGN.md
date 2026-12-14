@@ -210,35 +210,24 @@ Dedicated server: subsystem exists but creates no widget (`!FApp::CanEverRender(
   NetworkFailure) or Deinitialize -> CancelLoading (world rendering restored).
 - Progress is forward-only in the subsystem: no caller can move the bar back.
 
-## 11. Visual spec (T1; programmatic UMG, no WBP, no new assets)
+## 11. Orbital sunrise
 
-Full screen, ZOrder 10000, opaque. Sky: 10-12 stacked UBorder strips, deep slate blue at the top
-(~#0B1626) to a dim blue haze at the horizon (~#2C4058): Earth-like Rayleigh blue but ~1/27 sunlight,
-so dim. Jupiter: a small disc low over the horizon, about 7% of screen height (4 deg in a ~60 deg
-view), cream-tan (#D9C7A4) with 5-7 thin horizontal pill bands (#B89F78 / #E8DCC2 / #A88C66),
-FSlateBrush DrawAs RoundedBox + RoundingType HalfHeightRadius (a square = circle). Ground: basalt-dark
-strip, bottom ~24% (#0A0C10). (M_QR_Jupiter is a 3D surface material, not MD_UI: do not use it.)
-Title "QUIET RIFT: ENIGMA" (letter-spaced, pale #D8E2EC); stage line; thin bar (track #1C2633, fill
-pale cream #E8DCC2); percent right of the bar; optional detail sub-line; tip at the bottom, cross-fade
-every TipIntervalSeconds (7 s). No input focus; Visible while loading, HitTestInvisible while fading.
-Tips (canon: CLAUDE.md world canon, GAME_OVERVIEW.md, PLANET_MATERIALS_SCIENCE.md; nothing else):
-1. Jupiter hangs about four degrees wide in this sky, eight times the Moon you grew up under.
-2. The air is breathable nitrogen and oxygen. Your O2 meter only shows in caves, underwater and hazard zones.
-3. Sunlight out here is about a twenty-seventh of Earth's. The sky is still blue, just dimmer.
-4. On clear nights Jupiter lights the ground about five hundred times brighter than a full Moon on Earth.
-5. Leaves here are prismatic cellulose with crystal light-pipe veins: stained glass that works like a leaf.
-6. Life on this moon builds its hard parts from silica. Silicon is the second most common element in rock.
-7. Rustcap Fungus looks the same safe or toxic. Study it before you eat it.
-8. A miner with no depot still mines. The ore just ends up in a pile on the ground. Build the depot.
-9. Colonists eat from the depots every day. Let the food run low and the colony leader will send you for more.
-10. When raiders come, colonists with high morale grab a weapon. Hungry, frightened ones hide or run.
-11. Remnant structures are not ruins. They have power, they run cycles, and they respond to being approached.
-12. Every leader swap costs stability. The best leaders are found, not made.
-13. Boil wild water or drop a purification pellet in your canteen before you drink it.
-14. Night raises the threat. Wildlife is more aggressive after dark, and the colony needs you close.
-15. Each satellite outpost you take cuts the raids the Concordat can send against you.
-16. Seventeen probes came before the Meridian's Threshold. None came back.
-Travel labels: gameplay map "Charting the moon...", ReturnToMenu "Returning to the menu...".
+The fictional moon fills the lower frame, with a thin blue atmosphere over dark ridges and
+a small, cream-banded Jupiter above the horizon. Use the unlettered 1672 × 941 sRGB image
+in `QuietRiftEnigma/Resources/UI/JovianDawn.jpg`. The runtime module stages it as UFS.
+The Slate view decodes it on the game thread as needed, shares the brush across concurrent
+views and falls back to dark navy if resources are unavailable.
+
+- Keep the main menu at left over a soft shadow. The scenery takes no input.
+- The viewport UMG host and the MoviePlayer each create an SQRMoviePlayerLoadingScreen.
+  The live version follows the existing subsystem. The travel version takes a snapshot of
+  the current text and fraction, with an animated throbber while OpenLevel blocks.
+- QROrbitLayout.h crops to cover without stretching. Loading advances the view by up to
+  3.5% with the progress bar. Keep Jupiter and the sunrise visible through the entire move.
+  If replacing the art, update its focal points and the test in Tools/Tests/orbit_layout.cpp.
+- Keep the title at upper left and mode at upper right. Stage, detail and percentage sit
+  above the gold bar on the shaded lower edge. Rotating field notes sit below it. Edit the
+  sixteen notes in QRLoadingScreenWidget.cpp. Keep them short and consistent with the lore.
 
 ## 12. File ownership (two parallel implementers; no file in both lists)
 

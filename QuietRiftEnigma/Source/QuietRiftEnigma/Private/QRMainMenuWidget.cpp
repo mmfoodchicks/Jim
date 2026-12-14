@@ -20,6 +20,22 @@
 #include "QRBootLog.h"
 #include "QRLoadingScreenSubsystem.h"
 
+namespace QRTitleMenu
+{
+	// Keep labels readable across the bright limb, including the armed
+	// overwrite confirmation. The menu itself has no opaque backing plate.
+	static const FLinearColor Row(.009f,.022f,.038f,.78f);
+
+	static void Style(UButton* Button, FLinearColor Tint)
+	{
+		QRFieldUI::Style(Button,Tint,18,11);
+		FButtonStyle Style = Button->GetStyle();
+		Style.Hovered.TintColor = FSlateColor(FMath::Lerp(Tint,QRFieldUI::Ice,.21f));
+		Style.Disabled.TintColor = FSlateColor(FLinearColor(.004f,.012f,.023f,.58f));
+		Button->SetStyle(Style);
+	}
+}
+
 UQRMainMenuWidget::UQRMainMenuWidget(const FObjectInitializer& OI)
 	: Super(OI)
 {
@@ -44,13 +60,15 @@ TSharedRef<SWidget> UQRMainMenuWidget::RebuildWidget()
 		Background->SetAnchors(FAnchors(0,0,1,1));
 		Background->SetOffsets(FMargin(0));
 
-		auto* Panel = QRFieldUI::Sheet(WidgetTree,Canvas,436,530,HAlign_Left,30);
+		auto* Panel = QRFieldUI::Sheet(WidgetTree,Canvas,466,562,HAlign_Left,35,/*bFrameless*/true);
 		auto* Column = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
 		QRFieldUI::ScrollColumn(WidgetTree,Panel,Column);
 		const bool bHasSave = UGameplayStatics::DoesSaveGameExist(AutosaveSlotName, 0);
-		QRFieldUI::Line(WidgetTree,Column,TEXT("MERIDIAN   /   JOVIAN ORBIT"),10,QRFieldUI::Ice,170,14);
-		QRFieldUI::Line(WidgetTree,Column,TEXT("QUIET RIFT"),38,QRFieldUI::Paper,75);
-		QRFieldUI::Line(WidgetTree,Column,TEXT("ENIGMA"),17,QRFieldUI::Dawn,440,26);
+		QRFieldUI::Line(WidgetTree,Column,TEXT("JOVIAN ORBIT    /    2057"),10,QRFieldUI::Ice,170,14);
+		auto* Title = QRFieldUI::Line(WidgetTree,Column,TEXT("QUIET RIFT"),38,QRFieldUI::Paper,130);
+		Title->SetShadowOffset(FVector2D(0,2));
+		Title->SetShadowColorAndOpacity(FLinearColor(.0f,.0f,.0f,.8f));
+		QRFieldUI::Line(WidgetTree,Column,TEXT("ENIGMA"),16,QRFieldUI::Dawn,510,29);
 		ContinueButton = MakeMenuButton(Column, TEXT("Continue"));
 		NewGameButton     = MakeMenuButton(Column, TEXT("New Survival Game"), &NewGameLabel);
 		NewCreativeButton = MakeMenuButton(Column, TEXT("New Creative Game"), &NewCreativeLabel);
@@ -69,7 +87,7 @@ TSharedRef<SWidget> UQRMainMenuWidget::RebuildWidget()
 		if (QuitButton)     QuitButton->OnClicked.AddDynamic(this, &UQRMainMenuWidget::HandleQuit);
 
 		ContinueButton->SetIsEnabled(bHasSave);
-		QRFieldUI::Style(bHasSave ? ContinueButton.Get() : NewGameButton.Get(),QRFieldUI::Action,18,10);
+		QRTitleMenu::Style(bHasSave ? ContinueButton.Get() : NewGameButton.Get(),QRFieldUI::Action);
 		QRFieldUI::Type(TravelError,12,QRFieldUI::Dawn);
 		TravelError->SetAutoWrapText(true);
 		QRFieldUI::Line(WidgetTree,Column,bHasSave ? TEXT("QuickSave available") : TEXT("No saved expedition"),11,QRFieldUI::Soft);
@@ -79,7 +97,9 @@ TSharedRef<SWidget> UQRMainMenuWidget::RebuildWidget()
 
 UButton* UQRMainMenuWidget::MakeMenuButton(UVerticalBox* Parent, const FString& Label, TObjectPtr<UTextBlock>* OutLabel)
 {
-	return QRFieldUI::MenuAction(WidgetTree,Parent,Label,OutLabel);
+	UButton* Button = QRFieldUI::MenuAction(WidgetTree,Parent,Label,OutLabel);
+	QRTitleMenu::Style(Button,QRTitleMenu::Row);
+	return Button;
 }
 
 bool UQRMainMenuWidget::ConfirmOverwrite(UButton* Button, UTextBlock* Label)
@@ -102,7 +122,7 @@ bool UQRMainMenuWidget::ConfirmOverwrite(UButton* Button, UTextBlock* Label)
 	if (Label)
 	{
 		ArmedOriginalText = Label->GetText();
-		QRFieldUI::Style(Button,QRFieldUI::Danger,18,10);
+		QRTitleMenu::Style(Button,QRFieldUI::Danger);
 		Label->SetText(FText::FromString(TEXT("Overwrite save? Click again")));
 	}
 	return false;
@@ -114,7 +134,7 @@ void UQRMainMenuWidget::Disarm()
 	{
 		L->SetText(ArmedOriginalText);
 	}
-	if (UButton* B = ArmedButton.Get()) QRFieldUI::Style(B,QRFieldUI::Well,18,10);
+	if (UButton* B = ArmedButton.Get()) QRTitleMenu::Style(B,QRTitleMenu::Row);
 	ArmedButton.Reset();
 	ArmedLabel.Reset();
 	ArmedAtSeconds = 0.0;

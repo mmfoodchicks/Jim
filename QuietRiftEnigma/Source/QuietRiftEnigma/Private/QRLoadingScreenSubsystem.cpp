@@ -295,6 +295,8 @@ void UQRLoadingScreenSubsystem::SetupMoviePlayerScreen()
 	Attributes.bWaitForManualStop = false;
 	Attributes.MinimumLoadingScreenDisplayTime = 0.0f;
 	Attributes.WidgetLoadingScreen = SNew(SQRMoviePlayerLoadingScreen)
+		.MapTravel(true)
+		.Progress(DisplayedProgress)
 		.StageText(ResolveStageLabel())
 		.ReasonText(QRLoadingLook::ReasonLine(LoadReason))
 		.TipText(QRLoadingLook::GetTip(TipIndex));

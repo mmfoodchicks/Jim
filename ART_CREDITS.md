@@ -83,3 +83,7 @@ Nullmint Nodes, and `Leather037` for fungal and membrane skin.
 All other meshes were modelled procedurally in the builders (firearms, melee,
 tools, ammo, attachments, clothing, rigs, food, creatures with their rigs and
 animations). They are original work of this project.
+
+## Jovian Dawn | Main menu and loading screen
+
+`QuietRiftEnigma/Resources/UI/JovianDawn.jpg` is original AI-generated orbital artwork for Quiet Rift Enigma. It depicts the game's fictional moon. No NASA photograph or third-party texture was used. The game draws all lettering and progress indicators separately.

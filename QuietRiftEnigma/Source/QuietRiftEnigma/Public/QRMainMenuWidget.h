@@ -11,8 +11,8 @@ class UTextBlock;
 
 /**
  * Main menu shown by AQRMainMenuGameMode on L_MainMenu. Programmatic
- * C++ UMG with title + 4 buttons: New Game / Continue / Settings /
- * Quit. Continue is enabled only if a save exists.
+ * C++ UMG over the orbital backdrop with Survival, Creative, Continue,
+ * Settings and Quit. Continue is enabled only if a save exists.
  *
  * New Game / Continue open the gameplay map. Settings opens the
  * settings widget. Quit closes the application.

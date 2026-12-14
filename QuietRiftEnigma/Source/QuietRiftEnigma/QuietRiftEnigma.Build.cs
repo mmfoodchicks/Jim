@@ -31,10 +31,15 @@ public class QuietRiftEnigma : ModuleRules
 			"NetCore"
 		});
 
+		// Read with the platform file API, including inside packaged games.
+		RuntimeDependencies.Add("$(ProjectDir)/Resources/UI/JovianDawn.jpg", StagedFileType.UFS);
+
 		PrivateDependencyModuleNames.AddRange(new string[]
 		{
 			"Slate",
 			"SlateCore",
+			"ImageCore",
+			"ImageWrapper",
 			"PhysicsCore",
 			"ProceduralMeshComponent",
 			// Loading screen: threaded screen during the synchronous LoadMap

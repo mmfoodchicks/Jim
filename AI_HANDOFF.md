@@ -6,6 +6,15 @@ Use only `claude/unreal-cpp-blueprint-catchup-nGaRb`. Check the remote tip and l
 
 Brodey confirmed on 2026-12-14 that the final animals should look photorealistic and move like living creatures. Keep the alien anatomy and species cues in the Visual World Bible and PLANET_MATERIALS_SCIENCE.md. The simplified December rig reel demonstrates motion only. For final art, judge close-up surface detail, weight transfer, breathing, ground contact and reactions to the environment in Unreal under actual gameplay lighting. Check performance at herd scale too.
 
+## 2026-12-14 | Codex | UI Phase 3, Jovian dawn
+
+Started at 0e97c8e9. Brodey wanted the loading screen to feel like looking down at the moon from orbit. The main menu, live viewport and synchronous travel now share the same sunrise and typography so the scene stays coherent through OpenLevel. See LOADING_SCREEN_DESIGN.md section 11. No changes to saves, world generation, gameplay, maps or project settings.
+
+- The original generated JPEG is in normal Git at QuietRiftEnigma/Resources/UI/JovianDawn.jpg. Build.cs stages it as UFS. No LFS, Python or editor import needed for this UI pass. Keep text separate from the picture. Retain the dark fallback and game-thread resource creation if changing art.
+- Each view has its own Slate instance. The MoviePlayer receives the last real percentage and a throbber while the game thread is blocked. The live widget resumes the usual stages, tips and fade. The menu uses a shaded left edge and translucent buttons. Its scenery must never intercept clicks.
+- Verified 15 standalone C++ tests with UBSan and 32 Python tests. The new orbit_layout test covers 4,949 framing samples from 9:16 through 32:9. An initial portrait crop lost the sunrise, so the horizontal anchor is now 66%. The offline preview uses sample timing and approximate fonts. It cannot verify Slate rendering.
+- Outstanding on Windows with UE closed, rebuild Development Editor Win64. Check Main Menu, both new game modes, Continue, Settings, overwrite warning and return to menu in PIE. Check narrow windows, input after reveal and repeat travel. Test a packaged development build separately because PIE skips MoviePlayer. Look for `[QROrbit] Jovian dawn 1672x941 ready`, the same framing during the travel handoff and no jump to 100% before loading finishes. Check that the picture returns on the second trip.
+
 ## 2026-12-14 | Codex | Wildlife Phase 2, special movement
 
 Started at ac5ef7b. Checked the 37 rig entries, native classes, biome rules, PLANET_MATERIALS_SCIENCE and the actual custom skeletons first. This covers the five remaining native species from the rig importer. The 20 CSV-only species still lack gameplay classes. The dog stays separate. The existing spawn tables and starter population stay intact. Look in the biome rules or place one of each actor in a temporary test level to see these.
