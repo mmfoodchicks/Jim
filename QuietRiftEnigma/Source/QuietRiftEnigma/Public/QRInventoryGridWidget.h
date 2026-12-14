@@ -118,11 +118,19 @@ private:
 	UPROPERTY()
 	TObjectPtr<UTextBlock> StatusText = nullptr;
 
-	// Tarkov-style paper-doll: a character silhouette with equip slots
-	// (Helm / Body armour / Legs / Chest rig / Backpack / Hand) anchored over
-	// the matching body locations. Built into PaperDoll each Rebuild().
+	// The suit and list use the same drop surface and equip buttons.
 	UPROPERTY()
 	TObjectPtr<UCanvasPanel> PaperDoll = nullptr;
+
+	UPROPERTY()
+	TObjectPtr<UTextBlock> GearViewLabel = nullptr;
+
+	UPROPERTY()
+	TObjectPtr<UTextBlock> ProtectionLabel = nullptr;
+
+	bool bGearList = false;
+	UFUNCTION() void ToggleGearView();
+	void RemoveGear(UQRItemInstance* Item);
 
 	// Optional silhouette texture drawn behind the slots. If unset, a neutral
 	// humanoid is drawn from simple shapes so the panel still reads as a body.
@@ -202,7 +210,7 @@ private:
 	void RebuildPaperDoll();
 	void AddSilhouette();
 	void AddPaperDollSlot(const TCHAR* Label, int32 KindIndex,
-		UQRItemInstance* Item, float X, float Y);
+		UQRItemInstance* Item);
 
 	// Build + show / hide the context menu. ScreenPos is in absolute
 	// screen pixels; the menu is positioned just below that point.

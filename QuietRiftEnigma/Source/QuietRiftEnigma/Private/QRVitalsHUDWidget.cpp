@@ -1,5 +1,9 @@
 #include "QRVitalsHUDWidget.h"
 #include "QRFieldUI.h"
+#include "QRFieldArt.h"
+#include "QRItemPresentation.h"
+#include "Components/Image.h"
+#include "Engine/Texture2D.h"
 #include "QRSurvivalComponent.h"
 #include "Blueprint/WidgetTree.h"
 #include "Components/CanvasPanel.h"
@@ -25,6 +29,7 @@ namespace
 		VI_Oxygen   = 4,
 		VI_Count    = 5,
 	};
+	static_assert(VI_Count==int32(QRFieldArt::Mark::Count));
 }
 
 UQRVitalsHUDWidget::UQRVitalsHUDWidget(const FObjectInitializer& OI)
@@ -39,10 +44,9 @@ TSharedRef<SWidget> UQRVitalsHUDWidget::RebuildWidget()
 		UCanvasPanel* Canvas = WidgetTree->ConstructWidget<UCanvasPanel>(UCanvasPanel::StaticClass());
 		WidgetTree->RootWidget = Canvas;
 
-		// Dark translucent backing panel groups the vitals into one block.
-		UBorder* Panel = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass());
-		Panel->SetBrushColor(FLinearColor(.008f,.016f,.030f,.83f));
-		Panel->SetPadding(FMargin(12.0f, 10.0f));
+		auto* Panel = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass());
+		Panel->SetBrushColor(QRFieldUI::Glass);
+		Panel->SetPadding(FMargin(14,9));
 
 		Root = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
 		Panel->SetContent(Root);
@@ -52,80 +56,57 @@ TSharedRef<SWidget> UQRVitalsHUDWidget::RebuildWidget()
 		Labels.SetNum(VI_Count);
 		Rows.SetNum(VI_Count);
 
-		MakeRow(VI_Health,  FText::FromString(TEXT("HP")),  FLinearColor(0.85f, 0.20f, 0.20f, 1.0f));
-		MakeRow(VI_Stamina, FText::FromString(TEXT("STA")), QRFieldUI::Ice);
-		MakeRow(VI_Hunger,  FText::FromString(TEXT("FOOD")),FLinearColor(0.85f, 0.55f, 0.20f, 1.0f));
-		MakeRow(VI_Thirst,  FText::FromString(TEXT("H2O")), FLinearColor(0.30f, 0.65f, 0.95f, 1.0f));
-		MakeRow(VI_Oxygen,  FText::FromString(TEXT("OX")),  FLinearColor(0.65f, 0.90f, 0.95f, 1.0f));
+		Colors.SetNum(VI_Count);
+		MakeRow(VI_Health,  TEXT("Health"),  FLinearColor(.99f,.38f,.31f));
+		MakeRow(VI_Stamina, TEXT("Stamina"), QRFieldUI::Ice);
+		MakeRow(VI_Hunger,  TEXT("Food"),    QRFieldUI::Dawn);
+		MakeRow(VI_Thirst,  TEXT("Water"),   FLinearColor(.27f,.63f,1.f));
+		MakeRow(VI_Oxygen,  TEXT("Oxygen"),  QRFieldUI::Paper);
+		Rows[VI_Oxygen]->SetVisibility(ESlateVisibility::Collapsed);
+		RefreshAll();
 	}
 
 	return Super::RebuildWidget();
 }
 
-UHorizontalBox* UQRVitalsHUDWidget::MakeRow(int32 Index, const FText& LabelText, FLinearColor FillColor)
+void UQRVitalsHUDWidget::MakeRow(int32 Index, const TCHAR* LabelText, FLinearColor FillColor)
 {
-	if (!Root || !WidgetTree) return nullptr;
-
-	UHorizontalBox* Row = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass());
-
-	// Label cell — fixed-width box keeps every bar's left edge aligned.
-	UTextBlock* LabelText2 = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
-	LabelText2->SetText(LabelText);
-	LabelText2->SetColorAndOpacity(FSlateColor(FLinearColor(0.82f, 0.85f, 0.90f, 1.0f)));
+	auto* Row = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass());
+	auto Cell = [&](UWidget* Content, float Width, float Height)
 	{
-		FSlateFontInfo Font = LabelText2->GetFont();
-		Font.Size = 12;
-		LabelText2->SetFont(Font);
-	}
-	USizeBox* LabelBox = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass());
-	LabelBox->SetWidthOverride(44.0f);
-	LabelBox->SetContent(LabelText2);
-	UHorizontalBoxSlot* LabelSlot = Row->AddChildToHorizontalBox(LabelBox);
-	if (LabelSlot)
+		auto* Box = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass());
+		Box->SetWidthOverride(Width);
+		Box->SetHeightOverride(Height);
+		Box->SetContent(Content);
+		auto* SlotCell = Row->AddChildToHorizontalBox(Box);
+		SlotCell->SetVerticalAlignment(VAlign_Center);
+	};
+	auto* Icon = WidgetTree->ConstructWidget<UImage>(UImage::StaticClass());
+	if (auto* Mark = QRItemPresentation::Vital(static_cast<QRFieldArt::Mark>(Index)))
 	{
-		LabelSlot->SetPadding(FMargin(0, 0, 8, 0));
-		LabelSlot->SetVerticalAlignment(VAlign_Center);
+		Icon->SetBrushFromTexture(Mark,false);
+		Icon->SetColorAndOpacity(FillColor);
 	}
+	else Icon->SetVisibility(ESlateVisibility::Hidden);
+	Cell(Icon,19,19);
+	auto* Label = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
+	QRFieldUI::Type(Label,12,QRFieldUI::Paper);
+	Label->SetText(FText::FromString(LabelText));
+	Cell(QRFieldUI::FitLine(WidgetTree,Label,HAlign_Center),80,23);
 
-	// Progress bar in a fixed-size box so every vital reads the same.
-	UProgressBar* Bar = WidgetTree->ConstructWidget<UProgressBar>(UProgressBar::StaticClass());
+	auto* Bar = WidgetTree->ConstructWidget<UProgressBar>(UProgressBar::StaticClass());
 	Bar->SetFillColorAndOpacity(FillColor);
-	Bar->SetPercent(1.0f);
+	Bar->SetPercent(1.f);
+	Cell(Bar,QRFieldGeometry::MeterWidth,Index==VI_Health ? 8.f : 5.f);
 
-	USizeBox* BarBox = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass());
-	BarBox->SetWidthOverride(163.0f);
-	BarBox->SetHeightOverride(9.0f);
-	BarBox->SetContent(Bar);
-
-	UHorizontalBoxSlot* BarSlot = Row->AddChildToHorizontalBox(BarBox);
-	if (BarSlot)
-	{
-		BarSlot->SetPadding(FMargin(0, 2, 8, 2));
-		BarSlot->SetVerticalAlignment(VAlign_Center);
-	}
-
-	// Numeric readout cell.
-	UTextBlock* Numeric = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
-	Numeric->SetText(FText::FromString(TEXT("100")));
-	Numeric->SetColorAndOpacity(FSlateColor(FLinearColor::White));
-	{
-		FSlateFontInfo Font = Numeric->GetFont();
-		Font.Size = 12;
-		Numeric->SetFont(Font);
-	}
-	UHorizontalBoxSlot* NumericSlot = Row->AddChildToHorizontalBox(Numeric);
-	if (NumericSlot)
-	{
-		NumericSlot->SetVerticalAlignment(VAlign_Center);
-	}
-
-	UVerticalBoxSlot* RowSlot = Root->AddChildToVerticalBox(Row);
-	if (RowSlot) RowSlot->SetPadding(FMargin(0, 2));
-
-	Bars[Index]   = Bar;
+	auto* Numeric = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
+	QRFieldUI::Type(Numeric,13,QRFieldUI::Paper);
+	Cell(QRFieldUI::FitLine(WidgetTree,Numeric,HAlign_Right),47,23);
+	Root->AddChildToVerticalBox(Row)->SetPadding(FMargin(0,1));
+	Bars[Index] = Bar;
+	Colors[Index] = FillColor;
 	Labels[Index] = Numeric;
-	if (Rows.IsValidIndex(Index)) Rows[Index] = Row;
-	return Row;
+	Rows[Index] = Row;
 }
 
 void UQRVitalsHUDWidget::Bind(UQRSurvivalComponent* InSurvival)
@@ -179,9 +160,12 @@ void UQRVitalsHUDWidget::RefreshAll()
 
 	auto SetRow = [&](int32 Idx, float Cur, float Max)
 	{
-		const float Pct = (Max > 0.0f) ? FMath::Clamp(Cur / Max, 0.0f, 1.0f) : 0.0f;
-		if (Bars[Idx])   Bars[Idx]->SetPercent(Pct);
-		if (Labels[Idx]) Labels[Idx]->SetText(FText::AsNumber(FMath::RoundToInt(Cur)));
+		const bool bLow = QRFieldGeometry::Low(Cur,Max);
+		Bars[Idx]->SetPercent(QRFieldGeometry::Fraction(Cur,Max));
+		Bars[Idx]->SetFillColorAndOpacity(bLow ? QRFieldUI::Alert : Colors[Idx]);
+		Labels[Idx]->SetColorAndOpacity(FSlateColor(bLow ? QRFieldUI::Alert : QRFieldUI::Paper));
+		Labels[Idx]->SetText(FText::FromString(FString::Printf(TEXT("%s%d"),
+			bLow ? TEXT("! ") : TEXT(""),FMath::RoundToInt(Cur))));
 	};
 
 	SetRow(VI_Health,  Survival->Health,   Survival->MaxHealth);
@@ -193,7 +177,7 @@ void UQRVitalsHUDWidget::RefreshAll()
 	// O2 hide-when-full: per the canon (breathable Earth-like Jovian
 	// moon atmosphere), oxygen is only worth showing when the player is
 	// actually under threat -- caves, underwater, hazard zones. Show the
-	// row when O2 is at or below 95% of max, hide it when full. Survival
+	// row when O2 is below 95% of max, hide it when full. Survival
 	// component still ticks oxygen normally underneath; this only
 	// affects display.
 	if (Rows.IsValidIndex(VI_Oxygen) && Rows[VI_Oxygen])

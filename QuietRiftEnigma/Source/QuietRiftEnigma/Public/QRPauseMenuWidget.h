@@ -11,13 +11,8 @@ class UVerticalBox;
 class UTextBlock;
 
 /**
- * Pause overlay shown when the player hits Esc. Programmatic C++ UMG —
- * Resume / Save / Settings / Quit-to-Menu / Quit-to-Desktop buttons in
- * a center column over a half-opaque background.
- *
- * AQRCharacter binds Esc to TogglePause which spawns this on first call
- * and pauses the world. Resume / Save / Quit close the overlay and
- * unpause; Settings opens the settings widget on top.
+ * Left-aligned pause actions over the current world. Save feedback
+ * comes from the save system. Settings opens above this widget.
  */
 UCLASS()
 class QUIETRIFTENIGMA_API UQRPauseMenuWidget : public UUserWidget

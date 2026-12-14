@@ -1,5 +1,8 @@
 #include "QRMissionHUDWidget.h"
 #include "QRFieldUI.h"
+#include "Components/HorizontalBox.h"
+#include "Components/HorizontalBoxSlot.h"
+#include "GameFramework/Pawn.h"
 #include "QRMissionDirector.h"
 #include "Blueprint/WidgetTree.h"
 #include "Components/CanvasPanel.h"
@@ -17,15 +20,16 @@ TSharedRef<SWidget> UQRMissionHUDWidget::RebuildWidget()
 		WidgetTree->RootWidget = Canvas;
 
 		UBorder* Panel = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass());
-		Panel->SetBrushColor(FLinearColor(.008f,.016f,.030f,.83f));
-		Panel->SetPadding(FMargin(10.0f, 8.0f));
+		Panel->SetBrushColor(QRFieldUI::Glass);
+		Panel->SetPadding(FMargin(16,12));
 		QRFieldUI::Dock(WidgetTree,Canvas,Panel,QRFieldGeometry::Objectives,HAlign_Right,VAlign_Top);
 
 		MissionList = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
 		auto* Limit = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass());
-		Limit->SetMaxDesiredWidth(345);
+		Limit->SetWidthOverride(310);
 		Limit->SetContent(MissionList);
 		Panel->SetContent(Limit);
+		Refresh();
 	}
 	return Super::RebuildWidget();
 }
@@ -78,47 +82,54 @@ void UQRMissionHUDWidget::HandleProgress(FName, int32)   { Refresh(); }
 void UQRMissionHUDWidget::Refresh()
 {
 	if (!MissionList) return;
-	MissionList->ClearChildren();
-	if (!Director) return;
-
-	// Hide the whole panel when nothing is active.
-	SetVisibility(Director->ActiveMissions.Num() > 0
-		? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
-
-	auto AddLine = [this](const FString& Text, float Size, FLinearColor Color)
+	const int32 Count = Director ? Director->ActiveMissions.Num() : 0;
+	SetVisibility(Count ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
+	// Reuse the rows on the one-second distance refresh. Mission IDs
+	// can change without the number of objectives changing.
+	if (Names.Num()!=Count)
 	{
-		UTextBlock* T = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
-		T->SetText(FText::FromString(Text));
-		T->SetAutoWrapText(true);
-		T->SetColorAndOpacity(FSlateColor(Color));
-		FSlateFontInfo Font = T->GetFont();
-		Font.Size = Size;
-		T->SetFont(Font);
-		UVerticalBoxSlot* S = MissionList->AddChildToVerticalBox(T);
-		if (S) S->SetPadding(FMargin(0, 1));
-	};
+		MissionList->ClearChildren();
+		Names.Reset();
+		Readouts.Reset();
+		if (!Count) return;
+		QRFieldUI::Line(WidgetTree,MissionList,TEXT("MISSIONS"),11,QRFieldUI::Dawn,180,7);
+		MissionList->AddChildToVerticalBox(QRFieldUI::Rule(WidgetTree,FLinearColor(.14f,.30f,.35f),1));
+		for (int32 I=0; I<Count; ++I)
+		{
+			auto* Row = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass());
+			MissionList->AddChildToVerticalBox(Row)->SetPadding(FMargin(0,8,0,1));
+			auto* NameLabel = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
+			QRFieldUI::Type(NameLabel,13,QRFieldUI::Paper);
+			NameLabel->SetAutoWrapText(true);
+			auto* TitleSlot = Row->AddChildToHorizontalBox(NameLabel);
+			TitleSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+			TitleSlot->SetPadding(FMargin(0,0,10,0));
+			Names.Add(NameLabel);
+			auto* Readout = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
+			QRFieldUI::Type(Readout,12,QRFieldUI::Ice);
+			Readout->SetJustification(ETextJustify::Right);
+			Row->AddChildToHorizontalBox(Readout)->SetVerticalAlignment(VAlign_Top);
+			Readouts.Add(Readout);
+		}
+	}
 
-	AddLine(TEXT("MISSIONS"), 11, QRFieldUI::Dawn);
-
-	for (const FQRActiveMission& M : Director->ActiveMissions)
+	for (int32 I=0; I<Count; ++I)
 	{
-		// Display name from the template row; raw id as fallback.
-		FString Name = M.MissionId.ToString();
+		const FQRActiveMission& M = Director->ActiveMissions[I];
+		FText Name = FText::FromName(M.MissionId);
 		if (Director->MissionTemplateTable)
 		{
-			if (const FQRMissionTemplateRow* Row =
-				Director->MissionTemplateTable->FindRow<FQRMissionTemplateRow>(M.MissionId, TEXT("QRMissionHUD"), false))
-			{
-				if (!Row->DisplayName.IsEmpty()) Name = Row->DisplayName.ToString();
-			}
+			const auto* Row = Director->MissionTemplateTable->FindRow<FQRMissionTemplateRow>(
+				M.MissionId,TEXT("QRMissionHUD"),false);
+			if (Row && !Row->DisplayName.IsEmpty()) Name = Row->DisplayName;
 		}
-		FString Line = FString::Printf(TEXT("%s   %d/%d"), *Name, M.CurrentProgress, M.TargetQuantity);
-		if (M.bHasTargetLocation && M.Family == EQRMissionFamily::ScoutPOI)
+		if (!Names[I]->GetText().EqualTo(Name)) Names[I]->SetText(Name);
+		FString Info = FString::Printf(TEXT("%d / %d"),M.CurrentProgress,M.TargetQuantity);
+		if (M.bHasTargetLocation && M.Family==EQRMissionFamily::ScoutPOI)
 		{
-			Line += FString::Printf(TEXT("  (%.0fm)"),
-				FVector::Dist2D(M.TargetLocation,
-					GetOwningPlayerPawn() ? GetOwningPlayerPawn()->GetActorLocation() : FVector::ZeroVector) / 100.0f);
+			if (auto* Pawn = GetOwningPlayerPawn())
+				Info += FString::Printf(TEXT("\n%.0f m"),FVector::Dist2D(M.TargetLocation,Pawn->GetActorLocation())/100.);
 		}
-		AddLine(Line, 12, FLinearColor::White);
+		if (Readouts[I]->GetText().ToString()!=Info) Readouts[I]->SetText(FText::FromString(Info));
 	}
 }

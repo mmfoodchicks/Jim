@@ -8,18 +8,13 @@ class UHorizontalBox;
 class UBorder;
 class UTextBlock;
 class UImage;
+class USizeBox;
 class UQRHotbarComponent;
 class UQRItemInstance;
 
 /**
- * Programmatic hotbar HUD. Builds 9 slot tiles in a horizontal row at the
- * bottom-center of the screen. Each tile shows the slot index, item name
- * (or "—" for empty), and stack quantity. The currently-active slot is
- * tinted.
- *
- * No UMG asset is required — the widget tree is constructed in C++ via
- * UWidgetTree::ConstructWidget so the harness can show something even
- * before the user authors a polished WBP version in the editor.
+ * Nine numbered slots. The warm line marks the active tile, with its
+ * full title above the row. Liquid safety stays visible on inactive tiles.
  */
 UCLASS()
 class QUIETRIFTENIGMA_API UQRHotbarHUDWidget : public UUserWidget
@@ -56,6 +51,12 @@ private:
 
 	UPROPERTY()
 	TArray<TObjectPtr<UImage>> SlotIcons;
+
+	UPROPERTY()
+	TArray<TObjectPtr<UTextBlock>> SlotKeys;
+
+	UPROPERTY()
+	TArray<TObjectPtr<USizeBox>> SlotLines;
 
 	void RefreshAll();
 	void RefreshSlot(int32 SlotIndex);

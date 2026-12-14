@@ -138,9 +138,9 @@ TSharedRef<SWidget> UQRInventoryGridWidget::RebuildWidget()
 		auto* Head = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass());
 		Column->AddChildToVerticalBox(Head);
 		auto* Title = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
-		QRFieldUI::Type(Title,22,QRFieldUI::Paper,35);
-		Title->SetText(FText::FromString(TEXT("Inventory")));
-		Head->AddChildToHorizontalBox(Title)->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+		QRFieldUI::Type(Title,21,QRFieldUI::Paper,115);
+		Title->SetText(FText::FromString(TEXT("INVENTORY")));
+		Head->AddChildToHorizontalBox(QRFieldUI::FitLine(WidgetTree,Title))->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
 		auto Meter = [&](TObjectPtr<UTextBlock>& Text, TObjectPtr<UProgressBar>& Bar)
 		{
 			auto* Stack = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
@@ -184,13 +184,30 @@ TSharedRef<SWidget> UQRInventoryGridWidget::RebuildWidget()
 				DollColSlot->SetVerticalAlignment(VAlign_Top);
 			}
 
-			QRFieldUI::Line(WidgetTree,DollCol,TEXT("EQUIPMENT"),12,QRFieldUI::Ice,130,10);
+			auto* Heading = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass());
+			DollCol->AddChildToVerticalBox(Heading)->SetPadding(FMargin(0,4,0,6));
+			auto* Equipment = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
+			QRFieldUI::Type(Equipment,12,QRFieldUI::Ice,130);
+			Equipment->SetText(FText::FromString(TEXT("EQUIPMENT")));
+			auto* HeadingSlot = Heading->AddChildToHorizontalBox(Equipment);
+			HeadingSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+			HeadingSlot->SetVerticalAlignment(VAlign_Center);
+			auto* Toggle = WidgetTree->ConstructWidget<UButton>(UButton::StaticClass());
+			QRFieldUI::Style(Toggle,QRFieldUI::Action,12,5);
+			GearViewLabel = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
+			QRFieldUI::Type(GearViewLabel,11,QRFieldUI::Paper);
+			GearViewLabel->SetText(FText::FromString(TEXT("List view")));
+			Toggle->SetContent(GearViewLabel);
+			Toggle->SetToolTipText(FText::FromString(TEXT("Switch between the suit diagram and detailed gear list.")));
+			Toggle->OnClicked.AddDynamic(this,&UQRInventoryGridWidget::ToggleGearView);
+			Heading->AddChildToHorizontalBox(Toggle);
 
 			// Fixed-size canvas the silhouette + slots are positioned into. A
 			// bare UCanvasPanel reports no desired size, so a SizeBox pins the
 			// paper-doll footprint and the Border draws the backing panel.
 			UBorder* DollFrame = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass());
 			DollFrame->SetBrushColor(QRFieldUI::Well);
+			DollFrame->SetPadding(FMargin(0));
 			UVerticalBoxSlot* DFS = DollCol->AddChildToVerticalBox(DollFrame);
 			if (DFS) DFS->SetPadding(FMargin(0));
 
@@ -201,6 +218,9 @@ TSharedRef<SWidget> UQRInventoryGridWidget::RebuildWidget()
 
 			PaperDoll = WidgetTree->ConstructWidget<UCanvasPanel>(UCanvasPanel::StaticClass());
 			DollSize->SetContent(PaperDoll);
+			DollCol->AddChildToVerticalBox(QRFieldUI::Rule(WidgetTree,QRFieldUI::Action,2));
+			ProtectionLabel = QRFieldUI::Line(WidgetTree,DollCol,TEXT(""),12,QRFieldUI::Dawn,20);
+			CastChecked<UVerticalBoxSlot>(ProtectionLabel->Slot)->SetPadding(FMargin(0,6,0,0));
 		}
 
 		// Right column: the three labeled grids stacked.
@@ -255,9 +275,9 @@ TSharedRef<SWidget> UQRInventoryGridWidget::RebuildWidget()
 
 		StatusText = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
 		QRFieldUI::Type(StatusText,12,QRFieldUI::Soft);
-		StatusText->SetAutoWrapText(true);
 		UpdateHint();
-		UVerticalBoxSlot* SS = Column->AddChildToVerticalBox(StatusText);
+		// Long item hints must not push the fixed gear canvas into the footer.
+		UVerticalBoxSlot* SS = Column->AddChildToVerticalBox(QRFieldUI::FitLine(WidgetTree,StatusText));
 		if (SS) SS->SetPadding(FMargin(0, 12, 0, 0));
 	}
 	return Super::RebuildWidget();
@@ -349,12 +369,23 @@ void UQRInventoryGridWidget::Rebuild()
 	RefreshHeader();
 }
 
+void UQRInventoryGridWidget::ToggleGearView()
+{
+	if (PressedItem || ContextMenu || InspectPopup || !GearViewLabel) return;
+	bGearList = !bGearList;
+	GearViewLabel->SetText(FText::FromString(bGearList ? TEXT("Suit view") : TEXT("List view")));
+	HoveredItem = nullptr;
+	RebuildPaperDoll();
+	UpdateHint();
+	QRUISound::PlayClick(this);
+}
+
 void UQRInventoryGridWidget::RebuildPaperDoll()
 {
 	if (!PaperDoll || !Inventory) return;
 	PaperDoll->ClearChildren();
 
-	AddSilhouette();
+	if (!bGearList) AddSilhouette();
 
 	// Slot columns leave room for the suit even with a full pack.
 	static_assert(PaperDollWidth == QRFieldGeometry::DollWidth && PaperDollSlot == QRFieldGeometry::Slot &&
@@ -367,15 +398,27 @@ void UQRInventoryGridWidget::RebuildPaperDoll()
 	UQRItemInstance* Hand  = Inventory->HandSlot.Get();
 	UQRItemInstance* Off   = Inventory->OffhandSlot.Get();
 
-	// Leave the center clear for a live front elevation of the suit.
-	const float Left = QRFieldGeometry::PackX, Right = QRFieldGeometry::RigX;
-	AddPaperDollSlot(TEXT("Helm"),1,Helm,Left,28);
-	AddPaperDollSlot(TEXT("Chest"),2,Chest,Left,126);
-	AddPaperDollSlot(TEXT("Legs"),3,Legs,Left,224);
-	AddPaperDollSlot(TEXT("Hand"),6,Hand,Left,345);
-	AddPaperDollSlot(TEXT("Rig"),4,Rig,Right,75);
-	AddPaperDollSlot(TEXT("Backpack"),5,Pack,Right,190);
-	AddPaperDollSlot(TEXT("Offhand"),7,Off,Right,345);
+	if (ProtectionLabel)
+	{
+		float Total = 0;
+		int32 Pieces = 0;
+		for (const auto* Item : {Helm,Chest,Legs})
+		{
+			if (!Item || !Item->Definition) continue;
+			++Pieces;
+			Total += UQRInventoryComponent::ArmourProtection(Item->Definition);
+		}
+		// Match the cap in UQRSurvivalComponent::SetArmourDamageReduction.
+		ProtectionLabel->SetText(FText::FromString(FString::Printf(TEXT("Armour    %d / 3      •      %.0f%% protection"),
+			Pieces,100.f*FMath::Clamp(Total,0.f,.95f))));
+	}
+	AddPaperDollSlot(TEXT("Helm"),1,Helm);
+	AddPaperDollSlot(TEXT("Chest"),2,Chest);
+	AddPaperDollSlot(TEXT("Legs"),3,Legs);
+	AddPaperDollSlot(TEXT("Rig"),4,Rig);
+	AddPaperDollSlot(TEXT("Backpack"),5,Pack);
+	AddPaperDollSlot(TEXT("Hand"),6,Hand);
+	AddPaperDollSlot(TEXT("Offhand"),7,Off);
 }
 
 void UQRInventoryGridWidget::AddSilhouette()
@@ -397,7 +440,7 @@ void UQRInventoryGridWidget::AddSilhouette()
 }
 
 void UQRInventoryGridWidget::AddPaperDollSlot(const TCHAR* Label, int32 KindIndex,
-	UQRItemInstance* Item, float X, float Y)
+	UQRItemInstance* Item)
 {
 	if (!PaperDoll) return;
 
@@ -406,41 +449,94 @@ void UQRInventoryGridWidget::AddPaperDollSlot(const TCHAR* Label, int32 KindInde
 	Btn->KindIndex = KindIndex;
 	Btn->SlotItem = Item;
 
+	const auto Rect = QRFieldGeometry::Gear(KindIndex,bGearList);
 	const bool bMatch = GrabbedItem && FitsSlot(KindIndex);
-	QRFieldUI::Style(Btn,bMatch ? QRFieldUI::Action : Item ? FLinearColor(.038f,.096f,.135f) : QRFieldUI::Ink,3,3);
-	auto* Box = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
-	auto* Tag = QRFieldUI::Line(WidgetTree,Box,FString(Label).ToUpper(),9,
-		bMatch ? QRFieldUI::Dawn : QRFieldUI::Soft,15,4);
-	Tag->SetJustification(ETextJustify::Center);
-	const FString Full = Item && Item->Definition ? QRGridDisplayName(Item->Definition) : FString();
-	if (Item && Item->Definition)
+	const bool bReserved = KindIndex==int32(EEquipKind::Offhand) && Inventory->HandSlot &&
+		Inventory->HandSlot->Definition && Inventory->HandSlot->Definition->bIsTwoHanded;
+	const UQRItemDefinition* Def = Item ? Item->Definition.Get() : nullptr;
+	const FString Full = Def ? QRGridDisplayName(Def) : FString();
+	const int32 Condition = Def ? QRFieldGeometry::Condition(Item->Durability,Def->MaxDurability) : -1;
+	const bool bWornOut = Condition>=0 && Condition<=20;
+	const FLinearColor Background = bMatch ? QRFieldUI::Action :
+		Def ? FLinearColor(.028f,.065f,.095f) : QRFieldUI::Ink;
+	QRFieldUI::Style(Btn,Background,bGearList ? 10.f : 2.f,3);
+	Btn->SetClipping(EWidgetClipping::ClipToBounds);
+	Btn->SetToolTipText(FText::FromString(Def ? QRItemPresentation::Tooltip(Item) :
+		bReserved ? FString(TEXT("Your main item occupies both hands.")) : FString(Label)));
+
+	auto* Labels = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
+	const FString Empty = bReserved ? TEXT("In use") : bMatch ? TEXT("Place") : TEXT("Empty");
+	auto TextLine = [&](const FString& Copy, int32 Size, FLinearColor Color, int32 Tracking)
 	{
-		if (auto* Texture = QRItemPresentation::Icon(Item->Definition))
+		auto* Text = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
+		Text->SetText(FText::FromString(Copy));
+		QRFieldUI::Type(Text,Size,Color,Tracking);
+		Labels->AddChildToVerticalBox(QRFieldUI::FitLine(WidgetTree,Text,bGearList ? HAlign_Left : HAlign_Center));
+	};
+	TextLine(FString(Label).ToUpper(),bGearList ? 10 : 9,bMatch ? QRFieldUI::Dawn : QRFieldUI::Soft,bGearList ? 105 : 15);
+
+	auto* Frame = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass());
+	const float Side = bGearList ? 39.f : 27.f;
+	Frame->SetWidthOverride(Side);
+	Frame->SetHeightOverride(Side);
+	if (auto* Texture = QRItemPresentation::Icon(Def))
+	{
+		auto* Icon = WidgetTree->ConstructWidget<UImage>(UImage::StaticClass());
+		Icon->SetBrushFromTexture(Texture,false);
+		Frame->SetContent(Icon);
+	}
+
+	UWidget* SlotContent = Labels;
+	if (bGearList)
+	{
+		auto* Row = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass());
+		auto* Visual = Row->AddChildToHorizontalBox(Frame);
+		Visual->SetPadding(FMargin(0,0,10,0));
+		Visual->SetVerticalAlignment(VAlign_Center);
+		TextLine(Def ? Full : Empty,13,Def ? QRFieldUI::Paper : QRFieldUI::Soft,0);
+		auto* Center = Row->AddChildToHorizontalBox(Labels);
+		Center->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+		Center->SetVerticalAlignment(VAlign_Center);
+		Center->SetPadding(FMargin(0,0,8,0));
+
+		FString Stat;
+		if (Condition>=0) Stat = Condition==0 ? FString(TEXT("Broken")) : FString::Printf(TEXT("%d%%"),Condition);
+		else if (Def && Def->ContainerGridW>0 && Def->ContainerGridH>0 && Def->ContainerSlot!=EQRContainerSlotType::None)
+			Stat = FString::Printf(TEXT("%d × %d"),Def->ContainerGridW,Def->ContainerGridH);
+		else if (Def && Item->Quantity>1) Stat = FString::Printf(TEXT("×%d"),Item->Quantity);
+		if (!Stat.IsEmpty())
 		{
-			auto* Frame = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass());
-			Frame->SetWidthOverride(28);
-			Frame->SetHeightOverride(28);
-			auto* Icon = WidgetTree->ConstructWidget<UImage>(UImage::StaticClass());
-			Icon->SetBrushFromTexture(Texture,false);
-			Frame->SetContent(Icon);
-			Box->AddChildToVerticalBox(Frame)->SetHorizontalAlignment(HAlign_Center);
+			auto* Detail = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
+			QRFieldUI::Type(Detail,12,bWornOut ? QRFieldUI::Alert : QRFieldUI::Ice);
+			Detail->SetText(FText::FromString(Stat));
+			Row->AddChildToHorizontalBox(Detail)->SetVerticalAlignment(VAlign_Center);
+		}
+		SlotContent = Row;
+	}
+	else
+	{
+		if (Def) Labels->AddChildToVerticalBox(Frame)->SetHorizontalAlignment(HAlign_Center);
+		FString Short = Def ? Full : Empty;
+		if (Short.Len()>8) Short = Short.Left(7)+TEXT("…");
+		TextLine(Short,10,Def ? QRFieldUI::Paper : QRFieldUI::Soft,0);
+		if (Condition>=0)
+		{
+			auto* Wear = WidgetTree->ConstructWidget<UProgressBar>(UProgressBar::StaticClass());
+			Wear->SetPercent(Condition*.01f);
+			Wear->SetFillColorAndOpacity(bWornOut ? QRFieldUI::Alert : QRFieldUI::Ice);
+			auto* Bar = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass());
+			Bar->SetHeightOverride(3);
+			Bar->SetContent(Wear);
+			Labels->AddChildToVerticalBox(Bar)->SetPadding(FMargin(5,2,5,0));
 		}
 	}
-	FString Short = Full.IsEmpty() ? (bMatch ? TEXT("Place") : TEXT("Empty")) : Full;
-	if (Short.Len() > 8) Short = Short.Left(7) + TEXT("…");
-	auto* Value = QRFieldUI::Line(WidgetTree,Box,Short,10,Item ? QRFieldUI::Paper : QRFieldUI::Soft);
-	Value->SetJustification(ETextJustify::Center);
-	Btn->SetToolTipText(FText::FromString(Full.IsEmpty() ? FString(Label) : QRItemPresentation::Tooltip(Item)));
-	Btn->SetClipping(EWidgetClipping::ClipToBounds);
-	Btn->SetContent(Box);
-
-	UCanvasPanelSlot* S = PaperDoll->AddChildToCanvas(Btn);
-	if (S)
-	{
-		S->SetPosition(FVector2D(X, Y));
-		S->SetSize(FVector2D(QRFieldGeometry::Wide,PaperDollSlot));
-		S->SetZOrder(5);
-	}
+	auto* Inner = CastChecked<UButtonSlot>(Btn->AddChild(SlotContent));
+	Inner->SetHorizontalAlignment(HAlign_Fill);
+	Inner->SetVerticalAlignment(VAlign_Center);
+	auto* Area = PaperDoll->AddChildToCanvas(Btn);
+	Area->SetPosition(FVector2D(Rect.X,Rect.Y));
+	Area->SetSize(FVector2D(Rect.W,Rect.H));
+	Area->SetZOrder(5);
 }
 
 bool UQRInventoryGridWidget::FitsSlot(int32 KindIndex) const
@@ -514,20 +610,37 @@ void UQRInventoryGridWidget::HandleEquipSlotClicked(int32 KindIndex)
 		return;
 	}
 
-	// Only an empty cursor may remove gear.
-	UQRItemInstance* Removed = nullptr;
+	// Resolve at click time. A pickup or a replicated change can rebuild
+	// the slot widgets while the pointer is down.
+	UQRItemInstance* Worn = nullptr;
 	switch (Kind)
 	{
-	case EEquipKind::Helm:     Inventory->TryUnequipArmour(EQRArmourSlot::Helm, Removed); break;
-	case EEquipKind::Chest:    Inventory->TryUnequipArmour(EQRArmourSlot::Chest, Removed); break;
-	case EEquipKind::Legs:     Inventory->TryUnequipArmour(EQRArmourSlot::Legs, Removed); break;
-	case EEquipKind::Rig:      Inventory->TryUnequipContainer(EQRContainerSlotType::ChestRig, Removed); break;
-	case EEquipKind::Backpack: Inventory->TryUnequipContainer(EQRContainerSlotType::Backpack, Removed); break;
-	case EEquipKind::Hand:     Inventory->ClearHandSlot(); break;
-	case EEquipKind::Offhand:  Inventory->ClearOffhand();  break;
+	case EEquipKind::Helm: Worn = Inventory->EquippedHelm; break;
+	case EEquipKind::Chest: Worn = Inventory->EquippedChestArmour; break;
+	case EEquipKind::Legs: Worn = Inventory->EquippedLegsArmour; break;
+	case EEquipKind::Rig: Worn = Inventory->EquippedChestRig; break;
+	case EEquipKind::Backpack: Worn = Inventory->EquippedBackpack; break;
+	case EEquipKind::Hand: Worn = Inventory->HandSlot; break;
+	case EEquipKind::Offhand: Worn = Inventory->OffhandSlot; break;
 	default: break;
 	}
-	Rebuild();
+	RemoveGear(Worn);
+}
+
+void UQRInventoryGridWidget::RemoveGear(UQRItemInstance* Item)
+{
+	if (!Item || !IsItemEquipped(Item)) return;
+	if (Inventory->HandSlot==Item) Inventory->ClearHandSlot();
+	else if (Inventory->OffhandSlot==Item) Inventory->ClearOffhand();
+	else if (!UnequipForRemoval(Item))
+	{
+		QRUISound::PlayDeny(this);
+		if (StatusText) StatusText->SetText(FText::FromString(
+			TEXT("Could not remove gear. Empty the container and check remaining carry space.")));
+		return;
+	}
+	// The inventory change delegate has already refreshed both columns.
+	QRUISound::PlayClick(this);
 }
 
 void UQRInventoryGridWidget::RebuildKind(UCanvasPanel* Panel, EQRContainerKind Kind)
@@ -1017,17 +1130,9 @@ void UQRInventoryGridWidget::HandleContextAction(int32 ActionId)
 		break;
 	}
 	case 2: // Remove (unequip)
-	{
-		UQRItemInstance* Removed = nullptr;
-		if      (Inventory->EquippedHelm        == Item) Inventory->TryUnequipArmour(EQRArmourSlot::Helm,  Removed);
-		else if (Inventory->EquippedChestArmour == Item) Inventory->TryUnequipArmour(EQRArmourSlot::Chest, Removed);
-		else if (Inventory->EquippedLegsArmour  == Item) Inventory->TryUnequipArmour(EQRArmourSlot::Legs,  Removed);
-		else if (Inventory->EquippedChestRig    == Item) Inventory->TryUnequipContainer(EQRContainerSlotType::ChestRig, Removed);
-		else if (Inventory->EquippedBackpack    == Item) Inventory->TryUnequipContainer(EQRContainerSlotType::Backpack, Removed);
-		else if (Inventory->HandSlot            == Item) Inventory->ClearHandSlot();
-		else if (Inventory->OffhandSlot         == Item) Inventory->ClearOffhand();
-		break;
-	}
+		CloseContextMenu();
+		RemoveGear(Item);
+		return;
 	case 10:
 	case 11:
 	{

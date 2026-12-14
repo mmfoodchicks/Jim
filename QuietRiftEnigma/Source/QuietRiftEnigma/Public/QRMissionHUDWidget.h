@@ -4,13 +4,13 @@
 #include "Blueprint/UserWidget.h"
 #include "QRMissionHUDWidget.generated.h"
 
+class UTextBlock;
 class UVerticalBox;
 class UQRMissionDirector;
 
 /**
- * Always-on mission tracker, top-right of the HUD. One line per active
- * mission: "Display Name        2/5". Rebuilds on the director's
- * issue / progress / complete events — no per-tick work.
+ * Mission names and separate progress columns. Rows are shared across
+ * distance updates and recreated when the mission count changes.
  *
  * Programmatic UMG like every other widget in the project; designer can
  * subclass to restyle. Mounted by AQRCharacter::BeginPlay on the local
@@ -38,9 +38,12 @@ protected:
 private:
 	float DistanceRefreshAccum = 0.0f;
 
-public:
+	UPROPERTY()
+	TArray<TObjectPtr<UTextBlock>> Names;
 
-private:
+	UPROPERTY()
+	TArray<TObjectPtr<UTextBlock>> Readouts;
+
 	UPROPERTY()
 	TObjectPtr<UQRMissionDirector> Director = nullptr;
 

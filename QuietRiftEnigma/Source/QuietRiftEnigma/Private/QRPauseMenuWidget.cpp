@@ -1,5 +1,10 @@
 #include "QRPauseMenuWidget.h"
 #include "QRFieldUI.h"
+#include "QRGameState.h"
+#include "QRItemPresentation.h"
+#include "Components/Image.h"
+#include "Engine/Texture2D.h"
+#include "Engine/World.h"
 #include "QRGameMode.h"
 #include "QRSaveGameSystem.h"
 #include "QRUISound.h"
@@ -21,6 +26,7 @@
 UQRPauseMenuWidget::UQRPauseMenuWidget(const FObjectInitializer& OI)
 	: Super(OI)
 {
+	bIsFocusable = true;
 }
 
 TSharedRef<SWidget> UQRPauseMenuWidget::RebuildWidget()
@@ -30,12 +36,30 @@ TSharedRef<SWidget> UQRPauseMenuWidget::RebuildWidget()
 		UCanvasPanel* Canvas = WidgetTree->ConstructWidget<UCanvasPanel>(UCanvasPanel::StaticClass());
 		WidgetTree->RootWidget = Canvas;
 
-		QRFieldUI::Shade(WidgetTree,Canvas);
-		auto* Panel = QRFieldUI::Sheet(WidgetTree,Canvas,432,480,HAlign_Center,28);
+		// Keep the player's actual view visible. A one-row alpha mask
+		// darkens only the side carrying the title and controls.
+		auto* Backdrop = QRFieldUI::Shade(WidgetTree,Canvas);
+		if (auto* Mask = QRItemPresentation::PauseShade())
+		{
+			auto* Gradient = WidgetTree->ConstructWidget<UImage>(UImage::StaticClass());
+			Gradient->SetBrushFromTexture(Mask,false);
+			Gradient->SetVisibility(ESlateVisibility::HitTestInvisible);
+			auto* Bounds = Canvas->AddChildToCanvas(Gradient);
+			Bounds->SetAnchors(FAnchors(0,0,1,1));
+			Bounds->SetOffsets(FMargin(0));
+			Backdrop->SetRenderOpacity(.36f);
+		}
+		auto* Panel = QRFieldUI::Sheet(WidgetTree,Canvas,466,562,HAlign_Left,35,true);
 		auto* Column = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
 		QRFieldUI::ScrollColumn(WidgetTree,Panel,Column);
-		QRFieldUI::Line(WidgetTree,Column,TEXT("QUIET RIFT    /    ENIGMA"),11,QRFieldUI::Ice,160,8);
-		QRFieldUI::Line(WidgetTree,Column,TEXT("Paused"),30,QRFieldUI::Paper,0,22);
+		auto* GM = GetWorld() ? GetWorld()->GetAuthGameMode<AQRGameMode>() : nullptr;
+		FString Expedition = AQRGameState::IsCreativeMode(this) ? TEXT("CREATIVE") : TEXT("SURVIVAL");
+		if (GM) Expedition += FString::Printf(TEXT("    /    DAY %02d    /    %s"),
+			GM->DayNumber,GM->IsCurrentlyNight() ? TEXT("NIGHT") : TEXT("DAYLIGHT"));
+		QRFieldUI::Line(WidgetTree,Column,Expedition,11,QRFieldUI::Ice,155,10);
+		const bool bSolo = GetWorld() && GetWorld()->GetNetMode()==NM_Standalone;
+		QRFieldUI::Line(WidgetTree,Column,bSolo ? TEXT("PAUSED") : TEXT("MENU"),36,QRFieldUI::Paper,130,6);
+		Column->AddChildToVerticalBox(QRFieldUI::Rule(WidgetTree,QRFieldUI::Dawn,2))->SetPadding(FMargin(0,0,0,18));
 
 		ResumeButton        = MakeMenuButton(Column, TEXT("Resume"));
 		SaveButton          = MakeMenuButton(Column, TEXT("Save Game"));
@@ -43,26 +67,20 @@ TSharedRef<SWidget> UQRPauseMenuWidget::RebuildWidget()
 		QuitToMenuButton    = MakeMenuButton(Column, TEXT("Quit to Main Menu"));
 		QuitToDesktopButton = MakeMenuButton(Column, TEXT("Quit to Desktop"));
 
-		QRFieldUI::Style(ResumeButton,QRFieldUI::Action,18,10);
+		QRFieldUI::MenuStyle(ResumeButton,QRFieldUI::Action);
 		if (ResumeButton)        ResumeButton->OnClicked.AddDynamic(this, &UQRPauseMenuWidget::HandleResume);
 		if (SaveButton)          SaveButton->OnClicked.AddDynamic(this, &UQRPauseMenuWidget::HandleSave);
 		if (SettingsButton)      SettingsButton->OnClicked.AddDynamic(this, &UQRPauseMenuWidget::HandleSettings);
 		if (QuitToMenuButton)    QuitToMenuButton->OnClicked.AddDynamic(this, &UQRPauseMenuWidget::HandleQuitToMenu);
 		if (QuitToDesktopButton) QuitToDesktopButton->OnClicked.AddDynamic(this, &UQRPauseMenuWidget::HandleQuitToDesktop);
 
-		SaveStatusText = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
+		SaveStatusText = QRFieldUI::Line(WidgetTree,Column,TEXT(""),13,QRFieldUI::Soft,10);
 		SaveStatusText->SetAutoWrapText(true);
-		SaveStatusText->SetJustification(ETextJustify::Center);
-		SaveStatusText->SetText(FText::GetEmpty());
+		CastChecked<UVerticalBoxSlot>(SaveStatusText->Slot)->SetPadding(FMargin(0,12,0,0));
+		if (!GM || !GM->SaveSystem)
 		{
-			FSlateFontInfo Font = SaveStatusText->GetFont();
-			Font.Size = 14;
-			SaveStatusText->SetFont(Font);
-		}
-		if (UVerticalBoxSlot* StatusSlot = Column->AddChildToVerticalBox(SaveStatusText))
-		{
-			StatusSlot->SetHorizontalAlignment(HAlign_Center);
-			StatusSlot->SetPadding(FMargin(0, 12, 0, 0));
+			SaveButton->SetIsEnabled(false);
+			SetSaveStatus(!GM && !bSolo ? TEXT("Only the host can save.") : TEXT("Saving unavailable."),QRFieldUI::Soft);
 		}
 	}
 	return Super::RebuildWidget();
@@ -95,7 +113,7 @@ void UQRPauseMenuWidget::HandleSaveComplete(bool bSuccess)
 	UnbindSaveComplete();
 	if (bSuccess)
 	{
-		SetSaveStatus(TEXT("Saved"), FLinearColor(0.55f, 0.90f, 0.55f, 1.0f));
+		SetSaveStatus(TEXT("Game saved"), QRFieldUI::Ice);
 		QRUISound::PlayConfirm(this);
 	}
 	else
@@ -107,7 +125,9 @@ void UQRPauseMenuWidget::HandleSaveComplete(bool bSuccess)
 
 UButton* UQRPauseMenuWidget::MakeMenuButton(UVerticalBox* Parent, const FString& Label)
 {
-	return QRFieldUI::MenuAction(WidgetTree,Parent,Label);
+	auto* Button = QRFieldUI::MenuAction(WidgetTree,Parent,Label);
+	QRFieldUI::MenuStyle(Button,QRFieldUI::MenuRow);
+	return Button;
 }
 
 void UQRPauseMenuWidget::HandleResume()
@@ -133,7 +153,7 @@ void UQRPauseMenuWidget::HandleSave()
 	}
 
 	// Bind before saving: a refused write broadcasts synchronously.
-	SetSaveStatus(TEXT("Saving..."), FLinearColor(0.85f, 0.85f, 0.85f, 1.0f));
+	SetSaveStatus(TEXT("Saving..."), QRFieldUI::Dawn);
 	GM->SaveSystem->OnSaveComplete.AddUniqueDynamic(this, &UQRPauseMenuWidget::HandleSaveComplete);
 	if (!GM->QuickSave())
 	{

@@ -20,22 +20,6 @@
 #include "QRBootLog.h"
 #include "QRLoadingScreenSubsystem.h"
 
-namespace QRTitleMenu
-{
-	// Keep labels readable across the bright limb, including the armed
-	// overwrite confirmation. The menu itself has no opaque backing plate.
-	static const FLinearColor Row(.009f,.022f,.038f,.78f);
-
-	static void Style(UButton* Button, FLinearColor Tint)
-	{
-		QRFieldUI::Style(Button,Tint,18,11);
-		FButtonStyle Style = Button->GetStyle();
-		Style.Hovered.TintColor = FSlateColor(FMath::Lerp(Tint,QRFieldUI::Ice,.21f));
-		Style.Disabled.TintColor = FSlateColor(FLinearColor(.004f,.012f,.023f,.58f));
-		Button->SetStyle(Style);
-	}
-}
-
 UQRMainMenuWidget::UQRMainMenuWidget(const FObjectInitializer& OI)
 	: Super(OI)
 {
@@ -87,7 +71,7 @@ TSharedRef<SWidget> UQRMainMenuWidget::RebuildWidget()
 		if (QuitButton)     QuitButton->OnClicked.AddDynamic(this, &UQRMainMenuWidget::HandleQuit);
 
 		ContinueButton->SetIsEnabled(bHasSave);
-		QRTitleMenu::Style(bHasSave ? ContinueButton.Get() : NewGameButton.Get(),QRFieldUI::Action);
+		QRFieldUI::MenuStyle(bHasSave ? ContinueButton.Get() : NewGameButton.Get(),QRFieldUI::Action);
 		QRFieldUI::Type(TravelError,12,QRFieldUI::Dawn);
 		TravelError->SetAutoWrapText(true);
 		QRFieldUI::Line(WidgetTree,Column,bHasSave ? TEXT("QuickSave available") : TEXT("No saved expedition"),11,QRFieldUI::Soft);
@@ -98,7 +82,7 @@ TSharedRef<SWidget> UQRMainMenuWidget::RebuildWidget()
 UButton* UQRMainMenuWidget::MakeMenuButton(UVerticalBox* Parent, const FString& Label, TObjectPtr<UTextBlock>* OutLabel)
 {
 	UButton* Button = QRFieldUI::MenuAction(WidgetTree,Parent,Label,OutLabel);
-	QRTitleMenu::Style(Button,QRTitleMenu::Row);
+	QRFieldUI::MenuStyle(Button,QRFieldUI::MenuRow);
 	return Button;
 }
 
@@ -122,7 +106,7 @@ bool UQRMainMenuWidget::ConfirmOverwrite(UButton* Button, UTextBlock* Label)
 	if (Label)
 	{
 		ArmedOriginalText = Label->GetText();
-		QRTitleMenu::Style(Button,QRFieldUI::Danger);
+		QRFieldUI::MenuStyle(Button,QRFieldUI::Danger);
 		Label->SetText(FText::FromString(TEXT("Overwrite save? Click again")));
 	}
 	return false;
@@ -134,7 +118,7 @@ void UQRMainMenuWidget::Disarm()
 	{
 		L->SetText(ArmedOriginalText);
 	}
-	if (UButton* B = ArmedButton.Get()) QRTitleMenu::Style(B,QRTitleMenu::Row);
+	if (UButton* B = ArmedButton.Get()) QRFieldUI::MenuStyle(B,QRFieldUI::MenuRow);
 	ArmedButton.Reset();
 	ArmedLabel.Reset();
 	ArmedAtSeconds = 0.0;

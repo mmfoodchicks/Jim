@@ -36,7 +36,7 @@ TSharedRef<SWidget> UQRHotbarHUDWidget::RebuildWidget()
 		Caption->SetBrushColor(QRFieldUI::Ink);
 		Caption->SetPadding(FMargin(12,4));
 		ActiveName = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
-		QRFieldUI::Type(ActiveName,12,QRFieldUI::Paper);
+		QRFieldUI::Type(ActiveName,13,QRFieldUI::Dawn,15);
 		ActiveName->SetJustification(ETextJustify::Center);
 		ActiveName->SetAutoWrapText(true);
 		auto* Limit = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass());
@@ -53,63 +53,55 @@ TSharedRef<SWidget> UQRHotbarHUDWidget::RebuildWidget()
 		SlotBorders.Reset();
 		SlotLabels.Reset();
 		SlotIcons.Reset();
-		for (int32 i = 0; i < 9; ++i)
+		SlotKeys.Reset();
+		SlotLines.Reset();
+		for (int32 I=0; I<9; ++I)
 		{
-			USizeBox* SizeBox = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass(),
-				*FString::Printf(TEXT("SlotSize_%d"), i));
-			SizeBox->SetWidthOverride(74.0f);
-			SizeBox->SetHeightOverride(74.0f);
-
-			// Slot tile — dark translucent slate; the active slot is
-			// re-tinted amber in RefreshSlot.
-			UBorder* Border = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass(),
-				*FString::Printf(TEXT("SlotBorder_%d"), i));
-			Border->SetBrushColor(FLinearColor(0.04f, 0.05f, 0.07f, 0.82f));
-			Border->SetPadding(FMargin(3.0f));
+			auto* Tile = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass());
+			Tile->SetWidthOverride(QRFieldGeometry::Tile);
+			Tile->SetHeightOverride(QRFieldGeometry::Tile);
+			auto* Border = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass());
+			Border->SetBrushColor(QRFieldUI::Glass);
+			Border->SetPadding(FMargin(0));
 			Border->SetClipping(EWidgetClipping::ClipToBounds);
-			Border->SetHorizontalAlignment(HAlign_Fill);
-			Border->SetVerticalAlignment(VAlign_Fill);
+			Tile->SetContent(Border);
+			Row->AddChildToHorizontalBox(Tile)->SetPadding(FMargin(QRFieldGeometry::Gap*.5f,0));
 
-			// Overlay stacks the item icon (fill) under the text label.
-			UOverlay* Cell = WidgetTree->ConstructWidget<UOverlay>(UOverlay::StaticClass(),
-				*FString::Printf(TEXT("SlotCell_%d"), i));
-
-			UImage* Icon = WidgetTree->ConstructWidget<UImage>(UImage::StaticClass(),
-				*FString::Printf(TEXT("SlotIcon_%d"), i));
-			Icon->SetVisibility(ESlateVisibility::Collapsed);
-			if (UOverlaySlot* IconSlot = Cell->AddChildToOverlay(Icon))
-			{
-				IconSlot->SetPadding(FMargin(15,0,15,30));
-				IconSlot->SetHorizontalAlignment(HAlign_Fill);
-				IconSlot->SetVerticalAlignment(VAlign_Fill);
-			}
-
-			UTextBlock* Label = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass(),
-				*FString::Printf(TEXT("SlotLabel_%d"), i));
-			Label->SetText(FText::FromString(FString::Printf(TEXT("%d"), i + 1)));
-			Label->SetJustification(ETextJustify::Center);
-			{
-				FSlateFontInfo Font = Label->GetFont();
-				Font.Size = 11;
-				Label->SetFont(Font);
-			}
-			if (UOverlaySlot* LabelSlot = Cell->AddChildToOverlay(Label))
-			{
-				LabelSlot->SetHorizontalAlignment(HAlign_Fill);
-				LabelSlot->SetVerticalAlignment(VAlign_Bottom);
-			}
-
+			auto* Cell = WidgetTree->ConstructWidget<UOverlay>(UOverlay::StaticClass());
 			Border->SetContent(Cell);
-			SizeBox->SetContent(Border);
+			auto Place = [&](UWidget* Content, EHorizontalAlignment X, EVerticalAlignment Y, FMargin Padding)
+			{
+				auto* Layer = Cell->AddChildToOverlay(Content);
+				Layer->SetHorizontalAlignment(X);
+				Layer->SetVerticalAlignment(Y);
+				Layer->SetPadding(Padding);
+			};
+			auto* Line = QRFieldUI::Rule(WidgetTree,QRFieldUI::Dawn,3);
+			Place(Line,HAlign_Fill,VAlign_Top,FMargin(0));
+			SlotLines.Add(Line);
 
-			UHorizontalBoxSlot* HSlot = Row->AddChildToHorizontalBox(SizeBox);
-			HSlot->SetPadding(FMargin(4.0f, 0.0f));
+			auto* Key = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
+			Key->SetText(FText::AsNumber(I+1));
+			Place(Key,HAlign_Left,VAlign_Top,FMargin(5,4,0,0));
+			SlotKeys.Add(Key);
 
-			SlotBorders.Add(Border);
-			SlotLabels.Add(Label);
+			auto* Frame = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass());
+			Frame->SetWidthOverride(QRFieldGeometry::IconSize);
+			Frame->SetHeightOverride(QRFieldGeometry::IconSize);
+			auto* Icon = WidgetTree->ConstructWidget<UImage>(UImage::StaticClass());
+			Frame->SetContent(Icon);
+			Place(Frame,HAlign_Center,VAlign_Top,FMargin(6,9,0,0));
 			SlotIcons.Add(Icon);
-		}
 
+			auto* Label = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
+			auto* Footer = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass());
+			Footer->SetHeightOverride(QRFieldGeometry::Footer);
+			Footer->SetContent(QRFieldUI::FitLine(WidgetTree,Label,HAlign_Center));
+			Place(Footer,HAlign_Fill,VAlign_Bottom,FMargin(3,0,3,3));
+			SlotLabels.Add(Label);
+			SlotBorders.Add(Border);
+		}
+		RefreshAll();
 		QRFieldUI::Dock(WidgetTree,Root,Stack,QRFieldGeometry::Belt,HAlign_Center,VAlign_Bottom);
 	}
 
@@ -123,6 +115,7 @@ void UQRHotbarHUDWidget::NativeDestruct()
 		Hotbar->OnSlotChanged.RemoveDynamic(this, &UQRHotbarHUDWidget::HandleSlotChanged);
 		Hotbar->OnActiveSlotChanged.RemoveDynamic(this, &UQRHotbarHUDWidget::HandleActiveSlotChanged);
 	}
+	Hotbar = nullptr;
 	Super::NativeDestruct();
 }
 
@@ -168,49 +161,49 @@ void UQRHotbarHUDWidget::RefreshSlot(int32 SlotIndex)
 	const UQRItemInstance* Item = Hotbar ? Hotbar->GetSlot(SlotIndex) : nullptr;
 	const UQRItemDefinition* Def = Item ? Item->Definition : nullptr;
 
-	// Resolve the item's icon. Many auto-seeded items have no icon yet,
-	// so fall back to the item name as text when the texture is missing.
-	UTexture2D* IconTex = QRItemPresentation::Icon(Def);
-
-	if (UImage* Icon = SlotIcons[SlotIndex])
-	{
-		if (IconTex)
-		{
-			Icon->SetBrushFromTexture(IconTex);
-			Icon->SetVisibility(ESlateVisibility::HitTestInvisible);
-		}
-		else
-		{
-			Icon->SetVisibility(ESlateVisibility::Collapsed);
-		}
-	}
-
-	// A stable slot number, a compact tile and a separate, full active label.
 	const bool bActive = Hotbar && Hotbar->ActiveSlotIndex == SlotIndex;
-	FString Caption;
-	FString Compact = FString::FromInt(SlotIndex+1);
+	auto* IconTex = QRItemPresentation::Icon(Def);
+	auto* Icon = SlotIcons[SlotIndex].Get();
+	Icon->SetVisibility(IconTex ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
+	if (IconTex) Icon->SetBrushFromTexture(IconTex,false);
+
+	FString Caption, Compact;
+	FLinearColor Tint = QRFieldUI::Paper;
 	if (Def)
 	{
 		const FString Name = Def->DisplayName.IsEmpty() ? Def->ItemId.ToString() : Def->DisplayName.ToString();
 		const FString Liquid = Item->GetLiquidLabel();
-		const FString Count = Item->Quantity>1 ? FString::Printf(TEXT("×%d"),Item->Quantity) : FString();
 		Caption = Name;
-		if (!Liquid.IsEmpty()) Caption += TEXT("    •    ")+Liquid;
-		else if (!Count.IsEmpty()) Caption += TEXT("    ")+Count;
-		if (!IconTex || Def->InventoryIcon.IsNull()) Compact += TEXT("\n") + (Name.Len()>7 ? Name.Left(6)+TEXT("…") : Name);
-		FString Amount = Count;
+		// Safety and quantity get a dedicated line away from the number.
 		if (!Liquid.IsEmpty())
 		{
-			Amount = Item->LiquidML<=0 ? TEXT("Empty") : Item->bLiquidSafe ? TEXT("Safe") : TEXT("Unsafe");
+			Caption += TEXT("    •    ")+Liquid;
+			Compact = Item->LiquidML<=0 ? TEXT("Empty") : Item->bLiquidSafe ? TEXT("Safe") : TEXT("Unsafe");
+			Tint = Item->LiquidML<=0 ? QRFieldUI::Soft : Item->bLiquidSafe ? QRFieldUI::Ice : QRFieldUI::Alert;
 		}
-		if (!Amount.IsEmpty()) Compact += (IconTex ? TEXT("  ") : TEXT("\n")) + Amount;
+		else if (Item->Quantity>1)
+		{
+			Compact = FString::Printf(TEXT("×%d"),Item->Quantity);
+			Caption += TEXT("    ")+Compact;
+		}
+		else if (Def->MaxDurability>0 && Item->IsBroken())
+		{
+			Compact = TEXT("Broken");
+			Caption += TEXT("    •    Broken");
+			Tint = QRFieldUI::Alert;
+		}
+		else if (!IconTex || Def->InventoryIcon.IsNull())
+			Compact = Name.Len()>9 ? Name.Left(8)+TEXT("…") : Name;
 	}
 	if (bActive && ActiveName && ActiveCaption)
 	{
 		ActiveName->SetText(FText::FromString(Caption));
 		ActiveCaption->SetVisibility(Caption.IsEmpty() ? ESlateVisibility::Collapsed : ESlateVisibility::HitTestInvisible);
 	}
-	QRFieldUI::Type(SlotLabels[SlotIndex],10,bActive ? QRFieldUI::Ink : QRFieldUI::Paper);
+	QRFieldUI::Type(SlotKeys[SlotIndex],11,bActive ? QRFieldUI::Dawn : QRFieldUI::Soft);
+	QRFieldUI::Type(SlotLabels[SlotIndex],11,Tint);
 	SlotLabels[SlotIndex]->SetText(FText::FromString(Compact));
-	SlotBorders[SlotIndex]->SetBrushColor(bActive ? QRFieldUI::Dawn : FLinearColor(.009f,.023f,.045f,.84f));
+	SlotLines[SlotIndex]->SetVisibility(bActive ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Hidden);
+	SlotBorders[SlotIndex]->SetBrushColor(bActive ? FLinearColor(.069f,.102f,.133f,.97f) :
+		Def ? QRFieldUI::Glass : FLinearColor(.004f,.012f,.024f,.57f));
 }

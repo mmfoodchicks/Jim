@@ -13,6 +13,39 @@ namespace QRFieldGeometry
 	static_assert(PackX >= 0 && RigX+Wide <= DollWidth);
 	static_assert(PackX+Wide < (DollWidth-Slot)/2 && RigX > (DollWidth+Slot)/2);
 
+	// Both equipment views keep the actual buttons on the same canvas.
+	struct GearRect { float X,Y,W,H; };
+	inline constexpr GearRect Gear(int Kind, bool List)
+	{
+		constexpr float Y[] = {0,28,126,224,75,190,345,345};
+		if (Kind<1 || Kind>7) return {};
+		if (List) return {6,6+float(Kind-1)*63,DollWidth-12,59};
+		return {Kind==4 || Kind==5 || Kind==7 ? RigX : PackX,Y[Kind],Wide,Slot};
+	}
+
+	inline constexpr float Fraction(float Value, float Max)
+	{
+		return Max>0 ? std::clamp(Value/Max,0.f,1.f) : 0.f;
+	}
+
+	inline constexpr bool Low(float Value, float Max)
+	{
+		return Max>0 && Fraction(Value,Max)<=.2f;
+	}
+
+	inline constexpr int Condition(float Value, float Max)
+	{
+		if (Max<=0) return -1;
+		if (Value<0 || Value>=Max) return 100;
+		if (Value<.0001f) return 0;
+		return std::clamp(int(100*Fraction(Value,Max)+.5f),1,99);
+	}
+
+	constexpr float Tile=72, Gap=5, IconSize=40, Footer=18;
+	static_assert(IconSize+Footer+10 <= Tile);
+	constexpr float BeltWidth=9*(Tile+Gap);
+	constexpr float MeterWidth=138;
+
 	// Normalised bounds keep independently spawned HUD widgets disjoint.
 	struct Region { float Left, Top, Right, Bottom; };
 	constexpr Region Vitals{.018f,.69f,.233f,.967f};

@@ -33,7 +33,7 @@ TSharedRef<SWidget> UQRAmmoHUDWidget::RebuildWidget()
 
 		// Dark translucent panel, anchored bottom-right.
 		Panel = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass(), TEXT("AmmoPanel"));
-		Panel->SetBrushColor(FLinearColor(.008f,.016f,.030f,.83f));
+		Panel->SetBrushColor(QRFieldUI::Glass);
 		Panel->SetPadding(FMargin(14.0f, 10.0f));
 		Panel->SetHorizontalAlignment(HAlign_Fill);
 		Panel->SetVerticalAlignment(VAlign_Fill);
@@ -53,13 +53,8 @@ TSharedRef<SWidget> UQRAmmoHUDWidget::RebuildWidget()
 
 		// Weapon name — shown only when no icon is authored.
 		WeaponName = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass(), TEXT("WeaponName"));
-		WeaponName->SetColorAndOpacity(FSlateColor(FLinearColor(0.75f, 0.78f, 0.82f, 1.0f)));
+		QRFieldUI::Type(WeaponName,12,QRFieldUI::Ice,45);
 		WeaponName->SetJustification(ETextJustify::Right);
-		{
-			FSlateFontInfo F = WeaponName->GetFont();
-			F.Size = 12;
-			WeaponName->SetFont(F);
-		}
 		WeaponName->SetVisibility(ESlateVisibility::Collapsed);
 		if (UVerticalBoxSlot* S = Stack->AddChildToVerticalBox(WeaponName))
 		{
@@ -71,26 +66,16 @@ TSharedRef<SWidget> UQRAmmoHUDWidget::RebuildWidget()
 			UHorizontalBox::StaticClass(), TEXT("CountRow"));
 
 		MagText = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass(), TEXT("MagText"));
-		MagText->SetColorAndOpacity(FSlateColor(FLinearColor::White));
+		QRFieldUI::Type(MagText,32,QRFieldUI::Paper);
 		MagText->SetText(FText::FromString(TEXT("0")));
-		{
-			FSlateFontInfo F = MagText->GetFont();
-			F.Size = 38;
-			MagText->SetFont(F);
-		}
 		if (UHorizontalBoxSlot* S = CountRow->AddChildToHorizontalBox(MagText))
 		{
 			S->SetVerticalAlignment(VAlign_Center);
 		}
 
 		ReserveText = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass(), TEXT("ReserveText"));
-		ReserveText->SetColorAndOpacity(FSlateColor(FLinearColor(0.62f, 0.66f, 0.72f, 1.0f)));
+		QRFieldUI::Type(ReserveText,16,QRFieldUI::Dawn,20);
 		ReserveText->SetText(FText::FromString(TEXT("/ 0")));
-		{
-			FSlateFontInfo F = ReserveText->GetFont();
-			F.Size = 18;
-			ReserveText->SetFont(F);
-		}
 		if (UHorizontalBoxSlot* S = CountRow->AddChildToHorizontalBox(ReserveText))
 		{
 			S->SetVerticalAlignment(VAlign_Bottom);

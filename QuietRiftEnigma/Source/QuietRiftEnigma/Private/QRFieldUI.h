@@ -28,6 +28,33 @@ namespace QRFieldUI
 	inline const FLinearColor Dawn(.94f,.72f,.41f,1);
 	inline const FLinearColor Danger(.27f,.046f,.036f,1);
 
+	inline const FLinearColor Glass(.006f,.014f,.026f,.82f);
+	inline const FLinearColor Alert(1.f,.35f,.22f,1);
+	inline const FLinearColor MenuRow(.009f,.022f,.038f,.78f);
+
+	inline UScaleBox* FitLine(UWidgetTree* Tree, UWidget* Content, EHorizontalAlignment Align=HAlign_Left)
+	{
+		auto* Fit = Tree->ConstructWidget<UScaleBox>(UScaleBox::StaticClass());
+		Fit->SetStretch(EStretch::ScaleToFit);
+		Fit->SetStretchDirection(EStretchDirection::DownOnly);
+		auto* Child = CastChecked<UScaleBoxSlot>(Fit->AddChild(Content));
+		Child->SetHorizontalAlignment(Align);
+		Child->SetVerticalAlignment(VAlign_Center);
+		return Fit;
+	}
+
+	inline USizeBox* Rule(UWidgetTree* Tree, FLinearColor Tint, float Thickness)
+	{
+		auto* Box = Tree->ConstructWidget<USizeBox>(USizeBox::StaticClass());
+		auto* Strip = Tree->ConstructWidget<UBorder>(UBorder::StaticClass());
+		Strip->SetBrushColor(Tint);
+		Strip->SetPadding(FMargin(0));
+		Strip->SetVisibility(ESlateVisibility::HitTestInvisible);
+		Box->SetHeightOverride(Thickness);
+		Box->SetContent(Strip);
+		return Box;
+	}
+
 	inline void Type(UTextBlock* T, int32 Size, FLinearColor Tint, int32 Tracking=0)
 	{
 		FSlateFontInfo F = T->GetFont();
@@ -67,6 +94,15 @@ namespace QRFieldUI
 		B->SetStyle(S);
 	}
 
+	inline void MenuStyle(UButton* Button, FLinearColor Tint)
+	{
+		Style(Button,Tint,18,11);
+		FButtonStyle ButtonStyle = Button->GetStyle();
+		ButtonStyle.Hovered.TintColor = FSlateColor(FMath::Lerp(Tint,Ice,.21f));
+		ButtonStyle.Disabled.TintColor = FSlateColor(FLinearColor(.004f,.012f,.023f,.58f));
+		Button->SetStyle(ButtonStyle);
+	}
+
 	// Scale the intended size inside the existing fit constraint. Never scale
 	// the editor, mouse coordinates, or the project's global DPI curve.
 	float Scale();
@@ -95,13 +131,14 @@ namespace QRFieldUI
 		Scroll->AddChild(Column);
 	}
 
-	inline void Shade(UWidgetTree* Tree, UCanvasPanel* Canvas)
+	inline UBorder* Shade(UWidgetTree* Tree, UCanvasPanel* Canvas)
 	{
 		UBorder* BG = Tree->ConstructWidget<UBorder>(UBorder::StaticClass());
 		BG->SetBrushColor(FLinearColor(.002f,.006f,.012f,.65f));
 		auto* S = Canvas->AddChildToCanvas(BG);
 		S->SetAnchors(FAnchors(0,0,1,1));
 		S->SetOffsets(FMargin(0));
+		return BG;
 	}
 
 	// Fit both axes with a safe inset. Keep root canvas unscaled so

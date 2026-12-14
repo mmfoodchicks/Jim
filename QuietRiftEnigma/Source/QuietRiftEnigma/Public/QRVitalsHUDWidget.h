@@ -67,5 +67,6 @@ private:
 	void HandleHealthChanged(float NewHealth);
 
 	void RefreshAll();
-	UHorizontalBox* MakeRow(int32 Index, const FText& LabelText, FLinearColor FillColor);
+	TArray<FLinearColor> Colors;
+	void MakeRow(int32 Index, const TCHAR* LabelText, FLinearColor FillColor);
 };

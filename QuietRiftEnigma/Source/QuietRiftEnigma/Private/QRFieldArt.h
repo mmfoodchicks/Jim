@@ -57,6 +57,64 @@ namespace QRFieldArt
 			}
 		}
 	};
+	// Monochrome masks. Tint in UMG so danger and normal states use
+	// the same texture. The symbols differentiate rows without color.
+	enum class Mark { Health, Stamina, Food, Water, Air, Count };
+	inline Canvas Vital(Mark Kind)
+	{
+		Canvas A(48,48);
+		constexpr Color White=0xffffffff;
+		switch (Kind)
+		{
+		case Mark::Health:
+			A.Box(18,5,30,43,White);
+			A.Box(5,18,43,30,White);
+			break;
+		case Mark::Stamina:
+			A.Face({{28,2},{7,27},{22,27}},White);
+			A.Face({{21,21},{41,21},{18,46}},White);
+			A.Box(19,21,25,27,White);
+			break;
+		case Mark::Food:
+			A.Line(9,41,31,19,2,White);
+			for (int I : {0,10})
+			{
+				A.Face({{9+I,19-I},{17+I,24-I},{18+I,32-I},{10+I,28-I}},White);
+				A.Face({{21+I,35-I},{28+I,36-I},{33+I,43-I},{24+I,42-I}},White);
+			}
+			A.Face({{31,16},{32,8},{43,4},{40,15}},White);
+			break;
+		case Mark::Water:
+			A.Face({{24,3},{38,24},{10,24}},White);
+			A.Oval(24,28,15,15,White);
+			A.Line(15,27,17,33,2,0);
+			A.Line(17,33,21,36,2,0);
+			break;
+		case Mark::Air:
+			for (int X : {11,37})
+			{
+				A.Oval(X,27,8,14,White);
+				A.Line(24,15,X,29,2,White);
+			}
+			A.Box(22,4,27,19,White);
+			break;
+		default: break;
+		}
+		return A;
+	}
+
+	inline Canvas PauseShade()
+	{
+		Canvas A(256,1);
+		for (int X=0; X<256; ++X)
+		{
+			const double T=std::clamp((X/255.-.10)/.62,0.,1.);
+			const auto Alpha=Color(245-157*T*T*(3-2*T));
+			A.Pixels[X]=(Alpha<<24)|0x00050a11;
+		}
+		return A;
+	}
+
 	enum class Glyph { Parcel, Stick, Stone, Gem, Cord, Log, Fiber, Bottle, Pack, Vest, Helm,
 		Grain, Meal, LeafBud, Metal, Circuit, Cloth, Pick, Key, Shell, Block, Hardware, Kit, Count };
 

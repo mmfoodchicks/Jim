@@ -25,6 +25,20 @@ namespace QRItemPresentation
 		return T;
 	}
 
+	UTexture2D* Vital(QRFieldArt::Mark Mark)
+	{
+		const int32 Key = 512+int32(Mark);
+		if (auto* T = Images.FindRef(Key).Get()) return T;
+		return Cache(Key,QRFieldArt::Vital(Mark));
+	}
+
+	UTexture2D* PauseShade()
+	{
+		constexpr int32 Key = 528;
+		if (auto* T = Images.FindRef(Key).Get()) return T;
+		return Cache(Key,QRFieldArt::PauseShade());
+	}
+
 	UTexture2D* Suit(unsigned Mask)
 	{
 		const int32 Key = 256+int32(Mask);
