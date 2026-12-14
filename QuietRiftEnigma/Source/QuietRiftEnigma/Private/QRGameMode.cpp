@@ -1,4 +1,7 @@
 #include "QRGameMode.h"
+#include "QRCrashClearing.h"
+#include "QRClearingLayout.h"
+#include "Engine/StaticMeshActor.h"
 #include "QRGameState.h"
 #include "QRCheatManager.h"
 #include "GameFramework/GameStateBase.h"
@@ -1672,6 +1675,8 @@ void AQRGameMode::EnsureWorldBootstrapped(int32 Seed, float MapSizeKm, float Cel
 		}
 	}
 
+	PrepareCrashClearing();
+
 	// 2. Population — POIs + fauna. A level-saved seed actor used to
 	//    make the old all-or-nothing bootstrap skip this entirely: every
 	//    PIE session ran with zero POIs and zero fauna.
@@ -1748,8 +1753,45 @@ static bool QRIsGoodStartSite(UWorld* W, const FVector& XY, float& OutZ)
 	return true;
 }
 
-void AQRGameMode::ComputeSurfaceStart()
+void AQRGameMode::PrepareCrashClearing()
 {
+	UWorld* W = GetWorld();
+	if (!W || !bAutoBootstrapWorld || HasCrashClearing() ||
+		UGameplayStatics::GetCurrentLevelName(W, true) != TEXT("L_DevTest")) return;
+	const UQRWorldGenSubsystem* WG = W->GetSubsystem<UQRWorldGenSubsystem>();
+	if (!WG || !WG->bGenerated || WG->WorldGenVersion < 2) return;
+
+	// Resolve the real start on the original floor before any system
+	// traces the raised ground. Never use the pawn's saved location here.
+	ComputeSurfaceStart(true);
+	if (!bHasSurfaceStart)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("[QRClearing] No suitable dev plate. Keeping the original map."));
+		return;
+	}
+	const FVector Origin = SurfaceStartLocation - FVector(0,0,150);
+	const FTransform Xf(FRotator::ZeroRotator, Origin);
+	AQRCrashClearing* Site = W->SpawnActorDeferred<AQRCrashClearing>(
+		AQRCrashClearing::StaticClass(), Xf, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+	if (!Site) return;
+	Site->LayoutSeed = WG->WorldSeed;
+	Site->FinishSpawning(Xf);
+	Site->BuildGround();
+	FHitResult Check;
+	if (!QRTraceStaticGround(W, Origin, Check) || Check.GetActor() != Site)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("[QRClearing] Terrain collision check failed. Keeping the original floor."));
+		Site->Destroy();
+		return;
+	}
+	CrashClearing = Site;
+	UE_LOG(LogTemp, Log, TEXT("[QRClearing] Ground collision verified at start, Z=%.1f"), Check.ImpactPoint.Z);
+	SurfaceStartLocation.Z = Check.ImpactPoint.Z + 150.0;
+}
+
+void AQRGameMode::ComputeSurfaceStart(bool bNeedDevFloor)
+{
+	if (HasCrashClearing()) return; // locked before scatter and POIs
 	UWorld* W = GetWorld();
 	if (!W) return;
 	UQRWorldGenSubsystem* WG = W->GetSubsystem<UQRWorldGenSubsystem>();
@@ -1781,6 +1823,16 @@ void AQRGameMode::ComputeSurfaceStart()
 			float GroundZ = 0.0f;
 			if (!QRIsGoodStartSite(W, XY, GroundZ)) continue;
 
+			if (bNeedDevFloor)
+			{
+				FHitResult Base;
+				if (!QRTraceStaticGround(W, XY, Base) || !Cast<AStaticMeshActor>(Base.GetActor())) continue;
+				const FBox Plate = Base.GetActor()->GetComponentsBoundingBox();
+				const double Margin = QRClearing::Extent * 100.0;
+				if (Plate.Max.Z - Plate.Min.Z > 300 || XY.X - Margin < Plate.Min.X ||
+					XY.Y - Margin < Plate.Min.Y || XY.X + Margin > Plate.Max.X ||
+					XY.Y + Margin > Plate.Max.Y) continue;
+			}
 			SurfaceStartLocation = FVector(XY.X, XY.Y, GroundZ + 150.0f);
 			bHasSurfaceStart     = true;
 			if (Frac < 1.0f || a > 0)

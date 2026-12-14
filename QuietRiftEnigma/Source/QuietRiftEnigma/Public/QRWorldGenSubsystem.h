@@ -55,7 +55,9 @@ public:
 	// noise offsets, original POI spacing) so v6-and-older saves rebuild
 	// the exact world they were played on. New games use the current
 	// version. Saved in FQRGameSaveData::WorldGenVersion.
-	static constexpr int32 CurrentWorldGenVersion = 1;
+	// 2 adds the dev crash clearing. Version 0/1 saves keep their floor
+	// so previously saved players, buildings and drops are never buried.
+	static constexpr int32 CurrentWorldGenVersion = 2;
 
 	UPROPERTY(BlueprintReadOnly, Category = "QR|WorldGen")
 	int32 WorldGenVersion = CurrentWorldGenVersion;

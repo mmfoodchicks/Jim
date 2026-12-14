@@ -551,6 +551,13 @@ void AQRWorldGenSpawner::SpawnOnePOI(const FQRPOIPlacement& P, const UQRWorldGen
 	FVector SpawnLoc = P.WorldLocation;
 	FVector GroundHit;
 	if (TraceGround(P.WorldLocation, GroundHit)) SpawnLoc = GroundHit;
+	else if (P.ArchetypeId.ToString().StartsWith(TEXT("MajorCrash_")))
+	{
+		// Do not silently relocate a progression wreck. Location is part
+		// of its persistent loot identity and the generated marker.
+		UE_LOG(LogTemp, Warning, TEXT("[QRWreck] %s has no static ground at %s (seed %d). Check map coverage."),
+			*P.ArchetypeId.ToString(), *P.WorldLocation.ToString(), Sub->WorldSeed);
+	}
 	// Seed-derived yaw — FMath::FRandRange broke the deterministic-
 	// world contract (every run/resume re-rotated each POI).
 	FRandomStream YawRng(Sub->WorldSeed ^ static_cast<int32>(GetTypeHash(P.WorldLocation.ToString())));

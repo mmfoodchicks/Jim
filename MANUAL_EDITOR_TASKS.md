@@ -9,6 +9,14 @@ you complete them.
 
 ---
 
+## First Impact forest playtest (worldgen v2)
+
+- [ ] Close Unreal. Back up any QuickSave you want to keep before testing New Game. A normal save or autosave in a new world can replace it. Pull the shared branch, regenerate project files and build **QuietRiftEnigmaEditor / Development Editor / Win64** with UE 5.7. The runtime procedural mesh plugin is enabled in the project. Leave the optional Landscape preview off.
+- [ ] For an installation with the nature import already complete, go straight to **Main Menu → New Game → Survival**. No Python required. Direct PIE can resume the previous slot. Old v0/v1 worlds retain the original ground. No need to save the earlier unsaved nature preview for this feature.
+- [ ] Look for `[QRClearing]` terrain, collision, canopy and understory lines, `close grazers` and any `[QRWreck]` warnings. Check the pods and smoke to the left of the initial view, grazing meadow ahead, working water source and bare-hand twigs. Verify the villagers keep moving after 90 seconds during daylight. Check for `fell for 30 s`.
+- [ ] Walk up a ridge and back. Verify tree collisions near camp, nav paths, terrain seams, material quality, frame time, and that avoiding solid trees works. Check the ground at both major wrecks. The local patch alone cannot extend the 8 km floor to all worldgen markers.
+- [ ] Save via the pause menu after harvesting a tree and moving onto a hill. Continue and compare seed, ground elevation, pod positions and harvest state. Test a pre-v2 backup separately. Also check the synchronous bootstrap, client joins and packaged asset inclusion before release.
+
 ## Phase 0 — One-time project bootstrap
 
 Do these once, the first time you open the project after pulling.

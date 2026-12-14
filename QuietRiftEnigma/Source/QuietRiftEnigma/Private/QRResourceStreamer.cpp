@@ -1,4 +1,6 @@
 #include "QRResourceStreamer.h"
+#include "QRCrashClearing.h"
+#include "QRClearingLayout.h"
 #include "QRHarvestableBase.h"
 #include "QRMineralNode.h"
 #include "QRMinorPOIActor.h"
@@ -29,6 +31,7 @@
 #include "Engine/Brush.h"
 #include "Engine/HitResult.h"
 #include "Engine/StaticMeshActor.h"
+#include "Components/PrimitiveComponent.h"
 #include "GameFramework/Volume.h"
 #include "Engine/World.h"
 #include "CollisionQueryParams.h"
@@ -454,6 +457,27 @@ void AQRResourceStreamer::BuildTileSlots(const FIntPoint& Tile, TArray<FQRResour
 		}
 	}
 
+	// Near the clearing, use actual harvestable trees. Address each slot
+	// by lattice index and its own tile, even when the start straddles tiles.
+	const AQRGameMode* GM = GetWorld()->GetAuthGameMode<AQRGameMode>();
+	if (bHaveStart && GM && GM->HasCrashClearing() &&
+		FMath::Abs(Origin.X + T * .5 - StartXY.X) <= T * .5 + 6600 &&
+		FMath::Abs(Origin.Y + T * .5 - StartXY.Y) <= T * .5 + 6600)
+	{
+		for (int32 Index = 0; Index < QRClearing::TreeCount; ++Index)
+		{
+			double X, Y;
+			if (!QRClearing::Tree(Sub->WorldSeed, Index, X, Y)) continue;
+			FQRResourceSlot S;
+			S.XY = StartXY + FVector2D(X * 100, Y * 100);
+			if (TileAt(FVector(S.XY.X, S.XY.Y, 0)) != Tile) continue;
+			S.Slot = 1200 + Index; // 1200..1560, before minor POIs
+			S.FloraClass = AQRFlora_GlasbarkTree::StaticClass();
+			S.Yaw = static_cast<float>(QRClearing::Random(Sub->WorldSeed, Index, 19) * 360);
+			Out.Add(S);
+		}
+	}
+
 	// Starter cluster: guaranteed wood, stone, fiber, flint and food near
 	// the start whatever biome it rolled (band distortion can put the
 	// start in a treeless Mid biome). 55-75 m out: past the colony
@@ -572,8 +596,9 @@ bool AQRResourceStreamer::TraceGround(const FVector2D& XY, FVector& OutLoc, floa
 	}
 	const AActor* A = Hit.GetActor();
 	// AVolume is an ABrush: a query-enabled volume's top face is not ground.
+	const bool bClearingFloor = A && A->IsA<AQRCrashClearing>() && Hit.GetComponent() == A->GetRootComponent();
 	const bool bGround = A && !A->IsA<AVolume>()
-		&& (A->IsA<AStaticMeshActor>() || A->IsA<ABrush>()
+		&& (bClearingFloor || A->IsA<AStaticMeshActor>() || A->IsA<ABrush>()
 		    || A->GetClass()->GetName().Contains(TEXT("Landscape")));
 	if (!bGround) return false;
 

@@ -2,6 +2,16 @@
 
 Use only `claude/unreal-cpp-blueprint-catchup-nGaRb`. Check the remote tip and local changes before editing. Keep work and notes on this branch.
 
+## 2026-12-13 | Codex | First Impact Cryo Fan and runtime forest
+
+After `6bf3c5c`, Brodey confirmed only the people stopped, and he had yet to spot an animal. He requested real terrain, a forest and a crash site. He asked whether the two major wrecks should move. My recommendation is the existing policy of seeded positions per New Game, stable through Continue. This is advice, not a new design lock. The Command Bridge supplies the Med Key. The new [QRWreck] warning identifies a major wreck whose static ground trace missed. No main wreck positions, loot, quest flags, map files or engine .ini files changed. A trace hit alone does not prove reachability. Check both wrecks before claiming the dev floor supports the campaign.
+
+The prologue names the starting pod debris First Impact Cryo Fan. AQRCrashClearing assembles that smaller visual site, with a cracked pod cluster, torn ship sections, silt track, cargo and Niagara smoke. It does not implement the pod egress sequence. This runs in L_DevTest for **new worldgen v2** and its saves. v0/v1 keep the old surface to avoid burying buildings, drops or the player. The save format stays at 10. The project enables UE's ProceduralMeshComponent plugin. The optional Landscape editor plugin and Python preview are independent. Do not rebuild the map or repeat the scan import.
+
+* Both boot paths select the start before population, with an extra 384 m margin on the thin dev plate. The actor builds a 193 × 193 collision grid synchronously. A start trace must hit it, otherwise the original floor remains. The 768 m square blends into the old plate at its edges. No change to world-scale Landscape or World Partition work. Avoid moving the anchor after creation.
+* The staged Flora pass adds the wreck, outer canopy and understory separately. Glassbark slots 1200–1560 in QRResourceStreamer use stable lattice indices, local tile ownership, normal depletion and regrowth. The far canopy, saplings and understory use decorative instances with no collision. Only the procedural root counts as harvest ground. Keep the water spot and 40 m village ring open. Foliage cost, Fab materials, dynamic shadows and packaged asset cooking need a real engine pass.
+* 128 seeds tested with the actual layout header under UBSan. Peaks 36.6–58.6 m, max sampled slope 43.81°, 50–92 nearby tree candidates before runtime collision rejection. Save and fauna tests also passed, plus 20 Python tests. Verified 12 tracked and 7 importer-generated asset paths. UE 5.7 build, visual, nav, save round trip and multiplayer checks pending. See MANUAL_EDITOR_TASKS. No dedicated UE install here.
+
 ## 2026-12-13 | Codex | Village schedule and grazer placement
 
 Brodey's PIE screenshots show textured ground, scattered plants and a villager in L_DevTest. The player could move, but the people stopped and no animals were obvious. Two Ridgebacks hit the 30-second falling guard. A screenshot cannot identify the exact mesh, confirm a streamer ran or establish why each animal fell.

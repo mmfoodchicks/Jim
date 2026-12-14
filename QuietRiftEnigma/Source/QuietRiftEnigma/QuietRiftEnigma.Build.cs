@@ -36,6 +36,7 @@ public class QuietRiftEnigma : ModuleRules
 			"Slate",
 			"SlateCore",
 			"PhysicsCore",
+			"ProceduralMeshComponent",
 			// Loading screen: threaded screen during the synchronous LoadMap
 			// in standalone / packaged builds (never used in PIE / editor).
 			"MoviePlayer"

@@ -21,6 +21,7 @@
 // Each stage logs "[QRBoot] begin stage X" / "[QRBoot] stage X took ...".
 
 #include "QRGameMode.h"
+#include "QRCrashClearing.h"
 #include "QRCharacter.h"
 #include "QRLoadingScreenSubsystem.h"
 #include "QRLoadingScreenTypes.h"
@@ -569,6 +570,7 @@ bool AQRGameMode::StepWBLandmarks(double DeadlineSeconds)
 	// biomes instead of a grid the GameMode was about to replace.
 	if (WBStep == 0)
 	{
+		PrepareCrashClearing();
 		WBScatterActors.Reset();
 		for (TActorIterator<AQRProceduralScatterActor> It(W); It; ++It)
 		{
@@ -576,6 +578,7 @@ bool AQRGameMode::StepWBLandmarks(double DeadlineSeconds)
 		}
 		WBScatterCursor = 0;
 		WBNextStep();
+		if (HasCrashClearing() && !bSync && QRWB::Now() >= Deadline) return false;
 	}
 	if (WBStep == 1)
 	{
@@ -923,6 +926,17 @@ bool AQRGameMode::StepWBFlora(double DeadlineSeconds)
 
 	if (WBStep == 0)
 	{
+		if (AQRCrashClearing* Site = CrashClearing.Get())
+		{
+			while (!Site->DressNextLayer())
+			{
+				if (!bWBFlush)
+				{
+					ReportWorldBuildProgress(0.f, LOCTEXT("DetailClearing", "Growing the crash forest..."));
+					return false;
+				}
+			}
+		}
 		// Where the player will actually stand (stage Colony may have moved
 		// the pawn to its saved spot).
 		const AQRCharacter* P = GetHostCharacter();

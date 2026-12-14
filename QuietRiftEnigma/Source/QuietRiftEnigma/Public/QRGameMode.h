@@ -20,6 +20,7 @@ class UQRMissionDirector;
 class AQRWorldGenSpawner;
 class AQRResourceStreamer;
 class AQRDressingStreamer;
+class AQRCrashClearing;
 class AQRProceduralScatterActor;
 
 // Loading-screen world build stages (LOADING_SCREEN_DESIGN.md §3). Ids on
@@ -69,6 +70,7 @@ public:
 	// the origin. Village, fauna burst, colony dog, respawn and the
 	// resource streamer's starter cluster use this.
 	FVector GetStartAnchor() const;
+	bool HasCrashClearing() const { return CrashClearing.IsValid(); }
 
 	UPROPERTY(BlueprintReadOnly, Category = "World")
 	bool bIsNight = false;
@@ -405,7 +407,9 @@ private:
 	// Computes the seeded Surface-ring start into SurfaceStartLocation
 	// without moving anything. The APlayerStart is never moved: it's a
 	// level actor, and moving it at runtime is lost on the next load.
-	void ComputeSurfaceStart();
+	void ComputeSurfaceStart(bool bNeedDevFloor = false);
+	void PrepareCrashClearing();
+	TWeakObjectPtr<AQRCrashClearing> CrashClearing;
 
 	// Resume path: put a colony dog back near the start if none lives.
 	// (A dog that died before the save comes back -- known side effect.)

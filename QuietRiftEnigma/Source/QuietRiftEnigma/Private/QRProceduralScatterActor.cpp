@@ -1,5 +1,6 @@
 #include "QRProceduralScatterActor.h"
 #include "QRBiomeProfile.h"
+#include "QRCrashClearing.h"
 #include "QRWorldGenSubsystem.h"
 #include "QRBootLog.h"
 #include "QRGameMode.h"
@@ -202,6 +203,15 @@ bool AQRProceduralScatterActor::TryPlaceOne(
 	if (!W->LineTraceSingleByChannel(Hit, TraceStart, TraceEnd, ECC_WorldStatic, Params))
 	{
 		return false;
+	}
+
+	// Leave the designed opening and wreck clear when the optional
+	// editor preview streamer is present. Reject hits on the ship itself.
+	if (const AQRCrashClearing* Site = Cast<AQRCrashClearing>(Hit.GetActor()))
+	{
+		if (Hit.GetComponent() != Site->GetRootComponent() ||
+			FVector::DistSquared2D(Hit.ImpactPoint, Site->GetActorLocation()) < 6900.0 * 6900.0)
+			return false;
 	}
 
 	// WorldGen integration — once the XY is known, ask the subsystem
