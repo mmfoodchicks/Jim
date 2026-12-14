@@ -96,10 +96,15 @@ def _persist(sid, source, base, factory, cls):
     unreal.log(f"[QRmotion] {sid} saved {', '.join(values)}")
 
 
-def run(blender=None, motion=True, materials=True):
+def run(blender=None, motion=True, materials=True, surface=True):
     cls = unreal.load_class(None, '/Script/QuietRiftEnigma.QRWildlifeMotionSet')
     if not cls:
         raise RuntimeError("Build the new editor module before running wildlife setup.")
+    if surface:
+        try:
+            runpy.run_path(str(TOOLS/"EditorScripts/qr_wildland_surface.py"))["run"]()
+        except Exception as exc:
+            unreal.log_warning(f"[QRsurface] Check ground scans and material before saving. {exc}")
     base = runpy.run_path(str(TOOLS/'EditorScripts/qr_import_wildlife_rigged.py'))
     ready = {}
     for sid, stub in base['SPECIES_CLASS'].items():

@@ -17,6 +17,13 @@
 #include "Net/UnrealNetwork.h"
 #include "NiagaraFunctionLibrary.h"
 #include "NiagaraSystem.h"
+#include "Components/AudioComponent.h"
+#include "Particles/ParticleSystem.h"
+#include "Sound/SoundBase.h"
+#include "EngineUtils.h"
+#include "QRWildlifeBase.h"
+#include "QRCharacter.h"
+#include "Wildlife/QRWildlife_ColonyDog.h"
 
 namespace QRClearing
 {
@@ -110,19 +117,25 @@ void AQRCrashClearing::BuildGround()
 			Indices.Append({A, A + Side, A + 1, A + 1, A + Side, A + Side + 1});
 		}
 	}
+	TArray<FLinearColor> Colors;
+	const FVector Pod = GetActorLocation()*.01;
+	if (HasWildlands()) Colors.Reserve(Count);
 	for (int32 K = 0; K < Count; ++K)
 	{
 		const FVector DX = V[K % Side == Side - 1 ? K : K + 1] - V[K % Side == 0 ? K : K - 1];
 		const FVector DY = V[K + Side >= Count ? K : K + Side] - V[K < Side ? K : K - Side];
 		N.Add(FVector::CrossProduct(DX, DY).GetSafeNormal());
 		Tangents.Emplace(DX.GetSafeNormal(), false);
+		if (HasWildlands()) Colors.Add(Surface(Pod.X+V[K].X*.01,Pod.Y+V[K].Y*.01,N.Last().Z));
 	}
-	UMaterialInterface* Mat = Asset<UMaterialInterface>(TEXT("/Game/QuietRift/Materials/Ground/MI_QR_Ground_MossMat.MI_QR_Ground_MossMat"));
+	UMaterialInterface* Mat = HasWildlands() ? Asset<UMaterialInterface>(
+		TEXT("/Game/QuietRift/Materials/Ground/M_QR_Wildlands.M_QR_Wildlands")) : nullptr;
+	if (!Mat) Mat = Asset<UMaterialInterface>(TEXT("/Game/QuietRift/Materials/Ground/MI_QR_Ground_MossMat.MI_QR_Ground_MossMat"));
 	if (!Mat) Mat = Asset<UMaterialInterface>(TEXT("/Game/QuietRift/Materials/Ground/MI_QR_Ground_Basalt.MI_QR_Ground_Basalt"));
 	if (!Mat) Mat = Asset<UMaterialInterface>(TEXT("/Game/ScifiJungle/Materials/Nature/Ground/MI_Soil_Jungle.MI_Soil_Jungle"));
 	if (Mat) Ground->SetMaterial(0, Mat);
 	else UE_LOG(LogTemp, Warning, TEXT("[QRClearing] No scanned surface found. Check the nature import."));
-	Ground->CreateMeshSection_LinearColor(0, V, Indices, N, UV, TArray<FLinearColor>(), Tangents, true, false);
+	Ground->CreateMeshSection_LinearColor(0, V, Indices, N, UV, Colors, Tangents, true, false);
 	UE_LOG(LogTemp, Log, TEXT("[QRClearing] seed %d at %s, %d terrain triangles, material %s"),
 		LayoutSeed, *GetActorLocation().ToString(), Indices.Num() / 3, *GetNameSafe(Mat));
 }
@@ -186,6 +199,7 @@ void AQRCrashClearing::BuildWreck()
 		UNiagaraFunctionLibrary::SpawnSystemAttached(FX, Ground, NAME_None, FVector(2140,-890,70),
 			FRotator::ZeroRotator, EAttachLocation::KeepRelativeOffset, true);
 	}
+	if (HasWildlands()) DressCamp();
 	UMaterialInterface* Scar = Asset<UMaterialInterface>(TEXT("/Game/QuietRift/Materials/Ground/MI_QR_Ground_WetSilt.MI_QR_Ground_WetSilt"));
 	if (!Scar) Scar = Asset<UMaterialInterface>(TEXT("/Game/ScifiJungle/Materials/Nature/Ground/MI_Soil.MI_Soil"));
 	if (!Scar) return;
@@ -336,7 +350,10 @@ void AQRCrashClearing::Tick(float DeltaSeconds)
 	const AQRGameMode* GM = GetWorld()->GetAuthGameMode<AQRGameMode>();
 	if (GM && GM->IsWorldBuildActive()) return;
 	if (const APawn* Viewer = UGameplayStatics::GetPlayerPawn(this,0))
+	{
 		StepForest(Viewer->GetActorLocation(),false);
+		UpdateAmbience(Viewer,DeltaSeconds);
+	}
 }
 
 void AQRCrashClearing::RefreshForest(const FIntPoint& Center)
@@ -391,6 +408,7 @@ void AQRCrashClearing::BuildForestTile(const FIntVector& TileKey)
 	using namespace QRWoodland;
 	const bool bLow = TileKey.Z != 0;
 	FForestBatch& Live = ForestTiles.Add(TileKey);
+	enum { Log=8, Fungi, Leaf, Reed, Gravel, Branches, Kinds };
 	if (ForestMeshes.IsEmpty())
 	{
 		for (const TCHAR* Path : {
@@ -401,7 +419,13 @@ void AQRCrashClearing::BuildForestTile(const FIntVector& TileKey)
 			TEXT("/Game/MWLandscapeAutoMaterial/Meshes/Plants/SM_MWAM_GrassA.SM_MWAM_GrassA"),
 			TEXT("/Game/ScifiJungle/Models/Nature/Foliage/Jungle/SM_Jungle_FernBush1.SM_Jungle_FernBush1"),
 			TEXT("/Game/ScifiJungle/Models/Nature/Foliage/Jungle/SM_Jungle_FernBush2.SM_Jungle_FernBush2"),
-			TEXT("/Game/Meshes/Rocks/SM_NAT_BOULDER_BASALT.SM_NAT_BOULDER_BASALT")})
+			TEXT("/Game/Meshes/Rocks/SM_NAT_BOULDER_BASALT.SM_NAT_BOULDER_BASALT"),
+			TEXT("/Game/ScifiJungle/Models/Nature/Foliage/Jungle/SM_Jungle_Trunk1.SM_Jungle_Trunk1"),
+			TEXT("/Game/ScifiJungle/Models/Nature/Foliage/Shrooms/SM_Shroom_Plate1.SM_Shroom_Plate1"),
+			TEXT("/Game/ScifiJungle/Models/Nature/Foliage/Jungle/SM_Jungle_BroadLeaf1.SM_Jungle_BroadLeaf1"),
+			TEXT("/Game/ScifiJungle/Models/Nature/Foliage/Jungle/SM_Jungle_PolypeGrass1.SM_Jungle_PolypeGrass1"),
+			TEXT("/Game/ScifiJungle/Models/Nature/Rocks/Debris/SM_Debris_Dry_Rocks1.SM_Debris_Dry_Rocks1"),
+			TEXT("/Game/WinterTown/Meshes/SM_TreeOld02Branches.SM_TreeOld02Branches")})
 		{
 			ForestMeshes.Add(QRClearing::Asset<UStaticMesh>(Path));
 		}
@@ -416,7 +440,8 @@ void AQRCrashClearing::BuildForestTile(const FIntVector& TileKey)
 			TEXT("/Game/ScifiJungle/Models/Nature/Rocks/SM_Rock_Boulder_1.SM_Rock_Boulder_1"));
 	}
 
-	TArray<FTransform> Groups[8];
+	check(ForestMeshes.Num()==Kinds);
+	TArray<FTransform> Groups[Kinds];
 	const FVector Pod = GetActorLocation()*.01;
 	const FCollisionObjectQueryParams StaticGround(ECC_WorldStatic);
 	const FCollisionQueryParams Params(SCENE_QUERY_STAT(QRForestGround),false);
@@ -434,6 +459,22 @@ void AQRCrashClearing::BuildForestTile(const FIntVector& TileKey)
 			if (!IsTerrain(Hit.GetComponent())) return;
 		}
 		else if (!Cast<AStaticMeshActor>(Hit.GetActor())) return;
+		if (Kind >= Log)
+		{
+			// Orient the longest trunk axis along the hillside, independent
+			// of the importer's axis convention. Keep ground litter low.
+			const FVector Extent = Mesh->GetBoundingBox().GetSize();
+			const bool bWood = Kind==Log || Kind==Branches;
+			const FVector Axis = Extent.Z>=Extent.GetMax() ? FVector::UpVector :
+				Extent.X>=Extent.Y ? FVector::ForwardVector : FVector::RightVector;
+			const FVector Along = FVector::VectorPlaneProject(FRotator(0,Yaw,0).Vector(),Hit.ImpactNormal).GetSafeNormal();
+			const FRotator Rotation = bWood ? FQuat::FindBetweenNormals(Axis,Along).Rotator() : FRotator(0,Yaw,0);
+			FTransform T = QRClearing::Fit(Mesh,Hit.ImpactPoint-GetActorLocation(),Rotation,HeightCm,false,0);
+			const double Thickness = Mesh->GetBoundingBox().TransformBy(T).GetSize().Z;
+			T.AddToTranslation(FVector(0,0,-Thickness*(Kind==Branches ? .62 : bWood ? .32 : .12)));
+			Groups[Kind].Add(T);
+			return;
+		}
 		const double Sink = HeightCm * (Kind == 7 ? .28 : Kind < 4 ? .052 : .11);
 		Groups[Kind].Add(QRClearing::Fit(Mesh,Hit.ImpactPoint-GetActorLocation(),
 			FRotator(0,Yaw,0),HeightCm,true,Sink));
@@ -460,13 +501,49 @@ void AQRCrashClearing::BuildForestTile(const FIntVector& TileKey)
 		const double X = (I+Random(LayoutSeed ^ 0x7f24u,I,J))*4;
 		const double Y = (J+Random(LayoutSeed ^ 0x12afu,I,J))*4;
 		const double DX = X-Pod.X, DY = Y-Pod.Y, R = std::hypot(DX,DY);
-		if (R<101 || PadDistance(X,Y)<4 || QRWildlands::Bank(LayoutSeed,DX,DY)<1.5) continue;
+		const double Bank = QRWildlands::Bank(LayoutSeed,DX,DY);
+		if (R<27 || (R>34 && R<47) || QRClearing::Open(DX,DY) || QRWildlands::CreekPath(DX,DY)
+			|| PadDistance(X,Y)<5 || Bank<1.5) continue;
 		const double Patch = Noise(LayoutSeed ^ 0x8915u,X/18,Y/18);
 		const double Lush = Density(GroveDensity(X,Y),R);
 		const double Roll = Random(LayoutSeed ^ 0x4282u,I,J);
 		const double Size = Random(LayoutSeed ^ 0x57d1u,I,J);
 		const double Yaw = Random(LayoutSeed ^ 0xabc6u,I,J)*360;
-		if (Roll < .034 && !QRWildlands::CreekPath(DX,DY))
+		const FLinearColor M = Surface(X,Y,1.);
+		const double Detail = Random(LayoutSeed ^ 0xd393u,I,J);
+		if (Bank<8 || M.G>.52f)
+		{
+			if (Detail<.57) Add(Reed,X,Y,45+75*Size,Yaw);
+			if (Detail>.65) Add(Leaf,X,Y,55+65*Patch,Yaw);
+		}
+		else if (Lush<.34 || M.B>.4f)
+		{
+			if (Detail<.21) Add(Gravel,X,Y,50+100*Size,Yaw);
+		}
+		else if (Detail<.026 && R>47 && Bank>6)
+		{
+			Add(Log,X,Y,290+235*Size,Yaw);
+			const FVector Tip = FRotator(0,Yaw,0).Vector()*(1.2+Size);
+			Add(Branches,X+Tip.X,Y+Tip.Y,155+85*Size,Yaw+30);
+			// Splayed, partially exposed buttress roots at the broken end.
+			for (int Root=-1; Root<=1; ++Root)
+			{
+				const FVector D = FRotator(0,Yaw+Root*57,0).Vector()*.49;
+				Add(Log,X-Tip.X-D.X,Y-Tip.Y-D.Y,112+48*Patch,Yaw+Root*57);
+			}
+		}
+		else if (Detail<.115 && Patch>.43)
+		{
+			Add(Leaf,X,Y,78+73*Size,Yaw);
+		}
+		if ((M.G>.25f || (M.R>.55f && Patch>.57)) && Roll>.81)
+		{
+			Add(Fungi,X,Y,21+25*Size,Yaw);
+			Add(Fungi,X+.24,Y-.19,14+16*Patch,Yaw+112);
+			if (Detail>.5) Add(Fungi,X-.16,Y-.22,16,Yaw+189);
+		}
+		if (R<101) continue; // fixed starter grass already covers this ring
+		if (Roll < .034)
 		{
 			Add(7,X,Y,25+Size*140,Yaw);
 		}
@@ -479,7 +556,7 @@ void AQRCrashClearing::BuildForestTile(const FIntVector& TileKey)
 		}
 	}
 
-	for (int32 K=0; K<8; ++K)
+	for (int32 K=0; K<Kinds; ++K)
 	{
 		if (Groups[K].IsEmpty()) continue;
 		auto* H = NewObject<UHierarchicalInstancedStaticMeshComponent>(this);
@@ -494,4 +571,145 @@ void AQRCrashClearing::BuildForestTile(const FIntVector& TileKey)
 		H->AddInstances(Groups[K],false,false,false);
 		Live.Add(H);
 	}
+}
+
+// Local set dressing only. No pickups, extra story POIs, nav obstacles
+// or random draws from the simulation. The +X sightline stays open.
+void AQRCrashClearing::DressCamp()
+{
+	using namespace QRClearing;
+	auto Place = [this](UStaticMesh* Mesh, double X, double Y, double Length, FRotator Rot, double Lift = 0.)
+		-> UStaticMeshComponent*
+	{
+		if (!Mesh) return nullptr;
+		auto* C = NewObject<UStaticMeshComponent>(this);
+		C->SetupAttachment(Ground);
+		C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		C->SetCanEverAffectNavigation(false);
+		C->SetGenerateOverlapEvents(false);
+		C->SetStaticMesh(Mesh);
+		C->SetRelativeTransform(QRClearing::Fit(Mesh,FVector(X*100,Y*100,GroundCm(X,Y)+Lift),Rot,Length,false,0));
+		C->RegisterComponent();
+		return C;
+	};
+	// Two bedrolls and the one bag that made it back from the skid.
+	Place(Asset<UStaticMesh>(TEXT("/Game/Construction_VOL1/Meshes/SM_Tarp_01.SM_Tarp_01")),
+		12,11,382,FRotator(0,12,0),-5);
+	Place(Asset<UStaticMesh>(TEXT("/Game/DeepWaterStation/Meshes/SM_BedSheets01.SM_BedSheets01")),
+		11.35,10.8,202,FRotator(0,10,0),4);
+	Place(Asset<UStaticMesh>(TEXT("/Game/DeepWaterStation/Meshes/SM_BedSheets02.SM_BedSheets02")),
+		12.7,11.2,193,FRotator(0,17,0),4);
+	Place(Asset<UStaticMesh>(TEXT("/Game/Construction_VOL1/Meshes/SM_Crate_01a.SM_Crate_01a")),
+		10.1,12,86,FRotator(0,19,0));
+	Place(Asset<UStaticMesh>(TEXT("/Game/Meshes/RigsPacks/SM_PACK_SCRAP_BACKPACK.SM_PACK_SCRAP_BACKPACK")),
+		10.45,11.2,67,FRotator(-22,163,9));
+	Place(Asset<UStaticMesh>(TEXT("/Game/Meshes/RigsPacks/SM_PACK_FIELD_SATCHEL.SM_PACK_FIELD_SATCHEL")),
+		16.3,-3.45,54,FRotator(83,42,16));
+	Place(Asset<UStaticMesh>(TEXT("/Game/Meshes/POIProps/SM_POI_CryoPodCluster.SM_POI_CryoPodCluster")),
+		28,-9,355,FRotator(-31,96,61),-85);
+	if (auto* Sparks = Asset<UParticleSystem>(TEXT("/Game/Polar/Particles/P_Sparks.P_Sparks")))
+		UGameplayStatics::SpawnEmitterAttached(Sparks,Ground,NAME_None,FVector(2250,-796,142),
+			FRotator(-20,73,0),FVector(.55),EAttachLocation::KeepRelativeOffset,true);
+
+	// Low mist over the water, not a second world fog or a light source.
+	auto* Mist = Asset<UMaterialInterface>(TEXT("/Game/ScifiJungle/Materials/Effects/M_FogSheet.M_FogSheet"));
+	auto* Plane = Asset<UStaticMesh>(TEXT("/Engine/BasicShapes/Plane.Plane"));
+	if (Mist && Plane)
+	{
+		for (int I=-1; I<=1; ++I)
+		{
+			const double Y = I*12., X = QRWildlands::ChannelX(LayoutSeed,Y);
+			auto* Card = Place(Plane,X,Y,100,FRotator(0,11*I,0));
+			Card->SetMaterial(0,Mist);
+			Card->SetCastShadow(false);
+			Card->SetRelativeTransform(FTransform(FRotator(90,180+I*21,0),
+				FVector(X*100,Y*100,100*QRWildlands::Level(Y)+46),FVector(1.55,19,1)));
+		}
+	}
+	if (auto* Grass = Asset<UStaticMesh>(TEXT("/Game/ScifiJungle/Models/Nature/Foliage/Jungle/SM_Jungle_PolypeGrass1.SM_Jungle_PolypeGrass1")))
+	{
+		for (int I=-12; I<=12; ++I)
+		{
+			const double Y = I*6.;
+			double X = QRWildlands::ChannelX(LayoutSeed,Y);
+			while (QRWildlands::Bank(LayoutSeed,X,Y)<2.) X-=.5;
+			if (!QRWildlands::CreekPath(X,Y))
+				Reeds.Add(Place(Grass,X,Y,76+34*Random(LayoutSeed,31,I),FRotator(0,0,0)));
+		}
+	}
+
+	for (const TCHAR* Path : {
+		TEXT("/Game/Free_Sounds_Pack/cue/Ambient_Water_Stream_Calm_3_Cue.Ambient_Water_Stream_Calm_3_Cue"),
+		TEXT("/Game/Free_Sounds_Pack/cue/Fire_Burning_Loop_2_Cue.Fire_Burning_Loop_2_Cue"),
+		TEXT("/Game/Free_Sounds_Pack/cue/Ambient_Birds_Loop_04_Cue.Ambient_Birds_Loop_04_Cue")})
+	{
+		auto* Audio = NewObject<UAudioComponent>(this);
+		Audio->SetupAttachment(Ground);
+		Audio->bAutoActivate = false;
+		Audio->bAllowSpatialization = false;
+		Audio->SetSound(Asset<USoundBase>(Path));
+		Audio->RegisterComponent();
+		SoundLayers.Add(Audio);
+	}
+	DistantCall = Asset<USoundBase>(TEXT("/Game/Free_Sounds_Pack/cue/Creature_1-21_Cue.Creature_1-21_Cue"));
+}
+
+void AQRCrashClearing::UpdateAmbience(const APawn* Viewer, float Seconds)
+{
+	using QRClearing::Fade;
+	const FVector World = Viewer->GetActorLocation()*.01;
+	const FVector P = World-GetActorLocation()*.01;
+	const double Bank = QRWildlands::Bank(LayoutSeed,P.X,P.Y);
+	const double Now = GetWorld()->GetTimeSeconds();
+	if (Bank<58)
+	{
+		for (int32 I=0; I<Reeds.Num(); ++I)
+		{
+			if (auto* C = Reeds[I].Get())
+			{
+				const double Gust = 4*std::sin(1.9*Now+.47*I) + 1.4*std::sin(4.1*Now+.74*I);
+				C->SetRelativeRotation(FRotator(Gust,137.5*I,Gust*.37));
+			}
+		}
+	}
+
+	// The character already owns the biome ambience when a profile is active.
+	const AQRCharacter* Player = Cast<AQRCharacter>(Viewer);
+	const bool bProfile = Player && Player->HasBiomeAmbience();
+	const double Radius = std::hypot(P.X,P.Y);
+	const double Volume[] = {
+		.28*(1-Fade(Bank/35)),
+		.22*(1-Fade(std::hypot(P.X-21.4,P.Y+8.9)/30)),
+		bProfile ? 0. : .14*Fade(Radius/38)*QRWoodland::Density(GroveDensity(World.X,World.Y),Radius)
+	};
+	for (int32 I=0; I<SoundLayers.Num(); ++I)
+	{
+		auto* Audio = SoundLayers[I].Get();
+		if (!Audio) continue;
+		if (Volume[I]>.002)
+		{
+			Audio->SetVolumeMultiplier(float(Volume[I]));
+			if (!Audio->IsPlaying()) Audio->Play();
+		}
+		else if (Audio->IsPlaying()) Audio->Stop();
+	}
+
+	NextCall -= Seconds;
+	if (NextCall>0 || !DistantCall) return;
+	NextCall = 23.f + 28.f*float(QRClearing::Random(LayoutSeed,85,++CallIndex));
+	AQRWildlifeBase* Caller = nullptr;
+	double Distance = 95.;
+	for (TActorIterator<AQRWildlifeBase> It(GetWorld()); It; ++It)
+	{
+		if (It->IsDead() || It->IsDormant() || It->IsA<AQRWildlife_ColonyDog>()) continue;
+		const double D = FVector::Dist(It->GetActorLocation()*.01,World);
+		if (D>22 && D<Distance)
+		{
+			Caller = *It;
+			Distance = D;
+		}
+	}
+	if (Caller)
+		UGameplayStatics::PlaySoundAtLocation(this,DistantCall,Caller->GetActorLocation(),
+			float(.19*(1.-Fade(Distance/105))),.89f+.2f*float(QRClearing::Random(LayoutSeed,83,CallIndex)));
 }

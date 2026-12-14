@@ -3148,3 +3148,8 @@ void AQRCharacter::OnBiomeZoneExit(UQRBiomeProfile* Profile, int32 Priority)
 		if (Survival) Survival->OxygenDrainPerSecond = 0.0f;
 	}
 }
+
+bool AQRCharacter::HasBiomeAmbience() const
+{
+	return BiomeAmbient && BiomeAmbient->IsPlaying();
+}

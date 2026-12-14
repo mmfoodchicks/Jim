@@ -170,7 +170,7 @@ def _ensure_dir(path):
 
 # ─── 1. Texture import ───────────────────────────────────────────────
 
-def _import_textures():
+def _import_textures(only=None):
     if not os.path.isdir(SCAN_DISK):
         print("[scan] {} missing -- pull the repo's ScanTextures".format(SCAN_DISK))
         return {}
@@ -187,6 +187,8 @@ def _import_textures():
             asset_name = os.path.splitext(fn)[0]
             dest = "{}/{}".format(SCAN_PKG, family)
             asset_path = "{}/{}".format(dest, asset_name)
+            if only is not None and asset_path not in only:
+                continue
             for suffix in MAP_SUFFIXES:
                 if asset_name.endswith("_" + suffix):
                     families[family][suffix] = asset_path

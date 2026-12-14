@@ -1,26 +1,31 @@
 #include "QRCrashClearing.h"
-#include "QRWildlands.h"
+#include "QRHabitat.h"
 #include "QRWorldGenSubsystem.h"
 #include "ProceduralMeshComponent.h"
 #include "Materials/MaterialInterface.h"
 
 namespace QRWildlands
 {
-	constexpr int Field = 40;
-	constexpr double SampleStep = 2.0 * HalfMap / Field;
+	using QRHabitat::Field;
+	constexpr double SampleStep = QRHabitat::Step;
 	const FName TerrainTag(TEXT("QR_OuterGround"));
 
-	// Canopy density at a biome sample, blended between samples below.
-	static uint8 Cover(FName Biome)
+	static uint8 Region(FName Biome)
 	{
-		if (Biome == TEXT("HazardBelt") || Biome.IsNone()) return 0;
-		if (Biome == TEXT("GlassDunes") || Biome == TEXT("ColdBasins")) return 4;
-		if (Biome == TEXT("ThermalCracks") || Biome == TEXT("HighRims")) return 16;
-		if (Biome == TEXT("WetBasins") || Biome == TEXT("ShallowFens")) return 32;
-		if (Biome == TEXT("WindPlains") || Biome == TEXT("CraterFloors")) return 45;
-		if (Biome == TEXT("MossFields") || Biome == TEXT("RidgeShadows")) return 95;
-		if (Biome == TEXT("MeltlineEdges") || Biome == TEXT("BasaltShelf")) return 77;
-		return 59;
+		using namespace QRHabitat;
+		if (Biome == TEXT("HazardBelt") || Biome.IsNone()) return Barren;
+		if (Biome == TEXT("GlassDunes")) return Dune;
+		if (Biome == TEXT("ColdBasins")) return Basin;
+		if (Biome == TEXT("ThermalCracks")) return Crack;
+		if (Biome == TEXT("HighRims")) return Rim;
+		if (Biome == TEXT("WetBasins") || Biome == TEXT("ShallowFens")) return Fen;
+		if (Biome == TEXT("WindPlains") || Biome == TEXT("CraterFloors")) return Plain;
+		if (Biome == TEXT("MossFields")) return Moss;
+		if (Biome == TEXT("RidgeShadows")) return Shade;
+		if (Biome == TEXT("MeltlineEdges")) return Melt;
+		if (Biome == TEXT("BasaltShelf")) return Shelf;
+		if (Biome == TEXT("CanyonWebs")) return Canyon;
+		return Other;
 	}
 }
 
@@ -43,7 +48,7 @@ void AQRCrashClearing::ConfigureWildlands(const UQRWorldGenSubsystem* WorldGen)
 	for (int32 I=0; I<Field; ++I)
 	{
 		const FVector At(((I+.5)*SampleStep-HalfMap)*100, ((J+.5)*SampleStep-HalfMap)*100, 0);
-		GroveMap.Add(Cover(WorldGen->GetBiomeAt(At)));
+		GroveMap.Add(Region(WorldGen->GetBiomeAt(At)));
 	}
 }
 
@@ -51,13 +56,16 @@ double AQRCrashClearing::GroveDensity(double X, double Y) const
 {
 	using namespace QRWildlands;
 	if (GroveMap.Num() != Field*Field) return 0;
-	const double U = FMath::Clamp((X+HalfMap)/SampleStep-.5,0.0,double(Field-1));
-	const double V = FMath::Clamp((Y+HalfMap)/SampleStep-.5,0.0,double(Field-1));
-	const int32 I = FMath::Min(Field-2,int32(U)), J = FMath::Min(Field-2,int32(V));
-	const int32 K = J*Field+I;
-	const double A = Fade(U-I), B = Fade(V-J);
-	return ((GroveMap[K]*(1-A) + GroveMap[K+1]*A)*(1-B) +
-		(GroveMap[K+Field]*(1-A) + GroveMap[K+Field+1]*A)*B)*.01;
+	return QRHabitat::At(GroveMap.GetData(),X,Y).Canopy;
+}
+
+FLinearColor AQRCrashClearing::Surface(double X, double Y, double NormalZ) const
+{
+	using namespace QRHabitat;
+	if (GroveMap.Num() != Field*Field) return FLinearColor::White;
+	const FVector Pod = GetActorLocation()*.01;
+	const auto M = GroundMix(At(GroveMap.GetData(),X,Y),LayoutSeed,X-Pod.X,Y-Pod.Y,NormalZ);
+	return FLinearColor(float(M.Green),float(M.Silt),float(M.Frost),float(M.Rock));
 }
 
 double AQRCrashClearing::PadDistance(double X, double Y) const
@@ -107,9 +115,13 @@ bool AQRCrashClearing::BuildNextSector()
 	TArray<FVector2D> UV;
 	TArray<FProcMeshTangent> Tangents;
 	TArray<int32> Indices;
+	TArray<FLinearColor> Colors;
+	Colors.Reserve(Side*Side);
 	V.Reserve(Side*Side);
 	N.Reserve(Side*Side);
-	UV.Reserve(Side*Side);
+	UTArray<FLinearColor> Colors;
+	Colors.Reserve(Side*Side);
+	V.Reserve(Side*Side);
 	Tangents.Reserve(Side*Side);
 	Indices.Reserve(Steps*Steps*6);
 	for (int32 J=0; J<Side; ++J)
@@ -122,6 +134,7 @@ bool AQRCrashClearing::BuildNextSector()
 		const FVector DY(0,200*Pitch,Samples[K+Border]-Samples[K-Border]);
 		N.Add(FVector::CrossProduct(DX,DY).GetSafeNormal());
 		Tangents.Emplace(DX.GetSafeNormal(),false);
+		Colors.Add(Surface(X0+I*Pitch,Y0+J*Pitch,N.Last().Z));
 		if (I == Steps || J == Steps) continue;
 		// Omit quads entirely underneath the original flat floor.
 		if (Samples[K] < 0 && Samples[K+1] < 0 && Samples[K+Border] < 0 && Samples[K+Border+1] < 0) continue;
@@ -140,7 +153,7 @@ bool AQRCrashClearing::BuildNextSector()
 		Patch->bUseAsyncCooking = false;
 		Patch->SetCanEverAffectNavigation(true);
 		Patch->SetMaterial(0,Ground->GetMaterial(0));
-		Patch->CreateMeshSection_LinearColor(0,V,Indices,N,UV,TArray<FLinearColor>(),Tangents,true,false);
+		Patch->CreateMeshSection_LinearColor(0,V,Indices,N,UV,Colors,Tangents,true,false);
 		Patch->RegisterComponent();
 	}
 	if (SectorCursor == Across * Across)

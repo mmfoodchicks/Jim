@@ -8,6 +8,9 @@ class UProceduralMeshComponent;
 class UQRWorldGenSubsystem;
 class UPrimitiveComponent;
 class UStaticMesh;
+class UStaticMeshComponent;
+class UAudioComponent;
+class USoundBase;
 class UHierarchicalInstancedStaticMeshComponent;
 
 // Procedural dev terrain. Clients receive the seed, a coarse biome field
@@ -72,7 +75,16 @@ private:
 	TArray<float> Heights;
 	int32 NextLayer = 0;
 
+	FLinearColor Surface(double X, double Y, double NormalZ) const;
 	void BuildWreck();
+	void DressCamp();
+	void UpdateAmbience(const APawn* Viewer, float Seconds);
+	TArray<TWeakObjectPtr<UStaticMeshComponent>> Reeds;
+	TArray<TWeakObjectPtr<UAudioComponent>> SoundLayers;
+	UPROPERTY(Transient)
+	TObjectPtr<USoundBase> DistantCall;
+	float NextCall = 18.f;
+	int32 CallIndex = 0;
 	void BuildForest(bool bUnderstory);
 	double GroundCm(double X, double Y) const;
 };

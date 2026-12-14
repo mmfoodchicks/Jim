@@ -644,6 +644,7 @@ public:
 	// Settings widget pushes slider changes live through this.
 	UFUNCTION(BlueprintCallable, Category = "QR|Controls")
 	void SetMouseSensitivity(float NewMult);
+	bool HasBiomeAmbience() const;
 
 private:
 
