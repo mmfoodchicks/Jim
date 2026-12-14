@@ -33,6 +33,7 @@ Open the dev map first, then in the UE Python console:
 Idempotent: every step is safe to re-run.
 """
 
+import json
 import os
 
 import unreal
@@ -51,50 +52,96 @@ def _here():
     return os.path.normpath(cands[-1])
 
 
-def _call(script, fn="run", **kwargs):
-    """exec a sibling editor script into its own namespace and call fn."""
+def _load(script):
+    """Execute a sibling script in a private namespace without auto-running it."""
     path = os.path.join(_here(), script)
     if not os.path.isfile(path):
-        print("[nature] {} not on disk -- skipped".format(script))
-        return None
+        raise FileNotFoundError(path)
     g = {"__name__": "__qr_nature_sub__", "__file__": path}
     with open(path, encoding="utf-8") as f:
         exec(compile(f.read(), path, "exec"), g)
-    func = g.get(fn)
+    return g
+
+
+def _call(script, fn="run", **kwargs):
+    func = _load(script).get(fn)
     if not callable(func):
-        print("[nature] {}.{}() missing".format(script, fn))
-        return None
+        raise RuntimeError("{}.{}() missing".format(script, fn))
     return func(**kwargs)
+
+
+def _check_source(path):
+    if not os.path.isfile(path) or os.path.getsize(path) == 0:
+        raise FileNotFoundError("Missing or empty nature source: " + path)
+    with open(path, "rb") as src:
+        if src.read(64).startswith(b"version https://git-lfs"):
+            raise RuntimeError("Run git lfs pull before importing. Pointer found: " + path)
+
+
+def _preflight(mesh_root):
+    """Check the manifest and its nature files before modifying editor assets."""
+    path = os.path.join(mesh_root, "QR_PBR_Manifest.json")
+    _check_source(path)
+    with open(path, encoding="utf-8") as src:
+        meshes = json.load(src)["meshes"]
+    count = 0
+    for name, rec in meshes.items():
+        if rec["folder"] not in ("Flora", "nature_rocks"):
+            continue
+        _check_source(os.path.join(mesh_root, rec["folder"], name + ".fbx"))
+        for slot in rec["slots"]:
+            for key in ("bc", "n", "orm", "e"):
+                if slot.get(key):
+                    _check_source(os.path.join(mesh_root, slot[key]))
+        count += 1
+    if not count:
+        raise RuntimeError("No nature meshes in " + path)
+    # Check every source family required by the catalog before importing
+    # anything. Otherwise a missing folder silently inherits default textures.
+    ground = _load("qr_ground_materials.py")
+    catalog = ground["catalog"]()
+    scans = os.path.join(mesh_root, "..", "QuietRift", "ScanTextures")
+    folders = set()
+    for profile in catalog.BIOME_GROUND:
+        recipe = catalog.ground_layers(profile)
+        for key in ("soil", "soil_b", "slope"):
+            layer = recipe.get(key)
+            if layer:
+                folders.add(ground["folder_for"](layer["src"]))
+    for folder in sorted(folders):
+        for suffix in ("Color", "NormalGL", "Roughness", "AmbientOcclusion", "Displacement"):
+            _check_source(os.path.join(scans, folder, "T_{}_{}.jpg".format(folder, suffix)))
+    return count
 
 
 def run(dress=True, landforms=True, streaming=False):
     print("\n=== qr_photoreal_nature ===")
-    steps = [
-        ("1/4 scanned ground", "qr_import_scan_textures.py", "run",
-         {"paint_level": False}),
-        ("2/4 scanned plants, cover, rocks", "qr_apply_pbr_manifest.py", "run",
-         {"only": ["Flora", "nature_rocks"]}),
-        ("3/4 biome palettes + grounds", "qr_seed_biome_profiles.py", "run", {}),
-    ]
-    if dress:
-        steps.append(("4/4 dress the open level", "qr_world_dressing.py", "run",
-                      {"skip_biomes": True, "landforms": landforms}))
-    for title, script, fn, kwargs in steps:
-        print("[nature] step {} -- {}".format(title, script))
-        try:
-            _call(script, fn, **kwargs)
-        except Exception as e:
-            print("[nature] step {} FAILED: {} -- continuing".format(title, e))
-    if dress and streaming:
-        print("[nature] dressing streamer (moving scatter bubble)")
-        try:
-            _call("qr_world_dressing.py", "enable_streaming", skip_biomes=True)
-            _call("qr_world_dressing.py", "_save_current_level")
-        except Exception as e:
-            print("[nature] enable_streaming FAILED: {}".format(e))
-    print("[nature] DONE. Press Play: scanned basalt ground, scanned cover and "
-          "rocks per biome, harvestable plants on the scanned meshes.")
+    root = unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_content_dir())
+    expected = _preflight(os.path.join(root, "Meshes"))
+    print("[nature] verified sources for {} mesh(es)".format(expected))
+
+    ground = _call("qr_import_scan_textures.py", paint_level=False)
+    if not ground or not all(ground.values()):
+        raise RuntimeError("Scanned ground incomplete. Level dressing skipped.")
+    imported = _call("qr_apply_pbr_manifest.py", only=["Flora", "nature_rocks"])
+    if imported != expected:
+        raise RuntimeError("Imported {} of {} nature meshes. Level dressing skipped.".format(imported, expected))
+    _call("qr_seed_biome_profiles.py")
+    if not dress:
+        print("[nature] Assets ready. Open level unchanged.")
+        return True
+
+    if not _call("qr_world_dressing.py", skip_biomes=True, landforms=landforms,
+                 save_level=not streaming):
+        raise RuntimeError("Could not finish dressing the level. Check the editor log.")
+    if streaming:
+        if not _call("qr_world_dressing.py", "enable_streaming", skip_biomes=True):
+            raise RuntimeError("Could not enable streaming. Changes have not been saved by this step.")
+        if not _call("qr_world_dressing.py", "_save_current_level"):
+            raise RuntimeError("Level save failed. Check the editor log.")
+    print("[nature] Level dressing saved. Check the imported plants and biome cover in PIE.")
+    return True
 
 
-if __name__ == "__main__":
-    run()
+# UE console loads this with exec(...), then the user chooses run(...).
+# Auto-running here would edit and save the level even for run(dress=False).

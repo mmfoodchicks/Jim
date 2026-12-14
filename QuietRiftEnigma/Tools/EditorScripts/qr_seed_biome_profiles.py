@@ -21,10 +21,8 @@ PHOTOREAL NATURE PASS (2026-12-11): the palettes and the ground now come
 from the flora catalog (Tools/BlenderScripts/qr_flora_catalog.py):
   * Palette = BIOME_PALETTES[profile] (scanned cover, rocks, landforms,
     sapling dressing -- never a harvestable species; SM_NAT_WINDGRASS
-    keeps a fixed yaw so a field reads wind-combed). The legacy BIOMES
-    palettes below are used only while none of a profile's catalog
-    meshes is imported yet (run qr_apply_pbr_manifest.run(only=['Flora',
-    'nature_rocks']) first).
+    keeps a fixed yaw). Missing catalog weight goes to available legacy
+    ground cover and rocks until each profile is fully imported.
   * LandscapeMaterial = the profile's scanned ground (MI_QR_Ground_*,
     qr_ground_materials.py), else the old auto-material.
 
@@ -339,6 +337,33 @@ def _make_or_load(name):
         factory=factory)
 
 
+def _dressing_specs(catalog_specs, legacy, exists):
+    """Preserve the catalog's mix while only some new meshes are installed.
+
+    In particular, a lone available boulder should not take the weight of
+    every missing grass or shrub. Gatherable plants belong to the streamer.
+    """
+    def allowed(path):
+        mesh = path.rsplit("/", 1)[-1].split(".")[0]
+        if mesh.startswith(("SM_TRE_", "SM_PLT_")):
+            return False
+        return not mesh.startswith("SM_FLR_") or mesh.endswith("_SAPLING")
+
+    planned = [s for s in (catalog_specs or ()) if allowed(s[0])]
+    present = [s for s in planned if exists(s[0])]
+    if planned and len(present) == len(planned):
+        return present
+    used = {s[0].split(".")[0] for s in present}
+    fallback = [s for s in legacy if allowed(s[0]) and s[0].split(".")[0] not in used and exists(s[0])]
+    if not present:
+        return fallback
+    remaining = sum(s[1] for s in planned) - sum(s[1] for s in present)
+    total = sum(s[1] for s in fallback)
+    if total > 0 and remaining > 0:
+        present.extend((path, w * remaining / total, *rest) for path, w, *rest in fallback)
+    return present
+
+
 def _build_palette(specs, fixed_yaw=(), quiet=False):
     out = []
     for path, w, mn, mx, z, align in specs:
@@ -347,8 +372,12 @@ def _build_palette(specs, fixed_yaw=(), quiet=False):
                 print("[biome]   skip (missing): {}".format(path))
             continue
         mesh_name = path.rsplit("/", 1)[-1].split(".")[0]
+        mesh = unreal.load_asset(path)
+        if not mesh:
+            print("[biome]   skip (failed to load): {}".format(path))
+            continue
         e = unreal.QRScatterEntry()
-        e.set_editor_property("mesh",               unreal.load_asset(path))
+        e.set_editor_property("mesh",               mesh)
         e.set_editor_property("weight",             w)
         e.set_editor_property("min_scale",          mn)
         e.set_editor_property("max_scale",          mx)
@@ -432,17 +461,13 @@ def _populate(asset, spec, ground=None):
     asset.set_editor_property("suggested_max_slope_deg",  sug["slope"])
 
     name = asset.get_name()
-    source = "legacy"
     cat_specs, fixed_yaw = _catalog_palette(ground, name)
-    palette = []
-    if cat_specs is not None:
-        palette = _build_palette(cat_specs, fixed_yaw, quiet=True)
-        if palette:
-            source = "catalog {}/{}".format(len(palette), len(cat_specs))
-        else:
-            print("[biome]   {}: no catalog mesh imported yet -- legacy palette for now".format(name))
+    selected = _dressing_specs(cat_specs, spec["Palette"], unreal.EditorAssetLibrary.does_asset_exist)
+    palette = _build_palette(selected, fixed_yaw)
     if not palette:
-        palette = _build_palette(spec["Palette"])
+        raise RuntimeError("{} has no usable dressing meshes. Keeping its old palette.".format(name))
+    catalog_paths = {s[0] for s in (cat_specs or ())}
+    source = "catalog {}/{}".format(sum(s[0] in catalog_paths for s in selected), len(catalog_paths))
     asset.set_editor_property("palette", palette)
 
     ground_mi = _ground_material(ground, name)
@@ -469,12 +494,17 @@ def run():
             print("[biome] deleted legacy " + legacy)
 
     ground = _load_ground()
+    failed = []
     for name, spec in BIOMES.items():
         asset = _make_or_load(name)
         if not asset:
+            failed.append(name)
             continue
         _populate(asset, spec, ground)
-        unreal.EditorAssetLibrary.save_loaded_asset(asset)
+        if unreal.EditorAssetLibrary.save_loaded_asset(asset) is False:
+            failed.append(name)
+    if failed:
+        raise RuntimeError("Could not create or save biome profiles: " + ", ".join(failed))
     print("[biome] done — {} canonical biome profiles".format(len(BIOMES)))
 
 

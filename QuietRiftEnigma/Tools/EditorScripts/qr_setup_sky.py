@@ -168,7 +168,7 @@ def _purge_stray_directional_lights(keep_labels):
         print("[sky] no stray directional lights to remove")
 
 
-def run(exposure_ev=0.0, sun_lux=10.0):
+def run(exposure_ev=0.0, sun_lux=10.0, save_level=True):
     """Set up the Jovian sky + lighting on the current level.
 
     exposure_ev -- exposure BIAS (stops) on top of the bounded auto
@@ -404,10 +404,11 @@ def run(exposure_ev=0.0, sun_lux=10.0):
     # moons, the lights). If the level isn't saved they evaporate on the
     # next reload -- which is exactly how "Jupiter and the moons vanished"
     # happened. Save the current level automatically so the sky persists.
-    _save_current_level()
+    if save_level:  # world dressing saves once after all scatter succeeds
+        _save_current_level()
 
     print("[sky] done — re-run any time, it re-tunes instead of duplicating.")
-    print("[sky] Level saved. QR_Jupiter is a plain sphere — assign a")
+    print("[sky] QR_Jupiter is a plain sphere — assign a")
     print("[sky] gas-giant material to it for the final look.")
 
 

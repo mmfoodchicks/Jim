@@ -583,7 +583,7 @@ def _enable_nanite(mesh):
 def run(only=None, reimport=True):
     meshes = load_manifest()
     if not meshes:
-        return
+        return 0
     content = _content_dir()
     if isinstance(only, str):
         only = (only,)
@@ -593,7 +593,7 @@ def run(only=None, reimport=True):
     done, failed = 0, []
     for mesh_name, rec in sorted(meshes.items()):
         folder = rec["folder"]
-        bucket = rec.get("bucket", folder)
+        bucket = rec.get("bucket", FOLDER_TO_BUCKET.get(folder, folder))
         if only and not ({folder, bucket, mesh_name} & only):
             continue
         dest = "{}/{}".format(MESH_PKG_ROOT, bucket)
@@ -638,7 +638,14 @@ def run(only=None, reimport=True):
                 defaults = {k: _neutral(k) for k in NEUTRAL}
                 masters[key] = (_foliage_master(defaults) if alpha
                                 else _master(defaults, coat=key[0], masked=key[1]))
-            mic = _mic(slot["slot"], masters[key], texs, slot)
+            # A sapling and its mature tree can have identically named
+            # slots but different atlases. Keep their instance assets distinct.
+            instance_key = slot["slot"]
+            if folder in NATURE_FOLDERS:
+                instance_key = mesh_name + "_" + instance_key
+                if any(slot.get(k) and not texs.get(k) for k in ("bc", "n", "orm", "e")):
+                    raise RuntimeError("Incomplete texture import for " + mesh_name)
+            mic = _mic(instance_key, masters[key], texs, slot)
             if alpha:
                 _foliage_params(mic, rec, slot)
             mics_by_slot[slot["slot"]] = mic
@@ -650,6 +657,7 @@ def run(only=None, reimport=True):
         done += 1
         unreal.log("[qr-pbr] {} -> {} slot(s)".format(mesh_name, len(mic_list)))
     unreal.log("[qr-pbr] done: {} mesh(es), {} missing {}".format(done, len(failed), failed[:10]))
+    return done
 
 
 if __name__ == "__main__":

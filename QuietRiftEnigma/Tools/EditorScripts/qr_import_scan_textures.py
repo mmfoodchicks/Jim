@@ -207,7 +207,7 @@ def _import_textures():
         for suffix, asset_path in maps.items():
             tex = unreal.load_asset(asset_path)
             if not tex:
-                continue
+                raise RuntimeError("Scan texture did not import: " + asset_path)
             spec = MAP_SUFFIXES[suffix]
             try:
                 tex.set_editor_property("srgb", spec.get("srgb", False))
@@ -228,14 +228,6 @@ def _import_textures():
 
 # ─── 2. Scan master material ─────────────────────────────────────────
 
-def _force_delete(path):
-    if unreal.EditorAssetLibrary.does_asset_exist(path):
-        try:
-            unreal.EditorAssetLibrary.delete_asset(path)
-        except Exception as e:
-            print("[scan]   delete {} skipped: {}".format(path, e))
-
-
 def _build_scan_master(default_maps):
     """(Re)build the tiling scan master. default_maps is one family's
     {suffix: texture_asset_path} used for the parameter DEFAULT textures.
@@ -249,10 +241,16 @@ def _build_scan_master(default_maps):
     fixes it (this is exactly how Quixel/auto-material masters are set
     up). Always rebuilt so the fix lands on existing installs."""
     path = "{}/M_QR_Scan".format(MASTER_DIR)
-    _force_delete(path)
-    _ensure_dir(MASTER_DIR)
-    mat = _asset_tools().create_asset("M_QR_Scan", MASTER_DIR, unreal.Material,
-                                      unreal.MaterialFactoryNew())
+    # Rebuilding in place preserves existing mesh and material references.
+    if unreal.EditorAssetLibrary.does_asset_exist(path):
+        mat = unreal.load_asset(path)
+        if not isinstance(mat, unreal.Material):
+            raise RuntimeError("Expected a material at " + path)
+        MEL.delete_all_material_expressions(mat)
+    else:
+        _ensure_dir(MASTER_DIR)
+        mat = _asset_tools().create_asset("M_QR_Scan", MASTER_DIR, unreal.Material,
+                                         unreal.MaterialFactoryNew())
     if not mat:
         return None
 
@@ -325,12 +323,11 @@ def _mi_for(family, tiling):
     tag = "x{}".format(str(key[1]).replace(".", "p"))
     name = "MI_QR_Scan_{}_{}".format(family, tag)
     path = "{}/{}".format(MI_DIR, name)
-    # Force-rebuild: the master is rebuilt each run, so a stale MI would
-    # carry the OLD (broken) parent shader map.
-    _force_delete(path)
-    mi = _asset_tools().create_asset(name, MI_DIR,
-                                     unreal.MaterialInstanceConstant,
-                                     unreal.MaterialInstanceConstantFactoryNew())
+    if unreal.EditorAssetLibrary.does_asset_exist(path):
+        mi = unreal.load_asset(path)
+    else:
+        mi = _asset_tools().create_asset(name, MI_DIR, unreal.MaterialInstanceConstant,
+                                         unreal.MaterialInstanceConstantFactoryNew())
     if not mi:
         _MI["cache"][key] = None
         return None
@@ -498,7 +495,9 @@ def run(paint_level=True):
         families.get("GroundForest")) else None)
     if default_maps is None:
         default_maps = next((m for m in families.values() if _complete(m)),
-                            families.get("GroundForest") or {})
+                            None)
+    if not default_maps:
+        raise RuntimeError("No complete scan set. Existing scan material left intact.")
     master = _build_scan_master(default_maps)
     if not master:
         print("[scan] master creation failed -- aborting")
@@ -525,10 +524,10 @@ def run(paint_level=True):
     print("[scan] {} scan material instances built".format(
         len([v for v in _MI["cache"].values() if v])))
     if ground:
-        print("[scan] DONE. Dev floor / terrain use MI_QR_Ground_Basalt "
-              "(scanned basalt shelf ground).")
+        print("[scan] Scanned ground materials built.")
     else:
         print("[scan] DONE (legacy ground). Dev floor uses MI_QR_Scan_GroundForest_x1p0.")
+    return ground
 
 
 if __name__ == "__main__":

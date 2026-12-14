@@ -39,8 +39,9 @@ The whole photoreal nature pass (ground scans, plants, rocks, biome
 palettes, then this dressing) is one button in qr_photoreal_nature.py.
 """
 
-import os
 import math
+import os
+import zlib
 import unreal
 
 
@@ -206,7 +207,8 @@ def _run_sibling(script_name, fn_name="run", **kwargs):
         print("[dress] {} not on disk -- skipped".format(script_name))
         return None
     g = {"__name__": "__qr_dress_sub__", "__file__": path}
-    exec(open(path).read(), g)
+    with open(path, encoding="utf-8") as src:
+        exec(compile(src.read(), path, "exec"), g)
     fn = g.get(fn_name)
     if not callable(fn):
         print("[dress] {}.{}() missing".format(script_name, fn_name))
@@ -218,7 +220,7 @@ def _seed_sky():
     """Sky + sun + locked exposure. Without it the map is grey-flat
     and looks like the editor's default lighting, not a planet."""
     print("[dress] step 1a: ensure sky / sun / exposure are set up")
-    _run_sibling("qr_setup_sky.py")
+    _run_sibling("qr_setup_sky.py", save_level=False)
 
 
 def _seed_dev_test():
@@ -351,7 +353,7 @@ def _spawn_scatter(biome_name, center, extent):
         box.set_box_extent(unreal.Vector(extent[0], extent[1], extent[2]), True)
 
     # Seed -- vary per biome so neighbouring biomes don't share layouts.
-    actor.set_editor_property("seed", hash(biome_name) & 0x7FFFFFFF)
+    actor.set_editor_property("seed", zlib.crc32(biome_name.encode("utf-8")) & 0x7FFFFFFF)
 
     # Trigger an editor-time Generate so the level is dressed
     # immediately without needing to PIE.
@@ -362,6 +364,7 @@ def _spawn_scatter(biome_name, center, extent):
             actor.generate()
         except Exception as e:
             print("[dress]   Generate() didn't fire for {}: {}".format(biome_name, e))
+            return None
     return actor
 
 
@@ -375,12 +378,13 @@ def _spawn_biome_scatters():
         if _spawn_scatter(biome_name, center, extent):
             placed += 1
     print("[dress]   placed {} scatter volumes".format(placed))
+    return placed
 
 
 # ─── Public entry ────────────────────────────────────────────────────
 
 def run(skip_biomes=False, skip_terrain=False, skip_sky=False, skip_dev_test=False,
-        landforms=False):
+        landforms=False, save_level=True):
     """Wire the open dev map for visual content. By default this is
     truly one-button: sky + nav + biomes + terrain + ground materials
     + four scatter zones, in that order.
@@ -411,28 +415,23 @@ def run(skip_biomes=False, skip_terrain=False, skip_sky=False, skip_dev_test=Fal
     if not skip_biomes:   _seed_biomes()
     if not skip_terrain:  _seed_terrain(landforms)
     _paint_terrain_geometry()
-    _spawn_biome_scatters()
-
-    _save_current_level()
-    print("[dress] DONE -- level saved; the dressing persists across reloads.")
+    if _spawn_biome_scatters() != len(SURFACE_BIOMES):
+        print("[dress] Incomplete scatter. Check missing profiles before saving.")
+        return False
+    return _save_current_level() if save_level else True
 
 
 def _save_current_level():
-    """Persist spawned dressing/sky/village actors so they don't
-    evaporate on reload (they are editor-placed, not runtime-spawned)."""
     try:
         les = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
-        if les:
-            les.save_current_level()
-            print("[dress] level saved (LevelEditorSubsystem).")
-            return
-    except Exception as e:
-        print("[dress]   LevelEditorSubsystem save skipped: {}".format(e))
-    try:
-        unreal.EditorLevelLibrary.save_current_level()
-        print("[dress] level saved (EditorLevelLibrary).")
-    except Exception as e:
-        print("[dress]   auto-save failed ({}). Press Ctrl+S.".format(e))
+        saved = les.save_current_level() if les else unreal.EditorLevelLibrary.save_current_level()
+    except (AttributeError, TypeError):
+        saved = unreal.EditorLevelLibrary.save_current_level()
+    if not saved:
+        print("[dress] Could not save the level. Check the editor log.")
+        return False
+    print("[dress] Level saved.")
+    return True
 
 
 # ─── Production worldgen tiling ──────────────────────────────────────
@@ -904,6 +903,7 @@ def enable_streaming(tile_m=500.0, ring=2, per_tile=350,
     print("[dress] streamer ready: {}x{} tile bubble, {} instances live "
           "worst-case. Save the level, then PIE -- dressing follows the "
           "player.".format(2 * int(ring) + 1, 2 * int(ring) + 1, live))
+    return True
 
 
 def everything():

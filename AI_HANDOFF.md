@@ -21,3 +21,11 @@ Ran the standalone C++ test in `QuietRiftEnigma/Tools/Tests/session_save.cpp`. I
 Save changes landed in `9a05d52`. Travel now carries a weak failure callback. A failed open, cancellation or null LoadMap result should restore the initiating menu, including paused pawn input. Arrival and shutdown discard the callback. The old path removed the overlay but left the controls disabled.
 
 Exercised the actual cancellation, preload, failure and post-load method bodies in a temporary C++ harness with engine stand-ins. Successful arrival, foreign world, cancellation, late preload and failure paths passed. This cannot exercise Slate, UMG, MoviePlayer or PIE lifetimes. See the December 13 checklist in MANUAL_EDITOR_TASKS.md.
+
+### Nature import and dressing
+
+Menu recovery landed in `5dd2b92`. The December 11 art pass includes four new FBX sources, not the entire 45-mesh catalog. A single imported boulder used to replace eight biomes' entire palettes. Missing entries now share their weight across each biome's existing decorative cover. Mature harvestables stay separate. Fixed the dev scatter seed across Python sessions.
+
+The nature entry point no longer executes on console load. It checks for missing files and LFS pointers before import, stops on incomplete steps, keeps scan materials in place and defers the level save until dressing succeeds. Use the variants in MANUAL_EDITOR_TASKS.md. Run assets-only before visual checks. This is not a transaction across editor assets.
+
+Verified all 17 C++ species and fallback paths, all 14 profiles and decoded the 85 new JPEGs. Five Python tests pass using repository paths, simulated imports and sample LFS pointers. LFS downloads for the manifest and FBXs were unavailable here. Verify actual import, shader compilation, harvest interaction and scatter density in UE 5.7.

@@ -168,6 +168,8 @@ so it will not clobber these.
 
 ### Content-pass additions (2026-12-11) — photoreal ground + flora
 
+The December 13 importer checks the manifest, nature FBXs, textures and ground scans before editing. If the log reports LFS pointers, finish the Git LFS pull first. Loading the script defines its functions. Choose **one** run variant. The assets-only option leaves the open level alone. A failed asset step stops before dressing, though already imported assets can remain.
+
 The dev floor was one Earth forest photo stretched over an 8 km cube,
 and the plants were stylized ScifiJungle meshes. The nature pass
 replaces both with CC0 scans (credits: `ART_CREDITS.md`, "Nature pass").
@@ -179,9 +181,7 @@ Its source of truth is `Tools/BlenderScripts/qr_flora_catalog.py`:
   brightness and hue variation. There is one `MI_QR_Ground_<Family>`
   per biome ground family. The dev floor and the hill domes use
   `MI_QR_Ground_Basalt`.
-- **Plants:** the 17 harvestable species now use `SM_FLR_*` meshes. The
-  biome palettes now use `SM_NAT_*` cover (grass, moss, lichen,
-  litter) and scanned rocks and landforms. Leaf cards use the new
+- **Plants.** The 17 harvestable species have fallback meshes. This revision ships FBX sources for Glassbark, its sapling, Ferric Bloom and one basalt boulder. Until more arrive, missing catalog entries share their weight across the biome's existing decorative cover and rocks. Leaf cards use the new
   `M_QR_PBR_Foliage` (two-sided foliage, wind).
 
 With the dev map open, paste this one button into UE's Python console.
