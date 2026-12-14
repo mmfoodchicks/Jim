@@ -1,4 +1,5 @@
 #include "QRCodexWidget.h"
+#include "QRFieldUI.h"
 #include "QRCodexSubsystem.h"
 #include "QRUISound.h"
 #include "QRUIInput.h"
@@ -59,13 +60,7 @@ TSharedRef<SWidget> UQRCodexWidget::RebuildWidget()
 
 		// Inner panel.
 		UHorizontalBox* Panel = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass());
-		UCanvasPanelSlot* PanelSlot = Canvas->AddChildToCanvas(Panel);
-		if (PanelSlot)
-		{
-			PanelSlot->SetAnchors(FAnchors(0.5f, 0.5f));
-			PanelSlot->SetAlignment(FVector2D(0.5f, 0.5f));
-			PanelSlot->SetSize(FVector2D(960.0f, 640.0f));
-		}
+		QRFieldUI::Sheet(WidgetTree,Canvas,960,640,HAlign_Center,4)->SetContent(Panel);
 
 		// Left — category column.
 		CategoryColumn = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
@@ -104,6 +99,7 @@ TSharedRef<SWidget> UQRCodexWidget::RebuildWidget()
 
 		// Close button at the bottom of the right column.
 		UButton* CloseBtn = WidgetTree->ConstructWidget<UButton>(UButton::StaticClass());
+		QRFieldUI::Style(CloseBtn);
 		UTextBlock* CT = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
 		CT->SetText(FText::FromString(TEXT("Close")));
 		CT->SetJustification(ETextJustify::Center);
@@ -162,6 +158,7 @@ void UQRCodexWidget::RefreshCategories()
 	for (const FName& Cat : All)
 	{
 		UQRCodexCategoryButton* Btn = WidgetTree->ConstructWidget<UQRCodexCategoryButton>(UQRCodexCategoryButton::StaticClass());
+		QRFieldUI::Style(Btn);
 		Btn->Category = Cat;
 		Btn->Owner    = this;
 

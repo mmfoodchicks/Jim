@@ -2,6 +2,14 @@
 
 Use only `claude/unreal-cpp-blueprint-catchup-nGaRb`. Check the remote tip and local changes before editing. Keep work and notes on this branch.
 
+## 2026-12-14 | Codex | Field UI, storage and crafting
+
+Started at f59fd32. Brodey specifically prioritised modern menus that fit smaller screens during Phase 1. Checked the 61 Markdown files for constraints, including the UI audit, loading design §11, equipment and prologue. Keep the grid and body slots. QRFieldUI applies a common dark Jovian palette, button states, typography and a two-axis fit inside a 3.2% / 4% inset after DPI scaling. Main menu reuses the real loading sky in scenery-only mode. Keep the overwrite confirmation and travel failure handling. Pause, settings, research, codex, creative, building and villager dialogue use the same panel treatment. No maps or WBPs changed.
+
+Inventory fixes a negative backpack X and a canvas-slot cast that could never succeed in a vertical box. Gear stays still while storage scrolls. Highlights, weight and volume, tooltips, stack count, icon fallback, measured popup limits and scrollable inspection. Invalid placement can no longer fall through to unequip a worn item. Crafting now has name / ingredient search, a separate queue and notes pane, a five-entry preview and Craft / Queue / Locked cues. Existing research and station gates still apply.
+
+10 standalone C++ and 20 Python tests passed, including the equipment bounds and 756 popup-axis cases. These tests do not render UMG. In PIE test tiny docked viewport, 720p, 1080p, ultrawide, Windows DPI, long names, large packs, grid moves / rotation, invalid equips, all four corner menus, inspect, search focus and Escape, settings and overwrite cancellation. Test native widgets and any configured Blueprint overrides. Remaining work in this pass includes wildlife motion, ecology, atmosphere and site dressing.
+
 ## 2026-12-14 | Codex | Bram appearance trial and forest fallbacks
 
 After 0da5136, tried one non-mannequin survivor using the existing FuturisticWarrior body and its own idle, walk and run. The server picks native Bram by saved display name on fitted v4 terrain and replicates the choice on spawn. A job change leaves it alone. The mesh and three clips must all load with one skeleton and nonzero durations before any slots change. The existing mannequin fallback runs on failure. Custom Blueprints and assigned meshes or animations keep their settings. Future character work should use persistent appearance IDs before renaming survivors or extending this beyond one. No MetaHumans added. The outer forest now uses existing ScifiJungle bush and rock meshes when the optional sapling and basalt imports are absent.

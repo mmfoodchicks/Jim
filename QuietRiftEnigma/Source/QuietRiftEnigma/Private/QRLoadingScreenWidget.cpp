@@ -354,6 +354,8 @@ void UQRLoadingScreenWidget::BuildTree()
 	AddRidge(Root, 0.00f, 0.34f, HorizonFraction + 0.03f, 46.0f, 220.0f, 0.0f, GroundColor());
 	AddRidge(Root, 0.55f, 1.00f, HorizonFraction + 0.04f, 52.0f, 0.0f, 240.0f, GroundColor());
 
+	if (bSceneryOnly) return;
+
 	// ── Title block (top left, over the darkest sky) ────────────────
 	UVerticalBox* TitleBlock = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
 	TitleBlock->SetVisibility(ESlateVisibility::HitTestInvisible);

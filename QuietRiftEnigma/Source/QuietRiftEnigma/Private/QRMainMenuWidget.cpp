@@ -1,4 +1,6 @@
 #include "QRMainMenuWidget.h"
+#include "QRFieldUI.h"
+#include "QRLoadingScreenWidget.h"
 #include "QRSaveGameSystem.h"
 #include "QRSettingsWidget.h"
 #include "QRUISound.h"
@@ -35,57 +37,23 @@ TSharedRef<SWidget> UQRMainMenuWidget::RebuildWidget()
 		UCanvasPanel* Canvas = WidgetTree->ConstructWidget<UCanvasPanel>(UCanvasPanel::StaticClass());
 		WidgetTree->RootWidget = Canvas;
 
-		// Full-screen dark gradient background placeholder.
-		UBorder* BG = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass());
-		BG->SetBrushColor(FLinearColor(0.03f, 0.04f, 0.06f, 1.0f));
-		UCanvasPanelSlot* BGSlot = Canvas->AddChildToCanvas(BG);
-		if (BGSlot)
-		{
-			BGSlot->SetAnchors(FAnchors(0.0f, 0.0f, 1.0f, 1.0f));
-			BGSlot->SetOffsets(FMargin(0));
-		}
+		auto* Sky = WidgetTree->ConstructWidget<UQRLoadingScreenWidget>(UQRLoadingScreenWidget::StaticClass());
+		Sky->UseSceneryOnly();
+		Sky->SetVisibility(ESlateVisibility::HitTestInvisible);
+		auto* Background = Canvas->AddChildToCanvas(Sky);
+		Background->SetAnchors(FAnchors(0,0,1,1));
+		Background->SetOffsets(FMargin(0));
 
-		// Centered title + button column.
-		UVerticalBox* Column = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
-		UCanvasPanelSlot* ColSlot = Canvas->AddChildToCanvas(Column);
-		if (ColSlot)
-		{
-			ColSlot->SetAnchors(FAnchors(0.5f, 0.5f));
-			ColSlot->SetAlignment(FVector2D(0.5f, 0.5f));
-			ColSlot->SetAutoSize(true);
-		}
-
-		UTextBlock* Title = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
-		Title->SetText(FText::FromString(TEXT("QUIET RIFT")));
-		Title->SetJustification(ETextJustify::Center);
-		Title->SetColorAndOpacity(FSlateColor(FLinearColor(0.85f, 0.90f, 0.95f, 1.0f)));
-		{
-			FSlateFontInfo Font = Title->GetFont();
-			Font.Size = 60;
-			Title->SetFont(Font);
-		}
-		UVerticalBoxSlot* TitleSlot = Column->AddChildToVerticalBox(Title);
-		if (TitleSlot) TitleSlot->SetHorizontalAlignment(HAlign_Center);
-
-		UTextBlock* Subtitle = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
-		Subtitle->SetText(FText::FromString(TEXT("ENIGMA")));
-		Subtitle->SetJustification(ETextJustify::Center);
-		Subtitle->SetColorAndOpacity(FSlateColor(FLinearColor(0.55f, 0.65f, 0.75f, 1.0f)));
-		{
-			FSlateFontInfo Font = Subtitle->GetFont();
-			Font.Size = 22;
-			Subtitle->SetFont(Font);
-		}
-		UVerticalBoxSlot* SubSlot = Column->AddChildToVerticalBox(Subtitle);
-		if (SubSlot)
-		{
-			SubSlot->SetHorizontalAlignment(HAlign_Center);
-			SubSlot->SetPadding(FMargin(0, 0, 0, 60));
-		}
-
+		auto* Panel = QRFieldUI::Sheet(WidgetTree,Canvas,436,530,HAlign_Left,30);
+		auto* Column = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
+		Panel->SetContent(Column);
+		const bool bHasSave = UGameplayStatics::DoesSaveGameExist(AutosaveSlotName, 0);
+		QRFieldUI::Line(WidgetTree,Column,TEXT("MERIDIAN   /   JOVIAN ORBIT"),10,QRFieldUI::Ice,170,14);
+		QRFieldUI::Line(WidgetTree,Column,TEXT("QUIET RIFT"),38,QRFieldUI::Paper,75);
+		QRFieldUI::Line(WidgetTree,Column,TEXT("ENIGMA"),17,QRFieldUI::Dawn,440,26);
+		ContinueButton = MakeMenuButton(Column, TEXT("Continue"));
 		NewGameButton     = MakeMenuButton(Column, TEXT("New Survival Game"), &NewGameLabel);
 		NewCreativeButton = MakeMenuButton(Column, TEXT("New Creative Game"), &NewCreativeLabel);
-		ContinueButton    = MakeMenuButton(Column, TEXT("Continue"));
 		SettingsButton = MakeMenuButton(Column, TEXT("Settings"));
 		QuitButton     = MakeMenuButton(Column, TEXT("Quit"));
 
@@ -100,43 +68,18 @@ TSharedRef<SWidget> UQRMainMenuWidget::RebuildWidget()
 		if (SettingsButton) SettingsButton->OnClicked.AddDynamic(this, &UQRMainMenuWidget::HandleSettings);
 		if (QuitButton)     QuitButton->OnClicked.AddDynamic(this, &UQRMainMenuWidget::HandleQuit);
 
-		// Disable Continue if no save exists. We check the default UE
-		// save layer directly via UGameplayStatics to avoid spinning up
-		// the QR save system actor just to ask.
-		const bool bHasSave = UGameplayStatics::DoesSaveGameExist(AutosaveSlotName, 0);
-		if (ContinueButton)
-		{
-			ContinueButton->SetIsEnabled(bHasSave);
-		}
+		ContinueButton->SetIsEnabled(bHasSave);
+		QRFieldUI::Style(bHasSave ? ContinueButton.Get() : NewGameButton.Get(),QRFieldUI::Action,18,10);
+		QRFieldUI::Type(TravelError,12,QRFieldUI::Dawn);
+		TravelError->SetAutoWrapText(true);
+		QRFieldUI::Line(WidgetTree,Column,bHasSave ? TEXT("QuickSave available") : TEXT("No saved expedition"),11,QRFieldUI::Soft);
 	}
 	return Super::RebuildWidget();
 }
 
 UButton* UQRMainMenuWidget::MakeMenuButton(UVerticalBox* Parent, const FString& Label, TObjectPtr<UTextBlock>* OutLabel)
 {
-	if (!Parent || !WidgetTree) return nullptr;
-
-	UButton* Btn = WidgetTree->ConstructWidget<UButton>(UButton::StaticClass());
-
-	UTextBlock* TB = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
-	TB->SetText(FText::FromString(Label));
-	TB->SetJustification(ETextJustify::Center);
-	TB->SetColorAndOpacity(FSlateColor(FLinearColor::White));
-	{
-		FSlateFontInfo Font = TB->GetFont();
-		Font.Size = 18;
-		TB->SetFont(Font);
-	}
-	Btn->AddChild(TB);
-	if (OutLabel) *OutLabel = TB;
-
-	UVerticalBoxSlot* BtnSlot = Parent->AddChildToVerticalBox(Btn);
-	if (BtnSlot)
-	{
-		BtnSlot->SetHorizontalAlignment(HAlign_Fill);
-		BtnSlot->SetPadding(FMargin(0, 6));
-	}
-	return Btn;
+	return QRFieldUI::MenuAction(WidgetTree,Parent,Label,OutLabel);
 }
 
 bool UQRMainMenuWidget::ConfirmOverwrite(UButton* Button, UTextBlock* Label)
@@ -159,6 +102,7 @@ bool UQRMainMenuWidget::ConfirmOverwrite(UButton* Button, UTextBlock* Label)
 	if (Label)
 	{
 		ArmedOriginalText = Label->GetText();
+		QRFieldUI::Style(Button,QRFieldUI::Danger,18,10);
 		Label->SetText(FText::FromString(TEXT("Overwrite save? Click again")));
 	}
 	return false;
@@ -170,6 +114,7 @@ void UQRMainMenuWidget::Disarm()
 	{
 		L->SetText(ArmedOriginalText);
 	}
+	if (UButton* B = ArmedButton.Get()) QRFieldUI::Style(B,QRFieldUI::Well,18,10);
 	ArmedButton.Reset();
 	ArmedLabel.Reset();
 	ArmedAtSeconds = 0.0;

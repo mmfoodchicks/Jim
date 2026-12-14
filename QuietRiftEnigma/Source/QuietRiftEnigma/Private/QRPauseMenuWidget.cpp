@@ -1,4 +1,5 @@
 #include "QRPauseMenuWidget.h"
+#include "QRFieldUI.h"
 #include "QRGameMode.h"
 #include "QRSaveGameSystem.h"
 #include "QRUISound.h"
@@ -29,41 +30,12 @@ TSharedRef<SWidget> UQRPauseMenuWidget::RebuildWidget()
 		UCanvasPanel* Canvas = WidgetTree->ConstructWidget<UCanvasPanel>(UCanvasPanel::StaticClass());
 		WidgetTree->RootWidget = Canvas;
 
-		// Full-screen dim background.
-		UBorder* Dim = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass());
-		Dim->SetBrushColor(FLinearColor(0, 0, 0, 0.55f));
-		UCanvasPanelSlot* DimSlot = Canvas->AddChildToCanvas(Dim);
-		if (DimSlot)
-		{
-			DimSlot->SetAnchors(FAnchors(0.0f, 0.0f, 1.0f, 1.0f));
-			DimSlot->SetOffsets(FMargin(0));
-		}
-
-		// Center column with title + buttons.
-		UVerticalBox* Column = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
-		UCanvasPanelSlot* ColSlot = Canvas->AddChildToCanvas(Column);
-		if (ColSlot)
-		{
-			ColSlot->SetAnchors(FAnchors(0.5f, 0.5f));
-			ColSlot->SetAlignment(FVector2D(0.5f, 0.5f));
-			ColSlot->SetAutoSize(true);
-		}
-
-		UTextBlock* Title = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
-		Title->SetText(FText::FromString(TEXT("PAUSED")));
-		Title->SetJustification(ETextJustify::Center);
-		Title->SetColorAndOpacity(FSlateColor(FLinearColor::White));
-		{
-			FSlateFontInfo Font = Title->GetFont();
-			Font.Size = 42;
-			Title->SetFont(Font);
-		}
-		UVerticalBoxSlot* TitleSlot = Column->AddChildToVerticalBox(Title);
-		if (TitleSlot)
-		{
-			TitleSlot->SetHorizontalAlignment(HAlign_Center);
-			TitleSlot->SetPadding(FMargin(0, 0, 0, 24));
-		}
+		QRFieldUI::Shade(WidgetTree,Canvas);
+		auto* Panel = QRFieldUI::Sheet(WidgetTree,Canvas,432,480,HAlign_Center,28);
+		auto* Column = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
+		Panel->SetContent(Column);
+		QRFieldUI::Line(WidgetTree,Column,TEXT("QUIET RIFT    /    ENIGMA"),11,QRFieldUI::Ice,160,8);
+		QRFieldUI::Line(WidgetTree,Column,TEXT("Paused"),30,QRFieldUI::Paper,0,22);
 
 		ResumeButton        = MakeMenuButton(Column, TEXT("Resume"));
 		SaveButton          = MakeMenuButton(Column, TEXT("Save Game"));
@@ -71,6 +43,7 @@ TSharedRef<SWidget> UQRPauseMenuWidget::RebuildWidget()
 		QuitToMenuButton    = MakeMenuButton(Column, TEXT("Quit to Main Menu"));
 		QuitToDesktopButton = MakeMenuButton(Column, TEXT("Quit to Desktop"));
 
+		QRFieldUI::Style(ResumeButton,QRFieldUI::Action,18,10);
 		if (ResumeButton)        ResumeButton->OnClicked.AddDynamic(this, &UQRPauseMenuWidget::HandleResume);
 		if (SaveButton)          SaveButton->OnClicked.AddDynamic(this, &UQRPauseMenuWidget::HandleSave);
 		if (SettingsButton)      SettingsButton->OnClicked.AddDynamic(this, &UQRPauseMenuWidget::HandleSettings);
@@ -78,6 +51,7 @@ TSharedRef<SWidget> UQRPauseMenuWidget::RebuildWidget()
 		if (QuitToDesktopButton) QuitToDesktopButton->OnClicked.AddDynamic(this, &UQRPauseMenuWidget::HandleQuitToDesktop);
 
 		SaveStatusText = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
+		SaveStatusText->SetAutoWrapText(true);
 		SaveStatusText->SetJustification(ETextJustify::Center);
 		SaveStatusText->SetText(FText::GetEmpty());
 		{
@@ -133,28 +107,7 @@ void UQRPauseMenuWidget::HandleSaveComplete(bool bSuccess)
 
 UButton* UQRPauseMenuWidget::MakeMenuButton(UVerticalBox* Parent, const FString& Label)
 {
-	if (!Parent || !WidgetTree) return nullptr;
-
-	UButton* Btn = WidgetTree->ConstructWidget<UButton>(UButton::StaticClass());
-
-	UTextBlock* TB = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
-	TB->SetText(FText::FromString(Label));
-	TB->SetJustification(ETextJustify::Center);
-	TB->SetColorAndOpacity(FSlateColor(FLinearColor::White));
-	{
-		FSlateFontInfo Font = TB->GetFont();
-		Font.Size = 18;
-		TB->SetFont(Font);
-	}
-	Btn->AddChild(TB);
-
-	UVerticalBoxSlot* BtnSlot = Parent->AddChildToVerticalBox(Btn);
-	if (BtnSlot)
-	{
-		BtnSlot->SetHorizontalAlignment(HAlign_Fill);
-		BtnSlot->SetPadding(FMargin(0, 4));
-	}
-	return Btn;
+	return QRFieldUI::MenuAction(WidgetTree,Parent,Label);
 }
 
 void UQRPauseMenuWidget::HandleResume()

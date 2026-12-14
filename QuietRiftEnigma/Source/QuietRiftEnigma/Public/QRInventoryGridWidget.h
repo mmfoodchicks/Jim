@@ -14,6 +14,7 @@ class UBorder;
 class UImage;
 class UTexture2D;
 class UTextBlock;
+class UProgressBar;
 class UQRInventoryComponent;
 class UQRItemInstance;
 
@@ -87,6 +88,12 @@ private:
 	TObjectPtr<UTextBlock> WeightText = nullptr;
 
 	UPROPERTY()
+	TObjectPtr<UProgressBar> LoadBar = nullptr;
+
+	bool FitsSlot(int32 KindIndex) const;
+	void UpdateHint();
+
+	UPROPERTY()
 	TObjectPtr<UTextBlock> StatusText = nullptr;
 
 	// Tarkov-style paper-doll: a character silhouette with equip slots
@@ -137,9 +144,9 @@ private:
 	enum class EEquipKind : uint8 { None, Helm, Chest, Legs, Rig, Backpack, Hand, Offhand };
 
 	// Paper-doll canvas footprint and slot square size (pixels).
-	static constexpr float PaperDollWidth  = 300.0f;
-	static constexpr float PaperDollHeight = 480.0f;
-	static constexpr float PaperDollSlot   = 66.0f;
+	static constexpr float PaperDollWidth  = 366.0f;
+	static constexpr float PaperDollHeight = 452.0f;
+	static constexpr float PaperDollSlot   = 74.0f;
 
 public:
 	// Called from sub-button click handlers (UQRInventoryCellButton / UQRInventoryItemButton).

@@ -1,4 +1,5 @@
 #include "QRCreativeBrowserWidget.h"
+#include "QRFieldUI.h"
 #include "QRHotbarComponent.h"
 #include "QRItemBrowserHelper.h"
 #include "QRItemDefinition.h"
@@ -55,14 +56,12 @@ TSharedRef<SWidget> UQRCreativeBrowserWidget::RebuildWidget()
 		UCanvasPanel* Root = WidgetTree->ConstructWidget<UCanvasPanel>(UCanvasPanel::StaticClass(), TEXT("Root"));
 		WidgetTree->RootWidget = Root;
 
-		UBorder* Frame = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass(), TEXT("Frame"));
-		Frame->SetBrushColor(FLinearColor(0.02f, 0.02f, 0.03f, 0.92f));
-		Frame->SetPadding(FMargin(18.0f));
-
+		UBorder* Frame = QRFieldUI::Sheet(WidgetTree,Root,870,620);
 		UVerticalBox* VBox = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass(), TEXT("VBox"));
 
 		UTextBlock* Title = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass(), TEXT("Title"));
 		Title->SetText(FText::FromString(TEXT("Creative Item Browser")));
+		QRFieldUI::Type(Title,22,QRFieldUI::Paper);
 		VBox->AddChildToVerticalBox(Title);
 
 		SearchBox = WidgetTree->ConstructWidget<UEditableTextBox>(UEditableTextBox::StaticClass(), TEXT("Search"));
@@ -78,6 +77,8 @@ TSharedRef<SWidget> UQRCreativeBrowserWidget::RebuildWidget()
 
 		StatusLabel = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass(), TEXT("Status"));
 		StatusLabel->SetText(FText::FromString(TEXT("Select an item, then click a slot below.")));
+		QRFieldUI::Type(StatusLabel,12,QRFieldUI::Soft);
+		StatusLabel->SetAutoWrapText(true);
 		VBox->AddChildToVerticalBox(StatusLabel);
 
 		UHorizontalBox* SlotRow = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass(), TEXT("SlotRow"));
@@ -86,6 +87,7 @@ TSharedRef<SWidget> UQRCreativeBrowserWidget::RebuildWidget()
 			UQRSlotAssignButton* Btn = WidgetTree->ConstructWidget<UQRSlotAssignButton>(
 				UQRSlotAssignButton::StaticClass(),
 				*FString::Printf(TEXT("SlotBtn_%d"), i));
+			QRFieldUI::Style(Btn,QRFieldUI::Action);
 			Btn->SlotIndex = i;
 			Btn->OnSlotButtonClicked.AddDynamic(this, &UQRCreativeBrowserWidget::HandleSlotButtonClicked);
 
@@ -104,9 +106,7 @@ TSharedRef<SWidget> UQRCreativeBrowserWidget::RebuildWidget()
 
 		Frame->SetContent(VBox);
 
-		UCanvasPanelSlot* FrameSlot = Root->AddChildToCanvas(Frame);
-		FrameSlot->SetAnchors(FAnchors(0.15f, 0.10f, 0.85f, 0.85f));
-		FrameSlot->SetOffsets(FMargin(0));
+
 	}
 
 	return Super::RebuildWidget();
@@ -184,6 +184,7 @@ void UQRCreativeBrowserWidget::RebuildResultList()
 		// made NewObject replace a live widget Slate could still hold.
 		UQRResultButton* Btn = WidgetTree->ConstructWidget<UQRResultButton>(
 			UQRResultButton::StaticClass(), NAME_None);
+		QRFieldUI::Style(Btn);
 		Btn->CarriedDefinition = Def;
 		Btn->OnResultRowClicked.AddDynamic(this, &UQRCreativeBrowserWidget::HandleResultRowClicked);
 
@@ -192,6 +193,8 @@ void UQRCreativeBrowserWidget::RebuildResultList()
 		                                                : Def->DisplayName.ToString();
 		Label->SetText(FText::FromString(FString::Printf(TEXT("%s   [%s]"),
 			*Name, *Def->ItemId.ToString())));
+		QRFieldUI::Type(Label,13,QRFieldUI::Paper);
+		Label->SetAutoWrapText(true);
 		Btn->AddChild(Label);
 
 		ResultsScroll->AddChild(Btn);

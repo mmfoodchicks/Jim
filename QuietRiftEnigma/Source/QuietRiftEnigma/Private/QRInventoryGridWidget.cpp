@@ -1,4 +1,8 @@
 #include "QRInventoryGridWidget.h"
+#include "QRFieldUI.h"
+#include "QRFieldGeometry.h"
+#include "Components/ScrollBox.h"
+#include "Components/ProgressBar.h"
 #include "QRInventoryComponent.h"
 #include "QRItemInstance.h"
 #include "QRItemDefinition.h"
@@ -125,47 +129,30 @@ TSharedRef<SWidget> UQRInventoryGridWidget::RebuildWidget()
 		UCanvasPanel* Canvas = WidgetTree->ConstructWidget<UCanvasPanel>(UCanvasPanel::StaticClass());
 		WidgetTree->RootWidget = Canvas;
 
-		// Full-screen dim background.
-		UBorder* Dim = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass());
-		Dim->SetBrushColor(FLinearColor(0, 0, 0, 0.55f));
-		UCanvasPanelSlot* DimSlot = Canvas->AddChildToCanvas(Dim);
-		if (DimSlot)
-		{
-			DimSlot->SetAnchors(FAnchors(0.0f, 0.0f, 1.0f, 1.0f));
-			DimSlot->SetOffsets(FMargin(0));
-		}
-
-		// Center column holds: header + three labeled grids stacked.
-		UVerticalBox* Column = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
-		UCanvasPanelSlot* ColSlot = Canvas->AddChildToCanvas(Column);
-		if (ColSlot)
-		{
-			ColSlot->SetAnchors(FAnchors(0.5f, 0.5f));
-			ColSlot->SetAlignment(FVector2D(0.5f, 0.5f));
-			ColSlot->SetAutoSize(true);
-		}
-
-		// Header line.
-		UTextBlock* Title = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
+		QRFieldUI::Shade(WidgetTree,Canvas);
+		auto* Panel = QRFieldUI::Sheet(WidgetTree,Canvas,1056,656);
+		auto* Column = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
+		Panel->SetContent(Column);
+		auto* Head = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass());
+		Column->AddChildToVerticalBox(Head);
+		auto* Title = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
+		QRFieldUI::Type(Title,22,QRFieldUI::Paper,35);
 		Title->SetText(FText::FromString(TEXT("Inventory")));
-		Title->SetColorAndOpacity(FSlateColor(FLinearColor::White));
-		{
-			FSlateFontInfo Font = Title->GetFont();
-			Font.Size = 24;
-			Title->SetFont(Font);
-		}
-		UVerticalBoxSlot* TitleSlot = Column->AddChildToVerticalBox(Title);
-		if (TitleSlot) TitleSlot->SetPadding(FMargin(0, 0, 0, 6));
-
+		Head->AddChildToHorizontalBox(Title)->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
 		WeightText = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
-		WeightText->SetText(FText::FromString(TEXT("--")));
-		WeightText->SetColorAndOpacity(FSlateColor(FLinearColor(0.7f, 0.7f, 0.7f, 1.0f)));
-		Column->AddChildToVerticalBox(WeightText);
+		QRFieldUI::Type(WeightText,13,QRFieldUI::Soft);
+		Head->AddChildToHorizontalBox(WeightText)->SetVerticalAlignment(VAlign_Center);
+		auto* Gauge = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass());
+		Gauge->SetHeightOverride(5);
+		LoadBar = WidgetTree->ConstructWidget<UProgressBar>(UProgressBar::StaticClass());
+		Gauge->SetContent(LoadBar);
+		Column->AddChildToVerticalBox(Gauge)->SetPadding(FMargin(0,8,0,3));
 
 		// Main row: paper-doll on the left, the three container grids stacked
 		// on the right (Tarkov GEAR-tab layout).
 		UHorizontalBox* MainRow = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass());
 		UVerticalBoxSlot* RowSlot = Column->AddChildToVerticalBox(MainRow);
+		RowSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
 		if (RowSlot) RowSlot->SetPadding(FMargin(0, 8, 0, 8));
 
 		// Left column: "Equipment" label + the paper-doll canvas.
@@ -178,22 +165,13 @@ TSharedRef<SWidget> UQRInventoryGridWidget::RebuildWidget()
 				DollColSlot->SetVerticalAlignment(VAlign_Top);
 			}
 
-			UTextBlock* DollLabel = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
-			DollLabel->SetText(FText::FromString(TEXT("Equipment")));
-			DollLabel->SetColorAndOpacity(FSlateColor(FLinearColor::White));
-			{
-				FSlateFontInfo Font = DollLabel->GetFont();
-				Font.Size = 14;
-				DollLabel->SetFont(Font);
-			}
-			UVerticalBoxSlot* DLS = DollCol->AddChildToVerticalBox(DollLabel);
-			if (DLS) DLS->SetPadding(FMargin(0, 0, 0, 4));
+			QRFieldUI::Line(WidgetTree,DollCol,TEXT("EQUIPMENT"),12,QRFieldUI::Ice,130,10);
 
 			// Fixed-size canvas the silhouette + slots are positioned into. A
 			// bare UCanvasPanel reports no desired size, so a SizeBox pins the
 			// paper-doll footprint and the Border draws the backing panel.
 			UBorder* DollFrame = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass());
-			DollFrame->SetBrushColor(FLinearColor(0.06f, 0.07f, 0.09f, 0.85f));
+			DollFrame->SetBrushColor(QRFieldUI::Well);
 			UVerticalBoxSlot* DFS = DollCol->AddChildToVerticalBox(DollFrame);
 			if (DFS) DFS->SetPadding(FMargin(0));
 
@@ -209,8 +187,9 @@ TSharedRef<SWidget> UQRInventoryGridWidget::RebuildWidget()
 		// Right column: the three labeled grids stacked.
 		{
 			UVerticalBox* GridCol = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
-			UHorizontalBoxSlot* GridColSlot = MainRow->AddChildToHorizontalBox(GridCol);
-			if (GridColSlot) GridColSlot->SetVerticalAlignment(VAlign_Top);
+			auto* Scroll = WidgetTree->ConstructWidget<UScrollBox>(UScrollBox::StaticClass());
+			Scroll->AddChild(GridCol);
+			MainRow->AddChildToHorizontalBox(Scroll)->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
 
 			auto AddLabeledGrid = [&](const FString& Label, TObjectPtr<UCanvasPanel>& OutGrid,
 				TObjectPtr<UVerticalBox>* OutWrapper)
@@ -224,22 +203,23 @@ TSharedRef<SWidget> UQRInventoryGridWidget::RebuildWidget()
 				// Tarkov-style section header: dark strip, uppercase label,
 				// slight letterspacing feel via padding.
 				UBorder* HeaderStrip = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass());
-				HeaderStrip->SetBrushColor(FLinearColor(0.10f, 0.10f, 0.085f, 0.95f));
+				HeaderStrip->SetBrushColor(QRFieldUI::Well);
 				HeaderStrip->SetPadding(FMargin(8.0f, 3.0f));
 				UTextBlock* L = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
 				L->SetText(FText::FromString(Label.ToUpper()));
-				L->SetColorAndOpacity(FSlateColor(FLinearColor(0.78f, 0.76f, 0.68f, 1.0f)));
-				{
-					FSlateFontInfo Font = L->GetFont();
-					Font.Size = 11;
-					L->SetFont(Font);
-				}
+				QRFieldUI::Type(L,12,QRFieldUI::Ice,120);
 				HeaderStrip->SetContent(L);
 				UVerticalBoxSlot* LS = Wrapper->AddChildToVerticalBox(HeaderStrip);
 				if (LS) LS->SetPadding(FMargin(0, 10, 0, 2));
 
 				OutGrid = WidgetTree->ConstructWidget<UCanvasPanel>(UCanvasPanel::StaticClass());
-				UVerticalBoxSlot* GS = Wrapper->AddChildToVerticalBox(OutGrid);
+				auto* Box = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass());
+				Box->SetContent(OutGrid);
+				auto* Fit = WidgetTree->ConstructWidget<UScaleBox>(UScaleBox::StaticClass());
+				Fit->SetStretch(EStretch::ScaleToFitX);
+				Fit->SetStretchDirection(EStretchDirection::DownOnly);
+				CastChecked<UScaleBoxSlot>(Fit->AddChild(Box))->SetHorizontalAlignment(HAlign_Left);
+				UVerticalBoxSlot* GS = Wrapper->AddChildToVerticalBox(Fit);
 				if (GS) GS->SetPadding(FMargin(0, 0, 0, 6));
 			};
 			// Tarkov layout: bare body = POCKETS only (4x1). Rig/backpack
@@ -250,13 +230,9 @@ TSharedRef<SWidget> UQRInventoryGridWidget::RebuildWidget()
 		}
 
 		StatusText = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
-		StatusText->SetText(FText::FromString(TEXT("Left-click to grab, R rotates, click cell to place, Esc to close")));
-		StatusText->SetColorAndOpacity(FSlateColor(FLinearColor(0.6f, 0.6f, 0.6f, 1.0f)));
-		{
-			FSlateFontInfo Font = StatusText->GetFont();
-			Font.Size = 11;
-			StatusText->SetFont(Font);
-		}
+		QRFieldUI::Type(StatusText,12,QRFieldUI::Soft);
+		StatusText->SetAutoWrapText(true);
+		UpdateHint();
 		UVerticalBoxSlot* SS = Column->AddChildToVerticalBox(StatusText);
 		if (SS) SS->SetPadding(FMargin(0, 12, 0, 0));
 	}
@@ -297,6 +273,8 @@ void UQRInventoryGridWidget::HandleInventoryChanged()
 void UQRInventoryGridWidget::Rebuild()
 {
 	if (!Inventory) return;
+	HoveredItem = nullptr;
+	UpdateHint();
 	RebuildPaperDoll();
 	RebuildKind(BodyGrid,     EQRContainerKind::Body);
 	RebuildKind(ChestGrid,    EQRContainerKind::ChestRig);
@@ -325,6 +303,8 @@ void UQRInventoryGridWidget::RebuildPaperDoll()
 	// Slot positions in PaperDoll-local coordinates. Layout mirrors Tarkov's
 	// GEAR tab: head up top, body armour mid-chest, legs lower, rig + pack
 	// on the flanks, both hands at the bottom. Sizes anchor to PaperDollSlot.
+	static_assert(PaperDollWidth == QRFieldGeometry::DollWidth && PaperDollSlot == QRFieldGeometry::Slot &&
+		PaperDollHeight == QRFieldGeometry::DollHeight);
 	const float CX  = PaperDollWidth  * 0.5f;
 	const float Sz  = PaperDollSlot;
 	const float Pad = Sz * 0.5f;
@@ -344,8 +324,8 @@ void UQRInventoryGridWidget::RebuildPaperDoll()
 
 	// Rig sits over the right shoulder, backpack over the left -- matches
 	// the Tarkov GEAR tab's rig-right / pack-left arrangement.
-	AddPaperDollSlot(TEXT("Rig"),      4, Rig,  CX + Sz * 0.9f,  10.0f + Sz + 12.0f);
-	AddPaperDollSlot(TEXT("Backpack"), 5, Pack, CX - Sz * 2.9f,  10.0f + Sz + 12.0f);
+	AddPaperDollSlot(TEXT("Rig"),      4, Rig,  QRFieldGeometry::RigX,  10.0f + Sz + 12.0f);
+	AddPaperDollSlot(TEXT("Backpack"), 5, Pack, QRFieldGeometry::PackX,  10.0f + Sz + 12.0f);
 
 	// Primary + offhand at the bottom, centered.
 	const float HandY = PaperDollHeight - Sz - 12.0f;
@@ -409,27 +389,20 @@ void UQRInventoryGridWidget::AddPaperDollSlot(const TCHAR* Label, int32 KindInde
 	Btn->KindIndex = KindIndex;
 	Btn->SlotItem = Item;
 
-	FButtonStyle Style = Btn->GetStyle();
-	const FLinearColor Fill = Item
-		? FLinearColor(0.20f, 0.45f, 0.35f, 0.92f)
-		: FLinearColor(0.10f, 0.11f, 0.14f, 0.82f);
-	Style.Normal.TintColor   = FSlateColor(Fill);
-	Style.Hovered.TintColor  = FSlateColor(Fill * 1.25f);
-	Style.Pressed.TintColor  = FSlateColor(Fill * 0.85f);
-	Btn->SetStyle(Style);
-
-	UTextBlock* Lbl = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
-	const FString Display = Item && Item->Definition
-		? FString::Printf(TEXT("%s\n%s"), Label, *QRGridDisplayName(Item->Definition))
-		: FString(Label);
-	Lbl->SetText(FText::FromString(Display));
-	Lbl->SetColorAndOpacity(FSlateColor(FLinearColor::White));
-	{
-		FSlateFontInfo Font = Lbl->GetFont();
-		Font.Size = 9;
-		Lbl->SetFont(Font);
-	}
-	Btn->SetContent(Lbl);
+	const bool bMatch = GrabbedItem && FitsSlot(KindIndex);
+	QRFieldUI::Style(Btn,bMatch ? QRFieldUI::Action : Item ? FLinearColor(.038f,.096f,.135f) : QRFieldUI::Ink,3,3);
+	auto* Box = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
+	auto* Tag = QRFieldUI::Line(WidgetTree,Box,FString(Label).ToUpper(),9,
+		bMatch ? QRFieldUI::Dawn : QRFieldUI::Soft,15,4);
+	Tag->SetJustification(ETextJustify::Center);
+	const FString Full = Item && Item->Definition ? QRGridDisplayName(Item->Definition) : FString();
+	FString Short = Full.IsEmpty() ? (bMatch ? TEXT("Place") : TEXT("Empty")) : Full;
+	if (Short.Len() > 8) Short = Short.Left(7) + TEXT("…");
+	auto* Value = QRFieldUI::Line(WidgetTree,Box,Short,10,Item ? QRFieldUI::Paper : QRFieldUI::Soft);
+	Value->SetJustification(ETextJustify::Center);
+	Btn->SetToolTipText(FText::FromString(Full.IsEmpty() ? FString(Label) : Full));
+	Btn->SetClipping(EWidgetClipping::ClipToBounds);
+	Btn->SetContent(Box);
 
 	UCanvasPanelSlot* S = PaperDoll->AddChildToCanvas(Btn);
 	if (S)
@@ -437,8 +410,27 @@ void UQRInventoryGridWidget::AddPaperDollSlot(const TCHAR* Label, int32 KindInde
 		S->SetPosition(FVector2D(X, Y));
 		// Rig + backpack icons are a bit wider, to read as containers.
 		const bool bWide = (KindIndex == 4 || KindIndex == 5);
-		S->SetSize(FVector2D(bWide ? PaperDollSlot * 1.4f : PaperDollSlot, PaperDollSlot));
+		S->SetSize(FVector2D(bWide ? QRFieldGeometry::Wide : PaperDollSlot, PaperDollSlot));
 		S->SetZOrder(5);
+	}
+}
+
+bool UQRInventoryGridWidget::FitsSlot(int32 KindIndex) const
+{
+	if (!GrabbedItem || !GrabbedItem->Definition) return false;
+	const UQRItemDefinition* Def = GrabbedItem->Definition;
+	const FString Id = Def->ItemId.ToString().ToUpper();
+	switch (static_cast<EEquipKind>(KindIndex))
+	{
+	case EEquipKind::Helm: return Id.StartsWith(TEXT("ARM_")) && Id.Contains(TEXT("HELM"));
+	case EEquipKind::Chest: return Id.StartsWith(TEXT("ARM_")) && Id.Contains(TEXT("CHEST"));
+	case EEquipKind::Legs: return Id.StartsWith(TEXT("ARM_")) && Id.Contains(TEXT("LEGS"));
+	case EEquipKind::Rig: return Def->ContainerSlot == EQRContainerSlotType::ChestRig;
+	case EEquipKind::Backpack: return Def->ContainerSlot == EQRContainerSlotType::Backpack;
+	case EEquipKind::Hand: return true;
+	case EEquipKind::Offhand: return !Def->bIsTwoHanded && Inventory &&
+		(!Inventory->HandSlot || !Inventory->HandSlot->Definition || !Inventory->HandSlot->Definition->bIsTwoHanded);
+	default: return false;
 	}
 }
 
@@ -449,8 +441,14 @@ void UQRInventoryGridWidget::HandleEquipSlotClicked(int32 KindIndex)
 
 	// Single-click: equip the grabbed item (if it matches this slot), or
 	// unequip whatever is in the slot back to the body grid.
-	if (GrabbedItem && GrabbedItem->Definition)
+	if (GrabbedItem)
 	{
+		if (!FitsSlot(KindIndex))
+		{
+			QRUISound::PlayDeny(this);
+			if (StatusText) StatusText->SetText(FText::FromString(TEXT("That item does not fit here. Choose a highlighted slot.")));
+			return;
+		}
 		bool bEquipped = false;
 		switch (Kind)
 		{
@@ -475,12 +473,19 @@ void UQRInventoryGridWidget::HandleEquipSlotClicked(int32 KindIndex)
 		if (bEquipped)
 		{
 			GrabbedItem = nullptr;
+			bGrabbedRotation = false;
 			Rebuild();
-			return;
+			QRUISound::PlayConfirm(this);
 		}
+		else
+		{
+			QRUISound::PlayDeny(this);
+			if (StatusText) StatusText->SetText(FText::FromString(TEXT("Could not equip. Check free space and carry limits.")));
+		}
+		return;
 	}
 
-	// Nothing grabbed (or it didn't fit) -- unequip what's in the slot.
+	// Only an empty cursor may remove gear.
 	UQRItemInstance* Removed = nullptr;
 	switch (Kind)
 	{
@@ -504,12 +509,11 @@ void UQRInventoryGridWidget::RebuildKind(UCanvasPanel* Panel, EQRContainerKind K
 	int32 W = 0, H = 0;
 	if (!Inventory->GetGridSize(Kind, W, H) || W <= 0 || H <= 0) return;
 
-	// Lock the panel to the grid pixel size. ResizeToContent() doesn't
-	// exist on UCanvasPanel — the parent VerticalBoxSlot wraps it tight.
-	if (UCanvasPanelSlot* PanelSlot = Cast<UCanvasPanelSlot>(Panel->Slot))
+	// The canvas lives in a size box inside a width-limited scroll area.
+	if (USizeBox* Bounds = Cast<USizeBox>(Panel->GetParent()))
 	{
-		PanelSlot->SetAutoSize(false);
-		PanelSlot->SetSize(FVector2D(W * CellSize, H * CellSize));
+		Bounds->SetWidthOverride(W * CellSize);
+		Bounds->SetHeightOverride(H * CellSize);
 	}
 
 	AddCellGrid(Panel, Kind);
@@ -541,7 +545,7 @@ void UQRInventoryGridWidget::AddCellGrid(UCanvasPanel* Panel, EQRContainerKind K
 			// Tarkov palette: near-black cell with a faint warm border read
 			// (the 1px gap between cells against the panel acts as the
 			// grid line).
-			CellBtn->SetBackgroundColor(FLinearColor(0.055f, 0.058f, 0.052f, 0.95f));
+			QRFieldUI::Style(CellBtn,QRFieldUI::Well,0,0);
 
 			UCanvasPanelSlot* S = Panel->AddChildToCanvas(CellBtn);
 			if (S)
@@ -566,28 +570,33 @@ void UQRInventoryGridWidget::AddItem(UCanvasPanel* Panel, EQRContainerKind Kind,
 
 	// Tint based on whether this is the currently-grabbed item.
 	const bool bIsGrabbed = (GrabbedItem == Item);
-	const FLinearColor Base = bIsGrabbed
-		? FLinearColor(0.85f, 0.70f, 0.20f, 0.95f)
-		: FLinearColor(0.30f, 0.45f, 0.55f, 0.95f);
-	ItemBtn->SetBackgroundColor(Base);
-
-	// Inner label = item display name. Use Definition->ItemId as a
-	// readable fallback when DisplayName isn't authored.
+	QRFieldUI::Style(ItemBtn,bIsGrabbed ? FLinearColor(.31f,.15f,.035f) : QRFieldUI::Action,2,2);
+	ItemBtn->SetClipping(EWidgetClipping::ClipToBounds);
 	if (Item->Definition)
 	{
-		UTextBlock* Label = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
-		// UI-12: stacks show their count.
-		const FString Name = (Item->Quantity > 1)
-			? FString::Printf(TEXT("%s x%d"), *QRGridDisplayName(Item->Definition), Item->Quantity)
-			: QRGridDisplayName(Item->Definition);
-		Label->SetText(FText::FromString(Name));
-		Label->SetColorAndOpacity(FSlateColor(FLinearColor::White));
+		auto* Tile = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
+		const FString Full = QRGridDisplayName(Item->Definition);
+		ItemBtn->SetToolTipText(FText::FromString(Full));
+		const int32 Limit = FMath::Max(3,int32((W*CellSize-10)/8));
+		if (UTexture2D* Tex = Item->Definition->InventoryIcon.LoadSynchronous())
 		{
-			FSlateFontInfo Font = Label->GetFont();
-			Font.Size = 10;
-			Label->SetFont(Font);
+			auto* Frame = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass());
+			const float Side = FMath::Max(8.f,FMath::Min(54.f,CellSize * H - (Item->Quantity>1 ? 27.f : 10.f)));
+			Frame->SetWidthOverride(Side);
+			Frame->SetHeightOverride(Side);
+			auto* Icon = WidgetTree->ConstructWidget<UImage>(UImage::StaticClass());
+			Icon->SetBrushFromTexture(Tex,false);
+			Frame->SetContent(Icon);
+			Tile->AddChildToVerticalBox(Frame)->SetHorizontalAlignment(HAlign_Center);
 		}
-		ItemBtn->AddChild(Label);
+		else
+		{
+			const FString Short = Full.Len()>Limit ? Full.Left(Limit-1)+TEXT("…") : Full;
+			QRFieldUI::Line(WidgetTree,Tile,Short,10,QRFieldUI::Paper)->SetJustification(ETextJustify::Center);
+		}
+		if (Item->Quantity>1)
+			QRFieldUI::Line(WidgetTree,Tile,FString::Printf(TEXT("×%d"),Item->Quantity),10,QRFieldUI::Dawn)->SetJustification(ETextJustify::Center);
+		ItemBtn->SetContent(Tile);
 	}
 
 	UCanvasPanelSlot* S = Panel->AddChildToCanvas(ItemBtn);
@@ -604,8 +613,34 @@ void UQRInventoryGridWidget::RefreshHeader()
 	if (!WeightText || !Inventory) return;
 	const float Cur = Inventory->GetCurrentWeightKg();
 	const float Max = Inventory->MaxCarryWeightKg;
+	const float Liters = Inventory->GetCurrentVolumeLiters();
+	const bool bOver = Cur>Max || Liters>Inventory->MaxVolumeLiters;
 	WeightText->SetText(FText::FromString(FString::Printf(
-		TEXT("Weight: %.1f / %.1f kg"), Cur, Max)));
+		TEXT("%s%.1f / %.1f kg     •     %.1f / %.1f L"), bOver ? TEXT("Over capacity     ") : TEXT(""),
+		Cur,Max,Liters,Inventory->MaxVolumeLiters)));
+	WeightText->SetColorAndOpacity(FSlateColor(bOver ? QRFieldUI::Dawn : QRFieldUI::Soft));
+	if (LoadBar)
+	{
+		LoadBar->SetFillColorAndOpacity(bOver ? QRFieldUI::Dawn : QRFieldUI::Ice);
+		LoadBar->SetPercent(FMath::Clamp(FMath::Max(Cur/FMath::Max(.01f,Max),
+			Liters/FMath::Max(.01f,Inventory->MaxVolumeLiters)),0.f,1.f));
+	}
+}
+
+void UQRInventoryGridWidget::UpdateHint()
+{
+	if (!StatusText) return;
+	UQRItemInstance* Focus = GrabbedItem ? GrabbedItem.Get() : HoveredItem.Get();
+	FString Hint = TEXT("Click to pick up     •     Right-click for actions     •     Esc to close");
+	if (Focus && Focus->Definition)
+	{
+		Hint = FString::Printf(TEXT("%s    ×%d    •    %.2f kg    •    %s"),
+			*QRGridDisplayName(Focus->Definition).Left(50), Focus->Quantity,
+			Focus->Quantity*Focus->Definition->MassKg,
+			GrabbedItem ? (bGrabbedRotation ? TEXT("Rotated   /   R to turn   /   Esc to cancel") :
+				TEXT("Click grid or slot   /   R to turn   /   Esc to cancel")) : TEXT("Right-click for actions"));
+	}
+	StatusText->SetText(FText::FromString(Hint));
 }
 
 void UQRInventoryGridWidget::HandleItemClicked(UQRItemInstance* Item)
@@ -660,12 +695,15 @@ FReply UQRInventoryGridWidget::NativeOnKeyDown(const FGeometry& InGeometry, cons
 	{
 		bGrabbedRotation = !bGrabbedRotation;
 		QRUISound::PlayClick(this);
+		UpdateHint();
 		// Re-render to update visual hint (no actual server change yet —
 		// rotation is applied when the player commits the move).
 		return FReply::Handled();
 	}
 	if (Key == EKeys::Escape)
 	{
+		if (InspectPopup) { HideInspectPopup(); return FReply::Handled(); }
+		if (ContextMenu) { CloseContextMenu(); return FReply::Handled(); }
 		if (GrabbedItem)
 		{
 			GrabbedItem = nullptr;
@@ -688,11 +726,12 @@ FReply UQRInventoryGridWidget::NativeOnKeyDown(const FGeometry& InGeometry, cons
 void UQRInventoryGridWidget::HandleItemHovered(UQRItemInstance* Item)
 {
 	HoveredItem = Item;
+	UpdateHint();
 }
 
 void UQRInventoryGridWidget::HandleItemUnhovered(UQRItemInstance* Item)
 {
-	if (HoveredItem == Item) HoveredItem = nullptr;
+	if (HoveredItem == Item) { HoveredItem = nullptr; UpdateHint(); }
 }
 
 bool UQRInventoryGridWidget::CanEquipItem(UQRItemInstance* Item) const
@@ -729,6 +768,7 @@ bool UQRInventoryGridWidget::IsItemEquipped(UQRItemInstance* Item) const
 FReply UQRInventoryGridWidget::NativeOnMouseButtonDown(const FGeometry& InGeometry,
 	const FPointerEvent& InMouseEvent)
 {
+	if (InspectPopup) return FReply::Handled();
 	if (InMouseEvent.GetEffectingButton() == EKeys::RightMouseButton)
 	{
 		// Local position within this widget -- robust against the widget not
@@ -793,30 +833,32 @@ void UQRInventoryGridWidget::OpenContextMenu(UQRItemInstance* Item, FVector2D Sc
 		ContextBackdrop = Backdrop;
 	}
 
-	// Menu body: a Border that auto-sizes to its VerticalBox content. The old
-	// version was an autosize UCanvasPanel wrapping a fill-anchored child --
-	// fill anchors contribute zero to autosize, so the canvas collapsed to
-	// 0x0 and every action button's hit-testing was dead. A plain Border
-	// adopts its content's desired size correctly.
+	// Clamp in root coordinates, with a scroll fallback for short windows.
 	ContextMenu = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass());
-	ContextMenu->SetBrushColor(FLinearColor(0.08f, 0.08f, 0.10f, 0.96f));
+	ContextMenu->SetBrushColor(QRFieldUI::Ink);
 	ContextMenu->SetPadding(FMargin(2));
 
 	UCanvasPanelSlot* RootSlot = Root->AddChildToCanvas(ContextMenu);
 	if (RootSlot)
 	{
 		RootSlot->SetAnchors(FAnchors(0, 0));
-		RootSlot->SetAutoSize(true);
-		RootSlot->SetPosition(ScreenPos);
+		const FVector2D View = GetCachedGeometry().GetLocalSize();
+		const auto Horizontal = QRFieldGeometry::Popup(View.X,ScreenPos.X,248.);
+		const auto Vertical = QRFieldGeometry::Popup(View.Y,ScreenPos.Y,bConfirmDestroy ? 156. : 320.);
+		RootSlot->SetSize(FVector2D(Horizontal.Size,Vertical.Size));
+		RootSlot->SetPosition(FVector2D(Horizontal.Position,Vertical.Position));
 		RootSlot->SetZOrder(101);   // above the backdrop
 	}
 
 	UVerticalBox* List = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
-	ContextMenu->SetContent(List);
+	auto* Actions = WidgetTree->ConstructWidget<UScrollBox>(UScrollBox::StaticClass());
+	Actions->AddChild(List);
+	ContextMenu->SetContent(Actions);
 
 	// Header: item id, dim.
 	{
 		UTextBlock* Header = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
+		Header->SetAutoWrapText(true);
 		Header->SetText(FText::FromString(QRGridDisplayName(Item->Definition)));
 		Header->SetColorAndOpacity(FSlateColor(FLinearColor(0.7f, 0.7f, 0.7f, 1.0f)));
 		FSlateFontInfo Font = Header->GetFont();
@@ -835,6 +877,7 @@ void UQRInventoryGridWidget::OpenContextMenu(UQRItemInstance* Item, FVector2D Sc
 		UQRInventoryActionButton* B = WidgetTree->ConstructWidget<UQRInventoryActionButton>(UQRInventoryActionButton::StaticClass());
 		B->OwnerWidget = this;
 		B->ActionId = ActionId;
+		QRFieldUI::Style(B,(ActionId==4 || ActionId==8) ? QRFieldUI::Danger : QRFieldUI::Well,8,5);
 
 		// Pad the label inside the button so the row has a sane minimum width.
 		UTextBlock* T = _MakeMenuLabel(WidgetTree, Label);
@@ -957,7 +1000,7 @@ void UQRInventoryGridWidget::HandleContextAction(int32 ActionId)
 		}
 		if (bDone)
 		{
-			if (HoveredItem == Item) HoveredItem = nullptr;
+			if (HoveredItem == Item) { HoveredItem = nullptr; UpdateHint(); }
 		}
 		else
 		{
@@ -976,7 +1019,7 @@ void UQRInventoryGridWidget::HandleContextAction(int32 ActionId)
 		}
 		if (Dropped)
 		{
-			if (HoveredItem == Item) HoveredItem = nullptr;
+			if (HoveredItem == Item) { HoveredItem = nullptr; UpdateHint(); }
 		}
 		else
 		{
@@ -1001,43 +1044,43 @@ void UQRInventoryGridWidget::ShowInspectPopup(UQRItemInstance* Item)
 	UCanvasPanel* Root = Cast<UCanvasPanel>(WidgetTree->RootWidget);
 	if (!Root) return;
 
-	// Border directly (not a canvas wrapping a border) for the same reason as
-	// the context menu -- autosize canvases collapse around fill-anchored
-	// children and kill hit-testing on the close button.
 	InspectPopup = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass());
-	InspectPopup->SetBrushColor(FLinearColor(0.04f, 0.05f, 0.07f, 0.98f));
-	UCanvasPanelSlot* RS = Root->AddChildToCanvas(InspectPopup);
-	if (RS)
-	{
-		RS->SetAnchors(FAnchors(0.5f, 0.5f));
-		RS->SetAlignment(FVector2D(0.5f, 0.5f));
-		RS->SetAutoSize(true);
-		RS->SetZOrder(200);
-	}
-
-	UVerticalBox* Col = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
-	InspectPopup->SetContent(Col);
+	InspectPopup->SetBrushColor(FLinearColor(.002f,.005f,.01f,.8f));
+	auto* RS = Root->AddChildToCanvas(InspectPopup);
+	RS->SetAnchors(FAnchors(0,0,1,1));
+	RS->SetOffsets(FMargin(0));
+	RS->SetZOrder(200);
+	auto* Layer = WidgetTree->ConstructWidget<UCanvasPanel>(UCanvasPanel::StaticClass());
+	InspectPopup->SetContent(Layer);
+	auto* Frame = QRFieldUI::Sheet(WidgetTree,Layer,490,486);
+	auto* Body = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
+	Frame->SetContent(Body);
+	QRFieldUI::Line(WidgetTree,Body,TEXT("ITEM DETAILS"),13,QRFieldUI::Ice,125,12);
+	auto* Scroll = WidgetTree->ConstructWidget<UScrollBox>(UScrollBox::StaticClass());
+	Body->AddChildToVerticalBox(Scroll)->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+	auto* Col = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
+	Scroll->AddChild(Col);
 
 	const UQRItemDefinition* Def = Item->Definition;
 	auto Field = [&](const FString& Label, const FString& Value)
 	{
 		UTextBlock* T = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
-		T->SetText(FText::FromString(FString::Printf(TEXT("%s: %s"), *Label, *Value)));
+		T->SetAutoWrapText(true);
+		T->SetText(FText::FromString(FString::Printf(TEXT("%s    %s"), *Label, *Value)));
 		T->SetColorAndOpacity(FSlateColor(FLinearColor::White));
 		FSlateFontInfo F = T->GetFont(); F.Size = 12; T->SetFont(F);
 		UVerticalBoxSlot* S = Col->AddChildToVerticalBox(T);
 		if (S) S->SetPadding(FMargin(14, 4));
 	};
 
-	Field(TEXT("Id"),       Def->ItemId.ToString());
 	Field(TEXT("Name"),     QRGridDisplayName(Def));
 	Field(TEXT("Category"), StaticEnum<EQRItemCategory>()->GetDisplayNameTextByValue(
 		static_cast<int64>(Def->Category)).ToString());
 	Field(TEXT("Mass"),     FString::Printf(TEXT("%.2f kg"), Def->MassKg));
 	Field(TEXT("Volume"),   FString::Printf(TEXT("%.2f L"),  Def->VolumeLiters));
-	Field(TEXT("Stack"),    FString::FromInt(Def->MaxStackSize));
+	Field(TEXT("Stack"),    FString::Printf(TEXT("%d / %d"),Item->Quantity,Def->MaxStackSize));
 	if (Def->MaxDurability > 0.0f)
-		Field(TEXT("Durability"), FString::Printf(TEXT("%.0f"), Def->MaxDurability));
+		Field(TEXT("Durability"), FString::Printf(TEXT("%.0f / %.0f"), Item->Durability < 0 ? Def->MaxDurability : Item->Durability, Def->MaxDurability));
 	if (Def->LiquidCapacityML > 0)   // F10-11: level + safety
 		Field(TEXT("Water"), FString::Printf(TEXT("%s (holds %d mL)"),
 			*Item->GetLiquidLabel(), Def->LiquidCapacityML));
@@ -1048,7 +1091,8 @@ void UQRInventoryGridWidget::ShowInspectPopup(UQRItemInstance* Item)
 	Close->OwnerWidget = this;
 	Close->ActionId = 7;   // InspectClose
 	Close->SetContent(_MakeMenuLabel(WidgetTree, TEXT("Close")));
-	UVerticalBoxSlot* CS = Col->AddChildToVerticalBox(Close);
+	QRFieldUI::Style(Close,QRFieldUI::Action);
+	UVerticalBoxSlot* CS = Body->AddChildToVerticalBox(Close);
 	if (CS) CS->SetPadding(FMargin(14, 10, 14, 14));
 }
 

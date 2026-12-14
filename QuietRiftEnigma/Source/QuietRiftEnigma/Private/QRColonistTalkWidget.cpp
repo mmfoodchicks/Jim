@@ -1,4 +1,6 @@
 #include "QRColonistTalkWidget.h"
+#include "QRFieldUI.h"
+#include "Components/ScrollBox.h"
 #include "QRNPCColonist.h"
 #include "QRNPCBrainComponent.h"
 #include "QRCharacter.h"
@@ -41,8 +43,10 @@ UQRColonistTalkWidget::UQRColonistTalkWidget(const FObjectInitializer& OI)
 UButton* UQRColonistTalkWidget::AddOption(UVerticalBox* Column, const FText& Label, TObjectPtr<UTextBlock>* OutLabel)
 {
 	UButton* B = WidgetTree->ConstructWidget<UButton>(UButton::StaticClass());
-	B->SetBackgroundColor(FLinearColor(0.16f, 0.17f, 0.15f, 0.92f));
+	QRFieldUI::Style(B);
+
 	UTextBlock* T = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
+	T->SetAutoWrapText(true);
 	T->SetText(Label);
 	T->SetColorAndOpacity(FSlateColor(FLinearColor(0.92f, 0.92f, 0.86f, 1.0f)));
 	QRSetFontSize(T, 14);
@@ -62,24 +66,11 @@ TSharedRef<SWidget> UQRColonistTalkWidget::RebuildWidget()
 		UCanvasPanel* Canvas = WidgetTree->ConstructWidget<UCanvasPanel>(UCanvasPanel::StaticClass());
 		WidgetTree->RootWidget = Canvas;
 
-		// Right of centre, clear of the crosshair and the hotbar. Fixed
-		// width so the wrapped reply text has a width to wrap at.
-		USizeBox* Width = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass());
-		Width->SetWidthOverride(440.0f);
-		if (UCanvasPanelSlot* PS = Canvas->AddChildToCanvas(Width))
-		{
-			PS->SetAnchors(FAnchors(0.5f, 0.5f));
-			PS->SetAlignment(FVector2D(0.0f, 0.5f));
-			PS->SetOffsets(FMargin(90.0f, 0.0f, 0.0f, 0.0f));
-			PS->SetAutoSize(true);
-		}
-		UBorder* Panel = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass());
-		Panel->SetBrushColor(FLinearColor(0.02f, 0.025f, 0.02f, 0.86f));
-		Panel->SetPadding(FMargin(20.0f));
-		Width->AddChild(Panel);
-
-		UVerticalBox* Column = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
-		Panel->SetContent(Column);
+		auto* Panel = QRFieldUI::Sheet(WidgetTree,Canvas,470,590,HAlign_Right);
+		auto* Scroll = WidgetTree->ConstructWidget<UScrollBox>(UScrollBox::StaticClass());
+		Panel->SetContent(Scroll);
+		auto* Column = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
+		Scroll->AddChild(Column);
 
 		NameText = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
 		NameText->SetColorAndOpacity(FSlateColor(FLinearColor(0.88f, 0.84f, 0.62f, 1.0f)));

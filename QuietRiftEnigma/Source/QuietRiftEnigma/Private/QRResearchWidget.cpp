@@ -1,4 +1,5 @@
 #include "QRResearchWidget.h"
+#include "QRFieldUI.h"
 #include "QRCraftingBench.h"
 #include "QRCraftingComponent.h"
 #include "QRResearchComponent.h"
@@ -72,16 +73,8 @@ TSharedRef<SWidget> UQRResearchWidget::RebuildWidget()
 		UCanvasPanel* Canvas = WidgetTree->ConstructWidget<UCanvasPanel>(UCanvasPanel::StaticClass());
 		WidgetTree->RootWidget = Canvas;
 
-		UBorder* Panel = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass());
-		Panel->SetBrushColor(FLinearColor(0.04f, 0.05f, 0.07f, 0.94f));
-		Panel->SetPadding(FMargin(20.0f));
-		if (UCanvasPanelSlot* PanelSlot = Canvas->AddChildToCanvas(Panel))
-		{
-			PanelSlot->SetAnchors(FAnchors(0.5f, 0.5f));
-			PanelSlot->SetAlignment(FVector2D(0.5f, 0.5f));
-			PanelSlot->SetSize(FVector2D(760.0f, 600.0f));
-		}
-
+		QRFieldUI::Shade(WidgetTree,Canvas);
+		UBorder* Panel = QRFieldUI::Sheet(WidgetTree,Canvas,880,630);
 		UVerticalBox* Column = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
 		Panel->SetContent(Column);
 
@@ -123,6 +116,7 @@ TSharedRef<SWidget> UQRResearchWidget::RebuildWidget()
 		{
 			UButton* Btn = WidgetTree->ConstructWidget<UButton>(UButton::StaticClass());
 			UTextBlock* TB = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
+			QRFieldUI::Style(Btn,QRFieldUI::Action);
 			TB->SetText(Label);
 			TB->SetJustification(ETextJustify::Center);
 			TB->SetColorAndOpacity(FSlateColor(FLinearColor::White));
@@ -293,6 +287,7 @@ void UQRResearchWidget::RebuildList()
 		}
 
 		UQRResearchProjectButton* Btn = WidgetTree->ConstructWidget<UQRResearchProjectButton>(UQRResearchProjectButton::StaticClass());
+		QRFieldUI::Style(Btn,QRFieldUI::Action);
 		Btn->NodeId = RT->TechNodeId;
 		Btn->OwnerWidget = this;
 		UTextBlock* Label = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
@@ -303,7 +298,7 @@ void UQRResearchWidget::RebuildList()
 		Block->AddChildToVerticalBox(Row);
 
 		UTextBlock* Detail = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
-		QRSetFontSize(Detail, 10);
+		QRSetFontSize(Detail, 12);
 		Detail->SetAutoWrapText(true);
 		if (UVerticalBoxSlot* DS = Block->AddChildToVerticalBox(Detail)) DS->SetPadding(FMargin(12, 0, 4, 8));
 

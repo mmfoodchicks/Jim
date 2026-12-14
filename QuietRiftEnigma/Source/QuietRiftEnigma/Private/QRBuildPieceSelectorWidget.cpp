@@ -1,4 +1,5 @@
 #include "QRBuildPieceSelectorWidget.h"
+#include "QRFieldUI.h"
 #include "QRBuildModeComponent.h"
 #include "QRBuildTypes.h"
 #include "QRUISound.h"
@@ -54,19 +55,7 @@ TSharedRef<SWidget> UQRBuildPieceSelectorWidget::RebuildWidget()
 		UCanvasPanel* Canvas = WidgetTree->ConstructWidget<UCanvasPanel>(UCanvasPanel::StaticClass());
 		WidgetTree->RootWidget = Canvas;
 
-		UBorder* Panel = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass());
-		Panel->SetBrushColor(FLinearColor(0.04f, 0.05f, 0.08f, 0.92f));
-		Panel->SetPadding(FMargin(20.0f));
-		UCanvasPanelSlot* PanelSlot = Canvas->AddChildToCanvas(Panel);
-		if (PanelSlot)
-		{
-			// Right-side column.
-			PanelSlot->SetAnchors(FAnchors(1.0f, 0.5f));
-			PanelSlot->SetAlignment(FVector2D(1.0f, 0.5f));
-			PanelSlot->SetSize(FVector2D(360.0f, 560.0f));
-			PanelSlot->SetPosition(FVector2D(-24.0f, 0.0f));
-		}
-
+		UBorder* Panel = QRFieldUI::Sheet(WidgetTree,Canvas,408,584,HAlign_Right);
 		UVerticalBox* Column = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
 		Panel->SetContent(Column);
 
@@ -86,6 +75,7 @@ TSharedRef<SWidget> UQRBuildPieceSelectorWidget::RebuildWidget()
 		if (LS) LS->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
 
 		CloseButton = WidgetTree->ConstructWidget<UButton>(UButton::StaticClass());
+		QRFieldUI::Style(CloseButton,QRFieldUI::Action);
 		UTextBlock* CT = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
 		CT->SetText(FText::FromString(TEXT("Close")));
 		CT->SetJustification(ETextJustify::Center);
@@ -128,6 +118,7 @@ void UQRBuildPieceSelectorWidget::RebuildList()
 		}
 
 		UQRBuildPieceButton* Btn = WidgetTree->ConstructWidget<UQRBuildPieceButton>(UQRBuildPieceButton::StaticClass());
+		QRFieldUI::Style(Btn,QRFieldUI::Action);
 		Btn->PieceId      = Pair.Key;
 		Btn->TargetBuild  = Build;
 		Btn->OwningWidget = this;

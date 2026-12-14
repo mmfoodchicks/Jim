@@ -1,4 +1,5 @@
 #include "QRSettingsWidget.h"
+#include "QRFieldUI.h"
 #include "QRUISound.h"
 #include "QRUIInput.h"
 #include "Blueprint/WidgetTree.h"
@@ -45,16 +46,8 @@ TSharedRef<SWidget> UQRSettingsWidget::RebuildWidget()
 		UCanvasPanel* Canvas = WidgetTree->ConstructWidget<UCanvasPanel>(UCanvasPanel::StaticClass());
 		WidgetTree->RootWidget = Canvas;
 
-		UBorder* Panel = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass());
-		Panel->SetBrushColor(FLinearColor(0.0f, 0.0f, 0.0f, 0.9f));
-		UCanvasPanelSlot* PanelSlot = Canvas->AddChildToCanvas(Panel);
-		if (PanelSlot)
-		{
-			PanelSlot->SetAnchors(FAnchors(0.5f, 0.5f));
-			PanelSlot->SetAlignment(FVector2D(0.5f, 0.5f));
-			PanelSlot->SetSize(FVector2D(520.0f, 360.0f));
-		}
-
+		QRFieldUI::Shade(WidgetTree,Canvas);
+		UBorder* Panel = QRFieldUI::Sheet(WidgetTree,Canvas,640,500);
 		UVerticalBox* Column = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
 		Panel->SetContent(Column);
 		Panel->SetPadding(FMargin(24.0f));
@@ -114,6 +107,7 @@ TSharedRef<SWidget> UQRSettingsWidget::RebuildWidget()
 
 		// Close button.
 		CloseButton = WidgetTree->ConstructWidget<UButton>(UButton::StaticClass());
+		QRFieldUI::Style(CloseButton,QRFieldUI::Action);
 		UTextBlock* CloseText = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
 		CloseText->SetText(FText::FromString(TEXT("Close")));
 		CloseText->SetJustification(ETextJustify::Center);

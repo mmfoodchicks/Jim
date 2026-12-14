@@ -20,6 +20,7 @@ struct FQRCraftRowRefs
 	TWeakObjectPtr<UTextBlock> Name;
 	TWeakObjectPtr<UTextBlock> Detail;
 	TWeakObjectPtr<UButton>    Queue;
+	TWeakObjectPtr<UTextBlock> Label;
 };
 
 /**
@@ -32,24 +33,7 @@ struct FQRCraftRowRefs
  * reach and what they need (handle an item, bring a reference part,
  * research at the Research Bench). Creative mode lists everything.
  *
- *  ┌──────────────────────────────┐
- *  │  Workbench                   │
- *  │  [progress bar — current     │
- *  │   task] Crafting "X"…  37%   │
- *  │                              │
- *  │  Available Recipes           │
- *  │   • Recipe A      [Queue]    │
- *  │   • Recipe B      [Queue]    │
- *  │   …                          │
- *  │                              │
- *  │  Queued: 3                   │
- *  │  [Cancel Current] [Clear]    │
- *  │  [Close]                     │
- *  └──────────────────────────────┘
- *
- * Bind(bench) snapshots the recipes from the component's RecipeTable
- * and rebuilds the row list. Progress + queue count update each
- * NativeTick (4 Hz).
+ *  The recipe pane scrolls separately from the live task and research notes.
  */
 UCLASS()
 class QUIETRIFTENIGMA_API UQRCraftingWidget : public UUserWidget
@@ -126,6 +110,8 @@ private:
 	void RebuildRecipeList();
 	void RefreshDynamic();
 
+	FString SearchTerm;
+	UFUNCTION() void HandleSearch(const FText& Value);
 	UFUNCTION() void HandleCancel();
 	UFUNCTION() void HandleClear();
 	UFUNCTION() void HandleClose();

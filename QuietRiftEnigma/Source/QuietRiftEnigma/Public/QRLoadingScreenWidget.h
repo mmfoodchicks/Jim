@@ -37,6 +37,9 @@ public:
 	// Bar + percent, 0..1. The subsystem already keeps it forward-only.
 	void SetProgress(float Fraction01);
 
+	// Reuse the same horizon on the main menu without progress or an input blocker.
+	void UseSceneryOnly() { bSceneryOnly = true; }
+
 	void SetStageText(const FText& InText);
 
 	// Small sub-line under the bar; empty collapses it.
@@ -60,6 +63,7 @@ protected:
 	virtual TSharedRef<SWidget> RebuildWidget() override;
 
 private:
+	bool bSceneryOnly = false;
 	void BuildTree();
 	UBorder*    MakeSolid(const FLinearColor& Color);
 	UBorder*    MakeRound(const FLinearColor& Color);
