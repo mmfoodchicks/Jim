@@ -71,7 +71,7 @@ private:
 
 	float RefreshAccum = 0.0f;
 
-	UButton* AddOption(UVerticalBox* Column, const FText& Label, UTextBlock** OutLabel = nullptr);
+	UButton* AddOption(UVerticalBox* Column, const FText& Label, TObjectPtr<UTextBlock>* OutLabel = nullptr);
 	void RefreshStatus();
 	void Send(uint8 Cmd);
 

@@ -38,7 +38,7 @@ UQRColonistTalkWidget::UQRColonistTalkWidget(const FObjectInitializer& OI)
 {
 }
 
-UButton* UQRColonistTalkWidget::AddOption(UVerticalBox* Column, const FText& Label, UTextBlock** OutLabel)
+UButton* UQRColonistTalkWidget::AddOption(UVerticalBox* Column, const FText& Label, TObjectPtr<UTextBlock>* OutLabel)
 {
 	UButton* B = WidgetTree->ConstructWidget<UButton>(UButton::StaticClass());
 	B->SetBackgroundColor(FLinearColor(0.16f, 0.17f, 0.15f, 0.92f));

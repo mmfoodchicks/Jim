@@ -2,6 +2,12 @@
 
 Use only `claude/unreal-cpp-blueprint-catchup-nGaRb`. Check the remote tip and local changes before editing. Keep work and notes on this branch.
 
+## 2026-12-13 | Codex | First Windows build report
+
+The UE 5.7 editor build reported three C2664 errors in QRColonistTalkWidget.cpp at lines 109, 110 and 114. The private AddOption helper now takes a pointer to the actual TObjectPtr<UTextBlock> storage for NeedLabel, JoinLabel and RoleLabel. No casts, menu changes or asset updates. MSB3073 was the failed build result. The other entries were warnings.
+
+A temporary C++ harness with UMG stand-ins reproduced the three failures from bdc9d28. With the fix, all nine calls compiled and the three stored labels matched their buttons. Rebuild QuietRiftEnigmaEditor on Windows to confirm. Then check that needs, recruitment and job labels update when talking to a villager.
+
 ## 2026-12-13 | Codex | Ready for editor checks
 
 Starting at `788c176e` after Claude's survival, flora and staged loading commits. Brodey has not built that revision yet. No Unreal installation here.
