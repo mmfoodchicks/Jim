@@ -378,6 +378,7 @@ void AQRGameMode::CheckFirstPlayableFrame()
 			"%.1f s after InitGame, %.1f s after GameMode BeginPlay ended"),
 			*LocalPC->GetPawn()->GetName(), *LocalPC->GetName(),
 			Now - BootStartSeconds, Now - BootBeginPlayEndSeconds));
+		StartDevPlaytestReport();
 		return;
 	}
 

@@ -2,6 +2,14 @@
 
 Use only `claude/unreal-cpp-blueprint-catchup-nGaRb`. Check the remote tip and local changes before editing. Keep work and notes on this branch.
 
+## 2026-12-14 | Codex | Automatic dev playtest report
+
+After 027065a I added a short, read-only [QRCheck] report to auto-bootstrapped L_DevTest outside Shipping. Brodey is away, so there has been no Unreal build or playtest since the forest changes. When he's back, close the editor, back up Saved/SaveGames/QuickSave.sav before New Game, fast-forward the shared branch, regenerate project files for ProceduralMeshComponent if needed, rebuild Development Editor Win64 and use Main Menu → New Game → Survival. No new UE Python commands. Do not overwrite modified maps or DefaultEngine.ini.
+
+* Filter the Output Log for QRCheck. At 2 s expect v3, 8 km, clearing=1, navAtHost=1, major=2, minor=6, grounded=8, gated=6, key(world/mesh+floor/host)=1/1/0 before pickup, companions=1. A ground check only probes near the actor origin. A visible mesh flag cannot detect occlusion. Old saves, stored keys and travel can give other counts.
+* Play for 80 seconds unpaused. The second sample includes displacement of living villagers between 65 and 80 s to help investigate the earlier stall. Idle villagers can be legitimate. Also compare awake wildlife and dog distance. Check [QRNav], [QRDog], [QRWreck], [QRClearing] and [QRBoot] if anything looks off. The report has no recurring timer.
+* Additional local validation used a temporary C++ harness extracting the placement code through the wreck pass from 02a1666 and current source with stand-ins for engine types, RNG and noisy biome grids. All 1,024 v1/v2 comparisons matched positions, gates and RNG state. All 512 v3 trials placed eight wrecks with repeatable positions. This is a regression check on that code, not UE runtime evidence.
+
 ## 2026-12-14 | Codex | Colony dog companion
 
 After 31cd307, picked up the remaining colony dog task. Both village paths and Continue select one living, non-BT German Shepherd for the host. Extra village dogs retain ambient AI. A new dog tries a clear position 3.6 m ahead and to one side. Restore waits for the saved player position. No new assets or seeder. Dog health and death are still not persisted, as with other wildlife.

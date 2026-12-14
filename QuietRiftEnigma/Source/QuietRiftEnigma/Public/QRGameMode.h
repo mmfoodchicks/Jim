@@ -524,6 +524,7 @@ private:
 	// Next-tick check after BeginPlay: logs "[QRBoot] first playable frame"
 	// once a local pawn is possessed (capped re-arm).
 	void CheckFirstPlayableFrame();
+	void StartDevPlaytestReport();
 
 	// Mission roll + autosave timers. BeginPlay starts them on the one-shot
 	// boot; the world build starts them at reveal.
