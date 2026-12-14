@@ -188,6 +188,23 @@ Check Ferric Bloom, Glassbark, the sapling and the basalt boulder in the
 mesh editor after shaders finish. A Default Lit warning means the extra
 clear coat was unavailable. Keep the regular surface maps for inspection.
 
+**Preview after Assets ready.** Restart UE after pulling the package
+redirects. Open `/Game/Maps/L_DevTest`, stop Play and load the script again.
+
+```python
+import runpy
+nature = runpy.run_path(r'D:\QuietRiftEnigma\Jim\QuietRiftEnigma\Tools\EditorScripts\qr_photoreal_nature.py')
+nature["preview_dev"]()
+```
+
+This changes the current editor level without saving it or reimporting
+assets. Check the basalt on Floor_DevTest. Press Play and look around the
+spawn for biome-dependent cover, including saplings or basalt boulders
+where applicable. Check the log for `DressingStreamer first tile fill`
+and any material errors. Stop Play before saving the level or using Undo.
+This keeps the existing floor geometry. The full setup below is a separate
+workflow that rebuilds and saves level dressing.
+
 The dev floor was one Earth forest photo stretched over an 8 km cube,
 and the plants were stylized ScifiJungle meshes. The nature pass
 replaces both with CC0 scans (credits: `ART_CREDITS.md`, "Nature pass").

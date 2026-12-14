@@ -28,6 +28,7 @@ Open the dev map first, then in the UE Python console:
   run()                        # all four steps
   run(dress=False)             # assets only (steps 1-3), leave the level alone
   resume_assets()              # retry steps 2-3 after a successful scan pass
+  preview_dev()                # after assets are ready, preview in L_DevTest without saving
   run(landforms='only')        # scanned landforms instead of the sphere domes
   run(streaming=True)          # also set up the moving dressing bubble
 
@@ -154,6 +155,72 @@ def resume_assets():
     """Retry the mesh and profile steps only. Never edits or saves the level."""
     _import_assets(reuse_ground=True)
     print("[nature] Assets ready. Open level unchanged.")
+    return True
+
+
+def preview_dev():
+    """Preview the imported ground and streamed cover in L_DevTest.
+
+    The village can be kilometres away from the origin scatter zones.
+    Use the game's existing worldgen grid and follow the pawn. Don't
+    create a seed actor (which would change the bootstrap map size).
+    """
+    if unreal.get_editor_subsystem(unreal.LevelEditorSubsystem).is_in_play_in_editor():
+        raise RuntimeError("Stop Play before previewing the dev level.")
+    dress = _load("qr_world_dressing.py")
+    world = dress["_editor_world"]()
+    if not world or world.get_path_name().split(".")[0] != "/Game/Maps/L_DevTest":
+        raise RuntimeError("Open /Game/Maps/L_DevTest before previewing nature.")
+
+    _verify_ground()
+    catalog = _load("qr_ground_materials.py")["catalog"]()
+    for name in ("SM_FLR_FERRIC_BLOOM", "SM_FLR_GLASSBARK",
+                 "SM_FLR_GLASSBARK_SAPLING", "SM_NAT_BOULDER_BASALT"):
+        if not unreal.EditorAssetLibrary.does_asset_exist(catalog.ue_path(name)):
+            raise RuntimeError("Missing {}. Run resume_assets() first.".format(name))
+    material = dress["_maybe_load"](dress["SCANNED_GROUND_MTL"])
+    profiles = dress["_build_biome_profile_map"]()
+    if not material or len(profiles) != len(dress["ALL_BIOMES"]):
+        raise RuntimeError("Missing basalt ground or biome profiles. Check the asset import log.")
+    actors = dress["_level_actors"]()
+    streamers = [a for a in actors if isinstance(a, unreal.QRDressingStreamer)]
+    if len(streamers) > 1:
+        raise RuntimeError("Multiple dressing streamers already exist. Inspect the Outliner first.")
+    if any(a.get_actor_label().startswith("QR_Dress_Tile_") for a in actors):
+        raise RuntimeError("Existing static dressing tiles would duplicate streamed cover. Level unchanged.")
+
+    targets = []
+    floor_count = 0
+    for actor in actors:
+        label = actor.get_actor_label()
+        if label != "Floor_DevTest" and not label.startswith(("QR_Terrain_Hill_", "QR_Terrain_NearHill_")):
+            continue
+        component = actor.get_component_by_class(unreal.StaticMeshComponent)
+        if component and component.get_num_materials() > 0:
+            targets.append(component)
+            floor_count += int(label == "Floor_DevTest")
+    if floor_count != 1:
+        raise RuntimeError("Expected one Floor_DevTest mesh. Level unchanged.")
+
+    # No actor cleanup, asset imports, sky/nav edits or level save. The
+    # existing streamer keeps its designer settings and gets the new map.
+    with unreal.ScopedEditorTransaction("Preview Quiet Rift nature"):
+        streamer = dress["_ensure_singleton_actor"](unreal.QRDressingStreamer, "QR_DressingStreamer")
+        if not streamer:
+            raise RuntimeError("Could not place QR_DressingStreamer.")
+        streamer.modify()
+        if not streamers:
+            # 5 x 5 tiles, covering at least 400 m beyond the player.
+            # Keep the existing 350-per-tile budget and 300 m cull range.
+            streamer.set_editor_property("tile_size_cm", 20000.0)
+        streamer.set_editor_property("biome_profile_map", profiles)
+        for component in targets:
+            component.modify()
+            for slot in range(component.get_num_materials()):
+                component.set_material(slot, material)
+
+    print("[nature] Preview ready. Basalt on {} mesh(es), {} biomes. "
+          "Level unsaved. Press Play to see streamed cover.".format(len(targets), len(profiles)))
     return True
 
 

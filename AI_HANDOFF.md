@@ -2,6 +2,14 @@
 
 Use only `claude/unreal-cpp-blueprint-catchup-nGaRb`. Check the remote tip and local changes before editing. Keep work and notes on this branch.
 
+## 2026-12-13 | Codex | Nature retry succeeded, preview next
+
+Brodey's second editor log includes the original failed run. The **later** resume after `a1b0cba` reused 16 ground instances, imported Ferric Bloom, Glassbark, Glassbark sapling and the basalt boulder (4/4 meshes, 6 material slots), and saved all 14 profiles. No further Python error or new QR master compile failure appears after resume. The open level was unchanged. Do not repeat the import just to see the plants.
+
+The last 12 missing package warnings reference `/Game/Fabs/Rock_Collection_04/`. Every target is tracked under `/Game/Rock_Collection_04/`. Added scoped package redirects in DefaultEngine.ini without moving or resaving borrowed content. Polar, ScifiJungle, German Shepherd, IndustryPropsPack6 and WoodenProps have similar material or skeleton failures and the same historical folder move. Their missing paths are inferred. Check a **fresh editor startup** to see which warnings persist, especially the dog's missing skeleton and the Polar master. These redirects cannot fix Nanite using incompatible materials.
+
+Use `nature["preview_dev"]()` per MANUAL_EDITOR_TASKS. On this run the 6.2 km seeded start missed the 8 km floor, so the game used a point 4.4 km from the origin. Four static preview zones near zero would be invisible there. The preview sets a basalt override on the dev floor and existing hill domes and connects the biome map to one player-following dressing streamer. New streamers use 200 m tiles, ring 2 and the existing 350 placements per tile. Existing settings are kept. No new seed actor, 64 km size override, terrain generation, static scatter cleanup or automatic save. Verify visually and check the new Flora stage timing. Preview tests use stand-ins, not UE.
+
 ## 2026-12-13 | Codex | Gameplay confirmed and nature import retry
 
 Brodey confirmed villager dialogue and the B menu. The L_DevTest PIE log shows eight colonists and a successful reveal. Crafting an item, recruiting and save/restore still need separate checks.
