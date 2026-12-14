@@ -1,5 +1,7 @@
 #include "QRCraftingWidget.h"
 #include "QRFieldUI.h"
+#include "QRItemPresentation.h"
+#include "Misc/ConfigCacheIni.h"
 #include "InputCoreTypes.h"
 #include "Components/Image.h"
 #include "Engine/Texture2D.h"
@@ -42,6 +44,11 @@ UQRRecipeQueueButton::UQRRecipeQueueButton()
 void UQRRecipeQueueButton::HandleClicked()
 {
 	QRUISound::PlayConfirm(this);
+	if (FavoriteOwner.IsValid())
+	{
+		FavoriteOwner->ToggleFavorite(RecipeId);
+		return;
+	}
 	if (TargetComp.IsValid() && !RecipeId.IsNone())
 	{
 		TargetComp->QueueRecipe(RecipeId);
@@ -82,6 +89,29 @@ TSharedRef<SWidget> UQRCraftingWidget::RebuildWidget()
 		Input->SetHeightOverride(42);
 		Input->SetContent(Search);
 		Recipes->AddChildToVerticalBox(Input)->SetPadding(FMargin(0,0,0,10));
+		TArray<FString> Saved;
+		GConfig->GetArray(TEXT("QuietRift.Crafting"),TEXT("Favorites"),Saved,GGameUserSettingsIni);
+		for (const FString& Id : Saved) Favorites.Add(FName(*Id));
+		auto* Filters = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass());
+		Recipes->AddChildToVerticalBox(Filters)->SetPadding(FMargin(0,0,0,10));
+		Categories = WidgetTree->ConstructWidget<UComboBoxString>(UComboBoxString::StaticClass());
+		Categories->OnSelectionChanged.AddDynamic(this,&UQRCraftingWidget::ChooseCategory);
+		Filters->AddChildToHorizontalBox(Categories)->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+		auto Filter = [&](const TCHAR* Title)
+		{
+			auto* Button = WidgetTree->ConstructWidget<UButton>(UButton::StaticClass());
+			QRFieldUI::Style(Button);
+			auto* Text = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
+			QRFieldUI::Type(Text,12,QRFieldUI::Paper);
+			Text->SetText(FText::FromString(Title));
+			Button->SetContent(Text);
+			Filters->AddChildToHorizontalBox(Button)->SetPadding(FMargin(8,0,0,0));
+			return Button;
+		};
+		ReadyButton = Filter(TEXT("Craftable"));
+		FavoritesButton = Filter(TEXT("Favorites"));
+		ReadyButton->OnClicked.AddDynamic(this,&UQRCraftingWidget::ToggleReady);
+		FavoritesButton->OnClicked.AddDynamic(this,&UQRCraftingWidget::ToggleFavorites);
 		RecipeList = WidgetTree->ConstructWidget<UScrollBox>(UScrollBox::StaticClass());
 		Recipes->AddChildToVerticalBox(RecipeList)->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
 
@@ -316,9 +346,46 @@ FReply UQRCraftingWidget::NativeOnPreviewKeyDown(const FGeometry& Geometry, cons
 	return FReply::Handled();
 }
 
+void UQRCraftingWidget::ToggleFavorite(FName RecipeId)
+{
+	if (!Favorites.Remove(RecipeId)) Favorites.Add(RecipeId);
+	TArray<FString> Saved;
+	for (FName Id : Favorites) Saved.Add(Id.ToString());
+	Saved.Sort();
+	GConfig->SetArray(TEXT("QuietRift.Crafting"),TEXT("Favorites"),Saved,GGameUserSettingsIni);
+	GConfig->Flush(false,GGameUserSettingsIni);
+	RebuildRecipeList();
+}
+
+void UQRCraftingWidget::ChooseCategory(FString Value, ESelectInfo::Type Method)
+{
+	if (bUpdatingCategories) return;
+	SelectedCategory = Value==TEXT("All categories") ? FString() : Value;
+	ApplyFilters();
+}
+
+void UQRCraftingWidget::ToggleReady()
+{
+	bOnlyReady = !bOnlyReady;
+	QRFieldUI::Style(ReadyButton,bOnlyReady ? QRFieldUI::Action : QRFieldUI::Well);
+	ApplyFilters();
+}
+
+void UQRCraftingWidget::ToggleFavorites()
+{
+	bOnlyFavorites = !bOnlyFavorites;
+	QRFieldUI::Style(FavoritesButton,bOnlyFavorites ? QRFieldUI::Action : QRFieldUI::Well);
+	ApplyFilters();
+}
+
 void UQRCraftingWidget::HandleSearch(const FText& Value)
 {
 	SearchTerm = Value.ToString().TrimStartAndEnd();
+	ApplyFilters();
+}
+
+void UQRCraftingWidget::ApplyFilters()
+{
 	RebuildRecipeList();
 	if (RecipeList) RecipeList->ScrollToStart();
 }
@@ -366,10 +433,37 @@ void UQRCraftingWidget::RebuildRecipeList()
 	});
 
 	const UEnum* CatEnum = StaticEnum<EQRItemCategory>();
+	auto CategoryTitle = [CatEnum](int32 Cat)
+	{
+		FString Label = CatEnum && Cat!=int32(EQRItemCategory::None)
+			? CatEnum->GetDisplayNameTextByValue(Cat).ToString() : FString(TEXT("Other"));
+		return Label==TEXT("Resource") ? FString(TEXT("Materials")) : Label;
+	};
+	TArray<FString> Options;
+	Ready.Reset();
+	for (const FEntry& E : Entries)
+	{
+		Options.AddUnique(CategoryTitle(E.Cat));
+		FText Why;
+		if (bOnlyReady && E.bKnown && Crafting->CanCraft(E.Id,Why)) Ready.Add(E.Id);
+	}
+	Options.Sort();
+	Options.Insert(TEXT("All categories"),0);
+	if (Categories && Options!=CategoryNames)
+	{
+		TGuardValue<bool> Guard(bUpdatingCategories,true);
+		CategoryNames = Options;
+		if (!Options.Contains(SelectedCategory)) SelectedCategory.Reset();
+		Categories->ClearOptions();
+		for (const auto& Option : Options) Categories->AddOption(Option);
+		Categories->SetSelectedOption(SelectedCategory.IsEmpty() ? Options[0] : SelectedCategory);
+	}
 	int32 LastCat = -1;
 	bool bLastKnown = true;
 	for (const FEntry& E : Entries)
 	{
+		if ((!SelectedCategory.IsEmpty() && CategoryTitle(E.Cat)!=SelectedCategory) ||
+			(bOnlyFavorites && !Favorites.Contains(E.Id)) || (bOnlyReady && !Ready.Contains(E.Id))) continue;
 		if (!SearchTerm.IsEmpty() && !E.Name.Contains(SearchTerm))
 		{
 			const FQRRecipeTableRow* Recipe = Crafting->GetRecipe(E.Id);
@@ -395,13 +489,7 @@ void UQRCraftingWidget::RebuildRecipeList()
 		bLastKnown = E.bKnown;
 		if (E.bKnown && E.Cat != LastCat)
 		{
-			FString CatName = (CatEnum && E.Cat != static_cast<int32>(EQRItemCategory::None))
-				? CatEnum->GetDisplayNameTextByValue(E.Cat).ToString() : FString(TEXT("Other"));
-			if (CatName == TEXT("Resource")) CatName = TEXT("Materials");
-			else if (!CatName.EndsWith(TEXT("s")) && CatName != TEXT("Ammo") && CatName != TEXT("Clothing")
-				&& CatName != TEXT("Medicine") && CatName != TEXT("Food") && CatName != TEXT("Fuel")
-				&& CatName != TEXT("Other")) CatName += TEXT("s");
-			AddSectionHeader(CatName);
+			AddSectionHeader(CategoryTitle(E.Cat));
 			LastCat = E.Cat;
 		}
 		MakeQueueRow(E.Id, E.Name);
@@ -411,9 +499,11 @@ void UQRCraftingWidget::RebuildRecipeList()
 	const FString Hints = BuildLearnHints(Unknown);
 	const int32 KnownCount = Entries.FilterByPredicate([](const FEntry& E) { return E.bKnown; }).Num();
 	LastKnownCount = KnownCount;
-	if (RowRefs.IsEmpty() && !SearchTerm.IsEmpty())
+	if (RowRefs.IsEmpty() && (!SearchTerm.IsEmpty() || !SelectedCategory.IsEmpty() || bOnlyReady || bOnlyFavorites))
 	{
-		AddInfoLine(TEXT("No matches here. Try another name or clear the search."),QRFieldUI::Soft);
+		AddInfoLine(bOnlyFavorites && Favorites.IsEmpty()
+			? TEXT("Turn off Favorites and pin a recipe to keep it here.")
+			: TEXT("No matches here. Try clearing a filter or the search."),QRFieldUI::Soft);
 	}
 	else if (KnownCount == 0 && !bCreative)
 	{
@@ -511,7 +601,7 @@ UButton* UQRCraftingWidget::MakeQueueRow(const FName& RecipeId, const FString& D
 		? UQRItemDefinition::FindById(Recipe->OutputItemId) : nullptr;
 	if (Out)
 	{
-		if (auto* Tex = Out->InventoryIcon.LoadSynchronous())
+		if (auto* Tex = QRItemPresentation::Icon(Out))
 		{
 			auto* Frame = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass());
 			Frame->SetWidthOverride(36);
@@ -535,6 +625,17 @@ UButton* UQRCraftingWidget::MakeQueueRow(const FName& RecipeId, const FString& D
 		NameSlot->SetVerticalAlignment(VAlign_Center);
 		NameSlot->SetPadding(FMargin(4));
 	}
+
+	auto* Pin = WidgetTree->ConstructWidget<UQRRecipeQueueButton>(UQRRecipeQueueButton::StaticClass());
+	Pin->RecipeId = RecipeId;
+	Pin->FavoriteOwner = this;
+	const bool bPinned = Favorites.Contains(RecipeId);
+	auto* PinText = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
+	PinText->SetText(FText::FromString(bPinned ? TEXT("Unpin") : TEXT("Pin")));
+	QRFieldUI::Type(PinText,11,bPinned ? QRFieldUI::Dawn : QRFieldUI::Soft);
+	QRFieldUI::Style(Pin,QRFieldUI::Ink,10,7);
+	Pin->SetContent(PinText);
+	Row->AddChildToHorizontalBox(Pin)->SetVerticalAlignment(VAlign_Center);
 
 	UQRRecipeQueueButton* Btn = WidgetTree->ConstructWidget<UQRRecipeQueueButton>(UQRRecipeQueueButton::StaticClass());
 	Btn->RecipeId   = RecipeId;
@@ -593,7 +694,18 @@ void UQRCraftingWidget::NativeTick(const FGeometry& InGeometry, float DeltaTime)
 	{
 		// Research finished while the window was open: show the new recipes.
 		RelistAccum = 0.0f;
-		if (Crafting && CountKnownRecipes() != LastKnownCount)
+		bool bChanged = Crafting && CountKnownRecipes()!=LastKnownCount;
+		if (Crafting && bOnlyReady && !bChanged)
+		{
+			for (FName Id : Crafting->GetAllRecipeIds())
+			{
+				const auto* Recipe = Crafting->GetRecipe(Id);
+				if (!Recipe || Recipe->bNPCOnly || !Crafting->IsRecipeForThisStation(Id)) continue;
+				FText Why;
+				if (Ready.Contains(Id)!=Crafting->CanCraft(Id,Why)) { bChanged = true; break; }
+			}
+		}
+		if (bChanged)
 		{
 			RebuildRecipeList();
 		}

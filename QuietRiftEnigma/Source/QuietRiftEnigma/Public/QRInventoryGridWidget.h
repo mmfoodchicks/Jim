@@ -6,6 +6,7 @@
 #include "QRTypes.h"
 #include "QRInventoryGridWidget.generated.h"
 
+class UScrollBox;
 class UCanvasPanel;
 class UCanvasPanelSlot;
 class UHorizontalBox;
@@ -24,15 +25,9 @@ class UQRItemInstance;
  * as a single cell. Each placed item is a colored Border button
  * positioned by its (GridX, GridY) × footprint.
  *
- * Interaction model — two-click place:
- *   1. Left-click an item    → "grab" it (highlights, stays in place).
- *   2. R                     → rotate the grabbed item.
- *   3. Left-click empty cell → TryMoveItem(NewKind, X, Y, rotation).
- *   4. Right-click an item   → TryRotateItem in place (single-click rotate).
- *   5. Esc                   → cancel grab or close widget.
- *
- * No drag preview that follows the cursor — instead the cells highlight
- * on hover when something is grabbed. Lighter to author, equally clear.
+ * Click, rotate with R and place, or drag directly to storage or gear.
+ * Preview uses actual post-DPI widget geometry. Right click for actions.
+ * Escape cancels, including a drag already in flight.
  *
  * Mounted by AQRCharacter on the I key (toggle). The widget binds to
  * UQRInventoryComponent::OnInventoryChanged so it rebuilds when the
@@ -56,6 +51,10 @@ public:
 protected:
 	virtual TSharedRef<SWidget> RebuildWidget() override;
 	virtual void NativeDestruct() override;
+	virtual FReply NativeOnPreviewMouseButtonDown(const FGeometry& Geo, const FPointerEvent& Event) override;
+	virtual FReply NativeOnMouseMove(const FGeometry& Geo, const FPointerEvent& Event) override;
+	virtual FReply NativeOnMouseButtonUp(const FGeometry& Geo, const FPointerEvent& Event) override;
+	virtual void NativeOnMouseCaptureLost(const FCaptureLostEvent& Event) override;
 	virtual FReply NativeOnKeyDown(const FGeometry& InGeometry, const FKeyEvent& InKeyEvent) override;
 	// Right-click anywhere on the widget pops the context menu against
 	// HoveredItem. Left-clicks fall through to the per-button handlers.
@@ -98,6 +97,23 @@ private:
 
 	bool FitsSlot(int32 KindIndex) const;
 	void UpdateHint();
+	UFUNCTION() void HandleSort();
+
+	UPROPERTY()
+	TObjectPtr<UScrollBox> StorageScroll;
+	UPROPERTY()
+	TObjectPtr<UVerticalBox> Unplaced;
+	UPROPERTY()
+	TObjectPtr<UQRItemInstance> PressedItem;
+	UPROPERTY()
+	TObjectPtr<UBorder> Preview;
+	FVector2D PressPoint = FVector2D::ZeroVector;
+	FVector2D LastPointer = FVector2D::ZeroVector;
+	int32 DropGear = 0;
+	int32 DropCell = INDEX_NONE;
+	void UpdateDrop(const FVector2D& Pointer);
+	void EndDrag(bool bCancel);
+
 
 	UPROPERTY()
 	TObjectPtr<UTextBlock> StatusText = nullptr;
@@ -180,7 +196,7 @@ private:
 	void AddItem(UCanvasPanel* Panel, EQRContainerKind Kind, UQRItemInstance* Item);
 	void RefreshHeader();
 
-	// Paper-doll construction. RebuildPaperDoll lays the six slots over the
+	// Paper-doll construction. RebuildPaperDoll lays the seven slots over the
 	// silhouette; AddSilhouette draws the body (texture or shape fallback);
 	// AddPaperDollSlot places one equip button at a canvas offset.
 	void RebuildPaperDoll();
@@ -232,8 +248,7 @@ public:
 };
 
 /**
- * Equipment-slot button. Click toggles equip/unequip; double-click on a
- * container slot (Rig / Backpack) toggles whether its grid is visible.
+ * Equipment slot. Click empty-handed to remove, or place a selected item.
  */
 UCLASS()
 class QUIETRIFTENIGMA_API UQRInventoryEquipButton : public UButton
@@ -314,10 +329,11 @@ public:
 	// Pack (Kind, X, Y) into an int32 so the owner widget's UFUNCTION
 	// callback can take a single integer payload across the dynamic-
 	// delegate boundary.
-	int32 PackedKey() const
+	static int32 Pack(EQRContainerKind Grid, int32 Col, int32 Row)
 	{
-		return (static_cast<int32>(Kind) << 24) | ((X & 0xFFF) << 12) | (Y & 0xFFF);
+		return (static_cast<int32>(Grid) << 24) | ((Col & 0xFFF) << 12) | (Row & 0xFFF);
 	}
+	int32 PackedKey() const { return Pack(Kind,X,Y); }
 	static void Unpack(int32 Key, EQRContainerKind& OutKind, int32& OutX, int32& OutY)
 	{
 		OutKind = static_cast<EQRContainerKind>((Key >> 24) & 0xFF);

@@ -67,6 +67,12 @@ namespace QRFieldUI
 		B->SetStyle(S);
 	}
 
+	// Scale the intended size inside the existing fit constraint. Never scale
+	// the editor, mouse coordinates, or the project's global DPI curve.
+	float Scale();
+	void SetScale(float Value);
+	UScaleBox* Scaled(UWidgetTree* Tree, UWidget* Content);
+
 	inline void Dock(UWidgetTree* Tree, UCanvasPanel* Canvas, UWidget* Content,
 		QRFieldGeometry::Region R, EHorizontalAlignment X, EVerticalAlignment Y)
 	{
@@ -77,7 +83,7 @@ namespace QRFieldUI
 		auto* Area = Canvas->AddChildToCanvas(Fit);
 		Area->SetAnchors(FAnchors(R.Left,R.Top,R.Right,R.Bottom));
 		Area->SetOffsets(FMargin(0));
-		auto* Child = CastChecked<UScaleBoxSlot>(Fit->AddChild(Content));
+		auto* Child = CastChecked<UScaleBoxSlot>(Fit->AddChild(Scaled(Tree,Content)));
 		Child->SetHorizontalAlignment(X);
 		Child->SetVerticalAlignment(Y);
 	}
@@ -113,7 +119,7 @@ namespace QRFieldUI
 		USizeBox* Bounds = Tree->ConstructWidget<USizeBox>(USizeBox::StaticClass());
 		Bounds->SetWidthOverride(Width);
 		Bounds->SetHeightOverride(Height);
-		auto* Placement = CastChecked<UScaleBoxSlot>(Fit->AddChild(Bounds));
+		auto* Placement = CastChecked<UScaleBoxSlot>(Fit->AddChild(Scaled(Tree,Bounds)));
 		Placement->SetHorizontalAlignment(Align);
 		Placement->SetVerticalAlignment(VAlign_Center);
 		UBorder* Rim = Tree->ConstructWidget<UBorder>(UBorder::StaticClass());

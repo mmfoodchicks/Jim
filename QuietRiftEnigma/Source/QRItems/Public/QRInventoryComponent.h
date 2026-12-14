@@ -269,6 +269,12 @@ public:
 	bool TryMoveItem(UQRItemInstance* Item, EQRContainerKind NewKind,
 	                 int32 NewX, int32 NewY, bool bNewRotated);
 
+	// Rearrangement is not an acquisition. Neither action fires pickup,
+	// research or quest events. Only mutate on the owning authority.
+	bool SplitStack(UQRItemInstance* Source, int32 Take);
+	bool SortStorage();
+	static float ArmourProtection(const UQRItemDefinition* Def);
+
 	// Force-clears LockedByAction state (call on death, save-load, or action interruption)
 	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Inventory")
 	void ForceUnlockHandsSlot();

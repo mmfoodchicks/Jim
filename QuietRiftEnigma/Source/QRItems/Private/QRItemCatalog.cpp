@@ -91,7 +91,7 @@ namespace QRItemCatalogImpl
 	}
 
 	// ── DT_Items_Master.csv ─────────────────────────────────────────
-	struct FMasterRow { FString Name; FString Category; FString Notes; };
+	struct FMasterRow { FString Name; FString Category; FString Notes; FString Grade; };
 
 	static void SplitCsvLine(const FString& Line, TArray<FString>& Out)
 	{
@@ -148,6 +148,8 @@ namespace QRItemCatalogImpl
 		const int32 IdCol   = Header.IndexOfByKey(TEXT("ItemId"));
 		const int32 NameCol = Header.IndexOfByKey(TEXT("Item"));
 		const int32 CatCol  = Header.IndexOfByKey(TEXT("Category"));
+		const int32 TierCol = Header.IndexOfByKey(TEXT("Tier"));
+		const int32 RarityCol = Header.IndexOfByKey(TEXT("Rarity"));
 		const int32 NoteCol = Header.IndexOfByKey(TEXT("Notes / Primary Use"));
 		if (IdCol == INDEX_NONE) return Rows;
 		for (int32 i = 1; i < Lines.Num(); ++i)
@@ -161,6 +163,14 @@ namespace QRItemCatalogImpl
 			if (Cells.IsValidIndex(CatCol))  R.Category = Cells[CatCol].TrimStartAndEnd();
 			if (Cells.IsValidIndex(NoteCol)) R.Notes    = Cells[NoteCol].TrimStartAndEnd();
 			if (R.Notes == TEXT("—") || R.Notes == TEXT("-")) R.Notes.Reset();
+			if (Cells.IsValidIndex(TierCol) && Cells[TierCol].IsNumeric())
+				R.Grade = TEXT("Tier ")+Cells[TierCol];
+			if (Cells.IsValidIndex(RarityCol) && !Cells[RarityCol].IsEmpty() &&
+				Cells[RarityCol]!=TEXT("—") && Cells[RarityCol]!=TEXT("-"))
+			{
+				if (!R.Grade.IsEmpty()) R.Grade += TEXT("   •   ");
+				R.Grade += Cells[RarityCol];
+			}
 			Rows.Add(FName(*Id), R);
 		}
 		UE_LOG(LogTemp, Log, TEXT("[QRItems] item catalog: %d master rows from %s"), Rows.Num(), *Path);
@@ -390,4 +400,10 @@ bool FQRItemCatalog::IsSynthesized(const UQRItemDefinition* Def)
 {
 	return Def && Def->GetOutermost() == GetTransientPackage()
 		&& Def->GetName().StartsWith(TEXT("QRSynth_"));
+}
+
+FString FQRItemCatalog::Grade(FName ItemId)
+{
+	const auto* Row = QRItemCatalogImpl::MasterRows().Find(ItemId);
+	return Row ? Row->Grade : FString();
 }

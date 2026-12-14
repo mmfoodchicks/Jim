@@ -1,5 +1,7 @@
 #include "QRInventoryGridWidget.h"
 #include "QRFieldUI.h"
+#include "QRItemPresentation.h"
+#include "QRItemCatalog.h"
 #include "QRFieldGeometry.h"
 #include "Components/ScrollBox.h"
 #include "Components/ProgressBar.h"
@@ -155,6 +157,15 @@ TSharedRef<SWidget> UQRInventoryGridWidget::RebuildWidget()
 		};
 		Meter(WeightText,LoadBar);
 		Meter(VolumeText,VolumeBar);
+		auto* SortButton = WidgetTree->ConstructWidget<UButton>(UButton::StaticClass());
+		QRFieldUI::Style(SortButton);
+		auto* SortText = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
+		QRFieldUI::Type(SortText,12,QRFieldUI::Paper);
+		SortText->SetText(FText::FromString(TEXT("Sort storage")));
+		SortButton->SetContent(SortText);
+		SortButton->SetToolTipText(FText::FromString(TEXT("Pack each container by size and category. Items stay in their own bag.")));
+		SortButton->OnClicked.AddDynamic(this,&UQRInventoryGridWidget::HandleSort);
+		Head->AddChildToHorizontalBox(SortButton)->SetPadding(FMargin(18,0,0,0));
 
 		// Main row: paper-doll on the left, the three container grids stacked
 		// on the right (Tarkov GEAR-tab layout).
@@ -196,6 +207,11 @@ TSharedRef<SWidget> UQRInventoryGridWidget::RebuildWidget()
 		{
 			UVerticalBox* GridCol = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
 			auto* Scroll = WidgetTree->ConstructWidget<UScrollBox>(UScrollBox::StaticClass());
+			// An oversized pickup or an old save can have an item in Items
+			// without a legal rectangle. Keep it accessible to drag or equip.
+			Unplaced = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
+			GridCol->AddChildToVerticalBox(Unplaced);
+			StorageScroll = Scroll;
 			Scroll->AddChild(GridCol);
 			MainRow->AddChildToHorizontalBox(Scroll)->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
 
@@ -265,6 +281,7 @@ void UQRInventoryGridWidget::Bind(UQRInventoryComponent* InInventory)
 
 void UQRInventoryGridWidget::NativeDestruct()
 {
+	EndDrag(true);
 	if (Inventory)
 	{
 		Inventory->OnInventoryChanged.RemoveDynamic(this, &UQRInventoryGridWidget::HandleInventoryChanged);
@@ -275,6 +292,9 @@ void UQRInventoryGridWidget::NativeDestruct()
 
 void UQRInventoryGridWidget::HandleInventoryChanged()
 {
+	if (PressedItem && (!Inventory || !Inventory->Items.Contains(PressedItem))) EndDrag(true);
+	if (ContextTarget && (!Inventory || (!Inventory->Items.Contains(ContextTarget) && !IsItemEquipped(ContextTarget))))
+		CloseContextMenu();
 	Rebuild();
 }
 
@@ -292,6 +312,29 @@ void UQRInventoryGridWidget::Rebuild()
 	RebuildKind(BodyGrid,     EQRContainerKind::Body);
 	RebuildKind(ChestGrid,    EQRContainerKind::ChestRig);
 	RebuildKind(BackpackGrid, EQRContainerKind::Backpack);
+
+	if (Unplaced)
+	{
+		Unplaced->ClearChildren();
+		for (UQRItemInstance* Item : Inventory->Items)
+		{
+			if (!Item || !Item->IsValid() || (Item->ContainerKind!=EQRContainerKind::None && Item->GridX>=0 && Item->GridY>=0)) continue;
+			if (!Unplaced->GetChildrenCount())
+				QRFieldUI::Line(WidgetTree,Unplaced,TEXT("NEEDS SPACE"),12,QRFieldUI::Dawn,90,6);
+			auto* Tile = WidgetTree->ConstructWidget<UQRInventoryItemButton>(UQRInventoryItemButton::StaticClass());
+			Tile->Item = Item;
+			Tile->OwnerWidget = this;
+			QRFieldUI::Style(Tile,Item==GrabbedItem ? QRFieldUI::Action : QRFieldUI::Well);
+			auto* Label = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
+			QRFieldUI::Type(Label,12,QRFieldUI::Paper);
+			Label->SetAutoWrapText(true);
+			Label->SetText(FText::FromString(FString::Printf(TEXT("%s    ×%d    •    %d × %d"),
+				*QRGridDisplayName(Item->Definition),Item->Quantity,Item->Definition->GridFootprintW,Item->Definition->GridFootprintH)));
+			Tile->SetToolTipText(FText::FromString(QRItemPresentation::Tooltip(Item)));
+			Tile->SetContent(Label);
+			Unplaced->AddChildToVerticalBox(Tile)->SetPadding(FMargin(0,0,0,4));
+		}
+	}
 
 	// Tarkov behavior: an unequipped container contributes NO section to
 	// the items panel (the GEAR slot on the paper-doll is its only UI).
@@ -313,15 +356,9 @@ void UQRInventoryGridWidget::RebuildPaperDoll()
 
 	AddSilhouette();
 
-	// Slot positions in PaperDoll-local coordinates. Layout mirrors Tarkov's
-	// GEAR tab: head up top, body armour mid-chest, legs lower, rig + pack
-	// on the flanks, both hands at the bottom. Sizes anchor to PaperDollSlot.
+	// Slot columns leave room for the suit even with a full pack.
 	static_assert(PaperDollWidth == QRFieldGeometry::DollWidth && PaperDollSlot == QRFieldGeometry::Slot &&
 		PaperDollHeight == QRFieldGeometry::DollHeight);
-	const float CX  = PaperDollWidth  * 0.5f;
-	const float Sz  = PaperDollSlot;
-	const float Pad = Sz * 0.5f;
-
 	UQRItemInstance* Helm  = Inventory->GetEquippedArmour(EQRArmourSlot::Helm);
 	UQRItemInstance* Chest = Inventory->GetEquippedArmour(EQRArmourSlot::Chest);
 	UQRItemInstance* Legs  = Inventory->GetEquippedArmour(EQRArmourSlot::Legs);
@@ -330,66 +367,33 @@ void UQRInventoryGridWidget::RebuildPaperDoll()
 	UQRItemInstance* Hand  = Inventory->HandSlot.Get();
 	UQRItemInstance* Off   = Inventory->OffhandSlot.Get();
 
-	// Head, body, legs run down the vertical centerline.
-	AddPaperDollSlot(TEXT("Helm"),  1, Helm,  CX - Pad,  10.0f);
-	AddPaperDollSlot(TEXT("Chest"), 2, Chest, CX - Pad,  10.0f + Sz + 12.0f);
-	AddPaperDollSlot(TEXT("Legs"),  3, Legs,  CX - Pad,  10.0f + (Sz + 12.0f) * 2.0f);
-
-	// Rig sits over the right shoulder, backpack over the left -- matches
-	// the Tarkov GEAR tab's rig-right / pack-left arrangement.
-	AddPaperDollSlot(TEXT("Rig"),      4, Rig,  QRFieldGeometry::RigX,  10.0f + Sz + 12.0f);
-	AddPaperDollSlot(TEXT("Backpack"), 5, Pack, QRFieldGeometry::PackX,  10.0f + Sz + 12.0f);
-
-	// Primary + offhand at the bottom, centered.
-	const float HandY = PaperDollHeight - Sz - 12.0f;
-	AddPaperDollSlot(TEXT("Hand"),    6, Hand, CX - Sz - 6.0f, HandY);
-	AddPaperDollSlot(TEXT("Offhand"), 7, Off,  CX + 6.0f,      HandY);
+	// Leave the center clear for a live front elevation of the suit.
+	const float Left = QRFieldGeometry::PackX, Right = QRFieldGeometry::RigX;
+	AddPaperDollSlot(TEXT("Helm"),1,Helm,Left,28);
+	AddPaperDollSlot(TEXT("Chest"),2,Chest,Left,126);
+	AddPaperDollSlot(TEXT("Legs"),3,Legs,Left,224);
+	AddPaperDollSlot(TEXT("Hand"),6,Hand,Left,345);
+	AddPaperDollSlot(TEXT("Rig"),4,Rig,Right,75);
+	AddPaperDollSlot(TEXT("Backpack"),5,Pack,Right,190);
+	AddPaperDollSlot(TEXT("Offhand"),7,Off,Right,345);
 }
 
 void UQRInventoryGridWidget::AddSilhouette()
 {
-	if (!PaperDoll) return;
-
-	if (BodySilhouette)
-	{
-		UImage* Img = WidgetTree->ConstructWidget<UImage>(UImage::StaticClass());
-		Img->SetBrushFromTexture(BodySilhouette, /*bMatchSize*/ false);
-		Img->SetColorAndOpacity(FLinearColor(0.85f, 0.85f, 0.90f, 0.35f));
-		UCanvasPanelSlot* S = PaperDoll->AddChildToCanvas(Img);
-		if (S)
-		{
-			S->SetAnchors(FAnchors(0, 0, 1, 1));
-			S->SetOffsets(FMargin(0));
-			S->SetZOrder(0);
-		}
-		return;
-	}
-
-	// Fallback: schematic humanoid drawn from three rounded Borders so the
-	// paper-doll still reads as a body when no silhouette texture is set.
-	auto AddShape = [&](float X, float Y, float W, float H, FLinearColor Tint)
-	{
-		UBorder* B = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass());
-		B->SetBrushColor(Tint);
-		UCanvasPanelSlot* S = PaperDoll->AddChildToCanvas(B);
-		if (S)
-		{
-			S->SetPosition(FVector2D(X, Y));
-			S->SetSize(FVector2D(W, H));
-			S->SetZOrder(0);
-		}
-	};
-
-	const float CX = PaperDollWidth * 0.5f;
-	const FLinearColor Skin(0.30f, 0.32f, 0.36f, 0.55f);
-
-	// Head.
-	AddShape(CX - 26, 14, 52, 56, Skin);
-	// Torso.
-	AddShape(CX - 60, 80, 120, 150, Skin);
-	// Legs.
-	AddShape(CX - 50, 235, 44, 200, Skin);
-	AddShape(CX +  6, 235, 44, 200, Skin);
+	unsigned Mask=0;
+	if (Inventory->EquippedHelm) Mask|=2;
+	if (Inventory->EquippedChestArmour) Mask|=4;
+	if (Inventory->EquippedLegsArmour) Mask|=8;
+	if (Inventory->EquippedChestRig) Mask|=16;
+	if (Inventory->EquippedBackpack) Mask|=32;
+	if (Inventory->HandSlot) Mask|=64;
+	if (Inventory->OffhandSlot) Mask|=128;
+	auto* Img = WidgetTree->ConstructWidget<UImage>(UImage::StaticClass());
+	Img->SetBrushFromTexture(BodySilhouette ? BodySilhouette.Get() : QRItemPresentation::Suit(Mask),false);
+	Img->SetVisibility(ESlateVisibility::HitTestInvisible);
+	auto* Area = PaperDoll->AddChildToCanvas(Img);
+	Area->SetPosition(FVector2D((PaperDollWidth-184)/2,24));
+	Area->SetSize(FVector2D(184,404));
 }
 
 void UQRInventoryGridWidget::AddPaperDollSlot(const TCHAR* Label, int32 KindIndex,
@@ -411,7 +415,7 @@ void UQRInventoryGridWidget::AddPaperDollSlot(const TCHAR* Label, int32 KindInde
 	const FString Full = Item && Item->Definition ? QRGridDisplayName(Item->Definition) : FString();
 	if (Item && Item->Definition)
 	{
-		if (auto* Texture = Item->Definition->InventoryIcon.LoadSynchronous())
+		if (auto* Texture = QRItemPresentation::Icon(Item->Definition))
 		{
 			auto* Frame = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass());
 			Frame->SetWidthOverride(28);
@@ -426,7 +430,7 @@ void UQRInventoryGridWidget::AddPaperDollSlot(const TCHAR* Label, int32 KindInde
 	if (Short.Len() > 8) Short = Short.Left(7) + TEXT("…");
 	auto* Value = QRFieldUI::Line(WidgetTree,Box,Short,10,Item ? QRFieldUI::Paper : QRFieldUI::Soft);
 	Value->SetJustification(ETextJustify::Center);
-	Btn->SetToolTipText(FText::FromString(Full.IsEmpty() ? FString(Label) : Full));
+	Btn->SetToolTipText(FText::FromString(Full.IsEmpty() ? FString(Label) : QRItemPresentation::Tooltip(Item)));
 	Btn->SetClipping(EWidgetClipping::ClipToBounds);
 	Btn->SetContent(Box);
 
@@ -434,26 +438,25 @@ void UQRInventoryGridWidget::AddPaperDollSlot(const TCHAR* Label, int32 KindInde
 	if (S)
 	{
 		S->SetPosition(FVector2D(X, Y));
-		// Rig + backpack icons are a bit wider, to read as containers.
-		const bool bWide = (KindIndex == 4 || KindIndex == 5);
-		S->SetSize(FVector2D(bWide ? QRFieldGeometry::Wide : PaperDollSlot, PaperDollSlot));
+		S->SetSize(FVector2D(QRFieldGeometry::Wide,PaperDollSlot));
 		S->SetZOrder(5);
 	}
 }
 
 bool UQRInventoryGridWidget::FitsSlot(int32 KindIndex) const
 {
-	if (!GrabbedItem || !GrabbedItem->Definition) return false;
+	if (!Inventory || !GrabbedItem || !GrabbedItem->Definition || !Inventory->Items.Contains(GrabbedItem)) return false;
 	const UQRItemDefinition* Def = GrabbedItem->Definition;
 	const FString Id = Def->ItemId.ToString().ToUpper();
 	switch (static_cast<EEquipKind>(KindIndex))
 	{
-	case EEquipKind::Helm: return Id.StartsWith(TEXT("ARM_")) && Id.Contains(TEXT("HELM"));
-	case EEquipKind::Chest: return Id.StartsWith(TEXT("ARM_")) && Id.Contains(TEXT("CHEST"));
-	case EEquipKind::Legs: return Id.StartsWith(TEXT("ARM_")) && Id.Contains(TEXT("LEGS"));
-	case EEquipKind::Rig: return Def->ContainerSlot == EQRContainerSlotType::ChestRig;
-	case EEquipKind::Backpack: return Def->ContainerSlot == EQRContainerSlotType::Backpack;
-	case EEquipKind::Hand: return true;
+	case EEquipKind::Helm: return Def->Category==EQRItemCategory::Clothing && Id.StartsWith(TEXT("ARM_")) && Id.Contains(TEXT("HELM"));
+	case EEquipKind::Chest: return Def->Category==EQRItemCategory::Clothing && Id.StartsWith(TEXT("ARM_")) && Id.Contains(TEXT("CHEST"));
+	case EEquipKind::Legs: return Def->Category==EQRItemCategory::Clothing && Id.StartsWith(TEXT("ARM_")) && Id.Contains(TEXT("LEGS"));
+	case EEquipKind::Rig: return !Inventory->EquippedChestRig && Def->ContainerSlot == EQRContainerSlotType::ChestRig;
+	case EEquipKind::Backpack: return !Inventory->EquippedBackpack && Def->ContainerSlot == EQRContainerSlotType::Backpack;
+	case EEquipKind::Hand: return Inventory->HandsSlotState!=EQRHandsSlotState::LockedByAction &&
+		(!Def->bIsBulkItem || Inventory->HandsSlotState!=EQRHandsSlotState::Occupied);
 	case EEquipKind::Offhand: return !Def->bIsTwoHanded && Inventory &&
 		(!Inventory->HandSlot || !Inventory->HandSlot->Definition || !Inventory->HandSlot->Definition->bIsTwoHanded);
 	default: return false;
@@ -548,7 +551,7 @@ void UQRInventoryGridWidget::RebuildKind(UCanvasPanel* Panel, EQRContainerKind K
 	for (UQRItemInstance* Item : Inventory->Items)
 	{
 		if (!Item || !Item->IsValid()) continue;
-		if (Item->ContainerKind != Kind) continue;
+		if (Item->ContainerKind != Kind || Item->GridX<0 || Item->GridY<0) continue;
 		AddItem(Panel, Kind, Item);
 	}
 }
@@ -607,12 +610,12 @@ void UQRInventoryGridWidget::AddItem(UCanvasPanel* Panel, EQRContainerKind Kind,
 	{
 		auto* Tile = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
 		const FString Full = QRGridDisplayName(Item->Definition);
-		ItemBtn->SetToolTipText(FText::FromString(Full));
+		ItemBtn->SetToolTipText(FText::FromString(QRItemPresentation::Tooltip(Item)));
 		const int32 Limit = FMath::Max(3,int32((W*CellSize-10)/8));
-		if (UTexture2D* Tex = Item->Definition->InventoryIcon.LoadSynchronous())
+		if (UTexture2D* Tex = QRItemPresentation::Icon(Item->Definition))
 		{
 			auto* Frame = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass());
-			const float Side = FMath::Max(8.f,FMath::Min(54.f,CellSize * H - (Item->Quantity>1 ? 27.f : 10.f)));
+			const float Side = FMath::Max(8.f,FMath::Min(54.f,CellSize * H - (Item->Quantity>1 ? 27.f : 10.f) - (Item->Definition->InventoryIcon.IsNull()?16.f:0.f)));
 			Frame->SetWidthOverride(Side);
 			Frame->SetHeightOverride(Side);
 			auto* Icon = WidgetTree->ConstructWidget<UImage>(UImage::StaticClass());
@@ -620,7 +623,7 @@ void UQRInventoryGridWidget::AddItem(UCanvasPanel* Panel, EQRContainerKind Kind,
 			Frame->SetContent(Icon);
 			Tile->AddChildToVerticalBox(Frame)->SetHorizontalAlignment(HAlign_Center);
 		}
-		else
+		if (Item->Definition->InventoryIcon.IsNull() || !Tile->GetChildrenCount())
 		{
 			const FString Short = Full.Len()>Limit ? Full.Left(Limit-1)+TEXT("…") : Full;
 			QRFieldUI::Line(WidgetTree,Tile,Short,10,QRFieldUI::Paper)->SetJustification(ETextJustify::Center);
@@ -663,7 +666,7 @@ void UQRInventoryGridWidget::UpdateHint()
 {
 	if (!StatusText) return;
 	UQRItemInstance* Focus = GrabbedItem ? GrabbedItem.Get() : HoveredItem.Get();
-	FString Hint = TEXT("Click to pick up     •     Right-click for actions     •     Esc to close");
+	FString Hint = TEXT("Drag or click to move     •     R to rotate     •     Right-click for actions     •     Esc to close");
 	if (Focus && Focus->Definition)
 	{
 		Hint = FString::Printf(TEXT("%s    ×%d    •    %.2f kg    •    %s"),
@@ -677,7 +680,7 @@ void UQRInventoryGridWidget::UpdateHint()
 
 void UQRInventoryGridWidget::HandleItemClicked(UQRItemInstance* Item)
 {
-	if (!Item) return;
+	if (!Item || !Inventory || !Inventory->Items.Contains(Item)) return;
 	QRUISound::PlayClick(this);
 
 	if (GrabbedItem == Item)
@@ -696,7 +699,7 @@ void UQRInventoryGridWidget::HandleItemClicked(UQRItemInstance* Item)
 
 void UQRInventoryGridWidget::HandleCellClicked(int32 PackedKey)
 {
-	if (!Inventory || !GrabbedItem)
+	if (!Inventory || !GrabbedItem || !Inventory->Items.Contains(GrabbedItem))
 	{
 		// Click on cell with nothing grabbed = no-op.
 		return;
@@ -725,15 +728,22 @@ void UQRInventoryGridWidget::HandleCellClicked(int32 PackedKey)
 FReply UQRInventoryGridWidget::NativeOnKeyDown(const FGeometry& InGeometry, const FKeyEvent& InKeyEvent)
 {
 	const FKey Key = InKeyEvent.GetKey();
-	if (Key == EKeys::R && GrabbedItem)
+	if (Key == EKeys::R && GrabbedItem && !ContextMenu && !InspectPopup && !InKeyEvent.IsRepeat())
 	{
 		bGrabbedRotation = !bGrabbedRotation;
 		QRUISound::PlayClick(this);
 		Rebuild(); // refresh legal destinations without committing the rotation
+		if (Preview) UpdateDrop(LastPointer);
 		return FReply::Handled();
 	}
 	if (Key == EKeys::Escape)
 	{
+		if (PressedItem)
+		{
+			EndDrag(true);
+			Rebuild();
+			return FReply::Handled().ReleaseMouseCapture();
+		}
 		if (InspectPopup) { HideInspectPopup(); return FReply::Handled(); }
 		if (ContextMenu) { CloseContextMenu(); return FReply::Handled(); }
 		if (GrabbedItem)
@@ -800,7 +810,7 @@ bool UQRInventoryGridWidget::IsItemEquipped(UQRItemInstance* Item) const
 FReply UQRInventoryGridWidget::NativeOnMouseButtonDown(const FGeometry& InGeometry,
 	const FPointerEvent& InMouseEvent)
 {
-	if (InspectPopup) return FReply::Handled();
+	if (InspectPopup || PressedItem) return FReply::Handled();
 	if (InMouseEvent.GetEffectingButton() == EKeys::RightMouseButton)
 	{
 		// Local position within this widget -- robust against the widget not
@@ -935,6 +945,12 @@ void UQRInventoryGridWidget::OpenContextMenu(UQRItemInstance* Item, FVector2D Sc
 	if (CanEquipItem(Item) && !IsItemEquipped(Item)) AddRow(TEXT("Equip"),  1);
 	if (IsItemEquipped(Item))                         AddRow(TEXT("Remove"), 2);
 	AddRow(TEXT("Inspect"), 3);
+	if (Inventory && Inventory->Items.Contains(Item) && Item->Quantity>1 && Item->LiquidML==0 && Item->LoadedRounds<0)
+	{
+		AddRow(TEXT("Split one"),10);
+		if (Item->Quantity>3)
+			AddRow(FString::Printf(TEXT("Split half  (%d)"),Item->Quantity/2),11);
+	}
 	AddRow(TEXT("Drop"),    9);
 	AddRow(TEXT("Destroy"), 4);
 	AddRow(TEXT("Cancel"),  5);
@@ -982,7 +998,11 @@ void UQRInventoryGridWidget::HandleContextAction(int32 ActionId)
 	if (ActionId == 7) { HideInspectPopup();  return; }
 
 	UQRItemInstance* Item = ContextTarget;
-	if (!Inventory || !Item || !Item->Definition) { CloseContextMenu(); return; }
+	if (!Inventory || !Item || !Item->Definition || (!Inventory->Items.Contains(Item) && !IsItemEquipped(Item)))
+	{
+		CloseContextMenu();
+		return;
+	}
 
 	switch (ActionId)
 	{
@@ -1007,6 +1027,19 @@ void UQRInventoryGridWidget::HandleContextAction(int32 ActionId)
 		else if (Inventory->HandSlot            == Item) Inventory->ClearHandSlot();
 		else if (Inventory->OffhandSlot         == Item) Inventory->ClearOffhand();
 		break;
+	}
+	case 10:
+	case 11:
+	{
+		const int32 Take = ActionId==10 ? 1 : Item->Quantity/2;
+		CloseContextMenu();
+		if (!Inventory->SplitStack(Item,Take))
+		{
+			QRUISound::PlayDeny(this);
+			if (StatusText) StatusText->SetText(FText::FromString(TEXT("Could not split. Check free slots and grid space.")));
+		}
+		else QRUISound::PlayConfirm(this);
+		return;
 	}
 	case 3: // Inspect
 		ShowInspectPopup(Item);
@@ -1071,7 +1104,7 @@ void UQRInventoryGridWidget::HandleContextAction(int32 ActionId)
 void UQRInventoryGridWidget::ShowInspectPopup(UQRItemInstance* Item)
 {
 	HideInspectPopup();
-	if (!Item || !Item->Definition) return;
+	if (!Inventory || !Item || !Item->Definition) return;
 
 	UCanvasPanel* Root = Cast<UCanvasPanel>(WidgetTree->RootWidget);
 	if (!Root) return;
@@ -1105,7 +1138,48 @@ void UQRInventoryGridWidget::ShowInspectPopup(UQRItemInstance* Item)
 		if (S) S->SetPadding(FMargin(14, 4));
 	};
 
-	Field(TEXT("Name"),     QRGridDisplayName(Def));
+	QRFieldUI::Line(WidgetTree,Col,QRGridDisplayName(Def),18,QRFieldUI::Paper,0,6)->SetAutoWrapText(true);
+	const FString Grade = FQRItemCatalog::Grade(Def->ItemId);
+	if (!Grade.IsEmpty()) QRFieldUI::Line(WidgetTree,Col,Grade,12,QRFieldUI::Dawn,0,8);
+
+	// Show real worn-slot differences, with cost metrics scored in reverse.
+	const UQRItemInstance* Worn = nullptr;
+	const FString Code = Def->ItemId.ToString().ToUpper();
+	if (Def->ContainerSlot!=EQRContainerSlotType::None) Worn = Inventory->GetEquippedContainer(Def->ContainerSlot);
+	else if (Code.StartsWith(TEXT("ARM_")))
+	{
+		if (Code.Contains(TEXT("HELM"))) Worn = Inventory->EquippedHelm.Get();
+		else if (Code.Contains(TEXT("CHEST"))) Worn = Inventory->EquippedChestArmour.Get();
+		else if (Code.Contains(TEXT("LEGS"))) Worn = Inventory->EquippedLegsArmour.Get();
+	}
+	else if (Inventory->HandSlot && Inventory->HandSlot->Definition &&
+		Inventory->HandSlot->Definition->Category==Def->Category) Worn = Inventory->HandSlot.Get();
+	const float Coverage = UQRInventoryComponent::ArmourProtection(Def);
+	if (Coverage>0) Field(TEXT("Protection"),FString::Printf(TEXT("%.1f%%"),Coverage*100));
+	if (Def->ContainerSlot!=EQRContainerSlotType::None)
+		Field(TEXT("Storage"),FString::Printf(TEXT("%d × %d    +%.1f kg    +%.1f L"),
+			Def->ContainerGridW,Def->ContainerGridH,Def->ContainerCarryBonusKg,Def->ContainerVolumeBonusLiters));
+	if (Worn && Worn!=Item && Worn->Definition)
+	{
+		const UQRItemDefinition* Old = Worn->Definition;
+		auto* Compare = QRFieldUI::Line(WidgetTree,Col,TEXT("Compared with ")+QRGridDisplayName(Old),13,QRFieldUI::Ice,0,5);
+		Compare->SetAutoWrapText(true);
+		auto Delta = [&](const TCHAR* Label, float Change, const TCHAR* Unit, bool bCost=false)
+		{
+			if (FMath::Abs(Change)<.005f) return;
+			const bool bGain = (Change>0)!=bCost;
+			QRFieldUI::Line(WidgetTree,Col,FString::Printf(TEXT("%s    %+.2f %s"),Label,Change,Unit),12,
+				bGain ? FLinearColor(.37f,.93f,.64f) : FLinearColor(1.f,.51f,.36f),0,4);
+		};
+		Delta(TEXT("Weight"),Def->MassKg-Old->MassKg,TEXT("kg"),true);
+		Delta(TEXT("Volume"),Def->VolumeLiters-Old->VolumeLiters,TEXT("L"),true);
+		Delta(TEXT("Protection"),100*(Coverage-UQRInventoryComponent::ArmourProtection(Old)),TEXT("percentage points"));
+		Delta(TEXT("Carry limit"),Def->ContainerCarryBonusKg-Old->ContainerCarryBonusKg,TEXT("kg"));
+		Delta(TEXT("Pack volume"),Def->ContainerVolumeBonusLiters-Old->ContainerVolumeBonusLiters,TEXT("L"));
+		Delta(TEXT("Grid"),float(Def->ContainerGridW*Def->ContainerGridH-Old->ContainerGridW*Old->ContainerGridH),TEXT("cells"));
+		if (Def->MaxDurability>0 && Old->MaxDurability>0)
+			Delta(TEXT("Durability"),Item->Durability-Worn->Durability,TEXT("points"));
+	}
 	Field(TEXT("Category"), StaticEnum<EQRItemCategory>()->GetDisplayNameTextByValue(
 		static_cast<int64>(Def->Category)).ToString());
 	Field(TEXT("Mass"),     FString::Printf(TEXT("%.2f kg"), Def->MassKg));
@@ -1134,5 +1208,158 @@ void UQRInventoryGridWidget::HideInspectPopup()
 	{
 		InspectPopup->RemoveFromParent();
 		InspectPopup = nullptr;
+	}
+}
+
+void UQRInventoryGridWidget::HandleSort()
+{
+	if (!Inventory || PressedItem) return;
+	GrabbedItem = nullptr;
+	bGrabbedRotation = false;
+	const bool bSorted = Inventory->SortStorage();
+	if (!bSorted) Rebuild();
+	if (StatusText) StatusText->SetText(FText::FromString(bSorted
+		? TEXT("Sorted each container by size and category.")
+		: TEXT("Could not fit the new layout. Original positions kept.")));
+}
+
+// Capture the press before the child button eats it. A short click still
+// invokes the original keyboard/two-click path when the pointer is released.
+FReply UQRInventoryGridWidget::NativeOnPreviewMouseButtonDown(const FGeometry& Geo, const FPointerEvent& Event)
+{
+	if (Event.GetEffectingButton()==EKeys::LeftMouseButton && HoveredItem && !ContextMenu && !InspectPopup &&
+		Inventory && Inventory->Items.Contains(HoveredItem) && !PressedItem)
+	{
+		PressedItem = HoveredItem;
+		PressPoint = Event.GetScreenSpacePosition();
+		return FReply::Handled().CaptureMouse(TakeWidget()).SetUserFocus(TakeWidget());
+	}
+	return Super::NativeOnPreviewMouseButtonDown(Geo,Event);
+}
+
+FReply UQRInventoryGridWidget::NativeOnMouseMove(const FGeometry& Geo, const FPointerEvent& Event)
+{
+	if (!PressedItem) return Super::NativeOnMouseMove(Geo,Event);
+	const FVector2D Pointer = Event.GetScreenSpacePosition();
+	if (!Preview && (Pointer-PressPoint).SizeSquared()>=36.)
+	{
+		auto* Canvas = Cast<UCanvasPanel>(WidgetTree->RootWidget);
+		if (!Canvas || !Inventory || !Inventory->Items.Contains(PressedItem))
+		{
+			EndDrag(true);
+			return FReply::Handled().ReleaseMouseCapture();
+		}
+		if (GrabbedItem!=PressedItem) bGrabbedRotation = PressedItem->bRotated;
+		GrabbedItem = PressedItem;
+		Preview = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass());
+		Preview->SetVisibility(ESlateVisibility::HitTestInvisible);
+		Canvas->AddChildToCanvas(Preview)->SetZOrder(80);
+		Rebuild();
+	}
+	if (Preview) UpdateDrop(Pointer);
+	return FReply::Handled();
+}
+
+void UQRInventoryGridWidget::UpdateDrop(const FVector2D& Pointer)
+{
+	LastPointer = Pointer;
+	DropGear = 0;
+	DropCell = INDEX_NONE;
+	if (!Preview || !Inventory || !GrabbedItem || !StorageScroll || !PaperDoll) return;
+	const FGeometry& RootGeo = GetCachedGeometry();
+	auto Show = [&](FVector2D Start, FVector2D End, bool bOK)
+	{
+		auto* Area = CastChecked<UCanvasPanelSlot>(Preview->Slot);
+		Area->SetPosition(Start);
+		Area->SetSize(End-Start);
+		Preview->SetBrushColor(bOK ? FLinearColor(.07f,.85f,.65f,.56f) : FLinearColor(.94f,.16f,.09f,.58f));
+	};
+	for (int32 I=0; I<PaperDoll->GetChildrenCount(); ++I)
+	{
+		auto* Gear = Cast<UQRInventoryEquipButton>(PaperDoll->GetChildAt(I));
+		if (!Gear) continue;
+		const FGeometry& G = Gear->GetCachedGeometry();
+		if (!G.IsUnderLocation(Pointer)) continue;
+		if (FitsSlot(Gear->KindIndex)) DropGear = Gear->KindIndex;
+		Show(RootGeo.AbsoluteToLocal(G.LocalToAbsolute(FVector2D::ZeroVector)),
+			RootGeo.AbsoluteToLocal(G.LocalToAbsolute(G.GetLocalSize())),DropGear!=0);
+		return;
+	}
+	const FGeometry& Clip = StorageScroll->GetCachedGeometry();
+	if (Clip.IsUnderLocation(Pointer))
+	{
+		for (auto Kind : {EQRContainerKind::Body,EQRContainerKind::ChestRig,EQRContainerKind::Backpack})
+		{
+			auto* Grid = Kind==EQRContainerKind::Body ? BodyGrid.Get() :
+				Kind==EQRContainerKind::ChestRig ? ChestGrid.Get() : BackpackGrid.Get();
+			int32 W,H;
+			if (!Grid || !Inventory->GetGridSize(Kind,W,H) || CellSize<=0) continue;
+			const FGeometry& G = Grid->GetCachedGeometry();
+			if (!G.IsUnderLocation(Pointer)) continue;
+			const FVector2D Local = G.AbsoluteToLocal(Pointer);
+			const int32 X = QRFieldGeometry::DropIndex(Local.X,CellSize,W);
+			const int32 Y = QRFieldGeometry::DropIndex(Local.Y,CellSize,H);
+			if (X<0 || Y<0) continue;
+			int32 SX,SY;
+			Inventory->GetItemFootprint(GrabbedItem,SX,SY);
+			if (GrabbedItem->bRotated!=bGrabbedRotation) Swap(SX,SY);
+			if (Inventory->IsRectFree(Kind,X,Y,SX,SY,GrabbedItem))
+				DropCell = UQRInventoryCellButton::Pack(Kind,X,Y);
+			const FVector2D Start = G.LocalToAbsolute(FVector2D(X*CellSize,Y*CellSize));
+			const FVector2D End = G.LocalToAbsolute(FVector2D((X+SX)*CellSize,(Y+SY)*CellSize));
+			const FVector2D Max = Clip.LocalToAbsolute(Clip.GetLocalSize());
+			const FVector2D Min = Clip.LocalToAbsolute(FVector2D::ZeroVector);
+			Show(RootGeo.AbsoluteToLocal(FVector2D(FMath::Max(Start.X,Min.X),FMath::Max(Start.Y,Min.Y))),
+				RootGeo.AbsoluteToLocal(FVector2D(FMath::Min(End.X,Max.X),FMath::Min(End.Y,Max.Y))),DropCell!=INDEX_NONE);
+			return;
+		}
+	}
+	const FVector2D At = RootGeo.AbsoluteToLocal(Pointer);
+	Show(At-FVector2D(9,9),At+FVector2D(9,9),false);
+}
+
+void UQRInventoryGridWidget::EndDrag(bool bCancel)
+{
+	PressedItem = nullptr;
+	if (!Preview) return;
+	Preview->RemoveFromParent();
+	Preview = nullptr;
+	if (bCancel)
+	{
+		GrabbedItem = nullptr;
+		bGrabbedRotation = false;
+	}
+}
+
+FReply UQRInventoryGridWidget::NativeOnMouseButtonUp(const FGeometry& Geo, const FPointerEvent& Event)
+{
+	if (!PressedItem && HasMouseCapture() && Event.GetEffectingButton()==EKeys::LeftMouseButton)
+		return FReply::Handled().ReleaseMouseCapture();
+	if (!PressedItem || Event.GetEffectingButton()!=EKeys::LeftMouseButton)
+		return Super::NativeOnMouseButtonUp(Geo,Event);
+	auto* Item = PressedItem.Get();
+	const bool bDrag = Preview!=nullptr;
+	if (bDrag) UpdateDrop(Event.GetScreenSpacePosition());
+	EndDrag(false);
+	if (!bDrag) HandleItemClicked(Item);
+	else if (DropGear) HandleEquipSlotClicked(DropGear);
+	else if (DropCell!=INDEX_NONE) HandleCellClicked(DropCell);
+	else
+	{
+		GrabbedItem = nullptr;
+		bGrabbedRotation = false;
+		Rebuild();
+		QRUISound::PlayDeny(this);
+	}
+	return FReply::Handled().ReleaseMouseCapture();
+}
+
+void UQRInventoryGridWidget::NativeOnMouseCaptureLost(const FCaptureLostEvent& Event)
+{
+	Super::NativeOnMouseCaptureLost(Event);
+	if (PressedItem)
+	{
+		EndDrag(true);
+		Rebuild();
 	}
 }

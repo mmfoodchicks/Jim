@@ -181,24 +181,24 @@ void FQRSaveSnapshot::ApplyInventory(UQRInventoryComponent* Inv, const FQRInvent
 		}
 	}
 
-	// Restore saved grid placement. ForceAdd auto-placed everything at the
-	// first free cell, which may squat on another item's saved cell — two
-	// passes let the second attempt succeed once the squatter moved home.
-	for (int32 Pass = 0; Pass < 2; ++Pass)
+	// Free all temporary auto-placements before replaying saved rectangles.
+	// Even a full cyclic permutation now restores. Old, invalid or overlapping
+	// entries get first-fit placement only after valid positions are reserved.
+	for (const auto& Pair : Placed)
 	{
-		for (const auto& Pair : Placed)
-		{
-			const FQRItemSaveData& Saved = *Pair.Value;
-			UQRItemInstance* Inst = Pair.Key;
-			if (!Inst || Saved.ContainerKind == EQRContainerKind::None || Saved.GridX < 0)
-				continue;   // v1 save or never placed — keep the auto spot
-			if (Inst->ContainerKind == Saved.ContainerKind &&
-				Inst->GridX == Saved.GridX && Inst->GridY == Saved.GridY &&
-				Inst->bRotated == Saved.bRotated)
-				continue;   // already home
-			Inv->TryMoveItem(Inst, Saved.ContainerKind, Saved.GridX, Saved.GridY, Saved.bRotated);
-		}
+		Pair.Key->ContainerKind = EQRContainerKind::None;
+		Pair.Key->GridX = Pair.Key->GridY = -1;
 	}
+	for (const auto& Pair : Placed)
+	{
+		const auto& Saved = *Pair.Value;
+		int32 W,H;
+		if (!Inv->GetGridSize(Saved.ContainerKind,W,H) || Saved.GridX<0 || Saved.GridY<0 ||
+			Saved.GridX>=W || Saved.GridY>=H) continue;
+		Inv->TryMoveItem(Pair.Key,Saved.ContainerKind,Saved.GridX,Saved.GridY,Saved.bRotated);
+	}
+	for (const auto& Pair : Placed)
+		if (Pair.Key->ContainerKind==EQRContainerKind::None) Inv->TryAutoPlaceItem(Pair.Key);
 
 	// Legacy v1 saves: no EquippedSlot data, hand slot mirrored separately.
 	if (!Inv->HandSlot && Data.bHasHandSlot && !Data.HandSlot.ItemId.IsNone())

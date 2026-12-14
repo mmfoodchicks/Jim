@@ -2,6 +2,8 @@
 #include "QRItemInstance.h"
 #include "QRItemDefinition.h"
 #include "QRMath.h"
+#include "QRGridPlan.h"
+#include "GameFramework/Actor.h"
 #include "Net/UnrealNetwork.h"
 #include "Engine/ActorChannel.h"
 
@@ -836,6 +838,67 @@ bool UQRInventoryComponent::TryMoveItem(UQRItemInstance* Item, EQRContainerKind 
 	return true;
 }
 
+bool UQRInventoryComponent::SplitStack(UQRItemInstance* Source, int32 Take)
+{
+	if (!GetOwner() || !GetOwner()->HasAuthority() || !Source || !Source->Definition ||
+		!Items.Contains(Source)) return false;
+	const UQRItemDefinition* Def = Source->Definition;
+	if (!QRGridPlan::SplitAllowed(Source->Quantity,Take,Def->MaxStackSize,Items.Num(),MaxSlots,
+		Source->LiquidML,Source->LoadedRounds)) return false;
+	const QRGridPlan::Piece P{0,Def->GridFootprintW,Def->GridFootprintH,0};
+	for (auto Kind : {Source->ContainerKind,EQRContainerKind::ChestRig,EQRContainerKind::Body,EQRContainerKind::Backpack})
+	{
+		int32 W,H;
+		QRGridPlan::Spot S{};
+		if (!GetGridSize(Kind,W,H) || !QRGridPlan::FirstFit(P,W,H,
+			[&](int X,int Y,int SX,int SY){ return IsRectFree(Kind,X,Y,SX,SY); },S)) continue;
+		auto* Part = NewObject<UQRItemInstance>(this);
+		Part->Initialize(Def,Take);
+		Part->CopyStateFrom(Source);
+		Part->ContainerKind = Kind;
+		Part->GridX = S.X;
+		Part->GridY = S.Y;
+		Part->bRotated = S.Rotated;
+		Source->Quantity -= Take;
+		Items.Add(Part);
+		OnInventoryChanged.Broadcast();
+		return true;
+	}
+	return false;
+}
+
+bool UQRInventoryComponent::SortStorage()
+{
+	if (!GetOwner() || !GetOwner()->HasAuthority()) return false;
+	std::vector<QRGridPlan::Spot> Moves;
+	for (auto Kind : {EQRContainerKind::ChestRig,EQRContainerKind::Body,EQRContainerKind::Backpack})
+	{
+		std::vector<QRGridPlan::Piece> Pieces;
+		for (int32 J=0; J<Items.Num(); ++J)
+		{
+			const auto* Item = Items[J].Get();
+			if (!Item || Item->ContainerKind!=Kind) continue;
+			const UQRItemDefinition* Def = Item->Definition;
+			if (!Def) return false;
+			Pieces.push_back({J,Def->GridFootprintW,Def->GridFootprintH,int(Def->Category)});
+		}
+		if (Pieces.empty()) continue;
+		int32 W,H;
+		std::vector<QRGridPlan::Spot> Plan;
+		if (!GetGridSize(Kind,W,H) || !QRGridPlan::Pack(Pieces,W,H,Plan)) return false;
+		Moves.insert(Moves.end(),Plan.begin(),Plan.end());
+	}
+	for (const auto& S : Moves)
+	{
+		auto* Item = Items[S.Index].Get();
+		Item->GridX = S.X;
+		Item->GridY = S.Y;
+		Item->bRotated = S.Rotated;
+	}
+	OnInventoryChanged.Broadcast();
+	return true;
+}
+
 void UQRInventoryComponent::OnRep_Items()    { OnInventoryChanged.Broadcast(); }
 void UQRInventoryComponent::OnRep_HandSlot() { OnInventoryChanged.Broadcast(); }
 void UQRInventoryComponent::OnRep_EquippedContainers()
@@ -919,4 +982,34 @@ bool UQRInventoryComponent::TryUnequipArmour(EQRArmourSlot Slot, UQRItemInstance
 void UQRInventoryComponent::OnRep_EquippedArmour()
 {
 	OnInventoryChanged.Broadcast();
+}
+
+float UQRInventoryComponent::ArmourProtection(const UQRItemDefinition* Def)
+{
+	if (!Def || !Def->ItemId.ToString().StartsWith(TEXT("ARM_"))) return 0.f;
+	// Per-piece protection by slot, in stops of damage reduction (additive).
+	// e.g. chest is the biggest cover, helm + legs add a smaller share.
+	auto SlotShare = [](const FString& Id) -> float
+	{
+		if (Id.Contains(TEXT("CHEST"))) return 0.55f;
+		if (Id.Contains(TEXT("LEGS")))  return 0.25f;
+		if (Id.Contains(TEXT("HELM")))  return 0.20f;
+		return 0.0f;
+	};
+	// Metal tier sets the absolute fraction blocked at "full coverage".
+	// Stacked piece shares scale this, so a full set hits the metal's cap.
+	auto MetalCap = [](const FString& Id) -> float
+	{
+		if (Id.Contains(TEXT("REMNANT")))    return 0.80f;
+		if (Id.Contains(TEXT("SPARKSTONE"))) return 0.65f;
+		if (Id.Contains(TEXT("FROSTSPARK")))return 0.55f;
+		if (Id.Contains(TEXT("BLACKGLASS")))return 0.45f;
+		if (Id.Contains(TEXT("SUNWIRE")))    return 0.45f;
+		if (Id.Contains(TEXT("MAGNET")))     return 0.40f;
+		if (Id.Contains(TEXT("FERRIC")))     return 0.30f;
+		return 0.0f;
+	};
+
+	const FString Code = Def->ItemId.ToString().ToUpper();
+	return SlotShare(Code)*MetalCap(Code);
 }

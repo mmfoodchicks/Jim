@@ -79,6 +79,10 @@ TSharedRef<SWidget> UQRSettingsWidget::RebuildWidget()
 		MakeSliderRow(Column, TEXT("Master Volume"),       VolumeMin,      VolumeMax,      VolCur,
 			VolumeSlider, VolumeValue);
 
+		MakeSliderRow(Column, TEXT("Interface size (%)"),80.f,135.f,QRFieldUI::Scale()*100.f,
+			InterfaceSlider,InterfaceValue);
+		InterfaceSlider->OnValueChanged.AddDynamic(this,&UQRSettingsWidget::HandleInterfaceScale);
+
 		if (SensitivitySlider) SensitivitySlider->OnValueChanged.AddDynamic(this, &UQRSettingsWidget::HandleSensitivity);
 		if (FOVSlider)         FOVSlider->OnValueChanged.AddDynamic(this,         &UQRSettingsWidget::HandleFOV);
 		if (VolumeSlider)      VolumeSlider->OnValueChanged.AddDynamic(this,      &UQRSettingsWidget::HandleVolume);
@@ -165,6 +169,13 @@ void UQRSettingsWidget::MakeSliderRow(UVerticalBox* Parent, const FString& Label
 	if (RowSlot) RowSlot->SetPadding(FMargin(0, 8));
 }
 
+void UQRSettingsWidget::HandleInterfaceScale(float Percent)
+{
+	const int32 N = FMath::RoundToInt(Percent);
+	if (InterfaceValue) InterfaceValue->SetText(FText::AsNumber(N));
+	QRFieldUI::SetScale(N*.01f);
+}
+
 void UQRSettingsWidget::HandleSensitivity(float NewValue)
 {
 	using namespace QRSettingsDefaults;
@@ -241,6 +252,7 @@ void UQRSettingsWidget::HandleLeftHanded(bool bNew)
 
 void UQRSettingsWidget::HandleClose()
 {
+	GConfig->Flush(false,GGameUserSettingsIni);
 	QRUISound::PlayClick(this);
 
 	// Remove first, then let the shared helper pick the mode: the pause

@@ -62,6 +62,9 @@ public:
 	// one, else PrettyName. UI uses this instead of printing raw ids.
 	static FText DisplayNameOf(FName ItemId);
 
+	// Only show values authored in the master table.
+	static FString Grade(FName ItemId);
+
 	// Whether Synthesize() made this definition (no seeded asset).
 	static bool IsSynthesized(const UQRItemDefinition* Def);
 };

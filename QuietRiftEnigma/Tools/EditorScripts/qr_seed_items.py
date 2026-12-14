@@ -26,7 +26,7 @@ Pass run(overwrite=True) to recreate item defs (meshes are preserved).
 Pass run(rebuild_meshes=True) to delete + re-import every static mesh.
 Pass run(with_icons=False) to skip the SceneCapture2D icon pass.
 
-By default the script also renders a 256×256 Texture2D icon per item
+The exec entry point also renders a 256×256 Texture2D icon per item
 by capturing the WorldMesh with a temporary SceneCapture2D rig
 (StaticMeshActor + DirectionalLight + SkyLight) at a far-origin world
 position. The temp actors are destroyed after the run; you may get a
@@ -478,18 +478,21 @@ def _capture_mesh_to_rt(mesh, rig, rt):
         pass
     cap_comp.fov_angle = 35.0
     try:
-        cap_comp.set_editor_property('show_only_components', [sm_comp])
-    except Exception:
-        pass
+        cap_comp.set_editor_property("primitive_render_mode",
+                                     unreal.SceneCapturePrimitiveRenderMode.PRM_USE_SHOW_ONLY_LIST)
+        cap_comp.set_editor_property("show_only_actors", [mesh_actor])
+    except Exception as exc:
+        unreal.log_warning(f"Cannot isolate the icon mesh. Keeping the existing icon. {exc}")
+        return False
     cap_comp.capture_scene()
     return True
 
 
 def _render_target_to_texture(rt, full_asset_path):
-    # Delete any existing texture at the target path so the new render
-    # replaces rather than appends a numeric suffix.
+    # Never delete a referenced texture before a replacement has rendered.
+    # The caller picks a fresh path for an explicit force refresh.
     if unreal.EditorAssetLibrary.does_asset_exist(full_asset_path):
-        unreal.EditorAssetLibrary.delete_asset(full_asset_path)
+        return None
     # Same library drift as create_render_target_2d: prefer KismetRenderingLibrary.
     lib = None
     for cls_name in ('KismetRenderingLibrary', 'RenderingLibrary'):
@@ -584,12 +587,20 @@ def generate_icons(force=False, size=256, max_items=None):
                 if not _capture_mesh_to_rt(mesh, rig, rt):
                     failed += 1
                     continue
-                tex = _render_target_to_texture(rt, f'{ICONS_PKG_ROOT}/T_{item_id}')
-                if not tex:
+                dest = f'{ICONS_PKG_ROOT}/T_{item_id}'
+                if unreal.EditorAssetLibrary.does_asset_exist(dest):
+                    dest, _ = unreal.AssetToolsHelpers.get_asset_tools().create_unique_asset_name(dest, "_Capture")
+                tex = _render_target_to_texture(rt, dest)
+                if not tex or not unreal.EditorAssetLibrary.save_loaded_asset(tex, only_if_is_dirty=False):
                     failed += 1
                     continue
                 item_def.set_editor_property('inventory_icon', tex)
-                unreal.EditorAssetLibrary.save_asset(asset_path)
+                try:
+                    if not unreal.EditorAssetLibrary.save_asset(asset_path):
+                        raise RuntimeError("Failed to save the item definition")
+                except Exception:
+                    item_def.set_editor_property('inventory_icon', current)
+                    raise
                 rendered += 1
             except Exception as e:
                 unreal.log_warning(f"  icon render failed for {item_id}: {e}")

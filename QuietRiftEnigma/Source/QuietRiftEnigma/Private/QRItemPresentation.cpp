@@ -1,0 +1,98 @@
+#include "QRItemPresentation.h"
+#include "QRFieldArt.h"
+#include "QRItemCatalog.h"
+#include "QRItemDefinition.h"
+#include "QRItemInstance.h"
+#include "Engine/Texture2D.h"
+
+namespace QRItemPresentation
+{
+	// Item brush references retain active textures. Inactive variants can be
+	// collected. Cache at family level to avoid per-stack texture allocations.
+	static TMap<int32,TWeakObjectPtr<UTexture2D>> Images;
+	static UTexture2D* Cache(int32 Key, const QRFieldArt::Canvas& C)
+	{
+		auto* T = UTexture2D::CreateTransient(C.W,C.H,PF_B8G8R8A8);
+		if (!T) return nullptr;
+		auto& Data = T->GetPlatformData()->Mips[0].BulkData;
+		void* Dest = Data.Lock(LOCK_READ_WRITE);
+		FMemory::Memcpy(Dest,C.Pixels.data(),C.Pixels.size()*sizeof(QRFieldArt::Color));
+		Data.Unlock();
+		T->SRGB = true;
+		T->Filter = TF_Bilinear;
+		T->UpdateResource();
+		Images.Add(Key,T);
+		return T;
+	}
+
+	UTexture2D* Suit(unsigned Mask)
+	{
+		const int32 Key = 256+int32(Mask);
+		if (auto* T = Images.FindRef(Key).Get()) return T;
+		return Cache(Key,QRFieldArt::Suit(Mask));
+	}
+
+	static QRFieldArt::Glyph Family(const UQRItemDefinition* Def)
+	{
+		using G = QRFieldArt::Glyph;
+		const FString Id = Def->ItemId.ToString().ToUpper();
+		if (Id.Contains(TEXT("CANTEEN")) || Id.Contains(TEXT("JAR")) || Id.Contains(TEXT("BOTTLE"))) return G::Bottle;
+		if (Id.Contains(TEXT("HELM")) || Id.Contains(TEXT("RESPIRATOR"))) return G::Helm;
+		if (Id.Contains(TEXT("BRANCH"))) return G::Stick;
+		if (Id.Contains(TEXT("ROPE")) || Id.Contains(TEXT("CORD"))) return G::Cord;
+		if (Id.Contains(TEXT("FIBER")) || Id.Contains(TEXT("STRAND"))) return G::Fiber;
+		if (Id.Contains(TEXT("GRAIN")) || Id.Contains(TEXT("SEED"))) return G::Grain;
+		if (Id.Contains(TEXT("CRYSTAL")) || Id.Contains(TEXT("SHARD")) || Id.Contains(TEXT("FLAKE"))) return G::Gem;
+		if (Id.Contains(TEXT("PICK")) || Id.Contains(TEXT("HATCHET"))) return G::Pick;
+		if (Id.Contains(TEXT("BRICK")) || Id.Contains(TEXT("BLOCK"))) return G::Block;
+		if (Id.Contains(TEXT("INGOT")) || Id.Contains(TEXT("PLATE"))) return G::Metal;
+		if (Id.Contains(TEXT("BARK")) || Id.Contains(TEXT("_LOG")) || Id.Contains(TEXT("PLANK"))) return G::Log;
+		if (Id.Contains(TEXT("STONE")) || Id.Contains(TEXT("GRAVEL"))) return G::Stone;
+		if (Id.Contains(TEXT("CLOTH")) || Id.Contains(TEXT("HIDE"))) return G::Cloth;
+		if (Id.EndsWith(TEXT("_KEY"))) return G::Key;
+		if (Id.Contains(TEXT("VEST")) || Id.StartsWith(TEXT("ARM_"))) return G::Vest;
+		if (Id.Contains(TEXT("CELL")) || Id.Contains(TEXT("CIRCUIT"))) return G::Circuit;
+		using C = EQRItemCategory;
+		switch (Def->Category)
+		{
+		case C::Food: return G::Meal;
+		case C::Backpack: return G::Pack;
+		case C::ChestRig: return G::Vest;
+		case C::Clothing: case C::Cosmetic: return G::Cloth;
+		case C::Medicine: return G::Kit;
+		case C::Component: case C::Tool: return G::Hardware;
+		case C::Blueprint_Item: case C::ReferenceComp: return G::Circuit;
+		case C::Seed: case C::Flora: case C::Resource: return G::LeafBud;
+		case C::Attachment: return G::Shell;
+		default: return G::Parcel;
+		}
+	}
+
+	UTexture2D* Icon(const UQRItemDefinition* Def)
+	{
+		if (!Def) return nullptr;
+		if (auto* Authored = Def->InventoryIcon.LoadSynchronous()) return Authored;
+		const auto G = Family(Def);
+		if (auto* T = Images.FindRef(int32(G)).Get()) return T;
+		return Cache(int32(G),QRFieldArt::Icon(G));
+	}
+
+	FString Tooltip(const UQRItemInstance* Item)
+	{
+		if (!Item || !Item->Definition) return FString();
+		const UQRItemDefinition* D = Item->Definition;
+		FString Text = D->DisplayName.IsEmpty() ? FQRItemCatalog::PrettyName(D->ItemId) : D->DisplayName.ToString();
+		const FString Quality = FQRItemCatalog::Grade(D->ItemId);
+		if (!Quality.IsEmpty()) Text += TEXT("\n")+Quality;
+		Text += FString::Printf(TEXT("\n%.2f kg   •   %.2f L"),Item->Quantity*D->MassKg,Item->Quantity*D->VolumeLiters);
+		if (D->MaxDurability>0)
+			Text += FString::Printf(TEXT("\nCondition   %.0f / %.0f"),Item->Durability<0?D->MaxDurability:Item->Durability,D->MaxDurability);
+		if (D->LiquidCapacityML>0) Text += TEXT("\n")+Item->GetLiquidLabel();
+		if (!D->Description.IsEmpty())
+		{
+			const FString Desc = D->Description.ToString();
+			Text += TEXT("\n") + (Desc.Len()>58 ? Desc.Left(55)+TEXT("…") : Desc);
+		}
+		return Text;
+	}
+}

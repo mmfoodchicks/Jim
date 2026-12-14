@@ -31,6 +31,20 @@ int main()
 			}
 		}
 	}
+	for (double Zoom : {.8,1.,1.35})
+	for (double DPI : {.75,1.,1.5,2.})
+	for (int N : {1,4,5,13})
+	{
+		const double Scale = Zoom*DPI;
+		const double Origin = 267.13-144.5*Scale;
+		for (int J=0;J<N;++J)
+		{
+			const double Pointer = Origin+(J+.5)*64*Scale;
+			assert(DropIndex((Pointer-Origin)/Scale,64,N)==J);
+		}
+		assert(DropIndex(-.01,64,N)==-1 && DropIndex(64*N,64,N)==-1);
+	}
+	assert(DropIndex(0,0,4)==-1 && DropIndex(4096.,1,5000)==-1);
 	assert(std::abs(PackX-(DollWidth-RigX-Wide))<.001);
 	assert(10+Slot*3+24 < DollHeight-Slot-12);
 }

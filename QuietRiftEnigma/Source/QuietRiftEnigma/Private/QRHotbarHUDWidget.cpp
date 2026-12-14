@@ -1,5 +1,6 @@
 #include "QRHotbarHUDWidget.h"
 #include "QRFieldUI.h"
+#include "QRItemPresentation.h"
 #include "QRHotbarComponent.h"
 #include "QRItemInstance.h"
 #include "QRItemDefinition.h"
@@ -78,7 +79,7 @@ TSharedRef<SWidget> UQRHotbarHUDWidget::RebuildWidget()
 			Icon->SetVisibility(ESlateVisibility::Collapsed);
 			if (UOverlaySlot* IconSlot = Cell->AddChildToOverlay(Icon))
 			{
-				IconSlot->SetPadding(FMargin(10,1,10,19));
+				IconSlot->SetPadding(FMargin(15,0,15,30));
 				IconSlot->SetHorizontalAlignment(HAlign_Fill);
 				IconSlot->SetVerticalAlignment(VAlign_Fill);
 			}
@@ -169,7 +170,7 @@ void UQRHotbarHUDWidget::RefreshSlot(int32 SlotIndex)
 
 	// Resolve the item's icon. Many auto-seeded items have no icon yet,
 	// so fall back to the item name as text when the texture is missing.
-	UTexture2D* IconTex = Def ? Def->InventoryIcon.LoadSynchronous() : nullptr;
+	UTexture2D* IconTex = QRItemPresentation::Icon(Def);
 
 	if (UImage* Icon = SlotIcons[SlotIndex])
 	{
@@ -196,7 +197,7 @@ void UQRHotbarHUDWidget::RefreshSlot(int32 SlotIndex)
 		Caption = Name;
 		if (!Liquid.IsEmpty()) Caption += TEXT("    •    ")+Liquid;
 		else if (!Count.IsEmpty()) Caption += TEXT("    ")+Count;
-		if (!IconTex) Compact += TEXT("\n") + (Name.Len()>7 ? Name.Left(6)+TEXT("…") : Name);
+		if (!IconTex || Def->InventoryIcon.IsNull()) Compact += TEXT("\n") + (Name.Len()>7 ? Name.Left(6)+TEXT("…") : Name);
 		FString Amount = Count;
 		if (!Liquid.IsEmpty())
 		{

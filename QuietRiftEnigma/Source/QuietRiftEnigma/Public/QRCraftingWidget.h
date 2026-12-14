@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "Blueprint/UserWidget.h"
 #include "Components/Button.h"
+#include "Components/ComboBoxString.h"
 #include "QRCraftingWidget.generated.h"
 
 class UVerticalBox;
@@ -46,6 +47,7 @@ public:
 
 	UFUNCTION(BlueprintCallable, Category = "QR|UI")
 	void Bind(AQRCraftingBench* InBench);
+	void ToggleFavorite(FName RecipeId);
 
 	// Any crafting component (the player's HandCrafting). Its own
 	// Input/OutputInventory must already be set.
@@ -115,6 +117,24 @@ private:
 	UPROPERTY()
 	TObjectPtr<UEditableTextBox> Search = nullptr;
 
+	UPROPERTY()
+	TObjectPtr<UComboBoxString> Categories;
+	UPROPERTY()
+	TObjectPtr<UButton> ReadyButton;
+	UPROPERTY()
+	TObjectPtr<UButton> FavoritesButton;
+
+	TSet<FName> Favorites;
+	TSet<FName> Ready;
+	TArray<FString> CategoryNames;
+	FString SelectedCategory;
+	bool bUpdatingCategories = false;
+	bool bOnlyReady = false;
+	bool bOnlyFavorites = false;
+	UFUNCTION() void ChooseCategory(FString Value, ESelectInfo::Type Method);
+	UFUNCTION() void ToggleReady();
+	UFUNCTION() void ToggleFavorites();
+	void ApplyFilters();
 	FString SearchTerm;
 	UFUNCTION() void HandleSearch(const FText& Value);
 	UFUNCTION() void HandleCancel();
@@ -146,6 +166,9 @@ public:
 
 	UPROPERTY()
 	TWeakObjectPtr<UQRCraftingComponent> TargetComp;
+
+	UPROPERTY()
+	TWeakObjectPtr<UQRCraftingWidget> FavoriteOwner;
 
 	UFUNCTION()
 	void HandleClicked();

@@ -61,6 +61,12 @@ private:
 	UPROPERTY()
 	TObjectPtr<UCheckBox> LeftHandedCheck = nullptr;
 
+	UPROPERTY()
+	TObjectPtr<USlider> InterfaceSlider;
+	UPROPERTY()
+	TObjectPtr<UTextBlock> InterfaceValue;
+	UFUNCTION() void HandleInterfaceScale(float Percent);
+
 	UFUNCTION() void HandleSensitivity(float NewValue);
 	UFUNCTION() void HandleFOV(float NewValue);
 	UFUNCTION() void HandleVolume(float NewValue);
