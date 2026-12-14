@@ -436,9 +436,8 @@ UClass* UQRBuildModeComponent::ResolvePieceClass(const FQRBuildPieceRow* Row, FN
 	return nullptr;
 }
 
-bool UQRBuildModeComponent::IsPieceUnlocked(FName PieceId, FText& OutReason) const
+FName UQRBuildModeComponent::RequiredResearchFor(FName PieceId) const
 {
-	OutReason = FText::GetEmpty();
 	FName NodeId = NAME_None;
 	if (const FQRBuildPieceRow* Row = FindPieceRow(PieceId))
 	{
@@ -451,6 +450,13 @@ bool UQRBuildModeComponent::IsPieceUnlocked(FName PieceId, FText& OutReason) con
 			NodeId = Spec->RequiredTechNodeId;
 		}
 	}
+	return NodeId;
+}
+
+bool UQRBuildModeComponent::IsPieceUnlocked(FName PieceId, FText& OutReason) const
+{
+	OutReason = FText::GetEmpty();
+	const FName NodeId = RequiredResearchFor(PieceId);
 	if (NodeId.IsNone()) return true;
 
 	const AGameStateBase* GS = GetWorld() ? GetWorld()->GetGameState() : nullptr;

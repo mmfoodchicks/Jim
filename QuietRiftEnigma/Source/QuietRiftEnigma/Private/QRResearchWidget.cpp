@@ -1,10 +1,16 @@
 #include "QRResearchWidget.h"
-#include "QRFieldUI.h"
+#include "QRFieldMenu.h"
+#include "QRMenuState.h"
+#include "QRItemCatalog.h"
+#include "QRRecipeDefinition.h"
+#include "InputCoreTypes.h"
+#include "GameFramework/Pawn.h"
+#include "Engine/DataTable.h"
 #include "QRCraftingBench.h"
 #include "QRCraftingComponent.h"
 #include "QRResearchComponent.h"
 #include "QRTechNode.h"
-#include "QRItemDefinition.h"
+#include "QRBuildModeComponent.h"
 #include "QRInventoryComponent.h"
 #include "QRUISound.h"
 #include "QRUIInput.h"
@@ -22,25 +28,71 @@
 #include "GameFramework/GameStateBase.h"
 #include "GameFramework/PlayerController.h"
 
-namespace
+namespace QRResearchView
 {
-	FString QRItemName(FName Id)
+	static QRMenuState::Stage StageOf(EQRTechNodeState State)
 	{
-		const UQRItemDefinition* Def = UQRItemDefinition::FindById(Id);
-		return (Def && !Def->DisplayName.IsEmpty()) ? Def->DisplayName.ToString() : Id.ToString();
+		if (State==EQRTechNodeState::Unlocked) return QRMenuState::Stage::Learned;
+		if (State==EQRTechNodeState::Locked) return QRMenuState::Stage::Locked;
+		return QRMenuState::Stage::Open;
 	}
-
-	FString QRNodeName(const UQRTechNode* Node, FName Id)
+	static FString NameOf(const UQRTechNode* Node, FName Id)
 	{
-		return (Node && !Node->DisplayName.IsEmpty()) ? Node->DisplayName.ToString() : Id.ToString();
+		return Node && !Node->DisplayName.IsEmpty() ? Node->DisplayName.ToString() : FQRItemCatalog::PrettyName(Id);
 	}
-
-	void QRSetFontSize(UTextBlock* T, int32 Size)
+	static FString Group(const UQRTechNode* Node)
 	{
-		if (!T) return;
-		FSlateFontInfo Font = T->GetFont();
-		Font.Size = Size;
-		T->SetFont(Font);
+		const FString Tier = StaticEnum<EQRTechTier>()->GetDisplayNameTextByValue(int64(Node->Tier)).ToString();
+		const FString Family = StaticEnum<EQRResearchFamily>()->GetDisplayNameTextByValue(int64(Node->Family)).ToString();
+		return Tier + TEXT("    /    ") + Family;
+	}
+	static FString Recipe(const UQRCraftingComponent* Craft, FName Id)
+	{
+		const auto* Row = Craft ? Craft->GetRecipe(Id) : nullptr;
+		return Row && !Row->DisplayName.IsEmpty() ? Row->DisplayName.ToString() : FQRItemCatalog::PrettyName(Id);
+	}
+	// An installed build table can override the native station gate.
+	// Resolve that once per list update, including stations the imported
+	// research graph assigns to a different project.
+	using FStations = TMap<FName,TArray<FString>>;
+	static FStations Stations(const APawn* Pawn, const UQRResearchComponent* Research)
+	{
+		FStations Out;
+		if (!Research) return Out;
+		const auto* Build = Pawn ? Pawn->FindComponentByClass<UQRBuildModeComponent>() : nullptr;
+		TSet<FName> Known;
+		for (const auto& Spec : AQRCraftingBench::GetStationSpecs())
+		{
+			Known.Add(Spec.StationTag);
+			Known.Add(Spec.PieceId);
+			if (Build && Build->PieceCatalog && !Build->PieceCatalog->GetRowMap().Contains(Spec.PieceId)) continue;
+			const FName Id = Build && Build->PieceCatalog ? Build->RequiredResearchFor(Spec.PieceId) : Spec.RequiredTechNodeId;
+			if (!Id.IsNone()) Out.FindOrAdd(Id).AddUnique(Spec.DisplayName);
+		}
+		for (const auto& RT : Research->TechNodeStates)
+		{
+			const auto* Node = Research->GetNodeDefinition(RT.TechNodeId);
+			if (!Node) continue;
+			for (FName Tag : Node->UnlockedStationIds)
+				if (!Known.Contains(Tag)) Out.FindOrAdd(RT.TechNodeId).AddUnique(Tag.ToString().Replace(TEXT("Station."),TEXT("")));
+		}
+		return Out;
+	}
+	static const TCHAR* Label(QRMenuState::Action A)
+	{
+		using Choice = QRMenuState::Action;
+		switch (A)
+		{
+		case Choice::Pay: return TEXT("Pay & start");
+		case Choice::Resume: return TEXT("Resume project");
+		case Choice::Start: return TEXT("Start project");
+		case Choice::Active: return TEXT("In progress");
+		case Choice::Learned: return TEXT("Learned");
+		case Choice::Locked: return TEXT("Locked");
+		case Choice::Find: return TEXT("Find materials");
+		case Choice::Study: return TEXT("Needs study");
+		default: return TEXT("Needs supplies");
+		}
 	}
 }
 
@@ -53,9 +105,10 @@ UQRResearchProjectButton::UQRResearchProjectButton()
 
 void UQRResearchProjectButton::HandleClicked()
 {
-	if (UQRResearchWidget* W = OwnerWidget.Get())
+	if (UQRResearchWidget* W = OwningWidget.Get())
 	{
-		W->HandleProjectClicked(NodeId);
+		if (FilterIndex!=INDEX_NONE) W->ChooseFilter(FilterIndex);
+		else W->HandleProjectClicked(NodeId,bJump);
 	}
 }
 
@@ -64,6 +117,7 @@ void UQRResearchProjectButton::HandleClicked()
 UQRResearchWidget::UQRResearchWidget(const FObjectInitializer& OI)
 	: Super(OI)
 {
+	bIsFocusable = true;
 }
 
 TSharedRef<SWidget> UQRResearchWidget::RebuildWidget()
@@ -74,67 +128,59 @@ TSharedRef<SWidget> UQRResearchWidget::RebuildWidget()
 		WidgetTree->RootWidget = Canvas;
 
 		QRFieldUI::Shade(WidgetTree,Canvas);
-		UBorder* Panel = QRFieldUI::Sheet(WidgetTree,Canvas,880,630);
-		UVerticalBox* Column = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
+		auto* Panel = QRFieldUI::Sheet(WidgetTree,Canvas,1024,650,HAlign_Center,24);
+		auto* Column = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
 		Panel->SetContent(Column);
-
-		UTextBlock* Title = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
-		Title->SetText(NSLOCTEXT("QR", "ResearchBenchTitle", "Research Bench"));
-		Title->SetColorAndOpacity(FSlateColor(FLinearColor::White));
-		QRSetFontSize(Title, 26);
-		if (UVerticalBoxSlot* S = Column->AddChildToVerticalBox(Title)) S->SetPadding(FMargin(0, 0, 0, 10));
-
-		ProjectText = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
-		ProjectText->SetColorAndOpacity(FSlateColor(FLinearColor(0.85f, 0.85f, 0.85f)));
-		ProjectText->SetAutoWrapText(true);
-		Column->AddChildToVerticalBox(ProjectText);
-
+		QRFieldUI::Line(WidgetTree,Column,TEXT("RESEARCH"),22,QRFieldUI::Paper,130,6);
+		ProjectText = QRFieldMenu::Wrap(WidgetTree,Column,TEXT(""),14,QRFieldUI::Dawn,6);
 		ProjectBar = WidgetTree->ConstructWidget<UProgressBar>(UProgressBar::StaticClass());
-		ProjectBar->SetFillColorAndOpacity(FLinearColor(0.35f, 0.65f, 1.0f));
-		ProjectBar->SetPercent(0.0f);
-		if (UVerticalBoxSlot* S = Column->AddChildToVerticalBox(ProjectBar)) S->SetPadding(FMargin(0, 4, 0, 6));
+		ProjectBar->SetFillColorAndOpacity(QRFieldUI::Dawn);
+		auto* Meter = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass());
+		Meter->SetHeightOverride(5);
+		Meter->SetContent(ProjectBar);
+		Column->AddChildToVerticalBox(Meter)->SetPadding(FMargin(0,0,0,16));
 
-		StatusText = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
-		StatusText->SetAutoWrapText(true);
-		QRSetFontSize(StatusText, 11);
-		if (UVerticalBoxSlot* S = Column->AddChildToVerticalBox(StatusText)) S->SetPadding(FMargin(0, 0, 0, 10));
-
-		ListTitle = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
-		ListTitle->SetColorAndOpacity(FSlateColor(FLinearColor::White));
-		QRSetFontSize(ListTitle, 16);
-		Column->AddChildToVerticalBox(ListTitle);
-
+		auto* Panes = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass());
+		Column->AddChildToVerticalBox(Panes)->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+		auto* Left = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
+		auto* Width = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass());
+		Width->SetWidthOverride(412);
+		Width->SetContent(Left);
+		Panes->AddChildToHorizontalBox(Width)->SetPadding(FMargin(0,0,18,0));
+		Search = QRFieldMenu::SearchBox(WidgetTree,Left,TEXT("Find research, recipes or stations"));
+		Search->OnTextChanged.AddDynamic(this,&UQRResearchWidget::HandleSearch);
+		Filters = QRFieldMenu::Tabs<UQRResearchProjectButton>(WidgetTree,Left,this,
+			{TEXT("Open"),TEXT("Locked"),TEXT("Learned"),TEXT("All")});
+		ListTitle = QRFieldUI::Line(WidgetTree,Left,TEXT(""),12,QRFieldUI::Soft,15,8);
 		NodeList = WidgetTree->ConstructWidget<UScrollBox>(UScrollBox::StaticClass());
-		if (UVerticalBoxSlot* S = Column->AddChildToVerticalBox(NodeList))
-		{
-			S->SetPadding(FMargin(0, 6, 0, 10));
-			S->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
-		}
+		Left->AddChildToVerticalBox(NodeList)->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
 
-		UHorizontalBox* ButtonRow = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass());
-		auto MakeBtn = [&](const FText& Label) -> UButton*
-		{
-			UButton* Btn = WidgetTree->ConstructWidget<UButton>(UButton::StaticClass());
-			UTextBlock* TB = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
-			QRFieldUI::Style(Btn,QRFieldUI::Action);
-			TB->SetText(Label);
-			TB->SetJustification(ETextJustify::Center);
-			TB->SetColorAndOpacity(FSlateColor(FLinearColor::White));
-			Btn->AddChild(TB);
-			if (UHorizontalBoxSlot* SS = ButtonRow->AddChildToHorizontalBox(Btn))
-			{
-				SS->SetPadding(FMargin(4));
-				SS->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
-			}
-			return Btn;
-		};
-		StudyButton = MakeBtn(NSLOCTEXT("QR", "ResearchStudy", "Study Parts"));
-		StopButton  = MakeBtn(NSLOCTEXT("QR", "ResearchStop", "Stop Project"));
-		CloseButton = MakeBtn(NSLOCTEXT("QR", "ResearchClose", "Close"));
-		StudyButton->OnClicked.AddDynamic(this, &UQRResearchWidget::HandleStudy);
-		StopButton->OnClicked.AddDynamic(this, &UQRResearchWidget::HandleStop);
-		CloseButton->OnClicked.AddDynamic(this, &UQRResearchWidget::HandleClose);
-		Column->AddChildToVerticalBox(ButtonRow);
+		auto* Page = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass());
+		Page->SetBrushColor(QRFieldUI::Well);
+		Page->SetPadding(FMargin(18,14));
+		Panes->AddChildToHorizontalBox(Page)->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+		DetailScroll = WidgetTree->ConstructWidget<UScrollBox>(UScrollBox::StaticClass());
+		Details = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
+		Page->SetContent(DetailScroll);
+		DetailScroll->AddChild(Details);
+
+		StatusText = QRFieldMenu::Wrap(WidgetTree,Column,TEXT(""),12,QRFieldUI::Soft,8);
+		CastChecked<UVerticalBoxSlot>(StatusText->Slot)->SetPadding(FMargin(0,10,0,8));
+		auto* Actions = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass());
+		Column->AddChildToVerticalBox(Actions);
+		StartButton = WidgetTree->ConstructWidget<UButton>(UButton::StaticClass());
+		QRFieldUI::Style(StartButton,QRFieldUI::Action,10,9);
+		StartLabel = QRFieldMenu::Caption(WidgetTree,StartButton,TEXT("Select a project"));
+		StartButton->SetIsEnabled(false);
+		Actions->AddChildToHorizontalBox(StartButton)->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+		StudyButton = QRFieldMenu::Control(WidgetTree,Actions,TEXT("Study parts"),QRFieldUI::Well);
+		StudyButton->SetToolTipText(FText::FromString(TEXT("Study all available reference parts. You keep the parts.")));
+		StopButton = QRFieldMenu::Control(WidgetTree,Actions,TEXT("Stop active project"),QRFieldUI::Well);
+		CloseButton = QRFieldMenu::Control(WidgetTree,Actions,TEXT("Close"),QRFieldUI::Well);
+		StartButton->OnClicked.AddDynamic(this,&UQRResearchWidget::HandleStart);
+		StudyButton->OnClicked.AddDynamic(this,&UQRResearchWidget::HandleStudy);
+		StopButton->OnClicked.AddDynamic(this,&UQRResearchWidget::HandleStop);
+		CloseButton->OnClicked.AddDynamic(this,&UQRResearchWidget::HandleClose);
 	}
 	return Super::RebuildWidget();
 }
@@ -142,6 +188,8 @@ TSharedRef<SWidget> UQRResearchWidget::RebuildWidget()
 void UQRResearchWidget::Bind(AQRCraftingBench* InBench)
 {
 	Bench = InBench;
+	Selected = Bench ? Bench->ResearchProjectId : NAME_None;
+	DetailSignature.Reset();
 
 	// The bench pool counts the interacting player's pocket while they
 	// stand at it (same wiring as the crafting widget).
@@ -164,7 +212,7 @@ void UQRResearchWidget::Bind(AQRCraftingBench* InBench)
 
 UQRResearchComponent* UQRResearchWidget::GetResearch() const
 {
-	return Bench ? Bench->GetResearch() : nullptr;
+	return IsValid(Bench.Get()) ? Bench->GetResearch() : nullptr;
 }
 
 void UQRResearchWidget::NativeTick(const FGeometry& InGeometry, float DeltaTime)
@@ -181,271 +229,354 @@ void UQRResearchWidget::NativeTick(const FGeometry& InGeometry, float DeltaTime)
 void UQRResearchWidget::SetStatus(const FText& Msg, bool bError)
 {
 	if (!StatusText) return;
-	StatusText->SetText(Msg);
-	StatusText->SetColorAndOpacity(FSlateColor(bError
-		? FLinearColor(1.0f, 0.55f, 0.35f) : FLinearColor(0.55f, 0.9f, 0.6f)));
+	StatusText->SetText(Msg.IsEmpty() ? FText::FromString(TEXT("Select a project to inspect it. You keep any parts you study.")) : Msg);
+	StatusText->SetColorAndOpacity(FSlateColor(bError ? QRFieldUI::Alert : Msg.IsEmpty() ? QRFieldUI::Soft : QRFieldUI::Ice));
 }
 
-FString UQRResearchWidget::BuildNodeDetail(FName NodeId) const
+void UQRResearchWidget::HandleSearch(const FText& Text)
 {
-	const UQRResearchComponent* Research = GetResearch();
-	const UQRTechNode* Node = Research ? Research->GetNodeDefinition(NodeId) : nullptr;
-	const FQRTechNodeRuntime* RT = Research ? Research->FindNodeRuntime(NodeId) : nullptr;
-	if (!Node || !RT) return FString();
+	Query = Text.ToString().TrimStartAndEnd();
+	bListDirty = true;
+	RefreshDynamic();
+}
 
-	TArray<FString> Parts;
-	if (Node->ResearchPointsRequired > 0.0f)
+void UQRResearchWidget::ChooseFilter(int32 Index)
+{
+	FilterIndex = Index;
+	QRFieldMenu::Highlight(Filters,Index);
+	QRUISound::PlayClick(this);
+	bListDirty = true;
+	RefreshDynamic();
+}
+
+FReply UQRResearchWidget::NativeOnPreviewKeyDown(const FGeometry& Geometry, const FKeyEvent& Key)
+{
+	if (Key.GetKey()!=EKeys::Escape) return Super::NativeOnPreviewKeyDown(Geometry,Key);
+	if (!Key.IsRepeat())
 	{
-		Parts.Add(FString::Printf(TEXT("Effort %d/%d"),
-			FMath::FloorToInt(FMath::Min(RT->AccumulatedResearchPoints, Node->ResearchPointsRequired)),
-			FMath::CeilToInt(Node->ResearchPointsRequired)));
-	}
-	if (Node->SupplyCost.Num() > 0)
-	{
-		if (RT->bSupplyPaid)
+		if (Search && !Search->GetText().IsEmpty())
 		{
-			Parts.Add(TEXT("Supply paid"));
+			Search->SetText(FText::GetEmpty());
+			if (!Query.IsEmpty()) HandleSearch(FText::GetEmpty());
+			SetKeyboardFocus();
 		}
-		else
-		{
-			TArray<FString> Lines;
-			for (const FQRResearchSupply& S : Node->SupplyCost)
-			{
-				const int32 Have = (Bench && Bench->Crafting) ? Bench->Crafting->GetAvailableCount(S.ItemId) : 0;
-				Lines.Add(FString::Printf(TEXT("%s %d/%d"), *QRItemName(S.ItemId), FMath::Min(Have, 999), S.Quantity));
-			}
-			Parts.Add(TEXT("Supply: ") + FString::Join(Lines, TEXT(", ")));
-		}
+		else HandleClose();
 	}
-	const TArray<FName> Missing = Research->GetMissingReferences(NodeId);
-	if (Missing.Num() > 0)
-	{
-		TArray<FString> Names;
-		for (const FName& M : Missing)
-		{
-			const bool bHeld = Bench && Bench->Crafting && Bench->Crafting->GetAvailableCount(M) > 0;
-			Names.Add(QRItemName(M) + (bHeld ? TEXT(" (held - Study Parts)") : TEXT(" (missing)")));
-		}
-		Parts.Add(TEXT("Parts: ") + FString::Join(Names, TEXT(", ")));
-	}
-	// Field Notes nodes complete themselves once every item was handled.
-	const TArray<FName> NotFound = Research->GetMissingDiscoveries(NodeId);
-	if (NotFound.Num() > 0)
-	{
-		TArray<FString> Names;
-		for (const FName& M : NotFound) Names.Add(QRItemName(M));
-		Parts.Add(TEXT("Field notes - pick up: ") + FString::Join(Names, TEXT(", ")));
-	}
-	return FString::Join(Parts, TEXT("  |  "));
+	return FReply::Handled();
 }
 
 void UQRResearchWidget::RebuildList()
 {
-	if (!NodeList || !WidgetTree) return;
+	if (!NodeList || !ListTitle) return;
+	const float Offset = bListDirty ? 0.f : NodeList->GetScrollOffset();
 	NodeList->ClearChildren();
-	RowRefs.Reset();
-
-	UQRResearchComponent* Research = GetResearch();
-	if (!Research) return;
-
-	// Open nodes: prerequisites met, not yet unlocked. Lowest tier first.
-	TArray<const FQRTechNodeRuntime*> Open;
-	for (const FQRTechNodeRuntime& RT : Research->TechNodeStates)
+	const auto* Research = GetResearch();
+	const auto Stations = QRResearchView::Stations(GetOwningPlayerPawn(),Research);
+	TArray<FName> Nodes;
+	int32 Total = 0, Done = 0;
+	if (Research)
 	{
-		if (RT.State == EQRTechNodeState::ResearchPending || RT.State == EQRTechNodeState::AwaitingRefComp)
+		for (const auto& RT : Research->TechNodeStates)
 		{
-			if (Research->GetNodeDefinition(RT.TechNodeId)) Open.Add(&RT);
+			const FName Id = RT.TechNodeId;
+			const auto* Node = Research->GetNodeDefinition(Id);
+			if (!Node) continue;
+			++Total;
+			if (RT.State==EQRTechNodeState::Unlocked) ++Done;
+			if (!QRMenuState::ResearchTab(FilterIndex,QRResearchView::StageOf(RT.State))) continue;
+			if (!Query.IsEmpty())
+			{
+				bool bMatch = QRResearchView::NameOf(Node,Id).Contains(Query) || QRResearchView::Group(Node).Contains(Query);
+				if (const auto* Names = Stations.Find(Id))
+					for (const FString& Name : *Names)
+						if (Name.Contains(Query)) { bMatch = true; break; }
+				if (!bMatch)
+					for (FName Recipe : Node->UnlockedRecipeIds)
+						if (QRResearchView::Recipe(Bench->Crafting,Recipe).Contains(Query)) { bMatch = true; break; }
+				if (!bMatch) continue;
+			}
+			Nodes.Add(Id);
 		}
 	}
-	Open.Sort([Research](const FQRTechNodeRuntime& A, const FQRTechNodeRuntime& B)
+	Nodes.Sort([Research](FName A,FName B)
 	{
-		const UQRTechNode* NA = Research->GetNodeDefinition(A.TechNodeId);
-		const UQRTechNode* NB = Research->GetNodeDefinition(B.TechNodeId);
-		if (NA->Tier != NB->Tier) return NA->Tier < NB->Tier;
-		return QRNodeName(NA, A.TechNodeId) < QRNodeName(NB, B.TechNodeId);
+		const auto* First = Research->GetNodeDefinition(A);
+		const auto* Second = Research->GetNodeDefinition(B);
+		if (First->Tier!=Second->Tier) return First->Tier<Second->Tier;
+		const FString L = QRResearchView::NameOf(First,A), R = QRResearchView::NameOf(Second,B);
+		return L==R ? A.LexicalLess(B) : L<R;
 	});
-
-	const UEnum* TierEnum   = StaticEnum<EQRTechTier>();
-	const UEnum* FamilyEnum = StaticEnum<EQRResearchFamily>();
-	for (const FQRTechNodeRuntime* RT : Open)
+	ListTitle->SetText(FText::FromString(FString::Printf(TEXT("%d shown     •     %d / %d learned"),Nodes.Num(),Done,Total)));
+	if (!Nodes.Contains(Selected))
 	{
-		const UQRTechNode* Node = Research->GetNodeDefinition(RT->TechNodeId);
+		// Never replace a just-completed project with a payable one
+		// beneath the player's pointer on an automatic refresh.
+		Selected = bListDirty && Nodes.Num() ? Nodes[0] : NAME_None;
+		if (DetailScroll) DetailScroll->ScrollToStart();
+	}
+	if (Nodes.IsEmpty())
+	{
+		auto* Empty = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
+		QRFieldUI::Type(Empty,14,QRFieldUI::Soft);
+		Empty->SetAutoWrapText(true);
+		Empty->SetText(FText::FromString(Total ? TEXT("No matches here. Try All or clear the search.") :
+			TEXT("No research records available.")));
+		NodeList->AddChild(Empty);
+	}
+	for (FName Id : Nodes)
+	{
+		const auto* Node = Research->GetNodeDefinition(Id);
+		auto* B = WidgetTree->ConstructWidget<UQRResearchProjectButton>(UQRResearchProjectButton::StaticClass());
+		B->OwningWidget = this;
+		B->NodeId = Id;
+		QRFieldUI::Style(B,Id==Selected ? QRFieldUI::Action : QRFieldUI::Well,13,9);
+		auto* Block = QRFieldMenu::Card(WidgetTree,B);
+		const auto State = Research->GetTechNodeState(Id);
+		const TCHAR* Tag = State==EQRTechNodeState::Unlocked ? TEXT("LEARNED") :
+			State==EQRTechNodeState::Locked ? TEXT("LOCKED") : Bench->ResearchProjectId==Id ? TEXT("ACTIVE") : TEXT("OPEN");
+		QRFieldMenu::Wrap(WidgetTree,Block,FString(Tag)+TEXT("    /    ")+QRResearchView::Group(Node),10,
+			State==EQRTechNodeState::Locked ? QRFieldUI::Dawn : QRFieldUI::Ice,4,45);
+		QRFieldMenu::Wrap(WidgetTree,Block,QRResearchView::NameOf(Node,Id),14,QRFieldUI::Paper);
+		auto* Space = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass());
+		Space->SetBrushColor(FLinearColor::Transparent);
+		Space->SetPadding(FMargin(0,0,4,5));
+		Space->SetContent(B);
+		NodeList->AddChild(Space);
+	}
+	NodeList->SetScrollOffset(Offset);
+}
 
-		UVerticalBox* Block = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
-		UHorizontalBox* Row = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass());
-
-		UTextBlock* Name = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
-		const FString TierStr   = TierEnum ? TierEnum->GetDisplayNameTextByValue(static_cast<int64>(Node->Tier)).ToString() : FString();
-		const FString FamilyStr = FamilyEnum ? FamilyEnum->GetDisplayNameTextByValue(static_cast<int64>(Node->Family)).ToString() : FString();
-		Name->SetText(FText::FromString(FString::Printf(TEXT("%s   (%s, %s)"),
-			*QRNodeName(Node, RT->TechNodeId), *TierStr, *FamilyStr)));
-		Name->SetColorAndOpacity(FSlateColor(FLinearColor(0.92f, 0.92f, 0.92f)));
-		if (UHorizontalBoxSlot* S = Row->AddChildToHorizontalBox(Name))
+void UQRResearchWidget::HandleProjectClicked(FName NodeId, bool bJump)
+{
+	const auto* Research = GetResearch();
+	if (!Research || !Research->GetNodeDefinition(NodeId) || !DetailScroll || !NodeList) return;
+	QRUISound::PlayClick(this);
+	Selected = NodeId;
+	if (bJump)
+	{
+		FilterIndex = 3;
+		QRFieldMenu::Highlight(Filters,FilterIndex);
+		Query.Reset();
+		if (Search && !Search->GetText().IsEmpty()) Search->SetText(FText::GetEmpty());
+		RebuildList();
+	}
+	SetStatus(FText::GetEmpty(),false);
+	DetailScroll->ScrollToStart();
+	for (int32 I=0; I<NodeList->GetChildrenCount(); ++I)
+	{
+		auto* Frame = Cast<UBorder>(NodeList->GetChildAt(I));
+		auto* B = Frame ? Cast<UQRResearchProjectButton>(Frame->GetContent()) : nullptr;
+		if (!B) continue;
+		QRFieldUI::Style(B,B->NodeId==NodeId ? QRFieldUI::Action : QRFieldUI::Well,13,9);
+		if (bJump && B->NodeId==NodeId)
 		{
-			S->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
-			S->SetVerticalAlignment(VAlign_Center);
+			NodeList->ScrollWidgetIntoView(Frame,false);
+			B->SetKeyboardFocus();
 		}
-
-		UQRResearchProjectButton* Btn = WidgetTree->ConstructWidget<UQRResearchProjectButton>(UQRResearchProjectButton::StaticClass());
-		QRFieldUI::Style(Btn,QRFieldUI::Action);
-		Btn->NodeId = RT->TechNodeId;
-		Btn->OwnerWidget = this;
-		UTextBlock* Label = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
-		Label->SetJustification(ETextJustify::Center);
-		Label->SetColorAndOpacity(FSlateColor(FLinearColor::White));
-		Btn->AddChild(Label);
-		if (UHorizontalBoxSlot* S = Row->AddChildToHorizontalBox(Btn)) S->SetPadding(FMargin(8, 2, 0, 2));
-		Block->AddChildToVerticalBox(Row);
-
-		UTextBlock* Detail = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
-		QRSetFontSize(Detail, 12);
-		Detail->SetAutoWrapText(true);
-		if (UVerticalBoxSlot* DS = Block->AddChildToVerticalBox(Detail)) DS->SetPadding(FMargin(12, 0, 4, 8));
-
-		NodeList->AddChild(Block);
-		FQRResearchRowRefs& Refs = RowRefs.AddDefaulted_GetRef();
-		Refs.NodeId      = RT->TechNodeId;
-		Refs.Detail      = Detail;
-		Refs.ButtonLabel = Label;
-		Refs.Button      = Btn;
 	}
-
-	if (Open.Num() == 0)
-	{
-		UTextBlock* Msg = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
-		Msg->SetText(NSLOCTEXT("QR", "ResearchNothingOpen",
-			"Nothing to research right now. Unlock prerequisites, or run qr_import_datatables if the tree is empty."));
-		Msg->SetAutoWrapText(true);
-		Msg->SetColorAndOpacity(FSlateColor(FLinearColor(0.7f, 0.7f, 0.7f)));
-		NodeList->AddChild(Msg);
-	}
+	RefreshDetail();
 }
 
 void UQRResearchWidget::RefreshDynamic()
 {
-	UQRResearchComponent* Research = GetResearch();
-
-	// Rebuild rows only when the set of open nodes changes.
-	FString Sig;
-	int32 Done = 0, Total = 0;
+	if (!ProjectText || !ProjectBar || !StopButton || !StudyButton) return;
+	const auto* Research = GetResearch();
+	const FName Active = Research ? Bench->ResearchProjectId : NAME_None;
+	const auto* Node = Research ? Research->GetNodeDefinition(Active) : nullptr;
+	const auto* RT = Research ? Research->FindNodeRuntime(Active) : nullptr;
+	FString Sig = Active.ToString();
 	if (Research)
+		for (const auto& Entry : Research->TechNodeStates)
+			Sig += FString::Printf(TEXT("|%s/%d"),*Entry.TechNodeId.ToString(),int32(Entry.State));
+	if (bListDirty || Sig!=ListSignature)
 	{
-		for (const FQRTechNodeRuntime& RT : Research->TechNodeStates)
-		{
-			if (!Research->GetNodeDefinition(RT.TechNodeId)) continue;
-			++Total;
-			if (RT.State == EQRTechNodeState::Unlocked) ++Done;
-			if (RT.State == EQRTechNodeState::ResearchPending || RT.State == EQRTechNodeState::AwaitingRefComp)
-			{
-				Sig += RT.TechNodeId.ToString();
-				Sig += TEXT(";");
-			}
-		}
-	}
-	if (bListDirty || Sig != ListSignature)
-	{
-		bListDirty = false;
-		ListSignature = Sig;
+		ListSignature = MoveTemp(Sig);
 		RebuildList();
+		bListDirty = false;
 	}
-	if (ListTitle)
+	FString Header = TEXT("Bench idle    /    Crafting, harvesting and remnant study also earn research points.");
+	float Fraction = 0.f;
+	if (Node && RT)
 	{
-		ListTitle->SetText(FText::FromString(FString::Printf(TEXT("Open research  (%d of %d done)"), Done, Total)));
+		Header = TEXT("Active    /    ")+QRResearchView::NameOf(Node,Active);
+		const float Goal = Node->ResearchPointsRequired;
+		if (Goal>0)
+		{
+			Fraction = QRFieldGeometry::Fraction(RT->AccumulatedResearchPoints,Goal);
+			Header += FString::Printf(TEXT("    •    %d / %d points"),FMath::FloorToInt(FMath::Min(RT->AccumulatedResearchPoints,Goal)),FMath::CeilToInt(Goal));
+		}
+		if (RT->AccumulatedResearchPoints>=Goal)
+		{
+			if (!Research->GetMissingDiscoveries(Active).IsEmpty()) Header += TEXT("    •    Find materials");
+			else if (!Research->GetMissingReferences(Active).IsEmpty()) Header += TEXT("    •    Study parts");
+		}
 	}
+	ProjectText->SetText(FText::FromString(Header));
+	ProjectBar->SetPercent(Fraction);
+	StopButton->SetIsEnabled(!Active.IsNone());
+	StudyButton->SetIsEnabled(Research && Bench->Crafting);
+	RefreshDetail();
+}
 
-	// Active project header.
-	const FName Active = Bench ? Bench->ResearchProjectId : NAME_None;
-	const UQRTechNode* ActiveNode = (Research && !Active.IsNone()) ? Research->GetNodeDefinition(Active) : nullptr;
-	const FQRTechNodeRuntime* ActiveRT = (Research && !Active.IsNone()) ? Research->FindNodeRuntime(Active) : nullptr;
-	if (ProjectText)
+void UQRResearchWidget::RefreshDetail()
+{
+	if (!Details || !StartLabel || !StartButton) return;
+	const auto* Research = GetResearch();
+	const auto* Node = Research ? Research->GetNodeDefinition(Selected) : nullptr;
+	const auto* RT = Research ? Research->FindNodeRuntime(Selected) : nullptr;
+	if (!Node || !RT)
 	{
-		FString Body = TEXT("No project. Pick one below; crafting, harvesting and remnant study add points on their own.");
-		if (ActiveNode && ActiveRT)
+		StartButton->SetIsEnabled(false);
+		StartLabel->SetText(FText::FromString(TEXT("Select a project")));
+		if (DetailSignature!=TEXT("-"))
 		{
-			const TArray<FName> Missing = Research->GetMissingReferences(Active);
-			const bool bPointsDone = ActiveNode->ResearchPointsRequired <= 0.0f
-				|| ActiveRT->AccumulatedResearchPoints >= ActiveNode->ResearchPointsRequired;
-			Body = FString::Printf(TEXT("Researching: %s  -  %d / %d"), *QRNodeName(ActiveNode, Active),
-				FMath::FloorToInt(FMath::Min(ActiveRT->AccumulatedResearchPoints, ActiveNode->ResearchPointsRequired)),
-				FMath::CeilToInt(ActiveNode->ResearchPointsRequired));
-			if (bPointsDone && Missing.Num() > 0)
-			{
-				Body += TEXT("\nEffort complete - waiting for reference parts (Study Parts).");
-			}
+			DetailSignature = TEXT("-");
+			Effort = nullptr;
+			Details->ClearChildren();
+			QRFieldMenu::Wrap(WidgetTree,Details,TEXT("Choose a project to see requirements and unlocks."),15,QRFieldUI::Soft);
 		}
-		ProjectText->SetText(FText::FromString(Body));
+		return;
 	}
-	if (ProjectBar)
+	const auto Missing = Research->GetMissingReferences(Selected);
+	const auto Discoveries = Research->GetMissingDiscoveries(Selected);
+	const auto* Craft = Bench->Crafting.Get();
+	bool bStocked = true;
+	FString Sig = Selected.ToString()+TEXT("|")+ListSignature;
+	TArray<FString> Costs, Parts;
+	for (const auto& Cost : Node->SupplyCost)
 	{
-		float Pct = 0.0f;
-		if (ActiveNode && ActiveRT && ActiveNode->ResearchPointsRequired > 0.0f)
-		{
-			Pct = FMath::Clamp(ActiveRT->AccumulatedResearchPoints / ActiveNode->ResearchPointsRequired, 0.0f, 1.0f);
-		}
-		ProjectBar->SetPercent(Pct);
+		const int32 Have = Craft ? Craft->GetAvailableCount(Cost.ItemId) : 0;
+		if (Have<Cost.Quantity) bStocked = false;
+		Costs.Add(FString::Printf(TEXT("%s    %d / %d"),*FQRItemCatalog::DisplayNameOf(Cost.ItemId).ToString(),Have,Cost.Quantity));
 	}
-	if (StopButton) StopButton->SetIsEnabled(!Active.IsNone());
-
-	// Rows: detail text + Start / Resume / Active.
-	for (const FQRResearchRowRefs& R : RowRefs)
+	for (FName Id : Node->GetAllReferenceIds())
 	{
-		const FQRTechNodeRuntime* RT = Research ? Research->FindNodeRuntime(R.NodeId) : nullptr;
-		const UQRTechNode* Node = Research ? Research->GetNodeDefinition(R.NodeId) : nullptr;
-		if (!RT || !Node) continue;
-		if (UTextBlock* D = R.Detail.Get())
+		const bool bHeld = Craft && Craft->GetAvailableCount(Id)>0;
+		Parts.Add(FQRItemCatalog::DisplayNameOf(Id).ToString()+
+			(!Missing.Contains(Id) ? TEXT("    •    Studied") : bHeld ? TEXT("    •    Ready to study") : TEXT("    •    Missing")));
+	}
+	const bool Unpaid = !Costs.IsEmpty() && !RT->bSupplyPaid;
+	const auto Choice = QRMenuState::Project(QRResearchView::StageOf(RT->State),Bench->ResearchProjectId==Selected,
+		Unpaid,bStocked,RT->AccumulatedResearchPoints,Node->ResearchPointsRequired,RT->bSupplyPaid,!Discoveries.IsEmpty(),!Missing.IsEmpty());
+	StartLabel->SetText(FText::FromString(QRResearchView::Label(Choice)));
+	StartButton->SetIsEnabled(QRMenuState::CanStart(Choice));
+	Sig += FString::Printf(TEXT("|%d/%d"),int32(Choice),int32(RT->bSupplyPaid));
+	if (Unpaid) Sig += FString::Join(Costs,TEXT("|"));
+	Sig += FString::Join(Parts,TEXT("|"));
+	for (FName Id : Discoveries) Sig += TEXT("|")+Id.ToString();
+	const float Goal = Node->ResearchPointsRequired;
+	const FString Points = Goal>0 ? FString::Printf(TEXT("Effort    %d / %d points"),
+		FMath::FloorToInt(FMath::Min(RT->AccumulatedResearchPoints,Goal)),FMath::CeilToInt(Goal)) : FString();
+	if (Sig==DetailSignature)
+	{
+		if (Effort && Effort->GetText().ToString()!=Points) Effort->SetText(FText::FromString(Points));
+		return;
+	}
+	DetailSignature = MoveTemp(Sig);
+	Details->ClearChildren();
+	auto Line = [&](const FString& Text,FLinearColor Color,int32 Size=13)
+	{
+		return QRFieldMenu::Wrap(WidgetTree,Details,Text,Size,Color,5);
+	};
+	auto Heading = [&](const TCHAR* Text)
+	{
+		Details->AddChildToVerticalBox(QRFieldUI::Rule(WidgetTree,QRFieldUI::Action,1))->SetPadding(FMargin(0,7));
+		QRFieldMenu::Wrap(WidgetTree,Details,Text,11,QRFieldUI::Ice,6,90);
+	};
+	Line(QRResearchView::NameOf(Node,Selected),QRFieldUI::Paper,19);
+	// Older authored Field Notes sometimes claim a station that the
+	// installed build table assigns elsewhere. Use the live unlocks below.
+	if (!Node->RequiredDiscoveries.IsEmpty() && Goal<=0 && Costs.IsEmpty() && Parts.IsEmpty())
+		Line(TEXT("Pick up each listed material to complete your field notes."),QRFieldUI::Soft);
+	else if (!Node->Description.IsEmpty()) Line(Node->Description.ToString(),QRFieldUI::Soft);
+	Effort = Goal>0 ? Line(Points,QRFieldUI::Dawn) : nullptr;
+	auto Link = [&](FName Id)
+	{
+		auto* Target = Research->GetNodeDefinition(Id);
+		auto* Button = WidgetTree->ConstructWidget<UQRResearchProjectButton>(UQRResearchProjectButton::StaticClass());
+		Button->NodeId = Id;
+		Button->OwningWidget = this;
+		Button->bJump = true;
+		Button->SetIsEnabled(Target!=nullptr);
+		QRFieldUI::Style(Button,QRFieldUI::Ink,10,6);
+		const FString State = Research->IsTechUnlocked(Id) ? TEXT("Learned") :
+			Research->GetTechNodeState(Id)==EQRTechNodeState::Locked ? TEXT("Locked") : TEXT("Open");
+		QRFieldMenu::Wrap(WidgetTree,QRFieldMenu::Card(WidgetTree,Button),QRResearchView::NameOf(Target,Id)+TEXT("    /    ")+State,
+			12,QRFieldUI::Paper);
+		Details->AddChildToVerticalBox(Button)->SetPadding(FMargin(0,0,0,4));
+	};
+	if (!Node->Prerequisites.IsEmpty())
+	{
+		Heading(TEXT("PREREQUISITES"));
+		for (FName Id : Node->Prerequisites) Link(Id);
+	}
+	if (!Node->RequiredDiscoveries.IsEmpty())
+	{
+		Heading(TEXT("FIELD NOTES"));
+		for (FName Id : Node->RequiredDiscoveries)
+			Line(FQRItemCatalog::DisplayNameOf(Id).ToString()+(Discoveries.Contains(Id) ? TEXT("    •    Pick up") : TEXT("    •    Found")),
+				Discoveries.Contains(Id) ? QRFieldUI::Dawn : QRFieldUI::Paper);
+	}
+	if (!Costs.IsEmpty())
+	{
+		Heading(TEXT("SUPPLIES"));
+		if (RT->bSupplyPaid) Line(TEXT("Paid in full"),QRFieldUI::Ice);
+		else if (RT->State==EQRTechNodeState::Unlocked) Line(TEXT("No payment needed"),QRFieldUI::Ice);
+		else
 		{
-			D->SetText(FText::FromString(BuildNodeDetail(R.NodeId)));
-			D->SetColorAndOpacity(FSlateColor(FLinearColor(0.75f, 0.75f, 0.75f)));
+			Line(TEXT("Consumed once when you start    /    Have vs. need"),QRFieldUI::Soft,12);
+			for (const auto& Cost : Costs) Line(Cost,QRFieldUI::Paper);
 		}
-		FString Label = TEXT("Start");
-		bool bEnabled = true;
-		if (R.NodeId == Active)
-		{
-			Label = TEXT("Active");
-			bEnabled = false;
-		}
-		else if (RT->bSupplyPaid || (Node->SupplyCost.Num() == 0 && RT->AccumulatedResearchPoints > 0.0f))
-		{
-			Label = TEXT("Resume");
-		}
-		else if (Node->SupplyCost.Num() > 0)
-		{
-			Label = TEXT("Pay + Start");
-		}
-		if (UTextBlock* L = R.ButtonLabel.Get()) L->SetText(FText::FromString(Label));
-		if (UButton* B = R.Button.Get()) B->SetIsEnabled(bEnabled);
+	}
+	if (!Parts.IsEmpty())
+	{
+		Heading(TEXT("REFERENCE PARTS    /    KEPT"));
+		for (const auto& Part : Parts) Line(Part,QRFieldUI::Paper);
+	}
+	const auto Stations = QRResearchView::Stations(GetOwningPlayerPawn(),Research).FindRef(Selected);
+	if (!Stations.IsEmpty() || !Node->UnlockedRecipeIds.IsEmpty())
+	{
+		Heading(TEXT("UNLOCKS"));
+		for (const auto& Station : Stations) Line(Station,QRFieldUI::Dawn);
+		for (FName Id : Node->UnlockedRecipeIds) Line(QRResearchView::Recipe(Craft,Id),QRFieldUI::Paper);
+	}
+	bool bFirst = true;
+	for (const auto& Next : Research->TechNodeStates)
+	{
+		const auto* Child = Research->GetNodeDefinition(Next.TechNodeId);
+		if (!Child || !Child->Prerequisites.Contains(Selected)) continue;
+		if (bFirst) { Heading(TEXT("LEADS TO")); bFirst = false; }
+		Link(Next.TechNodeId);
 	}
 }
 
-void UQRResearchWidget::HandleProjectClicked(FName NodeId)
+void UQRResearchWidget::HandleStart()
 {
-	if (!Bench) return;
+	if (!IsValid(Bench.Get()) || Selected.IsNone() || !StartButton || !StartButton->GetIsEnabled()) return;
+	const FName NodeId = Selected;
 	FText Reason;
-	if (Bench->StartResearchProject(NodeId, Reason))
+	if (Bench->StartResearchProject(NodeId,Reason))
 	{
 		QRUISound::PlayConfirm(this);
-		const UQRResearchComponent* Research = GetResearch();
-		const UQRTechNode* Node = Research ? Research->GetNodeDefinition(NodeId) : nullptr;
-		SetStatus(FText::Format(NSLOCTEXT("QR", "ResearchStarted", "Bench is now researching {0}."),
-			FText::FromString(QRNodeName(Node, NodeId))), false);
+		SetStatus(FText::FromString(TEXT("Project started. Progress is shared with the colony.")),false);
 	}
 	else
 	{
 		QRUISound::PlayDeny(this);
-		SetStatus(Reason, true);
+		SetStatus(Reason,true);
 	}
 	RefreshDynamic();
 }
 
 void UQRResearchWidget::HandleStudy()
 {
-	if (!Bench) return;
+	if (!IsValid(Bench.Get())) return;
 	const int32 N = Bench->StudyReferenceParts();
 	if (N > 0)
 	{
 		QRUISound::PlayConfirm(this);
 		SetStatus(FText::Format(NSLOCTEXT("QR", "ResearchStudied",
-			"Studied {0} reference part(s). The colony knows them now; the parts are kept."), FText::AsNumber(N)), false);
+			"Studied {0} reference part(s). The colony knows them now. You keep the parts."), FText::AsNumber(N)), false);
 	}
 	else
 	{
@@ -459,8 +590,8 @@ void UQRResearchWidget::HandleStudy()
 void UQRResearchWidget::HandleStop()
 {
 	QRUISound::PlayClick(this);
-	if (Bench) Bench->StopResearchProject();
-	SetStatus(NSLOCTEXT("QR", "ResearchStopped", "Project stopped. Paid supplies stay paid; Resume any time."), false);
+	if (IsValid(Bench.Get())) Bench->StopResearchProject();
+	SetStatus(NSLOCTEXT("QR", "ResearchStopped", "Project stopped. You can resume without paying again."), false);
 	RefreshDynamic();
 }
 

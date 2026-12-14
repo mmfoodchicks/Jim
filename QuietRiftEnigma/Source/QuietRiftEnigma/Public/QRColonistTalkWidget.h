@@ -8,6 +8,8 @@ class AQRNPCColonist;
 class UTextBlock;
 class UButton;
 class UVerticalBox;
+class UScrollBox;
+class UProgressBar;
 
 /**
  * F on a villager. A short menu built in C++ (no WBP needed):
@@ -46,12 +48,17 @@ public:
 
 protected:
 	virtual TSharedRef<SWidget> RebuildWidget() override;
+	virtual FReply NativeOnPreviewKeyDown(const FGeometry& Geometry, const FKeyEvent& Key) override;
 	virtual void NativeTick(const FGeometry& MyGeometry, float InDeltaTime) override;
 
 private:
 	UPROPERTY()
 	TWeakObjectPtr<AQRNPCColonist> Colonist;
 
+	UPROPERTY() TObjectPtr<UTextBlock> Identity = nullptr;
+	UPROPERTY() TObjectPtr<UTextBlock> TrustLabel = nullptr;
+	UPROPERTY() TObjectPtr<UProgressBar> TrustBar = nullptr;
+	UPROPERTY() TObjectPtr<UScrollBox> ReplyScroll = nullptr;
 	UPROPERTY() TObjectPtr<UTextBlock> NameText   = nullptr;
 	UPROPERTY() TObjectPtr<UTextBlock> StatusText = nullptr;
 	UPROPERTY() TObjectPtr<UTextBlock> ReplyText  = nullptr;
@@ -69,6 +76,7 @@ private:
 	UPROPERTY() TObjectPtr<UTextBlock> RoleLabel   = nullptr;
 	UPROPERTY() TObjectPtr<UButton> ByeButton      = nullptr;
 
+	int32 LastJoinState = INDEX_NONE;
 	float RefreshAccum = 0.0f;
 
 	UButton* AddOption(UVerticalBox* Column, const FText& Label, TObjectPtr<UTextBlock>* OutLabel = nullptr);

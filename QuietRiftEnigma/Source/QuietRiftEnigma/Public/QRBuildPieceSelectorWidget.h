@@ -7,6 +7,8 @@
 
 class UQRBuildModeComponent;
 class UScrollBox;
+class UHorizontalBox;
+class UEditableTextBox;
 class UTextBlock;
 
 /**
@@ -15,9 +17,8 @@ class UTextBlock;
  * row calls SelectPiece(rowId) and dismisses the picker (mode stays
  * active, ghost updates to the chosen piece).
  *
- * Mounted by AQRCharacter when the player enters build mode via the
- * G→building dispatch. Esc / Right-click closes it without changing
- * the current piece.
+ * Select a piece to preview even if short of materials. Research locks
+ * remain visible. Escape clears search first, then closes the picker.
  */
 UCLASS()
 class QUIETRIFTENIGMA_API UQRBuildPieceSelectorWidget : public UUserWidget
@@ -35,10 +36,21 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "QR|UI")
 	void CloseAndReturnToGame();
 
+	void ChooseFilter(int32 Index);
+
 protected:
 	virtual TSharedRef<SWidget> RebuildWidget() override;
+	virtual FReply NativeOnMouseButtonDown(const FGeometry& Geometry, const FPointerEvent& Event) override;
+	virtual void NativeTick(const FGeometry& Geometry, float DeltaTime) override;
+	virtual FReply NativeOnPreviewKeyDown(const FGeometry& Geometry, const FKeyEvent& Key) override;
 
 private:
+	UPROPERTY() TObjectPtr<UEditableTextBox> Search = nullptr;
+	UPROPERTY() TObjectPtr<UHorizontalBox> Filters = nullptr;
+	UFUNCTION() void HandleSearch(const FText& Text);
+	int32 FilterIndex = 0;
+	FString Query;
+
 	UPROPERTY()
 	TObjectPtr<UQRBuildModeComponent> Build = nullptr;
 
@@ -47,13 +59,16 @@ private:
 
 	UPROPERTY()
 	TObjectPtr<UTextBlock> TitleText = nullptr;
+	UPROPERTY() TObjectPtr<UTextBlock> Summary = nullptr;
 
 	UPROPERTY()
 	TObjectPtr<UButton> CloseButton = nullptr;
 
 	UFUNCTION() void HandleClose();
 
-	void RebuildList();
+	void RebuildList(bool bReset = true);
+	float RefreshAccum = 0.f;
+	FString LastRows;
 };
 
 /**
@@ -67,6 +82,7 @@ class QUIETRIFTENIGMA_API UQRBuildPieceButton : public UButton
 
 public:
 	UQRBuildPieceButton();
+	int32 FilterIndex = INDEX_NONE;
 
 	UPROPERTY()
 	FName PieceId;

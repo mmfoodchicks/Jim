@@ -144,7 +144,7 @@ namespace QRFieldUI
 	// Fit both axes with a safe inset. Keep root canvas unscaled so
 	// absolute-to-local cursor positions still work for popups.
 	inline UBorder* Sheet(UWidgetTree* Tree, UCanvasPanel* Canvas, float Width, float Height,
-		EHorizontalAlignment Align=HAlign_Center, float Inset=20, bool bFrameless=false)
+		EHorizontalAlignment Align=HAlign_Center, float Inset=20, bool bFrameless=false, EVerticalAlignment Vertical=VAlign_Center)
 	{
 		UScaleBox* Fit = Tree->ConstructWidget<UScaleBox>(UScaleBox::StaticClass());
 		Fit->SetStretch(EStretch::ScaleToFit);
@@ -158,7 +158,7 @@ namespace QRFieldUI
 		Bounds->SetHeightOverride(Height);
 		auto* Placement = CastChecked<UScaleBoxSlot>(Fit->AddChild(Scaled(Tree,Bounds)));
 		Placement->SetHorizontalAlignment(Align);
-		Placement->SetVerticalAlignment(VAlign_Center);
+		Placement->SetVerticalAlignment(Vertical);
 		UBorder* Panel = Tree->ConstructWidget<UBorder>(UBorder::StaticClass());
 		Panel->SetPadding(FMargin(Inset));
 		if (bFrameless)

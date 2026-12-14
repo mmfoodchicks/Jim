@@ -2178,9 +2178,9 @@ void AQRCharacter::OpenBuildMenu()
 		BuildSelectorOpen = W;
 	}
 
-	// UI-1: the picker is clickable. Not focused, so G still leaves build
-	// mode; picking a piece or Close hands input back to the game.
-	QRUIInput::EnterUI(PC, nullptr);
+	// Focus enables Escape and keyboard navigation. Unhandled bindings
+	// such as G still reach the pawn outside the search field.
+	QRUIInput::EnterUI(PC, BuildSelectorOpen.Get());
 }
 
 void AQRCharacter::OnUseHeldPressed()  { TryUseHeld(true);  }

@@ -171,6 +171,12 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Build")
 	bool HasMaterialsFor(FName PieceId) const;
 
+	// The picker uses the exact same inventory counts as ghost validation.
+	int32 CountAvailable(FName ItemId) const;
+
+	// Shared with the research screen to list stations by the live catalog gate.
+	FName RequiredResearchFor(FName PieceId) const;
+
 	// Research gate (slice 6): the row's RequiredTechNodeId, else the
 	// crafting-station spec's node. True when no research component exists
 	// (bare dev maps). OutReason names the missing research.
@@ -203,7 +209,6 @@ private:
 		UStaticMesh* Mesh, FText& OutReason) const;
 
 	bool ConsumeMaterials(const TArray<FQRRecipeIngredient>& Cost);
-	int32 CountAvailable(FName ItemId) const;
 
 	void SpawnGhost(UStaticMesh* Mesh);
 	void DestroyGhost();

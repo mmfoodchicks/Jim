@@ -6,6 +6,7 @@
 
 class UQRDialogueComponent;
 class UTextBlock;
+class UScrollBox;
 class UButton;
 
 /**
@@ -40,6 +41,8 @@ private:
 
 	UPROPERTY()
 	TObjectPtr<UTextBlock> LineText = nullptr;
+
+	UPROPERTY() TObjectPtr<UScrollBox> Lines = nullptr;
 
 	UPROPERTY()
 	TObjectPtr<UButton> ContinueButton = nullptr;

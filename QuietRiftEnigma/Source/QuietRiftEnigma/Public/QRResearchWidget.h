@@ -6,42 +6,16 @@
 #include "QRResearchWidget.generated.h"
 
 class UScrollBox;
+class UHorizontalBox;
+class UVerticalBox;
+class UEditableTextBox;
 class UProgressBar;
 class UTextBlock;
 class AQRCraftingBench;
 class UQRResearchComponent;
 
-// Widgets of one research row, refreshed at 2 Hz. Owned by the widget
-// tree; weak here.
-struct FQRResearchRowRefs
-{
-	FName                      NodeId;
-	TWeakObjectPtr<UTextBlock> Detail;
-	TWeakObjectPtr<UTextBlock> ButtonLabel;
-	TWeakObjectPtr<UButton>    Button;
-};
-
-/**
- * Research Bench overlay (S6-8). Pure C++ UMG, opened by F on a bench
- * built as BLD_STATION_RESEARCH_BENCH.
- *
- *  ┌──────────────────────────────────────┐
- *  │  Research Bench                      │
- *  │  Researching: Woodwork — 37 / 100    │
- *  │  [progress bar]                      │
- *  │  Open research (4 of 59 done)        │
- *  │   Woodwork  T0 · Materials  [Start]  │
- *  │     Supply: Glassbark Log 3/8 ...    │
- *  │   …                                  │
- *  │  [Study Parts] [Stop] [Close]        │
- *  └──────────────────────────────────────┘
- *
- * Start pays an RS_ project's supply cost from the bench pool (player in
- * reach + bench storage) and puts the bench on it; a paid project that
- * was stopped shows Resume. Study Parts teaches the colony every needed
- * reference part the pool holds (parts are kept). Family points from
- * crafting, harvesting and remnants still flow in passively.
- */
+// Selecting a project or a prerequisite is read-only. Only the separate
+// action button asks the current research bench to start or pay.
 UCLASS()
 class QUIETRIFTENIGMA_API UQRResearchWidget : public UUserWidget
 {
@@ -54,13 +28,22 @@ public:
 	void Bind(AQRCraftingBench* InBench);
 
 	// Called by a row button.
-	void HandleProjectClicked(FName NodeId);
+	void HandleProjectClicked(FName NodeId, bool bJump = false);
+
+	void ChooseFilter(int32 Index);
 
 protected:
 	virtual TSharedRef<SWidget> RebuildWidget() override;
+	virtual FReply NativeOnPreviewKeyDown(const FGeometry& Geometry, const FKeyEvent& Key) override;
 	virtual void NativeTick(const FGeometry& InGeometry, float DeltaTime) override;
 
 private:
+	UPROPERTY() TObjectPtr<UEditableTextBox> Search = nullptr;
+	UPROPERTY() TObjectPtr<UHorizontalBox> Filters = nullptr;
+	UFUNCTION() void HandleSearch(const FText& Text);
+	int32 FilterIndex = 0;
+	FString Query;
+
 	UPROPERTY() TObjectPtr<AQRCraftingBench> Bench = nullptr;
 	UPROPERTY() TObjectPtr<UTextBlock>   ProjectText = nullptr;
 	UPROPERTY() TObjectPtr<UProgressBar> ProjectBar = nullptr;
@@ -71,7 +54,15 @@ private:
 	UPROPERTY() TObjectPtr<UButton>      StopButton = nullptr;
 	UPROPERTY() TObjectPtr<UButton>      CloseButton = nullptr;
 
-	TArray<FQRResearchRowRefs> RowRefs;
+	UPROPERTY() TObjectPtr<UScrollBox> DetailScroll = nullptr;
+	UPROPERTY() TObjectPtr<UVerticalBox> Details = nullptr;
+	UPROPERTY() TObjectPtr<UButton> StartButton = nullptr;
+	UPROPERTY() TObjectPtr<UTextBlock> StartLabel = nullptr;
+	UPROPERTY() TObjectPtr<UTextBlock> Effort = nullptr;
+	FName Selected;
+	FString DetailSignature;
+	UFUNCTION() void HandleStart();
+	void RefreshDetail();
 	FString ListSignature;
 	bool bListDirty = true;
 	float RefreshAccum = 0.0f;
@@ -79,7 +70,6 @@ private:
 	UQRResearchComponent* GetResearch() const;
 	void RebuildList();
 	void RefreshDynamic();
-	FString BuildNodeDetail(FName NodeId) const;
 	void SetStatus(const FText& Msg, bool bError);
 
 	UFUNCTION() void HandleStudy();
@@ -95,9 +85,11 @@ class QUIETRIFTENIGMA_API UQRResearchProjectButton : public UButton
 
 public:
 	UQRResearchProjectButton();
+	int32 FilterIndex = INDEX_NONE;
 
 	UPROPERTY() FName NodeId;
-	UPROPERTY() TWeakObjectPtr<UQRResearchWidget> OwnerWidget;
+	UPROPERTY() TWeakObjectPtr<UQRResearchWidget> OwningWidget;
+	bool bJump = false;
 
 	UFUNCTION() void HandleClicked();
 };

@@ -1,5 +1,8 @@
 #include "QRColonistTalkWidget.h"
-#include "QRFieldUI.h"
+#include "QRFieldMenu.h"
+#include "QRMenuState.h"
+#include "Components/ProgressBar.h"
+#include "InputCoreTypes.h"
 #include "Components/ScrollBox.h"
 #include "QRNPCColonist.h"
 #include "QRNPCBrainComponent.h"
@@ -21,14 +24,6 @@ namespace
 	// Walk this far away and the conversation ends by itself.
 	constexpr float QRTalkLeaveDistanceCm = 800.0f;
 
-	void QRSetFontSize(UTextBlock* T, int32 Size)
-	{
-		if (!T) return;
-		FSlateFontInfo Font = T->GetFont();
-		Font.Size = Size;
-		T->SetFont(Font);
-	}
-
 	void QRShow(UWidget* W, bool bShow)
 	{
 		if (W) W->SetVisibility(bShow ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
@@ -38,6 +33,7 @@ namespace
 UQRColonistTalkWidget::UQRColonistTalkWidget(const FObjectInitializer& OI)
 	: Super(OI)
 {
+	bIsFocusable = true;
 }
 
 UButton* UQRColonistTalkWidget::AddOption(UVerticalBox* Column, const FText& Label, TObjectPtr<UTextBlock>* OutLabel)
@@ -48,9 +44,8 @@ UButton* UQRColonistTalkWidget::AddOption(UVerticalBox* Column, const FText& Lab
 	UTextBlock* T = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
 	T->SetAutoWrapText(true);
 	T->SetText(Label);
-	T->SetColorAndOpacity(FSlateColor(FLinearColor(0.92f, 0.92f, 0.86f, 1.0f)));
-	QRSetFontSize(T, 14);
-	B->AddChild(T);
+	QRFieldUI::Type(T,13,QRFieldUI::Paper);
+	CastChecked<UButtonSlot>(B->AddChild(T))->SetHorizontalAlignment(HAlign_Fill);
 	if (UVerticalBoxSlot* S = Column->AddChildToVerticalBox(B))
 	{
 		S->SetPadding(FMargin(0.0f, 3.0f, 0.0f, 0.0f));
@@ -66,44 +61,57 @@ TSharedRef<SWidget> UQRColonistTalkWidget::RebuildWidget()
 		UCanvasPanel* Canvas = WidgetTree->ConstructWidget<UCanvasPanel>(UCanvasPanel::StaticClass());
 		WidgetTree->RootWidget = Canvas;
 
-		auto* Panel = QRFieldUI::Sheet(WidgetTree,Canvas,470,590,HAlign_Right);
-		auto* Scroll = WidgetTree->ConstructWidget<UScrollBox>(UScrollBox::StaticClass());
-		Panel->SetContent(Scroll);
-		auto* Column = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
-		Scroll->AddChild(Column);
-
+		auto* Panel = QRFieldUI::Sheet(WidgetTree,Canvas,480,654,HAlign_Right,22);
+		auto* Body = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
+		Panel->SetContent(Body);
+		Identity = QRFieldMenu::Wrap(WidgetTree,Body,TEXT("SURVIVOR"),11,QRFieldUI::Ice,3,145);
 		NameText = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
-		NameText->SetColorAndOpacity(FSlateColor(FLinearColor(0.88f, 0.84f, 0.62f, 1.0f)));
-		QRSetFontSize(NameText, 20);
-		Column->AddChildToVerticalBox(NameText);
+		QRFieldUI::Type(NameText,22,QRFieldUI::Paper,30);
+		Body->AddChildToVerticalBox(QRFieldUI::FitLine(WidgetTree,NameText))->SetPadding(FMargin(0,0,0,6));
+		TrustLabel = QRFieldMenu::Wrap(WidgetTree,Body,TEXT(""),12,QRFieldUI::Dawn,5);
+		auto* Gauge = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass());
+		Gauge->SetHeightOverride(5);
+		TrustBar = WidgetTree->ConstructWidget<UProgressBar>(UProgressBar::StaticClass());
+		Gauge->SetContent(TrustBar);
+		Body->AddChildToVerticalBox(Gauge);
+		StatusText = QRFieldMenu::Wrap(WidgetTree,Body,TEXT(""),13,QRFieldUI::Soft,10);
+		CastChecked<UVerticalBoxSlot>(StatusText->Slot)->SetPadding(FMargin(0,7,0,10));
 
-		StatusText = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
-		StatusText->SetColorAndOpacity(FSlateColor(FLinearColor(0.65f, 0.7f, 0.66f, 1.0f)));
-		StatusText->SetAutoWrapText(true);
-		QRSetFontSize(StatusText, 12);
-		if (UVerticalBoxSlot* S = Column->AddChildToVerticalBox(StatusText))
-		{
-			S->SetPadding(FMargin(0.0f, 2.0f, 0.0f, 8.0f));
-		}
-
+		// Keep replies in sight while browsing orders. Long responses scroll
+		// independently and every new line begins at the top.
+		auto* Speech = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass());
+		Speech->SetBrushColor(QRFieldUI::Well);
+		Speech->SetPadding(FMargin(14,10));
+		auto* Height = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass());
+		Height->SetHeightOverride(106);
+		Height->SetContent(Speech);
+		Body->AddChildToVerticalBox(Height)->SetPadding(FMargin(0,0,0,12));
+		ReplyScroll = WidgetTree->ConstructWidget<UScrollBox>(UScrollBox::StaticClass());
+		Speech->SetContent(ReplyScroll);
 		ReplyText = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
-		ReplyText->SetColorAndOpacity(FSlateColor(FLinearColor::White));
 		ReplyText->SetAutoWrapText(true);
-		QRSetFontSize(ReplyText, 15);
-		if (UVerticalBoxSlot* S = Column->AddChildToVerticalBox(ReplyText))
-		{
-			S->SetPadding(FMargin(0.0f, 0.0f, 0.0f, 10.0f));
-		}
+		QRFieldUI::Type(ReplyText,15,QRFieldUI::Paper);
+		ReplyScroll->AddChild(ReplyText);
 
+		auto* Choices = WidgetTree->ConstructWidget<UScrollBox>(UScrollBox::StaticClass());
+		Body->AddChildToVerticalBox(Choices)->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+		auto* Column = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
+		Choices->AddChild(Column);
 		ChatButton   = AddOption(Column, NSLOCTEXT("QR", "TalkChat",   "Who are you?"));
 		FoodButton   = AddOption(Column, NSLOCTEXT("QR", "TalkFood",   "Give food"));
 		NeedButton   = AddOption(Column, FText::GetEmpty(), &NeedLabel);
 		JoinButton   = AddOption(Column, NSLOCTEXT("QR", "TalkJoin",   "Join my camp"), &JoinLabel);
+		auto* Orders = QRFieldUI::Line(WidgetTree,Column,TEXT("ORDERS"),10,QRFieldUI::Ice,145);
+		CastChecked<UVerticalBoxSlot>(Orders->Slot)->SetPadding(FMargin(0,11,0,2));
 		FollowButton = AddOption(Column, NSLOCTEXT("QR", "TalkFollow", "Follow me"));
 		WaitButton   = AddOption(Column, NSLOCTEXT("QR", "TalkWait",   "Wait here"));
 		ResumeButton = AddOption(Column, NSLOCTEXT("QR", "TalkResume", "Back to your routine"));
 		RoleButton   = AddOption(Column, FText::GetEmpty(), &RoleLabel);
-		ByeButton    = AddOption(Column, NSLOCTEXT("QR", "TalkBye",    "Goodbye"));
+		Body->AddChildToVerticalBox(QRFieldUI::Rule(WidgetTree,QRFieldUI::Action,1))->SetPadding(FMargin(0,8,0,2));
+		ByeButton = AddOption(Body,NSLOCTEXT("QR", "TalkBye","Goodbye"));
+		QRFieldUI::Style(ByeButton,QRFieldUI::Action);
+		ChatButton->SetToolTipText(FText::FromString(TEXT("A survivor gains trust on the first chat of the day.")));
+		FoodButton->SetToolTipText(FText::FromString(TEXT("Give one food item. Up to two food gifts per day.")));
 
 		ChatButton  ->OnClicked.AddDynamic(this, &UQRColonistTalkWidget::HandleChat);
 		FoodButton  ->OnClicked.AddDynamic(this, &UQRColonistTalkWidget::HandleFood);
@@ -142,7 +150,11 @@ void UQRColonistTalkWidget::Bind(AQRNPCColonist* InColonist)
 
 void UQRColonistTalkWidget::ShowReply(const FText& Reply)
 {
-	if (ReplyText && !Reply.IsEmpty()) ReplyText->SetText(Reply);
+	if (ReplyText && !Reply.IsEmpty())
+	{
+		ReplyText->SetText(Reply);
+		if (ReplyScroll) ReplyScroll->ScrollToStart();
+	}
 	RefreshStatus();
 }
 
@@ -151,56 +163,60 @@ void UQRColonistTalkWidget::RefreshStatus()
 	const AQRNPCColonist* C = Colonist.Get();
 	if (!C) return;
 
-	if (NameText)
+	const auto* Brain = C->Brain.Get();
+	const bool bFollow = Brain && Brain->IsFollowing();
+	const bool bWait = Brain && Brain->IsHolding();
+	const bool bReady = C->CanJoinNow();
+	auto Write = [](UTextBlock* Target, const FText& Value)
 	{
-		NameText->SetText(C->bRecruited
-			? FText::Format(NSLOCTEXT("QR", "TalkNameMember", "{0}  -  {1}"), C->DisplayName, C->GetRoleLabel())
-			: FText::Format(NSLOCTEXT("QR", "TalkNameStranger", "{0}  -  survivor"), C->DisplayName));
-	}
-
-	const UQRNPCBrainComponent* Brain = C->Brain;
-	const FText Orders = (Brain && Brain->IsFollowing()) ? NSLOCTEXT("QR", "TalkOrdFollow", "Following you.")
-		: (Brain && Brain->IsHolding()) ? NSLOCTEXT("QR", "TalkOrdWait", "Waiting where you left them.")
+		if (Target && !Target->GetText().EqualTo(Value)) Target->SetText(Value);
+	};
+	Write(NameText,C->DisplayName);
+	Write(Identity,C->bRecruited
+		? FText::Format(NSLOCTEXT("QR","MemberRole","COLONY    /    {0}"),C->GetRoleLabel())
+		: NSLOCTEXT("QR","WreckSurvivor","SURVIVOR"));
+	const FText Order = bFollow ? NSLOCTEXT("QR","TalkOrdFollow","Following you.")
+		: bWait ? NSLOCTEXT("QR","TalkOrdWait","Waiting where you left them.")
 		: FText::GetEmpty();
-
-	if (StatusText)
+	if (TrustBar)
 	{
-		if (C->bRecruited)
-		{
-			StatusText->SetText(FText::Format(NSLOCTEXT("QR", "TalkStatusMember",
-				"Colony member. {0}"), Orders));
-		}
-		else
-		{
-			const FText NeedLine = C->bNeedMet
-				? NSLOCTEXT("QR", "TalkNeedMet", "You helped them.")
-				: FText::Format(NSLOCTEXT("QR", "TalkNeedLine", "Needs {0}."), C->GetNeedLabel());
-			StatusText->SetText(FText::Format(NSLOCTEXT("QR", "TalkStatusStranger",
-				"Trust {0} / {1}.  {2}  {3}"),
-				FText::AsNumber(FMath::RoundToInt(C->Rapport)),
-				FText::AsNumber(FMath::RoundToInt(C->RecruitRapportNeeded)),
-				NeedLine, Orders));
-		}
+		TrustBar->SetPercent(C->bRecruited ? 1.f : QRMenuState::Trust(C->Rapport,C->RecruitRapportNeeded));
+		TrustBar->SetFillColorAndOpacity(bReady || C->bRecruited ? QRFieldUI::Ice : QRFieldUI::Dawn);
 	}
-
+	QRShow(TrustLabel,!C->bRecruited);
+	if (C->bRecruited)
+	{
+		Write(StatusText,Order.IsEmpty() ? NSLOCTEXT("QR","Routine","Following their daily routine.") : Order);
+	}
+	else
+	{
+		Write(TrustLabel,FText::Format(NSLOCTEXT("QR","TalkTrust","Trust    {0} / {1}    •    {2}"),
+			FText::AsNumber(FMath::RoundToInt(C->Rapport)),FText::AsNumber(FMath::RoundToInt(C->RecruitRapportNeeded)),
+			bReady ? NSLOCTEXT("QR","CanRecruit","Ready to join") : NSLOCTEXT("QR","AwaitTrust","Building trust")));
+		const FText NeedLine = C->bNeedMet ? NSLOCTEXT("QR","TalkNeedMet","You helped them.")
+			: FText::Format(NSLOCTEXT("QR","TalkNeedLine","Needs {0}."),C->GetNeedLabel());
+		Write(StatusText,FText::Format(NSLOCTEXT("QR","TalkNeedAndOrder","{0}  {1}"),NeedLine,Order));
+	}
 	QRShow(NeedButton, !C->bRecruited && !C->bNeedMet);
-	if (NeedLabel)
+	Write(NeedLabel,FText::Format(NSLOCTEXT("QR","TalkGiveNeed","Give them {0}"),C->GetNeedLabel()));
+	QRShow(JoinButton,!C->bRecruited);
+	Write(JoinLabel,bReady ? NSLOCTEXT("QR","TalkJoinReady","Join my camp")
+		: NSLOCTEXT("QR","AskRecruit","Ask about joining my camp"));
+	if (JoinButton && LastJoinState!=int32(bReady))
 	{
-		NeedLabel->SetText(FText::Format(NSLOCTEXT("QR", "TalkGiveNeed", "Give them {0}"), C->GetNeedLabel()));
+		QRFieldUI::Style(JoinButton,bReady ? QRFieldUI::Action : QRFieldUI::Well);
+		LastJoinState = int32(bReady);
 	}
-	QRShow(JoinButton, !C->bRecruited);
-	if (JoinLabel)
-	{
-		JoinLabel->SetText(C->CanJoinNow()
-			? NSLOCTEXT("QR", "TalkJoinReady", "Join my camp")
-			: NSLOCTEXT("QR", "TalkJoinNotYet", "Join my camp (they don't trust you yet)"));
-	}
-	QRShow(RoleButton, C->bRecruited);
-	if (RoleLabel)
-	{
-		RoleLabel->SetText(FText::Format(NSLOCTEXT("QR", "TalkRole", "Change job (now: {0})"), C->GetRoleLabel()));
-	}
-	QRShow(ResumeButton, Brain && (Brain->IsFollowing() || Brain->IsHolding()));
+	QRShow(RoleButton,C->bRecruited);
+	Write(RoleLabel,FText::Format(NSLOCTEXT("QR","TalkRoleNew","Change job    /    {0}"),C->GetRoleLabel()));
+	QRShow(ResumeButton,bFollow || bWait);
+}
+
+FReply UQRColonistTalkWidget::NativeOnPreviewKeyDown(const FGeometry& Geometry, const FKeyEvent& Key)
+{
+	if (Key.GetKey()!=EKeys::Escape) return Super::NativeOnPreviewKeyDown(Geometry,Key);
+	if (!Key.IsRepeat()) HandleBye();
+	return FReply::Handled();
 }
 
 void UQRColonistTalkWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTime)

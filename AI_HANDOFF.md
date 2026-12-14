@@ -6,6 +6,23 @@ Use only `claude/unreal-cpp-blueprint-catchup-nGaRb`. Check the remote tip and l
 
 Brodey confirmed on 2026-12-14 that the final animals should look photorealistic and move like living creatures. Keep the alien anatomy and species cues in the Visual World Bible and PLANET_MATERIALS_SCIENCE.md. The simplified December rig reel demonstrates motion only. For final art, judge close-up surface detail, weight transfer, breathing, ground contact and reactions to the environment in Unreal under actual gameplay lighting. Check performance at herd scale too.
 
+## 2026-12-14 | Codex | UI Phase 5, research, conversations and construction
+
+Started at 297c698 on the shared branch. Brodey is away from the desktop. The new UI passes have no Windows playtest yet. Keep the same branch and preserve local map, config and Blender changes. No new Python, content assets, maps, save fields, input bindings or gameplay balance changes for this pass.
+
+- Research Bench has separate project and detail panes. Search within Open, Locked, Learned or All by technology, family, recipe or station. Click a prerequisite or Leads to link to switch to All and jump there. Inspecting never starts or pays. The separate project button uses the existing bench path. Supplies are spent once. Study parts remains colony-wide and keeps the items. Pure Field Notes require pickups. A completed project leaving its filter does not automatically put a different payment under the pointer.
+- Construction sorts stocked pieces ahead of shortages and locks. Search or use All, Stocked, Stations and Locked. Only research locks block selection. Shortages still allow ghost preview. Live counts use the same player inventory as placement. Selecting or closing returns control, G exits build mode outside text entry. Escape clears search then closes in both pickers.
+- The cookfire has conflicting source data. qr_seed_data_tables.py names RS_COOKING_T0, native station specs and the research import use TN_PRIM_FIRE for construction. Both screens now use the placement component's RequiredResearchFor, respecting the installed catalog row first and native fallback second. This preserves gameplay. The separate cooked recipe gate still belongs to Cooking. Verify the installed row before changing progression or reseeding.
+- Villager conversations display the actual trust threshold, current need, order and role. The pinned reply scrolls separately from actions. Goodbye remains visible and Esc closes. Existing RPCs, gift effects, role cycle, trust checks and 8 m leave distance remain unchanged. Scripted dialogue has a bottom panel with scrollable lines and a fixed Continue. The preview uses illustrative inventory, scene, values and timing.
+- Ran all 17 standalone C++ executables under UBSan and 32 Python tests. New field_menus.cpp checks 1,152 project combinations, eight build states and 10,100 trust samples. These cannot validate Unreal Header Tool, UMG input or the actual installed data.
+
+### Combined Windows check for Brodey and Claude
+
+1. Close Unreal, pull this branch with --ff-only, rebuild Development Editor Win64. Back up QuickSave before testing a new game. No Python import for the UI. The earlier wildlife setup is separate.
+2. Start at Main Menu, check the orbital image through Continue or New Game and verify controls after reveal. Try a small docked viewport and fullscreen, at 80% and 135% UI scale. Check the active canteen, mission distances, low vitals, I → List view, dragging to a gear slot, B search and Escape, pause → Settings → Resume. Verify map travel in a packaged development build too.
+3. At a research bench, use All → Hafting → Knapping and inspect the missing discovery. Test a paid project, Stop and Resume without charging twice. Check that Study parts keeps items. Check a station against Construction, especially Cookfire. Search for a material, inspect a locked piece, preview one that is short, rotate with R and leave with G. Check typing G in search and clicking empty panel space.
+4. F on a survivor. Check a long need, trust before and after chat or a gift, joining, Follow, Wait, Back to routine, Change job and Goodbye. Verify movement after Esc, a conversation ending naturally and walking away. Host/client status still depends on existing replication.
+
 ## 2026-12-14 | Codex | UI Phase 4, HUD, equipment and pause
 
 Started at 1663c911 on the shared branch. Kept the existing HUD regions, interface scale and seven equipment targets. Brodey wants the field UI to feel consistent with Jovian Dawn while leaving more of the game visible and fitting a docked PIE window.

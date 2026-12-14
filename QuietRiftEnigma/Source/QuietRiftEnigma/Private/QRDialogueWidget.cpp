@@ -1,5 +1,6 @@
 #include "QRDialogueWidget.h"
 #include "QRDialogueComponent.h"
+#include "QRFieldUI.h"
 #include "QRUISound.h"
 #include "QRUIInput.h"
 #include "Blueprint/WidgetTree.h"
@@ -14,6 +15,7 @@
 UQRDialogueWidget::UQRDialogueWidget(const FObjectInitializer& OI)
 	: Super(OI)
 {
+	bIsFocusable = true;
 }
 
 TSharedRef<SWidget> UQRDialogueWidget::RebuildWidget()
@@ -23,51 +25,22 @@ TSharedRef<SWidget> UQRDialogueWidget::RebuildWidget()
 		UCanvasPanel* Canvas = WidgetTree->ConstructWidget<UCanvasPanel>(UCanvasPanel::StaticClass());
 		WidgetTree->RootWidget = Canvas;
 
-		// Bottom-center letterboxed box.
-		UBorder* Panel = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass());
-		Panel->SetBrushColor(FLinearColor(0.0f, 0.0f, 0.0f, 0.78f));
-		Panel->SetPadding(FMargin(24.0f));
-		UCanvasPanelSlot* PanelSlot = Canvas->AddChildToCanvas(Panel);
-		if (PanelSlot)
-		{
-			PanelSlot->SetAnchors(FAnchors(0.1f, 1.0f, 0.9f, 1.0f));
-			PanelSlot->SetAlignment(FVector2D(0.0f, 1.0f));
-			PanelSlot->SetOffsets(FMargin(0.0f, -240.0f, 0.0f, 24.0f));
-		}
-
-		UVerticalBox* Column = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
+		auto* Panel = QRFieldUI::Sheet(WidgetTree,Canvas,812,238,HAlign_Center,20,false,VAlign_Bottom);
+		auto* Column = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
 		Panel->SetContent(Column);
-
 		SpeakerText = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
-		SpeakerText->SetText(FText::FromString(TEXT("...")));
-		SpeakerText->SetColorAndOpacity(FSlateColor(FLinearColor(0.85f, 0.85f, 0.65f, 1.0f)));
-		{
-			FSlateFontInfo Font = SpeakerText->GetFont();
-			Font.Size = 18;
-			SpeakerText->SetFont(Font);
-		}
-		UVerticalBoxSlot* SS = Column->AddChildToVerticalBox(SpeakerText);
-		if (SS) SS->SetPadding(FMargin(0, 0, 0, 8));
-
+		QRFieldUI::Type(SpeakerText,16,QRFieldUI::Dawn,60);
+		Column->AddChildToVerticalBox(QRFieldUI::FitLine(WidgetTree,SpeakerText))->SetPadding(FMargin(0,0,0,6));
+		Column->AddChildToVerticalBox(QRFieldUI::Rule(WidgetTree,QRFieldUI::Action,1))->SetPadding(FMargin(0,0,0,9));
+		Lines = WidgetTree->ConstructWidget<UScrollBox>(UScrollBox::StaticClass());
+		Column->AddChildToVerticalBox(Lines)->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
 		LineText = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
-		LineText->SetText(FText::FromString(TEXT("")));
-		LineText->SetColorAndOpacity(FSlateColor(FLinearColor::White));
 		LineText->SetAutoWrapText(true);
-		{
-			FSlateFontInfo Font = LineText->GetFont();
-			Font.Size = 16;
-			LineText->SetFont(Font);
-		}
-		Column->AddChildToVerticalBox(LineText);
-
-		ContinueButton = WidgetTree->ConstructWidget<UButton>(UButton::StaticClass());
-		UTextBlock* CT = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
-		CT->SetText(FText::FromString(TEXT("Continue")));
-		CT->SetJustification(ETextJustify::Center);
-		CT->SetColorAndOpacity(FSlateColor(FLinearColor::White));
-		ContinueButton->AddChild(CT);
-		UVerticalBoxSlot* CBS = Column->AddChildToVerticalBox(ContinueButton);
-		if (CBS) CBS->SetPadding(FMargin(0, 16, 0, 0));
+		QRFieldUI::Type(LineText,16,QRFieldUI::Paper);
+		Lines->AddChild(LineText);
+		ContinueButton = QRFieldUI::MenuAction(WidgetTree,Column,TEXT("Continue"));
+		QRFieldUI::Style(ContinueButton,QRFieldUI::Action,24,8);
+		CastChecked<UVerticalBoxSlot>(ContinueButton->Slot)->SetHorizontalAlignment(HAlign_Right);
 		ContinueButton->OnClicked.AddDynamic(this, &UQRDialogueWidget::HandleContinue);
 	}
 	return Super::RebuildWidget();
@@ -100,6 +73,7 @@ void UQRDialogueWidget::HandleLineSpoken(FText Speaker, FText SubstitutedText)
 {
 	if (SpeakerText) SpeakerText->SetText(Speaker);
 	if (LineText)    LineText->SetText(SubstitutedText);
+	if (Lines) Lines->ScrollToStart();
 }
 
 void UQRDialogueWidget::HandleEnded()

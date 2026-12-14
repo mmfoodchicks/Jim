@@ -1,5 +1,9 @@
 #include "QRBuildPieceSelectorWidget.h"
-#include "QRFieldUI.h"
+#include "QRFieldMenu.h"
+#include "QRMenuState.h"
+#include "QRItemCatalog.h"
+#include "QRCraftingBench.h"
+#include "InputCoreTypes.h"
 #include "QRBuildModeComponent.h"
 #include "QRBuildTypes.h"
 #include "QRUISound.h"
@@ -25,27 +29,29 @@ UQRBuildPieceButton::UQRBuildPieceButton()
 
 void UQRBuildPieceButton::HandleClicked()
 {
+	auto* Picker = Cast<UQRBuildPieceSelectorWidget>(OwningWidget.Get());
+	if (FilterIndex!=INDEX_NONE)
+	{
+		if (Picker) Picker->ChooseFilter(FilterIndex);
+		return;
+	}
+	if (!Picker || !TargetBuild.IsValid() || PieceId.IsNone()) return;
+	FText Reason;
+	if (!TargetBuild->IsPieceUnlocked(PieceId,Reason))
+	{
+		QRUISound::PlayDeny(this);
+		Picker->Bind(TargetBuild.Get());
+		return;
+	}
+	TargetBuild->SelectPiece(PieceId);
 	QRUISound::PlayConfirm(this);
-	if (TargetBuild.IsValid() && !PieceId.IsNone())
-	{
-		TargetBuild->SelectPiece(PieceId);
-	}
-	// Dismiss the picker. Build mode stays active; the bench's Build...
-	// button (or a held BLD_ item) shows it again.
-	if (UQRBuildPieceSelectorWidget* Sel = Cast<UQRBuildPieceSelectorWidget>(OwningWidget.Get()))
-	{
-		Sel->CloseAndReturnToGame();
-	}
-	else if (OwningWidget.IsValid())
-	{
-		OwningWidget->RemoveFromParent();
-	}
+	Picker->CloseAndReturnToGame();
 }
-
 
 UQRBuildPieceSelectorWidget::UQRBuildPieceSelectorWidget(const FObjectInitializer& OI)
 	: Super(OI)
 {
+	bIsFocusable = true;
 }
 
 TSharedRef<SWidget> UQRBuildPieceSelectorWidget::RebuildWidget()
@@ -54,35 +60,25 @@ TSharedRef<SWidget> UQRBuildPieceSelectorWidget::RebuildWidget()
 	{
 		UCanvasPanel* Canvas = WidgetTree->ConstructWidget<UCanvasPanel>(UCanvasPanel::StaticClass());
 		WidgetTree->RootWidget = Canvas;
+		// The chooser is modal. A click in a gap must never place a ghost.
+		Canvas->SetVisibility(ESlateVisibility::Visible);
 
-		UBorder* Panel = QRFieldUI::Sheet(WidgetTree,Canvas,408,584,HAlign_Right);
-		UVerticalBox* Column = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
+		auto* Panel = QRFieldUI::Sheet(WidgetTree,Canvas,494,644,HAlign_Right);
+		auto* Column = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
 		Panel->SetContent(Column);
-
-		TitleText = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
-		TitleText->SetText(FText::FromString(TEXT("Build Pieces")));
-		TitleText->SetColorAndOpacity(FSlateColor(FLinearColor::White));
-		{
-			FSlateFontInfo Font = TitleText->GetFont();
-			Font.Size = 22;
-			TitleText->SetFont(Font);
-		}
-		UVerticalBoxSlot* TS = Column->AddChildToVerticalBox(TitleText);
-		if (TS) TS->SetPadding(FMargin(0, 0, 0, 12));
-
+		TitleText = QRFieldUI::Line(WidgetTree,Column,TEXT("CONSTRUCTION"),21,QRFieldUI::Paper,100,4);
+		Summary = QRFieldUI::Line(WidgetTree,Column,TEXT(""),12,QRFieldUI::Dawn,15,12);
+		Search = QRFieldMenu::SearchBox(WidgetTree,Column,TEXT("Find a piece, category or material"));
+		Search->OnTextChanged.AddDynamic(this,&UQRBuildPieceSelectorWidget::HandleSearch);
+		Filters = QRFieldMenu::Tabs<UQRBuildPieceButton>(WidgetTree,Column,this,
+			{TEXT("All"),TEXT("Stocked"),TEXT("Stations"),TEXT("Locked")});
 		List = WidgetTree->ConstructWidget<UScrollBox>(UScrollBox::StaticClass());
-		UVerticalBoxSlot* LS = Column->AddChildToVerticalBox(List);
-		if (LS) LS->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+		Column->AddChildToVerticalBox(List)->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
 
-		CloseButton = WidgetTree->ConstructWidget<UButton>(UButton::StaticClass());
-		QRFieldUI::Style(CloseButton,QRFieldUI::Action);
-		UTextBlock* CT = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
-		CT->SetText(FText::FromString(TEXT("Close")));
-		CT->SetJustification(ETextJustify::Center);
-		CT->SetColorAndOpacity(FSlateColor(FLinearColor::White));
-		CloseButton->AddChild(CT);
-		UVerticalBoxSlot* CBS = Column->AddChildToVerticalBox(CloseButton);
-		if (CBS) CBS->SetPadding(FMargin(0, 12, 0, 0));
+		Column->AddChildToVerticalBox(QRFieldUI::Rule(WidgetTree,QRFieldUI::Action,2))->SetPadding(FMargin(0,8));
+		QRFieldMenu::Wrap(WidgetTree,Column,TEXT("Select to preview. Materials are spent on placement."),12,QRFieldUI::Soft,6);
+		QRFieldUI::Line(WidgetTree,Column,TEXT("LMB   Place       R   Rotate       G   Exit build mode"),11,QRFieldUI::Ice,10,8);
+		CloseButton = QRFieldUI::MenuAction(WidgetTree,Column,TEXT("Close picker"));
 		CloseButton->OnClicked.AddDynamic(this, &UQRBuildPieceSelectorWidget::HandleClose);
 	}
 	return Super::RebuildWidget();
@@ -94,44 +90,138 @@ void UQRBuildPieceSelectorWidget::Bind(UQRBuildModeComponent* InBuild)
 	RebuildList();
 }
 
-void UQRBuildPieceSelectorWidget::RebuildList()
+void UQRBuildPieceSelectorWidget::HandleSearch(const FText& Text)
 {
-	if (!List) return;
-	List->ClearChildren();
-	if (!Build || !Build->PieceCatalog) return;
+	Query = Text.ToString().TrimStartAndEnd();
+	RebuildList();
+}
 
-	for (const TPair<FName, uint8*>& Pair : Build->PieceCatalog->GetRowMap())
+void UQRBuildPieceSelectorWidget::ChooseFilter(int32 Index)
+{
+	FilterIndex = Index;
+	QRFieldMenu::Highlight(Filters,FilterIndex);
+	QRUISound::PlayClick(this);
+	RebuildList();
+}
+
+FReply UQRBuildPieceSelectorWidget::NativeOnPreviewKeyDown(const FGeometry& Geometry, const FKeyEvent& Key)
+{
+	if (Key.GetKey()!=EKeys::Escape) return Super::NativeOnPreviewKeyDown(Geometry,Key);
+	if (!Key.IsRepeat())
 	{
-		const FQRBuildPieceRow* Row = reinterpret_cast<const FQRBuildPieceRow*>(Pair.Value);
-		if (!Row) continue;
-		FString Display = Row->DisplayName.IsEmpty()
-			? Pair.Key.ToString()
-			: Row->DisplayName.ToString();
-
-		// Research-locked pieces (crafting stations) stay listed so the
-		// player can see what research opens them, but can't be picked.
-		FText LockReason;
-		const bool bUnlocked = Build->IsPieceUnlocked(Pair.Key, LockReason);
-		if (!bUnlocked)
+		if (Search && !Search->GetText().IsEmpty())
 		{
-			Display += FString::Printf(TEXT("  (%s)"), *LockReason.ToString());
+			Search->SetText(FText::GetEmpty());
+			if (!Query.IsEmpty()) HandleSearch(FText::GetEmpty());
+			SetKeyboardFocus();
 		}
-
-		UQRBuildPieceButton* Btn = WidgetTree->ConstructWidget<UQRBuildPieceButton>(UQRBuildPieceButton::StaticClass());
-		QRFieldUI::Style(Btn,QRFieldUI::Action);
-		Btn->PieceId      = Pair.Key;
-		Btn->TargetBuild  = Build;
-		Btn->OwningWidget = this;
-
-		UTextBlock* Label = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
-		Label->SetText(FText::FromString(Display));
-		Label->SetJustification(ETextJustify::Left);
-		Label->SetColorAndOpacity(FSlateColor(bUnlocked ? FLinearColor::White : FLinearColor(0.55f, 0.55f, 0.55f)));
-		Btn->AddChild(Label);
-		Btn->SetIsEnabled(bUnlocked);
-
-		List->AddChild(Btn);
+		else HandleClose();
 	}
+	return FReply::Handled();
+}
+
+FReply UQRBuildPieceSelectorWidget::NativeOnMouseButtonDown(const FGeometry& Geometry, const FPointerEvent& Event)
+{
+	if (Event.GetEffectingButton()==EKeys::LeftMouseButton) return FReply::Handled();
+	return Super::NativeOnMouseButtonDown(Geometry,Event);
+}
+
+void UQRBuildPieceSelectorWidget::NativeTick(const FGeometry& Geometry, float DeltaTime)
+{
+	Super::NativeTick(Geometry,DeltaTime);
+	RefreshAccum += DeltaTime;
+	if (RefreshAccum<.75f) return;
+	RefreshAccum = 0;
+	RebuildList(false);
+}
+
+void UQRBuildPieceSelectorWidget::RebuildList(bool bReset)
+{
+	if (!List || !Summary) return;
+	struct FEntry
+	{
+		FName Id;
+		FString Name, Category, Cost, Lock;
+		int32 Rank;
+	};
+	TArray<FEntry> Rows;
+	int32 Stocked = 0;
+	const UDataTable* Catalog = IsValid(Build.Get()) ? Build->PieceCatalog.Get() : nullptr;
+	if (Catalog)
+	{
+		for (const FName Id : Catalog->GetRowNames())
+		{
+			const auto* Piece = Catalog->FindRow<FQRBuildPieceRow>(Id,TEXT("QRBuildPicker"),false);
+			if (!Piece) continue;
+			FText Reason;
+			const bool bOpen = Build->IsPieceUnlocked(Id,Reason);
+			const bool bSupplied = Build->HasMaterialsFor(Id);
+			const bool bStation = AQRCraftingBench::FindStationSpec(Id)!=nullptr;
+			if (!QRMenuState::BuildTab(FilterIndex,bOpen,bSupplied,bStation)) continue;
+			const FString Name = Piece->DisplayName.IsEmpty() ? FQRItemCatalog::PrettyName(Id) : Piece->DisplayName.ToString();
+			const FString Category = bStation ? FString(TEXT("Station")) :
+				StaticEnum<EQRBuildCategory>()->GetDisplayNameTextByValue(int64(Piece->Category)).ToString();
+			TArray<FString> Parts;
+			for (const auto& Cost : Piece->MaterialCost)
+			{
+				if (Cost.bIsReusable) continue;
+				Parts.Add(FString::Printf(TEXT("%s  %d/%d"),*FQRItemCatalog::DisplayNameOf(Cost.ItemId).ToString(),
+					Build->CountAvailable(Cost.ItemId),Cost.Quantity));
+			}
+			const FString CostText = Parts.IsEmpty() ? FString(TEXT("No materials needed")) : FString::Join(Parts,TEXT("    •    "));
+			if (!Query.IsEmpty() && !Name.Contains(Query) && !Category.Contains(Query) &&
+				!CostText.Contains(Query) && !Reason.ToString().Contains(Query)) continue;
+			if (bOpen && bSupplied) ++Stocked;
+			Rows.Add(FEntry{Id,Name,Category,CostText,Reason.ToString(),QRMenuState::BuildRank(bOpen,bSupplied)});
+		}
+	}
+	Rows.Sort([](const FEntry& A, const FEntry& B)
+	{
+		if (A.Rank!=B.Rank) return A.Rank<B.Rank;
+		if (A.Category!=B.Category) return A.Category<B.Category;
+		return A.Name==B.Name ? A.Id.LexicalLess(B.Id) : A.Name<B.Name;
+	});
+	const FName Current = IsValid(Build.Get()) ? Build->CurrentPieceId : NAME_None;
+	FString Signature = Current.ToString()+(Catalog ? TEXT("|catalog") : TEXT("|missing"));
+	for (const auto& E : Rows)
+		Signature += FString::Printf(TEXT("|%s/%s/%s/%s/%s/%d"),*E.Id.ToString(),*E.Name,*E.Category,*E.Cost,*E.Lock,E.Rank);
+	if (!bReset && Signature==LastRows) return;
+	LastRows = MoveTemp(Signature);
+	const float Offset = bReset ? 0.f : List->GetScrollOffset();
+	List->ClearChildren();
+	Summary->SetText(FText::FromString(FString::Printf(TEXT("%d shown     •     %d stocked     •     Have / need"),Rows.Num(),Stocked)));
+	if (Rows.IsEmpty())
+	{
+		auto* Empty = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
+		QRFieldUI::Type(Empty,14,QRFieldUI::Soft);
+		Empty->SetAutoWrapText(true);
+		Empty->SetText(FText::FromString(!Catalog ? TEXT("No construction plans available.") :
+			TEXT("No matching plans. Try All or clear your search.")));
+		List->AddChild(Empty);
+	}
+	for (const auto& E : Rows)
+	{
+		auto* Button = WidgetTree->ConstructWidget<UQRBuildPieceButton>(UQRBuildPieceButton::StaticClass());
+		Button->PieceId = E.Id;
+		Button->TargetBuild = Build.Get();
+		Button->OwningWidget = this;
+		QRFieldUI::Style(Button,Current==E.Id ? QRFieldUI::Action : QRFieldUI::Well,14,10);
+		auto* Block = QRFieldMenu::Card(WidgetTree,Button);
+		const TCHAR* State = E.Rank==2 ? TEXT("LOCKED") : E.Rank==1 ? TEXT("SHORT ON MATERIALS") : TEXT("STOCKED");
+		QRFieldMenu::Wrap(WidgetTree,Block,FString::Printf(TEXT("%s    /    %s%s"),*E.Category.ToUpper(),
+			State,Current==E.Id ? TEXT("    /    SELECTED") : TEXT("")),10,E.Rank ? QRFieldUI::Dawn : QRFieldUI::Ice,3,80);
+		QRFieldMenu::Wrap(WidgetTree,Block,E.Name,15,QRFieldUI::Paper,4);
+		QRFieldMenu::Wrap(WidgetTree,Block,E.Cost,12,QRFieldUI::Soft);
+		if (!E.Lock.IsEmpty()) QRFieldMenu::Wrap(WidgetTree,Block,E.Lock,12,QRFieldUI::Dawn);
+		// A missing ingredient still permits a preview. Only research locks block selection.
+		if (E.Rank==2) Button->SetIsEnabled(false);
+		auto* Gap = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass());
+		Gap->SetBrushColor(FLinearColor::Transparent);
+		Gap->SetPadding(FMargin(0,0,4,6));
+		Gap->SetContent(Button);
+		List->AddChild(Gap);
+	}
+	List->SetScrollOffset(Offset);
 }
 
 void UQRBuildPieceSelectorWidget::HandleClose()
