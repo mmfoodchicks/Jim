@@ -1,4 +1,16 @@
 #include "Wildlife/QRWildlife_ColonyDog.h"
+#include "QRWildlifeAIController.h"
+#include "QRCharacter.h"
+#include "QRGameMode.h"
+#include "QRSurvivalComponent.h"
+#include "QRFaunaPlacement.h"
+#include "Engine/World.h"
+#include "CollisionQueryParams.h"
+#include "CollisionShape.h"
+#include "Components/CapsuleComponent.h"
+#include "GameFramework/CharacterMovementComponent.h"
+#include "Navigation/PathFollowingComponent.h"
+#include "NavigationSystem.h"
 
 AQRWildlife_ColonyDog::AQRWildlife_ColonyDog()
 {
@@ -47,4 +59,123 @@ void AQRWildlife_ColonyDog::OnThreatDetected_Implementation(AActor* Threat)
 	// Dogs don't fight raiders (yet) -- they bolt for a moment and
 	// circle back once the reaction cooldown clears.
 	SetAIState(EQRWildlifeAIState::Fleeing);
+}
+
+// Spawn and catch-up use the same ground and clearance rules. Do not put
+// the companion on a roof above the player, under a ledge or inside a prop.
+bool AQRWildlife_ColonyDog::FindCompanionSpot(UWorld* World, const FVector& Center, double Yaw,
+	const AQRWildlife_ColonyDog* Existing, FVector& Out)
+{
+	if (!World) return false;
+	const AQRWildlife_ColonyDog* Model = Existing ? Existing : GetDefault<AQRWildlife_ColonyDog>();
+	const UCapsuleComponent* Cap = Model->GetCapsuleComponent();
+	FQRFaunaCapsule Body = FQRFaunaCapsule::FromBody(Model->BodyLengthMeters, Model->BodyHeightMeters);
+	Body.IncludeInitial(Cap->GetScaledCapsuleRadius(), Cap->GetScaledCapsuleHalfHeight());
+	const FCollisionShape Shape = FCollisionShape::MakeCapsule(Body.Radius, Body.HalfHeight);
+	const FCollisionObjectQueryParams StaticGround(ECC_WorldStatic);
+	const FCollisionQueryParams Params(SCENE_QUERY_STAT(QRDogSpot), false, Existing);
+	// Start in view, but rejoin from behind after long-distance travel.
+	const double Preferred = Existing ? 145.0 : 32.0;
+	for (double Turn : {Preferred, -Preferred, 180.0, 100.0, -100.0, 65.0, -65.0, 0.0})
+	{
+		const FVector At = Center + FRotator(0, Yaw + Turn, 0).Vector() * 360.0;
+		FHitResult Ground;
+		if (!World->LineTraceSingleByObjectType(Ground, At + FVector(0,0,80), At - FVector(0,0,330),
+			StaticGround, Params) || Ground.ImpactNormal.Z < 0.75 || !Ground.GetComponent() ||
+			Ground.GetComponent()->GetCollisionResponseToChannel(ECC_Pawn) != ECR_Block) continue;
+		const FVector Spot = Ground.ImpactPoint + FVector(0,0,Body.LiftCm(Ground.ImpactNormal.Z));
+		if (World->OverlapBlockingTestByChannel(Spot, FQuat::Identity, ECC_Pawn, Shape, Params)) continue;
+		if (World->LineTraceTestByObjectType(Center, Spot, StaticGround, Params)) continue;
+		Out = Spot;
+		return true;
+	}
+	return false;
+}
+
+void AQRWildlife_ColonyDog::ThinkCompanion(AQRWildlifeAIController* AI, double Now)
+{
+	UWorld* World = GetWorld();
+	const AQRGameMode* GM = World ? World->GetAuthGameMode<AQRGameMode>() : nullptr;
+	AQRCharacter* Host = GM ? GM->GetHostCharacter() : nullptr;
+	UCharacterMovementComponent* Move = GetCharacterMovement();
+	if (!AI || !Move) return;
+	if (!GM || !IsValid(Host) || GM->IsWorldBuildActive() || (Host->Survival && Host->Survival->bIsDead))
+	{
+		if (AI->GetMoveStatus() != EPathFollowingStatus::Idle) AI->StopMovement();
+		SetAIState(EQRWildlifeAIState::Idle);
+		Follow = {};
+		return;
+	}
+
+	if (IsDormant()) SetDormant(false);
+	SetNavInvokerActive(true);
+	const FVector Here = GetActorLocation();
+	const FVector Leader = Host->GetActorLocation();
+	const double Gap = FVector::Dist(Here, Leader);
+	Follow.Update(Gap, GetVelocity().Size2D(), Now);
+	if (!Follow.Moving)
+	{
+		if (AI->GetMoveStatus() != EPathFollowingStatus::Idle) AI->StopMovement();
+		SetAIState(EQRWildlifeAIState::Idle);
+		Move->MaxWalkSpeed = MoveSpeedWalk;
+		return;
+	}
+
+	const FRotator Facing(0, Host->GetActorRotation().Yaw, 0);
+	if (Now >= NextRecovery && Follow.NeedsRecovery(Gap, Now) &&
+		Host->GetCharacterMovement()->IsMovingOnGround())
+	{
+		NextRecovery = Now + 3.0;
+		FVector Spot;
+		if (FindCompanionSpot(World, Leader, Facing.Yaw, this, Spot) &&
+			TeleportTo(Spot, Facing, false, false))
+		{
+			AI->StopMovement();
+			Move->StopMovementImmediately();
+			SetAIState(EQRWildlifeAIState::Idle);
+			Follow = {};
+			UE_LOG(LogTemp, Log, TEXT("[QRDog] Rejoined host after %.1f m separation"), Gap / 100.0);
+			return;
+		}
+	}
+
+	SetAIState(EQRWildlifeAIState::Wandering);
+	Move->MaxWalkSpeed = Follow.Running ? MoveSpeedCharge : MoveSpeedWalk;
+	if (Now < NextMove || !Move->IsMovingOnGround()) return;
+	NextMove = Now + 0.5;
+	// Aim for the trailing shoulder. Avoid restarting movement every AI
+	// tick when the player is standing still or moving only slightly.
+	const FVector Goal = Leader + Facing.RotateVector(FVector(-170,120,0));
+	if (AI->GetMoveStatus() == EPathFollowingStatus::Moving &&
+		FVector::DistSquared(Goal, LastGoal) < 120.0 * 120.0) return;
+	LastGoal = Goal;
+	UNavigationSystemV1* Nav = UNavigationSystemV1::GetCurrent(World);
+	FNavLocation Projected;
+	if (Nav && Nav->ProjectPointToNavigation(Goal, Projected, FVector(130,130,250)) &&
+		AI->MoveToLocation(Projected.Location, 45.f, false, true, false, false, nullptr, false)
+			!= EPathFollowingRequestResult::Failed) return;
+
+	// A tree, wall or narrow door can block the shoulder position.
+	// Approach on the player's path and leave enough room to turn.
+	if (AI->MoveToActor(Host, 190.f, false, true, false, nullptr, true)
+		!= EPathFollowingRequestResult::Failed) return;
+
+	// Invoker tiles may still be arriving. Only allow a short direct
+	// step on continuous, level ground. CharacterMovement sweeps it.
+	if (Gap > 1500 || FMath::Abs(Leader.Z - Here.Z) > 180.0) return;
+	const FVector Toward = (Leader - Here).GetSafeNormal2D();
+	const FCollisionQueryParams Params(SCENE_QUERY_STAT(QRDogStep), false, this);
+	const FVector Step = Here + Toward * FMath::Min(180.0, Gap - 200.0);
+	const double FeetZ = Here.Z - GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+	if (World->LineTraceTestByChannel(Here, Step, ECC_Pawn, Params)) return;
+	for (double T : {0.33, 0.66, 1.0})
+	{
+		const FVector XY = Here + (Step - Here) * T;
+		FHitResult Ground;
+		if (!World->LineTraceSingleByObjectType(Ground, XY + FVector(0,0,40), XY - FVector(0,0,130),
+			FCollisionObjectQueryParams(ECC_WorldStatic), Params) || !Ground.GetComponent() ||
+			Ground.GetComponent()->GetCollisionResponseToChannel(ECC_Pawn) != ECR_Block ||
+			Ground.ImpactNormal.Z < 0.75 || FMath::Abs(Ground.ImpactPoint.Z - FeetZ) > 35.0) return;
+	}
+	AI->MoveToLocation(Step, 20.f, false, false, false);
 }

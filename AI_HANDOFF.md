@@ -2,6 +2,14 @@
 
 Use only `claude/unreal-cpp-blueprint-catchup-nGaRb`. Check the remote tip and local changes before editing. Keep work and notes on this branch.
 
+## 2026-12-14 | Codex | Colony dog companion
+
+After 31cd307, picked up the remaining colony dog task. Both village paths and Continue select one living, non-BT German Shepherd for the host. Extra village dogs retain ambient AI. A new dog tries a clear position 3.6 m ahead and to one side. Restore waits for the saved player position. No new assets or seeder. Dog health and death are still not persisted, as with other wildlife.
+
+The existing server AI timer now asks the assigned dog to trail the host. It settles within 2.85 m, follows again past 4.5 m, runs past 7.5 m, and yields to the short flee response. It prefers a projected trailing point, then a path toward the host, then a short checked step if local tiles are missing. Over 90 m away or stopped for 10 s at least 35 m away it can rejoin on checked ground near a grounded host. [QRDog] reports selection, spawn failure or recovery.
+
+Six standalone C++ checks including dog thresholds and recovery passed with UBSan. 20 Python tests passed. Confirm UE builds, exactly one dog follows after loading, walks and runs with the correct animation, stops outside the player, regroups after travel, and does not duplicate on Continue. Check doors, slopes and multiplayer host selection. The dog uses the existing pack, so a missing mesh or skeleton warning is a separate asset issue.
+
 ## 2026-12-14 | Codex | Local navigation and loading
 
 After 3496522, addressed the earlier Paths timeout with 28 tasks remaining. The old dev dressup script scaled a 200 cm brush to 500 m across, leaving most of the plate outside navigation. New brush defaults cover the plate and raised terrain. A v3 game on the 8 km test map recognizes the exact old transform, measures the brush, scales it up in the play world only and notifies navigation. Other transforms and source maps are untouched. No need to run the dressup script. Missing volume or idle without a center tile logs [QRNav]. The existing dynamic invoker configuration is important here.

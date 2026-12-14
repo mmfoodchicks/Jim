@@ -1,5 +1,6 @@
 #pragma once
 #include "QRWildlifeBase.h"
+#include "Wildlife/QRDogFollow.h"
 #include "QRWildlife_ColonyDog.generated.h"
 
 // ANM_COLONY_DOG_001 — German Shepherd, colony companion animal.
@@ -23,5 +24,16 @@ class QUIETRIFTENIGMA_API AQRWildlife_ColonyDog : public AQRWildlifeBase
 public:
 	AQRWildlife_ColonyDog();
 
+	// Authority only. Extra dogs in editor-authored villages keep roaming.
+	bool bFollowHost = false;
+	void ThinkCompanion(class AQRWildlifeAIController* AI, double Now);
+	static bool FindCompanionSpot(UWorld* World, const FVector& Center, double Yaw,
+		const AQRWildlife_ColonyDog* Existing, FVector& Out);
+
 	virtual void OnThreatDetected_Implementation(AActor* Threat) override;
+private:
+	FQRDogFollow Follow;
+	double NextRecovery = 0;
+	double NextMove = 0;
+	FVector LastGoal = FVector::ZeroVector;
 };

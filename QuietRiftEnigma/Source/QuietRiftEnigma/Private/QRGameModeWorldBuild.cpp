@@ -870,7 +870,7 @@ bool AQRGameMode::StepWBColony(double DeadlineSeconds)
 			WBVillageCenter   = GetStartAnchor();
 			WBColonistsPlaced = 0;
 			// An existing village near the start (editor-authored) is kept,
-			// and gets no second dog -- as SpawnStarterVillageAtStart.
+			// and its closest available dog can follow the host.
 			bWBSkipVillage = HasStarterVillageNear(WBVillageCenter);
 		}
 		else if (WBStep <= StarterColonistCount)
@@ -882,12 +882,12 @@ bool AQRGameMode::StepWBColony(double DeadlineSeconds)
 		}
 		else if (WBStep == DogUnit)
 		{
+			{
+				FQRBootScope Boot(TEXT("EnsureColonyDog"));
+				EnsureColonyDog();
+			}
 			if (!bWBSkipVillage)
 			{
-				{
-					FQRBootScope Boot(TEXT("EnsureColonyDog"));
-					EnsureColonyDog();
-				}
 				UE_LOG(LogTemp, Log, TEXT("[QRGameMode] runtime starter village: %d colonists at (%.0f, %.0f)"),
 					WBColonistsPlaced, WBVillageCenter.X, WBVillageCenter.Y);
 			}

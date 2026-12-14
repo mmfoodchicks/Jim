@@ -47,6 +47,7 @@
 #include "QRRaidPartyAI.h"
 #include "QRHotbarComponent.h"
 #include "QRWildlifeBase.h"
+#include "Wildlife/QRWildlife_ColonyDog.h"
 #include "Components/PrimitiveComponent.h"
 #include "QRWorldItem.h"
 #include "QRWildlifeActor.h"
@@ -828,10 +829,6 @@ void AQRGameMode::ApplyLoadedDataToPlayer(AQRCharacter* Player)
 		{
 			RefreshColonistWorkPosts();
 		}
-
-		// Wildlife isn't saved, so the colony dog only existed on the
-		// fresh boot. Put one back with the restored village.
-		EnsureColonyDog();
 	}
 
 	// Identity (name + pronouns + voice profile). Appearance lives on
@@ -853,6 +850,10 @@ void AQRGameMode::ApplyLoadedDataToPlayer(AQRCharacter* Player)
 	{
 		Player->SetActorLocation(SurfaceStartLocation);
 	}
+
+	// Wildlife is not serialized. Wait for the restored player position
+	// before choosing a safe spot, which may be far from the village.
+	EnsureColonyDog();
 
 	// One-shot: without clearing, every later authoritative pawn BeginPlay
 	// (respawns, co-op joins) re-applied this stale snapshot.
@@ -1941,43 +1942,44 @@ FVector AQRGameMode::GetStartAnchor() const
 	return FVector::ZeroVector;
 }
 
-// One colony dog class, found by name (Blueprint children of the C++
-// AQRWildlife_ColonyDog count too). Null if the class isn't compiled in.
-static UClass* QRFindColonyDogClass()
-{
-	TArray<UClass*> Derived;
-	GetDerivedClasses(AQRWildlifeBase::StaticClass(), Derived, true);
-	for (UClass* C : Derived)
-	{
-		if (C && !C->HasAnyClassFlags(CLASS_Abstract) && C->GetName().Contains(TEXT("ColonyDog")))
-		{
-			return C;
-		}
-	}
-	return nullptr;
-}
-
 void AQRGameMode::EnsureColonyDog()
 {
 	UWorld* W = GetWorld();
-	if (!W) return;
-	UClass* DogClass = QRFindColonyDogClass();
-	if (!DogClass) return;
-
-	for (TActorIterator<AQRWildlifeBase> It(W); It; ++It)
+	if (!W || !HasAuthority()) return;
+	const AQRCharacter* Host = GetHostCharacter();
+	const FVector Center = Host ? Host->GetActorLocation() : GetStartAnchor();
+	const double Yaw = Host ? Host->GetActorRotation().Yaw : 0.0;
+	AQRWildlife_ColonyDog* Dog = nullptr;
+	for (TActorIterator<AQRWildlife_ColonyDog> It(W); It; ++It)
 	{
-		if (It->IsA(DogClass) && !It->IsDead()) return;   // one already lives
+		if (It->IsDead() || It->BehaviorTree) continue;
+		if (It->bFollowHost) return;
+		if (!Dog || FVector::DistSquared(It->GetActorLocation(), Center) <
+			FVector::DistSquared(Dog->GetActorLocation(), Center)) Dog = *It;
 	}
 
-	// Next to the restored village if there is one, else the start.
-	FVector Center = GetStartAnchor();
-	for (TActorIterator<AQRNPCColonist> It(W); It; ++It) { Center = It->GetActorLocation(); break; }
-
-	FActorSpawnParameters SP;
-	SP.SpawnCollisionHandlingOverride =
-		ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
-	W->SpawnActor<AQRWildlifeBase>(DogClass, Center + FVector(600.0f, 0.0f, 100.0f),
-		FRotator::ZeroRotator, SP);
+	if (!Dog)
+	{
+		FVector Spot;
+		if (AQRWildlife_ColonyDog::FindCompanionSpot(W, Center, Yaw, nullptr, Spot))
+		{
+			FActorSpawnParameters SP;
+			SP.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::DontSpawnIfColliding;
+			Dog = W->SpawnActor<AQRWildlife_ColonyDog>(AQRWildlife_ColonyDog::StaticClass(),
+				Spot, FRotator(0, Yaw, 0), SP);
+		}
+	}
+	if (Dog)
+	{
+		Dog->bFollowHost = true;
+		Dog->SetDormant(false);
+		Dog->SetNavInvokerActive(true);
+		UE_LOG(LogTemp, Log, TEXT("[QRDog] Companion %s at %s"), *Dog->GetName(), *Dog->GetActorLocation().ToString());
+	}
+	else
+	{
+		UE_LOG(LogTemp, Warning, TEXT("[QRDog] No clear spawn near %s"), *Center.ToString());
+	}
 }
 
 void AQRGameMode::SpawnStarterVillageAtStart()
@@ -2001,6 +2003,7 @@ void AQRGameMode::SpawnStarterVillageAtStart()
 	// authored, or an earlier call).
 	if (HasStarterVillageNear(Center))
 	{
+		EnsureColonyDog();
 		return;
 	}
 

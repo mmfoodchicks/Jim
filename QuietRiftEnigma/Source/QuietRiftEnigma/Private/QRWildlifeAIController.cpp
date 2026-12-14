@@ -1,5 +1,6 @@
 #include "QRWildlifeAIController.h"
 #include "QRWildlifeBase.h"
+#include "Wildlife/QRWildlife_ColonyDog.h"
 #include "QRSurvivalComponent.h"
 #include "EngineUtils.h"
 #include "GameFramework/Pawn.h"
@@ -422,6 +423,28 @@ void AQRWildlifeAIController::Think()
 	}
 
 	const float Now = GetWorld()->GetTimeSeconds();
+
+	// One designated companion must be able to catch up across the
+	// dormancy boundary. Retain the normal short threat response.
+	if (AQRWildlife_ColonyDog* Dog = Cast<AQRWildlife_ColonyDog>(WildlifePawn))
+	{
+		if (Dog->bFollowHost)
+		{
+			const bool bFlee = Dog->AIState == EQRWildlifeAIState::Fleeing ||
+				Dog->AIState == EQRWildlifeAIState::Fleeing_Injured;
+			if (!bFlee || (CurrentTarget && (Now >= PushedTargetUntilSec || IsActorDead(CurrentTarget))))
+			{
+				CurrentTarget = nullptr;
+				bMoveOutstanding = false;
+				NoTargetFleeUntilSec = 0;
+				Dog->ThinkCompanion(this, Now);
+				return;
+			}
+			// A blind flee picks its destination relative to home.
+			HomeLocation = Dog->GetActorLocation();
+			bFarFromPlayers = false;
+		}
+	}
 
 	// AI LOD: hundreds of animals each running whole-world scans at 4 Hz
 	// is the cost; a sleeping animal skips all of it.

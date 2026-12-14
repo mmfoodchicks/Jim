@@ -241,6 +241,9 @@ public:
 	UFUNCTION(BlueprintPure, Category = "World|Loading")
 	bool IsWorldBuildActive() const { return bWorldBuildActive; }
 
+	// The host's pawn (first local player controller), else the first PC's.
+	AQRCharacter* GetHostCharacter() const;
+
 	// ── Session Setup ─────────────────────────
 	// Maximum players this session was created for (set by lobby before travel).
 	// Drives starting NPC count: solo=3, 2p=2, 3p=1, 4p+=0.
@@ -411,7 +414,7 @@ private:
 	void PrepareCrashClearing();
 	TWeakObjectPtr<AQRCrashClearing> CrashClearing;
 
-	// Resume path: put a colony dog back near the start if none lives.
+	// Assign one companion on a fresh start or after restoring the host.
 	// (A dog that died before the save comes back -- known side effect.)
 	void EnsureColonyDog();
 
@@ -560,9 +563,6 @@ private:
 
 	// Freeze / release every AQRCharacter (AQRCharacter::SetHeldForWorldBuild).
 	void HoldPlayersForWorldBuild(bool bHold);
-
-	// The host's pawn (first local player controller), else the first PC's.
-	AQRCharacter* GetHostCharacter() const;
 
 	// Moves the held host pawn to the play spot: the saved location on a
 	// resume, else the surface start.
