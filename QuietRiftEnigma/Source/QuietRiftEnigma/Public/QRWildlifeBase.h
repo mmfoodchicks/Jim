@@ -12,6 +12,7 @@ class UAIPerceptionComponent;
 class UStaticMeshComponent;
 class USkeletalMesh;
 class UAnimSequence;
+class UQRWildlifeMotionSet;
 
 // Drop entry when the animal is harvested/killed
 USTRUCT(BlueprintType)
@@ -322,6 +323,12 @@ protected:
 
 	// 0.15s timer: velocity-driven Idle/Walk/Run single-node swap.
 	void TickAnimSwap();
+	UPROPERTY(Transient)
+	TObjectPtr<UQRWildlifeMotionSet> MotionSet;
+
+public:
+	bool HasMotionSet() const { return MotionSet != nullptr; }
+protected:
 
 	FTimerHandle AnimSwapTimer;
 	TWeakObjectPtr<UAnimSequence> LastPlayedAnim;

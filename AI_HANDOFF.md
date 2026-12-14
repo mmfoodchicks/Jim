@@ -2,6 +2,19 @@
 
 Use only `claude/unreal-cpp-blueprint-catchup-nGaRb`. Check the remote tip and local changes before editing. Keep work and notes on this branch.
 
+## 2026-12-14 | Codex | Herd movement, water visits and motion import
+
+After 75bdd6d. The 37 existing source rigs and the 17 native species from qr_import_wildlife_rigged were the starting point. Existing threat, pack, injured flee, BT and dog behavior remain. Nine terrestrial species now graze between wander legs and move back toward nearby herd mates with spacing. They periodically try reachable fresh pools or the creek, with a path timeout and a distance / elevation check before Drinking. Threats interrupt. The bank solve uses the clipped mesh triangle diagonal after testing found the continuous curve missed some bends. Hunters need sight for acquisition and contact, stop after 3.5 s lost sight or a long chase, rest briefly, and skip the designated dog in prey scans. These are behavior cues, not new survival meters. Drinking was appended to preserve existing enum ordinals.
+
+After rebuilding the editor, with PIE stopped, run once from UE Python. Keep the rig FBXs, textures and QR_PBR_Manifest.json hydrated via LFS. Use the new helper instead of fresh=True or a full art rebuild.
+
+    import runpy, unreal
+    runpy.run_path(unreal.Paths.project_dir() + "Tools/EditorScripts/qr_wildlife_setup.py")["run"]()
+
+The helper finds installed Blender on PATH or under Program Files/Blender Foundation (or pass blender=r"..." to run). It uses only local FBXs, writes animation-only takes under Saved/QRWildlifeMotion, imports missing assets, and saves DA_QR_<species> beside the rig. It also applies the existing PBR manifest for successful species. No Blender means base takes only. Re-run with Blender to fill missing clips. Original rigged FBXs are untouched. No class-default stamping required. References are validated at runtime, designer overrides and dog assets win. Ensure /Game/Meshes/WildlifeRigged is included when cooking a packaged build. Check [QRmotion] and Saved/QRWildlifeMotion/Bake.log. Do not commit generated assets without checking their size and LFS rules.
+
+Offline Blender 4.3.2 exported and reimported 21 looping takes on 12 locally rebuilt rigs (9 graze/drink, 3 pounce). The ankle-pinning solve works on tripod, four and six-limb chains. Checked bind matrices, head travel and evaluated ankle positions. Local test geometry substituted neutral materials, original LFS binaries and Unreal imports remain unverified. A broader material-generation run stopped during an external texture fetch. The motion tool is independent of that pipeline. 18,176 bank checks passed, plus four roster and mocked persistence tests. In PIE check skin, mouth clearance, transitions, route selection, threats during drinking and Continue after an editor restart. [QRCheck] motionSets counts nearby loaded sets. Zero animals in a particular state at a sample is normal.
+
 ## 2026-12-14 | Codex | Field UI, storage and crafting
 
 Started at f59fd32. Brodey specifically prioritised modern menus that fit smaller screens during Phase 1. Checked the 61 Markdown files for constraints, including the UI audit, loading design §11, equipment and prologue. Keep the grid and body slots. QRFieldUI applies a common dark Jovian palette, button states, typography and a two-axis fit inside a 3.2% / 4% inset after DPI scaling. Main menu reuses the real loading sky in scenery-only mode. Keep the overwrite confirmation and travel failure handling. Pause, settings, research, codex, creative, building and villager dialogue use the same panel treatment. No maps or WBPs changed.

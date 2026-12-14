@@ -1,4 +1,6 @@
 #include "QRWildlifeBase.h"
+#include "QRWildlifeMotionSet.h"
+#include "Misc/PackageName.h"
 #include "QRFaunaPlacement.h"
 #include "QRWildlifeAIController.h"
 #include "QRWorldItem.h"
@@ -119,6 +121,38 @@ void AQRWildlifeBase::SetupSkinnedBody()
 	USkeletalMeshComponent* SMC = GetMesh();
 	if (!SMC) return;
 
+	// The old Python importer wrote transient native class defaults.
+	// Load a saved set by species and validate it before changing any slot.
+	if (!SMC->GetSkeletalMeshAsset() && !SMC->GetAnimClass() && DefaultBodyMesh.IsNull() &&
+		IdleAnim.IsNull() && WalkAnim.IsNull() && RunAnim.IsNull() && DeathAnim.IsNull() && !SpeciesId.IsNone())
+	{
+		const FString Id = SpeciesId.ToString();
+		const FString Package = FString::Printf(TEXT("/Game/Meshes/WildlifeRigged/%s/DA_QR_%s"),*Id,*Id);
+		if (FPackageName::IsValidLongPackageName(Package) && FPackageName::DoesPackageExist(Package))
+		{
+			const FString Path = Package + TEXT(".DA_QR_") + Id;
+			auto* Set = LoadObject<UQRWildlifeMotionSet>(nullptr,*Path);
+			if (Set && Set->Body && Set->Body->GetSkeleton())
+			{
+				auto Valid = [Set](const UAnimSequence* Clip)
+				{
+					return Clip && Clip->GetSkeleton() == Set->Body->GetSkeleton() && Clip->GetPlayLength()>0;
+				};
+				if (Valid(Set->Idle) && Valid(Set->Walk) && Valid(Set->Run) && Valid(Set->Death))
+				{
+					MotionSet = Set;
+					DefaultBodyMesh = Set->Body.Get();
+					IdleAnim = Set->Idle.Get();
+					WalkAnim = Set->Walk.Get();
+					RunAnim = Set->Run.Get();
+					DeathAnim = Set->Death.Get();
+					// Body alignment is handled below in ApplyBodySizing.
+				}
+			}
+			if (!MotionSet) UE_LOG(LogTemp,Warning,TEXT("[QRmotion] Incomplete set for %s"),*Id);
+		}
+	}
+
 	// Respect a designer-assigned mesh; only fill an empty slot.
 	if (!SMC->GetSkeletalMeshAsset())
 	{
@@ -149,7 +183,16 @@ void AQRWildlifeBase::TickAnimSwap()
 
 	const float Speed = GetVelocity().Size2D();
 	UAnimSequence* Want = nullptr;
-	if (Speed >= RunAnimSpeedThreshold)
+	if (MotionSet && Speed < WalkAnimSpeedThreshold)
+	{
+		if (AIState == EQRWildlifeAIState::Grazing) Want = MotionSet->Graze;
+		if (AIState == EQRWildlifeAIState::Drinking) Want = MotionSet->Drink;
+		if (AIState == EQRWildlifeAIState::Attacking) Want = MotionSet->Pounce;
+		if (Want && (Want->GetSkeleton()!=MotionSet->Body->GetSkeleton() || Want->GetPlayLength()<=0)) Want = nullptr;
+	}
+	if (!Want && (Speed >= RunAnimSpeedThreshold ||
+		(Speed >= WalkAnimSpeedThreshold && (AIState == EQRWildlifeAIState::Fleeing ||
+		 AIState == EQRWildlifeAIState::Fleeing_Injured || AIState == EQRWildlifeAIState::Charging))))
 	{
 		Want = RunAnim.LoadSynchronous();
 	}
@@ -164,6 +207,8 @@ void AQRWildlifeBase::TickAnimSwap()
 	if (!Want || LastPlayedAnim.Get() == Want) return;
 
 	SMC->PlayAnimation(Want, /*bLooping*/ true);
+	const bool bPounce = MotionSet && MotionSet->Pounce == Want;
+	SMC->SetPlayRate(bPounce ? Want->GetPlayLength()/FMath::Max(.25f,AttackIntervalSeconds) : 1.f);
 	LastPlayedAnim = Want;
 }
 
@@ -817,6 +862,7 @@ void AQRWildlifeBase::OnDied_Implementation(AActor* Killer)
 			if (UAnimSequence* Death = DeathAnim.LoadSynchronous())
 			{
 				SMC->PlayAnimation(Death, /*bLooping*/ false);
+				SMC->SetPlayRate(1.f);
 				bPlayedDeathAnim = true;
 			}
 		}

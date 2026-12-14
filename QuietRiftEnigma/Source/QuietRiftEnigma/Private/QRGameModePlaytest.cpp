@@ -88,6 +88,7 @@ namespace QRDevReport
 		}
 
 		int32 Nearby = 0, Awake = 0, Grazers = 0, Companions = 0;
+		int32 Rigged=0, Feeding=0, Drinking=0, Pursuing=0;
 		double DogMeters = -1;
 		for (TActorIterator<AQRWildlifeBase> It(W); It; ++It)
 		{
@@ -100,11 +101,17 @@ namespace QRDevReport
 			}
 			if (Meters > 100) continue;
 			++Nearby;
+			if (It->HasMotionSet()) ++Rigged;
+			if (It->AIState == EQRWildlifeAIState::Grazing) ++Feeding;
+			if (It->AIState == EQRWildlifeAIState::Drinking) ++Drinking;
+			if (It->AIState == EQRWildlifeAIState::Charging || It->AIState == EQRWildlifeAIState::Stalking) ++Pursuing;
 			if (!It->IsDormant()) ++Awake;
 			if (It->SpeciesId == TEXT("ANM_RidgebackGrazer")) ++Grazers;
 		}
 		UE_LOG(LogTemp, Log, TEXT("[QRCheck] wildlifeWithin100m=%d awake=%d ridgebacks=%d companions=%d dogDistance=%.1f m"),
 			Nearby, Awake, Grazers, Companions, DogMeters);
+		UE_LOG(LogTemp, Log, TEXT("[QRCheck] within100m motionSets=%d grazing=%d drinking=%d pursuing=%d"),
+			Rigged,Feeding,Drinking,Pursuing);
 	}
 }
 #endif

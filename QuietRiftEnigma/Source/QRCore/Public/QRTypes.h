@@ -612,6 +612,7 @@ enum class EQRWildlifeAIState : uint8
 	Scavenging      UMETA(DisplayName = "Scavenging"),
 	Fleeing_Injured UMETA(DisplayName = "Fleeing Injured"),
 	Dead            UMETA(DisplayName = "Dead"),
+	Drinking        UMETA(DisplayName = "Drinking"),
 };
 
 UENUM(BlueprintType)

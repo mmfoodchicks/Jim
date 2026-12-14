@@ -6,6 +6,7 @@
 #include "QRWildlifeAIController.generated.h"
 
 class AQRWildlifeBase;
+class AQRWaterSource;
 
 /**
  * Code-only AI controller for AQRWildlifeBase pawns. Drives a small
@@ -175,6 +176,19 @@ private:
 
 	/** Pick a navmesh-projected wander destination around HomeLocation. */
 	FVector PickWanderTarget() const;
+	bool CanForage() const;
+	bool StartWaterTrip(float Now);
+	void FinishRoam(float Now);
+	TWeakObjectPtr<AQRWaterSource> WaterSource;
+	FVector DrinkGoal = FVector::ZeroVector;
+	FVector DrinkFacing = FVector::ForwardVector;
+	float NextWaterSec = 0;
+	float WaterDeadline = 0;
+	float NextGrazeSec = 0;
+	float HuntStart = 0;
+	float LastSeen = 0;
+	float RestUntil = 0;
+	TWeakObjectPtr<AActor> Pursued;
 
 	/** Vector-away-from-threat destination, projected to navmesh. */
 	FVector PickFleeTarget(const AActor* Threat) const;
