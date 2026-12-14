@@ -2,6 +2,10 @@
 
 Use only `claude/unreal-cpp-blueprint-catchup-nGaRb`. Check the remote tip and local changes before editing. Keep work and notes on this branch.
 
+## Standing art direction for wildlife
+
+Brodey confirmed on 2026-12-14 that the final animals should look photorealistic and move like living creatures. Keep the alien anatomy and species cues in the Visual World Bible and PLANET_MATERIALS_SCIENCE.md. The simplified December rig reel demonstrates motion only. For final art, judge close-up surface detail, weight transfer, breathing, ground contact and reactions to the environment in Unreal under actual gameplay lighting. Check performance at herd scale too.
+
 ## 2026-12-14 | Codex | Wildlife Phase 2, special movement
 
 Started at ac5ef7b. Checked the 37 rig entries, native classes, biome rules, PLANET_MATERIALS_SCIENCE and the actual custom skeletons first. This covers the five remaining native species from the rig importer. The 20 CSV-only species still lack gameplay classes. The dog stays separate. The existing spawn tables and starter population stay intact. Look in the biome rules or place one of each actor in a temporary test level to see these.
