@@ -1,5 +1,6 @@
 #include "QRWildlifeBase.h"
 #include "QRWildlifeMotionSet.h"
+#include "Wildlife/QRWildlife_TrenchDiggers.h"
 #include "Misc/PackageName.h"
 #include "QRFaunaPlacement.h"
 #include "QRWildlifeAIController.h"
@@ -183,14 +184,20 @@ void AQRWildlifeBase::TickAnimSwap()
 
 	const float Speed = GetVelocity().Size2D();
 	UAnimSequence* Want = nullptr;
-	if (MotionSet && Speed < WalkAnimSpeedThreshold)
+	// In the authored Shellmaw rig A_Run is the hinged snap. Its actual
+	// locomotion is the shoving creep in A_Walk, even during pursuit.
+	const bool bTrapdoor = MotionSet && SpeciesId == TEXT("PRD_SHELLMAW_AMBUSHER");
+	const auto* Digger = Cast<AQRWildlife_TrenchDiggers>(this);
+	const bool bDig = Digger && Digger->bIsTunneling;
+	if (MotionSet && (Speed < WalkAnimSpeedThreshold || bDig))
 	{
-		if (AIState == EQRWildlifeAIState::Grazing) Want = MotionSet->Graze;
-		if (AIState == EQRWildlifeAIState::Drinking) Want = MotionSet->Drink;
-		if (AIState == EQRWildlifeAIState::Attacking) Want = MotionSet->Pounce;
+		if (bDig || AIState == EQRWildlifeAIState::Attacking)
+			Want = bTrapdoor ? MotionSet->Run.Get() : MotionSet->Pounce.Get();
+		else if (AIState == EQRWildlifeAIState::Grazing) Want = MotionSet->Graze;
+		else if (AIState == EQRWildlifeAIState::Drinking) Want = MotionSet->Drink;
 		if (Want && (Want->GetSkeleton()!=MotionSet->Body->GetSkeleton() || Want->GetPlayLength()<=0)) Want = nullptr;
 	}
-	if (!Want && (Speed >= RunAnimSpeedThreshold ||
+	if (!Want && !bTrapdoor && (Speed >= RunAnimSpeedThreshold ||
 		(Speed >= WalkAnimSpeedThreshold && (AIState == EQRWildlifeAIState::Fleeing ||
 		 AIState == EQRWildlifeAIState::Fleeing_Injured || AIState == EQRWildlifeAIState::Charging))))
 	{
@@ -204,12 +211,19 @@ void AQRWildlifeBase::TickAnimSwap()
 	{
 		Want = IdleAnim.LoadSynchronous();
 	}
-	if (!Want || LastPlayedAnim.Get() == Want) return;
-
-	SMC->PlayAnimation(Want, /*bLooping*/ true);
-	const bool bPounce = MotionSet && MotionSet->Pounce == Want;
-	SMC->SetPlayRate(bPounce ? Want->GetPlayLength()/FMath::Max(.25f,AttackIntervalSeconds) : 1.f);
-	LastPlayedAnim = Want;
+	if (!Want) return;
+	if (LastPlayedAnim.Get() != Want)
+	{
+		SMC->PlayAnimation(Want, /*bLooping*/ true);
+		SMC->SetPlayRate(1.f);
+		LastPlayedAnim = Want;
+	}
+	// A Digger can change from contact to tunneling on the same clip.
+	if (MotionSet && (MotionSet->Pounce == Want || (bTrapdoor && MotionSet->Run == Want)))
+	{
+		const float Period = bDig ? Digger->DigCycleSeconds : AttackIntervalSeconds;
+		SMC->SetPlayRate(Want->GetPlayLength()/FMath::Max(.25f,Period));
+	}
 }
 
 void AQRWildlifeBase::ApplyBodySizing()

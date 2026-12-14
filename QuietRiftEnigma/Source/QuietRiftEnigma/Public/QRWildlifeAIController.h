@@ -172,7 +172,7 @@ private:
 	AActor* ScanForThreat() const;
 
 	/** Within PerceptionRadius — looks for prey-role wildlife. */
-	AActor* ScanForPrey() const;
+	AActor* ScanForPrey(bool bAmbush = false) const;
 
 	/** Pick a navmesh-projected wander destination around HomeLocation. */
 	FVector PickWanderTarget() const;

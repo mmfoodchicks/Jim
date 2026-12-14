@@ -146,6 +146,141 @@ def bake(arm, name):
     scene.frame_set(1)
 
 
+# The same sequences occupy the Graze and Pounce slots on each species'
+# own motion set. A Shellmaw's original A_Run already IS a trapdoor snap.
+SPECIAL = {
+    "ANI_NESTWEAVER_DRIFTER": ("A_Graze", 120),
+    "PRD_SUTURE_WISP": ("A_Pounce", 36),
+    "PRD_TRENCH_DIGGERS": ("A_Pounce", 48),
+    "PRD_FOGLEECH_SWARM": ("A_Pounce", 48),
+}
+
+
+def bake_special(arm, sid):
+    """Animate accessories in their own bind axes, keeping root motion in UE."""
+    name, frames = SPECIAL[sid]
+    poses = arm.pose.bones
+    scene = bpy.context.scene
+    scene.render.fps, scene.render.fps_base = FPS, 1.
+    scene.frame_start, scene.frame_end = 1, frames+1
+    arm.animation_data_clear()
+    arm.animation_data_create().action = bpy.data.actions.new(name)
+    bases = {p.name:p.bone.matrix_local.to_quaternion() for p in poses}
+    for p in poses:
+        p.rotation_mode = 'QUATERNION'
+        p.rotation_quaternion = Quaternion()
+        p.location = (0, 0, 0)
+        p.scale = (1, 1, 1)
+    x, y, z = Vector((1,0,0)), Vector((0,1,0)), Vector((0,0,1))
+
+    def key(bone, rotation, shift=None, scale=None):
+        # Animation-only FBX writes the current pose as the default
+        # transform. Neutral endpoints keep UE's reference pose intact.
+        rotation = Quaternion().slerp(rotation, weight) if weight < 1 else rotation
+        pb = poses[bone]
+        basis = bases[bone]
+        q = basis.inverted() @ rotation @ basis
+        if q.dot(pb.rotation_quaternion) < 0:
+            q.negate()
+        pb.rotation_quaternion = q
+        pb.keyframe_insert('rotation_quaternion', frame=f)
+        if shift is not None:
+            pb.location = basis.inverted() @ (Vector(shift)*weight)
+            pb.keyframe_insert('location', frame=f)
+        if scale is not None:
+            pb.scale = tuple(1+(v-1)*weight for v in scale)
+            pb.keyframe_insert('scale', frame=f)
+
+    # Swarm roots are children of root, not pelvis. Derive direction from
+    # the head joint because each member has its own initial yaw and pitch.
+    swarm = []
+    if sid == "PRD_FOGLEECH_SWARM":
+        for i in range(40):
+            n = f'l{i}'
+            c = poses[n].bone.head_local
+            forward = (poses[n+'_h'].bone.head_local-c).normalized()
+            swarm.append((n, c, forward, i*2.399963))
+
+    for f in range(1, frames+2):
+        u = (f-1)/frames
+        t = math.tau*u
+        weight = smooth((f-1)/4)*smooth((frames+1-f)/4) if swarm or sid == 'ANI_NESTWEAVER_DRIFTER' else 1.
+        if sid == 'ANI_NESTWEAVER_DRIFTER':
+            # Brake into a low pass, probe with both palps, squeeze the
+            # three bladders in succession and ride the return updraft.
+            low = smooth(u/.36)*smooth((.9-u)/.22)
+            lift = smooth((u-.64)/.09)*smooth((.92-u)/.19)
+            key('pelvis', Quaternion(y,.25*low-.13*lift) @ Quaternion(x,.06*math.sin(2*t)),
+                (.05*low, .025*math.sin(t), -.26*low+.04*lift))
+            for s, side in ((1,'L'),(-1,'R')):
+                for pair, lag in (('F',0.),('H',.75)):
+                    for j in range(2):
+                        angle = .17*low-.46*lift+.14*math.sin(3*t-lag-j*.7+s*.18)
+                        key('fin'+pair+side+'_'+str(j), Quaternion(x,s*angle*(1-.42*j)))
+                for j in range(2):
+                    key(f'palp{side}_{j}', Quaternion(y,low*(.28+.16*math.sin(6*t+s-j))))
+            for j in range(3):
+                sq = .22*smooth((u-.63-j*.02)/.06)*smooth((.8+j*.02-u)/.11)
+                key(f'sac{j}', Quaternion(), scale=(1-sq,1-.65*sq,1-sq))
+            for j in range(4):
+                key(f'tail_{j}', Quaternion(z,.17*math.sin(2*t-j*.75)) @ Quaternion(y,.08*math.cos(3*t-j)))
+        elif sid == 'PRD_SUTURE_WISP':
+            # Grounded hunter. Keep the hip and all four legs fixed as the
+            # ribbon coils, the fronds whip forward and the filament lifts.
+            wind = smooth(u/.21)*smooth((.37-u)/.16)
+            lash = smooth((u-.19)/.17)*smooth((.85-u)/.43)
+            for j in range(4):
+                key(f'spine_{j}', Quaternion(y,.19*lash-.065*wind) @ Quaternion(z,.1*wind-.045*lash))
+                key(f'tail_{j}', Quaternion(y,(.27 if j==0 else .04)*lash) @
+                    Quaternion(z,.19*(wind-lash)*math.cos(j*.8)))
+            key('head',Quaternion(y,-.28*lash))
+            for j in range(6):
+                for k in range(2):
+                    wave = smooth((u-.22-.035*k-.009*j)/.12)*smooth((.92-u)/.39)
+                    key(f'frond_{j}_{k}', Quaternion(y,-wave*(1.04 if k==0 else .58)) @
+                        Quaternion(x,(-1 if j%2 else 1)*(.15*wind+.21*wave)))
+        elif sid == 'PRD_TRENCH_DIGGERS':
+            # Brace the tail. A wave travels up the legless body as the
+            # neck drives into the soil. Two full turns, opposite directions.
+            press = smooth(u/.25)*smooth((1-u)/.32)
+            key('pelvis',Quaternion(y,-.055*press),(.075*press,0,-.044*press))
+            for j, bone in enumerate(('spine_01','spine_02','spine_03','neck','head')):
+                key(bone,Quaternion(y,press*((.14 if j>1 else -.025)+.04*math.sin(3*t-j))) @
+                    Quaternion(z,.052*math.cos(3*t-j)*press))
+            for j in range(3):
+                key(f'tail_{j+1:02d}', Quaternion(z,.13*math.sin(2*t+j)*press))
+            for i, sign in ((1,1),(2,-1)):
+                bone = f'collar_{i:02d}'
+                key(bone,Quaternion(bases[bone] @ y,sign*(2*t-.58*math.sin(t))))
+        else:
+            # Fan the bank out from its centre as it surges forward.
+            # A shared rotation preserves spacing. Wings beat out of phase.
+            pulse = .5-.5*math.cos(t)
+            pivot = Vector((0,0,1))
+            roll = Quaternion(x,.47*math.sin(t))
+            for n, c, forward, phase in swarm:
+                offset = (roll @ (c-pivot))*(1+.12*pulse) - (c-pivot)
+                offset += Vector((.24*pulse,0,.025*math.sin(t)))
+                key(n,roll @ Quaternion(z,.23*math.sin(t+phase)),offset)
+                key(n+'_t',Quaternion(z,.43*math.cos(3*t+phase)))
+                key(n+'_h',Quaternion(z,.18*math.sin(3*t+phase)))
+                beat = .78*math.sin(12*t+phase)
+                key(n+'_wl',Quaternion(forward,beat))
+                key(n+'_wr',Quaternion(forward,-beat))
+
+    # Verify evaluated matrices, including the two spinning collars whose
+    # quaternion signs need not match even when the orientations do.
+    scene.frame_set(1)
+    start = {p.name:p.matrix.copy() for p in poses}
+    scene.frame_set(frames+1)
+    for p in poses:
+        m = start[p.name]
+        if max(abs(p.matrix[i][j]-m[i][j]) for i in range(4) for j in range(4)) > .0001:
+            raise ValueError('Open loop '+p.name)
+    scene.frame_set(1)
+    print(f'[QRmotion] {sid} {name} {len(poses)} bones, {frames} intervals')
+
+
 def export_species(source, out, sid):
     path = source / f"SK_{sid}.fbx"
     with path.open('rb') as f:
@@ -158,8 +293,14 @@ def export_species(source, out, sid):
     bpy.ops.object.select_all(action='DESELECT')
     arm.select_set(True)
     bpy.context.view_layer.objects.active = arm
-    for name in (("A_Pounce",) if sid in HUNT else ("A_Graze","A_Drink")):
-        bake(arm,name)
+    clips = (SPECIAL[sid][0],) if sid in SPECIAL else ("A_Pounce",) if sid in HUNT else ("A_Graze","A_Drink")
+    for name in clips:
+        if sid in SPECIAL:
+            bake_special(arm,sid)
+        else:
+            bake(arm,name)
+        # The single-take FBX exporter uses the scene name for its stack.
+        bpy.context.scene.name = name
         filename = out / sid / (name+".fbx")
         filename.parent.mkdir(parents=True, exist_ok=True)
         result = bpy.ops.export_scene.fbx(
@@ -175,7 +316,7 @@ def export_species(source, out, sid):
 if __name__ == "__main__":
     args = sys.argv[sys.argv.index("--")+1:] if "--" in sys.argv else []
     failures = []
-    for sid in FEED + HUNT:
+    for sid in FEED + HUNT + tuple(SPECIAL):
         if args and sid not in args:
             continue
         try:

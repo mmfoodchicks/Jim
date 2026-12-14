@@ -47,6 +47,9 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "ShellmawAmbusher")
 	void TriggerMawSnap(AActor* Target);
 
+	// Server clock. A fresh emergence consumes the opening swing.
+	double SurfacedAt = -1.0;
+
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 	virtual void OnThreatDetected_Implementation(AActor* Threat) override;
 };

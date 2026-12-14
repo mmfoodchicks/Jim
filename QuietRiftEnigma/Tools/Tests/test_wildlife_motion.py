@@ -25,7 +25,12 @@ class WildlifeMotion(TestCase):
         feed, hunt = (literal(BLENDER/'qr_wildlife_motion.py', k) for k in ('FEED','HUNT'))
         src = TOOLS.parent/'Source/QuietRiftEnigma/Private'
         controller = (src/'QRWildlifeAIController.cpp').read_text(encoding='utf-8')
-        for species in feed + hunt:
+        special = literal(BLENDER/'qr_wildlife_motion.py', 'SPECIAL')
+        shell = 'PRD_SHELLMAW_AMBUSHER'
+        roster = feed + hunt + tuple(special) + (shell,)
+        self.assertCountEqual(roster, [key for key, stub in stubs.items() if stub])
+        self.assertIn(shell, (src/'QRWildlifeBase.cpp').read_text(encoding='utf-8'))
+        for species in roster:
             stub = stubs[species]
             self.assertIn(species,(src/'Wildlife'/(stub+'.cpp')).read_text(encoding='utf-8'))
             if species in feed:
@@ -60,6 +65,24 @@ class WildlifeMotion(TestCase):
         with self.assertRaises(RuntimeError):
             self.persist()
         self.asset.set_editor_property.assert_not_called()
+
+    def test_special_motion_imports(self):
+        special = literal(BLENDER/'qr_wildlife_motion.py', 'SPECIAL')
+        for sid, (name, frames) in special.items():
+            self.assertGreaterEqual(frames, 24)
+            with self.subTest(sid=sid), patch.object(Path,'is_file',
+                    lambda path: path.stem == name and path.parent.name == sid):
+                self.clips['SK_'+sid] = self.clips['SK_test']
+                self.asset.reset_mock()
+                def import_clip(path, dest, skel):
+                    self.assertEqual(path.stem,name)
+                    self.assertEqual(dest,'/Game/Test/Motion')
+                    self.assertIs(skel,self.skel)
+                    self.clips[name] = self.clips['A_Idle']
+                with patch.dict(self.setup['_persist'].__globals__, _clip=import_clip):
+                    self.setup['_persist'](sid,None,self.base,None,self.cls)
+                slot = 'graze' if sid == 'ANI_NESTWEAVER_DRIFTER' else 'pounce'
+                self.asset.set_editor_property.assert_any_call(slot,self.clips.pop(name))
 
     def test_partial_optional_clips(self):
         self.clips['A_Drink'] = self.clips['A_Idle']

@@ -1,5 +1,7 @@
 #include "Wildlife/QRWildlife_ShellmawAmbusher.h"
 #include "Net/UnrealNetwork.h"
+#include "Engine/World.h"
+#include "GameFramework/Controller.h"
 #include "Kismet/GameplayStatics.h"
 
 AQRWildlife_ShellmawAmbusher::AQRWildlife_ShellmawAmbusher()
@@ -29,6 +31,7 @@ void AQRWildlife_ShellmawAmbusher::Emerge()
 {
 	if (!bIsBuried) return;
 	bIsBuried = false;
+	SurfacedAt = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.;
 	ThreatDetectionRadius = SurfacedDetectionRadius;
 }
 
@@ -55,7 +58,9 @@ void AQRWildlife_ShellmawAmbusher::OnThreatDetected_Implementation(AActor* Threa
 		FVector::Dist(Threat->GetActorLocation(), GetActorLocation()) <= BuriedDetectionRadius * 2.0f;
 	if (bIsBuried)
 	{
-		if (!bInSnapRange) return;
+		if (!bInSnapRange || (GetController() && !GetController()->LineOfSightTo(Threat))) return;
+		const FVector Facing = (Threat->GetActorLocation()-GetActorLocation()).GetSafeNormal2D();
+		if (!Facing.IsNearlyZero()) SetActorRotation(Facing.Rotation());
 		Emerge();
 		TriggerMawSnap(Threat);
 	}

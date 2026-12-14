@@ -132,7 +132,7 @@ public:
 	// vertex rests on the capsule bottom (grounds meshes whose pivot
 	// isn't at their feet -- e.g. a hip-pivoted Fab mesh, which is why
 	// the German Shepherd looked like it floated). Set FALSE on the
-	// floater-archetype species (gas bladders, wisps, swarms) whose
+	// floater-archetype species (gas bladders, swarms) whose
 	// canon is to hover above the ground.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Wildlife|Size")
 	bool bGroundBodyToFeet = true;

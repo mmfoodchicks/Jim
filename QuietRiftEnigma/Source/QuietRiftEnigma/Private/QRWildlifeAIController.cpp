@@ -1,6 +1,7 @@
 #include "QRWildlifeAIController.h"
 #include "QRWildlifeBase.h"
 #include "QRForaging.h"
+#include "Wildlife/QRWildlife_ShellmawAmbusher.h"
 #include "QRWaterSource.h"
 #include "Components/CapsuleComponent.h"
 #include "Wildlife/QRWildlife_ColonyDog.h"
@@ -238,6 +239,8 @@ AActor* AQRWildlifeAIController::ScanForThreat() const
 		AQRWildlifeBase* Other = *It;
 		if (!Other || Other == WildlifePawn || Other->IsDead()) continue;
 		if (Other->BehaviorRole != EQRWildlifeBehaviorRole::Predator) continue;
+		if (const auto* Shell = Cast<AQRWildlife_ShellmawAmbusher>(Other))
+			if (Shell->bIsBuried) continue;
 		if (bSelfIsPredator)
 		{
 			// Predator-on-predator: only meaningfully bigger predators
@@ -279,7 +282,7 @@ AActor* AQRWildlifeAIController::ScanForThreat() const
 }
 
 
-AActor* AQRWildlifeAIController::ScanForPrey() const
+AActor* AQRWildlifeAIController::ScanForPrey(bool bAmbush) const
 {
 	if (!WildlifePawn || !GetWorld()) return nullptr;
 
@@ -314,6 +317,8 @@ AActor* AQRWildlifeAIController::ScanForPrey() const
 			break;
 		}
 		if (!bHuntable || Other->IsDormant()) continue;
+		if (const auto* Shell = Cast<AQRWildlife_ShellmawAmbusher>(Other))
+			if (Shell->bIsBuried) continue;
 		if (WildlifePawn->HerdGroupId > 0 && WildlifePawn->HerdGroupId == Other->HerdGroupId) continue;
 		if (const auto* Dog = Cast<AQRWildlife_ColonyDog>(Other))
 			if (Dog->bFollowHost) continue;
@@ -328,25 +333,22 @@ AActor* AQRWildlifeAIController::ScanForPrey() const
 
 	if (Best) return Best;
 
-	// Player as a last-resort target only when very close (20% of
-	// perception). Without this clamp predators path-followed the player
-	// across the map even when wildlife targets were available; with it
-	// they hunt the ecosystem and only engage the player on contact.
-	if (APlayerController* PC = GetWorld()->GetFirstPlayerController())
+	// The normal 20% player threshold would put a buried Shellmaw's
+	// detection point inside its own collision capsule.
+	const float CloseRadius = bAmbush ? PerceptionRadius : PerceptionRadius * .20f;
+	for (auto It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
 	{
-		APawn* PlayerPawn = PC->GetPawn();
-		if (PlayerPawn && !IsActorDead(PlayerPawn))
+		APlayerController* PC = It->Get();
+		APawn* PlayerPawn = PC ? PC->GetPawn() : nullptr;
+		if (!PlayerPawn || IsActorDead(PlayerPawn)) continue;
+		const double D2 = FVector::DistSquared(PlayerPawn->GetActorLocation(), Origin);
+		if (D2 <= CloseRadius * CloseRadius && D2 < BestDistSq && LineOfSightTo(PlayerPawn))
 		{
-			const float CloseRadius = PerceptionRadius * 0.20f;
-			const float D2 = FVector::DistSquared(PlayerPawn->GetActorLocation(), Origin);
-			if (D2 <= CloseRadius * CloseRadius && LineOfSightTo(PlayerPawn))
-			{
-				return PlayerPawn;
-			}
+			Best = PlayerPawn;
+			BestDistSq = D2;
 		}
 	}
-
-	return nullptr;
+	return Best;
 }
 
 
@@ -424,7 +426,10 @@ void AQRWildlifeAIController::FinishRoam(float Now)
 		return;
 	}
 	WaterSource.Reset();
-	if (CanForage() && Now >= NextGrazeSec && WildlifePawn->GetCharacterMovement()->IsMovingOnGround())
+	// Nestweavers skim between glides without joining a land herd or
+	// walking to water. Their capsule still follows the ground mesh.
+	const bool bDrifter = WildlifePawn->SpeciesId == TEXT("ANI_NESTWEAVER_DRIFTER");
+	if ((bDrifter || CanForage()) && Now >= NextGrazeSec && WildlifePawn->GetCharacterMovement()->IsMovingOnGround())
 	{
 		SetState(EQRWildlifeAIState::Grazing);
 		DwellUntilSec = Now + 5.f;
@@ -601,6 +606,33 @@ void AQRWildlifeAIController::Think()
 			DwellUntilSec = Now + FMath::FRandRange(IdleDwellMin, IdleDwellMax);
 			return;
 		}
+	}
+
+	// A concealed ambusher never picks a wander path. Let the species
+	// override own the snap and the usual threat dispatch own the target.
+	if (auto* Shell = Cast<AQRWildlife_ShellmawAmbusher>(WildlifePawn))
+	{
+		const bool bFlee = CurState == EQRWildlifeAIState::Fleeing_Injured ||
+			CurState == EQRWildlifeAIState::Fleeing;
+		const auto Action = QRForaging::Ambush(Shell->bIsBuried, bFlee, CurrentTarget != nullptr,
+			Now, Shell->SurfacedAt, Shell->ReburyCooldownSeconds, RestUntil);
+		if (Action == QRForaging::EAmbush::Surface) Shell->Emerge();
+		if (Action == QRForaging::EAmbush::Settle) Shell->Rebury();
+		PerceptionRadius = Shell->bIsBuried ? Shell->BuriedDetectionRadius : Shell->SurfacedDetectionRadius;
+		if (Shell->bIsBuried)
+		{
+			if (GetMoveStatus() != EPathFollowingStatus::Idle) StopMovement();
+			CurrentTarget = nullptr;
+			Pursued.Reset();
+			bMoveOutstanding = false;
+			SetState(EQRWildlifeAIState::Idle);
+			if (Action == QRForaging::EAmbush::Watch)
+			{
+				if (AActor* Prey = ScanForPrey(true)) Shell->NotifyThreat(Prey);
+			}
+			return;
+		}
+		NextAttackAtSec = FMath::Max(NextAttackAtSec, float(Shell->SurfacedAt) + AttackIntervalSeconds);
 	}
 
 	// Perception step: refresh CurrentTarget for non-ambient roles.

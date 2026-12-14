@@ -6,9 +6,8 @@ AQRWildlife_SutureWisp::AQRWildlife_SutureWisp()
 	SpeciesId          = FName("PRD_SUTURE_WISP");
 	SpeciesDisplayName = FText::FromString("Suture Wisp");
 	BehaviorRole       = EQRWildlifeBehaviorRole::Predator;
-	// Canon floater: hovers above the ground -- don't drop the mesh
-	// to the capsule bottom.
-	bGroundBodyToFeet = false;
+	// The ribbon stands on four legs (Visual World Bible, fauna table).
+	bGroundBodyToFeet = true;
 	MaxHealth          = bIsPrimeElite ? 350.0f : 180.0f;
 	MassKg             = 90.0f;
 	MoveSpeedWalk      = 300.0f;
@@ -16,7 +15,7 @@ AQRWildlife_SutureWisp::AQRWildlife_SutureWisp()
 	ThreatDetectionRadius = 1800.0f;
 	NoiseFactor        = 0.15f;
 
-	// Real-world size + attack tuning (drifting filament predator)
+	// Real-world size + attack tuning (grounded filament predator)
 	BodyLengthMeters   = 1.6f;
 	BodyHeightMeters   = 1.4f;
 	AttackDamage       = 20.0f;

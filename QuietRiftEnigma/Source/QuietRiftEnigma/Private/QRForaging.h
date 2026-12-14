@@ -37,6 +37,17 @@ namespace QRForaging
 		return Available && DistanceCm <= 120 && std::abs(FloorErrorCm) <= 85;
 	}
 
+	enum class EAmbush { Watch, Rest, Surface, Settle, Active };
+
+	inline EAmbush Ambush(bool Hidden, bool Fleeing, bool HasTarget, double Now,
+		double SurfacedAt, double Cooldown, double RestUntil)
+	{
+		if (Hidden && Fleeing) return EAmbush::Surface;
+		if (Hidden) return Now < RestUntil ? EAmbush::Rest : EAmbush::Watch;
+		if (!Fleeing && !HasTarget && Now-SurfacedAt >= Cooldown) return EAmbush::Settle;
+		return EAmbush::Active;
+	}
+
 	inline bool AbandonHunt(double Now, double LastSeen, double Start, double Remember)
 	{
 		return Now >= Remember && (Now-LastSeen >= 3.5 || Now-Start >= 24.);

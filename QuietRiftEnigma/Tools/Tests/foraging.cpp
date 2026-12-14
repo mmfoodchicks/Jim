@@ -19,5 +19,14 @@ int main()
 	assert(!AtWater(170,0,true) && !AtWater(15,180,true));
 	assert(!AbandonHunt(10,8,1,0) && AbandonHunt(10,6,1,0));
 	assert(AbandonHunt(30,30,1,0) && !AbandonHunt(30,30,1,31));
+	// No wandering while disguised. A live pursuit or a flight from
+	// injury must never be interrupted just because 20 seconds passed.
+	assert(Ambush(true,false,false,10,0,20,0)==EAmbush::Watch);
+	assert(Ambush(true,false,false,10,0,20,12)==EAmbush::Rest);
+	assert(Ambush(true,true,false,10,0,20,12)==EAmbush::Surface);
+	assert(Ambush(false,false,false,29.9,10,20,0)==EAmbush::Active);
+	assert(Ambush(false,true,false,30,10,20,0)==EAmbush::Active);
+	assert(Ambush(false,false,true,30,10,20,0)==EAmbush::Active);
+	assert(Ambush(false,false,false,30,10,20,0)==EAmbush::Settle);
 	std::printf("%d dry shoreline approaches with water ahead\n",Checked);
 }
