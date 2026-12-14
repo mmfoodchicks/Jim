@@ -7,7 +7,7 @@ import struct
 import tempfile
 from types import SimpleNamespace as NS
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 import zlib
 
 PROJECT = Path(__file__).resolve().parents[2]
@@ -90,7 +90,8 @@ class TerrainTests(unittest.TestCase):
         calls = []
         actor = NS(generate=lambda: calls.append("generate"), get_generated_grid=lambda: sub)
         with tempfile.TemporaryDirectory() as out:
-            fake = NS(Paths=NS(project_dir=lambda: str(PROJECT), project_saved_dir=lambda: out),
+            fake = NS(Paths=NS(project_dir=lambda: str(PROJECT), project_saved_dir=lambda: out,
+                               convert_relative_path_to_full=str),
                       UnrealEditorSubsystem=object,
                       get_editor_subsystem=lambda _: NS(get_editor_world=lambda: object()),
                       QRWorldGenSeedActor=object,
@@ -120,6 +121,33 @@ class TerrainTests(unittest.TestCase):
             self.assertEqual(png[1::2], raw[::2])
             weights = [decode(f, 8) for f in meta["weightmaps"].values()]
             self.assertTrue(all(sum(v) == 255 for v in zip(*weights)))
+
+    def test_optional_import_uses_minimum_corner_and_cm(self):
+        bridge = Mock()
+        fake = NS(Paths=NS(convert_relative_path_to_full=str), Vector=lambda *xyz: xyz,
+                  QRTerrainPreviewLibrary=bridge)
+        w = bake["_window"](grid(), 1009, 8.064)
+        with tempfile.TemporaryDirectory() as out, patch.dict(
+                bake["run"].__globals__, unreal=fake):
+            raw = Path(out) / "Heightmap.r16"
+            manifest = Path(out) / "Landscape.json"
+            manifest.write_text(json.dumps(dict(w, heightmap=raw.name)))
+            raw.write_bytes(b"short")
+            with self.assertRaises(ValueError):
+                bake["_import_preview"](manifest, "Test")
+            bridge.import_preview.assert_not_called()
+            raw.write_bytes(bytes(1009 * 1009 * 2))
+            bake["_import_preview"](manifest, "Test")
+            bridge.import_preview.assert_called_once_with(
+                str(raw), 1009, (-6400, -777600, 0), 800, "Test")
+            bridge.import_preview.return_value = None
+            with self.assertRaises(RuntimeError):
+                bake["_import_preview"](manifest, "Test")
+
+    def test_disabled_plugin_fails_before_generate(self):
+        with patch.dict(bake["run"].__globals__, unreal=NS()):
+            with self.assertRaisesRegex(RuntimeError, "Quiet Rift Terrain Preview"):
+                bake["run_start"](import_to_level=True)
 
     def test_invalid_grid_or_window_fails_before_output(self):
         sub = grid()

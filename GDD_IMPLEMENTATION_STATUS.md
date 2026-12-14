@@ -41,8 +41,8 @@ Legend: ✅ shipped · 🟡 partial · 🔧 scaffolded only · ❌ missing
 `AQRWorldGenSeedActor` drives it; `AQRWorldGenSpawner` spawns POIs /
 wrecks / caves / fauna; `AQRProceduralScatterActor` handles flora;
 `qr_generate_heightmap.py` bakes the terrain heightmap + biome
-weightmaps. Open gaps: programmatic Landscape import, traversal
-validation, world-partition streaming.
+weightmaps. The optional height importer needs editor validation.
+Paint import, traversal validation and World Partition streaming remain open.
 
 ### Canonical biome list (GDD §4 table) — implementation alignment
 
@@ -323,7 +323,7 @@ Galepack, Trench Diggers Sapper): ❌ no system.
   test accepts any `AStaticMeshActor` (nodes can sit on props); the
   dressing filter skips `SM_TRE_`, `SM_PLT_` and mature `SM_FLR_` meshes.
   Check `SM_Jungle_*` and rock look-alikes for gatherable duplicates.
-- Programmatic Landscape heightmap import (currently editor-assisted)
+- Validate the optional QRTerrainEditor importer and automate paint layers
 - Landscape layer-blend material consuming the biome weightmaps
 - Traversal validation PlayerStart → each depth band
 - World-partition streaming + chunk delta saves
@@ -432,8 +432,8 @@ sprint closed items 2, 4-9 but only CLAUDE.md said so). CLAUDE.md's
 11. **Co-op transaction-ID safety net** — GDD demands server-authored
     transaction IDs on every inventory mutation to prevent dupes.
     Standard UE replication is used; no transaction-ID layer yet.
-12. **Programmatic Landscape import** — heightmap/weightmap bake to
-    disk; importing into a Landscape actor is still editor-assisted.
+12. **Programmatic Landscape import** — optional preview geometry plugin
+    pending editor test. Paint import and partitioned terrain remain open.
 13. **World partition streaming + chunk delta saves** — 🟡 the VISUAL
     side is addressed 2026-07-08 by `AQRDressingStreamer` (a moving
     (2R+1)² scatter-tile bubble that follows the player, one tile per

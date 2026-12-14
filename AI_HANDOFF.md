@@ -2,7 +2,7 @@
 
 Use only `claude/unreal-cpp-blueprint-catchup-nGaRb`. Check the remote tip and local changes before editing. Keep work and notes on this branch.
 
-## 2026-12-13 | Codex | In progress
+## 2026-12-13 | Codex | Ready for editor checks
 
 Starting at `788c176e` after Claude's survival, flora and staged loading commits. Brodey has not built that revision yet. No Unreal installation here.
 
@@ -34,4 +34,14 @@ Verified all 17 C++ species and fallback paths, all 14 profiles and decoded the 
 
 Nature fixes landed in `92e1f30`. The old bake sampled height noise in pixel space and painted from cell corners. Changing resolution moved hills, and a biome boundary could move half a cell. Both now use world metres and cell centers. The seed actor exposes its generated grid to editor Python. `run_start()` generates a preview with an 8.064 km window, the nine scan families plus Hazard and a level 110 m radius around the game's start. The 350 m transition is a design choice to test in game. The old full-grid export remains available. See PROCEDURAL_WORLD_PLAN §3c for placement and testing.
 
-Ten tests passed with `python -B -m unittest discover QuietRiftEnigma/Tools/Tests -v` and the standalone C++ save test passed with UBSan. Separately baked 505, 1009 and 2017 files on a simulated 125×125 grid. Every common elevation and paint sample matched, each pixel summed to 255 and every 16-bit PNG matched the little-endian raw file. A floating-point underflow at biome edges found during the first bake is covered by the file test. This is not a UE build or a runtime terrain system.
+Ten tests passed with `python -B -m unittest discover QuietRiftEnigma/Tools/Tests -v` and the standalone C++ save test passed with UBSan. Separately baked 505, 1009 and 2017 files on a simulated 125×125 grid. Every common elevation and paint sample matched, each pixel summed to 255 and every 16-bit PNG matched the little-endian raw file. A tiny negative rounding error at biome edges found during the first bake is covered by the file test. This is not a UE build or a runtime terrain system.
+
+### Landscape preview and next session
+
+Export landed in `e81c9a1`. The follow-up adds the **Quiet Rift Terrain Preview** editor plugin under `QuietRiftEnigma/Plugins/QRTerrainEditor`. It is opt-in to isolate the uncompiled Landscape API from the normal game target. The Python call with `import_to_level=True` uses the lower corner and centimetre scale in Landscape.json. The bridge checks the input, refuses loaded Landscapes, PIE and partitioned maps, imports height only and leaves the level unsaved. No production level, startup map, seed policy or project plugin settings changed.
+
+1. Build QuietRiftEnigmaEditor 5.7 normally first. Test both loading paths and the survival setup in MANUAL_EDITOR_TASKS. Check the LFS assets before the nature pass.
+2. Enable the preview plugin locally, rebuild and test PROCEDURAL_WORLD_PLAN §3c in a disposable map. Check the Import overload, component count, Undo, orientation against the minimap, floor collision, 40/60 m rings and navigation. The two new Python tests use a simulated bridge. None of the Unreal-dependent C++ has been compiled here.
+3. Keep item 12 open. Next work is the actual scanned layer blend, paint import, partition proxies and a plan for matching runtime terrain to each New Game seed and Continue. A fixed bake in a random-seed map can put terrain and gameplay in different places. Avoid replacing the dev map with it.
+
+Final checks in this pass: all 12 Python tests passed and 48 editor scripts parsed. The standalone save test and the raw R16 decoding loop extracted from the importer ran under UBSan. Decoded samples matched all three exports byte-for-byte on this little-endian host. Layout math matched 16, 64 and 256 components. Actor creation, collision and actual component counts still require Unreal.

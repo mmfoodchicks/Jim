@@ -142,7 +142,8 @@ In the UE Python console, run these lines.
 
 ```python
 import runpy, unreal
-terrain = runpy.run_path(unreal.Paths.project_dir() + "Tools/EditorScripts/qr_generate_heightmap.py")
+project = unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir())
+terrain = runpy.run_path(project + "/Tools/EditorScripts/qr_generate_heightmap.py")
 manifest = terrain["run_start"]()
 ```
 
@@ -151,8 +152,20 @@ manifest = terrain["run_start"]()
       Pass `"small"` for 16 m or `"large"` for 4 m. The window shifts
       inward near an edge, so the start can be off-center. For the older
       full-world seven-layer export, click Generate and call `terrain["run"]()`.
-- [ ] Open the printed `Landscape.json` under `Saved/QRWorldGen`. In
-      Landscape → New → Import from File select the adjacent `Heightmap.r16`.
+- [ ] **Optional geometry import.** The new Quiet Rift Terrain Preview
+      plugin is disabled by default and still needs a UE 5.7 build and
+      in-editor test. Enable it locally in Edit → Plugins, rebuild the
+      editor target and restart. Use an empty non-World Partition level,
+      persistent level active, one seed actor, no PIE and no Landscape.
+      Replace the last line above with
+      `manifest = terrain["run_start"]("small", import_to_level=True)`.
+      This should create one unsaved Landscape with 16 components. The
+      medium preset creates 64, large creates 256. Check the component
+      count, bounds, collision, and Undo before saving. A repeated import
+      must refuse a loaded Landscape. Look for `LogQRTerrainPreview`.
+      Importing height creates geometry only. Continue with the paint step.
+- [ ] **Manual geometry import.** Open the printed `Landscape.json` under
+      `Saved/QRWorldGen`. In Landscape → New → Import from File select the adjacent `Heightmap.r16`.
       Match resolution, scale XYZ, 63 quads per section, 2×2 sections per
       component and the listed component count per axis. Set Z location to 0.
       Check the **bounds** start at `min_xy_m` and center at `center_xy_m`
@@ -234,9 +247,9 @@ Phase 1 + 2 are built:
 
 Open gaps:
 
-- [ ] **Programmatic Landscape import** — the heightmap + weightmaps
-      bake to disk; importing them into a Landscape actor is still a
-      manual editor step (Modes → Landscape → Import from File).
+- [ ] **Landscape import** — verify the optional editor plugin in §3c.
+      World Partition proxies, automatic paint layers and production
+      terrain for randomly seeded sessions remain open.
 - [ ] **Landscape layer-blend material** — a master material that
       blends the scan families or the seven legacy layers using the weightmaps.
 - [ ] **Traversal validation** — confirm a path PlayerStart → each
@@ -248,12 +261,10 @@ Open gaps:
 
 Stuff that needs human eyeballs, no matter how much we automate:
 
-- **Build the landscape layer-blend material** — a master material
-  that blends the 7 ground layers (Basalt / Slate / Moss / Mud /
-  Glass / Ice / Hazard) the weightmap bake produces.
-- **Run the Landscape Import** — feed the baked heightmap + weightmaps
-  into Modes → Landscape → Import from File. The bake script prints
-  the exact resolution + scale; no script does the import itself yet.
+- **Build and inspect the landscape layer-blend material** using the
+  layer names in the bake manifest. Import paint layers by hand.
+- **Check the Landscape** for start alignment, collision, navigation
+  and material transitions, using the §3c preview or manual import.
 - **Author the master scenario** — where's the crash site, where's
   the Vanguard outpost, where's the player base location.
 - **Tune scatter density / spacing** per scene until it looks right.

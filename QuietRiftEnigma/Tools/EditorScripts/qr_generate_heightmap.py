@@ -2,8 +2,11 @@
 
 With a QRWorldGenSeedActor in the editor level, use the Python console:
     import runpy, unreal
-    terrain = runpy.run_path(unreal.Paths.project_dir() + "Tools/EditorScripts/qr_generate_heightmap.py")
+    project = unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir())
+    terrain = runpy.run_path(project + "/Tools/EditorScripts/qr_generate_heightmap.py")
     terrain["run_start"]()
+    # With the optional Quiet Rift Terrain Preview plugin, in an empty test map:
+    terrain["run_start"](import_to_level=True)
 
 run_start() generates the actor's grid and exports an 8.064 km crash-site
 window with the scan catalog's ground families. run() after Generate keeps
@@ -311,7 +314,7 @@ def _build_heightmap(cells, window, axes, noise_scale, noise_amp):
 
 
 def _scan_layers():
-    tools = (os.path.join(unreal.Paths.project_dir(), "Tools") if unreal
+    tools = (os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir()), "Tools") if unreal
              else os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     catalog = runpy.run_path(os.path.join(tools, "BlenderScripts", "qr_flora_catalog.py"))
     mapping = {name[3:]: family for name, family in catalog["BIOME_GROUND"].items()}
@@ -387,14 +390,31 @@ def _export(sub, output, resolution_key, span_km, mapping, noise_scale, noise_am
     return manifest
 
 
+def _import_preview(manifest, label):
+    with open(manifest, encoding="utf-8") as f:
+        info = json.load(f)
+    x, y = info["min_xy_m"]
+    quad_cm = info["scale_xyz"][0]
+    if quad_cm > 3200:
+        raise ValueError("Preview too coarse for the village. Use a smaller span or higher resolution.")
+    path = os.path.join(os.path.dirname(manifest), info["heightmap"])
+    if os.path.getsize(path) != 2 * info["resolution"] ** 2:
+        raise ValueError("Unexpected heightmap size")
+    actor = unreal.QRTerrainPreviewLibrary.import_preview(
+        unreal.Paths.convert_relative_path_to_full(path), info["resolution"],
+        unreal.Vector(x * 100, y * 100, 0), quad_cm, label)
+    if not actor:
+        raise RuntimeError("Landscape preview declined. Check LogQRTerrainPreview and use a fresh test map.")
+    print("[landscape] Preview geometry created. Check collision and paint before saving.")
+
+
 def run(resolution_key="medium", noise_scale=1/800, noise_amp=0.12,
         import_to_level=False, landscape_label="QR_GeneratedLandscape",
         with_weightmaps=True, feather_cells=2, *, span_km=None,
         scan_layers=False, generate=False):
     """Export from the current editor world. Noise frequency is cycles/metre."""
-    if import_to_level:
-        raise ValueError("Automatic import cannot set the window transform and layers. "
-                         "Export without import_to_level and use Landscape.json.")
+    if import_to_level and not hasattr(unreal, "QRTerrainPreviewLibrary"):
+        raise RuntimeError("Enable and build Quiet Rift Terrain Preview, or export without import_to_level.")
     world = unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_editor_world()
     actors = unreal.GameplayStatics.get_all_actors_of_class(world, unreal.QRWorldGenSeedActor)
     if generate:
@@ -406,13 +426,18 @@ def run(resolution_key="medium", noise_scale=1/800, noise_amp=0.12,
     if not sub or not sub.generated:
         raise RuntimeError("Build the editor target and run Generate on QRWorldGenSeedActor first")
     mapping = (_scan_layers() if scan_layers else BIOME_GROUND_LAYER) if with_weightmaps else {}
-    return _export(sub, os.path.join(unreal.Paths.project_saved_dir(), "QRWorldGen"),
-                   resolution_key, span_km, mapping, noise_scale, noise_amp, feather_cells)
+    saved = unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_saved_dir())
+    manifest = _export(sub, os.path.join(saved, "QRWorldGen"),
+                       resolution_key, span_km, mapping, noise_scale, noise_amp, feather_cells)
+    if import_to_level:
+        _import_preview(manifest, landscape_label)
+    return manifest
 
 
-def run_start(resolution_key="medium", span_km=8.064):
-    """Generate and export a fixed-seed crash-site preview in one call."""
-    return run(resolution_key, span_km=span_km, scan_layers=True, generate=True)
+def run_start(resolution_key="medium", span_km=8.064, *, import_to_level=False):
+    """Export a fixed-seed preview. Optional import creates an unsaved Landscape."""
+    return run(resolution_key, span_km=span_km, scan_layers=True, generate=True,
+               import_to_level=import_to_level)
 
 
 if __name__ == "__main__":

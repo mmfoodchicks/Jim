@@ -422,7 +422,9 @@ Genuinely-missing gaps, in priority order (see §N of
     `UQRCodexSubsystem::Entries` map via `ExportEntries`/`ImportEntries`
     (`FQRGameSaveData::CodexEntries`).
 11. **Co-op transaction-ID safety net.**
-12. **Programmatic Landscape import.**
+12. **Programmatic Landscape import.** See PROCEDURAL_WORLD_PLAN §3c
+    and AI_HANDOFF.md. QRTerrainEditor is a disabled-by-default geometry
+    preview awaiting a UE build. Paint and World Partition remain open.
 13. **World partition streaming + chunk delta saves** — 🟡 visual side
     closed 2026-07-08: `AQRDressingStreamer` maintains a moving
     scatter-tile bubble around the player (one tile per 0.25s,
