@@ -15,6 +15,10 @@
 #include "QRCharacter.h"
 #include "QRItemInstance.h"
 #include "QRGameMode.h"
+#include "QRCrashClearing.h"
+#include "Animation/AnimSequence.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "Engine/SkeletalMesh.h"
 #include "Net/UnrealNetwork.h"
 #include "GameFramework/GameStateBase.h"
 #include "Engine/World.h"
@@ -32,8 +36,52 @@ AQRNPCColonist::AQRNPCColonist()
 }
 
 
+void AQRNPCColonist::TryGuardAppearance()
+{
+	// Respect assigned bodies and animation sets. The base class owns
+	// the mannequin fallback and the brain starts idle in Super::BeginPlay.
+	if (!MeshComp || !Brain || MeshComp->GetSkeletalMeshAsset() || !DefaultSkeletalMesh.IsNull()
+		|| !Brain->IdleAnim.IsNull() || !Brain->WalkAnim.IsNull() || !Brain->RunAnim.IsNull()
+		|| !Brain->SleepAnim.IsNull() || !Brain->WorkAnim.IsNull() || !Brain->TalkAnim.IsNull()
+		|| !Brain->AttackAnim.IsNull() || !Brain->DeathAnim.IsNull()) return;
+
+	USkeletalMesh* Body = LoadObject<USkeletalMesh>(nullptr,
+		TEXT("/Game/FuturisticWarrior/Mesh/SK_FuturisticWarrior.SK_FuturisticWarrior"),
+		nullptr, LOAD_NoWarn | LOAD_Quiet);
+	if (!Body || !Body->GetSkeleton())
+	{
+		UE_LOG(LogTemp, Warning, TEXT("[QRCast] Bram fallback, missing body or skeleton"));
+		return;
+	}
+	auto LoadClip = [Body](const TCHAR* Path) -> UAnimSequence*
+	{
+		UAnimSequence* Clip = LoadObject<UAnimSequence>(nullptr, Path, nullptr, LOAD_NoWarn | LOAD_Quiet);
+		if (Clip && Clip->GetSkeleton() == Body->GetSkeleton() && Clip->GetPlayLength() > 0.f) return Clip;
+		UE_LOG(LogTemp, Warning, TEXT("[QRCast] Bram fallback, missing or incompatible animation %s"), Path);
+		return nullptr;
+	};
+	UAnimSequence* Idle = LoadClip(TEXT("/Game/FuturisticWarrior/Animation/Anim_FuturisticWarrior_Idle.Anim_FuturisticWarrior_Idle"));
+	UAnimSequence* Walk = LoadClip(TEXT("/Game/FuturisticWarrior/Animation/Anim_FuturisticWarrior_walk.Anim_FuturisticWarrior_walk"));
+	UAnimSequence* Run = LoadClip(TEXT("/Game/FuturisticWarrior/Animation/Anim_FuturisticWarrior_run.Anim_FuturisticWarrior_run"));
+	if (!Idle || !Walk || !Run) return;
+
+	MeshComp->SetSkeletalMesh(Body);
+	Brain->IdleAnim = TSoftObjectPtr<UAnimSequence>(Idle);
+	Brain->WalkAnim = TSoftObjectPtr<UAnimSequence>(Walk);
+	Brain->RunAnim = TSoftObjectPtr<UAnimSequence>(Run);
+	UE_LOG(LogTemp, Log, TEXT("[QRCast] Bram using FuturisticWarrior with matching idle, walk and run"));
+}
+
+
 void AQRNPCColonist::BeginPlay()
 {
+	if (HasAuthority() && GetClass() == AQRNPCColonist::StaticClass() && DisplayName.ToString() == TEXT("Bram"))
+	{
+		const AQRGameMode* Mode = GetWorld()->GetAuthGameMode<AQRGameMode>();
+		const AQRCrashClearing* Clearing = Mode && Mode->bUseBramAppearance ? Mode->GetCrashClearing() : nullptr;
+		bUseGuardAppearance = Clearing && Clearing->HasWildlands();
+	}
+	if (bUseGuardAppearance && GetNetMode() != NM_DedicatedServer) TryGuardAppearance();
 	Super::BeginPlay();
 
 	// Hauler colonists get the logistics FSM. The component existed but
@@ -88,6 +136,7 @@ void AQRNPCColonist::RegisterInColony()
 void AQRNPCColonist::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+	DOREPLIFETIME_CONDITION(AQRNPCColonist, bUseGuardAppearance, COND_InitialOnly);
 	DOREPLIFETIME(AQRNPCColonist, ColonistRole);
 	DOREPLIFETIME(AQRNPCColonist, bRecruited);
 	DOREPLIFETIME(AQRNPCColonist, Rapport);

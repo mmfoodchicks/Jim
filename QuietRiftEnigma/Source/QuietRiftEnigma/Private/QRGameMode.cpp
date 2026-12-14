@@ -2064,9 +2064,8 @@ bool AQRGameMode::SpawnStarterColonist(int32 Index, const FVector& Center)
 	UWorld* W = GetWorld();
 	if (!W) return false;
 
-	// Body: AQRNPCActor::BeginPlay falls back to the ControlRig
-	// mannequin (the old stamp here pointed at /Game/Characters/..., which
-	// this project doesn't have, so the runtime village was invisible).
+	// Set the name before FinishSpawning just as the save path does.
+	// The native appearance pilot uses that identity even after a job change.
 
 	static const EQRNPCRole Roles[] = {
 		EQRNPCRole::Farmer, EQRNPCRole::Guard, EQRNPCRole::Medic,

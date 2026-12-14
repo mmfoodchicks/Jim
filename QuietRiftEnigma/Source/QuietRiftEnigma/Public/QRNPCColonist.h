@@ -147,6 +147,13 @@ protected:
 	virtual void OnNPCDied() override;
 
 private:
+	// Chosen on the server before the first replication. DisplayName is
+	// saved but isn't replicated, and the current job can change.
+	UPROPERTY(Replicated)
+	bool bUseGuardAppearance = false;
+
+	void TryGuardAppearance();
+
 	// Best-fit world point for Role. Returns the actor location when no
 	// matching station exists, so the brain still has a real target.
 	FVector ResolveWorkPostForRole() const;

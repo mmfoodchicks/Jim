@@ -73,6 +73,10 @@ public:
 	AQRCrashClearing* GetCrashClearing() const;
 	bool HasCrashClearing() const { return CrashClearing.IsValid(); }
 
+	// Pilot for the native starter guard on fitted v4 terrain.
+	UPROPERTY(EditDefaultsOnly, Category = "World|Colony")
+	bool bUseBramAppearance = true;
+
 	UPROPERTY(BlueprintReadOnly, Category = "World")
 	bool bIsNight = false;
 

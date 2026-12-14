@@ -410,6 +410,10 @@ void AQRCrashClearing::BuildForestTile(const FIntVector& TileKey)
 		if (!ForestMeshes[0]) ForestMeshes[0] = ForestMeshes[2];
 		if (!ForestMeshes[1]) ForestMeshes[1] = ForestMeshes[0];
 		if (!ForestMeshes[2]) ForestMeshes[2] = ForestMeshes[0];
+		if (!ForestMeshes[3]) ForestMeshes[3] = QRClearing::Asset<UStaticMesh>(
+			TEXT("/Game/ScifiJungle/Models/Nature/Foliage/Jungle/SM_Jungle_Bush1.SM_Jungle_Bush1"));
+		if (!ForestMeshes[7]) ForestMeshes[7] = QRClearing::Asset<UStaticMesh>(
+			TEXT("/Game/ScifiJungle/Models/Nature/Rocks/SM_Rock_Boulder_1.SM_Rock_Boulder_1"));
 	}
 
 	TArray<FTransform> Groups[8];
@@ -441,7 +445,7 @@ void AQRCrashClearing::BuildForestTile(const FIntVector& TileKey)
 	{
 		if (!bLow)
 		{
-			const FCell P = Cell(LayoutSeed,I,J);
+			const auto P = QRWoodland::Cell(LayoutSeed,I,J);
 			if (P.Harvest || !Grow(LayoutSeed,I,J,P,Pod.X,Pod.Y,
 				GroveDensity(P.X,P.Y),PadDistance(P.X,P.Y))) continue;
 			const double H = Noise(LayoutSeed ^ 0xd142u,P.X/65,P.Y/65);

@@ -2,6 +2,14 @@
 
 Use only `claude/unreal-cpp-blueprint-catchup-nGaRb`. Check the remote tip and local changes before editing. Keep work and notes on this branch.
 
+## 2026-12-14 | Codex | Bram appearance trial and forest fallbacks
+
+After 0da5136, tried one non-mannequin survivor using the existing FuturisticWarrior body and its own idle, walk and run. The server picks native Bram by saved display name on fitted v4 terrain and replicates the choice on spawn. A job change leaves it alone. The mesh and three clips must all load with one skeleton and nonzero durations before any slots change. The existing mannequin fallback runs on failure. Custom Blueprints and assigned meshes or animations keep their settings. Future character work should use persistent appearance IDs before renaming survivors or extending this beyond one. No MetaHumans added. The outer forest now uses existing ScifiJungle bush and rock meshes when the optional sapling and basalt imports are absent.
+
+No UE build or PIE here. All 9 standalone C++ tests and 20 Python tests passed. A temporary harness checked the appearance function against 15 mock cases including missing clips, skeleton mismatch, zero duration and authored overrides. All four character paths exist in git. Actual LFS contents, animation facing, scale and package cooking still need verification. Look for [QRCast] on spawn, then talk, change job, walk, save and Continue. If the mesh looks wrong, disable Use Bram Appearance in the GameMode defaults. Verify the look on a joining client too.
+
+Next Windows check for this whole pass (fc14d98 onward) — close UE, protect QuickSave.sav, pull this branch and build Development Editor Win64. No new Python commands or ini/map changes. Main Menu → New Game → Survival should report [QRCheck] v4 8.0 km on the fitted dev plate. Check at 2 and 80 seconds for movement, wildlife, terrain=100%, creeks=1, forestBatches approaching 58/58, grounded wrecks and section=1 for each major. Old saves retain their world generation version. Capture errors and [QRCheck], [QRWild], [QRWreck] and [QRCast] before the next content pass.
+
 ## 2026-12-14 | Codex | Two major wreck interiors
 
 After 70b680a, extended the built-in Command Bridge with a lit navigation deck and tall radar mast. Engineering has a machine hall with paired heat exchangers. Each 20 × 12 m deck has four entrances, a broken roof and distinct lighting. Both still use the existing worldgen position, yaw, GUID, gate and loot roll. The bridge moves its existing Survival Manual and Data Core to the lit bays, Engineering moves the Toolmaking Jig and Forge Die Set. The Medbay Override Key stays in the exterior debris ring. New scatter excludes the deck. No extra items or mission edits. The v4 reservation now includes the grid diagonal under the deck.
