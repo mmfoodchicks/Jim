@@ -70,6 +70,7 @@ public:
 	// the origin. Village, fauna burst, colony dog, respawn and the
 	// resource streamer's starter cluster use this.
 	FVector GetStartAnchor() const;
+	AQRCrashClearing* GetCrashClearing() const;
 	bool HasCrashClearing() const { return CrashClearing.IsValid(); }
 
 	UPROPERTY(BlueprintReadOnly, Category = "World")

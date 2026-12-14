@@ -1,4 +1,9 @@
 #include "QRWaterSource.h"
+#include "QRWildlands.h"
+#include "ProceduralMeshComponent.h"
+#include "Components/SphereComponent.h"
+#include "Materials/MaterialInterface.h"
+#include "Net/UnrealNetwork.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Math/RandomStream.h"
@@ -113,4 +118,76 @@ void AQRWaterSource::PlaceLilies()
 			FRotator(0.0f, Yaw, 0.0f));
 		C->SetVisibility(true);
 	}
+}
+
+AQRWaterSource_Runoff::AQRWaterSource_Runoff()
+{
+	bAlwaysRelevant = true;
+	SpeciesId = TEXT("WTR_Runoff");
+	DisplayName = NSLOCTEXT("QR","RunoffName","Meltwater Creek");
+}
+
+void AQRWaterSource_Runoff::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+	DOREPLIFETIME(AQRWaterSource_Runoff, LayoutSeed);
+}
+
+bool AQRWaterSource_Runoff::WithinReach(const FVector& Viewer, double Range) const
+{
+	const FVector P = (Viewer - GetActorLocation()) * .01;
+	return QRWildlands::Bank(LayoutSeed,P.X,P.Y) <= Range*.01 + 1.0 &&
+		FMath::Abs(P.Z - QRWildlands::Level(P.Y)) <= Range*.01 + 1.0;
+}
+
+void AQRWaterSource_Runoff::BeginPlay()
+{
+	Super::BeginPlay();
+	// The replicated actor is anchored at the pod. Remove every pool
+	// target at that pivot, including the default QRInteract sphere.
+	InteractSphere->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	NodeMesh->SetVisibility(false);
+	LilyA->SetVisibility(false);
+	LilyB->SetVisibility(false);
+
+	UProceduralMeshComponent* Sheet = NewObject<UProceduralMeshComponent>(this);
+	Sheet->SetupAttachment(NodeRoot);
+	Sheet->SetCastShadow(false);
+	Sheet->SetCanEverAffectNavigation(false);
+	Sheet->SetGenerateOverlapEvents(false);
+	Sheet->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+	Sheet->SetCollisionObjectType(ECC_WorldDynamic);
+	Sheet->SetCollisionResponseToAllChannels(ECR_Ignore);
+	Sheet->SetCollisionResponseToChannel(InteractTraceChannel,ECR_Block);
+	Sheet->bUseComplexAsSimpleCollision = true;
+	Sheet->bUseAsyncCooking = false;
+	UMaterialInterface* Mat = NodeMesh->GetStaticMesh() ? NodeMesh->GetMaterial(0) : nullptr;
+	if (!Mat) Mat = LoadObject<UMaterialInterface>(nullptr,
+		TEXT("/Game/ScifiJungle/Materials/Nature/Ground/MI_Water_Jungle.MI_Water_Jungle"));
+	if (Mat) Sheet->SetMaterial(0,Mat);
+
+	TArray<FVector> V, N;
+	TArray<FVector2D> UV;
+	TArray<int32> Indices;
+	TArray<FProcMeshTangent> Tangents;
+	using QRWildlands::WaterVertex;
+	QRWildlands::WaterSurface(LayoutSeed,[&](const WaterVertex& A, const WaterVertex& B, const WaterVertex& C)
+	{
+		const double Area2 = (B.X-A.X)*(C.Y-A.Y) - (C.X-A.X)*(B.Y-A.Y);
+		if (FMath::Abs(Area2) < .0001) return;
+		const FVector Normal = FVector::CrossProduct(FVector(C.X-A.X,C.Y-A.Y,C.Z-A.Z),
+			FVector(B.X-A.X,B.Y-A.Y,B.Z-A.Z)).GetSafeNormal();
+		for (const WaterVertex& P : {A,B,C})
+		{
+			Indices.Add(V.Num());
+			V.Emplace(P.X*100,P.Y*100,P.Z*100);
+			N.Add(Normal);
+			UV.Emplace(P.X*.125,P.Y*.125);
+			Tangents.Emplace(FVector::ForwardVector,false);
+		}
+	});
+	Sheet->CreateMeshSection_LinearColor(0,V,Indices,N,UV,TArray<FLinearColor>(),Tangents,true,false);
+	Sheet->RegisterComponent();
+	UE_LOG(LogTemp,Log,TEXT("[QRWild] Meltwater Creek: %d triangles, material %s"),
+		Indices.Num()/3,*GetNameSafe(Mat));
 }

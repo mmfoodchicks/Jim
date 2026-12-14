@@ -1,6 +1,7 @@
 #include "QRProceduralScatterActor.h"
 #include "QRBiomeProfile.h"
 #include "QRCrashClearing.h"
+#include "QRWildlands.h"
 #include "QRWorldGenSubsystem.h"
 #include "QRBootLog.h"
 #include "QRGameMode.h"
@@ -209,7 +210,10 @@ bool AQRProceduralScatterActor::TryPlaceOne(
 	// editor preview streamer is present. Reject hits on the ship itself.
 	if (const AQRCrashClearing* Site = Cast<AQRCrashClearing>(Hit.GetActor()))
 	{
-		if (Hit.GetComponent() != Site->GetRootComponent() ||
+		const FVector M = (Hit.ImpactPoint - Site->GetActorLocation())*.01;
+		if (Site->HasWildlands() && (QRWildlands::Bank(Site->LayoutSeed,M.X,M.Y) < 4 ||
+			QRWildlands::CreekPath(M.X,M.Y))) return false;
+		if (!Site->IsTerrain(Hit.GetComponent()) ||
 			FVector::DistSquared2D(Hit.ImpactPoint, Site->GetActorLocation()) < 6900.0 * 6900.0)
 			return false;
 	}

@@ -2,6 +2,14 @@
 
 Use only `claude/unreal-cpp-blueprint-catchup-nGaRb`. Check the remote tip and local changes before editing. Keep work and notes on this branch.
 
+## 2026-12-14 | Codex | Rolling terrain and Meltwater Creek
+
+Started at fc14d98. Brodey approved continuing the environment pass while away. The previous canopy stopped at 218 m and the old test plate outside the pod terrain was flat. New worldgen **v4** on the fitted L_DevTest plate adds 64 procedural 1 km terrain sectors with a 20 m grid. This is a runtime dev pass. The full Landscape / World Partition import remains separate. No map, binary, project settings or UE Python changes. The original floor stays under the new hills as a fallback. The land tapers below it at the outer edge, the pod perimeter and around worldgen landmarks. Check for a second nav layer beneath raised areas. Both boot paths finish collision before world population. The staged path obeys the Landmarks budget per sector. The synchronous path and joining clients build them in one pass. Measure those hitches and Recast build time in Unreal.
+
+The inner 4 m grid now has a shallow winding creek with a pond off the forward (+X) meadow, about 110–140 m east of the pod. The one water actor uses a clipped mesh on QRInteract with existing drinking, filtering and filling rules. Its pivot has no interaction sphere. No swimming or fluid simulation. The original starter pool remains. v0–v3 saves keep the previous heights. New terrain retains v3 placement rules and seed draws.
+
+Offline water checks cover 128 seeds including bed continuity, the starter area, seam heights, winding, shoreline depth and sampled slopes. No UE here. In PIE use New Game on a backed-up save, check [QRWild] sector and creek lines, F at the shoreline, walk across a sector seam, test Continue on a hill and watch for floating scenery or collision failures. The earlier QRCheck list now expects v4 for fresh games.
+
 ## 2026-12-14 | Codex | Automatic dev playtest report
 
 After 027065a I added a short, read-only [QRCheck] report to auto-bootstrapped L_DevTest outside Shipping. Brodey is away, so there has been no Unreal build or playtest since the forest changes. When he's back, close the editor, back up Saved/SaveGames/QuickSave.sav before New Game, fast-forward the shared branch, regenerate project files for ProceduralMeshComponent if needed, rebuild Development Editor Win64 and use Main Menu → New Game → Survival. No new UE Python commands. Do not overwrite modified maps or DefaultEngine.ini.

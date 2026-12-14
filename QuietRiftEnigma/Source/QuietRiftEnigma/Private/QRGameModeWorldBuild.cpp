@@ -575,6 +575,19 @@ bool AQRGameMode::StepWBLandmarks(double DeadlineSeconds)
 	if (WBStep == 0)
 	{
 		PrepareCrashClearing();
+		if (AQRCrashClearing* Site = CrashClearing.Get())
+		{
+			// Each sector owns its collision. Finish before any POI, fauna,
+			// player or resource trace can see a partially generated world.
+			while (!Site->BuildNextSector())
+			{
+				if (!bSync && QRWB::Now() >= Deadline)
+				{
+					ReportWorldBuildProgress(.08f * Site->SectorProgress(), LOCTEXT("Relief","Raising the ridgelines..."));
+					return false;
+				}
+			}
+		}
 		WBScatterActors.Reset();
 		for (TActorIterator<AQRProceduralScatterActor> It(W); It; ++It)
 		{
@@ -600,7 +613,7 @@ bool AQRGameMode::StepWBLandmarks(double DeadlineSeconds)
 		while (bSync);
 		if (WBScatterCursor < WBScatterActors.Num())
 		{
-			ReportWorldBuildProgress(0.15f * WBScatterCursor / WBScatterActors.Num(),
+			ReportWorldBuildProgress(.08f + .07f * WBScatterCursor / WBScatterActors.Num(),
 				FText::Format(LOCTEXT("DetailScatter", "Level dressing {0} / {1}"),
 					FText::AsNumber(WBScatterCursor), FText::AsNumber(WBScatterActors.Num())));
 			return false;

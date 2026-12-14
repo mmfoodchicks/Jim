@@ -58,7 +58,8 @@ public:
 	// 2 adds the dev crash clearing. Version 0/1 saves keep their floor
 	// so previously saved players, buildings and drops are never buried.
 	// 3 fits new dev runs to the test plate and protects the pod clearing.
-	static constexpr int32 CurrentWorldGenVersion = 3;
+	// 4 adds outer relief and the creek to fitted 8 km sessions.
+	static constexpr int32 CurrentWorldGenVersion = 4;
 
 	UPROPERTY(BlueprintReadOnly, Category = "QR|WorldGen")
 	int32 WorldGenVersion = CurrentWorldGenVersion;

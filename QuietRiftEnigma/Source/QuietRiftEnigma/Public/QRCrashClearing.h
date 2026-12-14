@@ -5,9 +5,11 @@
 #include "QRCrashClearing.generated.h"
 
 class UProceduralMeshComponent;
+class UQRWorldGenSubsystem;
+class UPrimitiveComponent;
 
-// A single runtime patch on the dev plate. Only the layout seed and
-// actor transform travel over the network. Never saved into the map.
+// Procedural dev terrain. Clients receive the seed, a coarse biome field
+// and landmark reservations. Geometry is built locally and never saved.
 UCLASS(NotPlaceable)
 class QUIETRIFTENIGMA_API AQRCrashClearing : public AActor
 {
@@ -27,10 +29,27 @@ public:
 	// Legacy bootstrap can populate the map before this actor receives BeginPlay.
 	void BuildGround();
 
+	void ConfigureWildlands(const UQRWorldGenSubsystem* WorldGen);
+	bool HasWildlands() const { return !GroveMap.IsEmpty(); }
+	bool BuildNextSector();
+	float SectorProgress() const;
+	bool IsTerrain(const UPrimitiveComponent* Component) const;
+
+	// World coordinates in metres. Pad Z encodes a radius, not elevation.
+	double PadDistance(double X, double Y) const;
+	double GroveDensity(double X, double Y) const;
+
 private:
 	UPROPERTY()
 	TObjectPtr<UProceduralMeshComponent> Ground;
 
+	UPROPERTY(Replicated)
+	TArray<FVector> Pads;
+
+	UPROPERTY(Replicated)
+	TArray<uint8> GroveMap;
+
+	int32 SectorCursor = 0;
 	TArray<float> Heights;
 	int32 NextLayer = 0;
 

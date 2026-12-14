@@ -1,6 +1,8 @@
 #include "QRGameMode.h"
 #include "QRCrashClearing.h"
 #include "QRClearingLayout.h"
+#include "QRWildlands.h"
+#include "QRWaterSource.h"
 #include "Engine/StaticMeshActor.h"
 #include "QRGameState.h"
 #include "QRCheatManager.h"
@@ -1806,6 +1808,11 @@ static void QRFitDevNavigation(UWorld* World)
 	}
 }
 
+AQRCrashClearing* AQRGameMode::GetCrashClearing() const
+{
+	return CrashClearing.Get();
+}
+
 void AQRGameMode::PrepareCrashClearing()
 {
 	UWorld* W = GetWorld();
@@ -1833,6 +1840,10 @@ void AQRGameMode::PrepareCrashClearing()
 		AQRCrashClearing::StaticClass(), Xf, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
 	if (!Site) return;
 	Site->LayoutSeed = WG->WorldSeed;
+	if (WG->WorldGenVersion >= QRWildlands::FirstVersion && WG->WorldMapSizeKm == QRWorldFootprint::DevKm)
+	{
+		Site->ConfigureWildlands(WG);
+	}
 	Site->FinishSpawning(Xf);
 	Site->BuildGround();
 	FHitResult Check;
@@ -1843,6 +1854,16 @@ void AQRGameMode::PrepareCrashClearing()
 		return;
 	}
 	CrashClearing = Site;
+	if (Site->HasWildlands())
+	{
+		if (AQRWaterSource_Runoff* Creek = W->SpawnActorDeferred<AQRWaterSource_Runoff>(
+			AQRWaterSource_Runoff::StaticClass(), Xf, Site, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn))
+		{
+			Creek->LayoutSeed = WG->WorldSeed;
+			Creek->FinishSpawning(Xf);
+		}
+	}
+	if (!IsWorldBuildActive()) while (!Site->BuildNextSector()) {}
 	UE_LOG(LogTemp, Log, TEXT("[QRClearing] Ground collision verified at start, Z=%.1f"), Check.ImpactPoint.Z);
 	SurfaceStartLocation.Z = Check.ImpactPoint.Z + 150.0;
 }

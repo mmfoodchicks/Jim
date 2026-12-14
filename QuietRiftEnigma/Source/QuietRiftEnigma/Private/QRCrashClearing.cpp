@@ -1,5 +1,6 @@
 #include "QRCrashClearing.h"
 #include "QRClearingLayout.h"
+#include "QRWildlands.h"
 #include "QRGameMode.h"
 #include "QRBootLog.h"
 #include "ProceduralMeshComponent.h"
@@ -54,6 +55,8 @@ void AQRCrashClearing::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out
 {
 	Super::GetLifetimeReplicatedProps(Out);
 	DOREPLIFETIME(AQRCrashClearing, LayoutSeed);
+	DOREPLIFETIME(AQRCrashClearing, Pads);
+	DOREPLIFETIME(AQRCrashClearing, GroveMap);
 }
 
 void AQRCrashClearing::BeginPlay()
@@ -63,6 +66,7 @@ void AQRCrashClearing::BeginPlay()
 	const AQRGameMode* GM = GetWorld()->GetAuthGameMode<AQRGameMode>();
 	if (!GM || !GM->IsWorldBuildActive())
 	{
+		while (!BuildNextSector()) {}
 		while (!DressNextLayer()) {}
 	}
 }
@@ -89,7 +93,7 @@ void AQRCrashClearing::BuildGround()
 		{
 			const int32 X = (I - Half) * Pitch;
 			const int32 Y = (J - Half) * Pitch;
-			const float Z = static_cast<float>(Height(LayoutSeed, X, Y) * 100);
+			const float Z = static_cast<float>((HasWildlands() ? QRWildlands::LocalHeight(LayoutSeed,X,Y) : Height(LayoutSeed, X, Y)) * 100);
 			Heights.Add(Z);
 			V.Emplace(X * 100.0, Y * 100.0, Z);
 			UV.Emplace(X * .25, Y * .25);
@@ -237,6 +241,8 @@ void AQRCrashClearing::BuildForest(bool bUnderstory)
 	auto Add = [&](int32 Kind, double X, double Y, double HeightCm, double Sink)
 	{
 		const float Yaw = R.FRandRange(0.f, 360.f);
+		if (HasWildlands() && (QRWildlands::Bank(LayoutSeed,X,Y) < (bUnderstory ? 1.5 : 4.0)
+			|| ((!bUnderstory || Kind != 0) && QRWildlands::CreekPath(X,Y)))) return;
 		if (!Batches[Kind].Mesh) Kind = bUnderstory ? 0 : 2;
 		FBatch& Batch = Batches[Kind];
 		if (!Batch.Mesh) return;

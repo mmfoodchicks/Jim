@@ -1768,6 +1768,10 @@ UQRItemInstance* AQRCharacter::FindWorkingWaterFilter() const
 void AQRCharacter::InteractWithWater(AQRWaterSource* Water)
 {
 	if (!Water || !Inventory) return;
+	if (const AQRWaterSource_Runoff* Creek = Cast<AQRWaterSource_Runoff>(Water))
+	{
+		if (!Creek->WithinReach(GetActorLocation(), InteractDistance)) return;
+	}
 	UQRItemInstance* Filter = FindWorkingWaterFilter();
 	const bool bFiltered = Filter != nullptr;
 

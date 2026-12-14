@@ -60,3 +60,19 @@ class QUIETRIFTENIGMA_API AQRWaterSource_Brine : public AQRWaterSource
 public:
 	AQRWaterSource_Brine();
 };
+
+// A single continuous water surface. Use the same water gameplay as a
+// fresh pool, with a traceable triangle mesh in place of the tiny sphere.
+UCLASS(NotPlaceable)
+class QUIETRIFTENIGMA_API AQRWaterSource_Runoff : public AQRWaterSource
+{
+	GENERATED_BODY()
+public:
+	AQRWaterSource_Runoff();
+	UPROPERTY(Replicated)
+	int32 LayoutSeed = 0;
+
+	virtual void BeginPlay() override;
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+	bool WithinReach(const FVector& Viewer, double Range) const;
+};

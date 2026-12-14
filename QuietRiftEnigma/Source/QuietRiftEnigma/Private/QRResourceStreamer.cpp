@@ -1,6 +1,7 @@
 #include "QRResourceStreamer.h"
 #include "QRCrashClearing.h"
 #include "QRClearingLayout.h"
+#include "QRWildlands.h"
 #include "QRHarvestableBase.h"
 #include "QRMineralNode.h"
 #include "QRMinorPOIActor.h"
@@ -596,7 +597,13 @@ bool AQRResourceStreamer::TraceGround(const FVector2D& XY, FVector& OutLoc, floa
 	}
 	const AActor* A = Hit.GetActor();
 	// AVolume is an ABrush: a query-enabled volume's top face is not ground.
-	const bool bClearingFloor = A && A->IsA<AQRCrashClearing>() && Hit.GetComponent() == A->GetRootComponent();
+	const AQRCrashClearing* Site = Cast<AQRCrashClearing>(A);
+	const bool bClearingFloor = Site && Site->IsTerrain(Hit.GetComponent());
+	if (bClearingFloor && Site->HasWildlands())
+	{
+		const FVector Local = (Hit.ImpactPoint - Site->GetActorLocation())*.01;
+		if (QRWildlands::Bank(Site->LayoutSeed,Local.X,Local.Y) < 2) return false;
+	}
 	const bool bGround = A && !A->IsA<AVolume>()
 		&& (bClearingFloor || A->IsA<AStaticMeshActor>() || A->IsA<ABrush>()
 		    || A->GetClass()->GetName().Contains(TEXT("Landscape")));
