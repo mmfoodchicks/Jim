@@ -56,9 +56,9 @@ namespace QRDevReport
 			if (bFloor) ++Grounded;
 			if (bMajor || !bFloor)
 			{
-				UE_LOG(LogTemp, Log, TEXT("[QRCheck] %s floor=%d mesh=%d scattered=%d distance=%.0f m"),
+				UE_LOG(LogTemp, Log, TEXT("[QRCheck] %s floor=%d mesh=%d section=%d scattered=%d distance=%.0f m"),
 					*Id, bFloor ? 1 : 0, It->WreckMesh && It->WreckMesh->GetStaticMesh() ? 1 : 0,
-					It->bUnlocked ? 1 : 0, FVector::Dist2D(Player, It->GetActorLocation()) / 100.0);
+					It->HasMajorSection() ? 1 : 0, It->bUnlocked ? 1 : 0, FVector::Dist2D(Player, It->GetActorLocation()) / 100.0);
 			}
 		}
 

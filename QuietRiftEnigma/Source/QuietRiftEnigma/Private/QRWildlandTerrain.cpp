@@ -30,7 +30,10 @@ void AQRCrashClearing::ConfigureWildlands(const UQRWorldGenSubsystem* WorldGen)
 	if (!WorldGen || !HasAuthority() || HasWildlands()) return;
 	for (const FQRPOIPlacement& P : WorldGen->POIPlacements)
 	{
-		const double Radius = FMath::Max(48.0, P.RadiusCm * .01 + 28.0);
+		// Include the 34 m deck and a full 20 m grid diagonal so every
+		// supporting triangle remains on the flat plate.
+		const double Radius = P.ArchetypeId.ToString().StartsWith(TEXT("MajorCrash_"))
+			? 72.0 : FMath::Max(48.0, P.RadiusCm * .01 + 28.0);
 		Pads.Emplace(P.WorldLocation.X*.01,P.WorldLocation.Y*.01,Radius);
 	}
 	// Replicate 1600 bytes instead of all the engine cells. Clients do

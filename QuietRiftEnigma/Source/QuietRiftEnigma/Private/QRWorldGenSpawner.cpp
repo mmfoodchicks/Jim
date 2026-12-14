@@ -3,6 +3,7 @@
 #include "QRFaunaSpawnRule.h"
 #include "QRRemnantSite.h"
 #include "QRCrashSiteActor.h"
+#include "QRCrashClearing.h"
 #include "QRCaveEntrance.h"
 #include "QRMinorPOIActor.h"
 #include "QRWildlifeActor.h"
@@ -590,6 +591,12 @@ void AQRWorldGenSpawner::SpawnOnePOI(const FQRPOIPlacement& P, const UQRWorldGen
 		Crash->RequiredToolItemId = P.RequiredToolItemId;
 		if (OverrideMesh) Crash->SetWreckVisual(OverrideMesh);
 		else Crash->ApplyArchetypeVisual();
+		if (!OverrideCls && !OverrideMesh && Crash->GetClass() == AQRCrashSiteActor::StaticClass())
+		{
+			const AQRGameMode* Mode = GetWorld()->GetAuthGameMode<AQRGameMode>();
+			const AQRCrashClearing* Site = Mode ? Mode->GetCrashClearing() : nullptr;
+			if (Site && Site->HasWildlands()) Crash->TryAddMajorSection();
+		}
 		const FQRCrashLootTemplate* Loot = OverrideTemplate ? OverrideTemplate : CrashLootTemplates.Find(P.ArchetypeId);
 		if (!Loot) return;
 		const uint32 SiteHash = Sub->WorldGenVersion >= 3

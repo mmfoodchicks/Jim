@@ -118,10 +118,21 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "QR|CrashSite")
 	void ApplyArchetypeVisual();
 	void SetWreckVisual(UStaticMesh* Mesh);
+	void TryAddMajorSection();
+	bool HasMajorSection() const { return bSectionBuilt; }
 
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
 private:
+	// 0 = original hull, 1 = command deck, 2 = machine hall.
+	UPROPERTY(ReplicatedUsing=OnRep_SectionKind)
+	uint8 SectionKind = 0;
+
+	UFUNCTION()
+	void OnRep_SectionKind();
+
+	bool bSectionBuilt = false;
+
 	UPROPERTY(Transient)
 	TArray<TWeakObjectPtr<AActor>> ScatteredLoot;
 };

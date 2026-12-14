@@ -2,6 +2,14 @@
 
 Use only `claude/unreal-cpp-blueprint-catchup-nGaRb`. Check the remote tip and local changes before editing. Keep work and notes on this branch.
 
+## 2026-12-14 | Codex | Two major wreck interiors
+
+After 70b680a, extended the built-in Command Bridge with a lit navigation deck and tall radar mast. Engineering has a machine hall with paired heat exchangers. Each 20 × 12 m deck has four entrances, a broken roof and distinct lighting. Both still use the existing worldgen position, yaw, GUID, gate and loot roll. The bridge moves its existing Survival Manual and Data Core to the lit bays, Engineering moves the Toolmaking Jig and Forge Die Set. The Medbay Override Key stays in the exterior debris ring. New scatter excludes the deck. No extra items or mission edits. The v4 reservation now includes the grid diagonal under the deck.
+
+Only the fitted v4 terrain, default crash actor and standard hulls opt in. Authored class/mesh overrides, previous versions, failed flatness checks and missing floor/wall kits retain the ordinary wreck. Components are built from existing assets locally on each machine. A simple slab and box blockers supply collision independently of the meshes. [QRCheck] prints section=1 for a built section. These are accessible modular sections, not a complete ark interior.
+
+All 15 kit paths exist in git. Both plans passed the standalone approach, clearance, loot access and perimeter checks. UE has not loaded or rendered them here. In PIE check orientation of the individual modules, collision around the openings, overhead light cost, both pickups, unchanged exterior key, save/return and client appearance. Treat [QRWreck] skips as diagnostics.
+
 ## 2026-12-14 | Codex | Streamed woodland and harvestable groves
 
 After 7e6e14e, extended the forest in v4 using the existing terrain actor. The crash clearing retains its detailed inner canopy. A 128 m grid streams beyond it. A coarse field sampled from the seeded worldgen biomes softens the change from woodland into scrub and open ground. The player's machine draws at most 49 canopy and 9 understory tile batches. One step generates one batch. The staged load fills only the inner 3×3 for each layer. Distant work follows the local player after reveal, independent of server resource streaming. [QRCheck] reports terrain completion, creek count and loaded forest work at 2 and 80 seconds.

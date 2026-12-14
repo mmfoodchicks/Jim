@@ -1,5 +1,6 @@
 #include "QRCrashSiteActor.h"
 #include "QRWorldItem.h"
+#include "QRSalvageLayout.h"
 #include "QRItemDefinition.h"
 #include "QRInventoryComponent.h"
 #include "QRLootedRegistry.h"
@@ -84,6 +85,7 @@ void AQRCrashSiteActor::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Ou
 	DOREPLIFETIME(AQRCrashSiteActor, ArchetypeId);
 	DOREPLIFETIME(AQRCrashSiteActor, RequiredToolItemId);
 	DOREPLIFETIME(AQRCrashSiteActor, bUnlocked);
+	DOREPLIFETIME(AQRCrashSiteActor, SectionKind);
 }
 
 void AQRCrashSiteActor::ClearScatteredLoot()
@@ -203,11 +205,39 @@ void AQRCrashSiteActor::PopulateLoot(const FQRCrashLootTemplate& Template, int32
 		const FRotator SpawnRot(0.0f, Rng.FRandRange(0.0f, 360.0f), 0.0f);
 		FVector SpawnLoc = FVector::ZeroVector;
 		bool bFound = false;
-		for (int32 Attempt = 0; Attempt < 48; ++Attempt)
+		if (bSectionBuilt)
+		{
+			// Relocate two existing drops. No extra rolls or bonus copies.
+			// The key stays in the open ring even if an interior is blocked.
+			int32 Bay = INDEX_NONE;
+			if (SectionKind == 1)
+			{
+				if (Entry.ItemId == TEXT("REF_SURVIVAL_MANUAL")) Bay = 0;
+				if (Entry.ItemId == TEXT("TEC_DATA_CORE")) Bay = 1;
+			}
+			else
+			{
+				if (Entry.ItemId == TEXT("REF_TOOLMAKING_JIG")) Bay = 0;
+				if (Entry.ItemId == TEXT("REF_FORGE_DIE_SET")) Bay = 1;
+			}
+			if (Bay != INDEX_NONE)
+			{
+				SpawnLoc = GetActorTransform().TransformPosition(FVector(QRSalvage::BayX[Bay]*100,
+					QRSalvage::BayY[Bay]*100,QRSalvage::Deck*100+3));
+				bFound = !Occupied.ContainsByPredicate([&](const FVector& Other)
+					{ return FVector::DistSquared2D(SpawnLoc,Other) < 10000.0; });
+			}
+		}
+		for (int32 Attempt = 0; !bFound && Attempt < 48; ++Attempt)
 		{
 			const double A = Angle + Attempt * 2.39996323;
 			const double Dist = Inner + Radius + (Attempt / 16) * 125.0;
 			const FVector At = Center + FVector(FMath::Cos(A) * Dist, FMath::Sin(A) * Dist, 0);
+			if (bSectionBuilt)
+			{
+				const FVector Local = GetActorTransform().InverseTransformPosition(At)*.01;
+				if (QRSalvage::InSection(Local.X,Local.Y)) continue;
+			}
 			if (Occupied.ContainsByPredicate([&](const FVector& Other)
 				{ return FVector::DistSquared2D(At, Other) < 10000.0; })) continue;
 			FHitResult Hit;
