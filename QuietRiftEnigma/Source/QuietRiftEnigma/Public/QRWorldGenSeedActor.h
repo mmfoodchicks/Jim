@@ -5,6 +5,7 @@
 #include "QRWorldGenSeedActor.generated.h"
 
 class UTexture2D;
+class UQRWorldGenSubsystem;
 
 /**
  * Designer-placed driver for UQRWorldGenSubsystem. Drop one in a
@@ -54,6 +55,10 @@ public:
 	// Run the worldgen pipeline now. Button in the Details panel.
 	UFUNCTION(CallInEditor, BlueprintCallable, Category = "QR|WorldGen")
 	void Generate();
+
+	// Editor Python needs the grid for this actor's world, even with PIE open.
+	UFUNCTION(BlueprintPure, Category = "QR|WorldGen")
+	UQRWorldGenSubsystem* GetGeneratedGrid() const;
 
 	// Build a minimap texture and save it to disk under
 	// /Game/QuietRift/Data/Worldgen/ for inspection. Button.

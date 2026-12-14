@@ -60,6 +60,12 @@ void AQRWorldGenSeedActor::Generate()
 	Sub->Generate(WorldSeed, WorldMapSizeKm, CellSizeMeters);
 }
 
+UQRWorldGenSubsystem* AQRWorldGenSeedActor::GetGeneratedGrid() const
+{
+	UQRWorldGenSubsystem* Grid = GetWorld() ? GetWorld()->GetSubsystem<UQRWorldGenSubsystem>() : nullptr;
+	return Grid && Grid->bGenerated ? Grid : nullptr;
+}
+
 void AQRWorldGenSeedActor::ExportMinimap()
 {
 	UWorld* W = GetWorld();

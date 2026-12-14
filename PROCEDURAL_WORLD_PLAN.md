@@ -133,21 +133,42 @@ After pulling the latest commits and running the full Phase 1 of
 - [ ] Change Seed → re-Generate → confirm world changes deterministically.
 
 ### 3c. Generate the landscape from the worldgen seed
-- [ ] With `AQRWorldGenSeedActor::Generate` already run, bake the
-      terrain: Output Log → Python →
-      `exec(open(r'<Project>/Tools/EditorScripts/qr_generate_heightmap.py').read())`.
-- [ ] The script writes to `Saved/QRWorldGen/`: a 16-bit heightmap
-      (`.r16` + `.png`) and one 8-bit weightmap PNG per ground layer
-      (Basalt / Slate / Moss / Mud / Glass / Ice / Hazard). It prints
-      the exact Resolution + Scale to use.
-- [ ] Modes → Landscape → New → **Import from File**. Feed it the
-      `.r16` heightmap at the printed Resolution + Scale.
-- [ ] Build a landscape **Layer Blend** master material with one layer
-      per ground type, then import each `Weight_*` PNG to its paint
-      layer. (`MWLandscapeAutoMaterial`'s `M_MWAM_Landscape` works as a
-      single-material fallback if you skip per-biome texturing.)
-- [ ] Delete any flat ProcGround floor — scatter actors trace against
-      the landscape now.
+Use a separate empty preview level. Build the editor and add one
+`QRWorldGenSeedActor`. Pick a nonzero seed and set the world size and
+cell size explicitly. A placed actor defaults to 64 km, while a GameMode
+without one defaults to 16 km. Use 128 m cells for the first test.
+
+In the UE Python console, run these lines.
+
+```python
+import runpy, unreal
+terrain = runpy.run_path(unreal.Paths.project_dir() + "Tools/EditorScripts/qr_generate_heightmap.py")
+manifest = terrain["run_start"]()
+```
+
+- [ ] The call runs Generate and exports an 8.064 km window around the
+      game's seeded start. Medium is 1009 vertices per side, 8 m spacing.
+      Pass `"small"` for 16 m or `"large"` for 4 m. The window shifts
+      inward near an edge, so the start can be off-center. For the older
+      full-world seven-layer export, click Generate and call `terrain["run"]()`.
+- [ ] Open the printed `Landscape.json` under `Saved/QRWorldGen`. In
+      Landscape → New → Import from File select the adjacent `Heightmap.r16`.
+      Match resolution, scale XYZ, 63 quads per section, 2×2 sections per
+      component and the listed component count per axis. Set Z location to 0.
+      Check the **bounds** start at `min_xy_m` and center at `center_xy_m`
+      (multiply metres by 100 for UE centimetres). No Y flip. Disable collision
+      on any placeholder floor in this preview.
+- [ ] The scan export maps 14 biome names to nine ground families plus
+      Hazard. Create a Landscape layer-blend material with the names in
+      `weightmaps`, then import each matching PNG into a weight-blended
+      paint layer. Existing ground material instances alone do not do this.
+- [ ] For gameplay checks use a disposable test GameMode and slot. Disable
+      Roll World Seed On New Game on the test class only, set Bootstrap
+      World Seed to match the actor, and match the map size and cell size.
+      Confirm the log places the player at the seeded start with no fallback.
+      Check colony placement at 40 m and ground out to 60 m, wildlife,
+      water, gatherables and navigation. A crop has no terrain outside it.
+      Keep random New Game and save-based Continue unchanged in production.
 
 ### 3d. Multiple biomes in one map
 - [ ] Drop a second `AQRProceduralScatterActor`. Set its
@@ -217,7 +238,7 @@ Open gaps:
       bake to disk; importing them into a Landscape actor is still a
       manual editor step (Modes → Landscape → Import from File).
 - [ ] **Landscape layer-blend material** — a master material that
-      blends the 7 ground layers driven by the weightmaps.
+      blends the scan families or the seven legacy layers using the weightmaps.
 - [ ] **Traversal validation** — confirm a path PlayerStart → each
       depth band exists.
 

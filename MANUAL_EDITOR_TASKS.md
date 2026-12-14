@@ -425,16 +425,11 @@ glue. Quick checklist:
       This builds the biome cell grid + POI plan in memory.
 - [ ] _(optional)_ Click **ExportMinimap** on the seed actor to dump a
       biome-colored PNG to `Saved/QRWorldGen/` for a sanity check.
-- [ ] Bake the terrain: Output Log → Python →
-      `exec(open(r'<Project>/Tools/EditorScripts/qr_generate_heightmap.py').read())`.
-      Writes a heightmap (`.png` + `.r16`) and one weightmap PNG per
-      ground layer to `Saved/QRWorldGen/`, and prints the exact
-      Landscape Import settings.
-- [ ] Create the Landscape: Modes → Landscape → New → **Import from
-      File**. Use the `.r16` heightmap and the Resolution + Scale the
-      script printed. Add a paint layer per weightmap (Basalt, Slate,
-      Moss, Mud, Glass, Ice, Hazard) and import each `Weight_*` PNG.
-      _(needs a layer-blend landscape material — see PROCEDURAL_WORLD_PLAN §3c.)_
+- [ ] For a **fixed-seed terrain preview**, use a separate test level and
+      follow [the Landscape steps](PROCEDURAL_WORLD_PLAN.md#3c-generate-the-landscape-from-the-worldgen-seed).
+      The new crash-site export is a crop. Do not populate the entire world
+      on that crop or replace the shipping New Game map with a single bake.
+      The following full-world steps assume ground across the whole grid.
 - [ ] Drop an `AQRWorldGenSpawner` into the level → click **SpawnAll**
       to place remnant sites / wrecks / caves / wildlife from the POI
       plan. Assign its actor-class fields first (RemnantSiteClass etc.).

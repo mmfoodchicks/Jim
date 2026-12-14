@@ -321,8 +321,8 @@ Galepack, Trench Diggers Sapper): ❌ no system.
   mineral `Kind`/`Variant` not replicated and client `BeginPlay` resets
   charges (co-op); resource tiles follow player 0 only (co-op); the ground
   test accepts any `AStaticMeshActor` (nodes can sit on props); the
-  dressing scatter filter skips only `SM_TRE_`/`SM_PLT_`, so `SM_Jungle_*`
-  and rock look-alikes from palettes can still double the gatherables.
+  dressing filter skips `SM_TRE_`, `SM_PLT_` and mature `SM_FLR_` meshes.
+  Check `SM_Jungle_*` and rock look-alikes for gatherable duplicates.
 - Programmatic Landscape heightmap import (currently editor-assisted)
 - Landscape layer-blend material consuming the biome weightmaps
 - Traversal validation PlayerStart → each depth band

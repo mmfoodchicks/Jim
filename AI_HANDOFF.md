@@ -29,3 +29,9 @@ Menu recovery landed in `5dd2b92`. The December 11 art pass includes four new FB
 The nature entry point no longer executes on console load. It checks for missing files and LFS pointers before import, stops on incomplete steps, keeps scan materials in place and defers the level save until dressing succeeds. Use the variants in MANUAL_EDITOR_TASKS.md. Run assets-only before visual checks. This is not a transaction across editor assets.
 
 Verified all 17 C++ species and fallback paths, all 14 profiles and decoded the 85 new JPEGs. Five Python tests pass using repository paths, simulated imports and sample LFS pointers. LFS downloads for the manifest and FBXs were unavailable here. Verify actual import, shader compilation, harvest interaction and scatter density in UE 5.7.
+
+### Terrain export
+
+Nature fixes landed in `92e1f30`. The old bake sampled height noise in pixel space and painted from cell corners. Changing resolution moved hills, and a biome boundary could move half a cell. Both now use world metres and cell centers. The seed actor exposes its generated grid to editor Python. `run_start()` generates a preview with an 8.064 km window, the nine scan families plus Hazard and a level 110 m radius around the game's start. The 350 m transition is a design choice to test in game. The old full-grid export remains available. See PROCEDURAL_WORLD_PLAN §3c for placement and testing.
+
+Ten tests passed with `python -B -m unittest discover QuietRiftEnigma/Tools/Tests -v` and the standalone C++ save test passed with UBSan. Separately baked 505, 1009 and 2017 files on a simulated 125×125 grid. Every common elevation and paint sample matched, each pixel summed to 255 and every 16-bit PNG matched the little-endian raw file. A floating-point underflow at biome edges found during the first bake is covered by the file test. This is not a UE build or a runtime terrain system.

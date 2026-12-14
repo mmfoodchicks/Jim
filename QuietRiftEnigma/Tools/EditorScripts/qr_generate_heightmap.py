@@ -1,51 +1,36 @@
+"""Export an editor grid to UE Landscape import files. Does not save the level.
+
+With a QRWorldGenSeedActor in the editor level, use the Python console:
+    import runpy, unreal
+    terrain = runpy.run_path(unreal.Paths.project_dir() + "Tools/EditorScripts/qr_generate_heightmap.py")
+    terrain["run_start"]()
+
+run_start() generates the actor's grid and exports an 8.064 km crash-site
+window with the scan catalog's ground families. run() after Generate keeps
+the full-grid, seven-layer workflow. Both use the same world-space sampler.
+A bake is a fixed-seed preview. New Game still rolls a fresh world.
 """
-Quiet Rift: Enigma — turn the worldgen cell grid into UE Landscape
-import data: a 16-bit heightmap PLUS one 8-bit weightmap per ground
-material layer, so the imported terrain is shaped AND textured by the
-same seed that drives biome placement.
-
-How it works:
-  1. Pull the cell grid from UQRWorldGenSubsystem (run
-     AQRWorldGenSeedActor::Generate first).
-  2. Heightmap — per-cell base elevation by depth band (Remnant sinks
-     into the Rift, Hazard belt rings high) + multi-octave value noise
-     for organic relief.
-  3. Weightmaps — each macro biome maps to one ground layer (Basalt /
-     Slate / Moss / Mud / Glass / Ice / Hazard); per-layer coverage is
-     feathered at biome borders so the landscape material blends them.
-  4. Files land in Saved/QRWorldGen/:
-       Heightmap_seed_<n>.png   16-bit grayscale
-       Heightmap_seed_<n>.r16   headerless raw 16-bit (preferred import)
-       Weight_<Layer>_seed_<n>.png   8-bit grayscale, one per layer
-  5. import_to_level=True prints the exact Landscape Import-tool
-     settings (resolution + scale) and attempts a programmatic import.
-
-Run from the UE Python console after Generate has run:
-  exec(open(r'<Project>/Tools/EditorScripts/qr_generate_heightmap.py').read())
-
-Or:
-  import qr_generate_heightmap
-  qr_generate_heightmap.run(import_to_level=True)
-
-A "medium" bake (1009x1009) takes a few minutes in pure Python — pass
-resolution_key="small" while iterating.
-"""
-
+from array import array
+from functools import lru_cache
+import json
 import math
 import os
+import runpy
 import struct
 import zlib
-import unreal
+
+try:
+    import unreal
+except ImportError:
+    unreal = None  # Off-engine exporter tests.
 
 
-# Standard UE landscape resolutions that align with single-component
-# defaults. 1009 = 63 quads x 16 sections + 1. Larger = more terrain
-# detail but longer bake + import time.
-LANDSCAPE_RESOLUTIONS = {
-    "small":  505,   # 31 x 16 + 1 — fast iteration
-    "medium": 1009,  # 63 x 16 + 1 — default
-    "large":  2017,  # 127 x 16 + 1 — full detail
-}
+# 63 quads per section, 2x2 sections per component, 4/8/16 components per axis.
+LANDSCAPE_RESOLUTIONS = {"small": 505, "medium": 1009, "large": 2017}
+# QRIsGoodStartSite checks a 60 m ring. Allow another 50 m for the
+# enclosing Landscape triangles at up to 32 m per quad.
+PAD_M = 110.0
+BLEND_END_M = 350.0
 
 # Per-band base elevation as a fraction of 16-bit range (0..65535).
 # Remnant band sinks to make the Rift visible; Hazard belt rings high
@@ -64,8 +49,6 @@ BAND_ELEVATION = {
 # material is a Layer Blend of these; the weightmaps decide where each
 # layer shows. Keep in sync with the 14 biomes in
 # UQRWorldGenSubsystem::PopulateDefaultBandPools.
-GROUND_LAYERS = ["Basalt", "Slate", "Moss", "Mud", "Glass", "Ice", "Hazard"]
-
 BIOME_GROUND_LAYER = {
     "BasaltShelf":    "Basalt",
     "CraterFloors":   "Basalt",
@@ -83,7 +66,6 @@ BIOME_GROUND_LAYER = {
     "ColdBasins":     "Ice",
     "HazardBelt":     "Hazard",
 }
-_DEFAULT_LAYER = "Basalt"
 
 
 # ─── Value noise (smooth fractal) ───────────────────────────────────
@@ -92,6 +74,7 @@ _DEFAULT_LAYER = "Basalt"
 # value noise: hash the integer lattice, smoothstep-interpolate, sum
 # octaves.
 
+@lru_cache(maxsize=32768)
 def _vn_hash(ix, iy, seed):
     """Integer lattice hash → float in [0, 1]."""
     h = (ix * 374761393 + iy * 668265263 + seed * 2654435761) & 0xFFFFFFFF
@@ -188,9 +171,11 @@ def _band_elevation_for_cell(cell):
     """Map a UQRWorldGenSubsystem cell to a 0..1 base elevation."""
     if str(cell.macro_biome) == "HazardBelt":
         return BAND_ELEVATION["Hazardbelt"]
-    # cell.depth_band stringifies as 'QRDepthBand.SURFACE' — normalize.
-    band = str(cell.depth_band).split(".")[-1].title()
-    return BAND_ELEVATION.get(band, BAND_ELEVATION["Surface"])
+    # Both QRDepthBand.DEEP and <QRDepthBand.DEEP: 2> occur in bindings.
+    band = str(cell.depth_band).split(".")[-1].split(":")[0].strip("<> ").title()
+    if band not in BAND_ELEVATION:
+        raise ValueError("Unexpected depth band: {}".format(cell.depth_band))
+    return BAND_ELEVATION[band]
 
 
 # ─── Subsystem fetch ────────────────────────────────────────────────
@@ -219,28 +204,6 @@ def _get_worldgen_subsystem(world):
     return None
 
 
-# ─── Heightmap ──────────────────────────────────────────────────────
-
-def _build_heightmap(cells, grid_w, grid_h, res, seed, noise_scale, noise_amp):
-    base = [_band_elevation_for_cell(c) for c in cells]
-    out = [0] * (res * res)
-    sx = grid_w / float(res)
-    sy = grid_h / float(res)
-    for py in range(res):
-        cy = min(grid_h - 1, int(py * sy))
-        row = py * res
-        for px in range(res):
-            cx = min(grid_w - 1, int(px * sx))
-            v = base[cy * grid_w + cx]
-            v += _fbm(px * noise_scale, py * noise_scale, seed) * noise_amp
-            out[row + px] = int(max(0.0, min(1.0, v)) * 65535)
-        if py % 200 == 0:
-            print("[landscape]   heightmap {}/{}".format(py, res))
-    return out
-
-
-# ─── Weightmaps ─────────────────────────────────────────────────────
-
 def _box_blur_grid(values, w, h, radius):
     """Separable running-sum box blur over a float grid. O(w*h)."""
     if radius < 1:
@@ -268,150 +231,188 @@ def _box_blur_grid(values, w, h, radius):
     return out
 
 
-def _build_weightmaps(cells, grid_w, grid_h, res, feather_cells):
-    """One 0..255 weightmap per ground layer, feathered at biome
-    borders. Coverage is computed + blurred at cell resolution (cheap),
-    then bilinear-upsampled to landscape resolution."""
-    cover = {layer: [0.0] * (grid_w * grid_h) for layer in GROUND_LAYERS}
-    for i, c in enumerate(cells):
-        layer = BIOME_GROUND_LAYER.get(str(c.macro_biome), _DEFAULT_LAYER)
-        cover[layer][i] = 1.0
-
-    for layer in GROUND_LAYERS:
-        cover[layer] = _box_blur_grid(cover[layer], grid_w, grid_h, feather_cells)
-
-    maps = {}
-    sx = grid_w / float(res)
-    sy = grid_h / float(res)
-    for layer in GROUND_LAYERS:
-        src = cover[layer]
-        dst = [0] * (res * res)
-        for py in range(res):
-            gy = py * sy
-            y0 = int(gy)
-            y1 = min(grid_h - 1, y0 + 1)
-            ty = gy - y0
-            for px in range(res):
-                gx = px * sx
-                x0 = int(gx)
-                x1 = min(grid_w - 1, x0 + 1)
-                tx = gx - x0
-                v00 = src[y0 * grid_w + x0]
-                v10 = src[y0 * grid_w + x1]
-                v01 = src[y1 * grid_w + x0]
-                v11 = src[y1 * grid_w + x1]
-                a = v00 + (v10 - v00) * tx
-                b = v01 + (v11 - v01) * tx
-                dst[py * res + px] = int(max(0.0, min(1.0, a + (b - a) * ty)) * 255)
-        maps[layer] = dst
-        print("[landscape]   weightmap '{}' done".format(layer))
-    return maps
+def _axis(meters, count, cell_m):
+    # Invert GenerateCellRows, where the origin is halfway across the grid
+    # and the sample is at the cell center. Extend edge cells to the border.
+    g = max(0.0, min(count - 1, meters / cell_m + (count - 1) * 0.5))
+    i = int(g)
+    return i, min(i + 1, count - 1), g - i
 
 
-# ─── Landscape import (best effort) ─────────────────────────────────
-
-def _try_import_landscape(heightmap_path):
-    """Best-effort programmatic import. UE has no version-stable Python
-    API for landscape heightmap import, so this tries the known
-    candidates and, failing that, leaves the precise manual settings
-    printed by run(). Paste any error so the call can be corrected."""
-    ess = None
-    try:
-        ess = unreal.get_editor_subsystem(unreal.LandscapeEditorSubsystem)
-    except Exception:
-        ess = None
-    if ess is not None:
-        for fn_name in ('import_landscape_heightmap', 'import_heightmap'):
-            fn = getattr(ess, fn_name, None)
-            if not fn:
-                continue
-            try:
-                fn(heightmap_path)
-                print("[landscape] imported via LandscapeEditorSubsystem.{}"
-                      .format(fn_name))
-                return True
-            except Exception as e:
-                print("[landscape] {} failed: {}".format(fn_name, e))
-    print("[landscape] no programmatic import API available — use the")
-    print("            Landscape Import settings above")
-    print("            (Modes -> Landscape -> New -> Import from File).")
-    return False
+def _sample(src, width, x, y):
+    x0, x1, tx = x
+    y0, y1, ty = y
+    a = y0 * width
+    b = y1 * width
+    top = src[a+x0] * (1-tx) + src[a+x1] * tx
+    bot = src[b+x0] * (1-tx) + src[b+x1] * tx
+    return top * (1-ty) + bot * ty
 
 
-# ─── Main ───────────────────────────────────────────────────────────
+def _window(sub, res, span_km):
+    if sub.grid_w != sub.grid_h or sub.grid_w < 1 or sub.cell_size_meters <= 0:
+        raise ValueError("Expected a square worldgen grid with positive cell size")
+    width = sub.grid_w * sub.cell_size_meters
+    span = width if span_km is None else span_km * 1000.0
+    if not 2 * BLEND_END_M <= span <= width:
+        raise ValueError("Window must fit the grid and include the start transition")
+    start = sub.get_surface_start_xy()
+    xy = [start.x / 100.0, start.y / 100.0]
+    limit = (width - span) / 2
+    center = [max(-limit, min(limit, v)) for v in xy]
+    if any(not math.isfinite(v) or abs(v - c) + PAD_M > span / 2
+           for v, c in zip(xy, center)):
+        raise ValueError("Seeded village does not fit inside the grid")
+    return dict(seed=sub.world_seed, worldgen_version=sub.world_gen_version,
+                world_km=sub.world_map_size_km, grid_size=sub.grid_w,
+                cell_m=sub.cell_size_meters, start_xy_m=xy, center_xy_m=center,
+                min_xy_m=[c - span / 2 for c in center], span_m=span,
+                resolution=res, scale_xyz=[span * 100 / (res-1)] * 2 + [100],
+                section_quads=63, sections_per_component_axis=2,
+                components_per_axis=(res-1)//126, flat_radius_m=PAD_M)
 
-def run(resolution_key="medium", noise_scale=0.012, noise_amp=0.18,
+
+def _axes(window):
+    res = window["resolution"]
+    def axis(origin):
+        locations = [origin + window["span_m"] * i / (res-1) for i in range(res)]
+        return [(v, _axis(v, window["grid_size"], window["cell_m"])) for v in locations]
+    return [axis(v) for v in window["min_xy_m"]]
+
+
+def _build_heightmap(cells, window, axes, noise_scale, noise_amp):
+    n, cell_m = window["grid_size"], window["cell_m"]
+    base = _box_blur_grid([_band_elevation_for_cell(c) for c in cells], n, n,
+                          max(1, math.ceil(128 / cell_m)))
+    seed = window["seed"]
+
+    def elevation(mx, my, gx, gy):
+        band = _sample(base, n, gx, gy)
+        # Frequency is in cycles per metre. Taper the relief near height
+        # limits so the Rift and the outer rim don't clip into flat shelves.
+        relief = _fbm(mx * noise_scale, my * noise_scale, seed)
+        return band + relief * min(noise_amp, band, 1.0 - band)
+
+    sx, sy = window["start_xy_m"]
+    pad = elevation(sx, sy, _axis(sx, n, cell_m), _axis(sy, n, cell_m))
+    out = array("H")
+    xs, ys = axes
+    for my, gy in ys:
+        for mx, gx in xs:
+            distance = math.hypot(mx - sx, my - sy)
+            z = pad
+            if distance > PAD_M:
+                z = elevation(mx, my, gx, gy)
+                if distance < BLEND_END_M:
+                    t = (distance - PAD_M) / (BLEND_END_M - PAD_M)
+                    z = pad + _smoothstep(t) * (z - pad)
+            out.append(round(z * 65535))
+    return out
+
+
+def _scan_layers():
+    tools = (os.path.join(unreal.Paths.project_dir(), "Tools") if unreal
+             else os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    catalog = runpy.run_path(os.path.join(tools, "BlenderScripts", "qr_flora_catalog.py"))
+    mapping = {name[3:]: family for name, family in catalog["BIOME_GROUND"].items()}
+    mapping["HazardBelt"] = "Hazard"
+    return mapping
+
+
+def _build_weightmaps(cells, window, axes, feather_cells, mapping):
+    n, res = window["grid_size"], window["resolution"]
+    xs, ys = axes
+    tags = [mapping[str(c.macro_biome)] for c in cells]
+    # Quantize cumulative coverage so adjacent layers share the rounding
+    # remainder. No gaps, even at a junction of many biomes.
+    cumulative = array("d", [0.0]) * (res * res)
+    layers = list(dict.fromkeys(mapping.values()))
+    for layer in layers:
+        data = bytearray(res * res)
+        if layer in tags:
+            src = _box_blur_grid([float(tag == layer) for tag in tags], n, n, feather_cells)
+            i = 0
+            for _, gy in ys:
+                for _, gx in xs:
+                    before = cumulative[i]
+                    # Running-sum cancellation can leave tiny negative weights.
+                    added = max(0.0, _sample(src, n, gx, gy)) * 255
+                    after = min(255.0, before + added)
+                    data[i] = round(after) - round(before)
+                    cumulative[i] = after
+                    i += 1
+        yield layer, data
+    if min(cumulative) < 254.5:
+        raise ValueError("Incomplete terrain layer coverage")
+
+
+def _export(sub, output, resolution_key, span_km, mapping, noise_scale, noise_amp,
+            feather_cells):
+    res = LANDSCAPE_RESOLUTIONS[resolution_key]
+    window = _window(sub, res, span_km)
+    cells = sub.cells
+    if not sub.generated or len(cells) != sub.grid_w * sub.grid_h:
+        raise ValueError("Incomplete worldgen grid")
+    if not (0 <= feather_cells <= sub.grid_w and isinstance(feather_cells, int)):
+        raise ValueError("Invalid biome feather radius")
+    if not (0 <= noise_amp <= 1 and math.isfinite(noise_scale) and noise_scale >= 0):
+        raise ValueError("Invalid terrain noise parameters")
+    region = "world" if span_km is None else "start_{}m".format(window["span_m"])
+    directory = os.path.join(output, "seed_{}_v{}_{}km_{}m".format(
+        sub.world_seed, sub.world_gen_version, sub.world_map_size_km, sub.cell_size_meters),
+        "{}_{}_{}".format(region, res, "height" if not mapping else
+                           "legacy" if mapping == BIOME_GROUND_LAYER else "scans"))
+    os.makedirs(directory, exist_ok=True)
+    manifest = os.path.join(directory, "Landscape.json")
+    # A partial rerun must not leave stale settings next to new data.
+    if os.path.exists(manifest):
+        os.remove(manifest)
+    axes = _axes(window)
+    heights = _build_heightmap(cells, window, axes, noise_scale, noise_amp)
+    _write_png_16(res, res, heights, os.path.join(directory, "Heightmap.png"))
+    _write_raw_r16(res, res, heights, os.path.join(directory, "Heightmap.r16"))
+    weights = {}
+    if mapping:
+        for layer, pixels in _build_weightmaps(cells, window, axes, feather_cells, mapping):
+            weights[layer] = "Weight_{}.png".format(layer)
+            _write_png_8(res, res, pixels, os.path.join(directory, weights[layer]))
+    window.update(heightmap="Heightmap.r16", weightmaps=weights, biome_layers=mapping,
+                  noise_cycles_per_m=noise_scale, noise_amp=noise_amp, feather_cells=feather_cells)
+    with open(manifest, "w", encoding="utf-8") as f:
+        json.dump(window, f, indent=2, allow_nan=False)
+    print("[landscape] {} | {} square | scale XYZ {} | center XY (m) {} | start XY (m) {}"
+          .format(manifest, res, window["scale_xyz"], window["center_xy_m"], window["start_xy_m"]))
+    if window["scale_xyz"][0] > 3200:
+        print("[landscape] coarse preview only: use a smaller window to resolve the village")
+    return manifest
+
+
+def run(resolution_key="medium", noise_scale=1/800, noise_amp=0.12,
         import_to_level=False, landscape_label="QR_GeneratedLandscape",
-        with_weightmaps=True, feather_cells=2):
-    """Bake landscape import data from the worldgen cell grid.
-
-    resolution_key  — small / medium / large (see LANDSCAPE_RESOLUTIONS).
-    noise_scale     — frequency of the organic relief overlay.
-    noise_amp       — strength of the relief overlay (fraction of Z).
-    import_to_level — also attempt a programmatic Landscape import.
-    with_weightmaps — also bake per-biome ground-layer weightmaps.
-    feather_cells   — biome-border blur radius, in cells.
-    """
-    W = unreal.EditorLevelLibrary.get_editor_world()
-    if not W:
-        print("[landscape] no editor world")
-        return
-
-    Sub = _get_worldgen_subsystem(W)
-    if not Sub or not Sub.generated:
-        print("[landscape] worldgen subsystem hasn't run yet —")
-        print("            run AQRWorldGenSeedActor::Generate first")
-        return
-
-    cells = Sub.cells
-    grid_w = Sub.grid_w
-    grid_h = Sub.grid_h
-    seed = Sub.world_seed
-    res = LANDSCAPE_RESOLUTIONS.get(resolution_key, LANDSCAPE_RESOLUTIONS["medium"])
-    print("[landscape] grid {}x{} seed {} -> {}x{} landscape".format(
-        grid_w, grid_h, seed, res, res))
-
-    out_dir = os.path.join(unreal.Paths.project_saved_dir(), "QRWorldGen")
-    os.makedirs(out_dir, exist_ok=True)
-
-    # ── Heightmap ──
-    hmap = _build_heightmap(cells, grid_w, grid_h, res, seed, noise_scale, noise_amp)
-    png_path = os.path.join(out_dir, "Heightmap_seed_{}.png".format(seed))
-    r16_path = os.path.join(out_dir, "Heightmap_seed_{}.r16".format(seed))
-    _write_png_16(res, res, hmap, png_path)
-    _write_raw_r16(res, res, hmap, r16_path)
-    print("[landscape] heightmap -> {}".format(png_path))
-    print("[landscape]           -> {} (raw 16-bit, preferred)".format(r16_path))
-
-    # ── Weightmaps ──
-    if with_weightmaps:
-        wmaps = _build_weightmaps(cells, grid_w, grid_h, res, feather_cells)
-        for layer, data in wmaps.items():
-            wpath = os.path.join(out_dir, "Weight_{}_seed_{}.png".format(layer, seed))
-            _write_png_8(res, res, data, wpath)
-            print("[landscape] weightmap -> {}".format(wpath))
-
-    # ── Import settings ──
-    world_m = Sub.cell_size_meters * grid_w
-    m_per_quad = world_m / float(res - 1)
-    scale_xy = m_per_quad * 100.0   # UE landscape scale: 100 == 1 m / quad
-    print("")
-    print("[landscape] ===== Landscape Import settings =====")
-    print("[landscape]   Heightmap file : {}".format(r16_path))
-    print("[landscape]   Resolution     : {} x {}".format(res, res))
-    print("[landscape]   Scale          : X={:.2f}  Y={:.2f}  Z=100"
-          .format(scale_xy, scale_xy))
-    print("[landscape]   World span     : {:.1f} km across".format(world_m / 1000.0))
-    if with_weightmaps:
-        print("[landscape]   Paint layers   : {}".format(", ".join(GROUND_LAYERS)))
-        print("[landscape]   assign each Weight_<Layer>_seed_{}.png to its layer"
-              .format(seed))
-    print("[landscape] =====================================")
-
+        with_weightmaps=True, feather_cells=2, *, span_km=None,
+        scan_layers=False, generate=False):
+    """Export from the current editor world. Noise frequency is cycles/metre."""
     if import_to_level:
-        _try_import_landscape(r16_path)
+        raise ValueError("Automatic import cannot set the window transform and layers. "
+                         "Export without import_to_level and use Landscape.json.")
+    world = unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_editor_world()
+    actors = unreal.GameplayStatics.get_all_actors_of_class(world, unreal.QRWorldGenSeedActor)
+    if generate:
+        if len(actors) != 1:
+            raise ValueError("Place exactly one QRWorldGenSeedActor to generate a preview")
+        actors[0].generate()
+    sub = (actors[0].get_generated_grid() if actors and hasattr(actors[0], "get_generated_grid")
+           else _get_worldgen_subsystem(world))
+    if not sub or not sub.generated:
+        raise RuntimeError("Build the editor target and run Generate on QRWorldGenSeedActor first")
+    mapping = (_scan_layers() if scan_layers else BIOME_GROUND_LAYER) if with_weightmaps else {}
+    return _export(sub, os.path.join(unreal.Paths.project_saved_dir(), "QRWorldGen"),
+                   resolution_key, span_km, mapping, noise_scale, noise_amp, feather_cells)
 
-    print("[landscape] done")
+
+def run_start(resolution_key="medium", span_km=8.064):
+    """Generate and export a fixed-seed crash-site preview in one call."""
+    return run(resolution_key, span_km=span_km, scan_layers=True, generate=True)
 
 
 if __name__ == "__main__":
