@@ -80,7 +80,7 @@ TSharedRef<SWidget> UQRCodexWidget::RebuildWidget()
 		CategoryColumn = QRFieldBrowser::Page(WidgetTree,QRFieldBrowser::Scroll(WidgetTree,QRFieldBrowser::Pane(WidgetTree,Row,2)));
 		EntryList = QRFieldBrowser::Scroll(WidgetTree,QRFieldBrowser::Pane(WidgetTree,Row,4));
 		Detail = QRFieldBrowser::Scroll(WidgetTree,QRFieldBrowser::Pane(WidgetTree,Row,4));
-		QRFieldUI::MenuAction(WidgetTree,Body,TEXT("Close journal    /    Esc"))->OnClicked.AddDynamic(this,&UQRCodexWidget::HandleClose);
+		QRFieldUI::MenuAction(WidgetTree,Body,TEXT("Close journal    /    Esc                  Hold V in the field to study wildlife"))->OnClicked.AddDynamic(this,&UQRCodexWidget::HandleClose);
 	}
 	return Super::RebuildWidget();
 }
@@ -186,6 +186,18 @@ void UQRCodexWidget::RefreshEntryList()
 	ShowDetail();
 }
 
+void UQRCodexWidget::OpenStudy(FName Id)
+{
+	SetCategory(TEXT("Fauna"));
+	SelectEntry(Id);
+	if (!EntryList) return;
+	for (int32 I=0; I<EntryList->GetChildrenCount(); ++I)
+	{
+		auto* B = Cast<UQRCodexCategoryButton>(EntryList->GetChildAt(I));
+		if (B && B->EntryId==Id) EntryList->ScrollWidgetIntoView(B,false);
+	}
+}
+
 void UQRCodexWidget::SelectEntry(FName Id)
 {
 	SelectedId = Id;
@@ -203,7 +215,7 @@ void UQRCodexWidget::ShowDetail()
 	if (SelectedId.IsNone())
 	{
 		QRFieldMenu::Wrap(WidgetTree,Body,Query.IsEmpty()
-			? TEXT("No records here yet. Explore new areas and collect materials to fill your journal.")
+			? TEXT("Explore to fill your journal. Aim at an animal or its remains within 35 m and hold V to study it.")
 			: TEXT("No matching records. Try All entries or press Esc to clear the search."),14,QRFieldUI::Soft);
 		return;
 	}

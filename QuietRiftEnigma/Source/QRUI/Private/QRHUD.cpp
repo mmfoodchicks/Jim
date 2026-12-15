@@ -165,7 +165,18 @@ void AQRHUD::DrawHUD()
 	UFont* Font = GEngine ? GEngine->GetMediumFont() : nullptr;
 
 	// Interact prompt, just under the crosshair.
-	if (bDrawNativePrompt && !InteractPrompt.IsEmpty())
+	if (bDrawNativePrompt && !StudyLabel.IsEmpty())
+	{
+		float TW = 0, TH = 0;
+		GetTextSize(StudyLabel,TW,TH,Font,1.f);
+		const float W = FMath::Max(220.f,TW+28.f);
+		const float X = (Canvas->ClipX-W)*.5f, Y = Canvas->ClipY*.5f+36.f;
+		DrawRect(FLinearColor(.008f,.016f,.030f,.88f),X,Y,W,TH+22.f);
+		DrawText(StudyLabel,FLinearColor(.81f,.88f,.96f),(Canvas->ClipX-TW)*.5f,Y+6.f,Font,1.f);
+		DrawRect(FLinearColor(.025f,.155f,.18f),X,Y+TH+17.f,W,4.f);
+		if (StudyProgress>0.f) DrawRect(FLinearColor(.32f,.84f,.84f),X,Y+TH+17.f,W*StudyProgress,4.f);
+	}
+	else if (bDrawNativePrompt && !InteractPrompt.IsEmpty())
 	{
 		float PW = 0.0f, PH = 0.0f;
 		const FString PromptStr = InteractPrompt.ToString();

@@ -33,6 +33,17 @@ bool UQRCodexSubsystem::Record(FName Id, FName Category, FText DisplayName,
 }
 
 
+void UQRCodexSubsystem::RecordFauna(FName Id, const FText& Name, const FText& Notes)
+{
+	if (Id.IsNone()) return;
+	FQRCodexEntry& Entry = Entries.FindOrAdd(Id);
+	// A legacy world item may already have created a generic Item row.
+	Entry.Category = TEXT("Fauna");
+	Entry.DisplayName = Name;
+	if (Entry.Description.IsEmpty()) Entry.Description = Notes;
+	Record(Id,TEXT("Fauna"),Name,EQRCodexDiscoveryState::Known);
+}
+
 FQRCodexEntry UQRCodexSubsystem::GetEntry(FName Id) const
 {
 	if (const FQRCodexEntry* Found = Entries.Find(Id)) return *Found;
@@ -112,6 +123,12 @@ void UQRCodexSubsystem::ImportEntries(const TArray<FQRCodexEntrySaveData>& In)
 			E.DisplayName = S.DisplayName;
 			E.Description = S.Description;
 			E.FirstSeen   = S.FirstSeen;
+		}
+		if (S.Category==TEXT("Fauna") && !S.Description.IsEmpty())
+		{
+			E.Category = S.Category;
+			E.DisplayName = S.DisplayName;
+			if (E.Description.IsEmpty()) E.Description = S.Description;
 		}
 		// Monotonic merge — discoveries made this session before the save
 		// applied (load happens a few frames into the world) aren't lost.

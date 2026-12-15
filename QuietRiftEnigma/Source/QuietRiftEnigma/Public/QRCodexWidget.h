@@ -25,6 +25,7 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "QR|Codex")
 	void SetCategory(FName Category);
 	void SelectEntry(FName Id);
+	void OpenStudy(FName Id);
 
 protected:
 	virtual TSharedRef<SWidget> RebuildWidget() override;

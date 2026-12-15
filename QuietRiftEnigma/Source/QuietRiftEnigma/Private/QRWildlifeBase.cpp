@@ -843,6 +843,16 @@ TArray<FQRWildlifeDrop> AQRWildlifeBase::Harvest()
 	return Result;
 }
 
+FBox AQRWildlifeBase::FieldStudyBounds() const
+{
+	// The toppled static body can be well outside the old capsule.
+	if (FallbackMesh && FallbackMesh->IsVisible() && FallbackMesh->GetStaticMesh())
+		return FallbackMesh->Bounds.GetBox();
+	if (GetMesh() && GetMesh()->GetSkeletalMeshAsset())
+		return GetMesh()->Bounds.GetBox();
+	return GetCapsuleComponent()->Bounds.GetBox();
+}
+
 void AQRWildlifeBase::OnDied_Implementation(AActor* Killer)
 {
 	// A long shot can kill a sleeping animal: tick its mesh again so the
@@ -991,6 +1001,6 @@ void AQRWildlifeBase::OnDied_Implementation(AActor* Killer)
 			FTimerDelegate::CreateWeakLambda(this, [this]()
 			{
 				if (IsValid(this)) Destroy();
-			}), 20.0f, false);
+			}), 90.0f, false);  // allow time to approach for field notes
 	}
 }

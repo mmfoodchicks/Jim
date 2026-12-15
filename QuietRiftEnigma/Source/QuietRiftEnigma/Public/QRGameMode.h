@@ -283,6 +283,11 @@ public:
 
 	UFUNCTION(BlueprintPure, Category = "Missions")
 	bool IsMissionComplete(FName MissionId) const;
+	bool HasStarterObjectives() const
+	{
+		return !bCreativeMode && (!IsMissionComplete(TEXT("FIELD_STONE_PICK")) ||
+			!IsMissionComplete(TEXT("FIELD_FIRST_LOG")));
+	}
 
 	// Starts an async save. False when the save was refused up front (no
 	// save system, load still in flight, player dead). True only means

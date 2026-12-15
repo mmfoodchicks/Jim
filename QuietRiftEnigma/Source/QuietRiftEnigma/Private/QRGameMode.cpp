@@ -342,7 +342,8 @@ void AQRGameMode::StartSessionTimers()
 	GetWorldTimerManager().SetTimer(MissionRollTimerHandle,
 		FTimerDelegate::CreateWeakLambda(this, [this]()
 		{
-			if (MissionDirector) MissionDirector->RollNewMission();
+			// Keep the opening focused on usable tools. Saved missions stay intact.
+			if (MissionDirector && !HasStarterObjectives()) MissionDirector->RollNewMission();
 		}), 120.0f, /*bLoop*/ true, /*FirstDelay*/ 30.0f);
 
 	// Periodic background autosave. Disabled if AutosaveIntervalSeconds

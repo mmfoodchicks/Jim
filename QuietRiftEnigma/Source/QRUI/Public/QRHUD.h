@@ -137,6 +137,11 @@ public:
 
 	virtual void BeginPlay() override;
 	virtual void DrawHUD() override;
+	void SetStudyReadout(const FString& Label, float Progress)
+	{
+		StudyLabel = Label;
+		StudyProgress = Progress;
+	}
 
 private:
 	// UI-11: was a function-static TObjectPtr — invisible to GC and kept
@@ -146,6 +151,8 @@ private:
 	TObjectPtr<UUserWidget> DebugOverlayWidget = nullptr;
 
 	TArray<FQRHUDToast> Toasts;
+	FString StudyLabel;
+	float StudyProgress = 0.f;
 	FText InteractPrompt;   // empty = hidden
 
 	UUserWidget* CreateAndAddWidget(TSubclassOf<UUserWidget> WidgetClass, int32 ZOrder = 0);

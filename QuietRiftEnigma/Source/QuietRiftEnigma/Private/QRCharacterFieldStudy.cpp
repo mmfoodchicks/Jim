@@ -1,0 +1,173 @@
+#include "QRCharacter.h"
+#include "QRFieldStudy.h"
+#include "QRWildlifeBase.h"
+#include "QRWildlifeActor.h"
+#include "QRHUD.h"
+#include "QRCodexSubsystem.h"
+#include "QRSurvivalComponent.h"
+#include "QRGameMode.h"
+#include "QRMissionDirector.h"
+#include "QRItemCatalog.h"
+#include "Camera/CameraComponent.h"
+#include "Engine/World.h"
+#include "EngineUtils.h"
+#include "GameFramework/PlayerController.h"
+
+namespace QRFieldStudy
+{
+	static const TCHAR* Notes(FName Id)
+	{
+		// Field observations follow the species classes and wildlife data table.
+		static const TMap<FName, FString> Journal = {
+			{TEXT("ANM_RidgebackGrazer"), TEXT("Watch the edges of a grazing herd. One startled grazer can send the entire group running. They often feed where woodland opens into grass.")},
+			{TEXT("ANM_GlasshornRunner"), TEXT("Light passes through the horn almost without scattering. The clear material is useful for optics. A runner can spot movement across an open field and bolt in an instant.")},
+			{TEXT("ANM_AshbackBoar"), TEXT("Ashbacks search burned ground and abandoned farms for food. They raid stores and may charge when startled. An injured boar usually retreats.")},
+			{TEXT("ANM_HookjawStalker"), TEXT("The hookjaw moves quietly through dense cover. It follows before closing the distance. A change of direction may signal others in the pack.")},
+			{TEXT("ANM_ThornhideDray"), TEXT("Small, quilled scavengers gather around carcasses. A group that scatters under pressure can regroup nearby.")},
+			{TEXT("ANI_RIDGE_COURSER"), TEXT("Long legs carry the courser across uneven ground. It startles easily and can kick when crowded. Leave room behind it.")},
+			{TEXT("ANI_PILLARBACK_HAULER"), TEXT("Minerals collect along the enormous back. A hauler is slow to panic, but a cornered animal can shake the ground with a single stamp.")},
+			{TEXT("ANI_VAULTBACK_DRAY"), TEXT("A broad back and steady gait suit this large animal to carrying loads. It takes time to earn its trust. Sudden activity rarely rattles it.")},
+			{TEXT("ANI_SHARDBACK_GRAZER"), TEXT("Ceramic plates follow the skull and spine. Despite the heavy shell, this grazer usually flees at the first sign of trouble.")},
+			{TEXT("ANI_SILT_STRIDER"), TEXT("Tall, narrow legs keep the body well above shallow water. Watch the margins of pools for movement between the reeds.")},
+			{TEXT("ANI_NESTWEAVER_DRIFTER"), TEXT("Thin membranes support a drifting body. A waxy material from its nests can serve as a sealant.")},
+			{TEXT("PRD_FOGLEECH_SWARM"), TEXT("A cloud of tiny bodies gathers around sources of warmth. The swarm closes in when disturbed. Prolonged contact causes bleeding.")},
+			{TEXT("PRD_IRONSTAG_STALKER"), TEXT("Heavy ferric antlers and a plated chest distinguish the ironstag. It defends its territory and rarely yields ground.")},
+			{TEXT("PRD_SHELLMAW_AMBUSHER"), TEXT("A buried shellmaw can resemble a patch of stony ground. It stays still until movement comes within reach of its jaws.")},
+			{TEXT("PRD_SUTURE_WISP"), TEXT("Look below the ribbon of tissue for four supporting legs. The wisp must close the distance before its filaments can bind prey.")},
+			{TEXT("PRD_TRENCH_DIGGERS"), TEXT("A low body lets the digger disappear into shallow trenches. These animals work in packs. Watch for soil shifting beyond the first disturbance.")},
+			{TEXT("PRD_VANE_RIPPERS"), TEXT("Fast-moving vanes give the flock a sharp, flickering outline. A disturbance can bring several individuals in at once.")},
+			{TEXT("ANM_ColonyDog"), TEXT("A German Shepherd from the colony. Watch how it adjusts its pace to a moving companion and waits when they stop.")}
+		};
+		const FString* Found = Journal.Find(Id);
+		return Found ? **Found : TEXT("");
+	}
+
+	static bool Remains(const AActor* Subject)
+	{
+		if (const auto* Animal = Cast<AQRWildlifeBase>(Subject)) return Animal->IsDead();
+		const auto* Legacy = Cast<AQRWildlifeActor>(Subject);
+		return Legacy && Legacy->State==EQRWildlifeState::Dead;
+	}
+}
+
+AActor* AQRCharacter::FindStudyTarget() const
+{
+	if (!GetWorld() || !FirstPersonCamera) return nullptr;
+	const FVector Start = FirstPersonCamera->GetComponentLocation();
+	const FVector Dir = FirstPersonCamera->GetForwardVector();
+	FHitResult Hit;
+	FCollisionQueryParams Query(SCENE_QUERY_STAT(QRStudy),false,this);
+	const bool bHit = GetWorld()->LineTraceSingleByChannel(Hit,Start,Start+Dir*QRFieldStudy::Range,ECC_Visibility,Query);
+	double Limit = bHit ? Hit.Distance : QRFieldStudy::Range;
+	AActor* Target = bHit ? Hit.GetActor() : nullptr;
+	if (!Cast<AQRWildlifeBase>(Target) && !Cast<AQRWildlifeActor>(Target)) Target = nullptr;
+
+	// The collisionless body is only eligible on the visible segment of the
+	// ray. Pick the nearest remains when a second animal is behind them.
+	auto CheckBody = [&](AActor* Body, const FBox& Bounds)
+	{
+		if (!Bounds.IsValid) return;
+		double Enter = 0., Exit = Limit;
+		for (int32 Axis=0; Axis<3; ++Axis)
+			if (!QRFieldStudy::ClipAxis(Start[Axis],Dir[Axis],Bounds.Min[Axis],Bounds.Max[Axis],Enter,Exit)) return;
+		if (Enter<Limit)
+		{
+			Limit = Enter;
+			Target = Body;
+		}
+	};
+	for (TActorIterator<AQRWildlifeBase> It(GetWorld()); It; ++It)
+		if (It->IsDead() && !It->IsHidden()) CheckBody(*It,It->FieldStudyBounds());
+	for (TActorIterator<AQRWildlifeActor> It(GetWorld()); It; ++It)
+		if (It->State==EQRWildlifeState::Dead && !It->IsHidden()) CheckBody(*It,It->GetComponentsBoundingBox(true));
+	return IsValid(Target) && !Target->IsHidden() ? Target : nullptr;
+}
+
+void AQRCharacter::BeginFieldStudy()
+{
+	if (!IsLocallyControlled() || GetTopOpenModal() || IsHeldForWorldBuild() || (Survival && Survival->bIsDead)) return;
+	StudyPoll = 0.f;
+	bStudying = true;
+	TickFieldStudy(0.f);
+}
+
+void AQRCharacter::EndFieldStudy()
+{
+	bStudying = false;
+	StudyTarget.Reset();
+	if (auto* PC = Cast<APlayerController>(GetController()))
+		if (auto* HUD = Cast<AQRHUD>(PC->GetHUD())) HUD->SetStudyReadout(FString(),0.f);
+}
+
+void AQRCharacter::TickFieldStudy(float DeltaSeconds)
+{
+	auto* PC = Cast<APlayerController>(GetController());
+	if (!PC || !IsLocallyControlled() || GetTopOpenModal() || IsHeldForWorldBuild() || (Survival && Survival->bIsDead))
+	{
+		EndFieldStudy();
+		return;
+	}
+	StudyPoll -= DeltaSeconds;
+	if (StudyPoll>0.f) return;
+	StudyPoll = .075f;
+	AQRHUD* HUD = Cast<AQRHUD>(PC->GetHUD());
+	AActor* Subject = FindStudyTarget();
+	if (!Subject)
+	{
+		StudyTarget.Reset();
+		if (HUD) HUD->SetStudyReadout(TEXT("Aim at wildlife or remains within 35 m"),0.f);
+		return;
+	}
+	const double Now = GetWorld()->GetTimeSeconds();
+	if (StudyTarget.Get()!=Subject)
+	{
+		StudyTarget = Subject;
+		StudyStarted = Now;
+	}
+	const float Fraction = float(QRFieldStudy::Progress(Now-StudyStarted));
+	if (HUD) HUD->SetStudyReadout(QRFieldStudy::Remains(Subject) ? TEXT("Examining remains") : TEXT("Observing wildlife"),Fraction);
+	if (Fraction>=1.f)
+	{
+		EndFieldStudy();
+		LogFieldStudy(Subject);
+	}
+}
+
+void AQRCharacter::LogFieldStudy(AActor* Subject)
+{
+	auto* Journal = GetWorld()->GetSubsystem<UQRCodexSubsystem>();
+	if (!Journal || !IsValid(Subject)) return;
+	FName Id;
+	FText Name;
+	FString Details;
+	if (const auto* Animal = Cast<AQRWildlifeBase>(Subject))
+	{
+		Id = Animal->SpeciesId;
+		Name = Animal->SpeciesDisplayName;
+		const FString RoleText = StaticEnum<EQRWildlifeBehaviorRole>()->GetDisplayNameTextByValue(int64(Animal->BehaviorRole)).ToString();
+		const FString Habitat = StaticEnum<EQRBiomeType>()->GetDisplayNameTextByValue(int64(Animal->PreferredBiome)).ToString();
+		Details = FString::Printf(TEXT("%s    /    %s\n%.1f m long    /    %.1f kg\n\n%s"),
+			*RoleText,*Habitat,Animal->BodyLengthMeters,Animal->MassKg,QRFieldStudy::Notes(Id));
+	}
+	else if (const auto* Legacy = Cast<AQRWildlifeActor>(Subject))
+	{
+		Id = Legacy->ItemId;
+		Name = FQRItemCatalog::DisplayNameOf(Id);
+		Details = Legacy->bIsPredator ? TEXT("Predator. Stalks moving prey at close range.") : TEXT("Prey. Flees when approached.");
+		const FString Notes = QRFieldStudy::Notes(Id);
+		if (!Notes.IsEmpty()) Details += FString(TEXT("\n\n"))+Notes;
+	}
+	if (Id.IsNone()) return;
+	if (Name.IsEmpty()) Name = FText::FromName(Id);
+	const bool bDeadSubject = QRFieldStudy::Remains(Subject);
+	const bool bKnown = Journal->GetEntry(Id).State>=EQRCodexDiscoveryState::Known;
+	Journal->RecordFauna(Id,Name,FText::FromString(Details));
+	LastStudyId = Id;
+	if (auto* GM = GetWorld()->GetAuthGameMode<AQRGameMode>())
+	{
+		if (bKnown && GM->MissionDirector) GM->MissionDirector->ReportRepeatStudy(Id);
+		if (!GM->bCreativeMode) GM->CompleteMission(TEXT("FIELD_FIRST_SPECIES"));
+	}
+	NotifyHUD(FText::FromString(FString::Printf(TEXT("%s    /    %s    /    K  Field journal"),
+		*Name.ToString(),bDeadSubject ? TEXT("Remains studied") : TEXT("Observed alive"))));
+}

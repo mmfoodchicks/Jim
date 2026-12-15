@@ -336,6 +336,7 @@ void AQRCharacter::BeginPlay()
 		HandCrafting->StationTag      = FGameplayTag(QRGameplayTags::Station_Hand);
 		HandCrafting->InputInventory  = Inventory;
 		HandCrafting->OutputInventory = Inventory;
+		if (HasAuthority()) HandCrafting->OnCompleted.AddUniqueDynamic(this,&AQRCharacter::HandleFieldCraft);
 	}
 
 	// Remember the mesh's resting pose so Revive can undo a death ragdoll.
@@ -579,6 +580,15 @@ void AQRCharacter::BeginPlay()
 	}
 }
 
+void AQRCharacter::HandleFieldCraft(FName RecipeId, const TArray<FName>& OutputItemIds)
+{
+	if (RecipeId!=TEXT("RC_HAND_STONE_PICK") || !OutputItemIds.Contains(FName(TEXT("TOL_STONE_PICK")))) return;
+	auto* GM = GetWorld() ? GetWorld()->GetAuthGameMode<AQRGameMode>() : nullptr;
+	if (!GM || GM->bCreativeMode || GM->IsMissionComplete(TEXT("FIELD_STONE_PICK"))) return;
+	GM->CompleteMission(TEXT("FIELD_STONE_PICK"));
+	NotifyHUD(FText::FromString(TEXT("Stone pick crafted. You can now mine ore.")));
+}
+
 void AQRCharacter::HandleInvItemAdded(UQRItemInstance* Item, int32 /*SlotIndex*/)
 {
 	if (Item && Item->Definition) NoteItemDiscovered(Item->Definition->ItemId);
@@ -592,6 +602,19 @@ void AQRCharacter::HandleInvQuantityAdded(FName ItemId, int32 /*Delta*/)
 void AQRCharacter::NoteItemDiscovered(FName ItemId)
 {
 	if (!HasAuthority() || ItemId.IsNone() || !GetWorld()) return;
+	if (ItemId==TEXT("MAT_GLASSBARK_LOG") || ItemId==TEXT("MAT_SMOKEBARK_LOG") ||
+		ItemId==TEXT("MAT_ASTERBARK_LOG") || ItemId==TEXT("MAT_SLAGROOT_LOG") ||
+		ItemId==TEXT("MAT_VELVETSPINE_LOG"))
+	{
+		if (auto* GM = GetWorld()->GetAuthGameMode<AQRGameMode>())
+		{
+			if (!GM->bCreativeMode && !GM->IsMissionComplete(TEXT("FIELD_FIRST_LOG")))
+			{
+				GM->CompleteMission(TEXT("FIELD_FIRST_LOG"));
+				if (!IsHeldForWorldBuild()) NotifyHUD(FText::FromString(TEXT("First timber collected.")));
+			}
+		}
+	}
 	const AGameStateBase* GS = GetWorld()->GetGameState();
 	if (UQRResearchComponent* Research = GS ? GS->FindComponentByClass<UQRResearchComponent>() : nullptr)
 	{
@@ -702,6 +725,7 @@ void AQRCharacter::Tick(float DeltaTime)
 	// Interaction scan (local only)
 	if (IsLocallyControlled())
 		ScanForInteractable();
+	if (bStudying) TickFieldStudy(DeltaTime);
 
 	// Full-auto fire — when the trigger is held on a full-auto weapon,
 	// poll once a tick. TryFireWeapon is cadence-gated so this only
@@ -877,6 +901,12 @@ void AQRCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCompone
 		if (CodexAction)
 		{
 			EI->BindAction(CodexAction, ETriggerEvent::Started, this, &AQRCharacter::OnCodexPressed);
+		}
+		if (FieldStudyAction)
+		{
+			EI->BindAction(FieldStudyAction, ETriggerEvent::Started, this, &AQRCharacter::BeginFieldStudy);
+			EI->BindAction(FieldStudyAction, ETriggerEvent::Completed, this, &AQRCharacter::EndFieldStudy);
+			EI->BindAction(FieldStudyAction, ETriggerEvent::Canceled, this, &AQRCharacter::EndFieldStudy);
 		}
 		if (CraftAction)
 		{
@@ -2225,6 +2255,11 @@ void AQRCharacter::OnCodexPressed()
 	CodexWidget = CreateWidget<UQRCodexWidget>(PC, CodexWidgetClass);
 	if (!CodexWidget) return;
 	CodexWidget->AddToViewport(/*ZOrder*/ 350);
+	if (!LastStudyId.IsNone())
+	{
+		CodexWidget->OpenStudy(LastStudyId);
+		LastStudyId = NAME_None;
+	}
 
 	QRUIInput::EnterUI(PC, CodexWidget.Get());
 }

@@ -271,6 +271,8 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Wildlife")
 	bool IsDead() const { return bIsDead; }
 
+	FBox FieldStudyBounds() const;
+
 	UFUNCTION(BlueprintPure, Category = "Wildlife")
 	float GetHealthPercent() const { return MaxHealth > 0 ? CurrentHealth / MaxHealth : 0.0f; }
 

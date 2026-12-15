@@ -6,6 +6,14 @@ Use only `claude/unreal-cpp-blueprint-catchup-nGaRb`. Check the remote tip and l
 
 Brodey confirmed on 2026-12-14 that the final animals should look photorealistic and move like living creatures. Keep the alien anatomy and species cues in the Visual World Bible and PLANET_MATERIALS_SCIENCE.md. The simplified December rig reel demonstrates motion only. For final art, judge close-up surface detail, weight transfer, breathing, ground contact and reactions to the environment in Unreal under actual gameplay lighting. Check performance at herd scale too.
 
+## 2026-12-14 | Codex | Field journal and First Steps
+
+Started at 76116fcb. Brodey asked for practical Survival objectives and an observation loop for living and dead animals. The next pass will link remains to decay and scavengers.
+
+- Hold V for 1.2 seconds within 35 m, release or change targets to reset. The first visibility hit clips selection of collisionless remains. K opens the latest Fauna entry. Notes cover all 18 current native species, with generic legacy support. Codex save data holds descriptions and encounter counts. Reobserving a known target can progress a later matching research task without duplicating a discovery event. The director retries binding after late possession.
+- First Steps uses current pack counts, hand recipe data, research and queue status. Gather sticks, stone, sparkstone and fiber, twist cordage, craft the stone pick, then obtain an axe and a log. FIELD_STONE_PICK requires hand craft completion. FIELD_FIRST_LOG accepts any of five log types even if collected early. Both use existing mission save IDs. Random rolls wait until both finish. FIELD_FIRST_SPECIES is optional. Existing missions remain intact. Creative bypasses the guide.
+- Passed 19 standalone C++ tests with UBSan and 37 Python tests. All 18 species IDs match journal entries. No Unreal build here. Rebuild Development Editor Win64, no new Python. In solo PIE test cancel, occlusion, repeat observations, collecting out of order, spending materials, saving and reloading. Uses the existing host GameMode and world Codex. Remote client journal persistence and shared progress need separate co-op work.
+
 ## 2026-12-14 | Codex | First Impact material warnings
 
 Started from 4686a9b2. Brodey's screenshots show a playable forest, HUD and First Impact. They do not confirm the exact build revision, all UI flows or wildlife behavior. The repeated Nanite line explicitly names translucent M_DustSpots on SM_Mineral1. An earlier log names SM_Cave_Hexa4 as well. The five Map Check lines show parent and instance names but the ends of the usage messages are cropped. Verify in a fresh session.

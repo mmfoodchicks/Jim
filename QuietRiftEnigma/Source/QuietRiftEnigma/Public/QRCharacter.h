@@ -193,6 +193,10 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input")
 	TObjectPtr<UInputAction> CodexAction;
 
+	// Hold V to study wildlife without consuming the target.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input")
+	TObjectPtr<UInputAction> FieldStudyAction;
+
 	// B — hand crafting (HandCrafting). C stays crouch.
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input")
 	TObjectPtr<UInputAction> CraftAction;
@@ -589,7 +593,18 @@ private:
 	void OnPausePressed();
 	void OnInventoryPressed();
 	void OnCodexPressed();
+	void BeginFieldStudy();
+	void EndFieldStudy();
+	void TickFieldStudy(float DeltaSeconds);
+	AActor* FindStudyTarget() const;
+	void LogFieldStudy(AActor* Subject);
+	TWeakObjectPtr<AActor> StudyTarget;
+	FName LastStudyId;
+	double StudyStarted = 0.;
+	float StudyPoll = 0.f;
+	bool bStudying = false;
 	void OnCraftPressed();
+	UFUNCTION() void HandleFieldCraft(FName RecipeId, const TArray<FName>& OutputItemIds);
 
 	// Field Notes: everything that enters the pack counts as handled, so
 	// the research component can unlock the primitive ideas (cordage

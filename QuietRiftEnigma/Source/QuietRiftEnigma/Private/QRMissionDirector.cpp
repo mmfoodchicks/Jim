@@ -565,6 +565,10 @@ void UQRMissionDirector::HandleLeaderQuestIssued(EQRLeaderType LeaderType, FName
 
 void UQRMissionDirector::TickScoutCheck()
 {
+	// Possession can follow BeginPlay, or change after a respawn.
+	if (auto* PC = GetWorld()->GetFirstPlayerController())
+		if (auto* Player = Cast<AQRCharacter>(PC->GetPawn()))
+			if (HookedPlayer.Get()!=Player) HookPlayerEvents(Player);
 	const AQRCharacter* P = HookedPlayer.Get();
 	if (!P) return;
 	const FVector PlayerLoc = P->GetActorLocation();

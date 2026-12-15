@@ -5,6 +5,7 @@
 #include "QRMissionHUDWidget.generated.h"
 
 class UTextBlock;
+class UBorder;
 class UVerticalBox;
 class UQRMissionDirector;
 
@@ -32,11 +33,14 @@ protected:
 
 	// Live distance readout: the tracker used to refresh only on mission
 	// EVENTS, so "(664m)" froze at whatever it was when the mission was
-	// issued. Ticks at 1 Hz.
+	// issued. Ticks at 2 Hz.
 	virtual void NativeTick(const FGeometry& MyGeometry, float InDeltaTime) override;
 
 private:
 	float DistanceRefreshAccum = 0.0f;
+	UPROPERTY() TObjectPtr<UBorder> MissionPanel;
+	UPROPERTY() TObjectPtr<UTextBlock> Heading;
+	UPROPERTY() TObjectPtr<UTextBlock> Hint;
 
 	UPROPERTY()
 	TArray<TObjectPtr<UTextBlock>> Names;
