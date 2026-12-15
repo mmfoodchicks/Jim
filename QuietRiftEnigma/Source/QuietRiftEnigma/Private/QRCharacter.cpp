@@ -1019,7 +1019,10 @@ void AQRCharacter::ScanForInteractable()
 	if (!FirstPersonCamera) return;
 
 	FVector Start = FirstPersonCamera->GetComponentLocation();
-	FVector End   = Start + FirstPersonCamera->GetForwardVector() * InteractDistance;
+	// The camera is already ~1.7 m above a 20 cm stone. Give
+	// ground resources enough horizontal reach without extending other actions.
+	const float Reach=FMath::Max(InteractDistance,325.f);
+	FVector End = Start + FirstPersonCamera->GetForwardVector() * Reach;
 
 	FHitResult Hit;
 	FCollisionQueryParams Params;
@@ -1041,6 +1044,9 @@ void AQRCharacter::ScanForInteractable()
 	}
 
 	AActor* NewInteractable = bHit ? Hit.GetActor() : nullptr;
+	if (bHit && Hit.Distance>InteractDistance &&
+		(!Cast<AQRHarvestableBase>(NewInteractable) || Cast<AQRWaterSource>(NewInteractable)))
+		NewInteractable=nullptr;
 
 	if (NewInteractable != CurrentInteractable.Get())
 	{
@@ -1084,6 +1090,7 @@ void AQRCharacter::TryInteract()
 		return;
 	}
 
+	ScanForInteractable();
 	if (!CurrentInteractable.IsValid()) return;
 
 	// Client-side: if the focus is a crafting bench, open the local UI.

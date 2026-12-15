@@ -7,6 +7,7 @@
 #include "QRResourceStreamer.generated.h"
 
 class AQRHarvestableBase;
+class UHierarchicalInstancedStaticMeshComponent;
 struct FQRChunkDelta;
 
 // One planned spawn inside a tile (plain C++; not reflected).
@@ -157,6 +158,20 @@ private:
 	// [QRBoot]: the first tile fill (it flushes the mesh preload) is timed.
 	bool bBootFirstTileLogged = false;
 	float RegrowCooldown = 0.0f;
+
+	struct FForestNode
+	{
+		TWeakObjectPtr<UHierarchicalInstancedStaticMeshComponent> Batch;
+		TWeakObjectPtr<AQRHarvestableBase> Node;
+		FTransform Original;
+		int32 Index = INDEX_NONE;
+		bool bReduced = false;
+		void Reduce(bool bEmpty);
+	};
+	TMap<FIntVector,FForestNode> ForestNodes;
+	float ForestCooldown = 0.f;
+	void RefreshForestNodes(const FVector& Viewer);
+	void ClearForestNodes();
 
 	int32 WorldSeed = 0;
 	bool bHaveStart = false;

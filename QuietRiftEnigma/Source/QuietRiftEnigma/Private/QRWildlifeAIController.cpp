@@ -20,7 +20,9 @@
 
 AQRWildlifeAIController::AQRWildlifeAIController()
 {
-	PrimaryActorTick.bCanEverTick = false;  // we run on a timer
+	// Think stays at 4 Hz. Only a short, grounded fallback needs input per frame.
+	PrimaryActorTick.bCanEverTick=true;
+	PrimaryActorTick.bStartWithTickEnabled=false;
 	bWantsPlayerState = false;
 }
 
@@ -29,6 +31,10 @@ void AQRWildlifeAIController::OnPossess(APawn* InPawn)
 {
 	Super::OnPossess(InPawn);
 
+	SetActorTickEnabled(false);
+	ProgressAt=-1.f;
+	FailedLegs=0;
+	FoodSite.Reset();
 	WildlifePawn = Cast<AQRWildlifeBase>(InPawn);
 	if (!WildlifePawn || !GetWorld()) return;
 
@@ -65,6 +71,7 @@ void AQRWildlifeAIController::OnPossess(APawn* InPawn)
 
 void AQRWildlifeAIController::OnUnPossess()
 {
+	SetActorTickEnabled(false);
 	if (GetWorld())
 	{
 		GetWorld()->GetTimerManager().ClearTimer(ThinkTimerHandle);
@@ -500,7 +507,7 @@ FVector AQRWildlifeAIController::PickFleeTarget(const AActor* Threat) const
 		const float Angle = FMath::FRandRange(0.0f, 2.0f * PI);
 		Away = FVector(FMath::Cos(Angle), FMath::Sin(Angle), 0.0f);
 	}
-	FVector Raw = WildlifePawn->GetActorLocation() + Away.GetSafeNormal() * SafeFleeDistance;
+	FVector Raw = WildlifePawn->GetActorLocation() + Away.GetSafeNormal() * FMath::Min(SafeFleeDistance,1100.f);
 
 	UNavigationSystemV1* Nav = UNavigationSystemV1::GetCurrent(GetWorld());
 	if (Nav)
@@ -514,6 +521,93 @@ FVector AQRWildlifeAIController::PickFleeTarget(const AActor* Threat) const
 	return Raw;
 }
 
+
+void AQRWildlifeAIController::RequestRoam(const FVector& Goal)
+{
+	// A projection can fail while runtime navigation tiles are building.
+	// Short legs let us re-evaluate grades and nearby obstacles.
+	const auto Result=MoveToLocation(Goal,70.f,false,true,true,false,nullptr,true);
+	if (Result==EPathFollowingRequestResult::Failed ||
+		(Result==EPathFollowingRequestResult::AlreadyAtGoal && CurrentTarget))
+		SteerAround(Goal);
+}
+
+void AQRWildlifeAIController::SteerAround(const FVector& Goal)
+{
+	const FVector Here=WildlifePawn->GetActorLocation();
+	const auto* Move=WildlifePawn->GetCharacterMovement();
+	if (!Move || !Move->IsMovingOnGround()) return;
+	StopMovement();
+	const FVector Forward=(Goal-Here).GetSafeNormal2D();
+	const FVector Desired=Forward.IsNearlyZero() ? WildlifePawn->GetActorForwardVector() : Forward;
+	FCollisionQueryParams Query(SCENE_QUERY_STAT(QRRoamStep),false,WildlifePawn.Get());
+	const int32 Side=FailedLegs%2 ? -1 : 1;
+	const int32 First=FMath::Min(FailedLegs,2);
+	FailedLegs=FailedLegs<5 ? FailedLegs+1 : 0;
+	const float Seconds=GetWorld()->GetTimeSeconds();
+	if (FailedLegs>=3 && Seconds>=LogStallAfter)
+	{
+		LogStallAfter=Seconds+30.f;
+		UE_LOG(LogTemp,Log,TEXT("[QRRoam] %s retrying blocked path at %s, state=%d"),
+			*WildlifePawn->GetName(),*Here.ToString(),int32(WildlifePawn->AIState));
+	}
+	for (int32 I=0; I<5; ++I)
+	{
+		const double Angles[]={0.,40.,-40.,78.,-78.};
+		const FVector Dir=Desired.RotateAngleAxis(Angles[(I+First)%5]*Side,FVector::UpVector);
+		const FVector Ahead=Here+Dir*220.;
+		if (GetWorld()->LineTraceTestByChannel(Here,Ahead,ECC_Pawn,Query)) continue;
+		const double Feet=Here.Z-WildlifePawn->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+		FHitResult Floor;
+		if (!GetWorld()->LineTraceSingleByObjectType(Floor,FVector(Ahead.X,Ahead.Y,Feet+130.),
+			FVector(Ahead.X,Ahead.Y,Feet-130.),FCollisionObjectQueryParams(ECC_WorldStatic),Query)
+			|| !Move->IsWalkable(Floor)) continue;
+		Steering=Dir;
+		SteerUntil=GetWorld()->GetTimeSeconds()+FMath::Clamp(200.f/FMath::Max(Move->MaxWalkSpeed,100.f),.25f,.85f);
+		SetActorTickEnabled(true);
+		return;
+	}
+}
+
+void AQRWildlifeAIController::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+	if (!WildlifePawn || WildlifePawn->IsDead() || WildlifePawn->IsDormant() || bFarFromPlayers ||
+		GetWorld()->GetTimeSeconds()>=SteerUntil ||
+		(WildlifePawn->AIState!=EQRWildlifeAIState::Fleeing &&
+		 WildlifePawn->AIState!=EQRWildlifeAIState::Fleeing_Injured &&
+		 WildlifePawn->AIState!=EQRWildlifeAIState::Wandering))
+	{
+		SetActorTickEnabled(false);
+		return;
+	}
+	WildlifePawn->AddMovementInput(Steering,1.f);
+}
+
+bool AQRWildlifeAIController::RecoverRoam(float Now,EQRWildlifeAIState State)
+{
+	const bool bRunning=State==EQRWildlifeAIState::Fleeing || State==EQRWildlifeAIState::Fleeing_Injured;
+	if (!bRunning && (State!=EQRWildlifeAIState::Wandering || CurrentTarget))
+	{
+		ProgressAt=-1.f;
+		SetActorTickEnabled(false);
+		return false;
+	}
+	const FVector Here=WildlifePawn->GetActorLocation();
+	if (ProgressAt<0 || FVector::DistSquared2D(Here,Checkpoint)>45.*45.)
+	{
+		Checkpoint=Here;
+		ProgressAt=Now;
+		FailedLegs=0;
+	}
+	if (IsActorTickEnabled() && Now<SteerUntil) return true;
+	if (Now-ProgressAt<1.75f) return false;
+	ProgressAt=Now;
+	WaterSource.Reset();
+	FoodSite.Reset();
+	SteerAround(bRunning && CurrentTarget ? Here+(Here-CurrentTarget->GetActorLocation()) : PickWanderTarget());
+	return IsActorTickEnabled();
+}
 
 void AQRWildlifeAIController::TryAttack(AActor* Target)
 {
@@ -736,6 +830,7 @@ void AQRWildlifeAIController::Think()
 		}
 	}
 
+	if (RecoverRoam(Now,CurState)) return;
 	if (CurrentTarget || WaterSource.IsValid() ||
 		(CurState!=EQRWildlifeAIState::Idle && CurState!=EQRWildlifeAIState::Wandering))
 	{
@@ -745,10 +840,10 @@ void AQRWildlifeAIController::Think()
 
 	// A predator that just spotted a bigger predator drops everything and
 	// bolts -- it's the same behaviour prey runs when threatened.
-	if (bFleeingBiggerFish && CurrentTarget)
+	if (bFleeingBiggerFish && CurrentTarget && CurState!=EQRWildlifeAIState::Fleeing && CurState!=EQRWildlifeAIState::Fleeing_Injured)
 	{
 		StopMovement();
-		MoveToLocation(PickFleeTarget(CurrentTarget));
+		RequestRoam(PickFleeTarget(CurrentTarget));
 		SetState(EQRWildlifeAIState::Fleeing);
 		bMoveOutstanding = true;
 		return;
@@ -801,7 +896,7 @@ void AQRWildlifeAIController::Think()
 		if (Now >= DwellUntilSec)
 		{
 			if (CanForage() && Now >= NextWaterSec && StartWaterTrip(Now)) break;
-			MoveToLocation(PickWanderTarget());
+			RequestRoam(PickWanderTarget());
 			SetState(EQRWildlifeAIState::Wandering);
 			bMoveOutstanding = true;
 		}
@@ -845,7 +940,7 @@ void AQRWildlifeAIController::Think()
 		if (Now >= AlertStartSec + 0.5f)
 		{
 			AlertStartSec = 0.0f;
-			MoveToLocation(PickFleeTarget(CurrentTarget));
+			RequestRoam(PickFleeTarget(CurrentTarget));
 			SetState(EQRWildlifeAIState::Fleeing);
 			bMoveOutstanding = true;
 			// (The herd was already alerted by NotifyThreat on the
@@ -865,14 +960,14 @@ void AQRWildlifeAIController::Think()
 			if (NoTargetFleeUntilSec <= 0.0f)
 			{
 				NoTargetFleeUntilSec = Now + BlindFleeSeconds;
-				MoveToLocation(PickWanderTarget());
+				RequestRoam(PickWanderTarget());
 				bMoveOutstanding = true;
 			}
 			if (Now < NoTargetFleeUntilSec)
 			{
 				if (GetMoveStatus() == EPathFollowingStatus::Idle)
 				{
-					MoveToLocation(PickWanderTarget());
+					RequestRoam(PickWanderTarget());
 					bMoveOutstanding = true;
 				}
 				break;
@@ -900,14 +995,14 @@ void AQRWildlifeAIController::Think()
 			HomeLocation = WildlifePawn->GetActorLocation();
 			CurrentTarget = nullptr;
 			SetState(EQRWildlifeAIState::Wandering);
-			MoveToLocation(PickWanderTarget());
+			RequestRoam(PickWanderTarget());
 			bMoveOutstanding = true;
 			break;
 		}
 		// Still in danger -- repick flee target periodically.
 		if (GetMoveStatus() == EPathFollowingStatus::Idle)
 		{
-			MoveToLocation(PickFleeTarget(CurrentTarget));
+			RequestRoam(PickFleeTarget(CurrentTarget));
 			bMoveOutstanding = true;
 		}
 		break;

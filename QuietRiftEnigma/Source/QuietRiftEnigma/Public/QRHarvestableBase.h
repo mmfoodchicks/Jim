@@ -48,6 +48,10 @@ class QUIETRIFTENIGMA_API AQRHarvestableBase : public AActor
 public:
 	AQRHarvestableBase();
 
+	// Nearby forest instances already supply their own rendered body.
+	UPROPERTY(Replicated)
+	float SceneRadiusCm = 0.f;
+
 	// F-key interact trace channel (DefaultEngine.ini: "QRInteract",
 	// default Ignore). The walk-through interact sphere blocks only this,
 	// so it no longer stops bullets or AI sight lines on Visibility.

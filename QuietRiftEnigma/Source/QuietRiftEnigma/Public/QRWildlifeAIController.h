@@ -36,6 +36,7 @@ class QUIETRIFTENIGMA_API AQRWildlifeAIController : public AAIController
 
 public:
 	AQRWildlifeAIController();
+	virtual void Tick(float DeltaSeconds) override;
 
 	// Distance in cm at which this animal sees a threat (prey) or prey
 	// (predator). 1500 cm = 15 m by default.
@@ -135,6 +136,16 @@ public:
 	float BlindFleeSeconds = 6.0f;
 
 private:
+	void RequestRoam(const FVector& Goal);
+	bool RecoverRoam(float Now,EQRWildlifeAIState State);
+	void SteerAround(const FVector& Goal);
+	FVector Steering = FVector::ZeroVector;
+	FVector Checkpoint = FVector::ZeroVector;
+	float SteerUntil = 0.f;
+	float ProgressAt = -1.f;
+	int32 FailedLegs = 0;
+	float LogStallAfter = 0.f;
+
 	float NextAttackAtSec = 0.0f;
 	bool bMoveOutstanding = false;
 	// World time until which a pushed target survives an empty scan.

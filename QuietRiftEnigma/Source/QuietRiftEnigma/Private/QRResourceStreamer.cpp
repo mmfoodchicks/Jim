@@ -259,6 +259,12 @@ void AQRResourceStreamer::Tick(float DeltaTime)
 	}
 
 	const FVector PlayerLoc = Player->GetActorLocation();
+	ForestCooldown-=DeltaTime;
+	if (ForestCooldown<=0.f)
+	{
+		ForestCooldown=.3f;
+		RefreshForestNodes(PlayerLoc);
+	}
 	const FIntPoint NowTile = TileAt(PlayerLoc);
 	if (NowTile != CenterTile)
 	{
@@ -529,6 +535,22 @@ void AQRResourceStreamer::BuildTileSlots(const FIntPoint& Tile, TArray<FQRResour
 			Out.Add(S);
 		}
 
+		// Keep existing slots and the seeded rolls above. A close ring
+		// gives a knapping shard even when the first random piles are unlucky.
+		for (int32 i=0; i<10; ++i)
+		{
+			const float Ang=.22f+i*(2.f*PI/10.f);
+			const float Rad=(i%2==0 ? 360.f : 580.f);
+			FQRResourceSlot S;
+			S.Slot=QRStarterForageSlotBase+8+i;
+			S.XY=StartXY+FVector2D(FMath::Cos(Ang),FMath::Sin(Ang))*Rad;
+			S.Kind=(i==3 || i==7) ? EQRNodeKind::Fiber :
+				(i==1 || i==6) ? EQRNodeKind::Sticks : EQRNodeKind::Pebbles;
+			S.Variant=i*7+2;
+			S.Yaw=i*53.f;
+			Out.Add(S);
+		}
+
 		// Starter pool, 30 m out (inside the 40 m villager ring, past the
 		// ~15 m colony infrastructure): drinkable water from the first minute.
 		// First flat-enough point on the ring, so one bad slope doesn't
@@ -664,6 +686,8 @@ AQRHarvestableBase* AQRResourceStreamer::SpawnSlot(const FIntPoint& Tile, const 
 	Node->bClockedExternally = true;
 	if (AQRMineralNode* M = Cast<AQRMineralNode>(Node))
 	{
+		M->bStarterShard=S.Kind==EQRNodeKind::Pebbles && S.Slot>=QRStarterForageSlotBase+8 &&
+			S.Slot<QRStarterForageSlotBase+18;
 		M->Kind    = S.Kind;
 		M->Variant = S.Variant;
 	}
@@ -754,6 +778,8 @@ void AQRResourceStreamer::SyncMemory(const FIntVector& Key, AQRHarvestableBase* 
 
 void AQRResourceStreamer::SyncAllLive(double Now)
 {
+	for (auto& Pair:ForestNodes)
+		if (auto* Node=Pair.Value.Node.Get()) SyncMemory(Pair.Key,Node,Now);
 	for (TPair<FIntPoint, FQRResourceLiveTile>& Pair : LiveTiles)
 	{
 		FQRResourceLiveTile& Live = Pair.Value;
@@ -792,6 +818,7 @@ void AQRResourceStreamer::TickRegrowth()
 void AQRResourceStreamer::ResetAll(bool bForgetDepletion)
 {
 	if (!bForgetDepletion) SyncAllLive(NowGameHours());
+	ClearForestNodes();
 	for (TPair<FIntPoint, FQRResourceLiveTile>& Pair : LiveTiles)
 	{
 		for (const TWeakObjectPtr<AQRHarvestableBase>& Weak : Pair.Value.Nodes)

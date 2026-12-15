@@ -291,6 +291,8 @@ bool AQRProceduralScatterActor::TryPlaceOne(
 			HISM = NewObject<UHierarchicalInstancedStaticMeshComponent>(this);
 			HISM->RegisterComponent();
 			HISM->AttachToComponent(GetRootComponent(), FAttachmentTransformRules::KeepRelativeTransform);
+			if (Mesh->GetName().StartsWith(TEXT("SM_Jungle_Waterlily")))
+				HISM->bDisallowNanite=true;
 			HISM->SetStaticMesh(Mesh);
 			HISM->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
 			// Per-instance distance culling — the FPS lifeline for large

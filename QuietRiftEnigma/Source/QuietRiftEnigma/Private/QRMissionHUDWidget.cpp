@@ -77,9 +77,9 @@ namespace QRFirstSteps
 		switch (Action)
 		{
 		case Step::Sticks: return {TEXT("Collect sticks"),Count(S.Sticks,Need.Sticks),Target+TEXT("Press F on fallen sticks or take twigs from a tree.")};
-		case Step::Stones: return {TEXT("Gather stone chunks"),Count(S.Stones,Need.Stones),Target+TEXT("Press F on pebble piles near the crash.")};
-		case Step::Sparkstone: return {TEXT("Discover sparkstone"),TEXT("0 / 1"),TEXT("Check pebble piles for a shard. Finding one teaches Knapping.")};
-		case Step::Fiber: return {TEXT("Gather plant fiber"),Count(S.Fiber,Need.Fiber),TEXT("Look for fiber plants beyond camp. Press F to gather them for cordage.")};
+		case Step::Stones: return {TEXT("Gather stone chunks"),Count(S.Stones,Need.Stones),Target+TEXT("Look down near the pod. Press F on loose stones.")};
+		case Step::Sparkstone: return {TEXT("Discover sparkstone"),TEXT("0 / 1"),TEXT("Check loose stones within six metres of the pod for a shard.")};
+		case Step::Fiber: return {TEXT("Gather plant fiber"),Count(S.Fiber,Need.Fiber),TEXT("Press F on a fern or a fiber plant to gather material for cordage.")};
 		case Step::Wood: return {TEXT("Collect a log"),TEXT("0 / 1"),TEXT("Equip your stone axe in I. Press F at a harvestable tree to cut timber.")};
 		default: break;
 		}

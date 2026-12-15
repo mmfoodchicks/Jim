@@ -28,6 +28,16 @@ namespace QRWoodland
 		}
 	}
 
+	// One jittered stone per 12 m square. Use the existing 4 m low
+	// forest grid, without advancing the placement stream for other props.
+	inline bool LooseStone(std::uint32_t Seed,int I,int J)
+	{
+		const int X=I>=0 ? I/3 : (I-2)/3;
+		const int Y=J>=0 ? J/3 : (J-2)/3;
+		const int Offset=std::min(8,int(Random(Seed ^ 0xa143u,X,Y)*9));
+		return (J-3*Y)*3+I-3*X==Offset;
+	}
+
 	struct FCell
 	{
 		double X, Y;

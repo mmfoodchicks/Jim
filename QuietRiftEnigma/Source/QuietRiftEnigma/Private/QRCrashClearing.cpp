@@ -331,6 +331,7 @@ void AQRCrashClearing::BuildForest(bool bUnderstory)
 		if (Batch.Instances.IsEmpty()) continue;
 		UHierarchicalInstancedStaticMeshComponent* H = NewObject<UHierarchicalInstancedStaticMeshComponent>(this);
 		H->SetupAttachment(Ground);
+		if (bUnderstory && Batch.Mesh==Batches[1].Mesh) H->bDisallowNanite=true;
 		H->SetStaticMesh(Batch.Mesh);
 		H->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		H->SetCanEverAffectNavigation(false);
@@ -502,7 +503,14 @@ void AQRCrashClearing::BuildForestTile(const FIntVector& TileKey)
 		const double Y = (J+Random(LayoutSeed ^ 0x12afu,I,J))*4;
 		const double DX = X-Pod.X, DY = Y-Pod.Y, R = std::hypot(DX,DY);
 		const double Bank = QRWildlands::Bank(LayoutSeed,DX,DY);
-		if (R<27 || (R>34 && R<47) || QRClearing::Open(DX,DY) || QRWildlands::CreekPath(DX,DY)
+		// Gravel follows the terrain, including dry banks. HISM keeps
+		// distant piles cheap. The resource streamer handles nearby F targets.
+		const bool bLoose=R>10 && Bank>1.5 && PadDistance(X,Y)>5 &&
+			!(DX>10 && DX<45 && std::abs(DY+.48*DX)<5) &&
+			QRWoodland::LooseStone(LayoutSeed,I,J);
+		if (bLoose)
+			Add(7,X,Y,19+15*Random(LayoutSeed ^ 0x918fu,I,J),Random(LayoutSeed ^ 0x4118u,I,J)*360);
+		if (bLoose || R<27 || (R>34 && R<47) || QRClearing::Open(DX,DY) || QRWildlands::CreekPath(DX,DY)
 			|| PadDistance(X,Y)<5 || Bank<1.5) continue;
 		const double Patch = Noise(LayoutSeed ^ 0x8915u,X/18,Y/18);
 		const double Lush = Density(GroveDensity(X,Y),R);
@@ -561,6 +569,7 @@ void AQRCrashClearing::BuildForestTile(const FIntVector& TileKey)
 		if (Groups[K].IsEmpty()) continue;
 		auto* H = NewObject<UHierarchicalInstancedStaticMeshComponent>(this);
 		H->SetupAttachment(Ground);
+		if (K==5 || K==6 || K==Leaf || K==Reed || K==Gravel) H->bDisallowNanite=true;
 		H->SetStaticMesh(ForestMeshes[K]);
 		H->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		H->SetGenerateOverlapEvents(false);
@@ -611,21 +620,8 @@ void AQRCrashClearing::DressCamp()
 		UGameplayStatics::SpawnEmitterAttached(Sparks,Ground,NAME_None,FVector(2250,-796,142),
 			FRotator(-20,73,0),FVector(.55),EAttachLocation::KeepRelativeOffset,true);
 
-	// Low mist over the water, not a second world fog or a light source.
-	auto* Mist = Asset<UMaterialInterface>(TEXT("/Game/ScifiJungle/Materials/Effects/M_FogSheet.M_FogSheet"));
-	auto* Plane = Asset<UStaticMesh>(TEXT("/Engine/BasicShapes/Plane.Plane"));
-	if (Mist && Plane)
-	{
-		for (int I=-1; I<=1; ++I)
-		{
-			const double Y = I*12., X = QRWildlands::ChannelX(LayoutSeed,Y);
-			auto* Card = Place(Plane,X,Y,100,FRotator(0,11*I,0));
-			Card->SetMaterial(0,Mist);
-			Card->SetCastShadow(false);
-			Card->SetRelativeTransform(FTransform(FRotator(90,180+I*21,0),
-				FVector(X*100,Y*100,100*QRWildlands::Level(Y)+46),FVector(1.55,19,1)));
-		}
-	}
+	// The three vertical fog cards rendered as solid rectangles across
+	// the ford. Keep the water sheet and the planted banks unobstructed.
 	if (auto* Grass = Asset<UStaticMesh>(TEXT("/Game/ScifiJungle/Models/Nature/Foliage/Jungle/SM_Jungle_PolypeGrass1.SM_Jungle_PolypeGrass1")))
 	{
 		for (int I=-12; I<=12; ++I)

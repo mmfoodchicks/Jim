@@ -69,6 +69,13 @@ AQRHarvestableBase::AQRHarvestableBase()
 void AQRHarvestableBase::ApplyBodyMesh()
 {
 	if (!NodeMesh) return;
+	if (SceneRadiusCm>0.f)
+	{
+		InteractSphere->SetRelativeLocation(FVector::ZeroVector);
+		InteractSphere->SetSphereRadius(SceneRadiusCm);
+		ApplyDepletedVisual();
+		return;
+	}
 	if (!NodeMesh->GetStaticMesh())
 	{
 		UStaticMesh* Loaded = LoadMeshIfPresent(DefaultMesh, GetWorld());
@@ -135,7 +142,7 @@ void AQRHarvestableBase::ApplyBodyMesh()
 		{
 			// Sphere on the lower body: covers the smaller half-width, capped.
 			const float HalfW  = FMath::Min(B.BoxExtent.X, B.BoxExtent.Y) * GrownScale;
-			const float Radius = FMath::Clamp(FMath::Min(HalfW, TargetHeightCm * 0.5f), 25.0f, 90.0f);
+			const float Radius = FMath::Clamp(FMath::Min(HalfW, TargetHeightCm * 0.5f), 36.0f, 90.0f);
 			InteractSphere->SetSphereRadius(Radius);
 			InteractSphere->SetRelativeLocation(FVector(0.0f, 0.0f, FMath::Min(Radius, TargetHeightCm * 0.5f)));
 		}
@@ -156,6 +163,11 @@ void AQRHarvestableBase::ApplyBodyMesh()
 void AQRHarvestableBase::ApplyDepletedVisual()
 {
 	if (!NodeMesh) return;
+	if (SceneRadiusCm>0.f)
+	{
+		InteractSphere->SetCollisionEnabled(bIsDepleted ? ECollisionEnabled::NoCollision : ECollisionEnabled::QueryOnly);
+		return;
+	}
 	const float S = bIsDepleted ? GrownScale * DepletedScale : GrownScale;
 	NodeMesh->SetRelativeScale3D(FVector(S));
 	NodeMesh->SetRelativeLocation(FVector(0.0f, 0.0f, -MeshBaseLocalZ * S + MeshZOffsetCm));
@@ -189,6 +201,7 @@ FText AQRHarvestableBase::GetInteractVerb() const
 void AQRHarvestableBase::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+	DOREPLIFETIME(AQRHarvestableBase, SceneRadiusCm);
 	DOREPLIFETIME(AQRHarvestableBase, RemainingCharges);
 	DOREPLIFETIME(AQRHarvestableBase, RegrowthTimeRemaining);
 	DOREPLIFETIME(AQRHarvestableBase, bIsDepleted);
@@ -197,7 +210,11 @@ void AQRHarvestableBase::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& O
 void AQRHarvestableBase::BeginPlay()
 {
 	Super::BeginPlay();
+	if (SceneRadiusCm>0.f && !bBlocksPawns) MaxHarvestCharges=1;
 	RemainingCharges = MaxHarvestCharges;
+	// Re-apply the custom channel after component profile registration.
+	InteractSphere->SetCollisionResponseToAllChannels(ECR_Ignore);
+	InteractSphere->SetCollisionResponseToChannel(InteractTraceChannel,ECR_Block);
 	if (NodeId.IsNone())
 	{
 		NodeId = FName(*FGuid::NewGuid().ToString());

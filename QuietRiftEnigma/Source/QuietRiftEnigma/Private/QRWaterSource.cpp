@@ -24,6 +24,9 @@ namespace
 
 	void InitLily(UStaticMeshComponent* C)
 	{
+		// The authored lily includes a SingleLayerWater slot. Select
+		// the conventional mesh path before SetStaticMesh builds a proxy.
+		C->bDisallowNanite=true;
 		C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		C->SetGenerateOverlapEvents(false);
 		C->SetCanEverAffectNavigation(false);
@@ -48,6 +51,7 @@ AQRWaterSource::AQRWaterSource()
 	TargetWidthCm = 350.0f;
 	MeshZOffsetCm = 3.0f;   // above the ground: no z-fighting (Fable W1)
 
+	NodeMesh->bDisallowNanite=true;
 	LilyA = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("LilyA"));
 	LilyA->SetupAttachment(NodeRoot);
 	InitLily(LilyA);
@@ -83,7 +87,7 @@ void AQRWaterSource::BeginPlay()
 
 void AQRWaterSource::PlaceLilies()
 {
-	if (bBrine || !LilyA || !LilyB) return;
+	if (bBrine || IsA<AQRWaterSource_Runoff>() || !LilyA || !LilyB) return;
 
 	// Seeded from the location (replicated in the spawn), not NodeId
 	// (server-only), so every machine floats the same lilies.
@@ -161,10 +165,13 @@ void AQRWaterSource_Runoff::BeginPlay()
 	Sheet->SetCollisionResponseToChannel(InteractTraceChannel,ECR_Block);
 	Sheet->bUseComplexAsSimpleCollision = true;
 	Sheet->bUseAsyncCooking = false;
-	UMaterialInterface* Mat = NodeMesh->GetStaticMesh() ? NodeMesh->GetMaterial(0) : nullptr;
-	if (!Mat) Mat = LoadObject<UMaterialInterface>(nullptr,
+	// A flat plane can have a default or non-water first slot. Resolve
+	// the creek material directly on the procedural (non-Nanite) sheet.
+	UMaterialInterface* Mat = LoadObject<UMaterialInterface>(nullptr,
 		TEXT("/Game/ScifiJungle/Materials/Nature/Ground/MI_Water_Jungle.MI_Water_Jungle"));
+	if (!Mat && NodeMesh->GetStaticMesh()) Mat=NodeMesh->GetMaterial(0);
 	if (Mat) Sheet->SetMaterial(0,Mat);
+	else UE_LOG(LogTemp,Warning,TEXT("[QRWater] No creek material found"));
 
 	TArray<FVector> V, N;
 	TArray<FVector2D> UV;

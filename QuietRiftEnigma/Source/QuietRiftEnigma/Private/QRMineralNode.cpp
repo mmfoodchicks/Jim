@@ -1,5 +1,6 @@
 #include "QRMineralNode.h"
 #include "QRGameplayTags.h"
+#include "Net/UnrealNetwork.h"
 #include "Engine/StaticMesh.h"
 
 namespace
@@ -38,7 +39,7 @@ namespace
 		// Lying litter: TargetHeightCm is the mesh's Z extent, so a log
 		// mesh scaled to 9 cm thick reads as an arm-length stick.
 		case EQRNodeKind::Sticks:     return {   9.0f, false, 2,  36.0f };
-		case EQRNodeKind::Pebbles:    return {  16.0f, false, 2,  48.0f };
+		case EQRNodeKind::Pebbles:    return {  22.0f, false, 2,  48.0f };
 		}
 		return { 100.0f, false, 3, 96.0f };
 	}
@@ -48,6 +49,13 @@ AQRMineralNode::AQRMineralNode()
 {
 	PreferredBiome = EQRBiomeType::RockyHighland;
 	HarvestResearchFamily = EQRResearchFamily::Materials;
+}
+
+void AQRMineralNode::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+	DOREPLIFETIME(AQRMineralNode,Kind);
+	DOREPLIFETIME(AQRMineralNode,Variant);
 }
 
 void AQRMineralNode::GetKindMeshPaths(EQRNodeKind InKind, TArray<FSoftObjectPath>& Out)
@@ -177,7 +185,7 @@ void AQRMineralNode::ConfigureFromKind()
 		break;
 	case EQRNodeKind::Pebbles:
 		Y(TEXT("MAT_STONE_CHUNK"),      1, 2, 1.0f,  Hand);
-		Y(TEXT("MAT_SPARKSTONE_SHARD"), 1, 1, 0.45f, Hand);   // the knapping stone
+		Y(TEXT("MAT_SPARKSTONE_SHARD"), 1, 1, bStarterShard ? 1.f : 0.45f, Hand);   // the knapping stone
 		break;
 	}
 

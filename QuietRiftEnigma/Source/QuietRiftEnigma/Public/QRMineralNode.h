@@ -46,12 +46,14 @@ class QUIETRIFTENIGMA_API AQRMineralNode : public AQRHarvestableBase
 
 public:
 	AQRMineralNode();
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+	bool bStarterShard = false;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Mineral")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Replicated, Category = "Mineral")
 	EQRNodeKind Kind = EQRNodeKind::Stone;
 
 	// Picks the mesh variant and a +/-15% size jitter.
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Mineral")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Replicated, Category = "Mineral")
 	int32 Variant = 0;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Mineral")
