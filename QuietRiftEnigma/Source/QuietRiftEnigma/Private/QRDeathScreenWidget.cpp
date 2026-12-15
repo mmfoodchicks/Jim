@@ -1,101 +1,63 @@
 #include "QRDeathScreenWidget.h"
-#include "Blueprint/WidgetTree.h"
-#include "Components/CanvasPanel.h"
-#include "Components/CanvasPanelSlot.h"
-#include "Components/Border.h"
-#include "Components/VerticalBox.h"
-#include "Components/VerticalBoxSlot.h"
-#include "Components/TextBlock.h"
+#include "QRFieldUI.h"
+#include "QRFieldPanels.h"
+#include "Components/ProgressBar.h"
+#include "Engine/World.h"
 
 UQRDeathScreenWidget::UQRDeathScreenWidget(const FObjectInitializer& OI)
 	: Super(OI)
 {
+	SetVisibility(ESlateVisibility::HitTestInvisible);
 }
 
 TSharedRef<SWidget> UQRDeathScreenWidget::RebuildWidget()
 {
 	if (!WidgetTree->RootWidget)
 	{
-		UCanvasPanel* Canvas = WidgetTree->ConstructWidget<UCanvasPanel>(UCanvasPanel::StaticClass());
+		auto* Canvas = WidgetTree->ConstructWidget<UCanvasPanel>(UCanvasPanel::StaticClass());
 		WidgetTree->RootWidget = Canvas;
-
-		// Full-screen black border — alpha drives the fade-in.
-		FadeBorder = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass());
-		FadeBorder->SetBrushColor(FLinearColor(0.0f, 0.0f, 0.0f, 0.0f));
-		UCanvasPanelSlot* BorderSlot = Canvas->AddChildToCanvas(FadeBorder);
-		if (BorderSlot)
-		{
-			BorderSlot->SetAnchors(FAnchors(0.0f, 0.0f, 1.0f, 1.0f));
-			BorderSlot->SetOffsets(FMargin(0.0f));
-		}
-
-		// Stacked text: "YOU DIED" + small countdown line below.
-		UVerticalBox* TextStack = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
-		FadeBorder->SetContent(TextStack);
-
-		MainText = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
-		MainText->SetText(FText::FromString(TEXT("YOU DIED")));
-		MainText->SetJustification(ETextJustify::Center);
-		MainText->SetColorAndOpacity(FSlateColor(FLinearColor(0.85f, 0.10f, 0.10f, 0.0f)));
-		{
-			FSlateFontInfo Font = MainText->GetFont();
-			Font.Size = 84;
-			MainText->SetFont(Font);
-		}
-		UVerticalBoxSlot* MainSlot = TextStack->AddChildToVerticalBox(MainText);
-		if (MainSlot)
-		{
-			MainSlot->SetHorizontalAlignment(HAlign_Center);
-			MainSlot->SetVerticalAlignment(VAlign_Center);
-		}
-
-		CountdownText = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
-		CountdownText->SetText(FText::FromString(TEXT("Respawning…")));
+		FadeBorder = QRFieldUI::Shade(WidgetTree,Canvas);
+		FadeBorder->SetBrushColor(QRFieldUI::Ink);
+		Canvas->SetRenderOpacity(0);
+		auto* Panel = QRFieldUI::Sheet(WidgetTree,Canvas,560,240,HAlign_Center,20,true);
+		Panel->SetVerticalAlignment(VAlign_Center);
+		auto* Body = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
+		Panel->SetContent(Body);
+		QRFieldUI::Line(WidgetTree,Body,TEXT("VITAL SIGNAL LOST"),13,QRFieldUI::Alert,250,10)
+			->SetJustification(ETextJustify::Center);
+		QRFieldUI::Line(WidgetTree,Body,TEXT("You died"),44,QRFieldUI::Paper,35,22)
+			->SetJustification(ETextJustify::Center);
+		auto* Strip = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass());
+		Strip->SetHeightOverride(5);
+		RecoveryBar = WidgetTree->ConstructWidget<UProgressBar>(UProgressBar::StaticClass());
+		RecoveryBar->SetFillColorAndOpacity(QRFieldUI::Dawn);
+		Strip->SetContent(RecoveryBar);
+		Body->AddChildToVerticalBox(Strip)->SetPadding(FMargin(78,0,78,17));
+		CountdownText = QRFieldUI::Line(WidgetTree,Body,TEXT("Respawning…"),16,QRFieldUI::Soft);
 		CountdownText->SetJustification(ETextJustify::Center);
-		CountdownText->SetColorAndOpacity(FSlateColor(FLinearColor(0.85f, 0.85f, 0.85f, 0.0f)));
-		{
-			FSlateFontInfo Font = CountdownText->GetFont();
-			Font.Size = 22;
-			CountdownText->SetFont(Font);
-		}
-		UVerticalBoxSlot* CountdownSlot = TextStack->AddChildToVerticalBox(CountdownText);
-		if (CountdownSlot)
-		{
-			CountdownSlot->SetHorizontalAlignment(HAlign_Center);
-			CountdownSlot->SetVerticalAlignment(VAlign_Center);
-			CountdownSlot->SetPadding(FMargin(0, 20, 0, 0));
-		}
 	}
 	return Super::RebuildWidget();
 }
 
 void UQRDeathScreenWidget::StartCountdown(float RespawnSeconds)
 {
-	Remaining = FMath::Max(0.0f, RespawnSeconds);
-	Elapsed   = 0.0f;
+	Duration = FMath::Max(0.f,RespawnSeconds);
+	StartTime = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.;
+	LastSeconds = -1;
 }
 
 void UQRDeathScreenWidget::NativeTick(const FGeometry& InGeometry, float DeltaTime)
 {
-	Super::NativeTick(InGeometry, DeltaTime);
-
-	Elapsed   += DeltaTime;
-	Remaining = FMath::Max(0.0f, Remaining - DeltaTime);
-
-	// Fade in over the first second.
-	const float FadeAlpha = FMath::Clamp(Elapsed / 1.0f, 0.0f, 1.0f);
-	if (FadeBorder)
+	Super::NativeTick(InGeometry,DeltaTime);
+	if (!FadeBorder || !GetWorld()) return;
+	// Pause and time dilation affect GameMode's respawn timer too.
+	const auto Step = QRFieldPanels::Countdown(Duration,GetWorld()->GetTimeSeconds()-StartTime);
+	WidgetTree->RootWidget->SetRenderOpacity(Step.Fade);
+	if (RecoveryBar) RecoveryBar->SetPercent(Step.Progress);
+	if (CountdownText && LastSeconds!=Step.Seconds)
 	{
-		FadeBorder->SetBrushColor(FLinearColor(0.0f, 0.0f, 0.0f, FadeAlpha * 0.85f));
-	}
-	if (MainText)
-	{
-		MainText->SetColorAndOpacity(FSlateColor(FLinearColor(0.85f, 0.10f, 0.10f, FadeAlpha)));
-	}
-	if (CountdownText)
-	{
-		const FString Body = FString::Printf(TEXT("Respawning in %d…"), FMath::CeilToInt(Remaining));
-		CountdownText->SetText(FText::FromString(Body));
-		CountdownText->SetColorAndOpacity(FSlateColor(FLinearColor(0.85f, 0.85f, 0.85f, FadeAlpha)));
+		LastSeconds = Step.Seconds;
+		CountdownText->SetText(FText::FromString(LastSeconds>0
+			? FString::Printf(TEXT("Respawning in %d s"),LastSeconds) : FString(TEXT("Respawning…"))));
 	}
 }

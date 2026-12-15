@@ -247,6 +247,7 @@ void UQRMainMenuWidget::HandleSettings()
 	UQRSettingsWidget* W = CreateWidget<UQRSettingsWidget>(PC, UQRSettingsWidget::StaticClass());
 	if (!W) return;
 	W->AddToViewport(/*ZOrder*/ 10);
+	W->SetUserFocus(PC);
 }
 
 void UQRMainMenuWidget::HandleQuit()

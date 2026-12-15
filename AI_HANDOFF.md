@@ -6,6 +6,16 @@ Use only `claude/unreal-cpp-blueprint-catchup-nGaRb`. Check the remote tip and l
 
 Brodey confirmed on 2026-12-14 that the final animals should look photorealistic and move like living creatures. Keep the alien anatomy and species cues in the Visual World Bible and PLANET_MATERIALS_SCIENCE.md. The simplified December rig reel demonstrates motion only. For final art, judge close-up surface detail, weight transfer, breathing, ground contact and reactions to the environment in Unreal under actual gameplay lighting. Check performance at herd scale too.
 
+## 2026-12-14 | Codex | UI Phase 6, journal, catalog, settings and recovery
+
+Started at 0f2b0941, the standalone repair for Brodey's Visual Studio report below. Both commits need a Windows UE 5.7 build. Keep the repair as a separate checkpoint. The changes here address cramped screens, unclear inventory actions and feedback during respawn. No new setup scripts, config files, assets, save fields or input bindings.
+
+- K opens the Codex on All entries. Filter by category, name or stage. Unidentified entries withhold names and item details. Sampled items show art and physical stats. Known and Mastered records count toward the filtered research total and show descriptions when available. The record count is the number of Record calls, not unique encounters. Stage changes refresh the journal. Repeat observations without a stage change show on reselect.
+- Creative Tab lists 18 results per page from the existing QRItem scan. Only the selected definition requests art. Search and page changes clear selection to prevent accidental assignment. The nine shortcuts show the current items. A replacement keeps the old item in inventory. The existing assignment path is authority-only and has no server RPC. Remote clients can browse but cannot create local-only items through this menu. A future co-op change needs server validation. The initial scan still loads the definition list synchronously.
+- Settings shows units, Defaults and Undo changes for all five options. Live changes still reach the pawn, view, interface and audio. Flush on widget teardown to avoid disk writes throughout slider drags. The title menu explicitly focuses Settings. Esc keeps current values like Done.
+- Death uses a fitted, non-interactive card with a progress line and the world clock so pause also pauses the countdown. GameMode still owns the timer, removal and revival. Remote death overlay delivery has not been verified.
+- Ran 18 standalone C++ executables under UBSan and 32 Python tests. New field_panels.cpp covers page bounds including 0 and INT_MAX, invalid settings and countdown edges. Checked widget declarations, callback bindings and the earlier diagnostic sites. No Unreal Editor, UHT or UMG rendering here.
+
 ## 2026-12-14 | Codex | UE 5.7 Windows compile repairs
 
 Brodey's Visual Studio report matches 44ad0689. Keep this repair separate so it can be built on its own. Four sites account for all nine C++ error lines. MSB3073 is the failed build command. The 18 CS8981 entries point into engine third-party Build.cs files. Leave engine names and warning policy alone.
@@ -31,6 +41,8 @@ Started at 297c698 on the shared branch. Brodey is away from the desktop. The ne
 2. Start at Main Menu, check the orbital image through Continue or New Game and verify controls after reveal. Try a small docked viewport and fullscreen, at 80% and 135% UI scale. Check the active canteen, mission distances, low vitals, I → List view, dragging to a gear slot, B search and Escape, pause → Settings → Resume. Verify map travel in a packaged development build too.
 3. At a research bench, use All → Hafting → Knapping and inspect the missing discovery. Test a paid project, Stop and Resume without charging twice. Check that Study parts keeps items. Check a station against Construction, especially Cookfire. Search for a material, inspect a locked piece, preview one that is short, rotate with R and leave with G. Check typing G in search and clicking empty panel space.
 4. F on a survivor. Check a long need, trust before and after chat or a gift, joining, Follow, Wait, Back to routine, Change job and Goodbye. Verify movement after Esc, a conversation ending naturally and walking away. Host/client status still depends on existing replication.
+5. K → All entries. Check search, unknown names, a sampled item, research totals and a long entry. Esc clears search before closing. In Creative, Tab → search → page → select → replace an occupied slot. Verify inventory, rejected actions and Tab to close. Verify Survival still blocks the browser.
+6. Test Settings from the title and pause menus. Change all five options, try Defaults → Undo changes, then change one and reopen after Done. Verify keyboard focus, cursor, 80% and 135% layout. Test death and revival, including pausing mid-countdown, then confirm one pawn and working hotbar.
 
 ## 2026-12-14 | Codex | UI Phase 4, HUD, equipment and pause
 

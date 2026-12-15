@@ -10,18 +10,7 @@ class UButton;
 class UVerticalBox;
 class UCheckBox;
 
-/**
- * Minimal settings panel — three sliders (Mouse Sensitivity / FOV /
- * Master Volume) and a Close button. Pure C++ UMG, no asset required.
- *
- * Values are written to /Script/Engine.GameUserSettings via GConfig so
- * they survive across sessions without us shipping our own config
- * subsystem. The character's FP view component reads FOV on tick and
- * the look input multiplies sensitivity locally.
- *
- * Opened by ConsoleCommand("QR_OpenSettings") from the pause / main
- * menus. AQRCharacter exposes that exec for in-game opening.
- */
+/** Live settings shared by the main and pause menus. Undo restores the opening values. */
 UCLASS()
 class QUIETRIFTENIGMA_API UQRSettingsWidget : public UUserWidget
 {
@@ -33,7 +22,16 @@ public:
 protected:
 	virtual TSharedRef<SWidget> RebuildWidget() override;
 
+	virtual void NativeDestruct() override;
+	virtual FReply NativeOnMouseButtonDown(const FGeometry& Geometry, const FPointerEvent& Event) override;
+	virtual FReply NativeOnPreviewKeyDown(const FGeometry& Geometry, const FKeyEvent& Key) override;
 private:
+	float OpeningSensitivity = 1.f, OpeningFOV = 90.f, OpeningVolume = 1.f, OpeningScale = 100.f;
+	bool bOpeningLeft = false;
+	void ApplyValues(float Sens, float Angle, float Volume, float Percent, bool bLeft);
+	UFUNCTION() void HandleDefaults();
+	UFUNCTION() void HandleUndo();
+
 	UPROPERTY()
 	TObjectPtr<USlider> SensitivitySlider = nullptr;
 

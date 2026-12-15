@@ -1,5 +1,5 @@
 #include "QRCodexWidget.h"
-#include "QRFieldUI.h"
+#include "QRFieldBrowser.h"
 #include "QRCodexSubsystem.h"
 #include "QRUISound.h"
 #include "QRUIInput.h"
@@ -29,7 +29,9 @@ UQRCodexCategoryButton::UQRCodexCategoryButton()
 void UQRCodexCategoryButton::HandleClicked()
 {
 	QRUISound::PlayClick(this);
-	if (Owner.IsValid()) Owner->SetCategory(Category);
+	if (!Owner.IsValid()) return;
+	if (EntryId.IsNone()) Owner->SetCategory(Category);
+	else Owner->SelectEntry(EntryId);
 }
 
 
@@ -41,188 +43,190 @@ UQRCodexWidget::UQRCodexWidget(const FObjectInitializer& OI) : Super(OI)
 }
 
 
+namespace QRJournal
+{
+	using State = EQRCodexDiscoveryState;
+	const TCHAR* Stage(State Value)
+	{
+		switch (Value)
+		{
+		case State::Observed: return TEXT("Observed");
+		case State::Sampled: return TEXT("Sampled");
+		case State::Pending: return TEXT("Pending research");
+		case State::Known: return TEXT("Researched");
+		case State::Mastered: return TEXT("Mastered");
+		default: return TEXT("Unknown");
+		}
+	}
+
+	FString Title(const FQRCodexEntry& E)
+	{
+		if (E.State==State::Undiscovered) return TEXT("Unidentified");
+		return E.DisplayName.IsEmpty() ? E.Id.ToString() : E.DisplayName.ToString();
+	}
+}
+
 TSharedRef<SWidget> UQRCodexWidget::RebuildWidget()
 {
 	if (!WidgetTree->RootWidget)
 	{
-		UCanvasPanel* Canvas = WidgetTree->ConstructWidget<UCanvasPanel>(UCanvasPanel::StaticClass());
+		auto* Canvas = WidgetTree->ConstructWidget<UCanvasPanel>(UCanvasPanel::StaticClass());
 		WidgetTree->RootWidget = Canvas;
-
-		// Full-screen dim background.
-		UBorder* Dim = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass());
-		Dim->SetBrushColor(FLinearColor(0, 0, 0, 0.85f));
-		UCanvasPanelSlot* DimSlot = Canvas->AddChildToCanvas(Dim);
-		if (DimSlot)
-		{
-			DimSlot->SetAnchors(FAnchors(0, 0, 1, 1));
-			DimSlot->SetOffsets(FMargin(0));
-		}
-
-		// Inner panel.
-		UHorizontalBox* Panel = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass());
-		QRFieldUI::Sheet(WidgetTree,Canvas,960,640,HAlign_Center,4)->SetContent(Panel);
-
-		// Left — category column.
-		CategoryColumn = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
-		UHorizontalBoxSlot* LeftSlot = Panel->AddChildToHorizontalBox(CategoryColumn);
-		if (LeftSlot) LeftSlot->SetPadding(FMargin(24));
-
-		// Right — entry list + header.
-		UVerticalBox* Right = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
-		UHorizontalBoxSlot* RightSlot = Panel->AddChildToHorizontalBox(Right);
-		if (RightSlot)
-		{
-			RightSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
-			RightSlot->SetPadding(FMargin(24));
-		}
-
-		HeaderText = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
-		HeaderText->SetText(FText::FromString(TEXT("Codex")));
-		HeaderText->SetColorAndOpacity(FSlateColor(FLinearColor::White));
-		{
-			FSlateFontInfo F = HeaderText->GetFont(); F.Size = 28; HeaderText->SetFont(F);
-		}
-		Right->AddChildToVerticalBox(HeaderText);
-
-		ProgressText = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
-		ProgressText->SetText(FText::FromString(TEXT("0 / 0 entries")));
-		ProgressText->SetColorAndOpacity(FSlateColor(FLinearColor(0.7f, 0.7f, 0.7f, 1.0f)));
-		{
-			FSlateFontInfo F = ProgressText->GetFont(); F.Size = 14; ProgressText->SetFont(F);
-		}
-		UVerticalBoxSlot* ProgSlot = Right->AddChildToVerticalBox(ProgressText);
-		if (ProgSlot) ProgSlot->SetPadding(FMargin(0, 6, 0, 16));
-
-		EntryList = WidgetTree->ConstructWidget<UScrollBox>(UScrollBox::StaticClass());
-		UVerticalBoxSlot* ListSlot = Right->AddChildToVerticalBox(EntryList);
-		if (ListSlot) ListSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
-
-		// Close button at the bottom of the right column.
-		UButton* CloseBtn = WidgetTree->ConstructWidget<UButton>(UButton::StaticClass());
-		QRFieldUI::Style(CloseBtn);
-		UTextBlock* CT = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
-		CT->SetText(FText::FromString(TEXT("Close")));
-		CT->SetJustification(ETextJustify::Center);
-		CT->SetColorAndOpacity(FSlateColor(FLinearColor::White));
-		CloseBtn->AddChild(CT);
-		UVerticalBoxSlot* CloseSlot = Right->AddChildToVerticalBox(CloseBtn);
-		if (CloseSlot) CloseSlot->SetPadding(FMargin(0, 16, 0, 0));
-		CloseBtn->OnClicked.AddDynamic(this, &UQRCodexWidget::HandleClose);
+		auto* Body = QRFieldBrowser::Panel(WidgetTree,Canvas,TEXT("CODEX    /    FIELD JOURNAL"));
+		Search = QRFieldMenu::SearchBox(WidgetTree,Body,TEXT("Search by name, category or discovery stage"));
+		Search->OnTextChanged.AddDynamic(this,&UQRCodexWidget::HandleSearch);
+		ProgressText = QRFieldUI::Line(WidgetTree,Body,TEXT(""),12,QRFieldUI::Dawn);
+		auto* Row = QRFieldBrowser::Split(WidgetTree,Body);
+		CategoryColumn = QRFieldBrowser::Page(WidgetTree,QRFieldBrowser::Scroll(WidgetTree,QRFieldBrowser::Pane(WidgetTree,Row,2)));
+		EntryList = QRFieldBrowser::Scroll(WidgetTree,QRFieldBrowser::Pane(WidgetTree,Row,4));
+		Detail = QRFieldBrowser::Scroll(WidgetTree,QRFieldBrowser::Pane(WidgetTree,Row,4));
+		QRFieldUI::MenuAction(WidgetTree,Body,TEXT("Close journal    /    Esc"))->OnClicked.AddDynamic(this,&UQRCodexWidget::HandleClose);
 	}
 	return Super::RebuildWidget();
 }
 
-
 void UQRCodexWidget::NativeConstruct()
 {
 	Super::NativeConstruct();
-	if (UWorld* W = GetWorld())
-	{
-		Codex = W->GetSubsystem<UQRCodexSubsystem>();
-	}
-	RefreshCategories();
-	RefreshEntryList();
+	if (GetWorld()) Codex = GetWorld()->GetSubsystem<UQRCodexSubsystem>();
+	if (Codex) Codex->OnEntryUpdated.AddUniqueDynamic(this,&UQRCodexWidget::HandleDiscovery);
+	RefreshJournal();
 }
-
 
 void UQRCodexWidget::NativeDestruct()
 {
+	if (Codex) Codex->OnEntryUpdated.RemoveDynamic(this,&UQRCodexWidget::HandleDiscovery);
 	Codex = nullptr;
 	Super::NativeDestruct();
 }
 
+void UQRCodexWidget::HandleDiscovery(FName, EQRCodexDiscoveryState)
+{
+	RefreshJournal();
+}
+
+void UQRCodexWidget::HandleSearch(const FText& Text)
+{
+	Query = Text.ToString().TrimStartAndEnd();
+	RefreshEntryList();
+}
 
 void UQRCodexWidget::SetCategory(FName Category)
 {
 	CurrentCategory = Category;
+	RefreshJournal();
+}
+
+void UQRCodexWidget::RefreshJournal()
+{
+	RefreshCategories();
 	RefreshEntryList();
 }
 
-
 void UQRCodexWidget::RefreshCategories()
 {
-	if (!CategoryColumn || !Codex || !WidgetTree) return;
+	if (!CategoryColumn || !Codex) return;
 	CategoryColumn->ClearChildren();
-
-	static const TArray<FName> CanonicalOrder = {
-		TEXT("Fauna"), TEXT("Flora"), TEXT("Item"),
-		TEXT("POI"),   TEXT("Biome"), TEXT("Remnant"),
-	};
-
-	TArray<FName> Known = Codex->GetKnownCategories();
-	// Merge — show canonical order first, append unknown extras.
-	TArray<FName> All;
-	for (const FName& C : CanonicalOrder) All.Add(C);
-	for (const FName& C : Known) if (!All.Contains(C)) All.Add(C);
-
-	for (const FName& Cat : All)
+	TArray<FName> Categories = {NAME_None,TEXT("Fauna"),TEXT("Flora"),TEXT("Item"),
+		TEXT("POI"),TEXT("Biome"),TEXT("Remnant")};
+	for (FName Cat : Codex->GetKnownCategories()) Categories.AddUnique(Cat);
+	for (FName Cat : Categories)
 	{
-		UQRCodexCategoryButton* Btn = WidgetTree->ConstructWidget<UQRCodexCategoryButton>(UQRCodexCategoryButton::StaticClass());
-		QRFieldUI::Style(Btn);
-		Btn->Category = Cat;
-		Btn->Owner    = this;
-
-		UTextBlock* Label = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
-		const int32 KnownCount = Codex->GetEntriesByCategory(Cat).Num();
-		const FString Body = FString::Printf(TEXT("%s  (%d)"), *Cat.ToString(), KnownCount);
-		Label->SetText(FText::FromString(Body));
-		Label->SetJustification(ETextJustify::Left);
-		Label->SetColorAndOpacity(FSlateColor(FLinearColor::White));
-		Btn->AddChild(Label);
-
-		UVerticalBoxSlot* CatSlot = CategoryColumn->AddChildToVerticalBox(Btn);
-		if (CatSlot) CatSlot->SetPadding(FMargin(0, 4));
+		auto* B = WidgetTree->ConstructWidget<UQRCodexCategoryButton>(UQRCodexCategoryButton::StaticClass());
+		B->Category = Cat;
+		B->Owner = this;
+		QRFieldUI::Style(B,Cat==CurrentCategory ? QRFieldUI::Action : QRFieldUI::Well,10,10);
+		const FString Label = Cat.IsNone() ? FString(TEXT("All entries")) : Cat.ToString();
+		QRFieldMenu::Wrap(WidgetTree,QRFieldMenu::Card(WidgetTree,B),Label,14,QRFieldUI::Paper);
+		CategoryColumn->AddChildToVerticalBox(B)->SetPadding(FMargin(0,0,0,5));
 	}
 }
-
 
 void UQRCodexWidget::RefreshEntryList()
 {
-	if (!EntryList || !Codex || !WidgetTree) return;
+	if (!EntryList || !Codex || !ProgressText) return;
+	TArray<FQRCodexEntry> Entries;
+	if (CurrentCategory.IsNone())
+	{
+		for (FName Cat : Codex->GetKnownCategories()) Entries.Append(Codex->GetEntriesByCategory(Cat));
+	}
+	else Entries = Codex->GetEntriesByCategory(CurrentCategory);
+
+	using QRJournal::Title;
+	using QRJournal::Stage;
+	Entries.RemoveAll([this](const FQRCodexEntry& E)
+	{
+		return E.Id.IsNone() || (!Query.IsEmpty() && !Title(E).Contains(Query) &&
+			!E.Category.ToString().Contains(Query) && !FString(Stage(E.State)).Contains(Query));
+	});
+	Entries.Sort([](const FQRCodexEntry& A,const FQRCodexEntry& B)
+	{
+		return QRJournal::Title(A)<QRJournal::Title(B);
+	});
+	if (!Entries.ContainsByPredicate([this](const FQRCodexEntry& E){return E.Id==SelectedId;}))
+		SelectedId = Entries.IsEmpty() ? NAME_None : Entries[0].Id;
+
 	EntryList->ClearChildren();
-
-	if (HeaderText) HeaderText->SetText(FText::FromString(
-		FString::Printf(TEXT("Codex — %s"), *CurrentCategory.ToString())));
-
-	const TArray<FQRCodexEntry> Entries = Codex->GetEntriesByCategory(CurrentCategory);
-	if (ProgressText)
+	EntryList->ScrollToStart();
+	int32 Complete = 0;
+	for (const auto& E : Entries)
 	{
-		const int32 Researched = Codex->CountByCategoryAndState(CurrentCategory, EQRCodexDiscoveryState::Known);
-		ProgressText->SetText(FText::FromString(FString::Printf(
-			TEXT("%d entries · %d fully researched"), Entries.Num(), Researched)));
+		if (E.State>=EQRCodexDiscoveryState::Known) ++Complete;
+		auto* B = WidgetTree->ConstructWidget<UQRCodexCategoryButton>(UQRCodexCategoryButton::StaticClass());
+		B->EntryId = E.Id;
+		B->Owner = this;
+		QRFieldUI::Style(B,E.Id==SelectedId ? QRFieldUI::Action : QRFieldUI::Well);
+		auto* Card = QRFieldMenu::Card(WidgetTree,B);
+		QRFieldMenu::Wrap(WidgetTree,Card,Title(E),15,QRFieldUI::Paper,3);
+		QRFieldMenu::Wrap(WidgetTree,Card,E.Category.ToString()+TEXT("    /    ")+Stage(E.State),
+			11,E.State>=EQRCodexDiscoveryState::Known ? QRFieldUI::Dawn : QRFieldUI::Ice);
+		EntryList->AddChild(B);
 	}
-
-	for (const FQRCodexEntry& E : Entries)
-	{
-		UHorizontalBox* Row = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass());
-
-		UTextBlock* Name = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
-		Name->SetText(E.DisplayName.IsEmpty() ? FText::FromName(E.Id) : E.DisplayName);
-		Name->SetColorAndOpacity(FSlateColor(FLinearColor::White));
-		UHorizontalBoxSlot* NameSlot = Row->AddChildToHorizontalBox(Name);
-		if (NameSlot) NameSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
-
-		// State badge.
-		FString StateStr;
-		FLinearColor StateColor = FLinearColor::Gray;
-		switch (E.State)
-		{
-		case EQRCodexDiscoveryState::Undiscovered: StateStr = TEXT("UNKNOWN");    StateColor = FLinearColor(0.5f, 0.5f, 0.5f); break;
-		case EQRCodexDiscoveryState::Observed:     StateStr = TEXT("OBSERVED");   StateColor = FLinearColor(0.85f, 0.85f, 0.30f); break;
-		case EQRCodexDiscoveryState::Sampled:      StateStr = TEXT("SAMPLED");    StateColor = FLinearColor(0.30f, 0.75f, 0.85f); break;
-		case EQRCodexDiscoveryState::Pending:      StateStr = TEXT("PENDING");    StateColor = FLinearColor(0.30f, 0.60f, 0.85f); break;
-		case EQRCodexDiscoveryState::Known:        StateStr = TEXT("RESEARCHED"); StateColor = FLinearColor(0.30f, 0.85f, 0.40f); break;
-		case EQRCodexDiscoveryState::Mastered:     StateStr = TEXT("MASTERED");   StateColor = FLinearColor(0.60f, 0.95f, 0.50f); break;
-		}
-		UTextBlock* Badge = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
-		Badge->SetText(FText::FromString(StateStr));
-		Badge->SetColorAndOpacity(FSlateColor(StateColor));
-		Row->AddChildToHorizontalBox(Badge);
-
-		EntryList->AddChild(Row);
-	}
+	ProgressText->SetText(FText::FromString(FString::Printf(TEXT("%d shown    /    %d researched or mastered"),Entries.Num(),Complete)));
+	ShowDetail();
 }
 
+void UQRCodexWidget::SelectEntry(FName Id)
+{
+	SelectedId = Id;
+	if (!EntryList) return;
+	for (int32 I=0; I<EntryList->GetChildrenCount(); ++I)
+		if (auto* B = Cast<UQRCodexCategoryButton>(EntryList->GetChildAt(I)))
+			QRFieldUI::Style(B,B->EntryId==Id ? QRFieldUI::Action : QRFieldUI::Well);
+	ShowDetail();
+}
+
+void UQRCodexWidget::ShowDetail()
+{
+	if (!Detail || !Codex) return;
+	auto* Body = QRFieldBrowser::Page(WidgetTree,Detail);
+	if (SelectedId.IsNone())
+	{
+		QRFieldMenu::Wrap(WidgetTree,Body,Query.IsEmpty()
+			? TEXT("No records here yet. Explore new areas and collect materials to fill your journal.")
+			: TEXT("No matching records. Try All entries or press Esc to clear the search."),14,QRFieldUI::Soft);
+		return;
+	}
+	const auto E = Codex->GetEntry(SelectedId);
+	QRFieldMenu::Wrap(WidgetTree,Body,QRJournal::Stage(E.State),12,QRFieldUI::Dawn,6,90);
+	QRFieldMenu::Wrap(WidgetTree,Body,QRJournal::Title(E),21,QRFieldUI::Paper,12);
+	if (E.State==EQRCodexDiscoveryState::Undiscovered) return;
+	Body->AddChildToVerticalBox(QRFieldUI::Rule(WidgetTree,QRFieldUI::Action,2));
+	QRFieldMenu::Wrap(WidgetTree,Body,FString::Printf(TEXT("Records    /    %d"),E.SeenCount),13,QRFieldUI::Soft,6);
+	if (E.FirstSeen.GetTicks()>0)
+		QRFieldMenu::Wrap(WidgetTree,Body,FString(TEXT("First logged    /    "))+E.FirstSeen.ToString(TEXT("%Y-%m-%d %H:%M UTC")),12,QRFieldUI::Soft,12);
+	FText Copy = E.Description;
+	if (E.Category==TEXT("Item") && E.State>=EQRCodexDiscoveryState::Sampled)
+	{
+		if (auto* Def = UQRItemDefinition::FindById(E.Id))
+		{
+			QRFieldBrowser::Item(WidgetTree,Body,Def);
+			if (Copy.IsEmpty()) Copy = Def->Description;
+		}
+	}
+	if (E.State>=EQRCodexDiscoveryState::Known && !Copy.IsEmpty())
+		QRFieldMenu::Wrap(WidgetTree,Body,Copy.ToString(),14,QRFieldUI::Paper);
+}
 
 void UQRCodexWidget::HandleClose()
 {
@@ -232,17 +236,25 @@ void UQRCodexWidget::HandleClose()
 	QRUIInput::ReturnToGame(PC);
 }
 
-FReply UQRCodexWidget::NativeOnKeyDown(const FGeometry& InGeometry, const FKeyEvent& InKeyEvent)
+FReply UQRCodexWidget::NativeOnPreviewKeyDown(const FGeometry& Geometry, const FKeyEvent& Key)
 {
-	// UI-13: Esc closes the codex. Held-key repeats are swallowed so one
-	// long press can't close the codex and then open the pause menu.
-	if (InKeyEvent.GetKey() == EKeys::Escape)
+	if (Key.GetKey()!=EKeys::Escape) return Super::NativeOnPreviewKeyDown(Geometry,Key);
+	if (!Key.IsRepeat())
 	{
-		if (!InKeyEvent.IsRepeat())
+		if (Search && !Search->GetText().IsEmpty())
 		{
-			HandleClose();
+			Search->SetText(FText::GetEmpty());
+			if (!Query.IsEmpty()) HandleSearch(FText::GetEmpty());
+			SetKeyboardFocus();
 		}
-		return FReply::Handled();
+		else HandleClose();
 	}
-	return Super::NativeOnKeyDown(InGeometry, InKeyEvent);
+	return FReply::Handled();
+}
+
+FReply UQRCodexWidget::NativeOnMouseButtonDown(const FGeometry& Geometry, const FPointerEvent& Event)
+{
+	// Do not forward clicks on empty panel space to gameplay.
+	if (Event.GetEffectingButton()==EKeys::LeftMouseButton) return FReply::Handled();
+	return Super::NativeOnMouseButtonDown(Geometry,Event);
 }

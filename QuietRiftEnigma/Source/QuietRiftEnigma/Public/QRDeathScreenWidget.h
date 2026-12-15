@@ -4,12 +4,12 @@
 #include "Blueprint/UserWidget.h"
 #include "QRDeathScreenWidget.generated.h"
 
-class UCanvasPanel;
+class UProgressBar;
 class UBorder;
 class UTextBlock;
 
 /**
- * Full-screen death overlay: black fade-in + "YOU DIED" text + a
+ * Full-screen death overlay: fading status, progress and a
  * countdown to respawn. Constructed programmatically so no UMG asset
  * is required.
  *
@@ -42,11 +42,12 @@ private:
 	TObjectPtr<UBorder> FadeBorder = nullptr;
 
 	UPROPERTY()
-	TObjectPtr<UTextBlock> MainText = nullptr;
+	TObjectPtr<UProgressBar> RecoveryBar = nullptr;
 
 	UPROPERTY()
 	TObjectPtr<UTextBlock> CountdownText = nullptr;
 
-	float Remaining = 0.0f;
-	float Elapsed   = 0.0f;
+	double StartTime = 0.;
+	float Duration = 0.f;
+	int32 LastSeconds = -1;
 };

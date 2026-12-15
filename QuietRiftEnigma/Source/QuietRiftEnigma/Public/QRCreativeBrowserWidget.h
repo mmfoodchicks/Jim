@@ -11,6 +11,7 @@ class UVerticalBox;
 class UHorizontalBox;
 class UTextBlock;
 class UQRItemDefinition;
+class UQRItemInstance;
 class UQRHotbarComponent;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnResultRowClicked, UQRItemDefinition*, Definition);
@@ -60,19 +61,7 @@ private:
 	void HandleClicked();
 };
 
-/**
- * Programmatic creative-mode browser.
- *
- * Layout (top to bottom, all built in C++):
- *   Search box      — filters the result list as the user types
- *   Result scroll   — every UQRItemDefinition; click selects
- *   Status line     — "Selected: <name> — click a slot below to assign"
- *   Slot row 1..9   — click to assign selected def into that hotbar slot
- *
- * Toggled by the character's OnCreativeBrowserToggled event. When open,
- * sets input mode to GameAndUI and shows the mouse cursor; when closed,
- * back to Game-only.
- */
+/** Tab opens a paged catalog. Select a definition, then a hotbar shortcut. */
 UCLASS()
 class QUIETRIFTENIGMA_API UQRCreativeBrowserWidget : public UUserWidget
 {
@@ -92,6 +81,9 @@ public:
 
 protected:
 	virtual TSharedRef<SWidget> RebuildWidget() override;
+	virtual FReply NativeOnMouseButtonDown(const FGeometry& Geometry, const FPointerEvent& Event) override;
+	virtual FReply NativeOnPreviewKeyDown(const FGeometry& Geometry, const FKeyEvent& Key) override;
+	virtual void NativeDestruct() override;
 
 private:
 	UPROPERTY()
@@ -115,7 +107,20 @@ private:
 	bool bOpen = false;
 
 	void Open();
-	void Close();
+	UFUNCTION() void Close();
+	UFUNCTION() void Earlier();
+	UFUNCTION() void Later();
+	UFUNCTION() void HandleSlotUpdate(int32 Index, UQRItemInstance* Item);
+	bool CanAssignShortcut() const;
+	void RefreshSlots();
+	UPROPERTY() TObjectPtr<UScrollBox> Detail;
+	UPROPERTY() TObjectPtr<UTextBlock> PageLabel;
+	UPROPERTY() TObjectPtr<UButton> PrevButton;
+	UPROPERTY() TObjectPtr<UButton> NextButton;
+	UPROPERTY() TArray<TObjectPtr<UQRSlotAssignButton>> Shortcuts;
+	UPROPERTY() TArray<TObjectPtr<UTextBlock>> ShortcutNames;
+	int32 PageIndex = 0;
+	FString Query;
 	void ApplyInputMode();
 	void RebuildResultList();
 	void RefreshStatus();
