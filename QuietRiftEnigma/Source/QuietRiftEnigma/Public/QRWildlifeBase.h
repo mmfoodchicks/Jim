@@ -201,6 +201,8 @@ public:
 	UPROPERTY(BlueprintReadOnly, Replicated, Category = "AI")
 	bool bIsDead = false;
 
+	bool bDeathLootRolled = false;
+
 	// ── Drops ────────────────────────────────
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Drops")
 	TArray<FQRWildlifeDrop> DeathDrops;

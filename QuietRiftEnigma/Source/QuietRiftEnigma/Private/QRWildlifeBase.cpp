@@ -1,4 +1,5 @@
 #include "QRWildlifeBase.h"
+#include "QRCarcassSite.h"
 #include "QRWildlifeMotionSet.h"
 #include "Wildlife/QRWildlife_TrenchDiggers.h"
 #include "Misc/PackageName.h"
@@ -8,7 +9,6 @@
 #include "QRItemDefinition.h"
 #include "QRMissionDirector.h"
 #include "NavigationInvokerComponent.h"
-#include "Engine/AssetManager.h"
 #include "UObject/ObjectKey.h"
 #include "UObject/SoftObjectPath.h"
 #include "EngineUtils.h"
@@ -827,7 +827,10 @@ void AQRWildlifeBase::AlertHerd(AActor* Threat)
 TArray<FQRWildlifeDrop> AQRWildlifeBase::Harvest()
 {
 	TArray<FQRWildlifeDrop> Result;
-	TArray<FQRWildlifeDrop>& Source = bIsDead ? DeathDrops : HarvestDrops;
+	// Death is a single roll. Further interactions use the diminishing pickups.
+	if (bIsDead && bDeathLootRolled) return Result;
+	if (bIsDead) bDeathLootRolled=true;
+	const auto& Source = bIsDead ? DeathDrops : HarvestDrops;
 
 	for (const FQRWildlifeDrop& Drop : Source)
 	{
@@ -862,7 +865,9 @@ void AQRWildlifeBase::OnDied_Implementation(AActor* Killer)
 		bDormant = false;
 		if (USkeletalMeshComponent* SMC = GetMesh()) SMC->SetComponentTickEnabled(true);
 	}
+	if (bIsDead) return;
 	bIsDead = true;
+	SetNavInvokerActive(false);
 	SetAIState(EQRWildlifeAIState::Dead);
 
 	UE_LOG(LogTemp, Log, TEXT("[Wildlife] %s died (killer=%s)"),
@@ -896,16 +901,18 @@ void AQRWildlifeBase::OnDied_Implementation(AActor* Killer)
 	// skeletal mesh is assigned -- the v15 species don't ship one, so
 	// the body is on FallbackMesh. Flip it onto its side so death reads
 	// clearly even without an animated death.
+	if (FallbackMesh) FallbackMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	if (FallbackMesh && FallbackMesh->IsVisible())
 	{
-		FallbackMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-		// Rotate the corpse 80° around X (rolled onto its side) and drop
-		// half a body-height so it lies on the ground.
-		const float DropCm = FMath::Max(BodyHeightMeters, 0.5f) * 40.0f;
+		// Local Z points sideways after the roll. Match the new bounds
+		// to the previous foot plane in world space, including offset pivots.
+		const double GroundZ=FallbackMesh->Bounds.GetBox().Min.Z;
 		FRotator R = FallbackMesh->GetRelativeRotation();
 		R.Roll = 80.0f;
 		FallbackMesh->SetRelativeRotation(R);
-		FallbackMesh->AddLocalOffset(FVector(0.0f, 0.0f, -DropCm));
+		const FVector Correction=GetActorLocation()-FallbackMesh->Bounds.Origin;
+		FallbackMesh->AddWorldOffset(FVector(Correction.X,Correction.Y,
+			GroundZ-FallbackMesh->Bounds.GetBox().Min.Z));
 	}
 	// Real skeletal mesh path -- ragdoll, but only when no DeathAnim is
 	// holding the pose: SetSimulatePhysics takes the mesh out of
@@ -938,6 +945,7 @@ void AQRWildlifeBase::OnDied_Implementation(AActor* Killer)
 	// any animal yielded literally nothing before the corpse despawned.
 	if (HasAuthority() && GetWorld())
 	{
+		auto* Site=AQRCarcassSite::Start(this,SpeciesId,Killer);
 		int32 SpawnedStacks = 0;
 		for (const FQRWildlifeDrop& Drop : Harvest())
 		{
@@ -969,18 +977,11 @@ void AQRWildlifeBase::OnDied_Implementation(AActor* Killer)
 			Item->ItemId   = Drop.ItemId;
 			Item->Quantity = Drop.MinQuantity;
 
-			// Resolve the definition for the visual mesh. Pickup re-resolves
-			// through the asset manager, so a missing def still leaves a
-			// functional (meshless) pickup instead of vanishing loot.
-			if (UAssetManager* AM = UAssetManager::GetIfInitialized())
-			{
-				const FPrimaryAssetId AssetId(TEXT("QRItem"), Drop.ItemId);
-				if (const UQRItemDefinition* Def =
-					Cast<UQRItemDefinition>(AM->GetPrimaryAssetPath(AssetId).TryLoad()))
-				{
-					Item->InitializeFrom(Def, Item->Quantity);
-				}
-			}
+			// Use the same seeded or synthesized definition as pickup. Several
+			// species cuts only have runtime catalog entries on a fresh install.
+			if (const auto* Def=UQRItemDefinition::FindById(Drop.ItemId))
+				Item->InitializeFrom(Def,Item->Quantity);
+			if (Site) Site->Track(Item);
 			++SpawnedStacks;
 		}
 		UE_LOG(LogTemp, Log, TEXT("[Wildlife] %s death drops: %d stacks"),
@@ -991,16 +992,5 @@ void AQRWildlifeBase::OnDied_Implementation(AActor* Killer)
 		// (SpeciesId is stamped by every species subclass ctor; a None id
 		// simply matches no mission.)
 		UQRMissionDirector::ReportSpeciesKilled(GetWorld(), SpeciesId, 1);
-	}
-
-	// Despawn the corpse after a delay so the world stays tidy.
-	if (GetWorld())
-	{
-		FTimerHandle DespawnHandle;
-		GetWorld()->GetTimerManager().SetTimer(DespawnHandle,
-			FTimerDelegate::CreateWeakLambda(this, [this]()
-			{
-				if (IsValid(this)) Destroy();
-			}), 90.0f, false);  // allow time to approach for field notes
 	}
 }

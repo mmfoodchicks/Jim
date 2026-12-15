@@ -25,7 +25,7 @@ class AQRWaterSource;
  * State machine (per pawn->BehaviorRole):
  *   Prey:      Idle -> Wandering <-> Grazing; Alert/Flee on threat.
  *   Predator:  Idle -> Wandering; Stalking/Charging/Attacking on prey.
- *   Scavenger: Idle -> Wandering; Scavenging on nearby corpse (TBD).
+ *   Scavenger: Idle -> Wandering; visits nearby carrion while safe.
  *   Ambient:   Idle -> Wandering forever, no perception reaction.
  *   Hazard:    Static, no movement.
  */
@@ -188,6 +188,11 @@ private:
 	float HuntStart = 0;
 	float LastSeen = 0;
 	float RestUntil = 0;
+	TWeakObjectPtr<class AQRCarcassSite> FoodSite;
+	float NextScentCheck = 0;
+	float FoodDeadline = 0;
+	float EatAt = 0;
+	bool FollowScent(float Now);
 	TWeakObjectPtr<AActor> Pursued;
 
 	/** Vector-away-from-threat destination, projected to navmesh. */

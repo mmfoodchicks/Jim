@@ -1,4 +1,5 @@
 #include "QRWildlifeActor.h"
+#include "QRCarcassSite.h"
 #include "QRCharacter.h"
 #include "QRSurvivalComponent.h"
 #include "QRCodexSubsystem.h"
@@ -40,7 +41,7 @@ void AQRWildlifeActor::BeginPlay()
 	DwellRemaining = 0.5f;
 }
 
-void AQRWildlifeActor::SetState(EQRWildlifeState NewState)
+void AQRWildlifeActor::SetState(EQRWildlifeState NewState,AActor* Killer)
 {
 	if (State == NewState) return;
 	State = NewState;
@@ -55,13 +56,11 @@ void AQRWildlifeActor::SetState(EQRWildlifeState NewState)
 		break;
 	case EQRWildlifeState::Dead:
 		SetActorTickEnabled(false);
-		// Collapse the AQRWorldItem sphere collision so the carcass
-		// only responds to F-interact, no longer blocks the player.
-		// Spawn a couple of generic meat / hide drops around the
-		// carcass so the player gets paid for the kill. Bigger
-		// wildlife (Dray, Hauler) should subclass + override.
+		// The body should neither block movement nor turn back into a live inventory animal.
+		SetActorEnableCollision(false);
 		if (HasAuthority() && GetWorld())
 		{
+			auto* Site=AQRCarcassSite::Start(this,ItemId,Killer);
 			static const TArray<FName> DefaultDrops = {
 				TEXT("FOD_RAW_MEAT"),
 				TEXT("RAW_HIDE"),
@@ -69,10 +68,7 @@ void AQRWildlifeActor::SetState(EQRWildlifeState NewState)
 			for (int32 i = 0; i < DefaultDrops.Num(); ++i)
 			{
 				const FName DropId = DefaultDrops[i];
-				const FString DefPath = FString::Printf(
-					TEXT("/Game/QuietRift/Data/Items/%s.%s"),
-					*DropId.ToString(), *DropId.ToString());
-				UQRItemDefinition* DropDef = LoadObject<UQRItemDefinition>(nullptr, *DefPath);
+				const auto* DropDef=UQRItemDefinition::FindById(DropId);
 				if (!DropDef) continue;
 				const float Angle = (i / static_cast<float>(DefaultDrops.Num())) * 2.0f * PI;
 				const FVector Off(FMath::Cos(Angle) * 80.0f, FMath::Sin(Angle) * 80.0f, 0.0f);
@@ -83,7 +79,11 @@ void AQRWildlifeActor::SetState(EQRWildlifeState NewState)
 				AQRWorldItem* Drop = GetWorld()->SpawnActor<AQRWorldItem>(
 					AQRWorldItem::StaticClass(),
 					GetActorLocation() + Off, FRotator::ZeroRotator, SP);
-				if (Drop) Drop->InitializeFrom(DropDef, FMath::RandRange(1, 2));
+				if (Drop)
+				{
+					Drop->InitializeFrom(DropDef,FMath::RandRange(1,2));
+					if (Site) Site->Track(Drop);
+				}
 			}
 		}
 		break;
@@ -194,7 +194,7 @@ void AQRWildlifeActor::ReceiveDamage(float Amount, AActor* Source)
 		// Report the kill to the mission director before we go dead.
 		UQRMissionDirector::ReportSpeciesKilled(GetWorld(), ItemId, 1);
 
-		SetState(EQRWildlifeState::Dead);
+		SetState(EQRWildlifeState::Dead,Source);
 	}
 }
 

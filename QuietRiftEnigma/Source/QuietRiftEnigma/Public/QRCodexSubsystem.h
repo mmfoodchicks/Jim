@@ -83,7 +83,7 @@ public:
 	// Import merges monotonically: an entry that advanced this session
 	// isn't regressed by an older save applied late.
 	// Register the notes before the state broadcast so open journals see them.
-	void RecordFauna(FName Id, const FText& Name, const FText& Notes);
+	void RecordFauna(FName Id, const FText& Name, const FText& Notes,bool bUpdateEvidence);
 
 	void ExportEntries(TArray<FQRCodexEntrySaveData>& Out) const;
 	void ImportEntries(const TArray<FQRCodexEntrySaveData>& In);

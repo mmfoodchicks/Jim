@@ -33,14 +33,14 @@ bool UQRCodexSubsystem::Record(FName Id, FName Category, FText DisplayName,
 }
 
 
-void UQRCodexSubsystem::RecordFauna(FName Id, const FText& Name, const FText& Notes)
+void UQRCodexSubsystem::RecordFauna(FName Id, const FText& Name, const FText& Notes,bool bUpdateEvidence)
 {
 	if (Id.IsNone()) return;
 	FQRCodexEntry& Entry = Entries.FindOrAdd(Id);
 	// A legacy world item may already have created a generic Item row.
 	Entry.Category = TEXT("Fauna");
 	Entry.DisplayName = Name;
-	if (Entry.Description.IsEmpty()) Entry.Description = Notes;
+	if (bUpdateEvidence || Entry.Description.IsEmpty()) Entry.Description = Notes;
 	Record(Id,TEXT("Fauna"),Name,EQRCodexDiscoveryState::Known);
 }
 

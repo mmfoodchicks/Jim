@@ -308,11 +308,11 @@ private:
 	void TickScoutCheck();
 
 public:
-	// Called by AQRWildlifeActor when a tracked species dies. Static
-	// helper iterates every active director (single director in v1)
-	// and reports a KillTarget delta.
 	// A fresh observation still counts if a new task names an already known species.
 	void ReportRepeatStudy(FName Id) { HandleCodexUpdated(Id, EQRCodexDiscoveryState::Known); }
 
+	// Called by AQRWildlifeActor when a tracked species dies. Static
+	// helper iterates every active director (single director in v1)
+	// and reports a KillTarget delta.
 	static void ReportSpeciesKilled(class UWorld* World, FName SpeciesId, int32 Delta);
 };

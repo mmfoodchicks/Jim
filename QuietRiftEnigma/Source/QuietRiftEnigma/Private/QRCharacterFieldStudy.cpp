@@ -1,4 +1,5 @@
 #include "QRCharacter.h"
+#include "QRCarcassSite.h"
 #include "QRFieldStudy.h"
 #include "QRWildlifeBase.h"
 #include "QRWildlifeActor.h"
@@ -36,6 +37,8 @@ namespace QRFieldStudy
 			{TEXT("PRD_SUTURE_WISP"), TEXT("Look below the ribbon of tissue for four supporting legs. The wisp must close the distance before its filaments can bind prey.")},
 			{TEXT("PRD_TRENCH_DIGGERS"), TEXT("A low body lets the digger disappear into shallow trenches. These animals work in packs. Watch for soil shifting beyond the first disturbance.")},
 			{TEXT("PRD_VANE_RIPPERS"), TEXT("Fast-moving vanes give the flock a sharp, flickering outline. A disturbance can bring several individuals in at once.")},
+			{TEXT("ANM_PaleRafter"), TEXT("A cave glider with a pale flight membrane. Rafters visit exposed remains, circling above a feeding site before sweeping low. Watch where the glide ends.")},
+			{TEXT("PRD_CARRION_CHOIR"), TEXT("The blue resonator sacs belong to a floating colony. Several deaths close together can draw the Choir. Other hunters may already be following the scent below.")},
 			{TEXT("ANM_ColonyDog"), TEXT("A German Shepherd from the colony. Watch how it adjusts its pace to a moving companion and waits when they stop.")}
 		};
 		const FString* Found = Journal.Find(Id);
@@ -45,6 +48,7 @@ namespace QRFieldStudy
 	static bool Remains(const AActor* Subject)
 	{
 		if (const auto* Animal = Cast<AQRWildlifeBase>(Subject)) return Animal->IsDead();
+		if (const auto* Flyer = Cast<AQRScavengerFlight>(Subject)) return Flyer->IsDown();
 		const auto* Legacy = Cast<AQRWildlifeActor>(Subject);
 		return Legacy && Legacy->State==EQRWildlifeState::Dead;
 	}
@@ -60,7 +64,7 @@ AActor* AQRCharacter::FindStudyTarget() const
 	const bool bHit = GetWorld()->LineTraceSingleByChannel(Hit,Start,Start+Dir*QRFieldStudy::Range,ECC_Visibility,Query);
 	double Limit = bHit ? Hit.Distance : QRFieldStudy::Range;
 	AActor* Target = bHit ? Hit.GetActor() : nullptr;
-	if (!Cast<AQRWildlifeBase>(Target) && !Cast<AQRWildlifeActor>(Target)) Target = nullptr;
+	if (!Cast<AQRWildlifeBase>(Target) && !Cast<AQRWildlifeActor>(Target) && !Cast<AQRScavengerFlight>(Target)) Target = nullptr;
 
 	// The collisionless body is only eligible on the visible segment of the
 	// ray. Pick the nearest remains when a second animal is behind them.
@@ -80,6 +84,8 @@ AActor* AQRCharacter::FindStudyTarget() const
 		if (It->IsDead() && !It->IsHidden()) CheckBody(*It,It->FieldStudyBounds());
 	for (TActorIterator<AQRWildlifeActor> It(GetWorld()); It; ++It)
 		if (It->State==EQRWildlifeState::Dead && !It->IsHidden()) CheckBody(*It,It->GetComponentsBoundingBox(true));
+	for (TActorIterator<AQRScavengerFlight> It(GetWorld()); It; ++It)
+		if (It->IsDown() && !It->IsHidden()) CheckBody(*It,It->GetComponentsBoundingBox(true));
 	return IsValid(Target) && !Target->IsHidden() ? Target : nullptr;
 }
 
@@ -125,7 +131,14 @@ void AQRCharacter::TickFieldStudy(float DeltaSeconds)
 		StudyStarted = Now;
 	}
 	const float Fraction = float(QRFieldStudy::Progress(Now-StudyStarted));
-	if (HUD) HUD->SetStudyReadout(QRFieldStudy::Remains(Subject) ? TEXT("Examining remains") : TEXT("Observing wildlife"),Fraction);
+	if (HUD)
+	{
+		const bool bRemains=QRFieldStudy::Remains(Subject);
+		const auto* Site=bRemains ? AQRCarcassSite::ForBody(Subject) : nullptr;
+		FString Caption=bRemains ? TEXT("Examining remains") : TEXT("Observing wildlife");
+		if (Site) Caption=Site->Readout();
+		HUD->SetStudyReadout(Caption,Fraction);
+	}
 	if (Fraction>=1.f)
 	{
 		EndFieldStudy();
@@ -149,6 +162,12 @@ void AQRCharacter::LogFieldStudy(AActor* Subject)
 		Details = FString::Printf(TEXT("%s    /    %s\n%.1f m long    /    %.1f kg\n\n%s"),
 			*RoleText,*Habitat,Animal->BodyLengthMeters,Animal->MassKg,QRFieldStudy::Notes(Id));
 	}
+	else if (const auto* Flyer=Cast<AQRScavengerFlight>(Subject))
+	{
+		Id=Flyer->Species();
+		Name=Flyer->Label();
+		Details=QRFieldStudy::Notes(Id);
+	}
 	else if (const auto* Legacy = Cast<AQRWildlifeActor>(Subject))
 	{
 		Id = Legacy->ItemId;
@@ -161,7 +180,9 @@ void AQRCharacter::LogFieldStudy(AActor* Subject)
 	if (Name.IsEmpty()) Name = FText::FromName(Id);
 	const bool bDeadSubject = QRFieldStudy::Remains(Subject);
 	const bool bKnown = Journal->GetEntry(Id).State>=EQRCodexDiscoveryState::Known;
-	Journal->RecordFauna(Id,Name,FText::FromString(Details));
+	const auto* Site=bDeadSubject ? AQRCarcassSite::ForBody(Subject) : nullptr;
+	if (Site) Details+=FString(TEXT("\n\n"))+Site->Evidence();
+	Journal->RecordFauna(Id,Name,FText::FromString(Details),Site!=nullptr);
 	LastStudyId = Id;
 	if (auto* GM = GetWorld()->GetAuthGameMode<AQRGameMode>())
 	{

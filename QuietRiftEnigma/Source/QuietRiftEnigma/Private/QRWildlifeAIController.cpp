@@ -1,4 +1,5 @@
 #include "QRWildlifeAIController.h"
+#include "QRCarcassSite.h"
 #include "QRWildlifeBase.h"
 #include "QRForaging.h"
 #include "Wildlife/QRWildlife_ShellmawAmbusher.h"
@@ -537,6 +538,61 @@ void AQRWildlifeAIController::TryAttack(AActor* Target)
 }
 
 
+// Called after perception. A genuine threat or pursuit always interrupts
+// a meal. Never insert a dead actor into the combat targeting machinery.
+bool AQRWildlifeAIController::FollowScent(float Now)
+{
+	const bool bHunter=IsPredatorRole();
+	if (!bHunter && WildlifePawn->BehaviorRole!=EQRWildlifeBehaviorRole::Scavenger) return false;
+	const FVector Here=WildlifePawn->GetActorLocation();
+	if (!FoodSite.IsValid())
+	{
+		if (Now<NextScentCheck || Now<RestUntil) return false;
+		NextScentCheck=Now+FMath::FRandRange(4.f,7.f);
+		auto* Site=AQRCarcassSite::FindFood(GetWorld(),Here,bHunter);
+		if (!Site) return false;
+		const FVector Goal=Site->GetActorLocation();
+		if (MoveToLocation(Goal,95.f,false,true,true,false,nullptr,false)==EPathFollowingRequestResult::Failed)
+			return false;
+		FoodSite=Site;
+		FoodDeadline=Now+FMath::Clamp(float(FVector::Dist2D(Here,Goal))/FMath::Max(WildlifePawn->MoveSpeedWalk,60.f)*2.f+9.f,14.f,80.f);
+		EatAt=0;
+		bMoveOutstanding=true;
+		SetState(EQRWildlifeAIState::Wandering);
+		return true;
+	}
+
+	const FVector Goal=FoodSite->GetActorLocation();
+	const double Feet=Here.Z-WildlifePawn->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+	const bool bAtFood=FVector::DistSquared2D(Here,Goal)<175.*175. && FMath::Abs(Feet-Goal.Z)<120.;
+	if (FoodSite->HasFood() && Now<FoodDeadline)
+	{
+		if (!bAtFood && GetMoveStatus()!=EPathFollowingStatus::Idle) return true;
+		if (bAtFood)
+		{
+			if (EatAt<=0)
+			{
+				StopMovement();
+				bMoveOutstanding=false;
+				WildlifePawn->SetActorRotation((Goal-Here).GetSafeNormal2D().Rotation());
+				SetState(EQRWildlifeAIState::Idle);
+				EatAt=Now+4.f;
+			}
+			if (Now<EatAt) return true;
+			FCollisionQueryParams Query(SCENE_QUERY_STAT(QRFeeding),false,WildlifePawn.Get());
+			Query.AddIgnoredActor(FoodSite->GetOwner());
+			if (!GetWorld()->LineTraceTestByChannel(Here,Goal+FVector(0,0,30),ECC_WorldStatic,Query)
+				&& FoodSite->Feed()) NextScentCheck=Now+40.f;
+		}
+	}
+	FoodSite.Reset();
+	StopMovement();
+	bMoveOutstanding=false;
+	SetState(EQRWildlifeAIState::Idle);
+	DwellUntilSec=Now+2.f;
+	return true;
+}
+
 void AQRWildlifeAIController::Think()
 {
 	// Pre-flight: pawn dead / hazard / BT-driven -- nothing to do.
@@ -577,7 +633,7 @@ void AQRWildlifeAIController::Think()
 	UpdateDormancy(Now);
 	// Asleep, or far and not asleep yet (fresh spawn still settling onto
 	// the ground): no scans, no wandering.
-	if (WildlifePawn->IsDormant() || bFarFromPlayers) return;
+	if (WildlifePawn->IsDormant() || bFarFromPlayers) { FoodSite.Reset(); return; }
 	// Any animal that thinks may path, so it needs nav tiles. Covers a far
 	// animal that SetThreatTarget woke (the LOD check that would switch
 	// the invoker on is postponed while it reacts). No-op when already on.
@@ -679,6 +735,13 @@ void AQRWildlifeAIController::Think()
 			}
 		}
 	}
+
+	if (CurrentTarget || WaterSource.IsValid() ||
+		(CurState!=EQRWildlifeAIState::Idle && CurState!=EQRWildlifeAIState::Wandering))
+	{
+		FoodSite.Reset();
+	}
+	else if (FollowScent(Now)) return;
 
 	// A predator that just spotted a bigger predator drops everything and
 	// bolts -- it's the same behaviour prey runs when threatened.

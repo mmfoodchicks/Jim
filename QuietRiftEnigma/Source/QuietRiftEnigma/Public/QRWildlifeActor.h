@@ -20,9 +20,8 @@ enum class EQRWildlifeState : uint8
 
 /**
  * Wildlife actor with a lightweight tick-driven FSM. Inherits from
- * AQRWorldItem so the carcass can still be picked up by F-interact
- * after the creature dies (Dead state stops ticking + collapses
- * collision).
+ * AQRWorldItem for its visual and interaction volume.
+ * Death disables the volume. Separate pickups carry the actual loot.
  *
  *   Prey (bIsPredator = false): Idle → Wander; sees player at
  *     PerceptionRadius → Flee. Wears down to Idle/Wander when the
@@ -126,7 +125,7 @@ private:
 	TWeakObjectPtr<AActor> AggroTarget;
 
 	void PickNewTarget();
-	void SetState(EQRWildlifeState NewState);
+	void SetState(EQRWildlifeState NewState, AActor* Killer=nullptr);
 	void TickMovement(float DeltaTime, float Speed, const FVector& DesiredTarget);
 	AActor* ScanForPlayerInRange(float Range) const;
 };
