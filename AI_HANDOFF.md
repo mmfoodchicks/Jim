@@ -6,6 +6,26 @@ Use only `claude/unreal-cpp-blueprint-catchup-nGaRb`. Check the remote tip and l
 
 Brodey confirmed on 2026-12-14 that the final animals should look photorealistic and move like living creatures. Keep the alien anatomy and species cues in the Visual World Bible and PLANET_MATERIALS_SCIENCE.md. The simplified December rig reel demonstrates motion only. For final art, judge close-up surface detail, weight transfer, breathing, ground contact and reactions to the environment in Unreal under actual gameplay lighting. Check performance at herd scale too.
 
+## 2026-12-15 | Codex | Wildlife routines and family movement
+
+Started from e8f2fb31 on the shared branch. Brodey asked to make the animals feel alive and reported runners standing still after fleeing. This extends the existing herd, creek, carcass and field study systems. No new save version, binary art, map, config or input changes.
+
+- Starter groups now use nearby ground-tested placements. The third Ridgeback is an extra calf with its own random stream. The third accepted placement in a Ridgeback, Glasshorn or Shardback herd is juvenile. It uses a replicated 72% body scale and faster animation cadence. The lead stays awake near its calf, cues water trips, and takes a shorter escape leg beside it. These are scaled existing rigs, with adult species stats and loot. No persistent age simulation or new juvenile anatomy yet.
+- Walking, crouching, sprinting and line of sight affect detection. Nearby harvesting and deaths trigger local reactions. Disturbances send hunters to a location without assigning a live target. Herd alarms stay local to the same species. Gliders postpone dives near a living player or predator. Ground feeding uses the existing shared meat pool and cooldown.
+- A completed MoveToActor request could still leave a hunter outside contact. Pursuit now uses explicit point tolerance, capsule reach, visibility and the last sighting. Detours check body clearance and ground, including ways out behind the animal. Fleeing can end once the memory expires and the threat is out of sensory range. Watch for [QRRoam] retries. Treat the reported freeze as pending PIE confirmation.
+- Added optional 6 s rest takes for 12 walkers, 12 s night sleep for nine foragers and 4 s feeding for five carrion eaters. Blender solves each rig's existing leg chains. Missing clips fall back to idle. Hold V within 35 m for a live activity readout. The Codex retains adult measurements. [QRCheck] reports movement, young, sleep, rest and feeding counts near the player at the two existing DevTest snapshots.
+
+Validation here used Blender 4.3.2 with 16 rigs regenerated from the project's creature plans and neutral materials because local LFS binaries were absent. All 51 extra takes baked and passed FBX reimport, duration, bind pose, loop and applicable foot checks. All 23 C++ standalone programs passed under GCC with warnings as errors and UBSan. All 40 Python tests passed. No Unreal build or PIE here.
+
+On Windows close Unreal, pull and rebuild Development Editor Win64. With Play stopped and the Git LFS rig sources present, run once in UE Python with Blender installed. This updates motion sets only. For a first-time full art import use the same call without the two flags.
+
+```python
+import runpy, unreal
+runpy.run_path(unreal.Paths.project_dir() + "Tools/EditorScripts/qr_wildlife_setup.py")["run"](materials=False, surface=False)
+```
+
+Verify a new Survival start via the main menu. Approach the Ridgebacks quietly, hold V, sprint toward the adults, then withdraw and watch for regrouping and renewed grazing. Check sleep after dark and a noisy wake-up. Check the creek bank, a tree-lined chase, loss of sight around rock, and a guarded then abandoned carcass. Inspect for shoulder clipping, leg contact on slopes, controller stalls and frame time. Keep the full photoreal anatomy and texture pass open.
+
 ## 2026-12-15 | Codex | First Night and crafting wheel input
 
 Started at d4e1edd1 on the shared branch. Brodey chose survival progression and reported that spinning the wheel at either end of crafting also changed the hotbar. No new editor script, config edits, map changes, binary assets or save format changes.

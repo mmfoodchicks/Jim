@@ -84,6 +84,18 @@ class WildlifeMotion(TestCase):
                 slot = 'graze' if sid == 'ANI_NESTWEAVER_DRIFTER' else 'pounce'
                 self.asset.set_editor_property.assert_any_call(slot,self.clips.pop(name))
 
+    def test_quiet_and_carrion_clips(self):
+        takes = {'A_Rest','A_Sleep','A_Feed'}
+        def import_take(path, dest, skeleton):
+            self.assertEqual(dest, '/Game/Test/Motion')
+            self.assertIs(skeleton, self.skel)
+            self.clips[path.stem] = self.clips['A_Idle']
+        with patch.object(Path, 'is_file', lambda p:p.stem in takes), patch.dict(
+                self.setup['_persist'].__globals__, _clip=import_take):
+            self.persist()
+        for name in takes:
+            self.asset.set_editor_property.assert_any_call(name[2:].lower(),self.clips[name])
+
     def test_partial_optional_clips(self):
         self.clips['A_Drink'] = self.clips['A_Idle']
         self.clips['A_Pounce'] = Mock()

@@ -2,9 +2,12 @@
 #include "QRCarcassSite.h"
 #include "QRWildlifeBase.h"
 #include "QRForaging.h"
+#include "QRWildlifeEcology.h"
+#include "QRGameMode.h"
 #include "Wildlife/QRWildlife_ShellmawAmbusher.h"
 #include "QRWaterSource.h"
 #include "Components/CapsuleComponent.h"
+#include "CollisionShape.h"
 #include "Wildlife/QRWildlife_ColonyDog.h"
 #include "QRSurvivalComponent.h"
 #include "EngineUtils.h"
@@ -44,6 +47,9 @@ void AQRWildlifeAIController::OnPossess(APawn* InPawn)
 	RestUntil = 0;
 	NextWaterSec = GetWorld()->GetTimeSeconds() + FMath::FRandRange(22.f,47.f);
 	NextGrazeSec = 0;
+	InvestigateUntil = 0;
+	bStartled = false;
+	NextRestSec = GetWorld()->GetTimeSeconds() + FMath::FRandRange(32.f, 65.f);
 
 	// Adopt the species' per-pawn combat tuning so each animal hits for its
 	// own damage / reach / cadence rather than the controller's generic
@@ -227,6 +233,67 @@ bool AQRWildlifeAIController::IsPawnBTDriven() const
 }
 
 
+bool AQRWildlifeAIController::Senses(const APawn* Subject, double Distance) const
+{
+	const ACharacter* Walker = Cast<ACharacter>(Subject);
+	const bool Crouched = Walker && Walker->bIsCrouched;
+	const bool Asleep = WildlifePawn->AIState == EQRWildlifeAIState::Sleeping;
+	const double Speed = Subject->GetVelocity().Size2D();
+	if (QRWildlifeEcology::Senses(Distance, PerceptionRadius, Speed, Crouched, false, Asleep)) return true;
+	return QRWildlifeEcology::Senses(Distance, PerceptionRadius, Speed, Crouched, true, Asleep)
+		&& LineOfSightTo(Subject);
+}
+
+bool AQRWildlifeAIController::IsGroundHunter() const
+{
+	const FName Id = WildlifePawn->SpeciesId;
+	return IsPredatorRole() && (Id == TEXT("ANM_HookjawStalker") || Id == TEXT("PRD_VANE_RIPPERS") ||
+		Id == TEXT("PRD_IRONSTAG_STALKER"));
+}
+
+void AQRWildlifeAIController::ReportDisturbance(UWorld* World, AActor* Source,
+	const FVector& Origin, float Radius, bool bDeath)
+{
+	if (!World || World->GetNetMode() == NM_Client) return;
+	const float Now = World->GetTimeSeconds();
+	for (TActorIterator<AQRWildlifeBase> It(World); It; ++It)
+	{
+		if (*It == Source || It->IsDead() || It->IsDormant() ||
+			FVector::DistSquared(Origin, It->GetActorLocation()) > Radius * Radius) continue;
+		auto* Brain = Cast<AQRWildlifeAIController>(It->GetController());
+		if (!Brain || !Brain->WildlifePawn || Brain->IsPawnBTDriven() || Brain->CurrentTarget ||
+			Brain->bFarFromPlayers || Brain->FoodSite.IsValid()) continue;
+		const bool Hunter = Brain->IsPredatorRole();
+		if (!bDeath && (Hunter || It->BehaviorRole == EQRWildlifeBehaviorRole::Scavenger) &&
+			Now < Brain->RestUntil) continue;
+		if (Hunter && !Brain->IsGroundHunter()) continue;
+		if (!Hunter && !Brain->CanForage()) continue;
+		if (It->AIState == EQRWildlifeAIState::Fleeing || It->AIState == EQRWildlifeAIState::Fleeing_Injured) continue;
+
+		Brain->StopMovement();
+		Brain->WaterSource.Reset();
+		Brain->DwellUntilSec = Now;
+		if (Hunter || (bDeath && It->BehaviorRole == EQRWildlifeBehaviorRole::Scavenger))
+		{
+			// Investigate a sound at its origin. Only perception can acquire live prey.
+			Brain->NoiseOrigin = Origin;
+			Brain->InvestigateUntil = Now + 8.f;
+			if (bDeath) Brain->NextScentCheck = Now;
+			Brain->SetState(EQRWildlifeAIState::Idle);
+		}
+		else
+		{
+			// Startle even without a known killer. No retaliation against a sound.
+			Brain->InvestigateUntil = 0;
+			Brain->NoiseOrigin = Origin;
+			Brain->bStartled = true;
+			Brain->NoTargetFleeUntilSec = Now + Brain->BlindFleeSeconds;
+			Brain->SetState(EQRWildlifeAIState::Fleeing);
+			Brain->RequestRoam(Brain->EscapeFrom(Origin));
+		}
+	}
+}
+
 AActor* AQRWildlifeAIController::ScanForThreat() const
 {
 	if (!WildlifePawn || !GetWorld()) return nullptr;
@@ -258,7 +325,7 @@ AActor* AQRWildlifeAIController::ScanForThreat() const
 		}
 
 		const float D2 = FVector::DistSquared(Other->GetActorLocation(), Origin);
-		if (D2 <= PerceptionSq && D2 < BestDistSq)
+		if (!Other->IsDormant() && D2 <= PerceptionSq && D2 < BestDistSq && Senses(Other, FMath::Sqrt(D2)))
 		{
 			Best = Other;
 			BestDistSq = D2;
@@ -278,7 +345,7 @@ AActor* AQRWildlifeAIController::ScanForThreat() const
 			APawn* PlayerPawn = PC ? PC->GetPawn() : nullptr;
 			if (!PlayerPawn || IsActorDead(PlayerPawn)) continue;
 			const float D2 = FVector::DistSquared(PlayerPawn->GetActorLocation(), Origin);
-			if (D2 <= PerceptionSq && D2 < BestDistSq)
+			if (D2 <= PerceptionSq && D2 < BestDistSq && Senses(PlayerPawn, FMath::Sqrt(D2)))
 			{
 				Best = PlayerPawn;
 				BestDistSq = D2;
@@ -371,6 +438,35 @@ bool AQRWildlifeAIController::CanForage() const
 		Id == TEXT("ANM_ThornhideDray");
 }
 
+bool AQRWildlifeAIController::IsHerdMate(const AQRWildlifeBase* Other, double Range) const
+{
+	return Other && Other != WildlifePawn.Get() && WildlifePawn->HerdGroupId &&
+		Other->HerdGroupId == WildlifePawn->HerdGroupId && Other->SpeciesId == WildlifePawn->SpeciesId &&
+		!Other->IsDead() && !Other->IsDormant() &&
+		FVector::DistSquared(Other->GetActorLocation(), WildlifePawn->GetActorLocation()) <= Range*Range;
+}
+
+bool AQRWildlifeAIController::StartRest(float Now)
+{
+	const bool Forager = CanForage();
+	if (!Forager && !IsGroundHunter()) return false;
+	if (!WildlifePawn->GetCharacterMovement()->IsMovingOnGround()) return false;
+
+	const auto* GM = GetWorld()->GetAuthGameMode<AQRGameMode>();
+	bool Guarding = false;
+	if (WildlifePawn->bHerdLead && Forager)
+	{
+		for (TActorIterator<AQRWildlifeBase> It(GetWorld()); It; ++It)
+			if (It->bJuvenile && IsHerdMate(*It, 4500.)) { Guarding = true; break; }
+	}
+	const bool SleepNow = QRWildlifeEcology::CanSleep(GM && GM->IsCurrentlyNight(), Forager, Guarding);
+	StopMovement();
+	SetState(SleepNow ? EQRWildlifeAIState::Sleeping : EQRWildlifeAIState::Resting);
+	DwellUntilSec = Now + (SleepNow ? 12.f : 6.f);
+	NextRestSec = DwellUntilSec + (SleepNow ? FMath::FRandRange(18.f,38.f) : FMath::FRandRange(45.f,85.f));
+	return true;
+}
+
 bool AQRWildlifeAIController::StartWaterTrip(float Now)
 {
 	NextWaterSec = Now + FMath::FRandRange(28.f,45.f);
@@ -413,6 +509,17 @@ bool AQRWildlifeAIController::StartWaterTrip(float Now)
 	const auto Request = MoveToLocation(DrinkGoal,45.f,false,true,true,false,nullptr,false);
 	if (Request == EPathFollowingRequestResult::Failed) return false;
 	WaterSource = Choice;
+	// The leader cues thirsty followers. Each still solves its own bank and route.
+	if (WildlifePawn->bHerdLead)
+	{
+		for (TActorIterator<AQRWildlifeBase> It(GetWorld()); It; ++It)
+		{
+			if (!IsHerdMate(*It, 3800.)) continue;
+			auto* Mate = Cast<AQRWildlifeAIController>(It->GetController());
+			if (Mate && !Mate->WaterSource.IsValid() && Mate->NextWaterSec < Now + 45.f)
+				Mate->NextWaterSec = FMath::Min(Mate->NextWaterSec, Now + FMath::FRandRange(.5f,3.f));
+		}
+	}
 	WaterDeadline = Now + FMath::Clamp(float(Best)/FMath::Max(WildlifePawn->MoveSpeedWalk,50.f)*1.7f+5.f,8.f,65.f);
 	SetState(EQRWildlifeAIState::Wandering);
 	bMoveOutstanding = true;
@@ -468,16 +575,21 @@ FVector AQRWildlifeAIController::PickWanderTarget() const
 		int32 Count = 0;
 		for (TActorIterator<AQRWildlifeBase> It(GetWorld()); It; ++It)
 		{
-			if (*It == WildlifePawn.Get() || It->HerdGroupId != WildlifePawn->HerdGroupId ||
-				It->SpeciesId!=WildlifePawn->SpeciesId || It->IsDormant() || It->IsDead()) continue;
+			if (!IsHerdMate(*It, 7000.)) continue;
 			const FVector Offset = Here-It->GetActorLocation();
 			const double D = Offset.Size2D();
-			if (D>3800) continue;
-			++Count;
-			Sum += It->GetActorLocation();
+			const int32 Weight = It->bHerdLead ? 4 : 1;
+			Count += Weight;
+			Sum += It->GetActorLocation() * Weight;
 			if (D<380) Push += Offset.GetSafeNormal2D()*(380-D);
 		}
-		if (Count) Raw += (Sum/Count-HomeLocation)*.52 + Push.GetClampedToMaxSize(450.);
+		if (Count)
+		{
+			const double Pull = WildlifePawn->bJuvenile ? .96 : WildlifePawn->bHerdLead ? .22 : .74;
+			const double Roam = WildlifePawn->bJuvenile ? .42 : 1.;
+			Raw = HomeLocation + (Raw-HomeLocation)*Roam +
+				(Sum/Count-HomeLocation)*Pull + Push.GetClampedToMaxSize(450.);
+		}
 	}
 
 	// Project to navmesh -- if the point lands on a hill or off-mesh,
@@ -499,7 +611,12 @@ FVector AQRWildlifeAIController::PickFleeTarget(const AActor* Threat) const
 {
 	if (!WildlifePawn || !Threat) return HomeLocation;
 
-	FVector Away = WildlifePawn->GetActorLocation() - Threat->GetActorLocation();
+	return EscapeFrom(Threat->GetActorLocation());
+}
+
+FVector AQRWildlifeAIController::EscapeFrom(const FVector& Origin) const
+{
+	FVector Away = WildlifePawn->GetActorLocation() - Origin;
 	Away.Z = 0.0f;
 	if (Away.IsNearlyZero())
 	{
@@ -507,7 +624,23 @@ FVector AQRWildlifeAIController::PickFleeTarget(const AActor* Threat) const
 		const float Angle = FMath::FRandRange(0.0f, 2.0f * PI);
 		Away = FVector(FMath::Cos(Angle), FMath::Sin(Angle), 0.0f);
 	}
-	FVector Raw = WildlifePawn->GetActorLocation() + Away.GetSafeNormal() * FMath::Min(SafeFleeDistance,1100.f);
+	const FVector Here = WildlifePawn->GetActorLocation();
+	const FVector Heading = Away.GetSafeNormal();
+	FVector Raw = Here + Heading * FMath::Min(SafeFleeDistance,1100.f);
+	if (WildlifePawn->HerdGroupId && (WildlifePawn->bHerdLead || WildlifePawn->bJuvenile))
+	{
+		for (TActorIterator<AQRWildlifeBase> It(GetWorld()); It; ++It)
+		{
+			if (!IsHerdMate(*It, 5500.) || (WildlifePawn->bJuvenile ? !It->bHerdLead : !It->bJuvenile)) continue;
+			// Keep a common escape lane. The adult takes a shorter leg on
+			// the exposed side while the calf gets a head start.
+			const FVector Delta = (It->GetActorLocation()-Here).GetSafeNormal2D();
+			const FVector Across = Delta - Heading * FVector::DotProduct(Delta,Heading);
+			const float Leg = WildlifePawn->bJuvenile ? 1350.f : 850.f;
+			Raw = Here + Heading*FMath::Min(SafeFleeDistance,Leg) + Across*430.;
+			break;
+		}
+	}
 
 	UNavigationSystemV1* Nav = UNavigationSystemV1::GetCurrent(GetWorld());
 	if (Nav)
@@ -542,7 +675,7 @@ void AQRWildlifeAIController::SteerAround(const FVector& Goal)
 	const FVector Desired=Forward.IsNearlyZero() ? WildlifePawn->GetActorForwardVector() : Forward;
 	FCollisionQueryParams Query(SCENE_QUERY_STAT(QRRoamStep),false,WildlifePawn.Get());
 	const int32 Side=FailedLegs%2 ? -1 : 1;
-	const int32 First=FMath::Min(FailedLegs,2);
+	const int32 First=FMath::Min(FailedLegs,5);
 	FailedLegs=FailedLegs<5 ? FailedLegs+1 : 0;
 	const float Seconds=GetWorld()->GetTimeSeconds();
 	if (FailedLegs>=3 && Seconds>=LogStallAfter)
@@ -551,12 +684,17 @@ void AQRWildlifeAIController::SteerAround(const FVector& Goal)
 		UE_LOG(LogTemp,Log,TEXT("[QRRoam] %s retrying blocked path at %s, state=%d"),
 			*WildlifePawn->GetName(),*Here.ToString(),int32(WildlifePawn->AIState));
 	}
-	for (int32 I=0; I<5; ++I)
+	// A centre ray can clear a trunk while the shoulder is still wedged.
+	// Check both flanks and allow backing out of a blind alley.
+	const auto* Capsule = WildlifePawn->GetCapsuleComponent();
+	const auto Shape = FCollisionShape::MakeSphere(Capsule->GetScaledCapsuleRadius() * .82f);
+	const double Angles[] = {0., 40., -40., 78., -78., 120., -120., 165., -165., 180.};
+	constexpr int32 Count = UE_ARRAY_COUNT(Angles);
+	for (int32 I=0; I<Count; ++I)
 	{
-		const double Angles[]={0.,40.,-40.,78.,-78.};
-		const FVector Dir=Desired.RotateAngleAxis(Angles[(I+First)%5]*Side,FVector::UpVector);
+		const FVector Dir=Desired.RotateAngleAxis(Angles[(I+First)%Count]*Side,FVector::UpVector);
 		const FVector Ahead=Here+Dir*220.;
-		if (GetWorld()->LineTraceTestByChannel(Here,Ahead,ECC_Pawn,Query)) continue;
+		if (GetWorld()->SweepTestByChannel(Here,Ahead,FQuat::Identity,ECC_Pawn,Shape,Query)) continue;
 		const double Feet=Here.Z-WildlifePawn->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
 		FHitResult Floor;
 		if (!GetWorld()->LineTraceSingleByObjectType(Floor,FVector(Ahead.X,Ahead.Y,Feet+130.),
@@ -576,6 +714,8 @@ void AQRWildlifeAIController::Tick(float DeltaSeconds)
 		GetWorld()->GetTimeSeconds()>=SteerUntil ||
 		(WildlifePawn->AIState!=EQRWildlifeAIState::Fleeing &&
 		 WildlifePawn->AIState!=EQRWildlifeAIState::Fleeing_Injured &&
+		 WildlifePawn->AIState!=EQRWildlifeAIState::Stalking &&
+		 WildlifePawn->AIState!=EQRWildlifeAIState::Charging &&
 		 WildlifePawn->AIState!=EQRWildlifeAIState::Wandering))
 	{
 		SetActorTickEnabled(false);
@@ -587,7 +727,9 @@ void AQRWildlifeAIController::Tick(float DeltaSeconds)
 bool AQRWildlifeAIController::RecoverRoam(float Now,EQRWildlifeAIState State)
 {
 	const bool bRunning=State==EQRWildlifeAIState::Fleeing || State==EQRWildlifeAIState::Fleeing_Injured;
-	if (!bRunning && (State!=EQRWildlifeAIState::Wandering || CurrentTarget))
+	const bool bChasing = CurrentTarget && (State==EQRWildlifeAIState::Stalking ||
+		State==EQRWildlifeAIState::Charging || State==EQRWildlifeAIState::Attacking);
+	if (!bRunning && !bChasing && (State!=EQRWildlifeAIState::Wandering || CurrentTarget))
 	{
 		ProgressAt=-1.f;
 		SetActorTickEnabled(false);
@@ -605,7 +747,10 @@ bool AQRWildlifeAIController::RecoverRoam(float Now,EQRWildlifeAIState State)
 	ProgressAt=Now;
 	WaterSource.Reset();
 	FoodSite.Reset();
-	SteerAround(bRunning && CurrentTarget ? Here+(Here-CurrentTarget->GetActorLocation()) : PickWanderTarget());
+	if (bChasing) SteerAround(IsPredatorRole() ? LastKnown : CurrentTarget->GetActorLocation());
+	else if (bRunning && CurrentTarget) SteerAround(Here+(Here-CurrentTarget->GetActorLocation()));
+	else if (bRunning && bStartled) SteerAround(Here+(Here-NoiseOrigin));
+	else SteerAround(PickWanderTarget());
 	return IsActorTickEnabled();
 }
 
@@ -669,14 +814,18 @@ bool AQRWildlifeAIController::FollowScent(float Now)
 				StopMovement();
 				bMoveOutstanding=false;
 				WildlifePawn->SetActorRotation((Goal-Here).GetSafeNormal2D().Rotation());
-				SetState(EQRWildlifeAIState::Idle);
+				SetState(EQRWildlifeAIState::Scavenging);
 				EatAt=Now+4.f;
 			}
 			if (Now<EatAt) return true;
 			FCollisionQueryParams Query(SCENE_QUERY_STAT(QRFeeding),false,WildlifePawn.Get());
 			Query.AddIgnoredActor(FoodSite->GetOwner());
 			if (!GetWorld()->LineTraceTestByChannel(Here,Goal+FVector(0,0,30),ECC_WorldStatic,Query)
-				&& FoodSite->Feed()) NextScentCheck=Now+40.f;
+				&& FoodSite->Feed())
+			{
+				NextScentCheck=Now+40.f;
+				RestUntil=Now+20.f;
+			}
 		}
 	}
 	FoodSite.Reset();
@@ -795,15 +944,15 @@ void AQRWildlifeAIController::Think()
 		{
 			// Bigger-fish check FIRST: even a predator runs from a
 			// noticeably bigger predator. ScanForThreat with a predator
-			// pawn only returns 1.6x-heavier hunters (and the player when
-			// they're closer than that). If something scary is around,
+			// pawn only returns 1.6x-heavier hunters. If one is around,
 			// switch to flee mode regardless of what we were doing.
 			if (AActor* Hunter = ScanForThreat())
 			{
 				CurrentTarget = Hunter;
 				bFleeingBiggerFish = true;
 			}
-			else if (Now >= RestUntil && CurState != EQRWildlifeAIState::Fleeing &&
+			else if (Now >= RestUntil && CurState != EQRWildlifeAIState::Scavenging &&
+			         CurState != EQRWildlifeAIState::Fleeing &&
 			         CurState != EQRWildlifeAIState::Fleeing_Injured &&
 			         CurState != EQRWildlifeAIState::Stalking &&
 			         CurState != EQRWildlifeAIState::Charging &&
@@ -830,9 +979,15 @@ void AQRWildlifeAIController::Think()
 		}
 	}
 
-	if (RecoverRoam(Now,CurState)) return;
+	if (CurrentTarget) InvestigateUntil = 0;
+	// Chasers check contact and sight before steering, including while
+	// detouring. A stuck path must never defer the pursuit timeout.
+	const bool bPursuit = CurrentTarget && (CurState == EQRWildlifeAIState::Stalking ||
+		CurState == EQRWildlifeAIState::Charging || CurState == EQRWildlifeAIState::Attacking);
+	if (!bPursuit && RecoverRoam(Now,CurState)) return;
 	if (CurrentTarget || WaterSource.IsValid() ||
-		(CurState!=EQRWildlifeAIState::Idle && CurState!=EQRWildlifeAIState::Wandering))
+		(CurState!=EQRWildlifeAIState::Idle && CurState!=EQRWildlifeAIState::Wandering &&
+		 CurState!=EQRWildlifeAIState::Scavenging))
 	{
 		FoodSite.Reset();
 	}
@@ -849,17 +1004,23 @@ void AQRWildlifeAIController::Think()
 		return;
 	}
 
+	bool bHuntVisible = false;
 	// Break pursuit after lost sight or a long chase. Don't cancel an
 	// explicit defensive reaction until the pushed-threat memory expires.
-	if (CurrentTarget && IsPredatorRole() && (CurState == EQRWildlifeAIState::Stalking ||
-		CurState == EQRWildlifeAIState::Charging || CurState == EQRWildlifeAIState::Attacking))
+	if (bPursuit && IsPredatorRole())
 	{
 		if (Pursued.Get() != CurrentTarget.Get())
 		{
 			Pursued = CurrentTarget.Get();
 			HuntStart = LastSeen = Now;
+			LastKnown = CurrentTarget->GetActorLocation();
 		}
-		if (LineOfSightTo(CurrentTarget)) LastSeen = Now;
+		bHuntVisible = LineOfSightTo(CurrentTarget);
+		if (bHuntVisible)
+		{
+			LastSeen = Now;
+			LastKnown = CurrentTarget->GetActorLocation();
+		}
 		if (QRForaging::AbandonHunt(Now,LastSeen,HuntStart,PushedTargetUntilSec))
 		{
 			StopMovement();
@@ -895,7 +1056,15 @@ void AQRWildlifeAIController::Think()
 		}
 		if (Now >= DwellUntilSec)
 		{
+			if (Now < InvestigateUntil)
+			{
+				InvestigateUntil = 0;
+				RequestRoam(NoiseOrigin);
+				SetState(EQRWildlifeAIState::Wandering);
+				break;
+			}
 			if (CanForage() && Now >= NextWaterSec && StartWaterTrip(Now)) break;
+			if (Now >= NextRestSec && StartRest(Now)) break;
 			RequestRoam(PickWanderTarget());
 			SetState(EQRWildlifeAIState::Wandering);
 			bMoveOutstanding = true;
@@ -967,7 +1136,7 @@ void AQRWildlifeAIController::Think()
 			{
 				if (GetMoveStatus() == EPathFollowingStatus::Idle)
 				{
-					RequestRoam(PickWanderTarget());
+					RequestRoam(bStartled ? EscapeFrom(NoiseOrigin) : PickWanderTarget());
 					bMoveOutstanding = true;
 				}
 				break;
@@ -983,12 +1152,16 @@ void AQRWildlifeAIController::Think()
 		// Reached safe distance? Stand down. A pushed threat (damage / herd
 		// alert) keeps the animal running for its memory window even when
 		// the source is already beyond SafeFleeDistance (a long-range shot).
+		bStartled = false;
 		const bool bPushedLive = Now < PushedTargetUntilSec;
-		if (!CurrentTarget ||
-			(!bPushedLive &&
-			 FVector::DistSquared(CurrentTarget->GetActorLocation(),
-			                      WildlifePawn->GetActorLocation()) >
-			 SafeFleeDistance * SafeFleeDistance))
+		const double Separation = CurrentTarget ?
+			FVector::Dist(CurrentTarget->GetActorLocation(), WildlifePawn->GetActorLocation()) : 0.;
+		// A canyon wall can permanently prevent reaching the straight-line
+		// safe radius. Break contact once memory and sensory evidence expire.
+		const APawn* Pursuer = Cast<APawn>(CurrentTarget.Get());
+		if (!CurrentTarget || (!bPushedLive && (Separation > SafeFleeDistance ||
+			(Pursuer && Separation > 500. && !Senses(Pursuer, Separation)) ||
+			(!Pursuer && !LineOfSightTo(CurrentTarget)))))
 		{
 			// Re-anchor home wherever we ended up so wandering resumes
 			// here rather than dragging us back into the threat zone.
@@ -1009,87 +1182,62 @@ void AQRWildlifeAIController::Think()
 	}
 
 	case EQRWildlifeAIState::Stalking:
-	{
-		if (!CurrentTarget)
-		{
-			SetState(EQRWildlifeAIState::Wandering);
-			break;
-		}
-		const float DistSq = FVector::DistSquared(
-			CurrentTarget->GetActorLocation(), WildlifePawn->GetActorLocation());
-
-		if (DistSq <= AttackRange * AttackRange)
-		{
-			StopMovement();
-			SetState(EQRWildlifeAIState::Attacking);
-			break;
-		}
-		// Lost line of sight / too far -- give up after the perception
-		// 4x buffer.
-		if (DistSq > PerceptionRadius * PerceptionRadius * 16.0f && Now >= PushedTargetUntilSec)
-		{
-			CurrentTarget = nullptr;
-			SetState(EQRWildlifeAIState::Wandering);
-			break;
-		}
-		// If close enough to commit, switch to a faster charge.
-		if (DistSq <= (PerceptionRadius * 0.5f) * (PerceptionRadius * 0.5f))
-		{
-			SetState(EQRWildlifeAIState::Charging);
-			MoveToActor(CurrentTarget, /*acceptance*/ AttackRange * 0.5f);
-			break;
-		}
-		if (GetMoveStatus() == EPathFollowingStatus::Idle)
-		{
-			MoveToActor(CurrentTarget, /*acceptance*/ PerceptionRadius * 0.3f);
-		}
-		break;
-	}
-
 	case EQRWildlifeAIState::Charging:
-	{
-		if (!CurrentTarget)
-		{
-			SetState(EQRWildlifeAIState::Wandering);
-			break;
-		}
-		const float DistSq = FVector::DistSquared(
-			CurrentTarget->GetActorLocation(), WildlifePawn->GetActorLocation());
-		if (DistSq <= AttackRange * AttackRange)
-		{
-			StopMovement();
-			SetState(EQRWildlifeAIState::Attacking);
-			break;
-		}
-		if (DistSq > PerceptionRadius * PerceptionRadius * 16.0f && Now >= PushedTargetUntilSec)
-		{
-			CurrentTarget = nullptr;
-			SetState(EQRWildlifeAIState::Wandering);
-			break;
-		}
-		if (GetMoveStatus() == EPathFollowingStatus::Idle)
-		{
-			MoveToActor(CurrentTarget, /*acceptance*/ AttackRange * 0.5f);
-		}
-		break;
-	}
-
 	case EQRWildlifeAIState::Attacking:
 	{
 		if (!CurrentTarget)
 		{
+			StopMovement();
 			SetState(EQRWildlifeAIState::Wandering);
 			break;
 		}
-		const float DistSq = FVector::DistSquared(
-			CurrentTarget->GetActorLocation(), WildlifePawn->GetActorLocation());
-		if (DistSq > (AttackRange * 1.5f) * (AttackRange * 1.5f))
+		const FVector Here = WildlifePawn->GetActorLocation();
+		const bool Visible = IsPredatorRole() ? bHuntVisible : LineOfSightTo(CurrentTarget);
+		const FVector Goal = IsPredatorRole() ? LastKnown : CurrentTarget->GetActorLocation();
+		const double Distance = FVector::Dist2D(Here,Goal);
+		const auto* Body = WildlifePawn->GetCapsuleComponent();
+		const auto* Other = Cast<ACharacter>(CurrentTarget.Get());
+		const auto* TargetBody = Other ? Other->GetCapsuleComponent() : nullptr;
+		const double Reach = QRWildlifeEcology::Reach(AttackRange, Body->GetScaledCapsuleRadius(),
+			TargetBody ? TargetBody->GetScaledCapsuleRadius() : 0.f);
+		const double Height = Body->GetScaledCapsuleHalfHeight() +
+			(TargetBody ? TargetBody->GetScaledCapsuleHalfHeight() : AttackRange);
+		if (Visible && QRWildlifeEcology::InReach(Distance,FMath::Abs(Goal.Z-Here.Z),Height,Reach))
 		{
-			// Drifted out -- chase again.
-			SetState(EQRWildlifeAIState::Charging);
+			ProgressAt = -1.f;
+			SetActorTickEnabled(false);
+			StopMovement();
+			WildlifePawn->SetActorRotation((Goal-Here).GetSafeNormal2D().Rotation());
+			SetState(EQRWildlifeAIState::Attacking);
+			if (CurState == EQRWildlifeAIState::Attacking) TryAttack(CurrentTarget);
 			break;
 		}
-		TryAttack(CurrentTarget);
+		if (Distance > PerceptionRadius * 4. && Now >= PushedTargetUntilSec)
+		{
+			StopMovement();
+			CurrentTarget = nullptr;
+			SetState(EQRWildlifeAIState::Wandering);
+			break;
+		}
+		if (CurState == EQRWildlifeAIState::Attacking || Distance <= PerceptionRadius * .5)
+			SetState(EQRWildlifeAIState::Charging);
+		if (!Visible && Distance < 80.)
+		{
+			StopMovement();
+			SetActorTickEnabled(false);
+			break;
+		}
+		if (RecoverRoam(Now,CurState)) break;
+
+		// Path to a point with explicit centre tolerance. MoveToActor also
+		// adds capsule radii, which let a hunt finish short of contact.
+		if (GetMoveStatus() == EPathFollowingStatus::Idle ||
+			FVector::DistSquared2D(PathGoal,Goal) > 125.*125.)
+		{
+			PathGoal = Goal;
+			const auto Result = MoveToLocation(Goal, float(Reach*.45), false, true, true, false, nullptr, true);
+			if (Result != EPathFollowingRequestResult::RequestSuccessful) SteerAround(Goal);
+		}
 		break;
 	}
 
@@ -1101,20 +1249,26 @@ void AQRWildlifeAIController::Think()
 		break;
 	}
 
+	case EQRWildlifeAIState::Resting:
+	case EQRWildlifeAIState::Sleeping:
 	case EQRWildlifeAIState::Grazing:
 	case EQRWildlifeAIState::Drinking:
 	case EQRWildlifeAIState::Scavenging:
 	{
-		if (Now >= DwellUntilSec || (CurState==EQRWildlifeAIState::Drinking && !WaterSource.IsValid()))
+		const auto* GM = CurState == EQRWildlifeAIState::Sleeping ?
+			GetWorld()->GetAuthGameMode<AQRGameMode>() : nullptr;
+		if (Now >= DwellUntilSec || (GM && !GM->IsCurrentlyNight()) ||
+			(CurState==EQRWildlifeAIState::Drinking && !WaterSource.IsValid()))
 		{
 			WaterSource.Reset();
 			SetState(EQRWildlifeAIState::Idle);
 			DwellUntilSec = Now;
 		}
 		// Bail to flee if threat appears.
-		if (CurrentTarget && !bAmbient && !IsPredatorRole())
+		if (CurrentTarget && !bAmbient)
 		{
-			SetState(EQRWildlifeAIState::Alert);
+			WaterSource.Reset();
+			SetState(IsPredatorRole() ? EQRWildlifeAIState::Stalking : EQRWildlifeAIState::Alert);
 			DwellUntilSec = Now;
 			WildlifePawn->NotifyThreat(CurrentTarget);   // detection edge
 		}

@@ -89,6 +89,7 @@ namespace QRDevReport
 
 		int32 Nearby = 0, Awake = 0, Grazers = 0, Companions = 0;
 		int32 Rigged=0, Feeding=0, Drinking=0, Pursuing=0;
+		int32 Young=0, Moving=0, Resting=0, Sleeping=0, Scavenging=0;
 		double DogMeters = -1;
 		for (TActorIterator<AQRWildlifeBase> It(W); It; ++It)
 		{
@@ -102,6 +103,11 @@ namespace QRDevReport
 			if (Meters > 100) continue;
 			++Nearby;
 			if (It->HasMotionSet()) ++Rigged;
+			if (It->bJuvenile) ++Young;
+			if (It->GetVelocity().Size2D() > 15.) ++Moving;
+			if (It->AIState == EQRWildlifeAIState::Resting) ++Resting;
+			if (It->AIState == EQRWildlifeAIState::Sleeping) ++Sleeping;
+			if (It->AIState == EQRWildlifeAIState::Scavenging) ++Scavenging;
 			if (It->AIState == EQRWildlifeAIState::Grazing) ++Feeding;
 			if (It->AIState == EQRWildlifeAIState::Drinking) ++Drinking;
 			if (It->AIState == EQRWildlifeAIState::Charging || It->AIState == EQRWildlifeAIState::Stalking) ++Pursuing;
@@ -112,6 +118,8 @@ namespace QRDevReport
 			Nearby, Awake, Grazers, Companions, DogMeters);
 		UE_LOG(LogTemp, Log, TEXT("[QRCheck] within100m motionSets=%d grazing=%d drinking=%d pursuing=%d"),
 			Rigged,Feeding,Drinking,Pursuing);
+		UE_LOG(LogTemp, Log, TEXT("[QRCheck] within100m young=%d moving=%d resting=%d sleeping=%d scavenging=%d"),
+			Young,Moving,Resting,Sleeping,Scavenging);
 	}
 }
 #endif

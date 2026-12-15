@@ -14,6 +14,7 @@ FEED = ("ANM_RidgebackGrazer", "ANM_GlasshornRunner", "ANM_AshbackBoar",
         "ANM_ThornhideDray", "ANI_SHARDBACK_GRAZER", "ANI_SILT_STRIDER",
         "ANI_PILLARBACK_HAULER", "ANI_RIDGE_COURSER", "ANI_VAULTBACK_DRAY")
 HUNT = ("ANM_HookjawStalker", "PRD_VANE_RIPPERS", "PRD_IRONSTAG_STALKER")
+CARRION = HUNT + ("ANM_AshbackBoar", "ANM_ThornhideDray")
 FPS = 24
 
 
@@ -62,7 +63,9 @@ def pin_legs(arm, chains, frame):
 def bake(arm, name):
     poses = arm.pose.bones
     hunt, drink = name == "A_Pounce", name == "A_Drink"
-    frames = 36 if hunt else (96 if drink else 120)
+    sleep, rest_pose, feed = name == "A_Sleep", name == "A_Rest", name == "A_Feed"
+    frames = {"A_Pounce":36, "A_Drink":96, "A_Graze":120, "A_Sleep":288,
+              "A_Rest":144, "A_Feed":96}[name]
     scene = bpy.context.scene
     scene.render.fps, scene.render.fps_base = FPS, 1.
     scene.frame_start, scene.frame_end = 1, frames+1
@@ -91,7 +94,7 @@ def bake(arm, name):
     # low scraper doesn't receive the same pitch as a high-headed runner.
     pitch = min(1.42, max(.19, rest + (1.19 if drink else .99)))
     clearance = min(chain[0].bone.head_local.z-chain[2].bone.head_local.z for chain in chains)
-    drop = max(0., clearance)*(.09 if hunt else .21 if drink else .14)
+    drop = max(0., clearance)*(.09 if hunt else .38 if sleep else .26 if rest_pose else .21 if drink or feed else .14)
     for f in range(1, frames+2):
         u = (f-1)/frames
         t = u*math.tau
@@ -103,6 +106,22 @@ def bake(arm, name):
             crouch = smooth(u/.16)*smooth((.33-u)/.17) + .6*spring
             nod, turn = .17*crouch - .27*spring, 0.
             jaw = .27*spring
+        elif sleep or rest_pose:
+            # Fold in the rig's own knee planes. Keep the muzzle tucked
+            # while asleep, turn to check both flanks during a short rest.
+            breath = math.sin(t*(3 if sleep else 2))*hold
+            crouch = hold - .045*breath
+            nod = (-.47 if sleep else -.11)*hold + .033*breath
+            turn = (.62 if sleep else .52*math.sin(t))*hold
+            jaw = chew = 0.
+        elif feed:
+            # Two distinct bites, a quick upward tug, then chew.
+            phase = (2*u) % 1.
+            tug = smooth((phase-.32)/.10)*smooth((.75-phase)/.33)*hold
+            crouch = hold - .28*tug
+            nod = -pitch*hold + .42*tug + .05*chew
+            turn = .21*math.sin(t)*hold
+            jaw = .23*smooth(phase/.15)*smooth((.38-phase)/.12)*hold + .06*chew
         else:
             crouch = hold
             nod = -pitch*hold + .035*chew
@@ -123,7 +142,7 @@ def bake(arm, name):
         key("head", (-.14*crouch+.045*chew, 0, -.34*turn))
         key("jaw", (-jaw, 0, 0))
         for j in range(3):
-            key(f"tail_{j+1:02d}", (0, 0, .09*math.sin(t*2-j*.51)*hold))
+            key(f"tail_{j+1:02d}", (0, 0, (.015 if sleep else .09)*math.sin(t*2-j*.51)*hold))
         bpy.context.view_layer.update()
         pin_legs(arm, chains, f)
     # Validate evaluated curves, not just the analytic targets.
@@ -293,7 +312,12 @@ def export_species(source, out, sid):
     bpy.ops.object.select_all(action='DESELECT')
     arm.select_set(True)
     bpy.context.view_layer.objects.active = arm
-    clips = (SPECIAL[sid][0],) if sid in SPECIAL else ("A_Pounce",) if sid in HUNT else ("A_Graze","A_Drink")
+    if sid in SPECIAL:
+        clips = (SPECIAL[sid][0],)
+    else:
+        clips = ("A_Pounce", "A_Rest") if sid in HUNT else ("A_Graze", "A_Drink", "A_Rest", "A_Sleep")
+        if sid in CARRION:
+            clips += ("A_Feed",)
     for name in clips:
         if sid in SPECIAL:
             bake_special(arm,sid)

@@ -28,6 +28,7 @@ struct FQRPendingFaunaSpawn
 	FVector Location = FVector::ZeroVector;
 	float   Yaw      = 0.0f;
 	int32   HerdId   = 0;
+	int32   HerdMember = 0;
 };
 
 /**

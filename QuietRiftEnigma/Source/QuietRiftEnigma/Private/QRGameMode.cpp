@@ -2126,12 +2126,12 @@ void AQRGameMode::SpawnStarterFaunaBurst()
 		TEXT("AshbackBoar"), TEXT("GlasshornRunner"), TEXT("RidgebackGrazer"),
 		TEXT("ShardbackGrazer"), TEXT("ThornhideDray"), TEXT("HookjawStalker"),
 	};
-	static const int32 CountPer[] = { 3, 3, 2, 2, 1, 1 };
+	static const int32 CountPer[] = { 3, 3, 3, 2, 1, 1 };
 
 	TArray<UClass*> Derived;
 	GetDerivedClasses(AQRWildlifeBase::StaticClass(), Derived, true);
 
-	// Reuse the two starter grazers. The 60 m start-site check covers
+	// Place two adults and their calf together. The 60 m start-site check covers
 	// this area, outside the 40 m village and the grazer's 20 m flee radius.
 	const APlayerController* Host = W->GetFirstPlayerController();
 	const FRotator Heading(0.0, Host ? Host->GetControlRotation().Yaw : 0.0, 0.0);
@@ -2154,20 +2154,29 @@ void AQRGameMode::SpawnStarterFaunaBurst()
 		const float HoistCm = FMath::Max(CDO ? CDO->BodyHeightMeters : 1.0f, 0.5f) * 100.0f;
 		const bool bGrazers = CDO && CDO->SpeciesId == TEXT("ANM_RidgebackGrazer");
 		const int32 HerdId = 9000 + s;
+		FVector Anchor = FVector::ZeroVector;
+		int32 Members = 0;
+		// Give the extra calf its own stream to preserve later species' draws.
+		FRandomStream CalfStream(0xCA1F);
 		for (int32 i = 0; i < CountPer[s]; ++i)
 		{
-			const float Ang  = Rng.FRandRange(0.0f, 2.0f * PI);
-			const float Dist = Rng.FRandRange(15000.0f, 50000.0f);   // 150–500 m
+			FRandomStream& Draw = bGrazers && i == 2 ? CalfStream : Rng;
+			const float Ang  = Draw.FRandRange(0.0f, 2.0f * PI);
+			const float Dist = Draw.FRandRange(15000.0f, 50000.0f);   // 150–500 m
 			FVector Loc = Center + FVector(FMath::Cos(Ang) * Dist, FMath::Sin(Ang) * Dist, 0.0f);
 			FHitResult Hit;
 			bool bClose = false;
-			if (bGrazers)
+			if (Members)
+			{
+				Loc = Anchor + Heading.RotateVector(FVector(400. * Members, 450. * Members, 0.));
+			}
+			if (bGrazers && !Members)
 			{
 				// Try both sides of the initial view before the normal distant
 				// fallback. Do not move the predator or add animals on load.
 				for (const double Side : {1.0, -1.0})
 				{
-					const FVector Offset(5100.0 + 400.0 * i, Side * (700.0 + 450.0 * i), 0.0);
+					const FVector Offset(5100.0, Side * 700.0, 0.0);
 					const FVector Candidate = Center + Heading.RotateVector(Offset);
 					if (!QRTraceStaticGround(W, Candidate, Hit) || Hit.ImpactNormal.Z < 0.7 ||
 						!Hit.GetComponent() || Hit.GetComponent()->GetCollisionResponseToChannel(ECC_Pawn) != ECR_Block)
@@ -2179,16 +2188,18 @@ void AQRGameMode::SpawnStarterFaunaBurst()
 					break;
 				}
 			}
-			if (!bClose && (!QRTraceStaticGround(W, Loc, Hit) || Hit.ImpactNormal.Z < 0.6f)) continue;
+			if (!bClose && (!QRTraceStaticGround(W, Loc, Hit) || Hit.ImpactNormal.Z < 0.7f ||
+				!Hit.GetComponent() || Hit.GetComponent()->GetCollisionResponseToChannel(ECC_Pawn) != ECR_Block)) continue;
 			Loc = Hit.ImpactPoint;
 			FActorSpawnParameters SP;
 			SP.SpawnCollisionHandlingOverride =
 				ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
 			if (AQRWildlifeBase* A = W->SpawnActor<AQRWildlifeBase>(
-				Cls, Loc + FVector(0, 0, HoistCm), FRotator(0, Rng.FRandRange(0.0f, 360.0f), 0), SP))
+				Cls, Loc + FVector(0, 0, HoistCm), FRotator(0, Draw.FRandRange(0.0f, 360.0f), 0), SP))
 			{
-				A->HerdGroupId = (CountPer[s] > 1) ? HerdId : 0;
-				if (bClose) ++CloseGrazers;
+				if (!Members) Anchor = Loc;
+				A->JoinHerd(CountPer[s] > 1 ? HerdId : 0, Members++);
+				if (bGrazers && FVector::DistSquared2D(Loc,Center) <= 6000.*6000.) ++CloseGrazers;
 				++Spawned;
 			}
 		}

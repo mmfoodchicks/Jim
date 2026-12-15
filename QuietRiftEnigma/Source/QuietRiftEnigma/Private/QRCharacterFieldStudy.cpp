@@ -137,6 +137,12 @@ void AQRCharacter::TickFieldStudy(float DeltaSeconds)
 		const auto* Site=bRemains ? AQRCarcassSite::ForBody(Subject) : nullptr;
 		FString Caption=bRemains ? TEXT("Examining remains") : TEXT("Observing wildlife");
 		if (Site) Caption=Site->Readout();
+		else if (const auto* Live = Cast<AQRWildlifeBase>(Subject); Live && !bRemains)
+		{
+			const FString Activity = StaticEnum<EQRWildlifeAIState>()->GetDisplayNameTextByValue(int64(Live->AIState)).ToString();
+			Caption = (Live->bJuvenile ? FString(TEXT("Juvenile")) : Live->SpeciesDisplayName.ToString())
+				+ TEXT("  /  ") + Activity;
+		}
 		HUD->SetStudyReadout(Caption,Fraction);
 	}
 	if (Fraction>=1.f)
@@ -159,7 +165,9 @@ void AQRCharacter::LogFieldStudy(AActor* Subject)
 		Name = Animal->SpeciesDisplayName;
 		const FString RoleText = StaticEnum<EQRWildlifeBehaviorRole>()->GetDisplayNameTextByValue(int64(Animal->BehaviorRole)).ToString();
 		const FString Habitat = StaticEnum<EQRBiomeType>()->GetDisplayNameTextByValue(int64(Animal->PreferredBiome)).ToString();
-		Details = FString::Printf(TEXT("%s    /    %s\n%.1f m long    /    %.1f kg\n\n%s"),
+		// A species entry can outlive this sighting. Keep adult measurements
+		// consistent whether a calf or an adult was encountered first.
+		Details = FString::Printf(TEXT("%s    /    %s\nAdult    /    %.1f m long    /    %.1f kg\n\n%s"),
 			*RoleText,*Habitat,Animal->BodyLengthMeters,Animal->MassKg,QRFieldStudy::Notes(Id));
 	}
 	else if (const auto* Flyer=Cast<AQRScavengerFlight>(Subject))

@@ -21,6 +21,7 @@
 #include "Engine/SkeletalMesh.h"
 #include "QRWildlifeActor.h"
 #include "QRWildlifeBase.h"
+#include "QRWildlifeAIController.h"
 #include "UObject/UObjectHash.h"
 #include "QRBuildModeComponent.h"
 #include "QRInputDefaults.h"
@@ -1749,6 +1750,9 @@ void AQRCharacter::DoInteract(AActor* Target)
 					Received.Add(FString::Printf(TEXT("+%d %s"),Qty-Remainder,*FQRItemCatalog::DisplayNameOf(Y.ItemId).ToString()));
 			}
 
+			if (HasAuthority() && (Gathered>0 || Dropped>0))
+				AQRWildlifeAIController::ReportDisturbance(GetWorld(), this, GetActorLocation(),
+					bTree ? 2400.f : 750.f, false);
 			if (IsLocallyControlled() && (Gathered>0 || Dropped>0))
 			{
 				const auto* Rock=Cast<AQRMineralNode>(Node);

@@ -218,6 +218,16 @@ public:
 	UPROPERTY(BlueprintReadOnly, Replicated, Category = "AI")
 	int32 HerdGroupId = 0;
 
+	// Member indices count accepted placements. Only the server plans trips.
+	void JoinHerd(int32 Group, int32 Member);
+	bool bHerdLead = false;
+
+	UPROPERTY(ReplicatedUsing=OnRep_Juvenile, BlueprintReadOnly, Category="QR|Wildlife")
+	bool bJuvenile = false;
+
+	UFUNCTION()
+	void OnRep_Juvenile();
+
 	// Minimum time between herd-alert waves from this animal. Species
 	// overrides of OnThreatDetected call AlertHerd back, so without this
 	// gate two herd-mates re-alert each other in unbounded mutual

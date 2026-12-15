@@ -1,4 +1,8 @@
 #include "QRCarcassSite.h"
+#include "QRWildlifeBase.h"
+#include "QRSurvivalComponent.h"
+#include "EngineUtils.h"
+#include "GameFramework/PlayerController.h"
 #include "QRMissionDirector.h"
 #include "QRWorldItem.h"
 #include "QRItemDefinition.h"
@@ -147,6 +151,30 @@ void AQRScavengerFlight::Tick(float DeltaSeconds)
 		return;
 	}
 	const FVector Center=Site->GetActorLocation();
+	// Keep circling while a hunter or survivor is guarding the body.
+	// Check only during descent and once more at the point of feeding.
+	if (FlightTime >= NextDive-4.f && (FlightTime >= NextSafetyCheck || FlightTime >= NextDive))
+	{
+		NextSafetyCheck = FlightTime + .5f;
+		bool Guarded = false;
+		for (auto It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
+		{
+			const APlayerController* PC = It->Get();
+			const APawn* Visitor = PC ? PC->GetPawn() : nullptr;
+			if (!Visitor || FVector::DistSquared(Visitor->GetActorLocation(), Center) > 850.*850.) continue;
+			const auto* Vitals = Visitor->FindComponentByClass<UQRSurvivalComponent>();
+			if (!Vitals || !Vitals->bIsDead) { Guarded = true; break; }
+		}
+		if (!Guarded)
+		{
+			for (TActorIterator<AQRWildlifeBase> It(GetWorld()); It; ++It)
+			{
+				if (It->IsDead() || It->IsDormant() || It->BehaviorRole != EQRWildlifeBehaviorRole::Predator) continue;
+				if (FVector::DistSquared(It->GetActorLocation(),Center) < 650.*650.) { Guarded = true; break; }
+			}
+		}
+		if (Guarded) NextDive = FlightTime + 9.f;
+	}
 	const double T=FlightTime*(bChoir ? .48 : .82);
 	const double Dip=FMath::Clamp(1.-FMath::Abs(FlightTime-NextDive)/4.,0.,1.);
 	const double Reach=FMath::Lerp(470.,65.,Dip)*FMath::Min(1.,FlightTime/4.);
@@ -162,7 +190,10 @@ void AQRScavengerFlight::Tick(float DeltaSeconds)
 	SetActorLocationAndRotation(Next,Bank);
 	if (FlightTime>=NextDive)
 	{
-		if (FVector::DistSquared(Next,Center)<180.*180.) Site->Feed();
+		Query.AddIgnoredActor(Site->GetOwner());
+		if (FVector::DistSquared(Next,Center)<180.*180. &&
+			!GetWorld()->LineTraceTestByChannel(Next,Center+FVector(0,0,30),ECC_WorldStatic,Query))
+			Site->Feed();
 		NextDive+=32.f;
 	}
 }

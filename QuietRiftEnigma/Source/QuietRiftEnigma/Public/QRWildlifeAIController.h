@@ -103,6 +103,8 @@ public:
 	// Called by AQRWildlifeBase::NotifyThreat: make Threat this animal's
 	// current target and remember it for PushedTargetMemorySeconds.
 	void SetThreatTarget(AActor* Threat);
+	static void ReportDisturbance(UWorld* World, AActor* Source, const FVector& Origin,
+		float Radius, bool bDeath);
 
 protected:
 	virtual void OnPossess(APawn* InPawn) override;
@@ -196,6 +198,16 @@ private:
 	float NextWaterSec = 0;
 	float WaterDeadline = 0;
 	float NextGrazeSec = 0;
+	float NextRestSec = 0;
+	float InvestigateUntil = 0;
+	bool bStartled = false;
+	bool IsGroundHunter() const;
+	FVector NoiseOrigin = FVector::ZeroVector;
+	FVector LastKnown = FVector::ZeroVector;
+	FVector PathGoal = FVector::ZeroVector;
+	bool IsHerdMate(const AQRWildlifeBase* Other, double Range) const;
+	bool StartRest(float Now);
+	bool Senses(const APawn* Subject, double Distance) const;
 	float HuntStart = 0;
 	float LastSeen = 0;
 	float RestUntil = 0;
@@ -208,6 +220,7 @@ private:
 
 	/** Vector-away-from-threat destination, projected to navmesh. */
 	FVector PickFleeTarget(const AActor* Threat) const;
+	FVector EscapeFrom(const FVector& Origin) const;
 
 	/** Apply an attack swing if cooldown ready and target alive. */
 	void TryAttack(AActor* Target);

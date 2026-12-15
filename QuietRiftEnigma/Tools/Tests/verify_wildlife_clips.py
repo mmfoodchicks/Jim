@@ -63,7 +63,7 @@ def check(source, output, sid, clip, frames):
         else:
             travel.append(poses['head'].head.z)
             for p in poses:
-                if p.name.startswith('leg_') and p.name.endswith('_c'):
+                if p.name.startswith('leg') and p.name.endswith('_c'):
                     assert (p.head-p.bone.head_local).length < .003, (sid, 'foot slide', p.name)
     if sid == 'PRD_TRENCH_DIGGERS':
         for angles, expected in zip(spin, (2, -2)):
@@ -80,7 +80,12 @@ if __name__ == '__main__':
     args = sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else []
     source, output = map(Path, args) if args else (
         ROOT/'Content/Meshes/wildlife_rigged', ROOT/'Saved/QRWildlifeMotion')
+    for sid in motion.FEED + motion.HUNT:
+        check(source, output, sid, 'A_Rest', 144)
+    for sid in motion.CARRION:
+        check(source, output, sid, 'A_Feed', 96)
     for sid in motion.FEED:
+        check(source, output, sid, 'A_Sleep', 288)
         check(source, output, sid, 'A_Graze', 120)
         check(source, output, sid, 'A_Drink', 96)
     for sid in motion.HUNT:

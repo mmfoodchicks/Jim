@@ -1100,6 +1100,7 @@ bool AQRWorldGenSpawner::StepFaunaPlan(double DeadlineSeconds)
 				Loc.Z += Body.LiftCm(Surface.ImpactNormal.Z);
 			}
 			Plan(Cls, Loc, Yaw, HerdId);
+			PendingFauna.Last().HerdMember = PendingFauna.Num() - FirstMember - 1;
 			++FaunaPlanned;
 		}
 	}
@@ -1255,7 +1256,7 @@ int32 AQRWorldGenSpawner::SpawnPendingFauna(int32 MaxCount)
 		{
 			if (AQRWildlifeBase* WB = Cast<AQRWildlifeBase>(A))
 			{
-				WB->HerdGroupId = P.HerdId;
+				WB->JoinHerd(P.HerdId, P.HerdMember);
 			}
 			++FaunaPlacedThisPass;
 		}

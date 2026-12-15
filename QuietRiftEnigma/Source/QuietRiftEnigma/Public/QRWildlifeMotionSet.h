@@ -30,4 +30,10 @@ public:
 	TObjectPtr<UAnimSequence> Drink;
 	UPROPERTY(EditAnywhere, Category="Motion")
 	TObjectPtr<UAnimSequence> Pounce;
+	UPROPERTY(EditAnywhere, Category="Motion")
+	TObjectPtr<UAnimSequence> Rest;
+	UPROPERTY(EditAnywhere, Category="Motion")
+	TObjectPtr<UAnimSequence> Sleep;
+	UPROPERTY(EditAnywhere, Category="Motion")
+	TObjectPtr<UAnimSequence> Feed;
 };

@@ -66,11 +66,12 @@ def _persist(sid, source, base, factory, cls):
     if not skeleton:
         raise RuntimeError('Missing skeleton')
     values = {'body': mesh}
-    for key in ('Idle','Walk','Run','Death','Graze','Drink','Pounce'):
+    optional = ('Graze','Drink','Pounce','Rest','Sleep','Feed')
+    for key in ('Idle','Walk','Run','Death') + optional:
         token = 'A_'+key
         anim = find(dest, 'AnimSequence', token)
         extra = OUTPUT/sid/(token+'.fbx')
-        if not anim and key in ('Graze','Drink','Pounce') and extra.is_file():
+        if not anim and key in optional and extra.is_file():
             _clip(extra, dest+'/Motion', skeleton)
             anim = find(dest, 'AnimSequence', token)
             if not anim:

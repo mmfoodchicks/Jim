@@ -88,6 +88,7 @@ private:
 	UFUNCTION() void OnRep_Form();
 	float FlightTime = 0;
 	float NextDive = 22;
+	float NextSafetyCheck = 0;
 	float FlyAway = 0;
 	float FallSpeed = 0;
 	TWeakObjectPtr<AActor> DownedBy;

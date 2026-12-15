@@ -1,6 +1,7 @@
 #include "QRWildlifeBase.h"
 #include "QRCarcassSite.h"
 #include "QRWildlifeMotionSet.h"
+#include "QRWildlifeEcology.h"
 #include "Wildlife/QRWildlife_TrenchDiggers.h"
 #include "Misc/PackageName.h"
 #include "QRFaunaPlacement.h"
@@ -195,6 +196,9 @@ void AQRWildlifeBase::TickAnimSwap()
 			Want = bTrapdoor ? MotionSet->Run.Get() : MotionSet->Pounce.Get();
 		else if (AIState == EQRWildlifeAIState::Grazing) Want = MotionSet->Graze;
 		else if (AIState == EQRWildlifeAIState::Drinking) Want = MotionSet->Drink;
+		else if (AIState == EQRWildlifeAIState::Resting) Want = MotionSet->Rest;
+		else if (AIState == EQRWildlifeAIState::Sleeping) Want = MotionSet->Sleep;
+		else if (AIState == EQRWildlifeAIState::Scavenging) Want = MotionSet->Feed;
 		if (Want && (Want->GetSkeleton()!=MotionSet->Body->GetSkeleton() || Want->GetPlayLength()<=0)) Want = nullptr;
 	}
 	if (!Want && !bTrapdoor && (Speed >= RunAnimSpeedThreshold ||
@@ -223,6 +227,12 @@ void AQRWildlifeBase::TickAnimSwap()
 	{
 		const float Period = bDig ? Digger->DigCycleSeconds : AttackIntervalSeconds;
 		SMC->SetPlayRate(Want->GetPlayLength()/FMath::Max(.25f,Period));
+	}
+	else if (MotionSet && !bTrapdoor && (MotionSet->Walk == Want || MotionSet->Run == Want))
+	{
+		const float Nominal = MotionSet->Walk == Want ? MoveSpeedWalk :
+			(AIState == EQRWildlifeAIState::Charging ? MoveSpeedCharge : MoveSpeedFlee);
+		SMC->SetPlayRate(QRWildlifeEcology::GaitRate(Speed, Nominal, bJuvenile));
 	}
 }
 
@@ -360,7 +370,7 @@ void AQRWildlifeBase::SetupFallbackVisual()
 	}
 
 	const float HalfHeightCm = GetCapsuleComponent()
-		? GetCapsuleComponent()->GetScaledCapsuleHalfHeight()
+		? GetCapsuleComponent()->GetUnscaledCapsuleHalfHeight()
 		: BodyHeightMeters * 50.0f;
 	const float TargetHeightCm = FMath::Max(BodyHeightMeters * 100.0f, 20.0f);
 
@@ -524,6 +534,7 @@ void AQRWildlifeBase::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutL
 	DOREPLIFETIME(AQRWildlifeBase, AIState);
 	DOREPLIFETIME(AQRWildlifeBase, bIsDead);
 	DOREPLIFETIME(AQRWildlifeBase, HerdGroupId);
+	DOREPLIFETIME(AQRWildlifeBase, bJuvenile);
 }
 
 void AQRWildlifeBase::BeginPlay()
@@ -792,6 +803,24 @@ void AQRWildlifeBase::SetAIState(EQRWildlifeAIState NewState)
 	}
 }
 
+void AQRWildlifeBase::JoinHerd(int32 Group, int32 Member)
+{
+	HerdGroupId = Group;
+	bHerdLead = Group != 0 && Member == 0;
+	if (Group && Member == 2 && (SpeciesId == TEXT("ANM_RidgebackGrazer") ||
+		SpeciesId == TEXT("ANM_GlasshornRunner") || SpeciesId == TEXT("ANI_SHARDBACK_GRAZER")))
+	{
+		bJuvenile = true;
+		OnRep_Juvenile();
+	}
+}
+
+void AQRWildlifeBase::OnRep_Juvenile()
+{
+	// Scale the capsule and the authored body together, including on join-in-progress.
+	SetActorScale3D(FVector(bJuvenile ? QRWildlifeEcology::YoungScale : 1.f));
+}
+
 void AQRWildlifeBase::AlertHerd(AActor* Threat)
 {
 	if (HerdGroupId == 0 || !GetWorld()) return;
@@ -810,10 +839,10 @@ void AQRWildlifeBase::AlertHerd(AActor* Threat)
 	for (TActorIterator<AQRWildlifeBase> It(GetWorld()); It; ++It)
 	{
 		AQRWildlifeBase* Other = *It;
-		if (!Other || Other == this || Other->HerdGroupId != HerdGroupId || Other->bIsDead)
+		if (!Other || Other == this || Other->HerdGroupId != HerdGroupId || Other->bIsDead ||
+			Other->SpeciesId != SpeciesId || Other->IsDormant() ||
+			FVector::DistSquared(GetActorLocation(), Other->GetActorLocation()) > 6000.*6000.)
 			continue;
-		// A sleeping (far-from-player) mate stays asleep.
-		if (Other->bDormant) continue;
 		// Skip mates already alerted this wave, and stamp BEFORE notifying
 		// so the receiver's own NotifyThreat → AlertHerd is a no-op
 		// instead of a recursive wave. Keep this order.
@@ -869,6 +898,11 @@ void AQRWildlifeBase::OnDied_Implementation(AActor* Killer)
 	bIsDead = true;
 	SetNavInvokerActive(false);
 	SetAIState(EQRWildlifeAIState::Dead);
+	if (HasAuthority())
+	{
+		if (Killer && Killer != this && Killer->IsA<APawn>()) AlertHerd(Killer);
+		AQRWildlifeAIController::ReportDisturbance(GetWorld(), Killer, GetActorLocation(), 2600.f, true);
+	}
 
 	UE_LOG(LogTemp, Log, TEXT("[Wildlife] %s died (killer=%s)"),
 		*GetName(), Killer ? *Killer->GetName() : TEXT("<none>"));
