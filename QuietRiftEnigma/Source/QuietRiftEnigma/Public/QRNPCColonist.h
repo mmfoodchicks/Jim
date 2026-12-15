@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "QRNPCActor.h"
 #include "QRTypes.h"
+#include "QRSaveTypes.h"
 #include "QRNPCColonist.generated.h"
 
 class AQRCharacter;
@@ -98,6 +99,29 @@ public:
 	// Re-snap AssignedWorkPost to the nearest station for the role (the
 	// GameMode calls this after giving an older save its farm plots).
 	void RefreshWorkPost();
+
+	UPROPERTY(Replicated) FQRColonistCareer Career;
+	UPROPERTY(Replicated) float WorkRate=1.f;
+	UPROPERTY(Replicated) float TravelRate=1.f;
+	UPROPERTY(Replicated) float SkillRate=1.f;
+	bool Leads() const { return Career.Office.IsValid(); }
+	bool IsTraining() const { return Career.Duty==EQRLeaderDuty::Training; }
+	bool AtDesk() const { return Leads() && Career.Duty==EQRLeaderDuty::Office; }
+	bool CanWorkJob() const;
+	bool Matches() const { return Career.Specialty==ColonistRole; }
+	bool FitsDepartment() const;
+	float Aptitude() const;
+	int32 LeaderLevel() const;
+	float CommandRate() const;
+	FString Profile() const;
+	static FString RoleName(EQRNPCRole CraftRole);
+	static EQRNPCRole Department(EQRNPCRole CraftRole);
+	void StartCareer();
+	void RollAura(int32 Slot, bool bTier);
+	void SetDuty(EQRLeaderDuty Duty, AQRCharacter* Player=nullptr);
+	void UpdateRegistry();
+	static void AdvanceTeams(UWorld* World,float Hours,float Seconds);
+	float CropFraction=0.f;
 
 	// ── Recruitment (talk menu) ───────────────────────────────────
 	// False = a survivor who isn't part of the colony yet: no registry

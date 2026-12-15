@@ -1,9 +1,12 @@
 #include "QRBuildModeComponent.h"
 #include "QRBuildPieceTag.h"
 #include "QRFramePiece.h"
+#include "QRWorldItem.h"
+#include "QRItemDefinition.h"
 #include "QRItemCatalog.h"
 #include "QRHUD.h"
 #include "QRCharacter.h"
+#include "QRNPCColonist.h"
 #include "GameFramework/PlayerController.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
@@ -262,6 +265,7 @@ void UQRBuildModeComponent::EndPlay(const EEndPlayReason::Type Reason)
 void UQRBuildModeComponent::DestroyGhost()
 {
 	Readout(nullptr);
+	RemovalTarget.Reset();
 	PreviewState=-1;
 	ReadoutDelay=0.f;
 	PreviewTint=nullptr;
@@ -651,6 +655,15 @@ bool UQRBuildModeComponent::TryConfirmPlacement()
 		if (auto* GM=W->GetAuthGameMode<AQRGameMode>(); GM && !GM->bCreativeMode)
 			GM->CompleteMission(CurrentPieceId==CookfireId() ? TEXT("FIELD_FIRE") : TEXT("FIELD_SHELTER"));
 	}
+	if (auto* Frame=Cast<AQRFramePiece>(Piece)) Frame->Assemble();
+	if (!IsCreative() && (Piece->IsA<AQRFramePiece>() || Piece->IsA<AQRFieldShelter>()))
+		if (auto* Paid=Piece->FindComponentByClass<UQRBuildPieceTag>())
+			for (const auto& Cost : QRBuildTotals(Row->MaterialCost))
+				if (Cost.Value>=2) Paid->Salvage.Add(Cost.Key,Cost.Value/2);
+	RemovalTarget.Reset();
+	if (Piece->IsA<AQRCraftingBench>() || Piece->IsA<AQRFarmPlotActor>())
+		for (TActorIterator<AQRNPCColonist> It(W); It; ++It)
+			if (It->CanWorkJob()) It->RefreshWorkPost();
 	OnPiecePlaced.Broadcast(Piece);
 	if (bCamp) ExitBuildMode();
 	else UpdateGhost();
@@ -779,7 +792,9 @@ void UQRBuildModeComponent::CapturePieceState(const AActor* Piece, FQRBuildableS
 	{
 		Out.bFramed=true;
 		Out.bDoorOpen=Frame->IsOpen();
+		Out.bLampOff=Frame->LampOff();
 	}
+	if (const auto* Paid=Piece->FindComponentByClass<UQRBuildPieceTag>()) Out.Salvage=Paid->Salvage;
 	if (const AQRDepotActor* Depot = Cast<AQRDepotActor>(Piece))
 	{
 		// Depot contents: the colony stockpile (harvests, mission rewards)
@@ -909,6 +924,11 @@ int32 UQRBuildModeComponent::RestoreFromSave(UWorld* World, UDataTable* Catalog,
 			: SpawnPlacedPiece(World,Mesh,S.PieceId,Xform,Guid,PieceClass);
 		if (Piece)
 		{
+			if (auto* Frame=Cast<AQRFramePiece>(Piece))
+			{
+				Frame->SetLampOff(S.bLampOff);
+			}
+			if (auto* Paid=Piece->FindComponentByClass<UQRBuildPieceTag>()) Paid->Salvage=S.Salvage;
 			ApplyPieceState(Piece, S);
 			++Restored;
 		}
@@ -918,4 +938,54 @@ int32 UQRBuildModeComponent::RestoreFromSave(UWorld* World, UDataTable* Catalog,
 		}
 	}
 	return Restored;
+}
+
+FText UQRBuildModeComponent::RequestRemoval(AActor* Piece)
+{
+	if (!bBuildModeActive || !GetOwner() || !GetOwner()->HasAuthority() || !IsValid(Piece))
+	{
+		RemovalTarget.Reset();
+		return FText::FromString(TEXT("Aim at a nearby cabin piece."));
+	}
+	const auto* Paid=Piece->FindComponentByClass<UQRBuildPieceTag>();
+	const auto* Frame=Cast<AQRFramePiece>(Piece);
+	if (!Paid || (!Frame && !Piece->IsA<AQRFieldShelter>()))
+	{
+		RemovalTarget.Reset();
+		return FText::FromString(TEXT("Only cabin pieces and field shelters can be dismantled."));
+	}
+	const FString Reason=Frame ? Frame->RemovalBlocker() : FString();
+	if (!Reason.IsEmpty()) { RemovalTarget.Reset(); return FText::FromString(Reason); }
+	const double Now=GetWorld()->GetTimeSeconds();
+	if (RemovalTarget.Get()!=Piece || Now>RemovalUntil)
+	{
+		RemovalTarget=Piece;
+		RemovalUntil=Now+4.;
+		TArray<FString> Refund;
+		for (const auto& Pair : Paid->Salvage)
+			Refund.Add(FString::Printf(TEXT("%d %s"),Pair.Value,*FQRItemCatalog::DisplayNameOf(Pair.Key).ToString()));
+		const auto* Plan=FindPieceRow(Paid->PieceId);
+		return FText::FromString(FString::Printf(TEXT("F again to dismantle %s   /   %s"),
+			Plan ? *Plan->DisplayName.ToString() : TEXT("piece"),
+			Refund.IsEmpty() ? TEXT("No salvage") : *FString::Join(Refund,TEXT(", "))));
+	}
+	RemovalTarget.Reset();
+	const auto Refund=Paid->Salvage;
+	if (!Piece->Destroy()) return FText::FromString(TEXT("Cannot remove this piece."));
+	for (const auto& Pair : Refund)
+	{
+		const auto* Def=UQRItemDefinition::FindById(Pair.Key);
+		if (!Def) continue;
+		int32 Left=Pair.Value;
+		if (auto* Inv=GetOwnerInventory()) Inv->TryAddByDefinition(Def,Pair.Value,Left);
+		if (Left>0)
+		{
+			FActorSpawnParameters Params;
+			Params.SpawnCollisionHandlingOverride=ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+			const FVector At=GetOwner()->GetActorLocation()+GetOwner()->GetActorForwardVector()*65.;
+			if (auto* Drop=GetWorld()->SpawnActor<AQRWorldItem>(AQRWorldItem::StaticClass(),At,FRotator::ZeroRotator,Params))
+				Drop->InitializeFrom(Def,Left);
+		}
+	}
+	return FText::FromString(TEXT("Piece dismantled."));
 }

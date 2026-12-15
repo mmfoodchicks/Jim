@@ -89,6 +89,8 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Crafting",
 		meta = (ClampMin = "0.1", ClampMax = "10"))
 	float CraftSpeedMultiplier = 1.0f;
+	// Live department assistance, recalculated by the colony heartbeat.
+	float CrewRate=1.f;
 
 	// F6-7: the bound player inventory only feeds the bench (and receives
 	// its output) while its owner is this close. 0 = no limit.

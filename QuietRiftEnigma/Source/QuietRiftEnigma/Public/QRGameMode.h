@@ -550,6 +550,7 @@ private:
 	// Colony stage share them).
 	static constexpr int32 StarterColonistCount = 8;
 	bool HasStarterVillageNear(const FVector& Center) const;
+	void SpawnFieldVeterans(const FVector& Center);
 	bool SpawnStarterColonist(int32 Index, const FVector& Center);
 
 	// Spawn the AQRResourceStreamer if bStreamResources and none exists.

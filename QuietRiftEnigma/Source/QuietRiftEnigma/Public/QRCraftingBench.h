@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
+#include "QRTypes.h"
 #include "QRCraftingBench.generated.h"
 
 class UStaticMeshComponent;
@@ -80,6 +81,7 @@ public:
 	// ── Research Bench (S6-8) ────────────────
 	// A bench built as BLD_STATION_RESEARCH_BENCH opens the research
 	// widget instead of the crafting one and works one project at a time.
+	EQRNPCRole CrewRole() const;
 	bool IsResearchBench() const { return StationPieceId == ResearchBenchPieceId(); }
 
 	// W5: a station with a fire in it (Cookfire, kilns, forge) -- F there

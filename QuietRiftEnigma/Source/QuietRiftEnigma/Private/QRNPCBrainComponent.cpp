@@ -287,6 +287,8 @@ bool UQRNPCBrainComponent::StepTowardTarget(float DeltaSeconds)
 	// A follower jogs to catch up and runs when left far behind, so a
 	// walking player doesn't outpace a 1.3 m/s villager.
 	float Speed = WalkSpeed;
+	if (State==EQRNPCBrainState::Work)
+		if (const auto* Worker=Cast<AQRNPCColonist>(Owner)) Speed*=Worker->TravelRate;
 	if (FollowLeader.IsValid())
 	{
 		const float Gap = FVector::Dist2D(Owner->GetActorLocation(), CurrentTarget);

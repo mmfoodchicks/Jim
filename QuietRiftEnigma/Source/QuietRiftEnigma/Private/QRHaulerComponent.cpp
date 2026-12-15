@@ -1,5 +1,6 @@
 #include "QRHaulerComponent.h"
 #include "QRNPCMovement.h"
+#include "QRNPCColonist.h"
 #include "QRDepotActor.h"
 #include "QRSaveSnapshotLibrary.h"
 #include "QRInventoryComponent.h"
@@ -103,6 +104,15 @@ void UQRHaulerComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 {
 	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
 
+	if (const auto* Worker=Cast<AQRNPCColonist>(GetOwner()))
+	{
+		if (!Worker->HasAuthority()) return;
+		if (!Worker->CanWorkJob() || Worker->ColonistRole!=EQRNPCRole::Hauler)
+		{
+			if (State!=EQRHaulerState::Idle) AbortRun();
+			return;
+		}
+	}
 	// A raid reaction (flee / hide / fight) owns the body: drop the run.
 	if (State != EQRHaulerState::Idle && GetOwner())
 	{
@@ -303,7 +313,8 @@ bool UQRHaulerComponent::MoveToward(const FVector& Destination, float DeltaTime)
 	// Shared ground movement (S4-P8): the old Z-locked unswept step
 	// hovered downhill and walked through walls.
 	const EQRNPCMoveResult R =
-		FQRNPCMovement::StepToward(Owner, Destination, MoveSpeed, DeltaTime, InteractRange);
+		FQRNPCMovement::StepToward(Owner, Destination, MoveSpeed*
+			(Cast<AQRNPCColonist>(Owner) ? CastChecked<AQRNPCColonist>(Owner)->TravelRate : 1.f), DeltaTime, InteractRange);
 	BlockedSeconds = (R == EQRNPCMoveResult::Blocked) ? BlockedSeconds + DeltaTime : 0.0f;
 	return R == EQRNPCMoveResult::Arrived;
 }

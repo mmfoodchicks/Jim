@@ -655,6 +655,7 @@ private:
 	// Piece picker mounted on entering build mode; G-exit dismisses it.
 	UPROPERTY()
 	TObjectPtr<class UQRBuildPieceSelectorWidget> BuildSelectorOpen = nullptr;
+	UPROPERTY() TObjectPtr<class UQRSettlementWidget> SettlementPanel;
 
 	// Look() multiplier, persisted by the settings widget ("MouseSensitivity").
 	float MouseSensitivityMult = 1.0f;

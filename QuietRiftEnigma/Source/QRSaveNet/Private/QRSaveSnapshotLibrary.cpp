@@ -5,6 +5,7 @@
 #include "QRSurvivalComponent.h"
 #include "QRResearchComponent.h"
 #include "QRLeaderComponent.h"
+#include "QRColonyStateComponent.h"
 
 // ── Definition resolver ──────────────────────────────────────────
 
@@ -331,4 +332,40 @@ void FQRSaveSnapshot::ApplyLeader(UQRLeaderComponent* Leader, const FQRLeaderSav
 
 	// LeaderBuff / level / cross-craft penalty derive from the aptitudes.
 	Leader->RecalculateLeaderDerivedStats();
+}
+
+void FQRSaveSnapshot::CaptureCareer(EQRNPCRole Role,const FQRColonistCareer& Career,FQRNPCSaveData& Out)
+{
+	Out.ColonistRole=static_cast<uint8>(Role);
+	Out.Career=Career;
+}
+
+void FQRSaveSnapshot::ApplyCareer(EQRNPCRole& Role,FQRColonistCareer& Career,const FQRNPCSaveData& Data)
+{
+	Role=static_cast<EQRNPCRole>(Data.ColonistRole);
+	Career=Data.Career;
+	if (!Career.Office.IsValid()) Career.Duty=EQRLeaderDuty::Office;
+	if (Career.Duty==EQRLeaderDuty::Training && (!Career.School.IsValid() ||
+		!Career.Auras.IsValidIndex(Career.TrainingSlot)))
+	{
+		Career.Duty=EQRLeaderDuty::Office;
+		Career.School.Invalidate();
+		Career.InstructorOffice.Invalidate();
+		Career.TrainingSlot=INDEX_NONE;
+		Career.TrainingHours=0.f;
+	}
+}
+
+void FQRSaveSnapshot::CaptureColony(const UQRColonyStateComponent* State,FQRGameSaveData& Out)
+{
+	if (!State) return;
+	Out.ColonyMorale=State->ColonyMorale;
+	Out.LeadershipInstability=State->LeadershipInstabilityScore;
+}
+
+void FQRSaveSnapshot::ApplyColony(UQRColonyStateComponent* State,const FQRGameSaveData& Data)
+{
+	if (!State) return;
+	State->SetColonyMorale(Data.ColonyMorale);
+	State->LeadershipInstabilityScore=FMath::Clamp(Data.LeadershipInstability,0.f,100.f);
 }

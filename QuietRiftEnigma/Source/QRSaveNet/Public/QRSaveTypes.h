@@ -203,6 +203,8 @@ struct QRSAVENET_API FQRBuildableSaveData
 	// Absent in older saves. Those pieces use their original mesh pivots.
 	UPROPERTY() bool bFramed = false;
 	UPROPERTY() bool bDoorOpen = false;
+	UPROPERTY() bool bLampOff=false;
+	UPROPERTY() TMap<FName,int32> Salvage;
 	UPROPERTY() FName StationTag;
 	UPROPERTY() FVector Location = FVector::ZeroVector;
 	UPROPERTY() FRotator Rotation = FRotator::ZeroRotator;
@@ -276,6 +278,41 @@ struct QRSAVENET_API FQRChunkDelta
 	UPROPERTY() TArray<FName> DestroyedActorIds;
 };
 
+UENUM()
+enum class EQRLeaderDuty : uint8 { Office, FieldWork, Escort, Training };
+
+USTRUCT()
+struct QRSAVENET_API FQRTeamAura
+{
+	GENERATED_BODY()
+	UPROPERTY() bool bAlternative=false;
+	UPROPERTY() int32 Tier=1;
+	UPROPERTY() float Value=0.f;
+};
+
+USTRUCT()
+struct QRSAVENET_API FQRColonistCareer
+{
+	GENERATED_BODY()
+	UPROPERTY() EQRNPCRole Specialty=EQRNPCRole::Unassigned;
+	UPROPERTY() bool bVeteran=false;
+	UPROPERTY() float XP=0.f;
+	UPROPERTY() float Skill=0.f;
+	UPROPERTY() float Composure=0.f;
+	UPROPERTY() FGuid Office;
+	UPROPERTY() FGuid Bunk;
+	UPROPERTY() EQRLeaderDuty Duty=EQRLeaderDuty::Office;
+	UPROPERTY() TArray<FQRTeamAura> Auras;
+	UPROPERTY() float ShakenHours=0.f;
+	UPROPERTY() int32 Trials=0;
+	UPROPERTY() int32 TrainingSlot=INDEX_NONE;
+	UPROPERTY() float TrainingHours=0.f;
+	UPROPERTY() float CooldownHours=0.f;
+	UPROPERTY() FGuid School;
+	UPROPERTY() FGuid InstructorOffice;
+	UPROPERTY() bool bRollTier=false;
+};
+
 // One NPC's mid-game snapshot. AQRNPCActor instances aren't level-
 // authored so saving the class + location means load can respawn them
 // where they walked off to instead of reverting to the spawner ring.
@@ -301,6 +338,7 @@ struct QRSAVENET_API FQRNPCSaveData
 	// every colonist forget their job on reload — the job AI keyed off a
 	// role that reset to Unassigned.
 	UPROPERTY() uint8   ColonistRole       = 0;
+	UPROPERTY() FQRColonistCareer Career;
 
 	// SaveVersion 10: villager recruitment. A survivor met but not yet
 	// recruited keeps their trust, need and whether it was met. Older
@@ -347,6 +385,7 @@ struct QRSAVENET_API FQRGameSaveData
 	UPROPERTY() FQRResearchSaveData ResearchData;
 	UPROPERTY() TArray<FQRBuildableSaveData> ColonyBuildables;
 	UPROPERTY() float ColonyMorale = 50.0f;
+	UPROPERTY() float LeadershipInstability=0.f;
 	UPROPERTY() EQREndingPath EndingPath = EQREndingPath::None;
 
 	// Leader state per leader type (keyed by EQRLeaderType cast to uint8 for TMap serialization)

@@ -79,6 +79,23 @@ void UQRInventoryComponent::ReturnInstanceToGrid(UQRItemInstance* Item)
 
 EQRInventoryResult UQRInventoryComponent::TryAddItem(UQRItemInstance* Item, int32& OutRemainder)
 {
+	return AddStack(Item,OutRemainder,true);
+}
+
+int32 UQRInventoryComponent::TransferStackTo(UQRInventoryComponent* Destination,UQRItemInstance* Item)
+{
+	if (!Destination || Destination==this || !Item || !Item->IsValid() || !Items.Contains(Item) ||
+		!GetOwner() || !GetOwner()->HasAuthority() || !Destination->GetOwner() ||
+		!Destination->GetOwner()->HasAuthority()) return 0;
+	const int32 Count=Item->Quantity;
+	int32 Left=Count;
+	Destination->AddStack(Item,Left,false);
+	if (Count>Left) ConsumeInstance(Item,Count-Left);
+	return Count-Left;
+}
+
+EQRInventoryResult UQRInventoryComponent::AddStack(UQRItemInstance* Item,int32& OutRemainder,bool bAcquired)
+{
 	if (!Item || !Item->Definition)
 	{
 		OutRemainder = Item ? Item->Quantity : 0;
@@ -154,7 +171,7 @@ EQRInventoryResult UQRInventoryComponent::TryAddItem(UQRItemInstance* Item, int3
 
 	// Any quantity that couldn't fit (slots full or capacity hit mid-loop)
 	OutRemainder = Item->Quantity - MaxFit + Remaining;
-	if (MaxFit - Remaining > 0)
+	if (bAcquired && MaxFit - Remaining > 0)
 	{
 		OnItemQuantityAdded.Broadcast(Item->Definition->ItemId, MaxFit - Remaining);
 	}

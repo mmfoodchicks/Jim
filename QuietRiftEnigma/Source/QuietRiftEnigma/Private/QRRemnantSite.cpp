@@ -229,10 +229,13 @@ bool AQRRemnantSite::TryStudy(AActor* By, FText& OutMessage)
 			// Voidfilament is the T3 sniper-round material; Remnant sites
 			// are its only source.
 			static const FName VoidfilamentId(TEXT("MAT_VOIDFILAMENT_STRAND"));
+			// The original one-time token could never cover even a T1 trial.
+			// Repeat active-site studies still require the site cooldown.
+			GiveItem(TokenId, 1);
 			GiveItem(DataCoreId, 1);
 			GiveItem(VoidfilamentId, 1);
 			OutMessage = FText::Format(
-				NSLOCTEXT("QR", "RemnantDataCore", "{0}\nRecovered a Data Core and a Voidfilament Strand."), OutMessage);
+				NSLOCTEXT("QR", "RemnantDataCore", "{0}\nRecovered a Proof Token, Data Core and Voidfilament Strand."), OutMessage);
 		}
 	}
 	return true;

@@ -246,7 +246,9 @@ the reverse). Keep it that way.
   mission targets, starter-workbench flag; v9 2026-12-10 canteen water
   + loaded rounds per item instance, survival/creative flag (pre-v9 →
   creative); v10 2026-12-11 villager recruitment (bRecruited, Rapport,
-  need) on `FQRNPCSaveData` (pre-v10 → recruited) —
+  need) on `FQRNPCSaveData` (pre-v10 → recruited), v11 2026-12-15
+  colonist specialty, leadership, trials, housing, instability, lamps and salvage
+  (pre-v11 → take the saved job as the best available specialty) —
   hotbar, ground-item, camp, world and remnant capture live in `AQRGameMode` as the
   documented module-boundary exception): all capture/apply
   logic lives in `FQRSaveSnapshot` (`QRSaveNet/QRSaveSnapshotLibrary`).

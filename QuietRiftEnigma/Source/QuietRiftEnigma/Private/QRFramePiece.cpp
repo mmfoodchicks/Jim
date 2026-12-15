@@ -1,5 +1,7 @@
 #include "QRFramePiece.h"
 #include "QRFrameRules.h"
+#include "QRNPCColonist.h"
+#include "Components/PointLightComponent.h"
 #include "ProceduralMeshComponent.h"
 #include "QRBuildPieceTag.h"
 #include "QRCrashClearing.h"
@@ -31,7 +33,11 @@ namespace QRFrame
 			{TEXT("BLD_FLOOR_WOOD"),Kind::Floor,TEXT("Upper floor • Timber"),2},
 			{TEXT("BLD_FLOOR_STONE"),Kind::Floor,TEXT("Upper floor • Stone"),2},
 			{TEXT("BLD_ROOF_FLAT"),Kind::Flat,TEXT("Flat roof"),3},
-			{TEXT("BLD_ROOF_PITCHED"),Kind::Pitch,TEXT("Pitched roof"),3}
+			{TEXT("BLD_ROOF_PITCHED"),Kind::Pitch,TEXT("Pitched roof"),3},
+			{AQRFramePiece::OfficeId(),Kind::Office,TEXT("Leader office"),4},
+			{AQRFramePiece::SchoolId(),Kind::School,TEXT("Field School"),6},
+			{AQRFramePiece::BunkId(),Kind::Bunk,TEXT("Crew bunk"),3},
+			{AQRFramePiece::LampId(),Kind::Lamp,TEXT("Cabin lamp"),2}
 		};
 		return Data;
 	}
@@ -112,6 +118,19 @@ const TMap<FName,FQRBuildPieceRow>& AQRFramePiece::Plans()
 			const FString Id=P.Id.ToString();
 			Row.Mesh=TSoftObjectPtr<UStaticMesh>(FSoftObjectPath(FString::Printf(
 				TEXT("/Game/Meshes/walls_structures/SM_%s.SM_%s"),*Id,*Id)));
+			if (Furniture(P.Type))
+			{
+				Row.Category=EQRBuildCategory::Structural;
+				const TCHAR* Path=P.Type==Kind::Office ? TEXT("/Game/WinterTown/Meshes/FurnitureMeshes/SM_Table01.SM_Table01") :
+					P.Type==Kind::School ? TEXT("/Game/DeepWaterStation/Meshes/SM_LabTable01.SM_LabTable01") :
+					P.Type==Kind::Bunk ? TEXT("/Game/WinterTown/Meshes/FurnitureMeshes/SM_Bed01.SM_Bed01") :
+					TEXT("/Game/DeepWaterStation/Meshes/SM_Lamp01.SM_Lamp01");
+				Row.Mesh=TSoftObjectPtr<UStaticMesh>(FSoftObjectPath(Path));
+				Row.MaterialCost.Add({FName(P.Type==Kind::Lamp ? TEXT("MAT_SCRAP_METAL") : TEXT("MAT_GLASSBARK_LOG")),P.Count,false});
+				if (P.Type==Kind::Bunk) Row.MaterialCost.Add({FName(TEXT("MAT_FIBER_BUNDLE")),4,false});
+				if (P.Type==Kind::School) Row.MaterialCost.Add({FName(TEXT("MAT_SCRAP_METAL")),6,false});
+				continue;
+			}
 			if (Id.Contains(TEXT("REINFORCED")))
 			{
 				Row.MaterialCost.Add({FName(TEXT("CMP_PLATE_PANEL")),P.Count,false});
@@ -131,6 +150,7 @@ UStaticMesh* AQRFramePiece::MeshFor(FName Id, const FQRBuildPieceRow* Row)
 	if (const auto* Default=Plans().Find(Id))
 	{
 		if (auto* Mesh=Default->Mesh.LoadSynchronous()) return Mesh;
+		if (QRFrame::Furniture(QRFrame::TypeOf(Id))) return LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cube.Cube"));
 		const FString Name=Id.ToString();
 		return LoadObject<UStaticMesh>(nullptr,*FString::Printf(TEXT("/Game/Meshes/Building/SM_%s.SM_%s"),*Name,*Name));
 	}
@@ -151,6 +171,10 @@ FString AQRFramePiece::Hint(FName Id)
 {
 	using namespace QRFrame;
 	const Kind K=TypeOf(Id);
+	if (K==Kind::Office) return TEXT("One leader per desk   /   F to manage the team");
+	if (K==Kind::School) return TEXT("One mentorship trial at a time   /   Requires an instructor");
+	if (K==Kind::Bunk) return TEXT("One resident   /   F to assign");
+	if (K==Kind::Lamp) return TEXT("Warm light   /   F to switch");
 	if (K==Kind::Base) return TEXT("4 × 4 m   /   Level ground or adjoining foundation");
 	if (K==Kind::Door) return TEXT("Aim through a doorway   /   F to open and close");
 	if (K==Kind::Half) return TEXT("1.5 m railing   /   Cannot support a roof");
@@ -162,6 +186,8 @@ FString AQRFramePiece::Hint(FName Id)
 AQRFramePiece::AQRFramePiece()
 {
 	bReplicates=true;
+	PrimaryActorTick.bCanEverTick=true;
+	PrimaryActorTick.bStartWithTickEnabled=false;
 	SetRootComponent(CreateDefaultSubobject<USceneComponent>(TEXT("Anchor")));
 	Tag=CreateDefaultSubobject<UQRBuildPieceTag>(TEXT("BuildTag"));
 	Hinge=CreateDefaultSubobject<USceneComponent>(TEXT("Hinge"));
@@ -187,6 +213,7 @@ void AQRFramePiece::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLif
 	DOREPLIFETIME(AQRFramePiece,FrameId);
 	DOREPLIFETIME(AQRFramePiece,SurfaceMesh);
 	DOREPLIFETIME(AQRFramePiece,bDoorOpen);
+	DOREPLIFETIME(AQRFramePiece,bLampOff);
 }
 
 AQRFramePiece* AQRFramePiece::Place(UWorld* World, UStaticMesh* Mesh, FName Id,
@@ -228,6 +255,22 @@ void AQRFramePiece::Refresh()
 	if (!SurfaceMesh || FrameId.IsNone()) return;
 	const Kind K=TypeOf(FrameId);
 	const FVector Half=Extent(K);
+	if (K==Kind::Lamp)
+	{
+		if (!Light)
+		{
+			Light=NewObject<UPointLightComponent>(this);
+			Light->SetupAttachment(GetRootComponent());
+			Light->SetMobility(EComponentMobility::Movable);
+			Light->SetRelativeLocation(FVector(0,0,102));
+			Light->SetLightColor(FLinearColor(1.f,.67f,.39f));
+			Light->SetAttenuationRadius(480.f);
+			Light->SetIntensity(1150.f);
+			Light->SetCastShadows(false);
+			Light->RegisterComponent();
+		}
+		Light->SetVisibility(!bLampOff);
+	}
 	const FVector Pivot(0,IsDoor() ? -Half.Y : 0.,0);
 	Hinge->SetRelativeLocationAndRotation(Pivot,FRotator(0,bDoorOpen ? -90 : 0,0));
 	Surface->SetStaticMesh(SurfaceMesh);
@@ -334,7 +377,27 @@ bool AQRFramePiece::Solve(UWorld* World, FName Id, const FVector& Eye, const FHi
 			}
 		}
 	}
-	if (Best==TNumericLimits<double>::Max())
+	if (Furniture(K))
+	{
+		const auto* Below=Cast<AQRFramePiece>(Hit.GetActor());
+		if (!bContact || !Below || !Deck(TypeOf(Below->FrameId)) || Hit.ImpactNormal.Z<.98)
+			return Reject(TEXT("Aim at a cabin floor or foundation."));
+		const FVector Pad=Extent(K);
+		for (int X : {-1,1})
+		for (int Y : {-1,1})
+		{
+			const FVector Corner=Aim+Rotation.RotateVector(FVector(Pad.X*X,Pad.Y*Y,0));
+			const FVector Local=Below->GetActorTransform().InverseTransformPosition(Corner);
+			if (FMath::Max(FMath::Abs(Local.X),FMath::Abs(Local.Y))>199.)
+				return Reject(TEXT("Keep the whole piece on one floor tile."));
+		}
+		FHitResult Ceiling;
+		World->LineTraceSingleByObjectType(Ceiling,Aim+FVector(0,0,150),Aim+FVector(0,0,320),
+			FCollisionObjectQueryParams(ECC_WorldStatic));
+		const auto* Cover=Cast<AQRFramePiece>(Ceiling.GetActor());
+		if (!Cover || !Cover->ProvidesCover()) return Reject(TEXT("Build a roof above this space first."));
+	}
+	else if (Best==TNumericLimits<double>::Max())
 	{
 		if (K==Kind::Door) return Reject(TEXT("Aim at the centre of a doorway."));
 		if (Lid(K)) return Reject(TEXT("Aim at the floor below the span."));
@@ -418,4 +481,78 @@ bool AQRFramePiece::Solve(UWorld* World, FName Id, const FVector& Eye, const FHi
 	}
 	else if (Blocked(Centre,Half)) return Reject(TEXT("Space blocked. Step back or clear the site."));
 	return true;
+}
+
+FGuid AQRFramePiece::Guid() const { return Tag->PieceGuid; }
+
+void AQRFramePiece::SetLampOff(bool bOff)
+{
+	if (!HasAuthority() || FrameId!=LampId()) return;
+	bLampOff=bOff;
+	Refresh();
+	ForceNetUpdate();
+}
+
+void AQRFramePiece::Assemble()
+{
+	// Settle the visual only. The supporting surface and the save anchor never move.
+	if (IsDoor() || GetNetMode()==NM_DedicatedServer) return;
+	FinishAt=Surface->GetRelativeLocation();
+	AssemblyAge=0.f;
+	Surface->SetRelativeLocation(FinishAt+FVector(0,0,12));
+	SetActorTickEnabled(true);
+}
+
+void AQRFramePiece::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+	AssemblyAge+=DeltaSeconds;
+	const float T=FMath::Clamp(AssemblyAge/.32f,0.f,1.f);
+	Surface->SetRelativeLocation(FinishAt+FVector(0,0,12*(1-T)*(1-T)*FMath::Cos(5.f*T)));
+	if (T>=1.f) SetActorTickEnabled(false);
+}
+
+FString AQRFramePiece::RemovalBlocker() const
+{
+	using namespace QRFrame;
+	const Kind K=TypeOf(FrameId);
+	if (IsTerminal())
+	{
+		for (TActorIterator<AQRNPCColonist> It(GetWorld()); It; ++It)
+		{
+			if (It->IsColonistDead()) continue;
+			const auto& C=It->Career;
+			if (C.Bunk==Guid() || C.Office==Guid() || C.School==Guid() || C.InstructorOffice==Guid())
+				return TEXT("Release the assignment or finish training first.");
+		}
+	}
+	if (Furniture(K) || K==Kind::Door) return {};
+	for (TActorIterator<AQRFramePiece> It(GetWorld()); It; ++It)
+	{
+		if (*It==this) continue;
+		const FVector Local=GetActorTransform().InverseTransformPosition(It->GetActorLocation());
+		const Kind Other=TypeOf(It->FrameId);
+		const bool bInside=FMath::Max(FMath::Abs(Local.X),FMath::Abs(Local.Y))<=201.;
+		if (K==Kind::Opening && Other==Kind::Door && Local.Size()<2)
+			return TEXT("Take the door off its hinges first.");
+		if (Bearing(K) && Lid(Other) && bInside && FMath::Abs(Local.Z-300)<2)
+			return TEXT("Remove the ceiling above this wall first.");
+		if (Deck(K) && bInside && FMath::Abs(Local.Z-Dimensions(K).Z)<2)
+			return TEXT("Clear the floor and its edges first.");
+		if (Lid(K) && bInside && Furniture(Other) && FMath::Abs(Local.Z+300)<2)
+			return TEXT("Remove the furnishings underneath first.");
+	}
+	if (Deck(K) || Lid(K))
+	{
+		// Tagged camp equipment and stations use their own collision and pivots.
+		for (TActorIterator<AActor> It(GetWorld()); It; ++It)
+		{
+			if (It->IsA<AQRFramePiece>() || !It->FindComponentByClass<UQRBuildPieceTag>()) continue;
+			const FVector Local=GetActorTransform().InverseTransformPosition(It->GetActorLocation());
+			if (FMath::Max(FMath::Abs(Local.X),FMath::Abs(Local.Y))<205. &&
+				((Deck(K) && FMath::Abs(Local.Z-Dimensions(K).Z)<25.) ||
+				(Lid(K) && FMath::Abs(Local.Z+300)<25.))) return TEXT("Move the equipment first.");
+		}
+	}
+	return {};
 }

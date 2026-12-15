@@ -155,6 +155,10 @@ public:
 	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Inventory")
 	EQRInventoryResult TryAddByDefinition(const UQRItemDefinition* Def, int32 Quantity, int32& OutRemainder);
 
+	// Host-only stockpile move. Preserve item state and do not count a transfer
+	// as a fresh gather for quantity-based missions.
+	int32 TransferStackTo(UQRInventoryComponent* Destination, UQRItemInstance* Item);
+
 	// Bypasses weight/volume capacity checks. Used by the creative-mode
 	// hotbar so the user can spawn any item (including heavy wildlife)
 	// regardless of carry limits. Returns the freshly-created instance,
@@ -358,5 +362,6 @@ private:
 	// BaseCarryWeightKg + BaseVolumeLiters + BaseSlots plus the bonuses
 	// contributed by EquippedChestRig and EquippedBackpack. Called whenever
 	// a container is equipped, unequipped, or STR changes.
+	EQRInventoryResult AddStack(UQRItemInstance* Item,int32& OutRemainder,bool bAcquired);
 	void RecomputeCapacityFromContainers();
 };

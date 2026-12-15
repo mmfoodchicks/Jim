@@ -7,6 +7,7 @@ class UQRInventoryComponent;
 class UQRSurvivalComponent;
 class UQRResearchComponent;
 class UQRLeaderComponent;
+class UQRColonyStateComponent;
 class UQRItemDefinition;
 class UQRItemInstance;
 
@@ -43,6 +44,12 @@ struct QRSAVENET_API FQRSaveSnapshot
 	// ── Research / tech tree / codex ─────────────────────────────
 	static void CaptureResearch(const UQRResearchComponent* Research, FQRResearchSaveData& Out);
 	static void ApplyResearch(UQRResearchComponent* Research, const FQRResearchSaveData& Data);
+
+	// v11. Preserve the worker's craft independently of job changes and leadership duty.
+	static void CaptureCareer(EQRNPCRole Role,const FQRColonistCareer& Career,FQRNPCSaveData& Out);
+	static void ApplyCareer(EQRNPCRole& Role,FQRColonistCareer& Career,const FQRNPCSaveData& Data);
+	static void CaptureColony(const UQRColonyStateComponent* State,FQRGameSaveData& Out);
+	static void ApplyColony(UQRColonyStateComponent* State,const FQRGameSaveData& Data);
 
 	// ── Leader (save v6: the colony leader on the GameState) ─────
 	// Stats, the issue-escalation FSM and its blocker. Directives and

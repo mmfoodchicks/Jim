@@ -2,7 +2,7 @@
 #include "QRNPCBrainComponent.h"
 #include "QRHaulerComponent.h"
 #include "QRFarmPlotActor.h"
-#include "QRStationBase.h"
+#include "QRCraftingBench.h"
 #include "QRBuildPieceTag.h"
 #include "QRDepotActor.h"
 #include "QRInventoryComponent.h"
@@ -82,6 +82,7 @@ void AQRNPCColonist::BeginPlay()
 		bUseGuardAppearance = Clearing && Clearing->HasWildlands();
 	}
 	if (bUseGuardAppearance && GetNetMode() != NM_DedicatedServer) TryGuardAppearance();
+	StartCareer();
 	Super::BeginPlay();
 
 	// Hauler colonists get the logistics FSM. The component existed but
@@ -129,6 +130,7 @@ void AQRNPCColonist::RegisterInColony()
 		R.Morale      = CS->ColonyMorale;
 		CS->RegisterSurvivor(R);
 		bInColonyRegistry = true;
+		UpdateRegistry();
 	}
 }
 
@@ -138,6 +140,10 @@ void AQRNPCColonist::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLi
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 	DOREPLIFETIME_CONDITION(AQRNPCColonist, bUseGuardAppearance, COND_InitialOnly);
 	DOREPLIFETIME(AQRNPCColonist, ColonistRole);
+	DOREPLIFETIME(AQRNPCColonist, Career);
+	DOREPLIFETIME(AQRNPCColonist, WorkRate);
+	DOREPLIFETIME(AQRNPCColonist, SkillRate);
+	DOREPLIFETIME(AQRNPCColonist, TravelRate);
 	DOREPLIFETIME(AQRNPCColonist, bRecruited);
 	DOREPLIFETIME(AQRNPCColonist, Rapport);
 	DOREPLIFETIME(AQRNPCColonist, Need);
@@ -261,6 +267,9 @@ FText AQRNPCColonist::HandleTalk(AQRCharacter* Player, EQRColonistTalkCmd Cmd)
 	};
 	auto Bump = [this](float Delta) { Rapport = FMath::Clamp(Rapport + Delta, 0.0f, 100.0f); };
 
+	if (Leads() && (Cmd==EQRColonistTalkCmd::Follow || Cmd==EQRColonistTalkCmd::Wait ||
+		Cmd==EQRColonistTalkCmd::Resume || Cmd==EQRColonistTalkCmd::NextRole))
+		return Say(TEXT("Change my assignment at the leader office."));
 	switch (Cmd)
 	{
 	case EQRColonistTalkCmd::Chat:
@@ -375,6 +384,7 @@ FText AQRNPCColonist::HandleTalk(AQRCharacter* Player, EQRColonistTalkCmd Cmd)
 			EQRNPCRole::Gatherer, EQRNPCRole::Farmer, EQRNPCRole::Hauler,
 			EQRNPCRole::Builder,  EQRNPCRole::Cook,   EQRNPCRole::Guard,
 			EQRNPCRole::Medic,    EQRNPCRole::Researcher, EQRNPCRole::Scout,
+			EQRNPCRole::Miner, EQRNPCRole::Engineer,
 		};
 		const int32 NumRoles = static_cast<int32>(UE_ARRAY_COUNT(Cycle));
 		int32 Next = 0;
@@ -383,24 +393,12 @@ FText AQRNPCColonist::HandleTalk(AQRCharacter* Player, EQRColonistTalkCmd Cmd)
 			if (Cycle[i] == ColonistRole) { Next = (i + 1) % NumRoles; break; }
 		}
 		ColonistRole = Cycle[Next];
-		// The registry record carries the role; re-register it.
-		if (bInColonyRegistry)
-		{
-			if (UQRColonyStateComponent* CS = FindColonyState())
-			{
-				const float Morale = CS->GetSurvivorMorale(GetFName());
-				CS->UnregisterSurvivor(GetFName());
-				FQRSurvivorRecord R;
-				R.SurvivorId  = GetFName();
-				R.DisplayName = DisplayName;
-				R.CurrentRole = ColonistRole;
-				R.Morale      = Morale;
-				CS->RegisterSurvivor(R);
-			}
-		}
+		UpdateRegistry();
 		EnsureHaulerKit();
 		RefreshWorkPost();
-		return Say(TEXT("{0}? I can do that."), GetRoleLabel());
+		AdvanceTeams(GetWorld(),0.f,0.f);
+		return Say(Matches() ? TEXT("{0} is my specialty. Count me in.") :
+			TEXT("I can work as a {0}, but I will be slower."), GetRoleLabel());
 	}
 	}
 	return FText::GetEmpty();
@@ -425,6 +423,15 @@ void AQRNPCColonist::EndPlay(const EEndPlayReason::Type EndPlayReason)
 
 void AQRNPCColonist::OnNPCDied()
 {
+	if (bInColonyRegistry && !Leads())
+	{
+		for (TActorIterator<AQRNPCColonist> It(GetWorld()); It; ++It)
+		{
+			if (!It->Leads() || It->IsColonistDead() || Department(It->ColonistRole)!=Department(ColonistRole)) continue;
+			const float Chance=FMath::Clamp(.55f-.03f*It->Career.Composure-.02f*It->Aptitude(),.05f,.55f);
+			if (FMath::FRand()<Chance) It->Career.ShakenHours=24.f*FMath::Max(.5f,.9f-.05f*It->Aptitude());
+		}
+	}
 	if (bInColonyRegistry)
 	{
 		bInColonyRegistry = false;
@@ -484,9 +491,12 @@ void AQRNPCColonist::Tick(float DeltaTime)
 		EnsureHaulerKit();
 	}
 
-	if (!bRecruited) return;   // strangers have no colony job
+	if (!CanWorkJob()) return;
 	if (Brain->State != EQRNPCBrainState::Work) return;
 
+	// Work pace drives scheduling. Per-action quality is separate so the
+	// same role penalty is not applied twice to a medic's healing.
+	SetActorTickInterval(5.f/FMath::Clamp(WorkRate,.35f,2.f));
 	const bool bAtPost =
 		FVector::Dist2D(GetActorLocation(), Brain->AssignedWorkPost) <= JobReachCm;
 
@@ -495,6 +505,7 @@ void AQRNPCColonist::Tick(float DeltaTime)
 	case EQRNPCRole::Farmer:
 		if (bAtPost) TickFarmerJob();
 		break;
+	case EQRNPCRole::Scout:
 	case EQRNPCRole::Guard:
 	{
 		// A waypoint the brain gave up on (wall between two posts) used
@@ -538,7 +549,10 @@ void AQRNPCColonist::TickFarmerJob()
 			// Read the yield BEFORE Harvest() soft-resets the plot.
 			const FName Yield = Plot->CurrentYieldItemId;
 			Plot->Harvest();
-			DepositToNearestDepot(Yield, HarvestYieldPerPlot);
+			CropFraction+=HarvestYieldPerPlot*WorkRate*SkillRate;
+			const int32 Amount=FMath::FloorToInt(CropFraction);
+			CropFraction-=Amount;
+			DepositToNearestDepot(Yield,Amount);
 		}
 		else if (Plot->PlantedSeedId.IsNone())
 		{
@@ -644,7 +658,7 @@ void AQRNPCColonist::TickMedicJob()
 	Brain->AssignedWorkPost = WorstActor->GetActorLocation();
 	if (FVector::Dist2D(MyLoc, WorstActor->GetActorLocation()) > 250.0f) return;
 
-	Worst->ApplyHealing(MedicHealPerTick);
+	Worst->ApplyHealing(MedicHealPerTick*SkillRate);
 	if (Worst->ActiveInjuries.Num() > 0)
 	{
 		Worst->TreatInjury(Worst->ActiveInjuries[0].Type, 0.5f);
@@ -715,15 +729,18 @@ FVector AQRNPCColonist::ResolveWorkPostForRole() const
 		{
 			return A->IsA(AQRFarmPlotActor::StaticClass());
 		});
+	case EQRNPCRole::Scout:
+		return Brain ? Brain->HomePosition+FVector(1500,0,0) : MyLoc;
+	case EQRNPCRole::Gatherer:
+	case EQRNPCRole::Miner:
+	case EQRNPCRole::Builder:
+	case EQRNPCRole::Researcher:
 	case EQRNPCRole::Engineer:
 	case EQRNPCRole::Cook:
-		// Both work at AQRStationBase instances; the role distinction
-		// can drive station-tag filtering later. v1 just claims the
-		// nearest station so a colonist tied to a kitchen is still
-		// productive even if it's a forge.
-		return NearestOfClass(W, [](AActor* A)
+		return NearestOfClass(W, [this](AActor* A)
 		{
-			return A->IsA(AQRStationBase::StaticClass());
+			const auto* Bench=Cast<AQRCraftingBench>(A);
+			return Bench && Bench->CrewRole()==ColonistRole;
 		});
 	case EQRNPCRole::Guard:
 		// Guards patrol around the nearest built fortification piece.

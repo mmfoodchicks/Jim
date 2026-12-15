@@ -901,6 +901,7 @@ bool AQRGameMode::StepWBColony(double DeadlineSeconds)
 			}
 			if (!bWBSkipVillage)
 			{
+				SpawnFieldVeterans(WBVillageCenter);
 				UE_LOG(LogTemp, Log, TEXT("[QRGameMode] runtime starter village: %d colonists at (%.0f, %.0f)"),
 					WBColonistsPlaced, WBVillageCenter.X, WBVillageCenter.Y);
 			}

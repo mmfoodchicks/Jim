@@ -48,5 +48,11 @@ AQRDepotActor::AQRDepotActor()
 	// player pocket. Designer can tune the grid + carry capacity.
 	Storage = CreateDefaultSubobject<UQRInventoryComponent>(TEXT("Storage"));
 
+	// A fixed stockpile must not inherit a player's four pocket slots.
+	Storage->MaxSlots=Storage->BaseSlots=96;
+	Storage->InventoryGridW=12;
+	Storage->InventoryGridH=8;
+	Storage->MaxCarryWeightKg=Storage->BaseCarryWeightKg=650.f;
+	Storage->MaxVolumeLiters=Storage->BaseVolumeLiters=900.f;
 	DisplayName = FText::FromString(TEXT("Storage Depot"));
 }

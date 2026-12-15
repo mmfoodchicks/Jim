@@ -31,6 +31,7 @@ public:
 	UQRBuildModeComponent();
 	// Retain the chosen tab when B returns to the plans during placement.
 	int32 PlanFilter=0;
+	FText RequestRemoval(AActor* Piece);
 
 	// ── Config ───────────────────────────────
 	// Left unset, BeginPlay loads the shipped catalog
@@ -175,6 +176,8 @@ private:
 	float CurrentGhostYaw = 0.0f;
 	UPROPERTY(Transient) TMap<FName,FQRBuildPieceRow> FrameRows;
 	UPROPERTY(Transient) TObjectPtr<class UMaterialInstanceDynamic> PreviewTint;
+	TWeakObjectPtr<AActor> RemovalTarget;
+	double RemovalUntil=0.;
 	int32 PreviewState=-1;
 	float ReadoutDelay=0.f;
 	FString PreviousStatus;

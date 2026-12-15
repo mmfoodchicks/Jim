@@ -30,6 +30,9 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Replicated, Category = "Build")
 	FGuid PieceGuid;
 
+	// Paid units recoverable on dismantle. The host writes these to the build snapshot.
+	TMap<FName,int32> Salvage;
+
 	virtual void BeginPlay() override;
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 };

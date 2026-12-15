@@ -84,7 +84,7 @@ TSharedRef<SWidget> UQRBuildPieceSelectorWidget::RebuildWidget()
 
 		Column->AddChildToVerticalBox(QRFieldUI::Rule(WidgetTree,QRFieldUI::Action,2))->SetPadding(FMargin(0,8));
 		QRFieldMenu::Wrap(WidgetTree,Column,TEXT("Preview any unlocked plan. You pay when you place it."),12,QRFieldUI::Soft,6);
-		QRFieldUI::Line(WidgetTree,Column,TEXT("LMB   Place      R   Rotate      B   Plans      G   Exit"),11,QRFieldUI::Ice,10,8);
+		QRFieldUI::Line(WidgetTree,Column,TEXT("LMB Place    R Rotate    B Plans    F Dismantle    G Exit"),11,QRFieldUI::Ice,10,8);
 		CloseButton = QRFieldUI::MenuAction(WidgetTree,Column,TEXT("Close picker"));
 		CloseButton->OnClicked.AddDynamic(this, &UQRBuildPieceSelectorWidget::HandleClose);
 	}

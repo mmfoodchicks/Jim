@@ -644,7 +644,7 @@ void AQRGameMode::RestoreSavedWorldState(const FQRGameSaveData& Data)
 	ActiveMissionIds      = Data.ActiveMissionIds;
 	// SetColonyMorale moves the living records too; a bare field write was
 	// snapped back by the next RecalculateColonyStats average.
-	if (ColonyState) ColonyState->SetColonyMorale(Data.ColonyMorale);
+	FQRSaveSnapshot::ApplyColony(ColonyState,Data);
 	if (ColonyLeader)
 	{
 		if (const FQRLeaderSaveData* LD = Data.LeaderStates.Find(static_cast<uint8>(ColonyLeader->LeaderType)))
@@ -802,7 +802,7 @@ void AQRGameMode::ApplyLoadedDataToPlayer(AQRCharacter* Player)
 			NPC->DisplayName = N.DisplayName;
 			if (AQRNPCColonist* Col = Cast<AQRNPCColonist>(NPC))
 			{
-				Col->ColonistRole = static_cast<EQRNPCRole>(N.ColonistRole);
+				FQRSaveSnapshot::ApplyCareer(Col->ColonistRole,Col->Career,N);
 				// v10: before BeginPlay, so a stranger never gets a registry
 				// record or a hauler kit.
 				Col->bRecruited = N.bRecruited;
@@ -1129,6 +1129,7 @@ void AQRGameMode::Tick(float DeltaTime)
 	if (SlowSimSeconds >= 1.0f)
 	{
 		const float SlowHours = SlowSimHours;
+		AQRNPCColonist::AdvanceTeams(GetWorld(),SlowHours,SlowSimSeconds);
 		SlowSimHours   = 0.0f;
 		SlowSimSeconds = 0.0f;
 
@@ -1341,7 +1342,7 @@ bool AQRGameMode::BuildSaveData(FQRGameSaveData& Data)
 	Data.DayNumber           = DayNumber;
 	Data.CompletedMissionIds = CompletedMissionIds;
 	Data.ActiveMissionIds    = ActiveMissionIds;
-	if (ColonyState) Data.ColonyMorale = ColonyState->ColonyMorale;
+	FQRSaveSnapshot::CaptureColony(ColonyState,Data);
 	if (MissionDirector)
 	{
 		for (const FQRActiveMission& M : MissionDirector->ActiveMissions)
@@ -1430,7 +1431,7 @@ bool AQRGameMode::BuildSaveData(FQRGameSaveData& Data)
 				}
 				if (const AQRNPCColonist* Col = Cast<AQRNPCColonist>(NPC))
 				{
-					N.ColonistRole = static_cast<uint8>(Col->ColonistRole);
+					FQRSaveSnapshot::CaptureCareer(Col->ColonistRole,Col->Career,N);
 					N.bRecruited   = Col->bRecruited;
 					N.Rapport      = Col->Rapport;
 					N.SurvivorNeed = static_cast<uint8>(Col->Need);
@@ -2044,6 +2045,7 @@ void AQRGameMode::SpawnStarterVillageAtStart()
 		if (SpawnStarterColonist(i, Center)) ++Placed;
 	}
 
+	SpawnFieldVeterans(Center);
 	// One colony dog, per tradition (skipped if one already lives).
 	{
 		FQRBootScope Boot(TEXT("EnsureColonyDog"));
@@ -2113,6 +2115,42 @@ bool AQRGameMode::SpawnStarterColonist(int32 Index, const FVector& Center)
 	}
 	NPC->FinishSpawning(Xform);
 	return true;
+}
+
+void AQRGameMode::SpawnFieldVeterans(const FVector& Center)
+{
+	UWorld* W=GetWorld();
+	if (!W) return;
+	for (TActorIterator<AQRNPCColonist> It(W); It; ++It)
+		if (It->Career.bVeteran) return;
+	const EQRNPCRole Crafts[]={EQRNPCRole::Medic,EQRNPCRole::Engineer,EQRNPCRole::Guard};
+	const TCHAR* Names[]={TEXT("Iona"),TEXT("Tarin"),TEXT("Marek")};
+	for (int32 I=0; I<3; ++I)
+	for (int32 Attempt=0; Attempt<12; ++Attempt)
+	{
+		const double Angle=I*2.094+.24+Attempt*.12;
+		FVector At=Center+FVector(FMath::Cos(Angle),FMath::Sin(Angle),0)*(14500+I*4500);
+		FHitResult Hit;
+		if (!QRTraceStaticGround(W,At,Hit) || Hit.ImpactNormal.Z<.94) continue;
+		if (auto* Site=Cast<AQRCrashClearing>(Hit.GetActor()))
+		{
+			const FVector Local=(Hit.ImpactPoint-Site->GetActorLocation())*.01;
+			if (!Site->IsTerrain(Hit.GetComponent()) ||
+				(Site->HasWildlands() && QRWildlands::Bank(Site->LayoutSeed,Local.X,Local.Y)<.5)) continue;
+		}
+		At.Z=Hit.ImpactPoint.Z+95;
+		if (W->OverlapBlockingTestByChannel(At,FQuat::Identity,ECC_Pawn,FCollisionShape::MakeCapsule(45,90))) continue;
+		const FTransform Pose(FRotator(0,180,0),At);
+		auto* Person=W->SpawnActorDeferred<AQRNPCColonist>(AQRNPCColonist::StaticClass(),Pose,nullptr,nullptr,
+			ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+		if (!Person) break;
+		Person->DisplayName=FText::FromString(Names[I]);
+		Person->bRecruited=false;
+		Person->ColonistRole=Crafts[I];
+		Person->Career.bVeteran=true;
+		Person->FinishSpawning(Pose);
+		break;
+	}
 }
 
 void AQRGameMode::SpawnStarterFaunaBurst()

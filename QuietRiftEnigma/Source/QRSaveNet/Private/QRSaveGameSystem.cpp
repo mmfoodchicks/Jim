@@ -95,6 +95,15 @@ void UQRSaveGameSystem::MigrateToCurrentVersion(FQRGameSaveData& Data)
 		}
 		Data.SaveVersion = 10;
 	}
+	if (Data.SaveVersion < 11)
+	{
+		// Before career records, the only evidence of a craft is the saved job.
+		// Do not invent promotions or refunds. Preserve v10 cabin pivots and doors.
+		for (auto& Person : Data.NPCActors)
+			if (Person.ColonistRole>0 && Person.ColonistRole<static_cast<uint8>(EQRNPCRole::Leader))
+				Person.Career.Specialty=static_cast<EQRNPCRole>(Person.ColonistRole);
+		Data.SaveVersion=11;
+	}
 }
 
 UQRSaveGame* UQRSaveGameSystem::MakeSaveObject(const FQRGameSaveData& DataToSave, const FString& SlotName) const

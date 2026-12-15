@@ -186,7 +186,7 @@ void AQRHUD::DrawHUD()
 		Line(FString(bBuildReady ? TEXT("READY    /    ") : TEXT("BLOCKED    /    "))+BuildLabel,6,1.03f,White);
 		Line(BuildStatus,29,.95f,Accent);
 		Line(BuildCost,50,.88f,Muted);
-		Line(TEXT("LMB   Place       R   Rotate       B   Plans       G   Exit"),77,.85f,White);
+		Line(TEXT("LMB Place    R Rotate    B Plans    F Dismantle    G Exit"),77,.85f,White);
 	}
 	else if (bDrawNativePrompt && !StudyLabel.IsEmpty())
 	{

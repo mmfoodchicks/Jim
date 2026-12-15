@@ -84,7 +84,8 @@ float UQRColonyStateComponent::GetSurvivorMorale(FName SurvivorId) const
 {
 	for (const FQRSurvivorRecord& Record : SurvivorRecords)
 	{
-		if (Record.SurvivorId == SurvivorId && Record.bIsAlive) return Record.Morale;
+		if (Record.SurvivorId == SurvivorId && Record.bIsAlive)
+			return FMath::Clamp(Record.Morale+Record.FieldMorale,0.f,100.f);
 	}
 	return ColonyMorale;
 }

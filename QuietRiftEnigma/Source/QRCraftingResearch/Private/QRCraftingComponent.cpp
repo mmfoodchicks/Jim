@@ -788,7 +788,7 @@ void UQRCraftingComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 	}
 
 	// Advance current task.
-	CurrentTaskTimeRemaining -= DeltaTime;
+	CurrentTaskTimeRemaining -= DeltaTime*CrewRate;
 	if (CurrentTaskTimeRemaining > 0.0f)
 	{
 		OnProgress.Broadcast(CurrentRecipeId, GetCurrentProgress01());

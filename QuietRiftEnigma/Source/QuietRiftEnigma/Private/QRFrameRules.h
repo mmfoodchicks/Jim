@@ -4,7 +4,8 @@
 // Centres are at the bottom of the piece. All distances in cm, yaw in degrees.
 namespace QRFrame
 {
-	enum class Kind { Other, Base, Floor, Wall, Window, Opening, Half, Door, Flat, Pitch };
+	enum class Kind { Other, Base, Floor, Wall, Window, Opening, Half, Door, Flat, Pitch, Office, School, Bunk, Lamp };
+	constexpr bool Furniture(Kind K) { return K>=Kind::Office && K<=Kind::Lamp; }
 	constexpr bool Deck(Kind K) { return K==Kind::Base || K==Kind::Floor; }
 	constexpr bool Bearing(Kind K) { return K==Kind::Wall || K==Kind::Window || K==Kind::Opening; }
 	constexpr bool Edge(Kind K) { return Bearing(K) || K==Kind::Half; }
@@ -14,6 +15,10 @@ namespace QRFrame
 	{
 		switch (K)
 		{
+		case Kind::Office: return {90,155,85};
+		case Kind::School: return {110,195,95};
+		case Kind::Bunk: return {100,205,70};
+		case Kind::Lamp: return {36,36,95};
 		case Kind::Base: return {400,400,40};
 		case Kind::Floor: return {400,400,20};
 		case Kind::Door: return {6,118,218};

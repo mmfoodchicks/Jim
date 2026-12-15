@@ -18,6 +18,7 @@ struct QRCOLONYAI_API FQRSurvivorRecord
 	UPROPERTY(BlueprintReadOnly) float Health = 100.0f;
 	UPROPERTY(BlueprintReadOnly) float Morale = 50.0f;
 	UPROPERTY(BlueprintReadOnly) EQRNPCMoodState Mood = EQRNPCMoodState::Stable;
+	UPROPERTY(BlueprintReadOnly) float FieldMorale=0.f;
 	UPROPERTY(BlueprintReadOnly) bool bIsLeader = false;
 	UPROPERTY(BlueprintReadOnly) EQRLeaderType LeaderType = EQRLeaderType::None;
 	UPROPERTY(BlueprintReadOnly) bool bIsAlive = true;

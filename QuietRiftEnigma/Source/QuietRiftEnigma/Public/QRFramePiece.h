@@ -17,6 +17,18 @@ class QUIETRIFTENIGMA_API AQRFramePiece : public AActor
 	GENERATED_BODY()
 public:
 	AQRFramePiece();
+	static FName OfficeId() { return TEXT("BLD_LEADER_OFFICE"); }
+	static FName SchoolId() { return TEXT("BLD_FIELD_SCHOOL"); }
+	static FName BunkId() { return TEXT("BLD_CREW_BUNK"); }
+	static FName LampId() { return TEXT("BLD_CABIN_LAMP"); }
+	FName PlanId() const { return FrameId; }
+	FGuid Guid() const;
+	bool IsTerminal() const { return FrameId==OfficeId() || FrameId==SchoolId() || FrameId==BunkId(); }
+	bool LampOff() const { return bLampOff; }
+	void SetLampOff(bool bOff);
+	void Assemble();
+	virtual void Tick(float DeltaSeconds) override;
+	FString RemovalBlocker() const;
 	static const TMap<FName,FQRBuildPieceRow>& Plans();
 	static UStaticMesh* MeshFor(FName Id, const FQRBuildPieceRow* Row);
 	static FString Hint(FName Id);
@@ -37,6 +49,10 @@ private:
 	UPROPERTY() TObjectPtr<UStaticMeshComponent> Surface;
 	UPROPERTY() TObjectPtr<USceneComponent> Hinge;
 	UPROPERTY() TArray<TObjectPtr<UBoxComponent>> Blocks;
+	UPROPERTY(ReplicatedUsing=Refresh) bool bLampOff=false;
+	UPROPERTY() TObjectPtr<class UPointLightComponent> Light;
+	float AssemblyAge=0.f;
+	FVector FinishAt=FVector::ZeroVector;
 	UPROPERTY(ReplicatedUsing=Refresh) FName FrameId;
 	UPROPERTY(ReplicatedUsing=Refresh) TObjectPtr<UStaticMesh> SurfaceMesh;
 	UPROPERTY(ReplicatedUsing=Refresh) bool bDoorOpen=false;

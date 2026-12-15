@@ -79,6 +79,17 @@ const TArray<FQRStationSpec>& AQRCraftingBench::GetStationSpecs()
 	return Specs;
 }
 
+EQRNPCRole AQRCraftingBench::CrewRole() const
+{
+	if (IsResearchBench()) return EQRNPCRole::Researcher;
+	if (StationPieceId==TEXT("BLD_STATION_COOKFIRE") || StationPieceId==TEXT("BLD_STATION_KILN_OVEN"))
+		return EQRNPCRole::Cook;
+	if (StationPieceId==TEXT("BLD_STATION_SAWBENCH")) return EQRNPCRole::Gatherer;
+	if (StationPieceId==TEXT("BLD_STATION_KILN_FURNACE")) return EQRNPCRole::Miner;
+	if (StationPieceId==TEXT("BLD_STATION_CAMP_WORKBENCH")) return EQRNPCRole::Builder;
+	return EQRNPCRole::Engineer;
+}
+
 bool AQRCraftingBench::HasOpenFire() const
 {
 	static const FName Fires[] = {
@@ -279,7 +290,7 @@ void AQRCraftingBench::Tick(float DeltaSeconds)
 	}
 	// AwaitingRefComp / points full: nothing to add until the parts are
 	// studied, but the project stays on the bench.
-	Research->AddPointsToNode(ResearchProjectId, ResearchPointsPerSecond * DeltaSeconds);
+	Research->AddPointsToNode(ResearchProjectId, ResearchPointsPerSecond * DeltaSeconds * (Crafting ? Crafting->CrewRate : 1.f));
 }
 
 void AQRCraftingBench::OnRep_StationPieceId()

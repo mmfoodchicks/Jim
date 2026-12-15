@@ -186,7 +186,8 @@ void UQRColonistTalkWidget::RefreshStatus()
 	QRShow(TrustLabel,!C->bRecruited);
 	if (C->bRecruited)
 	{
-		Write(StatusText,Order.IsEmpty() ? NSLOCTEXT("QR","Routine","Following their daily routine.") : Order);
+		Write(StatusText,FText::FromString(C->Profile()+
+			(Order.IsEmpty() ? FString() : FString(TEXT("\n"))+Order.ToString())));
 	}
 	else
 	{
@@ -195,7 +196,7 @@ void UQRColonistTalkWidget::RefreshStatus()
 			bReady ? NSLOCTEXT("QR","CanRecruit","Ready to join") : NSLOCTEXT("QR","AwaitTrust","Building trust")));
 		const FText NeedLine = C->bNeedMet ? NSLOCTEXT("QR","TalkNeedMet","You helped them.")
 			: FText::Format(NSLOCTEXT("QR","TalkNeedLine","Needs {0}."),C->GetNeedLabel());
-		Write(StatusText,FText::Format(NSLOCTEXT("QR","TalkNeedAndOrder","{0}  {1}"),NeedLine,Order));
+		Write(StatusText,FText::FromString(C->Profile()+TEXT("\n")+NeedLine.ToString()+TEXT(" ")+Order.ToString()));
 	}
 	QRShow(NeedButton, !C->bRecruited && !C->bNeedMet);
 	Write(NeedLabel,FText::Format(NSLOCTEXT("QR","TalkGiveNeed","Give them {0}"),C->GetNeedLabel()));
@@ -207,9 +208,11 @@ void UQRColonistTalkWidget::RefreshStatus()
 		QRFieldUI::Style(JoinButton,bReady ? QRFieldUI::Action : QRFieldUI::Well);
 		LastJoinState = int32(bReady);
 	}
-	QRShow(RoleButton,C->bRecruited);
+	QRShow(RoleButton,C->bRecruited && !C->Leads());
+	QRShow(FollowButton,!C->Leads());
+	QRShow(WaitButton,!C->Leads());
 	Write(RoleLabel,FText::Format(NSLOCTEXT("QR","TalkRoleNew","Change job    /    {0}"),C->GetRoleLabel()));
-	QRShow(ResumeButton,bFollow || bWait);
+	QRShow(ResumeButton,!C->Leads() && (bFollow || bWait));
 }
 
 FReply UQRColonistTalkWidget::NativeOnPreviewKeyDown(const FGeometry& Geometry, const FKeyEvent& Key)

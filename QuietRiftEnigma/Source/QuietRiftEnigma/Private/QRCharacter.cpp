@@ -42,6 +42,8 @@
 #include "QRWaterSource.h"
 #include "QRFieldShelter.h"
 #include "QRFramePiece.h"
+#include "QRSettlementWidget.h"
+#include "QRDepotActor.h"
 #include "QRCampFood.h"
 #include "QRMineralNode.h"
 #include "QRItemCatalog.h"
@@ -1107,6 +1109,7 @@ void AQRCharacter::ScanForInteractable()
 
 void AQRCharacter::TryInteract()
 {
+	if (SettlementPanel && SettlementPanel->IsInViewport()) { SettlementPanel->Close(); return; }
 	// F while an interaction overlay is open closes it (toggle) and
 	// restores game input. Without this the bench stacked a fresh widget
 	// per press and the dialogue overlay had no exit at all.
@@ -1135,6 +1138,31 @@ void AQRCharacter::TryInteract()
 
 	ScanForInteractable();
 	if (!CurrentInteractable.IsValid()) return;
+
+	auto* Frame=Cast<AQRFramePiece>(CurrentInteractable.Get());
+	if (Build && Build->bBuildModeActive)
+	{
+		if (!GetTopOpenModal()) NotifyHUD(Build->RequestRemoval(CurrentInteractable.Get()));
+		return;
+	}
+	if ((Frame && Frame->IsTerminal()) || CurrentInteractable->IsA<AQRDepotActor>())
+	{
+		if (!HasAuthority())
+		{
+			NotifyHUD(FText::FromString(TEXT("Settlement controls are host-only.")));
+			return;
+		}
+		auto* PC=Cast<APlayerController>(GetController());
+		if (PC && PC->IsLocalController() && !GetTopOpenModal())
+		{
+			SettlementPanel=CreateWidget<UQRSettlementWidget>(PC,UQRSettlementWidget::StaticClass());
+			if (!SettlementPanel) return;
+			SettlementPanel->AddToViewport(225);
+			SettlementPanel->OpenAt(CurrentInteractable.Get());
+			QRUIInput::EnterUI(PC,SettlementPanel.Get());
+		}
+		return;
+	}
 
 	// Client-side: if the focus is a crafting bench, open the local UI.
 	// This is purely cosmetic; the queue/cancel buttons inside the
@@ -1581,6 +1609,8 @@ void AQRCharacter::DoInteract(AActor* Target)
 	OnInteract.Broadcast(Target);
 	if (auto* Frame=Cast<AQRFramePiece>(Target))
 	{
+		if (Frame->PlanId()==AQRFramePiece::LampId() && GetDistanceTo(Frame)<=InteractDistance+110.f)
+			Frame->SetLampOff(!Frame->LampOff());
 		if (Frame->IsDoor() && GetDistanceTo(Frame)<=InteractDistance+130.f && !Frame->ToggleDoor())
 			NotifyHUD(FText::FromString(TEXT("Clear the doorway first.")));
 		return;
@@ -2042,9 +2072,17 @@ void AQRCharacter::UpdateInteractPrompt(AActor* Target)
 	if (PendingRest.Get()!=Target) PendingRest.Reset();
 	if (const auto* Frame=Cast<AQRFramePiece>(Target))
 	{
-		if (!Frame->IsDoor()) { HUD->HideInteractionPrompt(); return; }
-		Verb=FText::FromString(Frame->IsOpen() ? TEXT("Close") : TEXT("Open"));
-		Name=FText::FromString(TEXT("Door"));
+		if (Frame->IsTerminal()) Verb=FText::FromString(TEXT("Manage"));
+		else if (Frame->PlanId()==AQRFramePiece::LampId())
+			Verb=FText::FromString(Frame->LampOff() ? TEXT("Turn on") : TEXT("Turn off"));
+		else if (Frame->IsDoor()) Verb=FText::FromString(Frame->IsOpen() ? TEXT("Close") : TEXT("Open"));
+		else { HUD->HideInteractionPrompt(); return; }
+		if (const auto* Plan=AQRFramePiece::Plans().Find(Frame->PlanId())) Name=Plan->DisplayName;
+	}
+	else if (const auto* Depot=Cast<AQRDepotActor>(Target))
+	{
+		Verb=FText::FromString(TEXT("Open"));
+		Name=Depot->DisplayName;
 	}
 	else if (Target->IsA<AQRFieldShelter>())
 	{
@@ -2475,6 +2513,7 @@ UUserWidget* AQRCharacter::GetTopOpenModal() const
 	if (PauseMenu          && PauseMenu->IsInViewport())          return PauseMenu.Get();
 	if (CodexWidget        && CodexWidget->IsInViewport())        return CodexWidget.Get();
 	if (InventoryGrid      && InventoryGrid->IsInViewport())      return InventoryGrid.Get();
+	if (SettlementPanel && SettlementPanel->IsInViewport()) return SettlementPanel.Get();
 	if (BuildSelectorOpen  && BuildSelectorOpen->IsInViewport())  return BuildSelectorOpen.Get();
 	if (ResearchWidgetOpen && ResearchWidgetOpen->IsInViewport()) return ResearchWidgetOpen.Get();
 	if (CraftingWidgetOpen && CraftingWidgetOpen->IsInViewport()) return CraftingWidgetOpen.Get();
@@ -2500,6 +2539,7 @@ void AQRCharacter::OnPausePressed()
 		return;
 	}
 
+	if (SettlementPanel && SettlementPanel->IsInViewport()) { SettlementPanel->Close(); return; }
 	const bool bCurrentlyPaused = UGameplayStatics::IsGamePaused(this);
 	if (bCurrentlyPaused)
 	{
