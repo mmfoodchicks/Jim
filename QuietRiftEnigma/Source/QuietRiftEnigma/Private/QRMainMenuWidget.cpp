@@ -24,10 +24,10 @@ UQRMainMenuWidget::UQRMainMenuWidget(const FObjectInitializer& OI)
 	: Super(OI)
 {
 	// QRMainMenuGameMode sets InputModeUIOnly with this widget as the focus
-	// target; without bIsFocusable=true SetWidgetToFocus silently fails and
+	// target; without keyboard focus SetWidgetToFocus silently fails and
 	// no buttons receive input. Setting it here is cheaper than overriding
 	// SupportsKeyboardFocus.
-	bIsFocusable = true;
+	SetIsFocusable(true);
 }
 
 TSharedRef<SWidget> UQRMainMenuWidget::RebuildWidget()

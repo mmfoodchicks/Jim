@@ -69,7 +69,7 @@ TSharedRef<SWidget> UQRDeathScreenWidget::RebuildWidget()
 	return Super::RebuildWidget();
 }
 
-void UQRDeathScreenWidget::Initialize(float RespawnSeconds)
+void UQRDeathScreenWidget::StartCountdown(float RespawnSeconds)
 {
 	Remaining = FMath::Max(0.0f, RespawnSeconds);
 	Elapsed   = 0.0f;

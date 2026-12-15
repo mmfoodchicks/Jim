@@ -60,7 +60,7 @@ void UQRRecipeQueueButton::HandleClicked()
 UQRCraftingWidget::UQRCraftingWidget(const FObjectInitializer& OI)
 	: Super(OI)
 {
-	bIsFocusable = true;
+	SetIsFocusable(true);
 }
 
 TSharedRef<SWidget> UQRCraftingWidget::RebuildWidget()

@@ -33,7 +33,7 @@ namespace
 UQRColonistTalkWidget::UQRColonistTalkWidget(const FObjectInitializer& OI)
 	: Super(OI)
 {
-	bIsFocusable = true;
+	SetIsFocusable(true);
 }
 
 UButton* UQRColonistTalkWidget::AddOption(UVerticalBox* Column, const FText& Label, TObjectPtr<UTextBlock>* OutLabel)

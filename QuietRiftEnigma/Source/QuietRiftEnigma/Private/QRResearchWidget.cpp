@@ -117,7 +117,7 @@ void UQRResearchProjectButton::HandleClicked()
 UQRResearchWidget::UQRResearchWidget(const FObjectInitializer& OI)
 	: Super(OI)
 {
-	bIsFocusable = true;
+	SetIsFocusable(true);
 }
 
 TSharedRef<SWidget> UQRResearchWidget::RebuildWidget()

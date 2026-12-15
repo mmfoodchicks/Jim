@@ -37,7 +37,7 @@ void UQRCodexCategoryButton::HandleClicked()
 
 UQRCodexWidget::UQRCodexWidget(const FObjectInitializer& OI) : Super(OI)
 {
-	bIsFocusable = true;
+	SetIsFocusable(true);
 }
 
 

@@ -26,7 +26,7 @@
 UQRPauseMenuWidget::UQRPauseMenuWidget(const FObjectInitializer& OI)
 	: Super(OI)
 {
-	bIsFocusable = true;
+	SetIsFocusable(true);
 }
 
 TSharedRef<SWidget> UQRPauseMenuWidget::RebuildWidget()

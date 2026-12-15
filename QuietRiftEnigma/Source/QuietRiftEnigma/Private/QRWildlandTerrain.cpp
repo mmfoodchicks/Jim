@@ -119,9 +119,7 @@ bool AQRCrashClearing::BuildNextSector()
 	Colors.Reserve(Side*Side);
 	V.Reserve(Side*Side);
 	N.Reserve(Side*Side);
-	UTArray<FLinearColor> Colors;
-	Colors.Reserve(Side*Side);
-	V.Reserve(Side*Side);
+	UV.Reserve(Side*Side);
 	Tangents.Reserve(Side*Side);
 	Indices.Reserve(Steps*Steps*6);
 	for (int32 J=0; J<Side; ++J)

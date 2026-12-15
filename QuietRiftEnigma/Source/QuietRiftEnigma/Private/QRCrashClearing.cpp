@@ -65,9 +65,9 @@ AQRCrashClearing::AQRCrashClearing()
 	Ground->SetCanEverAffectNavigation(true);
 }
 
-void AQRCrashClearing::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out) const
+void AQRCrashClearing::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
 {
-	Super::GetLifetimeReplicatedProps(Out);
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 	DOREPLIFETIME(AQRCrashClearing, LayoutSeed);
 	DOREPLIFETIME(AQRCrashClearing, Pads);
 	DOREPLIFETIME(AQRCrashClearing, GroveMap);

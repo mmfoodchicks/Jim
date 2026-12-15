@@ -6,6 +6,15 @@ Use only `claude/unreal-cpp-blueprint-catchup-nGaRb`. Check the remote tip and l
 
 Brodey confirmed on 2026-12-14 that the final animals should look photorealistic and move like living creatures. Keep the alien anatomy and species cues in the Visual World Bible and PLANET_MATERIALS_SCIENCE.md. The simplified December rig reel demonstrates motion only. For final art, judge close-up surface detail, weight transfer, breathing, ground contact and reactions to the environment in Unreal under actual gameplay lighting. Check performance at herd scale too.
 
+## 2026-12-14 | Codex | UE 5.7 Windows compile repairs
+
+Brodey's Visual Studio report matches 44ad0689. Keep this repair separate so it can be built on its own. Four sites account for all nine C++ error lines. MSB3073 is the failed build command. The 18 CS8981 entries point into engine third-party Build.cs files. Leave engine names and warning policy alone.
+
+- Removed a malformed duplicate Colors declaration and restored the missing UV reserve in the sector mesh. The replication macros now have the OutLifetimeProps argument they reference for LayoutSeed, Pads and GroveMap. No layout or replication data changed.
+- Shared buttons use a uniform four-unit Slate outline radius. The hotbar lambda uses CellInset to avoid shadowing UUserWidget padding. Nine widget constructors now call SetIsFocusable and the HUD image uses SetDesiredSizeOverride.
+- Renamed the Blueprint-callable death overlay method to StartCountdown and updated GameMode, its only tracked caller, to avoid hiding UUserWidget initialization. Reconnect any local custom Blueprint node using the old countdown name.
+- Cross-checked all reported project sites, ran 17 standalone C++ programs under UBSan and 32 Python tests. No Unreal toolchain here. Close UE and rebuild QuietRiftEnigmaEditor Development Win64 before testing the menus and terrain. No config, asset or editor script changes.
+
 ## 2026-12-14 | Codex | UI Phase 5, research, conversations and construction
 
 Started at 297c698 on the shared branch. Brodey is away from the desktop. The new UI passes have no Windows playtest yet. Keep the same branch and preserve local map, config and Blender changes. No new Python, content assets, maps, save fields, input bindings or gameplay balance changes for this pass.

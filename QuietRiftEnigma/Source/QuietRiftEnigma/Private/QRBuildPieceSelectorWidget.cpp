@@ -51,7 +51,7 @@ void UQRBuildPieceButton::HandleClicked()
 UQRBuildPieceSelectorWidget::UQRBuildPieceSelectorWidget(const FObjectInitializer& OI)
 	: Super(OI)
 {
-	bIsFocusable = true;
+	SetIsFocusable(true);
 }
 
 TSharedRef<SWidget> UQRBuildPieceSelectorWidget::RebuildWidget()

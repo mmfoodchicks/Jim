@@ -69,12 +69,12 @@ TSharedRef<SWidget> UQRHotbarHUDWidget::RebuildWidget()
 
 			auto* Cell = WidgetTree->ConstructWidget<UOverlay>(UOverlay::StaticClass());
 			Border->SetContent(Cell);
-			auto Place = [&](UWidget* Content, EHorizontalAlignment X, EVerticalAlignment Y, FMargin Padding)
+			auto Place = [&](UWidget* Content, EHorizontalAlignment X, EVerticalAlignment Y, FMargin CellInset)
 			{
 				auto* Layer = Cell->AddChildToOverlay(Content);
 				Layer->SetHorizontalAlignment(X);
 				Layer->SetVerticalAlignment(Y);
-				Layer->SetPadding(Padding);
+				Layer->SetPadding(CellInset);
 			};
 			auto* Line = QRFieldUI::Rule(WidgetTree,QRFieldUI::Dawn,3);
 			Place(Line,HAlign_Fill,VAlign_Top,FMargin(0));

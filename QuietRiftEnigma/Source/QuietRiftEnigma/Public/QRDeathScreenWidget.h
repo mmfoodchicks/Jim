@@ -14,8 +14,8 @@ class UTextBlock;
  * is required.
  *
  * Lifetime: AQRGameMode::HandlePlayerDied creates one, calls
- * Initialize(RespawnSeconds) to start the countdown, then removes it
- * after the timer fires by calling RestartPlayer.
+ * StartCountdown(RespawnSeconds) to start the countdown, then removes it
+ * when the timer fires, before reviving the same pawn.
  *
  * Designer can subclass to swap in a polished WBP layout.
  */
@@ -31,7 +31,7 @@ public:
 	// the widget self-updates and stops at 0 (game mode handles the
 	// actual respawn, this is purely cosmetic).
 	UFUNCTION(BlueprintCallable, Category = "QR|UI")
-	void Initialize(float RespawnSeconds);
+	void StartCountdown(float RespawnSeconds);
 
 protected:
 	virtual TSharedRef<SWidget> RebuildWidget() override;

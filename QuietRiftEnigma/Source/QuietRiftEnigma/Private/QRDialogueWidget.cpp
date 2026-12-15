@@ -15,7 +15,7 @@
 UQRDialogueWidget::UQRDialogueWidget(const FObjectInitializer& OI)
 	: Super(OI)
 {
-	bIsFocusable = true;
+	SetIsFocusable(true);
 }
 
 TSharedRef<SWidget> UQRDialogueWidget::RebuildWidget()

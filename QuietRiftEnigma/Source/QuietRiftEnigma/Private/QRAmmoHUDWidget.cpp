@@ -44,7 +44,7 @@ TSharedRef<SWidget> UQRAmmoHUDWidget::RebuildWidget()
 		// Held-weapon icon.
 		WeaponIcon = WidgetTree->ConstructWidget<UImage>(UImage::StaticClass(), TEXT("WeaponIcon"));
 		WeaponIcon->SetVisibility(ESlateVisibility::Collapsed);
-		WeaponIcon->SetBrushSize(FVector2D(132.0f, 54.0f));
+		WeaponIcon->SetDesiredSizeOverride(FVector2D(132.0f, 54.0f));
 		if (UVerticalBoxSlot* S = Stack->AddChildToVerticalBox(WeaponIcon))
 		{
 			S->SetHorizontalAlignment(HAlign_Right);

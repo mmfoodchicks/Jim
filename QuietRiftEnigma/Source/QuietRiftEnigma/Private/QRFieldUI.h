@@ -81,8 +81,7 @@ namespace QRFieldUI
 		{
 			Brush = FSlateBrush();
 			Brush.DrawAs = ESlateBrushDrawType::RoundedBox;
-			Brush.OutlineSettings.RoundingType = ESlateBrushRoundingType::FixedRadius;
-			Brush.OutlineSettings.CornerRadii = {4.f,4.f,4.f,4.f};
+			Brush.OutlineSettings = FSlateBrushOutlineSettings(4.f);
 			Brush.TintColor = FSlateColor(Color);
 		};
 		Paint(S.Normal,Base);

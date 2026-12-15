@@ -1532,7 +1532,7 @@ void AQRGameMode::HandlePlayerDied(AQRCharacter* DeadPawn)
 		if (UQRDeathScreenWidget* W = CreateWidget<UQRDeathScreenWidget>(PC, DeathScreenClass))
 		{
 			W->AddToViewport(/*ZOrder*/ 1000);
-			W->Initialize(RespawnDelaySeconds);
+			W->StartCountdown(RespawnDelaySeconds);
 			WeakWidget = W;
 		}
 	}
