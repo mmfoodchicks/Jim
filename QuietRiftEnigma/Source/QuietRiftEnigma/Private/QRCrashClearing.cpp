@@ -2,6 +2,10 @@
 #include "QRClearingLayout.h"
 #include "QRWildlands.h"
 #include "QRWoodland.h"
+#include "QRWildlandDressing.h"
+#include "HAL/IConsoleManager.h"
+#include "QRForaging.h"
+#include "Components/PointLightComponent.h"
 #include "CollisionQueryParams.h"
 #include "Engine/StaticMeshActor.h"
 #include "Kismet/GameplayStatics.h"
@@ -27,6 +31,11 @@
 
 namespace QRClearing
 {
+	static TAutoConsoleVariable<float> GrassDensity(
+		TEXT("qr.GrassDensity"),1.f,
+		TEXT("Extra decorative tufts, 0 to 1. Set before starting a game or loading forest tiles."),
+		ECVF_Scalability);
+
 	template<class T>
 	T* Asset(const TCHAR* Path)
 	{
@@ -129,7 +138,9 @@ void AQRCrashClearing::BuildGround()
 		if (HasWildlands()) Colors.Add(Surface(Pod.X+V[K].X*.01,Pod.Y+V[K].Y*.01,N.Last().Z));
 	}
 	UMaterialInterface* Mat = HasWildlands() ? Asset<UMaterialInterface>(
-		TEXT("/Game/QuietRift/Materials/Ground/M_QR_Wildlands.M_QR_Wildlands")) : nullptr;
+		TEXT("/Game/QuietRift/Materials/Ground/M_QR_Wildlands_Detail.M_QR_Wildlands_Detail")) : nullptr;
+	if (!Mat && HasWildlands()) Mat = Asset<UMaterialInterface>(
+		TEXT("/Game/QuietRift/Materials/Ground/M_QR_Wildlands.M_QR_Wildlands"));
 	if (!Mat) Mat = Asset<UMaterialInterface>(TEXT("/Game/QuietRift/Materials/Ground/MI_QR_Ground_MossMat.MI_QR_Ground_MossMat"));
 	if (!Mat) Mat = Asset<UMaterialInterface>(TEXT("/Game/QuietRift/Materials/Ground/MI_QR_Ground_Basalt.MI_QR_Ground_Basalt"));
 	if (!Mat) Mat = Asset<UMaterialInterface>(TEXT("/Game/ScifiJungle/Materials/Nature/Ground/MI_Soil_Jungle.MI_Soil_Jungle"));
@@ -202,6 +213,12 @@ void AQRCrashClearing::BuildWreck()
 	if (HasWildlands()) DressCamp();
 	UMaterialInterface* Scar = Asset<UMaterialInterface>(TEXT("/Game/QuietRift/Materials/Ground/MI_QR_Ground_WetSilt.MI_QR_Ground_WetSilt"));
 	if (!Scar) Scar = Asset<UMaterialInterface>(TEXT("/Game/ScifiJungle/Materials/Nature/Ground/MI_Soil.MI_Soil"));
+	if (HasWildlands())
+	{
+		DressImpact(Scar);
+		DressShore();
+		return;
+	}
 	if (!Scar) return;
 	UProceduralMeshComponent* Trail = NewObject<UProceduralMeshComponent>(this);
 	Trail->SetupAttachment(Ground);
@@ -228,6 +245,155 @@ void AQRCrashClearing::BuildWreck()
 	}
 	Trail->CreateMeshSection_LinearColor(0, V, Indices, N, UV, TArray<FLinearColor>(), TArray<FProcMeshTangent>(), false, false);
 	Trail->RegisterComponent();
+}
+
+// Additional cosmetic batches share the clearing's existing streaming and
+// interaction rules. Gravel and reeds get the usual nearby gathering proxies.
+namespace QRClearing
+{
+	static void DressBatch(AQRCrashClearing* Owner, UStaticMesh* Mesh, const TArray<FTransform>& Poses,
+		bool bShadow, bool bFallback)
+	{
+		if (!Mesh || Poses.IsEmpty()) return;
+		auto* Batch = NewObject<UHierarchicalInstancedStaticMeshComponent>(Owner);
+		Batch->SetupAttachment(Owner->GetRootComponent());
+		if (bFallback) Batch->bDisallowNanite = true;
+		Batch->SetStaticMesh(Mesh);
+		Batch->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Batch->SetCanEverAffectNavigation(false);
+		Batch->SetGenerateOverlapEvents(false);
+		Batch->SetCastShadow(bShadow);
+		Batch->SetCullDistances(bShadow ? 8500 : 5200, bShadow ? 14500 : 8300);
+		Batch->RegisterComponent();
+		Batch->AddInstances(Poses,false,false,false);
+	}
+}
+
+void AQRCrashClearing::DressShore()
+{
+	using namespace QRClearing;
+	UStaticMesh* Meshes[] = {
+		Asset<UStaticMesh>(TEXT("/Game/ScifiJungle/Models/Nature/Rocks/Debris/SM_Debris_Shore_Rocks_1.SM_Debris_Shore_Rocks_1")),
+		Asset<UStaticMesh>(TEXT("/Game/ScifiJungle/Models/Nature/Rocks/Debris/SM_Debris_Shore_Rocks_3.SM_Debris_Shore_Rocks_3")),
+		Asset<UStaticMesh>(TEXT("/Game/ScifiJungle/Models/Nature/Foliage/Jungle/SM_Jungle_PolypeGrass1.SM_Jungle_PolypeGrass1"))
+	};
+	TArray<FTransform> Poses[3];
+	const FVector Pod = GetActorLocation()*.01;
+	QRDressing::Shore(LayoutSeed,[&](bool bReed,double X,double Y,double Span,double Yaw)
+	{
+		if (QRForaging::Depth(LayoutSeed,X,Y)>0 || PadDistance(Pod.X+X,Pod.Y+Y)<5.) return;
+		const int32 K = bReed ? 2 : Yaw<180. ? 0 : 1;
+		UStaticMesh* Mesh = Meshes[K];
+		if (!Mesh) return;
+		const FVector Root(X*100,Y*100,GroundCm(X,Y));
+		const double DX = GroundCm(X+.5,Y)-GroundCm(X-.5,Y);
+		const double DY = GroundCm(X,Y+.5)-GroundCm(X,Y-.5);
+		const FVector Normal = FVector(-DX,-DY,100).GetSafeNormal();
+		if (Normal.Z<.82) return;
+		FTransform T = Fit(Mesh,Root,FRotator(0,Yaw,0),Span,false,0.);
+		const double Depth = Mesh->GetBoundingBox().TransformBy(T).GetSize().Z;
+		T.AddToTranslation(FVector(0,0,-Depth*(bReed ? .09 : .29)));
+		if (!bReed)
+		{
+			const FQuat Tilt = FQuat::FindBetweenNormals(FVector::UpVector,Normal);
+			T.SetTranslation(Root+Tilt.RotateVector(T.GetTranslation()-Root));
+			T.SetRotation(Tilt*T.GetRotation());
+		}
+		Poses[K].Add(T);
+	});
+	for (int32 K=0; K<3; ++K) DressBatch(this,Meshes[K],Poses[K],false,true);
+	UE_LOG(LogTemp,Log,TEXT("[QRWild] creek shore gravel=%d reeds=%d"),Poses[0].Num()+Poses[1].Num(),Poses[2].Num());
+}
+
+void AQRCrashClearing::DressImpact(UMaterialInterface* Fallback)
+{
+	using namespace QRClearing;
+	using QRDressing::Ribs;
+	using QRDressing::Steps;
+	UMaterialInterface* SurfaceMat = Ground->GetMaterial(0);
+	if (!SurfaceMat || !SurfaceMat->GetName().StartsWith(TEXT("M_QR_Wildlands")))
+		SurfaceMat = Fallback;
+	if (SurfaceMat)
+	{
+		// Same world-space scans and tangent basis as the surrounding ground.
+		auto* Strip = NewObject<UProceduralMeshComponent>(this);
+		Strip->SetupAttachment(Ground);
+		Strip->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Strip->SetCanEverAffectNavigation(false);
+		Strip->SetMaterial(0,SurfaceMat);
+		TArray<FVector> V,N;
+		TArray<FVector2D> UV;
+		TArray<FLinearColor> Colors;
+		TArray<FProcMeshTangent> Tangents;
+		TArray<int32> Indices;
+		for (int32 I=0; I<=Steps; ++I)
+		for (int32 J=0; J<Ribs; ++J)
+		{
+			const auto P = QRDressing::Track(LayoutSeed,I,J);
+			V.Emplace(P.X*100,P.Y*100,GroundCm(P.X,P.Y)+P.LiftCm);
+			UV.Emplace(P.X*.25,P.Y*.25);
+			Colors.Emplace(0.f,float(P.Silt),0.f,float(P.Basalt));
+			if (I==Steps || J==Ribs-1) continue;
+			const int32 A=I*Ribs+J;
+			Indices.Append({A,A+1,A+Ribs,A+Ribs,A+1,A+Ribs+1});
+		}
+		for (int32 K=0; K<V.Num(); ++K)
+		{
+			const FVector Along = V[K+Ribs<V.Num() ? K+Ribs : K]-V[K>=Ribs ? K-Ribs : K];
+			const FVector Across = V[K%Ribs==Ribs-1 ? K : K+1]-V[K%Ribs==0 ? K : K-1];
+			const FVector Normal = FVector::CrossProduct(Along,Across).GetSafeNormal();
+			N.Add(Normal);
+			Tangents.Emplace(FVector::VectorPlaneProject(FVector::ForwardVector,Normal).GetSafeNormal(),false);
+		}
+		Strip->CreateMeshSection_LinearColor(0,V,Indices,N,UV,Colors,Tangents,false,false);
+		Strip->RegisterComponent();
+	}
+
+	// Fragments get progressively smaller along the skid, with soil and
+	// shattered basalt pushed out onto either shoulder.
+	UStaticMesh* Fragments[] = {
+		Asset<UStaticMesh>(TEXT("/Game/Polar/Meshes/Architecture/SM_Wall_Tubes_Broken_Small.SM_Wall_Tubes_Broken_Small")),
+		Asset<UStaticMesh>(TEXT("/Game/Polar/Meshes/Architecture/SM_Wall_Tubes_Rubble.SM_Wall_Tubes_Rubble")),
+		Asset<UStaticMesh>(TEXT("/Game/Polar/Meshes/Props/SM_Pipe_Curve.SM_Pipe_Curve")),
+		Asset<UStaticMesh>(TEXT("/Game/ScifiJungle/Models/Nature/Rocks/Debris/SM_Debris_Dry_Rocks_2.SM_Debris_Dry_Rocks_2"))
+	};
+	TArray<FTransform> Poses[4];
+	FRandomStream Rand(LayoutSeed ^ 0x7f32ad);
+	for (int32 I=0; I<94; ++I)
+	{
+		const int32 Row=Rand.RandRange(4,Steps-3);
+		const int32 Side=Rand.FRand()<.5f ? -1 : 1;
+		const int32 K=I<68 ? 3 : I%3;
+		if (!Fragments[K]) continue;
+		const auto P=QRDressing::Track(LayoutSeed,Row,Side<0 ? 1 : 9);
+		const double X=P.X, Y=P.Y+Side*Rand.FRandRange(.1f,K==3 ? 1.5f : 2.4f);
+		const double Span=K==3 ? Rand.FRandRange(48.f,145.f) :
+			Rand.FRandRange(75.f,310.f)*(1.-.65*Row/Steps);
+		const double Roll=Rand.FRandRange(-24.f,24.f), PitchAngle=Rand.FRandRange(-12.f,17.f);
+		const FRotator R(PitchAngle,-26.+Rand.FRandRange(-45.f,45.f),Roll);
+		FTransform T=Fit(Fragments[K],FVector(X*100,Y*100,GroundCm(X,Y)),R,Span,false,0.);
+		const double Height=Fragments[K]->GetBoundingBox().TransformBy(T).GetSize().Z;
+		T.AddToTranslation(FVector(0,0,2.-Height*(K==3 ? .26 : .39)));
+		Poses[K].Add(T);
+	}
+	for (int32 K=0; K<4; ++K) DressBatch(this,Fragments[K],Poses[K],K!=3,K==3);
+
+	auto* Light=NewObject<UPointLightComponent>(this);
+	Light->SetupAttachment(Ground);
+	Light->SetRelativeLocation(FVector(1440,-535,GroundCm(14.4,-5.35)+128));
+	Light->SetLightColor(FLinearColor(1.f,.038f,.009f));
+	Light->SetAttenuationRadius(475.f);
+	Light->SetCastShadows(false);
+	Light->SetIntensity(85.f);
+	Light->RegisterComponent();
+	PodBeacon=Light;
+	if (auto* Fire=Asset<UNiagaraSystem>(TEXT("/Game/Vefects/Free_Fire/Shared/Particles/NS_Fire_Small_Simple.NS_Fire_Small_Simple")))
+	{
+		for (const FVector2D P : {FVector2D(19.6,-7.5),FVector2D(29.4,-15.4)})
+			UNiagaraFunctionLibrary::SpawnSystemAttached(Fire,Ground,NAME_None,
+				FVector(P.X*100,P.Y*100,GroundCm(P.X,P.Y)+5.),FRotator::ZeroRotator,
+				EAttachLocation::KeepRelativeOffset,true);
+	}
 }
 
 void AQRCrashClearing::BuildForest(bool bUnderstory)
@@ -284,10 +450,25 @@ void AQRCrashClearing::BuildForest(bool bUnderstory)
 			const double Grove = Noise(LayoutSeed ^ 0x52a7u, X / 36, Y / 36);
 			if (R.FRand() > .24 + .88 * Grove) continue;
 			const double Size = R.FRandRange(960.f,1820.f) * (.78 + .43 * Grove);
-			const int32 Kind = R.RandRange(0,2);
+			int32 Kind = R.RandRange(0,2);
+			// Let related trees dominate a stand. Do not change the original
+			// draws for placement, yaw, saplings or harvested resources.
+			if (HasWildlands() && Grove>.56 && Batches[2].Mesh) Kind=2;
 			Add(Kind, X, Y, Size, Size * .055);
 			if (D2 < 125*125 && R.FRand() < .35f)
 				Add(3, X + 2.1, Y - 2.7, R.FRandRange(170.f, 425.f), 16);
+		}
+		if (HasWildlands() && Batches[2].Mesh)
+		{
+			// Break the circular edge with a few irregular inward stands.
+			// Use local samples only and leave the meadow and village open.
+			const FVector Pod = GetActorLocation()*.01;
+			QRDressing::Fringe(LayoutSeed,[&](double X,double Y,double Height,double Heading)
+			{
+				if (PadDistance(Pod.X+X,Pod.Y+Y)<5.) return;
+				Batches[2].Instances.Add(Fit(Batches[2].Mesh,FVector(X*100,Y*100,GroundCm(X,Y)),
+					FRotator(0,Heading,0),Height,true,.058*Height));
+			});
 		}
 		// A broken inner fringe leaves sight lines past the original village.
 		for (int32 I = 0; I < 230; ++I)
@@ -409,7 +590,7 @@ void AQRCrashClearing::BuildForestTile(const FIntVector& TileKey)
 	using namespace QRWoodland;
 	const bool bLow = TileKey.Z != 0;
 	FForestBatch& Live = ForestTiles.Add(TileKey);
-	enum { Log=8, Fungi, Leaf, Reed, Gravel, Branches, Kinds };
+	enum { Log=8, Fungi, Leaf, Reed, Gravel, Branches, GrassB, GrassC, GrassD, Kinds };
 	if (ForestMeshes.IsEmpty())
 	{
 		for (const TCHAR* Path : {
@@ -426,10 +607,15 @@ void AQRCrashClearing::BuildForestTile(const FIntVector& TileKey)
 			TEXT("/Game/ScifiJungle/Models/Nature/Foliage/Jungle/SM_Jungle_BroadLeaf1.SM_Jungle_BroadLeaf1"),
 			TEXT("/Game/ScifiJungle/Models/Nature/Foliage/Jungle/SM_Jungle_PolypeGrass1.SM_Jungle_PolypeGrass1"),
 			TEXT("/Game/ScifiJungle/Models/Nature/Rocks/Debris/SM_Debris_Dry_Rocks1.SM_Debris_Dry_Rocks1"),
-			TEXT("/Game/WinterTown/Meshes/SM_TreeOld02Branches.SM_TreeOld02Branches")})
+			TEXT("/Game/WinterTown/Meshes/SM_TreeOld02Branches.SM_TreeOld02Branches"),
+			TEXT("/Game/MWLandscapeAutoMaterial/Meshes/Plants/SM_MWAM_GrassB.SM_MWAM_GrassB"),
+			TEXT("/Game/MWLandscapeAutoMaterial/Meshes/Plants/SM_MWAM_GrassC.SM_MWAM_GrassC"),
+			TEXT("/Game/MWLandscapeAutoMaterial/Meshes/Plants/SM_MWAM_GrassD.SM_MWAM_GrassD")})
 		{
 			ForestMeshes.Add(QRClearing::Asset<UStaticMesh>(Path));
 		}
+		for (int32 K=GrassB; K<=GrassD; ++K)
+			if (!ForestMeshes[K]) ForestMeshes[K]=ForestMeshes[4];
 		if (!ForestMeshes[2]) ForestMeshes[2] = QRClearing::Asset<UStaticMesh>(
 			TEXT("/Game/Meshes/Flora/Trees/SM_TRE_GLASSBARK.SM_TRE_GLASSBARK"));
 		if (!ForestMeshes[0]) ForestMeshes[0] = ForestMeshes[2];
@@ -481,6 +667,7 @@ void AQRCrashClearing::BuildForestTile(const FIntVector& TileKey)
 			FRotator(0,Yaw,0),HeightCm,true,Sink));
 	};
 
+	const double ExtraGrass = FMath::Clamp(QRClearing::GrassDensity.GetValueOnGameThread(),0.f,1.f);
 	const int32 N = bLow ? Width*2 : Width;
 	for (int32 J=TileKey.Y*N; J<(TileKey.Y+1)*N; ++J)
 	for (int32 I=TileKey.X*N; I<(TileKey.X+1)*N; ++I)
@@ -491,8 +678,10 @@ void AQRCrashClearing::BuildForestTile(const FIntVector& TileKey)
 			if (P.Harvest || !Grow(LayoutSeed,I,J,P,Pod.X,Pod.Y,
 				GroveDensity(P.X,P.Y),PadDistance(P.X,P.Y))) continue;
 			const double H = Noise(LayoutSeed ^ 0xd142u,P.X/65,P.Y/65);
+			// Alternate stands of tall Glassbark with dense, younger pines.
+			// Keep every tree anchor and reserved harvest slot unchanged.
 			const double Pick = Random(LayoutSeed ^ 0x983u,I,J);
-			const int32 Kind = Pick < .28 ? 0 : Pick < .56 ? 1 : Pick < .88 ? 2 : 3;
+			const int32 Kind = Pick >= .88 ? 3 : H>.55 ? 2 : Pick<.28 ? 0 : Pick<.56 ? 1 : 2;
 			const double Size = Random(LayoutSeed ^ 0xcfa9u,I,J);
 			Add(Kind,P.X,P.Y,Kind == 3 ? 220 + 250*Size : 780 + 610*H + 650*Size,
 				Random(LayoutSeed ^ 0x447au,I,J)*360);
@@ -505,19 +694,71 @@ void AQRCrashClearing::BuildForestTile(const FIntVector& TileKey)
 		const double Bank = QRWildlands::Bank(LayoutSeed,DX,DY);
 		// Gravel follows the terrain, including dry banks. HISM keeps
 		// distant piles cheap. The resource streamer handles nearby F targets.
-		const bool bLoose=R>10 && Bank>1.5 && PadDistance(X,Y)>5 &&
+		const double PadGap = PadDistance(X,Y);
+		const bool bLoose=R>10 && Bank>1.5 && PadGap>5 &&
 			!(DX>10 && DX<45 && std::abs(DY+.48*DX)<5) &&
 			QRWoodland::LooseStone(LayoutSeed,I,J);
 		if (bLoose)
 			Add(7,X,Y,19+15*Random(LayoutSeed ^ 0x918fu,I,J),Random(LayoutSeed ^ 0x4118u,I,J)*360);
-		if (bLoose || R<27 || (R>34 && R<47) || QRClearing::Open(DX,DY) || QRWildlands::CreekPath(DX,DY)
-			|| PadDistance(X,Y)<5 || Bank<1.5) continue;
-		const double Patch = Noise(LayoutSeed ^ 0x8915u,X/18,Y/18);
+		if (bLoose || PadGap<5 || Bank<1.5) continue;
 		const double Lush = Density(GroveDensity(X,Y),R);
+		const FLinearColor M = Surface(X,Y,1.);
+		if (ExtraGrass>0. && PadGap>7 && std::abs(X)<QRWildlands::HalfMap-2 && std::abs(Y)<QRWildlands::HalfMap-2)
+		{
+			// In the pod bowl use exact collision triangles. Farther out
+			// sample one supporting plane per clump, never per blade.
+			bool bSampled = false, bValid = false;
+			FVector Foot = FVector::ZeroVector, Normal = FVector::UpVector;
+			QRDressing::Tufts(LayoutSeed,I,J,X,Y,DX,DY,Lush,M.B,ExtraGrass,
+				[&](int Variant,double U,double V,double Height,double Heading)
+			{
+				const int32 K = GrassB + Variant;
+				UStaticMesh* Mesh = ForestMeshes[K];
+				if (!Mesh) return;
+				if (!bSampled)
+				{
+					bSampled = true;
+					if (R<300.)
+					{
+						const double ZX = GroundCm(DX+.5,DY)-GroundCm(DX-.5,DY);
+						const double ZY = GroundCm(DX,DY+.5)-GroundCm(DX,DY-.5);
+						Normal = FVector(-ZX,-ZY,100).GetSafeNormal();
+						bValid = Normal.Z>.83;
+					}
+					else
+					{
+						FHitResult Floor;
+						const FVector Top(X*100,Y*100,15000);
+						if (GetWorld()->LineTraceSingleByObjectType(Floor,Top,Top-FVector(0,0,30000),StaticGround,Params)
+							&& Floor.ImpactNormal.Z>.83 && Floor.GetComponent()
+							&& Floor.GetComponent()->GetCollisionResponseToChannel(ECC_Pawn)==ECR_Block &&
+							(IsTerrain(Floor.GetComponent()) || Cast<AStaticMeshActor>(Floor.GetActor())))
+						{
+							Foot = Floor.ImpactPoint-GetActorLocation();
+							Normal = Floor.ImpactNormal;
+							bValid = true;
+						}
+					}
+				}
+				if (!bValid) return;
+				const double Z = R<300. ? GroundCm(DX+U,DY+V) : Foot.Z-100.*(U*Normal.X+V*Normal.Y)/Normal.Z;
+				const FVector Root((DX+U)*100.,(DY+V)*100.,Z);
+				const FQuat Tilt = FQuat::FindBetweenNormals(FVector::UpVector,Normal);
+				const FVector Span = Mesh->GetBoundingBox().GetSize();
+				if (Span.Z<=0.) return;
+				const double H = FMath::Min(Height, 155.*Span.Z/FMath::Max(1.,Span.GetMax()));
+				FTransform T = QRClearing::Fit(Mesh, Root, FRotator(0,Heading,0),H,true,H*.12);
+				// Rotate the contact point with the slope, not around a remote mesh pivot.
+				T.SetTranslation(Root+Tilt.RotateVector(T.GetTranslation()-Root));
+				T.SetRotation(Tilt*T.GetRotation());
+				Groups[K].Add(T);
+			});
+		}
+		if (R<27 || (R>34 && R<47) || QRClearing::Open(DX,DY) || QRWildlands::CreekPath(DX,DY)) continue;
+		const double Patch = Noise(LayoutSeed ^ 0x8915u,X/18,Y/18);
 		const double Roll = Random(LayoutSeed ^ 0x4282u,I,J);
 		const double Size = Random(LayoutSeed ^ 0x57d1u,I,J);
 		const double Yaw = Random(LayoutSeed ^ 0xabc6u,I,J)*360;
-		const FLinearColor M = Surface(X,Y,1.);
 		const double Detail = Random(LayoutSeed ^ 0xd393u,I,J);
 		if (Bank<8 || M.G>.52f)
 		{
@@ -575,7 +816,8 @@ void AQRCrashClearing::BuildForestTile(const FIntVector& TileKey)
 		H->SetGenerateOverlapEvents(false);
 		H->SetCanEverAffectNavigation(false);
 		H->SetCastShadow(!bLow);
-		H->SetCullDistances(bLow ? 6500 : 28000,bLow ? 9800 : 36000);
+		if (K>=GrassB) H->SetCullDistances(3600,6200);
+		else H->SetCullDistances(bLow ? 6500 : 28000,bLow ? 9800 : 36000);
 		H->RegisterComponent();
 		H->AddInstances(Groups[K],false,false,false);
 		Live.Add(H);
@@ -657,6 +899,13 @@ void AQRCrashClearing::UpdateAmbience(const APawn* Viewer, float Seconds)
 	const FVector P = World-GetActorLocation()*.01;
 	const double Bank = QRWildlands::Bank(LayoutSeed,P.X,P.Y);
 	const double Now = GetWorld()->GetTimeSeconds();
+	if (auto* Beacon = PodBeacon.Get())
+	{
+		const double Wave = .5+.5*std::cos(Now*2.65);
+		const double FadeOut = 1.-Fade((std::hypot(P.X-15,P.Y+6.6)-32.)/12.);
+		if (FadeOut>0 || Beacon->Intensity>0)
+			Beacon->SetIntensity(float((85.+850.*Wave*Wave*Wave)*FadeOut));
+	}
 	if (Bank<58)
 	{
 		for (int32 I=0; I<Reeds.Num(); ++I)

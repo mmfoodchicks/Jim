@@ -8,8 +8,10 @@ class UProceduralMeshComponent;
 class UQRWorldGenSubsystem;
 class UPrimitiveComponent;
 class UStaticMesh;
+class UMaterialInterface;
 class UStaticMeshComponent;
 class UAudioComponent;
+class UPointLightComponent;
 class USoundBase;
 class UHierarchicalInstancedStaticMeshComponent;
 
@@ -78,6 +80,9 @@ private:
 	FLinearColor Surface(double X, double Y, double NormalZ) const;
 	void BuildWreck();
 	void DressCamp();
+	void DressShore();
+	void DressImpact(UMaterialInterface* Fallback);
+	TWeakObjectPtr<UPointLightComponent> PodBeacon;
 	void UpdateAmbience(const APawn* Viewer, float Seconds);
 	TArray<TWeakObjectPtr<UStaticMeshComponent>> Reeds;
 	TArray<TWeakObjectPtr<UAudioComponent>> SoundLayers;

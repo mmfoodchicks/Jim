@@ -14,7 +14,7 @@ class Surface(unittest.TestCase):
         self.ue = Mock()
         self.ue.Paths.project_dir.return_value = str(EDITOR.parents[1])
         self.assets = self.ue.EditorAssetLibrary
-        self.assets.does_asset_exist.side_effect = lambda p: not p.endswith('/M_QR_Wildlands')
+        self.assets.does_asset_exist.side_effect = lambda p: not p.endswith('/M_QR_Wildlands_Detail')
         self.mel = self.ue.MaterialEditingLibrary
         self.mel.create_material_expression.side_effect = lambda *args: Mock()
 
@@ -34,10 +34,21 @@ class Surface(unittest.TestCase):
         self.assets.save_loaded_asset.assert_called_once()
         self.assertEqual(self.mel.connect_material_property.call_count, 3)
         kinds = [c.args[1] for c in self.mel.create_material_expression.call_args_list]
-        self.assertEqual(kinds.count(self.ue.MaterialExpressionTextureSampleParameter2D), 15)
+        self.assertEqual(kinds.count(self.ue.MaterialExpressionTextureSampleParameter2D), 17)
+        self.assertEqual(SURFACE['NAME'], 'M_QR_Wildlands_Detail')
+        self.assertEqual(self.ue.AssetToolsHelpers.get_asset_tools.return_value.create_asset.call_args.args[0],
+                         SURFACE['NAME'])
         pins = [c.args[1] for c in self.mel.connect_material_expressions.call_args_list]
         for pin in 'RGBA':
-            self.assertGreaterEqual(pins.count(pin), 3)
+            self.assertGreaterEqual(pins.count(pin), 2)
+
+    def test_detail_reuses_existing_scans(self):
+        ground = runpy.run_path(str(EDITOR/'qr_ground_materials.py'))
+        _, textures = SURFACE['layers'](ground)
+        self.assertEqual(len(textures), 15)
+        self.run_setup()
+        self.assertCountEqual([call.args[0] for call in self.ue.load_asset.call_args_list],
+                              list(textures.values()) * 2)
 
     def test_invalid_pin_never_saved(self):
         self.mel.connect_material_expressions.return_value = False

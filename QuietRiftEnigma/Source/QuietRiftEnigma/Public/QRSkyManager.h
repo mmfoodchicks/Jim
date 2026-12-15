@@ -6,6 +6,8 @@
 
 class ADirectionalLight;
 class USkyLightComponent;
+class UExponentialHeightFogComponent;
+class AQRGameMode;
 
 
 /**
@@ -178,6 +180,14 @@ protected:
 	TArray<FLinearColor> StarTierBaseColors;
 
 	void ResolveSkyActors();
+
+	// Only controls the fitted wilderness. An authored map can opt out.
+	UPROPERTY(EditAnywhere, Category="QR|Sky")
+	bool bWildlandHaze = true;
+
+	TWeakObjectPtr<UExponentialHeightFogComponent> ValleyFog;
+	FVector AirLoad = FVector::ZeroVector;
+	float UpdateWildlandAir(const AQRGameMode* GM, float Elevation, float DeltaTime);
 
 	/** Spawn Jupiter + moons at runtime when the level doesn't carry
 	 *  them. Uses the script's positions/scales; tags actors so future

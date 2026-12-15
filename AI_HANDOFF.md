@@ -6,6 +6,25 @@ Use only `claude/unreal-cpp-blueprint-catchup-nGaRb`. Check the remote tip and l
 
 Brodey confirmed on 2026-12-14 that the final animals should look photorealistic and move like living creatures. Keep the alien anatomy and species cues in the Visual World Bible and PLANET_MATERIALS_SCIENCE.md. The simplified December rig reel demonstrates motion only. For final art, judge close-up surface detail, weight transfer, breathing, ground contact and reactions to the environment in Unreal under actual gameplay lighting. Check performance at herd scale too.
 
+## 2026-12-15 | Codex | First Impact, forest floor and creek banks
+
+Started at e0dc35e8. Brodey chose the environmental realism pass. This is runtime dressing for the fitted v4 L_DevTest wilderness. Kept seeded terrain heights, water mesh, two major wrecks, loot, collision, resource slots, map, config and save format intact. No binary assets added.
+
+- The single straight silt ribbon at First Impact became a 35 m long tapered skid with twin cuts, low displaced lips, a debris fan, two small fires and a pulsing pod beacon. The relief sits above the existing floor and is cosmetic. There is no new hazard, pod egress sequence or quest site. The old trail remains on earlier terrain.
+- The clearing and streamed canopy favor stands of Glassbark. The inner fringe avoids reserved trees, the village and forward sight lines. Three additional grass variants form short, slope-aligned groups. The existing nine nearby ground cover tiles own these batches and cull the extra grass by 62 m. In the editor console before loading the map, compare qr.GrassDensity 1 (default), 0.5 or 0 for the new tufts only. Already loaded tiles retain their instances. Verify frame time when crossing a tile boundary and check for white foliage on Brodey's actual assets.
+- Shore gravel and reeds follow zero-depth segments of the clipped creek triangles. The sampler checks dry ground and skips the ford. They use the existing forest gathering logic. Verify F on either bank and in the water. Check [QRWild] creek shore counts, missing materials, actor pivots and whether grass hides pebbles. No fog cards.
+- SkyManager reuses a height fog actor or creates one when absent. Dawn and dusk have more haze. Weather fades in and out for ice fog, dust and acid rain. Daylight attenuates during storms, retaining the noon setting and Jovian light. Disable Wildland Haze in SkyManager defaults before Play to leave map fog alone. Check overexposure, night visibility, the horizon and Jupiter. The existing sky tick requires auth GameMode and a sun. Remote client lighting and harvesting remain separate tests.
+- The optional Detail shader uses the same 15 scan textures. Two large-scale soil reads vary tiling and break up layer boundaries. Existing M_QR_Wildlands stays intact as fallback. Close UE, pull, rebuild Development Editor Win64, then run once in the UE Python console with Play stopped.
+
+```python
+import runpy, unreal
+runpy.run_path(unreal.Paths.project_dir() + "Tools/EditorScripts/qr_wildland_surface.py")["run"]()
+```
+
+If the wildlife setup is still pending, running qr_wildlife_setup.py with surface=True also does this. Wait for shaders and look for M_QR_Wildlands_Detail in [QRClearing]. Check cooking of the dynamic paths before packaging.
+
+All 24 standalone C++ programs passed under GCC with warnings as errors and UBSan. All 41 Python tests passed. Offline checks cover 128 seeds, 383–476 dry shoreline candidates per seed before slope and landmark rejection, ford clearance, relief, tree spacing, grass scaling and weather bounds. Verified referenced content paths against Git and evaluated the graph math at 50,000 points with the 15 source JPGs. No Unreal Editor, shader compiler or gameplay run available here. Performance, appearance and interactions still need PIE verification.
+
 ## 2026-12-15 | Codex | Wildlife routines and family movement
 
 Started from e8f2fb31 on the shared branch. Brodey asked to make the animals feel alive and reported runners standing still after fleeing. This extends the existing herd, creek, carcass and field study systems. No new save version, binary art, map, config or input changes.

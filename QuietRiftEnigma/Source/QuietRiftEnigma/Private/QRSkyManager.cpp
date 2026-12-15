@@ -1,5 +1,10 @@
 #include "QRSkyManager.h"
 #include "QRGameMode.h"
+#include "QRCrashClearing.h"
+#include "QRWeatherComponent.h"
+#include "QRWildlandDressing.h"
+#include "Engine/ExponentialHeightFog.h"
+#include "Components/ExponentialHeightFogComponent.h"
 #include "Engine/DirectionalLight.h"
 #include "Components/DirectionalLightComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -194,6 +199,45 @@ void AQRSkyManager::ResolveSkyActors()
 }
 
 
+float AQRSkyManager::UpdateWildlandAir(const AQRGameMode* GM, float Elevation, float DeltaTime)
+{
+	const AQRCrashClearing* Clearing = GM->GetCrashClearing();
+	if (!bWildlandHaze || !Clearing || !Clearing->HasWildlands() || GetNetMode()==NM_DedicatedServer)
+		return 1.f;
+
+	// Reuse the editor's height fog. Never layer opaque fog geometry over
+	// the creek. The cutoff leaves Jupiter, the moons and the stars clear.
+	if (!ValleyFog.IsValid())
+	{
+		AExponentialHeightFog* Layer = nullptr;
+		for (TActorIterator<AExponentialHeightFog> It(GetWorld()); It; ++It)
+		{
+			Layer = *It;
+			break;
+		}
+		if (!Layer)
+			Layer = GetWorld()->SpawnActor<AExponentialHeightFog>();
+		if (!Layer) return 1.f;
+		ValleyFog = Layer->FindComponentByClass<UExponentialHeightFogComponent>();
+		if (!ValleyFog.IsValid()) return 1.f;
+		ValleyFog->SetFogHeightFalloff(.48f);
+		ValleyFog->SetFogCutoffDistance(1350000.f);
+	}
+
+	const auto Event = GM->Weather ? GM->Weather->ActiveWeatherEvent : EQRWeatherEvent::None;
+	const float Strength = GM->Weather ? FMath::Clamp(GM->Weather->EventIntensity,0.f,1.f) : 0.f;
+	const FVector Target(Event==EQRWeatherEvent::IceFog ? Strength : 0.f,
+		Event==EQRWeatherEvent::DustStorm ? Strength : 0.f,
+		Event==EQRWeatherEvent::AcidRain ? Strength : 0.f);
+	// Retain each outgoing event's contribution while the next rolls in.
+	AirLoad = FMath::VInterpTo(AirLoad,Target,DeltaTime,.29f);
+	const auto Air = QRDressing::Atmosphere(Elevation,AirLoad.X,AirLoad.Y,AirLoad.Z);
+	ValleyFog->SetFogDensity(float(Air.Density));
+	ValleyFog->SetFogMaxOpacity(float(Air.Opacity));
+	ValleyFog->SetStartDistance(float(Air.StartCm));
+	return float(Air.Sun);
+}
+
 void AQRSkyManager::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
@@ -236,7 +280,8 @@ void AQRSkyManager::Tick(float DeltaTime)
 	// killing the Jupiter shadow.
 	const float AboveHorizon = FMath::Clamp((-SunPitch / 90.0f), 0.0f, 1.0f);
 	const float SunCurve     = AboveHorizon * AboveHorizon;
-	const float Intensity    = FMath::Lerp(NightIntensity, DayIntensity, SunCurve);
+	const float Transmission = UpdateWildlandAir(GM,-SunPitch/90.f,DeltaTime);
+	const float Intensity = FMath::Lerp(NightIntensity, DayIntensity*Transmission, SunCurve);
 
 	// Deep-space layer: fade the star tiers with sun height and keep the
 	// slow sidereal drift running.

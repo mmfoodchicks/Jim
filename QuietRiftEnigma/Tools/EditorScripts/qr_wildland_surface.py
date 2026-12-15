@@ -3,7 +3,7 @@ from pathlib import Path
 import runpy
 
 HERE = Path(__file__).resolve().parent
-NAME = "M_QR_Wildlands"
+NAME = "M_QR_Wildlands_Detail"
 FAMILIES = ("Hardpan", "MossMat", "WetSilt", "Frost", "Basalt")
 
 
@@ -16,20 +16,43 @@ def layers(ground):
 
 def graph(b, params, weights):
     # World XY in metres anchors every sector to the same texels.
-    xy = b.mask(b.world_pos_m(), "rg")
+    xy = b.mul(b.mask(b.world_pos_m(), "rg"), b.const2(1., -1.))
     luminance = b.const3(.2126, .7152, .0722)
+    # Two oblique, low frequency reads from the same scanned soil. No
+    # extra texture dependencies. Warp all three maps together so relief
+    # and roughness stay registered with the grain across sector seams.
+    x, y = b.mask(xy, "r"), b.mask(xy, "g")
+    rotated = b.add(b.mul(x, b.const2(.8, .6)), b.mul(y, b.const2(-.6, .8)))
+    mean = params["Hardpan"]["scalars"]["SoilMeanLum"]
+
+    def variation(coord, scale):
+        rgb = b.tex("HardpanColor", b.div(coord, b.const(scale)), "RGB", mip=4)
+        lum = b.dot(rgb, luminance)
+        contrast = b.mul(b.sub(lum, b.const(mean)), b.const(.7/max(mean, .025)))
+        return b.sub(b.sat(b.add(b.const(.5), contrast)), b.const(.5))
+
+    broad, fine = variation(rotated, 43.), variation(xy, 13.)
+    coords = b.add(xy, b.mul(b.append(broad, fine), b.const2(.58, .18)))
+    stain = b.add(b.mul(broad, b.const(.34)), b.mul(fine, b.const(.19)))
     out = None
     for name, weight in zip(FAMILIES, (None, *weights)):
         sc = params[name]["scalars"]
-        uv = b.div(xy, b.const(sc["SoilTileM"]))
+        uv = b.div(coords, b.const(sc["SoilTileM"]))
         rgb = b.tex(name+"Color", uv, "RGB")
         neutral = b.lerp(rgb, b.dot(rgb, luminance), b.const(sc["SoilDesat"]))
         gain = sc["SoilBrightness"] / (sc["SoilMeanLum"] if sc["SoilDyeNormalize"] else 1.)
         tint = b.const3(*(gain*x for x in params[name]["vectors"]["SoilTint"]))
         layer = (b.sat(b.mul(neutral, tint)), b.tex(name+"Normal", uv, "RGB"),
                  b.sat(b.mul(b.tex(name+"Rough", uv, "R"), b.const(sc["SoilRoughMul"]))))
-        out = layer if out is None else tuple(b.lerp(a, v, weight) for a, v in zip(out, layer))
-    return out[0], b.normalize(out[1]), out[2]
+        if out is None:
+            out = layer
+            continue
+        # Break up linear paint transitions while preserving pure masks.
+        border = b.mul(weight, b.one_minus(weight))
+        mix = b.sat(b.add(weight, b.mul(b.mul(border, fine), b.const(1.4))))
+        out = tuple(b.lerp(a, v, mix) for a, v in zip(out, layer))
+    color = b.sat(b.mul(out[0], b.add(b.const(1.), stain)))
+    return color, b.normalize(out[1]), out[2]
 
 
 def run():
