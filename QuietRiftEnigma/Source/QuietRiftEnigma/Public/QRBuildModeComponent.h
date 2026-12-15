@@ -64,6 +64,9 @@ public:
 
 	// The shipped catalog, loaded on demand (null if the asset is missing).
 	static UDataTable* LoadDefaultPieceCatalog();
+	const FQRBuildPieceRow* FindPieceRow(FName PieceId) const;
+	TArray<FName> GetPieceIds() const;
+	static FName CookfireId() { return TEXT("BLD_STATION_COOKFIRE"); }
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Build")
 	TObjectPtr<UDataTable> ItemDefinitionTable;
@@ -192,7 +195,7 @@ protected:
 private:
 	float CurrentGhostYaw = 0.0f;
 
-	const FQRBuildPieceRow* FindPieceRow(FName PieceId) const;
+
 
 	// Update ghost transform every tick: trace from camera, find snap
 	// target, position ghost, run validation.

@@ -147,11 +147,11 @@ void UQRBuildPieceSelectorWidget::RebuildList(bool bReset)
 	TArray<FEntry> Rows;
 	int32 Stocked = 0;
 	const UDataTable* Catalog = IsValid(Build.Get()) ? Build->PieceCatalog.Get() : nullptr;
-	if (Catalog)
+	if (IsValid(Build.Get()))
 	{
-		for (const FName Id : Catalog->GetRowNames())
+		for (const FName Id : Build->GetPieceIds())
 		{
-			const auto* Piece = Catalog->FindRow<FQRBuildPieceRow>(Id,TEXT("QRBuildPicker"),false);
+			const auto* Piece = Build->FindPieceRow(Id);
 			if (!Piece) continue;
 			FText Reason;
 			const bool bOpen = Build->IsPieceUnlocked(Id,Reason);

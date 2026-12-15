@@ -3,6 +3,9 @@
 #include "QRInventoryComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/SphereComponent.h"
+#include "Components/PointLightComponent.h"
+#include "NiagaraFunctionLibrary.h"
+#include "NiagaraSystem.h"
 #include "Engine/StaticMesh.h"
 #include "GameplayTagContainer.h"
 #include "Net/UnrealNetwork.h"
@@ -136,6 +139,25 @@ void AQRCraftingBench::BeginPlay()
 	if (!Crafting || !Crafting->StationTag.IsValid())
 	{
 		ConfigureStation(StationPieceId.IsNone() ? CampWorkbenchPieceId() : StationPieceId);
+	}
+
+	if (StationPieceId==TEXT("BLD_STATION_COOKFIRE"))
+	{
+		InteractSphere->SetSphereRadius(70.f);
+		if (GetNetMode()!=NM_DedicatedServer)
+		{
+			auto* Glow=NewObject<UPointLightComponent>(this);
+			Glow->SetupAttachment(GetRootComponent());
+			Glow->SetRelativeLocation(FVector(0,0,55));
+			Glow->SetLightColor(FLinearColor(1.f,.33f,.085f));
+			Glow->SetIntensity(1350.f);
+			Glow->SetAttenuationRadius(510.f);
+			Glow->SetCastShadows(false);
+			Glow->RegisterComponent();
+			if (auto* Fire=LoadObject<UNiagaraSystem>(nullptr,TEXT("/Game/Vefects/Free_Fire/Shared/Particles/NS_Fire_Small.NS_Fire_Small")))
+				UNiagaraFunctionLibrary::SpawnSystemAttached(Fire,GetRootComponent(),NAME_None,FVector(0,0,18),
+					FRotator::ZeroRotator,EAttachLocation::KeepRelativeOffset,true);
+		}
 	}
 
 	if (HasAuthority())

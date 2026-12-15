@@ -260,7 +260,8 @@ private:
 	// Put N of an item back into the input source — rollback path when a
 	// later ingredient fails to consume. Best-effort: logs anything that
 	// couldn't be returned (e.g. unresolvable definition).
-	void DepositToInputs(FName ItemId, int32 Quantity);
+	void DepositToInputs(FName ItemId, int32 Quantity, float Spoil=0.f);
+	float RoastSpoil=0.f;
 
 	// First missing ingredient for a recipe (NAME_None when craftable).
 	// Public-facing via GetCurrentDemandItem below for hauler logic.

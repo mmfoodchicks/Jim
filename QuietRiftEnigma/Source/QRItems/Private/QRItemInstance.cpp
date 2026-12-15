@@ -36,6 +36,8 @@ void UQRItemInstance::Initialize(const UQRItemDefinition* InDefinition, int32 In
 	{
 		Durability     = Definition->MaxDurability > 0.0f ? Definition->MaxDurability : -1.0f;
 		EdibilityState = Definition->FoodStats.DefaultEdibility;
+		if (Definition->ItemId==TEXT("FOD_CAMP_ROAST") || Definition->ItemId==TEXT("FOD_COOKED_MEAT"))
+			EdibilityState=EQREdibilityState::Safe;
 	}
 }
 
@@ -60,10 +62,14 @@ void UQRItemInstance::CopyStateFrom(const UQRItemInstance* Other)
 
 void UQRItemInstance::AdvanceSpoilByHours(float GameHoursElapsed)
 {
-	if (!Definition || Definition->FoodStats.SpoilRatePerHour <= 0.0f)
-		return;
-
-	SpoilProgress = UQRMath::AdvanceSpoil(SpoilProgress, Definition->FoodStats.SpoilRatePerHour, GameHoursElapsed);
+	if (!Definition || GameHoursElapsed<=0.f) return;
+	float Rate=Definition->FoodStats.SpoilRatePerHour;
+	if (Definition->ItemId==TEXT("FOD_CAMP_ROAST") || Definition->ItemId==TEXT("FOD_COOKED_MEAT"))
+		Rate=FMath::Max(Rate,.025f);
+	else if (Definition->Category==EQRItemCategory::Food && Definition->ItemId.ToString().Contains(TEXT("_MEAT")))
+		Rate=FMath::Max(Rate,.04f);
+	if (Rate<=0.f) return;
+	SpoilProgress = UQRMath::AdvanceSpoil(SpoilProgress, Rate, GameHoursElapsed);
 	RefreshSpoilState();
 }
 

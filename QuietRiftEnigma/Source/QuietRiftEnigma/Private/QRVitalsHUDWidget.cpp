@@ -63,6 +63,8 @@ TSharedRef<SWidget> UQRVitalsHUDWidget::RebuildWidget()
 		MakeRow(VI_Thirst,  TEXT("Water"),   FLinearColor(.27f,.63f,1.f));
 		MakeRow(VI_Oxygen,  TEXT("Oxygen"),  QRFieldUI::Paper);
 		Rows[VI_Oxygen]->SetVisibility(ESlateVisibility::Collapsed);
+		ExposureLabel=QRFieldUI::Line(WidgetTree,Root,TEXT(""),12,QRFieldUI::Paper);
+		ExposureLabel->SetVisibility(ESlateVisibility::Collapsed);
 		RefreshAll();
 	}
 
@@ -173,6 +175,20 @@ void UQRVitalsHUDWidget::RefreshAll()
 	SetRow(VI_Hunger,  Survival->Hunger,   Survival->MaxHunger);
 	SetRow(VI_Thirst,  Survival->Thirst,   Survival->MaxThirst);
 	SetRow(VI_Oxygen,  Survival->Oxygen,   Survival->MaxOxygen);
+
+	if (ExposureLabel)
+	{
+		const float Core=Survival->CoreTemperature;
+		const bool bShow=Core<36.f || Core>38.f;
+		ExposureLabel->SetVisibility(bShow ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
+		if (bShow)
+		{
+			ExposureLabel->SetColorAndOpacity(FSlateColor(Core<35.f || Survival->IsOverheating() ?
+				QRFieldUI::Alert : Core<36.f ? QRFieldUI::Ice : QRFieldUI::Dawn));
+			ExposureLabel->SetText(FText::FromString(FString::Printf(TEXT("%s   %.1f °C"),
+				Core<36.f ? TEXT("Cold") : TEXT("Heat"),Core)));
+		}
+	}
 
 	// O2 hide-when-full: per the canon (breathable Earth-like Jovian
 	// moon atmosphere), oxygen is only worth showing when the player is

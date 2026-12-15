@@ -136,7 +136,7 @@ void UQRResearchComponent::AppendBuiltinPrimitiveNodes(TArray<UQRTechNode*>& Nod
 		{ TEXT("TN_PRIM_CORDAGE"), TEXT("Cordage"),
 		  TEXT("Twisted plant fiber holds a knot. Fiber into binding rope; a lashed club."),
 		  {}, { TEXT("MAT_FIBER_BUNDLE") },
-		  { TEXT("RC_HAND_BINDING_ROPE"), TEXT("RC_HAND_WOOD_CLUB") }, {} },
+		  { TEXT("RC_HAND_BINDING_ROPE"), TEXT("RC_HAND_WOOD_CLUB"), TEXT("RC_HAND_FIBER_SLING") }, {} },
 		{ TEXT("TN_PRIM_KNAPPING"), TEXT("Knapping"),
 		  TEXT("Strike sparkstone with a hammerstone and it flakes to a razor edge."),
 		  {}, { TEXT("MAT_STONE_CHUNK"), TEXT("MAT_SPARKSTONE_SHARD") },

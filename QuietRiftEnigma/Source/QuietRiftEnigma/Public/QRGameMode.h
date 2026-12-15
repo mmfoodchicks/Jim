@@ -286,7 +286,7 @@ public:
 	bool HasStarterObjectives() const
 	{
 		return !bCreativeMode && (!IsMissionComplete(TEXT("FIELD_STONE_PICK")) ||
-			!IsMissionComplete(TEXT("FIELD_FIRST_LOG")));
+			!IsMissionComplete(TEXT("FIELD_FIRST_LOG")) || !IsMissionComplete(TEXT("FIELD_FIRST_NIGHT")));
 	}
 
 	// Starts an async save. False when the save was refused up front (no

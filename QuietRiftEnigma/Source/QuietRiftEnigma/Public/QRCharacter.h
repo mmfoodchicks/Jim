@@ -596,6 +596,16 @@ private:
 	void BeginFieldStudy();
 	void EndFieldStudy();
 	void TickFieldStudy(float DeltaSeconds);
+	void TickFirstNight(float DeltaSeconds);
+	void RestAtShelter(class AQRFieldShelter* Shelter);
+	void RecordCampTask(FName Task);
+	TWeakObjectPtr<AQRFieldShelter> PendingRest;
+	double RestConfirmUntil = 0.;
+	double NextRest = 0.;
+	bool bConfirmedNight = false;
+	float ExposureElapsed = 0.f;
+	float GatherTimeLeft = 0.f;
+	FVector GatherArmOrigin = FVector::ZeroVector;
 	AActor* FindStudyTarget() const;
 	void LogFieldStudy(AActor* Subject);
 	TWeakObjectPtr<AActor> StudyTarget;

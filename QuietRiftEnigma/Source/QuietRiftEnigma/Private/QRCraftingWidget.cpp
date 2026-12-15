@@ -231,16 +231,24 @@ FString UQRCraftingWidget::RecipeDisplayName(FName RecipeId) const
 	return Name;
 }
 
+// Both the one-second refresh and the list builder need the same filter.
+static bool QRShowCampRecipe(const UQRCraftingComponent* Craft, const FQRRecipeTableRow& Row, bool bCreative)
+{
+	return bCreative || Row.OutputItemId!=TEXT("FOD_CAMP_ROAST") ||
+		Row.Ingredient1==TEXT("FOD_LANTERN_BERRY_RIPE") || Craft->GetAvailableCount(Row.Ingredient1)>0;
+}
+
 int32 UQRCraftingWidget::CountKnownRecipes() const
 {
 	if (!Crafting) return 0;
+	const bool bCreative=AQRGameState::IsCreativeMode(this);
 	int32 N = 0;
 	for (const FName& Id : Crafting->GetAllRecipeIds())
 	{
 		const FQRRecipeTableRow* Row = Crafting->GetRecipe(Id);
 		if (!Row || Row->bNPCOnly || !Crafting->IsRecipeForThisStation(Id)) continue;
 		FText Reason;
-		if (Crafting->IsRecipeAvailable(Id, Reason)) ++N;
+		if (QRShowCampRecipe(Crafting,*Row,bCreative) && Crafting->IsRecipeAvailable(Id, Reason)) ++N;
 	}
 	return N;
 }
@@ -328,6 +336,13 @@ FString UQRCraftingWidget::BuildLearnHints(int32& OutUnknownCount) const
 		++Shown;
 	}
 	return Out;
+}
+
+FReply UQRCraftingWidget::NativeOnMouseWheel(const FGeometry&, const FPointerEvent&)
+{
+	// Child scroll boxes get first refusal. Absorb any remaining wheel
+	// event here, including when the list is empty or already at an end.
+	return FReply::Handled();
 }
 
 FReply UQRCraftingWidget::NativeOnPreviewKeyDown(const FGeometry& Geometry, const FKeyEvent& Key)
@@ -420,6 +435,8 @@ void UQRCraftingWidget::RebuildRecipeList()
 		FText Reason;
 		const bool bKnown = Crafting->IsRecipeAvailable(Id, Reason);
 		if (!bKnown && !bCreative) continue;
+		// Keep one discoverable plant recipe plus the cuts actually on hand.
+		if (!QRShowCampRecipe(Crafting,*Row,bCreative)) continue;
 		const UQRItemDefinition* Out = Row->OutputItemId.IsNone() ? nullptr : UQRItemDefinition::FindById(Row->OutputItemId);
 		const int32 Cat = Out ? static_cast<int32>(Out->Category) : static_cast<int32>(EQRItemCategory::None);
 		Entries.Add({ Id, RecipeDisplayName(Id), Cat, bKnown });

@@ -1,5 +1,10 @@
 #include "QRBuildModeComponent.h"
 #include "QRBuildPieceTag.h"
+#include "QRFieldShelter.h"
+#include "QRWaterSource.h"
+#include "QRCrashClearing.h"
+#include "QRWildlands.h"
+#include "QRGameMode.h"
 #include "QRInventoryComponent.h"
 #include "QRSaveTypes.h"
 #include "QRSaveSnapshotLibrary.h"
@@ -42,8 +47,46 @@ UDataTable* UQRBuildModeComponent::LoadDefaultPieceCatalog()
 		nullptr, LOAD_NoWarn | LOAD_Quiet);
 }
 
+TArray<FName> UQRBuildModeComponent::GetPieceIds() const
+{
+	TArray<FName> Ids;
+	if (PieceCatalog) Ids=PieceCatalog->GetRowNames();
+	Ids.AddUnique(CookfireId());
+	Ids.AddUnique(AQRFieldShelter::PieceId());
+	return Ids;
+}
+
 const FQRBuildPieceRow* UQRBuildModeComponent::FindPieceRow(FName PieceId) const
 {
+	// Old build tables gate the fire behind a later cooking project.
+	// Supply the day-one plans without changing the shared DataTable asset.
+	if (PieceId==CookfireId() || PieceId==AQRFieldShelter::PieceId())
+	{
+		static const FQRBuildPieceRow Fire=[]()
+		{
+			FQRBuildPieceRow Row;
+			Row.DisplayName=FText::FromString(TEXT("Cookfire"));
+			Row.Category=EQRBuildCategory::Structural;
+			Row.RequiredTechNodeId=TEXT("TN_PRIM_FIRE");
+			Row.Mesh=TSoftObjectPtr<UStaticMesh>(FSoftObjectPath(TEXT("/Game/Meshes/stations/SM_ST_COOKFIRE.SM_ST_COOKFIRE")));
+			Row.MaterialCost.Add({FName(TEXT("MAT_STONE_CHUNK")),6,false});
+			Row.MaterialCost.Add({FName(TEXT("MAT_BRANCH")),4,false});
+			return Row;
+		}();
+		static const FQRBuildPieceRow Tent=[]()
+		{
+			FQRBuildPieceRow Row;
+			Row.DisplayName=FText::FromString(TEXT("Field Shelter"));
+			Row.Category=EQRBuildCategory::Structural;
+			Row.RequiredTechNodeId=TEXT("TN_PRIM_CORDAGE");
+			Row.Mesh=TSoftObjectPtr<UStaticMesh>(FSoftObjectPath(TEXT("/Engine/BasicShapes/Cube.Cube")));
+			Row.MaterialCost.Add({FName(TEXT("MAT_BRANCH")),6,false});
+			Row.MaterialCost.Add({FName(TEXT("MAT_FIBER_BUNDLE")),4,false});
+			Row.MaterialCost.Add({FName(TEXT("MAT_BINDING_ROPE")),1,false});
+			return Row;
+		}();
+		return PieceId==CookfireId() ? &Fire : &Tent;
+	}
 	if (!PieceCatalog || PieceId.IsNone()) return nullptr;
 	return PieceCatalog->FindRow<FQRBuildPieceRow>(PieceId, TEXT("QRBuild"), false);
 }
@@ -138,11 +181,17 @@ void UQRBuildModeComponent::SpawnGhost(UStaticMesh* Mesh)
 	if (!GhostActor) return;
 
 	UStaticMeshComponent* SMC = NewObject<UStaticMeshComponent>(GhostActor);
-	SMC->RegisterComponent();
 	SMC->SetStaticMesh(Mesh);
 	SMC->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	SMC->SetMobility(EComponentMobility::Movable);
 	GhostActor->SetRootComponent(SMC);
+	SMC->SetCanEverAffectNavigation(false);
+	SMC->RegisterComponent();
+	if (CurrentPieceId==AQRFieldShelter::PieceId())
+	{
+		SMC->SetVisibility(false);
+		AQRFieldShelter::Dress(GhostActor);
+	}
 
 	// Apply the valid-material as a default; UpdateGhost re-applies the
 	// correct one each tick once validation runs.
@@ -213,7 +262,8 @@ void UQRBuildModeComponent::UpdateGhost()
 
 	// Try to snap to a nearby existing piece's SOCKET_Snap*.
 	FVector  SnapLoc; FRotator SnapRot;
-	if (FindSnapTransform(TargetLoc, SnapLoc, SnapRot))
+	const bool bCamp=CurrentPieceId==CookfireId() || CurrentPieceId==AQRFieldShelter::PieceId();
+	if (!bCamp && FindSnapTransform(TargetLoc, SnapLoc, SnapRot))
 	{
 		TargetLoc = SnapLoc;
 		TargetRot = SnapRot;
@@ -226,7 +276,13 @@ void UQRBuildModeComponent::UpdateGhost()
 	// Validate (no overlap with other pieces, materials available).
 	FText Reason;
 	UStaticMesh* Mesh = Row->Mesh.LoadSynchronous();
-	const bool bGeomOK    = ValidatePlacement(TargetLoc, TargetRot, Mesh, Reason);
+	bool bGeomOK=ValidatePlacement(TargetLoc,TargetRot,Mesh,Reason);
+	if (bCamp && (!bHit || Hit.ImpactNormal.Z<.93 || !Hit.GetComponent() ||
+		Hit.GetComponent()->GetCollisionObjectType()!=ECC_WorldStatic))
+	{
+		bGeomOK=false;
+		Reason=FText::FromString(TEXT("Aim at fairly level ground."));
+	}
 	const bool bMatsOK    = HasMaterialsFor(CurrentPieceId);
 	if (!bMatsOK) Reason = FText::FromString(TEXT("Missing materials"));
 	bCurrentPlacementValid = bGeomOK && bMatsOK;
@@ -306,7 +362,10 @@ bool UQRBuildModeComponent::ValidatePlacement(const FVector& Location, const FRo
 	UWorld* W = GetWorld();
 	if (!W) return false;
 
-	const FBox LocalBounds = Mesh->GetBoundingBox();
+	const bool bTent=CurrentPieceId==AQRFieldShelter::PieceId();
+	const bool bFire=CurrentPieceId==CookfireId();
+	const FBox LocalBounds = bTent ? FBox(FVector(-132,-101,0),FVector(132,101,155)) :
+		bFire ? FBox(FVector(-60,-60,0),FVector(60,60,90)) : Mesh->GetBoundingBox();
 	// Slightly shrink so face-to-face snapping doesn't false-overlap.
 	const FVector  Extent   = LocalBounds.GetExtent() * 0.92f;
 	const FVector  Center   = LocalBounds.GetCenter();
@@ -318,6 +377,33 @@ bool UQRBuildModeComponent::ValidatePlacement(const FVector& Location, const FRo
 	FCollisionObjectQueryParams ValidateObjTypes;
 	ValidateObjTypes.AddObjectTypesToQuery(ECC_WorldStatic);
 	ValidateObjTypes.AddObjectTypesToQuery(ECC_WorldDynamic);
+	if (bTent || bFire)
+	{
+		const FVector Foot=bTent ? FVector(105,87,0) : FVector(38,38,0);
+		for (double X : {-1.,1.})
+		for (double Y : {-1.,1.})
+		{
+			const FVector Corner=Location+Rotation.RotateVector(FVector(X*Foot.X,Y*Foot.Y,0));
+			FHitResult Ground;
+			if (!W->LineTraceSingleByObjectType(Ground,Corner+FVector(0,0,40),Corner-FVector(0,0,40),
+				FCollisionObjectQueryParams(ECC_WorldStatic),Params) ||
+				FMath::Abs(Ground.ImpactPoint.Z-Location.Z)>(bTent ? 20. : 10.))
+			{
+				OutReason=FText::FromString(TEXT("The whole base needs level ground."));
+				return false;
+			}
+			if (const auto* Site=Cast<AQRCrashClearing>(Ground.GetActor()))
+			{
+				const FVector Local=(Corner-Site->GetActorLocation())*.01;
+				if (!Site->IsTerrain(Ground.GetComponent()) ||
+					(Site->HasWildlands() && QRWildlands::Bank(Site->LayoutSeed,Local.X,Local.Y)<.5))
+				{
+					OutReason=FText::FromString(TEXT("Move the camp clear of the creek and wreckage."));
+					return false;
+				}
+			}
+		}
+	}
 	W->OverlapMultiByObjectType(
 		Overlaps, Xform.GetLocation(), Xform.GetRotation(),
 		ValidateObjTypes,
@@ -327,6 +413,11 @@ bool UQRBuildModeComponent::ValidatePlacement(const FVector& Location, const FRo
 	{
 		AActor* Other = O.GetActor();
 		if (!Other) continue;
+		if ((bTent || bFire) && Other->IsA<AQRWaterSource>())
+		{
+			OutReason=FText::FromString(TEXT("Choose a dry patch away from the water."));
+			return false;
+		}
 		if (Other->FindComponentByClass<UQRBuildPieceTag>())
 		{
 			OutReason = FText::FromString(TEXT("Overlapping existing build piece"));
@@ -375,7 +466,15 @@ bool UQRBuildModeComponent::ConsumeMaterials(const TArray<FQRRecipeIngredient>& 
 
 bool UQRBuildModeComponent::TryConfirmPlacement()
 {
-	if (!bBuildModeActive || !bCurrentPlacementValid || !GhostActor) return false;
+	if (!bBuildModeActive || !GhostActor || !GetOwner()) return false;
+	const bool bCamp=CurrentPieceId==CookfireId() || CurrentPieceId==AQRFieldShelter::PieceId();
+	if (bCamp && !GetOwner()->HasAuthority())
+	{
+		LastBlockerReason=FText::FromString(TEXT("Only the host can place camp equipment."));
+		return false;
+	}
+	UpdateGhost();
+	if (!bCurrentPlacementValid) { OnPlacementBlocked.Broadcast(LastBlockerReason); return false; }
 
 	const FQRBuildPieceRow* Row = FindPieceRow(CurrentPieceId);
 	if (!Row) return false;
@@ -416,15 +515,22 @@ bool UQRBuildModeComponent::TryConfirmPlacement()
 		return false;
 	}
 
+	if (bCamp)
+	{
+		if (auto* GM=W->GetAuthGameMode<AQRGameMode>(); GM && !GM->bCreativeMode)
+			GM->CompleteMission(CurrentPieceId==CookfireId() ? TEXT("FIELD_FIRE") : TEXT("FIELD_SHELTER"));
+	}
 	OnPiecePlaced.Broadcast(Piece);
+	if (bCamp) ExitBuildMode();
 
-	// Keep ghost up so the player can place another of the same piece
-	// without re-selecting. Validation will re-run next tick.
+	// Structural pieces keep their preview for repeated placement.
 	return true;
 }
 
 UClass* UQRBuildModeComponent::ResolvePieceClass(const FQRBuildPieceRow* Row, FName PieceId)
 {
+	if (PieceId==AQRFieldShelter::PieceId()) return AQRFieldShelter::StaticClass();
+	if (PieceId==CookfireId()) return AQRCraftingBench::StaticClass();
 	if (Row && !Row->ActorClass.IsNull())
 	{
 		if (UClass* Cls = Row->ActorClass.LoadSynchronous()) return Cls;

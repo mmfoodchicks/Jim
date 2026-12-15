@@ -157,6 +157,20 @@ namespace
 
 namespace QRUISound
 {
+	void PlayGather(UObject* Context, FVector At, EQRFootSurface Surface, bool bChop)
+	{
+		static USoundBase *Wood=nullptr, *Chop=nullptr, *Rock=nullptr;
+		USoundBase* Cue=nullptr;
+		if (bChop)
+			Cue=LazyLoadSound(TEXT("/Game/Free_Sounds_Pack/cue/Wood_Chop_1-4_Cue.Wood_Chop_1-4_Cue"),Chop);
+		else if (Surface==EQRFootSurface::Wood)
+			Cue=LazyLoadSound(TEXT("/Game/Free_Sounds_Pack/cue/Wood_Move_2-1_Cue.Wood_Move_2-1_Cue"),Wood);
+		else if (Surface==EQRFootSurface::Gravel)
+			Cue=LazyLoadSound(TEXT("/Game/Free_Sounds_Pack/cue/Rock_Impact_11_Cue.Rock_Impact_11_Cue"),Rock);
+		else Cue=GetFootstepCue(EQRFootSurface::Leaves,EQRFootGait::Walk);
+		if (Cue && Context) UGameplayStatics::PlaySoundAtLocation(Context,Cue,At,bChop ? .48f : .31f,1.12f);
+	}
+
 	void PlayClick(UObject* WC)
 	{
 		static USoundBase* Cached = nullptr;

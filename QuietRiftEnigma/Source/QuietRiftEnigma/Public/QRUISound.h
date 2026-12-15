@@ -48,6 +48,9 @@ enum class EQRFootGait : uint8
  */
 namespace QRUISound
 {
+	// Short local gathering sounds. Wood, gravel and leaves use different samples.
+	QUIETRIFTENIGMA_API void PlayGather(UObject* Context, FVector At, EQRFootSurface Surface, bool bChop);
+
 	// Light beep on a generic button press / hover / hotbar scroll.
 	QUIETRIFTENIGMA_API void PlayClick(UObject* WorldContextObject);
 

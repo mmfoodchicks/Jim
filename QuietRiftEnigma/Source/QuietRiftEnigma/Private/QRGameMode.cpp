@@ -1094,7 +1094,15 @@ void AQRGameMode::Tick(float DeltaTime)
 	// camp sims, leader, husbandry or farms until the reveal.
 	if (bWorldBuildActive) return;
 
-	// World-sim step = this frame plus any queued time skip (cheat).
+	// Normal frames age inventory on its own tick. Apply only the skipped
+	// hours here, including loaded storage and held food, once per skip.
+	if (PendingTimeSkipSeconds>0.f)
+	{
+		const float SkippedHours=PendingTimeSkipSeconds*24.f/FMath::Max(DayLengthRealSeconds,1.f);
+		for (TObjectIterator<UQRInventoryComponent> It; It; ++It)
+			if (IsValid(*It) && It->IsRegistered() && It->GetWorld()==GetWorld())
+				It->AdvanceFoodByHours(SkippedHours);
+	}
 	const float SimDelta = DeltaTime + PendingTimeSkipSeconds;
 	PendingTimeSkipSeconds = 0.0f;
 

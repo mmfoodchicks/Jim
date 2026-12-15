@@ -4,6 +4,7 @@
 #include "QRStationBase.h"
 #include "QRDepotComponent.h"
 #include "QRItemInstance.h"
+#include "QRCampFood.h"
 #include "QRResearchComponent.h"
 #include "GameFramework/GameStateBase.h"
 #include "Net/UnrealNetwork.h"
@@ -107,6 +108,8 @@ const TMap<FName, FQRRecipeTableRow>& UQRCraftingComponent::GetBuiltinRecipes()
 		TArray<FIn> Inputs;
 	};
 	static const FDef Defs[] = {
+		{ TEXT("RC_HAND_FIBER_SLING"), TEXT("Weave Fiber Sling"), TEXT("TN_PRIM_CORDAGE"), TEXT("PACK_FIBER_SLING"), 1, 5.f,
+			{ { TEXT("MAT_FIBER_BUNDLE"), 4 } } },
 		{ TEXT("RC_HAND_BINDING_ROPE"), TEXT("Twist Cordage"),      TEXT("TN_PRIM_CORDAGE"),  TEXT("MAT_BINDING_ROPE"), 1, 3.0f,
 			{ { TEXT("MAT_FIBER_BUNDLE"), 3 } } },
 		{ TEXT("RC_HAND_STONE_FLAKE"),  TEXT("Knap a Stone Flake"), TEXT("TN_PRIM_KNAPPING"), TEXT("TOL_STONE_FLAKE"),  1, 4.0f,
@@ -140,6 +143,24 @@ const TMap<FName, FQRRecipeTableRow>& UQRCraftingComponent::GetBuiltinRecipes()
 			*Qtys[i] = D.Inputs[i].Qty;
 		}
 		Recipes.Add(FName(D.RecipeId), Row);
+	}
+	const auto Fire=FGameplayTag::RequestGameplayTag(FName(TEXT("Station.Cookfire")),false);
+	if (Fire.IsValid())
+	{
+		for (const auto& Food : QRCampFood::Ingredients)
+		{
+			FQRRecipeTableRow Row;
+			Row.DisplayName=FText::FromString(ANSI_TO_TCHAR(Food.Dish));
+			Row.RequiredStation=Fire;
+			Row.RequiredTier=EQRTechTier::T0_Primitive;
+			Row.RequiredTechNodeId=TEXT("TN_PRIM_FIRE");
+			Row.OutputItemId=TEXT("FOD_CAMP_ROAST");
+			Row.OutputQty=1;
+			Row.CraftTimeSeconds=6.f;
+			Row.Ingredient1=FName(Food.Id);
+			Row.Ingredient1Qty=1;
+			Recipes.Add(FName(*(FString(TEXT("RC_FIRE_ROAST_"))+Row.Ingredient1.ToString())),Row);
+		}
 	}
 	return Recipes;
 }
@@ -260,7 +281,7 @@ void UQRCraftingComponent::CancelCurrentTask()
 			{
 				if (!Ing.bIsReusable)
 				{
-					DepositToInputs(Ing.ItemId, Ing.Quantity);
+					DepositToInputs(Ing.ItemId, Ing.Quantity, Row->OutputItemId==TEXT("FOD_CAMP_ROAST") ? RoastSpoil : 0.f);
 				}
 			}
 		}
@@ -384,8 +405,37 @@ int32 UQRCraftingComponent::CountAvailable(FName ItemId) const
 	return Total;
 }
 
+// Select the actual edible stack, even if the oldest stack in the grid
+// has gone bad. A count by id alone would allow roasting spoiled meat.
+static bool QRSelectRoast(FName Id,UQRInventoryComponent* Pack,UQRInventoryComponent* Storage,
+	FText& Reason,float* ConsumeAndSaveSpoil=nullptr)
+{
+	for (auto* Inv : {Pack,Storage})
+	{
+		if (!Inv) continue;
+		auto Matches=[Id](const UQRItemInstance* Item)
+		{
+			return Item && Item->Definition && Item->Definition->ItemId==Id &&
+				Item->Quantity>0 && QRCampFood::Usable(Item->SpoilProgress);
+		};
+		UQRItemInstance* Selected=nullptr;
+		for (UQRItemInstance* Item : Inv->Items)
+			if (Matches(Item)) { Selected=Item; break; }
+		if (!Selected && Matches(Inv->HandSlot)) Selected=Inv->HandSlot;
+		if (!Selected && Matches(Inv->OffhandSlot)) Selected=Inv->OffhandSlot;
+		if (!Selected) continue;
+		if (!ConsumeAndSaveSpoil) return true;
+		*ConsumeAndSaveSpoil=Selected->SpoilProgress;
+		if (Inv->ConsumeInstance(Selected,1)) return true;
+	}
+	Reason=FText::FromString(TEXT("Bring one unspoiled serving of the listed ingredient."));
+	return false;
+}
+
 bool UQRCraftingComponent::HasAllIngredients(const FQRRecipeTableRow& Recipe, FText& OutReason) const
 {
+	if (Recipe.OutputItemId==TEXT("FOD_CAMP_ROAST"))
+		return QRSelectRoast(Recipe.Ingredient1,GetReachableInput(),GetOwnerInventory(),OutReason);
 	const TArray<FQRRecipeIngredient> Ingredients = Recipe.GetIngredients();
 	for (const FQRRecipeIngredient& Ing : Ingredients)
 	{
@@ -450,6 +500,8 @@ int32 UQRCraftingComponent::ConsumeFromInputs(FName ItemId, int32 Quantity)
 
 bool UQRCraftingComponent::ConsumeIngredients(const FQRRecipeTableRow& Recipe, FText& OutReason)
 {
+	if (Recipe.OutputItemId==TEXT("FOD_CAMP_ROAST"))
+		return QRSelectRoast(Recipe.Ingredient1,GetReachableInput(),GetOwnerInventory(),OutReason,&RoastSpoil);
 	return ConsumeList(Recipe.GetIngredients(), OutReason);
 }
 
@@ -501,7 +553,7 @@ bool UQRCraftingComponent::ConsumeList(const TArray<FQRRecipeIngredient>& Ingred
 	return true;
 }
 
-void UQRCraftingComponent::DepositToInputs(FName ItemId, int32 Quantity)
+void UQRCraftingComponent::DepositToInputs(FName ItemId, int32 Quantity, float Spoil)
 {
 	if (ItemId.IsNone() || Quantity <= 0) return;
 
@@ -522,7 +574,14 @@ void UQRCraftingComponent::DepositToInputs(FName ItemId, int32 Quantity)
 	{
 		if (!Inv || Left <= 0) return;
 		int32 Remainder = Left;
-		Inv->TryAddByDefinition(Def, Left, Remainder);
+		if (Spoil>0.f)
+		{
+			auto* Refund=NewObject<UQRItemInstance>(Inv);
+			Refund->Initialize(Def,Left);
+			Refund->SpoilProgress=Spoil;
+			Inv->TryAddItem(Refund,Remainder);
+		}
+		else Inv->TryAddByDefinition(Def, Left, Remainder);
 		Left = FMath::Clamp(Remainder, 0, Left);
 	};
 	UQRInventoryComponent* Input = GetReachableInput();
@@ -596,6 +655,18 @@ void UQRCraftingComponent::DeliverOutput(FName ItemId, int32 Quantity, TArray<FN
 			UE_LOG(LogTemp, Warning, TEXT("[QRCraft] Output '%s' has no item definition -- not delivered"),
 				*ItemId.ToString());
 			return;
+		}
+		// The first pack needs to work even with all four pockets occupied.
+		// Never replace an existing pack or auto-equip from a remote station.
+		if (ItemId==TEXT("PACK_FIBER_SLING") && Quantity==1 && Output && Output==OwnerInv && !Output->EquippedBackpack)
+		{
+			auto* Sling=NewObject<UQRItemInstance>(Output);
+			Sling->Initialize(Def,1);
+			if (Output->TryEquipContainer(Sling)==EQRInventoryResult::Success)
+			{
+				OutDelivered.Add(ItemId);
+				return;
+			}
 		}
 		int32 Left = Quantity;
 		auto AddTo = [&](UQRInventoryComponent* Inv)

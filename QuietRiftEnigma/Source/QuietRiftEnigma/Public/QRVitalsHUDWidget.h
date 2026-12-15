@@ -61,6 +61,9 @@ private:
 	UPROPERTY()
 	TArray<TObjectPtr<UHorizontalBox>> Rows;
 
+	UPROPERTY()
+	TObjectPtr<UTextBlock> ExposureLabel;
+
 	float RefreshAccum = 0.0f;
 
 	UFUNCTION()

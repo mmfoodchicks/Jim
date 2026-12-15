@@ -1,6 +1,12 @@
 #include "QRMissionHUDWidget.h"
 #include "QRFieldUI.h"
 #include "QRFirstSteps.h"
+#include "QRCampProgress.h"
+#include "QRCampFood.h"
+#include "QRBuildModeComponent.h"
+#include "QRFieldShelter.h"
+#include "QRItemInstance.h"
+#include "QRItemDefinition.h"
 #include "QRCharacter.h"
 #include "QRGameMode.h"
 #include "QRInventoryComponent.h"
@@ -35,6 +41,87 @@ namespace QRFirstSteps
 		return Total;
 	}
 
+	static Goal CampGoal(AQRCharacter* Player, AQRGameMode* GM)
+	{
+		using QRFirstNight::Task;
+		const auto StepNow=QRFirstNight::Next(QRFirstNight::Read(*GM));
+		const auto* Pack=Player->Inventory.Get();
+		const auto* Build=Player->Build.Get();
+		if (Build && (StepNow==Task::Fire || StepNow==Task::Shelter))
+		{
+			const bool bFire=StepNow==Task::Fire;
+			const FName Id=bFire ? Build->CookfireId() : AQRFieldShelter::PieceId();
+			const FString Plan=bFire ? TEXT("Cookfire") : TEXT("Field Shelter");
+			const FString Action=FString(TEXT("Build a "))+Plan;
+			const auto* Row=Build->FindPieceRow(Id);
+			if (Row)
+			{
+				for (const auto& Cost : Row->MaterialCost)
+				{
+					const int32 Have=Build->CountAvailable(Cost.ItemId);
+					if (Have>=Cost.Quantity || Cost.bIsReusable) continue;
+					const FString Amount=FString::Printf(TEXT("%d / %d"),Have,Cost.Quantity);
+					const FString For=FString(TEXT("For your "))+Plan+TEXT(". ");
+					if (Cost.ItemId==TEXT("MAT_BRANCH"))
+						return {TEXT("Gather sticks"),Amount,For+TEXT("Press F on sticks or collect twigs from trees.")};
+					if (Cost.ItemId==TEXT("MAT_STONE_CHUNK"))
+						return {TEXT("Gather stone"),Amount,For+TEXT("Look for loose stones on the forest floor.")};
+					if (Cost.ItemId==TEXT("MAT_BINDING_ROPE"))
+					{
+						const int32 Fiber=Ingredient(Player->HandCrafting->GetRecipe(TEXT("RC_HAND_BINDING_ROPE")),TEXT("MAT_FIBER_BUNDLE"),3);
+						int32 Need=Fiber*(Cost.Quantity-Have);
+						for (const auto& Part : Row->MaterialCost)
+							if (Part.ItemId==TEXT("MAT_FIBER_BUNDLE")) Need+=Part.Quantity;
+						const int32 Stock=Build->CountAvailable(TEXT("MAT_FIBER_BUNDLE"));
+						if (Stock<Need) return {TEXT("Gather plant fiber"),FString::Printf(TEXT("%d / %d"),Stock,Need),
+							TEXT("Leave enough fiber for the roof after twisting cordage.")};
+						return {TEXT("Twist Cordage"),Amount,For+TEXT("Press B to turn fiber into binding rope.")};
+					}
+					return {TEXT("Gather plant fiber"),Amount,For+TEXT("Press F at ferns and fiber plants.")};
+				}
+			}
+			FText Reason;
+			if (!Build->IsPieceUnlocked(Id,Reason)) return {Action,TEXT(""),Reason.ToString()};
+			if (Build->bBuildModeActive && Build->CurrentPieceId==Id)
+				return {Action,TEXT("LMB"),Build->LastBlockerReason.IsEmpty() ?
+					FString(TEXT("Click to place. R rotates. G cancels.")) : Build->LastBlockerReason.ToString()};
+			return {Action,TEXT("B"),FString(TEXT("Choose Build... then "))+Plan+TEXT(". Aim at dry, level ground.")};
+		}
+		if (StepNow==Task::Meal)
+		{
+			auto Usable=[](const UQRItemInstance* Item)
+			{
+				return Item && Item->Definition && Item->Quantity>0 && QRCampFood::Usable(Item->SpoilProgress);
+			};
+			bool bCooked=false, bRaw=false;
+			auto Check=[&](const UQRItemInstance* Item)
+			{
+				if (!Usable(Item)) return;
+				const FName Id=Item->Definition->ItemId;
+				if (Id==TEXT("FOD_CAMP_ROAST") || Id==TEXT("FOD_COOKED_MEAT")) bCooked=true;
+				else if (Item->Definition->Category==EQRItemCategory::Food)
+					for (const auto& Food : QRCampFood::Ingredients)
+						if (Id==FName(Food.Id)) { bRaw=true; break; }
+			};
+			for (const auto& Item : Pack->Items) Check(Item);
+			Check(Pack->HandSlot);
+			Check(Pack->OffhandSlot);
+			if (bCooked) return {TEXT("Eat a cooked meal"),TEXT("RMB"),TEXT("Press I, equip Camp Roast or Cooked Meat, then right-click to eat.")};
+			if (bRaw) return {TEXT("Cook a meal"),TEXT("F"),TEXT("Use the cookfire. Choose a roast or baked tuber and stay nearby for the meal.")};
+			return {TEXT("Find food"),TEXT("F"),TEXT("Look for lantern berries or lattice bulbs near the pod. Fresh meat works too.")};
+		}
+		if (StepNow==Task::Water)
+			return {TEXT("Secure safe water"),TEXT("F"),TEXT("Sip safe water with RMB. Or fill a held canteen at water, then press F at a fire to boil it.")};
+		if (StepNow==Task::Dawn)
+		{
+			const float Phase=GM->DayLengthRealSeconds>0.f ? GM->GetDayProgress() : 0.f;
+			return {TEXT("Reach day two"),FString::Printf(TEXT("%.1f h"),(1.f-Phase)*24.f),
+				Phase<.5f ? TEXT("At dusk, press F twice at your shelter to sleep until dawn.") :
+				TEXT("Rest with F twice at the shelter or stay warm by a fire until sunrise.")};
+		}
+		return {TEXT("Camp ready"),TEXT(""),TEXT("You survived your first night.")};
+	}
+
 	static Goal Objective(AQRCharacter* Player, AQRGameMode* GM)
 	{
 		auto* Craft = Player->HandCrafting.Get();
@@ -47,6 +134,25 @@ namespace QRFirstSteps
 		Supplies S;
 		S.PickMade = GM->IsMissionComplete(TEXT("FIELD_STONE_PICK"));
 		S.WoodCollected = GM->IsMissionComplete(TEXT("FIELD_FIRST_LOG"));
+		if (S.PickMade && S.WoodCollected) return CampGoal(Player,GM);
+		// The starter pockets have four cells. Offer storage before asking
+		// for bulky tools, without gating players who already made a pick.
+		if (!S.PickMade && !Pack->EquippedBackpack && !Pack->EquippedChestRig && Pack->MaxSlots<=4)
+		{
+			const FName Sling(TEXT("RC_HAND_FIBER_SLING"));
+			if (Pack->HasItem(TEXT("PACK_FIBER_SLING")))
+				return {TEXT("Equip your sling"),TEXT("I"),TEXT("Right-click Fiber Sling and choose Equip.")};
+			if (Craft->CurrentRecipeId==Sling)
+				return {TEXT("Weaving a sling"),FString::Printf(TEXT("%d s"),FMath::CeilToInt(Craft->CurrentTaskTimeRemaining)),
+					TEXT("The sling gives you nine extra cells for tools and supplies.")};
+			const int32 NeedFiber=Ingredient(Craft->GetRecipe(Sling),TEXT("MAT_FIBER_BUNDLE"),4);
+			const int32 Have=Pack->CountItem(TEXT("MAT_FIBER_BUNDLE"));
+			if (Have<NeedFiber)
+				return {TEXT("Gather plant fiber"),FString::Printf(TEXT("%d / %d"),Have,NeedFiber),
+					Pack->Items.Num()>=Pack->MaxSlots && !Have ? TEXT("Free a pocket in I. Press F at a fern for fiber.") :
+					TEXT("Press F at ferns or fiber grass near the pod to gather fiber for a sling.")};
+			return {TEXT("Weave Fiber Sling"),TEXT("B"),TEXT("Choose Weave Fiber Sling. It equips automatically if your back is free.")};
+		}
 		S.HasAxe = Pack->HasItem(TEXT("WPN_STONE_AXE"));
 		const FName ToolId = S.PickMade ? AxeId : PickId;
 		const FString Tool = S.PickMade ? TEXT("stone axe") : TEXT("stone pick");
@@ -184,7 +290,8 @@ void UQRMissionHUDWidget::Refresh()
 	// A collapsed UserWidget stops ticking and cannot notice a restored mode.
 	if (MissionPanel) MissionPanel->SetVisibility(Count ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
 	SetVisibility(ESlateVisibility::HitTestInvisible);
-	if (Heading) Heading->SetText(FText::FromString(bOpening ? TEXT("FIRST STEPS") : TEXT("MISSIONS")));
+	const bool bCamp=bOpening && GM->IsMissionComplete(TEXT("FIELD_STONE_PICK")) && GM->IsMissionComplete(TEXT("FIELD_FIRST_LOG"));
+	if (Heading) Heading->SetText(FText::FromString(bCamp ? TEXT("FIRST NIGHT") : bOpening ? TEXT("FIRST STEPS") : TEXT("MISSIONS")));
 	if (Hint) Hint->SetVisibility(bOpening ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
 	// Reuse the rows on the periodic distance refresh. Mission IDs
 	// can change without the number of objectives changing.
@@ -220,7 +327,7 @@ void UQRMissionHUDWidget::Refresh()
 			const auto Goal = QRFirstSteps::Objective(Player,GM);
 			Names[I]->SetText(FText::FromString(Goal.Title));
 			Readouts[I]->SetText(FText::FromString(Goal.Amount));
-			Hint->SetText(FText::FromString(Goal.Help));
+			if (Hint) Hint->SetText(FText::FromString(Goal.Help));
 			continue;
 		}
 		if (bSurvey && I==Count-1)

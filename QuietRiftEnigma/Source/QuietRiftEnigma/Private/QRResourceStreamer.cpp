@@ -551,6 +551,19 @@ void AQRResourceStreamer::BuildTileSlots(const FIntPoint& Tile, TArray<FQRResour
 			Out.Add(S);
 		}
 
+		// A non-hunting food route just beyond the pod. Keep these keys
+		// separate so existing players retain depletion on the original ring.
+		for (int32 i=0; i<4; ++i)
+		{
+			const float Angle=.73f+i*(PI*.5f);
+			FQRResourceSlot S;
+			S.Slot=QRStarterForageSlotBase+18+i;
+			S.XY=StartXY+FVector2D(FMath::Cos(Angle),FMath::Sin(Angle))*(i%2 ? 1200. : 950.);
+			S.FloraClass=i%2 ? AQRFlora_LatticeBulb::StaticClass() : AQRFlora_SourLanternBerry::StaticClass();
+			S.Yaw=i*77.f;
+			Out.Add(S);
+		}
+
 		// Starter pool, 30 m out (inside the 40 m villager ring, past the
 		// ~15 m colony infrastructure): drinkable water from the first minute.
 		// First flat-enough point on the ring, so one bad slope doesn't

@@ -58,6 +58,12 @@ namespace QRItemCatalogImpl
 				TEXT("A crew access key recovered from the Command Bridge. Opens the sealed Medbay wreck."),
 				C::Tool, 0.1f, 1, 0.0f, nullptr, nullptr);
 
+			Add(TEXT("PACK_FIBER_SLING"), TEXT("Fiber Sling"),
+				TEXT("A simple gathering bag. Adds nine cells in the backpack slot."),
+				C::Backpack, .35f, 1, 0.f, nullptr, nullptr);
+			T.FindChecked(FName(TEXT("PACK_FIBER_SLING"))).MeshPath=
+				TEXT("/Game/Meshes/RigsPacks/SM_PACK_FIELD_SATCHEL.SM_PACK_FIELD_SATCHEL");
+
 			// Hand-crafted primitive tools (Station.Hand recipes).
 			Add(TEXT("TOL_STONE_FLAKE"), TEXT("Sharp Stone Flake"),
 				TEXT("A knapped sparkstone edge. Cuts fiber, strips bark, taps resin and butchers small game. Dulls fast."),
@@ -350,6 +356,13 @@ UQRItemDefinition* FQRItemCatalog::Synthesize(FName ItemId)
 	Def->GridFootprintH  = FMath::Max(1, S.GridH);
 	Def->bIsTwoHanded    = S.bTwoHanded;
 	Def->LiquidCapacityML = S.LiquidCapacityML;
+	if (ItemId==TEXT("PACK_FIBER_SLING"))
+	{
+		Def->ContainerSlot=EQRContainerSlotType::Backpack;
+		Def->ContainerGridW=3;
+		Def->ContainerGridH=3;
+		Def->ContainerVolumeBonusLiters=5.f;
+	}
 	if (!S.ToolTag.IsEmpty())
 	{
 		const FGameplayTag T = FGameplayTag::RequestGameplayTag(FName(*S.ToolTag), /*ErrorIfNotFound*/ false);

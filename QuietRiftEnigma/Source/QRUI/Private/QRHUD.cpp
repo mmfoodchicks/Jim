@@ -140,6 +140,7 @@ void AQRHUD::ShowInteractionPrompt(FText ActionText, FText TargetName, bool bSho
 
 void AQRHUD::HideInteractionPrompt()
 {
+	bGatherFocus=false;
 	InteractPrompt = FText::GetEmpty();
 }
 
@@ -178,6 +179,17 @@ void AQRHUD::DrawHUD()
 	}
 	else if (bDrawNativePrompt && !InteractPrompt.IsEmpty())
 	{
+		if (bGatherFocus)
+		{
+			const float CX=Canvas->ClipX*.5f, CY=Canvas->ClipY*.5f;
+			const FLinearColor Tint(.96f,.77f,.39f,.88f);
+			for (float X : {-1.f,1.f})
+			for (float Y : {-1.f,1.f})
+			{
+				DrawLine(CX+X*13,CY+Y*13,CX+X*8,CY+Y*13,Tint,1.4f);
+				DrawLine(CX+X*13,CY+Y*13,CX+X*13,CY+Y*8,Tint,1.4f);
+			}
+		}
 		float PW = 0.0f, PH = 0.0f;
 		const FString PromptStr = InteractPrompt.ToString();
 		GetTextSize(PromptStr, PW, PH, Font, 1.0f);

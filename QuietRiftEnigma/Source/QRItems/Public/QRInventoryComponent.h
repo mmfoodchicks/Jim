@@ -74,6 +74,7 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Inventory",
 		meta = (ClampMin = "0.0001", ClampMax = "1.0"))
 	float SpoilGameHoursPerRealSecond = 24.0f / 1200.0f;
+	void AdvanceFoodByHours(float Hours);
 
 	// ── State ────────────────────────────────
 	UPROPERTY(BlueprintReadOnly, ReplicatedUsing = OnRep_Items, Category = "Inventory")
@@ -335,7 +336,7 @@ private:
 	// auto-places it fresh.
 	void ReturnInstanceToGrid(UQRItemInstance* Item);
 
-	UQRItemInstance* FindExistingStack(FName ItemId, int32 MaxStack) const;
+	UQRItemInstance* FindExistingStack(const UQRItemInstance* Incoming, int32 MaxStack) const;
 
 	// Internal helper: reference into the right EquippedHelm / Chest / Legs
 	// slot. Returns EquippedHelm for None (caller pre-checks).

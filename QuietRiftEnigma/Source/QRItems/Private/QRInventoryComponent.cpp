@@ -3,6 +3,7 @@
 #include "QRItemDefinition.h"
 #include "QRMath.h"
 #include "QRGridPlan.h"
+#include "QRCampFood.h"
 #include "GameFramework/Actor.h"
 #include "Net/UnrealNetwork.h"
 #include "Engine/ActorChannel.h"
@@ -109,7 +110,7 @@ EQRInventoryResult UQRInventoryComponent::TryAddItem(UQRItemInstance* Item, int3
 	// Try to merge into existing stacks first
 	if (StackMax > 1)
 	{
-		if (UQRItemInstance* Existing = FindExistingStack(Item->Definition->ItemId, StackMax))
+		if (UQRItemInstance* Existing = FindExistingStack(Item, StackMax))
 		{
 			int32 Space = StackMax - Existing->Quantity;
 			int32 ToAdd = FMath::Min(Space, Remaining);
@@ -294,31 +295,18 @@ bool UQRInventoryComponent::TryEquipToHandSlot(UQRItemInstance* Item)
 	// Already holding this exact instance — nothing to do.
 	if (HandSlot == Item) return true;
 
-	// Return the previously-held item to the grid before we overwrite it.
-	// Without this, switching hotbar slot 1 (weapon) -> 2 (animal) -> 1
-	// fails on the re-equip because the weapon instance was orphaned out
-	// of Items[] the first time and IndexOfByKey can't find it for the
-	// re-equip.
-	if (HandSlot && HandSlot->IsValid())
-	{
-		ReturnInstanceToGrid(HandSlot);
-	}
-
-	// Take the new instance out of the grid if it's there. Tolerates the
-	// case where Item already came from outside Items (e.g. a hotbar slot
-	// pointing at an instance that was previously held). Its grid placement
-	// is cleared — the cells it occupied are free while it's wielded.
-	const int32 SlotIdx = Items.IndexOfByKey(Item);
-	if (SlotIdx != INDEX_NONE)
-	{
-		Items.RemoveAt(SlotIdx);
-	}
+	// Publish the incoming instance before re-packing the previous one.
+	// Auto-placement broadcasts, and the hotbar prunes any slot whose item
+	// is neither equipped nor in the grid during that callback.
+	UQRItemInstance* Previous=HandSlot;
+	Items.Remove(Item);
 	Item->ContainerKind = EQRContainerKind::None;
 	Item->GridX = -1;
 	Item->GridY = -1;
 
 	HandSlot = Item;
 	HandsSlotState = EQRHandsSlotState::Occupied;
+	if (Previous && Previous->IsValid()) ReturnInstanceToGrid(Previous);
 
 	// Two-handed primary forces the offhand back into the grid -- you can't
 	// hold a shield while wielding a rifle. Return it to Items so it's still
@@ -611,9 +599,14 @@ void UQRInventoryComponent::TickComponent(float DeltaTime, ELevelTick TickType, 
 	// Accumulate real-time into GAME-hours. The old /3600 used REAL hours,
 	// so at the 20-minute game day food spoiled ~72× slower than the
 	// vitals sim assumes.
-	SpoilAccumulatedHours += DeltaTime * SpoilGameHoursPerRealSecond;
+	AdvanceFoodByHours(DeltaTime * SpoilGameHoursPerRealSecond);
+}
 
-	if (SpoilAccumulatedHours >= 0.01f) // advance spoil every ~36 real-seconds
+void UQRInventoryComponent::AdvanceFoodByHours(float Hours)
+{
+	if (Hours<=0.f) return;
+	SpoilAccumulatedHours += Hours;
+	if (SpoilAccumulatedHours >= 0.01f)
 	{
 		for (UQRItemInstance* Inst : Items)
 		{
@@ -627,11 +620,12 @@ void UQRInventoryComponent::TickComponent(float DeltaTime, ELevelTick TickType, 
 	}
 }
 
-UQRItemInstance* UQRInventoryComponent::FindExistingStack(FName ItemId, int32 MaxStack) const
+UQRItemInstance* UQRInventoryComponent::FindExistingStack(const UQRItemInstance* Incoming, int32 MaxStack) const
 {
 	for (UQRItemInstance* Inst : Items)
 	{
-		if (Inst && Inst->Definition && Inst->Definition->ItemId == ItemId && Inst->Quantity < MaxStack)
+		if (Inst && Inst->Definition && Inst->Definition->ItemId == Incoming->Definition->ItemId &&
+			Inst->Quantity < MaxStack && QRCampFood::Usable(Inst->SpoilProgress)==QRCampFood::Usable(Incoming->SpoilProgress))
 			return Inst;
 	}
 	return nullptr;

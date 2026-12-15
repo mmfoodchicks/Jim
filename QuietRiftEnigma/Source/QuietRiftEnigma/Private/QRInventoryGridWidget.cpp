@@ -896,6 +896,7 @@ bool UQRInventoryGridWidget::CanEquipItem(UQRItemInstance* Item) const
 	switch (Item->Definition->Category)
 	{
 	case EQRItemCategory::Weapon:    return true;   // hand slot
+	case EQRItemCategory::Food:      return true;
 	case EQRItemCategory::Tool:      return true;   // hand slot (UI-6: axes, pickaxes)
 	case EQRItemCategory::Clothing:
 		return Id.Contains(TEXT("HELM"))  ||
@@ -1126,6 +1127,7 @@ void UQRInventoryGridWidget::HandleContextAction(int32 ActionId)
 		else if (Cat == EQRItemCategory::ChestRig
 		      || Cat == EQRItemCategory::Backpack)  Inventory->TryEquipContainer(Item);
 		else if (Cat == EQRItemCategory::Weapon
+		      || Cat == EQRItemCategory::Food
 		      || Cat == EQRItemCategory::Tool)      Inventory->TryEquipToHandSlot(Item);
 		break;
 	}
@@ -1292,6 +1294,15 @@ void UQRInventoryGridWidget::ShowInspectPopup(UQRItemInstance* Item)
 	Field(TEXT("Stack"),    FString::Printf(TEXT("%d / %d"),Item->Quantity,Def->MaxStackSize));
 	if (Def->MaxDurability > 0.0f)
 		Field(TEXT("Durability"), FString::Printf(TEXT("%.0f / %.0f"), Item->Durability < 0 ? Def->MaxDurability : Item->Durability, Def->MaxDurability));
+	if (Def->Category==EQRItemCategory::Food)
+	{
+		const float Age=Item->SpoilProgress;
+		Field(TEXT("Condition"),Age>=1.f ? TEXT("Rotten") : Age>=.75f ? TEXT("Spoiled") :
+			Age>=.4f ? TEXT("Aging") : TEXT("Fresh"));
+		if (Age>=.75f) Field(TEXT("Food"),TEXT("Unsafe to eat or roast"));
+		else if (Item->EdibilityState==EQREdibilityState::Safe)
+			Field(TEXT("Food"),TEXT("Equip, close inventory and right-click to eat"));
+	}
 	if (Def->LiquidCapacityML > 0)   // F10-11: level + safety
 		Field(TEXT("Water"), FString::Printf(TEXT("%s (holds %d mL)"),
 			*Item->GetLiquidLabel(), Def->LiquidCapacityML));

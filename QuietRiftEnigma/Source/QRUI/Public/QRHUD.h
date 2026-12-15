@@ -117,6 +117,7 @@ public:
 
 	UFUNCTION(BlueprintCallable, Category = "HUD")
 	void HideInteractionPrompt();
+	void SetGatherFocus(bool bFocused) { bGatherFocus=bFocused; }
 
 	// Notification system for transient on-screen messages. Drawn by the
 	// HUD itself (top-centre, newest last) so toasts show without any WBP;
@@ -151,6 +152,7 @@ private:
 	TObjectPtr<UUserWidget> DebugOverlayWidget = nullptr;
 
 	TArray<FQRHUDToast> Toasts;
+	bool bGatherFocus=false;
 	FString StudyLabel;
 	float StudyProgress = 0.f;
 	FText InteractPrompt;   // empty = hidden

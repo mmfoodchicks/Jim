@@ -39,6 +39,10 @@
 #include "QRTechNode.h"
 #include "GameFramework/GameStateBase.h"
 #include "QRWaterSource.h"
+#include "QRFieldShelter.h"
+#include "QRCampFood.h"
+#include "QRMineralNode.h"
+#include "QRItemCatalog.h"
 #include "QRDialogueWidget.h"
 #include "QRColonistTalkWidget.h"
 #include "QRNPCColonist.h"
@@ -336,7 +340,28 @@ void AQRCharacter::BeginPlay()
 		HandCrafting->StationTag      = FGameplayTag(QRGameplayTags::Station_Hand);
 		HandCrafting->InputInventory  = Inventory;
 		HandCrafting->OutputInventory = Inventory;
-		if (HasAuthority()) HandCrafting->OnCompleted.AddUniqueDynamic(this,&AQRCharacter::HandleFieldCraft);
+		if (HasAuthority())
+		{
+			HandCrafting->OnCompleted.AddUniqueDynamic(this,&AQRCharacter::HandleFieldCraft);
+			HandCrafting->OnOverflow.AddWeakLambda(this,[this](FName ItemId,int32 Quantity)
+			{
+				const auto* Def=UQRItemDefinition::FindById(ItemId);
+				if (!Def || Quantity<=0) return;
+				FActorSpawnParameters Params;
+				Params.SpawnCollisionHandlingOverride=ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+				FVector At=GetActorLocation()+GetActorForwardVector()*85.f;
+				FHitResult Ground;
+				FCollisionQueryParams Query(SCENE_QUERY_STAT(QRFieldOverflow),false,this);
+				if (GetWorld()->LineTraceSingleByObjectType(Ground,At,At-FVector(0,0,220),
+					FCollisionObjectQueryParams(ECC_WorldStatic),Query))
+					At=Ground.ImpactPoint+FVector(0,0,15);
+				if (auto* Drop=GetWorld()->SpawnActor<AQRWorldItem>(AQRWorldItem::StaticClass(),At,FRotator::ZeroRotator,Params))
+				{
+					Drop->InitializeFrom(Def,Quantity);
+					NotifyHUD(FText::FromString(FString::Printf(TEXT("Pack full. %s dropped nearby."),*Def->DisplayName.ToString())));
+				}
+			});
+		}
 	}
 
 	// Remember the mesh's resting pose so Revive can undo a death ragdoll.
@@ -582,6 +607,9 @@ void AQRCharacter::BeginPlay()
 
 void AQRCharacter::HandleFieldCraft(FName RecipeId, const TArray<FName>& OutputItemIds)
 {
+	if (RecipeId==TEXT("RC_HAND_FIBER_SLING") && Inventory && Inventory->EquippedBackpack &&
+		Inventory->EquippedBackpack->Definition && Inventory->EquippedBackpack->Definition->ItemId==TEXT("PACK_FIBER_SLING"))
+		NotifyHUD(FText::FromString(TEXT("Fiber sling ready. Press I to see your nine extra cells.")));
 	if (RecipeId!=TEXT("RC_HAND_STONE_PICK") || !OutputItemIds.Contains(FName(TEXT("TOL_STONE_PICK")))) return;
 	auto* GM = GetWorld() ? GetWorld()->GetAuthGameMode<AQRGameMode>() : nullptr;
 	if (!GM || GM->bCreativeMode || GM->IsMissionComplete(TEXT("FIELD_STONE_PICK"))) return;
@@ -651,7 +679,7 @@ void AQRCharacter::HandleTechNodeUnlocked(FName NodeId)
 	}
 	else if (Node && Node->UnlockedStationIds.Num() > 0)
 	{
-		Msg = FText::Format(NSLOCTEXT("QR", "NewIdeaBuild", "New idea: {0}. Something new to build (Build menu at the workbench)."), Name);
+		Msg = FText::Format(NSLOCTEXT("QR", "NewIdeaBuild", "New idea: {0}. Press B and choose Build... to see your plans."), Name);
 	}
 	else
 	{
@@ -680,6 +708,18 @@ void AQRCharacter::Tick(float DeltaTime)
 			DeltaTime, WeaponRecoilRecoverySpeed);
 		HeldItemMesh->SetRelativeRotation(HeldItemBaseRotation + WeaponRecoilRot);
 		HeldItemMesh->SetRelativeLocation(HeldItemBaseLocation + WeaponRecoilLoc);
+	}
+
+	// A short reach relative to the active first-person pose. The camera
+	// stays still, and a socketed item inherits the arm motion only once.
+	if (GatherTimeLeft>0.f)
+	{
+		GatherTimeLeft=FMath::Max(0.f,GatherTimeLeft-DeltaTime);
+		const float Reach=FMath::Sin(PI*GatherTimeLeft/.34f);
+		const FVector Offset=FVector(7,0,-4)*Reach;
+		if (ArmsMesh) ArmsMesh->SetRelativeLocation(GatherArmOrigin+Offset);
+		if (HeldItemMesh && HeldItemMesh->GetAttachParent()==FirstPersonCamera.Get())
+			HeldItemMesh->SetRelativeLocation(HeldItemBaseLocation+Offset);
 	}
 
 	// View-recoil recovery — after the burst pauses, walk the camera pitch
@@ -726,6 +766,7 @@ void AQRCharacter::Tick(float DeltaTime)
 	if (IsLocallyControlled())
 		ScanForInteractable();
 	if (bStudying) TickFieldStudy(DeltaTime);
+	if (HasAuthority()) TickFirstNight(DeltaTime);
 
 	// Full-auto fire — when the trigger is held on a full-auto weapon,
 	// poll once a tick. TryFireWeapon is cadence-gated so this only
@@ -1201,7 +1242,8 @@ void AQRCharacter::OnFirePressed()
 	// was a one-way trap with an immortal ghost.)
 	if (Build && Build->bBuildModeActive)
 	{
-		Build->TryConfirmPlacement();
+		if (!Build->TryConfirmPlacement() && !Build->LastBlockerReason.IsEmpty())
+			NotifyHUD(Build->LastBlockerReason);
 		return;
 	}
 	bFireHeld = true;
@@ -1534,6 +1576,11 @@ void AQRCharacter::DoInteract(AActor* Target)
 {
 	if (!Target) return;
 	OnInteract.Broadcast(Target);
+	if (auto* Shelter=Cast<AQRFieldShelter>(Target))
+	{
+		RestAtShelter(Shelter);
+		return;
+	}
 
 	// Auto-start a conversation if the target has a UQRDialogueComponent.
 	// Reflective lookup avoids a hard module dep on the dialogue header
@@ -1586,6 +1633,7 @@ void AQRCharacter::DoInteract(AActor* Target)
 		{
 			UQRItemInstance* Held = Inventory->HandSlot;
 			Held->bLiquidSafe = true;
+			RecordCampTask(TEXT("FIELD_WATER"));
 			Inventory->OnInventoryChanged.Broadcast();   // labels
 			NotifyHUD(FText::Format(NSLOCTEXT("QR", "BoiledWater", "Boiled the water ({0} mL). Safe to drink."),
 				FText::AsNumber(Held->LiquidML)));
@@ -1666,6 +1714,8 @@ void AQRCharacter::DoInteract(AActor* Target)
 			if (Got.Num() > 0 && !bHandPicked) Node->OnHarvest(this);
 
 			int32 Gathered = 0;
+			int32 Dropped = 0;
+			TArray<FString> Received;
 			for (const FQRHarvestYield& Y : Got)
 			{
 				const int32 Qty = Y.MinQuantity;
@@ -1691,11 +1741,26 @@ void AQRCharacter::DoInteract(AActor* Target)
 					{
 						Drop->ItemId = Y.ItemId;
 						Drop->InitializeFrom(Def, Remainder);
+						Dropped+=Remainder;
 					}
 				}
-				Gathered += Qty;
+				Gathered += Qty-Remainder;
+				if (Qty>Remainder && Received.Num()<3)
+					Received.Add(FString::Printf(TEXT("+%d %s"),Qty-Remainder,*FQRItemCatalog::DisplayNameOf(Y.ItemId).ToString()));
 			}
 
+			if (IsLocallyControlled() && (Gathered>0 || Dropped>0))
+			{
+				const auto* Rock=Cast<AQRMineralNode>(Node);
+				const bool bWood=bTree || (Rock && Rock->Kind==EQRNodeKind::Sticks);
+				const auto Surface=bWood ? EQRFootSurface::Wood :
+					(Rock && Rock->Kind!=EQRNodeKind::Fiber) ? EQRFootSurface::Gravel : EQRFootSurface::Leaves;
+				QRUISound::PlayGather(this,Node->GetActorLocation(),Surface,bTree && !bHandPicked);
+				if (GatherTimeLeft<=0.f && ArmsMesh) GatherArmOrigin=ArmsMesh->GetRelativeLocation();
+				GatherTimeLeft=.34f;
+			}
+			if (Dropped>0)
+				NotifyHUD(FText::FromString(FString::Printf(TEXT("Pack full. %d left at your feet."),Dropped)));
 			if (bHandPicked)
 			{
 				if (Gathered > 0)
@@ -1707,11 +1772,9 @@ void AQRCharacter::DoInteract(AActor* Target)
 			}
 			else if (Gathered > 0)
 			{
-				NotifyHUD(FText::Format(NSLOCTEXT("QR", "Harvested", "Gathered {0} from {1}."),
-					FText::AsNumber(Gathered),
-					Node->DisplayName.IsEmpty() ? FText::FromName(Node->SpeciesId) : Node->DisplayName));
+				NotifyHUD(FText::FromString(FString::Join(Received,TEXT("   /   "))));
 			}
-			else if (MissingTool.IsValid() && !UseTag.IsValid() && !bHasBareHandYield)
+			else if (Dropped==0 && MissingTool.IsValid() && !UseTag.IsValid() && !bHasBareHandYield)
 			{
 				const FString ToolName = MissingTool.ToString().RightChop(5);   // "Tool.Axe" -> "Axe"
 				const FText Hint =
@@ -1721,7 +1784,7 @@ void AQRCharacter::DoInteract(AActor* Target)
 					FText::Format(NSLOCTEXT("QR", "HarvestNeedsTool", "Needs tool: {0}"), FText::FromString(ToolName));
 				NotifyHUD(Hint);
 			}
-			else
+			else if (Dropped==0)
 			{
 				NotifyHUD(NSLOCTEXT("QR", "HarvestNothing", "Nothing usable this time."));
 			}
@@ -1846,6 +1909,7 @@ void AQRCharacter::InteractWithWater(AQRWaterSource* Water)
 		// Topping up safe water with unsafe water spoils the lot.
 		Held->bLiquidSafe = (Held->LiquidML <= 0) ? bNewSafe : (Held->bLiquidSafe && bNewSafe);
 		Held->LiquidML    = Cap;
+		if (Held->bLiquidSafe) RecordCampTask(TEXT("FIELD_WATER"));
 		WearFilter();
 		Inventory->OnInventoryChanged.Broadcast();   // hotbar / inspect labels
 		NotifyHUD(Held->bLiquidSafe
@@ -1865,6 +1929,7 @@ void AQRCharacter::InteractWithWater(AQRWaterSource* Water)
 	}
 	const float ML = (Water->bBrine && !bFiltered) ? Water->DrinkML * 0.5f : Water->DrinkML;
 	Survival->DrinkWater(ML, bFiltered);
+	if (bFiltered) RecordCampTask(TEXT("FIELD_WATER"));
 	WearFilter();
 	NotifyHUD(bFiltered
 		? FText::Format(NSLOCTEXT("QR", "DrankFiltered", "Drank from the {0} (filtered)."), Water->DisplayName)
@@ -1890,6 +1955,7 @@ void AQRCharacter::DrinkFromCanteen(UQRItemInstance* Canteen)
 	const int32 Sip = FMath::Min(250, Canteen->LiquidML);
 	const bool bSafe = Canteen->bLiquidSafe;
 	Survival->DrinkWater(static_cast<float>(Sip), bSafe);
+	if (bSafe) RecordCampTask(TEXT("FIELD_WATER"));
 	Canteen->LiquidML -= Sip;
 	if (Canteen->LiquidML <= 0)
 	{
@@ -1933,6 +1999,7 @@ void AQRCharacter::UsePurifyPellets(UQRItemInstance* Pouch)
 		return;
 	}
 	Canteen->bLiquidSafe = true;   // before the consume: its broadcast refreshes the labels
+	RecordCampTask(TEXT("FIELD_WATER"));
 	const int32 ML = Canteen->LiquidML;
 	if (Inventory->ConsumeInstance(Pouch, 1) && !Pouch->IsValid() && Hotbar)
 	{
@@ -1952,13 +2019,22 @@ void AQRCharacter::UpdateInteractPrompt(AActor* Target)
 	// A picked-up world item is pending kill but still the weak focus.
 	if (!IsValid(Target))
 	{
+		PendingRest.Reset();
 		HUD->HideInteractionPrompt();
 		return;
 	}
 
 	FText Verb, Name;
+	HUD->SetGatherFocus(false);
 	bool bShowKey = true;
-	if (AQRWaterSource* Water = Cast<AQRWaterSource>(Target))
+	if (PendingRest.Get()!=Target) PendingRest.Reset();
+	if (Target->IsA<AQRFieldShelter>())
+	{
+		Verb=FText::FromString(PendingRest.IsValid() && GetWorld()->GetTimeSeconds()<RestConfirmUntil
+			? TEXT("Confirm rest") : TEXT("Rest"));
+		Name=FText::FromString(TEXT("Field shelter"));
+	}
+	else if (AQRWaterSource* Water = Cast<AQRWaterSource>(Target))
 	{
 		// Own branch (F10-6): the verb depends on what the viewer holds,
 		// which the node's GetInteractVerb() can't see.
@@ -1978,6 +2054,7 @@ void AQRCharacter::UpdateInteractPrompt(AActor* Target)
 	{
 		Name = Node->DisplayName.IsEmpty() ? FText::FromName(Node->SpeciesId) : Node->DisplayName;
 		bShowKey = Node->CanBeHarvested();
+		HUD->SetGatherFocus(bShowKey);
 		Verb = bShowKey ? Node->GetInteractVerb()
 		                : NSLOCTEXT("QR", "PromptPickedClean", "Picked clean:");
 	}
@@ -2451,7 +2528,7 @@ void AQRCharacter::ApplyLocalADSPreview(bool bPressed)
 		return;
 	}
 	if (!Hotbar) return;
-	UQRItemInstance* Held = Hotbar->GetActiveItem();
+	UQRItemInstance* Held = Inventory ? Inventory->HandSlot.Get() : Hotbar->GetActiveItem();
 	const UQRItemDefinition* Def = (Held && Held->IsValid()) ? Held->Definition : nullptr;
 	if (!Def) return;
 	if (Def->Category == EQRItemCategory::Weapon || Def->Category == EQRItemCategory::Attachment)
@@ -2489,7 +2566,7 @@ void AQRCharacter::DoUseHeld(bool bPressed)
 	}
 
 	if (!Hotbar) return;
-	UQRItemInstance* Held = Hotbar->GetActiveItem();
+	UQRItemInstance* Held = Inventory ? Inventory->HandSlot.Get() : Hotbar->GetActiveItem();
 	const UQRItemDefinition* Def = (Held && Held->IsValid()) ? Held->Definition : nullptr;
 	UE_LOG(LogTemp, Log, TEXT("[QRCharacter] DoUseHeld(pressed) — held=%s def=%s category=%d"),
 		Held ? TEXT("yes") : TEXT("null"),
@@ -2526,10 +2603,19 @@ void AQRCharacter::DoUseHeld(bool bPressed)
 		break;
 
 	case EQRItemCategory::Food:
+		if (!QRCampFood::Usable(Held->SpoilProgress))
+		{
+			NotifyHUD(FText::FromString(TEXT("That serving has spoiled. Choose fresh food.")));
+			break;
+		}
 		// Eat one unit of THIS stack; drop it from the hotbar when empty
 		// (used to leave a zero-quantity ghost in the hand).
 		if (Survival && Inventory && Survival->ConsumeFood(Held))
 		{
+			if (Def->ItemId==TEXT("FOD_CAMP_ROAST") || Def->ItemId==TEXT("FOD_COOKED_MEAT"))
+				RecordCampTask(TEXT("FIELD_MEAL"));
+			NotifyHUD(FText::FromString(FString::Printf(TEXT("Ate %s   |   Food %.0f   Water %.0f"),
+				*Def->DisplayName.ToString(),Survival->Hunger,Survival->Thirst)));
 			Inventory->ConsumeInstance(Held, 1);
 			if (!Held->IsValid()) Hotbar->ForgetInstance(Held);
 		}
@@ -2572,14 +2658,15 @@ void AQRCharacter::OnHotbarSlotInput(int32 SlotIndex)
 
 void AQRCharacter::OnHotbarNext()
 {
-	if (!Hotbar) return;
+	// GameAndUI can forward wheel input at a scroll boundary or over empty space.
+	if (!Hotbar || GetTopOpenModal()) return;
 	Hotbar->SelectNext();
 	if (IsLocallyControlled()) QRUISound::PlayClick(this);
 }
 
 void AQRCharacter::OnHotbarPrev()
 {
-	if (!Hotbar) return;
+	if (!Hotbar || GetTopOpenModal()) return;
 	Hotbar->SelectPrev();
 	if (IsLocallyControlled()) QRUISound::PlayClick(this);
 }
