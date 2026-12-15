@@ -6,6 +6,7 @@
 #include "Components/SphereComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
+#include "Materials/MaterialInterface.h"
 #include "Misc/PackageName.h"
 
 namespace
@@ -77,6 +78,21 @@ void AQRHarvestableBase::ApplyBodyMesh()
 		}
 		if (Loaded)
 		{
+			// Several ScifiJungle ores, including SM_Mineral1 and SM_Cave_Hexa4,
+			// use a translucent dust layer. Choose the fallback before assigning
+			// the mesh so streamed nodes never create an invalid Nanite proxy.
+			static const FName DustSpots(TEXT("M_DustSpots"));
+			const auto& Slots = Loaded->GetStaticMaterials();
+			for (int32 Index = 0; Index < Slots.Num(); ++Index)
+			{
+				const UMaterialInterface* Mat = NodeMesh->GetMaterial(Index);
+				if (!Mat) Mat = Slots[Index].MaterialInterface;
+				if (Mat && Mat->GetFName() == DustSpots && Mat->GetBlendMode() == BLEND_Translucent)
+				{
+					NodeMesh->bDisallowNanite = true;
+					break;
+				}
+			}
 			NodeMesh->SetStaticMesh(Loaded);
 		}
 	}

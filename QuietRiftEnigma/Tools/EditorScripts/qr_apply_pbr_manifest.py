@@ -69,6 +69,11 @@ NATURE_FOLDERS = ("Flora", "nature_rocks")
 MI_DIR = "/Game/QuietRift/Materials/PBR"
 MESH_PKG_ROOT = "/Game/Meshes"
 
+# The same nature meshes appear as individual actors, instanced cover and
+# Nanite meshes. Usage belongs on the parent, not on each material instance.
+SCENE_USAGE = ("used_with_instanced_static_meshes", "used_with_nanite")
+ROCK_MASTER = "/Game/Rock_Collection_04/MasterMaterial/MM_Rocks"
+
 MEL = unreal.MaterialEditingLibrary
 EAL = unreal.EditorAssetLibrary
 
@@ -447,12 +452,12 @@ def _foliage_master(defaults):
     mat.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_TWO_SIDED_FOLIAGE)
     mat.set_editor_property("blend_mode", unreal.BlendMode.BLEND_MASKED)
     mat.set_editor_property("two_sided", True)
-    for flag in ("used_with_instanced_static_meshes", "used_with_nanite",
-                 "dithered_lod_transition"):
-        try:
-            mat.set_editor_property(flag, True)
-        except Exception:
-            pass
+    for flag in SCENE_USAGE:
+        mat.set_editor_property(flag, True)
+    try:
+        mat.set_editor_property("dithered_lod_transition", True)
+    except Exception as exc:
+        unreal.log_warning("[qr-pbr] Optional LOD transition unavailable: " + str(exc))
 
     bc = _texture_parameter(mat, "BaseColorTex", unreal.MaterialSamplerType.SAMPLERTYPE_COLOR,
                    defaults.get("bc"), -900, -300)
@@ -623,6 +628,95 @@ def _enable_nanite(mesh):
         unreal.log_warning("[qr-pbr] could not enable Nanite on {}: {}".format(mesh.get_name(), e))
 
 
+def _ensure_scene_usage(mat):
+    missing = [flag for flag in SCENE_USAGE if not mat.get_editor_property(flag)]
+    if not missing:
+        return False
+    path = mat.get_path_name()
+    mat.modify()
+    for flag in missing:
+        mat.set_editor_property(flag, True)
+    _verify_scene_usage(mat)
+    MEL.recompile_material(mat)
+    if not EAL.save_loaded_asset(mat, only_if_is_dirty=False):
+        raise RuntimeError("Could not save " + path)
+    _verify_scene_usage(mat)
+    unreal.log("[QRScene] Saved {} ({})".format(path, ", ".join(missing)))
+    return True
+
+
+def _verify_scene_usage(mat):
+    for flag in SCENE_USAGE:
+        if not mat.get_editor_property(flag):
+            raise RuntimeError("{} rejected {}".format(mat.get_path_name(), flag))
+
+
+def _inspect_scene_slots():
+    """Read only. White bark is intentional. Report missing assignments separately."""
+    paths = [
+        "/Game/Meshes/Flora/SM_FLR_GLASSBARK",
+        "/Game/Meshes/Flora/SM_FLR_GLASSBARK_SAPLING",
+        "/Game/Meshes/Flora/SM_FLR_FERRIC_BLOOM",
+        "/Game/Meshes/Rocks/SM_NAT_BOULDER_BASALT",
+        "/Game/ScifiJungle/Models/Nature/Foliage/Jungle/SM_Jungle_Pine1",
+        "/Game/ScifiJungle/Models/Nature/Foliage/Jungle/SM_Jungle_Pine2",
+    ]
+    paths.extend("/Game/Meshes/POIProps/SM_POI_" + name for name in
+                 ("CryoPodCluster", "AvionicsWreck", "CommsRelayDebris", "LuggageWreck"))
+    issues = 0
+    for path in paths:
+        mesh = unreal.load_asset(path) if EAL.does_asset_exist(path) else None
+        slots = mesh.get_editor_property("static_materials") if mesh else []
+        if not slots:
+            unreal.log_warning("[QRScene] Missing mesh or no slots " + path)
+            issues += 1
+            continue
+        for i, slot in enumerate(slots):
+            mat = slot.get_editor_property("material_interface")
+            name = mat.get_path_name() if mat else "<empty>"
+            label = "[QRScene] {} [{}] {}".format(mesh.get_name(), i, name)
+            if not mat or name.startswith("/Engine/EngineMaterials/WorldGridMaterial"):
+                unreal.log_warning(label)
+                issues += 1
+                continue
+            if name.startswith(MI_DIR + "/MI_PBR_"):
+                tex = MEL.get_material_instance_texture_parameter_value(mat, "BaseColorTex")
+                label += "    albedo " + (tex.get_name() if tex else "<empty>")
+                if not tex or tex.get_name() == NEUTRAL["bc"][0]:
+                    unreal.log_warning(label)
+                    issues += 1
+                    continue
+            unreal.log(label)
+    return issues
+
+
+def repair_scene():
+    """Run from runpy with PIE stopped. No level edits, import or graph rebuild."""
+    if unreal.get_editor_subsystem(unreal.LevelEditorSubsystem).is_in_play_in_editor():
+        raise RuntimeError("[QRScene] Stop Play In Editor before repairing materials.")
+    paths = [MASTER_DIR + "/" + n for n in
+             (MASTER_NAME, MASTER_COAT_NAME, MASTER_FOLIAGE_NAME)] + [ROCK_MASTER]
+    dirty = {p.get_path_name() for p in unreal.EditorLoadingAndSavingUtils.get_dirty_content_packages()}
+    targets = []
+    for path in paths:
+        if path in dirty:
+            raise RuntimeError("[QRScene] Unsaved changes in {}. Review them before retrying.".format(path))
+        if not EAL.does_asset_exist(path):
+            unreal.log_warning("[QRScene] Not installed, skipping " + path)
+            continue
+        mat = unreal.load_asset(path)
+        if not isinstance(mat, unreal.Material) or mat.get_path_name().split(".")[0] != path:
+            raise RuntimeError("[QRScene] Expected a material at " + path)
+        targets.append(mat)
+    if not targets:
+        raise RuntimeError("[QRScene] No scene masters found.")
+    saved = sum(_ensure_scene_usage(mat) for mat in targets)
+    issues = _inspect_scene_slots()
+    unreal.log("[QRScene] Checked {} masters, saved {}, slot warnings {}. Level unchanged."
+               .format(len(targets), saved, issues))
+    return saved, issues
+
+
 def run(only=None, reimport=True):
     meshes = load_manifest()
     if not meshes:
@@ -632,6 +726,7 @@ def run(only=None, reimport=True):
         only = (only,)
     only = set(only or ())    # folders, buckets or mesh names
     masters = {}        # (coat, masked) -> master material
+    checked_nature = set()
     imported_tex = {}   # shared texture sets (creature SK + SM) import once per run
     done, failed = 0, []
     for mesh_name, rec in sorted(meshes.items()):
@@ -683,6 +778,10 @@ def run(only=None, reimport=True):
                     raise RuntimeError("Could not load neutral PBR textures. Existing masters left intact.")
                 masters[key] = (_foliage_master(defaults) if alpha
                                 else _master(defaults, coat=key[0], masked=key[1]))
+            if folder in NATURE_FOLDERS and key not in checked_nature:
+                # Also repair a cached master that passed the graph version check.
+                _ensure_scene_usage(masters[key])
+                checked_nature.add(key)
             # A sapling and its mature tree can have identically named
             # slots but different atlases. Keep their instance assets distinct.
             instance_key = slot["slot"]

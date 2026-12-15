@@ -9,6 +9,17 @@ you complete them.
 
 ---
 
+## First Impact material repair after the December 14 playtest
+
+- [ ] Close Unreal and pull the shared branch. Rebuild QuietRiftEnigmaEditor Development Win64 for the streamed ore fix. In the freshly opened editor, before Play, run only this line in the Python console.
+
+```python
+import runpy; runpy.run_path(r'D:\QuietRiftEnigma\Jim\QuietRiftEnigma\Tools\EditorScripts\qr_apply_pbr_manifest.py')["repair_scene"]()
+```
+
+- [ ] This checks instancing and Nanite usage on the three installed QR PBR masters and MM_Rocks. It saves only masters missing flags, so the tracked MM_Rocks.uasset may show a local change. If any target has unsaved edits, review those first. Do not run the full importer. There is no level save or forest reseed.
+- [ ] Check the Output Log for [QRScene] slot warnings or missing masters. Wait for shaders, restart the editor and check a fresh PIE run. Visit the crash clearing and nearby ores. Check that the translucent M_DustSpots spam has stopped on SM_Mineral1 and SM_Cave_Hexa4. If any usage warnings remain, copy the complete text including the usage name. The initial screenshot cuts it off.
+
 ## First Impact forest playtest (worldgen v2)
 
 - [ ] Close Unreal. Back up any QuickSave you want to keep before testing New Game. A normal save or autosave in a new world can replace it. Pull the shared branch, regenerate project files and build **QuietRiftEnigmaEditor / Development Editor / Win64** with UE 5.7. The runtime procedural mesh plugin is enabled in the project. Leave the optional Landscape preview off.
