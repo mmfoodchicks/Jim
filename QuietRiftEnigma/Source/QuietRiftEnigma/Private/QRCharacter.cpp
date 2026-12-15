@@ -41,6 +41,7 @@
 #include "GameFramework/GameStateBase.h"
 #include "QRWaterSource.h"
 #include "QRFieldShelter.h"
+#include "QRFramePiece.h"
 #include "QRCampFood.h"
 #include "QRMineralNode.h"
 #include "QRItemCatalog.h"
@@ -1243,6 +1244,7 @@ void AQRCharacter::OnFirePressed()
 	// was a one-way trap with an immortal ghost.)
 	if (Build && Build->bBuildModeActive)
 	{
+		if (GetTopOpenModal()) return;
 		if (!Build->TryConfirmPlacement() && !Build->LastBlockerReason.IsEmpty())
 			NotifyHUD(Build->LastBlockerReason);
 		return;
@@ -1380,7 +1382,7 @@ void AQRCharacter::TryReload()
 	// Build mode owns R: rotate the ghost a quarter turn.
 	if (Build && Build->bBuildModeActive)
 	{
-		Build->RotateGhost(90.0f);
+		if (!GetTopOpenModal()) Build->RotateGhost(90.0f);
 		return;
 	}
 	if (!Weapon) return;
@@ -1577,6 +1579,12 @@ void AQRCharacter::DoInteract(AActor* Target)
 {
 	if (!Target) return;
 	OnInteract.Broadcast(Target);
+	if (auto* Frame=Cast<AQRFramePiece>(Target))
+	{
+		if (Frame->IsDoor() && GetDistanceTo(Frame)<=InteractDistance+130.f && !Frame->ToggleDoor())
+			NotifyHUD(FText::FromString(TEXT("Clear the doorway first.")));
+		return;
+	}
 	if (auto* Shelter=Cast<AQRFieldShelter>(Target))
 	{
 		RestAtShelter(Shelter);
@@ -2032,11 +2040,17 @@ void AQRCharacter::UpdateInteractPrompt(AActor* Target)
 	HUD->SetGatherFocus(false);
 	bool bShowKey = true;
 	if (PendingRest.Get()!=Target) PendingRest.Reset();
-	if (Target->IsA<AQRFieldShelter>())
+	if (const auto* Frame=Cast<AQRFramePiece>(Target))
+	{
+		if (!Frame->IsDoor()) { HUD->HideInteractionPrompt(); return; }
+		Verb=FText::FromString(Frame->IsOpen() ? TEXT("Close") : TEXT("Open"));
+		Name=FText::FromString(TEXT("Door"));
+	}
+	else if (Target->IsA<AQRFieldShelter>())
 	{
 		Verb=FText::FromString(PendingRest.IsValid() && GetWorld()->GetTimeSeconds()<RestConfirmUntil
 			? TEXT("Confirm rest") : TEXT("Rest"));
-		Name=FText::FromString(TEXT("Field shelter"));
+		Name=FText::FromString(Target->IsA<AQRBedroll>() ? TEXT("Woven bedroll") : TEXT("Field shelter"));
 	}
 	else if (AQRWaterSource* Water = Cast<AQRWaterSource>(Target))
 	{
@@ -2356,6 +2370,13 @@ void AQRCharacter::OnCraftPressed()
 {
 	APlayerController* PC = Cast<APlayerController>(GetController());
 	if (!PC || !PC->IsLocalController()) return;
+
+	if (Build && Build->bBuildModeActive)
+	{
+		if (BuildSelectorOpen && BuildSelectorOpen->IsInViewport()) BuildSelectorOpen->CloseAndReturnToGame();
+		else if (!GetTopOpenModal()) OpenBuildMenu();
+		return;
+	}
 
 	// Toggle. Shares the bench overlay's slot, so F / Esc close it too.
 	if (CraftingWidgetOpen && CraftingWidgetOpen->IsInViewport())

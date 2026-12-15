@@ -120,8 +120,8 @@ def _fill_rows_minimal(dt, row_ids):
 # values. The order matches our header: Wall=0, Floor=1, Roof=2,
 # Door=3, Structural=4 (catch-all for ramps, stairs, pillars).
 CATEGORY_TOKENS = [
+    ("WALL",       "Wall"),  # WALL_DOORWAY is a supporting wall
     ("DOOR",       "Door"),
-    ("WALL",       "Wall"),
     ("FLOOR",      "Floor"),
     ("FOUNDATION", "Floor"),
     ("ROOF",       "Roof"),

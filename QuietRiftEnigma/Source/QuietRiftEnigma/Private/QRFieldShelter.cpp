@@ -23,7 +23,16 @@ AQRFieldShelter::AQRFieldShelter()
 void AQRFieldShelter::BeginPlay()
 {
 	Super::BeginPlay();
-	Dress(this);
+	const bool bBedroll=IsA<AQRBedroll>();
+	if (bBedroll)
+	{
+		if (auto* Bed=FindComponentByClass<UBoxComponent>())
+		{
+			Bed->SetBoxExtent(FVector(100,44,9));
+			Bed->SetRelativeLocation(FVector(0,0,9));
+		}
+	}
+	Dress(this,bBedroll);
 }
 
 bool AQRFieldShelter::Covers(const FVector& Viewer) const
@@ -32,7 +41,7 @@ bool AQRFieldShelter::Covers(const FVector& Viewer) const
 	return FMath::Abs(P.X)<=142 && FMath::Abs(P.Y)<=105 && P.Z>=-20 && P.Z<=204;
 }
 
-void AQRFieldShelter::Dress(AActor* Host)
+void AQRFieldShelter::Dress(AActor* Host, bool bBedroll)
 {
 	if (!Host || !Host->GetRootComponent()) return;
 	auto* Panel=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cube.Cube"));
@@ -55,6 +64,12 @@ void AQRFieldShelter::Dress(AActor* Host)
 		Part->SetRelativeTransform(FTransform(Orient,Center-Offset,Scale));
 		Part->RegisterComponent();
 	};
+	Add(Bedding ? Bedding : Panel,FVector(0,0,6),FQuat::Identity,FVector(205,92,12),Bedding ? nullptr : Cloth);
+	if (bBedroll)
+	{
+		Add(Panel,FVector(-78,0,15),FQuat::Identity,FVector(40,76,9),Cloth);
+		return;
+	}
 	auto Pole=[&](FVector A,FVector B)
 	{
 		if (!Timber) return;
@@ -75,5 +90,5 @@ void AQRFieldShelter::Dress(AActor* Host)
 			Pole(FVector(X,Side*101,-10),FVector(X,-Side*5,155));
 	}
 	Pole(FVector(-134,0,145),FVector(134,0,145));
-	Add(Bedding,FVector(0,0,6),FQuat::Identity,FVector(205,92,12),nullptr);
+
 }

@@ -16,35 +16,11 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnBuildPiecePlaced, AActor*, Piece)
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnBuildPlacementBlocked, FText, Reason);
 
 /**
- * Player-side build placement. Drop on AQRCharacter. Workflow:
- *
- *   1. Player presses a build key — BP calls EnterBuildMode().
- *   2. Player selects a piece — BP calls SelectPiece(FName) with a row
- *      id from the PieceCatalog DataTable.
- *   3. Component spawns a ghost preview actor and ticks it to follow
- *      the player's look direction. If the ghost is near a placed
- *      piece's SOCKET_Snap*, the ghost snaps to that socket.
- *   4. RotateGhost(deltaDeg) — turning the ghost in 90-degree steps
- *      while keeping it on its snap point.
- *   5. Player presses confirm — BP calls TryConfirmPlacement().
- *      Component validates (no overlap with existing pieces, all
- *      materials present in inventory), consumes materials, spawns
- *      the placed piece actor (with UQRBuildPieceTag), removes ghost.
- *   6. ExitBuildMode() removes any active ghost and clears state.
- *
- * Snap convention: ghosts look for any UQRBuildPieceTag-owning actor
- * within SnapSearchRadius of the trace hit point, then test each of
- * that actor's sockets named SOCKET_SnapN/S/E/W/Left/Right/Top/Bottom.
- * The closest socket to the trace hit becomes the snap target.
- *
- * Material consumption uses the player's UQRInventoryComponent and the
- * piece row's MaterialCost array (FQRRecipeIngredient — same struct the
- * crafting system uses).
- *
- * Save: placed pieces persist via FQRBuildableSaveData in FQRGameSaveData
- * (already defined). The save flow walks all actors with UQRBuildPieceTag
- * and serializes piece id + transform + guid. Not wired in this commit;
- * that's a save-system follow-up.
+ * Local preview for the B > Build picker. Cabin plans use grid anchors and
+ * physical supports. Other pieces keep their authored socket convention.
+ * R rotates, B reopens plans, G cancels. LMB rechecks placement on the
+ * host before spawning and charging inventory. Camp equipment exits after
+ * placement. Bring back old mesh pivots unless the save marks a cabin anchor.
  */
 UCLASS(ClassGroup=(QuietRift), meta=(BlueprintSpawnableComponent))
 class QUIETRIFTENIGMA_API UQRBuildModeComponent : public UActorComponent
@@ -53,6 +29,8 @@ class QUIETRIFTENIGMA_API UQRBuildModeComponent : public UActorComponent
 
 public:
 	UQRBuildModeComponent();
+	// Retain the chosen tab when B returns to the plans during placement.
+	int32 PlanFilter=0;
 
 	// ── Config ───────────────────────────────
 	// Left unset, BeginPlay loads the shipped catalog
@@ -191,9 +169,17 @@ public:
 
 protected:
 	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 
 private:
 	float CurrentGhostYaw = 0.0f;
+	UPROPERTY(Transient) TMap<FName,FQRBuildPieceRow> FrameRows;
+	UPROPERTY(Transient) TObjectPtr<class UMaterialInstanceDynamic> PreviewTint;
+	int32 PreviewState=-1;
+	float ReadoutDelay=0.f;
+	FString PreviousStatus;
+	void Readout(const FQRBuildPieceRow* Row);
+	bool IsCreative() const;
 
 
 

@@ -2,6 +2,7 @@
 #include "QRBuildModeComponent.h"
 #include "QRCraftingBench.h"
 #include "QRFieldShelter.h"
+#include "QRFramePiece.h"
 #include "QRCampProgress.h"
 #include "QRGameMode.h"
 #include "QRSurvivalComponent.h"
@@ -29,9 +30,17 @@ void AQRCharacter::TickFirstNight(float DeltaSeconds)
 
 	const FVector Here=GetActorLocation();
 	bool bCover=false, bFire=false;
+	FHitResult Ceiling;
+	if (GetWorld()->LineTraceSingleByChannel(Ceiling,Here,Here+FVector(0,0,330),ECC_Visibility,
+		FCollisionQueryParams(SCENE_QUERY_STAT(QRCabinCover),false,this)))
+	{
+		const auto* Roof=Cast<AQRFramePiece>(Ceiling.GetActor());
+		bCover=Roof && Roof->ProvidesCover();
+		if (bCover) GM->CompleteMission(TEXT("FIELD_SHELTER"));
+	}
 	for (TActorIterator<AQRFieldShelter> It(GetWorld()); It; ++It)
 	{
-		if (!It->Covers(Here)) continue;
+		if (It->IsA<AQRBedroll>() || !It->Covers(Here)) continue;
 		bCover=true;
 		GM->CompleteMission(TEXT("FIELD_SHELTER"));
 		break;

@@ -166,7 +166,29 @@ void AQRHUD::DrawHUD()
 	UFont* Font = GEngine ? GEngine->GetMediumFont() : nullptr;
 
 	// Interact prompt, just under the crosshair.
-	if (bDrawNativePrompt && !StudyLabel.IsEmpty())
+	if (!BuildLabel.IsEmpty())
+	{
+		const float S=FMath::Clamp(FMath::Min(Canvas->ClipX/1024.f,Canvas->ClipY/640.f),.68f,1.55f);
+		const float Width=FMath::Min(444.f*S,Canvas->ClipX*.92f);
+		const float X=(Canvas->ClipX-Width)*.5f, Y=Canvas->ClipY*.58f;
+		const FLinearColor Accent=bBuildReady ? FLinearColor(.27f,.94f,.80f) : FLinearColor(1.f,.53f,.30f);
+		const FLinearColor White(.91f,.96f,1.f), Muted(.67f,.79f,.86f);
+		DrawRect(FLinearColor(.009f,.022f,.038f,.93f),X,Y,Width,98*S);
+		DrawRect(Accent,X,Y,3*S,98*S);
+		DrawRect(FLinearColor(.12f,.22f,.28f,.8f),X+12*S,Y+71*S,Width-24*S,S);
+		auto Line=[&](const FString& Text, float Top, float Scale, FLinearColor Color)
+		{
+			float W=0,H=0;
+			GetTextSize(Text,W,H,Font,Scale*S);
+			const float Fit=FMath::Min(1.f,(Width-28*S)/FMath::Max(W,1.f));
+			DrawText(Text,Color,X+14*S,Y+Top*S,Font,Scale*S*Fit);
+		};
+		Line(FString(bBuildReady ? TEXT("READY    /    ") : TEXT("BLOCKED    /    "))+BuildLabel,6,1.03f,White);
+		Line(BuildStatus,29,.95f,Accent);
+		Line(BuildCost,50,.88f,Muted);
+		Line(TEXT("LMB   Place       R   Rotate       B   Plans       G   Exit"),77,.85f,White);
+	}
+	else if (bDrawNativePrompt && !StudyLabel.IsEmpty())
 	{
 		float TW = 0, TH = 0;
 		GetTextSize(StudyLabel,TW,TH,Font,1.f);

@@ -138,6 +138,13 @@ public:
 
 	virtual void BeginPlay() override;
 	virtual void DrawHUD() override;
+	void SetBuildReadout(const FString& Label, const FString& Status, const FString& Cost, bool bReady)
+	{
+		BuildLabel=Label;
+		BuildStatus=Status;
+		BuildCost=Cost;
+		bBuildReady=bReady;
+	}
 	void SetStudyReadout(const FString& Label, float Progress)
 	{
 		StudyLabel = Label;
@@ -153,6 +160,8 @@ private:
 
 	TArray<FQRHUDToast> Toasts;
 	bool bGatherFocus=false;
+	FString BuildLabel, BuildStatus, BuildCost;
+	bool bBuildReady=false;
 	FString StudyLabel;
 	float StudyProgress = 0.f;
 	FText InteractPrompt;   // empty = hidden

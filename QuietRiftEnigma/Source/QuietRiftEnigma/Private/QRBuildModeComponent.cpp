@@ -1,5 +1,12 @@
 #include "QRBuildModeComponent.h"
 #include "QRBuildPieceTag.h"
+#include "QRFramePiece.h"
+#include "QRItemCatalog.h"
+#include "QRHUD.h"
+#include "QRCharacter.h"
+#include "GameFramework/PlayerController.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "Materials/MaterialInterface.h"
 #include "QRFieldShelter.h"
 #include "QRWaterSource.h"
 #include "QRCrashClearing.h"
@@ -17,6 +24,7 @@
 #include "GameFramework/GameStateBase.h"
 #include "Camera/CameraComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Components/MeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/HitResult.h"
 #include "Engine/World.h"
@@ -28,13 +36,25 @@ UQRBuildModeComponent::UQRBuildModeComponent()
 {
 	PrimaryComponentTick.bCanEverTick = true;
 	PrimaryComponentTick.bStartWithTickEnabled = false; // ticks only while in build mode
-	SetIsReplicatedByDefault(false); // local-only — the placement RPC is on the player character
+	SetIsReplicatedByDefault(false); // local preview, host-only placement
 }
 
 void UQRBuildModeComponent::BeginPlay()
 {
 	Super::BeginPlay();
 	if (!PieceCatalog) PieceCatalog = LoadDefaultPieceCatalog();
+	FrameRows=AQRFramePiece::Plans();
+	if (PieceCatalog)
+	{
+		for (auto& Pair : FrameRows)
+		{
+			const auto* Row=PieceCatalog->FindRow<FQRBuildPieceRow>(Pair.Key,TEXT("FramePlans"),false);
+			if (!Row) continue;
+			Pair.Value.RequiredTechNodeId=Row->RequiredTechNodeId;
+			if (!Row->Mesh.IsNull()) Pair.Value.Mesh=Row->Mesh;
+			if (!Row->MaterialCost.IsEmpty()) Pair.Value.MaterialCost=Row->MaterialCost;
+		}
+	}
 }
 
 UDataTable* UQRBuildModeComponent::LoadDefaultPieceCatalog()
@@ -51,6 +71,8 @@ TArray<FName> UQRBuildModeComponent::GetPieceIds() const
 {
 	TArray<FName> Ids;
 	if (PieceCatalog) Ids=PieceCatalog->GetRowNames();
+	for (const auto& Pair : AQRFramePiece::Plans()) Ids.AddUnique(Pair.Key);
+	Ids.AddUnique(AQRBedroll::BedrollId());
 	Ids.AddUnique(CookfireId());
 	Ids.AddUnique(AQRFieldShelter::PieceId());
 	return Ids;
@@ -58,6 +80,22 @@ TArray<FName> UQRBuildModeComponent::GetPieceIds() const
 
 const FQRBuildPieceRow* UQRBuildModeComponent::FindPieceRow(FName PieceId) const
 {
+	if (const auto* Plan=FrameRows.Find(PieceId)) return Plan;
+	if (PieceId==AQRBedroll::BedrollId())
+	{
+		static const FQRBuildPieceRow Bed=[]()
+		{
+			FQRBuildPieceRow Row;
+			Row.DisplayName=FText::FromString(TEXT("Woven bedroll"));
+			Row.Category=EQRBuildCategory::Structural;
+			Row.RequiredTechNodeId=TEXT("TN_PRIM_CORDAGE");
+			Row.Mesh=TSoftObjectPtr<UStaticMesh>(FSoftObjectPath(TEXT("/Engine/BasicShapes/Cube.Cube")));
+			Row.MaterialCost.Add({FName(TEXT("MAT_FIBER_BUNDLE")),3,false});
+			Row.MaterialCost.Add({FName(TEXT("MAT_BINDING_ROPE")),1,false});
+			return Row;
+		}();
+		return &Bed;
+	}
 	// Old build tables gate the fire behind a later cooking project.
 	// Supply the day-one plans without changing the shared DataTable asset.
 	if (PieceId==CookfireId() || PieceId==AQRFieldShelter::PieceId())
@@ -100,6 +138,7 @@ UQRInventoryComponent* UQRBuildModeComponent::GetOwnerInventory() const
 void UQRBuildModeComponent::EnterBuildMode()
 {
 	if (bBuildModeActive) return;
+	PlanFilter=0;
 	bBuildModeActive = true;
 	SetComponentTickEnabled(true);
 	OnBuildModeEntered.Broadcast();
@@ -136,7 +175,7 @@ void UQRBuildModeComponent::SelectPiece(FName PieceId)
 	// Load the mesh synchronously for the ghost preview. Soft pointers
 	// keep package references light when build mode is off, but we
 	// need the actual UStaticMesh* to spawn the ghost mesh component.
-	UStaticMesh* Mesh = Row->Mesh.LoadSynchronous();
+	UStaticMesh* Mesh = AQRFramePiece::MeshFor(PieceId,Row);
 	FVector GhostScale = FVector::OneVector;
 	if (UClass* Cls = ResolvePieceClass(Row, PieceId))
 	{
@@ -160,7 +199,14 @@ void UQRBuildModeComponent::SelectPiece(FName PieceId)
 		if (GhostActor && GhostActor->GetRootComponent())
 		{
 			GhostActor->GetRootComponent()->SetRelativeScale3D(GhostScale);
+			UpdateGhost();
 		}
+	}
+	if (!GhostActor)
+	{
+		LastBlockerReason=FText::FromString(TEXT("Preview unavailable. Check the mesh import."));
+		CurrentPieceId=NAME_None;
+		OnPlacementBlocked.Broadcast(LastBlockerReason);
 	}
 }
 
@@ -184,27 +230,41 @@ void UQRBuildModeComponent::SpawnGhost(UStaticMesh* Mesh)
 	SMC->SetStaticMesh(Mesh);
 	SMC->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	SMC->SetMobility(EComponentMobility::Movable);
+	SMC->SetCastShadow(false);
 	GhostActor->SetRootComponent(SMC);
 	SMC->SetCanEverAffectNavigation(false);
 	SMC->RegisterComponent();
-	if (CurrentPieceId==AQRFieldShelter::PieceId())
+	if (AQRFramePiece::Plans().Contains(CurrentPieceId))
 	{
 		SMC->SetVisibility(false);
-		AQRFieldShelter::Dress(GhostActor);
+		AQRFramePiece::Preview(GhostActor,Mesh,CurrentPieceId);
+	}
+	else if (CurrentPieceId==AQRFieldShelter::PieceId() || CurrentPieceId==AQRBedroll::BedrollId())
+	{
+		SMC->SetVisibility(false);
+		AQRFieldShelter::Dress(GhostActor,CurrentPieceId==AQRBedroll::BedrollId());
 	}
 
-	// Apply the valid-material as a default; UpdateGhost re-applies the
-	// correct one each tick once validation runs.
-	if (GhostMaterialValid)
+	if (!GhostMaterialValid || !GhostMaterialInvalid)
 	{
-		const int32 NumSlots = SMC->GetNumMaterials();
-		for (int32 i = 0; i < NumSlots; ++i)
-			SMC->SetMaterial(i, GhostMaterialValid);
+		if (auto* Base=LoadObject<UMaterialInterface>(nullptr,TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial")))
+			PreviewTint=UMaterialInstanceDynamic::Create(Base,this);
 	}
+	UpdateGhostMaterial(false);
+}
+
+void UQRBuildModeComponent::EndPlay(const EEndPlayReason::Type Reason)
+{
+	DestroyGhost();
+	Super::EndPlay(Reason);
 }
 
 void UQRBuildModeComponent::DestroyGhost()
 {
+	Readout(nullptr);
+	PreviewState=-1;
+	ReadoutDelay=0.f;
+	PreviewTint=nullptr;
 	if (GhostActor)
 	{
 		GhostActor->Destroy();
@@ -216,13 +276,43 @@ void UQRBuildModeComponent::DestroyGhost()
 void UQRBuildModeComponent::UpdateGhostMaterial(bool bValid)
 {
 	if (!GhostActor) return;
-	UStaticMeshComponent* SMC = GhostActor->FindComponentByClass<UStaticMeshComponent>();
-	if (!SMC) return;
-	UMaterialInterface* Mat = bValid ? GhostMaterialValid.Get() : GhostMaterialInvalid.Get();
+	if (PreviewState==int32(bValid)) return;
+	PreviewState=int32(bValid);
+	UMaterialInterface* Mat=bValid ? GhostMaterialValid.Get() : GhostMaterialInvalid.Get();
+	if (!Mat && PreviewTint)
+	{
+		PreviewTint->SetVectorParameterValue(TEXT("Color"),bValid ?
+			FLinearColor(.05f,.76f,.65f) : FLinearColor(.96f,.24f,.11f));
+		Mat=PreviewTint;
+	}
 	if (!Mat) return;
-	const int32 NumSlots = SMC->GetNumMaterials();
-	for (int32 i = 0; i < NumSlots; ++i)
-		SMC->SetMaterial(i, Mat);
+	TInlineComponentArray<UMeshComponent*> Views(GhostActor.Get());
+	for (auto* View : Views)
+		for (int32 I=0; I<View->GetNumMaterials(); ++I) View->SetMaterial(I,Mat);
+}
+
+void UQRBuildModeComponent::Readout(const FQRBuildPieceRow* Row)
+{
+	auto* Character=Cast<AQRCharacter>(GetOwner());
+	auto* PC=Character ? Cast<APlayerController>(Character->GetController()) : nullptr;
+	auto* HUD=PC && PC->IsLocalController() ? Cast<AQRHUD>(PC->GetHUD()) : nullptr;
+	if (!HUD) return;
+	if (!Row || Character->GetTopOpenModal())
+	{
+		HUD->SetBuildReadout(TEXT(""),TEXT(""),TEXT(""),false);
+		return;
+	}
+	TArray<FString> Costs;
+	if (IsCreative()) Costs.Add(TEXT("Creative   /   Unlimited materials"));
+	else for (const auto& Cost : Row->MaterialCost)
+	{
+		if (!Cost.bIsReusable) Costs.Add(FString::Printf(TEXT("%s  %d/%d"),
+			*FQRItemCatalog::DisplayNameOf(Cost.ItemId).ToString(),CountAvailable(Cost.ItemId),Cost.Quantity));
+	}
+	FString Title=Row->DisplayName.IsEmpty() ? FQRItemCatalog::PrettyName(CurrentPieceId) : Row->DisplayName.ToString();
+	FString Status=bCurrentPlacementValid ? AQRFramePiece::Hint(CurrentPieceId) : LastBlockerReason.ToString();
+	if (Status.IsEmpty()) Status=TEXT("Ready to place");
+	HUD->SetBuildReadout(Title,Status,FString::Join(Costs,TEXT("    /    ")),bCurrentPlacementValid);
 }
 
 void UQRBuildModeComponent::TickComponent(float DeltaTime, ELevelTick TickType,
@@ -230,11 +320,21 @@ void UQRBuildModeComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 {
 	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
 	if (bBuildModeActive && !CurrentPieceId.IsNone() && GhostActor)
+	{
 		UpdateGhost();
+		ReadoutDelay-=DeltaTime;
+		if (ReadoutDelay<=0.f || LastBlockerReason.ToString()!=PreviousStatus)
+		{
+			PreviousStatus=LastBlockerReason.ToString();
+			ReadoutDelay=.12f;
+			Readout(FindPieceRow(CurrentPieceId));
+		}
+	}
 }
 
 void UQRBuildModeComponent::UpdateGhost()
 {
+	bCurrentPlacementValid=false;
 	const FQRBuildPieceRow* Row = FindPieceRow(CurrentPieceId);
 	if (!Row || !GhostActor) return;
 
@@ -247,7 +347,8 @@ void UQRBuildModeComponent::UpdateGhost()
 
 	const FVector  Start   = Cam->GetComponentLocation();
 	const FVector  Forward = Cam->GetForwardVector();
-	const FVector  End     = Start + Forward * PlacementDistance;
+	const bool bFrame=AQRFramePiece::Plans().Contains(CurrentPieceId);
+	const FVector End=Start+Forward*(bFrame ? FMath::Max(750.f,PlacementDistance) : PlacementDistance);
 
 	// Default placement: at PlacementDistance straight ahead, on whatever
 	// the trace hits (ground / wall / existing piece).
@@ -262,8 +363,13 @@ void UQRBuildModeComponent::UpdateGhost()
 
 	// Try to snap to a nearby existing piece's SOCKET_Snap*.
 	FVector  SnapLoc; FRotator SnapRot;
-	const bool bCamp=CurrentPieceId==CookfireId() || CurrentPieceId==AQRFieldShelter::PieceId();
-	if (!bCamp && FindSnapTransform(TargetLoc, SnapLoc, SnapRot))
+	const bool bCamp=CurrentPieceId==CookfireId() || CurrentPieceId==AQRFieldShelter::PieceId() ||
+		CurrentPieceId==AQRBedroll::BedrollId();
+	FText Reason;
+	bool bGeomOK=false;
+	if (bFrame)
+		bGeomOK=AQRFramePiece::Solve(W,CurrentPieceId,Start,Hit,TargetLoc,TargetRot,Reason);
+	else if (!bCamp && FindSnapTransform(TargetLoc, SnapLoc, SnapRot))
 	{
 		TargetLoc = SnapLoc;
 		TargetRot = SnapRot;
@@ -274,9 +380,11 @@ void UQRBuildModeComponent::UpdateGhost()
 	GhostActor->SetActorRotation(TargetRot);
 
 	// Validate (no overlap with other pieces, materials available).
-	FText Reason;
-	UStaticMesh* Mesh = Row->Mesh.LoadSynchronous();
-	bool bGeomOK=ValidatePlacement(TargetLoc,TargetRot,Mesh,Reason);
+	if (!bFrame)
+	{
+		if (!bHit) Reason=FText::FromString(TEXT("Aim at a solid surface."));
+		else bGeomOK=ValidatePlacement(TargetLoc,TargetRot,Row->Mesh.LoadSynchronous(),Reason);
+	}
 	if (bCamp && (!bHit || Hit.ImpactNormal.Z<.93 || !Hit.GetComponent() ||
 		Hit.GetComponent()->GetCollisionObjectType()!=ECC_WorldStatic))
 	{
@@ -285,7 +393,8 @@ void UQRBuildModeComponent::UpdateGhost()
 	}
 	const bool bMatsOK    = HasMaterialsFor(CurrentPieceId);
 	if (!bMatsOK) Reason = FText::FromString(TEXT("Missing materials"));
-	bCurrentPlacementValid = bGeomOK && bMatsOK;
+	if (!O->HasAuthority()) Reason=FText::FromString(TEXT("Only the host can build."));
+	bCurrentPlacementValid = bGeomOK && bMatsOK && O->HasAuthority();
 	LastBlockerReason      = bCurrentPlacementValid ? FText::GetEmpty() : Reason;
 	UpdateGhostMaterial(bCurrentPlacementValid);
 }
@@ -362,9 +471,11 @@ bool UQRBuildModeComponent::ValidatePlacement(const FVector& Location, const FRo
 	UWorld* W = GetWorld();
 	if (!W) return false;
 
+	const bool bBed=CurrentPieceId==AQRBedroll::BedrollId();
 	const bool bTent=CurrentPieceId==AQRFieldShelter::PieceId();
 	const bool bFire=CurrentPieceId==CookfireId();
-	const FBox LocalBounds = bTent ? FBox(FVector(-132,-101,0),FVector(132,101,155)) :
+	const FBox LocalBounds = bBed ? FBox(FVector(-103,-46,0),FVector(103,46,20)) :
+		bTent ? FBox(FVector(-132,-101,0),FVector(132,101,155)) :
 		bFire ? FBox(FVector(-60,-60,0),FVector(60,60,90)) : Mesh->GetBoundingBox();
 	// Slightly shrink so face-to-face snapping doesn't false-overlap.
 	const FVector  Extent   = LocalBounds.GetExtent() * 0.92f;
@@ -377,9 +488,20 @@ bool UQRBuildModeComponent::ValidatePlacement(const FVector& Location, const FRo
 	FCollisionObjectQueryParams ValidateObjTypes;
 	ValidateObjTypes.AddObjectTypesToQuery(ECC_WorldStatic);
 	ValidateObjTypes.AddObjectTypesToQuery(ECC_WorldDynamic);
-	if (bTent || bFire)
+	if (bBed)
 	{
-		const FVector Foot=bTent ? FVector(105,87,0) : FVector(38,38,0);
+		FHitResult Roof;
+		W->LineTraceSingleByChannel(Roof,Location+FVector(0,0,25),Location+FVector(0,0,335),ECC_Visibility,Params);
+		const auto* Cover=Cast<AQRFramePiece>(Roof.GetActor());
+		if (!Cover || !Cover->ProvidesCover())
+		{
+			OutReason=FText::FromString(TEXT("Place your bedroll beneath a cabin roof."));
+			return false;
+		}
+	}
+	if (bTent || bFire || bBed)
+	{
+		const FVector Foot=bBed ? FVector(98,42,0) : bTent ? FVector(105,87,0) : FVector(38,38,0);
 		for (double X : {-1.,1.})
 		for (double Y : {-1.,1.})
 		{
@@ -413,7 +535,7 @@ bool UQRBuildModeComponent::ValidatePlacement(const FVector& Location, const FRo
 	{
 		AActor* Other = O.GetActor();
 		if (!Other) continue;
-		if ((bTent || bFire) && Other->IsA<AQRWaterSource>())
+		if ((bTent || bFire || bBed) && Other->IsA<AQRWaterSource>())
 		{
 			OutReason=FText::FromString(TEXT("Choose a dry patch away from the water."));
 			return false;
@@ -433,44 +555,51 @@ int32 UQRBuildModeComponent::CountAvailable(FName ItemId) const
 	return 0;
 }
 
+bool UQRBuildModeComponent::IsCreative() const
+{
+	const auto* GM=GetWorld() ? GetWorld()->GetAuthGameMode<AQRGameMode>() : nullptr;
+	return GM && GM->bCreativeMode;
+}
+
+static TMap<FName,int32> QRBuildTotals(const TArray<FQRRecipeIngredient>& Cost)
+{
+	TMap<FName,int32> Totals;
+	for (const auto& C : Cost)
+		if (!C.bIsReusable && C.Quantity>0) Totals.FindOrAdd(C.ItemId)+=C.Quantity;
+	return Totals;
+}
+
 bool UQRBuildModeComponent::HasMaterialsFor(FName PieceId) const
 {
-	const FQRBuildPieceRow* Row = FindPieceRow(PieceId);
+	const FQRBuildPieceRow* Row=FindPieceRow(PieceId);
 	if (!Row) return false;
-	for (const FQRRecipeIngredient& Cost : Row->MaterialCost)
-	{
-		if (Cost.bIsReusable) continue;
-		if (CountAvailable(Cost.ItemId) < Cost.Quantity) return false;
-	}
+	if (IsCreative()) return true;
+	for (const auto& Entry : QRBuildTotals(Row->MaterialCost))
+		if (CountAvailable(Entry.Key)<Entry.Value) return false;
 	return true;
 }
 
 bool UQRBuildModeComponent::ConsumeMaterials(const TArray<FQRRecipeIngredient>& Cost)
 {
-	UQRInventoryComponent* Inv = GetOwnerInventory();
+	if (IsCreative()) return true;
+	auto* Inv=GetOwnerInventory();
 	if (!Inv) return false;
-	// First pass: verify everything is present so we don't half-consume.
-	for (const FQRRecipeIngredient& C : Cost)
-	{
-		if (C.bIsReusable) continue;
-		if (Inv->CountItem(C.ItemId) < C.Quantity) return false;
-	}
-	// Second pass: actually consume.
-	for (const FQRRecipeIngredient& C : Cost)
-	{
-		if (C.bIsReusable) continue;
-		Inv->TryRemoveItem(C.ItemId, C.Quantity);
-	}
+	const auto Totals=QRBuildTotals(Cost);
+	for (const auto& Entry : Totals)
+		if (Inv->CountItem(Entry.Key)<Entry.Value) return false;
+	for (const auto& Entry : Totals)
+		if (!Inv->TryRemoveItem(Entry.Key,Entry.Value)) return false;
 	return true;
 }
 
 bool UQRBuildModeComponent::TryConfirmPlacement()
 {
 	if (!bBuildModeActive || !GhostActor || !GetOwner()) return false;
-	const bool bCamp=CurrentPieceId==CookfireId() || CurrentPieceId==AQRFieldShelter::PieceId();
-	if (bCamp && !GetOwner()->HasAuthority())
+	const bool bCamp=CurrentPieceId==CookfireId() || CurrentPieceId==AQRFieldShelter::PieceId() ||
+		CurrentPieceId==AQRBedroll::BedrollId();
+	if (!GetOwner()->HasAuthority())
 	{
-		LastBlockerReason=FText::FromString(TEXT("Only the host can place camp equipment."));
+		LastBlockerReason=FText::FromString(TEXT("Only the host can build."));
 		return false;
 	}
 	UpdateGhost();
@@ -479,7 +608,7 @@ bool UQRBuildModeComponent::TryConfirmPlacement()
 	const FQRBuildPieceRow* Row = FindPieceRow(CurrentPieceId);
 	if (!Row) return false;
 
-	UStaticMesh* Mesh = Row->Mesh.LoadSynchronous();
+	UStaticMesh* Mesh = AQRFramePiece::MeshFor(CurrentPieceId,Row);
 	UClass* PieceClass = ResolvePieceClass(Row, CurrentPieceId);
 	if (!Mesh && !PieceClass) return false;
 
@@ -504,7 +633,9 @@ bool UQRBuildModeComponent::TryConfirmPlacement()
 	if (!W) return false;
 
 	const FTransform Xform(GhostActor->GetActorRotation(), GhostActor->GetActorLocation());
-	AActor* Piece = SpawnPlacedPiece(W, Mesh, CurrentPieceId, Xform, FGuid::NewGuid(), PieceClass);
+	AActor* Piece=AQRFramePiece::Plans().Contains(CurrentPieceId)
+		? AQRFramePiece::Place(W,Mesh,CurrentPieceId,Xform,FGuid::NewGuid())
+		: SpawnPlacedPiece(W,Mesh,CurrentPieceId,Xform,FGuid::NewGuid(),PieceClass);
 	if (!Piece) return false;
 
 	if (!ConsumeMaterials(Row->MaterialCost))
@@ -522,6 +653,7 @@ bool UQRBuildModeComponent::TryConfirmPlacement()
 	}
 	OnPiecePlaced.Broadcast(Piece);
 	if (bCamp) ExitBuildMode();
+	else UpdateGhost();
 
 	// Structural pieces keep their preview for repeated placement.
 	return true;
@@ -529,6 +661,7 @@ bool UQRBuildModeComponent::TryConfirmPlacement()
 
 UClass* UQRBuildModeComponent::ResolvePieceClass(const FQRBuildPieceRow* Row, FName PieceId)
 {
+	if (PieceId==AQRBedroll::BedrollId()) return AQRBedroll::StaticClass();
 	if (PieceId==AQRFieldShelter::PieceId()) return AQRFieldShelter::StaticClass();
 	if (PieceId==CookfireId()) return AQRCraftingBench::StaticClass();
 	if (Row && !Row->ActorClass.IsNull())
@@ -562,6 +695,7 @@ FName UQRBuildModeComponent::RequiredResearchFor(FName PieceId) const
 bool UQRBuildModeComponent::IsPieceUnlocked(FName PieceId, FText& OutReason) const
 {
 	OutReason = FText::GetEmpty();
+	if (IsCreative()) return true;
 	const FName NodeId = RequiredResearchFor(PieceId);
 	if (NodeId.IsNone()) return true;
 
@@ -641,6 +775,11 @@ AActor* UQRBuildModeComponent::SpawnPlacedPiece(UWorld* World, UStaticMesh* Mesh
 
 void UQRBuildModeComponent::CapturePieceState(const AActor* Piece, FQRBuildableSaveData& Out)
 {
+	if (const auto* Frame=Cast<AQRFramePiece>(Piece))
+	{
+		Out.bFramed=true;
+		Out.bDoorOpen=Frame->IsOpen();
+	}
 	if (const AQRDepotActor* Depot = Cast<AQRDepotActor>(Piece))
 	{
 		// Depot contents: the colony stockpile (harvests, mission rewards)
@@ -749,7 +888,7 @@ int32 UQRBuildModeComponent::RestoreFromSave(UWorld* World, UDataTable* Catalog,
 		if (S.PieceId.IsNone()) continue;
 		const FQRBuildPieceRow* Row = Catalog
 			? Catalog->FindRow<FQRBuildPieceRow>(S.PieceId, TEXT("QRBuildRestore"), false) : nullptr;
-		UStaticMesh* Mesh = Row ? Row->Mesh.LoadSynchronous() : nullptr;
+		UStaticMesh* Mesh = AQRFramePiece::MeshFor(S.PieceId,Row);
 		UClass* PieceClass = ResolvePieceClass(Row, S.PieceId);
 		if (!Mesh && !PieceClass)
 		{
@@ -764,8 +903,11 @@ int32 UQRBuildModeComponent::RestoreFromSave(UWorld* World, UDataTable* Catalog,
 		}
 
 		const FTransform Xform(S.Rotation, S.Location);
-		if (AActor* Piece = SpawnPlacedPiece(World, Mesh, S.PieceId, Xform,
-			S.BuildableGuid.IsValid() ? S.BuildableGuid : FGuid::NewGuid(), PieceClass))
+		const FGuid Guid=S.BuildableGuid.IsValid() ? S.BuildableGuid : FGuid::NewGuid();
+		AActor* Piece=S.bFramed
+			? AQRFramePiece::Place(World,Mesh,S.PieceId,Xform,Guid,S.bDoorOpen)
+			: SpawnPlacedPiece(World,Mesh,S.PieceId,Xform,Guid,PieceClass);
+		if (Piece)
 		{
 			ApplyPieceState(Piece, S);
 			++Restored;

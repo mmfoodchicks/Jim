@@ -200,6 +200,9 @@ struct QRSAVENET_API FQRBuildableSaveData
 	GENERATED_BODY()
 
 	UPROPERTY() FGuid BuildableGuid;
+	// Absent in older saves. Those pieces use their original mesh pivots.
+	UPROPERTY() bool bFramed = false;
+	UPROPERTY() bool bDoorOpen = false;
 	UPROPERTY() FName StationTag;
 	UPROPERTY() FVector Location = FVector::ZeroVector;
 	UPROPERTY() FRotator Rotation = FRotator::ZeroRotator;

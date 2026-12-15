@@ -31,9 +31,9 @@ namespace QRMenuState
 		return Tab==3 || (Tab==0 && State==Stage::Open) || (Tab==1 && State==Stage::Locked)
 			|| (Tab==2 && State==Stage::Learned);
 	}
-	inline constexpr bool BuildTab(int Tab, bool Unlocked, bool Supplied, bool Station)
+	inline constexpr bool BuildTab(int Tab, bool Unlocked, bool Supplied, bool Station, bool Cabin=false)
 	{
-		return Tab==0 || (Tab==1 && Unlocked && Supplied) || (Tab==2 && Station) || (Tab==3 && !Unlocked);
+		return Tab==0 || (Tab==1 && Unlocked && Supplied) || (Tab==2 && Station) || (Tab==3 && !Unlocked) || (Tab==4 && Cabin);
 	}
 	inline constexpr int BuildRank(bool Unlocked, bool Supplied)
 	{

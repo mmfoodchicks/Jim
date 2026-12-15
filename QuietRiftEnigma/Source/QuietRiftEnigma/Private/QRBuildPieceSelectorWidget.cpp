@@ -2,6 +2,8 @@
 #include "QRFieldMenu.h"
 #include "QRMenuState.h"
 #include "QRItemCatalog.h"
+#include "QRFramePiece.h"
+#include "QRFieldShelter.h"
 #include "QRCraftingBench.h"
 #include "InputCoreTypes.h"
 #include "QRBuildModeComponent.h"
@@ -44,6 +46,11 @@ void UQRBuildPieceButton::HandleClicked()
 		return;
 	}
 	TargetBuild->SelectPiece(PieceId);
+	if (!TargetBuild->GhostActor)
+	{
+		QRUISound::PlayDeny(this);
+		return;
+	}
 	QRUISound::PlayConfirm(this);
 	Picker->CloseAndReturnToGame();
 }
@@ -71,13 +78,13 @@ TSharedRef<SWidget> UQRBuildPieceSelectorWidget::RebuildWidget()
 		Search = QRFieldMenu::SearchBox(WidgetTree,Column,TEXT("Find a piece, category or material"));
 		Search->OnTextChanged.AddDynamic(this,&UQRBuildPieceSelectorWidget::HandleSearch);
 		Filters = QRFieldMenu::Tabs<UQRBuildPieceButton>(WidgetTree,Column,this,
-			{TEXT("All"),TEXT("Stocked"),TEXT("Stations"),TEXT("Locked")});
+			{TEXT("All"),TEXT("Stocked"),TEXT("Stations"),TEXT("Locked"),TEXT("Cabin")});
 		List = WidgetTree->ConstructWidget<UScrollBox>(UScrollBox::StaticClass());
 		Column->AddChildToVerticalBox(List)->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
 
 		Column->AddChildToVerticalBox(QRFieldUI::Rule(WidgetTree,QRFieldUI::Action,2))->SetPadding(FMargin(0,8));
-		QRFieldMenu::Wrap(WidgetTree,Column,TEXT("Select to preview. Materials are spent on placement."),12,QRFieldUI::Soft,6);
-		QRFieldUI::Line(WidgetTree,Column,TEXT("LMB   Place       R   Rotate       G   Exit build mode"),11,QRFieldUI::Ice,10,8);
+		QRFieldMenu::Wrap(WidgetTree,Column,TEXT("Preview any unlocked plan. You pay when you place it."),12,QRFieldUI::Soft,6);
+		QRFieldUI::Line(WidgetTree,Column,TEXT("LMB   Place      R   Rotate      B   Plans      G   Exit"),11,QRFieldUI::Ice,10,8);
 		CloseButton = QRFieldUI::MenuAction(WidgetTree,Column,TEXT("Close picker"));
 		CloseButton->OnClicked.AddDynamic(this, &UQRBuildPieceSelectorWidget::HandleClose);
 	}
@@ -87,6 +94,8 @@ TSharedRef<SWidget> UQRBuildPieceSelectorWidget::RebuildWidget()
 void UQRBuildPieceSelectorWidget::Bind(UQRBuildModeComponent* InBuild)
 {
 	Build = InBuild;
+	FilterIndex=InBuild ? InBuild->PlanFilter : 0;
+	if (Filters) QRFieldMenu::Highlight(Filters,FilterIndex);
 	RebuildList();
 }
 
@@ -99,6 +108,7 @@ void UQRBuildPieceSelectorWidget::HandleSearch(const FText& Text)
 void UQRBuildPieceSelectorWidget::ChooseFilter(int32 Index)
 {
 	FilterIndex = Index;
+	if (Build) Build->PlanFilter=Index;
 	QRFieldMenu::Highlight(Filters,FilterIndex);
 	QRUISound::PlayClick(this);
 	RebuildList();
@@ -157,7 +167,9 @@ void UQRBuildPieceSelectorWidget::RebuildList(bool bReset)
 			const bool bOpen = Build->IsPieceUnlocked(Id,Reason);
 			const bool bSupplied = Build->HasMaterialsFor(Id);
 			const bool bStation = AQRCraftingBench::FindStationSpec(Id)!=nullptr;
-			if (!QRMenuState::BuildTab(FilterIndex,bOpen,bSupplied,bStation)) continue;
+			const bool bCabin=AQRFramePiece::Plans().Contains(Id) || Id==AQRBedroll::BedrollId() ||
+				Id==AQRFieldShelter::PieceId();
+			if (!QRMenuState::BuildTab(FilterIndex,bOpen,bSupplied,bStation,bCabin)) continue;
 			const FString Name = Piece->DisplayName.IsEmpty() ? FQRItemCatalog::PrettyName(Id) : Piece->DisplayName.ToString();
 			const FString Category = bStation ? FString(TEXT("Station")) :
 				StaticEnum<EQRBuildCategory>()->GetDisplayNameTextByValue(int64(Piece->Category)).ToString();
@@ -175,8 +187,15 @@ void UQRBuildPieceSelectorWidget::RebuildList(bool bReset)
 			Rows.Add(FEntry{Id,Name,Category,CostText,Reason.ToString(),QRMenuState::BuildRank(bOpen,bSupplied)});
 		}
 	}
-	Rows.Sort([](const FEntry& A, const FEntry& B)
+	Rows.Sort([this](const FEntry& A, const FEntry& B)
 	{
+		if (FilterIndex==4)
+		{
+			// Keep foundations first even when the player can only afford a door.
+			const int32 StepA=AQRFramePiece::BuildOrder(A.Id);
+			const int32 StepB=AQRFramePiece::BuildOrder(B.Id);
+			if (StepA!=StepB) return StepA<StepB;
+		}
 		if (A.Rank!=B.Rank) return A.Rank<B.Rank;
 		if (A.Category!=B.Category) return A.Category<B.Category;
 		return A.Name==B.Name ? A.Id.LexicalLess(B.Id) : A.Name<B.Name;
@@ -211,7 +230,11 @@ void UQRBuildPieceSelectorWidget::RebuildList(bool bReset)
 		QRFieldMenu::Wrap(WidgetTree,Block,FString::Printf(TEXT("%s    /    %s%s"),*E.Category.ToUpper(),
 			State,Current==E.Id ? TEXT("    /    SELECTED") : TEXT("")),10,E.Rank ? QRFieldUI::Dawn : QRFieldUI::Ice,3,80);
 		QRFieldMenu::Wrap(WidgetTree,Block,E.Name,15,QRFieldUI::Paper,4);
-		QRFieldMenu::Wrap(WidgetTree,Block,E.Cost,12,QRFieldUI::Soft);
+		FString Guide=AQRFramePiece::Hint(E.Id);
+		if (E.Id==AQRBedroll::BedrollId()) Guide=TEXT("Under a roof   /   F twice to rest");
+		if (E.Id==AQRFieldShelter::PieceId()) Guide=TEXT("Field camp   /   Dry ground or foundation");
+		if (!Guide.IsEmpty()) QRFieldMenu::Wrap(WidgetTree,Block,Guide,12,QRFieldUI::Soft,3);
+		QRFieldMenu::Wrap(WidgetTree,Block,E.Cost,12,E.Rank==1 ? QRFieldUI::Dawn : QRFieldUI::Ice);
 		if (!E.Lock.IsEmpty()) QRFieldMenu::Wrap(WidgetTree,Block,E.Lock,12,QRFieldUI::Dawn);
 		// A missing ingredient still permits a preview. Only research locks block selection.
 		if (E.Rank==2) Button->SetIsEnabled(false);
@@ -233,6 +256,7 @@ void UQRBuildPieceSelectorWidget::HandleClose()
 void UQRBuildPieceSelectorWidget::CloseAndReturnToGame()
 {
 	APlayerController* PC = GetOwningPlayer();
+	if (IsValid(Build.Get()) && Build->CurrentPieceId.IsNone()) Build->ExitBuildMode();
 	RemoveFromParent();
 	QRUIInput::ReturnToGame(PC);
 }
