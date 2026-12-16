@@ -1,5 +1,7 @@
 # Quiet Rift: Enigma — GDD ↔ Implementation Status
 
+Start with [the December source audit](DESIGN_COVERAGE.md) and [dated implementation notes](AI_HANDOFF.md). Several older entries below predate the playable systems.
+
 Cross-reference of every system in the GDD Dictionaries against what's
 actually built in code. Generated 2026-05-15 after reading all 14 docs
 in `GDD_Dictionaries/` plus `GAME_OVERVIEW.md` and
