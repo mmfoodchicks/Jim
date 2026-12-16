@@ -6,6 +6,10 @@ Use only `claude/unreal-cpp-blueprint-catchup-nGaRb`. Check the remote tip and l
 
 Brodey confirmed on 2026-12-14 that the final animals should look photorealistic and move like living creatures. Keep the alien anatomy and species cues in the Visual World Bible and PLANET_MATERIALS_SCIENCE.md. The simplified December rig reel demonstrates motion only. For final art, judge close-up surface detail, weight transfer, breathing, ground contact and reactions to the environment in Unreal under actual gameplay lighting. Check performance at herd scale too.
 
+## 2026-12-16 | Ring B multi-deck source art
+
+[Galley Three to Whitebox](Art/Crash/Rib02/Rib02.md) spans two full ribs to give the wreck a recognizable civilian interior and a 56 m curved silhouette. All 15 FBXs share a pivot. Preserve their common transform and bypass the 18 m fitter. Seven empty pod stations include 614. The 3.4 m crew and service levels are proposed art. Blender reimport and UCX corridor and ramp sampling passed. Claude still needs to check import, player and NPC traversal, collision, materials, placement and performance in Unreal. No maps, code or existing game assets changed.
+
 ## 2026-12-16 | Brodey’s ship scale direction
 
 Read [Meridian ship and wreck art direction](Art/Crash/Meridian.md) before building more wreckage. The 18 m assets are fragments of a 480 m vessel. Build full curved ribs and multiple decks with civilian, military and engineering spaces. Use the 2042 non-fusion technology baseline. The propulsion details are proposed and the prologue dates remain unchanged. This entry changes art direction only.
