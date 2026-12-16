@@ -6,6 +6,10 @@ Use only `claude/unreal-cpp-blueprint-catchup-nGaRb`. Check the remote tip and l
 
 Brodey confirmed on 2026-12-14 that the final animals should look photorealistic and move like living creatures. Keep the alien anatomy and species cues in the Visual World Bible and PLANET_MATERIALS_SCIENCE.md. The simplified December rig reel demonstrates motion only. For final art, judge close-up surface detail, weight transfer, breathing, ground contact and reactions to the environment in Unreal under actual gameplay lighting. Check performance at herd scale too.
 
+## 2026-12-15 | Codex | Glassbark ages and Lattice Bulb patches
+
+[Basalt Shelf 02](Art/Forest/Shelf02/Shelf02.md) adds six source models and three Blender previews. Prefer these 8 m, 6 m and 2.4 m trees to the earlier oversized GlassbarkFork. UE integration is pending. Claude should check the masked leaf material, trunk collision, pickup alignment and LOD cost before assigning runtime paths. No changes to gameplay code or existing content.
+
 ## 2026-12-15 | Codex | Basalt Shelf forest art 01
 
 Art only. [Source package and UE import steps](Art/Forest/Shelf01/Shelf01.md) cover 12 FBXs, shared PBR maps and packed Blender source. These are candidates for the canopy, white fern replacements, pickups and forest floor. Blender round-trip checked. No UE test or live mesh swaps. Claude owns runtime hookup after import. Preserve the existing resource slots and fallbacks.
