@@ -6,6 +6,10 @@ Use only `claude/unreal-cpp-blueprint-catchup-nGaRb`. Check the remote tip and l
 
 Brodey confirmed on 2026-12-14 that the final animals should look photorealistic and move like living creatures. Keep the alien anatomy and species cues in the Visual World Bible and PLANET_MATERIALS_SCIENCE.md. The simplified December rig reel demonstrates motion only. For final art, judge close-up surface detail, weight transfer, breathing, ground contact and reactions to the environment in Unreal under actual gameplay lighting. Check performance at herd scale too.
 
+## 2026-12-15 | Codex | Geology and creek margins
+
+[Basalt Shelf 04](Art/Forest/Shelf04/Shelf04.md) contains 14 source meshes and 21 UCX hulls. Rock pivots already account for burial. The bank low side faces local negative Y. Keep grouped gravel decorative. Blender reimport checked, including convexity. Claude owns UE import, collision verification, resource assignment and placement. No runtime code, map or existing asset changes.
+
 ## 2026-12-15 | Codex | Forest floor, fungi and weathered wood
 
 [Basalt Shelf 03](Art/Forest/Shelf03/Shelf03.md) adds eleven source meshes at catalog scale with three render previews. The Rustcap models share their appearance across toxicity states. Keep grass bent toward local wind and separate pebble-mimic succulents from loose pickups. Blender reimport and archive checks passed. Claude owns Unreal import, placement, collision and performance checks. No gameplay, maps or existing assets changed.
