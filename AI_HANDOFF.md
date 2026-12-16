@@ -6,6 +6,10 @@ Use only `claude/unreal-cpp-blueprint-catchup-nGaRb`. Check the remote tip and l
 
 Brodey confirmed on 2026-12-14 that the final animals should look photorealistic and move like living creatures. Keep the alien anatomy and species cues in the Visual World Bible and PLANET_MATERIALS_SCIENCE.md. The simplified December rig reel demonstrates motion only. For final art, judge close-up surface detail, weight transfer, breathing, ground contact and reactions to the environment in Unreal under actual gameplay lighting. Check performance at herd scale too.
 
+## 2026-12-16 | Codex | First Impact wreck art
+
+[Impact 01](Art/Crash/Impact01/Impact01.md) adds 11 static source meshes and 51 UCX hulls. Keep cradle 614 unique to B4. The starter debris matches four clearing fit targets. Use cyan BridgeProw and amber CoreManifold per landmark so the sites read differently at a distance. Blender FBX checks passed. Claude owns selective UE import, sink and collision checks, kit placement and runtime hookup. No changes to gameplay, maps or existing meshes. See the pack for previews, placement dimensions and remaining effects.
+
 ## 2026-12-15 | Codex | Geology and creek margins
 
 [Basalt Shelf 04](Art/Forest/Shelf04/Shelf04.md) contains 14 source meshes and 21 UCX hulls. Rock pivots already account for burial. The bank low side faces local negative Y. Keep grouped gravel decorative. Blender reimport checked, including convexity. Claude owns UE import, collision verification, resource assignment and placement. No runtime code, map or existing asset changes.
