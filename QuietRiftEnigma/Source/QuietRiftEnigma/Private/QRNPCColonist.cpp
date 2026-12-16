@@ -18,6 +18,8 @@
 #include "QRCrashClearing.h"
 #include "Animation/AnimSequence.h"
 #include "Components/SkeletalMeshComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
 #include "Engine/SkeletalMesh.h"
 #include "Net/UnrealNetwork.h"
 #include "GameFramework/GameStateBase.h"
@@ -140,6 +142,7 @@ void AQRNPCColonist::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLi
 	DOREPLIFETIME(AQRNPCColonist, Career);
 	DOREPLIFETIME(AQRNPCColonist, WorkRate);
 	DOREPLIFETIME(AQRNPCColonist, WorkReport);
+	DOREPLIFETIME(AQRNPCColonist, CargoStyle);
 	DOREPLIFETIME(AQRNPCColonist, SkillRate);
 	DOREPLIFETIME(AQRNPCColonist, TravelRate);
 	DOREPLIFETIME(AQRNPCColonist, bRecruited);
@@ -456,7 +459,12 @@ void AQRNPCColonist::EnsureHaulerKit()
 	{
 		UQRInventoryComponent* Pack = NewObject<UQRInventoryComponent>(this, TEXT("HaulerPack_RT"));
 		Pack->RegisterComponent();
-		Pack->MaxSlots=8;
+		Pack->MaxSlots=Pack->BaseSlots=8;
+	}
+	if (auto* WorkPack=FindComponentByClass<UQRInventoryComponent>())
+	{
+		WorkPack->OnInventoryChanged.AddUniqueDynamic(this,&AQRNPCColonist::InspectPack);
+		InspectPack();
 	}
 	if (!FindComponentByClass<UQRHaulerComponent>())
 	{
@@ -737,4 +745,58 @@ FVector AQRNPCColonist::ResolveWorkPostForRole() const
 		// the brain still walks a daytime loop instead of standing still.
 		return MyLoc;
 	}
+}
+
+void AQRNPCColonist::InspectPack()
+{
+	if (!HasAuthority()) return;
+	uint8 Style=0;
+	if (auto* Pack=FindComponentByClass<UQRInventoryComponent>())
+		for (const auto& Item : Pack->Items)
+		{
+			if (!Item || !Item->IsValid()) continue;
+			Style=1;
+			if (Item->Definition->ItemId.ToString().EndsWith(TEXT("_LOG"))) { Style=2; break; }
+		}
+	if (Style==CargoStyle) return;
+	CargoStyle=Style;
+	RefreshCargo();
+	ForceNetUpdate();
+}
+
+void AQRNPCColonist::RefreshCargo()
+{
+	if (GetNetMode()==NM_DedicatedServer) return;
+	if (CargoMesh) CargoMesh->SetVisibility(false);
+	if (!CargoStyle || !GetRootComponent()) return;
+	const bool bLog=CargoStyle==2;
+	auto* Asset=LoadObject<UStaticMesh>(nullptr,bLog ?
+		TEXT("/Game/WoodenProps/StaticMeshes/SingleParts/SingleLog1.SingleLog1") :
+		TEXT("/Game/Meshes/RigsPacks/SM_PACK_FIELD_SATCHEL.SM_PACK_FIELD_SATCHEL"));
+	if (!Asset) return;
+	if (!CargoMesh)
+	{
+		CargoMesh=NewObject<UStaticMeshComponent>(this);
+		CargoMesh->SetupAttachment(GetRootComponent());
+		CargoMesh->SetMobility(EComponentMobility::Movable);
+		CargoMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		CargoMesh->SetCanEverAffectNavigation(false);
+		CargoMesh->RegisterComponent();
+	}
+	CargoMesh->SetStaticMesh(Asset);
+	const auto Bounds=Asset->GetBounds();
+	const auto E=Bounds.BoxExtent;
+	const double S=(bLog ? 77. : 18.)/FMath::Max(1.,double(E.GetMax()));
+	const FVector LongAxis=E.Z>E.X && E.Z>E.Y ? FVector::UpVector :
+		E.Y>E.X ? FVector::RightVector : FVector::ForwardVector;
+	const auto Align=bLog ? FQuat::FindBetweenNormals(LongAxis,FVector(1.,0.,.1).GetSafeNormal()) : FQuat::Identity;
+	const FVector Centre=bLog ? FVector(0,28,62) : FVector(-26,0,28);
+	const FTransform Pose(Align,Centre-Align.RotateVector(Bounds.Origin*S),FVector(S));
+	CargoMesh->AttachToComponent(GetRootComponent(),FAttachmentTransformRules::KeepRelativeTransform);
+	CargoMesh->SetRelativeTransform(Pose);
+	// Keep a usable capsule-relative placement on rigs without mannequin bones.
+	const FName Spine(TEXT("spine_03"));
+	if (MeshComp && MeshComp->DoesSocketExist(Spine))
+		CargoMesh->AttachToComponent(MeshComp,FAttachmentTransformRules::KeepWorldTransform,Spine);
+	CargoMesh->SetVisibility(true);
 }

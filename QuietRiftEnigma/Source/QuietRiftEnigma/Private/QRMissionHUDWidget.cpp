@@ -295,7 +295,18 @@ void UQRMissionHUDWidget::Refresh()
 			if (It->Leads() && !It->IsColonistDead() && It->Career.bRecoveryGoal &&
 				(!Recovery || It->Career.BlockedHours>Recovery->Career.BlockedHours)) Recovery=*It;
 	}
-	const int32 Count = (bOpening ? 1 : (Director ? Director->ActiveMissions.Num() : 0)) + (bSurvey ? 1 : 0) + (Recovery ? 1 : 0);
+	// Keep one colony row. Rotate simultaneous requests without moving the starter tracker.
+	TArray<FString,TInlineAllocator<3>> Requests;
+	if (Recovery)
+		Requests.Add(AQRNPCColonist::Guidance(Recovery->Career.Bottleneck)+
+			TEXT("\nResume work • ")+AQRNPCColonist::RoleName(AQRNPCColonist::Department(Recovery->ColonistRole)));
+	if (GM && !bOpening)
+	{
+		if (GM->ActiveMissionIds.Contains(AQRGameMode::TimberOrder())) Requests.Add(GM->WorkOrderSummary(true));
+		if (GM->ActiveMissionIds.Contains(AQRGameMode::QuarryOrder())) Requests.Add(GM->WorkOrderSummary(false));
+	}
+	const int32 Extra=Requests.IsEmpty() ? 0 : 1;
+	const int32 Count = (bOpening ? 1 : (Director ? Director->ActiveMissions.Num() : 0)) + (bSurvey ? 1 : 0) + Extra;
 	// A collapsed UserWidget stops ticking and cannot notice a restored mode.
 	if (MissionPanel) MissionPanel->SetVisibility(Count ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
 	SetVisibility(ESlateVisibility::HitTestInvisible);
@@ -339,14 +350,15 @@ void UQRMissionHUDWidget::Refresh()
 			if (Hint) Hint->SetText(FText::FromString(Goal.Help));
 			continue;
 		}
-		if (Recovery && I==Count-1)
+		if (Extra && I==Count-1)
 		{
-			Names[I]->SetText(FText::FromString(AQRNPCColonist::Guidance(Recovery->Career.Bottleneck)+
-				TEXT("\nResume work • ")+AQRNPCColonist::RoleName(AQRNPCColonist::Department(Recovery->ColonistRole))));
-			Readouts[I]->SetText(FText::FromString(TEXT("0 / 1")));
+			const int32 Page=FMath::FloorToInt(GetWorld()->GetTimeSeconds()/9.f)%Requests.Num();
+			Names[I]->SetText(FText::FromString(Requests[Page]));
+			Readouts[I]->SetText(FText::FromString(Requests.Num()>1 ?
+				FString::Printf(TEXT("%d/%d"),Page+1,Requests.Num()) : FString(TEXT("Crew"))));
 			continue;
 		}
-		if (bSurvey && I==Count-1-(Recovery ? 1 : 0))
+		if (bSurvey && I==Count-1-Extra)
 		{
 			Names[I]->SetText(FText::FromString(TEXT("Study wildlife or remains")));
 			Readouts[I]->SetText(FText::FromString(TEXT("Hold V")));

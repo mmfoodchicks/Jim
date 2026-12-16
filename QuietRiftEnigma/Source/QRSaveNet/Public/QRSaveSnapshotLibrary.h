@@ -23,6 +23,9 @@ class UQRItemInstance;
  */
 struct QRSAVENET_API FQRSaveSnapshot
 {
+	static void CaptureWorkOrders(const FQRWorkOrders& Orders,FQRGameSaveData& Out);
+	static void ApplyWorkOrders(FQRWorkOrders& Orders,const FQRGameSaveData& Data);
+
 	// ── Inventory ────────────────────────────────────────────────
 	// Captures every grid item with its placement, plus the 7 equip slots
 	// (hand / offhand / helm / chest / legs / rig / backpack) tagged with

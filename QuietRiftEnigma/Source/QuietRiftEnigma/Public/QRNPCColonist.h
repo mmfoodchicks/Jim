@@ -123,10 +123,15 @@ public:
 	static void AdvanceTeams(UWorld* World,float Hours,float Seconds);
 	float CropFraction=0.f;
 	UPROPERTY(Replicated) FString WorkReport;
+	UPROPERTY(ReplicatedUsing=RefreshCargo) uint8 CargoStyle=0;
+	UPROPERTY(Transient) TObjectPtr<class UStaticMeshComponent> CargoMesh;
+	UFUNCTION() void InspectPack();
+	UFUNCTION() void RefreshCargo();
 	FName WorkBlocker;
 	uint8 TeamFocus=0;
 	int32 TradeXP() const;
 	void CreditTask(EQRNPCRole Job,FName Evidence);
+	static void ReportService(UWorld* World,EQRNPCRole Job,FName Evidence);
 	static FString Guidance(FName Issue);
 
 
@@ -196,16 +201,13 @@ private:
 	void TickGuardJob();
 	void TickMedicJob();
 
-
-
 	// Guard patrol waypoint cursor into the name-sorted build-piece list.
 	int32 PatrolCursor = 0;
 
 	// Brain blocked-leg counter last seen by the guard patrol.
 	int32 LastSeenBlockedLegs = 0;
 
-	// Hauler role: the logistics FSM plus the small pack it carries cargo
-	// in (colonists have no inventory otherwise, so every pickup failed).
+	// Route state and physical pack shared by all recruited roles.
 	void EnsureHaulerKit();
 
 	// Colony registry (S4-G3): one FQRSurvivorRecord per living colonist,

@@ -1581,8 +1581,13 @@ void AQRCharacter::DoInteract(AActor* Target)
 		if (GetDistanceTo(Frame)<=InteractDistance+130.f)
 		{
 			if (Frame->Unfinished()) Frame->BuildWall(.5f,6.f);
-			else if (Frame->NeedsRepair() && !Frame->RepairWall(Inventory))
-				NotifyHUD(FText::FromString(TEXT("Repair needs one ")+FQRItemCatalog::DisplayNameOf(Frame->RepairPart()).ToString()));
+			else if (Frame->NeedsRepair())
+			{
+				if (Frame->RepairWall(Inventory))
+					AQRNPCColonist::ReportService(GetWorld(),EQRNPCRole::Engineer,
+						Frame->RepairPart()==TEXT("MAT_STONE_CHUNK") ? FName(TEXT("Stone")) : FName(TEXT("Logs")));
+				else NotifyHUD(FText::FromString(FString(TEXT("Repair needs one "))+FQRItemCatalog::DisplayNameOf(Frame->RepairPart()).ToString()));
+			}
 		}
 		if (Frame->PlanId()==AQRFramePiece::LampId() && GetDistanceTo(Frame)<=InteractDistance+110.f)
 			Frame->SetLampOff(!Frame->LampOff());

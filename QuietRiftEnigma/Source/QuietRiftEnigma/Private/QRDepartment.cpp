@@ -103,6 +103,17 @@ FString AQRNPCColonist::Profile() const
 		Result+=FString::Printf(TEXT("\n%s lead    /    %s    /    %.1f XP%s"),*RoleName(Department(ColonistRole)),State,
 			Career.XP,Aptitude()<3.f ? TEXT("    /    Inexperienced") : TEXT(""));
 		if (Career.ShakenHours>0.f) Result+=FString::Printf(TEXT("\nShaken   -10%%   /   %.1f h left"),Career.ShakenHours);
+		if (ColonistRole==EQRNPCRole::Gatherer || ColonistRole==EQRNPCRole::Miner)
+			if (const auto* GM=GetWorld()->GetAuthGameMode<AQRGameMode>())
+			{
+				const bool Timber=ColonistRole==EQRNPCRole::Gatherer;
+				const auto Id=Timber ? AQRGameMode::TimberOrder() : AQRGameMode::QuarryOrder();
+				if (!GM->IsMissionComplete(Id) && !GM->ActiveMissionIds.Contains(Id))
+				{
+					const auto Note=GM->WorkOrderSummary(Timber);
+					if (!Note.IsEmpty()) Result+=FString(TEXT("\n"))+Note;
+				}
+			}
 	}
 	if (Leads() && !Career.Bottleneck.IsNone())
 		Result+=FString::Printf(TEXT("\n%s   /   %.1f h   /   %s"),
@@ -155,6 +166,7 @@ void AQRNPCColonist::AdvanceTeams(UWorld* World,float Hours,float Seconds)
 	auto* GM=World ? World->GetAuthGameMode<AQRGameMode>() : nullptr;
 	if (!GM || !GM->ColonyState) return;
 	auto* State=GM->ColonyState.Get();
+	GM->WorkOrders.TimberFocusHours=FMath::Max(0.f,GM->WorkOrders.TimberFocusHours-Hours);
 	TArray<AQRNPCColonist*> Crew;
 	TMap<EQRNPCRole,AQRNPCColonist*> Heads;
 	TMap<EQRNPCRole,int32> Working;
@@ -248,6 +260,9 @@ void AQRNPCColonist::AdvanceTeams(UWorld* World,float Hours,float Seconds)
 		if (Job.Auras.Num()!=3) continue;
 		const bool bField=Job.Duty==EQRLeaderDuty::FieldWork || Job.Duty==EQRLeaderDuty::Escort;
 		const bool bOffice=C->AtDesk() && !Teaching.Contains(Job.Office);
+		if (Pair.Key==EQRNPCRole::Gatherer || Pair.Key==EQRNPCRole::Miner)
+			GM->CheckWorkOrder(C,Posts.FindRef(Job.Office)->GetActorLocation(),Hours,
+				bOffice && Seconds<=2.f && C->Brain->State==EQRNPCBrainState::Work);
 		if (bOffice)
 		{
 			FName Issue;
@@ -341,7 +356,13 @@ void AQRNPCColonist::CreditTask(EQRNPCRole Job,FName Evidence)
 	const int32 Index=int32(Job);
 	if (Career.JobXP.Num()<=Index) Career.JobXP.SetNumZeroed(Index+1);
 	Career.JobXP[Index]=FMath::Min(Career.JobXP[Index],99999)+1;
-	for (TActorIterator<AQRNPCColonist> It(GetWorld()); It; ++It)
+	ReportService(GetWorld(),Job,Evidence);
+}
+
+void AQRNPCColonist::ReportService(UWorld* World,EQRNPCRole Job,FName Evidence)
+{
+	if (!World || !World->GetAuthGameMode<AQRGameMode>()) return;
+	for (TActorIterator<AQRNPCColonist> It(World); It; ++It)
 	{
 		if (!It->Leads() || It->IsColonistDead() || Department(It->ColonistRole)!=Department(Job)) continue;
 		auto& Head=It->Career;
@@ -350,7 +371,7 @@ void AQRNPCColonist::CreditTask(EQRNPCRole Job,FName Evidence)
 		if (Issue==TEXT("Axe") && Evidence!=TEXT("MAT_GLASSBARK_LOG")) continue;
 		if (Issue==TEXT("Pick") && Evidence!=TEXT("MAT_STONE_CHUNK")) continue;
 		if ((Issue==TEXT("Logs") || Issue==TEXT("Stone") || Issue==TEXT("Inputs")) && Evidence!=Issue) continue;
-		if (auto* State=FindColonyState())
+		if (auto* State=It->FindColonyState())
 			for (auto& R : State->SurvivorRecords)
 				if (Department(R.CurrentRole)==Department(Job)) R.Morale=FMath::Min(100.f,R.Morale+4.f);
 		Head.bRecoveryGoal=false;

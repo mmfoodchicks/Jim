@@ -369,3 +369,19 @@ void FQRSaveSnapshot::ApplyColony(UQRColonyStateComponent* State,const FQRGameSa
 	State->SetColonyMorale(Data.ColonyMorale);
 	State->LeadershipInstabilityScore=FMath::Clamp(Data.LeadershipInstability,0.f,100.f);
 }
+
+void FQRSaveSnapshot::CaptureWorkOrders(const FQRWorkOrders& Orders,FQRGameSaveData& Out)
+{
+	Out.WorkOrders=Orders;
+}
+
+void FQRSaveSnapshot::ApplyWorkOrders(FQRWorkOrders& Orders,const FQRGameSaveData& Data)
+{
+	Orders=Data.WorkOrders;
+	Orders.Logs=FMath::Clamp(Orders.Logs,0,8);
+	Orders.Minerals=FMath::Clamp(Orders.Minerals,0,12);
+	Orders.TimberFocusHours=FMath::Clamp(Orders.TimberFocusHours,0.f,24.f);
+	Orders.Walls.Reset();
+	for (const auto& Id : Data.WorkOrders.Walls)
+		if (Id.IsValid() && Orders.Walls.Num()<2) Orders.Walls.AddUnique(Id);
+}

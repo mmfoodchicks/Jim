@@ -211,7 +211,7 @@ Galepack, Trench Diggers Sapper): ❌ no system.
 | Worker / labor scheduling (assignment by role-fit) | QRDepartment and QRHaulerComponent schedule physical routes and apply specialty, mood, XP and leadership. Detailed needs and work mistakes remain open. | 🟡 |
 | Hauling / depot pull (auto-move stockpile → station) | AQRDepotActor to AQRCraftingBench via real worker packs. Pull radius for wall repairs. Category-specific storage and caravan routes remain open. | 🟡 |
 | Civilian raid response (panic / fight / hide) | QRCivilianReactionComponent interrupts work and takes movement control. | 🟡 |
-| Leader directives → side missions | Persistent department reports escalate to recovery objectives. See DESIGN_COVERAGE.md for authored data scope. | 🟡 |
+| Leader directives → side missions | Persistent department reports plus LD_WOODCUT_001 and LD_MINER_001 in QRWorkOrders. See DESIGN_COVERAGE.md for data scope. | 🟡 |
 
 ---
 

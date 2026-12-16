@@ -11,8 +11,6 @@
 #include "GameFramework/Actor.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
-
-
 #include "QRNPCBrainComponent.h"
 #include "QRGameMode.h"
 #include "QRCraftingBench.h"
@@ -116,6 +114,9 @@ void UQRHaulerComponent::Plan(AQRNPCColonist* Person,UQRInventoryComponent* Pack
 	AssignedRole=uint8(Role);
 	const bool Loaded=!Pack->Items.IsEmpty();
 	const bool Mining=Role==EQRNPCRole::Miner;
+	const auto* Mode=GetWorld()->GetAuthGameMode<AQRGameMode>();
+	const bool TimberRush=Mode && Mode->WorkOrders.TimberFocusHours>0 && Role==EQRNPCRole::Gatherer && Person->TeamFocus!=2;
+	const bool MineRoute=Mode && Mode->IsMissionComplete(AQRGameMode::QuarryOrder()) && Mining;
 	const bool Gathering=Role==EQRNPCRole::Gatherer || Mining;
 	const bool Builder=Role==EQRNPCRole::Builder || Role==EQRNPCRole::Engineer;
 	const bool Porter=Role==EQRNPCRole::Hauler;
@@ -126,7 +127,7 @@ void UQRHaulerComponent::Plan(AQRNPCColonist* Person,UQRInventoryComponent* Pack
 		return;
 	}
 	const auto Home=Person->Brain->HomePosition;
-	const double Radius=FMath::Square(double(SearchRadiusCm));
+	const double Radius=FMath::Square(double(SearchRadiusCm)*(MineRoute ? 1.25 : 1.));
 	TArray<AQRDepotActor*> Depots;
 	AQRDepotActor* Nearest=nullptr;
 	for (TActorIterator<AQRDepotActor> It(GetWorld()); It; ++It)
@@ -202,7 +203,7 @@ void UQRHaulerComponent::Plan(AQRNPCColonist* Person,UQRInventoryComponent* Pack
 					if (Primary) Issue=Mining ? TEXT("Pick") : TEXT("Axe");
 					continue;
 				}
-				const float Bias=Person->TeamFocus==(Primary ? 1 : 2) ? 3.f : 1.f;
+				const float Bias=(Person->TeamFocus==(Primary ? 1 : 2) || (TimberRush && Primary)) ? 3.f : 1.f;
 				const float Score=QRWork::Score(Primary ? 1.5f : 1.f,Bias,Wanted,Have,Nearest->GetDistanceTo(*It));
 				if (Score<=Best) continue;
 				const auto* Def=FQRSaveSnapshot::ResolveItemDefinition(Id);

@@ -251,7 +251,8 @@ the reverse). Keep it that way.
   colonist specialty, leadership, trials, housing, instability, lamps and salvage
   (pre-v11 → take the saved job as the best available specialty), v12 2026-12-15
   work packs, delivery credit, per-job XP, office priorities and blockers,
-  wall progress and condition (older walls are finished and sound) —
+  wall progress and condition (older walls are finished and sound),
+  v13 2026-12-15 shared crew directives, reserve milestones, unique wall IDs and timed timber priority —
   hotbar, ground-item, camp, world and remnant capture live in `AQRGameMode` as the
   documented module-boundary exception): all capture/apply
   logic lives in `FQRSaveSnapshot` (`QRSaveNet/QRSaveSnapshotLibrary`).

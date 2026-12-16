@@ -43,6 +43,9 @@ private:
 	UPROPERTY() TObjectPtr<UScrollBox> Scroll;
 	UPROPERTY() TObjectPtr<UTextBlock> Heading;
 	UPROPERTY() TObjectPtr<UTextBlock> Feedback;
+	UPROPERTY() TObjectPtr<UTextBlock> CrewStatus;
+	float StatusTimer=0.f;
+	void UpdateCrewStatus();
 	TWeakObjectPtr<AActor> Site;
 	TWeakObjectPtr<AQRNPCColonist> Selected;
 	FString Pending;

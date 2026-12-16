@@ -1,5 +1,6 @@
 #include "QRFramePiece.h"
 #include "QRWorkRules.h"
+#include "QRGameMode.h"
 #include "QRInventoryComponent.h"
 #include "QRFrameRules.h"
 #include "QRNPCColonist.h"
@@ -600,12 +601,17 @@ void AQRFramePiece::BuildWall(float Delta,float Speed)
 	if (!HasAuthority() || !Unfinished()) return;
 	WallProgress=QRWork::Progress(WallProgress,Delta,Speed);
 	Refresh();
-	if (!Unfinished()) Assemble();
+	if (!Unfinished())
+	{
+		Assemble();
+		if (auto* GM=GetWorld()->GetAuthGameMode<AQRGameMode>()) GM->RecordWall(Guid());
+	}
 }
 
 bool AQRFramePiece::RepairWall(UQRInventoryComponent* From)
 {
 	if (!HasAuthority() || !NeedsRepair() || !From || !From->TryRemoveItem(RepairPart(),1)) return false;
 	RestoreWall(1.f,1.f,0.f);
+	if (auto* GM=GetWorld()->GetAuthGameMode<AQRGameMode>()) GM->RecordWall(Guid());
 	return true;
 }

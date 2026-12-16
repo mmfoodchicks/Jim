@@ -664,7 +664,12 @@ bool UQRBuildModeComponent::TryConfirmPlacement()
 		if (BuilderPC && AQRFramePiece::CrewBuildable(CurrentPieceId) &&
 			(BuilderPC->IsInputKeyDown(EKeys::LeftShift) || BuilderPC->IsInputKeyDown(EKeys::RightShift)))
 			Frame->RestoreWall(0.f,1.f,0.f);
-		else Frame->Assemble();
+		else
+		{
+			Frame->Assemble();
+			if (AQRFramePiece::CrewBuildable(CurrentPieceId))
+				if (auto* Mode=W->GetAuthGameMode<AQRGameMode>()) Mode->RecordWall(Frame->Guid());
+		}
 	}
 	if (!IsCreative() && (Piece->IsA<AQRFramePiece>() || Piece->IsA<AQRFieldShelter>()))
 		if (auto* Paid=Piece->FindComponentByClass<UQRBuildPieceTag>())

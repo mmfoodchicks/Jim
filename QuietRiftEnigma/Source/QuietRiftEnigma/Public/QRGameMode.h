@@ -86,6 +86,13 @@ public:
 
 	UPROPERTY(BlueprintReadOnly, Category = "Missions")
 	TArray<FName> ActiveMissionIds;
+	FQRWorkOrders WorkOrders;
+	static FName TimberOrder() { return TEXT("LD_WOODCUT_001"); }
+	static FName QuarryOrder() { return TEXT("LD_MINER_001"); }
+	void RecordWall(const FGuid& Id);
+	void CheckWorkOrder(class AQRNPCColonist* Head,const FVector& Office,float Hours,bool bOnDuty);
+	FString WorkOrderSummary(bool bTimber) const;
+
 
 	// ── Components on GameState ───────────────
 	UPROPERTY(BlueprintReadOnly, Category = "Colony")

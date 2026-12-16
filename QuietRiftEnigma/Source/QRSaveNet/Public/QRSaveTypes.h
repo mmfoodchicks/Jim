@@ -359,6 +359,20 @@ struct QRSAVENET_API FQRNPCSaveData
 	UPROPERTY() bool    bNeedMet           = false;
 };
 
+// Colony-level contracts survive changes of department head. Active and
+// completed flags use the existing mission ID lists.
+USTRUCT()
+struct QRSAVENET_API FQRWorkOrders
+{
+	GENERATED_BODY()
+	UPROPERTY() float TimberDelay=0.f;
+	UPROPERTY() float QuarryDelay=0.f;
+	UPROPERTY() float TimberFocusHours=0.f;
+	UPROPERTY() int32 Logs=0;
+	UPROPERTY() int32 Minerals=0;
+	UPROPERTY() TArray<FGuid> Walls;
+};
+
 // Top-level save game structure
 USTRUCT()
 struct QRSAVENET_API FQRGameSaveData
@@ -404,6 +418,7 @@ struct QRSAVENET_API FQRGameSaveData
 	// Quest/Mission data
 	UPROPERTY() TArray<FName> CompletedMissionIds;
 	UPROPERTY() TArray<FName> ActiveMissionIds;
+	UPROPERTY() FQRWorkOrders WorkOrders;
 
 	// SaveVersion 2: the mission director's live instances (template id →
 	// current progress), so in-flight procedural missions resume mid-count.

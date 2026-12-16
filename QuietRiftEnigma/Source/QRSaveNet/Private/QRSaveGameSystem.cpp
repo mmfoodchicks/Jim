@@ -114,6 +114,11 @@ void UQRSaveGameSystem::MigrateToCurrentVersion(FQRGameSaveData& Data)
 		}
 		Data.SaveVersion=12;
 	}
+	if (Data.SaveVersion < 13)
+	{
+		Data.WorkOrders=FQRWorkOrders{};
+		Data.SaveVersion=13;
+	}
 }
 
 UQRSaveGame* UQRSaveGameSystem::MakeSaveObject(const FQRGameSaveData& DataToSave, const FString& SlotName) const

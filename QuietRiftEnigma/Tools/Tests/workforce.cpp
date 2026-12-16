@@ -5,6 +5,13 @@
 using namespace QRWork;
 int main()
 {
+	static_assert(!Fulfilled(true,8,1) && !Fulfilled(true,7,2) && Fulfilled(true,8,2));
+	static_assert(!Fulfilled(false,11,3) && Fulfilled(false,12,0));
+	int peak=0;
+	for (int i=0;i<10000;i++) peak=Reserve(peak,i%6,true);
+	assert(peak==5 && Reserve(peak,100,true)==8 && Reserve(peak,100,false)==12);
+	assert(Reserve(8,0,true)==8 && Reserve(12,0,false)==12);
+
 	static_assert(Level(0)==0 && Level(2)==0 && Level(3)==1 && Level(14)==1 && Level(15)==2);
 	static_assert(Level(1154)==9 && Level(1155)==10 && Level(999999)==10);
 	static_assert(Escalation(10,6,1)==0 && Escalation(10,15,1)<100 && Escalation(10,16,1)==100);

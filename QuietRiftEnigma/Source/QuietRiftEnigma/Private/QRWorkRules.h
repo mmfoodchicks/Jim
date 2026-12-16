@@ -33,3 +33,17 @@ namespace QRWork
 		return std::clamp(Done+std::clamp(Dt,0.f,.5f)*Speed/12.f,0.f,1.f);
 	}
 }
+
+namespace QRWork
+{
+	// Reserve milestones measure actual depot contents. Repeatedly moving
+	// the same stack out and back in cannot increase the peak.
+	constexpr int Reserve(int Peak,int Current,bool Timber)
+	{
+		return std::clamp(std::max(Peak,Current),0,Timber ? 8 : 12);
+	}
+	constexpr bool Fulfilled(bool Timber,int Peak,int Walls)
+	{
+		return Timber ? Peak>=8 && Walls>=2 : Peak>=12;
+	}
+}

@@ -645,6 +645,7 @@ void AQRGameMode::RestoreSavedWorldState(const FQRGameSaveData& Data)
 	// SetColonyMorale moves the living records too; a bare field write was
 	// snapped back by the next RecalculateColonyStats average.
 	FQRSaveSnapshot::ApplyColony(ColonyState,Data);
+	FQRSaveSnapshot::ApplyWorkOrders(WorkOrders,Data);
 	if (ColonyLeader)
 	{
 		if (const FQRLeaderSaveData* LD = Data.LeaderStates.Find(static_cast<uint8>(ColonyLeader->LeaderType)))
@@ -1345,6 +1346,7 @@ bool AQRGameMode::BuildSaveData(FQRGameSaveData& Data)
 	Data.CompletedMissionIds = CompletedMissionIds;
 	Data.ActiveMissionIds    = ActiveMissionIds;
 	FQRSaveSnapshot::CaptureColony(ColonyState,Data);
+	FQRSaveSnapshot::CaptureWorkOrders(WorkOrders,Data);
 	if (MissionDirector)
 	{
 		for (const FQRActiveMission& M : MissionDirector->ActiveMissions)

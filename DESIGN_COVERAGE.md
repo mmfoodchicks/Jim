@@ -40,6 +40,8 @@ All expected distinct nonblank first-column IDs in these 17 v1.5 sheets occur in
 
 ## What still needs proof
 
+The workforce follow-up added local worker routes, wall upkeep, dynamic recovery requests and two direct mission handlers. LD_WOODCUT_001 and LD_MINER_001 use general depots in the current build. The other 122 authored rows still need individual runtime verification and integration. See AI_HANDOFF.md for tests and adaptations.
+
 | Source | Evidence at baseline | Open acceptance check |
 |---|---|---|
 | Master §§1–3, Mission §2 | Starter objectives, prologue design, main quest data | Play the opening through recovery and each ending. Verify progression cannot bypass recovered components. |

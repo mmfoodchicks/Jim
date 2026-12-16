@@ -13,6 +13,7 @@
 #include "QRNPCColonist.h"
 #include "QRTeamRules.h"
 #include "QRUIInput.h"
+#include "QRItemCatalog.h"
 #include "QRUISound.h"
 #include "Blueprint/WidgetTree.h"
 #include "Components/CanvasPanel.h"
@@ -170,7 +171,9 @@ bool UQRSettlementWidget::Accessible() const
 void UQRSettlementWidget::NativeTick(const FGeometry& Geometry,float DeltaTime)
 {
 	Super::NativeTick(Geometry,DeltaTime);
-	if (!Accessible()) Close();
+	if (!Accessible()) { Close(); return; }
+	StatusTimer+=DeltaTime;
+	if (CrewStatus && StatusTimer>=1.f) { StatusTimer=0.f; UpdateCrewStatus(); }
 }
 
 FReply UQRSettlementWidget::NativeOnPreviewKeyDown(const FGeometry& Geometry,const FKeyEvent& Key)
@@ -213,6 +216,7 @@ void UQRSettlementWidget::Refresh()
 	if (!Accessible()) { Close(); return; }
 	auto* Player=CastChecked<AQRCharacter>(GetOwningPlayerPawn());
 	Rows->ClearChildren();
+	CrewStatus=nullptr;
 	auto Label=[&](const FString& Text,bool bAccent=false)
 	{
 		QRFieldMenu::Wrap(WidgetTree,Rows,Text,13,bAccent ? QRFieldUI::Ice : QRFieldUI::Soft,7);
@@ -265,6 +269,14 @@ void UQRSettlementWidget::Refresh()
 	Option(TEXT("‹    All residents"),Roster);
 	Label(C->DisplayName.ToString()+TEXT("    /    ")+C->GetRoleLabel().ToString(),true);
 	Label(C->Profile());
+	if (!bSchool && C==Current)
+	{
+		CrewStatus=WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
+		QRFieldUI::Type(CrewStatus,13,QRFieldUI::Ice);
+		CrewStatus->SetAutoWrapText(true);
+		Rows->AddChild(CrewStatus);
+		UpdateCrewStatus();
+	}
 	if (Job.Auras.Num()!=3) return;
 	if (C->Leads() && !C->AtDesk())
 		Label(C->IsTraining() ? TEXT("Team effects paused during training.") : TEXT("Field duty   /   +12 team morale   /   Office effects paused."));
@@ -291,9 +303,6 @@ void UQRSettlementWidget::Refresh()
 					Option(FString(TEXT("Cycle priority    /    "))+(Job.Focus==1 ? First : Job.Focus==2 ? Second : TEXT("Balanced")),CycleFocus,C);
 				else Label(TEXT("Priority orders require a matching specialty."));
 			}
-			for (auto* Member : Crew)
-				if (!Member->Leads() && AQRNPCColonist::Department(Member->ColonistRole)==Team)
-					Label(Member->DisplayName.ToString()+TEXT("   /   ")+(Member->WorkReport.IsEmpty() ? FString(TEXT("At post or off shift")) : Member->WorkReport));
 			Label(TEXT("Field duty suspends command and all three buffs. The team gains 12 morale until recall."));
 			Option(TEXT("Help with field work"),Work,C);
 			Option(TEXT("Escort me    /    Respond to threats"),Escort,C);
@@ -397,6 +406,8 @@ void UQRSettlementWidget::Execute(int32 Action,UObject* Subject,const FString& O
 		if (Current && Current->IsTraining()) return Finish(TEXT("The assigned leader is in training."));
 		if (Action==Promote && !C->Leads())
 		{
+			if (const auto* Pack=C->FindComponentByClass<UQRInventoryComponent>(); Pack && !Pack->Items.IsEmpty())
+				return Finish(TEXT("Let this worker unload before promotion. Check depot space and release follow orders."));
 			if (C->ColonistRole==EQRNPCRole::Unassigned || C->ColonistRole==EQRNPCRole::Leader)
 				return Finish(TEXT("Choose a working role in conversation first."));
 			for (auto* Other : Crew)
@@ -434,4 +445,36 @@ void UQRSettlementWidget::Execute(int32 Action,UObject* Subject,const FString& O
 	AQRNPCColonist::AdvanceTeams(GetWorld(),0.f,0.f);
 	QRUISound::PlayConfirm(this);
 	Finish(Message);
+}
+
+void UQRSettlementWidget::UpdateCrewStatus()
+{
+	auto* Head=Selected.Get();
+	if (!Head || !CrewStatus) return;
+	const auto Team=AQRNPCColonist::Department(Head->ColonistRole);
+	TArray<FString> Lines;
+	if (const auto* Mode=GetWorld()->GetAuthGameMode<AQRGameMode>())
+	{
+		if (Team==EQRNPCRole::Gatherer || Team==EQRNPCRole::Miner)
+		{
+			const bool Timber=Team==EQRNPCRole::Gatherer;
+			const auto Note=Mode->WorkOrderSummary(Timber);
+			if (!Note.IsEmpty()) Lines.Add(Note);
+			if (Mode->ActiveMissionIds.Contains(Timber ? AQRGameMode::TimberOrder() : AQRGameMode::QuarryOrder()))
+				Lines.Add(TEXT("Stores within 80 m of the office count. Reach the target once, then use the supplies."));
+		}
+	}
+	Lines.Add(TEXT("ON THE ROSTER"));
+	for (auto* Member : QRSettlement::Members(GetWorld()))
+	{
+		if (Member->Leads() || AQRNPCColonist::Department(Member->ColonistRole)!=Team) continue;
+		FString Line=Member->DisplayName.ToString()+TEXT("   /   ")+
+			(Member->WorkReport.IsEmpty() ? FString(TEXT("At post or off shift")) : Member->WorkReport);
+		if (auto* Pack=Member->FindComponentByClass<UQRInventoryComponent>())
+			for (const auto& I : Pack->Items)
+				if (I && I->IsValid()) Line+=FString::Printf(TEXT("   •   %d × %s"),I->Quantity,
+					*FQRItemCatalog::DisplayNameOf(I->Definition->ItemId).ToString());
+		Lines.Add(Line);
+	}
+	CrewStatus->SetText(FText::FromString(FString::Join(Lines,TEXT("\n"))));
 }
