@@ -82,14 +82,22 @@ EQRInventoryResult UQRInventoryComponent::TryAddItem(UQRItemInstance* Item, int3
 	return AddStack(Item,OutRemainder,true);
 }
 
-int32 UQRInventoryComponent::TransferStackTo(UQRInventoryComponent* Destination,UQRItemInstance* Item)
+int32 UQRInventoryComponent::TransferStackTo(UQRInventoryComponent* Destination,UQRItemInstance* Item,int32 Limit)
 {
 	if (!Destination || Destination==this || !Item || !Item->IsValid() || !Items.Contains(Item) ||
 		!GetOwner() || !GetOwner()->HasAuthority() || !Destination->GetOwner() ||
 		!Destination->GetOwner()->HasAuthority()) return 0;
-	const int32 Count=Item->Quantity;
+	const int32 Count=FMath::Min(Limit,Item->Quantity);
+	if (Count<=0) return 0;
+	UQRItemInstance* Batch=Item;
+	if (Count!=Item->Quantity)
+	{
+		Batch=NewObject<UQRItemInstance>(this);
+		Batch->Initialize(Item->Definition,Count);
+		Batch->CopyStateFrom(Item);
+	}
 	int32 Left=Count;
-	Destination->AddStack(Item,Left,false);
+	Destination->AddStack(Batch,Left,false);
 	if (Count>Left) ConsumeInstance(Item,Count-Left);
 	return Count-Left;
 }

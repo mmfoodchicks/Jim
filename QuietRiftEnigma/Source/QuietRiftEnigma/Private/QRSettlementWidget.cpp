@@ -25,7 +25,7 @@
 namespace QRSettlement
 {
 	enum ActionId { Select=1, Roster, Assign, Release, Promote, Dismiss, Work, Escort, Recall,
-		Store, Take, ValueRoll=20, FullRoll=23 };
+		Store, Take, CycleFocus, ValueRoll=20, FullRoll=23 };
 	static const TCHAR* PrimaryFocus[]={TEXT("Doctrine  /  Work pace"),TEXT("Technique  /  Task skill"),
 		TEXT("Logistics  /  Travel")};
 	static const TCHAR* AlternateFocus[]={TEXT("Doctrine  /  Team morale"),TEXT("Technique  /  Faster setup"),
@@ -220,6 +220,7 @@ void UQRSettlementWidget::Refresh()
 	if (auto* Depot=Cast<AQRDepotActor>(Site.Get()))
 	{
 		Heading->SetText(Depot->DisplayName);
+		Label(TEXT("Crew borrow working axes and picks here. Leave space for tools and deliveries."));
 		for (int32 Side=0; Side<2; ++Side)
 		{
 			auto* Inv=Side ? Depot->Storage.Get() : Player->Inventory.Get();
@@ -279,6 +280,20 @@ void UQRSettlementWidget::Refresh()
 	{
 		if (C->AtDesk())
 		{
+			const auto Team=AQRNPCColonist::Department(C->ColonistRole);
+			if (Team==EQRNPCRole::Gatherer || Team==EQRNPCRole::Miner || Team==EQRNPCRole::Engineer)
+			{
+				const TCHAR* First=Team==EQRNPCRole::Engineer ? TEXT("Build") :
+					Team==EQRNPCRole::Miner ? TEXT("Stone") : TEXT("Glassbark");
+				const TCHAR* Second=Team==EQRNPCRole::Engineer ? TEXT("Repair") :
+					Team==EQRNPCRole::Miner ? TEXT("Scrap") : TEXT("Other materials");
+				if (C->FitsDepartment())
+					Option(FString(TEXT("Cycle priority    /    "))+(Job.Focus==1 ? First : Job.Focus==2 ? Second : TEXT("Balanced")),CycleFocus,C);
+				else Label(TEXT("Priority orders require a matching specialty."));
+			}
+			for (auto* Member : Crew)
+				if (!Member->Leads() && AQRNPCColonist::Department(Member->ColonistRole)==Team)
+					Label(Member->DisplayName.ToString()+TEXT("   /   ")+(Member->WorkReport.IsEmpty() ? FString(TEXT("At post or off shift")) : Member->WorkReport));
 			Label(TEXT("Field duty suspends command and all three buffs. The team gains 12 morale until recall."));
 			Option(TEXT("Help with field work"),Work,C);
 			Option(TEXT("Escort me    /    Respond to threats"),Escort,C);
@@ -410,6 +425,7 @@ void UQRSettlementWidget::Execute(int32 Action,UObject* Subject,const FString& O
 				C->SetDuty(EQRLeaderDuty::Office);
 			}
 			else if (Action==Recall) C->SetDuty(EQRLeaderDuty::Office);
+			else if (Action==CycleFocus && C->AtDesk() && C->FitsDepartment()) Job.Focus=(Job.Focus+1)%3;
 			else if (Action==Work) C->SetDuty(EQRLeaderDuty::FieldWork);
 			else if (Action==Escort) C->SetDuty(EQRLeaderDuty::Escort,Player);
 		}

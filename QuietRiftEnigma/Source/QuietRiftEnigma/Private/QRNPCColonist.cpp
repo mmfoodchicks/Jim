@@ -85,10 +85,7 @@ void AQRNPCColonist::BeginPlay()
 	StartCareer();
 	Super::BeginPlay();
 
-	// Hauler colonists get the logistics FSM. The component existed but
-	// was never attached to ANY actor, so depot→station hauling never
-	// ran in any session.
-	// (Unrecruited survivors have no job, so no pack either.)
+	// Retain the physical pack across orders, job changes and saves.
 	if (bRecruited) EnsureHaulerKit();
 
 	// HomePosition stays at the spawn location (Brain::BeginPlay already
@@ -142,6 +139,7 @@ void AQRNPCColonist::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLi
 	DOREPLIFETIME(AQRNPCColonist, ColonistRole);
 	DOREPLIFETIME(AQRNPCColonist, Career);
 	DOREPLIFETIME(AQRNPCColonist, WorkRate);
+	DOREPLIFETIME(AQRNPCColonist, WorkReport);
 	DOREPLIFETIME(AQRNPCColonist, SkillRate);
 	DOREPLIFETIME(AQRNPCColonist, TravelRate);
 	DOREPLIFETIME(AQRNPCColonist, bRecruited);
@@ -453,11 +451,12 @@ UQRColonyStateComponent* AQRNPCColonist::FindColonyState() const
 
 void AQRNPCColonist::EnsureHaulerKit()
 {
-	if (ColonistRole != EQRNPCRole::Hauler || !HasAuthority()) return;
+	if (!bRecruited || !HasAuthority()) return;
 	if (!FindComponentByClass<UQRInventoryComponent>())
 	{
 		UQRInventoryComponent* Pack = NewObject<UQRInventoryComponent>(this, TEXT("HaulerPack_RT"));
 		Pack->RegisterComponent();
+		Pack->MaxSlots=8;
 	}
 	if (!FindComponentByClass<UQRHaulerComponent>())
 	{
@@ -486,7 +485,7 @@ void AQRNPCColonist::Tick(float DeltaTime)
 
 	// A role switched to Hauler after BeginPlay (designer, cheat) still
 	// gets its pack + FSM.
-	if (bRecruited && ColonistRole == EQRNPCRole::Hauler && !FindComponentByClass<UQRHaulerComponent>())
+	if (bRecruited && !FindComponentByClass<UQRHaulerComponent>())
 	{
 		EnsureHaulerKit();
 	}
@@ -546,13 +545,28 @@ void AQRNPCColonist::TickFarmerJob()
 
 		if (Plot->bHarvestable)
 		{
-			// Read the yield BEFORE Harvest() soft-resets the plot.
-			const FName Yield = Plot->CurrentYieldItemId;
+			auto* Pack=FindComponentByClass<UQRInventoryComponent>();
+			if (!Pack || !Pack->Items.IsEmpty()) break;
+			if (GetDistanceTo(Plot)>225.f)
+			{
+				Brain->AssignedWorkPost=Plot->GetActorLocation();
+				break;
+			}
+			const auto* Def=FQRSaveSnapshot::ResolveItemDefinition(Plot->CurrentYieldItemId);
+			if (!Def) continue;
+			const float Total=CropFraction+HarvestYieldPerPlot*WorkRate*SkillRate;
+			const int32 Amount=FMath::FloorToInt(Total);
+			if (Amount<1) { CropFraction=Total; continue; }
+			if (Amount>Pack->MaxSlots*FMath::Max(Def->MaxStackSize,1) ||
+				Amount*Def->MassKg>Pack->MaxCarryWeightKg || Amount*Def->VolumeLiters>Pack->MaxVolumeLiters) continue;
+			int32 Left=Amount;
+			Pack->TryAddByDefinition(Def,Amount,Left);
+			if (Left==Amount) continue;
+			Career.DeliveryProduct=Plot->CurrentYieldItemId;
 			Plot->Harvest();
-			CropFraction+=HarvestYieldPerPlot*WorkRate*SkillRate;
-			const int32 Amount=FMath::FloorToInt(CropFraction);
-			CropFraction-=Amount;
-			DepositToNearestDepot(Yield,Amount);
+			CropFraction=Total-Amount;
+			Career.DeliveryCredit=EQRNPCRole::Farmer;
+			break;
 		}
 		else if (Plot->PlantedSeedId.IsNone())
 		{
@@ -662,36 +676,6 @@ void AQRNPCColonist::TickMedicJob()
 	if (Worst->ActiveInjuries.Num() > 0)
 	{
 		Worst->TreatInjury(Worst->ActiveInjuries[0].Type, 0.5f);
-	}
-}
-
-
-void AQRNPCColonist::DepositToNearestDepot(FName ItemId, int32 Quantity)
-{
-	if (ItemId.IsNone() || Quantity <= 0) return;
-	UWorld* W = GetWorld();
-	if (!W) return;
-
-	AQRDepotActor* Best = nullptr;
-	float BestD2 = MaxClaimRangeCm * MaxClaimRangeCm;
-	const FVector MyLoc = GetActorLocation();
-	for (TActorIterator<AQRDepotActor> It(W); It; ++It)
-	{
-		AQRDepotActor* D = *It;
-		if (!D || !D->Storage) continue;
-		const float D2 = FVector::DistSquared(MyLoc, D->GetActorLocation());
-		if (D2 < BestD2)
-		{
-			BestD2 = D2;
-			Best   = D;
-		}
-	}
-	if (!Best) return;  // no depot in range: the colony eats it on the spot
-
-	if (UQRItemDefinition* Def = FQRSaveSnapshot::ResolveItemDefinition(ItemId))
-	{
-		int32 Remainder = 0;
-		Best->Storage->TryAddByDefinition(Def, Quantity, Remainder);
 	}
 }
 

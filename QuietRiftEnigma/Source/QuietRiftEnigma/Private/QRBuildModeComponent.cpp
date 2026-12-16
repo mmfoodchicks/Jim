@@ -1,6 +1,7 @@
 #include "QRBuildModeComponent.h"
 #include "QRBuildPieceTag.h"
 #include "QRFramePiece.h"
+#include "InputCoreTypes.h"
 #include "QRWorldItem.h"
 #include "QRItemDefinition.h"
 #include "QRItemCatalog.h"
@@ -316,6 +317,7 @@ void UQRBuildModeComponent::Readout(const FQRBuildPieceRow* Row)
 	FString Title=Row->DisplayName.IsEmpty() ? FQRItemCatalog::PrettyName(CurrentPieceId) : Row->DisplayName.ToString();
 	FString Status=bCurrentPlacementValid ? AQRFramePiece::Hint(CurrentPieceId) : LastBlockerReason.ToString();
 	if (Status.IsEmpty()) Status=TEXT("Ready to place");
+	if (bCurrentPlacementValid && AQRFramePiece::CrewBuildable(CurrentPieceId)) Status+=TEXT("   /   Shift + click to assign crew");
 	HUD->SetBuildReadout(Title,Status,FString::Join(Costs,TEXT("    /    ")),bCurrentPlacementValid);
 }
 
@@ -655,7 +657,15 @@ bool UQRBuildModeComponent::TryConfirmPlacement()
 		if (auto* GM=W->GetAuthGameMode<AQRGameMode>(); GM && !GM->bCreativeMode)
 			GM->CompleteMission(CurrentPieceId==CookfireId() ? TEXT("FIELD_FIRE") : TEXT("FIELD_SHELTER"));
 	}
-	if (auto* Frame=Cast<AQRFramePiece>(Piece)) Frame->Assemble();
+	if (auto* Frame=Cast<AQRFramePiece>(Piece))
+	{
+		const auto* BuilderPawn=Cast<APawn>(GetOwner());
+		const auto* BuilderPC=BuilderPawn ? Cast<APlayerController>(BuilderPawn->GetController()) : nullptr;
+		if (BuilderPC && AQRFramePiece::CrewBuildable(CurrentPieceId) &&
+			(BuilderPC->IsInputKeyDown(EKeys::LeftShift) || BuilderPC->IsInputKeyDown(EKeys::RightShift)))
+			Frame->RestoreWall(0.f,1.f,0.f);
+		else Frame->Assemble();
+	}
 	if (!IsCreative() && (Piece->IsA<AQRFramePiece>() || Piece->IsA<AQRFieldShelter>()))
 		if (auto* Paid=Piece->FindComponentByClass<UQRBuildPieceTag>())
 			for (const auto& Cost : QRBuildTotals(Row->MaterialCost))
@@ -793,6 +803,9 @@ void UQRBuildModeComponent::CapturePieceState(const AActor* Piece, FQRBuildableS
 		Out.bFramed=true;
 		Out.bDoorOpen=Frame->IsOpen();
 		Out.bLampOff=Frame->LampOff();
+		Out.WallProgress=Frame->Completion();
+		Out.ExposureHours=Frame->WeatherHours();
+		Out.Health=Frame->Integrity();
 	}
 	if (const auto* Paid=Piece->FindComponentByClass<UQRBuildPieceTag>()) Out.Salvage=Paid->Salvage;
 	if (const AQRDepotActor* Depot = Cast<AQRDepotActor>(Piece))
@@ -927,6 +940,7 @@ int32 UQRBuildModeComponent::RestoreFromSave(UWorld* World, UDataTable* Catalog,
 			if (auto* Frame=Cast<AQRFramePiece>(Piece))
 			{
 				Frame->SetLampOff(S.bLampOff);
+				Frame->RestoreWall(S.WallProgress,S.Health,S.ExposureHours);
 			}
 			if (auto* Paid=Piece->FindComponentByClass<UQRBuildPieceTag>()) Paid->Salvage=S.Salvage;
 			ApplyPieceState(Piece, S);

@@ -182,6 +182,8 @@ public:
 
 	UFUNCTION(BlueprintPure, Category = "Harvestable")
 	bool CanBeHarvested() const { return !bIsDepleted && RemainingCharges > 0; }
+	// One ordinary output per crew trip. No rare rolls or personal research.
+	bool TakeCrewUnit(int32 Index,class UQRInventoryComponent* Pack);
 
 	// Immediately skip the regrowth timer and restore the node. Useful for cheats/debug.
 	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Harvestable")

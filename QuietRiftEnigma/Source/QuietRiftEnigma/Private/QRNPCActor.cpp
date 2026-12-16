@@ -181,8 +181,8 @@ void AQRNPCActor::HandleDied()
 	}
 	if (UQRHaulerComponent* Hauler = FindComponentByClass<UQRHaulerComponent>())
 	{
-		// Carried cargo goes back to its depot, not into the grave.
-		Hauler->AbortRun();
+		// Drop the real cargo here before this body despawns.
+		Hauler->DropCargo();
 		Hauler->SetComponentTickEnabled(false);
 	}
 	SetActorTickEnabled(false);

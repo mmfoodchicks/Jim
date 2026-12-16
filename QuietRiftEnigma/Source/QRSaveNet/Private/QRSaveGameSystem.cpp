@@ -104,6 +104,16 @@ void UQRSaveGameSystem::MigrateToCurrentVersion(FQRGameSaveData& Data)
 				Person.Career.Specialty=static_cast<EQRNPCRole>(Person.ColonistRole);
 		Data.SaveVersion=11;
 	}
+	if (Data.SaveVersion < 12)
+	{
+		for (auto& Piece : Data.ColonyBuildables)
+		{
+			Piece.WallProgress=1.f;
+			Piece.ExposureHours=0.f;
+			if (Piece.bFramed) Piece.Health=1.f;
+		}
+		Data.SaveVersion=12;
+	}
 }
 
 UQRSaveGame* UQRSaveGameSystem::MakeSaveObject(const FQRGameSaveData& DataToSave, const FString& SlotName) const

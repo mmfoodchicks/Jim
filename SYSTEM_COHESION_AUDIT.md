@@ -226,14 +226,14 @@ Sources and credits: `ART_CREDITS.md`.
 | NavMesh pathing | Wildlife / haulers / raid parties walk straight lines (won't path around obstacles) | Add NavMesh volume to test map; switch movement to `AAIController::MoveToLocation` |
 | Behavior trees | Combat/idle behaviors are tick-based FSMs, not true BTs | Substantial — author BT assets per AI archetype |
 | Real combat AI | Civilians "Fight" mode currently just faces threat (no shoot) | Add `UQRWeaponComponent` hookup + fire-at-target in fight tick |
-| `UQRCraftingComponent` exposing CurrentDemandItem | Hauler currently hardcodes RAW_METAL_SCRAP as the demand item | One-line API expansion + tiny FSM update |
+| Bench deliveries | QRHaulerComponent rechecks GetCurrentDemandItem before unloading | Test changed queues and full storage during a trip |
 | Faction-faction alliances | Multi-camp coordination (gang up / split targets) | Camp sim already considers other camps as targets; alliance + shared planning is the next layer |
 | Camp recovery after leader death | Leader killed → no rebuild path | Add a promotion-from-ranks timer that picks a new leader and slowly rebuilds skill |
 | Master material authoring | All meshes use Fab MIs assigned by Python script | Designer authors project-specific master mats later |
 | AnimBP state machines | `ABP_QRPlayer` clean shell (ControlRig skeleton); NOT used by BP_QRCharacter — the third-person body runs C++ single-node idle/walk/run (`qr_repair_player_anims.py`, 2026-12-10) | Designer builds a state machine reading `UQRPlayerAnimInstance` publics, then `qr_create_player_blueprint.run(with_anim_bp=True)` |
 | DataTable row content | Python seeded 4 DataTables with row keys; field contents need designer fill | UE5.7 Python limit — designer edits in table editor |
 | L_MainMenu visuals | Map functional; backdrop / skybox / mood lighting plain | Editor decoration pass |
-| Canteen water in depots / bench storage | Storage saves items by id + qty, so a canteen left in a depot or bench reloads empty | Route storage capture through `FQRSaveSnapshot::CaptureOne` (the player path already keeps it) |
+| Stored item state | Depot and bench snapshots use CaptureInventory and ApplyInventory | Check liquid and spoilage on round trip |
 | Weapon fouling | `bSimulateFouling = false` until a cleaning kit exists | Add a cleaning-kit item + recipe, then turn fouling back on |
 | Co-op toasts | Water / reload toasts from server RPCs show on the host only | Route `NotifyHUD` through a client RPC when co-op is tested |
 

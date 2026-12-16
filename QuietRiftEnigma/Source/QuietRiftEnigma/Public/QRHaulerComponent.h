@@ -25,34 +25,10 @@ enum class EQRHaulerState : uint8
 };
 
 
-/**
- * Lightweight hauler AI — attach to any AQRNPCActor (or any actor with
- * a UQRInventoryComponent) and they'll move materials between depots
- * and crafting stations.
- *
- * Tick-based state machine (no behavior tree asset needed):
- *
- *   Idle           → SeekDemand after IdleSeconds
- *   SeekDemand     → searches the world for crafting stations whose
- *                    component reports stalled ingredients, picks one,
- *                    finds nearest depot with the item, transitions to
- *                    MoveToDepot. If nothing found, back to Idle.
- *   MoveToDepot    → walks toward depot. Arrives within InteractRange.
- *   PickUp         → transfers up to CarryCapacity items into self.
- *                    Transitions to MoveToStation.
- *   MoveToStation  → walks toward target station.
- *   Deliver        → transfers items into station's inventory.
- *                    Transitions to Idle.
- *
- * Movement is straight-line — no nav-mesh pathing in v1. Designer
- * keeps depots + stations on open ground. NavMesh pathfinding is a
- * follow-up once the worldgen produces nav volumes.
- *
- * This is the "Master GDD §9 Logistics" backbone the colony needs to
- * feel alive. With even a single hauler tasked, materials flow from
- * the stockpile into stations and recipes complete without the player
- * personally couriering everything.
- */
+class AQRNPCColonist;
+class UQRInventoryComponent;
+
+// Transient job claims are rebuilt from physical inventories and work sites on load.
 UCLASS(ClassGroup=(QuietRift), meta=(BlueprintSpawnableComponent))
 class QUIETRIFTENIGMA_API UQRHaulerComponent : public UActorComponent
 {
@@ -83,7 +59,7 @@ public:
 	float SearchRadiusCm = 8000.0f;
 
 	// Seconds of Blocked steps (a wall, a mesh wider than InteractRange)
-	// before the run is abandoned and the cargo goes back (S4 N4).
+	// before attempting another route.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "QR|Hauler",
 		meta = (ClampMin = "1", ClampMax = "30"))
 	float BlockedGiveUpSeconds = 4.0f;
@@ -91,42 +67,27 @@ public:
 	UPROPERTY(BlueprintReadOnly, Category = "QR|Hauler|State")
 	EQRHaulerState State = EQRHaulerState::Idle;
 
-	// Abandon the current run: carried cargo goes back into the depot it
-	// came from (else the nearest one), then Idle. Safe to call any time
-	// (owner died, raid reaction took the body, target vanished).
+	// Orders release job claims. Cargo stays in the pack until a return trip.
 	UFUNCTION(BlueprintCallable, Category = "QR|Hauler")
 	void AbortRun();
-
-	virtual void TickComponent(float DeltaTime, ELevelTick TickType,
-		FActorComponentTickFunction* ThisTickFunction) override;
-
-protected:
-	virtual void BeginPlay() override;
-
+	void DropCargo();
+	virtual void TickComponent(float DeltaTime,ELevelTick TickType,FActorComponentTickFunction* ThisTickFunction) override;
 private:
-	float StateTimer = 0.0f;
-	FName ActiveItemId;
-	int32 ActiveQuantity = 0;
-
-	// Units actually in the pack (set at pickup, cleared at delivery).
-	int32 CarriedQuantity = 0;
-
-	float BlockedSeconds = 0.0f;
-
-	// Pack -> depot (ActiveDepot, else the nearest). Leftovers that fit
-	// nowhere stay in the pack and ride the next return.
-	void ReturnCargo();
-	TWeakObjectPtr<AQRDepotActor> ActiveDepot;
-	TWeakObjectPtr<AActor>        ActiveStation;
-
-	void SetState(EQRHaulerState NewState);
-	void TickIdle(float DeltaTime);
-	void TickSeekDemand();
-	void TickMoveTo(AActor* Target, EQRHaulerState OnArrivedState, float DeltaTime);
-	void TickPickUp();
-	void TickDeliver();
-
-	bool MoveToward(const FVector& Destination, float DeltaTime);
-	AActor* FindStationWithDemand(FName& OutItemId, int32& OutQuantity) const;
-	AQRDepotActor* FindDepotWithItem(FName ItemId, int32 MinQuantity) const;
+	enum class EJob : uint8 { Return, Supply, Gather, Build, Repair };
+	EJob Job=EJob::Return;
+	uint8 AssignedRole=0;
+	float Elapsed=0.f;
+	float Blocked=0.f;
+	float RetryAfter=0.f;
+	FName Pickup;
+	int32 Amount=0;
+	int32 YieldIndex=INDEX_NONE;
+	TWeakObjectPtr<AQRDepotActor> Depot;
+	TWeakObjectPtr<AActor> Site;
+	TWeakObjectPtr<AActor> Avoid;
+	void Phase(EQRHaulerState Next);
+	void Reject(AQRNPCColonist* Person,AActor* Target,FName Why);
+	void Plan(AQRNPCColonist* Person,UQRInventoryComponent* Pack);
+	void Commit(AQRNPCColonist* Person,UQRInventoryComponent* Pack,float Delta);
+	void Unload(AQRNPCColonist* Person,UQRInventoryComponent* Pack);
 };

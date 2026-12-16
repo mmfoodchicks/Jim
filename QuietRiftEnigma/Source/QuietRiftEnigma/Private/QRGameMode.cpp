@@ -811,6 +811,8 @@ void AQRGameMode::ApplyLoadedDataToPlayer(AQRCharacter* Player)
 				Col->bNeedMet   = N.bNeedMet;
 			}
 			NPC->FinishSpawning(Xform);
+			if (!N.WorkPack.Items.IsEmpty() && NPC->IsA<AQRNPCColonist>())
+				FQRSaveSnapshot::ApplyInventory(NPC->FindComponentByClass<UQRInventoryComponent>(),N.WorkPack);
 #if WITH_EDITOR
 			if (!N.ActorLabel.IsEmpty()) NPC->SetActorLabel(N.ActorLabel);
 #endif
@@ -1432,6 +1434,8 @@ bool AQRGameMode::BuildSaveData(FQRGameSaveData& Data)
 				if (const AQRNPCColonist* Col = Cast<AQRNPCColonist>(NPC))
 				{
 					FQRSaveSnapshot::CaptureCareer(Col->ColonistRole,Col->Career,N);
+					if (const auto* Pack=Col->FindComponentByClass<UQRInventoryComponent>())
+						FQRSaveSnapshot::CaptureInventory(Pack,N.WorkPack);
 					N.bRecruited   = Col->bRecruited;
 					N.Rapport      = Col->Rapport;
 					N.SurvivorNeed = static_cast<uint8>(Col->Need);

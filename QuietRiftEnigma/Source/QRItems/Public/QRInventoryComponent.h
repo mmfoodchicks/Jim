@@ -157,7 +157,7 @@ public:
 
 	// Host-only stockpile move. Preserve item state and do not count a transfer
 	// as a fresh gather for quantity-based missions.
-	int32 TransferStackTo(UQRInventoryComponent* Destination, UQRItemInstance* Item);
+	int32 TransferStackTo(UQRInventoryComponent* Destination, UQRItemInstance* Item, int32 Limit=MAX_int32);
 
 	// Bypasses weight/volume capacity checks. Used by the creative-mode
 	// hotbar so the user can spawn any item (including heavy wildlife)

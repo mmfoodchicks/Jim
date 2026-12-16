@@ -20,7 +20,7 @@ Legend: ✅ shipped · 🟡 partial · 🔧 scaffolded only · ❌ missing
 | Opening pod sequence (MQ_000 Cryo Wake) | DT_MissionsMainQuestline.csv has the row; no scripted scene | 🟡 |
 | Three endings (Activate / Transmit / Destroy / Stay) | Stored as `EQREndingPath` in `FQRGameSaveData` | 🔧 |
 | Solo vs co-op starting NPC count (3/2/1/0) | `AQRGameMode::GetStartingNPCCount` returns the math | ✅ |
-| Pre-existing leaders found in the world | `UQRLeaderComponent` + `DT_LeaderConditions.csv` | 🟡 (data exists, no spawner) |
+| Pre-existing leaders found in the world | SpawnFieldVeterans attempts three veteran strangers in newly generated settlements. | 🟡 |
 
 ---
 
@@ -168,9 +168,9 @@ Galepack, Trench Diggers Sapper): ❌ no system.
 | Ghost placement + snap + rotate + cancel | `UQRBuildModeComponent` | ✅ |
 | BuildPieceCatalog DataTable | `FQRBuildPieceRow`, seeder populates 19 BLD_ pieces | ✅ |
 | Build piece selector widget | `UQRBuildPieceSelectorWidget` | ✅ Post |
-| Buildable health / repair / decay | `FQRBuildableSaveData::Health`; **no upkeep code** | 🟡 |
+| Buildable health / repair / decay | QRFramePiece has age, paid repair and upkeep for solid, window and half walls. Other structures remain open. | 🟡 |
 | Snap profiles per piece (Wall / Floor / Door / Roof / Structural) | `EQRBuildCategory`; snap logic in build component | ✅ |
-| Storage stations w/ pull radius + priority | `FQRBuildableSaveData::StoredItems` + Vault component; no auto-hauler | 🟡 |
+| Storage stations w/ pull radius + priority | Local depot actors with pull priority and worker access. Separate QRLogistics station layer remains. | 🟡 |
 
 ### Vault / parkour
 
@@ -208,10 +208,10 @@ Galepack, Trench Diggers Sapper): ❌ no system.
 | Faction component | `UQRFactionComponent` | ✅ |
 | Dialogue | `UQRDialogueComponent` + `UQRDialogueWidget` + pronoun substitution | ✅ |
 | AI Behavior Tree | None | ❌ |
-| Worker / labor scheduling (assignment by role-fit) | `EQRNPCRole` enum; no scheduler | ❌ |
-| Hauling / depot pull (auto-move stockpile → station) | Concept in DT_VariablesCanonical; **no implementation** | ❌ |
-| Civilian raid response (panic / fight / hide) | `EFearState` (engine), no civilian code | ❌ |
-| Leader directives → side missions | DT_MissionsLeaderDirectives.csv exists; no mission generator | 🟡 |
+| Worker / labor scheduling (assignment by role-fit) | QRDepartment and QRHaulerComponent schedule physical routes and apply specialty, mood, XP and leadership. Detailed needs and work mistakes remain open. | 🟡 |
+| Hauling / depot pull (auto-move stockpile → station) | AQRDepotActor to AQRCraftingBench via real worker packs. Pull radius for wall repairs. Category-specific storage and caravan routes remain open. | 🟡 |
+| Civilian raid response (panic / fight / hide) | QRCivilianReactionComponent interrupts work and takes movement control. | 🟡 |
+| Leader directives → side missions | Persistent department reports escalate to recovery objectives. See DESIGN_COVERAGE.md for authored data scope. | 🟡 |
 
 ---
 

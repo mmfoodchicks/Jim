@@ -1,4 +1,6 @@
 #include "QRFramePiece.h"
+#include "QRWorkRules.h"
+#include "QRInventoryComponent.h"
 #include "QRFrameRules.h"
 #include "QRNPCColonist.h"
 #include "Components/PointLightComponent.h"
@@ -211,6 +213,8 @@ void AQRFramePiece::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLif
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 	DOREPLIFETIME(AQRFramePiece,FrameId);
+	DOREPLIFETIME(AQRFramePiece,WallProgress);
+	DOREPLIFETIME(AQRFramePiece,Condition);
 	DOREPLIFETIME(AQRFramePiece,SurfaceMesh);
 	DOREPLIFETIME(AQRFramePiece,bDoorOpen);
 	DOREPLIFETIME(AQRFramePiece,bLampOff);
@@ -277,6 +281,12 @@ void AQRFramePiece::Refresh()
 	if (K==Kind::Pitch) Gables(this,SurfaceMesh);
 	FTransform Local=Fit(SurfaceMesh,K);
 	Local.AddToTranslation(-Pivot);
+	const float Height=.45f+.55f*WallProgress;
+	if (Unfinished())
+	{
+		Local.SetScale3D(Local.GetScale3D()*FVector(1,1,Height));
+		Local.SetTranslation(Local.GetTranslation()*FVector(1,1,Height));
+	}
 	Surface->SetRelativeTransform(Local);
 	auto Solid=[&](int32 Index, FVector Center, FVector Radius)
 	{
@@ -291,7 +301,7 @@ void AQRFramePiece::Refresh()
 		Solid(1,FVector(0,130,150),FVector(10,70,150));
 		Solid(2,FVector(0,0,260),FVector(10,60,40));
 	}
-	else Solid(0,FVector(0,0,Half.Z),Half);
+	else Solid(0,FVector(0,0,Half.Z*Height),Half*FVector(1,1,Height));
 }
 
 bool AQRFramePiece::ToggleDoor()
@@ -326,7 +336,7 @@ bool AQRFramePiece::Solve(UWorld* World, FName Id, const FVector& Eye, const FHi
 	{
 		const FVector P=It->GetActorLocation();
 		if (FVector::DistSquared(P,Eye)>FMath::Square(1450.)) continue;
-		Nearby.Add(Pose{TypeOf(It->FrameId),P.X,P.Y,P.Z,It->GetActorRotation().Yaw});
+		Nearby.Add(Pose{It->Unfinished() ? Kind::Half : TypeOf(It->FrameId),P.X,P.Y,P.Z,It->GetActorRotation().Yaw});
 	}
 
 	double Best=TNumericLimits<double>::Max();
@@ -555,4 +565,47 @@ FString AQRFramePiece::RemovalBlocker() const
 		}
 	}
 	return {};
+}
+
+bool AQRFramePiece::CrewBuildable(FName Id)
+{
+	const auto K=QRFrame::TypeOf(Id);
+	return K==QRFrame::Kind::Wall || K==QRFrame::Kind::Window || K==QRFrame::Kind::Half;
+}
+
+FName AQRFramePiece::RepairPart() const
+{
+	return FrameId.ToString().Contains(TEXT("STONE")) ? FName(TEXT("MAT_STONE_CHUNK")) : FName(TEXT("MAT_GLASSBARK_LOG"));
+}
+
+void AQRFramePiece::RestoreWall(float Progress,float Health,float Age)
+{
+	if (!HasAuthority() || !CrewBuildable(FrameId)) return;
+	WallProgress=FMath::Clamp(Progress,0.f,1.f);
+	Condition=FMath::Clamp(Health,.5f,1.f);
+	ExposureHours=FMath::Max(0.f,Age);
+	Refresh();
+	ForceNetUpdate();
+}
+
+void AQRFramePiece::WeatherWall(float Hours)
+{
+	if (!HasAuthority() || !CrewBuildable(FrameId) || Unfinished() || Hours<=0) return;
+	Condition=QRWork::Wear(ExposureHours,Hours,Condition);
+	ExposureHours+=Hours;
+}
+
+void AQRFramePiece::BuildWall(float Delta,float Speed)
+{
+	if (!HasAuthority() || !Unfinished()) return;
+	WallProgress=QRWork::Progress(WallProgress,Delta,Speed);
+	Refresh();
+	if (!Unfinished()) Assemble();
+}
+
+bool AQRFramePiece::RepairWall(UQRInventoryComponent* From)
+{
+	if (!HasAuthority() || !NeedsRepair() || !From || !From->TryRemoveItem(RepairPart(),1)) return false;
+	RestoreWall(1.f,1.f,0.f);
+	return true;
 }

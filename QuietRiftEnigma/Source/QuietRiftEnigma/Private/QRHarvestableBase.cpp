@@ -1,4 +1,8 @@
 #include "QRHarvestableBase.h"
+#include "QRInventoryComponent.h"
+#include "QRItemInstance.h"
+#include "QRWorkTools.h"
+#include "QRSaveSnapshotLibrary.h"
 #include "QRCoreSettings.h"
 #include "QRResearchComponent.h"
 #include "GameFramework/GameStateBase.h"
@@ -313,4 +317,45 @@ void AQRHarvestableBase::OnRegrown_Implementation()
 {
 	OnNodeRegrown.Broadcast(this);
 	// Blueprint subclass restores visual state
+}
+
+bool AQRHarvestableBase::TakeCrewUnit(int32 Index,UQRInventoryComponent* Pack)
+{
+	if (!HasAuthority() || !Pack || !Pack->GetOwner() || Pack->GetOwner()->GetDistanceTo(this)>300.f ||
+		!CanBeHarvested() || !HarvestYields.IsValidIndex(Index)) return false;
+	FQRHarvestYield Unit=HarvestYields[Index];
+	if (Unit.DropChance<1.f || Unit.MinQuantity<1) return false;
+	UQRItemInstance* Tool=nullptr;
+	if (Unit.RequiredToolTag.IsValid())
+	{
+		for (const auto& I : Pack->Items)
+		{
+			if (!I || !I->IsValid() || I->IsBroken()) continue;
+			TArray<FGameplayTag> Tags;
+			QRHeldToolTags(I->Definition,Tags);
+			if (Tags.ContainsByPredicate([&](const FGameplayTag& T){ return T.MatchesTag(Unit.RequiredToolTag); }))
+			{
+				Tool=I.Get();
+				break;
+			}
+		}
+		if (!Tool) return false;
+	}
+	const auto* Def=FQRSaveSnapshot::ResolveItemDefinition(Unit.ItemId);
+	if (!Def) return false;
+	int32 Left=1;
+	Pack->TryAddByDefinition(Def,1,Left);
+	if (Left!=0) return false;
+	if (Tool) Tool->ApplyDurabilityDamage(1.f);
+	if (--RemainingCharges<=0)
+	{
+		bIsDepleted=true;
+		RegrowthTimeRemaining=RegrowthTimeHours;
+		OnDepleted();
+	}
+	Unit.MinQuantity=Unit.MaxQuantity=1;
+	TArray<FQRHarvestYield> Taken;
+	Taken.Add(Unit);
+	OnHarvested.Broadcast(this,Taken);
+	return true;
 }

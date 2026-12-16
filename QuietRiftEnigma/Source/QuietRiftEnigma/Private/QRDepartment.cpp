@@ -9,6 +9,8 @@
 #include "QRMath.h"
 #include "QRNPCBrainComponent.h"
 #include "QRTeamRules.h"
+#include "QRWorkRules.h"
+#include "QRHaulerComponent.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 
@@ -102,9 +104,13 @@ FString AQRNPCColonist::Profile() const
 			Career.XP,Aptitude()<3.f ? TEXT("    /    Inexperienced") : TEXT(""));
 		if (Career.ShakenHours>0.f) Result+=FString::Printf(TEXT("\nShaken   -10%%   /   %.1f h left"),Career.ShakenHours);
 	}
+	if (Leads() && !Career.Bottleneck.IsNone())
+		Result+=FString::Printf(TEXT("\n%s   /   %.1f h   /   %s"),
+			Career.bRecoveryGoal ? TEXT("Restore service") : TEXT("Reported"),Career.BlockedHours,*Guidance(Career.Bottleneck));
 	if (!AtDesk() && !IsTraining())
 		Result+=FString::Printf(TEXT("\n%s    /    Work rate %d%%"),Matches() ? TEXT("In specialty") : TEXT("Outside specialty"),
 			FMath::RoundToInt(WorkRate*100.f));
+	if (!WorkReport.IsEmpty()) Result+=FString::Printf(TEXT("\nTrade %d   /   %s"),QRWork::Level(TradeXP()),*WorkReport);
 	return Result;
 }
 
@@ -126,6 +132,13 @@ void AQRNPCColonist::SetDuty(EQRLeaderDuty Duty, AQRCharacter* Player)
 {
 	if (!HasAuthority()) return;
 	Career.Duty=Duty;
+	if (!Leads())
+	{
+		Career.Focus=0;
+		Career.Bottleneck=NAME_None;
+		Career.BlockedHours=0;
+		Career.bRecoveryGoal=false;
+	}
 	if (Brain)
 	{
 		Brain->ClearOrders();
@@ -147,12 +160,16 @@ void AQRNPCColonist::AdvanceTeams(UWorld* World,float Hours,float Seconds)
 	TMap<EQRNPCRole,int32> Working;
 	TMap<FGuid,AQRFramePiece*> Posts;
 	for (TActorIterator<AQRFramePiece> It(World); It; ++It)
-		if (It->IsTerminal()) Posts.Add(It->Guid(),*It);
+		{
+			if (It->IsTerminal()) Posts.Add(It->Guid(),*It);
+			else if (!GM->bCreativeMode) It->WeatherWall(Hours);
+		}
 	for (TActorIterator<AQRNPCColonist> It(World); It; ++It)
 	{
 		auto* C=*It;
 		if (!C->bRecruited || C->IsColonistDead() || !C->Brain) continue;
 		Crew.Add(C);
+		C->TeamFocus=0;
 		auto& Job=C->Career;
 		const auto Team=Department(C->ColonistRole);
 		if (Job.Bunk.IsValid())
@@ -174,7 +191,13 @@ void AQRNPCColonist::AdvanceTeams(UWorld* World,float Hours,float Seconds)
 			if (Job.Duty==EQRLeaderDuty::Escort && !C->Brain->IsFollowing() && GM->GetHostCharacter())
 				C->Brain->OrderFollow(GM->GetHostCharacter());
 		}
-		else if (C->CanWorkJob() && C->Brain->State==EQRNPCBrainState::Work) ++Working.FindOrAdd(Team);
+		else if (C->CanWorkJob() && C->Brain->State==EQRNPCBrainState::Work)
+		{
+			const auto* Route=C->FindComponentByClass<UQRHaulerComponent>();
+			const bool OnRoute=Route && Route->State!=EQRHaulerState::Idle;
+			const bool AtPost=FVector::Dist2D(C->GetActorLocation(),C->Brain->AssignedWorkPost)<C->JobReachCm;
+			if (OnRoute || (AtPost && C->WorkReport.IsEmpty())) ++Working.FindOrAdd(Team);
+		}
 	}
 
 	TMap<EQRNPCRole,QRTeam::Modifiers> Benefits;
@@ -225,6 +248,37 @@ void AQRNPCColonist::AdvanceTeams(UWorld* World,float Hours,float Seconds)
 		if (Job.Auras.Num()!=3) continue;
 		const bool bField=Job.Duty==EQRLeaderDuty::FieldWork || Job.Duty==EQRLeaderDuty::Escort;
 		const bool bOffice=C->AtDesk() && !Teaching.Contains(Job.Office);
+		if (bOffice)
+		{
+			FName Issue;
+			bool bObserved=false;
+			for (auto* Member : Crew)
+			{
+				if (Member->Leads() || Department(Member->ColonistRole)!=Pair.Key) continue;
+				if (C->FitsDepartment()) Member->TeamFocus=Job.Focus;
+				if (!Member->CanWorkJob() || Member->Brain->State!=EQRNPCBrainState::Work) continue;
+				bObserved=true;
+				if (Issue.IsNone() || Member->WorkBlocker==Job.Bottleneck) Issue=Member->WorkBlocker;
+			}
+			if (bObserved && !Job.bRecoveryGoal && Hours>0 && Seconds<=2.f)
+			{
+				// Ignore the brief planning delay when a new shift begins.
+				if (Issue.IsNone() && !Job.Bottleneck.IsNone())
+				{
+					bool bPlanning=false;
+					for (auto* Member : Crew)
+						if (!Member->Leads() && Department(Member->ColonistRole)==Pair.Key &&
+							Member->CanWorkJob() && Member->WorkReport.IsEmpty()) bPlanning=true;
+					if (bPlanning) Issue=Job.Bottleneck;
+				}
+				if (Issue!=Job.Bottleneck) { Job.Bottleneck=Issue; Job.BlockedHours=0; }
+				if (!Issue.IsNone())
+				{
+					Job.BlockedHours+=Hours;
+					Job.bRecoveryGoal=QRWork::Escalation(12.f,Job.BlockedHours,.8f+.04f*C->Aptitude())>=100.f;
+				}
+			}
+		}
 		const bool bLeading=bOffice && C->Brain->State==EQRNPCBrainState::Work &&
 			FVector::Dist2D(C->GetActorLocation(),C->Brain->AssignedWorkPost)<C->JobReachCm;
 		Job.XP=FMath::Min(100000.f,Job.XP+QRTeam::Experience(Seconds,Working.FindRef(Pair.Key),bLeading));
@@ -273,4 +327,49 @@ void AQRNPCColonist::AdvanceTeams(UWorld* World,float Hours,float Seconds)
 			It->Crafting->CrewRate=FMath::Clamp(Best,.35f,2.f);
 		}
 	}
+}
+
+int32 AQRNPCColonist::TradeXP() const
+{
+	const int32 Index=int32(ColonistRole);
+	return Career.JobXP.IsValidIndex(Index) ? Career.JobXP[Index] : 0;
+}
+
+void AQRNPCColonist::CreditTask(EQRNPCRole Job,FName Evidence)
+{
+	if (!HasAuthority() || Job<=EQRNPCRole::Unassigned || Job>=EQRNPCRole::Leader) return;
+	const int32 Index=int32(Job);
+	if (Career.JobXP.Num()<=Index) Career.JobXP.SetNumZeroed(Index+1);
+	Career.JobXP[Index]=FMath::Min(Career.JobXP[Index],99999)+1;
+	for (TActorIterator<AQRNPCColonist> It(GetWorld()); It; ++It)
+	{
+		if (!It->Leads() || It->IsColonistDead() || Department(It->ColonistRole)!=Department(Job)) continue;
+		auto& Head=It->Career;
+		if (!Head.bRecoveryGoal) continue;
+		const FName Issue=Head.Bottleneck;
+		if (Issue==TEXT("Axe") && Evidence!=TEXT("MAT_GLASSBARK_LOG")) continue;
+		if (Issue==TEXT("Pick") && Evidence!=TEXT("MAT_STONE_CHUNK")) continue;
+		if ((Issue==TEXT("Logs") || Issue==TEXT("Stone") || Issue==TEXT("Inputs")) && Evidence!=Issue) continue;
+		if (auto* State=FindColonyState())
+			for (auto& R : State->SurvivorRecords)
+				if (Department(R.CurrentRole)==Department(Job)) R.Morale=FMath::Min(100.f,R.Morale+4.f);
+		Head.bRecoveryGoal=false;
+		Head.Bottleneck=NAME_None;
+		Head.BlockedHours=0.f;
+		break;
+	}
+}
+
+FString AQRNPCColonist::Guidance(FName Issue)
+{
+	if (Issue==TEXT("Depot")) return TEXT("Build a depot near the crew");
+	if (Issue==TEXT("Space")) return TEXT("Make room in local storage");
+	if (Issue==TEXT("Pick")) return TEXT("Stock a pick for a stone delivery");
+	if (Issue==TEXT("Axe")) return TEXT("Stock an axe for a Glassbark delivery");
+	if (Issue==TEXT("Nodes")) return TEXT("Move storage closer to live resources");
+	if (Issue==TEXT("Path")) return TEXT("Open the route to the work site");
+	if (Issue==TEXT("Logs")) return TEXT("Stock a Glassbark log near the damaged wall");
+	if (Issue==TEXT("Stone")) return TEXT("Stock stone near the damaged wall");
+	if (Issue==TEXT("Inputs")) return TEXT("Supply the stalled bench from a nearby depot");
+	return TEXT("Check the crew at the office");
 }

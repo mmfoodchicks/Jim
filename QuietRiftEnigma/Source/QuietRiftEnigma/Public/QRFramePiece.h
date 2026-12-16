@@ -27,6 +27,17 @@ public:
 	bool LampOff() const { return bLampOff; }
 	void SetLampOff(bool bOff);
 	void Assemble();
+	static bool CrewBuildable(FName Id);
+	bool Unfinished() const { return WallProgress<1.f; }
+	bool NeedsRepair() const { return !Unfinished() && Condition<=.75f; }
+	float Completion() const { return WallProgress; }
+	float Integrity() const { return Condition; }
+	float WeatherHours() const { return ExposureHours; }
+	FName RepairPart() const;
+	void RestoreWall(float Progress,float Health,float Age);
+	void WeatherWall(float Hours);
+	void BuildWall(float Delta,float Speed);
+	bool RepairWall(class UQRInventoryComponent* From);
 	virtual void Tick(float DeltaSeconds) override;
 	FString RemovalBlocker() const;
 	static const TMap<FName,FQRBuildPieceRow>& Plans();
@@ -52,6 +63,9 @@ private:
 	UPROPERTY(ReplicatedUsing=Refresh) bool bLampOff=false;
 	UPROPERTY() TObjectPtr<class UPointLightComponent> Light;
 	float AssemblyAge=0.f;
+	UPROPERTY(ReplicatedUsing=Refresh) float WallProgress=1.f;
+	UPROPERTY(Replicated) float Condition=1.f;
+	float ExposureHours=0.f;
 	FVector FinishAt=FVector::ZeroVector;
 	UPROPERTY(ReplicatedUsing=Refresh) FName FrameId;
 	UPROPERTY(ReplicatedUsing=Refresh) TObjectPtr<UStaticMesh> SurfaceMesh;

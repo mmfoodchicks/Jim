@@ -26,6 +26,7 @@
 #include "QRBuildModeComponent.h"
 #include "QRInputDefaults.h"
 #include "QRGameplayTags.h"
+#include "QRWorkTools.h"
 #include "QRFPViewComponent.h"
 #include "QRHotbarHUDWidget.h"
 #include "QRCreativeBrowserWidget.h"
@@ -1506,38 +1507,6 @@ static const UQRItemDefinition* QRResolveItemDefinition(FName ItemId)
 	return UQRItemDefinition::FindById(ItemId);
 }
 
-// Tool tags the held item provides. Authored Tool.* item tags first, then
-// a name fallback (the item seeder doesn't author Tool.* tags yet): a
-// heavy axe also counts as an axe, a machete as a knife, etc.
-static void QRHeldToolTags(const UQRItemDefinition* Def, TArray<FGameplayTag>& Out)
-{
-	if (!Def) return;
-	for (const FGameplayTag& T : Def->ItemTags)
-	{
-		if (T.ToString().StartsWith(TEXT("Tool."))) Out.AddUnique(T);
-	}
-	const FString S = Def->ItemId.ToString().ToUpper();
-	if (S.Contains(TEXT("AXE")) && !S.Contains(TEXT("PICK")))
-	{
-		if (S.Contains(TEXT("HEAVY")) || S.Contains(TEXT("GREAT")) || S.Contains(TEXT("FELL")))
-		{
-			Out.AddUnique(FGameplayTag(QRGameplayTags::Tool_HeavyAxe));
-		}
-		Out.AddUnique(FGameplayTag(QRGameplayTags::Tool_Axe));
-	}
-	if (S.Contains(TEXT("HATCHET")))
-		Out.AddUnique(FGameplayTag(QRGameplayTags::Tool_Axe));
-	if (S.Contains(TEXT("KNIFE")) || S.Contains(TEXT("DAGGER")) || S.Contains(TEXT("MACHETE"))
-		|| S.Contains(TEXT("FLAKE")) || S.Contains(TEXT("BLADE")))
-		Out.AddUnique(FGameplayTag(QRGameplayTags::Tool_Knife));
-	if (S.Contains(TEXT("PICK")))
-		Out.AddUnique(FGameplayTag(QRGameplayTags::Tool_Pickaxe));
-	if (S.Contains(TEXT("SICKLE")) || S.Contains(TEXT("SCYTHE")))
-		Out.AddUnique(FGameplayTag(QRGameplayTags::Tool_Sickle));
-	if (S.Contains(TEXT("GLOVE")))
-		Out.AddUnique(FGameplayTag(QRGameplayTags::Tool_Gloves));
-}
-
 // A tree: something on it needs an axe (logs).
 static bool QRIsTreeNode(const AQRHarvestableBase* Node)
 {
@@ -1609,6 +1578,12 @@ void AQRCharacter::DoInteract(AActor* Target)
 	OnInteract.Broadcast(Target);
 	if (auto* Frame=Cast<AQRFramePiece>(Target))
 	{
+		if (GetDistanceTo(Frame)<=InteractDistance+130.f)
+		{
+			if (Frame->Unfinished()) Frame->BuildWall(.5f,6.f);
+			else if (Frame->NeedsRepair() && !Frame->RepairWall(Inventory))
+				NotifyHUD(FText::FromString(TEXT("Repair needs one ")+FQRItemCatalog::DisplayNameOf(Frame->RepairPart()).ToString()));
+		}
 		if (Frame->PlanId()==AQRFramePiece::LampId() && GetDistanceTo(Frame)<=InteractDistance+110.f)
 			Frame->SetLampOff(!Frame->LampOff());
 		if (Frame->IsDoor() && GetDistanceTo(Frame)<=InteractDistance+130.f && !Frame->ToggleDoor())
@@ -2072,7 +2047,9 @@ void AQRCharacter::UpdateInteractPrompt(AActor* Target)
 	if (PendingRest.Get()!=Target) PendingRest.Reset();
 	if (const auto* Frame=Cast<AQRFramePiece>(Target))
 	{
-		if (Frame->IsTerminal()) Verb=FText::FromString(TEXT("Manage"));
+		if (Frame->Unfinished()) Verb=FText::FromString(FString::Printf(TEXT("Help build  %d%%"),FMath::FloorToInt(Frame->Completion()*100.f)));
+		else if (Frame->NeedsRepair()) Verb=FText::FromString(FString::Printf(TEXT("Repair  %d%%"),FMath::FloorToInt(Frame->Integrity()*100.f)));
+		else if (Frame->IsTerminal()) Verb=FText::FromString(TEXT("Manage"));
 		else if (Frame->PlanId()==AQRFramePiece::LampId())
 			Verb=FText::FromString(Frame->LampOff() ? TEXT("Turn on") : TEXT("Turn off"));
 		else if (Frame->IsDoor()) Verb=FText::FromString(Frame->IsOpen() ? TEXT("Close") : TEXT("Open"));

@@ -122,6 +122,13 @@ public:
 	void UpdateRegistry();
 	static void AdvanceTeams(UWorld* World,float Hours,float Seconds);
 	float CropFraction=0.f;
+	UPROPERTY(Replicated) FString WorkReport;
+	FName WorkBlocker;
+	uint8 TeamFocus=0;
+	int32 TradeXP() const;
+	void CreditTask(EQRNPCRole Job,FName Evidence);
+	static FString Guidance(FName Issue);
+
 
 	// ── Recruitment (talk menu) ───────────────────────────────────
 	// False = a survivor who isn't part of the colony yet: no registry
@@ -189,9 +196,7 @@ private:
 	void TickGuardJob();
 	void TickMedicJob();
 
-	// Deliver a harvested yield into the nearest depot's storage. Silently
-	// no-ops when no depot is in claim range (colony eats it on the spot).
-	void DepositToNearestDepot(FName ItemId, int32 Quantity);
+
 
 	// Guard patrol waypoint cursor into the name-sorted build-piece list.
 	int32 PatrolCursor = 0;

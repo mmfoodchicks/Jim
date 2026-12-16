@@ -1,4 +1,6 @@
 #include "QRMissionHUDWidget.h"
+#include "QRNPCColonist.h"
+#include "EngineUtils.h"
 #include "QRFieldUI.h"
 #include "QRFirstSteps.h"
 #include "QRCampProgress.h"
@@ -286,7 +288,14 @@ void UQRMissionHUDWidget::Refresh()
 	auto* Player = Cast<AQRCharacter>(GetOwningPlayerPawn());
 	const bool bOpening = GM && GM->HasStarterObjectives() && Player && Player->Inventory && Player->HandCrafting;
 	const bool bSurvey = GM && !GM->bCreativeMode && !GM->IsMissionComplete(TEXT("FIELD_FIRST_SPECIES"));
-	const int32 Count = (bOpening ? 1 : (Director ? Director->ActiveMissions.Num() : 0)) + (bSurvey ? 1 : 0);
+	AQRNPCColonist* Recovery=nullptr;
+	if (GM && !bOpening)
+	{
+		for (TActorIterator<AQRNPCColonist> It(GetWorld()); It; ++It)
+			if (It->Leads() && !It->IsColonistDead() && It->Career.bRecoveryGoal &&
+				(!Recovery || It->Career.BlockedHours>Recovery->Career.BlockedHours)) Recovery=*It;
+	}
+	const int32 Count = (bOpening ? 1 : (Director ? Director->ActiveMissions.Num() : 0)) + (bSurvey ? 1 : 0) + (Recovery ? 1 : 0);
 	// A collapsed UserWidget stops ticking and cannot notice a restored mode.
 	if (MissionPanel) MissionPanel->SetVisibility(Count ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
 	SetVisibility(ESlateVisibility::HitTestInvisible);
@@ -330,7 +339,14 @@ void UQRMissionHUDWidget::Refresh()
 			if (Hint) Hint->SetText(FText::FromString(Goal.Help));
 			continue;
 		}
-		if (bSurvey && I==Count-1)
+		if (Recovery && I==Count-1)
+		{
+			Names[I]->SetText(FText::FromString(AQRNPCColonist::Guidance(Recovery->Career.Bottleneck)+
+				TEXT("\nResume work • ")+AQRNPCColonist::RoleName(AQRNPCColonist::Department(Recovery->ColonistRole))));
+			Readouts[I]->SetText(FText::FromString(TEXT("0 / 1")));
+			continue;
+		}
+		if (bSurvey && I==Count-1-(Recovery ? 1 : 0))
 		{
 			Names[I]->SetText(FText::FromString(TEXT("Study wildlife or remains")));
 			Readouts[I]->SetText(FText::FromString(TEXT("Hold V")));

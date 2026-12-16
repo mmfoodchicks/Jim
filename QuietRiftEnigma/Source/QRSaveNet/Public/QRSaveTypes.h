@@ -204,6 +204,8 @@ struct QRSAVENET_API FQRBuildableSaveData
 	UPROPERTY() bool bFramed = false;
 	UPROPERTY() bool bDoorOpen = false;
 	UPROPERTY() bool bLampOff=false;
+	UPROPERTY() float WallProgress=1.f;
+	UPROPERTY() float ExposureHours=0.f;
 	UPROPERTY() TMap<FName,int32> Salvage;
 	UPROPERTY() FName StationTag;
 	UPROPERTY() FVector Location = FVector::ZeroVector;
@@ -295,6 +297,13 @@ struct QRSAVENET_API FQRColonistCareer
 {
 	GENERATED_BODY()
 	UPROPERTY() EQRNPCRole Specialty=EQRNPCRole::Unassigned;
+	UPROPERTY() TArray<int32> JobXP;
+	UPROPERTY() EQRNPCRole DeliveryCredit=EQRNPCRole::Unassigned;
+	UPROPERTY() FName DeliveryProduct;
+	UPROPERTY() uint8 Focus=0;
+	UPROPERTY() FName Bottleneck;
+	UPROPERTY() float BlockedHours=0.f;
+	UPROPERTY() bool bRecoveryGoal=false;
 	UPROPERTY() bool bVeteran=false;
 	UPROPERTY() float XP=0.f;
 	UPROPERTY() float Skill=0.f;
@@ -339,6 +348,7 @@ struct QRSAVENET_API FQRNPCSaveData
 	// role that reset to Unassigned.
 	UPROPERTY() uint8   ColonistRole       = 0;
 	UPROPERTY() FQRColonistCareer Career;
+	UPROPERTY() FQRInventorySaveData WorkPack;
 
 	// SaveVersion 10: villager recruitment. A survivor met but not yet
 	// recruited keeps their trust, need and whether it was met. Older
