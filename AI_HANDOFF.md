@@ -6,6 +6,10 @@ Use only `claude/unreal-cpp-blueprint-catchup-nGaRb`. Check the remote tip and l
 
 Brodey confirmed on 2026-12-14 that the final animals should look photorealistic and move like living creatures. Keep the alien anatomy and species cues in the Visual World Bible and PLANET_MATERIALS_SCIENCE.md. The simplified December rig reel demonstrates motion only. For final art, judge close-up surface detail, weight transfer, breathing, ground contact and reactions to the environment in Unreal under actual gameplay lighting. Check performance at herd scale too.
 
+## 2026-12-16 | Bore Eight engineering source art
+
+[Bore Eight](Art/Crash/Bore03/Bore03.md) gives the Razorstone Ridge workshop an overhead crane, twin machine beds and a 4.2 m maintenance crossing. Keep Nadir separate at Thermal Cracks per master GDD v1.5. Use all eight meshes at one shared transform, full scale. FBX readback and sampled UCX checks passed in Blender. Claude owns UE import, access gates, salvage, placement, traversal and performance review. No changes to runtime code or game content.
+
 ## 2026-12-16 | Ring B multi-deck source art
 
 [Galley Three to Whitebox](Art/Crash/Rib02/Rib02.md) spans two full ribs to give the wreck a recognizable civilian interior and a 56 m curved silhouette. All 15 FBXs share a pivot. Preserve their common transform and bypass the 18 m fitter. Seven empty pod stations include 614. The 3.4 m crew and service levels are proposed art. Blender reimport and UCX corridor and ramp sampling passed. Claude still needs to check import, player and NPC traversal, collision, materials, placement and performance in Unreal. No maps, code or existing game assets changed.
