@@ -6,6 +6,7 @@
 #include "QRBootLog.h"
 #include "QRGameMode.h"
 #include "QRHarvestableBase.h"
+#include "QRCodexArt.h"
 #include "Components/BoxComponent.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -247,6 +248,13 @@ bool AQRProceduralScatterActor::TryPlaceOne(
 	const int32 EntryIdx = PickPaletteIndex(*ActivePalette, Rng);
 	if (EntryIdx == INDEX_NONE) return false;
 	const FQRScatterEntry& Entry = (*ActivePalette)[EntryIdx];
+
+	// qr.CodexArt 0 leaves Codex's SM_QR_* alternates out (comparison);
+	// the attempt loop refills the count from the rest of the palette.
+	if (!QRCodexArt::Enabled() && QRCodexArt::IsCodexAsset(Entry.Mesh.ToSoftObjectPath()))
+	{
+		return false;
+	}
 
 	if (bSkipHarvestableSpecies)
 	{

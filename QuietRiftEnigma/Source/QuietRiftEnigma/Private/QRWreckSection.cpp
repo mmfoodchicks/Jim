@@ -1,5 +1,7 @@
 #include "QRCrashSiteActor.h"
 #include "QRSalvageLayout.h"
+#include "QRCodexArt.h"
+#include "QRWreckAssembly.h"
 #include "Misc/Paths.h"
 #include "CollisionQueryParams.h"
 #include "Components/BoxComponent.h"
@@ -43,6 +45,36 @@ namespace QRSalvage
 void AQRCrashSiteActor::TryAddMajorSection()
 {
 	if (!HasAuthority() || SectionKind || !WreckMesh || !WreckMesh->GetStaticMesh()) return;
+	if (ArchetypeId == TEXT("MinorCrash_Galley"))
+	{
+		// Galley Rib Three: the whole Ring B set on the site's flat pad.
+		using namespace QRWreckAssembly;
+		const FBox Box = IsAvailable(ESet::RingB) ? LocalBounds(ESet::RingB) : FBox(ForceInit);
+		if (!Box.IsValid)
+		{
+			UE_LOG(LogTemp, Log, TEXT("[QRWreck] Ring B not imported (qr_import_art_packs.run()) or qr.CodexArt is 0; Galley keeps its fragment"));
+			return;
+		}
+		const FCollisionQueryParams Query(SCENE_QUERY_STAT(QRRingBPad), false, this);
+		const FCollisionObjectQueryParams Ground(ECC_WorldStatic);
+		const FVector E = Box.GetExtent();
+		for (double FX : {-1., -.5, 0., .5, 1.})
+		for (double FY : {-1., 0., 1.})
+		{
+			const FVector At = GetActorTransform().TransformPosition(FVector(FX * E.X, FY * E.Y, 0));
+			FHitResult Hit;
+			if (!GetWorld()->LineTraceSingleByObjectType(Hit, At + FVector(0, 0, 600), At - FVector(0, 0, 600), Ground, Query) ||
+				FMath::Abs(At.Z - Hit.ImpactPoint.Z) > 40 || Hit.ImpactNormal.Z < .97)
+			{
+				UE_LOG(LogTemp, Warning, TEXT("[QRWreck] Ring B skipped on uneven ground at %s; Galley keeps its fragment"),
+					*GetActorLocation().ToString());
+				return;
+			}
+		}
+		SectionKind = 3;
+		OnRep_SectionKind();
+		return;
+	}
 	const bool bBridge = ArchetypeId == TEXT("MajorCrash_CommandBridge");
 	if (!bBridge && ArchetypeId != TEXT("MajorCrash_EngineeringCore")) return;
 	// The fitted terrain leaves a flat pad. An authored hill or missing
@@ -69,6 +101,11 @@ void AQRCrashSiteActor::OnRep_SectionKind()
 {
 	using namespace QRSalvage;
 	if (!SectionKind || bSectionBuilt || !WreckMesh) return;
+	if (SectionKind == 3)
+	{
+		BuildRingB();
+		return;
+	}
 	const bool bBridge = SectionKind == 1;
 	if (!HasAuthority()) ApplyArchetypeVisual();
 	UStaticMesh* Hull = WreckMesh->GetStaticMesh();
@@ -153,4 +190,46 @@ void AQRCrashSiteActor::OnRep_SectionKind()
 		}
 	}
 	UE_LOG(LogTemp,Log,TEXT("[QRWreck] %s section built at %s"),*DisplayName.ToString(),*GetActorLocation().ToString());
+}
+
+void AQRCrashSiteActor::BuildRingB()
+{
+	using namespace QRWreckAssembly;
+	const FBox Box = LocalBounds(ESet::RingB);
+	if (!Box.IsValid) return;
+	// One transform for all 15 pieces: footprint centred on the site, the
+	// hull's lowest point (under the centre joint) 20 cm into the pad.
+	const FVector Root(-Box.GetCenter().X, -Box.GetCenter().Y, -Box.Min.Z - 20.0);
+	if (Build(this, GetRootComponent(), ESet::RingB, FTransform(Root)).IsEmpty()) return;
+	bSectionBuilt = true;
+	AssemblyRadiusCm = static_cast<float>(FVector2D(Box.GetExtent().X, Box.GetExtent().Y).Size());
+	DisplayName = NSLOCTEXT("QR", "RingBWreck", "Galley Rib Three");
+	WreckMesh->SetVisibility(false);
+	WreckMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+
+	// The ring's ends ride up off flat ground. Rest them on two Shelf04
+	// flow beds sized to the rise at that arc station.
+	int32 Beds = 0;
+	if (UStaticMesh* Bed = QRCodexArt::Mesh(TEXT("Rocks"), TEXT("FlowBeds"), true))
+	{
+		const double Top = FMath::Max(50.0, static_cast<double>(Bed->GetBoundingBox().Max.Z));
+		for (double Side : {-1.0, 1.0})
+		{
+			const double X = Box.GetCenter().X + Side * Box.GetExtent().X * 0.82;
+			const double Rise = RingRise(X) - 20.0;
+			if (Rise < 60.0) continue;
+			const double Scale = FMath::Clamp((Rise + 15.0) / Top, 0.5, 1.4);
+			UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(this);
+			C->SetupAttachment(GetRootComponent());
+			C->SetStaticMesh(Bed);
+			C->SetRelativeTransform(FTransform(FRotator(0, Side > 0 ? 90 : -90, 0),
+				FVector(X + Root.X, 0, 0), FVector(Scale)));
+			C->SetCollisionProfileName(TEXT("BlockAllDynamic"));
+			C->SetGenerateOverlapEvents(false);
+			C->RegisterComponent();
+			++Beds;
+		}
+	}
+	UE_LOG(LogTemp, Log, TEXT("[QRWreck] Galley Rib Three: Ring B set (%.0f x %.0f m) at %s, %d support beds"),
+		Box.GetSize().X * .01, Box.GetSize().Y * .01, *GetActorLocation().ToString(), Beds);
 }

@@ -559,10 +559,8 @@ void AQRWorldGenSpawner::SpawnOnePOI(const FQRPOIPlacement& P, const UQRWorldGen
 		UE_LOG(LogTemp, Warning, TEXT("[QRWreck] %s has no static ground at %s (seed %d). Check map coverage."),
 			*P.ArchetypeId.ToString(), *P.WorldLocation.ToString(), Sub->WorldSeed);
 	}
-	// Seed-derived yaw — FMath::FRandRange broke the deterministic-
-	// world contract (every run/resume re-rotated each POI).
-	FRandomStream YawRng(Sub->WorldSeed ^ static_cast<int32>(GetTypeHash(P.WorldLocation.ToString())));
-	const FRotator Rot(0.0f, YawRng.FRandRange(0.0f, 360.0f), 0.0f);
+	// Seed-derived yaw (shared with the resource streamer's POI clusters).
+	const FRotator Rot(0.0f, AQRMinorPOIActor::PlacementYaw(Sub->WorldSeed, P.WorldLocation), 0.0f);
 
 	// 1. POIArchetypeTable override path — if set and a row matches
 	//    the archetype id, use the table's actor class + loot.
@@ -710,11 +708,16 @@ void AQRWorldGenSpawner::SpawnOnePOI(const FQRPOIPlacement& P, const UQRWorldGen
 	{
 		// Landmark only; deferred so BeginPlay picks the right mesh.
 		// Minor POIs had no spawn path: all 20 placements were dropped.
+		// Bore Eight (Codex Art/Crash/Bore03, GDD POI_ENGINEERING_BORE)
+		// stands at ONE Razorstone Ridge: the first in placement order,
+		// which is fixed per seed, so it is the same ridge every load.
+		const bool bBoreHost = AQRMinorPOIActor::IsBoreEightHost(Sub->POIPlacements, P);
 		SpawnAtDeferred(MinorPOIClass, SpawnLoc, Rot, [&](AActor* Pre)
 		{
 			if (AQRMinorPOIActor* M = Cast<AQRMinorPOIActor>(Pre))
 			{
 				M->ArchetypeId = P.ArchetypeId;
+				M->bBoreEightHost = bBoreHost;
 			}
 		});
 	}

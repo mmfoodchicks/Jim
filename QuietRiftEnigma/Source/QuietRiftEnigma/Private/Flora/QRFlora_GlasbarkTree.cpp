@@ -15,6 +15,13 @@ AQRFlora_GlasbarkTree::AQRFlora_GlasbarkTree()
 	FallbackMesh   = TSoftObjectPtr<UStaticMesh>(FSoftObjectPath(TEXT("/Game/Meshes/Flora/Trees/SM_TRE_GLASSBARK.SM_TRE_GLASSBARK")));
 	TargetHeightCm = 800.0f;
 	bBlocksPawns   = true;
+	// Codex Shelf02 Glassbark ages (Art/Forest/Shelf02) at their real
+	// heights, mature twice as often. No UCX: the base adds a trunk
+	// capsule. The 240 cm Whip stays dressing -- never a harvest tree.
+	BodyVariants.Add({ TSoftObjectPtr<UStaticMesh>(FSoftObjectPath(TEXT("/Game/Meshes/Flora/SM_QR_GlassbarkMature.SM_QR_GlassbarkMature"))), 800.0f, 2.0f });
+	BodyVariants.Add({ TSoftObjectPtr<UStaticMesh>(FSoftObjectPath(TEXT("/Game/Meshes/Flora/SM_QR_GlassbarkYoung.SM_QR_GlassbarkYoung"))),   600.0f, 1.0f });
+	// Shelf01's 12 m forked canopy tree: an occasional old giant.
+	BodyVariants.Add({ TSoftObjectPtr<UStaticMesh>(FSoftObjectPath(TEXT("/Game/Meshes/Flora/SM_QR_GlassbarkFork.SM_QR_GlassbarkFork"))),  1200.0f, 0.5f });
 
 	HarvestYields.Add({ FName("MAT_GLASSBARK_LOG"),   2, 4, 1.0f,  FGameplayTag::RequestGameplayTag("Tool.Axe") });
 	HarvestYields.Add({ FName("MAT_GLASSBARK_FLAKE"), 2, 5, 0.8f,  FGameplayTag() });

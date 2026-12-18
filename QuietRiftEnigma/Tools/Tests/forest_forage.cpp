@@ -19,6 +19,27 @@ int main()
     assert(Classify("SM_Jungle_Waterlily1",43)==Kind::Ignore);
     assert(Classify("SM_MWAM_GrassA",33)==Kind::Ignore);
     assert(Classify("SM_Jungle_Pine1",1535)==Kind::Ignore);
+    // Codex clearing swaps keep the gather role of the mesh they replace.
+    assert(Classify("SM_QR_OpalFern",95)==Kind::Fiber);
+    assert(Classify("SM_QR_TideFern",80)==Kind::Fiber);
+    assert(Classify("SM_QR_CanalRosette",60)==Kind::Fiber);
+    assert(Classify("SM_QR_GlassbarkWhip",240)==Kind::Fiber);
+    assert(Classify("SM_QR_AmberShelf",30)==Kind::Fungi);
+    assert(Classify("SM_QR_NurseLog",60)==Kind::Branch);
+    assert(Classify("SM_QR_Deadfall",40)==Kind::Branch);
+    assert(Classify("SM_QR_ShoreGravel",15)==Kind::Gravel);
+    assert(Classify("SM_QR_ShelfBoulder",100)==Kind::Boulder);
+    assert(Classify("SM_QR_PebblePair",23)==Kind::Gravel);
+    // Decor only: trees, snags, deadwood, moss, grass, litter.
+    assert(Classify("SM_QR_GlassbarkMature",800)==Kind::Ignore);
+    assert(Classify("SM_QR_GlassbarkYoung",600)==Kind::Ignore);
+    assert(Classify("SM_QR_GlassbarkSnag",200)==Kind::Ignore);
+    assert(Classify("SM_QR_GlassbarkFall",60)==Kind::Ignore);
+    assert(Classify("SM_NAT_DEADFALL_GLASSBARK",60)==Kind::Ignore);
+    assert(Classify("SM_QR_MossCushionDark",14)==Kind::Ignore);
+    assert(Classify("SM_QR_WindTuft",40)==Kind::Ignore);
+    assert(Classify("SM_QR_LeafDrift",8)==Kind::Ignore);
+    assert(Classify("SM_QR_AmberCups",15)==Kind::Ignore);
     assert(Slot(2,-5,Kind::Fiber)!=Slot(2,-5,Kind::Gravel));
     assert(Slot(2,-5,Kind::Fiber)!=Slot(-2,5,Kind::Fiber));
 

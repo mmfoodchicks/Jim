@@ -6,6 +6,10 @@
 #include "Flora/QRFlora_MawcapBloom.h"
 #include "Flora/QRFlora_BlackstemReed.h"
 #include "QRWaterSource.h"
+#include "QRWreckAssembly.h"
+#include "QRWorldGenTypes.h"
+#include "CollisionQueryParams.h"
+#include "Engine/World.h"
 
 AQRMinorPOIActor::AQRMinorPOIActor()
 {
@@ -22,6 +26,30 @@ void AQRMinorPOIActor::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 	DOREPLIFETIME(AQRMinorPOIActor, ArchetypeId);
+	DOREPLIFETIME(AQRMinorPOIActor, AssemblySet);
+}
+
+bool AQRMinorPOIActor::IsBoreEightHost(const TArray<FQRPOIPlacement>& Plan, const FQRPOIPlacement& P)
+{
+	if (P.ArchetypeId != TEXT("RazorstoneRidge")) return false;
+	const FQRPOIPlacement* First = Plan.FindByPredicate(
+		[](const FQRPOIPlacement& Q) { return Q.ArchetypeId == TEXT("RazorstoneRidge"); });
+	return First && First->WorldLocation.Equals(P.WorldLocation, 1.0);
+}
+
+float AQRMinorPOIActor::PlacementYaw(int32 WorldSeed, const FVector& WorldLocation)
+{
+	// FMath::FRandRange broke the deterministic-world contract (every
+	// run/resume re-rotated each POI), so the yaw comes from the seed.
+	FRandomStream YawRng(WorldSeed ^ static_cast<int32>(GetTypeHash(WorldLocation.ToString())));
+	return YawRng.FRandRange(0.0f, 360.0f);
+}
+
+float AQRMinorPOIActor::AngleClearOfBoreEight(float Angle, float HostYawDeg)
+{
+	// Ridge-frame angle in (-PI, PI]; negative = the bay's -Y side.
+	const float Local = FMath::UnwindRadians(Angle - FMath::DegreesToRadians(HostYawDeg));
+	return Local < 0.0f ? Angle - 2.0f * Local : Angle;
 }
 
 bool AQRMinorPOIActor::IsMinorArchetype(FName Archetype)
@@ -120,4 +148,74 @@ void AQRMinorPOIActor::BeginPlay()
 {
 	Super::BeginPlay();
 	ApplyArchetypeVisual();
+	if (HasAuthority() && bBoreEightHost) TryPlaceBoreEight();
+	// Clients: a set that replicated before BeginPlay waited for the
+	// landmark's scale (OnRep_AssemblySet undoes it).
+	else if (AssemblySet) OnRep_AssemblySet();
+}
+
+namespace
+{
+	// Bore Eight sits beside the ridge, its +Y wall 2 m past the 7 m
+	// landmark and the torn -Y wall facing out; the whole bay stays on
+	// the 48 m pad. Origin = floor height under the centre crossing.
+	FVector BoreEightRoot(const FBox& Box, float LandmarkHalfCm)
+	{
+		const double CentreY = -(LandmarkHalfCm + 200.0 + Box.GetExtent().Y);
+		return FVector(-Box.GetCenter().X, CentreY - Box.GetCenter().Y, 2.0);
+	}
+}
+
+void AQRMinorPOIActor::TryPlaceBoreEight()
+{
+	using namespace QRWreckAssembly;
+	const FBox Box = IsAvailable(ESet::BoreEight) ? LocalBounds(ESet::BoreEight) : FBox(ForceInit);
+	if (!Box.IsValid)
+	{
+		UE_LOG(LogTemp, Log, TEXT("[QRWreck] Bore Eight not imported (qr_import_art_packs.run()) or qr.CodexArt is 0"));
+		return;
+	}
+	const FVector Root = BoreEightRoot(Box, TargetHalfExtentCm);
+	// Unscaled: the landmark root carries its fit scale.
+	const FTransform Site(GetActorRotation(), GetActorLocation());
+	const FCollisionQueryParams Query(SCENE_QUERY_STAT(QRBorePad), false, this);
+	const FCollisionObjectQueryParams Ground(ECC_WorldStatic);
+	for (double FX : {0., 1.})
+	for (double FY : {0., 1.})
+	{
+		const FVector Corner(FMath::Lerp(Box.Min.X, Box.Max.X, FX), FMath::Lerp(Box.Min.Y, Box.Max.Y, FY), 0.0);
+		const FVector At = Site.TransformPosition(Corner + FVector(Root.X, Root.Y, 0.0));
+		FHitResult Hit;
+		if (!GetWorld()->LineTraceSingleByObjectType(Hit, At + FVector(0, 0, 600), At - FVector(0, 0, 600), Ground, Query) ||
+			FMath::Abs(At.Z - Hit.ImpactPoint.Z) > 40 || Hit.ImpactNormal.Z < .97)
+		{
+			UE_LOG(LogTemp, Warning, TEXT("[QRWreck] Bore Eight skipped on uneven ground beside %s at %s"),
+				*GetName(), *GetActorLocation().ToString());
+			return;
+		}
+	}
+	AssemblySet = static_cast<uint8>(ESet::BoreEight);
+	OnRep_AssemblySet();
+}
+
+void AQRMinorPOIActor::OnRep_AssemblySet()
+{
+	using namespace QRWreckAssembly;
+	if (bAssemblyBuilt || AssemblySet != static_cast<uint8>(ESet::BoreEight) ||
+		!(HasActorBegunPlay() || IsActorBeginningPlay())) return;
+	const FBox Box = LocalBounds(ESet::BoreEight);
+	if (!Box.IsValid) return;
+	// The landmark is the root and is scaled to TargetHalfExtentCm; undo
+	// that so the bay goes in at scale 1, as authored.
+	const FVector RootScale = GetRootComponent()->GetRelativeScale3D();
+	const FVector Inv(1.0 / FMath::Max(0.001, RootScale.X), 1.0 / FMath::Max(0.001, RootScale.Y),
+		1.0 / FMath::Max(0.001, RootScale.Z));
+	const FVector Root = BoreEightRoot(Box, TargetHalfExtentCm) * Inv;
+	TArray<UStaticMeshComponent*> Parts = Build(this, GetRootComponent(), ESet::BoreEight, FTransform(Root));
+	for (UStaticMeshComponent* C : Parts) C->SetRelativeScale3D(Inv);
+	if (Parts.IsEmpty()) return;
+	bAssemblyBuilt = true;
+	DisplayName = NSLOCTEXT("QR", "POIBoreEight", "Bore Eight Engineering Bay");
+	UE_LOG(LogTemp, Log, TEXT("[QRWreck] Bore Eight: %d pieces (%.0f x %.0f m) beside %s at %s"),
+		Parts.Num(), Box.GetSize().X * .01, Box.GetSize().Y * .01, *GetName(), *GetActorLocation().ToString());
 }

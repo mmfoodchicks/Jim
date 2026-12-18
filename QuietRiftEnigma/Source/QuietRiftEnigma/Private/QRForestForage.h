@@ -11,11 +11,18 @@ namespace QRForestForage
 		auto has=[mesh](std::string_view part){ return mesh.find(part)!=std::string_view::npos; };
 		if (has("Waterlily") || has("Pine")) return Kind::Ignore;
 		if (has("FERRIC_BLOOM")) return Kind::Bloom;
-		if (has("Shroom") || has("Mushroom")) return Kind::Fungi;
+		// Codex art (SM_QR_*) keeps the role of the mesh it replaced in the
+		// clearing: AmberShelf = plate fungi, CanalRosette = broadleaf,
+		// GlassbarkWhip = sapling, NurseLog = log, Deadfall = branches,
+		// ShoreGravel = gravel. Case matters: SM_NAT_DEADFALL_* stays decor.
+		if (has("Shroom") || has("Mushroom") || has("AmberShelf")) return Kind::Fungi;
 		if (has("Fern") || has("BroadLeaf") || has("PolypeGrass") || has("BushGrass") ||
-			has("PLT_") || has("Bush") || has("SAPLING")) return Kind::Fiber;
-		if (has("Branches") || has("Jungle_Trunk") || has("SingleLog")) return Kind::Branch;
-		if (has("Pebble") || has("Debris_Dry_Rocks") || has("Debris_Shore_Rocks")) return Kind::Gravel;
+			has("PLT_") || has("Bush") || has("SAPLING") || has("CanalRosette") ||
+			has("GlassbarkWhip")) return Kind::Fiber;
+		if (has("Branches") || has("Jungle_Trunk") || has("SingleLog") || has("NurseLog") ||
+			has("Deadfall")) return Kind::Branch;
+		if (has("Pebble") || has("Debris_Dry_Rocks") || has("Debris_Shore_Rocks") ||
+			has("ShoreGravel")) return Kind::Gravel;
 		if (has("BOULDER") || has("Boulder") || has("Medium_Rock") || has("Small_Rock") ||
 			has("Rock_0")) return height<=52. ? Kind::Gravel : Kind::Boulder;
 		return Kind::Ignore;

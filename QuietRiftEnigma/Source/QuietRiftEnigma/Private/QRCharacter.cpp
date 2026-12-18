@@ -1825,7 +1825,7 @@ void AQRCharacter::DoInteract(AActor* Target)
 		{
 			if (bWasUnlocked || Crash->RequiredToolItemId.IsNone())
 			{
-				NotifyHUD(Crash->HasMajorSection()
+				NotifyHUD(Crash->HasMajorSection() && !Crash->HasRingB()
 					? NSLOCTEXT("QR","CrashDeck","Search the lit bays inside and the debris around the hull.")
 					: NSLOCTEXT("QR", "CrashPerimeter", "Look for salvage on the ground around the wreck."));
 			}

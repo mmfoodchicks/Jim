@@ -102,6 +102,45 @@ namespace QRDressing
 		});
 	}
 
+	// Codex's Shelf04 creek margins: a sparse run of 4.2 m bank pieces
+	// along both sides of the creek, 15 m apart, about a third skipped.
+	// Every third survivor is the drier cutbank, set farther up the slope.
+	// (X, Y) is the piece centre; Yaw turns local +Y (the wet edge after
+	// FBX import) toward the water and local X along the bank. The ford
+	// and its approaches stay open for crossing.
+	inline bool NearFord(double X, double Y)
+	{
+		return X >= 52 && X <= 151 && std::abs(Y - 4*std::sin(X/16)) < 9.5;
+	}
+
+	template<class Emit>
+	void CreekBanks(std::uint32_t Seed, Emit Add)
+	{
+		int Kept=0;
+		for (int Side=-1; Side<=1; Side+=2)
+		for (int Step=-8; Step<=8; ++Step)
+		{
+			const int Row=Step+9*(Side+1);
+			if (Random(Seed^0x2c71u,Row,7)<.3) continue;
+			const bool Dry=++Kept%3==0;
+			const double Target=Dry ? 4.4 : 1.25;
+			const double Y=Step*15.+(Random(Seed^0x6b3du,Row,7)-.5)*6.;
+			double X=QRWildlands::ChannelX(Seed,std::clamp(Y,-126.,126.));
+			int K=0;
+			while (K<160 && QRWildlands::Bank(Seed,X,Y)<Target) { X+=Side*.25; ++K; }
+			if (K==160) continue;
+			const double GX=QRWildlands::Bank(Seed,X+.5,Y)-QRWildlands::Bank(Seed,X-.5,Y);
+			const double GY=QRWildlands::Bank(Seed,X,Y+.5)-QRWildlands::Bank(Seed,X,Y-.5);
+			if (std::hypot(GX,GY)<1e-6) continue;
+			// Ends of the 4.2 m piece along the bank, for the ford check.
+			const double L=std::hypot(GX,GY), TX=-GY/L*2.3, TY=GX/L*2.3;
+			if (NearFord(X,Y) || NearFord(X+TX,Y+TY) || NearFord(X-TX,Y-TY)) continue;
+			double Yaw=std::atan2(GX,-GY)*57.29577951308232;
+			if (Yaw<0) Yaw+=360.;
+			Add(Dry,X,Y,Yaw,.92+.16*Random(Seed^0x51e9u,Row,7));
+		}
+	}
+
 	// Paired shear lines taper away from the buried cradle. Raise only a
 	// shallow lip above the walkable plane, keeping collision and saves intact.
 	constexpr int Steps = 72, Ribs = 11;

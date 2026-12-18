@@ -118,18 +118,27 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "QR|CrashSite")
 	void ApplyArchetypeVisual();
 	void SetWreckVisual(UStaticMesh* Mesh);
+	// Hero wrecks: the explorable salvage section. MinorCrash_Galley:
+	// Codex's Ring B set (Galley Three to Whitebox) replaces the fragment
+	// when imported and the terrain pad is flat.
 	void TryAddMajorSection();
 	bool HasMajorSection() const { return bSectionBuilt; }
+	bool HasRingB() const { return bSectionBuilt && SectionKind == 3; }
 
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
 private:
-	// 0 = original hull, 1 = command deck, 2 = machine hall.
+	// 0 = original hull, 1 = command deck, 2 = machine hall, 3 = Ring B.
 	UPROPERTY(ReplicatedUsing=OnRep_SectionKind)
 	uint8 SectionKind = 0;
 
 	UFUNCTION()
 	void OnRep_SectionKind();
+
+	void BuildRingB();
+
+	// Ring B footprint radius (cm, from the site centre); loot rings outside it.
+	float AssemblyRadiusCm = 0.0f;
 
 	bool bSectionBuilt = false;
 

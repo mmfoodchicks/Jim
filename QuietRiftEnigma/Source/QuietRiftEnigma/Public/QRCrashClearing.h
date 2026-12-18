@@ -82,6 +82,10 @@ private:
 	void DressCamp();
 	void DressShore();
 	void DressImpact(UMaterialInterface* Fallback);
+	void DressCradle();
+	// Codex Shelf04 CreekBar / DryCutbank along the creek. Server and clients
+	// build the same set: their hulls block pawns.
+	void DressCreekBanks();
 	TWeakObjectPtr<UPointLightComponent> PodBeacon;
 	void UpdateAmbience(const APawn* Viewer, float Seconds);
 	TArray<TWeakObjectPtr<UStaticMeshComponent>> Reeds;

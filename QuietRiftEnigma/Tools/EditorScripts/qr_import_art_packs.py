@@ -35,6 +35,14 @@ assets and may refresh the shared PBR masters):
   run()                        # every pack
   run(packs=["Shelf01"])       # one pack (names as list_packs() prints them)
   run(extract_only=True)       # unzip only, no import
+  run(biomes=False)            # skip re-seeding the biome palettes
+
+After a Forest pack imports, run() re-seeds the biome profiles
+(qr_seed_biome_profiles.run) so streamed dressing mixes Codex's moss,
+fungi, grass, deadwood and basalt in with the catalog meshes. The
+Glassbark trees, Lattice Bulb patches and Rustcap habitats are not
+palette dressing: they become the bodies of the harvestable actors in
+C++ (BodyVariants), so everything that looks gatherable is.
 """
 
 import json
@@ -159,8 +167,22 @@ def _missing_sources(records):
     return missing
 
 
-def run(packs=None, extract_only=False):
-    """Extract and import Codex art packs. Returns {pack: imported count}."""
+def _reseed_biomes():
+    """Re-stamp the 14 biome profiles so their palettes pick up the
+    imported Forest pack meshes (qr_seed_biome_profiles.CODEX_ALTERNATES)."""
+    path = os.path.join(_project_dir(), "Tools", "EditorScripts", "qr_seed_biome_profiles.py")
+    try:
+        g = runpy.run_path(path, run_name="qr_seed_biome_profiles")
+        g["run"]()
+    except Exception as e:
+        _warn("biome palettes not refreshed ({}); run qr_seed_biome_profiles.run() by hand".format(e))
+
+
+def run(packs=None, extract_only=False, biomes=True):
+    """Extract and import Codex art packs. Returns {pack: imported count}.
+
+    biomes=True re-seeds the biome profiles afterwards when a Forest pack
+    was imported, so streamed world dressing uses the new meshes."""
     found = _find_packs()
     if isinstance(packs, str):
         packs = [packs]
@@ -221,4 +243,6 @@ def run(packs=None, extract_only=False):
                 records[m].get("bucket", pbr["FOLDER_TO_BUCKET"].get(records[m]["folder"], records[m]["folder"])), m)))
         result[name] = ok
         _log("{}: {} of {} meshes in /Game/Meshes".format(name, ok, len(mine)))
+    if biomes and any(n.startswith("Shelf") and result.get(n) for n in wanted):
+        _reseed_biomes()
     return result

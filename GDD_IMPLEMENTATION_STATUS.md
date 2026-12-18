@@ -305,6 +305,7 @@ Galepack, Trench Diggers Sapper): ❌ no system.
 | `qr_generate_heightmap.py` | Bakes heightmap + per-biome ground weightmaps from the cell grid | ✅ Post |
 | `qr_create_proc_world_map.py` | Builds L_ProcTest with one scatter + ScifiJungle PCG manager | ✅ Post |
 | ScifiJungle PCG integration | Coexists with scatter; works alongside | ✅ |
+| Codex art packs (Art/Forest Shelf01–04, Art/Crash Impact01 / Rib02 / Bore03) | `qr_import_art_packs.run()` imports + re-seeds palettes; `QRCodexArt` (`qr.CodexArt`); harvestable `BodyVariants`; Ring B on MinorCrash_Galley (POI_GALLEY_RIB_03), Bore Eight by the first RazorstoneRidge (POI_ENGINEERING_BORE); First Impact props + creek banks in the clearing | 🟡 2026-12-18, uncompiled |
 
 **Open worldgen gaps:**
 - Weather has no gameplay effect: `UQRWeatherComponent`'s acid-rain damage,
@@ -326,6 +327,9 @@ Galepack, Trench Diggers Sapper): ❌ no system.
   test accepts any `AStaticMeshActor` (nodes can sit on props); the
   dressing filter skips `SM_TRE_`, `SM_PLT_` and mature `SM_FLR_` meshes.
   Check `SM_Jungle_*` and rock look-alikes for gatherable duplicates.
+- Codex art (2026-12-18): PIE-check creek-bank wading and wildlife access,
+  Ring B nav and frame cost, Bore Eight stairs and nav, and the torpor
+  kit's facing.
 - Validate the optional QRTerrainEditor importer and automate paint layers
 - Landscape layer-blend material consuming the biome weightmaps
 - Traversal validation PlayerStart → each depth band

@@ -7,6 +7,7 @@
 
 class UStaticMeshComponent;
 class AQRHarvestableBase;
+struct FQRPOIPlacement;
 
 // One themed node / plant a minor POI gathers around it.
 struct FQRMinorPOIClusterEntry
@@ -47,12 +48,41 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "POI")
 	void ApplyArchetypeVisual();
 
+	// Set by the worldgen spawner (server, before BeginPlay) on the first
+	// Razorstone Ridge: it hosts Codex's Bore Eight engineering bay
+	// (GDD POI_ENGINEERING_BORE) on its flat pad when imported.
+	bool bBoreEightHost = false;
+
 	static bool IsMinorArchetype(FName Archetype);
 	static FText ArchetypeDisplayName(FName Archetype);
 	static void GetClusterSpec(FName Archetype, TArray<FQRMinorPOIClusterEntry>& Out);
+
+	// Bore Eight's host: the first RazorstoneRidge in the POI plan (fixed
+	// per seed). The spawner and the resource streamer share this test.
+	static bool IsBoreEightHost(const TArray<FQRPOIPlacement>& Plan, const FQRPOIPlacement& P);
+
+	// The seed-derived yaw (degrees) the spawner gives a POI placed at
+	// WorldLocation -- the same on every load.
+	static float PlacementYaw(int32 WorldSeed, const FVector& WorldLocation);
+
+	// A cluster node's world angle (radians) around the Bore Eight host:
+	// angles on the bay's side (-Y in the ridge's frame) are mirrored to
+	// +Y, so cluster nodes never stand under the bay floor.
+	static float AngleClearOfBoreEight(float Angle, float HostYawDeg);
 
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
 protected:
 	virtual void BeginPlay() override;
+
+private:
+	// QRWreckAssembly::ESet built beside the landmark (0 = none).
+	UPROPERTY(ReplicatedUsing = OnRep_AssemblySet)
+	uint8 AssemblySet = 0;
+
+	UFUNCTION()
+	void OnRep_AssemblySet();
+
+	void TryPlaceBoreEight();
+	bool bAssemblyBuilt = false;
 };

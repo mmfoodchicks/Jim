@@ -197,9 +197,20 @@ exec(open(r'D:\QuietRiftEnigma\Jim\QuietRiftEnigma\Tools\EditorScripts\qr_import
 run()                      # or run(packs=["Shelf01"]) for one pack
 ```
 
-The crash clearing's wreck and forest, and the two hero wrecks, use them
-from the next game. `qr.CodexArt 0` in the console (before starting a
-game) switches back to the older meshes for comparison.
+After a Shelf pack imports, `run()` also re-runs
+`qr_seed_biome_profiles.run()`, so the biome palettes pick up Codex's
+moss, tufts, snags, boulders and landforms (`run(biomes=False)` skips it).
+
+From the next game they appear in: the crash clearing (wreck, forest,
+First Impact cradle and cases, creek banks), the two hero wrecks, Ring B
+on Galley crash sites, Bore Eight beside the first Razorstone Ridge,
+Glassbark / Lattice Bulb / Rustcap bodies, stick and pebble pickups, and
+biome scatter. `qr.CodexArt 0` in the console (before starting a game)
+switches back to the older meshes for comparison.
+
+PIE checks Claude cannot do: wade past a creek bank and cross the ford;
+watch a grazer reach the water; walk Ring B and Bore Eight (nav, stairs,
+frame time); see whether pebbles are easy enough to spot.
 
 ### Content-pass additions (2026-12-18) — photoreal villagers
 

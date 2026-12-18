@@ -185,6 +185,16 @@ void AQRResourceStreamer::PreloadMeshes()
 						break;
 					}
 				}
+				// Codex bodies (qr.CodexArt) are picked per plant; warm every
+				// imported one.
+				for (const FQRHarvestBodyVariant& V : CDO->BodyVariants)
+				{
+					const FSoftObjectPath P = V.Mesh.ToSoftObjectPath();
+					if (!P.IsNull() && FPackageName::DoesPackageExist(P.GetLongPackageName()))
+					{
+						Paths.AddUnique(P);
+					}
+				}
 			}
 		}
 	}
@@ -193,6 +203,13 @@ void AQRResourceStreamer::PreloadMeshes()
 	for (int32 i = 0; KE && i < KE->NumEnums() - 1; ++i)   // last entry is _MAX
 	{
 		AQRMineralNode::GetKindMeshPaths(static_cast<EQRNodeKind>(KE->GetValueByIndex(i)), Paths);
+		TArray<FQRHarvestBodyVariant> Bodies;
+		AQRMineralNode::GetKindBodyVariants(static_cast<EQRNodeKind>(KE->GetValueByIndex(i)), Bodies);
+		for (const FQRHarvestBodyVariant& V : Bodies)
+		{
+			const FSoftObjectPath P = V.Mesh.ToSoftObjectPath();
+			if (FPackageName::DoesPackageExist(P.GetLongPackageName())) Paths.AddUnique(P);
+		}
 	}
 	if (Paths.Num() > 0)
 	{
@@ -595,11 +612,15 @@ void AQRResourceStreamer::BuildTileSlots(const FIntPoint& Tile, TArray<FQRResour
 
 		TArray<FQRMinorPOIClusterEntry> Spec;
 		AQRMinorPOIActor::GetClusterSpec(P.ArchetypeId, Spec);
+		// Bore Eight's ridge: same draws, but keep the nodes off the bay.
+		const bool bBoreHost = AQRMinorPOIActor::IsBoreEightHost(Sub->POIPlacements, P);
+		const float HostYaw = bBoreHost ? AQRMinorPOIActor::PlacementYaw(Sub->WorldSeed, P.WorldLocation) : 0.0f;
 		FRandomStream PRng(static_cast<int32>(HashCombine(static_cast<uint32>(k) * 2654435761u,
 			static_cast<uint32>(WorldSeed) ^ 0xC1057E12u)));
 		for (int32 n = 0; n < Spec.Num() && n < 16; ++n)
 		{
-			const float Ang = PRng.FRandRange(0.0f, 2.0f * PI);
+			float Ang = PRng.FRandRange(0.0f, 2.0f * PI);
+			if (bBoreHost) Ang = AQRMinorPOIActor::AngleClearOfBoreEight(Ang, HostYaw);
 			const float Rad = PRng.FRandRange(1200.0f, 3000.0f);   // clear of the landmark mesh
 			FQRResourceSlot S;
 			S.Slot       = QRPOISlotBase + k * 16 + n;

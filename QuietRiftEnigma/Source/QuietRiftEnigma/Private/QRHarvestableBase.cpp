@@ -7,9 +7,12 @@
 #include "QRResearchComponent.h"
 #include "GameFramework/GameStateBase.h"
 #include "Net/UnrealNetwork.h"
+#include "QRCodexArt.h"
+#include "Components/CapsuleComponent.h"
 #include "Components/SphereComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
+#include "PhysicsEngine/BodySetup.h"
 #include "Materials/MaterialInterface.h"
 #include "Misc/PackageName.h"
 
@@ -82,7 +85,11 @@ void AQRHarvestableBase::ApplyBodyMesh()
 	}
 	if (!NodeMesh->GetStaticMesh())
 	{
-		UStaticMesh* Loaded = LoadMeshIfPresent(DefaultMesh, GetWorld());
+		UStaticMesh* Loaded = PickBodyVariant();
+		if (!Loaded)
+		{
+			Loaded = LoadMeshIfPresent(DefaultMesh, GetWorld());
+		}
 		if (!Loaded)
 		{
 			Loaded = LoadMeshIfPresent(FallbackMesh, GetWorld());
@@ -154,14 +161,113 @@ void AQRHarvestableBase::ApplyBodyMesh()
 
 	if (bBlocksPawns)
 	{
-		NodeMesh->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
-		NodeMesh->SetCollisionResponseToAllChannels(ECR_Ignore);
-		NodeMesh->SetCollisionResponseToChannel(ECC_Pawn, ECR_Block);
-		NodeMesh->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
-		NodeMesh->SetCollisionResponseToChannel(ECC_Camera, ECR_Block);
-		NodeMesh->SetCanEverAffectNavigation(true);
+		const UBodySetup* Body = M->GetBodySetup();
+		const bool bHasHull = Body && (Body->AggGeom.GetElementCount() > 0 ||
+			Body->CollisionTraceFlag == CTF_UseComplexAsSimple);
+		if (bHasHull)
+		{
+			NodeMesh->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
+			NodeMesh->SetCollisionResponseToAllChannels(ECR_Ignore);
+			NodeMesh->SetCollisionResponseToChannel(ECC_Pawn, ECR_Block);
+			NodeMesh->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
+			NodeMesh->SetCollisionResponseToChannel(ECC_Camera, ECR_Block);
+			NodeMesh->SetCanEverAffectNavigation(true);
+		}
+		else
+		{
+			// No hull (Codex Glassbark ships without UCX): the mesh stays
+			// visual and a trunk capsule at the pivot blocks pawns, bullets
+			// and the camera. ApplyDepletedVisual sizes its height.
+			if (!TrunkCollision)
+			{
+				TrunkCollision = NewObject<UCapsuleComponent>(this, TEXT("TrunkCollision"));
+				TrunkCollision->SetupAttachment(NodeRoot);
+				TrunkCollision->SetCollisionObjectType(ECC_WorldStatic);
+				TrunkCollision->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
+				TrunkCollision->SetCollisionResponseToAllChannels(ECR_Ignore);
+				TrunkCollision->SetCollisionResponseToChannel(ECC_Pawn, ECR_Block);
+				TrunkCollision->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
+				TrunkCollision->SetCollisionResponseToChannel(ECC_Camera, ECR_Block);
+				TrunkCollision->SetGenerateOverlapEvents(false);
+				TrunkCollision->SetCanEverAffectNavigation(true);
+				TrunkCollision->RegisterComponent();
+			}
+			const float Radius = TrunkRadiusCm > 0.0f ? TrunkRadiusCm
+				: FMath::Clamp(static_cast<float>(FMath::Min(B.BoxExtent.X, B.BoxExtent.Y)) * GrownScale * 0.1f, 12.0f, 40.0f);
+			TrunkCollision->SetCapsuleRadius(Radius, false);
+		}
 	}
 	ApplyDepletedVisual();
+}
+
+UStaticMesh* AQRHarvestableBase::PickBodyVariant()
+{
+	if (BodyVariants.IsEmpty()) return nullptr;
+	int32 Index = INDEX_NONE;
+	if (HasAuthority())
+	{
+		BodyPick = 0;
+		if (!QRCodexArt::Enabled()) return nullptr;
+		TArray<int32, TInlineAllocator<4>> Present;
+		float Total = 0.0f;
+		for (int32 i = 0; i < BodyVariants.Num() && i < 255; ++i)
+		{
+			const FQRHarvestBodyVariant& V = BodyVariants[i];
+			if (V.Weight > 0.0f && LoadMeshIfPresent(V.Mesh, GetWorld()))
+			{
+				Present.Add(i);
+				Total += V.Weight;
+			}
+		}
+		if (Present.IsEmpty()) return nullptr;
+
+		// The ground position on a 1 m grid, so a re-streamed slot keeps
+		// its look. Only the host hashes: clients get BodyPick, because a
+		// replicated spawn location is rounded and can cross a cell edge.
+		const FVector P = GetActorLocation();
+		uint32 H = HashCombine(GetTypeHash(FMath::FloorToInt32(P.X / 100.0)),
+			GetTypeHash(FMath::FloorToInt32(P.Y / 100.0)));
+		H ^= H >> 13; H *= 0x5bd1e995u; H ^= H >> 15;
+		float Pick = static_cast<float>(H % 10007u) / 10007.0f * Total;
+		Index = Present.Last();
+		for (const int32 i : Present)
+		{
+			Pick -= BodyVariants[i].Weight;
+			if (Pick < 0.0f)
+			{
+				Index = i;
+				break;
+			}
+		}
+		BodyPick = static_cast<uint8>(Index + 1);
+	}
+	else
+	{
+		// The host's pick, whatever this machine's qr.CodexArt says, so
+		// bodies and trunk capsules match everywhere.
+		Index = static_cast<int32>(BodyPick) - 1;
+	}
+	if (!BodyVariants.IsValidIndex(Index)) return nullptr;
+	const FQRHarvestBodyVariant& V = BodyVariants[Index];
+	UStaticMesh* Mesh = LoadMeshIfPresent(V.Mesh, GetWorld());
+	if (Mesh && V.TargetHeightCm > 0.0f)
+	{
+		TargetHeightCm = V.TargetHeightCm;
+	}
+	return Mesh;
+}
+
+void AQRHarvestableBase::OnRep_BodyPick()
+{
+	// Spawned nodes receive the pick before BeginPlay. Level-placed ones
+	// can begin play on their own fallback first; swap to the host's body.
+	if (!HasActorBegunPlay() || !NodeMesh || SceneRadiusCm > 0.0f) return;
+	UStaticMesh* Mesh = PickBodyVariant();
+	if (Mesh && NodeMesh->GetStaticMesh() != Mesh)
+	{
+		NodeMesh->SetStaticMesh(Mesh);
+		ApplyBodyMesh();
+	}
 }
 
 void AQRHarvestableBase::ApplyDepletedVisual()
@@ -175,6 +281,14 @@ void AQRHarvestableBase::ApplyDepletedVisual()
 	const float S = bIsDepleted ? GrownScale * DepletedScale : GrownScale;
 	NodeMesh->SetRelativeScale3D(FVector(S));
 	NodeMesh->SetRelativeLocation(FVector(0.0f, 0.0f, -MeshBaseLocalZ * S + MeshZOffsetCm));
+	if (TrunkCollision)
+	{
+		// The trunk shrinks with the stump.
+		const float Radius = TrunkCollision->GetUnscaledCapsuleRadius();
+		const float Half = FMath::Max(Radius, TargetHeightCm * 0.5f * (bIsDepleted ? DepletedScale : 1.0f));
+		TrunkCollision->SetCapsuleHalfHeight(Half, true);
+		TrunkCollision->SetRelativeLocation(FVector(0.0f, 0.0f, Half + MeshZOffsetCm));
+	}
 }
 
 void AQRHarvestableBase::RestoreCharges(int32 Charges)
@@ -209,6 +323,7 @@ void AQRHarvestableBase::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& O
 	DOREPLIFETIME(AQRHarvestableBase, RemainingCharges);
 	DOREPLIFETIME(AQRHarvestableBase, RegrowthTimeRemaining);
 	DOREPLIFETIME(AQRHarvestableBase, bIsDepleted);
+	DOREPLIFETIME_CONDITION(AQRHarvestableBase, BodyPick, COND_InitialOnly);
 }
 
 void AQRHarvestableBase::BeginPlay()

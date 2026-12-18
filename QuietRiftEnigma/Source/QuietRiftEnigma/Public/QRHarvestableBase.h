@@ -11,6 +11,7 @@ class USceneComponent;
 class USphereComponent;
 class UStaticMeshComponent;
 class UStaticMesh;
+class UCapsuleComponent;
 
 // A yield entry for a harvestable node
 USTRUCT(BlueprintType)
@@ -33,6 +34,24 @@ struct QUIETRIFTENIGMA_API FQRHarvestYield
 	// Which tool tag is required to harvest this output
 	UPROPERTY(EditAnywhere, BlueprintReadOnly)
 	FGameplayTag RequiredToolTag;
+};
+
+// An alternative body (Codex art, Art/Forest). See BodyVariants.
+USTRUCT(BlueprintType)
+struct QUIETRIFTENIGMA_API FQRHarvestBodyVariant
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	TSoftObjectPtr<UStaticMesh> Mesh;
+
+	// Height this body is scaled to (cm); 0 keeps the actor's TargetHeightCm.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, meta = (ClampMin = "0"))
+	float TargetHeightCm = 0.0f;
+
+	// Relative pick weight among the imported variants.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, meta = (ClampMin = "0"))
+	float Weight = 1.0f;
 };
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnHarvested, AQRHarvestableBase*, Node, TArray<FQRHarvestYield>, Yields);
@@ -83,6 +102,18 @@ public:
 	// the plant stays visible. Subclasses set it to their previous mesh.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Harvestable|Body")
 	TSoftObjectPtr<UStaticMesh> FallbackMesh;
+
+	// Optional alternative bodies, tried before DefaultMesh while
+	// qr.CodexArt is on. Only imported ones count; the host picks one from
+	// the actor's ground position (1 m grid), so a plant keeps its look
+	// across streaming, and replicates the pick. Designer-set meshes win.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Harvestable|Body")
+	TArray<FQRHarvestBodyVariant> BodyVariants;
+
+	// bBlocksPawns bodies without a simple collision hull (Codex trees ship
+	// without UCX) get a trunk capsule instead. 0 = from the mesh width.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Harvestable|Body", meta = (ClampMin = "0"))
+	float TrunkRadiusCm = 0.0f;
 
 	// The mesh is uniformly scaled so its height is about this (cm).
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Harvestable|Body", meta = (ClampMin = "10"))
@@ -224,6 +255,21 @@ protected:
 	void ApplyDepletedVisual();
 
 private:
+	// An imported BodyVariants mesh (and its height), or null. The host
+	// picks; clients follow BodyPick.
+	UStaticMesh* PickBodyVariant();
+
+	// The host's BodyVariants pick, 1-based (0 = none). Sent with the spawn.
+	UPROPERTY(ReplicatedUsing = OnRep_BodyPick)
+	uint8 BodyPick = 0;
+
+	UFUNCTION()
+	void OnRep_BodyPick();
+
+	// Created on demand for hull-less blocking bodies (see TrunkRadiusCm).
+	UPROPERTY(Transient)
+	TObjectPtr<UCapsuleComponent> TrunkCollision;
+
 	FTimerHandle RegrowthTimerHandle;
 	void OnRegrowthTimerFired();
 

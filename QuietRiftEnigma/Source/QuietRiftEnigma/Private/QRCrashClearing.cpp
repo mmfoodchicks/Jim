@@ -3,6 +3,7 @@
 #include "QRWildlands.h"
 #include "QRWoodland.h"
 #include "QRWildlandDressing.h"
+#include "QRCodexArt.h"
 #include "HAL/IConsoleManager.h"
 #include "QRForaging.h"
 #include "Components/PointLightComponent.h"
@@ -42,18 +43,12 @@ namespace QRClearing
 		return LoadObject<T>(nullptr, Path, nullptr, LOAD_NoWarn | LOAD_Quiet);
 	}
 
-	static TAutoConsoleVariable<int32> CodexArtCVar(
-		TEXT("qr.CodexArt"),1,
-		TEXT("1 = dress the clearing with Codex's source art packs once imported (qr_import_art_packs.py); 0 = the older meshes. Set before starting a game."),
-		ECVF_Default);
-
 	// /Game/Meshes/<Bucket>/SM_QR_<Name> from Codex's packs (Art/Forest,
-	// Art/Crash), or null when not imported or switched off -- every
+	// Art/Crash), or null when not imported or qr.CodexArt is 0 -- every
 	// caller keeps its older mesh as the fallback.
 	UStaticMesh* CodexArt(const TCHAR* Bucket, const TCHAR* Name)
 	{
-		if (CodexArtCVar.GetValueOnGameThread() == 0) return nullptr;
-		return Asset<UStaticMesh>(*FString::Printf(TEXT("/Game/Meshes/%s/SM_QR_%s.SM_QR_%s"), Bucket, Name, Name));
+		return QRCodexArt::Mesh(Bucket, Name);
 	}
 
 	// Scale by actual mesh bounds, including off-centre pivots on the
@@ -221,6 +216,8 @@ void AQRCrashClearing::BuildWreck()
 	Piece(TEXT("SM_POI_AvionicsWreck"), TEXT("SpineBreach"), 23, -11, 1130, FRotator(15, -29, -21), 180);
 	Piece(TEXT("SM_POI_CommsRelayDebris"), TEXT("TallfallRelay"), 30, -17, 580, FRotator(-15, 20, 31), 95);
 	Piece(TEXT("SM_POI_LuggageWreck"), TEXT("LuggageSpill"), 35, -13, 305, FRotator(8, 35, -7), 31);
+	DressCradle();
+	if (HasWildlands()) DressCreekBanks();
 	if (GetNetMode() == NM_DedicatedServer) return;
 	if (UNiagaraSystem* FX = Asset<UNiagaraSystem>(TEXT("/Game/Vefects/Free_Fire/Shared/Particles/NS_Fire_Medium_Smoke.NS_Fire_Medium_Smoke")))
 	{
@@ -411,6 +408,103 @@ void AQRCrashClearing::DressImpact(UMaterialInterface* Fallback)
 				FVector(P.X*100,P.Y*100,GroundCm(P.X,P.Y)+5.),FRotator::ZeroRotator,
 				EAttachLocation::KeepRelativeOffset,true);
 	}
+}
+
+// Codex's First Impact props (Art/Crash/Impact01) at real scale, only
+// once imported -- there is no older stand-in. Cradle 614 is the
+// survivor's own pod (unique: its station in Ring B's Cryo Bay C stays
+// empty), torn off between the wake spot and the cryo fan, lid thrown
+// clear and the orange torpor kit still tethered, so the eye runs from
+// the pod to supplies. The broken console and passenger cases dress the
+// breach, the spill and the camp.
+void AQRCrashClearing::DressCradle()
+{
+	using namespace QRClearing;
+	auto Prop = [this](UStaticMesh* Mesh, const FTransform& T)
+	{
+		UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(this);
+		C->SetupAttachment(Ground);
+		C->SetStaticMesh(Mesh);
+		C->SetRelativeTransform(T);
+		C->SetCollisionProfileName(TEXT("BlockAllDynamic"));
+		C->SetGenerateOverlapEvents(false);
+		C->RegisterComponent();
+	};
+	auto OnGround = [this](const FVector& Cm, double Lift)
+	{
+		return FVector(Cm.X, Cm.Y, GroundCm(Cm.X * .01, Cm.Y * .01) + Lift);
+	};
+	int32 Placed = 0;
+	if (UStaticMesh* Cradle = CodexArt(TEXT("POIProps"), TEXT("Cradle614")))
+	{
+		// Origin = the frame's floor contact. Settled 6 cm into the silt.
+		constexpr double Yaw = -26.0;   // along the skid
+		const FTransform Pod(FRotator(1.5, Yaw, -3.0), OnGround(FVector(650, -260, 0), -6.0));
+		Prop(Cradle, Pod);
+		++Placed;
+		if (UStaticMesh* Kit = CodexArt(TEXT("POIProps"), TEXT("TorporKit")))
+		{
+			// Codex's preview: Blender (54, -94, 0) cm and -9.2 deg from the
+			// cradle; FBX import mirrors Y, so UE (54, 94) and +9.2 deg.
+			Prop(Kit, FTransform(FRotator(0, Yaw + 9.2, 0), OnGround(Pod.TransformPosition(FVector(54, 94, 0)), 0.0)));
+			++Placed;
+		}
+		if (UStaticMesh* Lid = CodexArt(TEXT("POIProps"), TEXT("Lid614")))
+		{
+			// Its origin is the cradle frame: 73 cm down to lie on the ground.
+			Prop(Lid, FTransform(FRotator(4.0, Yaw + 31.0, 7.0),
+				OnGround(Pod.TransformPosition(FVector(-60, -260, 0)), -73.0 + 6.0)));
+			++Placed;
+		}
+	}
+	if (UStaticMesh* Console = CodexArt(TEXT("POIProps"), TEXT("BrokenConsole")))
+	{
+		Prop(Console, FTransform(FRotator(-8, 140, 12), OnGround(FVector(2040, -960, 0), -10.0)));
+		++Placed;
+	}
+	if (UStaticMesh* Case = CodexArt(TEXT("POIProps"), TEXT("PassengerCase")))
+	{
+		Prop(Case, FTransform(FRotator(0, 70, 84), OnGround(FVector(3340, -1040, 0), 30.0)));
+		Prop(Case, FTransform(FRotator(0, 15, 0), OnGround(FVector(1330, 1235, 0), 0.0)));
+		Placed += 2;
+	}
+	if (Placed)
+	{
+		UE_LOG(LogTemp, Log, TEXT("[QRClearing] First Impact props: %d Codex pieces (cradle 614, lid, kit, console, cases)"), Placed);
+	}
+}
+
+void AQRCrashClearing::DressCreekBanks()
+{
+	using namespace QRClearing;
+	UStaticMesh* Wet = CodexArt(TEXT("Rocks"), TEXT("CreekBar"));
+	UStaticMesh* Dry = CodexArt(TEXT("Rocks"), TEXT("DryCutbank"));
+	if (!Wet && !Dry) return;
+	const FVector Pod = GetActorLocation() * .01;
+	int32 Placed[2] = {0, 0};
+	QRDressing::CreekBanks(LayoutSeed, [&](bool bDry, double X, double Y, double Yaw, double Scale)
+	{
+		UStaticMesh* Mesh = bDry && Dry ? Dry : Wet ? Wet : Dry;
+		if (PadDistance(Pod.X + X, Pod.Y + Y) < 8.) return;
+		// Z = 0 is the piece's contact plane (23 cm already buried). Tilt it
+		// to the slope across its 4.2 x 2.2 m footprint; skip steep ground.
+		const FVector Root(X * 100, Y * 100, GroundCm(X, Y) - 3.);
+		const double DX = GroundCm(X + 1., Y) - GroundCm(X - 1., Y);
+		const double DY = GroundCm(X, Y + 1.) - GroundCm(X, Y - 1.);
+		const FVector Normal = FVector(-DX, -DY, 200.).GetSafeNormal();
+		if (Normal.Z < .82) return;
+		const FQuat Tilt = FQuat::FindBetweenNormals(FVector::UpVector, Normal);
+		UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(this);
+		C->SetupAttachment(Ground);
+		C->SetStaticMesh(Mesh);
+		C->SetRelativeTransform(FTransform(Tilt * FRotator(0, Yaw, 0).Quaternion(), Root, FVector(Scale)));
+		C->SetCollisionProfileName(TEXT("BlockAllDynamic"));
+		C->SetGenerateOverlapEvents(false);
+		C->SetCullDistance(16000.f);
+		C->RegisterComponent();
+		++Placed[Mesh == Dry ? 1 : 0];
+	});
+	UE_LOG(LogTemp, Log, TEXT("[QRClearing] Creek banks: %d CreekBar, %d DryCutbank"), Placed[0], Placed[1]);
 }
 
 void AQRCrashClearing::BuildForest(bool bUnderstory)
@@ -913,8 +1007,10 @@ void AQRCrashClearing::DressCamp()
 		10.45,11.2,67,FRotator(-22,163,9));
 	Place(Asset<UStaticMesh>(TEXT("/Game/Meshes/RigsPacks/SM_PACK_FIELD_SATCHEL.SM_PACK_FIELD_SATCHEL")),
 		16.3,-3.45,54,FRotator(83,42,16));
-	Place(Asset<UStaticMesh>(TEXT("/Game/Meshes/POIProps/SM_POI_CryoPodCluster.SM_POI_CryoPodCluster")),
-		28,-9,355,FRotator(-31,96,61),-85);
+	// Background pods: Codex's cryo fan once imported (Impact01).
+	UStaticMesh* Cluster = CodexArt(TEXT("POIProps"), TEXT("CryoFan"));
+	if (!Cluster) Cluster = Asset<UStaticMesh>(TEXT("/Game/Meshes/POIProps/SM_POI_CryoPodCluster.SM_POI_CryoPodCluster"));
+	Place(Cluster,28,-9,355,FRotator(-31,96,61),-85);
 	if (auto* Sparks = Asset<UParticleSystem>(TEXT("/Game/Polar/Particles/P_Sparks.P_Sparks")))
 		UGameplayStatics::SpawnEmitterAttached(Sparks,Ground,NAME_None,FVector(2250,-796,142),
 			FRotator(-20,73,0),FVector(.55),EAttachLocation::KeepRelativeOffset,true);

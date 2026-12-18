@@ -10,7 +10,7 @@ int main()
 {
 	using namespace QRDressing;
 	using Points = std::vector<std::array<double,5>>;
-	int Least=10000, Most=0, MaxCover=0;
+	int Least=10000, Most=0, MaxCover=0, BankLeast=1000, BankMost=0;
 	for (unsigned Run=0; Run<128; ++Run)
 	{
 		const unsigned Seed = Run * 0x9e3779b9u;
@@ -79,6 +79,22 @@ int main()
 			});
 		}
 		MaxCover=std::max(MaxCover,Cover);
+		int Wet=0, Dry=0, EastBank=0;
+		CreekBanks(Seed,[&](bool IsDry,double X,double Y,double Yaw,double Scale)
+		{
+			const double B=QRWildlands::Bank(Seed,X,Y);
+			assert(B>=(IsDry ? 4.4 : 1.25) && B<(IsDry ? 4.4 : 1.25)+.6);
+			assert(QRForaging::Depth(Seed,X,Y)<=0 && !NearFord(X,Y) && !QRWildlands::CreekPath(X,Y));
+			assert(Yaw>=0 && Yaw<360 && Scale>=.92 && Scale<=1.08);
+			// Local +Y is the wet edge: one metre that way is nearer the water.
+			const double R=Yaw/57.29577951308232;
+			assert(QRWildlands::Bank(Seed,X-std::sin(R),Y+std::cos(R))<B-.5);
+			if (X>QRWildlands::ChannelX(Seed,std::clamp(Y,-126.,126.))) ++EastBank;
+			++(IsDry ? Dry : Wet);
+		});
+		assert(Wet>=10 && Wet<=26 && Dry>=4 && Dry<=12 && EastBank>=5 && Wet+Dry-EastBank>=5);
+		BankLeast=std::min(BankLeast,Wet+Dry);
+		BankMost=std::max(BankMost,Wet+Dry);
 		assert(Cover>3000 && Cover<23500);
 		assert(HalfCover>Cover*.4 && HalfCover<Cover*.6);
 	}
@@ -96,5 +112,5 @@ int main()
 			assert(M.Sun>=.5 && M.Sun<=1. && M.Density>=Noon.Density && M.Density<=.061);
 		}
 	}
-	std::printf("128 seeds: %d..%d shore candidates, <=%d tufts across 9 full tiles, track and haze OK\n",Least,Most,MaxCover);
+	std::printf("128 seeds: %d..%d shore candidates, %d..%d creek banks, <=%d tufts across 9 full tiles, track and haze OK\n",Least,Most,BankLeast,BankMost,MaxCover);
 }

@@ -1,5 +1,5 @@
 #include "QRCrashSiteActor.h"
-#include "HAL/IConsoleManager.h"
+#include "QRCodexArt.h"
 #include "QRWorldItem.h"
 #include "QRSalvageLayout.h"
 #include "QRItemDefinition.h"
@@ -39,16 +39,10 @@ void AQRCrashSiteActor::ApplyArchetypeVisual()
 	// wreck; qr.CodexArt 0 keeps the older hulls.
 	const TCHAR* Codex = Id.Contains(TEXT("CommandBridge")) ? TEXT("BridgeProw")
 		: Id.Contains(TEXT("EngineeringCore")) ? TEXT("CoreManifold") : nullptr;
-	const IConsoleVariable* CodexArt = IConsoleManager::Get().FindConsoleVariable(TEXT("qr.CodexArt"));
-	if (Codex && (!CodexArt || CodexArt->GetInt() != 0))
+	if (UStaticMesh* M = Codex ? QRCodexArt::Mesh(TEXT("POIProps"), Codex) : nullptr)
 	{
-		const FString CodexPath = FString::Printf(
-			TEXT("/Game/Meshes/POIProps/SM_QR_%s.SM_QR_%s"), Codex, Codex);
-		if (UStaticMesh* M = LoadObject<UStaticMesh>(nullptr, *CodexPath, nullptr, LOAD_NoWarn | LOAD_Quiet))
-		{
-			SetWreckVisual(M);
-			return;
-		}
+		SetWreckVisual(M);
+		return;
 	}
 	const FString Path = FString::Printf(
 		TEXT("/Game/Meshes/POIProps/%s.%s"), MeshName, MeshName);
@@ -187,7 +181,13 @@ void AQRCrashSiteActor::PopulateLoot(const FQRCrashLootTemplate& Template, int32
 	FRandomStream Rng(Seed);
 	const FVector Center = GetActorLocation();
 	double Inner = 125.0;
-	if (WreckMesh && WreckMesh->GetStaticMesh())
+	if (HasRingB())
+	{
+		// The fragment is hidden under Ring B: spill around the set's
+		// footprint, where WorldStatic traces reach the pad.
+		Inner += AssemblyRadiusCm;
+	}
+	else if (WreckMesh && WreckMesh->GetStaticMesh())
 	{
 		const FBoxSphereBounds B = WreckMesh->GetStaticMesh()->GetBounds().TransformBy(WreckMesh->GetComponentTransform());
 		Inner += (B.Origin - Center).Size2D() + B.BoxExtent.Size2D();
@@ -223,7 +223,7 @@ void AQRCrashSiteActor::PopulateLoot(const FQRCrashLootTemplate& Template, int32
 		const FRotator SpawnRot(0.0f, Rng.FRandRange(0.0f, 360.0f), 0.0f);
 		FVector SpawnLoc = FVector::ZeroVector;
 		bool bFound = false;
-		if (bSectionBuilt)
+		if (bSectionBuilt && !HasRingB())
 		{
 			// Relocate two existing drops. No extra rolls or bonus copies.
 			// The key stays in the open ring even if an interior is blocked.
@@ -251,7 +251,7 @@ void AQRCrashSiteActor::PopulateLoot(const FQRCrashLootTemplate& Template, int32
 			const double A = Angle + Attempt * 2.39996323;
 			const double Dist = Inner + Radius + (Attempt / 16) * 125.0;
 			const FVector At = Center + FVector(FMath::Cos(A) * Dist, FMath::Sin(A) * Dist, 0);
-			if (bSectionBuilt)
+			if (bSectionBuilt && !HasRingB())
 			{
 				const FVector Local = GetActorTransform().InverseTransformPosition(At)*.01;
 				if (QRSalvage::InSection(Local.X,Local.Y)) continue;

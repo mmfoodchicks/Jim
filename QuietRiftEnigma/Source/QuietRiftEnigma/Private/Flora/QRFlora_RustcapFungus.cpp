@@ -15,6 +15,12 @@ AQRFlora_RustcapFungus::AQRFlora_RustcapFungus()
 	DefaultMesh    = TSoftObjectPtr<UStaticMesh>(FSoftObjectPath(TEXT("/Game/Meshes/Flora/SM_FLR_RUSTCAP_FUNGUS.SM_FLR_RUSTCAP_FUNGUS")));
 	FallbackMesh   = TSoftObjectPtr<UStaticMesh>(FSoftObjectPath(TEXT("/Game/ScifiJungle/Models/Nature/Foliage/Jungle/SM_Jungle_Spore1.SM_Jungle_Spore1")));
 	TargetHeightCm = 70.0f;
+	// Codex Shelf03 Rustcap habitats: the tiered stump, caps on fallen
+	// wood, caps on wet rock. Gatherable visuals only live on this actor;
+	// toxicity stays a separate roll, never readable from the look.
+	BodyVariants.Add({ TSoftObjectPtr<UStaticMesh>(FSoftObjectPath(TEXT("/Game/Meshes/Flora/SM_QR_RustcapStump.SM_QR_RustcapStump"))), 70.0f, 1.0f });
+	BodyVariants.Add({ TSoftObjectPtr<UStaticMesh>(FSoftObjectPath(TEXT("/Game/Meshes/Flora/SM_QR_RustcapLog.SM_QR_RustcapLog"))),     35.0f, 2.0f });
+	BodyVariants.Add({ TSoftObjectPtr<UStaticMesh>(FSoftObjectPath(TEXT("/Game/Meshes/Flora/SM_QR_RustcapCave.SM_QR_RustcapCave"))),   30.0f, 1.0f });
 
 	HarvestYields.Add({ FName("FOD_RUSTCAP_CAP"),       2, 5, 1.0f,  FGameplayTag() });
 	HarvestYields.Add({ FName("MAT_FUNGAL_SPORE"),       1, 3, 0.7f,  FGameplayTag() }); // Medicine ingredient

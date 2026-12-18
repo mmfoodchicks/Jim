@@ -102,6 +102,30 @@ void AQRMineralNode::GetKindMeshPaths(EQRNodeKind InKind, TArray<FSoftObjectPath
 	}
 }
 
+void AQRMineralNode::GetKindBodyVariants(EQRNodeKind InKind, TArray<FQRHarvestBodyVariant>& Out)
+{
+	// Real size, a touch larger so a pickup reads on the forest floor.
+	// TargetHeightCm is the mesh's Z extent (manifest size_cm[2]).
+	auto Add = [&Out](const TCHAR* Bucket, const TCHAR* Name, float HeightCm, float Weight)
+	{
+		const FString Path = FString::Printf(TEXT("/Game/Meshes/%s/SM_QR_%s.SM_QR_%s"), Bucket, Name, Name);
+		Out.Add({ TSoftObjectPtr<UStaticMesh>(FSoftObjectPath(Path)), HeightCm, Weight });
+	};
+	switch (InKind)
+	{
+	case EQRNodeKind::Sticks:
+		Add(TEXT("Flora"), TEXT("ForkedStick"), 5.5f, 1.0f);    // 39 x 22 x 4.4 cm -> ~48 cm long
+		break;
+	case EQRNodeKind::Pebbles:
+		Add(TEXT("Flora"), TEXT("BasaltChip"), 10.0f, 2.0f);    // 15 x 11 x 8.5 cm
+		Add(TEXT("Rocks"), TEXT("ShelfCobble"), 18.0f, 2.0f);   // 25 x 25 x 20 cm
+		Add(TEXT("Rocks"), TEXT("VesicleChip"), 7.5f, 1.0f);    // 10 x 7 x 6 cm
+		break;
+	default:
+		break;
+	}
+}
+
 void AQRMineralNode::ConfigureFromKind()
 {
 	const FGameplayTag Pick(QRGameplayTags::Tool_Pickaxe);
@@ -198,6 +222,12 @@ void AQRMineralNode::ConfigureFromKind()
 	const uint32 V = static_cast<uint32>(FMath::Abs(Variant));
 	const float Frac = FMath::Frac(static_cast<float>(V) * 0.6180339f);
 	TargetHeightCm = Body.HeightCm * (0.85f + 0.3f * Frac);
+	BodyVariants.Reset();
+	GetKindBodyVariants(Kind, BodyVariants);
+	for (FQRHarvestBodyVariant& B : BodyVariants)
+	{
+		B.TargetHeightCm *= 0.9f + 0.2f * Frac;
+	}
 
 	TArray<FSoftObjectPath> Paths;
 	GetKindMeshPaths(Kind, Paths);

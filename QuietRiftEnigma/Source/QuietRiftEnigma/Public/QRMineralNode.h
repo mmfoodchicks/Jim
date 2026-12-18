@@ -66,6 +66,10 @@ public:
 	// Every mesh a kind can use (the resource streamer preloads them).
 	static void GetKindMeshPaths(EQRNodeKind InKind, TArray<FSoftObjectPath>& Out);
 
+	// Codex pickup bodies for a kind (Art/Forest Shelf01 / Shelf04), tried
+	// before the kind mesh while qr.CodexArt is on. Heights before jitter.
+	static void GetKindBodyVariants(EQRNodeKind InKind, TArray<FQRHarvestBodyVariant>& Out);
+
 	virtual FText GetInteractVerb() const override;
 
 protected:

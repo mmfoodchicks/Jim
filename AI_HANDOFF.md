@@ -6,6 +6,59 @@ Use only `claude/unreal-cpp-blueprint-catchup-nGaRb`. Check the remote tip and l
 
 Brodey confirmed on 2026-12-14 that the final animals should look photorealistic and move like living creatures. Keep the alien anatomy and species cues in the Visual World Bible and PLANET_MATERIALS_SCIENCE.md. The simplified December rig reel demonstrates motion only. For final art, judge close-up surface detail, weight transfer, breathing, ground contact and reactions to the environment in Unreal under actual gameplay lighting. Check performance at herd scale too.
 
+## 2026-12-18 | Claude | Codex art packs: everything under Art/ is wired
+
+Code: new QRCodexArt.h/.cpp (owns `qr.CodexArt`), new QRWreckAssembly.h/.cpp, QRCrashClearing, QRCrashSiteActor + QRWreckSection, QRMinorPOIActor, QRWorldGenSpawner, QRHarvestableBase + Glassbark / Lattice Bulb / Rustcap, QRMineralNode, QRResourceStreamer, QRProceduralScatterActor, QRForestForage.h, QRWildlandDressing.h. Scripts: qr_seed_biome_profiles.py, qr_import_art_packs.py. Uncompiled. Standalone tests pass: forest_forage, wildland_dressing (now with creek banks), wildland_terrain, and a stubbed-unreal palette test.
+
+- **Regression fix from the previous batch.** The Codex forest swaps had renamed meshes the gather classifier keys on, so clearing logs, gravel, branches, plate fungi, broadleaf and saplings stopped being gatherable. `QRForestForage::Classify` now knows AmberShelf (fungi), CanalRosette and GlassbarkWhip (fiber), NurseLog and Deadfall (branch) and ShoreGravel (gravel). `SM_NAT_DEADFALL_*` stays decor (the match is case-sensitive).
+- **Harvestable plants get Codex bodies.** `AQRHarvestableBase::BodyVariants`: one imported body per plant. The host picks it from the plant's ground position on a 1 m grid, so a re-streamed slot keeps its look, and replicates the pick (`BodyPick`, initial only), so clients match. Bodies that block pawns but ship without UCX get a trunk capsule (`TrunkCollision`, sized from `TrunkRadiusCm` or the mesh width).
+  - Glassbark: Mature 8 m (×2), Young 6 m, Fork 12 m (×0.5, the occasional old giant). The Whip is never a harvest tree.
+  - Lattice Bulb: Stand, Low and Sprout patches.
+  - Rustcap: Stump, Log and Cave. Toxicity is still its own roll.
+  - Ground forage (`AQRMineralNode`): Sticks → ForkedStick. Pebbles → BasaltChip, ShelfCobble and VesicleChip, near real size. The interact sphere is unchanged, so pick-up traces behave as before.
+- **Biome dressing.** `qr_seed_biome_profiles.run()` mixes Codex alternates into the palettes. A share of each catalog mesh's weight moves to its Codex twin, so densities are unchanged.
+  - 22 Codex meshes across the 14 biomes, 3–11 per biome: moss, Amber Cups, snags and falls, leaf drift, wind tufts, pebbles, saplings, the basalt boulders and blocks, the oxide and glass boulders, Sinter Ledge (Thermal Cracks only), Flow Beds, Rift Shelf and Rim Cliff.
+  - Extras: Canal Rosette in Meltline and Wet Basins, Nurse Log in Wet Basins and Moss Fields, Pebble Pair in Glass Dunes.
+  - Harvest species looks stay off the palettes (catalog rule: what looks gatherable must be gatherable).
+  - `qr_import_art_packs.run()` re-seeds the profiles after a Shelf pack imports. `qr.CodexArt 0` makes scatter tiles skip Codex entries.
+- **First Impact (clearing).**
+  - Cradle 614 with its lid and torpor kit sits beside the pod. The broken console and two passenger cases are scattered along the wreck trail.
+  - The background cryo cluster uses CryoFan.
+  - Log: `[QRClearing] First Impact props: N Codex pieces`.
+- **Creek banks.** Shelf04 CreekBar, plus DryCutbank higher up, along both banks of the clearing creek: 17–29 pieces per seed, about 15 m apart, with the ford and its approaches left open.
+  - The wet edge is local +Y after FBX import (Blender −Y), turned toward the water. The test checks that direction.
+  - The hulls block pawns, so server and clients build the same set.
+  - Log: `[QRClearing] Creek banks: N CreekBar, M DryCutbank`.
+- **Ring B wreck (POI_GALLEY_RIB_03).** Replaces the MinorCrash_Galley fragment when the B3/B4 pieces are imported and a 5×3 ground probe finds the pad flat. `SectionKind` 3 is replicated and builds on every machine.
+  - Every piece goes in at one transform and scale 1, bypassing the 18 m fitter. Two Flow Beds rock beds hold up the raised ends.
+  - Loot rings move out to the assembly's radius.
+  - Name: "Galley Rib Three". Log: `[QRWreck] Galley Rib Three: Ring B set`.
+  - If the probe fails, the Galley keeps its old fragment and logs a warning.
+- **Bore Eight (POI_ENGINEERING_BORE).** Beside the first Razorstone Ridge in the POI plan (`bBoreEightHost` set by the spawner), in a flat-probed spot past the landmark.
+  - The replicated `AssemblySet` builds it on clients too, undoing the landmark's fit scale.
+  - Name: "Bore Eight Engineering Bay". Log: `[QRWreck] Bore Eight: ...`.
+- No worldgen RNG or save changes. Seeds and saves are unaffected.
+- Known caveats:
+  - Ring B's support beds are sized from the ring formula, not measured.
+  - The torpor kit's axis conversion is unverified.
+  - The decorative clearing canopy now looks like the harvestable Glassbark.
+  - Navigation and frame cost of the ~300k-triangle Ring B are unchecked.
+  - The pebbles are small. If they are hard to spot, raise their heights in `AQRMineralNode::GetKindBodyVariants`.
+  - In co-op, keep `qr.CodexArt` the same on host and clients. Wreck sets and harvestable bodies follow the host. The clearing props, creek banks and hero wreck hulls are chosen per machine.
+- Test:
+  1. Run `qr_import_art_packs.run()`.
+  2. Start a New Survival game and grep the log for `[QRClearing]` and `[QRWreck]`.
+  3. Walk the creek: wade in past a bank, cross at the ford, and check that wildlife still reaches the water.
+  4. Gather a stick, a pebble, a Lattice patch, a Rustcap and a Glassbark.
+  5. Visit a Galley crash and the first Razorstone Ridge.
+  6. Compare against `qr.CodexArt 0`.
+- Review notes (one Fable pass: no blockers, six minor findings, all applied):
+  - Harvestable bodies are picked on the host and replicated. Before, clients re-hashed a rounded spawn location, so about 1 in 1,000 plants could differ.
+  - Ring B and Bore Eight build from the host's replicated choice even when a client's `qr.CodexArt` is 0. `IsAvailable` (host only) still honours the cvar.
+  - The Bore Eight host ridge mirrors its Razorstone cluster angles away from the bay (`AQRMinorPOIActor::AngleClearOfBoreEight`). The RNG draws are unchanged. The spawner and streamer now share `IsBoreEightHost` and `PlacementYaw`.
+  - The Ring B search hint no longer mentions lit bays.
+  - The wreck-assembly helper names (`FWreckPiece`, `SetPieces`, `LoadSet`) avoid a unity-build clash with QRNPCAppearance.cpp.
+
 ## 2026-12-18 | Claude | Codex art packs: one-button import + first runtime hookup
 
 Code: QRCrashClearing.cpp, QRCrashSiteActor.cpp. Script: Tools/EditorScripts/qr_import_art_packs.py. Uncompiled; the extraction and manifest reading were tested outside Unreal (7 packs, 77 meshes, no missing sources, no name or texture clashes with QR_PBR_Manifest.json).
@@ -24,7 +77,7 @@ Code: QRCrashClearing.cpp, QRCrashSiteActor.cpp. Script: Tools/EditorScripts/qr_
     - The log says `[QRClearing] forest tiles use N of 11 Codex art meshes`.
   - **Clearing canopy and understory batches:** the same Glassbark, fern and boulder swaps.
   - **Hero wrecks:** BridgeProw for MajorCrash_CommandBridge and CoreManifold for MajorCrash_EngineeringCore, fitted to 18 m and centred by the existing section code.
-- Not wired yet:
+- Not wired yet (all wired since, see the entry above):
   - Shelf03 fungi, moss, tufts and snags, the Lattice Bulb patches and Shelf04 landforms. These need biome placement in worldgen dressing.
   - Cradle 614, lid and torpor kit for the prologue.
   - Rib02 and Bore03 set pieces (shared transform, bypass the 18 m fitter, Razorstone Ridge placement).

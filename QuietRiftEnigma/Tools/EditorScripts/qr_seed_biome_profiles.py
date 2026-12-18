@@ -364,6 +364,95 @@ def _dressing_specs(catalog_specs, legacy, exists):
     return present
 
 
+# ─── Codex art packs (Art/Forest/Shelf01-04) ─────────────────────────
+# qr_import_art_packs.run() imports them as /Game/Meshes/{Flora,Rocks}/
+# SM_QR_*. Each one is an alternative SHAPE of a catalog cover or rock
+# mesh (no new species), so it takes SHARE of that entry's weight in the
+# biomes its handoff names, and the biome keeps its mix. When the
+# catalog mesh itself is missing the alternates take its whole weight.
+# Harvestable looks stay off palettes: Glassbark Mature/Young, Lattice
+# Bulb patches and Rustcap habitats are bodies of the harvest actors
+# (C++ BodyVariants), and BasaltChip / ForkedStick / ShelfCobble /
+# VesicleChip / IronFloat are reserved for pickups.
+# Alternate: (bucket, stem, sub_weight, scale range or None, z or None,
+# biomes or None = every biome that lists the catalog mesh).
+# Shelf04 rocks sit with their contact plane at Z=0 (burial authored),
+# so their z is 0 and their scale stays near real size.
+_SHELF = ("BP_BasaltShelf", "BP_WindPlains", "BP_RidgeShadows")
+CODEX_ALTERNATES = {
+    "SM_NAT_MOSS_DARK":          (0.5, [("Flora", "MossCushionDark", 2.0, None, None, None),
+                                        ("Flora", "MossCushion", 1.0, None, None,
+                                         ("BP_MossFields", "BP_WetBasins"))]),
+    "SM_NAT_MOSS_TEAL":          (0.5, [("Flora", "MossMatTeal", 1.0, None, None, None)]),
+    "SM_NAT_AMBER_FUNGUS":       (0.6, [("Flora", "AmberCups", 1.0, None, None, None)]),
+    "SM_NAT_GLASSBARK_SNAG":     (0.6, [("Flora", "GlassbarkSnag", 1.0, None, None, None)]),
+    "SM_NAT_DEADFALL_GLASSBARK": (0.6, [("Flora", "GlassbarkFall", 1.0, None, None, None)]),
+    "SM_NAT_LITTER_BRANCHES":    (0.4, [("Flora", "LeafDrift", 1.0, None, None,
+                                         ("BP_BasaltShelf", "BP_MeltlineEdges"))]),
+    "SM_NAT_WINDGRASS":          (0.5, [("Flora", "WindTuft", 3.0, None, None, None),
+                                        ("Flora", "WindLeeward", 1.0, None, None, None)]),
+    "SM_NAT_PEBBLES_BASALT":     (0.5, [("Flora", "PebblePair", 1.0, None, None,
+                                         ("BP_CraterFloors", "BP_BasaltShelf", "BP_HighRims")),
+                                        ("Rocks", "BasaltScatter", 2.0, (0.9, 1.15), 0.0, None)]),
+    "SM_FLR_GLASSBARK_SAPLING":  (0.5, [("Flora", "GlassbarkWhip", 1.0, None, None, None)]),
+    "SM_NAT_BOULDER_BASALT":     (0.5, [("Rocks", "ShelfBoulder", 1.0, (0.8, 1.25), 0.0, None)]),
+    "SM_NAT_BLOCK_BASALT":       (0.5, [("Rocks", "JointBlock", 1.0, (0.85, 1.15), 0.0, None)]),
+    "SM_NAT_BOULDER_IRON":       (0.6, [("Rocks", "OxideBoulder", 1.0, (0.85, 1.2), 0.0, None)]),
+    "SM_NAT_SLAB_SINTER":        (0.5, [("Rocks", "SinterLedge", 1.0, (0.85, 1.15), 0.0,
+                                         ("BP_ThermalCracks",))]),
+    "SM_NAT_BOULDER_GLASS":      (0.5, [("Rocks", "Tachylite", 1.0, (0.85, 1.2), 0.0, None)]),
+    "SM_NAT_OUTCROP_STRATA":     (0.5, [("Rocks", "FlowBeds", 1.0, (0.9, 1.1), 0.0, None)]),
+    "SM_NAT_SHELF_BASALT":       (0.5, [("Rocks", "RiftShelf", 1.0, (0.9, 1.1), 0.0, _SHELF)]),
+    "SM_NAT_CLIFF_BASALT":       (0.5, [("Rocks", "RimCliff", 1.0, (0.9, 1.1), 0.0, None)]),
+}
+# Extras with no catalog counterpart: (bucket, stem, weight, min, max, z, align).
+CODEX_EXTRAS = {
+    "BP_GlassDunes":    [("Flora", "PebblePair", 1.0, 0.8, 1.2, 0.0, True)],
+    "BP_MeltlineEdges": [("Flora", "CanalRosette", 0.6, 0.8, 1.2, 0.0, False)],
+    "BP_WetBasins":     [("Flora", "CanalRosette", 0.6, 0.8, 1.2, 0.0, False),
+                         ("Flora", "NurseLog", 0.3, 0.9, 1.1, -3.0, True)],
+    "BP_MossFields":    [("Flora", "NurseLog", 0.3, 0.9, 1.1, -3.0, True)],
+}
+# Built with real grass blades combed toward +X (the prevailing wind).
+CODEX_FIXED_YAW = ("SM_QR_WindTuft", "SM_QR_WindLeeward")
+
+
+def _codex_path(bucket, stem):
+    return "/Game/Meshes/{0}/SM_QR_{1}.SM_QR_{1}".format(bucket, stem)
+
+
+def _mesh_of(path):
+    return path.rsplit("/", 1)[-1].split(".")[0]
+
+
+def _with_codex(specs, profile, exists):
+    """specs with Codex's imported alternates sharing their catalog mesh's
+    weight, plus this profile's extras. Pure: exists(path) -> bool."""
+    out = []
+    for spec in specs or ():
+        path, w, mn, mx, z, align = spec
+        share, alts = CODEX_ALTERNATES.get(_mesh_of(path), (0.0, ()))
+        here = [a for a in alts if (a[5] is None or profile in a[5])
+                and exists(_codex_path(a[0], a[1]))]
+        if not here:
+            out.append(spec)
+            continue
+        if not exists(path):
+            share = 1.0
+        if share < 1.0:
+            out.append((path, w * (1.0 - share), mn, mx, z, align))
+        total = sum(a[2] for a in here)
+        for bucket, stem, sub, scale, az, _ in here:
+            amn, amx = scale if scale else (mn, mx)
+            out.append((_codex_path(bucket, stem), w * share * sub / total,
+                        amn, amx, z if az is None else az, align))
+    for bucket, stem, w, mn, mx, z, align in CODEX_EXTRAS.get(profile, ()):
+        p = _codex_path(bucket, stem)
+        if exists(p) and all(o[0] != p for o in out):
+            out.append((p, w, mn, mx, z, align))
+    return out
+
+
 def _build_palette(specs, fixed_yaw=(), quiet=False):
     out = []
     for path, w, mn, mx, z, align in specs:
@@ -450,7 +539,7 @@ _DEPTH_MAP = {
 }
 
 
-def _populate(asset, spec, ground=None):
+def _populate(asset, spec, ground=None, codex=True):
     asset.set_editor_property("display_name",         unreal.Text(spec["DisplayName"]))
     asset.set_editor_property("biome_tag",            unreal.Name(spec["Tag"]))
     asset.set_editor_property("depth_band",           _DEPTH_MAP.get(spec["Depth"], unreal.QRDepthBand.SURFACE))
@@ -462,12 +551,18 @@ def _populate(asset, spec, ground=None):
 
     name = asset.get_name()
     cat_specs, fixed_yaw = _catalog_palette(ground, name)
-    selected = _dressing_specs(cat_specs, spec["Palette"], unreal.EditorAssetLibrary.does_asset_exist)
-    palette = _build_palette(selected, fixed_yaw)
+    exists = unreal.EditorAssetLibrary.does_asset_exist
+    if codex and cat_specs:
+        cat_specs = _with_codex(cat_specs, name, exists)
+    selected = _dressing_specs(cat_specs, spec["Palette"], exists)
+    palette = _build_palette(selected, tuple(fixed_yaw) + CODEX_FIXED_YAW)
     if not palette:
         raise RuntimeError("{} has no usable dressing meshes. Keeping its old palette.".format(name))
     catalog_paths = {s[0] for s in (cat_specs or ())}
     source = "catalog {}/{}".format(sum(s[0] in catalog_paths for s in selected), len(catalog_paths))
+    n_codex = sum(_mesh_of(s[0]).startswith("SM_QR_") for s in selected)
+    if n_codex:
+        source += ", {} Codex".format(n_codex)
     asset.set_editor_property("palette", palette)
 
     ground_mi = _ground_material(ground, name)
@@ -483,7 +578,8 @@ def _populate(asset, spec, ground=None):
         ground_mi.get_name() if ground_mi is not None else "auto-material"))
 
 
-def run():
+def run(codex=True):
+    """codex=False rebuilds the palettes without Codex's art-pack alternates."""
     _ensure_dir(BIOME_DIR)
 
     # Existing maps can still reference older profiles. Updating the
@@ -495,7 +591,7 @@ def run():
         if not asset:
             failed.append(name)
             continue
-        _populate(asset, spec, ground)
+        _populate(asset, spec, ground, codex)
         if unreal.EditorAssetLibrary.save_loaded_asset(asset) is False:
             failed.append(name)
     if failed:

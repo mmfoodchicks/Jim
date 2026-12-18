@@ -157,8 +157,10 @@ exec(open(r'D:\QuietRiftEnigma\Jim\QuietRiftEnigma\Tools\EditorScripts\qr_setup_
 run()
 ```
 
-**Import Codex's art packs** (Art/Forest, Art/Crash) into /Game/Meshes;
-the crash clearing and hero wrecks pick them up (`qr.CodexArt 0` = old meshes):
+**Import Codex's art packs** (Art/Forest, Art/Crash) into /Game/Meshes and
+re-seed the biome palettes with them; the clearing, creek banks, hero wrecks,
+Ring B, Bore Eight, harvestable plants and ground pickups pick them up
+(`qr.CodexArt 0` = old meshes):
 
 ```
 exec(open(r'D:\QuietRiftEnigma\Jim\QuietRiftEnigma\Tools\EditorScripts\qr_import_art_packs.py').read())
@@ -498,6 +500,15 @@ Genuinely-missing gaps, in priority order (see §N of
     raiders in black kit; dye via `qr_setup_characters.run()`. Still
     open: a feminine kit (Codex art request in AI_HANDOFF.md), more male
     heads, MetaHuman faces, first-person arms.
+
+18. **Codex art packs wired** — 🟡 code landed 2026-12-18, uncompiled.
+    `qr_import_art_packs.run()` imports Art/ and re-seeds biome palettes.
+    `QRCodexArt` owns `qr.CodexArt`; harvestables pick Codex bodies
+    (`AQRHarvestableBase::BodyVariants`, location-hashed); Ring B replaces
+    the Galley fragment (SectionKind 3), Bore Eight sits by the first
+    Razorstone Ridge (`QRWreckAssembly`); First Impact props and Shelf04
+    creek banks dress the clearing. Still open: PIE checks of nav, wading
+    and frame cost (AI_HANDOFF.md 2026-12-18 entry).
 
 Build-blockers (urgent — gameplay fails without these):
 - NavMesh on `L_DevTest` (now scriptable via `qr_dev_test_dressup.py`).
