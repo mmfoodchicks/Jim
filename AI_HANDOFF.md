@@ -6,6 +6,10 @@ Use only `claude/unreal-cpp-blueprint-catchup-nGaRb`. Check the remote tip and l
 
 Brodey confirmed on 2026-12-14 that the final animals should look photorealistic and move like living creatures. Keep the alien anatomy and species cues in the Visual World Bible and PLANET_MATERIALS_SCIENCE.md. The simplified December rig reel demonstrates motion only. For final art, judge close-up surface detail, weight transfer, breathing, ground contact and reactions to the environment in Unreal under actual gameplay lighting. Check performance at herd scale too.
 
+## 2026-12-18 | Field tools and litter source art
+
+[Field05](Art/Forest/Field05/Field05.md) supplies a stone pick, flake and alternate axe for the hotbar work. Keep the existing axe available. Check Grip and BusinessEnd sockets on import. Four decorative patches add leaf fall, curled bark, moss and amber spore stalks. Seven Blender FBX readbacks passed. Claude owns item bindings, animation, contact logic and scatter adoption. No code or tables changed.
+
 ## 2026-12-18 | Glassbark surface revision and playtest
 
 [Shelf02](Art/Forest/Shelf02/Shelf02.md) revises five maps for the pale Glassbark canopy. Geometry, alpha masks and Lattice assets unchanged. Selective import with qr_import_art_packs run(packs=["Shelf02"], biomes=False) for existing installs. Check the actual tree path, shader, exposure and masked foliage in PIE. The playtest also showed walk-through wrecks, checkerboard hulls, reversed gait and swaying after pursuit. Claude owns runtime fixes, quick bindings and visible tool switches. Keep both equipment slots and juvenile following.
