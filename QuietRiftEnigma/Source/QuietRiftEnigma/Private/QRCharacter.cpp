@@ -62,6 +62,7 @@
 #include "QRWorldGenSubsystem.h"
 #include "QRCodexSubsystem.h"
 #include "QRCodexWidget.h"
+#include "QRVeraSubsystem.h"
 #include "QRScopeOverlayWidget.h"
 #include "QRMissionHUDWidget.h"
 #include "QRMissionDirector.h"
@@ -2361,6 +2362,7 @@ void AQRCharacter::OnCodexPressed()
 	}
 
 	QRUIInput::EnterUI(PC, CodexWidget.Get());
+	if (auto* Vera = UQRVeraSubsystem::ForController(PC)) Vera->NotifyJournalOpened();
 }
 
 void AQRCharacter::OnCraftPressed()

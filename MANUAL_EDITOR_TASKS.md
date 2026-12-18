@@ -9,6 +9,20 @@ you complete them.
 
 ---
 
+## VERA assistant (December 18)
+
+Rebuild with the editor closed (new C++ files). No Python step. In Play, open the console:
+
+- [ ] `qr.Vera status` prints tone Professional, frequency Normal, subtitles on.
+- [ ] `qr.Vera preview Sarcastic` shows the line as a HUD toast (until Codex's subtitle widget binds) and logs `[VERA] VERA.Preview StudyComplete.Sarcastic: ...`.
+- [ ] `qr.Vera preview Flirtatious` is refused; after `qr.Vera flirt 1` it plays.
+- [ ] `qr.Vera tone Military`, stop Play, start again: `qr.Vera status` still says Military.
+- [ ] Hold V on an animal never studied: one study line. Study it again: nothing.
+- [ ] Take damage to 20 % health: one urgent line. Hover around 20–30 %: no repeat. Heal past 35 %, drop again: one more.
+- [ ] Press K: one greeting. K, K, K quickly: no more greetings. Greeting text sits behind the journal until Codex's widget lands.
+- [ ] `qr.Vera frequency Silent`: no study or health lines; `qr.Vera preview Minimalist` still plays.
+- [ ] Two PIE clients: each one's lines appear only on its own screen.
+
 ## Hands, hotbar, harvest and wreck collision (December 18)
 
 - [ ] Close Unreal, pull the shared branch, regenerate project files and build **QuietRiftEnigmaEditor / Development Editor / Win64**. If it fails, paste the Error List. This batch is uncompiled.

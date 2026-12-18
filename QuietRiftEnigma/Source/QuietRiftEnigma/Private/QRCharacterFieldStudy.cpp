@@ -5,6 +5,7 @@
 #include "QRWildlifeActor.h"
 #include "QRHUD.h"
 #include "QRCodexSubsystem.h"
+#include "QRVeraSubsystem.h"
 #include "QRSurvivalComponent.h"
 #include "QRGameMode.h"
 #include "QRMissionDirector.h"
@@ -192,6 +193,8 @@ void AQRCharacter::LogFieldStudy(AActor* Subject)
 	if (Site) Details+=FString(TEXT("\n\n"))+Site->Evidence();
 	Journal->RecordFauna(Id,Name,FText::FromString(Details),Site!=nullptr);
 	LastStudyId = Id;
+	// Local voice line only; no reward or research comes from it.
+	if (auto* Vera = UQRVeraSubsystem::ForController(GetController())) Vera->NotifyStudyCompleted(Id,!bKnown);
 	if (auto* GM = GetWorld()->GetAuthGameMode<AQRGameMode>())
 	{
 		if (bKnown && GM->MissionDirector) GM->MissionDirector->ReportRepeatStudy(Id);

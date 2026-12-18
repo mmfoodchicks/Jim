@@ -524,6 +524,17 @@ Genuinely-missing gaps, in priority order (see §N of
     PIE checks listed in AI_HANDOFF.md, melee weapons don't harvest,
     half-chopped work isn't saved.
 
+20. **VERA offline assistant (ATLAS)** — 🟡 code landed 2026-12-18,
+    uncompiled. `UQRVeraSubsystem` (local-player subsystem, pure rules in
+    `QRVeraLogic.h`, tested by `Tools/Tests/vera.cpp` and
+    `test_vera_lines.py`): ten tones, frequency, subtitles, Flirtatious
+    opt-in, saved per local player in GameUserSettings.ini; preview per
+    tone; `OnLine` notification. Live: critical health, first study of a
+    species, journal open. `qr.Vera` console command. UI contract for
+    Codex: `Docs/UI/ATLAS/VERA_UI_CONTRACT.md`. Still open: Codex's
+    subtitle widget and settings page, voice, the FinalClan reveal (no
+    canonical event exists), oxygen/cave advice.
+
 Build-blockers (urgent — gameplay fails without these):
 - NavMesh on `L_DevTest` (now scriptable via `qr_dev_test_dressup.py`).
 - `ABP_QRPlayer` state machine empty (graph authoring is manual).

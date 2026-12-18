@@ -6,6 +6,40 @@ Use only `claude/unreal-cpp-blueprint-catchup-nGaRb`. Check the remote tip and l
 
 Brodey confirmed on 2026-12-14 that the final animals should look photorealistic and move like living creatures. Keep the alien anatomy and species cues in the Visual World Bible and PLANET_MATERIALS_SCIENCE.md. The simplified December rig reel demonstrates motion only. For final art, judge close-up surface detail, weight transfer, breathing, ground contact and reactions to the environment in Unreal under actual gameplay lighting. Check performance at herd scale too.
 
+## 2026-12-18 | Claude | VERA offline dialogue service and player preferences
+
+First task from [Claude_ATLAS.txt](Docs/UI/ATLAS/Claude_ATLAS.txt). Uncompiled. No art, widget, menu layout or ATLAS animation touched. Codex binds the UI from [VERA_UI_CONTRACT.md](Docs/UI/ATLAS/VERA_UI_CONTRACT.md).
+
+- **Service.** `UQRVeraSubsystem` (`Public/QRVeraSubsystem.h`), a `ULocalPlayerSubsystem`, so split-screen players are independent.
+  - Pure rules live in `Public/QRVeraLogic.h`; the 40 localized lines live in `Private/QRVeraLines.cpp` (namespace `QRVera`, key = line id).
+  - Authored lines only: no network, microphone, TTS or model.
+- **Preferences.** Tone (10, Professional default), commentary frequency (Silent / Urgent only / Normal / Frequent) and subtitles, plus the Flirtatious opt-in.
+  - Saved on every change to `GameUserSettings.ini` `[/Script/QuietRiftEnigma.VeraSettings]`, keys `Tone.<local player index>` etc. This is the same file and pattern as `QRSettingsWidget`.
+  - Names are stored, not numbers. Unknown values fall back to defaults. Flirtatious without the opt-in reads back as Professional.
+- **Preview.** `PreviewTone(Tone, OutLine)` plays the Bible's completed-study line through the normal path at Requested priority, even when Silent. A newer preview replaces the last. No world, codex, greeting or warning state is touched.
+- **Notification.** `OnLine(FQRVeraLine)`: event id, line id, priority, localized `FText`, tone, display seconds, subtitle flag, preview and interrupt flags. Also `OnLineEnded(LineId, bInterrupted)` and `OnPreferencesChanged`. With nothing bound, lines fall back to the HUD toast.
+- **Live events.** All three reuse existing systems and grant nothing. K and hold V are unchanged.
+  - Critical health: polled at 0.1 s, so bleed ticks count too. Fires at 20 %, the vitals HUD's "Critical health" line, once per crossing. Re-arms at 35 %. Never while dead; death cuts unprompted lines.
+  - First study of a species: `AQRCharacter::LogFieldStudy`, only when the codex hadn't marked it Known. The codex is the memory, so an old save's Known species don't re-announce.
+  - Journal open: `AQRCharacter::OnCodexPressed`. First open of an expedition, then at most every 10 min (Frequent: 90 s).
+- **Delivery.** One line at a time: urgent > requested > discovery > ambient. A higher priority cuts the current line and it isn't replayed. Lower lines wait briefly (3–10 s) and expire. The same event never queues twice. Going quieter cuts what the new setting forbids.
+- **No leaks.** Lines never name a subject, count records or mention story threads (the line test enforces it).
+- **No save change.** VERA keeps no save data; greeting and warning memory reset with each world. Old saves load unchanged.
+- **FinalClan: not wired.** I searched again: every GDD .docx/.xlsx (text extracted), PROLOGUE_DESIGN.md, all docs and all source. "Clan" appears only in Codex's notes and in "clang/clank" sound cues. There is no canonical reveal, so there is no trigger. The Remnant tab is unaffected.
+- **Console.** `qr.Vera status | preview <Tone> | tone <Tone> | frequency <F> | subtitles 0/1 | flirt 0/1 | reset [local player]`.
+- **Tested here:**
+  - `Tools/Tests/vera.cpp` (`g++ -std=c++17 -Wall -Wextra -Wshadow`, clean): 47 checks pass. The sim mirrors the subsystem's deliver/pump/purge flow and covers settings reload, two local users, repeated events, silence, urgent interruption, preview isolation, old saves and timing.
+  - `python3 -I Tools/Tests/test_vera_lines.py`: 10 checks pass, including all tones for every line, unique keys, study lines matching the Bible table word for word, urgent lines leading with the fact, no story names, and length.
+  - Braces and parentheses balance in all touched C++.
+- **Pending (needs a build and PIE):**
+  - Compile: UHT on the new header, `GetLocalPlayerIndex`, `FTSTicker`.
+  - The checklist in MANUAL_EDITOR_TASKS.md "VERA assistant".
+  - Split-screen with a second local player.
+  - Two PIE clients.
+  - Codex's subtitle widget and settings page.
+  - The journal greeting is covered by the journal while only the toast fallback exists.
+- **Not done (later passes):** voice or audio, preferred address, profanity, emergency override, oxygen and cave advice, expedition milestone memory, ATLAS device integration.
+
 ## 2026-12-18 | Codex | ATLAS hardware and VERA direction
 
 [Design Bible](Docs/UI/ATLAS/ATLAS_VERA.md) and [Claude handoff](Docs/UI/ATLAS/Claude_ATLAS.txt). Blender 4.3 exports verified for standalone tablet and motion. No Unreal runtime changes. Claude owns offline preferences and event service. Keep existing journal until display and hand rig are tested.
