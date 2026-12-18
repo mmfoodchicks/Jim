@@ -446,9 +446,9 @@ bool AQRHarvestableBase::TakeCrewUnit(int32 Index,UQRInventoryComponent* Pack)
 		for (const auto& I : Pack->Items)
 		{
 			if (!I || !I->IsValid() || I->IsBroken()) continue;
-			TArray<FGameplayTag> Tags;
-			QRHeldToolTags(I->Definition,Tags);
-			if (Tags.ContainsByPredicate([&](const FGameplayTag& T){ return T.MatchesTag(Unit.RequiredToolTag); }))
+			TArray<FGameplayTag> ToolTags;   // not Tags: AActor::Tags (C4458)
+			QRHeldToolTags(I->Definition,ToolTags);
+			if (ToolTags.ContainsByPredicate([&](const FGameplayTag& T){ return T.MatchesTag(Unit.RequiredToolTag); }))
 			{
 				Tool=I.Get();
 				break;

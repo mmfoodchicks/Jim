@@ -72,7 +72,7 @@ void AQRResourceStreamer::RefreshForestNodes(const FVector& Viewer)
 		{
 			if (!IsValid(H) || !H->IsRegistered() || !H->IsVisible() ||
 				H->Bounds.GetBox().ComputeSquaredDistanceToPoint(Viewer)>Radius*Radius) continue;
-			const auto* Mesh=H->GetStaticMesh();
+			const UStaticMesh* Mesh=H->GetStaticMesh();
 			if (!Mesh) continue;
 			const FString MeshName=Mesh->GetName();
 			const FTCHARToUTF8 Utf8(*MeshName);

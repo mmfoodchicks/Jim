@@ -376,11 +376,11 @@ void AQRCrashClearing::DressImpact(UMaterialInterface* Fallback)
 	for (int32 I=0; I<94; ++I)
 	{
 		const int32 Row=Rand.RandRange(4,Steps-3);
-		const int32 Side=Rand.FRand()<.5f ? -1 : 1;
+		const int32 Lane=Rand.FRand()<.5f ? -1 : 1;   // not Side: QRClearing::Side (C4459)
 		const int32 K=I<68 ? 3 : I%3;
 		if (!Fragments[K]) continue;
-		const auto P=QRDressing::Track(LayoutSeed,Row,Side<0 ? 1 : 9);
-		const double X=P.X, Y=P.Y+Side*Rand.FRandRange(.1f,K==3 ? 1.5f : 2.4f);
+		const auto P=QRDressing::Track(LayoutSeed,Row,Lane<0 ? 1 : 9);
+		const double X=P.X, Y=P.Y+Lane*Rand.FRandRange(.1f,K==3 ? 1.5f : 2.4f);
 		const double Span=K==3 ? Rand.FRandRange(48.f,145.f) :
 			Rand.FRandRange(75.f,310.f)*(1.-.65*Row/Steps);
 		const double Roll=Rand.FRandRange(-24.f,24.f), PitchAngle=Rand.FRandRange(-12.f,17.f);

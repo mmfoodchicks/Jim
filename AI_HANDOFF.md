@@ -52,6 +52,7 @@ Code: new QRCodexArt.h/.cpp (owns `qr.CodexArt`), new QRWreckAssembly.h/.cpp, QR
   4. Gather a stick, a pebble, a Lattice patch, a Rustcap and a Glassbark.
   5. Visit a Galley crash and the first Razorstone Ridge.
   6. Compare against `qr.CodexArt 0`.
+- First user build (2026-12-18) failed on four errors, all in older code: `const auto*` from a `TObjectPtr` in QRResourceForest.cpp, a local `Side` shadowing `QRClearing::Side` in DressImpact, and a local `Tags` shadowing `AActor::Tags` in the harvestable's tool check. The new .cpp files had reshuffled the unity batches. All fixed. Shadowing is an error in this project, so avoid local names that match `QRClearing::` constants (`Side`, `Half`, `Pitch`, `Extent`, `Pad`) inside `using namespace QRClearing`, and AActor members (`Tags`, `Owner`, `Instigator`, `Children`).
 - Review notes (one Fable pass: no blockers, six minor findings, all applied):
   - Harvestable bodies are picked on the host and replicated. Before, clients re-hashed a rounded spawn location, so about 1 in 1,000 plants could differ.
   - Ring B and Bore Eight build from the host's replicated choice even when a client's `qr.CodexArt` is 0. `IsAvailable` (host only) still honours the cvar.
