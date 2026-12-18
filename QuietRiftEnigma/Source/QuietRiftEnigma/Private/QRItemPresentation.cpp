@@ -1,5 +1,6 @@
 #include "QRItemPresentation.h"
 #include "QRFieldArt.h"
+#include "QRFieldCaptures.inl"
 #include "QRItemCatalog.h"
 #include "QRItemDefinition.h"
 #include "QRItemInstance.h"
@@ -86,6 +87,26 @@ namespace QRItemPresentation
 	{
 		if (!Def) return nullptr;
 		if (auto* Authored = Def->InventoryIcon.LoadSynchronous()) return Authored;
+		// Use distinct model renders for starter items before generic family art.
+		struct FCapture { FName Id; const QRFieldArt::Color* Data; };
+		static const FCapture Captures[] = {
+			{FName(TEXT("MAT_BINDING_ROPE")), QRFieldCaptures::MAT_BINDING_ROPE},
+			{FName(TEXT("MAT_BRANCH")), QRFieldCaptures::MAT_BRANCH},
+			{FName(TEXT("MAT_FIBER_BUNDLE")), QRFieldCaptures::MAT_FIBER_BUNDLE},
+			{FName(TEXT("MAT_STONE_CHUNK")), QRFieldCaptures::MAT_STONE_CHUNK},
+			{FName(TEXT("TOL_STONE_FLAKE")), QRFieldCaptures::TOL_STONE_FLAKE},
+			{FName(TEXT("TOL_STONE_PICK")), QRFieldCaptures::TOL_STONE_PICK},
+			{FName(TEXT("WPN_STONE_AXE")), QRFieldCaptures::WPN_STONE_AXE},
+		};
+		for (int32 Index=0; Index<static_cast<int32>(UE_ARRAY_COUNT(Captures)); ++Index)
+		{
+			if (Captures[Index].Id!=Def->ItemId) continue;
+			const int32 Key=1024+Index;
+			if (auto* Existing=Images.FindRef(Key).Get()) return Existing;
+			QRFieldArt::Canvas Rendered(QRFieldCaptures::Side,QRFieldCaptures::Side);
+			FMemory::Memcpy(Rendered.Pixels.data(),Captures[Index].Data,Rendered.Pixels.size()*sizeof(QRFieldArt::Color));
+			return Cache(Key,Rendered);
+		}
 		const auto G = Family(Def);
 		if (auto* T = Images.FindRef(int32(G)).Get()) return T;
 		return Cache(int32(G),QRFieldArt::Icon(G));

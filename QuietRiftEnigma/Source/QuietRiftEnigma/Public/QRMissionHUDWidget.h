@@ -6,6 +6,8 @@
 
 class UTextBlock;
 class UBorder;
+class UProgressBar;
+class USizeBox;
 class UVerticalBox;
 class UQRMissionDirector;
 
@@ -37,6 +39,8 @@ protected:
 	virtual void NativeTick(const FGeometry& MyGeometry, float InDeltaTime) override;
 
 private:
+	UPROPERTY() TArray<TObjectPtr<UProgressBar>> Meters;
+	UPROPERTY() TArray<TObjectPtr<USizeBox>> Tracks;
 	float DistanceRefreshAccum = 0.0f;
 	UPROPERTY() TObjectPtr<UBorder> MissionPanel;
 	UPROPERTY() TObjectPtr<UTextBlock> Heading;
