@@ -482,9 +482,10 @@ Genuinely-missing gaps, in priority order (see §N of
     `TN_PRIM_*` (`RequiredDiscoveries`). Every bench lists only researched
     recipes. F on a villager = `UQRColonistTalkWidget`; in survival the
     starter village are survivors you recruit (trust + their need, GDD
-    MQ_002). One-button data: `qr_setup_survival.run()`. Still open:
-    photoreal meshes for stick / flake / stone pick / forage nodes,
-    dog follow.
+    MQ_002). One-button data: `qr_setup_survival.run()`. Stick, flake
+    and stone pick now have Codex meshes (ForkedStick; Field05 pick and
+    flake via `FQRItemCatalog::PreferredMeshPath`, 2026-12-18). Still
+    open: dog follow.
 
 16. **Loading screen + staged world build** — 🟡 code landed 2026-12-11,
     unreviewed and uncompiled by Claude. `UQRLoadingScreenSubsystem` +

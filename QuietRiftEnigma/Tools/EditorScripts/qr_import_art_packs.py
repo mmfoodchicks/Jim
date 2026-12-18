@@ -6,6 +6,7 @@ Codex hands art over as packs in the repo's Art/ folder, next to
 QuietRiftEnigma/:
 
   Art/Forest/Shelf01..04   forest canopy, ferns, fungi, deadwood, basalt landforms
+  Art/Forest/Field05       stone pick + flake (Handheld), four litter patches (Flora)
   Art/Crash/Impact01       First Impact cryo + salvage wreck pieces
   Art/Crash/Rib02          Ring B habitat decks (B3, B4 and shared maps zips)
   Art/Crash/Bore03         Bore Eight workshop wreck
@@ -243,6 +244,7 @@ def run(packs=None, extract_only=False, biomes=True):
                 records[m].get("bucket", pbr["FOLDER_TO_BUCKET"].get(records[m]["folder"], records[m]["folder"])), m)))
         result[name] = ok
         _log("{}: {} of {} meshes in /Game/Meshes".format(name, ok, len(mine)))
-    if biomes and any(n.startswith("Shelf") and result.get(n) for n in wanted):
+    # Forest packs with ground dressing: Shelf01-04, Field05 (litter patches).
+    if biomes and any(n.startswith(("Shelf", "Field")) and result.get(n) for n in wanted):
         _reseed_biomes()
     return result

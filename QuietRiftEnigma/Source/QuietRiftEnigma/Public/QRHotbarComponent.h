@@ -123,6 +123,11 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Hotbar|Swap")
 	float GetLowerAlpha() const;
 
+	// The whole swap as 0..1 (lowering is the first half), -1 when none is
+	// showing. The hotbar HUD's draw indicator reads it.
+	UFUNCTION(BlueprintPure, Category = "Hotbar|Swap")
+	float GetSwapProgress() const;
+
 	// Save-restore path: set the active slot WITHOUT the SelectSlot toggle
 	// (SelectSlot(i) on an already-active i deactivates). -1 = no active
 	// slot. bSyncHand re-routes the hand to the slot (and empties it for

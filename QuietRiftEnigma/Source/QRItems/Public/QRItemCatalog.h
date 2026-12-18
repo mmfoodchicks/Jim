@@ -55,6 +55,11 @@ public:
 	// ids GetSpec rejects.
 	static UQRItemDefinition* Synthesize(FName ItemId);
 
+	// The catalog's preferred mesh for an id (a Codex body named other than
+	// SM_<ItemId>), or empty. Seeded assets without a WorldMesh fall back
+	// to it in hand and on the ground.
+	static FString PreferredMeshPath(FName ItemId);
+
 	// "MAT_FIBER_BUNDLE" -> "Fiber Bundle" (prefix dropped, words capped).
 	static FString PrettyName(FName ItemId);
 

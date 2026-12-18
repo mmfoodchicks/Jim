@@ -26,6 +26,15 @@ run()
 - [ ] Harvest: hold left click on a tree with an axe. "Chopping n / N", then "Timber!" and the trunk falls away from you once. Try a pick on rock, a miss, the wrong tool (jolt, "Wrong tool"), and F with bare hands (twigs, pebbles). Watch the wear bar on the slot drop with each contact.
 - [ ] Co-op: a second player should see your item in hand, the swap dip and the swing arc. Test a client swinging and swapping.
 - [ ] No DataTable reimport is needed for this batch.
+- [ ] Codex's Field05 tools and litter, plus its Glassbark surface revision (Shelf02). Play stopped, save first. The Field05 run also re-seeds the biome palettes:
+
+```python
+exec(open(r'D:\QuietRiftEnigma\Jim\QuietRiftEnigma\Tools\EditorScripts\qr_import_art_packs.py').read())
+run(packs=["Field05"])
+run(packs=["Shelf02"], biomes=False)
+```
+
+- [ ] In Play: equip the stone pick and the flake. Check the hold, the size in hand and on the ground, and that the axe is still the old mesh. Walk through the litter patches; twigs and pebbles should still be visible. Swap tools and watch the gold line over the slot fill as the tool comes up.
 
 ## First Impact material repair after the December 14 playtest
 

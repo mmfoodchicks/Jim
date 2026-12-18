@@ -71,6 +71,13 @@ namespace QRItemCatalogImpl
 			Add(TEXT("TOL_STONE_PICK"), TEXT("Stone Pick"),
 				TEXT("A pointed stone head lashed to a stick. Breaks outcrops for stone and sparkstone."),
 				C::Tool, 1.6f, 1, 60.0f, TEXT("Tool.Pickaxe"), nullptr, 1, 3);
+			// Codex Field05 bodies (SOCKET_Grip at the origin, +X to the head).
+			// The stone axe keeps SM_WPN_STONE_AXE; Field05's celt is only an
+			// alternate to compare.
+			T.FindChecked(FName(TEXT("TOL_STONE_FLAKE"))).MeshPath =
+				TEXT("/Game/Meshes/Handheld/SM_QR_FieldFlake.SM_QR_FieldFlake");
+			T.FindChecked(FName(TEXT("TOL_STONE_PICK"))).MeshPath =
+				TEXT("/Game/Meshes/Handheld/SM_QR_FieldPick.SM_QR_FieldPick");
 			Add(TEXT("WPN_STONE_AXE"), TEXT("Stone Axe"),
 				TEXT("A ground stone head lashed to a stick. Fells trees for logs."),
 				C::Tool, 1.4f, 1, 60.0f, TEXT("Tool.Axe"), nullptr, 1, 3);
@@ -397,6 +404,12 @@ UQRItemDefinition* FQRItemCatalog::Synthesize(FName ItemId)
 		"('%s'%s). Run qr_seed_master_items / qr_seed_items for its icon."),
 		*ItemId.ToString(), *S.Name, Mesh.IsValid() ? TEXT(", mesh found") : TEXT(", no mesh"));
 	return Def;
+}
+
+FString FQRItemCatalog::PreferredMeshPath(FName ItemId)
+{
+	FQRItemSpec S;
+	return GetSpec(ItemId, S) ? S.MeshPath : FString();
 }
 
 FText FQRItemCatalog::DisplayNameOf(FName ItemId)

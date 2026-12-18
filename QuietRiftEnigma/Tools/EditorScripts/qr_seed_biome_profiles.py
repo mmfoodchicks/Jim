@@ -379,16 +379,25 @@ def _dressing_specs(catalog_specs, legacy, exists):
 # Shelf04 rocks sit with their contact plane at Z=0 (burial authored),
 # so their z is 0 and their scale stays near real size.
 _SHELF = ("BP_BasaltShelf", "BP_WindPlains", "BP_RidgeShadows")
+# Field05 ground patches (2026-12-18): thin, no hulls (pawns walk through),
+# small bounds so the scatter's size-scaled cull drops them early.
+_CANOPY = ("BP_BasaltShelf", "BP_MeltlineEdges", "BP_WetBasins", "BP_MossFields", "BP_ShallowFens")
+_GLASSBARK = ("BP_BasaltShelf", "BP_MeltlineEdges")
+_DAMP = ("BP_MeltlineEdges", "BP_WetBasins", "BP_ShallowFens", "BP_MossFields")
 CODEX_ALTERNATES = {
     "SM_NAT_MOSS_DARK":          (0.5, [("Flora", "MossCushionDark", 2.0, None, None, None),
                                         ("Flora", "MossCushion", 1.0, None, None,
                                          ("BP_MossFields", "BP_WetBasins"))]),
-    "SM_NAT_MOSS_TEAL":          (0.5, [("Flora", "MossMatTeal", 1.0, None, None, None)]),
-    "SM_NAT_AMBER_FUNGUS":       (0.6, [("Flora", "AmberCups", 1.0, None, None, None)]),
+    "SM_NAT_MOSS_TEAL":          (0.5, [("Flora", "MossMatTeal", 1.0, None, None, None),
+                                        ("Flora", "MossFans", 0.6, (0.85, 1.15), 0.0, _DAMP)]),
+    "SM_NAT_AMBER_FUNGUS":       (0.6, [("Flora", "AmberCups", 1.0, None, None, None),
+                                        ("Flora", "SporePins", 0.6, (0.85, 1.15), 0.0, None)]),
     "SM_NAT_GLASSBARK_SNAG":     (0.6, [("Flora", "GlassbarkSnag", 1.0, None, None, None)]),
     "SM_NAT_DEADFALL_GLASSBARK": (0.6, [("Flora", "GlassbarkFall", 1.0, None, None, None)]),
     "SM_NAT_LITTER_BRANCHES":    (0.4, [("Flora", "LeafDrift", 1.0, None, None,
-                                         ("BP_BasaltShelf", "BP_MeltlineEdges"))]),
+                                         ("BP_BasaltShelf", "BP_MeltlineEdges")),
+                                        ("Flora", "OpalFall", 1.0, (0.85, 1.2), 0.0, _CANOPY),
+                                        ("Flora", "RindScrolls", 0.5, (0.85, 1.15), 0.0, _GLASSBARK)]),
     "SM_NAT_WINDGRASS":          (0.5, [("Flora", "WindTuft", 3.0, None, None, None),
                                         ("Flora", "WindLeeward", 1.0, None, None, None)]),
     "SM_NAT_PEBBLES_BASALT":     (0.5, [("Flora", "PebblePair", 1.0, None, None,

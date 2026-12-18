@@ -447,6 +447,11 @@ float UQRHotbarComponent::GetLowerAlpha() const
 		float(NowSeconds() - LocalVisStart), SwapLowerSeconds, SwapRaiseSeconds);
 }
 
+float UQRHotbarComponent::GetSwapProgress() const
+{
+	return QRHotbarLogic::SwapProgress(LocalVisPhase, GetLowerAlpha());
+}
+
 void UQRHotbarComponent::SetLocalVisPhase(uint8 Phase)
 {
 	LocalVisAlpha0 = GetLowerAlpha();

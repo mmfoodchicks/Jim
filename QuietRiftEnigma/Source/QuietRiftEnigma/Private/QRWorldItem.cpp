@@ -1,5 +1,6 @@
 #include "QRWorldItem.h"
 #include "QRItemDefinition.h"
+#include "QRItemCatalog.h"
 #include "QRItemInstance.h"
 #include "QRInventoryComponent.h"
 #include "QRCodexSubsystem.h"
@@ -65,6 +66,14 @@ void AQRWorldItem::InitializeFrom(const UQRItemDefinition* Definition, int32 InQ
 	if (Mesh)
 	{
 		UStaticMesh* Loaded = Definition->WorldMesh.LoadSynchronous();
+		if (!Loaded)
+		{
+			const FString Preferred = FQRItemCatalog::PreferredMeshPath(Definition->ItemId);
+			if (!Preferred.IsEmpty())
+			{
+				Loaded = LoadObject<UStaticMesh>(nullptr, *Preferred, nullptr, LOAD_NoWarn | LOAD_Quiet);
+			}
+		}
 		if (GetClass() == AQRWorldItem::StaticClass())
 		{
 			Mesh->SetRelativeLocation(FVector::ZeroVector);

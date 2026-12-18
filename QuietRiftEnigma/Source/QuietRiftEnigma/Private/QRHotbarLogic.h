@@ -72,6 +72,17 @@ namespace QRHotbarLogic
 		return 0.f;
 	}
 
+	// The whole swap as 0..1 for a draw indicator: lowering is the first
+	// half, raising the second. -1 when no swap is showing (at rest, or
+	// once the raise has finished).
+	inline float SwapProgress(unsigned char VisPhase, float Alpha)
+	{
+		const float A = Alpha < 0.f ? 0.f : (Alpha > 1.f ? 1.f : Alpha);
+		if (VisPhase == PhaseLower) return 0.5f * A;
+		if (VisPhase == PhaseRaise && A > 0.f) return 1.f - 0.5f * A;
+		return -1.f;
+	}
+
 	// Seconds of lowering left when a swap starts at Alpha (0 from rest,
 	// part-way when it turns around mid-raise).
 	inline float LowerTimeFrom(float Alpha, float LowerSeconds)

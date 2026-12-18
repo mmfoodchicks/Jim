@@ -250,6 +250,27 @@ int main()
 		Check(S.Conserved(3), "3 items, each in one place");
 	}
 
+	std::printf("draw indicator\n");
+	{
+		Sim S = Kit();
+		Check(QRHotbarLogic::SwapProgress(S.Vis, S.Alpha()) < 0.f, "at rest: no indicator");
+		S.Select(1);
+		float Last = -1.f, AtEnd = -1.f;
+		bool bRising = true;
+		for (int F = 0; F < 119; ++F)   // 0.99 s of a 1.0 s swap
+		{
+			S.Run(1.0 / 120.0);
+			const float P = QRHotbarLogic::SwapProgress(S.Vis, S.Alpha());
+			if (P < Last - 1e-5f) bRising = false;
+			Last = P;
+		}
+		AtEnd = Last;
+		Check(bRising, "fills steadily through lower and raise");
+		Check(AtEnd > 0.97f && AtEnd <= 1.f, "nearly full as the axe comes up");
+		S.Run(0.05);
+		Check(QRHotbarLogic::SwapProgress(S.Vis, S.Alpha()) < 0.f, "clears once the axe is up");
+	}
+
 	std::printf("rapid scroll\n");
 	{
 		Sim S = Kit();

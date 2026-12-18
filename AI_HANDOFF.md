@@ -6,6 +6,26 @@ Use only `claude/unreal-cpp-blueprint-catchup-nGaRb`. Check the remote tip and l
 
 Brodey confirmed on 2026-12-14 that the final animals should look photorealistic and move like living creatures. Keep the alien anatomy and species cues in the Visual World Bible and PLANET_MATERIALS_SCIENCE.md. The simplified December rig reel demonstrates motion only. For final art, judge close-up surface detail, weight transfer, breathing, ground contact and reactions to the environment in Unreal under actual gameplay lighting. Check performance at herd scale too.
 
+## 2026-12-18 | Claude | Codex follow-ups: Field05 tools and litter, hotbar draw indicator
+
+Picked up what Codex's 2026-12-18 commits asked of Claude. Uncompiled. `Tools/Tests/hotbar.cpp` now has 42 checks, including the draw indicator, and passes. The stubbed palette test confirms weights are conserved in all 14 biomes.
+
+- **Field05 tools in hand and on the ground.** The stone pick and flake use Codex's `SM_QR_FieldPick` and `SM_QR_FieldFlake` (`/Game/Meshes/Handheld`), set as `MeshPath` in the item catalog. New `FQRItemCatalog::PreferredMeshPath`. A seeded item asset with an empty `WorldMesh` falls back to it in `AQRCharacter::RefreshHeldItemMesh` and `AQRWorldItem::InitializeFrom`. The stone axe keeps `SM_WPN_STONE_AXE`, as Codex asked; `SM_QR_FieldCelt` stays an alternate to compare. The sockets import as `Grip` and `BusinessEnd`; the third-person hold already reads `Grip`.
+- **Field05 litter on the palettes** (`qr_seed_biome_profiles.CODEX_ALTERNATES`). Each patch takes a share of an existing mesh's weight, so density is unchanged:
+  - OpalFall: with forest litter in the canopy biomes.
+  - RindScrolls: with litter where Glassbark grows (Basalt Shelf, Meltline Edges).
+  - MossFans: with teal moss in the damp biomes.
+  - SporePins: beside the amber fungus.
+  - No hulls, so pawns walk through them. The scatter's size-scaled cull drops them early.
+  - `qr_import_art_packs.run()` now re-seeds the palettes after a Field pack as well as a Shelf pack.
+- **Hotbar draw indicator** (Codex: "connect a future draw indicator to the actual equip transition"). New `UQRHotbarComponent::GetSwapProgress()`: 0–1 over the real lower and raise, or −1 when no swap is showing (`QRHotbarLogic::SwapProgress`). `UQRHotbarHUDWidget::UpdateDrawIndicator` fills the gold rule over the slot being drawn, left to right, and it is full when the item is up.
+- **Not done: the Final Clan journal reveal.** Codex's journal has the tab ready and the `Record(TEXT("STORY_FinalClan_Contact"), ...)` call, but nothing in code or the GDD text names a Final Clan encounter. No trigger was invented. The user decides what the reveal is.
+- **Needs PIE:**
+  - Pick and flake hold angle and size in hand.
+  - Whether the litter patches hide ground pickups.
+  - The indicator at 720p.
+  - Codex's own checklists: `Docs/UI/FieldKit/REVIEW.md`, `Docs/UI/SurvivalHUD/REVIEW.md`, `Docs/UI/FieldJournal/Journal.md`.
+
 ## 2026-12-18 | Claude | Movement, wreck collision, quick-access hotbar, visible tool swap, physical harvesting
 
 All five parts of the playtest request are in code. **Uncompiled.** Standalone tests pass: `Tools/Tests/locomotion.cpp` and `Tools/Tests/hotbar.cpp` (38 swap checks), both built with `g++ -std=c++17 -Wall -Wextra -Wshadow`. Braces balance in all 35 touched C++ files. The single Fable diff review could not run because Fable hit its usage limit (resets Dec 23). Claude reviewed the diff instead and fixed three member-shadowing build errors (`Tags`, `Mesh`, and `Slot` in the grid widget). **Run the Fable sign-off on this diff when the limit resets.**

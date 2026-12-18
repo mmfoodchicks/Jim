@@ -65,6 +65,11 @@ private:
 
 	float WearElapsed = 0.f;
 	void UpdateWear(int32 Index);
+
+	// Draw indicator: the gold rule over the slot being drawn fills with
+	// the hotbar's real lower / raise. -1 = none showing.
+	int32 DrawSlot = -1;
+	void UpdateDrawIndicator();
 	void RefreshAll();
 	void RefreshSlot(int32 SlotIndex);
 

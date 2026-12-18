@@ -119,6 +119,7 @@ TSharedRef<SWidget> UQRHotbarHUDWidget::RebuildWidget()
 void UQRHotbarHUDWidget::NativeTick(const FGeometry& InGeometry, float DeltaTime)
 {
 	Super::NativeTick(InGeometry,DeltaTime);
+	UpdateDrawIndicator();
 	WearElapsed += DeltaTime;
 	if (!Hotbar || WearElapsed < .25f) return;
 	WearElapsed = 0.f;
@@ -128,6 +129,24 @@ void UQRHotbarHUDWidget::NativeTick(const FGeometry& InGeometry, float DeltaTime
 		UpdateWear(I);
 		if (bWasEmpty != (WearBars[I]->GetPercent()<=0.f)) RefreshSlot(I);
 	}
+}
+
+void UQRHotbarHUDWidget::UpdateDrawIndicator()
+{
+	// Follows the hotbar's actual swap (the item lowering, then the new
+	// one rising), not a timer of its own: full when the item is up.
+	const float Progress = Hotbar ? Hotbar->GetSwapProgress() : -1.f;
+	const int32 Shown = (Hotbar && Progress >= 0.f) ? Hotbar->GetDisplaySlot() : -1;
+	if (Shown < 0 && DrawSlot < 0) return;
+	for (int32 I=0; I<SlotLines.Num(); ++I)
+	{
+		USizeBox* Rule = SlotLines[I].Get();
+		if (!Rule) continue;
+		const float Fill = I==Shown ? FMath::Clamp(Progress,.04f,1.f) : 1.f;
+		Rule->SetRenderTransformPivot(FVector2D(0.f,.5f));
+		Rule->SetRenderScale(FVector2D(Fill,1.f));
+	}
+	DrawSlot = Shown;
 }
 
 void UQRHotbarHUDWidget::UpdateWear(int32 Index)

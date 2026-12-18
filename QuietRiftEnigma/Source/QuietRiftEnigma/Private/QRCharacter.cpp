@@ -2718,6 +2718,16 @@ void AQRCharacter::RefreshHeldItemMesh()
 			// invisible in hand — playtest report).
 			if (!TargetMesh)
 			{
+				// A body named other than SM_<ItemId> (Codex's Field05 pick
+				// and flake) is listed in the item catalog.
+				const FString Preferred = FQRItemCatalog::PreferredMeshPath(HandDef->ItemId);
+				if (!Preferred.IsEmpty())
+				{
+					TargetMesh = LoadObject<UStaticMesh>(nullptr, *Preferred, nullptr, LOAD_NoWarn | LOAD_Quiet);
+				}
+			}
+			if (!TargetMesh)
+			{
 				static const TCHAR* Buckets[] = {
 					TEXT("weapons_assets"), TEXT("Weapons"),
 					TEXT("Handheld"), TEXT("items_handheld"),
