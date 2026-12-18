@@ -6,7 +6,7 @@
 #include "QRTypes.h"
 #include "QRCodexWidget.generated.h"
 
-class UVerticalBox;
+class UWrapBox;
 class UScrollBox;
 class UEditableTextBox;
 class UTextBlock;
@@ -45,7 +45,7 @@ private:
 	void ShowDetail();
 	UPROPERTY() TObjectPtr<UQRCodexSubsystem> Codex = nullptr;
 
-	UPROPERTY() TObjectPtr<UVerticalBox> CategoryColumn = nullptr;
+	UPROPERTY() TObjectPtr<UWrapBox> CategoryTabs = nullptr;
 	UPROPERTY() TObjectPtr<UScrollBox>   EntryList      = nullptr;
 	UPROPERTY() TObjectPtr<UTextBlock>   ProgressText   = nullptr;
 

@@ -6,6 +6,10 @@ Use only `claude/unreal-cpp-blueprint-catchup-nGaRb`. Check the remote tip and l
 
 Brodey confirmed on 2026-12-14 that the final animals should look photorealistic and move like living creatures. Keep the alien anatomy and species cues in the Visual World Bible and PLANET_MATERIALS_SCIENCE.md. The simplified December rig reel demonstrates motion only. For final art, judge close-up surface detail, weight transfer, breathing, ground contact and reactions to the environment in Unreal under actual gameplay lighting. Check performance at herd scale too.
 
+## 2026-12-18 | Codex | Journal tabs and expedition menus
+
+Discovery-filtered journal, local survival guides and menu presentation. Claude, connect the FinalClan record at the intended reveal. [Journal.md](Docs/UI/FieldJournal/Journal.md) includes the exact call and PIE checks.
+
 ## 2026-12-18 | Codex | Equipment, hotbar and survival HUD
 
 Inventory art, stack badges, gear hints, tool wear and contextual vital warnings. Gameplay remains with Claude. Rebuild Editor before testing. [Changes, rationale and PIE checklist](Docs/UI/SurvivalHUD/REVIEW.md).

@@ -44,18 +44,21 @@ TSharedRef<SWidget> UQRMainMenuWidget::RebuildWidget()
 		Background->SetAnchors(FAnchors(0,0,1,1));
 		Background->SetOffsets(FMargin(0));
 
-		auto* Panel = QRFieldUI::Sheet(WidgetTree,Canvas,466,562,HAlign_Left,35,/*bFrameless*/true);
+		auto* Panel = QRFieldUI::Sheet(WidgetTree,Canvas,498,628,HAlign_Left,35,/*bFrameless*/true);
 		auto* Column = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
 		QRFieldUI::ScrollColumn(WidgetTree,Panel,Column);
 		const bool bHasSave = UGameplayStatics::DoesSaveGameExist(AutosaveSlotName, 0);
-		QRFieldUI::Line(WidgetTree,Column,TEXT("JOVIAN ORBIT    /    2057"),10,QRFieldUI::Ice,170,14);
-		auto* Title = QRFieldUI::Line(WidgetTree,Column,TEXT("QUIET RIFT"),38,QRFieldUI::Paper,130);
+		QRFieldUI::Line(WidgetTree,Column,TEXT("JOVIAN ORBIT    /    2057"),12,QRFieldUI::Ice,170,14);
+		auto* Title = QRFieldUI::Line(WidgetTree,Column,TEXT("QUIET RIFT"),42,QRFieldUI::Paper,130);
 		Title->SetShadowOffset(FVector2D(0,2));
 		Title->SetShadowColorAndOpacity(FLinearColor(.0f,.0f,.0f,.8f));
-		QRFieldUI::Line(WidgetTree,Column,TEXT("ENIGMA"),16,QRFieldUI::Dawn,510,29);
+		QRFieldUI::Line(WidgetTree,Column,TEXT("ENIGMA"),18,QRFieldUI::Dawn,510,16);
+		Column->AddChildToVerticalBox(QRFieldUI::Rule(WidgetTree,QRFieldUI::Ice,2))->SetPadding(FMargin(0,0,0,10));
+		QRFieldUI::Line(WidgetTree,Column,bHasSave ? TEXT("EXPEDITION    /    SAVE FOUND") : TEXT("BEGIN AN EXPEDITION"),11,QRFieldUI::Ice,100,4);
 		ContinueButton = MakeMenuButton(Column, TEXT("Continue"));
 		NewGameButton     = MakeMenuButton(Column, TEXT("New Survival Game"), &NewGameLabel);
 		NewCreativeButton = MakeMenuButton(Column, TEXT("New Creative Game"), &NewCreativeLabel);
+		Column->AddChildToVerticalBox(QRFieldUI::Rule(WidgetTree,QRFieldUI::Action,2))->SetPadding(FMargin(0,9));
 		SettingsButton = MakeMenuButton(Column, TEXT("Settings"));
 		QuitButton     = MakeMenuButton(Column, TEXT("Quit"));
 
@@ -74,7 +77,7 @@ TSharedRef<SWidget> UQRMainMenuWidget::RebuildWidget()
 		QRFieldUI::MenuStyle(bHasSave ? ContinueButton.Get() : NewGameButton.Get(),QRFieldUI::Action);
 		QRFieldUI::Type(TravelError,12,QRFieldUI::Dawn);
 		TravelError->SetAutoWrapText(true);
-		QRFieldUI::Line(WidgetTree,Column,bHasSave ? TEXT("QuickSave available") : TEXT("No saved expedition"),11,QRFieldUI::Soft);
+		QRFieldUI::Line(WidgetTree,Column,bHasSave ? TEXT("Starting a new expedition replaces your save.") : TEXT("Continue unlocks after your first save."),12,QRFieldUI::Soft);
 	}
 	return Super::RebuildWidget();
 }
