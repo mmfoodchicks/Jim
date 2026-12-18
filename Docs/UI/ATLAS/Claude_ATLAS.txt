@@ -1,0 +1,17 @@
+Claude — Quiet Rift Enigma | ATLAS + VERA | 18 Dec 2026
+
+Work on claude/unreal-cpp-blueprint-catchup-nGaRb only. Refresh the branch and read AI_HANDOFF.md first. Preserve local work. Codex is working concurrently on the device art, visual UI, motion study and design Bible. No need to wait for art.
+
+YOUR FIRST TASK
+Build a small offline VERA dialogue service and player preference model. Leave QRCodexWidget, menu layouts, art and the ATLAS animation to Codex. Start with subtitles and one callable preview per tone. No API, microphone, TTS or downloaded model required.
+
+1. Reuse the project's local settings pattern. Persist tone, commentary frequency and subtitles per local player. Tone options are Professional (default), Endearing, Sassy, Sarcastic, Motherly, Flirtatious, Military, Enthusiastic, Unhinged and Minimalist. Keep flirtation opt-in. Preview must not affect world state or history.
+2. Expose a UI-facing preview call, preference setters and a local notification carrying event ID, line ID, priority and localized FText. Send Codex the actual header path and signatures so the UI can bind once.
+3. First live events should be critical health threshold crossing, completed wildlife study and journal open. Suppress repeats, prioritize urgent warnings, respect silent settings and never leak undiscovered lore. Reuse the existing survival, field study and codex systems. Keep K and hold V working. No new gameplay rewards or automatic research.
+4. Locate the canonical Final Clan reveal before wiring a FinalClan discovery. No guessed trigger. Existing Remnant site observation already opens its tab. See Docs/UI/FieldJournal/Journal.md.
+5. Test settings reload, two local users, repeated events, silence, urgent interruption, and old saves. Record tested vs pending in AI_HANDOFF.md. Push only your files to the shared branch. Recheck head before pushing.
+
+ART CONTRACT
+ATLAS is the hardware. VERA is the local assistant. Blender source uses +Z front, +Y up, origin at chassis center. Display is 256 x 144 mm, centered 10.3 mm forward, UV0 16:9. ATLAS_Body parents ATLAS_Display, ATLAS_Wake and ATLAS_Wheel. Device animation only. No hand rig or UE import yet. Do not replace the existing viewport journal until hands, focus and fallback are verified. 2042 is industrial design inspiration. Preserve the prologue's 2049 launch and 2057 crash.
+
+Reply with files touched, UI contract, test evidence and commit SHA. Avoid unrelated refactors.

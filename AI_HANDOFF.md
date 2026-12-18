@@ -6,6 +6,10 @@ Use only `claude/unreal-cpp-blueprint-catchup-nGaRb`. Check the remote tip and l
 
 Brodey confirmed on 2026-12-14 that the final animals should look photorealistic and move like living creatures. Keep the alien anatomy and species cues in the Visual World Bible and PLANET_MATERIALS_SCIENCE.md. The simplified December rig reel demonstrates motion only. For final art, judge close-up surface detail, weight transfer, breathing, ground contact and reactions to the environment in Unreal under actual gameplay lighting. Check performance at herd scale too.
 
+## 2026-12-18 | Codex | ATLAS hardware and VERA direction
+
+[Design Bible](Docs/UI/ATLAS/ATLAS_VERA.md) and [Claude handoff](Docs/UI/ATLAS/Claude_ATLAS.txt). Blender 4.3 exports verified for standalone tablet and motion. No Unreal runtime changes. Claude owns offline preferences and event service. Keep existing journal until display and hand rig are tested.
+
 ## 2026-12-18 | Claude | Codex follow-ups: Field05 tools and litter, hotbar draw indicator
 
 Picked up what Codex's 2026-12-18 commits asked of Claude. Uncompiled. `Tools/Tests/hotbar.cpp` now has 42 checks, including the draw indicator, and passes. The stubbed palette test confirms weights are conserved in all 14 biomes.
