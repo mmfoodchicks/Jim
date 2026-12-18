@@ -272,7 +272,8 @@ the reverse). Keep it that way.
   wall progress and condition (older walls are finished and sound),
   v13 2026-12-15 shared crew directives, reserve milestones, unique wall IDs and timed timber priority,
   v14 2026-12-18 NPC looks (`AppearancePreset/Seed/Body` on `FQRNPCSaveData`; pre-v14 → the look
-  the name gives) —
+  the name gives), v15 2026-12-18 hotbar slot instance GUIDs (`HotbarSlotGuids`; pre-v15 → match
+  by item id) —
   hotbar, ground-item, camp, world and remnant capture live in `AQRGameMode` as the
   documented module-boundary exception): all capture/apply
   logic lives in `FQRSaveSnapshot` (`QRSaveNet/QRSaveSnapshotLibrary`).
@@ -509,6 +510,18 @@ Genuinely-missing gaps, in priority order (see §N of
     Razorstone Ridge (`QRWreckAssembly`); First Impact props and Shelf04
     creek banks dress the clearing. Still open: PIE checks of nav, wading
     and frame cost (AI_HANDOFF.md 2026-12-18 entry).
+
+19. **Hands: quick-access hotbar, visible swap, physical harvesting,
+    movement + wreck collision fixes** — 🟡 code landed 2026-12-18,
+    uncompiled, Fable sign-off pending (limit). Hotbar slots hold real item
+    instances (save v15); selecting lowers / swaps / raises over ~1 s
+    (`QRHotbarLogic.h`, tested); left click swings a tool
+    (`QRCharacterTools.cpp`), axes fell trees once (`AQRHarvestableBase::Fell`);
+    gait from velocity vs facing (`QRLocomotion.h`, `QRMeshFacing`,
+    `qr.DebugLocomotion 1`); stalled chases disengage; wreck hulls import
+    (`qr_check_art_collision.run()`, `qr.DiagnoseWrecks 60`). Still open:
+    PIE checks listed in AI_HANDOFF.md, melee weapons don't harvest,
+    half-chopped work isn't saved.
 
 Build-blockers (urgent — gameplay fails without these):
 - NavMesh on `L_DevTest` (now scriptable via `qr_dev_test_dressup.py`).

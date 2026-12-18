@@ -129,6 +129,9 @@ Galepack, Trench Diggers Sapper): ❌ no system.
 | Spatial inventory (Body / ChestRig / Backpack grids) | `UQRInventoryComponent`, full spatial placement + rotate + move | ✅ |
 | Inventory grid UMG | `UQRInventoryGridWidget` (I key) | ✅ Post |
 | Hotbar (1–9 + scroll) | `UQRHotbarComponent` + `UQRHotbarHUDWidget` | ✅ |
+| Quick-access binding + visible swap (2026-12-18) | Slots hold real item instances (bind from pockets / rig / pack; save v15 GUIDs); ~1 s lower → swap → raise, replicated, attacks blocked; rules in `QRHotbarLogic.h` (tested) | 🟡 uncompiled |
+| Physical harvesting (2026-12-18) | LMB swings the held tool (`QRCharacterTools.cpp`): reach + tool check at contact, wear, impact sound; axe hits fell a tree once (`AQRHarvestableBase::Fell` + replicated topple); pick chips ore; F stays bare hands | 🟡 uncompiled |
+| Locomotion facing / backpedal / chase disengage (2026-12-18) | `QRLocomotion.h`, `QRMeshFacing`, `AQRWildlifeAIController::DisengageTarget` | 🟡 uncompiled |
 | Hand slot states (Empty / Equipped / Shoulder-stacked / Bulk) | `EQRHandsSlotState` + replicated logic | ✅ |
 | Encumbrance + sprint cutoff at E≥0.85 | `UQRInventoryComponent::IsOverEncumbered` | ✅ |
 | Footstep cadence + surface SFX | `AQRCharacter::Tick` + `QRUISound::PlayFootstep` | ✅ Post |

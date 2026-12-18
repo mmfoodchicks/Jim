@@ -266,6 +266,11 @@ private:
 
 	bool bAnimIsWalking = false;
 	FVector LastFrameLocation = FVector::ZeroVector;
+	// Frame-to-frame motion, smoothed over ~0.15 s so replicated (bursty)
+	// movement and one-frame hitches do not flicker the clip.
+	FVector SmoothedVelocity = FVector::ZeroVector;
+	// QRLocomotion::EGait of the last pick, for hysteresis.
+	uint8 LastGait = 0;
 
 	// Token for the last-played anim asset (path hash) so we can avoid
 	// PlayAnimation calls that would restart the current sequence.

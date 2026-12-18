@@ -898,11 +898,39 @@ void AQRGameMode::RestoreHotbar(AQRCharacter* Player)
 	UQRItemInstance* const Hand = Inv->HandSlot.Get();
 	UQRItemInstance* const Off  = Inv->OffhandSlot.Get();
 
+	// 0. v15: the exact item each slot held, by instance GUID (hand,
+	//    offhand, then the grids). Slots it can't find fall through to the
+	//    id match below (pre-v15 saves, or an item that is gone).
+	const TArray<FGuid>& Guids = PendingLoadedData.HotbarSlotGuids;
+	if (Guids.Num() > 0)
+	{
+		TMap<FGuid, UQRItemInstance*> ByGuid;
+		auto Index = [&ByGuid](UQRItemInstance* I)
+		{
+			if (I && I->IsValid() && I->InstanceGuid.IsValid() && !ByGuid.Contains(I->InstanceGuid))
+				ByGuid.Add(I->InstanceGuid, I);
+		};
+		Index(Hand);
+		Index(Off);
+		for (UQRItemInstance* Inst : Inv->Items) Index(Inst);
+		for (int32 i = 0; i < FMath::Min(N, Guids.Num()); ++i)
+		{
+			if (!Guids[i].IsValid()) continue;
+			UQRItemInstance** Found = ByGuid.Find(Guids[i]);
+			if (Found && *Found && !Claimed.Contains(*Found) && Matches(*Found, Ids[i]))
+			{
+				Bound[i] = *Found;
+				Claimed.Add(*Found);
+			}
+		}
+	}
+
 	// 1. The active slot claims the HAND instance first. ApplyInventory
 	//    puts the held item in HandSlot, outside Items -- matching only
 	//    against Items bound the active slot to a second stack (or to
 	//    nothing), and the old SelectSlot then swapped the hand to it.
-	if (WantActive >= 0 && WantActive < N && Matches(Hand, Ids[WantActive]))
+	if (WantActive >= 0 && WantActive < N && !Bound[WantActive] && !Claimed.Contains(Hand)
+		&& Matches(Hand, Ids[WantActive]))
 	{
 		Bound[WantActive] = Hand;
 		Claimed.Add(Hand);
@@ -1384,11 +1412,12 @@ bool AQRGameMode::BuildSaveData(FQRGameSaveData& Data)
 	if (Player->Hotbar)
 	{
 		Data.HotbarSlotItemIds.Reset();
+		Data.HotbarSlotGuids.Reset();
 		for (UQRItemInstance* Slot : Player->Hotbar->Slots)
 		{
-			Data.HotbarSlotItemIds.Add(
-				(Slot && Slot->IsValid() && Slot->Definition)
-					? Slot->Definition->ItemId : NAME_None);
+			const bool bLive = Slot && Slot->IsValid() && Slot->Definition;
+			Data.HotbarSlotItemIds.Add(bLive ? Slot->Definition->ItemId : NAME_None);
+			Data.HotbarSlotGuids.Add(bLive ? Slot->InstanceGuid : FGuid());
 		}
 		Data.HotbarActiveSlot = Player->Hotbar->ActiveSlotIndex;
 	}

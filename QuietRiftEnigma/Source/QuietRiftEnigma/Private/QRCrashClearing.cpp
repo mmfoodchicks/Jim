@@ -1,4 +1,5 @@
 #include "QRCrashClearing.h"
+#include "QRCollisionCheck.h"
 #include "QRClearingLayout.h"
 #include "QRWildlands.h"
 #include "QRWoodland.h"
@@ -211,6 +212,7 @@ void AQRCrashClearing::BuildWreck()
 		C->SetRelativeTransform(QRClearing::Fit(Mesh, FVector(X * 100, Y * 100, GroundCm(X,Y)), R, Width, false, Sink));
 		C->SetCollisionProfileName(TEXT("BlockAllDynamic"));
 		C->RegisterComponent();
+		QRCollisionCheck::GuardPawnCollision(C);
 	};
 	Piece(TEXT("SM_POI_CryoPodCluster"), TEXT("CryoFan"), 15, -6.6, 560, FRotator(-7, 58, 11), 34);
 	Piece(TEXT("SM_POI_AvionicsWreck"), TEXT("SpineBreach"), 23, -11, 1130, FRotator(15, -29, -21), 180);
@@ -429,6 +431,7 @@ void AQRCrashClearing::DressCradle()
 		C->SetCollisionProfileName(TEXT("BlockAllDynamic"));
 		C->SetGenerateOverlapEvents(false);
 		C->RegisterComponent();
+		QRCollisionCheck::GuardPawnCollision(C);
 	};
 	auto OnGround = [this](const FVector& Cm, double Lift)
 	{
@@ -502,6 +505,7 @@ void AQRCrashClearing::DressCreekBanks()
 		C->SetGenerateOverlapEvents(false);
 		C->SetCullDistance(16000.f);
 		C->RegisterComponent();
+		QRCollisionCheck::GuardPawnCollision(C);
 		++Placed[Mesh == Dry ? 1 : 0];
 	});
 	UE_LOG(LogTemp, Log, TEXT("[QRClearing] Creek banks: %d CreekBar, %d DryCutbank"), Placed[0], Placed[1]);

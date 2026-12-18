@@ -147,6 +147,25 @@ private:
 	float ProgressAt = -1.f;
 	int32 FailedLegs = 0;
 	float LogStallAfter = 0.f;
+	// One detour side per stall episode, so a blocked animal works along
+	// an obstacle instead of swaying left and right in front of it.
+	int32 SteerSide = 1;
+	bool bSteerEpisode = false;
+
+	// A chase that stops closing on its target (deep water, a cliff, a
+	// wall the nav mesh does not cross) gives up instead of swaying at the
+	// edge, and leaves that target alone while it stays near where it was.
+	double ChaseAnchor = 0;
+	double ChaseSince = -1;
+	int32 ChasePathFails = 0;
+	TWeakObjectPtr<AActor> Unreachable;
+	FVector UnreachableAt = FVector::ZeroVector;
+	float UnreachableUntil = 0.f;
+	bool IsUnreachable(const AActor* Target, float Now) const;
+	// Drops the current target and resets every steering and pursuit
+	// field, then sends the animal to wander (or to flee when bFlee and the
+	// target hurt it). bRemember marks the target unreachable for a while.
+	void DisengageTarget(float Now, bool bRemember, bool bFlee, const TCHAR* Why);
 
 	float NextAttackAtSec = 0.0f;
 	bool bMoveOutstanding = false;

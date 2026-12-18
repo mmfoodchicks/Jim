@@ -1,4 +1,6 @@
 #include "QRNPCBrainComponent.h"
+#include "QRLocomotion.h"
+#include "QRMeshFacing.h"
 #include "QRNPCColonist.h"
 #include "QRNPCMovement.h"
 #include "QRCivilianReactionComponent.h"
@@ -147,8 +149,26 @@ void UQRNPCBrainComponent::ApplyAnimForState(float DeltaSeconds)
 	if (!SMC || !Owner || DeltaSeconds <= 0.0f) return;
 
 	const FVector Now = Owner->GetActorLocation();
-	const float Speed = (Now - LastFrameLocation).Size2D() / DeltaSeconds;
+	FVector FrameVelocity = (Now - LastFrameLocation) / DeltaSeconds;
+	FrameVelocity.Z = 0.0;
 	LastFrameLocation = Now;
+	// A teleport (spawn, save restore, snap to ground) is not a sprint.
+	if (FrameVelocity.SizeSquared() > 2000.0 * 2000.0) FrameVelocity = FVector::ZeroVector;
+	SmoothedVelocity = FMath::Lerp(SmoothedVelocity, FrameVelocity,
+		1.0 - FMath::Exp(-double(DeltaSeconds) / 0.15));
+
+	// Gait from motion against the facing, with hysteresis: a body pushed
+	// backward (shoved, backing away under the reaction component) plays
+	// its walk reversed instead of walking forward against its travel.
+	QRLocomotion::FGaitInput Gait;
+	const FVector Fwd = Owner->GetActorForwardVector();
+	Gait.VelX = SmoothedVelocity.X; Gait.VelY = SmoothedVelocity.Y;
+	Gait.FwdX = Fwd.X; Gait.FwdY = Fwd.Y;
+	Gait.WalkAt = WalkSpeedThreshold;
+	Gait.RunAt = RunSpeedThreshold;
+	const QRLocomotion::FGaitPick Gaited = QRLocomotion::PickGait(Gait, QRLocomotion::EGait(LastGait));
+	LastGait = uint8(Gaited.Gait);
+	const float Speed = float(Gaited.Speed);
 
 	// A one-shot overlay (FlashAnim) owns the mesh until its countdown
 	// expires; swapping mid-swing would clip the attack pose.
@@ -168,12 +188,12 @@ void UQRNPCBrainComponent::ApplyAnimForState(float DeltaSeconds)
 	// Movement wins over state-loop -- a walking sleeper isn't a thing,
 	// but the brain may decide the NPC needs to walk somewhere during
 	// the Sleep window if they got displaced. Velocity is the truth.
-	if (Speed >= RunSpeedThreshold)
+	if (Gaited.Gait == QRLocomotion::EGait::Run)
 	{
 		Target = Pick(RunAnim, WalkAnim);
 		if (!Target) Target = IdleAnim.LoadSynchronous();
 	}
-	else if (Speed >= WalkSpeedThreshold)
+	else if (Gaited.Gait == QRLocomotion::EGait::Walk)
 	{
 		Target = WalkAnim.LoadSynchronous();
 		if (!Target) Target = IdleAnim.LoadSynchronous();
@@ -190,8 +210,19 @@ void UQRNPCBrainComponent::ApplyAnimForState(float DeltaSeconds)
 		}
 	}
 
-	bAnimIsWalking = Speed >= WalkSpeedThreshold;
+	bAnimIsWalking = Gaited.Gait != QRLocomotion::EGait::Idle;
 	PlayIfDifferent(Target);
+	// Reverse the locomotion clip while backing up; everything else plays
+	// forward. Set each frame so a direction change mid-clip lands.
+	const bool bLoco = Target && Target != IdleAnim.Get() && bAnimIsWalking;
+	const float Rate = bLoco && Gaited.bBackward ? -1.f : 1.f;
+	if (!FMath::IsNearlyEqual(SMC->GetPlayRate(), Rate)) SMC->SetPlayRate(Rate);
+	if (QRMeshFacing::DebugEnabled() && Target)
+	{
+		const UEnum* States = StaticEnum<EQRNPCBrainState>();
+		QRMeshFacing::DrawDebug(Owner, SMC, Target->GetName(), Rate,
+			States ? States->GetNameStringByValue(int64(State)) : FString());
+	}
 }
 
 

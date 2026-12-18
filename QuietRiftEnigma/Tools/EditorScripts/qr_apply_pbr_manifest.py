@@ -48,6 +48,7 @@ so it never paints flat colours over these materials.
 
 import json
 import os
+import re
 
 import unreal
 
@@ -147,7 +148,89 @@ def _ensure_dir(path):
 _fbx_cache = {}
 
 
-def _fbx_options(rec=None):
+def _ucx_count(fbx, mesh_name):
+    """Collision hulls the FBX carries for this mesh (UCX_<Mesh>_NN nodes)."""
+    try:
+        with open(fbx, "rb") as f:
+            data = f.read()
+    except OSError:
+        return 0
+    pattern = b"UCX_" + re.escape(mesh_name.encode("utf-8")) + rb"_\d+"
+    return len(set(re.findall(pattern, data)))
+
+
+# Walk-in wrecks: Codex's hulls are coarse boxes, which seal doorways or
+# leave gaps in torn panels. Their render triangles are the collision.
+WALK_IN_MIN_CM = 500.0
+
+
+def _is_walk_in(rec, ucx):
+    size = [float(x) for x in (rec.get("size_cm") or [0])]
+    return rec.get("folder") == "poi_props" and ucx > 0 and max(size) >= WALK_IN_MIN_CM
+
+
+def _mesh_sub():
+    try:
+        return unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem)
+    except Exception:
+        return None
+
+
+def simple_collision_count(mesh):
+    sub = _mesh_sub()
+    for owner in (sub, getattr(unreal, "EditorStaticMeshLibrary", None)):
+        if owner is not None and hasattr(owner, "get_simple_collision_count"):
+            try:
+                return int(owner.get_simple_collision_count(mesh))
+            except Exception:
+                pass
+    return -1
+
+
+def collision_trace_flag(mesh):
+    try:
+        return mesh.get_editor_property("body_setup").get_editor_property("collision_trace_flag")
+    except Exception:
+        return None
+
+
+def set_complex_as_simple(mesh):
+    """Collision Complexity = Use Complex As Simple. Returns True when set."""
+    try:
+        body = mesh.get_editor_property("body_setup")
+        want = unreal.CollisionTraceFlag.CTF_USE_COMPLEX_AS_SIMPLE
+        if body.get_editor_property("collision_trace_flag") == want:
+            return True
+        mesh.modify()
+        body.modify()
+        body.set_editor_property("collision_trace_flag", want)
+        EAL.save_loaded_asset(mesh, only_if_is_dirty=False)
+        return body.get_editor_property("collision_trace_flag") == want
+    except Exception as e:
+        unreal.log_warning("[qr-pbr] {}: could not set Complex As Simple ({}). Set Collision Complexity "
+                           "by hand in the Static Mesh editor.".format(mesh.get_name(), e))
+        return False
+
+
+def _verify_collision(mesh, mesh_name, rec, ucx):
+    """After import: the hulls arrived as collision, not as visible geometry,
+    and walk-in wrecks collide on their real surfaces."""
+    if not isinstance(mesh, unreal.StaticMesh):
+        return
+    simple = simple_collision_count(mesh)
+    slots = len(mesh.get_editor_property("static_materials"))
+    want_slots = len(rec.get("slots") or [])
+    if ucx and simple == 0:
+        unreal.log_error("[qr-pbr] {}: the FBX has {} UCX hulls but the mesh has no simple collision "
+                         "(pawns walk through it)".format(mesh_name, ucx))
+    if want_slots and slots > want_slots:
+        unreal.log_error("[qr-pbr] {}: {} material slots, manifest has {} -- extra geometry (UCX hulls "
+                         "merged into the render mesh?) draws untextured/stretched".format(mesh_name, slots, want_slots))
+    if _is_walk_in(rec, ucx) and set_complex_as_simple(mesh):
+        unreal.log("[qr-pbr] {}: walk-in wreck, collision = render surfaces (Complex As Simple)".format(mesh_name))
+
+
+def _fbx_options(rec=None, ucx=0):
     """Shared FBX options; nature meshes (Flora / nature_rocks) also get
     Nanite (manifest "nanite": true) or a sensible LOD group."""
     rec = rec or {}
@@ -161,7 +244,7 @@ def _fbx_options(rec=None):
             lod_group = "SmallProp"
         else:
             lod_group = "LargeProp"
-    key = (nanite, lod_group)
+    key = (nanite, lod_group, ucx > 0)
     if key in _fbx_cache:
         return _fbx_cache[key]
     opts = unreal.FbxImportUI()
@@ -175,7 +258,15 @@ def _fbx_options(rec=None):
     sm = opts.static_mesh_import_data
     sm.set_editor_property("combine_meshes", True)
     sm.set_editor_property("generate_lightmap_u_vs", True)
-    sm.set_editor_property("auto_generate_collision", False)   # UCX_ from the FBX
+    # UE 5.5+ imports FBX through Interchange, which reads this flag as
+    # "import collision" -- UCX hulls included. Off, every hull was dropped
+    # (walk-through wrecks). On, a mesh with UCX hulls uses exactly those
+    # (both importers); a mesh without any (plants) stays collision-free.
+    sm.set_editor_property("auto_generate_collision", ucx > 0)
+    try:
+        sm.set_editor_property("one_convex_hull_per_ucx", True)
+    except Exception:
+        pass
     sm.set_editor_property("remove_degenerates", True)
     try:
         sm.set_editor_property("normal_import_method",
@@ -743,7 +834,10 @@ def run(only=None, reimport=True):
             mesh = unreal.load_asset(mesh_path) if EAL.does_asset_exist(mesh_path) else None
         elif reimport or not EAL.does_asset_exist(mesh_path):
             fbx = os.path.join(content, "Meshes", folder, mesh_name + ".fbx")
-            mesh = _import(fbx, dest, mesh_name, _fbx_options(rec))
+            ucx = _ucx_count(fbx, mesh_name)
+            mesh = _import(fbx, dest, mesh_name, _fbx_options(rec, ucx))
+            if mesh:
+                _verify_collision(mesh, mesh_name, rec, ucx)
         else:
             mesh = unreal.load_asset(mesh_path)
         if not mesh:

@@ -1,4 +1,5 @@
 #include "QRWreckAssembly.h"
+#include "QRCollisionCheck.h"
 #include "QRCodexArt.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
@@ -80,8 +81,9 @@ TArray<UStaticMeshComponent*> QRWreckAssembly::Build(AActor* Owner, USceneCompon
 		C->SetupAttachment(Parent);
 		C->SetStaticMesh(M);
 		C->SetRelativeTransform(At);
-		const UBodySetup* Body = M->GetBodySetup();
-		if (Body && Body->AggGeom.GetElementCount() > 0)
+		// Hulls, or Complex-As-Simple (qr_check_art_collision.py sets it on
+		// walk-in decks so doorways and stairs match what you see).
+		if (QRCollisionCheck::BlocksPawns(M))
 		{
 			// Same profile as the clearing's wreck pieces: ground traces
 			// for loot, plants and nodes (WorldStatic) pass through decks.
@@ -90,9 +92,12 @@ TArray<UStaticMeshComponent*> QRWreckAssembly::Build(AActor* Owner, USceneCompon
 		}
 		else
 		{
-			// Overhead dressing (hoist, rupture) ships without hulls.
+			// Overhead dressing (hoist, rupture) ships without hulls. A deck
+			// listed here lost its hulls on import: walk-through.
 			C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 			C->SetCanEverAffectNavigation(false);
+			UE_LOG(LogTemp, Log, TEXT("[QRCollision] %s: %s has no collision (overhead dressing, or its hulls did not import)"),
+				*Owner->GetName(), *M->GetName());
 		}
 		C->SetGenerateOverlapEvents(false);
 		C->RegisterComponent();

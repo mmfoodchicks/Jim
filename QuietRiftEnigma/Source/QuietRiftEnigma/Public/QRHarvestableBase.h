@@ -231,6 +231,34 @@ public:
 	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Harvestable")
 	void RestoreCharges(int32 Charges);
 
+	// ── Physical work (2026-12-18) ───────────
+	// Tool swings add work. A tree comes down once its axe work reaches
+	// GetWorkToFell() and yields its logs once (every charge it had left,
+	// in one batch). Other tool yields (ore under a pick, bark under a
+	// blade) give one charge per WorkPerYield hits. Bare-hand gathering (F)
+	// is unchanged.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Harvestable|Work", meta = (ClampMin = "0"))
+	int32 WorkToFell = 0;   // 0 = from the tree's height, 4..9 axe hits
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Harvestable|Work", meta = (ClampMin = "1"))
+	int32 WorkPerYield = 2;
+
+	UFUNCTION(BlueprintPure, Category = "Harvestable|Work")
+	int32 GetWorkToFell() const;
+
+	// Adds work (authority) and returns the running total.
+	int32 AddWork(int32 Amount);
+	int32 GetWorkDone() const { return WorkDone; }
+	void  ResetWork() { WorkDone = 0; }
+
+	// Authority: bring the tree down, toward Direction (away from the
+	// chopper). Returns the one batch of yields and leaves a stump.
+	TArray<FQRHarvestYield> Fell(FGameplayTag ToolTag, FVector Direction);
+
+	// Everyone: the trunk tips over and settles, then sinks away.
+	UFUNCTION(NetMulticast, Reliable)
+	void Multicast_Topple(FVector_NetQuantizeNormal Direction);
+
 	// "Gather" / "Mine" / "Chop" for the interact prompt.
 	UFUNCTION(BlueprintPure, Category = "Harvestable")
 	virtual FText GetInteractVerb() const;
@@ -278,4 +306,19 @@ private:
 	// base stays on the ground whatever the mesh pivot.
 	float GrownScale = 1.0f;
 	float MeshBaseLocalZ = 0.0f;
+
+	// Swing work since the last yield / fell (authority, not saved: a
+	// half-chopped tree heals if it streams out).
+	int32 WorkDone = 0;
+
+	// Topple visual: a transient copy of the full-grown body that pivots
+	// on its base, lands, then sinks. Cosmetic, never collides.
+	UPROPERTY(Transient)
+	TObjectPtr<UStaticMeshComponent> FallingTrunk;
+	FTimerHandle ToppleTimer;
+	FVector ToppleAxisLocal = FVector::RightVector;
+	FVector ToppleBaseOffset = FVector::ZeroVector;
+	double  ToppleStart = 0.0;
+	bool    bToppleLanded = false;
+	void TickTopple();
 };

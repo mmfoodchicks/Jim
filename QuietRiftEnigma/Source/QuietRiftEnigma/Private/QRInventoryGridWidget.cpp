@@ -779,14 +779,14 @@ void UQRInventoryGridWidget::UpdateHint()
 {
 	if (!StatusText) return;
 	UQRItemInstance* Focus = GrabbedItem ? GrabbedItem.Get() : HoveredItem.Get();
-	FString Hint = TEXT("Drag or click to move     •     R to rotate     •     Right-click for actions     •     Esc to close");
+	FString Hint = TEXT("Drag or click to move     •     R to rotate     •     1-9 over an item: quick slot     •     Right-click for actions     •     Esc to close");
 	if (Focus && Focus->Definition)
 	{
 		Hint = FString::Printf(TEXT("%s    ×%d    •    %.2f kg    •    %s"),
 			*QRGridDisplayName(Focus->Definition).Left(50), Focus->Quantity,
 			Focus->Quantity*Focus->Definition->MassKg,
 			GrabbedItem ? (bGrabbedRotation ? TEXT("Rotated   /   R to turn   /   Esc to cancel") :
-				TEXT("Choose a lit cell or slot   /   R to turn   /   Esc to cancel")) : TEXT("Right-click for actions"));
+				TEXT("Choose a lit cell or slot   /   R to turn   /   Esc to cancel")) : TEXT("1-9 for a quick slot   /   Right-click for actions"));
 	}
 	StatusText->SetText(FText::FromString(Hint));
 }
@@ -847,6 +847,18 @@ FReply UQRInventoryGridWidget::NativeOnKeyDown(const FGeometry& InGeometry, cons
 		QRUISound::PlayClick(this);
 		Rebuild(); // refresh legal destinations without committing the rotation
 		if (Preview) UpdateDrop(LastPointer);
+		return FReply::Handled();
+	}
+	// 1-9 over an item binds it to that hotbar slot. Handled here so the
+	// key never also reaches the game's own 1-9 (select) binding.
+	static const FKey NumberKeys[] = { EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four,
+		EKeys::Five, EKeys::Six, EKeys::Seven, EKeys::Eight, EKeys::Nine };
+	for (int32 i = 0; i < UE_ARRAY_COUNT(NumberKeys); ++i)
+	{
+		if (Key != NumberKeys[i]) continue;
+		if (InKeyEvent.IsRepeat()) return FReply::Handled();
+		UQRItemInstance* Target = GrabbedItem ? GrabbedItem.Get() : HoveredItem.Get();
+		if (Target && !ContextMenu && !InspectPopup) BindToHotbar(Target, i);
 		return FReply::Handled();
 	}
 	if (Key == EKeys::Escape)
@@ -1065,9 +1077,57 @@ void UQRInventoryGridWidget::OpenContextMenu(UQRItemInstance* Item, FVector2D Sc
 		if (Item->Quantity>3)
 			AddRow(FString::Printf(TEXT("Split half  (%d)"),Item->Quantity/2),11);
 	}
+	if (UQRHotbarComponent* Bar = FindHotbar())
+	{
+		const int32 Bound = Bar->FindSlotOf(Item);
+		const int32 Free  = Bar->FirstEmptySlot();
+		if (Bound >= 0) AddRow(FString::Printf(TEXT("Off quick slot %d"), Bound+1), 13);
+		else if (Free >= 0 && UQRHotbarComponent::IsQuickUsable(Item))
+			AddRow(FString::Printf(TEXT("Quick slot %d"), Free+1), 12);
+	}
 	AddRow(TEXT("Drop"),    9);
 	AddRow(TEXT("Destroy"), 4);
 	AddRow(TEXT("Cancel"),  5);
+}
+
+UQRHotbarComponent* UQRInventoryGridWidget::FindHotbar() const
+{
+	const AActor* OwnerActor = Inventory ? Inventory->GetOwner() : nullptr;
+	return OwnerActor ? OwnerActor->FindComponentByClass<UQRHotbarComponent>() : nullptr;
+}
+
+bool UQRInventoryGridWidget::BindToHotbar(UQRItemInstance* Item, int32 SlotIndex)
+{
+	UQRHotbarComponent* Bar = FindHotbar();
+	if (!Bar || !Item || !Item->Definition) return false;
+	FString Msg;
+	bool bOk = false;
+	if (SlotIndex < 0)
+	{
+		// Menu "Off quick slot": clear wherever it sits.
+		const int32 Bound = Bar->FindSlotOf(Item);
+		if (Bound >= 0) { Bar->RequestBind(Bound, nullptr); bOk = true; }
+		Msg = FString::Printf(TEXT("%s is off the quick bar."), *QRGridDisplayName(Item->Definition).Left(40));
+	}
+	else if (!UQRHotbarComponent::IsQuickUsable(Item))
+	{
+		Msg = TEXT("Only tools, weapons, food, medicine, seeds and build pieces go on the quick bar.");
+	}
+	else if (Bar->FindSlotOf(Item) == SlotIndex)
+	{
+		Msg = FString::Printf(TEXT("Already on quick slot %d."), SlotIndex+1);
+		bOk = true;
+	}
+	else
+	{
+		Bar->RequestBind(SlotIndex, Item);
+		bOk = true;
+		Msg = FString::Printf(TEXT("%s on quick slot %d."), *QRGridDisplayName(Item->Definition).Left(40), SlotIndex+1);
+	}
+	if (bOk) QRUISound::PlayConfirm(this);
+	else QRUISound::PlayDeny(this);
+	if (StatusText) StatusText->SetText(FText::FromString(Msg));
+	return bOk;
 }
 
 bool UQRInventoryGridWidget::UnequipForRemoval(UQRItemInstance* Item)
@@ -1179,6 +1239,21 @@ void UQRInventoryGridWidget::HandleContextAction(int32 ActionId)
 			QRUISound::PlayDeny(this);
 		}
 		break;
+	}
+	case 12: // Quick slot (first free)
+	case 13: // Off the quick bar
+	{
+		UQRHotbarComponent* Bar = FindHotbar();
+		const int32 QuickSlot = (ActionId == 12 && Bar) ? Bar->FirstEmptySlot() : -1;
+		CloseContextMenu();
+		if (ActionId == 12 && QuickSlot < 0)
+		{
+			QRUISound::PlayDeny(this);
+			if (StatusText) StatusText->SetText(FText::FromString(TEXT("Quick bar is full. Hover an item and press 1-9 to replace a slot.")));
+		}
+		else BindToHotbar(Item, QuickSlot);
+		Rebuild();
+		return;
 	}
 	case 9: // Drop to the ground
 	{

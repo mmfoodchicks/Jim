@@ -1,4 +1,5 @@
 #include "QRNPCActor.h"
+#include "QRMeshFacing.h"
 #include "QRDialogueComponent.h"
 #include "QRFactionComponent.h"
 #include "QRNPCBrainComponent.h"
@@ -111,6 +112,10 @@ void AQRNPCActor::BeginPlay()
 	// A class-default mannequin of the other body type: swap it now, so
 	// the brain starts its idle on the final body.
 	EnsureLeaderBody();
+	// Face the body down the actor's +X. The movement code turns the actor
+	// toward travel, but the UE mannequin is authored looking down +Y, so a
+	// zero mesh yaw walked every villager and raider sideways.
+	if (MeshComp) QRMeshFacing::Apply(MeshComp, MeshComp->GetRelativeRotation().Yaw);
 	// Locomotion fallback on the same skeleton (only these three are in
 	// the repo; death/attack stay empty -- the pose-freeze covers death).
 	if (Brain)
@@ -199,6 +204,7 @@ void AQRNPCActor::EnsureLeaderBody()
 	// (the outfit only needs the bone names).
 	if (Current && Want->GetSkeleton() != Current->GetSkeleton()) return;
 	MeshComp->SetSkeletalMesh(Want);
+	QRMeshFacing::Apply(MeshComp, MeshComp->GetRelativeRotation().Yaw);
 	// The swap re-initialises the single-node player; restart the clip.
 	if (Brain) Brain->RefreshAnimation();
 }

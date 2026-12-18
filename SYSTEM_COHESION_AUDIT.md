@@ -149,7 +149,10 @@ Sources and credits: `ART_CREDITS.md`.
 |---|---|---|---|
 | Survival vitals | `QRSurvivalComponent` | AQRCharacter | `Survival->OnHealthChanged` → vitals HUD |
 | Vitals HUD | `QRVitalsHUDWidget` | Local PC viewport | `AQRCharacter::BeginPlay` |
-| Hotbar | `QRHotbarComponent` + `QRHotbarHUDWidget` | AQRCharacter | Input map 1–9 + scroll |
+| Hotbar | `QRHotbarComponent` + `QRHotbarHUDWidget` (+ pure rules `QRHotbarLogic.h`) | AQRCharacter | Input map 1–9 + scroll. Slots hold real `UQRItemInstance`s, one slot per item (bind: inventory grid hover + 1–9 or right-click → Quick slot; `RequestBind`). `SelectSlot` runs the replicated swap: lower 0.45 s → hand changes at `OnSwapMidpoint` → raise 0.55 s (`SwapPhase` / `SwapTargetSlot`; `GetLowerAlpha` drives `AQRCharacter::UpdateHeldPose`). Consumed stacks refill from the same item id; drops don't. Saved by instance GUID (v15, `AQRGameMode::RestoreHotbar`). `AQRCharacter::IsMenuBlockingHotbar` gates input |
+| Tool swing / harvest (2026-12-18) | `QRCharacterTools.cpp` (`TryToolSwing` → `Server_ToolSwing` → `BeginToolSwing` → `ResolveToolSwing` at contact), `QRHarvestRules.h` | AQRCharacter | LMB with a Tool-category item (`WantsToolSwing`). Server sweep on Visibility + interact channel; `AQRHarvestableBase::AddWork` / `Fell` (replicated `Multicast_Topple`) / `Harvest`; wear via `ApplyDurabilityDamage`; `Multicast_ToolSwingImpact` sound, `Client_ToolSwingResult` jolt + HUD line; `SwingSerial` replays the third-person arc. F (`DoInteract`) stays bare hands |
+| Locomotion facing + gait (2026-12-18) | `QRLocomotion.h` (pure, `Tools/Tests/locomotion.cpp`), `QRMeshFacing.h/.cpp` | Wildlife, villagers, player TP body | `PickGait` / `ClipRate` (reverse walk when backing up), `QRMeshFacing::Apply` on mesh set, `qr.DebugLocomotion 1` arrows. Wildlife chase stall → `AQRWildlifeAIController::DisengageTarget` (`[QRChase]` log, 25 s unreachable memory) |
+| Wreck collision diagnostics (2026-12-18) | `QRCollisionCheck.h/.cpp`, `Tools/EditorScripts/qr_check_art_collision.py` | Clearing + wreck pieces | `GuardPawnCollision` on spawned pieces; console `qr.DiagnoseWrecks [m]`; editor `report()` / `run()` (UCX import, Complex As Simple for walk-in wrecks, slot / checkerboard / UV checks) |
 | Inventory grid | `QRInventoryGridWidget` | Local PC | `I` key toggle |
 | Codex | `QRCodexSubsystem` + `QRCodexWidget` | UWorld + local PC | `K` key toggle |
 | Pause menu | `QRPauseMenuWidget` | Local PC | `Esc` |
@@ -191,7 +194,7 @@ Sources and credits: `ART_CREDITS.md`.
 | Colony leader + food | `AQRGameState::ColonyLeader` | GameState | GameMode: game-hour clock, food blocker, daily rations; director: `BindColonyLeader` |
 | HUD toasts | `AQRHUD::PushNotification` / `DrawHUD` | `AQRGameMode::HUDClass` | Canvas-drawn; `BroadcastColonyAlert`, `AQRCharacter::NotifyHUD` |
 | Procedural scatter | `AQRProceduralScatterActor` | Designer-placed | Optional `bUseWorldGenSubsystem` queries cell grid. Skips harvestable species (`SM_TRE_` / `SM_PLT_` meshes, `AQRHarvestableBase` classes) by default |
-| Gatherables | `AQRResourceStreamer`, `AQRHarvestableBase` (17 flora), `AQRMineralNode` (13 `EQRNodeKind`s) | Spawned by `AQRGameMode::EnsureWorldBootstrapped` | 250 m tiles around the player, per-biome rosters, starter cluster at `GetStartAnchor()`, minor-POI clusters as extra slots. Stable ids `RN_<x>_<y>_<slot>`; harvest state saves in `FQRChunkDelta.HarvestNodes` (GameMode capture/apply). Regrowth in game hours. F on a node: `QRCharacter::DoInteract`; focus prompt via `AQRHUD::ShowInteractionPrompt` |
+| Gatherables | `AQRResourceStreamer`, `AQRHarvestableBase` (17 flora), `AQRMineralNode` (13 `EQRNodeKind`s) | Spawned by `AQRGameMode::EnsureWorldBootstrapped` | 250 m tiles around the player, per-biome rosters, starter cluster at `GetStartAnchor()`, minor-POI clusters as extra slots. Stable ids `RN_<x>_<y>_<slot>`; harvest state saves in `FQRChunkDelta.HarvestNodes` (GameMode capture/apply). Regrowth in game hours. F on a node: `QRCharacter::DoInteract` (bare hands only since 2026-12-18); tool yields come from LMB swings (see Tool swing row); focus prompt via `AQRHUD::ShowInteractionPrompt` |
 | Minor POIs | `AQRMinorPOIActor` | `AQRWorldGenSpawner` (deferred, archetype stamped) | Landmark mesh + name only |
 | Biome system | `UQRBiomeProfile` | Data assets | Scatter actor + AQRBiomeZone + character poll |
 
@@ -212,8 +215,9 @@ Sources and credits: `ART_CREDITS.md`.
 | G | Drop / build / wildlife place | `AQRCharacter::TryDropHeld` (category dispatch) |
 | LMB | Fire weapon | `UQRWeaponComponent::TryFireFromTrace` |
 | RMB | Use held / ADS | `AQRCharacter::TryUseHeld` |
-| 1–9 | Hotbar | `AQRCharacter::OnHotbarSlotInput` |
-| Scroll | Hotbar prev/next | `OnHotbarPrev` / `OnHotbarNext` |
+| 1–9 | Hotbar (animated swap; in the inventory grid: bind the hovered item) | `AQRCharacter::OnHotbarSlotInput`, `UQRInventoryGridWidget::NativeOnKeyDown` |
+| Scroll | Hotbar prev/next, skipping empty slots; ignored while any menu is open | `OnHotbarPrev` / `OnHotbarNext` |
+| LMB with a tool | Swing (hold to repeat) | `AQRCharacter::OnFirePressed` → `TryToolSwing` |
 | I | Inventory grid | `OnInventoryPressed` |
 | K | Codex | `OnCodexPressed` |
 | Esc | Pause menu | `OnPausePressed` |

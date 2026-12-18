@@ -2,6 +2,7 @@
 #include "QRSalvageLayout.h"
 #include "QRCodexArt.h"
 #include "QRWreckAssembly.h"
+#include "QRCollisionCheck.h"
 #include "Misc/Paths.h"
 #include "CollisionQueryParams.h"
 #include "Components/BoxComponent.h"
@@ -227,6 +228,7 @@ void AQRCrashSiteActor::BuildRingB()
 			C->SetCollisionProfileName(TEXT("BlockAllDynamic"));
 			C->SetGenerateOverlapEvents(false);
 			C->RegisterComponent();
+			QRCollisionCheck::GuardPawnCollision(C);
 			++Beds;
 		}
 	}

@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Components/ActorComponent.h"
+#include "TimerManager.h"
 #include "QRHotbarComponent.generated.h"
 
 class UQRItemInstance;
@@ -9,6 +10,7 @@ class UQRInventoryComponent;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnHotbarSlotChanged, int32, SlotIndex, UQRItemInstance*, NewItem);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnHotbarActiveSlotChanged, int32, NewActiveSlot);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnHotbarStowNoRoom, UQRItemInstance*, Item);
 
 /**
  * Minecraft-style hotbar living on AQRCharacter.
@@ -64,12 +66,62 @@ public:
 	bool AssignDefinitionToSlot(int32 SlotIndex, const class UQRItemDefinition* Definition,
 		int32 Quantity = 1);
 
-	// Activate a slot. Routes the slot's item into HandSlot; the held mesh
-	// on the character will pick up the change via HandSlot replication.
-	// Passing the currently-active index again deactivates (hands empty).
-	// Safe to call from any role — if not authority, fires Server_SelectSlot.
+	// The previous item could not be stowed in a grid (no room). It is
+	// still carried, in the inventory's "Needs space" tray. Owner only.
+	UPROPERTY(BlueprintAssignable, Category = "Hotbar|Events")
+	FOnHotbarStowNoRoom OnStowedWithoutRoom;
+
+	// Activate a slot with the visible swap: the held item lowers and is
+	// stowed, the hand changes at the midpoint, then the new item rises
+	// (SwapLowerSeconds + SwapRaiseSeconds, about 1 s). Re-selecting the
+	// active slot puts the hands away; an empty slot does the same. During
+	// a swap a new pick only retargets it (rapid scrolling swaps once), and
+	// picking the slot already in hand cancels it. Any role -- clients RPC.
 	UFUNCTION(BlueprintCallable, Category = "Hotbar")
 	void SelectSlot(int32 SlotIndex);
+
+	// Quick access binding (2026-12-18). Bind an instance the owner carries
+	// (pockets, rig, pack, hand or offhand) to SlotIndex. The slot points
+	// at that item, so its weight, wear and stack count are its own. An
+	// instance sits in one slot at most: binding it again moves it, and
+	// binding the item a slot already holds clears it. Item = nullptr
+	// clears the slot. Worn gear (armour, rigs, packs) is refused. Any
+	// role -- clients RPC.
+	UFUNCTION(BlueprintCallable, Category = "Hotbar")
+	void RequestBind(int32 SlotIndex, UQRItemInstance* Item);
+
+	// Things worth holding: weapons, tools, food, medicine, seeds, build
+	// pieces (creative wildlife too). Not worn gear or raw materials.
+	UFUNCTION(BlueprintPure, Category = "Hotbar")
+	static bool IsQuickUsable(const UQRItemInstance* Item);
+
+	// Slot holding Item, or -1.
+	UFUNCTION(BlueprintPure, Category = "Hotbar")
+	int32 FindSlotOf(const UQRItemInstance* Item) const;
+
+	UFUNCTION(BlueprintPure, Category = "Hotbar")
+	int32 FirstEmptySlot() const;
+
+	// ── Tool swap ───────────────────────────
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Hotbar|Swap", meta = (ClampMin = "0.05"))
+	float SwapLowerSeconds = 0.45f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Hotbar|Swap", meta = (ClampMin = "0.05"))
+	float SwapRaiseSeconds = 0.55f;
+
+	// True from the first frame of the lower to the end of the raise.
+	// Attacks, swings and item use are refused while it is true.
+	UFUNCTION(BlueprintPure, Category = "Hotbar|Swap")
+	bool IsSwapping() const { return SwapPhase != 0; }
+
+	// The slot the bar should light: the swap's target while one runs.
+	UFUNCTION(BlueprintPure, Category = "Hotbar|Swap")
+	int32 GetDisplaySlot() const { return SwapPhase == 1 ? SwapTargetSlot : ActiveSlotIndex; }
+
+	// 0 = held up, 1 = lowered out of view. Driven by each machine's own
+	// clock from the replicated phase, so it is smooth for every viewer.
+	UFUNCTION(BlueprintPure, Category = "Hotbar|Swap")
+	float GetLowerAlpha() const;
 
 	// Save-restore path: set the active slot WITHOUT the SelectSlot toggle
 	// (SelectSlot(i) on an already-active i deactivates). -1 = no active
@@ -78,6 +130,9 @@ public:
 	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Hotbar")
 	void RestoreActiveSlot(int32 SlotIndex, bool bSyncHand = true);
 
+	// Mouse wheel: step to the next / previous slot that holds an item,
+	// counting from the swap's target while one runs, so rapid scrolling
+	// lands on one item and swaps once. Empty slots are skipped.
 	UFUNCTION(BlueprintCallable, Category = "Hotbar")
 	void SelectNext();
 
@@ -133,6 +188,61 @@ private:
 
 	UFUNCTION(Server, Reliable)
 	void Server_SelectSlot(int32 SlotIndex);
+
+	UFUNCTION(Server, Reliable)
+	void Server_RequestBind(int32 SlotIndex, UQRItemInstance* Item);
+
+	// The wheel steps on the server so rapid scrolling counts from the
+	// server's current target, not a stale replicated one.
+	UFUNCTION(Server, Reliable)
+	void Server_StepSelection(int32 Direction);
+	void StepSelection(int32 Direction);
+
+	UFUNCTION(Client, Unreliable)
+	void Client_StowedWithoutRoom(UQRItemInstance* Item);
+
+	// Authority. Validates ownership + usability, then moves the binding.
+	bool BindItem(int32 SlotIndex, UQRItemInstance* Item);
+
+	// In Items, the hand or the offhand (not worn).
+	bool CarriesLoose(UQRItemInstance* Item) const;
+
+	// Another live, unbound stack of ItemId to take over a used-up slot.
+	UQRItemInstance* FindRefill(FName ItemId) const;
+
+	// Set while DropInstance runs: a dropped item's slot empties instead
+	// of being refilled from a second stack.
+	bool bSuppressRefill = false;
+
+	// ActiveSlotIndex follows the hand (grid equips, eating the last
+	// unit, a broken stack). Authority; skipped mid-swap.
+	void SyncActiveToHand();
+
+	// ── Swap state ──────────────────────────
+	// 0 none, 1 lowering, 2 raising.
+	UPROPERTY(ReplicatedUsing = OnRep_Swap)
+	uint8 SwapPhase = 0;
+
+	// -1 = put the hands away.
+	UPROPERTY(ReplicatedUsing = OnRep_Swap)
+	int32 SwapTargetSlot = -1;
+
+	FTimerHandle SwapTimer;
+	void BeginOrRetargetSwap(int32 Target);
+	void OnSwapMidpoint();
+	void OnSwapFinished();
+	int32 HandSlotIndex() const;
+
+	UFUNCTION()
+	void OnRep_Swap();
+
+	// Local visual clock: phase 0 idle, 1 lowering, 2 raising, with the
+	// alpha it started from so a retarget mid-raise turns smoothly.
+	uint8  LocalVisPhase = 0;
+	double LocalVisStart = 0.0;
+	float  LocalVisAlpha0 = 0.f;
+	void SetLocalVisPhase(uint8 Phase);
+	double NowSeconds() const;
 
 	UFUNCTION()
 	void OnRep_Slots();

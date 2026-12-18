@@ -177,6 +177,17 @@ public:
 		meta = (ClampMin = "50", ClampMax = "2000"))
 	float RunAnimSpeedThreshold = 450.0f;
 
+	// Turn the skinned body so its authored forward (toes ahead of feet,
+	// or head ahead of hips in the reference pose) lines up with the
+	// actor's +X. Off, or when the skeleton gives no clear answer, the
+	// body uses MeshYawFallback. qr.DebugLocomotion 1 shows the result.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Wildlife|Visual")
+	bool bAutoMeshFacing = true;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Wildlife|Visual",
+		meta = (ClampMin = "-180", ClampMax = "180"))
+	float MeshYawFallback = 0.0f;
+
 	// ── Attack (read by AQRWildlifeAIController) ──
 	// Damage applied per swing. Predators set this high; prey leave it
 	// low (only used if a prey species enters the Attacking state, e.g.
@@ -346,6 +357,8 @@ protected:
 
 	FTimerHandle AnimSwapTimer;
 	TWeakObjectPtr<UAnimSequence> LastPlayedAnim;
+	// QRLocomotion::EGait of the last swap, for hysteresis.
+	uint8 LastGait = 0;
 
 private:
 	// NotifyThreat in progress on this animal. Two species deal damage

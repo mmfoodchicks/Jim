@@ -2,6 +2,8 @@
 #include "QRCarcassSite.h"
 #include "QRWildlifeMotionSet.h"
 #include "QRWildlifeEcology.h"
+#include "QRLocomotion.h"
+#include "QRMeshFacing.h"
 #include "Wildlife/QRWildlife_TrenchDiggers.h"
 #include "Misc/PackageName.h"
 #include "QRFaunaPlacement.h"
@@ -183,14 +185,30 @@ void AQRWildlifeBase::TickAnimSwap()
 	USkeletalMeshComponent* SMC = GetMesh();
 	if (!SMC || bIsDead) return;
 
-	const float Speed = GetVelocity().Size2D();
+	// Gait from velocity against the facing, with hysteresis: a body that
+	// slides backward while it turns plays its walk reversed instead of a
+	// forward walk against its travel, and never runs backward.
+	const bool bRunState = AIState == EQRWildlifeAIState::Fleeing ||
+		AIState == EQRWildlifeAIState::Fleeing_Injured || AIState == EQRWildlifeAIState::Charging;
+	QRLocomotion::FGaitInput Gait;
+	const FVector Vel = GetVelocity();
+	const FVector Fwd = GetActorForwardVector();
+	Gait.VelX = Vel.X; Gait.VelY = Vel.Y;
+	Gait.FwdX = Fwd.X; Gait.FwdY = Fwd.Y;
+	Gait.WalkAt = WalkAnimSpeedThreshold;
+	Gait.RunAt = RunAnimSpeedThreshold;
+	Gait.bRunWhenMoving = bRunState;
+	const QRLocomotion::FGaitPick Pick = QRLocomotion::PickGait(Gait, QRLocomotion::EGait(LastGait));
+	LastGait = uint8(Pick.Gait);
+	const bool bStill = Pick.Gait == QRLocomotion::EGait::Idle;
+	const float Speed = float(Pick.Speed);
 	UAnimSequence* Want = nullptr;
 	// In the authored Shellmaw rig A_Run is the hinged snap. Its actual
 	// locomotion is the shoving creep in A_Walk, even during pursuit.
 	const bool bTrapdoor = MotionSet && SpeciesId == TEXT("PRD_SHELLMAW_AMBUSHER");
 	const auto* Digger = Cast<AQRWildlife_TrenchDiggers>(this);
 	const bool bDig = Digger && Digger->bIsTunneling;
-	if (MotionSet && (Speed < WalkAnimSpeedThreshold || bDig))
+	if (MotionSet && (bStill || bDig))
 	{
 		if (bDig || AIState == EQRWildlifeAIState::Attacking)
 			Want = bTrapdoor ? MotionSet->Run.Get() : MotionSet->Pounce.Get();
@@ -201,13 +219,11 @@ void AQRWildlifeBase::TickAnimSwap()
 		else if (AIState == EQRWildlifeAIState::Scavenging) Want = MotionSet->Feed;
 		if (Want && (Want->GetSkeleton()!=MotionSet->Body->GetSkeleton() || Want->GetPlayLength()<=0)) Want = nullptr;
 	}
-	if (!Want && !bTrapdoor && (Speed >= RunAnimSpeedThreshold ||
-		(Speed >= WalkAnimSpeedThreshold && (AIState == EQRWildlifeAIState::Fleeing ||
-		 AIState == EQRWildlifeAIState::Fleeing_Injured || AIState == EQRWildlifeAIState::Charging))))
+	if (!Want && !bTrapdoor && Pick.Gait == QRLocomotion::EGait::Run)
 	{
 		Want = RunAnim.LoadSynchronous();
 	}
-	if (!Want && Speed >= WalkAnimSpeedThreshold)
+	if (!Want && !bStill)
 	{
 		Want = WalkAnim.LoadSynchronous();
 	}
@@ -223,6 +239,8 @@ void AQRWildlifeBase::TickAnimSwap()
 		LastPlayedAnim = Want;
 	}
 	// A Digger can change from contact to tunneling on the same clip.
+	const bool bLocoClip = Want == WalkAnim.Get() || Want == RunAnim.Get();
+	const float Sign = Pick.bBackward && bLocoClip ? -1.f : 1.f;
 	if (MotionSet && (MotionSet->Pounce == Want || (bTrapdoor && MotionSet->Run == Want)))
 	{
 		const float Period = bDig ? Digger->DigCycleSeconds : AttackIntervalSeconds;
@@ -232,7 +250,19 @@ void AQRWildlifeBase::TickAnimSwap()
 	{
 		const float Nominal = MotionSet->Walk == Want ? MoveSpeedWalk :
 			(AIState == EQRWildlifeAIState::Charging ? MoveSpeedCharge : MoveSpeedFlee);
-		SMC->SetPlayRate(QRWildlifeEcology::GaitRate(Speed, Nominal, bJuvenile));
+		SMC->SetPlayRate(Sign * QRWildlifeEcology::GaitRate(Speed, Nominal, bJuvenile));
+	}
+	else
+	{
+		// Fab bodies (the colony dog) play at authored speed, reversed when
+		// backing up.
+		SMC->SetPlayRate(Sign);
+	}
+	if (QRMeshFacing::DebugEnabled())
+	{
+		const UEnum* States = StaticEnum<EQRWildlifeAIState>();
+		QRMeshFacing::DrawDebug(this, SMC, Want->GetName(), SMC->GetPlayRate(),
+			States ? States->GetNameStringByValue(int64(AIState)) : FString());
 	}
 }
 
@@ -285,10 +315,12 @@ void AQRWildlifeBase::ApplyBodySizing()
 	USkeletalMeshComponent* MeshComp = GetMesh();
 	if (!MeshComp || !MeshComp->GetSkeletalMeshAsset()) return;
 
-	// ACharacter sets a default -90 deg yaw on GetMesh() (the Mannequin
-	// faces -Y). Our wildlife are authored nose-forward (+X), so clear it
-	// or every animal renders 90 deg off its travel direction.
-	MeshComp->SetRelativeRotation(FRotator::ZeroRotator);
+	// ACharacter sets a default -90 deg yaw on GetMesh() for the Mannequin.
+	// The Blender creatures are authored nose-forward (+X) and Fab animals
+	// vary, so read the forward from the skeleton itself (falls back to
+	// MeshYawFallback, 0 by default) rather than assume one axis.
+	if (bAutoMeshFacing) QRMeshFacing::Apply(MeshComp, MeshYawFallback);
+	else MeshComp->SetRelativeRotation(FRotator(0.f, MeshYawFallback, 0.f));
 	MeshComp->SetRelativeLocation(FVector(0.0f, 0.0f, -HalfHeight));
 
 	if (bAutoFitMeshToBody)

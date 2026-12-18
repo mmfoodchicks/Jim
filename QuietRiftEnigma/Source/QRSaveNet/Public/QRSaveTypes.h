@@ -465,6 +465,12 @@ struct QRSAVENET_API FQRGameSaveData
 	UPROPERTY() TArray<FName> HotbarSlotItemIds;
 	UPROPERTY() int32 HotbarActiveSlot = -1;
 
+	// SaveVersion 15: the exact item each hotbar slot points at
+	// (UQRItemInstance::InstanceGuid, parallel to HotbarSlotItemIds;
+	// invalid = empty). Two axes or two water skins come back on the
+	// slots they were on, with their own wear. Older saves match by id.
+	UPROPERTY() TArray<FGuid> HotbarSlotGuids;
+
 	// SaveVersion 4: ground items. Captured/applied by AQRGameMode (the
 	// AQRWorldItem actor is game-module) -- same documented exception as
 	// the hotbar. Without this, wreck loot either re-scattered on every

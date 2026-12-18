@@ -126,6 +126,13 @@ void UQRSaveGameSystem::MigrateToCurrentVersion(FQRGameSaveData& Data)
 		// would have given them too.
 		Data.SaveVersion = 14;
 	}
+	if (Data.SaveVersion < 15)
+	{
+		// v14 → v15: HotbarSlotGuids. Empty on older saves, so the hotbar
+		// restore falls back to matching each slot by item id.
+		Data.HotbarSlotGuids.Reset();
+		Data.SaveVersion = 15;
+	}
 }
 
 UQRSaveGame* UQRSaveGameSystem::MakeSaveObject(const FQRGameSaveData& DataToSave, const FString& SlotName) const

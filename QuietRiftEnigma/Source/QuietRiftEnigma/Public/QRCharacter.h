@@ -90,6 +90,49 @@ public:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Visuals")
 	TObjectPtr<UStaticMeshComponent> HeldItemMesh;
 
+	// Third-person copy of the held item on the body's right hand, so
+	// co-op partners see what you carry, the swap and the swing. The owner
+	// never sees it (first person draws HeldItemMesh); it casts the own
+	// shadow like the body does.
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Visuals|ThirdPerson")
+	TObjectPtr<UStaticMeshComponent> HeldItemMeshTP;
+
+	// Bone the third-person item rides on.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Visuals|ThirdPerson")
+	FName ThirdPersonHandBone = TEXT("hand_r");
+
+	// Hold angle in the body's component space when equipped: the item's
+	// +X (head / muzzle) points this far above the body's forward.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Visuals|ThirdPerson")
+	float ThirdPersonHoldPitch = 50.0f;
+
+	// ── Tool swing (2026-12-18) ──────────────
+	// Left click with a tool (axe, pick, stone flake, sickle) swings it.
+	// The hit lands at contact, SwingContactSeconds into the swing, along
+	// the view out to SwingReachCm. Tools wear ToolWearPerHit on contact
+	// (a quarter of it on the wrong material). Guns and melee weapons keep
+	// the weapon path; bare hands keep F gathering.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Tools|Swing", meta = (ClampMin = "50"))
+	float SwingReachCm = 230.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Tools|Swing", meta = (ClampMin = "0.2"))
+	float SwingCycleSeconds = 0.8f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Tools|Swing", meta = (ClampMin = "0.05"))
+	float SwingContactSeconds = 0.3f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Tools|Swing", meta = (ClampMin = "0"))
+	float ToolWearPerHit = 1.0f;
+
+	// Damage a tool does to an animal it hits.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Tools|Swing", meta = (ClampMin = "0"))
+	float ToolHitDamage = 14.0f;
+
+	// True while the hotbar is lowering / raising the held item. Attacks,
+	// swings, reloads and item use wait for it.
+	UFUNCTION(BlueprintPure, Category = "Tools")
+	bool IsToolSwapping() const;
+
 	// ── Third-person body (co-op partners + own shadow) ───────────
 	// Assigned on BeginPlay when GetMesh() has no asset -- same soft-ptr
 	// convention as AQRNPCActor::DefaultSkeletalMesh, stamped by
@@ -751,6 +794,65 @@ private:
 	void OnHotbarNext();
 	void OnHotbarPrev();
 
+	// Any menu open (tracked modals, or a cursor from one that isn't):
+	// 1-9 and the wheel must never switch items then (QRCharacterTools.cpp).
+	bool IsMenuBlockingHotbar() const;
+
+	// Held pose each frame: rest + recoil + gather reach + tool swing +
+	// hotbar lower. Replaces the separate recoil / gather writes.
+	void UpdateHeldPose(float DeltaTime);
+	bool bHeldPoseOffset = false;
+	FVector ArmsRestLocation = FVector::ZeroVector;
+	bool bArmsRestCaptured = false;
+
+	// Third-person held item: mesh, grip and hold, refreshed with the hand.
+	void RefreshThirdPersonHeld(class UStaticMesh* ItemMesh, float Scale);
+	FQuat   TPHoldQuat = FQuat::Identity;
+	FVector TPGrip = FVector::ZeroVector;
+	float   TPScale = 1.0f;
+	bool    bTPPoseOffset = false;
+
+	// Tool swing. TryToolSwing is the local input; the server runs the
+	// swing and resolves the hit at contact.
+	bool WantsToolSwing() const;
+	void TryToolSwing();
+	void BeginToolSwing();
+	void ResolveToolSwing();
+	void StartSwingVisual();
+	bool SwingPose(float T, FVector& OutLoc, FRotator& OutRot) const;
+
+	UFUNCTION(Server, Reliable)
+	void Server_ToolSwing();
+
+	// Owner feedback: HUD line, held-item jolt, hotbar wear refresh.
+	UFUNCTION(Client, Reliable)
+	void Client_ToolSwingResult(uint8 Kind, const FText& Message);
+
+	// Everyone in range: the impact sound at the contact point.
+	UFUNCTION(NetMulticast, Unreliable)
+	void Multicast_ToolSwingImpact(FVector_NetQuantize Point, uint8 Surface, bool bChop);
+
+	// Bumped per swing; other machines replay the third-person arc.
+	UPROPERTY(ReplicatedUsing = OnRep_SwingSerial)
+	uint8 SwingSerial = 0;
+
+	UFUNCTION()
+	void OnRep_SwingSerial();
+
+	double SwingVisStart = -100.0;
+	double NextSwingTime = 0.0;
+	double ServerNextSwingTime = 0.0;
+	FTimerHandle SwingTimer;
+	TWeakObjectPtr<UQRItemInstance> SwingItem;
+
+	// Yields into the pack (overflow at the feet) + the disturbance ping.
+	// Shared by F gathering and tool swings. Returns the count gathered.
+	int32 GrantHarvestYields(class AQRHarvestableBase* Node, const TArray<struct FQRHarvestYield>& Got,
+		bool bLoud, TArray<FString>& OutReceived, int32& OutDropped);
+
+	UFUNCTION()
+	void HandleStowedWithoutRoom(UQRItemInstance* Item);
+
 	// Refresh HeldItemMesh from the inventory's current HandSlot. Subscribed
 	// to inventory OnInventoryChanged in BeginPlay.
 	UFUNCTION()
@@ -775,6 +877,8 @@ private:
 	void TickThirdPersonAnim();
 	UPROPERTY()
 	TSoftObjectPtr<UAnimSequence> TPLastPlayed;
+	// QRLocomotion::EGait of the last third-person pick, for hysteresis.
+	uint8 TPLastGait = 0;
 
 	// One-line HUD toast (falls back to log while the widget side is BP).
 	void NotifyHUD(const FText& Message);

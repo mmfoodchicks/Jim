@@ -161,7 +161,8 @@ void UQRHotbarHUDWidget::RefreshSlot(int32 SlotIndex)
 	const UQRItemInstance* Item = Hotbar ? Hotbar->GetSlot(SlotIndex) : nullptr;
 	const UQRItemDefinition* Def = Item ? Item->Definition : nullptr;
 
-	const bool bActive = Hotbar && Hotbar->ActiveSlotIndex == SlotIndex;
+	// Mid-swap the bar lights the slot being drawn, not the one going away.
+	const bool bActive = Hotbar && Hotbar->GetDisplaySlot() == SlotIndex;
 	auto* IconTex = QRItemPresentation::Icon(Def);
 	auto* Icon = SlotIcons[SlotIndex].Get();
 	Icon->SetVisibility(IconTex ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);

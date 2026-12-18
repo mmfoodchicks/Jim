@@ -224,6 +224,13 @@ private:
 	// ConsumeInstance clears those itself. False = the unequip failed
 	// (e.g. a pack whose contents won't fit back in the grid).
 	bool UnequipForRemoval(UQRItemInstance* Item);
+
+	// Quick access: hover an item and press 1-9 (or use the menu row) to
+	// put that exact item on the hotbar. False + a status line when the
+	// item can't go on the bar (worn gear, raw materials).
+	class UQRHotbarComponent* FindHotbar() const;
+	bool BindToHotbar(UQRItemInstance* Item, int32 SlotIndex);
+
 	void ShowInspectPopup(UQRItemInstance* Item);
 	void HideInspectPopup();
 

@@ -1,4 +1,5 @@
 #include "QRCharacter.h"
+#include "QRLocomotion.h"
 #include "QRGameState.h"
 #include "QRRemnantSite.h"
 #include "QRInventoryComponent.h"
@@ -27,6 +28,7 @@
 #include "QRInputDefaults.h"
 #include "QRGameplayTags.h"
 #include "QRWorkTools.h"
+#include "QRHarvestRules.h"
 #include "QRFPViewComponent.h"
 #include "QRHotbarHUDWidget.h"
 #include "QRCreativeBrowserWidget.h"
@@ -155,6 +157,16 @@ AQRCharacter::AQRCharacter()
 	// Third-person mesh hidden from self
 	GetMesh()->SetOwnerNoSee(true);
 
+	// What the third-person body holds (co-op view, own shadow).
+	HeldItemMeshTP = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("HeldItemMeshTP"));
+	HeldItemMeshTP->SetupAttachment(GetMesh(), ThirdPersonHandBone);
+	HeldItemMeshTP->SetOwnerNoSee(true);
+	HeldItemMeshTP->SetCastHiddenShadow(true);
+	HeldItemMeshTP->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	HeldItemMeshTP->SetCanEverAffectNavigation(false);
+	HeldItemMeshTP->SetGenerateOverlapEvents(false);
+	HeldItemMeshTP->SetVisibility(false);
+
 	// Movement
 	GetCharacterMovement()->MaxWalkSpeed = WalkSpeed;
 	GetCharacterMovement()->bCanWalkOffLedges = true;
@@ -211,6 +223,7 @@ void AQRCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLife
 	DOREPLIFETIME(AQRCharacter, bIsSprinting);
 	DOREPLIFETIME_CONDITION(AQRCharacter, bIsOverEncumbered, COND_OwnerOnly);
 	DOREPLIFETIME(AQRCharacter, PlayerIdentity);
+	DOREPLIFETIME_CONDITION(AQRCharacter, SwingSerial, COND_SkipOwner);
 }
 
 void AQRCharacter::PawnClientRestart()
@@ -458,6 +471,15 @@ void AQRCharacter::BeginPlay()
 		Inventory->OnInventoryChanged.AddDynamic(this, &AQRCharacter::RefreshHeldItemMesh);
 		Inventory->OnInventoryChanged.AddDynamic(this, &AQRCharacter::RefreshArmour);
 	}
+	if (Hotbar)
+	{
+		Hotbar->OnStowedWithoutRoom.AddUniqueDynamic(this, &AQRCharacter::HandleStowedWithoutRoom);
+	}
+	if (ArmsMesh)
+	{
+		ArmsRestLocation = ArmsMesh->GetRelativeLocation();
+		bArmsRestCaptured = true;
+	}
 	if (Weapon)
 	{
 		Weapon->OnAmmoChanged.AddUniqueDynamic(this, &AQRCharacter::HandleWeaponAmmoChanged);
@@ -703,29 +725,9 @@ void AQRCharacter::Tick(float DeltaTime)
 	// AnimBP owns the body otherwise).
 	TickThirdPersonAnim();
 
-	// Weapon recoil — decay the held-mesh kick back to its resting pose.
-	if (IsLocallyControlled() && HeldItemMesh &&
-		(!WeaponRecoilRot.IsNearlyZero(0.02f) || !WeaponRecoilLoc.IsNearlyZero(0.02f)))
-	{
-		WeaponRecoilRot = FMath::RInterpTo(WeaponRecoilRot, FRotator::ZeroRotator,
-			DeltaTime, WeaponRecoilRecoverySpeed);
-		WeaponRecoilLoc = FMath::VInterpTo(WeaponRecoilLoc, FVector::ZeroVector,
-			DeltaTime, WeaponRecoilRecoverySpeed);
-		HeldItemMesh->SetRelativeRotation(HeldItemBaseRotation + WeaponRecoilRot);
-		HeldItemMesh->SetRelativeLocation(HeldItemBaseLocation + WeaponRecoilLoc);
-	}
-
-	// A short reach relative to the active first-person pose. The camera
-	// stays still, and a socketed item inherits the arm motion only once.
-	if (GatherTimeLeft>0.f)
-	{
-		GatherTimeLeft=FMath::Max(0.f,GatherTimeLeft-DeltaTime);
-		const float Reach=FMath::Sin(PI*GatherTimeLeft/.34f);
-		const FVector Offset=FVector(7,0,-4)*Reach;
-		if (ArmsMesh) ArmsMesh->SetRelativeLocation(GatherArmOrigin+Offset);
-		if (HeldItemMesh && HeldItemMesh->GetAttachParent()==FirstPersonCamera.Get())
-			HeldItemMesh->SetRelativeLocation(HeldItemBaseLocation+Offset);
-	}
+	// Held item: recoil decay, gather reach, tool swing and the hotbar's
+	// lower / raise, composed once per frame (QRCharacterTools.cpp).
+	UpdateHeldPose(DeltaTime);
 
 	// View-recoil recovery — after the burst pauses, walk the camera pitch
 	// back down by the accumulated climb (Tarkov-style). The grace delay
@@ -1279,6 +1281,12 @@ void AQRCharacter::OnFirePressed()
 		return;
 	}
 	bFireHeld = true;
+	if (IsToolSwapping()) return;          // no attacks while the item changes hands
+	if (WantsToolSwing())
+	{
+		TryToolSwing();
+		return;
+	}
 	TryFireWeapon();
 }
 
@@ -1290,6 +1298,7 @@ void AQRCharacter::OnFireReleased()
 void AQRCharacter::TryFireWeapon()
 {
 	if (!Weapon || !FirstPersonCamera) return;
+	if (IsToolSwapping()) return;
 
 	// Client-side rate-of-fire pace gate. Keeps full-auto from spamming a
 	// Server_Fire RPC + recoil kick every frame, and enforces the bolt /
@@ -1389,7 +1398,7 @@ void AQRCharacter::TryFireWeapon()
 void AQRCharacter::Server_Fire_Implementation(FVector TraceStart, FVector TraceForward,
 	bool bIsAimed, bool bIsMoving)
 {
-	if (!Weapon) return;
+	if (!Weapon || IsToolSwapping()) return;
 	// Authoritative shot — damage / ammo / FX. Recoil is a local cosmetic
 	// kick on the firer's weapon mesh (see TryFireWeapon), not applied here.
 	Weapon->TryFireFromTrace(TraceStart, TraceForward, bIsAimed, bIsMoving, nullptr);
@@ -1426,7 +1435,7 @@ void AQRCharacter::Server_Reload_Implementation()
 
 void AQRCharacter::DoReload()
 {
-	if (!Weapon) return;
+	if (!Weapon || IsToolSwapping()) return;
 
 	// F10-2: R while jammed clears the jam. Nothing else ever called
 	// ClearJam, so the first survival jam used to end that gun for good.
@@ -1505,33 +1514,6 @@ void AQRCharacter::Server_Interact_Implementation(AActor* Target)
 static const UQRItemDefinition* QRResolveItemDefinition(FName ItemId)
 {
 	return UQRItemDefinition::FindById(ItemId);
-}
-
-// A tree: something on it needs an axe (logs).
-static bool QRIsTreeNode(const AQRHarvestableBase* Node)
-{
-	if (!Node) return false;
-	for (const FQRHarvestYield& Y : Node->HarvestYields)
-	{
-		if (Y.RequiredToolTag.IsValid() && Y.RequiredToolTag.ToString().Contains(TEXT("Axe"))) return true;
-	}
-	return false;
-}
-
-// Bark, resin, flecks and long fiber come off a tree with a cutting edge
-// (a knapped stone flake will do), not fingernails; logs take an axe.
-// Only loose sticks stay bare-hand. Idempotent; runs on first touch.
-static void QRGateTreeYields(AQRHarvestableBase* Node)
-{
-	if (!Node) return;
-	const FGameplayTag Knife(QRGameplayTags::Tool_Knife);
-	for (FQRHarvestYield& Y : Node->HarvestYields)
-	{
-		if (Y.RequiredToolTag.IsValid()) continue;
-		const FString Id = Y.ItemId.ToString();
-		if (Id.Contains(TEXT("BRANCH")) || Id.Contains(TEXT("STICK"))) continue;
-		Y.RequiredToolTag = Knife;
-	}
 }
 
 void AQRCharacter::RequestColonistTalk(AQRNPCColonist* Colonist, uint8 Cmd)
@@ -1674,14 +1656,18 @@ void AQRCharacter::DoInteract(AActor* Target)
 		else
 		{
 			const UQRItemDefinition* HeldDef =
-				(Inventory && Inventory->HandSlot) ? Inventory->HandSlot->Definition.Get() : nullptr;
+				(Inventory && Inventory->HandSlot && !Inventory->HandSlot->IsBroken())
+					? Inventory->HandSlot->Definition.Get() : nullptr;
 			TArray<FGameplayTag> HeldTools;
 			QRHeldToolTags(HeldDef, HeldTools);
 
 			const bool bTree = QRIsTreeNode(Node);
 			if (bTree) QRGateTreeYields(Node);
 
-			FGameplayTag UseTag;   // empty = bare hands
+			// F is the hands (2026-12-18): it takes what comes off by hand.
+			// Logs, ore, bark and resin come from swinging the right tool
+			// (left click, QRCharacterTools.cpp).
+			FGameplayTag SwingTag;     // a held tool that would work here
 			FGameplayTag MissingTool;
 			bool bHasBareHandYield = false;
 			for (const FQRHarvestYield& Y : Node->HarvestYields)
@@ -1690,17 +1676,22 @@ void AQRCharacter::DoInteract(AActor* Target)
 				bool bHave = false;
 				for (const FGameplayTag& T : HeldTools)
 				{
-					if (T.MatchesTag(Y.RequiredToolTag)) { UseTag = T; bHave = true; break; }
+					if (T.MatchesTag(Y.RequiredToolTag)) { bHave = true; break; }
 				}
+				if (bHave && !SwingTag.IsValid()) SwingTag = Y.RequiredToolTag;
 				if (!bHave && !MissingTool.IsValid()) MissingTool = Y.RequiredToolTag;
-				if (bHave) break;
 			}
+			const FText SwingHint = FText::Format(NSLOCTEXT("QR", "SwingHint",
+				"Swing it: left click to {0} with the {1}."),
+				Node->GetInteractVerb().ToLower(),
+				HeldDef && !HeldDef->DisplayName.IsEmpty() ? HeldDef->DisplayName : NSLOCTEXT("QR", "SwingTool", "tool"));
 
 			// Bare hands on a tree: snap off a few dead twigs (no charge
 			// spent), twice per tree; the rest of the tree needs tools.
 			TArray<FQRHarvestYield> Got;
 			bool bHandPicked = false;
-			if (bTree && !UseTag.IsValid())
+			bool bTwigsDone = false;
+			if (bTree)
 			{
 				if (TreeHandPicks.Num() > 256)
 				{
@@ -1712,8 +1703,7 @@ void AQRCharacter::DoInteract(AActor* Target)
 				int32& Picks = TreeHandPicks.FindOrAdd(TWeakObjectPtr<AActor>(Node));
 				if (Picks >= 2)
 				{
-					NotifyHUD(NSLOCTEXT("QR", "TreeBareHandsDone",
-						"No more dead twigs in reach. Logs need an axe; bark and resin need a cutting edge (knap a stone flake)."));
+					bTwigsDone = true;
 				}
 				else
 				{
@@ -1726,64 +1716,32 @@ void AQRCharacter::DoInteract(AActor* Target)
 				}
 				bHandPicked = true;
 			}
-			else
+			else if (bHasBareHandYield)
 			{
-				Got = Node->Harvest(UseTag, 1.0f);
+				Got = Node->Harvest(FGameplayTag(), 1.0f);
 			}
 			if (Got.Num() > 0 && !bHandPicked) Node->OnHarvest(this);
 
-			int32 Gathered = 0;
-			int32 Dropped = 0;
 			TArray<FString> Received;
-			for (const FQRHarvestYield& Y : Got)
-			{
-				const int32 Qty = Y.MinQuantity;
-				if (Qty <= 0) continue;
-				const UQRItemDefinition* Def = QRResolveItemDefinition(Y.ItemId);
-				if (!Def)
-				{
-					UE_LOG(LogTemp, Warning, TEXT("[QRCharacter] Harvest yield '%s' has no item definition"),
-						*Y.ItemId.ToString());
-					continue;
-				}
-				int32 Remainder = 0;
-				if (Inventory) Inventory->TryAddByDefinition(Def, Qty, Remainder);
-				else Remainder = Qty;
-				if (Remainder > 0 && GetWorld())
-				{
-					FActorSpawnParameters SP;
-					SP.SpawnCollisionHandlingOverride =
-						ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
-					const FVector Feet = GetActorLocation() + GetActorForwardVector() * 60.0f;
-					if (AQRWorldItem* Drop = GetWorld()->SpawnActor<AQRWorldItem>(
-						AQRWorldItem::StaticClass(), Feet, FRotator::ZeroRotator, SP))
-					{
-						Drop->ItemId = Y.ItemId;
-						Drop->InitializeFrom(Def, Remainder);
-						Dropped+=Remainder;
-					}
-				}
-				Gathered += Qty-Remainder;
-				if (Qty>Remainder && Received.Num()<3)
-					Received.Add(FString::Printf(TEXT("+%d %s"),Qty-Remainder,*FQRItemCatalog::DisplayNameOf(Y.ItemId).ToString()));
-			}
-
-			if (HasAuthority() && (Gathered>0 || Dropped>0))
-				AQRWildlifeAIController::ReportDisturbance(GetWorld(), this, GetActorLocation(),
-					bTree ? 2400.f : 750.f, false);
+			int32 Dropped = 0;
+			const int32 Gathered = GrantHarvestYields(Node, Got, bTree, Received, Dropped);
 			if (IsLocallyControlled() && (Gathered>0 || Dropped>0))
 			{
 				const auto* Rock=Cast<AQRMineralNode>(Node);
 				const bool bWood=bTree || (Rock && Rock->Kind==EQRNodeKind::Sticks);
 				const auto Surface=bWood ? EQRFootSurface::Wood :
 					(Rock && Rock->Kind!=EQRNodeKind::Fiber) ? EQRFootSurface::Gravel : EQRFootSurface::Leaves;
-				QRUISound::PlayGather(this,Node->GetActorLocation(),Surface,bTree && !bHandPicked);
-				if (GatherTimeLeft<=0.f && ArmsMesh) GatherArmOrigin=ArmsMesh->GetRelativeLocation();
+				QRUISound::PlayGather(this,Node->GetActorLocation(),Surface,false);
 				GatherTimeLeft=.34f;
 			}
 			if (Dropped>0)
 				NotifyHUD(FText::FromString(FString::Printf(TEXT("Pack full. %d left at your feet."),Dropped)));
-			if (bHandPicked)
+			if (bTwigsDone)
+			{
+				NotifyHUD(SwingTag.IsValid() ? SwingHint : NSLOCTEXT("QR", "TreeBareHandsDone",
+					"No more dead twigs in reach. Logs need an axe; bark and resin need a cutting edge (knap a stone flake)."));
+			}
+			else if (bHandPicked)
 			{
 				if (Gathered > 0)
 				{
@@ -1796,7 +1754,11 @@ void AQRCharacter::DoInteract(AActor* Target)
 			{
 				NotifyHUD(FText::FromString(FString::Join(Received,TEXT("   /   "))));
 			}
-			else if (Dropped==0 && MissingTool.IsValid() && !UseTag.IsValid() && !bHasBareHandYield)
+			else if (Dropped==0 && SwingTag.IsValid())
+			{
+				NotifyHUD(SwingHint);
+			}
+			else if (Dropped==0 && MissingTool.IsValid() && !bHasBareHandYield)
 			{
 				const FString ToolName = MissingTool.ToString().RightChop(5);   // "Tool.Axe" -> "Axe"
 				const FText Hint =
@@ -2095,6 +2057,21 @@ void AQRCharacter::UpdateInteractPrompt(AActor* Target)
 		HUD->SetGatherFocus(bShowKey);
 		Verb = bShowKey ? Node->GetInteractVerb()
 		                : NSLOCTEXT("QR", "PromptPickedClean", "Picked clean:");
+		// The right tool in hand works it with left click (F stays the hands).
+		if (bShowKey && WantsToolSwing() && Inventory && Inventory->HandSlot && !Inventory->HandSlot->IsBroken())
+		{
+			if (QRIsTreeNode(Node)) QRGateTreeYields(Node);   // idempotent: bark needs an edge
+			TArray<FGameplayTag> Held;
+			QRHeldToolTags(Inventory->HandSlot->Definition.Get(), Held);
+			bool bFits = false;
+			for (const FQRHarvestYield& Y : Node->HarvestYields)
+			{
+				if (!Y.RequiredToolTag.IsValid()) continue;
+				for (const FGameplayTag& T : Held) bFits |= T.MatchesTag(Y.RequiredToolTag);
+			}
+			if (bFits)
+				Verb = FText::Format(NSLOCTEXT("QR", "PromptSwing", "{0} (left click)"), Node->GetInteractVerb());
+		}
 	}
 	else if (AQRWorldItem* Item = Cast<AQRWorldItem>(Target))
 	{
@@ -2550,6 +2527,7 @@ void AQRCharacter::OnPausePressed()
 
 void AQRCharacter::TryUseHeld(bool bPressed)
 {
+	if (bPressed && IsToolSwapping()) return;
 	if (!HasAuthority())
 	{
 		// Local ADS so the owning client's view zooms immediately — the
@@ -2612,7 +2590,7 @@ void AQRCharacter::DoUseHeld(bool bPressed)
 		return;
 	}
 
-	if (!Hotbar) return;
+	if (!Hotbar || IsToolSwapping()) return;   // eat / aim once the item is up
 	UQRItemInstance* Held = Inventory ? Inventory->HandSlot.Get() : Hotbar->GetActiveItem();
 	const UQRItemDefinition* Def = (Held && Held->IsValid()) ? Held->Definition : nullptr;
 	UE_LOG(LogTemp, Log, TEXT("[QRCharacter] DoUseHeld(pressed) — held=%s def=%s category=%d"),
@@ -2698,22 +2676,25 @@ void AQRCharacter::OnCreativeBrowserPressed()
 
 void AQRCharacter::OnHotbarSlotInput(int32 SlotIndex)
 {
-	if (!Hotbar) return;
+	// A number typed into a menu (inventory binding, a search box) must
+	// never also switch the held item.
+	if (!Hotbar || IsMenuBlockingHotbar()) return;
 	Hotbar->SelectSlot(SlotIndex);
 	if (IsLocallyControlled()) QRUISound::PlayClick(this);
 }
 
 void AQRCharacter::OnHotbarNext()
 {
-	// GameAndUI can forward wheel input at a scroll boundary or over empty space.
-	if (!Hotbar || GetTopOpenModal()) return;
+	// GameAndUI forwards wheel input at a scroll boundary or over empty
+	// space; any open menu swallows it here.
+	if (!Hotbar || IsMenuBlockingHotbar()) return;
 	Hotbar->SelectNext();
 	if (IsLocallyControlled()) QRUISound::PlayClick(this);
 }
 
 void AQRCharacter::OnHotbarPrev()
 {
-	if (!Hotbar || GetTopOpenModal()) return;
+	if (!Hotbar || IsMenuBlockingHotbar()) return;
 	Hotbar->SelectPrev();
 	if (IsLocallyControlled()) QRUISound::PlayClick(this);
 }
@@ -2917,6 +2898,9 @@ void AQRCharacter::RefreshHeldItemMesh()
 	// the uniform bounds-based scale set above. Position + rotation are
 	// mirrored too -- the recoil delta in Tick adds atop the mirrored base.
 	ApplyHandednessToHeldMesh();
+
+	// Same item, same size, in the third-person hand for everyone else.
+	RefreshThirdPersonHeld(TargetMesh, FMath::Abs(HeldItemMesh->GetRelativeScale3D().X));
 }
 
 void AQRCharacter::ApplyHandednessToHeldMesh()
@@ -2969,7 +2953,18 @@ void AQRCharacter::TickThirdPersonAnim()
 	if (!Body || !Body->GetSkeletalMeshAsset()) return;
 	if (Body->GetAnimationMode() != EAnimationMode::AnimationSingleNode) return;
 
-	const float Speed = GetVelocity().Size2D();
+	// Gait from velocity against the body's facing (the controller yaw in
+	// first person): backpedalling plays the walk reversed and never the
+	// run, strafing walks, and a threshold does not flicker.
+	QRLocomotion::FGaitInput Gait;
+	const FVector Vel = GetVelocity();
+	const FVector Fwd = GetActorForwardVector();
+	Gait.VelX = Vel.X; Gait.VelY = Vel.Y;
+	Gait.FwdX = Fwd.X; Gait.FwdY = Fwd.Y;
+	Gait.WalkAt = 15.0;
+	Gait.RunAt = SprintSpeed * 0.75;
+	const QRLocomotion::FGaitPick Pick = QRLocomotion::PickGait(Gait, QRLocomotion::EGait(TPLastGait));
+	TPLastGait = uint8(Pick.Gait);
 
 	// Pick by movement state; each slot falls back to the previous tier
 	// so a partially-authored set still animates.
@@ -2978,34 +2973,34 @@ void AQRCharacter::TickThirdPersonAnim()
 	{
 		Want = TPCrouchAnim;
 	}
-	else if (Speed >= SprintSpeed * 0.75f && !TPRunAnim.IsNull())
+	else if (Pick.Gait == QRLocomotion::EGait::Run && !TPRunAnim.IsNull())
 	{
 		Want = TPRunAnim;
 	}
-	else if (Speed >= 15.0f && !TPWalkAnim.IsNull())
+	else if (Pick.Gait != QRLocomotion::EGait::Idle && !TPWalkAnim.IsNull())
 	{
 		Want = TPWalkAnim;
 	}
 
-	// Scale loop speed to actual velocity every tick so feet track the
-	// ground instead of moonwalking — walk clip is authored for
-	// WalkSpeed, run clip for SprintSpeed.
-	if (UAnimSingleNodeInstance* Single = Body->GetSingleNodeInstance())
+	if (!Want.IsNull() && Want != TPLastPlayed)
 	{
-		float Rate = 1.0f;
-		if (Speed >= 15.0f)
+		if (UAnimSequence* Seq = Want.LoadSynchronous())
 		{
-			const float Ref = (Speed >= SprintSpeed * 0.75f) ? SprintSpeed : WalkSpeed;
-			Rate = FMath::Clamp(Speed / FMath::Max(Ref, 1.0f), 0.6f, 1.6f);
+			Body->PlayAnimation(Seq, /*bLooping*/ true);
+			TPLastPlayed = Want;
 		}
-		Single->SetPlayRate(Rate);
 	}
 
-	if (Want.IsNull() || Want == TPLastPlayed) return;
-	if (UAnimSequence* Seq = Want.LoadSynchronous())
+	// Scale loop speed to actual velocity every tick so feet track the
+	// ground instead of moonwalking -- walk clip is authored for
+	// WalkSpeed, run clip for SprintSpeed. Negative while backpedalling.
+	// After any clip change, which resets the rate.
+	if (UAnimSingleNodeInstance* Single = Body->GetSingleNodeInstance())
 	{
-		Body->PlayAnimation(Seq, /*bLooping*/ true);
-		TPLastPlayed = Want;
+		const bool bLoco = TPLastPlayed == TPWalkAnim || TPLastPlayed == TPRunAnim;
+		const double Ref = TPLastPlayed == TPRunAnim ? SprintSpeed : WalkSpeed;
+		const float Rate = bLoco ? float(QRLocomotion::ClipRate(Pick, Ref, 0.6, 1.6)) : 1.0f;
+		Single->SetPlayRate(Rate);
 	}
 }
 

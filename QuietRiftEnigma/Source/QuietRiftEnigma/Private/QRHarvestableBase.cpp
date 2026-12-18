@@ -15,6 +15,8 @@
 #include "PhysicsEngine/BodySetup.h"
 #include "Materials/MaterialInterface.h"
 #include "Misc/PackageName.h"
+#include "QRUISound.h"
+#include "TimerManager.h"
 
 namespace
 {
@@ -295,10 +297,121 @@ void AQRHarvestableBase::RestoreCharges(int32 Charges)
 {
 	if (!HasAuthority()) return;
 	GetWorldTimerManager().ClearTimer(RegrowthTimerHandle);
+	WorkDone = 0;
 	RemainingCharges = FMath::Clamp(Charges, 0, MaxHarvestCharges);
 	bIsDepleted = RemainingCharges <= 0;
 	RegrowthTimeRemaining = bIsDepleted ? RegrowthTimeHours : 0.0f;
 	ApplyDepletedVisual();
+}
+
+int32 AQRHarvestableBase::GetWorkToFell() const
+{
+	if (WorkToFell > 0) return WorkToFell;
+	// About one hit per 2.5 m of tree, at least four.
+	return FMath::Clamp(FMath::RoundToInt(TargetHeightCm / 250.0f), 4, 9);
+}
+
+int32 AQRHarvestableBase::AddWork(int32 Amount)
+{
+	if (HasAuthority() && Amount > 0) WorkDone += Amount;
+	return WorkDone;
+}
+
+TArray<FQRHarvestYield> AQRHarvestableBase::Fell(FGameplayTag ToolTag, FVector Direction)
+{
+	TArray<FQRHarvestYield> Out;
+	if (!HasAuthority() || !CanBeHarvested()) return Out;
+
+	// Every charge the tree still had comes down with it, in one batch.
+	const int32 Charges = FMath::Max(1, RemainingCharges);
+	Out = Harvest(ToolTag, FMath::Max(1.0f, 0.6f * Charges));
+	if (!bIsDepleted)
+	{
+		RemainingCharges      = 0;
+		bIsDepleted           = true;
+		RegrowthTimeRemaining = RegrowthTimeHours;
+		OnDepleted();
+	}
+	WorkDone = 0;
+
+	FVector Dir = Direction.GetSafeNormal2D();
+	if (Dir.IsNearlyZero()) Dir = GetActorForwardVector().GetSafeNormal2D();
+	Multicast_Topple(Dir);
+	return Out;
+}
+
+void AQRHarvestableBase::Multicast_Topple_Implementation(FVector_NetQuantizeNormal Direction)
+{
+	// Forest-instance nodes have no body of their own; dedicated servers
+	// draw nothing.
+	if (SceneRadiusCm > 0.f || !NodeMesh || !NodeMesh->GetStaticMesh() || IsNetMode(NM_DedicatedServer)) return;
+	UWorld* W = GetWorld();
+	if (!W) return;
+
+	if (!FallingTrunk)
+	{
+		FallingTrunk = NewObject<UStaticMeshComponent>(this, TEXT("FallingTrunk"), RF_Transient);
+		FallingTrunk->SetupAttachment(NodeRoot);
+		FallingTrunk->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		FallingTrunk->SetCanEverAffectNavigation(false);
+		FallingTrunk->SetGenerateOverlapEvents(false);
+		FallingTrunk->RegisterComponent();
+	}
+	FallingTrunk->SetStaticMesh(NodeMesh->GetStaticMesh());
+	for (int32 i = 0; i < NodeMesh->GetNumMaterials(); ++i)
+	{
+		FallingTrunk->SetMaterial(i, NodeMesh->GetMaterial(i));
+	}
+	FallingTrunk->SetRelativeScale3D(FVector(GrownScale));
+	ToppleBaseOffset = FVector(0.0f, 0.0f, -MeshBaseLocalZ * GrownScale + MeshZOffsetCm);
+	FallingTrunk->SetRelativeLocationAndRotation(ToppleBaseOffset, FRotator::ZeroRotator);
+	FallingTrunk->SetVisibility(true);
+
+	// Tip toward Direction: rotate about the horizontal axis across it.
+	const FVector LocalDir = GetActorTransform().InverseTransformVectorNoScale(FVector(Direction)).GetSafeNormal2D();
+	ToppleAxisLocal = FVector::CrossProduct(FVector::UpVector, LocalDir.IsNearlyZero() ? FVector::ForwardVector : LocalDir);
+	ToppleStart = W->GetTimeSeconds();
+	bToppleLanded = false;
+	W->GetTimerManager().SetTimer(ToppleTimer, this, &AQRHarvestableBase::TickTopple, 1.0f / 30.0f, true);
+}
+
+void AQRHarvestableBase::TickTopple()
+{
+	UWorld* W = GetWorld();
+	if (!W || !FallingTrunk)
+	{
+		if (W) W->GetTimerManager().ClearTimer(ToppleTimer);
+		return;
+	}
+	constexpr float FallSeconds = 1.7f;
+	constexpr float RestSeconds = 2.5f;
+	constexpr float SinkSeconds = 1.5f;
+	const float T = float(W->GetTimeSeconds() - ToppleStart);
+
+	// Slow lean, then gravity takes it (quadratic), with a small bounce.
+	const float F = FMath::Clamp(T / FallSeconds, 0.0f, 1.0f);
+	float Angle = 88.0f * F * F;
+	if (T > FallSeconds) Angle = 88.0f - 4.0f * FMath::Sin(FMath::Clamp((T - FallSeconds) / 0.35f, 0.0f, 1.0f) * PI);
+	const FQuat Q(ToppleAxisLocal, FMath::DegreesToRadians(Angle));
+	float Sink = 0.0f;
+	if (T > FallSeconds + RestSeconds)
+	{
+		Sink = 120.0f * FMath::Clamp((T - FallSeconds - RestSeconds) / SinkSeconds, 0.0f, 1.0f);
+	}
+	FallingTrunk->SetRelativeLocationAndRotation(Q.RotateVector(ToppleBaseOffset) - FVector(0, 0, Sink), Q);
+
+	if (!bToppleLanded && T >= FallSeconds)
+	{
+		bToppleLanded = true;
+		const FVector Tip = GetActorTransform().TransformVectorNoScale(
+			FVector::CrossProduct(ToppleAxisLocal, FVector::UpVector) * 0.5f * TargetHeightCm);
+		QRUISound::PlayGather(this, GetActorLocation() + Tip, EQRFootSurface::Wood, true);
+	}
+	if (T > FallSeconds + RestSeconds + SinkSeconds)
+	{
+		FallingTrunk->SetVisibility(false);
+		W->GetTimerManager().ClearTimer(ToppleTimer);
+	}
 }
 
 FText AQRHarvestableBase::GetInteractVerb() const
@@ -402,6 +515,7 @@ void AQRHarvestableBase::ForceRegrow()
 void AQRHarvestableBase::OnRegrowthTimerFired()
 {
 	if (!HasAuthority()) return;
+	WorkDone              = 0;
 	bIsDepleted           = false;
 	RemainingCharges      = MaxHarvestCharges;
 	RegrowthTimeRemaining = 0.0f;

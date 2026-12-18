@@ -9,6 +9,24 @@ you complete them.
 
 ---
 
+## Hands, hotbar, harvest and wreck collision (December 18)
+
+- [ ] Close Unreal, pull the shared branch, regenerate project files and build **QuietRiftEnigmaEditor / Development Editor / Win64**. If it fails, paste the Error List. This batch is uncompiled.
+- [ ] Wreck collision, with Play stopped. Paste into the Python console. `report()` only reads; `run()` re-imports meshes whose UCX hulls were dropped and sets Complex As Simple on walk-in wrecks, then reports again:
+
+```python
+exec(open(r'D:\QuietRiftEnigma\Jim\QuietRiftEnigma\Tools\EditorScripts\qr_check_art_collision.py').read())
+report()
+run()
+```
+
+- [ ] In Play at the First Impact pods and torn hull, open the console (`) and run `qr.DiagnoseWrecks 60`. Copy any `[QRDiag] WALK-THROUGH` or slot lines from the Output Log. Walk into solid panels, through openings and up stairs. Check that doorways and loot stay reachable.
+- [ ] Movement: run `qr.DebugLocomotion 1`. Green = velocity, blue = facing, red = mesh forward. Walk backward past animals, villagers and the dog; nobody should play a forward walk while backing up. Lure a predator into water, then step out of reach. It should log `[QRChase] ... stops chasing` and go back to wandering, not sway. Check that juveniles stay near the herd.
+- [ ] Hotbar: open the inventory (I), hover an axe in the backpack and press 2. Close it and press 2: the pick lowers out of view, then the axe comes up, about 1 s in total. Scroll fast across several slots, re-press the slot in hand mid-swap, and fill the pack. Nothing should be lost or duplicated; a full pack shows "No room to stow". Scroll inside a menu: the held item must not change.
+- [ ] Harvest: hold left click on a tree with an axe. "Chopping n / N", then "Timber!" and the trunk falls away from you once. Try a pick on rock, a miss, the wrong tool (jolt, "Wrong tool"), and F with bare hands (twigs, pebbles). Watch the wear bar on the slot drop with each contact.
+- [ ] Co-op: a second player should see your item in hand, the swap dip and the swing arc. Test a client swinging and swapping.
+- [ ] No DataTable reimport is needed for this batch.
+
 ## First Impact material repair after the December 14 playtest
 
 - [ ] Close Unreal and pull the shared branch. Rebuild QuietRiftEnigmaEditor Development Win64 for the streamed ore fix. In the freshly opened editor, before Play, run only this line in the Python console.

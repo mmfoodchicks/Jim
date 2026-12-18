@@ -3,6 +3,7 @@
 #include "QRWildlifeBase.h"
 #include "QRForaging.h"
 #include "QRWildlifeEcology.h"
+#include "QRLocomotion.h"
 #include "QRGameMode.h"
 #include "Wildlife/QRWildlife_ShellmawAmbusher.h"
 #include "QRWaterSource.h"
@@ -119,6 +120,8 @@ void AQRWildlifeAIController::SetThreatTarget(AActor* Threat)
 		// flee / chase move on its next think.
 		StopMovement();
 		bMoveOutstanding = false;
+		ChaseSince = -1;
+		ChasePathFails = 0;
 	}
 }
 
@@ -363,6 +366,7 @@ AActor* AQRWildlifeAIController::ScanForPrey(bool bAmbush) const
 
 	const FVector Origin = WildlifePawn->GetActorLocation();
 	const float PerceptionSq = PerceptionRadius * PerceptionRadius;
+	const float Now = GetWorld()->GetTimeSeconds();
 
 	AActor* Best = nullptr;
 	float BestDistSq = FLT_MAX;
@@ -397,6 +401,7 @@ AActor* AQRWildlifeAIController::ScanForPrey(bool bAmbush) const
 		if (WildlifePawn->HerdGroupId > 0 && WildlifePawn->HerdGroupId == Other->HerdGroupId) continue;
 		if (const auto* Dog = Cast<AQRWildlife_ColonyDog>(Other))
 			if (Dog->bFollowHost) continue;
+		if (IsUnreachable(Other, Now)) continue;
 
 		const float D2 = FVector::DistSquared(Other->GetActorLocation(), Origin);
 		if (D2 <= PerceptionSq && D2 < BestDistSq && LineOfSightTo(Other))
@@ -415,7 +420,7 @@ AActor* AQRWildlifeAIController::ScanForPrey(bool bAmbush) const
 	{
 		APlayerController* PC = It->Get();
 		APawn* PlayerPawn = PC ? PC->GetPawn() : nullptr;
-		if (!PlayerPawn || IsActorDead(PlayerPawn)) continue;
+		if (!PlayerPawn || IsActorDead(PlayerPawn) || IsUnreachable(PlayerPawn, Now)) continue;
 		const double D2 = FVector::DistSquared(PlayerPawn->GetActorLocation(), Origin);
 		if (D2 <= CloseRadius * CloseRadius && D2 < BestDistSq && LineOfSightTo(PlayerPawn))
 		{
@@ -674,8 +679,15 @@ void AQRWildlifeAIController::SteerAround(const FVector& Goal)
 	const FVector Forward=(Goal-Here).GetSafeNormal2D();
 	const FVector Desired=Forward.IsNearlyZero() ? WildlifePawn->GetActorForwardVector() : Forward;
 	FCollisionQueryParams Query(SCENE_QUERY_STAT(QRRoamStep),false,WildlifePawn.Get());
-	const int32 Side=FailedLegs%2 ? -1 : 1;
-	const int32 First=FMath::Min(FailedLegs,5);
+	// One detour side per stall episode. Flipping sides on every retry was
+	// the left-right sway in front of a blocked path.
+	if (!bSteerEpisode)
+	{
+		bSteerEpisode=true;
+		SteerSide=FMath::RandBool() ? 1 : -1;
+	}
+	const int32 Side=SteerSide;
+	const int32 First=FMath::Min(FailedLegs,4);
 	FailedLegs=FailedLegs<5 ? FailedLegs+1 : 0;
 	const float Seconds=GetWorld()->GetTimeSeconds();
 	if (FailedLegs>=3 && Seconds>=LogStallAfter)
@@ -685,10 +697,11 @@ void AQRWildlifeAIController::SteerAround(const FVector& Goal)
 			*WildlifePawn->GetName(),*Here.ToString(),int32(WildlifePawn->AIState));
 	}
 	// A centre ray can clear a trunk while the shoulder is still wedged.
-	// Check both flanks and allow backing out of a blind alley.
+	// Work along the chosen side first, widening each retry, then the other
+	// side, then back out of a blind alley.
 	const auto* Capsule = WildlifePawn->GetCapsuleComponent();
 	const auto Shape = FCollisionShape::MakeSphere(Capsule->GetScaledCapsuleRadius() * .82f);
-	const double Angles[] = {0., 40., -40., 78., -78., 120., -120., 165., -165., 180.};
+	const double Angles[] = {0., 40., 78., 120., 165., 180., -40., -78., -120., -165.};
 	constexpr int32 Count = UE_ARRAY_COUNT(Angles);
 	for (int32 I=0; I<Count; ++I)
 	{
@@ -741,6 +754,7 @@ bool AQRWildlifeAIController::RecoverRoam(float Now,EQRWildlifeAIState State)
 		Checkpoint=Here;
 		ProgressAt=Now;
 		FailedLegs=0;
+		bSteerEpisode=false;
 	}
 	if (IsActorTickEnabled() && Now<SteerUntil) return true;
 	if (Now-ProgressAt<1.75f) return false;
@@ -752,6 +766,60 @@ bool AQRWildlifeAIController::RecoverRoam(float Now,EQRWildlifeAIState State)
 	else if (bRunning && bStartled) SteerAround(Here+(Here-NoiseOrigin));
 	else SteerAround(PickWanderTarget());
 	return IsActorTickEnabled();
+}
+
+bool AQRWildlifeAIController::IsUnreachable(const AActor* Target, float Now) const
+{
+	// Forgotten once the time runs out or the target moves well away from
+	// where the chase failed (it may be reachable from there).
+	return Target && Unreachable.Get() == Target && Now < UnreachableUntil &&
+		FVector::DistSquared2D(Target->GetActorLocation(), UnreachableAt) < 500. * 500.;
+}
+
+void AQRWildlifeAIController::DisengageTarget(float Now, bool bRemember, bool bFlee, const TCHAR* Why)
+{
+	AActor* Target = CurrentTarget.Get();
+	if (Target && bRemember)
+	{
+		Unreachable = Target;
+		UnreachableAt = Target->GetActorLocation();
+		UnreachableUntil = Now + 25.f;
+	}
+	if (Target && WildlifePawn)
+	{
+		UE_LOG(LogTemp, Log, TEXT("[QRChase] %s stops chasing %s (%s), %.0f cm away"),
+			*WildlifePawn->GetName(), *Target->GetName(), Why,
+			FVector::Dist2D(WildlifePawn->GetActorLocation(), Target->GetActorLocation()));
+	}
+	// Every steering and pursuit field, so nothing from the chase keeps
+	// pushing the body once it has stood down.
+	StopMovement();
+	SetActorTickEnabled(false);
+	Steering = FVector::ZeroVector;
+	SteerUntil = 0.f;
+	ProgressAt = -1.f;
+	FailedLegs = 0;
+	bSteerEpisode = false;
+	ChaseSince = -1;
+	ChasePathFails = 0;
+	PathGoal = FVector::ZeroVector;
+	Pursued.Reset();
+	bMoveOutstanding = false;
+	if (bFlee && Target)
+	{
+		// Hurt by something it cannot reach: put distance between them.
+		RequestRoam(PickFleeTarget(Target));
+		SetState(EQRWildlifeAIState::Fleeing);
+		bMoveOutstanding = true;
+		return;
+	}
+	CurrentTarget = nullptr;
+	PushedTargetUntilSec = 0.f;
+	if (IsPredatorRole()) RestUntil = FMath::Max(RestUntil, Now + 8.f);
+	DwellUntilSec = Now;
+	RequestRoam(PickWanderTarget());
+	SetState(EQRWildlifeAIState::Wandering);
+	bMoveOutstanding = true;
 }
 
 void AQRWildlifeAIController::TryAttack(AActor* Target)
@@ -984,6 +1052,12 @@ void AQRWildlifeAIController::Think()
 	// detouring. A stuck path must never defer the pursuit timeout.
 	const bool bPursuit = CurrentTarget && (CurState == EQRWildlifeAIState::Stalking ||
 		CurState == EQRWildlifeAIState::Charging || CurState == EQRWildlifeAIState::Attacking);
+	if (!bPursuit)
+	{
+		// The stall timer measures one chase only.
+		ChaseSince = -1;
+		ChasePathFails = 0;
+	}
 	if (!bPursuit && RecoverRoam(Now,CurState)) return;
 	if (CurrentTarget || WaterSource.IsValid() ||
 		(CurState!=EQRWildlifeAIState::Idle && CurState!=EQRWildlifeAIState::Wandering &&
@@ -1023,11 +1097,9 @@ void AQRWildlifeAIController::Think()
 		}
 		if (QRForaging::AbandonHunt(Now,LastSeen,HuntStart,PushedTargetUntilSec))
 		{
-			StopMovement();
-			CurrentTarget = nullptr;
-			Pursued.Reset();
-			RestUntil = DwellUntilSec = Now + 6.f;
-			SetState(EQRWildlifeAIState::Idle);
+			// Still in sight after the whole chase: it cannot be caught
+			// from here, so do not pick it straight back up after resting.
+			DisengageTarget(Now, Now - LastSeen < 1.f, false, TEXT("hunt timed out"));
 			return;
 		}
 	}
@@ -1202,14 +1274,41 @@ void AQRWildlifeAIController::Think()
 			TargetBody ? TargetBody->GetScaledCapsuleRadius() : 0.f);
 		const double Height = Body->GetScaledCapsuleHalfHeight() +
 			(TargetBody ? TargetBody->GetScaledCapsuleHalfHeight() : AttackRange);
-		if (Visible && QRWildlifeEcology::InReach(Distance,FMath::Abs(Goal.Z-Here.Z),Height,Reach))
+		// A target it already gave up on (still standing where it was out
+		// of reach) is not chased again. One that hurt it is fled from.
+		if (IsUnreachable(CurrentTarget, Now))
+		{
+			DisengageTarget(Now, false, Now < PushedTargetUntilSec, TEXT("target still out of reach"));
+			break;
+		}
+		const double Rise = FMath::Abs(Goal.Z-Here.Z);
+		if (Visible && QRWildlifeEcology::InReach(Distance,Rise,Height,Reach))
 		{
 			ProgressAt = -1.f;
+			ChaseSince = -1;
+			ChasePathFails = 0;
 			SetActorTickEnabled(false);
 			StopMovement();
 			WildlifePawn->SetActorRotation((Goal-Here).GetSafeNormal2D().Rotation());
 			SetState(EQRWildlifeAIState::Attacking);
 			if (CurState == EQRWildlifeAIState::Attacking) TryAttack(CurrentTarget);
+			break;
+		}
+		// Just outside reach after a swing: stay in the attack, close the
+		// gap without a fresh charge. Switching Attacking/Charging on every
+		// think as the target shifted at the edge of reach was a jitter.
+		if (CurState == EQRWildlifeAIState::Attacking && Visible &&
+			QRWildlifeEcology::InReach(Distance,Rise,Height*1.15,Reach*1.3))
+		{
+			// Still timed: a target that stays just out of reach (wading
+			// past the bank) ends the attack like any stalled chase.
+			if (QRLocomotion::ChaseStalled(ChaseAnchor, ChaseSince, Now, Distance))
+			{
+				DisengageTarget(Now, true, Now < PushedTargetUntilSec, TEXT("held just out of reach"));
+				break;
+			}
+			if (GetMoveStatus() == EPathFollowingStatus::Idle)
+				MoveToLocation(Goal, float(Reach*.45), false, true, true, false, nullptr, true);
 			break;
 		}
 		if (Distance > PerceptionRadius * 4. && Now >= PushedTargetUntilSec)
@@ -1227,6 +1326,15 @@ void AQRWildlifeAIController::Think()
 			SetActorTickEnabled(false);
 			break;
 		}
+		// No ground gained for a while (target in deep water, up a ledge, on
+		// the far side of a wall), or the path keeps failing: give up and
+		// go back to wandering instead of swaying at the edge.
+		if (QRLocomotion::ChaseStalled(ChaseAnchor, ChaseSince, Now, Distance) || ChasePathFails >= 8)
+		{
+			DisengageTarget(Now, true, Now < PushedTargetUntilSec,
+				ChasePathFails >= 8 ? TEXT("no path") : TEXT("no progress"));
+			break;
+		}
 		if (RecoverRoam(Now,CurState)) break;
 
 		// Path to a point with explicit centre tolerance. MoveToActor also
@@ -1236,7 +1344,14 @@ void AQRWildlifeAIController::Think()
 		{
 			PathGoal = Goal;
 			const auto Result = MoveToLocation(Goal, float(Reach*.45), false, true, true, false, nullptr, true);
-			if (Result != EPathFollowingRequestResult::RequestSuccessful) SteerAround(Goal);
+			if (Result == EPathFollowingRequestResult::RequestSuccessful) ChasePathFails = 0;
+			else
+			{
+				// Failed, or "already there" while still out of reach: the
+				// nav mesh ends short of the target.
+				++ChasePathFails;
+				SteerAround(Goal);
+			}
 		}
 		break;
 	}

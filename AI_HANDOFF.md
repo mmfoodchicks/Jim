@@ -6,6 +6,51 @@ Use only `claude/unreal-cpp-blueprint-catchup-nGaRb`. Check the remote tip and l
 
 Brodey confirmed on 2026-12-14 that the final animals should look photorealistic and move like living creatures. Keep the alien anatomy and species cues in the Visual World Bible and PLANET_MATERIALS_SCIENCE.md. The simplified December rig reel demonstrates motion only. For final art, judge close-up surface detail, weight transfer, breathing, ground contact and reactions to the environment in Unreal under actual gameplay lighting. Check performance at herd scale too.
 
+## 2026-12-18 | Claude | Movement, wreck collision, quick-access hotbar, visible tool swap, physical harvesting
+
+All five parts of the playtest request are in code. **Uncompiled.** Standalone tests pass: `Tools/Tests/locomotion.cpp` and `Tools/Tests/hotbar.cpp` (38 swap checks), both built with `g++ -std=c++17 -Wall -Wextra -Wshadow`. Braces balance in all 35 touched C++ files. The single Fable diff review could not run because Fable hit its usage limit (resets Dec 23). Claude reviewed the diff instead and fixed three member-shadowing build errors (`Tags`, `Mesh`, and `Slot` in the grid widget). **Run the Fable sign-off on this diff when the limit resets.**
+
+- **Movement and pursuit.** New `QRLocomotion.h` (pure, tested): `PickGait` picks idle / walk / run from velocity against facing, with hysteresis. `ClipRate` plays the walk reversed when backing up and never runs backward. `ChaseStalled` flags a chase that gains no ground.
+  - Wildlife (`AQRWildlifeBase`), villagers (`UQRNPCBrainComponent`, smoothed velocity) and the player's third-person body use it.
+  - New `QRMeshFacing` measures each skeletal mesh's forward axis from its bones and turns the mesh to face +X. `qr.DebugLocomotion 1` draws velocity (green), actor facing (blue) and mesh forward (red) for every animal and villager.
+  - `AQRWildlifeAIController`:
+    - A blocked path picks one detour side per stall episode. Flipping sides on every retry caused the left-right sway.
+    - A chase with no ground gained (target in deep water, up a ledge, behind a wall), or 8 failed paths, ends in `DisengageTarget`. That clears every steering field and returns the animal to wander, or to flee if the target hurt it. The target is remembered for 25 s at that spot, so the animal doesn't re-acquire it at once. Log: `[QRChase] X stops chasing Y (why), N cm away`.
+    - Attack ↔ charge has hysteresis, so a target at the edge of reach no longer jitters the state.
+  - Juveniles still follow the herd lead: after a disengage they return to wander, which keeps its parent pull.
+  - Dog: the fallback step stops inside 2.6 m of the player.
+- **Walk-through wrecks.** Root cause: UE 5.5+ imports FBX through Interchange, which drops UCX hulls unless "import collision" is on. The art importer had it off.
+  - `qr_apply_pbr_manifest.py` now turns import collision on for meshes whose FBX has UCX hulls. Walk-in wrecks (`poi_props`, 5 m or larger, with hulls) get Complex As Simple, so doorways stay open and stairs walk.
+  - New `qr_check_art_collision.py`: `report()` is read-only; `run()` re-imports and repairs. It flags missing hulls, extra material slots (hull geometry merged into the visible mesh draws untextured and stretched), WorldGridMaterial checkerboards, missing UVs and Nanite / instancing usage.
+  - New `QRCollisionCheck`: `GuardPawnCollision` on clearing and wreck pieces, plus the console command `qr.DiagnoseWrecks [m]`, which logs `[QRDiag] WALK-THROUGH` and per-slot material problems near the player.
+- **Quick-access hotbar.** Slots hold the actual `UQRItemInstance`, so weight, durability and stack count are the item's own. Each item can sit on only one slot.
+  - Bind items from pockets, rig or backpack: hover in the inventory and press 1–9, or right-click → Quick slot N / Off quick slot.
+  - Worn gear and raw materials can't be bound (`UQRHotbarComponent::IsQuickUsable`).
+  - Hand and offhand slots stay. Moving an item from offhand to hand (or back) is now a move, not a copy; that was a duplication bug.
+  - When a stack is eaten, used up or crafted away, the slot refills from another stack of the same item. A dropped item just leaves the bar.
+  - The wheel skips empty slots. Any open menu, or a visible cursor, blocks 1–9 and the wheel (`AQRCharacter::IsMenuBlockingHotbar`), so menu scrolling never switches items.
+  - Save v15 adds `HotbarSlotGuids`, so slots restore to the exact instance; older saves match by item id.
+- **Visible swap (~1 s).** The server lowers the held item for 0.45 s, swaps hands at the midpoint (out of view), then raises the new item for 0.55 s.
+  - `SwapPhase` and `SwapTargetSlot` replicate; every machine runs the same lower/raise clock.
+  - Rapid scrolling retargets the single swap. Picking the item already in hand while it lowers turns it straight back up. A repeat press of the slot coming up is ignored.
+  - If the target is dropped mid-swap, you keep what you hold. With full storage, the stowed item waits under Needs space, with a notice.
+  - Fire, reload, use and tool swings are blocked during a swap. The rules live in `QRHotbarLogic.h`.
+  - New `HeldItemMeshTP` shows the held item in the third-person hand (`hand_r`) for other players. It tips away and back with the swap and arcs with swings.
+- **Physical harvesting.** Left click with a Tool swings it (`QRCharacterTools.cpp`): 0.8 s cycle, contact at 0.3 s, 2.3 m reach.
+  - At contact, the server sweeps a 9 cm sphere on Visibility and the interact channel; the nearer hit wins.
+  - Wrong tool, depleted node or a wall: a jolt and a quarter of the wear.
+  - Axe on a tree: work builds up to `GetWorkToFell` (4–9 hits by height; heavy axe 2 per hit). Then `Fell` yields every remaining charge once and replicates a topple: the trunk falls away from you, lands with a crack, rests and sinks.
+  - Pick on rock: one chunk per `WorkPerYield` (2) hits. Blades and sickles cut one piece per stroke.
+  - Each contact costs `ToolWearPerHit` durability (Codex's wear bar on the slot shows it). A broken tool says so and stops yielding.
+  - Animals take `ToolHitDamage`.
+  - F stays bare hands: twigs from trees, pebbles and fiber. With the right tool in hand, the prompt reads "Chop (left click)".
+- **Needs PIE.** Most of this can only be confirmed in Play: the third-person hold angle on Manny's `hand_r`, the swap pose feel, felling time, topple direction on slopes, the shoreline disengage, and `[QRChase]` frequency. Test co-op too: a client swinging, swapping, and a remote player's view.
+- **Known limits.**
+  - Melee weapons (Weapon category) don't harvest.
+  - Half-chopped work isn't saved.
+  - No whoosh sound on a miss.
+  - Tools damage only animals, not raiders.
+
 ## 2026-12-18 | Codex | Nadir Power Cradle source art
 
 [Nadir04](Art/Crash/Nadir04/Nadir04.md) adds seven shared-origin meshes for Thermal Cracks. The shield and folded radiator wings distinguish the power site from Bore Eight. Claude's art importer can discover the archive. Runtime placement, cold and power access, salvage and UE collision checks remain for Claude. Static source only. No gameplay or map changes.

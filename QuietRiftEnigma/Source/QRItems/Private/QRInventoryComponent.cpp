@@ -320,11 +320,19 @@ bool UQRInventoryComponent::TryEquipToHandSlot(UQRItemInstance* Item)
 	// Already holding this exact instance — nothing to do.
 	if (HandSlot == Item) return true;
 
+	// Worn gear is taken off through its own slot first; equipping it to
+	// the hand from here would leave it worn AND held.
+	if (Item == EquippedHelm || Item == EquippedChestArmour || Item == EquippedLegsArmour
+		|| Item == EquippedChestRig || Item == EquippedBackpack) return false;
+
 	// Publish the incoming instance before re-packing the previous one.
 	// Auto-placement broadcasts, and the hotbar prunes any slot whose item
 	// is neither equipped nor in the grid during that callback.
 	UQRItemInstance* Previous=HandSlot;
 	Items.Remove(Item);
+	// Offhand → hand is a move (a hotbar pick of the offhand item), not a
+	// copy: it was held in both and counted twice.
+	if (OffhandSlot == Item) OffhandSlot = nullptr;
 	Item->ContainerKind = EQRContainerKind::None;
 	Item->GridX = -1;
 	Item->GridY = -1;
@@ -355,10 +363,18 @@ bool UQRInventoryComponent::TryEquipToOffhand(UQRItemInstance* Item)
 		return false;
 	}
 	if (OffhandSlot == Item) return true;
+	if (Item == EquippedHelm || Item == EquippedChestArmour || Item == EquippedLegsArmour
+		|| Item == EquippedChestRig || Item == EquippedBackpack) return false;
 
 	if (OffhandSlot && OffhandSlot->IsValid())
 	{
 		ReturnInstanceToGrid(OffhandSlot);
+	}
+	// Hand → offhand is a move, not a copy (see TryEquipToHandSlot).
+	if (HandSlot == Item)
+	{
+		HandSlot = nullptr;
+		HandsSlotState = EQRHandsSlotState::Empty;
 	}
 	const int32 SlotIdx = Items.IndexOfByKey(Item);
 	if (SlotIdx != INDEX_NONE)

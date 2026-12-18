@@ -162,7 +162,9 @@ void AQRWildlife_ColonyDog::ThinkCompanion(AQRWildlifeAIController* AI, double N
 
 	// Invoker tiles may still be arriving. Only allow a short direct
 	// step on continuous, level ground. CharacterMovement sweeps it.
-	if (Gap > 1500 || FMath::Abs(Leader.Z - Here.Z) > 180.0) return;
+	// Inside ~2.6 m the step below would point away from the host (the dog
+	// backing off from the person it follows).
+	if (Gap > 1500 || Gap < 260.0 || FMath::Abs(Leader.Z - Here.Z) > 180.0) return;
 	const FVector Toward = (Leader - Here).GetSafeNormal2D();
 	const FCollisionQueryParams Params(SCENE_QUERY_STAT(QRDogStep), false, this);
 	const FVector Step = Here + Toward * FMath::Min(180.0, Gap - 200.0);
