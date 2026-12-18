@@ -801,6 +801,15 @@ void AQRGameMode::ApplyLoadedDataToPlayer(AQRCharacter* Player)
 				ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn);
 			if (!NPC) continue;
 			NPC->DisplayName = N.DisplayName;
+			// v14: the same face and clothes as before the save. Before
+			// FinishSpawning so BeginPlay dresses the saved look.
+			{
+				FQRNPCAppearance Look;
+				if (FQRSaveSnapshot::ApplyAppearance(Look.Preset, Look.Seed, Look.BodyType, N))
+				{
+					NPC->SetAppearance(Look);
+				}
+			}
 			if (AQRNPCColonist* Col = Cast<AQRNPCColonist>(NPC))
 			{
 				FQRSaveSnapshot::ApplyCareer(Col->ColonistRole,Col->Career,N);
@@ -1426,6 +1435,8 @@ bool AQRGameMode::BuildSaveData(FQRGameSaveData& Data)
 				N.DisplayName   = NPC->DisplayName;
 				N.Location      = NPC->GetActorLocation();
 				N.Rotation      = NPC->GetActorRotation();
+				FQRSaveSnapshot::CaptureAppearance(NPC->Appearance.Preset,
+					NPC->Appearance.Seed, NPC->Appearance.BodyType, N);
 				if (UQRNPCBrainComponent* Brain = NPC->Brain)
 				{
 					N.HomePosition     = Brain->HomePosition;
@@ -2110,6 +2121,17 @@ bool AQRGameMode::SpawnStarterColonist(int32 Index, const FVector& Center)
 	if (!NPC) return false;
 	NPC->ColonistRole = Roles[i % UE_ARRAY_COUNT(Roles)];
 	NPC->DisplayName  = FText::FromString(Names[i % UE_ARRAY_COUNT(Names)]);
+	// A village bigger than the name list repeats names; give the
+	// repeats their own colours rather than identical twins.
+	if (i >= static_cast<int32>(UE_ARRAY_COUNT(Names)))
+	{
+		const FString Name = Names[i % UE_ARRAY_COUNT(Names)];
+		FQRNPCAppearance Look;
+		Look.Preset   = QRAppearance::SurvivorPreset();
+		Look.BodyType = QRAppearance::BodyTypeForName(Name);
+		Look.Seed     = QRAppearance::SeedForName(FString::Printf(TEXT("%s#%d"), *Name, i));
+		NPC->SetAppearance(Look);
+	}
 	// Survival: fellow crash survivors, not a colony yet -- the player
 	// talks them round and invites them in (GDD MQ_002, talk menu).
 	// Starting trust 15..35 by name, so a few come round quickly.

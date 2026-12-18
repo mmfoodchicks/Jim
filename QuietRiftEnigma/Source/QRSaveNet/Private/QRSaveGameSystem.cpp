@@ -119,6 +119,13 @@ void UQRSaveGameSystem::MigrateToCurrentVersion(FQRGameSaveData& Data)
 		Data.WorkOrders=FQRWorkOrders{};
 		Data.SaveVersion=13;
 	}
+	if (Data.SaveVersion < 14)
+	{
+		// v13 → v14: saved NPC looks. A None preset makes each survivor
+		// pick the look their name gives them, which is what a new game
+		// would have given them too.
+		Data.SaveVersion = 14;
+	}
 }
 
 UQRSaveGame* UQRSaveGameSystem::MakeSaveObject(const FQRGameSaveData& DataToSave, const FString& SlotName) const

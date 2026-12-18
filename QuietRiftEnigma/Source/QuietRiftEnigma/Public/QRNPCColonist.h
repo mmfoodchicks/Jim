@@ -182,6 +182,12 @@ protected:
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 	virtual void OnNPCDied() override;
 
+	// Look from the name: the same survivor always has the same body and
+	// colours. Uniform: strangers wear their own clothes, members dress
+	// for the job, department heads wear the veteran kit.
+	virtual FQRNPCAppearance MakeDefaultAppearance() const override;
+	virtual EQRNPCUniform ComputeUniform() const override;
+
 private:
 	// Chosen on the server before the first replication. DisplayName is
 	// saved but isn't replicated, and the current job can change.

@@ -43,7 +43,12 @@ void UQRNPCBrainComponent::BeginPlay()
 		// PlayAnimation works without an AnimBP. If the mesh slot is
 		// empty (designer didn't pick one) we leave it alone -- the
 		// caller is responsible; otherwise we'd mask the bug.
-		if (USkeletalMeshComponent* SMC = Owner->FindComponentByClass<USkeletalMeshComponent>())
+		// The NPC's own body first: a dressed villager also carries
+		// outfit pieces, which follow this mesh and must not be driven.
+		USkeletalMeshComponent* SMC = nullptr;
+		if (const AQRNPCActor* NPC = Cast<AQRNPCActor>(Owner)) SMC = NPC->MeshComp;
+		if (!SMC) SMC = Owner->FindComponentByClass<USkeletalMeshComponent>();
+		if (SMC)
 		{
 			CachedMesh = SMC;
 			SMC->SetAnimationMode(EAnimationMode::AnimationSingleNode);

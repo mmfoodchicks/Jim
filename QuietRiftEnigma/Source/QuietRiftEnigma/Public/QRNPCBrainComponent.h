@@ -151,6 +151,10 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "QR|NPC|Brain")
 	void FlashAttack();
 
+	// The body mesh was swapped (outfit leader change): restart the
+	// current loop on the next anim update.
+	void RefreshAnimation() { LastPlayedAnim = nullptr; }
+
 	// Speed (cm/s) above which the brain swaps to WalkAnim. Hysteresis
 	// covered by ApplyAnimForVelocity only switching on state change.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "QR|NPC|Brain|Animation",

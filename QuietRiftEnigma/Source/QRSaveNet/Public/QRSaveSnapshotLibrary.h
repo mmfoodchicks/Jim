@@ -51,6 +51,12 @@ struct QRSAVENET_API FQRSaveSnapshot
 	// v11. Preserve the worker's craft independently of job changes and leadership duty.
 	static void CaptureCareer(EQRNPCRole Role,const FQRColonistCareer& Career,FQRNPCSaveData& Out);
 	static void ApplyCareer(EQRNPCRole& Role,FQRColonistCareer& Career,const FQRNPCSaveData& Data);
+
+	// v14. An NPC's look: outfit family, colour seed and body type. The
+	// game module's FQRNPCAppearance is passed in parts (module rule).
+	static void CaptureAppearance(FName Preset, int32 Seed, EQRBodyType Body, FQRNPCSaveData& Out);
+	// False when the save holds no look (older save): let the NPC pick.
+	static bool ApplyAppearance(FName& Preset, int32& Seed, EQRBodyType& Body, const FQRNPCSaveData& Data);
 	static void CaptureColony(const UQRColonyStateComponent* State,FQRGameSaveData& Out);
 	static void ApplyColony(UQRColonyStateComponent* State,const FQRGameSaveData& Data);
 

@@ -134,6 +134,27 @@ void AQRNPCColonist::RegisterInColony()
 }
 
 
+FQRNPCAppearance AQRNPCColonist::MakeDefaultAppearance() const
+{
+	const FString Name = DisplayName.ToString();
+	FQRNPCAppearance Look;
+	Look.Preset   = QRAppearance::SurvivorPreset();
+	Look.BodyType = QRAppearance::BodyTypeForName(Name);
+	Look.Seed     = QRAppearance::SeedForName(Name);
+	return Look;
+}
+
+
+EQRNPCUniform AQRNPCColonist::ComputeUniform() const
+{
+	if (!bRecruited) return EQRNPCUniform::Civilian;
+	// Department heads wear the veteran kit; a field veteran dresses for
+	// the job like anyone else.
+	if (Leads()) return EQRNPCUniform::Veteran;
+	return QRAppearance::UniformForRole(ColonistRole);
+}
+
+
 void AQRNPCColonist::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
@@ -169,6 +190,7 @@ void AQRNPCColonist::SetRecruited(bool bInRecruited)
 		RegisterInColony();
 		EnsureHaulerKit();
 		RefreshWorkPost();
+		RefreshUniform();
 	}
 	else if (bInColonyRegistry)
 	{
@@ -397,6 +419,7 @@ FText AQRNPCColonist::HandleTalk(AQRCharacter* Player, EQRColonistTalkCmd Cmd)
 		UpdateRegistry();
 		EnsureHaulerKit();
 		RefreshWorkPost();
+		RefreshUniform();
 		AdvanceTeams(GetWorld(),0.f,0.f);
 		return Say(Matches() ? TEXT("{0} is my specialty. Count me in.") :
 			TEXT("I can work as a {0}, but I will be slower."), GetRoleLabel());
@@ -490,6 +513,10 @@ void AQRNPCColonist::Tick(float DeltaTime)
 	Super::Tick(DeltaTime);
 
 	if (!HasAuthority() || !Brain) return;
+
+	// Offices, promotions and job changes made anywhere (settlement
+	// screen, departments) reach the clothes within one heartbeat.
+	RefreshUniform();
 
 	// A role switched to Hauler after BeginPlay (designer, cheat) still
 	// gets its pack + FSM.

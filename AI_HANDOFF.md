@@ -6,6 +6,58 @@ Use only `claude/unreal-cpp-blueprint-catchup-nGaRb`. Check the remote tip and l
 
 Brodey confirmed on 2026-12-14 that the final animals should look photorealistic and move like living creatures. Keep the alien anatomy and species cues in the Visual World Bible and PLANET_MATERIALS_SCIENCE.md. The simplified December rig reel demonstrates motion only. For final art, judge close-up surface detail, weight transfer, breathing, ground contact and reactions to the environment in Unreal under actual gameplay lighting. Check performance at herd scale too.
 
+## 2026-12-18 | Claude | Codex art packs: one-button import + first runtime hookup
+
+Code: QRCrashClearing.cpp, QRCrashSiteActor.cpp. Script: Tools/EditorScripts/qr_import_art_packs.py. Uncompiled; the extraction and manifest reading were tested outside Unreal (7 packs, 77 meshes, no missing sources, no name or texture clashes with QR_PBR_Manifest.json).
+
+- `qr_import_art_packs.run()` handles every pack under Art/ (Shelf01–04, Impact01, Rib02, Bore03).
+  - It unzips each pack into `Saved/QRArtPacks/Meshes`. Saved is git-ignored, so the checkout stays clean for the next pull. Re-runs skip files already there, and unsafe zip paths are refused.
+  - It then feeds only that pack's records to `qr_apply_pbr_manifest.run`, giving `/Game/Meshes/{Flora,Rocks,POIProps}/SM_QR_*` with UCX collision and M_QR_PBR instances.
+  - The canonical manifest and Content/Meshes are untouched. `list_packs()`, `run(packs=["Shelf01"])` and `run(extract_only=True)` are available too.
+- Runtime, behind console variable `qr.CodexArt` (1 by default, 0 = the older meshes). Every swap falls back to the old mesh when the Codex one isn't imported.
+  - **Crash clearing wreck:** the Impact01 table, applied as-is. CryoFan, SpineBreach, TallfallRelay and LuggageSpill replace the old POI props at the same fit sizes and sinks.
+  - **Forest tiles:** decorative, no collision.
+    - GlassbarkMature/Young/Whip replace the placeholder pines and sapling.
+    - OpalFern and TideFern replace the two fern bushes. ShelfBoulder replaces the boulder.
+    - NurseLog → log, AmberShelf → plate fungi, CanalRosette → broadleaf, ShoreGravel → gravel, Deadfall → branches.
+    - Kind 2 stays `SM_FLR_GLASSBARK`, the harvestable tree's own mesh, so stands still match the trees you can cut.
+    - The log says `[QRClearing] forest tiles use N of 11 Codex art meshes`.
+  - **Clearing canopy and understory batches:** the same Glassbark, fern and boulder swaps.
+  - **Hero wrecks:** BridgeProw for MajorCrash_CommandBridge and CoreManifold for MajorCrash_EngineeringCore, fitted to 18 m and centred by the existing section code.
+- Not wired yet:
+  - Shelf03 fungi, moss, tufts and snags, the Lattice Bulb patches and Shelf04 landforms. These need biome placement in worldgen dressing.
+  - Cradle 614, lid and torpor kit for the prologue.
+  - Rib02 and Bore03 set pieces (shared transform, bypass the 18 m fitter, Razorstone Ridge placement).
+  - BasaltChip and ForkedStick as pickup meshes.
+- Test: run the importer, start a game, and compare the clearing under sun, shade and Jovianlight. Check the wreck burial (low relay, luggage), both hero wreck approaches and interiors, and frame time in the forest ring (the Glassbark trees are about 25k triangles). If anything looks wrong, enter `qr.CodexArt 0` in the console before starting a game to compare.
+
+## 2026-12-18 | Claude | Photoreal villagers and raiders, saved looks (save v14)
+
+Code: QRNPCAppearance.h/.cpp, QRNPCActor, QRNPCColonist, QRFactionCamp, QRGameMode NPC save, QRSaveNet v14. Script: Tools/EditorScripts/qr_setup_characters.py. Uncompiled; Unreal is unavailable here.
+
+- Every villager and raider keeps the ControlRig mannequin on `MeshComp` as a **hidden animation leader**. The brain plays MM_Idle/Walk/Run on it exactly as before. The visible body is the QuantumCharacter pack (SKM_Head, SKM_Arms, SKM_Shirt_RolledUp_Blue, SKM_Jeans, plus vest, pouches, holster, patch and cap by job), added at runtime as `SetLeaderPoseComponent` followers. Raiders wear the whole SKM_QuantumCharacter kit, dyed black. The QC skeleton's body bones match SK_Mannequin by name and bind position (0.0 cm apart, checked from the assets), so the clips don't stretch it. Its extra bones are finger and toe helpers only.
+- The look is persistent: `FQRNPCAppearance` (preset, seed, body type, uniform) is picked on the server from the name, replicated and saved (`FQRNPCSaveData.Appearance*`, Capture/ApplyAppearance). Older saves get the look their names give. The uniform is not saved. It follows the job: strangers Civilian, members by role (Guard vest + holster, Medic pale shirt, Scout pouches + cap, labour roles pouches), department heads Veteran.
+- Bram's FuturisticWarrior pilot and any Blueprint or designer body count as **authored** and are never dressed. Any stock mannequin copy or the raw QC mesh counts as a stand-in.
+- Body types: Asha, Cyra, Enna and Iona are feminine, the other starter and veteran names masculine, and unknown names follow a hash. **There is no photoreal feminine kit yet**, so feminine bodies stay on the Quinn mannequin. Log: `[QRCast] no photoreal feminine kit yet`.
+- **Codex art request:** a feminine kit at `/Game/QuietRift/Characters/Feminine/SKM_QRF_{Head,Arms,Shirt,Pants}`, skinned to the UE5 mannequin skeleton in Quinn's bind pose. Name shirt materials `M_Shirt*` and trouser materials `M_Jea*` so they dye. Two or three alternative male heads, on the same skeleton, would also stop every man sharing one face.
+- Colours: run `qr_setup_characters.run()` once. It builds `M_QRChar_<PackMaterial>` and `MI_QRChar_<PackMaterial>` under /Game/QuietRift/Characters/Materials. The dye divides texture brightness by its 1×1-mip mean and multiplies by Tint, so the scan's weave and wear stay. Without the script, people are dressed in the pack's beige and blue. Pack assets are untouched.
+- Test: build, run the script, then start a New Survival game. Expect one `[QRCast] <name> dressed as ...` line per masculine villager. Check:
+  - walk, run and idle have no seams at the neck or wrists;
+  - the cap sits on the head, or `[QRCast] SM_Cap_Bege is centred at Z=...` says why it was skipped;
+  - recruiting someone or cycling their job re-dresses them;
+  - save and reload keeps the same colours;
+  - raiders arrive in black kit;
+  - corpses stay dressed;
+  - frame cost with about 12 dressed people.
+  `bUseModularAppearance=false` on an NPC restores the mannequin.
+- Review notes (one Fable pass, fixes applied):
+  - A mannequin is swapped only for one on the same skeleton.
+  - The body is settled before the brain's first idle.
+  - The level spawner and oversized villages no longer make identical twins.
+  - Known cost: dressed NPCs animate even off-screen. That is fine for a village plus one raid; revisit at larger counts.
+  - Three of the eight starters (Asha, Cyra, Enna) stay grey until the feminine kit exists.
+- Still open: MetaHuman faces, first-person arms, skin-tone variation, a feminine kit.
+
 ## 2026-12-16 | Bore Eight engineering source art
 
 [Bore Eight](Art/Crash/Bore03/Bore03.md) gives the Razorstone Ridge workshop an overhead crane, twin machine beds and a 4.2 m maintenance crossing. Keep Nadir separate at Thermal Cracks per master GDD v1.5. Use all eight meshes at one shared transform, full scale. FBX readback and sampled UCX checks passed in Blender. Claude owns UE import, access gates, salvage, placement, traversal and performance review. No changes to runtime code or game content.

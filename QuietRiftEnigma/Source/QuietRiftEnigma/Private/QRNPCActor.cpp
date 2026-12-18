@@ -18,6 +18,7 @@
 #include "Engine/DamageEvents.h"
 #include "Engine/SkeletalMesh.h"
 #include "Engine/World.h"
+#include "Net/UnrealNetwork.h"
 #include "TimerManager.h"
 
 AQRNPCActor::AQRNPCActor()
@@ -79,28 +80,37 @@ void AQRNPCActor::BeginPlay()
 		}
 	}
 
+	// The look (2026-12-18). A Blueprint body, a designer's
+	// DefaultSkeletalMesh or a pilot look (Bram) is "authored" and kept;
+	// everyone else is a survivor dressed in the photoreal kit. Body type
+	// and seed persist (save v14); the uniform follows the job.
+	if (HasAuthority())
+	{
+		const USkeletalMesh* Current = MeshComp ? MeshComp->GetSkeletalMeshAsset() : nullptr;
+		const bool bAuthoredBody = Current && !QRAppearance::IsFallbackMannequin(Current);
+		if (!Appearance.IsSet()) Appearance = MakeDefaultAppearance();
+		if (Appearance.Seed == 0) Appearance.Seed = 1;
+		Appearance.Preset = bAuthoredBody ? QRAppearance::AuthoredPreset() : QRAppearance::SurvivorPreset();
+		Appearance.Uniform = ComputeUniform();
+	}
+
 	// Fallback body (S4-P1). Raiders, save-restored colonists and the
 	// runtime village had no mesh: the appearance script only edits CDOs
 	// in editor memory, and the old village stamp pointed at
 	// /Game/Characters/..., which this project doesn't have. The
-	// mannequins live in the ControlRig pack, with matching anims.
+	// mannequins live in the ControlRig pack, with matching anims. When
+	// the person is dressed this body stays as the hidden animation
+	// leader the outfit follows.
 	if (MeshComp && !MeshComp->GetSkeletalMeshAsset())
 	{
-		static const TCHAR* MeshPaths[] = {
-			TEXT("/Game/ControlRig/Characters/Mannequins/Meshes/SKM_Quinn_Simple.SKM_Quinn_Simple"),
-			TEXT("/Game/ControlRig/Characters/Mannequins/Meshes/SKM_Manny_Simple.SKM_Manny_Simple"),
-			TEXT("/Game/ControlRig/Characters/Mannequins/Meshes/SKM_Quinn.SKM_Quinn"),
-			TEXT("/Game/ControlRig/Characters/Mannequins/Meshes/SKM_Manny.SKM_Manny"),
-		};
-		for (const TCHAR* P : MeshPaths)
+		if (USkeletalMesh* Body = QRAppearance::LoadLeaderBody(Appearance.BodyType, GetWorld()))
 		{
-			if (USkeletalMesh* Mesh = LoadObject<USkeletalMesh>(nullptr, P, nullptr, LOAD_NoWarn | LOAD_Quiet))
-			{
-				MeshComp->SetSkeletalMesh(Mesh);
-				break;
-			}
+			MeshComp->SetSkeletalMesh(Body);
 		}
 	}
+	// A class-default mannequin of the other body type: swap it now, so
+	// the brain starts its idle on the final body.
+	EnsureLeaderBody();
 	// Locomotion fallback on the same skeleton (only these three are in
 	// the repo; death/attack stay empty -- the pose-freeze covers death).
 	if (Brain)
@@ -119,6 +129,142 @@ void AQRNPCActor::BeginPlay()
 	{
 		Survival->OnDeath.AddDynamic(this, &AQRNPCActor::HandleDied);
 	}
+
+	RefreshOutfit();
+}
+
+
+void AQRNPCActor::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+	DOREPLIFETIME(AQRNPCActor, Appearance);
+}
+
+
+FQRNPCAppearance AQRNPCActor::MakeDefaultAppearance() const
+{
+	FQRNPCAppearance Look;
+	Look.Preset   = QRAppearance::SurvivorPreset();
+	Look.BodyType = EQRBodyType::Masculine;
+	Look.Seed     = QRAppearance::SeedForName(GetName() + DisplayName.ToString());
+	return Look;
+}
+
+
+EQRNPCUniform AQRNPCActor::ComputeUniform() const
+{
+	// A raid party member keeps the raider kit it was spawned with.
+	return Appearance.Uniform == EQRNPCUniform::Raider ? EQRNPCUniform::Raider : EQRNPCUniform::Civilian;
+}
+
+
+void AQRNPCActor::SetAppearance(const FQRNPCAppearance& NewLook)
+{
+	if (!HasAuthority()) return;
+	Appearance = NewLook;
+	if (Appearance.Seed == 0) Appearance.Seed = 1;
+	// Before BeginPlay the look is only recorded; BeginPlay settles the
+	// preset from the body and dresses.
+	if (HasActorBegunPlay()) RefreshOutfit();
+}
+
+
+void AQRNPCActor::RefreshUniform()
+{
+	if (!HasAuthority() || !HasActorBegunPlay() || !Appearance.IsSet()) return;
+	if (Survival && Survival->bIsDead) return;   // a corpse keeps its clothes
+	const EQRNPCUniform Want = ComputeUniform();
+	if (Want == Appearance.Uniform) return;
+	Appearance.Uniform = Want;
+	RefreshOutfit();
+}
+
+
+void AQRNPCActor::OnRep_Appearance()
+{
+	// The first replication arrives before BeginPlay, which dresses.
+	if (HasActorBegunPlay()) RefreshOutfit();
+}
+
+
+void AQRNPCActor::EnsureLeaderBody()
+{
+	if (!MeshComp) return;
+	USkeletalMesh* Current = MeshComp->GetSkeletalMeshAsset();
+	if (!QRAppearance::IsFallbackMannequin(Current)) return;
+	USkeletalMesh* Want = QRAppearance::LoadLeaderBody(Appearance.BodyType, GetWorld());
+	if (!Want || Want == Current) return;
+	// Another pack's mannequin copy can be its own skeleton asset, and
+	// clips assigned for it would not play on ours: keep it as leader
+	// (the outfit only needs the bone names).
+	if (Current && Want->GetSkeleton() != Current->GetSkeleton()) return;
+	MeshComp->SetSkeletalMesh(Want);
+	// The swap re-initialises the single-node player; restart the clip.
+	if (Brain) Brain->RefreshAnimation();
+}
+
+
+void AQRNPCActor::RefreshOutfit()
+{
+	if (!MeshComp) return;
+	EnsureLeaderBody();
+
+	// Never over an authored body this machine actually has (a client
+	// applies Bram's pilot body even when a dedicated server did not).
+	const bool bWant = bUseModularAppearance
+		&& Appearance.Preset == QRAppearance::SurvivorPreset()
+		&& QRAppearance::IsFallbackMannequin(MeshComp->GetSkeletalMeshAsset())
+		&& GetNetMode() != NM_DedicatedServer;
+	if (bWant && bDressed && DressedAppearance == Appearance) return;
+
+	ClearOutfit();
+	if (!bWant) return;
+
+	TArray<TObjectPtr<UPrimitiveComponent>> Parts;
+	if (!QRAppearance::DressNPC(this, Appearance, Parts))
+	{
+		// Still on the mannequin: give a raider its red tell.
+		if (Appearance.Uniform == EQRNPCUniform::Raider)
+		{
+			ApplyHostileTint(FLinearColor(0.55f, 0.06f, 0.04f));
+		}
+		return;
+	}
+	OutfitParts = MoveTemp(Parts);
+	bDressed = true;
+	DressedAppearance = Appearance;
+
+	// The mannequin becomes the invisible animation leader. Hidden
+	// skeletal meshes stop refreshing bones by default, which would
+	// freeze every follower, and LOD 0 keeps every bone they read.
+	SavedLeaderTickOption = static_cast<uint8>(MeshComp->VisibilityBasedAnimTickOption);
+	MeshComp->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones;
+	MeshComp->SetForcedLOD(1);
+	MeshComp->SetVisibility(false, /*bPropagateToChildren*/ false);
+
+	UE_LOG(LogTemp, Log, TEXT("[QRCast] %s dressed as %s (%s, seed %d, %d pieces)"),
+		*DisplayName.ToString(), *UEnum::GetDisplayValueAsText(Appearance.Uniform).ToString(),
+		Appearance.BodyType == EQRBodyType::Feminine ? TEXT("feminine") : TEXT("masculine"),
+		Appearance.Seed, OutfitParts.Num());
+}
+
+
+void AQRNPCActor::ClearOutfit()
+{
+	for (UPrimitiveComponent* Part : OutfitParts)
+	{
+		if (Part) Part->DestroyComponent();
+	}
+	OutfitParts.Reset();
+	if (bDressed && MeshComp)
+	{
+		MeshComp->SetVisibility(true, /*bPropagateToChildren*/ false);
+		MeshComp->SetForcedLOD(0);
+		MeshComp->VisibilityBasedAnimTickOption =
+			static_cast<EVisibilityBasedAnimTickOption>(SavedLeaderTickOption);
+	}
+	bDressed = false;
+	DressedAppearance = FQRNPCAppearance();
 }
 
 float AQRNPCActor::TakeDamage(float DamageAmount, const FDamageEvent& DamageEvent,
@@ -263,14 +409,17 @@ void AQRNPCSpawner::BeginPlay()
 		const float Dist  = FMath::FRandRange(0.0f, Radius);
 		const FVector Loc = Center + FVector(FMath::Cos(Angle) * Dist, FMath::Sin(Angle) * Dist, 0);
 
-		FActorSpawnParameters Params;
-		Params.Owner = this;
-		Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
-		AQRNPCActor* NPC = W->SpawnActor<AQRNPCActor>(NPCClass, Loc, GetActorRotation(), Params);
-		if (NPC && DisplayNames.IsValidIndex(i))
+		// Deferred: the name must be set before BeginPlay picks the
+		// person's look from it.
+		const FTransform Xf(GetActorRotation(), Loc);
+		AQRNPCActor* NPC = W->SpawnActorDeferred<AQRNPCActor>(NPCClass, Xf, this, nullptr,
+			ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn);
+		if (!NPC) continue;
+		if (DisplayNames.IsValidIndex(i))
 		{
 			NPC->DisplayName = DisplayNames[i];
 			if (NPC->Dialogue) NPC->Dialogue->DefaultSpeakerName = DisplayNames[i];
 		}
+		NPC->FinishSpawning(Xf);
 	}
 }

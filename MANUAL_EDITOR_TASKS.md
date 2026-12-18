@@ -185,6 +185,38 @@ console, in this order:
 `qr_seed_items.run(rebuild_meshes=True)` skips manifest-owned meshes,
 so it will not clobber these.
 
+### Content-pass additions (2026-12-18) — Codex art packs
+
+Codex's forest, rock and wreck packs (repo folder `Art/`) import in one
+call. Sources unpack to `Saved/QRArtPacks` (git-ignored); meshes land in
+`/Game/Meshes/{Flora,Rocks,POIProps}/SM_QR_*`. Save your work first: the
+importer saves assets.
+
+```
+exec(open(r'D:\QuietRiftEnigma\Jim\QuietRiftEnigma\Tools\EditorScripts\qr_import_art_packs.py').read())
+run()                      # or run(packs=["Shelf01"]) for one pack
+```
+
+The crash clearing's wreck and forest, and the two hero wrecks, use them
+from the next game. `qr.CodexArt 0` in the console (before starting a
+game) switches back to the older meshes for comparison.
+
+### Content-pass additions (2026-12-18) — photoreal villagers
+
+Villagers and raiders now wear the QuantumCharacter pack (head, forearms,
+shirt, jeans, vest, pouches, holster, cap) over a hidden mannequin that
+plays the usual MM_ clips. One button gives the clothes per-person colours:
+
+```
+exec(open(r'D:\QuietRiftEnigma\Jim\QuietRiftEnigma\Tools\EditorScripts\qr_setup_characters.py').read())
+run()            # run(force=True) rebuilds the graphs
+```
+
+It writes only under `/Game/QuietRift/Characters/Materials` (the pack is
+untouched). Then Play: each dressed person logs
+`[QRCast] <name> dressed as <uniform> ...`. Feminine survivors stay on the
+Quinn mannequin until a feminine kit is imported (see AI_HANDOFF.md).
+
 ### Content-pass additions (2026-12-11) — photoreal ground + flora
 
 The December 13 importer checks the manifest, nature FBXs, textures and ground scans before editing. If the log reports LFS pointers, finish the Git LFS pull first. Loading the script defines its functions. Choose **one** run variant. The assets-only option leaves the open level alone. A failed asset step stops before dressing, though already imported assets can remain.

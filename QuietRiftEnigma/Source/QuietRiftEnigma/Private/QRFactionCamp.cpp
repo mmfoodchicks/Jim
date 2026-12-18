@@ -147,18 +147,26 @@ void AQRFactionCamp::HandleRaidArrived(FQRRaidPlan Plan)
 		// terrain can sit far above or below the target's height.
 		const FVector At = GroundAt(Stage + Offset, Stage.Z) + FVector(0.0f, 0.0f, 120.0f);
 
-		FActorSpawnParameters SP;
-		SP.Owner = this;
-		SP.SpawnCollisionHandlingOverride =
-			ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
-
-		AQRNPCActor* Raider = W->SpawnActor<AQRNPCActor>(RaiderClass, At,
-			FRotator(0.0f, (-Dir).Rotation().Yaw, 0.0f), SP);
+		// Deferred so the raider kit is set before BeginPlay dresses it.
+		const FTransform SpawnXf(FRotator(0.0f, (-Dir).Rotation().Yaw, 0.0f), At);
+		AQRNPCActor* Raider = W->SpawnActorDeferred<AQRNPCActor>(RaiderClass, SpawnXf, this, nullptr,
+			ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn);
 		if (!Raider)
 		{
 			if (Sim) Sim->ReturnUnreportedRaider();
 			continue;
 		}
+		// The hostile tell (2026-12-18): the full dark kit -- vest,
+		// pouches, holster, cap -- where villagers wear shirts and jeans.
+		// Still on the mannequin, it falls back to the red tint.
+		FQRNPCAppearance Look;
+		Look.Preset   = QRAppearance::SurvivorPreset();
+		Look.BodyType = EQRBodyType::Masculine;
+		Look.Uniform  = EQRNPCUniform::Raider;
+		Look.Seed     = QRAppearance::SeedForName(FString::Printf(TEXT("raider-%d-%d-%s"),
+			Plan.RaidSerial, i, *Plan.SourceCampId.ToString()));
+		Raider->SetAppearance(Look);
+		Raider->FinishSpawning(SpawnXf);
 		++Spawned;
 
 		FQRNPCMovement::SnapToGround(Raider, this);
@@ -169,8 +177,6 @@ void AQRFactionCamp::HandleRaidArrived(FQRRaidPlan Plan)
 		if (Raider->NavInvoker) Raider->NavInvoker->Deactivate();
 		// Raiders don't run the villager reaction (S4-P10).
 		if (Raider->Reaction) Raider->Reaction->SetComponentTickEnabled(false);
-		// Same grey mannequin as the villagers: give the player a tell.
-		Raider->ApplyHostileTint(FLinearColor(0.55f, 0.06f, 0.04f));
 
 		// Attach raid AI dynamically.
 		UQRRaidPartyAI* AI = NewObject<UQRRaidPartyAI>(Raider);

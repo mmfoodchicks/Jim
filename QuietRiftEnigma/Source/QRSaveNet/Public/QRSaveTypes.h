@@ -357,6 +357,12 @@ struct QRSAVENET_API FQRNPCSaveData
 	UPROPERTY() float   Rapport            = 20.0f;
 	UPROPERTY() uint8   SurvivorNeed       = 0;   // EQRSurvivorNeed; 0 = re-pick from the name
 	UPROPERTY() bool    bNeedMet           = false;
+
+	// SaveVersion 14: the person's look. None = pick a fresh one from the
+	// name (older saves); the uniform is not saved, it follows the job.
+	UPROPERTY() FName   AppearancePreset;
+	UPROPERTY() int32   AppearanceSeed     = 0;
+	UPROPERTY() uint8   AppearanceBody     = 0;   // EQRBodyType
 };
 
 // Colony-level contracts survive changes of department head. Active and

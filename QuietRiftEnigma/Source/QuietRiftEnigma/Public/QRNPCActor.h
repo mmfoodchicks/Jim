@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
+#include "QRNPCAppearance.h"
 #include "QRNPCActor.generated.h"
 
 class USkeletalMeshComponent;
@@ -12,6 +13,7 @@ class UQRFactionComponent;
 class UQRNPCBrainComponent;
 class UQRCivilianReactionComponent;
 class UQRSurvivalComponent;
+class UPrimitiveComponent;
 
 /**
  * Minimal NPC actor: capsule + skeletal mesh + dialogue + faction
@@ -88,8 +90,38 @@ public:
 	// tint parameter names of each material (a missing name is a no-op).
 	void ApplyHostileTint(const FLinearColor& Color);
 
+	// Persistent look (2026-12-18, QRNPCAppearance.h). Chosen on the
+	// server at the first BeginPlay (colonists: from their name), saved
+	// (v14) and replicated. The uniform follows the job.
+	UPROPERTY(ReplicatedUsing = OnRep_Appearance, BlueprintReadOnly, Category = "QR|NPC|Appearance")
+	FQRNPCAppearance Appearance;
+
+	// Off = keep the mannequin (or the Blueprint's own mesh) visible.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "QR|NPC|Appearance")
+	bool bUseModularAppearance = true;
+
+	// Server. Before FinishSpawning it only records the look; after
+	// BeginPlay it re-dresses.
+	void SetAppearance(const FQRNPCAppearance& NewLook);
+
+	// Server: recompute the uniform from the current job; re-dresses
+	// only when it changed. Cheap enough for a slow tick.
+	void RefreshUniform();
+
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+
 protected:
 	virtual void BeginPlay() override;
+
+	// First look for an NPC with none (server). Base: a masculine
+	// survivor seeded from the actor name.
+	virtual FQRNPCAppearance MakeDefaultAppearance() const;
+
+	// What the NPC wears for its current job.
+	virtual EQRNPCUniform ComputeUniform() const;
+
+	UFUNCTION()
+	void OnRep_Appearance();
 
 	// Bound to Survival->OnDeath: freezes the AI, poses the corpse,
 	// drops blocking collision, schedules despawn.
@@ -99,6 +131,22 @@ protected:
 	// Subclass hook, last thing HandleDied does (the colonist marks its
 	// colony-registry record dead here).
 	virtual void OnNPCDied() {}
+
+private:
+	// Builds or rebuilds the visible kit for Appearance (no-op when it
+	// already matches). Never builds on a dedicated server.
+	void RefreshOutfit();
+	void ClearOutfit();
+
+	// Swap a fallback mannequin for the one matching the body type.
+	void EnsureLeaderBody();
+
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UPrimitiveComponent>> OutfitParts;
+
+	FQRNPCAppearance DressedAppearance;
+	bool  bDressed = false;
+	uint8 SavedLeaderTickOption = 0;   // EVisibilityBasedAnimTickOption
 };
 
 

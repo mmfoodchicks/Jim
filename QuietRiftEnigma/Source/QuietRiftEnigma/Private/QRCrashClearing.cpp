@@ -42,6 +42,20 @@ namespace QRClearing
 		return LoadObject<T>(nullptr, Path, nullptr, LOAD_NoWarn | LOAD_Quiet);
 	}
 
+	static TAutoConsoleVariable<int32> CodexArtCVar(
+		TEXT("qr.CodexArt"),1,
+		TEXT("1 = dress the clearing with Codex's source art packs once imported (qr_import_art_packs.py); 0 = the older meshes. Set before starting a game."),
+		ECVF_Default);
+
+	// /Game/Meshes/<Bucket>/SM_QR_<Name> from Codex's packs (Art/Forest,
+	// Art/Crash), or null when not imported or switched off -- every
+	// caller keeps its older mesh as the fallback.
+	UStaticMesh* CodexArt(const TCHAR* Bucket, const TCHAR* Name)
+	{
+		if (CodexArtCVar.GetValueOnGameThread() == 0) return nullptr;
+		return Asset<UStaticMesh>(*FString::Printf(TEXT("/Game/Meshes/%s/SM_QR_%s.SM_QR_%s"), Bucket, Name, Name));
+	}
+
 	// Scale by actual mesh bounds, including off-centre pivots on the
 	// imported wrecks. Tilted sections sink slightly into their impact bed.
 	FTransform Fit(UStaticMesh* Mesh, const FVector& Base, const FRotator& Rotation,
@@ -184,10 +198,13 @@ void AQRCrashClearing::BuildWreck()
 	FQRBootScope Boot(TEXT("First Impact Cryo Fan"));
 	// A torn-off cradle at the end of a narrowing skid. Visual remains
 	// only. No third hero POI, key, loot roll or mission id.
-	auto Piece = [this](const TCHAR* Name, double X, double Y, double Width, FRotator R, double Sink)
+	// Codex's First Impact pieces (Art/Crash/Impact01) replace the older
+	// props at the same fit targets and sinks when imported.
+	auto Piece = [this](const TCHAR* Name, const TCHAR* Codex, double X, double Y, double Width, FRotator R, double Sink)
 	{
 		const FString Path = FString::Printf(TEXT("/Game/Meshes/POIProps/%s.%s"), Name, Name);
-		UStaticMesh* Mesh = QRClearing::Asset<UStaticMesh>(*Path);
+		UStaticMesh* Mesh = QRClearing::CodexArt(TEXT("POIProps"), Codex);
+		if (!Mesh) Mesh = QRClearing::Asset<UStaticMesh>(*Path);
 		if (!Mesh)
 		{
 			UE_LOG(LogTemp, Warning, TEXT("[QRClearing] Missing %s"), *Path);
@@ -200,10 +217,10 @@ void AQRCrashClearing::BuildWreck()
 		C->SetCollisionProfileName(TEXT("BlockAllDynamic"));
 		C->RegisterComponent();
 	};
-	Piece(TEXT("SM_POI_CryoPodCluster"), 15, -6.6, 560, FRotator(-7, 58, 11), 34);
-	Piece(TEXT("SM_POI_AvionicsWreck"), 23, -11, 1130, FRotator(15, -29, -21), 180);
-	Piece(TEXT("SM_POI_CommsRelayDebris"), 30, -17, 580, FRotator(-15, 20, 31), 95);
-	Piece(TEXT("SM_POI_LuggageWreck"), 35, -13, 305, FRotator(8, 35, -7), 31);
+	Piece(TEXT("SM_POI_CryoPodCluster"), TEXT("CryoFan"), 15, -6.6, 560, FRotator(-7, 58, 11), 34);
+	Piece(TEXT("SM_POI_AvionicsWreck"), TEXT("SpineBreach"), 23, -11, 1130, FRotator(15, -29, -21), 180);
+	Piece(TEXT("SM_POI_CommsRelayDebris"), TEXT("TallfallRelay"), 30, -17, 580, FRotator(-15, 20, 31), 95);
+	Piece(TEXT("SM_POI_LuggageWreck"), TEXT("LuggageSpill"), 35, -13, 305, FRotator(8, 35, -7), 31);
 	if (GetNetMode() == NM_DedicatedServer) return;
 	if (UNiagaraSystem* FX = Asset<UNiagaraSystem>(TEXT("/Game/Vefects/Free_Fire/Shared/Particles/NS_Fire_Medium_Smoke.NS_Fire_Medium_Smoke")))
 	{
@@ -416,6 +433,9 @@ void AQRCrashClearing::BuildForest(bool bUnderstory)
 		Batches[1].Mesh = Asset<UStaticMesh>(TEXT("/Game/ScifiJungle/Models/Nature/Foliage/Jungle/SM_Jungle_FernBush1.SM_Jungle_FernBush1"));
 		Batches[2].Mesh = Asset<UStaticMesh>(TEXT("/Game/Meshes/Flora/SM_FLR_FERRIC_BLOOM.SM_FLR_FERRIC_BLOOM"));
 		Batches[3].Mesh = Asset<UStaticMesh>(TEXT("/Game/Meshes/Rocks/SM_NAT_BOULDER_BASALT.SM_NAT_BOULDER_BASALT"));
+		// Codex forest art when imported (Shelf01 fern, Shelf04 boulder).
+		if (UStaticMesh* M = CodexArt(TEXT("Flora"), TEXT("OpalFern"))) Batches[1].Mesh = M;
+		if (UStaticMesh* M = CodexArt(TEXT("Rocks"), TEXT("ShelfBoulder"))) Batches[3].Mesh = M;
 	}
 	else
 	{
@@ -424,6 +444,12 @@ void AQRCrashClearing::BuildForest(bool bUnderstory)
 		Batches[2].Mesh = Asset<UStaticMesh>(TEXT("/Game/Meshes/Flora/SM_FLR_GLASSBARK.SM_FLR_GLASSBARK"));
 		if (!Batches[2].Mesh) Batches[2].Mesh = Asset<UStaticMesh>(TEXT("/Game/Meshes/Flora/Trees/SM_TRE_GLASSBARK.SM_TRE_GLASSBARK"));
 		Batches[3].Mesh = Asset<UStaticMesh>(TEXT("/Game/Meshes/Flora/SM_FLR_GLASSBARK_SAPLING.SM_FLR_GLASSBARK_SAPLING"));
+		// Codex's Glassbark ages (Shelf02) replace the placeholder pines and
+		// sapling. Kind 2 stays the harvest tree's own mesh so a stand
+		// still matches the trees you can cut.
+		if (UStaticMesh* M = CodexArt(TEXT("Flora"), TEXT("GlassbarkMature"))) Batches[0].Mesh = M;
+		if (UStaticMesh* M = CodexArt(TEXT("Flora"), TEXT("GlassbarkYoung")))  Batches[1].Mesh = M;
+		if (UStaticMesh* M = CodexArt(TEXT("Flora"), TEXT("GlassbarkWhip")))   Batches[3].Mesh = M;
 	}
 
 	auto Add = [&](int32 Kind, double X, double Y, double HeightCm, double Sink)
@@ -625,6 +651,37 @@ void AQRCrashClearing::BuildForestTile(const FIntVector& TileKey)
 			TEXT("/Game/ScifiJungle/Models/Nature/Foliage/Jungle/SM_Jungle_Bush1.SM_Jungle_Bush1"));
 		if (!ForestMeshes[7]) ForestMeshes[7] = QRClearing::Asset<UStaticMesh>(
 			TEXT("/Game/ScifiJungle/Models/Nature/Rocks/SM_Rock_Boulder_1.SM_Rock_Boulder_1"));
+
+		// Codex forest art (Art/Forest/Shelf01-04) in the slots its
+		// handoffs name, once imported. Same kinds, so placement, density
+		// and the seeded layout don't change. Kind 2 stays the harvest
+		// tree's mesh.
+		struct FSwap { int32 Kind; const TCHAR* Bucket; const TCHAR* Name; };
+		static const FSwap Swaps[] = {
+			{ 0,        TEXT("Flora"), TEXT("GlassbarkMature") },
+			{ 1,        TEXT("Flora"), TEXT("GlassbarkYoung") },
+			{ 3,        TEXT("Flora"), TEXT("GlassbarkWhip") },
+			{ 5,        TEXT("Flora"), TEXT("OpalFern") },
+			{ 6,        TEXT("Flora"), TEXT("TideFern") },
+			{ 7,        TEXT("Rocks"), TEXT("ShelfBoulder") },
+			{ Log,      TEXT("Flora"), TEXT("NurseLog") },
+			{ Fungi,    TEXT("Flora"), TEXT("AmberShelf") },
+			{ Leaf,     TEXT("Flora"), TEXT("CanalRosette") },
+			{ Gravel,   TEXT("Flora"), TEXT("ShoreGravel") },
+			{ Branches, TEXT("Flora"), TEXT("Deadfall") },
+		};
+		int32 Swapped = 0;
+		for (const FSwap& S : Swaps)
+		{
+			if (UStaticMesh* M = QRClearing::CodexArt(S.Bucket, S.Name))
+			{
+				ForestMeshes[S.Kind] = M;
+				++Swapped;
+			}
+		}
+		UE_LOG(LogTemp, Log, TEXT("[QRClearing] forest tiles use %d of %d Codex art meshes%s"),
+			Swapped, static_cast<int32>(UE_ARRAY_COUNT(Swaps)),
+			Swapped ? TEXT("") : TEXT(" (run qr_import_art_packs.run() to import them)"));
 	}
 
 	check(ForestMeshes.Num()==Kinds);

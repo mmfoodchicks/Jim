@@ -149,6 +149,22 @@ run_full()                                      # default 5km zone, 500m tiles
 run_full(playable_radius_m=8000.0, tile_m=800)  # 16km zone, larger tiles
 ```
 
+**Dyeable clothes for the photoreal villagers** (once; without it they
+are still dressed, in the QuantumCharacter pack's own colours):
+
+```
+exec(open(r'D:\QuietRiftEnigma\Jim\QuietRiftEnigma\Tools\EditorScripts\qr_setup_characters.py').read())
+run()
+```
+
+**Import Codex's art packs** (Art/Forest, Art/Crash) into /Game/Meshes;
+the crash clearing and hero wrecks pick them up (`qr.CodexArt 0` = old meshes):
+
+```
+exec(open(r'D:\QuietRiftEnigma\Jim\QuietRiftEnigma\Tools\EditorScripts\qr_import_art_packs.py').read())
+run()
+```
+
 **Spawn a starter village** of brain-driven NPCs (wander / work /
 sleep / socialize / flee on raid alarm):
 
@@ -252,7 +268,9 @@ the reverse). Keep it that way.
   (pre-v11 → take the saved job as the best available specialty), v12 2026-12-15
   work packs, delivery credit, per-job XP, office priorities and blockers,
   wall progress and condition (older walls are finished and sound),
-  v13 2026-12-15 shared crew directives, reserve milestones, unique wall IDs and timed timber priority —
+  v13 2026-12-15 shared crew directives, reserve milestones, unique wall IDs and timed timber priority,
+  v14 2026-12-18 NPC looks (`AppearancePreset/Seed/Body` on `FQRNPCSaveData`; pre-v14 → the look
+  the name gives) —
   hotbar, ground-item, camp, world and remnant capture live in `AQRGameMode` as the
   documented module-boundary exception): all capture/apply
   logic lives in `FQRSaveSnapshot` (`QRSaveNet/QRSaveSnapshotLibrary`).
@@ -473,6 +491,13 @@ Genuinely-missing gaps, in priority order (see §N of
     player held until reveal. Kill switch: `bUseWorldBuildPipeline` on the
     GameMode. Design: `LOADING_SCREEN_DESIGN.md`. Still open: a review
     pass and a co-op test.
+
+17. **Photoreal villagers + saved looks** — 🟡 code landed 2026-12-18,
+    uncompiled. QuantumCharacter pieces follow a hidden mannequin
+    (`QRNPCAppearance.cpp`); look saved v14; uniform follows the job;
+    raiders in black kit; dye via `qr_setup_characters.run()`. Still
+    open: a feminine kit (Codex art request in AI_HANDOFF.md), more male
+    heads, MetaHuman faces, first-person arms.
 
 Build-blockers (urgent — gameplay fails without these):
 - NavMesh on `L_DevTest` (now scriptable via `qr_dev_test_dressup.py`).

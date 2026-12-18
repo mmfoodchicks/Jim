@@ -125,6 +125,7 @@ Galepack, Trench Diggers Sapper): ❌ no system.
 | ADS, sway, FOV punch, lean | `UQRFPViewComponent` | ✅ |
 | Identity (name + pronouns + voice) | `FQRPlayerIdentity`, `UQRPronounLibrary` | ✅ |
 | Character appearance customizer | `FQRCharacterAppearance` struct + library | 🔧 (no widget) |
+| Photoreal NPC bodies + persistent looks (villagers, raiders) | `FQRNPCAppearance` + `QRAppearance::DressNPC` (QuantumCharacter pieces on a hidden mannequin leader), saved v14, uniform by job | 🟡 2026-12-18, uncompiled; no feminine kit yet |
 | Spatial inventory (Body / ChestRig / Backpack grids) | `UQRInventoryComponent`, full spatial placement + rotate + move | ✅ |
 | Inventory grid UMG | `UQRInventoryGridWidget` (I key) | ✅ Post |
 | Hotbar (1–9 + scroll) | `UQRHotbarComponent` + `UQRHotbarHUDWidget` | ✅ |

@@ -356,6 +356,23 @@ void FQRSaveSnapshot::ApplyCareer(EQRNPCRole& Role,FQRColonistCareer& Career,con
 	}
 }
 
+void FQRSaveSnapshot::CaptureAppearance(FName Preset, int32 Seed, EQRBodyType Body, FQRNPCSaveData& Out)
+{
+	Out.AppearancePreset = Preset;
+	Out.AppearanceSeed   = Seed;
+	Out.AppearanceBody   = static_cast<uint8>(Body);
+}
+
+bool FQRSaveSnapshot::ApplyAppearance(FName& Preset, int32& Seed, EQRBodyType& Body, const FQRNPCSaveData& Data)
+{
+	if (Data.AppearancePreset.IsNone()) return false;
+	Preset = Data.AppearancePreset;
+	Seed   = Data.AppearanceSeed != 0 ? Data.AppearanceSeed : 1;
+	Body   = Data.AppearanceBody == static_cast<uint8>(EQRBodyType::Feminine)
+		? EQRBodyType::Feminine : EQRBodyType::Masculine;
+	return true;
+}
+
 void FQRSaveSnapshot::CaptureColony(const UQRColonyStateComponent* State,FQRGameSaveData& Out)
 {
 	if (!State) return;

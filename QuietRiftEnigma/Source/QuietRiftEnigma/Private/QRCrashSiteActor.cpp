@@ -1,4 +1,5 @@
 #include "QRCrashSiteActor.h"
+#include "HAL/IConsoleManager.h"
 #include "QRWorldItem.h"
 #include "QRSalvageLayout.h"
 #include "QRItemDefinition.h"
@@ -32,6 +33,23 @@ void AQRCrashSiteActor::ApplyArchetypeVisual()
 		Id.Contains(TEXT("CommandBridge")) ? TEXT("SM_POI_AvionicsWreck") :
 		Id.Contains(TEXT("Engineering")) ? TEXT("SM_POI_EngineeringWreck") :
 		TEXT("SM_POI_LuggageWreck");
+	// Codex's landmark exteriors (Art/Crash/Impact01): the low cyan
+	// bridge prow and the amber core manifold, once imported by
+	// qr_import_art_packs.py. SetWreckVisual fits them to 18 m like any
+	// wreck; qr.CodexArt 0 keeps the older hulls.
+	const TCHAR* Codex = Id.Contains(TEXT("CommandBridge")) ? TEXT("BridgeProw")
+		: Id.Contains(TEXT("EngineeringCore")) ? TEXT("CoreManifold") : nullptr;
+	const IConsoleVariable* CodexArt = IConsoleManager::Get().FindConsoleVariable(TEXT("qr.CodexArt"));
+	if (Codex && (!CodexArt || CodexArt->GetInt() != 0))
+	{
+		const FString CodexPath = FString::Printf(
+			TEXT("/Game/Meshes/POIProps/SM_QR_%s.SM_QR_%s"), Codex, Codex);
+		if (UStaticMesh* M = LoadObject<UStaticMesh>(nullptr, *CodexPath, nullptr, LOAD_NoWarn | LOAD_Quiet))
+		{
+			SetWreckVisual(M);
+			return;
+		}
+	}
 	const FString Path = FString::Printf(
 		TEXT("/Game/Meshes/POIProps/%s.%s"), MeshName, MeshName);
 	SetWreckVisual(LoadObject<UStaticMesh>(nullptr, *Path));
