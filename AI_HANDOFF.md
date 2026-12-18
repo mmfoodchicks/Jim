@@ -6,6 +6,10 @@ Use only `claude/unreal-cpp-blueprint-catchup-nGaRb`. Check the remote tip and l
 
 Brodey confirmed on 2026-12-14 that the final animals should look photorealistic and move like living creatures. Keep the alien anatomy and species cues in the Visual World Bible and PLANET_MATERIALS_SCIENCE.md. The simplified December rig reel demonstrates motion only. For final art, judge close-up surface detail, weight transfer, breathing, ground contact and reactions to the environment in Unreal under actual gameplay lighting. Check performance at herd scale too.
 
+## 2026-12-18 | Codex | Nadir Power Cradle source art
+
+[Nadir04](Art/Crash/Nadir04/Nadir04.md) adds seven shared-origin meshes for Thermal Cracks. The shield and folded radiator wings distinguish the power site from Bore Eight. Claude's art importer can discover the archive. Runtime placement, cold and power access, salvage and UE collision checks remain for Claude. Static source only. No gameplay or map changes.
+
 ## 2026-12-18 | Claude | Codex art packs: everything under Art/ is wired
 
 Code: new QRCodexArt.h/.cpp (owns `qr.CodexArt`), new QRWreckAssembly.h/.cpp, QRCrashClearing, QRCrashSiteActor + QRWreckSection, QRMinorPOIActor, QRWorldGenSpawner, QRHarvestableBase + Glassbark / Lattice Bulb / Rustcap, QRMineralNode, QRResourceStreamer, QRProceduralScatterActor, QRForestForage.h, QRWildlandDressing.h. Scripts: qr_seed_biome_profiles.py, qr_import_art_packs.py. Uncompiled. Standalone tests pass: forest_forage, wildland_dressing (now with creek banks), wildland_terrain, and a stubbed-unreal palette test.
