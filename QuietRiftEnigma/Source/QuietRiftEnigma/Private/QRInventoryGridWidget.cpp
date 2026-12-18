@@ -4,6 +4,8 @@
 #include "QRItemCatalog.h"
 #include "QRFieldGeometry.h"
 #include "Components/ScrollBox.h"
+#include "Components/Overlay.h"
+#include "Components/OverlaySlot.h"
 #include "Components/ProgressBar.h"
 #include "QRInventoryComponent.h"
 #include "QRItemInstance.h"
@@ -251,7 +253,7 @@ TSharedRef<SWidget> UQRInventoryGridWidget::RebuildWidget()
 				HeaderStrip->SetPadding(FMargin(8.0f, 3.0f));
 				UTextBlock* L = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
 				L->SetText(FText::FromString(Label.ToUpper()));
-				QRFieldUI::Type(L,12,QRFieldUI::Ice,120);
+				QRFieldUI::Type(L,13,OutWrapper ? QRFieldUI::Ice : QRFieldUI::Dawn,100);
 				HeaderStrip->SetContent(L);
 				UVerticalBoxSlot* LS = Wrapper->AddChildToVerticalBox(HeaderStrip);
 				if (LS) LS->SetPadding(FMargin(0, 10, 0, 2));
@@ -476,13 +478,14 @@ void UQRInventoryGridWidget::AddPaperDollSlot(const TCHAR* Label, int32 KindInde
 	TextLine(FString(Label).ToUpper(),bGearList ? 10 : 9,bMatch ? QRFieldUI::Dawn : QRFieldUI::Soft,bGearList ? 105 : 15);
 
 	auto* Frame = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass());
-	const float Side = bGearList ? 39.f : 27.f;
+	const float Side = bGearList ? 42.f : 30.f;
 	Frame->SetWidthOverride(Side);
 	Frame->SetHeightOverride(Side);
-	if (auto* Texture = QRItemPresentation::Icon(Def))
+	if (auto* Texture = Def ? QRItemPresentation::Icon(Def) : QRItemPresentation::EmptyGear(KindIndex))
 	{
 		auto* Icon = WidgetTree->ConstructWidget<UImage>(UImage::StaticClass());
 		Icon->SetBrushFromTexture(Texture,false);
+		if (!Def) Icon->SetRenderOpacity(bMatch ? .9f : .42f);
 		Frame->SetContent(Icon);
 	}
 
@@ -515,7 +518,7 @@ void UQRInventoryGridWidget::AddPaperDollSlot(const TCHAR* Label, int32 KindInde
 	}
 	else
 	{
-		if (Def) Labels->AddChildToVerticalBox(Frame)->SetHorizontalAlignment(HAlign_Center);
+		Labels->AddChildToVerticalBox(Frame)->SetHorizontalAlignment(HAlign_Center);
 		FString Short = Def ? Full : Empty;
 		if (Short.Len()>8) Short = Short.Left(7)+TEXT("…");
 		TextLine(Short,10,Def ? QRFieldUI::Paper : QRFieldUI::Soft,0);
@@ -721,29 +724,65 @@ void UQRInventoryGridWidget::AddItem(UCanvasPanel* Panel, EQRContainerKind Kind,
 	ItemBtn->SetClipping(EWidgetClipping::ClipToBounds);
 	if (Item->Definition)
 	{
-		auto* Tile = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
-		const FString Full = QRGridDisplayName(Item->Definition);
+		auto* Tile = WidgetTree->ConstructWidget<UOverlay>(UOverlay::StaticClass());
+		Tile->SetVisibility(ESlateVisibility::HitTestInvisible);
 		ItemBtn->SetToolTipText(FText::FromString(QRItemPresentation::Tooltip(Item)));
-		const int32 Limit = FMath::Max(3,int32((W*CellSize-10)/8));
-		if (UTexture2D* Tex = QRItemPresentation::Icon(Item->Definition))
+		const int32 Pct = QRFieldGeometry::Condition(Item->Durability,Item->Definition->MaxDurability);
+		bool bGeneric = false;
+		auto* Tex = QRItemPresentation::Icon(Item->Definition,&bGeneric);
+		const bool bCaption = !Tex || bGeneric;
+		const float Bottom = Pct>=0 ? 5.f : 0.f;
+		if (Tex)
 		{
 			auto* Frame = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass());
-			const float Side = FMath::Max(8.f,FMath::Min(54.f,CellSize * H - (Item->Quantity>1 ? 27.f : 10.f) - (Item->Definition->InventoryIcon.IsNull()?16.f:0.f)));
+			const float Side = FMath::Clamp(FMath::Min(float(W*CellSize),float(H*CellSize)-Bottom-(bCaption?16.f:0.f))-8.f,8.f,96.f);
 			Frame->SetWidthOverride(Side);
 			Frame->SetHeightOverride(Side);
 			auto* Icon = WidgetTree->ConstructWidget<UImage>(UImage::StaticClass());
 			Icon->SetBrushFromTexture(Tex,false);
 			Frame->SetContent(Icon);
-			Tile->AddChildToVerticalBox(Frame)->SetHorizontalAlignment(HAlign_Center);
+			auto* ArtLayer = Tile->AddChildToOverlay(Frame);
+			ArtLayer->SetHorizontalAlignment(HAlign_Center);
+			ArtLayer->SetVerticalAlignment(VAlign_Center);
+			ArtLayer->SetPadding(FMargin(0,0,0,Bottom+(bCaption?16.f:0.f)));
 		}
-		if (Item->Definition->InventoryIcon.IsNull() || !Tile->GetChildrenCount())
+		if (bCaption)
 		{
-			const FString Short = Full.Len()>Limit ? Full.Left(Limit-1)+TEXT("…") : Full;
-			QRFieldUI::Line(WidgetTree,Tile,Short,10,QRFieldUI::Paper)->SetJustification(ETextJustify::Center);
+			const FString Full = QRGridDisplayName(Item->Definition);
+			const int32 Limit = FMath::Max(3,int32((W*CellSize-10)/8));
+			auto* Title = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
+			Title->SetText(FText::FromString(Full.Len()>Limit ? Full.Left(Limit-1)+TEXT("…") : Full));
+			QRFieldUI::Type(Title,10,QRFieldUI::Paper);
+			auto* NameLayer = Tile->AddChildToOverlay(QRFieldUI::FitLine(WidgetTree,Title,HAlign_Center));
+			NameLayer->SetVerticalAlignment(VAlign_Bottom);
+			NameLayer->SetPadding(FMargin(0,0,0,Bottom));
 		}
 		if (Item->Quantity>1)
-			QRFieldUI::Line(WidgetTree,Tile,FString::Printf(TEXT("×%d"),Item->Quantity),10,QRFieldUI::Dawn)->SetJustification(ETextJustify::Center);
-		ItemBtn->SetContent(Tile);
+		{
+			auto* Badge = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass());
+			Badge->SetBrushColor(QRFieldUI::Ink);
+			Badge->SetPadding(FMargin(3,0));
+			auto* CountText = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
+			CountText->SetText(FText::FromString(FString::Printf(TEXT("×%d"),Item->Quantity)));
+			QRFieldUI::Type(CountText,12,QRFieldUI::Dawn);
+			Badge->SetContent(CountText);
+			auto* CountLayer = Tile->AddChildToOverlay(QRFieldUI::FitLine(WidgetTree,Badge,HAlign_Right));
+			CountLayer->SetVerticalAlignment(bCaption ? VAlign_Top : VAlign_Bottom);
+			CountLayer->SetPadding(FMargin(0,0,0,Bottom));
+		}
+		if (Pct>=0)
+		{
+			auto* Wear = WidgetTree->ConstructWidget<UProgressBar>(UProgressBar::StaticClass());
+			Wear->SetPercent(Pct*.01f);
+			Wear->SetFillColorAndOpacity(Pct<=20 ? QRFieldUI::Alert : QRFieldUI::Ice);
+			auto* Track = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass());
+			Track->SetHeightOverride(4);
+			Track->SetContent(Wear);
+			Tile->AddChildToOverlay(Track)->SetVerticalAlignment(VAlign_Bottom);
+		}
+		auto* TileSlot = CastChecked<UButtonSlot>(ItemBtn->AddChild(Tile));
+		TileSlot->SetHorizontalAlignment(HAlign_Fill);
+		TileSlot->SetVerticalAlignment(VAlign_Fill);
 	}
 
 	UCanvasPanelSlot* S = Panel->AddChildToCanvas(ItemBtn);

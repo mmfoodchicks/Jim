@@ -1,5 +1,6 @@
 #include "QRHotbarHUDWidget.h"
 #include "QRFieldUI.h"
+#include "Components/ProgressBar.h"
 #include "QRItemPresentation.h"
 #include "QRHotbarComponent.h"
 #include "QRItemInstance.h"
@@ -55,6 +56,7 @@ TSharedRef<SWidget> UQRHotbarHUDWidget::RebuildWidget()
 		SlotIcons.Reset();
 		SlotKeys.Reset();
 		SlotLines.Reset();
+		WearBars.Reset();
 		for (int32 I=0; I<9; ++I)
 		{
 			auto* Tile = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass());
@@ -76,7 +78,7 @@ TSharedRef<SWidget> UQRHotbarHUDWidget::RebuildWidget()
 				Layer->SetVerticalAlignment(Y);
 				Layer->SetPadding(CellInset);
 			};
-			auto* Line = QRFieldUI::Rule(WidgetTree,QRFieldUI::Dawn,3);
+			auto* Line = QRFieldUI::Rule(WidgetTree,QRFieldUI::Dawn,4);
 			Place(Line,HAlign_Fill,VAlign_Top,FMargin(0));
 			SlotLines.Add(Line);
 
@@ -97,8 +99,14 @@ TSharedRef<SWidget> UQRHotbarHUDWidget::RebuildWidget()
 			auto* Footer = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass());
 			Footer->SetHeightOverride(QRFieldGeometry::Footer);
 			Footer->SetContent(QRFieldUI::FitLine(WidgetTree,Label,HAlign_Center));
-			Place(Footer,HAlign_Fill,VAlign_Bottom,FMargin(3,0,3,3));
+			Place(Footer,HAlign_Fill,VAlign_Bottom,FMargin(3,0,3,6));
 			SlotLabels.Add(Label);
+			auto* Track = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass());
+			Track->SetHeightOverride(4.f);
+			auto* Wear = WidgetTree->ConstructWidget<UProgressBar>(UProgressBar::StaticClass());
+			Track->SetContent(Wear);
+			Place(Track,HAlign_Fill,VAlign_Bottom,FMargin(4,0,4,1));
+			WearBars.Add(Wear);
 			SlotBorders.Add(Border);
 		}
 		RefreshAll();
@@ -106,6 +114,33 @@ TSharedRef<SWidget> UQRHotbarHUDWidget::RebuildWidget()
 	}
 
 	return Super::RebuildWidget();
+}
+
+void UQRHotbarHUDWidget::NativeTick(const FGeometry& InGeometry, float DeltaTime)
+{
+	Super::NativeTick(InGeometry,DeltaTime);
+	WearElapsed += DeltaTime;
+	if (!Hotbar || WearElapsed < .25f) return;
+	WearElapsed = 0.f;
+	for (int32 I=0; I<WearBars.Num(); ++I)
+	{
+		const bool bWasEmpty = WearBars[I]->GetPercent()<=0.f;
+		UpdateWear(I);
+		if (bWasEmpty != (WearBars[I]->GetPercent()<=0.f)) RefreshSlot(I);
+	}
+}
+
+void UQRHotbarHUDWidget::UpdateWear(int32 Index)
+{
+	if (!WearBars.IsValidIndex(Index)) return;
+	const auto* Item = Hotbar ? Hotbar->GetSlot(Index) : nullptr;
+	const int32 Pct = Item && Item->Definition ?
+		QRFieldGeometry::Condition(Item->Durability,Item->Definition->MaxDurability) : -1;
+	auto* Bar = WearBars[Index].Get();
+	Bar->SetVisibility(Pct<0 ? ESlateVisibility::Collapsed : ESlateVisibility::HitTestInvisible);
+	if (Pct<0) return;
+	Bar->SetPercent(Pct*.01f);
+	Bar->SetFillColorAndOpacity(Pct<=20 ? QRFieldUI::Alert : QRFieldUI::Ice);
 }
 
 void UQRHotbarHUDWidget::NativeDestruct()
@@ -162,6 +197,7 @@ void UQRHotbarHUDWidget::RefreshSlot(int32 SlotIndex)
 	const UQRItemDefinition* Def = Item ? Item->Definition : nullptr;
 
 	const bool bActive = Hotbar && Hotbar->ActiveSlotIndex == SlotIndex;
+	UpdateWear(SlotIndex);
 	auto* IconTex = QRItemPresentation::Icon(Def);
 	auto* Icon = SlotIcons[SlotIndex].Get();
 	Icon->SetVisibility(IconTex ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
@@ -200,10 +236,10 @@ void UQRHotbarHUDWidget::RefreshSlot(int32 SlotIndex)
 		ActiveName->SetText(FText::FromString(Caption));
 		ActiveCaption->SetVisibility(Caption.IsEmpty() ? ESlateVisibility::Collapsed : ESlateVisibility::HitTestInvisible);
 	}
-	QRFieldUI::Type(SlotKeys[SlotIndex],11,bActive ? QRFieldUI::Dawn : QRFieldUI::Soft);
-	QRFieldUI::Type(SlotLabels[SlotIndex],11,Tint);
+	QRFieldUI::Type(SlotKeys[SlotIndex],12,bActive ? QRFieldUI::Dawn : QRFieldUI::Soft);
+	QRFieldUI::Type(SlotLabels[SlotIndex],12,Tint);
 	SlotLabels[SlotIndex]->SetText(FText::FromString(Compact));
 	SlotLines[SlotIndex]->SetVisibility(bActive ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Hidden);
-	SlotBorders[SlotIndex]->SetBrushColor(bActive ? FLinearColor(.069f,.102f,.133f,.97f) :
+	SlotBorders[SlotIndex]->SetBrushColor(bActive ? FLinearColor(.034f,.165f,.184f,.98f) :
 		Def ? QRFieldUI::Glass : FLinearColor(.004f,.012f,.024f,.57f));
 }

@@ -1,5 +1,6 @@
 #include "QRItemPresentation.h"
 #include "QRFieldArt.h"
+#include "QRFieldGeometry.h"
 #include "QRFieldCaptures.inl"
 #include "QRItemCatalog.h"
 #include "QRItemDefinition.h"
@@ -83,8 +84,17 @@ namespace QRItemPresentation
 		}
 	}
 
-	UTexture2D* Icon(const UQRItemDefinition* Def)
+	UTexture2D* EmptyGear(int32 Kind)
 	{
+		if (Kind<1 || Kind>7) return nullptr;
+		const int32 Key=2048+Kind;
+		if (auto* Existing=Images.FindRef(Key).Get()) return Existing;
+		return Cache(Key,QRFieldArt::GearMark(Kind));
+	}
+
+	UTexture2D* Icon(const UQRItemDefinition* Def, bool* OutGeneric)
+	{
+		if (OutGeneric) *OutGeneric=false;
 		if (!Def) return nullptr;
 		if (auto* Authored = Def->InventoryIcon.LoadSynchronous()) return Authored;
 		// Use distinct model renders for starter items before generic family art.
@@ -107,6 +117,7 @@ namespace QRItemPresentation
 			FMemory::Memcpy(Rendered.Pixels.data(),Captures[Index].Data,Rendered.Pixels.size()*sizeof(QRFieldArt::Color));
 			return Cache(Key,Rendered);
 		}
+		if (OutGeneric) *OutGeneric=true;
 		const auto G = Family(Def);
 		if (auto* T = Images.FindRef(int32(G)).Get()) return T;
 		return Cache(int32(G),QRFieldArt::Icon(G));
@@ -121,7 +132,7 @@ namespace QRItemPresentation
 		if (!Quality.IsEmpty()) Text += TEXT("\n")+Quality;
 		Text += FString::Printf(TEXT("\n%.2f kg   •   %.2f L"),Item->Quantity*D->MassKg,Item->Quantity*D->VolumeLiters);
 		if (D->MaxDurability>0)
-			Text += FString::Printf(TEXT("\nCondition   %.0f / %.0f"),Item->Durability<0?D->MaxDurability:Item->Durability,D->MaxDurability);
+			Text += FString::Printf(TEXT("\nCondition   %d%%     %.0f / %.0f"),QRFieldGeometry::Condition(Item->Durability,D->MaxDurability),Item->Durability<0?D->MaxDurability:Item->Durability,D->MaxDurability);
 		if (D->LiquidCapacityML>0) Text += TEXT("\n")+Item->GetLiquidLabel();
 		if (!D->Description.IsEmpty())
 		{

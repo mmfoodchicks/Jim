@@ -41,8 +41,8 @@ namespace QRFieldGeometry
 		return std::clamp(int(100*Fraction(Value,Max)+.5f),1,99);
 	}
 
-	constexpr float Tile=72, Gap=5, IconSize=40, Footer=18;
-	static_assert(IconSize+Footer+10 <= Tile);
+	constexpr float Tile=82, Gap=4, IconSize=49, Footer=18;
+	static_assert(IconSize+Footer+15 <= Tile);
 	constexpr float BeltWidth=9*(Tile+Gap);
 	constexpr float MeterWidth=138;
 

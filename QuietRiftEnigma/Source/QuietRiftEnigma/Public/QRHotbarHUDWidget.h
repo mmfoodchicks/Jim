@@ -9,6 +9,7 @@ class UBorder;
 class UTextBlock;
 class UImage;
 class USizeBox;
+class UProgressBar;
 class UQRHotbarComponent;
 class UQRItemInstance;
 
@@ -31,6 +32,7 @@ public:
 
 protected:
 	virtual TSharedRef<SWidget> RebuildWidget() override;
+	virtual void NativeTick(const FGeometry& InGeometry, float DeltaTime) override;
 	virtual void NativeDestruct() override;
 
 private:
@@ -58,6 +60,11 @@ private:
 	UPROPERTY()
 	TArray<TObjectPtr<USizeBox>> SlotLines;
 
+	UPROPERTY()
+	TArray<TObjectPtr<UProgressBar>> WearBars;
+
+	float WearElapsed = 0.f;
+	void UpdateWear(int32 Index);
 	void RefreshAll();
 	void RefreshSlot(int32 SlotIndex);
 

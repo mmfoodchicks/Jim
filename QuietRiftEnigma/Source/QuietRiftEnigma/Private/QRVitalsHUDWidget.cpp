@@ -58,6 +58,7 @@ TSharedRef<SWidget> UQRVitalsHUDWidget::RebuildWidget()
 
 		Colors.SetNum(VI_Count);
 		MakeRow(VI_Health,  TEXT("Health"),  FLinearColor(.99f,.38f,.31f));
+		Root->AddChildToVerticalBox(QRFieldUI::Rule(WidgetTree,QRFieldUI::Well,2))->SetPadding(FMargin(0,3));
 		MakeRow(VI_Stamina, TEXT("Stamina"), QRFieldUI::Ice);
 		MakeRow(VI_Hunger,  TEXT("Food"),    QRFieldUI::Dawn);
 		MakeRow(VI_Thirst,  TEXT("Water"),   FLinearColor(.27f,.63f,1.f));
@@ -90,16 +91,16 @@ void UQRVitalsHUDWidget::MakeRow(int32 Index, const TCHAR* LabelText, FLinearCol
 		Icon->SetColorAndOpacity(FillColor);
 	}
 	else Icon->SetVisibility(ESlateVisibility::Hidden);
-	Cell(Icon,19,19);
+	Cell(Icon,21,21);
 	auto* Label = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
-	QRFieldUI::Type(Label,12,QRFieldUI::Paper);
+	QRFieldUI::Type(Label,Index==VI_Health ? 13 : 12,Index==VI_Health ? QRFieldUI::Paper : QRFieldUI::Soft);
 	Label->SetText(FText::FromString(LabelText));
 	Cell(QRFieldUI::FitLine(WidgetTree,Label,HAlign_Center),80,23);
 
 	auto* Bar = WidgetTree->ConstructWidget<UProgressBar>(UProgressBar::StaticClass());
 	Bar->SetFillColorAndOpacity(FillColor);
 	Bar->SetPercent(1.f);
-	Cell(Bar,QRFieldGeometry::MeterWidth,Index==VI_Health ? 8.f : 5.f);
+	Cell(Bar,QRFieldGeometry::MeterWidth,Index==VI_Health ? 10.f : 6.f);
 
 	auto* Numeric = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
 	QRFieldUI::Type(Numeric,13,QRFieldUI::Paper);
@@ -179,15 +180,28 @@ void UQRVitalsHUDWidget::RefreshAll()
 	if (ExposureLabel)
 	{
 		const float Core=Survival->CoreTemperature;
-		const bool bShow=Core<36.f || Core>38.f;
-		ExposureLabel->SetVisibility(bShow ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
-		if (bShow)
+		FString Status;
+		FLinearColor Tone = QRFieldUI::Alert;
+		if (QRFieldGeometry::Low(Survival->Oxygen,Survival->MaxOxygen))
+			Status = TEXT("!  Low oxygen");
+		else if (QRFieldGeometry::Low(Survival->Health,Survival->MaxHealth))
+			Status = TEXT("!  Critical health");
+		else if (QRFieldGeometry::Low(Survival->Thirst,Survival->MaxThirst))
+			Status = TEXT("!  Find water");
+		else if (QRFieldGeometry::Low(Survival->Hunger,Survival->MaxHunger))
+			Status = TEXT("!  Find food");
+		else if (Survival->ActiveInjuries.Num()>0)
+			Status = FString::Printf(TEXT("Injuries  %d"),Survival->ActiveInjuries.Num());
+		if (Core<36.f || Core>38.f)
 		{
-			ExposureLabel->SetColorAndOpacity(FSlateColor(Core<35.f || Survival->IsOverheating() ?
-				QRFieldUI::Alert : Core<36.f ? QRFieldUI::Ice : QRFieldUI::Dawn));
-			ExposureLabel->SetText(FText::FromString(FString::Printf(TEXT("%s   %.1f °C"),
-				Core<36.f ? TEXT("Cold") : TEXT("Heat"),Core)));
+			if (Status.IsEmpty() && Core>=35.f && !Survival->IsOverheating())
+				Tone = Core<36.f ? QRFieldUI::Ice : QRFieldUI::Dawn;
+			if (!Status.IsEmpty()) Status += TEXT("   /   ");
+			Status += FString::Printf(TEXT("%s %.1f °C"),Core<36.f ? TEXT("Cold") : TEXT("Heat"),Core);
 		}
+		ExposureLabel->SetVisibility(Status.IsEmpty() ? ESlateVisibility::Collapsed : ESlateVisibility::HitTestInvisible);
+		ExposureLabel->SetColorAndOpacity(FSlateColor(Tone));
+		ExposureLabel->SetText(FText::FromString(Status));
 	}
 
 	// O2 hide-when-full: per the canon (breathable Earth-like Jovian
