@@ -200,6 +200,34 @@ namespace QRFieldArt
 	}
 
 	// Front elevation of the expedition suit. Bits match EEquipKind.
+	inline Canvas GearMark(int Kind)
+	{
+		if (Kind==1) return Icon(Glyph::Helm);
+		if (Kind==2) return Icon(Glyph::Vest);
+		if (Kind==5) return Icon(Glyph::Pack);
+		if (Kind==6) return Icon(Glyph::Pick);
+		Canvas A(64,64);
+		if (Kind==3)
+		{
+			A.Face({{14,7},{50,7},{54,57},{37,57},{32,28},{27,57},{10,57}},Light);
+			A.Box(14,12,50,16,Slate);
+			for(int X : {13,39}) A.Box(X,39,X+12,46,Slate);
+		}
+		else if (Kind==4)
+		{
+			for(int X : {14,43}) A.Box(X,6,X+7,45,Light);
+			A.Box(5,27,59,51,Slate);
+			for(int X : {8,25,42}) { A.Box(X,30,X+14,54,Light); A.Box(X,36,X+14,39,Shadow); }
+		}
+		else
+		{
+			A.Face({{8,14},{32,5},{56,14},{52,40},{32,59},{12,40}},Light);
+			A.Face({{15,18},{32,12},{49,18},{45,37},{32,50},{19,37}},Shadow);
+			A.Line(32,15,32,46,2,Slate);
+		}
+		return A;
+	}
+
 	inline Canvas Suit(unsigned Mask)
 	{
 		Canvas A(184,404);
@@ -236,15 +264,24 @@ namespace QRFieldArt
 			A.Oval(X(66),216,10,15,(Mask&(Side<0?64:128))?Gold:Seam);
 			A.Face({{X(2),87},{X(34),77},{X(38),122},{X(27),141},{X(3),135}},Body?Slate:Base);
 			A.Face({{X(5),95},{X(27),88},{X(32),112},{X(5),124}},Body?Light:Shadow);
+			A.Line(X(9),128,X(27),118,1,Body?Ice:Slate);
+			A.Line(X(33),211,X(37),245,1,Slate);
+			A.Box(X(25)-8,273,X(25)+8,277,Legs?Earth:Shadow);
+			for(int Y : {352,358,364}) A.Line(X(23),Y,X(38),Y-2,1,Slate);
+			A.Line(X(60),196,X(69),194,2,Shadow);
 			if (Mask&16) A.Line(X(23),80,X(16),148,4,Gold);
 		}
 		for(int Y=144;Y<172;Y+=10) A.Box(66,Y,118,Y+6,Body?Slate:Base);
 		A.Box(58,174,126,189,Seam); A.Box(82,176,102,187,Slate); A.Box(87,179,97,184,Ice);
+		for(int X : {61,109}) { A.Box(X,174,X+14,193,Shadow); A.Box(X,176,X+14,180,Slate); }
+		A.Box(90,89,94,173,Seam); A.Box(90,96,94,106,Ice);
 		if (Mask&16) for(int X=62;X<122;X+=16)
 		{ A.Box(X,135,X+13,164,Earth); A.Box(X,135,X+13,142,Gold); }
 		A.Oval(92,79,24,9,Seam);
 		A.Oval(92,46,Helmet?26:20,Helmet?31:27,Helmet?Light:Base);
 		A.Face({{70,42},{114,42},{107,69},{92,75},{77,69}},Helmet?Slate:Base);
+		A.Line(78,37,91,33,1,Slate); A.Line(93,33,106,37,1,Slate);
+		A.Line(82,61,92,66,1,Shadow); A.Line(92,66,102,61,1,Shadow);
 		if (Helmet)
 		{
 			A.Box(65,38,120,57,Seam); A.Oval(92,45,21,10,Shadow);

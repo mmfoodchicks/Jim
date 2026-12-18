@@ -29,6 +29,7 @@
 #include "Components/VerticalBoxSlot.h"
 #include "Components/TextBlock.h"
 #include "Components/Border.h"
+#include "Components/ProgressBar.h"
 
 namespace QRFirstSteps
 {
@@ -215,7 +216,7 @@ TSharedRef<SWidget> UQRMissionHUDWidget::RebuildWidget()
 
 		UBorder* Panel = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass());
 		MissionPanel = Panel;
-		Panel->SetBrushColor(QRFieldUI::Glass);
+		Panel->SetBrushColor(FLinearColor(.005f,.013f,.024f,.92f));
 		Panel->SetPadding(FMargin(16,12));
 		QRFieldUI::Dock(WidgetTree,Canvas,Panel,QRFieldGeometry::Objectives,HAlign_Right,VAlign_Top);
 
@@ -224,11 +225,18 @@ TSharedRef<SWidget> UQRMissionHUDWidget::RebuildWidget()
 		Limit->SetWidthOverride(310);
 		auto* Stack = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
 		Limit->SetContent(Stack);
-		Heading = QRFieldUI::Line(WidgetTree,Stack,TEXT("MISSIONS"),11,QRFieldUI::Dawn,150,7);
+		auto* Band = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass());
+		Band->SetBrushColor(QRFieldUI::Dawn);
+		Band->SetPadding(FMargin(3,0,0,0));
+		auto* Header = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass());
+		Header->SetBrushColor(QRFieldUI::Well);
+		Header->SetPadding(FMargin(10,5));
+		Band->SetContent(Header);
+		Stack->AddChildToVerticalBox(Band);
+		Heading = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
+		QRFieldUI::Type(Heading,12,QRFieldUI::Dawn,150);
+		Header->SetContent(Heading);
 		Stack->AddChildToVerticalBox(QRFieldUI::Rule(WidgetTree,FLinearColor(.14f,.30f,.35f),1));
-		Hint = QRFieldUI::Line(WidgetTree,Stack,TEXT(""),12,QRFieldUI::Soft);
-		Hint->SetAutoWrapText(true);
-		CastChecked<UVerticalBoxSlot>(Hint->Slot)->SetPadding(FMargin(0,7,0,1));
 		Stack->AddChildToVerticalBox(MissionList);
 		Panel->SetContent(Limit);
 		Refresh();
@@ -312,7 +320,7 @@ void UQRMissionHUDWidget::Refresh()
 	SetVisibility(ESlateVisibility::HitTestInvisible);
 	const bool bCamp=bOpening && GM->IsMissionComplete(TEXT("FIELD_STONE_PICK")) && GM->IsMissionComplete(TEXT("FIELD_FIRST_LOG"));
 	if (Heading) Heading->SetText(FText::FromString(bCamp ? TEXT("FIRST NIGHT") : bOpening ? TEXT("FIRST STEPS") : TEXT("MISSIONS")));
-	if (Hint) Hint->SetVisibility(bOpening ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
+
 	// Reuse the rows on the periodic distance refresh. Mission IDs
 	// can change without the number of objectives changing.
 	if (Names.Num()!=Count)
@@ -320,31 +328,61 @@ void UQRMissionHUDWidget::Refresh()
 		MissionList->ClearChildren();
 		Names.Reset();
 		Readouts.Reset();
+		Meters.Reset();
+		Tracks.Reset();
+		Hint = nullptr;
 		if (!Count) return;
 		for (int32 I=0; I<Count; ++I)
 		{
 			auto* Row = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass());
-			MissionList->AddChildToVerticalBox(Row)->SetPadding(FMargin(0,8,0,1));
+			if (I) MissionList->AddChildToVerticalBox(QRFieldUI::Rule(WidgetTree,FLinearColor(.045f,.095f,.125f),1))
+				->SetPadding(FMargin(0,8,0,0));
+			MissionList->AddChildToVerticalBox(Row)->SetPadding(FMargin(0,9,0,1));
 			auto* NameLabel = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
-			QRFieldUI::Type(NameLabel,13,QRFieldUI::Paper);
+			QRFieldUI::Type(NameLabel,I==0 ? 15 : 12,QRFieldUI::Paper);
 			NameLabel->SetAutoWrapText(true);
 			auto* TitleSlot = Row->AddChildToHorizontalBox(NameLabel);
 			TitleSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
 			TitleSlot->SetPadding(FMargin(0,0,10,0));
 			Names.Add(NameLabel);
 			auto* Readout = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
-			QRFieldUI::Type(Readout,12,QRFieldUI::Ice);
+			QRFieldUI::Type(Readout,I==0 ? 14 : 12,QRFieldUI::Ice);
 			Readout->SetJustification(ETextJustify::Right);
 			Row->AddChildToHorizontalBox(Readout)->SetVerticalAlignment(VAlign_Top);
 			Readouts.Add(Readout);
+			auto* TrackBox = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass());
+			auto* Meter = WidgetTree->ConstructWidget<UProgressBar>(UProgressBar::StaticClass());
+			Meter->SetFillColorAndOpacity(QRFieldUI::Ice);
+			TrackBox->SetHeightOverride(I==0 ? 5.f : 3.f);
+			TrackBox->SetContent(Meter);
+			MissionList->AddChildToVerticalBox(TrackBox)->SetPadding(FMargin(0,6,0,2));
+			Tracks.Add(TrackBox);
+			Meters.Add(Meter);
+			if (I==0)
+			{
+				Hint = QRFieldUI::Line(WidgetTree,MissionList,TEXT(""),12,QRFieldUI::Soft);
+				Hint->SetAutoWrapText(true);
+				CastChecked<UVerticalBoxSlot>(Hint->Slot)->SetPadding(FMargin(0,5,0,0));
+			}
 		}
 	}
 
 	for (int32 I=0; I<Count; ++I)
 	{
+		if (I==0 && Hint) Hint->SetVisibility(bOpening ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
+		auto ShowProgress = [this,I](int32 Done,int32 Total)
+		{
+			Tracks[I]->SetVisibility(Total>0 ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
+			if (Total>0) Meters[I]->SetPercent(FMath::Clamp(float(Done)/float(Total),0.f,1.f));
+		};
 		if (bOpening && I==0)
 		{
 			const auto Goal = QRFirstSteps::Objective(Player,GM);
+			// Only the numeric starter counts have a bar. Timers and key hints stay textual.
+			FString HaveText, NeedText;
+			const bool bCounted = Goal.Amount.Split(TEXT(" / "),&HaveText,&NeedText) &&
+				HaveText.IsNumeric() && NeedText.IsNumeric();
+			ShowProgress(bCounted ? FCString::Atoi(*HaveText) : 0,bCounted ? FCString::Atoi(*NeedText) : 0);
 			Names[I]->SetText(FText::FromString(Goal.Title));
 			Readouts[I]->SetText(FText::FromString(Goal.Amount));
 			if (Hint) Hint->SetText(FText::FromString(Goal.Help));
@@ -352,6 +390,7 @@ void UQRMissionHUDWidget::Refresh()
 		}
 		if (Extra && I==Count-1)
 		{
+			ShowProgress(0,0);
 			const int32 Page=FMath::FloorToInt(GetWorld()->GetTimeSeconds()/9.f)%Requests.Num();
 			Names[I]->SetText(FText::FromString(Requests[Page]));
 			Readouts[I]->SetText(FText::FromString(Requests.Num()>1 ?
@@ -360,11 +399,13 @@ void UQRMissionHUDWidget::Refresh()
 		}
 		if (bSurvey && I==Count-1-Extra)
 		{
+			ShowProgress(0,0);
 			Names[I]->SetText(FText::FromString(TEXT("Study wildlife or remains")));
 			Readouts[I]->SetText(FText::FromString(TEXT("Hold V")));
 			continue;
 		}
 		const FQRActiveMission& M = Director->ActiveMissions[I];
+		ShowProgress(M.CurrentProgress,M.TargetQuantity);
 		FText Name = FText::FromName(M.MissionId);
 		if (Director->MissionTemplateTable)
 		{

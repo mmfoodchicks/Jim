@@ -74,7 +74,13 @@ TSharedRef<SWidget> UQRCraftingWidget::RebuildWidget()
 		auto* Panel = QRFieldUI::Sheet(WidgetTree,Canvas,980,620);
 		auto* Column = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
 		Panel->SetContent(Column);
-		TitleText = QRFieldUI::Line(WidgetTree,Column,TEXT("Crafting"),22,QRFieldUI::Paper,35,14);
+		QRFieldUI::Line(WidgetTree,Column,TEXT("MERIDIAN   /   SURVIVAL"),10,QRFieldUI::Ice,150,2);
+		auto* Banner = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass());
+		Column->AddChildToVerticalBox(Banner)->SetPadding(FMargin(0,0,0,10));
+		TitleText = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
+		QRFieldUI::Type(TitleText,21,QRFieldUI::Paper,20);
+		TitleText->SetText(FText::FromString(TEXT("Crafting")));
+		Banner->AddChildToHorizontalBox(TitleText)->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
 		TitleText->SetAutoWrapText(true);
 		auto* Split = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass());
 		Column->AddChildToVerticalBox(Split)->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
@@ -122,8 +128,10 @@ TSharedRef<SWidget> UQRCraftingWidget::RebuildWidget()
 		Inset->SetBrushColor(QRFieldUI::Well);
 		Inset->SetPadding(FMargin(16));
 		Rail->SetContent(Inset);
+		auto* Sidebar = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
+		Inset->SetContent(Sidebar);
 		auto* Scroll = WidgetTree->ConstructWidget<UScrollBox>(UScrollBox::StaticClass());
-		Inset->SetContent(Scroll);
+		Sidebar->AddChildToVerticalBox(Scroll)->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
 		auto* Tasks = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
 		Scroll->AddChild(Tasks);
 		QRFieldUI::Line(WidgetTree,Tasks,TEXT("WORK QUEUE"),11,QRFieldUI::Ice,130,12);
@@ -136,48 +144,40 @@ TSharedRef<SWidget> UQRCraftingWidget::RebuildWidget()
 		Track->SetHeightOverride(6);
 		Track->SetContent(CurrentTaskBar);
 		Tasks->AddChildToVerticalBox(Track)->SetPadding(FMargin(0,0,0,12));
-		QueueCountText = QRFieldUI::Line(WidgetTree,Tasks,TEXT("Empty"),12,QRFieldUI::Soft,0,28);
+		QueueCountText = QRFieldUI::Line(WidgetTree,Tasks,TEXT("Empty"),12,QRFieldUI::Soft,0,10);
 		QueueCountText->SetAutoWrapText(true);
+		auto* QueueActions = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass());
+		Tasks->AddChildToVerticalBox(QueueActions)->SetPadding(FMargin(0,0,0,15));
+		Tasks->AddChildToVerticalBox(QRFieldUI::Rule(WidgetTree,QRFieldUI::Action,1))->SetPadding(FMargin(0,0,0,15));
 		QRFieldUI::Line(WidgetTree,Tasks,TEXT("FIELD NOTES"),11,QRFieldUI::Dawn,130,10);
 		FooterText = QRFieldUI::Line(WidgetTree,Tasks,TEXT(""),12,QRFieldUI::Paper);
 		FooterText->SetAutoWrapText(true);
 
-		UHorizontalBox* ButtonRow = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass());
-		auto MakeBtn = [&](const FString& Label) -> UButton*
+		auto MakeBtn = [&](const TCHAR* Caption) -> UButton*
 		{
-			UButton* Btn = WidgetTree->ConstructWidget<UButton>(UButton::StaticClass());
-			UTextBlock* TB = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
-			TB->SetText(FText::FromString(Label));
-			TB->SetJustification(ETextJustify::Center);
-			TB->SetColorAndOpacity(FSlateColor(FLinearColor::White));
-			{
-				// The old 4-button row clipped "Cancel Current" at 18 pt.
-				FSlateFontInfo Font = TB->GetFont();
-				Font.Size = 13;
-				TB->SetFont(Font);
-			}
-			QRFieldUI::Style(Btn,QRFieldUI::Action);
-			Btn->AddChild(TB);
-			UHorizontalBoxSlot* SS = ButtonRow->AddChildToHorizontalBox(Btn);
-			if (SS)
-			{
-				SS->SetPadding(FMargin(4));
-				SS->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
-			}
-			return Btn;
+			auto* Control = WidgetTree->ConstructWidget<UButton>(UButton::StaticClass());
+			auto* CaptionText = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
+			QRFieldUI::Type(CaptionText,12,QRFieldUI::Paper);
+			CaptionText->SetText(FText::FromString(Caption));
+			QRFieldUI::Style(Control,QRFieldUI::Action,9,8);
+			Control->SetContent(QRFieldUI::FitLine(WidgetTree,CaptionText));
+			return Control;
 		};
 		CancelButton = MakeBtn(TEXT("Cancel current"));
-		ClearButton  = MakeBtn(TEXT("Clear queue"));
-		BuildButton  = MakeBtn(TEXT("Build..."));
-		CloseButton  = MakeBtn(TEXT("Close"));
-
+		ClearButton = MakeBtn(TEXT("Clear queue"));
+		BuildButton = MakeBtn(TEXT("Build..."));
+		CloseButton = MakeBtn(TEXT("Close"));
+		QueueActions->AddChildToHorizontalBox(CancelButton)->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+		auto* ClearSlot = QueueActions->AddChildToHorizontalBox(ClearButton);
+		ClearSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+		ClearSlot->SetPadding(FMargin(6,0,0,0));
+		Sidebar->AddChildToVerticalBox(BuildButton)->SetPadding(FMargin(0,10,0,0));
+		Banner->AddChildToHorizontalBox(CloseButton)->SetVerticalAlignment(VAlign_Center);
 		if (CancelButton) CancelButton->OnClicked.AddDynamic(this, &UQRCraftingWidget::HandleCancel);
 		if (ClearButton)  ClearButton->OnClicked.AddDynamic(this,  &UQRCraftingWidget::HandleClear);
 		if (BuildButton)  BuildButton->OnClicked.AddDynamic(this,  &UQRCraftingWidget::HandleBuild);
 		if (CloseButton)  CloseButton->OnClicked.AddDynamic(this,  &UQRCraftingWidget::HandleClose);
 
-		UVerticalBoxSlot* BtnRowSlot = Column->AddChildToVerticalBox(ButtonRow);
-		if (BtnRowSlot) BtnRowSlot->SetPadding(FMargin(0, 12, 0, 0));
 	}
 	return Super::RebuildWidget();
 }
@@ -554,16 +554,11 @@ FString UQRCraftingWidget::BuildRecipeDetail(FName RecipeId, bool& bOutAvailable
 	{
 		const int32 Have = FMath::Min(Crafting->GetAvailableCount(Ing.ItemId), 999);
 		if (Have < Ing.Quantity) bHaveAll = false;
-		if (!Inputs.IsEmpty()) Inputs += TEXT("   ");
-		Inputs += FString::Printf(TEXT("%s%s %d/%d%s"), Have >= Ing.Quantity ? TEXT("") : TEXT("[missing] "),
+		if (!Inputs.IsEmpty()) Inputs += TEXT("    •    ");
+		Inputs += FString::Printf(TEXT("%s%s %d/%d%s"), Have >= Ing.Quantity ? TEXT("") : TEXT("Need "),
 			*FQRItemCatalog::DisplayNameOf(Ing.ItemId).ToString(), Have, Ing.Quantity,
 			Ing.bIsReusable ? TEXT(" (kept)") : TEXT(""));
 	}
-	if (Row->CraftTimeSeconds > 0.0f)
-	{
-		Inputs += FString::Printf(TEXT("   |  %.0fs"), Row->CraftTimeSeconds);
-	}
-
 	FText Reason;
 	bOutAvailable = Crafting->IsRecipeAvailable(RecipeId, Reason);
 	if (!bOutAvailable && !Reason.IsEmpty())
@@ -578,12 +573,20 @@ FString UQRCraftingWidget::BuildRecipeDetail(FName RecipeId, bool& bOutAvailable
 
 void UQRCraftingWidget::RefreshRows()
 {
-	for (const FQRCraftRowRefs& R : RowRefs)
+	for (FQRCraftRowRefs& R : RowRefs)
 	{
 		bool bAvailable = false;
 		const FString Detail = BuildRecipeDetail(R.RecipeId, bAvailable);
 		FText Reason;
 		const bool bKnown = Crafting && Crafting->IsRecipeAvailable(R.RecipeId, Reason);
+		const int32 NextVisual = bAvailable ? 2 : bKnown ? 1 : 0;
+		if (R.VisualState!=NextVisual)
+		{
+			R.VisualState=NextVisual;
+			if (auto* Stripe=R.Stripe.Get()) Stripe->SetBrushColor(bAvailable ? QRFieldUI::Ice : bKnown ? QRFieldUI::Dawn : QRFieldUI::Danger);
+			if (auto* CraftButton=R.Queue.Get()) QRFieldUI::Style(CraftButton,bAvailable ? QRFieldUI::Ice : QRFieldUI::Action,15,9);
+			if (auto* Caption=R.Label.Get()) Caption->SetColorAndOpacity(FSlateColor(bAvailable ? QRFieldUI::Ink : QRFieldUI::Paper));
+		}
 		if (UTextBlock* T = R.Detail.Get())
 		{
 			T->SetText(FText::FromString(Detail));
@@ -621,11 +624,15 @@ UButton* UQRCraftingWidget::MakeQueueRow(const FName& RecipeId, const FString& D
 		if (auto* Tex = QRItemPresentation::Icon(Out))
 		{
 			auto* Frame = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass());
-			Frame->SetWidthOverride(36);
-			Frame->SetHeightOverride(36);
+			Frame->SetWidthOverride(56);
+			Frame->SetHeightOverride(56);
 			auto* Icon = WidgetTree->ConstructWidget<UImage>(UImage::StaticClass());
 			Icon->SetBrushFromTexture(Tex,false);
-			Frame->SetContent(Icon);
+			auto* Tile = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass());
+			Tile->SetPadding(FMargin(3));
+			Tile->SetBrushColor(QRFieldUI::Ink);
+			Tile->SetContent(Icon);
+			Frame->SetContent(Tile);
 			Row->AddChildToHorizontalBox(Frame)->SetVerticalAlignment(VAlign_Center);
 		}
 	}
@@ -635,14 +642,25 @@ UButton* UQRCraftingWidget::MakeQueueRow(const FName& RecipeId, const FString& D
 	Name->SetAutoWrapText(true);
 	Name->SetText(FText::FromString(DisplayName));
 	Name->SetColorAndOpacity(FSlateColor(FLinearColor::White));
-	UHorizontalBoxSlot* NameSlot = Row->AddChildToHorizontalBox(Name);
+	auto* Description = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
+	Description->AddChildToVerticalBox(Name);
+	UHorizontalBoxSlot* NameSlot = Row->AddChildToHorizontalBox(Description);
 	if (NameSlot)
 	{
 		NameSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
 		NameSlot->SetVerticalAlignment(VAlign_Center);
-		NameSlot->SetPadding(FMargin(4));
+		NameSlot->SetPadding(FMargin(10,3));
 	}
 
+	if (Recipe && Recipe->CraftTimeSeconds>0.f)
+	{
+		auto* Duration = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
+		QRFieldUI::Type(Duration,11,QRFieldUI::Soft);
+		Duration->SetText(FText::FromString(FString::Printf(TEXT("%gs"),double(Recipe->CraftTimeSeconds))));
+		auto* DurationSlot = Row->AddChildToHorizontalBox(Duration);
+		DurationSlot->SetVerticalAlignment(VAlign_Center);
+		DurationSlot->SetPadding(FMargin(0,0,8,0));
+	}
 	auto* Pin = WidgetTree->ConstructWidget<UQRRecipeQueueButton>(UQRRecipeQueueButton::StaticClass());
 	Pin->RecipeId = RecipeId;
 	Pin->FavoriteOwner = this;
@@ -679,22 +697,26 @@ UButton* UQRCraftingWidget::MakeQueueRow(const FName& RecipeId, const FString& D
 		Detail->SetFont(Font);
 	}
 	Detail->SetAutoWrapText(true);
-	if (UVerticalBoxSlot* DS = Block->AddChildToVerticalBox(Detail))
+	if (UVerticalBoxSlot* DS = Description->AddChildToVerticalBox(Detail))
 	{
-		DS->SetPadding(FMargin(12, 0, 4, 6));
+		DS->SetPadding(FMargin(0,4,0,0));
 	}
 
 	auto* Card = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass());
 	Card->SetBrushColor(QRFieldUI::Well);
-	Card->SetPadding(FMargin(10,4));
+	Card->SetPadding(FMargin(10,9));
 	Card->SetContent(Block);
 	auto* Gap = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass());
 	Gap->SetBrushColor(FLinearColor::Transparent);
 	Gap->SetPadding(FMargin(0,4));
-	Gap->SetContent(Card);
+	auto* Stripe = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass());
+	Stripe->SetPadding(FMargin(3,0,0,0));
+	Stripe->SetContent(Card);
+	Gap->SetContent(Stripe);
 	RecipeList->AddChild(Gap);
 	FQRCraftRowRefs& Refs = RowRefs.AddDefaulted_GetRef();
 	Refs.RecipeId = RecipeId;
+	Refs.Stripe   = Stripe;
 	Refs.Name     = Name;
 	Refs.Detail   = Detail;
 	Refs.Queue    = Btn;
@@ -742,15 +764,15 @@ void UQRCraftingWidget::RefreshDynamic()
 	if (CurrentTaskBar) CurrentTaskBar->SetPercent(Progress);
 	if (CurrentTaskText)
 	{
-		FString Body = TEXT("Idle");
+		FString Body = TEXT("Ready to craft");
 		if (Crafting->IsCrafting())
 		{
 			const FString Name = RecipeDisplayName(Crafting->CurrentRecipeId);
-			Body = FString::Printf(TEXT("Crafting %s — %d%%"), *Name, FMath::RoundToInt(Progress * 100.0f));
+			Body = FString::Printf(TEXT("%s   ·   %d%%"), *Name, FMath::RoundToInt(Progress * 100.0f));
 		}
 		else if (Crafting->bIsBlocked && !Crafting->BlockerReason.IsEmpty())
 		{
-			Body = FString::Printf(TEXT("Waiting: %s"), *Crafting->BlockerReason.ToString());
+			Body = FString::Printf(TEXT("Work paused\n%s"), *Crafting->BlockerReason.ToString());
 		}
 		CurrentTaskText->SetText(FText::FromString(Body));
 	}

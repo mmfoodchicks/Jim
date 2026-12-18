@@ -7,6 +7,7 @@
 #include "QRCraftingWidget.generated.h"
 
 class UVerticalBox;
+class UBorder;
 class UEditableTextBox;
 class UScrollBox;
 class UProgressBar;
@@ -19,6 +20,8 @@ class AQRCraftingBench;
 struct FQRCraftRowRefs
 {
 	FName                     RecipeId;
+	TWeakObjectPtr<UBorder> Stripe;
+	int32 VisualState = -1;
 	TWeakObjectPtr<UTextBlock> Name;
 	TWeakObjectPtr<UTextBlock> Detail;
 	TWeakObjectPtr<UButton>    Queue;

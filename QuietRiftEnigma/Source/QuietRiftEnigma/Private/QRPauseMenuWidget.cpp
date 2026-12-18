@@ -1,6 +1,7 @@
 #include "QRPauseMenuWidget.h"
 #include "QRFieldUI.h"
 #include "QRGameState.h"
+#include "QRCodexSubsystem.h"
 #include "QRItemPresentation.h"
 #include "Components/Image.h"
 #include "Engine/Texture2D.h"
@@ -49,7 +50,7 @@ TSharedRef<SWidget> UQRPauseMenuWidget::RebuildWidget()
 			Bounds->SetOffsets(FMargin(0));
 			Backdrop->SetRenderOpacity(.36f);
 		}
-		auto* Panel = QRFieldUI::Sheet(WidgetTree,Canvas,466,562,HAlign_Left,35,true);
+		auto* Panel = QRFieldUI::Sheet(WidgetTree,Canvas,498,628,HAlign_Left,35,true);
 		auto* Column = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
 		QRFieldUI::ScrollColumn(WidgetTree,Panel,Column);
 		auto* GM = GetWorld() ? GetWorld()->GetAuthGameMode<AQRGameMode>() : nullptr;
@@ -61,9 +62,19 @@ TSharedRef<SWidget> UQRPauseMenuWidget::RebuildWidget()
 		QRFieldUI::Line(WidgetTree,Column,bSolo ? TEXT("PAUSED") : TEXT("MENU"),36,QRFieldUI::Paper,130,6);
 		Column->AddChildToVerticalBox(QRFieldUI::Rule(WidgetTree,QRFieldUI::Dawn,2))->SetPadding(FMargin(0,0,0,18));
 
+		if (auto* Book = GetWorld() ? GetWorld()->GetSubsystem<UQRCodexSubsystem>() : nullptr)
+		{
+			int32 Logged = 0;
+			for (FName Section : Book->GetKnownCategories())
+				for (const auto& Record : Book->GetEntriesByCategory(Section))
+					if (!Record.Id.IsNone() && Record.State!=EQRCodexDiscoveryState::Undiscovered) ++Logged;
+			QRFieldUI::Line(WidgetTree,Column,FString::Printf(TEXT("FIELD JOURNAL    /    %d records"),Logged),12,QRFieldUI::Ice,60,8);
+		}
+		if (!bSolo) QRFieldUI::Line(WidgetTree,Column,TEXT("The world is still running."),13,QRFieldUI::Dawn,0,8);
 		ResumeButton        = MakeMenuButton(Column, TEXT("Resume"));
 		SaveButton          = MakeMenuButton(Column, TEXT("Save Game"));
 		SettingsButton      = MakeMenuButton(Column, TEXT("Settings"));
+		Column->AddChildToVerticalBox(QRFieldUI::Rule(WidgetTree,QRFieldUI::Action,2))->SetPadding(FMargin(0,9));
 		QuitToMenuButton    = MakeMenuButton(Column, TEXT("Quit to Main Menu"));
 		QuitToDesktopButton = MakeMenuButton(Column, TEXT("Quit to Desktop"));
 

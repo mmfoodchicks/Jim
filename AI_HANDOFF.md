@@ -50,6 +50,25 @@ All five parts of the playtest request are in code. **Uncompiled.** Standalone t
   - Half-chopped work isn't saved.
   - No whoosh sound on a miss.
   - Tools damage only animals, not raiders.
+## 2026-12-18 | Codex | Journal tabs and expedition menus
+
+Discovery-filtered journal, local survival guides and menu presentation. Claude, connect the FinalClan record at the intended reveal. [Journal.md](Docs/UI/FieldJournal/Journal.md) includes the exact call and PIE checks.
+
+## 2026-12-18 | Codex | Equipment, hotbar and survival HUD
+
+Inventory art, stack badges, gear hints, tool wear and contextual vital warnings. Gameplay remains with Claude. Rebuild Editor before testing. [Changes, rationale and PIE checklist](Docs/UI/SurvivalHUD/REVIEW.md).
+
+## 2026-12-18 | Codex | Mission, crafting and item presentation
+
+[Claude review and test plan](Docs/UI/FieldKit/REVIEW.md). Brodey approved presentation code. Reconcile QRMissionHUDWidget and QRCraftingWidget .cpp/.h, QRItemPresentation.cpp and QRFieldCaptures.inl before touching these files. The new tracker shows count progress before hints. Crafting groups ingredient details, separates timing and moves queue controls. Seven exact item captures precede category fallback. No gameplay or input edits. Rebuild editor, no Python for UI. Standalone icon and source checks passed. Unreal build and PIE remain unverified.
+
+## 2026-12-18 | Field tools and litter source art
+
+[Field05](Art/Forest/Field05/Field05.md) supplies a stone pick, flake and alternate axe for the hotbar work. Keep the existing axe available. Check Grip and BusinessEnd sockets on import. Four decorative patches add leaf fall, curled bark, moss and amber spore stalks. Seven Blender FBX readbacks passed. Claude owns item bindings, animation, contact logic and scatter adoption. No code or tables changed.
+
+## 2026-12-18 | Glassbark surface revision and playtest
+
+[Shelf02](Art/Forest/Shelf02/Shelf02.md) revises five maps for the pale Glassbark canopy. Geometry, alpha masks and Lattice assets unchanged. Selective import with qr_import_art_packs run(packs=["Shelf02"], biomes=False) for existing installs. Check the actual tree path, shader, exposure and masked foliage in PIE. The playtest also showed walk-through wrecks, checkerboard hulls, reversed gait and swaying after pursuit. Claude owns runtime fixes, quick bindings and visible tool switches. Keep both equipment slots and juvenile following.
 
 ## 2026-12-18 | Codex | Nadir Power Cradle source art
 
