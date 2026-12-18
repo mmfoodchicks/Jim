@@ -6,6 +6,10 @@ Use only `claude/unreal-cpp-blueprint-catchup-nGaRb`. Check the remote tip and l
 
 Brodey confirmed on 2026-12-14 that the final animals should look photorealistic and move like living creatures. Keep the alien anatomy and species cues in the Visual World Bible and PLANET_MATERIALS_SCIENCE.md. The simplified December rig reel demonstrates motion only. For final art, judge close-up surface detail, weight transfer, breathing, ground contact and reactions to the environment in Unreal under actual gameplay lighting. Check performance at herd scale too.
 
+## 2026-12-18 | Codex | Mission, crafting and item presentation
+
+[Claude review and test plan](Docs/UI/FieldKit/REVIEW.md). Brodey approved presentation code. Reconcile QRMissionHUDWidget and QRCraftingWidget .cpp/.h, QRItemPresentation.cpp and QRFieldCaptures.inl before touching these files. The new tracker shows count progress before hints. Crafting groups ingredient details, separates timing and moves queue controls. Seven exact item captures precede category fallback. No gameplay or input edits. Rebuild editor, no Python for UI. Standalone icon and source checks passed. Unreal build and PIE remain unverified.
+
 ## 2026-12-18 | Field tools and litter source art
 
 [Field05](Art/Forest/Field05/Field05.md) supplies a stone pick, flake and alternate axe for the hotbar work. Keep the existing axe available. Check Grip and BusinessEnd sockets on import. Four decorative patches add leaf fall, curled bark, moss and amber spore stalks. Seven Blender FBX readbacks passed. Claude owns item bindings, animation, contact logic and scatter adoption. No code or tables changed.
