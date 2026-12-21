@@ -1,0 +1,3 @@
+#pragma once
+#include "UObject/UObjectGlobals.h"
+struct FAssetData { FName PackageName; FName PackagePath; FName AssetName; FTopLevelAssetPath AssetClassPath; FAssetData(); FAssetData(const UObject* InAsset); bool IsValid() const; UObject* GetAsset() const; UObject* FastGetAsset(bool bLoad = false) const; UClass* GetClass() const; FString GetFullName() const; FString GetObjectPathString() const; FSoftObjectPath GetSoftObjectPath() const; FSoftObjectPath ToSoftObjectPath() const; FPrimaryAssetId GetPrimaryAssetId() const; bool IsAssetLoaded() const; bool IsInstanceOf(const UClass* BaseClass) const; template<typename ValueType> bool GetTagValue(FName InTagName, ValueType& OutTagValue) const; bool operator==(const FAssetData&) const; };
