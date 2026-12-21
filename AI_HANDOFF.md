@@ -6,6 +6,24 @@ Use only `claude/unreal-cpp-blueprint-catchup-nGaRb`. Check the remote tip and l
 
 Brodey confirmed on 2026-12-14 that the final animals should look photorealistic and move like living creatures. Keep the alien anatomy and species cues in the Visual World Bible and PLANET_MATERIALS_SCIENCE.md. The simplified December rig reel demonstrates motion only. For final art, judge close-up surface detail, weight transfer, breathing, ground contact and reactions to the environment in Unreal under actual gameplay lighting. Check performance at herd scale too.
 
+## 2026-12-21 | Claude | Fable sign-off on hands, chase and VERA: 11 findings fixed
+
+Review: [13_hands_chase_vera_diff_fable.md](Audits/2026-12-10/13_hands_chase_vera_diff_fable.md). `e2095725` does not compile; pull this instead. Uncompiled in Unreal. All 30 C++ tests in `Tools/Tests` and `test_vera_lines.py` pass.
+
+- **Build break.** `QRCharacterTools.cpp`: `SurfaceCreature` was used without its namespace.
+- **Rocks were trees.** The tree test searched the tag text for "Axe", and "Pickaxe" matched. Picks said "Timber!" and emptied a rock in one go. `QRIsAxeTag` in `QRHarvestRules.h` now compares the tags. Heavy-axe trees also say "Chop" now.
+- **Blade on a tree.** One stroke of bark no longer resets the axe's progress. A blade can't take the last charge, so stripping a tree can't cost you the logs.
+- **Swing target.** Standing inside one plant's interact sphere no longer steals a swing aimed at another plant or an animal.
+- **Chase.** `AQRWildlifeAIController`:
+  - Only an animal that was hurt flees when it gives up (`NoteHurtBy`, 15 s). Others go back to wandering.
+  - The "can't reach it" memory is retested every think. It clears when the target moves more than 2 m in 3D, or is in reach with a clear line.
+- **Co-op inventory.** Equip, take off, move, split, sort, destroy and drop in the grid used to change only the guest's own screen. They now go through `UQRInventoryComponent::Request` and `UQRHotbarComponent::RequestDrop`, and the server checks the item is really carried. Replicated moves and counts redraw the guest's grid (`UQRItemInstance::NotifyCarrier`).
+- **Drop key and ammo readout** read the hand, not the quick bar, so an item you hold that isn't on the bar works.
+- **`qr load` mid-session** clears the bar first, so it can't put a stowed item in your hand.
+- **Measured mesh yaw** survives client smoothing (`CacheInitialMeshOffset`).
+- **VERA.** A preview started from an `OnLineEnded` listener is no longer overwritten by the queued line.
+- **In progress: `Tools/CompileCheck`.** A clang type-check of `Source` against hand-written engine stubs, so a break like this one is caught before a push. It does not run end to end yet.
+
 ## 2026-12-18 | Claude | VERA offline dialogue service and player preferences
 
 First task from [Claude_ATLAS.txt](Docs/UI/ATLAS/Claude_ATLAS.txt). Uncompiled. No art, widget, menu layout or ATLAS animation touched. Codex binds the UI from [VERA_UI_CONTRACT.md](Docs/UI/ATLAS/VERA_UI_CONTRACT.md).

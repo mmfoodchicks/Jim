@@ -349,6 +349,11 @@ void AQRWildlifeBase::ApplyBodySizing()
 		const float MeshBottomZ = GB.Origin.Z - GB.BoxExtent.Z;
 		MeshComp->AddLocalOffset(FVector(0.0f, 0.0f, -HalfHeight - MeshBottomZ));
 	}
+
+	// ACharacter cached the constructor's offset. Client-side smoothing
+	// writes the cached one back every frame, so a co-op guest saw a body
+	// with a measured facing walk sideways, at the wrong height.
+	CacheInitialMeshOffset(MeshComp->GetRelativeLocation(), MeshComp->GetRelativeRotation());
 }
 
 namespace
@@ -678,6 +683,11 @@ void AQRWildlifeBase::TakeDamage_Wildlife(float Amount, AActor* DamageCauser)
 		const AQRWildlifeBase* CauserWildlife = Cast<AQRWildlifeBase>(DamageCauser);
 		const bool bSameHerd = CauserWildlife && HerdGroupId > 0 &&
 			CauserWildlife->HerdGroupId == HerdGroupId;
+		if (!bSameHerd)
+		{
+			if (AQRWildlifeAIController* AIC = Cast<AQRWildlifeAIController>(GetController()))
+				AIC->NoteHurtBy(DamageCauser);
+		}
 		const double Now = GetWorld()->GetTimeSeconds();
 		if (!bSameHerd && Now - LastDamageNotifyTime >= 1.0)
 		{

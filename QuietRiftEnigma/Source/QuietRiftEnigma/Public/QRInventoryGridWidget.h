@@ -219,12 +219,6 @@ private:
 	void CloseContextMenu();
 	FVector2D LastContextMenuPos = FVector2D::ZeroVector;
 
-	// Destroy / Drop: take worn armour, rig or pack off first so the item
-	// is loose in Items. Hand and offhand items are left alone —
-	// ConsumeInstance clears those itself. False = the unequip failed
-	// (e.g. a pack whose contents won't fit back in the grid).
-	bool UnequipForRemoval(UQRItemInstance* Item);
-
 	// Quick access: hover an item and press 1-9 (or use the menu row) to
 	// put that exact item on the hotbar. False + a status line when the
 	// item can't go on the bar (worn gear, raw materials).

@@ -129,4 +129,9 @@ private:
 	void OnRep_Placement();
 
 	void RefreshSpoilState();
+
+	// Tells the inventory carrying this that it changed. A guest's grid and
+	// hotbar redraw from OnInventoryChanged, and a moved or half-used stack
+	// changes only itself, never the inventory's Items array.
+	void NotifyCarrier() const;
 };

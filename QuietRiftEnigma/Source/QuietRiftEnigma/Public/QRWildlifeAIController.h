@@ -103,6 +103,10 @@ public:
 	// Called by AQRWildlifeBase::NotifyThreat: make Threat this animal's
 	// current target and remember it for PushedTargetMemorySeconds.
 	void SetThreatTarget(AActor* Threat);
+	// Called when something hurts this animal. Kept apart from
+	// SetThreatTarget: its own sightings and herd alerts also push a
+	// target, and those are no reason to run from it.
+	void NoteHurtBy(AActor* Causer);
 	static void ReportDisturbance(UWorld* World, AActor* Source, const FVector& Origin,
 		float Radius, bool bDeath);
 
@@ -162,6 +166,25 @@ private:
 	FVector UnreachableAt = FVector::ZeroVector;
 	float UnreachableUntil = 0.f;
 	bool IsUnreachable(const AActor* Target, float Now) const;
+	// Forgets the unreachable target once its time is up, it has moved from
+	// where the chase failed, or it is close enough to bite now.
+	void RefreshUnreachable(float Now);
+
+	// Body-to-body attack reach against Target standing at Where.
+	struct FReach
+	{
+		double Distance = 0;
+		double Rise = 0;
+		double Height = 0;
+		double Reach = 0;
+	};
+	FReach MeasureReach(const AActor* Target, const FVector& Where) const;
+
+	// Who last hurt it, and until when it remembers. A stalled chase after
+	// that one ends in a retreat instead of wandering under its guns.
+	TWeakObjectPtr<AActor> HurtBy;
+	float HurtUntilSec = 0.f;
+	bool WasHurtBy(const AActor* Target, float Now) const;
 	// Drops the current target and resets every steering and pursuit
 	// field, then sends the animal to wander (or to flee when bFlee and the
 	// target hurt it). bRemember marks the target unreachable for a while.

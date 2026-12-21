@@ -5,13 +5,21 @@
 // Shared by F gathering (QRCharacter.cpp) and tool swings
 // (QRCharacterTools.cpp). Inline so a unity build sees one definition.
 
+// Whole tags, never a substring: "Tool.Pickaxe" contains "axe", which made
+// every rock count as a tree.
+inline bool QRIsAxeTag(const FGameplayTag& ToolTag)
+{
+	return ToolTag == FGameplayTag(QRGameplayTags::Tool_Axe) ||
+		ToolTag == FGameplayTag(QRGameplayTags::Tool_HeavyAxe);
+}
+
 // A tree: something on it needs an axe (logs).
 inline bool QRIsTreeNode(const AQRHarvestableBase* Node)
 {
 	if (!Node) return false;
 	for (const FQRHarvestYield& Y : Node->HarvestYields)
 	{
-		if (Y.RequiredToolTag.IsValid() && Y.RequiredToolTag.ToString().Contains(TEXT("Axe"))) return true;
+		if (QRIsAxeTag(Y.RequiredToolTag)) return true;
 	}
 	return false;
 }

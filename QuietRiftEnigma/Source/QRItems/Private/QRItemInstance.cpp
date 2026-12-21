@@ -1,5 +1,7 @@
 #include "QRItemInstance.h"
 #include "QRItemDefinition.h"
+#include "QRInventoryComponent.h"
+#include "GameFramework/Actor.h"
 #include "Net/UnrealNetwork.h"
 #include "QRMath.h"
 
@@ -92,10 +94,17 @@ void UQRItemInstance::RefreshSpoilState()
 		SpoilState = EQRSpoilState::Fresh;
 }
 
-void UQRItemInstance::OnRep_Quantity()  {}
+void UQRItemInstance::NotifyCarrier() const
+{
+	const AActor* Holder = GetTypedOuter<AActor>();
+	const UQRInventoryComponent* Inv = Holder ? Holder->FindComponentByClass<UQRInventoryComponent>() : nullptr;
+	if (Inv && Inv->Holds(this)) Inv->OnInventoryChanged.Broadcast();
+}
+
+void UQRItemInstance::OnRep_Quantity()  { NotifyCarrier(); }
 void UQRItemInstance::OnRep_Durability() {}
 void UQRItemInstance::OnRep_Spoil()
 {
 	RefreshSpoilState();
 }
-void UQRItemInstance::OnRep_Placement() {}
+void UQRItemInstance::OnRep_Placement() { NotifyCarrier(); }

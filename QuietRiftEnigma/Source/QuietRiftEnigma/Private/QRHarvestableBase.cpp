@@ -1,4 +1,5 @@
 #include "QRHarvestableBase.h"
+#include "QRHarvestRules.h"
 #include "QRInventoryComponent.h"
 #include "QRItemInstance.h"
 #include "QRWorkTools.h"
@@ -418,13 +419,11 @@ FText AQRHarvestableBase::GetInteractVerb() const
 {
 	// Named by the main tool the node asks for: logs need an axe ("Chop"),
 	// ore a pickaxe ("Mine"); everything else is picked by hand.
-	static const FName AxeTag(TEXT("Tool.Axe"));
-	static const FName PickTag(TEXT("Tool.Pickaxe"));
+	const FGameplayTag Pick(QRGameplayTags::Tool_Pickaxe);
 	for (const FQRHarvestYield& Y : HarvestYields)
 	{
-		const FName T = Y.RequiredToolTag.GetTagName();
-		if (T == AxeTag)  return NSLOCTEXT("QR", "VerbChop", "Chop");
-		if (T == PickTag) return NSLOCTEXT("QR", "VerbMine", "Mine");
+		if (QRIsAxeTag(Y.RequiredToolTag)) return NSLOCTEXT("QR", "VerbChop", "Chop");
+		if (Y.RequiredToolTag == Pick)     return NSLOCTEXT("QR", "VerbMine", "Mine");
 	}
 	return NSLOCTEXT("QR", "VerbGather", "Gather");
 }

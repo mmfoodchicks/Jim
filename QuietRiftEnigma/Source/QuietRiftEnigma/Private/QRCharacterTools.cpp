@@ -341,10 +341,19 @@ void AQRCharacter::ResolveToolSwing()
 	FHitResult Hit;
 	bool bHit = W->SweepSingleByChannel(Hit, Eye, End, FQuat::Identity, ECC_Visibility, Head, Params);
 	FHitResult NodeHit;
+	// Standing next to a node puts the eye inside its interact sphere: that
+	// sweep starts in it and reports distance 0. What the swing is aimed at
+	// (another trunk, an animal) wins over that.
+	const auto StandingInside = [&]()
+	{
+		return NodeHit.bStartPenetrating && bHit && Hit.GetActor() != NodeHit.GetActor()
+			&& (Cast<AQRHarvestableBase>(Hit.GetActor()) || Cast<APawn>(Hit.GetActor()));
+	};
 	if (W->SweepSingleByChannel(NodeHit, Eye, End, FQuat::Identity,
 			AQRHarvestableBase::InteractTraceChannel, Head, Params)
 		&& Cast<AQRHarvestableBase>(NodeHit.GetActor())
-		&& (!bHit || NodeHit.Distance <= Hit.Distance + 1.0f))
+		&& (!bHit || NodeHit.Distance <= Hit.Distance + 1.0f)
+		&& !StandingInside())
 	{
 		Hit = NodeHit;
 		bHit = true;
@@ -387,7 +396,7 @@ void AQRCharacter::ResolveToolSwing()
 			{
 				if (T.MatchesTag(Y.RequiredToolTag)) { Match = T; break; }
 			}
-			const bool bAxeYield = Y.RequiredToolTag.ToString().Contains(TEXT("Axe"));
+			const bool bAxeYield = QRIsAxeTag(Y.RequiredToolTag);
 			if (Match.IsValid() && (!Use.IsValid() || (bTree && bAxeYield && !bFelling)))
 			{
 				Use = Match;
@@ -444,6 +453,24 @@ void AQRCharacter::ResolveToolSwing()
 						FText::AsNumber(Done), FText::AsNumber(Need));
 				}
 			}
+			else if (bTree)
+			{
+				// A blade strips bark and resin a stroke at a time. It shares
+				// the tree's charges with the axe but not its chopping
+				// progress, and the last charge is the trunk itself.
+				if (Node->RemainingCharges > 1)
+				{
+					Got  = Node->Harvest(Use, 1.0f);
+					Kind = QRToolSwingDetail::SwingYield;
+					if (Got.Num() > 0) Node->OnHarvest(this);
+				}
+				else
+				{
+					Kind = QRToolSwingDetail::SwingWrongTool;
+					Wear = 0.25f * ToolWearPerHit;
+					Msg  = NSLOCTEXT("QR", "SwingStripped", "Stripped bare. Only an axe gets more from it.");
+				}
+			}
 			else
 			{
 				// Picks chip a few blows per chunk; blades and sickles cut
@@ -491,7 +518,7 @@ void AQRCharacter::ResolveToolSwing()
 		// A tool is a crude weapon: it hurts what it hits.
 		Kind = QRToolSwingDetail::SwingCreature;
 		Wear = ToolWearPerHit;
-		Surface = SurfaceCreature;
+		Surface = QRToolSwingDetail::SurfaceCreature;
 		if (!Tool->IsBroken())
 		{
 			UGameplayStatics::ApplyPointDamage(HitActor, ToolHitDamage, Dir, Hit, GetController(), this,

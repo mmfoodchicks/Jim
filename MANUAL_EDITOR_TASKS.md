@@ -38,7 +38,11 @@ run()
 - [ ] Movement: run `qr.DebugLocomotion 1`. Green = velocity, blue = facing, red = mesh forward. Walk backward past animals, villagers and the dog; nobody should play a forward walk while backing up. Lure a predator into water, then step out of reach. It should log `[QRChase] ... stops chasing` and go back to wandering, not sway. Check that juveniles stay near the herd.
 - [ ] Hotbar: open the inventory (I), hover an axe in the backpack and press 2. Close it and press 2: the pick lowers out of view, then the axe comes up, about 1 s in total. Scroll fast across several slots, re-press the slot in hand mid-swap, and fill the pack. Nothing should be lost or duplicated; a full pack shows "No room to stow". Scroll inside a menu: the held item must not change.
 - [ ] Harvest: hold left click on a tree with an axe. "Chopping n / N", then "Timber!" and the trunk falls away from you once. Try a pick on rock, a miss, the wrong tool (jolt, "Wrong tool"), and F with bare hands (twigs, pebbles). Watch the wear bar on the slot drop with each contact.
+- [ ] Rock and blade (fixed December 21): a pick on a rock chips stone and never says "Timber!". F on a rock gives stone, not twigs. A flake strips bark but leaves a tree's last charge for the axe, and doesn't reset "Chopping n / N".
+- [ ] Chase (fixed December 21): stand on a wreck deck until a predator gives up. It should wander off, not flee. Drop down beside it and it should come for you again. Hit one and it may flee.
+- [ ] Hold something that isn't on the quick bar: G drops it, and a gun shows its ammo.
 - [ ] Co-op: a second player should see your item in hand, the swap dip and the swing arc. Test a client swinging and swapping.
+- [ ] Co-op inventory (fixed December 21): as the guest, equip, take off, move, rotate, split, sort, destroy and drop from the grid. Each should stick, and the host should be able to pick up what the guest dropped.
 - [ ] No DataTable reimport is needed for this batch.
 - [ ] Codex's Field05 tools and litter, plus its Glassbark surface revision (Shelf02). Play stopped, save first. The Field05 run also re-seeds the biome palettes:
 

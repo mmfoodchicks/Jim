@@ -243,6 +243,8 @@ void UQRVeraSubsystem::Deliver(int32 Event, EQRVeraPriority LinePriority, EQRVer
 		break;
 	case QRVeraLogic::Interrupted:
 		EndShowing(true);
+		// A listener may have started a line of its own just now.
+		if (!Arbiter.bShowing || Arbiter.Current.Key!=Event) return;
 		Line.bInterrupted = true;
 		Present(Line);
 		break;
@@ -295,7 +297,9 @@ void UQRVeraSubsystem::Pump(double Now)
 	if (Step.bEnded) EndShowing(false);
 	for (auto It = Waiting.CreateIterator(); It; ++It)
 		if (It.Key()!=Step.Next.Key && !Arbiter.Holds(It.Key())) It.RemoveCurrent();   // went stale while waiting
-	if (Step.bStarted)
+	// EndShowing told the listeners. If one of them started a preview, that
+	// has the floor now, not the line the arbiter had lined up.
+	if (Step.bStarted && Arbiter.bShowing && Arbiter.Current.Key==Step.Next.Key)
 	{
 		if (const FQRVeraLine* Next = Waiting.Find(Step.Next.Key)) Present(*Next);
 	}

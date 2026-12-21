@@ -682,6 +682,16 @@ void AQRGameMode::ApplyLoadedDataToPlayer(AQRCharacter* Player)
 	// research first so those Field Notes survive even on pre-v10 saves.
 	FQRSaveSnapshot::ApplyResearch(Research, PendingLoadedData.ResearchData);
 
+	// A load into a running game: empty the quick bar first. The restore
+	// below removes and adds items one at a time, and a bar still pointing
+	// at the old ones would refill its slots and put an item in hand that
+	// the save had stowed. RestoreHotbar writes the saved bar at the end.
+	if (UQRHotbarComponent* Bar = Player->Hotbar)
+	{
+		for (TObjectPtr<UQRItemInstance>& BarSlot : Bar->Slots) BarSlot = nullptr;
+		Bar->RestoreActiveSlot(-1, /*bSyncHand*/ false);
+	}
+
 	// Inventory — full restore: grid placement, equipped armour/containers,
 	// hand + offhand, durability/spoil. The snapshot library also resolves
 	// item definitions through the asset registry, so defs seeded into

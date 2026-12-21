@@ -126,6 +126,21 @@ void AQRWildlifeAIController::SetThreatTarget(AActor* Threat)
 }
 
 
+void AQRWildlifeAIController::NoteHurtBy(AActor* Causer)
+{
+	if (!Causer || !GetWorld()) return;
+	HurtBy = Causer;
+	// Longer than the pushed-target memory: the run-in plus the stall
+	// window has to fit inside it.
+	HurtUntilSec = GetWorld()->GetTimeSeconds() + 15.f;
+}
+
+bool AQRWildlifeAIController::WasHurtBy(const AActor* Target, float Now) const
+{
+	return Target && HurtBy.Get() == Target && Now < HurtUntilSec;
+}
+
+
 void AQRWildlifeAIController::UpdateDormancy(float Now)
 {
 	if (!WildlifePawn || Now < NextLODCheckSec) return;
@@ -770,10 +785,38 @@ bool AQRWildlifeAIController::RecoverRoam(float Now,EQRWildlifeAIState State)
 
 bool AQRWildlifeAIController::IsUnreachable(const AActor* Target, float Now) const
 {
-	// Forgotten once the time runs out or the target moves well away from
-	// where the chase failed (it may be reachable from there).
-	return Target && Unreachable.Get() == Target && Now < UnreachableUntil &&
-		FVector::DistSquared2D(Target->GetActorLocation(), UnreachableAt) < 500. * 500.;
+	return Target && Unreachable.Get() == Target && Now < UnreachableUntil;
+}
+
+void AQRWildlifeAIController::RefreshUnreachable(float Now)
+{
+	const AActor* Target = Unreachable.Get();
+	if (!Target) return;
+	// 3D, so jumping down off a rock counts as moving.
+	const FVector Where = Target->GetActorLocation();
+	bool bForget = Now >= UnreachableUntil || FVector::DistSquared(Where, UnreachableAt) > 200. * 200.;
+	if (!bForget)
+	{
+		const FReach R = MeasureReach(Target, Where);
+		bForget = QRWildlifeEcology::InReach(R.Distance, R.Rise, R.Height, R.Reach) && LineOfSightTo(Target);
+	}
+	if (bForget) Unreachable.Reset();
+}
+
+AQRWildlifeAIController::FReach AQRWildlifeAIController::MeasureReach(const AActor* Target, const FVector& Where) const
+{
+	const FVector Here = WildlifePawn->GetActorLocation();
+	const auto* Body = WildlifePawn->GetCapsuleComponent();
+	const auto* Other = Cast<ACharacter>(Target);
+	const auto* TargetBody = Other ? Other->GetCapsuleComponent() : nullptr;
+	FReach R;
+	R.Distance = FVector::Dist2D(Here, Where);
+	R.Rise     = FMath::Abs(Where.Z - Here.Z);
+	R.Height   = Body->GetScaledCapsuleHalfHeight() +
+		(TargetBody ? TargetBody->GetScaledCapsuleHalfHeight() : AttackRange);
+	R.Reach    = QRWildlifeEcology::Reach(AttackRange, Body->GetScaledCapsuleRadius(),
+		TargetBody ? TargetBody->GetScaledCapsuleRadius() : 0.f);
+	return R;
 }
 
 void AQRWildlifeAIController::DisengageTarget(float Now, bool bRemember, bool bFlee, const TCHAR* Why)
@@ -974,6 +1017,8 @@ void AQRWildlifeAIController::Think()
 			return;
 		}
 	}
+
+	RefreshUnreachable(Now);
 
 	// A concealed ambusher never picks a wander path. Let the species
 	// override own the snap and the usual threat dispatch own the target.
@@ -1266,22 +1311,11 @@ void AQRWildlifeAIController::Think()
 		const FVector Here = WildlifePawn->GetActorLocation();
 		const bool Visible = IsPredatorRole() ? bHuntVisible : LineOfSightTo(CurrentTarget);
 		const FVector Goal = IsPredatorRole() ? LastKnown : CurrentTarget->GetActorLocation();
-		const double Distance = FVector::Dist2D(Here,Goal);
-		const auto* Body = WildlifePawn->GetCapsuleComponent();
-		const auto* Other = Cast<ACharacter>(CurrentTarget.Get());
-		const auto* TargetBody = Other ? Other->GetCapsuleComponent() : nullptr;
-		const double Reach = QRWildlifeEcology::Reach(AttackRange, Body->GetScaledCapsuleRadius(),
-			TargetBody ? TargetBody->GetScaledCapsuleRadius() : 0.f);
-		const double Height = Body->GetScaledCapsuleHalfHeight() +
-			(TargetBody ? TargetBody->GetScaledCapsuleHalfHeight() : AttackRange);
-		// A target it already gave up on (still standing where it was out
-		// of reach) is not chased again. One that hurt it is fled from.
-		if (IsUnreachable(CurrentTarget, Now))
-		{
-			DisengageTarget(Now, false, Now < PushedTargetUntilSec, TEXT("target still out of reach"));
-			break;
-		}
-		const double Rise = FMath::Abs(Goal.Z-Here.Z);
+		const FReach Contact = MeasureReach(CurrentTarget, Goal);
+		const double Distance = Contact.Distance;
+		const double Rise = Contact.Rise;
+		const double Height = Contact.Height;
+		const double Reach = Contact.Reach;
 		if (Visible && QRWildlifeEcology::InReach(Distance,Rise,Height,Reach))
 		{
 			ProgressAt = -1.f;
@@ -1294,6 +1328,14 @@ void AQRWildlifeAIController::Think()
 			if (CurState == EQRWildlifeAIState::Attacking) TryAttack(CurrentTarget);
 			break;
 		}
+		// A target it already gave up on (still standing where it was out
+		// of reach) is not chased again. One that hurt it is fled from.
+		// After the contact test, so nothing in biting distance is ignored.
+		if (IsUnreachable(CurrentTarget, Now))
+		{
+			DisengageTarget(Now, false, WasHurtBy(CurrentTarget, Now), TEXT("target still out of reach"));
+			break;
+		}
 		// Just outside reach after a swing: stay in the attack, close the
 		// gap without a fresh charge. Switching Attacking/Charging on every
 		// think as the target shifted at the edge of reach was a jitter.
@@ -1304,7 +1346,7 @@ void AQRWildlifeAIController::Think()
 			// past the bank) ends the attack like any stalled chase.
 			if (QRLocomotion::ChaseStalled(ChaseAnchor, ChaseSince, Now, Distance))
 			{
-				DisengageTarget(Now, true, Now < PushedTargetUntilSec, TEXT("held just out of reach"));
+				DisengageTarget(Now, true, WasHurtBy(CurrentTarget, Now), TEXT("held just out of reach"));
 				break;
 			}
 			if (GetMoveStatus() == EPathFollowingStatus::Idle)
@@ -1331,7 +1373,7 @@ void AQRWildlifeAIController::Think()
 		// go back to wandering instead of swaying at the edge.
 		if (QRLocomotion::ChaseStalled(ChaseAnchor, ChaseSince, Now, Distance) || ChasePathFails >= 8)
 		{
-			DisengageTarget(Now, true, Now < PushedTargetUntilSec,
+			DisengageTarget(Now, true, WasHurtBy(CurrentTarget, Now),
 				ChasePathFails >= 8 ? TEXT("no path") : TEXT("no progress"));
 			break;
 		}

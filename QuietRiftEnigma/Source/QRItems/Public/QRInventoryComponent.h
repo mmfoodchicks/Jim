@@ -30,6 +30,22 @@ enum class EQRInventoryResult : uint8
 	WouldNotFit,      // unequipping would leave items with nowhere to go
 };
 
+// What an inventory screen can ask for. The screen runs on the player's own
+// machine; the change happens on the server.
+UENUM()
+enum class EQRInventoryRequest : uint8
+{
+	EquipHand,
+	EquipOffhand,
+	EquipArmour,
+	EquipContainer,
+	TakeOff,          // from whichever slot it is worn or held in
+	Move,             // to Kind, X, Y, rotated
+	Split,            // X = how many to take off the stack
+	Sort,             // no item
+	Destroy,          // the whole stack, taken off first if worn
+};
+
 // Spatial inventory that tracks weight, volume, and item location
 UCLASS(ClassGroup=(QuietRift), meta=(BlueprintSpawnableComponent))
 class QRITEMS_API UQRInventoryComponent : public UActorComponent
@@ -274,6 +290,19 @@ public:
 	bool TryMoveItem(UQRItemInstance* Item, EQRContainerKind NewKind,
 	                 int32 NewX, int32 NewY, bool bNewRotated);
 
+	// ── Requests from a screen (any role) ────
+	// Runs on this machine when it has authority; otherwise asks the server
+	// and returns whether the request looked possible from here. The change
+	// comes back by replication, which broadcasts OnInventoryChanged. The
+	// functions above change only the local copy, so a co-op guest's screen
+	// must come through here (before 2026-12-21 it did not, and a guest's
+	// equip, move or drop never reached the host).
+	bool Request(EQRInventoryRequest What, UQRItemInstance* Item,
+		EQRContainerKind Kind = EQRContainerKind::None, int32 X = 0, int32 Y = 0, bool bRotate = false);
+
+	// Loose in a grid, held or worn here.
+	bool Holds(const UQRItemInstance* Item) const;
+
 	// Rearrangement is not an acquisition. Neither action fires pickup,
 	// research or quest events. Only mutate on the owning authority.
 	bool SplitStack(UQRItemInstance* Source, int32 Take);
@@ -332,6 +361,14 @@ public:
 		FReplicationFlags* RepFlags) override;
 
 private:
+	UFUNCTION(Server, Reliable)
+	void Server_Request(EQRInventoryRequest What, UQRItemInstance* Item,
+		EQRContainerKind Kind, int32 X, int32 Y, bool bRotate);
+	// Authority. Checks that Item is really carried here before touching it.
+	bool Perform(EQRInventoryRequest What, UQRItemInstance* Item,
+		EQRContainerKind Kind, int32 X, int32 Y, bool bRotate);
+	bool TakeOff(UQRItemInstance* Item);
+
 	float SpoilAccumulatedHours = 0.0f;
 
 	// Put an instance that was living in an equip slot back into the flat

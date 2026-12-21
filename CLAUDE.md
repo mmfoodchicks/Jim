@@ -514,7 +514,7 @@ Genuinely-missing gaps, in priority order (see §N of
 
 19. **Hands: quick-access hotbar, visible swap, physical harvesting,
     movement + wreck collision fixes** — 🟡 code landed 2026-12-18,
-    uncompiled, Fable sign-off pending (limit). Hotbar slots hold real item
+    Fable's sign-off findings fixed 2026-12-21, uncompiled. Hotbar slots hold real item
     instances (save v15); selecting lowers / swaps / raises over ~1 s
     (`QRHotbarLogic.h`, tested); left click swings a tool
     (`QRCharacterTools.cpp`), axes fell trees once (`AQRHarvestableBase::Fell`);

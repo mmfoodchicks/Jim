@@ -567,6 +567,26 @@ AQRWorldItem* UQRHotbarComponent::DropInstance(UQRItemInstance* Held, int32 Quan
 	return World_Item;
 }
 
+bool UQRHotbarComponent::RequestDrop(UQRItemInstance* Item)
+{
+	const AActor* Holder = GetOwner();
+	UQRInventoryComponent* Inv = GetOwnerInventory();
+	if (!Holder || !Inv || !Inv->Holds(Item)) return false;
+	if (!Holder->HasAuthority())
+	{
+		Server_RequestDrop(Item);
+		return true;
+	}
+	const bool bWorn = !Inv->Items.Contains(Item) && Inv->HandSlot != Item && Inv->OffhandSlot != Item;
+	if (bWorn && !Inv->Request(EQRInventoryRequest::TakeOff, Item)) return false;
+	return DropInstance(Item, -1) != nullptr;
+}
+
+void UQRHotbarComponent::Server_RequestDrop_Implementation(UQRItemInstance* Item)
+{
+	RequestDrop(Item);
+}
+
 void UQRHotbarComponent::ForgetInstance(UQRItemInstance* Item)
 {
 	if (!Item) return;

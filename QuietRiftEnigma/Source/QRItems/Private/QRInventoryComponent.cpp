@@ -873,6 +873,80 @@ bool UQRInventoryComponent::TryMoveItem(UQRItemInstance* Item, EQRContainerKind 
 	return true;
 }
 
+bool UQRInventoryComponent::Holds(const UQRItemInstance* Item) const
+{
+	if (!Item) return false;
+	if (Items.ContainsByPredicate([Item](const UQRItemInstance* I) { return I == Item; })) return true;
+	TArray<UQRItemInstance*> Equipped;
+	GetEquippedInstances(Equipped);
+	return Equipped.ContainsByPredicate([Item](const UQRItemInstance* I) { return I == Item; });
+}
+
+bool UQRInventoryComponent::Request(EQRInventoryRequest What, UQRItemInstance* Item,
+	EQRContainerKind Kind, int32 X, int32 Y, bool bRotate)
+{
+	const AActor* Holder = GetOwner();
+	if (!Holder) return false;
+	if (Holder->HasAuthority()) return Perform(What, Item, Kind, X, Y, bRotate);
+
+	// Refuse what plainly cannot work, so the screen can say so at once.
+	if (What != EQRInventoryRequest::Sort && !Holds(Item)) return false;
+	if (What == EQRInventoryRequest::Move)
+	{
+		if (!Item->Definition) return false;
+		const int32 W = FMath::Max(Item->Definition->GridFootprintW, 1);
+		const int32 H = FMath::Max(Item->Definition->GridFootprintH, 1);
+		if (!IsRectFree(Kind, X, Y, bRotate ? H : W, bRotate ? W : H, Item)) return false;
+	}
+	Server_Request(What, Item, Kind, X, Y, bRotate);
+	return true;
+}
+
+void UQRInventoryComponent::Server_Request_Implementation(EQRInventoryRequest What, UQRItemInstance* Item,
+	EQRContainerKind Kind, int32 X, int32 Y, bool bRotate)
+{
+	Perform(What, Item, Kind, X, Y, bRotate);
+}
+
+bool UQRInventoryComponent::Perform(EQRInventoryRequest What, UQRItemInstance* Item,
+	EQRContainerKind Kind, int32 X, int32 Y, bool bRotate)
+{
+	if (What == EQRInventoryRequest::Sort) return SortStorage();
+	// The pointer came over the wire: it has to be something carried here.
+	if (!Item || !Item->Definition || !Holds(Item)) return false;
+	const bool bLoose = Items.Contains(Item);
+	switch (What)
+	{
+	case EQRInventoryRequest::EquipHand:      return TryEquipToHandSlot(Item);
+	case EQRInventoryRequest::EquipOffhand:   return TryEquipToOffhand(Item);
+	case EQRInventoryRequest::EquipArmour:    return bLoose && TryEquipArmour(Item);
+	case EQRInventoryRequest::EquipContainer: return bLoose && TryEquipContainer(Item) == EQRInventoryResult::Success;
+	case EQRInventoryRequest::TakeOff:        return !bLoose && TakeOff(Item);
+	case EQRInventoryRequest::Move:           return bLoose && TryMoveItem(Item, Kind, X, Y, bRotate);
+	case EQRInventoryRequest::Split:          return bLoose && SplitStack(Item, X);
+	case EQRInventoryRequest::Destroy:
+		// Hand and offhand items are cleared by ConsumeInstance itself.
+		if (!bLoose && Item != HandSlot && Item != OffhandSlot && !TakeOff(Item)) return false;
+		return ConsumeInstance(Item, Item->Quantity);
+	default:                                  return false;
+	}
+}
+
+bool UQRInventoryComponent::TakeOff(UQRItemInstance* Item)
+{
+	UQRItemInstance* Removed = nullptr;
+	if (HandSlot == Item)            { ClearHandSlot(); return true; }
+	if (OffhandSlot == Item)         { ClearOffhand();  return true; }
+	if (EquippedHelm == Item)        return TryUnequipArmour(EQRArmourSlot::Helm, Removed);
+	if (EquippedChestArmour == Item) return TryUnequipArmour(EQRArmourSlot::Chest, Removed);
+	if (EquippedLegsArmour == Item)  return TryUnequipArmour(EQRArmourSlot::Legs, Removed);
+	if (EquippedChestRig == Item)
+		return TryUnequipContainer(EQRContainerSlotType::ChestRig, Removed) == EQRInventoryResult::Success;
+	if (EquippedBackpack == Item)
+		return TryUnequipContainer(EQRContainerSlotType::Backpack, Removed) == EQRInventoryResult::Success;
+	return false;
+}
+
 bool UQRInventoryComponent::SplitStack(UQRItemInstance* Source, int32 Take)
 {
 	if (!GetOwner() || !GetOwner()->HasAuthority() || !Source || !Source->Definition ||

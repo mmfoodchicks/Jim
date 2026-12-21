@@ -2199,8 +2199,9 @@ void AQRCharacter::DoDropHeld()
 {
 	if (!Hotbar || !Inventory) return;
 
-	UQRItemInstance* Held = Hotbar->GetActiveItem();
-	const UQRItemDefinition* Def = (Held && Held->IsValid()) ? Held->Definition : nullptr;
+	// What is in the hand, whether or not it sits on the quick bar.
+	UQRItemInstance* Held = Inventory->HandSlot.Get();
+	const UQRItemDefinition* Def = (Held && Held->IsValid()) ? Held->Definition.Get() : nullptr;
 
 	// Wildlife — spawn in front of the player and decrement one unit.
 	if (Def && Def->Category == EQRItemCategory::Wildlife && WildlifeActorClass)
@@ -2250,7 +2251,7 @@ void AQRCharacter::DoDropHeld()
 			if (GetWorld()->SpawnActor<AQRWildlifeBase>(SpeciesCls,
 					SpawnLoc + FVector(0, 0, HoistCm), GetActorRotation(), Params))
 			{
-				Inventory->TryRemoveItem(Def->ItemId, 1);
+				Inventory->ConsumeInstance(Held, 1);
 			}
 			return;
 		}
@@ -2262,7 +2263,7 @@ void AQRCharacter::DoDropHeld()
 			// Drops are creative-mode: don't make the animal flee the
 			// player or you get the marching-mirror effect.
 			Animal->bIgnorePlayer = true;
-			Inventory->TryRemoveItem(Def->ItemId, 1);
+			Inventory->ConsumeInstance(Held, 1);
 		}
 		return;
 	}
@@ -2281,7 +2282,7 @@ void AQRCharacter::DoDropHeld()
 	}
 
 	// Default: drop as a world item.
-	Hotbar->DropActiveItem(-1);
+	Hotbar->DropInstance(Held, -1);
 }
 
 void AQRCharacter::OpenBuildMenu()

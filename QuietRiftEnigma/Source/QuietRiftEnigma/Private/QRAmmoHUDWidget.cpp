@@ -167,9 +167,10 @@ void UQRAmmoHUDWidget::RefreshAll()
 {
 	if (!Panel) return;
 
-	// Only show the readout while a weapon is the active hotbar item.
-	const UQRItemInstance* Active = Hotbar ? Hotbar->GetActiveItem() : nullptr;
-	const UQRItemDefinition* Def = (Active && Active->IsValid()) ? Active->Definition : nullptr;
+	// Only show the readout while a weapon is in hand (equipped from the
+	// grid counts, on the quick bar or not).
+	const UQRItemInstance* Active = Inventory ? Inventory->HandSlot.Get() : nullptr;
+	const UQRItemDefinition* Def = (Active && Active->IsValid()) ? Active->Definition.Get() : nullptr;
 	const bool bWeapon = Def && Def->Category == EQRItemCategory::Weapon;
 
 	if (!bWeapon || !Weapon)

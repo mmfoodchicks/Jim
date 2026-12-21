@@ -13,7 +13,6 @@
 #include "QRUISound.h"
 #include "QRUIInput.h"
 #include "QRHotbarComponent.h"
-#include "QRWorldItem.h"
 #include "GameFramework/Actor.h"
 #include "Blueprint/WidgetTree.h"
 #include "Components/CanvasPanel.h"
@@ -583,18 +582,17 @@ void UQRInventoryGridWidget::HandleEquipSlotClicked(int32 KindIndex)
 		case EEquipKind::Helm:
 		case EEquipKind::Chest:
 		case EEquipKind::Legs:
-			bEquipped = Inventory->TryEquipArmour(GrabbedItem);
+			bEquipped = Inventory->Request(EQRInventoryRequest::EquipArmour, GrabbedItem);
 			break;
 		case EEquipKind::Rig:
 		case EEquipKind::Backpack:
-			bEquipped = (Inventory->TryEquipContainer(GrabbedItem)
-				== EQRInventoryResult::Success);
+			bEquipped = Inventory->Request(EQRInventoryRequest::EquipContainer, GrabbedItem);
 			break;
 		case EEquipKind::Hand:
-			bEquipped = Inventory->TryEquipToHandSlot(GrabbedItem);
+			bEquipped = Inventory->Request(EQRInventoryRequest::EquipHand, GrabbedItem);
 			break;
 		case EEquipKind::Offhand:
-			bEquipped = Inventory->TryEquipToOffhand(GrabbedItem);
+			bEquipped = Inventory->Request(EQRInventoryRequest::EquipOffhand, GrabbedItem);
 			break;
 		default: break;
 		}
@@ -633,9 +631,7 @@ void UQRInventoryGridWidget::HandleEquipSlotClicked(int32 KindIndex)
 void UQRInventoryGridWidget::RemoveGear(UQRItemInstance* Item)
 {
 	if (!Item || !IsItemEquipped(Item)) return;
-	if (Inventory->HandSlot==Item) Inventory->ClearHandSlot();
-	else if (Inventory->OffhandSlot==Item) Inventory->ClearOffhand();
-	else if (!UnequipForRemoval(Item))
+	if (!Inventory->Request(EQRInventoryRequest::TakeOff, Item))
 	{
 		QRUISound::PlayDeny(this);
 		if (StatusText) StatusText->SetText(FText::FromString(
@@ -861,7 +857,7 @@ void UQRInventoryGridWidget::HandleCellClicked(int32 PackedKey)
 	int32 X = 0, Y = 0;
 	UQRInventoryCellButton::Unpack(PackedKey, Kind, X, Y);
 
-	const bool bOk = Inventory->TryMoveItem(GrabbedItem, Kind, X, Y, bGrabbedRotation);
+	const bool bOk = Inventory->Request(EQRInventoryRequest::Move, GrabbedItem, Kind, X, Y, bGrabbedRotation);
 	if (bOk)
 	{
 		QRUISound::PlayConfirm(this);
@@ -1169,21 +1165,6 @@ bool UQRInventoryGridWidget::BindToHotbar(UQRItemInstance* Item, int32 SlotIndex
 	return bOk;
 }
 
-bool UQRInventoryGridWidget::UnequipForRemoval(UQRItemInstance* Item)
-{
-	if (!Inventory || !Item) return false;
-	UQRItemInstance* Removed = nullptr;
-	if (Inventory->EquippedHelm        == Item) return Inventory->TryUnequipArmour(EQRArmourSlot::Helm,  Removed);
-	if (Inventory->EquippedChestArmour == Item) return Inventory->TryUnequipArmour(EQRArmourSlot::Chest, Removed);
-	if (Inventory->EquippedLegsArmour  == Item) return Inventory->TryUnequipArmour(EQRArmourSlot::Legs,  Removed);
-	if (Inventory->EquippedChestRig    == Item)
-		return Inventory->TryUnequipContainer(EQRContainerSlotType::ChestRig, Removed) == EQRInventoryResult::Success;
-	if (Inventory->EquippedBackpack    == Item)
-		return Inventory->TryUnequipContainer(EQRContainerSlotType::Backpack, Removed) == EQRInventoryResult::Success;
-	// Loose, in hand or in the offhand: nothing to take off.
-	return true;
-}
-
 void UQRInventoryGridWidget::OpenContextMenuForEquipped(UQRItemInstance* Item, FVector2D ScreenPos)
 {
 	OpenContextMenu(Item, ScreenPos);
@@ -1222,12 +1203,12 @@ void UQRInventoryGridWidget::HandleContextAction(int32 ActionId)
 	case 1: // Equip
 	{
 		const EQRItemCategory Cat = Item->Definition->Category;
-		if      (Cat == EQRItemCategory::Clothing)  Inventory->TryEquipArmour(Item);
+		if      (Cat == EQRItemCategory::Clothing)  Inventory->Request(EQRInventoryRequest::EquipArmour, Item);
 		else if (Cat == EQRItemCategory::ChestRig
-		      || Cat == EQRItemCategory::Backpack)  Inventory->TryEquipContainer(Item);
+		      || Cat == EQRItemCategory::Backpack)  Inventory->Request(EQRInventoryRequest::EquipContainer, Item);
 		else if (Cat == EQRItemCategory::Weapon
 		      || Cat == EQRItemCategory::Food
-		      || Cat == EQRItemCategory::Tool)      Inventory->TryEquipToHandSlot(Item);
+		      || Cat == EQRItemCategory::Tool)      Inventory->Request(EQRInventoryRequest::EquipHand, Item);
 		break;
 	}
 	case 2: // Remove (unequip)
@@ -1239,7 +1220,7 @@ void UQRInventoryGridWidget::HandleContextAction(int32 ActionId)
 	{
 		const int32 Take = ActionId==10 ? 1 : Item->Quantity/2;
 		CloseContextMenu();
-		if (!Inventory->SplitStack(Item,Take))
+		if (!Inventory->Request(EQRInventoryRequest::Split,Item,EQRContainerKind::None,Take))
 		{
 			QRUISound::PlayDeny(this);
 			if (StatusText) StatusText->SetText(FText::FromString(TEXT("Could not split. Check free slots and grid space.")));
@@ -1264,12 +1245,7 @@ void UQRInventoryGridWidget::HandleContextAction(int32 ActionId)
 		// The old path did Items.Remove directly: no OnInventoryChanged, so
 		// the hotbar kept a ghost of the item, offhand items were missed,
 		// and a failed pack unequip silently did nothing.
-		bool bDone = false;
-		if (UnequipForRemoval(Item))
-		{
-			bDone = Inventory->ConsumeInstance(Item, Item->Quantity);
-		}
-		if (bDone)
+		if (Inventory->Request(EQRInventoryRequest::Destroy, Item))
 		{
 			if (HoveredItem == Item) { HoveredItem = nullptr; UpdateHint(); }
 		}
@@ -1296,14 +1272,8 @@ void UQRInventoryGridWidget::HandleContextAction(int32 ActionId)
 	}
 	case 9: // Drop to the ground
 	{
-		UQRHotbarComponent* Hotbar = Inventory->GetOwner()
-			? Inventory->GetOwner()->FindComponentByClass<UQRHotbarComponent>() : nullptr;
-		AQRWorldItem* Dropped = nullptr;
-		if (Hotbar && UnequipForRemoval(Item))
-		{
-			Dropped = Hotbar->DropInstance(Item, -1);
-		}
-		if (Dropped)
+		UQRHotbarComponent* Bar = FindHotbar();
+		if (Bar && Bar->RequestDrop(Item))
 		{
 			if (HoveredItem == Item) { HoveredItem = nullptr; UpdateHint(); }
 		}
@@ -1446,7 +1416,7 @@ void UQRInventoryGridWidget::HandleSort()
 	if (!Inventory || PressedItem) return;
 	GrabbedItem = nullptr;
 	bGrabbedRotation = false;
-	const bool bSorted = Inventory->SortStorage();
+	const bool bSorted = Inventory->Request(EQRInventoryRequest::Sort, nullptr);
 	if (!bSorted) Rebuild();
 	if (StatusText) StatusText->SetText(FText::FromString(bSorted
 		? TEXT("Sorted each container by size and category.")

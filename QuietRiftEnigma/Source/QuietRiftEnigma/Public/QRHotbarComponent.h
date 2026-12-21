@@ -164,6 +164,10 @@ public:
 	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Hotbar")
 	class AQRWorldItem* DropInstance(UQRItemInstance* Item, int32 QuantityToDrop = -1);
 
+	// The inventory screen's Drop, any role: a guest asks the server. Worn
+	// gear is taken off first. True when it was dropped, or asked for.
+	bool RequestDrop(UQRItemInstance* Item);
+
 	// Clear every slot bound to Item (call after it was used up), and
 	// re-sync the hand if the active slot was one of them.
 	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Hotbar")
@@ -196,6 +200,9 @@ private:
 
 	UFUNCTION(Server, Reliable)
 	void Server_RequestBind(int32 SlotIndex, UQRItemInstance* Item);
+
+	UFUNCTION(Server, Reliable)
+	void Server_RequestDrop(UQRItemInstance* Item);
 
 	// The wheel steps on the server so rapid scrolling counts from the
 	// server's current target, not a stale replicated one.
