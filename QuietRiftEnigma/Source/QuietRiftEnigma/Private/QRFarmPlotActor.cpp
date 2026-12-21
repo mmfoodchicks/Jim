@@ -1,6 +1,7 @@
 #include "QRFarmPlotActor.h"
 #include "QRMath.h"
 #include "QRCodexSubsystem.h"
+#include "QRItemDefinition.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "UObject/ConstructorHelpers.h"
@@ -100,10 +101,13 @@ void AQRFarmPlotActor::TickGameHours(float DeltaGameHours)
 	// (toxic broccoli, sparkstone-laced grain) in the item table.
 	const float Exposure = UQRMath::CrossContamExposure(
 		ToxicSoil, InfectedWater, SporeLoad, FarmerCrossContamScore);
-	if (Exposure >= CropMutationThreshold && BaseState != EQREarthCropBaseState::Mutated)
+	const FName MutId(*FString::Printf(TEXT("MUT_%s"), *CurrentYieldItemId.ToString()));
+	// Only branch to a cultivar the item table really has: a yield id with
+	// no definition can never be harvested and would hold the plot for good.
+	if (Exposure >= CropMutationThreshold && BaseState != EQREarthCropBaseState::Mutated
+		&& UQRItemDefinition::FindById(MutId))
 	{
 		BaseState = EQREarthCropBaseState::Mutated;
-		const FName MutId(*FString::Printf(TEXT("MUT_%s"), *CurrentYieldItemId.ToString()));
 		CurrentYieldItemId = MutId;
 
 		// Codex registers the mutated cultivar as Observed -- player

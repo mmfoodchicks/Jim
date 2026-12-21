@@ -5,6 +5,7 @@
 #include "QRTypes.h"
 #include "QRCharacter.generated.h"
 
+class UUserWidget;
 class UQRInventoryComponent;
 class UQRSurvivalComponent;
 class UQRWeaponComponent;
@@ -380,6 +381,23 @@ public:
 	// survive) instead of spawning a fresh one.
 	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Character")
 	void Revive(FVector Location, FRotator Rotation);
+
+	// Death feedback on the machine that owns this pawn. The server's own
+	// widget and input calls never reach a co-op guest, so the game mode
+	// sends these instead (they run locally for the host).
+	UFUNCTION(Client, Reliable)
+	void Client_ShowDeathScreen(TSubclassOf<UUserWidget> ScreenClass, float RespawnSeconds);
+
+	UFUNCTION(Client, Reliable)
+	void Client_HideDeathScreen();
+
+	// The ragdoll and its undo on every client (the server does its own
+	// in OnDied / Revive).
+	UFUNCTION(NetMulticast, Reliable)
+	void Multicast_SetDeathPose(bool bDead);
+
+	UPROPERTY(Transient)
+	TObjectPtr<UUserWidget> DeathScreen;
 
 	// Drop the currently-equipped hotbar item into the world. Dispatches
 	// by category: Wildlife → spawn wandering actor; building-prefixed

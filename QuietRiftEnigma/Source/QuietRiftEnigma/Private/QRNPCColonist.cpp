@@ -126,11 +126,19 @@ void AQRNPCColonist::RegisterInColony()
 		R.SurvivorId  = GetFName();
 		R.DisplayName = DisplayName;
 		R.CurrentRole = ColonistRole;
-		R.Morale      = CS->ColonyMorale;
+		R.Morale      = SavedMorale >= 0.0f ? FMath::Clamp(SavedMorale, 0.0f, 100.0f) : CS->ColonyMorale;
 		CS->RegisterSurvivor(R);
 		bInColonyRegistry = true;
 		UpdateRegistry();
 	}
+}
+
+
+float AQRNPCColonist::GetRegistryMorale() const
+{
+	if (!bInColonyRegistry) return -1.0f;
+	const UQRColonyStateComponent* CS = FindColonyState();
+	return CS ? CS->GetSurvivorBaseMorale(GetFName()) : -1.0f;
 }
 
 

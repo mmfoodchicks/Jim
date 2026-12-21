@@ -1,4 +1,5 @@
 #include "QRCampSimComponent.h"
+#include "QRRaidRules.h"
 #include "QRLeaderComponent.h"
 #include "QRGameMode.h"
 #include "QRWeatherComponent.h"
@@ -177,6 +178,12 @@ void UQRCampSimComponent::ReportRaiderLost(int32 RaidSerial)
 	State.HoursSinceLastDefeat = 0.0f;
 	// Losses discourage further hostility, scaled per raider.
 	State.Hostility = FMath::Max(0.0f, State.Hostility - 0.02f);
+
+	if (FFieldTally* Tally = FieldRaids.Find(RaidSerial))
+	{
+		++Tally->Lost;
+		CloseRaidIfDone(RaidSerial, /*bAnnounce*/ true);
+	}
 }
 
 
@@ -200,27 +207,74 @@ void UQRCampSimComponent::ReportRaiderReturned(int32 RaidSerial, bool bDealtDama
 		State.SuccessfulRaids++;
 		State.Hostility = FMath::Min(1.0f, State.Hostility + 0.05f);
 	}
+
+	if (FFieldTally* Tally = FieldRaids.Find(RaidSerial))
+	{
+		++Tally->Home;
+		CloseRaidIfDone(RaidSerial, /*bAnnounce*/ true);
+	}
 }
 
 
-void UQRCampSimComponent::ReturnUnreportedRaider()
+void UQRCampSimComponent::ReturnUnreportedRaider(int32 RaidSerial)
 {
+	if (FFieldTally* Tally = FieldRaids.Find(RaidSerial))
+	{
+		++Tally->Pulled;
+		CloseRaidIfDone(RaidSerial, /*bAnnounce*/ false);
+	}
 	if (State.DeployedMilitary <= 0) return;
 	State.DeployedMilitary -= 1;
 	State.MilitaryStrength += 1;
 }
 
 
-void UQRCampSimComponent::ReportRaidDefeated(int32 PartySize)
+void UQRCampSimComponent::NoteRaidFielded(int32 RaidSerial, int32 Spawned)
 {
-	for (int32 i = 0; i < FMath::Max(1, PartySize); ++i) ReportRaiderLost(0);
+	if (Spawned <= 0) return;
+	FieldRaids.FindOrAdd(RaidSerial).Fielded += Spawned;
 }
 
 
-void UQRCampSimComponent::ReportRaidSuccessful(int32 SurvivingMilitary, float LootedResources)
+void UQRCampSimComponent::CloseRaidIfDone(int32 RaidSerial, bool bAnnounce)
 {
+	const FFieldTally* Tally = FieldRaids.Find(RaidSerial);
+	if (!Tally || !QRRaidRules::Accounted(Tally->Fielded, Tally->Lost, Tally->Home, Tally->Pulled)) return;
+	const FFieldTally Done = *Tally;
+	// Remove first: the reports below broadcast, and a listener must not
+	// find this party still open.
+	FieldRaids.Remove(RaidSerial);
+	if (!bAnnounce) return;
+	switch (QRRaidRules::Close(Done.Fielded, Done.Lost, Done.Home, Done.Pulled))
+	{
+	case QRRaidRules::Outcome::Defeated: ReportRaidDefeated(RaidSerial, Done.Lost); break;
+	// Raiders carry nothing home today (they fight, they don't steal), so
+	// the loot is an honest zero until a theft mechanic exists.
+	case QRRaidRules::Outcome::Withdrew: ReportRaidSuccessful(RaidSerial, Done.Home, 0.0f); break;
+	default: break;
+	}
+}
+
+
+void UQRCampSimComponent::ReportRaidDefeated(int32 RaidSerial, int32 PartySize)
+{
+	// Each death already cost the camp a soldier, a head of population,
+	// some hostility and the defeat cooldown (ReportRaiderLost). The wipe
+	// itself only has to be told.
+	UE_LOG(LogTemp, Log, TEXT("[QRCampSim %s] raid %d wiped out (%d lost)"),
+		*CampId.ToString(), RaidSerial, PartySize);
+	OnRaidEnded.Broadcast(RaidSerial, /*bDefeated*/ true, 0);
+}
+
+
+void UQRCampSimComponent::ReportRaidSuccessful(int32 RaidSerial, int32 SurvivingMilitary, float LootedResources)
+{
+	// The survivors are already back in the garrison and the raid already
+	// credited once (ReportRaiderReturned). Only the haul is new.
 	State.Resources += FMath::Max(0.0f, LootedResources);
-	for (int32 i = 0; i < FMath::Max(0, SurvivingMilitary); ++i) ReportRaiderReturned(0, false);
+	UE_LOG(LogTemp, Log, TEXT("[QRCampSim %s] raid %d withdrew (%d home, loot %.1f)"),
+		*CampId.ToString(), RaidSerial, SurvivingMilitary, LootedResources);
+	OnRaidEnded.Broadcast(RaidSerial, /*bDefeated*/ false, FMath::Max(0, SurvivingMilitary));
 }
 
 
@@ -251,6 +305,7 @@ void UQRCampSimComponent::RestoreSavedState(const FQRCampState& Saved, float Sav
 	// MilitaryStrength at capture). A mid-session load must not let a
 	// pre-load march arrive with soldiers the restored state never sent.
 	MarchingRaids.Reset();
+	FieldRaids.Reset();
 }
 
 

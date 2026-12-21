@@ -94,6 +94,7 @@ struct QUIETRIFTENIGMA_API FQRRaidPlan
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnRaidLaunched, FQRRaidPlan, Plan);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnRaidArrived, FQRRaidPlan, Plan);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_ThreeParams(FOnRaidEnded, int32, RaidSerial, bool, bDefeated, int32, Survivors);
 
 
 /**
@@ -249,6 +250,11 @@ public:
 	UPROPERTY(BlueprintAssignable, Category = "QR|Camp|Events")
 	FOnRaidArrived OnRaidArrived;
 
+	// Fires once per fielded party when its last raider is accounted for:
+	// wiped out (no survivors) or withdrawn (Survivors got home).
+	UPROPERTY(BlueprintAssignable, Category = "QR|Camp|Events")
+	FOnRaidEnded OnRaidEnded;
+
 	// ── API ───────────────────────────────────────────────────────
 
 	// Advance the sim by N game-hours. Called by AQRGameMode each
@@ -276,15 +282,23 @@ public:
 	// A raider removed without a report (load wipe): its soldier returns
 	// to the garrison, uncredited. No-op when nothing is deployed (a
 	// freshly restored camp already folded its raiders back).
-	void ReturnUnreportedRaider();
+	void ReturnUnreportedRaider(int32 RaidSerial = 0);
 
-	// Legacy wrappers (Blueprint-callable before 2026-12-10): per-party
-	// counts routed through the per-raider reports above.
+	// The owner spawned Spawned raiders for raid RaidSerial. Opens the
+	// party's tally so its end can be told from its last raider's report.
+	void NoteRaidFielded(int32 RaidSerial, int32 Spawned);
+
+	// The end of one fielded party, called once by the tally when its last
+	// raider is accounted for. The soldiers themselves were already settled
+	// one by one (ReportRaiderLost / ReportRaiderReturned): these close the
+	// raid as a whole and must never repeat that bookkeeping.
+	// Defeated = nobody came home. Successful = some did; whatever they
+	// carried back joins the camp's Resources.
 	UFUNCTION(BlueprintCallable, Category = "QR|Camp")
-	void ReportRaidDefeated(int32 PartySize);
+	void ReportRaidDefeated(int32 RaidSerial, int32 PartySize);
 
 	UFUNCTION(BlueprintCallable, Category = "QR|Camp")
-	void ReportRaidSuccessful(int32 SurvivingMilitary, float LootedResources);
+	void ReportRaidSuccessful(int32 RaidSerial, int32 SurvivingMilitary, float LootedResources);
 
 	// Save support (S4-G6). Capture folds deployed raiders back into the
 	// garrison (raiders aren't saved); Restore takes that state as-is.
@@ -314,6 +328,14 @@ private:
 	float ComputeMarchHours(const FVector& Target) const;
 
 	TArray<FQRRaidPlan> MarchingRaids;
+
+	// Parties in the field, by raid serial. Not saved: a load pulls every
+	// raider home (ReturnUnreportedRaider) and RestoreSavedState clears it.
+	struct FFieldTally { int32 Fielded = 0; int32 Lost = 0; int32 Home = 0; int32 Pulled = 0; };
+	TMap<int32, FFieldTally> FieldRaids;
+	// bAnnounce false = closed by a pull (load, level change): no outcome.
+	void CloseRaidIfDone(int32 RaidSerial, bool bAnnounce);
+
 	// False = no valid target: don't launch (M5).
 	bool FindRaidTargetLocation(FVector& OutTarget) const;
 	float   GetEffectiveLeadership() const;

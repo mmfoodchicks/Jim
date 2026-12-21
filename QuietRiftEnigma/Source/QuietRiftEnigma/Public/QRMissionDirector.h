@@ -158,6 +158,17 @@ struct QUIETRIFTENIGMA_API FQRActiveMission
 	UPROPERTY(BlueprintReadOnly) FVector TargetLocation = FVector::ZeroVector;
 	UPROPERTY(BlueprintReadOnly) bool bHasTargetLocation = false;
 	UPROPERTY(BlueprintReadOnly) float ScoutRadiusMeters = 30.0f;
+
+	// A leader's directive. It does not take one of the procedural slots,
+	// player pickups never advance it, and its progress is whatever the
+	// issuer last measured from the colony (depot stock, wall condition...).
+	UPROPERTY(BlueprintReadOnly) bool bDirective = false;
+	// Directive wording; procedural missions take theirs from the template.
+	UPROPERTY(BlueprintReadOnly) FText Title;
+	UPROPERTY(BlueprintReadOnly) FText Detail;
+
+	// Game hours since issue. Procedural missions expire on it.
+	UPROPERTY(BlueprintReadOnly) float AgeHours = 0.0f;
 };
 
 
@@ -245,11 +256,50 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "QR|Missions")
 	void CompleteMission(FName MissionId);
 
+	// Drop a procedural mission from the board: no reward, no penalty, and
+	// the template can be rolled again later. Directives are refused (they
+	// end when the colony's state does). Returns true when one was dropped.
 	UFUNCTION(BlueprintCallable, Category = "QR|Missions")
-	void AbandonMission(FName MissionId);
+	bool AbandonMission(FName MissionId);
+
+	// Age every mission and drop the procedural ones that have sat on the
+	// board past their limit (QRMissionRules), so stale missions can't hold
+	// all the slots. Driven in game hours by AQRGameMode.
+	void AdvanceGameHours(float DeltaGameHours);
+
+	// The name to show for a mission: a directive's own title, else the
+	// template's display name, else the id.
+	FText GetMissionTitle(const FQRActiveMission& Mission) const;
+
+	// Game hours until a mission lapses; negative for one that never does.
+	float GetMissionHoursLeft(const FQRActiveMission& Mission) const;
+
+	// Fired when a mission lapses or is abandoned (not on completion).
+	UPROPERTY(BlueprintAssignable, Category = "QR|Missions|Events")
+	FOnMissionCompleted OnMissionWithdrawn;
 
 	UFUNCTION(BlueprintPure, Category = "QR|Missions")
 	bool IsMissionActive(FName MissionId) const;
+
+	// Missions that count against MaxConcurrentMissions (directives don't).
+	UFUNCTION(BlueprintPure, Category = "QR|Missions")
+	int32 GetProceduralMissionCount() const;
+
+	// ── Leader directives ───────────────────────────────────────
+	// Issued and measured by the colony code (AQRGameMode), which owns the
+	// state they are about. A directive already active under this id is
+	// left alone. Returns true when the directive is active afterwards.
+	bool IssueColonyDirective(FName DirectiveId, FName TargetId, int32 Quantity,
+		const FText& Title, const FText& Detail);
+
+	// Overwrite a directive's measured progress and (when positive) its
+	// target. Never completes it: the issuer decides when the colony's
+	// problem is really over.
+	void SetDirectiveProgress(FName DirectiveId, int32 Measured, int32 Quantity = 0);
+
+	// Close a directive. Completed broadcasts OnMissionCompleted; a
+	// withdrawn one just leaves the board.
+	void EndDirective(FName DirectiveId, bool bCompleted);
 
 	// Subscribe to gameplay events on the local player's components.
 	// Called from BeginPlay; safe to re-call when the player respawns.

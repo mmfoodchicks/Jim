@@ -2,12 +2,14 @@
 
 #include "CoreMinimal.h"
 #include "Blueprint/UserWidget.h"
+#include "Types/SlateEnums.h"
 #include "QRLoadingScreenTypes.h"
 #include "QRMainMenuWidget.generated.h"
 
 class UButton;
 class UVerticalBox;
 class UTextBlock;
+class UEditableTextBox;
 
 /**
  * Main menu shown by AQRMainMenuGameMode on L_MainMenu. Programmatic
@@ -38,6 +40,8 @@ public:
 
 protected:
 	virtual TSharedRef<SWidget> RebuildWidget() override;
+	virtual void NativeConstruct() override;
+	virtual void NativeDestruct() override;
 
 private:
 	UPROPERTY()
@@ -70,7 +74,7 @@ private:
 	// preload with a real bar, then OpenLevel). Without the subsystem it
 	// falls back to opening the gameplay map NEXT frame, so the label
 	// paints before the synchronous map load starts.
-	void QueueTravel(const FString& Options, UTextBlock* Label, EQRLoadReason Reason);
+	void QueueTravel(const FString& BaseOptions, UTextBlock* Label, EQRLoadReason Reason);
 	void RestoreAfterTravelFailure();
 	bool bTravelQueued = false;
 
@@ -97,6 +101,36 @@ private:
 
 	TWeakObjectPtr<UButton>    ArmedButton;
 	TWeakObjectPtr<UTextBlock> ArmedLabel;
+	// ── Co-op (direct address; no online service) ────────────────
+	// "Host co-op" is a switch: while on, New Survival / New Creative /
+	// Continue open the world as a listen server ("?listen") that guests
+	// reach by the host's IP on UDP 7777. "Join game" opens an address
+	// field (remembered in GameUserSettings.ini) and a name field: with no
+	// account service the name is what the host's save files a guest under.
+	// Steam / EOS would add what is missing here: a session list, invites,
+	// NAT traversal and account ids.
+	UPROPERTY() TObjectPtr<UButton> HostButton = nullptr;
+	UPROPERTY() TObjectPtr<UTextBlock> HostLabel = nullptr;
+	UPROPERTY() TObjectPtr<UButton> JoinButton = nullptr;
+	UPROPERTY() TObjectPtr<UVerticalBox> JoinPanel = nullptr;
+	UPROPERTY() TObjectPtr<UEditableTextBox> AddressBox = nullptr;
+	UPROPERTY() TObjectPtr<UEditableTextBox> NameBox = nullptr;
+	UPROPERTY() TObjectPtr<UButton> ConnectButton = nullptr;
+	UPROPERTY() TObjectPtr<UTextBlock> ConnectLabel = nullptr;
+	UPROPERTY() TObjectPtr<UButton> CancelJoinButton = nullptr;
+	bool bHostCoop = false;
+
+	UFUNCTION() void HandleHostToggle();
+	UFUNCTION() void HandleJoin();
+	UFUNCTION() void HandleConnect();
+	UFUNCTION() void HandleCancelJoin();
+	UFUNCTION() void HandleAddressCommitted(const FText& Text, ETextCommit::Type CommitMethod);
+	void HandleSessionNotice();
+	void RefreshHostLabel();
+	void SetConnecting(bool bConnecting);
+	void ShowMenuNote(const FString& Copy);
+	FDelegateHandle SessionNoticeHandle;
+
 	FText  ArmedOriginalText;
 	double ArmedAtSeconds = 0.0;
 	static constexpr double ConfirmWindowSeconds = 4.0;

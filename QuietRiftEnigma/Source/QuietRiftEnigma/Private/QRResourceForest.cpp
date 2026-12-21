@@ -29,8 +29,15 @@ void AQRResourceStreamer::ClearForestNodes()
 	ForestNodes.Reset();
 }
 
-void AQRResourceStreamer::RefreshForestNodes(const FVector& Viewer)
+void AQRResourceStreamer::RefreshForestNodes(const TArray<FVector>& Viewers)
 {
+	// A node lives while any player is near it.
+	auto NearAnyViewer=[&Viewers](const FVector& At,double Range)
+	{
+		for (const FVector& Each:Viewers)
+			if (FVector::DistSquared(At,Each)<=Range*Range) return true;
+		return false;
+	};
 	using QRForestForage::Kind;
 	const double Now=NowGameHours();
 	for (auto It=ForestNodes.CreateIterator(); It; ++It)
@@ -48,7 +55,7 @@ void AQRResourceStreamer::RefreshForestNodes(const FVector& Viewer)
 			Live.Reduce(Node->bIsDepleted);
 		}
 		if (!Live.Batch.IsValid() || !Node ||
-			FVector::DistSquared(Node->GetActorLocation(),Viewer)>1250.*1250.)
+			!NearAnyViewer(Node->GetActorLocation(),1250.))
 		{
 			if (Node) Node->Destroy();
 			// Keep the reduced visual while visible, even outside the interaction
@@ -63,6 +70,8 @@ void AQRResourceStreamer::RefreshForestNodes(const FVector& Viewer)
 	// Only nearby instances acquire a query sphere. The HISM remains
 	// responsible for the mesh, materials, culling and shadows.
 	constexpr double Radius=800.;
+	for (const FVector& Viewer:Viewers)
+	{
 	auto Visit=[&](AActor* Field)
 	{
 		if (!IsValid(Field)) return;
@@ -130,4 +139,5 @@ void AQRResourceStreamer::RefreshForestNodes(const FVector& Viewer)
 	};
 	if (auto* GM=GetWorld()->GetAuthGameMode<AQRGameMode>()) Visit(GM->GetCrashClearing());
 	for (TActorIterator<AQRProceduralScatterActor> It(GetWorld()); It; ++It) Visit(*It);
+	}
 }

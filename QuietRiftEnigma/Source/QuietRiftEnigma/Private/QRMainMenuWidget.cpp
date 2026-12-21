@@ -1,5 +1,8 @@
 #include "QRMainMenuWidget.h"
 #include "QRFieldUI.h"
+#include "QRFieldMenu.h"
+#include "Components/EditableTextBox.h"
+#include "Misc/ConfigCacheIni.h"
 #include "QRLoadingScreenWidget.h"
 #include "QRSaveGameSystem.h"
 #include "QRSettingsWidget.h"
@@ -19,6 +22,12 @@
 #include "TimerManager.h"
 #include "QRBootLog.h"
 #include "QRLoadingScreenSubsystem.h"
+
+namespace QRMenuCoop
+{
+	// Same section the settings screen writes.
+	const TCHAR* const Section = TEXT("/Script/QuietRiftEnigma.UserSettings");
+}
 
 UQRMainMenuWidget::UQRMainMenuWidget(const FObjectInitializer& OI)
 	: Super(OI)
@@ -47,7 +56,9 @@ TSharedRef<SWidget> UQRMainMenuWidget::RebuildWidget()
 		auto* Panel = QRFieldUI::Sheet(WidgetTree,Canvas,498,628,HAlign_Left,35,/*bFrameless*/true);
 		auto* Column = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
 		QRFieldUI::ScrollColumn(WidgetTree,Panel,Column);
-		const bool bHasSave = UGameplayStatics::DoesSaveGameExist(AutosaveSlotName, 0);
+		// The backup counts: a write cut short leaves only that readable.
+		const bool bHasSave = UGameplayStatics::DoesSaveGameExist(AutosaveSlotName, 0)
+			|| UGameplayStatics::DoesSaveGameExist(AutosaveSlotName + TEXT("_bak"), 0);
 		QRFieldUI::Line(WidgetTree,Column,TEXT("JOVIAN ORBIT    /    2057"),12,QRFieldUI::Ice,170,14);
 		auto* Title = QRFieldUI::Line(WidgetTree,Column,TEXT("QUIET RIFT"),42,QRFieldUI::Paper,130);
 		Title->SetShadowOffset(FVector2D(0,2));
@@ -58,6 +69,34 @@ TSharedRef<SWidget> UQRMainMenuWidget::RebuildWidget()
 		ContinueButton = MakeMenuButton(Column, TEXT("Continue"));
 		NewGameButton     = MakeMenuButton(Column, TEXT("New Survival Game"), &NewGameLabel);
 		NewCreativeButton = MakeMenuButton(Column, TEXT("New Creative Game"), &NewCreativeLabel);
+		// Co-op. The switch applies to the three buttons above.
+		HostButton = MakeMenuButton(Column, TEXT("Host co-op: OFF"), &HostLabel);
+		JoinButton = MakeMenuButton(Column, TEXT("Join game"));
+		JoinPanel = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
+		Column->AddChildToVerticalBox(JoinPanel)->SetPadding(FMargin(12,2,0,4));
+		QRFieldUI::Line(WidgetTree,JoinPanel,TEXT("HOST ADDRESS"),11,QRFieldUI::Ice,100,2);
+		AddressBox = QRFieldMenu::SearchBox(WidgetTree,JoinPanel,TEXT("192.168.1.20 or 192.168.1.20:7777"));
+		QRFieldUI::Line(WidgetTree,JoinPanel,TEXT("YOUR NAME (the host's save keeps your character under it)"),11,QRFieldUI::Ice,60,2);
+		NameBox = QRFieldMenu::SearchBox(WidgetTree,JoinPanel,TEXT("Name"));
+		ConnectButton    = MakeMenuButton(JoinPanel, TEXT("Connect"), &ConnectLabel);
+		CancelJoinButton = MakeMenuButton(JoinPanel, TEXT("Cancel"));
+		JoinPanel->SetVisibility(ESlateVisibility::Collapsed);
+		if (GConfig)
+		{
+			FString SavedAddress, SavedName;
+			GConfig->GetString(QRMenuCoop::Section, TEXT("JoinAddress"), SavedAddress, GGameUserSettingsIni);
+			GConfig->GetString(QRMenuCoop::Section, TEXT("PlayerName"), SavedName, GGameUserSettingsIni);
+			GConfig->GetBool(QRMenuCoop::Section, TEXT("HostCoop"), bHostCoop, GGameUserSettingsIni);
+			AddressBox->SetText(FText::FromString(SavedAddress));
+			NameBox->SetText(FText::FromString(SavedName));
+		}
+		RefreshHostLabel();
+		HostButton->OnClicked.AddDynamic(this, &UQRMainMenuWidget::HandleHostToggle);
+		JoinButton->OnClicked.AddDynamic(this, &UQRMainMenuWidget::HandleJoin);
+		ConnectButton->OnClicked.AddDynamic(this, &UQRMainMenuWidget::HandleConnect);
+		CancelJoinButton->OnClicked.AddDynamic(this, &UQRMainMenuWidget::HandleCancelJoin);
+		AddressBox->OnTextCommitted.AddDynamic(this, &UQRMainMenuWidget::HandleAddressCommitted);
+
 		Column->AddChildToVerticalBox(QRFieldUI::Rule(WidgetTree,QRFieldUI::Action,2))->SetPadding(FMargin(0,9));
 		SettingsButton = MakeMenuButton(Column, TEXT("Settings"));
 		QuitButton     = MakeMenuButton(Column, TEXT("Quit"));
@@ -165,8 +204,10 @@ void UQRMainMenuWidget::HandleContinue()
 	QueueTravel(TEXT("QRStart=Continue"), nullptr, EQRLoadReason::Continue);
 }
 
-void UQRMainMenuWidget::QueueTravel(const FString& Options, UTextBlock* Label, EQRLoadReason Reason)
+void UQRMainMenuWidget::QueueTravel(const FString& BaseOptions, UTextBlock* Label, EQRLoadReason Reason)
 {
+	// Hosting: the same world, opened as a listen server.
+	const FString Options = bHostCoop ? BaseOptions + TEXT("?listen") : BaseOptions;
 	bTravelQueued = true;
 	if (TravelError) TravelError->SetVisibility(ESlateVisibility::Collapsed);
 	if (GameplayLevelName.IsNone())
@@ -179,7 +220,7 @@ void UQRMainMenuWidget::QueueTravel(const FString& Options, UTextBlock* Label, E
 		Label->SetText(FText::FromString(TEXT("Loading...")));
 	}
 	UButton* const Buttons[] = { NewGameButton.Get(), NewCreativeButton.Get(), ContinueButton.Get(),
-		SettingsButton.Get(), QuitButton.Get() };
+		SettingsButton.Get(), QuitButton.Get(), HostButton.Get(), JoinButton.Get(), ConnectButton.Get() };
 	for (UButton* B : Buttons)
 	{
 		if (B) B->SetIsEnabled(false);
@@ -228,16 +269,160 @@ void UQRMainMenuWidget::RestoreAfterTravelFailure()
 	Disarm();
 	if (NewGameLabel) NewGameLabel->SetText(FText::FromString(TEXT("New Survival Game")));
 	if (NewCreativeLabel) NewCreativeLabel->SetText(FText::FromString(TEXT("New Creative Game")));
-	for (UButton* Button : { NewGameButton.Get(), NewCreativeButton.Get(), SettingsButton.Get(), QuitButton.Get() })
+	for (UButton* Button : { NewGameButton.Get(), NewCreativeButton.Get(), SettingsButton.Get(), QuitButton.Get(),
+		HostButton.Get(), JoinButton.Get(), ConnectButton.Get() })
 	{
 		if (Button) Button->SetIsEnabled(true);
 	}
-	if (ContinueButton) ContinueButton->SetIsEnabled(UGameplayStatics::DoesSaveGameExist(AutosaveSlotName, 0));
+	if (ContinueButton) ContinueButton->SetIsEnabled(UGameplayStatics::DoesSaveGameExist(AutosaveSlotName, 0)
+		|| UGameplayStatics::DoesSaveGameExist(AutosaveSlotName + TEXT("_bak"), 0));
 	if (TravelError)
 	{
 		TravelError->SetText(FText::FromString(TEXT("Could not open the game map. Try again.")));
 		TravelError->SetVisibility(ESlateVisibility::HitTestInvisible);
 	}
+}
+
+// ─── Co-op ──────────────────────────────────────────────────
+
+void UQRMainMenuWidget::NativeConstruct()
+{
+	Super::NativeConstruct();
+	if (UQRLoadingScreenSubsystem* Loading = UQRLoadingScreenSubsystem::Get(this))
+	{
+		SessionNoticeHandle = Loading->OnSessionNotice.AddUObject(this, &UQRMainMenuWidget::HandleSessionNotice);
+	}
+	// A notice left by the session that sent us back here ("Lost the
+	// connection to the host...").
+	HandleSessionNotice();
+}
+
+void UQRMainMenuWidget::NativeDestruct()
+{
+	if (UQRLoadingScreenSubsystem* Loading = UQRLoadingScreenSubsystem::Get(this))
+	{
+		Loading->OnSessionNotice.Remove(SessionNoticeHandle);
+	}
+	Super::NativeDestruct();
+}
+
+void UQRMainMenuWidget::ShowMenuNote(const FString& Copy)
+{
+	if (!TravelError) return;
+	TravelError->SetText(FText::FromString(Copy));
+	TravelError->SetVisibility(Copy.IsEmpty() ? ESlateVisibility::Collapsed : ESlateVisibility::HitTestInvisible);
+}
+
+void UQRMainMenuWidget::RefreshHostLabel()
+{
+	if (HostLabel)
+	{
+		HostLabel->SetText(FText::FromString(bHostCoop
+			? TEXT("Host co-op: ON  (friends join by your IP, port 7777)") : TEXT("Host co-op: OFF")));
+	}
+	if (HostButton) QRFieldUI::MenuStyle(HostButton, bHostCoop ? QRFieldUI::Action : QRFieldUI::MenuRow);
+}
+
+void UQRMainMenuWidget::HandleHostToggle()
+{
+	if (bTravelQueued) return;
+	Disarm();
+	QRUISound::PlayClick(this);
+	bHostCoop = !bHostCoop;
+	RefreshHostLabel();
+	if (GConfig)
+	{
+		GConfig->SetBool(QRMenuCoop::Section, TEXT("HostCoop"), bHostCoop, GGameUserSettingsIni);
+		GConfig->Flush(false, GGameUserSettingsIni);
+	}
+}
+
+void UQRMainMenuWidget::HandleJoin()
+{
+	if (bTravelQueued || !JoinPanel) return;
+	Disarm();
+	QRUISound::PlayClick(this);
+	const bool bOpen = JoinPanel->GetVisibility() == ESlateVisibility::Collapsed;
+	JoinPanel->SetVisibility(bOpen ? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::Collapsed);
+	// Keyboard and gamepad land in the address field straight away.
+	if (bOpen && AddressBox) AddressBox->SetKeyboardFocus();
+	else if (JoinButton) JoinButton->SetKeyboardFocus();
+}
+
+void UQRMainMenuWidget::HandleAddressCommitted(const FText& /*Text*/, ETextCommit::Type CommitMethod)
+{
+	if (CommitMethod == ETextCommit::OnEnter) HandleConnect();
+}
+
+void UQRMainMenuWidget::SetConnecting(bool bConnecting)
+{
+	for (UButton* Button : { NewGameButton.Get(), NewCreativeButton.Get(), SettingsButton.Get(), QuitButton.Get(),
+		HostButton.Get(), JoinButton.Get(), ConnectButton.Get() })
+	{
+		if (Button) Button->SetIsEnabled(!bConnecting);
+	}
+	if (ContinueButton)
+	{
+		ContinueButton->SetIsEnabled(!bConnecting && (UGameplayStatics::DoesSaveGameExist(AutosaveSlotName, 0)
+			|| UGameplayStatics::DoesSaveGameExist(AutosaveSlotName + TEXT("_bak"), 0)));
+	}
+	if (AddressBox) AddressBox->SetIsEnabled(!bConnecting);
+	if (NameBox) NameBox->SetIsEnabled(!bConnecting);
+	if (ConnectLabel) ConnectLabel->SetText(FText::FromString(bConnecting ? TEXT("Connecting...") : TEXT("Connect")));
+	// Cancel stays live: it is the way out of a connection that never answers.
+	if (bConnecting && CancelJoinButton) CancelJoinButton->SetKeyboardFocus();
+}
+
+void UQRMainMenuWidget::HandleConnect()
+{
+	UQRLoadingScreenSubsystem* Loading = UQRLoadingScreenSubsystem::Get(this);
+	if (bTravelQueued || !Loading || Loading->IsJoining() || !AddressBox) return;
+	Disarm();
+	const FString Address = AddressBox->GetText().ToString();
+	const FString GuestName = NameBox ? NameBox->GetText().ToString() : FString();
+	FString Problem;
+	if (!Loading->JoinSession(Address, GuestName, Problem))
+	{
+		QRUISound::PlayDeny(this);
+		ShowMenuNote(Problem);
+		return;
+	}
+	QRUISound::PlayConfirm(this);
+	if (GConfig)
+	{
+		GConfig->SetString(QRMenuCoop::Section, TEXT("JoinAddress"), *Address.TrimStartAndEnd(), GGameUserSettingsIni);
+		GConfig->SetString(QRMenuCoop::Section, TEXT("PlayerName"), *GuestName.TrimStartAndEnd(), GGameUserSettingsIni);
+		GConfig->Flush(false, GGameUserSettingsIni);
+	}
+	SetConnecting(true);
+	ShowMenuNote(FString::Printf(TEXT("Connecting to %s. Cancel to stop."), *Address.TrimStartAndEnd()));
+}
+
+void UQRMainMenuWidget::HandleCancelJoin()
+{
+	QRUISound::PlayClick(this);
+	UQRLoadingScreenSubsystem* Loading = UQRLoadingScreenSubsystem::Get(this);
+	if (Loading && Loading->IsJoining())
+	{
+		Loading->CancelJoin();
+		SetConnecting(false);
+		ShowMenuNote(TEXT("Connection cancelled."));
+		if (ConnectButton) ConnectButton->SetKeyboardFocus();
+		return;
+	}
+	if (JoinPanel) JoinPanel->SetVisibility(ESlateVisibility::Collapsed);
+	if (JoinButton) JoinButton->SetKeyboardFocus();
+}
+
+void UQRMainMenuWidget::HandleSessionNotice()
+{
+	UQRLoadingScreenSubsystem* Loading = UQRLoadingScreenSubsystem::Get(this);
+	if (!Loading) return;
+	const FText Notice = Loading->ConsumeSessionNotice();
+	if (Notice.IsEmpty()) return;
+	QRUISound::PlayDeny(this);
+	SetConnecting(false);
+	ShowMenuNote(Notice.ToString());
 }
 
 void UQRMainMenuWidget::HandleSettings()

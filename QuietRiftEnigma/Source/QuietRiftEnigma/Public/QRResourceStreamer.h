@@ -139,7 +139,7 @@ private:
 	float TileCm() const { return TileSizeM * 100.0f; }
 	double NowGameHours() const;
 
-	void RefreshRing(const FIntPoint& Center);
+	void RefreshRing(const TArray<FIntPoint>& Centers);
 	void BuildTileSlots(const FIntPoint& Tile, TArray<FQRResourceSlot>& Out) const;
 	void GenerateTile(const FIntPoint& Tile);
 	void UnloadTile(const FIntPoint& Tile);
@@ -153,6 +153,9 @@ private:
 	TMap<FIntPoint, FQRResourceLiveTile> LiveTiles;
 	TArray<FIntPoint> PendingTiles;
 	FIntPoint CenterTile;
+	// The tiles players stand in (deduplicated, host first, four at most).
+	TArray<FIntPoint> RingCenters;
+	void GatherViewers(TArray<FVector>& Out) const;
 	float GenCooldown = 0.0f;
 
 	// [QRBoot]: the first tile fill (it flushes the mesh preload) is timed.
@@ -170,7 +173,7 @@ private:
 	};
 	TMap<FIntVector,FForestNode> ForestNodes;
 	float ForestCooldown = 0.f;
-	void RefreshForestNodes(const FVector& Viewer);
+	void RefreshForestNodes(const TArray<FVector>& Viewers);
 	void ClearForestNodes();
 
 	int32 WorldSeed = 0;

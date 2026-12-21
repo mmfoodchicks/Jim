@@ -1216,6 +1216,10 @@ void AQRGameMode::FinishWorldBuild()
 	// Everyone can move, look, take damage and get hungry again.
 	HoldPlayersForWorldBuild(false);
 
+	// Guests who joined behind the loading screen: beside the host, with
+	// their saved character.
+	WelcomeConnectedGuests();
+
 	// Animals a timeout / the watchdog left queued keep spawning a batch
 	// per frame.
 	if (AQRWorldGenSpawner* Spawner = WBSpawner.Get())

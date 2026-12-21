@@ -1,5 +1,5 @@
 #include "QRSkyManager.h"
-#include "QRGameMode.h"
+#include "QRGameState.h"
 #include "QRCrashClearing.h"
 #include "QRWeatherComponent.h"
 #include "QRWildlandDressing.h"
@@ -199,9 +199,22 @@ void AQRSkyManager::ResolveSkyActors()
 }
 
 
-float AQRSkyManager::UpdateWildlandAir(const AQRGameMode* GM, float Elevation, float DeltaTime)
+float AQRSkyManager::UpdateWildlandAir(const AQRGameState* State, float Elevation, float DeltaTime)
 {
-	const AQRCrashClearing* Clearing = GM->GetCrashClearing();
+	// Found by iterator, not through the game mode: the clearing
+	// replicates, the game mode does not exist on a co-op client.
+	if (!WildlandClearing.IsValid() && !bLookedForClearing)
+	{
+		for (TActorIterator<AQRCrashClearing> It(GetWorld()); It; ++It)
+		{
+			WildlandClearing = *It;
+			break;
+		}
+		// Present from BeginPlay on the server; a client keeps looking
+		// until it replicates.
+		bLookedForClearing = WildlandClearing.IsValid() || HasAuthority();
+	}
+	const AQRCrashClearing* Clearing = WildlandClearing.Get();
 	if (!bWildlandHaze || !Clearing || !Clearing->HasWildlands() || GetNetMode()==NM_DedicatedServer)
 		return 1.f;
 
@@ -224,8 +237,9 @@ float AQRSkyManager::UpdateWildlandAir(const AQRGameMode* GM, float Elevation, f
 		ValleyFog->SetFogCutoffDistance(1350000.f);
 	}
 
-	const auto Event = GM->Weather ? GM->Weather->ActiveWeatherEvent : EQRWeatherEvent::None;
-	const float Strength = GM->Weather ? FMath::Clamp(GM->Weather->EventIntensity,0.f,1.f) : 0.f;
+	const UQRWeatherComponent* Sky = State ? State->Weather.Get() : nullptr;
+	const EQRWeatherEvent Event = Sky ? Sky->ActiveWeatherEvent : EQRWeatherEvent::None;
+	const float Strength = Sky ? FMath::Clamp(Sky->EventIntensity,0.f,1.f) : 0.f;
 	const FVector Target(Event==EQRWeatherEvent::IceFog ? Strength : 0.f,
 		Event==EQRWeatherEvent::DustStorm ? Strength : 0.f,
 		Event==EQRWeatherEvent::AcidRain ? Strength : 0.f);
@@ -243,10 +257,13 @@ void AQRSkyManager::Tick(float DeltaTime)
 	Super::Tick(DeltaTime);
 	if (!SunLight) return;
 
-	AQRGameMode* GM = GetWorld() ? GetWorld()->GetAuthGameMode<AQRGameMode>() : nullptr;
-	if (!GM) return;
+	// The clock comes from the game state so a co-op client's sky moves
+	// too (it has no game mode). Advanced locally, so it is also smooth
+	// between the server's one-second clock steps.
+	const AQRGameState* State = GetWorld() ? GetWorld()->GetGameState<AQRGameState>() : nullptr;
+	if (!State) return;
 
-	const float DayProgress = GM->GetDayProgress();  // 0..1
+	const float DayProgress = State->GetDayProgress();  // 0..1
 
 	// Pitch follows a clean cosine, phase-aligned with the GameMode's
 	// clock (bIsNight = progress > 0.5): t=0 dawn at the horizon,
@@ -280,7 +297,7 @@ void AQRSkyManager::Tick(float DeltaTime)
 	// killing the Jupiter shadow.
 	const float AboveHorizon = FMath::Clamp((-SunPitch / 90.0f), 0.0f, 1.0f);
 	const float SunCurve     = AboveHorizon * AboveHorizon;
-	const float Transmission = UpdateWildlandAir(GM,-SunPitch/90.f,DeltaTime);
+	const float Transmission = UpdateWildlandAir(State,-SunPitch/90.f,DeltaTime);
 	const float Intensity = FMath::Lerp(NightIntensity, DayIntensity*Transmission, SunCurve);
 
 	// Deep-space layer: fade the star tiers with sun height and keep the
@@ -573,11 +590,10 @@ void AQRSkyManager::UpdateStarVisibility(float AboveHorizon)
 	// Slow sidereal drift so the night sky isn't a static painting.
 	if (StarfieldActor)
 	{
-		AQRGameMode* GM = GetWorld() ? GetWorld()->GetAuthGameMode<AQRGameMode>() : nullptr;
-		if (GM)
+		if (const AQRGameState* StarClock = GetWorld() ? GetWorld()->GetGameState<AQRGameState>() : nullptr)
 		{
 			FRotator R = StarfieldActor->GetActorRotation();
-			R.Yaw = GM->GetDayProgress() * 360.0f;
+			R.Yaw = StarClock->GetDayProgress() * 360.0f;
 			StarfieldActor->SetActorRotation(R);
 		}
 	}

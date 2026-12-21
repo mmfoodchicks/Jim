@@ -71,6 +71,9 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "QR|Hauler")
 	void AbortRun();
 	void DropCargo();
+	// A depot or work site is being dismantled: a run that was heading
+	// there ends now and the worker plans another. Cargo stays in the pack.
+	void ReleaseFrom(const AActor* Station);
 	virtual void TickComponent(float DeltaTime,ELevelTick TickType,FActorComponentTickFunction* ThisTickFunction) override;
 private:
 	enum class EJob : uint8 { Return, Supply, Gather, Build, Repair };

@@ -73,6 +73,20 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "QR|Camp")
 	void OnLeaderDied();
 
+	// The leader walks with a raid of at least this many (0 = never).
+	// That raider dying in the field is what calls OnLeaderDied.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "QR|Camp|Raid", meta = (ClampMin = "0"))
+	int32 LeaderMarchPartySize = 5;
+
+	// The leader's raider left the field (died, got home, or was pulled
+	// by a load): they may lead a later raid if still alive.
+	void NoteLeaderLeftField() { bLeaderInField = false; }
+
+	// A loaded save says this camp's leader is already dead. Same lasting
+	// state as OnLeaderDied, without the one-off hostility drop (the saved
+	// hostility already carries it).
+	void RestoreLeaderDead();
+
 protected:
 	virtual void BeginPlay() override;
 
@@ -85,12 +99,18 @@ private:
 	UFUNCTION()
 	void HandleRaidArrived(struct FQRRaidPlan Plan);
 
+	// The last raider of a fielded party is accounted for: tell the colony.
+	UFUNCTION()
+	void HandleRaidEnded(int32 RaidSerial, bool bDefeated, int32 Survivors);
+
 	// Ground under XY (WorldStatic, from far above), else FallbackZ.
 	FVector GroundAt(const FVector& XY, float FallbackZ) const;
 
 	// Track whether the leader is still alive — sim reads this via the
 	// component's accessor. Cleared by OnLeaderDied.
 	bool bLeaderAlive = true;
+	// One leader, one raid at a time.
+	bool bLeaderInField = false;
 public:
 	UFUNCTION(BlueprintPure, Category = "QR|Camp")
 	bool IsLeaderAlive() const { return bLeaderAlive; }

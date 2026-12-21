@@ -421,8 +421,11 @@ void UQRMissionHUDWidget::Refresh()
 			if (Target.StartsWith(TEXT("ANM_")) || Target.StartsWith(TEXT("ANI_")) || Target.StartsWith(TEXT("PRD_")))
 				Name = FText::FromString(FString(TEXT("Hold V to study "))+FQRItemCatalog::DisplayNameOf(M.TargetId).ToString());
 		}
+		if (M.bDirective && !M.Title.IsEmpty()) Name = M.Title;
 		if (!Names[I]->GetText().EqualTo(Name)) Names[I]->SetText(Name);
 		FString Info = FString::Printf(TEXT("%d / %d"),M.CurrentProgress,M.TargetQuantity);
+		// A directive counts what the colony holds; say where it is counted.
+		if (M.bDirective && !M.Detail.IsEmpty()) Info += TEXT("\n")+M.Detail.ToString();
 		if (M.bHasTargetLocation && M.Family==EQRMissionFamily::ScoutPOI)
 		{
 			if (auto* Pawn = GetOwningPlayerPawn())

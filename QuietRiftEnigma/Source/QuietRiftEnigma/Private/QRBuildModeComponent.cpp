@@ -1,5 +1,8 @@
 #include "QRBuildModeComponent.h"
 #include "QRBuildPieceTag.h"
+#include "QRRemovalRules.h"
+#include "QRHaulerComponent.h"
+#include "QRItemInstance.h"
 #include "QRFramePiece.h"
 #include "InputCoreTypes.h"
 #include "QRWorldItem.h"
@@ -35,6 +38,106 @@
 #include "Engine/OverlapResult.h"
 #include "EngineUtils.h"
 #include "GameFramework/Actor.h"
+
+// Dismantling camp stations. The decisions are QRRemoval's (QRRemovalRules.h);
+// this reads the live actor into them and carries out the result.
+namespace QRBuildRemoval
+{
+	static QRRemoval::Kind KindOf(const AActor* Piece)
+	{
+		if (!Piece) return QRRemoval::Kind::None;
+		if (Piece->IsA<AQRDepotActor>()) return QRRemoval::Kind::Depot;
+		if (Piece->IsA<AQRCraftingBench>()) return QRRemoval::Kind::Bench;   // the cookfire is a bench
+		if (Piece->IsA<AQRFarmPlotActor>()) return QRRemoval::Kind::Plot;
+		if (Piece->IsA<AQRArmoryRackActor>()) return QRRemoval::Kind::Rack;
+		return QRRemoval::Kind::None;
+	}
+
+	static int32 UnitsIn(const UQRInventoryComponent* Inv)
+	{
+		int32 Units=0;
+		if (Inv)
+			for (const UQRItemInstance* Item : Inv->Items)
+				if (Item && Item->IsValid()) Units+=FMath::Max(0,Item->Quantity);
+		return Units;
+	}
+
+	static FString Blocker(const AActor* Piece,QRRemoval::Kind Station)
+	{
+		QRRemoval::State Now;
+		if (const AQRDepotActor* Depot=Cast<AQRDepotActor>(Piece)) Now.StoredUnits=UnitsIn(Depot->Storage);
+		else if (const AQRCraftingBench* Bench=Cast<AQRCraftingBench>(Piece))
+		{
+			Now.StoredUnits=UnitsIn(Bench->Storage);
+			if (const UQRCraftingComponent* Craft=Bench->Crafting)
+			{
+				Now.bCrafting=!Craft->CurrentRecipeId.IsNone();
+				Now.Queued=Craft->RecipeQueue.Num();
+			}
+			Now.bResearching=!Bench->ResearchProjectId.IsNone();
+		}
+		else if (const AQRArmoryRackActor* Rack=Cast<AQRArmoryRackActor>(Piece))
+			Now.KitsOut=FMath::Max(0,Rack->MaxKits-Rack->GetKitsAvailable());
+		const char* Why=QRRemoval::Blocker(Station,Now);
+		return Why ? FString(ANSI_TO_TCHAR(Why)) : FString();
+	}
+
+	// Shown with the first press, so the second is an informed one.
+	static FString Warning(const AActor* Piece)
+	{
+		if (const AQRFarmPlotActor* Plot=Cast<AQRFarmPlotActor>(Piece))
+		{
+			if (Plot->bHarvestable) return TEXT("   /   The ripe crop is left on the ground");
+			if (!Plot->PlantedSeedId.IsNone())
+				return FString::Printf(TEXT("   /   The crop (%d%% grown) is lost"),
+					FMath::RoundToInt(100.f*FMath::Clamp(Plot->GrowthProgressHours/FMath::Max(Plot->GrowthHours,1.f),0.f,1.f)));
+		}
+		else if (const AQRCraftingBench* Bench=Cast<AQRCraftingBench>(Piece))
+		{
+			if (UnitsIn(Bench->Storage)>0) return TEXT("   /   Supplies inside are left on the ground");
+		}
+		return FString();
+	}
+
+	static void DropAt(UWorld* World,const FVector& At,const UQRItemDefinition* Def,int32 Count)
+	{
+		if (!World || !Def || Count<=0) return;
+		FActorSpawnParameters Params;
+		Params.SpawnCollisionHandlingOverride=ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		if (AQRWorldItem* Drop=World->SpawnActor<AQRWorldItem>(AQRWorldItem::StaticClass(),At,FRotator::ZeroRotator,Params))
+			Drop->InitializeFrom(Def,Count);
+	}
+
+	static void Vacate(AActor* Piece)
+	{
+		UWorld* World=Piece ? Piece->GetWorld() : nullptr;
+		if (!World) return;
+		const FVector At=Piece->GetActorLocation()+FVector(0,0,45);
+		if (AQRCraftingBench* Bench=Cast<AQRCraftingBench>(Piece))
+		{
+			// Hauler-delivered inputs: nothing else can take them back out.
+			if (UQRInventoryComponent* Store=Bench->Storage)
+			{
+				TMap<FName,int32> Held;
+				for (const UQRItemInstance* Item : Store->Items)
+					if (Item && Item->IsValid()) Held.FindOrAdd(Item->Definition->ItemId)+=Item->Quantity;
+				for (const TPair<FName,int32>& Pair : Held)
+					if (Store->TryRemoveItem(Pair.Key,Pair.Value))
+						DropAt(World,At,UQRItemDefinition::FindById(Pair.Key),Pair.Value);
+			}
+		}
+		else if (AQRFarmPlotActor* Plot=Cast<AQRFarmPlotActor>(Piece))
+		{
+			// A ripe crop is the farmer's usual harvest, set down where it grew.
+			if (Plot->bHarvestable)
+				DropAt(World,At,UQRItemDefinition::FindById(Plot->CurrentYieldItemId),
+					GetDefault<AQRNPCColonist>()->HarvestYieldPerPlot);
+		}
+		for (TActorIterator<AQRNPCColonist> It(World); It; ++It)
+			if (UQRHaulerComponent* Route=It->FindComponentByClass<UQRHaulerComponent>())
+				Route->ReleaseFrom(Piece);
+	}
+}
 
 UQRBuildModeComponent::UQRBuildModeComponent()
 {
@@ -671,7 +774,9 @@ bool UQRBuildModeComponent::TryConfirmPlacement()
 				if (auto* Mode=W->GetAuthGameMode<AQRGameMode>()) Mode->RecordWall(Frame->Guid());
 		}
 	}
-	if (!IsCreative() && (Piece->IsA<AQRFramePiece>() || Piece->IsA<AQRFieldShelter>()))
+	// Camp stations salvage by the same half-cost rule as frame pieces.
+	if (!IsCreative() && (Piece->IsA<AQRFramePiece>() || Piece->IsA<AQRFieldShelter>() ||
+		QRBuildRemoval::KindOf(Piece)!=QRRemoval::Kind::None))
 		if (auto* Paid=Piece->FindComponentByClass<UQRBuildPieceTag>())
 			for (const auto& Cost : QRBuildTotals(Row->MaterialCost))
 				if (Cost.Value>=2) Paid->Salvage.Add(Cost.Key,Cost.Value/2);
@@ -968,12 +1073,14 @@ FText UQRBuildModeComponent::RequestRemoval(AActor* Piece)
 	}
 	const auto* Paid=Piece->FindComponentByClass<UQRBuildPieceTag>();
 	const auto* Frame=Cast<AQRFramePiece>(Piece);
-	if (!Paid || (!Frame && !Piece->IsA<AQRFieldShelter>()))
+	const QRRemoval::Kind Station=QRBuildRemoval::KindOf(Piece);
+	if (!Paid || (!Frame && !Piece->IsA<AQRFieldShelter>() && Station==QRRemoval::Kind::None))
 	{
 		RemovalTarget.Reset();
-		return FText::FromString(TEXT("Only cabin pieces and field shelters can be dismantled."));
+		return FText::FromString(TEXT("Only camp structures you built can be dismantled."));
 	}
-	const FString Reason=Frame ? Frame->RemovalBlocker() : FString();
+	const FString Reason=Frame ? Frame->RemovalBlocker() :
+		Station!=QRRemoval::Kind::None ? QRBuildRemoval::Blocker(Piece,Station) : FString();
 	if (!Reason.IsEmpty()) { RemovalTarget.Reset(); return FText::FromString(Reason); }
 	const double Now=GetWorld()->GetTimeSeconds();
 	if (RemovalTarget.Get()!=Piece || Now>RemovalUntil)
@@ -984,13 +1091,27 @@ FText UQRBuildModeComponent::RequestRemoval(AActor* Piece)
 		for (const auto& Pair : Paid->Salvage)
 			Refund.Add(FString::Printf(TEXT("%d %s"),Pair.Value,*FQRItemCatalog::DisplayNameOf(Pair.Key).ToString()));
 		const auto* Plan=FindPieceRow(Paid->PieceId);
-		return FText::FromString(FString::Printf(TEXT("F again to dismantle %s   /   %s"),
+		// What goes with the station is said before the second press.
+		const FString Warning=Station!=QRRemoval::Kind::None ? QRBuildRemoval::Warning(Piece) : FString();
+		return FText::FromString(FString::Printf(TEXT("F again to dismantle %s   /   %s%s"),
 			Plan ? *Plan->DisplayName.ToString() : TEXT("piece"),
-			Refund.IsEmpty() ? TEXT("No salvage") : *FString::Join(Refund,TEXT(", "))));
+			Refund.IsEmpty() ? TEXT("No salvage") : *FString::Join(Refund,TEXT(", ")),*Warning));
 	}
 	RemovalTarget.Reset();
 	const auto Refund=Paid->Salvage;
+	// Before the actor goes: set its loose contents on the ground and let
+	// go of anyone working at it, so nothing and nobody is left pointing
+	// at a destroyed station.
+	if (Station!=QRRemoval::Kind::None) QRBuildRemoval::Vacate(Piece);
+	const bool bWorkSite=Piece->IsA<AQRCraftingBench>() || Piece->IsA<AQRFarmPlotActor>();
 	if (!Piece->Destroy()) return FText::FromString(TEXT("Cannot remove this piece."));
+	// The same refresh a new bench or plot gets: workers posted here find
+	// the next one, or go home. Raids re-read the colony anchor on arrival,
+	// so a dismantled depot hands the anchor to the next depot, the
+	// colonists or the nearest build piece by itself.
+	if (bWorkSite)
+		for (TActorIterator<AQRNPCColonist> It(GetWorld()); It; ++It)
+			if (It->CanWorkJob()) It->RefreshWorkPost();
 	for (const auto& Pair : Refund)
 	{
 		const auto* Def=UQRItemDefinition::FindById(Pair.Key);

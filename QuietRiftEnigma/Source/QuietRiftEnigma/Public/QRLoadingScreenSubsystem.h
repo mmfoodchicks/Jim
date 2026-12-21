@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Engine/EngineBaseTypes.h"
 #include "Subsystems/GameInstanceSubsystem.h"
 #include "QRLoadingScreenTypes.h"
 #include "QRLoadingScreenSubsystem.generated.h"
@@ -83,6 +84,23 @@ public:
 
 	// Remove immediately: no fade, no OnRevealed (travel failure, teardown).
 	void CancelLoading();
+
+	// ── Co-op join ───────────────────────────────────────────────
+	// Direct address only (QRJoinAddress.h); no online service. Starts
+	// connecting and returns true, or returns false with a line for the
+	// player. The loading screen appears once the host answers and the
+	// map load begins; until then the menu stays up so Cancel works.
+	bool JoinSession(const FString& TypedAddress, const FString& PlayerName, FString& OutError);
+	void CancelJoin();
+	bool IsJoining() const { return bJoinPending; }
+
+	// Why the last join failed or the session ended ("Lost the connection
+	// to the host..."). Empty when there is nothing to say; reading it
+	// clears it. The main menu shows it.
+	FText ConsumeSessionNotice();
+
+	// Fired when a notice arrives while a menu is already on screen.
+	FSimpleMulticastDelegate OnSessionNotice;
 
 	// ── Queries ──────────────────────────────────────────────────
 	// True from BeginLoading / TravelToMap until the widget is removed.
@@ -279,4 +297,8 @@ private:
 	FDelegateHandle PostLoadMapHandle;
 	FDelegateHandle TravelFailureHandle;
 	FDelegateHandle NetworkFailureHandle;
+
+	bool  bJoinPending = false;
+	FText SessionNotice;
+	void OnNetworkFailed(class UWorld* World, ENetworkFailure::Type FailureType, const FString& Error);
 };

@@ -9,6 +9,8 @@
 #include "QRInventoryComponent.h"
 #include "QRItemDefinition.h"
 #include "QRItemInstance.h"
+#include "QRMissionDirector.h"
+#include "QRMissionRules.h"
 #include "QRNPCBrainComponent.h"
 #include "QRNPCColonist.h"
 #include "QRTeamRules.h"
@@ -26,7 +28,7 @@
 namespace QRSettlement
 {
 	enum ActionId { Select=1, Roster, Assign, Release, Promote, Dismiss, Work, Escort, Recall,
-		Store, Take, CycleFocus, ValueRoll=20, FullRoll=23 };
+		Store, Take, CycleFocus, Abandon, ValueRoll=20, FullRoll=23 };
 	static const TCHAR* PrimaryFocus[]={TEXT("Doctrine  /  Work pace"),TEXT("Technique  /  Task skill"),
 		TEXT("Logistics  /  Travel")};
 	static const TCHAR* AlternateFocus[]={TEXT("Doctrine  /  Team morale"),TEXT("Technique  /  Faster setup"),
@@ -123,7 +125,11 @@ namespace QRSettlement
 
 void UQRSettlementAction::Press()
 {
-	if (auto* Menu=Panel.Get()) Menu->Execute(Action,Subject.Get(),Offer);
+	if (auto* Menu=Panel.Get())
+	{
+		Menu->PressedRecord=RecordId;
+		Menu->Execute(Action,Subject.Get(),Offer);
+	}
 }
 
 UQRSettlementWidget::UQRSettlementWidget(const FObjectInitializer& Init) : Super(Init)
@@ -193,13 +199,14 @@ void UQRSettlementWidget::Close()
 	if (PC) QRUIInput::ReturnToGame(PC);
 }
 
-void UQRSettlementWidget::Option(const FString& Label,int32 Action,UObject* Subject)
+void UQRSettlementWidget::Option(const FString& Label,int32 Action,UObject* Subject,FName RecordId)
 {
 	auto* B=WidgetTree->ConstructWidget<UQRSettlementAction>(UQRSettlementAction::StaticClass());
 	B->Panel=this;
 	B->Action=Action;
 	B->Subject=Subject;
 	B->Offer=Label;
+	B->RecordId=RecordId;
 	B->OnClicked.AddDynamic(B,&UQRSettlementAction::Press);
 	QRFieldUI::Style(B,QRFieldUI::Well,13,9);
 	auto* T=WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
@@ -233,6 +240,27 @@ void UQRSettlementWidget::Refresh()
 			for (const auto& Item : Inv->Items)
 				if (Item && Item->IsValid()) Option(FString::Printf(TEXT("%s    × %d"),
 					*Item->Definition->DisplayName.ToString(),Item->Quantity),Side ? Take : Store,Item.Get());
+		}
+		// The depot doubles as the mission board: the one place a mission
+		// that can't be finished can be dropped to free its slot.
+		const AQRGameMode* Mode=GetWorld()->GetAuthGameMode<AQRGameMode>();
+		const UQRMissionDirector* Board=Mode ? Mode->MissionDirector.Get() : nullptr;
+		if (Board && !Board->ActiveMissions.IsEmpty())
+		{
+			Label(TEXT("MISSION BOARD    /    Abandon a mission to free its slot"),true);
+			for (const FQRActiveMission& M : Board->ActiveMissions)
+			{
+				const FString Line=FString::Printf(TEXT("%s    %d / %d"),
+					*Board->GetMissionTitle(M).ToString(),M.CurrentProgress,M.TargetQuantity);
+				if (!QRMissionRules::CanAbandon(M.bDirective))
+				{
+					Label(Line+TEXT("\nThe leader's request. It ends when the colony has what it needs."));
+					continue;
+				}
+				const bool bConfirm=Pending==M.MissionId.ToString();
+				Option(FString::Printf(TEXT("%s%s\nLapses in %d h"),bConfirm ? TEXT("Confirm abandon    /    ") : TEXT("Abandon    /    "),
+					*Line,FMath::CeilToInt(Board->GetMissionHoursLeft(M))),Abandon,nullptr,M.MissionId);
+			}
 		}
 		return;
 	}
@@ -344,6 +372,24 @@ void UQRSettlementWidget::Execute(int32 Action,UObject* Subject,const FString& O
 		Feedback->SetText(FText::FromString(Message));
 		Refresh();
 	};
+	if (Action==Abandon)
+	{
+		// Two presses: the first arms, the second drops. No reward, no penalty.
+		const FString RecordKey=PressedRecord.ToString();
+		if (Pending!=RecordKey)
+		{
+			Pending=RecordKey;
+			Feedback->SetText(FText::FromString(TEXT("Press again to abandon. Nothing is refunded or lost.")));
+			Refresh();
+			return;
+		}
+		AQRGameMode* Mode=GetWorld()->GetAuthGameMode<AQRGameMode>();
+		UQRMissionDirector* Board=Mode ? Mode->MissionDirector.Get() : nullptr;
+		const bool bDropped=Board && Board->AbandonMission(PressedRecord);
+		if (bDropped) QRUISound::PlayConfirm(this);
+		return Finish(bDropped ? TEXT("Mission abandoned. The board has room for another.")
+			: TEXT("That mission is no longer on the board."));
+	}
 	if (auto* Depot=Cast<AQRDepotActor>(Site.Get()))
 	{
 		auto* Item=Cast<UQRItemInstance>(Subject);

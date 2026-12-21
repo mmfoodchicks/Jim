@@ -76,6 +76,13 @@ void UQRHaulerComponent::AbortRun()
 	Job=EJob::Return;
 }
 
+void UQRHaulerComponent::ReleaseFrom(const AActor* Station)
+{
+	if (!Station) return;
+	if (Avoid.Get()==Station) Avoid.Reset();
+	if (Depot.Get()==Station || Site.Get()==Station) AbortRun();
+}
+
 void UQRHaulerComponent::DropCargo()
 {
 	AbortRun();

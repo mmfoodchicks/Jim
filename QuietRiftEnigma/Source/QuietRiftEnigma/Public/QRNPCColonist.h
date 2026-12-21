@@ -220,6 +220,17 @@ private:
 	// keyed by actor name. Dead -> MarkSurvivorDead; despawned alive (a
 	// load wiping the village) -> UnregisterSurvivor.
 	bool bInColonyRegistry = false;
+
+public:
+	// Morale to join the registry with (a loaded save). Negative = the
+	// colony average. Set before BeginPlay; not replicated.
+	float SavedMorale = -1.0f;
+
+	// This person's own registry morale for the save; negative when they
+	// have no record (strangers, the dead).
+	float GetRegistryMorale() const;
+
+private:
 	class UQRColonyStateComponent* FindColonyState() const;
 	void RegisterInColony();
 

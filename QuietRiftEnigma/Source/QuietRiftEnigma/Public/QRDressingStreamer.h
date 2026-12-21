@@ -57,7 +57,8 @@ public:
 	int32 RingRadiusTiles = 2;
 
 	// HISM placements per tile. Live worst case is
-	// (2*RingRadiusTiles+1)^2 * this.
+	// (2*RingRadiusTiles+1)^2 * this per ring; a co-op server keeps one
+	// ring per player tile, four at most (QRTileRings.h).
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "QR|Streamer",
 		meta = (ClampMin = "8", ClampMax = "2000"))
 	int32 InstancesPerTile = 350;
@@ -131,11 +132,17 @@ private:
 
 	float GenCooldown = 0.0f;
 
+	// Async preload of every palette mesh / class (see PreloadPalettes).
+	TSharedPtr<struct FStreamableHandle> PalettePreload;
+	void PreloadPalettes();
+
 	// [QRBoot]: the first tile Generate is timed.
 	bool bBootFirstTileLogged = false;
 
 	FIntPoint TileAt(const FVector& WorldPos) const;
-	void RefreshRing(const FIntPoint& NewCenter);
+	void RefreshRing(const TArray<FIntPoint>& Centers);
+	// The tiles players stand in (deduplicated, host first, four at most).
+	TArray<FIntPoint> RingCenters;
 	void GenerateOnePending(const FVector& PlayerLoc);
 	void DestroyAllTiles();
 };

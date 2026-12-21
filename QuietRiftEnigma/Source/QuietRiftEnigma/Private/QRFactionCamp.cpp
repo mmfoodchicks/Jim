@@ -4,6 +4,7 @@
 #include "QRFactionComponent.h"
 #include "QRNPCActor.h"
 #include "QRRaidPartyAI.h"
+#include "QRRaidRules.h"
 #include "QRCivilianReactionComponent.h"
 #include "QRNPCMovement.h"
 #include "QRGameMode.h"
@@ -60,6 +61,7 @@ void AQRFactionCamp::BeginPlay()
 	{
 		Sim->OnRaidLaunched.AddDynamic(this, &AQRFactionCamp::HandleRaidLaunched);
 		Sim->OnRaidArrived.AddDynamic(this, &AQRFactionCamp::HandleRaidArrived);
+		Sim->OnRaidEnded.AddDynamic(this, &AQRFactionCamp::HandleRaidEnded);
 	}
 }
 
@@ -185,10 +187,22 @@ void AQRFactionCamp::HandleRaidArrived(FQRRaidPlan Plan)
 		AI->SourceCampId       = Plan.SourceCampId;
 		AI->SourceCamp         = this;
 		AI->RaidSerial         = Plan.RaidSerial;
+		// The first raider of a big enough party is the camp's leader.
+		if (!bLeaderInField && QRRaidRules::LeaderMarches(bLeaderAlive, Plan.PartySize, LeaderMarchPartySize))
+		{
+			bLeaderInField  = true;
+			AI->bCampLeader = true;
+			Raider->DisplayName = FText::Format(
+				NSLOCTEXT("QR", "CampLeaderName", "Leader of {0}"), DisplayName);
+		}
 		AI->HomeArriveRadiusCm = RingRadius + 200.0f;
 		AI->RegisterComponent();
 		AI->ApplyExperienceTier(Plan.Experience);
 	}
+
+	// Open the party's tally before anyone can report: its last raider's
+	// death or return is what ends the raid (HandleRaidEnded).
+	if (Sim) Sim->NoteRaidFielded(Plan.RaidSerial, Spawned);
 
 	if (Spawned > 0)
 	{
@@ -220,4 +234,32 @@ void AQRFactionCamp::OnLeaderDied()
 	}
 	UE_LOG(LogTemp, Log, TEXT("[AQRFactionCamp %s] leader died — camp regresses"),
 		*GetName());
+	if (AQRGameMode* GM = GetWorld() ? GetWorld()->GetAuthGameMode<AQRGameMode>() : nullptr)
+	{
+		GM->BroadcastColonyAlert(FText::Format(
+			NSLOCTEXT("QR", "CampLeaderDead", "The leader of {0} is dead. Their raids will be rash from now on."),
+			DisplayName));
+	}
+}
+
+
+void AQRFactionCamp::RestoreLeaderDead()
+{
+	bLeaderAlive   = false;
+	bLeaderInField = false;
+	if (Sim) Sim->FallbackLeadership = 0.0f;
+	if (Leader) Leader->LeadershipAptitude = 0.0f;
+}
+
+
+void AQRFactionCamp::HandleRaidEnded(int32 RaidSerial, bool bDefeated, int32 Survivors)
+{
+	if (!HasAuthority()) return;
+	AQRGameMode* GM = GetWorld() ? GetWorld()->GetAuthGameMode<AQRGameMode>() : nullptr;
+	if (!GM) return;
+	GM->BroadcastColonyAlert(bDefeated
+		? FText::Format(NSLOCTEXT("QR", "RaidWiped", "The raid from {0} is wiped out. They will think twice before the next."),
+			DisplayName)
+		: FText::Format(NSLOCTEXT("QR", "RaidWithdrew", "The raid is over: {0} raider(s) made it back to {1}."),
+			FText::AsNumber(Survivors), DisplayName));
 }

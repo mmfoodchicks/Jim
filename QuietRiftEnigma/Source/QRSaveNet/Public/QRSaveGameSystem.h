@@ -28,7 +28,7 @@ public:
 
 // Current save layout version — bump this whenever FQRGameSaveData or its nested structs change.
 // MigrateToCurrentVersion() must handle every intermediate step.
-static constexpr int32 QRCurrentSaveVersion = 15;
+static constexpr int32 QRCurrentSaveVersion = 16;
 
 // Singleton-accessible save/load coordinator
 UCLASS(BlueprintType, Blueprintable)

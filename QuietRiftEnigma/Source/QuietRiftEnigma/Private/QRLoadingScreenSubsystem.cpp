@@ -1,4 +1,6 @@
 #include "QRLoadingScreenSubsystem.h"
+#include "QRGameState.h"
+#include "QRJoinAddress.h"
 #include "QRLoadingScreenWidget.h"
 #include "SQRMoviePlayerLoadingScreen.h"
 #include "QRBootLog.h"
@@ -48,6 +50,7 @@ namespace QRLoadingScreenPrivate
 		case EQRLoadReason::ReturnToMenu: return TEXT("ReturnToMenu");
 		case EQRLoadReason::DirectPlay:   return TEXT("DirectPlay");
 		case EQRLoadReason::Other:        return TEXT("Other");
+		case EQRLoadReason::JoinGame:     return TEXT("JoinGame");
 		default:                          return TEXT("None");
 		}
 	}
@@ -101,9 +104,10 @@ void UQRLoadingScreenSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 				OnTravelFailed(World, Error);
 			});
 		NetworkFailureHandle = GEngine->OnNetworkFailure().AddWeakLambda(this,
-			[this](UWorld* World, UNetDriver* /*NetDriver*/, ENetworkFailure::Type /*FailureType*/, const FString& Error)
+			[this](UWorld* World, UNetDriver* /*NetDriver*/, ENetworkFailure::Type FailureType, const FString& Error)
 			{
 				OnTravelFailed(World, Error);
+				OnNetworkFailed(World, FailureType, Error);
 			});
 	}
 }
@@ -312,8 +316,15 @@ void UQRLoadingScreenSubsystem::OnPreLoadMap(const UGameInstance* OwningGameInst
 	}
 	if (TravelState == ETravelState::None && !bLoading)
 	{
-		return;   // not our travel and no screen up: nothing to carry over
+		if (!bJoinPending)
+		{
+			return;   // not our travel and no screen up: nothing to carry over
+		}
+		// The host answered a JoinSession and its map is about to load.
+		ShowScreen(EQRLoadReason::JoinGame);
+		TravelStartSeconds = FPlatformTime::Seconds();
 	}
+	bJoinPending = false;
 
 	if (TravelState == ETravelState::Preloading || TravelState == ETravelState::ReadyToOpen)
 	{
@@ -389,6 +400,96 @@ void UQRLoadingScreenSubsystem::OnTravelFailed(UWorld* World, const FString& Err
 	TravelState = ETravelState::None;
 	++PreloadSerial;
 	InternalCancel(TEXT("travel failed"));
+}
+
+// ── Co-op join ──────────────────────────────────────────────
+bool UQRLoadingScreenSubsystem::JoinSession(const FString& TypedAddress, const FString& PlayerName, FString& OutError)
+{
+	std::string Address, Why;
+	if (!QRJoinAddress::Normalize(std::string(TCHAR_TO_UTF8(*TypedAddress)), Address, Why))
+	{
+		OutError = FString(UTF8_TO_TCHAR(Why.c_str()));
+		return false;
+	}
+	UGameInstance* GI = GetGameInstance();
+	UWorld* World = GI ? GI->GetWorld() : nullptr;
+	APlayerController* PC = World ? GI->GetFirstLocalPlayerController(World) : nullptr;
+	if (!PC || bJoinPending || bLoading)
+	{
+		OutError = TEXT("Cannot connect right now.");
+		return false;
+	}
+
+	FString TravelURL(UTF8_TO_TCHAR(Address.c_str()));
+	const std::string GuestName = QRJoinAddress::CleanName(std::string(TCHAR_TO_UTF8(*PlayerName)));
+	if (!GuestName.empty())
+	{
+		TravelURL += TEXT("?Name=");
+		TravelURL += FString(UTF8_TO_TCHAR(GuestName.c_str()));
+	}
+	SessionNotice = FText::GetEmpty();
+	bJoinPending = true;
+	QRBoot::Mark(FString::Printf(TEXT("join: connecting to '%s'"), *FString(UTF8_TO_TCHAR(Address.c_str()))));
+	PC->ClientTravel(TravelURL, TRAVEL_Absolute);
+	return true;
+}
+
+void UQRLoadingScreenSubsystem::CancelJoin()
+{
+	if (!bJoinPending) return;
+	bJoinPending = false;
+	UGameInstance* GI = GetGameInstance();
+	UWorld* World = GI ? GI->GetWorld() : nullptr;
+	if (GEngine && World)
+	{
+		GEngine->CancelPending(World);
+	}
+	QRBoot::Mark(TEXT("join: cancelled by the player"));
+}
+
+FText UQRLoadingScreenSubsystem::ConsumeSessionNotice()
+{
+	const FText Out = SessionNotice;
+	SessionNotice = FText::GetEmpty();
+	return Out;
+}
+
+void UQRLoadingScreenSubsystem::OnNetworkFailed(UWorld* World, ENetworkFailure::Type FailureType, const FString& Error)
+{
+	if (World && World->GetGameInstance() != GetGameInstance())
+	{
+		return;
+	}
+	const bool bWasJoining = bJoinPending;
+	bJoinPending = false;
+	// A host that loses a guest keeps playing: only the guest's side is told.
+	if (!bWasJoining && World && World->GetNetMode() != NM_Client)
+	{
+		return;
+	}
+
+	QRJoinAddress::EFailure Kind = QRJoinAddress::EFailure::Lost;
+	if (FailureType == ENetworkFailure::FailureReceived || FailureType == ENetworkFailure::OutdatedClient
+		|| FailureType == ENetworkFailure::OutdatedServer)
+	{
+		Kind = QRJoinAddress::EFailure::Refused;
+	}
+	else if (bWasJoining)
+	{
+		Kind = QRJoinAddress::EFailure::CouldNotConnect;
+	}
+	const std::string Line = QRJoinAddress::FailureLine(Kind, std::string(TCHAR_TO_UTF8(*Error)));
+	SessionNotice = FText::FromString(FString(UTF8_TO_TCHAR(Line.c_str())));
+	UE_LOG(LogQRLoading, Warning, TEXT("[QRLoading] co-op session ended: %s"), *SessionNotice.ToString());
+
+	// A guest still behind the loading screen has nothing left to wait for.
+	// The engine now returns this client to the default map (the main
+	// menu), which shows the notice.
+	if (bLoading && TravelState == ETravelState::None)
+	{
+		InternalCancel(TEXT("network failure"));
+	}
+	OnSessionNotice.Broadcast();
 }
 
 // ─────────────────────────────────────────────────────────────────────
@@ -997,8 +1098,15 @@ bool UQRLoadingScreenSubsystem::TickLoading(float DeltaTime)
 			{
 				// Net client: the server builds the world, nothing here claims
 				// the screen. Reveal once our pawn exists, or after a timeout.
+				// A host still behind its own loading screen has no ground
+				// for us yet: wait for its build (MaxLoadingSeconds bounds it).
 				APlayerController* PC = GI->GetFirstLocalPlayerController(World);
-				if (PC && PC->GetPawn())
+				const AQRGameState* QRState = World->GetGameState<AQRGameState>();
+				if (QRState && !QRState->bWorldReady)
+				{
+					SinceLandedSeconds = 0.0f;
+				}
+				else if (PC && PC->GetPawn())
 				{
 					StartReveal(TEXT("client pawn possessed"));
 				}

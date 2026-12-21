@@ -339,7 +339,9 @@ void AQRNPCColonist::AdvanceTeams(UWorld* World,float Hours,float Seconds)
 		if (Operator)
 		{
 			Assigned.Add(Operator);
-			It->Crafting->CrewRate=FMath::Clamp(Best,.35f,2.f);
+			// A good operator speeds the bench; a poor one must never make it
+			// slower than the same bench with nobody at it.
+			It->Crafting->CrewRate=FMath::Clamp(Best,1.f,2.f);
 		}
 	}
 }

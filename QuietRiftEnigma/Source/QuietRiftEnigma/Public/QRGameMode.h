@@ -6,6 +6,7 @@
 #include "QRSaveTypes.h"
 #include "QRBootLog.h"
 #include "QRSessionSave.h"
+#include "QRGuestRoster.h"
 #include "QRGameMode.generated.h"
 
 class UQRColonyStateComponent;
@@ -272,6 +273,10 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "World")
 	float GetDayProgress() const;
 
+	// Co-op: push the worldgen parameters and the "world is built" flag to
+	// AQRGameState (1 Hz from Tick; replicates only on change).
+	void PublishSessionToClients();
+
 	// Skip the world clock forward by GameHours. Applied on the next Tick
 	// as one large step, so weather, camp sims, husbandry, farm plots,
 	// the sky and the day counter all see the jump. Used by the
@@ -344,9 +349,23 @@ public:
 	// exists), so either order of BeginPlays works.
 	void GrantPendingStarterKit(AQRCharacter* Player);
 
+	// The kit itself (survival only). Every new co-op guest gets one too.
+	void GiveStarterKit(AQRCharacter* Player);
+
+	// ── Co-op guests ────────────────────────────
+	// A guest is placed beside the host and given their saved character
+	// (or a starter kit) once per visit. The host's save holds one record
+	// per guest (FQRGameSaveData::GuestPlayers, v16).
+	void WelcomeGuest(APlayerController* PC);
+	void WelcomeConnectedGuests();
+
+	// Where a revived or stranded player goes.
+	FVector GetRespawnLocation() const;
+
 	// ── Death / Respawn ─────────────────────────
 	// Called by AQRCharacter::OnDied. Mounts a death screen on the local
-	// PC, sets a timer for RespawnDelaySeconds, then RestartPlayer-s.
+	// PC, sets a timer for RespawnDelaySeconds, then revives the same pawn
+	// at the start (AQRCharacter::Revive): inventory and HUD survive.
 	UFUNCTION(BlueprintCallable, Category = "Player")
 	void HandlePlayerDied(AQRCharacter* DeadPawn);
 
@@ -449,6 +468,28 @@ private:
 
 	// Hotbar rebind after an inventory restore (save v3+).
 	void RestoreHotbar(AQRCharacter* Player);
+	void RestoreHotbarFrom(AQRCharacter* Player, const TArray<FName>& Ids,
+		const TArray<FGuid>& Guids, int32 WantActive);
+
+	FString GuestKeyFor(const APlayerController* PC) const;
+	void CaptureGuest(AQRCharacter* Guest, const FString& GuestKey);
+	void CaptureConnectedGuests();
+	void PlaceBesideHost(AQRCharacter* Guest, int32 JoinIndex);
+	// A dead player is saved as the pending revive would leave them.
+	void CaptureDeadAsRevived(const AQRCharacter* Player, FQRSurvivorSaveData& Out) const;
+
+	UFUNCTION()
+	void HandleGuestPawnEndPlay(AActor* Actor, EEndPlayReason::Type Reason);
+
+	// Session copy of every guest record, by key; written into each save.
+	TMap<FString, FQRGuestSaveData> GuestRecords;
+	// Live guest pawns and the key each was welcomed under.
+	TMap<TWeakObjectPtr<AQRCharacter>, FString> GuestPawnKeys;
+	QRGuestRoster::FApplied GuestVisits;
+	int32 GuestJoinCount = 0;
+
+	// Set by QuickLoad (QR_Load), cleared when its snapshot is applied.
+	bool bQuickLoadInFlight = false;
 
 	// Faction camp sims (save v5). Game-module struct, so the GameMode
 	// copies it -- same documented exception as the hotbar.

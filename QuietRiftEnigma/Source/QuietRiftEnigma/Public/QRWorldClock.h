@@ -1,0 +1,54 @@
+#pragma once
+
+// The shared world clock, engine-free (Tools/Tests/world_clock.cpp).
+//
+// The server owns the clock. It replicates a start point and a rate, not
+// the time itself: every machine then advances the clock locally from the
+// synchronised server time, so nothing replicates per tick. The server
+// sends a new start point only when its real clock has moved away from
+// what the clients are predicting (a load, a sleep skip, a cheat).
+namespace QRWorldClock
+{
+	struct FSync
+	{
+		float BaseWorldSeconds  = 0.0f;   // world clock at the start point
+		float BaseServerSeconds = 0.0f;   // server time at the start point
+		float Rate              = 1.0f;   // world seconds per server second
+		float DayLengthSeconds  = 1200.0f;
+	};
+
+	inline float WorldSeconds(const FSync& Sync, float ServerNowSeconds)
+	{
+		const float Elapsed = ServerNowSeconds - Sync.BaseServerSeconds;
+		// A client's server-time estimate can briefly sit before the start
+		// point right after a resync: hold at the start instead of rewinding.
+		return Sync.BaseWorldSeconds + (Elapsed > 0.0f ? Elapsed * Sync.Rate : 0.0f);
+	}
+
+	inline float DayProgress(float WorldSecondsNow, float DayLengthSeconds)
+	{
+		if (DayLengthSeconds <= 0.0f || WorldSecondsNow <= 0.0f) return 0.0f;
+		const float Days = WorldSecondsNow / DayLengthSeconds;
+		return Days - static_cast<float>(static_cast<long long>(Days));
+	}
+
+	inline int DayNumber(float WorldSecondsNow, float DayLengthSeconds)
+	{
+		if (DayLengthSeconds <= 0.0f || WorldSecondsNow <= 0.0f) return 1;
+		return static_cast<int>(static_cast<long long>(WorldSecondsNow / DayLengthSeconds)) + 1;
+	}
+
+	// Same rule as the server's wildlife and NPC schedules.
+	inline bool IsNight(float Progress) { return Progress > 0.5f; }
+
+	// True when the clients' prediction is wrong enough to send a new
+	// start point. The server's own clock moves in coarse steps (its tick
+	// interval), so the tolerance must be larger than one step.
+	inline bool NeedsResync(const FSync& Sync, float ActualWorldSeconds, float ServerNowSeconds,
+		float ActualDayLengthSeconds, float ToleranceSeconds)
+	{
+		if (Sync.DayLengthSeconds != ActualDayLengthSeconds) return true;
+		const float Drift = WorldSeconds(Sync, ServerNowSeconds) - ActualWorldSeconds;
+		return Drift > ToleranceSeconds || Drift < -ToleranceSeconds;
+	}
+}

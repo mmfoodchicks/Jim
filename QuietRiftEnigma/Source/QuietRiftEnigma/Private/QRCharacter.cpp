@@ -78,6 +78,7 @@
 #include "Engine/StaticMesh.h"
 #include "Engine/StaticMeshSocket.h"
 #include "Blueprint/UserWidget.h"
+#include "QRDeathScreenWidget.h"
 #include "Camera/CameraComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/SpringArmComponent.h"
@@ -3159,11 +3160,12 @@ void AQRCharacter::OnDied_Implementation()
 	GetMesh()->SetSimulatePhysics(true);
 	GetCapsuleComponent()->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 
-	// Hand off to the game mode to mount the death screen + schedule a
-	// respawn. Server authority only — clients receive the new pawn via
-	// the standard PlayerController possession path.
+	// Hand off to the game mode to show the death screen and schedule the
+	// respawn. Server only: the same pawn is revived in place, and clients
+	// get the ragdoll and the screen through the RPCs below.
 	if (HasAuthority())
 	{
+		Multicast_SetDeathPose(true);
 		if (AQRGameMode* GM = GetWorld() ? GetWorld()->GetAuthGameMode<AQRGameMode>() : nullptr)
 		{
 			GM->HandlePlayerDied(this);
@@ -3202,12 +3204,66 @@ void AQRCharacter::Revive(FVector Location, FRotator Rotation)
 	// Teleport to the respawn point.
 	SetActorLocationAndRotation(Location, Rotation, /*bSweep*/ false,
 		/*OutHit*/ nullptr, ETeleportType::TeleportPhysics);
+	Multicast_SetDeathPose(false);
+	Client_HideDeathScreen();
 
 	// Re-enable input on the controlling PC (OnDied disabled it).
 	if (APlayerController* PC = Cast<APlayerController>(GetController()))
 	{
 		PC->EnableInput(PC);
 	}
+}
+
+void AQRCharacter::Client_ShowDeathScreen_Implementation(TSubclassOf<UUserWidget> ScreenClass, float RespawnSeconds)
+{
+	APlayerController* PC = Cast<APlayerController>(GetController());
+	if (!PC || !PC->IsLocalController()) return;
+	PC->DisableInput(PC);
+	if (DeathScreen)
+	{
+		DeathScreen->RemoveFromParent();
+		DeathScreen = nullptr;
+	}
+	if (!ScreenClass) return;
+	DeathScreen = CreateWidget<UUserWidget>(PC, ScreenClass);
+	if (!DeathScreen) return;
+	DeathScreen->AddToViewport(/*ZOrder*/ 1000);
+	if (UQRDeathScreenWidget* Timed = Cast<UQRDeathScreenWidget>(DeathScreen.Get()))
+	{
+		Timed->StartCountdown(RespawnSeconds);
+	}
+}
+
+void AQRCharacter::Client_HideDeathScreen_Implementation()
+{
+	// Without this the overlay stays up showing "Respawning in 0".
+	if (DeathScreen)
+	{
+		DeathScreen->RemoveFromParent();
+		DeathScreen = nullptr;
+	}
+	APlayerController* PC = Cast<APlayerController>(GetController());
+	if (PC && PC->IsLocalController()) PC->EnableInput(PC);
+}
+
+void AQRCharacter::Multicast_SetDeathPose_Implementation(bool bDead)
+{
+	if (HasAuthority()) return;   // OnDied / Revive already did the server's copy
+	USkeletalMeshComponent* Body = GetMesh();
+	if (bDead)
+	{
+		if (Body) Body->SetSimulatePhysics(true);
+		GetCapsuleComponent()->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		return;
+	}
+	if (Body)
+	{
+		Body->SetSimulatePhysics(false);
+		Body->AttachToComponent(GetCapsuleComponent(),
+			FAttachmentTransformRules::SnapToTargetNotIncludingScale);
+		Body->SetRelativeLocationAndRotation(MeshBaseRelLocation, MeshBaseRelRotation);
+	}
+	GetCapsuleComponent()->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
 }
 
 // ─── Biome ambient audio ─────────────────────────────────────────────

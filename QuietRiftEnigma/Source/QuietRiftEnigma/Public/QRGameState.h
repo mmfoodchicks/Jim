@@ -9,6 +9,33 @@ class UQRResearchComponent;
 class UQRWeatherComponent;
 class UQRLeaderComponent;
 
+// The world clock's replicated start point (rules in QRWorldClock.h).
+USTRUCT()
+struct FQRClockSync
+{
+	GENERATED_BODY()
+
+	UPROPERTY() float BaseWorldSeconds  = 0.0f;
+	UPROPERTY() float BaseServerSeconds = 0.0f;
+	UPROPERTY() float Rate              = 1.0f;
+	UPROPERTY() float DayLengthSeconds  = 1200.0f;
+};
+
+// What a client needs to rebuild the server's biome grid: the session
+// seed is rolled (or read from the save) on the server only.
+USTRUCT()
+struct FQRWorldGenNet
+{
+	GENERATED_BODY()
+
+	UPROPERTY() int32 Seed       = 0;
+	UPROPERTY() float MapSizeKm  = 0.0f;
+	UPROPERTY() float CellMeters = 0.0f;
+	UPROPERTY() int32 Version    = -1;
+	// False until the server has generated; clients ignore it before.
+	UPROPERTY() bool  bPublished = false;
+};
+
 /**
  * Game state that actually CARRIES the three shared world components
  * everything else looks up on the GameState (the GameMode's tick,
@@ -57,5 +84,51 @@ public:
 	UFUNCTION(BlueprintPure, Category = "QR|Mode", meta = (WorldContext = "WorldContextObject"))
 	static bool IsCreativeMode(const UObject* WorldContextObject);
 
+	// ── World clock (replicated start point, advanced locally) ──────
+	// Every reader of the time of day that can run on a client (sky, fog,
+	// stars, HUD) uses these; the GameMode's own fields exist on the
+	// server only.
+	UFUNCTION(BlueprintPure, Category = "QR|Time")
+	float GetWorldClockSeconds() const;
+
+	// 0 = dawn, 0.25 = noon, 0.5 = sunset, 0.75 = midnight.
+	UFUNCTION(BlueprintPure, Category = "QR|Time")
+	float GetDayProgress() const;
+
+	UFUNCTION(BlueprintPure, Category = "QR|Time")
+	int32 GetDayNumber() const;
+
+	UFUNCTION(BlueprintPure, Category = "QR|Time")
+	bool IsNight() const;
+
+	// Server: called by the GameMode after it moves its clock. Sends a new
+	// start point only when the clients' prediction has drifted (or
+	// bForce: a load, a new session).
+	void ServerSyncClock(float ActualWorldSeconds, float DayLengthSeconds, bool bForce);
+
+	// Server: called once the worldgen grid exists (and again when a load
+	// regenerates it).
+	void ServerPublishWorldGen(int32 Seed, float MapSizeKm, float CellMeters, int32 Version);
+
+	// Server: true once the loading-screen world build has finished.
+	// Clients keep their loading screen up until it arrives.
+	UPROPERTY(Replicated, BlueprintReadOnly, Category = "QR|World")
+	bool bWorldReady = false;
+
+	void ServerSetWorldReady(bool bReady);
+
+	const FQRWorldGenNet& GetWorldGenNet() const { return WorldGenNet; }
+
+	virtual void BeginPlay() override;
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+
+protected:
+	UPROPERTY(Replicated)
+	FQRClockSync ClockSync;
+
+	UPROPERTY(ReplicatedUsing = OnRep_WorldGenNet)
+	FQRWorldGenNet WorldGenNet;
+
+	UFUNCTION()
+	void OnRep_WorldGenNet();
 };

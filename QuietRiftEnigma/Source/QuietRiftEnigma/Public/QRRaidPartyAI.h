@@ -73,6 +73,12 @@ public:
 	UPROPERTY(BlueprintReadOnly, Category = "QR|Raid")
 	int32 RaidSerial = 0;
 
+	// This raider is the launching camp's leader, out with a big raid. If
+	// they die here the camp loses its leader for good
+	// (AQRFactionCamp::OnLeaderDied). Set by the camp at spawn.
+	UPROPERTY(BlueprintReadOnly, Category = "QR|Raid")
+	bool bCampLeader = false;
+
 	// 2D distance from CampOrigin that counts as "home" on retreat. Set
 	// by the camp to clear its mesh (the old 300 cm sat inside it).
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "QR|Raid")

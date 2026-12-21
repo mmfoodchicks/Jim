@@ -1,4 +1,5 @@
 #include "QRMissionDirector.h"
+#include "QRMissionRules.h"
 #include "QRCharacter.h"
 #include "QRInventoryComponent.h"
 #include "QRItemInstance.h"
@@ -26,7 +27,7 @@ UQRMissionDirector::UQRMissionDirector()
 FName UQRMissionDirector::RollNewMission()
 {
 	if (!MissionTemplateTable) return NAME_None;
-	if (ActiveMissions.Num() >= MaxConcurrentMissions) return NAME_None;
+	if (GetProceduralMissionCount() >= MaxConcurrentMissions) return NAME_None;
 
 	// Build a weighted candidate list, skipping any template already
 	// active.
@@ -72,7 +73,7 @@ bool UQRMissionDirector::StartMissionById(FName MissionId)
 {
 	if (!MissionTemplateTable || MissionId.IsNone()) return false;
 	if (IsMissionActive(MissionId)) return false;
-	if (ActiveMissions.Num() >= MaxConcurrentMissions) return false;
+	if (GetProceduralMissionCount() >= MaxConcurrentMissions) return false;
 
 	const FQRMissionTemplateRow* Row =
 		MissionTemplateTable->FindRow<FQRMissionTemplateRow>(MissionId, TEXT("QRMissionStart"), false);
@@ -86,7 +87,7 @@ bool UQRMissionDirector::StartMissionById(FName MissionId)
 FName UQRMissionDirector::IssueDirectiveMission(EQRLeaderType LeaderType, FName AffectedStat)
 {
 	if (!MissionTemplateTable) return NAME_None;
-	if (ActiveMissions.Num() >= MaxConcurrentMissions) return NAME_None;
+	if (GetProceduralMissionCount() >= MaxConcurrentMissions) return NAME_None;
 
 	// Pick a template family that matches the leader's domain. The
 	// priority list's mission templates have descriptive ids
@@ -494,11 +495,65 @@ void UQRMissionDirector::SpawnSiteCache(const FQRActiveMission& Mission,
 }
 
 
-void UQRMissionDirector::AbandonMission(FName MissionId)
+bool UQRMissionDirector::AbandonMission(FName MissionId)
 {
-	ActiveMissions.RemoveAll([&](const FQRActiveMission& M) {
-		return M.MissionId == MissionId;
+	const int32 Removed = ActiveMissions.RemoveAll([&](const FQRActiveMission& M) {
+		return M.MissionId == MissionId && QRMissionRules::CanAbandon(M.bDirective);
 	});
+	if (Removed > 0) OnMissionWithdrawn.Broadcast(MissionId);
+	return Removed > 0;
+}
+
+
+void UQRMissionDirector::AdvanceGameHours(float DeltaGameHours)
+{
+	if (DeltaGameHours <= 0.0f) return;
+	TArray<FName> Lapsed;
+	for (FQRActiveMission& M : ActiveMissions)
+	{
+		M.AgeHours += DeltaGameHours;
+		if (QRMissionRules::Expired(M.bDirective, M.AgeHours, static_cast<int32>(M.Family),
+			M.CurrentProgress, M.TargetQuantity))
+		{
+			Lapsed.Add(M.MissionId);
+		}
+	}
+	for (const FName& Id : Lapsed)
+	{
+		FText Name = FText::FromName(Id);
+		for (const FQRActiveMission& M : ActiveMissions)
+		{
+			if (M.MissionId == Id) { Name = GetMissionTitle(M); break; }
+		}
+		ActiveMissions.RemoveAll([&](const FQRActiveMission& M) { return M.MissionId == Id && !M.bDirective; });
+		UE_LOG(LogTemp, Log, TEXT("[QRMissionDirector] mission '%s' lapsed"), *Id.ToString());
+		if (AQRCharacter* Player = HookedPlayer.Get())
+		{
+			Player->NotifyHUD(FText::Format(
+				NSLOCTEXT("QR", "MissionLapsed", "Mission lapsed: {0}. The board has room for another."), Name));
+		}
+		OnMissionWithdrawn.Broadcast(Id);
+	}
+}
+
+
+FText UQRMissionDirector::GetMissionTitle(const FQRActiveMission& Mission) const
+{
+	if (Mission.bDirective && !Mission.Title.IsEmpty()) return Mission.Title;
+	if (MissionTemplateTable)
+	{
+		const FQRMissionTemplateRow* Row = MissionTemplateTable->FindRow<FQRMissionTemplateRow>(
+			Mission.MissionId, TEXT("QRMissionTitle"), false);
+		if (Row && !Row->DisplayName.IsEmpty()) return Row->DisplayName;
+	}
+	return FText::FromName(Mission.MissionId);
+}
+
+
+float UQRMissionDirector::GetMissionHoursLeft(const FQRActiveMission& Mission) const
+{
+	return QRMissionRules::HoursLeft(Mission.bDirective, Mission.AgeHours,
+		static_cast<int32>(Mission.Family), Mission.CurrentProgress, Mission.TargetQuantity);
 }
 
 
@@ -506,6 +561,67 @@ bool UQRMissionDirector::IsMissionActive(FName MissionId) const
 {
 	return ActiveMissions.ContainsByPredicate(
 		[&](const FQRActiveMission& M) { return M.MissionId == MissionId; });
+}
+
+
+int32 UQRMissionDirector::GetProceduralMissionCount() const
+{
+	int32 Count = 0;
+	for (const FQRActiveMission& M : ActiveMissions)
+	{
+		if (!M.bDirective) ++Count;
+	}
+	return Count;
+}
+
+
+bool UQRMissionDirector::IssueColonyDirective(FName DirectiveId, FName TargetId, int32 Quantity,
+	const FText& Title, const FText& Detail)
+{
+	if (DirectiveId.IsNone()) return false;
+	if (IsMissionActive(DirectiveId)) return true;
+
+	FQRActiveMission M;
+	M.MissionId       = DirectiveId;
+	M.TargetId        = TargetId;
+	M.TargetQuantity  = FMath::Max(1, Quantity);
+	M.Family          = EQRMissionFamily::FetchItem;
+	M.IssuedAt        = FDateTime::UtcNow();
+	M.bDirective      = true;
+	M.Title           = Title;
+	M.Detail          = Detail;
+	ActiveMissions.Add(M);
+	OnMissionIssued.Broadcast(DirectiveId);
+	UE_LOG(LogTemp, Log, TEXT("[QRMissionDirector] directive '%s' issued (target=%s x%d)"),
+		*DirectiveId.ToString(), *TargetId.ToString(), M.TargetQuantity);
+	return true;
+}
+
+
+void UQRMissionDirector::SetDirectiveProgress(FName DirectiveId, int32 Measured, int32 Quantity)
+{
+	for (FQRActiveMission& M : ActiveMissions)
+	{
+		if (!M.bDirective || M.MissionId != DirectiveId) continue;
+		if (Quantity > 0) M.TargetQuantity = Quantity;
+		const int32 Clamped = FMath::Clamp(Measured, 0, M.TargetQuantity);
+		if (Clamped != M.CurrentProgress)
+		{
+			M.CurrentProgress = Clamped;
+			OnMissionProgress.Broadcast(DirectiveId, Clamped);
+		}
+		return;
+	}
+}
+
+
+void UQRMissionDirector::EndDirective(FName DirectiveId, bool bCompleted)
+{
+	const int32 Removed = ActiveMissions.RemoveAll([&](const FQRActiveMission& M)
+	{
+		return M.bDirective && M.MissionId == DirectiveId;
+	});
+	if (Removed > 0 && bCompleted) OnMissionCompleted.Broadcast(DirectiveId);
 }
 
 
@@ -559,7 +675,12 @@ void UQRMissionDirector::BindColonyLeader(UQRLeaderComponent* Leader)
 
 void UQRMissionDirector::HandleLeaderQuestIssued(EQRLeaderType LeaderType, FName AffectedStat)
 {
-	IssueDirectiveMission(LeaderType, AffectedStat);
+	// The colony leader's directives are issued by AQRGameMode from the
+	// leader's saved state (TickColonyLeader), not from this one-shot
+	// event: an event dropped at a full board, or lost across a save,
+	// left the leader waiting on a quest nobody had.
+	UE_LOG(LogTemp, Log, TEXT("[QRMissionDirector] leader %d asks for help with '%s'"),
+		static_cast<int32>(LeaderType), *AffectedStat.ToString());
 }
 
 
@@ -652,7 +773,8 @@ void UQRMissionDirector::HandleItemQuantityAdded(FName ItemId, int32 Qty)
 	TArray<FName> Matching;
 	for (const FQRActiveMission& M : ActiveMissions)
 	{
-		if (M.Family == EQRMissionFamily::FetchItem && M.TargetId == ItemId)
+		// Directives count what the colony holds, not what the player lifts.
+		if (!M.bDirective && M.Family == EQRMissionFamily::FetchItem && M.TargetId == ItemId)
 		{
 			Matching.Add(M.MissionId);
 		}

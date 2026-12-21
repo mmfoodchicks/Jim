@@ -19,6 +19,8 @@ public:
 	TWeakObjectPtr<UObject> Subject;
 	int32 Action=0;
 	FString Offer;
+	// For actions on a record with no UObject of its own (a mission id).
+	FName RecordId;
 	UFUNCTION() void Press();
 };
 
@@ -32,6 +34,8 @@ public:
 	void OpenAt(AActor* InSite);
 	void Execute(int32 Action,UObject* Subject,const FString& Offer);
 	UFUNCTION() void Close();
+	// The record id of the button being pressed; set by the button itself.
+	FName PressedRecord;
 protected:
 	virtual TSharedRef<SWidget> RebuildWidget() override;
 	virtual void NativeTick(const FGeometry& Geometry,float DeltaTime) override;
@@ -51,5 +55,5 @@ private:
 	FString Pending;
 	bool Accessible() const;
 	void Refresh();
-	void Option(const FString& Label,int32 Action,UObject* Subject=nullptr);
+	void Option(const FString& Label,int32 Action,UObject* Subject=nullptr,FName RecordId=NAME_None);
 };

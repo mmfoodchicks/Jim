@@ -96,6 +96,8 @@ struct QRSAVENET_API FQRCampSaveData
 	UPROPERTY() int32 NextRaidSerial = 1;
 	UPROPERTY() int32 LastCreditedSerial = 0;
 	UPROPERTY() float PopulationFraction = 0.0f;
+	// SaveVersion 16: the camp's leader died in a raid. Older saves: alive.
+	UPROPERTY() bool bLeaderDead = false;
 };
 
 // Serializable weapon runtime state (per-equipped weapon on a survivor)
@@ -358,11 +360,33 @@ struct QRSAVENET_API FQRNPCSaveData
 	UPROPERTY() uint8   SurvivorNeed       = 0;   // EQRSurvivorNeed; 0 = re-pick from the name
 	UPROPERTY() bool    bNeedMet           = false;
 
+	// SaveVersion 16: this person's own morale (the registry record,
+	// without the field overlay). Negative = not saved; they rejoin at
+	// the colony average, as every colonist did before v16.
+	UPROPERTY() float   Morale             = -1.0f;
+
 	// SaveVersion 14: the person's look. None = pick a fresh one from the
 	// name (older saves); the uniform is not saved, it follows the job.
 	UPROPERTY() FName   AppearancePreset;
 	UPROPERTY() int32   AppearanceSeed     = 0;
 	UPROPERTY() uint8   AppearanceBody     = 0;   // EQRBodyType
+};
+
+// One co-op guest's character, kept in the host's save (v16). PlayerKey is
+// the unique net id when the platform has a stable one, else the player
+// name (rules: QRGuestRoster.h in the game module). Armour, hand, offhand
+// and loaded rounds ride in Inventory, as they do for the host.
+USTRUCT()
+struct QRSAVENET_API FQRGuestSaveData
+{
+	GENERATED_BODY()
+
+	UPROPERTY() FString PlayerKey;
+	UPROPERTY() FQRSurvivorSaveData PlayerData;
+	UPROPERTY() FQRInventorySaveData Inventory;
+	UPROPERTY() TArray<FName> HotbarSlotItemIds;
+	UPROPERTY() TArray<FGuid> HotbarSlotGuids;
+	UPROPERTY() int32 HotbarActiveSlot = -1;
 };
 
 // Colony-level contracts survive changes of department head. Active and
@@ -435,6 +459,10 @@ struct QRSAVENET_API FQRGameSaveData
 	// for), so restarting from the template alone lost it on load.
 	UPROPERTY() TMap<FName, FName> DirectorMissionTargets;
 	UPROPERTY() TMap<FName, int32> DirectorMissionQuantities;
+
+	// SaveVersion 16: game hours each live mission has been on the board,
+	// so a reload doesn't restart its expiry clock.
+	UPROPERTY() TMap<FName, float> DirectorMissionAgeHours;
 
 	// World delta
 	UPROPERTY() TArray<FQRChunkDelta> ChunkDeltas;
@@ -517,4 +545,9 @@ struct QRSAVENET_API FQRGameSaveData
 	// ammo + the item browser. Pre-v9 saves migrate to true: they were all
 	// played with free ammo and the browser.
 	UPROPERTY() bool bCreativeMode = false;
+
+	// v16: co-op guests' characters, one record each. The host's own
+	// character stays in PlayerData / PlayerInventory above. Guests who are
+	// offline at save time keep the record from when they left.
+	UPROPERTY() TArray<FQRGuestSaveData> GuestPlayers;
 };

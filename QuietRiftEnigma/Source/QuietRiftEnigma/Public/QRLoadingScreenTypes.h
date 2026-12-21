@@ -20,7 +20,8 @@ enum class EQRLoadReason : uint8
 	Continue     UMETA(DisplayName = "Continue"),
 	ReturnToMenu UMETA(DisplayName = "Return To Menu"),
 	DirectPlay   UMETA(DisplayName = "Direct Play"),   // PIE / standalone straight into a gameplay map
-	Other        UMETA(DisplayName = "Other")
+	Other        UMETA(DisplayName = "Other"),
+	JoinGame     UMETA(DisplayName = "Join Game")       // a co-op guest connecting to a host
 };
 
 // One weighted stage of a loading phase. Weight is relative within the

@@ -90,6 +90,15 @@ float UQRColonyStateComponent::GetSurvivorMorale(FName SurvivorId) const
 	return ColonyMorale;
 }
 
+float UQRColonyStateComponent::GetSurvivorBaseMorale(FName SurvivorId) const
+{
+	for (const FQRSurvivorRecord& Record : SurvivorRecords)
+	{
+		if (Record.SurvivorId == SurvivorId && Record.bIsAlive) return Record.Morale;
+	}
+	return -1.0f;
+}
+
 void UQRColonyStateComponent::RegisterSurvivor(FQRSurvivorRecord Record)
 {
 	for (const FQRSurvivorRecord& Existing : SurvivorRecords)

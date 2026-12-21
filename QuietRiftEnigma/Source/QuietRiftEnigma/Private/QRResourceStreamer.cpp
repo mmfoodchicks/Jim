@@ -1,4 +1,5 @@
 #include "QRResourceStreamer.h"
+#include "QRTileRings.h"
 #include "QRCrashClearing.h"
 #include "QRClearingLayout.h"
 #include "QRWildlands.h"
@@ -38,6 +39,7 @@
 #include "Engine/World.h"
 #include "CollisionQueryParams.h"
 #include "GameFramework/Pawn.h"
+#include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
 #include "Math/RandomStream.h"
 
@@ -260,8 +262,11 @@ void AQRResourceStreamer::Tick(float DeltaTime)
 		if (BuildGM->IsWorldBuildActive()) return;
 	}
 
-	APawn* Player = UGameplayStatics::GetPlayerPawn(this, 0);
-	if (!Player) return;
+	// Every player needs gatherables under them, not just the host
+	// (QRTileRings.h: union of rings, shared tiles once, four rings at most).
+	TArray<FVector> Viewers;
+	GatherViewers(Viewers);
+	if (Viewers.Num() == 0) return;
 
 	// The GameMode computes the surface start during its BeginPlay, after
 	// this actor spawned; latch it on the first tick.
@@ -275,18 +280,22 @@ void AQRResourceStreamer::Tick(float DeltaTime)
 		}
 	}
 
-	const FVector PlayerLoc = Player->GetActorLocation();
 	ForestCooldown-=DeltaTime;
 	if (ForestCooldown<=0.f)
 	{
 		ForestCooldown=.3f;
-		RefreshForestNodes(PlayerLoc);
+		RefreshForestNodes(Viewers);
 	}
-	const FIntPoint NowTile = TileAt(PlayerLoc);
-	if (NowTile != CenterTile)
+	TArray<FIntPoint> ViewerTiles;
+	for (const FVector& At : Viewers) ViewerTiles.Add(TileAt(At));
+	TArray<FIntPoint> NowCenters;
+	NowCenters.SetNum(QRTileRings::MaxCenters);
+	NowCenters.SetNum(QRTileRings::DistinctCenters(ViewerTiles.GetData(), ViewerTiles.Num(), NowCenters.GetData()));
+	// CenterTile doubles as the "rebuild the ring" sentinel (QRNoTile).
+	if (CenterTile == QRNoTile || NowCenters != RingCenters)
 	{
-		CenterTile = NowTile;
-		RefreshRing(NowTile);
+		CenterTile = NowCenters[0];
+		RefreshRing(NowCenters);
 	}
 
 	GenCooldown -= DeltaTime;
@@ -320,7 +329,20 @@ void AQRResourceStreamer::PrimeAround(const FVector& Center)
 	}
 	const FIntPoint T = TileAt(Center);
 	CenterTile = T;
-	RefreshRing(T);
+	RefreshRing({ T });
+}
+
+void AQRResourceStreamer::GatherViewers(TArray<FVector>& Out) const
+{
+	const UWorld* W = GetWorld();
+	if (!W) return;
+	// Controller order: the host is first, so it is never the one the
+	// four-ring budget leaves out.
+	for (FConstPlayerControllerIterator It = W->GetPlayerControllerIterator(); It; ++It)
+	{
+		const APlayerController* PC = It->Get();
+		if (const APawn* Body = PC ? PC->GetPawn() : nullptr) Out.Add(Body->GetActorLocation());
+	}
 }
 
 bool AQRResourceStreamer::GenerateNextPendingTile()
@@ -344,33 +366,40 @@ bool AQRResourceStreamer::GenerateNextPendingTile()
 	return false;
 }
 
-void AQRResourceStreamer::RefreshRing(const FIntPoint& Center)
+void AQRResourceStreamer::RefreshRing(const TArray<FIntPoint>& Centers)
 {
-	// Unload only beyond radius + 1: walking along a tile edge used to
-	// destroy and respawn a whole row per crossing.
+	RingCenters = Centers;
+	const FIntPoint* Data = RingCenters.GetData();
+	const int32 Num = RingCenters.Num();
+
+	// Unload only beyond radius + 1 of every player: walking along a tile
+	// edge used to destroy and respawn a whole row per crossing.
 	TArray<FIntPoint> Drop;
 	for (const TPair<FIntPoint, FQRResourceLiveTile>& Pair : LiveTiles)
 	{
-		const FIntPoint D = Pair.Key - Center;
-		if (FMath::Max(FMath::Abs(D.X), FMath::Abs(D.Y)) > RingRadiusTiles + 1)
-		{
-			Drop.Add(Pair.Key);
-		}
+		if (QRTileRings::ShouldDrop(Pair.Key, Data, Num, RingRadiusTiles)) Drop.Add(Pair.Key);
 	}
 	for (const FIntPoint& T : Drop) UnloadTile(T);
 
 	PendingTiles.Reset();
-	for (int32 Dx = -RingRadiusTiles; Dx <= RingRadiusTiles; ++Dx)
+	for (const FIntPoint& Center : RingCenters)
 	{
-		for (int32 Dy = -RingRadiusTiles; Dy <= RingRadiusTiles; ++Dy)
+		for (int32 Dx = -RingRadiusTiles; Dx <= RingRadiusTiles; ++Dx)
 		{
-			const FIntPoint T = Center + FIntPoint(Dx, Dy);
-			if (!LiveTiles.Contains(T)) PendingTiles.Add(T);
+			for (int32 Dy = -RingRadiusTiles; Dy <= RingRadiusTiles; ++Dy)
+			{
+				const FIntPoint T = Center + FIntPoint(Dx, Dy);
+				if (!LiveTiles.Contains(T)) PendingTiles.AddUnique(T);
+			}
 		}
 	}
-	PendingTiles.Sort([Center](const FIntPoint& A, const FIntPoint& B)
+	// Nearest to any player first; ties in a fixed order.
+	PendingTiles.Sort([Data, Num](const FIntPoint& A, const FIntPoint& B)
 	{
-		return (A - Center).SizeSquared() < (B - Center).SizeSquared();
+		const int64 Da = QRTileRings::NearestSq(A, Data, Num);
+		const int64 Db = QRTileRings::NearestSq(B, Data, Num);
+		if (Da != Db) return Da < Db;
+		return A.X != B.X ? A.X < B.X : A.Y < B.Y;
 	});
 }
 

@@ -117,6 +117,10 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Colony")
 	float GetSurvivorMorale(FName SurvivorId) const;
 
+	// The record's own morale without the field overlay, for the save.
+	// Negative when the id has no living record.
+	float GetSurvivorBaseMorale(FName SurvivorId) const;
+
 	// Leadership instability decays in GAME hours (S4-P12); the owner
 	// (AQRGameMode) drives it. The 60 s tick only refreshes the report.
 	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Colony")

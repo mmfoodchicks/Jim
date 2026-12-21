@@ -5,6 +5,7 @@
 #include "QRWaterSource.h"
 #include "Engine/StaticMeshActor.h"
 #include "QRGameState.h"
+#include "GameFramework/PlayerState.h"
 #include "QRCheatManager.h"
 #include "GameFramework/GameStateBase.h"
 #include "GameFramework/PlayerController.h"
@@ -34,6 +35,7 @@
 #include "QRWorldGenSpawner.h"
 #include "QRRemnantSite.h"
 #include "QRItemInstance.h"
+#include "QRCampFood.h"
 #include "QRItemDefinition.h"
 #include "QRSaveTypes.h"
 #include "QRSaveSnapshotLibrary.h"
@@ -431,6 +433,12 @@ void AQRGameMode::GrantPendingStarterKit(AQRCharacter* Player)
 {
 	if (!bStarterKitPending || !Player || !Player->HasAuthority() || !Player->Inventory) return;
 	bStarterKitPending = false;
+	GiveStarterKit(Player);
+}
+
+void AQRGameMode::GiveStarterKit(AQRCharacter* Player)
+{
+	if (!Player || !Player->HasAuthority() || !Player->Inventory) return;
 	if (bCreativeMode) return;   // creative has the item browser
 
 	// The crash-survivor kit: one canteen, half full of safe water.
@@ -469,14 +477,22 @@ void AQRGameMode::HandleAutosaveTick()
 
 void AQRGameMode::Logout(AController* Exiting)
 {
-	// In listen-server / dedicated co-op, save the world snapshot when
-	// any player exits so their progress isn't lost if the host quits
-	// next. v1 keeps a single shared slot; per-PC slots come later.
-	if (Exiting && Exiting->IsPlayerController())
+	// Save when a player leaves. A guest's pawn is already destroyed by
+	// now; HandleGuestPawnEndPlay took their record a moment ago, and this
+	// write puts it on disk in case the host quits next.
+	if (APlayerController* Leaving = Cast<APlayerController>(Exiting))
 	{
-		// Blocking: Logout also fires during shutdown, where an async
-		// write could still be on a worker when the process exits.
-		QuickSaveBlocking();
+		if (Leaving->IsLocalController() || IsEngineExitRequested())
+		{
+			// Blocking: this also fires during shutdown, where an async
+			// write could still be on a worker when the process exits.
+			QuickSaveBlocking();
+		}
+		else
+		{
+			// A guest dropping must not freeze the host for a disk write.
+			QuickSave();
+		}
 	}
 	Super::Logout(Exiting);
 }
@@ -713,6 +729,14 @@ void AQRGameMode::ApplyLoadedDataToPlayer(AQRCharacter* Player)
 	// In-flight procedural missions resume with their saved progress.
 	if (MissionDirector)
 	{
+		// A load into a running game (QR_Load): a mission that is still
+		// active would refuse to start again and keep today's progress,
+		// and ones begun after the save would linger. Leader directives
+		// are not saved and stay.
+		if (bQuickLoadInFlight)
+		{
+			MissionDirector->ActiveMissions.RemoveAll([](const FQRActiveMission& Stale) { return !Stale.bDirective; });
+		}
 		for (const TPair<FName, int32>& Pair : PendingLoadedData.DirectorMissionProgress)
 		{
 			if (MissionDirector->StartMissionById(Pair.Key))
@@ -731,6 +755,11 @@ void AQRGameMode::ApplyLoadedDataToPlayer(AQRCharacter* Player)
 							if (*Q > 0) M.TargetQuantity = *Q;
 						}
 						M.CurrentProgress = FMath::Clamp(Pair.Value, 0, M.TargetQuantity);
+						// v16: time already spent on the board. Older saves start the clock now.
+						if (const float* Age = PendingLoadedData.DirectorMissionAgeHours.Find(Pair.Key))
+						{
+							M.AgeHours = FMath::Max(0.0f, *Age);
+						}
 						break;
 					}
 				}
@@ -829,6 +858,7 @@ void AQRGameMode::ApplyLoadedDataToPlayer(AQRCharacter* Player)
 				Col->Rapport    = N.Rapport;
 				Col->Need       = static_cast<EQRSurvivorNeed>(N.SurvivorNeed);
 				Col->bNeedMet   = N.bNeedMet;
+				Col->SavedMorale = N.Morale;   // v16; negative = colony average
 			}
 			NPC->FinishSpawning(Xform);
 			if (!N.WorkPack.Items.IsEmpty() && NPC->IsA<AQRNPCColonist>())
@@ -881,6 +911,18 @@ void AQRGameMode::ApplyLoadedDataToPlayer(AQRCharacter* Player)
 	// before choosing a safe spot, which may be far from the village.
 	EnsureColonyDog();
 
+	// Co-op guests: the save's records replace the session's, and anyone
+	// already connected (a load into a running game) gets theirs now.
+	GuestRecords.Reset();
+	for (const FQRGuestSaveData& Record : PendingLoadedData.GuestPlayers)
+	{
+		if (!Record.PlayerKey.IsEmpty()) GuestRecords.Add(Record.PlayerKey, Record);
+	}
+	GuestVisits.Reset();
+	GuestPawnKeys.Reset();
+	if (!bWorldBuildActive) WelcomeConnectedGuests();
+	bQuickLoadInFlight = false;
+
 	// One-shot: without clearing, every later authoritative pawn BeginPlay
 	// (respawns, co-op joins) re-applied this stale snapshot.
 	SessionSave.AppliedToPlayer();
@@ -890,9 +932,15 @@ void AQRGameMode::ApplyLoadedDataToPlayer(AQRCharacter* Player)
 
 void AQRGameMode::RestoreHotbar(AQRCharacter* Player)
 {
+	RestoreHotbarFrom(Player, PendingLoadedData.HotbarSlotItemIds,
+		PendingLoadedData.HotbarSlotGuids, PendingLoadedData.HotbarActiveSlot);
+}
+
+void AQRGameMode::RestoreHotbarFrom(AQRCharacter* Player, const TArray<FName>& Ids,
+	const TArray<FGuid>& Guids, int32 WantActive)
+{
 	UQRHotbarComponent*    HB  = Player ? Player->Hotbar.Get() : nullptr;
 	UQRInventoryComponent* Inv = Player ? Player->Inventory.Get() : nullptr;
-	const TArray<FName>& Ids = PendingLoadedData.HotbarSlotItemIds;
 	if (!HB || !Inv || Ids.Num() == 0) return;
 
 	auto Matches = [](const UQRItemInstance* I, FName Id)
@@ -901,7 +949,6 @@ void AQRGameMode::RestoreHotbar(AQRCharacter* Player)
 	};
 
 	const int32 N = FMath::Min(HB->Slots.Num(), Ids.Num());
-	const int32 WantActive = PendingLoadedData.HotbarActiveSlot;
 	TArray<UQRItemInstance*> Bound;
 	Bound.Init(nullptr, HB->Slots.Num());
 	TSet<UQRItemInstance*> Claimed;
@@ -911,7 +958,6 @@ void AQRGameMode::RestoreHotbar(AQRCharacter* Player)
 	// 0. v15: the exact item each slot held, by instance GUID (hand,
 	//    offhand, then the grids). Slots it can't find fall through to the
 	//    id match below (pre-v15 saves, or an item that is gone).
-	const TArray<FGuid>& Guids = PendingLoadedData.HotbarSlotGuids;
 	if (Guids.Num() > 0)
 	{
 		TMap<FGuid, UQRItemInstance*> ByGuid;
@@ -1099,6 +1145,7 @@ void AQRGameMode::CaptureCamps(UWorld* W, TArray<FQRCampSaveData>& Out) const
 		C.NextRaidSerial       = St.NextRaidSerial;
 		C.LastCreditedSerial   = St.LastCreditedSerial;
 		C.PopulationFraction   = PopFrac;
+		C.bLeaderDead          = !It->IsLeaderAlive();
 		Out.Add(C);
 	}
 }
@@ -1128,6 +1175,7 @@ void AQRGameMode::RestoreCamps(UWorld* W, const TArray<FQRCampSaveData>& Camps)
 		St.NextRaidSerial       = C.NextRaidSerial;
 		St.LastCreditedSerial   = C.LastCreditedSerial;
 		Sim->RestoreSavedState(St, C.PopulationFraction);
+		if (C.bLeaderDead) It->RestoreLeaderDead();
 		++Matched;
 	}
 	UE_LOG(LogTemp, Log, TEXT("[QR] Restored %d/%d faction camps"), Matched, Camps.Num());
@@ -1139,6 +1187,10 @@ void AQRGameMode::QR_Load() { QuickLoad(); }
 void AQRGameMode::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
+
+	// Co-op: tell clients what they cannot see without a game mode. Runs
+	// during the build too, so a guest's loading screen knows to wait.
+	PublishSessionToClients();
 
 	// Behind the loading screen the world is still being built: no clock,
 	// camp sims, leader, husbandry or farms until the reveal.
@@ -1157,6 +1209,11 @@ void AQRGameMode::Tick(float DeltaTime)
 	PendingTimeSkipSeconds = 0.0f;
 
 	WorldTimeSeconds += SimDelta;
+	if (AQRGameState* ClockState = GetGameState<AQRGameState>())
+	{
+		// A start point, not the time: replicates only after a skip or load.
+		ClockState->ServerSyncClock(WorldTimeSeconds, FMath::Max(DayLengthRealSeconds, 1.0f), /*bForce*/ false);
+	}
 
 	// Guard the divisor — a 0 typed into the editor (or a cheat) would be a
 	// division-by-zero crash on the very next tick.
@@ -1245,6 +1302,30 @@ int32 AQRGameMode::GetStartingNPCCount() const
 {
 	// Solo = 3, 2 players = 2, 3 players = 1, 4+ players = 0
 	return FMath::Max(0, 4 - MaxPlayers);
+}
+
+void AQRGameMode::PublishSessionToClients()
+{
+	AQRGameState* State = GetGameState<AQRGameState>();
+	if (!State) return;
+	State->ServerSetWorldReady(!bWorldBuildActive);
+	// Tick does this once the clock runs. Behind the loading screen the
+	// clock stands still, and the sky must not drift off it meanwhile.
+	if (bWorldBuildActive)
+	{
+		State->ServerSyncClock(WorldTimeSeconds, FMath::Max(DayLengthRealSeconds, 1.0f), /*bForce*/ false);
+	}
+
+	// The session seed is rolled or loaded here; clients rebuild the same
+	// biome grid from it (AQRGameState::OnRep_WorldGenNet).
+	const UQRWorldGenSubsystem* Grid = GetWorld() ? GetWorld()->GetSubsystem<UQRWorldGenSubsystem>() : nullptr;
+	if (!Grid || !Grid->bGenerated) return;
+	const FQRWorldGenNet& Sent = State->GetWorldGenNet();
+	if (!Sent.bPublished || Sent.Seed != Grid->WorldSeed || Sent.Version != Grid->WorldGenVersion
+		|| Sent.MapSizeKm != Grid->WorldMapSizeKm || Sent.CellMeters != Grid->CellSizeMeters)
+	{
+		State->ServerPublishWorldGen(Grid->WorldSeed, Grid->WorldMapSizeKm, Grid->CellSizeMeters, Grid->WorldGenVersion);
+	}
 }
 
 float AQRGameMode::GetDayProgress() const
@@ -1337,7 +1418,9 @@ bool AQRGameMode::BuildSaveData(FQRGameSaveData& Data)
 		return false;
 	}
 	AQRCharacter* Player = GetHostCharacter();
-	if (!IsValid(Player) || !Player->Inventory || !Player->Survival || Player->Survival->bIsDead)
+	// A dead host still saves (as the revive would leave them): quitting
+	// on the death screen used to drop everything since the last autosave.
+	if (!IsValid(Player) || !Player->Inventory || !Player->Survival)
 	{
 		UE_LOG(LogTemp, Log, TEXT("[QR] Save skipped (no live host character)"));
 		return false;
@@ -1398,9 +1481,12 @@ bool AQRGameMode::BuildSaveData(FQRGameSaveData& Data)
 	{
 		for (const FQRActiveMission& M : MissionDirector->ActiveMissions)
 		{
+			// A directive is re-issued from the leader's own saved state.
+			if (M.bDirective) continue;
 			Data.DirectorMissionProgress.Add(M.MissionId, M.CurrentProgress);
 			Data.DirectorMissionTargets.Add(M.MissionId, M.TargetId);
 			Data.DirectorMissionQuantities.Add(M.MissionId, M.TargetQuantity);
+			Data.DirectorMissionAgeHours.Add(M.MissionId, M.AgeHours);
 		}
 	}
 
@@ -1415,6 +1501,7 @@ bool AQRGameMode::BuildSaveData(FQRGameSaveData& Data)
 	// is saved iff it has a Capture/Apply pair — fields can't fall
 	// out of the save by someone forgetting to extend this function.
 	FQRSaveSnapshot::CaptureSurvival(Player->Survival, Data.PlayerData);
+	CaptureDeadAsRevived(Player, Data.PlayerData);
 	FQRSaveSnapshot::CaptureInventory(Player->Inventory, Data.PlayerInventory);
 
 	// Hotbar bindings (v3). Lives here, not in FQRSaveSnapshot:
@@ -1492,6 +1579,7 @@ bool AQRGameMode::BuildSaveData(FQRGameSaveData& Data)
 					N.Rapport      = Col->Rapport;
 					N.SurvivorNeed = static_cast<uint8>(Col->Need);
 					N.bNeedMet     = Col->bNeedMet;
+					N.Morale       = Col->GetRegistryMorale();
 				}
 				Data.NPCActors.Add(MoveTemp(N));
 			}
@@ -1534,6 +1622,15 @@ bool AQRGameMode::BuildSaveData(FQRGameSaveData& Data)
 		FQRSaveSnapshot::CaptureLeader(ColonyLeader, LD);
 		Data.LeaderStates.Add(static_cast<uint8>(ColonyLeader->LeaderType), MoveTemp(LD));
 	}
+
+	// v16: one record per co-op guest. Connected guests are captured now;
+	// guests who left keep the record taken when their pawn went away.
+	CaptureConnectedGuests();
+	TArray<FString> GuestKeys;
+	GuestRecords.GetKeys(GuestKeys);
+	GuestKeys.Sort();   // stable file order, whatever the map's order
+	Data.GuestPlayers.Reset();
+	for (const FString& GuestKey : GuestKeys) Data.GuestPlayers.Add(GuestRecords[GuestKey]);
 	return true;
 }
 
@@ -1542,6 +1639,7 @@ void AQRGameMode::QuickLoad()
 	if (!SaveSystem || !SessionSave.CanSave(bWorldBuildActive)) return;
 	SaveSystem->WaitForPendingWrite();
 	if (!SaveSystem->DoesSaveExist(AutosaveSlotName) || !SessionSave.BeginQuickLoad()) return;
+	bQuickLoadInFlight = true;
 	SaveSystem->LoadGame(AutosaveSlotName, 0);
 }
 
@@ -1579,6 +1677,10 @@ void AQRGameMode::PostLogin(APlayerController* NewPlayer)
 			NewPlayer->AddCheats(/*bForce*/ true);
 		}
 	}
+
+	// A co-op guest: beside the host, with their saved character or a
+	// fresh kit. Mid-build joiners wait for FinishWorldBuild.
+	if (!bWorldBuildActive) WelcomeGuest(NewPlayer);
 }
 
 void AQRGameMode::HandlePlayerDied(AQRCharacter* DeadPawn)
@@ -1587,21 +1689,9 @@ void AQRGameMode::HandlePlayerDied(AQRCharacter* DeadPawn)
 	APlayerController* PC = Cast<APlayerController>(DeadPawn->GetController());
 	if (!PC) return;
 
-	// Mount the death-screen widget on the dying player's client.
-	// CreateWidget on the server with a PC argument routes correctly to
-	// that PC's local viewport — for listen-server hosts that's the host
-	// screen; for remote clients the widget is created via the standard
-	// owning-PC replication.
-	TWeakObjectPtr<UQRDeathScreenWidget> WeakWidget;
-	if (DeathScreenClass)
-	{
-		if (UQRDeathScreenWidget* W = CreateWidget<UQRDeathScreenWidget>(PC, DeathScreenClass))
-		{
-			W->AddToViewport(/*ZOrder*/ 1000);
-			W->StartCountdown(RespawnDelaySeconds);
-			WeakWidget = W;
-		}
-	}
+	// The death screen is built on the machine that owns the pawn: a
+	// widget made here would only ever show on the host's screen.
+	DeadPawn->Client_ShowDeathScreen(DeathScreenClass, RespawnDelaySeconds);
 
 	// Defer the actual respawn so the death screen can play its fade.
 	// A lambda captures the PC and the dying pawn via weak pointers so
@@ -1610,18 +1700,10 @@ void AQRGameMode::HandlePlayerDied(AQRCharacter* DeadPawn)
 	TWeakObjectPtr<AQRCharacter>      WeakDead = DeadPawn;
 	FTimerHandle Handle;
 	GetWorldTimerManager().SetTimer(Handle, FTimerDelegate::CreateLambda(
-		[this, WeakPC, WeakDead, WeakWidget]()
+		[this, WeakPC, WeakDead]()
 		{
 			APlayerController* P = WeakPC.Get();
 			if (!P) return;
-
-			// Remove the death overlay BEFORE respawning. Without this the
-			// widget sits on screen forever showing "Respawning in 0…",
-			// covering the revived pawn.
-			if (UQRDeathScreenWidget* DeadUI = WeakWidget.Get())
-			{
-				DeadUI->RemoveFromParent();
-			}
 
 			AQRCharacter* Pawn = WeakDead.Get();
 			if (!Pawn) return;
@@ -1631,8 +1713,8 @@ void AQRGameMode::HandlePlayerDied(AQRCharacter* DeadPawn)
 			// player's inventory and left the dead pawn's HUD widgets stranded
 			// in the viewport (stale 0-HP bar + old hotbar that wouldn't
 			// cycle). Reusing the pawn keeps inventory, HUDs, and input bindings
-			// intact — Revive just refills vitals, un-ragdolls, re-enables input
-			// and teleports to a PlayerStart.
+			// intact — Revive refills vitals, un-ragdolls, takes the death
+			// screen down on the owner and teleports to the start.
 			FVector  SpawnLoc = Pawn->GetActorLocation();
 			FRotator SpawnRot = Pawn->GetActorRotation();
 			if (AActor* Start = FindPlayerStart(P))
@@ -1648,6 +1730,166 @@ void AQRGameMode::HandlePlayerDied(AQRCharacter* DeadPawn)
 			}
 			Pawn->Revive(SpawnLoc, SpawnRot);
 		}), RespawnDelaySeconds, /*bLoop*/ false);
+}
+
+// ─── Co-op guests ───────────────────────────────────────────
+// No online service is wired: sessions are direct IP (listen server +
+// "open <address>"). Steam / EOS would add what this cannot do: a
+// session to advertise and search, invites, NAT traversal or relays, and
+// real account ids. GuestKeyFor already prefers such an id when present.
+
+FVector AQRGameMode::GetRespawnLocation() const
+{
+	return bHasSurfaceStart ? SurfaceStartLocation : GetStartAnchor();
+}
+
+void AQRGameMode::CaptureDeadAsRevived(const AQRCharacter* Player, FQRSurvivorSaveData& Out) const
+{
+	const UQRSurvivalComponent* Vitals = Player ? Player->Survival.Get() : nullptr;
+	if (!Vitals || !Vitals->bIsDead) return;
+	// What UQRSurvivalComponent::Revive and HandlePlayerDied would produce.
+	Out.bIsAlive      = true;
+	Out.Health        = Vitals->MaxHealth;
+	Out.Hunger        = Vitals->MaxHunger * 0.8f;
+	Out.Thirst        = Vitals->MaxThirst * 0.8f;
+	Out.WorldLocation = GetRespawnLocation();
+}
+
+FString AQRGameMode::GuestKeyFor(const APlayerController* PC) const
+{
+	const APlayerState* Who = PC ? PC->PlayerState.Get() : nullptr;
+	if (!Who) return FString();
+	const FUniqueNetIdRepl& NetId = Who->GetUniqueId();
+	// The null online subsystem hands out ids that change between runs.
+	const bool bStable = NetId.IsValid() && NetId.GetType() != FName(TEXT("NULL"));
+	const std::string Key = QRGuestRoster::Key(
+		NetId.IsValid() ? std::string(TCHAR_TO_UTF8(*NetId.ToString())) : std::string(),
+		bStable, std::string(TCHAR_TO_UTF8(*Who->GetPlayerName())));
+	return FString(UTF8_TO_TCHAR(Key.c_str()));
+}
+
+void AQRGameMode::CaptureGuest(AQRCharacter* Guest, const FString& GuestKey)
+{
+	if (!IsValid(Guest) || GuestKey.IsEmpty() || !Guest->Inventory || !Guest->Survival) return;
+	FQRGuestSaveData& Record = GuestRecords.FindOrAdd(GuestKey);
+	Record = FQRGuestSaveData();
+	Record.PlayerKey                = GuestKey;
+	Record.PlayerData.SurvivorId    = Guest->SurvivorId;
+	Record.PlayerData.WorldLocation = Guest->GetActorLocation();
+	FQRSaveSnapshot::CaptureSurvival(Guest->Survival, Record.PlayerData);
+	CaptureDeadAsRevived(Guest, Record.PlayerData);
+	FQRSaveSnapshot::CaptureInventory(Guest->Inventory, Record.Inventory);
+	if (UQRHotbarComponent* Bar = Guest->Hotbar)
+	{
+		for (UQRItemInstance* Bound : Bar->Slots)
+		{
+			const bool bLive = Bound && Bound->IsValid() && Bound->Definition;
+			Record.HotbarSlotItemIds.Add(bLive ? Bound->Definition->ItemId : NAME_None);
+			Record.HotbarSlotGuids.Add(bLive ? Bound->InstanceGuid : FGuid());
+		}
+		Record.HotbarActiveSlot = Bar->ActiveSlotIndex;
+	}
+}
+
+void AQRGameMode::CaptureConnectedGuests()
+{
+	for (auto It = GuestPawnKeys.CreateIterator(); It; ++It)
+	{
+		AQRCharacter* Guest = It->Key.Get();
+		if (!IsValid(Guest))
+		{
+			It.RemoveCurrent();
+			continue;
+		}
+		CaptureGuest(Guest, It->Value);
+	}
+}
+
+void AQRGameMode::PlaceBesideHost(AQRCharacter* Guest, int32 JoinIndex)
+{
+	UWorld* W = GetWorld();
+	if (!W || !Guest) return;
+	const AQRCharacter* Host = GetHostCharacter();
+	const bool bHostUsable = IsValid(Host) && Host != Guest && !(Host->Survival && Host->Survival->bIsDead);
+	if (!bHostUsable && !bHasSurfaceStart) return;   // the level's PlayerStart is all we have
+	FVector Spot = bHostUsable ? Host->GetActorLocation() : GetRespawnLocation();
+	float OffX = 0.0f, OffY = 0.0f;
+	QRGuestRoster::RingOffsetCm(JoinIndex, OffX, OffY);
+	Spot.X += OffX;
+	Spot.Y += OffY;
+
+	// Stand on the ground at that spot, not at the host's height inside a slope.
+	FHitResult Ground;
+	FCollisionQueryParams Query(SCENE_QUERY_STAT(QRGuestGround), /*bTraceComplex*/ false);
+	if (W->LineTraceSingleByObjectType(Ground, Spot + FVector(0, 0, 3000.0f), Spot - FVector(0, 0, 6000.0f),
+		FCollisionObjectQueryParams(ECC_WorldStatic), Query))
+	{
+		Spot.Z = Ground.ImpactPoint.Z + Guest->GetSimpleCollisionHalfHeight() + 5.0f;
+	}
+	Guest->SetActorLocation(Spot, /*bSweep*/ false, nullptr, ETeleportType::TeleportPhysics);
+}
+
+void AQRGameMode::WelcomeGuest(APlayerController* PC)
+{
+	if (!PC || PC->IsLocalController()) return;   // the host has its own path
+	AQRCharacter* Guest = Cast<AQRCharacter>(PC->GetPawn());
+	if (!Guest || GuestPawnKeys.Contains(Guest)) return;
+
+	const FString GuestKey = GuestKeyFor(PC);
+	GuestPawnKeys.Add(Guest, GuestKey);
+	Guest->OnEndPlay.AddUniqueDynamic(this, &AQRGameMode::HandleGuestPawnEndPlay);
+	PlaceBesideHost(Guest, GuestJoinCount++);
+
+	// Exactly once per visit (QRGuestRoster.h). An unkeyed guest is new every time.
+	const bool bFirstPawnThisVisit = GuestKey.IsEmpty()
+		|| GuestVisits.BeginVisit(std::string(TCHAR_TO_UTF8(*GuestKey)));
+	if (!bFirstPawnThisVisit) return;
+
+	const FQRGuestSaveData* Record = GuestKey.IsEmpty() ? nullptr : GuestRecords.Find(GuestKey);
+	if (!Record)
+	{
+		GiveStarterKit(Guest);
+		UE_LOG(LogTemp, Log, TEXT("[QR] Guest '%s' joined with no saved character"), *GuestKey);
+		return;
+	}
+
+	FQRSaveSnapshot::ApplySurvival(Guest->Survival, Record->PlayerData);
+	if (UQRHotbarComponent* Bar = Guest->Hotbar)
+	{
+		// As for the host: an old binding must not refill during the restore.
+		for (TObjectPtr<UQRItemInstance>& BarSlot : Bar->Slots) BarSlot = nullptr;
+		Bar->RestoreActiveSlot(-1, /*bSyncHand*/ false);
+	}
+	FQRSaveSnapshot::ApplyInventory(Guest->Inventory, Record->Inventory);
+	RestoreHotbarFrom(Guest, Record->HotbarSlotItemIds, Record->HotbarSlotGuids, Record->HotbarActiveSlot);
+	if (!Record->PlayerData.WorldLocation.IsNearlyZero())
+	{
+		Guest->SetActorLocation(Record->PlayerData.WorldLocation, /*bSweep*/ false, nullptr,
+			ETeleportType::TeleportPhysics);
+	}
+	UE_LOG(LogTemp, Log, TEXT("[QR] Guest '%s' rejoined: saved character applied"), *GuestKey);
+}
+
+void AQRGameMode::WelcomeConnectedGuests()
+{
+	UWorld* W = GetWorld();
+	if (!W) return;
+	for (FConstPlayerControllerIterator It = W->GetPlayerControllerIterator(); It; ++It)
+	{
+		WelcomeGuest(It->Get());
+	}
+}
+
+void AQRGameMode::HandleGuestPawnEndPlay(AActor* Actor, EEndPlayReason::Type Reason)
+{
+	AQRCharacter* Guest = Cast<AQRCharacter>(Actor);
+	FString GuestKey;
+	if (!Guest || !GuestPawnKeys.RemoveAndCopyValue(Guest, GuestKey)) return;
+	// Destroyed = the guest left (their controller is tearing the pawn
+	// down). A map change or shutdown was already covered by the last save.
+	if (Reason != EEndPlayReason::Destroyed) return;
+	if (!bWorldBuildActive) CaptureGuest(Guest, GuestKey);
+	if (!GuestKey.IsEmpty()) GuestVisits.EndVisit(std::string(TCHAR_TO_UTF8(*GuestKey)));
 }
 
 void AQRGameMode::RollNewGameSeed()
@@ -2408,7 +2650,10 @@ int32 AQRGameMode::CountDepotFood() const
 		if (!Inv) continue;
 		for (const UQRItemInstance* I : Inv->Items)
 		{
-			if (I && I->Definition && I->Definition->Category == EQRItemCategory::Food)
+			// Spoiled stock is not a ration: the same line the cookfire and
+			// the trial payment draw (QRCampFood::Usable).
+			if (I && I->Definition && I->Definition->Category == EQRItemCategory::Food
+				&& QRCampFood::Usable(I->SpoilProgress))
 			{
 				Total += FMath::Max(0, I->Quantity);
 			}
@@ -2441,20 +2686,23 @@ void AQRGameMode::ConsumeDailyRations(int32 Days)
 	{
 		UQRInventoryComponent* Inv = It->Storage;
 		if (!Inv) continue;
-		// Tally by id first: TryRemoveItem reshapes Items.
-		TMap<FName, int32> Have;
-		for (const UQRItemInstance* I : Inv->Items)
+		// Copy the edible stacks first: ConsumeInstance reshapes Items.
+		// By instance, not by id, so a rotten stack of the same food is
+		// neither eaten nor counted.
+		TArray<UQRItemInstance*> Edible;
+		for (UQRItemInstance* I : Inv->Items)
 		{
-			if (I && I->Definition && I->Definition->Category == EQRItemCategory::Food && I->Quantity > 0)
+			if (I && I->Definition && I->Definition->Category == EQRItemCategory::Food && I->Quantity > 0
+				&& QRCampFood::Usable(I->SpoilProgress))
 			{
-				Have.FindOrAdd(I->Definition->ItemId) += I->Quantity;
+				Edible.Add(I);
 			}
 		}
-		for (const TPair<FName, int32>& P : Have)
+		for (UQRItemInstance* Stack : Edible)
 		{
 			if (ToEat <= 0) break;
-			const int32 Take = FMath::Min(ToEat, P.Value);
-			if (Inv->TryRemoveItem(P.Key, Take)) ToEat -= Take;
+			const int32 Take = FMath::Min(ToEat, Stack->Quantity);
+			if (Inv->ConsumeInstance(Stack, Take)) ToEat -= Take;
 		}
 	}
 
@@ -2478,6 +2726,9 @@ void AQRGameMode::TickColonyLeader(float GameHoursElapsed)
 	if (GameHoursElapsed <= 0.0f) return;
 	if (ColonyState) ColonyState->AdvanceGameHours(GameHoursElapsed);
 
+	// Missions age on the same game-hour clock; stale procedural ones lapse.
+	if (MissionDirector) MissionDirector->AdvanceGameHours(GameHoursElapsed);
+
 	UQRLeaderComponent* L = ColonyLeader;
 	if (!L) return;
 	L->AdvanceGameHours(GameHoursElapsed);
@@ -2487,8 +2738,11 @@ void AQRGameMode::TickColonyLeader(float GameHoursElapsed)
 	// it clears a day of food above the line so it doesn't flicker.
 	static const FName FoodStat(TEXT("FOD_LATTICE_TUBER"));
 	const int32 Mouths = QRForEachLivingColonist(GetWorld(), [](AQRNPCColonist*) {});
+	static const FName FoodDirective(TEXT("LD_COLONY_FOOD"));
 	if (Mouths <= 0 || FoodRationPerColonistPerDay <= 0.0f)
 	{
+		// Nobody left to feed: the request goes with them.
+		if (MissionDirector) MissionDirector->EndDirective(FoodDirective, /*bCompleted*/ false);
 		return;
 	}
 	const float FoodDays = GetColonyFoodDays();
@@ -2513,6 +2767,40 @@ void AQRGameMode::TickColonyLeader(float GameHoursElapsed)
 		}
 		L->CurrentBlockerStat = NAME_None;
 		bFoodAlertSent = false;
+	}
+
+	// The directive follows the leader's state rather than the one-shot
+	// OnQuestIssued event, so a save, a full mission board or a late bind
+	// can't lose it. It is measured from usable depot food, the same count
+	// that clears the blocker -- food in the player's pack does not count.
+	if (!MissionDirector) return;
+	const bool bAsking = L->CurrentBlockerStat == FoodStat && L->IssueState == EQRLeaderIssueState::QuestIssued;
+	const bool bOnBoard = MissionDirector->IsMissionActive(FoodDirective);
+	if (bAsking)
+	{
+		const int32 Wanted = FMath::Max(1, FMath::CeilToInt(
+			Mouths * FoodRationPerColonistPerDay * (FoodBlockerDays + 1.0f)));
+		if (!bOnBoard)
+		{
+			MissionDirector->IssueColonyDirective(FoodDirective, FoodStat, Wanted,
+				NSLOCTEXT("QR", "FoodDirectiveTitle", "Stock the depot with food"),
+				NSLOCTEXT("QR", "FoodDirectiveDetail", "unspoiled food in the depot"));
+			BroadcastColonyAlert(NSLOCTEXT("QR", "FoodDirectiveIssued",
+				"The colony leader asks for food. Put it in the depot; food in your pack does not count."));
+		}
+		MissionDirector->SetDirectiveProgress(FoodDirective, CountDepotFood(), Wanted);
+	}
+	else if (bOnBoard)
+	{
+		// Over the line = done. Otherwise the leader stopped waiting (the
+		// QuestIssued timeout already cost leader morale) and will ask again.
+		const bool bFed = L->CurrentBlockerStat != FoodStat;
+		MissionDirector->EndDirective(FoodDirective, bFed);
+		if (bFed)
+		{
+			if (ColonyState) ColonyState->ApplyColonyMoraleEvent(5.0f);
+			BroadcastColonyAlert(NSLOCTEXT("QR", "FoodDirectiveDone", "The depot is stocked. The colony breathes easier."));
+		}
 	}
 }
 

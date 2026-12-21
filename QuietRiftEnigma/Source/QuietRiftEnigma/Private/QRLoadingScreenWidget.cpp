@@ -14,6 +14,7 @@ namespace QRLoadingLook
 		case EQRLoadReason::NewCreative: return LOCTEXT("ReasonCreative", "NEW CREATIVE GAME");
 		case EQRLoadReason::ReturnToMenu: return LOCTEXT("ReasonReturn", "MAIN MENU");
 		case EQRLoadReason::Continue:    return LOCTEXT("ReasonContinue", "CONTINUING");
+		case EQRLoadReason::JoinGame:    return LOCTEXT("ReasonJoin", "JOINING GAME");
 		default:                         return FText::GetEmpty();
 		}
 	}

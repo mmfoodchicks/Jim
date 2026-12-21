@@ -22,6 +22,9 @@ void AQRWorldGenSeedActor::BeginPlay()
 	// this session: regenerating here, after the world was populated,
 	// would leave every spawned POI on a different map.
 	const UQRWorldGenSubsystem* Sub = GetWorld() ? GetWorld()->GetSubsystem<UQRWorldGenSubsystem>() : nullptr;
+	// A co-op client never generates from the level's own seed: the
+	// session seed arrives with the game state (AQRGameState::OnRep_WorldGenNet).
+	if (GetNetMode() == NM_Client) return;
 	if (bAutoGenerateOnBeginPlay && !(Sub && (Sub->bGenerated || Sub->IsGenerating())))
 	{
 		// A running loading-screen world build generates incrementally

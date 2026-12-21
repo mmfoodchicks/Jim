@@ -280,6 +280,10 @@ void UQRRaidPartyAI::NotifyOwnerDied()
 		{
 			Sim->ReportRaiderLost(RaidSerial);
 		}
+		if (bCampLeader)
+		{
+			if (AQRFactionCamp* Camp = Cast<AQRFactionCamp>(SourceCamp.Get())) Camp->OnLeaderDied();
+		}
 	}
 	SetState(EQRRaidPartyState::Dead);
 }
@@ -308,8 +312,13 @@ void UQRRaidPartyAI::EndPlay(const EEndPlayReason::Type EndPlayReason)
 		bReported = true;
 		if (UQRCampSimComponent* Sim = FindSourceSim())
 		{
-			Sim->ReturnUnreportedRaider();
+			Sim->ReturnUnreportedRaider(RaidSerial);
 		}
+	}
+	// Dead, home or pulled: the leader is no longer in the field.
+	if (bCampLeader)
+	{
+		if (AQRFactionCamp* Camp = Cast<AQRFactionCamp>(SourceCamp.Get())) Camp->NoteLeaderLeftField();
 	}
 	Super::EndPlay(EndPlayReason);
 }

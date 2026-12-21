@@ -7,7 +7,8 @@
 class ADirectionalLight;
 class USkyLightComponent;
 class UExponentialHeightFogComponent;
-class AQRGameMode;
+class AQRGameState;
+class AQRCrashClearing;
 
 
 /**
@@ -50,7 +51,8 @@ struct FQRMoonConfig
 /**
  * Day/night cycle driver. Locates the level's primary
  * ADirectionalLight (sun) and rotates it based on
- * AQRGameMode::GetDayProgress() (0..1 across the game-day).
+ * AQRGameState::GetDayProgress() (0..1 across the game-day; the replicated
+ * clock, so it also runs on co-op clients).
  *
  * Pitch maps -90° at midnight → 0° at sunrise → +90° at noon →
  * 0° at sunset → -90° at midnight. Color shifts warm-cool-cool-warm
@@ -187,7 +189,9 @@ protected:
 
 	TWeakObjectPtr<UExponentialHeightFogComponent> ValleyFog;
 	FVector AirLoad = FVector::ZeroVector;
-	float UpdateWildlandAir(const AQRGameMode* GM, float Elevation, float DeltaTime);
+	float UpdateWildlandAir(const AQRGameState* State, float Elevation, float DeltaTime);
+	TWeakObjectPtr<AQRCrashClearing> WildlandClearing;
+	bool bLookedForClearing = false;
 
 	/** Spawn Jupiter + moons at runtime when the level doesn't carry
 	 *  them. Uses the script's positions/scales; tags actors so future

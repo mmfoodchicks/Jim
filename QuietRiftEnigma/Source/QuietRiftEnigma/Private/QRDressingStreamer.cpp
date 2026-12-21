@@ -1,4 +1,9 @@
 #include "QRDressingStreamer.h"
+#include "QRTileRings.h"
+#include "QRBiomeProfile.h"
+#include "Engine/StreamableManager.h"
+#include "Engine/AssetManager.h"
+#include "GameFramework/PlayerController.h"
 #include "QRProceduralScatterActor.h"
 #include "QRWorldGenSubsystem.h"
 #include "QRBootLog.h"
@@ -24,6 +29,30 @@ void AQRDressingStreamer::BeginPlay()
 	{
 		Sub->OnWorldGenComplete.AddDynamic(this, &AQRDressingStreamer::HandleWorldGenComplete);
 	}
+	PreloadPalettes();
+}
+
+
+void AQRDressingStreamer::PreloadPalettes()
+{
+	// Tiles resolve their meshes with LoadSynchronous as they place them.
+	// Asking for every palette entry up front (async) turns that into a
+	// lookup: without it the first tile of each biome hitched mid-walk.
+	if (PalettePreload.IsValid()) return;
+	TArray<FSoftObjectPath> Paths;
+	for (const TPair<FName, TObjectPtr<UQRBiomeProfile>>& Pair : BiomeProfileMap)
+	{
+		const UQRBiomeProfile* Profile = Pair.Value.Get();
+		if (!Profile) continue;
+		for (const FQRScatterEntry& Entry : Profile->Palette)
+		{
+			if (!Entry.Mesh.IsNull() && !Entry.Mesh.Get()) Paths.AddUnique(Entry.Mesh.ToSoftObjectPath());
+			if (!Entry.ActorClass.IsNull() && !Entry.ActorClass.Get()) Paths.AddUnique(Entry.ActorClass.ToSoftObjectPath());
+		}
+	}
+	if (Paths.Num() == 0) return;
+	// The handle keeps the assets in memory for as long as this streamer lives.
+	PalettePreload = UAssetManager::GetStreamableManager().RequestAsyncLoad(Paths, FStreamableDelegate());
 }
 
 
@@ -56,22 +85,52 @@ void AQRDressingStreamer::Tick(float DeltaTime)
 		if (BuildGM->IsWorldBuildActive()) return;
 	}
 
-	APawn* Player = UGameplayStatics::GetPlayerPawn(this, 0);
-	if (!Player) return;   // editor world / dedicated lull -- idle cheaply
-
-	const FVector PlayerLoc = Player->GetActorLocation();
-	const FIntPoint NowTile = TileAt(PlayerLoc);
-	if (NowTile != CenterTile)
+	// The server dresses round every player: scatter has collision, so a
+	// guest must not walk through rocks the server never built. A client
+	// dresses round its own player only (QRTileRings.h has the rules).
+	TArray<FVector> Viewers;
+	if (HasAuthority())
 	{
-		CenterTile = NowTile;
-		RefreshRing(NowTile);
+		for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
+		{
+			const APlayerController* PC = It->Get();
+			if (const APawn* Body = PC ? PC->GetPawn() : nullptr) Viewers.Add(Body->GetActorLocation());
+		}
+	}
+	else
+	{
+		// Wait for the server's seed (AQRGameState::OnRep_WorldGenNet):
+		// tiles built before it arrives would not match the server's.
+		const UQRWorldGenSubsystem* Grid = GetWorld()->GetSubsystem<UQRWorldGenSubsystem>();
+		if (!Grid || !Grid->bGenerated) return;
+		if (const APawn* Local = UGameplayStatics::GetPlayerPawn(this, 0)) Viewers.Add(Local->GetActorLocation());
+	}
+	if (Viewers.Num() == 0) return;   // editor world / dedicated lull -- idle cheaply
+
+	TArray<FIntPoint> ViewerTiles;
+	for (const FVector& At : Viewers) ViewerTiles.Add(TileAt(At));
+	TArray<FIntPoint> NowCenters;
+	NowCenters.SetNum(QRTileRings::MaxCenters);
+	NowCenters.SetNum(QRTileRings::DistinctCenters(ViewerTiles.GetData(), ViewerTiles.Num(), NowCenters.GetData()));
+	// CenterTile doubles as the "rebuild the ring" sentinel.
+	if (CenterTile.X == TNumericLimits<int32>::Min() || NowCenters != RingCenters)
+	{
+		CenterTile = NowCenters[0];
+		RefreshRing(NowCenters);
 	}
 
 	GenCooldown -= DeltaTime;
 	if (GenCooldown <= 0.0f && PendingTiles.Num() > 0)
 	{
 		GenCooldown = TileGenInterval;
-		GenerateNextPendingTile(PlayerLoc);
+		// The tile's trace window sits at the height of the player it is for.
+		const FVector TileCenter((PendingTiles[0].X + 0.5f) * TileSizeCm, (PendingTiles[0].Y + 0.5f) * TileSizeCm, 0.0f);
+		FVector Nearest = Viewers[0];
+		for (const FVector& At : Viewers)
+		{
+			if (FVector::DistSquared2D(At, TileCenter) < FVector::DistSquared2D(Nearest, TileCenter)) Nearest = At;
+		}
+		GenerateNextPendingTile(Nearest);
 	}
 }
 
@@ -80,7 +139,7 @@ void AQRDressingStreamer::PrimeAround(const FVector& Center)
 {
 	const FIntPoint T = TileAt(Center);
 	CenterTile = T;
-	RefreshRing(T);
+	RefreshRing({ T });
 }
 
 
@@ -119,24 +178,20 @@ FIntPoint AQRDressingStreamer::TileAt(const FVector& WorldPos) const
 }
 
 
-void AQRDressingStreamer::RefreshRing(const FIntPoint& NewCenter)
+void AQRDressingStreamer::RefreshRing(const TArray<FIntPoint>& Centers)
 {
-	TSet<FIntPoint> Wanted;
-	for (int32 Dx = -RingRadiusTiles; Dx <= RingRadiusTiles; ++Dx)
-	{
-		for (int32 Dy = -RingRadiusTiles; Dy <= RingRadiusTiles; ++Dy)
-		{
-			Wanted.Add(NewCenter + FIntPoint(Dx, Dy));
-		}
-	}
+	RingCenters = Centers;
+	const FIntPoint* Data = RingCenters.GetData();
+	const int32 Num = RingCenters.Num();
 
-	// Stream out everything that fell off the ring. ClearGenerated
-	// first: HISM components die with the actor but palette-spawned
-	// sub-ACTORS (flora nodes etc.) are independent and must be
-	// destroyed explicitly or they'd leak behind the player forever.
+	// Stream out everything more than one tile past every player's ring
+	// (the spare tile stops a row flickering along a tile edge).
+	// ClearGenerated first: HISM components die with the actor but
+	// palette-spawned sub-ACTORS (flora nodes etc.) are independent and
+	// must be destroyed explicitly or they'd leak behind the player forever.
 	for (auto It = LiveTiles.CreateIterator(); It; ++It)
 	{
-		if (!Wanted.Contains(It->Key))
+		if (QRTileRings::ShouldDrop(It->Key, Data, Num, RingRadiusTiles))
 		{
 			if (AQRProceduralScatterActor* Tile = It->Value)
 			{
@@ -147,21 +202,26 @@ void AQRDressingStreamer::RefreshRing(const FIntPoint& NewCenter)
 		}
 	}
 
-	// Queue the gaps, nearest to the player first so the ground under
+	// Queue the gaps, nearest to a player first so the ground under
 	// their feet dresses before the horizon does.
 	PendingTiles.Reset();
-	for (const FIntPoint& T : Wanted)
+	for (const FIntPoint& Center : RingCenters)
 	{
-		if (!LiveTiles.Contains(T))
+		for (int32 Dx = -RingRadiusTiles; Dx <= RingRadiusTiles; ++Dx)
 		{
-			PendingTiles.Add(T);
+			for (int32 Dy = -RingRadiusTiles; Dy <= RingRadiusTiles; ++Dy)
+			{
+				const FIntPoint T = Center + FIntPoint(Dx, Dy);
+				if (!LiveTiles.Contains(T)) PendingTiles.AddUnique(T);
+			}
 		}
 	}
-	PendingTiles.Sort([NewCenter](const FIntPoint& A, const FIntPoint& B)
+	PendingTiles.Sort([Data, Num](const FIntPoint& A, const FIntPoint& B)
 	{
-		const FIntPoint DA = A - NewCenter;
-		const FIntPoint DB = B - NewCenter;
-		return DA.X * DA.X + DA.Y * DA.Y < DB.X * DB.X + DB.Y * DB.Y;
+		const int64 Da = QRTileRings::NearestSq(A, Data, Num);
+		const int64 Db = QRTileRings::NearestSq(B, Data, Num);
+		if (Da != Db) return Da < Db;
+		return A.X != B.X ? A.X < B.X : A.Y < B.Y;
 	});
 }
 
@@ -235,5 +295,6 @@ void AQRDressingStreamer::DestroyAllTiles()
 void AQRDressingStreamer::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
 	DestroyAllTiles();
+	PalettePreload.Reset();
 	Super::EndPlay(EndPlayReason);
 }

@@ -2,6 +2,27 @@
 #include "Kismet/GameplayStatics.h"
 #include "Async/Async.h"
 
+namespace QRSaveSlots
+{
+	// The slot file is written in place, so a write cut short would
+	// destroy the only save. Every save goes to the backup first and the
+	// main file second: whichever write is interrupted, the other file is
+	// complete. Loading reads the main file and falls back to the backup.
+	FString BackupName(const FString& SlotName) { return SlotName + TEXT("_bak"); }
+	bool IsBackupName(const FString& SlotName) { return SlotName.EndsWith(TEXT("_bak")); }
+
+	bool WriteWithBackup(const TArray<uint8>& Bytes, const FString& SlotName, int32 UserIndex)
+	{
+		const bool bBackupOk = UGameplayStatics::SaveDataToSlot(Bytes, BackupName(SlotName), UserIndex);
+		const bool bMainOk   = UGameplayStatics::SaveDataToSlot(Bytes, SlotName, UserIndex);
+		if (!bBackupOk)
+		{
+			UE_LOG(LogTemp, Warning, TEXT("[QRSave] backup of slot '%s' was not written"), *SlotName);
+		}
+		return bMainOk;
+	}
+}
+
 void UQRSaveGameSystem::MigrateToCurrentVersion(FQRGameSaveData& Data)
 {
 	if (Data.SaveVersion < 1)
@@ -133,6 +154,19 @@ void UQRSaveGameSystem::MigrateToCurrentVersion(FQRGameSaveData& Data)
 		Data.HotbarSlotGuids.Reset();
 		Data.SaveVersion = 15;
 	}
+	if (Data.SaveVersion < 16)
+	{
+		// v15 → v16: the colony batch. Each colonist's own morale (negative =
+		// rejoin at the colony average, which is what older saves did).
+		for (FQRNPCSaveData& Person : Data.NPCActors) Person.Morale = -1.0f;
+		// Missions already on the board start their expiry clock at load.
+		Data.DirectorMissionAgeHours.Reset();
+		// No camp had lost its leader before v16 (nothing could kill one).
+		for (FQRCampSaveData& Camp : Data.FactionCamps) Camp.bLeaderDead = false;
+		// Co-op guests were never saved before v16: they start fresh.
+		Data.GuestPlayers.Reset();
+		Data.SaveVersion = 16;
+	}
 }
 
 UQRSaveGame* UQRSaveGameSystem::MakeSaveObject(const FQRGameSaveData& DataToSave, const FString& SlotName) const
@@ -177,7 +211,7 @@ void UQRSaveGameSystem::SaveGame(const FQRGameSaveData& DataToSave, const FStrin
 	PendingWrite = Async(EAsyncExecution::ThreadPool,
 		[Bytes = MoveTemp(Bytes), SlotName, UserIndex, WeakThis]() -> bool
 		{
-			const bool bOk = UGameplayStatics::SaveDataToSlot(Bytes, SlotName, UserIndex);
+			const bool bOk = QRSaveSlots::WriteWithBackup(Bytes, SlotName, UserIndex);
 			AsyncTask(ENamedThreads::GameThread, [WeakThis, SlotName, UserIndex, bOk]()
 			{
 				if (UQRSaveGameSystem* Self = WeakThis.Get())
@@ -195,22 +229,32 @@ bool UQRSaveGameSystem::SaveGameBlocking(const FQRGameSaveData& DataToSave, cons
 	if (!SaveObj) { OnSaveComplete.Broadcast(false); return false; }
 
 	WaitForPendingWrite();   // never two writers on the slot file
-	const bool bOk = UGameplayStatics::SaveGameToSlot(SaveObj, SlotName, UserIndex);
+	TArray<uint8> Bytes;
+	const bool bOk = UGameplayStatics::SaveGameToMemory(SaveObj, Bytes)
+		&& QRSaveSlots::WriteWithBackup(Bytes, SlotName, UserIndex);
 	OnSaveComplete.Broadcast(bOk);
 	return bOk;
 }
 
 void UQRSaveGameSystem::LoadGame(const FString& SlotName, int32 UserIndex)
 {
-	if (!DoesSaveExist(SlotName, UserIndex))
+	// The main file first; its backup when the main file is missing (and,
+	// in OnLoadFromSlotComplete, when it is there but cannot be read).
+	FString ReadSlot = SlotName;
+	if (!UGameplayStatics::DoesSaveGameExist(ReadSlot, UserIndex))
 	{
-		OnLoadComplete.Broadcast(false, FQRGameSaveData());
-		return;
+		ReadSlot = QRSaveSlots::BackupName(SlotName);
+		if (!UGameplayStatics::DoesSaveGameExist(ReadSlot, UserIndex))
+		{
+			OnLoadComplete.Broadcast(false, FQRGameSaveData());
+			return;
+		}
+		UE_LOG(LogTemp, Warning, TEXT("[QRSave] slot '%s' is missing; reading its backup"), *SlotName);
 	}
 
 	FAsyncLoadGameFromSlotDelegate Delegate;
 	Delegate.BindUObject(this, &UQRSaveGameSystem::OnLoadFromSlotComplete);
-	UGameplayStatics::AsyncLoadGameFromSlot(SlotName, UserIndex, Delegate);
+	UGameplayStatics::AsyncLoadGameFromSlot(ReadSlot, UserIndex, Delegate);
 }
 
 bool UQRSaveGameSystem::DeleteSave(const FString& SlotName, int32 UserIndex)
@@ -218,12 +262,15 @@ bool UQRSaveGameSystem::DeleteSave(const FString& SlotName, int32 UserIndex)
 	// A queued autosave landing after the delete would resurrect the old
 	// game (Quit to Menu -> New Game).
 	WaitForPendingWrite();
+	const FString Backup = QRSaveSlots::BackupName(SlotName);
+	if (UGameplayStatics::DoesSaveGameExist(Backup, UserIndex)) UGameplayStatics::DeleteGameInSlot(Backup, UserIndex);
 	return UGameplayStatics::DeleteGameInSlot(SlotName, UserIndex);
 }
 
 bool UQRSaveGameSystem::DoesSaveExist(const FString& SlotName, int32 UserIndex) const
 {
-	return UGameplayStatics::DoesSaveGameExist(SlotName, UserIndex);
+	return UGameplayStatics::DoesSaveGameExist(SlotName, UserIndex)
+		|| UGameplayStatics::DoesSaveGameExist(QRSaveSlots::BackupName(SlotName), UserIndex);
 }
 
 TArray<FString> UQRSaveGameSystem::GetAllSaveSlots() const
@@ -243,6 +290,17 @@ void UQRSaveGameSystem::OnLoadFromSlotComplete(const FString& SlotName, int32 Us
 	UQRSaveGame* QRSave = Cast<UQRSaveGame>(SaveGame);
 	if (!QRSave)
 	{
+		// A write cut short (crash, power loss) leaves a file that exists
+		// but will not read. The backup was completed before that write began.
+		const FString Backup = QRSaveSlots::BackupName(SlotName);
+		if (!QRSaveSlots::IsBackupName(SlotName) && UGameplayStatics::DoesSaveGameExist(Backup, UserIndex))
+		{
+			UE_LOG(LogTemp, Warning, TEXT("[QRSave] slot '%s' cannot be read; reading its backup"), *SlotName);
+			FAsyncLoadGameFromSlotDelegate Delegate;
+			Delegate.BindUObject(this, &UQRSaveGameSystem::OnLoadFromSlotComplete);
+			UGameplayStatics::AsyncLoadGameFromSlot(Backup, UserIndex, Delegate);
+			return;
+		}
 		OnLoadComplete.Broadcast(false, FQRGameSaveData());
 		return;
 	}

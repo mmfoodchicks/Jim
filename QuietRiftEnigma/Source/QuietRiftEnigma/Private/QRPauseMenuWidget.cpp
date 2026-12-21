@@ -55,8 +55,10 @@ TSharedRef<SWidget> UQRPauseMenuWidget::RebuildWidget()
 		QRFieldUI::ScrollColumn(WidgetTree,Panel,Column);
 		auto* GM = GetWorld() ? GetWorld()->GetAuthGameMode<AQRGameMode>() : nullptr;
 		FString Expedition = AQRGameState::IsCreativeMode(this) ? TEXT("CREATIVE") : TEXT("SURVIVAL");
-		if (GM) Expedition += FString::Printf(TEXT("    /    DAY %02d    /    %s"),
-			GM->DayNumber,GM->IsCurrentlyNight() ? TEXT("NIGHT") : TEXT("DAYLIGHT"));
+		// The replicated clock: a co-op guest has no game mode to ask.
+		if (const AQRGameState* Clock = GetWorld() ? GetWorld()->GetGameState<AQRGameState>() : nullptr)
+			Expedition += FString::Printf(TEXT("    /    DAY %02d    /    %s"),
+				Clock->GetDayNumber(),Clock->IsNight() ? TEXT("NIGHT") : TEXT("DAYLIGHT"));
 		QRFieldUI::Line(WidgetTree,Column,Expedition,11,QRFieldUI::Ice,155,10);
 		const bool bSolo = GetWorld() && GetWorld()->GetNetMode()==NM_Standalone;
 		QRFieldUI::Line(WidgetTree,Column,bSolo ? TEXT("PAUSED") : TEXT("MENU"),36,QRFieldUI::Paper,130,6);
