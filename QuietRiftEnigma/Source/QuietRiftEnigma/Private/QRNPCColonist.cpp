@@ -645,7 +645,7 @@ void AQRNPCColonist::TickFarmerJob()
 			}
 			const auto* Def=FQRSaveSnapshot::ResolveItemDefinition(Plot->CurrentYieldItemId);
 			if (!Def) continue;
-			const float Total=CropFraction+HarvestYieldPerPlot*WorkRate*SkillRate*UQRResearchComponent::ColonyBonus(this, FName(TEXT("CropYieldBonus")));
+			const float Total=CropFraction+Plot->YieldShare()*HarvestYieldPerPlot*WorkRate*SkillRate*UQRResearchComponent::ColonyBonus(this, FName(TEXT("CropYieldBonus")));
 			const int32 Amount=FMath::FloorToInt(Total);
 			if (Amount<1) { CropFraction=Total; continue; }
 			if (Amount>Pack->MaxSlots*FMath::Max(Def->MaxStackSize,1) ||

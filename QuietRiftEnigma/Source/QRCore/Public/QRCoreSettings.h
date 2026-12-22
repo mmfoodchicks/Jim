@@ -99,13 +99,4 @@ public:
 	// Extra XP fraction granted when training under a mentor (apprenticeship bonus)
 	UPROPERTY(Config, EditAnywhere, Category = "Mentorship", meta = (ClampMin = "0", ClampMax = "1"))
 	float MentorshipXPBoostFraction = 0.15f;
-
-	// ── Combat / Weapon ───────────────────────
-	// Fouling rate multiplier during dust storms
-	UPROPERTY(Config, EditAnywhere, Category = "Combat", meta = (ClampMin = "1"))
-	float DustStormFoulingMultiplier = 2.0f;
-
-	// Acid rain damage per real-second to unprotected structures
-	UPROPERTY(Config, EditAnywhere, Category = "Combat", meta = (ClampMin = "0"))
-	float AcidRainStructureDamagePerSecond = 0.002f;
 };

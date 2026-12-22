@@ -7,6 +7,9 @@
 #include "QRMath.h"
 #include "QRResearchComponent.h"
 #include "QRSaveTypes.h"
+#include "QRSky.h"
+#include "QRWeatherComponent.h"
+#include "QRGameState.h"
 #include "QRWaterSource.h"
 #include "QRWorldGenSubsystem.h"
 #include "GameFramework/GameStateBase.h"
@@ -92,6 +95,7 @@ void AQRFarmPlotActor::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out
 	DOREPLIFETIME(AQRFarmPlotActor, GrowthProgressHours);
 	DOREPLIFETIME(AQRFarmPlotActor, BaseState);
 	DOREPLIFETIME(AQRFarmPlotActor, bHarvestable);
+	DOREPLIFETIME(AQRFarmPlotActor, StormLoss);
 	DOREPLIFETIME(AQRFarmPlotActor, RawSoil);
 	DOREPLIFETIME(AQRFarmPlotActor, SoilBiome);
 	DOREPLIFETIME(AQRFarmPlotActor, LimeHoursLeft);
@@ -192,7 +196,9 @@ void AQRFarmPlotActor::ShowCrop()
 	const bool bBare = At == QRCrop::Stage::Bare;
 	const FName Crop = bBare ? FName() : CurrentYieldItemId;
 	const uint8 How = bBare ? uint8(0) : static_cast<uint8>(BaseState);
-	if (Crop == ShownCrop && static_cast<uint8>(At) == ShownStage && How == ShownState) return;
+	const uint8 Gaps = bBare ? uint8(0) : static_cast<uint8>(FMath::FloorToInt32(StormLoss * 10.0f));
+	if (Crop == ShownCrop && static_cast<uint8>(At) == ShownStage && How == ShownState && Gaps == ShownGaps) return;
+	ShownGaps  = Gaps;
 	ShownCrop  = Crop;
 	ShownStage = static_cast<uint8>(At);
 	ShownState = How;
@@ -256,6 +262,8 @@ void AQRFarmPlotActor::ShowCrop()
 		const QRCrop::FStem Stem = QRCrop::StemAt(At, State, Seed, I);
 		// A soil mesh without collision data answers nothing: plant on its top.
 		if (!Stem.bUp || (bAnySoil && !bOnSoil[I])) continue;
+		// Beaten down by a storm: gone from the row.
+		if (QRCrop::Dice(Seed, I, 9) < 0.1f * Gaps) continue;
 		const double Turn = FMath::DegreesToRadians(double(Stem.TurnDeg));
 		const FVector LeanAxis(FMath::Cos(Turn * 3.0), FMath::Sin(Turn * 3.0), 0.0);
 		const FQuat Pose = FQuat(LeanAxis, FMath::DegreesToRadians(double(Stem.LeanDeg)))
@@ -293,6 +301,7 @@ void AQRFarmPlotActor::Plant(FName SeedId)
 	bHarvestable        = false;
 	ExposureSum         = 0.0f;
 	ExposureHours       = 0.0f;
+	StormLoss           = 0.0f;
 	ShowCrop();
 }
 
@@ -309,6 +318,7 @@ void AQRFarmPlotActor::Harvest()
 	bHarvestable        = false;
 	ExposureSum         = 0.0f;
 	ExposureHours       = 0.0f;
+	StormLoss           = 0.0f;
 	if (BaseState != EQREarthCropBaseState::Mutated) BaseState = EQREarthCropBaseState::Stable;
 	ShowCrop();
 }
@@ -376,6 +386,7 @@ void AQRFarmPlotActor::TickGameHours(float DeltaGameHours)
 	ToxicSoil     = QRCrop::SoilNow(RawSoil, LimeHoursLeft);
 	InfectedWater = QRCrop::WaterRisk(QRFarmPlot::WaterOf(WaterKind), bWaterTreated, CleanWaterHoursLeft);
 
+	TakeWeather();
 	if (PlantedSeedId.IsNone() || bHarvestable) return;
 
 	const bool  bVulnerable = IsVulnerable();
@@ -425,11 +436,28 @@ void AQRFarmPlotActor::TickGameHours(float DeltaGameHours)
 }
 
 
+void AQRFarmPlotActor::TakeWeather()
+{
+	const UQRWeatherComponent* Sky = QRSky::Over(this);
+	if (!Sky || PlantedSeedId.IsNone() || AQRGameState::IsCreativeMode(this)) return;
+	const UQRWeatherComponent::FPassed& Storm = Sky->GetPassed();
+	// Nothing to beat down before anything is up.
+	if (Storm.Hours <= 0.0f || QRCrop::StageOf(true, bHarvestable, GrowthProgressHours, GrowthHours) == QRCrop::Stage::Bare) return;
+	const bool bWatered = CleanWaterHoursLeft > 0.0f || WaterKind != 0;
+	// Pest Watching (colony study): somebody sees it coming and ties the rows down.
+	const float Loss = QRWeather::CropHarm(QRWeather::ESky(uint8(Storm.Kind)), Storm.Strength, !IsVulnerable(), bWatered)
+		* Storm.Hours * (1.0f - Overhead) * UQRResearchComponent::ColonyBonus(this, FName(TEXT("CropStormReduction")));
+	if (Loss <= 0.0f) return;
+	StormLoss = FMath::Min(QRWeather::WorstCropLoss, StormLoss + Loss);
+}
+
+
 void AQRFarmPlotActor::RefreshSurroundings()
 {
 	UWorld* W = GetWorld();
 	if (!W) return;
 	const FVector Here = GetActorLocation();
+	Overhead = QRSky::Cover(W, Here + FVector(0.0, 0.0, 40.0), this);
 
 	// Soil: the biome does not change, but worldgen may not have run the
 	// first time a starter bed asks.
@@ -547,8 +575,9 @@ FString AQRFarmPlotActor::StatusLine() const
 {
 	if (PlantedSeedId.IsNone()) return TEXT("Fallow bed");
 	const FString Crop = FQRItemCatalog::DisplayNameOf(CurrentYieldItemId).ToString();
-	const FString Growth = bHarvestable ? FString(TEXT("ready"))
+	FString Growth = bHarvestable ? FString(TEXT("ready"))
 		: FString::Printf(TEXT("%d%%"), FMath::FloorToInt(100.0f * GrowthProgressHours / FMath::Max(GrowthHours, 1.0f)));
+	if (StormLoss >= 0.05f) Growth += FString::Printf(TEXT(", storms took %d%%"), FMath::RoundToInt32(100.0f * StormLoss));
 	if (BaseState == EQREarthCropBaseState::Mutated)
 		return FString::Printf(TEXT("%s   %s   /   MUTATED, spreading spores to beds within %d m"),
 			*Crop, *Growth, FMath::RoundToInt(SporePressureRadiusCm / 100.0f));
@@ -565,6 +594,7 @@ FString AQRFarmPlotActor::RiskReport() const
 	if (PlantedSeedId.IsNone()) return Out;
 	if (BaseState == EQREarthCropBaseState::Mutated)
 		return Out + TEXT("\nThe cultivar has turned and will not turn back. Give the burn order at the depot to re-sow clean seed.");
+	if (StormLoss >= 0.05f) Out += TEXT("\nWhat a storm beats down is gone. A roof over the bed keeps the next one off.");
 	if (!IsVulnerable()) return Out;
 
 	// Each live term with its number, then the fix for the largest.
@@ -664,6 +694,7 @@ void AQRFarmPlotActor::CaptureAll(UWorld* World, TArray<FQRPlotHygieneSaveData>&
 		Row.LimeHours       = It->LimeHoursLeft;
 		Row.CleanWaterHours = It->CleanWaterHoursLeft;
 		Row.WaterKind       = It->WaterKind;
+		Row.StormLoss       = It->StormLoss;
 		Out.Add(Row);
 	}
 }
@@ -682,6 +713,7 @@ void AQRFarmPlotActor::ApplyAll(UWorld* World, const TArray<FQRPlotHygieneSaveDa
 			It->LimeHoursLeft          = Row.LimeHours;
 			It->CleanWaterHoursLeft    = Row.CleanWaterHours;
 			It->WaterKind              = Row.WaterKind;
+			It->StormLoss              = FMath::Clamp(Row.StormLoss, 0.0f, QRWeather::WorstCropLoss);
 			It->SurveyClock            = 1.0f;   // re-read the surroundings on the next tick
 			break;
 		}

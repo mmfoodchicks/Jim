@@ -13,6 +13,7 @@
 #include "QRItemInstance.h"
 #include "QRMountHusbandryComponent.h"
 #include "QRSurvivalComponent.h"
+#include "QRSky.h"
 #include "QRUISound.h"
 #include "QRWeaponComponent.h"
 #include "QRWorldItem.h"
@@ -390,7 +391,8 @@ void AQRCharacter::PushReticle()
 	// or the dot of a red dot sight.
 	const bool bAiming = CachedView && CachedView->IsADS();
 	const bool bDownSights = bHeldAimSights && CachedView && CachedView->GetAimAlpha() > 0.5f;
-	const bool bRedDot = bDownSights && bAiming && Weapon && Weapon->HasDotSight();
+	// The dot runs on a battery: gone while a magnetic storm is at its worst.
+	const bool bRedDot = bDownSights && bAiming && Weapon && Weapon->HasDotSight() && !QRSky::Jams(this);
 	const bool bHide = bHeldForWorldBuild || (Survival && Survival->bIsDead) || AreControlsLocked()
 		|| IsMenuBlockingHotbar() || UQRMountHusbandryComponent::RiddenBy(this)
 		|| (bDownSights && !bRedDot);

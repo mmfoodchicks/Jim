@@ -42,6 +42,8 @@ public:
 	// Oxygen per second lost to foul air right now, the respirator counted.
 	float AirDrain() const;
 
+	bool HasWarmClothes() const;
+
 	// 0..100. Fades by itself.
 	float GetDose() const { return Dose; }
 

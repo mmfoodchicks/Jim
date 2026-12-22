@@ -505,7 +505,7 @@ bool UQRWeaponComponent::TryFire(AActor* Target, UQRItemInstance* AmmoInstance)
 		if (bSimulateFouling && IsFirearm() && Gun && Gun->Definition && Gun->Definition->MaxDurability > 0.0f)
 		{
 			Gun->ApplyDurabilityDamage(QRCombatRules::ShotConditionLoss(bIsDirtyAmmo, bHasSuppressor)
-				* Gun->Definition->MaxDurability);
+				* AirFoulingMult * Gun->Definition->MaxDurability);
 			RefreshFouling();
 		}
 

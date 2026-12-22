@@ -25,7 +25,7 @@ When a line changes, update it here in the same commit.
 - [x] 2.1 **The map**: your own sheet on M, pins, a Map Board, scouts who report, places people tell you about (report 18).
 - [ ] 2.1b The late-game HUD map: a small sheet on the screen that needs research, an engineer and power (Encyclopedia 18.10).
 - [x] 2.2 **Locked wreck compartments**: 20 rooms in nine wrecks with pry bar, torch, power and rope, behind some of them bad air, contamination, cold or radiation, and the sealed suit against it (report 22).
-- [ ] 2.3 **Weather that matters**: acid rain, dust, magnetic storm, wind. Only power output reads it.
+- [x] 2.3 **Weather that matters**: signs, harm in the open, roofs, guns, sight, beds, walls, the grid, scouts; saved, and guests have it too (report 24). Left: colonists who walk to a roof.
 - [ ] 2.4 **Remnant sites as places**: hazards per wake state, the named Still Choir and Cinderjaw Engine, claimed / cleared / burned states (GDD 5, 13). Today a site is one object you study.
 - [ ] 2.5 World edge: a warning and a hard stop behind the hazard belt.
 - [ ] 2.6 A route from the start to every depth band is checked when the world is made.

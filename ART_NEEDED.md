@@ -63,10 +63,20 @@ canopy, the moon and Jupiter as seen from orbit. Names and rules:
 | Feminine villager bodies and clothes | none exist; every villager is masculine |
 | More heads and faces | few variants |
 
+## Weather
+
+| What | Stand-in today |
+|---|---|
+| Dust storm, ash fall, ice fog as particles that fill the view | a jungle dust emitter and floating motes around the player |
+| Frost on the ground and on glass | nothing |
+| Aurora and flicker in a magnetic storm, ash glow over the vents | nothing |
+| Beaten-down plants for a bed after a storm | the plants are missing from the row |
+
 ## Sound
 
 | What | Stand-in today |
 |---|---|
+| Dust storm, vent rumble, magnetic hum, ice fog, the wind before a storm | one wind loop for all; heat has none |
 | A call for each animal, warning sounds for hunters | shared pack sounds |
 | Dog bark | shared pack sound |
 | Sled or travois dragging over the ground | nothing |

@@ -117,6 +117,11 @@ public:
 	UPROPERTY(BlueprintReadOnly, ReplicatedUsing = OnRep_Crop, Category = "QR|Farm|State")
 	FName CurrentYieldItemId;
 
+	// Share of this crop that storms have taken, 0 .. QRWeather::WorstCropLoss.
+	// A roof over the bed keeps them off.
+	UPROPERTY(BlueprintReadOnly, ReplicatedUsing = OnRep_Crop, Category = "QR|Farm|State")
+	float StormLoss = 0.0f;
+
 	UPROPERTY(BlueprintReadOnly, ReplicatedUsing = OnRep_Crop, Category = "QR|Farm|State")
 	float GrowthProgressHours = 0.0f;
 
@@ -156,6 +161,8 @@ public:
 	bool SoilIsToxic() const { return RawSoil > 0.0f; }
 	bool IsLimed() const { return LimeHoursLeft > 0.0f; }
 	bool DrawsRawWater() const { return InfectedWater > 0.0f; }
+	// What is left to pick after the storms, as a share of a full harvest.
+	float YieldShare() const { return FMath::Clamp(1.0f - StormLoss, 0.0f, 1.0f); }
 
 	// A farmer in reach tended the bed: it remembers the dirtier hands.
 	void NoteCareVisit(float FarmerScore);
@@ -213,6 +220,7 @@ private:
 	void ShowCrop();
 	FName ShownCrop;
 	uint8 ShownStage = 0;   // QRCrop::Stage, Bare
+	uint8 ShownGaps = 0;    // tenths of the plants beaten down
 	uint8 ShownState = 0;
 
 	// Walk the world for Mutated plots inside SporePressureRadiusCm and
@@ -223,6 +231,9 @@ private:
 	// Every quarter game hour, not every frame.
 	void RefreshSurroundings();
 	float SurveyClock = 1.0f;
+	// The storm hours of this step, on what is out in the open.
+	void TakeWeather();
+	float Overhead = 0.0f;   // QRSky::Cover, read with the surroundings
 
 	FName MutantId() const;
 	mutable FName CachedMutantFor;

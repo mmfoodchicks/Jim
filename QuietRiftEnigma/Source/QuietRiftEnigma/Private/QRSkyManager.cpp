@@ -2,6 +2,7 @@
 #include "QRGameState.h"
 #include "QRCrashClearing.h"
 #include "QRWeatherComponent.h"
+#include "QRWeatherRules.h"
 #include "QRWildlandDressing.h"
 #include "Engine/ExponentialHeightFog.h"
 #include "Components/ExponentialHeightFogComponent.h"
@@ -240,9 +241,17 @@ float AQRSkyManager::UpdateWildlandAir(const AQRGameState* State, float Elevatio
 	const UQRWeatherComponent* Sky = State ? State->Weather.Get() : nullptr;
 	const EQRWeatherEvent Event = Sky ? Sky->ActiveWeatherEvent : EQRWeatherEvent::None;
 	const float Strength = Sky ? FMath::Clamp(Sky->EventIntensity,0.f,1.f) : 0.f;
-	const FVector Target(Event==EQRWeatherEvent::IceFog ? Strength : 0.f,
+	FVector Target(Event==EQRWeatherEvent::IceFog ? Strength : 0.f,
 		Event==EQRWeatherEvent::DustStorm ? Strength : 0.f,
 		Event==EQRWeatherEvent::AcidRain ? Strength : 0.f);
+	if (Sky && !Sky->HasActiveEvent() && Sky->SignStage==uint8(QRWeather::ESign::Sky))
+	{
+		// The first of it hangs over the hills before it is here.
+		const float First=.18f*Sky->NextIntensity;
+		if (Sky->NextEvent==EQRWeatherEvent::IceFog) Target.X=First;
+		else if (Sky->NextEvent==EQRWeatherEvent::DustStorm) Target.Y=First;
+		else if (Sky->NextEvent==EQRWeatherEvent::AcidRain) Target.Z=First;
+	}
 	// Retain each outgoing event's contribution while the next rolls in.
 	AirLoad = FMath::VInterpTo(AirLoad,Target,DeltaTime,.29f);
 	const auto Air = QRDressing::Atmosphere(Elevation,AirLoad.X,AirLoad.Y,AirLoad.Z);

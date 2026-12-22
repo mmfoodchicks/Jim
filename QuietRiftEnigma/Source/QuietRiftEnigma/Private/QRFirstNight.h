@@ -34,10 +34,12 @@ namespace QRFirstNight
 
 	// The weather component supplies a signed severity, not a per-frame
 	// change in core temperature. Approach a bounded equilibrium gradually.
-	inline double Target(bool night,double weather,bool cover,bool fire)
+	// Warm clothes keep out half of the cold and do nothing about heat.
+	inline double Target(bool night,double weather,bool cover,bool fire,bool warm=false)
 	{
 		double shift=(night ? -2.25 : 0.)+weather;
 		if (cover) shift*=.25;
+		if (warm && shift<0.) shift*=.5;
 		if (fire && shift<0.) shift=std::min(0.,shift+2.8);
 		return 37.+std::clamp(shift,-3.5,3.5);
 	}

@@ -311,10 +311,11 @@ the reverse). Keep it that way.
   farmer hands, leader directives, tamed mounts, station fuel, bench roast
   spoilage, wildlife kill memory, fitted gun parts, rack kits, stored
   power, story record, everybody's map and scouts, sleds, pack loads,
-  colonist wounds, the clock as a double, an end marker as the last field
+  colonist wounds, the weather and what it took from each bed, the clock as
+  a double, an end marker as the last field
   (a file without it was cut short: load the `_bak`) —
-  hotbar, ground-item, camp, world, remnant, guest, fauna, mount, sled, map
-  and story capture live in `AQRGameMode` as the documented
+  hotbar, ground-item, camp, world, remnant, guest, fauna, mount, sled, map,
+  weather and story capture live in `AQRGameMode` as the documented
   module-boundary exception): all capture/apply
   logic lives in `FQRSaveSnapshot` (`QRSaveNet/QRSaveSnapshotLibrary`).
   A system persists iff it has a Capture/Apply pair there — never

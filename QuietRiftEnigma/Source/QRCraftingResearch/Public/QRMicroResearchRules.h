@@ -37,7 +37,7 @@ namespace QRMicro
 		bool Live = true;       // false: nothing in the game reads it yet, so it is not sold
 	};
 
-	inline constexpr std::array<Def, 14> Table{{
+	inline constexpr std::array<Def, 15> Table{{
 		{"MR_HARVEST_YIELD_WOOD", "Improved Wood Harvest", "Materials", "HarvestYield_Wood", 0.05f, 5, 50.f,
 			{{"MAT_SMOKEBARK_RESIN", 1}}, "wood from each tree"},
 		{"MR_HARVEST_YIELD_STONE", "Improved Stone Harvest", "Materials", "HarvestYield_Stone", 0.05f, 5, 50.f,
@@ -56,6 +56,8 @@ namespace QRMicro
 			{{"MAT_BRANCH", 3}}, "colonist work speed"},
 		{"MR_CROP_YIELD", "Crop Mutation Study", "Agriculture", "CropYieldBonus", 0.08f, 5, 90.f,
 			{{"MAT_LANTERN_SEED", 2}}, "crop harvest"},
+		{"MR_PEST_WATCHING", "Pest Watching", "Agriculture", "CropStormReduction", 0.08f, 5, 70.f,
+			{{"MAT_FIBER_BUNDLE", 2}, {"MAT_FLUX_PEBBLE", 2}}, "crop lost to storms"},
 		{"MR_PATROL_DETECTION", "Guard Pattern Optimization", "Military", "PatrolDetectionRadius", 0.1f, 3, 70.f,
 			{{"MAT_THORN_QUILL", 3}}, "distance at which guards spot raiders"},
 		{"MR_RAID_EARLY_WARNING", "Raid Early Warning", "Military", "RaidDetectionLeadTime", 0.15f, 3, 100.f,

@@ -2,6 +2,7 @@
 #include "QRCraftingBench.h"
 #include "QRCraftingComponent.h"
 #include "QRResearchComponent.h"
+#include "QRSky.h"
 #include "QRInventoryComponent.h"
 #include "QRItemCatalog.h"
 #include "QRFuelRules.h"
@@ -680,6 +681,10 @@ void UQRPowerGridSubsystem::Step()
 		const AQRCraftingBench* Bench = Benches[Index].Get();
 		if (BenchGrid[Index] >= 0 && Bench->Crafting) In[BenchGrid[Index]].LoadKW += Bench->Crafting->GetPowerDrawKW();
 	}
+
+	// A magnetic storm drives currents through every wire: more to carry.
+	const float Strain = QRSky::GridLoad(this);
+	if (Strain > 1.0f) for (QRPower::GridIn& G : In) G.LoadKW *= Strain;
 
 	TArray<QRPower::GridOut> Out;
 	Out.SetNum(GridCount);

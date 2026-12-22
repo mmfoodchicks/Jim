@@ -8,6 +8,7 @@ MR_MEDICINE_POTENCY,MR_MEDICINE_POTENCY,"Medicine Potency",Medicine,MedicineEffe
 MR_RESEARCH_RATE,MR_RESEARCH_RATE,"Research Throughput",Materials,ResearchPointsPerSecond,0.05,5,100,MAT_MUSHROOM_MYCELIUM:2,"Each stack: +5% research points per second"
 MR_NPC_WORK_RATE,MR_NPC_WORK_RATE,"Labor Optimization",Materials,NPCWorkRateBonus,0.05,5,80,MAT_BRANCH:3,"Each stack: +5% NPC work efficiency"
 MR_CROP_YIELD,MR_CROP_YIELD,"Crop Mutation Study",Agriculture,CropYieldBonus,0.08,5,90,MAT_LANTERN_SEED:2,"Each stack: +8% agricultural yield"
+MR_PEST_WATCHING,MR_PEST_WATCHING,"Pest Watching",Agriculture,CropStormReduction,0.08,5,70,MAT_FIBER_BUNDLE:2+MAT_FLUX_PEBBLE:2,"Each stack: storms take 8% less of an uncovered bed (GDD: +tier% yield stability during bad weather)"
 MR_PATROL_DETECTION,MR_PATROL_DETECTION,"Guard Pattern Optimization",Military,PatrolDetectionRadius,0.1,3,70,MAT_THORN_QUILL:3,"Each stack: +10% guard detection radius"
 MR_RAID_EARLY_WARNING,MR_RAID_EARLY_WARNING,"Raid Early Warning",Military,RaidDetectionLeadTime,0.15,3,100,CMP_WIRE_COIL:2+CMP_FUSE_PACK:1,"Each stack: +15% raid approach warning time"
 MR_LEATHER_YIELD,MR_LEATHER_YIELD,"Tanning Efficiency",Materials,HarvestYield_Leather,0.08,5,60,MAT_SMOKEBARK_RESIN:1+MAT_BOAR_HIDE:1,"Each stack: +8% leather processing yield"

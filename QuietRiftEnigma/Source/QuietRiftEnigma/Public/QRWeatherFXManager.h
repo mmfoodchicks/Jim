@@ -5,6 +5,7 @@
 #include "QRTypes.h"
 #include "QRWeatherFXManager.generated.h"
 
+class APawn;
 class UNiagaraSystem;
 class UNiagaraComponent;
 class USoundBase;
@@ -14,7 +15,7 @@ class UQRWeatherComponent;
 
 /**
  * One mapping from weather event → Niagara FX + ambient loop. The
- * FX attach to the player's camera so the storm follows them around
+ * FX attach to the player's body so the storm follows them around
  * regardless of world position.
  */
 USTRUCT(BlueprintType)
@@ -32,15 +33,13 @@ struct QUIETRIFTENIGMA_API FQRWeatherFXBinding
 
 
 /**
- * Drives weather visuals + audio. Drop one in any gameplay level;
- * it locates UQRWeatherComponent on the GameState and subscribes to
- * OnWeatherEventStarted / OnWeatherEventEnded. On a started event,
- * spawns the matching Niagara at the local player camera + plays
- * the ambient loop; on end, despawns.
+ * What the weather looks and sounds like to the player at this machine, and
+ * the lines that announce it: signs beforehand, what it does, when it is over.
  *
- * Designer fills the Bindings array with one row per event type
- * (DustStorm / AcidRain / etc.). v1 defaults pull from Fab packs
- * where assets exist; missing assets cleanly skip.
+ * The game mode spawns one; it replicates, so every guest has their own. Twice
+ * a second it compares what it shows with the weather on the game state, which
+ * also covers a new body after a death and somebody who joins mid-storm. Under
+ * a roof the rain and dust are not drawn and the wind is a murmur.
  */
 UCLASS(BlueprintType, Blueprintable)
 class QUIETRIFTENIGMA_API AQRWeatherFXManager : public AActor
@@ -53,30 +52,17 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "QR|Weather")
 	TArray<FQRWeatherFXBinding> Bindings;
 
-	UFUNCTION(BlueprintCallable, Category = "QR|Weather")
-	void RefreshSubscription();
-
 protected:
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 
 private:
-	UFUNCTION()
-	void HandleWeatherStarted(EQRWeatherEvent EventType, float Intensity);
-
-	UFUNCTION()
-	void HandleWeatherEnded(EQRWeatherEvent EventType);
-
-	// Despawn the active FX + loop. Separate from HandleWeatherEnded so
-	// a new event replacing an old one doesn't fire an "ended" toast.
-	void StopActiveFX();
-
-	// Neutral HUD line on start / end. Weather has no gameplay effect
-	// wired yet, so the text promises none.
-	void NotifyWeather(EQRWeatherEvent EventType, bool bStarted) const;
-
-	UPROPERTY()
-	TWeakObjectPtr<UQRWeatherComponent> BoundComp;
+	void Look();
+	void Say(const UQRWeatherComponent& Sky);
+	void Tell(const FString& Copy, float Seconds) const;
+	void Show(EQRWeatherEvent Event, float Strength, bool bOnlySound, APawn* On);
+	void Hide(float FadeSeconds);
+	const FQRWeatherFXBinding* FindBinding(EQRWeatherEvent Event) const;
 
 	UPROPERTY()
 	TObjectPtr<UNiagaraComponent> ActiveFXComp;
@@ -84,6 +70,12 @@ private:
 	UPROPERTY()
 	TObjectPtr<UAudioComponent> ActiveAudioComp;
 
-	const FQRWeatherFXBinding* FindBinding(EQRWeatherEvent Event) const;
-	AActor* LocalPlayerCamera() const;
+	FTimerHandle LookTimer;
+	TWeakObjectPtr<APawn> ShownOn;
+	EQRWeatherEvent Shown = EQRWeatherEvent::None;
+	bool bShownFaint = false;   // only the wind that runs ahead of it
+	float Loud = -1.0f;
+
+	EQRWeatherEvent SaidEvent = EQRWeatherEvent::None;
+	uint8 SaidSign = 0;
 };

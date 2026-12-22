@@ -1,4 +1,5 @@
 #include "QRFramePiece.h"
+#include "QRSky.h"
 #include "QRWorkRules.h"
 #include "QRGameMode.h"
 #include "QRInventoryComponent.h"
@@ -592,6 +593,8 @@ void AQRFramePiece::RestoreWall(float Progress,float Health,float Age)
 void AQRFramePiece::WeatherWall(float Hours)
 {
 	if (!HasAuthority() || !CrewBuildable(FrameId) || Unfinished() || Hours<=0) return;
+	// Acid and blown dust eat at it. A night slept through counts one bad hour.
+	Hours+=FMath::Min(Hours,1.f)*(QRSky::WallWear(this)-1.f);
 	Condition=QRWork::Wear(ExposureHours,Hours,Condition);
 	ExposureHours+=Hours;
 }

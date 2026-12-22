@@ -79,9 +79,10 @@ namespace QRNoiseRules
 	// They look as well as listen. Walking upright they pick somebody out at
 	// their usual range; a crouch halves it; running is heard beyond it, up to
 	// the distance at which they would lose the trail again (half as far again).
-	constexpr float Noticed(float LookCm, float HeardCm, bool bCrouched)
+	// Sight: how far eyes reach in this weather, 0..1. Ears do not mind.
+	constexpr float Noticed(float LookCm, float HeardCm, bool bCrouched, float Sight=1.f)
 	{
-		return std::max(LookCm*(bCrouched ? .5f : 1.f),std::min(HeardCm,LookCm*1.5f));
+		return std::max(LookCm*Sight*(bCrouched ? .5f : 1.f),std::min(HeardCm,LookCm*1.5f));
 	}
 
 	// ── The meter ────────────────────────────────────────────────

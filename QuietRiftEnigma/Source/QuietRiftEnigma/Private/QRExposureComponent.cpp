@@ -66,12 +66,16 @@ QRHazard::FGear UQRExposureComponent::Gear(bool bAskForWarmth) const
 	Out.bMask = Worn(Me, EQRArmourSlot::Helm, TEXT("EQP_RESPIRATOR")) != nullptr;
 	Out.bSuit = Worn(Me, EQRArmourSlot::Chest, TEXT("EQP_SEALED_SUIT")) != nullptr;
 	if (!bAskForWarmth) return Out;
-	Out.bWarm = Worn(Me, EQRArmourSlot::Legs, TEXT("EQP_THERMAL_UNDERLAYER")) != nullptr
-		|| AQRPowerPiece::HeaterNear(Me, Me->GetActorLocation());
+	Out.bWarm = HasWarmClothes() || AQRPowerPiece::HeaterNear(Me, Me->GetActorLocation());
 	for (TActorIterator<AQRCraftingBench> It(Me->GetWorld()); It && !Out.bWarm; ++It)
 		Out.bWarm = It->HasOpenFire()
 			&& FVector::DistSquared(It->GetActorLocation(), Me->GetActorLocation()) < FMath::Square(FireCm);
 	return Out;
+}
+
+bool UQRExposureComponent::HasWarmClothes() const
+{
+	return QRExposure::Worn(Cast<AQRCharacter>(GetOwner()), EQRArmourSlot::Legs, TEXT("EQP_THERMAL_UNDERLAYER")) != nullptr;
 }
 
 float UQRExposureComponent::AirDrain() const
@@ -130,7 +134,9 @@ void UQRExposureComponent::TickComponent(float DeltaTime, ELevelTick TickType, F
 	const QRHazard::FGear Clothes = Gear(Here.Cold > 0.0f);
 
 	Me->RefreshAir();
-	if (Here.Air > 0.0f && !Clothes.bMask) Warn(0, TEXT("There is no air to breathe here. A respirator would help."));
+	// A storm says itself what it does (QRWeatherRules.h); this is for a room.
+	if (Here.Air >= 0.3f && !Clothes.bMask) Warn(0, TEXT("There is no air to breathe here. A respirator would help."));
+	else if (Here.Air > 0.0f && !Clothes.bMask && Body->IsLowOxygen()) Warn(0, TEXT("You can hardly breathe out here. Get under a roof."));
 	if (Clothes.bMask && (Here.Air > 0.0f || Here.Taint > 0.0f)) WearFilter(Step);
 
 	const float Before = Dose;

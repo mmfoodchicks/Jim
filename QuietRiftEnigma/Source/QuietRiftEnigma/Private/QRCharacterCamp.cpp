@@ -6,6 +6,9 @@
 #include "QRCampProgress.h"
 #include "QRGameMode.h"
 #include "QRPowerPiece.h"
+#include "QRSky.h"
+#include "QRExposureComponent.h"
+#include "QRWeaponComponent.h"
 #include "QRSurvivalComponent.h"
 #include "QRWeatherComponent.h"
 #include "QRWildlifeBase.h"
@@ -58,14 +61,33 @@ void AQRCharacter::TickFirstNight(float DeltaSeconds)
 	}
 	// A powered heater warms the room as a fire does.
 	if (!bFire && AQRPowerPiece::HeaterNear(this,Here)) bFire=true;
+
+	// The weather, by what is overhead: any roof will do, a wreck's too.
+	const float Overhead=bCover ? 1.f : QRSky::Cover(GetWorld(),Here,this);
+	bCover=Overhead>=1.f;
+	float Strength=0.f;
+	const QRWeather::ESky Sky=QRSky::Now(this,Strength);
+	const QRWeather::FBody Out=QRWeather::On(Sky,Strength,Overhead,
+		Sky==QRWeather::ESky::VentEruption ? QRSky::Vents(GetWorld(),Here) : 0.f);
+	if (Exposure && Out.Harms())
+	{
+		FQRDangers Bad;
+		Bad.Air=Out.Air;
+		Bad.Taint=Out.Taint;
+		Exposure->Feel(Bad,1.6f);   // said again every second
+	}
+	if (Out.Thirst>1.f)
+		Survival->Thirst=FMath::Max(0.f,Survival->Thirst-(Out.Thirst-1.f)*Survival->ThirstDrainPerSecond*Elapsed);
+	if (Weapon) Weapon->AirFoulingMult=QRWeather::Fouling(Sky,Strength,Overhead);
+
 	const float Before=Survival->CoreTemperature;
-	const float Weather=GM->Weather ? GM->Weather->GetTemperatureModifier() : 0.f;
-	const double Target=QRFirstNight::Target(GM->GetDayProgress()>=.5f,Weather,bCover,bFire);
+	const double Target=QRFirstNight::Target(GM->GetDayProgress()>=.5f,Out.Shift,bCover,bFire,
+		Exposure && Exposure->HasWarmClothes());
 	Survival->CoreTemperature=static_cast<float>(QRFirstNight::Adapt(Before,Target,Elapsed));
 	if (Before>=35.5f && Survival->CoreTemperature<35.5f)
-		NotifyHUD(FText::FromString(TEXT("Getting cold. Stand near a fire or take cover in a field shelter.")));
+		NotifyHUD(FText::FromString(TEXT("Getting cold. Stand near a fire or get under a roof.")));
 	if (Before<=38.5f && Survival->CoreTemperature>38.5f)
-		NotifyHUD(FText::FromString(TEXT("Overheating. Take cover in a field shelter.")));
+		NotifyHUD(FText::FromString(TEXT("Overheating. Get under a roof, out of the sun.")));
 
 	if (!GM->IsMissionComplete(TEXT("FIELD_FIRST_NIGHT")) && GM->DayNumber>1 &&
 		GM->IsMissionComplete(TEXT("FIELD_STONE_PICK")) && GM->IsMissionComplete(TEXT("FIELD_FIRST_LOG")) &&

@@ -623,7 +623,7 @@ FString UQRMapDirector::WhyNoTrips(const AQRGameMode& Mode) const
 	if (!Fit) return Out ? TEXT("The other scouts are hurt or resting.") : TEXT("The scouts are hurt. They go again once they've healed.");
 	if (!bScoutsGoOut) return TEXT("Scouts stay in camp until you send one.");
 	if (bNothingLeft) return TEXT("Everything within a scout's reach is on the map. Practice takes them further.");
-	if (Mode.Weather && Mode.Weather->HasActiveEvent()) return TEXT("Nobody sets out in this weather.");
+	if (Mode.Weather && Mode.Weather->KeepsPeopleIn()) return TEXT("Nobody sets out in this weather, or with a storm on the way.");
 	if (QRMapWorld::RaidersAbout(GetWorld())) return TEXT("Nobody leaves while there are raiders about.");
 	return QRMap::CanLeave(Mode.GetDayProgress()) ? FString() : FString(TEXT("Scouts leave in the morning."));
 }
@@ -686,7 +686,7 @@ FString UQRMapDirector::SendScout(AQRCharacter* Player, AQRNPCColonist* Who, int
 	if (Who->IsOnTrip()) return Name+TEXT(" is out already.");
 	if (Mode->GetTotalGameHours()<Who->RestedAtHour) return Name+TEXT(" needs a night's rest first.");
 	if (!QRMap::CanLeave(Mode->GetDayProgress())) return TEXT("Too late to set out today. Scouts leave in the morning.");
-	if (Mode->Weather && Mode->Weather->HasActiveEvent()) return TEXT("Not in this weather.");
+	if (Mode->Weather && Mode->Weather->KeepsPeopleIn()) return TEXT("Not in this weather, or with a storm on the way.");
 	if (RaidersAbout(GetWorld())) return TEXT("Not while there are raiders about.");
 	if (!Who->CanScout(Mode->GetTotalGameHours())) return Name+TEXT(" isn't fit to go, or is busy with something else.");
 
@@ -773,7 +773,7 @@ void UQRMapDirector::TickScouts(AQRGameMode& Mode)
 	}
 
 	if (bScoutsGoOut && FirstBoard() && QRMap::CanLeave(Mode.GetDayProgress()) &&
-		!(Mode.Weather && Mode.Weather->HasActiveEvent()))
+		!(Mode.Weather && Mode.Weather->KeepsPeopleIn()))
 	{
 		for (AQRNPCColonist* C : UQRColonyActorIndex::Colonists(this))
 		{

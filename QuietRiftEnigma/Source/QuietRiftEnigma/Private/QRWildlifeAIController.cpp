@@ -13,6 +13,7 @@
 #include "CollisionShape.h"
 #include "Wildlife/QRWildlife_ColonyDog.h"
 #include "QRSurvivalComponent.h"
+#include "QRSky.h"
 #include "EngineUtils.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
@@ -262,7 +263,7 @@ bool AQRWildlifeAIController::Senses(const APawn* Subject, double Distance) cons
 	// The number on the player's noise meter. It wakes sleepers too.
 	if (Distance <= QRNoise::HeardAtCm(Subject)) return true;
 	const ACharacter* Walker = Cast<ACharacter>(Subject);
-	return QRWildlifeEcology::Sees(Distance, PerceptionRadius, Subject->GetVelocity().Size2D(),
+	return QRWildlifeEcology::Sees(Distance, PerceptionRadius * QRSky::Sight(this), Subject->GetVelocity().Size2D(),
 		Walker && Walker->bIsCrouched, WildlifePawn->AIState == EQRWildlifeAIState::Sleeping)
 		&& LineOfSightTo(Subject);
 }

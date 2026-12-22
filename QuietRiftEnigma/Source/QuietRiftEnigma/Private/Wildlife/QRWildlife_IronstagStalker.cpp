@@ -1,4 +1,5 @@
 #include "Wildlife/QRWildlife_IronstagStalker.h"
+#include "../QRSky.h"
 #include "Wildlife/QRWildlife_ColonyDog.h"
 #include "Kismet/GameplayStatics.h"
 #include "Engine/OverlapResult.h"
@@ -75,7 +76,9 @@ void AQRWildlife_IronstagStalker::TriggerAntlerSwipe()
 void AQRWildlife_IronstagStalker::TriggerStaticDischarge()
 {
 	if (!GetWorld()) return;
-	const float Damage = bMagneticStormActive ? StaticDischargeDamage * 2.0f : StaticDischargeDamage;
+	float Strength = 0.0f;
+	const bool bCharged = bMagneticStormActive || QRSky::Now(this, Strength) == QRWeather::ESky::MagneticStorm;
+	const float Damage = bCharged ? StaticDischargeDamage * 2.0f : StaticDischargeDamage;
 	const FVector Origin = GetActorLocation();
 	IronstagAreaDamage(this, Origin, StaticDischargeRadius, Damage);
 }

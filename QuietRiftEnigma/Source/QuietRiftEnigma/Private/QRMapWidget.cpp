@@ -10,6 +10,7 @@
 #include "QRNPCColonist.h"
 #include "QRCharacter.h"
 #include "QRUIInput.h"
+#include "QRSky.h"
 #include "QRUISound.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -316,6 +317,7 @@ void UQRMapWidget::Refresh()
 
 	const float Was = Pages->GetScrollOffset();
 	auto* Body = QRFieldBrowser::Page(WidgetTree,Pages);
+	if (Table.IsValid()) QRFieldMenu::Wrap(WidgetTree,Body,QRSky::Outlook(this),13,QRFieldUI::Ice,12);
 	if (!Sheet) QRFieldMenu::Wrap(WidgetTree,Body,TEXT("The sheet is still blank."),14,QRFieldUI::Soft);
 	else if (PageShown==1) ScoutPage(Body,*Sheet);
 	else if (PageShown==2) ReportPage(Body,*Sheet);

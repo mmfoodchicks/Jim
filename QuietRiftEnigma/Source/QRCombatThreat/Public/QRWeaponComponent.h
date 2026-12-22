@@ -223,6 +223,10 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon")
 	bool bSimulateFouling = true;
 
+	// Dust or ash in the air gets into the action: times the wear per shot.
+	// The character sets it once a second from the weather (server).
+	float AirFoulingMult = 1.0f;
+
 	// Noise radius in meters when fired (affects wildlife flee and enemy detection)
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon")
 	float FireNoiseRadiusMeters = 200.0f;

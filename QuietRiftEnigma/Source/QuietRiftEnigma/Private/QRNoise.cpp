@@ -9,6 +9,7 @@
 #include "QRMath.h"
 #include "QRMountHusbandryComponent.h"
 #include "QRUISound.h"
+#include "QRSky.h"
 #include "QRWeatherComponent.h"
 #include "QRWorldGenSubsystem.h"
 #include "CollisionQueryParams.h"
@@ -163,7 +164,7 @@ float QRNoise::HeardAtCm(const APawn* Who)
 
 float QRNoise::NoticedAtCm(const APawn* Who, float LookCm)
 {
-	return QRNoiseRules::Noticed(LookCm, HeardAtCm(Who), StanceOf(Who) == QRNoiseRules::EStance::Crouched);
+	return QRNoiseRules::Noticed(LookCm, HeardAtCm(Who), StanceOf(Who) == QRNoiseRules::EStance::Crouched, QRSky::Sight(Who));
 }
 
 void QRNoise::Struck(const AActor* By, float RadiusCm)

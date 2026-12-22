@@ -1,20 +1,34 @@
 #include "QRWeatherFXManager.h"
+#include "QRCharacter.h"
+#include "QRSky.h"
 #include "QRWeatherComponent.h"
+#include "QRWeatherRules.h"
 #include "NiagaraComponent.h"
 #include "NiagaraFunctionLibrary.h"
 #include "NiagaraSystem.h"
 #include "Components/AudioComponent.h"
 #include "Sound/SoundBase.h"
-#include "GameFramework/GameStateBase.h"
+#include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
 #include "Engine/World.h"
+#include "TimerManager.h"
 #include "QRHUD.h"
+
+namespace QRWeatherShow
+{
+	constexpr float LookSeconds = 0.5f;
+	constexpr float InsideVolume = 0.35f;
+	constexpr float AheadVolume  = 0.30f;   // the wind before the storm
+	static QRWeather::ESky SkyOf(EQRWeatherEvent Event) { return QRWeather::ESky(uint8(Event)); }
+}
 
 
 AQRWeatherFXManager::AQRWeatherFXManager()
 {
 	PrimaryActorTick.bCanEverTick = false;
+	bReplicates     = true;    // nothing on it changes: a guest just gets one
+	bAlwaysRelevant = true;
 
 	// Default bindings from Fab content already in the project, so the
 	// weather sim's events are visible and audible with no designer
@@ -42,114 +56,128 @@ AQRWeatherFXManager::AQRWeatherFXManager()
 void AQRWeatherFXManager::BeginPlay()
 {
 	Super::BeginPlay();
-	RefreshSubscription();
+	if (GetNetMode() == NM_DedicatedServer) return;
+	GetWorldTimerManager().SetTimer(LookTimer, this, &AQRWeatherFXManager::Look, QRWeatherShow::LookSeconds, true);
 }
 
 
 void AQRWeatherFXManager::EndPlay(const EEndPlayReason::Type Reason)
 {
-	if (UQRWeatherComponent* Comp = BoundComp.Get())
-	{
-		Comp->OnWeatherEventStarted.RemoveDynamic(this, &AQRWeatherFXManager::HandleWeatherStarted);
-		Comp->OnWeatherEventEnded.RemoveDynamic(this, &AQRWeatherFXManager::HandleWeatherEnded);
-	}
-	if (ActiveFXComp)    { ActiveFXComp->DestroyComponent();    ActiveFXComp = nullptr; }
-	if (ActiveAudioComp) { ActiveAudioComp->DestroyComponent(); ActiveAudioComp = nullptr; }
+	GetWorldTimerManager().ClearTimer(LookTimer);
+	Hide(0.0f);
 	Super::EndPlay(Reason);
-}
-
-
-void AQRWeatherFXManager::RefreshSubscription()
-{
-	if (UQRWeatherComponent* Old = BoundComp.Get())
-	{
-		Old->OnWeatherEventStarted.RemoveDynamic(this, &AQRWeatherFXManager::HandleWeatherStarted);
-		Old->OnWeatherEventEnded.RemoveDynamic(this, &AQRWeatherFXManager::HandleWeatherEnded);
-	}
-
-	BoundComp = nullptr;
-	UWorld* W = GetWorld();
-	if (!W) return;
-	AGameStateBase* GS = W->GetGameState();
-	if (!GS) return;
-	UQRWeatherComponent* Comp = GS->FindComponentByClass<UQRWeatherComponent>();
-	if (!Comp) return;
-
-	Comp->OnWeatherEventStarted.AddDynamic(this, &AQRWeatherFXManager::HandleWeatherStarted);
-	Comp->OnWeatherEventEnded.AddDynamic(this, &AQRWeatherFXManager::HandleWeatherEnded);
-	BoundComp = Comp;
 }
 
 
 const FQRWeatherFXBinding* AQRWeatherFXManager::FindBinding(EQRWeatherEvent Event) const
 {
-	for (const FQRWeatherFXBinding& B : Bindings)
-	{
-		if (B.Event == Event) return &B;
-	}
-	return nullptr;
+	return Bindings.FindByPredicate([Event](const FQRWeatherFXBinding& B) { return B.Event == Event; });
 }
 
 
-AActor* AQRWeatherFXManager::LocalPlayerCamera() const
+void AQRWeatherFXManager::Look()
 {
-	if (UWorld* W = GetWorld())
+	const UQRWeatherComponent* Sky = QRSky::Over(this);
+	const APlayerController* PC = GetWorld()->GetFirstPlayerController();
+	APawn* Me = PC && PC->IsLocalController() ? PC->GetPawn() : nullptr;
+	if (!Sky || !Me)
 	{
-		if (APlayerController* PC = W->GetFirstPlayerController())
-		{
-			return PC->GetPawn();
-		}
+		Hide(0.0f);
+		return;
 	}
-	return nullptr;
+	const AQRCharacter* Mine = Cast<AQRCharacter>(Me);
+	if (!Mine || !Mine->IsHeldForWorldBuild()) Say(*Sky);   // not behind the loading screen
+
+	const bool bAhead = !Sky->HasActiveEvent() && Sky->SignStage == uint8(QRWeather::ESign::Sky);
+	const EQRWeatherEvent Want = bAhead ? Sky->NextEvent : Sky->ActiveWeatherEvent;
+	if (Want != Shown || bAhead != bShownFaint || ShownOn.Get() != Me)
+	{
+		// The wind from before carries on into its storm.
+		Hide(ShownOn.Get() == Me ? 3.0f : 0.0f);
+		if (Want != EQRWeatherEvent::None) Show(Want, bAhead ? Sky->NextIntensity : Sky->EventIntensity, bAhead, Me);
+	}
+	if (Shown == EQRWeatherEvent::None) return;
+
+	const bool bInside = QRSky::Cover(GetWorld(), Me->GetActorLocation(), Me) >= 1.0f;
+	if (ActiveFXComp) ActiveFXComp->SetVisibility(!bInside);
+	const float Volume = (bAhead ? QRWeatherShow::AheadVolume : 1.0f) * (bInside ? QRWeatherShow::InsideVolume : 1.0f);
+	if (ActiveAudioComp && !FMath::IsNearlyEqual(Volume, Loud))
+	{
+		ActiveAudioComp->AdjustVolume(0.8f, Volume);
+		Loud = Volume;
+	}
 }
 
 
-void AQRWeatherFXManager::HandleWeatherStarted(EQRWeatherEvent EventType, float Intensity)
+void AQRWeatherFXManager::Say(const UQRWeatherComponent& Sky)
 {
-	// Tear down previous FX (in case events overlap somehow). Teardown
-	// only -- calling HandleWeatherEnded here would toast a false "ended".
-	StopActiveFX();
-	NotifyWeather(EventType, /*bStarted*/ true);
+	using namespace QRWeatherShow;
+	if (Sky.ActiveWeatherEvent != SaidEvent)
+	{
+		if (Sky.ActiveWeatherEvent != EQRWeatherEvent::None)
+			Tell(ANSI_TO_TCHAR(QRWeather::Start(SkyOf(Sky.ActiveWeatherEvent))), 9.0f);
+		else
+			Tell(ANSI_TO_TCHAR(QRWeather::End(SkyOf(SaidEvent))), 5.0f);
+		SaidEvent = Sky.ActiveWeatherEvent;
+	}
+	if (Sky.SignStage > SaidSign)
+	{
+		const QRWeather::ESky Next = SkyOf(Sky.NextEvent);
+		if (Sky.SignStage == uint8(QRWeather::ESign::Sky)) Tell(ANSI_TO_TCHAR(QRWeather::Sign(Next)), 9.0f);
+		else Tell(FString::Printf(TEXT("The wind spire feels %s, about %d hours out."), *QRSky::Named(Next, Sky.NextIntensity),
+			FMath::Max(1, FMath::RoundToInt32(Sky.HoursToNext()))), 7.0f);
+	}
+	SaidSign = Sky.SignStage;
+}
 
-	const FQRWeatherFXBinding* B = FindBinding(EventType);
-	if (!B) return;
-	AActor* PlayerActor = LocalPlayerCamera();
-	if (!PlayerActor) return;
 
-	if (UNiagaraSystem* Sys = B->FX.LoadSynchronous())
+void AQRWeatherFXManager::Tell(const FString& Copy, float Seconds) const
+{
+	UE_LOG(LogTemp, Log, TEXT("[QRWeatherFX] %s"), *Copy);
+	const APlayerController* PC = GetWorld()->GetFirstPlayerController();
+	if (AQRHUD* HUD = PC ? Cast<AQRHUD>(PC->GetHUD()) : nullptr) HUD->PushNotification(FText::FromString(Copy), Seconds, false);
+}
+
+
+void AQRWeatherFXManager::Show(EQRWeatherEvent Event, float Strength, bool bOnlySound, APawn* On)
+{
+	Shown       = Event;
+	bShownFaint = bOnlySound;
+	ShownOn     = On;
+	Loud        = 1.0f;
+	const FQRWeatherFXBinding* B = FindBinding(Event);
+	if (!B || !On) return;
+
+	if (UNiagaraSystem* Sys = bOnlySound ? nullptr : B->FX.LoadSynchronous())
 	{
 		ActiveFXComp = UNiagaraFunctionLibrary::SpawnSystemAttached(
-			Sys, PlayerActor->GetRootComponent(), NAME_None,
+			Sys, On->GetRootComponent(), NAME_None,
 			B->FXOffset, FRotator::ZeroRotator,
 			EAttachLocation::KeepRelativeOffset, /*bAutoDestroy*/ false);
-		if (ActiveFXComp)
-		{
-			// Scale intensity into the spawn rate via a Niagara user
-			// param if it exists ("UserIntensity") — designer can wire
-			// it inside the system. Missing param = no-op.
-			ActiveFXComp->SetVariableFloat(TEXT("User.Intensity"), Intensity);
-		}
+		// Scale intensity into the spawn rate via a Niagara user param if it
+		// exists; a missing param is a no-op.
+		if (ActiveFXComp) ActiveFXComp->SetVariableFloat(TEXT("User.Intensity"), Strength);
 	}
-
 	if (USoundBase* Snd = B->AmbientLoop.LoadSynchronous())
 	{
 		ActiveAudioComp = UGameplayStatics::SpawnSoundAttached(
-			Snd, PlayerActor->GetRootComponent(),
+			Snd, On->GetRootComponent(),
 			NAME_None, FVector::ZeroVector, EAttachLocation::SnapToTarget,
 			/*bStopWhenAttachedToDestroyed*/ true);
+		if (ActiveAudioComp)
+		{
+			Loud = bOnlySound ? QRWeatherShow::AheadVolume : 1.0f;
+			ActiveAudioComp->FadeIn(4.0f, Loud);
+		}
 	}
 }
 
 
-void AQRWeatherFXManager::HandleWeatherEnded(EQRWeatherEvent EventType)
+void AQRWeatherFXManager::Hide(float FadeSeconds)
 {
-	StopActiveFX();
-	NotifyWeather(EventType, /*bStarted*/ false);
-}
-
-
-void AQRWeatherFXManager::StopActiveFX()
-{
+	Shown       = EQRWeatherEvent::None;
+	bShownFaint = false;
+	ShownOn     = nullptr;
 	if (ActiveFXComp)
 	{
 		ActiveFXComp->Deactivate();
@@ -158,55 +186,13 @@ void AQRWeatherFXManager::StopActiveFX()
 	}
 	if (ActiveAudioComp)
 	{
-		ActiveAudioComp->Stop();
-		ActiveAudioComp->DestroyComponent();
-		ActiveAudioComp = nullptr;
-	}
-}
-
-
-void AQRWeatherFXManager::NotifyWeather(EQRWeatherEvent EventType, bool bStarted) const
-{
-	FText Msg;
-	switch (EventType)
-	{
-	case EQRWeatherEvent::DustStorm:
-		Msg = bStarted ? NSLOCTEXT("QR", "WxDustOn", "A dust storm is rolling in.")
-		               : NSLOCTEXT("QR", "WxDustOff", "The dust storm has passed.");
-		break;
-	case EQRWeatherEvent::AcidRain:
-		Msg = bStarted ? NSLOCTEXT("QR", "WxAcidOn", "Acid rain is falling.")
-		               : NSLOCTEXT("QR", "WxAcidOff", "The acid rain has stopped.");
-		break;
-	case EQRWeatherEvent::VentEruption:
-		Msg = bStarted ? NSLOCTEXT("QR", "WxVentOn", "A vent eruption has begun.")
-		               : NSLOCTEXT("QR", "WxVentOff", "The vent eruption has died down.");
-		break;
-	case EQRWeatherEvent::HeatWave:
-		Msg = bStarted ? NSLOCTEXT("QR", "WxHeatOn", "A heat wave has set in.")
-		               : NSLOCTEXT("QR", "WxHeatOff", "The heat wave has broken.");
-		break;
-	case EQRWeatherEvent::IceFog:
-		Msg = bStarted ? NSLOCTEXT("QR", "WxFogOn", "An ice fog is settling in.")
-		               : NSLOCTEXT("QR", "WxFogOff", "The ice fog has lifted.");
-		break;
-	case EQRWeatherEvent::MagneticStorm:
-		Msg = bStarted ? NSLOCTEXT("QR", "WxMagOn", "A magnetic storm is building.")
-		               : NSLOCTEXT("QR", "WxMagOff", "The magnetic storm has passed.");
-		break;
-	default:
-		return;
-	}
-
-	UE_LOG(LogTemp, Log, TEXT("[QRWeatherFX] %s"), *Msg.ToString());
-	if (UWorld* W = GetWorld())
-	{
-		if (APlayerController* PC = W->GetFirstPlayerController())
+		// Fading out ends in a stop, and a stopped one destroys itself.
+		if (FadeSeconds > 0.0f) ActiveAudioComp->FadeOut(FadeSeconds, 0.0f);
+		else
 		{
-			if (AQRHUD* HUD = Cast<AQRHUD>(PC->GetHUD()))
-			{
-				HUD->PushNotification(Msg, 5.0f, false);
-			}
+			ActiveAudioComp->Stop();
+			ActiveAudioComp->DestroyComponent();
 		}
+		ActiveAudioComp = nullptr;
 	}
 }

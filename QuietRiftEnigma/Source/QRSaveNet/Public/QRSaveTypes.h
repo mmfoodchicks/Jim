@@ -459,6 +459,25 @@ struct QRSAVENET_API FQRPlotHygieneSaveData
 	UPROPERTY() float CleanWaterHours = 0.f;
 	// 0 rain-fed, 1 pool or creek, 2 brine.
 	UPROPERTY() uint8 WaterKind = 0;
+	// Share of this crop that storms have taken.
+	UPROPERTY() float StormLoss = 0.f;
+};
+
+// SaveVersion 16: the weather. bSet false = an older save, which starts
+// with a fresh plan (UQRWeatherComponent::Capture / Restore).
+USTRUCT()
+struct QRSAVENET_API FQRWeatherSaveData
+{
+	GENERATED_BODY()
+	UPROPERTY() bool bSet = false;
+	UPROPERTY() EQRWeatherEvent Now = EQRWeatherEvent::None;
+	UPROPERTY() float Strength = 0.f;
+	UPROPERTY() float HoursLeft = 0.f;
+	UPROPERTY() EQRWeatherEvent Last = EQRWeatherEvent::None;
+	UPROPERTY() EQRWeatherEvent Next = EQRWeatherEvent::None;
+	UPROPERTY() float NextStrength = 0.f;
+	UPROPERTY() float NextLastsHours = 0.f;
+	UPROPERTY() float HoursUntilNext = 0.f;
 };
 
 // SaveVersion 16: animals killed on one stretch of ground, so a hunted-out
@@ -670,6 +689,9 @@ struct QRSAVENET_API FQRGameSaveData
 	// SaveVersion 16: everybody's map, the map board, and scouts who are
 	// out. Older saves start with blank sheets.
 	UPROPERTY() FQRMapSaveData Map;
+
+	// SaveVersion 16: the storm that is on and the one that comes next.
+	UPROPERTY() FQRWeatherSaveData Weather;
 
 	// SaveVersion 2: the mission director's live instances (template id →
 	// current progress), so in-flight procedural missions resume mid-count.
