@@ -13,6 +13,8 @@
 #include "QRItemInstance.h"
 #include "QRMountHusbandryComponent.h"
 #include "QRNPCColonist.h"
+#include "QRPenDirector.h"
+#include "QRPenPiece.h"
 #include "QRPowerPiece.h"
 #include "QRSaveSnapshotLibrary.h"
 #include "QRSaveTypes.h"
@@ -56,7 +58,7 @@ namespace QRHunters
 	{
 		UQRMountHusbandryComponent* Care = Animal && !Animal->IsDead()
 			? Animal->FindComponentByClass<UQRMountHusbandryComponent>() : nullptr;
-		return Care && Care->bIsTamed ? Care : nullptr;
+		return Care && (Care->bIsTamed || Care->bPenned) ? Care : nullptr;
 	}
 
 	static FString NameOf(const AQRWildlifeBase& Animal)
@@ -200,6 +202,8 @@ void UQRPredatorDirector::Look()
 	for (TActorIterator<AQRWildlifeBase> It(W); It; ++It)
 	{
 		if (Near(*It) && QRHunters::KeptBy(*It)) Seen.Herd += It->MassKg >= 150.0f ? 1.0f : 0.5f;
+	const UQRPenDirector* Yards = UQRPenDirector::Get(this);
+	Seen.Clean = Yards ? float(Yards->CleanShare()) : 0.0f;
 	}
 	Seen.Noise = QRPressure::Unit(Noise + QRPressure::OfMachines(Generators, Working));
 	Seen.Light = QRPressure::OfLights(Fires, Lamps);
@@ -208,7 +212,11 @@ void UQRPredatorDirector::Look()
 bool UQRPredatorDirector::IsLit(const FVector& At) const
 {
 	const AQRGameMode* GM = GetWorld() ? GetWorld()->GetAuthGameMode<AQRGameMode>() : nullptr;
-	if (!GM || !GM->IsCurrentlyNight()) return false;
+	return GM && GM->IsCurrentlyNight() && UnderLamp(At);
+}
+
+bool UQRPredatorDirector::UnderLamp(const FVector& At) const
+{
 	return Lights.ContainsByPredicate([&At](const FVector4& L)
 		{ return FVector::DistSquared2D(FVector(L), At) < FMath::Square(L.W); });
 }
@@ -634,6 +642,27 @@ void UQRPredatorDirector::Dazzled(AQRWildlifeBase& Animal, const AActor* Goal)
 
 void UQRPredatorDirector::NoWay(AQRWildlifeBase& Animal, const AActor* Goal)
 {
+	// A fence stops it only so long: the second time it throws itself against
+	// the gate, the gate gives. A stable has walls.
+	const AQRWildlifeBase* Prey = Cast<AQRWildlifeBase>(Goal);
+	const UQRMountHusbandryComponent* Care = QRHunters::KeptBy(Prey);
+	AQRPenPiece* Pen = Care ? Care->GetPen() : nullptr;
+	if (Pen && Visit.bOn && Pen->IsShut() && Pen->GetKind() != QRPen::EPiece::Stable
+		&& Pen->AwayFrom(Animal.GetActorLocation()) < 700.0)
+	{
+		const bool bAgain = Visit.Rammed.Contains(Pen);
+		if (bAgain)
+		{
+			Visit.Rammed.Remove(Pen);
+			Pen->BreakGate();
+		}
+		else Visit.Rammed.Add(Pen);
+		QRUISound::PlayCue(this, Pen->WorkAt(Animal.GetActorLocation()), TEXT("Wood_Chop_1-4"), 1.0f, 0.7f);
+		Tell(FString(bAgain ? TEXT("Hunters broke the gate of ") : TEXT("Something throws itself against the gate of "))
+			+ Pen->Called() + TEXT("."), true, QRHunters::ToldCm);
+		NextFor(Animal);
+		return;
+	}
 	if (Goal && Visit.bOn) Visit.Barred.AddUnique(const_cast<AActor*>(Goal));
 	NextFor(Animal);
 }

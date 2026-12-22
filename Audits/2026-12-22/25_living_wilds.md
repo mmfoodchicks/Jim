@@ -128,3 +128,76 @@ sanitation pit (part C) lowers the pressure through `Camp::Clean`.
 7. Shoot half of them: the rest leave.
 8. `QRPredators 90`, sleep a night: the morning line says what happened.
 9. A guest near the camp gets the same lines.
+
+## C. Livestock and mount gear (3.6, 6.6)
+
+Encyclopedia 18486–18725 (husbandry). Rules: `Wildlife/QRPenRules.h`; the pieces:
+`AQRPenPiece`; who lives where and the hours that pass for them: `UQRPenDirector`;
+one animal's life, name, sickness and young: `QRMountPen.cpp`; lead, packs, gear and
+whistle: `QRMountLead.cpp`; the farmers: `QRWorkFarming.cpp`.
+
+**The way in.** Research Husbandry (`TN_HUSBANDRY_T1`), build a corral (12 x 12 m,
+16 places), a feed trough and a waterer within 8 m of it, fill the trough and leave
+the gate open. At first and last light a wild Drifter, Herdling, Courser, Tetherback
+or Dray from up to 250 m away walks in, eats for an hour and goes again. Shut the gate
+behind it and it is yours to win over. It runs from people who stand within 12 m,
+unless they crouch and keep still. A chute gate beside the pen keeps it calmer. A
+hobble kit takes a young one, or a grown one hurt below 40 %, on a rope instead.
+
+**What they need.** Fodder (six kinds; a trough holds 40 meals), water (120 L; dew by
+itself, a pool within 60 m fills it), a clean floor, calm. Trust grows by the book's
+formula: pen, feed, water, the farmer's skill, the leader and their mood. Two hours
+above 85 stress and one breaks out through the gate. Dirt and crowding make them
+sick; a sanitation pit within 60 m and a farmer with a fork help, three medicines cure.
+A quarantine pen (5 places) watches a fresh catch for 36 hours and keeps an illness in.
+
+**What they give.** Milk, drifter eggs (new: porridge with eggs), young ones that grow
+up, riding and carrying.
+
+**Farmers** shut gates, mend them, treat, water, feed, milk, collect and muck out. They
+take people's food for the trough only while there is more than three days of it.
+
+**Gear** (Camp Workbench): pack frame (Courser 60 kg, Dray 160 kg), reins, calm band,
+hobble kit; with `TN_HUSBANDRY_T2` saddle, harness, hoof pads. The Beast Respirator and
+the Heavy Barding, which nothing could wear, now work: no harm in the hazard belt, dust
+and vent gas; 40 % less damage.
+
+**Whistle, key H.** The nearest free tame animal within 80 m comes, your own first.
+
+**Hunters** ram a shut corral or quarantine gate and break it at the second try; a
+stable holds. Hands off penned animals: hunter colonists, wild hunger, the old free feeding.
+
+**Settlement screen** (F on a depot): "Animals" lists every pen with fodder, water,
+dirt and gate, and every animal with what it needs, its trust, training and gear;
+"Hunters" says how bold they are and why. Guests see the same.
+
+Saved (v16): `FQRPenSaveData` per piece, 13 fields in `FQRMountSaveData`.
+
+Ours, not the book's: seven build costs, two research nodes, all stress and dirt
+numbers marked "ours" in the rules file.
+
+**Left:** guards who shoot at hunters; names you can change; a colonist who leads or
+rides an animal; the leader's requests "Sick Pen" and "Predator-Proof Pens" and the
+side quests about pens (they can read `UQRPenDirector` now).
+
+### Test
+
+`Tools/Tests/pen_rules.cpp`. In play:
+
+1. Research both nodes (`QRUnlockTech` or creative), place each piece. A corral wants
+   level ground and no trees in the fence; a trough may stand inside or beside it.
+2. Put tubers or fibre in the trough (F), open the gate, spawn a wild Courser 100 m off
+   (`QRSpawnAnimal RidgeCourser`), wait for dusk. It should walk through the gate and
+   stand at the trough; a line says so. Shut the gate from outside.
+3. Look for: animals walking through fences, or stuck in the gateway; the Dray (2.5 m
+   wide) must fit through the corral gate.
+4. Crouch + F on the caught one with fodder in hand: it eats. `QRAdvanceTime 24` a few
+   times: trust grows, it becomes tame and gets a name.
+5. F with a rope animal: it follows; F again lets go. F with the saddle in hand puts it
+   on, crouch + F with an empty hand takes it off.
+6. Pack frame on, crouch + F: load and unload. Kill it: the load lies on the ground.
+7. Whistle with H from 50 m. From the other side of a fence it should not come.
+8. A farmer with an empty trough and fodder in the depot: they carry it over.
+9. `QRPredators 90`, `QRPredatorVisit` with a shut corral: a warning, then a broken gate.
+10. Save, load: animals in their pens, gate as it was, gear on, fodder in the trough.
+11. A guest: prompts, gear, whistle, list on the settlement screen.

@@ -37,7 +37,7 @@ When a line changes, update it here in the same commit.
 - [x] 3.3 **Poison that differs per world**: six poisons and parasites decided by the world, doses that add up, tasting, bench tests, four sicknesses with a cure each, a colony that eats what it knows (report 20).
 - [x] 3.4 **Keeping food**: drying rack, sealed crate, cold store on the power grid (report 20). Left: colonists who hang food on the rack by themselves.
 - [x] 3.5 **Predator pressure**: noise, light, meat, food and livestock draw packs to the camp at night (report 25 B).
-- [ ] 3.6 **Livestock**: pens, troughs, breeding, products. Only wild herdlings give milk today.
+- [x] 3.6 **Livestock**: pens, trough, waterer, pit, catching with a full trough, trust, sickness, milk, eggs, young, farmers who look after it all (report 25 C).
 - [x] 3.7 **Elite animals**: six animals and a plant deep in the map, one per territory and for good (report 25). Bodies of their own are on the art list.
 - [ ] 3.8 Herds that walk their routes; the dog defends you and works for guests.
 - [ ] 3.9 **Uses for animal parts.** 28 of them (special hides, large bones, teeth, sacs, plates) are in no recipe and no study.
@@ -71,7 +71,7 @@ When a line changes, update it here in the same commit.
 - [ ] 6.3 **Taking items apart** at a bench (GDD 20.8). Nothing.
 - [ ] 6.4 Smoke, EMP and cryo; dirty and match cartridges.
 - [ ] 6.5 Power leftovers: outdoor rule for solar and wind, an overview, and a grid that runs while you sleep (a slept night costs no fuel today).
-- [ ] 6.6 Saddle, harness and pack gear for mounts.
+- [x] 6.6 Saddle, harness, pack frame, reins, calm band, hoof pads, hobble kit; the respirator and barding for animals work; whistle on H (report 25 C).
 
 ## 7. Co-op and saving
 

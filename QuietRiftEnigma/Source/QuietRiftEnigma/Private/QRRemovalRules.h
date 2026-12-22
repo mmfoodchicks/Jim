@@ -5,7 +5,7 @@
 // Tested by Tools/Tests/removal_rules.cpp.
 namespace QRRemoval
 {
-	enum class Kind { None, Depot, Bench, Plot, Rack, Board, Defence };
+	enum class Kind { None, Depot, Bench, Plot, Rack, Board, Defence, Pen };
 
 	struct State
 	{

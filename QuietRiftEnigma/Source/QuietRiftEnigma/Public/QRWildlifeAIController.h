@@ -120,8 +120,10 @@ public:
 	// Mounts (UQRMountHusbandryComponent, server).
 	// A rider steers: drop every plan and stay out of the way.
 	void YieldToRider();
-	// Left here by its rider: wander only a few metres from Spot.
-	void StayNear(const FVector& Spot);
+	// Left here by its rider, or in a pen: wander only this far from Spot.
+	void StayNear(const FVector& Spot, float RadiusCm = 450.f);
+	// Its own master again, with its range round Spot.
+	void RoamFree(const FVector& Spot);
 	// Panic: run from a point for the blind-flee window.
 	void Bolt(const FVector& From);
 
@@ -132,6 +134,8 @@ public:
 	void MoveHome(const FVector& Spot) { HomeLocation = Spot; }
 	// Walk to a point now, whatever it was doing. False: no path was asked for.
 	bool WalkTo(const FVector& Spot);
+	// The same for one Gap away, in legs its nav mesh reaches.
+	void LegTo(const FVector& Spot, double Gap);
 	// Stand still and forget the target.
 	void Halt();
 
@@ -194,7 +198,6 @@ private:
 	// True when the errand took this think. bBigger: a heavier hunter is
 	// about, and that comes first.
 	bool RunErrand(float Now, bool bBigger);
-	void LegTo(const FVector& Spot, double Gap);
 	// Within a bite of a thing that does not move, with no wall between;
 	// else the spot beside it to walk to and the way still to go.
 	bool CanTouch(const AActor& Goal, FVector& OutSpot, double& OutGap) const;

@@ -112,6 +112,8 @@ namespace QRFood
 		{"FOD_STALKER_MEAT",       "ANM_HookjawStalker",       EBody::Animal,   0.32f, 0.45f,  {0.20f,0.25f,0.20f,0.15f,0.05f,0.15f}},
 		{"FOD_STRIDER_MEAT",       "ANI_SILT_STRIDER",         EBody::Animal,   0.28f, 0.45f,  {0.20f,0.10f,0.05f,0.40f,0.05f,0.20f}},
 		{"FOD_HERDLING_MILK",      "ANI_MILKBLADDER_HERDLING", EBody::Animal,   0.20f, 0.35f,  {0.20f,0.10f,0.05f,0.20f,0.05f,0.40f}},
+		// Its yolk is not its meat: what is known of one says nothing about the other.
+		{"FOD_DRIFTER_EGG",        "",                         EBody::Animal,   0.12f, 0.20f,  {0.20f,0.05f,0.00f,0.10f,0.05f,0.60f}, 0.5f},
 		// Trimmings of many animals in one heap: no one poison is ever strong
 		// in it, and the first night sends people out for fresh meat.
 		{"FOD_RAW_MEAT",           "",                         EBody::Animal,   0.30f, 0.30f,  {0.45f,0.05f,0.05f,0.20f,0.05f,0.20f}, 1.0f, true, true},

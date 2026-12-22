@@ -5,6 +5,7 @@
 #include "QRColonyBoardComponent.h"
 #include "QRDepotActor.h"
 #include "QRDragSled.h"
+#include "Wildlife/QRPenRules.h"
 #include "QRCropRules.h"
 #include "QRFarmPlotActor.h"
 #include "QRFoodStore.h"
@@ -49,6 +50,61 @@ namespace QRSettlement
 		TEXT("Logistics  /  Travel")};
 	static const TCHAR* AlternateFocus[]={TEXT("Doctrine  /  Team morale"),TEXT("Technique  /  Faster setup"),
 		TEXT("Logistics  /  Supply efficiency")};
+
+	// The pens and who lives in them, then those that go free. What people
+	// have to do about it stands in the animal's own line.
+	static void Livestock(const UQRColonyBoardComponent& Board,TFunctionRef<void(const FString&,bool)> Label)
+	{
+		if (!Board.Pens.IsEmpty() || !Board.Animals.IsEmpty())
+		{
+			Label(TEXT("ANIMALS    /    Pens, fodder and health"),true);
+			const auto Head=[&Label](const FQRAnimalNote& One)
+			{
+				const QRPen::EWorry Worry=QRPen::EWorry(One.Worry);
+				FString Line=TEXT("        ")+(One.Name.IsEmpty() ? One.Kind : One.Name+TEXT(", ")+One.Kind);
+				if (One.bYoung) Line+=TEXT(", young");
+				if (One.Trust<100) Line+=FString::Printf(TEXT("    /    trust %d %%"),One.Trust);
+				if (Worry==QRPen::EWorry::Sick || Worry==QRPen::EWorry::Unseen)
+					Line+=TEXT("    /    ")+FString(UTF8_TO_TCHAR(QRPen::Said(Worry)));
+				if (One.Hunger>=20) Line+=FString::Printf(TEXT("    /    hungry %d %%"),One.Hunger);
+				if (One.Thirst>=20) Line+=FString::Printf(TEXT("    /    thirsty %d %%"),One.Thirst);
+				if (One.Upset>=20) Line+=FString::Printf(TEXT("    /    upset %d %%"),One.Upset);
+				if (Worry==QRPen::EWorry::None && One.Upset<20) Line+=TEXT("    /    well");
+				if (One.Training) Line+=FString::Printf(TEXT("    /    training %d of 3"),One.Training);
+				FString Worn;
+				for (int32 Row=0; Row<QRPen::GearCount; ++Row)
+					if (One.Gear & (1<<Row))
+						Worn+=(Worn.IsEmpty() ? TEXT("    /    ") : TEXT(", "))+
+							FQRItemCatalog::DisplayNameOf(FName(UTF8_TO_TCHAR(QRPen::Gears[Row].Id))).ToString();
+				Label(Line+Worn,false);
+			};
+			for (int32 I=0; I<Board.Pens.Num(); ++I)
+			{
+				const FQRPenNote& Pen=Board.Pens[I];
+				FString Line=FString::Printf(TEXT("%s    /    %d of %d places    /    fodder for %d meals    /    water %d L"),
+					*Pen.Name,Pen.Taken,Pen.Places,Pen.Meals,Pen.Litres);
+				if (Pen.Dirt>=20) Line+=FString::Printf(TEXT("    /    dirt %d %%"),Pen.Dirt);
+				if (Pen.Sickening>=40) Line+=FString::Printf(TEXT("    /    sickness close, %d %%"),Pen.Sickening);
+				if (Pen.Gate) Line+=TEXT("    /    ")+FString(UTF8_TO_TCHAR(QRPen::Said(QRPen::EWorry(Pen.Gate))));
+				Label(Line,false);
+				for (const FQRAnimalNote& One : Board.Animals)
+					if (One.Pen==I+1) Head(One);
+			}
+			bool bFree=false;
+			for (const FQRAnimalNote& One : Board.Animals)
+				if (One.Pen==0 || One.Pen>Board.Pens.Num())
+				{
+					if (!bFree) Label(TEXT("In no pen"),false);
+					bFree=true;
+					Head(One);
+				}
+		}
+		if (!Board.Hunters.IsEmpty())
+		{
+			Label(TEXT("HUNTERS    /    What waits around the camp at night"),true);
+			Label(Board.Hunters,false);
+		}
+	}
 
 	static TArray<AQRNPCColonist*> Members(UWorld* World)
 	{
@@ -325,6 +381,7 @@ void UQRSettlementWidget::Refresh()
 						break;
 					}
 		}
+		if (Board) Livestock(*Board,Label);
 		return;
 	}
 	auto* Frame=CastChecked<AQRFramePiece>(Site.Get());

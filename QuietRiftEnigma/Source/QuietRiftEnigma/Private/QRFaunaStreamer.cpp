@@ -71,7 +71,7 @@ namespace QRFaunaStream
 	{
 		if (A->IsA<AQRWildlife_ColonyDog>()) return true;
 		const UQRMountHusbandryComponent* Care = A->FindComponentByClass<UQRMountHusbandryComponent>();
-		return Care && (Care->bIsTamed || Care->DaysTamed > 0.0f || Care->IsRidden());
+		return Care && Care->IsKept();
 	}
 }
 

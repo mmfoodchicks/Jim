@@ -236,8 +236,9 @@ namespace QRCampCount
 	{
 		int32 Count=0;
 		for (TActorIterator<AQRWildlifeBase> It(World); It; ++It)
-			if (const auto* Care=It->FindComponentByClass<UQRMountHusbandryComponent>())
-				Count+=Care->bIsTamed && Care->HoursSinceLastCare>Care->FeedIntervalHours*1.25f;
+			if (const auto* Care=It->IsDead() ? nullptr : It->FindComponentByClass<UQRMountHusbandryComponent>())
+				Count+=Care->bPenned ? Care->GetHunger()>=QRPen::HungryAt
+					: Care->bIsTamed && Care->HoursSinceLastCare>Care->FeedIntervalHours*1.25f;
 		return Count;
 	}
 }

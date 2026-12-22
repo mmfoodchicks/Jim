@@ -1,6 +1,6 @@
 #include "Wildlife/QRWildlife_VaultbackDray.h"
+#include "QRInventoryComponent.h"
 #include "QRMountHusbandryComponent.h"
-#include "Net/UnrealNetwork.h"
 
 AQRWildlife_VaultbackDray::AQRWildlife_VaultbackDray()
 {
@@ -32,26 +32,10 @@ AQRWildlife_VaultbackDray::AQRWildlife_VaultbackDray()
 	Husbandry->RideRunSpeed         = 380.0f;
 	Husbandry->StaminaDrainRun      = 2.5f;
 	Husbandry->PanicThreshold       = 95.0f;
+	Husbandry->BaseTrainDays        = 14.0f;
+	Packs = CreateDefaultSubobject<UQRInventoryComponent>(TEXT("Packs"));   // with a pack frame on
 
 	DeathDrops.Add({ FName("FOD_DRAY_MEAT_LARGE"), 6, 10, 1.0f });
 	DeathDrops.Add({ FName("MAT_VAULT_HIDE"),       3,  5, 0.85f });
 	DeathDrops.Add({ FName("MAT_BONE_HEAVY"),        2,  4, 0.75f });
-}
-
-bool AQRWildlife_VaultbackDray::LoadCargo(float WeightKg)
-{
-	if (CurrentCargoWeightKg + WeightKg > MaxCargoWeightKg) return false;
-	CurrentCargoWeightKg += WeightKg;
-	return true;
-}
-
-void AQRWildlife_VaultbackDray::UnloadCargo()
-{
-	CurrentCargoWeightKg = 0.0f;
-}
-
-void AQRWildlife_VaultbackDray::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
-{
-	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
-	DOREPLIFETIME(AQRWildlife_VaultbackDray, CurrentCargoWeightKg);
 }

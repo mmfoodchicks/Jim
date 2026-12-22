@@ -395,6 +395,25 @@ void AQRCharacter::RefreshScopeView()
 	CachedView->SetAimStyle(HeldAimZoom, Weapon ? Weapon->GetAimTimeSeconds() : 0.2f);
 }
 
+void AQRCharacter::OnWhistlePressed()
+{
+	const double Now = GetWorld()->GetTimeSeconds();
+	if (AreControlsLocked() || IsMenuBlockingHotbar() || !Survival || Survival->bIsDead || Now < NextWhistleTime) return;
+	NextWhistleTime = Now + 1.5;
+	// On this machine: the noise bar. The server tells the animals.
+	QRNoise::Struck(this, 4000.0f);
+	Server_Whistle();
+}
+
+void AQRCharacter::Server_Whistle_Implementation()
+{
+	const double Now = GetWorld()->GetTimeSeconds();
+	if (!Survival || Survival->bIsDead || Now < LastWhistleTime + 1.0) return;
+	LastWhistleTime = Now;
+	if (!UQRMountHusbandryComponent::Whistle(this))
+		NotifyHUD(NSLOCTEXT("QR", "NoneComes", "You whistle. Nothing comes."), EQRNote::Plain);
+}
+
 void AQRCharacter::CycleArrowType()
 {
 	if (!Weapon || !Weapon->UsesAmmo() || AreControlsLocked() || IsToolSwapping() || IsMenuBlockingHotbar()) return;

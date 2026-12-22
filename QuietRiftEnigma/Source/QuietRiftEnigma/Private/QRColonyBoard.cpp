@@ -21,6 +21,8 @@
 #include "QRNPCBrainComponent.h"
 #include "QRNPCColonist.h"
 #include "QRParleyWidget.h"
+#include "QRPenDirector.h"
+#include "QRPredatorDirector.h"
 #include "QRRefugee.h"
 #include "QRStoryDirector.h"
 #include "QRSurvivalComponent.h"
@@ -345,6 +347,9 @@ void UQRColonyBoardComponent::GetLifetimeReplicatedProps(TArray<FLifetimePropert
 	DOREPLIFETIME(UQRColonyBoardComponent, bSurveyOpen);
 	DOREPLIFETIME(UQRColonyBoardComponent, Story);
 	DOREPLIFETIME(UQRColonyBoardComponent, Foods);
+	DOREPLIFETIME(UQRColonyBoardComponent, Pens);
+	DOREPLIFETIME(UQRColonyBoardComponent, Animals);
+	DOREPLIFETIME(UQRColonyBoardComponent, Hunters);
 	DOREPLIFETIME(UQRColonyBoardComponent, Raids);
 }
 
@@ -469,6 +474,8 @@ void UQRMissionDirector::PublishBoard()
 	Board->bSurveyOpen=!Game->bCreativeMode && !Game->IsMissionComplete(TEXT("FIELD_FIRST_SPECIES"));
 	if (Story) Story->Publish(Board->Story);
 	if (UQRFoodLore* Lore=UQRFoodLore::Get(this)) Lore->Publish(Board->Foods);
+	if (UQRPenDirector* Pens=UQRPenDirector::Get(this)) Pens->Publish(Board->Pens,Board->Animals);
+	if (const UQRPredatorDirector* Wild=UQRPredatorDirector::Get(this)) Board->Hunters=Wild->Describe();
 
 	// One pass over the crew: the longest-stalled lead, and which desks are staffed.
 	const AQRNPCColonist* Stalled=nullptr;

@@ -898,6 +898,10 @@ void AQRCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCompone
 		{
 			EI->BindAction(AmmoTypeAction, ETriggerEvent::Started, this, &AQRCharacter::CycleArrowType);
 		}
+		if (WhistleAction)
+		{
+			EI->BindAction(WhistleAction, ETriggerEvent::Started, this, &AQRCharacter::OnWhistlePressed);
+		}
 
 		// Per-slot bindings carry the slot index as a payload, so the same
 		// handler routes all 9 keys without 9 trampoline functions.

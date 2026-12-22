@@ -4,6 +4,7 @@
 #include "Components/ActorComponent.h"
 #include "QRDefenceRules.h"
 #include "QRFoodLore.h"
+#include "QRPenDirector.h"
 #include "QRSaveTypes.h"
 #include "QRTypes.h"
 #include "QRColonyBoardComponent.generated.h"
@@ -100,6 +101,11 @@ public:
 	UPROPERTY(Replicated) TArray<FQRFoodNote> Foods;
 	// What the raids cost, newest first (UQRDefenceDirector writes it).
 	UPROPERTY(Replicated) TArray<FQRRaidReport> Raids;
+	// The pens and the animals people keep (UQRPenDirector).
+	UPROPERTY(Replicated) TArray<FQRPenNote> Pens;
+	UPROPERTY(Replicated) TArray<FQRAnimalNote> Animals;
+	// How bold the hunters around the camp are, and why (UQRPredatorDirector).
+	UPROPERTY(Replicated) FString Hunters;
 
 	static UQRColonyBoardComponent* Get(const UObject* WorldContext);
 	FString DeskNote(EQRNPCRole Desk) const;

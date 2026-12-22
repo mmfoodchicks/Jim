@@ -1,5 +1,6 @@
 #include "QRMountHusbandryComponent.h"
 #include "Wildlife/QRMountRules.h"
+#include "QRArrowEffects.h"
 #include "QRWildlifeBase.h"
 #include "QRWildlifeAIController.h"
 #include "QRFaunaStreamer.h"
@@ -11,6 +12,7 @@
 #include "QRSaveTypes.h"
 #include "QRSurvivalComponent.h"
 #include "QRWeatherComponent.h"
+#include "QRWorldGenSubsystem.h"
 #include "Components/CapsuleComponent.h"
 #include "GameFramework/Actor.h"
 #include "GameFramework/Character.h"
@@ -20,7 +22,6 @@
 #include "GameFramework/PlayerState.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
-#include "UObject/UObjectHash.h"
 #include "CollisionShape.h"
 #include "Net/UnrealNetwork.h"
 
@@ -39,10 +40,6 @@ namespace QRMountLocal
 		const UQRSurvivalComponent* Vitals = Person ? Person->FindComponentByClass<UQRSurvivalComponent>() : nullptr;
 		return Vitals && Vitals->bIsDead;
 	}
-
-	const TCHAR* const Names[] = {
-		TEXT("Gale"), TEXT("Ember"), TEXT("Flint"), TEXT("Juno"), TEXT("Moss"), TEXT("Pike"),
-		TEXT("Sable"), TEXT("Tarn"), TEXT("Vesper"), TEXT("Wren"), TEXT("Basalt"), TEXT("Quill")};
 }
 
 UQRMountHusbandryComponent::UQRMountHusbandryComponent()
@@ -69,6 +66,23 @@ void UQRMountHusbandryComponent::GetLifetimeReplicatedProps(
 	DOREPLIFETIME(UQRMountHusbandryComponent, Stamina);
 	DOREPLIFETIME(UQRMountHusbandryComponent, MountName);
 	DOREPLIFETIME(UQRMountHusbandryComponent, KeeperName);
+	DOREPLIFETIME(UQRMountHusbandryComponent, Leader);
+	DOREPLIFETIME(UQRMountHusbandryComponent, bHobbled);
+	DOREPLIFETIME(UQRMountHusbandryComponent, bPenned);
+	DOREPLIFETIME(UQRMountHusbandryComponent, bSick);
+	DOREPLIFETIME(UQRMountHusbandryComponent, bTreated);
+	DOREPLIFETIME(UQRMountHusbandryComponent, Waiting);
+	DOREPLIFETIME(UQRMountHusbandryComponent, TrainLevel);
+	DOREPLIFETIME(UQRMountHusbandryComponent, Gear);
+	DOREPLIFETIME(UQRMountHusbandryComponent, Worry);
+}
+
+void UQRMountHusbandryComponent::BeginPlay()
+{
+	Super::BeginPlay();
+	// What its back carries, where the species has a back for it.
+	if (!Packs && GetOwner()) Packs = GetOwner()->FindComponentByClass<UQRInventoryComponent>();
+	RefreshPack();
 }
 
 void UQRMountHusbandryComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
@@ -83,7 +97,10 @@ void UQRMountHusbandryComponent::EndPlay(const EEndPlayReason::Type EndPlayReaso
 void UQRMountHusbandryComponent::TickGameHours(float DeltaGameHours)
 {
 	if (DeltaGameHours <= 0.0f) return;
+	// The wild ones only get over a fright.
+	if (!IsKept() && CurrentStressPool <= 0.0f) return;
 	HoursSinceLastCare += DeltaGameHours;
+	if (bPenned) return;   // UQRPenDirector counts the hours there
 
 	// Neglect wears trust down steadily. This used to be a per-day dice
 	// roll made every frame, which wiped the progress within seconds of
@@ -93,10 +110,15 @@ void UQRMountHusbandryComponent::TickGameHours(float DeltaGameHours)
 		DaysTamed = FMath::Max(0.0f, DaysTamed - P_tameFailPerDay * 5.0f * DeltaGameHours / 24.0f);
 	}
 
+	using namespace QRPen;
+	const EGear Head = Wears(EPlace::Head);
 	float StressDelta = -StressDecayPerHour * DeltaGameHours;
 	if (CurrentRider)
 	{
-		StressDelta += StressFromRidingPerHour * DeltaGameHours;
+		StressDelta += StressFromRidingPerHour * DeltaGameHours * float(RideStressScale(TrainLevel, Wears(EPlace::Back),
+			bRideRun && !RideDirection.IsNearlyZero()));
+		if (!RideDirection.IsNearlyZero())
+			Keep.Training = FMath::Min(MaxTraining, Keep.Training + TrainPerRiddenHour * DeltaGameHours);
 	}
 	else if (bPanicking)
 	{
@@ -108,21 +130,42 @@ void UQRMountHusbandryComponent::TickGameHours(float DeltaGameHours)
 	{
 		const AGameStateBase* State = W->GetGameState();
 		const UQRWeatherComponent* Weather = State ? State->FindComponentByClass<UQRWeatherComponent>() : nullptr;
-		if (Weather && Weather->HasActiveEvent())
+		const bool bBadAir = Weather && (Weather->ActiveWeatherEvent == EQRWeatherEvent::DustStorm ||
+			Weather->ActiveWeatherEvent == EQRWeatherEvent::VentEruption);
+		if (Weather && Weather->HasActiveEvent() && !(bBadAir && Head == EGear::Respirator))
 		{
-			StressDelta += StressFromWeatherPerHour * DeltaGameHours;
+			StressDelta += StressFromWeatherPerHour * DeltaGameHours * float(NoiseScale(Head));
 		}
+		// Nobody wants to go into the hazard belt without a mask.
+		const UQRWorldGenSubsystem* Land = CurrentRider || Leader ? W->GetSubsystem<UQRWorldGenSubsystem>() : nullptr;
+		if (Land && Land->bGenerated && Head != EGear::Respirator && Land->GetBiomeAt(GetOwner()->GetActorLocation()) == FName(TEXT("HazardBelt")))
+			StressDelta += float(BeltStressPerHour) * DeltaGameHours;
 	}
 	CurrentStressPool = FMath::Clamp(CurrentStressPool + StressDelta, 0.0f, 100.0f);
 
 	if (bPanicking)
 	{
-		if (!QRMountRules::Panicking(true, CurrentStressPool, PanicThreshold)) SetPanicking(false);
+		if (!QRMountRules::Panicking(true, CurrentStressPool, PanicAt())) SetPanicking(false);
 	}
-	else if (CurrentRider && CurrentStressPool >= PanicThreshold)
+	else if ((CurrentRider || Leader) && CurrentStressPool >= PanicAt())
 	{
 		Panic();
 	}
+
+	// Out here it grazes and drinks by itself.
+	Keep.Hunger = StepNeed(Keep.Hunger, DeltaGameHours, 1.0, EmptyHours);
+	Keep.Thirst = StepNeed(Keep.Thirst, DeltaGameHours, 1.0, DryHours);
+	const int32 Kind = Beast();
+	const AQRWildlifeBase* Animal = Self();
+	if (Animal && Kind >= 0)
+	{
+		Grow(DeltaGameHours);
+		// Milk and eggs come slower than in a pen, and half the eggs are lost.
+		if (Gives(bIsTamed, Animal->bJuvenile, bSick, Keep.Hunger, Keep.Thirst, CurrentStressPool))
+			Waiting = uint8(Waiting + StepProduct(Keep.Clock, Waiting, DeltaGameHours, Beasts[Kind].PerDay * 0.5));
+		PassSickness(DeltaGameHours);
+	}
+	ShowNeeds();
 }
 
 void UQRMountHusbandryComponent::SetPanicking(bool bNow)
@@ -139,7 +182,7 @@ void UQRMountHusbandryComponent::SetPanicking(bool bNow)
 
 bool UQRMountHusbandryComponent::FeedOrPet()
 {
-	if (bPanicking || CurrentStressPool >= PanicThreshold) return false;
+	if (bPanicking || CurrentStressPool >= PanicAt()) return false;
 	const bool bCounts = QRMountRules::CareCounts(HoursSinceLastCare, bEverCared);
 	bEverCared = true;
 	CurrentStressPool = FMath::Clamp(CurrentStressPool - 20.0f, 0.0f, 100.0f);
@@ -156,11 +199,12 @@ bool UQRMountHusbandryComponent::FeedOrPet()
 void UQRMountHusbandryComponent::BecomeTame(const AQRCharacter* By)
 {
 	bIsTamed = true;
-	if (MountName.IsEmpty())
+	if (bHobbled)
 	{
-		const uint32 Pick = GetTypeHash(GetNameSafe(GetOwner())) % UE_ARRAY_COUNT(QRMountLocal::Names);
-		MountName = QRMountLocal::Names[Pick];
+		bHobbled = false;
+		UQRArrowEffects::DropOnGround(GetWorld(), FName(TEXT("EQP_HOBBLE_KIT")), 1, GetOwner()->GetActorLocation(), GetOwner());
 	}
+	if (MountName.IsEmpty()) MountName = FreshName();
 	const APlayerState* Player = By ? By->GetPlayerState() : nullptr;
 	if (Player) KeeperName = Player->GetPlayerName();
 	OnTamed.Broadcast();
@@ -168,25 +212,19 @@ void UQRMountHusbandryComponent::BecomeTame(const AQRCharacter* By)
 		*GetNameSafe(GetOwner()), *MountName, *KeeperName);
 }
 
-FName UQRMountHusbandryComponent::FindFodder(const AQRCharacter* By) const
-{
-	if (!By || !By->Inventory) return NAME_None;
-	for (const FName& Id : FodderItemIds)
-	{
-		if (By->Inventory->HasItem(Id, 1)) return Id;
-	}
-	return NAME_None;
-}
-
-bool UQRMountHusbandryComponent::CarriesFodder(const APawn* Person) const
-{
-	return !FindFodder(Cast<AQRCharacter>(Person)).IsNone();
-}
-
 bool UQRMountHusbandryComponent::ToleratesHandler(const APawn* Person, bool bHurtByThem) const
 {
 	const ACharacter* Walker = Cast<ACharacter>(Person);
 	if (!Walker) return false;
+	// Behind a fence or on a rope it has learned that people come near.
+	if (bPenned || bHobbled || Leader) return !bPanicking && !bHurtByThem;
+	// At somebody else's trough it keeps an eye on everybody.
+	if (LureSince > 0.0)
+	{
+		const double Speed = Walker->GetVelocity().Size2D();
+		return !bHurtByThem && (FVector::DistSquared(Walker->GetActorLocation(), GetOwner()->GetActorLocation()) > FMath::Square(600.0)
+			? Speed <= 450.0 : Walker->bIsCrouched && Speed <= 200.0);
+	}
 	// Fodder is only looked up for an animal that has never been fed.
 	const bool bNeedsOffer = !bIsTamed && DaysTamed < 1.0f;
 	return QRMountRules::Tolerates(bIsTamed, DaysTamed, bNeedsOffer && CarriesFodder(Person),
@@ -202,102 +240,6 @@ void UQRMountHusbandryComponent::Say(const AQRCharacter* To, const FString& Line
 }
 
 // ── F key ──────────────────────────────────────────────────────
-
-bool UQRMountHusbandryComponent::CanInteract(const AQRCharacter* By) const
-{
-	const AQRWildlifeBase* Animal = Cast<AQRWildlifeBase>(GetOwner());
-	return Animal && By && !Animal->IsDead();
-}
-
-FText UQRMountHusbandryComponent::Prompt(const AQRCharacter* By) const
-{
-	if (!By) return FText::GetEmpty();
-	if (CurrentRider.Get() == By) return FText::FromString(TEXT("Get off"));
-	if (CurrentRider) return FText::FromString(TEXT("Being ridden"));
-	if (bPanicking) return FText::FromString(TEXT("Frightened"));
-	if (bIsTamed)
-	{
-		if (!bRideable) return FText::FromString(TEXT("Feed"));
-		return FText::FromString(By->bIsCrouched ? TEXT("Feed") : TEXT("Ride  (crouch to feed)"));
-	}
-	return FText::FromString(FString::Printf(TEXT("Feed  trust %d/%d"),
-		FMath::FloorToInt(DaysTamed), FMath::CeilToInt(BaseTameDays)));
-}
-
-bool UQRMountHusbandryComponent::Interact(AQRCharacter* By)
-{
-	AQRWildlifeBase* Animal = Cast<AQRWildlifeBase>(GetOwner());
-	if (!Animal || !By || !Animal->HasAuthority() || Animal->IsDead()) return false;
-	if (CurrentRider.Get() == By)
-	{
-		Dismount();
-		return true;
-	}
-	// The client picked the target; check the reach here.
-	const double Reach = By->InteractDistance + Animal->GetCapsuleComponent()->GetScaledCapsuleRadius() + 250.0;
-	if (FVector::Dist(By->GetActorLocation(), Animal->GetActorLocation()) > Reach) return false;
-	if (QRMountLocal::PersonDead(By)) return false;
-
-	const FString Kind = Animal->SpeciesDisplayName.ToString();
-	const FString Called = MountName.IsEmpty() ? FString(TEXT("The ")) + Kind : MountName;
-	if (CurrentRider)
-	{
-		Say(By, Called + TEXT(" already has a rider."));
-		return true;
-	}
-	if (bPanicking)
-	{
-		Say(By, Called + TEXT(" is too frightened. Give it time."));
-		return true;
-	}
-	if (bIsTamed && bRideable && !By->bIsCrouched)
-	{
-		if (!TryMount(By)) Say(By, Called + TEXT(" will not take a rider right now."));
-		return true;
-	}
-
-	// Feed.
-	const FName Fodder = FindFodder(By);
-	if (Fodder.IsNone())
-	{
-		Say(By, Called + TEXT(" wants fodder: lattice tuber, potato, grain or an aroma pod."));
-		return true;
-	}
-	const bool bCounts = QRMountRules::CareCounts(HoursSinceLastCare, bEverCared);
-	if (!bCounts && CurrentStressPool < 1.0f)
-	{
-		// Nothing to gain, so don't take the food.
-		Say(By, FString::Printf(TEXT("%s has eaten. Come back in about %d hours."), *Called,
-			FMath::Max(1, FMath::CeilToInt(float(QRMountRules::MinCareHours) - HoursSinceLastCare))));
-		return true;
-	}
-	if (!By->Inventory->TryRemoveItem(Fodder, 1)) return true;
-	bEverCared = true;
-	CurrentStressPool = FMath::Clamp(CurrentStressPool - 20.0f, 0.0f, 100.0f);
-	if (bCounts)
-	{
-		HoursSinceLastCare = 0.0f;
-		if (!bIsTamed)
-		{
-			DaysTamed = FMath::Min(BaseTameDays, DaysTamed + 1.0f);
-			if (DaysTamed >= BaseTameDays)
-			{
-				BecomeTame(By);
-				if (bRideable) Say(By, FString::Printf(TEXT("The %s trusts you. You call it %s. F to ride, crouch and F to feed."),
-					*Kind, *MountName));
-				else Say(By, FString::Printf(TEXT("The %s trusts you. You call it %s. F to take its lead, crouch and F to load it."),
-					*Kind, *MountName));
-				return true;
-			}
-			Say(By, FString::Printf(TEXT("The %s takes the food. Trust %d of %d. Feed it again in %d hours."),
-				*Kind, FMath::FloorToInt(DaysTamed), FMath::CeilToInt(BaseTameDays),
-				FMath::CeilToInt(float(QRMountRules::MinCareHours))));
-			return true;
-		}
-	}
-	Say(By, Called + TEXT(" eats and settles."));
-	return true;
-}
 
 UQRMountHusbandryComponent* UQRMountHusbandryComponent::RiddenBy(const AActor* Rider)
 {
@@ -326,7 +268,7 @@ void UQRMountHusbandryComponent::ApplyStress(float Amount)
 {
 	if (Amount == 0.0f) return;
 	CurrentStressPool = FMath::Clamp(CurrentStressPool + Amount, 0.0f, 100.0f);
-	if (!bPanicking && CurrentStressPool >= PanicThreshold && (CurrentRider || bIsTamed))
+	if (!bPanicking && CurrentStressPool >= PanicAt() && (CurrentRider || Leader || bIsTamed || bPenned))
 	{
 		Panic();
 	}
@@ -334,7 +276,7 @@ void UQRMountHusbandryComponent::ApplyStress(float Amount)
 	{
 		// One warning before it throws you.
 		NextStressNoteAt = GetWorld()->GetTimeSeconds() + 6.0;
-		if (CurrentStressPool >= PanicThreshold - 35.0f)
+		if (CurrentStressPool >= PanicAt() - 35.0f)
 		{
 			Say(Cast<AQRCharacter>(CurrentRider), (MountName.IsEmpty() ? FString(TEXT("Your mount")) : MountName)
 				+ TEXT(" is shying. Get clear of the noise or get off."));
@@ -353,14 +295,15 @@ void UQRMountHusbandryComponent::NotifyNoise(const FVector& Origin, float Radius
 {
 	if (!GetOwner()) return;
 	// Only animals that know people have a stress life worth tracking.
-	if (!bIsTamed && DaysTamed <= 0.0f) return;
+	if (!IsKept()) return;
 	ApplyStress(float(QRMountRules::NoiseStress(
-		FVector::Dist(Origin, GetOwner()->GetActorLocation()), Radius, bLoud)));
+		FVector::Dist(Origin, GetOwner()->GetActorLocation()), Radius, bLoud) * QRPen::NoiseScale(Wears(QRPen::EPlace::Head))));
 }
 
 void UQRMountHusbandryComponent::NotifyOwnerDied()
 {
 	if (bSeated) Dismount();
+	Shed();
 }
 
 void UQRMountHusbandryComponent::Panic()
@@ -380,7 +323,7 @@ void UQRMountHusbandryComponent::Panic()
 		}
 	}
 	SetPanicking(true);
-	CurrentStressPool = FMath::Max(CurrentStressPool, PanicThreshold);
+	CurrentStressPool = FMath::Max(CurrentStressPool, PanicAt());
 	// An animal still being won over loses a little ground (GDD: -0.03 of
 	// the way). A tame one keeps its training.
 	if (!bIsTamed) DaysTamed = FMath::Max(0.0f, DaysTamed - 0.03f * BaseTameDays);
@@ -403,7 +346,7 @@ float UQRMountHusbandryComponent::LoadKg(const ACharacter* Person) const
 	{
 		if (Player->Inventory) Kg += Player->Inventory->GetCurrentWeightKg();
 	}
-	return Kg;
+	return Kg + CargoKg() + GearKg();
 }
 
 bool UQRMountHusbandryComponent::TryMount(AActor* Rider)
@@ -411,14 +354,17 @@ bool UQRMountHusbandryComponent::TryMount(AActor* Rider)
 	AQRWildlifeBase* Animal = Cast<AQRWildlifeBase>(GetOwner());
 	ACharacter* Person = Cast<ACharacter>(Rider);
 	if (!Animal || !Person || !Animal->HasAuthority() || Animal->IsDead()) return false;
-	if (!bRideable || !bIsTamed || CurrentRider || bPanicking) return false;
+	if (!bRideable || !bIsTamed || Animal->bJuvenile || CurrentRider || bPanicking) return false;
 	if (Person->GetAttachParentActor() || QRMountLocal::PersonDead(Person)) return false;
-	if (CurrentStressPool >= PanicThreshold)
+	if (CurrentStressPool >= PanicAt())
 	{
 		Panic();
 		return false;
 	}
 	if (Animal->IsDormant()) Animal->SetDormant(false);
+	if (bPenned) SetPen(nullptr);
+	Leader = nullptr;
+	bCalled = false;
 
 	CurrentRider = Person;
 	bSeated = true;
@@ -641,10 +587,10 @@ void UQRMountHusbandryComponent::TickComponent(float DeltaTime, ELevelTick TickT
 	// A dropped connection must not leave the animal running.
 	if (Now - LastRideInputAt > 0.5) RideDirection = FVector::ZeroVector;
 
-	const double Enc = QRMountRules::Encumbrance(LoadKg(Person), CarryCapacityKg);
+	const double Enc = QRMountRules::Encumbrance(LoadKg(Person), CarryCapacityKg * QRPen::CapacityScale(Wears(QRPen::EPlace::Back)));
 	const QRMountRules::EPace Pace = QRMountRules::Pace(!RideDirection.IsNearlyZero(), bRideRun, bWinded);
 	const QRMountRules::FStamina Next = QRMountRules::StepStamina({Stamina, bWinded}, Pace, DeltaTime,
-		StaminaMax, StaminaDrainRun, StaminaRegen, Enc);
+		MaxStamina(), StaminaDrainRun * QRPen::RunDrainScale(Wears(QRPen::EPlace::Feet)), StaminaRegen, Enc);
 	Stamina = float(Next.Value);
 	bWinded = Next.bWinded;
 
@@ -667,7 +613,7 @@ void UQRMountHusbandryComponent::CaptureTamed(UWorld* World, TArray<FQRMountSave
 	for (TActorIterator<AQRWildlifeBase> It(World); It; ++It)
 	{
 		const UQRMountHusbandryComponent* Care = It->FindComponentByClass<UQRMountHusbandryComponent>();
-		if (!Care || It->IsDead() || (!Care->bIsTamed && Care->DaysTamed <= 0.0f)) continue;
+		if (!Care || It->IsDead() || !Care->IsKept()) continue;
 		FQRMountSaveData& R = Out.AddDefaulted_GetRef();
 		R.SpeciesId = It->SpeciesId;
 		R.Location = It->GetActorLocation();
@@ -681,30 +627,35 @@ void UQRMountHusbandryComponent::CaptureTamed(UWorld* World, TArray<FQRMountSave
 		R.KeeperName = Care->KeeperName;
 		if (Care->Packs) FQRSaveSnapshot::CaptureInventory(Care->Packs, R.Load);
 		R.EliteGround = Care->EliteGround;
+		R.Hunger = float(Care->Keep.Hunger);
+		R.Thirst = float(Care->Keep.Thirst);
+		R.Training = float(Care->Keep.Training);
+		R.Grown = float(Care->Keep.Grown);
+		R.ProductClock = float(Care->Keep.Clock);
+		R.IllHours = Care->bSick ? float(Care->Keep.Ill) : 0.0f;
+		R.UnseenHours = float(Care->Keep.Unseen);
+		R.Waiting = Care->Waiting;
+		R.bTreated = Care->bTreated;
+		R.bYoung = It->bJuvenile;
+		R.bPenned = Care->bPenned;
+		R.bHobbled = Care->bHobbled;
+		R.Gear = Care->Gear;
 	}
 }
 
 int32 UQRMountHusbandryComponent::RestoreTamed(UWorld* World, const TArray<FQRMountSaveData>& Records)
 {
 	if (!World || Records.Num() == 0) return 0;
-	// Species id to class, from the classes that carry this component.
 	TMap<FName, UClass*> BySpecies;
-	TArray<UClass*> Derived;
-	GetDerivedClasses(AQRWildlifeBase::StaticClass(), Derived, true);
-	for (UClass* C : Derived)
-	{
-		if (!C || C->HasAnyClassFlags(CLASS_Abstract)) continue;
-		const AQRWildlifeBase* CDO = C->GetDefaultObject<AQRWildlifeBase>();
-		if (CDO && !CDO->SpeciesId.IsNone() && !BySpecies.Contains(CDO->SpeciesId)) BySpecies.Add(CDO->SpeciesId, C);
-	}
 	int32 Made = 0;
 	for (const FQRMountSaveData& R : Records)
 	{
-		UClass* const* C = BySpecies.Find(R.SpeciesId);
-		if (!C) continue;
+		if (!BySpecies.Contains(R.SpeciesId)) BySpecies.Add(R.SpeciesId, ClassOf(R.SpeciesId));
+		UClass* const Kind = BySpecies.FindRef(R.SpeciesId);
+		if (!Kind) continue;
 		FActorSpawnParameters Args;
 		Args.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
-		AQRWildlifeBase* Animal = World->SpawnActor<AQRWildlifeBase>(*C, R.Location,
+		AQRWildlifeBase* Animal = World->SpawnActor<AQRWildlifeBase>(Kind, R.Location,
 			FRotator(0.0f, R.Yaw, 0.0f), Args);
 		UQRMountHusbandryComponent* Care = Animal ? Animal->FindComponentByClass<UQRMountHusbandryComponent>() : nullptr;
 		if (!Care)
@@ -720,11 +671,31 @@ int32 UQRMountHusbandryComponent::RestoreTamed(UWorld* World, const TArray<FQRMo
 		Care->bEverCared = true;
 		Care->MountName = R.MountName;
 		Care->KeeperName = R.KeeperName;
+		Care->Gear = R.Gear;
+		Care->RefreshPack();   // before the load, or it wouldn't fit
 		if (Care->Packs) FQRSaveSnapshot::ApplyInventory(Care->Packs, R.Load);
 		Care->EliteGround = R.EliteGround;
+		Care->Keep.Hunger = FMath::Clamp(double(R.Hunger), 0.0, 1.0);
+		Care->Keep.Thirst = FMath::Clamp(double(R.Thirst), 0.0, 1.0);
+		Care->Keep.Training = FMath::Clamp(double(R.Training), 0.0, QRPen::MaxTraining);
+		Care->Keep.Grown = FMath::Max(0.0, double(R.Grown));
+		Care->Keep.Clock = FMath::Max(0.0, double(R.ProductClock));
+		Care->Keep.Ill = FMath::Max(0.0, double(R.IllHours));
+		Care->Keep.Unseen = FMath::Max(0.0, double(R.UnseenHours));
+		Care->bSick = R.IllHours > 0.0f;
+		Care->bTreated = Care->bSick && R.bTreated;
+		Care->Waiting = R.Waiting;
+		Care->bPenned = R.bPenned;   // UQRPenDirector finds the pen again
+		Care->bHobbled = R.bHobbled;
+		Care->ShowNeeds();
+		if (R.bYoung)
+		{
+			Animal->bJuvenile = true;
+			Animal->OnRep_Juvenile();
+		}
 		if (AQRWildlifeAIController* Brain = Cast<AQRWildlifeAIController>(Animal->GetController()))
 		{
-			if (R.bIsTamed) Brain->StayNear(R.Location);
+			if (R.bIsTamed || R.bPenned || R.bHobbled) Brain->StayNear(R.Location);
 		}
 		if (!R.bIsTamed)
 			if (AQRFaunaStreamer* Herds = AQRFaunaStreamer::Ensure(World)) Herds->Mind(Animal);

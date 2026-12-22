@@ -420,6 +420,26 @@ bool FQRItemCatalog::GetSpec(FName ItemId, FQRItemSpec& Out)
 		// Nor do dried tubers and mushrooms: they look like the jerky.
 		else if (Id == TEXT("FOD_DRIED_SLICES"))
 			S.MeshPath = TEXT("/Game/Meshes/Food/SM_FOD_JERKY_STRIP.SM_FOD_JERKY_STRIP");
+		// A drifter's egg: the round node comes closest.
+		else if (Id == TEXT("FOD_DRIFTER_EGG"))
+			S.MeshPath = TEXT("/Game/Meshes/Food/SM_FOD_NULLMINT_NODE.SM_FOD_NULLMINT_NODE");
+	}
+	// Gear for mounts, until it has bodies of its own.
+	else if (Id == TEXT("EQP_SADDLE_FRAME") || Id == TEXT("EQP_MOUNT_HARNESS"))
+	{
+		S.MeshPath = TEXT("/Game/Meshes/Handheld/SM_EQP_BOILED_LEATHER_VEST.SM_EQP_BOILED_LEATHER_VEST");
+	}
+	else if (Id == TEXT("EQP_PACK_FRAME"))
+	{
+		S.MeshPath = TEXT("/Game/Meshes/Handheld/SM_EQP_TRAVOIS.SM_EQP_TRAVOIS");
+	}
+	else if (Id == TEXT("EQP_REINS") || Id == TEXT("EQP_HOBBLE_KIT"))
+	{
+		S.MeshPath = TEXT("/Game/Meshes/Handheld/SM_MAT_SINEW_STRAND.SM_MAT_SINEW_STRAND");
+	}
+	else if (Id == TEXT("EQP_CALM_BAND") || Id == TEXT("EQP_HOOF_PADS"))
+	{
+		S.MeshPath = TEXT("/Game/Meshes/Handheld/SM_CON_CLOTH_WIPES_BUNDLE.SM_CON_CLOTH_WIPES_BUNDLE");
 	}
 	else if (Id == TEXT("MED_ANTIPARASITIC"))
 	{

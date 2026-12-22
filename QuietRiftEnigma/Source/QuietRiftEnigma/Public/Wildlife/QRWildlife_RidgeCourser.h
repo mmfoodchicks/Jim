@@ -2,6 +2,7 @@
 #include "QRWildlifeBase.h"
 #include "QRWildlife_RidgeCourser.generated.h"
 
+class UQRInventoryComponent;
 class UQRMountHusbandryComponent;
 
 // ANI_RIDGE_COURSER — Primary fast mount; long-bodied six-limbed runner with vane tail
@@ -17,6 +18,10 @@ public:
 	// Taming, stress and riding all live here.
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "RidgeCourser")
 	TObjectPtr<UQRMountHusbandryComponent> Husbandry;
+
+	// What a pack frame on its back carries. Saved with the mount record.
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "RidgeCourser")
+	TObjectPtr<UQRInventoryComponent> Packs;
 
 	// Ridden run speed as a multiple of its walk (set on Husbandry).
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "RidgeCourser")

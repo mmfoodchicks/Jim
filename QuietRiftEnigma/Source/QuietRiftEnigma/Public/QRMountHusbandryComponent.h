@@ -2,22 +2,41 @@
 
 #include "CoreMinimal.h"
 #include "Components/ActorComponent.h"
+#include "Wildlife/QRPenRules.h"
 #include "QRMountHusbandryComponent.generated.h"
 
 class AActor;
 class ACharacter;
 class AQRCharacter;
+class AQRDepotActor;
+class AQRPenPiece;
+class AQRWildlifeAIController;
+class AQRWildlifeBase;
 class UQRWeatherComponent;
 class UQRInventoryComponent;
+class UQRItemInstance;
 struct FQRMountSaveData;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnMountTamed);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnMountPanicked);
 
+// What some hours in a pen were like (UQRPenDirector works it out).
+struct FQRPenHours
+{
+	double Hours = 0.0;
+	double Fed = 0.0, FeedQuality = 1.0;     // share of what it wanted
+	double Watered = 0.0; bool bFresh = false;
+	QRPen::FMood Mood;                       // its own want, wounds and sickness are filled in here
+	QRPen::FHand Hand;                       // farmer, pen, leader
+	double Protocol = 0.0;
+	bool bFarmer = false;                    // one works there now: training goes on
+	bool bHeld = true;                       // the gate is shut
+};
 
 /**
  * Taming, care, stress and riding for a tameable AQRWildlifeBase (Master GDD
- * chapter 22, Mounts addendum). Pure rules are in Wildlife/QRMountRules.h.
+ * chapter 22, Mounts addendum). Pure rules are in Wildlife/QRMountRules.h and
+ * Wildlife/QRPenRules.h.
  *
  * What a player does:
  *   Wild:   crouch with fodder in the pack, walk up, F to feed. One feed
@@ -29,6 +48,14 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnMountPanicked);
  *           PanicThreshold the mount throws its rider, bolts, and refuses
  *           handling until stress is under QRMountRules::CalmStress.
  *           A tame animal stays tame.
+ *   Lead:   the small ones, pack animals and the young are led, not ridden.
+ *           A hobble kit puts a wild young or badly hurt one on the rope.
+ *   Pen:    see AQRPenPiece. There it needs food and water, tames by itself,
+ *           gives milk or eggs, has young, and falls sick in the dirt.
+ *   Gear:   F with a saddle, harness, pack frame ... in the hand puts it on.
+ *
+ * The parts: QRMountHusbandryComponent.cpp (care, stress, riding, save),
+ * QRMountLead.cpp (F, lead, packs, gear), QRMountPen.cpp (life in a pen).
  *
  * Everything that changes state runs on the server. The mount is owned by
  * the rider's controller while ridden so the rider's client can send
@@ -164,7 +191,51 @@ public:
 	UPROPERTY(BlueprintAssignable, Category = "QR|Mount|Events")
 	FOnMountPanicked OnPanicked;
 
+	// Milk or eggs, none for the others.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "QR|Mount")
+	FName ProductId;
+
+	// Days of a farmer's work for one level of training (book).
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "QR|Mount")
+	float BaseTrainDays = 10.0f;
+
+	// Who holds its lead. Not saved: after a load it waits where it stood.
+	UPROPERTY(BlueprintReadOnly, Replicated, Category = "QR|Mount|State")
+	TObjectPtr<AQRCharacter> Leader = nullptr;
+
+	// Wild, on the rope of a hobble kit.
+	UPROPERTY(BlueprintReadOnly, Replicated, Category = "QR|Mount|State")
+	bool bHobbled = false;
+
+	// It lives in a pen.
+	UPROPERTY(BlueprintReadOnly, Replicated, Category = "QR|Mount|State")
+	bool bPenned = false;
+
+	UPROPERTY(BlueprintReadOnly, Replicated, Category = "QR|Mount|State")
+	bool bSick = false;
+
+	// It has had its medicine and only needs time.
+	UPROPERTY(BlueprintReadOnly, Replicated, Category = "QR|Mount|State")
+	bool bTreated = false;
+
+	// Milk or eggs somebody can take.
+	UPROPERTY(BlueprintReadOnly, Replicated, Category = "QR|Mount|State")
+	uint8 Waiting = 0;
+
+	// 0..3 (QRPen::MaxTraining).
+	UPROPERTY(BlueprintReadOnly, Replicated, Category = "QR|Mount|State")
+	uint8 TrainLevel = 0;
+
+	// What it wears, by QRPen::EPlace; None is nothing.
+	UPROPERTY(BlueprintReadOnly, ReplicatedUsing = OnRep_Gear, Category = "QR|Mount|State")
+	TArray<FName> Gear;
+
+	UFUNCTION()
+	void OnRep_Gear();
+
 	// ── API ─────────────────────────────────────────────────────
+	// The part of its life that goes on anywhere. Hours in a pen come from
+	// UQRPenDirector through LiveInPen.
 	UFUNCTION(BlueprintCallable, Category = "QR|Mount")
 	void TickGameHours(float DeltaGameHours);
 
@@ -191,19 +262,72 @@ public:
 	void Panic();
 
 	bool IsRidden() const { return CurrentRider != nullptr; }
+	// Somebody's animal, or on the way to it: not the wild's any more.
+	bool IsKept() const { return bIsTamed || DaysTamed > 0.0f || bPenned || bHobbled || Leader || CurrentRider; }
+	// Row in QRPen::Beasts, -1 for an animal nobody pens.
+	int32 Beast() const;
+	// "Moss", or "the Ridge Courser".
+	FString Called(bool bStart = false) const;
+	// ", hungry", for the name over it. Empty when it wants nothing.
+	FString Wanting() const;
 
+	// ── F, lead, packs and gear (QRMountLead.cpp) ───────────────
 	// F on the animal. Server. True when the press was used.
 	bool Interact(AQRCharacter* By);
 	// Reads replicated state only, so a guest's prompt is right.
 	bool CanInteract(const AQRCharacter* By) const;
 	FText Prompt(const AQRCharacter* By) const;
+	// Something in the hand is meant for it, or it is on the rope: this comes
+	// before what the species itself does with F (milking a wild Herdling).
+	bool ComesFirst(const AQRCharacter* By) const;
+	// It is on a lead, called, or walking to a full trough: true when that
+	// was this think.
+	bool ThinkKept(AQRWildlifeAIController& Brain);
+	bool OnLead() const { return Leader != nullptr; }
+	// It waits where it stands.
+	void DropLead();
+	// The nearest free tame animal comes. False when there is none in earshot.
+	static bool Whistle(AQRCharacter* By);
+	QRPen::EGear Wears(QRPen::EPlace Where) const;
+	// Load its back takes now, 0 without a pack frame.
+	float PackKg() const;
+	// What a hit on it is multiplied with.
+	float HurtScale() const { return float(QRPen::HurtScale(Wears(QRPen::EPlace::Body))); }
+	float MaxStamina() const { return StaminaMax * float(QRPen::StaminaScale(TrainLevel)); }
+	float PanicAt() const;
+
+	// ── Life in a pen (QRMountPen.cpp, server) ──────────────────
+	AQRPenPiece* GetPen() const { return HomePen.Get(); }
+	// Into a pen, or out of it (null). bCaught: driven in just now.
+	void SetPen(AQRPenPiece* Pen, bool bCaught = false, bool bThroughChute = false);
+	double WantsMeals(double Hours) const;
+	double WantsLitres(double Hours) const;
+	enum ELife : uint8 { Quiet = 0, BecameTame = 1, GrewUp = 2, GotWell = 4, Cleared = 8, BrokeOut = 16 };
+	// Hours go by for one in a pen. What happened, ELife flags.
+	uint8 LiveInPen(const FQRPenHours& How);
+	void FallSick();
+	// One dose of a medicine that helps (QRPen::IsCure). Hours until it is well.
+	double Treat(double Farming, double Protocol);
+	bool IsFreshCatch() const { return Keep.Unseen > 0.0; }
+	bool Courts() const;
+	double GetHunger() const { return Keep.Hunger; }
+	double GetThirst() const { return Keep.Thirst; }
+	QRPen::EWorry GetWorry() const;
+	// Takes what waits; how much there was.
+	int32 TakeProduct();
+	// A wild one walks to that pen's trough, eats for an hour and leaves, if
+	// nobody shuts the gate. StayHours over 0: it is in there already.
+	void Lure(AQRPenPiece& To, double StayHours = 0.0);
+	bool IsLured() const { return LureSince > 0.0; }
+	void Born(const FString& KeptBy);
+	static UClass* ClassOf(FName SpeciesId);
 
 	// F while riding: call first in AQRCharacter::TryInteract on the
 	// pressing machine. True when the press was a dismount.
 	static bool HandleInteractKey(AQRCharacter* Rider);
 	static UQRMountHusbandryComponent* RiddenBy(const AActor* Rider);
 	// 0..1 of its running breath, for the rider's HUD.
-	float GetBreathShare() const { return StaminaMax > 0.0f ? Stamina / StaminaMax : 1.0f; }
+	float GetBreathShare() const { return MaxStamina() > 0.0f ? Stamina / MaxStamina() : 1.0f; }
 
 	// May this person walk up without the animal running? Used by the AI.
 	bool ToleratesHandler(const APawn* Person, bool bHurtByThem) const;
@@ -227,6 +351,7 @@ public:
 
 	virtual void TickComponent(float DeltaTime, ELevelTick TickType,
 		FActorComponentTickFunction* ThisTickFunction) override;
+	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
@@ -242,6 +367,55 @@ private:
 	void BecomeTame(const AQRCharacter* By);
 	void SetPanicking(bool bNow);
 	float LoadKg(const ACharacter* Person) const;
+	AQRWildlifeBase* Self() const;
+	AQRWildlifeAIController* Mind() const;
+
+	// One function decides what F does, for the prompt and for the deed.
+	enum class EDeed : uint8 { Nothing, GetOff, Taken, Frightened, PutOn, Treat, Hobble, LetGo, Collect, Ride, Lead,
+		Feed, Unload, Load, GiveBack, Strip };
+	EDeed NextDeed(const AQRCharacter& By, AQRDepotActor*& Depot) const;
+	void HandFeed(AQRCharacter& By);
+	void PutOn(AQRCharacter& By, UQRItemInstance& Held);
+	void Strip(AQRCharacter& By);
+	void GiveOrDrop(AQRCharacter& By, FName Item);
+	void WorkPack(AQRCharacter& By, EDeed What, AQRDepotActor* Depot);
+	void SpillPack();
+	void RefreshPack();
+	float CargoKg() const;
+	float GearKg() const;
+	void Shed();              // load, gear and hobble onto the ground
+	void TakeLead(AQRCharacter& By);
+	bool ThinkLured(AQRWildlifeAIController& Brain);
+	void EndLure(AQRWildlifeAIController& Brain);
+	bool WantsFood() const;
+	FString FreshName() const;
+	void Grow(double Hours);
+	bool PassSickness(double Hours);   // true when it is well again
+	void ShowNeeds();
+
+	// What the hours leave behind (server; saved with the mount record).
+	struct FKeep
+	{
+		double Hunger = 0.0, Thirst = 0.0;   // 0 fed .. 1 starving
+		double Training = 0.0;               // 0..3
+		double Grown = 0.0;                  // days a young one has lived with people
+		double Clock = 0.0;                  // hours towards the next milk or egg
+		double Ill = 0.0;                    // hours until it is well, 0 = well
+		double Unseen = 0.0;                 // hours a fresh catch is still watched
+		double UpsetFor = 0.0;               // hours above QRPen::BreachStress
+	};
+	FKeep Keep;
+	TWeakObjectPtr<AQRPenPiece> HomePen;
+	TWeakObjectPtr<AQRPenPiece> LuredTo;
+	double LureLeavesAt = 0.0;               // game hour, 0 while it is on its way
+	double LureSince = 0.0;                  // seconds, 0 = nothing draws it
+	bool bAtGate = false;
+	FVector WildHome = FVector::ZeroVector;  // where it goes back to
+	bool bCalled = false;                    // it comes to a whistle: the lead ends beside them
+
+	// For the prompt and the name on every machine.
+	UPROPERTY(Replicated)
+	uint8 Worry = 0;
 
 	// Server only.
 	bool bEverCared = false;

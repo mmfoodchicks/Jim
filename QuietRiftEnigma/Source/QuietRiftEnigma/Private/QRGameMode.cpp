@@ -15,6 +15,7 @@
 #include "Blueprint/UserWidget.h"
 #include "QRColonyStateComponent.h"
 #include "QRResearchComponent.h"
+#include "QRPenDirector.h"
 #include "QRPredatorDirector.h"
 #include "QRWeatherComponent.h"
 #include "QRSaveGameSystem.h"
@@ -1329,6 +1330,7 @@ void AQRGameMode::Tick(float DeltaTime)
 		TickColonyLeader(SlowHours);
 	}
 
+	if (UQRPenDirector* Pens = UQRPenDirector::Get(this)) Pens->PassHours(GameHoursElapsed);
 	// Drive mount husbandry on every tameable animal — taming days
 	// advance, stress decays, panic fires. Iterates the components
 	// themselves (class-hash lookup) instead of every actor in the world

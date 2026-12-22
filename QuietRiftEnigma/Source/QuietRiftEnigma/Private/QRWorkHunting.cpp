@@ -265,7 +265,7 @@ void AQRNPCColonist::FindGame()
 			It->IsA<AQRWildlife_ColonyDog>() || It->CurrentHealth>.5f*Shot.Damage*float(Shots) ||
 			FVector::DistSquared(It->GetActorLocation(),Brain->HomePosition)>GameRangeCm*GameRangeCm) continue;
 		const auto* Care=It->FindComponentByClass<UQRMountHusbandryComponent>();
-		if (Care && (Care->bIsTamed || Care->DaysTamed>0.f || Care->IsRidden())) continue;
+		if (Care && Care->IsKept()) continue;
 		if (!Best || GetDistanceTo(*It)<GetDistanceTo(Best)) Best=*It;
 	}
 	HuntSince=World->GetTimeSeconds();

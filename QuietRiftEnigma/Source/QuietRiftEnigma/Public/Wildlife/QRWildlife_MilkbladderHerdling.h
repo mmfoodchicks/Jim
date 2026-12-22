@@ -2,6 +2,8 @@
 #include "QRWildlifeBase.h"
 #include "QRWildlife_MilkbladderHerdling.generated.h"
 
+class UQRMountHusbandryComponent;
+
 // ANI_MILKBLADDER_HERDLING: docile herd animal with a milk bladder.
 // Biomes: MeltlineEdges, WindPlains. Herds of 4 to 10.
 // Habit: lets a person who is not running walk up, and gives milk on F:
@@ -13,7 +15,11 @@ class QUIETRIFTENIGMA_API AQRWildlife_MilkbladderHerdling : public AQRWildlifeBa
 public:
 	AQRWildlife_MilkbladderHerdling();
 
-	// What one milking gives (the living animal, not the carcass).
+	// Taming, pens, the lead and the milk of a tame one.
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "MilkbladderHerdling")
+	TObjectPtr<UQRMountHusbandryComponent> Husbandry;
+
+	// What one milking of a wild one gives (the living animal, not the carcass).
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "MilkbladderHerdling")
 	TArray<FQRWildlifeDrop> MilkDrops;
 

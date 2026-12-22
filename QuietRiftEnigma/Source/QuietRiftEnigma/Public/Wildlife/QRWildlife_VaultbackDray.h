@@ -2,6 +2,7 @@
 #include "QRWildlifeBase.h"
 #include "QRWildlife_VaultbackDray.generated.h"
 
+class UQRInventoryComponent;
 class UQRMountHusbandryComponent;
 
 // ANI_VAULTBACK_DRAY — Primary heavy transport mount; dorsal vault depression with harness ribs
@@ -14,25 +15,13 @@ class QUIETRIFTENIGMA_API AQRWildlife_VaultbackDray : public AQRWildlifeBase
 public:
 	AQRWildlife_VaultbackDray();
 
-	// Current cargo weight loaded into dorsal vault (kg)
-	UPROPERTY(BlueprintReadOnly, Replicated, Category = "VaultbackDray")
-	float CurrentCargoWeightKg = 0.0f;
-
-	// Maximum cargo capacity (kg)
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "VaultbackDray")
-	float MaxCargoWeightKg = 500.0f;
-
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "VaultbackDray")
 	TObjectPtr<UQRMountHusbandryComponent> Husbandry;
 
+	// What a pack frame on its back carries. Saved with the mount record.
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "VaultbackDray")
+	TObjectPtr<UQRInventoryComponent> Packs;
+
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "VaultbackDray")
 	float TamingDifficultyScore = 0.4f;
-
-	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "VaultbackDray")
-	bool LoadCargo(float WeightKg);
-
-	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "VaultbackDray")
-	void UnloadCargo();
-
-	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 };

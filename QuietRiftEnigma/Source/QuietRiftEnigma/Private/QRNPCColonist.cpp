@@ -13,6 +13,8 @@
 #include "QRInventoryComponent.h"
 #include "QRItemDefinition.h"
 #include "QRMountHusbandryComponent.h"
+#include "QRPenPiece.h"
+#include "QRWildlifeBase.h"
 #include "QRSaveSnapshotLibrary.h"
 #include "QRSurvivalComponent.h"
 #include "QRRaidPartyAI.h"
@@ -637,7 +639,7 @@ void AQRNPCColonist::Tick(float DeltaTime)
 		if (IsHunting()) SetActorTickInterval(.5f);
 		break;
 	case EQRNPCRole::Farmer:
-		if (bAtPost) TickFarmerJob();
+		if (!TickAnimalChores() && bAtPost) TickFarmerJob();
 		break;
 	case EQRNPCRole::Scout:
 	case EQRNPCRole::Guard:
@@ -724,13 +726,15 @@ void AQRNPCColonist::TickFarmerJob()
 
 	// Animal care doubles as the farmer duty: FeedOrPet advances taming
 	// and defuses stress bucking on every mount in reach.
-	for (TActorIterator<AActor> It(W); It; ++It)
+	// Those in pens have their own chores (TickAnimalChores), and a wild one
+	// that only grazes by is nobody's.
+	for (TActorIterator<AQRWildlifeBase> It(W); It; ++It)
 	{
-		AActor* A = *It;
-		if (!A) continue;
-		if (FVector::DistSquared(MyLoc, A->GetActorLocation()) > Reach2) continue;
+		AQRWildlifeBase* A = *It;
+		if (A->IsDead() || FVector::DistSquared(MyLoc, A->GetActorLocation()) > Reach2) continue;
 		if (UQRMountHusbandryComponent* H = A->FindComponentByClass<UQRMountHusbandryComponent>())
 		{
+			if (!H->IsKept() || H->bPenned) continue;
 			// FeedOrPet has no internal cooldown and one call = one day of
 			// taming progress -- gate on the care clock or a farmer ticking
 			// every 5s would insta-tame every wild animal in reach.
@@ -869,10 +873,11 @@ FVector AQRNPCColonist::ResolveWorkPostForRole() const
 	switch (ColonistRole)
 	{
 	case EQRNPCRole::Farmer:
-		return NearestOfClass(W, [](AActor* A)
-		{
-			return A->IsA(AQRFarmPlotActor::StaticClass());
-		});
+	{
+		const FVector Bed = NearestOfClass(W, [](AActor* A) { return A->IsA(AQRFarmPlotActor::StaticClass()); });
+		// Without a bed to tend they stay with the animals.
+		return Bed != MyLoc ? Bed : NearestOfClass(W, [](AActor* A) { return A->IsA(AQRPenPiece::StaticClass()); });
+	}
 	case EQRNPCRole::Scout:
 		return Brain ? Brain->HomePosition+FVector(1500,0,0) : MyLoc;
 	case EQRNPCRole::Hunter:

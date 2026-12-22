@@ -290,6 +290,11 @@ private:
 	// brain is in Work state. Farmer/Guard require standing at the post;
 	// Medic roams to patients so it skips the at-post gate.
 	void TickFarmerJob();
+	// QRWorkFarming.cpp. True while a job at the pens has them.
+	bool TickAnimalChores();
+	uint8 ChoreKind=0;                      // EQRPenChore
+	TWeakObjectPtr<AActor> ChoreOn;         // the pen piece or the animal
+	double ChoreSince=0.;                   // world seconds
 	void TickGuardJob();
 	void TickMedicJob();
 	// QRWorkJobs.cpp

@@ -56,7 +56,7 @@ int main()
 	{
 		const FDrying D=DryingOf(S.Food);
 		const bool bShould=S.bCooks && (S.Body!=QRFood::EBody::Plant || S.Food.find("TUBER")!=std::string_view::npos || S.Food.find("POTATO")!=std::string_view::npos)
-			&& S.Food!="FOD_HERDLING_MILK";
+			&& S.Food!="FOD_HERDLING_MILK" && S.Food!="FOD_DRIFTER_EGG";
 		if (D.Dried.empty()==bShould) std::printf("%s\n",std::string(S.Food).c_str());
 		assert(!D.Dried.empty()==bShould);
 		assert(TakesFood(EKind::Rack,S.Food)==bShould && TakesFood(EKind::Crate,S.Food) && TakesFood(EKind::Cold,S.Food));

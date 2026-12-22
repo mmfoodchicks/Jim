@@ -305,6 +305,27 @@ FOOD_PIECES = [
 # rows for a table that has not been seeded again; test_progression.py compares
 # the two. Numbers: QRDefenceRules.h. The actor builds its own look
 # (ART_NEEDED.md).
+# Pens and what stands beside them: AQRPenPiece::Plans, compared by
+# Tools/Tests/test_progression.py.
+PEN_CLASS = "/Script/QuietRiftEnigma.QRPenPiece"
+PEN_PIECES = [
+    # (RowId, DisplayName, MeshObjectPath, RequiredTechNodeId, [(ItemId, Qty), ...])
+    ("PL_CORRAL_T1", "Corral", "/Game/WoodenProps/StaticMeshes/SingleParts/Beam1.Beam1", "TN_HUSBANDRY_T1",
+     [("MAT_GLASSBARK_LOG", 8), ("MAT_GLASSBARK_PLANK", 16), ("MAT_BINDING_ROPE", 4)]),
+    ("PL_CHUTE_GATE_T1", "Chute gate", "/Game/WoodenProps/StaticMeshes/SingleParts/Beam1.Beam1", "TN_HUSBANDRY_T1",
+     [("MAT_GLASSBARK_LOG", 4), ("MAT_GLASSBARK_PLANK", 8), ("MAT_BINDING_ROPE", 2)]),
+    ("PL_FEED_TROUGH_T1", "Feed trough", "/Game/Meshes/walls_structures/SM_BLD_FLOOR_WOOD.SM_BLD_FLOOR_WOOD", "TN_HUSBANDRY_T1",
+     [("MAT_GLASSBARK_PLANK", 5), ("CMP_FASTENER_SET", 1)]),
+    ("PL_WATERER_T1", "Waterer", "/Game/WoodenProps/StaticMeshes/SingleParts/Barrel1.Barrel1", "TN_HUSBANDRY_T1",
+     [("MAT_GLASSBARK_PLANK", 5), ("MAT_SCRAP_METAL", 2), ("CMP_FASTENER_SET", 1)]),
+    ("PL_SANITATION_PIT_T1", "Sanitation pit", "/Game/Meshes/walls_structures/SM_BLD_FLOOR_WOOD.SM_BLD_FLOOR_WOOD", "TN_HUSBANDRY_T1",
+     [("MAT_STONE_BLOCK", 6), ("MAT_GLASSBARK_PLANK", 4)]),
+    ("PL_STABLE_T1", "Stable", "/Game/Meshes/walls_structures/SM_BLD_ROOF_FLAT.SM_BLD_ROOF_FLAT", "TN_HUSBANDRY_T2",
+     [("MAT_GLASSBARK_LOG", 14), ("MAT_GLASSBARK_PLANK", 28), ("CMP_FASTENER_SET", 4)]),
+    ("PL_QUARANTINE_PEN_T1", "Quarantine pen", "/Game/Meshes/walls_structures/SM_BLD_WALL_WOOD.SM_BLD_WALL_WOOD", "TN_HUSBANDRY_T2",
+     [("MAT_GLASSBARK_LOG", 6), ("MAT_GLASSBARK_PLANK", 14), ("CMP_FASTENER_SET", 2)]),
+]
+
 DEFENCE_CLASS = "/Script/QuietRiftEnigma.QRDefencePiece"
 DEFENCE_PIECES = [
     # (RowId, DisplayName, MeshObjectPath, RequiredTechNodeId, [(ItemId, Qty), ...])
@@ -390,7 +411,7 @@ def seed_build_catalog(overwrite=False):
               | {st[0] for st in STATION_PIECES} | {p[0] for p in POWER_PIECES}
               | {b[0] for b in BOARD_PIECES} | {c[0] for c in CRAFT_PIECES}
               | {f[0] for f in FOOD_PIECES} | {d[0] for d in DEFENCE_PIECES}
-              | {g[0] for g in GATE_PIECES})
+              | {g[0] for g in GATE_PIECES} | {p[0] for p in PEN_PIECES})
     if not overwrite and wanted.issubset(existing):
         print("[seed-dt] DT_BuildCatalog : all {} piece rows present — "
               "skipped (run(overwrite=True) to rebuild)".format(len(wanted)))
@@ -427,6 +448,9 @@ def seed_build_catalog(overwrite=False):
     for row_id, pretty, obj_path, node, costs in DEFENCE_PIECES:
         lines.append('{},"{}",Structural,"{}","{}",{},"{}"'.format(
             row_id, pretty, obj_path, _cost_cell(costs), node, DEFENCE_CLASS))
+    for row_id, pretty, obj_path, node, costs in PEN_PIECES:
+        lines.append('{},"{}",Structural,"{}","{}",{},"{}"'.format(
+            row_id, pretty, obj_path, _cost_cell(costs), node, PEN_CLASS))
     for row_id, pretty, obj_path, node, costs in GATE_PIECES:
         lines.append('{},"{}",Door,"{}","{}",{},'.format(
             row_id, pretty, obj_path, _cost_cell(costs), node))
@@ -436,7 +460,7 @@ def seed_build_catalog(overwrite=False):
     unreal.EditorAssetLibrary.save_loaded_asset(dt)
     total = (len(rows) + len(GAMEPLAY_PIECES) + len(STATION_PIECES)
              + len(POWER_PIECES) + len(BOARD_PIECES) + len(CRAFT_PIECES)
-             + len(FOOD_PIECES) + len(DEFENCE_PIECES) + len(GATE_PIECES))
+             + len(FOOD_PIECES) + len(DEFENCE_PIECES) + len(GATE_PIECES) + len(PEN_PIECES))
     print("[seed-dt] DT_BuildCatalog : {} rows ({} gameplay pieces, {} "
           "stations)".format(total, len(GAMEPLAY_PIECES), len(STATION_PIECES)))
     return total

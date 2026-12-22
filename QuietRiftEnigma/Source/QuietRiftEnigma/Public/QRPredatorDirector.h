@@ -43,6 +43,8 @@ public:
 	bool IsVisitOn() const { return Visit.bOn; }
 	// Lamps and open fires they keep out of, after dark.
 	bool IsLit(const FVector& At) const;
+	// The same whatever the hour: what the last look found burning there.
+	bool UnderLamp(const FVector& At) const;
 
 	// ── The animals of a visit (AQRWildlifeAIController) ──
 	bool StillWorth(const AActor& Goal) const;
@@ -92,6 +94,7 @@ private:
 		bool bAnyHour = false;    // called by the cheat: daylight does not end it
 		TArray<FGuest> Guests;
 		TArray<TWeakObjectPtr<AActor>> Barred;   // no way in, or in the light
+		TArray<TWeakObjectPtr<AActor>> Rammed;   // pens whose gate took one blow
 		TMap<FName, int32> Taken;
 		// The tame animals that were there, by name, and those that died.
 		TArray<TPair<TWeakObjectPtr<AQRWildlifeBase>, FString>> Herd;

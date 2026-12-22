@@ -61,6 +61,11 @@ stops the game from running. Add a line whenever code ships with a stand-in.
 | Raider's sack | 40 x 40 x 60 cm on the back | nothing, a laden raider only walks slower |
 | Weapon in the hands of a villager or raider, muzzle flash, tracer | as the player's weapons | nothing in the hands, a shot sound and an arm swing |
 | Nine looks for a depot: Log Yard, Fiber Rack, Stone Pile, Scrap Heap, Ore Bins, Pantry, Armory Locker, Medical Store, Research Store | about 2.4 m | the plain depot for all, told apart by the name |
+| Corral with a gate that swings, chute gate, quarantine pen | 12 x 12 x 1.5 m, gate 3.4 m wide; 5 x 4.6 x 1.4 m; 6 x 6 x 1.9 m | beams and planks from a Fab pack |
+| Stable | 9 x 6 x 3.3 m, gate 3.4 m wide | project walls and flat roof tiles |
+| Feed trough (empty, half, full), waterer, sanitation pit | 2.4 x .8 x .6 m; 3 x .9 x .95 m; 3 x 3 x .7 m | floor boards, a Fab barrel, painted cubes |
+| Saddle, pack frame, harness, reins, calm band, hoof pads, barding and respirator on the bodies of Courser, Dray and Tetherback; the same as things on the ground | fitted to the three bodies | nothing on the animal; a leather vest, the travois, a sinew strand and a cloth bundle on the ground |
+| Drifter egg, hobble kit | 9 cm; coil 30 cm | the nullmint node; a sinew strand |
 | Drying rack | 70 x 190 x 165 cm, up to 12 strips on it | Fab poles, painted cubes as strips |
 | Sealed food crate | 70 x 100 x 65 cm | a Fab crate |
 | Cold store | 75 x 80 x 175 cm | painted cubes |
@@ -103,6 +108,7 @@ canopy, the moon and Jupiter as seen from orbit. Names and rules:
 | Dust storm, vent rumble, magnetic hum, ice fog, the wind before a storm | one wind loop for all; heat has none |
 | A call for each animal, warning sounds for hunters | shared pack sounds |
 | Dog bark | shared pack sound |
+| A whistle, a trough being filled, a wooden gate swinging, the voices of penned animals | pack sounds pitched, or nothing |
 | A hunter's long call at night, and its answer from farther off | shared pack sound, pitched down |
 | Sled or travois dragging over the ground | nothing |
 | Prologue ship and pod sounds | synthesised by `qr_synth_prologue_sfx.py` |

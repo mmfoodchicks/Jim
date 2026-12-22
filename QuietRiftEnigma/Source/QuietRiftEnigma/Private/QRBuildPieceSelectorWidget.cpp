@@ -9,6 +9,7 @@
 #include "QREscapeCraft.h"
 #include "QRFoodStore.h"
 #include "QRDefencePiece.h"
+#include "QRPenPiece.h"
 #include "QRCraftingBench.h"
 #include "InputCoreTypes.h"
 #include "QRBuildModeComponent.h"
@@ -244,6 +245,7 @@ void UQRBuildPieceSelectorWidget::RebuildList(bool bReset)
 		if (E.Id==AQREscapeCraft::PieceId()) Guide=AQREscapeCraft::Hint();
 		if (AQRFoodStore::IsFoodPiece(E.Id)) Guide=AQRFoodStore::Hint(E.Id);
 		if (AQRDefencePiece::IsDefencePiece(E.Id)) Guide=AQRDefencePiece::Hint(E.Id);
+		if (AQRPenPiece::IsPenPiece(E.Id)) Guide=AQRPenPiece::Hint(E.Id);
 		if (!Guide.IsEmpty()) QRFieldMenu::Wrap(WidgetTree,Block,Guide,12,QRFieldUI::Soft,3);
 		QRFieldMenu::Wrap(WidgetTree,Block,E.Cost,12,E.Rank==1 ? QRFieldUI::Dawn : QRFieldUI::Ice);
 		if (!E.Lock.IsEmpty()) QRFieldMenu::Wrap(WidgetTree,Block,E.Lock,12,QRFieldUI::Dawn);

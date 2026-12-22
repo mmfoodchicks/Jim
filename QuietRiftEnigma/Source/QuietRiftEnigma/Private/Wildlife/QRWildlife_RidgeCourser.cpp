@@ -1,4 +1,5 @@
 #include "Wildlife/QRWildlife_RidgeCourser.h"
+#include "QRInventoryComponent.h"
 #include "QRMountHusbandryComponent.h"
 
 AQRWildlife_RidgeCourser::AQRWildlife_RidgeCourser()
@@ -29,6 +30,8 @@ AQRWildlife_RidgeCourser::AQRWildlife_RidgeCourser()
 	Husbandry->RideWalkSpeed        = MoveSpeedWalk;
 	Husbandry->RideRunSpeed         = MoveSpeedWalk * MountedSpeedMultiplier;   // 8.8 m/s; a person sprints at 6
 	Husbandry->StaminaDrainRun      = 4.0f;    // about 25 s flat out
+	Husbandry->BaseTrainDays        = 10.0f;
+	Packs = CreateDefaultSubobject<UQRInventoryComponent>(TEXT("Packs"));   // with a pack frame on
 
 	DeathDrops.Add({ FName("FOD_COURSER_MEAT"),  3, 5, 1.0f });
 	DeathDrops.Add({ FName("MAT_COURSER_HIDE"),  1, 2, 0.8f });

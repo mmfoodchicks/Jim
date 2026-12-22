@@ -13,6 +13,7 @@
 #include "QRItemInstance.h"
 #include "QRMissionDirector.h"
 #include "QRNPCBrainComponent.h"
+#include "QRPenDirector.h"
 #include "QRWorkdayRules.h"
 #include "EngineUtils.h"
 
@@ -114,7 +115,11 @@ namespace QRHeadWork
 
 		int32 Beds=0;
 		for (TActorIterator<AQRFarmPlotActor> It(World); It; ++It) Beds+=It->bHarvestable || It->PlantedSeedId.IsNone();
-		Add(EQRNPCRole::Farmer,QRHead::Waiting(Beds,.25f),FString::Printf(TEXT("%d bed%s for a farmer."),Beds,Beds==1 ? TEXT(" waits") : TEXT("s wait")));
+		const UQRPenDirector* Yards=UQRPenDirector::Get(World);
+		const int32 Chores=Yards ? Yards->ChoresWaiting() : 0;
+		Add(EQRNPCRole::Farmer,QRHead::Waiting(Beds+2*Chores,.25f),Chores>0 ?
+			FString::Printf(TEXT("%d job%s at the pens."),Chores,Chores==1 ? TEXT(" waits") : TEXT("s wait")) :
+			FString::Printf(TEXT("%d bed%s for a farmer."),Beds,Beds==1 ? TEXT(" waits") : TEXT("s wait")));
 
 		int32 Open=0, Worn=0;
 		for (TActorIterator<AQRFramePiece> It(World); It; ++It)

@@ -267,6 +267,10 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input")
 	TObjectPtr<UInputAction> AmmoTypeAction;
 
+	// H: whistles for the nearest tame animal.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input")
+	TObjectPtr<UInputAction> WhistleAction;
+
 	// Class spawned by Drop when the held item's category is Wildlife.
 	// Defaults to AQRWildlifeActor (static-mesh wanderer).
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Items")
@@ -723,6 +727,11 @@ private:
 	// The sight on the gun in the hands: scope overlay and zoom.
 	void RefreshScopeView();
 	void CycleArrowType();
+	void OnWhistlePressed();
+	UFUNCTION(Server, Reliable)
+	void Server_Whistle();
+	double NextWhistleTime = 0.0;
+	double LastWhistleTime = -10.0;   // server
 	// A dot, or the next shot's cone while a gun or bow is in the hands.
 	void PushReticle();
 

@@ -692,7 +692,8 @@ void AQRWildlifeBase::TakeDamage_Wildlife(float Amount, AActor* DamageCauser)
 		*GetName(), Amount, CurrentHealth, MaxHealth);
 	if (!HasAuthority() || bIsDead || Amount <= 0.0f) return;
 
-	Amount *= 1.0f - FMath::Clamp(HideArmour, 0.0f, 0.9f);
+	UQRMountHusbandryComponent* Care = FindComponentByClass<UQRMountHusbandryComponent>();
+	Amount *= (1.0f - FMath::Clamp(HideArmour, 0.0f, 0.9f)) * (Care ? Care->HurtScale() : 1.0f);
 	CurrentHealth = FMath::Max(0.0f, CurrentHealth - Amount);
 
 	if (CurrentHealth <= 0.0f)
@@ -701,10 +702,7 @@ void AQRWildlifeBase::TakeDamage_Wildlife(float Amount, AActor* DamageCauser)
 		return;
 	}
 	// A wounded mount throws its rider sooner.
-	if (UQRMountHusbandryComponent* Care = FindComponentByClass<UQRMountHusbandryComponent>())
-	{
-		Care->NotifyDamaged(Amount);
-	}
+	if (Care) Care->NotifyDamaged(Amount);
 
 	// Being hurt is noticing a threat. Before this, damage only changed
 	// state below 30% HP, so a shot animal kept grazing and predators
@@ -766,6 +764,9 @@ void AQRWildlifeBase::NotifyThreat(AActor* Threat)
 {
 	if (!HasAuthority() || bIsDead || !Threat || Threat == this) return;
 	if (bInThreatDispatch) return;
+	// Someone it trusts is holding it. Its stress decides when that ends.
+	const UQRMountHusbandryComponent* Care = FindComponentByClass<UQRMountHusbandryComponent>();
+	if (Care && Care->OnLead()) return;
 	TGuardValue<bool> DispatchGuard(bInThreatDispatch, true);
 
 	OnThreatDetected(Threat);
@@ -900,9 +901,11 @@ void AQRWildlifeBase::JoinHerd(int32 Group, int32 Member)
 	HerdGroupId = Group;
 	HerdMember = Member;
 	bHerdLead = Group != 0 && Member == 0;
-	if (Group && Member == 2 && (SpeciesId == TEXT("ANM_RidgebackGrazer") ||
-		SpeciesId == TEXT("ANM_GlasshornRunner") || SpeciesId == TEXT("ANI_SHARDBACK_GRAZER") ||
-		SpeciesId == TEXT("ANI_BASIN_TREADER") || SpeciesId == TEXT("ANI_MILKBLADDER_HERDLING")))
+	static const TSet<FName> WithYoung = { TEXT("ANM_RidgebackGrazer"), TEXT("ANM_GlasshornRunner"),
+		TEXT("ANI_SHARDBACK_GRAZER"), TEXT("ANI_BASIN_TREADER"), TEXT("ANI_MILKBLADDER_HERDLING"),
+		TEXT("ANI_RIDGE_COURSER"), TEXT("ANI_VAULTBACK_DRAY"), TEXT("ANI_TETHERBACK_PACKGRAZER"),
+		TEXT("ANI_NESTWEAVER_DRIFTER") };
+	if (Group && Member == 2 && WithYoung.Contains(SpeciesId))
 	{
 		bJuvenile = true;
 		OnRep_Juvenile();
@@ -1259,9 +1262,8 @@ void AQRWildlifeBase::Interact_Implementation(AQRCharacter* By)
 FText AQRWildlifeBase::InteractName() const
 {
 	const UQRMountHusbandryComponent* Care = FindComponentByClass<UQRMountHusbandryComponent>();
-	if (Care && !Care->MountName.IsEmpty())
-	{
-		return FText::FromString(FString::Printf(TEXT("%s (%s)"), *Care->MountName, *SpeciesDisplayName.ToString()));
-	}
-	return SpeciesDisplayName;
+	const FString Kind = SpeciesDisplayName.ToString();
+	if (!Care) return SpeciesDisplayName;
+	return FText::FromString((Care->MountName.IsEmpty() ? Kind : FString::Printf(TEXT("%s (%s)"), *Care->MountName, *Kind))
+		+ Care->Wanting());
 }

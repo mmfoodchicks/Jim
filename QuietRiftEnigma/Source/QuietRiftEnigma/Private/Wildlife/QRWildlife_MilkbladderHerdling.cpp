@@ -5,6 +5,7 @@
 #include "QRGameMode.h"
 #include "QRInventoryComponent.h"
 #include "QRItemDefinition.h"
+#include "QRMountHusbandryComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Engine/World.h"
 
@@ -31,6 +32,13 @@ AQRWildlife_MilkbladderHerdling::AQRWildlife_MilkbladderHerdling()
 	DeathDrops.Add({ FName("MAT_SINEW_STRAND"), 1, 2, 0.5f });
 
 	MilkDrops.Add({ FName("FOD_HERDLING_MILK"), 1, 1, 1.0f });
+
+	Husbandry = CreateDefaultSubobject<UQRMountHusbandryComponent>(TEXT("Husbandry"));
+	Husbandry->bRideable       = false;
+	Husbandry->BaseTameDays    = 3.0f;                            // ours: it hardly minds people
+	Husbandry->CarryCapacityKg = 40.0f;
+	Husbandry->PanicThreshold  = 80.0f;
+	Husbandry->ProductId       = FName("FOD_HERDLING_MILK");
 }
 
 double AQRWildlife_MilkbladderHerdling::LastEmpty(double GameHours) const
@@ -55,17 +63,23 @@ bool AQRWildlife_MilkbladderHerdling::ToleratesPerson(const APawn* Person, bool 
 
 bool AQRWildlife_MilkbladderHerdling::CanInteract_Implementation(AQRCharacter* By) const
 {
-	return By && !IsDead();
+	return By && !IsDead() && (!Husbandry->ComesFirst(By) || Husbandry->CanInteract(By));
 }
 
-FText AQRWildlife_MilkbladderHerdling::GetInteractPrompt_Implementation(AQRCharacter* /*By*/) const
+FText AQRWildlife_MilkbladderHerdling::GetInteractPrompt_Implementation(AQRCharacter* By) const
 {
-	return FText::FromString(TEXT("Milk"));
+	return Husbandry->ComesFirst(By) ? Husbandry->Prompt(By) : FText::FromString(TEXT("Milk  (crouch to feed)"));
 }
 
 void AQRWildlife_MilkbladderHerdling::Interact_Implementation(AQRCharacter* By)
 {
 	if (!By || !HasAuthority() || IsDead() || !By->Inventory) return;
+	// Somebody's own is milked, led and fed like any kept animal.
+	if (Husbandry->ComesFirst(By))
+	{
+		Husbandry->Interact(By);
+		return;
+	}
 	// The client picked the target; check the reach here.
 	const double Reach = By->InteractDistance + GetCapsuleComponent()->GetScaledCapsuleRadius() + 250.0;
 	if (FVector::Dist(By->GetActorLocation(), GetActorLocation()) > Reach) return;

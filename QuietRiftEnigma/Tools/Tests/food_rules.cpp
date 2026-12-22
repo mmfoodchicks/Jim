@@ -171,7 +171,7 @@ int main()
 	// ── Whatever a fire can help, there is a fire recipe for ─────
 	for (const FSource& S : Sources)
 	{
-		if (!S.bCooks || Same(S.Food,"FOD_HERDLING_MILK")) continue;   // milk cooks in a porridge
+		if (!S.bCooks || Same(S.Food,"FOD_HERDLING_MILK") || Same(S.Food,"FOD_DRIFTER_EGG")) continue;   // they cook in a porridge
 		bool bFound=false;
 		for (const auto& Dish : QRCampFood::Ingredients) bFound|=Same(Dish.Id,S.Food);
 		if (!bFound) std::printf("no fire recipe for %s\n",std::string(S.Food).c_str());

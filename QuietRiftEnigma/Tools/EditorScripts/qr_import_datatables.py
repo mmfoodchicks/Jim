@@ -263,6 +263,7 @@ EXTRA_WORLD_SOURCES = {
     "LDR_PROOF_TOKEN":            "QRRemnantSite.cpp study ladder",
     "TEC_DATA_CORE":              "QRRemnantSite.cpp study ladder",
     "MAT_VOIDFILAMENT_STRAND":    "QRRemnantSite.cpp study ladder",
+    "FOD_DRIFTER_EGG":            "tame drifters lay it (QRPenRules.h)",
     # One of each in a locked wreck room of every world (QRWreckRules.h).
     "REF_LAUNCH_DRIVE":           "locked room in the Engineering Core",
     "REF_GUIDANCE_CORE":          "locked room in the Command Bridge",

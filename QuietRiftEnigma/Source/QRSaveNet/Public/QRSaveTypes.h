@@ -243,6 +243,21 @@ struct QRSAVENET_API FQRHarvestNodeSaveData
 	UPROPERTY() float RegrowthTimeHours = 0.0f;
 };
 
+// What a pen, trough or waterer holds besides goods (v16, AQRPenPiece)
+USTRUCT()
+struct QRSAVENET_API FQRPenSaveData
+{
+	GENERATED_BODY()
+
+	UPROPERTY() float Filth = 0.0f;           // 0 clean .. 1 foul
+	UPROPERTY() float Sickening = 0.0f;       // 1: the next one falls sick
+	UPROPERTY() float Litres = 0.0f;          // waterer
+	UPROPERTY() float Eaten = 0.0f;           // trough: meals gone from the unit they are at
+	UPROPERTY() bool  bBroken = false;
+	UPROPERTY() bool  bOpen = false;
+	UPROPERTY() TArray<float> Courting;       // days, by QRPen::Beasts row
+};
+
 // Save data for a placed buildable/station
 USTRUCT()
 struct QRSAVENET_API FQRBuildableSaveData
@@ -316,6 +331,9 @@ struct QRSAVENET_API FQRBuildableSaveData
 	// there, and how long a cold store stays cold without power (game hours).
 	UPROPERTY() TMap<FName, float> DryingHours;
 	UPROPERTY() float ColdHours = 0.0f;
+
+	// Pens, troughs and waterers (v16). A trough's fodder is StoredItems.
+	UPROPERTY() FQRPenSaveData Pen;
 };
 
 // One codex entry snapshot — mirrors the game module's FQRCodexEntry,
@@ -581,6 +599,22 @@ struct QRSAVENET_API FQRMountSaveData
 	UPROPERTY() FQRInventorySaveData Load;
 	// Elites: the ground they came from. Z < 0: an ordinary one.
 	UPROPERTY() FIntVector EliteGround = FIntVector(0, 0, -1);
+
+	// Life in a pen and with people (QRPenRules.h). Zero in older saves: fed,
+	// well, grown, untrained and bare.
+	UPROPERTY() float Hunger = 0.0f;
+	UPROPERTY() float Thirst = 0.0f;
+	UPROPERTY() float Training = 0.0f;
+	UPROPERTY() float Grown = 0.0f;
+	UPROPERTY() float ProductClock = 0.0f;
+	UPROPERTY() float IllHours = 0.0f;
+	UPROPERTY() float UnseenHours = 0.0f;
+	UPROPERTY() uint8 Waiting = 0;
+	UPROPERTY() bool bTreated = false;
+	UPROPERTY() bool bYoung = false;
+	UPROPERTY() bool bPenned = false;
+	UPROPERTY() bool bHobbled = false;
+	UPROPERTY() TArray<FName> Gear;
 };
 
 // SaveVersion 16: a wild animal milked within the last day, so that its herd

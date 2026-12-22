@@ -1024,14 +1024,19 @@ void AQRWildlifeAIController::YieldToRider()
 	bMoveOutstanding = false;
 }
 
-void AQRWildlifeAIController::StayNear(const FVector& Spot)
+void AQRWildlifeAIController::StayNear(const FVector& Spot, float RadiusCm)
 {
 	if (!WildlifePawn || !GetWorld()) return;
 	YieldToRider();
 	HomeLocation = Spot;
-	StayRadius = 450.f;
+	StayRadius = FMath::Max(RadiusCm, 0.f);
 	SetState(EQRWildlifeAIState::Idle);
 	DwellUntilSec = GetWorld()->GetTimeSeconds() + FMath::FRandRange(IdleDwellMin, IdleDwellMax);
+}
+
+void AQRWildlifeAIController::RoamFree(const FVector& Spot)
+{
+	StayNear(Spot, 0.f);
 }
 
 bool AQRWildlifeAIController::WalkTo(const FVector& Spot)
@@ -1139,7 +1144,9 @@ void AQRWildlifeAIController::Think()
 	WildlifePawn->SetNavInvokerActive(true);
 	WildlifePawn->ExpireSlow(Now);
 	WildlifePawn->ShowItself(Now);
-	// A species habit that replaces this think (burrowed, on a tether).
+	// On a lead, called, or on its way to a full trough.
+	if (Mount.IsValid() && Mount->ThinkKept(*this)) return;
+	// A species habit that replaces this think (burrowed, lying in wait).
 	if (WildlifePawn->SpeciesThink(*this, Now)) return;
 
 	const EQRWildlifeAIState CurState = WildlifePawn->AIState;

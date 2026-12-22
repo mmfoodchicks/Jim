@@ -1,5 +1,5 @@
 #include "Wildlife/QRWildlife_NestweaverDrifter.h"
-#include "Net/UnrealNetwork.h"
+#include "QRMountHusbandryComponent.h"
 
 AQRWildlife_NestweaverDrifter::AQRWildlife_NestweaverDrifter()
 {
@@ -24,19 +24,11 @@ AQRWildlife_NestweaverDrifter::AQRWildlife_NestweaverDrifter()
 	DeathDrops.Add({ FName("MAT_MEMBRANE_FIN"),  2, 4, 1.0f });
 	DeathDrops.Add({ FName("FOD_DRIFTER_MEAT"),  1, 2, 1.0f });
 	DeathDrops.Add({ FName("MAT_WAX_CLUMP"),     1, 2, 0.9f });   // nest wax: lube packets, sealant
-}
 
-bool AQRWildlife_NestweaverDrifter::CollectEgg(TArray<FQRWildlifeDrop>& OutEggs)
-{
-	if (!bIsPenned || HoursUntilNextEgg > 0.0f) return false;
-	OutEggs.Add({ EggItemId, 1, 1, 1.0f });
-	HoursUntilNextEgg = EggLayIntervalHours;
-	return true;
-}
-
-void AQRWildlife_NestweaverDrifter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
-{
-	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
-	DOREPLIFETIME(AQRWildlife_NestweaverDrifter, bIsPenned);
-	DOREPLIFETIME(AQRWildlife_NestweaverDrifter, HoursUntilNextEgg);
+	Husbandry = CreateDefaultSubobject<UQRMountHusbandryComponent>(TEXT("Husbandry"));
+	Husbandry->bRideable       = false;
+	Husbandry->BaseTameDays    = 4.0f;        // ours
+	Husbandry->CarryCapacityKg = 4.0f;
+	Husbandry->PanicThreshold  = 75.0f;
+	Husbandry->ProductId       = FName("FOD_DRIFTER_EGG");
 }
