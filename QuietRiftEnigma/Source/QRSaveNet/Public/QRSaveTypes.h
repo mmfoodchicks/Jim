@@ -491,6 +491,7 @@ struct QRSAVENET_API FQRFaunaCellSave
 	UPROPERTY() uint8 Slot = 0;
 	UPROPERTY() uint8 Lost = 0;
 	UPROPERTY() double AtHour = 0.0;
+	UPROPERTY() uint8 Taken = 0;   // of its elite
 };
 
 // SaveVersion 16: a tame or part-tamed animal (UQRMountHusbandryComponent).

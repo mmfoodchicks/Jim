@@ -6,7 +6,7 @@ class UQRMountHusbandryComponent;
 
 // ANI_VAULTBACK_DRAY — Primary heavy transport mount; dorsal vault depression with harness ribs
 // Biomes: CraterFloors, BasaltShelf | Role: Heavy Mount / Cargo
-// Elite variant: ANI_VAULTBACK_DRAY_BASTION (alias: Stonevault)
+// Elite: ANI_VAULTBACK_DRAY_BASTION, "Stonevault" (QRWildlife_Elites.h)
 UCLASS(BlueprintType, Blueprintable)
 class QUIETRIFTENIGMA_API AQRWildlife_VaultbackDray : public AQRWildlifeBase
 {
@@ -21,10 +21,6 @@ public:
 	// Maximum cargo capacity (kg)
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "VaultbackDray")
 	float MaxCargoWeightKg = 500.0f;
-
-	// Bastion elite flag (deeper vaults, heavier armor, siege beast)
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "VaultbackDray")
-	bool bIsBastionElite = false;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "VaultbackDray")
 	TObjectPtr<UQRMountHusbandryComponent> Husbandry;

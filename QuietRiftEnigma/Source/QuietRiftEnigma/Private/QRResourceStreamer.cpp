@@ -29,6 +29,7 @@
 #include "Flora/QRFlora_SourLanternBerry.h"
 #include "Flora/QRFlora_SpiralReed.h"
 #include "Flora/QRFlora_VelvetspineTree.h"
+#include "Wildlife/QREliteRules.h"
 #include "Engine/AssetManager.h"
 #include "Misc/PackageName.h"
 #include "Engine/Brush.h"
@@ -160,6 +161,8 @@ void AQRResourceStreamer::BuildRosters()
 	Add(TEXT("ColdBasins"),     { Nullmint },                             { K::Frostspark, K::BrineCrust, K::Stone });
 	Add(TEXT("CanyonWebs"),     { Rustcap, Velvetspine },                 { K::Razorstone, K::Darkglass, K::Stone });
 	Add(TEXT("RidgeShadows"),   { Velvetspine, Lantern, Smokebark },      { K::Darkglass, K::Stone });
+	// The damp ones of the deep biomes hold a Mawcap Prime now and then.
+	for (const TCHAR* Damp : { TEXT("ColdBasins"), TEXT("CanyonWebs") }) Rosters.FindChecked(FName(Damp)).bMawcapPrime = true;
 }
 
 void AQRResourceStreamer::PreloadMeshes()
@@ -446,6 +449,12 @@ void AQRResourceStreamer::BuildTileSlots(const FIntPoint& Tile, TArray<FQRResour
 			if (S.FloraClass && S.FloraClass->IsChildOf(AQRFlora_FerricBloom::StaticClass()))
 			{
 				S.Yaw = FieldYaw + (Yaw / 360.0f - 0.5f) * 30.0f;
+			}
+			else if (R->bMawcapPrime &&
+				QRFaunaCells::Depth(S.XY.Size() / 100000.0, Sub->WorldMapSizeKm) >= QRElites::MawcapMinDepth &&
+				QRFaunaCells::Unit(QRFaunaCells::Key(WorldSeed, Tile.X, Tile.Y, i, 10)) < QRElites::MawcapShare)
+			{
+				S.FloraClass = AQRFlora_MawcapBloomPrime::StaticClass();
 			}
 		}
 		else

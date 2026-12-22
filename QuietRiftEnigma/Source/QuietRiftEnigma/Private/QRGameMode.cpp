@@ -699,7 +699,7 @@ void AQRGameMode::RestoreSavedWorldState(const FQRGameSaveData& Data)
 		for (const FQRFaunaCellSave& S : Data.FaunaCells)
 		{
 			FQRFaunaCellRecord& R = Hunted.AddDefaulted_GetRef();
-			R.X = S.X; R.Y = S.Y; R.Slot = S.Slot; R.Lost = S.Lost; R.AtHour = S.AtHour;
+			R.X = S.X; R.Y = S.Y; R.Slot = S.Slot; R.Lost = S.Lost; R.AtHour = S.AtHour; R.Taken = S.Taken;
 		}
 		AQRFaunaStreamer::Restore(W, Hunted);
 		for (TActorIterator<AQRResourceStreamer> It(W); It; ++It)
@@ -1677,7 +1677,7 @@ bool AQRGameMode::BuildSaveData(FQRGameSaveData& Data)
 		for (const FQRFaunaCellRecord& R : Hunted)
 		{
 			FQRFaunaCellSave& S = Data.FaunaCells.AddDefaulted_GetRef();
-			S.X = R.X; S.Y = R.Y; S.Slot = R.Slot; S.Lost = R.Lost; S.AtHour = R.AtHour;
+			S.X = R.X; S.Y = R.Y; S.Slot = R.Slot; S.Lost = R.Lost; S.AtHour = R.AtHour; S.Taken = R.Taken;
 		}
 		UQRMountHusbandryComponent::CaptureTamed(W, Data.TamedMounts);
 		AQRDragSled::CaptureAll(W, Data.Sleds);

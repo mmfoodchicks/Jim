@@ -16,12 +16,14 @@
 #include "QRVaultComponent.h"
 #include "QRWorldGenSubsystem.h"
 #include "Prologue/QRPrologueSubsystem.h"
+#include "Wildlife/QREliteRules.h"
 #include "Components/AudioComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Engine/World.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerController.h"
 #include "Sound/SoundBase.h"
+#include "TimerManager.h"
 
 // How the player moves and what the ground does to them: sprint and breath,
 // crouch, jump and vault, the load's drag, footsteps, and the biome's air and
@@ -105,7 +107,7 @@ bool AQRCharacter::CanSprint() const
 	// weight (0.85 of what you can carry) and its volume. Nobody runs with a
 	// sled on the rope.
 	return !bIsOverEncumbered && !(Inventory && Inventory->IsSprintBlocked())
-		&& !AQRDragSled::DraggedBy(this)
+		&& !AQRDragSled::DraggedBy(this) && !bEnsnared
 		&& !(Survival && Survival->IsSprintBlockedByCondition());
 }
 
@@ -118,8 +120,33 @@ void AQRCharacter::RefreshMovementSpeed()
 	Mult = AQRDragSled::PaceFor(this, Mult);
 	// Fractures, severe bleeding, exhaustion, suffocation.
 	if (Survival) Mult *= Survival->GetMovementSpeedMultiplier();
+	if (bEnsnared) Mult *= float(QRElites::BindSpeed);
 	CMC->MaxWalkSpeed         = (bIsSprinting ? SprintSpeed : WalkSpeed) * Mult;
 	CMC->MaxWalkSpeedCrouched = CrouchSpeed * Mult;   // crouched movement reads this, not MaxWalkSpeed
+}
+
+bool AQRCharacter::Ensnare(float Seconds)
+{
+	if (!HasAuthority() || Seconds <= 0.0f || bHeldForWorldBuild || UQRMountHusbandryComponent::RiddenBy(this)) return false;
+	if (Survival && Survival->bIsDead) return false;
+	bEnsnared = true;
+	OnRep_Ensnared();
+	GetWorldTimerManager().SetTimer(SnareTimer, this, &AQRCharacter::ShakeOffSnare, Seconds, false);
+	return true;
+}
+
+void AQRCharacter::ShakeOffSnare()
+{
+	if (!bEnsnared) return;
+	GetWorldTimerManager().ClearTimer(SnareTimer);
+	bEnsnared = false;
+	OnRep_Ensnared();
+}
+
+void AQRCharacter::OnRep_Ensnared()
+{
+	if (bEnsnared && bIsSprinting) SetSprinting(false);
+	RefreshMovementSpeed();
 }
 
 
@@ -148,6 +175,7 @@ void AQRCharacter::HandleJumpPressed()
 {
 	if (AreControlsLocked() || UQRMountHusbandryComponent::RiddenBy(this)) return;
 	if (Survival && Survival->bIsDead) return;   // a dead body has no collision: a launch falls out of the world
+	if (bEnsnared) return;
 	if (AQRDragSled::DraggedBy(this))
 	{
 		if (bIsCrouched) UnCrouch();

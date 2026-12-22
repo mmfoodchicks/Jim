@@ -19,6 +19,7 @@ struct FQRFaunaCellRecord
 	uint8  Slot = 0;
 	uint8  Lost = 0;
 	double AtHour = 0.0;   // game hour the recovery clock last moved
+	uint8  Taken = 0;      // of the slot's elite; gone for good
 };
 
 struct FQRFaunaLiveGroup
@@ -29,6 +30,7 @@ struct FQRFaunaLiveGroup
 	int32   Size = 0;
 	int32   Queued = 0;
 	bool    bFarLastSweep = false;
+	bool    bElite = false;
 	TArray<TWeakObjectPtr<AQRWildlifeBase>> Members;
 };
 
@@ -141,6 +143,7 @@ private:
 		UClass* Cls = nullptr;
 		FVector Anchor = FVector::ZeroVector;
 		bool    bPredator = false;
+		bool    bElite = false;
 	};
 
 	float  CellCm() const;

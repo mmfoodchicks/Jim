@@ -12,6 +12,7 @@
 #include "QRGameState.h"
 #include "QRWaterSource.h"
 #include "QRWorldGenSubsystem.h"
+#include "Flora/QRFlora_MawcapBloom.h"
 #include "GameFramework/GameStateBase.h"
 #include "QRCodexSubsystem.h"
 #include "QRItemDefinition.h"
@@ -512,6 +513,12 @@ void AQRFarmPlotActor::RecomputeSporeLoad()
 		if (FVector::DistSquared(MyLoc, Other->GetActorLocation()) > R2) continue;
 		// Each nearby mutated plot adds 1.0 for as long as it stands.
 		Load += 1.0f;
+	}
+	// A Mawcap Prime's fog reaches farther than a mutated bed's dust (bible
+	// SporePressureLocal +0.18).
+	for (TActorIterator<AQRFlora_MawcapBloomPrime> It(W); It; ++It)
+	{
+		if (!It->bIsDepleted && FVector::DistSquared(MyLoc, It->GetActorLocation()) < FMath::Square(4000.0f)) Load += 0.18f;
 	}
 	SporeLoad = FMath::Min(Load, 5.0f);
 }

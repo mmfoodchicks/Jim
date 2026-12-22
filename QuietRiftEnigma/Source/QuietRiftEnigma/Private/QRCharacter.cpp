@@ -240,6 +240,7 @@ void AQRCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLife
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 	DOREPLIFETIME_CONDITION(AQRCharacter, bIsSprinting, COND_SkipOwner);   // the owner's machine decides
 	DOREPLIFETIME_CONDITION(AQRCharacter, bIsOverEncumbered, COND_OwnerOnly);
+	DOREPLIFETIME_CONDITION(AQRCharacter, bEnsnared, COND_OwnerOnly);
 	DOREPLIFETIME(AQRCharacter, PlayerIdentity);
 	DOREPLIFETIME_CONDITION(AQRCharacter, SwingSerial, COND_SkipOwner);
 }

@@ -12,7 +12,12 @@
 #include "QRWeatherComponent.h"
 #include "QRScentComponent.h"
 #include "QRWeaponComponent.h"
+#include "QRWildlifeBase.h"
+#include "CollisionQueryParams.h"
 #include "Engine/Engine.h"
+#include "Engine/HitResult.h"
+#include "Engine/World.h"
+#include "UObject/UObjectHash.h"
 #include "Engine/AssetManager.h"
 #include "GameFramework/GameStateBase.h"
 #include "Kismet/GameplayStatics.h"
@@ -213,6 +218,53 @@ void UQRCheatManager::QRSetWeather(const FString& WeatherType, float Intensity, 
 		return;
 	}
 	UE_LOG(LogTemp, Warning, TEXT("[QRCheat] No UQRWeatherComponent found in world"));
+#endif
+}
+
+void UQRCheatManager::QRSpawnAnimal(const FString& SpeciesId, int32 Count)
+{
+#if !UE_BUILD_SHIPPING
+	APlayerController* PC = GetPlayerController();
+	APawn* Me = PC ? PC->GetPawn() : nullptr;
+	UWorld* W = Me ? Me->GetWorld() : nullptr;
+	if (!W || !Me->HasAuthority()) return;
+	TArray<UClass*> Kinds;
+	GetDerivedClasses(AQRWildlifeBase::StaticClass(), Kinds, true);
+	UClass* Wanted = nullptr;
+	FString Known;
+	for (UClass* Kind : Kinds)
+	{
+		const FName Id = GetDefault<AQRWildlifeBase>(Kind)->SpeciesId;
+		if (Id.IsNone() || Kind->HasAnyClassFlags(CLASS_Abstract)) continue;
+		if (Id.ToString().Equals(SpeciesId, ESearchCase::IgnoreCase)) Wanted = Kind;
+		Known += TEXT(" ") + Id.ToString();
+	}
+	if (!Wanted)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("[QRCheat] No animal '%s'. Known:%s"), *SpeciesId, *Known);
+		return;
+	}
+	const int32 Many = FMath::Clamp(Count, 1, 20);
+	const FVector Ahead = Me->GetActorForwardVector().GetSafeNormal2D();
+	const FVector Across(-Ahead.Y, Ahead.X, 0.0);
+	const int32 Herd = Many > 1 ? FMath::RandRange(1, 1000000) : 0;
+	int32 Made = 0;
+	for (int32 I = 0; I < Many; ++I)
+	{
+		const FVector At = Me->GetActorLocation() + Ahead * (2000.0 + (I / 4) * 500.0) + Across * ((I % 4) - 1.5) * 500.0;
+		FHitResult Ground;
+		FCollisionQueryParams Query(SCENE_QUERY_STAT(QRSpawnAnimal), false, Me);
+		if (!W->LineTraceSingleByChannel(Ground, At + FVector(0, 0, 3000), At - FVector(0, 0, 6000), ECC_WorldStatic, Query)) continue;
+		FActorSpawnParameters How;
+		How.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
+		const FVector Up(0, 0, GetDefault<AQRWildlifeBase>(Wanted)->BodyHeightMeters * 60.0);
+		if (AQRWildlifeBase* Animal = W->SpawnActor<AQRWildlifeBase>(Wanted, Ground.ImpactPoint + Up, (-Ahead).Rotation(), How))
+		{
+			if (Herd) Animal->JoinHerd(Herd, I);
+			++Made;
+		}
+	}
+	UE_LOG(LogTemp, Log, TEXT("[QRCheat] SpawnAnimal %s: %d of %d"), *SpeciesId, Made, Many);
 #endif
 }
 

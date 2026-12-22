@@ -4,17 +4,13 @@
 
 // PRD_TRENCH_DIGGERS — Siege-capable digger; rotating mineral tooth collars threaten base walls
 // Biomes: BasaltShelf, CraterFloors | Role: Coordinated Breach
-// Elite variant: PRD_TRENCH_DIGGERS_SAPPER (larger tooth collars, heavier soil eruptions)
+// Elite: PRD_TRENCH_DIGGERS_SAPPER (QRWildlife_Elites.h)
 UCLASS(BlueprintType, Blueprintable)
 class QUIETRIFTENIGMA_API AQRWildlife_TrenchDiggers : public AQRWildlifeBase
 {
 	GENERATED_BODY()
 public:
 	AQRWildlife_TrenchDiggers();
-
-	// Sapper elite flag
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "TrenchDigger")
-	bool bIsSapperElite = false;
 
 	// Wall/building damage per dig cycle
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "TrenchDigger")

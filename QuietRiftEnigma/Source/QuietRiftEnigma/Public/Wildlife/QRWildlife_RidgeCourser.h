@@ -6,7 +6,7 @@ class UQRMountHusbandryComponent;
 
 // ANI_RIDGE_COURSER — Primary fast mount; long-bodied six-limbed runner with vane tail
 // Biomes: WindPlains, BasaltShelf, RidgeShadows | Role: Mount
-// Elite variant: ANI_RIDGE_COURSER_STORMLINE (alias: Gale)
+// Elite: ANI_RIDGE_COURSER_STORMLINE, "Gale" (QRWildlife_Elites.h)
 UCLASS(BlueprintType, Blueprintable)
 class QUIETRIFTENIGMA_API AQRWildlife_RidgeCourser : public AQRWildlifeBase
 {
@@ -17,10 +17,6 @@ public:
 	// Taming, stress and riding all live here.
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "RidgeCourser")
 	TObjectPtr<UQRMountHusbandryComponent> Husbandry;
-
-	// Stormline elite variant flag (longer vanes, harder sprint posture)
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "RidgeCourser")
-	bool bIsStormlineElite = false;
 
 	// Ridden run speed as a multiple of its walk (set on Husbandry).
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "RidgeCourser")

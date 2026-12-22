@@ -7,6 +7,7 @@ class USceneComponent;
 class UStaticMesh;
 class UStaticMeshComponent;
 class UMaterialInterface;
+class UParticleSystemComponent;
 
 // Things put together at runtime from meshes of other packs: whatever size,
 // axis and pivot a mesh was made with, it ends up as the box asked for.
@@ -24,4 +25,8 @@ namespace QRMeshFit
 
 	// One flat colour (the engine's plain lit material).
 	void Paint(UStaticMeshComponent* Part, const FLinearColor& Tone);
+
+	// One of the Polar pack's emitters (mist, steam, sparks) fixed to On; runs
+	// until somebody switches it off. Null while the pack is missing.
+	UParticleSystemComponent* Emit(USceneComponent* On, const TCHAR* Name, const FVector& Where, const FRotator& Facing, double Size);
 }

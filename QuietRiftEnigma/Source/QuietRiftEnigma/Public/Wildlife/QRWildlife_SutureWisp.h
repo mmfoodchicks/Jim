@@ -2,9 +2,9 @@
 #include "QRWildlifeBase.h"
 #include "QRWildlife_SutureWisp.generated.h"
 
-// PRD_SUTURE_WISP — Ambush bind predator; ribbon body with oil-sheen and filament tail
-// Biomes: RidgeShadows, CanyonWebs | Role: Solo Ambush
-// Elite variant: PRD_SUTURE_WISP_PRIME (taller, denser ribbon, apex ambush)
+// PRD_SUTURE_WISP: ambush hunter with a ribbon body, oil sheen and a tail of
+// filaments. Biomes: RidgeShadows, CanyonWebs. Attack: Lunge_Bind.
+// Elite: PRD_SUTURE_WISP_PRIME (QRWildlife_Elites.h).
 UCLASS(BlueprintType, Blueprintable)
 class QUIETRIFTENIGMA_API AQRWildlife_SutureWisp : public AQRWildlifeBase
 {
@@ -12,33 +12,23 @@ class QUIETRIFTENIGMA_API AQRWildlife_SutureWisp : public AQRWildlifeBase
 public:
 	AQRWildlife_SutureWisp();
 
-	// Prime elite flag
+	// It throws filaments round the legs of what it hunts and closes in while
+	// they hold. Needs a clear line, and a pause between two throws.
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "SutureWisp")
-	bool bIsPrimeElite = false;
-
-	// Filament bind: wraps target, reducing move speed
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "SutureWisp")
-	float FilamentBindSpeedReduction = 0.65f;
+	float BindRangeCm = 700.0f;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "SutureWisp")
-	float FilamentBindDuration = 4.0f;
+	float BindSeconds = 4.0f;
 
-	// Claw slash damage
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "SutureWisp")
-	float SlashDamage = 35.0f;
+	float BindEverySeconds = 12.0f;
 
-	// Max distance (cm) at which the wisp can land a filament bind.
-	// Threat notifications can arrive from herd alerts about targets
-	// hundreds of meters away — never damage those instantly.
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "SutureWisp")
-	float FilamentBindRange = 700.0f;
-
-	// Ribbon body makes silhouette hard to judge — increases miss chance at range
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "SutureWisp")
-	float RangedMissChanceBonus = 0.2f;
-
-	UFUNCTION(BlueprintCallable, Category = "SutureWisp")
-	void TriggerFilamentBind(AActor* Target);
-
+	virtual bool SpeciesThink(AQRWildlifeAIController& Brain, float Now) override;
 	virtual void OnThreatDetected_Implementation(AActor* Threat) override;
+	virtual void OnDied_Implementation(AActor* Killer) override;
+
+private:
+	void Throw(AActor* At);
+	double NextBindAt = 0.0;
+	TWeakObjectPtr<class AQRCharacter> Held;
 };

@@ -29,6 +29,7 @@
 #include "Engine/SkeletalMesh.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/DamageEvents.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "Animation/AnimSequence.h"
 #include "AIController.h"
 #include "BehaviorTree/BehaviorTree.h"
@@ -139,7 +140,7 @@ void AQRWildlifeBase::SetupSkinnedBody()
 	if (!SMC->GetSkeletalMeshAsset() && !SMC->GetAnimClass() && DefaultBodyMesh.IsNull() &&
 		IdleAnim.IsNull() && WalkAnim.IsNull() && RunAnim.IsNull() && DeathAnim.IsNull() && !SpeciesId.IsNone())
 	{
-		const FString Id = SpeciesId.ToString();
+		const FString Id = KindId().ToString();
 		const FString Package = FString::Printf(TEXT("/Game/Meshes/WildlifeRigged/%s/DA_QR_%s"),*Id,*Id);
 		if (FPackageName::IsValidLongPackageName(Package) && FPackageName::DoesPackageExist(Package))
 		{
@@ -214,7 +215,7 @@ void AQRWildlifeBase::TickAnimSwap()
 	UAnimSequence* Want = nullptr;
 	// In the authored Shellmaw rig A_Run is the hinged snap. Its actual
 	// locomotion is the shoving creep in A_Walk, even during pursuit.
-	const bool bTrapdoor = MotionSet && SpeciesId == TEXT("PRD_SHELLMAW_AMBUSHER");
+	const bool bTrapdoor = MotionSet && KindId() == TEXT("PRD_SHELLMAW_AMBUSHER");
 	const auto* Digger = Cast<AQRWildlife_TrenchDiggers>(this);
 	const bool bDig = Digger && Digger->bIsTunneling;
 	if (MotionSet && (bStill || bDig))
@@ -459,7 +460,18 @@ void AQRWildlifeBase::SetupFallbackVisual()
 	}
 	if (!RealMesh && !bProbeCached)
 	{
-		FString ClassName = GetClass()->GetName(); // e.g. "QRWildlife_AshbackBoar"
+		// An elite looks up its parent's mesh.
+		const UClass* Named = GetClass();
+		if (IsElite())
+		{
+			for (const UClass* C = Named; C; C = C->GetSuperClass())
+			{
+				const AQRWildlifeBase* Kind = Cast<AQRWildlifeBase>(C->GetDefaultObject());
+				if (!Kind) break;
+				if (Kind->SpeciesId == BodyOfSpecies) { Named = C; break; }
+			}
+		}
+		FString ClassName = Named->GetName(); // e.g. "QRWildlife_AshbackBoar"
 		const FString Prefix = TEXT("QRWildlife_");
 		if (ClassName.StartsWith(Prefix))
 		{
@@ -598,6 +610,7 @@ void AQRWildlifeBase::BeginPlay()
 	// Show a placeholder body so an animal without a skeletal mesh is
 	// visible instead of an invisible biting capsule.
 	SetupFallbackVisual();
+	PaintBody();
 	// Draw distance by body size. Every skinned body in view costs a
 	// skinning pass and a shadow even as a few pixels; a 1 m animal is
 	// that past ~400 m. Pillarback-size bodies stay visible to 2 km.
@@ -679,6 +692,7 @@ void AQRWildlifeBase::TakeDamage_Wildlife(float Amount, AActor* DamageCauser)
 		*GetName(), Amount, CurrentHealth, MaxHealth);
 	if (!HasAuthority() || bIsDead || Amount <= 0.0f) return;
 
+	Amount *= 1.0f - FMath::Clamp(HideArmour, 0.0f, 0.9f);
 	CurrentHealth = FMath::Max(0.0f, CurrentHealth - Amount);
 
 	if (CurrentHealth <= 0.0f)
@@ -884,6 +898,7 @@ void AQRWildlifeBase::ExpireSlow(double Now)
 void AQRWildlifeBase::JoinHerd(int32 Group, int32 Member)
 {
 	HerdGroupId = Group;
+	HerdMember = Member;
 	bHerdLead = Group != 0 && Member == 0;
 	if (Group && Member == 2 && (SpeciesId == TEXT("ANM_RidgebackGrazer") ||
 		SpeciesId == TEXT("ANM_GlasshornRunner") || SpeciesId == TEXT("ANI_SHARDBACK_GRAZER") ||
@@ -1136,6 +1151,8 @@ void AQRWildlifeBase::OnDied_Implementation(AActor* Killer)
 		// (SpeciesId is stamped by every species subclass ctor; a None id
 		// simply matches no mission.)
 		UQRMissionDirector::ReportSpeciesKilled(GetWorld(), SpeciesId, 1);
+		// An elite counts as one of its parent's kind too.
+		if (IsElite()) UQRMissionDirector::ReportSpeciesKilled(GetWorld(), BodyOfSpecies, 1);
 	}
 }
 
@@ -1162,6 +1179,41 @@ void AQRWildlifeBase::Multicast_Voice_Implementation(uint8 Kind)
 	const float Pitch = Kind == uint8(EVoice::Charge) ? Base * 1.12f : Kind == uint8(EVoice::Warn) ? 1.6f : Base * 0.9f;
 	const float Volume = Kind == uint8(EVoice::Charge) ? 1.0f : Kind == uint8(EVoice::Warn) ? 0.7f : 0.55f;
 	UGameplayStatics::PlaySoundAtLocation(this, Sound, GetActorLocation(), Volume, Pitch);
+}
+
+void AQRWildlifeBase::PaintBody()
+{
+	if (SkinTint == FLinearColor::White && SkinGlow == FLinearColor::Black) return;
+	UMeshComponent* Skinned = GetMesh() && GetMesh()->GetSkeletalMeshAsset() ? Cast<UMeshComponent>(GetMesh()) : nullptr;
+	UMeshComponent* Shown = Skinned ? Skinned : Cast<UMeshComponent>(FallbackMesh);
+	if (!Shown) return;
+	for (int32 I = 0; I < Shown->GetNumMaterials(); ++I)
+	{
+		// M_QR_PBR's parameters (qr_apply_pbr_manifest.py); Color is the
+		// engine shapes' own.
+		UMaterialInstanceDynamic* Skin = Shown->CreateDynamicMaterialInstance(I);
+		if (!Skin) continue;
+		Skin->SetVectorParameterValue(TEXT("Tint"), SkinTint);
+		Skin->SetVectorParameterValue(TEXT("Color"), SkinTint);
+		Skin->SetVectorParameterValue(TEXT("Emissive"), SkinGlow);
+	}
+}
+
+void AQRWildlifeBase::ShowItself(double Now)
+{
+	if (SightLine.IsEmpty() || bIsDead || Now < NextSightAt || !GetWorld()) return;
+	NextSightAt = Now + 1.0;
+	if (HerdGroupId != 0 && !bHerdLead) return;   // one speaks for the pack
+	constexpr double Near = 9000.0;
+	for (auto It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
+	{
+		const APlayerController* PC = It->Get();
+		APawn* Person = PC ? PC->GetPawn() : nullptr;
+		if (!Person || SeenBy.Contains(Person)) continue;
+		if (FVector::DistSquared(Person->GetActorLocation(), GetActorLocation()) > Near * Near || !PC->LineOfSightTo(this)) continue;
+		SeenBy.Add(Person);
+		Tell(Person, SightLine);
+	}
 }
 
 void AQRWildlifeBase::Tell(const APawn* For, const FText& Line)

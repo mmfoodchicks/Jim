@@ -270,7 +270,7 @@ bool AQRWildlifeAIController::Senses(const APawn* Subject, double Distance) cons
 
 bool AQRWildlifeAIController::IsGroundHunter() const
 {
-	const FName Id = WildlifePawn->SpeciesId;
+	const FName Id = WildlifePawn->KindId();
 	return IsPredatorRole() && (Id == TEXT("ANM_HookjawStalker") || Id == TEXT("PRD_VANE_RIPPERS") ||
 		Id == TEXT("PRD_IRONSTAG_STALKER") || Id == TEXT("PRD_DRIFT_STALKER") ||
 		Id == TEXT("PRD_SILT_HOUNDS") || Id == TEXT("PRD_GLASSJAW_CLUSTER"));
@@ -479,7 +479,7 @@ AActor* AQRWildlifeAIController::ScanForPrey(bool bAmbush) const
 
 bool AQRWildlifeAIController::CanForage() const
 {
-	const FName Id = WildlifePawn->SpeciesId;
+	const FName Id = WildlifePawn->KindId();
 	// Keep the drifters, burrowers, dog and custom AI on their own routines.
 	return Id == TEXT("ANM_RidgebackGrazer") || Id == TEXT("ANM_GlasshornRunner") ||
 		Id == TEXT("ANI_SHARDBACK_GRAZER") || Id == TEXT("ANI_SILT_STRIDER") ||
@@ -1128,6 +1128,7 @@ void AQRWildlifeAIController::Think()
 	// the invoker on is postponed while it reacts). No-op when already on.
 	WildlifePawn->SetNavInvokerActive(true);
 	WildlifePawn->ExpireSlow(Now);
+	WildlifePawn->ShowItself(Now);
 	// A species habit that replaces this think (burrowed, on a tether).
 	if (WildlifePawn->SpeciesThink(*this, Now)) return;
 

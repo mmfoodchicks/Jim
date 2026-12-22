@@ -1,5 +1,7 @@
 #include "Wildlife/QRWildlife_SutureWisp.h"
-#include "Kismet/GameplayStatics.h"
+#include "Wildlife/QREliteRules.h"
+#include "QRCharacter.h"
+#include "QRWildlifeAIController.h"
 
 AQRWildlife_SutureWisp::AQRWildlife_SutureWisp()
 {
@@ -8,7 +10,7 @@ AQRWildlife_SutureWisp::AQRWildlife_SutureWisp()
 	BehaviorRole       = EQRWildlifeBehaviorRole::Predator;
 	// The ribbon stands on four legs (Visual World Bible, fauna table).
 	bGroundBodyToFeet = true;
-	MaxHealth          = bIsPrimeElite ? 350.0f : 180.0f;
+	MaxHealth          = 180.0f;
 	MassKg             = 90.0f;
 	MoveSpeedWalk      = 300.0f;
 	MoveSpeedFlee      = 500.0f;
@@ -20,24 +22,51 @@ AQRWildlife_SutureWisp::AQRWildlife_SutureWisp()
 	BodyHeightMeters   = 1.4f;
 	AttackDamage       = 20.0f;
 
+	BindRangeCm        = float(QRElites::Bind.RangeCm);
+	BindSeconds        = float(QRElites::Bind.Seconds);
+	BindEverySeconds   = float(QRElites::Bind.EverySec);
+
 	DeathDrops.Add({ FName("MAT_WISP_RIBBON"),   2, 4, 1.0f });
 	DeathDrops.Add({ FName("MAT_FILAMENT_CORD"),  1, 3, 0.7f });
 }
 
-void AQRWildlife_SutureWisp::TriggerFilamentBind(AActor* Target)
-{
-	if (!Target) return;
-	// Bind handled via status effect tag applied in Blueprint
-	UGameplayStatics::ApplyDamage(Target, SlashDamage, GetController(), this, nullptr);
-}
-
-void AQRWildlife_SutureWisp::OnThreatDetected_Implementation(AActor* Threat)
+void AQRWildlife_SutureWisp::OnThreatDetected_Implementation(AActor* /*Threat*/)
 {
 	SetAIState(EQRWildlifeAIState::Attacking);
-	// Only bind targets actually in reach. Instant any-range damage here
-	// fed the herd-alert → damage → alert feedback loop behind the
-	// 2026-08-13 stack-overflow crash; the AI controller closes distance
-	// and re-triggers the bind through the normal attack path.
-	if (Threat && FVector::Dist(Threat->GetActorLocation(), GetActorLocation()) <= FilamentBindRange)
-		TriggerFilamentBind(Threat);
+}
+
+bool AQRWildlife_SutureWisp::SpeciesThink(AQRWildlifeAIController& Brain, float Now)
+{
+	const bool bClosing = AIState == EQRWildlifeAIState::Charging || AIState == EQRWildlifeAIState::Attacking;
+	AActor* Prey = Brain.HuntTarget();
+	if (!bClosing || !Prey || Now < NextBindAt) return false;
+	const double Gap = FVector::Dist(Prey->GetActorLocation(), GetActorLocation());
+	if (Gap > BindRangeCm || !Brain.LineOfSightTo(Prey)) return false;
+	NextBindAt = Now + BindEverySeconds;
+	Throw(Prey);
+	return false;
+}
+
+void AQRWildlife_SutureWisp::Throw(AActor* At)
+{
+	Voice(EVoice::Charge);
+	if (AQRCharacter* Person = Cast<AQRCharacter>(At))
+	{
+		if (Person->Ensnare(BindSeconds))
+		{
+			Held = Person;
+			Tell(Person, FText::FromString(TEXT("Filaments wrap your legs. They let go in a few seconds, or when it dies.")));
+		}
+	}
+	else if (AQRWildlifeBase* Animal = Cast<AQRWildlifeBase>(At))
+	{
+		Animal->Slow(float(QRElites::BindSpeed), BindSeconds);
+	}
+}
+
+void AQRWildlife_SutureWisp::OnDied_Implementation(AActor* Killer)
+{
+	if (AQRCharacter* Person = Held.Get()) Person->ShakeOffSnare();
+	Held.Reset();
+	Super::OnDied_Implementation(Killer);
 }

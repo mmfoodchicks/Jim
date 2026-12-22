@@ -35,6 +35,9 @@ stops the game from running. Add a line whenever code ships with a stand-in.
 | Logs, stone chunks and planks lying on a sled | log 1.2 m, chunk 25 cm, plank 1.5 m | Fab logs and rocks, scaled; the item's own model or a hide roll for the rest |
 | Velvetspine tree | 10 to 14 m | jungle trunk from a Fab pack |
 | Bones left after butchering | small and large | the body disappears |
+| Seven elite kinds: Pillarback Titan (12.5 x 6.9 m, glowing back cavities), Suture Wisp Prime (2.1 x 1.85 m, black oil sheen), Gale Ripper (1.55 x 1.2 m, longer dark vanes), Sapper (3.5 x 1.35 m, bigger tooth collars), Stormline Courser (2.95 x 2 m, longer vanes), Bastion Dray (5.9 x 3.55 m, deeper vaults), Mawcap Bloom Prime (1.9 m, concentric wet rings) | bodies and motions, or a second texture and a few added parts on the parent's rig | the parent's body, larger and in another colour |
+| Filaments round the legs | first person and on an animal, 4 to 6 s | nothing is drawn |
+| Spore cloud | burst of 3.5 m, standing fog of 6.5 m, yellow green | a yellow mist from a Fab pack |
 | Cable between power pieces | sagging line | nothing |
 | Lead and pack frame for the Tetherback | rope of 2.5 m from hand to neck; frame with bags 1.6 x 1.2 x 0.5 m, empty and loaded | nothing is drawn |
 | Herdling milk in a skin | 12 x 12 x 20 cm | gourd pouch |

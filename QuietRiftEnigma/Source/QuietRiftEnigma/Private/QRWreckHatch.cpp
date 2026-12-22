@@ -25,7 +25,6 @@
 #include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
 #include "Net/UnrealNetwork.h"
-#include "Particles/ParticleSystem.h"
 #include "Particles/ParticleSystemComponent.h"
 
 namespace QRHatch
@@ -56,14 +55,6 @@ namespace QRHatch
 				return true;
 		}
 		return false;
-	}
-
-	static UParticleSystemComponent* Emit(USceneComponent* On, const TCHAR* Name, const FVector& Where, const FRotator& Facing, double Size)
-	{
-		UParticleSystem* Kind = LoadObject<UParticleSystem>(nullptr, *FString::Printf(TEXT("/Game/Polar/Particles/%s.%s"), Name, Name),
-			nullptr, LOAD_NoWarn | LOAD_Quiet);
-		return Kind && On ? UGameplayStatics::SpawnEmitterAttached(Kind, On, NAME_None, Where, Facing, FVector(Size),
-			EAttachLocation::KeepRelativeOffset, /*bAutoDestroy*/ false) : nullptr;
 	}
 }
 
@@ -501,14 +492,14 @@ void AQRWreckHatch::ShowState()
 	{
 		const TCHAR* Kind = Mine->Tags & QRWreck::TagHazmat ? TEXT("P_Indoor_Myst_Yellow")
 			: Mine->Tags & QRWreck::TagCold ? TEXT("P_Indoor_Myst_Blue") : TEXT("P_Steam");
-		Mist = QRHatch::Emit(GetRootComponent(), Kind, FVector(HalfDeep + 10.0, 0.0, BaseCm() + 60.0), FRotator::ZeroRotator, 0.6);
+		Mist = QRMeshFit::Emit(GetRootComponent(), Kind, FVector(HalfDeep + 10.0, 0.0, BaseCm() + 60.0), FRotator::ZeroRotator, 0.6);
 	}
 	else if (Mist && bHangs) Mist->Activate(false);
 	else if (Mist) Mist->Deactivate();
 
 	const bool bCutting = Worker && QRWreck::StepAt(Mine->Tags, StepsDone) == QRWreck::EStep::Cut;
 	if (bCutting && !Sparks)
-		Sparks = QRHatch::Emit(GetRootComponent(), TEXT("P_Sparks"), FVector(HalfDeep + 8.0, HalfWide - 14.0, BaseCm() + High * 0.55), FRotator::ZeroRotator, 0.35);
+		Sparks = QRMeshFit::Emit(GetRootComponent(), TEXT("P_Sparks"), FVector(HalfDeep + 8.0, HalfWide - 14.0, BaseCm() + High * 0.55), FRotator::ZeroRotator, 0.35);
 	else if (Sparks && bCutting) Sparks->Activate(false);
 	else if (Sparks) Sparks->Deactivate();
 }

@@ -2,9 +2,9 @@
 #include "QRWildlifeBase.h"
 #include "QRWildlife_VaneRippers.generated.h"
 
-// PRD_VANE_RIPPERS — Pack flank predators; knife-thin with dorsal vanes
-// Biomes: WindPlains, BasaltShelf | Role: Pack Flank
-// Elite variant: PRD_VANE_RIPPERS_GALEPACK (larger vanes, higher speed, more organized)
+// PRD_VANE_RIPPERS: pack hunters, knife-thin with vanes along the back.
+// Biomes: WindPlains, BasaltShelf. Attack: Scout_Flank_Drag.
+// Elite: PRD_VANE_RIPPERS_GALEPACK (QRWildlife_Elites.h).
 UCLASS(BlueprintType, Blueprintable)
 class QUIETRIFTENIGMA_API AQRWildlife_VaneRippers : public AQRWildlifeBase
 {
@@ -12,25 +12,20 @@ class QUIETRIFTENIGMA_API AQRWildlife_VaneRippers : public AQRWildlifeBase
 public:
 	AQRWildlife_VaneRippers();
 
-	// Galepack elite flag
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "VaneRippers")
-	bool bIsGalepackElite = false;
-
-	// Maximum pack members for coordinated flank
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "VaneRippers")
-	int32 MaxPackSize = 6;
-
-	// Flanking bonus damage when attacking from sides/rear
+	// A bite from beside or behind.
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "VaneRippers")
 	float FlankDamageMultiplier = 1.5f;
 
-	// Wind-aided speed boost when vanes align with wind direction
+	// The whole pack comes from both sides and nobody from the front.
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "VaneRippers")
-	float WindSpeedBonus = 250.0f;
-
-	// Ripper slash damage
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "VaneRippers")
-	float SlashDamage = 28.0f;
+	bool bDoubleFlank = false;
 
 	virtual void OnThreatDetected_Implementation(AActor* Threat) override;
+	virtual bool SpeciesThink(AQRWildlifeAIController& Brain, float Now) override;
+	virtual float AttackDamageAgainst(const AActor* Target, float Base) const override;
+
+private:
+	// The run round to the prey's side: until when, and where to.
+	double FlankUntil = 0.0;
+	FVector FlankGoal = FVector::ZeroVector;
 };

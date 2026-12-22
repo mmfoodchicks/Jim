@@ -338,6 +338,18 @@ public:
 	UPROPERTY(BlueprintReadOnly, Replicated, Category = "Character")
 	bool bIsOverEncumbered = false;
 
+	// A Suture Wisp's filaments are round the legs: a third of the pace, no
+	// running, no jumping.
+	UPROPERTY(BlueprintReadOnly, ReplicatedUsing = OnRep_Ensnared, Category = "Character")
+	bool bEnsnared = false;
+
+	UFUNCTION()
+	void OnRep_Ensnared();
+
+	// Server. False: nothing to hold on to (dead, or in the saddle).
+	bool Ensnare(float Seconds);
+	void ShakeOffSnare();
+
 	// Unique survivor ID for save/load tracking
 	UPROPERTY(BlueprintReadOnly, Category = "Character")
 	FName SurvivorId;
@@ -924,6 +936,7 @@ private:
 	// One place that sets walk + crouch speed: sprint x load x
 	// injuries/exhaustion. Re-run on a 0.25 s throttle from Tick.
 	void RefreshMovementSpeed();
+	FTimerHandle SnareTimer;
 	// Listens for "New idea" once the game state (and its research) exists;
 	// on a co-op guest that is after BeginPlay.
 	void ListenForResearch();

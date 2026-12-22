@@ -63,6 +63,12 @@ public:
 	UFUNCTION(Exec)
 	void QRClearWeather();
 
+	// Put animals 20 m in front of you, elites too:
+	//   QRSpawnAnimal PRD_VANE_RIPPERS_GALEPACK 8
+	// A name it does not know lists the ones it does.
+	UFUNCTION(Exec)
+	void QRSpawnAnimal(const FString& SpeciesId, int32 Count = 1);
+
 	// Reset scent intensity on the local pawn to zero
 	UFUNCTION(Exec)
 	void QRClearScent();

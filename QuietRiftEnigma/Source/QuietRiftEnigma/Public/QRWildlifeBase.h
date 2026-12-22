@@ -58,6 +58,26 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Wildlife")
 	EQRBiomeType PreferredBiome = EQRBiomeType::Forest;
 
+	// ── Elite kinds (Wildlife/QRWildlife_Elites.h) ──
+	// Wears this species' body, motions and stand-in mesh. None: its own.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Wildlife|Elite")
+	FName BodyOfSpecies;
+
+	bool IsElite() const { return !BodyOfSpecies.IsNone(); }
+	// What it is at heart: an elite forages and hunts like its parent.
+	FName KindId() const { return IsElite() ? BodyOfSpecies : SpeciesId; }
+
+	// Colour laid over that body, and light of its own.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Wildlife|Elite")
+	FLinearColor SkinTint = FLinearColor::White;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Wildlife|Elite")
+	FLinearColor SkinGlow = FLinearColor::Black;
+
+	// Said once to everybody who comes near enough to see it.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Wildlife|Elite")
+	FText SightLine;
+
 	// ── Stats ─────────────────────────────────
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Wildlife")
 	float MaxHealth = 80.0f;
@@ -130,6 +150,10 @@ public:
 	// at the correct scale.
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Wildlife|Size")
 	bool bAutoFitMeshToBody = true;
+
+	// Share of every hit the hide stops (bible BaseDR).
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Wildlife", meta = (ClampMin = "0", ClampMax = "0.9"))
+	float HideArmour = 0.0f;
 
 	// If true, BeginPlay drops the skinned body so its ACTUAL lowest
 	// vertex rests on the capsule bottom (grounds meshes whose pivot
@@ -250,6 +274,7 @@ public:
 	// Member indices count accepted placements. Only the server plans trips.
 	void JoinHerd(int32 Group, int32 Member);
 	bool bHerdLead = false;
+	int32 HerdMember = 0;
 
 	// Slow() state. Server only.
 	float SlowScale = 1.0f;
@@ -378,6 +403,9 @@ public:
 	void Slow(float Scale, float Seconds);
 	void ExpireSlow(double Now);
 
+	// Server: the SightLine, about once a second while it is awake.
+	void ShowItself(double Now);
+
 	virtual void BeginPlay() override;
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
@@ -414,6 +442,9 @@ protected:
 	// ApplyBodySizing / SetupFallbackVisual see the real mesh.
 	void SetupSkinnedBody();
 
+	// SkinTint and SkinGlow over whichever body shows.
+	void PaintBody();
+
 	// 0.15s timer: velocity-driven Idle/Walk/Run single-node swap.
 	void TickAnimSwap();
 	UPROPERTY(Transient)
@@ -445,4 +476,6 @@ private:
 	void ShowDeath();
 	bool bDeathShown = false;
 	double NextVoiceAt = 0.0;
+	double NextSightAt = 0.0;
+	TArray<TWeakObjectPtr<APawn>> SeenBy;
 };

@@ -2,8 +2,9 @@
 #include "QRWildlifeBase.h"
 #include "QRWildlife_PillarbackHauler.generated.h"
 
-// ANI_PILLARBACK_HAULER — Megafauna; stacked column vertebrae with dorsal mineral cavities
-// Biomes: BasaltShelf, CraterFloors | Role: Prey/Large megafauna
+// ANI_PILLARBACK_HAULER: the biggest thing on legs; stacked column vertebrae
+// with minerals in the cavities along the back. Biomes: BasaltShelf,
+// CraterFloors. Elite: ANI_PILLARBACK_TITAN (QRWildlife_Elites.h).
 UCLASS(BlueprintType, Blueprintable)
 class QUIETRIFTENIGMA_API AQRWildlife_PillarbackHauler : public AQRWildlifeBase
 {
@@ -11,21 +12,23 @@ class QUIETRIFTENIGMA_API AQRWildlife_PillarbackHauler : public AQRWildlifeBase
 public:
 	AQRWildlife_PillarbackHauler();
 
-	// Dorsal cavities hold mineral deposits harvestable on kill
+	// One stamp hurts everybody near its feet, less with distance. It
+	// stamps when something that hurt it, or a hunter, is that close.
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "PillarbackHauler")
-	TArray<FQRWildlifeDrop> DorsalMineralDrops;
-
-	// Requires colony-level research to hunt safely
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "PillarbackHauler")
-	FName RequiredResearchTag = "Research.Ecology.MegafaunaHunting";
-
-	// Stomp AoE damage to small creatures underfoot
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "PillarbackHauler")
-	float StompDamageRadius = 400.0f;
+	float StompDamageRadius = 700.0f;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "PillarbackHauler")
 	float StompDamage = 60.0f;
 
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "PillarbackHauler")
+	float StompEverySeconds = 5.0f;
+
 	virtual void OnThreatDetected_Implementation(AActor* Threat) override;
-	virtual void OnDied_Implementation(AActor* Killer) override;
+	virtual bool SpeciesThink(AQRWildlifeAIController& Brain, float Now) override;
+
+protected:
+	void Stamp(double Now);
+
+private:
+	double NextStampAt = 0.0;
 };

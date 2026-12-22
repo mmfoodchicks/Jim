@@ -3,9 +3,12 @@
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "GameFramework/Actor.h"
+#include "Kismet/GameplayStatics.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 #include "Misc/Paths.h"
+#include "Particles/ParticleSystem.h"
+#include "Particles/ParticleSystemComponent.h"
 
 namespace QRMeshFit
 {
@@ -63,5 +66,13 @@ namespace QRMeshFit
 		if (!Dye) return;
 		Dye->SetVectorParameterValue(TEXT("Color"), Tone);
 		for (int32 I = 0; I < FMath::Max(1, Part->GetNumMaterials()); ++I) Part->SetMaterial(I, Dye);
+	}
+
+	UParticleSystemComponent* Emit(USceneComponent* On, const TCHAR* Name, const FVector& Where, const FRotator& Facing, double Size)
+	{
+		UParticleSystem* Kind = LoadObject<UParticleSystem>(nullptr, *FString::Printf(TEXT("/Game/Polar/Particles/%s.%s"), Name, Name),
+			nullptr, LOAD_NoWarn | LOAD_Quiet);
+		return Kind && On ? UGameplayStatics::SpawnEmitterAttached(Kind, On, NAME_None, Where, Facing, FVector(Size),
+			EAttachLocation::KeepRelativeOffset, /*bAutoDestroy*/ false) : nullptr;
 	}
 }

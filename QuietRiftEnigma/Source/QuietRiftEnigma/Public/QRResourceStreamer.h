@@ -33,6 +33,7 @@ struct FQRResourceRoster
 {
 	TArray<UClass*> Flora;
 	TArray<EQRNodeKind> Nodes;
+	bool bMawcapPrime = false;
 };
 
 struct FQRResourceLiveTile

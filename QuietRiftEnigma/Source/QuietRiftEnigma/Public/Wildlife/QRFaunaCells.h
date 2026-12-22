@@ -109,6 +109,9 @@ namespace QRFaunaCells
 	{
 		int    Lost = 0;       // members killed or taken, not yet replaced
 		double AtHour = 0.0;   // game hour the recovery clock last moved
+		int    Taken = 0;      // of its elite (QREliteRules.h): these do not come back
+
+		bool Empty() const { return Lost <= 0 && Taken <= 0; }
 	};
 
 	// One animal returns every HoursPerHead game hours. Part hours carry

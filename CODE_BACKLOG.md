@@ -38,7 +38,7 @@ When a line changes, update it here in the same commit.
 - [ ] 3.4 **Keeping food**: drying rack, cold store, sealed containers. Nothing slows spoiling.
 - [ ] 3.5 **Predator pressure** from noise, light, smell and livestock (GDD 12). The formula exists, nothing calls it.
 - [ ] 3.6 **Livestock**: pens, troughs, breeding, products. Only wild herdlings give milk today.
-- [ ] 3.7 **Elite animals** (seven variants). Nothing.
+- [x] 3.7 **Elite animals**: six animals and a plant deep in the map, one per territory and for good (report 25). Bodies of their own are on the art list.
 - [ ] 3.8 Herds that walk their routes; the dog defends you and works for guests.
 - [ ] 3.9 **Uses for animal parts.** 28 of them (special hides, large bones, teeth, sacs, plates) are in no recipe and no study.
 

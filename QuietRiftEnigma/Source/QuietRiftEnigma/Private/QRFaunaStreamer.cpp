@@ -11,6 +11,7 @@
 #include "QRGameMode.h"
 #include "QRWorldClock.h"
 #include "Wildlife/QRWildlife_ColonyDog.h"
+#include "Wildlife/QRWildlife_Elites.h"
 #include "Animation/AnimSequence.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/PrimitiveComponent.h"
@@ -256,11 +257,29 @@ bool AQRFaunaStreamer::RollSlot(const FIntPoint& Cell, int32 Slot, bool bNight, 
 
 	const FQRFaunaEntry& Picked = Rule->Entries[Out.Group.Entry];
 	// Too near the rim for this one: the slot stays empty.
-	if (QRFaunaCells::Depth(Ground.DistKm, Sub->WorldMapSizeKm) < Picked.MinDepth) return false;
+	const double Depth = QRFaunaCells::Depth(Ground.DistKm, Sub->WorldMapSizeKm);
+	if (Depth < Picked.MinDepth) return false;
 	Out.Cls = ResolveClass(Picked);
 	Out.bPredator = Picked.bIsPredator;
+	Out.bElite = false;
 	Out.Anchor = FVector((Cell.X + Out.Group.U) * C, (Cell.Y + Out.Group.V) * C, 0.0);
-	return Out.Cls != nullptr;
+	if (!Out.Cls) return false;
+
+	// Deep in the map the slot may hold the elite of its species instead,
+	// until somebody has killed or tamed it.
+	const FQREliteKind Kind = FQREliteKind::Of(GetDefault<AQRWildlifeBase>(Out.Cls)->SpeciesId);
+	if (Kind.Cls && QRElites::Rolls(Sub->WorldSeed, Cell.X, Cell.Y, Slot, Depth, Kind.Rules->MinDepth))
+	{
+		const int32 Size = QRElites::Size(Sub->WorldSeed, Cell.X, Cell.Y, Slot, *Kind.Rules);
+		const QRFaunaCells::FCellMemory* Known = Memory.Find(FIntVector(Cell.X, Cell.Y, Slot));
+		if (!Known || Known->Taken < Size)
+		{
+			Out.Cls = Kind.Cls;
+			Out.Group.Size = Size;
+			Out.bElite = true;
+		}
+	}
+	return true;
 }
 
 FVector AQRFaunaStreamer::PlaceGroup(const FIntPoint& Cell, int32 Slot, const FRolled& R, bool bNight, double HourOfDay,
@@ -367,8 +386,8 @@ bool AQRFaunaStreamer::TryGroup(const FIntPoint& Cell, int32 Slot, const TArray<
 	if (QRFaunaCells::FCellMemory* M = Memory.Find(Key))
 	{
 		QRFaunaCells::Settle(*M, Now, RecoverHoursPerHead);
-		Lost = M->Lost;
-		if (Lost <= 0) Memory.Remove(Key);
+		Lost = R.bElite ? M->Taken : M->Lost;
+		if (M->Empty()) Memory.Remove(Key);
 	}
 	const int32 Alive = QRFaunaCells::Alive(R.Group.Size, Lost);
 	if (Alive <= 0) return true;   // hunted out for now
@@ -386,6 +405,7 @@ bool AQRFaunaStreamer::TryGroup(const FIntPoint& Cell, int32 Slot, const TArray<
 	G.Cls = R.Cls;
 	G.Anchor = Anchor;
 	G.Size = R.Group.Size;
+	G.bElite = R.bElite;
 	G.HerdId = R.Group.Size > 1 ? R.Group.HerdId : 0;
 	G.Queued = Alive;
 	for (int32 I = 0; I < Alive; ++I) Queue.Add(FQRFaunaQueued{ Key, I });
@@ -437,7 +457,8 @@ void AQRFaunaStreamer::CountLosses()
 			// Killed (by anyone), or tamed and led away: the territory is one short.
 			if (A && !A->IsDead() && !QRFaunaStream::IsKept(A)) continue;
 			if (A && !A->IsDead()) Mind(A);
-			QRFaunaCells::Lose(Memory.FindOrAdd(Pair.Key), Now, RecoverHoursPerHead);
+			if (G.bElite) ++Memory.FindOrAdd(Pair.Key).Taken;
+			else QRFaunaCells::Lose(Memory.FindOrAdd(Pair.Key), Now, RecoverHoursPerHead);
 			G.Members.RemoveAtSwap(I);
 			--LiveAnimals;
 		}
@@ -521,7 +542,7 @@ void AQRFaunaStreamer::Sweep(const TArray<FQRFaunaViewer>& Viewers)
 	for (auto It = Memory.CreateIterator(); It; ++It)
 	{
 		QRFaunaCells::Settle(It->Value, Now, RecoverHoursPerHead);
-		if (It->Value.Lost <= 0) It.RemoveCurrent();
+		if (It->Value.Empty()) It.RemoveCurrent();
 	}
 }
 
@@ -694,13 +715,14 @@ void AQRFaunaStreamer::Capture(UWorld* World, TArray<FQRFaunaCellRecord>& Out)
 	for (TPair<FIntVector, QRFaunaCells::FCellMemory>& Pair : Self->Memory)
 	{
 		QRFaunaCells::Settle(Pair.Value, Now, Self->RecoverHoursPerHead);
-		if (Pair.Value.Lost <= 0) continue;
+		if (Pair.Value.Empty()) continue;
 		FQRFaunaCellRecord R;
 		R.X = Pair.Key.X;
 		R.Y = Pair.Key.Y;
 		R.Slot = uint8(FMath::Clamp(Pair.Key.Z, 0, 255));
 		R.Lost = uint8(FMath::Clamp(Pair.Value.Lost, 0, 255));
 		R.AtHour = Pair.Value.AtHour;
+		R.Taken = uint8(FMath::Clamp(Pair.Value.Taken, 0, 255));
 		Out.Add(R);
 	}
 }
@@ -713,10 +735,11 @@ void AQRFaunaStreamer::Restore(UWorld* World, const TArray<FQRFaunaCellRecord>& 
 	Self->ResetAll(true);
 	for (const FQRFaunaCellRecord& R : In)
 	{
-		if (R.Lost == 0 || R.Slot >= QRFaunaCells::Slots) continue;
+		if ((R.Lost == 0 && R.Taken == 0) || R.Slot >= QRFaunaCells::Slots) continue;
 		QRFaunaCells::FCellMemory M;
 		M.Lost = R.Lost;
 		M.AtHour = R.AtHour;
+		M.Taken = R.Taken;
 		Self->Memory.Add(FIntVector(R.X, R.Y, R.Slot), M);
 	}
 }

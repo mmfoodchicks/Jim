@@ -84,6 +84,14 @@ int main()
 	// A clock that ran backwards (older save) changes nothing.
 	Settle(M, 100.0, 36.0); assert(M.Lost == 1);
 
+	// An elite that was taken stays gone, whatever the clock says, and its
+	// territory is remembered for that alone.
+	FCellMemory E;
+	assert(E.Empty());
+	E.Taken = 2; Lose(E, 10.0, 36.0);
+	Settle(E, 5000.0, 36.0);
+	assert(E.Lost == 0 && E.Taken == 2 && !E.Empty());
+
 	// Arrivals: never on top of a player, never in plain view up close.
 	assert(!CanAppear(5000, false, true, 12000, 26000));
 	assert(CanAppear(15000, true, true, 12000, 26000));     // loading screen hides it
