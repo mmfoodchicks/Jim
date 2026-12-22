@@ -6,6 +6,8 @@
 #include "QRInventoryComponent.h"
 #include "QRLootedRegistry.h"
 #include "QRSaveSnapshotLibrary.h"
+#include "QRWreckHatch.h"
+#include "QRWreckRooms.h"
 #include "Components/SphereComponent.h"
 #include "Components/PrimitiveComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -15,6 +17,7 @@
 #include "Engine/StaticMesh.h"
 #include "UObject/ConstructorHelpers.h"
 #include "CollisionQueryParams.h"
+#include "TimerManager.h"
 
 void AQRCrashSiteActor::ApplyArchetypeVisual()
 {
@@ -120,6 +123,55 @@ FGuid AQRCrashSiteActor::GetWreckGuid() const
 		static_cast<uint32>(WreckKey.Len()));
 }
 
+double AQRCrashSiteActor::HullRadiusCm() const
+{
+	// The fragment is hidden under Ring B: the set's footprint counts, where
+	// WorldStatic traces reach the pad.
+	if (HasRingB()) return AssemblyRadiusCm;
+	if (!WreckMesh || !WreckMesh->GetStaticMesh()) return 0.0;
+	const FBoxSphereBounds B = WreckMesh->GetStaticMesh()->GetBounds().TransformBy(WreckMesh->GetComponentTransform());
+	return (B.Origin - GetActorLocation()).Size2D() + B.BoxExtent.Size2D();
+}
+
+FText AQRCrashSiteActor::NameOf(FName Archetype)
+{
+	// The encyclopedia's wreck list.
+	static const TMap<FName, FText> Names = {
+		{TEXT("MajorCrash_CommandBridge"),   NSLOCTEXT("QR", "BridgeWreck", "Command Bridge")},
+		{TEXT("MajorCrash_EngineeringCore"), NSLOCTEXT("QR", "CoreWreck", "Engineering Core")},
+		{TEXT("MinorCrash_Luggage"),         NSLOCTEXT("QR", "LuggageWreck", "Meridian Hull Scar")},
+		{TEXT("MinorCrash_Galley"),          NSLOCTEXT("QR", "RingBWreck", "Galley Rib Three")},
+		{TEXT("MinorCrash_MedBay"),          NSLOCTEXT("QR", "MedBayWreck", "Whitebox Medbay")},
+		{TEXT("MinorCrash_Avionics"),        NSLOCTEXT("QR", "AvionicsWreck", "Tallfall Avionics Mast")},
+		{TEXT("MinorCrash_PowerCore"),       NSLOCTEXT("QR", "PowerWreck", "Nadir Power Cradle")},
+		{TEXT("MinorCrash_Armory"),          NSLOCTEXT("QR", "ArmoryWreck", "Blackglass Armory")},
+	};
+	const FText* Known = Names.Find(Archetype);
+	return Known ? *Known : NSLOCTEXT("QR", "SomeWreck", "Wreck");
+}
+
+void AQRCrashSiteActor::FurnishRooms()
+{
+	if (!HasAuthority()) return;
+	QRWreckRooms::FSite Place;
+	Place.Host = this;
+	Place.Id = ArchetypeId;
+	Place.Guid = GetWreckGuid();
+	Place.Middle = GetActorLocation();
+	Place.RadiusCm = FMath::Max(150.0, HullRadiusCm());
+	if (bSectionBuilt && !HasRingB())
+	{
+		// The lit section has bare end walls: the easy door beside the way in,
+		// the other two at the far end.
+		for (const FVector& Spot : {FVector(1445.0, 255.0, 0.0), FVector(3360.0, 255.0, 180.0), FVector(3360.0, -255.0, 180.0)})
+			Place.Known.Add(FTransform(FRotator(0.0, Spot.Z, 0.0), FVector(Spot.X, Spot.Y, QRSalvage::Deck * 100.0)) * GetActorTransform());
+	}
+	if (QRWreckRooms::Furnish(Place, Rooms)) return;
+	if (++RoomTries < 8) GetWorldTimerManager().SetTimer(RoomTimer, this, &AQRCrashSiteActor::FurnishRooms, 5.0f, false);
+	else UE_LOG(LogTemp, Warning, TEXT("[QRWreck] %s: %d locked room(s) stand, there is no place for the rest"),
+		*GetSiteName().ToString(), Rooms.Num());
+}
+
 void AQRCrashSiteActor::RearmIfNotLooted()
 {
 	if (!HasAuthority()) return;
@@ -180,18 +232,7 @@ void AQRCrashSiteActor::PopulateLoot(const FQRCrashLootTemplate& Template, int32
 	ClearScatteredLoot();
 	FRandomStream Rng(Seed);
 	const FVector Center = GetActorLocation();
-	double Inner = 125.0;
-	if (HasRingB())
-	{
-		// The fragment is hidden under Ring B: spill around the set's
-		// footprint, where WorldStatic traces reach the pad.
-		Inner += AssemblyRadiusCm;
-	}
-	else if (WreckMesh && WreckMesh->GetStaticMesh())
-	{
-		const FBoxSphereBounds B = WreckMesh->GetStaticMesh()->GetBounds().TransformBy(WreckMesh->GetComponentTransform());
-		Inner += (B.Origin - Center).Size2D() + B.BoxExtent.Size2D();
-	}
+	const double Inner = 125.0 + HullRadiusCm();
 	FCollisionQueryParams Params(SCENE_QUERY_STAT(QRCrashScatter));
 	Params.AddIgnoredActor(this);
 	const FCollisionObjectQueryParams Ground(ECC_WorldStatic);

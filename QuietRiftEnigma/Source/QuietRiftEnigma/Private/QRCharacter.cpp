@@ -6,6 +6,7 @@
 #include "QRItemInstance.h"
 #include "QRItemDefinition.h"
 #include "QRSurvivalComponent.h"
+#include "QRExposureComponent.h"
 #include "QRWeaponComponent.h"
 #include "QRCombatRules.h"
 #include "QRFactionComponent.h"
@@ -205,6 +206,7 @@ AQRCharacter::AQRCharacter()
 	Hotbar        = CreateDefaultSubobject<UQRHotbarComponent>(TEXT("Hotbar"));
 	Build         = CreateDefaultSubobject<UQRBuildModeComponent>(TEXT("Build"));
 	HandCrafting  = CreateDefaultSubobject<UQRCraftingComponent>(TEXT("HandCrafting"));
+	Exposure      = CreateDefaultSubobject<UQRExposureComponent>(TEXT("Exposure"));
 	// Carries this player's orders at a desk or a depot to the server.
 	CreateDefaultSubobject<UQRColonyRelayComponent>(TEXT("ColonyRelay"));
 	HandCrafting->ResearchPointsPerCraft      = 1.0f;
@@ -1768,8 +1770,8 @@ void AQRCharacter::DoInteract(AActor* Target)
 				UE_LOG(LogTemp, Log, TEXT("[QRCharacter] Breached crash site %s"),
 					*Crash->ArchetypeId.ToString());
 				NotifyHUD(FText::Format(
-					NSLOCTEXT("QR", "CrashUnlocked", "Breached {0} — interior accessible."),
-					FText::FromName(Crash->ArchetypeId)));
+					NSLOCTEXT("QR", "CrashUnlocked", "{0} is open. What was loose inside lies around it."),
+					Crash->GetSiteName()));
 			}
 		}
 		else if (bMissingTool)
@@ -1917,7 +1919,8 @@ void AQRCharacter::UpdateInteractPrompt(AActor* Target)
 		const AQRWildlifeBase* Animal = Cast<AQRWildlifeBase>(Target);
 		Verb = IQRInteractable::Execute_GetInteractPrompt(Target, this);
 		if (Animal) Name = Animal->InteractName();
-		bShowKey = IQRInteractable::Execute_CanInteract(Target, this);
+		// Some name the key themselves, in the middle of what they say.
+		bShowKey = IQRInteractable::Execute_CanInteract(Target, this) && !Verb.ToString().Contains(TEXT("F: "));
 	}
 	else if (const auto* Rack = Cast<AQRArmoryRackActor>(Target))
 	{
@@ -2009,7 +2012,7 @@ void AQRCharacter::UpdateInteractPrompt(AActor* Target)
 		Verb = (Crash->bUnlocked || Crash->RequiredToolItemId.IsNone())
 			? NSLOCTEXT("QR", "PromptSearch", "Search")
 			: NSLOCTEXT("QR", "PromptBreach", "Breach");
-		Name = Crash->DisplayName.IsEmpty() ? FText::FromName(Crash->ArchetypeId) : Crash->DisplayName;
+		Name = Crash->GetSiteName();
 	}
 	else if (AQRCraftingBench* Bench = Cast<AQRCraftingBench>(Target))
 	{

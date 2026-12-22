@@ -24,7 +24,7 @@ When a line changes, update it here in the same commit.
 
 - [x] 2.1 **The map**: your own sheet on M, pins, a Map Board, scouts who report, places people tell you about (report 18).
 - [ ] 2.1b The late-game HUD map: a small sheet on the screen that needs research, an engineer and power (Encyclopedia 18.10).
-- [~] 2.2 **Locked wreck compartments**: pry bar, cutter, power, bad air, contamination (GDD 5 AccessTags). A wreck as a whole already asks for a tool; its rooms do not exist.
+- [x] 2.2 **Locked wreck compartments**: 20 rooms in nine wrecks with pry bar, torch, power and rope, behind some of them bad air, contamination, cold or radiation, and the sealed suit against it (report 22).
 - [ ] 2.3 **Weather that matters**: acid rain, dust, magnetic storm, wind. Only power output reads it.
 - [ ] 2.4 **Remnant sites as places**: hazards per wake state, the named Still Choir and Cinderjaw Engine, claimed / cleared / burned states (GDD 5, 13). Today a site is one object you study.
 - [ ] 2.5 World edge: a warning and a hard stop behind the hazard belt.
@@ -54,11 +54,11 @@ When a line changes, update it here in the same commit.
 
 ## 5. Factions and story
 
-- [~] 5.1 **Trade and trust at camps** (price formula in GDD 11). Needed by MQ_017.
+- [x] 5.1 **Trade and trust at camps**: an envoy at the edge of each camp that talks, barter by value, trust in words, aid and trade (MQ_017).
 - [ ] 5.2 **The 24 faction contracts.** Data only.
-- [~] 5.3 **Refugees** (MQ_022).
-- [~] 5.4 **Outposts that stand and fall** (MQ_023). Code exists, nothing spawns one.
-- [~] 5.5 **The beacon and the Rescue ending** (MQ_024).
+- [x] 5.3 **Refugees**: one group at a time at your camp, take them in or send them on (MQ_022).
+- [x] 5.4 **Outposts that stand and fall**: up to eight posts around the capital; each lost one makes raids rarer or smaller (MQ_023).
+- [x] 5.5 **The beacon and the Rescue ending** (MQ_024).
 - [~] 5.6 **The small craft and the Escape ending** (MQ_025).
 - [ ] 5.7 **The Root Cause ending** and the clue chain to Obscura (intel fragments, memory cores).
 - [ ] 5.8 **25 side quests and 12 repeatable mission kinds.** Eight simple templates run today.

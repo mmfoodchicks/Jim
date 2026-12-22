@@ -51,6 +51,10 @@ namespace QRUISound
 	// Short local gathering sounds. Wood, gravel and leaves use different samples.
 	QUIETRIFTENIGMA_API void PlayGather(UObject* Context, FVector At, EQRFootSurface Surface, bool bChop);
 
+	// Any cue of Free_Sounds_Pack by its short name ("Shield_Metal_Impact_1-3"),
+	// at a place in the world. Silent when the pack has no such cue.
+	QUIETRIFTENIGMA_API void PlayCue(UObject* Context, FVector At, const TCHAR* Cue, float Volume = 1.0f, float Pitch = 1.0f);
+
 	// Light beep on a generic button press / hover / hotbar scroll.
 	QUIETRIFTENIGMA_API void PlayClick(UObject* WorldContextObject);
 

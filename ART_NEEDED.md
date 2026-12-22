@@ -39,6 +39,12 @@ stops the game from running. Add a line whenever code ships with a stand-in.
 | Lead and pack frame for the Tetherback | rope of 2.5 m from hand to neck; frame with bags 1.6 x 1.2 x 0.5 m, empty and loaded | nothing is drawn |
 | Herdling milk in a skin | 12 x 12 x 20 cm | gourd pouch |
 | Clips: Needle Maw strike, Silt Hound lying low and rising, Glassjaw bite | on the existing rigs | the whole body is moved up and down |
+| Locked room in a wreck | steel box 104 cm wide, 205 high, 44 deep, set into or against a hull; frame, dark inside, door on a hinge at the left (87 x 188 cm); looks: whole, pried, cut through | plain blocks with one Fab metal door |
+| Warning plates for a door | 30 x 9 cm: no air, contaminated, freezing, radiation | coloured strips |
+| Ladder and pole for a room 2.3 m up | rungs every 34 cm | plain blocks |
+| Sealed suit and thermal underlayer, on the ground and worn | one size, light grey with taped seams; dark ribbed knit | the default item model, nothing shown on the body |
+| Beacon array `SM_PWR_BEACON_ARRAY` | about 3 x 3 x 12 m, two dishes, blinking lamp | a pillar with a Fab antenna and two dishes |
+| Capital tower | 36 m high, Concordat style | a 12 m outpost model, three times as large |
 | Map board | 1.8 x 2.1 m on two posts, pinned papers. The big sheet needs its own material slot with a texture parameter, so the real map can be drawn on it | planks and logs from a Fab pack, blank tan sheets |
 
 ## Opening on the ship and the crash
@@ -65,4 +71,5 @@ canopy, the moon and Jupiter as seen from orbit. Names and rules:
 | Dog bark | shared pack sound |
 | Sled or travois dragging over the ground | nothing |
 | Prologue ship and pod sounds | synthesised by `qr_synth_prologue_sfx.py` |
+| Prying, cutting, feeding power, a steel door breaking open | shared pack sounds in beats; the torch needs a loop that can be stopped |
 | Voices for the story | text only |

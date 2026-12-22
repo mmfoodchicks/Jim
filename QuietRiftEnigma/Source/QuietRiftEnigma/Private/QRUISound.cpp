@@ -171,6 +171,15 @@ namespace QRUISound
 		if (Cue && Context) UGameplayStatics::PlaySoundAtLocation(Context,Cue,At,bChop ? .48f : .31f,1.12f);
 	}
 
+	void PlayCue(UObject* Context, FVector At, const TCHAR* Cue, float Volume, float Pitch)
+	{
+		static TMap<FString, USoundBase*> Known;   // rooted by the loader, like every sound here
+		if (!Context || !Cue) return;
+		USoundBase*& Cached = Known.FindOrAdd(Cue);
+		if (USoundBase* Sound = LazyLoadSound(*FString::Printf(TEXT("/Game/Free_Sounds_Pack/cue/%s_Cue.%s_Cue"), Cue, Cue), Cached))
+			UGameplayStatics::PlaySoundAtLocation(Context, Sound, At, Volume, Pitch);
+	}
+
 	void PlayClick(UObject* WC)
 	{
 		static USoundBase* Cached = nullptr;

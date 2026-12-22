@@ -2,52 +2,15 @@
 #include "QRBuildTypes.h"
 #include "QRCharacter.h"
 #include "QRMapDirector.h"
+#include "QRMeshFit.h"
 #include "Components/BoxComponent.h"
 #include "Components/SceneComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
-#include "Materials/MaterialInstanceDynamic.h"
 
 namespace QRBoardLook
 {
-	// Fits a mesh into a bar: its longest side along Along, its thinnest one
-	// along Face, whichever way it was modelled.
-	static UStaticMeshComponent* Bar(AActor* Host, UStaticMesh* Shape, const FVector& Middle,
-		const FVector& Along, const FVector& Face, const FVector& LongWideThin)
-	{
-		if (!Host || !Shape) return nullptr;
-		const FBox Box = Shape->GetBoundingBox();
-		const FVector Dim = Box.GetSize();
-		int32 Long = 0, Thin = 0;
-		for (int32 I=1; I<3; ++I)
-		{
-			if (Dim[I]>Dim[Long]) Long = I;
-			if (Dim[I]<=Dim[Thin]) Thin = I;
-		}
-		if (Thin==Long) Thin = (Long+2)%3;   // a cube: any order will do
-		const int32 Wide = 3-Long-Thin;
-		FVector Image[3];
-		Image[Long] = Along.GetSafeNormal();
-		Image[Thin] = Face.GetSafeNormal();
-		// The third axis follows from the other two, or the part would be mirrored.
-		Image[Wide] = FVector::CrossProduct(Image[(Wide+1)%3],Image[(Wide+2)%3]);
-		const FQuat Turn = FMatrix(Image[0],Image[1],Image[2],FVector::ZeroVector).ToQuat();
-		FVector Scale;
-		Scale[Long] = LongWideThin.X/FMath::Max(1.0,Dim[Long]);
-		Scale[Wide] = LongWideThin.Y/FMath::Max(1.0,Dim[Wide]);
-		Scale[Thin] = LongWideThin.Z/FMath::Max(1.0,Dim[Thin]);
-		UStaticMeshComponent* Part = NewObject<UStaticMeshComponent>(Host);
-		Part->SetupAttachment(Host->GetRootComponent());
-		Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-		Part->SetCanEverAffectNavigation(false);
-		Part->SetMobility(EComponentMobility::Movable);
-		Part->SetStaticMesh(Shape);
-		Part->SetRelativeTransform(FTransform(Turn,Middle-Turn.RotateVector(Box.GetCenter()*Scale),Scale));
-		Part->RegisterComponent();
-		return Part;
-	}
-
 	static UStaticMesh* Wood(const TCHAR* Name)
 	{
 		return LoadObject<UStaticMesh>(nullptr,*FString::Printf(TEXT("/Game/WoodenProps/StaticMeshes/SingleParts/%s.%s"),Name,Name));
@@ -100,23 +63,20 @@ void AQRCartographyBoard::Dress(AActor* Host)
 	UStaticMesh* Post = Wood(TEXT("SingleLog1"));
 	UStaticMesh* PlankA = Wood(TEXT("Plank1"));
 	UStaticMesh* PlankB = Wood(TEXT("Plank2"));
-	UStaticMesh* Flat = LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cube.Cube"));
-	for (const double Y : {-82.0,82.0}) Bar(Host,Post,FVector(4.0,Y,90.0),Up,Front,FVector(220.0,9.0,9.0));
+	UStaticMesh* Flat = QRMeshFit::Cube();
+	const auto Bar = [Host](UStaticMesh* Shape, const FVector& Middle, const FVector& Along, const FVector& Face, const FVector& Size)
+	{
+		return QRMeshFit::Bar(Host,nullptr,Shape,Middle,Along,Face,Size);
+	};
+	for (const double Y : {-82.0,82.0}) Bar(Post,FVector(4.0,Y,90.0),Up,Front,FVector(220.0,9.0,9.0));
 	for (int32 I=0; I<5; ++I)
-		Bar(Host,I%2 ? PlankA : PlankB,FVector(-3.0,I%2 ? 1.5 : -1.5,84.0+22.0*I),Across,Front,FVector(178.0,21.5,3.0));
-	Bar(Host,PlankA,FVector(-10.0,0.0,70.0),Across,Up,FVector(150.0,16.0,2.5));   // a ledge for pencils
+		Bar(I%2 ? PlankA : PlankB,FVector(-3.0,I%2 ? 1.5 : -1.5,84.0+22.0*I),Across,Front,FVector(178.0,21.5,3.0));
+	Bar(PlankA,FVector(-10.0,0.0,70.0),Across,Up,FVector(150.0,16.0,2.5));   // a ledge for pencils
 
-	UMaterialInterface* Plain = LoadObject<UMaterialInterface>(nullptr,TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
 	const auto Paper = [&](double Y, double Z, double W, double H, double Lean, const FLinearColor& Tone)
 	{
 		const FVector Side = Across*FMath::Cos(FMath::DegreesToRadians(Lean))+Up*FMath::Sin(FMath::DegreesToRadians(Lean));
-		UStaticMeshComponent* Sheet = Bar(Host,Flat,FVector(-5.0,Y,Z),Side,Front,FVector(W,H,0.4));
-		if (!Sheet || !Plain) return;
-		if (UMaterialInstanceDynamic* Dye = UMaterialInstanceDynamic::Create(Plain,Host))
-		{
-			Dye->SetVectorParameterValue(TEXT("Color"),Tone);
-			Sheet->SetMaterial(0,Dye);
-		}
+		QRMeshFit::Paint(Bar(Flat,FVector(-5.0,Y,Z),Side,Front,FVector(W,H,0.4)),Tone);
 	};
 	const FLinearColor Old(0.52f,0.44f,0.31f), Fresh(0.60f,0.54f,0.42f);
 	Paper(-18.0,130.0,112.0,84.0,0.6,Old);
@@ -147,7 +107,7 @@ bool AQRCartographyBoard::CanInteract_Implementation(AQRCharacter* By) const
 
 FText AQRCartographyBoard::GetInteractPrompt_Implementation(AQRCharacter* By) const
 {
-	return FText::FromString(TEXT("Map Board   /   F: copy both ways, read the reports"));
+	return FText::FromString(TEXT("Copy both ways, read the reports   /   Map Board"));
 }
 
 void AQRCartographyBoard::Interact_Implementation(AQRCharacter* By)

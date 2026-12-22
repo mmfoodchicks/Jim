@@ -27,3 +27,11 @@ class UFXSystemComponent : public UPrimitiveComponent
 protected:
 	void PrecacheAssetPSOs(UFXSystemAsset* FXSystemAsset);
 };
+class UParticleSystemComponent : public UFXSystemComponent
+{
+	UE_STUB_CLASS(UParticleSystemComponent, UFXSystemComponent)
+	UParticleSystemComponent(const FObjectInitializer& ObjectInitializer = FObjectInitializer::Get());
+	UPROPERTY() TObjectPtr<UParticleSystem> Template; UPROPERTY() uint8 bAutoDestroy:1; UPROPERTY() uint8 bResetOnDetach:1; UPROPERTY() float CustomTimeDilation;
+	virtual void Activate(bool bReset = false); virtual void Deactivate(); virtual void ActivateSystem(bool bFlagAsJustAttached = false); virtual void DeactivateImmediate();
+	UFUNCTION() void SetTemplate(UParticleSystem* NewTemplate); bool HasCompleted(); void KillParticlesForced(); virtual void SetFloatParameter(FName ParameterName, float Param);
+};

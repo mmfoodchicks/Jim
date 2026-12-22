@@ -99,6 +99,10 @@ private:
 	FString KeyOf(const AQRCharacter* Player) const;
 	static FQRMapMark MarkFor(const FPlace& Place, int32 Day);
 	static bool AddMark(FSheet& Sheet, const FQRMapMark& Mark);
+	// Takes off what was rubbed out on another sheet.
+	static void Forget(FSheet& From, const TArray<int32>& Gone);
+	// Everybody at the board sees what just changed on it.
+	void ShareBoard(const AQRCharacter* Except);
 
 	void PublishBoard();
 	void FileReport(const FString& Who, const FString& Text, TArray<FQRMapMark>&& Seen);

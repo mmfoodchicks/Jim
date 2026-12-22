@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
+#include "Engine/TimerHandle.h"
 #include "QRWorldGenTypes.h"
 #include "QRCrashSiteActor.generated.h"
 
@@ -125,6 +126,14 @@ public:
 	bool HasMajorSection() const { return bSectionBuilt; }
 	bool HasRingB() const { return bSectionBuilt && SectionKind == 3; }
 
+	// The locked rooms of this wreck (QRWreckRules.h). Server, once the hull
+	// is what it will be; tries again by itself while the ground is not there.
+	void FurnishRooms();
+
+	// What the maps call this kind of wreck.
+	static FText NameOf(FName Archetype);
+	FText GetSiteName() const { return DisplayName.IsEmpty() ? NameOf(ArchetypeId) : DisplayName; }
+
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
 private:
@@ -142,6 +151,13 @@ private:
 
 	bool bSectionBuilt = false;
 
+	// How far out the hull reaches from the middle of the site, cm.
+	double HullRadiusCm() const;
+
 	UPROPERTY(Transient)
 	TArray<TWeakObjectPtr<AActor>> ScatteredLoot;
+
+	TArray<TWeakObjectPtr<class AQRWreckHatch>> Rooms;
+	FTimerHandle RoomTimer;
+	int32 RoomTries = 0;
 };

@@ -263,6 +263,10 @@ EXTRA_WORLD_SOURCES = {
     "LDR_PROOF_TOKEN":            "QRRemnantSite.cpp study ladder",
     "TEC_DATA_CORE":              "QRRemnantSite.cpp study ladder",
     "MAT_VOIDFILAMENT_STRAND":    "QRRemnantSite.cpp study ladder",
+    # One of each in a locked wreck room of every world (QRWreckRules.h).
+    "REF_LAUNCH_DRIVE":           "locked room in the Engineering Core",
+    "REF_GUIDANCE_CORE":          "locked room in the Command Bridge",
+    "REF_CRYO_CRADLE":            "locked room in the MedBay wreck",
 }
 
 
@@ -275,11 +279,11 @@ def _scan_world_sources(source_dir, report):
     found, literals = set(), set()
     for root, _dirs, files in os.walk(source_dir):
         for fn in files:
-            if not fn.endswith('.cpp'):
+            if not fn.endswith(('.cpp', '.h')):   # loot tables live in *Rules.h
                 continue
             with io.open(os.path.join(root, fn), encoding='utf-8', errors='ignore') as f:
                 text = f.read()
-            for pat in _WORLD_SOURCE_PATTERNS:
+            for pat in _WORLD_SOURCE_PATTERNS if fn.endswith('.cpp') else ():
                 found.update(re.findall(pat, text))
             literals.update(re.findall(r'"([A-Z][A-Z0-9]*_[A-Z0-9_]+)"', text))
     for iid, why in EXTRA_WORLD_SOURCES.items():
@@ -399,14 +403,13 @@ def _build_research_graph(data_dir, resolve, known, report):
         if fam not in FAMILY_ENUM:
             report.append("GRAPH: {} unknown family '{}' -> Materials".format(tid, fam))
             fam = "Materials"
-        ref = (row.get('RequiredReferenceComponentId') or '').strip()
         nodes[tid] = {
             'id': tid,
             'name': (row.get('DisplayName') or '').strip().strip('"').strip() or tid,
             'tier': tier,
             'family': fam,
             'prereqs': _split(row.get('Prerequisites'), r'[+,;]'),
-            'refs': [ref] if ref else [],
+            'refs': _split(row.get('RequiredReferenceComponentId'), r'[+,;]'),
             'supply': [],
             'points': _parse_int(row.get('ResearchPointsRequired')),
             'recipes': [],

@@ -330,9 +330,38 @@ FString UQRMapDirector::PlacePin(AQRCharacter* Player, uint8 Kind, float Xm, flo
 	Pin.Y = Ym;
 	Pin.Day = Mode ? Mode->DayNumber : 0;
 	if (!AddMark(Sheet,Pin)) return TEXT("The sheet is full of pins. Rub one out first.");
-	if (Link->AtBoard()) AddMark(Board,Pin);
 	Link->SetMarks(Sheet.Marks);
+	if (Link->AtBoard() && AddMark(Board,Pin)) ShareBoard(Player);
 	return FString();
+}
+
+void UQRMapDirector::Forget(FSheet& From, const TArray<int32>& Gone)
+{
+	for (const int32 Id : Gone)
+	{
+		if (From.Removed.Contains(Id)) continue;
+		From.Marks.RemoveAll([Id](const FQRMapMark& M) { return M.Id==FMath::Abs(Id) && QRMapWorld::IsRumour(M)==(Id<0); });
+		From.Removed.Add(Id);
+		if (From.Removed.Num()>QRMap::MaxRemoved) From.Removed.RemoveAt(0);
+	}
+}
+
+void UQRMapDirector::ShareBoard(const AQRCharacter* Except)
+{
+	for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
+	{
+		const APlayerController* PC = It->Get();
+		AQRCharacter* Other = PC ? Cast<AQRCharacter>(PC->GetPawn()) : nullptr;
+		UQRMapComponent* Link = UQRMapComponent::For(Other);
+		if (!Link || Other==Except || !Link->AtBoard()) continue;
+		FSheet& Theirs = SheetOf(Other);
+		std::vector<QRMap::FBlockKey> Changed;
+		Theirs.Ground.Join(Board.Ground,&Changed);
+		Link->Owe(Changed);
+		Forget(Theirs,Board.Removed);
+		for (const FQRMapMark& M : Board.Marks) AddMark(Theirs,M);
+		Link->SetMarks(Theirs.Marks);
+	}
 }
 
 FString UQRMapDirector::RubOut(AQRCharacter* Player, int32 Id)
@@ -355,8 +384,8 @@ FString UQRMapDirector::RubOut(AQRCharacter* Player, int32 Id)
 	};
 	FSheet& Sheet = SheetOf(Player);
 	if (!Rub(Sheet)) return TEXT("That one stays: somebody saw it.");
-	if (Link->AtBoard()) Rub(Board);
 	Link->SetMarks(Sheet.Marks);
+	if (Link->AtBoard() && Rub(Board)) ShareBoard(Player);
 	return FString();
 }
 
@@ -464,16 +493,6 @@ bool UQRMapDirector::UseBoard(AQRCharacter* Player, AQRCartographyBoard* Table)
 	Link->Owe(Changed);
 
 	// What was rubbed out on one goes from the other.
-	auto Forget = [](FSheet& From, const TArray<int32>& Gone)
-	{
-		for (const int32 Id : Gone)
-		{
-			if (From.Removed.Contains(Id)) continue;
-			From.Marks.RemoveAll([Id](const FQRMapMark& M) { return M.Id==FMath::Abs(Id) && IsRumour(M)==(Id<0); });
-			From.Removed.Add(Id);
-			if (From.Removed.Num()>QRMap::MaxRemoved) From.Removed.RemoveAt(0);
-		}
-	};
 	const TArray<int32> MyGone = Mine.Removed;
 	Forget(Board,MyGone);
 	Forget(Mine,TArray<int32>(Board.Removed));
@@ -498,6 +517,7 @@ bool UQRMapDirector::UseBoard(AQRCharacter* Player, AQRCartographyBoard* Table)
 
 	Link->SetMarks(Mine.Marks);
 	Link->OpenBoard = Table;
+	ShareBoard(Player);   // Mine may have moved from here on
 	PublishBoard();
 	Link->Pump();
 	Link->Client_ShowBoard(Table);
@@ -530,19 +550,8 @@ FString UQRMapDirector::PinReport(AQRCharacter* Player, int32 ReportId)
 	if (!Card || Card->bPinned) return TEXT("That report is on the map already.");
 	Card->bPinned = true;
 	++ReportsPinned;
-	const TArray<FQRMapMark> Added = Card->Seen;
-	for (const FQRMapMark& M : Added) AddMark(Board,M);
-	// Everyone standing at the board sees it go up.
-	for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
-	{
-		const APlayerController* PC = It->Get();
-		AQRCharacter* Other = PC ? Cast<AQRCharacter>(PC->GetPawn()) : nullptr;
-		UQRMapComponent* Page = UQRMapComponent::For(Other);
-		if (!Page || !Page->AtBoard()) continue;
-		FSheet& Sheet = SheetOf(Other);
-		for (const FQRMapMark& M : Added) AddMark(Sheet,M);
-		Page->SetMarks(Sheet.Marks);
-	}
+	for (const FQRMapMark& M : Card->Seen) AddMark(Board,M);
+	ShareBoard(nullptr);
 	PublishBoard();
 	return FString();
 }
@@ -830,16 +839,7 @@ void UQRMapDirector::ComeHome(const FQRScoutTrip& Trip, AQRNPCColonist& Scout)
 		if (Scout.Survival->Health>Keep) Scout.Survival->ApplyDamage(Scout.Survival->Health-Keep,EQRInjuryType::Fracture);
 	}
 	// Whoever stands at the board watches the new ground being drawn.
-	for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
-	{
-		const APlayerController* PC = It->Get();
-		AQRCharacter* Player = PC ? Cast<AQRCharacter>(PC->GetPawn()) : nullptr;
-		UQRMapComponent* Link = UQRMapComponent::For(Player);
-		if (!Link || !Link->AtBoard()) continue;
-		std::vector<QRMap::FBlockKey> Changed;
-		SheetOf(Player).Ground.Join(Board.Ground,&Changed);
-		Link->Owe(Changed);
-	}
+	ShareBoard(nullptr);
 	TellEveryone(FString::Printf(TEXT("%s is back from the %s%s. The report is on the map board."),*Trip.Who,
 		ANSI_TO_TCHAR(QRMap::Compass(Report.Bearing)),Report.bHurt ? TEXT(", hurt") : TEXT("")),!Report.bHurt);
 }

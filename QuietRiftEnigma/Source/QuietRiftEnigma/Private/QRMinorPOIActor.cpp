@@ -7,9 +7,12 @@
 #include "Flora/QRFlora_BlackstemReed.h"
 #include "QRWaterSource.h"
 #include "QRWreckAssembly.h"
+#include "QRWreckHatch.h"
+#include "QRWreckRooms.h"
 #include "QRWorldGenTypes.h"
 #include "CollisionQueryParams.h"
 #include "Engine/World.h"
+#include "TimerManager.h"
 
 AQRMinorPOIActor::AQRMinorPOIActor()
 {
@@ -196,6 +199,26 @@ void AQRMinorPOIActor::TryPlaceBoreEight()
 	}
 	AssemblySet = static_cast<uint8>(ESet::BoreEight);
 	OnRep_AssemblySet();
+	if (bAssemblyBuilt) FurnishBore();
+}
+
+void AQRMinorPOIActor::FurnishBore()
+{
+	const FBox Box = QRWreckAssembly::LocalBounds(QRWreckAssembly::ESet::BoreEight);
+	if (!HasAuthority() || !Box.IsValid) return;
+	const FTransform Bay(GetActorRotation(), GetActorLocation());   // unscaled, as above
+	const FString Key = FString::Printf(TEXT("BOREEIGHT_%d_%d"),
+		FMath::RoundToInt(GetActorLocation().X), FMath::RoundToInt(GetActorLocation().Y));
+	QRWreckRooms::FSite Place;
+	Place.Host = this;
+	Place.Id = TEXT("BoreEight");
+	Place.Guid = FGuid(GetTypeHash(Key), GetTypeHash(Key + TEXT("::QR")), 0x424F5245u, static_cast<uint32>(Key.Len()));
+	Place.Middle = Bay.TransformPosition(BoreEightRoot(Box, TargetHalfExtentCm));
+	Place.RadiusCm = Box.GetExtent().Size2D() + Box.GetCenter().Size2D();
+	Place.bFromInside = true;
+	if (QRWreckRooms::Furnish(Place, Rooms)) return;
+	if (++RoomTries < 8) GetWorldTimerManager().SetTimer(RoomTimer, this, &AQRMinorPOIActor::FurnishBore, 5.0f, false);
+	else UE_LOG(LogTemp, Warning, TEXT("[QRWreck] Bore Eight: %d locked room(s) stand, there is no place for the rest"), Rooms.Num());
 }
 
 void AQRMinorPOIActor::OnRep_AssemblySet()

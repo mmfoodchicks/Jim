@@ -433,14 +433,20 @@ void AQRFaunaStreamer::CountLosses()
 		FQRFaunaLiveGroup& G = Pair.Value;
 		for (int32 I = G.Members.Num() - 1; I >= 0; --I)
 		{
-			const AQRWildlifeBase* A = G.Members[I].Get();
+			AQRWildlifeBase* A = G.Members[I].Get();
 			// Killed (by anyone), or tamed and led away: the territory is one short.
 			if (A && !A->IsDead() && !QRFaunaStream::IsKept(A)) continue;
+			if (A && !A->IsDead()) Mind(A);
 			QRFaunaCells::Lose(Memory.FindOrAdd(Pair.Key), Now, RecoverHoursPerHead);
 			G.Members.RemoveAtSwap(I);
 			--LiveAnimals;
 		}
 	}
+}
+
+void AQRFaunaStreamer::Mind(AQRWildlifeBase* Animal)
+{
+	if (Animal) Strays.AddUnique(Animal);
 }
 
 void AQRFaunaStreamer::Sweep(const TArray<FQRFaunaViewer>& Viewers)
@@ -449,6 +455,19 @@ void AQRFaunaStreamer::Sweep(const TArray<FQRFaunaViewer>& Viewers)
 
 	const double Leave = LeaveRangeM * 100.0;
 	const double Far = FarRangeM * 100.0;
+	for (int32 I = Strays.Num() - 1; I >= 0; --I)
+	{
+		AQRWildlifeBase* A = Strays[I].Get();
+		const UQRMountHusbandryComponent* Care = A ? A->FindComponentByClass<UQRMountHusbandryComponent>() : nullptr;
+		if (!Care || A->IsDead() || Care->bIsTamed)
+		{
+			Strays.RemoveAtSwap(I);   // gone, or somebody's for good
+			continue;
+		}
+		if (QRFaunaStream::IsKept(A) || NearestViewer(Viewers, A->GetActorLocation()) <= Leave) continue;
+		Strays.RemoveAtSwap(I);
+		A->Destroy();
+	}
 	int32 Budget = 8;   // departures per sweep
 	for (auto It = Live.CreateIterator(); It; ++It)
 	{

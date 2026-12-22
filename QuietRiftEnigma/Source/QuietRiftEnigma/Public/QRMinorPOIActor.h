@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
+#include "Engine/TimerHandle.h"
 #include "QRMineralNode.h"
 #include "QRMinorPOIActor.generated.h"
 
@@ -85,4 +86,10 @@ private:
 
 	void TryPlaceBoreEight();
 	bool bAssemblyBuilt = false;
+
+	// Bore Eight's locked rooms, on the walls inside the bay. Server.
+	void FurnishBore();
+	TArray<TWeakObjectPtr<class AQRWreckHatch>> Rooms;
+	FTimerHandle RoomTimer;
+	int32 RoomTries = 0;
 };

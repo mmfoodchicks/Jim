@@ -636,6 +636,8 @@ void AQRWorldGenSpawner::SpawnOnePOI(const FQRPOIPlacement& P, const UQRWorldGen
 			const AQRCrashClearing* Site = Mode ? Mode->GetCrashClearing() : nullptr;
 			if (Site && Site->HasWildlands()) Crash->TryAddMajorSection();
 		}
+		if (Crash->DisplayName.IsEmpty()) Crash->DisplayName = AQRCrashSiteActor::NameOf(P.ArchetypeId);
+		Crash->FurnishRooms();
 		const FQRCrashLootTemplate* Loot = OverrideTemplate ? OverrideTemplate : CrashLootTemplates.Find(P.ArchetypeId);
 		if (!Loot) return;
 		const uint32 SiteHash = Sub->WorldGenVersion >= 3

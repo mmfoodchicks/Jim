@@ -1,4 +1,7 @@
 #include "QRLootedRegistry.h"
+#include "QRWreckHatch.h"
+#include "Engine/World.h"
+#include "EngineUtils.h"
 
 bool UQRLootedRegistry::HasBeenLooted(const FGuid& ContainerId) const
 {
@@ -27,4 +30,7 @@ void UQRLootedRegistry::ImportLootedIds(const TArray<FGuid>& InIds)
 	{
 		if (Id.IsValid()) LootedIds.Add(Id);
 	}
+	// The wrecks are built while a save loads, partly before this list comes.
+	if (UWorld* World = GetWorld())
+		for (TActorIterator<AQRWreckHatch> It(World); It; ++It) It->ReadRecord();
 }

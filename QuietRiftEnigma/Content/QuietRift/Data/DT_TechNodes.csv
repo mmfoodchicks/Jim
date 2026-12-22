@@ -26,8 +26,9 @@ TN_PRIM_HAFTING,TN_PRIM_HAFTING,Hafting,T0_Primitive,Materials,TN_PRIM_CORDAGE+T
 TN_PRIM_FIRE,TN_PRIM_FIRE,Firecraft,T0_Primitive,Materials,,,0,,"Field Notes: sparkstone, dry fiber and sticks make fire. Unlocks the Cookfire.",MAT_SPARKSTONE_SHARD+MAT_BRANCH+MAT_FIBER_BUNDLE
 TN_TAILORING_T0,TN_TAILORING_T0,Tailoring,T0_Primitive,Materials,TN_PRIM_CORDAGE,,40,,"Cloth, thread, buckles and packs from fiber at the Camp Workbench.",
 TN_TAILORING_T1,TN_TAILORING_T1,Tailoring T1,T1_Basic,Materials,TN_TAILORING_T0,,150,,"Field clothing: jackets, liners, sewing kit.",
-TN_TAILORING_T2,TN_TAILORING_T2,Tailoring T2,T2_Intermediate,Materials,TN_TAILORING_T1,,300,,Load-bearing rigs and insulated layers.,
+TN_TAILORING_T2,TN_TAILORING_T2,Tailoring T2,T2_Intermediate,Materials,TN_TAILORING_T1,,300,RC_EQP_SEALED_SUIT,"Load-bearing rigs, insulated layers and a suit that keeps bad air and dust off the skin.",
 TN_FARM_EARTH_CROPS,TN_FARM_EARTH_CROPS,Earth Crops,T0_Primitive,Agriculture,,,0,RC_FOD_POTATO_STEW,Field Notes: handle a potato. Earth crops stay safe until local biology gets into the bed.,FOD_POTATO_EARTH
 TN_FARM_MUTANT_CULTIVAR,TN_FARM_MUTANT_CULTIVAR,Mutant Cultivar Study,T1_Basic,Agriculture,TN_FARM_EARTH_CROPS,,40,RC_FOD_MUTANT_POTATO_STEW,Study a potato that turned in the bed. A long boil makes it worth eating.,FOD_POTATO_MUTATED
 TN_PRIM_HAULING,TN_PRIM_HAULING,Hauling,T0_Primitive,Materials,TN_PRIM_CORDAGE,,0,RC_HAND_TRAVOIS+RC_HAND_DRAG_SLED,"Field Notes: what a back cannot carry, a rope can drag. A travois wants a hide, a drag sled wants planks.",MAT_BRANCH
 TN_FARM_HERDLING_MILK,TN_FARM_HERDLING_MILK,Herdling Milk,T0_Primitive,Agriculture,,,0,RC_FOD_MILK_PORRIDGE,Field Notes: walk up to a Milkbladder Herdling and milk it. Grain boiled in milk needs no brine.,FOD_HERDLING_MILK
+TN_FLIGHT_T3,TN_FLIGHT_T3,Flight Engineering Tier 3,T3_Advanced,Electronics,TN_POWER_T2+TN_METALWORK_T2+TN_CRYO_T2,REF_LAUNCH_DRIVE+REF_GUIDANCE_CORE+REF_CRYO_CRADLE,400,,"How a drive, a guidance core and a sleeper cradle work as one craft. Unlocks the Escape Craft in build mode.",

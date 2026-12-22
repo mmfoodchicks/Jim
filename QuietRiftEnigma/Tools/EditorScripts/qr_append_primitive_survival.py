@@ -126,8 +126,8 @@ def _tech_rows():
           "TN_TAILORING_T0", 150, "",
           "Field clothing: jackets, liners, sewing kit."),
         T("TN_TAILORING_T2", "Tailoring T2", "T2_Intermediate", "Materials",
-          "TN_TAILORING_T1", 300, "",
-          "Load-bearing rigs and insulated layers."),
+          "TN_TAILORING_T1", 300, "RC_EQP_SEALED_SUIT",
+          "Load-bearing rigs, insulated layers and a suit that keeps bad air and dust off the skin."),
     ]
 
 

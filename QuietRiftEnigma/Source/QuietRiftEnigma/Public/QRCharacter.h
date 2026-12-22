@@ -83,6 +83,10 @@ public:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
 	TObjectPtr<UQRFPViewComponent> FPView;
 
+	// Bad air, contamination, cold and radiation around this player.
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
+	TObjectPtr<class UQRExposureComponent> Exposure;
+
 	// Generates runtime navmesh tiles around the player (see ctor note).
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
 	TObjectPtr<class UNavigationInvokerComponent> NavInvoker;
@@ -838,6 +842,13 @@ public:
 	void SetMouseSensitivity(float NewMult);
 	bool HasBiomeAmbience() const;
 
+	// A respirator over the face, with a filter that still works, keeps thin
+	// or fouled air out.
+	bool WearsRespirator() const;
+	// Breath lost per second: the land's thin air or what Exposure feels,
+	// whichever is worse.
+	void RefreshAir();
+
 private:
 
 	// Steps of every player close enough to hear (QRCharacterMotion.cpp).
@@ -849,8 +860,6 @@ private:
 	// The worldgen biome under the pawn once a second: air on the server
 	// and the owner's machine, ambience and Codex on the owner's.
 	void TickBiome(float DeltaTime);
-	// A respirator over the face keeps thin or fouled air out.
-	bool WearsRespirator() const;
 	void SetAirDrain(float PerSecond);
 	float BiomeAirDrain = 0.0f;
 

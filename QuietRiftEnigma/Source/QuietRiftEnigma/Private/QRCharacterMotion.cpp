@@ -2,6 +2,7 @@
 #include "QRBiomeProfile.h"
 #include "QRCodexSubsystem.h"
 #include "QRDragSled.h"
+#include "QRExposureComponent.h"
 #include "QRFootRules.h"
 #include "QRFPViewComponent.h"
 #include "QRInventoryComponent.h"
@@ -243,7 +244,14 @@ bool AQRCharacter::WearsRespirator() const
 void AQRCharacter::SetAirDrain(float PerSecond)
 {
 	BiomeAirDrain = PerSecond;
-	if (Survival) Survival->OxygenDrainPerSecond = WearsRespirator() ? 0.0f : PerSecond;
+	RefreshAir();
+}
+
+void AQRCharacter::RefreshAir()
+{
+	if (!Survival) return;
+	Survival->OxygenDrainPerSecond = WearsRespirator() ? 0.0f
+		: FMath::Max(BiomeAirDrain, Exposure ? Exposure->AirDrain() : 0.0f);
 }
 
 void AQRCharacter::TickBiome(float DeltaTime)
@@ -282,6 +290,7 @@ void AQRCharacter::TickBiome(float DeltaTime)
 	}
 	// Every second, so a respirator put on or taken off counts.
 	SetAirDrain(BiomeAirDrain);
+	if (HasAuthority() && Exposure && BiomeAirDrain > 0.0f) Exposure->WearFilter(1.0f);
 }
 
 void AQRCharacter::ApplyBiomeProfile(UQRBiomeProfile* Profile)

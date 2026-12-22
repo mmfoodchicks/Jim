@@ -122,6 +122,10 @@ public:
 	UFUNCTION(BlueprintPure, Category = "QR|Fauna")
 	int32 GetLiveCount() const { return LiveAnimals; }
 
+	// An animal somebody feeds but has not tamed, outside any herd: should
+	// they give up on it, it leaves like the rest once nobody is near.
+	void Mind(AQRWildlifeBase* Animal);
+
 	virtual void Tick(float DeltaTime) override;
 
 protected:
@@ -168,6 +172,7 @@ private:
 	TMap<FIntVector, FQRFaunaLiveGroup> Live;        // (cell x, cell y, slot)
 	TMap<FIntVector, QRFaunaCells::FCellMemory> Memory;
 	TMap<FIntPoint, uint8> Cells;                    // slots already settled, as bits
+	TArray<TWeakObjectPtr<AQRWildlifeBase>> Strays;  // see Mind
 	TArray<FQRFaunaQueued> Queue;
 	int32 LiveAnimals = 0;
 

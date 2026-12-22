@@ -2,6 +2,7 @@
 #include "Wildlife/QRMountRules.h"
 #include "QRWildlifeBase.h"
 #include "QRWildlifeAIController.h"
+#include "QRFaunaStreamer.h"
 #include "QRCharacter.h"
 #include "QRInventoryComponent.h"
 #include "QRItemInstance.h"
@@ -723,6 +724,8 @@ int32 UQRMountHusbandryComponent::RestoreTamed(UWorld* World, const TArray<FQRMo
 		{
 			if (R.bIsTamed) Brain->StayNear(R.Location);
 		}
+		if (!R.bIsTamed)
+			if (AQRFaunaStreamer* Herds = AQRFaunaStreamer::Ensure(World)) Herds->Mind(Animal);
 		++Made;
 	}
 	return Made;
