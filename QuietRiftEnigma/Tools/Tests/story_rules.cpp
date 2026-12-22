@@ -1,4 +1,5 @@
 // g++ -std=c++20 -Wall -Wextra -Werror -I ../../Source/QuietRiftEnigma/Public story_rules.cpp -o /tmp/story && /tmp/story ../../Content/QuietRift/Data/DT_MissionsMainQuestline.csv
+#include "QREscapeRules.h"
 #include "QRStoryRules.h"
 #include <cassert>
 #include <fstream>
@@ -59,10 +60,10 @@ int main(int Argc, char** Argv)
 			for (const char* Bad : { "MQ_", "TN_", "REF_", "FIELD_", "ST_", "BLD_", "placeholder", "TODO" })
 				assert(std::string(Text).find(Bad) == std::string::npos);
 	}
-	assert(Chain == 29 && Find("MQ_NOPE") == -1);
+	assert(Chain == 30 && Find("MQ_NOPE") == -1);
 	// Acts 0 to 2 are all playable; so is every ending that is offered.
 	for (int I = 0; I <= Find("MQ_015"); ++I) assert(Playable(Table[I]));
-	for (const char* Id : { "MQ_024", "MQ_026", "MQ_027", "MQ_028", "MQ_029" }) assert(Playable(Table[Find(Id)]));
+	for (const char* Id : { "MQ_024", "MQ_025", "MQ_026", "MQ_027", "MQ_028", "MQ_029" }) assert(Playable(Table[Find(Id)]));
 	// the three ways are read as they stand, and any world has them
 	for (int I = FirstWay; I <= LastWay; ++I) if (Playable(Table[I])) assert(Table[I].Together && Table[I].Needs == F_None && IsWay(I));
 	assert(AllWays == (Bit(24) | Bit(25) | Bit(26)) && !IsWay(23) && !IsWay(Council));
@@ -70,6 +71,7 @@ int main(int Argc, char** Argv)
 	// ── a new game ──
 	Facts World{};
 	World[F_WorldSurvivors] = 8; World[F_WorldCamps] = 2; World[F_WorldTalkers] = 1; World[F_WorldRemnants] = 3; World[F_WorldPosts] = 5; World[F_Day] = 1;
+	World[F_WorldLeads] = 8; World[F_WorldMap] = 1;
 	Mask Finished = 0, Skipped = 0;
 	Step S = Advance(Finished, Skipped, 0, World);
 	assert(S.Mission == 0 && S.Completed == -1 && S.Lines == 0);
@@ -112,8 +114,8 @@ int main(int Argc, char** Argv)
 	}
 	assert(Current(Finished, Skipped, World) == -1 && Looks < 80);
 	for (int I = 0; I < Count; ++I) if (!IsWay(I)) assert((Finished & Bit(I)) && !(Skipped & Bit(I)));
-	// with nothing begun the camp itself is the way, and the other is let go
-	assert((Finished & AllWays) == Bit(LastWay) && (Skipped & Bit(FirstWay)));
+	// with nothing begun the camp itself is the way, and the others are let go
+	assert((Finished & AllWays) == Bit(LastWay) && (Skipped & AllWays) == (AllWays & ~Bit(LastWay)));
 
 	// ── three ways to the council ──
 	{
@@ -156,6 +158,37 @@ int main(int Argc, char** Argv)
 		assert(A.Completed == FirstWay && A.Mission == Council);
 		assert(EndingBlock(Ending::Settlement, F) && !EndingBlock(Ending::Rescue, F));
 	}
+	// the craft: three parts understood, built, and all three fitted at once
+	{
+		const int Way = Find("MQ_025");
+		Facts W{};
+		W[F_ShipParts] = 1;
+		Mask F = Bit(FirstWay) - 1u, K = 0;
+		assert(Current(F, K, W) == LastWay);              // one part on the bench is not a course yet
+		W[F_ShipParts] = QREscape::PartCount;
+		assert(Current(F, K, W) == Way);
+		W[F_Crafts] = 1; W[F_PartsFitted] = 2;
+		Step A = Advance(F, K, 0, W);
+		assert(A.Completed < 0 && A.Mission == Way && A.Lines == 0b011 && Readout(Table[Way].Lines[2], W) == "2 / 3");
+		assert(EndingBlock(Ending::Escape, F));
+		W[F_PartsFitted] = QREscape::PartCount;
+		A = Advance(F, K, 0, W);
+		assert(A.Completed == Way && A.Mission == Council && !EndingBlock(Ending::Escape, F) && EndingBlock(Ending::Rescue, F));
+		// the hint names every part and the wreck it lies in
+		for (const QREscape::FPart& Part : QREscape::Parts)
+			assert(std::string(Table[Way].Hint).find(Part.Name) != std::string::npos && std::string(Table[Way].Hint).find(Part.From) != std::string::npos);
+		assert(std::string(HoldHint(Ending::Escape)).find(std::to_string(int(QREscape::WatchCm / 100.)) + " m") != std::string::npos);
+	}
+	// a save that stood at the council before chapters 21 to 23 were written still does
+	{
+		Facts W{};
+		W[F_WorldCamps] = W[F_WorldTalkers] = W[F_WorldPosts] = W[F_WorldLeads] = 3;
+		Mask F = (Bit(FirstWay) - 1u) & ~(Bit(Find("MQ_021")) | Bit(Find("MQ_022")) | Bit(Find("MQ_023"))), K = 0;
+		assert(Advance(F, K, 0, W).Mission == Find("MQ_021"));   // not there yet: the new chapters come first
+		F |= Bit(LastWay);
+		K = 0;
+		assert(Advance(F, K, 0, W).Mission == Council && !(K & AllWays));
+	}
 	// a story that is over stays over, whatever chapters were added since
 	{
 		Facts W{};
@@ -165,15 +198,35 @@ int main(int Argc, char** Argv)
 		assert(A.Completed < 0 && A.Mission == -1);
 	}
 
+	// ── the capital: any three leads, and never more than the world has ──
+	{
+		const Row& R = Table[Find("MQ_021")];
+		Facts W{};
+		W[F_WorldLeads] = LeadsInWorld(0, true, 5, 2);
+		W[F_Leads] = Leads(1, 0, 1);
+		assert(Target(R.Lines[0], W) == 3 && !LineMet(R.Lines[0], W));
+		W[F_Leads] = Leads(1, 1, 1);                        // two fragments were sold: a post and a friend will do
+		assert(LineMet(R.Lines[0], W));
+		W[F_WorldLeads] = LeadsInWorld(1, false, 0, 0);    // one fragment out of a trade, nothing else out there
+		W[F_Leads] = 1;
+		assert(Target(R.Lines[0], W) == 1 && LineMet(R.Lines[0], W) && !Absent(R, W));
+		W[F_WorldLeads] = LeadsInWorld(0, false, 0, 0);
+		assert(Absent(R, W));                                // no capital, no wrecks: the chapter is left out
+	}
+	// ── nobody to feed ──
+	assert(FoodDays(0., 0, 0) == 0 && FoodDays(0., 0, 3) >= 5 && FoodDays(4.9, 2, 5) == 4 && FoodDays(0., 3, 0) == 0);
+
 	// ── a world without camps or Remnant sites still ends ──
 	{
 		Facts Bare{};
 		Mask F = 0, K = 0;
 		for (int I = 0; I < Count; ++I) if (Playable(Table[I])) Satisfy(I, Bare);
 		Bare[F_WorldCamps] = 0; Bare[F_WorldTalkers] = 0; Bare[F_WorldRemnants] = 0; Bare[F_WorldPosts] = 0; Bare[F_WorldSurvivors] = 8;
+		Bare[F_WorldLeads] = 0; Bare[F_WorldMap] = 0;
 		assert(Join(F, K, Bare) == -1);
 		assert((K & Bit(Find("MQ_016"))) && (K & Bit(Find("MQ_017"))) && (K & Bit(Find("MQ_018"))) && (K & Bit(Find("MQ_019"))) && (K & Bit(Find("MQ_020"))) && (K & Bit(Find("MQ_022"))) && (K & Bit(Find("MQ_023"))));
 		assert((F & Bit(Find("MQ_029"))) && !(F & Bit(Find("MQ_016"))));
+		assert((K & Bit(Find("MQ_013"))) && (K & Bit(Find("MQ_021"))));
 	}
 
 	// ── nobody left alive: people are never demanded ──
@@ -233,7 +286,6 @@ int main(int Argc, char** Argv)
 	{
 		assert(EndingBlock(Path, 0) && EndingBlock(Ending::None, ~Mask(0)));
 		assert(DawnCounts(Path, true) && !DawnCounts(Ending::None, true));
-		if (Path == Ending::Escape && !Playable(Table[Find("MQ_025")])) continue;
 		assert(!EndingBlock(Path, ~Mask(0)));
 		// a course that can be chosen says what it means, and closes in its own words
 		assert(std::string(EndingPromise(Path)).size() > 30 && std::string(EndingDecided(Path)).size() > 20);
@@ -260,6 +312,9 @@ int main(int Argc, char** Argv)
 		O.Path = Ending::Rescue;
 		const auto Heard = Report(O);
 		assert(Heard.size() == 9 && Heard[0] == "Day 41. The colony chose: to signal for rescue." && Heard[1].find("signal was heard") != std::string::npos);
+		O.Path = Ending::Escape;
+		const auto Lifted = Report(O);
+		assert(Lifted.size() == 9 && Lifted[0] == "Day 41. The colony chose: to build a way off." && Lifted[1].find("one sleeper") != std::string::npos);
 		Outcome Empty;
 		const auto Bare = Report(Empty);
 		assert(Bare.size() == 7 && Bare[1] == "Nobody else lives in the camp. You held it alone." &&

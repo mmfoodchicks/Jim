@@ -118,7 +118,9 @@ namespace QRMapWorld
 	static bool RaidersAbout(UWorld* World)
 	{
 		for (TActorIterator<AQRNPCActor> It(World); It; ++It)
-			if (It->FindComponentByClass<UQRRaidPartyAI>() && !(It->Survival && It->Survival->bIsDead)) return true;
+			// The guards of a foreign post stay where they are.
+			if (const auto* Raider = It->FindComponentByClass<UQRRaidPartyAI>();
+				Raider && Raider->IsRaiding() && !(It->Survival && It->Survival->bIsDead)) return true;
 		return false;
 	}
 

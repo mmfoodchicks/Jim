@@ -73,7 +73,8 @@ namespace QRJournal
 		{TEXT("QRGuide_Fiber"),TEXT("Gathering fiber"),TEXT("Look low around the landing site for ferns and fiber grass. Move close, aim at the plant and press F when prompted. Check hand crafting for bindings before spending your last fiber."),TEXT("MAT_FIBER_BUNDLE")},
 		{TEXT("QRGuide_Study"),TEXT("Reading wildlife"),TEXT("Stay within 35 m and hold V while aiming at an animal or its remains. Keep your distance from young animals and watch the adults. Open Fauna to revisit the evidence."),nullptr},
 		{TEXT("QRGuide_Water"),TEXT("Checking drinking water"),TEXT("Select your canteen and check the label on the belt. Safe and Unsafe describe the contents. Empty means you need a refill. Check again after filling from a new source."),nullptr},
-		{TEXT("QRGuide_Wear"),TEXT("Tool condition"),TEXT("The strip below a tool shows its remaining condition. Red means 20% or less. Check the inventory tooltip for exact wear before leaving camp."),TEXT("TOL_STONE_PICK")}
+		{TEXT("QRGuide_Wear"),TEXT("Tool condition"),TEXT("The strip below a tool shows its remaining condition. Red means 20% or less. Check the inventory tooltip for exact wear before leaving camp."),TEXT("TOL_STONE_PICK")},
+		{TEXT("QRGuide_Defence"),TEXT("Defending the camp"),TEXT("Raiders come for something: food, medicine, weapons or remnant parts. Open walls, dark corners and too few guards draw them in. Put a watch post on the side they come from, a weapon rack and an ammunition locker close to the walls, a safe room and a rally point behind them. Your people use all of it by themselves. A raider killed with a full sack drops it."),nullptr}
 	};
 
 	const FGuide* Guide(FName Id)
@@ -137,10 +138,65 @@ namespace QRJournal
 		}
 	}
 
+	// Raids: one page each, the newest first, off the replicated board as well
+	// (UQRDefenceDirector writes them).
+	const FName RaidSection(TEXT("Raids"));
+	int32 RaidIndex(FName Id)
+	{
+		const FString Text=Id.ToString();
+		return Text.StartsWith(TEXT("QRRaid_")) ? FCString::Atoi(*Text.RightChop(7)) : INDEX_NONE;
+	}
+	const FQRRaidReport* Raid(const UObject* Near,FName Id)
+	{
+		const UQRColonyBoardComponent* Board=UQRColonyBoardComponent::Get(Near);
+		const int32 Index=RaidIndex(Id);
+		return Board && Board->Raids.IsValidIndex(Index) ? &Board->Raids[Index] : nullptr;
+	}
+	void RaidPages(const UQRColonyBoardComponent* Board,TArray<FQRCodexEntry>& Out)
+	{
+		if (!Board) return;
+		for (int32 I=0; I<Board->Raids.Num(); ++I)
+		{
+			FQRCodexEntry E;
+			E.Id=FName(*FString::Printf(TEXT("QRRaid_%02d"),I));
+			E.Category=RaidSection;
+			E.DisplayName=FText::FromString(FString::Printf(TEXT("%s, day %d"),*Board->Raids[I].Title,Board->Raids[I].Day));
+			E.State=State::Known;
+			Out.Add(E);
+		}
+	}
+
+	// The host writes the Places down, in its own journal. On a guest's
+	// machine their names come over with the story.
+	void SentPlaces(const UQRColonyBoardComponent* Board, TArray<FQRCodexEntry>& Out)
+	{
+		if (!Board || !Board->GetOwner() || Board->GetOwner()->HasAuthority()) return;
+		TMap<FString,int32> Said;   // three wrecks may share a name
+		for (const FString& Name : Board->Story.Places)
+		{
+			FQRCodexEntry E;
+			E.Id=FName(*FString::Printf(TEXT("QRPlace_%s_%d"),*Name,++Said.FindOrAdd(Name)));
+			E.Category=TEXT("POI");
+			E.DisplayName=FText::FromString(Name);
+			E.State=State::Observed;
+			E.SeenCount=1;
+			Out.Add(E);
+		}
+	}
+
+	FQRCodexEntry Entry(UQRCodexSubsystem* Book, FName Id)
+	{
+		TArray<FQRCodexEntry> Sent;
+		SentPlaces(UQRColonyBoardComponent::Get(Book),Sent);
+		for (const FQRCodexEntry& E : Sent) if (E.Id==Id) return E;
+		return Book->GetEntry(Id);
+	}
+
 	TArray<FQRCodexEntry> Visible(UQRCodexSubsystem* Book)
 	{
 		TArray<FQRCodexEntry> Result;
 		StoryPages(UQRColonyBoardComponent::Get(Book),Result);
+		RaidPages(UQRColonyBoardComponent::Get(Book),Result);
 		for (const auto& Page : Guides)
 		{
 			FQRCodexEntry E;
@@ -160,6 +216,7 @@ namespace QRJournal
 				Result.Add(MoveTemp(E));
 			}
 		}
+		SentPlaces(UQRColonyBoardComponent::Get(Book),Result);
 		return Result;
 	}
 
@@ -276,6 +333,8 @@ void UQRCodexWidget::RefreshEntryList()
 		if (Query.IsEmpty() || Title(E).Contains(Query) || QRJournal::Label(E.Category).Contains(Query)) return false;
 		if (const auto* Page=QRJournal::Guide(E.Id))
 			return !FString(Page->Note).Contains(Query) && !FString(TEXT("Guide")).Contains(Query);
+		if (const auto* Told=QRJournal::Raid(Codex,E.Id))
+			return !FString::Join(Told->Lines,TEXT(" ")).Contains(Query);
 		if (E.State>=EQRCodexDiscoveryState::Known && E.Description.ToString().Contains(Query)) return false;
 		return !FString(Stage(E.State)).Contains(Query);
 	});
@@ -285,6 +344,9 @@ void UQRCodexWidget::RefreshEntryList()
 		const int32 ChapterA=QRJournal::StoryIndex(A.Id), ChapterB=QRJournal::StoryIndex(B.Id);
 		if (ChapterA!=INDEX_NONE || ChapterB!=INDEX_NONE)
 			return ChapterB==INDEX_NONE || (ChapterA!=INDEX_NONE && ChapterA<ChapterB);
+		const int32 RaidA=QRJournal::RaidIndex(A.Id), RaidB=QRJournal::RaidIndex(B.Id);
+		if (RaidA!=INDEX_NONE || RaidB!=INDEX_NONE)
+			return RaidB==INDEX_NONE || (RaidA!=INDEX_NONE && RaidA<RaidB);
 		return QRJournal::Title(A)<QRJournal::Title(B);
 	});
 	if (!Entries.ContainsByPredicate([this](const FQRCodexEntry& E){return E.Id==SelectedId;}))
@@ -296,7 +358,7 @@ void UQRCodexWidget::RefreshEntryList()
 	for (const auto& E : Entries)
 	{
 		const bool bChapter = QRJournal::StoryIndex(E.Id)!=INDEX_NONE;
-		const bool bGuide = bChapter || QRJournal::Guide(E.Id)!=nullptr;
+		const bool bGuide = bChapter || QRJournal::RaidIndex(E.Id)!=INDEX_NONE || QRJournal::Guide(E.Id)!=nullptr;
 		if (bGuide) ++GuideCount;
 		else if (E.State>=EQRCodexDiscoveryState::Known) ++Complete;
 		auto* B = WidgetTree->ConstructWidget<UQRCodexCategoryButton>(UQRCodexCategoryButton::StaticClass());
@@ -305,11 +367,12 @@ void UQRCodexWidget::RefreshEntryList()
 		QRFieldUI::Style(B,E.Id==SelectedId ? QRFieldUI::Action : QRFieldUI::Well);
 		auto* Card = QRFieldMenu::Card(WidgetTree,B);
 		QRFieldMenu::Wrap(WidgetTree,Card,Title(E),15,QRFieldUI::Paper,3);
-		QRFieldMenu::Wrap(WidgetTree,Card,QRJournal::Label(E.Category)+TEXT("    /    ")+(bChapter ? (E.State>=EQRCodexDiscoveryState::Known ? TEXT("Done") : TEXT("Now")) : bGuide ? TEXT("Guide") : Stage(E.State)),
+		QRFieldMenu::Wrap(WidgetTree,Card,QRJournal::Label(E.Category)+TEXT("    /    ")+(bChapter ? (E.State>=EQRCodexDiscoveryState::Known ? TEXT("Done") : TEXT("Now")) : !bGuide ? Stage(E.State) :
+			QRJournal::RaidIndex(E.Id)!=INDEX_NONE ? TEXT("Report") : TEXT("Guide")),
 			11,E.State>=EQRCodexDiscoveryState::Known ? QRFieldUI::Dawn : QRFieldUI::Ice);
 		EntryList->AddChild(B);
 	}
-	ProgressText->SetText(FText::FromString(FString::Printf(TEXT("%d discoveries    /    %d researched or mastered    /    %d story and guide pages"),Entries.Num()-GuideCount,Complete,GuideCount)));
+	ProgressText->SetText(FText::FromString(FString::Printf(TEXT("%d discoveries    /    %d researched or mastered    /    %d pages of story, raids and guides"),Entries.Num()-GuideCount,Complete,GuideCount)));
 	ShowDetail();
 }
 
@@ -359,6 +422,18 @@ void UQRCodexWidget::ShowDetail()
 		ShowStoryPage(Body);
 		return;
 	}
+	if (const auto* Told = QRJournal::Raid(Codex,SelectedId))
+	{
+		const int32 Minutes = FMath::Clamp(FMath::RoundToInt(Told->Hour*60.f),0,24*60-1);
+		QRFieldMenu::Wrap(WidgetTree,Body,FString::Printf(TEXT("RAIDS    /    DAY %d, %02d:%02d"),Told->Day,Minutes/60,Minutes%60),
+			12,QRFieldUI::Dawn,6,90);
+		QRFieldMenu::Wrap(WidgetTree,Body,Told->Title,21,QRFieldUI::Paper,12);
+		Body->AddChildToVerticalBox(QRFieldUI::Rule(WidgetTree,Told->bLoss ? QRFieldUI::Dawn : QRFieldUI::Action,2));
+		for (const FString& Line : Told->Lines) QRFieldMenu::Wrap(WidgetTree,Body,Line,16,QRFieldUI::Paper,8);
+		if (Told->Advice.Num()>0) QRFieldMenu::Wrap(WidgetTree,Body,TEXT("BEFORE THE NEXT ONE"),12,QRFieldUI::Ice,6,90);
+		for (const FString& Line : Told->Advice) QRFieldMenu::Wrap(WidgetTree,Body,Line,15,QRFieldUI::Paper,8);
+		return;
+	}
 	if (const auto* Page = QRJournal::Guide(SelectedId))
 	{
 		QRFieldMenu::Wrap(WidgetTree,Body,TEXT("SURVIVAL    /    FIELD GUIDE"),12,QRFieldUI::Dawn,6,90);
@@ -370,7 +445,7 @@ void UQRCodexWidget::ShowDetail()
 		QRFieldMenu::Wrap(WidgetTree,Body,Page->Note,16,QRFieldUI::Paper,10);
 		return;
 	}
-	const auto E = Codex->GetEntry(SelectedId);
+	const auto E = QRJournal::Entry(Codex,SelectedId);
 	if (E.Id.IsNone() || E.State==EQRCodexDiscoveryState::Undiscovered) return;
 	QRFieldMenu::Wrap(WidgetTree,Body,QRJournal::Label(QRJournal::Section(E.Category)).ToUpper()+TEXT("    /    ")+QRJournal::Stage(E.State),12,QRFieldUI::Dawn,6,90);
 	QRFieldMenu::Wrap(WidgetTree,Body,QRJournal::Title(E),21,QRFieldUI::Paper,12);

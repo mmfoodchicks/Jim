@@ -227,6 +227,11 @@ EQRInventoryResult UQRInventoryComponent::AddStack(UQRItemInstance* Item,int32& 
 		OutRemainder = Item ? Item->Quantity : 0;
 		return EQRInventoryResult::InvalidItem;
 	}
+	if (!Takes(Item->Definition))
+	{
+		OutRemainder = Item->Quantity;
+		return EQRInventoryResult::WrongSlot;
+	}
 
 	// Clamp at runtime so malformed CSV data (negative MassKg/VolumeLiters) can't bypass limits
 	const float MassKg    = FMath::Max(Item->Definition->MassKg,    0.001f);

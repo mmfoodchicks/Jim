@@ -35,10 +35,12 @@ void AQRCampEnvoy::BeginPlay()
 		Survival->PreDamageFilter = [WeakThis](float Amount, AActor* Causer) -> float
 		{
 			AQRCampEnvoy* Self = WeakThis.Get();
-			if (AQRCharacter* Player = Self ? Cast<AQRCharacter>(Causer) : nullptr)
+			if (Self && Cast<APawn>(Causer))
 			{
+				AQRCharacter* Player = Cast<AQRCharacter>(Causer);
 				Self->HurtBy = Player;
-				if (Self->Camp) Self->Camp->EnvoyHurt(Player);
+				Self->HurtAt = Self->GetWorld()->GetTimeSeconds();
+				if (Player && Self->Camp) Self->Camp->EnvoyHurt(Player);
 			}
 			return Amount;
 		};
@@ -87,5 +89,6 @@ void AQRCampEnvoy::Interact_Implementation(AQRCharacter* By)
 void AQRCampEnvoy::OnNPCDied()
 {
 	Super::OnNPCDied();
-	if (HasAuthority() && Camp) Camp->EnvoyDied(HurtBy.Get());
+	if (!HasAuthority() || !Camp) return;
+	Camp->EnvoyDied(GetWorld()->GetTimeSeconds() - HurtAt <= QRCamp::BlameSeconds ? HurtBy.Get() : nullptr);
 }

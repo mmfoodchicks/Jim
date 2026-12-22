@@ -1,6 +1,7 @@
 #include "QRItemPresentation.h"
 #include "QRFieldArt.h"
 #include "QRFieldGeometry.h"
+#include "QRFoodLore.h"
 #include "QRFieldCaptures.inl"
 #include "QRItemCatalog.h"
 #include "QRItemDefinition.h"
@@ -123,6 +124,24 @@ namespace QRItemPresentation
 		return Cache(int32(G),QRFieldArt::Icon(G));
 	}
 
+	// Tooltips don't wrap: break a sentence into lines, each on a line of its own.
+	static FString Wrapped(const FString& Sentence, int32 Width)
+	{
+		TArray<FString> Words;
+		Sentence.ParseIntoArray(Words,TEXT(" "));
+		FString Out, Line;
+		for (const FString& Word : Words)
+		{
+			if (!Line.IsEmpty() && Line.Len()+1+Word.Len()>Width)
+			{
+				Out += TEXT("\n")+Line;
+				Line.Reset();
+			}
+			Line += Line.IsEmpty() ? Word : TEXT(" ")+Word;
+		}
+		return Line.IsEmpty() ? Out : Out+TEXT("\n")+Line;
+	}
+
 	FString Tooltip(const UQRItemInstance* Item)
 	{
 		if (!Item || !Item->Definition) return FString();
@@ -134,7 +153,8 @@ namespace QRItemPresentation
 		if (D->MaxDurability>0)
 			Text += FString::Printf(TEXT("\nCondition   %d%%     %.0f / %.0f"),QRFieldGeometry::Condition(Item->Durability,D->MaxDurability),Item->Durability<0?D->MaxDurability:Item->Durability,D->MaxDurability);
 		if (D->LiquidCapacityML>0) Text += TEXT("\n")+Item->GetLiquidLabel();
-		for (const FName& Part : Item->FittedParts)
+		if (D->Category==EQRItemCategory::Food) Text += Wrapped(UQRFoodLore::Describe(Item).ToString(),58);
+		else for (const FName& Part : Item->FittedParts)
 			Text += (Part.ToString().StartsWith(TEXT("AMO_")) ? TEXT("\nShoots   ") : TEXT("\nFitted   "))
 				+ FQRItemCatalog::DisplayNameOf(Part).ToString();
 		if (!D->Description.IsEmpty())

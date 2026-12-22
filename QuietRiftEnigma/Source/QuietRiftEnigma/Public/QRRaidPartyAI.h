@@ -4,23 +4,29 @@
 #include "Components/ActorComponent.h"
 #include "QRTypes.h"
 #include "QRWorldGenTypes.h"
+#include "QRDefenceRules.h"
 #include "QRRaidPartyAI.generated.h"
 
-class UQRSurvivalComponent;
 class AActor;
+class AQRFramePiece;
+class UQRDefenceDirector;
+class UQRInventoryComponent;
+class UQRSurvivalComponent;
 
 
 /**
  * Raid-party AI state. Drives the tick-based FSM in UQRRaidPartyAI.
  *
- *   Marching — walking from spawn toward TargetLocation. Switches to
- *              Engage if a hostile pawn enters PerceptionRadius.
+ *   Marching — along the route to the store they are after (or to
+ *              TargetLocation). Fights whoever they would turn on.
  *   Engage   — attacks the closest valid target. Returns to Marching
  *              when no targets remain.
- *   Retreat  — health below RetreatHealthFrac, head back toward
- *              CampOrigin. Survivors that reach origin "rejoin" their
- *              camp (currently destroyed; rejoin pathway is a follow-up).
+ *   Retreat  — wounded, called back or done: home to CampOrigin with what is
+ *              in the sack. The camp gets both back.
  *   Dead     — killed in combat. Tick disabled.
+ *   Breaking — hammering down the wall, door or gate in the way.
+ *   Looting  — at a depot, locker or weapon rack, filling the sack.
+ *   Holding  — covers the others, or keeps the defenders looking the wrong way.
  */
 UENUM(BlueprintType)
 enum class EQRRaidPartyState : uint8
@@ -29,6 +35,9 @@ enum class EQRRaidPartyState : uint8
 	Engage   UMETA(DisplayName = "Engaging"),
 	Retreat  UMETA(DisplayName = "Retreating"),
 	Dead     UMETA(DisplayName = "Dead"),
+	Breaking UMETA(DisplayName = "Breaking in"),
+	Looting  UMETA(DisplayName = "Looting"),
+	Holding  UMETA(DisplayName = "Holding"),
 };
 
 
@@ -37,6 +46,10 @@ enum class EQRRaidPartyState : uint8
  * UQRSurvivalComponent and the actor will march toward TargetLocation
  * (set by AQRFactionCamp when the raid launches), engage anything it
  * sees, retreat when wounded.
+ *
+ * UQRDefenceDirector plans the party: who takes, covers, comes in from the
+ * side or draws people away, which store and which way in. This component
+ * walks, breaks in, loots, shoots and carries (QRDefenceRules.h).
  *
  * Tick-based — no behavior tree asset needed for v1. Real BTs are a
  * follow-on once NavMesh is in place. This component is the bridge
@@ -120,6 +133,30 @@ public:
 	UPROPERTY(BlueprintReadOnly, Category = "QR|Raid|State")
 	EQRRaidExperienceTier ExperienceTier = EQRRaidExperienceTier::Competent;
 
+	// ── The plan (UQRDefenceDirector) ─────────────────────
+	QRDefence::Part Part = QRDefence::Part::Cover;
+	QRDefence::Goal Goal = QRDefence::Goal::None;
+	TWeakObjectPtr<AActor> Store;      // the depot, locker or rack
+	TArray<FVector> Route;             // where to go, one after the other
+	TArray<FVector> WayOut;            // out of the house: inside, outside
+	bool  bInside = false;             // came through that way
+	bool  bByOpenWay = false;          // and nothing had to be broken for it
+	int32 StoresTried = 0;
+
+	static QRDefence::Tier TierOf(EQRRaidExperienceTier Tier) { return static_cast<QRDefence::Tier>(static_cast<uint8>(Tier)); }
+	// Out on a raid. A guard at a post of the capital is not.
+	bool IsRaiding() const { return RaidSerial > 0; }
+	bool IsLaden() const { return SackKg() > 0.0f; }
+	float SackKg() const;
+	// Still up, still after goods and with an empty sack.
+	bool WantsGoods() const;
+	UQRInventoryComponent* OpenSack();
+	void StartRoute();
+	// Called back: home, with what they have.
+	void SendHome();
+	// Out of time: off the field. What they carried stays where they stood.
+	void TakeOffField();
+
 	// Restamp speeds / perception / damage / retreat threshold from the
 	// experience ladder. Inexperienced -> loud, panicky, soft hits.
 	// Competent -> baseline. Veteran -> wide perception, faster march,
@@ -167,6 +204,47 @@ private:
 	void SetState(EQRRaidPartyState NewState);
 
 	bool MoveToward(const FVector& Destination, float Speed, float DeltaTime);
-	AActor* ScanForHostile() const;
 	bool ShouldRetreat() const;
+
+	// One state each.
+	void March(float DeltaTime);
+	void Fight(float DeltaTime);
+	void GoOnHome(float DeltaTime);
+	void BreakIn(float DeltaTime);
+	void TakeGoods();
+	void Hold(float DeltaTime);
+
+	UQRDefenceDirector* Director() const;
+	// Whom to turn on now, looked up three times a second.
+	AActor* LookForFight();
+	bool AtStore() const;
+	// Something is in the way: a wall to break, or a rock to walk round.
+	// True when neither helped for a while.
+	bool Hindered(const FVector& Aim, float DeltaTime);
+	AQRFramePiece* PieceAhead(const FVector& Aim) const;
+	// This way leads nowhere: another store, or home.
+	void GiveUpHere();
+	void GoHome();
+	void LetGoOf(AActor* Target);
+	bool ShootAt(AActor& Target, bool bOnPost);
+	void SwingArm() const;
+	void FaceTo(const FVector& At) const;
+	float Pace() const;
+	void DropSack();
+
+	UPROPERTY() TObjectPtr<UQRInventoryComponent> Sack;
+	mutable TWeakObjectPtr<UQRDefenceDirector> Planner;
+	TWeakObjectPtr<AQRFramePiece> Wall;
+	TWeakObjectPtr<AActor> Shunned;    // could not be got at: leave them alone
+	double ShunUntil = 0.0;
+	FVector Detour = FVector::ZeroVector;
+	float DetourLeft = 0.0f;
+	float LookTimer = 0.0f;
+	float ShotTimer = 0.0f;
+	float BreakSeconds = 0.0f;
+	float HeldSeconds = 0.0f;
+	int32 Detours = 0;
+	int32 RouteLeg = 0;
+	int32 HomeLeg = 0;
+	bool bHomeward = false;            // broke off to hammer on the way back
 };

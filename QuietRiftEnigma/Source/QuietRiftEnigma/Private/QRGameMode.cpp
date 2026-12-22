@@ -1,4 +1,6 @@
 #include "QRGameMode.h"
+#include "QRFoodLore.h"
+#include "QRFoodStore.h"
 #include "QRCrashClearing.h"
 #include "QRClearingLayout.h"
 #include "QRWildlands.h"
@@ -41,6 +43,7 @@
 #include "QRRemnantSite.h"
 #include "QRItemInstance.h"
 #include "QRCampFood.h"
+#include "QRWorkdayRules.h"
 #include "QRItemDefinition.h"
 #include "QRSaveTypes.h"
 #include "QRSaveSnapshotLibrary.h"
@@ -808,6 +811,7 @@ void AQRGameMode::ApplyLoadedDataToPlayer(AQRCharacter* Player)
 		{
 			Codex->ImportEntries(PendingLoadedData.CodexEntries);
 		}
+		if (UQRFoodLore* Lore = UQRFoodLore::Get(this)) Lore->Restore(PendingLoadedData.FoodKnowledge);
 		{
 			// Run UNCONDITIONALLY — RestoreFromSave owns the teardown of
 			// existing tagged pieces, so a zero-piece save must still
@@ -1244,7 +1248,7 @@ void AQRGameMode::RestoreCamps(UWorld* W, const TArray<FQRCampSaveData>& Camps)
 		St.NextRaidSerial       = C.NextRaidSerial;
 		St.LastCreditedSerial   = C.LastCreditedSerial;
 		Sim->RestoreSavedState(St, C.PopulationFraction);
-		if (C.bLeaderDead) It->RestoreLeaderDead();
+		It->RestoreLeader(!C.bLeaderDead);
 		It->RestoreNeighbour(C);
 		++Matched;
 	}
@@ -1693,6 +1697,7 @@ bool AQRGameMode::BuildSaveData(FQRGameSaveData& Data)
 		{
 			Codex->ExportEntries(Data.CodexEntries);
 		}
+		if (const UQRFoodLore* Lore = UQRFoodLore::Get(this)) Lore->Capture(Data.FoodKnowledge);
 
 		// v4: ground items (drops, wreck loot not picked up, overflow).
 		CaptureWorldItems(W, Data.WorldItems);
@@ -1855,6 +1860,8 @@ void AQRGameMode::CaptureDeadAsRevived(const AQRCharacter* Player, FQRSurvivorSa
 	Out.Oxygen          = Vitals->MaxOxygen;
 	Out.CoreTemperature = 37.0f;
 	Out.ActiveInjuries.Reset();
+	Out.Meals.Reset();
+	Out.PoisonInBody.Reset();
 	Out.WorldLocation   = GetRespawnLocation();
 }
 
@@ -2735,18 +2742,37 @@ void AQRGameMode::BroadcastColonyAlert(const FText& Message) const
 	for (FConstPlayerControllerIterator It = W->GetPlayerControllerIterator(); It; ++It)
 	{
 		APlayerController* PC = It->Get();
-		if (!PC || !PC->IsLocalController()) continue;
-		if (AQRHUD* HUD = Cast<AQRHUD>(PC->GetHUD()))
+		if (!PC) continue;
+		if (!PC->IsLocalController())
+		{
+			// A guest's screen is on their own machine.
+			if (AQRCharacter* Guest = Cast<AQRCharacter>(PC->GetPawn())) Guest->NotifyHUD(Message);
+		}
+		else if (AQRHUD* HUD = Cast<AQRHUD>(PC->GetHUD()))
 		{
 			HUD->PushNotification(Message, 8.0f, /*bIsWarning*/ true);
 		}
 	}
 }
 
+// Food in a depot that can be handed out now. Spoiled stock is not a ration:
+// the same line the cookfire and the trial payment draw (QRCampFood::Usable).
+// Nor is what still hangs on a drying rack.
+static bool QRIsStoreFood(const AQRDepotActor* Depot, const UQRItemInstance* I)
+{
+	if (!I || !I->Definition || I->Definition->Category != EQRItemCategory::Food || I->Quantity <= 0
+		|| !QRCampFood::Usable(I->SpoilProgress)) return false;
+	const AQRFoodStore* Rack = Cast<AQRFoodStore>(Depot);
+	return !Rack || !Rack->IsHanging(I);
+}
+
 int32 AQRGameMode::CountDepotFood() const
 {
 	UWorld* W = GetWorld();
 	if (!W) return 0;
+	const UQRFoodLore* Lore = UQRFoodLore::Get(this);
+	bool bCookAtWork = false;
+	QRForEachLivingColonist(W, [&bCookAtWork](AQRNPCColonist* C) { bCookAtWork |= C->ColonistRole == EQRNPCRole::Cook && !C->IsOnTrip(); });
 	int32 Total = 0;
 	for (TActorIterator<AQRDepotActor> It(W); It; ++It)
 	{
@@ -2754,12 +2780,12 @@ int32 AQRGameMode::CountDepotFood() const
 		if (!Inv) continue;
 		for (const UQRItemInstance* I : Inv->Items)
 		{
-			// Spoiled stock is not a ration: the same line the cookfire and
-			// the trial payment draw (QRCampFood::Usable).
-			if (I && I->Definition && I->Definition->Category == EQRItemCategory::Food
-				&& QRCampFood::Usable(I->SpoilProgress))
+			// Known poison feeds nobody, unless there is a cook whose fire takes it out.
+			if (QRIsStoreFood(*It, I) && (!Lore || Lore->Feeds(I, bCookAtWork)))
 			{
-				Total += FMath::Max(0, I->Quantity);
+				// In rations: raw food is one, a cooked dish two or more.
+				const FQRFoodStats& Food = I->Definition->FoodStats;
+				Total += FMath::Max(0, I->Quantity) * QRWorkday::Rations(Food.CaloriesRaw, Food.CaloriesCooked);
 			}
 		}
 	}
@@ -2782,36 +2808,96 @@ void AQRGameMode::ConsumeDailyRations(int32 Days)
 	if (Mouths <= 0) return;
 
 	const float Need = Mouths * FoodRationPerColonistPerDay * Days + RationCarry;
-	const int32 Wanted = FMath::FloorToInt(Need);
+	const bool bWaited = RationCarry >= 1.0f;   // yesterday they waited for a taster's word
+	// Below zero = yesterday's dish still feeds them.
+	const int32 Wanted = FMath::Max(0, FMath::FloorToInt(Need));
 	RationCarry = Need - Wanted;
 	int32 ToEat = Wanted;
+	int32 FromDishes = 0;
 
-	for (TActorIterator<AQRDepotActor> It(W); It && ToEat > 0; ++It)
+	// What people know to be safe first, cooked meals before raw food, then
+	// what nobody has eaten yet, and never what is known to make ill
+	// (UQRFoodLore::ServingOf). The oldest goes first. By stack, not by id, so
+	// a rotten stack of the same food is neither eaten nor counted.
+	UQRFoodLore* Lore = UQRFoodLore::Get(this);
+	struct FServing { UQRInventoryComponent* Store; UQRItemInstance* Food; int32 Worth; int32 Rank; };
+	TArray<FServing> Table;
+	int32 Harmful = 0;
+	for (TActorIterator<AQRDepotActor> It(W); It; ++It)
 	{
 		UQRInventoryComponent* Inv = It->Storage;
 		if (!Inv) continue;
-		// Copy the edible stacks first: ConsumeInstance reshapes Items.
-		// By instance, not by id, so a rotten stack of the same food is
-		// neither eaten nor counted.
-		TArray<UQRItemInstance*> Edible;
 		for (UQRItemInstance* I : Inv->Items)
 		{
-			if (I && I->Definition && I->Definition->Category == EQRItemCategory::Food && I->Quantity > 0
-				&& QRCampFood::Usable(I->SpoilProgress))
-			{
-				Edible.Add(I);
-			}
-		}
-		for (UQRItemInstance* Stack : Edible)
-		{
-			if (ToEat <= 0) break;
-			const int32 Take = FMath::Min(ToEat, Stack->Quantity);
-			if (Inv->ConsumeInstance(Stack, Take)) ToEat -= Take;
+			if (!QRIsStoreFood(*It, I)) continue;
+			const QRSick::EServe Known = Lore ? Lore->ServingOf(I) : QRSick::EServe::Safe;
+			if (Known == QRSick::EServe::Never) { Harmful += I->Quantity; continue; }
+			const FQRFoodStats& Food = I->Definition->FoodStats;
+			const int32 Worth = QRWorkday::Rations(Food.CaloriesRaw, Food.CaloriesCooked);
+			Table.Add({Inv, I, Worth, (Known == QRSick::EServe::Safe ? 0 : 2) + (Worth >= 2 ? 0 : 1)});
 		}
 	}
+	Table.Sort([](const FServing& A, const FServing& B)
+	{
+		return A.Rank != B.Rank ? A.Rank < B.Rank : A.Food->SpoilProgress > B.Food->SpoilProgress;
+	});
+	TArray<AQRNPCColonist*> Eaters;
+	QRForEachLivingColonist(W, [&Eaters](AQRNPCColonist* C) { Eaters.Add(C); });
+	int32 Plate = FMath::RandRange(0, FMath::Max(Eaters.Num() - 1, 0));
+	int32 Unknown = 0;
+	int32 Held = 0;
+	FText NewFood;
+	TSet<FName> Tried;
+	for (const FServing& Row : Table)
+	{
+		if (ToEat <= 0) break;
+		// A food that may be poisonous for all anybody knows goes to one person
+		// first. In half an hour the whole camp knows.
+		int32 Most = Row.Food->Quantity;
+		if (Row.Rank >= 2 && Lore && Lore->NeedsTaster(Row.Food))
+		{
+			bool bSecond = false;
+			Tried.Add(Row.Food->Definition->ItemId, &bSecond);
+			Held += (Most - (bSecond ? 0 : 1)) * Row.Worth;
+			Most = bSecond ? 0 : 1;
+			if (NewFood.IsEmpty()) NewFood = Row.Food->Definition->DisplayName;
+		}
+		// A dish feeds more than one (QRWorkday::Rations); what is left of the
+		// last one counts tomorrow.
+		const int32 Take = FMath::Min(FMath::DivideAndRoundUp(ToEat, Row.Worth), Most);
+		if (Take <= 0) continue;
+		const bool bTrial = Row.Rank >= 2 && Lore && !Eaters.IsEmpty();
+		const TArray<FQRMeal> Meals = bTrial ? Lore->MealsIn(Row.Food) : TArray<FQRMeal>();
+		if (!Row.Store->ConsumeInstance(Row.Food, Take)) continue;
+		ToEat -= Take * Row.Worth;
+		if (Row.Worth >= 2) FromDishes += Take * Row.Worth;
+		if (!bTrial) continue;
+		// Nobody knows this food: each serving is somebody's risk, turn by turn.
+		Unknown += Take;
+		for (int32 Serving = 0; Serving < Take; ++Serving, ++Plate)
+			if (UQRSurvivalComponent* Body = Eaters[Plate % Eaters.Num()]->Survival) Lore->Serve(*Body, Meals);
+	}
+	if (ToEat < 0)
+	{
+		RationCarry += float(ToEat);
+		ToEat = 0;
+	}
+	// The others eat it tomorrow, on top of tomorrow's own. One day of that is
+	// no hunger yet; a second one in a row is.
+	const int32 Later = bWaited ? 0 : FMath::Min(ToEat, Held);
+	if (Later > 0)
+	{
+		ToEat -= Later;
+		RationCarry += float(Later);
+		BroadcastColonyAlert(FText::Format(
+			NSLOCTEXT("QR", "ColonyTaster", "{0}: nobody in camp has eaten that before. One of them tries it first, the others wait until tomorrow."), NewFood));
+	}
+	// A cook at work: a day fed mostly on hot dishes lifts everybody a little.
+	if (ColonyState && ToEat == 0 && FromDishes * 2 >= Wanted && Wanted > 0)
+		ColonyState->ApplyColonyMoraleEvent(QRWorkday::HotMealMorale);
 
-	UE_LOG(LogTemp, Log, TEXT("[QR Colony] %d colonist(s) ate %d of %d ration(s) over %d day(s)"),
-		Mouths, Wanted - ToEat, Wanted, Days);
+	UE_LOG(LogTemp, Log, TEXT("[QR Colony] %d colonist(s) ate %d of %d ration(s) over %d day(s), %d from dishes, %d serving(s) nobody knew, %d waiting for a taster, %d left alone as harmful"),
+		Mouths, Wanted - ToEat - Later, Wanted, Days, FromDishes, Unknown, Later, Harmful);
 
 	if (ToEat > 0 && Wanted > 0)
 	{
@@ -2819,8 +2905,9 @@ void AQRGameMode::ConsumeDailyRations(int32 Days)
 		// share that went missing (capped at three days' worth).
 		const float Missing = static_cast<float>(ToEat) / Wanted;
 		if (ColonyState) ColonyState->ApplyColonyMoraleEvent(-10.0f * Missing * FMath::Min(Days, 3));
-		BroadcastColonyAlert(FText::Format(
-			NSLOCTEXT("QR", "ColonyHungry", "The colony went hungry: {0} of {1} rations missing. Stock the depot with food."),
+		BroadcastColonyAlert(FText::Format(Harmful > 0
+			? NSLOCTEXT("QR", "ColonyHungryPoison", "The colony went hungry: {0} of {1} rations missing. What is left in the stores makes people ill as it is: cook it or bring something else.")
+			: NSLOCTEXT("QR", "ColonyHungry", "The colony went hungry: {0} of {1} rations missing. Stock the depot with food."),
 			FText::AsNumber(ToEat), FText::AsNumber(Wanted)));
 	}
 }

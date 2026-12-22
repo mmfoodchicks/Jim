@@ -1062,6 +1062,13 @@ void UQRCraftingComponent::DeliverOutput(FName ItemId, int32 Quantity, TArray<FN
 			// Straight off the bench a gun is empty. (One without a count of
 			// its own is "found loaded" and would come with a free magazine.)
 			if (Def->Category == EQRItemCategory::Weapon) Made->LoadedRounds = 0;
+			// A dish remembers its raw foods: some poisons stay in after cooking.
+			if (const FQRRecipeTableRow* Recipe = FindRecipeRow(CurrentRecipeId))
+			{
+				TArray<FName> Inputs;
+				for (const FQRRecipeIngredient& In : Recipe->GetIngredients()) Inputs.Add(In.ItemId);
+				Made->RememberIngredients(Inputs);   // does nothing for anything but a dish
+			}
 			Inv->TryAddItem(Made, Remainder);
 			Left = FMath::Clamp(Remainder, 0, Left);
 		};

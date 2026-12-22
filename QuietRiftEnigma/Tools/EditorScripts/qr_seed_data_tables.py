@@ -270,6 +270,61 @@ BOARD_PIECES = [
 ]
 
 
+# The escape craft (MQ_025, 2026-12-22). AQREscapeCraft::Plan carries the same
+# row for a table that has not been seeded again; test_progression.py compares
+# the two. The three ship parts are fitted by hand afterwards, so they are not
+# in the cost. The actor builds its own look (ART_NEEDED.md).
+CRAFT_CLASS = "/Script/QuietRiftEnigma.QREscapeCraft"
+CRAFT_PIECES = [
+    # (RowId, DisplayName, MeshObjectPath, RequiredTechNodeId, [(ItemId, Qty), ...])
+    ("BLD_ESCAPE_CRAFT", "Escape Craft", "/Engine/BasicShapes/Cube.Cube", "TN_FLIGHT_T3",
+     [("MAT_SCRAP_METAL", 40), ("CMP_PLATE_PANEL", 16), ("CMP_FASTENER_SET", 10), ("MAT_POLYMER_SHEET", 8),
+      ("CMP_WIRE_COIL", 10), ("CMP_CIRCUIT_BOARD", 6), ("CMP_CAPACITOR_BANK", 4), ("MAT_SUNWIRE_INGOT", 6)]),
+]
+
+
+# The food stores (food safety pass, 2026-12-22): a drying rack, a sealed crate
+# and a cold store. AQRFoodStore::Plans carries the same rows for a table that
+# has not been seeded again; test_progression.py compares the two. Numbers:
+# QRFoodStoreRules.h. The actor builds its own look (ART_NEEDED.md).
+FOOD_CLASS = "/Script/QuietRiftEnigma.QRFoodStore"
+FOOD_PIECES = [
+    # (RowId, DisplayName, MeshObjectPath, RequiredTechNodeId, [(ItemId, Qty), ...])
+    ("PL_DRYING_RACK_T0", "Drying Rack", "/Engine/BasicShapes/Cube.Cube", "TN_FOOD_BASICS",
+     [("MAT_BRANCH", 8), ("MAT_BINDING_ROPE", 2)]),
+    ("PL_SEALED_CRATE_T0", "Sealed Food Crate", "/Engine/BasicShapes/Cube.Cube", "TN_AGRICULTURE_T1",
+     [("MAT_GLASSBARK_PLANK", 6), ("MAT_SMOKEBARK_RESIN", 2), ("CMP_CLOTH_BOLT", 1)]),
+    ("PL_COLD_STORE_T1", "Cold Store", "/Engine/BasicShapes/Cube.Cube", "TN_POWER_T2",
+     [("MAT_SCRAP_METAL", 6), ("CMP_PLATE_PANEL", 4), ("MAT_POLYMER_SHEET", 4), ("CMP_WIRE_COIL", 2),
+      ("CMP_CIRCUIT_BOARD", 1), ("CMP_FASTENER_SET", 2)]),
+]
+
+
+# Places to defend from (base defence, 2026-12-22): a watch post, a safe room, a
+# rally point and an ammunition locker. AQRDefencePiece::Plans carries the same
+# rows for a table that has not been seeded again; test_progression.py compares
+# the two. Numbers: QRDefenceRules.h. The actor builds its own look
+# (ART_NEEDED.md).
+DEFENCE_CLASS = "/Script/QuietRiftEnigma.QRDefencePiece"
+DEFENCE_PIECES = [
+    # (RowId, DisplayName, MeshObjectPath, RequiredTechNodeId, [(ItemId, Qty), ...])
+    ("BLD_WATCH_POST", "Watch Post", "/Engine/BasicShapes/Cube.Cube", "RS_WOODWORK_T0",
+     [("MAT_GLASSBARK_LOG", 8), ("MAT_GLASSBARK_PLANK", 6), ("MAT_BINDING_ROPE", 2)]),
+    ("BLD_SAFE_ROOM", "Safe Room", "/Engine/BasicShapes/Cube.Cube", "RS_METALWORK_T0",
+     [("MAT_STONE_BLOCK", 12), ("MAT_GLASSBARK_LOG", 6), ("MAT_SCRAP_METAL", 6)]),
+    ("BLD_RALLY_POINT", "Rally Point", "/Engine/BasicShapes/Cube.Cube", "RS_CAMP_T0",
+     [("MAT_BRANCH", 4), ("MAT_FIBER_BUNDLE", 6), ("MAT_GLASSBARK_LOG", 2)]),
+    ("PLACE_AMMUNITION_LOCKER", "Ammunition Locker", "/Engine/BasicShapes/Cube.Cube", "RS_ARMORY_T0",
+     [("MAT_SCRAP_METAL", 6), ("MAT_GLASSBARK_PLANK", 2), ("CMP_FASTENER_SET", 1)]),
+]
+# The gate is a cabin frame piece (AQRFramePiece::Plans has the same row), so
+# it needs no class. It wears the planked door until it has its own model.
+GATE_PIECES = [
+    ("BLD_GATE_TIMBER", "Timber Gate", "/Game/Meshes/walls_structures/SM_BLD_DOOR_WOOD.SM_BLD_DOOR_WOOD",
+     "RS_WOODWORK_T0", [("MAT_BINDING_ROPE", 2), ("MAT_GLASSBARK_LOG", 5)]),
+]
+
+
 def _cost_cell(costs):
     return "(" + ",".join("(ItemId={},Quantity={})".format(i, q) for i, q in costs) + ")"
 
@@ -333,7 +388,9 @@ def seed_build_catalog(overwrite=False):
     existing = {str(n) for n in dt.get_row_names()}
     wanted = ({r[0] for r in rows} | {g[0] for g in GAMEPLAY_PIECES}
               | {st[0] for st in STATION_PIECES} | {p[0] for p in POWER_PIECES}
-              | {b[0] for b in BOARD_PIECES})
+              | {b[0] for b in BOARD_PIECES} | {c[0] for c in CRAFT_PIECES}
+              | {f[0] for f in FOOD_PIECES} | {d[0] for d in DEFENCE_PIECES}
+              | {g[0] for g in GATE_PIECES})
     if not overwrite and wanted.issubset(existing):
         print("[seed-dt] DT_BuildCatalog : all {} piece rows present — "
               "skipped (run(overwrite=True) to rebuild)".format(len(wanted)))
@@ -361,12 +418,25 @@ def seed_build_catalog(overwrite=False):
     for row_id, pretty, obj_path, node, costs in BOARD_PIECES:
         lines.append('{},"{}",Structural,"{}","{}",{},"{}"'.format(
             row_id, pretty, obj_path, _cost_cell(costs), node, BOARD_CLASS))
+    for row_id, pretty, obj_path, node, costs in CRAFT_PIECES:
+        lines.append('{},"{}",Structural,"{}","{}",{},"{}"'.format(
+            row_id, pretty, obj_path, _cost_cell(costs), node, CRAFT_CLASS))
+    for row_id, pretty, obj_path, node, costs in FOOD_PIECES:
+        lines.append('{},"{}",Structural,"{}","{}",{},"{}"'.format(
+            row_id, pretty, obj_path, _cost_cell(costs), node, FOOD_CLASS))
+    for row_id, pretty, obj_path, node, costs in DEFENCE_PIECES:
+        lines.append('{},"{}",Structural,"{}","{}",{},"{}"'.format(
+            row_id, pretty, obj_path, _cost_cell(costs), node, DEFENCE_CLASS))
+    for row_id, pretty, obj_path, node, costs in GATE_PIECES:
+        lines.append('{},"{}",Door,"{}","{}",{},'.format(
+            row_id, pretty, obj_path, _cost_cell(costs), node))
     if not _fill_table_from_csv(dt, "\n".join(lines) + "\n"):
         return 0
 
     unreal.EditorAssetLibrary.save_loaded_asset(dt)
     total = (len(rows) + len(GAMEPLAY_PIECES) + len(STATION_PIECES)
-             + len(POWER_PIECES) + len(BOARD_PIECES))
+             + len(POWER_PIECES) + len(BOARD_PIECES) + len(CRAFT_PIECES)
+             + len(FOOD_PIECES) + len(DEFENCE_PIECES) + len(GATE_PIECES))
     print("[seed-dt] DT_BuildCatalog : {} rows ({} gameplay pieces, {} "
           "stations)".format(total, len(GAMEPLAY_PIECES), len(STATION_PIECES)))
     return total

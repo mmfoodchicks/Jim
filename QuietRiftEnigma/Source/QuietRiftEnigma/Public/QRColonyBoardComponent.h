@@ -2,6 +2,9 @@
 
 #include "CoreMinimal.h"
 #include "Components/ActorComponent.h"
+#include "QRDefenceRules.h"
+#include "QRFoodLore.h"
+#include "QRSaveTypes.h"
 #include "QRTypes.h"
 #include "QRColonyBoardComponent.generated.h"
 
@@ -66,6 +69,9 @@ struct FQRStoryBoard
 	// QRStory::Ending the council chose, and the outcome record.
 	UPROPERTY() uint8 Ending=0;
 	UPROPERTY() TArray<FString> Report;
+	// The names under Places in the journal, sorted. The journal itself is
+	// kept on the host's machine, so a guest reads them here.
+	UPROPERTY() TArray<FString> Places;
 	UPROPERTY() bool bOn=false;
 };
 
@@ -90,9 +96,18 @@ public:
 	UPROPERTY(Replicated) bool bSurveyOpen=false;
 	// The main questline (UQRStoryDirector).
 	UPROPERTY(Replicated) FQRStoryBoard Story;
+	// What people know about eating the wild things here (UQRFoodLore).
+	UPROPERTY(Replicated) TArray<FQRFoodNote> Foods;
+	// What the raids cost, newest first (UQRDefenceDirector writes it).
+	UPROPERTY(Replicated) TArray<FQRRaidReport> Raids;
 
 	static UQRColonyBoardComponent* Get(const UObject* WorldContext);
 	FString DeskNote(EQRNPCRole Desk) const;
+
+	// Shots, blows on a wall and the alarm, for people no player controls:
+	// every machine plays them (QRDefenceDirector.cpp).
+	static void Noise(const UObject* WorldContext, const FVector& At, QRDefence::Sound What);
+	UFUNCTION(NetMulticast, Unreliable) void Multicast_Noise(FVector At, uint8 What);
 
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 };
@@ -101,7 +116,8 @@ public:
 namespace QRSettlement
 {
 	enum ActionId { Select=1, Roster, Assign, Release, Promote, Dismiss, Work, Escort, Recall,
-		Store, Take, CycleFocus, Abandon, BurnBed, LimeBed, Scrub, SowPotato, ValueRoll=20, FullRoll=23 };
+		Store, Take, CycleFocus, Abandon, BurnBed, LimeBed, Scrub, SowPotato, ValueRoll=20, FullRoll=23,
+		SetUse=30 /* what a depot is for; the kind is the record */ };
 }
 
 // The orders the parley panel can send: to the person at another camp's gate,

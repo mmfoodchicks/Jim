@@ -250,6 +250,7 @@ namespace QRTrade
 		// The Science Directorate: an infirmary, glass and electronics.
 		{ QRCamp::Kind::Science, "MED_ANTIBIOTIC",                1,  3, QRCamp::Medicine },
 		{ QRCamp::Kind::Science, "MED_ANTITOXIN",                 1,  3, QRCamp::Medicine },
+		{ QRCamp::Kind::Science, "MED_ANTIPARASITIC",             1,  3, QRCamp::Medicine },
 		{ QRCamp::Kind::Science, "MED_PAINKILLERS",               2,  5, QRCamp::Medicine },
 		{ QRCamp::Kind::Science, "MED_SUTURE_KIT",                1,  2, QRCamp::Medicine },
 		{ QRCamp::Kind::Science, "MED_SPLINT",                    1,  3, QRCamp::Medicine },

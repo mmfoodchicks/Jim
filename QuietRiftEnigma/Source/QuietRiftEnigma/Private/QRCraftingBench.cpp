@@ -300,12 +300,19 @@ void AQRCraftingBench::HandleCraftOverflow(FName ItemId, int32 Quantity)
 	if (AQRWorldItem* Drop = W->SpawnActor<AQRWorldItem>(AQRWorldItem::StaticClass(), At, FRotator::ZeroRotator, SP))
 	{
 		Drop->InitializeFrom(Def, Quantity);
-		if (Def->Category == EQRItemCategory::Weapon)
+		if (Def->Category == EQRItemCategory::Weapon || Def->Category == EQRItemCategory::Food)
 		{
-			// A new gun is empty, on the ground as in the pack.
+			// A new gun is empty, on the ground as in the pack, and a dish
+			// remembers its raw foods there too.
 			UQRItemInstance* Made = NewObject<UQRItemInstance>(this);
 			Made->Initialize(Def, Quantity);
-			Made->LoadedRounds = 0;
+			if (Def->Category == EQRItemCategory::Weapon) Made->LoadedRounds = 0;
+			if (const FQRRecipeTableRow* Recipe = Crafting ? Crafting->GetRecipe(Crafting->CurrentRecipeId) : nullptr)
+			{
+				TArray<FName> Inputs;
+				for (const FQRRecipeIngredient& In : Recipe->GetIngredients()) Inputs.Add(In.ItemId);
+				Made->RememberIngredients(Inputs);
+			}
 			Drop->CaptureInstanceState(Made);
 		}
 	}
@@ -473,7 +480,7 @@ void AQRCraftingBench::Tick(float DeltaSeconds)
 	if (!Research) return;
 
 	// Research Throughput (micro-research) speeds every bench.
-	const float Points = ResearchPointsPerSecond * DeltaSeconds * (Crafting ? Crafting->CrewRate : 1.f)
+	const float Points = (ResearchPointsPerSecond + LabRate) * DeltaSeconds
 		* Research->StatScalar(FName(TEXT("ResearchPointsPerSecond")));
 	if (UQRResearchComponent::IsMicroResearch(ResearchProjectId))
 	{

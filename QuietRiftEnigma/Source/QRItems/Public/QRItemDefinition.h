@@ -21,7 +21,8 @@ struct QRITEMS_API FQRFoodStats
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, meta = (ClampMin = "0"))
 	float WaterContentML = 0.0f;
 
-	// Probability of food-borne illness on consumption (0..1)
+	// Above 0: raw food, eaten raw it gives CaloriesRaw. No longer rolled per
+	// bite: what a food does to people comes from the world (QRFoodRules.h).
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, meta = (ClampMin = "0", ClampMax = "1"))
 	float RawRiskChance = 0.0f;
 
@@ -131,7 +132,7 @@ public:
 	EQRFoodOriginClass FoodOriginClass = EQRFoodOriginClass::Unknown;
 
 	// Integrity of sealed packaging [0..1]. Only meaningful for EarthSealed / ShipRation.
-	// If PackageIntegrity < 0.5 the item loses its SafeKnown exemption.
+	// Safe to eat while it is above 0.80 (UQRItemInstance::IsSealed).
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Food",
 		meta = (EditCondition = "Category == EQRItemCategory::Food",
 			ClampMin = "0", ClampMax = "1"))

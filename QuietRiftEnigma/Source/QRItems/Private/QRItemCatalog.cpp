@@ -1,5 +1,6 @@
 #include "QRItemCatalog.h"
 #include "QRItemDefinition.h"
+#include "QRFoodRules.h"
 #include "AssetRegistry/AssetRegistryModule.h"
 #include "AssetRegistry/IAssetRegistry.h"
 #include "Engine/StaticMesh.h"
@@ -416,6 +417,13 @@ bool FQRItemCatalog::GetSpec(FName ItemId, FQRItemSpec& Out)
 		// No model of its own yet: the milk travels in a gourd pouch.
 		if (Id == TEXT("FOD_HERDLING_MILK"))
 			S.MeshPath = TEXT("/Game/Meshes/Handheld/SM_CMP_GOURD_POUCH.SM_CMP_GOURD_POUCH");
+		// Nor do dried tubers and mushrooms: they look like the jerky.
+		else if (Id == TEXT("FOD_DRIED_SLICES"))
+			S.MeshPath = TEXT("/Game/Meshes/Food/SM_FOD_JERKY_STRIP.SM_FOD_JERKY_STRIP");
+	}
+	else if (Id == TEXT("MED_ANTIPARASITIC"))
+	{
+		S.MeshPath = TEXT("/Game/Meshes/Handheld/SM_CON_THREADLOCK_VIAL.SM_CON_THREADLOCK_VIAL");
 	}
 	else if (Id.StartsWith(TEXT("MAT_SCRAP")))
 	{
@@ -426,6 +434,13 @@ bool FQRItemCatalog::GetSpec(FName ItemId, FQRItemSpec& Out)
 	{
 		S.LiquidCapacityML = 350;
 	}
+	// The escape craft's parts have no models yet: something about as bulky stands in.
+	else if (Id == TEXT("REF_LAUNCH_DRIVE"))
+		S.MeshPath = TEXT("/Game/Polar/Meshes/Props/SM_Generator_Body.SM_Generator_Body");
+	else if (Id == TEXT("REF_GUIDANCE_CORE"))
+		S.MeshPath = TEXT("/Game/DeepWaterStation/Meshes/SM_Device01.SM_Device01");
+	else if (Id == TEXT("REF_CRYO_CRADLE"))
+		S.MeshPath = TEXT("/Game/DeepWaterStation/Meshes/SM_OxygenCylinder01.SM_OxygenCylinder01");
 	Out = S;
 	return true;
 }
@@ -433,6 +448,21 @@ bool FQRItemCatalog::GetSpec(FName ItemId, FQRItemSpec& Out)
 void FQRItemCatalog::ApplyStats(UQRItemDefinition& Def)
 {
 	using namespace QRItemCatalogImpl;
+	if (Def.Category == EQRItemCategory::Food)
+	{
+		// Where a food comes from decides whether it can be trusted.
+		const FString Name = Def.ItemId.ToString();
+		switch (QRFood::OriginOf(TCHAR_TO_ANSI(*Name)))
+		{
+		case QRFood::EOrigin::Sealed:
+			Def.FoodOriginClass = Name.Contains(TEXT("SHIPBOARD")) ? EQRFoodOriginClass::ShipRation : EQRFoodOriginClass::EarthSealed;
+			break;
+		case QRFood::EOrigin::EarthCrop: Def.FoodOriginClass = EQRFoodOriginClass::EarthCrop;      break;
+		case QRFood::EOrigin::Dish:
+		case QRFood::EOrigin::Dried:     Def.FoodOriginClass = EQRFoodOriginClass::ProcessedLocal; break;
+		default:                         Def.FoodOriginClass = EQRFoodOriginClass::Native;         break;
+		}
+	}
 	const FStatRow* R = StatRows().Find(Def.ItemId);
 	if (!R) return;
 

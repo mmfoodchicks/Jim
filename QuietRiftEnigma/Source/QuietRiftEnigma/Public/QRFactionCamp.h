@@ -99,6 +99,9 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "QR|Camp")
 	void OnLeaderDied();
 
+	// What a raider brings home, into the stores or onto the shelf (host).
+	void TakeIn(UQRInventoryComponent& Sack);
+
 	// The leader walks with a raid of at least this many (0 = never).
 	// That raider dying in the field is what calls OnLeaderDied.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "QR|Camp|Raid", meta = (ClampMin = "0"))
@@ -108,10 +111,11 @@ public:
 	// by a load): they may lead a later raid if still alive.
 	void NoteLeaderLeftField() { bLeaderInField = false; }
 
-	// A loaded save says this camp's leader is already dead. Same lasting
-	// state as OnLeaderDied, without the one-off hostility drop (the saved
-	// hostility already carries it).
-	void RestoreLeaderDead();
+	// What a loaded save says about this camp's leader. Dead: the same
+	// lasting state as OnLeaderDied, without the one-off hostility drop (the
+	// saved hostility already carries it). Alive: back as they were, when
+	// they died later in the session that loads the older save.
+	void RestoreLeader(bool bAlive);
 
 	// ── The camp as a neighbour ──────────────────────────────────
 
@@ -241,6 +245,10 @@ private:
 	bool bLeaderAlive = true;
 	// One leader, one raid at a time.
 	bool bLeaderInField = false;
+	// The camp goes on without its leader; their two numbers are kept.
+	void LoseLeader();
+	float SimLeadership = 5.0f;
+	float LeaderAptitude = 5.0f;
 public:
 	UFUNCTION(BlueprintPure, Category = "QR|Camp")
 	bool IsLeaderAlive() const { return bLeaderAlive; }

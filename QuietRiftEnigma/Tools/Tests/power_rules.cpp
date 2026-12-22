@@ -116,6 +116,31 @@ int main()
 		}
 		assert(Steps == 16);                                       // 8 kWh at 1 kW = 8 hours
 	}
+	// an almost empty bank beside a little sun: long stretches, no blinking
+	for (const float Sun : { 0.f, 0.05f, 0.2f, 0.24f })
+	{
+		GridIn In; In.HasNode = true; In.RenewableKW = Sun; In.LoadKW = 1.f; In.Batteries = 1; In.CapacityKWh = 8.f; In.StoredKWh = 0.3f;
+		int Changes = 0, On = 0, LeastOn = 1000;
+		constexpr int Seconds = 3600;                              // three days, one second a step
+		for (int I = 0; I < Seconds; ++I)
+		{
+			const GridOut Out = Solve(In, 24.f / 1200.f);
+			assert(Out.Now == State::Powered || Out.Now == State::NoPower);
+			const bool Trips = Out.Now == State::NoPower;
+			if (Trips != In.Tripped) { ++Changes; if (Trips) { LeastOn = std::min(LeastOn, On); On = 0; } }
+			if (!Trips) ++On;
+			In.Tripped = Trips; In.StoredKWh = Out.StoredKWh;
+		}
+		assert(LeastOn >= 9 && Changes <= Seconds / 30);
+		if (Sun == 0.f) assert(Changes == 1);
+	}
+	// a full bank still starts a cold grid
+	{
+		GridIn In; In.HasNode = In.Tripped = true; In.LoadKW = 2.f; In.Batteries = 1; In.CapacityKWh = 8.f; In.StoredKWh = 1.1f;
+		assert(Solve(In, 0.02f).Now == State::Powered);
+		In.StoredKWh = 0.9f;
+		assert(Solve(In, 0.02f).Now == State::NoPower);
+	}
 	// brownout: short supply slows needed benches, lights out under 60 %
 	{
 		GridIn In; In.HasNode = true; In.RenewableKW = 0.8f; In.LoadKW = 1.f;
@@ -170,6 +195,11 @@ int main()
 		assert(Link(P) == 2);
 		assert(P[0].Grid == 0 && P[1].Grid == 0 && P[2].Grid == 0 && P[3].Grid == 0);
 		assert(P[4].Grid == -1 && P[5].Grid == 1 && P[6].Grid == 1);
+		// the second relay switched off carries nothing: it hangs on no line, and the bench behind it is cut off
+		const Piece* Mast = Find("PL_POWER_RELAY_T0");
+		assert(Mast && Mast->What == Kind::Relay && ReachNow(*Mast, true) == RelayMeters && ReachNow(*Mast, false) == 0.f);
+		P[2].Reach = ReachNow(*Mast, false);
+		assert(Link(P) == 2 && P[1].Grid == 0 && P[2].Grid == -1 && P[3].Grid == -1 && P[5].Grid == 1);
 		// two generators 20 m apart do not join without a relay
 		std::vector<Point> Q(2);
 		Q[0] = {0, 0, 0, NodeMeters};

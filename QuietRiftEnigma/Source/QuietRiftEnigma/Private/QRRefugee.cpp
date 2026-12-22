@@ -28,9 +28,11 @@ void AQRRefugee::BeginPlay()
 	TWeakObjectPtr<AQRRefugee> WeakThis(this);
 	Survival->PreDamageFilter = [WeakThis](float Amount, AActor* Causer) -> float
 	{
-		if (AQRRefugee* Self = WeakThis.Get())
+		AQRRefugee* Self = WeakThis.Get();
+		if (Self && Cast<APawn>(Causer))
 		{
-			if (AQRCharacter* Player = Cast<AQRCharacter>(Causer)) Self->HurtBy = Player;
+			Self->HurtBy = Cast<AQRCharacter>(Causer);
+			Self->HurtAt = Self->GetWorld()->GetTimeSeconds();
 		}
 		return Amount;
 	};
@@ -64,5 +66,6 @@ void AQRRefugee::OnNPCDied()
 {
 	Super::OnNPCDied();
 	if (!HasAuthority() || bLeaving) return;
-	if (UQRNeighbourDirector* Director = UQRNeighbourDirector::Get(this)) Director->LostOne(this, HurtBy.Get());
+	AQRCharacter* Killer = GetWorld()->GetTimeSeconds() - HurtAt <= QRCamp::BlameSeconds ? HurtBy.Get() : nullptr;
+	if (UQRNeighbourDirector* Director = UQRNeighbourDirector::Get(this)) Director->LostOne(this, Killer);
 }

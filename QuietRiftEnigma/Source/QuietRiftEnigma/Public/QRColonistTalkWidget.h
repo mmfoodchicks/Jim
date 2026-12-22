@@ -72,6 +72,9 @@ private:
 	UPROPERTY() TObjectPtr<UButton> FollowButton   = nullptr;
 	UPROPERTY() TObjectPtr<UButton> WaitButton     = nullptr;
 	UPROPERTY() TObjectPtr<UButton> ResumeButton   = nullptr;
+	UPROPERTY() TObjectPtr<UButton> StayButton     = nullptr;
+	UPROPERTY() TObjectPtr<UButton> KeepButton     = nullptr;
+	UPROPERTY() TObjectPtr<UTextBlock> KeepLabel   = nullptr;
 	UPROPERTY() TObjectPtr<UButton> RoleButton     = nullptr;
 	UPROPERTY() TObjectPtr<UTextBlock> RoleLabel   = nullptr;
 	UPROPERTY() TObjectPtr<UButton> ByeButton      = nullptr;
@@ -90,6 +93,8 @@ private:
 	UFUNCTION() void HandleFollow();
 	UFUNCTION() void HandleWait();
 	UFUNCTION() void HandleResume();
+	UFUNCTION() void HandleStay();
+	UFUNCTION() void HandleKeep();
 	UFUNCTION() void HandleRole();
 	UFUNCTION() void HandleBye();
 };

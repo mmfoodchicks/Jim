@@ -132,6 +132,19 @@ public:
 	// berry no longer ages nineteen fresh ones, and mixing never resets rot.
 	int32 Absorb(const UQRItemInstance& From, int32 Count);
 
+	// ── Food (QRFoodRules.h) ─────────────────
+	// A dish remembers the raw foods that went into it, because some poisons
+	// stay in after cooking. Kept in FittedParts, which saves, drops, trades
+	// and replicates like everything else about an item. Only raw foods and
+	// Earth crops are kept; on anything but a dish this does nothing.
+	void RememberIngredients(const TArray<FName>& Inputs);
+	const TArray<FName>& GetIngredients() const { return FittedParts; }
+	bool IsDish() const;   // cooked or dried
+
+	// Earth rations and ship food are safe while the package is whole
+	// (integrity above 0.80). A pack that has begun to spoil has leaked.
+	bool IsSealed() const;
+
 	// F10-11: "600 mL, unsafe" / "empty" for a liquid container (canteen),
 	// "" for anything else. Hotbar label + inventory inspect.
 	FString GetLiquidLabel() const;

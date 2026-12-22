@@ -238,6 +238,7 @@ void FQRSaveSnapshot::CaptureSurvival(const UQRSurvivalComponent* Surv, FQRSurvi
 	Out.CoreTemperature = Surv->CoreTemperature;
 	Out.bIsAlive        = !Surv->bIsDead;
 	Out.ActiveInjuries  = Surv->ActiveInjuries;
+	Surv->CaptureFood(Out.Meals, Out.PoisonInBody);
 }
 
 void FQRSaveSnapshot::ApplySurvival(UQRSurvivalComponent* Surv, const FQRSurvivorSaveData& Data)
@@ -251,6 +252,7 @@ void FQRSaveSnapshot::ApplySurvival(UQRSurvivalComponent* Surv, const FQRSurvivo
 	Surv->CoreTemperature = Data.CoreTemperature;
 	Surv->bIsDead         = !Data.bIsAlive;
 	Surv->ActiveInjuries  = Data.ActiveInjuries;
+	Surv->RestoreFood(Data.Meals, Data.PoisonInBody);
 }
 
 void FQRSaveSnapshot::CaptureWounds(const UQRSurvivalComponent* Surv, FQRNPCSaveData& Out)

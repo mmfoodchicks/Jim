@@ -49,6 +49,23 @@ stops the game from running. Add a line whenever code ships with a stand-in.
 | Sealed suit and thermal underlayer, on the ground and worn | one size, light grey with taped seams; dark ribbed knit | the default item model, nothing shown on the body |
 | Beacon array `SM_PWR_BEACON_ARRAY` | about 3 x 3 x 12 m, two dishes, blinking lamp | a pillar with a Fab antenna and two dishes |
 | Capital tower | 36 m high, Concordat style | a 12 m outpost model, three times as large |
+| Escape Craft, three looks: empty frame, with parts, finished | 4.2 x 4.2 m on the ground, 5.2 m high, 6.4 with the antenna | a Polar tank as hull, an engine sphere as nose, Fab scaffold, ladder, hatch and planks |
+| Launch Drive, Guidance Core, Cryo Cradle | 45 x 33 x 33 cm; 34 x 28 x 19 cm; 80 x 35 x 20 cm folded | a Fab generator body, a device, an oxygen cylinder |
+| Relay of a listening post, holding pen of a forward post, armory of a hardpoint, power tap of the inner sanctum | 180, 220, 200 and 300 cm | electronics bench, barricade, armory bench, power core |
+| Watch post | deck of 3 x 3 m at 2.4 m, stairs of 2.64 m, about 3.5 m high | floor, pillars, half walls and stairs of the building set |
+| Safe room | 3.7 x 3.2 x 2.5 m | stone walls, flat roof, reinforced door |
+| Rally point | flag 3.4 m high and two supply boxes | a Fab flag and boxes |
+| Ammunition locker | 0.7 x 1.2 x 0.85 m | a Fab crate |
+| Timber gate that slides aside | 4 x 3 m | the wooden door, stretched |
+| Broken wall, one per wall type | as the wall | the wall pressed to 12 % of its height |
+| Raider's sack | 40 x 40 x 60 cm on the back | nothing, a laden raider only walks slower |
+| Weapon in the hands of a villager or raider, muzzle flash, tracer | as the player's weapons | nothing in the hands, a shot sound and an arm swing |
+| Nine looks for a depot: Log Yard, Fiber Rack, Stone Pile, Scrap Heap, Ore Bins, Pantry, Armory Locker, Medical Store, Research Store | about 2.4 m | the plain depot for all, told apart by the name |
+| Drying rack | 70 x 190 x 165 cm, up to 12 strips on it | Fab poles, painted cubes as strips |
+| Sealed food crate | 70 x 100 x 65 cm | a Fab crate |
+| Cold store | 75 x 80 x 175 cm | painted cubes |
+| Antiparasitic bottle, bundle of dried slices | 8 cm; 15 cm | the threadlock vial; the jerky strip |
+| Sample dish on the Research Bench while a test runs | 10 cm | nothing |
 | Map board | 1.8 x 2.1 m on two posts, pinned papers. The big sheet needs its own material slot with a texture parameter, so the real map can be drawn on it | planks and logs from a Fab pack, blank tan sheets |
 
 ## Opening on the ship and the crash
@@ -66,6 +83,9 @@ canopy, the moon and Jupiter as seen from orbit. Names and rules:
 |---|---|
 | Feminine villager bodies and clothes | none exist; every villager is masculine |
 | More heads and faces | few variants |
+| Hunter's clothes | the scout's today |
+| Game carried home over the shoulder, a pack on somebody who leaves | about 0.8 x 0.4 x 0.3 m; 0.5 x 0.35 x 0.6 m; the satchel today |
+| Motions: aim and draw for bow, crossbow and rifle, cutting up a kill, stirring a pot, mending at a bench | the melee swing and the standing pose today |
 
 ## Weather
 
@@ -86,5 +106,10 @@ canopy, the moon and Jupiter as seen from orbit. Names and rules:
 | A hunter's long call at night, and its answer from farther off | shared pack sound, pitched down |
 | Sled or travois dragging over the ground | nothing |
 | Prologue ship and pod sounds | synthesised by `qr_synth_prologue_sfx.py` |
+| Alarm bell or gong | a shield blow from a pack |
+| Blows on a wall, a wall giving way, a gate sliding | wood chops and a slowed wood creak; the gate is silent |
+| Bow and crossbow of a villager | nothing |
+| A cough, a retch, a shaky breath (0.5 to 2 s) for somebody who is ill; the hum of a cold store | nothing |
+| Bolting a ship part in, fuelling the craft, the voice that answers the beacon | nothing |
 | Prying, cutting, feeding power, a steel door breaking open | shared pack sounds in beats; the torch needs a loop that can be stopped |
 | Voices for the story | text only |

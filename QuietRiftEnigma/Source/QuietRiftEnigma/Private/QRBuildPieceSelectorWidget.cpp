@@ -6,6 +6,9 @@
 #include "QRFieldShelter.h"
 #include "QRPowerPiece.h"
 #include "QRCartographyBoard.h"
+#include "QREscapeCraft.h"
+#include "QRFoodStore.h"
+#include "QRDefencePiece.h"
 #include "QRCraftingBench.h"
 #include "InputCoreTypes.h"
 #include "QRBuildModeComponent.h"
@@ -175,6 +178,7 @@ void UQRBuildPieceSelectorWidget::RebuildList(bool bReset)
 			const FString Name = Piece->DisplayName.IsEmpty() ? FQRItemCatalog::PrettyName(Id) : Piece->DisplayName.ToString();
 			const FString Category = bStation ? FString(TEXT("Station")) :
 				AQRPowerPiece::IsPowerPiece(Id) ? FString(TEXT("Power")) :
+				AQRFoodStore::IsFoodPiece(Id) ? FString(TEXT("Food")) :
 				StaticEnum<EQRBuildCategory>()->GetDisplayNameTextByValue(int64(Piece->Category)).ToString();
 			TArray<FString> Parts;
 			for (const auto& Cost : Piece->MaterialCost)
@@ -237,6 +241,9 @@ void UQRBuildPieceSelectorWidget::RebuildList(bool bReset)
 		if (E.Id==AQRFieldShelter::PieceId()) Guide=TEXT("Field camp   /   Dry ground or foundation");
 		if (AQRPowerPiece::IsPowerPiece(E.Id)) Guide=AQRPowerPiece::Hint(E.Id);
 		if (E.Id==AQRCartographyBoard::PieceId()) Guide=AQRCartographyBoard::Hint();
+		if (E.Id==AQREscapeCraft::PieceId()) Guide=AQREscapeCraft::Hint();
+		if (AQRFoodStore::IsFoodPiece(E.Id)) Guide=AQRFoodStore::Hint(E.Id);
+		if (AQRDefencePiece::IsDefencePiece(E.Id)) Guide=AQRDefencePiece::Hint(E.Id);
 		if (!Guide.IsEmpty()) QRFieldMenu::Wrap(WidgetTree,Block,Guide,12,QRFieldUI::Soft,3);
 		QRFieldMenu::Wrap(WidgetTree,Block,E.Cost,12,E.Rank==1 ? QRFieldUI::Dawn : QRFieldUI::Ice);
 		if (!E.Lock.IsEmpty()) QRFieldMenu::Wrap(WidgetTree,Block,E.Lock,12,QRFieldUI::Dawn);

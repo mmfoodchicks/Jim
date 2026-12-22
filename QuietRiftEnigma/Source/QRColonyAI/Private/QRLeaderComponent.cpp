@@ -234,6 +234,7 @@ EQRLeaderType UQRLeaderComponent::GetNaturalLeaderTypeForRole(EQRNPCRole Role)
 	case EQRNPCRole::Farmer:      return EQRLeaderType::Agriculture;
 	case EQRNPCRole::Cook:        return EQRLeaderType::Morale;
 	case EQRNPCRole::Scout:       return EQRLeaderType::Survival;
+	case EQRNPCRole::Hunter:      return EQRLeaderType::Survival;
 	case EQRNPCRole::Miner:       return EQRLeaderType::Survival;
 	default:                      return EQRLeaderType::None;
 	}

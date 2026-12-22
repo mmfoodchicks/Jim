@@ -4,12 +4,19 @@ namespace QRCampFood
 {
 	// Count raw servings go on the fire and Roasts come off: one 80 kcal
 	// berry used to make a 460 kcal roast. Berries cook by the handful,
-	// tubers in pairs, and a large cut is two meals.
+	// tubers in pairs, and a large cut is two meals. Every raw food a fire can
+	// help is here: "cook it" must be something people can do (QRFoodRules.h).
 	struct Ingredient { const char* Id; const char* Dish; int Count = 1; int Roasts = 1; };
 	// One recipe per input so queues keep their chosen cut across saves.
 	inline constexpr Ingredient Ingredients[] = {
 		{"FOD_LANTERN_BERRY_RIPE", "Roast a handful of lantern berries", 5, 1},
 		{"FOD_LATTICE_TUBER", "Bake lattice tubers", 2, 1},
+		{"FOD_RUSTCAP_CAP", "Roast rustcaps", 4, 1},
+		{"FOD_MAWCAP_CAP", "Roast mawcaps", 2, 1},
+		{"FOD_REED_PORRIDGE", "Boil reed pith", 2, 1},
+		{"FOD_REED_GRAIN", "Parch reed grain", 3, 1},
+		{"FOD_POTATO_EARTH", "Bake potatoes", 3, 1},
+		{"FOD_POTATO_MUTATED", "Bake mutant potatoes", 3, 1},
 		{"FOD_BOAR_MEAT", "Roast boar"},
 		{"FOD_COURSER_MEAT", "Roast courser"},
 		{"FOD_DRAY_MEAT", "Roast dray"},

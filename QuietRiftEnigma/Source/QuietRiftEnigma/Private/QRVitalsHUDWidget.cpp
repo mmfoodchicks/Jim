@@ -3,6 +3,7 @@
 #include "QRFieldArt.h"
 #include "QRItemPresentation.h"
 #include "QRDragSled.h"
+#include "QRFoodWords.h"
 #include "QRNoise.h"
 #include "QRNoiseRules.h"
 #include "QRStanceArt.h"
@@ -263,8 +264,14 @@ void UQRVitalsHUDWidget::RefreshAll()
 {
 	if (!Survival || Bars.Num() < VI_Count || Labels.Num() < VI_Count) return;
 
+	// Dream poison (QRFoodRules.h): the bars sway and cannot be trusted. The
+	// warnings below still go by the real numbers.
+	const QRFood::EPoison Poison = static_cast<QRFood::EPoison>(Survival->GetFoodPoison());
+	const double Clock = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.0;
 	auto SetRow = [&](int32 Idx, float Cur, float Max)
 	{
+		if (Poison == QRFood::EPoison::Dream)
+			Cur = FMath::Clamp(Cur + Max * 0.3f * static_cast<float>(FMath::Sin(Clock * 0.9 + Idx * 2.1)), 0.05f * Max, Max);
 		const bool bLow = QRFieldGeometry::Low(Cur,Max);
 		Bars[Idx]->SetPercent(QRFieldGeometry::Fraction(Cur,Max));
 		Bars[Idx]->SetFillColorAndOpacity(bLow ? QRFieldUI::Alert : Colors[Idx]);
@@ -295,11 +302,27 @@ void UQRVitalsHUDWidget::RefreshAll()
 		else if (Survival->ActiveInjuries.Num()>0)
 		{
 			// Name the worst one and what ends it; "Injuries 2" told nobody what to do.
-			if (Survival->HasInjury(EQRInjuryType::Bleeding))        Status = TEXT("Bleeding: bandage it");
-			else if (Survival->HasInjury(EQRInjuryType::Toxin))      Status = TEXT("Poisoned: antitoxin or nullmint");
-			else if (Survival->HasInjury(EQRInjuryType::Infection))  Status = TEXT("Infected: antibiotics");
-			else if (Survival->HasInjury(EQRInjuryType::Fracture))   Status = TEXT("Fracture: splint it");
-			else if (Survival->HasInjury(EQRInjuryType::Concussion)) Status = TEXT("Concussed: rest");
+			const auto Of = [this](EQRInjuryType Type)
+			{
+				return Survival->ActiveInjuries.FindByPredicate([Type](const FQRInjury& Injury) { return Injury.Type == Type; });
+			};
+			// Sickness from food and water (QRSicknessRules.h): the sign, the
+			// cure, and how long it still takes without one.
+			const auto Sick = [&Status](const FQRInjury& Injury, QRSick::EKind Kind)
+			{
+				const int32 Hours = FMath::Max(1, FMath::CeilToInt(Injury.RemainingHours));
+				Status = FString::Printf(TEXT("%s   %d %s"), UTF8_TO_TCHAR(QRFood::SickLine(Kind)),
+					Hours > 36 ? FMath::DivideAndRoundUp(Hours, 24) : Hours, Hours > 36 ? TEXT("days") : TEXT("h"));
+			};
+			if (Of(EQRInjuryType::Bleeding))                               Status = TEXT("Bleeding: bandage it");
+			else if (const FQRInjury* Toxin = Of(EQRInjuryType::Toxin))    Status = FString(UTF8_TO_TCHAR(QRFood::Complaint(Poison)))
+				+ UTF8_TO_TCHAR(QRFood::PoisonCure(static_cast<int32>(Toxin->Severity)));
+			else if (const FQRInjury* Bad = Of(EQRInjuryType::FoodSickness)) Sick(*Bad, QRSick::EKind::BadFood);
+			else if (Of(EQRInjuryType::Infection))                         Status = TEXT("Infected: antibiotics");
+			else if (Of(EQRInjuryType::Fracture))                          Status = TEXT("Fracture: splint it");
+			else if (const FQRInjury* Worms = Of(EQRInjuryType::Parasites)) Sick(*Worms, QRSick::EKind::Worms);
+			else if (const FQRInjury* Water = Of(EQRInjuryType::Illness))  Sick(*Water, QRSick::EKind::Queasy);
+			else if (Of(EQRInjuryType::Concussion))                        Status = TEXT("Concussed: rest");
 			else Status = FString::Printf(TEXT("Injuries  %d"),Survival->ActiveInjuries.Num());
 			if (Survival->ActiveInjuries.Num()>1) Status += FString::Printf(TEXT("  (+%d)"),Survival->ActiveInjuries.Num()-1);
 		}

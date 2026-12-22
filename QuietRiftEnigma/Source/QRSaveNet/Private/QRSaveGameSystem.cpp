@@ -174,6 +174,12 @@ void UQRSaveGameSystem::MigrateToCurrentVersion(FQRGameSaveData& Data)
 		Data.PlotHygiene.Reset();
 		Data.Directives.Reset();
 		for (FQRNPCSaveData& Person : Data.NPCActors) { Person.CropContam = 0.0f; Person.WashHours = 0.0f; }
+		// The working day (Career.Tiredness .. HuntHours) loads at its
+		// defaults: everybody starts rested and nobody is out hunting.
+		// Nobody is thinking of leaving either. Who chose a job was not
+		// written down: take it that a player did, so no head of department
+		// moves anybody in an older game until the player lets them.
+		for (FQRNPCSaveData& Person : Data.NPCActors) Person.Career.bJobFixed = Person.bRecruited;
 		// Weapon attachments and a bow's arrow type (FQRItemSaveData::
 		// FittedParts) load empty: no older gun had anything fitted.
 		// Co-op guests were never saved before v16: they start fresh.

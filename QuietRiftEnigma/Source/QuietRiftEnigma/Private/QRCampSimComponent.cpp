@@ -1,4 +1,5 @@
 #include "QRCampSimComponent.h"
+#include "QRDefenceDirector.h"
 #include "QRFactionCamp.h"
 #include "QRRaidRules.h"
 #include "QRResearchComponent.h"
@@ -327,8 +328,8 @@ void UQRCampSimComponent::CloseRaidIfDone(int32 RaidSerial, bool bAnnounce)
 	switch (QRRaidRules::Close(Done.Fielded, Done.Lost, Done.Home, Done.Pulled))
 	{
 	case QRRaidRules::Outcome::Defeated: ReportRaidDefeated(RaidSerial, Done.Lost); break;
-	// Raiders carry nothing home today (they fight, they don't steal), so
-	// the loot is an honest zero until a theft mechanic exists.
+	// What they carried off went into the camp's stores as each of them came
+	// home (AQRFactionCamp::TakeIn), so there is no lump sum to add here.
 	case QRRaidRules::Outcome::Withdrew: ReportRaidSuccessful(RaidSerial, Done.Home, 0.0f); break;
 	default: break;
 	}
@@ -415,8 +416,14 @@ void UQRCampSimComponent::TryDecideRaid()
 	const AQRFactionCamp* Camp = Cast<AQRFactionCamp>(GetOwner());
 	if (Camp && !Camp->MayRaidColony()) return;
 
-	// Cooldown — never launches inside a cooldown window.
-	if (State.HoursSinceLastRaid < RaidCooldownHours * RaidGapScale) return;
+	// Cooldown — never launches inside a cooldown window. What their lookouts
+	// see of the colony makes it shorter or longer: full stores, open doors, a
+	// dark night and few guards invite, lamps and guards put them off.
+	const float Gap = RaidCooldownHours * RaidGapScale;
+	if (State.HoursSinceLastRaid < Gap / QRDefence::MostTempting) return;
+	const UQRDefenceDirector* Defence = UQRDefenceDirector::Get(this);
+	const float Tempted = Camp && Defence ? Defence->Temptation(DetermineRaidTier()) : 1.0f;
+	if (State.HoursSinceLastRaid < Gap / Tempted) return;
 
 	const float Leadership = GetEffectiveLeadership();
 

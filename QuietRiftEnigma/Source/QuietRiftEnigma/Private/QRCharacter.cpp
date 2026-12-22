@@ -1872,15 +1872,9 @@ void AQRCharacter::InteractWithWater(AQRWaterSource* Water)
 		return;
 	}
 	const float ML = (Water->bBrine && !bFiltered) ? Water->DrinkML * 0.5f : Water->DrinkML;
-	const bool bWasSick = Survival->HasInjury(EQRInjuryType::Infection);
 	Survival->DrinkWater(ML, bFiltered);
 	if (bFiltered) RecordCampTask(TEXT("FIELD_WATER"));
 	WearFilter();
-	if (!bWasSick && Survival->HasInjury(EQRInjuryType::Infection))
-	{
-		NotifyHUD(NSLOCTEXT("QR", "WaterSick", "That water has made you sick. Antibiotics cure it; boil or filter water first."));
-		return;
-	}
 	NotifyHUD(bFiltered
 		? FText::Format(NSLOCTEXT("QR", "DrankFiltered", "Drank from the {0} (filtered)."), Water->DisplayName)
 		: FText::Format(NSLOCTEXT("QR", "DrankRaw", "Drank from the {0}. Unfiltered water can make you sick."), Water->DisplayName));
@@ -1935,7 +1929,10 @@ void AQRCharacter::UpdateInteractPrompt(AActor* Target)
 	else if (const auto* Frame=Cast<AQRFramePiece>(Target))
 	{
 		if (Frame->Unfinished()) Verb=FText::FromString(FString::Printf(TEXT("Help build  %d%%"),FMath::FloorToInt(Frame->Completion()*100.f)));
-		else if (Frame->NeedsRepair()) Verb=FText::FromString(FString::Printf(TEXT("Repair  %d%%"),FMath::FloorToInt(Frame->Integrity()*100.f)));
+		// F on a worn door mends it and moves it in one go.
+		else if (Frame->NeedsRepair()) Verb=FText::FromString(FString::Printf(TEXT("%sRepair  %d%%"),
+			!Frame->IsDoor() || Frame->Broken() ? TEXT("") : Frame->IsOpen() ? TEXT("Close   /   ") : TEXT("Open   /   "),
+			FMath::FloorToInt(Frame->Integrity()*100.f)));
 		else if (Frame->IsTerminal()) Verb=FText::FromString(TEXT("Manage"));
 		else if (Frame->PlanId()==AQRFramePiece::LampId())
 			Verb=FText::FromString(Frame->LampOff() ? TEXT("Turn on") : TEXT("Turn off"));

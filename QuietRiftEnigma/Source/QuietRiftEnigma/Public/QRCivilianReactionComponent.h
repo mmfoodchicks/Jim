@@ -42,6 +42,14 @@ enum class EQRCivilianMode : uint8
  * Morale is per colonist: the colony registry record (seeded from colony
  * morale), a stable temperament offset from the name (±10), +25 for guards.
  * The kit goes back on the rack at stand-down, death or despawn.
+ *
+ * Places (2026-12-22, AQRDefencePiece): whoever hides goes into the nearest
+ * safe room and shuts the door; whoever flees runs to a rally point; both come
+ * back when it is over. A kit has one magazine: when that is empty the fighter
+ * reloads at the nearest ammunition locker or depot, and with none left uses
+ * the gun as a club or hides. Creative worlds count no rounds. A guard on a
+ * watch post stays up there. Raiders are looked up in UQRDefenceDirector's
+ * list, so nobody searches the world.
  */
 UCLASS(ClassGroup=(QuietRift), meta=(BlueprintSpawnableComponent))
 class QUIETRIFTENIGMA_API UQRCivilianReactionComponent : public UActorComponent
@@ -118,6 +126,12 @@ public:
 
 	// Put a checked-out rack kit back (stand-down, death, despawn).
 	void ReleaseArmoryKit();
+	bool HasRackKit() const { return bHasKit; }
+	bool HasWeapon() const { return bHasKit || IsArmed(); }
+
+	// A guard going on watch: a weapon first. True when armed already or
+	// nothing is to be had; false with the rack to go to.
+	bool ReadyForWatch(FVector& OutRack);
 
 	virtual void TickComponent(float DeltaTime, ELevelTick TickType,
 		FActorComponentTickFunction* ThisTickFunction) override;
@@ -138,8 +152,40 @@ private:
 	TWeakObjectPtr<class AQRArmoryRackActor> HeldKitRack;
 	bool bHasKit = false;
 
-	// Nearest live raider within RadiusCm, or null.
-	AActor* FindNearestLiveRaider(float RadiusCm) const;
+	class UQRDefenceDirector* Director() const;
+	mutable TWeakObjectPtr<class UQRDefenceDirector> Planner;
+	bool TakeKit(class AQRArmoryRackActor& Rack);
+
+	double RackSince = -1000.0, RackAsked = -1000.0;   // the walk to a rack before a watch
+
+	// ── Taking cover ──────────────────────────────────
+	// The safe room or rally point they make for or are at.
+	TWeakObjectPtr<class AQRDefencePiece> Shelter;
+	bool  bAtShelter = false;
+	float ShelterSeconds = 0.0f;
+	bool  bLookedAfter = false;       // had what the place offers, once a stay
+	void  ChooseShelter();
+	// On the way there or in it. False = there is none; do it the old way.
+	bool  TickShelter(float DeltaTime);
+	void  LeaveShelter();
+	void  LookAfterSelf();
+	void  ChangeMorale(float Delta) const;
+
+	// ── Rounds ────────────────────────────────────────
+	int32 KitRounds = 0;              // in the kit's magazine and pockets
+	int32 SinceReload = 0;
+	float ReloadLeft = 0.0f;
+	bool  bToldDry = false;
+	TWeakObjectPtr<AActor> RoundsFrom;
+	// A gun of their own, or null (a kit, a blade, nothing).
+	class UQRItemInstance* OwnGun() const;
+	FName RoundsKind() const;
+	// Something to shoot with right now; loads what they carry.
+	bool  HasRound();
+	void  SpendRound();
+	// Running for rounds. True while that is what they are doing.
+	bool  TickRoundsRun(float DeltaTime);
+	bool  Strike(AActor& Target) const;
 
 	// Morale / health / weapon → Flee, Hide or Fight.
 	void DecideReaction(const FVector& ThreatLocation);
@@ -148,9 +194,9 @@ private:
 	// on the way (or after falling back to Hide).
 	bool TickArmoryRun(float DeltaTime);
 
-	// Nearest live raider (actor carrying UQRRaidPartyAI) within
-	// EngageRangeCm, or null. Refreshes LastThreatLocation when found.
-	AActor* AcquireFightTarget();
+	// Nearest live raider within range, or null. Refreshes
+	// LastThreatLocation when found.
+	AActor* AcquireFightTarget(float RangeCm);
 	// One aimed shot at the target: hit roll, then engine damage so the
 	// target's TakeDamage/Survival pipeline resolves it.
 	// False when something stands between the fighter and the target (the

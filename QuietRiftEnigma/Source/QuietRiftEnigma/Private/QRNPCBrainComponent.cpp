@@ -5,6 +5,8 @@
 #include "QRNPCMovement.h"
 #include "QRCivilianReactionComponent.h"
 #include "QRRaidPartyAI.h"
+#include "QRDefenceDirector.h"
+#include "QRDefencePiece.h"
 #include "QRHaulerComponent.h"
 #include "QRGameMode.h"
 #include "GameFramework/Actor.h"
@@ -267,7 +269,23 @@ void UQRNPCBrainComponent::Think()
 	const bool bNight = IsNightHour();
 	const bool bWork  = IsWorkHour();
 
-	if (bNight)
+	// A guard with a watch post, or with the night shift, keeps other hours.
+	if (auto* Guard = Cast<AQRNPCColonist>(GetOwner()))
+	{
+		const UQRDefenceDirector* Defence = UQRDefenceDirector::Get(this);
+		bool bOut = false;
+		FVector Watch = CurrentTarget;
+		if (Defence && Defence->KeepsOwnHours(*Guard, bOut, Watch))
+		{
+			State = bOut ? EQRNPCBrainState::Work : EQRNPCBrainState::Sleep;
+			CurrentTarget = bOut ? Watch : AssignedBed;
+			return;
+		}
+	}
+
+	// Worn out by day: to bed until they are fit again (QRWorkdayRules.h).
+	const auto* Worker = Cast<AQRNPCColonist>(GetOwner());
+	if (bNight || (Worker && Worker->IsSpent()))
 	{
 		State = EQRNPCBrainState::Sleep;
 		CurrentTarget = AssignedBed;
@@ -309,6 +327,8 @@ bool UQRNPCBrainComponent::StepTowardTarget(float DeltaSeconds)
 	AActor* Owner = GetOwner();
 	UWorld* W = GetWorld();
 	if (!Owner || !W) return false;
+	// Up on a watch post: stay there (UQRDefenceDirector calls them down).
+	if (AQRDefencePiece::PostUnder(Owner)) return true;
 
 	// A leg given up recently: stand rather than grind into the wall.
 	const float Now = W->GetTimeSeconds();
@@ -324,7 +344,9 @@ bool UQRNPCBrainComponent::StepTowardTarget(float DeltaSeconds)
 	// walking player doesn't outpace a 1.3 m/s villager.
 	float Speed = WalkSpeed;
 	if (State==EQRNPCBrainState::Work)
-		if (const auto* Worker=Cast<AQRNPCColonist>(Owner)) Speed*=Worker->TravelRate;
+		if (const auto* Worker=Cast<AQRNPCColonist>(Owner))
+			// A hunter on the trail jogs.
+			Speed*=Worker->TravelRate*(Worker->IsHunting() ? 1.7f : 1.f);
 	if (FollowLeader.IsValid())
 	{
 		const float Gap = FVector::Dist2D(Owner->GetActorLocation(), CurrentTarget);

@@ -4,7 +4,11 @@
 #include "QRGameMode.h"
 #include "QRInventoryComponent.h"
 #include "QRFrameRules.h"
+#include "QRDefenceDirector.h"
+#include "QRDefenceRules.h"
+#include "QRColonyActorIndex.h"
 #include "QRNPCColonist.h"
+#include "TimerManager.h"
 #include "Components/PointLightComponent.h"
 #include "ProceduralMeshComponent.h"
 #include "QRBuildPieceTag.h"
@@ -18,6 +22,16 @@
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "Net/UnrealNetwork.h"
+
+namespace QRDoors
+{
+	static constexpr float LookSeconds=.35f;
+	static constexpr double GateOutCm=21., GateAsideCm=378.;
+	// Raiders this close: doors standing open are shut, and nobody opens them.
+	static constexpr float ShutCm=4000.f, BarCm=700.f;
+	// What is left of a broken wall: low enough to step over.
+	static constexpr float StumpShare=.12f, DownShare=.25f;
+}
 
 namespace QRFrame
 {
@@ -34,6 +48,7 @@ namespace QRFrame
 			{TEXT("BLD_WALL_HALF"),Kind::Half,TEXT("Half wall"),2},
 			{TEXT("BLD_DOOR_WOOD"),Kind::Door,TEXT("Timber door"),2},
 			{TEXT("BLD_DOOR_REINFORCED"),Kind::Door,TEXT("Reinforced door"),2},
+			{AQRFramePiece::GateId(),Kind::Gate,TEXT("Timber gate"),5},
 			{TEXT("BLD_FLOOR_WOOD"),Kind::Floor,TEXT("Upper floor • Timber"),2},
 			{TEXT("BLD_FLOOR_STONE"),Kind::Floor,TEXT("Upper floor • Stone"),2},
 			{TEXT("BLD_ROOF_FLAT"),Kind::Flat,TEXT("Flat roof"),3},
@@ -119,9 +134,18 @@ const TMap<FName,FQRBuildPieceRow>& AQRFramePiece::Plans()
 			Row.DisplayName=FText::FromString(P.Name);
 			Row.Category=Edge(P.Type) ? EQRBuildCategory::Wall : Deck(P.Type) ? EQRBuildCategory::Floor :
 				P.Type==Kind::Door ? EQRBuildCategory::Door : EQRBuildCategory::Roof;
+			if (P.Type==Kind::Gate) Row.Category=EQRBuildCategory::Door;
 			const FString Id=P.Id.ToString();
 			Row.Mesh=TSoftObjectPtr<UStaticMesh>(FSoftObjectPath(FString::Printf(
 				TEXT("/Game/Meshes/walls_structures/SM_%s.SM_%s"),*Id,*Id)));
+			if (P.Type==Kind::Gate)
+			{
+				// No gate model yet: the planked door, made four metres wide.
+				Row.Mesh=TSoftObjectPtr<UStaticMesh>(FSoftObjectPath(
+					TEXT("/Game/Meshes/walls_structures/SM_BLD_DOOR_WOOD.SM_BLD_DOOR_WOOD")));
+				Row.MaterialCost.Add({FName(TEXT("MAT_BINDING_ROPE")),2,false});
+				Row.RequiredTechNodeId=TEXT("RS_WOODWORK_T0");
+			}
 			if (Furniture(P.Type))
 			{
 				Row.Category=EQRBuildCategory::Structural;
@@ -182,6 +206,7 @@ FString AQRFramePiece::Hint(FName Id)
 	if (K==Kind::Base) return TEXT("4 × 4 m   /   Level ground or adjoining foundation");
 	if (K==Kind::Door) return TEXT("Aim through a doorway   /   F to open and close");
 	if (K==Kind::Half) return TEXT("1.5 m railing   /   Cannot support a roof");
+	if (K==Kind::Gate) return TEXT("4 m wide, slides aside   /   Opens for your people   /   No roof on top");
 	if (Edge(K)) return TEXT("3 m high   /   Aim at a foundation or floor edge");
 	if (Lid(K)) return TEXT("4 × 4 m   /   Needs two opposite full walls");
 	return {};
@@ -252,7 +277,7 @@ void AQRFramePiece::Preview(AActor* Ghost, UStaticMesh* Mesh, FName Id)
 	if (QRFrame::TypeOf(Id)==QRFrame::Kind::Pitch) QRFrame::Gables(Ghost,Mesh);
 }
 
-bool AQRFramePiece::IsDoor() const { return QRFrame::TypeOf(FrameId)==QRFrame::Kind::Door; }
+bool AQRFramePiece::IsDoor() const { return QRFrame::Swings(QRFrame::TypeOf(FrameId)); }
 bool AQRFramePiece::ProvidesCover() const { return QRFrame::Lid(QRFrame::TypeOf(FrameId)); }
 
 void AQRFramePiece::Refresh()
@@ -277,14 +302,18 @@ void AQRFramePiece::Refresh()
 		}
 		Light->SetVisibility(!bLampOff);
 	}
-	const FVector Pivot(0,IsDoor() ? -Half.Y : 0.,0);
-	Hinge->SetRelativeLocationAndRotation(Pivot,FRotator(0,bDoorOpen ? -90 : 0,0));
+	const bool bGone=Broken();
+	const FVector Pivot(0,K==Kind::Door ? -Half.Y : 0.,0);
+	// A gate slides along the outside of the next wall. A door that was kicked
+	// in hangs open and crooked.
+	if (K==Kind::Gate) Hinge->SetRelativeLocationAndRotation(bDoorOpen && !bGone ? FVector(QRDoors::GateOutCm,QRDoors::GateAsideCm,0) : FVector::ZeroVector,FRotator::ZeroRotator);
+	else Hinge->SetRelativeLocationAndRotation(Pivot,FRotator(0,bDoorOpen || (bGone && K==Kind::Door) ? -90 : 0,bGone && K==Kind::Door ? 9 : 0));
 	Surface->SetStaticMesh(SurfaceMesh);
 	if (K==Kind::Pitch) Gables(this,SurfaceMesh);
 	FTransform Local=Fit(SurfaceMesh,K);
 	Local.AddToTranslation(-Pivot);
-	const float Height=.45f+.55f*WallProgress;
-	if (Unfinished())
+	const float Height=bGone && K!=Kind::Door ? QRDoors::StumpShare : .45f+.55f*WallProgress;
+	if (Unfinished() || Height<.45f)
 	{
 		Local.SetScale3D(Local.GetScale3D()*FVector(1,1,Height));
 		Local.SetTranslation(Local.GetTranslation()*FVector(1,1,Height));
@@ -309,17 +338,117 @@ void AQRFramePiece::Refresh()
 bool AQRFramePiece::ToggleDoor()
 {
 	if (!HasAuthority() || !IsDoor()) return false;
+	if (Broken()) return true;   // nothing left to swing; the mending says what it needs
+	bOpenedForSomebody=false;
+	return Swing(!bDoorOpen);
+}
+
+bool AQRFramePiece::Swing(bool bOpen)
+{
+	if (bOpen==bDoorOpen) return true;
+	const bool bGate=QRFrame::TypeOf(FrameId)==QRFrame::Kind::Gate;
 	// Keep the leaf from materialising inside a pawn or furniture at the destination.
-	const FVector Local=bDoorOpen ? FVector(0,0,109) : FVector(65,-59,109);
-	const FVector Radius=bDoorOpen ? FVector(3,58,107) : FVector(52,3,107);
+	FVector Local=bDoorOpen ? FVector(0,0,109) : FVector(65,-59,109);
+	FVector Radius=bDoorOpen ? FVector(3,58,107) : FVector(52,3,107);
+	if (bGate)
+	{
+		Local=bDoorOpen ? FVector(0,0,150) : FVector(QRDoors::GateOutCm,QRDoors::GateAsideCm,150);
+		Radius=FVector(8,188,140);
+	}
 	FCollisionQueryParams Params(SCENE_QUERY_STAT(QRDoor),false,this);
 	// The first 10 cm of the swing are beside the jamb, inside the opening.
 	if (GetWorld()->OverlapBlockingTestByChannel(GetActorTransform().TransformPosition(Local),
 		GetActorQuat(),ECC_Pawn,FCollisionShape::MakeBox(Radius),Params)) return false;
-	bDoorOpen=!bDoorOpen;
+	bDoorOpen=bOpen;
 	Refresh();
 	ForceNetUpdate();
 	return true;
+}
+
+void AQRFramePiece::BeginPlay()
+{
+	Super::BeginPlay();
+	if (!HasAuthority() || !IsDoor()) return;
+	// Each door in its own beat, so a row of them never looks at once.
+	GetWorldTimerManager().SetTimer(DoorTimer,this,&AQRFramePiece::MindTheDoor,QRDoors::LookSeconds,true,
+		QRDoors::LookSeconds*(1.f+FMath::FRand()));
+}
+
+void AQRFramePiece::EndPlay(const EEndPlayReason::Type Reason)
+{
+	GetWorldTimerManager().ClearTimer(DoorTimer);
+	Super::EndPlay(Reason);
+}
+
+void AQRFramePiece::MindTheDoor()
+{
+	if (Unfinished() || Broken()) return;
+	const FVector Here=GetActorLocation();
+	const UQRDefenceDirector* Watch=UQRDefenceDirector::Get(this);
+	const bool bRaiders=Watch && Watch->NearestRaider(Here,QRDoors::ShutCm)!=nullptr;
+	const double Near=IsGate() ? 430. : 260.;
+	bool bSomebody=false;
+	for (const AQRNPCColonist* Person : UQRColonyActorIndex::Colonists(this))
+	{
+		if (!Person || Person->IsColonistDead() || Person->IsHidden()) continue;
+		const FVector At=Person->GetActorLocation();
+		if (FVector::DistSquared2D(At,Here)>Near*Near || FMath::Abs(At.Z-Here.Z-90.)>150.) continue;
+		bSomebody=true;
+		break;
+	}
+	if (bSomebody)
+	{
+		QuietLooks=0;
+		if (!bDoorOpen && !(bRaiders && Watch->NearestRaider(Here,QRDoors::BarCm)) && Swing(true)) bOpenedForSomebody=true;
+	}
+	else if (bDoorOpen && (bOpenedForSomebody || bRaiders) && ++QuietLooks>=3)
+	{
+		if (Swing(false)) bOpenedForSomebody=false;
+		QuietLooks=0;
+	}
+}
+
+bool AQRFramePiece::Breakable() const
+{
+	const auto K=QRFrame::TypeOf(FrameId);
+	return CrewBuildable(FrameId) || QRFrame::Swings(K);
+}
+
+bool AQRFramePiece::LetsThrough() const
+{
+	return Broken() || (IsDoor() && bDoorOpen);
+}
+
+bool AQRFramePiece::IsDoorway() const
+{
+	return QRFrame::TypeOf(FrameId)==QRFrame::Kind::Opening;
+}
+
+float AQRFramePiece::HpWhole() const
+{
+	using namespace QRFrame;
+	const Kind K=TypeOf(FrameId);
+	const FString Id=FrameId.ToString();
+	const QRDefence::Piece What=K==Kind::Gate ? QRDefence::Piece::Gate : K==Kind::Door ? QRDefence::Piece::Door :
+		K==Kind::Half ? QRDefence::Piece::Half : K==Kind::Window ? QRDefence::Piece::Frame : QRDefence::Piece::Wall;
+	return QRDefence::Strength(What,Id.Contains(TEXT("STONE")),Id.Contains(TEXT("REINFORCED")))*
+		FMath::Max(.2f,WallProgress);
+}
+
+float AQRFramePiece::HpLeft() const
+{
+	return !Breakable() || LetsThrough() ? 0.f : HpWhole()*Condition;
+}
+
+bool AQRFramePiece::TakeBlow(float Damage)
+{
+	if (!HasAuthority() || !Breakable() || Broken() || Damage<=0.f) return false;
+	Condition=QRDefence::Battered(Condition,HpWhole(),Damage);
+	if (Condition<=.001f && Unfinished()) WallProgress=1.f;   // a half-built wall is a broken one now
+	const bool bNow=Broken();
+	if (bNow) Refresh();
+	ForceNetUpdate();
+	return bNow;
 }
 
 bool AQRFramePiece::Solve(UWorld* World, FName Id, const FVector& Eye, const FHitResult& Hit,
@@ -582,10 +711,13 @@ FName AQRFramePiece::RepairPart() const
 
 void AQRFramePiece::RestoreWall(float Progress,float Health,float Age)
 {
-	if (!HasAuthority() || !CrewBuildable(FrameId)) return;
-	WallProgress=FMath::Clamp(Progress,0.f,1.f);
-	Condition=FMath::Clamp(Health,.5f,1.f);
-	ExposureHours=FMath::Max(0.f,Age);
+	if (!HasAuthority() || !Breakable()) return;
+	Condition=FMath::Clamp(Health,0.f,1.f);
+	if (CrewBuildable(FrameId))
+	{
+		WallProgress=FMath::Clamp(Progress,0.f,1.f);
+		ExposureHours=FMath::Max(0.f,Age);
+	}
 	Refresh();
 	ForceNetUpdate();
 }
@@ -593,6 +725,9 @@ void AQRFramePiece::RestoreWall(float Progress,float Health,float Age)
 void AQRFramePiece::WeatherWall(float Hours)
 {
 	if (!HasAuthority() || !CrewBuildable(FrameId) || Unfinished() || Hours<=0) return;
+	// Weather never takes a wall below half; one that raiders battered further
+	// than that stays as they left it.
+	if (Condition<.5f) return;
 	// Acid and blown dust eat at it. A night slept through counts one bad hour.
 	Hours+=FMath::Min(Hours,1.f)*(QRSky::WallWear(this)-1.f);
 	Condition=QRWork::Wear(ExposureHours,Hours,Condition);
@@ -614,7 +749,9 @@ void AQRFramePiece::BuildWall(float Delta,float Speed)
 bool AQRFramePiece::RepairWall(UQRInventoryComponent* From)
 {
 	if (!HasAuthority() || !NeedsRepair() || !From || !From->TryRemoveItem(RepairPart(),1)) return false;
-	RestoreWall(1.f,1.f,0.f);
+	// One that is down is stood up first, and made good with the next load.
+	RestoreWall(1.f,Condition<QRDoors::DownShare ? .6f : 1.f,0.f);
+	if (NeedsRepair()) return true;
 	if (auto* GM=GetWorld()->GetAuthGameMode<AQRGameMode>()) GM->RecordWall(Guid());
 	return true;
 }

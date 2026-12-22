@@ -207,15 +207,52 @@ def power_rules():
     return pieces, makers, required, native
 
 
-def board_pieces():
-    """The map board, from the seeder and from AQRCartographyBoard::Plan."""
-    seeded = {r[0]: (r[3], list(r[4])) for r in _seeder_list("BOARD_PIECES")}
-    head = _read(os.path.join(SOURCE, "QuietRiftEnigma", "Public", "QRCartographyBoard.h"))
-    cpp = _read(os.path.join(GAME, "QRCartographyBoard.cpp"))
+def board_pieces(rows="BOARD_PIECES", cls="QRCartographyBoard"):
+    """The map board, from the seeder and from AQRCartographyBoard::Plan.
+    The escape craft is written the same way (CRAFT_PIECES, AQREscapeCraft)."""
+    seeded = {r[0]: (r[3], list(r[4])) for r in _seeder_list(rows)}
+    head = _read(os.path.join(SOURCE, "QuietRiftEnigma", "Public", cls + ".h"))
+    cpp = _read(os.path.join(GAME, cls + ".cpp"))
     pid = re.search(r'PieceId\(\) \{ return FName\(TEXT\("(\w+)"\)\)', head)
     node = re.search(r'TechId\(\)\s+\{ return FName\(TEXT\("(\w+)"\)\)', head)
     costs = [(i, int(q)) for i, q in re.findall(r'MaterialCost\.Add\(\{FName\(TEXT\("(\w+)"\)\),(\d+),false\}\)', cpp)]
     native = {pid.group(1): (node.group(1), costs)} if pid and node else {}
+    return seeded, native
+
+
+def food_pieces():
+    """The food stores, from the seeder and from AQRFoodStore::Plans, and the
+    nodes QRFoodStoreRules.h names for them."""
+    seeded = {r[0]: (r[3], list(r[4])) for r in _seeder_list("FOOD_PIECES")}
+    native = {}
+    for pid, node, costs in re.findall(
+            r'Row\(TEXT\("(PL_[A-Z0-9_]+)"\), TEXT\("(\w+)"\),\s*\{(.*?)\}\)\);',
+            _read(os.path.join(GAME, "QRFoodStore.cpp")), re.S):
+        native[pid] = (node, [(i, int(q)) for i, q in re.findall(r'TEXT\("(\w+)"\), (\d+)', costs)])
+    rules = _read(os.path.join(SOURCE, "QuietRiftEnigma", "Public", "QRFoodStoreRules.h"))
+    named = dict(re.findall(r'\{"(PL_[A-Z0-9_]+)",\s*"[^"]+",\s*"(\w+)"', rules))
+    return seeded, native, named
+
+
+def defence_pieces():
+    """The places to defend from and the timber gate, from the seeder and from
+    AQRDefencePiece::Plans and AQRFramePiece::Plans."""
+    seeded = {r[0]: (r[3], sorted(r[4])) for r in _seeder_list("DEFENCE_PIECES") + _seeder_list("GATE_PIECES")}
+    native = {}
+    for pid, node, costs in re.findall(
+            r'Row\(TEXT\("(\w+)"\), TEXT\("(\w+)"\),\s*\{(.*?)\}\)\);',
+            _read(os.path.join(GAME, "QRDefencePiece.cpp")), re.S):
+        native[pid] = (node, sorted((i, int(q)) for i, q in re.findall(r'TEXT\("(\w+)"\), (\d+)', costs)))
+    head = _read(os.path.join(SOURCE, "QuietRiftEnigma", "Public", "QRFramePiece.h"))
+    cpp = _read(os.path.join(GAME, "QRFramePiece.cpp"))
+    pid = re.search(r'GateId\(\)\s*\{ return (?:FName\()?TEXT\("(\w+)"\)', head)
+    logs = re.search(r'GateId\(\),Kind::Gate,TEXT\("[^"]+"\),(\d+)\}', cpp)
+    own = re.search(r'No gate model yet.*?RequiredTechNodeId=[^;]*;', cpp, re.S)
+    if pid and logs and own:
+        node = re.search(r'RequiredTechNodeId=TEXT\("(\w+)"\)', own.group(0))
+        extra = re.findall(r'FName\(TEXT\("(\w+)"\)\),(\d+),false', own.group(0))
+        native[pid.group(1)] = (node.group(1) if node else "",
+                                sorted([(i, int(q)) for i, q in extra] + [("MAT_GLASSBARK_LOG", int(logs.group(1)))]))
     return seeded, native
 
 
@@ -266,6 +303,9 @@ def main():
     power_pieces, power_makers, power_tags, power_native = power_rules()
     POWER = "(electric power)"
     board_seeded, board_native = board_pieces()
+    craft_seeded, craft_native = board_pieces("CRAFT_PIECES", "QREscapeCraft")
+    food_seeded, food_native, food_nodes = food_pieces()
+    defence_seeded, defence_native = defence_pieces()
     placed = set()
 
     have, why = set(), {}
@@ -288,7 +328,8 @@ def main():
         for iid, need, where in sources:
             if iid not in have and tool_ok(need):
                 have.add(iid); why[iid] = where; changed = True
-        for pid, (node, cost) in {**power_pieces, **board_seeded}.items():
+        for pid, (node, cost) in {**power_pieces, **board_seeded, **craft_seeded, **food_seeded,
+                                  **defence_seeded}.items():
             if pid not in placed and (not node or node in unlocked) and all(i in have for i, _q in cost):
                 placed.add(pid); changed = True
                 if pid in power_makers and POWER not in built:
@@ -353,9 +394,19 @@ def main():
                 bad(pid, "power piece: AQRPowerPiece::Plans and POWER_PIECES in qr_seed_data_tables.py differ")
     if not board_seeded or board_seeded != board_native:
         bad("PLACE_CARTOGRAPHY_BOARD", "map board: AQRCartographyBoard::Plan and BOARD_PIECES in qr_seed_data_tables.py differ")
-    for pid in sorted(set(board_seeded) - placed):
-        node, cost = board_seeded[pid]
-        bad(pid, "map board: needs " + ", ".join([i for i, _q in cost if i not in have]
+    if not craft_seeded or craft_seeded != craft_native:
+        bad("BLD_ESCAPE_CRAFT", "escape craft: AQREscapeCraft::Plan and CRAFT_PIECES in qr_seed_data_tables.py differ")
+    if not food_seeded or food_seeded != food_native or food_nodes != {p: v[0] for p, v in food_seeded.items()}:
+        bad("PL_DRYING_RACK_T0", "food stores: AQRFoodStore::Plans, QRFoodStoreRules.h and FOOD_PIECES in qr_seed_data_tables.py differ")
+    if not defence_seeded or defence_seeded != defence_native:
+        for pid in sorted(set(defence_seeded) | set(defence_native) | {"BLD_WATCH_POST"}):
+            if not defence_seeded or defence_seeded.get(pid) != defence_native.get(pid):
+                bad(pid, "place to defend from: the C++ plan and DEFENCE_PIECES or GATE_PIECES in "
+                         "qr_seed_data_tables.py differ")
+    others = {**board_seeded, **craft_seeded, **food_seeded, **defence_seeded}
+    for pid in sorted(set(others) - placed):
+        node, cost = others[pid]
+        bad(pid, "build piece: needs " + ", ".join([i for i, _q in cost if i not in have]
                                                  + (["research " + node] if node not in unlocked else [])))
     if POWER not in built:
         bad(POWER, "power loop: no generator, solar array or wind spire can be built without a bench that needs power")

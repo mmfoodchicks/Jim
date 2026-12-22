@@ -8,7 +8,7 @@
 //   objective  "Peak Stock:MAT_*_LOG >= 8 and Count WallsDone >= 2"   every clause
 //   requires   "Pieces:Depot >= 1"                         every clause
 // Tested by Tools/Tests/directive_rules.cpp. qr_import_leader_directives.py
-// reads the Measures, PieceKinds and BedKinds lists below, so the data and
+// reads the Measures and the lists of kinds below, so the data and
 // the code cannot drift.
 namespace QRDirective
 {
@@ -28,10 +28,58 @@ namespace QRDirective
 		"Tech",         // :<NodeId>  1 when the research node is unlocked
 		"Morale",       // colony morale, 0..100
 		"FoodDays",     // whole days of unspoiled depot food
+		// Stores and what is in them. <StoreKind> is an Id of QRDepot::Kinds (QRDepotRules.h).
+		"Kinds",        // :<ids>  different things in the depots near the office
+		"Depots",       // :<StoreKind>  stores kept for this
+		"Kept",         // [:<StoreKind>]  goods standing in the store they belong in
+		"Loose",        // [:<StoreKind>]  goods that have such a place but stand elsewhere
+		"Filled",       // kinds of goods the stores hold enough of (QRDepot::Target)
+		"Relays",       // stores 40 m or more from the middle of the camp
+		"SpoiledFood",  // spoiled food in the stores
+		"WornTools",    // crew tools below 30 % of their durability
+		"Sleds",        // travois and sleds the colony has
+		"Kits",         // militia kits on the racks
+		"Posts",        // :<PostKinds>  places to defend from (AQRDefencePiece)
+		"Raids",        // :<RaidKinds>  raids on the camp in the last three days
+		// Benches, power, research.
+		"Waiting",      // [:<ids>]  benches whose next job lacks goods (one of these)
+		"Served",       // benches a store can supply
+		"Unserved",     // benches no store can supply
+		"PowerShort",   // benches with too little power
+		"StuckProjects",// research that waits for a reference part
+		"PartsMissing", // :<NodeId>  reference parts a research node still needs
+		"Study",        // :<StudyId>  times a colony study was finished
+		"Foods",        // :<FoodKinds>  raw foods in the stores that nobody has tested
+		"Protocol",     // :<ProtocolKinds>  research protocol level, 0..10
+		"Reports",      // scouts' reports pinned to the Map Board
+		// People and animals.
+		"Wounded",      // recruited colonists who are hurt
+		"Sick",         // poisoned, infected or ill
+		"Tired",        // [:<Role>]  very tired or worn out
+		"Blocked",      // :<IssueKinds>  people of the asking department whose work is stopped by this
+		"Downcast",     // recruited colonists with a morale below 35
+		"Packing",      // colonists who have given notice
+		"Talked",       // colonists a player has spoken with since issue (Count only)
+		"GreenHeads",   // heads of department who are still inexperienced
+		"HeadLevel",    // leader level of the head who asks, 1..5
+		"Mounts",       // :<MountKinds>  animals of the colony
+		"Days",         // days every other clause has held (Held only, see HeldHours)
 	};
-	inline constexpr std::string_view PieceKinds[] = { "Depot", "Bench", "Rack", "Plot" };
-	// Earth = planted with a crop that has a mutant cultivar.
-	inline constexpr std::string_view BedKinds[] = { "AtRisk", "Mutated", "Earth", "All" };
+	// Lab = Research Bench. Larder = drying rack, food crate or cold store.
+	inline constexpr std::string_view PieceKinds[] = { "Depot", "Bench", "Rack", "Plot", "Lamp", "Lab", "Larder" };
+	// Earth = planted with a crop that has a mutant cultivar. RawWater = drinks
+	// from open water that may carry spores.
+	inline constexpr std::string_view BedKinds[] = { "AtRisk", "Mutated", "Earth", "All", "Planted", "RawWater" };
+	inline constexpr std::string_view FoodKinds[] = { "Meat", "Plant", "Any" };
+	inline constexpr std::string_view ProtocolKinds[] = { "Animal", "Plant" };
+	inline constexpr std::string_view MountKinds[] = { "Tame", "Hungry" };
+	// Supplied = a safe room or rally point with food, drink or medicine in it.
+	inline constexpr std::string_view PostKinds[] = { "WatchPost", "SafeRoom", "RallyPoint", "Locker", "Supplied" };
+	inline constexpr std::string_view RaidKinds[] = { "Any", "Loss" };
+	// WorkBlocker of a colonist (AQRNPCColonist::Guidance has the words).
+	inline constexpr std::string_view IssueKinds[] = { "Nodes", "Axe", "Pick", "Space", "Inputs" };
+	// Counted from what happens (UQRMissionDirector::NoteEvent), never read.
+	constexpr bool IsEvent(std::string_view Measure) { return Measure=="WallsDone" || Measure=="Talked"; }
 	constexpr bool Known(std::string_view Measure)
 	{
 		for (const auto Name : Measures) if (Name==Measure) return true;
@@ -42,8 +90,10 @@ namespace QRDirective
 	// How an objective clause reads the measure:
 	//   Level  the reading now
 	//   Peak   the best reading since issue (moving a stack out and back can't add to it)
-	//   Count  events counted since issue (WallsDone)
-	enum class Mode : unsigned char { Level, Peak, Count };
+	//   Count  events counted since issue (WallsDone, Talked); one a row
+	//   Gain   how far the best reading is above the one at issue
+	//   Held   "Held Days >= N": the other clauses have held for so many days
+	enum class Mode : unsigned char { Level, Peak, Count, Gain, Held };
 
 	struct Clause
 	{
@@ -52,7 +102,11 @@ namespace QRDirective
 		Op Compare = Op::Bad;
 		Mode How = Mode::Level;
 		int Value = 0;
-		constexpr bool Valid() const { return Compare!=Op::Bad && Known(Measure); }
+		constexpr bool Valid() const
+		{
+			return Compare!=Op::Bad && Known(Measure) && IsEvent(Measure)==(How==Mode::Count) &&
+				(std::string_view(Measure)=="Days")==(How==Mode::Held);
+		}
 		// "Reach at least N" fills a bar upward; "bring down to N" empties one.
 		constexpr bool Rising() const { return Compare==Op::Greater || Compare==Op::GreaterEq; }
 	};
@@ -85,6 +139,8 @@ namespace QRDirective
 			if (Word=="Level") C.How=Mode::Level;
 			else if (Word=="Peak") C.How=Mode::Peak;
 			else if (Word=="Count") C.How=Mode::Count;
+			else if (Word=="Gain") C.How=Mode::Gain;
+			else if (Word=="Held") C.How=Mode::Held;
 			else return C;
 			Text=Trim(Text.substr(Space));
 		}
@@ -111,8 +167,8 @@ namespace QRDirective
 		const std::string_view Name=Colon==std::string_view::npos ? Left : Left.substr(0,Colon);
 		const std::string_view Arg=Colon==std::string_view::npos ? std::string_view() : Left.substr(Colon+1);
 		if (Name.empty() || !Copy(C.Measure,sizeof(C.Measure),Name) || !Copy(C.Param,sizeof(C.Param),Arg)) return C;
-		// A count of events only ever rises toward a target.
-		if (C.How==Mode::Count && Found!=Op::GreaterEq) return C;
+		// A count of events only ever rises toward a target, and so do a gain and days.
+		if ((C.How==Mode::Count || C.How==Mode::Gain || C.How==Mode::Held) && Found!=Op::GreaterEq) return C;
 		C.Value=Number;
 		C.Compare=Found;
 		return C;
@@ -152,19 +208,29 @@ namespace QRDirective
 	}
 
 	// One objective clause against what was measured. Now = the reading,
-	// Best = the peak or event count kept since issue, Start = the reading
-	// when the directive was issued.
-	constexpr int Reading(const Clause& C, int Now, int Best)
+	// Held Days: a lapse costs three times its length, not everything, so one
+	// empty minute at a bench does not wipe out two good days.
+	constexpr float HeldHours(float Before, float Hours, bool bHolds)
 	{
-		return C.How==Mode::Level ? Now : std::max(Best,C.How==Mode::Peak ? Now : 0);
+		return bHolds ? Before+Hours : std::max(0.f,Before-3.f*Hours);
 	}
-	constexpr bool Met(const Clause& C, int Now, int Best)
+	// Best = the peak or event count kept since issue (Held: whole hours),
+	// Start = the reading when the directive was issued.
+	inline constexpr int HoursPerDay=24;
+	constexpr int Reading(const Clause& C, int Now, int Best, int Start=0)
 	{
-		return Holds(C.Compare,Reading(C,Now,Best),C.Value);
+		if (C.How==Mode::Level) return Now;
+		if (C.How==Mode::Gain) return std::max(0,std::max(Best,Now)-Start);
+		return std::max(Best,C.How==Mode::Peak ? Now : 0);
+	}
+	constexpr bool Met(const Clause& C, int Now, int Best, int Start=0)
+	{
+		return Holds(C.Compare,Reading(C,Now,Best,Start),C.Value*(C.How==Mode::Held ? HoursPerDay : 1));
 	}
 	// The bar: Done of Target. Never reads full unless Met, never past full.
 	constexpr int Target(const Clause& C, int Start)
 	{
+		if (C.How==Mode::Held) return std::max(1,C.Value*HoursPerDay);
 		if (C.Rising()) return std::max(1,C.Value+(C.Compare==Op::Greater ? 1 : 0));
 		const int Goal=C.Compare==Op::Less ? C.Value-1 : C.Value;
 		return std::max(1,Start-Goal);
@@ -172,8 +238,8 @@ namespace QRDirective
 	constexpr int Done(const Clause& C, int Now, int Best, int Start)
 	{
 		const int Goal=Target(C,Start);
-		if (Met(C,Now,Best)) return Goal;
-		const int Raw=C.Rising() ? Reading(C,Now,Best) : Start-Now;
+		if (Met(C,Now,Best,Start)) return Goal;
+		const int Raw=C.Rising() ? Reading(C,Now,Best,Start) : Start-Now;
 		return std::clamp(Raw,0,Goal-1);
 	}
 
@@ -205,6 +271,15 @@ namespace QRDirective
 	// A couple at once, one per department, the most pressing first: the
 	// row's own priority, then the lower tier.
 	constexpr int MaxActive=2;
+	// Hunger and wounds do not wait until another request is done (ours).
+	constexpr int UrgentFrom=8;
+	constexpr bool RoomFor(int Out, int Priority) { return Out<MaxActive+(Priority>=UrgentFrom ? 1 : 0); }
+	// BlockerSeverity of the design's IssueEscalationScore (QRWork::Escalation):
+	// a head asks after some 16 hours at the desk, and after 9 when it is urgent.
+	constexpr float BlockerSeverity(int Priority) { return Priority>=UrgentFrom ? 36.f : 12.f; }
+	// How often a head goes through everything that could be asked for, in
+	// game hours: ten real seconds. A request that is out is watched all the time.
+	constexpr float LookHours=.2f;
 	constexpr int Rank(int Priority, int Tier) { return Priority*10-std::clamp(Tier,0,9); }
 
 	// Failure pressure. Each time the leader's patience runs out the

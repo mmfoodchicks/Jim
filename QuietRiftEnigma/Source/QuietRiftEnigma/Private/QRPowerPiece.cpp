@@ -7,7 +7,9 @@
 #include "QRItemCatalog.h"
 #include "QRFuelRules.h"
 #include "QRCharacter.h"
+#include "QRColonyActorIndex.h"
 #include "QRDepotActor.h"
+#include "QRFoodStore.h"
 #include "QRGameState.h"
 #include "QRWeatherComponent.h"
 #include "QRCoreSettings.h"
@@ -371,7 +373,11 @@ void AQRPowerPiece::SetSwitchedOn(bool bOn)
 	bSwitchedOn = bOn;
 	if (!bOn) bLive = false;
 	ApplyLook();
-	if (UQRPowerGridSubsystem* Grid = UQRPowerGridSubsystem::Get(this)) Grid->Step();
+	if (UQRPowerGridSubsystem* Grid = UQRPowerGridSubsystem::Get(this))
+	{
+		if (GetKind() == QRPower::Kind::Relay) Grid->MarkDirty();   // the line parts or joins here
+		Grid->Step();
+	}
 }
 
 void AQRPowerPiece::ApplyGrid(QRPower::State Now, float Ratio, float SupplyKW, float LoadKW, bool bNowLive)
@@ -614,7 +620,7 @@ void UQRPowerGridSubsystem::Relink()
 	for (const TWeakObjectPtr<AQRPowerPiece>& Entry : Pieces)
 	{
 		const QRPower::Piece* Def = Entry->GetDef();
-		Add(Entry->GetActorLocation(), Def ? Def->ReachMeters : 0.0f);
+		Add(Entry->GetActorLocation(), Def ? QRPower::ReachNow(*Def, Entry->bSwitchedOn) : 0.0f);
 	}
 	for (const TWeakObjectPtr<AQRCraftingBench>& Entry : Benches) Add(Entry->GetActorLocation(), 0.0f);
 
@@ -659,6 +665,7 @@ void UQRPowerGridSubsystem::Step()
 		if (Grid < 0 || !Def) continue;
 		QRPower::GridIn& G = In[Grid];
 		if (QRPower::IsNode(Def->What)) G.HasNode = true;
+		if (Piece->GridState == uint8(QRPower::State::NoPower)) G.Tripped = true;
 		if (!Piece->bSwitchedOn) continue;
 		switch (Def->What)
 		{
@@ -680,6 +687,14 @@ void UQRPowerGridSubsystem::Step()
 	{
 		const AQRCraftingBench* Bench = Benches[Index].Get();
 		if (BenchGrid[Index] >= 0 && Bench->Crafting) In[BenchGrid[Index]].LoadKW += Bench->Crafting->GetPowerDrawKW();
+	}
+	// A cold store hangs on the nearest piece that carries the line.
+	for (AQRDepotActor* Depot : UQRColonyActorIndex::Depots(World))
+	{
+		const AQRFoodStore* Cold = Cast<AQRFoodStore>(Depot);
+		AQRPowerPiece* Plug = Cold ? Cold->GetPlug() : nullptr;
+		const int32 At = Plug ? Pieces.Find(Plug) : INDEX_NONE;
+		if (At != INDEX_NONE && PieceGrid[At] >= 0) In[PieceGrid[At]].LoadKW += Cold->GetLoadKW();
 	}
 
 	// A magnetic storm drives currents through every wire: more to carry.

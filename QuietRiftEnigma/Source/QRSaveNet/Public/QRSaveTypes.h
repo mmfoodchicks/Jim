@@ -211,6 +211,24 @@ struct QRSAVENET_API FQRSurvivorSaveData
 	UPROPERTY() TArray<FQRInjury> ActiveInjuries;
 	UPROPERTY() float Oxygen = 100.0f;
 	UPROPERTY() float CoreTemperature = 37.0f;
+
+	// SaveVersion 16: meals not felt yet, and mg of each food poison in the
+	// body (QRFoodRules.h), so a reload is no cure.
+	UPROPERTY() TArray<FQRMeal> Meals;
+	UPROPERTY() TArray<float> PoisonInBody;
+};
+
+// SaveVersion 16: what the people of this world know about one food (UQRFoodLore).
+USTRUCT()
+struct QRSAVENET_API FQRFoodSaveData
+{
+	GENERATED_BODY()
+
+	UPROPERTY() FName Food;
+	UPROPERTY() uint8 Known = 0;            // QRFood::EKnown
+	UPROPERTY() bool  bCookedTried = false;
+	UPROPERTY() float BenchHours = 0.0f;    // what a sample on the Research Bench still needs
+	UPROPERTY() uint8 Worms = 0;            // parasites raw: 0 not known, 1 none, 2 yes
 };
 
 // Save data for a harvestable node (tree, rock, etc.)
@@ -278,9 +296,25 @@ struct QRSAVENET_API FQRBuildableSaveData
 	UPROPERTY() float StoredKWh = 0.0f;
 	UPROPERTY() bool bPowerOff = false;
 
+	// SaveVersion 16: the escape craft (QREscape::State): the ship parts
+	// bolted in, a bit each; the one that hangs in the frame, 1 to 3, and how
+	// far it is bolted in. Zero in older saves, which have no craft.
+	UPROPERTY() uint8 ShipPartsIn = 0;
+	UPROPERTY() uint8 ShipPartHangs = 0;
+	UPROPERTY() float ShipPartWork = 0.0f;
+
 	// SaveVersion 16: how spoiled the food in the pot already was. The roast
 	// comes out no fresher than what went in.
 	UPROPERTY() float RoastSpoil = 0.0f;
+
+	// SaveVersion 16: what a depot is for (QRDepot::Kind). Zero in older
+	// saves: a general store.
+	UPROPERTY() uint8 DepotKind = 0;
+
+	// Food stores (v16): how long each raw food on a drying rack has hung
+	// there, and how long a cold store stays cold without power (game hours).
+	UPROPERTY() TMap<FName, float> DryingHours;
+	UPROPERTY() float ColdHours = 0.0f;
 };
 
 // One codex entry snapshot — mirrors the game module's FQRCodexEntry,
@@ -366,6 +400,25 @@ struct QRSAVENET_API FQRColonistCareer
 	UPROPERTY() FGuid School;
 	UPROPERTY() FGuid InstructorOffice;
 	UPROPERTY() bool bRollTier=false;
+	// Save v16: the working day (QRWorkdayRules.h). An older save starts rested.
+	UPROPERTY() float Tiredness=0.f;       // 0 rested .. 100 spent
+	UPROPERTY() bool bSpent=false;         // stopped work, resting
+	UPROPERTY() FString LastMishap;        // what went wrong last, for their report
+	UPROPERTY() float MishapHour=-1.f;     // game hours; negative = never
+	// Out hunting beyond the camp until this game hour; 0 = not away.
+	UPROPERTY() double HuntBackHour=0.;
+	UPROPERTY() float HuntHours=0.f;       // how long that trip is
+	// Wants to leave (QRMoraleRules.h): the game hour they go, 0 = no thought
+	// of it, below 0 = on the way out; the cause they named; talked round or
+	// content until this hour; the last day a player asked them to stay.
+	UPROPERTY() double LeaveAtHour=0.;
+	UPROPERTY() double StayUntilHour=0.;
+	UPROPERTY() uint8 LeaveCause=0;
+	UPROPERTY() int32 AskedDay=-1;
+	// A player chose this job: no head of department moves them. And the game
+	// hour a head last did, 0 = never.
+	UPROPERTY() bool bJobFixed=false;
+	UPROPERTY() double PlacedHour=0.;
 };
 
 // One NPC's mid-game snapshot. AQRNPCActor instances aren't level-
@@ -607,6 +660,31 @@ struct QRSAVENET_API FQRStorySaveData
 	UPROPERTY() TArray<FString> Report;
 };
 
+// SaveVersion 16: what a raid cost, as the journal tells it. The same record
+// is replicated to guests (UQRColonyBoardComponent::Raids).
+USTRUCT(BlueprintType)
+struct QRSAVENET_API FQRRaidReport
+{
+	GENERATED_BODY()
+
+	UPROPERTY() int32 Day=0;
+	UPROPERTY() float Hour=0.0f;
+	UPROPERTY() FString Title;
+	UPROPERTY() TArray<FString> Lines;
+	UPROPERTY() TArray<FString> Advice;
+	// Something or somebody was lost.
+	UPROPERTY() bool bLoss=false;
+};
+
+// SaveVersion 16: the colony's defence (UQRDefenceDirector), newest report first.
+USTRUCT()
+struct QRSAVENET_API FQRDefenceSaveData
+{
+	GENERATED_BODY()
+
+	UPROPERTY() TArray<FQRRaidReport> Reports;
+};
+
 // SaveVersion 16: one of the capital's posts (AQRCapitalOutpost).
 USTRUCT()
 struct QRSAVENET_API FQRPostSaveData
@@ -689,6 +767,7 @@ struct QRSAVENET_API FQRGameSaveData
 	// Main questline. Unreleased v16 field: the default is a save from before the story.
 	UPROPERTY() FQRStorySaveData Story;
 	UPROPERTY() FQRNeighbourSaveData Neighbours;
+	UPROPERTY() FQRDefenceSaveData Defence;
 
 	// SaveVersion 16: contamination on each farm bed (empty = clean beds).
 	UPROPERTY() TArray<FQRPlotHygieneSaveData> PlotHygiene;
@@ -808,4 +887,8 @@ struct QRSAVENET_API FQRGameSaveData
 	// character stays in PlayerData / PlayerInventory above. Guests who are
 	// offline at save time keep the record from when they left.
 	UPROPERTY() TArray<FQRGuestSaveData> GuestPlayers;
+
+	// v16: what people have found out about eating the wild things of this
+	// world. Which of them are poisonous comes from the seed and isn't saved.
+	UPROPERTY() TArray<FQRFoodSaveData> FoodKnowledge;
 };

@@ -37,11 +37,40 @@ struct QRSURVIVAL_API FQRInjury
 	UPROPERTY(BlueprintReadOnly)
 	float HealRateIfTreated = 0.0f;
 
+	// A Toxin that came from food: which poison (QRFood::EPoison), and with it
+	// the symptoms. 0 for every other cause.
+	UPROPERTY(BlueprintReadOnly)
+	uint8 Poison = 0;
+
 	bool operator==(const FQRInjury& Other) const
 	{
 		return Type == Other.Type && Severity == Other.Severity;
 	}
 };
+
+// Something swallowed that the body has not felt yet (QRFoodRules.h). Save v16.
+USTRUCT()
+struct QRSURVIVAL_API FQRMeal
+{
+	GENERATED_BODY()
+
+	UPROPERTY() FName Food;              // the raw food it came from
+	UPROPERTY() uint8 Poison = 0;        // QRFood::EPoison in this world
+	// Not poison but one of the sicknesses (QRSick::EKind). Dose is then the
+	// load of parasites, or 1 for spoiled and 2 for rotten.
+	UPROPERTY() uint8 Sickness = 0;
+	UPROPERTY() float Dose = 0.0f;       // mg
+	UPROPERTY() float HoursLeft = 0.0f;  // game hours until it is felt
+	UPROPERTY() bool  bCooked = false;
+	UPROPERTY() bool  bTaste = false;    // a careful tenth of a serving
+	UPROPERTY() bool  bGentle = false;   // never more than mildly ill
+};
+
+class UQRSurvivalComponent;
+// A meal has been felt; the last value is a QRFood::EHarm, for a sickness its
+// severity + 1. Heard for every body in every world of this process: check the
+// world.
+DECLARE_MULTICAST_DELEGATE_ThreeParams(FQRMealFelt, UQRSurvivalComponent& /*Body*/, const FQRMeal& /*Meal*/, uint8 /*Harm*/);
 
 // Manages all survival vitals: health, hunger, thirst, fatigue, temperature, and injuries
 UCLASS(ClassGroup=(QuietRift), meta=(BlueprintSpawnableComponent))
@@ -235,6 +264,48 @@ public:
 	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Survival")
 	bool ConsumeFood(UQRItemInstance* FoodItem);
 
+	// ── Poison in food (QRFoodRules.h, server) ──
+	// ConsumeFood feeds; Swallow carries what else was in it. UQRFoodLore
+	// works out the dose, because poison belongs to the world. The body feels
+	// a meal after a while; doses of one poison add up and fade over hours.
+	void Swallow(const FQRMeal& Meal);
+
+	// mg of one poison (QRFood::EPoison) in the body now, and with every meal
+	// of it that is still on the way.
+	float PoisonInBody(uint8 Poison, bool bWithMeals = false) const;
+
+	static FQRMealFelt& OnMealFelt();
+
+	// Which food poison this body suffers from (QRFood::EPoison), 0 = none.
+	// Replicated with the injuries, so screens may ask.
+	uint8 GetFoodPoison() const;
+
+	// For saves: meals on the way, and mg in the body by kind of poison. The
+	// first entry is the load of parasites.
+	void CaptureFood(TArray<FQRMeal>& OutMeals, TArray<float>& OutInBody) const;
+	void RestoreFood(const TArray<FQRMeal>& SavedMeals, const TArray<float>& SavedInBody);
+
+	// ── Sickness (QRSicknessRules.h, server) ────
+	// One dose of nullmint, antitoxin, antibiotic or antiparasitic, against
+	// everything in this body it helps against, also what is not felt yet.
+	// False = it would be wasted. Open wounds and bones are TreatInjury's.
+	bool TakeMedicine(FName ItemId, float Heal);
+
+	// Hours the clock skipped. Sleep counts for more than waiting. What a
+	// sickness takes in them it takes, so ask SickToll first: somebody it would
+	// kill is not let to bed.
+	void PassHours(float GameHours, bool bAsleep);
+	// What the sicknesses of this body cost in the hours ahead.
+	struct FSickToll { float Health = 0.0f, Water = 0.0f, Food = 0.0f, Rest = 0.0f, Hours = 0.0f; };
+	FSickToll SickToll(float GameHours, bool bAsleep) const;
+
+	// Poisoned, infected or sick: nothing heals by itself.
+	UFUNCTION(BlueprintPure, Category = "Survival")
+	bool IsIll() const;
+
+	// What a sickness leaves of a day's work, 1 = well (colonists).
+	float GetWorkFactor() const;
+
 	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Survival")
 	void DrinkWater(float WaterML, bool bIsPurified = false);
 
@@ -300,6 +371,16 @@ private:
 	void DrainNeeds(float DeltaTime);
 	void ApplyNeedDamage(float DeltaTime);
 	void TickInjuries(float DeltaTime);
+	void PassFood(float GameHours);
+	void Feel(const FQRMeal& Meal);
+	void FallIll(uint8 Poison, uint8 Harm);
+	uint8 FallSick(const FQRMeal& Meal);          // the QRFood::EHarm of it
+	bool ClearSickness(EQRInjuryType Type);       // what is on the way; was there anything
+	// People of the camp have no hunger of their own, and a meal never kills them.
+	bool HasNeeds() const { return HungerDrainPerSecond > 0.0f || ThirstDrainPerSecond > 0.0f; }
+
+	TArray<FQRMeal> Meals;
+	float InBody[7] = {};   // mg by QRFood::EPoison; [0] = parasites, 1 makes a person ill
 	void TickRegen(float DeltaTime);
 	void RefreshStatusTags();
 	void TriggerDeath();

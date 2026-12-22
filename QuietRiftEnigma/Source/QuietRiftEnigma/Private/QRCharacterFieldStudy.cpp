@@ -1,6 +1,8 @@
 #include "QRCharacter.h"
 #include "QRCarcassSite.h"
 #include "QRFieldStudy.h"
+#include "QRFoodLore.h"
+#include "QRHarvestableBase.h"
 #include "QRWildlifeBase.h"
 #include "QRWildlifeActor.h"
 #include "QRHUD.h"
@@ -58,6 +60,32 @@ namespace QRFieldStudy
 		return Found ? **Found : TEXT("");
 	}
 
+	// Plants are examined up close: leaves, sap, what has been eating them.
+	constexpr double PlantRange = 600.;
+
+	// The plant in reach along the view, unless something else is in the way.
+	static AActor* Plant(const UWorld& World, const FVector& Start, const FVector& Dir, const FHitResult& Seen, bool bSeen, const FCollisionQueryParams& Query)
+	{
+		FHitResult Hit;
+		if (!World.LineTraceSingleByChannel(Hit,Start,Start+Dir*PlantRange,AQRHarvestableBase::InteractTraceChannel,Query)) return nullptr;
+		auto* Found = Cast<AQRHarvestableBase>(Hit.GetActor());
+		if (!Found || Found->bIsDepleted || (bSeen && Seen.GetActor()!=Found && Seen.Distance+50.<Hit.Distance)) return nullptr;
+		const FString Species = Found->SpeciesId.ToString();   // ore and sticks are gathered the same way
+		return Species.StartsWith(TEXT("PLT_")) || Species.StartsWith(TEXT("TRE_")) ? Found : nullptr;
+	}
+
+	static FString PlantNotes(const AQRHarvestableBase& Found)
+	{
+		FString Gives;
+		for (const FQRHarvestYield& Yield : Found.HarvestYields)
+		{
+			const FString Name = FQRItemCatalog::DisplayNameOf(Yield.ItemId).ToString();
+			if (!Yield.ItemId.IsNone() && !Gives.Contains(Name)) Gives += (Gives.IsEmpty() ? TEXT("") : TEXT(", ")) + Name;
+		}
+		const FString Habitat = StaticEnum<EQRBiomeType>()->GetDisplayNameTextByValue(int64(Found.PreferredBiome)).ToString();
+		return Gives.IsEmpty() ? Habitat : FString::Printf(TEXT("%s\nGives    /    %s"),*Habitat,*Gives);
+	}
+
 	static bool Remains(const AActor* Subject)
 	{
 		if (const auto* Animal = Cast<AQRWildlifeBase>(Subject)) return Animal->IsDead();
@@ -99,6 +127,7 @@ AActor* AQRCharacter::FindStudyTarget() const
 		if (It->State==EQRWildlifeState::Dead && !It->IsHidden()) CheckBody(*It,It->GetComponentsBoundingBox(true));
 	for (TActorIterator<AQRScavengerFlight> It(GetWorld()); It; ++It)
 		if (It->IsDown() && !It->IsHidden()) CheckBody(*It,It->GetComponentsBoundingBox(true));
+	if (!Target) Target = QRFieldStudy::Plant(*GetWorld(),Start,Dir,Hit,bHit,Query);
 	return IsValid(Target) && !Target->IsHidden() ? Target : nullptr;
 }
 
@@ -134,7 +163,7 @@ void AQRCharacter::TickFieldStudy(float DeltaSeconds)
 	if (!Subject)
 	{
 		StudyTarget.Reset();
-		if (HUD) HUD->SetStudyReadout(TEXT("Aim at wildlife or remains within 35 m"),0.f);
+		if (HUD) HUD->SetStudyReadout(TEXT("Aim at wildlife or remains within 35 m, or a plant within 6 m"),0.f);
 		return;
 	}
 	const double Now = GetWorld()->GetTimeSeconds();
@@ -150,6 +179,7 @@ void AQRCharacter::TickFieldStudy(float DeltaSeconds)
 		const auto* Site=bRemains ? AQRCarcassSite::ForBody(Subject) : nullptr;
 		FString Caption=bRemains ? TEXT("Examining remains") : TEXT("Observing wildlife");
 		if (Site) Caption=Site->Readout();
+		else if (const auto* Growing = Cast<AQRHarvestableBase>(Subject)) Caption = TEXT("Examining  /  ")+Growing->DisplayName.ToString();
 		else if (const auto* Live = Cast<AQRWildlifeBase>(Subject); Live && !bRemains)
 		{
 			const FString Activity = StaticEnum<EQRWildlifeAIState>()->GetDisplayNameTextByValue(int64(Live->AIState)).ToString();
@@ -197,21 +227,31 @@ void AQRCharacter::LogFieldStudy(AActor* Subject)
 		const FString Notes = QRFieldStudy::Notes(Id);
 		if (!Notes.IsEmpty()) Details += FString(TEXT("\n\n"))+Notes;
 	}
+	const auto* Growing = Cast<AQRHarvestableBase>(Subject);
+	if (Growing)
+	{
+		Id = Growing->SpeciesId;
+		Name = Growing->DisplayName;
+		Details = QRFieldStudy::PlantNotes(*Growing);
+	}
 	if (Id.IsNone()) return;
+	// The journal is each player's own; what can be eaten, all people share.
+	UQRFoodLore::Ask(this,UQRFoodLore::Study,nullptr,Subject);
 	if (Name.IsEmpty()) Name = FText::FromName(Id);
 	const bool bDeadSubject = QRFieldStudy::Remains(Subject);
 	const bool bKnown = Journal->GetEntry(Id).State>=EQRCodexDiscoveryState::Known;
 	const auto* Site=bDeadSubject ? AQRCarcassSite::ForBody(Subject) : nullptr;
 	if (Site) Details+=FString(TEXT("\n\n"))+Site->Evidence();
-	Journal->RecordFauna(Id,Name,FText::FromString(Details),Site!=nullptr);
+	if (Growing) Journal->RecordFlora(Id,Name,FText::FromString(Details));
+	else Journal->RecordFauna(Id,Name,FText::FromString(Details),Site!=nullptr);
 	LastStudyId = Id;
 	// Local voice line only; no reward or research comes from it.
 	if (auto* Vera = UQRVeraSubsystem::ForController(GetController())) Vera->NotifyStudyCompleted(Id,!bKnown);
 	if (auto* GM = GetWorld()->GetAuthGameMode<AQRGameMode>())
 	{
 		if (bKnown && GM->MissionDirector) GM->MissionDirector->ReportRepeatStudy(Id);
-		if (!GM->bCreativeMode) GM->CompleteMission(TEXT("FIELD_FIRST_SPECIES"));
+		if (!GM->bCreativeMode && !Growing) GM->CompleteMission(TEXT("FIELD_FIRST_SPECIES"));
 	}
 	NotifyHUD(FText::FromString(FString::Printf(TEXT("%s    /    %s    /    K  Field journal"),
-		*Name.ToString(),bDeadSubject ? TEXT("Remains studied") : TEXT("Observed alive"))));
+		*Name.ToString(),bDeadSubject ? TEXT("Remains studied") : Growing ? TEXT("Plant examined") : TEXT("Observed alive"))));
 }

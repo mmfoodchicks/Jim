@@ -1,0 +1,229 @@
+// The two jobs done at a bench: the cook and the researcher. The bench a
+// person runs (Station) is handed out by AQRNPCColonist::AdvanceTeams.
+// Fires, generators and worn tools are the engineer's round: QRHaulerComponent.
+#include "QRNPCColonist.h"
+#include "QRCampFood.h"
+#include "QRColonyActorIndex.h"
+#include "QRColonyBoardComponent.h"
+#include "QRCraftingBench.h"
+#include "QRCraftingComponent.h"
+#include "QRDepotActor.h"
+#include "QRFoodLore.h"
+#include "QRFuelRules.h"
+#include "QRGameMode.h"
+#include "QRInventoryComponent.h"
+#include "QRItemCatalog.h"
+#include "QRItemDefinition.h"
+#include "QRItemInstance.h"
+#include "QRMicroResearchRules.h"
+#include "QRNPCBrainComponent.h"
+#include "QRResearchComponent.h"
+#include "QRTechNode.h"
+#include "QRWorkdayRules.h"
+#include "Engine/World.h"
+
+namespace QRBenchJobs
+{
+	static int32 RationsIn(const UQRItemDefinition* Def)
+	{
+		return Def && Def->Category==EQRItemCategory::Food ?
+			QRWorkday::Rations(Def->FoodStats.CaloriesRaw,Def->FoodStats.CaloriesCooked) : 0;
+	}
+	static bool StationNear(const AQRNPCColonist& Person,double RangeCm)
+	{
+		for (AActor* Table : UQRColonyActorIndex::Benches(&Person))
+		{
+			const auto* Bench=Cast<AQRCraftingBench>(Table);
+			if (Bench && Bench->CrewRole()==Person.ColonistRole && Person.Brain &&
+				FVector::DistSquared(Bench->GetActorLocation(),Person.Brain->HomePosition)<RangeCm*RangeCm) return true;
+		}
+		return false;
+	}
+	// People found out that even one cooked piece of this makes ill.
+	static bool KnownToHarm(const AQRNPCColonist& Person,FName Raw)
+	{
+		if (const auto* Board=UQRColonyBoardComponent::Get(&Person))
+			for (const FQRFoodNote& Note : Board->Foods)
+				if (Note.Food==Raw) return Note.CookedHarm>0;
+		return false;
+	}
+	// The fire burns, or something in reach would light it.
+	static bool CanBurn(const UQRCraftingComponent& Craft,UQRInventoryComponent* Pack)
+	{
+		if (Craft.IsLit()) return true;
+		for (const char* Id : QRFuel::AutoOpen)
+			if (Craft.GetAvailableCountFor(FName(ANSI_TO_TCHAR(Id)),Pack)>0) return true;
+		return false;
+	}
+}
+
+void AQRNPCColonist::TickCookJob()
+{
+	using namespace QRBenchJobs;
+	auto* Bench=Station.Get();
+	auto* Craft=Bench ? Bench->Crafting.Get() : nullptr;
+	auto* Pack=FindComponentByClass<UQRInventoryComponent>();
+	const auto* GM=GetWorld()->GetAuthGameMode<AQRGameMode>();
+	if (!Craft || !Pack || !GM)
+	{
+		const bool bAny=StationNear(*this,MaxClaimRangeCm);
+		WorkBlocker=bAny ? FName() : FName(TEXT("Station"));
+		WorkReport=bAny ? FString(TEXT("Waiting for a free fire")) : Guidance(WorkBlocker);
+		return;
+	}
+	WorkBlocker=NAME_None;
+	if (Craft->IsCrafting())
+	{
+		const FQRRecipeTableRow* Row=Craft->GetRecipe(Craft->CurrentRecipeId);
+		bAtTask=true;
+		WorkReport=TEXT("At the fire    /    ")+(Row ? FQRItemCatalog::DisplayNameOf(Row->OutputItemId).ToString() : FString(TEXT("Cooking")));
+		return;
+	}
+	if (!Pack->Items.IsEmpty())
+	{
+		// Dishes first go to the stores (UQRHaulerComponent), then the next batch.
+		WorkReport=TEXT("Bringing the meals to the stores");
+		return;
+	}
+	if (!CanBurn(*Craft,Pack) || !Craft->RecipeQueue.IsEmpty())
+	{
+		// A cold fire, or somebody's order that waits for its ingredients.
+		WorkBlocker=CanBurn(*Craft,Pack) ? FName(TEXT("Inputs")) : FName(TEXT("Fire"));
+		WorkReport=Guidance(WorkBlocker);
+		return;
+	}
+
+	// What lies in the stores this fire is served from.
+	TArray<UQRInventoryComponent*> Stores;
+	AQRDepotActor::StoragesServing(GetWorld(),Bench->GetActorLocation(),Stores);
+	int32 Dishes=0;
+	TMap<FName,float> Turning;      // the ripest stack of each food
+	for (const UQRInventoryComponent* Store : Stores)
+		for (const auto& Item : Store->Items)
+		{
+			if (!Item || !Item->IsValid() || Item->Definition->Category!=EQRItemCategory::Food ||
+				!QRCampFood::Usable(Item->SpoilProgress)) continue;
+			const int32 Worth=RationsIn(Item->Definition);
+			if (Worth>=2) Dishes+=Worth*Item->Quantity;
+			float& Ripest=Turning.FindOrAdd(Item->Definition->ItemId);
+			Ripest=FMath::Max(Ripest,Item->SpoilProgress);
+		}
+	const int32 Target=QRWorkday::MealTarget(CampHeads(this),GM->FoodRationPerColonistPerDay);
+	if (Dishes>=Target)
+	{
+		WorkReport=FString::Printf(TEXT("Two days of meals in store    /    %d rations"),Dishes);
+		return;
+	}
+
+	FName Best;
+	float BestScore=0.f;
+	int32 Batches=0, WorthEach=1;
+	for (const FName Id : Craft->GetAllRecipeIds())
+	{
+		const FQRRecipeTableRow* Row=Craft->IsRecipeForThisStation(Id) ? Craft->GetRecipe(Id) : nullptr;
+		if (!Row || Row->bNPCOnly) continue;
+		const int32 Out=RationsIn(UQRItemDefinition::FindById(Row->OutputItemId))*Row->OutputQty;
+		if (Out<2) continue;        // medicine, or no meal
+		int32 In=0, Times=QRWorkday::DishesAtOnce;
+		float Ripest=0.f;
+		for (const FQRRecipeIngredient& Part : Row->GetIngredients())
+		{
+			if (Part.Quantity<1 || Times<1) continue;
+			Times=KnownToHarm(*this,Part.ItemId) ? 0 :
+				FMath::Min(Times,Craft->GetAvailableCountFor(Part.ItemId,Pack)/Part.Quantity);
+			In+=Part.bIsReusable ? 0 : RationsIn(UQRItemDefinition::FindById(Part.ItemId))*Part.Quantity;
+			Ripest=FMath::Max(Ripest,Turning.FindRef(Part.ItemId));
+		}
+		if (Times<1) continue;
+		const float Score=QRWorkday::CookScore(In,Out,Ripest,Row->CraftTimeSeconds);
+		FText Why;
+		if (Score<=BestScore || !Craft->IsRecipeAvailable(Id,Why)) continue;
+		BestScore=Score;
+		Best=Id;
+		Batches=Times;
+		WorthEach=Out;
+	}
+	if (Best.IsNone())
+	{
+		WorkBlocker=TEXT("Food");
+		WorkReport=Guidance(WorkBlocker);
+		return;
+	}
+	FText Why;
+	int32 Laid=0;
+	while (Laid<Batches && Dishes+Laid*WorthEach<Target && Craft->QueueRecipeFor(Best,Pack,Why)) ++Laid;
+	if (!Laid) { WorkReport=Why.ToString(); return; }
+	bAtTask=true;
+	const FName Dish=Craft->GetRecipe(Best)->OutputItemId;
+	// The dishes land in the cook's pack; bringing them to the stores is what
+	// earns the trade experience (UQRHaulerComponent::Unload).
+	Career.DeliveryCredit=EQRNPCRole::Cook;
+	Career.DeliveryProduct=Dish;
+	WorkReport=TEXT("At the fire    /    ")+FQRItemCatalog::DisplayNameOf(Dish).ToString();
+}
+
+void AQRNPCColonist::TickResearcherJob()
+{
+	auto* Bench=Station.Get();
+	auto* Research=Bench && Bench->IsResearchBench() ? Bench->GetResearch() : nullptr;
+	if (!Research)
+	{
+		const bool bAny=QRBenchJobs::StationNear(*this,MaxClaimRangeCm);
+		WorkBlocker=bAny ? FName() : FName(TEXT("Station"));
+		WorkReport=bAny ? FString(TEXT("Waiting for a free Research Bench")) : Guidance(WorkBlocker);
+		return;
+	}
+	const FName Project=Bench->ResearchProjectId;
+	WorkBlocker=NAME_None;
+	if (Project.IsNone())
+	{
+		WorkBlocker=TEXT("Project");
+		WorkReport=Guidance(WorkBlocker);
+		return;
+	}
+	FString Title;
+	float Done=0.f, Goal=0.f;
+	if (UQRResearchComponent::IsMicroResearch(Project))
+	{
+		const QRMicro::Def* Study=QRMicro::Find(std::string_view(TCHAR_TO_UTF8(*Project.ToString())));
+		if (!Study) return;
+		Title=UTF8_TO_TCHAR(Study->Name);
+		Done=Research->GetMicroPoints(Project);
+		Goal=Study->Points;
+	}
+	else
+	{
+		const auto* Node=Research->GetNodeDefinition(Project);
+		const auto* Now=Research->FindNodeRuntime(Project);
+		if (!Node || !Now) return;
+		Title=Node->DisplayName.IsEmpty() ? FQRItemCatalog::PrettyName(Project) : Node->DisplayName.ToString();
+		Done=Now->AccumulatedResearchPoints;
+		Goal=Node->ResearchPointsRequired;
+		// Reference parts in the stores are read without being told to.
+		if (!Research->GetMissingReferences(Project).IsEmpty())
+		{
+			if (const int32 Learned=Bench->StudyPartsFor(nullptr))
+			{
+				bAtTask=true;
+				CreditTask(EQRNPCRole::Researcher,TEXT("Parts"));
+				WorkReport=FString::Printf(TEXT("Read %d reference part(s) from the stores"),Learned);
+				return;
+			}
+			if (Done>=Goal)
+			{
+				WorkBlocker=TEXT("Parts");
+				WorkReport=Guidance(WorkBlocker);
+				return;
+			}
+		}
+	}
+	if (Done>=Goal) { WorkReport=Title+TEXT("    /    Points complete, something else is missing"); return; }
+	bAtTask=true;
+	LabDone+=Bench->LabRate*GetActorTickInterval();
+	if (LabDone>=QRWorkday::PointsPerCredit)
+	{
+		LabDone-=QRWorkday::PointsPerCredit;
+		CreditTask(EQRNPCRole::Researcher,TEXT("Research"));
+	}
+	WorkReport=FString::Printf(TEXT("%s    /    %d%%"),*Title,FMath::Clamp(FMath::FloorToInt(100.f*Done/FMath::Max(Goal,1.f)),0,99));
+}

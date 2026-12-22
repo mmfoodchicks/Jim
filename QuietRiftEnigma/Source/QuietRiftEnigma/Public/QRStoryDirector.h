@@ -54,6 +54,10 @@ public:
 	// The current mission's index in QRStory::Table, -1 when none.
 	int32 CurrentMission() const { return Mission; }
 
+	// The council chose the escape and its night is not over: the craft is
+	// being fuelled, and raiders see it (AQREscapeCraft::DrawsRaids).
+	bool IsFuelling() const;
+
 private:
 	QRStory::Facts Seen{};
 	int32 Mission=-1;
@@ -64,6 +68,15 @@ private:
 	// The beacon as last seen, and when its silence was last spoken of.
 	bool bBeaconStands=false, bBeaconOnAir=false;
 	double SilenceSaidAt=-1000.;
+	// A finished escape craft stands. Whether ship parts drew raiders at the
+	// last look (-1: not looked since a load), and when that was last said.
+	bool bCraftReady=false;
+	int8 RaidersDrawn=-1;
+	double DrawnSaidAt=-1000.;
+	double LoadedAt=-1000.;
+	// Places in the journal by name, for the guests, and how many are sent.
+	TArray<FString> PlaceNames;
+	static constexpr int32 PlacesSent=200;
 
 	AQRGameMode* Game() const;
 	QRStory::Mask FinishedMask(const AQRGameMode& Mode) const;
@@ -71,6 +84,7 @@ private:
 	void ReadFacts(AQRGameMode& Mode, const TArray<AQRCharacter*>& Players);
 	void RecordPlaces(const TArray<AQRCharacter*>& Players);
 	void NoteSignal(const AQRGameMode& Mode, bool bOnAir, float Sent);
+	void NoteShipParts(const AQRGameMode& Mode);
 	// The night after the council: true once a dawn has counted.
 	bool JudgeDawn(const AQRGameMode& Mode);
 	void Finish(AQRGameMode& Mode, int32 Index, bool bQuietly);

@@ -250,6 +250,7 @@ namespace QRAppearance
 		switch (Role)
 		{
 		case EQRNPCRole::Guard:     return EQRNPCUniform::Guard;
+		case EQRNPCRole::Hunter:
 		case EQRNPCRole::Scout:     return EQRNPCUniform::Scout;
 		case EQRNPCRole::Medic:     return EQRNPCUniform::Medic;
 		case EQRNPCRole::Leader:    return EQRNPCUniform::Veteran;

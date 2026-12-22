@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
+#include "Engine/TimerHandle.h"
 #include "QRBuildTypes.h"
 #include "QRFramePiece.generated.h"
 
@@ -21,6 +22,7 @@ public:
 	static FName SchoolId() { return TEXT("BLD_FIELD_SCHOOL"); }
 	static FName BunkId() { return TEXT("BLD_CREW_BUNK"); }
 	static FName LampId() { return TEXT("BLD_CABIN_LAMP"); }
+	static FName GateId() { return TEXT("BLD_GATE_TIMBER"); }
 	FName PlanId() const { return FrameId; }
 	FGuid Guid() const;
 	bool IsTerminal() const { return FrameId==OfficeId() || FrameId==SchoolId() || FrameId==BunkId(); }
@@ -38,6 +40,20 @@ public:
 	void WeatherWall(float Hours);
 	void BuildWall(float Delta,float Speed);
 	bool RepairWall(class UQRInventoryComponent* From);
+	// Walls, windows, half walls, doors and gates give way when raiders hammer
+	// at them long enough. Broken = a stump to step over (a door or gate hangs
+	// open) until somebody mends it: the same repair as a worn wall, twice.
+	bool Breakable() const;
+	bool Broken() const { return !Unfinished() && Breakable() && Condition<=.001f; }
+	// One swing by a raider, in the Field Manual's hit points. True when it broke.
+	bool TakeBlow(float Damage);
+	// Somebody could walk through here: broken, or left open.
+	bool LetsThrough() const;
+	// What it still takes to get through, in hit points. 0 = nothing.
+	float HpLeft() const;
+	// A wall with a hole for a door in it (the door is a piece of its own).
+	bool IsDoorway() const;
+	bool IsGate() const { return FrameId==GateId(); }
 	virtual void Tick(float DeltaSeconds) override;
 	FString RemovalBlocker() const;
 	static const TMap<FName,FQRBuildPieceRow>& Plans();
@@ -55,7 +71,19 @@ public:
 	bool ToggleDoor();
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
+protected:
+	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
+
 private:
+	// Doors and gates open for the colony's own people and close behind them.
+	// One a player opened stays open, until raiders are near.
+	void MindTheDoor();
+	bool Swing(bool bOpen);
+	float HpWhole() const;
+	FTimerHandle DoorTimer;
+	bool bOpenedForSomebody=false;
+	int32 QuietLooks=0;
 	UPROPERTY() TObjectPtr<UQRBuildPieceTag> Tag;
 	UPROPERTY() TObjectPtr<UStaticMeshComponent> Surface;
 	UPROPERTY() TObjectPtr<USceneComponent> Hinge;
@@ -64,7 +92,7 @@ private:
 	UPROPERTY() TObjectPtr<class UPointLightComponent> Light;
 	float AssemblyAge=0.f;
 	UPROPERTY(ReplicatedUsing=Refresh) float WallProgress=1.f;
-	UPROPERTY(Replicated) float Condition=1.f;
+	UPROPERTY(ReplicatedUsing=Refresh) float Condition=1.f;
 	float ExposureHours=0.f;
 	FVector FinishAt=FVector::ZeroVector;
 	UPROPERTY(ReplicatedUsing=Refresh) FName FrameId;

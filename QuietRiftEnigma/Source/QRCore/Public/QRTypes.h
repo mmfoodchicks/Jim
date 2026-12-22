@@ -350,6 +350,11 @@ enum class EQRInjuryType : uint8
 	Shock           UMETA(DisplayName = "Shock"),           // EMP / electric arrow -- stun + electronics off
 	Suffocation     UMETA(DisplayName = "Suffocation"),     // smoke / gas arrow
 	Marked          UMETA(DisplayName = "Marked"),          // tracker arrow -- spotted, no damage
+	// From what people eat and drink (QRSicknessRules.h). The number is saved:
+	// new kinds go at the end.
+	Illness         UMETA(DisplayName = "Mild Illness"),    // raw water
+	Parasites       UMETA(DisplayName = "Parasites"),       // raw meat and plants of the wet lowland
+	FoodSickness    UMETA(DisplayName = "Food Sickness"),   // food gone off
 };
 
 UENUM(BlueprintType)
@@ -421,6 +426,8 @@ enum class EQRNPCRole : uint8
 	Farmer          UMETA(DisplayName = "Farmer"),
 	Engineer        UMETA(DisplayName = "Engineer"),
 	Leader          UMETA(DisplayName = "Leader"),
+	// The number is saved: new roles go at the end, never in between.
+	Hunter          UMETA(DisplayName = "Hunter"),
 };
 
 UENUM(BlueprintType)

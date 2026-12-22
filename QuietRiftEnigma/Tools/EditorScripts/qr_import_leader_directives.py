@@ -69,14 +69,14 @@ LEADER_ROLE = {
     "Civic / Morale Leader": "Cook",
 }
 # Reward focuses the game implements (UQRMissionDirector::PayDirective).
-FOCUSES = {"", "TimberPriority"}
+FOCUSES = {"", "TimberPriority", "RetireCondition"}
 
 OUT_COLUMNS = ["---", "LeaderRole", "Tier", "Title", "Trigger", "Objective", "Requires",
                "PartLabels", "Concern", "Priority", "Severity", "EscalateHours", "RepeatHours",
                "RewardXP", "RewardDeptMorale", "RewardColonyMorale", "RewardFocus",
                "RewardFocusHours", "FailureText"]
 
-_CLAUSE = re.compile(r'^(?:(Level|Peak|Count) )?([A-Za-z]+)(?::([^<>=]+?))?\s*(<=|>=|==|<|>)\s*(\d{1,6})$')
+_CLAUSE = re.compile(r'^(?:(Level|Peak|Count|Gain|Held) )?([A-Za-z]+)(?::([^<>=]+?))?\s*(<=|>=|==|<|>)\s*(\d{1,6})$')
 
 
 def _header_list(name):
@@ -86,6 +86,23 @@ def _header_list(name):
     if not block:
         raise RuntimeError(name + "[] not found in " + RULES_H)
     return set(re.findall(r'"([A-Za-z]+)"', block.group(1)))
+
+
+def _store_kinds():
+    """The kinds of store (QRDepot::Kinds), without the general one."""
+    path = os.path.join(os.path.dirname(RULES_H), os.pardir, "Public", "QRDepotRules.h")
+    with io.open(path, encoding="utf-8") as f:
+        block = re.search(r'FAbout Kinds\[KindCount\]\s*=\s*\{(.*?)\};', f.read(), re.S)
+    if not block:
+        raise RuntimeError("Kinds[] not found in " + path)
+    return set(re.findall(r'\{"([A-Za-z]+)"', block.group(1))) - {"General"}
+
+
+def _camp_nodes():
+    """Ids of the DT_Research.csv rows, as qr_import_datatables._research_id makes them."""
+    with io.open(os.path.join(DATA_DISK, "DT_Research.csv"), encoding="utf-8-sig", newline="") as f:
+        return {"RS_{}_T{}".format(re.sub(r"[^A-Z0-9]+", "_", r["Research"].upper()).strip("_"), r["Tier"].strip())
+                for r in csv.DictReader(f)}
 
 
 def _first_column(name):
@@ -100,16 +117,27 @@ class _Known(object):
         self.measures = _header_list("Measures")
         self.pieces = _header_list("PieceKinds")
         self.beds = _header_list("BedKinds")
+        # The other lists of words a measure takes.
+        self.words = {
+            "Foods": _header_list("FoodKinds"),
+            "Protocol": _header_list("ProtocolKinds"),
+            "Mounts": _header_list("MountKinds"),
+            "Posts": _header_list("PostKinds"),
+            "Raids": _header_list("RaidKinds"),
+            "Blocked": _header_list("IssueKinds"),
+            "Depots": _store_kinds(),
+        }
+        self.studies = _first_column("DT_MicroResearch.csv")
         self.items = _first_column("DT_Items_Master.csv")
-        self.tech = _first_column("DT_TechNodes.csv")
-        self.roles = set(LEADER_ROLE.values()) | {"Builder"}
+        self.tech = _first_column("DT_TechNodes.csv") | _camp_nodes()
+        self.roles = set(LEADER_ROLE.values()) | {"Builder", "Hunter"}
 
     def __contains__(self, measure):
         return measure in self.measures
 
     def param_error(self, measure, param):
         param = (param or "").strip()
-        if measure == "Stock":
+        if measure in ("Stock", "Kinds") or (measure == "Waiting" and param):
             for pattern in [p.strip() for p in param.split(",")]:
                 rx = re.compile("^" + ".*".join(re.escape(x) for x in pattern.split("*")) + "$")
                 if not pattern or not any(rx.match(i) for i in self.items):
@@ -119,9 +147,15 @@ class _Known(object):
             return None if param in self.pieces else "unknown piece kind '{}'".format(param)
         if measure == "Beds":
             return None if param in self.beds else "unknown bed kind '{}'".format(param)
-        if measure == "Tech":
+        if measure in self.words:
+            return None if param in self.words[measure] else "unknown word '{}' for {}".format(param, measure)
+        if measure in ("Kept", "Loose"):
+            return None if (not param or param in self.words["Depots"]) else "unknown store '{}'".format(param)
+        if measure == "Study":
+            return None if param in self.studies else "unknown study '{}'".format(param)
+        if measure in ("Tech", "PartsMissing"):
             return None if param in self.tech else "unknown research node '{}'".format(param)
-        if measure == "Roster":
+        if measure in ("Roster", "Tired"):
             return None if (not param or param in self.roles) else "unknown job '{}'".format(param)
         return "'{}' takes no parameter".format(measure) if param else None
 
@@ -140,13 +174,17 @@ def _check_list(text, joiner, with_mode, known, may_be_empty):
             return 0, "clause does not parse: '{}'".format(part.strip())
         mode, measure, param, op, _value = m.groups()
         if with_mode and not mode:
-            return 0, "clause needs Level, Peak or Count: '{}'".format(part.strip())
+            return 0, "clause needs Level, Peak, Count, Gain or Held: '{}'".format(part.strip())
         if not with_mode and mode:
             return 0, "clause must not name a mode: '{}'".format(part.strip())
         if measure not in known:
             return 0, "'{}' is not something the game measures".format(measure)
-        if mode == "Count" and op != ">=":
-            return 0, "a Count clause must use >="
+        if mode in ("Count", "Gain", "Held") and op != ">=":
+            return 0, "a {} clause must use >=".format(mode)
+        if (measure in ("WallsDone", "Talked")) != (mode == "Count"):
+            return 0, "Count is for things that happen, and only for them: '{}'".format(part.strip())
+        if (measure == "Days") != (mode == "Held"):
+            return 0, "Held goes with Days, and only with it: '{}'".format(part.strip())
         if len(measure) > 23 or len(param or "") > 95:
             return 0, "clause too long: '{}'".format(part.strip())
         err = known.param_error(measure, param)

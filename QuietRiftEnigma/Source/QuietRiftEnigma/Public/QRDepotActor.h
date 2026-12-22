@@ -2,29 +2,22 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
+#include "QRDepotRules.h"
 #include "QRDepotActor.generated.h"
 
 class UStaticMeshComponent;
 class USphereComponent;
 class UQRInventoryComponent;
+class UQRItemDefinition;
 
 
 /**
- * Designer-placed storage depot. Master GDD §9 + §21 — the colony's
- * physical logistics layer. A depot is a fat AInventoryComponent host
- * with a PullRadius (haulers within range can deposit / withdraw),
- * a PullPriority (higher = used first when a station needs material),
- * and an optional StationTag list naming which stations the depot
- * services preferentially.
- *
- * The hauler AI loop (not in this commit — needs behavior trees) walks
- * the world, finds nearby depots, finds stations within their pull
- * radius that have unmet demand, transports items between them. For
- * v1 the depot is the storage primitive; auto-hauling is a follow-up.
- *
- * Players can manually deposit / withdraw via F-interact — the existing
- * UQRLootContainerComponent path handles this if the depot subclasses
- * carry that component. v1 keeps it as a plain inventory.
+ * A storage depot, Master GDD 9 and 21: the colony's goods lie in depots
+ * and nowhere else. Benches and building draw from every depot whose
+ * PullRadius covers them, whatever its kind; porters (UQRHaulerComponent)
+ * bring what is out of reach. The kind says what a depot is for: new goods
+ * are carried to the nearest one made for them, else to a general store.
+ * Players store and take by hand in the depot's own panel.
  */
 UCLASS(BlueprintType, Blueprintable)
 class QUIETRIFTENIGMA_API AQRDepotActor : public AActor
@@ -46,6 +39,30 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "QR|Depot")
 	FText DisplayName;
 
+	// QRDepot::Kind. The player names it in the depot's panel; a guest's
+	// copy takes its name from it.
+	UPROPERTY(ReplicatedUsing = OnRep_DepotKind, BlueprintReadOnly, Category = "QR|Depot")
+	uint8 DepotKind = 0;
+
+	QRDepot::Kind GetKind() const { return QRDepot::Kind(DepotKind); }
+	// The number behind the name an order or a directive uses, -1 = none.
+	static int32 KindNamed(FName Id);
+	// Server only.
+	void SetKind(QRDepot::Kind Kind);
+
+	// The store a thing belongs in, and how well it lies in this one
+	// (QRDepot::Fit: 2 its own store, 1 may stay, 0 the wrong one).
+	static QRDepot::Kind HomeOf(const UQRItemDefinition* Def);
+	// Axes, picks and knives: the crew leaves them where the load goes.
+	static bool IsCrewTool(const UQRItemDefinition* Def);
+	int32 FitOf(const UQRItemDefinition* Def) const;
+	bool HasRoomFor(const UQRItemDefinition* Def) const;
+	// Where a stack is carried: the nearest store made for it, else the
+	// nearest general one, else any that still has room.
+	static AQRDepotActor* StoreFor(const TArray<AQRDepotActor*>& Depots, const UQRItemDefinition* Def, const FVector& From);
+	// Every depot within a distance of a place, nearest first.
+	static TArray<AQRDepotActor*> Within(const UObject* WorldContext, const FVector& Place, float RadiusCm);
+
 	// Stations within this radius (cm) can pull from the depot
 	// without an extra hauler trip.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "QR|Depot",
@@ -62,16 +79,24 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "QR|Depot")
 	TArray<FName> ServicedStationTags;
 
-	// The colony stockpile reach rule (QRBuildSupplyRules.h): the storage
-	// of every depot whose own pull radius covers Site, nearest first.
-	// Build mode pays from these after the builder's pack, and benches
-	// craft from them after the crafter's pack and the bench's own storage.
 	// Listed in the colony actor index while in play.
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
+	// The colony stockpile reach rule (QRBuildSupplyRules.h): the storage
+	// of every depot whose own pull radius covers Site, nearest first.
+	// Build mode pays from these after the builder's pack, and benches
+	// craft from them after the crafter's pack and the bench's own storage.
 	static void StoragesServing(const UWorld* World, const FVector& Site,
 		TArray<UQRInventoryComponent*>& Out);
+
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+
+private:
+	// What it was called before it got a kind ("Colony Stores").
+	UPROPERTY(Transient) FText GivenName;
+
+	UFUNCTION() void OnRep_DepotKind();
 };
 
 

@@ -357,11 +357,18 @@ public:
 	// A wall was finished or repaired; counts once per wall toward any
 	// active request with a "Count WallsDone" clause.
 	void NoteWallDone(const FGuid& WallId);
+	// A player has spoken with one of the crew.
+	void NoteTalk(const FString& Name);
+	// Counts something once for every live request that asks for it
+	// (QRDirective::IsEvent).
+	void NoteEvent(const ANSICHAR* Measure, const FGuid& What);
 
 	// What a desk currently wants, for the colonist and settlement panels:
 	// the live request with its progress (when bActiveToo), else the
 	// concern its head is waiting to raise, else empty.
 	FString DeskSummary(EQRNPCRole Desk, bool bActiveToo) const;
+	// This desk has a request out. Between two, its head finds idle hands work.
+	bool HasRequestOut(EQRNPCRole Desk) const;
 
 	// A live request whose desk has had no head for six game hours (dead,
 	// demoted, office dismantled) is withdrawn without blame. Nobody was

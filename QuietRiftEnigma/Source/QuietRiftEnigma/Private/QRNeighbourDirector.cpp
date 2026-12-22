@@ -349,7 +349,9 @@ void UQRNeighbourDirector::WalkOff()
 	People.Reset();
 	Record.Count = 0;
 
-	// Raiders take anybody.
+	// Raiders take anybody, but a group that left no camp behind gives them
+	// nobody for nothing: the story sends those again and again.
+	if (Record.FromCamp.IsNone()) return;
 	AQRFactionCamp* Raiders = nullptr;
 	double Best = TNumericLimits<double>::Max();
 	for (TActorIterator<AQRFactionCamp> It(GetWorld()); It; ++It)

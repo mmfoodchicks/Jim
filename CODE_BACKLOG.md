@@ -34,9 +34,9 @@ When a line changes, update it here in the same commit.
 
 - [x] 3.1 **The twelve missing animals** live in their biomes, each with its own habit; herdling milk, a pack animal on a lead, five missions (report 14).
 - [x] 3.2 **Crops you can see growing** (report 15). The potato borrows a plant.
-- [ ] 3.3 **Poison that differs per world**: toxin per species from the world seed, dose, parasites, spoiled food, sampling, the right cure (GDD 6, 14). Today unknown food rolls one generic infection.
-- [ ] 3.4 **Keeping food**: drying rack, cold store, sealed containers. Nothing slows spoiling.
-- [x] 3.5 **Predator pressure**: noise, light, meat, food and livestock draw packs to the camp at night (report 25 B). Guards and walls against them come with 4.1.
+- [x] 3.3 **Poison that differs per world**: six poisons and parasites decided by the world, doses that add up, tasting, bench tests, four sicknesses with a cure each, a colony that eats what it knows (report 20).
+- [x] 3.4 **Keeping food**: drying rack, sealed crate, cold store on the power grid (report 20). Left: colonists who hang food on the rack by themselves.
+- [x] 3.5 **Predator pressure**: noise, light, meat, food and livestock draw packs to the camp at night (report 25 B).
 - [ ] 3.6 **Livestock**: pens, troughs, breeding, products. Only wild herdlings give milk today.
 - [x] 3.7 **Elite animals**: six animals and a plant deep in the map, one per territory and for good (report 25). Bodies of their own are on the art list.
 - [ ] 3.8 Herds that walk their routes; the dog defends you and works for guests.
@@ -44,13 +44,13 @@ When a line changes, update it here in the same commit.
 
 ## 4. Colony and defence
 
-- [ ] 4.1 **Watch posts, safe rooms, rally points, ammo lockers, gates** (GDD 12), used by guards and civilians. Nothing.
-- [ ] 4.2 **Raids that choose** by food, medicine, light, walls and guards; they steal; a report afterwards. Formula only.
-- [ ] 4.3 **Jobs that do work**: hunter (does not exist), researcher, engineer, cook, scout reports for the map.
-- [ ] 4.4 Skill, tiredness and mistakes at work (GDD 7).
-- [ ] 4.5 **Desertion and splinter groups** when morale collapses, and the Collapse ending.
-- [ ] 4.6 Depots by kind (log yard, pantry, medicine...), deliveries by shortage.
-- [ ] 4.7 Leaders that act on their own between directives.
+- [x] 4.1 **Watch posts, safe room, rally point, ammunition locker, gate**, used by guards, militia and people who hide (report 23). Left: turrets, traps, a watch at dusk and dawn, the dog.
+- [x] 4.2 **Raids that choose**, break in, steal and run, with a report afterwards (report 23). Left: climbing, fire, explosives.
+- [x] 4.3 **Jobs that do work**: hunter, researcher, engineer and cook (report 21), scouts (report 18).
+- [x] 4.4 Skill, tiredness and mistakes at work (report 21).
+- [ ] 4.5 **Splinter groups** when morale collapses, and the Collapse ending. Refusing, giving notice and leaving are in (report 21).
+- [x] 4.6 **Depots by kind**, sorting by porters, deliveries by shortage (report 21).
+- [x] 4.7 **Heads that act between directives** (report 21).
 
 ## 5. Factions and story
 
@@ -59,10 +59,10 @@ When a line changes, update it here in the same commit.
 - [x] 5.3 **Refugees**: one group at a time at your camp, take them in or send them on (MQ_022).
 - [x] 5.4 **Outposts that stand and fall**: up to eight posts around the capital; each lost one makes raids rarer or smaller (MQ_023).
 - [x] 5.5 **The beacon and the Rescue ending** (MQ_024).
-- [~] 5.6 **The small craft and the Escape ending** (MQ_025).
+- [x] 5.6 **The Escape Craft and the Escape ending** (MQ_025): three ship parts, two hours of fitting each, a dawn beside it (report 17).
 - [ ] 5.7 **The Root Cause ending** and the clue chain to Obscura (intel fragments, memory cores).
 - [ ] 5.8 **25 side quests and 12 repeatable mission kinds.** Eight simple templates run today.
-- [ ] 5.9 More of the 124 leader requests as the systems they name appear (7 run).
+- [~] 5.9 More of the 124 leader requests as the systems they name appear. 67 run; the other 57 have a reason each in `Audits/2026-12-21/leader_directives_coverage.md`.
 
 ## 6. Crafting and items
 
@@ -70,7 +70,7 @@ When a line changes, update it here in the same commit.
 - [ ] 6.2 Polymer Vat and Remnant Printer, with the Stabilizer it needs.
 - [ ] 6.3 **Taking items apart** at a bench (GDD 20.8). Nothing.
 - [ ] 6.4 Smoke, EMP and cryo; dirty and match cartridges.
-- [ ] 6.5 Power leftovers: outdoor rule for solar and wind, magnetic storms, colonists who fuel generators, an overview.
+- [ ] 6.5 Power leftovers: outdoor rule for solar and wind, an overview, and a grid that runs while you sleep (a slept night costs no fuel today).
 - [ ] 6.6 Saddle, harness and pack gear for mounts.
 
 ## 7. Co-op and saving

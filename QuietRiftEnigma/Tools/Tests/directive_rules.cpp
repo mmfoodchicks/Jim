@@ -52,6 +52,24 @@ int main()
 					assert((D==T)==Met(C,Now,Best));
 				}
 
+	// Gain: only what came on top of the reading at issue counts.
+	constexpr Clause Sorted=Parse("Gain Kept:Ore >= 6",true);
+	static_assert(Sorted.Valid() && Sorted.How==Mode::Gain && std::string_view(Sorted.Param)=="Ore");
+	static_assert(!Met(Sorted,30,30,30) && !Met(Sorted,35,0,30) && Met(Sorted,36,0,30) && Met(Sorted,2,36,30));
+	static_assert(Target(Sorted,30)==6 && Done(Sorted,33,33,30)==3 && Done(Sorted,10,10,30)==0 && Done(Sorted,99,99,30)==6);
+	static_assert(!Parse("Gain Kept:Ore <= 6",true).Valid());
+
+	// Held Days: Best is the hours for which everything else held.
+	constexpr Clause Calm=Parse("Held Days >= 3",true);
+	static_assert(Calm.Valid() && Target(Calm,0)==72 && !Met(Calm,0,71) && Met(Calm,0,72) && Done(Calm,0,30,0)==30);
+	static_assert(!Parse("Level Days >= 3",true).Valid() && !Parse("Held Wounded >= 3",true).Valid() && !Parse("Held Days <= 3",true).Valid());
+
+	static_assert(HeldHours(40,1,true)==41 && HeldHours(40,1,false)==37 && HeldHours(1,1,false)==0);
+
+	// Events are counted and nothing else is; a trigger cannot ask for one.
+	static_assert(Parse("Count Talked >= 3",true).Valid() && !Parse("Level Talked >= 3",true).Valid());
+	static_assert(!Parse("Count Stock:MAT_X >= 3",true).Valid() && !Parse("Talked >= 3",false).Valid() && !Parse("WallsDone < 2",false).Valid());
+
 	// Item selectors.
 	static_assert(Match("MAT_*_LOG","MAT_GLASSBARK_LOG") && !Match("MAT_*_LOG","MAT_LOG") && !Match("MAT_*_LOG","MAT_GLASSBARK_PLANK"));
 	static_assert(Match("MAT_STONE_CHUNK, MAT_SCRAP_METAL","MAT_SCRAP_METAL") && !Match("MAT_STONE_CHUNK","MAT_STONE_CHUNKS"));
@@ -60,6 +78,8 @@ int main()
 
 	// Board order and pressure.
 	static_assert(Rank(7,2)>Rank(6,0) && Rank(5,0)>Rank(5,1) && MaxActive==2);
+	static_assert(RoomFor(1,3) && !RoomFor(2,7) && RoomFor(2,8) && !RoomFor(3,8));
+	static_assert(BlockerSeverity(7)==12.f && BlockerSeverity(8)==36.f);
 	static_assert(DefaultEscalateHours(0)==72.f && DefaultEscalateHours(9)==192.f);
 	static_assert(PressureMorale(0)==2.f && PressureMorale(5)==6.f);
 	static_assert(!Withdrawn(2) && Withdrawn(3));

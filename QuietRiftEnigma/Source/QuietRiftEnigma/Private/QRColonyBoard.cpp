@@ -9,6 +9,7 @@
 #include "QRDragSled.h"
 #include "QRFactionCamp.h"
 #include "QRFarmPlotActor.h"
+#include "QRFoodStore.h"
 #include "QRFramePiece.h"
 #include "QRGameMode.h"
 #include "QRInventoryComponent.h"
@@ -137,9 +138,17 @@ namespace QRColonyOrders
 			bDone=true;
 			return TEXT("Burned and re-sown. Fix what was pressing on the bed or it will turn again.");
 		}
+		// Seed may lie in the pantry and ash in the general store: any store
+		// the beds are served from will do, this one first.
+		auto TakeOne=[Depot](FName Id)
+		{
+			for (const AQRDepotActor* Near : AQRDepotActor::Within(Depot,Depot->GetActorLocation(),float(FarmReachCm)))
+				if (Near->Storage->TryRemoveItem(Id,1)) return true;
+			return false;
+		};
 		if (Action==QRSettlement::SowPotato)
 		{
-			if (!Depot->Storage->TryRemoveItem(AQRFarmPlotActor::PotatoId(),1)) return TEXT("No Potato in this depot.");
+			if (!TakeOne(AQRFarmPlotActor::PotatoId())) return TEXT("No Potato in the stores near the beds.");
 			Bed->Resow(AQRFarmPlotActor::PotatoId());
 			bDone=true;
 			return TEXT("Sown with Potato. Keep it clear of raw water and of hands that worked the native rows.");
@@ -152,8 +161,8 @@ namespace QRColonyOrders
 				bDirty|=It->bRecruited && !It->IsColonistDead() && QRCrop::Dirty(It->CropContam);
 			if (!bDirty) return TEXT("Every farmer's hands are clean.");
 		}
-		if (!Depot->Storage->TryRemoveItem(AQRFarmPlotActor::WoodAshId(),1))
-			return TEXT("No Wood Ash Bag in this depot. The Kiln Furnace makes it from charcoal.");
+		if (!TakeOne(AQRFarmPlotActor::WoodAshId()))
+			return TEXT("No Wood Ash Bag in the stores near the beds. The Kiln Furnace makes it from charcoal.");
 		bDone=true;
 		if (Action==QRSettlement::LimeBed)
 		{
@@ -217,11 +226,24 @@ namespace QRColonyOrders
 			return Depot ? Farm(Depot,Action,Subject,bDone) : FString(TEXT("Farm orders are given at a depot."));
 		if (Depot)
 		{
+			if (Action==SetUse)
+			{
+				const int32 Kind=AQRDepotActor::KindNamed(Record);
+				if (Kind<0) return TEXT("There is no such store.");
+				if (const auto* Food=Cast<AQRFoodStore>(Depot)) return Food->TakesWhat();
+				if (Kind==Depot->DepotKind) return TEXT("It is that already.");
+				Depot->SetKind(QRDepot::Kind(Kind));
+				bDone=true;
+				const QRDepot::FAbout& Use=QRDepot::About(QRDepot::Kind(Kind));
+				return FString::Printf(TEXT("%s: the crew brings %s here now. What belongs elsewhere is carried off when the porters have time."),
+					UTF8_TO_TCHAR(Use.Name),UTF8_TO_TCHAR(Use.Holds));
+			}
 			if (Action!=Store && Action!=Take) return TEXT("This depot cannot do that.");
 			UQRInventoryComponent* Src=Action==Store ? Player->Inventory.Get() : Depot->Storage.Get();
 			UQRInventoryComponent* Dst=Action==Store ? Depot->Storage.Get() : Player->Inventory.Get();
 			UQRItemInstance* Moving=Stack(Src,Item);
 			if (!Src || !Dst || !Moving) return TEXT("That stack has changed.");
+			if (const auto* Food=Cast<AQRFoodStore>(Depot); Food && Action==Store && !Dst->Takes(Moving->Definition)) return Food->TakesWhat();
 			const int32 Count=Moving->Quantity;
 			const int32 Moved=Src->TransferStackTo(Dst,Moving);
 			bDone=Moved>0;
@@ -322,6 +344,8 @@ void UQRColonyBoardComponent::GetLifetimeReplicatedProps(TArray<FLifetimePropert
 	DOREPLIFETIME(UQRColonyBoardComponent, CrewRequest);
 	DOREPLIFETIME(UQRColonyBoardComponent, bSurveyOpen);
 	DOREPLIFETIME(UQRColonyBoardComponent, Story);
+	DOREPLIFETIME(UQRColonyBoardComponent, Foods);
+	DOREPLIFETIME(UQRColonyBoardComponent, Raids);
 }
 
 UQRColonyBoardComponent* UQRColonyBoardComponent::Get(const UObject* WorldContext)
@@ -361,6 +385,7 @@ void UQRColonyRelayComponent::Server_Order_Implementation(AActor* Site,uint8 Act
 {
 	AQRCharacter* Player=Cast<AQRCharacter>(GetOwner());
 	if (!Player) return;
+	if (UQRFoodLore::Handle(Player,Action,Site,Item)) return;   // needs no station, answers by itself
 	bool bDone=false;
 	const FString Message=Site ? QRColonyOrders::Run(Player,Site,Action,Subject,Item,Record,bDone)
 		: FString(TEXT("That station is gone."));
@@ -443,6 +468,7 @@ void UQRMissionDirector::PublishBoard()
 	Board->Lines=MoveTemp(Fresh);
 	Board->bSurveyOpen=!Game->bCreativeMode && !Game->IsMissionComplete(TEXT("FIELD_FIRST_SPECIES"));
 	if (Story) Story->Publish(Board->Story);
+	if (UQRFoodLore* Lore=UQRFoodLore::Get(this)) Lore->Publish(Board->Foods);
 
 	// One pass over the crew: the longest-stalled lead, and which desks are staffed.
 	const AQRNPCColonist* Stalled=nullptr;
@@ -455,6 +481,8 @@ void UQRMissionDirector::PublishBoard()
 	}
 	Board->CrewRequest=Stalled ? AQRNPCColonist::Guidance(Stalled->Career.Bottleneck)+TEXT("\nResume work • ")+
 		AQRNPCColonist::RoleName(AQRNPCColonist::Department(Stalled->ColonistRole)) : FString();
+	// Somebody who is about to leave matters more.
+	if (const FString Notice=AQRNPCColonist::LeaverNotice(World); !Notice.IsEmpty()) Board->CrewRequest=Notice;
 
 	TArray<FQRDeskNote> Notes;
 	for (const EQRNPCRole Team : Staffed)

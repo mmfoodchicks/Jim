@@ -290,7 +290,7 @@ public:
 
 	// One raider of raid RaidSerial got home: back into the garrison. The
 	// raid counts as a success (tier ladder, hostility) only once per
-	// serial, and only if a raider actually hurt someone.
+	// serial, and only if a raider hurt someone or brought something home.
 	UFUNCTION(BlueprintCallable, Category = "QR|Camp")
 	void ReportRaiderReturned(int32 RaidSerial, bool bDealtDamage);
 

@@ -1,5 +1,6 @@
 #include "QRInventoryGridWidget.h"
 #include "QRCharacter.h"
+#include "QRFoodLore.h"
 #include "QRWeaponComponent.h"
 #include "QRFieldUI.h"
 #include "QRItemPresentation.h"
@@ -1151,6 +1152,8 @@ void UQRInventoryGridWidget::OpenContextMenu(UQRItemInstance* Item, FVector2D Sc
 	// 15=Use.
 	const FText UseLabel = AQRCharacter::UseVerb(Item);
 	if (!UseLabel.IsEmpty()) AddRow(UseLabel.ToString(), 15);
+	if (UQRFoodLore::CanTaste(Item)) AddRow(TEXT("Taste a little"), 16);
+	if (UQRFoodLore::CanTest(Cast<AQRCharacter>(Inventory->GetOwner()), Item)) AddRow(TEXT("Test at the Research Bench"), 17);
 	if (CanEquipItem(Item) && !IsItemEquipped(Item)) AddRow(TEXT("Equip"),  1);
 	// Armour or a pack too big for the pockets is carried in the hands, and
 	// from there it had no way on: only Remove (no cells) and Drop.
@@ -1330,6 +1333,15 @@ void UQRInventoryGridWidget::HandleContextAction(int32 ActionId)
 		AQRCharacter* User = Cast<AQRCharacter>(Inventory->GetOwner());
 		CloseContextMenu();
 		if (User) User->RequestUseItem(Item);
+		Rebuild();
+		return;
+	}
+	case 16: // Taste a little
+	case 17: // Test at the Research Bench. The answer arrives as a note.
+	{
+		AQRCharacter* User = Cast<AQRCharacter>(Inventory->GetOwner());
+		CloseContextMenu();
+		UQRFoodLore::Ask(User, ActionId == 16 ? UQRFoodLore::Taste : UQRFoodLore::Test, Item);
 		Rebuild();
 		return;
 	}
@@ -1533,9 +1545,7 @@ void UQRInventoryGridWidget::ShowInspectPopup(UQRItemInstance* Item)
 		const float Age=Item->SpoilProgress;
 		Field(TEXT("Condition"),Age>=1.f ? TEXT("Rotten") : Age>=.75f ? TEXT("Spoiled") :
 			Age>=.4f ? TEXT("Aging") : TEXT("Fresh"));
-		if (Age>=.75f) Field(TEXT("Food"),TEXT("Unsafe to eat or roast"));
-		else if (Item->EdibilityState==EQREdibilityState::Safe)
-			Field(TEXT("Food"),TEXT("Safe. Right-click it in the pack and choose Eat"));
+		Field(TEXT("Food"),UQRFoodLore::Describe(Item).ToString());   // what people here know about eating it
 	}
 	if (Def->LiquidCapacityML > 0)   // F10-11: level + safety
 		Field(TEXT("Water"), FString::Printf(TEXT("%s (holds %d mL)"),

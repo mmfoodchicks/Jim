@@ -55,6 +55,7 @@ public:
 
 	// The item a kit is.
 	static FName KitItemId();
+	static FName KitRoundsId();
 
 	// Kits on the rack now.
 	UFUNCTION(BlueprintPure, Category = "QR|Armory")
@@ -68,11 +69,26 @@ public:
 	UFUNCTION(BlueprintPure, Category = "QR|Armory")
 	int32 GetFreePegs() const { return FMath::Max(0, MaxKits - KitsStocked - KitsCheckedOut); }
 
-	// A colonist takes one kit. False when none is on the rack.
-	bool CheckOutKit();
+	// A colonist takes one kit. False when none is on the rack. OutRounds is
+	// what its magazine holds: a kit that came back empty stays empty until
+	// somebody loads it again (TopUpMagazines).
+	bool CheckOutKit(int32* OutRounds = nullptr);
 
-	// A colonist's kit comes back.
-	void ReturnKit();
+	// A colonist's kit comes back, with this many rounds. Returns how many
+	// its magazine has no room for.
+	int32 ReturnKit(int32 RoundsLeft = 0);
+
+	// Raiders help themselves. Returns how many kits went.
+	int32 StealKits(int32 Count);
+
+	// Somebody passing loads one empty magazine from the nearest locker or
+	// depot. False when all are full or there are no rounds.
+	bool TopUpMagazines();
+
+	// Rounds in the magazines, those out with a fighter included: the save
+	// brings every kit home.
+	int32 CaptureRounds() const { return RoundsIn + RoundsOut; }
+	void  SetRoundsIn(int32 Rounds);
 
 	// Server: puts Count kits on the rack with nobody paying for them (the
 	// starter village's rack, a mission reward). Returns how many fitted.
@@ -104,4 +120,10 @@ private:
 
 	UPROPERTY(VisibleInstanceOnly, Replicated, Category = "QR|Armory")
 	int32 KitsCheckedOut = 0;
+
+	UPROPERTY(VisibleInstanceOnly, Replicated, Category = "QR|Armory")
+	int32 RoundsIn = 0;
+
+	// Handed out with the kits that are out.
+	int32 RoundsOut = 0;
 };

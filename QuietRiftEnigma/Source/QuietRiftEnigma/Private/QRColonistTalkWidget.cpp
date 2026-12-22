@@ -102,16 +102,21 @@ TSharedRef<SWidget> UQRColonistTalkWidget::RebuildWidget()
 		FoodButton   = AddOption(Column, NSLOCTEXT("QR", "TalkFood",   "Give food"));
 		NeedButton   = AddOption(Column, FText::GetEmpty(), &NeedLabel);
 		JoinButton   = AddOption(Column, NSLOCTEXT("QR", "TalkJoin",   "Join my camp"), &JoinLabel);
+		StayButton   = AddOption(Column, NSLOCTEXT("QR", "TalkStay",   "Please stay with us"));
+		QRFieldUI::Style(StayButton,QRFieldUI::Action);
 		auto* Orders = QRFieldUI::Line(WidgetTree,Column,TEXT("ORDERS"),10,QRFieldUI::Ice,145);
 		CastChecked<UVerticalBoxSlot>(Orders->Slot)->SetPadding(FMargin(0,11,0,2));
 		FollowButton = AddOption(Column, NSLOCTEXT("QR", "TalkFollow", "Follow me"));
 		WaitButton   = AddOption(Column, NSLOCTEXT("QR", "TalkWait",   "Wait here"));
 		ResumeButton = AddOption(Column, NSLOCTEXT("QR", "TalkResume", "Back to your routine"));
 		RoleButton   = AddOption(Column, FText::GetEmpty(), &RoleLabel);
+		KeepButton   = AddOption(Column, FText::GetEmpty(), &KeepLabel);
 		Body->AddChildToVerticalBox(QRFieldUI::Rule(WidgetTree,QRFieldUI::Action,1))->SetPadding(FMargin(0,8,0,2));
 		ByeButton = AddOption(Body,NSLOCTEXT("QR", "TalkBye","Goodbye"));
 		QRFieldUI::Style(ByeButton,QRFieldUI::Action);
 		ChatButton->SetToolTipText(FText::FromString(TEXT("A survivor gains trust on the first chat of the day.")));
+		StayButton->SetToolTipText(FText::FromString(TEXT("They have given notice. Ask once a day: trust helps, trouble weighs. Putting the cause right always works.")));
+		KeepButton->SetToolTipText(FText::FromString(TEXT("Heads of department move people who stand idle to work that is short. Never somebody whose job you chose.")));
 		FoodButton->SetToolTipText(FText::FromString(TEXT("Give one food item. Up to two food gifts per day.")));
 
 		ChatButton  ->OnClicked.AddDynamic(this, &UQRColonistTalkWidget::HandleChat);
@@ -122,6 +127,8 @@ TSharedRef<SWidget> UQRColonistTalkWidget::RebuildWidget()
 		WaitButton  ->OnClicked.AddDynamic(this, &UQRColonistTalkWidget::HandleWait);
 		ResumeButton->OnClicked.AddDynamic(this, &UQRColonistTalkWidget::HandleResume);
 		RoleButton  ->OnClicked.AddDynamic(this, &UQRColonistTalkWidget::HandleRole);
+		StayButton  ->OnClicked.AddDynamic(this, &UQRColonistTalkWidget::HandleStay);
+		KeepButton  ->OnClicked.AddDynamic(this, &UQRColonistTalkWidget::HandleKeep);
 		ByeButton   ->OnClicked.AddDynamic(this, &UQRColonistTalkWidget::HandleBye);
 	}
 	return Super::RebuildWidget();
@@ -211,6 +218,10 @@ void UQRColonistTalkWidget::RefreshStatus()
 		LastJoinState = int32(bReady);
 	}
 	QRTalkMenu::Show(RoleButton,C->bRecruited && !C->Leads());
+	QRTalkMenu::Show(StayButton,C->bRecruited && C->GaveNotice());
+	QRTalkMenu::Show(KeepButton,C->bRecruited && !C->Leads());
+	Write(KeepLabel,C->Career.bJobFixed ? NSLOCTEXT("QR","TalkJobFree","You chose this job    /    Let the heads decide")
+		: NSLOCTEXT("QR","TalkJobKeep","The heads may move them    /    Keep this job"));
 	QRTalkMenu::Show(FollowButton,!C->Leads());
 	QRTalkMenu::Show(WaitButton,!C->Leads());
 	Write(RoleLabel,FText::Format(NSLOCTEXT("QR","TalkRoleNew","Change job    /    {0}"),C->GetRoleLabel()));
@@ -261,6 +272,8 @@ void UQRColonistTalkWidget::HandleFollow() { Send(static_cast<uint8>(EQRColonist
 void UQRColonistTalkWidget::HandleWait()   { Send(static_cast<uint8>(EQRColonistTalkCmd::Wait)); }
 void UQRColonistTalkWidget::HandleResume() { Send(static_cast<uint8>(EQRColonistTalkCmd::Resume)); }
 void UQRColonistTalkWidget::HandleRole()   { Send(static_cast<uint8>(EQRColonistTalkCmd::NextRole)); }
+void UQRColonistTalkWidget::HandleStay()   { Send(static_cast<uint8>(EQRColonistTalkCmd::Stay)); }
+void UQRColonistTalkWidget::HandleKeep()   { Send(static_cast<uint8>(EQRColonistTalkCmd::KeepJob)); }
 void UQRColonistTalkWidget::HandleBye()    { QRUISound::PlayClick(this); Close(); }
 
 void UQRColonistTalkWidget::Close()

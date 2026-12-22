@@ -41,6 +41,8 @@ protected:
 	virtual void OnNPCDied() override;
 
 private:
-	// The last player who hurt them (host only).
+	// The player who hurt them last and when (host only). Null when an
+	// animal or a raider has struck since.
 	TWeakObjectPtr<AQRCharacter> HurtBy;
+	double HurtAt = 0.0;
 };

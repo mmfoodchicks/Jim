@@ -142,6 +142,11 @@ namespace QRPower
 	inline constexpr float ChargeKW = 2.f;          // per battery bank
 	inline constexpr float DischargeKW = 4.f;       // per battery bank
 	inline constexpr float GeneratorIdle = 0.25f;   // least fuel share while it runs
+	// Where only the batteries hold the breaker shut, they have to hold this
+	// many hours of what is missing: to stay on, and to come back after a trip.
+	// Ours: with one number the grid would blink on for a second at a time.
+	inline constexpr float ReserveHours = 0.1f;
+	inline constexpr float RecloseHours = 0.5f;
 
 	// GDD 17: RateMult = Clamp(0.35 + 0.65 * (P_gen / P_load), 0.35, 1.0).
 	inline constexpr float Throttle(float Ratio)
@@ -159,6 +164,7 @@ namespace QRPower
 		float CapacityKWh = 0.f;
 		int Batteries = 0;
 		bool HasNode = false;       // any power piece at all
+		bool Tripped = false;       // the breaker was open at the last step
 	};
 
 	struct GridOut
@@ -194,6 +200,7 @@ namespace QRPower
 		const float Direct = FromRenewable + FromGenerator;
 		float FromBattery = 0.f;
 		if (Direct < Load) FromBattery = std::min(CanGive, Load - Direct);
+		if (Direct < Load * TripRatio && Out.StoredKWh < (Load - Direct) * (In.Tripped ? RecloseHours : ReserveHours)) FromBattery = 0.f;
 		const float Supply = std::min(Direct, Load) + FromBattery;
 
 		Out.Ratio = Load > 0.f ? std::min(1.f, Supply / Load) : 1.f;
@@ -260,6 +267,13 @@ namespace QRPower
 		float Reach = 0.f;                  // 0 = a consumer (bench, lamp, heater)
 		int Grid = -1;                      // out: -1 = unplugged
 	};
+
+	// A relay that is switched off joins nothing: it hangs on the line like a
+	// lamp. Every other piece carries the line on, whether it runs or not.
+	inline constexpr float ReachNow(const Piece& P, bool SwitchedOn)
+	{
+		return P.What == Kind::Relay && !SwitchedOn ? 0.f : P.ReachMeters;
+	}
 
 	inline float Distance(const Point& A, const Point& B)
 	{

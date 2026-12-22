@@ -5,6 +5,7 @@
 #include "QRNPCBrainComponent.h"
 #include "QRHaulerComponent.h"
 #include "QRMapDirector.h"
+#include "QRMissionDirector.h"
 #include "QRFarmPlotActor.h"
 #include "QRCraftingBench.h"
 #include "QRBuildPieceTag.h"
@@ -317,8 +318,13 @@ FText AQRNPCColonist::TalkReply(AQRCharacter* Player, EQRColonistTalkCmd Cmd)
 	};
 	auto Bump = [this](float Delta) { Rapport = FMath::Clamp(Rapport + Delta, 0.0f, 100.0f); };
 
+	if (IsLeaving()) return Say(TEXT("No. I'm done here. Look after each other."));
+	// A head may have asked the player to talk to people (QRDirective "Talked").
+	if (bRecruited && Cmd==EQRColonistTalkCmd::Chat)
+		if (const auto* GM=GetWorld()->GetAuthGameMode<AQRGameMode>(); GM && GM->MissionDirector)
+			GM->MissionDirector->NoteTalk(Me.ToString());
 	if (Leads() && (Cmd==EQRColonistTalkCmd::Follow || Cmd==EQRColonistTalkCmd::Wait ||
-		Cmd==EQRColonistTalkCmd::Resume || Cmd==EQRColonistTalkCmd::NextRole))
+		Cmd==EQRColonistTalkCmd::Resume || Cmd==EQRColonistTalkCmd::NextRole || Cmd==EQRColonistTalkCmd::KeepJob))
 		return Say(TEXT("Change my assignment at the leader office."));
 	switch (Cmd)
 	{
@@ -333,6 +339,7 @@ FText AQRNPCColonist::TalkReply(AQRCharacter* Player, EQRColonistTalkCmd Cmd)
 			if (UQRMapDirector* Maps = UQRMapDirector::Get(this)) Tip = FText::FromString(Maps->Rumour(Player,this));
 		if (bRecruited)
 		{
+			if (GaveNotice()) return Say(TEXT("My things are packed. It's simple: {0}."), FText::FromString(LeaveReason()));
 			if (!Tip.IsEmpty()) return Say(TEXT("I've been meaning to tell you. {0}"), Tip);
 			return Say(TEXT("I'm {0}. {1} for the colony. We'll get through this."), Me, GetRoleLabel());
 		}
@@ -419,6 +426,7 @@ FText AQRNPCColonist::TalkReply(AQRCharacter* Player, EQRColonistTalkCmd Cmd)
 		{
 			return Say(TEXT("Follow you where? I don't know you."));
 		}
+		if (RefusesTrip()) return Say(TEXT("Out there? No. Not today."));
 		if (Brain) Brain->OrderFollow(Player);
 		return Say(TEXT("Right behind you."));
 	case EQRColonistTalkCmd::Wait:
@@ -434,6 +442,13 @@ FText AQRNPCColonist::TalkReply(AQRCharacter* Player, EQRColonistTalkCmd Cmd)
 			RefreshWorkPost();
 		}
 		return Say(bRecruited ? TEXT("Back to work, then.") : TEXT("I'll be around."));
+	case EQRColonistTalkCmd::Stay:
+		return bRecruited ? AskToStay() : FText::GetEmpty();
+	case EQRColonistTalkCmd::KeepJob:
+		if (!bRecruited) return FText::GetEmpty();
+		Career.bJobFixed = !Career.bJobFixed;
+		return Say(Career.bJobFixed ? TEXT("{0} it is, whatever the heads say.") :
+			TEXT("Then I go where the heads need me."), GetRoleLabel());
 	case EQRColonistTalkCmd::NextRole:
 	{
 		if (!bRecruited) return FText::GetEmpty();
@@ -441,7 +456,7 @@ FText AQRNPCColonist::TalkReply(AQRCharacter* Player, EQRColonistTalkCmd Cmd)
 			EQRNPCRole::Gatherer, EQRNPCRole::Farmer, EQRNPCRole::Hauler,
 			EQRNPCRole::Builder,  EQRNPCRole::Cook,   EQRNPCRole::Guard,
 			EQRNPCRole::Medic,    EQRNPCRole::Researcher, EQRNPCRole::Scout,
-			EQRNPCRole::Miner, EQRNPCRole::Engineer,
+			EQRNPCRole::Miner, EQRNPCRole::Engineer, EQRNPCRole::Hunter,
 		};
 		const int32 NumRoles = static_cast<int32>(UE_ARRAY_COUNT(Cycle));
 		int32 Next = 0;
@@ -449,17 +464,29 @@ FText AQRNPCColonist::TalkReply(AQRCharacter* Player, EQRColonistTalkCmd Cmd)
 		{
 			if (Cycle[i] == ColonistRole) { Next = (i + 1) % NumRoles; break; }
 		}
-		ColonistRole = Cycle[Next];
-		UpdateRegistry();
-		EnsureHaulerKit();
-		RefreshWorkPost();
-		RefreshUniform();
+		// A player's word: no head of department moves them from here on.
+		Career.bJobFixed = true;
+		Career.PlacedHour = 0.;
+		SetJob(Cycle[Next]);
 		AdvanceTeams(GetWorld(),0.f,0.f);
 		return Say(Matches() ? TEXT("{0} is my specialty. Count me in.") :
 			TEXT("I can work as a {0}, but I will be slower."), GetRoleLabel());
 	}
 	}
 	return FText::GetEmpty();
+}
+
+
+void AQRNPCColonist::SetJob(EQRNPCRole Job)
+{
+	if (!HasAuthority() || ColonistRole == Job) return;
+	ColonistRole = Job;
+	WorkBlocker = NAME_None;
+	WorkReport.Reset();
+	UpdateRegistry();
+	EnsureHaulerKit();
+	RefreshWorkPost();
+	RefreshUniform();
 }
 
 
@@ -565,6 +592,7 @@ void AQRNPCColonist::Tick(float DeltaTime)
 
 	if (!HasAuthority() || !Brain) return;
 	PublishState();
+	if (IsLeaving()) { TickLeaving(); return; }
 
 	// Offices, promotions and job changes made anywhere (settlement
 	// screen, departments) reach the clothes within one heartbeat.
@@ -577,17 +605,37 @@ void AQRNPCColonist::Tick(float DeltaTime)
 		EnsureHaulerKit();
 	}
 
-	if (!CanWorkJob()) return;
-	if (Brain->State != EQRNPCBrainState::Work) return;
+	bAtTask = false;
+	const bool bOnShift = CanWorkJob() && Brain->State == EQRNPCBrainState::Work;
+	// Night, an alarm, an order or a new job ends a hunt near the camp. One
+	// that has left (IsOnTrip) comes home by itself.
+	if (IsHunting() && !IsOnTrip() && (!bOnShift || ColonistRole != EQRNPCRole::Hunter)) EndHunt(FString());
+	if (!bOnShift) return;
 
 	// Work pace drives scheduling. Per-action quality is separate so the
 	// same role penalty is not applied twice to a medic's healing.
 	SetActorTickInterval(5.f/FMath::Clamp(WorkRate,.35f,2.f));
+	if (IsClearingUp())
+	{
+		WorkReport = TEXT("Clearing up after a mishap");
+		return;
+	}
 	const bool bAtPost =
 		FVector::Dist2D(GetActorLocation(), Brain->AssignedWorkPost) <= JobReachCm;
 
 	switch (ColonistRole)
 	{
+	case EQRNPCRole::Cook:
+		if (bAtPost) TickCookJob();
+		break;
+	case EQRNPCRole::Researcher:
+		if (bAtPost) TickResearcherJob();
+		break;
+	case EQRNPCRole::Hunter:
+		TickHunterJob();
+		// A stalk is a matter of moments, not of five-second beats.
+		if (IsHunting()) SetActorTickInterval(.5f);
+		break;
 	case EQRNPCRole::Farmer:
 		if (bAtPost) TickFarmerJob();
 		break;
@@ -623,12 +671,15 @@ void AQRNPCColonist::TickFarmerJob()
 
 	const FVector MyLoc = GetActorLocation();
 	const float Reach2 = JobReachCm * JobReachCm * 4.0f;  // whole plot cluster
+	WorkReport = TEXT("No beds in reach");
 
 	for (TActorIterator<AQRFarmPlotActor> It(W); It; ++It)
 	{
 		AQRFarmPlotActor* Plot = *It;
 		if (!Plot) continue;
 		if (FVector::DistSquared(MyLoc, Plot->GetActorLocation()) > Reach2) continue;
+		bAtTask = true;
+		WorkReport = TEXT("Tending the beds");
 
 		// Tending: a growing Earth crop remembers the hands that worked it.
 		if (!Plot->bHarvestable && !Plot->PlantedSeedId.IsNone() && Plot->IsVulnerable())
@@ -686,6 +737,8 @@ void AQRNPCColonist::TickFarmerJob()
 			if (H->HoursSinceLastCare >= H->FeedIntervalHours)
 			{
 				H->FeedOrPet();
+				bAtTask = true;
+				WorkReport = TEXT("Feeding the animals");
 			}
 		}
 	}
@@ -716,6 +769,10 @@ void AQRNPCColonist::TickGuardJob()
 	PatrolCursor = (PatrolCursor + 1) % Posts.Num();
 	Brain->AssignedWorkPost = Posts[PatrolCursor]->GetActorLocation();
 	Brain->CurrentTarget    = Brain->AssignedWorkPost;
+	if (ColonistRole != EQRNPCRole::Guard) return;
+	WorkReport = TEXT("On patrol");
+	// A full round of the walls earns a guard one credit.
+	if (PatrolCursor == 0) CreditTask(EQRNPCRole::Guard, TEXT("Patrol"));
 }
 
 
@@ -759,8 +816,12 @@ void AQRNPCColonist::TickMedicJob()
 		// Ward is empty -- return to the home post so the brain doesn't
 		// hold station at the last patient's location.
 		Brain->AssignedWorkPost = Brain->HomePosition;
+		WorkReport = TEXT("Nobody is hurt");
 		return;
 	}
+	bAtTask = true;
+	const AQRNPCActor* Patient = Cast<AQRNPCActor>(WorstActor);
+	WorkReport = TEXT("Tending ") + (Patient ? Patient->DisplayName.ToString() : FString(TEXT("a wounded person")));
 
 	// Walk to the patient; treat once within arm's reach. Think() re-reads
 	// AssignedWorkPost every planner tick, so moving the post moves the NPC.
@@ -771,6 +832,10 @@ void AQRNPCColonist::TickMedicJob()
 	if (Worst->ActiveInjuries.Num() > 0)
 	{
 		Worst->TreatInjury(Worst->ActiveInjuries[0].Type, 0.5f);
+	}
+	if (Worst->GetHealthPercent() >= 0.999f && Worst->ActiveInjuries.IsEmpty())
+	{
+		CreditTask(EQRNPCRole::Medic, TEXT("Patient"));
 	}
 }
 
@@ -810,6 +875,9 @@ FVector AQRNPCColonist::ResolveWorkPostForRole() const
 		});
 	case EQRNPCRole::Scout:
 		return Brain ? Brain->HomePosition+FVector(1500,0,0) : MyLoc;
+	case EQRNPCRole::Hunter:
+		// By the stores, where the weapons and arrows are.
+		return NearestOfClass(W, [](AActor* A) { return A->IsA(AQRDepotActor::StaticClass()); });
 	case EQRNPCRole::Gatherer:
 	case EQRNPCRole::Miner:
 	case EQRNPCRole::Builder:
@@ -828,7 +896,7 @@ FVector AQRNPCColonist::ResolveWorkPostForRole() const
 			return A->FindComponentByClass<UQRBuildPieceTag>() != nullptr;
 		});
 	default:
-		// Unassigned / Hunter / Medic etc.: hold at spawn location so
+		// Unassigned / Medic etc.: hold at spawn location so
 		// the brain still walks a daytime loop instead of standing still.
 		return MyLoc;
 	}
@@ -838,7 +906,7 @@ FVector AQRNPCColonist::ResolveWorkPostForRole() const
 
 bool AQRNPCColonist::CanScout(double NowHour) const
 {
-	return ColonistRole==EQRNPCRole::Scout && !Leads() && CanWorkJob() && NowHour>=RestedAtHour &&
+	return ColonistRole==EQRNPCRole::Scout && !Leads() && CanWorkJob() && NowHour>=RestedAtHour && !RefusesTrip() &&
 		Brain->State==EQRNPCBrainState::Work && Survival && Survival->GetHealthPercent()>=.6f &&
 		Survival->ActiveInjuries.IsEmpty();
 }

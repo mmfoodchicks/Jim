@@ -77,7 +77,8 @@ int main()
 		if (Id.find("BERRY") != std::string_view::npos) assert(Food.Count == 5 && Food.Roasts == 1);
 		else if (Id.find("TUBER") != std::string_view::npos) assert(Food.Count == 2 && Food.Roasts == 1);
 		else if (EndsWith(Id, "_LARGE")) { assert(Food.Count == 1 && Food.Roasts == 2); ++Large; }
-		else assert(Food.Count == 1 && Food.Roasts == 1);
+		else if (EndsWith(Id, "_MEAT")) assert(Food.Count == 1 && Food.Roasts == 1);
+		else assert(Food.Count >= 2 && Food.Roasts == 1);   // caps, pith, grain, potatoes: a small thing is no meal
 	}
 	assert(Large == 3);
 	std::puts("fuel_rules ok");

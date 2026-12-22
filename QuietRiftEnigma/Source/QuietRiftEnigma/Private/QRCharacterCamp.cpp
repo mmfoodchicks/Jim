@@ -6,6 +6,7 @@
 #include "QRCampProgress.h"
 #include "QRGameMode.h"
 #include "QRPowerPiece.h"
+#include "QRSicknessRules.h"
 #include "QRSky.h"
 #include "QRExposureComponent.h"
 #include "QRWeaponComponent.h"
@@ -139,8 +140,17 @@ void AQRCharacter::RestAtShelter(AQRFieldShelter* Shelter)
 	}
 	const float Hours=static_cast<float>(QRFirstNight::SleepHours(Phase));
 	if (Hours<.01f) return;
-	const auto Cost=QRFirstNight::Cost(Hours,GM->DayLengthRealSeconds,
+	auto Cost=QRFirstNight::Cost(Hours,GM->DayLengthRealSeconds,
 		Survival->HungerDrainPerSecond,Survival->ThirstDrainPerSecond);
+	// A poisoning goes on while you sleep, and takes water and strength with it.
+	const auto Ill=Survival->SickToll(Hours,/*bAsleep*/ true);
+	if (Ill.Health>0.f && Survival->Health-Ill.Health<QRSick::BedriddenHealth)
+	{
+		NotifyHUD(FText::FromString(TEXT("You're too ill to sleep through this. Take medicine first, or wait until the worst is over.")),EQRNote::Refused);
+		return;
+	}
+	Cost.Food+=Ill.Food;
+	Cost.Water+=Ill.Water;
 	if (Survival->Hunger-Cost.Food<Survival->MaxHunger*Survival->StarvationThreshold ||
 		Survival->Thirst-Cost.Water<Survival->MaxThirst*Survival->DehydrationThreshold)
 	{
@@ -158,8 +168,8 @@ void AQRCharacter::RestAtShelter(AQRFieldShelter* Shelter)
 	}
 
 	NextRest=Now+2.;
-	Survival->Hunger-=static_cast<float>(Cost.Food);
-	Survival->Thirst-=static_cast<float>(Cost.Water);
+	Survival->Hunger-=static_cast<float>(Cost.Food)-Ill.Food;    // Rest takes what the sickness costs
+	Survival->Thirst-=static_cast<float>(Cost.Water)-Ill.Water;
 	Survival->Rest(Hours);
 	const float Weather=GM->Weather ? GM->Weather->GetTemperatureModifier() : 0.f;
 	Survival->CoreTemperature=static_cast<float>(QRFirstNight::Adapt(Survival->CoreTemperature,

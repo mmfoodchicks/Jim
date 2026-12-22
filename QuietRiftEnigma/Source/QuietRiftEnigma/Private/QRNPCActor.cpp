@@ -1,4 +1,5 @@
 #include "QRNPCActor.h"
+#include "QRWorkdayRules.h"
 #include "QRMeshFacing.h"
 #include "QRDialogueComponent.h"
 #include "QRFactionComponent.h"
@@ -65,6 +66,9 @@ AQRNPCActor::AQRNPCActor()
 	Survival->HungerDrainPerSecond  = 0.0f;
 	Survival->ThirstDrainPerSecond  = 0.0f;
 	Survival->FatigueDrainPerSecond = 0.0f;
+	// Wounds close slowly by themselves; the medic is the quick way (2026-12-22).
+	// A colonist asleep in a bunk mends faster (AQRNPCColonist::PassHours).
+	Survival->HealthRegenPerSecond = QRWorkday::MendPerDay(false) / 1200.0f;
 
 	DisplayName = FText::FromString(TEXT("Survivor"));
 }

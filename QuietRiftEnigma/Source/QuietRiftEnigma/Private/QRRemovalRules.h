@@ -1,11 +1,11 @@
 #pragma once
 
 // Engine-free rules for dismantling camp stations (depot, bench, cookfire,
-// farm plot, armory rack, map board). Frame pieces keep AQRFramePiece::RemovalBlocker.
+// farm plot, armory rack, map board, places to defend from). Frame pieces keep AQRFramePiece::RemovalBlocker.
 // Tested by Tools/Tests/removal_rules.cpp.
 namespace QRRemoval
 {
-	enum class Kind { None, Depot, Bench, Plot, Rack, Board };
+	enum class Kind { None, Depot, Bench, Plot, Rack, Board, Defence };
 
 	struct State
 	{
@@ -14,6 +14,7 @@ namespace QRRemoval
 		int  Queued=0;           // recipes waiting behind it
 		bool bResearching=false; // a research project sits on the bench
 		int  KitsOut=0;          // armory kits in colonists' hands
+		int  PeopleIn=0;         // taking cover in a safe room, or on watch
 	};
 
 	// Null = may be dismantled. Otherwise the reason shown to the player, which
@@ -35,6 +36,8 @@ namespace QRRemoval
 			return nullptr;
 		case Kind::Rack:
 			return S.KitsOut>0 ? "Kits are checked out. Wait until they are back on the rack." : nullptr;
+		case Kind::Defence:
+			return S.PeopleIn>0 ? "People are in there. Wait until they come out." : nullptr;
 		default:
 			return nullptr;
 		}

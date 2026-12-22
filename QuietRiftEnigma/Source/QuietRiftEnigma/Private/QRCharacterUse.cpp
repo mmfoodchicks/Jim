@@ -2,6 +2,8 @@
 #include "QRBuildModeComponent.h"
 #include "QRCampFood.h"
 #include "QRDragSled.h"
+#include "QRFoodLore.h"
+#include "QRFoodWords.h"
 #include "QRFPViewComponent.h"
 #include "QRGameState.h"
 #include "QRHotbarComponent.h"
@@ -12,6 +14,7 @@
 #include "QRItemDefinition.h"
 #include "QRItemInstance.h"
 #include "QRMountHusbandryComponent.h"
+#include "QRResearchComponent.h"
 #include "QRSurvivalComponent.h"
 #include "QRSky.h"
 #include "QRUISound.h"
@@ -30,6 +33,32 @@ namespace QRUseIds
 	static const FName Pellets(TEXT("CON_FILTER_PELLETS_POUCH"));
 	static const FName CleaningKit(TEXT("CON_GUN_CLEANING_KIT"));
 	static const FName MilitiaKit(TEXT("KIT_MILITIA_BASIC"));
+}
+
+// Medicine against what was eaten and drunk (QRSicknessRules.h).
+namespace QRUseSick
+{
+	static QRSick::EMedicine Which(FName ItemId) { return QRSick::MedicineOf(TCHAR_TO_ANSI(*ItemId.ToString())); }
+
+	// Good for nothing else, so it is never swallowed as a plain healing item.
+	static bool OnlyForSickness(FName ItemId) { return Which(ItemId) == QRSick::EMedicine::Antiparasitic; }
+
+	// True: a dose has been used, and the player knows what it did.
+	static bool Take(AQRCharacter& Player, FName ItemId)
+	{
+		const QRSick::EMedicine Medicine = Which(ItemId);
+		const float Heal = (Medicine == QRSick::EMedicine::Antitoxin ? 25.0f : 10.0f)
+			* UQRResearchComponent::ColonyBonus(&Player, FName(TEXT("MedicineEffectivenessBonus")));
+		if (!Player.Survival || !Player.Survival->TakeMedicine(ItemId, Heal))
+		{
+			if (OnlyForSickness(ItemId)) Player.NotifyHUD(NSLOCTEXT("QR", "MedNothingToTreat", "Nothing for that to treat."), EQRNote::Refused);
+			return false;
+		}
+		const bool bPoisonLeft = Medicine == QRSick::EMedicine::Nullmint && Player.Survival->HasInjury(EQRInjuryType::Toxin);
+		Player.NotifyHUD(FText::FromString(UTF8_TO_TCHAR(
+			QRFood::DoseNote(TCHAR_TO_UTF8(*FQRItemCatalog::DisplayNameOf(ItemId).ToString()), bPoisonLeft).c_str())), EQRNote::Good);
+		return true;
+	}
 }
 
 
@@ -206,30 +235,29 @@ void AQRCharacter::UseItem(UQRItemInstance* Item)
 
 	if (Def->Category == EQRItemCategory::Medicine)
 	{
-		if (ApplyMedicine(Def->ItemId)) SpendOne(Item);
+		// First against what was eaten and drunk, then against wounds.
+		if (QRUseSick::Take(*this, Def->ItemId) || (!QRUseSick::OnlyForSickness(Def->ItemId) && ApplyMedicine(Def->ItemId))) SpendOne(Item);
 		return;
 	}
 	if (Def->Category != EQRItemCategory::Food) return;
 
-	if (!QRCampFood::Usable(Item->SpoilProgress))
-	{
-		NotifyHUD(NSLOCTEXT("QR", "FoodSpoiled", "That serving has spoiled. Choose fresh food."), EQRNote::Refused);
-		return;
-	}
 	// A full stomach would waste the serving.
 	if (Survival->Hunger >= Survival->MaxHunger - 0.5f && Survival->Thirst >= Survival->MaxThirst - 0.5f)
 	{
 		NotifyHUD(NSLOCTEXT("QR", "NotHungry", "You're full."), EQRNote::Refused);
 		return;
 	}
-	const bool bWasPoisoned = Survival->HasInjury(EQRInjuryType::Toxin);
+	// What people know to be bad is eaten only by somebody who means it.
+	UQRFoodLore* Lore = UQRFoodLore::Get(this);
+	if (Lore && !Lore->MayEat(this, Item)) return;
 	if (!Survival->ConsumeFood(Item)) return;
+	const bool bUnknown = Lore && Lore->Eat(this, Item);
 	if (Def->ItemId == TEXT("FOD_CAMP_ROAST") || Def->ItemId == TEXT("FOD_COOKED_MEAT")) RecordCampTask(TEXT("FIELD_MEAL"));
 	SpendOne(Item);
 	NotifyHUD(FText::FromString(FString::Printf(TEXT("Ate %s   |   Food %.0f   Water %.0f"),
 		*FQRItemCatalog::DisplayNameOf(Def->ItemId).ToString(), Survival->Hunger, Survival->Thirst)));
-	if (!bWasPoisoned && Survival->HasInjury(EQRInjuryType::Toxin))
-		NotifyHUD(NSLOCTEXT("QR", "FoodSick", "That did not sit right: food poisoning. Antitoxin or Nullmint cures it; cook food first."));
+	if (bUnknown)
+		NotifyHUD(NSLOCTEXT("QR", "FoodUnknown", "Nobody here has eaten that before. You will know in half an hour."));
 }
 
 void AQRCharacter::DrinkFromCanteen(UQRItemInstance* Canteen)
@@ -250,8 +278,7 @@ void AQRCharacter::DrinkFromCanteen(UQRItemInstance* Canteen)
 	}
 	const int32 Sip = FMath::Min(250, Canteen->LiquidML);
 	const bool bSafe = Canteen->bLiquidSafe;
-	const bool bWasSick = Survival->HasInjury(EQRInjuryType::Infection);
-	Survival->DrinkWater(static_cast<float>(Sip), bSafe);
+	Survival->DrinkWater(static_cast<float>(Sip), bSafe);   // raw water is felt hours later (UQRFoodLore)
 	if (bSafe) RecordCampTask(TEXT("FIELD_WATER"));
 	Canteen->LiquidML -= Sip;
 	if (Canteen->LiquidML <= 0)
@@ -260,11 +287,6 @@ void AQRCharacter::DrinkFromCanteen(UQRItemInstance* Canteen)
 		Canteen->bLiquidSafe = false;   // an empty canteen holds nothing safe
 	}
 	Inventory->OnInventoryChanged.Broadcast();
-	if (!bWasSick && Survival->HasInjury(EQRInjuryType::Infection))
-	{
-		NotifyHUD(NSLOCTEXT("QR", "WaterSick", "That water has made you sick. Antibiotics cure it; boil or filter water first."));
-		return;
-	}
 	NotifyHUD(FText::Format(NSLOCTEXT("QR", "CanteenDrank", "Drank {0} mL{1}. {2} mL left."),
 		FText::AsNumber(Sip),
 		bSafe ? FText::GetEmpty() : NSLOCTEXT("QR", "CanteenDrankUnsafe", " of unsafe water"),

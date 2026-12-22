@@ -34,7 +34,9 @@ enum class EQRColonistTalkCmd : uint8
 	Follow,      // follow me
 	Wait,        // wait here
 	Resume,      // back to your routine
-	NextRole,    // recruited only: cycle their job
+	Stay,        // they gave notice: ask them not to go
+	KeepJob,     // recruited only: this job for good, or as the heads need them
+	NextRole,    // recruited only: cycle their job. Last: AQRCharacter checks against it
 };
 
 /**
@@ -45,7 +47,7 @@ enum class EQRColonistTalkCmd : uint8
  *
  *   Farmer   → nearest AQRFarmPlotActor
  *   Engineer → nearest workbench AQRStationBase
- *   Hunter   → nothing yet (planned: nearest watchpost / fauna spawn ring)
+ *   Hunter   → the depot with the weapons; from there after the game
  *   Cook     → nearest cooking station
  *   Medic    → nearest infirmary tag
  *   Guard    → nearest fortification piece (build tag)
@@ -119,6 +121,16 @@ public:
 	void StartCareer();
 	void RollAura(int32 Slot, bool bTier);
 	void SetDuty(EQRLeaderDuty Duty, AQRCharacter* Player=nullptr);
+	// Server: another job, with the kit, the post and the clothes for it.
+	void SetJob(EQRNPCRole Job);
+	// Heads at their desks give idle hands work that is short (QRHeads.cpp,
+	// numbers in QRHeadRules.h), never to somebody whose job a player chose
+	// (Career.bJobFixed). Server, from AdvanceTeams.
+	static void PlaceIdleHands(UWorld* World,const TArray<AQRNPCColonist*>& Crew,
+		const TMap<EQRNPCRole,AQRNPCColonist*>& Heads,const TArray<AQRNPCColonist*>& AtDesks,float Hours);
+	// A head's own: since they last went through what could be asked for.
+	float DeskHours = -1.f;
+	float IdleHours=0.f;         // working hours stood idle, server
 	void UpdateRegistry();
 	static void AdvanceTeams(UWorld* World,float Hours,float Seconds);
 	float CropFraction=0.f;
@@ -159,6 +171,52 @@ public:
 	void SetAway(bool bNow,const FString& Report=FString());
 	double RestedAtHour=0.;      // game hours; no new trip before this
 	double SetOutAt=0.;          // world seconds; 0 = not walking out
+	// ── The working day (QRWorkShift.cpp, numbers in QRWorkdayRules.h) ──
+	// Career.Tiredness runs from 0 (rested) to 100. At 90 they stop, go to
+	// their bed and come back at 60. Career.LastMishap says what went wrong
+	// last. Both are saved and reach guests with Career.
+	bool IsSpent() const { return bRecruited && Career.bSpent; }
+	// On a route, at a task or away: work that tires and can go wrong.
+	bool IsBusy() const;
+	// How much of their pace tiredness and the spot they stand on leave.
+	float ShiftRate() const;
+	// Time passes for this person: tiredness, sleep, healing, mishaps, a hunt
+	// that is due back. Server, from AdvanceTeams, about once a second.
+	void PassHours(float Hours,float Seconds,float Morale,float LeadPace);
+	// "Tired    /    Strength 54%", plus the last mishap when there is one.
+	FString ShiftLine() const;
+	// Recruited people alive: the mouths a cook and a hunter reckon with.
+	static int32 CampHeads(const UObject* WorldContext);
+	// Writes a mishap into their report; bTellCamp also puts it on the HUD.
+	void NoteMishap(const FString& What,bool bTellCamp);
+	bool IsClearingUp() const { return ClearingUp; }
+	// The bench they run now (AdvanceTeams), null for everybody else.
+	TWeakObjectPtr<class AQRCraftingBench> Station;
+	bool bAtTask=false;          // at the post and really doing something
+	// ── Hunting (QRWorkHunting.cpp, numbers in QRHuntRules.h) ──────
+	bool IsHunting() const { return HuntStep!=0; }
+	// Drops the hunt. What is in the pack goes home with the next load.
+	void EndHunt(const FString& Report);
+	// Back in the camp at once, empty-handed. Call it before somebody leaves
+	// the colony for good: only the crew's clock brings a hunter home.
+	void CallHomeFromHunt();
+	UFUNCTION(NetMulticast, Unreliable) void Multicast_HuntShot(bool bGun);
+
+	// ── Losing heart (QRMorale.cpp, numbers in QRMoraleRules.h) ─────
+	float CurrentMood() const;                     // 0..100 with what their head adds; server
+	bool RefusesTrip() const;               // no scouting, hunting or walking out today
+	bool RefusesRoughWork() const;          // stays near the stores today
+	uint8 Grievances(float FoodDays) const; // QRMorale::Cause bits
+	// They have said they will go. Known to guests through Career.
+	bool GaveNotice() const { return Career.LeaveAtHour>0.; }
+	bool IsLeaving() const { return Career.LeaveAtHour<0.; }
+	FString LeaveReason() const;
+	// "Mara wants to leave tonight", for the HUD; empty while nobody does. Server.
+	static FString LeaverNotice(const UObject* WorldContext);
+	// Warnings, changes of mind and the night itself. From AdvanceTeams.
+	static void CheckLeavers(UWorld* World);
+	FText AskToStay();
+	void WalkAway();
 
 
 	// ── Recruitment (talk menu) ───────────────────────────────────
@@ -234,6 +292,31 @@ private:
 	void TickFarmerJob();
 	void TickGuardJob();
 	void TickMedicJob();
+	// QRWorkJobs.cpp
+	void TickCookJob();
+	void TickResearcherJob();
+	// QRWorkHunting.cpp
+	void TickHunterJob();
+	void TickHuntTrip(double NowHour);
+	void TickLeaving();                     // QRMorale.cpp
+	bool TakeHuntKit();
+	void FindGame();
+	void StalkGame();
+	void DressGame();
+	void ComeHomeFromHunt();
+	uint8 HuntStep=0;                       // QRHuntWork::EStep
+	TWeakObjectPtr<AActor> HuntSite;        // the depot, the animal or its body
+	FName HuntWeapon;
+	double HuntSince=0., NextShotAt=0.;     // world seconds
+	// QRWorkShift.cpp
+	void SurveySpot();
+	void HaveMishap(uint8 Kind,float Roll);
+	uint8 WorkSpot=1;                       // QRWorkday::Place
+	uint8 RestSpot=0;                       // QRWorkday::Rest
+	double NextSurvey=0.;                   // world seconds
+	double ClearUpUntil=0.;                 // game hours
+	bool ClearingUp=false;
+	float LabDone=0.f;                      // points since the last trade credit
 
 	// Guard patrol waypoint cursor into the name-sorted build-piece list.
 	int32 PatrolCursor = 0;

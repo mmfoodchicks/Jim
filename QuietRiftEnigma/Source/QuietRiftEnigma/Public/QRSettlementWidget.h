@@ -55,6 +55,8 @@ private:
 	TWeakObjectPtr<AActor> Site;
 	TWeakObjectPtr<AQRNPCColonist> Selected;
 	FString Pending;
+	// The depot panel shows the ten kinds of store to choose from.
+	bool bChoosingUse=false;
 	bool Accessible() const;
 	// The player's line to the server, bound on first use.
 	TWeakObjectPtr<class UQRColonyRelayComponent> Relay;

@@ -40,6 +40,7 @@ int main()
 	{
 		assert(input.Dish[0] && food.insert(input.Id).second);
 	}
-	assert(food.count("FOD_LATTICE_TUBER") && food.count("FOD_LANTERN_BERRY_RIPE") && !food.count("FOD_RUSTCAP_CAP"));
+	// A roast remembers what went on the fire (QRFoodRules.h), so a mushroom may.
+	assert(food.count("FOD_LATTICE_TUBER") && food.count("FOD_LANTERN_BERRY_RIPE") && food.count("FOD_RUSTCAP_CAP"));
 	assert(QRCampFood::Usable(.749f) && !QRCampFood::Usable(.75f) && !QRCampFood::Usable(1.f));
 }

@@ -5,6 +5,7 @@
 #include "Net/UnrealNetwork.h"
 #include "QRMath.h"
 #include "QRCampFood.h"
+#include "QRFoodRules.h"
 
 void UQRItemInstance::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
 {
@@ -91,6 +92,9 @@ void UQRItemInstance::AdvanceSpoilByHours(float GameHoursElapsed)
 		Rate=FMath::Max(Rate,.025f);
 	else if (Definition->ItemId.ToString().Contains(TEXT("_MEAT")))
 		Rate=FMath::Max(Rate,.04f);
+	// Once the package of a ration leaks, what is in it lasts two or three days.
+	if ((Definition->FoodOriginClass==EQRFoodOriginClass::EarthSealed || Definition->FoodOriginClass==EQRFoodOriginClass::ShipRation) && !IsSealed())
+		Rate=FMath::Max(Rate,.01f);
 	if (Rate<=0.f) return;
 	SpoilProgress = UQRMath::AdvanceSpoil(SpoilProgress, Rate, GameHoursElapsed);
 	RefreshSpoilState();
@@ -103,7 +107,40 @@ bool UQRItemInstance::CanMergeWith(const UQRItemInstance* Other) const
 	if (LiquidML != 0 || Other->LiquidML != 0 || LoadedRounds >= 0 || Other->LoadedRounds >= 0) return false;
 	if (!FMath::IsNearlyEqual(Durability, Other->Durability, 0.5f)) return false;
 	return Definition->Category != EQRItemCategory::Food
-		|| QRCampFood::Usable(SpoilProgress) == QRCampFood::Usable(Other->SpoilProgress);
+		|| (QRCampFood::Usable(SpoilProgress) == QRCampFood::Usable(Other->SpoilProgress)
+			&& FittedParts == Other->FittedParts);   // boar roast and berry roast stay apart
+}
+
+bool UQRItemInstance::IsDish() const
+{
+	if (!Definition || Definition->Category != EQRItemCategory::Food) return false;
+	const QRFood::EOrigin Origin = QRFood::OriginOf(TCHAR_TO_ANSI(*Definition->ItemId.ToString()));
+	return Origin == QRFood::EOrigin::Dish || Origin == QRFood::EOrigin::Dried;
+}
+
+bool UQRItemInstance::IsSealed() const
+{
+	if (!Definition || Definition->Category != EQRItemCategory::Food) return false;
+	const EQRFoodOriginClass Origin = Definition->FoodOriginClass;
+	return (Origin == EQRFoodOriginClass::EarthSealed || Origin == EQRFoodOriginClass::ShipRation)
+		&& Definition->PackageIntegrity * (1.0f - SpoilProgress) > QRFood::PackageWholeAbove;
+}
+
+void UQRItemInstance::RememberIngredients(const TArray<FName>& Inputs)
+{
+	if (!IsDish()) return;
+	FittedParts.Reset();
+	for (const FName& Input : Inputs)
+	{
+		if (Input.IsNone()) continue;
+		const FString Id = Input.ToString();
+		// By the table's own spelling, so two roasts of one animal stack.
+		if (const QRFood::FSource* Raw = QRFood::FindFood(TCHAR_TO_ANSI(*Id)))
+			FittedParts.AddUnique(FName(Raw->Food.data()));   // a literal, so it ends in a zero
+		else if (QRFood::OriginOf(TCHAR_TO_ANSI(*Id)) == QRFood::EOrigin::EarthCrop)
+			FittedParts.AddUnique(Input);
+	}
+	FittedParts.Sort([](const FName& A, const FName& B) { return A.LexicalLess(B); });
 }
 
 int32 UQRItemInstance::Absorb(const UQRItemInstance& From, int32 Count)

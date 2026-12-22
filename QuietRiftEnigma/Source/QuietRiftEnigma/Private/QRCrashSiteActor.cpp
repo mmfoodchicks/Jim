@@ -324,6 +324,13 @@ void AQRCrashSiteActor::PopulateLoot(const FQRCrashLootTemplate& Template, int32
 		if (Spawned)
 		{
 			Spawned->InitializeFrom(Def, Quantity);
+			// One ration in six came down hard: the package leaks, eat it soon
+			// (UQRItemInstance::IsSealed). Its own stream, the others stay as they were.
+			if (Def->FoodOriginClass == EQRFoodOriginClass::EarthSealed || Def->FoodOriginClass == EQRFoodOriginClass::ShipRation)
+			{
+				FRandomStream Torn(static_cast<int32>(HashCombine(GetTypeHash(Entry.ItemId.ToString()), static_cast<uint32>(Seed + Occupied.Num()))));
+				if (Torn.FRand() < 1.0f / 6.0f) Spawned->SpoilProgress = Torn.FRandRange(0.25f, 0.5f);
+			}
 			ScatteredLoot.Add(Spawned);
 			Occupied.Add(SpawnLoc);
 			if (Entry.ItemId == TEXT("TOL_MED_KEY")) bKeyPlaced = true;

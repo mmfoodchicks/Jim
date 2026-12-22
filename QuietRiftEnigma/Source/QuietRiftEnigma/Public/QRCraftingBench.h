@@ -105,6 +105,10 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "QR|Research", meta = (ClampMin = "0"))
 	float ResearchPointsPerSecond = 1.0f;
 
+	// Points a second the researcher at this bench adds on top. Set about
+	// once a second by AQRNPCColonist::AdvanceTeams; 0 with nobody there.
+	float LabRate = 0.0f;
+
 	// Start (or resume) a project. An unpaid supply cost is taken from the
 	// bench pool (player in reach + bench storage) first. False + reason
 	// when the node can't take effort or the supply is short.

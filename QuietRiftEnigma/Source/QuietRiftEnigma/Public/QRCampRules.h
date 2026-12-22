@@ -85,6 +85,7 @@ namespace QRCamp
 
 	constexpr float WoundTrust   = -15.f;   // one of theirs hurt by a player, once an hour
 	constexpr float KillTrust    = -40.f;   // the person at their gate killed
+	constexpr double BlameSeconds = 300.;  // ours: a death is on whoever hurt them this shortly before, bleeding out included
 	constexpr float GateShutHours = 72.f;   // and nobody stands there for three days
 	constexpr float DriftPerDay  = 1.f;     // forgetting, good and bad
 	constexpr float QuietHours   = 48.f;    // two days without a word, then it starts

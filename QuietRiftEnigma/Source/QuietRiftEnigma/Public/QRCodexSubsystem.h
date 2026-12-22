@@ -84,11 +84,17 @@ public:
 	// isn't regressed by an older save applied late.
 	// Register the notes before the state broadcast so open journals see them.
 	void RecordFauna(FName Id, const FText& Name, const FText& Notes,bool bUpdateEvidence);
+	void RecordFlora(FName Id, const FText& Name, const FText& Notes);
 
 	void ExportEntries(TArray<FQRCodexEntrySaveData>& Out) const;
 	void ImportEntries(const TArray<FQRCodexEntrySaveData>& In);
 
 private:
+	void RecordStudied(FName Category, FName Id, const FText& Name, const FText& Notes, bool bUpdateEvidence);
+	// The entry as it is read: with what people know about eating it. That
+	// changes with every taste and test, so it is never stored in the entry.
+	FQRCodexEntry WithFood(const FQRCodexEntry& Entry) const;
+
 	UPROPERTY()
 	TMap<FName, FQRCodexEntry> Entries;
 };

@@ -2,11 +2,15 @@
 #include "QRCampEnvoy.h"
 #include "QRCampSimComponent.h"
 #include "QRCharacter.h"
+#include "QRDefenceDirector.h"
 #include "QRGameplayTags.h"
 #include "QRInventoryComponent.h"
+#include "QRItemDefinition.h"
+#include "QRItemInstance.h"
 #include "QRMapRules.h"
 #include "QRMissionDirector.h"
 #include "QRNPCBrainComponent.h"
+#include "QREscapeCraft.h"
 #include "QRPowerPiece.h"
 #include "QRSaveSnapshotLibrary.h"
 #include "QRSaveTypes.h"
@@ -290,7 +294,8 @@ void AQRFactionCamp::PassHours(float Hours)
 	}
 	// How soon and how strong this camp raids again. The capital as well as
 	// its posts let it (QROutpostRules.h), and everybody sooner while a
-	// beacon tells the whole moon where the colony is (QRPowerRules.h).
+	// beacon tells the whole moon where the colony is (QRPowerRules.h) or it
+	// holds ship parts worth taking (QREscapeRules.h). Once, not for each.
 	if (Sim)
 	{
 		float Gap = 1.0f, Strength = 1.0f;
@@ -300,7 +305,7 @@ void AQRFactionCamp::PassHours(float Hours)
 			const AQRVanguardColony* Capital = Mode ? Mode->VanguardConcordat.Get() : nullptr;
 			if (Capital) Capital->GetRaidToll(Gap, Strength);
 		}
-		if (AQRPowerPiece::BeaconOnAir(this)) Gap *= QRPower::BeaconRaidGap;
+		if (AQRPowerPiece::BeaconOnAir(this) || AQREscapeCraft::DrawsRaids(this)) Gap *= QRPower::BeaconRaidGap;
 		Sim->RaidGapScale  = Gap;
 		Sim->RaidSizeScale = Strength;
 	}
@@ -465,8 +470,9 @@ int32 AQRFactionCamp::LetGo(QRCamp::Why Reason, uint32 Seed)
 void AQRFactionCamp::TakeInto(int32 People)
 {
 	if (!HasAuthority() || !Sim || bFallen || People <= 0) return;
-	Sim->State.Population       += People;
-	Sim->State.MilitaryStrength += People;
+	const int32 In = FMath::Clamp(Sim->PopulationCap - Sim->State.Population, 0, People);
+	Sim->State.Population       += In;
+	Sim->State.MilitaryStrength += In;
 }
 
 
@@ -573,7 +579,9 @@ void AQRFactionCamp::HandleRaidArrived(FQRRaidPlan Plan)
 {
 	if (!HasAuthority()) return;
 	UWorld* W = GetWorld();
-	if (!W || !RaiderClass)
+	// The two may have made friends while the party was on its way.
+	const bool bCalledOff = !MayRaidColony();
+	if (!W || !RaiderClass || bCalledOff)
 	{
 		// The sim already moved the party into DeployedMilitary; soldiers
 		// that never spawn must come straight back or they leak for good.
@@ -581,6 +589,9 @@ void AQRFactionCamp::HandleRaidArrived(FQRRaidPlan Plan)
 		{
 			for (int32 i = 0; i < Plan.PartySize; ++i) Sim->ReturnUnreportedRaider();
 		}
+		AQRGameMode* Mode = W && bCalledOff ? W->GetAuthGameMode<AQRGameMode>() : nullptr;
+		if (Mode) Mode->BroadcastColonyAlert(FText::Format(NSLOCTEXT("QR", "RaidCalledOff",
+			"The raiders from {0} have turned back. Their camp has no quarrel with you any more."), DisplayName));
 		return;
 	}
 
@@ -607,6 +618,7 @@ void AQRFactionCamp::HandleRaidArrived(FQRRaidPlan Plan)
 	const float RingRadius = bFromDoor ? MeshRadius + 150.0f : 300.0f;
 
 	int32 Spawned = 0;
+	TArray<UQRRaidPartyAI*> Party;
 	for (int32 i = 0; i < Plan.PartySize; ++i)
 	{
 		const float Angle = (i / static_cast<float>(FMath::Max(1, Plan.PartySize))) * 2.0f * PI;
@@ -664,41 +676,51 @@ void AQRFactionCamp::HandleRaidArrived(FQRRaidPlan Plan)
 		AI->HomeArriveRadiusCm = RingRadius + 200.0f;
 		AI->RegisterComponent();
 		AI->ApplyExperienceTier(Plan.Experience);
+		Party.Add(AI);
 	}
 
 	// Open the party's tally before anyone can report: its last raider's
 	// death or return is what ends the raid (HandleRaidEnded).
 	if (Sim) Sim->NoteRaidFielded(Plan.RaidSerial, Spawned);
 
-	if (Spawned > 0)
+	// What they are after, who does what and which way in. Nobody is told they
+	// have come: a watch post is there to see them (UQRDefenceDirector).
+	UQRDefenceDirector* Defence = Spawned > 0 ? UQRDefenceDirector::Get(this) : nullptr;
+	if (Defence) Defence->RaidFielded(*this, Plan, Party);
+}
+
+
+void AQRFactionCamp::TakeIn(UQRInventoryComponent& Sack)
+{
+	if (!HasAuthority()) return;
+	const TArray<TObjectPtr<UQRItemInstance>> Haul = Sack.Items;
+	for (UQRItemInstance* Item : Haul)
 	{
-		if (AQRGameMode* GM = W->GetAuthGameMode<AQRGameMode>())
+		if (!Item || !Item->IsValid()) continue;
+		// Food, drink and medicine go into the stores they live on; the rest
+		// lies on the shelf, where it can be bought back, and makes them stronger.
+		float PersonDays = 0.0f;
+		const int32 To = HelpFrom(Item, Item->Quantity, PersonDays);
+		if (Sim && To < QRCamp::Stores) Sim->AddToStore(To, PersonDays);
+		else
 		{
-			GM->BroadcastColonyAlert(FText::Format(
-				NSLOCTEXT("QR", "RaidArrived", "Raid! {0} raiders from {1} are closing on the colony."),
-				FText::AsNumber(Spawned), DisplayName));
+			if (Sim) Sim->State.Resources += QRDefence::HaulPerKg * Item->Definition->MassKg * static_cast<float>(Item->Quantity);
+			if (Goods) Sack.TransferStackTo(Goods, Item);
 		}
+		if (Item->IsValid() && Sack.Items.Contains(Item)) Sack.ConsumeInstance(Item, Item->Quantity);
 	}
+	NoteStores();
 }
 
 
 void AQRFactionCamp::OnLeaderDied()
 {
 	if (!bLeaderAlive) return;
-	bLeaderAlive = false;
+	LoseLeader();
 	Leaving |= QRCampGate::WhyBit(QRCamp::Why::Leader);
-	if (Sim)
-	{
-		// Drop fallback leadership so subsequent raids are reckless.
-		Sim->FallbackLeadership = 0.0f;
-		// Knock hostility down — leaderless camps fragment internally
-		// before resuming aggression.
-		Sim->ModifyHostility(-0.20f);
-	}
-	if (Leader)
-	{
-		Leader->LeadershipAptitude = 0.0f;
-	}
+	// Knock hostility down — leaderless camps fragment internally
+	// before resuming aggression.
+	if (Sim) Sim->ModifyHostility(-0.20f);
 	UE_LOG(LogTemp, Log, TEXT("[AQRFactionCamp %s] leader died — camp regresses"),
 		*GetName());
 	if (AQRGameMode* GM = GetWorld() ? GetWorld()->GetAuthGameMode<AQRGameMode>() : nullptr)
@@ -710,18 +732,37 @@ void AQRFactionCamp::OnLeaderDied()
 }
 
 
-void AQRFactionCamp::RestoreLeaderDead()
+void AQRFactionCamp::LoseLeader()
 {
-	bLeaderAlive   = false;
+	bLeaderAlive = false;
+	// Without leadership the raids that follow are reckless. What it was
+	// stays here, for a save from before the death.
+	if (Sim)    { SimLeadership = Sim->FallbackLeadership;     Sim->FallbackLeadership = 0.0f; }
+	if (Leader) { LeaderAptitude = Leader->LeadershipAptitude; Leader->LeadershipAptitude = 0.0f; }
+}
+
+
+void AQRFactionCamp::RestoreLeader(bool bAlive)
+{
 	bLeaderInField = false;
-	if (Sim) Sim->FallbackLeadership = 0.0f;
-	if (Leader) Leader->LeadershipAptitude = 0.0f;
+	if (bAlive == bLeaderAlive) return;
+	if (!bAlive)
+	{
+		LoseLeader();
+		return;
+	}
+	bLeaderAlive = true;
+	if (Sim)    Sim->FallbackLeadership = SimLeadership;
+	if (Leader) Leader->LeadershipAptitude = LeaderAptitude;
 }
 
 
 void AQRFactionCamp::HandleRaidEnded(int32 RaidSerial, bool bDefeated, int32 Survivors)
 {
 	if (!HasAuthority()) return;
+	// The colony's own report says what it cost (UQRDefenceDirector).
+	UQRDefenceDirector* Defence = UQRDefenceDirector::Get(this);
+	if (Defence && Defence->RaidOver(RaidSerial, *this, bDefeated, Survivors)) return;
 	AQRGameMode* GM = GetWorld() ? GetWorld()->GetAuthGameMode<AQRGameMode>() : nullptr;
 	if (!GM) return;
 	GM->BroadcastColonyAlert(bDefeated

@@ -56,7 +56,8 @@ int32 AQRFactionCamp::PriceOf(const UQRItemInstance* Item, bool bTheirs) const
 	const float Order = QRTrade::Condition(Item->Durability, Item->Definition->MaxDurability);
 	int32 Price = QRTrade::FinalPrice(QRCampShelf::Worth(Item->Definition->ItemId), Order, Mult);
 	// Whatever is fitted to a gun goes with it, and is paid for.
-	for (const FName Part : Item->FittedParts) Price += QRTrade::FinalPrice(QRCampShelf::Worth(Part), 1.0f, Mult);
+	if (!QRCampShelf::IsFood(Item))   // a dish keeps its raw foods there, not parts worth money
+		for (const FName Part : Item->FittedParts) Price += QRTrade::FinalPrice(QRCampShelf::Worth(Part), 1.0f, Mult);
 	// A shelf never gives anything away.
 	return bTheirs ? FMath::Max(1, Price) : Price;
 }
@@ -89,8 +90,10 @@ int32 AQRFactionCamp::HelpFrom(const UQRItemInstance* Item, int32 Count, float& 
 	const QRCamp::Supply Help = QRCamp::Helps(TCHAR_TO_UTF8(*Id), QRCampShelf::Kcal(Item->Definition),
 		Item->bLiquidSafe ? Item->LiquidML : 0);
 	if (Help.To == QRCamp::Food && !QRCampFood::Usable(Item->SpoilProgress)) return QRCamp::Stores;
-	OutPersonDays = Help.Days * static_cast<float>(Count);
-	return Help.Days > 0.0f ? static_cast<int32>(Help.To) : static_cast<int32>(QRCamp::Stores);
+	// A worn filter has fewer days left in it. A canteen counts by its water.
+	const float Left = Item->LiquidML > 0 ? 1.0f : QRTrade::Condition(Item->Durability, Item->Definition->MaxDurability);
+	OutPersonDays = Help.Days * Left * static_cast<float>(Count);
+	return OutPersonDays > 0.0f ? static_cast<int32>(Help.To) : static_cast<int32>(QRCamp::Stores);
 }
 
 

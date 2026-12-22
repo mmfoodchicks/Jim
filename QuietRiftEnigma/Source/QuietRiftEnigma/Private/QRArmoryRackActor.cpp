@@ -1,4 +1,6 @@
 #include "QRArmoryRackActor.h"
+#include "QRDefenceDirector.h"
+#include "QRDefenceRules.h"
 #include "QRInventoryComponent.h"
 #include "QRItemInstance.h"
 #include "QRItemDefinition.h"
@@ -35,33 +37,73 @@ FName AQRArmoryRackActor::KitItemId()
 	return Id;
 }
 
+FName AQRArmoryRackActor::KitRoundsId()
+{
+	static const FName Id(TEXT("AMO_PISTOL"));
+	return Id;
+}
+
 void AQRArmoryRackActor::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 	DOREPLIFETIME(AQRArmoryRackActor, KitsStocked);
 	DOREPLIFETIME(AQRArmoryRackActor, KitsCheckedOut);
+	DOREPLIFETIME(AQRArmoryRackActor, RoundsIn);
 }
 
-bool AQRArmoryRackActor::CheckOutKit()
+bool AQRArmoryRackActor::CheckOutKit(int32* OutRounds)
 {
 	if (KitsStocked <= 0) return false;
 	--KitsStocked;
 	++KitsCheckedOut;
+	const int32 Mag = FMath::Min(RoundsIn, QRDefence::KitRounds);
+	RoundsIn -= Mag;
+	RoundsOut += Mag;
+	if (OutRounds) *OutRounds = Mag;
 	return true;
 }
 
-void AQRArmoryRackActor::ReturnKit()
+int32 AQRArmoryRackActor::ReturnKit(int32 RoundsLeft)
 {
 	// Only a kit that left this rack comes back to it.
-	if (KitsCheckedOut <= 0) return;
+	if (KitsCheckedOut <= 0) return RoundsLeft;
 	--KitsCheckedOut;
 	++KitsStocked;
+	RoundsOut = FMath::Min(RoundsOut, KitsCheckedOut * QRDefence::KitRounds);
+	const int32 In = FMath::Clamp(RoundsLeft, 0, QRDefence::KitRounds);
+	SetRoundsIn(RoundsIn + In);
+	return RoundsLeft - In;
+}
+
+int32 AQRArmoryRackActor::StealKits(int32 Count)
+{
+	const int32 Gone = FMath::Clamp(Count, 0, KitsStocked);
+	KitsStocked -= Gone;
+	SetRoundsIn(RoundsIn - Gone * QRDefence::KitRounds);
+	return Gone;
+}
+
+void AQRArmoryRackActor::SetRoundsIn(int32 Rounds)
+{
+	RoundsIn = FMath::Clamp(Rounds, 0, KitsStocked * QRDefence::KitRounds);
+}
+
+bool AQRArmoryRackActor::TopUpMagazines()
+{
+	const int32 Short = KitsStocked * QRDefence::KitRounds - RoundsIn;
+	const UQRDefenceDirector* Director = Short > 0 && HasAuthority() ? UQRDefenceDirector::Get(this) : nullptr;
+	if (!Director) return false;
+	AActor* Source = Director->RoundsNear(KitRoundsId(), GetActorLocation(), QRDefence::StoreReachCm);
+	const int32 Got = Source ? Director->DrawRounds(Source, KitRoundsId(), FMath::Min(Short, QRDefence::KitRounds)) : 0;
+	SetRoundsIn(RoundsIn + Got);
+	return Got > 0;
 }
 
 int32 AQRArmoryRackActor::AddKits(int32 Count)
 {
 	const int32 Fits = FMath::Clamp(Count, 0, GetFreePegs());
 	KitsStocked += Fits;
+	SetRoundsIn(RoundsIn + Fits * QRDefence::KitRounds);
 	return Fits;
 }
 
@@ -69,6 +111,8 @@ void AQRArmoryRackActor::ApplyStock(int32 SavedKits)
 {
 	KitsCheckedOut = 0;
 	KitsStocked    = FMath::Clamp(SavedKits, 0, MaxKits);
+	RoundsIn       = KitsStocked * QRDefence::KitRounds;
+	RoundsOut      = 0;
 }
 
 bool AQRArmoryRackActor::PlayerUse(AActor* Player, FText& OutMessage)
@@ -88,6 +132,7 @@ bool AQRArmoryRackActor::PlayerUse(AActor* Player, FText& OutMessage)
 		}
 		if (!Pack->ConsumeInstance(Held, 1)) return false;
 		++KitsStocked;
+		SetRoundsIn(RoundsIn + QRDefence::KitRounds);
 		OutMessage = FText::Format(NSLOCTEXT("QR", "RackStored", "Militia Kit racked ({0} of {1})."),
 			FText::AsNumber(KitsStocked), FText::AsNumber(MaxKits));
 		return true;
@@ -108,6 +153,7 @@ bool AQRArmoryRackActor::PlayerUse(AActor* Player, FText& OutMessage)
 		return false;
 	}
 	--KitsStocked;
+	SetRoundsIn(RoundsIn - QRDefence::KitRounds);
 	OutMessage = FText::Format(NSLOCTEXT("QR", "RackTaken", "Took a Militia Kit ({0} left)."),
 		FText::AsNumber(KitsStocked));
 	return true;
@@ -117,8 +163,8 @@ FText AQRArmoryRackActor::GetUsePrompt(const AActor* Player) const
 {
 	const UQRInventoryComponent* Pack = Player ? Player->FindComponentByClass<UQRInventoryComponent>() : nullptr;
 	const UQRItemInstance* Held = Pack ? Pack->HandSlot.Get() : nullptr;
-	const FText Count = FText::Format(NSLOCTEXT("QR", "RackCount", "{0}/{1}"),
-		FText::AsNumber(KitsStocked), FText::AsNumber(MaxKits));
+	const FText Count = FText::Format(NSLOCTEXT("QR", "RackCountRounds", "{0}/{1}, {2} rounds loaded"),
+		FText::AsNumber(KitsStocked), FText::AsNumber(MaxKits), FText::AsNumber(RoundsIn));
 	if (Held && Held->IsValid() && Held->Definition->ItemId == KitItemId())
 	{
 		return GetFreePegs() > 0

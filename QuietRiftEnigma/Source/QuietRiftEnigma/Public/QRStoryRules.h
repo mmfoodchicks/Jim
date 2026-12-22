@@ -61,11 +61,16 @@ namespace QRStory
 		F_PostsDown,        // posts round the capital put out of action
 		F_Beacons,          // beacon arrays standing, or one that was heard before it was taken down
 		F_SignalHours,      // hours on the air, of the one that has sent the most
+		F_ShipParts,        // of the escape craft's three parts, how many are understood
+		F_Crafts,           // escape craft standing, finished or not
+		F_PartsFitted,      // parts bolted into the one that is furthest
 		F_RemnantsStudied,  // Remnant pages in the journal
 		F_RefPrinthead,     // REF_REMNANT_PRINTHEAD understood
 		F_RefCapsule,       // REF_ENCRYPTED_CORE_CAPSULE understood
-		F_Intel,            // Intel Fragments in packs and depots
-		F_FoodDays,         // whole days of depot food
+		F_Leads,            // what points to the capital (Leads)
+		F_MapBoards,        // Map Boards standing
+		F_ReportsPinned,    // reports ever pinned to one
+		F_FoodDays,         // whole days of depot food (FoodDays)
 		F_Morale,           // colony morale 0..100
 		F_LiveGrid,         // power pieces delivering right now
 		F_Committed,        // the council's course is chosen
@@ -76,6 +81,8 @@ namespace QRStory
 		F_WorldTalkers,     // the ones among them that would talk to you
 		F_WorldRemnants,    // Remnant sites that exist in this world
 		F_WorldPosts,       // posts round the capital, standing or not
+		F_WorldLeads,       // leads this world can give, those already held among them
+		F_WorldMap,         // the ground here can be mapped
 		F_Count
 	};
 	using Facts = std::array<int, F_Count>;
@@ -227,11 +234,11 @@ namespace QRStory
 			false, F_None, Where::Nowhere, 0.f, RoleGuard, 8.f},
 		{"MQ_013", 2, "The Cartography Board",
 			"Write down where things are, so the camp does not depend on your memory.",
-			{{"Record three places in your journal", F_Places, 3}},
-			"Walk up to wrecks, ruins and other landmarks. Each one you reach is written into Places in the journal (K).",
-			"Your journal holds a map in words. Places lists what you found.", Status::Mapped,
-			"There is no cartography board to build. The journal's Places section was empty; the story director now fills it when a player reaches a wreck, landmark, Remnant site or camp, and that is the board.",
-			false, F_None},
+			{{"Build a Map Board", F_MapBoards, 1}, {"Pin three reports to it", F_ReportsPinned, 3}},
+			"Research Cartography first. Walk where nobody has been, come back and press F at the board: what you saw becomes a report you can pin. Scouts bring theirs.",
+			"The camp has one map for everybody now, and it no longer depends on your memory.", Status::Works,
+			"As designed. The player's own walks give reports too (UQRMapDirector), so nobody needs a scout for it.",
+			false, F_WorldMap},
 		{"MQ_014", 2, "Micro Improvements",
 			"Small gains, kept, add up.",
 			{{"Finish studies in three different fields", F_StudyFamilies, 3}},
@@ -284,12 +291,12 @@ namespace QRStory
 			"Sites wake from research (QRWorldGenSpawner), not from power or noise, and there is no escalation event to survive. Mapped to the second relic from an awake site.",
 			false, F_WorldRemnants},
 		{"MQ_021", 4, "Capital Breadcrumbs",
-			"Scraps of other people's records are scattered through the wrecks. Together they may say something.",
-			{{"Hold three Intel Fragments", F_Intel, 3}},
-			"Fragments turn up in wreck sections. Keep them in your pack or in a depot.",
-			"Three fragments lie side by side for the first time.", Status::Mapped,
-			"Intel Fragments exist as loot but nothing reads them, and there is no map to show a search region on. Mapped to holding three. No region is revealed.",
-			false, F_None},
+			"Everybody out here knows a little about the capital. Nobody has laid the pieces side by side.",
+			{{"Gather three leads on the capital", F_Leads, 3, F_WorldLeads}},
+			"An Intel Fragment is a lead. They lie in wreck sections; keep them in your pack or a depot. So is a camp that trusts you, and one of the capital's posts once you have seen it.",
+			"Three leads lie side by side for the first time.", Status::Mapped,
+			"The sheet wants three fragments or a leader's clue. Any three leads count here, so a fragment that was lost or sold cannot stop the story. No search region is drawn on the map yet.",
+			false, F_WorldLeads},
 		{"MQ_022", 4, "The Human Cost",
 			"Camps fail out here. The people in them do not stop needing somewhere to be.",
 			{{"Meet people who left another camp", F_GroupsCame, 1}, {"Take them in or send them away", F_GroupsAnswered, 1}},
@@ -312,8 +319,13 @@ namespace QRStory
 			"The sheet's Relay Bastion cannot be claimed, so the array is built at camp. Its start-up is a full day on the air, and camps that raid wait half as long between raids meanwhile (QRPowerRules.h). Predators do not react to it.",
 			true, F_None, Where::Nowhere, 5.f},
 		{"MQ_025", 5, "Escape Hardware",
-			"", {}, "", "", Status::NotYet,
-			"No launch, guidance or cryopod reference component exists in DT_ReferenceComponents."},
+			"The ship came down in pieces. Three of them, put together right, could go up again.",
+			{{"Study the three ship parts at a Research Bench", F_ShipParts, 3}, {"Build the Escape Craft", F_Crafts, 1},
+			 {"Fit the three parts into it", F_PartsFitted, 3}},
+			"Locked rooms hold them: a Launch Drive in the Engineering Core, a Guidance Core in the Command Bridge, a Cryo Cradle in the MedBay. They are heavy, so take a sled, and raiders want them too. Flight Engineering Tier 3 then opens the craft in build mode.",
+			"One craft stands ready, with room for one. The council can choose escape now. Camp morale rose.", Status::Mapped,
+			"The parts lie in wrecks alone: there is no Remnant Manufacturing Cell. Studying does not use them up, the craft does (AQREscapeCraft). Camps that raid wait half as long between raids while a part lies in camp or the craft stands unfinished (QREscapeRules.h). The parts are bulky, but nothing breaks them.",
+			true, F_None, Where::Nowhere, 5.f},
 		{"MQ_026", 5, "Permanent Foothold",
 			"No one is coming soon. Make this a place that lasts.",
 			{{"Five days of food in the depots", F_FoodDays, 5}, {"A power grid that is running", F_LiveGrid, 1},
@@ -335,7 +347,7 @@ namespace QRStory
 			{{"Keep the camp alive until the next dawn", F_DawnsHeld, 1}},
 			"Stay close to camp tonight. Keep the fire fed and the weapon rack stocked.",
 			"Dawn. The camp held.", Status::Mapped,
-			"No final event is scripted and none was added. Camps raid on their own clock; the mission is the next dawn after the choice, and for rescue one with the beacon on the air (DawnCounts).",
+			"No final event is scripted and none was added. Camps raid on their own clock; the mission is the next dawn after the choice, for rescue one with the beacon on the air, for escape one with somebody at the craft (DawnCounts).",
 			false, F_None},
 		{"MQ_029", 6, "What We Built",
 			"This is the record of what the colony became.",
@@ -370,6 +382,22 @@ namespace QRStory
 		return N;
 	}
 	constexpr bool Playable(const Row& R) { return R.State != Status::NotYet; }
+
+	// Whole days of food. With nobody in camp to feed, any food in the depots
+	// will do: it cannot be divided by nobody.
+	constexpr int FoodDays(double Days, int Mouths, int Food)
+	{
+		return Mouths > 0 ? int(Days) : Food > 0 ? 99 : 0;
+	}
+	// What points to the capital: fragments held, posts of it seen, camps that
+	// trust this one enough to say what they know.
+	constexpr int Leads(int Fragments, int PostsSeen, int CampsWon) { return Fragments + PostsSeen + CampsWon; }
+	// What the world can still give of them. Every world with wrecks holds three
+	// fragments in rooms of its own (QRWreckRules.h).
+	constexpr int LeadsInWorld(int Held, bool bWrecks, int Posts, int Talkers)
+	{
+		return std::max(Held, (bWrecks ? 3 : 0) + Posts + Talkers);
+	}
 
 	// What a line asks for in this world.
 	constexpr int Target(const Line& L, const Facts& World)
@@ -444,6 +472,9 @@ namespace QRStory
 		// Once the course is chosen nothing before the council opens again:
 		// neither the ways not taken, nor chapters an older save never had.
 		if (World[F_Committed]) Skipped |= ~Finished & (Bit(Council) - 1u);
+		// Who has gone one of the ways to its end stands at the council. A
+		// chapter added before it since does not call them back.
+		if (Finished & AllWays) Skipped |= ~Finished & (Bit(FirstWay) - 1u);
 		int Now = Current(Finished, Skipped, World);
 		while (Now >= 0 && Absent(Table[Now], World))
 		{
@@ -527,7 +558,7 @@ namespace QRStory
 		if (Path == Ending::Rescue) return Finished & Bit(Find("MQ_024")) ? nullptr :
 			"Not yet. Nobody beyond this moon has heard you. A Beacon Array on the air for a full day would change that.";
 		if (Path == Ending::Escape) return Finished & Bit(Find("MQ_025")) ? nullptr :
-			"Not within reach. Nothing recovered so far could lift a craft off this moon.";
+			"Not yet. Nothing in the yard could leave this moon. Escape Hardware, under Story, says what it takes.";
 		return "Not a course.";
 	}
 	constexpr const char* EndingName(Ending Path)
@@ -539,29 +570,34 @@ namespace QRStory
 	constexpr const char* EndingPromise(Ending Path)
 	{
 		return Path == Ending::Settlement ? "Make this moon home. The camp you built is the colony." :
-			Path == Ending::Rescue ? "Keep the beacon on the air through the coming night so they can find you, and hold the camp until they come." : "";
+			Path == Ending::Rescue ? "Keep the beacon on the air through the coming night so they can find you, and hold the camp until they come." :
+			Path == Ending::Escape ? "The craft has room for one, asleep, and for the record of this camp. It is fuelled in the coming night. Everyone else stays, and the camp goes on." : "";
 	}
 	// The council's answer when it has chosen.
 	constexpr const char* EndingDecided(Ending Path)
 	{
 		return Path == Ending::Settlement ? "It is decided. The colony stays." :
-			Path == Ending::Rescue ? "It is decided. The colony holds on until they come." : "It is decided.";
+			Path == Ending::Rescue ? "It is decided. The colony holds on until they come." :
+			Path == Ending::Escape ? "It is decided. One will go, and carry word of everyone who stays." : "It is decided.";
 	}
 
 	// The night after the choice (MQ_028). Settling asks only for a dawn;
-	// the others also for the thing they hang on, or the next dawn is tried.
-	constexpr bool DawnCounts(Ending Path, bool bBeaconOnAir)
+	// the others also for the thing they hang on (the beacon on the air,
+	// somebody at the craft while it is fuelled), or the next dawn is tried.
+	constexpr bool DawnCounts(Ending Path, bool bTended)
 	{
-		return Path == Ending::Rescue ? bBeaconOnAir : Path != Ending::None;
+		return Path == Ending::Rescue || Path == Ending::Escape ? bTended : Path != Ending::None;
 	}
 	constexpr const char* DawnMissed(Ending Path)
 	{
-		return Path == Ending::Rescue ? "Dawn came and the beacon was silent. Keep it on the air through the next night." : "";
+		return Path == Ending::Rescue ? "Dawn came and the beacon was silent. Keep it on the air through the next night." :
+			Path == Ending::Escape ? "Dawn came and nobody was at the Escape Craft. Fuelling takes another night: be near it when the sun comes up." : "";
 	}
 	// Added to that chapter's hint.
 	constexpr const char* HoldHint(Ending Path)
 	{
-		return Path == Ending::Rescue ? "The Beacon Array has to be on the air when the sun comes up. Solar panels will not carry it through the night." : "";
+		return Path == Ending::Rescue ? "The Beacon Array has to be on the air when the sun comes up. Solar panels will not carry it through the night." :
+			Path == Ending::Escape ? "The Escape Craft is fuelled tonight. Somebody has to be within 60 m of it when the sun comes up, and raiders see the lights." : "";
 	}
 
 	// Everything the record is written from. Filled from the live world.
@@ -597,6 +633,8 @@ namespace QRStory
 			 O.Path == Ending::Escape ? "to build a way off." : "nothing yet."));
 		if (O.Path == Ending::Rescue)
 			Out.push_back("The signal was heard. A ship has the camp's position and will come when this moon can next be reached. There will not be room for everyone.");
+		if (O.Path == Ending::Escape)
+			Out.push_back("The Escape Craft stands fuelled in the yard. It lifts when the way home opens, with one sleeper and the record of this camp. Everyone else stays, and nobody here will learn whether it arrived.");
 		Out.push_back(O.Living.empty() ? std::string("Nobody else lives in the camp. You held it alone.")
 			: Plural(int(O.Living.size()), "survivor lives", "survivors live") + " in the camp: " + Names(O.Living) + ".");
 		Out.push_back(O.Lost.empty() ? std::string("Nobody who joined the camp was lost.")
@@ -621,6 +659,7 @@ namespace QRStory
 	constexpr const char* ReportFooter(Ending Path)
 	{
 		return Path == Ending::Rescue ? "Written on the morning the beacon had carried through the night. The colony goes on." :
+			Path == Ending::Escape ? "Written on the morning the Escape Craft was fuelled and ready. The colony goes on." :
 			"Written on the morning the camp held. The colony goes on.";
 	}
 }

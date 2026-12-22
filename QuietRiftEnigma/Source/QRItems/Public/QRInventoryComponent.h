@@ -111,6 +111,12 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Inventory", meta = (ClampMin = "0.0"))
 	float SpoilScale = 1.0f;
 
+	// What may go in here, unset = everything. A drying rack or a food crate
+	// sets it on every machine, so a screen can ask before the server refuses.
+	TFunction<bool(const UQRItemDefinition&)> Accepts;
+	bool Takes(const UQRItemDefinition* Def) const { return Def && (!Accepts || Accepts(*Def)); }
+	bool IsGeneral() const { return !Accepts; }
+
 	// ── State ────────────────────────────────
 	UPROPERTY(BlueprintReadOnly, ReplicatedUsing = OnRep_Items, Category = "Inventory")
 	TArray<TObjectPtr<UQRItemInstance>> Items;

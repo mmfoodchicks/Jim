@@ -24,5 +24,5 @@ class CampMenu(unittest.TestCase):
             self.assertIn(f"A{node}::StaticClass()", streamer)
             yields = (GAME / "Flora" / f"{node}.cpp").read_text(encoding="utf8")
             self.assertTrue(FOOD.intersection(re.findall(r'"(FOD_[A-Z0-9_]+)"', yields)), crop)
-        # Both variants still give the same cap, so we can't infer safety.
-        self.assertNotIn("FOD_RUSTCAP_CAP", FOOD)
+        # A roast remembers what went on the fire (QRFoodRules.h), so a mushroom may.
+        self.assertIn("FOD_RUSTCAP_CAP", FOOD)

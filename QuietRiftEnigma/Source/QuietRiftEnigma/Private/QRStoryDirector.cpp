@@ -14,12 +14,15 @@
 #include "QRCraftingBench.h"
 #include "QRCraftingComponent.h"
 #include "QRCrashSiteActor.h"
+#include "QRDefenceDirector.h"
 #include "QRDepotActor.h"
+#include "QREscapeCraft.h"
 #include "QRFactionCamp.h"
 #include "QRGameMode.h"
 #include "QRInventoryComponent.h"
 #include "QRItemDefinition.h"
 #include "QRItemInstance.h"
+#include "QRMapDirector.h"
 #include "QRMicroResearchRules.h"
 #include "QRMinorPOIActor.h"
 #include "QRMissionDirector.h"
@@ -39,7 +42,8 @@
 static_assert(int32(EQRNPCRole::Guard)==QRStory::RoleGuard && int32(EQRNPCRole::Engineer)==QRStory::RoleEngineer,
 	"QRStoryRules.h names two EQRNPCRole values by number");
 static_assert(int32(EQREndingPath::PermanentFoothold)==int32(QRStory::Ending::Settlement) &&
-	int32(EQREndingPath::RescueWindow)==int32(QRStory::Ending::Rescue), "QRStory::Ending follows EQREndingPath");
+	int32(EQREndingPath::RescueWindow)==int32(QRStory::Ending::Rescue) &&
+	int32(EQREndingPath::EscapeHardware)==int32(QRStory::Ending::Escape), "QRStory::Ending follows EQREndingPath");
 
 namespace QRStoryWorld
 {
@@ -49,6 +53,7 @@ namespace QRStoryWorld
 	constexpr double CampCm=25000.;
 	const FName Places(TEXT("POI"));
 	const TCHAR* CampPrefix=TEXT("PLACE_CAMP_");
+	const TCHAR* PostPrefix=TEXT("PLACE_POST_");
 
 	static FString Words(const char* Text)
 	{
@@ -122,6 +127,9 @@ void UQRStoryDirector::Loaded()
 	LastFinished=0;
 	bPlaceKnown=false;
 	bBeaconStands=bBeaconOnAir=false;
+	bCraftReady=false;
+	RaidersDrawn=-1;
+	LoadedAt=GetWorld()->GetTimeSeconds();
 }
 
 void UQRStoryDirector::HandleWorkbenchCraft(FName, const TArray<FName>& OutputItemIds)
@@ -185,13 +193,33 @@ void UQRStoryDirector::NoteSignal(const AQRGameMode& Mode, bool bOnAir, float Se
 	if (Said && Mode.MissionDirector) Mode.MissionDirector->TellAll(FText::FromString(Said));
 }
 
+// Everybody hears it once when the ship parts begin to draw raiders.
+void UQRStoryDirector::NoteShipParts(const AQRGameMode& Mode)
+{
+	const double Seconds=GetWorld()->GetTimeSeconds();
+	if (Seconds<LoadedAt+6.) return;   // DrawsRaids may still answer for the world before the load
+	const bool bNow=AQREscapeCraft::DrawsRaids(this);
+	// Not after a load (-1), not for the night of the escape: the council's page says that.
+	if (bNow && RaidersDrawn==0 && Record.Ending==0 && Seconds-DrawnSaidAt>600. && Mode.MissionDirector)
+	{
+		DrawnSaidAt=Seconds;
+		Mode.MissionDirector->TellAll(FText::FromString(QRStoryWorld::Words(QREscape::Warning)));
+	}
+	RaidersDrawn=bNow ? 1 : 0;
+}
+
+bool UQRStoryDirector::IsFuelling() const
+{
+	return Record.Ending==uint8(QRStory::Ending::Escape) && !Record.bDawnHeld;
+}
+
 bool UQRStoryDirector::JudgeDawn(const AQRGameMode& Mode)
 {
 	if (Record.Ending==0 || Record.bDawnHeld) return Record.bDawnHeld;
 	if (Mode.DayNumber<=FMath::Max(Record.CommitDay,Record.DawnJudged)) return false;
 	Record.DawnJudged=Mode.DayNumber;
 	const QRStory::Ending Path=QRStory::Ending(Record.Ending);
-	Record.bDawnHeld=QRStory::DawnCounts(Path,bBeaconOnAir);
+	Record.bDawnHeld=QRStory::DawnCounts(Path,Path==QRStory::Ending::Escape ? AQREscapeCraft::Watched(this) : bBeaconOnAir);
 	if (!Record.bDawnHeld && Mode.MissionDirector)
 		Mode.MissionDirector->TellAll(FText::FromString(QRStoryWorld::Words(QRStory::DawnMissed(Path))));
 	return Record.bDawnHeld;
@@ -238,11 +266,12 @@ void UQRStoryDirector::ReadFacts(AQRGameMode& Mode, const TArray<AQRCharacter*>&
 	Now[F_Heads]=Teams.Num();
 
 	// Packs.
+	int32 Fragments=0;
 	for (const AQRCharacter* Player : Players)
 	{
 		const UQRInventoryComponent* Pack=Player->Inventory.Get();
 		Now[F_SafeCanteen]+=CountIn(Pack,[](const UQRItemInstance& Item) { return Item.LiquidML>0 && Item.bLiquidSafe; });
-		Now[F_Intel]+=CountIn(Pack,[](const UQRItemInstance& Item) { return Item.Definition->ItemId==TEXT("TEC_INTEL_FRAGMENT"); });
+		Fragments+=CountIn(Pack,[](const UQRItemInstance& Item) { return Item.Definition->ItemId==TEXT("TEC_INTEL_FRAGMENT"); });
 	}
 
 	// Depots.
@@ -257,7 +286,7 @@ void UQRStoryDirector::ReadFacts(AQRGameMode& Mode, const TArray<AQRCharacter*>&
 			if (Id.StartsWith(TEXT("MAT_")) && Id.EndsWith(TEXT("_LOG"))) Now[F_DepotLogs]+=Entry->Quantity;
 			else if (Id==TEXT("MAT_STONE_CHUNK")) Now[F_DepotStone]+=Entry->Quantity;
 			else if (Id==TEXT("MAT_SCRAP_METAL")) Now[F_DepotScrap]+=Entry->Quantity;
-			else if (Id==TEXT("TEC_INTEL_FRAGMENT")) Now[F_Intel]+=Entry->Quantity;
+			else if (Id==TEXT("TEC_INTEL_FRAGMENT")) Fragments+=Entry->Quantity;
 			else if (Def->Category==EQRItemCategory::Food && QRCampFood::Usable(Entry->SpoilProgress)) Now[F_DepotFood]+=Entry->Quantity;
 		}
 	}
@@ -313,6 +342,22 @@ void UQRStoryDirector::ReadFacts(AQRGameMode& Mode, const TArray<AQRCharacter*>&
 		Now[F_SignalHours]=FMath::RoundToInt(QRPower::SignalHours);
 	}
 
+	bCraftReady=false;
+	for (TActorIterator<AQREscapeCraft> It(Level); It; ++It)
+	{
+		++Now[F_Crafts];
+		Now[F_PartsFitted]=FMath::Max(Now[F_PartsFitted],QREscape::Count(It->Stage().Fitted));
+		bCraftReady|=It->IsFinished();
+	}
+	NoteShipParts(Mode);
+
+	if (const UQRMapDirector* Map=UQRMapDirector::Get(this))
+	{
+		Now[F_MapBoards]=Map->BoardsStanding();
+		Now[F_ReportsPinned]=Map->GetReportsPinned();
+	}
+	Now[F_WorldMap]=UQRMapDirector::PlayableRadiusM(this)>0. ? 1 : 0;
+
 	// Research.
 	int32 SitesStudied=0;
 	if (const UQRResearchComponent* Research=Mode.Research.Get())
@@ -322,6 +367,8 @@ void UQRStoryDirector::ReadFacts(AQRGameMode& Mode, const TArray<AQRCharacter*>&
 		Now[F_RefJig]=Research->IsReferenceKnown(TEXT("REF_TOOLMAKING_JIG"));
 		Now[F_RefPrinthead]=Research->IsReferenceKnown(TEXT("REF_REMNANT_PRINTHEAD"));
 		Now[F_RefCapsule]=Research->IsReferenceKnown(TEXT("REF_ENCRYPTED_CORE_CAPSULE"));
+		for (const QREscape::FPart& Part : QREscape::Parts)
+			if (Research->IsReferenceKnown(FName(ANSI_TO_TCHAR(Part.Item.data())))) ++Now[F_ShipParts];
 		TSet<FString> Fields;
 		for (const FQRMicroResearchRuntime& Study : Research->MicroResearchStates)
 		{
@@ -363,12 +410,16 @@ void UQRStoryDirector::ReadFacts(AQRGameMode& Mode, const TArray<AQRCharacter*>&
 		if (It->LastStudyGameHour>=0.f) ++SitesStudied;
 	}
 	RecordPlaces(Players);
+	PlaceNames.Reset();
+	int32 PostsSeen=0;
 	if (const UQRCodexSubsystem* Journal=Level->GetSubsystem<UQRCodexSubsystem>())
 	{
 		for (const FQRCodexEntry& Page : Journal->GetEntriesByCategory(Places))
 		{
 			++Now[F_Places];
 			if (Page.Id.ToString().StartsWith(CampPrefix)) ++Now[F_CampsFound];
+			if (Page.Id.ToString().StartsWith(PostPrefix)) ++PostsSeen;
+			if (PlaceNames.Num()<PlacesSent) PlaceNames.Add(Page.DisplayName.ToString());
 		}
 		for (const FQRCodexEntry& Page : Journal->GetEntriesByCategory(TEXT("Remnant")))
 			if (Page.Id.ToString().StartsWith(TEXT("REM_"))) ++Now[F_RemnantsStudied];
@@ -377,9 +428,12 @@ void UQRStoryDirector::ReadFacts(AQRGameMode& Mode, const TArray<AQRCharacter*>&
 	// A camp or site found in a part of the world not loaded now still exists.
 	Now[F_WorldCamps]=FMath::Max(Now[F_WorldCamps],Now[F_CampsFound]);
 	Now[F_WorldRemnants]=FMath::Max(Now[F_WorldRemnants],Now[F_RemnantsStudied]);
+	Now[F_Leads]=Leads(Fragments,PostsSeen,Now[F_CampsWonOver]);
+	const bool bWrecks=static_cast<bool>(TActorIterator<AQRCrashSiteActor>(Level));
+	Now[F_WorldLeads]=LeadsInWorld(Now[F_Leads],bWrecks,Now[F_WorldPosts],Now[F_WorldTalkers]);
 
 	// The colony.
-	Now[F_FoodDays]=FMath::FloorToInt(Mode.GetColonyFoodDays());
+	Now[F_FoodDays]=FoodDays(Mode.GetColonyFoodDays(),Now[F_Recruits],Now[F_DepotFood]);
 	Now[F_Morale]=Mode.ColonyState ? FMath::RoundToInt(Mode.ColonyState->ColonyMorale) : 0;
 	Now[F_Committed]=Record.Ending!=0;
 	Now[F_DawnsHeld]=JudgeDawn(Mode) ? 1 : 0;
@@ -529,6 +583,7 @@ FString UQRStoryDirector::Commit(uint8 Course, bool& bOutDone)
 	const Ending Path=Course<=uint8(Ending::Settlement) ? Ending(Course) : Ending::None;
 	if (const char* Why=EndingBlock(Path,FinishedMask(*Mode))) return QRStoryWorld::Words(Why);
 	if (Path==Ending::Rescue && !bBeaconStands) return TEXT("The beacon is gone. Put up another first: they will find the camp by its signal.");
+	if (Path==Ending::Escape && !bCraftReady) return TEXT("There is no finished Escape Craft in the yard. The council will not choose a way off that nobody can see.");
 	Record.Ending=uint8(Path);
 	Record.CommitDay=Mode->DayNumber;
 	Record.DawnJudged=Mode->DayNumber;
@@ -597,6 +652,7 @@ void UQRStoryDirector::Publish(FQRStoryBoard& Out) const
 		Fresh.LineBits=Record.LineBits;
 		Fresh.Ending=Record.Ending;
 		Fresh.Report=Record.Report;
+		Fresh.Places=PlaceNames;
 		Fresh.DoneDays.Init(0,Count);
 		for (int32 I=0; I<Record.DoneIds.Num() && I<Record.DoneDays.Num(); ++I)
 		{
@@ -640,7 +696,7 @@ void UQRStoryDirector::Publish(FQRStoryBoard& Out) const
 	if (Out.bOn!=Fresh.bOn || Out.Mission!=Fresh.Mission || Out.Finished!=Fresh.Finished || Out.LineBits!=Fresh.LineBits ||
 		Out.Ending!=Fresh.Ending || Out.Have!=Fresh.Have || Out.Want!=Fresh.Want || Out.DoneDays!=Fresh.DoneDays ||
 		Out.WayHave!=Fresh.WayHave || Out.WayWant!=Fresh.WayWant || Out.WayBits!=Fresh.WayBits ||
-		Out.Report!=Fresh.Report || Out.bHasPlace!=Fresh.bHasPlace || !Out.Place.Equals(Fresh.Place,200.))
+		Out.Report!=Fresh.Report || Out.Places!=Fresh.Places || Out.bHasPlace!=Fresh.bHasPlace || !Out.Place.Equals(Fresh.Place,200.))
 		Out=MoveTemp(Fresh);
 }
 
@@ -660,6 +716,7 @@ void UQRMissionDirector::CaptureStory(FQRGameSaveData& Out)
 {
 	if (const UQRStoryDirector* Main=GetStory()) Out.Story=Main->Record;
 	if (const UQRNeighbourDirector* Neighbours=UQRNeighbourDirector::Get(this)) Neighbours->Capture(Out.Neighbours);
+	if (const UQRDefenceDirector* Defence=UQRDefenceDirector::Get(this)) Defence->Capture(Out.Defence);
 }
 
 void UQRMissionDirector::ApplyStory(const FQRGameSaveData& Data)
@@ -674,4 +731,5 @@ void UQRMissionDirector::ApplyStory(const FQRGameSaveData& Data)
 		Neighbours->Record=Data.Neighbours;
 		Neighbours->Loaded();
 	}
+	if (UQRDefenceDirector* Defence=UQRDefenceDirector::Get(this)) Defence->Restore(Data.Defence);
 }

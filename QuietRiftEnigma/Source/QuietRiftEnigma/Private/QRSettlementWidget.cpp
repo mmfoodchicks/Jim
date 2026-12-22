@@ -7,6 +7,7 @@
 #include "QRDragSled.h"
 #include "QRCropRules.h"
 #include "QRFarmPlotActor.h"
+#include "QRFoodStore.h"
 #include "QRFieldMenu.h"
 #include "QRFramePiece.h"
 #include "QRGameState.h"
@@ -214,7 +215,39 @@ void UQRSettlementWidget::Refresh()
 	if (auto* Depot=Cast<AQRDepotActor>(Site.Get()))
 	{
 		Heading->SetText(Depot->DisplayName);
-		Label(TEXT("Crew borrow working axes and picks here. Leave space for tools and deliveries."));
+		// What it is for, how full it is, and what lies here that should not.
+		const auto* Larder=Cast<AQRFoodStore>(Depot);
+		const QRDepot::Kind Use=Depot->GetKind();
+		int32 Own=0, Stray=0;
+		for (const AQRDepotActor* Other : UQRColonyActorIndex::Depots(this))
+		{
+			// What hangs on a drying rack is not stock.
+			if (!Other || !Other->Storage || Other->GetKind()!=Use || Other->PullRadiusCm<=0.f) continue;
+			for (const auto& Item : Other->Storage->Items)
+			{
+				if (!Item || !Item->IsValid()) continue;
+				if (AQRDepotActor::HomeOf(Item->Definition)==Use) Own+=Item->Quantity;
+				else if (Other==Depot && Depot->FitOf(Item->Definition)==0) Stray+=Item->Quantity;
+			}
+		}
+		FString StoreLine=Larder ? Larder->GetStateLine().ToString() :
+			FString(TEXT("Made for "))+UTF8_TO_TCHAR(QRDepot::About(Use).Holds)+TEXT(".");
+		if (Use!=QRDepot::Kind::General && Depot->PullRadiusCm>0.f)
+		{
+			const int32 Wanted=QRDepot::Target(Use,Members(GetWorld()).Num());
+			StoreLine+=FString::Printf(TEXT("\n%d in stores of this kind, %d wanted%s"),Own,Wanted,Own<Wanted ? TEXT("    /    Short") : TEXT(""));
+		}
+		if (Stray) StoreLine+=FString::Printf(TEXT("\n%d piece(s) belong elsewhere. Porters carry them off when another store takes them."),Stray);
+		Label(StoreLine);
+		if (!Larder) Option(bChoosingUse ? TEXT("What this depot is for    /    Keep it as it is") : TEXT("What this depot is for    /    Change"),SetUse);
+		if (bChoosingUse && !Larder)
+			for (int32 I=0; I<QRDepot::KindCount; ++I)
+			{
+				const QRDepot::FAbout& Row=QRDepot::Kinds[I];
+				if (I!=int32(Use)) Option(FString(TEXT("        "))+UTF8_TO_TCHAR(Row.Name)+TEXT("    /    ")+UTF8_TO_TCHAR(Row.Holds),
+					SetUse,nullptr,FName(UTF8_TO_TCHAR(Row.Id.data())));
+			}
+		if (!Larder) Label(TEXT("Crew borrow working axes and picks here. Leave space for tools and deliveries."));
 		for (int32 Side=0; Side<2; ++Side)
 		{
 			auto* Inv=Side ? Depot->Storage.Get() : Player->Inventory.Get();
@@ -245,13 +278,17 @@ void UQRSettlementWidget::Refresh()
 			}
 		}
 		// The farm: why each bed is at risk and the orders that clear it.
-		// Ash and seed come out of this depot's stockpile.
+		// Ash and seed come out of the stores the beds are served from.
 		const auto Farm=Beds(GetWorld(),Depot);
 		if (!Farm.IsEmpty() && Depot->Storage)
 		{
 			Label(TEXT("FARM BEDS    /    Contamination"),true);
-			const int32 Ash=Depot->Storage->CountItem(AQRFarmPlotActor::WoodAshId());
-			const int32 Seed=Depot->Storage->CountItem(AQRFarmPlotActor::PotatoId());
+			int32 Ash=0, Seed=0;
+			for (const AQRDepotActor* Near : AQRDepotActor::Within(Depot,Depot->GetActorLocation(),8000.f))
+			{
+				Ash+=Near->Storage->CountItem(AQRFarmPlotActor::WoodAshId());
+				Seed+=Near->Storage->CountItem(AQRFarmPlotActor::PotatoId());
+			}
 			int32 Clean=0;
 			for (auto* Bed : Farm)
 			{
@@ -428,6 +465,13 @@ void UQRSettlementWidget::Execute(int32 Action,UObject* Subject,const FString& O
 		Scroll->ScrollToStart();
 		return Say(TEXT("Review the assignment before committing."));
 	}
+	if (Action==SetUse && PressedRecord.IsNone())
+	{
+		bChoosingUse=!bChoosingUse;
+		Refresh();
+		return;
+	}
+	if (Action==SetUse) bChoosingUse=false;
 	// Two presses for anything that cannot be taken back.
 	FString Key, Warning;
 	if (Action==Abandon)
@@ -476,7 +520,9 @@ void UQRSettlementWidget::UpdateCrewStatus()
 	{
 		if (Member->Leads() || AQRNPCColonist::Department(Member->ColonistRole)!=Team) continue;
 		FString Line=Member->DisplayName.ToString()+TEXT("   /   ")+
-			(Member->WorkReport.IsEmpty() ? FString(TEXT("At post or off shift")) : Member->WorkReport);
+			(Member->IsSpent() ? FString(TEXT("Worn out, resting")) : Member->WorkReport.IsEmpty() ?
+				FString(TEXT("At post or off shift")) : Member->WorkReport)+
+			FString::Printf(TEXT("   •   strength %d%%"),100-FMath::RoundToInt(FMath::Clamp(Member->Career.Tiredness,0.f,100.f)));
 		if (auto* Pack=Member->FindComponentByClass<UQRInventoryComponent>())
 			for (const auto& I : Pack->Items)
 				if (I && I->IsValid()) Line+=FString::Printf(TEXT("   •   %d × %s"),I->Quantity,

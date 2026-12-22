@@ -4,11 +4,13 @@
 // Centres are at the bottom of the piece. All distances in cm, yaw in degrees.
 namespace QRFrame
 {
-	enum class Kind { Other, Base, Floor, Wall, Window, Opening, Half, Door, Flat, Pitch, Office, School, Bunk, Lamp };
+	enum class Kind { Other, Base, Floor, Wall, Window, Opening, Half, Door, Flat, Pitch, Office, School, Bunk, Lamp, Gate };
 	constexpr bool Furniture(Kind K) { return K>=Kind::Office && K<=Kind::Lamp; }
 	constexpr bool Deck(Kind K) { return K==Kind::Base || K==Kind::Floor; }
 	constexpr bool Bearing(Kind K) { return K==Kind::Wall || K==Kind::Window || K==Kind::Opening; }
-	constexpr bool Edge(Kind K) { return Bearing(K) || K==Kind::Half; }
+	// A gate fills a whole wall slot, but no roof may rest on it.
+	constexpr bool Edge(Kind K) { return Bearing(K) || K==Kind::Half || K==Kind::Gate; }
+	constexpr bool Swings(Kind K) { return K==Kind::Door || K==Kind::Gate; }
 	constexpr bool Lid(Kind K) { return K==Kind::Floor || K==Kind::Flat || K==Kind::Pitch; }
 	struct Size { double X,Y,Z; };
 	constexpr Size Dimensions(Kind K)
