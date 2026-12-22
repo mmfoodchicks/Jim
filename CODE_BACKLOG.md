@@ -1,0 +1,86 @@
+# Code still to write (22 December 2026)
+
+The user's order, 2026-12-22: **code the whole game first, art later.** Art that
+is missing goes on [ART_NEEDED.md](ART_NEEDED.md) and code uses a stand-in.
+
+This list comes from reading the Master GDD v1.5 chapter by chapter against the
+code. "Nothing" means no code at all, not "untested". Everything built since the
+user's last Unreal build is type-checked offline only.
+
+Marks: `[ ]` not started, `[~]` being built, `[x]` in the code (not yet played).
+When a line changes, update it here in the same commit.
+
+## 1. Player and weapons
+
+- [~] 1.1 **Aiming down the real sights.** Today the view only zooms and the gun stays at the hip.
+- [~] 1.2 **Each gun keeps its own jam and magazine.** Swapping guns clears a jam, and a new gun comes loaded.
+- [~] 1.3 **Stance and noise on the HUD**, one noise rule for animals and raiders (GDD 12, 15).
+- [ ] 1.4 **Character creator.** The look is stored (`FQRCharacterAppearance`); there is no screen for it.
+- [ ] 1.5 **Sleeping in co-op.** Resting works solo only.
+- [ ] 1.6 **Reaching into a backpack takes time**, and a fight interrupts it (GDD 9).
+- [ ] 1.7 Half-chopped trees and half-butchered bodies are saved.
+
+## 2. World and exploration
+
+- [ ] 2.1 **A map.** Nothing exists. GDD 4 and 15: ground you walked (30 m), scout reports (60 m), marks you place, places you found. No minimap, no compass.
+- [ ] 2.2 **Locked wreck compartments**: pry bar, cutter, power, bad air, contamination (GDD 5 AccessTags). Nothing checks a tool today.
+- [ ] 2.3 **Weather that matters**: acid rain, dust, magnetic storm, wind. Only power output reads it.
+- [ ] 2.4 **Remnant sites as places**: hazards per wake state, the named Still Choir and Cinderjaw Engine, claimed / cleared / burned states (GDD 5, 13). Today a site is one object you study.
+- [ ] 2.5 World edge: a warning and a hard stop behind the hazard belt.
+- [ ] 2.6 A route from the start to every depth band is checked when the world is made.
+
+## 3. Food, plants and animals
+
+- [~] 3.1 **The twelve missing animals.**
+- [~] 3.2 **Crops you can see growing.**
+- [ ] 3.3 **Poison that differs per world**: toxin per species from the world seed, dose, parasites, spoiled food, sampling, the right cure (GDD 6, 14). Today unknown food rolls one generic infection.
+- [ ] 3.4 **Keeping food**: drying rack, cold store, sealed containers. Nothing slows spoiling.
+- [ ] 3.5 **Predator pressure** from noise, light, smell and livestock (GDD 12). The formula exists, nothing calls it.
+- [ ] 3.6 **Livestock**: pens, troughs, breeding, products. Nothing.
+- [ ] 3.7 **Elite animals** (seven variants). Nothing.
+- [ ] 3.8 Herds that walk their routes; the dog defends you and works for guests.
+
+## 4. Colony and defence
+
+- [ ] 4.1 **Watch posts, safe rooms, rally points, ammo lockers, gates** (GDD 12), used by guards and civilians. Nothing.
+- [ ] 4.2 **Raids that choose** by food, medicine, light, walls and guards; they steal; a report afterwards. Formula only.
+- [ ] 4.3 **Jobs that do work**: hunter (does not exist), researcher, engineer, cook, scout reports for the map.
+- [ ] 4.4 Skill, tiredness and mistakes at work (GDD 7).
+- [ ] 4.5 **Desertion and splinter groups** when morale collapses, and the Collapse ending.
+- [ ] 4.6 Depots by kind (log yard, pantry, medicine...), deliveries by shortage.
+- [ ] 4.7 Leaders that act on their own between directives.
+
+## 5. Factions and story
+
+- [ ] 5.1 **Trade and trust at camps** (price formula in GDD 11). Nothing. Needed by MQ_017.
+- [ ] 5.2 **The 24 faction contracts.** Data only.
+- [ ] 5.3 **Refugees** (MQ_022).
+- [ ] 5.4 **Outposts that stand and fall** (MQ_023). Code exists, nothing spawns one.
+- [ ] 5.5 **The beacon and the Rescue ending** (MQ_024).
+- [ ] 5.6 **The small craft and the Escape ending** (MQ_025).
+- [ ] 5.7 **The Root Cause ending** and the clue chain to Obscura (intel fragments, memory cores).
+- [ ] 5.8 **25 side quests and 12 repeatable mission kinds.** Eight simple templates run today.
+- [ ] 5.9 More of the 124 leader requests as the systems they name appear (7 run).
+
+## 6. Crafting and items
+
+- [~] 6.1 **Travois and drag sled.**
+- [ ] 6.2 Polymer Vat and Remnant Printer, with the Stabilizer it needs.
+- [ ] 6.3 **Taking items apart** at a bench (GDD 20.8). Nothing.
+- [ ] 6.4 Smoke, EMP and cryo; dirty and match cartridges.
+- [ ] 6.5 Power leftovers: outdoor rule for solar and wind, magnetic storms, colonists who fuel generators, an overview.
+- [ ] 6.6 Saddle, harness and pack gear for mounts.
+
+## 7. Co-op and saving
+
+- [ ] 7.1 **Transaction numbers on every item move** (GDD 16), so nothing doubles or vanishes on a bad connection.
+- [ ] 7.2 **No autosave in a fight, just after damage or mid-move** (GDD 16).
+- [ ] 7.3 Guests: sprint that agrees with the host, trees to chop far from the host, a message when someone else was first.
+
+## 8. Opening and terrain
+
+- [ ] 8.1 **The full escape-pod scene** (MQ_000): lid, kit bag, bleeding, flares, reload in the middle.
+- [ ] 8.2 Real terrain (Landscape import) and World Partition. Needs an Unreal build to prove anything.
+- [ ] 8.3 ATLAS held terminal: parked by the user.
+
+Left out on purpose: body temperature (user: "Later").

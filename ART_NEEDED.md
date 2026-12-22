@@ -1,0 +1,62 @@
+# Art still needed (running list, started 22 December 2026)
+
+Code comes first (user, 2026-12-22). This is where missing art is written down
+until we come back to it. Every line has a working stand-in, so nothing here
+stops the game from running. Add a line whenever code ships with a stand-in.
+
+## Models: started, parked
+
+| What | State | Where it plugs in |
+|---|---|---|
+| First-person gloves and sleeves | About 80 % done: sculpted glove and sleeve, leather and canvas textures, 14 grips tested on the real weapons. Left: five hand shapes, export, the C++ that places them. All files in `QuietRiftEnigma/Tools/BlenderScripts/wip_fp_hands/` | New mesh folder `fp_hands`, bucket `FPHands` |
+| ATLAS terminal | Body modelled, textures unfinished | `qr_build_atlas_terminal.py` (parked) |
+
+## Models: fixes
+
+| What | Problem |
+|---|---|
+| Carbine and SMG iron sights | The rear sight is a solid block and sits 2 cm lower than the front post. Needs a ring to look through, both at the same height |
+| Pump shotgun | Stock is 13 cm tall where the hand goes; needs a slim wrist of about 4.5 cm |
+| Rifle scopes | Rear lens shows white speckle |
+| Shortbow | Gap between the limbs and the grip |
+
+## Models: missing (a stand-in shows today)
+
+| What | Size | Stand-in today |
+|---|---|---|
+| `SM_PWR_FUEL_GEN` generator | 1.4 x 0.9 x 1.1 m, flue to 1.6 | existing station mesh |
+| `SM_PWR_SOLAR_ARRAY` | 2.4 x 1.6 x 1.8 m, 30° tilt | existing mesh |
+| `SM_PWR_WIND_SPIRE` | 1.2 x 1.2 x 6 m, turning rotor in the top 2 m | existing mesh |
+| `SM_PWR_BATTERY_BANK` | 1.2 x 0.6 x 1 m | existing mesh |
+| `SM_PWR_RELAY` | 0.3 x 0.3 x 3.5 m pole | existing mesh |
+| `SM_PWR_FLOODLIGHT_POST` | 0.4 x 0.4 x 3.4 m | existing mesh |
+| `SM_PWR_HEATER` | 0.8 x 0.4 x 0.7 m | existing mesh |
+| Potato plant and young crops | bed rows, three growth stages | wild plants, scaled |
+| Velvetspine tree | 10 to 14 m | jungle trunk from a Fab pack |
+| Bones left after butchering | small and large | the body disappears |
+| Cable between power pieces | sagging line | nothing |
+
+## Opening on the ship and the crash
+
+Cradle 614 with a separate hinged lid (whole, cracked, wrecked), yellow and black
+release handle (12 x 4 x 4 cm), orange kit bag with strobe (45 x 25 x 20 cm),
+signal flare (25 x 4 cm), scorch ring (6 m), ship exterior in two halves, ring
+interior face, hull panels, trusses, cargo lander, seed tote and potato, pod
+canopy, the moon and Jupiter as seen from orbit. Names and rules:
+`Audits/2026-12-21/03_prologue_build.md` section 3 and `Art/Crash/Meridian.md`.
+
+## People
+
+| What | Note |
+|---|---|
+| Feminine villager bodies and clothes | none exist; every villager is masculine |
+| More heads and faces | few variants |
+
+## Sound
+
+| What | Stand-in today |
+|---|---|
+| A call for each animal, warning sounds for hunters | shared pack sounds |
+| Dog bark | shared pack sound |
+| Prologue ship and pod sounds | synthesised by `qr_synth_prologue_sfx.py` |
+| Voices for the story | text only |
