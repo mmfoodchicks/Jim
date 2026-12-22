@@ -270,7 +270,8 @@ bool AQRWildlifeAIController::IsGroundHunter() const
 {
 	const FName Id = WildlifePawn->SpeciesId;
 	return IsPredatorRole() && (Id == TEXT("ANM_HookjawStalker") || Id == TEXT("PRD_VANE_RIPPERS") ||
-		Id == TEXT("PRD_IRONSTAG_STALKER"));
+		Id == TEXT("PRD_IRONSTAG_STALKER") || Id == TEXT("PRD_DRIFT_STALKER") ||
+		Id == TEXT("PRD_SILT_HOUNDS") || Id == TEXT("PRD_GLASSJAW_CLUSTER"));
 }
 
 void AQRWildlifeAIController::ReportDisturbance(UWorld* World, AActor* Source,
@@ -345,6 +346,7 @@ AActor* AQRWildlifeAIController::ScanForThreat() const
 		if (Other->BehaviorRole != EQRWildlifeBehaviorRole::Predator) continue;
 		if (const auto* Shell = Cast<AQRWildlife_ShellmawAmbusher>(Other))
 			if (Shell->bIsBuried) continue;
+		if (Other->IsConcealed()) continue;
 		if (bSelfIsPredator)
 		{
 			// Predator-on-predator: only meaningfully bigger predators
@@ -375,6 +377,8 @@ AActor* AQRWildlifeAIController::ScanForThreat() const
 			if (!PlayerPawn || IsActorDead(PlayerPawn)) continue;
 			// A tame mount, or a wild one being offered food, lets people near.
 			if (Mount.IsValid() && Mount->ToleratesHandler(PlayerPawn,
+				WasHurtBy(PlayerPawn, GetWorld()->GetTimeSeconds()))) continue;
+			if (WildlifePawn->ToleratesPerson(PlayerPawn,
 				WasHurtBy(PlayerPawn, GetWorld()->GetTimeSeconds()))) continue;
 			const float D2 = FVector::DistSquared(PlayerPawn->GetActorLocation(), Origin);
 			if (D2 <= PerceptionSq && D2 < BestDistSq && Senses(PlayerPawn, FMath::Sqrt(D2)))
@@ -427,6 +431,7 @@ AActor* AQRWildlifeAIController::ScanForPrey(bool bAmbush) const
 		if (!bHuntable || Other->IsDormant()) continue;
 		if (const auto* Shell = Cast<AQRWildlife_ShellmawAmbusher>(Other))
 			if (Shell->bIsBuried) continue;
+		if (Other->IsConcealed()) continue;
 		if (WildlifePawn->HerdGroupId > 0 && WildlifePawn->HerdGroupId == Other->HerdGroupId) continue;
 		if (const auto* Dog = Cast<AQRWildlife_ColonyDog>(Other))
 			if (Dog->bFollowHost) continue;
@@ -477,7 +482,8 @@ bool AQRWildlifeAIController::CanForage() const
 		Id == TEXT("ANI_SHARDBACK_GRAZER") || Id == TEXT("ANI_SILT_STRIDER") ||
 		Id == TEXT("ANI_PILLARBACK_HAULER") || Id == TEXT("ANI_RIDGE_COURSER") ||
 		Id == TEXT("ANI_VAULTBACK_DRAY") || Id == TEXT("ANM_AshbackBoar") ||
-		Id == TEXT("ANM_ThornhideDray");
+		Id == TEXT("ANM_ThornhideDray") || Id == TEXT("ANI_BASIN_TREADER") ||
+		Id == TEXT("ANI_MILKBLADDER_HERDLING") || Id == TEXT("ANI_TETHERBACK_PACKGRAZER");
 }
 
 bool AQRWildlifeAIController::IsHerdMate(const AQRWildlifeBase* Other, double Range) const
@@ -899,16 +905,18 @@ void AQRWildlifeAIController::TryAttack(AActor* Target)
 	// Apply damage. If the target is a wildlife pawn, route through its
 	// damage handler so death drops + state propagation happens; if it's
 	// the player or anything else, use generic UGameplayStatics.
+	const float Bite = WildlifePawn->AttackDamageAgainst(Target, AttackDamage);
 	if (AQRWildlifeBase* OtherWildlife = Cast<AQRWildlifeBase>(Target))
 	{
-		OtherWildlife->TakeDamage_Wildlife(AttackDamage, WildlifePawn);
+		OtherWildlife->TakeDamage_Wildlife(Bite, WildlifePawn);
 	}
 	else
 	{
 		// Player or NPC -- standard UE damage pipeline.
 		FDamageEvent DamageEvent;
-		Target->TakeDamage(AttackDamage, DamageEvent, this, WildlifePawn);
+		Target->TakeDamage(Bite, DamageEvent, this, WildlifePawn);
 	}
+	if (WildlifePawn && !WildlifePawn->IsDead()) WildlifePawn->OnAttackLanded(Target);
 }
 
 
@@ -1008,6 +1016,28 @@ void AQRWildlifeAIController::StayNear(const FVector& Spot)
 	DwellUntilSec = GetWorld()->GetTimeSeconds() + FMath::FRandRange(IdleDwellMin, IdleDwellMax);
 }
 
+bool AQRWildlifeAIController::WalkTo(const FVector& Spot)
+{
+	if (!WildlifePawn || WildlifePawn->IsDead()) return false;
+	CurrentTarget = nullptr;
+	Pursued.Reset();
+	WaterSource.Reset();
+	FoodSite.Reset();
+	RequestRoam(Spot);
+	bMoveOutstanding = true;
+	return true;
+}
+
+void AQRWildlifeAIController::Halt()
+{
+	if (!WildlifePawn) return;
+	if (GetMoveStatus() != EPathFollowingStatus::Idle) StopMovement();
+	CurrentTarget = nullptr;
+	Pursued.Reset();
+	bMoveOutstanding = false;
+	SetState(EQRWildlifeAIState::Idle);
+}
+
 void AQRWildlifeAIController::Bolt(const FVector& From)
 {
 	if (!WildlifePawn || WildlifePawn->IsDead() || !GetWorld()) return;
@@ -1070,6 +1100,9 @@ void AQRWildlifeAIController::Think()
 	// animal that SetThreatTarget woke (the LOD check that would switch
 	// the invoker on is postponed while it reacts). No-op when already on.
 	WildlifePawn->SetNavInvokerActive(true);
+	WildlifePawn->ExpireSlow(Now);
+	// A species habit that replaces this think (burrowed, on a tether).
+	if (WildlifePawn->SpeciesThink(*this, Now)) return;
 
 	const EQRWildlifeAIState CurState = WildlifePawn->AIState;
 	const bool bAmbient = IsAmbientRole();

@@ -854,7 +854,7 @@ void AQRWildlifeBase::SetAIState(EQRWildlifeAIState NewState)
 		NewSpeed = MoveSpeedWalk;
 		break;
 	}
-	GetCharacterMovement()->MaxWalkSpeed = NewSpeed;
+	GetCharacterMovement()->MaxWalkSpeed = NewSpeed * SlowScale;
 
 	// Propagate to BT blackboard via AI controller
 	if (AAIController* AIC = Cast<AAIController>(GetController()))
@@ -862,6 +862,23 @@ void AQRWildlifeBase::SetAIState(EQRWildlifeAIState NewState)
 		if (UBlackboardComponent* BB = AIC->GetBlackboardComponent())
 			BB->SetValueAsEnum(FName("AIState"), static_cast<uint8>(NewState));
 	}
+}
+
+void AQRWildlifeBase::Slow(float Scale, float Seconds)
+{
+	UCharacterMovementComponent* Move = GetCharacterMovement();
+	if (!HasAuthority() || bIsDead || !Move || !GetWorld() || Seconds <= 0.0f) return;
+	const float Wanted = FMath::Clamp(Scale, 0.2f, 1.0f);
+	Move->MaxWalkSpeed *= Wanted / SlowScale;
+	SlowScale = Wanted;
+	SlowUntil = GetWorld()->GetTimeSeconds() + Seconds;
+}
+
+void AQRWildlifeBase::ExpireSlow(double Now)
+{
+	if (SlowScale >= 1.0f || Now < SlowUntil) return;
+	if (UCharacterMovementComponent* Move = GetCharacterMovement()) Move->MaxWalkSpeed /= SlowScale;
+	SlowScale = 1.0f;
 }
 
 void AQRWildlifeBase::JoinHerd(int32 Group, int32 Member)

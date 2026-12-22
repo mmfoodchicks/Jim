@@ -125,6 +125,16 @@ public:
 	// Panic: run from a point for the blind-flee window.
 	void Bolt(const FVector& From);
 
+	// For AQRWildlifeBase::SpeciesThink (server).
+	AActor* HuntTarget() const { return CurrentTarget; }
+	const FVector& Home() const { return HomeLocation; }
+	// The middle of its range moves; it keeps wandering WanderRadius around it.
+	void MoveHome(const FVector& Spot) { HomeLocation = Spot; }
+	// Walk to a point now, whatever it was doing. False: no path was asked for.
+	bool WalkTo(const FVector& Spot);
+	// Stand still and forget the target.
+	void Halt();
+
 protected:
 	virtual void OnPossess(APawn* InPawn) override;
 	virtual void OnUnPossess() override;

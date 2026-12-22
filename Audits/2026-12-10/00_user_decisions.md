@@ -41,4 +41,5 @@ Still open, to ask later:
 - **2026-12-21:** two more Fable agents allowed; "When they are not reviewing they are building". This replaces "one Fable at a time, review only" from 2026-12-10.
 - **2026-12-22:** "I mean you can keep 4 agents": at most four at once. Keep each one tightly scoped.
 - **2026-12-22:** "why are we focusing so hard on atlas ... id rather focus on the core gameplay and everything". ATLAS is parked. Player, inventory, weapons, survival and wildlife come first. "No thats fine id rather do all that": the prologue, farming and leader missions stay in.
+- **2026-12-22 (replaces the two agent rules above):** "Don't use so many agents, bring it back to 4 3 opus, including you, and a fable reviewer". Four in all: the main session and two Opus agents build, one Fable agent reviews and does not build.
 - Not answered yet: who the Final Clan is and when the journal first records them; depot UI style; BLD_ pieces outside creative.

@@ -4,6 +4,8 @@
 #include "QRWildlifeAIController.h"
 #include "QRCharacter.h"
 #include "QRInventoryComponent.h"
+#include "QRItemInstance.h"
+#include "QRItemDefinition.h"
 #include "QRSurvivalComponent.h"
 #include "QRWeatherComponent.h"
 #include "Components/CapsuleComponent.h"
@@ -212,6 +214,7 @@ FText UQRMountHusbandryComponent::Prompt(const AQRCharacter* By) const
 	if (bPanicking) return FText::FromString(TEXT("Frightened"));
 	if (bIsTamed)
 	{
+		if (!bRideable) return FText::FromString(TEXT("Feed"));
 		return FText::FromString(By->bIsCrouched ? TEXT("Feed") : TEXT("Ride  (crouch to feed)"));
 	}
 	return FText::FromString(FString::Printf(TEXT("Feed  trust %d/%d"),
@@ -244,7 +247,7 @@ bool UQRMountHusbandryComponent::Interact(AQRCharacter* By)
 		Say(By, Called + TEXT(" is too frightened. Give it time."));
 		return true;
 	}
-	if (bIsTamed && !By->bIsCrouched)
+	if (bIsTamed && bRideable && !By->bIsCrouched)
 	{
 		if (!TryMount(By)) Say(By, Called + TEXT(" will not take a rider right now."));
 		return true;
@@ -403,7 +406,7 @@ bool UQRMountHusbandryComponent::TryMount(AActor* Rider)
 	AQRWildlifeBase* Animal = Cast<AQRWildlifeBase>(GetOwner());
 	ACharacter* Person = Cast<ACharacter>(Rider);
 	if (!Animal || !Person || !Animal->HasAuthority() || Animal->IsDead()) return false;
-	if (!bIsTamed || CurrentRider || bPanicking) return false;
+	if (!bRideable || !bIsTamed || CurrentRider || bPanicking) return false;
 	if (Person->GetAttachParentActor() || QRMountLocal::PersonDead(Person)) return false;
 	if (CurrentStressPool >= PanicThreshold)
 	{
@@ -670,6 +673,15 @@ void UQRMountHusbandryComponent::CaptureTamed(UWorld* World, TArray<FQRMountReco
 		R.HoursSinceLastCare = Care->HoursSinceLastCare;
 		R.MountName = Care->MountName;
 		R.KeeperName = Care->KeeperName;
+		if (Care->Packs)
+		{
+			for (const UQRItemInstance* Stack : Care->Packs->Items)
+			{
+				if (!Stack || !Stack->IsValid()) continue;
+				R.CargoIds.Add(Stack->Definition->ItemId);
+				R.CargoCounts.Add(Stack->Quantity);
+			}
+		}
 		Out.Add(R);
 	}
 }
@@ -710,6 +722,12 @@ int32 UQRMountHusbandryComponent::RestoreTamed(UWorld* World, const TArray<FQRMo
 		Care->bEverCared = true;
 		Care->MountName = R.MountName;
 		Care->KeeperName = R.KeeperName;
+		for (int32 I = 0; Care->Packs && I < R.CargoIds.Num() && I < R.CargoCounts.Num(); ++I)
+		{
+			int32 Left = 0;
+			if (const UQRItemDefinition* Def = UQRItemDefinition::FindById(R.CargoIds[I]))
+				Care->Packs->TryAddByDefinition(Def, R.CargoCounts[I], Left);
+		}
 		if (AQRWildlifeAIController* Brain = Cast<AQRWildlifeAIController>(Animal->GetController()))
 		{
 			if (R.bIsTamed) Brain->StayNear(R.Location);

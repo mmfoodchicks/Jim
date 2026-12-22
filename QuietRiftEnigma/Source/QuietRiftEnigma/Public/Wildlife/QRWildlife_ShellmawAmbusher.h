@@ -12,8 +12,11 @@ public:
 	AQRWildlife_ShellmawAmbusher();
 
 	// Whether the ambusher is currently buried (disguised as terrain)
-	UPROPERTY(BlueprintReadOnly, Replicated, Category = "ShellmawAmbusher")
+	UPROPERTY(BlueprintReadOnly, ReplicatedUsing = OnRep_Buried, Category = "ShellmawAmbusher")
 	bool bIsBuried = true;
+
+	UFUNCTION()
+	void OnRep_Buried();
 
 	// Detection radius while buried (very small — hard to spot)
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ShellmawAmbusher")
@@ -45,11 +48,25 @@ public:
 	void Rebury();
 
 	UFUNCTION(BlueprintCallable, Category = "ShellmawAmbusher")
-	void TriggerMawSnap(AActor* Target);
+	virtual void TriggerMawSnap(AActor* Target);
 
 	// Server clock. A fresh emergence consumes the opening swing.
 	double SurfacedAt = -1.0;
 
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 	virtual void OnThreatDetected_Implementation(AActor* Threat) override;
+	virtual void BeginPlay() override;
+	virtual bool IsConcealed() const override { return bIsBuried; }
+
+protected:
+	// How a hidden body looks, on every machine. The Shellmaw itself is a
+	// hump either way; the species built on it sink into the ground.
+	virtual void ShowBuried(bool /*bBuried*/) {}
+	// Lower the body and its hit hull by Share of its height (0 = up).
+	void SinkBody(float Share);
+
+private:
+	bool bSurfaceKnown = false;
+	float SurfaceBodyZ = 0.0f;
+	float SurfaceHullZ = 0.0f;
 };

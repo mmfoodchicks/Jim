@@ -15,6 +15,7 @@ class USkeletalMesh;
 class UAnimSequence;
 class UQRWildlifeMotionSet;
 class USoundBase;
+class AQRWildlifeAIController;
 
 // Drop entry when the animal is harvested/killed
 USTRUCT(BlueprintType)
@@ -245,6 +246,10 @@ public:
 	void JoinHerd(int32 Group, int32 Member);
 	bool bHerdLead = false;
 
+	// Slow() state. Server only.
+	float SlowScale = 1.0f;
+	double SlowUntil = 0.0;
+
 	UPROPERTY(ReplicatedUsing=OnRep_Juvenile, BlueprintReadOnly, Category="QR|Wildlife")
 	bool bJuvenile = false;
 
@@ -349,6 +354,24 @@ public:
 	UFUNCTION(BlueprintNativeEvent, Category = "Wildlife")
 	void OnThreatDetected(AActor* Threat);
 	virtual void OnThreatDetected_Implementation(AActor* Threat);
+
+	// ── Species hooks (server; AQRWildlifeAIController calls them) ──
+	// Once per think of an awake animal. True = the species did its own
+	// thinking this time and the controller does nothing more.
+	virtual bool SpeciesThink(AQRWildlifeAIController& /*Brain*/, float /*Now*/) { return false; }
+	// A docile animal that lets this person walk up to it.
+	virtual bool ToleratesPerson(const APawn* /*Person*/, bool /*bHurtByThem*/) const { return false; }
+	// Hidden from every other animal's senses (burrowed, lying low).
+	virtual bool IsConcealed() const { return false; }
+	// Damage of the next attack; Base is the controller's AttackDamage.
+	virtual float AttackDamageAgainst(const AActor* /*Target*/, float Base) const { return Base; }
+	// One of this animal's attacks landed on Target.
+	virtual void OnAttackLanded(AActor* /*Target*/) {}
+
+	// Server: move at Scale of its speed for Seconds (a hamstring). The
+	// controller ends it.
+	void Slow(float Scale, float Seconds);
+	void ExpireSlow(double Now);
 
 	virtual void BeginPlay() override;
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;

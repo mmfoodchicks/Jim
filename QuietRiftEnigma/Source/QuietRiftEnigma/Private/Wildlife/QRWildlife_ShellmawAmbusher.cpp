@@ -3,6 +3,8 @@
 #include "Engine/World.h"
 #include "GameFramework/Controller.h"
 #include "Kismet/GameplayStatics.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "Components/StaticMeshComponent.h"
 
 AQRWildlife_ShellmawAmbusher::AQRWildlife_ShellmawAmbusher()
 {
@@ -33,6 +35,7 @@ void AQRWildlife_ShellmawAmbusher::Emerge()
 	bIsBuried = false;
 	SurfacedAt = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.;
 	ThreatDetectionRadius = SurfacedDetectionRadius;
+	ShowBuried(false);
 }
 
 void AQRWildlife_ShellmawAmbusher::Rebury()
@@ -40,6 +43,41 @@ void AQRWildlife_ShellmawAmbusher::Rebury()
 	if (bIsBuried) return;
 	bIsBuried = true;
 	ThreatDetectionRadius = BuriedDetectionRadius;
+	ShowBuried(true);
+}
+
+void AQRWildlife_ShellmawAmbusher::OnRep_Buried()
+{
+	ShowBuried(bIsBuried);
+}
+
+void AQRWildlife_ShellmawAmbusher::BeginPlay()
+{
+	Super::BeginPlay();
+	// The body is sized now; a guest may have had the flag before that.
+	ShowBuried(bIsBuried);
+}
+
+void AQRWildlife_ShellmawAmbusher::SinkBody(float Share)
+{
+	USkeletalMeshComponent* Body = GetMesh();
+	if (!Body || !HasActorBegunPlay()) return;
+	if (!bSurfaceKnown)
+	{
+		bSurfaceKnown = true;
+		SurfaceBodyZ = float(Body->GetRelativeLocation().Z);
+		SurfaceHullZ = FallbackMesh ? float(FallbackMesh->GetRelativeLocation().Z) : 0.0f;
+	}
+	const float Down = BodyHeightMeters * 100.0f * FMath::Clamp(Share, 0.0f, 1.0f);
+	FVector At = Body->GetRelativeLocation();
+	At.Z = SurfaceBodyZ - Down;
+	Body->SetRelativeLocation(At);
+	if (FallbackMesh)
+	{
+		At = FallbackMesh->GetRelativeLocation();
+		At.Z = SurfaceHullZ - Down;
+		FallbackMesh->SetRelativeLocation(At);
+	}
 }
 
 void AQRWildlife_ShellmawAmbusher::TriggerMawSnap(AActor* Target)

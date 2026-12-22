@@ -8,6 +8,7 @@ class AActor;
 class ACharacter;
 class AQRCharacter;
 class UQRWeatherComponent;
+class UQRInventoryComponent;
 
 // A tamed animal as plain data, for the save system to copy field by field.
 struct QUIETRIFTENIGMA_API FQRMountRecord
@@ -22,6 +23,9 @@ struct QUIETRIFTENIGMA_API FQRMountRecord
 	float HoursSinceLastCare = 0.0f;
 	FString MountName;
 	FString KeeperName;
+	// What a pack animal carries: one id and one count per stack.
+	TArray<FName> CargoIds;
+	TArray<int32> CargoCounts;
 };
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnMountTamed);
@@ -103,6 +107,16 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "QR|Mount|Ride",
 		meta = (ClampMin = "40"))
 	float CarryCapacityKg = 120.0f;
+
+	// False for a pack animal: it is led and loaded, never ridden
+	// (Tetherback Packgrazer). Its class answers F on a tame one.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "QR|Mount|Ride")
+	bool bRideable = true;
+
+	// The pack animal's load, owned by the animal. Saved with the mount
+	// record as ids and counts.
+	UPROPERTY(Transient)
+	TObjectPtr<UQRInventoryComponent> Packs;
 
 	// Ridden speeds in cm/s. 0 = the animal's own walk / flee speed.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "QR|Mount|Ride", meta = (ClampMin = "0"))
