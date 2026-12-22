@@ -798,6 +798,14 @@ void AQRCharacter::Tick(float DeltaTime)
 		TryFireWeapon();
 	}
 
+	// A menu opened with RMB or a lean key down can swallow the release.
+	if (IsLocallyControlled() && (bUseStartedADS || bLeanLeftHeld || bLeanRightHeld) && IsMenuBlockingHotbar())
+	{
+		if (bUseStartedADS) TryUseHeld(false);
+		bLeanLeftHeld = bLeanRightHeld = false;
+		UpdateLeanInput();
+	}
+
 	UpdateSprint(DeltaTime);
 	TickFootsteps(DeltaTime);
 	TickBiome(DeltaTime);
@@ -1142,6 +1150,9 @@ void AQRCharacter::OnFirePressed()
 			NotifyHUD(Build->LastBlockerReason);
 		return;
 	}
+	// A click on the empty part of an open menu falls through to the game:
+	// it fired the gun in hand.
+	if (IsMenuBlockingHotbar()) return;
 	bFireHeld = true;
 	if (IsToolSwapping()) return;          // no attacks while the item changes hands
 	if (WantsToolSwing())
@@ -1551,6 +1562,12 @@ void AQRCharacter::DoInteract(AActor* Target)
 		else if (WorldItem->LastPickup == EQRInventoryResult::TooHeavy)
 		{
 			NotifyHUD(NSLOCTEXT("QR", "PickupHeavy", "Too heavy: drop something first."), EQRNote::Refused);
+		}
+		else if (Inventory && Inventory->bNeedsFreeCells && Inventory->HasUnplacedItem())
+		{
+			// Free cells may be in plain sight: say what is in the way.
+			NotifyHUD(NSLOCTEXT("QR", "PickupSpaceOwed",
+				"Something you carry still needs space (see the inventory, I). Stow or drop it first."), EQRNote::Refused);
 		}
 		else
 		{
@@ -2060,7 +2077,23 @@ void AQRCharacter::OnDropPressed()
 void AQRCharacter::TryDropHeld()
 {
 	if (!Hotbar) return;
-	if (!HasAuthority()) { Server_DropHeld(); return; }
+	if (!HasAuthority())
+	{
+		// Build mode belongs to the machine that plays this pawn. Asked of the
+		// server, a guest's G put the host's copy in build mode and showed
+		// the guest nothing.
+		const UQRItemInstance* Held = Inventory ? Inventory->HandSlot.Get() : nullptr;
+		if (Held && Held->IsValid() && Build && Build->PieceCatalog
+			&& Held->Definition->ItemId.ToString().StartsWith(TEXT("BLD_")))
+		{
+			Build->EnterBuildMode();
+			Build->SelectPiece(Held->Definition->ItemId);
+			OpenBuildMenu();
+			return;
+		}
+		Server_DropHeld();
+		return;
+	}
 	DoDropHeld();
 }
 
@@ -2147,6 +2180,7 @@ void AQRCharacter::DoDropHeld()
 	if (Def && Build && Build->PieceCatalog &&
 		Def->ItemId.ToString().StartsWith(TEXT("BLD_")))
 	{
+		if (!IsLocallyControlled()) return;   // a guest's own machine does this (TryDropHeld)
 		Build->EnterBuildMode();
 		Build->SelectPiece(Def->ItemId);
 		// Pop the piece selector so the player can swap to a different
@@ -2404,7 +2438,8 @@ void AQRCharacter::OnPausePressed()
 
 void AQRCharacter::TryUseHeld(bool bPressed)
 {
-	if (bPressed && (IsToolSwapping() || AreControlsLocked())) return;
+	// A right click on the empty part of an open menu ate the food in hand.
+	if (bPressed && (IsToolSwapping() || AreControlsLocked() || IsMenuBlockingHotbar())) return;
 	if (!HasAuthority())
 	{
 		// Local ADS so the owning client's view zooms immediately — the
@@ -3045,6 +3080,17 @@ void AQRCharacter::Client_ShowDeathScreen_Implementation(TSubclassOf<UUserWidget
 	APlayerController* PC = Cast<APlayerController>(GetController());
 	if (!PC || !PC->IsLocalController()) return;
 	PC->DisableInput(PC);
+	// The controller's switch leaves this pawn's own keys live. The capsule
+	// has no collision while dead, so Space (a jump or a vault) dropped the
+	// body through the ground and out of the world: no respawn. Keys held
+	// at the moment of death are let go here; their release will not arrive.
+	if (bUseStartedADS) TryUseHeld(false);
+	bFireHeld = false;
+	bSprintHeld = false;
+	bLeanLeftHeld = bLeanRightHeld = false;
+	UpdateLeanInput();
+	if (bStudying) EndFieldStudy();
+	DisableInput(PC);
 	// Whatever was open would sit under the death screen with no keys.
 	while (UUserWidget* Open = GetTopOpenModal())
 	{
@@ -3083,7 +3129,11 @@ void AQRCharacter::Client_HideDeathScreen_Implementation()
 		DeathScreen = nullptr;
 	}
 	APlayerController* PC = Cast<APlayerController>(GetController());
-	if (PC && PC->IsLocalController()) PC->EnableInput(PC);
+	if (PC && PC->IsLocalController())
+	{
+		PC->EnableInput(PC);
+		if (!bHeldForWorldBuild) EnableInput(PC);   // the pawn's keys (Client_ShowDeathScreen)
+	}
 }
 
 void AQRCharacter::Multicast_SetDeathPose_Implementation(bool bDead)

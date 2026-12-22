@@ -166,6 +166,7 @@ void AQRCharacter::HandleCrouchPressed()
 void AQRCharacter::HandleJumpPressed()
 {
 	if (AreControlsLocked() || UQRMountHusbandryComponent::RiddenBy(this)) return;
+	if (Survival && Survival->bIsDead) return;   // a dead body has no collision: a launch falls out of the world
 	// Try a vault first; fall through to a jump only if nothing is in the way.
 	if (Vault && Vault->TryVault())
 	{

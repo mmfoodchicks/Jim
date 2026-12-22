@@ -17,6 +17,7 @@ it. Never loosen a stub just to make code pass. See README.md.
 import argparse
 import concurrent.futures as cf
 import hashlib
+import json
 import os
 import re
 import shutil
@@ -242,6 +243,22 @@ class Module:
         if own:
             out += [self.dir] + ([priv] if os.path.isdir(priv) else [])
         return out
+
+
+# Module types UnrealBuildTool leaves out of a game build.
+EDITOR_ONLY = {"Editor", "EditorNoCommandlet", "EditorAndProgram", "UncookedOnly", "DeveloperTool", "Developer"}
+
+
+def module_types(root):
+    """name -> Type, as the .uproject and the project's .uplugin files list them."""
+    lists = [os.path.join(root, f) for f in os.listdir(root) if f.endswith(".uproject")]
+    for d, _, fs in os.walk(os.path.join(root, "Plugins")):
+        lists += [os.path.join(d, f) for f in fs if f.endswith(".uplugin")]
+    out = {}
+    for path in lists:
+        with open(path, encoding="utf-8-sig") as f:
+            out.update({m["Name"]: m.get("Type", "Runtime") for m in json.load(f).get("Modules", [])})
+    return out
 
 
 def closure(mod, modules):
@@ -551,6 +568,9 @@ def main():
 
     stub_dirs = prepare_stubs(a.stubs, os.path.join(a.out, "stubs"))
     dirs = {m: d for m, d in uht.module_dirs(a.root).items() if m not in a.skip_module}
+    if a.config == "shipping":
+        kinds = module_types(a.root)
+        dirs = {m: d for m, d in dirs.items() if kinds.get(m) not in EDITOR_ONLY}
     modules = {m: Module(m, d) for m, d in dirs.items()}
     checker, files = uht.run(a.root, os.path.join(a.out, "gen"), a.stubs, modules=set(modules))
 

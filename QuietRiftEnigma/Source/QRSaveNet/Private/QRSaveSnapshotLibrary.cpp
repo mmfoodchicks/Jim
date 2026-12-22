@@ -198,7 +198,10 @@ void FQRSaveSnapshot::ApplyInventory(UQRInventoryComponent* Inv, const FQRInvent
 		int32 W,H;
 		if (!Inv->GetGridSize(Saved.ContainerKind,W,H) || Saved.GridX<0 || Saved.GridY<0 ||
 			Saved.GridX>=W || Saved.GridY>=H) continue;
-		Inv->TryMoveItem(Pair.Key,Saved.ContainerKind,Saved.GridX,Saved.GridY,Saved.bRotated);
+		// TryPlaceItemAt, not TryMoveItem: a move also gives cells to everything
+		// still waiting, so after the first item the rest were auto-placed into
+		// cells later items had saved, and the pack came back rearranged.
+		Inv->TryPlaceItemAt(Pair.Key,Saved.ContainerKind,Saved.GridX,Saved.GridY,Saved.bRotated);
 	}
 	for (const auto& Pair : Placed)
 		if (Pair.Key->ContainerKind==EQRContainerKind::None) Inv->TryAutoPlaceItem(Pair.Key);

@@ -429,7 +429,11 @@ private:
 
 	// Wears New in Slot (null = nothing) and finds room for what was worn
 	// there and everything in it, or changes nothing.
-	EQRInventoryResult ChangeContainer(EQRContainerSlotType Slot, UQRItemInstance* New);
+	// bPlanOnly answers whether it would work and changes nothing (a guest's
+	// screen asks before it sends the request).
+	EQRInventoryResult ChangeContainer(EQRContainerSlotType Slot, UQRItemInstance* New, bool bPlanOnly = false);
+	// Whether TakeOff would find the room. Changes nothing.
+	bool CanTakeOff(UQRItemInstance* Item);
 
 	// Internal helper: reference into the right EquippedHelm / Chest / Legs
 	// slot. Returns EquippedHelm for None (caller pre-checks).

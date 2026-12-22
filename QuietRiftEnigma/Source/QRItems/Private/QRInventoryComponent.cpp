@@ -652,7 +652,7 @@ EQRInventoryResult UQRInventoryComponent::TryUnequipContainer(EQRContainerSlotTy
 	return Result;
 }
 
-EQRInventoryResult UQRInventoryComponent::ChangeContainer(EQRContainerSlotType Slot, UQRItemInstance* New)
+EQRInventoryResult UQRInventoryComponent::ChangeContainer(EQRContainerSlotType Slot, UQRItemInstance* New, bool bPlanOnly)
 {
 	const bool bRig = Slot == EQRContainerSlotType::ChestRig;
 	const EQRContainerKind Kind  = bRig ? EQRContainerKind::ChestRig : EQRContainerKind::Backpack;
@@ -722,6 +722,8 @@ EQRInventoryResult UQRInventoryComponent::ChangeContainer(EQRContainerSlotType S
 			return EQRInventoryResult::WouldNotFit;
 		}
 	}
+
+	if (bPlanOnly) return EQRInventoryResult::Success;
 
 	// Do it. New may be loose, in a hand, or fresh from a bench or a save.
 	Detach(New);
@@ -992,6 +994,25 @@ bool UQRInventoryComponent::Request(EQRInventoryRequest What, UQRItemInstance* I
 			&& !MergeTargetAt(Item, Kind, X, Y, bRotate)) return false;
 	}
 	if (What == EQRInventoryRequest::Repair && !CanRepair(Item)) return false;
+	// Room is checked here as the server will check it, so a guest is told
+	// "no room" by the same screen text as the host instead of hearing a
+	// confirm and seeing nothing happen.
+	if (What == EQRInventoryRequest::TakeOff && !CanTakeOff(Item)) return false;
+	if (What == EQRInventoryRequest::EquipContainer)
+	{
+		const EQRContainerSlotType Slot = Item->Definition ? Item->Definition->ContainerSlot : EQRContainerSlotType::None;
+		if ((Slot != EQRContainerSlotType::ChestRig && Slot != EQRContainerSlotType::Backpack)
+			|| ChangeContainer(Slot, Item, /*bPlanOnly*/ true) != EQRInventoryResult::Success) return false;
+	}
+	if (What == EQRInventoryRequest::EquipArmour)
+	{
+		const EQRArmourSlot Slot = WearSlotOf(Item->Definition);
+		UQRItemInstance* Was = GetEquippedArmour(Slot);
+		QRInventoryCells::FFound Room;
+		if (Slot == EQRArmourSlot::None) return false;
+		if (Was && Was != Item && bNeedsFreeCells && !QRInventoryCells::Find(*this, Was->Definition, Item, Room)
+			&& !QRInventoryCells::HandsFree(*this, Was->Definition, Item)) return false;
+	}
 	Server_Request(What, Item, Kind, X, Y, bRotate);
 	return true;
 }
@@ -1025,6 +1046,21 @@ bool UQRInventoryComponent::Perform(EQRInventoryRequest What, UQRItemInstance* I
 		return ConsumeInstance(Item, Item->Quantity);
 	default:                                  return false;
 	}
+}
+
+bool UQRInventoryComponent::CanTakeOff(UQRItemInstance* Item)
+{
+	if (!Item || !Item->Definition) return false;
+	QRInventoryCells::FFound Room;
+	const bool bCells = !bNeedsFreeCells || QRInventoryCells::Find(*this, Item->Definition, nullptr, Room);
+	if (HandSlot == Item || OffhandSlot == Item) return bCells;
+	if (EquippedHelm == Item || EquippedChestArmour == Item || EquippedLegsArmour == Item)
+		return bCells || QRInventoryCells::HandsFree(*this, Item->Definition);
+	if (EquippedChestRig == Item)
+		return ChangeContainer(EQRContainerSlotType::ChestRig, nullptr, /*bPlanOnly*/ true) == EQRInventoryResult::Success;
+	if (EquippedBackpack == Item)
+		return ChangeContainer(EQRContainerSlotType::Backpack, nullptr, /*bPlanOnly*/ true) == EQRInventoryResult::Success;
+	return false;
 }
 
 bool UQRInventoryComponent::TakeOff(UQRItemInstance* Item)

@@ -582,7 +582,17 @@ bool UQRHotbarComponent::RequestDrop(UQRItemInstance* Item)
 		return true;
 	}
 	const bool bWorn = !Inv->Items.Contains(Item) && Inv->HandSlot != Item && Inv->OffhandSlot != Item;
-	if (bWorn && !Inv->Request(EQRInventoryRequest::TakeOff, Item)) return false;
+	if (bWorn && !Inv->Request(EQRInventoryRequest::TakeOff, Item))
+	{
+		// Said from here so a guest, whose screen only asked, hears it too.
+		if (AQRCharacter* Carrier = Cast<AQRCharacter>(GetOwner()))
+		{
+			Carrier->NotifyHUD(NSLOCTEXT("QR", "DropWornNoRoom",
+				"Cannot drop that while you wear it: no room for it or for what it holds. Empty it or free your hands first."),
+				EQRNote::Refused);
+		}
+		return false;
+	}
 	return DropInstance(Item, -1) != nullptr;
 }
 

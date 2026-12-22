@@ -629,6 +629,30 @@ void UQRInventoryGridWidget::HandleEquipSlotClicked(int32 KindIndex)
 	case EEquipKind::Offhand: Worn = Inventory->OffhandSlot; break;
 	default: break;
 	}
+	// An empty wear slot, and the thing for it is in the hands (too big for
+	// the pockets): put it on.
+	UQRItemInstance* Held = Inventory->HandSlot;
+	const UQRItemDefinition* HeldDef = (!Worn && Held && Held->IsValid()) ? Held->Definition.Get() : nullptr;
+	if (HeldDef)
+	{
+		const EQRArmourSlot Wear = UQRInventoryComponent::WearSlotOf(HeldDef);
+		const bool bArmour = (Kind == EEquipKind::Helm && Wear == EQRArmourSlot::Helm)
+			|| (Kind == EEquipKind::Chest && Wear == EQRArmourSlot::Chest)
+			|| (Kind == EEquipKind::Legs && Wear == EQRArmourSlot::Legs);
+		const bool bPack = (Kind == EEquipKind::Rig && HeldDef->ContainerSlot == EQRContainerSlotType::ChestRig)
+			|| (Kind == EEquipKind::Backpack && HeldDef->ContainerSlot == EQRContainerSlotType::Backpack);
+		if (bArmour || bPack)
+		{
+			if (Inventory->Request(bArmour ? EQRInventoryRequest::EquipArmour : EQRInventoryRequest::EquipContainer, Held))
+				QRUISound::PlayConfirm(this);
+			else
+			{
+				QRUISound::PlayDeny(this);
+				ShowEquipFailure();
+			}
+			return;
+		}
+	}
 	RemoveGear(Worn);
 }
 
@@ -646,7 +670,12 @@ void UQRInventoryGridWidget::RemoveGear(UQRItemInstance* Item)
 		QRUISound::PlayDeny(this);
 		if (StatusText) StatusText->SetText(FText::FromString(
 			Item->Definition && Item->Definition->ContainerSlot != EQRContainerSlotType::None
-				? TEXT("No room for what is in it. Empty it, or free some cells in your other grids.")
+				? (Inventory->HandSlot == Item || Inventory->OffhandSlot == Item
+					? TEXT("No free cells for it. Click its empty slot to wear it, or drop it.")
+					: TEXT("No room for what is in it. Empty it, or free some cells in your other grids."))
+				: UQRInventoryComponent::WearSlotOf(Item->Definition) != EQRArmourSlot::None
+					&& (Inventory->HandSlot == Item || Inventory->OffhandSlot == Item)
+				? TEXT("No free cells for it. Click its empty slot to wear it, or drop it.")
 				: TEXT("No free cells for that. Make room first, or drop it.")));
 		return;
 	}
@@ -1123,6 +1152,12 @@ void UQRInventoryGridWidget::OpenContextMenu(UQRItemInstance* Item, FVector2D Sc
 	const FText UseLabel = AQRCharacter::UseVerb(Item);
 	if (!UseLabel.IsEmpty()) AddRow(UseLabel.ToString(), 15);
 	if (CanEquipItem(Item) && !IsItemEquipped(Item)) AddRow(TEXT("Equip"),  1);
+	// Armour or a pack too big for the pockets is carried in the hands, and
+	// from there it had no way on: only Remove (no cells) and Drop.
+	const bool bHeldWearable = (Inventory->HandSlot == Item || Inventory->OffhandSlot == Item)
+		&& (UQRInventoryComponent::WearSlotOf(Item->Definition) != EQRArmourSlot::None
+			|| Item->Definition->ContainerSlot != EQRContainerSlotType::None);
+	if (bHeldWearable)                                AddRow(TEXT("Wear"),   1);
 	if (IsItemEquipped(Item))                         AddRow(TEXT("Remove"), 2);
 	if (!Item->Definition->RepairItemId.IsNone() && Item->Durability >= 0.0f
 		&& Item->Durability < Item->Definition->MaxDurability - 0.5f)
