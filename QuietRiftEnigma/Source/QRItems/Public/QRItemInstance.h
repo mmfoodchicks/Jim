@@ -60,6 +60,11 @@ public:
 	UPROPERTY(BlueprintReadOnly, Replicated, Category = "Item|Weapon")
 	int32 LoadedRounds = -1;
 
+	// This gun is jammed: it stays so in the pack and on the ground until
+	// someone clears it. Save v16.
+	UPROPERTY(BlueprintReadOnly, Replicated, Category = "Item|Weapon")
+	bool bJammed = false;
+
 	// What is fitted to this weapon: ATT_ ids, at most one per slot
 	// (QRArmoryRules), and for a bow or crossbow the AMO_ id of the arrow
 	// type it is set to shoot. Changed only through UQRWeaponComponent

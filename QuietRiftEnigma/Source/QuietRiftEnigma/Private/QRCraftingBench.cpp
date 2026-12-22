@@ -17,6 +17,7 @@
 #include "Net/UnrealNetwork.h"
 #include "QRResearchComponent.h"
 #include "QRItemDefinition.h"
+#include "QRItemInstance.h"
 #include "QRWorldItem.h"
 #include "QRDepotActor.h"
 #include "GameFramework/GameStateBase.h"
@@ -299,6 +300,14 @@ void AQRCraftingBench::HandleCraftOverflow(FName ItemId, int32 Quantity)
 	if (AQRWorldItem* Drop = W->SpawnActor<AQRWorldItem>(AQRWorldItem::StaticClass(), At, FRotator::ZeroRotator, SP))
 	{
 		Drop->InitializeFrom(Def, Quantity);
+		if (Def->Category == EQRItemCategory::Weapon)
+		{
+			// A new gun is empty, on the ground as in the pack.
+			UQRItemInstance* Made = NewObject<UQRItemInstance>(this);
+			Made->Initialize(Def, Quantity);
+			Made->LoadedRounds = 0;
+			Drop->CaptureInstanceState(Made);
+		}
 	}
 }
 

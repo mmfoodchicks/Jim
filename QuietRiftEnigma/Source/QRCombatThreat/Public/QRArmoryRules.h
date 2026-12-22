@@ -35,22 +35,23 @@ namespace QRArmoryRules
 		float Reload     = 1.0f;
 		float Zoom       = 1.0f;   // 1 = no magnification
 		bool  bAimSpread = false;  // spread change counts only while aiming (optics)
+		float AimAdd     = 0.0f;   // seconds more to bring the gun to the eye
 	};
 
 	// Id in upper case. Slot None = not an attachment.
 	constexpr FPart PartFor(std::string_view Id)
 	{
 		if (!Has(Id, "ATT_")) return {};
-		//                                      slot               noise  kickV  kickH  spread mag    reload zoom  aim
+		//                                      slot               noise  kickV  kickH  spread mag    reload zoom  aim   +raise
 		if (Has(Id, "SUPPRESSOR"))    return { ESlot::Muzzle,      0.62f, 1.05f, 1.00f, 1.00f, 1.00f, 1.00f, 1.0f, false };
 		if (Has(Id, "COMPENSATOR"))   return { ESlot::Muzzle,      1.06f, 0.82f, 1.05f, 1.00f, 1.00f, 1.00f, 1.0f, false };
 		if (Has(Id, "VERTICAL_GRIP")) return { ESlot::Underbarrel, 1.00f, 0.90f, 0.80f, 0.92f, 1.00f, 1.00f, 1.0f, false };
 		if (Has(Id, "STOCK_PAD"))     return { ESlot::Stock,       1.00f, 0.88f, 0.92f, 1.00f, 1.00f, 1.00f, 1.0f, false };
 		if (Has(Id, "EXT_MAG"))       return { ESlot::Magazine,    1.00f, 1.00f, 1.00f, 1.00f, 1.35f, 1.08f, 1.0f, false };
-		if (Has(Id, "RED_DOT"))       return { ESlot::Optic,       1.00f, 1.00f, 1.00f, 0.85f, 1.00f, 1.00f, 1.0f, true };
-		if (Has(Id, "16X"))           return { ESlot::Optic,       1.00f, 1.00f, 1.00f, 0.62f, 1.00f, 1.00f, 16.0f, true };
-		if (Has(Id, "8X"))            return { ESlot::Optic,       1.00f, 1.00f, 1.00f, 0.68f, 1.00f, 1.00f, 8.0f, true };
-		if (Has(Id, "4X"))            return { ESlot::Optic,       1.00f, 1.00f, 1.00f, 0.75f, 1.00f, 1.00f, 4.0f, true };
+		if (Has(Id, "RED_DOT"))       return { ESlot::Optic,       1.00f, 1.00f, 1.00f, 0.85f, 1.00f, 1.00f, 1.0f, true, 0.02f };
+		if (Has(Id, "16X"))           return { ESlot::Optic,       1.00f, 1.00f, 1.00f, 0.62f, 1.00f, 1.00f, 16.0f, true, 0.22f };
+		if (Has(Id, "8X"))            return { ESlot::Optic,       1.00f, 1.00f, 1.00f, 0.68f, 1.00f, 1.00f, 8.0f, true, 0.14f };
+		if (Has(Id, "4X"))            return { ESlot::Optic,       1.00f, 1.00f, 1.00f, 0.75f, 1.00f, 1.00f, 4.0f, true, 0.08f };
 		return {};
 	}
 
@@ -75,6 +76,22 @@ namespace QRArmoryRules
 		if (Has(Id, "PISTOL"))    return { M | G | O, 1.0f, 1.0f };
 		if (Has(Id, "CROSSBOW"))  return { O, 4.0f, 1.0f };
 		return {};
+	}
+
+	// Seconds from the hip to the eye with nothing fitted. A shield or a blade
+	// comes up fastest, a two-metre rifle slowest.
+	constexpr float AimSeconds(std::string_view Id)
+	{
+		if (Has(Id, "SMG"))       return 0.20f;
+		if (Has(Id, "CARBINE"))   return 0.24f;
+		if (Has(Id, "LONGRANGE")) return 0.40f;
+		if (Has(Id, "PUMP") || Has(Id, "SHOTGUN")) return 0.26f;
+		if (Has(Id, "DMR"))       return 0.30f;
+		if (Has(Id, "SNIPER"))    return 0.34f;
+		if (Has(Id, "PISTOL"))    return 0.17f;
+		if (Has(Id, "CROSSBOW"))  return 0.30f;
+		if (Has(Id, "BOW"))       return 0.38f;   // the draw
+		return 0.18f;
 	}
 
 	enum class EFit : unsigned char { Ok, NotAPart, NoSlotOnGun, SlotTaken, ZoomTooStrong };
@@ -102,6 +119,7 @@ namespace QRArmoryRules
 		float AimSpread = 1.0f;   // while aiming only
 		float Mag = 1.0f, Reload = 1.0f;
 		float Zoom = 1.0f;        // strongest fitted optic
+		float AimAdd = 0.0f;      // seconds more to raise the gun
 		bool  bSuppressed = false;
 		bool  bOptic = false;
 	};
@@ -115,6 +133,7 @@ namespace QRArmoryRules
 		Mods.KickH  *= Part.KickH;
 		Mods.Mag    *= Part.Mag;
 		Mods.Reload *= Part.Reload;
+		Mods.AimAdd += Part.AimAdd;
 		if (Part.bAimSpread) Mods.AimSpread *= Part.Spread; else Mods.Spread *= Part.Spread;
 		if (Part.Zoom > Mods.Zoom) Mods.Zoom = Part.Zoom;
 		if (Part.Slot == ESlot::Optic) Mods.bOptic = true;

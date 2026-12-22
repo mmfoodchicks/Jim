@@ -1106,6 +1106,7 @@ void AQRGameMode::CaptureWorldItems(UWorld* W, TArray<FQRWorldItemSaveData>& Out
 			S.Item.bLiquidSafe    = WI->bLiquidSafe;
 			S.Item.LoadedRounds   = WI->LoadedRounds;
 			S.Item.FittedParts    = WI->FittedParts;     // v16
+			S.Item.bJammed        = WI->bJammed;
 		}
 		S.Location = WI->GetActorLocation();
 		S.Rotation = WI->GetActorRotation();
@@ -1162,6 +1163,7 @@ void AQRGameMode::RestoreWorldItems(UWorld* W, const TArray<FQRWorldItemSaveData
 			WI->bLiquidSafe       = S.Item.bLiquidSafe;
 			WI->LoadedRounds      = S.Item.LoadedRounds;
 			WI->FittedParts       = S.Item.FittedParts;
+			WI->bJammed           = S.Item.bJammed;
 		}
 		++Restored;
 	}

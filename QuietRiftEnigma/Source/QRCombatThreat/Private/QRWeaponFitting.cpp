@@ -231,6 +231,8 @@ void UQRWeaponComponent::ApplyFittedParts()
 	PartAimSpreadMult    = Mods.AimSpread;
 	PartNoiseMult        = Mods.Noise;
 	PartZoom             = FMath::Max(Mods.Zoom, Gun.BuiltInZoom);
+	bPartOptic           = Mods.bOptic;
+	AimSeconds           = QRArmoryRules::AimSeconds(GunId) + Mods.AimAdd;
 	const AActor* Holder = GetOwner();
 	if (Holder && Holder->HasAuthority()) bHasSuppressor = Mods.bSuppressed;
 }

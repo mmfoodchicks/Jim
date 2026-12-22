@@ -61,6 +61,9 @@ struct QRSAVENET_API FQRItemSaveData
 	// SaveVersion 16: attachments fitted to a weapon and a bow's chosen
 	// arrow type (UQRItemInstance::FittedParts). Empty on older saves.
 	UPROPERTY() TArray<FName> FittedParts;
+
+	// SaveVersion 16: a jam stays in the gun (UQRItemInstance::bJammed).
+	UPROPERTY() bool bJammed = false;
 };
 
 // SaveVersion 4: an item lying on the ground (dropped, wreck loot not yet

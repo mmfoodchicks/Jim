@@ -171,6 +171,13 @@ void AQRHUD::DrawReticle()
 		DrawRect(FLinearColor(0.f,0.f,0.f,.45f),X-S,Y-S,W+2.f*S,H+2.f*S);
 		DrawRect(FLinearColor(1.f,1.f,1.f,.85f),X,Y,W,H);
 	};
+	if (bReticleRedDot)
+	{
+		const float Glow=7.f*S, Core=3.f*S;
+		DrawRect(FLinearColor(1.f,.04f,.02f,.22f),CX-Glow*.5f,CY-Glow*.5f,Glow,Glow);
+		DrawRect(FLinearColor(1.f,.10f,.06f,.95f),CX-Core*.5f,CY-Core*.5f,Core,Core);
+		return;
+	}
 	if (ReticleSpread<0.f)
 	{
 		Mark(CX-Thin*.5f,CY-Thin*.5f,Thin,Thin);

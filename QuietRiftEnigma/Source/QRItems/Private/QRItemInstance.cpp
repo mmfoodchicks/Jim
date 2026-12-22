@@ -19,6 +19,7 @@ void UQRItemInstance::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutL
 	DOREPLIFETIME(UQRItemInstance, LiquidML);
 	DOREPLIFETIME(UQRItemInstance, bLiquidSafe);
 	DOREPLIFETIME(UQRItemInstance, LoadedRounds);
+	DOREPLIFETIME(UQRItemInstance, bJammed);
 	DOREPLIFETIME(UQRItemInstance, FittedParts);
 	DOREPLIFETIME(UQRItemInstance, ContainerKind);
 	DOREPLIFETIME(UQRItemInstance, GridX);
@@ -37,6 +38,7 @@ void UQRItemInstance::Initialize(const UQRItemDefinition* InDefinition, int32 In
 	LiquidML       = 0;
 	bLiquidSafe    = false;
 	LoadedRounds   = -1;
+	bJammed        = false;
 	FittedParts.Reset();
 
 	if (Definition)
@@ -64,6 +66,7 @@ void UQRItemInstance::CopyStateFrom(const UQRItemInstance* Other)
 	LiquidML       = Other->LiquidML;
 	bLiquidSafe    = Other->bLiquidSafe;
 	LoadedRounds   = Other->LoadedRounds;
+	bJammed        = Other->bJammed;
 	FittedParts    = Other->FittedParts;
 	RefreshSpoilState();
 }

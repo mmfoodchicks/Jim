@@ -1057,7 +1057,12 @@ void UQRCraftingComponent::DeliverOutput(FName ItemId, int32 Quantity, TArray<FN
 		{
 			if (!Inv || Left <= 0) return;
 			int32 Remainder = Left;
-			Inv->TryAddByDefinition(Def, Left, Remainder);
+			auto* Made = NewObject<UQRItemInstance>(Inv);
+			Made->Initialize(Def, Left);
+			// Straight off the bench a gun is empty. (One without a count of
+			// its own is "found loaded" and would come with a free magazine.)
+			if (Def->Category == EQRItemCategory::Weapon) Made->LoadedRounds = 0;
+			Inv->TryAddItem(Made, Remainder);
 			Left = FMath::Clamp(Remainder, 0, Left);
 		};
 		AddTo(Output);

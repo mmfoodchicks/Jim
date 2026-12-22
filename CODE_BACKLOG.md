@@ -12,8 +12,8 @@ When a line changes, update it here in the same commit.
 
 ## 1. Player and weapons
 
-- [~] 1.1 **Aiming down the real sights.** Today the view only zooms and the gun stays at the hip.
-- [~] 1.2 **Each gun keeps its own jam and magazine.** Swapping guns clears a jam, and a new gun comes loaded.
+- [x] 1.1 **Aiming down the real sights**, with raise time, sway, red dot and a melee guard (report 16).
+- [x] 1.2 **Each gun keeps its own jam and magazine**; a crafted gun starts empty.
 - [~] 1.3 **Stance and noise on the HUD**, one noise rule for animals and raiders (GDD 12, 15).
 - [ ] 1.4 **Character creator.** The look is stored (`FQRCharacterAppearance`); there is no screen for it.
 - [ ] 1.5 **Sleeping in co-op.** Resting works solo only.

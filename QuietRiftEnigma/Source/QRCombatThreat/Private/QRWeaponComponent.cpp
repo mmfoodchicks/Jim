@@ -392,6 +392,9 @@ void UQRWeaponComponent::BindItemInstance(UQRItemInstance* Item)
 	}
 	ApplyFittedParts();
 	RefreshFouling();
+	// The jam belongs to the gun as well. (Free ammo never jams, and only a
+	// firearm can.)
+	bIsJammed = Item && Item->bJammed && IsFirearm() && !bUnlimitedAmmo;
 }
 
 void UQRWeaponComponent::RefreshFouling()
@@ -452,6 +455,7 @@ bool UQRWeaponComponent::TryFire(AActor* Target, UQRItemInstance* AmmoInstance)
 	{
 		bIsJammed   = true;
 		WeaponState = EQRWeaponState::Jammed;
+		if (UQRItemInstance* Gun = BoundItem.Get()) Gun->bJammed = true;
 		OnWeaponJammed.Broadcast();
 		OnAmmoChanged.Broadcast(CurrentAmmo);   // the readout shows the jam
 		return false;
@@ -648,6 +652,7 @@ void UQRWeaponComponent::ClearJam()
 	if (bIsJammed || WeaponState == EQRWeaponState::Jammed)
 	{
 		bIsJammed     = false;
+		if (UQRItemInstance* Gun = BoundItem.Get()) Gun->bJammed = false;
 		WeaponState   = (CurrentAmmo > 0 || bUnlimitedAmmo) ? EQRWeaponState::Ready : EQRWeaponState::Empty;
 		OnAmmoChanged.Broadcast(CurrentAmmo);
 	}

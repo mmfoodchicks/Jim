@@ -1,4 +1,5 @@
 #include "QRFPViewComponent.h"
+#include "QRAimRules.h"
 #include "Camera/CameraComponent.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -42,13 +43,35 @@ void UQRFPViewComponent::SetCameraTarget(UCameraComponent* InCamera)
 	{
 		BaseCameraRelLocation = CameraTarget->GetRelativeLocation();
 		CurrentEyeZ = BaseCameraRelLocation.Z;
-		CurrentADSOffset = FVector::ZeroVector;
 	}
 }
 
 void UQRFPViewComponent::SetADS(bool bAiming)
 {
 	bIsADS = bAiming;
+}
+
+void UQRFPViewComponent::SetAimStyle(float InZoom, float InSecondsUp)
+{
+	StyleZoom = InZoom;
+	StyleSecondsUp = FMath::Clamp(InSecondsUp, 0.05f, 2.0f);
+}
+
+bool UQRFPViewComponent::IsAimSteady() const
+{
+	return bIsADS && AimAlpha >= QRAimRules::AimedFrom;
+}
+
+bool UQRFPViewComponent::IsScopedIn() const
+{
+	return bIsADS && bScopeAvailable && AimAlpha >= QRAimRules::ScopeFrom;
+}
+
+float UQRFPViewComponent::GetLookScale() const
+{
+	if (AimAlpha <= 0.0f || !CameraTarget) return 1.0f;
+	return QRAimRules::LookScale(CameraTarget->FieldOfView, BaseFOV)
+		* FMath::Lerp(1.0f, ADSLookSensitivityMult, AimAlpha);
 }
 
 void UQRFPViewComponent::SetLeanInput(float Direction)
@@ -116,25 +139,37 @@ void UQRFPViewComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 	const bool bSprinting = QueryIsSprinting();
 	const bool bCrouched  = OwnerCharacter->bIsCrouched;
 
-	// ── 1. FOV blend ────────────────────────────
-	// ADS wins over sprint (you can't aim while sprinting in most games anyway).
-	// Scope tier wins over regular ADS when bScopeAvailable is true.
-	// ScopeZoomMultiplier scales beyond the baseline 4× scope by dividing
-	// further -- 8× = ScopeFOV/2, 16× = ScopeFOV/4 (the v8 patch optics).
-	float TargetFOV = BaseFOV;
-	if (bIsADS && bScopeAvailable)
-	{
-		TargetFOV = ScopeFOV;
-		if (ScopeZoomMultiplier > 1.0f)
-		{
-			TargetFOV = FMath::Clamp(ScopeFOV / ScopeZoomMultiplier, 2.0f, ScopeFOV);
-		}
-	}
-	else if (bIsADS)               TargetFOV = ADSFOV;
-	else if (bSprinting)           TargetFOV = SprintFOV;
+	// ── 1. Raising the weapon, and the FOV with it ─
+	// Runs on the server's copy too, so a guest's shot counts as aimed there
+	// when it does here.
+	AimAlpha = QRAimRules::StepAim(AimAlpha, bIsADS, StyleSecondsUp, DeltaTime);
+	const bool bScopedIn = IsScopedIn();
 
-	const float NewFOV = FMath::FInterpTo(CameraTarget->FieldOfView, TargetFOV,
-	                                        DeltaTime, FOVInterpSpeed);
+	const float Zoom = StyleZoom > 0.0f ? StyleZoom
+		: 1.0f / FMath::Max(FMath::Tan(FMath::DegreesToRadians(ADSFOV * 0.5f)), 0.05f);
+	const float RaisedFOV = QRAimRules::RaisedFov(BaseFOV, Zoom);
+	float NewFOV;
+	if (bScopedIn)
+	{
+		// The scope picture replaces the view at once, like an eye reaching
+		// the ocular. 4x is the baseline; 8x halves it, 16x quarters it (the
+		// v8 patch optics).
+		NewFOV = FMath::Clamp(ScopeFOV / FMath::Max(ScopeZoomMultiplier, 1.0f), 2.0f, ScopeFOV);
+	}
+	else if (bWasScopedIn)
+	{
+		NewFOV = RaisedFOV;   // out of the ocular: back to the raised view
+	}
+	else if (AimAlpha > 0.0f)
+	{
+		NewFOV = FMath::Lerp(BaseFOV, RaisedFOV, QRAimRules::Smooth(AimAlpha));
+	}
+	else
+	{
+		NewFOV = FMath::FInterpTo(CameraTarget->FieldOfView, bSprinting ? SprintFOV : BaseFOV,
+		                          DeltaTime, FOVInterpSpeed);
+	}
+	bWasScopedIn = bScopedIn;
 	CameraTarget->SetFieldOfView(NewFOV);
 
 	// ── 2. Eye-height blend (crouch) ────────────
@@ -154,17 +189,17 @@ void UQRFPViewComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 	const float TargetEyeZ = bCrouched ? CrouchedEyeHeight : StandingEyeHeight;
 	CurrentEyeZ = FMath::FInterpTo(CurrentEyeZ, TargetEyeZ, DeltaTime, CrouchInterpSpeed);
 
-	// ── 3. ADS camera offset ────────────────────
-	const FVector TargetADSOffset = bIsADS ? ADSCameraOffset : FVector::ZeroVector;
-	CurrentADSOffset = FMath::VInterpTo(CurrentADSOffset, TargetADSOffset, DeltaTime, ADSInterpSpeed);
-
+	// ── 3. Aim camera offset ────────────────────
 	// Rebuilt from the base every frame; bob and lean below add on top
 	// and are gone again next frame.
-	FVector RelLoc = BaseCameraRelLocation + CurrentADSOffset;
-	RelLoc.Z = CurrentEyeZ + CurrentADSOffset.Z;
+	const FVector AimOffset = ADSCameraOffset * QRAimRules::Smooth(AimAlpha);
+	FVector RelLoc = BaseCameraRelLocation + AimOffset;
+	RelLoc.Z = CurrentEyeZ + AimOffset.Z;
 
 	// ── 4. Head bob ─────────────────────────────
-	if (bHeadBobEnabled && !bIsADS)
+	// It fades as the weapon comes up instead of stopping dead.
+	const float BobScale = 1.0f - AimAlpha;
+	if (bHeadBobEnabled && BobScale > 0.0f)
 	{
 		// Amplitude scales with speed, frequency stays constant.
 		const float Speed = OwnerCharacter->GetVelocity().Size2D();
@@ -178,8 +213,8 @@ void UQRFPViewComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 			BobPhase += DeltaTime * BobFrequency * (1.0f + SpeedFactor) * (2.0f * PI);
 			const float BobZ = FMath::Sin(BobPhase * 2.0f) * BobAmplitudeZ * SpeedFactor;
 			const float BobY = FMath::Sin(BobPhase)        * BobAmplitudeY * SpeedFactor;
-			RelLoc.Z += BobZ;
-			RelLoc.Y += BobY;
+			RelLoc.Z += BobZ * BobScale;
+			RelLoc.Y += BobY * BobScale;
 		}
 	}
 	else
@@ -221,6 +256,21 @@ void UQRFPViewComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 	{
 		FRotator CR = C->GetControlRotation();
 		CR.Roll = EffectiveLean * MaxLeanRollDeg;
+
+		// ── 6. Drift of the aim ─────────────────
+		// It moves the view itself, so the shot goes where the sights are.
+		if (OwnerCharacter->IsLocallyControlled())
+		{
+			SwaySeconds = AimAlpha > 0.0f ? SwaySeconds + DeltaTime : 0.0f;
+			float Yaw = 0.0f, PitchUp = 0.0f;
+			QRAimRules::SwayAt(SwaySeconds, Yaw, PitchUp);
+			// From nothing at the start, so raising a gun never jolts the view.
+			const float Size = SwayDegrees * AimAlpha * FMath::Min(SwaySeconds, 1.0f);
+			const FVector2D Sway(Yaw * Size, PitchUp * Size);
+			CR.Yaw   += Sway.X - LastSway.X;
+			CR.Pitch += Sway.Y - LastSway.Y;
+			LastSway = Sway;
+		}
 		C->SetControlRotation(CR);
 	}
 

@@ -187,6 +187,7 @@ void AQRWorldItem::CaptureInstanceState(const UQRItemInstance* From)
 	bLiquidSafe       = From->bLiquidSafe;
 	LoadedRounds      = From->LoadedRounds;
 	FittedParts       = From->FittedParts;
+	bJammed           = From->bJammed;
 }
 
 bool AQRWorldItem::TryPickup(AActor* Picker)
@@ -218,6 +219,7 @@ bool AQRWorldItem::TryPickup(AActor* Picker)
 		Staging->bLiquidSafe    = bLiquidSafe;
 		Staging->LoadedRounds   = LoadedRounds;
 		Staging->FittedParts    = FittedParts;
+		Staging->bJammed        = bJammed;
 	}
 	int32 Remainder = 0;
 	LastPickup = Inv->TryAddItem(Staging, Remainder);

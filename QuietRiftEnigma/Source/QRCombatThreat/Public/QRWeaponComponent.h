@@ -394,6 +394,18 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Weapon|Attachments")
 	float GetNoiseRadiusMeters() const;
 
+	// Seconds from the hip to the eye, with the optic that is fitted.
+	UFUNCTION(BlueprintPure, Category = "Weapon")
+	float GetAimTimeSeconds() const { return AimSeconds; }
+
+	// Magnification of the optic on this gun; 1 = none.
+	UFUNCTION(BlueprintPure, Category = "Weapon")
+	float GetOpticZoom() const { return PartZoom; }
+
+	// A red dot: an optic with no magnification.
+	UFUNCTION(BlueprintPure, Category = "Weapon")
+	bool HasDotSight() const { return bPartOptic && PartZoom < 4.0f; }
+
 	// What the first-person view should do on aim for the gun in hand:
 	// whether to show the scope, and UQRFPViewComponent's zoom multiplier
 	// (1 = its 4x baseline, 2 = 8x, 4 = 16x). Counts a built-in scope
@@ -613,6 +625,8 @@ private:
 	float PartAimSpreadMult = 1.0f;
 	float PartNoiseMult     = 1.0f;
 	float PartZoom          = 1.0f;
+	bool  bPartOptic        = false;
+	float AimSeconds        = 0.24f;
 	FTimerHandle JamTimerHandle;
 
 	// Sets FoulingFactor from the bound item's condition.

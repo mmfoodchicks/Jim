@@ -3,6 +3,9 @@
 // that file navigable; these are ordinary AQRCharacter members.
 
 #include "QRCharacter.h"
+#include "QRAimRules.h"
+#include "QRArmoryIds.h"
+#include "QRFPViewComponent.h"
 #include "QRHotbarComponent.h"
 #include "QRInventoryComponent.h"
 #include "QRItemInstance.h"
@@ -145,6 +148,71 @@ bool AQRCharacter::SwingPose(float T, FVector& OutLoc, FRotator& OutRot) const
 	return true;
 }
 
+// ── Aiming ──────────────────────────────────────────────────────
+
+void AQRCharacter::PickAimHold(const UQRItemDefinition* Def, const UStaticMesh* HeldModel)
+{
+	bHeldHasAim = false;
+	bHeldAimSights = false;
+	// Only something you shoot brings the view closer.
+	HeldAimZoom = (Def && Def->Category == EQRItemCategory::Weapon && Weapon && Weapon->UsesAmmo()) ? 0.0f : 1.0f;
+	HeldAimAnchor = HeldHandAnchor;
+	HeldAimTurn = HeldHandRotation;
+	// Only real-size models have sights where the numbers say they are.
+	if (!Def || !HeldModel || !bHeldUsesGripSocket || Def->Category != EQRItemCategory::Weapon) return;
+
+	const std::string Id = QRRuleId(Def->ItemId);
+	QRAimRules::FHold Hold;
+	QRAimRules::FSight Sight;
+	bool bSights = QRAimRules::SightFor(Id, Sight);
+	const UStaticMeshSocket* Rear  = HeldModel->FindSocket(TEXT("SightRear"));
+	const UStaticMeshSocket* Front = HeldModel->FindSocket(TEXT("SightFront"));
+	if (Rear && Front)
+	{
+		// A model that brings its own sight points needs no numbers in code.
+		const FVector R = Rear->RelativeLocation - HeldGripOffset, F = Front->RelativeLocation - HeldGripOffset;
+		Sight.RearX  = float(R.X);
+		Sight.RearZ  = float(R.Z);
+		Sight.FrontX = float(F.X);
+		Sight.FrontZ = float(F.Z);
+		bSights = true;
+	}
+	if (bSights) Hold = QRAimRules::HoldFor(Sight);
+	else if (QRAimRules::RaisedHoldFor(Id, float(HeldModel->GetBoundingBox().Max.Z - HeldGripOffset.Z), Hold)) HeldAimZoom = QRAimRules::RaisedZoom(Id);
+	else if (Weapon && Weapon->WeaponType == EQRWeaponType::Melee)
+	{
+		Hold = QRAimRules::GuardHold();
+	}
+	else return;
+
+	bHeldHasAim = true;
+	bHeldAimSights = bSights;
+	HeldAimAnchor = FVector(Hold.X, Hold.Y, Hold.Z);
+	HeldAimTurn = FRotator(Hold.Pitch, Hold.Yaw, Hold.Roll);
+}
+
+void AQRCharacter::StopAiming()
+{
+	bUseStartedADS = false;
+	if (CachedView) CachedView->SetADS(false);
+}
+
+float AQRCharacter::GuardedDamage(float Incoming, const AActor* Attacker)
+{
+	const UWorld* W = GetWorld();
+	if (Incoming <= 0.0f || !Attacker || !W || !Weapon || Weapon->bIsShield || Weapon->WeaponType != EQRWeaponType::Melee
+		|| Weapon->WeaponState == EQRWeaponState::Holstered || !CachedView || !CachedView->IsAimSteady()) return Incoming;
+	if (W->GetTimeSeconds() < ServerNextSwingTime) return Incoming;   // still in its own swing
+	UQRItemInstance* Held = Inventory ? Inventory->HandSlot.Get() : nullptr;
+	if (!Held || !Held->IsValid() || Held->IsBroken()) return Incoming;
+	const FVector To = Attacker->GetActorLocation() - GetActorLocation();
+	if (To.Size2D() > QRAimRules::GuardReachCm
+		|| FVector::DotProduct(GetActorForwardVector(), To.GetSafeNormal2D()) < 0.4) return Incoming;
+	const float Stopped = Incoming * QRAimRules::GuardStops(QRRuleId(Held->Definition->ItemId));
+	WearProtection(Held, Stopped);
+	return Incoming - Stopped;
+}
+
 void AQRCharacter::UpdateHeldPose(float DeltaTime)
 {
 	const UWorld* W = GetWorld();
@@ -185,7 +253,21 @@ void AQRCharacter::UpdateHeldPose(float DeltaTime)
 	FRotator SwingRot;
 	const bool bSwinging = SwingPose(float(Now - SwingVisStart), SwingLoc, SwingRot);
 
-	const bool bOffset = E > 0.0f || bSwinging;
+	// Raised to the eye. A gun keeps step with the view, so its sights are on
+	// the middle of the screen exactly when the view has finished narrowing; a
+	// guard drops for a swing and comes back after it.
+	const float Raised = (CachedView && bHeldHasAim) ? QRAimRules::Smooth(CachedView->GetAimAlpha()) : 0.0f;
+	HeldAimBlend = bHeldAimSights ? Raised
+		: FMath::FInterpTo(HeldAimBlend, bSwinging ? 0.0f : Raised, DeltaTime, 14.0f);
+	const bool bScopedIn = bLocal && CachedView && CachedView->IsScopedIn();
+	if (bLocal && CachedView)
+	{
+		const bool bAims = Raised > 0.0f && Weapon && Weapon->UsesAmmo();
+		CachedView->SetSwayDegrees(bAims ? QRAimRules::SwayDegrees(Weapon->GetOpticZoom(), bIsCrouched,
+			float(GetVelocity().Size2D()), Breath.Left / QRSurvivalRules::BreathMax) : 0.0f);
+	}
+
+	const bool bOffset = E > 0.0f || bSwinging || HeldAimBlend > 0.0f;
 	if (bOffset || bHeldPoseOffset) bDirty = true;   // one more write to settle at rest
 	bHeldPoseOffset = bOffset;
 
@@ -197,9 +279,14 @@ void AQRCharacter::UpdateHeldPose(float DeltaTime)
 		const FRotator LowerRot(-55.0f * E, 0.0f, 25.0f * E);
 		if (HeldItemMesh && HeldItemMesh->GetAttachParent() == FirstPersonCamera.Get())
 		{
+			// Shouldered, the kick goes into the view, not into the gun: the
+			// sights stay near the middle through a burst.
+			const float KickTurn = 1.0f - 0.75f * HeldAimBlend, KickBack = 1.0f - 0.5f * HeldAimBlend;
 			HeldItemMesh->SetRelativeLocationAndRotation(
-				HeldItemBaseLocation + WeaponRecoilLoc + GatherOffset + SwingLoc + LowerLoc,
-				HeldItemBaseRotation + WeaponRecoilRot + SwingRot + LowerRot);
+				FMath::Lerp(HeldItemBaseLocation, HeldAimLocation, HeldAimBlend)
+					+ WeaponRecoilLoc * KickBack + GatherOffset + SwingLoc + LowerLoc,
+				FMath::Lerp(HeldItemBaseRotation, HeldAimRotation, HeldAimBlend)
+					+ WeaponRecoilRot * KickTurn + SwingRot + LowerRot);
 		}
 		if (ArmsMesh)
 		{
@@ -211,8 +298,9 @@ void AQRCharacter::UpdateHeldPose(float DeltaTime)
 			ArmsMesh->SetRelativeLocation(ArmsRestLocation + GatherOffset + LowerLoc + SwingLoc * 0.6f);
 		}
 		// Fully stowed: hidden, so the old item never flashes as the new
-		// mesh is set at the midpoint.
-		if (HeldItemMesh) HeldItemMesh->SetHiddenInGame(E > 0.97f);
+		// mesh is set at the midpoint. Behind a scope: hidden, the eye is
+		// looking through it.
+		if (HeldItemMesh) HeldItemMesh->SetHiddenInGame(E > 0.97f || bScopedIn);
 	}
 
 	// Third person, for everyone else: the item tips down out of the hand

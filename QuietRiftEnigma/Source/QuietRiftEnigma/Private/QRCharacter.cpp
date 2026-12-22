@@ -35,6 +35,7 @@
 #include "QRGameplayTags.h"
 #include "QRWorkTools.h"
 #include "QRHarvestRules.h"
+#include "QRAimRules.h"
 #include "QRFPViewComponent.h"
 #include "QRHotbarHUDWidget.h"
 #include "QRCreativeBrowserWidget.h"
@@ -912,18 +913,13 @@ void AQRCharacter::Look(const FInputActionValue& Value)
 {
 	FVector2D LookVector = Value.Get<FVector2D>();
 
-	// Slow the mouse when aiming. Resolve the view component the SAME way
-	// SetADS does (FindComponentByClass), so we read the exact instance the
-	// ADS state was set on -- reading the C++ FPView member could be a
-	// different component than a BP-added one, which is why the slowdown
-	// wasn't applying even though the FOV zoom (driven by that other
-	// component) was.
+	// Slow the mouse as the view narrows. Resolve the view component the SAME
+	// way SetADS does (FindComponentByClass), so we read the exact instance
+	// the ADS state was set on -- the C++ FPView member could be a different
+	// component than a BP-added one.
 	UQRFPViewComponent* View = CachedView;
 	if (!View) View = FindComponentByClass<UQRFPViewComponent>();
-	if (View && View->IsADS())
-	{
-		LookVector *= View->ADSLookSensitivityMult;
-	}
+	if (View) LookVector *= View->GetLookScale();
 
 	// User sensitivity from the settings widget (persisted + live-pushed).
 	LookVector *= MouseSensitivityMult;
@@ -1201,7 +1197,7 @@ void AQRCharacter::TryFireWeapon()
 	bool           bAimed  = false;
 	if (UQRFPViewComponent* View = FindComponentByClass<UQRFPViewComponent>())
 	{
-		bAimed = View->IsADS();
+		bAimed = View->IsAimSteady();   // from the moment the gun is up, not the button
 	}
 
 	// Local cosmetic recoil — kick the held weapon mesh the instant we
@@ -1294,6 +1290,7 @@ void AQRCharacter::Server_Fire_Implementation(FVector TraceStart, FVector TraceF
 	{
 		TraceStart = Eye;
 	}
+	if (CachedView && !CachedView->IsADS()) bIsAimed = false;   // not without the button
 	// Authoritative shot — damage / ammo / FX. Recoil is a local cosmetic
 	// kick on the firer's weapon mesh (see TryFireWeapon), not applied here.
 	const FQRFireResult Result = Weapon->TryFireFromTrace(TraceStart, TraceForward, bIsAimed, bIsMoving, nullptr);
@@ -1381,6 +1378,8 @@ void AQRCharacter::ConfigureWeaponForHand(UQRItemInstance* HandInst, const UQRIt
 {
 	if (!Weapon || !HandDef) return;
 
+	StopAiming();
+
 	// Fire mode, rate of fire, magazine size and ammo id for this gun
 	// (name-based until the armory DataTable is wired into C++). Runs on
 	// the owning client too so its hold-to-fire cadence matches.
@@ -1391,8 +1390,7 @@ void AQRCharacter::ConfigureWeaponForHand(UQRItemInstance* HandInst, const UQRIt
 	// A1/A2: creative (read at use time from the replicated game state,
 	// F10-10) never spends ammo; nor does a gun with no ammo id (F10-5).
 	Weapon->bUnlimitedAmmo = AQRGameState::IsCreativeMode(this) || Weapon->AmmoItemId.IsNone();
-	Weapon->bIsJammed = false;
-	Weapon->BindItemInstance(HandInst);   // fouling is this gun's own condition
+	Weapon->BindItemInstance(HandInst);   // its own fouling, parts and jam
 	if (Weapon->IsAmmoFree())
 	{
 		Weapon->CurrentAmmo = Weapon->MagazineCapacity;
@@ -1400,7 +1398,8 @@ void AQRCharacter::ConfigureWeaponForHand(UQRItemInstance* HandInst, const UQRIt
 	else
 	{
 		// F10-3: this gun's own magazine. A never-loaded gun (-1) comes
-		// with a full magazine, like a weapon found loaded.
+		// with a full magazine, like a weapon found loaded; one from the
+		// bench has been given an empty one (UQRCraftingComponent).
 		if (HandInst && HandInst->LoadedRounds < 0)
 		{
 			HandInst->LoadedRounds = Weapon->MagazineCapacity;
@@ -1409,8 +1408,10 @@ void AQRCharacter::ConfigureWeaponForHand(UQRItemInstance* HandInst, const UQRIt
 			? FMath::Clamp(HandInst->LoadedRounds, 0, Weapon->MagazineCapacity)
 			: 0;
 	}
-	Weapon->WeaponState = (Weapon->CurrentAmmo > 0 || !Weapon->UsesAmmo())
-		? EQRWeaponState::Ready : EQRWeaponState::Empty;
+	// A jam stays in the gun: putting it away and drawing it again used to
+	// clear it.
+	Weapon->WeaponState = Weapon->bIsJammed ? EQRWeaponState::Jammed
+		: (Weapon->CurrentAmmo > 0 || !Weapon->UsesAmmo()) ? EQRWeaponState::Ready : EQRWeaponState::Empty;
 }
 
 void AQRCharacter::Server_Interact_Implementation(AActor* Target)
@@ -2653,6 +2654,7 @@ void AQRCharacter::RefreshHeldItemMesh()
 			if (LastConfiguredHand.IsValid() || Weapon->WeaponState != EQRWeaponState::Holstered)
 			{
 				Weapon->CancelReload();
+				StopAiming();
 			}
 			LastConfiguredHand = nullptr;
 			Weapon->WeaponState = EQRWeaponState::Holstered;
@@ -2684,11 +2686,12 @@ void AQRCharacter::RefreshHeldItemMesh()
 			const bool bShield = HandDef && HandDef->ItemId.ToString().Contains(TEXT("SHIELD"));
 			if (bShield)
 			{
-				// Shield on the forearm (strike face = mesh +X), pushed low
-				// and toward centre so it frames rather than fills the
-				// screen.
-				HeldHandAnchor   = FVector(46.0f, -6.0f, -36.0f);
-				HeldHandRotation = FRotator(0.0f, -25.0f, 0.0f);
+				// Shield on the forearm (strike face = mesh +X), low and to
+				// the side: a riot shield used to cover the middle of the
+				// screen while it was only being carried.
+				const QRAimRules::FHold Rest = QRAimRules::ShieldAtRest(float(Box.Max.Z - HeldGripOffset.Z));
+				HeldHandAnchor   = FVector(Rest.X, Rest.Y, Rest.Z);
+				HeldHandRotation = FRotator(Rest.Pitch, Rest.Yaw, Rest.Roll);
 			}
 			else if (!bFirearm && Reach > 90.0f)
 			{
@@ -2738,6 +2741,7 @@ void AQRCharacter::RefreshHeldItemMesh()
 		HeldItemMesh->SetRelativeScale3D(FVector(1.0f));
 	}
 
+	PickAimHold(HandDef, TargetMesh);
 	RefreshScopeView();
 
 	// Handedness applied last so the negative-Y scale flip composes with
@@ -2760,12 +2764,17 @@ void AQRCharacter::ApplyHandednessToHeldMesh()
 	// Anchor + rotation picked per item in RefreshHeldItemMesh.
 	HeldItemBaseLocation = HeldHandAnchor;
 	HeldItemBaseRotation = HeldHandRotation;
+	HeldAimLocation      = HeldAimAnchor;
+	HeldAimRotation      = HeldAimTurn;
 
 	if (bIsLeftHanded)
 	{
 		HeldItemBaseLocation.Y    = -HeldItemBaseLocation.Y;
 		HeldItemBaseRotation.Yaw  = -HeldItemBaseRotation.Yaw;
 		HeldItemBaseRotation.Roll = -HeldItemBaseRotation.Roll;
+		HeldAimLocation.Y         = -HeldAimLocation.Y;
+		HeldAimRotation.Yaw       = -HeldAimRotation.Yaw;
+		HeldAimRotation.Roll      = -HeldAimRotation.Roll;
 	}
 
 	// Mirror the geometry itself so the ejection port, charging handle,
@@ -2780,10 +2789,13 @@ void AQRCharacter::ApplyHandednessToHeldMesh()
 	if (bHeldUsesGripSocket)
 	{
 		HeldItemBaseLocation -= HeldItemBaseRotation.RotateVector(HeldGripOffset * Scale);
+		HeldAimLocation      -= HeldAimRotation.RotateVector(HeldGripOffset * Scale);
 	}
 
-	HeldItemMesh->SetRelativeLocation(HeldItemBaseLocation);
-	HeldItemMesh->SetRelativeRotation(HeldItemBaseRotation);
+	// Where UpdateHeldPose has it: this also runs on every inventory change,
+	// the round a shot spends included, and must not drop a raised gun.
+	HeldItemMesh->SetRelativeLocation(FMath::Lerp(HeldItemBaseLocation, HeldAimLocation, HeldAimBlend));
+	HeldItemMesh->SetRelativeRotation(FMath::Lerp(HeldItemBaseRotation, HeldAimRotation, HeldAimBlend));
 }
 
 void AQRCharacter::SetLeftHanded(bool bLeft)
@@ -2915,6 +2927,8 @@ float AQRCharacter::FilterIncomingDamage(float Amount, AActor* DamageCauser)
 			WearProtection(Shield, Blocked);
 		}
 	}
+
+	Incoming = GuardedDamage(Incoming, DamageCauser);
 
 	// Hit feedback. Rate-limited: hazard zones and the fogleech swarm
 	// apply damage every frame.

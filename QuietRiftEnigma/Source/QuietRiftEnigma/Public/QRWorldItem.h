@@ -79,6 +79,9 @@ public:
 	UPROPERTY(BlueprintReadOnly, Category = "World Item")
 	int32 LoadedRounds = -1;
 
+	UPROPERTY(BlueprintReadOnly, Category = "World Item")
+	bool bJammed = false;
+
 	// Sights, muzzles and grips on a dropped gun.
 	UPROPERTY(BlueprintReadOnly, Category = "World Item")
 	TArray<FName> FittedParts;

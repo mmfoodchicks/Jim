@@ -121,9 +121,12 @@ public:
 
 	// The mark in the middle of the screen. SpreadDegrees is the cone of the
 	// gun in hand (four lines that open and close with it); below zero is a
-	// plain dot. AQRCharacter pushes it every frame. A CrosshairWidgetClass
-	// replaces it.
-	void SetReticle(bool bShow, float SpreadDegrees) { bReticle=bShow; ReticleSpread=SpreadDegrees; }
+	// plain dot, red and glowing for a red dot sight. AQRCharacter pushes it
+	// every frame. A CrosshairWidgetClass replaces it.
+	void SetReticle(bool bShow, float SpreadDegrees, bool bRedDot=false)
+	{
+		bReticle=bShow; ReticleSpread=SpreadDegrees; bReticleRedDot=bRedDot;
+	}
 
 	// Notification system for transient on-screen messages. Drawn by the
 	// HUD itself (top-centre, newest last) so toasts show without any WBP;
@@ -171,6 +174,7 @@ private:
 	bool bGatherFocus=false;
 	bool bReticle=false;
 	float ReticleSpread=-1.f;
+	bool bReticleRedDot=false;
 	void DrawReticle();
 	FString BuildLabel, BuildStatus, BuildCost;
 	bool bBuildReady=false;

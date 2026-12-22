@@ -13,7 +13,9 @@ class ACharacter;
  * Adds the four bits the base camera doesn't:
  *
  *   1. Sprint FOV punch — FOV widens when sprinting, returns when stopping.
- *   2. ADS interpolation — narrow FOV + camera offset when aiming down sights.
+ *   2. Aiming — how far the weapon is raised (GetAimAlpha), the narrower
+ *      FOV, the scope picture and the drift of a held aim. The character
+ *      brings the weapon model to the eye with the same alpha.
  *   3. Crouch view-height blend — eye height interpolates instead of snapping.
  *   4. Head bob — gentle vertical + lateral camera offset while moving.
  *
@@ -47,10 +49,12 @@ public:
 		meta = (ClampMin = "60", ClampMax = "130"))
 	float SprintFOV = 100.0f;
 
-	// FOV while aiming down sights — narrower for zoom feel.
+	// FOV while aiming down iron sights, or a red dot, for a player whose
+	// base FOV is 90: the eye leaning in, not a magnifier. Another base FOV
+	// narrows by the same factor.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "FP View",
 		meta = (ClampMin = "20", ClampMax = "90"))
-	float ADSFOV = 45.0f;
+	float ADSFOV = 60.0f;
 
 	// FOV when ADSing with a long-range scope equipped (~4× magnification).
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "FP View",
@@ -115,23 +119,18 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "FP View|HeadBob")
 	bool bHeadBobEnabled = true;
 
-	// ── ADS offset ────────────────────────────
-	// Local-space camera offset added when aiming. The Y/Z move the camera
-	// laterally and vertically onto the gun's sight line; X eases it
-	// slightly forward to read as "leaning into the scope." Tuned to
-	// match AQRCharacter::HeldItemBaseLocation = (38, 9, -14).
+	// ── Aiming ────────────────────────────────
+	// Camera-local shift at full aim. Zero: the weapon comes to the eye, the
+	// eye does not go to the weapon (it used to slide 9 cm to the right,
+	// weapon and all, and the shot with it).
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "FP View")
-	FVector ADSCameraOffset = FVector(8.0f, 9.0f, -2.0f);
+	FVector ADSCameraOffset = FVector::ZeroVector;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "FP View",
-		meta = (ClampMin = "0.5", ClampMax = "30"))
-	float ADSInterpSpeed = 12.0f;
-
-	// Mouse-look multiplier while ADS'd. <1 = slower look (the usual FPS
-	// feel), 1 = no change. Composes with FOV-zoom turn slowdown.
+	// Mouse-look multiplier while aiming, on top of the slowdown that comes
+	// with the narrower view (GetLookScale).
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "FP View",
 		meta = (ClampMin = "0.05", ClampMax = "1.0"))
-	float ADSLookSensitivityMult = 0.5f;
+	float ADSLookSensitivityMult = 0.9f;
 
 	// ── Lean ─────────────────────────────────
 	// Camera roll when fully leaned. Positive value = camera rolls toward
@@ -172,8 +171,30 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "FP View")
 	void SetADS(bool bAiming);
 
+	// The player holds aim. The weapon may still be on its way up.
 	UFUNCTION(BlueprintPure, Category = "FP View")
 	bool IsADS() const { return bIsADS; }
+
+	// 0 = at the hip, 1 = at the eye.
+	UFUNCTION(BlueprintPure, Category = "FP View")
+	float GetAimAlpha() const { return AimAlpha; }
+
+	// The weapon is up: shots count as aimed.
+	UFUNCTION(BlueprintPure, Category = "FP View")
+	bool IsAimSteady() const;
+
+	// Looking through a scope: the overlay is on and the model is hidden.
+	UFUNCTION(BlueprintPure, Category = "FP View")
+	bool IsScopedIn() const;
+
+	// What the held item does when it is raised. Zoom 0 = iron sights (ADSFOV).
+	void SetAimStyle(float InZoom, float InSecondsUp);
+
+	// Degrees the aim drifts right now; the local player's character sets it.
+	void SetSwayDegrees(float Degrees) { SwayDegrees = Degrees; }
+
+	// How much slower the mouse turns at the present zoom (1 = not at all).
+	float GetLookScale() const;
 
 	// Set the desired lean direction: -1 = left, 0 = center, +1 = right.
 	// Held-key handlers should call this with +/-1 on press and 0 on release.
@@ -200,7 +221,17 @@ private:
 	// add ADS offset to this, never overwrite the authored transform.
 	FVector BaseCameraRelLocation = FVector::ZeroVector;
 
-	bool bIsADS = false;
+	bool  bIsADS = false;
+	float AimAlpha = 0.0f;
+	float StyleZoom = 0.0f;         // 0 = iron sights
+	float StyleSecondsUp = 0.24f;
+	bool  bWasScopedIn = false;
+
+	// Drift of the aim. The last offset is remembered so only the change is
+	// added to the view and nothing is left behind afterwards.
+	float SwayDegrees = 0.0f;
+	float SwaySeconds = 0.0f;
+	FVector2D LastSway = FVector2D::ZeroVector;
 
 	// Internal state for time-driven head bob phase.
 	float BobPhase = 0.0f;
@@ -217,7 +248,6 @@ private:
 	// last frame's lean/bob/ADS offsets back in, so they accumulated to
 	// offset/k (about 1 m of lean at 60 fps, 2 m at 120 fps).
 	float CurrentEyeZ = 0.0f;
-	FVector CurrentADSOffset = FVector::ZeroVector;
 
 	// Capsule half-height last frame. Crouch snaps the capsule centre (and
 	// the camera attached to it) down instantly; the delta is folded into

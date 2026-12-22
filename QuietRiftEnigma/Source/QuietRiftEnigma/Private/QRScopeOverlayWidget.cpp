@@ -76,7 +76,7 @@ void UQRScopeOverlayWidget::Bind(UQRFPViewComponent* InView)
 void UQRScopeOverlayWidget::NativeTick(const FGeometry& InGeometry, float DeltaTime)
 {
 	Super::NativeTick(InGeometry, DeltaTime);
-	const bool bActive = View && View->bScopeAvailable && View->IsADS();
+	const bool bActive = View && View->IsScopedIn();
 	// Keep the porthole square on any screen: at 21:9 fixed 20% bars left a wide slot.
 	const FVector2D Size = InGeometry.GetLocalSize();
 	if (bActive && Size.X > 1.0 && !Size.Equals(FitSize, 1.0))

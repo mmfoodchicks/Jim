@@ -1065,6 +1065,24 @@ private:
 	FVector  HeldGripOffset = FVector::ZeroVector;     // socket, mesh space (cm)
 	FVector  HeldHandAnchor = FVector(38.0f, 9.0f, -14.0f);
 	FRotator HeldHandRotation = FRotator(-2.0f, -3.0f, 0.0f);
+
+	// Held up to the eye (QRAimRules.h): where the grip goes and how the
+	// weapon turns while aiming, then the same for the mesh once handedness
+	// is applied. bHeldAimSights = its own sights end up on the middle of
+	// the screen, so no crosshair is drawn over them.
+	bool     bHeldHasAim = false;
+	bool     bHeldAimSights = false;
+	float    HeldAimZoom = 0.0f;       // 0 = iron sights
+	FVector  HeldAimAnchor = FVector::ZeroVector;
+	FRotator HeldAimTurn = FRotator::ZeroRotator;
+	FVector  HeldAimLocation = FVector::ZeroVector;
+	FRotator HeldAimRotation = FRotator::ZeroRotator;
+	float    HeldAimBlend = 0.0f;      // what is on screen, 0 hip .. 1 raised
+	void PickAimHold(const UQRItemDefinition* Def, const UStaticMesh* HeldModel);
+	// A new item in the hand starts at the hip, whatever button is still down.
+	void StopAiming();
+	// A raised blade or club turns part of a close blow from the front.
+	float GuardedDamage(float Incoming, const AActor* Attacker);
 	FRotator WeaponRecoilRot = FRotator::ZeroRotator;
 	FVector  WeaponRecoilLoc = FVector::ZeroVector;
 

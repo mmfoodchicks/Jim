@@ -359,6 +359,7 @@ void AQRCharacter::RefreshScopeView()
 	if (Weapon) Weapon->GetScopeView(bHasScope, Zoom);
 	CachedView->SetScopeAvailable(bHasScope);
 	CachedView->SetScopeZoomMultiplier(Zoom);
+	CachedView->SetAimStyle(HeldAimZoom, Weapon ? Weapon->GetAimTimeSeconds() : 0.2f);
 }
 
 void AQRCharacter::CycleArrowType()
@@ -381,10 +382,14 @@ void AQRCharacter::PushReticle()
 	const APlayerController* PC = Cast<APlayerController>(GetController());
 	AQRHUD* HUD = PC ? Cast<AQRHUD>(PC->GetHUD()) : nullptr;
 	if (!HUD) return;
+	// Down the sights there is no crosshair: the front post marks the spot,
+	// or the dot of a red dot sight.
 	const bool bAiming = CachedView && CachedView->IsADS();
+	const bool bDownSights = bHeldAimSights && CachedView && CachedView->GetAimAlpha() > 0.5f;
+	const bool bRedDot = bDownSights && bAiming && Weapon && Weapon->HasDotSight();
 	const bool bHide = bHeldForWorldBuild || (Survival && Survival->bIsDead) || AreControlsLocked()
 		|| IsMenuBlockingHotbar() || UQRMountHusbandryComponent::RiddenBy(this)
-		|| (bAiming && CachedView->bScopeAvailable);
+		|| (bDownSights && !bRedDot);
 	float Spread = -1.0f;   // a dot
 	if (Weapon && Weapon->UsesAmmo() && Weapon->WeaponState != EQRWeaponState::Holstered && !bAiming
 		&& !(Build && Build->bBuildModeActive))
@@ -392,7 +397,7 @@ void AQRCharacter::PushReticle()
 		// The cone the next shot would use (TryFireWeapon's own test for moving).
 		Spread = Weapon->GetEffectiveSpreadDegrees(false, GetVelocity().Size2D() > 50.0f) + Weapon->PelletConeDegrees;
 	}
-	HUD->SetReticle(!bHide, Spread);
+	HUD->SetReticle(!bHide, Spread, bRedDot);
 }
 
 
