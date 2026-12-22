@@ -14,15 +14,18 @@ user re-explain the project.
 audits (`NN_<slice>_opus.md`), ONE Fable agent reviews (`_fable.md`),
 the two reconcile (`_agreed.md`), Opus implements, Fable signs off the
 diff (`_diff_fable.md`). User decisions: `00_user_decisions.md`.
-**Agents (user, 2026-12-22, replaces every earlier rule):** four in all,
-the main session included: three Opus (the main session and two agents)
-build, one Fable agent only reviews. Each is scoped tight. The user pays
-for every agent; no fan-outs of parallel reviewers.
+**Agents (user, 2026-12-22 12:19 UTC, replaces every earlier rule):** six
+in all while the work is code: four Opus (the main session and three
+builders) and two Fable agents that only review. Each is scoped tight.
+The user pays for every agent; no fan-outs beyond these six.
 
 **2026-12-22 core gameplay pass:** `Audits/2026-12-22/01` … `13`, one
 report per area with what changed, what is open and a PIE check list.
-**Direction (user, 2026-12-22): core gameplay first; ATLAS is parked;
-the prologue, farming and leader missions stay in.** Codex is offline:
+**Direction (user, 2026-12-22): code the whole game before any more art.**
+What is left to write is in `CODE_BACKLOG.md` (tick a line in the commit
+that closes it); every missing model or sound goes into `ART_NEEDED.md`
+with its stand-in, and art resumes when the code is done. ATLAS is parked
+too; the prologue, farming and leader missions stay in. Codex is offline:
 art and code are both Claude's.
 
 **2026-08-09 full-game deep audit:** `FULL_GAME_AUDIT_2026-08-09.md` —
@@ -598,7 +601,8 @@ Genuinely-missing gaps, in priority order (see §N of
 22. **Electric power + colony studies** — 🟡 landed 2026-12-22.
     `AQRPowerPiece` (`PL_*` pieces, `QRPowerRules.h`), Studies tab at the
     Research Bench (`QRMicroResearchRules.h`). Open: models for the seven
-    pieces (stand-ins today), cables, storms, colonists fuelling.
+    pieces (stand-ins today, on the art list), cables, storms, colonists
+    fuelling.
 
 23. **Co-op guests** — 🟡 landed 2026-12-22. `UQRColonyBoardComponent`
     (replicated, read) + `UQRColonyRelayComponent::Server_Order` (write);
@@ -613,8 +617,9 @@ Genuinely-missing gaps, in priority order (see §N of
     cradle 614 (`AQRSurfaceWake`). Open: sound (B), staging (C), ship
     models (F), the full MQ_000 pod scene.
 
-26. **First-person arms** — in progress: held items float in the air
-    (`ArmsMesh` never had a mesh).
+26. **First-person hands** — parked with the other art (2026-12-22), about
+    80 % done in `Tools/BlenderScripts/wip_fp_hands/`. Held items float in
+    the air until then. Aiming itself works (`QRAimRules.h`, report 16).
 
 Build-blockers (urgent — gameplay fails without these):
 - NavMesh on `L_DevTest` (now scriptable via `qr_dev_test_dressup.py`).

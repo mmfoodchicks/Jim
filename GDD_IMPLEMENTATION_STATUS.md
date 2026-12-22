@@ -140,7 +140,8 @@ Galepack, Trench Diggers Sapper): ❌ no system.
 | Footstep cadence + surface SFX | `QRCharacterMotion.cpp`: stride from speed and stance, sound from the ground underfoot, landing sounds (`foot_rules` test) | ✅ Post |
 | Item numbers | `DT_ItemStats.csv` (482 rows): weight, volume, stack, size, durability, armour, food, packs. Read as text at startup; wins over item assets (2026-12-22) | ✅ |
 | Inventory feel | Stacks top up and merge, packs swap with their contents, clothes and armour can be worn and wear out, repair, use, eat, drink, fit gun parts and choose arrows from the item menu (2026-12-22) | 🟡 uncompiled |
-| First-person arms | Held items float in the air; `ArmsMesh` has no mesh | ❌ in progress |
+| First-person hands | Held items float in the air. Hand model about 80 % done, parked with the other art (`Tools/BlenderScripts/wip_fp_hands/`) | ❌ art, parked |
+| Aiming down the sights | `QRAimRules.h`: each gun's own front sight lands on the middle of the screen, raise time by class and optic, sway, red dot, melee guard (2026-12-22) | ✅ not yet played |
 
 ### Survival vitals
 
@@ -467,7 +468,7 @@ sprint closed items 2, 4-9 but only CLAUDE.md said so). CLAUDE.md's
     depletion in `FQRChunkDelta.HarvestNodes`. 2026-12-22: gatherables
     and fauna stream around every player. True World Partition actor
     streaming remains open.
-14. **First-person arms** — in progress 2026-12-22. Held items float.
+14. **First-person hands** — art, parked 2026-12-22. Held items float.
 15. **Story systems** — five missions wait on them: trade and trust with
     a camp (MQ_017), refugees (MQ_022), outposts that spawn and fall
     (MQ_023), a beacon (MQ_024), escape parts (MQ_025). The last two

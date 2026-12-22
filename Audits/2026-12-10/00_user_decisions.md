@@ -42,4 +42,6 @@ Still open, to ask later:
 - **2026-12-22:** "I mean you can keep 4 agents": at most four at once. Keep each one tightly scoped.
 - **2026-12-22:** "why are we focusing so hard on atlas ... id rather focus on the core gameplay and everything". ATLAS is parked. Player, inventory, weapons, survival and wildlife come first. "No thats fine id rather do all that": the prologue, farming and leader missions stay in.
 - **2026-12-22 (replaces the two agent rules above):** "Don't use so many agents, bring it back to 4 3 opus, including you, and a fable reviewer". Four in all: the main session and two Opus agents build, one Fable agent reviews and does not build.
+- **2026-12-22, 12:03 UTC:** "I would rather code the whole game than work on art, mark down all the art needed as you go then we circle back". No art work until the code is written. The code list is `CODE_BACKLOG.md`, the art list `ART_NEEDED.md`.
+- **2026-12-22, 12:19 UTC (replaces the agent rules above):** "Add 1 more opus agent and 1 more fable now that we are doing strictly coding". Six in all: four Opus (the main session and three builders) and two Fable agents that only review. It holds while the work is code.
 - Not answered yet: who the Final Clan is and when the journal first records them; depot UI style; BLD_ pieces outside creative.
