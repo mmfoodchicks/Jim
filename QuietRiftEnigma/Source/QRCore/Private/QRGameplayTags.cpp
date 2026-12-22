@@ -156,7 +156,10 @@ namespace QRGameplayTags
 	UE_DEFINE_GAMEPLAY_TAG(Station_ChemBench,                "Station.ChemBench")
 	UE_DEFINE_GAMEPLAY_TAG(Station_ElectronicsBench,         "Station.ElectronicsBench")
 	UE_DEFINE_GAMEPLAY_TAG(Station_KilnOven,                 "Station.KilnOven")
+	// Old saves and tables only: the Remnant Printer took its place.
 	UE_DEFINE_GAMEPLAY_TAG(Station_RemnantLathe,             "Station.RemnantLathe")
+	UE_DEFINE_GAMEPLAY_TAG(Station_PolymerVat,               "Station.PolymerVat")
+	UE_DEFINE_GAMEPLAY_TAG(Station_RemnantPrinter,           "Station.RemnantPrinter")
 	UE_DEFINE_GAMEPLAY_TAG(Station_Grinder,                  "Station.Grinder")
 	UE_DEFINE_GAMEPLAY_TAG(Station_Sawbench,                 "Station.Sawbench")
 	UE_DEFINE_GAMEPLAY_TAG(Station_Cookfire,                 "Station.Cookfire")

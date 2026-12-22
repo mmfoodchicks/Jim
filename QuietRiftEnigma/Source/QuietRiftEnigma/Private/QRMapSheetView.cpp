@@ -4,6 +4,7 @@
 #include "QRMapPaint.h"
 #include "QRMapText.h"
 #include "QRMapWords.h"
+#include "QRObscuraRules.h"
 #include "QRWorldGenSubsystem.h"
 #include "Async/Async.h"
 #include "Engine/Texture2D.h"
@@ -371,7 +372,8 @@ int32 UQRMapSheetView::NativePaint(const FPaintArgs& Args, const FGeometry& Geom
 			for (int32 I=0; I+1<Round.Num(); I+=2) Pen.Line(Rings,{Round[I],Round[I+1]},Ink,1.3f);
 		}
 		if (S.Id==Chosen) Pen.Line(Rings,Circle(At,16.f,28),Colour(Pencil,.9f),2.f);
-		Pen.Sign(Signs,S.Kind,At,Look.MetresPerPixel>12.0 ? 6.5f : 8.5f,Ink);
+		// The search area for the capital has no sign in its middle: it does not lie there.
+		if (S.Id!=QRObscura::MarkId) Pen.Sign(Signs,S.Kind,At,Look.MetresPerPixel>12.0 ? 6.5f : 8.5f,Ink);
 
 		if (!bPointed && Look.MetresPerPixel>QRMap::LabelFrom(Kind)) continue;
 		const FVector2f Spot(At.X+13.f,At.Y-8.f);

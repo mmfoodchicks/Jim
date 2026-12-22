@@ -44,6 +44,11 @@ void UQRCodexSubsystem::RecordFlora(FName Id, const FText& Name, const FText& No
 	RecordStudied(TEXT("Flora"),Id,Name,Notes,false);
 }
 
+void UQRCodexSubsystem::RecordRemnant(FName Id, const FText& Name, const FText& Notes)
+{
+	RecordStudied(TEXT("Remnant"), Id, Name, Notes, false);
+}
+
 void UQRCodexSubsystem::RecordStudied(FName Category, FName Id, const FText& Name, const FText& Notes, bool bUpdateEvidence)
 {
 	if (Id.IsNone()) return;

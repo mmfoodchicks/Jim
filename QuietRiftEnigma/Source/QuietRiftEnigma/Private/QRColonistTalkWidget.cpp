@@ -1,4 +1,6 @@
 #include "QRColonistTalkWidget.h"
+#include "QRColonyBoardComponent.h"
+#include "QRMissionSheetWidget.h"
 #include "QRFieldMenu.h"
 #include "QRMenuState.h"
 #include "Components/ProgressBar.h"
@@ -98,6 +100,9 @@ TSharedRef<SWidget> UQRColonistTalkWidget::RebuildWidget()
 		Body->AddChildToVerticalBox(Choices)->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
 		auto* Column = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
 		Choices->AddChild(Column);
+		QuestButton  = AddOption(Column, FText::GetEmpty(), &QuestLabel);
+		QRFieldUI::Style(QuestButton, QRFieldUI::Action);
+		QuestButton->OnClicked.AddDynamic(this, &UQRColonistTalkWidget::HandleQuest);
 		ChatButton   = AddOption(Column, NSLOCTEXT("QR", "TalkChat",   "Who are you?"));
 		FoodButton   = AddOption(Column, NSLOCTEXT("QR", "TalkFood",   "Give food"));
 		NeedButton   = AddOption(Column, FText::GetEmpty(), &NeedLabel);
@@ -140,7 +145,11 @@ void UQRColonistTalkWidget::Bind(AQRNPCColonist* InColonist)
 	if (!InColonist) return;
 
 	// Opening line, local only (no trust change until "Who are you?").
-	if (InColonist->bRecruited)
+	if (UQRMissionSheetWidget::NoteOf(this, InColonist))
+	{
+		ShowReply(NSLOCTEXT("QR", "TalkHelloAsks", "\"Have you got a minute? There is something I have to ask you.\""));
+	}
+	else if (InColonist->bRecruited)
 	{
 		ShowReply(NSLOCTEXT("QR", "TalkHelloMember", "\"Need something?\""));
 	}
@@ -180,6 +189,10 @@ void UQRColonistTalkWidget::RefreshStatus()
 	{
 		if (Target && !Target->GetText().EqualTo(Value)) Target->SetText(Value);
 	};
+	const FQRQuestNote* Asks = UQRMissionSheetWidget::NoteOf(this, C);
+	QuestAsked = Asks ? Asks->Id : FName();
+	QRTalkMenu::Show(QuestButton, Asks != nullptr);
+	if (Asks) Write(QuestLabel, FText::Format(NSLOCTEXT("QR", "TalkQuest", "\"{0}\"  -  hear what this is about"), FText::FromString(Asks->Title)));
 	Write(NameText,C->DisplayName);
 	Write(Identity,C->bRecruited
 		? FText::Format(NSLOCTEXT("QR","MemberRole","COLONY    /    {0}"),C->GetRoleLabel())
@@ -275,6 +288,15 @@ void UQRColonistTalkWidget::HandleRole()   { Send(static_cast<uint8>(EQRColonist
 void UQRColonistTalkWidget::HandleStay()   { Send(static_cast<uint8>(EQRColonistTalkCmd::Stay)); }
 void UQRColonistTalkWidget::HandleKeep()   { Send(static_cast<uint8>(EQRColonistTalkCmd::KeepJob)); }
 void UQRColonistTalkWidget::HandleBye()    { QRUISound::PlayClick(this); Close(); }
+
+void UQRColonistTalkWidget::HandleQuest()
+{
+	QRUISound::PlayClick(this);
+	AQRCharacter* Me = Cast<AQRCharacter>(GetOwningPlayerPawn());
+	const FName About = QuestAsked;
+	Close();   // the sheet takes its place
+	UQRMissionSheetWidget::Open(Me, About);
+}
 
 void UQRColonistTalkWidget::Close()
 {

@@ -28,6 +28,7 @@
 #include "QRMissionDirector.h"
 #include "QRNeighbourDirector.h"
 #include "QRNPCColonist.h"
+#include "QRObscuraRules.h"
 #include "QRPowerPiece.h"
 #include "QRPowerRules.h"
 #include "QRRemnantSite.h"
@@ -159,7 +160,7 @@ void UQRStoryDirector::RecordPlaces(const TArray<AQRCharacter*>& Players)
 				It->DisplayName.IsEmpty() ? AQRMinorPOIActor::ArchetypeDisplayName(It->ArchetypeId) : It->DisplayName,TEXT("Landmark"));
 	for (TActorIterator<AQRRemnantSite> It(Level); It; ++It)
 		if (Near(Players,It->GetActorLocation(),LandmarkCm))
-			Note(PlaceId(TEXT("REMNANT"),It->GetActorLocation()),FText::GetEmpty(),TEXT("Remnant structure"));
+			Note(PlaceId(TEXT("REMNANT"),It->GetActorLocation()),FText::FromString(It->GetSiteName()),TEXT("Remnant structure"));
 	for (TActorIterator<AQRFactionCamp> It(Level); It; ++It)
 		if (Near(Players,It->GetActorLocation(),CampCm))
 			Note(PlaceId(TEXT("CAMP"),It->GetActorLocation()),FText::FromString(It->Title()),TEXT("Another camp"));
@@ -266,12 +267,14 @@ void UQRStoryDirector::ReadFacts(AQRGameMode& Mode, const TArray<AQRCharacter*>&
 	Now[F_Heads]=Teams.Num();
 
 	// Packs.
-	int32 Fragments=0;
+	int32 Fragments=0, Cores=0;
+	const auto IsCore=[](const UQRItemInstance& Item) { return Item.Definition->ItemId==TEXT("TEC_DATA_CORE"); };
 	for (const AQRCharacter* Player : Players)
 	{
 		const UQRInventoryComponent* Pack=Player->Inventory.Get();
 		Now[F_SafeCanteen]+=CountIn(Pack,[](const UQRItemInstance& Item) { return Item.LiquidML>0 && Item.bLiquidSafe; });
 		Fragments+=CountIn(Pack,[](const UQRItemInstance& Item) { return Item.Definition->ItemId==TEXT("TEC_INTEL_FRAGMENT"); });
+		Cores+=CountIn(Pack,IsCore);
 	}
 
 	// Depots.
@@ -287,6 +290,7 @@ void UQRStoryDirector::ReadFacts(AQRGameMode& Mode, const TArray<AQRCharacter*>&
 			else if (Id==TEXT("MAT_STONE_CHUNK")) Now[F_DepotStone]+=Entry->Quantity;
 			else if (Id==TEXT("MAT_SCRAP_METAL")) Now[F_DepotScrap]+=Entry->Quantity;
 			else if (Id==TEXT("TEC_INTEL_FRAGMENT")) Fragments+=Entry->Quantity;
+			else if (IsCore(*Entry)) Cores+=Entry->Quantity;
 			else if (Def->Category==EQRItemCategory::Food && QRCampFood::Usable(Entry->SpoilProgress)) Now[F_DepotFood]+=Entry->Quantity;
 		}
 	}
@@ -408,6 +412,7 @@ void UQRStoryDirector::ReadFacts(AQRGameMode& Mode, const TArray<AQRCharacter*>&
 	{
 		++Now[F_WorldRemnants];
 		if (It->LastStudyGameHour>=0.f) ++SitesStudied;
+		if (QRRemnant::Garrisoned(It->GetHold())) ++Now[F_WorldHeld];
 	}
 	RecordPlaces(Players);
 	PlaceNames.Reset();
@@ -422,15 +427,25 @@ void UQRStoryDirector::ReadFacts(AQRGameMode& Mode, const TArray<AQRCharacter*>&
 			if (PlaceNames.Num()<PlacesSent) PlaceNames.Add(Page.DisplayName.ToString());
 		}
 		for (const FQRCodexEntry& Page : Journal->GetEntriesByCategory(TEXT("Remnant")))
-			if (Page.Id.ToString().StartsWith(TEXT("REM_"))) ++Now[F_RemnantsStudied];
+			if (Page.Id.ToString().StartsWith(TEXT("REM_")) && Page.State>=EQRCodexDiscoveryState::Known) ++Now[F_RemnantsStudied];
 	}
 	Now[F_RemnantsStudied]=FMath::Max(Now[F_RemnantsStudied],SitesStudied);
 	// A camp or site found in a part of the world not loaded now still exists.
 	Now[F_WorldCamps]=FMath::Max(Now[F_WorldCamps],Now[F_CampsFound]);
 	Now[F_WorldRemnants]=FMath::Max(Now[F_WorldRemnants],Now[F_RemnantsStudied]);
-	Now[F_Leads]=Leads(Fragments,PostsSeen,Now[F_CampsWonOver]);
+	using ETally=QRRemnant::ETally;
+	const auto Tally=[Level](ETally What) { return AQRRemnantSite::TallyOf(Level,What); };
+	Now[F_HeldSeen]=Tally(ETally::SeenHeld);
+	Now[F_WorldHeld]=FMath::Max(Now[F_WorldHeld],Now[F_HeldSeen]);
+	Now[F_HeldDealt]=Tally(ETally::Papers)+Tally(ETally::Cleared)+Tally(ETally::Burned);
+	// What points to the capital. In the order of QRObscura::EClue.
+	const TArray<int32> Held={Fragments,Cores,AQRRemnantSite::WordsKnown(Level),SitesStudied,Tally(ETally::Papers),
+		Tally(ETally::Claimed),Now[F_CampsWonOver],PostsSeen};
+	static_assert(QRObscura::Kinds==8 && int(QRObscura::EClue::Posts)==7);
+	Now[F_Leads]=FollowTrail(Mode,Players,Held);
 	const bool bWrecks=static_cast<bool>(TActorIterator<AQRCrashSiteActor>(Level));
-	Now[F_WorldLeads]=LeadsInWorld(Now[F_Leads],bWrecks,Now[F_WorldPosts],Now[F_WorldTalkers]);
+	Now[F_WorldLeads]=LeadsInWorld(Now[F_Leads],bWrecks,Now[F_WorldPosts],Now[F_WorldTalkers],Now[F_WorldRemnants]);
+	Now[F_Capital]=HasFoundCapital() ? 1 : 0;
 
 	// The colony.
 	Now[F_FoodDays]=FoodDays(Mode.GetColonyFoodDays(),Now[F_Recruits],Now[F_DepotFood]);
@@ -620,6 +635,12 @@ void UQRStoryDirector::WriteReport(AQRGameMode& Mode)
 	Told.CampsInWorld=FMath::Max(Told.CampsInWorld,Told.CampsFound);
 	Told.Places=Seen[F_Places];
 	Told.Remnants=Seen[F_RemnantsStudied];
+	Told.CapitalDay=HasFoundCapital() ? FMath::Max(Record.ObscuraDay,1) : 0;
+	for (TActorIterator<AQRRemnantSite> It(Level); It; ++It)
+	{
+		if (It->GetHold()==QRRemnant::EHold::Claimed) ++Told.Relays;
+		if (It->GetHold()==QRRemnant::EHold::Burned) ++Told.SitesBurned;
+	}
 	if (const UQRCodexSubsystem* Journal=Level->GetSubsystem<UQRCodexSubsystem>())
 		Told.Species=Journal->GetEntriesByCategory(TEXT("Fauna")).Num()+Journal->GetEntriesByCategory(TEXT("Flora")).Num();
 	if (const UQRResearchComponent* Research=Mode.Research.Get())
@@ -653,6 +674,10 @@ void UQRStoryDirector::Publish(FQRStoryBoard& Out) const
 		Fresh.Ending=Record.Ending;
 		Fresh.Report=Record.Report;
 		Fresh.Places=PlaceNames;
+		Fresh.Trail=Record.Trail;
+		Fresh.Obscura=Record.Obscura;
+		Fresh.ObscuraDay=Record.ObscuraDay;
+		Fresh.TrailM=TrailM;
 		Fresh.DoneDays.Init(0,Count);
 		for (int32 I=0; I<Record.DoneIds.Num() && I<Record.DoneDays.Num(); ++I)
 		{
@@ -696,6 +721,7 @@ void UQRStoryDirector::Publish(FQRStoryBoard& Out) const
 	if (Out.bOn!=Fresh.bOn || Out.Mission!=Fresh.Mission || Out.Finished!=Fresh.Finished || Out.LineBits!=Fresh.LineBits ||
 		Out.Ending!=Fresh.Ending || Out.Have!=Fresh.Have || Out.Want!=Fresh.Want || Out.DoneDays!=Fresh.DoneDays ||
 		Out.WayHave!=Fresh.WayHave || Out.WayWant!=Fresh.WayWant || Out.WayBits!=Fresh.WayBits ||
+		Out.Trail!=Fresh.Trail || Out.Obscura!=Fresh.Obscura || Out.TrailM!=Fresh.TrailM ||
 		Out.Report!=Fresh.Report || Out.Places!=Fresh.Places || Out.bHasPlace!=Fresh.bHasPlace || !Out.Place.Equals(Fresh.Place,200.))
 		Out=MoveTemp(Fresh);
 }

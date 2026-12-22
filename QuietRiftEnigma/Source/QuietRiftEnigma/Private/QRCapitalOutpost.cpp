@@ -5,6 +5,7 @@
 #include "QRGameMode.h"
 #include "QRGameplayTags.h"
 #include "QRMissionDirector.h"
+#include "QRStoryDirector.h"
 #include "QRNPCActor.h"
 #include "QRNPCAppearance.h"
 #include "QRNPCMovement.h"
@@ -310,7 +311,8 @@ void AQRCapitalOutpost::CallGuardsIn()
 
 void AQRCapitalOutpost::TendGuards(float Hours)
 {
-	const int32 Full = QROutpost::Of(Tier()).Guards;
+	// Once somebody asks around for the capital, its posts are watched better.
+	const int32 Full = QROutpost::Of(Tier()).Guards + (UQRStoryDirector::CapitalIsWary(this) ? QROutpost::WaryGuards : 0);
 	if (GuardsLeft < 0) GuardsLeft = Full;
 	for (int32 I = Guards.Num() - 1; I >= 0; --I)
 	{

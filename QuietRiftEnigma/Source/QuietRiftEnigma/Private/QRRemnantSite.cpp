@@ -1,323 +1,991 @@
 #include "QRRemnantSite.h"
-#include "QRSurvivalComponent.h"
-#include "QRGameMode.h"
-#include "QRResearchComponent.h"
+#include "QRFieldEffects.h"
+#include "QRCharacter.h"
 #include "QRCodexSubsystem.h"
+#include "QRExposureComponent.h"
+#include "QRGameMode.h"
 #include "QRInventoryComponent.h"
+#include "QRItemCatalog.h"
 #include "QRItemDefinition.h"
+#include "QRNPCActor.h"
+#include "QRPowerPiece.h"
+#include "QRRemnantLayout.h"
+#include "QRResearchComponent.h"
+#include "QRSaveTypes.h"
+#include "QRSurvivalComponent.h"
+#include "QRWildlifeAIController.h"
 #include "QRWorldItem.h"
-#include "Components/SphereComponent.h"
+#include "QRWreckRules.h"
 #include "Components/StaticMeshComponent.h"
-#include "Engine/StaticMesh.h"
-#include "Components/PointLightComponent.h"
-#include "Net/UnrealNetwork.h"
+#include "Engine/DamageEvents.h"
+#include "Engine/HitResult.h"
 #include "Engine/World.h"
-#include "GameFramework/Actor.h"
+#include "GameFramework/PlayerController.h"
+#include "Net/UnrealNetwork.h"
 
-AQRRemnantSite::AQRRemnantSite()
+// What a Remnant site is and does. How it is built and what it looks and
+// sounds like is in QRRemnantSiteLook.cpp.
+
+namespace QRRemnantPlace
 {
-	PrimaryActorTick.bCanEverTick = true;
-	bReplicates = true;
-	SetReplicatingMovement(false);
+	using namespace QRRemnant;
 
-	ProximitySphere = CreateDefaultSubobject<USphereComponent>(TEXT("ProximitySphere"));
-	SetRootComponent(ProximitySphere);
-	ProximitySphere->InitSphereRadius(1200.0f);
-	ProximitySphere->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
-	ProximitySphere->SetCollisionResponseToAllChannels(ECR_Overlap);
-	ProximitySphere->SetGenerateOverlapEvents(true);
+	constexpr float FeelSeconds = 0.75f;          // a danger holds this long without a new beat
+	constexpr float SkippedSeconds = 5.0f;        // more than this at once: people slept, nobody stirred it
+	constexpr double MiddleCm = 420.0;            // from the thing in the middle: study, read, speak
+	constexpr double GreetAgain = 600.0, WarnAgain = 40.0;
+	constexpr double DayWaterMl = 2500.0;
+	// How far animals notice it coming up, cm.
+	constexpr float AwakeCarries = 6000.0f, OverCarries = 15000.0f;
 
-	StructureMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("StructureMesh"));
-	StructureMesh->SetupAttachment(ProximitySphere);
-	StructureMesh->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
-	StructureMesh->SetCollisionProfileName(TEXT("BlockAll"));
+	static_assert(int(EDesign::Choir) == int(EQRRemnantStructureType::SignalSpire)
+		&& int(EDesign::Engine) == int(EQRRemnantStructureType::PowerCore)
+		&& int(EDesign::Archive) == int(EQRRemnantStructureType::DataArchive)
+		&& int(EDesign::Chamber) == int(EQRRemnantStructureType::ResonanceChamber), "designs follow the structure types");
+	static_assert(SavedOf(EWake::Warm) == int(EQRRemnantWakeState::Stirring)
+		&& SavedOf(EWake::Overclock) == int(EQRRemnantWakeState::Hostile)
+		&& SavedOf(EWake::Dead) == int(EQRRemnantWakeState::Dead), "states keep their numbers");
 
-	PulseLight = CreateDefaultSubobject<UPointLightComponent>(TEXT("PulseLight"));
-	PulseLight->SetupAttachment(StructureMesh);
-	PulseLight->SetIntensity(400.0f);
-	PulseLight->SetLightColor(FLinearColor(0.6f, 0.85f, 1.0f));
-	PulseLight->SetAttenuationRadius(800.0f);
-
-	// Default research yield curve — Dormant baseline 1.0×, peaks at
-	// Active 2.0×, Hostile drops to 0.4× since approach is dangerous.
-	ResearchYieldByState.Add(EQRRemnantWakeState::Dormant,   1.0f);
-	ResearchYieldByState.Add(EQRRemnantWakeState::Stirring,  1.3f);
-	ResearchYieldByState.Add(EQRRemnantWakeState::Active,    2.0f);
-	ResearchYieldByState.Add(EQRRemnantWakeState::Hostile,   0.4f);
-	ResearchYieldByState.Add(EQRRemnantWakeState::Subsiding, 1.5f);
-}
-
-void AQRRemnantSite::BeginPlay()
-{
-	Super::BeginPlay();
-	if (ProximitySphere)
+	// Every site of every world of this process: the editor can run a host and a
+	// guest side by side.
+	static TArray<TWeakObjectPtr<AQRRemnantSite>> Everywhere;
+	using FSites = TArray<AQRRemnantSite*, TInlineAllocator<8>>;
+	static FSites In(const UWorld* World)
 	{
-		ProximitySphere->OnComponentBeginOverlap.AddDynamic(this, &AQRRemnantSite::HandleSphereBeginOverlap);
-		ProximitySphere->OnComponentEndOverlap.AddDynamic(this, &AQRRemnantSite::HandleSphereEndOverlap);
+		FSites Out;
+		for (const TWeakObjectPtr<AQRRemnantSite>& Entry : Everywhere)
+			if (AQRRemnantSite* Site = Entry.Get(); Site && World && Site->GetWorld() == World) Out.Add(Site);
+		return Out;
 	}
 
-	ApplyKindVisual();
-	ApplyVisualForState();
+	static FString Said(const char* Ansi) { return FString(ANSI_TO_TCHAR(Ansi)); }
+	static FName Named(const char* Ansi) { return FName(ANSI_TO_TCHAR(Ansi)); }
+	static uint8 BitOf(ESpot S) { return static_cast<uint8>(1u << uint32(S)); }
+
+	static FString ItemName(const char* Id)
+	{
+		const UQRItemDefinition* Def = UQRItemDefinition::FindById(Named(Id));
+		return Def && !Def->DisplayName.IsEmpty() ? Def->DisplayName.ToString() : Said(Id);
+	}
+
+	static FString DangerWords(const FPull& P)
+	{
+		TArray<FString> Out;
+		if (P.Air > 0.0f)   Out.Add(TEXT("bad air"));
+		if (P.Taint > 0.0f) Out.Add(TEXT("contaminated"));
+		if (P.Cold > 0.0f)  Out.Add(TEXT("freezing"));
+		if (P.Heat > 0.0f)  Out.Add(TEXT("great heat"));
+		if (P.Rad > 0.0f)   Out.Add(TEXT("radiation"));
+		return FString::Join(Out, TEXT(", "));
+	}
+
+	static const TCHAR* Doing(EJob J)
+	{
+		return J == EJob::Search ? TEXT("Searching") : J == EJob::Feed ? TEXT("Feeding the slab") :
+			J == EJob::Read ? TEXT("Reading") : J == EJob::Speak ? TEXT("Speaking") : J == EJob::Relay ? TEXT("Setting it up") :
+			J == EJob::Burn ? TEXT("Cutting") : J == EJob::Tray ? TEXT("Emptying it") : J == EJob::Papers ? TEXT("Going through it") :
+			J == EJob::Core || J == EJob::Steady ? TEXT("Working on the relay") : TEXT("Studying");
+	}
+}
+
+// ── What it is ───────────────────────────────────────────────────
+
+QRRemnant::EDesign AQRRemnantSite::GetDesign() const
+{
+	return QRRemnant::EDesign(FMath::Clamp(int32(Kind), 0, int32(QRRemnant::EDesign::Count) - 1));
+}
+
+QRRemnant::EWake AQRRemnantSite::GetWake() const { return QRRemnant::WakeOf(int32(WakeState)); }
+FString AQRRemnantSite::GetSiteName() const { return QRRemnantPlace::Said(QRRemnant::Of(GetDesign()).Name); }
+FName AQRRemnantSite::GetCodexId() const { return QRRemnantPlace::Named(QRRemnant::Of(GetDesign()).Id); }
+
+FString AQRRemnantSite::StateWords() const
+{
+	FString Said = GetSiteName() + TEXT(": ") + QRRemnantPlace::Said(QRRemnant::Of(GetWake()).Word);
+	if (Gauge > 0 && GetWake() != QRRemnant::EWake::Dead) Said += FString::Printf(TEXT(", stirred %d %%"), int32(Gauge) - 1);
+	const FString Hold = HoldWords();
+	return Hold.IsEmpty() ? Said : Said + TEXT(", ") + Hold;
+}
+
+// "Remnant Signal Suppression" (micro-research) makes everything wake it slower.
+float AQRRemnantSite::Muffled() const
+{
+	return UQRResearchComponent::ColonyBonus(this, FName(TEXT("RemnantWakeChanceReduction")));
+}
+
+FString AQRRemnantSite::ThingName(QRRemnant::ESpot Spot) const
+{
+	return QRRemnantPlace::ItemName(QRRemnant::LootOf(GetDesign(), Spot).Things[0].Item);
+}
+
+FVector AQRRemnantSite::Local(const FVector& World) const
+{
+	return GetActorTransform().InverseTransformPositionNoScale(World);
+}
+
+bool AQRRemnantSite::WhereIs(QRRemnant::ESpot Spot, FVector& Out) const
+{
+	const QRRemnant::FPlan* P = Plan.Get();
+	if (!P || !bStanding || Spot >= QRRemnant::ESpot::Count || !P->Spots[int32(Spot)].bThere) return false;
+	const QRRemnant::FSpotAt& S = P->Spots[int32(Spot)];
+	Out = GetActorTransform().TransformPositionNoScale(FVector(S.X, S.Y, S.Z + GroundAt(S.Foot)));
+	return true;
+}
+
+const AQRGameMode* AQRRemnantSite::Game() const
+{
+	return GetWorld() ? GetWorld()->GetAuthGameMode<AQRGameMode>() : nullptr;
+}
+
+void AQRRemnantSite::Register(bool bHere)
+{
+	QRRemnantPlace::Everywhere.RemoveAll([this](const TWeakObjectPtr<AQRRemnantSite>& Entry) { return !Entry.IsValid() || Entry.Get() == this; });
+	if (bHere) QRRemnantPlace::Everywhere.Add(this);
+}
+
+void AQRRemnantSite::PlayersWithin(double Cm, TArray<AQRCharacter*>& Out) const
+{
+	Out.Reset();
+	for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
+	{
+		const APlayerController* PC = It->Get();
+		AQRCharacter* Who = PC ? Cast<AQRCharacter>(PC->GetPawn()) : nullptr;
+		if (Who && Who->Survival && !Who->Survival->bIsDead
+			&& FVector::DistSquared2D(Who->GetActorLocation(), GetActorLocation()) <= FMath::Square(Cm))
+			Out.Add(Who);
+	}
+}
+
+void AQRRemnantSite::TellNear(const FString& Line, double WithinCm) const
+{
+	TArray<AQRCharacter*> Near;
+	PlayersWithin(WithinCm, Near);
+	for (AQRCharacter* Who : Near) Who->NotifyHUD(FText::FromString(Line));
+}
+
+AQRRemnantSite* AQRRemnantSite::Nearest(const UWorld* World, const FVector& To)
+{
+	AQRRemnantSite* Best = nullptr;
+	double BestSquared = 0.0;
+	for (AQRRemnantSite* Site : QRRemnantPlace::In(World))
+	{
+		const double Squared = FVector::DistSquared2D(Site->GetActorLocation(), To);
+		if (!Best || Squared < BestSquared) { Best = Site; BestSquared = Squared; }
+	}
+	return Best;
+}
+
+bool AQRRemnantSite::Covers(const UWorld* World, const FVector& Where)
+{
+	const AQRRemnantSite* Site = Nearest(World, Where);
+	return Site && FVector::DistSquared2D(Site->GetActorLocation(), Where) < FMath::Square(3200.0);
+}
+
+void AQRRemnantSite::All(const UWorld* World, TArray<AQRRemnantSite*>& Out)
+{
+	Out.Reset();
+	for (AQRRemnantSite* Site : QRRemnantPlace::In(World)) Out.Add(Site);
+}
+
+int32 AQRRemnantSite::TallyOf(const UWorld* World, QRRemnant::ETally What)
+{
+	int32 Sum = 0;
+	for (const AQRRemnantSite* Site : QRRemnantPlace::In(World)) if (Site->Tally.IsValidIndex(int32(What))) Sum += Site->Tally[int32(What)];
+	return Sum;
+}
+
+void AQRRemnantSite::Note(QRRemnant::ETally What)
+{
+	Tally.SetNumZeroed(int32(QRRemnant::ETally::Count));
+	++Tally[int32(What)];
+}
+
+int32 AQRRemnantSite::WordsKnown(const UWorld* World)
+{
+	int32 Most = 0;
+	for (const AQRRemnantSite* Site : QRRemnantPlace::In(World)) Most = FMath::Max(Most, int32(Site->Words));
+	return Most;
+}
+
+int32 AQRRemnantSite::BurnedElsewhere() const
+{
+	int32 Count = 0;
+	for (const AQRRemnantSite* Site : QRRemnantPlace::In(GetWorld()))
+		if (Site != this && Site->GetHold() == QRRemnant::EHold::Burned) ++Count;
+	return Count;
+}
+
+// Live pieces of the colony's power near a point.
+int32 AQRRemnantSite::PowerWithin(double Cm, const FVector& Of) const
+{
+	const UQRPowerGridSubsystem* Grid = UQRPowerGridSubsystem::Get(this);
+	int32 Count = 0;
+	if (Grid)
+		for (const TWeakObjectPtr<AQRPowerPiece>& Entry : Grid->GetPieces())
+		{
+			const AQRPowerPiece* Piece = Entry.Get();
+			if (Piece && Piece->bLive && FVector::DistSquared(Piece->GetActorLocation(), Of) <= FMath::Square(Cm)) ++Count;
+		}
+	return Count;
+}
+
+// ── Waking and calming ───────────────────────────────────────────
+
+void AQRRemnantSite::Stir(QRRemnant::ECause Why, float Amount)
+{
+	if (!HasAuthority()) return;
+	LastCause = Why;
+	if (QRRemnant::Kick(Machine, QRRemnant::Of(GetDesign()), Why, Amount * Muffled(), bAsked, bRelayStabilizer)) Changed(Why);
+}
+
+void AQRRemnantSite::Heard(const UWorld* World, const AActor* Source, const FVector& Where, float RadiusCm)
+{
+	if (!World || World->GetNetMode() == NM_Client || Cast<AQRRemnantSite>(Source)) return;
+	for (AQRRemnantSite* Site : QRRemnantPlace::In(World))
+	{
+		const double Away = FVector::Dist(Site->GetActorLocation(), Where);
+		if (Away <= RadiusCm) Site->Stir(QRRemnant::ECause::Noise, QRRemnant::KickNoise(RadiusCm, float(Away)));
+	}
+}
+
+void AQRRemnantSite::SetWakeState(EQRRemnantWakeState NewState)
+{
+	if (!HasAuthority()) return;
+	using namespace QRRemnant;
+	const FDesign& D = Of(GetDesign());
+	const EWake Want = WakeOf(int32(NewState));
+	Machine.State = Want;
+	Machine.Level = Want == EWake::Warm ? D.Warm + 5.0f : Want == EWake::Active ? D.Active + 5.0f :
+		Want == EWake::Overclock ? 100.0f : 0.0f;
+	Machine.OverLeft = Want == EWake::Overclock ? D.OverSeconds : 0.0f;
+	if (SavedOf(Want) != int32(WakeState)) Changed(ECause::Itself);
+}
+
+// The clock is game time: a site calms down while people sleep, too.
+void AQRRemnantSite::PassTime(float Rate)
+{
+	const AQRGameMode* Mode = Game();
+	if (!Mode) return;
+	using namespace QRRemnant;
+	const FDesign& D = Of(GetDesign());
+	const double Now = Mode->GetTotalGameHours();
+	if (LastHours < 0.0 || LastHours > Now) LastHours = Now;
+	const double Hours = Now - LastHours;
+	LastHours = Now;
+	const float Seconds = float(Hours * Mode->DayLengthRealSeconds / 24.0);
+	Machine.SpentHours = FMath::Max(0.0f, Machine.SpentHours - float(Hours));
+	if (Seconds > QRRemnantPlace::SkippedSeconds) Rate = 0.0f;
+	ECause Why = Rate > 0.0f ? ECause::Close : ECause::Itself;
+	if (bPowerNear)
+	{
+		Rate += PowerRate * D.Power;
+		if (Why == ECause::Itself) Why = ECause::Power;
+	}
+	Rate *= Muffled() * (bAsked ? SlowShare : 1.0f);
+	const float Rest = RestOf(D, GetHold(), bRelayCore, bRelayStabilizer, BurnedElsewhere(),
+		OwnDay(Seed, FMath::FloorToInt32(Now / 24.0) + 1));
+	if (Pass(Machine, D, Seconds, Rate, Rest, bRelayStabilizer))
+	{
+		if (bBurning && Machine.State != EWake::Overclock) BlowUp();
+		else Changed(Why);
+	}
+	Gauge = bGauged ? static_cast<uint8>(1 + FMath::Clamp(FMath::FloorToInt32(Machine.Level), 0, 100)) : 0;
+}
+
+void AQRRemnantSite::Changed(QRRemnant::ECause Why)
+{
+	using namespace QRRemnant;
+	const EWake Was = GetWake(), Now = Machine.State;
+	WakeState = EQRRemnantWakeState(SavedOf(Now));
+	EyeInto = 0.0f;
+	UpdateOpen();
+	OnRep_State();
+	ForceNetUpdate();
+	if (!HasActorBegunPlay()) return;
+
+	const FString Name = GetSiteName(), Cause = TEXT(" ") + QRRemnantPlace::Said(CauseText[int32(Why)]);
+	FString Line;
+	switch (Now)
+	{
+	case EWake::Dormant:   Line = Name + TEXT(" sleeps again."); break;
+	case EWake::Warm:      Line = Was == EWake::Dormant ? Name + TEXT(" stirs.") + Cause : Name + TEXT(" calms down."); break;
+	case EWake::Active:    Line = Name + TEXT(" is awake.") + Cause + TEXT(" Its heart lies open, and something above it looks for you."); break;
+	case EWake::Overclock: Line = Name + TEXT(" runs away with itself. Everything in it is open, for a short while."); break;
+	default:               Line = Name + TEXT(" is dead. Nothing in it moves any more."); break;
+	}
+	// A relay tells the whole colony what matters.
+	const bool bRelay = GetHold() == EHold::Claimed;
+	if (bRelay && (Awake(Now) || Now == EWake::Overclock)) TellAll(TEXT("The relay reports: ") + Line);
+	else TellNear(Line);
+	if (Now == EWake::Overclock && !bBurning)
+	{
+		Note(ETally::Provoked);
+		// Seen for miles: somebody will come and look.
+		const float Before = Clock.Hours;
+		QRRemnant::Attract(Clock, Seed, GetHold());
+		if (Clock.Hours != Before && !bRelay) TellNear(TEXT("A light like that is seen for miles. Somebody will come and look."));
+	}
+	if (bRelay) NoteOnMaps();
+	UE_LOG(LogTemp, Log, TEXT("[QRRemnant] %s: %s (level %.0f)"), *SiteId.ToString(),
+		ANSI_TO_TCHAR(Of(Now).Word), Machine.Level);
+	if ((Awake(Now) && !Awake(Was)) || Now == EWake::Overclock)
+		AQRWildlifeAIController::ReportDisturbance(GetWorld(), this, GetActorLocation(),
+			Now == EWake::Overclock ? QRRemnantPlace::OverCarries : QRRemnantPlace::AwakeCarries, false);
+}
+
+// What is open follows the state, but nothing shuts on somebody beside it.
+void AQRRemnantSite::UpdateOpen()
+{
+	using namespace QRRemnant;
+	uint8 Want = 0;
+	TArray<AQRCharacter*> Near;
+	PlayersWithin(LiveCm, Near);
+	for (int32 I = 0; I < int32(ESpot::Count); ++I)
+	{
+		const ESpot S = ESpot(I);
+		const uint8 Bit = QRRemnantPlace::BitOf(S);
+		if (!Has(GetDesign(), S)) continue;
+		bool bOpen = OpenIn(S, Machine.State, (FedBits & Bit) != 0);
+		FVector At;
+		if (!bOpen && (OpenBits & Bit) && WhereIs(S, At))
+			for (const AQRCharacter* Who : Near)
+				bOpen = bOpen || FVector::Dist(Who->GetActorLocation(), At) < KeepOpenCm;
+		if (bOpen) Want |= Bit;
+	}
+	if (Want == OpenBits) return;
+	OpenBits = Want;
+	OnRep_Look();
+	ForceNetUpdate();
+}
+
+// ── While people are there ───────────────────────────────────────
+
+void AQRRemnantSite::LiveBeat(float Seconds)
+{
+	using namespace QRRemnant;
+	TArray<AQRCharacter*> Near;
+	PlayersWithin(LiveCm, Near);
+	float Rate = 0.0f;
+	const double Now = GetWorld()->GetTimeSeconds();
+	for (AQRCharacter* Who : Near)
+	{
+		const FVector At = Local(Who->GetActorLocation());
+		if (FMath::Abs(At.Z) > 4000.0) continue;
+		const double Away = At.Size2D();
+		Rate += CloseRate(float(Away), Who->bIsCrouched);
+		if (Away < KnownCm)
+		{
+			const double* Last = InsideAt.Find(Who);
+			if (!Last || Now - *Last > QRRemnantPlace::GreetAgain) Greet(*Who);
+			InsideAt.Add(Who, Now);
+		}
+		Feel(*Who, At, Away, Seconds);
+	}
+	PassTime(FMath::Min(Rate, MostCloseRate) * Of(GetDesign()).Close);
+	UpdateOpen();
+	RunEye(Seconds);
+}
+
+void AQRRemnantSite::Greet(AQRCharacter& Who)
+{
+	const QRRemnant::FDesign& D = QRRemnant::Of(GetDesign());
+	const FString State = QRRemnantPlace::Said(QRRemnant::Of(GetWake()).Word);
+	UQRCodexSubsystem* Journal = GetWorld()->GetSubsystem<UQRCodexSubsystem>();
+	const bool bNew = Journal && !Journal->HasEntry(GetCodexId());
+	if (bNew) Journal->Record(GetCodexId(), TEXT("Remnant"), FText::FromString(GetSiteName()), EQRCodexDiscoveryState::Observed);
+	const FString Hold = HoldWords(), Now = Hold.IsEmpty() ? State : State + TEXT(", ") + Hold;
+	Who.NotifyHUD(FText::FromString(bNew
+		? FString::Printf(TEXT("%s. %s It is %s."), *GetSiteName(), ANSI_TO_TCHAR(D.About), *Now)
+		: FString::Printf(TEXT("%s. It is %s."), *GetSiteName(), *Now)), bNew ? EQRNote::Good : EQRNote::Plain);
+	Visited = FMath::Max(Visited, uint8(1));
+	if (QRRemnant::Garrisoned(GetHold()) && (Tally.IsEmpty() || Tally[int32(QRRemnant::ETally::SeenHeld)] == 0)) Note(QRRemnant::ETally::SeenHeld);
+	NoteOnMaps(&Who);
+}
+
+void AQRRemnantSite::Feel(AQRCharacter& Who, const FVector& At, double Away, float Seconds)
+{
+	using namespace QRRemnant;
+	const float Share = Of(Machine.State).Danger;
+	const FPlan* P = Plan.Get();
+	if (Share <= 0.0f || !P) return;
+	const FDesign& D = Of(GetDesign());
+	FPull All;
+	const auto Add = [&All](const FPull& More, float By)
+	{
+		All.Air = FMath::Max(All.Air, More.Air * By);
+		All.Taint = FMath::Max(All.Taint, More.Taint * By);
+		All.Cold = FMath::Max(All.Cold, More.Cold * By);
+		All.Rad = FMath::Max(All.Rad, More.Rad * By);
+		All.Heat = FMath::Max(All.Heat, More.Heat * By);
+	};
+	const float X = float(At.X), Y = float(At.Y);
+	const auto Level = [&](int32 Foot) { return FMath::Abs(At.Z - GroundAt(Foot)) < 340.0; };
+	if (Away < DeepCm) Add(D.Heart, Share);
+	const FSpotAt& Cell = P->Spots[int32(ESpot::Cell)];
+	const FSpotAt& Pit = P->Spots[int32(ESpot::Pit)];
+	if (Cell.bThere && Level(Cell.Foot) && InRoom(Cell, X, Y)) Add(D.Cell, Share);
+	if (Pit.bThere && Level(Pit.Foot) && std::hypot(X - Pit.X, Y - Pit.Y) < PitReach) Add(D.Pit, Share);
+	if (Awake(Machine.State))
+		for (int32 I = 0; I < P->VentCount; ++I)
+			if (VentBlowing(float(SharedClock()), I) && Level(P->Vents[I].Foot)
+				&& std::hypot(X - P->Vents[I].X, Y - P->Vents[I].Y) < VentReach)
+				All.Heat = FMath::Max(All.Heat, VentHeat);
+
+	FQRDangers What;
+	What.Air = All.Air; What.Taint = All.Taint; What.Cold = All.Cold; What.Rad = All.Rad;
+	if (Who.Exposure && What.Any()) Who.Exposure->Feel(What, QRRemnantPlace::FeelSeconds);
+	if (All.Heat <= 0.0f) return;
+
+	// Heat is felt nowhere else in the game, so it is paid here.
+	const bool bEven = Who.Inventory && Who.Inventory->CountItem(TEXT("TEC_THERMAL_STABILIZER")) > 0;
+	const float Much = All.Heat * (bEven ? HeatWithStabilizer : 1.0f);
+	Who.Survival->DrainHealth(HeatHealth * Much * Seconds);
+	Who.Survival->Thirst = FMath::Max(0.0f, Who.Survival->Thirst
+		- float(HeatWaterMl * Much * Seconds / QRRemnantPlace::DayWaterMl) * Who.Survival->MaxThirst);
+	const double Now = GetWorld()->GetTimeSeconds();
+	double& Told = HeatTold.FindOrAdd(&Who, -1000.0);
+	if (Much > 0.3f && Now - Told > QRRemnantPlace::WarnAgain)
+	{
+		Told = Now;
+		Who.NotifyHUD(NSLOCTEXT("QR", "RemnantHeat", "The heat here burns you and dries you out. Do not stay long."), EQRNote::Refused);
+	}
+}
+
+// ── The eye ──────────────────────────────────────────────────────
+
+FVector AQRRemnantSite::EyeWorld() const
+{
+	const QRRemnant::FPlan* P = Plan.Get();
+	return GetActorLocation() + FVector(0.0, 0.0, P ? P->EyeUp + GroundAt(0) : 600.0);
+}
+
+bool AQRRemnantSite::EyeSees(const AActor& Who) const
+{
+	FCollisionQueryParams Query(SCENE_QUERY_STAT(QRRemnantEye), /*bTraceComplex*/ false, &Who);
+	Query.AddIgnoredComponent(EyeBall.Get());
+	Query.AddIgnoredComponent(StructureMesh.Get());
+	if (Core) Query.AddIgnoredComponent(Core.Get());
+	FHitResult Hit;
+	return !UQRFieldEffects::SmokeBetween(this, EyeWorld(), Who.GetActorLocation()) &&
+		!GetWorld()->LineTraceSingleByChannel(Hit, EyeWorld(), Who.GetActorLocation() + FVector(0.0, 0.0, 30.0), ECC_Visibility, Query);
+}
+
+void AQRRemnantSite::RunEye(float Seconds)
+{
+	using namespace QRRemnant;
+	const FEye E = EyeOf(Machine.State);
+	const AQRGameMode* Mode = Game();
+	const bool bBlind = (Mode && Mode->GetTotalGameHours() < EyeBlindUntil) || UQRFieldEffects::IsDark(this, EyeWorld());
+	TArray<AQRCharacter*> Near;
+	if (E.Every > 0.0f && !bBlind) PlayersWithin(E.ReachCm, Near);
+	if (Near.IsEmpty()) EyeInto = 0.0f;
+	else EyeInto += Seconds;
+	bool bOpen = !Near.IsEmpty() && EyeIsOpen(E, EyeInto);
+	if (bOpen && EyeInto >= E.Every)
+	{
+		Strike(E.Harm, E.ReachCm);
+		EyeInto = 0.0f;
+		bOpen = false;
+	}
+	if (bOpen == bEyeOpen && bBlind == bEyeBlind) return;
+	bEyeOpen = bOpen;
+	bEyeBlind = bBlind;
+	OnRep_Look();
+	ForceNetUpdate();
+}
+
+void AQRRemnantSite::Strike(float Harm, float ReachCm)
+{
+	TArray<AQRCharacter*> Near;
+	PlayersWithin(ReachCm, Near);
+	for (AQRCharacter* Who : Near)
+		if (EyeSees(*Who)) Who->Survival->ApplyDamage(Harm, EQRInjuryType::Burn, this);
+	// It does not ask whose people they are: awake, a site thins out its garrison.
+	for (const TWeakObjectPtr<AQRNPCActor>& Entry : Guards)
+	{
+		const AQRNPCActor* Guard = Entry.Get();
+		if (Guard && Guard->Survival && !Guard->Survival->bIsDead
+			&& FVector::DistSquared2D(Guard->GetActorLocation(), GetActorLocation()) <= FMath::Square(ReachCm) && EyeSees(*Guard))
+			Guard->Survival->ApplyDamage(Harm, EQRInjuryType::Burn, this);
+	}
+	++Strikes;
+	OnRep_Strikes();
+}
+
+float AQRRemnantSite::TakeDamage(float DamageAmount, const FDamageEvent& DamageEvent, AController* EventInstigator, AActor* DamageCauser)
+{
+	const float Dealt = Super::TakeDamage(DamageAmount, DamageEvent, EventInstigator, DamageCauser);
+	if (!HasAuthority() || DamageAmount <= 0.0f || DamageCauser == this) return Dealt;
+	const double Now = GetWorld()->GetTimeSeconds();
+	if (Now - HurtAt > 0.3)
+	{
+		HurtAt = Now;
+		Stir(QRRemnant::ECause::Hurt, QRRemnant::KickHurt);
+	}
+	// Open, the eye can be hurt.
+	if (!bEyeOpen || !DamageEvent.IsOfType(FPointDamageEvent::ClassID)) return Dealt;
+	const FPointDamageEvent& Point = static_cast<const FPointDamageEvent&>(DamageEvent);
+	if (FVector::Dist(Point.HitInfo.ImpactPoint, EyeWorld()) > 130.0) return Dealt;
+	EyeHealth -= DamageAmount;
+	if (EyeHealth <= 0.0f)
+	{
+		EyeHealth = QRRemnant::EyeHealth;
+		if (const AQRGameMode* Mode = Game()) EyeBlindUntil = Mode->GetTotalGameHours() + QRRemnant::EyeBlindHours;
+		TellNear(TEXT("The eye goes dark. It will be hours before it sees again."));
+	}
+	return Dealt;
+}
+
+// ── F ────────────────────────────────────────────────────────────
+
+AQRRemnantSite::FOffer AQRRemnantSite::SpotOffer(QRRemnant::ESpot Spot, const AQRCharacter& By) const
+{
+	using namespace QRRemnant;
+	const FString Gap = TEXT("   /   ");
+	const FString Name = QRRemnantPlace::Said(SpotName[int32(Spot)]);
+	const FDesign& D = Of(GetDesign());
+	FOffer Out;
+	Out.Spot = Spot;
+	if (IsTaken(Spot)) { Out.Text = Name + TEXT(": empty"); return Out; }
+	if (IsOpen(Spot))
+	{
+		if (Spot == ESpot::Heart && !bAsked)
+		{
+			Out.Text = TEXT("Heart: open, but nobody knows how to draw out the ") + ThingName(Spot) + TEXT(" (Remnant Interface Protocol)");
+			return Out;
+		}
+		Out.Job = EJob::Search;
+		Out.Text = Spot == ESpot::Heart ? TEXT("Draw out the ") + ThingName(Spot) : TEXT("Search the ") + Name;
+		const FString Risk = QRRemnantPlace::DangerWords(Spot == ESpot::Cell ? D.Cell : Spot == ESpot::Pit ? D.Pit : FPull());
+		if (!Risk.IsEmpty() && Of(GetWake()).Danger > 0.0f) Out.Text += Gap + Risk;
+		return Out;
+	}
+	if (Spot == ESpot::Vault)
+	{
+		FVector At = GetActorLocation();
+		WhereIs(Spot, At);
+		const bool bGrid = PowerWithin(CellReachCm, At) > 0;
+		bool bCell = false;
+		for (const char* Cell : QRWreck::Cells)
+			bCell = bCell || (By.Inventory && By.Inventory->CountItem(QRRemnantPlace::Named(Cell)) > 0);
+		if (bGrid || bCell)
+		{
+			Out.Job = EJob::Feed;
+			Out.Text = bGrid ? TEXT("Lead power to the slab") : TEXT("Give the slab a battery cell");
+			Out.Text += Gap + Name + TEXT(": shut");
+		}
+		else Out.Text = Name + TEXT(": shut, wants a battery cell or running power close by");
+		return Out;
+	}
+	Out.Text = Spot == ESpot::Heart ? TEXT("Heart: closed. It opens when the site is awake")
+		: Name + TEXT(": sealed. It opens only when the site is overclocked");
+	return Out;
+}
+
+AQRRemnantSite::FOffer AQRRemnantSite::OfferTo(const AQRCharacter* By) const
+{
+	using namespace QRRemnant;
+	FOffer Out;
+	Out.Text = StateWords();
+	const FPlan* P = Plan.Get();
+	if (!By || !P || !bStanding || Raised < P->StoneCount) return Out;
+	const FVector At = Local(By->GetActorLocation()), Eyes = Local(By->GetPawnViewLocation());
+	const float X = float(At.X), Y = float(At.Y);
+
+	// The spot within reach. Rooms count from inside: not through the wall.
+	int32 Best = INDEX_NONE;
+	double BestAway = 0.0;
+	for (int32 I = 0; I < int32(ESpot::Count); ++I)
+	{
+		const FSpotAt& S = P->Spots[I];
+		if (!S.bThere) continue;
+		const double Up = GroundAt(S.Foot), Away = FVector::Dist(Eyes, FVector(S.X, S.Y, S.Z + Up));
+		const bool bLevel = FMath::Abs(At.Z - Up) < 340.0;
+		const bool bVault = ESpot(I) == ESpot::Vault, bRoom = bVault || ESpot(I) == ESpot::Cell;
+		const bool bReach = !bRoom ? Away <= ReachCm : bLevel && (InRoom(S, X, Y) || (bVault && !IsOpen(ESpot::Vault) && AtDoor(S, X, Y)));
+		if (bReach && (Best == INDEX_NONE || Away < BestAway)) { Best = I; BestAway = Away; }
+	}
+	if (NearRelay(*By))
+	{
+		FVector Relay;
+		RelaySpot(Relay);
+		if (Best == INDEX_NONE || FVector::Dist(Eyes, Relay) < BestAway) return RelayOffer(*By);
+	}
+	if (Best != INDEX_NONE)
+	{
+		Out = SpotOffer(ESpot(Best), *By);
+		if (Out.Job != EJob::None || ESpot(Best) != ESpot::Heart) return Out;
+	}
+
+	// The thing in the middle.
+	if (At.Size2D() > P->BodyReach + QRRemnantPlace::MiddleCm || FMath::Abs(At.Z - GroundAt(0)) > 500.0) return Out;
+	const FString Gap = TEXT("   /   ");
+	const FString Name = TEXT("the") + GetSiteName().Mid(3);
+	const EWake W = GetWake();
+	const int32 Known = WordsKnown(GetWorld());
+	const int32 Carried = By->Inventory ? By->Inventory->CountItem(TEXT("TEC_LANGUAGE_FRAGMENT")) : 0;
+	const bool bSpeak = Known >= WordsToSpeak && SpeakWaits == 0 && (W == EWake::Warm || W == EWake::Active);
+	const auto Offer = [&](EJob What, const FString& Text) { FOffer Mine; Mine.Job = What; Mine.Text = Text; return Mine; };
+	FOffer Held;
+	const bool bHeld = HoldOffer(*By, Held);
+	if (bHeld && Held.Job == EJob::Burn) return Held;   // the torch is in the hand
+	if (Carried > Known) return Offer(EJob::Read, TEXT("Read the language fragments") + Gap + StateWords());
+	if (bSpeak && (By->bIsCrouched || StudyWaits > 0))
+		return Offer(EJob::Speak, TEXT("Speak to ") + Name + Gap + TEXT("it may calm down"));
+	if (StudyWaits == 0 && W != EWake::Overclock)
+		return Offer(EJob::Study, TEXT("Study ") + Name + Gap + QRRemnantPlace::Said(Of(W).Word) + (bSpeak ? Gap + TEXT("crouch to speak to it") : FString()));
+	if (bHeld && Held.Job != EJob::None) return Held;
+	if (Best != INDEX_NONE) return Out;   // what the heart says
+	if (W == EWake::Overclock) Out.Text = StateWords() + TEXT(", too much goes on to study it");
+	else Out.Text = StateWords() + FString::Printf(TEXT(", nothing new to study for %d h"), int32(StudyWaits));
+	if (bHeld) Out.Text += Gap + Held.Text;
+	return Out;
+}
+
+const FQRRemnantWork* AQRRemnantSite::WorkOf(const AQRCharacter* By) const
+{
+	return Busy.FindByPredicate([By](const FQRRemnantWork& Task) { return Task.Who.Get() == By; });
+}
+
+const FQRRemnantWork* AQRRemnantSite::SomebodyAt(const FOffer& What) const
+{
+	return What.Job == QRRemnant::EJob::None ? nullptr : Busy.FindByPredicate([&What](const FQRRemnantWork& Task)
+		{ return Task.Job == uint8(What.Job) && Task.Spot == uint8(What.Spot); });
+}
+
+bool AQRRemnantSite::CanInteract_Implementation(AQRCharacter* By) const
+{
+	if (!By) return false;
+	if (WorkOf(By)) return true;
+	const FOffer What = OfferTo(By);
+	return What.Job != QRRemnant::EJob::None && !SomebodyAt(What);
+}
+
+FText AQRRemnantSite::GetInteractPrompt_Implementation(AQRCharacter* By) const
+{
+	const FQRRemnantWork* Mine = WorkOf(By);
+	const FOffer What = Mine ? FOffer() : OfferTo(By);
+	const FQRRemnantWork* Task = Mine ? Mine : SomebodyAt(What);
+	if (!Task) return FText::FromString(What.Text);
+	return FText::FromString((Mine ? FString(TEXT("Stop")) : What.Text) + FString::Printf(TEXT("   /   %s %d %%"),
+		QRRemnantPlace::Doing(QRRemnant::EJob(Task->Job)), int32(Task->Percent)));
+}
+
+void AQRRemnantSite::Interact_Implementation(AQRCharacter* By)
+{
+	if (!HasAuthority() || !By) return;
+	if (WorkOf(By)) { Stop(By); return; }
+	const FOffer What = OfferTo(By);
+	if (What.Job != QRRemnant::EJob::None && !SomebodyAt(What)) Begin(By, What);
+}
+
+bool AQRRemnantSite::TryStudy(AActor* By, FText& OutMessage)
+{
+	OutMessage = FText::FromString(OfferTo(Cast<AQRCharacter>(By)).Text);
+	return false;
+}
+
+void AQRRemnantSite::Begin(AQRCharacter* By, const FOffer& What)
+{
+	// Two hands, one site.
+	for (AQRRemnantSite* Site : QRRemnantPlace::In(GetWorld())) Site->Stop(By);
+	FQRRemnantWork& Task = Busy.AddDefaulted_GetRef();
+	Task.Who = By;
+	Task.Job = static_cast<uint8>(What.Job);
+	Task.Spot = static_cast<uint8>(What.Spot);
+	Task.HealthThen = By->Survival ? By->Survival->Health : 0.0f;
+	ForceNetUpdate();
+}
+
+void AQRRemnantSite::Stop(const AQRCharacter* By)
+{
+	if (Busy.RemoveAll([By](const FQRRemnantWork& Task) { return Task.Who.Get() == By; }) > 0) ForceNetUpdate();
+}
+
+// Still there, still whole, and the thing still to be had?
+bool AQRRemnantSite::KeepsAt(FQRRemnantWork& Task, const QRRemnant::FPlan& P) const
+{
+	using namespace QRRemnant;
+	const UQRSurvivalComponent* Life = IsValid(Task.Who) ? Task.Who->Survival.Get() : nullptr;
+	if (!Life || Life->bIsDead) return false;
+	const EJob What = EJob(Task.Job);
+	const ESpot Spot = ESpot(Task.Spot);
+	const bool bStruck = Task.HealthThen - Life->Health > BlowStops;
+	Task.HealthThen = Life->Health;
+	if (bStruck) return false;
+	const FVector Body = Task.Who->GetActorLocation();
+	if (AtRelay(What))
+	{
+		FVector Relay;
+		return RelaySpot(Relay) && FVector::Dist2D(Local(Body), Relay) <= WorkCm;
+	}
+	if (What != EJob::Search && What != EJob::Feed)
+		return FVector::Dist2D(Body, GetActorLocation()) <= P.BodyReach + WorkCm + 100.0;
+	FVector At;
+	if (!WhereIs(Spot, At) || IsTaken(Spot) || (What == EJob::Search) != IsOpen(Spot)) return false;
+	return FVector::Dist(Body, At) <= (What == EJob::Feed ? WorkCm + DoorAhead : WorkCm);
+}
+
+void AQRRemnantSite::WorkOn(float DeltaTime)
+{
+	using namespace QRRemnant;
+	const FPlan* P = Plan.Get();
+	if (!P) { Busy.Reset(); return; }
+	for (int32 I = Busy.Num() - 1; I >= 0; --I)
+	{
+		if (!Busy.IsValidIndex(I)) continue;   // finishing one can end another
+		FQRRemnantWork& Task = Busy[I];
+		if (!KeepsAt(Task, *P)) { Busy.RemoveAt(I); continue; }
+		const EJob What = EJob(Task.Job);
+		const ESpot Spot = ESpot(Task.Spot);
+		const float Whole = SecondsFor(What, Spot);
+		Task.Done += DeltaTime;
+		Task.Percent = static_cast<uint8>(FMath::Clamp(FMath::FloorToInt32(Task.Done / Whole * 100.0f), 0, 99));
+		if (Task.Done < Whole) continue;
+		AQRCharacter* By = Task.Who;
+		Busy.RemoveAt(I);
+		if (By && By->Inventory) Finish(*By, What, Spot);
+	}
+}
+
+void AQRRemnantSite::Finish(AQRCharacter& By, QRRemnant::EJob What, QRRemnant::ESpot Spot)
+{
+	using namespace QRRemnant;
+	const AQRGameMode* Mode = Game();
+	switch (What)
+	{
+	case EJob::Search:
+	{
+		FDrop Drops[MostThings];
+		const int32 Count = Fill(GetDesign(), Spot, Seed, Drops);
+		TArray<FString> Got;
+		for (int32 I = 0; I < Count; ++I)
+		{
+			if (!Give(By, QRRemnantPlace::Named(Drops[I].Item), Drops[I].Count)) continue;
+			const FString Name = QRRemnantPlace::ItemName(Drops[I].Item);
+			Got.Add(Drops[I].Count > 1 ? FString::Printf(TEXT("%s x%d"), *Name, Drops[I].Count) : Name);
+		}
+		if (Got.IsEmpty()) break;
+		TakenBits |= QRRemnantPlace::BitOf(Spot);
+		OnRep_Look();
+		ForceNetUpdate();
+		By.NotifyHUD(FText::FromString(TEXT("Taken: ") + FString::Join(Got, TEXT(", ")) + TEXT(".")), EQRNote::Good);
+		Stir(ECause::Taken, Spot == ESpot::Heart ? KickHeart : KickSpot);
+		break;
+	}
+	case EJob::Feed:
+	{
+		FVector At = GetActorLocation();
+		WhereIs(Spot, At);
+		bool bPaid = PowerWithin(CellReachCm, At) > 0;
+		for (const char* Cell : QRWreck::Cells)
+			bPaid = bPaid || By.Inventory->TryRemoveItem(QRRemnantPlace::Named(Cell), 1);
+		if (!bPaid) break;
+		FedBits |= QRRemnantPlace::BitOf(Spot);
+		UpdateOpen();
+		By.NotifyHUD(NSLOCTEXT("QR", "RemnantFed", "The slab lifts by itself and stays up."), EQRNote::Good);
+		Stir(ECause::Power, KickFed);
+		break;
+	}
+	case EJob::Read:
+	{
+		const int32 Known = WordsKnown(GetWorld());
+		const int32 Carried = By.Inventory->CountItem(TEXT("TEC_LANGUAGE_FRAGMENT"));
+		if (Carried <= Known) break;
+		Words = static_cast<uint8>(FMath::Min(Carried, 255));
+		const float Points = ReadPoints * float(Carried - Known);
+		if (Mode && Mode->Research) Mode->Research->AddResearchPoints(Points, EQRResearchFamily::Remnant);
+		By.NotifyHUD(FText::FromString(FString::Printf(TEXT("%s (+%d Remnant research)"),
+			Carried >= WordsToSpeak ? TEXT("Side by side the marks make sense. You can speak to a site that is awake, to calm it.")
+				: TEXT("The marks repeat, but there are too few of them. More fragments, read together, would help."),
+			FMath::RoundToInt32(Points))), EQRNote::Good);
+		Stir(ECause::Read, KickRead);
+		break;
+	}
+	case EJob::Speak:
+	{
+		SpokenHours = Mode ? Mode->GetTotalGameHours() : 0.0;
+		SpeakWaits = static_cast<uint8>(SpeakEveryHours);
+		By.NotifyHUD(FText::FromString(TEXT("You say the marks aloud. ") + GetSiteName() + TEXT(" listens.")), EQRNote::Good);
+		Machine.Level = FMath::Max(0.0f, Machine.Level - SpeakCalms);
+		Note(ETally::Quieted);
+		if (Settle(Machine, Of(GetDesign()))) Changed(ECause::Itself);
+		break;
+	}
+	case EJob::Study: Study(By); break;
+	default: FinishHold(By, What); break;
+	}
+}
+
+bool AQRRemnantSite::Give(AQRCharacter& To, FName ItemId, int32 Count) const
+{
+	const UQRItemDefinition* Def = UQRItemDefinition::FindById(ItemId);
+	if (!Def)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("[QRRemnant] %s has no item definition: run qr_update"), *ItemId.ToString());
+		return false;
+	}
+	int32 Left = Count;
+	if (To.Inventory) To.Inventory->TryAddByDefinition(Def, Count, Left);
+	if (Left <= 0) return true;
+	FActorSpawnParameters How;
+	How.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	if (AQRWorldItem* Drop = GetWorld()->SpawnActor<AQRWorldItem>(AQRWorldItem::StaticClass(),
+		To.GetActorLocation() + To.GetActorForwardVector() * 45.0, FRotator::ZeroRotator, How))
+		Drop->InitializeFrom(Def, Left);
+	return true;
+}
+
+void AQRRemnantSite::Study(AQRCharacter& By)
+{
+	const AQRGameMode* Mode = Game();
+	if (!Mode || !Mode->Research) return;
+	UQRResearchComponent& Research = *Mode->Research;
+	const QRRemnant::EWake W = GetWake();
+	const float Points = BaseStudyPoints * QRRemnant::Of(W).Study;
+	Research.AddResearchPoints(Points, EQRResearchFamily::Remnant);
+	LastStudyGameHour = float(Mode->GetTotalGameHours());
+	StudyWaits = static_cast<uint8>(FMath::Clamp(FMath::CeilToInt32(StudyCooldownGameHours), 0, 255));
+	if (UQRCodexSubsystem* Journal = GetWorld()->GetSubsystem<UQRCodexSubsystem>())
+		Journal->RecordRemnant(GetCodexId(), FText::FromString(GetSiteName()),
+			FText::FromString(QRRemnantPlace::Said(QRRemnant::Of(GetDesign()).About)));
+	FString Line = FString::Printf(TEXT("Studied %s (+%d Remnant research)."), *GetSiteName(), FMath::RoundToInt32(Points));
+
+	// Studies of a site that is awake walk a fixed ladder (S6-9, slice 6 diff
+	// review F6D-2). Each rung is learned as it is handed over, so it comes
+	// once a world; after them every such study yields a Proof Token (T1
+	// trials spend them), a Data Core (T4 research spends two) and a
+	// Voidfilament Strand (sniper rounds).
+	if (QRRemnant::Awake(W))
+	{
+		Note(QRRemnant::ETally::Understood);
+		const auto Rung = [&](const TCHAR* Id, const TCHAR* Found) -> bool
+		{
+			if (Research.IsReferenceKnown(FName(Id))) return false;
+			Research.LearnReference(FName(Id));
+			Give(By, FName(Id), 1);
+			Line += TEXT(" ") + FString(Found);
+			return true;
+		};
+		if (!Rung(TEXT("REF_REMNANT_PRINTHEAD"), TEXT("It lets go of a Remnant Printhead."))
+			&& !Rung(TEXT("REF_ENCRYPTED_CORE_CAPSULE"), TEXT("It lets go of an Encrypted Core Capsule."))
+			&& !Rung(TEXT("LDR_PROOF_TOKEN"), TEXT("It lets go of a Proof Token.")))
+		{
+			for (const TCHAR* Id : {TEXT("LDR_PROOF_TOKEN"), TEXT("TEC_DATA_CORE"), TEXT("MAT_VOIDFILAMENT_STRAND")}) Give(By, FName(Id), 1);
+			Line += TEXT(" It lets go of a Proof Token, a Data Core and a Voidfilament Strand.");
+		}
+	}
+	By.NotifyHUD(FText::FromString(Line), EQRNote::Good);
+	Stir(QRRemnant::ECause::Read, QRRemnant::KickRead);
+}
+
+// ── Saved ────────────────────────────────────────────────────────
+
+void AQRRemnantSite::Capture(FQRRemnantSaveData& Out) const
+{
+	Out.Id = SiteId;
+	Out.Wake = static_cast<uint8>(QRRemnant::SavedOf(Machine.State));
+	Out.Level = Machine.Level;
+	Out.OverLeft = Machine.OverLeft;
+	Out.SpentHours = Machine.SpentHours;
+	Out.LastHours = LastHours;
+	Out.Taken = TakenBits;
+	Out.Fed = FedBits;
+	Out.Words = Words;
+	Out.SpokenHours = SpokenHours;
+	Out.EyeHealth = QRRemnant::EyeHealth - EyeHealth;
+	Out.EyeBlindUntil = EyeBlindUntil;
+	Out.Hold = HeldBy;
+	Out.HolderCamp = HolderCamp;
+	Out.HolderName = HolderName;
+	Out.Guards = GuardsLeft;
+	Out.GuardsFull = GuardsFull;
+	Out.Relief = Relief;
+	Out.ClockHours = Clock.Hours;
+	Out.ClockTimes = Clock.Times;
+	Out.bWarned = Clock.bWarned;
+	Out.Party = Party;
+	Out.PartyHours = PartyFor;
+	Out.bCore = bRelayCore;
+	Out.bStabilizer = bRelayStabilizer;
+	Out.bPapers = bPapers;
+	Out.bBurning = bBurning;
+	Out.Tray = Tray;
+	Out.TrayHours = TrayInto;
+	Out.Tally = Tally;
+}
+
+void AQRRemnantSite::Restore(const FQRRemnantSaveData& In)
+{
+	if (!HasAuthority()) return;
+	Busy.Reset();
+	Machine.State = QRRemnant::WakeOf(In.Wake);
+	Machine.Level = FMath::Clamp(In.Level, 0.0f, 100.0f);
+	Machine.OverLeft = FMath::Clamp(In.OverLeft, 0.0f, FMath::Max(QRRemnant::Of(GetDesign()).OverSeconds, QRRemnant::BurnRun));
+	Machine.SpentHours = FMath::Clamp(In.SpentHours, 0.0f, QRRemnant::SpentAfter);
+	LastHours = In.LastHours;
+	TakenBits = In.Taken;
+	FedBits = In.Fed;
+	Words = In.Words;
+	SpokenHours = In.SpokenHours;
+	EyeHealth = FMath::Clamp(QRRemnant::EyeHealth - In.EyeHealth, 1.0f, QRRemnant::EyeHealth);
+	EyeBlindUntil = In.EyeBlindUntil;
+	HeldBy = static_cast<uint8>(FMath::Clamp(int32(In.Hold), 0, int32(QRRemnant::EHold::Count) - 1));
+	HolderCamp = In.HolderCamp;
+	HolderName = In.HolderName;
+	GuardsLeft = FMath::Clamp(In.Guards, 0, QRRemnant::MostGuards);
+	GuardsFull = FMath::Clamp(In.GuardsFull, 0, QRRemnant::MostGuards);
+	Relief = In.Relief;
+	Clock.Hours = FMath::Max(0.0f, In.ClockHours);
+	Clock.Times = In.ClockTimes;
+	Clock.bWarned = In.bWarned;
+	Party = FMath::Clamp(In.Party, 0, QRRemnant::MostGuards);
+	PartyFor = In.PartyHours;
+	bRelayCore = In.bCore;
+	bRelayStabilizer = In.bStabilizer;
+	bPapers = In.bPapers;
+	bBurning = In.bBurning;
+	Tray = static_cast<uint8>(FMath::Clamp(int32(In.Tray), 0, QRRemnant::TrayHolds));
+	TrayInto = In.TrayHours;
+	Tally = In.Tally;
+	Tally.SetNumZeroed(int32(QRRemnant::ETally::Count));
+	HoldAt = -1.0;
+	Taking = PointsOwed = 0.0f;
+	CallGuardsIn();
+	WakeState = EQRRemnantWakeState(QRRemnant::SavedOf(Machine.State));
+	Shown = WakeState;   // it did not just change
+	UpdateOpen();
+	ShowState();
+	ForceNetUpdate();
 }
 
 void AQRRemnantSite::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+	DOREPLIFETIME(AQRRemnantSite, Kind);
 	DOREPLIFETIME(AQRRemnantSite, WakeState);
-}
-
-void AQRRemnantSite::SetWakeState(EQRRemnantWakeState NewState)
-{
-	if (!HasAuthority() || WakeState == NewState) return;
-	WakeState = NewState;
-	OnRep_WakeState();
-	if (WakeState == EQRRemnantWakeState::Hostile)
-	{
-		HostileTimer = 0.0f;
-	}
-}
-
-void AQRRemnantSite::OnRep_WakeState()
-{
-	OnWakeStateChanged.Broadcast(WakeState);
-	ApplyVisualForState();
-}
-
-float AQRRemnantSite::CurrentResearchYieldScalar() const
-{
-	if (const float* Found = ResearchYieldByState.Find(WakeState)) return *Found;
-	return 1.0f;
-}
-
-void AQRRemnantSite::ApplyKindVisual()
-{
-	// Kind-specific structure mesh — the library ships one per wake
-	// archetype. A designer-set mesh is kept; one this function set
-	// before (e.g. under the default Kind) is replaced.
-	if (!StructureMesh) return;
-	if (StructureMesh->GetStaticMesh() && !bAutoAssignedMesh) return;
-
-	const TCHAR* KindName =
-		Kind == EQRRemnantStructureType::PowerCore        ? TEXT("PowerCore") :
-		Kind == EQRRemnantStructureType::DataArchive      ? TEXT("DataArchive") :
-		Kind == EQRRemnantStructureType::ResonanceChamber ? TEXT("ResonanceChamber") :
-		TEXT("SignalSpire");
-	const FString Path = FString::Printf(
-		TEXT("/Game/Meshes/Remnant/SM_REM_STR_%s.SM_REM_STR_%s"), KindName, KindName);
-	if (UStaticMesh* M = LoadObject<UStaticMesh>(nullptr, *Path))
-	{
-		StructureMesh->SetStaticMesh(M);
-		bAutoAssignedMesh = true;
-		const float MaxExtent = M->GetBounds().BoxExtent.GetMax();
-		if (MaxExtent > 1.0f)
-		{
-			StructureMesh->SetRelativeScale3D(FVector(600.0f / MaxExtent)); // ~12 m
-		}
-	}
-}
-
-bool AQRRemnantSite::TryStudy(AActor* By, FText& OutMessage)
-{
-	if (!HasAuthority()) return false;
-
-	if (WakeState == EQRRemnantWakeState::Hostile)
-	{
-		OutMessage = NSLOCTEXT("QR", "RemnantHostile", "Too dangerous to approach.");
-		return false;
-	}
-
-	AQRGameMode* GM = GetWorld() ? GetWorld()->GetAuthGameMode<AQRGameMode>() : nullptr;
-	if (!GM || !GM->Research)
-	{
-		return false;
-	}
-
-	const float NowH = GM->GetTotalGameHours();
-	if (LastStudyGameHour >= 0.0f && NowH - LastStudyGameHour < StudyCooldownGameHours)
-	{
-		const int32 HoursLeft = FMath::Max(1, FMath::CeilToInt(StudyCooldownGameHours - (NowH - LastStudyGameHour)));
-		OutMessage = FText::Format(
-			NSLOCTEXT("QR", "RemnantStudyCooldown", "Nothing new here yet. Come back in {0} h."),
-			FText::AsNumber(HoursLeft));
-		return false;
-	}
-
-	const float Points = BaseStudyPoints * CurrentResearchYieldScalar();
-	GM->Research->AddResearchPoints(Points, EQRResearchFamily::Remnant);
-	LastStudyGameHour = NowH;
-
-	const UEnum* KindEnum = StaticEnum<EQRRemnantStructureType>();
-	const FText KindText = KindEnum
-		? KindEnum->GetDisplayNameTextByValue(static_cast<int64>(Kind))
-		: FText::FromString(TEXT("Remnant"));
-	if (UQRCodexSubsystem* Codex = GetWorld()->GetSubsystem<UQRCodexSubsystem>())
-	{
-		const FName CodexId(*FString::Printf(TEXT("REM_%s"),
-			KindEnum ? *KindEnum->GetNameStringByValue(static_cast<int64>(Kind)) : TEXT("Site")));
-		Codex->Record(CodexId, TEXT("Remnant"), KindText, EQRCodexDiscoveryState::Observed);
-	}
-
-	OutMessage = FText::Format(
-		NSLOCTEXT("QR", "RemnantStudied", "Studied the {0} (+{1} Remnant research)"),
-		KindText, FText::AsNumber(FMath::RoundToInt(Points)));
-
-	// Hand an item to the studier, or drop it at their feet if they're full.
-	auto GiveItem = [this, By](FName ItemId, int32 Qty) -> bool
-	{
-		const UQRItemDefinition* Def = UQRItemDefinition::FindById(ItemId);
-		if (!Def)
-		{
-			UE_LOG(LogTemp, Warning, TEXT("[QRRemnant] %s has no item definition -- run qr_seed_master_items"),
-				*ItemId.ToString());
-			return false;
-		}
-		int32 Rem = Qty;
-		if (UQRInventoryComponent* Inv = By ? By->FindComponentByClass<UQRInventoryComponent>() : nullptr)
-		{
-			Inv->TryAddByDefinition(Def, Qty, Rem);
-		}
-		if (Rem > 0 && By)
-		{
-			FActorSpawnParameters SP;
-			SP.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
-			if (AQRWorldItem* Drop = GetWorld()->SpawnActor<AQRWorldItem>(AQRWorldItem::StaticClass(),
-				By->GetActorLocation() + By->GetActorForwardVector() * 80.0f, FRotator::ZeroRotator, SP))
-			{
-				Drop->InitializeFrom(Def, Rem);
-			}
-		}
-		return true;
-	};
-
-	// Studies of an Active site walk a fixed reward ladder (S6-9, slice 6
-	// diff review F6D-2). Each rung is learned as it is handed over, so it
-	// is once-only per world; afterwards every Active study yields a Data
-	// Core (the T4 Remnant research spends two) and a Voidfilament Strand.
-	//   1. Remnant Printhead         -- top Remnant research reference.
-	//   2. Encrypted Core Capsule    -- reference for the T3/T4 nodes.
-	//   3. Proof Token ("Remnant trials") -- reference, and the T4 supply.
-	if (WakeState == EQRRemnantWakeState::Active)
-	{
-		static const FName PrintheadId(TEXT("REF_REMNANT_PRINTHEAD"));
-		static const FName CapsuleId(TEXT("REF_ENCRYPTED_CORE_CAPSULE"));
-		static const FName TokenId(TEXT("LDR_PROOF_TOKEN"));
-		static const FName DataCoreId(TEXT("TEC_DATA_CORE"));
-
-		if (!GM->Research->IsReferenceKnown(PrintheadId))
-		{
-			GM->Research->LearnReference(PrintheadId);
-			GiveItem(PrintheadId, 1);
-			OutMessage = FText::Format(
-				NSLOCTEXT("QR", "RemnantPrinthead", "{0}\nRecovered a Remnant Printhead."), OutMessage);
-		}
-		else if (!GM->Research->IsReferenceKnown(CapsuleId))
-		{
-			GM->Research->LearnReference(CapsuleId);
-			GiveItem(CapsuleId, 1);
-			OutMessage = FText::Format(
-				NSLOCTEXT("QR", "RemnantCapsule", "{0}\nRecovered an Encrypted Core Capsule."), OutMessage);
-		}
-		else if (!GM->Research->IsReferenceKnown(TokenId))
-		{
-			GM->Research->LearnReference(TokenId);
-			GiveItem(TokenId, 1);
-			OutMessage = FText::Format(
-				NSLOCTEXT("QR", "RemnantToken", "{0}\nThe site yields a Proof Token."), OutMessage);
-		}
-		else
-		{
-			// Voidfilament is the T3 sniper-round material; Remnant sites
-			// are its only source.
-			static const FName VoidfilamentId(TEXT("MAT_VOIDFILAMENT_STRAND"));
-			// The original one-time token could never cover even a T1 trial.
-			// Repeat active-site studies still require the site cooldown.
-			GiveItem(TokenId, 1);
-			GiveItem(DataCoreId, 1);
-			GiveItem(VoidfilamentId, 1);
-			OutMessage = FText::Format(
-				NSLOCTEXT("QR", "RemnantDataCore", "{0}\nRecovered a Proof Token, Data Core and Voidfilament Strand."), OutMessage);
-		}
-	}
-	return true;
-}
-
-void AQRRemnantSite::ApplyVisualForState()
-{
-	if (!PulseLight) return;
-	switch (WakeState)
-	{
-	case EQRRemnantWakeState::Dormant:
-		PulseLight->SetIntensity(150.0f);
-		PulseLight->SetLightColor(FLinearColor(0.40f, 0.55f, 0.70f));
-		break;
-	case EQRRemnantWakeState::Stirring:
-		PulseLight->SetIntensity(400.0f);
-		PulseLight->SetLightColor(FLinearColor(0.60f, 0.80f, 0.95f));
-		break;
-	case EQRRemnantWakeState::Active:
-		PulseLight->SetIntensity(900.0f);
-		PulseLight->SetLightColor(FLinearColor(0.85f, 0.95f, 1.00f));
-		break;
-	case EQRRemnantWakeState::Hostile:
-		PulseLight->SetIntensity(1500.0f);
-		PulseLight->SetLightColor(FLinearColor(1.00f, 0.30f, 0.20f));
-		break;
-	case EQRRemnantWakeState::Subsiding:
-		PulseLight->SetIntensity(700.0f);
-		PulseLight->SetLightColor(FLinearColor(0.95f, 0.60f, 0.40f));
-		break;
-	}
-}
-
-void AQRRemnantSite::Tick(float DeltaTime)
-{
-	Super::Tick(DeltaTime);
-	if (!HasAuthority()) return;
-
-	// Hostile state ticks damage to overlapping actors and counts down
-	// to auto-subside.
-	if (WakeState == EQRRemnantWakeState::Hostile)
-	{
-		for (auto It = OverlapsInside.CreateIterator(); It; ++It)
-		{
-			if (AActor* A = It->Get())
-			{
-				if (UQRSurvivalComponent* Surv = A->FindComponentByClass<UQRSurvivalComponent>())
-				{
-					Surv->DrainHealth(HostileDamagePerSecond * DeltaTime);   // DoT: no armour, no hit cue
-				}
-			}
-			else
-			{
-				It.RemoveCurrent();
-			}
-		}
-
-		if (HostileAutoSubsideSeconds > 0.0f)
-		{
-			HostileTimer += DeltaTime;
-			if (HostileTimer >= HostileAutoSubsideSeconds)
-			{
-				SetWakeState(EQRRemnantWakeState::Subsiding);
-			}
-		}
-	}
-}
-
-void AQRRemnantSite::HandleSphereBeginOverlap(UPrimitiveComponent*, AActor* OtherActor,
-	UPrimitiveComponent*, int32, bool, const FHitResult&)
-{
-	if (OtherActor && OtherActor != this)
-	{
-		OverlapsInside.Add(OtherActor);
-	}
-}
-
-void AQRRemnantSite::HandleSphereEndOverlap(UPrimitiveComponent*, AActor* OtherActor,
-	UPrimitiveComponent*, int32)
-{
-	if (OtherActor)
-	{
-		OverlapsInside.Remove(OtherActor);
-	}
+	DOREPLIFETIME(AQRRemnantSite, Seed);
+	DOREPLIFETIME(AQRRemnantSite, Ground);
+	DOREPLIFETIME(AQRRemnantSite, OpenBits);
+	DOREPLIFETIME(AQRRemnantSite, TakenBits);
+	DOREPLIFETIME(AQRRemnantSite, HeldBy);
+	DOREPLIFETIME(AQRRemnantSite, bEyeOpen);
+	DOREPLIFETIME(AQRRemnantSite, bEyeBlind);
+	DOREPLIFETIME(AQRRemnantSite, Strikes);
+	DOREPLIFETIME(AQRRemnantSite, Busy);
+	DOREPLIFETIME(AQRRemnantSite, Words);
+	DOREPLIFETIME(AQRRemnantSite, StudyWaits);
+	DOREPLIFETIME(AQRRemnantSite, SpeakWaits);
+	DOREPLIFETIME(AQRRemnantSite, bAsked);
+	DOREPLIFETIME(AQRRemnantSite, Gauge);
+	DOREPLIFETIME(AQRRemnantSite, bRelayCore);
+	DOREPLIFETIME(AQRRemnantSite, bRelayStabilizer);
+	DOREPLIFETIME(AQRRemnantSite, HolderName);
+	DOREPLIFETIME(AQRRemnantSite, GuardsUp);
+	DOREPLIFETIME(AQRRemnantSite, PartyIn);
+	DOREPLIFETIME(AQRRemnantSite, bPartyHere);
+	DOREPLIFETIME(AQRRemnantSite, Tray);
+	DOREPLIFETIME(AQRRemnantSite, bPapers);
+	DOREPLIFETIME(AQRRemnantSite, bBurning);
+	DOREPLIFETIME(AQRRemnantSite, Visited);
 }

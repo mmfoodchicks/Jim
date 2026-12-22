@@ -1,0 +1,745 @@
+#pragma once
+// The 25 side quests of DT_MissionsSideQuests.csv (Mission and Leadership
+// Bible 1.4.1, section 4): who asks, what has to be done, which ways there
+// are and what each of them costs. No engine types in here; what is measured
+// and what happens is done by UQRMissionQuests. Test: Tools/Tests/quest_rules.cpp.
+//
+// The words of the sheet name the trigger, the goal and the reward of a quest.
+// What people say, the numbers of the rewards and all distances are ours.
+//
+// The law of rewards (bible, section 1) holds for every row: nobody pays with
+// goods. A person who was helped works and sleeps better, a camp trusts us
+// more, a study gets points, a place goes on the map. Things only change hands
+// where they physically lie.
+#include <algorithm>
+#include <string_view>
+#include "QRDirectiveRules.h"
+
+namespace QRQuest
+{
+	// The five sorts of the sheet. Two of one sort never follow each other.
+	enum class Sort : unsigned char { Person, World, Choice, Animal, Site };
+	// What brings it up: somebody in the camp, a place somebody walks up to,
+	// something that happened.
+	enum class From : unsigned char { Person, Place, Event };
+	// Who holds the sheet with the choice: the person it is about, somebody
+	// of the camp who tells it, or the thing itself out there (F on it).
+	enum class Voice : unsigned char { Subject, Camp, Thing };
+
+	// Things out there that are part of a quest (AQRMissionSpot).
+	struct Prop
+	{
+		int Count = 0;
+		const char* Verb = "";       // "Take" -> [F] Take the tool case
+		const char* Name = "";
+		const char* Mesh = "";       // a stand-in where the art list says so
+		float RingM = 0.f;           // how far from the place they lie
+		const char* Items = "";      // what each of them physically holds, "A*4;B*2;C"
+		float SizeM = .3f;           // its longest side; the stand-ins come in every size
+	};
+
+	// One answer. Goal and the rest use the clauses of QRDirectiveRules.h.
+	struct Way
+	{
+		const char* Label = "";
+		const char* Price = "";      // what it costs, read before choosing
+		const char* Goal = "";       // "" = done the moment it is chosen
+		const char* Line = "";       // on the list while it is being done
+		const char* Cost = "";       // "MED_*=2": taken from the pack or the stores when chosen
+		const char* Effects = "";    // see Words
+		const char* End = "";        // what somebody says or sees
+		int   Chance = 0;            // per cent: it turns out the other way
+		const char* AltEffects = "";
+		const char* AltEnd = "";
+		const char* Only = "";       // level clauses that must hold for this way to be open
+		const char* OnlyWhy = "";    // what the sheet says when they do not
+		Prop Things = {};
+	};
+
+	struct Quest
+	{
+		const char* Id;
+		const char* Name;
+		Sort  Of;
+		From  By;
+		Voice Holder;
+		// "" = the game can carry it. Otherwise the one piece that is missing:
+		// the row is not offered. To switch it on, empty this string.
+		const char* Missing;
+		const char* Needs;           // level clauses about the colony, " and "
+		const char* Word;            // how it begins
+		const char* Goal;            // what comes before the choice, "" = the choice comes first
+		const char* Line;
+		const char* Ask;             // what the sheet says at the choice, "" = Word
+		float Hours;                 // from its start until it is over by itself, 0 = never
+		float RestDays;              // before it can come again, 0 = once in a game
+		const char* Lapsed;          // what is said when the time runs out
+		const char* LapsedEffects;
+		const char* Effects;         // for quests without a choice
+		const char* End;
+		Prop  Things;                // of the first step
+		int   WayCount;
+		Way   Ways[4];
+	};
+
+	// Names in the texts, filled in by UQRMissionQuests:
+	//   {Name} the person it is about   {Who} who tells it in the camp
+	//   {Place} the place   {Dir} "1.2 km north-east of the camp"
+	//   {Camp} another camp   {What} the thing or animal   {N} a number
+	inline constexpr std::string_view Names[] = { "Name", "Who", "Place", "Dir", "Camp", "What", "N" };
+
+	namespace Look
+	{
+		// Stand-ins, all listed in the report.
+		inline constexpr const char* Token="/Game/Meshes/Handheld/SM_LDR_PROOF_TOKEN";
+		inline constexpr const char* Core="/Game/Meshes/Handheld/SM_TEC_DATA_CORE";
+		inline constexpr const char* Crate="/Game/Construction_VOL1/Meshes/SM_Crate_01a";
+		inline constexpr const char* Device="/Game/DeepWaterStation/Meshes/SM_Device01";
+		inline constexpr const char* Fuse="/Game/Meshes/Handheld/SM_CON_FUSE_LINK";
+		inline constexpr const char* Pod="/Game/Meshes/POIProps/SM_POI_CryoPodCluster";
+		inline constexpr const char* Egg="/Game/ScifiJungle/Models/Nature/Foliage/Jungle/SM_Jungle_Spore1";
+		inline constexpr const char* Track="/Game/ScifiJungle/Models/Nature/Rocks/Debris/SM_Debris_Dry_Rocks1";
+		inline constexpr const char* Antenna="/Game/ModularSciFiStation/Environment/Props/Radar/SM_antenna_01";
+		inline constexpr const char* Log="/Game/WoodenProps/StaticMeshes/SingleParts/SingleLog1";
+	}
+
+	inline constexpr Quest Table[] =
+	{
+		// ── People ──────────────────────────────────────────
+		{ "SQ_SURV_001", "The Person Who Won't Sleep", Sort::Person, From::Person, Voice::Subject, "",
+			"Roster >= 1",
+			"{Name}: \"I can't sleep. When it goes quiet I hear the hull tearing. I keep thinking of {What}. It was in my bunk on the ship; it may still lie at {Place}.\"",
+			"", "", "", 96.f, 12.f,
+			"{Name} has stopped talking about the nights.", "Mood -6", "", "", {}, 3,
+			{
+				{ "Look for it at {Place}", "A walk to the wreck, {Dir}.",
+					"Peak Used >= 1 and Peak Back >= 1", "Find the keepsake at {Place}, then bring it to {Name}", "",
+					"Lift 8; Calm; Mood 6", "{Name}: \"You went out there for this? ... I slept last night. The whole night.\"",
+					0, "", "", "", "", { 1, "Pick up", "Keepsake", Look::Token, 14.f, "", .16f } },
+				{ "Move their bunk away from the noise", "They need a bunk 15 m or more from every bench and generator.",
+					"Level QuietBunk >= 1", "Give {Name} a bunk 15 m or more from benches and generators", "",
+					"Lift 6; Calm; Mood 4", "{Name}: \"I can hear the wind now instead of the saw. Thank you.\"",
+					0, "", "", "QuietBunk <= 0", "Their bunk already stands in a quiet corner." },
+				{ "Sit with them", "Talk with them after sunset, on three different days.",
+					"Peak Evenings >= 3", "Talk with {Name} after sunset on three days", "",
+					"Lift 5; Calm; Mood 4", "{Name}: \"You didn't try to fix it. You just sat there. That helped.\"" },
+			} },
+		{ "SQ_SURV_002", "Tools From Home", Sort::Person, From::Person, Voice::Subject, "",
+			"Roster >= 1",
+			"{Name}: \"I had my own tools, in a case, at {Place}. With other people's I am half as good. If the case came down in one piece, I want it back.\"",
+			"", "", "", 96.f, 0.f,
+			"{Name} has got used to other people's tools. More or less.", "Mood -4", "", "", {}, 2,
+			{
+				{ "Fetch the case from {Place}", "A walk to the wreck, {Dir}.",
+					"Peak Used >= 1 and Peak Back >= 1", "Find the tool case at {Place}, then bring it to {Name}", "",
+					"XP 20; Mood 8; Lift 3", "{Name}: \"Every wrench in its place. Give me something to fix.\"",
+					0, "", "", "", "", { 1, "Pick up", "Tool case", Look::Crate, 16.f, "", .55f } },
+				{ "Give them a tool of ours", "One sound hand tool from your pack or the stores.",
+					"", "", "TOL_WRENCH,TOL_SCREWDRIVER_SET,EQP_MULTI_TOOL,TOL_SOLDERING_IRON,TOL_KNIFE=1",
+					"XP 10; Mood 6", "{Name}: \"It isn't mine. But it will be.\"" },
+			} },
+		{ "SQ_SURV_003", "The Last Message", Sort::Person, From::Person, Voice::Subject, "",
+			"Roster >= 1",
+			"{Name}: \"The pod next to ours had people in it I know. There was a recorder at {Place}. If their last message is still on it, I want to hear it. Whatever it says.\"",
+			"Peak Used >= 1", "Find the recorder at {Place}",
+			"Four voices are on the recording, and one of them says {Name}'s name. What do you do with it?",
+			120.f, 0.f,
+			"{Name} has not asked about the recorder again.", "Mood -6", "", "",
+			{ 1, "Take", "Flight recorder", Look::Core, 15.f, "", .4f }, 3,
+			{
+				{ "Play it for {Name} alone", "Nobody else will learn what is on it.",
+					"", "", "", "Lift 6; Calm; Compass Autonomy 1",
+					"{Name} listened to it twice and then went back to work. \"They weren't alone. That's enough.\"" },
+				{ "Play it for everybody", "{Name} has to hear it in front of the whole camp.",
+					"", "", "", "Morale 4; Mood -6; Leader 10; Compass Compassion 1",
+					"The camp stood still for it. {Name} left before the end. The others know now what that crew tried to do for us." },
+				{ "Say that it was blank", "If it comes out, {Name} will not forget it.",
+					"Level Hours >= 48", "{Name} does not ask about the recorder any more", "", "Leader 2",
+					"{Name} never asked again. You still know what the four voices said.", 50,
+					"Mood -18; Morale -2", "Somebody found the recording. {Name} looked at you once and went past." },
+			} },
+		{ "SQ_SURV_004", "Not Going Back Out There", Sort::Person, From::Event, Voice::Subject, "",
+			"Roster >= 2",
+			"{Name}: \"I was there when it happened. I can't go back out. Please don't make me say that in front of the others.\"",
+			"", "", "", 72.f, 6.f,
+			"{Name} goes where the others go again, and says nothing at all.", "Mood -8", "", "", {}, 2,
+			{
+				{ "\"Walk a little way with me\"", "You take them 150 m out and bring them home. The risk is yours.",
+					"Peak Out >= 150 and Level Home:60 >= 1", "Ask {Name} to follow you, go 150 m out of the camp and come home together", "",
+					"Calm; Lift 5; Mood 6", "{Name}: \"It's only grass out there. I had forgotten that.\"" },
+				{ "\"There is work inside the fence\"", "Their old post stays empty until somebody takes it.",
+					"Level CampWork >= 1", "Give {Name} work that stays in the camp", "",
+					"Calm; Mood 8", "{Name}: \"Nobody laughed. Thank you for that.\"",
+					0, "", "", "CampWork <= 0", "Their work is in the camp already." },
+			} },
+		{ "SQ_SURV_005", "A Better Job", Sort::Person, From::Person, Voice::Subject, "",
+			"Roster >= 2",
+			"{Name}: \"I am {What} by trade. That is not what I do here, and I am bad at what I do here. Everybody can see it.\"",
+			"", "", "", 96.f, 5.f,
+			"{Name} has stopped asking for other work.", "Mood -6", "", "", {}, 2,
+			{
+				{ "\"Do the work you know\"", "Give them their trade. Their post here falls free.",
+					"Level Fits >= 1", "Give {Name} work as {What}", "",
+					"XP 10; Mood 10", "{Name}: \"This I can do with my eyes shut. Well. Nearly.\"" },
+				{ "\"Stay. You'll learn it\"", "It takes twelve finished tasks, and they give up their old trade for this one.",
+					"Gain Learned >= 12", "{Name} is learning the work: twelve tasks", "",
+					"Retrain; Lift 3; Mood 8", "{Name}: \"I stopped counting my mistakes yesterday. There weren't any.\"" },
+			} },
+
+		// ── The country ─────────────────────────────────────
+		{ "SQ_WORLD_001", "The Wreck That Moved", Sort::World, From::Person, Voice::Camp, "",
+			"Roster >= 1",
+			"{Who}: \"Either our map is wrong or I can't read. There is steel lying {Dir}, and nobody has put it down. Somebody should look at it before we send people.\"",
+			"Peak Near:70 >= 1", "Find the wreck {Dir}",
+			"You found {Place}. What should the others know about it? You read the lock plates on the way round.",
+			0.f, 3.f, "", "", "", "", {}, 2,
+			{
+				{ "Worth a crew: mark it for salvage", "People will walk in there on your word.",
+					"", "", "", "Mark Wreck; XP 10; Leader 10; Compass Extraction 1",
+					"{Place} is on every map. {Who}: \"Old steel and open doors. I'll tell the crew.\"", 0,
+					"Mark Wreck; Morale -2", "{Place} is on every map. {Who} went through your notes: \"{What} behind those locks, and you wrote salvage? I've changed that to danger.\"" },
+				{ "Dangerous: tell people to keep off", "Nobody will fetch anything from it for a while.",
+					"", "", "", "Mark Danger; XP 10; Leader 10; Mood 4; Compass Security 1",
+					"{Place} is on every map, with a warning. {Who}: \"{What} behind those locks. That note will save somebody.\"", 0,
+					"Mark Danger; XP 4", "{Place} is on every map. {Who}: \"I can't find what should be dangerous there. Better too careful than sorry.\"" },
+			} },
+		{ "SQ_WORLD_002", "Lights Across the Shelf", Sort::World, From::Event, Voice::Camp, "",
+			"Roster >= 1",
+			"{Who}: \"There is a light {Dir}. It doesn't flicker, so it isn't a fire. That is a machine, and somebody feeds it.\"",
+			"Peak Quiet:250 >= 30", "Watch the light from 250 m or nearer for half a minute, unheard",
+			"The light belongs to {Place}. People with rifles, a mast and a power line. What do we do with that?",
+			72.f, 8.f, "The light is still there at night. People have stopped looking at it.", "", "", "", {}, 3,
+			{
+				{ "Mark it for everybody", "The camp will sleep worse with neighbours like that.",
+					"", "", "", "Mark Danger; Morale -2; Leader 10; Compass Security 1",
+					"{Place} is on every map. {Who}: \"At least we know now where not to go for a walk.\"" },
+				{ "Tell {Camp}", "They will know that you watch the capital. So may others, one day.",
+					"", "", "", "Mark Danger; Trust 8; Compass Autonomy 1",
+					"{Camp} thanks you for the word and keeps its people away from {Place}.",
+					0, "", "", "Arrived:0 >= 1", "We are not on speaking terms with another camp." },
+				{ "Say it was a star", "Somebody may walk right into it.",
+					"", "", "", "Leader 2; Compass Isolation 1",
+					"{Who} looked at you for a long time. \"A star. All right.\"" },
+			} },
+		{ "SQ_WORLD_003", "The Hollow Under The Ridge", Sort::World, From::Person, Voice::Camp, "",
+			"Roster >= 1",
+			"{Who}: \"There is a hole {Dir}, and cold air comes out of it. Something sleeps in there. If you go and look, go on soft feet.\"",
+			"Peak Quiet:25 >= 45", "Survey the mouth at {Place}: 45 seconds within 25 m, without noise", "",
+			0.f, 6.f, "", "",
+			"Mark Cave; XP 10; Leader 10; Points Materials 10",
+			"The mouth at {Place} is on every map. {Who}: \"Good. Nobody digs down there before we know what breathes.\"", {}, 0, {} },
+		{ "SQ_WORLD_004", "Steam Song", Sort::World, From::Place, Voice::Camp, "",
+			"Roster >= 1",
+			"The ground hums here, and the steam comes in beats. Somebody at the camp could make something of the numbers.",
+			"Peak Used >= 3", "Take three readings around the vents",
+			"{Who}: \"Boiling, steady, and full of sulphur. I can work these numbers through for one thing. Which one?\"",
+			0.f, 0.f, "", "", "", "",
+			{ 3, "Take a reading at", "Steam vent", Look::Device, 13.f, "", .7f }, 3,
+			{
+				{ "How to get power out of it", "The cook and the medic get nothing from it.",
+					"", "", "", "Mark Landmark; Points Electronics 25; XP 6; Compass Infrastructure 1",
+					"{Who} has covered a wall with numbers. \"It never stops. Do you know what that means for a turbine?\"" },
+				{ "How to cook and dry with it", "The engineers and the medic get nothing from it.",
+					"", "", "", "Mark Landmark; Points Food 25; XP 6; Compass Compassion 1",
+					"{Who}: \"No wood, no smoke. If we ever live near that place, nobody eats cold again.\"" },
+				{ "How it kills", "The engineers and the cook get nothing from it.",
+					"", "", "", "Mark Danger; Points Medicine 25; XP 6; Compass Security 1",
+					"{Who}: \"It pools in the low ground and you don't smell it. I've written down how far to stay away.\"" },
+			} },
+		{ "SQ_WORLD_005", "The Glass Drift", Sort::World, From::Event, Voice::Camp, "",
+			"",
+			"The storm has moved a dune {Dir}. Crates stick out of it, packed for the flight. The next storm will cover them again.",
+			"Peak Used >= 3", "Lift the crates out of the sand before the next storm", "",
+			30.f, 6.f, "The drift has closed over the crates.", "",
+			"Leader 10; Points Materials 5", "The crates are out of the sand. What was in them is in your pack, and it is still whole.",
+			{ 5, "Open", "Packed crate", Look::Crate, 9.f, "CMP_GLASS_VIAL*6;CMP_OPTIC_LENS*2;CMP_GLASS_SEAL*4;CMP_LENS_BLANK*3;MAT_GLASS_TUBE*4", .8f }, 0, {} },
+
+		// ── Choices with a price either way ─────────────────
+		{ "SQ_MORAL_001", "The Other Camp's Sick", Sort::Choice, From::Event, Voice::Camp, "",
+			"Roster >= 2",
+			"{Who}: \"{Camp} sent word. They have fever in the huts and nothing left to treat it with. They are asking, not threatening.\"",
+			"", "", "", 48.f, 8.f,
+			"{Camp} has stopped sending word.", "Trust -6; Morale -2", "", "", {}, 3,
+			{
+				{ "Send medicine", "Four doses from your pack or the stores. We may need them ourselves.",
+					"", "", "MED_ANTIBIOTIC,MED_ANTITOXIN,MED_PAINKILLERS,MED_NULLMINT,MED_ANTIPARASITIC,MED_BANDAGE=4",
+					"Aid Medicine 40; Trust 12; Morale 2; Leader 15; Compass Compassion 2",
+					"{Camp} writes that nobody has died this week. Your name is in the letter." },
+				{ "Send {What} for two days", "Nobody here looks after wounds until {What} is back.",
+					"Level Hours >= 48", "{What} is with {Camp}", "",
+					"Return; Aid Medicine 25; Trust 16; Morale 1; Leader 15; Compass Compassion 2",
+					"{What} is back from {Camp}, tired and proud. They asked who taught us.",
+					0, "", "", "Roster:Medic >= 1", "We have no medic who could go." },
+				{ "\"We can't help\"", "They will remember it. So will some of ours.",
+					"", "", "", "Trust -10; Morale -3; Compass Isolation 2",
+					"No answer came from {Camp}. {Who} has not said much since." },
+			} },
+		{ "SQ_MORAL_002", "Food For Names", Sort::Choice, From::Event, Voice::Subject, "",
+			"FoodDays >= 1",
+			"{Name}: \"We have not eaten for three days. I know of a place you would like to hear about. But food first.\"",
+			"", "", "", 20.f, 5.f,
+			"The stranger at the fence is gone. Nobody saw them leave.", "Morale -3; Part", "", "", {}, 4,
+			{
+				{ "Feed them, then listen", "Six meals, and only their word that they know anything.",
+					"", "", "FOD_*=6", "Intel; Morale 2; Leader 10; Part; Compass Compassion 1",
+					"{Name} eats, wipes the bowl and points: \"{Place}. {Dir}.\" It is on every map now.", 30,
+					"Morale 2; Part; Compass Compassion 1", "{Name} eats, and then cries. \"I don't know any place. I'm sorry. We were hungry.\"" },
+				{ "The name first, then food", "Three meals. They go on half hungry.",
+					"", "", "FOD_*=3", "Intel; Morale -1; Part; Compass Security 1",
+					"\"{Place}. {Dir}.\" {Name} takes the food without another word.", 30,
+					"Morale -1; Part", "{Name} describes a place that has been on our map for days. They take the food and go." },
+				{ "Take them to {Camp}", "You walk them there. {Camp} gets another mouth, on our word.",
+					"Peak Arrived:80 >= 1", "Bring {Name} to {Camp}", "", "Trust 6; Morale 3; Leader 15; Part; Compass Compassion 2",
+					"{Camp} has taken {Name} in. \"You could have sent them on alone,\" says the one at the gate. \"You didn't.\"",
+					0, "", "", "Arrived:0 >= 1", "We know of no camp that would take them." },
+				{ "\"We have nothing to give\"", "They go away hungry, and people at the fence have seen it.",
+					"", "", "", "Morale -4; Part; Compass Isolation 1",
+					"{Name} nods and goes. At supper it is quiet." },
+			} },
+		{ "SQ_MORAL_003", "The Saboteur", Sort::Choice, From::Event, Voice::Camp, "",
+			"Roster >= 4 and Downcast >= 1",
+			"{Who}: \"Somebody has been at our {What}. That is no wear, the edges are clean. And nobody from outside was here.\"",
+			"Peak Used >= 1 and Peak Asked >= 2", "Look at the damage, and ask two people what they saw",
+			"It was {Name}. They do not deny it: \"Nobody listened. Now you do.\" What happens to {Name}?",
+			72.f, 10.f, "Nobody ever found out who it was. Everybody has a guess.", "Morale -4", "", "",
+			{ 1, "Look at", "Clean cut", Look::Fuse, 1.4f, "", .3f }, 3,
+			{
+				{ "Punish {Name} in front of everybody", "Nobody will try it again. Nobody will speak up again either.",
+					"", "", "", "Mood -20; Morale -2; Leader 10; Compass Security 2",
+					"{Name} carried stones until dark. The camp was very quiet." },
+				{ "Let {Name} put it right", "If they do it again, that is on you.",
+					"", "", "", "Mend; Mood 10; Morale 1; Leader 10; Compass Compassion 2",
+					"{Name} worked on it all night. \"I said I was sorry with my hands,\" they told {Who}.", 25,
+					"Mood -4; Morale -3; Leave", "In the morning {Name} was gone, and the damage was as it was." },
+				{ "Send {Name} away", "One pair of hands less, for good.",
+					"", "", "", "Leave; Morale -2; Leader 5; Compass Security 1; Compass Isolation 1",
+					"{Name} did not look back. Two people have asked whether it will be them next time." },
+			} },
+		{ "SQ_MORAL_004", "Burn The Field", Sort::Choice, From::Event, Voice::Camp, "",
+			"Beds:Mutated >= 1 and Roster >= 1",
+			"{Who}: \"One of the beds has turned. It grows faster than anything we have, and it throws spores. I can use it or we can burn it. I can't do nothing.\"",
+			"", "", "", 72.f, 8.f,
+			"{Who} has burned the turned bed without asking again.", "Burn; Morale -2", "", "", {}, 3,
+			{
+				{ "Burn it", "The crop is lost, and so is what it could teach us.",
+					"Level Beds:Mutated <= 0", "Burn every bed that has turned", "",
+					"Morale 1; Leader 10; Compass Security 1", "The smoke smelled sweet. The other beds are clean." },
+				{ "Study it", "It stays in the ground for two days, and its spores reach the beds beside it.",
+					"Held Days >= 2 and Level Beds:Mutated >= 1", "Leave the turned bed in the ground for two days", "",
+					"Points Agriculture 30; XP 8; Leader 10; Compass Science 2",
+					"{Who} has a page full of drawings. \"It isn't sick. It's learning. Now we can burn it.\"" },
+				{ "Wall it in", "Four walls or fences, all within 8 m of the bed.",
+					"Level Walls:8 >= 4", "Build four walls or fences around the turned bed", "",
+					"Points Agriculture 12; Morale 1; Leader 10; Compass Infrastructure 1",
+					"{Who} locks the little gate every evening. Nobody has eaten from the wrong bed." },
+			} },
+		{ "SQ_MORAL_005", "One More Mouth", Sort::Choice, From::Event, Voice::Subject, "",
+			"FoodDays < 4 and Roster >= 2",
+			"{Name}: \"I can't walk any further. I counted your fires; I know that you don't have much. One more mouth. Please.\"",
+			"", "", "", 16.f, 8.f,
+			"There is nobody at the fence any more. Nobody asked where {Name} went.", "Morale -6; Part; Compass Isolation 1", "", "", {}, 3,
+			{
+				{ "\"Come in\"", "One more to feed, with {N} days of food in the stores, and {Name} can't work yet.",
+					"", "", "", "Join; Morale 3; Leader 10; Compass Compassion 2",
+					"{Name} sleeps by the fire. Somebody has put a blanket there, and nobody says who." },
+				{ "Take them to {Camp}", "You walk them there, slowly. {Camp} will want to know why we did not keep them.",
+					"Peak Arrived:80 >= 1", "Bring {Name} to {Camp}", "", "Trust 4; Morale 2; Leader 15; Part; Compass Compassion 1",
+					"{Camp} has a bed for {Name}. \"Next time send food along,\" they say, but they smile.",
+					0, "", "", "Arrived:0 >= 1", "We know of no camp that would take them." },
+				{ "\"No\"", "The whole camp will know what was decided here.",
+					"", "", "", "Morale -6; Part; Compass Isolation 2",
+					"In the morning there was nobody at the fence. Nobody asked where {Name} went." },
+			} },
+
+		// ── Animals ─────────────────────────────────────────
+		{ "SQ_FAUNA_001", "Pen Break", Sort::Animal, From::Event, Voice::Camp,
+			"",   // begins when the pens report a breach: UQRMissionQuests::NoteBreakout
+			"Mounts:Tame >= 1 and Roster >= 1",
+			"{Who}: \"{What} broke loose. Eyes white, ropes gone. It ran {Dir}, and I don't think it will come back on its own.\"",
+			"", "", "", 24.f, 4.f,
+			"{What} did not come back.", "Morale -3; Free", "", "", {}, 3,
+			{
+				{ "Bring it home", "Find it before something else does, and lead or ride it back.",
+					"Level Home:60 >= 1", "Find {What} and bring it home", "", "Soothe; Morale 2; XP 8; Leader 10",
+					"{What} is back and eats as if nothing had happened. {Who} checks the pen twice now." },
+				{ "Let it go", "You lose the animal.",
+					"", "", "", "Free; Morale 1; Compass Autonomy 1", "{Who}: \"It never liked the rope anyway.\"" },
+				{ "Put it down", "Meat and hide, and nobody looks at you at supper.",
+					"Level Dead >= 1", "Find {What} and end it", "", "Morale -3; Compass Extraction 1",
+					"It is done. {Who} cleaned the pen and said nothing." },
+			} },
+		{ "SQ_FAUNA_002", "Eggs In The Vents", Sort::Animal, From::Person, Voice::Camp, "",
+			"Roster >= 2",
+			"{Who}: \"Nobody will go past {Place} any more. Something has laid eggs in the warm ground {Dir}, and it doesn't go far from them.\"",
+			"", "", "", 96.f, 8.f,
+			"The eggs have hatched. People take the long way now.", "Mark Danger; Morale -2", "", "", {}, 4,
+			{
+				{ "Watch the nest and learn", "Forty seconds within 20 m, unheard. The way past it stays shut until then.",
+					"Peak Quiet:20 >= 40", "Watch the nest at {Place} from 20 m for 40 seconds, without noise", "",
+					"Points Ecology 25; XP 8; Leader 10; Compass Science 1",
+					"{Who}: \"They only strike when you stand between them and the warm ground. We can live with that.\"",
+					0, "", "", "", "", { 1, "Look at", "Nest", Look::Egg, 3.f, "", 1.5f } },
+				{ "Carry the eggs off the path", "You will carry their smell home, and hunters follow a smell.",
+					"Peak Used >= 3", "Move the three eggs at {Place}", "",
+					"Smell; Morale 2; Leader 10; Compass Compassion 1", "The path past {Place} is free, and the eggs lie warm, a little further on.",
+					0, "", "", "", "", { 3, "Move", "Egg", Look::Egg, 5.f, "", .45f } },
+				{ "Burn the nest", "You need a lighter for it, and every hunter for kilometres will smell it.",
+					"Peak Used >= 1", "Burn the nest at {Place}", "?TOL_LIGHTER=1",
+					"Smell; Smell; Morale 1; Compass Extraction 1", "The path past {Place} is free. The smoke hung over the ridge until dark.",
+					0, "", "", "", "", { 1, "Set fire to", "Nest", Look::Egg, 3.f, "", 1.5f } },
+				{ "Go round it", "The short way stays closed.",
+					"", "", "", "Mark Danger; Leader 2; Compass Isolation 1", "{Place} is marked. {Who} walks the long way and whistles." },
+			} },
+		{ "SQ_FAUNA_003", "Too Quiet", Sort::Animal, From::Event, Voice::Camp, "",
+			"Roster >= 1",
+			"{Who}: \"No tracks since yesterday. No calls at night. The animals know something that we don't. Look for the last tracks {Dir}.\"",
+			"Peak Used >= 2", "Read the last tracks {Dir}", "",
+			14.f, 5.f, "It is still quiet out there. Nobody knows why.", "Morale -1",
+			"Leader 15; XP 10; Points Ecology 8", "{What}",
+			{ 3, "Read", "Old tracks", Look::Track, 22.f, "", .8f }, 0, {} },
+		{ "SQ_FAUNA_004", "Waste Draws Teeth", Sort::Animal, From::Event, Voice::Camp, "",
+			"Roster >= 1 and SpoiledFood >= 3",
+			"{Who}: \"Something was at the stores last night. It comes for the smell: {N} spoiled rations, and what is left of the last animals. We live like a ship with a cleaner.\"",
+			"Level SpoiledFood <= 0 and Level Pressure <= 35", "Throw out spoiled food, clear away carcasses, keep noise and lamps down", "",
+			96.f, 6.f, "{Who} has cleared the stores alone and lets everybody know it.", "Morale -3",
+			"Morale 3; XP 6; Leader 10", "{Who}: \"The tracks go past us now, not through us.\"", {}, 0, {} },
+		{ "SQ_FAUNA_005", "The Injured Dray", Sort::Animal, From::Event, Voice::Camp, "",
+			"Roster >= 1",
+			"{Who}: \"There is a Dray {Dir}, down on one knee. A cable has cut into its leg. As it is, it won't see the morning.\"",
+			"", "", "", 18.f, 6.f,
+			"The Dray is dead. Something found it in the night.", "Morale -2; Perish", "", "", {}, 3,
+			{
+				{ "Treat it", "Two doses of medicine, and somebody has to stand next to it.",
+					"Peak Near:5 >= 1", "Go to the Dray {Dir}, close enough to touch it", "MED_BANDAGE,MED_ANTIBIOTIC,MED_ANTITOXIN,MED_NULLMINT=2",
+					"Heal; Morale 2; XP 6; Leader 10; Compass Compassion 1",
+					"It stood up, looked at you for a long time and did not run. Feed it over the next days and it may stay." },
+				{ "End it and take the meat", "Meat for days. Some of ours will not eat it.",
+					"Level Dead >= 1", "Find the Dray {Dir} and end it", "", "Morale -2; Compass Extraction 1",
+					"It was over quickly. {Who} has not come to supper." },
+				{ "Leave it", "Something will find it tonight.",
+					"", "", "", "Perish; Morale -1; Compass Isolation 1", "Nobody talks about the Dray. In the night the calls were close." },
+			} },
+
+		// ── Wrecks and sites ────────────────────────────────
+		{ "SQ_POI_001", "Sealed Locker", Sort::Site, From::Place, Voice::Camp, "",
+			"",
+			"This lock will not give to bare hands. It wants {What}, and nobody here has one with them. Come back with it.",
+			"Level Opened >= 1", "Open {Place} with {What}", "",
+			0.f, 4.f, "", "", "Leader 15; Points Materials 8",
+			"{Place} is open and empty. Whatever it held is yours or on the floor.", {}, 0, {} },
+		{ "SQ_POI_002", "Bad Air Room", Sort::Site, From::Place, Voice::Camp, "",
+			"",
+			"The gauge on this door is red. Whoever goes in there needs a mask, and somebody outside who counts the minutes.",
+			"Peak Mask >= 1 and Level Opened >= 1", "Bring a respirator to {Place} and clear the room out", "",
+			0.f, 4.f, "", "", "Points Medicine 12; Leader 15",
+			"{Place} is cleared out, and everybody came out on their own feet. The medic has written down how.", {}, 0, {} },
+		{ "SQ_POI_003", "The Cryo Count", Sort::Site, From::Place, Voice::Thing, "",
+			"Roster >= 1",
+			"Cryo pods in the grass. One light is green, one is yellow, the others are out. The cable between them is almost dead.",
+			"", "", "", 24.f, 14.f,
+			"The last light on the pods at {Place} has gone out.", "Morale -4", "", "",
+			{ 1, "Look at", "Cryo pods", Look::Pod, 24.f, "", 4.2f }, 3,
+			{
+				{ "Open the green one", "The yellow one gives up its power for it.",
+					"", "", "", "Wake 1; Morale 1; Leader 10; Compass Security 1",
+					"{Name} coughs, sits up and asks how many of them there were. You don't answer." },
+				{ "Feed both", "Two power cells, now, from your pack.",
+					"", "", "RAW_POWER_CELL,CON_BATTERY_CELL,RAW_BATTERY=2", "Wake 2; Morale 4; Leader 15; Compass Compassion 2",
+					"Two people stand in the grass, shaking, and hold on to each other. {Name} asks where this is." },
+				{ "Strip the pods", "Whoever is in there will not wake up.",
+					"", "", "", "Yield RAW_CIRCUIT_BOARD 3; Yield RAW_WIRE 4; Yield RAW_REGULATOR 1; Morale -6; Compass Extraction 2",
+					"The lights went out one after the other. The parts are good." },
+			} },
+		{ "SQ_POI_004", "Picked Clean", Sort::Site, From::Place, Voice::Camp, "",
+			"Roster >= 1",
+			"Somebody was at {Place} before you. The cuts are fresh, the racks are empty, and a sled track leads away.",
+			"Peak Used >= 3", "Follow the sled track away from {Place}",
+			"The track leads to {Camp}. They were faster than we were. What do we do about it?",
+			48.f, 6.f, "Wind has taken the sled track.", "", "", "",
+			{ 3, "Read", "Sled track", Look::Track, 90.f, "", 1.1f }, 3,
+			{
+				{ "Watch their road from now on", "They will notice that somebody does.",
+					"", "", "", "MarkCamp; Trust -4; Leader 15; Compass Security 1",
+					"{Camp} is on every map, and their road with it. {Who}: \"Next time we know where they start.\"" },
+				{ "Let them have it", "The next wreck may be empty too.",
+					"", "", "", "MarkCamp; Trust 6; Leader 5; Compass Autonomy 1",
+					"A word goes to {Camp}: no hard feelings. An answer comes back. That is new." },
+				{ "Tell the camp that we were too slow", "It will sting.",
+					"", "", "", "MarkCamp; Morale -2; XP 10; Leader 10; Compass Extraction 1",
+					"{Who} is planning the next trip already, with a sled and an early start." },
+			} },
+		{ "SQ_POI_005", "Claim, Strip, or Burn", Sort::Site, From::Event, Voice::Camp, "",
+			"Roster >= 1",
+			"{Who}: \"{Place} is empty now. What we leave standing there, somebody else will use. So what do we want with it?\"",
+			"", "", "", 96.f, 3.f,
+			"Somebody has been at {Place} again. It was not us.", "Morale -2", "", "", {}, 3,
+			{
+				{ "Claim it", "A store of ours has to stand within 40 m of it.",
+					"Level StoresNear:40 >= 1", "Build a store within 40 m of {Place}", "",
+					"Mark Home; Morale 3; Leader 20; Compass Infrastructure 2",
+					"{Place} is ours. {Who} has painted a new sign, and it is even straight." },
+				{ "Strip it", "Four loads to cut out, and nothing left to live in.",
+					"Peak Used >= 4", "Take the fittings of {Place} apart", "", "Leader 10; Compass Extraction 1",
+					"{Place} is a floor and four posts. The rest of it is ours.",
+					0, "", "", "", "", { 4, "Take apart", "Fittings", Look::Antenna, 11.f, "RAW_METAL_SCRAP*12;RAW_WIRE*8;CMP_PLATE_PANEL*4;RAW_CIRCUIT_BOARD*3", 1.4f } },
+				{ "Burn it", "Two jars of pitch or resin. Whoever built it will see the smoke.",
+					"Peak Used >= 1", "Set {Place} on fire", "MAT_PITCH_JAR,MAT_RESIN_BLOCK,MAT_RESIN_NODULE,MAT_SMOKEBARK_RESIN,CMP_RESIN_POUCH=2",
+					"Morale 1; Smell; Leader 10; Compass Security 1; Compass Autonomy 1", "Nobody will use {Place} against us. The smoke stood over it for a day.",
+					0, "", "", "", "", { 1, "Set fire to", "The post", Look::Log, 9.f, "", 2.2f } },
+			} },
+	};
+	inline constexpr int Count=int(std::size(Table));
+
+	constexpr int Find(std::string_view Id)
+	{
+		for (int I=0; I<Count; ++I) if (Id==Table[I].Id) return I;
+		return -1;
+	}
+	constexpr bool Ready(const Quest& Q) { return !Q.Missing[0]; }
+
+	// Things people carry with them, for the first quest.
+	inline constexpr const char* Keepsakes[] = { "my sister's watch", "a tin harmonica", "my daughter's drawing",
+		"a photograph of my parents", "a brass compass", "my grandfather's knife handle", "a letter I never opened" };
+
+	// ── Effects ─────────────────────────────────────────────
+	// "Word [Param] [Number]; ..." What each one does: UQRMissionQuests::Do.
+	struct Rule { const char* Word; bool bParam; bool bNumber; };
+	inline constexpr Rule Words[] =
+	{
+		{ "Morale", false, true },     // the whole camp
+		{ "Mood", false, true },       // the person's own, drifts back over days
+		{ "Lift", false, true },       // the person's resting mood, for good
+		{ "Calm", false, false },      // no longer shaken, and bolder than before
+		{ "XP", false, true },         // practice in their trade
+		{ "Retrain", false, false },   // the job they have becomes their trade
+		{ "Leader", false, true },     // experience of the colony's leader
+		{ "Trust", false, true },      // of the camp it is about
+		{ "Aid", true, true },         // days for so many people, into that camp's store
+		{ "Compass", true, true },     // what we stand for, and who likes it
+		{ "Points", true, true },      // research, by family
+		{ "Mark", true, false },       // the place, on every player's map
+		{ "MarkCamp", false, false },  // that camp, on every player's map
+		{ "Intel", false, false },     // a true place nobody has on the map yet
+		{ "Smell", false, false },     // hunters notice
+		{ "Yield", true, true },       // what was physically taken apart
+		{ "Wake", false, true },       // people out of the pods, weak, and one of us
+		{ "Join", false, false },      // the stranger belongs to the camp
+		{ "Part", false, false },      // the stranger goes their way
+		{ "Leave", false, false },     // one of ours walks out for good
+		{ "Return", false, false },    // the one we sent is back
+		{ "Mend", false, false },      // the damage is repaired
+		{ "Burn", false, false },      // the turned beds at the place are burned
+		{ "Free", false, false },      // the animal is nobody's again
+		{ "Soothe", false, false },    // the animal is calm
+		{ "Heal", false, false },      // the animal is well and remembers it
+		{ "Perish", false, false },    // the animal does not live through the night
+		{ "Road", false, false },      // the way past the place is kept: people walk it faster
+		{ "Ease", false, false },      // what weighed on the leader is off their mind
+	};
+	struct Effect
+	{
+		int Word = -1;                 // into Words, -1 = not understood
+		char Param[32] = {};
+		int Value = 0;
+	};
+	constexpr Effect ReadEffect(std::string_view Text)
+	{
+		Effect E;
+		Text=QRDirective::Trim(Text);
+		std::string_view Part[3];
+		int Parts=0;
+		while (!Text.empty())
+		{
+			const size_t Cut=Text.find(' ');
+			if (Parts==3) return E;
+			Part[Parts++]=Text.substr(0,Cut);
+			if (Cut==std::string_view::npos) break;
+			Text=QRDirective::Trim(Text.substr(Cut));
+		}
+		if (!Parts) return E;
+		int Which=-1;
+		for (int I=0; I<int(std::size(Words)); ++I) if (Part[0]==Words[I].Word) Which=I;
+		if (Which<0 || Parts!=1+int(Words[Which].bParam)+int(Words[Which].bNumber)) return E;
+		if (Words[Which].bParam && !QRDirective::Copy(E.Param,sizeof(E.Param),Part[1])) return E;
+		if (Words[Which].bNumber)
+		{
+			std::string_view Number=Part[Parts-1];
+			const bool bMinus=!Number.empty() && Number.front()=='-';
+			if (bMinus) Number.remove_prefix(1);
+			if (Number.empty() || Number.size()>3) return E;
+			int Sum=0;
+			for (const char Digit : Number)
+			{
+				if (Digit<'0' || Digit>'9') return E;
+				Sum=Sum*10+(Digit-'0');
+			}
+			E.Value=bMinus ? -Sum : Sum;
+		}
+		E.Word=Which;
+		return E;
+	}
+	// Calls Do(Effect) for each one; false when one is not understood.
+	template <typename Fn>
+	constexpr bool EachEffect(std::string_view Text, Fn&& Do)
+	{
+		bool bAll=true;
+		Text=QRDirective::Trim(Text);
+		while (!Text.empty())
+		{
+			const size_t Cut=Text.find(';');
+			const Effect One=ReadEffect(Text.substr(0,Cut));
+			if (One.Word<0) bAll=false;
+			else Do(One);
+			if (Cut==std::string_view::npos) break;
+			Text=QRDirective::Trim(Text.substr(Cut+1));
+		}
+		return bAll;
+	}
+	constexpr std::string_view WordOf(const Effect& E) { return E.Word<0 ? std::string_view() : std::string_view(Words[E.Word].Word); }
+
+	// "MED_*=2": what a way takes when it is chosen. "?TOL_LIGHTER=1": it has to
+	// be at hand and is kept.
+	struct Price { std::string_view Ids; int Count = 0; bool bKept = false; };
+	constexpr Price ReadCost(std::string_view Text)
+	{
+		Price P;
+		if (!Text.empty() && Text.front()=='?') { P.bKept=true; Text.remove_prefix(1); }
+		const size_t At=Text.rfind('=');
+		if (At==std::string_view::npos) return P;
+		int Sum=0;
+		for (const char Digit : Text.substr(At+1))
+		{
+			if (Digit<'0' || Digit>'9') return P;
+			Sum=Sum*10+(Digit-'0');
+		}
+		P.Ids=Text.substr(0,At);
+		P.Count=Sum;
+		return P;
+	}
+
+	// A place that has had its quest: this number is saved, the row's own
+	// number is not used so that new rows can go anywhere in the table.
+	constexpr unsigned PlaceKey(std::string_view Id, int X20m, int Y20m)
+	{
+		unsigned H=2166136261u;
+		for (const char C : Id) H=(H^unsigned(static_cast<unsigned char>(C)))*16777619u;
+		H=(H^unsigned(X20m))*16777619u;
+		H=(H^unsigned(Y20m))*16777619u;
+		return H;
+	}
+	// Cryo pods came down with one wreck in three, the same ones every time.
+	constexpr bool HasPods(unsigned Key) { return Key%3u==0u; }
+	// Does a text of the row name this? Mentions(Q.Word,"{Camp}").
+	constexpr bool Mentions(const char* Text, std::string_view What)
+	{
+		return Text && std::string_view(Text).find(What)!=std::string_view::npos;
+	}
+
+	// What the thing of this number holds. An empty Id = nothing to carry off.
+	struct Load { std::string_view Id; int Count = 0; };
+	constexpr Load LoadOf(const Prop& P, int Number)
+	{
+		std::string_view Left=P.Items;
+		for (int I=0; !Left.empty(); ++I)
+		{
+			const size_t Cut=Left.find(';');
+			std::string_view Mine=Left.substr(0,Cut);
+			if (I==Number)
+			{
+				const size_t Star=Mine.find('*');
+				Load L{ Mine.substr(0,Star), Star==std::string_view::npos ? 1 : 0 };
+				if (Star!=std::string_view::npos)
+					for (const char Digit : Mine.substr(Star+1)) L.Count=Digit>='0' && Digit<='9' ? L.Count*10+(Digit-'0') : 0;
+				return L;
+			}
+			if (Cut==std::string_view::npos) break;
+			Left.remove_prefix(Cut+1);
+		}
+		return {};
+	}
+
+	// Somebody from outside stands at the fence for this one.
+	constexpr bool HasStranger(const Quest& Q) { return Q.Of==Sort::Choice && Q.Holder==Voice::Subject; }
+	// Once seen to, is the thing gone from where it lay?
+	constexpr bool Goes(const Prop& P)
+	{
+		const std::string_view Verb=P.Verb;
+		return Verb=="Pick up" || Verb=="Take" || Verb=="Move" || Verb=="Take apart";
+	}
+	constexpr bool Burns(const Prop& P) { return std::string_view(P.Verb)=="Set fire to"; }
+
+	// ── What we stand for (bible, "Moral Compass Alignment") ────────
+	// Order of EQRMoralCompassAxis.
+	enum class Axis : unsigned char { Compassion, Security, Science, Autonomy, Infrastructure, Isolation, Extraction, Remnant };
+	inline constexpr std::string_view Axes[] = { "Compassion", "Security", "Science", "Autonomy", "Infrastructure", "Isolation", "Extraction", "Remnant" };
+	// Order of QRCamp::Kind.
+	enum class Folk : unsigned char { Commonwealth, Science, Engineers, Scavengers, Splinter, Concordat };
+	constexpr int AxisOf(std::string_view Name)
+	{
+		for (int I=0; I<int(std::size(Axes)); ++I) if (Axes[I]==Name) return I;
+		return -1;
+	}
+	// Who likes a deed (+1) and who holds it against us (-1). The table of the
+	// bible, for the camps there are: the Security Junta is the Concordat, and
+	// nobody in the game is the Isolationists.
+	constexpr int Pull(Axis What, Folk Who)
+	{
+		switch (What)
+		{
+		case Axis::Compassion:     return Who==Folk::Commonwealth ? 1 : Who==Folk::Concordat || Who==Folk::Splinter ? -1 : 0;
+		case Axis::Security:       return Who==Folk::Concordat ? 1 : Who==Folk::Scavengers || Who==Folk::Commonwealth ? -1 : 0;
+		case Axis::Science:        return Who==Folk::Science ? 1 : 0;
+		case Axis::Autonomy:       return Who==Folk::Scavengers ? 1 : Who==Folk::Concordat ? -1 : 0;
+		case Axis::Infrastructure: return Who==Folk::Engineers ? 1 : Who==Folk::Splinter ? -1 : 0;
+		case Axis::Isolation:      return Who==Folk::Commonwealth ? -1 : 0;
+		case Axis::Extraction:     return Who==Folk::Splinter ? 1 : Who==Folk::Commonwealth || Who==Folk::Science ? -1 : 0;
+		case Axis::Remnant:        return Who==Folk::Science ? 1 : Who==Folk::Concordat ? -1 : 0;
+		}
+		return 0;
+	}
+	inline constexpr float CompassStep=.05f;     // of a vector that runs from -1 to 1
+	inline constexpr float TrustPerPoint=1.5f;   // so a deed of 2 moves a camp that cares by 3 of 100
+
+	// ── When one comes ──────────────────────────────────────
+	inline constexpr int   MaxOpen=3;
+	inline constexpr float FirstAfterHours=20.f;  // the first day belongs to staying alive
+	inline constexpr float GapHours=7.f;          // from one new quest to the next
+	constexpr bool MayBegin(int Open, float HoursSinceLast) { return Open<MaxOpen && HoursSinceLast>=GapHours; }
+	// What somebody in the camp has on their mind can wait. The last place on
+	// the list, and the first hours after another quest, are kept for what
+	// happens and for what somebody walks up to.
+	constexpr bool Presses(From By, int Open, float HoursSinceLast)
+	{
+		return By!=From::Person || (Open<MaxOpen-1 && HoursSinceLast>=2.f*GapHours);
+	}
+	// A quest without a clock of its own is let go after this long, so that
+	// three that nobody cares about do not keep every other one away.
+	inline constexpr float StaleHours=240.f;
+	constexpr float LimitOf(const Quest& Q) { return Q.Hours>0.f ? Q.Hours : StaleHours; }
+	constexpr bool Allowed(const Quest& Q, int LastSort) { return Ready(Q) && int(Q.Of)!=LastSort; }
+	// Rested after its last time. TimesBefore = how often it ran.
+	constexpr bool Rested(const Quest& Q, int TimesBefore, float HoursSinceEnd)
+	{
+		return TimesBefore==0 || (Q.RestDays>0.f && HoursSinceEnd>=Q.RestDays*24.f);
+	}
+	// What has just happened or stands in front of somebody goes before what
+	// can wait; something new before something known.
+	constexpr int Rank(const Quest& Q, int TimesBefore, unsigned Roll)
+	{
+		return (Q.By==From::Place ? 60 : Q.By==From::Event ? 40 : 20)-15*std::min(TimesBefore,3)+int(Roll%30u);
+	}
+	// Whether a way turns out the other way. Roll 0..99, thrown when the quest
+	// begins and saved, so choosing again after a load changes nothing.
+	constexpr bool Turns(const Way& W, unsigned Roll) { return W.Chance>0 && int(Roll%100u)<W.Chance; }
+
+	constexpr bool IsEvening(float DayProgress) { return DayProgress>=.5f && DayProgress<.8f; }   // sunset .. 01:00
+	inline constexpr float QuietBunkM=15.f;       // from benches and generators
+	inline constexpr float SpeakM=6.f;            // how near one has to be to speak
+	inline constexpr float BesideM=30.f;          // a player "with" the person
+	inline constexpr float LowMood=65.f;          // below this somebody may lie awake
+	inline constexpr float LiftCap=15.f;          // no person climbs higher than this
+	inline constexpr float BolderBy=5.f;          // Calm
+	inline constexpr float LooseHours=10.f;       // an animal that broke out is news for this long
+	inline constexpr float CarrionPressure=35.f;  // from here on waste is worth talking about
+	inline constexpr float SmellCm=30000.f;       // one Smell counts like noise heard this far
+}

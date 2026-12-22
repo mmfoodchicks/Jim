@@ -162,6 +162,8 @@ namespace QRFaunaCells
 
 	// Hunters settle a little toward the nearest herd.
 	inline double Pull(double Own, double Prey, double Share) { return Own + (Prey - Own) * Share; }
+	constexpr double HerdShare  = 0.35;
+	constexpr double TrailShare = 0.65;   // and closer to one that is passing through
 
 	// ── Animals that let others come to them ─────────────────────
 	// Nobody meets a trap that lies in the middle of nowhere, so these are

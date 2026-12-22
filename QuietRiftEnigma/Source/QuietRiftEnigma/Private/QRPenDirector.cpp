@@ -1,4 +1,5 @@
 #include "QRPenDirector.h"
+#include "QRMissionQuests.h"
 #include "QRPenPiece.h"
 #include "QRCharacter.h"
 #include "QRColonyActorIndex.h"
@@ -506,6 +507,7 @@ void UQRPenDirector::LivePen(AQRPenPiece& Pen, double Hours, double DayProgress)
 			Care->SetPen(nullptr);
 			if (Will && !Care->bIsTamed) Will->RoamFree(Out + (Out - Pen.MiddleAt()).GetSafeNormal2D() * 3000.0);
 			Care->Panic();
+			if (UQRMissionQuests* Side = UQRMissionQuests::Get(this)) Side->NoteBreakout(Animal);
 			--Left;
 			continue;
 		}

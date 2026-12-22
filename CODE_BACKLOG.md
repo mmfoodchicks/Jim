@@ -26,7 +26,7 @@ When a line changes, update it here in the same commit.
 - [ ] 2.1b The late-game HUD map: a small sheet on the screen that needs research, an engineer and power (Encyclopedia 18.10).
 - [x] 2.2 **Locked wreck compartments**: 20 rooms in nine wrecks with pry bar, torch, power and rope, behind some of them bad air, contamination, cold or radiation, and the sealed suit against it (report 22).
 - [x] 2.3 **Weather that matters**: signs, harm in the open, roofs, guns, sight, beds, walls, the grid, scouts; saved, and guests have it too (report 24). Left: colonists who walk to a roof.
-- [ ] 2.4 **Remnant sites as places**: hazards per wake state, the named Still Choir and Cinderjaw Engine, claimed / cleared / burned states (GDD 5, 13). Today a site is one object you study.
+- [x] 2.4 **Remnant sites as places**: four a world, each about 60 m across, with spots behind dangers, a level from asleep to overclocked, the named Still Choir and Cinderjaw Engine, and who holds a site: garrison, cleared, your relay, taken back, burned (report 28).
 - [ ] 2.5 World edge: a warning and a hard stop behind the hazard belt.
 - [ ] 2.6 A route from the start to every depth band is checked when the world is made.
 
@@ -39,8 +39,8 @@ When a line changes, update it here in the same commit.
 - [x] 3.5 **Predator pressure**: noise, light, meat, food and livestock draw packs to the camp at night (report 25 B).
 - [x] 3.6 **Livestock**: pens, trough, waterer, pit, catching with a full trough, trust, sickness, milk, eggs, young, farmers who look after it all (report 25 C).
 - [x] 3.7 **Elite animals**: six animals and a plant deep in the map, one per territory and for good (report 25). Bodies of their own are on the art list.
-- [ ] 3.8 Herds that walk their routes; the dog defends you and works for guests.
-- [ ] 3.9 **Uses for animal parts.** 28 of them (special hides, large bones, teeth, sacs, plates) are in no recipe and no study.
+- [~] 3.8 **Herds that walk their routes** are in (report 25 D). Left: the dog defends you and works for guests.
+- [x] 3.9 **Uses for animal parts**: all 37 have one. Hides and parts stand in for raw hide, sinew, bone, glass and more; wax from marrow, arrows from teeth, vanes and sacs, Shell Vest and Shell Shield, Ironstag Cuirass, Wisp Cloak (report 26 D).
 
 ## 4. Colony and defence
 
@@ -60,16 +60,16 @@ When a line changes, update it here in the same commit.
 - [x] 5.4 **Outposts that stand and fall**: up to eight posts around the capital; each lost one makes raids rarer or smaller (MQ_023).
 - [x] 5.5 **The beacon and the Rescue ending** (MQ_024).
 - [x] 5.6 **The Escape Craft and the Escape ending** (MQ_025): three ship parts, two hours of fitting each, a dawn beside it (report 17).
-- [ ] 5.7 **The Root Cause ending** and the clue chain to Obscura (intel fragments, memory cores).
-- [ ] 5.8 **25 side quests and 12 repeatable mission kinds.** Eight simple templates run today.
+- [~] 5.7 **The Root Cause ending.** The trail to Obscura is in: 19 leads, a search area that shrinks on the map (report 28, section 7). Left: the last undertaking and the ending itself (section 11).
+- [x] 5.8 **25 side quests and 12 repeatable mission kinds** (report 27).
 - [~] 5.9 More of the 124 leader requests as the systems they name appear. 67 run; the other 57 have a reason each in `Audits/2026-12-21/leader_directives_coverage.md`.
 
 ## 6. Crafting and items
 
 - [x] 6.1 **Travois and drag sled** (report 15). Colonists and animals do not pull them yet.
-- [ ] 6.2 Polymer Vat and Remnant Printer, with the Stabilizer it needs.
-- [ ] 6.3 **Taking items apart** at a bench (GDD 20.8). Nothing.
-- [ ] 6.4 Smoke, EMP and cryo; dirty and match cartridges.
+- [x] 6.2 **Polymer Vat and Remnant Printer**, with the stabilizer (Inverter Module) the printer needs (report 26).
+- [x] 6.3 **Taking items apart** at four benches (GDD 20.8), tested so that no round gains anything (report 26). Colonists do not do it on their own yet.
+- [~] 6.4 **Smoke, EMP and cryo arrows** do what their name says (report 26 C). Left: dirty and match cartridges.
 - [ ] 6.5 Power leftovers: outdoor rule for solar and wind, an overview, and a grid that runs while you sleep (a slept night costs no fuel today).
 - [x] 6.6 Saddle, harness, pack frame, reins, calm band, hoof pads, hobble kit; the respirator and barding for animals work; whistle on H (report 25 C).
 

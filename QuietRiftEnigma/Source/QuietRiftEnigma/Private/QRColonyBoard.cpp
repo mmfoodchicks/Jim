@@ -16,7 +16,9 @@
 #include "QRItemDefinition.h"
 #include "QRItemInstance.h"
 #include "QRMissionDirector.h"
+#include "QRMissionQuests.h"
 #include "QRMissionRules.h"
+#include "QRMissionSheetWidget.h"
 #include "QRNeighbourDirector.h"
 #include "QRNPCBrainComponent.h"
 #include "QRNPCColonist.h"
@@ -210,6 +212,12 @@ namespace QRColonyOrders
 		UWorld* World=Player->GetWorld();
 		AQRGameMode* Game=World ? World->GetAuthGameMode<AQRGameMode>() : nullptr;
 		if (!Game || (Player->Survival && Player->Survival->bIsDead)) return TEXT("You cannot give orders right now.");
+		if (Action>=UQRMissionQuests::AnswerFrom && Action<UQRMissionQuests::AnswerFrom+4)
+		{
+			UQRMissionQuests* Side=UQRMissionQuests::Get(Player);
+			if (!Side || Player->GetDistanceTo(Site)>UQRMissionQuests::AnswerCm) return TEXT("Go nearer first.");
+			return Side->Choose(Player,Site,Record,Action-UQRMissionQuests::AnswerFrom,bDone);
+		}
 		if (AQRDragSled* Sled=Cast<AQRDragSled>(Site)) return Sled->Order(Player,Action,Item,bDone);
 		if (AQRCampEnvoy* Who=Cast<AQRCampEnvoy>(Site)) return Parley(Player,Who,Action,Item,bDone);
 		if (AQRRefugee* Who=Cast<AQRRefugee>(Site)) return Newcomers(Player,Who,Action,bDone);
@@ -351,6 +359,7 @@ void UQRColonyBoardComponent::GetLifetimeReplicatedProps(TArray<FLifetimePropert
 	DOREPLIFETIME(UQRColonyBoardComponent, Animals);
 	DOREPLIFETIME(UQRColonyBoardComponent, Hunters);
 	DOREPLIFETIME(UQRColonyBoardComponent, Raids);
+	DOREPLIFETIME(UQRColonyBoardComponent, Quests);
 }
 
 UQRColonyBoardComponent* UQRColonyBoardComponent::Get(const UObject* WorldContext)
@@ -390,6 +399,7 @@ void UQRColonyRelayComponent::Server_Order_Implementation(AActor* Site,uint8 Act
 {
 	AQRCharacter* Player=Cast<AQRCharacter>(GetOwner());
 	if (!Player) return;
+	if (Action==UQRFoodLore::Study) { if (UQRMissionQuests* Side=UQRMissionQuests::Get(this)) Side->NoteStudy(Player,Site); }
 	if (UQRFoodLore::Handle(Player,Action,Site,Item)) return;   // needs no station, answers by itself
 	bool bDone=false;
 	const FString Message=Site ? QRColonyOrders::Run(Player,Site,Action,Subject,Item,Record,bDone)
@@ -416,6 +426,11 @@ void UQRColonyRelayComponent::Client_Answer_Implementation(const FString& Messag
 void UQRColonyRelayComponent::Client_OpenParley_Implementation(AQRNPCActor* Who)
 {
 	if (AQRCharacter* Player=Cast<AQRCharacter>(GetOwner())) UQRParleyWidget::Toggle(Player,Who);
+}
+
+void UQRColonyRelayComponent::Client_OpenQuest_Implementation(FName Quest)
+{
+	if (AQRCharacter* Player=Cast<AQRCharacter>(GetOwner())) UQRMissionSheetWidget::Open(Player,Quest);
 }
 
 // ── The director's side ─────────────────────────────────────────────────
@@ -470,6 +485,7 @@ void UQRMissionDirector::PublishBoard()
 		Entry.bHasLocation=M.bHasTargetLocation && M.Family==EQRMissionFamily::ScoutPOI;
 		Entry.Location=M.TargetLocation;
 	}
+	if (const UQRMissionQuests* Side=UQRMissionQuests::Get(this)) Side->Publish(Fresh,Board->Quests);
 	Board->Lines=MoveTemp(Fresh);
 	Board->bSurveyOpen=!Game->bCreativeMode && !Game->IsMissionComplete(TEXT("FIELD_FIRST_SPECIES"));
 	if (Story) Story->Publish(Board->Story);

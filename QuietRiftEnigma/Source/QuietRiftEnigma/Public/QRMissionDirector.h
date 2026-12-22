@@ -256,10 +256,9 @@ public:
 	UPROPERTY(BlueprintAssignable, Category = "QR|Missions|Events")
 	FOnMissionProgress  OnMissionProgress;
 
-	// Roll a new mission from the template table. Returns the chosen
-	// MissionId, or NAME_None if the table is empty or all templates
-	// are filtered out. Limits to MaxConcurrentMissions; idempotent
-	// against duplicates (won't roll the same id twice).
+	// Give out a hunt from the template table: one at a time, only for an
+	// animal that lives near the camp, and in step with the repeatable
+	// missions (UQRMissionQuests). NAME_None when there is none to give.
 	UFUNCTION(BlueprintCallable, Category = "QR|Missions")
 	FName RollNewMission();
 
@@ -322,6 +321,8 @@ public:
 	// Missions that count against MaxConcurrentMissions (directives don't).
 	UFUNCTION(BlueprintPure, Category = "QR|Missions")
 	int32 GetProceduralMissionCount() const;
+	// Is a head of department waiting for the same as this goal asks for?
+	bool LeaderAsksFor(const char* Goal) const;
 
 	// ── Leader directives ───────────────────────────────────────
 	// Issued and measured by the colony code (AQRGameMode), which owns the

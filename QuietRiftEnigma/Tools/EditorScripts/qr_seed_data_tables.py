@@ -218,8 +218,14 @@ STATION_PIECES = [
      [("MAT_SCRAP_METAL", 12), ("CMP_FASTENER_SET", 4), ("CMP_PLATE_PANEL", 2)]),
     ("BLD_STATION_ELECTRONICS_BENCH", "Electronics Bench", "SM_ST_ELECTRONICS_BENCH", "RS_ELECTRONICS_T1",
      [("MAT_SCRAP_METAL", 6), ("CMP_WIRE_COIL", 2), ("CMP_FASTENER_SET", 2)]),
-    ("BLD_STATION_REMNANT_LATHE", "Remnant Lathe", "SM_ST_MACHINE_BENCH", "TN_REMNANT_INTERFACE_T2",
-     [("MAT_SCRAP_METAL", 16), ("CMP_PLATE_PANEL", 4), ("CMP_FASTENER_SET", 4)]),
+    # Costs of the next two are the design's (Field Manual Table 10). The chem
+    # bench and the machine bench stand in for their meshes. The printer also
+    # wants a stabilizer bolted in before it runs (QRPowerRules.h). It took the
+    # place of the Remnant Lathe, which only old saves still hold.
+    ("BLD_STATION_POLYMER_VAT", "Polymer Vat", "SM_ST_CHEM_BENCH", "RS_POLYMERS_T0",
+     [("CMP_PLATE_PANEL", 2), ("MAT_POLYMER_SHEET", 4), ("CMP_SEALANT_TUBE", 2), ("CMP_VALVE_CORE", 1)]),
+    ("BLD_STATION_REMNANT_PRINTER", "Remnant Printer", "SM_ST_MACHINE_BENCH", "RS_REMNANT_SYSTEMS_FAB_T4",
+     [("MAT_BLACKGLASS_PLATE", 6), ("CMP_CAPACITOR_BANK", 3), ("TEC_DATA_CORE", 2), ("CMP_HEATSINK_BLOCK", 2)]),
     # Opens the research widget instead of crafting (S6-8).
     ("BLD_STATION_RESEARCH_BENCH", "Research Bench", "SM_ST_ELECTRONICS_BENCH", "RS_CAMP_T0",
      [("MAT_GLASSBARK_LOG", 4), ("MAT_STONE_CHUNK", 2), ("MAT_SCRAP_METAL", 2)]),

@@ -6,6 +6,8 @@
 #include "QRCodexSubsystem.h"
 #include "QRCharacter.h"
 #include "QRColonyBoardComponent.h"
+#include "QRRemnantSite.h"
+#include "QRStoryDirector.h"
 #include "QRStoryText.h"
 #include "QRUISound.h"
 #include "QRUIInput.h"
@@ -105,6 +107,7 @@ namespace QRJournal
 	// order, plus the colony's record once it is written. Built from the
 	// replicated board, so a guest reads the same story.
 	const FName StorySection(TEXT("Story"));
+	const FName TrailId(TEXT("QRTrail_Obscura"));   // what is known of the capital
 	const int32 RecordPage=QRStory::Count;
 	FName StoryId(int32 Index) { return FName(*FString::Printf(TEXT("QRStory_%02d"),Index)); }
 	int32 StoryIndex(FName Id)
@@ -133,6 +136,15 @@ namespace QRJournal
 			E.Id=StoryId(RecordPage);
 			E.Category=StorySection;
 			E.DisplayName=FText::FromString(TEXT("The colony's record"));
+			E.State=State::Known;
+			Out.Add(E);
+		}
+		if (const FString Trail=UQRStoryDirector::TrailTitle(Told); !Trail.IsEmpty())
+		{
+			FQRCodexEntry E;
+			E.Id=TrailId;
+			E.Category=StorySection;
+			E.DisplayName=FText::FromString(Trail);
 			E.State=State::Known;
 			Out.Add(E);
 		}
@@ -184,6 +196,33 @@ namespace QRJournal
 		}
 	}
 
+	// Remnant sites somebody has been to, read off the sites themselves: every
+	// machine has them, so a guest reads the same and no page is out of date.
+	const AQRRemnantSite* Site(const UObject* Near, FName Id)
+	{
+		TArray<AQRRemnantSite*> Sites;
+		AQRRemnantSite::All(Near ? Near->GetWorld() : nullptr,Sites);
+		for (const AQRRemnantSite* One : Sites) if (One->GetVisited()>0 && One->GetCodexId()==Id) return One;
+		return nullptr;
+	}
+	void SitePages(const UObject* Near, TArray<FQRCodexEntry>& Out)
+	{
+		TArray<AQRRemnantSite*> Sites;
+		AQRRemnantSite::All(Near ? Near->GetWorld() : nullptr,Sites);
+		for (const AQRRemnantSite* One : Sites)
+		{
+			if (One->GetVisited()==0) continue;
+			FQRCodexEntry E;
+			E.Id=One->GetCodexId();
+			E.Category=TEXT("Remnant");
+			E.DisplayName=FText::FromString(One->GetSiteName());
+			E.Description=FText::FromString(One->GetPageText());
+			E.State=One->GetVisited()>1 ? State::Known : State::Observed;
+			E.SeenCount=1;
+			Out.Add(E);
+		}
+	}
+
 	FQRCodexEntry Entry(UQRCodexSubsystem* Book, FName Id)
 	{
 		TArray<FQRCodexEntry> Sent;
@@ -211,12 +250,13 @@ namespace QRJournal
 			if (Cat.IsNone()) continue;
 			for (auto& E : Book->GetEntriesByCategory(Cat))
 			{
-				if (E.Id.IsNone() || E.State==State::Undiscovered || Guide(E.Id)) continue;
+				if (E.Id.IsNone() || E.State==State::Undiscovered || Guide(E.Id) || Site(Book,E.Id)) continue;
 				E.Category=Section(Cat);
 				Result.Add(MoveTemp(E));
 			}
 		}
 		SentPlaces(UQRColonyBoardComponent::Get(Book),Result);
+		SitePages(Book,Result);
 		return Result;
 	}
 
@@ -432,6 +472,24 @@ void UQRCodexWidget::ShowDetail()
 		for (const FString& Line : Told->Lines) QRFieldMenu::Wrap(WidgetTree,Body,Line,16,QRFieldUI::Paper,8);
 		if (Told->Advice.Num()>0) QRFieldMenu::Wrap(WidgetTree,Body,TEXT("BEFORE THE NEXT ONE"),12,QRFieldUI::Ice,6,90);
 		for (const FString& Line : Told->Advice) QRFieldMenu::Wrap(WidgetTree,Body,Line,15,QRFieldUI::Paper,8);
+		return;
+	}
+	if (SelectedId==QRJournal::TrailId)
+	{
+		const UQRColonyBoardComponent* Told=UQRColonyBoardComponent::Get(this);
+		if (!Told) return;
+		QRFieldMenu::Wrap(WidgetTree,Body,TEXT("STORY    /    THE CAPITAL"),12,QRFieldUI::Dawn,6,90);
+		QRFieldMenu::Wrap(WidgetTree,Body,UQRStoryDirector::TrailTitle(Told->Story),21,QRFieldUI::Paper,12);
+		Body->AddChildToVerticalBox(QRFieldUI::Rule(WidgetTree,QRFieldUI::Action,2));
+		QRFieldMenu::Wrap(WidgetTree,Body,UQRStoryDirector::TrailText(Told->Story),15,QRFieldUI::Paper,10);
+		return;
+	}
+	if (const AQRRemnantSite* Place = QRJournal::Site(Codex,SelectedId))
+	{
+		QRFieldMenu::Wrap(WidgetTree,Body,Place->GetVisited()>1 ? TEXT("REMNANTS    /    STUDIED") : TEXT("REMNANTS    /    SEEN, NOT STUDIED YET"),12,QRFieldUI::Dawn,6,90);
+		QRFieldMenu::Wrap(WidgetTree,Body,Place->GetSiteName(),21,QRFieldUI::Paper,12);
+		Body->AddChildToVerticalBox(QRFieldUI::Rule(WidgetTree,QRFieldUI::Action,2));
+		QRFieldMenu::Wrap(WidgetTree,Body,Place->GetPageText(),15,QRFieldUI::Paper,10);
 		return;
 	}
 	if (const auto* Page = QRJournal::Guide(SelectedId))

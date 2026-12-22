@@ -8,7 +8,7 @@ Brodey confirmed on 2026-12-14 that the final animals should look photorealistic
 
 ## 2026-12-22 | Claude | Core gameplay pass, co-op, power, main story (save v16)
 
-Commits `4a068968`, `0dcd0d54`, `09dbc0e9`, `b50bed20`, `fa745c22`. Type-checked offline, 0 errors; all rule tests in `Tools/Tests` pass. **Not built in Unreal and not played.** Every system below needs its first PIE run; the check lists are in the reports.
+First commit `4a068968`; everything on the branch after `0099a3c3` (the last build known to compile in Visual Studio) belongs to it. Type-checked offline, 0 errors; all rule tests in `Tools/Tests` pass. **Not built in Unreal and not played.** Every system below needs its first PIE run; the check lists are in the reports.
 
 **After pulling:** build, open the editor, run `qr_update.py` (`run()`), restart the editor. `run(maps=True)` with `L_DevTest` open for sky, dressing, nav, village and the prologue ship. Details: [MANUAL_EDITOR_TASKS.md](MANUAL_EDITOR_TASKS.md).
 
@@ -24,10 +24,20 @@ Commits `4a068968`, `0dcd0d54`, `09dbc0e9`, `b50bed20`, `fa745c22`. Type-checked
 | Map | Your own sheet on M, pins, a Map Board, scouts who go out and report | [18](Audits/2026-12-22/18_map_and_scouts.md) |
 | Crafting, building | Fires and forges burn fuel, no recipe creates mass, all 278 recipes and 68 projects reachable, guests can build, craft and research, costs draw from depots | [03](Audits/2026-12-22/03_crafting_building.md), [05](Audits/2026-12-22/05_recipes_fuel.md) |
 | Electric power, studies | Generator, solar, wind, battery, relay, floodlight, heater; brownout and breaker. Studies tab at the Research Bench; each study changes a number in the game | [09](Audits/2026-12-22/09_power_micro_research.md) |
-| Colony | Crops answer to soil, water, spores and hands. Leaders ask for 7 kinds of help. Guests run settlement, depot, missions and recruiting through `UQRColonyRelayComponent` and read `UQRColonyBoardComponent` | [06](Audits/2026-12-22/06_review_crafting_colony.md), [10](Audits/2026-12-22/10_ui_guest_colony.md) |
+| Colony | Crops answer to soil, water, spores and hands. Guests run settlement, depot, missions and recruiting through `UQRColonyRelayComponent` and read `UQRColonyBoardComponent` | [06](Audits/2026-12-22/06_review_crafting_colony.md), [10](Audits/2026-12-22/10_ui_guest_colony.md) |
+| Colony at work | People tire, sleep and slip up; cook, researcher, engineer and hunter do real work; depots by kind with porters who sort; low morale brings refusals, notice and leaving; heads move idle hands; 67 of 124 leader requests | [21](Audits/2026-12-22/21_colony_work.md) |
+| Food safety | Each world decides which plants and animals are poisonous and how; doses add up; taste, test, study; four sicknesses with a cure each; drying rack, sealed crate, cold store; the colony eats what it knows | [20](Audits/2026-12-22/20_food_safety.md) |
+| Defence, raids | Watch post, safe room, rally point, ammunition locker, gate; raiders come for something, break in, fill a sack and run; walls break and mend; a report in the journal | [23](Audits/2026-12-22/23_base_defence.md) |
 | Player, inventory | Item numbers in one table (`DT_ItemStats.csv`). Stacks merge, packs swap with contents, clothes and armour wear, use and fit from the item menu. Breath, load, footsteps, crouch, vault, clear refusals. Reviewed by Fable | [13](Audits/2026-12-22/13_player_inventory_review.md) |
 | Prologue | Reviewed and hardened. A new survival world wakes beside cradle 614 (`AQRSurfaceWake`) | [11](Audits/2026-12-22/11_prologue_review.md) |
-| Main story | 25 of 30 missions playable, one ending (settle), Story section in the journal (`UQRStoryDirector`, `QRStoryRules.h`) | [12](Audits/2026-12-22/12_main_questline.md) |
+| Main story | All 30 missions playable, three endings today: settle, rescue by beacon, escape craft. Story section in the journal (`UQRStoryDirector`, `QRStoryRules.h`) | [12](Audits/2026-12-22/12_main_questline.md), [17](Audits/2026-12-22/17_camps_trade_endings.md) |
+| Other camps | An envoy at the gate who talks and barters by value, trust in words, refugees, the capital's posts that stand and fall, the beacon | [17](Audits/2026-12-22/17_camps_trade_endings.md) |
+| Missions | 25 side quests with choices that cost something, 12 kinds of repeatable work the camp really needs, answers for guests too (`UQRMissionQuests`) | [27](Audits/2026-12-22/27_missions.md) |
+| Remnant sites | Four places a world with dangers, spots, a heart and a level from asleep to overclocked; garrisons, relays, burning a site; the trail of leads to the capital | [28](Audits/2026-12-22/28_remnants_and_endings.md) |
+| Locked rooms | 20 rooms in nine wrecks: pry, cut, power, climb; bad air, contamination, cold, radiation; the sealed suit | [22](Audits/2026-12-22/22_wreck_rooms.md) |
+| Weather | Storms with signs before them, harm in the open, any roof helps; guns, sight, beds, walls and the grid feel it | [24](Audits/2026-12-22/24_weather.md) |
+| Living wilds | Elite animals, hunters drawn to a loud and bright camp, pens and livestock, gear for mounts that shows, herds on their round | [25](Audits/2026-12-22/25_living_wilds.md) |
+| Workshop | Polymer Vat, Remnant Printer, taking things apart, smoke / EMP / cryo arrows, a use for every animal part | [26](Audits/2026-12-22/26_workshop.md) |
 | Editor scripts | One button, `qr_update.py`; stale scripts listed as such | [07](Audits/2026-12-22/07_editor_scripts.md) |
 
 **Rules to keep:**
@@ -37,7 +47,7 @@ Commits `4a068968`, `0dcd0d54`, `09dbc0e9`, `b50bed20`, `fa745c22`. Type-checked
 - `DT_ItemStats.csv` is read as text at startup and is the source of truth for weight, size, stack, durability, food and armour. Edit it by hand and restart; no reimport.
 - The whole batch is save v16. Until it ships, new fields go into the same v15 → v16 step.
 
-**Open, biggest first:** first-person arms (in progress), models for the seven power pieces and visible crops, five story missions that need new systems (trade and trust, refugees, outposts, beacon, escape parts) and with them two more endings, prologue tracks B (sound), C (staging) and F (ship models), leader-level behaviour, half-chopped work not saved. The ordered list is [CODE_BACKLOG.md](CODE_BACKLOG.md).
+**Open, biggest first** (the ordered list is [CODE_BACKLOG.md](CODE_BACKLOG.md)): the last undertaking of the Root Cause ending, splinter groups and the Collapse ending, 24 contracts of other camps, the dog in a fight, the edge of the world, transaction numbers for co-op, the character creator, the full escape-pod scene, terrain. Then the art in [ART_NEEDED.md](ART_NEEDED.md): first-person hands, power models, prologue ship and sound.
 
 ## 2026-12-21 | Claude | Fable sign-off on hands, chase and VERA: 11 findings fixed
 

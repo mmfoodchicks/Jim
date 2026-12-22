@@ -322,10 +322,11 @@ void UQRSettlementWidget::Refresh()
 			Label(TEXT("MISSION BOARD    /    Abandon a mission to free its slot"),true);
 			for (const FQRBoardLine& M : Board->Lines)
 			{
-				const FString Line=FString::Printf(TEXT("%s    %d / %d"),*M.Title,M.Done,M.Target);
+				FString Line=M.Target>0 ? FString::Printf(TEXT("%s    %d / %d"),*M.Title,M.Done,M.Target) : M.Title+TEXT("    waits for your answer");
+				if (M.bSideQuest) Line+=TEXT("\n")+M.Detail;
 				if (!M.bCanAbandon)
 				{
-					Label(Line+TEXT("\nThe leader's request. It ends when the colony has what it needs."));
+					Label(M.bSideQuest ? Line : Line+TEXT("\nThe leader's request. It ends when the colony has what it needs."));
 					continue;
 				}
 				const bool bConfirm=Pending==M.Id.ToString();

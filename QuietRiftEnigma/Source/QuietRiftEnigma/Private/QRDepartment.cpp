@@ -9,6 +9,7 @@
 #include "QRLeaderComponent.h"
 #include "QRMath.h"
 #include "QRMissionDirector.h"
+#include "QRMissionQuests.h"
 #include "QRNPCBrainComponent.h"
 #include "QRTeamRules.h"
 #include "QRWorkRules.h"
@@ -343,7 +344,8 @@ void AQRNPCColonist::AdvanceTeams(UWorld* World,float Hours,float Seconds)
 		C->PassHours(Hours,Seconds,Mood,Mod.Pace);
 		C->WorkRate=Personal*Mod.Pace*Stability*(.50f+.007f*Mood)/.85f*Labor*C->ShiftRate();
 		C->SkillRate=Mod.Technique;
-		C->TravelRate=FMath::Clamp(C->WorkRate*Mod.Travel,.4f,1.8f);
+		// 12 % faster along a way with a light and a bunk half way (QRMissionTaskRules.h).
+		C->TravelRate=FMath::Clamp(C->WorkRate*Mod.Travel*UQRMissionQuests::WayPace(C),.4f,1.8f);
 	}
 
 	// One operator per station. Empty benches retain their original player rate.

@@ -63,6 +63,10 @@ private:
 	UPROPERTY() TObjectPtr<UTextBlock> StatusText = nullptr;
 	UPROPERTY() TObjectPtr<UTextBlock> ReplyText  = nullptr;
 
+	// Something they ask of you (UQRMissionQuests): the sheet with the answers.
+	UPROPERTY() TObjectPtr<UButton> QuestButton    = nullptr;
+	UPROPERTY() TObjectPtr<UTextBlock> QuestLabel  = nullptr;
+	FName QuestAsked;
 	UPROPERTY() TObjectPtr<UButton> ChatButton     = nullptr;
 	UPROPERTY() TObjectPtr<UButton> FoodButton     = nullptr;
 	UPROPERTY() TObjectPtr<UButton> NeedButton     = nullptr;
@@ -86,6 +90,7 @@ private:
 	void RefreshStatus();
 	void Send(uint8 Cmd);
 
+	UFUNCTION() void HandleQuest();
 	UFUNCTION() void HandleChat();
 	UFUNCTION() void HandleFood();
 	UFUNCTION() void HandleNeed();

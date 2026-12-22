@@ -38,6 +38,8 @@ class QUIETRIFTENIGMA_API AQRWildlifeAIController : public AAIController
 public:
 	AQRWildlifeAIController();
 	virtual void Tick(float DeltaSeconds) override;
+	// Walls as ever, and smoke (UQRFieldEffects). Ears do not ask this.
+	virtual bool LineOfSightTo(const AActor* Other, FVector ViewPoint = FVector(ForceInit), bool bAlternateChecks = false) const override;
 
 	// Distance in cm at which this animal sees a threat (prey) or prey
 	// (predator). 1500 cm = 15 m by default.
@@ -132,6 +134,8 @@ public:
 	const FVector& Home() const { return HomeLocation; }
 	// The middle of its range moves; it keeps wandering WanderRadius around it.
 	void MoveHome(const FVector& Spot) { HomeLocation = Spot; }
+	// Its herd is on the way to the next pasture: no rest and no detours.
+	void SetTrekking(bool bOn) { bTrekking = bOn; }
 	// Walk to a point now, whatever it was doing. False: no path was asked for.
 	bool WalkTo(const FVector& Spot);
 	// The same for one Gap away, in legs its nav mesh reaches.
@@ -317,6 +321,7 @@ private:
 	TWeakObjectPtr<UQRMountHusbandryComponent> Mount;
 	// > 0: a tame animal's leash around HomeLocation (cm).
 	float StayRadius = 0.f;
+	bool bTrekking = false;
 	// A hunter that has just picked out a person holds its stalk this
 	// long before it may charge, so the growl is a warning and not a bill.
 	float StalkHoldUntil = 0.f;

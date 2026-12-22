@@ -6,6 +6,7 @@
 #include "QRInventoryComponent.h"
 #include "QRItemCatalog.h"
 #include "QRFuelRules.h"
+#include "QRFieldEffects.h"
 #include "QRCharacter.h"
 #include "QRColonyActorIndex.h"
 #include "QRDepotActor.h"
@@ -202,6 +203,7 @@ void AQRPowerPiece::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLif
 	DOREPLIFETIME(AQRPowerPiece, PieceId);
 	DOREPLIFETIME(AQRPowerPiece, bSwitchedOn);
 	DOREPLIFETIME(AQRPowerPiece, bLive);
+	DOREPLIFETIME(AQRPowerPiece, bShocked);
 	DOREPLIFETIME(AQRPowerPiece, GridState);
 	DOREPLIFETIME(AQRPowerPiece, GridPercent);
 	DOREPLIFETIME(AQRPowerPiece, GridSupplyTenths);
@@ -495,6 +497,7 @@ FText AQRPowerPiece::GetInteractPrompt_Implementation(AQRCharacter* By) const
 		ANSI_TO_TCHAR(QRPower::StateWord(Now)), float(GridSupplyTenths) / 10.0f, float(GridLoadTenths) / 10.0f);
 	FString Line = FString(ANSI_TO_TCHAR(Def->Name));
 	FString Key = bSwitchedOn ? TEXT("F: switch off") : TEXT("F: switch on");
+	if (bShocked) return FText::FromString(Line + TEXT(": shocked. It comes back in a few seconds\n") + Grid + TEXT("\n") + Key);
 	switch (Def->What)
 	{
 	case QRPower::Kind::Generator:
@@ -598,6 +601,7 @@ void UQRPowerGridSubsystem::RegisterBench(AQRCraftingBench* Bench)
 void UQRPowerGridSubsystem::UnregisterBench(AQRCraftingBench* Bench)
 {
 	Benches.Remove(Bench);
+	DarkBenches.Remove(Bench);
 	bDirty = true;
 }
 
@@ -632,6 +636,13 @@ void UQRPowerGridSubsystem::Relink()
 	bDirty = false;
 }
 
+int32 UQRPowerGridSubsystem::Shock()
+{
+	WentDark = 0;
+	Step();
+	return WentDark;
+}
+
 void UQRPowerGridSubsystem::Step()
 {
 	UWorld* World = GetWorld();
@@ -655,6 +666,9 @@ void UQRPowerGridSubsystem::Step()
 	// Generator Fuel Efficiency (colony study).
 	const float FuelScale = UQRResearchComponent::ColonyBonus(this, FName(TEXT("FuelConsumptionReduction")));
 
+	// What an EMP arrow has put out neither gives nor takes. The line itself
+	// still carries: a cable has no breaker.
+	WentDark = 0;
 	TArray<QRPower::GridIn> In;
 	In.SetNum(GridCount);
 	for (int32 Index = 0; Index < Pieces.Num(); ++Index)
@@ -662,11 +676,14 @@ void UQRPowerGridSubsystem::Step()
 		AQRPowerPiece* Piece = Pieces[Index].Get();
 		const int32 Grid = PieceGrid[Index];
 		const QRPower::Piece* Def = Piece->GetDef();
+		const bool bDark = UQRFieldEffects::IsDark(World, Piece->GetActorLocation());
+		if (bDark && !Piece->bShocked && Piece->bLive) ++WentDark;
+		Piece->bShocked = bDark;
 		if (Grid < 0 || !Def) continue;
 		QRPower::GridIn& G = In[Grid];
 		if (QRPower::IsNode(Def->What)) G.HasNode = true;
 		if (Piece->GridState == uint8(QRPower::State::NoPower)) G.Tripped = true;
-		if (!Piece->bSwitchedOn) continue;
+		if (!Piece->bSwitchedOn || bDark) continue;
 		switch (Def->What)
 		{
 		case QRPower::Kind::Generator:
@@ -685,8 +702,17 @@ void UQRPowerGridSubsystem::Step()
 	}
 	for (int32 Index = 0; Index < Benches.Num(); ++Index)
 	{
-		const AQRCraftingBench* Bench = Benches[Index].Get();
-		if (BenchGrid[Index] >= 0 && Bench->Crafting) In[BenchGrid[Index]].LoadKW += Bench->Crafting->GetPowerDrawKW();
+		AQRCraftingBench* Bench = Benches[Index].Get();
+		if (!Bench->Crafting) continue;
+		if (Bench->Crafting->PowerNeed != 0 && UQRFieldEffects::IsDark(World, Bench->GetActorLocation()))
+		{
+			bool bKnown = false;
+			DarkBenches.Add(Bench, &bKnown);
+			if (!bKnown && BenchGrid[Index] >= 0) ++WentDark;
+			continue;
+		}
+		if (!DarkBenches.IsEmpty()) DarkBenches.Remove(Bench);
+		if (BenchGrid[Index] >= 0) In[BenchGrid[Index]].LoadKW += Bench->Crafting->GetPowerDrawKW();
 	}
 	// A cold store hangs on the nearest piece that carries the line.
 	for (AQRDepotActor* Depot : UQRColonyActorIndex::Depots(World))
@@ -719,7 +745,7 @@ void UQRPowerGridSubsystem::Step()
 		}
 		const QRPower::GridOut& G = Out[Grid];
 		bool bNowLive = false;
-		if (Piece->bSwitchedOn)
+		if (Piece->bSwitchedOn && !Piece->bShocked)
 		{
 			switch (Def->What)
 			{
@@ -747,7 +773,8 @@ void UQRPowerGridSubsystem::Step()
 		AQRCraftingBench* Bench = Benches[Index].Get();
 		if (!Bench->Crafting) continue;
 		const int32 Grid = BenchGrid[Index];
-		if (Grid < 0) Bench->Crafting->SetPower(uint8(QRPower::State::Unplugged), 0.0f);
+		if (DarkBenches.Contains(Bench)) Bench->Crafting->SetPower(uint8(QRPower::State::NoPower), 0.0f);
+		else if (Grid < 0) Bench->Crafting->SetPower(uint8(QRPower::State::Unplugged), 0.0f);
 		else Bench->Crafting->SetPower(uint8(Out[Grid].Now), Out[Grid].Ratio);
 	}
 }

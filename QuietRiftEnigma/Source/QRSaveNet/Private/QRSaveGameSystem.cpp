@@ -184,6 +184,9 @@ void UQRSaveGameSystem::MigrateToCurrentVersion(FQRGameSaveData& Data)
 		// FittedParts) load empty: no older gun had anything fitted.
 		// Co-op guests were never saved before v16: they start fresh.
 		Data.GuestPlayers.Reset();
+		// Remnant sites woke with research before v16 and nothing could be
+		// taken from them: all of them start asleep and whole.
+		Data.Remnants.Reset();
 		// Weapon racks used to hand out kits from nowhere. They hold real
 		// ones now; an older rack keeps the two a new camp starts with.
 		for (FQRBuildableSaveData& Piece : Data.ColonyBuildables)

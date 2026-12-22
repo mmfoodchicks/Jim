@@ -137,6 +137,18 @@ private:
 	UPROPERTY()
 	TObjectPtr<UButton> FavoritesButton;
 
+	// Taking things apart: at the four benches that do it, a button turns the
+	// recipe list into a list of the player's own pack, each thing with what
+	// would come out of it (QRDismantle.h).
+	UPROPERTY() TObjectPtr<UButton> ApartButton = nullptr;
+	bool bApart = false;
+	uint32 PackSeen = 0;   // PackState() at the last list build
+	UFUNCTION() void ToggleApart();
+	void ShowApart(bool bOn);
+	void RebuildApartList();
+	const class UQRInventoryComponent* PlayerPack() const;
+	uint32 PackState() const;
+
 	TSet<FName> Favorites;
 	TSet<FName> Ready;
 	TArray<FString> CategoryNames;
@@ -159,6 +171,13 @@ private:
 	UPROPERTY() TObjectPtr<UButton> FuelButton = nullptr;
 	UFUNCTION() void HandleAddFuel();
 	void RefreshFuel();
+	// Remnant Printer: is the stabilizer in it, and the button that bolts it
+	// in or takes it out. Hidden elsewhere.
+	UPROPERTY() TObjectPtr<UTextBlock> StabilizerText = nullptr;
+	UPROPERTY() TObjectPtr<UTextBlock> StabilizerButtonText = nullptr;
+	UPROPERTY() TObjectPtr<UButton> StabilizerButton = nullptr;
+	UFUNCTION() void HandleStabilizer();
+	void RefreshStabilizer();
 
 	UFUNCTION() void HandleCancel();
 	UFUNCTION() void HandleClear();
@@ -166,6 +185,10 @@ private:
 	UFUNCTION() void HandleBuild();
 
 	UButton* MakeQueueRow(const FName& RecipeId, const FString& DisplayName);
+	// One card of the list: icon, name, seconds, an optional pin and a button
+	// that sends Request to the station.
+	FQRCraftRowRefs MakeCard(const class UQRItemDefinition* Shown, const FString& DisplayName, float Seconds,
+		FName Request, bool bPin);
 
 	// "Plate Panel 1/2 · Fastener Set 0/1" plus the lock reason, if any.
 	FString BuildRecipeDetail(FName RecipeId, bool& bOutAvailable) const;

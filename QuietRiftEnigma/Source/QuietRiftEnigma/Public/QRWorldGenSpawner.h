@@ -163,24 +163,6 @@ public:
 	UFUNCTION(CallInEditor, BlueprintCallable, Category = "QR|Spawner|Sections")
 	void SpawnCavesOnly();
 
-	// ── Remnant escalation ────────────────────────────────────────
-	// Rift-family tech node ids that bump every spawned RemnantSite
-	// to the next wake state when unlocked by UQRResearchComponent.
-	// Order matters — first id unlocks Stirring, second Active, etc.
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "QR|Spawner|Remnants")
-	TArray<FName> RiftTechNodeProgression;
-
-	// Force-set every live AQRRemnantSite to the same wake state.
-	UFUNCTION(CallInEditor, BlueprintCallable, Category = "QR|Spawner|Remnants")
-	void BumpAllRemnantsToState(EQRRemnantWakeState NewState);
-
-	// Re-derive every site's wake state from the research tree (highest
-	// unlocked RiftTechNodeProgression entry wins; nothing unlocked =
-	// unchanged). Called at the end of SpawnAll, on each unlock, and by
-	// the GameMode after a save's research is applied.
-	UFUNCTION(BlueprintCallable, Category = "QR|Spawner|Remnants")
-	void RefreshRemnantWakeFromResearch();
-
 	// ── Staged spawn (loading-screen world build, 2026-12-11) ─────
 	// SpawnAll() runs these back to back; AQRGameMode's world-build
 	// pipeline runs them under a per-frame time budget instead. Same
@@ -232,9 +214,6 @@ public:
 protected:
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
-
-	UFUNCTION()
-	void HandleTechUnlocked(FName TechNodeId);
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "QR|Spawner")
 	bool bSpawnOnBeginPlay = false;

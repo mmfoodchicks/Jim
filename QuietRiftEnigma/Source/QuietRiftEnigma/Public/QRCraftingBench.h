@@ -77,6 +77,8 @@ public:
 
 	static FName CampWorkbenchPieceId() { return FName(TEXT("BLD_STATION_CAMP_WORKBENCH")); }
 	static FName ResearchBenchPieceId() { return FName(TEXT("BLD_STATION_RESEARCH_BENCH")); }
+	// Only in saves from before the Remnant Printer; not offered for building.
+	static FName RemnantLathePieceId() { return FName(TEXT("BLD_STATION_REMNANT_LATHE")); }
 
 	// ── Research Bench (S6-8) ────────────────
 	// A bench built as BLD_STATION_RESEARCH_BENCH opens the research
@@ -95,6 +97,19 @@ public:
 
 	// Host: fuel from a save. Stops BeginPlay laying a new fire's first sticks.
 	void RestoreFuel(float Seconds);
+
+	// Host: what is in the bench and not in Storage -- the bolted-in
+	// stabilizer and the things lying there to be taken apart. Saved with the
+	// piece (v16), and dropped at the bench when the piece goes away.
+	void CaptureWork(struct FQRBuildableSaveData& Out) const;
+	void RestoreWork(const struct FQRBuildableSaveData& Saved);
+	void SpillWork();
+
+	// A bench the level was built with is no placed piece, so the save does not
+	// hold it. What lies on it to be taken apart is saved as lying on the
+	// ground in front of it, and a load clears such a bench first.
+	static void CaptureLevelBenches(UWorld* W, TArray<struct FQRWorldItemSaveData>& Out);
+	static void ClearLevelBenches(UWorld* W);
 
 	// The node this bench is researching (None = idle). Saved with the
 	// piece; a paid project that was stopped shows Resume in the widget.
@@ -154,6 +169,8 @@ protected:
 
 	// F6-5: crafted items / refunds with nowhere to go drop at the bench.
 	void HandleCraftOverflow(FName ItemId, int32 Quantity);
+	// The same for one thing that keeps its wear, water and rounds.
+	void HandleSpill(const class UQRItemInstance* Thing);
 
 	// Server: a research command from any player at the bench.
 	FText HandleBenchCommand(FName Command, FName Arg, class UQRInventoryComponent* Requester, bool& bOutOk);

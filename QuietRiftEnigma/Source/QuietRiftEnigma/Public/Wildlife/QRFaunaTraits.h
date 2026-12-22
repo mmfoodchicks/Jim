@@ -32,19 +32,6 @@ namespace QRFaunaTraits
 		return Now - BurrowedAt >= LarverBurrowSec && NearestPersonCm > LarverClearCm;
 	}
 
-	// ── Basin Treader: the herd walks a slow circuit ──
-	// Bible MoveRate 0.08, read as the share of the circuit walked per day.
-	constexpr double TrekRadiusCm = 30000.0;   // ours: the circuit is a 300 m circle
-	constexpr double TrekPerDay   = 0.08;
-	inline void TrekOffset(int HerdId, double GameHours, double& OutX, double& OutY)
-	{
-		const double TwoPi = 6.283185307179586;
-		const double Start = double((unsigned(HerdId) * 2654435761u) % 3600u) / 3600.0;
-		const double Turn = (Start + GameHours / 24.0 * TrekPerDay) * TwoPi;
-		OutX = std::cos(Turn) * TrekRadiusCm;
-		OutY = std::sin(Turn) * TrekRadiusCm;
-	}
-
 	// ── Milkbladder Herdling: milk ──
 	constexpr double MilkPerDay = 0.9;   // bible
 	inline double MilkEveryHours() { return 24.0 / MilkPerDay; }

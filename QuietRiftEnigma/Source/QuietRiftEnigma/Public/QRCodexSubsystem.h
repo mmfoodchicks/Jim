@@ -43,8 +43,8 @@ struct QUIETRIFTENIGMA_API FQRCodexEntry
  *   • AQRWildlifeActor::Tick         → Record(SpeciesId, "Fauna") on first
  *                                       perception
  *   • AQRCharacter::ApplyBiomeProfile→ Record(BiomeTag, "Biome")
- *   • AQRRemnantSite::SetWakeState   → Record(KindName, "Remnant") + bump
- *                                       state through observation
+ *   • AQRRemnantSite::Greet          → Record(site, "Remnant") on coming near
+ *   • AQRRemnantSite::Study          → RecordRemnant: known, with its text
  *
  * UQRCodexWidget reads from this and groups by Category. Designer can
  * also drop hand-authored lore entries via PreloadEntries.
@@ -85,6 +85,8 @@ public:
 	// Register the notes before the state broadcast so open journals see them.
 	void RecordFauna(FName Id, const FText& Name, const FText& Notes,bool bUpdateEvidence);
 	void RecordFlora(FName Id, const FText& Name, const FText& Notes);
+	// A Remnant site somebody studied: known from then on, with these notes.
+	void RecordRemnant(FName Id, const FText& Name, const FText& Notes);
 
 	void ExportEntries(TArray<FQRCodexEntrySaveData>& Out) const;
 	void ImportEntries(const TArray<FQRCodexEntrySaveData>& In);

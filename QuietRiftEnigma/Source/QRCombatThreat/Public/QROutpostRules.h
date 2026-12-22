@@ -123,6 +123,7 @@ namespace QROutpost
 	// ── The guards ──────────────────────────────────────────────
 	inline constexpr float SeeCm = 25000.f;      // they are there once a player is this near
 	inline constexpr float LeaveCm = 40000.f;    // and put away again this far off
+	inline constexpr int   WaryGuards = 1;       // more at every post once somebody looks for the capital (QRObscuraRules.h)
 	inline constexpr float LeashCm = 6000.f;     // how far one follows you from the post
 	inline constexpr float AngryLeashCm = 15000.f, AngrySeconds = 20.f;   // after being hit
 	inline constexpr float StrollCmS = 130.f;

@@ -20,6 +20,12 @@
 #include "QRItemInstance.h"
 #include "QRWorldItem.h"
 #include "QRDepotActor.h"
+#include "QRSaveSnapshotLibrary.h"
+#include "QRSaveTypes.h"
+#include "QRBuildPieceTag.h"
+#include "EngineUtils.h"
+#include "Engine/World.h"
+#include "Engine/HitResult.h"
 #include "GameFramework/GameStateBase.h"
 
 AQRCraftingBench::AQRCraftingBench()
@@ -78,8 +84,9 @@ const TArray<FQRStationSpec>& AQRCraftingBench::GetStationSpecs()
 		Out.Add(Make(TEXT("BLD_STATION_ARMORY_BENCH"),      TEXT("Station.ArmoryBench"),      TEXT("Armory Bench"),      TEXT("SM_ST_ARMORY_BENCH"),      TEXT("RS_ARMORY_T0")));
 		Out.Add(Make(TEXT("BLD_STATION_MACHINE_BENCH"),     TEXT("Station.MachineBench"),     TEXT("Machine Bench"),     TEXT("SM_ST_MACHINE_BENCH"),     TEXT("RS_MACHINING_T1")));
 		Out.Add(Make(TEXT("BLD_STATION_ELECTRONICS_BENCH"), TEXT("Station.ElectronicsBench"), TEXT("Electronics Bench"), TEXT("SM_ST_ELECTRONICS_BENCH"), TEXT("RS_ELECTRONICS_T1")));
-		// No dedicated mesh yet: the machine bench body stands in.
-		Out.Add(Make(TEXT("BLD_STATION_REMNANT_LATHE"),     TEXT("Station.RemnantLathe"),     TEXT("Remnant Lathe"),     TEXT("SM_ST_MACHINE_BENCH"),     TEXT("TN_REMNANT_INTERFACE_T2")));
+		// No meshes of their own yet: the chem bench and the machine bench stand in.
+		Out.Add(Make(TEXT("BLD_STATION_POLYMER_VAT"),       TEXT("Station.PolymerVat"),       TEXT("Polymer Vat"),       TEXT("SM_ST_CHEM_BENCH"),        TEXT("RS_POLYMERS_T0")));
+		Out.Add(Make(TEXT("BLD_STATION_REMNANT_PRINTER"),   TEXT("Station.RemnantPrinter"),   TEXT("Remnant Printer"),   TEXT("SM_ST_MACHINE_BENCH"),     TEXT("RS_REMNANT_SYSTEMS_FAB_T4")));
 		// No dedicated mesh yet: the electronics bench (terminal) stands in.
 		Out.Add(Make(TEXT("BLD_STATION_RESEARCH_BENCH"),    TEXT("Station.ResearchBench"),    TEXT("Research Bench"),    TEXT("SM_ST_ELECTRONICS_BENCH"), TEXT("RS_CAMP_T0")));
 		return Out;
@@ -143,6 +150,22 @@ const FQRStationSpec* AQRCraftingBench::FindStationSpec(FName PieceId)
 	{
 		if (S.PieceId == PieceId) return &S;
 	}
+	// Built before the Remnant Printer existed. It still loads, and works as a
+	// printer; it is not in the list, so nobody can build another.
+	if (PieceId == RemnantLathePieceId())
+	{
+		static const FQRStationSpec Lathe = []()
+		{
+			FQRStationSpec S;
+			S.PieceId            = RemnantLathePieceId();
+			S.StationTag         = FName(TEXT("Station.RemnantPrinter"));
+			S.DisplayName        = TEXT("Remnant Lathe");
+			S.MeshPath           = TEXT("/Game/Meshes/stations/SM_ST_MACHINE_BENCH.SM_ST_MACHINE_BENCH");
+			S.RequiredTechNodeId = FName(TEXT("TN_REMNANT_INTERFACE_T2"));
+			return S;
+		}();
+		return &Lathe;
+	}
 	return nullptr;
 }
 
@@ -172,6 +195,11 @@ void AQRCraftingBench::ConfigureStation(FName PieceId)
 		const FString TagText = Spec->StationTag.ToString();
 		Crafting->PowerNeed = int32(QRPower::StationNeed(std::string_view(TCHAR_TO_ANSI(*TagText))));
 		Crafting->PowerLoadKW = QRPower::StationLoadKW(std::string_view(TCHAR_TO_ANSI(*TagText)));
+		// A lathe from an old save runs as it did: no stabilizer, and its old
+		// node still opens what it makes.
+		const bool bOldLathe = PieceId == RemnantLathePieceId();
+		Crafting->bNeedsStabilizer = !bOldLathe && QRPower::NeedsStabilizer(std::string_view(TCHAR_TO_ANSI(*TagText)));
+		Crafting->AlsoOpenedByNode = bOldLathe ? Spec->RequiredTechNodeId : NAME_None;
 	}
 	DisplayName = FText::FromString(Spec->DisplayName);
 	if (MeshComp && !MeshComp->GetStaticMesh())
@@ -236,6 +264,7 @@ void AQRCraftingBench::BeginPlay()
 		if (Crafting)
 		{
 			Crafting->OnOverflow.AddUObject(this, &AQRCraftingBench::HandleCraftOverflow);
+			Crafting->OnSpill.BindUObject(this, &AQRCraftingBench::HandleSpill);
 			Crafting->OnBenchCommand.BindUObject(this, &AQRCraftingBench::HandleBenchCommand);
 		}
 		SetActorTickEnabled(IsResearchBench());
@@ -245,6 +274,81 @@ void AQRCraftingBench::BeginPlay()
 		{
 			if (UQRPowerGridSubsystem* Grid = UQRPowerGridSubsystem::Get(this)) Grid->RegisterBench(this);
 		}
+	}
+}
+
+void AQRCraftingBench::CaptureWork(FQRBuildableSaveData& Out) const
+{
+	if (!Crafting) return;
+	Out.bStabilizer = Crafting->bStabilizerFitted;
+	if (Crafting->BenchThings.IsEmpty()) return;
+	// What lies here to be taken apart, written the way a pack is written, so
+	// it keeps everything a pack would keep.
+	UQRInventoryComponent* Tray = NewObject<UQRInventoryComponent>();
+	Tray->Items = Crafting->BenchThings;
+	FQRInventorySaveData Things;
+	FQRSaveSnapshot::CaptureInventory(Tray, Things);
+	Out.WorkItems = MoveTemp(Things.Items);
+}
+
+void AQRCraftingBench::RestoreWork(const FQRBuildableSaveData& Saved)
+{
+	if (!Crafting) return;
+	Crafting->bStabilizerFitted = Saved.bStabilizer;
+	// With nothing saved too: a job without its thing must not stay queued.
+	UQRInventoryComponent* Tray = NewObject<UQRInventoryComponent>();
+	FQRInventorySaveData Things;
+	Things.Items = Saved.WorkItems;
+	FQRSaveSnapshot::ApplyInventory(Tray, Things);
+	Crafting->RestoreBenchThings(Tray->Items);
+}
+
+void AQRCraftingBench::SpillWork()
+{
+	if (!Crafting || !HasAuthority()) return;
+	Crafting->SpillBenchThings();
+	if (Crafting->bStabilizerFitted)
+	{
+		Crafting->bStabilizerFitted = false;
+		HandleCraftOverflow(UQRCraftingComponent::StabilizerItemId(), 1);
+	}
+}
+
+void AQRCraftingBench::CaptureLevelBenches(UWorld* W, TArray<FQRWorldItemSaveData>& Out)
+{
+	if (!W) return;
+	for (TActorIterator<AQRCraftingBench> It(W); It; ++It)
+	{
+		if (It->FindComponentByClass<UQRBuildPieceTag>()) continue;
+		FQRBuildableSaveData Work;
+		It->CaptureWork(Work);
+		if (Work.WorkItems.IsEmpty()) continue;
+
+		// A load puts ground items exactly where they were saved, so this has
+		// to be the ground and not the air above it.
+		FVector Spot = It->GetActorLocation() + It->GetActorForwardVector() * 120.0f + FVector(0, 0, 40.0f);
+		FHitResult Ground;
+		const FCollisionQueryParams Query(SCENE_QUERY_STAT(QRLevelBenchDrop), /*bTraceComplex*/ false, *It);
+		if (W->LineTraceSingleByChannel(Ground, Spot, Spot - FVector(0, 0, 250.0f), ECC_Pawn, Query))
+		{
+			Spot = Ground.ImpactPoint;
+		}
+		for (const FQRItemSaveData& Item : Work.WorkItems)
+		{
+			FQRWorldItemSaveData& Drop = Out.AddDefaulted_GetRef();
+			Drop.Item = Item;
+			Drop.bHasInstanceState = true;
+			Drop.Location = Spot;
+		}
+	}
+}
+
+void AQRCraftingBench::ClearLevelBenches(UWorld* W)
+{
+	if (!W) return;
+	for (TActorIterator<AQRCraftingBench> It(W); It; ++It)
+	{
+		if (It->Crafting && !It->FindComponentByClass<UQRBuildPieceTag>()) It->Crafting->ForgetWork();
 	}
 }
 
@@ -315,6 +419,20 @@ void AQRCraftingBench::HandleCraftOverflow(FName ItemId, int32 Quantity)
 			}
 			Drop->CaptureInstanceState(Made);
 		}
+	}
+}
+
+void AQRCraftingBench::HandleSpill(const UQRItemInstance* Thing)
+{
+	UWorld* W = GetWorld();
+	if (!W || !Thing || !Thing->IsValid()) return;
+	FActorSpawnParameters SP;
+	SP.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
+	const FVector At = GetActorLocation() + GetActorForwardVector() * 120.0f + FVector(0, 0, 40.0f);
+	if (AQRWorldItem* Drop = W->SpawnActor<AQRWorldItem>(AQRWorldItem::StaticClass(), At, FRotator::ZeroRotator, SP))
+	{
+		Drop->InitializeFrom(Thing->Definition, Thing->Quantity);
+		Drop->CaptureInstanceState(Thing);
 	}
 }
 

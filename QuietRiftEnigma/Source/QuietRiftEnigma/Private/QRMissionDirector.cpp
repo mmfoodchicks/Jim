@@ -1,7 +1,9 @@
 #include "QRMissionDirector.h"
 #include "QRColonyActorIndex.h"
 #include "QRItemCatalog.h"
+#include "QRMissionQuests.h"
 #include "QRMissionRules.h"
+#include "QRMountHusbandryComponent.h"
 #include "QRCharacter.h"
 #include "QRInventoryComponent.h"
 #include "QRItemInstance.h"
@@ -12,6 +14,8 @@
 #include "QRDepotActor.h"
 #include "QRDepotComponent.h"
 #include "QRFactionCamp.h"
+#include "QRGameMode.h"
+#include "QRWildlifeBase.h"
 #include "QRWorldItem.h"
 #include "QRSaveSnapshotLibrary.h"
 #include "GameFramework/GameStateBase.h"
@@ -35,19 +39,34 @@ UQRMissionDirector::UQRMissionDirector()
 
 FName UQRMissionDirector::RollNewMission()
 {
-	if (!MissionTemplateTable) return NAME_None;
-	if (GetProceduralMissionCount() >= MaxConcurrentMissions) return NAME_None;
+	// What the camp lacks is asked for by UQRMissionQuests::SeekTask. Of the
+	// rows in this table only those about a living animal are still given out,
+	// to hunt it or for what it gives (milk), one at a time and only while one
+	// lives near the camp. The rest stay for saves that have one running.
+	UQRMissionQuests* Side = UQRMissionQuests::Get(this);
+	const AQRGameMode* Mode = Cast<AQRGameMode>(GetOwner());
+	FVector Home;
+	if (!MissionTemplateTable || !Side || !Mode || !Mode->GetColonyAnchor(Home)) return NAME_None;
+	if (GetProceduralMissionCount() > 0 || !Side->HasRoomForHunt()) return NAME_None;
+	TSet<FName> Near;
+	for (TActorIterator<AQRWildlifeBase> It(GetWorld()); It; ++It)
+	{
+		if (It->IsDead() || It->IsElite() || FVector::Dist2D(It->GetActorLocation(), Home) > 90000.0) continue;
+		Near.Add(It->SpeciesId);
+		const UQRMountHusbandryComponent* Gives = It->FindComponentByClass<UQRMountHusbandryComponent>();
+		if (Gives && !Gives->ProductId.IsNone()) Near.Add(Gives->ProductId);
+	}
 
-	// Build a weighted candidate list, skipping any template already
-	// active.
+	// Build a weighted candidate list, skipping what was hunted lately.
 	TArray<TPair<FName, FQRMissionTemplateRow*>> Candidates;
 	float TotalWeight = 0.0f;
 	for (auto& Pair : MissionTemplateTable->GetRowMap())
 	{
 		const FName Id = Pair.Key;
-		if (IsMissionActive(Id)) continue;
+		if (IsMissionActive(Id) || Side->HadLately(Id)) continue;
 		FQRMissionTemplateRow* Row = reinterpret_cast<FQRMissionTemplateRow*>(Pair.Value);
-		if (!Row || Row->RollWeight <= 0.0f) continue;
+		if (!Row || Row->RollWeight <= 0.0f || !Near.Contains(Row->TargetId)) continue;
+		if (Row->Family != EQRMissionFamily::KillTarget && Row->Family != EQRMissionFamily::FetchItem) continue;
 		Candidates.Add({Id, Row});
 		TotalWeight += Row->RollWeight;
 	}
@@ -74,6 +93,7 @@ FName UQRMissionDirector::RollNewMission()
 	}
 
 	InstantiateMission(ChosenId, *ChosenRow);
+	Side->NoteHunt(ChosenId);
 	return ChosenId;
 }
 
@@ -507,6 +527,8 @@ void UQRMissionDirector::SpawnSiteCache(const FQRActiveMission& Mission,
 
 bool UQRMissionDirector::AbandonMission(FName MissionId)
 {
+	// The repeatable missions run with the side quests and stand on the same board.
+	if (UQRMissionQuests* Side = UQRMissionQuests::Get(this); Side && Side->Drop(MissionId)) return true;
 	const int32 Removed = ActiveMissions.RemoveAll([&](const FQRActiveMission& M) {
 		return M.MissionId == MissionId && QRMissionRules::CanAbandon(M.bDirective);
 	});
@@ -764,6 +786,7 @@ void UQRMissionDirector::TickScoutCheck()
 		ReportProgress(Id, 1);
 	}
 	if (UQRStoryDirector* Main = GetStory()) Main->Look();
+	if (UQRMissionQuests* Side = UQRMissionQuests::Get(this)) Side->Look();
 	PublishBoard();
 }
 

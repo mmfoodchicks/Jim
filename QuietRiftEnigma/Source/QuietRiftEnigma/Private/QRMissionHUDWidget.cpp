@@ -357,13 +357,17 @@ void UQRMissionHUDWidget::Refresh()
 	// Keep one colony row. Department directives, timber and stone included, have their own rows.
 	const FString Request = Board && !bOpening ? Board->CrewRequest : FString();
 	const int32 Extra = Request.IsEmpty() ? 0 : 1;
-	const int32 Count = (bOpening ? 1 : Lines.Num()) + (bSurvey ? 1 : 0) + Extra;
+	// The column has room for so many; the board at a depot shows them all.
+	constexpr int32 MostLines = 6;
+	const int32 Hidden = FMath::Max(0,Lines.Num()-MostLines);
+	const int32 Count = (bOpening ? 1 : Lines.Num()-Hidden) + (bSurvey ? 1 : 0) + Extra;
 	const bool bStory = RefreshStory(Board,bOpening);
 	// A collapsed UserWidget stops ticking and cannot notice a restored mode.
 	if (MissionPanel) MissionPanel->SetVisibility(Count || bStory ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
 	SetVisibility(ESlateVisibility::HitTestInvisible);
 	const bool bCamp=bOpening && GM->IsMissionComplete(TEXT("FIELD_STONE_PICK")) && GM->IsMissionComplete(TEXT("FIELD_FIRST_LOG"));
-	if (Heading) Heading->SetText(FText::FromString(bCamp ? TEXT("FIRST NIGHT") : bOpening ? TEXT("FIRST STEPS") : TEXT("MISSIONS")));
+	if (Heading) Heading->SetText(FText::FromString(bCamp ? FString(TEXT("FIRST NIGHT")) : bOpening ? FString(TEXT("FIRST STEPS"))
+		: Hidden ? FString::Printf(TEXT("MISSIONS    /    %d more at a depot"),Hidden) : FString(TEXT("MISSIONS"))));
 
 	// Reuse the rows on the periodic distance refresh. Mission IDs
 	// can change without the number of objectives changing.
@@ -456,7 +460,8 @@ void UQRMissionHUDWidget::Refresh()
 		ShowProgress(M.Done,M.Target);
 		// A request's own words wrap under its name; the narrow column keeps the count.
 		Write(Names[I],M.Detail.IsEmpty() ? M.Title : M.Title+TEXT("\n")+M.Detail);
-		FString Info = FString::Printf(TEXT("%d / %d"),M.Done,M.Target);
+		// Nothing to count: a side quest waits for somebody's answer.
+		FString Info = M.Target>0 ? FString::Printf(TEXT("%d / %d"),M.Done,M.Target) : FString(TEXT("Your answer"));
 		if (M.bHasLocation)
 		{
 			if (const APawn* Walker = GetOwningPlayerPawn())

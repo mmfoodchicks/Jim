@@ -3,6 +3,7 @@
 #include "Engine/DataTable.h"
 #include "Net/UnrealNetwork.h"
 #include "QRMicroResearchRules.h"
+#include "QRStandInRules.h"
 
 namespace QRResearchLocal
 {
@@ -273,12 +274,28 @@ void UQRResearchComponent::AppendBuiltinPrimitiveNodes(TArray<UQRTechNode*>& Nod
 	}
 }
 
+namespace QRResearchHandled
+{
+	// Handling what stands in for a thing teaches the same: a heavy bone is
+	// as good a lesson as a large one (QRStandInRules.h).
+	static bool Known(const UQRResearchComponent& Notes, FName Id)
+	{
+		if (Notes.GetCodexState(Id) >= EQRCodexDiscoveryState::Observed) return true;
+		for (const QRStandIn::FRow& Row : QRStandIn::Rows)
+		{
+			if (Id == FName(ANSI_TO_TCHAR(Row.Wants)) &&
+				Notes.GetCodexState(FName(ANSI_TO_TCHAR(Row.Uses))) >= EQRCodexDiscoveryState::Observed) return true;
+		}
+		return false;
+	}
+}
+
 bool UQRResearchComponent::AreDiscoveriesMet(const UQRTechNode* Node) const
 {
 	if (!Node) return false;
 	for (const FName& Id : Node->RequiredDiscoveries)
 	{
-		if (GetCodexState(Id) < EQRCodexDiscoveryState::Observed) return false;
+		if (!QRResearchHandled::Known(*this, Id)) return false;
 	}
 	return true;
 }
@@ -290,7 +307,7 @@ TArray<FName> UQRResearchComponent::GetMissingDiscoveries(FName NodeId) const
 	{
 		for (const FName& Id : Node->RequiredDiscoveries)
 		{
-			if (GetCodexState(Id) < EQRCodexDiscoveryState::Observed) Out.Add(Id);
+			if (!QRResearchHandled::Known(*this, Id)) Out.Add(Id);
 		}
 	}
 	return Out;

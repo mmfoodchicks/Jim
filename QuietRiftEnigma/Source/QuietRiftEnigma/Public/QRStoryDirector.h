@@ -58,6 +58,17 @@ public:
 	// being fuelled, and raiders see it (AQREscapeCraft::DrawsRaids).
 	bool IsFuelling() const;
 
+	// ── The trail to the capital (QRObscuraTrail.cpp) ─────────────
+	// Somebody has stood before it and knows what it is.
+	bool HasFoundCapital() const;
+	// The colony has asked around enough for the capital to hear of it: its
+	// posts keep one guard more (AQRCapitalOutpost).
+	static bool CapitalIsWary(const UObject* Near);
+	// The journal's page, read off the board on every machine. No title: no page.
+	static FString TrailTitle(const FQRStoryBoard& Board);
+	static FString TrailText(const FQRStoryBoard& Board);
+	void GiveLeads(int32 Many);
+
 private:
 	QRStory::Facts Seen{};
 	int32 Mission=-1;
@@ -77,6 +88,10 @@ private:
 	// Places in the journal by name, for the guests, and how many are sent.
 	TArray<FString> PlaceNames;
 	static constexpr int32 PlacesSent=200;
+
+	// How wide the search area on the maps is now, 0 = none.
+	int32 TrailM=0;
+	int32 FollowTrail(AQRGameMode& Mode, const TArray<AQRCharacter*>& Players, const TArray<int32>& Now);
 
 	AQRGameMode* Game() const;
 	QRStory::Mask FinishedMask(const AQRGameMode& Mode) const;

@@ -95,7 +95,7 @@ def _metal_blade_recipes():
             out = "WPN_{}_{}".format(metal, kind)
             station = "Anvil Forge" if metal in ("FERRIC", "MAGNET", "BLACKGLASS") \
                       else "Machine Bench" if metal in ("SUNWIRE", "SPARKSTONE", "FROSTSPARK") \
-                      else "Remnant Lathe"
+                      else "Remnant Printer"
             unlock = {
                 "FERRIC":     "TN_BASIC_TOOLING",
                 "MAGNET":     "TN_METALWORK_T1",
@@ -103,7 +103,7 @@ def _metal_blade_recipes():
                 "SUNWIRE":    "TN_ELECTRONICS_T1",
                 "SPARKSTONE": "TN_ENERGETICS_T2",
                 "FROSTSPARK": "TN_CRYO_T2",
-                "REMNANT":    "TN_REMNANT_INTERFACE_T2",
+                "REMNANT":    "Remnant Systems Fab",
             }[metal]
             ingredients = "{} x2; MAT_GLASSBARK_LOG x1; MAT_FIBER_BUNDLE x1; CMP_RIVET_SET x1".format(mat)
             rows.append(_r(rid, out, ingredients, time_s, station, unlock))
@@ -140,7 +140,7 @@ def _shield_recipes():
            300, "Machine Bench", "TN_METALWORK_T2"),
         _r("RC_WPN_PLASMA_SHIELD","WPN_PLASMA_SHIELD",
            "MAT_BLACKGLASS_PLATE x1; MAT_SPARKSTONE_CORE x1; CMP_CAPACITOR_BANK x2; CMP_HEATSINK_BLOCK x1",
-           600, "Remnant Lathe", "TN_REMNANT_INTERFACE_T2"),
+           600, "Remnant Printer", "Remnant Systems Fab"),
     ]
 
 
@@ -154,11 +154,11 @@ def _armor_recipes():
             "SUNWIRE":    "TN_ELECTRONICS_T1",
             "SPARKSTONE": "TN_ENERGETICS_T2",
             "FROSTSPARK": "TN_CRYO_T2",
-            "REMNANT":    "TN_REMNANT_INTERFACE_T2",
+            "REMNANT":    "Remnant Systems Fab",
         }[metal]
         station = "Anvil Forge" if metal in ("FERRIC", "MAGNET", "BLACKGLASS") \
                   else "Machine Bench" if metal in ("SUNWIRE", "SPARKSTONE", "FROSTSPARK") \
-                  else "Remnant Lathe"
+                  else "Remnant Printer"
         for slot, time_s, qty in (("HELM", 180, 2), ("CHEST", 300, 4), ("LEGS", 240, 3)):
             rid = "RC_ARM_{}_{}".format(metal, slot)
             out = "ARM_{}_{}".format(metal, slot)

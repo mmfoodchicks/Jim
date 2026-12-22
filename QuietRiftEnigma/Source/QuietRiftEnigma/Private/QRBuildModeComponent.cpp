@@ -7,6 +7,7 @@
 #include "QRHaulerComponent.h"
 #include "QRItemInstance.h"
 #include "QRFramePiece.h"
+#include "QRArrowEffects.h"
 #include "QRDefencePiece.h"
 #include "QRPenPiece.h"
 #include "InputCoreTypes.h"
@@ -108,6 +109,7 @@ namespace QRBuildRemoval
 		else if (const AQRCraftingBench* Bench=Cast<AQRCraftingBench>(Piece))
 		{
 			if (UnitsIn(Bench->Storage)>0) return TEXT("   /   Supplies inside are left on the ground");
+			if (Bench->Crafting && Bench->Crafting->bStabilizerFitted) return TEXT("   /   The stabilizer is left on the ground");
 		}
 		else if (const AQRArmoryRackActor* Rack=Cast<AQRArmoryRackActor>(Piece))
 		{
@@ -142,6 +144,7 @@ namespace QRBuildRemoval
 		const FVector At=Piece->GetActorLocation()+FVector(0,0,45);
 		if (AQRCraftingBench* Bench=Cast<AQRCraftingBench>(Piece))
 		{
+			Bench->SpillWork();
 			// Hauler-delivered inputs: nothing else can take them back out.
 			if (UQRInventoryComponent* Store=Bench->Storage)
 			{
@@ -225,6 +228,8 @@ TArray<FName> UQRBuildModeComponent::GetPieceIds() const
 	for (const auto& Pair : AQRFoodStore::Plans()) Ids.AddUnique(Pair.Key);
 	for (const auto& Pair : AQRDefencePiece::Plans()) Ids.AddUnique(Pair.Key);
 	for (const auto& Pair : AQRPenPiece::Plans()) Ids.AddUnique(Pair.Key);
+	// A catalogue seeded before the Remnant Printer still lists the lathe.
+	Ids.Remove(AQRCraftingBench::RemnantLathePieceId());
 	return Ids;
 }
 
@@ -1229,7 +1234,7 @@ void UQRBuildModeComponent::CapturePieceState(const AActor* Piece, FQRBuildableS
 	{
 		Out.bFramed=true;
 		Out.bDoorOpen=Frame->IsOpen();
-		Out.bLampOff=Frame->LampOff();
+		Out.bLampOff=Frame->LampOff() && !UQRArrowEffects::WillRelight(Frame);
 		Out.WallProgress=Frame->Completion();
 		Out.ExposureHours=Frame->WeatherHours();
 		Out.Health=Frame->Integrity();
@@ -1263,6 +1268,7 @@ void UQRBuildModeComponent::CapturePieceState(const AActor* Piece, FQRBuildableS
 			Out.FuelSeconds        = C->NeedsFuel() ? C->GetFuelSeconds() : -1.0f;
 		}
 		Out.ResearchProjectId = Bench->ResearchProjectId;
+		Bench->CaptureWork(Out);
 	}
 	else if (const AQRFarmPlotActor* Plot = Cast<AQRFarmPlotActor>(Piece))
 	{
@@ -1342,6 +1348,7 @@ void UQRBuildModeComponent::ApplyPieceState(AActor* Piece, const FQRBuildableSav
 		}
 		if (Saved.FuelSeconds >= 0.0f) Bench->RestoreFuel(Saved.FuelSeconds);
 		Bench->ResearchProjectId = Saved.ResearchProjectId;
+		Bench->RestoreWork(Saved);
 	}
 	else if (AQRFarmPlotActor* Plot = Cast<AQRFarmPlotActor>(Piece))
 	{

@@ -292,6 +292,8 @@ void UQRWeaponComponent::ConfigureForWeaponId(FName WeaponId)
 		}
 		else if (S.Contains(TEXT("RIOT")))
 			ShieldDamageReduction = 0.70f;   // ballistic riot shield
+		else if (S.Contains(TEXT("SHELL")))
+			ShieldDamageReduction = 0.58f;   // plates off a Shellmaw
 		else
 			ShieldDamageReduction = 0.45f;   // wood / scrap buckler
 	}

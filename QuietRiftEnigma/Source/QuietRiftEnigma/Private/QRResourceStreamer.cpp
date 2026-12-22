@@ -1,4 +1,5 @@
 #include "QRResourceStreamer.h"
+#include "QRRemnantSite.h"
 #include "QRTileRings.h"
 #include "QRCrashClearing.h"
 #include "QRClearingLayout.h"
@@ -717,6 +718,7 @@ bool AQRResourceStreamer::TraceGround(const FVector2D& XY, FVector& OutLoc, floa
 	{
 		return false;
 	}
+	if (AQRRemnantSite::Covers(W, Hit.ImpactPoint)) return false;
 	const AActor* A = Hit.GetActor();
 	// AVolume is an ABrush: a query-enabled volume's top face is not ground.
 	const AQRCrashClearing* Site = Cast<AQRCrashClearing>(A);

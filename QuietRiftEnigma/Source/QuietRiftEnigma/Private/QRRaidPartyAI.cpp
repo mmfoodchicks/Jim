@@ -1,4 +1,5 @@
 #include "QRRaidPartyAI.h"
+#include "QRFieldEffects.h"
 #include "QRColonyBoardComponent.h"
 #include "QRDefenceDirector.h"
 #include "QRDefencePiece.h"
@@ -451,6 +452,14 @@ void UQRRaidPartyAI::Fight(float DeltaTime)
 		return;
 	}
 
+	// Two seconds of smoke between them, and they have lost who they were after.
+	if (UQRFieldEffects::LostInSmoke(Body, T))
+	{
+		CurrentTarget = nullptr;
+		SetState(EQRRaidPartyState::Marching);
+		return;
+	}
+
 	// Melee reach is 2D plus a height limit: a pure 3D check never
 	// connected with a target above/below 180 cm, and reached
 	// through walls sideways.
@@ -517,6 +526,7 @@ bool UQRRaidPartyAI::ShootAt(AActor& Target, bool bOnPost)
 	// The railing they stand behind is part of the post, not a wall between.
 	if (bOnPost && Director()) Query.AddIgnoredActor(Director()->PostHeldBy(&Target));
 	if (World->LineTraceSingleByChannel(Hit, From, To, ECC_Visibility, Query) && Hit.GetActor() != &Target) return false;
+	if (UQRFieldEffects::SmokeBetween(Body, From, To)) return false;
 	SwingArm();
 	UQRColonyBoardComponent::Noise(this, From, QRDefence::Sound::Shot);
 	if (FMath::FRand() > QRDefence::ShotChance(TierOf(ExperienceTier))) return true;

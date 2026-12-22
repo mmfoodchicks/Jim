@@ -366,6 +366,11 @@ public:
 
 	static FOnQRArrowLanded OnArrowLanded;
 
+	// Server: the sight and sound of what an arrow does, on every machine.
+	// 1 blast, 2 the tracker's glow on Target for Seconds, 3 the flash of an
+	// EMP arrow, 4 frost on Target for Seconds.
+	void ShowArrow(const FVector& Point, uint8 Kind, AActor* Target = nullptr, float Seconds = 0.0f);
+
 	// ── Attachments (QRWeaponFitting.cpp, rules in QRArmoryRules.h) ──
 	// Fitted parts live on the gun's own item (UQRItemInstance::FittedParts,
 	// replicated and saved): one per slot, only on a slot the gun has. The
@@ -563,8 +568,7 @@ public:
 	UFUNCTION(NetMulticast, Unreliable)
 	void Multicast_PlayReloadFX();
 
-	// Blast flash and bang (Kind 1), or the tracker's glow on Target for
-	// Seconds (Kind 2).
+	// Kinds: see ShowArrow.
 	UFUNCTION(NetMulticast, Unreliable)
 	void Multicast_ArrowFX(FVector_NetQuantize Point, uint8 Kind, AActor* Target, float Seconds);
 

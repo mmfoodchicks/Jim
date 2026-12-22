@@ -7,6 +7,7 @@
 #include "QRFaunaPlacement.h"
 #include "QRWildlifeBase.h"
 #include "QRMountHusbandryComponent.h"
+#include "QRRemnantSite.h"
 #include "QRResourceStreamer.h"
 #include "QRWaterSource.h"
 #include "QRCrashClearing.h"
@@ -274,7 +275,9 @@ bool AQRFaunaStreamer::RollSlot(const FIntPoint& Cell, int32 Slot, bool bNight, 
 
 	// Deep in the map the slot may hold the elite of its species instead,
 	// until somebody has killed or tamed it.
-	const FQREliteKind Kind = FQREliteKind::Of(GetDefault<AQRWildlifeBase>(Out.Cls)->SpeciesId);
+	const FName Species = GetDefault<AQRWildlifeBase>(Out.Cls)->SpeciesId;
+	Out.Habit = QRHerd::Of(TCHAR_TO_ANSI(*Species.ToString()));
+	const FQREliteKind Kind = FQREliteKind::Of(Species);
 	if (Kind.Cls && QRElites::Rolls(Sub->WorldSeed, Cell.X, Cell.Y, Slot, Depth, Kind.Rules->MinDepth))
 	{
 		const int32 Size = QRElites::Size(Sub->WorldSeed, Cell.X, Cell.Y, Slot, *Kind.Rules);
@@ -284,6 +287,7 @@ bool AQRFaunaStreamer::RollSlot(const FIntPoint& Cell, int32 Slot, bool bNight, 
 			Out.Cls = Kind.Cls;
 			Out.Group.Size = Size;
 			Out.bElite = true;
+			Out.Habit = nullptr;   // the big ones hold their ground
 		}
 	}
 	return true;
@@ -324,43 +328,69 @@ FVector AQRFaunaStreamer::PlaceGroup(const FIntPoint& Cell, int32 Slot, const FR
 			if (!It->IsLiveAt(R.Anchor)) bTooEarly = true;
 	}
 
-	if (R.bPredator || Lurk != ELurk::Anywhere)
+	if (R.bPredator || Lurk != ELurk::Anywhere) return HuntingGround(Cell, Slot, R, bNight);
+	return ByTheClock(R.Anchor, Slot, R.Group.U, R.Group.V, HourOfDay);
+}
+
+FVector AQRFaunaStreamer::HuntingGround(const FIntPoint& Cell, int32 Slot, const FRolled& R, bool bNight)
+{
+	// Hunters keep near the closest herd in this or a neighbouring territory.
+	using ELurk = AQRWildlifeBase::ELurk;
+	const ELurk Lurk = GetDefault<AQRWildlifeBase>(R.Cls)->Lurk;
+	FVector Best = R.Anchor;
+	double BestD = TNumericLimits<double>::Max();
+	bool bOnItsTrail = false;
+	const auto Consider = [&](const FRolled& Other, const FVector& At, double Within)
 	{
-		// Hunters keep near the closest herd in this or a neighbouring territory.
-		FVector Best = R.Anchor;
-		double BestD = TNumericLimits<double>::Max();
-		for (int32 DX = -1; DX <= 1; ++DX)
+		if (Other.bPredator) return;
+		const AQRWildlifeBase* Herd = GetDefault<AQRWildlifeBase>(Other.Cls);
+		if (Herd->Lurk != ELurk::Anywhere || (Lurk == ELurk::Herd && Herd->MassKg < QRFaunaCells::HerdMinKg)) return;
+		const double D = FVector::DistSquared2D(At, R.Anchor);
+		if (D < BestD && D < Within * Within) { BestD = D; Best = At; bOnItsTrail = Other.Habit != nullptr; }
+	};
+	for (int32 DX = -1; DX <= 1; ++DX)
+	{
+		for (int32 DY = -1; DY <= 1; ++DY)
 		{
-			for (int32 DY = -1; DY <= 1; ++DY)
+			for (int32 S = 0; S < QRFaunaCells::Slots; ++S)
 			{
-				for (int32 S = 0; S < QRFaunaCells::Slots; ++S)
-				{
-					if (DX == 0 && DY == 0 && S == Slot) continue;
-					FRolled Other;
-					if (!RollSlot(FIntPoint(Cell.X + DX, Cell.Y + DY), S, bNight, Other) || Other.bPredator) continue;
-					const AQRWildlifeBase* Herd = GetDefault<AQRWildlifeBase>(Other.Cls);
-					if (Herd->Lurk != ELurk::Anywhere) continue;
-					if (Lurk == ELurk::Herd && Herd->MassKg < QRFaunaCells::HerdMinKg) continue;
-					const double D = FVector::DistSquared2D(Other.Anchor, R.Anchor);
-					if (D < BestD) { BestD = D; Best = Other.Anchor; }
-				}
+				if (DX == 0 && DY == 0 && S == Slot) continue;
+				FRolled Other;
+				if (RollSlot(FIntPoint(Cell.X + DX, Cell.Y + DY), S, bNight, Other) && !Other.Habit) Consider(Other, Other.Anchor, 1.0e9);
 			}
 		}
-		if (Lurk == ELurk::Herd)
-		{
-			// A trap or a mite patch lies where the herd feeds.
-			const double Way = FMath::Sqrt(BestD);
-			return FVector(QRFaunaCells::Beside(R.Anchor.X, Best.X, QRFaunaCells::BesideHerdCm, Way),
-				QRFaunaCells::Beside(R.Anchor.Y, Best.Y, QRFaunaCells::BesideHerdCm, Way), 0.0);
-		}
-		return FVector(QRFaunaCells::Pull(R.Anchor.X, Best.X, 0.35), QRFaunaCells::Pull(R.Anchor.Y, Best.Y, 0.35), 0.0);
 	}
+	// Herds on their round come and go. A trap lies where one feeds now; a
+	// pack is some hours behind it.
+	for (const TPair<FIntVector, FHerd>& Pair : Herds)
+	{
+		Consider(Pair.Value.Rolled, HerdAt(Pair.Value, HerdDays - (Lurk == ELurk::Herd ? 0.0 : QRHerd::FollowLagDays)), 1.5 * CellCm());
+	}
+	if (Lurk == ELurk::Herd)
+	{
+		// A trap or a mite patch lies where the herd feeds.
+		const double Way = FMath::Sqrt(BestD);
+		return FVector(QRFaunaCells::Beside(R.Anchor.X, Best.X, QRFaunaCells::BesideHerdCm, Way),
+			QRFaunaCells::Beside(R.Anchor.Y, Best.Y, QRFaunaCells::BesideHerdCm, Way), 0.0);
+	}
+	const double Share = bOnItsTrail ? QRFaunaCells::TrailShare : QRFaunaCells::HerdShare;
+	return FVector(QRFaunaCells::Pull(R.Anchor.X, Best.X, Share), QRFaunaCells::Pull(R.Anchor.Y, Best.Y, Share), 0.0);
+}
 
+double AQRFaunaStreamer::HourOfDay() const
+{
+	return FMath::Fmod(NowHours() + QRWorldClock::DawnHour, 24.0);   // the clock starts at dawn
+}
+
+FVector AQRFaunaStreamer::ByTheClock(const FVector& Graze, int32 Slot, double U, double V, double Hour) const
+{
 	// Herds follow the clock where the territory has the place for it:
 	// wet ground to drink at dawn and dusk, cave country to lie up at night.
-	const QRFaunaCells::EPlace Want = QRFaunaCells::PlaceAt(HourOfDay);
-	if (Want == QRFaunaCells::EPlace::Feed) return R.Anchor;
-	const double Sub3 = C / 3.0;
+	const QRFaunaCells::EPlace Want = QRFaunaCells::PlaceAt(Hour);
+	const UQRWorldGenSubsystem* Sub = WorldGen.Get();
+	if (Want == QRFaunaCells::EPlace::Feed || !Sub) return Graze;
+	const FIntPoint Cell = CellAt(Graze);
+	const double C = CellCm(), Sub3 = C / 3.0;
 	const int32 Start = int32(QRFaunaCells::Key(Sub->WorldSeed, Cell.X, Cell.Y, Slot, 7) % 9ull);
 	for (int32 I = 0; I < 9; ++I)
 	{
@@ -375,9 +405,21 @@ FVector AQRFaunaStreamer::PlaceGroup(const FIntPoint& Cell, int32 Slot, const FR
 			? QRFaunaStream::IsWet(Ground.MacroBiome)
 			: (Ground.HabitatFlags & static_cast<uint8>(EQRHabitatFlag::Caves)) != 0;
 		if (!bFits) continue;
-		return At + FVector((R.Group.U - 0.5) * Sub3 * 0.6, (R.Group.V - 0.5) * Sub3 * 0.6, 0.0);
+		return At + FVector((U - 0.5) * Sub3 * 0.6, (V - 0.5) * Sub3 * 0.6, 0.0);
 	}
-	return R.Anchor;
+	return Graze;
+}
+
+int32 AQRFaunaStreamer::HeadsLeft(const FIntVector& Key, const FRolled& R)
+{
+	int32 Lost = 0;
+	if (QRFaunaCells::FCellMemory* M = Memory.Find(Key))
+	{
+		QRFaunaCells::Settle(*M, NowHours(), RecoverHoursPerHead);
+		Lost = R.bElite ? M->Taken : M->Lost;
+		if (M->Empty()) Memory.Remove(Key);
+	}
+	return QRFaunaCells::Alive(R.Group.Size, Lost);
 }
 
 bool AQRFaunaStreamer::TryGroup(const FIntPoint& Cell, int32 Slot, const TArray<FQRFaunaViewer>& Viewers, bool bPriming)
@@ -387,30 +429,32 @@ bool AQRFaunaStreamer::TryGroup(const FIntPoint& Cell, int32 Slot, const TArray<
 
 	FRolled R;
 	if (!RollSlot(Cell, Slot, bWasNight, R)) return true;   // empty: settled
-
-	const double Now = NowHours();
-	int32 Lost = 0;
-	if (QRFaunaCells::FCellMemory* M = Memory.Find(Key))
-	{
-		QRFaunaCells::Settle(*M, Now, RecoverHoursPerHead);
-		Lost = R.bElite ? M->Taken : M->Lost;
-		if (M->Empty()) Memory.Remove(Key);
-	}
-	const int32 Alive = QRFaunaCells::Alive(R.Group.Size, Lost);
-	if (Alive <= 0) return true;   // hunted out for now
+	if (R.Habit) return true;                               // on its round: RefreshHerds
+	if (HeadsLeft(Key, R) <= 0) return true;                // hunted out for now
 
 	bool bTooEarly = false;
-	const FVector Anchor = PlaceGroup(Cell, Slot, R, bWasNight,
-		FMath::Fmod(Now + QRWorldClock::DawnHour, 24.0), bTooEarly);   // the clock starts at dawn
-	if (bTooEarly) return false;
+	const FVector Anchor = PlaceGroup(Cell, Slot, R, bWasNight, HourOfDay(), bTooEarly);
+	return !bTooEarly && Appear(Key, R, Anchor, Viewers, bPriming) != nullptr;
+}
+
+FQRFaunaLiveGroup* AQRFaunaStreamer::Appear(const FIntVector& Key, const FRolled& R, const FVector& Anchor,
+	const TArray<FQRFaunaViewer>& Viewers, bool bPriming)
+{
+	// Herds keep off a Remnant site that is awake or lived in.
+	if (!R.bPredator && AQRRemnantSite::HerdsKeepOff(GetWorld(), Anchor)) return nullptr;
+	const int32 Alive = HeadsLeft(Key, R);
 	const double Nearest = NearestViewer(Viewers, Anchor);
 	const bool bSeen = !bPriming && Nearest < SightRangeM * 100.0 && SeenByAnyone(Viewers, Anchor);
-	if (!QRFaunaCells::CanAppear(Nearest, bSeen, bPriming, TooCloseM * 100.0, SightRangeM * 100.0)) return false;
-	if (LiveAnimals + Queue.Num() + Alive > MaxLive) return false;   // try again when there is room
+	if (!QRFaunaCells::CanAppear(Nearest, bSeen, bPriming, TooCloseM * 100.0, SightRangeM * 100.0)) return nullptr;
+	if (LiveAnimals + Queue.Num() + Alive > MaxLive) return nullptr;   // try again when there is room
 
 	FQRFaunaLiveGroup& G = Live.Add(Key);
 	G.Cls = R.Cls;
 	G.Anchor = Anchor;
+	G.Ground = R.Anchor;
+	G.U = R.Group.U;
+	G.V = R.Group.V;
+	G.bHunters = R.bPredator && GetDefault<AQRWildlifeBase>(R.Cls)->Lurk == AQRWildlifeBase::ELurk::Anywhere;
 	G.Size = R.Group.Size;
 	G.bElite = R.bElite;
 	G.HerdId = R.Group.Size > 1 ? R.Group.HerdId : 0;
@@ -420,9 +464,9 @@ bool AQRFaunaStreamer::TryGroup(const FIntPoint& Cell, int32 Slot, const TArray<
 	if (QRFaunaStream::CVarLog.GetValueOnGameThread() != 0)
 	{
 		UE_LOG(LogTemp, Log, TEXT("[QRFauna] cell (%d,%d) slot %d: %d of %d %s, %.0f m from the nearest player"),
-			Cell.X, Cell.Y, Slot, Alive, R.Group.Size, *R.Cls->GetName(), Nearest / 100.0);
+			Key.X, Key.Y, Key.Z, Alive, R.Group.Size, *R.Cls->GetName(), Nearest / 100.0);
 	}
-	return true;
+	return &G;
 }
 
 void AQRFaunaStreamer::RefreshCells(const TArray<FQRFaunaViewer>& Viewers, bool bPriming)
@@ -835,10 +879,12 @@ void AQRFaunaStreamer::Tick(float DeltaTime)
 		Cells.Reset();
 	}
 
+	TickHerdClock();
 	RefreshCooldown -= DeltaTime;
 	if (RefreshCooldown <= 0.0f)
 	{
 		RefreshCooldown = 0.25f;
+		RefreshHerds(Viewers, bPriming);   // hunters are set up by where these are
 		RefreshCells(Viewers, bPriming);
 	}
 
@@ -847,6 +893,11 @@ void AQRFaunaStreamer::Tick(float DeltaTime)
 	{
 		SweepCooldown = 1.0f;
 		Sweep(Viewers);
+		if (!bPriming)
+		{
+			MoveGroups();
+			NoticeHerds();
+		}
 	}
 
 	// A few animals a frame; more behind the loading screen.
@@ -876,11 +927,16 @@ void AQRFaunaStreamer::ResetAll(bool bForgetHunting)
 	Live.Reset();
 	Queue.Reset();
 	Cells.Reset();
+	Herds.Reset();
+	Combed.Reset();
 	LiveAnimals = 0;
 	if (bForgetHunting)
 	{
 		Memory.Reset();
 		Milked.Reset();
+		Met.Reset();
+		Tracked = 0;
+		HerdDays = HerdHour = -1.0;
 	}
 }
 

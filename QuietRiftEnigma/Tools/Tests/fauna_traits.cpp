@@ -22,18 +22,6 @@ int main()
 	assert(!LarverSurfaces(LarverBurrowSec + 1, 0, LarverClearCm - 1));
 	assert(LarverSurfaces(LarverBurrowSec, 0, LarverClearCm + 1));
 
-	// Basin Treader: always on the circuit, 8% of it a day, herds start apart.
-	double X = 0, Y = 0, X2 = 0, Y2 = 0;
-	TrekOffset(123456, 0, X, Y);
-	assert(std::fabs(std::hypot(X, Y) - TrekRadiusCm) < 1.0);
-	TrekOffset(123456, 24.0 / TrekPerDay, X2, Y2);          // one whole circuit later
-	assert(std::fabs(X - X2) < 1.0 && std::fabs(Y - Y2) < 1.0);
-	TrekOffset(123456, 24.0, X2, Y2);                        // one day
-	const double DayCm = std::hypot(X - X2, Y - Y2);
-	assert(DayCm > 10000.0 && DayCm < 16000.0);              // about 150 m
-	TrekOffset(123457, 0, X2, Y2);
-	assert(std::hypot(X - X2, Y - Y2) > 100.0);
-
 	// Milk: 0.9 a day is one every 26.7 hours; the first is free.
 	assert(MilkReady(5, NeverMilked) && !MilkReady(5, -1));   // hour -1: the evening before the first day
 	assert(!MilkReady(30, 10));

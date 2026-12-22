@@ -50,11 +50,16 @@ int main()
 	assert(StationNeed("Station.Grinder") == Need::Optional && StationNeed("Station.MachineBench") == Need::Optional);
 	assert(StationNeed("Station.ArmoryBench") == Need::Optional);
 	assert(StationNeed("Station.ElectronicsBench") == Need::Required && StationNeed("Station.ChemBench") == Need::Required);
-	assert(StationNeed("Station.PolymerBench") == Need::Required && StationNeed("Station.RemnantLathe") == Need::Required);
+	assert(StationNeed("Station.PolymerVat") == Need::Required && StationNeed("Station.RemnantPrinter") == Need::Required);
 	for (const char* Tag : {"Station.Grinder", "Station.MachineBench", "Station.ArmoryBench", "Station.ElectronicsBench",
-		"Station.ChemBench", "Station.PolymerBench", "Station.RemnantLathe"})
+		"Station.ChemBench", "Station.PolymerVat", "Station.RemnantPrinter"})
 		assert(StationLoadKW(Tag) > 0.f);
 	assert(StationLoadKW("Station.Workbench") == 0.f);
+	// "Yes+Stabilizer": the printer only, and what needs one needs power too
+	for (const char* Tag : {"Station.Grinder", "Station.MachineBench", "Station.ElectronicsBench", "Station.ChemBench",
+		"Station.PolymerVat", "Station.Workbench"})
+		assert(!NeedsStabilizer(Tag));
+	assert(NeedsStabilizer("Station.RemnantPrinter") && std::string_view(StabilizerId) == "REF_INVERTER_MODULE");
 
 	// throttle: GDD formula
 	assert(Near(Throttle(0.f), 0.35f) && Near(Throttle(1.f), 1.f) && Near(Throttle(0.5f), 0.675f) && Near(Throttle(3.f), 1.f));

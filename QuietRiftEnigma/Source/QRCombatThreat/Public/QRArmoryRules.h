@@ -192,8 +192,8 @@ namespace QRArmoryRules
 		if (Has(Id, "FIRE"))            return { EArrow::Fire, 0.85f, 0.00f, 4.0f, 8.0f, 0.0f, 0.0f, 0.0f, 0.00f, 0.00f };
 		if (Has(Id, "EXPLOS"))          return { EArrow::Explosive, 1.00f, 0.00f, 0.0f, 0.0f, 350.0f, 0.0f, 0.0f, 0.00f, 0.00f };
 		if (Has(Id, "TRACKER"))         return { EArrow::Tracker, 0.10f, 0.00f, 0.0f, 0.0f, 0.0f, 0.0f, 180.0f, 0.50f, 0.00f };
-		// No cold, electronics or gas system exists: cryo, EMP and smoke are
-		// a weak arrow and nothing more until one does.
+		// Weak as arrows. What the cold, the pulse and the smoke do is in
+		// QRArrowFieldRules.h and QRArrowEffects.cpp.
 		if (Has(Id, "CRYO"))            return { EArrow::Cryo, 0.70f, 0.00f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.00f, 0.00f };
 		if (Has(Id, "EMP"))             return { EArrow::Emp, 0.50f, 0.00f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.00f, 0.00f };
 		if (Has(Id, "SMOKE"))           return { EArrow::Smoke, 0.10f, 0.00f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.00f, 0.00f };

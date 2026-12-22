@@ -201,3 +201,57 @@ side quests about pens (they can read `UQRPenDirector` now).
 9. `QRPredators 90`, `QRPredatorVisit` with a shut corral: a warning, then a broken gate.
 10. Save, load: animals in their pens, gate as it was, gear on, fodder in the trough.
 11. A guest: prompts, gear, whistle, list on the settlement screen.
+
+## D. Herds on their round (3.8, first half)
+
+Encyclopedia 17043–17045 (migration). Rules: `Wildlife/QRHerdRules.h`, free of the
+engine; the herds in the world: `QRFaunaHerds.cpp` (part of `AQRFaunaStreamer`).
+
+**What a player notices.**
+
+- Shardback Grazers, Silt Striders, Pillarback Haulers, Basin Treaders and Ridge
+  Coursers no longer stand in one place for ever. Each herd has a round of four
+  pastures 450 to 650 m apart, stays two to seven days at each and then walks on,
+  together, by day and by night.
+- Get near one and a line tells you how long it will stay ("By the look of the ground
+  they will move on in two days"). A walking herd says where it is heading. Meet one
+  again at another pasture and you know it: "You know this herd: the Shardback Grazers
+  from 650 m south-west."
+- They go down to the water at first and last light and stand under cover at night.
+- Hunters trail them, about six hours behind. Follow a herd and you meet its hunters.
+- Bad weather that spoils the ground makes them move sooner; hunters who have become
+  bold keep them where they are a little longer (the book's `1 + .15 S - .10 T`).
+- No round leads through your camp: they pass at 250 m or more. They also keep off a
+  Remnant site that is awake or lived in.
+- A scout who comes home says which herds they saw, how far out and for how long.
+
+**How.** Where a herd is follows from one saved number, the days the herds have walked,
+so nothing is simulated far from players and a herd is in the same place for host, guest
+and a loaded save. Near players the streamer moves every animal's home along with the
+herd; the animals walk there by themselves in short legs. A group that slept while its
+place moved on is let go and set up again where the herd is by now. A herd hunted out in
+one pasture is hunted out everywhere: it is the same herd.
+
+Saved (v16): `FQRHerdSaveData` (days, herds met, met again).
+
+Ours, not the book's: the lengths of stay, the length of a leg, the six shapes of a
+round, 250 m from the camp, the scout's sight of 300 m.
+
+**Left:** the leader's request "The Far Migration" can read `GetHerdsTracked()`.
+
+### Test
+
+`Tools/Tests/herd_rules.cpp`. In play (host):
+
+1. `qr.Herds` in the console lists the herds within 2.5 km: how many, where, walking or
+   grazing, for how long, and the next pasture.
+2. Go to a grazing one (120 m): the line about how long they stay.
+3. `qr.Herds 1` until it says walking, then stand 200 m off and watch: they should walk
+   together, not trickle, and not stop at every tuft. Look for animals stuck on rocks or
+   turning back.
+4. At the next pasture 120 m off: "You know this herd".
+5. At dawn beside a pool within a territory: do they come down to drink?
+6. Shoot one: they bolt, come together again near where they ended up, and go on later.
+7. Send a scout out from the Map Board: the card names a herd if there was one on the way.
+8. Save in the middle of a walk, load: the same herd in the same place, still walking.
+9. `stat unit` beside three herds: the cost of moving them should not show.

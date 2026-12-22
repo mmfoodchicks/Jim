@@ -133,7 +133,8 @@ STATION_TAGS = {
     "electronics bench": "Station.ElectronicsBench",
     "kiln furnace":      "Station.Kiln",
     "kiln oven":         "Station.KilnOven",
-    "remnant lathe":     "Station.RemnantLathe",
+    "polymer vat":       "Station.PolymerVat",
+    "remnant printer":   "Station.RemnantPrinter",
     "grinder":           "Station.Grinder",
     "sawbench":          "Station.Sawbench",
     "cookfire":          "Station.Cookfire",
@@ -141,9 +142,9 @@ STATION_TAGS = {
     "hand":              "Station.Hand",
     "by hand":           "Station.Hand",
 }
-# Named by DT_Research but no recipe uses them and they have no build
-# piece yet (slice 6 agreed: skipped, logged).
-UNBUILT_STATIONS = {"polymer vat", "remnant printer"}
+# Named by DT_Research but without a build piece: skipped and logged. None
+# today (the Polymer Vat and the Remnant Printer got theirs on 2026-12-22).
+UNBUILT_STATIONS = set()
 # Built at game start (the starter Camp Workbench) -- and the hands.
 STARTER_STATIONS = {"Station.Workbench", "Station.Hand"}
 
@@ -162,7 +163,8 @@ STATION_DEFAULT_NODE = {
     "Station.ElectronicsBench": "RS_ELECTRONICS_T1",
     "Station.ArmoryBench":      "RS_ARMORY_T0",
     "Station.Cookfire":         "RS_COOKING_T0",
-    "Station.RemnantLathe":     "TN_REMNANT_INTERFACE_T2",
+    "Station.PolymerVat":       "RS_POLYMERS_T0",
+    "Station.RemnantPrinter":   "RS_REMNANT_SYSTEMS_FAB_T4",
 }
 # Camp Workbench: (output id prefix or exact id, node). First match wins.
 WORKBENCH_OUTPUT_NODE = [
@@ -189,8 +191,7 @@ WORKBENCH_OUTPUT_NODE = [
 # 'T0 Primitive' (the crude arsenal) is the hafting tier.
 PRIMITIVE_NODE = "TN_PRIM_HAFTING"
 # Stations a TN_ node unlocks (DT_TechNodes has no station column).
-TN_STATION_UNLOCKS = {"TN_REMNANT_INTERFACE_T2": ["Station.RemnantLathe"],
-                      "TN_PRIM_FIRE": ["Station.Cookfire"]}
+TN_STATION_UNLOCKS = {"TN_PRIM_FIRE": ["Station.Cookfire"]}
 # DT_TechNodes uses "Energy", which EQRResearchFamily doesn't have.
 TN_FAMILY_FIX = {"Energy": "Electronics"}
 # Research-catalog name -> EQRResearchFamily.
@@ -264,6 +265,12 @@ EXTRA_WORLD_SOURCES = {
     "TEC_DATA_CORE":              "QRRemnantSite.cpp study ladder",
     "MAT_VOIDFILAMENT_STRAND":    "QRRemnantSite.cpp study ladder",
     "FOD_DRIFTER_EGG":            "tame drifters lay it (QRPenRules.h)",
+    # In the spots and hearts of the Remnant sites (QRRemnantRules.h).
+    "TEC_REMNANT_MODULE":         "heart of the Still Choir and the Coiled Chamber",
+    "TEC_REMNANT_POWER_CORE":     "heart of the Cinderjaw Engine",
+    "TEC_THERMAL_STABILIZER":     "Remnant sites, pit and cache",
+    "TEC_LANGUAGE_FRAGMENT":      "Remnant sites, most at the Still Choir",
+    "LDR_DOCTRINE_SEAL":          "Remnant sites, caches of the two named ones",
     # One of each in a locked wreck room of every world (QRWreckRules.h).
     "REF_LAUNCH_DRIVE":           "locked room in the Engineering Core",
     "REF_GUIDANCE_CORE":          "locked room in the Command Bridge",

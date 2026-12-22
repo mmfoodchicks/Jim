@@ -22,6 +22,7 @@
 #include "QRNPCActor.h"
 #include "QRRaidPartyAI.h"
 #include "QRRaidRules.h"
+#include "QRRemnantSite.h"
 #include "QRCivilianReactionComponent.h"
 #include "QRNPCMovement.h"
 #include "QRGameMode.h"
@@ -310,6 +311,8 @@ void AQRFactionCamp::PassHours(float Hours)
 			const AQRVanguardColony* Capital = Mode ? Mode->VanguardConcordat.Get() : nullptr;
 			if (Capital) Capital->GetRaidToll(Gap, Strength);
 		}
+		// Remnant sites its people hold make it stronger.
+		Strength *= QRRemnant::RaidSizeWith(AQRRemnantSite::HeldSites(GetWorld(), Sim->CampId));
 		if (AQRPowerPiece::BeaconOnAir(this) || AQREscapeCraft::DrawsRaids(this)) Gap *= QRPower::BeaconRaidGap;
 		Sim->RaidGapScale  = Gap;
 		Sim->RaidSizeScale = Strength;

@@ -8,6 +8,7 @@
 
 class UQRInventoryComponent;
 class UQRItemDefinition;
+class UQRItemInstance;
 class AQRStationBase;
 class UQRDepotComponent;
 
@@ -17,6 +18,8 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnCraftingFailed, FName, RecipeId,
 // Items with nowhere to go (player away or full, bench storage full).
 // The owning bench spawns them on the ground.
 DECLARE_MULTICAST_DELEGATE_TwoParams(FQRCraftOverflow, FName /*ItemId*/, int32 /*Quantity*/);
+// The same for one particular thing, which keeps its wear, water and rounds.
+DECLARE_DELEGATE_OneParam(FQRCraftSpill, const UQRItemInstance* /*Thing*/);
 // Colony stockpiles that reach this bench (the owner fills the array,
 // nearest first). Counted and drawn on after the pocket and the bench's
 // own storage.
@@ -192,6 +195,54 @@ public:
 	// Host: burn one unit of ItemId from Pack (None = the best fuel in it).
 	bool AddFuelFrom(UQRInventoryComponent* Pack, FName ItemId, FText& OutMessage);
 
+	// ── Stabilizer (QRPowerRules.h) ──────────
+	// The Remnant Printer works only with an Inverter Module bolted in. The
+	// part is not used up and comes out again whole.
+
+	// Set by the owning station on every machine, from its replicated id.
+	bool bNeedsStabilizer = false;
+
+	UPROPERTY(BlueprintReadOnly, Replicated, Category = "Crafting")
+	bool bStabilizerFitted = false;
+
+	bool LacksStabilizer() const { return bNeedsStabilizer && !bStabilizerFitted; }
+	static FName StabilizerItemId();
+	// "Needs a stabilizer ..." or "Stabilizer bolted in"; empty when the
+	// station does not use one.
+	FText GetStabilizerLine() const;
+
+	// Host: move the part between Pack and the station.
+	bool FitStabilizer(UQRInventoryComponent* Pack, FText& OutMessage);
+	bool TakeStabilizer(UQRInventoryComponent* Pack, FText& OutMessage);
+
+	// Sent through RequestCommand.
+	static FName CmdStabilizerFit()  { return FName(TEXT("StabilizerFit")); }
+	static FName CmdStabilizerTake() { return FName(TEXT("StabilizerTake")); }
+
+	// A node that opens this station's recipes as well as each recipe's own
+	// one. Only the old Remnant Lathe has it (None elsewhere).
+	FName AlsoOpenedByNode;
+
+	// ── Taking things apart (QRDismantle.h) ──
+	// RequestQueue takes these jobs too, under FQRApart::RequestFor(thing).
+	// The thing goes from the pack onto the bench when it is queued and stays
+	// there until its parts are handed out: nobody can sell it meanwhile, and
+	// the queue never waits for a player who walked off. Cancelled, it goes
+	// back as it was. It needs no research and teaches nothing.
+
+	// Host: the things lying here, in the order of their jobs.
+	UPROPERTY()
+	TArray<TObjectPtr<UQRItemInstance>> BenchThings;
+
+	// Host, after a load: a job whose thing is missing is dropped, a thing
+	// whose job is missing goes to the ground, so nothing is doubled or lost.
+	void RestoreBenchThings(const TArray<TObjectPtr<UQRItemInstance>>& Saved);
+	// Host: everything lying here goes to the ground (the bench is removed).
+	void SpillBenchThings();
+	// Host, before a load: no task, no queue, nothing on the bench, and nothing
+	// given back. For a bench whose things the save holds somewhere else.
+	void ForgetWork();
+
 	// The fuel the Add Fuel button would take from Pack (None = nothing burns).
 	FName BestFuelIn(const UQRInventoryComponent* Pack) const;
 
@@ -210,6 +261,7 @@ public:
 
 	// Outputs and refunds that fit nowhere (F6-5). Not a UPROPERTY.
 	FQRCraftOverflow OnOverflow;
+	FQRCraftSpill OnSpill;
 
 	// See the delegate declarations above. Bound by the owning actor.
 	FQRCollectStockpiles CollectStockpiles;
@@ -308,11 +360,16 @@ public:
 
 	// How many of an item this bench can draw on right now (player pocket
 	// + bench storage + station depots) -- the widget's have/need column.
+	// Counts what stands in for it as well (QRStandInRules.h).
 	UFUNCTION(BlueprintPure, Category = "Crafting")
 	int32 GetAvailableCount(FName ItemId) const { return CountAvailable(ItemId); }
 
 	// The same count for one player's pack instead of the bound one.
 	int32 GetAvailableCountFor(FName ItemId, UQRInventoryComponent* Requester) const;
+
+	// "Raw Hide or any common hide", "Glass Shard or Glasshorn": the name of a
+	// thing a recipe asks for, with what is taken in its place.
+	static FText WantedName(FName ItemId);
 
 	// Take a list of items from the bench's pool (player pocket in reach,
 	// bench storage, stockpiles) all-or-nothing; reusable entries are
@@ -354,6 +411,10 @@ private:
 	TWeakObjectPtr<UQRInventoryComponent> TaskRequester;
 	bool bTaskHasRequester = false;
 
+	// What the task in hand was paid with; cancelling gives this back. Empty
+	// after a load: then the recipe's own list goes back.
+	TArray<TPair<FName, int32>> TaskPaid;
+
 	// While set, the "pocket" is this pack and not the bound one. Set
 	// around start, completion and cancel of a task that has a requester.
 	mutable bool bPocketScoped = false;
@@ -369,13 +430,27 @@ private:
 	float FuelExact = 0.0f;
 	bool bFuelBlocked = false;
 	bool bPowerBlocked = false;
+	bool bStabilizerBlocked = false;
 	bool TryAutoRefuel();
 	void PublishFuel(bool bForce);
-	// Host: fuel commands here, everything else to OnBenchCommand.
+	// Host: fuel and stabilizer commands here, everything else to OnBenchCommand.
 	FText RunCommand(FName Command, FName Arg, UQRInventoryComponent* Requester, bool& bOutOk);
 
+	// Taking apart: Request's thing from Pack onto the bench; the first thing
+	// of a kind off it again; and back to Pack, or to the ground.
+	bool LayOnBench(FName Request, UQRInventoryComponent* Pack, FText& OutReason);
+	UQRItemInstance* LiftFromBench(FName ItemId);
+	void GiveBack(UQRItemInstance* Thing, UQRInventoryComponent* Pack);
+	void StartApart(FName Job, bool bAsked, UQRInventoryComponent* Asker);
+	void CompleteApart();
+	// The head of the queue becomes the task in hand; and no task at all.
+	void BeginTask(FName Id, float Seconds, bool bAsked, UQRInventoryComponent* Asker);
+	void ResetTask();
+
 	void EmitOverflow(FName ItemId, int32 Quantity);
-	bool ConsumeList(const TArray<FQRRecipeIngredient>& Ingredients, FText& OutReason);
+	// OutPaid: what was really taken, stand-ins by their own names.
+	bool ConsumeList(const TArray<FQRRecipeIngredient>& Ingredients, FText& OutReason,
+		TArray<TPair<FName, int32>>* OutPaid = nullptr);
 	void AwardCraftResearch(const FQRRecipeTableRow& Recipe);
 
 	// Look up a UQRItemDefinition by id. Returns nullptr if missing.
@@ -399,10 +474,13 @@ private:
 	// not be consumed.
 	bool HasAllIngredients(const FQRRecipeTableRow& Recipe, FText& OutReason) const;
 
-	// How many of an item are available across the configured input source.
+	// How many of an item are available across the configured input source,
+	// with and without what stands in for it.
 	int32 CountAvailable(FName ItemId) const;
+	int32 CountPlain(FName ItemId) const;
 
-	// Take N of an item from the input source. Returns the actual count taken.
+	// Take N of exactly this item from the input source. Returns the actual
+	// count taken.
 	int32 ConsumeFromInputs(FName ItemId, int32 Quantity);
 
 	// Put N of an item back into the input source — rollback path when a

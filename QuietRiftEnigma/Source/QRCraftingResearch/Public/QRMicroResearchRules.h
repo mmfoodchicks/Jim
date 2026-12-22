@@ -67,7 +67,7 @@ namespace QRMicro
 		{"MR_FUEL_EFFICIENCY", "Generator Fuel Efficiency", "Electronics", "FuelConsumptionReduction", 0.08f, 5, 80.f,
 			{{"MAT_SCRAP_METAL", 2}}, "generator fuel use"},
 		{"MR_REMNANT_INTERFERENCE", "Remnant Signal Suppression", "Remnant", "RemnantWakeChanceReduction", 0.1f, 3, 150.f,
-			{{"REF_TOOLMAKING_JIG", 0}, {"CMP_WIRE_COIL", 3}}, "chance that study wakes a remnant site", false},
+			{{"REF_TOOLMAKING_JIG", 0}, {"CMP_WIRE_COIL", 3}}, "how fast a Remnant site is stirred"},
 	}};
 
 	inline constexpr const Def* Find(std::string_view Id)

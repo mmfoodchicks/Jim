@@ -5,7 +5,6 @@
 # gets a source: the test reports stale lines.
 FOD_MAWCAP_CAP  sheet id that duplicates a real drop: the plant gives MAT_MAWCAP_CAP
 FOD_NULLMINT_NODE  sheet id that duplicates a real drop: the plant gives MED_NULLMINT
-LDR_DOCTRINE_SEAL  faction-capital / remnant drop; needs a line in the remnant study ladder (not this slice)
 MAT_ASTERBARK_BARK  sheet id that duplicates a real drop: trees give MAT_*_FLAKE / MAT_RESIN_NODULE, and no recipe uses this row
 MAT_ASTERBARK_SAP  sheet id that duplicates a real drop: trees give MAT_*_FLAKE / MAT_RESIN_NODULE, and no recipe uses this row
 MAT_BULK_MEAT_SACK  field-dressing haul unit; butchering gives the meat itself and a sled carries that, so nothing makes the sack
@@ -19,4 +18,3 @@ MAT_VELVETSPINE_SAP  sheet id that duplicates a real drop: trees give MAT_*_FLAK
 PLACE_AMMUNITION_LOCKER  a placeable item; the game builds these as build-mode pieces, not carried items
 PLACE_CONSTRUCTION_DEPOT  a placeable item; the game builds these as build-mode pieces, not carried items
 PLACE_EMERGENCY_WEAPON_RACK  a placeable item; the game builds these as build-mode pieces, not carried items
-TEC_REMNANT_MODULE  tier 5 remnant drop; needs a line in the remnant study ladder (not this slice)

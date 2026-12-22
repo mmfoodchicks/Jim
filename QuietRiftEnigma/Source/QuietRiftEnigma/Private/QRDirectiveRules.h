@@ -65,6 +65,52 @@ namespace QRDirective
 		"Mounts",       // :<MountKinds>  animals of the colony
 		"Days",         // days every other clause has held (Held only, see HeldHours)
 	};
+	// What only a side quest or a task of the board can ask for: read from that
+	// one errand (UQRMissionQuests::ReadOwn), never from the colony. A leader's
+	// row that names one of these is never offered.
+	inline constexpr std::string_view ErrandReads[] = {
+		"Used",         // things of this errand that were seen to: the case found, the readings taken
+		"Near",         // :<m>  1 while a player stands within so many metres of the place
+		"Quiet",        // :<m>  seconds a player spent within so many metres without being heard there
+		"Back",         // 1 once a player spoke with the person after the rest was done
+		"Evenings",     // different days on which a player sat with the person after sunset
+		"QuietBunk",    // 1 when their bunk stands well away from benches and generators
+		"Fits",         // 1 when they work in the trade they know
+		"CampWork",     // 1 when their work keeps them in the camp
+		"Learned",      // tasks they have finished in the job they have now
+		"Out",          // metres they have come from the camp with a player beside them
+		"Home",         // :<m>  1 when they, or the animal, are within so many metres of the middle of the camp
+		"Arrived",      // :<m>  1 when they are within so many metres of the other camp
+		"Joined",       // 1 once they belong to the colony
+		"Asked",        // people of the camp a player has spoken with since
+		"Hours",        // whole game hours since this step began
+		"Opened",       // 1 when the locked room is cleared out
+		"Mask",         // 1 while somebody at the place carries a respirator
+		"Walls",        // :<m>  frame pieces within so many metres of the place
+		"StoresNear",   // :<m>  depots within so many metres of the place
+		"LampsNear",    // :<m>  lamps within so many metres of the place
+		"RestNear",     // :<m>  bunks, fires and shelters within so many metres of the place
+		"Dead",         // 1 when the person or animal is dead
+		"Pressure",     // how strongly hunters are drawn to the camp, 0..100 (QRPressureRules.h)
+		"Known",        // 1 when the animal or plant stands studied in the codex
+		"Dealt",        // trades and gifts between us and that camp
+		"Healed",       // 1 when the leader has lost that condition
+		"Finished",     // requests and tasks finished since
+		"Seen",         // 1 when somebody has had the thing it is about in hand
+		"Tested",       // 1 when that food was tested on the Research Bench
+		"Supplied",     // 1 when the bench it is about has what it waited for
+		"Stalked",      // :<m>  live hunters within so many metres of the place
+		"Gate",         // :<m>  1 while a player stands within so many metres of the other camp
+		"Beside",       // tasks they finished with a player near who saw it
+		"Ready",        // how much stands of what a raid asks for: guard, kits, shelter, walls, medicine, light (0..6),
+		                // or a storm: walls, food, bunks (0..3)
+		"Passed",       // 1 once the raid or storm is over and nothing was lost to it
+	};
+	constexpr bool OfErrand(std::string_view Measure)
+	{
+		for (const auto Name : ErrandReads) if (Name==Measure) return true;
+		return false;
+	}
 	// Lab = Research Bench. Larder = drying rack, food crate or cold store.
 	inline constexpr std::string_view PieceKinds[] = { "Depot", "Bench", "Rack", "Plot", "Lamp", "Lab", "Larder" };
 	// Earth = planted with a crop that has a mutant cultivar. RawWater = drinks
@@ -104,7 +150,7 @@ namespace QRDirective
 		int Value = 0;
 		constexpr bool Valid() const
 		{
-			return Compare!=Op::Bad && Known(Measure) && IsEvent(Measure)==(How==Mode::Count) &&
+			return Compare!=Op::Bad && (Known(Measure) || OfErrand(Measure)) && IsEvent(Measure)==(How==Mode::Count) &&
 				(std::string_view(Measure)=="Days")==(How==Mode::Held);
 		}
 		// "Reach at least N" fills a bar upward; "bring down to N" empties one.

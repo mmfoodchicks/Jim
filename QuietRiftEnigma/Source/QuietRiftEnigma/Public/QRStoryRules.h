@@ -18,6 +18,7 @@
 #include <string>
 #include <string_view>
 #include <vector>
+#include "QRObscuraRules.h"
 
 namespace QRStory
 {
@@ -65,9 +66,12 @@ namespace QRStory
 		F_Crafts,           // escape craft standing, finished or not
 		F_PartsFitted,      // parts bolted into the one that is furthest
 		F_RemnantsStudied,  // Remnant pages in the journal
+		F_HeldSeen,         // Remnant sites somebody came to while a garrison held them
+		F_HeldDealt,        // garrisons' papers taken, garrisons driven out, sites burned
+		F_Capital,          // somebody has stood before the capital and knows what it is
 		F_RefPrinthead,     // REF_REMNANT_PRINTHEAD understood
 		F_RefCapsule,       // REF_ENCRYPTED_CORE_CAPSULE understood
-		F_Leads,            // what points to the capital (Leads)
+		F_Leads,            // what points to the capital (QRObscuraRules.h)
 		F_MapBoards,        // Map Boards standing
 		F_ReportsPinned,    // reports ever pinned to one
 		F_FoodDays,         // whole days of depot food (FoodDays)
@@ -80,6 +84,7 @@ namespace QRStory
 		F_WorldCamps,       // other camps that exist in this world
 		F_WorldTalkers,     // the ones among them that would talk to you
 		F_WorldRemnants,    // Remnant sites that exist in this world
+		F_WorldHeld,        // the ones among them a garrison holds, or was seen to hold
 		F_WorldPosts,       // posts round the capital, standing or not
 		F_WorldLeads,       // leads this world can give, those already held among them
 		F_WorldMap,         // the ground here can be mapped
@@ -271,31 +276,31 @@ namespace QRStory
 			false, F_WorldTalkers},
 		{"MQ_018", 3, "Occupied Signal",
 			"Some of what stands on this moon was not built by anyone from the Meridian.",
-			{{"Find a Remnant site and study it", F_RemnantsStudied, 1}},
-			"Remnant structures look like nothing from the ship. Walk up to one and study it.",
-			"The site is in your journal, and your researchers have something to work from.", Status::Mapped,
-			"Remnant sites have no garrison and no ControlState. Mapped to the first study of any Remnant site.",
+			{{"Find a Remnant site and study it", F_RemnantsStudied, 1}, {"Come near one that somebody else holds", F_HeldSeen, 1, F_WorldHeld}},
+			"A ring of tall slabs with a pale line of light in each, and something standing in the middle. Walk up to the middle and study it. One of the sites has the capital's flags at its way in. A look from the slabs will do.",
+			"The sites are in your journal with whoever holds them, and your researchers have something to work from.", Status::Mapped,
+			"Both halves are there: a site studied, and one with a garrison seen (AQRRemnantSite). There is no planning board: the journal and the map say who holds what.",
 			false, F_WorldRemnants},
 		{"MQ_019", 3, "Extraction, Not Victory",
 			"Knowing a site is there is not enough. Bring a piece of it home.",
-			{{"Recover a Remnant Printhead", F_RefPrinthead, 1}},
-			"A sleeping site gives up nothing. Remnant research at the bench wakes the sites. Study one while it is awake.",
+			{{"Get at a garrison's papers, or drive the garrison out", F_HeldDealt, 1, F_WorldHeld}, {"Recover a Remnant Printhead", F_RefPrinthead, 1}},
+			"The papers lie in a chest beside the middle. Somebody quiet can have them without a shot. A sleeping site gives up nothing but notes, so wake one: go deep into it, make a noise or bring it power. Study it then, with a slab between you and its eye.",
 			"You carried a piece of the Remnant home. It opens the deepest research.", Status::Mapped,
-			"Sites cannot be cleared, bargained for or sabotaged. Mapped to the first relic an Active site yields (AQRRemnantSite::TryStudy), which needs TN_REMNANT_INTERFACE_T2.",
+			"Clearing, sneaking in and burning all count for the garrison. Nobody can bargain with it. The printhead is the first relic a site gives that is studied while it is awake (AQRRemnantSite::Study).",
 			false, F_WorldRemnants},
 		{"MQ_020", 4, "Warm Systems",
-			"The sites are awake because of what you learned. Find out what that means.",
+			"The sites answer whoever disturbs them. Find out what that means.",
 			{{"Recover an Encrypted Core Capsule", F_RefCapsule, 1}},
-			"Go back to an awake site once it has settled and study it again. Leave at once if its light turns red.",
+			"A day after the first study, wake a site and study it again. Leave at once if its light turns red.",
 			"You have seen what wakes the sites and what they do awake.", Status::Mapped,
-			"Sites wake from research (QRWorldGenSpawner), not from power or noise, and there is no escalation event to survive. Mapped to the second relic from an awake site.",
+			"Mapped to the second relic from an awake site; surviving an overclock is not asked for (AQRRemnantSite).",
 			false, F_WorldRemnants},
 		{"MQ_021", 4, "Capital Breadcrumbs",
 			"Everybody out here knows a little about the capital. Nobody has laid the pieces side by side.",
 			{{"Gather three leads on the capital", F_Leads, 3, F_WorldLeads}},
-			"An Intel Fragment is a lead. They lie in wreck sections; keep them in your pack or a depot. So is a camp that trusts you, and one of the capital's posts once you have seen it.",
-			"Three leads lie side by side for the first time.", Status::Mapped,
-			"The sheet wants three fragments or a leader's clue. Any three leads count here, so a fragment that was lost or sold cannot stop the story. No search region is drawn on the map yet.",
+			"An Intel Fragment is a lead. So is a site you studied, a garrison's papers, a camp that trusts you, and one of the capital's posts once you have seen it. The journal lists what you have and what would help.",
+			"Three leads lie side by side, and a search area is on your map. Every further lead makes it smaller.", Status::Mapped,
+			"The sheet wants three fragments or a leader's clue. Any three leads count here (QRObscuraRules.h), and none is ever lost, so a fragment that was sold cannot stop the story. The posts keep one guard more from then on.",
 			false, F_WorldLeads},
 		{"MQ_022", 4, "The Human Cost",
 			"Camps fail out here. The people in them do not stop needing somewhere to be.",
@@ -316,7 +321,7 @@ namespace QRStory
 			{{"Build a Beacon Array", F_Beacons, 1}, {"Keep it on the air for 24 hours", F_SignalHours, 24}},
 			"Research Communications Tier 3 first. The array takes 8 kW, all of it. When the power fails the hours run back, and hours you sleep through do not count. Raiders hear it too.",
 			"Somebody answered. The council can choose rescue now. Camp morale rose.", Status::Mapped,
-			"The sheet's Relay Bastion cannot be claimed, so the array is built at camp. Its start-up is a full day on the air, and camps that raid wait half as long between raids meanwhile (QRPowerRules.h). Predators do not react to it.",
+			"A Remnant site can be claimed now, but there is no power there for an array, so it is built at camp. Its start-up is a full day on the air, and camps that raid wait half as long between raids meanwhile (QRPowerRules.h). Predators do not react to it.",
 			true, F_None, Where::Nowhere, 5.f},
 		{"MQ_025", 5, "Escape Hardware",
 			"The ship came down in pieces. Three of them, put together right, could go up again.",
@@ -389,14 +394,14 @@ namespace QRStory
 	{
 		return Mouths > 0 ? int(Days) : Food > 0 ? 99 : 0;
 	}
-	// What points to the capital: fragments held, posts of it seen, camps that
-	// trust this one enough to say what they know.
-	constexpr int Leads(int Fragments, int PostsSeen, int CampsWon) { return Fragments + PostsSeen + CampsWon; }
-	// What the world can still give of them. Every world with wrecks holds three
-	// fragments in rooms of its own (QRWreckRules.h).
-	constexpr int LeadsInWorld(int Held, bool bWrecks, int Posts, int Talkers)
+	// How many leads to the capital (QRObscuraRules.h) this world can still give.
+	// Every world with wrecks holds three fragments in rooms of its own
+	// (QRWreckRules.h).
+	constexpr int LeadsInWorld(int Held, bool bWrecks, int Posts, int Talkers, int Sites)
 	{
-		return std::max(Held, (bWrecks ? 3 : 0) + Posts + Talkers);
+		const auto Most = [](QRObscura::EClue K, int N) { return std::min(N, QRObscura::Clues[int(K)].Most); };
+		return std::max(Held, (bWrecks ? 3 : 0) + Most(QRObscura::EClue::Posts, Posts) + Most(QRObscura::EClue::Camps, Talkers)
+			+ Most(QRObscura::EClue::Sites, Sites));
 	}
 
 	// What a line asks for in this world.
@@ -609,6 +614,8 @@ namespace QRStory
 		int CampsFound = 0, CampsLeaderless = 0, CampsInWorld = 0;
 		int Species = 0, Places = 0, Remnants = 0, Projects = 0, Parts = 0;
 		int MissionsDone = 0;
+		int CapitalDay = 0;                 // the day Obscura was found, 0 = never
+		int Relays = 0, SitesBurned = 0;    // Remnant sites, as they are now
 	};
 
 	inline std::string Names(const std::vector<std::string>& List, size_t Most = 8)
@@ -648,6 +655,11 @@ namespace QRStory
 			if (O.CampsLeaderless > 0) Camps += " " + Plural(O.CampsLeaderless, "camp has", "camps have") + " lost their leader.";
 			Out.push_back(Camps);
 		}
+		if (O.CapitalDay > 0) Out.push_back("On day " + std::to_string(O.CapitalDay) + " you stood before Obscura, where the raids come from.");
+		if (O.Relays > 0 || O.SitesBurned > 0)
+			Out.push_back((O.Relays > 0 ? "Your relay runs at " + Plural(O.Relays, "Remnant site", "Remnant sites") + "." : std::string())
+				+ (O.Relays > 0 && O.SitesBurned > 0 ? " " : "")
+				+ (O.SitesBurned > 0 ? Plural(O.SitesBurned, "Remnant site is", "Remnant sites are") + " burned out." : std::string()));
 		Out.push_back("In the journal: " + Plural(O.Species, "living thing", "living things") + " studied, " +
 			Plural(O.Places, "place", "places") + " recorded, " + Plural(O.Remnants, "Remnant record", "Remnant records") + ".");
 		Out.push_back("At the benches: " + Plural(O.Projects, "research project", "research projects") + " finished, " +

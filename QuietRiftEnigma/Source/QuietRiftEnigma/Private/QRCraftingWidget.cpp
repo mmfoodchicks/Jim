@@ -8,7 +8,9 @@
 #include "Components/EditableTextBox.h"
 #include "QRCraftingBench.h"
 #include "QRCraftingComponent.h"
+#include "QRDismantle.h"
 #include "QRInventoryComponent.h"
+#include "QRItemInstance.h"
 #include "QRRecipeDefinition.h"
 #include "QRItemDefinition.h"
 #include "QRCharacter.h"
@@ -124,6 +126,8 @@ TSharedRef<SWidget> UQRCraftingWidget::RebuildWidget()
 		};
 		ReadyButton = Filter(TEXT("Craftable"));
 		FavoritesButton = Filter(TEXT("Favorites"));
+		ApartButton = Filter(TEXT("Take apart"));
+		ApartButton->OnClicked.AddDynamic(this,&UQRCraftingWidget::ToggleApart);
 		ReadyButton->OnClicked.AddDynamic(this,&UQRCraftingWidget::ToggleReady);
 		FavoritesButton->OnClicked.AddDynamic(this,&UQRCraftingWidget::ToggleFavorites);
 		RecipeList = WidgetTree->ConstructWidget<UScrollBox>(UScrollBox::StaticClass());
@@ -155,6 +159,17 @@ TSharedRef<SWidget> UQRCraftingWidget::RebuildWidget()
 		PowerText = QRFieldUI::Line(WidgetTree,Tasks,TEXT(""),12,QRFieldUI::Ice,0,6);
 		PowerText->SetAutoWrapText(true);
 		PowerText->SetVisibility(ESlateVisibility::Collapsed);
+		StabilizerText = QRFieldUI::Line(WidgetTree,Tasks,TEXT(""),12,QRFieldUI::Dawn,0,6);
+		StabilizerText->SetAutoWrapText(true);
+		StabilizerButton = WidgetTree->ConstructWidget<UButton>(UButton::StaticClass());
+		StabilizerButtonText = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
+		QRFieldUI::Type(StabilizerButtonText,12,QRFieldUI::Paper);
+		QRFieldUI::Style(StabilizerButton,QRFieldUI::Action,9,8);
+		StabilizerButton->SetContent(QRFieldUI::FitLine(WidgetTree,StabilizerButtonText));
+		StabilizerButton->OnClicked.AddDynamic(this, &UQRCraftingWidget::HandleStabilizer);
+		Tasks->AddChildToVerticalBox(StabilizerButton)->SetPadding(FMargin(0,0,0,12));
+		StabilizerText->SetVisibility(ESlateVisibility::Collapsed);
+		StabilizerButton->SetVisibility(ESlateVisibility::Collapsed);
 		FuelText = QRFieldUI::Line(WidgetTree,Tasks,TEXT(""),12,QRFieldUI::Dawn,0,6);
 		FuelText->SetAutoWrapText(true);
 		FuelButton = WidgetTree->ConstructWidget<UButton>(UButton::StaticClass());
@@ -232,6 +247,7 @@ void UQRCraftingWidget::Bind(AQRCraftingBench* InBench)
 		TitleText->SetText(Bench->DisplayName);
 	}
 	ListenForNotices();
+	ShowApart(false);
 	RebuildRecipeList();
 	RefreshDynamic();
 }
@@ -268,12 +284,14 @@ void UQRCraftingWidget::BindComponent(UQRCraftingComponent* InCrafting, const FT
 	Crafting = InCrafting;
 	if (TitleText) TitleText->SetText(InTitle);
 	ListenForNotices();
+	ShowApart(false);
 	RebuildRecipeList();
 	RefreshDynamic();
 }
 
 FString UQRCraftingWidget::RecipeDisplayName(FName RecipeId) const
 {
+	if (FQRApart::IsJob(RecipeId)) return FQRApart::JobName(RecipeId).ToString();
 	const FQRRecipeTableRow* Row = Crafting ? Crafting->GetRecipe(RecipeId) : nullptr;
 	if (!Row) return RecipeId.ToString();
 	FString Name = !Row->DisplayName.IsEmpty() ? Row->DisplayName.ToString()
@@ -464,6 +482,11 @@ void UQRCraftingWidget::RebuildRecipeList()
 	if (FooterText) FooterText->SetText(FText::GetEmpty());
 
 	if (!Crafting) return;
+	if (bApart)
+	{
+		RebuildApartList();
+		return;
+	}
 	const TArray<FName> AllIds = Crafting->GetAllRecipeIds();
 	if (AllIds.Num() == 0)
 	{
@@ -540,7 +563,8 @@ void UQRCraftingWidget::RebuildRecipeList()
 			{
 				for (const FQRRecipeIngredient& Input : Recipe->GetIngredients())
 				{
-					if (FQRItemCatalog::DisplayNameOf(Input.ItemId).ToString().Contains(SearchTerm))
+					// Searching for a part finds what it may be used in, too.
+					if (UQRCraftingComponent::WantedName(Input.ItemId).ToString().Contains(SearchTerm))
 					{
 						bMatch = true;
 						break;
@@ -607,7 +631,7 @@ FString UQRCraftingWidget::BuildRecipeDetail(FName RecipeId, bool& bOutAvailable
 		if (Have < Ing.Quantity) bHaveAll = false;
 		if (!Inputs.IsEmpty()) Inputs += TEXT("    •    ");
 		Inputs += FString::Printf(TEXT("%s%s %d/%d%s"), Have >= Ing.Quantity ? TEXT("") : TEXT("Need "),
-			*FQRItemCatalog::DisplayNameOf(Ing.ItemId).ToString(), Have, Ing.Quantity,
+			*UQRCraftingComponent::WantedName(Ing.ItemId).ToString(), Have, Ing.Quantity,
 			Ing.bIsReusable ? TEXT(" (kept)") : TEXT(""));
 	}
 	FText Reason;
@@ -663,16 +687,26 @@ void UQRCraftingWidget::RefreshRows()
 UButton* UQRCraftingWidget::MakeQueueRow(const FName& RecipeId, const FString& DisplayName)
 {
 	if (!RecipeList || !WidgetTree) return nullptr;
+	const FQRRecipeTableRow* Recipe = Crafting ? Crafting->GetRecipe(RecipeId) : nullptr;
+	const UQRItemDefinition* Out = Recipe && !Recipe->OutputItemId.IsNone()
+		? UQRItemDefinition::FindById(Recipe->OutputItemId) : nullptr;
+	// Inputs with have/need, and why it's locked: RefreshRows fills the detail.
+	RowRefs.Add(MakeCard(Out, DisplayName, Recipe ? Recipe->CraftTimeSeconds : 0.0f, RecipeId, true));
+	return RowRefs.Last().Queue.Get();
+}
+
+FQRCraftRowRefs UQRCraftingWidget::MakeCard(const UQRItemDefinition* Shown, const FString& DisplayName, float Seconds,
+	FName Request, bool bPin)
+{
+	FQRCraftRowRefs Refs;
+	if (!RecipeList || !WidgetTree) return Refs;
 
 	UVerticalBox* Block = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
 	UHorizontalBox* Row = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass());
 	Block->AddChildToVerticalBox(Row);
-	const FQRRecipeTableRow* Recipe = Crafting ? Crafting->GetRecipe(RecipeId) : nullptr;
-	const UQRItemDefinition* Out = Recipe && !Recipe->OutputItemId.IsNone()
-		? UQRItemDefinition::FindById(Recipe->OutputItemId) : nullptr;
-	if (Out)
+	if (Shown)
 	{
-		if (auto* Tex = QRItemPresentation::Icon(Out))
+		if (auto* Tex = QRItemPresentation::Icon(Shown))
 		{
 			auto* Frame = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass());
 			Frame->SetWidthOverride(56);
@@ -703,28 +737,31 @@ UButton* UQRCraftingWidget::MakeQueueRow(const FName& RecipeId, const FString& D
 		NameSlot->SetPadding(FMargin(10,3));
 	}
 
-	if (Recipe && Recipe->CraftTimeSeconds>0.f)
+	if (Seconds>0.f)
 	{
 		auto* Duration = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
 		QRFieldUI::Type(Duration,11,QRFieldUI::Soft);
-		Duration->SetText(FText::FromString(FString::Printf(TEXT("%gs"),double(Recipe->CraftTimeSeconds))));
+		Duration->SetText(FText::FromString(FString::Printf(TEXT("%gs"),double(Seconds))));
 		auto* DurationSlot = Row->AddChildToHorizontalBox(Duration);
 		DurationSlot->SetVerticalAlignment(VAlign_Center);
 		DurationSlot->SetPadding(FMargin(0,0,8,0));
 	}
-	auto* Pin = WidgetTree->ConstructWidget<UQRRecipeQueueButton>(UQRRecipeQueueButton::StaticClass());
-	Pin->RecipeId = RecipeId;
-	Pin->FavoriteOwner = this;
-	const bool bPinned = Favorites.Contains(RecipeId);
-	auto* PinText = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
-	PinText->SetText(FText::FromString(bPinned ? TEXT("Unpin") : TEXT("Pin")));
-	QRFieldUI::Type(PinText,11,bPinned ? QRFieldUI::Dawn : QRFieldUI::Soft);
-	QRFieldUI::Style(Pin,QRFieldUI::Ink,10,7);
-	Pin->SetContent(PinText);
-	Row->AddChildToHorizontalBox(Pin)->SetVerticalAlignment(VAlign_Center);
+	if (bPin)
+	{
+		auto* Pin = WidgetTree->ConstructWidget<UQRRecipeQueueButton>(UQRRecipeQueueButton::StaticClass());
+		Pin->RecipeId = Request;
+		Pin->FavoriteOwner = this;
+		const bool bPinned = Favorites.Contains(Request);
+		auto* PinText = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
+		PinText->SetText(FText::FromString(bPinned ? TEXT("Unpin") : TEXT("Pin")));
+		QRFieldUI::Type(PinText,11,bPinned ? QRFieldUI::Dawn : QRFieldUI::Soft);
+		QRFieldUI::Style(Pin,QRFieldUI::Ink,10,7);
+		Pin->SetContent(PinText);
+		Row->AddChildToHorizontalBox(Pin)->SetVerticalAlignment(VAlign_Center);
+	}
 
 	UQRRecipeQueueButton* Btn = WidgetTree->ConstructWidget<UQRRecipeQueueButton>(UQRRecipeQueueButton::StaticClass());
-	Btn->RecipeId   = RecipeId;
+	Btn->RecipeId   = Request;
 	Btn->TargetComp = Crafting;
 	UTextBlock* BtnLabel = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
 	BtnLabel->SetText(FText::FromString(TEXT("Craft")));
@@ -740,7 +777,6 @@ UButton* UQRCraftingWidget::MakeQueueRow(const FName& RecipeId, const FString& D
 		BtnSlot->SetPadding(FMargin(4));
 	}
 
-	// Inputs with have/need, and why it's locked (RefreshRows fills it).
 	UTextBlock* Detail = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
 	{
 		FSlateFontInfo Font = Detail->GetFont();
@@ -765,14 +801,178 @@ UButton* UQRCraftingWidget::MakeQueueRow(const FName& RecipeId, const FString& D
 	Stripe->SetContent(Card);
 	Gap->SetContent(Stripe);
 	RecipeList->AddChild(Gap);
-	FQRCraftRowRefs& Refs = RowRefs.AddDefaulted_GetRef();
-	Refs.RecipeId = RecipeId;
+	Refs.RecipeId = Request;
 	Refs.Stripe   = Stripe;
 	Refs.Name     = Name;
 	Refs.Detail   = Detail;
 	Refs.Queue    = Btn;
 	Refs.Label    = BtnLabel;
-	return Btn;
+	return Refs;
+}
+
+// ─── Taking things apart ─────────────────────────────
+
+const UQRInventoryComponent* UQRCraftingWidget::PlayerPack() const
+{
+	const APawn* Pawn = GetOwningPlayerPawn();
+	return Pawn ? Pawn->FindComponentByClass<UQRInventoryComponent>() : nullptr;
+}
+
+uint32 UQRCraftingWidget::PackState() const
+{
+	uint32 Sum = 0;
+	auto Mix = [&Sum](const UQRItemInstance* Item, uint32 Where)
+	{
+		if (!Item || !Item->IsValid()) return;
+		uint32 One = HashCombine(GetTypeHash(Item->Definition->ItemId), GetTypeHash(Item->InstanceGuid));
+		One = HashCombine(One, GetTypeHash(Item->Quantity));
+		One = HashCombine(One, GetTypeHash(FMath::RoundToInt(Item->Durability)));
+		One = HashCombine(One, GetTypeHash(Item->LoadedRounds));
+		One = HashCombine(One, GetTypeHash(Item->FittedParts.Num() * 2 + (Item->LiquidML > 0 ? 1 : 0)));
+		Sum = HashCombine(Sum, HashCombine(One, Where));
+	};
+	if (const UQRInventoryComponent* Pack = PlayerPack())
+	{
+		for (const UQRItemInstance* Item : Pack->Items) Mix(Item, 0);
+		TArray<UQRItemInstance*> Worn;
+		Pack->GetEquippedInstances(Worn);
+		for (const UQRItemInstance* Item : Worn) Mix(Item, 1);
+	}
+	return Sum;
+}
+
+void UQRCraftingWidget::ToggleApart()
+{
+	QRUISound::PlayClick(this);
+	ShowApart(!bApart);
+	ApplyFilters();
+}
+
+void UQRCraftingWidget::ShowApart(bool bOn)
+{
+	const FName Here = Crafting ? Crafting->GetEffectiveStationTag().GetTagName() : NAME_None;
+	const bool bCan = FQRApart::DoneAt(Here);
+	bApart = bOn && bCan;
+	const ESlateVisibility Lists = bApart ? ESlateVisibility::Collapsed : ESlateVisibility::Visible;
+	if (Categories) Categories->SetVisibility(Lists);
+	if (ReadyButton) ReadyButton->SetVisibility(Lists);
+	if (FavoritesButton) FavoritesButton->SetVisibility(Lists);
+	if (Search) Search->SetHintText(FText::FromString(bApart ? TEXT("Find a thing in your pack") : TEXT("Find a recipe or ingredient")));
+	if (ApartButton)
+	{
+		ApartButton->SetVisibility(bCan ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
+		QRFieldUI::Style(ApartButton, bApart ? QRFieldUI::Action : QRFieldUI::Well);
+		if (UTextBlock* Caption = Cast<UTextBlock>(ApartButton->GetContent()))
+			Caption->SetText(FText::FromString(bApart ? TEXT("Back to recipes") : TEXT("Take apart")));
+	}
+}
+
+namespace QRApartList
+{
+	// "Carbine, Red Dot Sight and 4 more"
+	static FString Names(const TArray<FString>& All)
+	{
+		constexpr int32 Most = 6;
+		FString Out;
+		for (int32 I = 0; I < All.Num() && I < Most; ++I) Out += (I > 0 ? TEXT(", ") : TEXT("")) + All[I];
+		if (All.Num() > Most) Out += FString::Printf(TEXT(" and %d more"), All.Num() - Most);
+		return Out;
+	}
+
+	static FString Detail(const FQRApart& What, int32 Have)
+	{
+		FString Out = TEXT("Gives ") + FQRApart::List(What.Parts);
+		if (!What.Sound.IsEmpty()) Out += TEXT("\nWorn. A sound one gives ") + FQRApart::List(What.Sound);
+		if (!What.Whole.IsEmpty()) Out += TEXT("\nComes off whole: ") + FQRApart::List(What.Whole);
+		if (What.bWaterLost) Out += TEXT("\nThe water in it is poured out");
+		if (What.Batch > 1) Out += FString::Printf(TEXT("\n%d go in at a time, you have %d"), What.Batch, Have);
+		return Out;
+	}
+}
+
+void UQRCraftingWidget::RebuildApartList()
+{
+	PackSeen = PackState();
+	const UQRInventoryComponent* Pack = PlayerPack();
+	if (!Pack) return;
+	const FName Here = Crafting->GetEffectiveStationTag().GetTagName();
+
+	struct FThing { const UQRItemInstance* Item; FQRApart What; FString Name; int32 Have; };
+	TArray<FThing> Fit;
+	TArray<FString> InUse;
+	TMap<FString, TArray<FString>> Elsewhere, Whole;   // bench, or reason -> names
+	const auto Matches = [this](const FString& Name) { return SearchTerm.IsEmpty() || Name.Contains(SearchTerm); };
+	for (const UQRItemInstance* Item : Pack->Items)
+	{
+		if (!Item || !Item->IsValid()) continue;
+		const FName ItemId = Item->Definition->ItemId;
+		const FString Name = FQRItemCatalog::DisplayNameOf(ItemId).ToString();
+		if (!Matches(Name)) continue;
+		const FQRApart What = FQRApart::Of(Item);
+		if (!What.Possible())
+		{
+			Whole.FindOrAdd(FQRApart::WhyNot(ItemId)).AddUnique(Name);
+			continue;
+		}
+		if (What.Station != Here)
+		{
+			const FGameplayTag There = FGameplayTag::RequestGameplayTag(What.Station, false);
+			Elsewhere.FindOrAdd(UQRCraftingComponent::StationDisplayName(There)).AddUnique(Name);
+			continue;
+		}
+		// Loose parts and rounds are one row, however many stacks they fill. A
+		// thing with a condition of its own is always a row of its own.
+		FThing* Same = Item->Durability >= 0.0f ? nullptr : Fit.FindByPredicate([ItemId](const FThing& Other)
+		{
+			return Other.Item->Definition->ItemId == ItemId && Other.Item->Durability < 0.0f;
+		});
+		if (Same) Same->Have += Item->Quantity;
+		else Fit.Add({ Item, What, Name, Item->Quantity });
+	}
+	TArray<UQRItemInstance*> Worn;
+	Pack->GetEquippedInstances(Worn);
+	for (const UQRItemInstance* Item : Worn)
+	{
+		if (!Item || !Item->IsValid()) continue;
+		const FString Name = FQRItemCatalog::DisplayNameOf(Item->Definition->ItemId).ToString();
+		const FQRApart What = FQRApart::Of(Item);
+		if (Matches(Name) && What.Possible() && What.Station == Here) InUse.AddUnique(Name);
+	}
+
+	Fit.Sort([](const FThing& A, const FThing& B) { return A.Name < B.Name; });
+	AddSectionHeader(TEXT("From your pack"));
+	if (Fit.IsEmpty()) AddInfoLine(SearchTerm.IsEmpty() ? TEXT("Nothing in your pack comes apart at this bench.")
+		: TEXT("No matches here. Try clearing the search."), QRFieldUI::Soft);
+	for (const FThing& Thing : Fit)
+	{
+		const float Most = Thing.Item->Definition->MaxDurability;
+		FString Title = Thing.Name;
+		if (Most > 0.0f && Thing.Item->Durability >= 0.0f)
+			Title += FString::Printf(TEXT("   /   %d%%"), FMath::RoundToInt(100.0f * FMath::Clamp(Thing.Item->Durability / Most, 0.0f, 1.0f)));
+		else if (Thing.Have > 1) Title += FString::Printf(TEXT("  x%d"), Thing.Have);
+		const FQRCraftRowRefs Card = MakeCard(Thing.Item->Definition, Title, Thing.What.Seconds, FQRApart::RequestFor(Thing.Item), false);
+		const bool bEnough = Thing.Have >= Thing.What.Batch;
+		if (UTextBlock* T = Card.Detail.Get())
+		{
+			T->SetText(FText::FromString(QRApartList::Detail(Thing.What, Thing.Have)));
+			T->SetColorAndOpacity(FSlateColor(bEnough ? QRFieldUI::Soft : QRFieldUI::Dawn));
+		}
+		if (UBorder* Edge = Card.Stripe.Get()) Edge->SetBrushColor(bEnough ? QRFieldUI::Ice : QRFieldUI::Dawn);
+		if (UTextBlock* Label = Card.Label.Get()) Label->SetText(FText::FromString(TEXT("Take apart")));
+		if (UButton* B = Card.Queue.Get()) B->SetIsEnabled(bEnough);
+	}
+	if (!InUse.IsEmpty()) AddInfoLine(TEXT("Worn or in your hands, so put it in your pack first: ") + QRApartList::Names(InUse), QRFieldUI::Dawn);
+	if (!Elsewhere.IsEmpty()) AddSectionHeader(TEXT("At another bench"));
+	for (const auto& Pair : Elsewhere)
+		AddInfoLine(FString::Printf(TEXT("%s: %s"), *Pair.Key, *QRApartList::Names(Pair.Value)), QRFieldUI::Soft);
+	if (!Whole.IsEmpty()) AddSectionHeader(TEXT("Stays whole"));
+	for (const auto& Pair : Whole)
+		AddInfoLine(FString::Printf(TEXT("%s: %s"), *QRApartList::Names(Pair.Value), *Pair.Key), QRFieldUI::Soft);
+	if (FooterText)
+	{
+		FooterText->SetText(FText::FromString(TEXT("The thing lies on the bench until the work is done. Cancel, and you get it back as it was.\n\n")
+			TEXT("A worn thing gives fewer parts. What is fitted to a gun, and the rounds in it, always come off whole.")));
+	}
 }
 
 void UQRCraftingWidget::NativeTick(const FGeometry& InGeometry, float DeltaTime)
@@ -784,8 +984,8 @@ void UQRCraftingWidget::NativeTick(const FGeometry& InGeometry, float DeltaTime)
 	{
 		// Research finished while the window was open: show the new recipes.
 		RelistAccum = 0.0f;
-		bool bChanged = Crafting && CountKnownRecipes()!=LastKnownCount;
-		if (Crafting && bOnlyReady && !bChanged)
+		bool bChanged = Crafting && !bApart && CountKnownRecipes()!=LastKnownCount;
+		if (Crafting && bOnlyReady && !bApart && !bChanged)
 		{
 			for (FName Id : Crafting->GetAllRecipeIds())
 			{
@@ -803,6 +1003,7 @@ void UQRCraftingWidget::NativeTick(const FGeometry& InGeometry, float DeltaTime)
 	if (RefreshAccum >= 0.25f)
 	{
 		RefreshAccum = 0.0f;
+		if (bApart && PackState() != PackSeen) RebuildRecipeList();
 		RefreshDynamic();
 	}
 }
@@ -832,6 +1033,7 @@ void UQRCraftingWidget::RefreshDynamic()
 		}
 		CurrentTaskText->SetText(FText::FromString(Body));
 	}
+	RefreshStabilizer();
 	RefreshFuel();
 	RefreshRows();
 	if (QueueCountText)
@@ -842,6 +1044,35 @@ void UQRCraftingWidget::RefreshDynamic()
 		if (Crafting->RecipeQueue.Num()>5) Body += TEXT("\n…");
 		QueueCountText->SetText(FText::FromString(Body));
 	}
+}
+
+void UQRCraftingWidget::RefreshStabilizer()
+{
+	if (!StabilizerText || !StabilizerButton || !StabilizerButtonText || !Crafting) return;
+	const bool bUses = Crafting->bNeedsStabilizer;
+	StabilizerText->SetVisibility(bUses ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
+	StabilizerButton->SetVisibility(bUses ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
+	if (!bUses) return;
+	const bool bIn = Crafting->bStabilizerFitted;
+	StabilizerText->SetText(Crafting->GetStabilizerLine());
+	StabilizerText->SetColorAndOpacity(FSlateColor(bIn ? QRFieldUI::Ice : QRFieldUI::Danger));
+	const AQRCharacter* Player = Cast<AQRCharacter>(GetOwningPlayerPawn());
+	const UQRInventoryComponent* Pack = Player ? Player->Inventory.Get() : nullptr;
+	const bool bHas = Pack && Pack->CountItem(UQRCraftingComponent::StabilizerItemId()) > 0;
+	StabilizerButtonText->SetText(FText::FromString(bIn
+		? (Crafting->IsCrafting() ? TEXT("In use until this task is done") : TEXT("Take the stabilizer out"))
+		: (bHas ? TEXT("Bolt in the Inverter Module") : TEXT("No Inverter Module in your pack"))));
+	StabilizerButton->SetIsEnabled(bIn ? !Crafting->IsCrafting() : bHas);
+}
+
+void UQRCraftingWidget::HandleStabilizer()
+{
+	// Decided by the host, like fuel; a refusal comes back in HandleNotice.
+	const AQRCharacter* Player = Cast<AQRCharacter>(GetOwningPlayerPawn());
+	if (!Crafting || !Player) return;
+	QRUISound::PlayClick(this);
+	Crafting->RequestCommand(Crafting->bStabilizerFitted ? UQRCraftingComponent::CmdStabilizerTake()
+		: UQRCraftingComponent::CmdStabilizerFit(), NAME_None, Player->HandCrafting.Get());
 }
 
 void UQRCraftingWidget::RefreshFuel()

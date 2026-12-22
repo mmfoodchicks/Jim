@@ -51,11 +51,11 @@ int main(int Argc, char** Argv)
 	// buying: one paid level at a time, none past the cap
 	assert(CanBuy(Wood, 0, false) && !CanBuy(Wood, 0, true) && !CanBuy(Wood, 5, false) && CanBuy(Wood, 4, false));
 	assert(!Finishes(Wood, 49.9f) && Finishes(Wood, 50.f));
-	// a study nothing reads is not sold
-	assert(!Find("MR_REMNANT_INTERFERENCE")->Live && !CanBuy(*Find("MR_REMNANT_INTERFERENCE"), 0, false));
+	// the Remnant sites read this one now
+	assert(Find("MR_REMNANT_INTERFERENCE")->Live && CanBuy(*Find("MR_REMNANT_INTERFERENCE"), 0, false));
 	int Sold = 0;
 	for (const Def& D : Table) Sold += D.Live ? 1 : 0;
-	assert(Sold == 14);
+	assert(Sold == 15);
 
 	// yield carry: 1 unit at +5 % gives 21 units over 20 harvests, never a lost one
 	{

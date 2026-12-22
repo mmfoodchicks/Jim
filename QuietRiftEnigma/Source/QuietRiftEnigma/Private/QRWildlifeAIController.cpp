@@ -1,5 +1,7 @@
 #include "QRWildlifeAIController.h"
 #include "QRPredatorDirector.h"
+#include "QRFieldEffects.h"
+#include "QRRemnantSite.h"
 #include "QRCarcassSite.h"
 #include "QRMountHusbandryComponent.h"
 #include "QRNoise.h"
@@ -260,13 +262,20 @@ bool AQRWildlifeAIController::IsPawnBTDriven() const
 }
 
 
+bool AQRWildlifeAIController::LineOfSightTo(const AActor* Other, FVector ViewPoint, bool bAlternateChecks) const
+{
+	if (!Super::LineOfSightTo(Other, ViewPoint, bAlternateChecks)) return false;
+	const APawn* Me = GetPawn();
+	return !Me || !Other || !UQRFieldEffects::SmokeBetween(Me, Me->GetPawnViewLocation(), Other->GetActorLocation());
+}
+
 bool AQRWildlifeAIController::Senses(const APawn* Subject, double Distance) const
 {
 	if (Distance > PerceptionRadius) return false;
 	// The number on the player's noise meter. It wakes sleepers too.
 	if (Distance <= QRNoise::HeardAtCm(Subject)) return true;
 	const ACharacter* Walker = Cast<ACharacter>(Subject);
-	return QRWildlifeEcology::Sees(Distance, PerceptionRadius * QRSky::Sight(this), Subject->GetVelocity().Size2D(),
+	return QRWildlifeEcology::Sees(Distance, PerceptionRadius * QRSky::Sight(this) * UQRFieldEffects::ShownShare(Subject), Subject->GetVelocity().Size2D(),
 		Walker && Walker->bIsCrouched, WildlifePawn->AIState == EQRWildlifeAIState::Sleeping)
 		&& LineOfSightTo(Subject);
 }
@@ -290,6 +299,7 @@ void AQRWildlifeAIController::ReportDisturbance(UWorld* World, AActor* Source,
 		AQRCharacter* Guest = Cast<AQRCharacter>(Source);
 		if (Guest && Guest->IsPlayerControlled() && !Guest->IsLocallyControlled()) Guest->Client_OwnBlow(Radius);
 		UQRPredatorDirector::Heard(World, Origin, Radius);
+		AQRRemnantSite::Heard(World, Source, Origin, Radius);
 	}
 	const float Now = World->GetTimeSeconds();
 	for (TActorIterator<AQRWildlifeBase> It(World); It; ++It)
@@ -605,7 +615,7 @@ void AQRWildlifeAIController::FinishRoam(float Now)
 	// Nestweavers skim between glides without joining a land herd or
 	// walking to water. Their capsule still follows the ground mesh.
 	const bool bDrifter = WildlifePawn->SpeciesId == TEXT("ANI_NESTWEAVER_DRIFTER");
-	if ((bDrifter || CanForage()) && Now >= NextGrazeSec && WildlifePawn->GetCharacterMovement()->IsMovingOnGround())
+	if (!bTrekking && (bDrifter || CanForage()) && Now >= NextGrazeSec && WildlifePawn->GetCharacterMovement()->IsMovingOnGround())
 	{
 		SetState(EQRWildlifeAIState::Grazing);
 		DwellUntilSec = Now + 5.f;
@@ -628,10 +638,20 @@ FVector AQRWildlifeAIController::PickWanderTarget() const
 		FMath::Sin(Angle) * Dist,
 		0.0f);
 
+	// Its range has moved on: there first, in legs its nav mesh reaches.
+	const FVector Standing = WildlifePawn->GetActorLocation();
+	const FVector Way = HomeLocation - Standing;
+	const bool bBehind = StayRadius <= 0.f && Way.SizeSquared2D() > FMath::Square(bTrekking ? 600.0 : Range + 1200.0);
+	if (bBehind)
+	{
+		Raw = Standing + Way.GetSafeNormal2D().RotateAngleAxis(FMath::FRandRange(-14.0, 14.0), FVector::UpVector)
+			* FMath::Min(Way.Size2D(), 2000.0);
+	}
+
 	// Drift toward the local herd, with a short personal-space push.
 	// Solitary animals keep their own home range. So does a mount that
 	// was told to wait.
-	if (WildlifePawn->HerdGroupId && CanForage() && StayRadius <= 0.f)
+	if (!bBehind && WildlifePawn->HerdGroupId && CanForage() && StayRadius <= 0.f)
 	{
 		const FVector Here = WildlifePawn->GetActorLocation();
 		FVector Sum = FVector::ZeroVector, Push = FVector::ZeroVector;
@@ -661,7 +681,7 @@ FVector AQRWildlifeAIController::PickWanderTarget() const
 	if (Nav)
 	{
 		FNavLocation Out;
-		if (Nav->ProjectPointToNavigation(Raw, Out, FVector(200.0f, 200.0f, 400.0f)))
+		if (Nav->ProjectPointToNavigation(Raw, Out, FVector(200.0f, 200.0f, bBehind ? 1200.0f : 400.0f)))
 		{
 			return Out.Location;
 		}
@@ -1329,7 +1349,7 @@ void AQRWildlifeAIController::Think()
 			OnHuntSpotted(Now);
 			break;
 		}
-		if (Now >= DwellUntilSec)
+		if (Now >= DwellUntilSec || bTrekking)
 		{
 			if (Now < InvestigateUntil)
 			{
@@ -1338,8 +1358,8 @@ void AQRWildlifeAIController::Think()
 				SetState(EQRWildlifeAIState::Wandering);
 				break;
 			}
-			if (CanForage() && StayRadius <= 0.f && Now >= NextWaterSec && StartWaterTrip(Now)) break;
-			if (Now >= NextRestSec && StartRest(Now)) break;
+			if (!bTrekking && CanForage() && StayRadius <= 0.f && Now >= NextWaterSec && StartWaterTrip(Now)) break;
+			if (!bTrekking && Now >= NextRestSec && StartRest(Now)) break;
 			RequestRoam(PickWanderTarget());
 			SetState(EQRWildlifeAIState::Wandering);
 			bMoveOutstanding = true;

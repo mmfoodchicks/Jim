@@ -1,6 +1,7 @@
 // g++ -std=c++20 -Wall -Wextra -Werror -I ../../Source/QuietRiftEnigma/Public story_rules.cpp -o /tmp/story && /tmp/story ../../Content/QuietRift/Data/DT_MissionsMainQuestline.csv
 #include "QREscapeRules.h"
 #include "QRStoryRules.h"
+#include <algorithm>
 #include <cassert>
 #include <fstream>
 #include <iostream>
@@ -202,15 +203,16 @@ int main(int Argc, char** Argv)
 	{
 		const Row& R = Table[Find("MQ_021")];
 		Facts W{};
-		W[F_WorldLeads] = LeadsInWorld(0, true, 5, 2);
-		W[F_Leads] = Leads(1, 0, 1);
+		W[F_WorldLeads] = LeadsInWorld(0, true, 5, 2, 4);
+		W[F_Leads] = 2;
 		assert(Target(R.Lines[0], W) == 3 && !LineMet(R.Lines[0], W));
-		W[F_Leads] = Leads(1, 1, 1);                        // two fragments were sold: a post and a friend will do
+		W[F_Leads] = 3;                                     // of any three kinds (obscura_rules.cpp)
 		assert(LineMet(R.Lines[0], W));
-		W[F_WorldLeads] = LeadsInWorld(1, false, 0, 0);    // one fragment out of a trade, nothing else out there
+		W[F_WorldLeads] = LeadsInWorld(1, false, 0, 0, 0);    // one fragment out of a trade, nothing else out there
 		W[F_Leads] = 1;
 		assert(Target(R.Lines[0], W) == 1 && LineMet(R.Lines[0], W) && !Absent(R, W));
-		W[F_WorldLeads] = LeadsInWorld(0, false, 0, 0);
+		assert(LeadsInWorld(0, false, 9, 0, 0) == 3 && LeadsInWorld(0, false, 0, 9, 1) == 3);   // only what counts
+		W[F_WorldLeads] = LeadsInWorld(0, false, 0, 0, 0);
 		assert(Absent(R, W));                                // no capital, no wrecks: the chapter is left out
 	}
 	// ── nobody to feed ──
@@ -315,6 +317,10 @@ int main(int Argc, char** Argv)
 		O.Path = Ending::Escape;
 		const auto Lifted = Report(O);
 		assert(Lifted.size() == 9 && Lifted[0] == "Day 41. The colony chose: to build a way off." && Lifted[1].find("one sleeper") != std::string::npos);
+		O.CapitalDay = 31; O.Relays = 1; O.SitesBurned = 2;
+		const auto Far = Report(O);
+		assert(Far.size() == Lifted.size() + 2);
+		assert(std::find(Far.begin(), Far.end(), "Your relay runs at 1 Remnant site. 2 Remnant sites are burned out.") != Far.end());
 		Outcome Empty;
 		const auto Bare = Report(Empty);
 		assert(Bare.size() == 7 && Bare[1] == "Nobody else lives in the camp. You held it alone." &&

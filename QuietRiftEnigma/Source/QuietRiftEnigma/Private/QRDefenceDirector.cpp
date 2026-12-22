@@ -1,4 +1,5 @@
 #include "QRDefenceDirector.h"
+#include "QRFieldEffects.h"
 #include "QRArmoryRackActor.h"
 #include "QRCampSimComponent.h"
 #include "QRCharacter.h"
@@ -470,7 +471,7 @@ AActor* UQRDefenceDirector::NearestRaider(const FVector& From, float WithinCm) c
 		AActor* Body = Raider ? Raider->GetOwner() : nullptr;
 		if (!Body || Raider->State == EQRRaidPartyState::Dead || !Raider->IsRaiding()) continue;
 		const double Away = FVector::DistSquared(Body->GetActorLocation(), From);
-		if (Away >= Near) continue;
+		if (Away >= Near || UQRFieldEffects::SmokeBetween(this, From, Body->GetActorLocation())) continue;
 		Near = Away;
 		Best = Body;
 	}
@@ -493,6 +494,9 @@ AActor* UQRDefenceDirector::NearestVictim(const UQRRaidPartyAI& Raider, float Wi
 		if (!Who || Who == Me || Who == Not || Who->IsHidden() || !QRDefenceWork::Alive(Who)) continue;
 		if (bNotOnPosts && PostHeldBy(Who)) continue;
 		const double Away = FVector::DistSquared(Who->GetActorLocation(), Here);
+		// Through smoke they only find somebody by ear.
+		if (UQRFieldEffects::SmokeBetween(this, Here, Who->GetActorLocation()) &&
+			Away > FMath::Square(double(QRNoise::HeardAtCm(Cast<APawn>(Who))))) continue;
 		if (const APawn* Pawn = Cast<APawn>(Who); Pawn && Pawn->IsPlayerControlled())
 		{
 			// A crouch halves how far off they pick somebody out; a run is heard

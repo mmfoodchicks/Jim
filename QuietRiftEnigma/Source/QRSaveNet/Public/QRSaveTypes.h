@@ -332,6 +332,11 @@ struct QRSAVENET_API FQRBuildableSaveData
 	UPROPERTY() TMap<FName, float> DryingHours;
 	UPROPERTY() float ColdHours = 0.0f;
 
+	// Workshop (v16): the Inverter Module bolted into a Remnant Printer, and
+	// the thing being taken apart at a bench: it has left its owner's pack.
+	UPROPERTY() bool bStabilizer = false;
+	UPROPERTY() TArray<FQRItemSaveData> WorkItems;
+
 	// Pens, troughs and waterers (v16). A trough's fodder is StoredItems.
 	UPROPERTY() FQRPenSaveData Pen;
 };
@@ -628,6 +633,26 @@ struct QRSAVENET_API FQRMilkedSave
 	UPROPERTY() double Hour = 0.0;
 };
 
+// SaveVersion 16: the herds that move from pasture to pasture. Where each one
+// is follows from Days; Met is where people last saw a herd they know.
+USTRUCT()
+struct QRSAVENET_API FQRHerdMetSave
+{
+	GENERATED_BODY()
+	UPROPERTY() int32 X = 0;
+	UPROPERTY() int32 Y = 0;
+	UPROPERTY() int32 Slot = 0;
+	UPROPERTY() int32 Pasture = 0;
+};
+USTRUCT()
+struct QRSAVENET_API FQRHerdSaveData
+{
+	GENERATED_BODY()
+	UPROPERTY() double Days = -1.0;
+	UPROPERTY() int32 Tracked = 0;
+	UPROPERTY() TArray<FQRHerdMetSave> Met;
+};
+
 // SaveVersion 16: a travois or drag sled standing in the world with its
 // load (AQRDragSled). One that is being pulled is saved where it is.
 USTRUCT()
@@ -706,6 +731,12 @@ struct QRSAVENET_API FQRStorySaveData
 	UPROPERTY() bool bSignalHeard=false;
 	// The outcome record, one sentence per entry, as written at the ending.
 	UPROPERTY() TArray<FString> Report;
+	// The trail to the capital (QRObscuraRules.h): the most of each kind of
+	// lead ever held, whether the place was seen (1) and known for what it is
+	// (2), and the day of that.
+	UPROPERTY() TArray<int32> Trail;
+	UPROPERTY() uint8 Obscura=0;
+	UPROPERTY() int32 ObscuraDay=0;
 };
 
 // SaveVersion 16: what a raid cost, as the journal tells it. The same record
@@ -743,6 +774,112 @@ struct QRSAVENET_API FQRPostSaveData
 	UPROPERTY() int32 GuardsLeft=-1;       // -1 = full strength
 	UPROPERTY() float Relief=0.0f;         // hours towards the next guard
 	UPROPERTY() float Work=0.0f;           // 0..1 of the job done
+};
+
+// SaveVersion 16: one errand that is running (QRMissionErrand). Which one it
+// is and what it asks for stands in its table; this is who, where and how far.
+USTRUCT()
+struct QRSAVENET_API FQRErrandSaveData
+{
+	GENERATED_BODY()
+
+	UPROPERTY() FName   Id;
+	UPROPERTY() uint8   Step = 0;          // QRMissionErrand::EStep
+	UPROPERTY() int32   Way = -1;          // the answer that was chosen
+	UPROPERTY() int32   Roll = 0;          // 0..99, thrown when it began
+	UPROPERTY() float   Hours = 0.0f;      // since it began
+	UPROPERTY() float   StepHours = 0.0f;  // since this step began
+	UPROPERTY() FString Subject;           // who it is about
+	UPROPERTY() FString Teller;            // who of the camp tells it
+	UPROPERTY() FName   CampId;            // another camp it is about
+	UPROPERTY() FVector Place = FVector::ZeroVector;
+	UPROPERTY() FString PlaceName;
+	UPROPERTY() FVector Where = FVector::ZeroVector;   // the person, animal or damage
+	UPROPERTY() FString What;
+	UPROPERTY() int32   Number = 0;
+	UPROPERTY() FName   Item;              // a repeatable mission: the id its goal names
+	UPROPERTY() FString Purpose;           // and what that is for, in words
+	UPROPERTY() int32   Beside = 0;        // tasks they finished with a player near
+	UPROPERTY() TArray<FVector> Spots;     // the things out there that belong to it
+	UPROPERTY() int32   Used = 0;          // bit per spot
+	UPROPERTY() bool    bBack = false;
+	UPROPERTY() bool    bAnimalDead = false;   // the one that came with it
+	UPROPERTY() float   Quiet = 0.0f;      // seconds
+	UPROPERTY() int32   Evenings = 0;
+	UPROPERTY() int32   LastEvening = -1;  // day number
+	UPROPERTY() TArray<FString> Asked;
+	UPROPERTY() float   Held = 0.0f;       // hours everything else has been in order
+	UPROPERTY() TArray<int32> Best;        // per clause of this step
+	UPROPERTY() TArray<int32> Start;
+};
+
+USTRUCT()
+struct QRSAVENET_API FQRErrandPastSaveData
+{
+	GENERATED_BODY()
+
+	UPROPERTY() FName  Id;
+	UPROPERTY() int32  Times = 0;
+	UPROPERTY() double EndedHour = 0.0;    // AQRGameMode::GetTotalGameHours
+};
+
+// SaveVersion 16: the side quests (UQRMissionQuests).
+USTRUCT()
+struct QRSAVENET_API FQRQuestSaveData
+{
+	GENERATED_BODY()
+
+	UPROPERTY() TArray<FQRErrandSaveData>     Open;
+	UPROPERTY() TArray<FQRErrandPastSaveData> Past;
+	UPROPERTY() int32  LastSort = -1;          // QRQuest::Sort
+	UPROPERTY() double LastBeganHour = -1000.0;
+	UPROPERTY() TArray<int32> PlacesUsed;      // no place carries the same quest twice
+	UPROPERTY() TMap<FString, float> Lifts;    // who rests how much above the common mood
+	// The repeatable missions (QRMissionTaskRules.h): the last one, and what
+	// the last few were about, so that nothing comes twice running.
+	UPROPERTY() FName  LastTask;
+	UPROPERTY() double LastTaskHour = -1000.0;
+	UPROPERTY() TArray<FName>   TaskAbout;     // newest last
+	UPROPERTY() TArray<FVector> Roads;         // where the ways with a light half way lead
+};
+
+// SaveVersion 16: one Remnant site (AQRRemnantSite). A site without a row is
+// asleep and nobody has touched it.
+USTRUCT()
+struct QRSAVENET_API FQRRemnantSaveData
+{
+	GENERATED_BODY()
+	UPROPERTY() FName Id;                  // "Remnant_00" to "Remnant_03"
+	UPROPERTY() uint8 Wake=0;              // EQRRemnantWakeState
+	UPROPERTY() float Level=0.0f;          // 0..100, what moves the state
+	UPROPERTY() float OverLeft=0.0f;       // seconds of an overclock still to come
+	UPROPERTY() float SpentHours=0.0f;     // until it can overclock again
+	UPROPERTY() double LastHours=-1.0;     // total game hours up to which it was run
+	UPROPERTY() uint8 Taken=0;             // one bit per spot (QRRemnant::ESpot)
+	UPROPERTY() uint8 Fed=0;               // the same: slabs that were given power
+	UPROPERTY() uint8 Words=0;             // most language fragments ever read there at once
+	UPROPERTY() double SpokenHours=-1000.0;
+	UPROPERTY() float EyeHealth=0.0f;      // 0 = whole
+	UPROPERTY() double EyeBlindUntil=0.0;  // total game hours
+	UPROPERTY() uint8 Hold=0;              // QRRemnant::EHold
+	// Whose people hold it, or want it back, and what comes next.
+	UPROPERTY() FName HolderCamp;
+	UPROPERTY() FString HolderName;
+	UPROPERTY() int32 Guards=0;            // of the garrison, still alive
+	UPROPERTY() int32 GuardsFull=0;
+	UPROPERTY() float Relief=0.0f;         // hours towards the next guard
+	UPROPERTY() float ClockHours=0.0f;     // until somebody comes for it (QRRemnant::FClock)
+	UPROPERTY() int32 ClockTimes=0;
+	UPROPERTY() bool bWarned=false;
+	UPROPERTY() int32 Party=0;             // of theirs, there to take it
+	UPROPERTY() float PartyHours=0.0f;     // for so long
+	UPROPERTY() bool bCore=false;          // in the relay
+	UPROPERTY() bool bStabilizer=false;
+	UPROPERTY() uint8 Tray=0;              // things waiting in it
+	UPROPERTY() float TrayHours=0.0f;      // towards the next
+	UPROPERTY() bool bPapers=false;        // the garrison's chest is still full
+	UPROPERTY() bool bBurning=false;       // its heart is cut: it blows when the overclock ends
+	UPROPERTY() TArray<int32> Tally;       // what happened there, by QRRemnant::ETally
 };
 
 // SaveVersion 16: people who left another camp and ask to be let into the
@@ -816,6 +953,7 @@ struct QRSAVENET_API FQRGameSaveData
 	UPROPERTY() FQRStorySaveData Story;
 	UPROPERTY() FQRNeighbourSaveData Neighbours;
 	UPROPERTY() FQRDefenceSaveData Defence;
+	UPROPERTY() FQRQuestSaveData Quests;
 
 	// SaveVersion 16: contamination on each farm bed (empty = clean beds).
 	UPROPERTY() TArray<FQRPlotHygieneSaveData> PlotHygiene;
@@ -824,6 +962,7 @@ struct QRSAVENET_API FQRGameSaveData
 	UPROPERTY() TArray<FQRFaunaCellSave> FaunaCells;
 	UPROPERTY() TArray<FQRMountSaveData> TamedMounts;
 	UPROPERTY() TArray<FQRMilkedSave> Milked;
+	UPROPERTY() FQRHerdSaveData Herds;
 
 	// SaveVersion 16: hauling sleds and what is on them. Empty on older saves.
 	UPROPERTY() TArray<FQRSledSaveData> Sleds;
@@ -835,6 +974,10 @@ struct QRSAVENET_API FQRGameSaveData
 	// SaveVersion 16: the storm that is on and the one that comes next.
 	UPROPERTY() FQRWeatherSaveData Weather;
 	UPROPERTY() FQRPredatorSaveData Predators;
+
+	// SaveVersion 16: the state of the Remnant sites and what was taken from
+	// them. Older saves: every site is asleep and whole.
+	UPROPERTY() TArray<FQRRemnantSaveData> Remnants;
 
 	// SaveVersion 2: the mission director's live instances (template id →
 	// current progress), so in-flight procedural missions resume mid-count.

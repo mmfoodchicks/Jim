@@ -441,6 +441,31 @@ bool FQRItemCatalog::GetSpec(FName ItemId, FQRItemSpec& Out)
 	{
 		S.MeshPath = TEXT("/Game/Meshes/Handheld/SM_CON_CLOTH_WIPES_BUNDLE.SM_CON_CLOTH_WIPES_BUNDLE");
 	}
+	// What animals give, and what is made of it: no bodies of their own yet.
+	else if (Id.StartsWith(TEXT("MAT_")) && Id.Contains(TEXT("_HIDE")))
+	{
+		if (Id != TEXT("MAT_RAW_HIDE")) S.MeshPath = TEXT("/Game/Meshes/Handheld/SM_MAT_RAW_HIDE.SM_MAT_RAW_HIDE");
+	}
+	else if (Id == TEXT("MAT_FILAMENT_CORD") || Id == TEXT("MAT_WISP_RIBBON"))
+	{
+		S.MeshPath = TEXT("/Game/Meshes/Handheld/SM_MAT_SINEW_STRAND.SM_MAT_SINEW_STRAND");
+	}
+	else if (Id == TEXT("EQP_SHELL_VEST"))
+	{
+		S.MeshPath = TEXT("/Game/Meshes/Handheld/SM_EQP_SCAVENGER_COMPOSITE_VEST.SM_EQP_SCAVENGER_COMPOSITE_VEST");
+	}
+	else if (Id == TEXT("EQP_IRONSTAG_CUIRASS"))
+	{
+		S.MeshPath = TEXT("/Game/Meshes/Handheld/SM_EQP_COMPOSITE_VEST.SM_EQP_COMPOSITE_VEST");
+	}
+	else if (Id == TEXT("EQP_WISP_CLOAK"))
+	{
+		S.MeshPath = TEXT("/Game/Meshes/Handheld/SM_EQP_FIELD_JACKET.SM_EQP_FIELD_JACKET");
+	}
+	else if (Id == TEXT("WPN_SHELL_SHIELD"))
+	{
+		S.MeshPath = TEXT("/Game/Meshes/Weapons/SM_WPN_WOOD_SHIELD.SM_WPN_WOOD_SHIELD");
+	}
 	else if (Id == TEXT("MED_ANTIPARASITIC"))
 	{
 		S.MeshPath = TEXT("/Game/Meshes/Handheld/SM_CON_THREADLOCK_VIAL.SM_CON_THREADLOCK_VIAL");
@@ -461,6 +486,13 @@ bool FQRItemCatalog::GetSpec(FName ItemId, FQRItemSpec& Out)
 		S.MeshPath = TEXT("/Game/DeepWaterStation/Meshes/SM_Device01.SM_Device01");
 	else if (Id == TEXT("REF_CRYO_CRADLE"))
 		S.MeshPath = TEXT("/Game/DeepWaterStation/Meshes/SM_OxygenCylinder01.SM_OxygenCylinder01");
+	// What the Remnant sites give: the relics we have bodies for stand in.
+	else if (Id == TEXT("TEC_LANGUAGE_FRAGMENT"))
+		S.MeshPath = TEXT("/Game/Meshes/Remnant/SM_REM_ART_SignalFragment.SM_REM_ART_SignalFragment");
+	else if (Id == TEXT("TEC_THERMAL_STABILIZER"))
+		S.MeshPath = TEXT("/Game/Meshes/Remnant/SM_REM_ART_PowerCell.SM_REM_ART_PowerCell");
+	else if (Id == TEXT("TEC_REMNANT_POWER_CORE"))
+		S.MeshPath = TEXT("/Game/Meshes/Remnant/SM_REM_ART_MemoryCore.SM_REM_ART_MemoryCore");
 	Out = S;
 	return true;
 }
@@ -481,6 +513,16 @@ void FQRItemCatalog::ApplyStats(UQRItemDefinition& Def)
 		case QRFood::EOrigin::Dish:
 		case QRFood::EOrigin::Dried:     Def.FoodOriginClass = EQRFoodOriginClass::ProcessedLocal; break;
 		default:                         Def.FoodOriginClass = EQRFoodOriginClass::Native;         break;
+		}
+	}
+	// The arsenal seeder leaves a placeholder for a text. Where the item table
+	// has a row, its name and use win.
+	if (Def.Description.ToString().EndsWith(TEXT("(crude arsenal)")))
+	{
+		if (const FMasterRow* Row = MasterRows().Find(Def.ItemId))
+		{
+			Def.DisplayName = FText::FromString(Row->Name);
+			Def.Description = FText::FromString(Row->Notes);
 		}
 	}
 	const FStatRow* R = StatRows().Find(Def.ItemId);

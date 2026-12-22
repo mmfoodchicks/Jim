@@ -76,6 +76,25 @@ public:
 	UFUNCTION(Exec)
 	void QRPredatorVisit();
 
+	// Remnant sites. Go: before the way into site 1 to 4 (1 = the Still Choir,
+	// 2 = the Cinderjaw Engine). Wake: puts the nearest site into a state,
+	// 0 asleep, 1 warm, 2 awake, 3 overclocked, 4 dead.
+	UFUNCTION(Exec)
+	void QRRemnantGo(int32 Site = 1);
+	UFUNCTION(Exec)
+	void QRRemnantWake(int32 State = 2);
+	// Who holds the nearest site: 0 nobody, 1 a garrison of the capital,
+	// 2 cleared, 3 a relay of ours, 4 taken back, 5 burned out
+	UFUNCTION(Exec)
+	void QRRemnantHold(int32 Hold = 3);
+	// Whoever would come for the nearest site comes now
+	UFUNCTION(Exec)
+	void QRRemnantParty();
+	// So many leads to the capital (0 = none): 3 draw the search area, 12 make
+	// it as small as it gets. Survival worlds only
+	UFUNCTION(Exec)
+	void QRObscura(int32 Leads = 3);
+
 	// Reset scent intensity on the local pawn to zero
 	UFUNCTION(Exec)
 	void QRClearScent();

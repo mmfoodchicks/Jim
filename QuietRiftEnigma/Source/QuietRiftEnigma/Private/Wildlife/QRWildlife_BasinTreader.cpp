@@ -1,8 +1,5 @@
 #include "Wildlife/QRWildlife_BasinTreader.h"
 #include "Wildlife/QRFaunaTraits.h"
-#include "QRWildlifeAIController.h"
-#include "QRGameMode.h"
-#include "Engine/World.h"
 
 AQRWildlife_BasinTreader::AQRWildlife_BasinTreader()
 {
@@ -33,22 +30,4 @@ void AQRWildlife_BasinTreader::OnThreatDetected_Implementation(AActor* Threat)
 	if (AIState != EQRWildlifeAIState::Fleeing && AIState != EQRWildlifeAIState::Fleeing_Injured)
 		SetAIState(EQRWildlifeAIState::Fleeing);
 	AlertHerd(Threat);
-}
-
-bool AQRWildlife_BasinTreader::SpeciesThink(AQRWildlifeAIController& Brain, float Now)
-{
-	if (Now < NextTrekAt) return false;
-	NextTrekAt = Now + 5.0;
-	const AQRGameMode* GM = GetWorld() ? GetWorld()->GetAuthGameMode<AQRGameMode>() : nullptr;
-	if (!GM) return false;
-	double X = 0.0, Y = 0.0;
-	QRFaunaTraits::TrekOffset(HerdGroupId, double(GM->GetTotalGameHours()), X, Y);
-	if (!bTrekSet)
-	{
-		// The circuit passes through where the herd was first met.
-		bTrekSet = true;
-		TrekCentre = Brain.Home() - FVector(X, Y, 0.0);
-	}
-	Brain.MoveHome(TrekCentre + FVector(X, Y, 0.0));
-	return false;
 }

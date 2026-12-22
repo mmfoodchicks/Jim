@@ -9,6 +9,8 @@
 #include "QRColonyActorIndex.h"
 #include "QRCrashSiteActor.h"
 #include "QRFactionCamp.h"
+#include "QRFaunaStreamer.h"
+#include "Wildlife/QRHerdRules.h"
 #include "QRGameMode.h"
 #include "QRMinorPOIActor.h"
 #include "QRNPCActor.h"
@@ -200,7 +202,7 @@ void UQRMapDirector::CollectPlaces(TArray<FPlace>& Out) const
 	for (TActorIterator<AQRMinorPOIActor> It(World); It; ++It)
 		Add(EMark::Landmark,It->GetActorLocation(),(It->DisplayName.IsEmpty() ?
 			AQRMinorPOIActor::ArchetypeDisplayName(It->ArchetypeId) : It->DisplayName).ToString());
-	for (TActorIterator<AQRRemnantSite> It(World); It; ++It) Add(EMark::Remnant,It->GetActorLocation(),FString());
+	for (TActorIterator<AQRRemnantSite> It(World); It; ++It) Add(EMark::Remnant,It->GetActorLocation(),It->GetSiteName());
 	for (TActorIterator<AQRFactionCamp> It(World); It; ++It) Add(EMark::Camp,It->GetActorLocation(),It->Title(),QRMap::CampSightM);
 	for (TActorIterator<AQRVanguardColony> It(World); It; ++It) Add(EMark::Camp,It->GetActorLocation(),It->ColonyName.ToString(),QRMap::CampSightM);
 	for (TActorIterator<AQRCaveEntrance> It(World); It; ++It) Add(EMark::Cave,It->GetActorLocation(),It->DisplayName.ToString());
@@ -404,10 +406,13 @@ FString UQRMapDirector::Rumour(AQRCharacter* Listener, const AQRNPCColonist* Tel
 
 	// The nearest places nobody here has written down. Each person heard of
 	// a different one of the first four.
+	const AActor* Capital = Mode->VanguardConcordat;
 	TArray<FQRMapMark> Unknown;
 	for (const FPlace& P : All)
 	{
 		if (P.Kind==QRMap::EMark::Water) continue;
+		// The capital has a trail of its own (QRObscuraRules.h): nobody simply points at it.
+		if (Capital && FVector2D::Distance(FVector2D(P.X,P.Y)*100.0,FVector2D(Capital->GetActorLocation()))<15000.0) continue;
 		const FQRMapMark M = MarkFor(P,Day);
 		if (GapM(M,At.X,At.Y)>RumourReachM || Has(Sheet,M) || Has(Board,M)) continue;
 		if (Sheet.Marks.ContainsByPredicate([&M](const FQRMapMark& Known) { return Known.Id==M.Id; })) continue;   // told already
@@ -789,6 +794,42 @@ void UQRMapDirector::TickScouts(AQRGameMode& Mode)
 	if (bChanged) PublishBoard();
 }
 
+namespace QRMapWorld
+{
+	// A scout sees a herd from much further off than a pond or a path.
+	constexpr double HerdSightCm = 30000.0;
+
+	// " A herd of 9 Shardback Grazers feeds 900 m north-east of camp and should
+	// stay two days.": the two nearest to camp, or nothing.
+	static FString HerdWords(UWorld* World, const std::vector<QRMap::FSpot>& Way, double HomeX, double HomeY)
+	{
+		AQRFaunaStreamer* Fauna = AQRFaunaStreamer::Find(World);
+		if (!Fauna) return FString();
+		TArray<FVector> Steps;
+		Steps.Reserve(int32(Way.size()));
+		for (const QRMap::FSpot& P : Way) Steps.Add(FVector(P.X,P.Y,0.0)*100.0);
+		TArray<AQRFaunaStreamer::FHerdNote> Herds;
+		Fauna->HerdsAlong(Steps,HerdSightCm,Herds);
+		const FVector Home(HomeX*100.0,HomeY*100.0,0.0);
+		Herds.Sort([&Home](const AQRFaunaStreamer::FHerdNote& A, const AQRFaunaStreamer::FHerdNote& B)
+			{ return FVector::DistSquared2D(A.At,Home)<FVector::DistSquared2D(B.At,Home); });
+		const auto Way2 = [](const FVector& Off) { return QRMap::Compass(QRMap::BearingDeg(QRMap::EastOf(Off.X),QRMap::NorthOf(Off.Y))); };
+		FString Out;
+		for (int32 I=0; I<Herds.Num() && I<2; ++I)
+		{
+			const AQRFaunaStreamer::FHerdNote& N = Herds[I];
+			const FVector Off = N.At-Home;
+			const FString Who = N.Heads==1 ? FString::Printf(TEXT("A lone %s"),*N.Name.ToString())
+				: FString::Printf(TEXT("A herd of %d %ss"),N.Heads,*N.Name.ToString());
+			Out += FString::Printf(TEXT(" %s %s %d m %s of camp"),*Who,N.bWalking ? TEXT("is on the move") : TEXT("feeds"),
+				QRMap::SpokenMetres(Off.Size2D()/100.0),ANSI_TO_TCHAR(Way2(Off)));
+			Out += N.bWalking ? FString::Printf(TEXT(", heading %s."),ANSI_TO_TCHAR(Way2(N.Next-N.At)))
+				: FString::Printf(TEXT(" and should stay %s."),ANSI_TO_TCHAR(QRHerd::Until(N.DaysLeft)));
+		}
+		return Out;
+	}
+}
+
 void UQRMapDirector::ComeHome(const FQRScoutTrip& Trip, AQRNPCColonist& Scout)
 {
 	using namespace QRMapWorld;
@@ -824,7 +865,7 @@ void UQRMapDirector::ComeHome(const FQRScoutTrip& Trip, AQRNPCColonist& Scout)
 		if (!bOnACard) Found.Add(M);
 	}
 	Tell(Report,Found,Trip.HomeX,Trip.HomeY);
-	FileReport(Trip.Who,Words(QRMap::Say(Report)),MoveTemp(Found));
+	FileReport(Trip.Who,Words(QRMap::Say(Report))+HerdWords(GetWorld(),Way,Trip.HomeX,Trip.HomeY),MoveTemp(Found));
 
 	// Back at the edge of camp, on the side they went out.
 	const QRMap::FSpot Dir = QRMap::SectorDir(Trip.Sector);

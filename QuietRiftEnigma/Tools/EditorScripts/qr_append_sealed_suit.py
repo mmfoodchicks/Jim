@@ -11,7 +11,7 @@ no item for. That is the suit.
   DT_Items_Master.csv  EQP_SEALED_SUIT; what the underlayer is for
   DT_ItemStats.csv     the suit's numbers; the underlayer goes on the legs,
                        wears out and is patched with cloth
-  DT_Recipes.csv       RC_EQP_SEALED_SUIT at the Chem Bench
+  DT_Recipes.csv       RC_EQP_SEALED_SUIT at the Polymer Vat
   DT_TechNodes.csv     TN_TAILORING_T2 unlocks it (that node unlocked nothing)
 
 What the gear does in a bad room is in QRHazardRules.h.
@@ -52,8 +52,8 @@ WANT = {
     "ITEMS_CSV": (0, {
         "EQP_SEALED_SUIT": {
             "Item": "Sealed Suit", "Category": "Equipment", "Tier": "3", "Rarity": "Rare",
-            "How to Obtain": "Crafted", "Where to Find / Source": "Crafted at: Chem Bench",
-            "Crafted At": "Chem Bench", "Recipe Unlocked By": NODE,
+            "How to Obtain": "Crafted", "Where to Find / Source": "Crafted at: Polymer Vat",
+            "Crafted At": "Polymer Vat", "Recipe Unlocked By": NODE,
             "Notes / Primary Use": "Worn on the chest. Keeps contamination off the skin and stops most of the "
                                    "radiation of a cracked core. No armor, and it does not clean the air: "
                                    "wear a respirator with it.",
@@ -79,7 +79,7 @@ WANT = {
         "RC_EQP_SEALED_SUIT": {
             1: "EQP_SEALED_SUIT x1",
             2: "MAT_POLYMER_SHEET x3; CMP_CLOTH_BOLT x1; CMP_GASKET_SHEET x1; CMP_SEALANT_TUBE x1; CMP_ZIPPER_KIT x1",
-            3: "180s", 4: "Chem Bench", 5: NODE, 6: SECTION,
+            3: "180s", 4: "Polymer Vat", 5: NODE, 6: SECTION,
         },
     }),
     "TECHNODES_CSV": (1, {

@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
 #include "Wildlife/QRFaunaCells.h"
+#include "Wildlife/QRHerdRules.h"
 #include "QRFaunaStreamer.generated.h"
 
 class AQRWildlifeBase;
@@ -10,6 +11,7 @@ class AQRWorldGenSpawner;
 class UQRWorldGenSubsystem;
 struct FStreamableHandle;
 struct FQRMilkedSave;
+struct FQRHerdSaveData;
 
 // One hunted territory slot, as the save keeps it. Only slots that have
 // lost animals are stored.
@@ -34,7 +36,14 @@ struct FQRFaunaLiveGroup
 	bool    bElite = false;
 	bool    bAway = false;     // out on a visit to the camp (Lead)
 	bool    bGoing = false;    // on the way home: leaves once nobody looks
+	bool    bHunters = false;  // follow the herds that cross their ground
+	bool    bHerd = false;     // on its round (QRHerdRules.h)
+	bool    bWalking = false;  // from one pasture to the next
+	FVector Ground = FVector::ZeroVector;   // where it feeds or hunts, whatever the hour
+	double  U = 0.5;           // its place inside the territory
+	double  V = 0.5;
 	TArray<TWeakObjectPtr<AQRWildlifeBase>> Members;
+	TArray<TWeakObjectPtr<AActor>> Told;    // who has been told what it is doing
 };
 
 struct FQRFaunaQueued
@@ -61,6 +70,9 @@ struct FQRFaunaViewer
  *    leave when calm, unhurt, wild, far from everyone and unwatched.
  *  - Herds stand at water around dawn and dusk and near caves at night
  *    where the cell has them; hunters settle toward the nearest herd.
+ *  - Five species keep no territory: their herds walk a round of four
+ *    pastures by a clock of their own (QRHerdRules.h, QRFaunaHerds.cpp),
+ *    and the hunters whose ground they cross follow them.
  *  - A slot remembers animals killed or tamed out of it and gets one
  *    back every RecoverHoursPerHead game hours.
  *  - Cost: a hard cap on live animals, a few spawns per frame, and only
@@ -167,6 +179,24 @@ public:
 	// One of a pack died where nobody was.
 	void NoteLost(const FPack& Pack, int32 Heads);
 
+	// ── Herds on their round (QRFaunaHerds.cpp) ──
+	struct FHerdNote
+	{
+		FText   Name;             // of one animal
+		int32   Heads = 0;
+		FVector At = FVector::ZeroVector;
+		FVector Next = FVector::ZeroVector;   // the pasture after this one
+		double  DaysLeft = 0.0;   // until it sets out, or until it arrives
+		bool    bWalking = false;
+	};
+	// Every herd within reach of a path, wherever on the map it runs.
+	void HerdsAlong(const TArray<FVector>& Way, double WithinCm, TArray<FHerdNote>& Out);
+	// Herds people met again at another pasture, so far.
+	int32 GetHerdsTracked() const { return Tracked; }
+	void PassHerdDays(double Days);           // qr.Herds
+	static void CaptureHerds(UWorld* World, FQRHerdSaveData& Out);
+	static void RestoreHerds(UWorld* World, const FQRHerdSaveData& In);
+
 	virtual void Tick(float DeltaTime) override;
 
 protected:
@@ -183,6 +213,14 @@ private:
 		FVector Anchor = FVector::ZeroVector;
 		bool    bPredator = false;
 		bool    bElite = false;
+		const QRHerd::FHabit* Habit = nullptr;   // it moves on: Anchor is its first pasture
+	};
+	struct FHerd
+	{
+		FRolled Rolled;
+		FVector Pastures[QRHerd::Stops];
+		double  Start = 0.0;      // where on its round when the clock began
+		double  LookAgain = 0.0;  // world seconds
 	};
 
 	float  CellCm() const;
@@ -197,7 +235,26 @@ private:
 	// bTooEarly: the ground it depends on has not streamed in yet.
 	FVector PlaceGroup(const FIntPoint& Cell, int32 Slot, const FRolled& R, bool bNight, double HourOfDay, bool& bTooEarly);
 	bool   TryGroup(const FIntPoint& Cell, int32 Slot, const TArray<FQRFaunaViewer>& Viewers, bool bPriming);
+	// How many are left of it now.
+	int32  HeadsLeft(const FIntVector& Key, const FRolled& R);
+	// Set up out of sight at Anchor. Null: not now.
+	FQRFaunaLiveGroup* Appear(const FIntVector& Key, const FRolled& R, const FVector& Anchor,
+		const TArray<FQRFaunaViewer>& Viewers, bool bPriming);
+	// Where hunters lie in wait, seen from their own ground.
+	FVector HuntingGround(const FIntPoint& Cell, int32 Slot, const FRolled& R, bool bNight);
+	// Where grazers are at this hour, seen from the ground they feed on.
+	FVector ByTheClock(const FVector& Graze, int32 Slot, double U, double V, double HourOfDay) const;
+	double HourOfDay() const;
 	void   RefreshCells(const TArray<FQRFaunaViewer>& Viewers, bool bPriming);
+
+	// QRFaunaHerds.cpp
+	void   TickHerdClock();
+	bool   Feeds(const FVector& At, const UClass* Cls);
+	FHerd  HerdOf(const FIntVector& Key, const FRolled& R);
+	FVector HerdAt(const FHerd& Herd, double Days, QRHerd::FWhere* OutWhere = nullptr, FVector* OutNext = nullptr) const;
+	void   RefreshHerds(const TArray<FQRFaunaViewer>& Viewers, bool bPriming);
+	void   MoveGroups();
+	void   NoticeHerds();
 	void   Sweep(const TArray<FQRFaunaViewer>& Viewers);
 	void   CountLosses();
 	bool   SpawnQueued(const FQRFaunaQueued& Q, const TArray<FQRFaunaViewer>& Viewers, bool bPriming);
@@ -218,6 +275,20 @@ private:
 	TMap<FIntPoint, double> Milked;                  // (herd, member): game hour
 	TArray<FQRFaunaQueued> Queue;
 	int32 LiveAnimals = 0;
+
+	TMap<FIntVector, FHerd> Herds;                   // those whose round may bring them near a player
+	TSet<FIntPoint> Combed;                          // territories looked through for them
+	TMap<FIntVector, int32> Met;                     // the pasture where somebody last saw a herd
+	int32 Tracked = 0;
+	double HerdDays = -1.0;                          // their clock; below 0: not started
+	double HerdHour = -1.0;                          // game hour it was last moved on
+	double Spoilt = 0.0;                             // 0..1, by storms
+	QRHerd::FSpot Colony;
+	bool  bColony = false;
+	double NextColonyLook = 0.0;
+	double NextHunterLook = 0.0;
+	double NextHerdWord = 0.0;
+	QRFaunaCells::EPlace LastPlace = QRFaunaCells::EPlace::Feed;
 
 	TMap<FSoftObjectPath, UClass*> ClassCache;
 	UPROPERTY(Transient)

@@ -28,6 +28,7 @@ struct FQRBoardLine
 	UPROPERTY() int32 Target=0;
 	UPROPERTY() int32 HoursLeft=0;
 	UPROPERTY() bool bCanAbandon=false;
+	UPROPERTY() bool bSideQuest=false;   // Detail says what to do; Target 0 = waits for an answer
 	UPROPERTY() bool bHasLocation=false;
 	UPROPERTY() FVector Location=FVector::ZeroVector;
 };
@@ -40,6 +41,25 @@ struct FQRDeskNote
 
 	UPROPERTY() EQRNPCRole Desk=EQRNPCRole::Unassigned;
 	UPROPERTY() FString Note;
+};
+
+// A side quest that waits for an answer, as every player reads it. Written on
+// the host (UQRMissionQuests), names, prices and all.
+USTRUCT()
+struct FQRQuestNote
+{
+	GENERATED_BODY()
+
+	UPROPERTY() FName Id;
+	// Who or what gets the answer: a person of the camp, somebody at the
+	// fence, a thing out there.
+	UPROPERTY() TObjectPtr<AActor> Holder;
+	UPROPERTY() FString Title;
+	UPROPERTY() FString Words;
+	UPROPERTY() TArray<FString> Ways;
+	UPROPERTY() TArray<FString> Prices;    // what it costs, or why it is shut
+	UPROPERTY() uint8 Shut=0;              // bit per way
+	UPROPERTY() int32 HoursLeft=0;         // 0 = it can wait
 };
 
 // The main story as every player reads it. The words are in
@@ -73,6 +93,13 @@ struct FQRStoryBoard
 	// The names under Places in the journal, sorted. The journal itself is
 	// kept on the host's machine, so a guest reads them here.
 	UPROPERTY() TArray<FString> Places;
+	// The trail to the capital (UQRStoryDirector::TrailText): leads by kind,
+	// what is known of the place, the day it was found, and how wide the
+	// search area on the maps is.
+	UPROPERTY() TArray<int32> Trail;
+	UPROPERTY() uint8 Obscura=0;
+	UPROPERTY() int32 ObscuraDay=0;
+	UPROPERTY() int32 TrailM=0;
 	UPROPERTY() bool bOn=false;
 };
 
@@ -106,6 +133,9 @@ public:
 	UPROPERTY(Replicated) TArray<FQRAnimalNote> Animals;
 	// How bold the hunters around the camp are, and why (UQRPredatorDirector).
 	UPROPERTY(Replicated) FString Hunters;
+
+	// Side quests that wait for an answer (UQRMissionQuests, UQRMissionSheetWidget).
+	UPROPERTY(Replicated) TArray<FQRQuestNote> Quests;
 
 	static UQRColonyBoardComponent* Get(const UObject* WorldContext);
 	FString DeskNote(EQRNPCRole Desk) const;
@@ -179,6 +209,10 @@ public:
 	// close it when it is already open.
 	UFUNCTION(Client, Reliable)
 	void Client_OpenParley(AQRNPCActor* Who);
+
+	// The sheet of a side quest that waits for an answer (Quests above).
+	UFUNCTION(Client, Reliable)
+	void Client_OpenQuest(FName Quest);
 
 	FQRColonyAnswer OnAnswer;
 

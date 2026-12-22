@@ -84,13 +84,13 @@ namespace QRPower
 	// ── Stations (agreed canon) ─────────────────────────────────────
 	// Camp Workbench, Sawbench, Research Bench: none. Cookfire, forge and
 	// kilns burn fuel. Grinder, Machine Bench and Armory run without power
-	// and faster with it. Electronics and Chem benches need it; so will a
-	// Polymer bench. The Remnant Lathe stands in for the Remnant Printer.
+	// and faster with it. Electronics Bench, Chem Bench, Polymer Vat and
+	// Remnant Printer need it.
 	inline constexpr Need StationNeed(std::string_view Tag)
 	{
 		if (Tag == "Station.Grinder" || Tag == "Station.MachineBench" || Tag == "Station.ArmoryBench") return Need::Optional;
-		if (Tag == "Station.ElectronicsBench" || Tag == "Station.ChemBench" || Tag == "Station.PolymerBench"
-			|| Tag == "Station.RemnantLathe" || Tag == "Station.RemnantPrinter") return Need::Required;
+		if (Tag == "Station.ElectronicsBench" || Tag == "Station.ChemBench" || Tag == "Station.PolymerVat"
+			|| Tag == "Station.RemnantPrinter") return Need::Required;
 		return Need::None;
 	}
 
@@ -100,11 +100,20 @@ namespace QRPower
 		if (Tag == "Station.ArmoryBench") return 0.4f;
 		if (Tag == "Station.ElectronicsBench") return 0.5f;
 		if (Tag == "Station.Grinder" || Tag == "Station.ChemBench") return 0.6f;
-		if (Tag == "Station.PolymerBench") return 0.8f;
+		if (Tag == "Station.PolymerVat") return 0.8f;
 		if (Tag == "Station.MachineBench") return 1.0f;
-		if (Tag == "Station.RemnantLathe" || Tag == "Station.RemnantPrinter") return 2.0f;
+		if (Tag == "Station.RemnantPrinter") return 2.0f;
 		return 0.f;
 	}
+
+	// The station table says "Yes+Stabilizer" for the Remnant Printer alone.
+	// The design has no item of that name: the Nadir Power Cradle holds a
+	// "power stabilizer reference", and the part found there, the one the
+	// power research ("distribution + stabilizer basics") is studied from, is
+	// the Inverter Module. It is bolted in, not used up, and comes out again.
+	inline constexpr bool NeedsStabilizer(std::string_view Tag) { return Tag == "Station.RemnantPrinter"; }
+	inline constexpr const char* StabilizerId = "REF_INVERTER_MODULE";
+
 	// A bench with nothing in work still draws this share (standby).
 	inline constexpr float IdleShare = 0.1f;
 	// How much faster a bench that only likes power works with it.

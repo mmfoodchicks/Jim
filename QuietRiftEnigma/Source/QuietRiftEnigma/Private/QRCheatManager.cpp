@@ -10,6 +10,9 @@
 #include "QRCampSimComponent.h"
 #include "EngineUtils.h"
 #include "QRPredatorDirector.h"
+#include "QRRemnantSite.h"
+#include "QRStoryDirector.h"
+#include "QRMissionDirector.h"
 #include "QRWeatherComponent.h"
 #include "QRScentComponent.h"
 #include "QRWeaponComponent.h"
@@ -239,6 +242,65 @@ void UQRCheatManager::QRPredatorVisit()
 	const FString Said = Hunters ? Hunters->Force(-1.0f, true) : FString(TEXT("no director in this world"));
 	UE_LOG(LogTemp, Log, TEXT("[QRCheat] Predators: %s"), *Said);
 	if (GEngine) GEngine->AddOnScreenDebugMessage(-1, 12.0f, FColor::White, Said);
+#endif
+}
+
+void UQRCheatManager::QRRemnantGo(int32 Site)
+{
+#if !UE_BUILD_SHIPPING
+	APlayerController* PC = GetPlayerController();
+	AQRCharacter* Chr = GetLocalCharacter(PC);
+	if (!Chr) return;
+	for (TActorIterator<AQRRemnantSite> It(Chr->GetWorld()); It; ++It)
+	{
+		if (int32(It->GetDesign()) != Site - 1) continue;
+		const FVector At = It->WayIn() + FVector(0.0, 0.0, 120.0);
+		const FRotator Facing(0.0, (It->GetActorLocation() - At).Rotation().Yaw, 0.0);
+		Chr->TeleportTo(At, Facing, /*bIsATest*/ false, /*bNoCheck*/ true);
+		PC->SetControlRotation(Facing);
+		UE_LOG(LogTemp, Log, TEXT("[QRCheat] Before %s (%s)"), *It->GetSiteName(), *It->SiteId.ToString());
+		return;
+	}
+	UE_LOG(LogTemp, Warning, TEXT("[QRCheat] This world has no Remnant site %d"), Site);
+#endif
+}
+
+void UQRCheatManager::QRRemnantWake(int32 State)
+{
+#if !UE_BUILD_SHIPPING
+	const AQRCharacter* Chr = GetLocalCharacter(GetPlayerController());
+	AQRRemnantSite* Site = Chr ? AQRRemnantSite::Nearest(Chr->GetWorld(), Chr->GetActorLocation()) : nullptr;
+	if (!Site) { UE_LOG(LogTemp, Warning, TEXT("[QRCheat] No Remnant site in this world")); return; }
+	const QRRemnant::EWake Wake = QRRemnant::EWake(FMath::Clamp(State, 0, 4));
+	Site->SetWakeState(EQRRemnantWakeState(QRRemnant::SavedOf(Wake)));
+	UE_LOG(LogTemp, Log, TEXT("[QRCheat] %s: %s"), *Site->GetSiteName(), ANSI_TO_TCHAR(QRRemnant::Of(Wake).Word));
+#endif
+}
+
+void UQRCheatManager::QRRemnantHold(int32 Hold)
+{
+#if !UE_BUILD_SHIPPING
+	const AQRCharacter* Chr = GetLocalCharacter(GetPlayerController());
+	AQRRemnantSite* Site = Chr ? AQRRemnantSite::Nearest(Chr->GetWorld(), Chr->GetActorLocation()) : nullptr;
+	if (!Site) { UE_LOG(LogTemp, Warning, TEXT("[QRCheat] No Remnant site in this world")); return; }
+	Site->SetHold(QRRemnant::EHold(FMath::Clamp(Hold, 0, int32(QRRemnant::EHold::Count) - 1)));
+	UE_LOG(LogTemp, Log, TEXT("[QRCheat] %s"), *Site->GetMapLabel());
+#endif
+}
+
+void UQRCheatManager::QRObscura(int32 Leads)
+{
+#if !UE_BUILD_SHIPPING
+	const AQRGameMode* Mode = GetWorld() ? GetWorld()->GetAuthGameMode<AQRGameMode>() : nullptr;
+	if (UQRStoryDirector* Story = Mode && Mode->MissionDirector ? Mode->MissionDirector->GetStory() : nullptr) Story->GiveLeads(Leads);
+#endif
+}
+
+void UQRCheatManager::QRRemnantParty()
+{
+#if !UE_BUILD_SHIPPING
+	const AQRCharacter* Chr = GetLocalCharacter(GetPlayerController());
+	if (AQRRemnantSite* Site = Chr ? AQRRemnantSite::Nearest(Chr->GetWorld(), Chr->GetActorLocation()) : nullptr) Site->SendParty();
 #endif
 }
 

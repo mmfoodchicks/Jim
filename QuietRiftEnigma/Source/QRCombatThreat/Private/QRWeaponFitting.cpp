@@ -4,6 +4,7 @@
 
 #include "QRWeaponComponent.h"
 #include "QRArmoryRules.h"
+#include "QRArrowFieldRules.h"
 #include "QRArmoryIds.h"
 #include "QRItemInstance.h"
 #include "QRItemDefinition.h"
@@ -399,6 +400,11 @@ void UQRWeaponComponent::ApplyArrowHit(AActor* HitActor, const FHitResult& Hit)
 	OnArrowLanded.Broadcast(this, HitActor, Hit, ShotId);
 }
 
+void UQRWeaponComponent::ShowArrow(const FVector& Point, uint8 Kind, AActor* Target, float Seconds)
+{
+	if (GetOwner() && GetOwner()->HasAuthority()) Multicast_ArrowFX(Point, Kind, Target, Seconds);
+}
+
 void UQRWeaponComponent::Multicast_ArrowFX_Implementation(FVector_NetQuantize Point, uint8 Kind, AActor* Target, float Seconds)
 {
 	UWorld* W = GetWorld();
@@ -448,6 +454,42 @@ void UQRWeaponComponent::Multicast_ArrowFX_Implementation(FVector_NetQuantize Po
 			Tag->AttachToComponent(Target->GetRootComponent(), FAttachmentTransformRules::SnapToTargetNotIncludingScale);
 			Tag->SetActorRelativeLocation(FVector(0.0f, 0.0f, 60.0f));
 			Tag->SetLifeSpan(FMath::Clamp(Seconds, 1.0f, 600.0f));
+		}
+	}
+	else if (Kind == 3)
+	{
+		// EMP: a short cold flash, wide and flat, and a falling tone.
+		if (USoundBase* Zap = LoadObject<USoundBase>(nullptr,
+			TEXT("/Game/Free_Sounds_Pack/cue/Sci-Fi_Interface_8-1_Cue.Sci-Fi_Interface_8-1_Cue"), nullptr, LOAD_NoWarn | LOAD_Quiet))
+			UGameplayStatics::PlaySoundAtLocation(this, Zap, Point, 1.0f, 0.55f);
+		if (AActor* Flash = W->SpawnActor<AActor>(AActor::StaticClass(), FVector(Point), FRotator::ZeroRotator, SP))
+		{
+			UPointLightComponent* Light = NewObject<UPointLightComponent>(Flash);
+			Flash->SetRootComponent(Light);
+			Light->RegisterComponent();
+			Light->SetWorldLocation(FVector(Point) + FVector(0.0f, 0.0f, 60.0f));
+			Light->SetIntensity(30000.0f);
+			Light->SetAttenuationRadius(QRField::SurgeCm);
+			Light->SetLightColor(FLinearColor(0.45f, 0.65f, 1.0f));
+			Light->SetCastShadows(false);
+			Flash->SetLifeSpan(0.25f);
+		}
+	}
+	else if (Kind == 4 && Target && Target->GetRootComponent())
+	{
+		// Frost: a pale glow that stays on the body as long as the cold does.
+		if (AActor* Rime = W->SpawnActor<AActor>(AActor::StaticClass(), Target->GetActorLocation(), FRotator::ZeroRotator, SP))
+		{
+			UPointLightComponent* Light = NewObject<UPointLightComponent>(Rime);
+			Rime->SetRootComponent(Light);
+			Light->RegisterComponent();
+			Light->SetIntensity(1200.0f);
+			Light->SetAttenuationRadius(260.0f);
+			Light->SetLightColor(FLinearColor(0.6f, 0.85f, 1.0f));
+			Light->SetCastShadows(false);
+			Rime->AttachToComponent(Target->GetRootComponent(), FAttachmentTransformRules::SnapToTargetNotIncludingScale);
+			Rime->SetActorRelativeLocation(FVector(0.0f, 0.0f, 30.0f));
+			Rime->SetLifeSpan(FMath::Clamp(Seconds, 1.0f, 60.0f));
 		}
 	}
 }

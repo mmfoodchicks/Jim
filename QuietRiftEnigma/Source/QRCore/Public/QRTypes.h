@@ -534,6 +534,8 @@ enum class EQRRemnantWakeState : uint8
 	Active          UMETA(DisplayName = "Active"),
 	Hostile         UMETA(DisplayName = "Hostile"),
 	Subsiding       UMETA(DisplayName = "Subsiding"),
+	// How these map to the states a site has now: QRRemnantRules.h.
+	Dead            UMETA(DisplayName = "Dead"),
 };
 
 // ─────────────────────────────────────────────

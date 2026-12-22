@@ -1,4 +1,5 @@
 #include "QRCivilianReactionComponent.h"
+#include "QRFieldEffects.h"
 #include "QRColonyBoardComponent.h"
 #include "QRDefenceDirector.h"
 #include "QRDefencePiece.h"
@@ -447,6 +448,7 @@ bool UQRCivilianReactionComponent::FireAtTarget(AActor* Target)
 	if (Post) Params.AddIgnoredActor(Post);
 	const bool bHit = W->LineTraceSingleByChannel(Hit, From, To, ECC_Visibility, Params);
 	if (bHit && Hit.GetActor() != Target) return false;   // something in the way
+	if (UQRFieldEffects::SmokeBetween(Owner, From, To)) return false;   // nobody shoots into smoke
 
 	SpendRound();
 	if (UQRNPCBrainComponent* Brain = Owner->FindComponentByClass<UQRNPCBrainComponent>()) Brain->FlashAttack();

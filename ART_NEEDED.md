@@ -71,6 +71,47 @@ stops the game from running. Add a line whenever code ships with a stand-in.
 | Cold store | 75 x 80 x 175 cm | painted cubes |
 | Antiparasitic bottle, bundle of dried slices | 8 cm; 15 cm | the threadlock vial; the jerky strip |
 | Sample dish on the Research Bench while a test runs | 10 cm | nothing |
+| Polymer Vat: a heated steel vat with a pouring lip, moulds beside it | 2.0 x 0.9 x 1.4 m | `SM_ST_CHEM_BENCH` |
+| Remnant Printer: a dark frame with a printing bed and a bolted-in module on the side | 2.2 x 1.0 x 1.6 m | `SM_ST_MACHINE_BENCH` |
+| Shell Vest: grey ceramic plates laced on hide | 45 x 30 x 50 cm | the scavenger composite vest |
+| Ironstag Cuirass: one ribbed iron breast plate on dark hide | 45 x 32 x 52 cm | the composite vest |
+| Wisp Cloak: long, of ribbons with an oily sheen | 60 x 15 x 110 cm | the field jacket |
+| Shell Shield: two curved shell plates on a hide grip | 55 x 12 x 60 cm | the wooden shield |
+| Nine kinds of hide, folded | 40 x 30 x 10 cm, the heavy one 60 x 45 x 15 | the raw hide |
+| Filament Cord, Wisp Ribbon: coiled | 15 x 15 x 4 cm | the sinew strand |
+| Tusk, bones, sac, plates, carapace, antler, horn, fang, membrane, crust, shard, tooth, vane blade and quill | 8 to 60 cm | the resin pouch |
+| Smoke of an arrow: thick, grey-white, a ball | 9 m across | seven mist emitters of the Polar pack |
+| EMP arrow: a ring of sparks; frost on a body | 6 m around; the size of the body | a blue light for a quarter of a second; a pale blue light |
+| Keepsake: a watch, a harmonica, a photograph; a name tag on a chain | 16 cm | `SM_LDR_PROOF_TOKEN` |
+| Engineer's tool case | 55 cm | `SM_Crate_01a` |
+| Flight recorder | 40 cm | `SM_TEC_DATA_CORE` |
+| Reading instrument on a steam vent | 70 cm | `SM_Device01` |
+| Packed glass crate, half buried in sand | 80 cm | `SM_Crate_01a` |
+| Cut cable or sawn plank | 30 cm | `SM_CON_FUSE_LINK` |
+| Cryo pods with one green and one yellow lamp, and an open pod | 4.2 m | `SM_POI_CryoPodCluster`, no lamps |
+| Nest with eggs at a vent; a single egg | 1.5 m; 45 cm | `SM_Jungle_Spore1` |
+| Old animal tracks, sled track (better as decals) | 80 cm; 1.1 m | `SM_Debris_Dry_Rocks1` |
+| Fittings of an enemy post: mast foot, racks | 1.4 m | `SM_antenna_01` |
+| Stack of wood that can be lit | 2.2 m | `SingleLog1` with the medium fire |
+| Vaultback Dray lying on one knee | a pose | the standing Dray |
+| Smoke of a small fire seen from far away; a small camp fire beside a survivor | 30 m high; 0.5 m | nothing, a line of text and the tracker's marker |
+
+### Remnant sites (all of it is engine cubes in the `SM_REM_STR_*` materials today)
+
+| What | Size |
+|---|---|
+| Bowed rib with a seam of light; a broken one | 7 to 12 m high, 1.5 to 2.3 m wide; 4.5 m |
+| Court slab, cover slab | 0.7 x 5.4 x 6 to 8.4 m; 0.5 x 1.9 x 3.2 m |
+| Climbing blocks and tower | blocks 1.76 m square in steps of 0.8 m; tower 2.5 m square, 6.4 m high |
+| Small room with doorway, roof and ramp; the slab that closes it | inside 3.4 x 3 x 2.5 m, door 1.4 x 2.14 m; 0.28 x 1.48 x 2.2 m |
+| Heart casket with lid, cache casket with lid | 0.92 m square, 0.84 high; 1.1 x 2 x 0.78 m |
+| Glowing pit, steam vent | 6.6 m across; 0.84 m square |
+| Low outer stone with a lit line | 0.5 x 0.7 x 1 to 1.5 m |
+| The eye over the middle and its strike | 1.4 to 1.9 m across; the strike is a flash today, no beam |
+| Burned-out site: split slabs, scorched ground | the whole 60 m |
+| Language Fragment, Thermal Stabilizer, Remnant Power Core, hand size and set in a relay | other Remnant artifacts today |
+| Relay: box with a tray, screen, mast | 105 cm; 120 cm; 430 cm; pack pieces today |
+| Garrison: paper chest, flags, barricades, a uniform of the capital's own | 78 cm; 320 cm; 220 cm; pack pieces and raider dress today |
 | Map board | 1.8 x 2.1 m on two posts, pinned papers. The big sheet needs its own material slot with a texture parameter, so the real map can be drawn on it | planks and logs from a Fab pack, blank tan sheets |
 
 ## Opening on the ship and the crash
@@ -118,4 +159,8 @@ canopy, the moon and Jupiter as seen from orbit. Names and rules:
 | A cough, a retch, a shaky breath (0.5 to 2 s) for somebody who is ill; the hum of a cold store | nothing |
 | Bolting a ship part in, fuelling the craft, the voice that answers the beacon | nothing |
 | Prying, cutting, feeding power, a steel door breaking open | shared pack sounds in beats; the torch needs a loop that can be stopped |
+| Taking a thing apart at a bench, the grinder, the vat pouring | the crafting sounds of the panel |
+| Smoke arrow hissing, an EMP pulse with a falling hum, frost cracking | a whoosh; a menu sound slowed down; nothing |
+| A quiet drone for each Remnant site, its change of state, the eye's strike, the heart being cut out | sounds from the free pack |
+| Relay hum, a report coming in | nothing |
 | Voices for the story | text only |

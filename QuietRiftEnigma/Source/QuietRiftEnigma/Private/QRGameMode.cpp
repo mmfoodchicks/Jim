@@ -27,6 +27,8 @@
 #include "QRWorldClock.h"
 #include "QRInventoryComponent.h"
 #include "QRMissionDirector.h"
+#include "QRMissionQuests.h"
+#include "QRMissionStranger.h"
 #include "QRFactionCamp.h"
 #include "QRCampEnvoy.h"
 #include "QRRefugee.h"
@@ -360,14 +362,13 @@ void AQRGameMode::BeginPlay()
 
 void AQRGameMode::StartSessionTimers()
 {
-	// Roll procedural missions on a cadence — RollNewMission had ZERO
-	// callers, so even with a template table nothing ever started.
-	// The director self-caps at MaxConcurrentMissions.
+	// Survival: UQRMissionQuests::SeekTask decides what comes next, hunts
+	// included. Creative mode has no camp that asks for anything, only hunts.
 	GetWorldTimerManager().SetTimer(MissionRollTimerHandle,
 		FTimerDelegate::CreateWeakLambda(this, [this]()
 		{
 			// Keep the opening focused on usable tools. Saved missions stay intact.
-			if (MissionDirector && !HasStarterObjectives()) MissionDirector->RollNewMission();
+			if (MissionDirector && bCreativeMode && !HasStarterObjectives()) MissionDirector->RollNewMission();
 		}), 120.0f, /*bLoop*/ true, /*FirstDelay*/ 30.0f);
 
 	// Periodic background autosave. Disabled if AutosaveIntervalSeconds
@@ -651,8 +652,9 @@ void AQRGameMode::RestoreSavedWorldState(const FQRGameSaveData& Data)
 	UWorld* W = GetWorld();
 	UQRLootedRegistry* Looted = W ? W->GetSubsystem<UQRLootedRegistry>() : nullptr;
 
-	// v7: per-site remnant study cooldowns (sites exist now).
-	if (W && Data.RemnantLastStudyHours.Num() > 0)
+	// v7: per-site remnant study cooldowns (sites exist now); v16: all else
+	// about them.
+	if (W)
 	{
 		for (TActorIterator<AQRRemnantSite> It(W); It; ++It)
 		{
@@ -660,6 +662,7 @@ void AQRGameMode::RestoreSavedWorldState(const FQRGameSaveData& Data)
 			{
 				It->LastStudyGameHour = *H;
 			}
+			for (const FQRRemnantSaveData& Row : Data.Remnants) if (Row.Id == It->SiteId) It->Restore(Row);
 		}
 	}
 	if (Looted && !Data.bWorldItemsCaptured)
@@ -688,6 +691,7 @@ void AQRGameMode::RestoreSavedWorldState(const FQRGameSaveData& Data)
 	FQRSaveSnapshot::ApplyWorkOrders(WorkOrders,Data);
 	if (MissionDirector) FQRSaveSnapshot::ApplyDirectives(MissionDirector->DirectiveStates,Data);
 	if (MissionDirector) MissionDirector->ApplyStory(Data);
+	if (UQRMissionQuests* Quests = UQRMissionQuests::Get(this)) Quests->Apply(Data.Quests);
 	if (ColonyLeader)
 	{
 		if (const FQRLeaderSaveData* LD = Data.LeaderStates.Find(static_cast<uint8>(ColonyLeader->LeaderType)))
@@ -710,6 +714,7 @@ void AQRGameMode::RestoreSavedWorldState(const FQRGameSaveData& Data)
 		}
 		AQRFaunaStreamer::Restore(W, Hunted);
 		AQRFaunaStreamer::RestoreMilked(W, Data.Milked);
+		AQRFaunaStreamer::RestoreHerds(W, Data.Herds);
 		for (TActorIterator<AQRResourceStreamer> It(W); It; ++It)
 		{
 			It->ApplyChunkDeltas(Data.ChunkDeltas);
@@ -760,17 +765,6 @@ void AQRGameMode::ApplyLoadedDataToPlayer(AQRCharacter* Player)
 	// nested buckets (Items/Weapons, Items/Containers, ...) restore too —
 	// the old root-path LoadObject silently dropped all of those.
 	FQRSaveSnapshot::ApplyInventory(Player->Inventory, PendingLoadedData.PlayerInventory);
-
-	// Remnant wake state follows research, but the world (and its
-	// remnants) was rebuilt before research was restored, and
-	// ApplyResearch does not broadcast unlocks. Re-derive it now.
-	if (UWorld* RW = GetWorld())
-	{
-		for (TActorIterator<AQRWorldGenSpawner> It(RW); It; ++It)
-		{
-			It->RefreshRemnantWakeFromResearch();
-		}
-	}
 
 	// In-flight procedural missions resume with their saved progress.
 	if (MissionDirector)
@@ -1132,6 +1126,7 @@ void AQRGameMode::CaptureWorldItems(UWorld* W, TArray<FQRWorldItemSaveData>& Out
 		Out.Add(MoveTemp(S));
 	}
 	if (const UQRDefenceDirector* Raids = UQRDefenceDirector::Get(this)) Raids->CaptureSacks(Out);
+	AQRCraftingBench::CaptureLevelBenches(W, Out);
 }
 
 void AQRGameMode::RestoreWorldItems(UWorld* W, const TArray<FQRWorldItemSaveData>& Items)
@@ -1147,6 +1142,7 @@ void AQRGameMode::RestoreWorldItems(UWorld* W, const TArray<FQRWorldItemSaveData
 		if (!It->IsA<AQRWildlifeActor>()) ToKill.Add(*It);
 	}
 	for (AQRWorldItem* A : ToKill) A->Destroy();
+	AQRCraftingBench::ClearLevelBenches(W);
 
 	int32 Restored = 0;
 	for (const FQRWorldItemSaveData& S : Items)
@@ -1527,8 +1523,9 @@ bool AQRGameMode::BuildSaveData(FQRGameSaveData& Data)
 		Data.WorldGenVersion = (WGv && WGv->bGenerated)
 			? WGv->WorldGenVersion : UQRWorldGenSubsystem::CurrentWorldGenVersion;
 	}
-	// v7: remnant study cooldowns.
+	// v7: remnant study cooldowns; v16: their state and what was taken.
 	Data.RemnantLastStudyHours.Reset();
+	Data.Remnants.Reset();
 	if (UWorld* SW = GetWorld())
 	{
 		for (TActorIterator<AQRRemnantSite> It(SW); It; ++It)
@@ -1537,6 +1534,7 @@ bool AQRGameMode::BuildSaveData(FQRGameSaveData& Data)
 			{
 				Data.RemnantLastStudyHours.Add(It->SiteId, It->LastStudyGameHour);
 			}
+			if (!It->SiteId.IsNone()) It->Capture(Data.Remnants.AddDefaulted_GetRef());
 		}
 	}
 	// Harvested nodes (resource streamer), per 250 m tile.
@@ -1559,6 +1557,7 @@ bool AQRGameMode::BuildSaveData(FQRGameSaveData& Data)
 	FQRSaveSnapshot::CaptureWorkOrders(WorkOrders,Data);
 	if (MissionDirector) FQRSaveSnapshot::CaptureDirectives(MissionDirector->DirectiveStates,Data);
 	if (MissionDirector) MissionDirector->CaptureStory(Data);
+	if (const UQRMissionQuests* Quests = UQRMissionQuests::Get(this)) Quests->Capture(Data.Quests);
 	if (MissionDirector)
 	{
 		for (const FQRActiveMission& M : MissionDirector->ActiveMissions)
@@ -1634,7 +1633,7 @@ bool AQRGameMode::BuildSaveData(FQRGameSaveData& Data)
 				if (NPC->FindComponentByClass<UQRRaidPartyAI>()) continue;
 				// Their camp sends somebody again, and people asking to stay
 				// come back from their own record (UQRNeighbourDirector).
-				if (NPC->IsA<AQRCampEnvoy>() || NPC->IsA<AQRRefugee>()) continue;
+				if (NPC->IsA<AQRCampEnvoy>() || NPC->IsA<AQRRefugee>() || NPC->IsA<AQRMissionStranger>()) continue;
 
 				FQRNPCSaveData N;
 #if WITH_EDITOR
@@ -1692,6 +1691,7 @@ bool AQRGameMode::BuildSaveData(FQRGameSaveData& Data)
 			S.X = R.X; S.Y = R.Y; S.Slot = R.Slot; S.Lost = R.Lost; S.AtHour = R.AtHour; S.Taken = R.Taken;
 		}
 		AQRFaunaStreamer::CaptureMilked(W, Data.Milked);
+		AQRFaunaStreamer::CaptureHerds(W, Data.Herds);
 		UQRMountHusbandryComponent::CaptureTamed(W, Data.TamedMounts);
 		AQRDragSled::CaptureAll(W, Data.Sleds);
 

@@ -18,7 +18,6 @@
 #include "QRVanguardColony.h"
 #include "QRCapitalOutpost.h"
 #include "QRGameMode.h"
-#include "QRResearchComponent.h"
 #include "QRBootLog.h"
 #include "GameFramework/GameStateBase.h"
 #include "Engine/DataTable.h"
@@ -51,11 +50,6 @@ AQRWorldGenSpawner::AQRWorldGenSpawner()
 	// found its actor.
 	ConcordatCapitalClass = AQRVanguardColony::StaticClass();
 
-	// The two real remnant tech nodes (DT_TechNodes). First unlock wakes
-	// every site to Stirring, second to Active. Was empty, so remnants
-	// stayed Dormant forever.
-	RiftTechNodeProgression = { TEXT("TN_REMNANT_STUDY_T1"), TEXT("TN_REMNANT_INTERFACE_T2") };
-
 	PopulateDefaultCrashTemplates();
 }
 
@@ -78,16 +72,6 @@ void AQRWorldGenSpawner::BeginPlay()
 			SpawnAll();
 		}
 	}
-
-	// Subscribe to research events so Rift-tier unlocks bump every
-	// spawned RemnantSite to the next wake state.
-	if (AQRGameMode* GM = GetWorld() ? GetWorld()->GetAuthGameMode<AQRGameMode>() : nullptr)
-	{
-		if (UQRResearchComponent* Research = GM->Research)
-		{
-			Research->OnTechNodeUnlocked.AddDynamic(this, &AQRWorldGenSpawner::HandleTechUnlocked);
-		}
-	}
 }
 
 void AQRWorldGenSpawner::EndPlay(const EEndPlayReason::Type EndPlayReason)
@@ -95,60 +79,6 @@ void AQRWorldGenSpawner::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	// A PIE stop / travel mid-pass must not leave a next-tick timer behind.
 	CancelPendingFauna();
 	Super::EndPlay(EndPlayReason);
-}
-
-void AQRWorldGenSpawner::HandleTechUnlocked(FName TechNodeId)
-{
-	const int32 Idx = RiftTechNodeProgression.IndexOfByKey(TechNodeId);
-	if (Idx == INDEX_NONE) return;
-
-	// A node unlocked out of order must not pull the sites back down:
-	// re-derive from everything unlocked (highest index wins).
-	RefreshRemnantWakeFromResearch();
-
-	UE_LOG(LogTemp, Log, TEXT("[QRWorldGenSpawner] Rift research '%s' (progression step %d) unlocked"),
-		*TechNodeId.ToString(), Idx);
-}
-
-// Progression index → wake state: index 0 (first node) → Stirring,
-// 1 → Active, 2 → Hostile (dangerous!), 3+ → Subsiding.
-static EQRRemnantWakeState QRWakeStateForProgressionIndex(int32 Idx)
-{
-	static const EQRRemnantWakeState States[] = {
-		EQRRemnantWakeState::Stirring,
-		EQRRemnantWakeState::Active,
-		EQRRemnantWakeState::Hostile,
-		EQRRemnantWakeState::Subsiding,
-	};
-	return States[FMath::Clamp(Idx, 0, static_cast<int32>(UE_ARRAY_COUNT(States)) - 1)];
-}
-
-void AQRWorldGenSpawner::RefreshRemnantWakeFromResearch()
-{
-	AQRGameMode* GM = GetWorld() ? GetWorld()->GetAuthGameMode<AQRGameMode>() : nullptr;
-	UQRResearchComponent* Research = GM ? GM->Research.Get() : nullptr;
-	if (!Research) return;
-
-	for (int32 i = RiftTechNodeProgression.Num() - 1; i >= 0; --i)
-	{
-		if (Research->IsTechUnlocked(RiftTechNodeProgression[i]))
-		{
-			BumpAllRemnantsToState(QRWakeStateForProgressionIndex(i));
-			return;
-		}
-	}
-	// Nothing unlocked: leave the sites as they are (fresh sites are Dormant).
-}
-
-void AQRWorldGenSpawner::BumpAllRemnantsToState(EQRRemnantWakeState NewState)
-{
-	for (TWeakObjectPtr<AActor>& W : SpawnedActors)
-	{
-		if (AQRRemnantSite* R = Cast<AQRRemnantSite>(W.Get()))
-		{
-			R->SetWakeState(NewState);
-		}
-	}
 }
 
 
@@ -485,10 +415,6 @@ void AQRWorldGenSpawner::FinishStagedSpawn()
 			CaveCursor);
 		bCavePassActive = false;
 	}
-	// New games: research is already live. Resumed games call this
-	// again after FQRSaveSnapshot::ApplyResearch (research restores
-	// after the world is rebuilt).
-	RefreshRemnantWakeFromResearch();
 	UE_LOG(LogTemp, Log, TEXT("[QRWorldGenSpawner] SpawnAll done — %d actors live, %d animals still queued"),
 		SpawnedActors.Num(), FMath::Max(0, PendingFauna.Num() - FaunaSpawnCursor));
 }

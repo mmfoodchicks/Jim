@@ -60,6 +60,10 @@ public:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, ReplicatedUsing = OnRep_Live, Category = "QR|Power")
 	bool bLive = false;
 
+	// An EMP arrow has put it out for a few seconds (QRFieldEffects.h).
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Replicated, Category = "QR|Power")
+	bool bShocked = false;
+
 	// A QRPower::State value and supply over load in percent, for its grid.
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Replicated, Category = "QR|Power")
 	uint8 GridState = 0;
@@ -161,6 +165,10 @@ public:
 	// Host: run a step now (also what the timer calls).
 	void Step();
 
+	// Host: an EMP arrow has just come down (UQRFieldEffects::AddSurge was
+	// called). How many pieces and benches went dark.
+	int32 Shock();
+
 	const TArray<TWeakObjectPtr<AQRPowerPiece>>& GetPieces() const { return Pieces; }
 
 	// Seconds between steps.
@@ -177,6 +185,9 @@ private:
 	TArray<int32> PieceGrid;
 	TArray<int32> BenchGrid;
 	int32 GridCount = 0;
+	// Benches that want power and stand in the dark spot of an EMP arrow.
+	TSet<TWeakObjectPtr<AQRCraftingBench>> DarkBenches;
+	int32 WentDark = 0;
 	bool bDirty = true;
 	double LastStep = -1.0;
 	FTimerHandle StepTimer;
