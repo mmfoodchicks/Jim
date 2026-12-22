@@ -1,0 +1,26 @@
+#pragma once
+#include "CoreMinimal.h"
+#include "UObject/ObjectMacros.h"
+#include "UObject/Object.h"
+#include "InputCoreTypes.h"
+#include "Engine/EngineBaseTypes.h"
+class APlayerController; class FDebugDisplayInfo; class UCanvas; class UInputComponent; class ULocalPlayer; struct FInputKeyEventArgs; struct FInputKeyParams;
+DECLARE_LOG_CATEGORY_EXTERN(LogPlayerInput, Log, All);
+struct FKeyBind { UE_STUB_STRUCT(FKeyBind) UPROPERTY() FKey Key; UPROPERTY() FString Command; UPROPERTY() uint8 Control:1; UPROPERTY() uint8 Shift:1; UPROPERTY() uint8 Alt:1; UPROPERTY() uint8 Cmd:1; UPROPERTY() uint8 bIgnoreCtrl:1; UPROPERTY() uint8 bIgnoreShift:1; UPROPERTY() uint8 bIgnoreAlt:1; UPROPERTY() uint8 bIgnoreCmd:1; UPROPERTY() uint8 bDisabled:1; FKeyBind(); };
+struct FInputAxisProperties { UE_STUB_STRUCT(FInputAxisProperties) UPROPERTY() float DeadZone; UPROPERTY() float Sensitivity; UPROPERTY() float Exponent; UPROPERTY() uint8 bInvert:1; FInputAxisProperties(); };
+struct FInputAxisConfigEntry { UE_STUB_STRUCT(FInputAxisConfigEntry) UPROPERTY() FName AxisKeyName; UPROPERTY() FInputAxisProperties AxisProperties; };
+struct FInputActionKeyMapping { UE_STUB_STRUCT(FInputActionKeyMapping) UPROPERTY() FName ActionName; UPROPERTY() uint8 bShift:1; UPROPERTY() uint8 bCtrl:1; UPROPERTY() uint8 bAlt:1; UPROPERTY() uint8 bCmd:1; UPROPERTY() FKey Key; bool operator==(const FInputActionKeyMapping& Other) const; bool operator<(const FInputActionKeyMapping& Other) const; FInputActionKeyMapping(const FName InActionName = NAME_None, const FKey InKey = EKeys::Invalid, const bool bInShift = false, const bool bInCtrl = false, const bool bInAlt = false, const bool bInCmd = false); };
+struct FInputAxisKeyMapping { UE_STUB_STRUCT(FInputAxisKeyMapping) UPROPERTY() FName AxisName; UPROPERTY() float Scale; UPROPERTY() FKey Key; bool operator==(const FInputAxisKeyMapping& Other) const; bool operator<(const FInputAxisKeyMapping& Other) const; FInputAxisKeyMapping(const FName InAxisName = NAME_None, const FKey InKey = EKeys::Invalid, const float InScale = 1.f); };
+class UPlayerInput : public UObject
+{
+	UE_STUB_CLASS(UPlayerInput, UObject) UPlayerInput(); UPlayerInput(const FObjectInitializer& ObjectInitializer);
+	UPROPERTY() TArray<FKeyBind> DebugExecBindings; TMap<uint32, FVector> TouchEventLocations; FVector Touches[EKeys::NUM_TOUCH_KEYS]; UPROPERTY() TArray<FName> InvertedAxis; TArray<FInputAxisConfigEntry> AxisConfig; TArray<FInputActionKeyMapping> ActionMappings; TArray<FInputAxisKeyMapping> AxisMappings; float SmoothedMouse[2]; float ZeroTime[2]; float MouseSamplingTotal; int32 MouseSamples;
+	UFUNCTION() void SetMouseSensitivity(const float Sensitivity); void SetMouseSensitivity(const float SensitivityX, const float SensitivityY); UFUNCTION() void SetBind(FName BindName, const FString& Command); UFUNCTION() APlayerController* GetOuterAPlayerController() const; ULocalPlayer* GetOwningLocalPlayer() const; UFUNCTION() void InvertAxisKey(const FKey AxisKey); UFUNCTION() void InvertAxis(const FName AxisName); UFUNCTION() void ClearSmoothing(); void AddActionMapping(const FInputActionKeyMapping& KeyMapping); void RemoveActionMapping(const FInputActionKeyMapping& KeyMapping); void AddAxisMapping(const FInputAxisKeyMapping& KeyMapping); void RemoveAxisMapping(const FInputAxisKeyMapping& KeyMapping);
+	static void AddEngineDefinedActionMapping(const FInputActionKeyMapping& ActionMapping); static void AddEngineDefinedAxisMapping(const FInputAxisKeyMapping& AxisMapping); void ForceRebuildingKeyMaps(const bool bRestoreDefaults = false); virtual void PostInitProperties() override; virtual UWorld* GetWorld() const override; virtual void FlushPressedKeys(); void FlushPressedActionBindingKeys(FName ActionName); virtual bool InputKey(const FInputKeyParams& Params); virtual bool InputKey(const FInputKeyEventArgs& Params); void Tick(float DeltaTime); virtual void ProcessInputStack(const TArray<UInputComponent*>& InputComponentStack, const float DeltaTime, const bool bGamePaused);
+	float GetTimeDown(FKey InKey) const; bool IsPressed(FKey InKey) const; bool WasJustPressed(FKey InKey) const; bool WasJustReleased(FKey InKey) const; float GetKeyValue(FKey InKey) const; float GetRawKeyValue(FKey InKey) const; FVector GetProcessedVectorKeyValue(FKey InKey) const; FVector GetRawVectorKeyValue(FKey InKey) const; bool IsAltPressed() const; bool IsCtrlPressed() const; bool IsShiftPressed() const; bool IsCmdPressed() const; virtual const TArray<FInputActionKeyMapping>& GetKeysForAction(const FName ActionName) const; virtual const TArray<FInputAxisKeyMapping>& GetKeysForAxis(const FName AxisName) const; bool GetAxisProperties(const FKey AxisKey, FInputAxisProperties& AxisProperties); void SetAxisProperties(const FKey AxisKey, const FInputAxisProperties& AxisProperties); float GetMouseSensitivityX(); float GetMouseSensitivityY();
+	virtual void DisplayDebug(UCanvas* Canvas, const FDebugDisplayInfo& DebugDisplay, float& YL, float& YPos); void DiscardPlayerInput();
+protected:
+	virtual bool IsKeyHandledByAction(FKey Key) const; virtual float MassageAxisInput(FKey Key, float RawValue); virtual FVector MassageVectorAxisInput(FKey Key, FVector RawValue);
+private:
+	uint32 EventCount; uint8 bKeyMapsBuilt:1; float LastTimeDilation;
+};

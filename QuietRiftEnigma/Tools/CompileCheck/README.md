@@ -1,0 +1,54 @@
+# CompileCheck
+
+Type-checks `Source/` and `Plugins/` without Unreal, so a broken build is caught before it is pushed.
+
+```
+python3 Tools/CompileCheck/check.py                 # every module, editor build
+python3 Tools/CompileCheck/check.py --files QRCharacter.cpp
+python3 Tools/CompileCheck/check.py --config shipping
+python3 Tools/CompileCheck/check.py --unity         # also one file per module (name clashes)
+python3 Tools/CompileCheck/check.py --link          # also undefined functions and missing _API exports
+python3 Tools/CompileCheck/check.py --lint          # also warnings that are not build errors
+```
+
+Needs clang 18 and Python 3. Nothing here is part of the game and Unreal never builds it.
+
+## How it works
+
+1. `uht.py` reads the project headers the way UnrealHeaderTool does. It reports reflection mistakes and writes the `.generated.h` files.
+2. `check.py` copies `stubs/` to the work directory and compiles every `.cpp` against them with clang. MSVC errors that clang normally only warns about, such as shadowing (C4456 to C4459), are errors here.
+3. `check.py` also checks what clang can't see: engine modules missing from `Build.cs`, dynamic delegates bound to functions that are not `UFUNCTION`s, and `Replicated` properties missing from `GetLifetimeReplicatedProps`.
+
+4. Each source is parsed a second time with every inherited data member repeated in its class, because MSVC also reports a local that hides a member of a base class (C4458) and clang does not.
+
+The whole game (331 files) takes about 95 seconds on four cores; give it `--jobs`.
+
+A clean run does not prove the game builds. Most stubs were written from Epic's public UE 5.7 API pages, the rest by hand, so a wrong stub can hide a real error or report a false one. Unreal's own build is always the final word.
+
+## Rules for stubs
+
+The stubs only have value if they are as strict as the engine.
+
+- **Where.** `stubs/<EngineModule>/<path used in #include>`. `<EngineModule>` is the `Build.cs` name of the module that owns the header (`Engine`, `UMG`, `SlateCore`, `AIModule`, `NavigationSystem`, ...). Define each type in the header where the engine really defines it.
+- **Include chains matter.** Include what the real header includes, as far as this project could notice. If the real header only forward-declares a type, forward-declare it. Code that uses a type it never included must fail here as it does in Unreal.
+- **Declare, don't implement.** No bodies unless type deduction needs one. `check.py` gives template members a body on its own.
+- **Real signatures.** Real parameter types, defaults, `const`, `virtual`, overloads and access levels. `private` and `protected` stay that way. Never loosen a signature to make project code pass.
+- **Real member names.** Declare the engine's real data members, private ones too, for classes the project derives from. A project local or parameter with the same name is a shadowing error in this project's build.
+- **Reflection.** Mark reflected members with `UPROPERTY()` or `UFUNCTION()`, and overridable events with `UFUNCTION(BlueprintNativeEvent)` or `UFUNCTION(BlueprintImplementableEvent)`. `uht.py` reads them.
+- **Boilerplate.** `UE_STUB_CLASS(UFoo, UFooBase)`, `UE_STUB_STRUCT(FFoo)` and `UE_STUB_INTERFACE(Foo)` stand in for `GENERATED_BODY`. Every `UObject` class needs its real constructor, which must be callable with no arguments or with `const FObjectInitializer& = FObjectInitializer::Get()`.
+- **TObjectPtr.** Where the engine member is a `TObjectPtr`, use one. `const auto*` from a `TObjectPtr` getter is a real error.
+- **Not modelled, or not real.** End any helper name the engine doesn't have with `_Stub`.
+
+## Calibration
+
+`0099a3c3` is the last commit known to build in Unreal. The stubs must accept it with no errors:
+
+```
+git archive 0099a3c3 QuietRiftEnigma/Source QuietRiftEnigma/Plugins QuietRiftEnigma/Config | tar -x -C <new empty folder>
+python3 Tools/CompileCheck/check.py --root <that folder>/QuietRiftEnigma
+```
+
+They must also reject what Unreal rejected (checked 2026-12-22: the good commit gives 0 errors in 331 files, and each of these is reported at its line):
+
+- `aaca6195`: C2440 and C3535 at `QRResourceForest.cpp:75`, C4459 at `QRCrashClearing.cpp:379`, C4458 at `QRHarvestableBase.cpp:449`.
+- `e2095725`: `SurfaceCreature` undeclared at `QRCharacterTools.cpp:494`.

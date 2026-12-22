@@ -42,6 +42,9 @@ namespace UE::Stub
 	template<typename T> struct TSortArg { typedef T& Type; };
 	template<typename T> struct TSortArg<T*> { typedef T& Type; };
 	template<typename T> struct TSortArg<TObjectPtr<T>> { typedef T& Type; };
+	// The engine lets TArray<TObjectPtr<T>> and TArray<T*> convert (TContainerElementTypeCompatibility).
+	template<typename T> struct TRawElement { static constexpr bool bObjectPtr = false; typedef T Type; };
+	template<typename T> struct TRawElement<TObjectPtr<T>> { static constexpr bool bObjectPtr = true; typedef T* Type; };
 	template<typename T> T DeclValUnsafe();
 	template<typename T, typename P> void CheckSort(const P& Predicate)
 	{
@@ -72,6 +75,10 @@ public:
 	TArray(const TArray& Other);
 	TArray(TArray&& Other);
 	~TArray();
+	template<typename A = InElementType, std::enable_if_t<UE::Stub::TRawElement<A>::bObjectPtr, int> = 0> TArray(const TArray<typename UE::Stub::TRawElement<A>::Type, InAllocator>& Other);
+	template<typename A = InElementType, std::enable_if_t<UE::Stub::TRawElement<A>::bObjectPtr, int> = 0> TArray& operator=(const TArray<typename UE::Stub::TRawElement<A>::Type, InAllocator>& Other);
+	template<typename A = InElementType, std::enable_if_t<UE::Stub::TRawElement<A>::bObjectPtr, int> = 0> operator TArray<typename UE::Stub::TRawElement<A>::Type, InAllocator>&();
+	template<typename A = InElementType, std::enable_if_t<UE::Stub::TRawElement<A>::bObjectPtr, int> = 0> operator const TArray<typename UE::Stub::TRawElement<A>::Type, InAllocator>&() const;
 	TArray& operator=(std::initializer_list<InElementType> InitList);
 	template<typename OtherAllocator, std::enable_if_t<!std::is_same_v<OtherAllocator, InAllocator>, int> = 0> TArray& operator=(const TArray<ElementType, OtherAllocator>& Other);
 	TArray& operator=(const TArray& Other);

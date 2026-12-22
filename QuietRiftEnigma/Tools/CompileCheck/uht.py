@@ -865,14 +865,32 @@ def needs_impl(f):
     return any(s in f.specs for s in ("Server", "Client", "NetMulticast", "BlueprintNativeEvent"))
 
 
-def write_generated(out_dir, src, types, interfaces):
+def include_name(path):
+    m = re.search(r"[/\\](?:Public|Classes|Private)[/\\](.*)$", path)
+    return (m.group(1) if m else os.path.basename(path)).replace("\\", "/")
+
+
+def hidden(checker, t):
+    """Inherited data members, repeated in the class as using-declarations.
+    MSVC (C4458) reports a local or parameter that hides any member, inherited
+    or not, private or not; clang looks in the class itself only. check.py
+    defines QR_SHADOW_PASS in a second pass to close that gap."""
+    own = t.fields | t.other_funcs | {f.name for f in t.funcs}
+    out = {}
+    for s in checker.supers(t):
+        for n in sorted(s.fields - own):
+            out.setdefault(n, f"using {s.name}::{n};")
+    return " ".join(out.values())
+
+
+def write_generated(out_dir, src, types, interfaces, no_oi, checker):
     base = os.path.splitext(os.path.basename(src.path))[0]
     fid = "FID_" + re.sub(r"\W", "_", base)
     h = ["// Written by Tools/CompileCheck/uht.py. Do not edit.",
          '#include "UObject/ObjectMacros.h"', '#include "UObject/ScriptMacros.h"',
          "#undef CURRENT_FILE_ID", f"#define CURRENT_FILE_ID {fid}"]
     c = ["// Written by Tools/CompileCheck/uht.py. Do not edit.",
-         '#include "UObject/GeneratedCppIncludes.h"', f'#include "{os.path.basename(src.path)}"']
+         '#include "UObject/GeneratedCppIncludes.h"', f'#include "{include_name(src.path)}"']
     fwd = []
     for t in types:
         if not t.reflected:
@@ -891,6 +909,10 @@ def write_generated(out_dir, src, types, interfaces):
         if t.kind == "delegate" or not t.body_lines:
             continue
         line = t.body_lines[0]
+        body_macro = f"#define {fid}_{line}_GENERATED_BODY "
+        if t.kind in ("struct", "class"):
+            h += ["#ifdef QR_SHADOW_PASS", f"#define {fid}_{line}_HIDDEN {hidden(checker, t)}", "#else", f"#define {fid}_{line}_HIDDEN", "#endif"]
+            body_macro += f"{fid}_{line}_HIDDEN "
         body = []
         if t.kind == "struct":
             if t.bases:
@@ -904,7 +926,7 @@ def write_generated(out_dir, src, types, interfaces):
                 c.append(f"\t(void)sizeof(decltype({t.name}::{p.name}));" if not p.array else f"\t(void)0;")
             c.append(f"\t(void)sizeof({t.name}); {t.name} Z_Default; (void)Z_Default;")
             c.append("}")
-            h.append(f"#define {fid}_{line}_GENERATED_BODY " + " ".join(body))
+            h.append(body_macro + " ".join(body))
             continue
         if t.kind == "uinterface":
             body = ["public:", f"typedef {t.name} ThisClass; typedef {t.bases[0] if t.bases else 'UInterface'} Super;",
@@ -913,7 +935,7 @@ def write_generated(out_dir, src, types, interfaces):
                     "private:"]
             fwd.append(f"class {t.name};")
             c.append(f"UClass* {t.name}::GetPrivateStaticClass() {{ return nullptr; }}")
-            h.append(f"#define {fid}_{line}_GENERATED_BODY " + " ".join(body))
+            h.append(body_macro + " ".join(body))
             continue
         if t.kind == "iinterface":
             u = "U" + t.name[1:]
@@ -932,7 +954,7 @@ def write_generated(out_dir, src, types, interfaces):
                     c.append(f"{f.ret} {t.name}::Execute_{f.name}({ps}) {{ UE_STUB_RETURN({f.ret}) }}")
                     c.append(f"{f.ret} {t.name}::{f.name}({f.decl_params()}){' const' if f.const else ''} {{ UE_STUB_RETURN({f.ret}) }}")
             fwd.append(f"class {t.name};")
-            h.append(f"#define {fid}_{line}_GENERATED_BODY " + " ".join(body))
+            h.append(body_macro + " ".join(body))
             continue
         # UCLASS
         sup = t.bases[0] if t.bases else "UObject"
@@ -957,13 +979,13 @@ def write_generated(out_dir, src, types, interfaces):
             elif default:
                 body.append(f"static UObject* Z_Construct(const FObjectInitializer&) {{ return new {t.name}(); }}" if "Abstract" not in t.specs else "")
         else:
-            body.append(f"{api}{t.name}(const FObjectInitializer& ObjectInitializer = FObjectInitializer::Get()) : Super(ObjectInitializer) {{}}")
+            body.append(f"{api}{t.name}(const FObjectInitializer& ObjectInitializer = FObjectInitializer::Get()){'' if sup in no_oi else ' : Super(ObjectInitializer)'} {{}}")
             if "Abstract" not in t.specs:
                 body.append(f"static UObject* Z_Construct(const FObjectInitializer& X) {{ return new {t.name}(X); }}")
         body.append(f"private: {t.name}({t.name}&&) = delete; {t.name}(const {t.name}&) = delete; public:")
         body.append("private:")
         fwd.append(f"class {t.name};")
-        h.append(f"#define {fid}_{line}_GENERATED_BODY " + " ".join(x for x in body if x))
+        h.append(body_macro + " ".join(x for x in body if x))
         c.append(f"UClass* {t.name}::GetPrivateStaticClass() {{ return nullptr; }}")
         for f in t.funcs:
             const = " const" if f.const else ""
@@ -1042,12 +1064,13 @@ def run(root, out, stub_dir, modules=None):
             all_types += types
     checker = Checker(all_types, load_stubs(stub_dir))
     interfaces = {t.name for t in all_types if t.kind == "iinterface"}
+    no_oi = {t.name for t in all_types if t.ctors and not any(k.params and "FObjectInitializer" in k.params[0].type for k in t.ctors)}
     for module, src, types in files:
         checker.check_header(src, types)
         for t in types:
             checker.check(t)
         if any(t.reflected for t in types) or any(p.endswith(".generated.h") for p, _ in src.includes):
-            write_generated(os.path.join(out, module), src, types, interfaces)
+            write_generated(os.path.join(out, module), src, types, interfaces, no_oi, checker)
     seen = {}
     for module, src, _ in files:
         b = os.path.basename(src.path).lower()

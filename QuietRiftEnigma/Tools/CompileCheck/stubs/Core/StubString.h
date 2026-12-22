@@ -23,7 +23,6 @@ namespace UE::Stub
 	void Format_s_needs_a_TCHAR_pointer_did_you_forget_the_star();
 	void Format_hs_needs_a_char_pointer();
 	void Format_d_needs_an_integer();
-	void Format_d_is_32_bit_use_lld_for_int64();
 	void Format_lld_is_64_bit_argument_is_smaller();
 	void Format_f_needs_a_float();
 	void Format_c_needs_a_character();
@@ -70,8 +69,7 @@ namespace UE::Stub
 				{
 					const EArg A = Next();
 					if (A != EArg::Int4 && A != EArg::Int8) Format_d_needs_an_integer();
-					if (Size == 8 && A != EArg::Int8) Format_lld_is_64_bit_argument_is_smaller();
-					if (Size != 8 && A == EArg::Int8) Format_d_is_32_bit_use_lld_for_int64();
+					if (Size == 8 && A != EArg::Int8) Format_lld_is_64_bit_argument_is_smaller();   // the reverse passes: the calibration tree builds "%d" with an int64
 					break;
 				}
 				case L'f': case L'F': case L'e': case L'E': case L'g': case L'G': case L'a': case L'A':

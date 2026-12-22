@@ -1,0 +1,37 @@
+#pragma once
+#include "CoreMinimal.h"
+#include "UObject/ObjectMacros.h"
+#include "InputCoreTypes.h"
+#include "Engine/EngineBaseTypes.h"
+#include "Engine/ScriptViewportClient.h"
+#include "Templates/SharedPointer.h"
+#include "GenericPlatform/ICursor.h"
+class FViewport; class FViewportFrame; class SOverlay; class SViewport; class SWidget; class SWindow; class UCanvas; class UConsole; class UGameInstance; class ULocalPlayer; class UNetDriver; class UUserWidget; struct FWorldContext; struct FSoftClassPath;
+DECLARE_MULTICAST_DELEGATE_OneParam(FOnGameViewportClientPlayerAction, int32)
+class UGameViewportClient : public UScriptViewportClient
+{
+	UE_STUB_CLASS(UGameViewportClient, UScriptViewportClient) UGameViewportClient(const FObjectInitializer& ObjectInitializer = FObjectInitializer::Get());
+	uint32 bDisableWorldRendering:1; uint32 bIsPlayInEditorViewport:1; UPROPERTY() int32 MaxSplitscreenPlayers; int32 ViewModeIndex; FViewport* Viewport; TObjectPtr<UConsole> ViewportConsole; FViewportFrame* ViewportFrame;
+private:
+	bool bDisableSplitScreenOverride; FSimpleMulticastDelegate BeginDrawDelegate; bool bHideCursorDuringCapture; bool bIgnoreInput; bool bIsMouseOverClient; bool bUseMouseForTouchInEditor; bool bUseSoftwareCursorWidgets; FName CurrentBufferVisualizationMode; FName CurrentGroomVisualizationMode; FName CurrentLumenVisualizationMode; FName CurrentNaniteVisualizationMode; FName CurrentSubstrateVisualizationMode;
+	FName CurrentVirtualShadowMapVisualizationMode; TMap<EMouseCursor::Type, TSharedPtr<SWidget>> CursorWidgets; FSimpleMulticastDelegate DrawnDelegate; FSimpleMulticastDelegate EndDrawDelegate; TMap<FName, void*> HardwareCursorCache; TMap<EMouseCursor::Type, void*> HardwareCursors; EMouseCaptureMode MouseCaptureMode; EMouseLockMode MouseLockMode; FOnGameViewportClientPlayerAction PlayerAddedDelegate;
+	FOnGameViewportClientPlayerAction PlayerRemovedDelegate; TWeakPtr<SOverlay> ViewportOverlayWidget; TWeakPtr<SWindow> Window;
+public:
+	virtual UWorld* GetWorld() const override; virtual bool Exec(UWorld* InWorld, const TCHAR* Cmd, FOutputDevice& Ar);
+	static FSimpleMulticastDelegate& OnViewportCreated(); void AddCursorWidget(EMouseCursor::Type Cursor, UUserWidget* CursorWidget); virtual void AddGameLayerWidget(TSharedRef<SWidget> ViewportContent, const int32 ZOrder); void AddSoftwareCursorFromSlateWidget(EMouseCursor::Type InCursorType, TSharedPtr<SWidget> CursorWidgetPtr);
+	virtual void AddViewportWidgetContent(TSharedRef<SWidget> ViewportContent, const int32 ZOrder = 0); virtual void AddViewportWidgetForPlayer(ULocalPlayer* Player, TSharedRef<SWidget> ViewportContent, const int32 ZOrder); bool CalculateDeadZoneForAllSides(ULocalPlayer* LPlayer, UCanvas* Canvas, float& fTopSafeZone, float& fBottomSafeZone, float& fLeftSafeZone, float& fRightSafeZone, bool bUseMaxPercent);
+	virtual FString ConsoleCommand(const FString& Command); int32 ConvertLocalPlayerToGamePlayerIndex(ULocalPlayer* LPlayer); virtual void DetachViewportClient(); virtual void DrawTitleSafeArea(UCanvas* Canvas); virtual void DrawTransition(UCanvas* Canvas); virtual void DrawTransitionMessage(UCanvas* Canvas, const FString& Message); void EnableCsvPlayerStats(int32 LocalPlayerCount);
+	UGameInstance* GetGameInstance() const; TSharedPtr<SViewport> GetGameViewportWidget() const; bool GetIsUsingSoftwareCursorWidgets() const; EMouseLockMode GetMouseLockMode() const; virtual bool GetMousePosition(FVector2D& MousePosition) const; void GetPixelSizeOfScreen(float& Width, float& Height, UCanvas* Canvas, int32 LocalPlayerIndex); TSharedPtr<SWidget> GetSoftwareCursorWidget(EMouseCursor::Type Cursor) const;
+	virtual void GetSubtitleRegion(FVector2D& MinPos, FVector2D& MaxPos); bool GetUseMouseForTouch() const; void GetViewportSize(FVector2D& ViewportSize) const; TSharedPtr<SWindow> GetWindow() const; bool HasBottomSafeZone(int32 LocalPlayerIndex); bool HasLeftSafeZone(int32 LocalPlayerIndex); bool HasRightSafeZone(int32 LocalPlayerIndex); bool HasSoftwareCursor(EMouseCursor::Type Cursor) const;
+	bool HasTopSafeZone(int32 LocalPlayerIndex); virtual void Init(FWorldContext& WorldContext, UGameInstance* OwningGameInstance, bool bCreateNewAudioDevice = true); bool IsExclusiveFullscreenViewport() const; bool IsFullScreenViewport() const; bool IsSimulateInEditorViewport() const; bool IsSplitscreenForceDisabled() const; virtual void LayoutPlayers();
+	virtual void NotifyPlayerAdded(int32 PlayerIndex, ULocalPlayer* AddedPlayer); virtual void NotifyPlayerRemoved(int32 PlayerIndex, ULocalPlayer* RemovedPlayer); FSimpleMulticastDelegate& OnBeginDraw(); FSimpleMulticastDelegate& OnDrawn(); FSimpleMulticastDelegate& OnEndDraw(); FOnGameViewportClientPlayerAction& OnPlayerAdded(); FOnGameViewportClientPlayerAction& OnPlayerRemoved();
+	virtual void PeekNetworkFailureMessages(UWorld* InWorld, UNetDriver* NetDriver, ENetworkFailure::Type FailureType, const FString& ErrorString); virtual void PeekTravelFailureMessages(UWorld* InWorld, ETravelFailure::Type FailureType, const FString& ErrorString); virtual void PostRender(UCanvas* Canvas); void RebuildCursors(); void RemoveAllViewportWidgets();
+	virtual void RemoveGameLayerWidget(TSharedRef<SWidget> ViewportContent); virtual void RemoveViewportWidgetContent(TSharedRef<SWidget> ViewportContent); virtual void RemoveViewportWidgetForPlayer(ULocalPlayer* Player, TSharedRef<SWidget> ViewportContent); UFUNCTION() virtual void SetConsoleTarget(int32 PlayerIndex); virtual void SetDropDetail(float DeltaSeconds); void SetForceDisableSplitscreen(const bool bDisabled);
+	bool SetHardwareCursor(EMouseCursor::Type CursorShape, FName GameContentPath, FVector2D HotSpot); void SetHideCursorDuringCapture(bool InHideCursorDuringCapture); void SetIgnoreInput(bool Ignore); void SetMouseCaptureMode(EMouseCaptureMode Mode); void SetMouseLockMode(EMouseLockMode InMouseLockMode); void SetSoftwareCursorWidget(EMouseCursor::Type InCursorType, UUserWidget* Widget);
+	void SetSoftwareCursorWidget(EMouseCursor::Type InCursorType, TSharedPtr<SWidget> CursorWidgetPtr); void SetSuppressTransitionMessage(bool bSuppress); virtual ULocalPlayer* SetupInitialLocalPlayer(FString& OutError); void SetUseSoftwareCursorWidgets(bool bInUseSoftwareCursorWidgets); void SetViewportOverlayWidget(TSharedPtr<SWindow> InWindow, TSharedRef<SOverlay> InViewportOverlayWidget);
+	void SetVirtualCursorWidget(EMouseCursor::Type Cursor, UUserWidget* Widget); bool ShouldForceFullscreenViewport() const; UFUNCTION() virtual void ShowTitleSafeArea(); UFUNCTION() virtual void SSSwapControllers(); virtual void Tick(float DeltaTime); virtual void UpdateActiveSplitscreenType(); virtual void VerifyPathRenderingComponents(); virtual void BeginDestroy() override; virtual void PostInitProperties() override;
+	virtual bool CaptureMouseOnLaunch(); virtual EMouseCaptureMode GetMouseCaptureMode() const; virtual bool HideCursorDuringCapture(); virtual bool IgnoreInput(); virtual bool IsInPermanentCapture() const; virtual bool IsOrtho() const; virtual bool IsStatEnabled(const FString& InName) const; virtual bool LockDuringCapture(); virtual void Precache(); virtual bool RequiresHitProxyStorage() const;
+	virtual bool RequiresUncapturedAxisInput() const; virtual void SetIsSimulateInEditorViewport(bool bInIsSimulateInEditorViewport); virtual bool ShouldAlwaysLockMouse() const; virtual bool ShouldDPIScaleSceneCanvas() const; virtual bool WindowCloseRequested();
+protected:
+	bool HasAudioFocus() const;
+};

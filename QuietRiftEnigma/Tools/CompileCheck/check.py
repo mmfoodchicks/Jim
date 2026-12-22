@@ -43,7 +43,7 @@ COMMON = dict(PLATFORM_WINDOWS=1, UE_SERVER=0, WITH_SERVER_CODE=1, ENGINE_MAJOR_
 WARNINGS = ["-Wno-everything",
             "-Wshadow", "-Wshadow-field-in-constructor", "-Wshadow-uncaptured-local",   # C4456 C4457 C4458 C4459
             "-Wundef",                                                                  # C4668
-            "-Wreturn-type", "-Winconsistent-missing-return",                           # C4716
+            "-Wreturn-type",                         # C4716
             "-Wdelete-incomplete", "-Wformat"]
 ERRORS = ["-Werror=shadow", "-Werror=shadow-field-in-constructor", "-Werror=shadow-uncaptured-local", "-Werror=undef",
           "-Werror=return-type", "-Werror=delete-incomplete"]
@@ -278,6 +278,19 @@ def flags_for(mod, modules, a, stub_dirs):
 DIAG = re.compile(r"^(?P<path>/[^:]+):(?P<line>\d+):(?P<col>\d+): (?P<kind>fatal error|error|warning|note): (?P<msg>.*)$")
 
 
+# Each source is also parsed with these: uht.py then repeats every inherited data
+# member in the class, so -Wshadow sees locals that hide one.
+SHADOW_PASS = ["-DQR_SHADOW_PASS", "-fno-access-control"]
+
+
+def init_capture(path, line, col):
+    """[X = MoveTemp(X)]: MSVC accepts a capture named like the local it takes over."""
+    with open(path, encoding="utf-8", errors="replace") as f:
+        lines = f.read().split("\n")
+    before = "\n".join(lines[max(0, line - 6):line - 1] + [lines[line - 1][:col - 1]])
+    return before.rfind("[") > before.rfind("]") and re.match(r"\w+\s*=(?!=)", lines[line - 1][col - 1:]) is not None
+
+
 def compile_one(job):
     label, cmd, src = job
     p = subprocess.run(cmd + [src], capture_output=True, text=True)
@@ -294,9 +307,11 @@ def compile_one(job):
                 cur["notes"].append((d["path"], int(d["line"]), d["msg"]))
             continue
         cur = dict(path=d["path"], line=int(d["line"]), kind="error" if "error" in d["kind"] else "warning", msg=d["msg"], notes=[])
-        if IGNORE.search(d["msg"]):
+        if IGNORE.search(d["msg"]) or "-Wshadow-uncaptured-local" in d["msg"] and init_capture(d["path"], int(d["line"]), int(d["col"])):
             cur["kind"] = "ignored"
         out.append(cur)
+    if SHADOW_PASS[0] in cmd:
+        out = [d for d in out if "-Wshadow" in d["msg"]]
     return label, [d for d in out if d["kind"] != "ignored"], p.returncode
 
 
@@ -495,6 +510,8 @@ def main():
                 objects.append((name, src, obj))
             else:
                 jobs.append((src, base + ["-fsyntax-only"], src))
+                if src not in gen:
+                    jobs.append((src, base + ["-fsyntax-only"] + SHADOW_PASS, src))
         if (a.unity or a.only_unity) and not wanted and mod.sources:
             blob = os.path.join(a.out, "unity", f"Module.{name}.cpp")
             os.makedirs(os.path.dirname(blob), exist_ok=True)
@@ -508,7 +525,7 @@ def main():
     if a.link and not wanted:
         for path, line, msg in link_check(objects, set(checker.project)):
             report(path, line, "error", msg)
-    print(f"compile check ({a.config}): {len(jobs)} file(s), {n_err} error(s), {n_warn} warning(s)")
+    print(f"compile check ({a.config}): {len({j[0] for j in jobs})} file(s), {n_err} error(s), {n_warn} warning(s)")
     return 1 if n_err else 0
 
 

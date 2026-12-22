@@ -4,3 +4,6 @@
 #include "StubMath.h"
 #include "UObject/UObjectHierarchyFwd.h"
 #include "HAL/UnrealMemory.h"
+#include "Containers/EnumAsByte.h"
+#include "Misc/CoreMiscDefines.h"
+#include "CoreGlobals.h"
