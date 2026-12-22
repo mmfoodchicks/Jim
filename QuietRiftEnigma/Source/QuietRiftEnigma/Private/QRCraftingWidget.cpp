@@ -15,6 +15,7 @@
 #include "QRGameState.h"
 #include "QRItemCatalog.h"
 #include "QRFuelRules.h"
+#include "QRPowerRules.h"
 #include "QRCoreSettings.h"
 #include "QRResearchComponent.h"
 #include "QRTechNode.h"
@@ -151,6 +152,9 @@ TSharedRef<SWidget> UQRCraftingWidget::RebuildWidget()
 		Track->SetHeightOverride(6);
 		Track->SetContent(CurrentTaskBar);
 		Tasks->AddChildToVerticalBox(Track)->SetPadding(FMargin(0,0,0,12));
+		PowerText = QRFieldUI::Line(WidgetTree,Tasks,TEXT(""),12,QRFieldUI::Ice,0,6);
+		PowerText->SetAutoWrapText(true);
+		PowerText->SetVisibility(ESlateVisibility::Collapsed);
 		FuelText = QRFieldUI::Line(WidgetTree,Tasks,TEXT(""),12,QRFieldUI::Dawn,0,6);
 		FuelText->SetAutoWrapText(true);
 		FuelButton = WidgetTree->ConstructWidget<UButton>(UButton::StaticClass());
@@ -842,6 +846,18 @@ void UQRCraftingWidget::RefreshDynamic()
 
 void UQRCraftingWidget::RefreshFuel()
 {
+	if (PowerText && Crafting)
+	{
+		// Replicated by the host's power grid, so a guest reads the same line.
+		const FText Power = Crafting->GetPowerLine();
+		PowerText->SetVisibility(Power.IsEmpty() ? ESlateVisibility::Collapsed : ESlateVisibility::HitTestInvisible);
+		if (!Power.IsEmpty())
+		{
+			const bool bGood = Crafting->PowerState == uint8(QRPower::State::Powered);
+			PowerText->SetColorAndOpacity(FSlateColor(bGood ? QRFieldUI::Ice : QRFieldUI::Dawn));
+			PowerText->SetText(FText::Format(NSLOCTEXT("QR", "BenchPowerLine", "Power: {0}"), Power));
+		}
+	}
 	if (!FuelText || !FuelButton || !Crafting) return;
 	const bool bFire = Crafting->NeedsFuel();
 	FuelText->SetVisibility(bFire ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);

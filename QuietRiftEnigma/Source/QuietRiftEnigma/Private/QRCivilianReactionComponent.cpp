@@ -10,6 +10,7 @@
 #include "QRNPCColonist.h"
 #include "QRArmoryRackActor.h"
 #include "QRColonyStateComponent.h"
+#include "QRResearchComponent.h"
 #include "GameFramework/GameStateBase.h"
 #include "Misc/Crc.h"
 #include "GameFramework/Actor.h"
@@ -203,7 +204,11 @@ void UQRCivilianReactionComponent::TickComponent(float DeltaTime, ELevelTick Tic
 	if (ScanCooldown <= 0.0f)
 	{
 		ScanCooldown = 1.0f;
-		if (AActor* Raider = FindNearestLiveRaider(bCalm ? TriggerRadiusCm : TriggerRadiusCm * 2.0f))
+		// A guard who has studied their rounds sees trouble from farther off.
+		const AQRNPCColonist* Watch = Cast<AQRNPCColonist>(Owner);
+		const float Sight = TriggerRadiusCm * (Watch && Watch->ColonistRole == EQRNPCRole::Guard
+			? UQRResearchComponent::ColonyBonus(this, FName(TEXT("PatrolDetectionRadius"))) : 1.0f);
+		if (AActor* Raider = FindNearestLiveRaider(bCalm ? Sight : Sight * 2.0f))
 		{
 			LastThreatLocation = Raider->GetActorLocation();
 			SecondsSinceThreat = 0.0f;

@@ -253,19 +253,19 @@ void UQRPrologueSubsystem::ApplyInputLockToController()
 {
 	APlayerController* Controller = LocalController();
 	if (!Controller) return;
-	// The controller counts these calls, so each is made once per change.
+	// The controller counts these calls, so each is made once per change. A new
+	// body or the end of the world-build hold wipes the controller's counts
+	// (ResetIgnoreInputFlags): a lock that should still stand is put back.
 	const bool bWantMove = bInputLocked;
 	const bool bWantLook = bInputLocked && !bLockAllowsLook;
-	if (bWantMove != bMoveIgnoreApplied)
-	{
-		Controller->SetIgnoreMoveInput(bWantMove);
-		bMoveIgnoreApplied = bWantMove;
-	}
-	if (bWantLook != bLookIgnoreApplied)
-	{
-		Controller->SetIgnoreLookInput(bWantLook);
-		bLookIgnoreApplied = bWantLook;
-	}
+	const bool bMoveIgnored = Controller->IsMoveInputIgnored();
+	const bool bLookIgnored = Controller->IsLookInputIgnored();
+	if (bWantMove && (!bMoveIgnoreApplied || !bMoveIgnored)) Controller->SetIgnoreMoveInput(true);
+	else if (!bWantMove && bMoveIgnoreApplied && bMoveIgnored) Controller->SetIgnoreMoveInput(false);
+	bMoveIgnoreApplied = bWantMove;
+	if (bWantLook && (!bLookIgnoreApplied || !bLookIgnored)) Controller->SetIgnoreLookInput(true);
+	else if (!bWantLook && bLookIgnoreApplied && bLookIgnored) Controller->SetIgnoreLookInput(false);
+	bLookIgnoreApplied = bWantLook;
 }
 
 TArray<FKey> UQRPrologueSubsystem::GetKeysForAction(FName ActionName) const

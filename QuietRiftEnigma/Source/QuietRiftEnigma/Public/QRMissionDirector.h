@@ -363,6 +363,13 @@ public:
 	// concern its head is waiting to raise, else empty.
 	FString DeskSummary(EQRNPCRole Desk, bool bActiveToo) const;
 
+	// A live request whose desk has had no head for six game hours (dead,
+	// demoted, office dismantled) is withdrawn without blame. Nobody was
+	// left to measure it, so it could never be answered, held one of the
+	// two request slots and cost leader morale each time its patience ran out.
+	void ReleaseHeadlessDesks(const TArray<EQRNPCRole>& Staffed, float Hours);
+	TMap<FName, float> HeadlessHours;   // not saved: a load starts the wait again
+
 	// Subscribe to gameplay events on the local player's components.
 	// Called from BeginPlay; safe to re-call when the player respawns.
 	UFUNCTION(BlueprintCallable, Category = "QR|Missions")
@@ -415,11 +422,30 @@ private:
 	void  SpawnSiteCache(const FQRActiveMission& Mission,
 		const TMap<FName, int32>& Items);
 
-	// 1 Hz scout check against HookedPlayer's location.
+	// 1 Hz: scout check for every player, then the public board.
 	FTimerHandle ScoutTimerHandle;
 	void TickScoutCheck();
 
+	// Guests lift mission items too; the first player stays HookedPlayer.
+	TArray<TWeakObjectPtr<class AQRCharacter>> HookedGuests;
+
+	// The main questline (QRStoryDirector.cpp), looked at on the same 1 Hz
+	// beat. Made on first use, on the game mode beside this component.
+	UPROPERTY() TObjectPtr<class UQRStoryDirector> Story;
+
+	// QRColonyBoard.cpp: the replicated record guests read, the line each
+	// player sends orders on, and a toast for everyone in the session.
+	UPROPERTY() TObjectPtr<class UQRColonyBoardComponent> Board;
+	void EnsureRelays();
 public:
+	// Also called by the host's tracker so its own counts never lag a tick.
+	void PublishBoard();
+	class UQRStoryDirector* GetStory();
+	// Save bridge for the main questline: FQRGameSaveData::Story.
+	void CaptureStory(FQRGameSaveData& Out);
+	void ApplyStory(const FQRGameSaveData& Data);
+	void TellAll(const FText& Line) const;
+
 	// A fresh observation still counts if a new task names an already known species.
 	void ReportRepeatStudy(FName Id) { HandleCodexUpdated(Id, EQRCodexDiscoveryState::Known); }
 

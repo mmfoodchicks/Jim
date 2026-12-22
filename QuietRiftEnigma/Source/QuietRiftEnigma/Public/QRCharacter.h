@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Character.h"
 #include "QRTypes.h"
+#include "QRSurvivalRules.h"
 #include "QRCharacter.generated.h"
 
 class UUserWidget;
@@ -25,6 +26,15 @@ class UAnimSequence;
 class USkeletalMesh;
 class AQRNPCColonist;
 class UQRColonistTalkWidget;
+
+enum class EQRFootSurface : uint8;
+enum class EQRFootGait : uint8;
+
+// What a NotifyHUD line is about: picks the sound that goes with it.
+enum class EQRNote : uint8
+{
+	Plain, Good, Refused, PickedUp, GatheredWood, GatheredStone, GatheredLeaves
+};
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnInteract, AActor*, Target);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnCrouchToggled);
@@ -245,6 +255,10 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input")
 	TObjectPtr<UInputAction> CraftAction;
 
+	// T: loads the next kind of arrow or bolt carried.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input")
+	TObjectPtr<UInputAction> AmmoTypeAction;
+
 	// Class spawned by Drop when the held item's category is Wildlife.
 	// Defaults to AQRWildlifeActor (static-mesh wanderer).
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Items")
@@ -259,6 +273,10 @@ public:
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Movement")
 	float CrouchSpeed = 150.0f;
+
+	// Short-term breath, spent by sprinting, jumping and vaulting. Only the
+	// machine that controls this pawn keeps it (QRSurvivalRules::FBreath).
+	const QRSurvivalRules::FBreath& GetBreath() const { return Breath; }
 
 	// Interaction ray distance (cm)
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Interaction")
@@ -580,8 +598,18 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "Survival|Oxygen")
 	float HazardBeltOxygenDrainPerSecond = 0.5f;
 
-	// One-line HUD toast (falls back to log while the widget side is BP).
-	void NotifyHUD(const FText& Message);
+	// A line on this player's HUD, wherever they play. Call it on the server
+	// or on the player's own machine: the server sends a co-op guest theirs.
+	// An empty message plays the note's sound alone.
+	void NotifyHUD(const FText& Message, EQRNote Note = EQRNote::Plain);
+
+	// What using this item does -- Eat, Drink, Treat, Use -- or empty for
+	// something you only hold. RMB in the hand, the item menu in the pack.
+	static FText UseVerb(const UQRItemInstance* Item);
+
+	// Use one carried item (server, or asks it): eat, drink, treat, clean,
+	// purify, unpack. The item needs not be in the hand.
+	void RequestUseItem(UQRItemInstance* Item);
 
 private:
 	UFUNCTION(Server, Reliable)
@@ -626,9 +654,43 @@ private:
 	// (off hand or pack) and spends one kit. Authority.
 	void UseCleaningKit(UQRItemInstance* Kit);
 
-	// A HUD line for this pawn's player wherever they are: NotifyHUD
-	// directly, or over the swing-result RPC for a co-op guest.
-	void TellOwner(const FText& Message);
+	// Unpack a kit into the pack (KIT_MILITIA_BASIC). Authority.
+	void UnpackKit(UQRItemInstance* Kit);
+
+	UFUNCTION(Client, Reliable)
+	void Client_NotifyHUD(const FText& Message, uint8 Note);
+	void ShowNote(const FText& Message, EQRNote Note);
+	// Redraws the hotbar now, and on a guest again once the item's new
+	// numbers have arrived.
+	void RedrawBarSoon();
+
+	UFUNCTION(Server, Reliable)
+	void Server_UseItem(UQRItemInstance* Item);
+	void UseItem(UQRItemInstance* Item);
+	// Spends one of a used stack and lets the hotbar move on.
+	void SpendOne(UQRItemInstance* Item);
+
+	// Everyone near this pawn: a blow taken, or its last.
+	UFUNCTION(NetMulticast, Unreliable)
+	void Multicast_BodyCue(bool bDied);
+
+	// Server_Interact trusts the client's focus only within arm's reach.
+	bool WithinInteractReach(const AActor* Target) const;
+
+	// "+3 Stone" from what the pack held before and after.
+	TMap<FName, int32> CountCarried() const;
+	FString DescribeGain(const TMap<FName, int32>& Before) const;
+	// Into the pack; what does not fit goes on the ground. Returns how many
+	// were dropped. Authority.
+	int32 GiveOrDrop(const UQRItemDefinition* Def, int32 Quantity);
+
+	UFUNCTION()
+	void HandleWeaponNotice(const FText& Message);
+	// The sight on the gun in the hands: scope overlay and zoom.
+	void RefreshScopeView();
+	void CycleArrowType();
+	// A dot, or the next shot's cone while a gun or bow is in the hands.
+	void PushReticle();
 
 	// Server: gunfire startles or draws wildlife (rate-limited).
 	void ReportGunNoise();
@@ -640,11 +702,22 @@ private:
 
 	void Move(const struct FInputActionValue& Value);
 	void Look(const struct FInputActionValue& Value);
+	// Shift. Holding it only asks: UpdateSprint (QRCharacterMotion.cpp) runs
+	// while the player moves forward, stands, has breath and can carry it.
 	void StartSprint();
 	void StopSprint();
+	void UpdateSprint(float DeltaTime);
+	void ApplySprint(bool bSprint);
 	UFUNCTION(Server, Reliable)
 	void Server_SetSprinting(bool bSprint);
+	bool bSprintHeld = false;
+	QRSurvivalRules::FBreath Breath;
+	float LoadRatio() const;
 	void HandleCrouchPressed();
+	UFUNCTION(Server, Reliable)
+	void Server_Vault();
+	// The prologue holds the controls during a scene.
+	bool AreControlsLocked() const;
 	// Client-side mirror of DoUseHeld's weapon-ADS branch so the owning
 	// client's FPView zooms immediately (the server copy drives spread).
 	void ApplyLocalADSPreview(bool bPressed);
@@ -752,9 +825,19 @@ public:
 
 private:
 
-	// Time until next footstep (counts down each Tick on locally-controlled,
-	// grounded, moving characters).
+	// Steps of every player close enough to hear (QRCharacterMotion.cpp).
+	void TickFootsteps(float DeltaTime);
+	void PlayStep(EQRFootGait Gait, float Volume);
+	EQRFootSurface SurfaceUnderFoot() const;
 	float FootstepTimer = 0.0f;
+
+	// The worldgen biome under the pawn once a second: air on the server
+	// and the owner's machine, ambience and Codex on the owner's.
+	void TickBiome(float DeltaTime);
+	// A respirator over the face keeps thin or fouled air out.
+	bool WearsRespirator() const;
+	void SetAirDrain(float PerSecond);
+	float BiomeAirDrain = 0.0f;
 
 	// ── Biome ambient ─────────────────────────
 	// Played as a looping ambient layer. Swapped when the player moves
@@ -799,6 +882,9 @@ private:
 	// Shield block + hit feedback for every damage source. Installed as
 	// the survival component's PreDamageFilter in BeginPlay.
 	float FilterIncomingDamage(float Amount, AActor* DamageCauser);
+	// What stops a blow wears: one point per QRSurvivalRules::
+	// DamagePerWearPoint, shared by the worn pieces. Broken protects nothing.
+	void WearProtection(UQRItemInstance* Item, float DamageStopped);
 
 	// World-build hold state (SetHeldForWorldBuild).
 	bool bHeldForWorldBuild      = false;
@@ -811,9 +897,13 @@ private:
 	float ShieldHP = -1.0f;
 	double LastShieldHitTime = -1000.0;
 
-	// One place that sets walk + crouch speed: sprint x encumbrance x
+	// One place that sets walk + crouch speed: sprint x load x
 	// injuries/exhaustion. Re-run on a 0.25 s throttle from Tick.
 	void RefreshMovementSpeed();
+	// Listens for "New idea" once the game state (and its research) exists;
+	// on a co-op guest that is after BeginPlay.
+	void ListenForResearch();
+	bool bListensForResearch = false;
 	float MoveSpeedRefreshAccum = 0.0f;
 
 	// Use a MED_ item: treat the matching injury. Returns false (item

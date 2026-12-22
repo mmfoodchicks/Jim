@@ -22,6 +22,9 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
+import threading
+import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -291,9 +294,90 @@ def init_capture(path, line, col):
     return before.rfind("[") > before.rfind("]") and re.match(r"\w+\s*=(?!=)", lines[line - 1][col - 1:]) is not None
 
 
+class Cache:
+    """Remembers sources that came out clean. The key is the command and the
+    source; the proof is the content of every file clang read last time, so an
+    edit to any header it includes checks it again. Paths are stored relative
+    to the project and work folders: a frozen copy of the tree shares it."""
+
+    def __init__(self, directory, roots):
+        self.dir, self.roots = directory, roots
+        self.hashes, self.lock, self.hits = {}, threading.Lock(), 0
+        os.makedirs(directory, exist_ok=True)
+
+    def short(self, text):
+        for mark, path in self.roots:
+            text = text.replace(path, mark)
+        return text
+
+    def full(self, text):
+        for mark, path in self.roots:
+            text = text.replace(mark, path)
+        return text
+
+    def digest(self, path):
+        got = self.hashes.get(path)
+        if got is None:
+            try:
+                with open(path, "rb") as f:
+                    got = hashlib.sha1(f.read()).hexdigest()
+            except OSError:
+                got = "gone"
+            self.hashes[path] = got
+        return got
+
+    def entry(self, cmd, src):
+        return os.path.join(self.dir, hashlib.sha1(self.short("\0".join(cmd + [src])).encode()).hexdigest())
+
+    def proof(self, paths):
+        return hashlib.sha1("\n".join(f"{p} {self.digest(self.full(p))}" for p in paths).encode()).hexdigest()
+
+    def clean(self, cmd, src):
+        try:
+            with open(self.entry(cmd, src), encoding="utf-8") as f:
+                proof, *paths = f.read().split("\n")
+        except OSError:
+            return False
+        ok = proof == self.proof(paths)
+        with self.lock:
+            self.hits += ok
+        return ok
+
+    def store(self, cmd, src, deps, started):
+        """deps: what clang wrote with -MD. Not kept if a file changed since the check began."""
+        paths = [w.replace("\\ ", " ") for w in re.findall(r"(?:\\ |\S)+", deps.split(":", 1)[1].replace("\\\n", " "))]
+        if any(os.path.getmtime(w) >= started for w in paths if os.path.exists(w)):
+            return
+        rel = sorted({self.short(os.path.normpath(w)) for w in paths})
+        to = self.entry(cmd, src)
+        with open(f"{to}.{os.getpid()}.{threading.get_ident()}", "w", encoding="utf-8") as f:
+            f.write("\n".join([self.proof(rel)] + rel))
+        os.replace(f.name, to)
+
+
+CACHE = None
+
+
 def compile_one(job):
     label, cmd, src = job
-    p = subprocess.run(cmd + [src], capture_output=True, text=True)
+    syntax = CACHE is not None and "-fsyntax-only" in cmd
+    if syntax and CACHE.clean(cmd, src):
+        return label, [], 0
+    extra, dep, started = [], None, time.time()
+    if syntax:
+        dep = f"{CACHE.entry(cmd, src)}.{os.getpid()}.d"
+        extra = ["-MD", "-MF", dep]
+    p = subprocess.run(cmd + extra + [src], capture_output=True, text=True)
+    out = read_diagnostics(p, cmd, src)
+    if dep and os.path.exists(dep):
+        if p.returncode == 0 and not out:
+            with open(dep, encoding="utf-8") as f:
+                CACHE.store(cmd, src, f.read(), started)
+        os.remove(dep)
+    return label, out, p.returncode
+
+
+def read_diagnostics(p, cmd, src):
     out, cur = [], None
     for ln in (p.stdout + p.stderr).splitlines():
         m = DIAG.match(ln)
@@ -312,7 +396,7 @@ def compile_one(job):
         out.append(cur)
     if SHADOW_PASS[0] in cmd:
         out = [d for d in out if "-Wshadow" in d["msg"]]
-    return label, [d for d in out if d["kind"] != "ignored"], p.returncode
+    return [d for d in out if d["kind"] != "ignored"]
 
 
 # ── Extra checks clang cannot do ─────────────────────────────────────────
@@ -356,6 +440,9 @@ def lints(root, checker, files, modules, owner):
                     chain = [ty] + checker.supers(ty)
                     if not any(fn == f.name for t in chain for f in t.funcs):
                         errors.append((path, i, f"{cls}::{fn} is bound to a dynamic delegate but is not a UFUNCTION (fails at run time)"))
+                if re.search(r"\bstring_view\s+\w+\s*[({=]\s*(?:TCHAR_TO_|UTF8_TO_|ANSI_TO_)", ln) or \
+                        re.search(r"\bconst\s+(?:char|ANSICHAR|UTF8CHAR|TCHAR|WIDECHAR)\s*\*\s*\w+\s*[({=]\s*(?:TCHAR_TO_|UTF8_TO_|ANSI_TO_)", ln):
+                    errors.append((path, i, "keeps a pointer into a text conversion that is freed at the end of this line (use it in the same statement)"))
             # Replication.
             for body in re.finditer(r"(\w+)::GetLifetimeReplicatedProps\s*\(", raw):
                 cls = body.group(1)
@@ -452,6 +539,9 @@ def main():
     ap.add_argument("--lint", action="store_true", help="also print warnings that are not build errors")
     ap.add_argument("--no-gen", action="store_true", help="skip the generated .gen.cpp files")
     ap.add_argument("--jobs", type=int, default=os.cpu_count() or 4)
+    ap.add_argument("--no-cache", action="store_true", help="check every file again, even those that were clean and have not changed")
+    ap.add_argument("--cache", default=os.environ.get("QR_CHECK_CACHE") or os.path.join(tempfile.gettempdir(), "qr-compile-check"),
+                    help="where clean results are remembered")
     ap.add_argument("--notes", type=int, default=2, help="clang notes to print per error")
     ap.add_argument("--skip-module", action="append", default=["VisualStudioTools", "VisualStudioBlueprintDebuggerHelper"])
     a = ap.parse_args()
@@ -463,6 +553,10 @@ def main():
     dirs = {m: d for m, d in uht.module_dirs(a.root).items() if m not in a.skip_module}
     modules = {m: Module(m, d) for m, d in dirs.items()}
     checker, files = uht.run(a.root, os.path.join(a.out, "gen"), a.stubs, modules=set(modules))
+
+    global CACHE
+    if not a.no_cache:
+        CACHE = Cache(a.cache, [("<OUT>", a.out), ("<ROOT>", a.root)])
 
     seen, n_err, n_warn = set(), 0, 0
 
@@ -508,7 +602,8 @@ def main():
                 os.makedirs(os.path.dirname(obj), exist_ok=True)
                 # Warnings are the other passes' job: one promoted to an error
                 # here would leave no object and a page of false "undefined"s.
-                jobs.append((src, base + ["-Wno-error", "-O0", "-c", "-o", obj], src))
+                # (-Wno-error does not undo a named -Werror=...; -w does.)
+                jobs.append((src, base + ["-w", "-O0", "-c", "-o", obj], src))
                 objects.append((name, src, obj))
             else:
                 jobs.append((src, base + ["-fsyntax-only"], src))
@@ -527,7 +622,8 @@ def main():
     if a.link and not wanted:
         for path, line, msg in link_check(objects, set(checker.project)):
             report(path, line, "error", msg)
-    print(f"compile check ({a.config}): {len({j[0] for j in jobs})} file(s), {n_err} error(s), {n_warn} warning(s)")
+    same = f" ({CACHE.hits} of {len(jobs)} passes unchanged since they were clean)" if CACHE and CACHE.hits else ""
+    print(f"compile check ({a.config}): {len({j[0] for j in jobs})} file(s), {n_err} error(s), {n_warn} warning(s){same}")
     return 1 if n_err else 0
 
 

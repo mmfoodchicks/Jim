@@ -129,6 +129,9 @@ public:
 	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Dialogue")
 	void Cancel();
 
+	// Ends the talk the way its last line does. Leaving with Esc calls it.
+	void EndConversation();
+
 	UFUNCTION(BlueprintPure, Category = "Dialogue")
 	bool IsTalking() const { return !CurrentNodeId.IsNone(); }
 
@@ -157,7 +160,6 @@ private:
 	const FQRDialogueNodeRow* FindNode(FName NodeId) const;
 	void EnterNode(FName NodeId);
 	void EmitCurrentLine();
-	void EndConversation();
 
 	// Pull the initiator's FQRPlayerIdentity reflectively — we don't hard-
 	// link to AQRCharacter so any actor with a UPROPERTY named

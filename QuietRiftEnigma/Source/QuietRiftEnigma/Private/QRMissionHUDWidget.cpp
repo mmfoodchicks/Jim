@@ -1,6 +1,6 @@
 #include "QRMissionHUDWidget.h"
-#include "QRNPCColonist.h"
-#include "EngineUtils.h"
+#include "QRColonyBoardComponent.h"
+#include "QRStoryText.h"
 #include "QRFieldUI.h"
 #include "QRFirstSteps.h"
 #include "QRCampProgress.h"
@@ -16,7 +16,6 @@
 #include "QRCraftingComponent.h"
 #include "QRRecipeDefinition.h"
 #include "QRResearchComponent.h"
-#include "QRItemCatalog.h"
 #include "GameFramework/GameStateBase.h"
 #include "Engine/World.h"
 #include "Components/HorizontalBox.h"
@@ -97,21 +96,33 @@ namespace QRFirstSteps
 			{
 				return Item && Item->Definition && Item->Quantity>0 && QRCampFood::Usable(Item->SpoilProgress);
 			};
-			bool bCooked=false, bRaw=false;
+			// A roast takes a handful: one berry is food found, not a meal yet.
+			constexpr int32 Kinds=int32(UE_ARRAY_COUNT(QRCampFood::Ingredients));
+			int32 Raw[Kinds]={};
+			bool bCooked=false;
 			auto Check=[&](const UQRItemInstance* Item)
 			{
 				if (!Usable(Item)) return;
 				const FName Id=Item->Definition->ItemId;
 				if (Id==TEXT("FOD_CAMP_ROAST") || Id==TEXT("FOD_COOKED_MEAT")) bCooked=true;
 				else if (Item->Definition->Category==EQRItemCategory::Food)
-					for (const auto& Food : QRCampFood::Ingredients)
-						if (Id==FName(Food.Id)) { bRaw=true; break; }
+					for (int32 K=0; K<Kinds; ++K)
+						if (Id==FName(QRCampFood::Ingredients[K].Id)) { Raw[K]+=Item->Quantity; break; }
 			};
 			for (const auto& Item : Pack->Items) Check(Item);
 			Check(Pack->HandSlot);
 			Check(Pack->OffhandSlot);
 			if (bCooked) return {TEXT("Eat a cooked meal"),TEXT("RMB"),TEXT("Press I, equip Camp Roast or Cooked Meat, then right-click to eat.")};
-			if (bRaw) return {TEXT("Cook a meal"),TEXT("F"),TEXT("Use the cookfire. Choose a roast or baked tuber and stay nearby for the meal.")};
+			int32 Best=INDEX_NONE;
+			for (int32 K=0; K<Kinds; ++K)
+			{
+				if (Raw[K]>=QRCampFood::Ingredients[K].Count)
+					return {TEXT("Cook a meal"),TEXT("F"),TEXT("Use the cookfire. Choose a roast or baked tuber and stay nearby for the meal.")};
+				if (Raw[K]>0 && (Best==INDEX_NONE || Raw[K]>Raw[Best])) Best=K;
+			}
+			if (Best!=INDEX_NONE)
+				return {TEXT("Gather enough to cook"),FString::Printf(TEXT("%d / %d"),Raw[Best],QRCampFood::Ingredients[Best].Count),
+					TEXT("Five lantern berries or two lattice tubers make a meal. One cut of fresh meat is enough.")};
 			return {TEXT("Find food"),TEXT("F"),TEXT("Look for lantern berries or lattice bulbs near the pod. Fresh meat works too.")};
 		}
 		if (StepNow==Task::Water)
@@ -123,7 +134,7 @@ namespace QRFirstSteps
 			const float Phase=Clock ? Clock->GetDayProgress() : 0.f;
 			return {TEXT("Reach day two"),FString::Printf(TEXT("%.1f h"),(1.f-Phase)*24.f),
 				Phase<.5f ? TEXT("At dusk, press F twice at your shelter to sleep until dawn.") :
-				TEXT("Rest with F twice at the shelter or stay warm by a fire until sunrise.")};
+				TEXT("Rest with F twice at the shelter, or keep a fire fed with sticks and logs until sunrise.")};
 		}
 		return {TEXT("Camp ready"),TEXT(""),TEXT("You survived your first night.")};
 	}
@@ -240,8 +251,40 @@ TSharedRef<SWidget> UQRMissionHUDWidget::RebuildWidget()
 		QRFieldUI::Type(Heading,12,QRFieldUI::Dawn,150);
 		Header->SetContent(Heading);
 		Stack->AddChildToVerticalBox(QRFieldUI::Rule(WidgetTree,FLinearColor(.14f,.30f,.35f),1));
+		StoryBox = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
+		Stack->AddChildToVerticalBox(StoryBox)->SetPadding(FMargin(0,8,0,2));
+		QRFieldUI::Line(WidgetTree,StoryBox,TEXT("MAIN STORY"),10,QRFieldUI::Dawn,120,2);
+		StoryTitle = QRFieldUI::Line(WidgetTree,StoryBox,TEXT(""),15,QRFieldUI::Paper,0,4);
+		StoryTitle->SetAutoWrapText(true);
+		for (int32 I=0; I<5; ++I)
+		{
+			UTextBlock* Entry = QRFieldUI::Line(WidgetTree,StoryBox,TEXT(""),12,QRFieldUI::Ice,0,2);
+			Entry->SetAutoWrapText(true);
+			StoryLines.Add(Entry);
+		}
+		StoryHint = QRFieldUI::Line(WidgetTree,StoryBox,TEXT(""),12,QRFieldUI::Soft,0,4);
+		StoryHint->SetAutoWrapText(true);
+		StoryBox->AddChildToVerticalBox(QRFieldUI::Rule(WidgetTree,FLinearColor(.14f,.30f,.35f),1));
 		Stack->AddChildToVerticalBox(MissionList);
 		Panel->SetContent(Limit);
+
+		// The colony's record, centre screen, once.
+		RecordCard = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass());
+		RecordCard->SetBrushColor(QRFieldUI::Ink);
+		RecordCard->SetPadding(FMargin(26,20));
+		auto* RecordWidth = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass());
+		RecordWidth->SetWidthOverride(620);
+		auto* RecordColumn = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
+		RecordWidth->SetContent(RecordColumn);
+		RecordCard->SetContent(RecordWidth);
+		QRFieldUI::Line(WidgetTree,RecordColumn,TEXT("WHAT WE BUILT"),13,QRFieldUI::Dawn,150,8);
+		RecordColumn->AddChildToVerticalBox(QRFieldUI::Rule(WidgetTree,QRFieldUI::Dawn,2));
+		RecordText = QRFieldUI::Line(WidgetTree,RecordColumn,TEXT(""),16,QRFieldUI::Paper,0,12);
+		RecordText->SetAutoWrapText(true);
+		CastChecked<UVerticalBoxSlot>(RecordText->Slot)->SetPadding(FMargin(0,12,0,12));
+		QRFieldUI::Line(WidgetTree,RecordColumn,TEXT("The colony goes on. Press K to read this again under Story."),12,QRFieldUI::Soft);
+		QRFieldUI::Dock(WidgetTree,Canvas,RecordCard,QRFieldGeometry::Region{.22f,.16f,.78f,.80f},HAlign_Center,VAlign_Center);
+		RecordCard->SetVisibility(ESlateVisibility::Collapsed);
 		Refresh();
 	}
 	return Super::RebuildWidget();
@@ -280,6 +323,11 @@ void UQRMissionHUDWidget::NativeDestruct()
 void UQRMissionHUDWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTime)
 {
 	Super::NativeTick(MyGeometry, InDeltaTime);
+	if (RecordSeconds>0.f)
+	{
+		RecordSeconds -= InDeltaTime;
+		if (RecordSeconds<=0.f && RecordCard) RecordCard->SetVisibility(ESlateVisibility::Collapsed);
+	}
 	DistanceRefreshAccum += InDeltaTime;
 	if (DistanceRefreshAccum >= .5f)
 	{
@@ -288,9 +336,10 @@ void UQRMissionHUDWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaT
 	}
 }
 
-void UQRMissionHUDWidget::HandleIssued(FName)            { Refresh(); }
-void UQRMissionHUDWidget::HandleCompleted(FName)         { Refresh(); }
-void UQRMissionHUDWidget::HandleProgress(FName, int32)   { Refresh(); }
+// Host only: the director's events bring the board up to date at once.
+void UQRMissionHUDWidget::HandleIssued(FName)            { if (Director) Director->PublishBoard(); Refresh(); }
+void UQRMissionHUDWidget::HandleCompleted(FName)         { if (Director) Director->PublishBoard(); Refresh(); }
+void UQRMissionHUDWidget::HandleProgress(FName, int32)   { if (Director) Director->PublishBoard(); Refresh(); }
 
 void UQRMissionHUDWidget::Refresh()
 {
@@ -298,24 +347,20 @@ void UQRMissionHUDWidget::Refresh()
 	auto* GM = GetWorld() ? GetWorld()->GetAuthGameMode<AQRGameMode>() : nullptr;
 	auto* Player = Cast<AQRCharacter>(GetOwningPlayerPawn());
 	const bool bOpening = GM && GM->HasStarterObjectives() && Player && Player->Inventory && Player->HandCrafting;
-	const bool bSurvey = GM && !GM->bCreativeMode && !GM->IsMissionComplete(TEXT("FIELD_FIRST_SPECIES"));
-	AQRNPCColonist* Recovery=nullptr;
-	if (GM && !bOpening)
-	{
-		for (TActorIterator<AQRNPCColonist> It(GetWorld()); It; ++It)
-			if (It->Leads() && !It->IsColonistDead() && It->Career.bRecoveryGoal &&
-				(!Recovery || It->Career.BlockedHours>Recovery->Career.BlockedHours)) Recovery=*It;
-	}
-	// Keep one colony row. Rotate simultaneous requests without moving the starter tracker.
-	TArray<FString,TInlineAllocator<3>> Requests;
-	if (Recovery)
-		Requests.Add(AQRNPCColonist::Guidance(Recovery->Career.Bottleneck)+
-			TEXT("\nResume work • ")+AQRNPCColonist::RoleName(AQRNPCColonist::Department(Recovery->ColonistRole)));
-	// Department directives, timber and stone included, have their own rows below.
-	const int32 Extra=Requests.IsEmpty() ? 0 : 1;
-	const int32 Count = (bOpening ? 1 : (Director ? Director->ActiveMissions.Num() : 0)) + (bSurvey ? 1 : 0) + Extra;
+	// Missions, the crew's request and the survey goal come from the
+	// colony board, which the server fills for host and guest alike.
+	const UQRColonyBoardComponent* Board = UQRColonyBoardComponent::Get(this);
+	const bool bSurvey = GM ? !GM->bCreativeMode && !GM->IsMissionComplete(TEXT("FIELD_FIRST_SPECIES"))
+		: Board && Board->bSurveyOpen;
+	static const TArray<FQRBoardLine> NoLines;
+	const TArray<FQRBoardLine>& Lines = Board && !bOpening ? Board->Lines : NoLines;
+	// Keep one colony row. Department directives, timber and stone included, have their own rows.
+	const FString Request = Board && !bOpening ? Board->CrewRequest : FString();
+	const int32 Extra = Request.IsEmpty() ? 0 : 1;
+	const int32 Count = (bOpening ? 1 : Lines.Num()) + (bSurvey ? 1 : 0) + Extra;
+	const bool bStory = RefreshStory(Board,bOpening);
 	// A collapsed UserWidget stops ticking and cannot notice a restored mode.
-	if (MissionPanel) MissionPanel->SetVisibility(Count ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
+	if (MissionPanel) MissionPanel->SetVisibility(Count || bStory ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
 	SetVisibility(ESlateVisibility::HitTestInvisible);
 	const bool bCamp=bOpening && GM->IsMissionComplete(TEXT("FIELD_STONE_PICK")) && GM->IsMissionComplete(TEXT("FIELD_FIRST_LOG"));
 	if (Heading) Heading->SetText(FText::FromString(bCamp ? TEXT("FIRST NIGHT") : bOpening ? TEXT("FIRST STEPS") : TEXT("MISSIONS")));
@@ -374,6 +419,11 @@ void UQRMissionHUDWidget::Refresh()
 			Tracks[I]->SetVisibility(Total>0 ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
 			if (Total>0) Meters[I]->SetPercent(FMath::Clamp(float(Done)/float(Total),0.f,1.f));
 		};
+		// Unchanged text is left alone: no re-layout on the 2 Hz refresh.
+		auto Write = [](UTextBlock* Label,const FString& Copy)
+		{
+			if (Label->GetText().ToString()!=Copy) Label->SetText(FText::FromString(Copy));
+		};
 		if (bOpening && I==0)
 		{
 			const auto Goal = QRFirstSteps::Objective(Player,GM);
@@ -382,54 +432,83 @@ void UQRMissionHUDWidget::Refresh()
 			const bool bCounted = Goal.Amount.Split(TEXT(" / "),&HaveText,&NeedText) &&
 				HaveText.IsNumeric() && NeedText.IsNumeric();
 			ShowProgress(bCounted ? FCString::Atoi(*HaveText) : 0,bCounted ? FCString::Atoi(*NeedText) : 0);
-			Names[I]->SetText(FText::FromString(Goal.Title));
-			Readouts[I]->SetText(FText::FromString(Goal.Amount));
-			if (Hint) Hint->SetText(FText::FromString(Goal.Help));
+			Write(Names[I],Goal.Title);
+			Write(Readouts[I],Goal.Amount);
+			if (Hint) Write(Hint,Goal.Help);
 			continue;
 		}
 		if (Extra && I==Count-1)
 		{
 			ShowProgress(0,0);
-			const int32 Page=FMath::FloorToInt(GetWorld()->GetTimeSeconds()/9.f)%Requests.Num();
-			Names[I]->SetText(FText::FromString(Requests[Page]));
-			Readouts[I]->SetText(FText::FromString(Requests.Num()>1 ?
-				FString::Printf(TEXT("%d/%d"),Page+1,Requests.Num()) : FString(TEXT("Crew"))));
+			Write(Names[I],Request);
+			Write(Readouts[I],TEXT("Crew"));
 			continue;
 		}
 		if (bSurvey && I==Count-1-Extra)
 		{
 			ShowProgress(0,0);
-			Names[I]->SetText(FText::FromString(TEXT("Study wildlife or remains")));
-			Readouts[I]->SetText(FText::FromString(TEXT("Hold V")));
+			Write(Names[I],TEXT("Study wildlife or remains"));
+			Write(Readouts[I],TEXT("Hold V"));
 			continue;
 		}
-		const FQRActiveMission& M = Director->ActiveMissions[I];
-		ShowProgress(M.CurrentProgress,M.TargetQuantity);
-		FText Name = FText::FromName(M.MissionId);
-		if (Director->MissionTemplateTable)
+		if (!Lines.IsValidIndex(I)) continue;
+		const FQRBoardLine& M = Lines[I];
+		ShowProgress(M.Done,M.Target);
+		// A request's own words wrap under its name; the narrow column keeps the count.
+		Write(Names[I],M.Detail.IsEmpty() ? M.Title : M.Title+TEXT("\n")+M.Detail);
+		FString Info = FString::Printf(TEXT("%d / %d"),M.Done,M.Target);
+		if (M.bHasLocation)
 		{
-			const auto* Row = Director->MissionTemplateTable->FindRow<FQRMissionTemplateRow>(
-				M.MissionId,TEXT("QRMissionHUD"),false);
-			if (Row && !Row->DisplayName.IsEmpty()) Name = Row->DisplayName;
+			if (const APawn* Walker = GetOwningPlayerPawn())
+				Info += FString::Printf(TEXT("\n%.0f m"),FVector::Dist2D(M.Location,Walker->GetActorLocation())/100.);
 		}
-		if (M.Family==EQRMissionFamily::FetchItem && !M.TargetId.IsNone())
-			Name = FText::FromString(FString(TEXT("Collect "))+FQRItemCatalog::DisplayNameOf(M.TargetId).ToString());
-		if (M.Family==EQRMissionFamily::ResearchItem && !M.TargetId.IsNone())
-		{
-			const FString Target = M.TargetId.ToString();
-			if (Target.StartsWith(TEXT("ANM_")) || Target.StartsWith(TEXT("ANI_")) || Target.StartsWith(TEXT("PRD_")))
-				Name = FText::FromString(FString(TEXT("Hold V to study "))+FQRItemCatalog::DisplayNameOf(M.TargetId).ToString());
-		}
-		if (M.bDirective && !M.Title.IsEmpty()) Name = M.Title;
-		if (!Names[I]->GetText().EqualTo(Name)) Names[I]->SetText(Name);
-		FString Info = FString::Printf(TEXT("%d / %d"),M.CurrentProgress,M.TargetQuantity);
-		// A directive counts what the colony holds; say where it is counted.
-		if (M.bDirective && !M.Detail.IsEmpty()) Info += TEXT("\n")+M.Detail.ToString();
-		if (M.bHasTargetLocation && M.Family==EQRMissionFamily::ScoutPOI)
-		{
-			if (auto* Pawn = GetOwningPlayerPawn())
-				Info += FString::Printf(TEXT("\n%.0f m"),FVector::Dist2D(M.TargetLocation,Pawn->GetActorLocation())/100.);
-		}
-		if (Readouts[I]->GetText().ToString()!=Info) Readouts[I]->SetText(FText::FromString(Info));
+		Write(Readouts[I],Info);
 	}
+}
+
+// The current main mission: title, each objective line with its count,
+// and where or how. Returns whether there is one to show.
+bool UQRMissionHUDWidget::RefreshStory(const UQRColonyBoardComponent* Board, bool bOpening)
+{
+	if (!StoryBox || !StoryTitle || !StoryHint) return false;
+	auto Write = [](UTextBlock* Label,const FString& Copy)
+	{
+		if (Label->GetText().ToString()!=Copy) Label->SetText(FText::FromString(Copy));
+		Label->SetVisibility(Copy.IsEmpty() ? ESlateVisibility::Collapsed : ESlateVisibility::HitTestInvisible);
+	};
+
+	// The ending's record, shown once when it is written.
+	if (Board && Board->Story.bOn && RecordCard && RecordText)
+	{
+		const bool bWritten=!Board->Story.Report.IsEmpty();
+		if (RecordState==0 && bWritten)
+		{
+			RecordText->SetText(FText::FromString(FString::Join(Board->Story.Report,TEXT("\n\n"))));
+			RecordCard->SetVisibility(ESlateVisibility::HitTestInvisible);
+			RecordSeconds=60.f;
+		}
+		RecordState=bWritten ? 1 : 0;
+	}
+
+	const QRStory::Row* Row=QRStoryText::Current(Board);
+	StoryBox->SetVisibility(Row ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
+	if (!Row) return false;
+	const FQRStoryBoard& Story=Board->Story;
+	Write(StoryTitle,QRStoryText::Words(Row->Title));
+	const int32 Used=QRStory::LineCount(*Row);
+	for (int32 I=0; I<StoryLines.Num(); ++I)
+	{
+		FString Copy;
+		if (I<Used)
+		{
+			const FString Amount=QRStoryText::Readout(Story,I);
+			Copy=FString(QRStoryText::LineMet(Story,I) ? TEXT("[x] ") : TEXT("[  ] "))+QRStoryText::Words(Row->Lines[I].Text);
+			if (!Amount.IsEmpty() && !QRStoryText::LineMet(Story,I)) Copy+=TEXT("    ")+Amount;
+		}
+		Write(StoryLines[I],Copy);
+		StoryLines[I]->SetColorAndOpacity(FSlateColor(I<Used && QRStoryText::LineMet(Story,I) ? QRFieldUI::Soft : QRFieldUI::Ice));
+	}
+	// While the first-steps row is up it already says how; keep the block short.
+	Write(StoryHint,bOpening && !Story.bHasPlace ? FString() : QRStoryText::Hint(*Row,Story,GetOwningPlayerPawn()));
+	return true;
 }

@@ -6,7 +6,7 @@ TN_METALWORK_T1,TN_METALWORK_T1,Metalwork Tier 1,T1_Basic,Metalwork,TN_BASIC_TOO
 TN_MEDICINE_T1,TN_MEDICINE_T1,Medicine Tier 1,T1_Basic,Medicine,TN_BASIC_TOOLING,,100,RC_MED_ANTITOXIN+RC_MED_ANTIBIOTIC+RC_MED_PAINKILLERS+RC_MED_SUTURE_KIT,RCP_FIELD_SUTURE+RCP_PAINKILLER. Injury treatment research,
 TN_ECOLOGY_FAUNA,TN_ECOLOGY_FAUNA,Fauna Ecology Research,T1_Basic,Ecology,TN_FOOD_BASICS,,80,RC_FOD_AROMA_POD+RC_EQP_BEAST_RESPIRATOR,Unlocks codex entries for all observed wildlife. Edibility states unlocked for researched meats,
 TN_ECOLOGY_FLORA,TN_ECOLOGY_FLORA,Flora Ecology Research,T1_Basic,Ecology,TN_FOOD_BASICS,,80,,Unlocks codex entries for observed plants. Ripeness/toxin risk known,
-TN_POWER_T2,TN_POWER_T2,Power Engineering Tier 2,T2_Intermediate,Electronics,TN_METALWORK_T1,REF_INVERTER_MODULE,200,,RCP_GENERATOR_BASIC. Power grid telemetry enabled,
+TN_POWER_T2,TN_POWER_T2,Power Engineering Tier 2,T2_Intermediate,Electronics,TN_METALWORK_T1,REF_INVERTER_MODULE,200,,Unlocks the power pieces in build mode: fuel generator; relay; floodlight; wind spire; solar array; battery bank; heater (QRPowerRules.h),
 TN_OPTICS_T2,TN_OPTICS_T2,Optics Tier 2,T2_Intermediate,Materials,TN_METALWORK_T1,REF_OPTICS_CALIBRATION_PRISM,180,,RCP_OPTICS_LENS_ROUGH. Scope crafting path opens,
 TN_AMMO_RELOADING,TN_AMMO_RELOADING,Ammunition Reloading,T2_Intermediate,Military,TN_METALWORK_T1,,150,,RCP_AMMO_SMG_BASIC+further ammo recipes,
 TN_COMMS_T3,TN_COMMS_T3,Communications Tier 3,T3_Advanced,Electronics,TN_POWER_T2,,300,,RCP_BEACON_ARRAY. Rescue ending path,

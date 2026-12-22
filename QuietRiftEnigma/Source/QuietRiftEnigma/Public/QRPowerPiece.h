@@ -1,0 +1,173 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/Actor.h"
+#include "Subsystems/WorldSubsystem.h"
+#include "QRInteractable.h"
+#include "QRBuildTypes.h"
+#include "QRPowerRules.h"
+#include "QRPowerPiece.generated.h"
+
+class UStaticMeshComponent;
+class UPointLightComponent;
+class AQRCraftingBench;
+class AQRCharacter;
+
+/**
+ * One piece of the colony's electric grid: fuel generator, solar array,
+ * wind spire, battery bank, relay, floodlight post or heater module
+ * (GDD Buildables 8.3 / 8.4). Rules and numbers: QRPowerRules.h. Placed
+ * through build mode like any other piece; the host's
+ * UQRPowerGridSubsystem decides who is on which grid and what each gets,
+ * and the result replicates for prompts, lamps and bench panels.
+ *
+ * F (IQRInteractable): a generator takes one piece of fuel from the
+ * player's pack, or is switched on / off when they carry none; every
+ * other piece is switched on / off.
+ */
+UCLASS()
+class QUIETRIFTENIGMA_API AQRPowerPiece : public AActor, public IQRInteractable
+{
+	GENERATED_BODY()
+
+public:
+	AQRPowerPiece();
+
+	// Catalogue rows for the seven pieces, used when DT_BuildCatalog has
+	// no row of that id (a table row wins). Costs and gates are mirrored
+	// by POWER_PIECES in Tools/EditorScripts/qr_seed_data_tables.py.
+	static const TMap<FName, FQRBuildPieceRow>& Plans();
+	static bool IsPowerPiece(FName Id);
+	// One line for the build menu: what it gives and how far it reaches.
+	static FString Hint(FName Id);
+
+	// Which piece this is. Call before FinishSpawning.
+	void Configure(FName InPieceId);
+
+	QRPower::Kind GetKind() const;
+	const QRPower::Piece* GetDef() const;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, ReplicatedUsing = OnRep_PieceId, Category = "QR|Power")
+	FName PieceId;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, ReplicatedUsing = OnRep_Live, Category = "QR|Power")
+	bool bSwitchedOn = true;
+
+	// Making power, lit or warm right now.
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, ReplicatedUsing = OnRep_Live, Category = "QR|Power")
+	bool bLive = false;
+
+	// A QRPower::State value and supply over load in percent, for its grid.
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Replicated, Category = "QR|Power")
+	uint8 GridState = 0;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Replicated, Category = "QR|Power")
+	uint8 GridPercent = 0;
+
+	// What the whole grid makes and uses now, in tenths of a kW.
+	UPROPERTY(Replicated)
+	int16 GridSupplyTenths = 0;
+	UPROPERTY(Replicated)
+	int16 GridLoadTenths = 0;
+
+	// Generator: seconds of fuel (QRFuelRules.h units). Battery: kWh held.
+	// Replicated in steps; the host's exact figures are the *Exact pair.
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Replicated, Category = "QR|Power")
+	float FuelSeconds = 0.0f;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Replicated, Category = "QR|Power")
+	float StoredKWh = 0.0f;
+
+	float GetFuel() const { return HasAuthority() ? FuelExact : FuelSeconds; }
+	float GetStored() const { return HasAuthority() ? StoredExact : StoredKWh; }
+
+	// Host: fuel and charge from a save, or from the grid's step.
+	void SetFuel(float Seconds);
+	void SetStored(float KWh);
+	void SetSwitchedOn(bool bOn);
+	// Host: the grid's answer for this step.
+	void ApplyGrid(QRPower::State Now, float Ratio, float SupplyKW, float LoadKW, bool bNowLive);
+
+	// Host: one piece of the best fuel from this pack. False + why.
+	bool AddFuelFrom(class UQRInventoryComponent* Pack, FText& OutMessage);
+	// Host: take fuel from depots in reach when the tank is dry.
+	bool TryAutoRefuel();
+
+	// A heater that is on and powered within RadiusCm of At.
+	static bool HeaterNear(const UObject* WorldContext, const FVector& At, float RadiusCm = 600.0f);
+
+	// Said with the first press of a removal.
+	FString RemovalWarning() const;
+
+	// IQRInteractable
+	virtual bool CanInteract_Implementation(AQRCharacter* By) const override;
+	virtual FText GetInteractPrompt_Implementation(AQRCharacter* By) const override;
+	virtual void Interact_Implementation(AQRCharacter* By) override;
+
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+
+protected:
+	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
+
+	UFUNCTION() void OnRep_PieceId();
+	UFUNCTION() void OnRep_Live();
+
+	UPROPERTY(VisibleAnywhere, Category = "QR|Power")
+	TObjectPtr<UStaticMeshComponent> Body;
+
+	UPROPERTY(VisibleAnywhere, Category = "QR|Power")
+	TObjectPtr<UPointLightComponent> Lamp;
+
+private:
+	void ApplyLook();
+	FName BestFuelIn(const class UQRInventoryComponent* Pack) const;
+
+	float FuelExact = 0.0f;
+	float StoredExact = 0.0f;
+};
+
+/**
+ * The host's power grid. Pieces and benches register themselves; every
+ * two seconds the subsystem links what is in reach (only when something
+ * was added, removed or switched), solves each grid with QRPower::Solve
+ * and hands the answer to the pieces and to the benches' crafting
+ * components. No actor search, nothing per frame.
+ */
+UCLASS()
+class QUIETRIFTENIGMA_API UQRPowerGridSubsystem : public UWorldSubsystem
+{
+	GENERATED_BODY()
+
+public:
+	static UQRPowerGridSubsystem* Get(const UObject* WorldContext);
+
+	void RegisterPiece(AQRPowerPiece* Piece);
+	void UnregisterPiece(AQRPowerPiece* Piece);
+	void RegisterBench(AQRCraftingBench* Bench);
+	void UnregisterBench(AQRCraftingBench* Bench);
+
+	// Something was placed, removed or moved: link again at the next step.
+	void MarkDirty() { bDirty = true; }
+
+	// Host: run a step now (also what the timer calls).
+	void Step();
+
+	const TArray<TWeakObjectPtr<AQRPowerPiece>>& GetPieces() const { return Pieces; }
+
+	// Seconds between steps.
+	static constexpr float StepSeconds = 2.0f;
+
+	virtual void OnWorldBeginPlay(UWorld& InWorld) override;
+	virtual bool DoesSupportWorldType(const EWorldType::Type WorldType) const override;
+
+private:
+	void Relink();
+
+	TArray<TWeakObjectPtr<AQRPowerPiece>> Pieces;
+	TArray<TWeakObjectPtr<AQRCraftingBench>> Benches;
+	TArray<int32> PieceGrid;
+	TArray<int32> BenchGrid;
+	int32 GridCount = 0;
+	bool bDirty = true;
+	double LastStep = -1.0;
+	FTimerHandle StepTimer;
+};

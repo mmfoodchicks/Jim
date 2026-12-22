@@ -11,6 +11,8 @@
 #include "QRCraftingComponent.h"
 #include "QRResearchComponent.h"
 #include "QRTechNode.h"
+#include "QRMicroResearchRules.h"
+#include "QRPowerPiece.h"
 #include "QRBuildModeComponent.h"
 #include "QRInventoryComponent.h"
 #include "QRUISound.h"
@@ -31,6 +33,16 @@
 
 namespace QRResearchView
 {
+	// The fifth tab: colony studies (micro-research).
+	inline constexpr int32 StudyTab = 4;
+	static const QRMicro::Def* Study(FName Id)
+	{
+		return Id.IsNone() ? nullptr : QRMicro::Find(std::string_view(TCHAR_TO_UTF8(*Id.ToString())));
+	}
+	static FString StudyWords(const QRMicro::Def& Def, int32 Levels)
+	{
+		return FString(UTF8_TO_TCHAR(QRMicro::Words(Def,Levels).c_str()));
+	}
 	static QRMenuState::Stage StageOf(EQRTechNodeState State)
 	{
 		if (State==EQRTechNodeState::Unlocked) return QRMenuState::Stage::Learned;
@@ -69,6 +81,12 @@ namespace QRResearchView
 			if (Build && Build->PieceCatalog && !Build->PieceCatalog->GetRowMap().Contains(Spec.PieceId)) continue;
 			const FName Id = Build && Build->PieceCatalog ? Build->RequiredResearchFor(Spec.PieceId) : Spec.RequiredTechNodeId;
 			if (!Id.IsNone()) Out.FindOrAdd(Id).AddUnique(Spec.DisplayName);
+		}
+		// Power pieces are gated like stations: list them under their project.
+		for (const auto& Pair : AQRPowerPiece::Plans())
+		{
+			const FName Id = Build ? Build->RequiredResearchFor(Pair.Key) : Pair.Value.RequiredTechNodeId;
+			if (!Id.IsNone()) Out.FindOrAdd(Id).AddUnique(Pair.Value.DisplayName.ToString());
 		}
 		for (const auto& RT : Research->TechNodeStates)
 		{
@@ -151,7 +169,7 @@ TSharedRef<SWidget> UQRResearchWidget::RebuildWidget()
 		Search = QRFieldMenu::SearchBox(WidgetTree,Left,TEXT("Find research, recipes or stations"));
 		Search->OnTextChanged.AddDynamic(this,&UQRResearchWidget::HandleSearch);
 		Filters = QRFieldMenu::Tabs<UQRResearchProjectButton>(WidgetTree,Left,this,
-			{TEXT("Open"),TEXT("Locked"),TEXT("Learned"),TEXT("All")});
+			{TEXT("Open"),TEXT("Locked"),TEXT("Learned"),TEXT("All"),TEXT("Studies")});
 		ListTitle = QRFieldUI::Line(WidgetTree,Left,TEXT(""),12,QRFieldUI::Soft,15,8);
 		NodeList = WidgetTree->ConstructWidget<UScrollBox>(UScrollBox::StaticClass());
 		Left->AddChildToVerticalBox(NodeList)->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
@@ -190,6 +208,11 @@ void UQRResearchWidget::Bind(AQRCraftingBench* InBench)
 {
 	Bench = InBench;
 	Selected = Bench ? Bench->ResearchProjectId : NAME_None;
+	if (QRResearchView::Study(Selected) && Filters)
+	{
+		FilterIndex = QRResearchView::StudyTab;
+		QRFieldMenu::Highlight(Filters,FilterIndex);
+	}
 	DetailSignature.Reset();
 
 	// The bench pool counts the interacting player's pocket while they
@@ -280,6 +303,12 @@ void UQRResearchWidget::RebuildList()
 	const auto Stations = QRResearchView::Stations(GetOwningPlayerPawn(),Research);
 	TArray<FName> Nodes;
 	int32 Total = 0, Done = 0;
+	if (Research && FilterIndex==QRResearchView::StudyTab)
+	{
+		RebuildStudies();
+		NodeList->SetScrollOffset(Offset);
+		return;
+	}
 	if (Research)
 	{
 		for (const auto& RT : Research->TechNodeStates)
@@ -352,10 +381,116 @@ void UQRResearchWidget::RebuildList()
 	NodeList->SetScrollOffset(Offset);
 }
 
+void UQRResearchWidget::RebuildStudies()
+{
+	// Colony studies: small bonuses for everyone, bought one level at a time.
+	const auto* Research = GetResearch();
+	TArray<FName> Shown;
+	int32 Levels = 0, Most = 0;
+	for (const QRMicro::Def& Def : QRMicro::Table)
+	{
+		if (!Def.Live) continue;   // nothing reads it yet: not sold
+		const FName Id(Def.Id);
+		const int32 Have = Research->GetMicroResearchStacks(Id);
+		Levels += Have;
+		Most += Def.MaxLevels;
+		const FString Name(UTF8_TO_TCHAR(Def.Name));
+		if (!Query.IsEmpty() && !Name.Contains(Query) && !FString(UTF8_TO_TCHAR(Def.What)).Contains(Query)) continue;
+		Shown.Add(Id);
+	}
+	ListTitle->SetText(FText::FromString(FString::Printf(TEXT("%d shown     •     %d / %d levels studied"),Shown.Num(),Levels,Most)));
+	if (!Shown.Contains(Selected)) Selected = bListDirty && Shown.Num() ? Shown[0] : NAME_None;
+	if (Shown.IsEmpty())
+	{
+		auto* Empty = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
+		QRFieldUI::Type(Empty,14,QRFieldUI::Soft);
+		Empty->SetAutoWrapText(true);
+		Empty->SetText(FText::FromString(TEXT("No matches here. Clear the search.")));
+		NodeList->AddChild(Empty);
+	}
+	for (FName Id : Shown)
+	{
+		const QRMicro::Def& Def = *QRResearchView::Study(Id);
+		const int32 Have = Research->GetMicroResearchStacks(Id);
+		auto* B = WidgetTree->ConstructWidget<UQRResearchProjectButton>(UQRResearchProjectButton::StaticClass());
+		B->OwningWidget = this;
+		B->NodeId = Id;
+		QRFieldUI::Style(B,Id==Selected ? QRFieldUI::Action : QRFieldUI::Well,13,9);
+		auto* Block = QRFieldMenu::Card(WidgetTree,B);
+		const TCHAR* Tag = Have>=Def.MaxLevels ? TEXT("COMPLETE") : Bench->ResearchProjectId==Id ? TEXT("ACTIVE") :
+			Research->IsMicroPaid(Id) ? TEXT("PAID") : TEXT("OPEN");
+		QRFieldMenu::Wrap(WidgetTree,Block,FString::Printf(TEXT("%s    /    LEVEL %d OF %d"),Tag,Have,Def.MaxLevels),10,QRFieldUI::Ice,4,45);
+		QRFieldMenu::Wrap(WidgetTree,Block,FString(UTF8_TO_TCHAR(Def.Name)),14,QRFieldUI::Paper);
+		auto* Space = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass());
+		Space->SetBrushColor(FLinearColor::Transparent);
+		Space->SetPadding(FMargin(0,0,4,5));
+		Space->SetContent(B);
+		NodeList->AddChild(Space);
+	}
+}
+
+void UQRResearchWidget::RefreshStudyDetail(const UQRResearchComponent* Research)
+{
+	const QRMicro::Def& Def = *QRResearchView::Study(Selected);
+	const auto* Craft = Bench->Crafting.Get();
+	const int32 Have = Research->GetMicroResearchStacks(Selected);
+	const bool bPaid = Research->IsMicroPaid(Selected);
+	const bool bActive = Bench->ResearchProjectId==Selected;
+	const bool bDone = Have>=Def.MaxLevels;
+	bool bStocked = true;
+	TArray<FString> Costs;
+	for (const QRMicro::Cost& Part : Def.Costs)
+	{
+		if (!Part.Item) continue;
+		const FName ItemId(Part.Item);
+		const int32 Held = Craft ? Craft->GetAvailableCount(ItemId) : 0;
+		if (Held<FMath::Max(1,Part.Count)) bStocked = false;
+		Costs.Add(Part.Count>0
+			? FString::Printf(TEXT("%s    %d / %d"),*FQRItemCatalog::DisplayNameOf(ItemId).ToString(),Held,Part.Count)
+			: FQRItemCatalog::DisplayNameOf(ItemId).ToString()+(Held>0 ? TEXT("    •    Here, kept") : TEXT("    •    Bring one, it is kept")));
+	}
+	const TCHAR* Label = bDone ? TEXT("Complete") : bActive ? TEXT("In progress") : bPaid ? TEXT("Resume study") :
+		bStocked ? TEXT("Pay & study next level") : TEXT("Needs supplies");
+	StartLabel->SetText(FText::FromString(Label));
+	StartButton->SetIsEnabled(!bDone && !bActive && (bPaid || bStocked));
+	const FString Points = bPaid ? FString::Printf(TEXT("Effort    %d / %d points"),
+		FMath::FloorToInt(FMath::Min(Research->GetMicroPoints(Selected),Def.Points)),FMath::CeilToInt(Def.Points)) :
+		FString::Printf(TEXT("Each level takes %d points at a Research Bench."),FMath::CeilToInt(Def.Points));
+	FString Sig = FString::Printf(TEXT("S|%s|%d|%d|%d|%d|"),*Selected.ToString(),Have,int32(bPaid),int32(bActive),int32(bStocked))
+		+FString::Join(Costs,TEXT("|"));
+	if (Sig==DetailSignature)
+	{
+		if (Effort && Effort->GetText().ToString()!=Points) Effort->SetText(FText::FromString(Points));
+		return;
+	}
+	DetailSignature = MoveTemp(Sig);
+	Details->ClearChildren();
+	auto Heading = [&](const TCHAR* Text)
+	{
+		Details->AddChildToVerticalBox(QRFieldUI::Rule(WidgetTree,QRFieldUI::Action,1))->SetPadding(FMargin(0,7));
+		QRFieldMenu::Wrap(WidgetTree,Details,Text,11,QRFieldUI::Ice,6,90);
+	};
+	QRFieldMenu::Wrap(WidgetTree,Details,FString(UTF8_TO_TCHAR(Def.Name)),19,QRFieldUI::Paper,5);
+	QRFieldMenu::Wrap(WidgetTree,Details,TEXT("A colony study. Every player and colonist gets the bonus, and it is kept in the save."),13,QRFieldUI::Soft,5);
+	Heading(TEXT("EFFECT"));
+	QRFieldMenu::Wrap(WidgetTree,Details,QRResearchView::StudyWords(Def,Have),14,Have>0 ? QRFieldUI::Dawn : QRFieldUI::Paper,5);
+	Effort = bDone ? nullptr : QRFieldMenu::Wrap(WidgetTree,Details,Points,13,QRFieldUI::Dawn,5);
+	if (!bDone)
+	{
+		Heading(TEXT("SUPPLIES FOR THE NEXT LEVEL"));
+		if (bPaid) QRFieldMenu::Wrap(WidgetTree,Details,TEXT("Paid. Stopping keeps the payment."),13,QRFieldUI::Ice,5);
+		else
+		{
+			QRFieldMenu::Wrap(WidgetTree,Details,TEXT("Taken when you start    /    Have vs. need"),12,QRFieldUI::Soft,5);
+			for (const FString& Cost : Costs) QRFieldMenu::Wrap(WidgetTree,Details,Cost,13,QRFieldUI::Paper,5);
+		}
+	}
+}
+
 void UQRResearchWidget::HandleProjectClicked(FName NodeId, bool bJump)
 {
 	const auto* Research = GetResearch();
-	if (!Research || !Research->GetNodeDefinition(NodeId) || !DetailScroll || !NodeList) return;
+	if (!Research || (!Research->GetNodeDefinition(NodeId) && !QRResearchView::Study(NodeId)) || !DetailScroll || !NodeList) return;
 	QRUISound::PlayClick(this);
 	Selected = NodeId;
 	if (bJump)
@@ -394,6 +529,9 @@ void UQRResearchWidget::RefreshDynamic()
 	if (Research)
 		for (const auto& Entry : Research->TechNodeStates)
 			Sig += FString::Printf(TEXT("|%s/%d"),*Entry.TechNodeId.ToString(),int32(Entry.State));
+	if (Research)
+		for (const auto& Entry : Research->MicroResearchStates)
+			Sig += FString::Printf(TEXT("|%s/%d/%d"),*Entry.MicroResearchId.ToString(),Entry.CompletedStacks,int32(Entry.bIsQueued));
 	if (bListDirty || Sig!=ListSignature)
 	{
 		ListSignature = MoveTemp(Sig);
@@ -417,6 +555,13 @@ void UQRResearchWidget::RefreshDynamic()
 			else if (!Research->GetMissingReferences(Active).IsEmpty()) Header += TEXT("    •    Study parts");
 		}
 	}
+	if (const QRMicro::Def* Def = Research ? QRResearchView::Study(Active) : nullptr)
+	{
+		const float Points = Research->GetMicroPoints(Active);
+		Fraction = QRFieldGeometry::Fraction(Points,Def->Points);
+		Header = FString::Printf(TEXT("Active study    /    %s, level %d    •    %d / %d points"),UTF8_TO_TCHAR(Def->Name),
+			Research->GetMicroResearchStacks(Active)+1,FMath::FloorToInt(FMath::Min(Points,Def->Points)),FMath::CeilToInt(Def->Points));
+	}
 	ProjectText->SetText(FText::FromString(Header));
 	ProjectBar->SetPercent(Fraction);
 	StopButton->SetIsEnabled(!Active.IsNone());
@@ -430,6 +575,11 @@ void UQRResearchWidget::RefreshDetail()
 	const auto* Research = GetResearch();
 	const auto* Node = Research ? Research->GetNodeDefinition(Selected) : nullptr;
 	const auto* RT = Research ? Research->FindNodeRuntime(Selected) : nullptr;
+	if (Research && QRResearchView::Study(Selected))
+	{
+		RefreshStudyDetail(Research);
+		return;
+	}
 	if (!Node || !RT)
 	{
 		StartButton->SetIsEnabled(false);

@@ -1,6 +1,7 @@
 #include "Prologue/QRPrologueGameMode.h"
 #include "Prologue/QRPrologueDirector.h"
 #include "Prologue/QRPrologueSubsystem.h"
+#include "Prologue/QRPrologueRules.h"
 #include "QRCharacter.h"
 #include "QRGameState.h"
 #include "QRHUD.h"
@@ -80,7 +81,9 @@ void AQRPrologueGameMode::StartPlay()
 	if (!Director)
 	{
 		UE_LOG(LogTemp, Error, TEXT("[Prologue] no director: going straight to the surface"));
-		UGameplayStatics::OpenLevel(this, FName(*SurfaceMap), true, TEXT("Mode=Survival?QRStart=New?Start=CrashPod"));
+		// The same options the director would have sent, so a creative or hosted game stays one.
+		const FString Options(UTF8_TO_TCHAR(QRPrologueRules::HandoffOptions(bWantCreative, false, bWantListen).c_str()));
+		UGameplayStatics::OpenLevel(this, FName(*SurfaceMap), true, Options);
 	}
 }
 

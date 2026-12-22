@@ -21,6 +21,7 @@ namespace QRPrologue
 	// costs a recursive content scan before the load).
 	inline const TCHAR* ShipMap        = TEXT("L_Prologue_Ship");
 	inline const TCHAR* ShipMapPackage = TEXT("/Game/Maps/L_Prologue_Ship");
+	inline const TCHAR* ShipGameMode   = TEXT("/Script/QuietRiftEnigma.QRPrologueGameMode");
 	inline const TCHAR* DefaultSurfaceMap = TEXT("/Game/Maps/L_DevTest");
 
 	// Tags beyond §11.2's table that the director's stand-ins look for.

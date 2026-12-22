@@ -7,6 +7,7 @@
 #include "QRMountHusbandryComponent.h"
 #include "QRCrashClearing.h"
 #include "QRGameMode.h"
+#include "QRWorldClock.h"
 #include "Wildlife/QRWildlife_ColonyDog.h"
 #include "Animation/AnimSequence.h"
 #include "Components/CapsuleComponent.h"
@@ -326,7 +327,8 @@ bool AQRFaunaStreamer::TryGroup(const FIntPoint& Cell, int32 Slot, const TArray<
 	const int32 Alive = QRFaunaCells::Alive(R.Group.Size, Lost);
 	if (Alive <= 0) return true;   // hunted out for now
 
-	const FVector Anchor = PlaceGroup(Cell, Slot, R, bWasNight, FMath::Fmod(Now, 24.0));
+	const FVector Anchor = PlaceGroup(Cell, Slot, R, bWasNight,
+		FMath::Fmod(Now + QRWorldClock::DawnHour, 24.0));   // the clock starts at dawn
 	const double Nearest = NearestViewer(Viewers, Anchor);
 	const bool bSeen = !bPriming && Nearest < SightRangeM * 100.0 && SeenByAnyone(Viewers, Anchor);
 	if (!QRFaunaCells::CanAppear(Nearest, bSeen, bPriming, TooCloseM * 100.0, SightRangeM * 100.0)) return false;

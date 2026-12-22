@@ -1,4 +1,5 @@
 #include "QRHotbarComponent.h"
+#include "QRCharacter.h"
 #include "QRWorldItem.h"
 #include "QRInventoryComponent.h"
 #include "QRItemInstance.h"
@@ -162,7 +163,10 @@ bool UQRHotbarComponent::IsQuickUsable(const UQRItemInstance* Item)
 		break;
 	}
 	// Build pieces: holding one and pressing G opens build mode with it.
-	return Def->ItemId.ToString().StartsWith(TEXT("BLD_"));
+	// Anything else with a use of its own: pellets, a cleaning kit, a pouch
+	// that carries water.
+	return Def->ItemId.ToString().StartsWith(TEXT("BLD_")) || Def->LiquidCapacityML > 0
+		|| !AQRCharacter::UseVerb(Item).IsEmpty();
 }
 
 bool UQRHotbarComponent::CarriesLoose(UQRItemInstance* Item) const

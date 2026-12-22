@@ -17,11 +17,13 @@ Needs clang 18 and Python 3. Nothing here is part of the game and Unreal never b
 
 1. `uht.py` reads the project headers the way UnrealHeaderTool does. It reports reflection mistakes and writes the `.generated.h` files.
 2. `check.py` copies `stubs/` to the work directory and compiles every `.cpp` against them with clang. MSVC errors that clang normally only warns about, such as shadowing (C4456 to C4459), are errors here.
-3. `check.py` also checks what clang can't see: engine modules missing from `Build.cs`, dynamic delegates bound to functions that are not `UFUNCTION`s, and `Replicated` properties missing from `GetLifetimeReplicatedProps`.
+3. `check.py` also checks what clang can't see: engine modules missing from `Build.cs`, dynamic delegates bound to functions that are not `UFUNCTION`s, `Replicated` properties missing from `GetLifetimeReplicatedProps`, and a pointer or `string_view` kept from `TCHAR_TO_ANSI(...)` and its relatives, whose text is freed at the end of that line.
 
 4. Each source is parsed a second time with every inherited data member repeated in its class, because MSVC also reports a local that hides a member of a base class (C4458) and clang does not.
 
-The whole game (331 files) takes about 95 seconds on four cores; give it `--jobs`.
+The whole game (376 files) takes about two and a half minutes on four cores; give it `--jobs`. A file that came out clean is remembered with the content of every header it read, so the next run only repeats what an edit can have changed. `--no-cache` checks everything again; `--cache DIR` or `QR_CHECK_CACHE` moves the memory (default: `qr-compile-check` in the system's temp folder). `--link` never uses it.
+
+Do not check a tree while something is still writing to it: a header caught half-saved gives false errors. Copy it first.
 
 A clean run does not prove the game builds. Most stubs were written from Epic's public UE 5.7 API pages, the rest by hand, so a wrong stub can hide a real error or report a false one. Unreal's own build is always the final word.
 

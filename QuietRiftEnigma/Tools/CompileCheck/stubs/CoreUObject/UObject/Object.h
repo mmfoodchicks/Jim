@@ -20,7 +20,7 @@ class UObjectBaseUtility : public UObjectBase
 {
 public:
 	void SetFlags(EObjectFlags NewFlags); void ClearFlags(EObjectFlags NewFlags); bool HasAnyFlags(EObjectFlags FlagsToCheck) const; bool HasAllFlags(EObjectFlags FlagsToCheck) const; bool IsUnreachable() const; void MarkAsGarbage(); void AddToRoot(); void RemoveFromRoot(); bool IsRooted() const; FString GetFullName(const UObject* StopOuter = nullptr) const; FString GetPathName(const UObject* StopOuter = nullptr) const; void GetPathName(const UObject* StopOuter, FString& ResultString) const; UPackage* GetPackage() const; UPackage* GetOutermost() const; UObject* GetOutermostObject() const; bool MarkPackageDirty() const; bool IsTemplate(EObjectFlags TemplateTypes = RF_ArchetypeObject | RF_ClassDefaultObject) const; UObject* GetTypedOuter(UClass* Target) const; template<typename T> T* GetTypedOuter() const; bool IsIn(const UObject* SomeOuter) const; bool IsInOuter(const UObject* SomeOuter) const; FString GetName() const; void GetName(FString& ResultString) const;
-	template<typename OtherClassType> bool IsA(OtherClassType SomeBase) const; template<class T> bool IsA() const; bool IsDefaultSubobject() const; bool IsInPackage(const UPackage* SomePackage) const; void* GetInterfaceAddress(UClass* InterfaceClass); bool IsNative() const;
+	template<typename OtherClassType> bool IsA(OtherClassType SomeBase) const; template<class T> bool IsA() const; template<class T> bool Implements() const; bool IsDefaultSubobject() const; bool IsInPackage(const UPackage* SomePackage) const; void* GetInterfaceAddress(UClass* InterfaceClass); bool IsNative() const;
 };
 class UObject : public UObjectBaseUtility
 {

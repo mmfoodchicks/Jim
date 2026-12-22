@@ -1,5 +1,6 @@
 #include "Prologue/QRSubtitleWidget.h"
 #include "QRFieldUI.h"
+#include "Engine/World.h"
 
 #define LOCTEXT_NAMESPACE "QRSubtitles"
 
@@ -81,6 +82,9 @@ void UQRSubtitleWidget::SetShowSpeakerNames(bool bShow)
 void UQRSubtitleWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTime)
 {
 	Super::NativeTick(MyGeometry, InDeltaTime);
+	// The voice stops with the pause menu, so its line must wait too.
+	const UWorld* World = GetWorld();
+	if (World && World->IsPaused()) return;
 	ClockSeconds += InDeltaTime;
 	if (Lines.Tick(ClockSeconds)) Render();
 }

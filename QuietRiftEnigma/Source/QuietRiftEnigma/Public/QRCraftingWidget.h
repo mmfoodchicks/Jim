@@ -153,6 +153,8 @@ private:
 	// Stations with a fire: how long it will burn, and a button that burns
 	// one piece of the best fuel in the player's pack. Hidden elsewhere.
 	UPROPERTY() TObjectPtr<UTextBlock> FuelText = nullptr;
+	// Electric power: powered / brownout / no power, and what to do.
+	UPROPERTY() TObjectPtr<UTextBlock> PowerText = nullptr;
 	UPROPERTY() TObjectPtr<UTextBlock> FuelButtonText = nullptr;
 	UPROPERTY() TObjectPtr<UButton> FuelButton = nullptr;
 	UFUNCTION() void HandleAddFuel();

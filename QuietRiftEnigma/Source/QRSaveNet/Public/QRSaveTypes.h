@@ -246,6 +246,16 @@ struct QRSAVENET_API FQRBuildableSaveData
 	// QRFuelRules.h). -1 = not recorded (older saves, pieces with no fire):
 	// the station keeps what it starts with.
 	UPROPERTY() float FuelSeconds = -1.0f;
+
+	// SaveVersion 16: a power piece (QRPowerRules.h). A generator's fuel is
+	// FuelSeconds above; these are a battery bank's charge and the switch.
+	// Zero / false in older saves, which have no power pieces.
+	UPROPERTY() float StoredKWh = 0.0f;
+	UPROPERTY() bool bPowerOff = false;
+
+	// SaveVersion 16: how spoiled the food in the pot already was. The roast
+	// comes out no fresher than what went in.
+	UPROPERTY() float RoastSpoil = 0.0f;
 };
 
 // One codex entry snapshot — mirrors the game module's FQRCodexEntry,
@@ -421,6 +431,37 @@ struct QRSAVENET_API FQRPlotHygieneSaveData
 	UPROPERTY() uint8 WaterKind = 0;
 };
 
+// SaveVersion 16: animals killed on one stretch of ground, so a hunted-out
+// valley stays quiet until its herds come back (AQRFaunaStreamer).
+USTRUCT()
+struct QRSAVENET_API FQRFaunaCellSave
+{
+	GENERATED_BODY()
+	UPROPERTY() int32 X = 0;
+	UPROPERTY() int32 Y = 0;
+	UPROPERTY() uint8 Slot = 0;
+	UPROPERTY() uint8 Lost = 0;
+	UPROPERTY() double AtHour = 0.0;
+};
+
+// SaveVersion 16: a tame or part-tamed animal (UQRMountHusbandryComponent).
+// Everything wild is streamed, not saved.
+USTRUCT()
+struct QRSAVENET_API FQRMountSaveData
+{
+	GENERATED_BODY()
+	UPROPERTY() FName SpeciesId;
+	UPROPERTY() FVector Location = FVector::ZeroVector;
+	UPROPERTY() float Yaw = 0.0f;
+	UPROPERTY() float Health = 0.0f;
+	UPROPERTY() float DaysTamed = 0.0f;
+	UPROPERTY() bool bIsTamed = false;
+	UPROPERTY() float Stress = 0.0f;
+	UPROPERTY() float HoursSinceLastCare = 0.0f;
+	UPROPERTY() FString MountName;
+	UPROPERTY() FString KeeperName;
+};
+
 // Colony-level contracts survive changes of department head. Active and
 // completed flags use the existing mission ID lists.
 USTRUCT()
@@ -455,6 +496,33 @@ struct QRSAVENET_API FQRDirectiveSaveData
 	UPROPERTY() TArray<int32> Best;
 	// Walls already counted toward a "walls built or repaired" clause.
 	UPROPERTY() TArray<FGuid> Counted;
+};
+
+// The main questline (UQRStoryDirector). Which missions are finished is
+// also in CompletedMissionIds, so a save without this record rejoins the
+// story from its world; this adds what cannot be read back from the world.
+USTRUCT()
+struct QRSAVENET_API FQRStorySaveData
+{
+	GENERATED_BODY()
+	// False in every save from before the story: the director then walks the
+	// chain once, silently, to where the world already is.
+	UPROPERTY() bool bJoined=false;
+	// Missions left out because this world has nothing for them (no camp generated...).
+	UPROPERTY() TArray<FName> Skipped;
+	// MissionIds and the day each was finished, in step. 0 = before the record began.
+	UPROPERTY() TArray<FName> DoneIds;
+	UPROPERTY() TArray<int32> DoneDays;
+	// Objective lines of the current mission already met (bit per line).
+	UPROPERTY() FName LineMission;
+	UPROPERTY() int32 LineBits=0;
+	// Things finished at a Camp Workbench (MQ_006 counts the first).
+	UPROPERTY() int32 BenchCrafts=0;
+	// The council's course (QRStory::Ending) and the day it was chosen.
+	UPROPERTY() uint8 Ending=0;
+	UPROPERTY() int32 CommitDay=0;
+	// The outcome record, one sentence per entry, as written at the ending.
+	UPROPERTY() TArray<FString> Report;
 };
 
 // Top-level save game structure
@@ -504,9 +572,15 @@ struct QRSAVENET_API FQRGameSaveData
 	UPROPERTY() TArray<FName> ActiveMissionIds;
 	UPROPERTY() FQRWorkOrders WorkOrders;
 	UPROPERTY() TArray<FQRDirectiveSaveData> Directives;
+	// Main questline. Unreleased v16 field: the default is a save from before the story.
+	UPROPERTY() FQRStorySaveData Story;
 
 	// SaveVersion 16: contamination on each farm bed (empty = clean beds).
 	UPROPERTY() TArray<FQRPlotHygieneSaveData> PlotHygiene;
+
+	// SaveVersion 16: hunted ground, and the animals the player keeps.
+	UPROPERTY() TArray<FQRFaunaCellSave> FaunaCells;
+	UPROPERTY() TArray<FQRMountSaveData> TamedMounts;
 
 	// SaveVersion 2: the mission director's live instances (template id →
 	// current progress), so in-flight procedural missions resume mid-count.

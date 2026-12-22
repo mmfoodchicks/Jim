@@ -119,6 +119,12 @@ public:
 	void HideInteractionPrompt();
 	void SetGatherFocus(bool bFocused) { bGatherFocus=bFocused; }
 
+	// The mark in the middle of the screen. SpreadDegrees is the cone of the
+	// gun in hand (four lines that open and close with it); below zero is a
+	// plain dot. AQRCharacter pushes it every frame. A CrosshairWidgetClass
+	// replaces it.
+	void SetReticle(bool bShow, float SpreadDegrees) { bReticle=bShow; ReticleSpread=SpreadDegrees; }
+
 	// Notification system for transient on-screen messages. Drawn by the
 	// HUD itself (top-centre, newest last) so toasts show without any WBP;
 	// a designer HUD can turn bDrawNativeToasts off and render its own.
@@ -130,6 +136,9 @@ public:
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "HUD|Prompt")
 	bool bDrawNativePrompt = true;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "HUD|Prompt")
+	bool bDrawNativeReticle = true;
 
 	// Most toasts kept on screen at once; the oldest drops first.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "HUD|Toasts",
@@ -160,6 +169,9 @@ private:
 
 	TArray<FQRHUDToast> Toasts;
 	bool bGatherFocus=false;
+	bool bReticle=false;
+	float ReticleSpread=-1.f;
+	void DrawReticle();
 	FString BuildLabel, BuildStatus, BuildCost;
 	bool bBuildReady=false;
 	FString StudyLabel;

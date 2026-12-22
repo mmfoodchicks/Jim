@@ -7,6 +7,7 @@
 #include "QRNPCColonist.h"
 #include "QRNPCBrainComponent.h"
 #include "QRCharacter.h"
+#include "QRSurvivalComponent.h"
 #include "QRUISound.h"
 #include "QRUIInput.h"
 #include "Blueprint/WidgetTree.h"
@@ -19,12 +20,12 @@
 #include "Components/Button.h"
 #include "Components/SizeBox.h"
 
-namespace
+namespace QRTalkMenu
 {
 	// Walk this far away and the conversation ends by itself.
-	constexpr float QRTalkLeaveDistanceCm = 800.0f;
+	constexpr float LeaveDistanceCm = 800.0f;
 
-	void QRShow(UWidget* W, bool bShow)
+	static void Show(UWidget* W, bool bShow)
 	{
 		if (W) W->SetVisibility(bShow ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
 	}
@@ -163,9 +164,10 @@ void UQRColonistTalkWidget::RefreshStatus()
 	const AQRNPCColonist* C = Colonist.Get();
 	if (!C) return;
 
-	const auto* Brain = C->Brain.Get();
-	const bool bFollow = Brain && Brain->IsFollowing();
-	const bool bWait = Brain && Brain->IsHolding();
+	// The order travels with the villager; a guest has no brain state to ask.
+	const UQRNPCBrainComponent* Brain = C->HasAuthority() ? C->Brain.Get() : nullptr;
+	const bool bFollow = Brain ? Brain->IsFollowing() : C->OrderNote==1;
+	const bool bWait = Brain ? Brain->IsHolding() : C->OrderNote==2;
 	const bool bReady = C->CanJoinNow();
 	auto Write = [](UTextBlock* Target, const FText& Value)
 	{
@@ -183,7 +185,7 @@ void UQRColonistTalkWidget::RefreshStatus()
 		TrustBar->SetPercent(C->bRecruited ? 1.f : QRMenuState::Trust(C->Rapport,C->RecruitRapportNeeded));
 		TrustBar->SetFillColorAndOpacity(bReady || C->bRecruited ? QRFieldUI::Ice : QRFieldUI::Dawn);
 	}
-	QRShow(TrustLabel,!C->bRecruited);
+	QRTalkMenu::Show(TrustLabel,!C->bRecruited);
 	if (C->bRecruited)
 	{
 		Write(StatusText,FText::FromString(C->Profile()+
@@ -198,9 +200,9 @@ void UQRColonistTalkWidget::RefreshStatus()
 			: FText::Format(NSLOCTEXT("QR","TalkNeedLine","Needs {0}."),C->GetNeedLabel());
 		Write(StatusText,FText::FromString(C->Profile()+TEXT("\n")+NeedLine.ToString()+TEXT(" ")+Order.ToString()));
 	}
-	QRShow(NeedButton, !C->bRecruited && !C->bNeedMet);
+	QRTalkMenu::Show(NeedButton, !C->bRecruited && !C->bNeedMet);
 	Write(NeedLabel,FText::Format(NSLOCTEXT("QR","TalkGiveNeed","Give them {0}"),C->GetNeedLabel()));
-	QRShow(JoinButton,!C->bRecruited);
+	QRTalkMenu::Show(JoinButton,!C->bRecruited);
 	Write(JoinLabel,bReady ? NSLOCTEXT("QR","TalkJoinReady","Join my camp")
 		: NSLOCTEXT("QR","AskRecruit","Ask about joining my camp"));
 	if (JoinButton && LastJoinState!=int32(bReady))
@@ -208,11 +210,11 @@ void UQRColonistTalkWidget::RefreshStatus()
 		QRFieldUI::Style(JoinButton,bReady ? QRFieldUI::Action : QRFieldUI::Well);
 		LastJoinState = int32(bReady);
 	}
-	QRShow(RoleButton,C->bRecruited && !C->Leads());
-	QRShow(FollowButton,!C->Leads());
-	QRShow(WaitButton,!C->Leads());
+	QRTalkMenu::Show(RoleButton,C->bRecruited && !C->Leads());
+	QRTalkMenu::Show(FollowButton,!C->Leads());
+	QRTalkMenu::Show(WaitButton,!C->Leads());
 	Write(RoleLabel,FText::Format(NSLOCTEXT("QR","TalkRoleNew","Change job    /    {0}"),C->GetRoleLabel()));
-	QRShow(ResumeButton,!C->Leads() && (bFollow || bWait));
+	QRTalkMenu::Show(ResumeButton,!C->Leads() && (bFollow || bWait));
 }
 
 FReply UQRColonistTalkWidget::NativeOnPreviewKeyDown(const FGeometry& Geometry, const FKeyEvent& Key)
@@ -231,9 +233,9 @@ void UQRColonistTalkWidget::NativeTick(const FGeometry& MyGeometry, float InDelt
 	RefreshAccum = 0.0f;
 
 	const AQRNPCColonist* C = Colonist.Get();
-	const APawn* Me = GetOwningPlayerPawn();
-	if (!C || C->IsColonistDead() || !Me ||
-		FVector::Dist(C->GetActorLocation(), Me->GetActorLocation()) > QRTalkLeaveDistanceCm)
+	const AQRCharacter* Me = Cast<AQRCharacter>(GetOwningPlayerPawn());
+	if (!C || C->IsColonistDead() || !Me || (Me->Survival && Me->Survival->bIsDead) ||
+		FVector::Dist(C->GetActorLocation(), Me->GetActorLocation()) > QRTalkMenu::LeaveDistanceCm)
 	{
 		Close();
 		return;

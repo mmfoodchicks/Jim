@@ -66,6 +66,10 @@ public:
 	// of every depot whose own pull radius covers Site, nearest first.
 	// Build mode pays from these after the builder's pack, and benches
 	// craft from them after the crafter's pack and the bench's own storage.
+	// Listed in the colony actor index while in play.
+	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
+
 	static void StoragesServing(const UWorld* World, const FVector& Site,
 		TArray<UQRInventoryComponent*>& Out);
 };

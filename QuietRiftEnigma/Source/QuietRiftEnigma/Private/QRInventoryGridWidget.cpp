@@ -1,4 +1,6 @@
 #include "QRInventoryGridWidget.h"
+#include "QRCharacter.h"
+#include "QRWeaponComponent.h"
 #include "QRFieldUI.h"
 #include "QRItemPresentation.h"
 #include "QRItemCatalog.h"
@@ -1116,13 +1118,54 @@ void UQRInventoryGridWidget::OpenContextMenu(UQRItemInstance* Item, FVector2D Sc
 		return;
 	}
 
-	// ActionId: 1=Equip 2=Remove 3=Inspect 4=Destroy 5=Cancel 9=Drop 14=Repair.
+	// ActionId: 1=Equip 2=Remove 3=Inspect 4=Destroy 5=Cancel 9=Drop 14=Repair
+	// 15=Use.
+	const FText UseLabel = AQRCharacter::UseVerb(Item);
+	if (!UseLabel.IsEmpty()) AddRow(UseLabel.ToString(), 15);
 	if (CanEquipItem(Item) && !IsItemEquipped(Item)) AddRow(TEXT("Equip"),  1);
 	if (IsItemEquipped(Item))                         AddRow(TEXT("Remove"), 2);
 	if (!Item->Definition->RepairItemId.IsNone() && Item->Durability >= 0.0f
 		&& Item->Durability < Item->Definition->MaxDurability - 0.5f)
 	{
 		AddRow(FString::Printf(TEXT("Repair  (%s)"), *QRRepairCost(Item->Definition)), 14);
+	}
+	FitTargets.Reset();
+	LoadChoices.Reset();
+	if (const UQRWeaponComponent* Guns = FindWeapon())
+	{
+		// A part: every carried gun that takes it now.
+		if (UQRWeaponComponent::SlotOfPart(Item->Definition->ItemId) != EQRAttachSlot::None)
+		{
+			auto Offer = [&](UQRItemInstance* Gun)
+			{
+				FText Why;
+				if (!Gun || FitTargets.Num() >= 8 || FitTargets.Contains(Gun) || !Guns->CanFit(Gun, Item, Why)) return;
+				AddRow(FString::Printf(TEXT("Fit to %s"), *QRGridDisplayName(Gun->Definition).Left(30)), FirstFitRow+FitTargets.Num());
+				FitTargets.Add(Gun);
+			};
+			Offer(Inventory->HandSlot);
+			Offer(Inventory->OffhandSlot);
+			for (UQRItemInstance* Gun : Inventory->Items) Offer(Gun);
+		}
+		// A gun: what is on it.
+		for (int32 At = int32(EQRAttachSlot::Muzzle); At <= int32(EQRAttachSlot::Optic); ++At)
+		{
+			const FName Part = UQRWeaponComponent::GetFittedPart(Item, EQRAttachSlot(At));
+			if (!Part.IsNone())
+				AddRow(FString::Printf(TEXT("Take off %s"), *FQRItemCatalog::DisplayNameOf(Part).ToString().Left(30)), FirstUnfitRow+At);
+		}
+		// The bow in hand, or a stack of arrows for it: what it shoots next.
+		TArray<FName> Types;
+		Guns->GetCarriedAmmoTypes(Types);
+		for (const FName& Type : Types)
+		{
+			const bool bThisStack = Item->Definition->ItemId == Type;
+			if (Type == Guns->GetReloadAmmoId() || (Inventory->HandSlot != Item && !bThisStack)) continue;
+			AddRow(bThisStack && Inventory->HandSlot
+				? FString::Printf(TEXT("Load in %s"), *QRGridDisplayName(Inventory->HandSlot->Definition).Left(30))
+				: FString::Printf(TEXT("Load %s"), *FQRItemCatalog::DisplayNameOf(Type).ToString().Left(30)), FirstLoadRow+LoadChoices.Num());
+			LoadChoices.Add(Type);
+		}
 	}
 	AddRow(TEXT("Inspect"), 3);
 	if (Inventory && Inventory->Items.Contains(Item) && Item->Quantity>1 && Item->LiquidML==0 && Item->LoadedRounds<0)
@@ -1142,6 +1185,32 @@ void UQRInventoryGridWidget::OpenContextMenu(UQRItemInstance* Item, FVector2D Sc
 	AddRow(TEXT("Drop"),    9);
 	AddRow(TEXT("Destroy"), 4);
 	AddRow(TEXT("Cancel"),  5);
+}
+
+UQRWeaponComponent* UQRInventoryGridWidget::FindWeapon() const
+{
+	const AQRCharacter* Carrier = Inventory ? Cast<AQRCharacter>(Inventory->GetOwner()) : nullptr;
+	return Carrier ? Carrier->Weapon.Get() : nullptr;
+}
+
+void UQRInventoryGridWidget::ShowStatus(const FText& Message)
+{
+	if (StatusText && !Message.IsEmpty()) StatusText->SetText(Message);
+}
+
+void UQRInventoryGridWidget::HandleWeaponRow(UQRItemInstance* Item, int32 ActionId)
+{
+	UQRWeaponComponent* Guns = FindWeapon();
+	UQRItemInstance* Gun = FitTargets.IsValidIndex(ActionId-FirstFitRow) ? FitTargets[ActionId-FirstFitRow].Get() : nullptr;
+	const FName Arrow = LoadChoices.IsValidIndex(ActionId-FirstLoadRow) ? LoadChoices[ActionId-FirstLoadRow] : FName();
+	CloseContextMenu();
+	if (!Guns) return;
+	// The weapon says how it went (OnWeaponNotice); a guest hears it when the
+	// host answers.
+	if (ActionId >= FirstLoadRow) { if (!Arrow.IsNone()) Guns->RequestLoadAmmo(Arrow); }
+	else if (ActionId >= FirstUnfitRow) Guns->RequestUnfit(Item, EQRAttachSlot(ActionId-FirstUnfitRow));
+	else if (Gun) Guns->RequestFit(Gun, Item);
+	Rebuild();
 }
 
 UQRHotbarComponent* UQRInventoryGridWidget::FindHotbar() const
@@ -1165,7 +1234,7 @@ bool UQRInventoryGridWidget::BindToHotbar(UQRItemInstance* Item, int32 SlotIndex
 	}
 	else if (!UQRHotbarComponent::IsQuickUsable(Item))
 	{
-		Msg = TEXT("Only tools, weapons, food, medicine, seeds and build pieces go on the quick bar.");
+		Msg = TEXT("Only what you can use or hold goes on the quick bar.");
 	}
 	else if (Bar->FindSlotOf(Item) == SlotIndex)
 	{
@@ -1217,8 +1286,18 @@ void UQRInventoryGridWidget::HandleContextAction(int32 ActionId)
 		return;
 	}
 
+	if (ActionId >= FirstFitRow) { HandleWeaponRow(Item, ActionId); return; }
+
 	switch (ActionId)
 	{
+	case 15: // Use. What came of it arrives as a note (ShowStatus).
+	{
+		AQRCharacter* User = Cast<AQRCharacter>(Inventory->GetOwner());
+		CloseContextMenu();
+		if (User) User->RequestUseItem(Item);
+		Rebuild();
+		return;
+	}
 	case 1: // Equip
 	{
 		const bool bWorn = UQRInventoryComponent::WearSlotOf(Item->Definition) != EQRArmourSlot::None;
@@ -1421,7 +1500,7 @@ void UQRInventoryGridWidget::ShowInspectPopup(UQRItemInstance* Item)
 			Age>=.4f ? TEXT("Aging") : TEXT("Fresh"));
 		if (Age>=.75f) Field(TEXT("Food"),TEXT("Unsafe to eat or roast"));
 		else if (Item->EdibilityState==EQREdibilityState::Safe)
-			Field(TEXT("Food"),TEXT("Equip, close inventory and right-click to eat"));
+			Field(TEXT("Food"),TEXT("Safe. Right-click it in the pack and choose Eat"));
 	}
 	if (Def->LiquidCapacityML > 0)   // F10-11: level + safety
 		Field(TEXT("Water"), FString::Printf(TEXT("%s (holds %d mL)"),

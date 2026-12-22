@@ -17,6 +17,11 @@
 #include "QRHarvestableBase.h"
 #include "Engine/AssetManager.h"
 #include "QRCrashSiteActor.h"
+#include "QRArmoryRackActor.h"
+#include "QRColonyBoardComponent.h"
+#include "QRFarmPlotActor.h"
+#include "QRInteractable.h"
+#include "QRMountHusbandryComponent.h"
 #include "QRHUD.h"
 #include "Animation/AnimSequence.h"
 #include "Animation/AnimSingleNodeInstance.h"
@@ -194,6 +199,8 @@ AQRCharacter::AQRCharacter()
 	Hotbar        = CreateDefaultSubobject<UQRHotbarComponent>(TEXT("Hotbar"));
 	Build         = CreateDefaultSubobject<UQRBuildModeComponent>(TEXT("Build"));
 	HandCrafting  = CreateDefaultSubobject<UQRCraftingComponent>(TEXT("HandCrafting"));
+	// Carries this player's orders at a desk or a depot to the server.
+	CreateDefaultSubobject<UQRColonyRelayComponent>(TEXT("ColonyRelay"));
 	HandCrafting->ResearchPointsPerCraft      = 1.0f;
 	HandCrafting->MaxBoundInventoryDistanceCm = 0.0f;   // the pack is on the crafter
 	// First-person view driver. Owns ADS state + FOV interpolation. Without
@@ -223,7 +230,7 @@ AQRCharacter::AQRCharacter()
 void AQRCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
-	DOREPLIFETIME(AQRCharacter, bIsSprinting);
+	DOREPLIFETIME_CONDITION(AQRCharacter, bIsSprinting, COND_SkipOwner);   // the owner's machine decides
 	DOREPLIFETIME_CONDITION(AQRCharacter, bIsOverEncumbered, COND_OwnerOnly);
 	DOREPLIFETIME(AQRCharacter, PlayerIdentity);
 	DOREPLIFETIME_CONDITION(AQRCharacter, SwingSerial, COND_SkipOwner);
@@ -471,6 +478,7 @@ void AQRCharacter::BeginPlay()
 	// spawn and whenever the inventory changes.
 	if (Inventory)
 	{
+		Inventory->bNeedsFreeCells = !AQRGameState::IsCreativeMode(this);
 		Inventory->OnInventoryChanged.AddDynamic(this, &AQRCharacter::RefreshHeldItemMesh);
 		Inventory->OnInventoryChanged.AddDynamic(this, &AQRCharacter::RefreshArmour);
 	}
@@ -486,6 +494,7 @@ void AQRCharacter::BeginPlay()
 	if (Weapon)
 	{
 		Weapon->OnAmmoChanged.AddUniqueDynamic(this, &AQRCharacter::HandleWeaponAmmoChanged);
+		Weapon->OnWeaponNotice.AddUniqueDynamic(this, &AQRCharacter::HandleWeaponNotice);
 	}
 	RefreshHeldItemMesh();
 	RefreshArmour();
@@ -565,21 +574,16 @@ void AQRCharacter::BeginPlay()
 				ScopeOverlay->Bind(CachedView);
 			}
 		}
-		// Mission tracker — director lives on the GameMode, so this only
-		// binds on single-player / listen host (GameMode is server-only).
+		// Mission tracker. It reads the replicated colony board; the director
+		// itself only exists on the host.
 		if (MissionHUDClass)
 		{
-			if (AQRGameMode* GM = GetWorld() ? GetWorld()->GetAuthGameMode<AQRGameMode>() : nullptr)
+			MissionHUD = CreateWidget<UQRMissionHUDWidget>(LocalPC, MissionHUDClass);
+			if (MissionHUD)
 			{
-				if (GM->MissionDirector)
-				{
-					MissionHUD = CreateWidget<UQRMissionHUDWidget>(LocalPC, MissionHUDClass);
-					if (MissionHUD)
-					{
-						MissionHUD->AddToViewport(/*ZOrder*/ 10);
-						MissionHUD->Bind(GM->MissionDirector);
-					}
-				}
+				MissionHUD->AddToViewport(/*ZOrder*/ 10);
+				const AQRGameMode* GM = GetWorld() ? GetWorld()->GetAuthGameMode<AQRGameMode>() : nullptr;
+				MissionHUD->Bind(GM ? GM->MissionDirector.Get() : nullptr);
 			}
 		}
 	}
@@ -623,16 +627,19 @@ void AQRCharacter::BeginPlay()
 		}
 	}
 
-	// "New idea" toast when research unlocks something (the research
-	// component lives on the GameState and broadcasts on the server).
-	if (IsLocallyControlled() && HasAuthority())
-	{
-		const AGameStateBase* GS = GetWorld() ? GetWorld()->GetGameState() : nullptr;
-		if (UQRResearchComponent* Research = GS ? GS->FindComponentByClass<UQRResearchComponent>() : nullptr)
-		{
-			Research->OnTechNodeUnlocked.AddUniqueDynamic(this, &AQRCharacter::HandleTechNodeUnlocked);
-		}
-	}
+	ListenForResearch();
+}
+
+// "New idea" toast when research unlocks something. The component is on the
+// game state, which can reach a guest after their pawn does: Tick asks again.
+void AQRCharacter::ListenForResearch()
+{
+	if (bListensForResearch || !IsLocallyControlled()) return;
+	const AGameStateBase* GS = GetWorld() ? GetWorld()->GetGameState() : nullptr;
+	UQRResearchComponent* Research = GS ? GS->FindComponentByClass<UQRResearchComponent>() : nullptr;
+	if (!Research) return;
+	Research->OnTechNodeUnlocked.AddUniqueDynamic(this, &AQRCharacter::HandleTechNodeUnlocked);
+	bListensForResearch = true;
 }
 
 void AQRCharacter::HandleFieldCraft(FName RecipeId, const TArray<FName>& OutputItemIds)
@@ -715,8 +722,7 @@ void AQRCharacter::HandleTechNodeUnlocked(FName NodeId)
 	{
 		Msg = FText::Format(NSLOCTEXT("QR", "ResearchDone", "Research complete: {0}. New recipes at the bench."), Name);
 	}
-	NotifyHUD(Msg);
-	QRUISound::PlayConfirm(this);
+	NotifyHUD(Msg, EQRNote::Good);
 }
 
 void AQRCharacter::Tick(float DeltaTime)
@@ -768,8 +774,14 @@ void AQRCharacter::Tick(float DeltaTime)
 	if (MoveSpeedRefreshAccum >= 0.25f)
 	{
 		MoveSpeedRefreshAccum = 0.0f;
-		if (bIsSprinting && !CanSprint() && (IsLocallyControlled() || HasAuthority())) StopSprint();
+		// The owner's machine runs the sprint; the server only ends one it can
+		// see is not allowed.
+		if (HasAuthority() && !IsLocallyControlled() && bIsSprinting && !CanSprint()
+			&& !UQRMountHusbandryComponent::RiddenBy(this)) SetSprinting(false);
 		RefreshMovementSpeed();
+		ListenForResearch();
+		// Continue applies the saved mode after BeginPlay.
+		if (Inventory) Inventory->bNeedsFreeCells = !AQRGameState::IsCreativeMode(this);
 	}
 
 	// Interaction scan (local only)
@@ -786,112 +798,10 @@ void AQRCharacter::Tick(float DeltaTime)
 		TryFireWeapon();
 	}
 
-	// Footsteps — local-only, grounded, moving above threshold. Cadence
-	// interpolates between walk and sprint interval based on current
-	// horizontal speed vs. max speed.
-	if (IsLocallyControlled())
-	{
-		UCharacterMovementComponent* CMC = GetCharacterMovement();
-		const bool bGrounded = CMC && !CMC->IsFalling();
-		FVector Vel = GetVelocity();
-		Vel.Z = 0.0f;
-		const float Speed = Vel.Size();
-
-		if (bGrounded && Speed > FootstepSpeedThreshold)
-		{
-			FootstepTimer -= DeltaTime;
-			if (FootstepTimer <= 0.0f)
-			{
-				// Normalize against the walk→sprint band, NOT the current
-				// MaxWalkSpeed — MaxWalkSpeed equals walk speed while
-				// walking, so the old Speed/MaxSpeed always read ≈1.0 and
-				// every walk played Run-gait steps at sprint cadence.
-				const float SpeedAlpha = FMath::Clamp(
-					(Speed - WalkSpeed) / FMath::Max(SprintSpeed - WalkSpeed, 1.0f),
-					0.0f, 1.0f);
-				const float Interval = FMath::Lerp(FootstepWalkInterval, FootstepSprintInterval, SpeedAlpha);
-				const float Vol      = FootstepVolumeMult * FMath::Lerp(0.6f, 1.0f, SpeedAlpha);
-
-				const float HalfH = GetCapsuleComponent() ? GetCapsuleComponent()->GetScaledCapsuleHalfHeight() : 88.0f;
-				FVector FootLoc = GetActorLocation();
-				FootLoc.Z -= HalfH;
-
-				// Surface detection: short line trace from feet downward,
-				// read the hit's physical material, map to our footstep
-				// surface enum. No PhysMat → falls back to Concrete inside
-				// QRUISound::SurfaceFromPhysMat.
-				EQRFootSurface Surface = EQRFootSurface::Concrete;
-				FHitResult Hit;
-				FCollisionQueryParams Params(SCENE_QUERY_STAT(QRFootstepTrace), /*bComplex*/ true);
-				Params.AddIgnoredActor(this);
-				Params.bReturnPhysicalMaterial = true;
-				const FVector TraceStart = GetActorLocation();
-				const FVector TraceEnd   = TraceStart - FVector(0, 0, HalfH + 30.0f);
-				if (GetWorld()->LineTraceSingleByChannel(Hit, TraceStart, TraceEnd, ECC_Visibility, Params))
-				{
-					if (UPhysicalMaterial* PM = Hit.PhysMaterial.Get())
-					{
-						Surface = QRUISound::SurfaceFromPhysMat(static_cast<uint8>(PM->SurfaceType));
-					}
-				}
-
-				// Gait selection — walk for slow, jog mid, run fast.
-				EQRFootGait Gait = EQRFootGait::Walk;
-				if (SpeedAlpha > 0.66f)      Gait = EQRFootGait::Run;
-				else if (SpeedAlpha > 0.33f) Gait = EQRFootGait::Jog;
-
-				QRUISound::PlayFootstep(this, FootLoc, Surface, Gait, Vol);
-
-				FootstepTimer = Interval;
-			}
-		}
-		else
-		{
-			// Reset so the first step after standing still doesn't fire instantly.
-			FootstepTimer = 0.0f;
-		}
-
-		// Biome poll — once per second, query the worldgen subsystem at
-		// our current position. If a manually-placed zone is already
-		// active, defer to it (ActiveBiomeStack non-empty).
-		BiomePollAccum += DeltaTime;
-		if (BiomePollAccum >= 1.0f && ActiveBiomeStack.Num() == 0)
-		{
-			BiomePollAccum = 0.0f;
-			if (UWorld* W = GetWorld())
-			{
-				if (UQRWorldGenSubsystem* Sub = W->GetSubsystem<UQRWorldGenSubsystem>())
-				{
-					if (Sub->bGenerated)
-					{
-						const FName Biome = Sub->GetBiomeAt(GetActorLocation());
-						if (Biome != LastPolledCellBiome)
-						{
-							// Record first, so a biome with no BP_ asset
-							// isn't retried (and warned about) every second.
-							LastPolledCellBiome = Biome;
-
-							float O2Drain = (Biome == FName(TEXT("HazardBelt")))
-								? HazardBeltOxygenDrainPerSecond : 0.0f;
-
-							// Look up the BP_<biome> data asset under the
-							// canonical path and swap ambient if found.
-							const FString AssetPath = FString::Printf(
-								TEXT("/Game/QuietRift/Data/Biomes/BP_%s.BP_%s"),
-								*Biome.ToString(), *Biome.ToString());
-							if (UQRBiomeProfile* Profile = LoadObject<UQRBiomeProfile>(
-								nullptr, *AssetPath, nullptr, LOAD_NoWarn | LOAD_Quiet))
-							{
-								ApplyBiomeProfile(Profile);
-								O2Drain = FMath::Max(O2Drain, Profile->OxygenDrainPerSecond);
-							}
-							if (Survival) Survival->OxygenDrainPerSecond = O2Drain;
-						}
-					}
-				}
-			}
-		}
-	}
+	UpdateSprint(DeltaTime);
+	TickFootsteps(DeltaTime);
+	TickBiome(DeltaTime);
+	if (IsLocallyControlled()) PushReticle();
 }
 
 void AQRCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
@@ -963,6 +873,10 @@ void AQRCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCompone
 		{
 			EI->BindAction(CraftAction, ETriggerEvent::Started, this, &AQRCharacter::OnCraftPressed);
 		}
+		if (AmmoTypeAction)
+		{
+			EI->BindAction(AmmoTypeAction, ETriggerEvent::Started, this, &AQRCharacter::CycleArrowType);
+		}
 
 		// Per-slot bindings carry the slot index as a payload, so the same
 		// handler routes all 9 keys without 9 trampoline functions.
@@ -1005,64 +919,11 @@ void AQRCharacter::Look(const FInputActionValue& Value)
 
 	// User sensitivity from the settings widget (persisted + live-pushed).
 	LookVector *= MouseSensitivityMult;
+	// Pulling the mouse down already pays the climb back.
+	if (LookVector.Y > 0.0f) AccumulatedViewRecoilPitch = FMath::Max(0.0f, AccumulatedViewRecoilPitch - float(LookVector.Y));
 
 	AddControllerYawInput(LookVector.X);
 	AddControllerPitchInput(LookVector.Y);
-}
-
-void AQRCharacter::StartSprint()
-{
-	if (!CanSprint()) return;
-	SetSprinting(true);
-	// Replicated bIsSprinting + server movement speed — without the RPC
-	// the server never knew a client was sprinting (rubber-banding).
-	if (!HasAuthority()) Server_SetSprinting(true);
-}
-
-void AQRCharacter::StopSprint()
-{
-	SetSprinting(false);
-	if (!HasAuthority()) Server_SetSprinting(false);
-}
-
-void AQRCharacter::Server_SetSprinting_Implementation(bool bSprint)
-{
-	if (bSprint && !CanSprint()) return;
-	SetSprinting(bSprint);
-}
-
-void AQRCharacter::HandleCrouchPressed()
-{
-	if (bIsCrouched) UnCrouch();
-	else Crouch();
-}
-
-void AQRCharacter::SetSprinting(bool bSprint)
-{
-	bIsSprinting = bSprint;
-	RefreshMovementSpeed();
-
-	// Sprinting drains fatigue faster (handled in survival tick through locomotion tags)
-}
-
-void AQRCharacter::RefreshMovementSpeed()
-{
-	UCharacterMovementComponent* Move = GetCharacterMovement();
-	if (!Move) return;
-	float Mult = bIsOverEncumbered ? 0.5f : 1.0f;
-	// Fractures, severe bleeding, exhaustion, suffocation. Computed by the
-	// survival component but never applied before.
-	if (Survival) Mult *= Survival->GetMovementSpeedMultiplier();
-	Move->MaxWalkSpeed         = (bIsSprinting ? SprintSpeed : WalkSpeed) * Mult;
-	Move->MaxWalkSpeedCrouched = CrouchSpeed * Mult;   // crouched movement reads this, not MaxWalkSpeed
-}
-
-bool AQRCharacter::CanSprint() const
-{
-	if (!Survival) return !bIsOverEncumbered;
-	// Survival owns the full block check (exhausted / suffocating / severe
-	// fracture) so the character only has to also enforce encumbrance.
-	return !Survival->IsSprintBlockedByCondition() && !bIsOverEncumbered;
 }
 
 void AQRCharacter::ScanForInteractable()
@@ -1115,6 +976,8 @@ void AQRCharacter::ScanForInteractable()
 
 void AQRCharacter::TryInteract()
 {
+	if (AreControlsLocked()) return;
+	if (UQRMountHusbandryComponent::HandleInteractKey(this)) return;   // F while riding: get off
 	if (SettlementPanel && SettlementPanel->IsInViewport()) { SettlementPanel->Close(); return; }
 	// F while an interaction overlay is open closes it (toggle) and
 	// restores game input. Without this the bench stacked a fresh widget
@@ -1153,11 +1016,6 @@ void AQRCharacter::TryInteract()
 	}
 	if ((Frame && Frame->IsTerminal()) || CurrentInteractable->IsA<AQRDepotActor>())
 	{
-		if (!HasAuthority())
-		{
-			NotifyHUD(FText::FromString(TEXT("Settlement controls are host-only.")));
-			return;
-		}
 		auto* PC=Cast<APlayerController>(GetController());
 		if (PC && PC->IsLocalController() && !GetTopOpenModal())
 		{
@@ -1273,6 +1131,7 @@ void AQRCharacter::TryInteract()
 
 void AQRCharacter::OnFirePressed()
 {
+	if (AreControlsLocked()) return;
 	// Build mode owns LMB: confirm the ghost placement instead of firing.
 	// (Confirm/rotate/exit had NO bindings at all — entering build mode
 	// was a one-way trap with an immortal ghost.)
@@ -1316,10 +1175,9 @@ void AQRCharacter::TryFireWeapon()
 			&& Weapon->WeaponState != EQRWeaponState::Reloading)
 		{
 			NextDryFireNoteTime = NowT + 1.5f;
-			QRUISound::PlayDeny(this);
-			NotifyHUD(Weapon->bIsJammed
-				? NSLOCTEXT("QR", "FireJammed", "Jammed. Press R to clear it.")
-				: NSLOCTEXT("QR", "FireEmpty", "Empty. Press R to reload."));
+			NotifyHUD(Weapon->IsClearingJam() ? NSLOCTEXT("QR", "JamClearing", "Clearing the jam...")
+				: Weapon->bIsJammed ? NSLOCTEXT("QR", "FireJammed", "Jammed. Press R to clear it.")
+				: NSLOCTEXT("QR", "FireEmpty", "Empty. Press R to reload."), EQRNote::Refused);
 		}
 		return;
 	}
@@ -1438,19 +1296,7 @@ void AQRCharacter::ReportGunNoise()
 	if (!W || !Weapon || !Weapon->IsFirearm() || W->GetTimeSeconds() < NextGunNoiseTime) return;
 	NextGunNoiseTime = W->GetTimeSeconds() + 0.5;
 	AQRWildlifeAIController::ReportDisturbance(W, this, GetActorLocation(),
-		Weapon->FireNoiseRadiusMeters * 100.0f * (Weapon->bHasSuppressor ? 0.3f : 1.0f), false);
-}
-
-void AQRCharacter::TellOwner(const FText& Message)
-{
-	// A guest's HUD lives on their machine: NotifyHUD on the server finds
-	// none. The swing result RPC carries a line and redraws the bar.
-	if (HasAuthority() && !IsLocallyControlled() && GetController())
-	{
-		Client_ToolSwingResult(0, Message);
-		return;
-	}
-	NotifyHUD(Message);
+		Weapon->GetNoiseRadiusMeters() * 100.0f, false);
 }
 
 void AQRCharacter::ApplyWeaponRecoilKick(float PitchUnits, float YawUnits)
@@ -1486,14 +1332,15 @@ void AQRCharacter::DoReload()
 {
 	if (!Weapon || IsToolSwapping()) return;
 
-	// F10-2: R while jammed clears the jam. Nothing else ever called
-	// ClearJam, so the first survival jam used to end that gun for good.
+	// R works a jam loose. It takes a few seconds; the weapon says when it
+	// is done.
 	if (Weapon->bIsJammed)
 	{
-		Weapon->ClearJam();
-		TellOwner(Weapon->FoulingFactor > QRCombatRules::FoulingGrace
-			? NSLOCTEXT("QR", "JamClearedFouled", "Jam cleared. This gun is fouled: use a Gun Cleaning Kit.")
-			: NSLOCTEXT("QR", "JamCleared", "Jam cleared."));
+		if (!Weapon->IsClearingJam())
+		{
+			Weapon->BeginClearJam();
+			NotifyHUD(NSLOCTEXT("QR", "JamClearing", "Clearing the jam..."));
+		}
 		return;
 	}
 
@@ -1505,13 +1352,13 @@ void AQRCharacter::DoReload()
 		const UQRItemDefinition* AmmoDef = UQRItemDefinition::FindById(AmmoId);
 		const FText AmmoName = (AmmoDef && !AmmoDef->DisplayName.IsEmpty())
 			? AmmoDef->DisplayName : FText::FromName(AmmoId);
-		TellOwner(FText::Format(NSLOCTEXT("QR", "NoAmmo", "No {0}."), AmmoName));
-		QRUISound::PlayDeny(this);
+		NotifyHUD(FText::Format(NSLOCTEXT("QR", "NoAmmo", "No {0}."), AmmoName), EQRNote::Refused);
 	}
 }
 
 void AQRCharacter::HandleWeaponAmmoChanged(int32 Remaining)
 {
+	if (IsLocallyControlled()) RefreshScopeView();   // a guest's parts arrive after the hand
 	if (!HasAuthority() || !Weapon || Weapon->IsAmmoFree()) return;
 	if (UQRItemInstance* Hand = LastConfiguredHand.Get())
 	{
@@ -1557,7 +1404,7 @@ void AQRCharacter::ConfigureWeaponForHand(UQRItemInstance* HandInst, const UQRIt
 
 void AQRCharacter::Server_Interact_Implementation(AActor* Target)
 {
-	DoInteract(Target);
+	if (WithinInteractReach(Target)) DoInteract(Target);
 }
 
 // Resolve an item id to its definition (sync load if needed). Used by the
@@ -1609,6 +1456,23 @@ void AQRCharacter::DoInteract(AActor* Target)
 {
 	if (!Target) return;
 	OnInteract.Broadcast(Target);
+	if (Target->Implements<UQRInteractable>() && IQRInteractable::Execute_CanInteract(Target, this))
+	{
+		IQRInteractable::Execute_Interact(Target, this);
+		return;
+	}
+	if (auto* Rack = Cast<AQRArmoryRackActor>(Target))
+	{
+		FText Said;
+		Rack->PlayerUse(this, Said);
+		NotifyHUD(Said);
+		return;
+	}
+	if (auto* Bed = Cast<AQRFarmPlotActor>(Target))
+	{
+		Bed->UseBy(this);
+		return;
+	}
 	if (auto* Frame=Cast<AQRFramePiece>(Target))
 	{
 		if (GetDistanceTo(Frame)<=InteractDistance+130.f)
@@ -1655,14 +1519,43 @@ void AQRCharacter::DoInteract(AActor* Target)
 	{
 		if (UQRLootContainerComponent* Container = Cast<UQRLootContainerComponent>(LootComp))
 		{
-			Container->TryLoot(this);
+			const TMap<FName, int32> Before = CountCarried();
+			if (!Container->TryLoot(this))
+			{
+				NotifyHUD(NSLOCTEXT("QR", "LootSearched", "Already searched."), EQRNote::Refused);
+			}
+			else
+			{
+				FString Line = DescribeGain(Before);
+				if (Container->Spilled > 0)
+					Line += FString(Line.IsEmpty() ? TEXT("") : TEXT("   /   ")) + TEXT("No room: the rest is on the ground.");
+				if (Line.IsEmpty()) NotifyHUD(NSLOCTEXT("QR", "LootEmpty", "Empty."));
+				else NotifyHUD(FText::FromString(Line), EQRNote::PickedUp);
+			}
 		}
 	}
 
 	// Auto-pickup if the target is an AQRWorldItem (dropped / placed item).
 	if (AQRWorldItem* WorldItem = Cast<AQRWorldItem>(Target))
 	{
+		// Read before the pickup: a taken item is destroyed.
+		const FString Name = FQRItemCatalog::DisplayNameOf(WorldItem->ItemId).ToString();
 		WorldItem->TryPickup(this);
+		const int32 Took = WorldItem->LastTaken;
+		if (Took > 0)
+		{
+			FString Line = FString::Printf(TEXT("+%d %s"), Took, *Name);
+			if (WorldItem->LastLeft > 0) Line += FString::Printf(TEXT(".  No room for the other %d."), WorldItem->LastLeft);
+			NotifyHUD(FText::FromString(Line), EQRNote::PickedUp);
+		}
+		else if (WorldItem->LastPickup == EQRInventoryResult::TooHeavy)
+		{
+			NotifyHUD(NSLOCTEXT("QR", "PickupHeavy", "Too heavy: drop something first."), EQRNote::Refused);
+		}
+		else
+		{
+			NotifyHUD(FText::Format(NSLOCTEXT("QR", "PickupNoRoom", "No room for the {0}."), FText::FromString(Name)), EQRNote::Refused);
+		}
 	}
 
 	// Remnant site: E studies it for Remnant research points (once per
@@ -1776,34 +1669,27 @@ void AQRCharacter::DoInteract(AActor* Target)
 			TArray<FString> Received;
 			int32 Dropped = 0;
 			const int32 Gathered = GrantHarvestYields(Node, Got, bTree, Received, Dropped);
-			if (IsLocallyControlled() && (Gathered>0 || Dropped>0))
-			{
-				const auto* Rock=Cast<AQRMineralNode>(Node);
-				const bool bWood=bTree || (Rock && Rock->Kind==EQRNodeKind::Sticks);
-				const auto Surface=bWood ? EQRFootSurface::Wood :
-					(Rock && Rock->Kind!=EQRNodeKind::Fiber) ? EQRFootSurface::Gravel : EQRFootSurface::Leaves;
-				QRUISound::PlayGather(this,Node->GetActorLocation(),Surface,false);
-				GatherTimeLeft=.34f;
-			}
-			if (Dropped>0)
-				NotifyHUD(FText::FromString(FString::Printf(TEXT("Pack full. %d left at your feet."),Dropped)));
+			const auto* Rock=Cast<AQRMineralNode>(Node);
+			const EQRNote Kind = (Gathered<=0 && Dropped<=0) ? EQRNote::Plain
+				: (bTree || (Rock && Rock->Kind==EQRNodeKind::Sticks)) ? EQRNote::GatheredWood
+				: (Rock && Rock->Kind!=EQRNodeKind::Fiber) ? EQRNote::GatheredStone : EQRNote::GatheredLeaves;
+			const FString Full = Dropped>0 ? FString::Printf(TEXT("Pack full: %d at your feet."),Dropped) : FString();
 			if (bTwigsDone)
 			{
 				NotifyHUD(SwingTag.IsValid() ? SwingHint : NSLOCTEXT("QR", "TreeBareHandsDone",
 					"No more dead twigs in reach. Logs need an axe; bark and resin need a cutting edge (knap a stone flake)."));
 			}
-			else if (bHandPicked)
+			else if (bHandPicked && Gathered > 0)
 			{
-				if (Gathered > 0)
-				{
-					NotifyHUD(FText::Format(NSLOCTEXT("QR", "TreeTwigs",
-						"Snapped off {0} dead twig(s). An axe takes logs; a stone flake strips bark and resin."),
-						FText::AsNumber(Gathered)));
-				}
+				NotifyHUD(FText::Format(NSLOCTEXT("QR", "TreeTwigs",
+					"Snapped off {0} dead twig(s). An axe takes logs; a stone flake strips bark and resin."),
+					FText::AsNumber(Gathered)), Kind);
+				if (!Full.IsEmpty()) NotifyHUD(FText::FromString(Full));
 			}
-			else if (Gathered > 0)
+			else if (Gathered > 0 || Dropped > 0)
 			{
-				NotifyHUD(FText::FromString(FString::Join(Received,TEXT("   /   "))));
+				if (!Full.IsEmpty()) Received.Add(Full);
+				NotifyHUD(FText::FromString(FString::Join(Received,TEXT("   /   "))), Kind);
 			}
 			else if (Dropped==0 && SwingTag.IsValid())
 			{
@@ -1865,21 +1751,6 @@ void AQRCharacter::DoInteract(AActor* Target)
 	}
 }
 
-void AQRCharacter::NotifyHUD(const FText& Message)
-{
-	// Route through AQRHUD::PushNotification when the HUD subclass is in
-	// use (BP implements the visual); always mirror to the log so the
-	// message is never silently lost while the widget side is unbuilt.
-	UE_LOG(LogTemp, Log, TEXT("[QR HUD] %s"), *Message.ToString());
-	if (APlayerController* PC = Cast<APlayerController>(GetController()))
-	{
-		if (AQRHUD* HUD = Cast<AQRHUD>(PC->GetHUD()))
-		{
-			HUD->PushNotification(Message, 5.0f, false);
-		}
-	}
-}
-
 bool AQRCharacter::IsSlaked() const
 {
 	return Survival && Survival->Thirst >= Survival->MaxThirst - 0.5f;
@@ -1921,7 +1792,7 @@ void AQRCharacter::InteractWithWater(AQRWaterSource* Water)
 		Filter->ApplyDurabilityDamage(1.0f);
 		if (Filter->IsBroken())
 		{
-			TellOwner(NSLOCTEXT("QR", "FilterWorn", "Your water filter is worn out."));
+			NotifyHUD(NSLOCTEXT("QR", "FilterWorn", "Your water filter is worn out."), EQRNote::Refused);
 		}
 	};
 
@@ -1936,8 +1807,7 @@ void AQRCharacter::InteractWithWater(AQRWaterSource* Water)
 		// filter (which makes it ordinary safe water) or not at all.
 		if (Water->bBrine && !bFiltered)
 		{
-			TellOwner(NSLOCTEXT("QR", "BrineNeedsFilter", "Too salty to carry: needs a filter."));
-			QRUISound::PlayDeny(this);
+			NotifyHUD(NSLOCTEXT("QR", "BrineNeedsFilter", "Too salty to carry: needs a filter."), EQRNote::Refused);
 			return;
 		}
 		const bool bNewSafe = bFiltered;
@@ -1947,9 +1817,10 @@ void AQRCharacter::InteractWithWater(AQRWaterSource* Water)
 		if (Held->bLiquidSafe) RecordCampTask(TEXT("FIELD_WATER"));
 		WearFilter();
 		Inventory->OnInventoryChanged.Broadcast();   // hotbar / inspect labels
-		TellOwner(Held->bLiquidSafe
-			? NSLOCTEXT("QR", "CanteenFilledSafe", "Canteen filled (filtered).")
-			: NSLOCTEXT("QR", "CanteenFilledUnsafe", "Canteen filled: unsafe, boil or filter it."));
+		NotifyHUD(FText::Format(Held->bLiquidSafe
+			? NSLOCTEXT("QR", "VesselFilledSafe", "{0} filled (filtered).")
+			: NSLOCTEXT("QR", "VesselFilledUnsafe", "{0} filled: unsafe, boil or filter it."),
+			FQRItemCatalog::DisplayNameOf(HeldDef->ItemId)));
 		return;
 	}
 
@@ -1959,7 +1830,7 @@ void AQRCharacter::InteractWithWater(AQRWaterSource* Water)
 	if (!Survival) return;
 	if (IsSlaked())
 	{
-		TellOwner(NSLOCTEXT("QR", "NotThirsty", "You're not thirsty."));
+		NotifyHUD(NSLOCTEXT("QR", "NotThirsty", "You're not thirsty."));
 		return;
 	}
 	const float ML = (Water->bBrine && !bFiltered) ? Water->DrinkML * 0.5f : Water->DrinkML;
@@ -1969,51 +1840,12 @@ void AQRCharacter::InteractWithWater(AQRWaterSource* Water)
 	WearFilter();
 	if (!bWasSick && Survival->HasInjury(EQRInjuryType::Infection))
 	{
-		TellOwner(NSLOCTEXT("QR", "WaterSick", "That water has made you sick. Antibiotics cure it; boil or filter water first."));
+		NotifyHUD(NSLOCTEXT("QR", "WaterSick", "That water has made you sick. Antibiotics cure it; boil or filter water first."));
 		return;
 	}
-	TellOwner(bFiltered
+	NotifyHUD(bFiltered
 		? FText::Format(NSLOCTEXT("QR", "DrankFiltered", "Drank from the {0} (filtered)."), Water->DisplayName)
 		: FText::Format(NSLOCTEXT("QR", "DrankRaw", "Drank from the {0}. Unfiltered water can make you sick."), Water->DisplayName));
-}
-
-void AQRCharacter::DrinkFromCanteen(UQRItemInstance* Canteen)
-{
-	if (!Canteen || !Survival || !Inventory) return;
-	if (Canteen->LiquidML <= 0)
-	{
-		Canteen->LiquidML    = 0;
-		Canteen->bLiquidSafe = false;
-		TellOwner(NSLOCTEXT("QR", "CanteenEmpty", "Canteen is empty."));
-		QRUISound::PlayDeny(this);
-		return;
-	}
-	if (IsSlaked())
-	{
-		TellOwner(NSLOCTEXT("QR", "NotThirsty", "You're not thirsty."));
-		return;
-	}
-	const int32 Sip = FMath::Min(250, Canteen->LiquidML);
-	const bool bSafe = Canteen->bLiquidSafe;
-	const bool bWasSick = Survival->HasInjury(EQRInjuryType::Infection);
-	Survival->DrinkWater(static_cast<float>(Sip), bSafe);
-	if (bSafe) RecordCampTask(TEXT("FIELD_WATER"));
-	Canteen->LiquidML -= Sip;
-	if (Canteen->LiquidML <= 0)
-	{
-		Canteen->LiquidML    = 0;
-		Canteen->bLiquidSafe = false;   // an empty canteen holds nothing safe
-	}
-	Inventory->OnInventoryChanged.Broadcast();
-	if (!bWasSick && Survival->HasInjury(EQRInjuryType::Infection))
-	{
-		TellOwner(NSLOCTEXT("QR", "WaterSick", "That water has made you sick. Antibiotics cure it; boil or filter water first."));
-		return;
-	}
-	TellOwner(FText::Format(NSLOCTEXT("QR", "CanteenDrank", "Drank {0} mL{1}. {2} mL left."),
-		FText::AsNumber(Sip),
-		bSafe ? FText::GetEmpty() : NSLOCTEXT("QR", "CanteenDrankUnsafe", " of unsafe water"),
-		FText::AsNumber(Canteen->LiquidML)));
 }
 
 bool AQRCharacter::WantsToBoilAt(const AQRCraftingBench* Bench) const
@@ -2022,37 +1854,6 @@ bool AQRCharacter::WantsToBoilAt(const AQRCraftingBench* Bench) const
 	const UQRItemInstance* Held = Inventory->HandSlot;
 	const UQRItemDefinition* Def = (Held && Held->IsValid()) ? Held->Definition.Get() : nullptr;
 	return Def && Def->LiquidCapacityML > 0 && Held->LiquidML > 0 && !Held->bLiquidSafe;
-}
-
-void AQRCharacter::UsePurifyPellets(UQRItemInstance* Pouch)
-{
-	if (!Pouch || !Inventory) return;
-	auto Unsafe = [](const UQRItemInstance* I)
-	{
-		return I && I->IsValid() && I->Definition && I->Definition->LiquidCapacityML > 0
-			&& I->LiquidML > 0 && !I->bLiquidSafe;
-	};
-	// The pouch is in hand, so the canteen is in the offhand or the pack.
-	UQRItemInstance* Canteen = Unsafe(Inventory->OffhandSlot) ? Inventory->OffhandSlot.Get() : nullptr;
-	for (UQRItemInstance* I : Inventory->Items)
-	{
-		if (Canteen) break;
-		if (Unsafe(I)) Canteen = I;
-	}
-	if (!Canteen)
-	{
-		TellOwner(NSLOCTEXT("QR", "NothingToPurify", "No unsafe water to purify."));
-		QRUISound::PlayDeny(this);
-		return;
-	}
-	Canteen->bLiquidSafe = true;   // before the consume: its broadcast refreshes the labels
-	RecordCampTask(TEXT("FIELD_WATER"));
-	const int32 ML = Canteen->LiquidML;
-	if (Inventory->ConsumeInstance(Pouch, 1) && !Pouch->IsValid() && Hotbar)
-	{
-		Hotbar->ForgetInstance(Pouch);
-	}
-	TellOwner(FText::Format(NSLOCTEXT("QR", "PurifiedWater", "Purified {0} mL of water."), FText::AsNumber(ML)));
 }
 
 void AQRCharacter::UpdateInteractPrompt(AActor* Target)
@@ -2075,7 +1876,24 @@ void AQRCharacter::UpdateInteractPrompt(AActor* Target)
 	HUD->SetGatherFocus(false);
 	bool bShowKey = true;
 	if (PendingRest.Get()!=Target) PendingRest.Reset();
-	if (const auto* Frame=Cast<AQRFramePiece>(Target))
+	if (Target->Implements<UQRInteractable>())
+	{
+		// The thing speaks for itself; an animal also has a name to show.
+		const AQRWildlifeBase* Animal = Cast<AQRWildlifeBase>(Target);
+		Verb = IQRInteractable::Execute_GetInteractPrompt(Target, this);
+		if (Animal) Name = Animal->InteractName();
+		bShowKey = IQRInteractable::Execute_CanInteract(Target, this);
+	}
+	else if (const auto* Rack = Cast<AQRArmoryRackActor>(Target))
+	{
+		Verb = Rack->GetUsePrompt(this);
+	}
+	else if (const auto* Bed = Cast<AQRFarmPlotActor>(Target))
+	{
+		Verb = Bed->GetInteractVerb(Inventory ? Inventory->HandSlot.Get() : nullptr);
+		Name = Bed->GetPromptName();
+	}
+	else if (const auto* Frame=Cast<AQRFramePiece>(Target))
 	{
 		if (Frame->Unfinished()) Verb=FText::FromString(FString::Printf(TEXT("Help build  %d%%"),FMath::FloorToInt(Frame->Completion()*100.f)));
 		else if (Frame->NeedsRepair()) Verb=FText::FromString(FString::Printf(TEXT("Repair  %d%%"),FMath::FloorToInt(Frame->Integrity()*100.f)));
@@ -2204,13 +2022,6 @@ void AQRCharacter::UpdateInteractPrompt(AActor* Target)
 	else                HUD->ShowInteractionPrompt(Verb, Name, bShowKey);
 }
 
-void AQRCharacter::HandleJumpPressed()
-{
-	// Try a vault first; fall through to Jump only if no obstacle ahead.
-	if (Vault && Vault->TryVault()) return;
-	Jump();
-}
-
 void AQRCharacter::HandleJumpReleased()
 {
 	StopJumping();
@@ -2230,6 +2041,7 @@ void AQRCharacter::UpdateLeanInput()
 
 void AQRCharacter::OnDropPressed()
 {
+	if (AreControlsLocked()) return;
 	// Build mode owns G: leave build mode (and dismiss the piece picker
 	// if it's still up) instead of dropping the held blueprint item.
 	if (Build && Build->bBuildModeActive)
@@ -2590,47 +2402,9 @@ void AQRCharacter::OnPausePressed()
 	}
 }
 
-void AQRCharacter::UseCleaningKit(UQRItemInstance* Kit)
-{
-	if (!Kit || !Inventory) return;
-	// The kit is in hand, so the gun is in the off hand or the pack: the
-	// most fouled firearm carried.
-	UQRItemInstance* Gun = nullptr;
-	float Worst = 1.0f;
-	auto Consider = [&](UQRItemInstance* I)
-	{
-		const UQRItemDefinition* D = (I && I->IsValid()) ? I->Definition.Get() : nullptr;
-		if (!D || D->Category != EQRItemCategory::Weapon || D->MaxDurability <= 0.0f || I->Durability < 0.0f
-			|| !UQRWeaponComponent::IsFirearmId(D->ItemId)) return;
-		const float Condition = I->Durability / D->MaxDurability;
-		if (Condition < Worst - 0.005f)
-		{
-			Worst = Condition;
-			Gun = I;
-		}
-	};
-	Consider(Inventory->OffhandSlot.Get());
-	for (UQRItemInstance* I : Inventory->Items) Consider(I);
-	if (!Gun)
-	{
-		TellOwner(NSLOCTEXT("QR", "NothingToClean", "No fouled gun to clean. Carry it in your pack, not your hand."));
-		QRUISound::PlayDeny(this);
-		return;
-	}
-	Gun->Durability = Gun->Definition->MaxDurability;
-	const FText GunName = Gun->Definition->DisplayName.IsEmpty()
-		? FText::FromName(Gun->Definition->ItemId) : Gun->Definition->DisplayName;
-	if (Inventory->ConsumeInstance(Kit, 1) && !Kit->IsValid() && Hotbar)
-	{
-		Hotbar->ForgetInstance(Kit);
-	}
-	Inventory->OnInventoryChanged.Broadcast();
-	TellOwner(FText::Format(NSLOCTEXT("QR", "GunCleaned", "Cleaned the {0}."), GunName));
-}
-
 void AQRCharacter::TryUseHeld(bool bPressed)
 {
-	if (bPressed && IsToolSwapping()) return;
+	if (bPressed && (IsToolSwapping() || AreControlsLocked())) return;
 	if (!HasAuthority())
 	{
 		// Local ADS so the owning client's view zooms immediately — the
@@ -2659,7 +2433,7 @@ void AQRCharacter::ApplyLocalADSPreview(bool bPressed)
 	UQRItemInstance* Held = Inventory ? Inventory->HandSlot.Get() : Hotbar->GetActiveItem();
 	const UQRItemDefinition* Def = (Held && Held->IsValid()) ? Held->Definition : nullptr;
 	if (!Def) return;
-	if (Def->Category == EQRItemCategory::Weapon || Def->Category == EQRItemCategory::Attachment)
+	if ((Def->Category == EQRItemCategory::Weapon || Def->Category == EQRItemCategory::Attachment) && UseVerb(Held).IsEmpty())
 	{
 		if (UQRFPViewComponent* View = FindComponentByClass<UQRFPViewComponent>())
 		{
@@ -2702,82 +2476,18 @@ void AQRCharacter::DoUseHeld(bool bPressed)
 		Def ? (int32)Def->Category : -1);
 	if (!Def) return;
 
-	// W4: a canteen drinks from itself. Before the category switch: it's
-	// a Tool, which the switch ignores.
-	if (Def->LiquidCapacityML > 0)
+	// Aim what can be aimed; anything with a use of its own (a kit is filed
+	// with the weapons) is used.
+	if ((Def->Category == EQRItemCategory::Weapon || Def->Category == EQRItemCategory::Attachment) && UseVerb(Held).IsEmpty())
 	{
-		DrinkFromCanteen(Held);
-		return;
-	}
-
-	// W5 / F10-7: filter pellets purify a canteen. By id, before the
-	// switch: the pouch's category has no use branch there.
-	static const FName PelletsId(TEXT("CON_FILTER_PELLETS_POUCH"));
-	if (Def->ItemId == PelletsId)
-	{
-		UsePurifyPellets(Held);
-		return;
-	}
-
-	// The cleaning kit, by id like the pellets: it is a Component.
-	static const FName CleaningKitId(TEXT("CON_GUN_CLEANING_KIT"));
-	if (Def->ItemId == CleaningKitId)
-	{
-		UseCleaningKit(Held);
-		return;
-	}
-
-	switch (Def->Category)
-	{
-	case EQRItemCategory::Weapon:
-	case EQRItemCategory::Attachment:
 		if (UQRFPViewComponent* View = FindComponentByClass<UQRFPViewComponent>())
 		{
 			View->SetADS(true);
 			bUseStartedADS = true;
 		}
-		break;
-
-	case EQRItemCategory::Food:
-		if (!QRCampFood::Usable(Held->SpoilProgress))
-		{
-			TellOwner(FText::FromString(TEXT("That serving has spoiled. Choose fresh food.")));
-			break;
-		}
-		// A full stomach wasted the serving.
-		if (Survival && Survival->Hunger >= Survival->MaxHunger - 0.5f
-			&& Survival->Thirst >= Survival->MaxThirst - 0.5f)
-		{
-			TellOwner(NSLOCTEXT("QR", "NotHungry", "You're full."));
-			break;
-		}
-		// Eat one unit of THIS stack; drop it from the hotbar when empty
-		// (used to leave a zero-quantity ghost in the hand).
-		if (const bool bWasPoisoned = Survival && Survival->HasInjury(EQRInjuryType::Toxin);
-			Survival && Inventory && Survival->ConsumeFood(Held))
-		{
-			if (Def->ItemId==TEXT("FOD_CAMP_ROAST") || Def->ItemId==TEXT("FOD_COOKED_MEAT"))
-				RecordCampTask(TEXT("FIELD_MEAL"));
-			TellOwner(FText::FromString(FString::Printf(TEXT("Ate %s   |   Food %.0f   Water %.0f"),
-				*Def->DisplayName.ToString(),Survival->Hunger,Survival->Thirst)));
-			if (!bWasPoisoned && Survival->HasInjury(EQRInjuryType::Toxin))
-				TellOwner(NSLOCTEXT("QR", "FoodSick", "That did not sit right: food poisoning. Antitoxin or Nullmint cures it; cook food first."));
-			Inventory->ConsumeInstance(Held, 1);
-			if (!Held->IsValid()) Hotbar->ForgetInstance(Held);
-		}
-		break;
-
-	case EQRItemCategory::Medicine:
-		if (Survival && Inventory && ApplyMedicine(Def->ItemId))
-		{
-			Inventory->ConsumeInstance(Held, 1);
-			if (!Held->IsValid()) Hotbar->ForgetInstance(Held);
-		}
-		break;
-
-	default:
-		break;
+		return;
 	}
+	UseItem(Held);
 }
 
 void AQRCharacter::OnCreativeBrowserPressed()
@@ -2787,8 +2497,7 @@ void AQRCharacter::OnCreativeBrowserPressed()
 	if (!AQRGameState::IsCreativeMode(this))
 	{
 		if (CreativeBrowser && CreativeBrowser->IsOpen()) CreativeBrowser->Toggle();   // close only
-		NotifyHUD(NSLOCTEXT("QR", "CreativeOnly", "Creative mode only."));
-		QRUISound::PlayDeny(this);
+		NotifyHUD(NSLOCTEXT("QR", "CreativeOnly", "Creative mode only."), EQRNote::Refused);
 		return;
 	}
 	OnCreativeBrowserToggled.Broadcast();
@@ -2799,7 +2508,7 @@ void AQRCharacter::OnHotbarSlotInput(int32 SlotIndex)
 {
 	// A number typed into a menu (inventory binding, a search box) must
 	// never also switch the held item.
-	if (!Hotbar || IsMenuBlockingHotbar()) return;
+	if (!Hotbar || IsMenuBlockingHotbar() || AreControlsLocked()) return;
 	Hotbar->SelectSlot(SlotIndex);
 	if (IsLocallyControlled()) QRUISound::PlayClick(this);
 }
@@ -2808,14 +2517,14 @@ void AQRCharacter::OnHotbarNext()
 {
 	// GameAndUI forwards wheel input at a scroll boundary or over empty
 	// space; any open menu swallows it here.
-	if (!Hotbar || IsMenuBlockingHotbar()) return;
+	if (!Hotbar || IsMenuBlockingHotbar() || AreControlsLocked()) return;
 	Hotbar->SelectNext();
 	if (IsLocallyControlled()) QRUISound::PlayClick(this);
 }
 
 void AQRCharacter::OnHotbarPrev()
 {
-	if (!Hotbar || IsMenuBlockingHotbar()) return;
+	if (!Hotbar || IsMenuBlockingHotbar() || AreControlsLocked()) return;
 	Hotbar->SelectPrev();
 	if (IsLocallyControlled()) QRUISound::PlayClick(this);
 }
@@ -2994,36 +2703,7 @@ void AQRCharacter::RefreshHeldItemMesh()
 		HeldItemMesh->SetRelativeScale3D(FVector(1.0f));
 	}
 
-	// Scope detection — long-range sniper or any weapon with ItemId
-	// containing SNIPER / DMR / SCOPE. The v8 patch's long-range sniper
-	// and the 8X / 16X optic attachments drive the magnification tier:
-	//   LONGRANGE  → 4× (ScopeFOV baseline)
-	//   ATT_8X     → 2× ScopeFOV (=10° effective)
-	//   ATT_16X    → 4× ScopeFOV (=5° effective)
-	// Name-based until the attachment runtime exposes EquippedAttachmentIds.
-	bool bHasScope = false;
-	float ScopeZoom = 1.0f;
-	if (Inventory && Inventory->HandSlot && Inventory->HandSlot->Definition)
-	{
-		const FString Id = Inventory->HandSlot->Definition->ItemId.ToString().ToUpper();
-		bHasScope = Id.Contains(TEXT("SNIPER"))
-				 || Id.Contains(TEXT("DMR"))
-				 || Id.Contains(TEXT("SCOPE"))
-				 || Id.Contains(TEXT("LONGRANGE"));
-		if (Id.Contains(TEXT("LONGRANGE")) || Id.Contains(TEXT("16X")))
-		{
-			ScopeZoom = 4.0f;
-		}
-		else if (Id.Contains(TEXT("8X")))
-		{
-			ScopeZoom = 2.0f;
-		}
-	}
-	if (CachedView)
-	{
-		CachedView->SetScopeAvailable(bHasScope);
-		CachedView->SetScopeZoomMultiplier(ScopeZoom);
-	}
+	RefreshScopeView();
 
 	// Handedness applied last so the negative-Y scale flip composes with
 	// the uniform bounds-based scale set above. Position + rotation are
@@ -3142,7 +2822,7 @@ void AQRCharacter::RefreshArmour()
 	// Inspect and combat share a single per-slot contribution formula.
 	float Total = 0.f;
 	for (auto Kind : {EQRArmourSlot::Helm,EQRArmourSlot::Chest,EQRArmourSlot::Legs})
-		if (const auto* Item = Inventory->GetEquippedArmour(Kind))
+		if (const auto* Item = Inventory->GetEquippedArmour(Kind); Item && !Item->IsBroken())
 			Total += UQRInventoryComponent::ArmourProtection(Item->Definition);
 	Survival->SetArmourDamageReduction(Total);
 	UE_LOG(LogTemp, Log, TEXT("[QRCharacter] Armour refreshed: %.0f%% reduction"), Total * 100.0f);
@@ -3174,7 +2854,8 @@ float AQRCharacter::FilterIncomingDamage(float Amount, AActor* DamageCauser)
 
 	// Shield: a raised shield blocks a KNOWN attacker in front of you. No
 	// causer (hazard zones, DoT, falls) = unblockable.
-	if (DamageCauser && Weapon && Weapon->bIsShield && FPView && FPView->IsADS())
+	UQRItemInstance* Shield = Inventory ? Inventory->HandSlot.Get() : nullptr;
+	if (DamageCauser && Weapon && Weapon->bIsShield && FPView && FPView->IsADS() && Shield && !Shield->IsBroken())
 	{
 		const FVector ToThreat = (DamageCauser->GetActorLocation() - GetActorLocation()).GetSafeNormal2D();
 		if (FVector::DotProduct(GetActorForwardVector(), ToThreat) > 0.25f)
@@ -3196,6 +2877,7 @@ float AQRCharacter::FilterIncomingDamage(float Amount, AActor* DamageCauser)
 
 			UE_LOG(LogTemp, Log, TEXT("[QRCharacter] SHIELD blocked %.0f of %.0f"), Blocked, Incoming);
 			Incoming -= Blocked;
+			WearProtection(Shield, Blocked);
 		}
 	}
 
@@ -3204,7 +2886,25 @@ float AQRCharacter::FilterIncomingDamage(float Amount, AActor* DamageCauser)
 	if (Incoming > 0.0f && Now - LastHitSfxTime >= 0.4)
 	{
 		LastHitSfxTime = Now;
-		QRUISound::PlayHitImpact(this, GetActorLocation());
+		Multicast_BodyCue(false);
+	}
+
+	// What the armour stops wears it, shared by how much each piece gives.
+	const float Stopped = Incoming * (Survival ? Survival->ArmourDamageReduction : 0.0f);
+	if (Stopped > 0.0f && Inventory)
+	{
+		TArray<TPair<UQRItemInstance*, float>> Pieces;
+		float Total = 0.0f;
+		for (const EQRArmourSlot Kind : {EQRArmourSlot::Helm, EQRArmourSlot::Chest, EQRArmourSlot::Legs})
+		{
+			UQRItemInstance* Piece = Inventory->GetEquippedArmour(Kind);
+			if (!Piece || !Piece->IsValid() || Piece->IsBroken()) continue;
+			const float Gives = UQRInventoryComponent::ArmourProtection(Piece->Definition);
+			if (Gives <= 0.0f) continue;
+			Pieces.Emplace(Piece, Gives);
+			Total += Gives;
+		}
+		for (const TPair<UQRItemInstance*, float>& Piece : Pieces) WearProtection(Piece.Key, Stopped * Piece.Value / Total);
 	}
 	return Incoming;
 }
@@ -3212,9 +2912,9 @@ float AQRCharacter::FilterIncomingDamage(float Amount, AActor* DamageCauser)
 void AQRCharacter::Landed(const FHitResult& Hit)
 {
 	Super::Landed(Hit);
-	if (!HasAuthority() || !Survival || Survival->bIsDead) return;
-
 	const float ImpactSpeed = -GetVelocity().Z;
+	if (ImpactSpeed > 150.0f) PlayStep(EQRFootGait::Land, FMath::Clamp(ImpactSpeed / 800.0f, 0.35f, 1.0f));
+	if (!HasAuthority() || !Survival || Survival->bIsDead) return;
 	if (ImpactSpeed <= FallDamageMinSpeed) return;
 
 	// Falls bypass armour and shield (DrainHealth), so play the hit cue here.
@@ -3224,7 +2924,7 @@ void AQRCharacter::Landed(const FHitResult& Hit)
 	{
 		Survival->AddInjury(EQRInjuryType::Fracture, EQRInjurySeverity::Severe);
 	}
-	QRUISound::PlayHitImpact(this, GetActorLocation());
+	Multicast_BodyCue(false);
 	UE_LOG(LogTemp, Log, TEXT("[QRCharacter] Fall: %.0f cm/s -> %.0f dmg"), ImpactSpeed, Dmg);
 }
 
@@ -3236,15 +2936,16 @@ bool AQRCharacter::ApplyMedicine(FName ItemId)
 
 	// Treatments by id. Every MED_ item used to be a flat +25 HP that
 	// cured nothing, so infection/toxin/fracture were effectively fatal.
+	const float Potency = UQRResearchComponent::ColonyBonus(this, FName(TEXT("MedicineEffectivenessBonus")));
 	auto Treat = [&](EQRInjuryType Type, float Heal)
 	{
-		if (Survival->TreatInjury(Type, Heal)) bUsed = true;
+		if (Survival->TreatInjury(Type, Heal * Potency)) bUsed = true;
 	};
 	auto Heal = [&](float Amount)
 	{
 		if (Survival->Health < Survival->MaxHealth)
 		{
-			Survival->ApplyHealing(Amount);
+			Survival->ApplyHealing(Amount * Potency);
 			bUsed = true;
 		}
 	};
@@ -3261,12 +2962,12 @@ bool AQRCharacter::ApplyMedicine(FName ItemId)
 
 	if (!bUsed)
 	{
-		TellOwner(NSLOCTEXT("QR", "MedNothingToTreat", "Nothing for that to treat."));
+		NotifyHUD(NSLOCTEXT("QR", "MedNothingToTreat", "Nothing for that to treat."), EQRNote::Refused);
 	}
 	else
 	{
 		const UQRItemDefinition* MedDef = UQRItemDefinition::FindById(ItemId);
-		TellOwner(FText::Format(NSLOCTEXT("QR", "MedUsed", "Used {0}.   Health {1}"),
+		NotifyHUD(FText::Format(NSLOCTEXT("QR", "MedUsed", "Used {0}.   Health {1}"),
 			(MedDef && !MedDef->DisplayName.IsEmpty()) ? MedDef->DisplayName : FText::FromName(ItemId),
 			FText::AsNumber(FMath::RoundToInt(Survival->Health))));
 	}
@@ -3276,7 +2977,7 @@ bool AQRCharacter::ApplyMedicine(FName ItemId)
 void AQRCharacter::OnDied_Implementation()
 {
 	// Death cry, then teardown.
-	QRUISound::PlayDeathCry(this, GetActorLocation());
+	if (HasAuthority()) Multicast_BodyCue(true);
 
 	// Disable input, collapse physics, notify game mode
 	if (APlayerController* PC = Cast<APlayerController>(GetController()))
@@ -3344,6 +3045,20 @@ void AQRCharacter::Client_ShowDeathScreen_Implementation(TSubclassOf<UUserWidget
 	APlayerController* PC = Cast<APlayerController>(GetController());
 	if (!PC || !PC->IsLocalController()) return;
 	PC->DisableInput(PC);
+	// Whatever was open would sit under the death screen with no keys.
+	while (UUserWidget* Open = GetTopOpenModal())
+	{
+		if (Open == CreativeBrowser)   // it collapses, it is not removed
+		{
+			CreativeBrowser->Toggle();
+			if (CreativeBrowser->IsOpen()) break;
+			continue;
+		}
+		Open->RemoveFromParent();
+		if (Open->IsInViewport()) break;
+	}
+	if (Build && Build->bBuildModeActive) Build->ExitBuildMode();
+	QRUIInput::ReturnToGame(PC);
 	if (DeathScreen)
 	{
 		DeathScreen->RemoveFromParent();
@@ -3389,89 +3104,4 @@ void AQRCharacter::Multicast_SetDeathPose_Implementation(bool bDead)
 		Body->SetRelativeLocationAndRotation(MeshBaseRelLocation, MeshBaseRelRotation);
 	}
 	GetCapsuleComponent()->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
-}
-
-// ─── Biome ambient audio ─────────────────────────────────────────────
-
-void AQRCharacter::ApplyBiomeProfile(UQRBiomeProfile* Profile)
-{
-	if (!Profile) return;
-	if (Survival) Survival->OxygenDrainPerSecond = Profile->OxygenDrainPerSecond;
-	if (!BiomeAmbient) return;
-	if (Profile->BiomeTag == ActiveBiomeName) return;
-	ActiveBiomeName = Profile->BiomeTag;
-
-	USoundBase* Sound = Profile->AmbientLoop.LoadSynchronous();
-	BiomeAmbient->Stop();
-	if (Sound)
-	{
-		BiomeAmbient->SetSound(Sound);
-		BiomeAmbient->Play();
-	}
-
-	// Codex: record biome on first contact.
-	if (UWorld* W = GetWorld())
-	{
-		if (UQRCodexSubsystem* Codex = W->GetSubsystem<UQRCodexSubsystem>())
-		{
-			Codex->Record(Profile->BiomeTag, TEXT("Biome"), Profile->DisplayName,
-				EQRCodexDiscoveryState::Observed);
-		}
-	}
-}
-
-void AQRCharacter::OnBiomeZoneEnter(UQRBiomeProfile* Profile, int32 Priority)
-{
-	if (!Profile) return;
-	ActiveBiomeStack.Add(Profile);
-	ActiveBiomeStackPriorities.Add(Priority);
-	ReapplyBestBiomeZone();
-}
-
-void AQRCharacter::ReapplyBestBiomeZone()
-{
-	// Highest-priority active zone wins.
-	int32 BestIdx = INDEX_NONE;
-	int32 BestPriority = TNumericLimits<int32>::Min();
-	for (int32 i = 0; i < ActiveBiomeStack.Num(); ++i)
-	{
-		if (ActiveBiomeStack[i].IsValid() && ActiveBiomeStackPriorities[i] > BestPriority)
-		{
-			BestPriority = ActiveBiomeStackPriorities[i];
-			BestIdx = i;
-		}
-	}
-	if (BestIdx != INDEX_NONE) ApplyBiomeProfile(ActiveBiomeStack[BestIdx].Get());
-}
-
-void AQRCharacter::OnBiomeZoneExit(UQRBiomeProfile* Profile, int32 Priority)
-{
-	for (int32 i = ActiveBiomeStack.Num() - 1; i >= 0; --i)
-	{
-		if (ActiveBiomeStack[i].Get() == Profile && ActiveBiomeStackPriorities[i] == Priority)
-		{
-			ActiveBiomeStack.RemoveAt(i);
-			ActiveBiomeStackPriorities.RemoveAt(i);
-			break;
-		}
-	}
-
-	if (ActiveBiomeStack.Num() > 0)
-	{
-		// Still inside another zone: it takes over (the zone just left
-		// used to keep playing).
-		ReapplyBestBiomeZone();
-	}
-	else
-	{
-		// Fall back to the worldgen biome at our position (1 Hz poll).
-		ActiveBiomeName     = NAME_None;
-		LastPolledCellBiome = NAME_None;
-		if (Survival) Survival->OxygenDrainPerSecond = 0.0f;
-	}
-}
-
-bool AQRCharacter::HasBiomeAmbience() const
-{
-	return BiomeAmbient && BiomeAmbient->IsPlaying();
 }

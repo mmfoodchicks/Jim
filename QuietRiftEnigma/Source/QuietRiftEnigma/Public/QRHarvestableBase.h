@@ -172,6 +172,9 @@ public:
 	UPROPERTY(BlueprintReadOnly, Replicated, Category = "Harvestable")
 	int32 RemainingCharges;
 
+	// The part unit a study's yield bonus left over last time (server).
+	float StudyCarry = 0.0f;
+
 	// Game-hours before this node regrows (0 = never)
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Harvestable")
 	float RegrowthTimeHours = 24.0f;

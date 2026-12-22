@@ -1,19 +1,18 @@
 #include "QRSettlementWidget.h"
+#include "QRColonyActorIndex.h"
 #include "QRCharacter.h"
 #include "QRCampFood.h"
-#include "QRColonyStateComponent.h"
+#include "QRColonyBoardComponent.h"
 #include "QRDepotActor.h"
 #include "QRCropRules.h"
 #include "QRFarmPlotActor.h"
 #include "QRFieldMenu.h"
 #include "QRFramePiece.h"
-#include "QRGameMode.h"
+#include "QRGameState.h"
 #include "QRInventoryComponent.h"
 #include "QRItemDefinition.h"
 #include "QRItemInstance.h"
-#include "QRMissionDirector.h"
-#include "QRMissionRules.h"
-#include "QRNPCBrainComponent.h"
+#include "QRSurvivalComponent.h"
 #include "QRNPCColonist.h"
 #include "QRTeamRules.h"
 #include "QRUIInput.h"
@@ -29,8 +28,6 @@
 
 namespace QRSettlement
 {
-	enum ActionId { Select=1, Roster, Assign, Release, Promote, Dismiss, Work, Escort, Recall,
-		Store, Take, CycleFocus, Abandon, BurnBed, LimeBed, Scrub, SowPotato, ValueRoll=20, FullRoll=23 };
 	// Beds this depot serves: the same 80 m the work orders count stores in.
 	static TArray<AQRFarmPlotActor*> Beds(UWorld* World,const AActor* Depot)
 	{
@@ -42,8 +39,8 @@ namespace QRSettlement
 	static TArray<AQRNPCColonist*> DirtyFarmers(UWorld* World)
 	{
 		TArray<AQRNPCColonist*> List;
-		for (TActorIterator<AQRNPCColonist> It(World); It; ++It)
-			if (It->bRecruited && !It->IsColonistDead() && QRCrop::Dirty(It->CropContam)) List.Add(*It);
+		for (AQRNPCColonist* It : UQRColonyActorIndex::Colonists(World))
+			if (It->bRecruited && !It->IsColonistDead() && QRCrop::Dirty(It->CropContam)) List.Add(It);
 		return List;
 	}
 	static const TCHAR* PrimaryFocus[]={TEXT("Doctrine  /  Work pace"),TEXT("Technique  /  Task skill"),
@@ -54,8 +51,8 @@ namespace QRSettlement
 	static TArray<AQRNPCColonist*> Members(UWorld* World)
 	{
 		TArray<AQRNPCColonist*> List;
-		for (TActorIterator<AQRNPCColonist> It(World); It; ++It)
-			if (It->bRecruited && !It->IsColonistDead()) List.Add(*It);
+		for (AQRNPCColonist* It : UQRColonyActorIndex::Colonists(World))
+			if (It->bRecruited && !It->IsColonistDead()) List.Add(It);
 		List.Sort([](const AQRNPCColonist& A,const AQRNPCColonist& B)
 		{
 			if (A.Leads()!=B.Leads()) return A.Leads();
@@ -66,9 +63,11 @@ namespace QRSettlement
 
 	static AQRNPCColonist* Resident(const TArray<AQRNPCColonist*>& Crew, AQRFramePiece* Site)
 	{
+		// A guest can open the panel before the piece's id has arrived.
+		const FGuid Place=Site->Guid();
+		if (!Place.IsValid()) return nullptr;
 		for (auto* C : Crew)
-			if (C->Career.Bunk==Site->Guid() || C->Career.Office==Site->Guid() ||
-				C->Career.School==Site->Guid()) return C;
+			if (C->Career.Bunk==Place || C->Career.Office==Place || C->Career.School==Place) return C;
 		return nullptr;
 	}
 
@@ -77,66 +76,6 @@ namespace QRSettlement
 		const auto Cost=QRTeam::Trial(C->Career.Auras[AuraIndex].Tier,Count,C->Career.Trials);
 		return FString::Printf(TEXT("%d days   /   %d Proof Tokens\n%d food    %d medicine    %d scrap metal"),
 			Cost.Days,Cost.Tokens,Cost.Food,Cost.Meds,Cost.Parts);
-	}
-
-	// Reserve only loose stacks. Nothing is removed until every requirement is covered.
-	static FString Train(AQRCharacter* Player,AQRFramePiece* Site,AQRNPCColonist* C,
-		const TArray<AQRNPCColonist*>& Crew,int32 AuraIndex,bool bTier)
-	{
-		auto& Job=C->Career;
-		if (!C->AtDesk() || !Job.Auras.IsValidIndex(AuraIndex) || Resident(Crew,Site))
-			return TEXT("The school and the trainee must both be available.");
-		if (Job.CooldownHours>0) return TEXT("This leader is still recovering.");
-		TSet<FGuid> Instructors;
-		for (auto* Other : Crew)
-			if (Other->IsTraining()) Instructors.Add(Other->Career.InstructorOffice);
-		if (Instructors.Contains(Job.Office)) return TEXT("This leader is teaching another class.");
-		AQRNPCColonist* Mentor=nullptr;
-		for (auto* Other : Crew)
-			if (Other!=C && Other->AtDesk() && !Instructors.Contains(Other->Career.Office)) { Mentor=Other; break; }
-		if (!Mentor) return TEXT("Appoint another available leader to instruct the trial.");
-		const auto Cost=QRTeam::Trial(Job.Auras[AuraIndex].Tier,Crew.Num(),Job.Trials);
-		auto* GM=Site->GetWorld()->GetAuthGameMode<AQRGameMode>();
-		if (!GM || !Player->Inventory) return TEXT("Inventory unavailable.");
-		if (!GM->bCreativeMode)
-		{
-			int32 Needs[]={Cost.Tokens,Cost.Food,Cost.Meds,Cost.Parts};
-			struct FDraw { UQRInventoryComponent* Inv; UQRItemInstance* Item; int32 Amount; };
-			TArray<FDraw> Draws;
-			auto Reserve=[&](UQRInventoryComponent* Inv)
-			{
-				if (!Inv) return;
-				for (const auto& Item : Inv->Items)
-				{
-					if (!Item || !Item->IsValid()) continue;
-					const auto* Def=Item->Definition.Get();
-					const int32 Index=Def->ItemId==TEXT("LDR_PROOF_TOKEN") ? 0 :
-						Def->ItemId==TEXT("MAT_SCRAP_METAL") ? 3 :
-						Def->Category==EQRItemCategory::Food && QRCampFood::Usable(Item->SpoilProgress) ? 1 :
-						Def->Category==EQRItemCategory::Medicine ? 2 : -1;
-					if (Index<0 || Needs[Index]==0) continue;
-					const int32 Qty=FMath::Min(Item->Quantity,Needs[Index]);
-					Needs[Index]-=Qty;
-					Draws.Add(FDraw{Inv,Item.Get(),Qty});
-				}
-			};
-			Reserve(Player->Inventory);
-			for (TActorIterator<AQRDepotActor> It(Site->GetWorld()); It; ++It)
-				if (Site->GetDistanceTo(*It)<=It->PullRadiusCm) Reserve(It->Storage);
-			if (Needs[0]+Needs[1]+Needs[2]+Needs[3]>0)
-				return FString::Printf(TEXT("Short by %d tokens, %d food, %d medicine and %d scrap."),
-					Needs[0],Needs[1],Needs[2],Needs[3]);
-			for (const auto& D : Draws)
-				if (!D.Inv->ConsumeInstance(D.Item,D.Amount)) return TEXT("Inventory changed during payment.");
-		}
-		Job.TrainingHours=24.f*Cost.Days;
-		Job.TrainingSlot=AuraIndex;
-		Job.bRollTier=bTier;
-		Job.School=Site->Guid();
-		Job.InstructorOffice=Mentor->Career.Office;
-		++Job.Trials;
-		C->SetDuty(EQRLeaderDuty::Training);
-		return TEXT("Trial started. Instructor   /   ")+Mentor->DisplayName.ToString();
 	}
 }
 
@@ -180,15 +119,18 @@ TSharedRef<SWidget> UQRSettlementWidget::RebuildWidget()
 void UQRSettlementWidget::OpenAt(AActor* InSite)
 {
 	Site=InSite;
-	Feedback->SetText(FText::FromString(TEXT("Select a record to inspect it.")));
+	Feedback->SetText(FText::FromString(InSite && InSite->IsA<AQRDepotActor>() ?
+		TEXT("Pick a stack to move it. Orders for the farm and the mission board are below.") :
+		TEXT("Pick a villager to see what you can assign here.")));
+	Link();
 	Refresh();
 }
 
 bool UQRSettlementWidget::Accessible() const
 {
 	const auto* Player=Cast<AQRCharacter>(GetOwningPlayerPawn());
-	return Player && Player->HasAuthority() && Site.IsValid() && !Site->IsActorBeingDestroyed() &&
-		Player->GetDistanceTo(Site.Get())<450.f;
+	return Player && !(Player->Survival && Player->Survival->bIsDead) && Site.IsValid() &&
+		!Site->IsActorBeingDestroyed() && Player->GetDistanceTo(Site.Get())<450.f;
 }
 
 void UQRSettlementWidget::NativeTick(const FGeometry& Geometry,float DeltaTime)
@@ -197,6 +139,8 @@ void UQRSettlementWidget::NativeTick(const FGeometry& Geometry,float DeltaTime)
 	if (!Accessible()) { Close(); return; }
 	StatusTimer+=DeltaTime;
 	if (CrewStatus && StatusTimer>=1.f) { StatusTimer=0.f; UpdateCrewStatus(); }
+	// A guest's rows follow replication: redraw once it has landed.
+	if (RedrawIn>0.f && (RedrawIn-=DeltaTime)<=0.f) Refresh();
 }
 
 FReply UQRSettlementWidget::NativeOnPreviewKeyDown(const FGeometry& Geometry,const FKeyEvent& Key)
@@ -212,8 +156,18 @@ FReply UQRSettlementWidget::NativeOnPreviewKeyDown(const FGeometry& Geometry,con
 void UQRSettlementWidget::Close()
 {
 	auto* PC=GetOwningPlayer();
+	if (auto* Wire=Relay.Get()) Wire->OnAnswer.Remove(AnswerHandle);
+	Relay.Reset();
 	RemoveFromParent();
 	if (PC) QRUIInput::ReturnToGame(PC);
+}
+
+void UQRSettlementWidget::NativeDestruct()
+{
+	// Travel and reload tear the panel down without Close.
+	if (auto* Wire=Relay.Get()) Wire->OnAnswer.Remove(AnswerHandle);
+	Relay.Reset();
+	Super::NativeDestruct();
 }
 
 void UQRSettlementWidget::Option(const FString& Label,int32 Action,UObject* Subject,FName RecordId)
@@ -260,23 +214,21 @@ void UQRSettlementWidget::Refresh()
 		}
 		// The depot doubles as the mission board: the one place a mission
 		// that can't be finished can be dropped to free its slot.
-		const AQRGameMode* Mode=GetWorld()->GetAuthGameMode<AQRGameMode>();
-		const UQRMissionDirector* Board=Mode ? Mode->MissionDirector.Get() : nullptr;
-		if (Board && !Board->ActiveMissions.IsEmpty())
+		const UQRColonyBoardComponent* Board=UQRColonyBoardComponent::Get(this);
+		if (Board && !Board->Lines.IsEmpty())
 		{
 			Label(TEXT("MISSION BOARD    /    Abandon a mission to free its slot"),true);
-			for (const FQRActiveMission& M : Board->ActiveMissions)
+			for (const FQRBoardLine& M : Board->Lines)
 			{
-				const FString Line=FString::Printf(TEXT("%s    %d / %d"),
-					*Board->GetMissionTitle(M).ToString(),M.CurrentProgress,M.TargetQuantity);
-				if (!QRMissionRules::CanAbandon(M.bDirective))
+				const FString Line=FString::Printf(TEXT("%s    %d / %d"),*M.Title,M.Done,M.Target);
+				if (!M.bCanAbandon)
 				{
 					Label(Line+TEXT("\nThe leader's request. It ends when the colony has what it needs."));
 					continue;
 				}
-				const bool bConfirm=Pending==M.MissionId.ToString();
+				const bool bConfirm=Pending==M.Id.ToString();
 				Option(FString::Printf(TEXT("%s%s\nLapses in %d h"),bConfirm ? TEXT("Confirm abandon    /    ") : TEXT("Abandon    /    "),
-					*Line,FMath::CeilToInt(Board->GetMissionHoursLeft(M))),Abandon,nullptr,M.MissionId);
+					*Line,M.HoursLeft),Abandon,nullptr,M.Id);
 			}
 		}
 		// The farm: why each bed is at risk and the orders that clear it.
@@ -405,7 +357,7 @@ void UQRSettlementWidget::Refresh()
 	if (bSchool)
 	{
 		Label(TEXT("Both leaders lose their team effects during training. Costs come from loose pack items and nearby depots. Cooldown is 14 days."));
-		if (auto* Mode=GetWorld()->GetAuthGameMode<AQRGameMode>(); Mode && Mode->bCreativeMode) Label(TEXT("Creative    /    Material costs waived"));
+		if (AQRGameState::IsCreativeMode(this)) Label(TEXT("Creative    /    Material costs waived"));
 	}
 	for (int32 I=0; I<3; ++I)
 	{
@@ -422,177 +374,77 @@ void UQRSettlementWidget::Refresh()
 	}
 }
 
+UQRColonyRelayComponent* UQRSettlementWidget::Link()
+{
+	if (auto* Wire=Relay.Get()) return Wire;
+	auto* Wire=UQRColonyRelayComponent::For(Cast<AQRCharacter>(GetOwningPlayerPawn()));
+	if (Wire)
+	{
+		AnswerHandle=Wire->OnAnswer.AddUObject(this,&UQRSettlementWidget::HandleAnswer);
+		Relay=Wire;
+	}
+	return Wire;
+}
+
+void UQRSettlementWidget::HandleAnswer(const FString& Message,bool bDone)
+{
+	Pending.Reset();
+	if (bDone) QRUISound::PlayConfirm(this); else QRUISound::PlayDeny(this);
+	if (!Message.IsEmpty()) Feedback->SetText(FText::FromString(Message));
+	Refresh();
+	const auto* Player=Cast<AQRCharacter>(GetOwningPlayerPawn());
+	if (Player && !Player->HasAuthority()) RedrawIn=.45f;
+}
+
+// The panel decides nothing. It arms the orders that destroy something,
+// then sends ids to the server and shows the sentence that comes back.
 void UQRSettlementWidget::Execute(int32 Action,UObject* Subject,const FString& Offer)
 {
 	using namespace QRSettlement;
 	if (!Accessible()) { Close(); return; }
-	auto* Player=CastChecked<AQRCharacter>(GetOwningPlayerPawn());
-	auto Finish=[&](const FString& Message)
+	auto Say=[&](const TCHAR* Message)
 	{
-		Pending.Reset();
 		Feedback->SetText(FText::FromString(Message));
 		Refresh();
 	};
-	if (Action==Abandon)
-	{
-		// Two presses: the first arms, the second drops. No reward, no penalty.
-		const FString RecordKey=PressedRecord.ToString();
-		if (Pending!=RecordKey)
-		{
-			Pending=RecordKey;
-			Feedback->SetText(FText::FromString(TEXT("Press again to abandon. Nothing is refunded or lost.")));
-			Refresh();
-			return;
-		}
-		AQRGameMode* Mode=GetWorld()->GetAuthGameMode<AQRGameMode>();
-		UQRMissionDirector* Board=Mode ? Mode->MissionDirector.Get() : nullptr;
-		const bool bDropped=Board && Board->AbandonMission(PressedRecord);
-		if (bDropped) QRUISound::PlayConfirm(this);
-		return Finish(bDropped ? TEXT("Mission abandoned. The board has room for another.")
-			: TEXT("That mission is no longer on the board."));
-	}
-	if (Action==BurnBed || Action==LimeBed || Action==Scrub || Action==SowPotato)
-	{
-		auto* Depot=Cast<AQRDepotActor>(Site.Get());
-		auto* Bed=Cast<AQRFarmPlotActor>(Subject);
-		if (!Depot || !Depot->Storage || (Action!=Scrub && !Bed)) return Finish(TEXT("That bed is gone."));
-		if (Action==BurnBed)
-		{
-			// Two presses, like every order here that destroys something.
-			if (Pending!=Bed->GetName())
-			{
-				Pending=Bed->GetName();
-				Feedback->SetText(FText::FromString(TEXT("Press again to burn the crop. The bed is re-sown with the same clean seed.")));
-				Refresh();
-				return;
-			}
-			Bed->BurnAndReplant();
-			QRUISound::PlayConfirm(this);
-			return Finish(TEXT("Burned and re-sown. Fix what was pressing on the bed or it will turn again."));
-		}
-		if (Action==SowPotato)
-		{
-			if (!Depot->Storage->TryRemoveItem(AQRFarmPlotActor::PotatoId(),1)) return Finish(TEXT("No Potato in this depot."));
-			Bed->Resow(AQRFarmPlotActor::PotatoId());
-			return Finish(TEXT("Sown with Potato. Keep it clear of raw water and of hands that worked the native rows."));
-		}
-		if (Action==LimeBed && (!Bed->SoilIsToxic() || Bed->IsLimed())) return Finish(TEXT("That bed does not need ash now."));
-		if (Action==Scrub && DirtyFarmers(GetWorld()).IsEmpty()) return Finish(TEXT("Every farmer's hands are clean."));
-		if (!Depot->Storage->TryRemoveItem(AQRFarmPlotActor::WoodAshId(),1))
-			return Finish(TEXT("No Wood Ash Bag in this depot. The Kiln Furnace makes it from charcoal."));
-		if (Action==LimeBed)
-		{
-			Bed->Lime();
-			return Finish(TEXT("Limed. The ash holds for a week."));
-		}
-		for (TActorIterator<AQRNPCColonist> It(GetWorld()); It; ++It)
-		{
-			It->CropContam=0.f;
-			It->WashHoursLeft=QRCrop::WashHours;
-		}
-		return Finish(TEXT("Lye and hot water. Their hands stay clean for two days."));
-	}
-	if (auto* Depot=Cast<AQRDepotActor>(Site.Get()))
-	{
-		auto* Item=Cast<UQRItemInstance>(Subject);
-		auto* Src=Action==Store ? Player->Inventory.Get() : Depot->Storage.Get();
-		auto* Dst=Action==Store ? Depot->Storage.Get() : Player->Inventory.Get();
-		if (!Src || !Dst || !Item || !Item->IsValid() || !Src->Items.Contains(Item))
-			return Finish(TEXT("That stack has changed."));
-		const int32 Count=Item->Quantity;
-		const int32 Left=Count-Src->TransferStackTo(Dst,Item);
-		return Finish(FString::Printf(TEXT("Moved %d    /    %d left in place"),Count-Left,Left));
-	}
-	auto* Frame=CastChecked<AQRFramePiece>(Site.Get());
-	auto Crew=Members(GetWorld());
-	auto* Current=Resident(Crew,Frame);
 	auto* C=Cast<AQRNPCColonist>(Subject);
 	if (Action==Roster || Action==Select)
 	{
+		Pending.Reset();
 		Selected=C;
 		Scroll->ScrollToStart();
-		return Finish(TEXT("Review the assignment before committing."));
+		return Say(TEXT("Review the assignment before committing."));
 	}
-	if (!C || !Crew.Contains(C)) return Finish(TEXT("This villager is no longer available."));
-	auto& Job=C->Career;
-	const auto Guid=Frame->Guid();
-	auto* GM=GetWorld()->GetAuthGameMode<AQRGameMode>();
-	if (!GM || !GM->ColonyState) return;
-	const bool bTrial=Action>=ValueRoll && Action<FullRoll+3;
-	const int32 AuraIndex=(Action-ValueRoll)%3;
-	if (bTrial && !Job.Auras.IsValidIndex(AuraIndex)) return;
-	if (Action==Promote || Action==Dismiss || bTrial)
+	// Two presses for anything that cannot be taken back.
+	FString Key, Warning;
+	if (Action==Abandon)
 	{
-		const FString Quote=bTrial ? Bill(C,AuraIndex,Crew.Num()) : Offer;
-		const FString Key=FString::Printf(TEXT("%d|%s|%s|%s|%d"),Action,*C->GetName(),
-			*GetNameSafe(Current),*Quote,int32(C->ColonistRole));
-		if (Pending!=Key)
-		{
-			Pending=Key;
-			Feedback->SetText(FText::FromString(TEXT("Select again to confirm    /    ")+C->DisplayName.ToString()+TEXT("\n")+Quote));
-			return;
-		}
+		Key=PressedRecord.ToString();
+		Warning=TEXT("Press again to abandon. Nothing is refunded or lost.");
 	}
-	FString Message=TEXT("Assignment updated.");
-	if (Frame->PlanId()==AQRFramePiece::BunkId())
+	else if (Action==BurnBed && Subject)
 	{
-		if (!C->Brain || (Current && Current!=C)) return Finish(TEXT("Bunk already assigned."));
-		if (Action==Release && Current==C)
-		{
-			Job.Bunk.Invalidate();
-			C->Brain->AssignedBed=C->Brain->HomePosition;
-		}
-		else if (Action==Assign && !Current) Job.Bunk=Guid;
+		Key=Subject->GetName();
+		Warning=TEXT("Press again to burn the crop. The bed is re-sown with the same clean seed.");
 	}
-	else if (Frame->PlanId()==AQRFramePiece::SchoolId() && bTrial)
-		Message=Train(Player,Frame,C,Crew,AuraIndex,Action>=FullRoll);
-	else if (Frame->PlanId()==AQRFramePiece::OfficeId())
+	else if (C && (Action==Promote || Action==Dismiss || (Action>=ValueRoll && Action<FullRoll+3)))
 	{
-		for (auto* Person : Crew)
-			if (Person->Career.InstructorOffice==Guid)
-				return Finish(TEXT("The instructor must finish the current trial first."));
-		if (Current && Current->IsTraining()) return Finish(TEXT("The assigned leader is in training."));
-		if (Action==Promote && !C->Leads())
-		{
-			if (const auto* Pack=C->FindComponentByClass<UQRInventoryComponent>(); Pack && !Pack->Items.IsEmpty())
-				return Finish(TEXT("Let this worker unload before promotion. Check depot space and release follow orders."));
-			if (C->ColonistRole==EQRNPCRole::Unassigned || C->ColonistRole==EQRNPCRole::Leader)
-				return Finish(TEXT("Choose a working role in conversation first."));
-			for (auto* Other : Crew)
-				if (Other!=Current && Other->Leads() &&
-					AQRNPCColonist::Department(Other->ColonistRole)==AQRNPCColonist::Department(C->ColonistRole))
-					return Finish(TEXT("That team has a leader. Use their office to replace them."));
-			if (Current)
-			{
-				if (!Job.bVeteran) GM->ColonyState->ApplyLeadershipChurn(20.f);
-				Current->Career.Office.Invalidate();
-				Current->SetDuty(EQRLeaderDuty::Office);
-			}
-			Job.Office=Guid;
-			C->SetDuty(EQRLeaderDuty::Office);
-			TSet<EQRNPCRole> Roles;
-			for (auto* Person : Crew)
-				if (Person->ColonistRole!=EQRNPCRole::Unassigned) Roles.Add(Person->ColonistRole);
-			if (Roles.Num()>=3) GM->CompleteMission(TEXT("MQ_007"));
-		}
-		else if (C==Current)
-		{
-			if (Action==Dismiss)
-			{
-				GM->ColonyState->ApplyLeadershipChurn(20.f);
-				Job.Office.Invalidate();
-				C->SetDuty(EQRLeaderDuty::Office);
-			}
-			else if (Action==Recall) C->SetDuty(EQRLeaderDuty::Office);
-			else if (Action==CycleFocus && C->AtDesk() && C->FitsDepartment()) Job.Focus=(Job.Focus+1)%3;
-			else if (Action==Work) C->SetDuty(EQRLeaderDuty::FieldWork);
-			else if (Action==Escort) C->SetDuty(EQRLeaderDuty::Escort,Player);
-		}
-		else return Finish(TEXT("This assignment has changed."));
+		const bool bTrial=Action>=ValueRoll;
+		const int32 AuraIndex=(Action-ValueRoll)%3;
+		if (bTrial && !C->Career.Auras.IsValidIndex(AuraIndex)) return;
+		const FString Quote=bTrial ? Bill(C,AuraIndex,Members(GetWorld()).Num()) : Offer;
+		Key=FString::Printf(TEXT("%d|%s|%s|%d"),Action,*C->GetName(),*Quote,int32(C->ColonistRole));
+		Warning=TEXT("Select again to confirm    /    ")+C->DisplayName.ToString()+TEXT("\n")+Quote;
 	}
-	AQRNPCColonist::AdvanceTeams(GetWorld(),0.f,0.f);
-	QRUISound::PlayConfirm(this);
-	Finish(Message);
+	if (!Key.IsEmpty() && Pending!=Key)
+	{
+		Pending=Key;
+		return Say(*Warning);
+	}
+	auto* Wire=Link();
+	if (!Wire) return Say(TEXT("The colony is not answering yet. Try again in a moment."));
+	const auto* Item=Cast<UQRItemInstance>(Subject);
+	Wire->Server_Order(Site.Get(),uint8(Action),Cast<AActor>(Subject),Item ? Item->InstanceGuid : FGuid(),PressedRecord);
 }
 
 void UQRSettlementWidget::UpdateCrewStatus()
@@ -601,21 +453,10 @@ void UQRSettlementWidget::UpdateCrewStatus()
 	if (!Head || !CrewStatus) return;
 	const auto Team=AQRNPCColonist::Department(Head->ColonistRole);
 	TArray<FString> Lines;
-	if (const auto* Mode=GetWorld()->GetAuthGameMode<AQRGameMode>())
+	if (const auto* Board=UQRColonyBoardComponent::Get(this))
 	{
-		if (Team==EQRNPCRole::Gatherer || Team==EQRNPCRole::Miner)
-		{
-			const bool Timber=Team==EQRNPCRole::Gatherer;
-			const auto Note=Mode->WorkOrderSummary(Timber);
-			if (!Note.IsEmpty()) Lines.Add(Note);
-			if (Mode->ActiveMissionIds.Contains(Timber ? AQRGameMode::TimberOrder() : AQRGameMode::QuarryOrder()))
-				Lines.Add(TEXT("Stores within 80 m of the office count. Reach the target once, then use the supplies."));
-		}
-		else if (Mode->MissionDirector)
-		{
-			const FString Note=Mode->MissionDirector->DeskSummary(Team,true);
-			if (!Note.IsEmpty()) Lines.Add(Note);
-		}
+		const FString Note=Board->DeskNote(Team);
+		if (!Note.IsEmpty()) Lines.Add(Note);
 	}
 	Lines.Add(TEXT("ON THE ROSTER"));
 	for (auto* Member : QRSettlement::Members(GetWorld()))
@@ -629,5 +470,6 @@ void UQRSettlementWidget::UpdateCrewStatus()
 					*FQRItemCatalog::DisplayNameOf(I->Definition->ItemId).ToString());
 		Lines.Add(Line);
 	}
-	CrewStatus->SetText(FText::FromString(FString::Join(Lines,TEXT("\n"))));
+	const FString Text=FString::Join(Lines,TEXT("\n"));
+	if (CrewStatus->GetText().ToString()!=Text) CrewStatus->SetText(FText::FromString(Text));
 }

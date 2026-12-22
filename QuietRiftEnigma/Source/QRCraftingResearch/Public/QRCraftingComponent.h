@@ -102,6 +102,9 @@ public:
 	float CraftSpeedMultiplier = 1.0f;
 	// Live department assistance, recalculated by the colony heartbeat.
 	float CrewRate=1.f;
+	// Fraction of a unit owed by a yield study, per stat. Not saved: at
+	// most one unit is lost on a reload.
+	TMap<FName, float> StudyCarry;
 
 	// F6-7: the bound player inventory only feeds the bench (and receives
 	// its output) while its owner is this close. 0 = no limit.
@@ -155,6 +158,31 @@ public:
 	FSimpleMulticastDelegate OnFuelChanged;
 
 	bool NeedsFuel() const { return FireKind != 0; }
+
+	// ── Electric power (QRPowerRules.h) ──────
+	// What this station wants from a grid (a QRPower::Need value; 0 =
+	// nothing) and what it draws while working. Set by the owning station
+	// on every machine, from its replicated id.
+	int32 PowerNeed = 0;
+	float PowerLoadKW = 0.0f;
+
+	// What the grid gives it now (a QRPower::State value) and supply over
+	// load in percent. Written on the host by the power grid; replicated
+	// for the panel.
+	UPROPERTY(BlueprintReadOnly, Replicated, Category = "Crafting")
+	uint8 PowerState = 0;
+	UPROPERTY(BlueprintReadOnly, Replicated, Category = "Crafting")
+	uint8 PowerPercent = 0;
+
+	// Host: the grid's answer for this step.
+	void SetPower(uint8 NewState, float Ratio);
+	// Work speed from power: 1 unpowered-capable, 1.25 boosted, 0 = cannot run.
+	float GetPowerRate() const;
+	// kW it asks of the grid right now (standby when idle).
+	float GetPowerDrawKW() const;
+	// "Powered", "No power" ... and what to do about it; empty when the
+	// station does not use power.
+	FText GetPowerLine() const;
 	bool IsLit() const { return !NeedsFuel() || GetFuelSeconds() > 0.0f; }
 	float GetFuelSeconds() const;
 
@@ -340,6 +368,7 @@ private:
 	// and the station's own draw from storage and depots.
 	float FuelExact = 0.0f;
 	bool bFuelBlocked = false;
+	bool bPowerBlocked = false;
 	bool TryAutoRefuel();
 	void PublishFuel(bool bForce);
 	// Host: fuel commands here, everything else to OnBenchCommand.
@@ -380,13 +409,16 @@ private:
 	// later ingredient fails to consume. Best-effort: logs anything that
 	// couldn't be returned (e.g. unresolvable definition).
 	void DepositToInputs(FName ItemId, int32 Quantity, float Spoil=0.f);
-	float RoastSpoil=0.f;
 
 	// First missing ingredient for a recipe (NAME_None when craftable).
 	// Public-facing via GetCurrentDemandItem below for hauler logic.
 	FName FindFirstMissingIngredient(const FQRRecipeTableRow& Recipe, int32& OutMissingQty) const;
 
 public:
+	// How spoiled the food in the pot already was: the roast comes out no
+	// fresher. Saved with the bench.
+	float RoastSpoil=0.f;
+
 	// What this station's queue is actually stalled on right now — the
 	// first missing ingredient of the head recipe. NAME_None when nothing
 	// is queued or the head is craftable. Drives scarcity-aware hauling

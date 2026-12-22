@@ -125,6 +125,12 @@ public:
 	bool StartProjectFor(FName NodeId, class UQRInventoryComponent* Requester, FText& OutReason);
 	int32 StudyPartsFor(class UQRInventoryComponent* Requester);
 
+	// A colony study (micro-research, QRMicroResearchRules.h): pays for the
+	// next level from the bench pool if it is not paid yet, then works it
+	// as this bench's project. Reached through CmdResearchStart with an
+	// MR_ id, so a guest's request takes the same road as a project.
+	bool StartStudyFor(FName StudyId, class UQRInventoryComponent* Requester, FText& OutReason);
+
 	// Research Bench commands sent through UQRCraftingComponent::RequestCommand.
 	static FName CmdResearchStart() { return FName(TEXT("ResearchStart")); }
 	static FName CmdResearchStop()  { return FName(TEXT("ResearchStop")); }

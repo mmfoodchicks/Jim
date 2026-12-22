@@ -1,4 +1,5 @@
 #include "QRNPCColonist.h"
+#include "QRColonyActorIndex.h"
 #include "QRCropRules.h"
 #include "QRNPCBrainComponent.h"
 #include "QRHaulerComponent.h"
@@ -23,6 +24,7 @@
 #include "Engine/StaticMesh.h"
 #include "Engine/SkeletalMesh.h"
 #include "Net/UnrealNetwork.h"
+#include "QRResearchComponent.h"
 #include "GameFramework/GameStateBase.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -78,6 +80,7 @@ void AQRNPCColonist::TryGuardAppearance()
 
 void AQRNPCColonist::BeginPlay()
 {
+	UQRColonyActorIndex::Enter(this);
 	if (HasAuthority() && GetClass() == AQRNPCColonist::StaticClass() && DisplayName.ToString() == TEXT("Bram"))
 	{
 		const AQRGameMode* Mode = GetWorld()->GetAuthGameMode<AQRGameMode>();
@@ -172,6 +175,10 @@ void AQRNPCColonist::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLi
 	DOREPLIFETIME(AQRNPCColonist, Career);
 	DOREPLIFETIME(AQRNPCColonist, WorkRate);
 	DOREPLIFETIME(AQRNPCColonist, WorkReport);
+	DOREPLIFETIME(AQRNPCColonist, NetName);
+	DOREPLIFETIME(AQRNPCColonist, OrderNote);
+	DOREPLIFETIME(AQRNPCColonist, CropContam);
+	DOREPLIFETIME(AQRNPCColonist, WashHoursLeft);
 	DOREPLIFETIME(AQRNPCColonist, CargoStyle);
 	DOREPLIFETIME(AQRNPCColonist, SkillRate);
 	DOREPLIFETIME(AQRNPCColonist, TravelRate);
@@ -288,6 +295,14 @@ bool AQRNPCColonist::TakeWaterFromPlayer(AQRCharacter* Player)
 
 
 FText AQRNPCColonist::HandleTalk(AQRCharacter* Player, EQRColonistTalkCmd Cmd)
+{
+	const FText Reply=TalkReply(Player,Cmd);
+	PublishState();
+	return Reply;
+}
+
+
+FText AQRNPCColonist::TalkReply(AQRCharacter* Player, EQRColonistTalkCmd Cmd)
 {
 	if (!HasAuthority() || !Player || IsColonistDead()) return FText::GetEmpty();
 
@@ -440,6 +455,7 @@ FText AQRNPCColonist::HandleTalk(AQRCharacter* Player, EQRColonistTalkCmd Cmd)
 
 void AQRNPCColonist::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	UQRColonyActorIndex::Leave(this);
 	// Despawned alive (a load wiping the village before respawning it):
 	// drop the record so the registry doesn't keep a phantom colonist.
 	if (bInColonyRegistry)
@@ -458,7 +474,7 @@ void AQRNPCColonist::OnNPCDied()
 {
 	if (bInColonyRegistry && !Leads())
 	{
-		for (TActorIterator<AQRNPCColonist> It(GetWorld()); It; ++It)
+		for (AQRNPCColonist* It : UQRColonyActorIndex::Colonists(this))
 		{
 			if (!It->Leads() || It->IsColonistDead() || Department(It->ColonistRole)!=Department(ColonistRole)) continue;
 			const float Chance=FMath::Clamp(.55f-.03f*It->Career.Composure-.02f*It->Aptitude(),.05f,.55f);
@@ -517,11 +533,28 @@ void AQRNPCColonist::RefreshWorkPost()
 }
 
 
+void AQRNPCColonist::PublishState()
+{
+	if (!HasAuthority()) return;
+	// Assigning an unchanged value costs nothing on the wire.
+	const FString Name=DisplayName.ToString();
+	if (NetName!=Name) NetName=Name;
+	OrderNote=Brain && Brain->IsFollowing() ? 1 : Brain && Brain->IsHolding() ? 2 : 0;
+}
+
+
+void AQRNPCColonist::OnRep_NetName()
+{
+	if (!NetName.IsEmpty()) DisplayName=FText::FromString(NetName);
+}
+
+
 void AQRNPCColonist::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
 
 	if (!HasAuthority() || !Brain) return;
+	PublishState();
 
 	// Offices, promotions and job changes made anywhere (settlement
 	// screen, departments) reach the clothes within one heartbeat.
@@ -602,7 +635,7 @@ void AQRNPCColonist::TickFarmerJob()
 			}
 			const auto* Def=FQRSaveSnapshot::ResolveItemDefinition(Plot->CurrentYieldItemId);
 			if (!Def) continue;
-			const float Total=CropFraction+HarvestYieldPerPlot*WorkRate*SkillRate;
+			const float Total=CropFraction+HarvestYieldPerPlot*WorkRate*SkillRate*UQRResearchComponent::ColonyBonus(this, FName(TEXT("CropYieldBonus")));
 			const int32 Amount=FMath::FloorToInt(Total);
 			if (Amount<1) { CropFraction=Total; continue; }
 			if (Amount>Pack->MaxSlots*FMath::Max(Def->MaxStackSize,1) ||
@@ -723,7 +756,7 @@ void AQRNPCColonist::TickMedicJob()
 	Brain->AssignedWorkPost = WorstActor->GetActorLocation();
 	if (FVector::Dist2D(MyLoc, WorstActor->GetActorLocation()) > 250.0f) return;
 
-	Worst->ApplyHealing(MedicHealPerTick*SkillRate);
+	Worst->ApplyHealing(MedicHealPerTick*SkillRate*UQRResearchComponent::ColonyBonus(this, FName(TEXT("MedicineEffectivenessBonus"))));
 	if (Worst->ActiveInjuries.Num() > 0)
 	{
 		Worst->TreatInjury(Worst->ActiveInjuries[0].Type, 0.5f);

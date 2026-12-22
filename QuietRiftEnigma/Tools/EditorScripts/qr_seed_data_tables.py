@@ -226,6 +226,34 @@ STATION_PIECES = [
 ]
 STATION_CLASS = "/Script/QuietRiftEnigma.QRCraftingBench"
 
+# Electric power (2026-12-22): each row spawns an AQRPowerPiece. Ids and
+# numbers are GDD Buildables 8.3 / 8.4; the C++ side
+# (AQRPowerPiece::Plans, QRPowerPiece.cpp) carries the same costs and
+# gates for a project whose build table has not been seeded again, so
+# this list MUST mirror it (Tools/Tests/test_progression.py compares
+# them). The meshes are stand-ins already in Content; the real ones are
+# listed in Audits/2026-12-22/09_power_micro_research.md.
+# The first four cost forge, kiln and sawbench parts only: power must
+# never need a powered bench first.
+POWER_CLASS = "/Script/QuietRiftEnigma.QRPowerPiece"
+POWER_PIECES = [
+    # (RowId, DisplayName, MeshObjectPath, RequiredTechNodeId, [(ItemId, Qty), ...])
+    ("PL_FUEL_GEN_T1", "Fuel Generator", "/Game/Meshes/stations/SM_ST_KILN_OVEN.SM_ST_KILN_OVEN", "TN_POWER_T2",
+     [("MAT_SCRAP_METAL", 8), ("MAT_MAGNET_INGOT", 2), ("MAT_SUNWIRE_INGOT", 2), ("CMP_FASTENER_SET", 4)]),
+    ("PL_POWER_RELAY_T0", "Power Relay", "/Game/Meshes/Building/SM_BLD_PILLAR.SM_BLD_PILLAR", "TN_POWER_T2",
+     [("MAT_GLASSBARK_PLANK", 2), ("MAT_SUNWIRE_INGOT", 1)]),
+    ("PL_FLOODLIGHT_POST_T1", "Floodlight Post", "/Game/DeepWaterStation/Meshes/SM_Lamp01.SM_Lamp01", "TN_POWER_T2",
+     [("MAT_GLASSBARK_PLANK", 2), ("MAT_SCRAP_METAL", 2), ("MAT_GLASS_SHEET", 1), ("MAT_SUNWIRE_INGOT", 1)]),
+    ("PL_WIND_SPIRE_T1", "Wind Spire", "/Game/Meshes/Building/SM_BLD_PILLAR.SM_BLD_PILLAR", "TN_POWER_T2",
+     [("MAT_GLASSBARK_LOG", 4), ("MAT_SCRAP_METAL", 6), ("MAT_MAGNET_INGOT", 2), ("MAT_SUNWIRE_INGOT", 2)]),
+    ("PL_SOLAR_ARRAY_T1", "Solar Array", "/Game/Meshes/Building/SM_BLD_ROOF_PITCHED.SM_BLD_ROOF_PITCHED", "TN_POWER_T2",
+     [("MAT_GLASS_SHEET", 4), ("MAT_SUNWIRE_INGOT", 4), ("MAT_SCRAP_METAL", 4), ("CMP_CAPACITOR_BANK", 1)]),
+    ("PL_BATTERY_BANK_T1", "Battery Bank", "/Game/Meshes/stations/SM_ST_DEPOT.SM_ST_DEPOT", "TN_POWER_T2",
+     [("CON_BATTERY_CELL", 4), ("MAT_SCRAP_METAL", 4), ("MAT_SUNWIRE_INGOT", 2)]),
+    ("PL_HEATER_MODULE_T1", "Heater Module", "/Game/Meshes/stations/SM_ST_GRINDER.SM_ST_GRINDER", "TN_POWER_T2",
+     [("MAT_SCRAP_METAL", 4), ("MAT_SUNWIRE_INGOT", 2), ("CMP_FUSE_PACK", 1)]),
+]
+
 
 def _cost_cell(costs):
     return "(" + ",".join("(ItemId={},Quantity={})".format(i, q) for i, q in costs) + ")"
@@ -289,7 +317,7 @@ def seed_build_catalog(overwrite=False):
 
     existing = {str(n) for n in dt.get_row_names()}
     wanted = ({r[0] for r in rows} | {g[0] for g in GAMEPLAY_PIECES}
-              | {st[0] for st in STATION_PIECES})
+              | {st[0] for st in STATION_PIECES} | {p[0] for p in POWER_PIECES})
     if not overwrite and wanted.issubset(existing):
         print("[seed-dt] DT_BuildCatalog : all {} piece rows present — "
               "skipped (run(overwrite=True) to rebuild)".format(len(wanted)))
@@ -311,11 +339,14 @@ def seed_build_catalog(overwrite=False):
         lines.append('{},"{}",Structural,"{}","{}",{},"{}"'.format(
             row_id, pretty, STATION_MESH.format(mesh), _cost_cell(costs),
             node, STATION_CLASS))
+    for row_id, pretty, obj_path, node, costs in POWER_PIECES:
+        lines.append('{},"{}",Structural,"{}","{}",{},"{}"'.format(
+            row_id, pretty, obj_path, _cost_cell(costs), node, POWER_CLASS))
     if not _fill_table_from_csv(dt, "\n".join(lines) + "\n"):
         return 0
 
     unreal.EditorAssetLibrary.save_loaded_asset(dt)
-    total = len(rows) + len(GAMEPLAY_PIECES) + len(STATION_PIECES)
+    total = len(rows) + len(GAMEPLAY_PIECES) + len(STATION_PIECES) + len(POWER_PIECES)
     print("[seed-dt] DT_BuildCatalog : {} rows ({} gameplay pieces, {} "
           "stations)".format(total, len(GAMEPLAY_PIECES), len(STATION_PIECES)))
     return total

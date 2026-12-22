@@ -5,6 +5,7 @@
 #include "QRFramePiece.h"
 #include "QRCampProgress.h"
 #include "QRGameMode.h"
+#include "QRPowerPiece.h"
 #include "QRSurvivalComponent.h"
 #include "QRWeatherComponent.h"
 #include "QRWildlifeBase.h"
@@ -55,6 +56,8 @@ void AQRCharacter::TickFirstNight(float DeltaSeconds)
 			break;
 		}
 	}
+	// A powered heater warms the room as a fire does.
+	if (!bFire && AQRPowerPiece::HeaterNear(this,Here)) bFire=true;
 	const float Before=Survival->CoreTemperature;
 	const float Weather=GM->Weather ? GM->Weather->GetTemperatureModifier() : 0.f;
 	const double Target=QRFirstNight::Target(GM->GetDayProgress()>=.5f,Weather,bCover,bFire);

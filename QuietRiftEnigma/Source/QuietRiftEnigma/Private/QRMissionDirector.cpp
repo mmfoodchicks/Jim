@@ -1,4 +1,6 @@
 #include "QRMissionDirector.h"
+#include "QRColonyActorIndex.h"
+#include "QRItemCatalog.h"
 #include "QRMissionRules.h"
 #include "QRCharacter.h"
 #include "QRInventoryComponent.h"
@@ -16,6 +18,7 @@
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "TimerManager.h"
+#include "QRStoryDirector.h"
 #include "UObject/ConstructorHelpers.h"
 
 
@@ -446,8 +449,9 @@ int32 UQRMissionDirector::WithdrawFromStockpile(FName ItemId, int32 Quantity)
 	// AQRDepotActor::Storage is a plain UQRInventoryComponent, so the
 	// withdrawal is count-then-remove (same pattern the hauler uses).
 	int32 Taken = 0;
-	for (TActorIterator<AQRDepotActor> It(W); It && Taken < Quantity; ++It)
+	for (AQRDepotActor* It : UQRColonyActorIndex::Depots(W))
 	{
+		if (Taken >= Quantity) break;
 		if (!It->Storage) continue;
 		const int32 Avail = It->Storage->CountItem(ItemId);
 		const int32 Take  = FMath::Min(Avail, Quantity - Taken);
@@ -526,18 +530,15 @@ void UQRMissionDirector::AdvanceGameHours(float DeltaGameHours)
 	}
 	for (const FName& Id : Lapsed)
 	{
-		FText Name = FText::FromName(Id);
+		FText Name = NSLOCTEXT("QR", "MissionTask", "Colony task");
 		for (const FQRActiveMission& M : ActiveMissions)
 		{
 			if (M.MissionId == Id) { Name = GetMissionTitle(M); break; }
 		}
 		ActiveMissions.RemoveAll([&](const FQRActiveMission& M) { return M.MissionId == Id && !M.bDirective; });
 		UE_LOG(LogTemp, Log, TEXT("[QRMissionDirector] mission '%s' lapsed"), *Id.ToString());
-		if (AQRCharacter* Player = HookedPlayer.Get())
-		{
-			Player->NotifyHUD(FText::Format(
-				NSLOCTEXT("QR", "MissionLapsed", "Mission lapsed: {0}. The board has room for another."), Name));
-		}
+		TellAll(FText::Format(
+			NSLOCTEXT("QR", "MissionLapsed", "Mission lapsed: {0}. The board has room for another."), Name));
 		OnMissionWithdrawn.Broadcast(Id);
 	}
 }
@@ -546,13 +547,31 @@ void UQRMissionDirector::AdvanceGameHours(float DeltaGameHours)
 FText UQRMissionDirector::GetMissionTitle(const FQRActiveMission& Mission) const
 {
 	if (Mission.bDirective && !Mission.Title.IsEmpty()) return Mission.Title;
+	// What to do beats the template's name when the target says it.
+	const FString Target = Mission.TargetId.ToString();
+	if (Mission.Family == EQRMissionFamily::FetchItem && !Mission.TargetId.IsNone())
+	{
+		return FText::Format(NSLOCTEXT("QR", "MissionCollect", "Collect {0}"), FQRItemCatalog::DisplayNameOf(Mission.TargetId));
+	}
+	if (Mission.Family == EQRMissionFamily::ResearchItem &&
+		(Target.StartsWith(TEXT("ANM_")) || Target.StartsWith(TEXT("ANI_")) || Target.StartsWith(TEXT("PRD_"))))
+	{
+		return FText::Format(NSLOCTEXT("QR", "MissionStudy", "Hold V to study {0}"), FQRItemCatalog::DisplayNameOf(Mission.TargetId));
+	}
 	if (MissionTemplateTable)
 	{
 		const FQRMissionTemplateRow* Row = MissionTemplateTable->FindRow<FQRMissionTemplateRow>(
 			Mission.MissionId, TEXT("QRMissionTitle"), false);
 		if (Row && !Row->DisplayName.IsEmpty()) return Row->DisplayName;
 	}
-	return FText::FromName(Mission.MissionId);
+	// Never the row id: say what kind of job it is.
+	switch (Mission.Family)
+	{
+	case EQRMissionFamily::ScoutPOI:     return NSLOCTEXT("QR", "MissionScout", "Scout the marked site");
+	case EQRMissionFamily::FetchItem:    return NSLOCTEXT("QR", "MissionFetch", "Bring back supplies");
+	case EQRMissionFamily::ResearchItem: return NSLOCTEXT("QR", "MissionResearch", "Study a find");
+	default:                             return NSLOCTEXT("QR", "MissionTask", "Colony task");
+	}
 }
 
 
@@ -692,13 +711,35 @@ void UQRMissionDirector::HandleLeaderQuestIssued(EQRLeaderType LeaderType, FName
 
 void UQRMissionDirector::TickScoutCheck()
 {
-	// Possession can follow BeginPlay, or change after a respawn.
-	if (auto* PC = GetWorld()->GetFirstPlayerController())
-		if (auto* Player = Cast<AQRCharacter>(PC->GetPawn()))
-			if (HookedPlayer.Get()!=Player) HookPlayerEvents(Player);
-	const AQRCharacter* P = HookedPlayer.Get();
-	if (!P) return;
-	const FVector PlayerLoc = P->GetActorLocation();
+	UWorld* World = GetWorld();
+	if (!World) return;
+
+	// Possession can follow BeginPlay, or change after a respawn. The
+	// first player anchors mission sites; every player's pickups count.
+	TArray<AQRCharacter*, TInlineAllocator<4>> Players;
+	for (FConstPlayerControllerIterator It = World->GetPlayerControllerIterator(); It; ++It)
+	{
+		const APlayerController* PC = It->Get();
+		if (AQRCharacter* Player = PC ? Cast<AQRCharacter>(PC->GetPawn()) : nullptr) Players.Add(Player);
+	}
+	if (Players.Num() > 0 && HookedPlayer.Get() != Players[0])
+	{
+		if (Players[0]->Inventory)
+		{
+			Players[0]->Inventory->OnItemQuantityAdded.RemoveDynamic(this, &UQRMissionDirector::HandleItemQuantityAdded);
+		}
+		HookedGuests.Remove(Players[0]);
+		HookPlayerEvents(Players[0]);
+	}
+	HookedGuests.RemoveAll([](const TWeakObjectPtr<AQRCharacter>& Guest) { return !Guest.IsValid(); });
+	for (int32 Index = 1; Index < Players.Num(); ++Index)
+	{
+		AQRCharacter* Guest = Players[Index];
+		if (!Guest->Inventory || HookedGuests.Contains(Guest)) continue;
+		Guest->Inventory->OnItemQuantityAdded.AddUniqueDynamic(this, &UQRMissionDirector::HandleItemQuantityAdded);
+		HookedGuests.Add(Guest);
+	}
+	EnsureRelays();
 
 	// Collect ids first — ReportProgress can complete + remove a mission,
 	// which would invalidate iteration over ActiveMissions.
@@ -709,15 +750,21 @@ void UQRMissionDirector::TickScoutCheck()
 		// Floor the completion radius — templates with tight radii left
 		// players standing "225m away" on top of the marker's POI.
 		const float RadiusCm = FMath::Max(M.ScoutRadiusMeters, 250.0f) * 100.0f;
-		if (FVector::DistSquared2D(PlayerLoc, M.TargetLocation) <= RadiusCm * RadiusCm)
+		for (const AQRCharacter* Player : Players)
 		{
-			Reached.Add(M.MissionId);
+			if (FVector::DistSquared2D(Player->GetActorLocation(), M.TargetLocation) <= RadiusCm * RadiusCm)
+			{
+				Reached.Add(M.MissionId);
+				break;
+			}
 		}
 	}
 	for (const FName& Id : Reached)
 	{
 		ReportProgress(Id, 1);
 	}
+	if (UQRStoryDirector* Main = GetStory()) Main->Look();
+	PublishBoard();
 }
 
 

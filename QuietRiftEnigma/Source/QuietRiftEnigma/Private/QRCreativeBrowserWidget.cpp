@@ -246,7 +246,7 @@ void UQRCreativeBrowserWidget::HandleSlotButtonClicked(int32 SlotIndex)
 	StatusLabel->SetColorAndOpacity(FSlateColor(bAssigned ? QRFieldUI::Ice : QRFieldUI::Alert));
 	StatusLabel->SetText(FText::FromString(bAssigned
 		? FString::Printf(TEXT("Added one item to slot %d."),SlotIndex+1)
-		: FString(TEXT("Assignment failed. Check your hotbar and game mode."))));
+		: FString(TEXT("That slot did not take the item. Pick an item first; only the host of a Creative game can assign."))));
 	RefreshSlots();
 }
 
@@ -282,13 +282,13 @@ void UQRCreativeBrowserWidget::RefreshStatus()
 	RefreshSlots();
 	StatusLabel->SetColorAndOpacity(FSlateColor(QRFieldUI::Ice));
 	StatusLabel->SetText(FText::FromString(!CanAssignShortcut()
-		? TEXT("Browse only. Assigning items requires a Creative host hotbar.") : Selected
+		? TEXT("Browse only. The host of a Creative game assigns items to the hotbar.") : Selected
 		? TEXT("Choose a slot to add one item. Replacing a shortcut keeps the previous item in inventory.")
 		: TEXT("Select an item to assign a shortcut.")));
 	auto* Body = QRFieldBrowser::Page(WidgetTree,Detail);
 	if (!Selected)
 	{
-		const TCHAR* Hint = AllDefs.IsEmpty() ? TEXT("No QRItem definitions found. Check the Asset Manager scan paths.") :
+		const TCHAR* Hint = AllDefs.IsEmpty() ? TEXT("The item list is empty. Restart the game; if it stays empty the install is missing its item data.") :
 			ResultsScroll->GetChildrenCount()==0 ? TEXT("No matching items. Press Esc to clear the search.") :
 			TEXT("Select an item to inspect it. Then choose a numbered slot below.");
 		QRFieldMenu::Wrap(WidgetTree,Body,Hint,15,QRFieldUI::Soft);

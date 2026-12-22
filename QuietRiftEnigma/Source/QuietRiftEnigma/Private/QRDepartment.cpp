@@ -1,4 +1,5 @@
 #include "QRNPCColonist.h"
+#include "QRColonyActorIndex.h"
 #include "QRCharacter.h"
 #include "QRCraftingBench.h"
 #include "QRCraftingComponent.h"
@@ -13,6 +14,7 @@
 #include "QRWorkRules.h"
 #include "QRCropRules.h"
 #include "QRHaulerComponent.h"
+#include "QRResearchComponent.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 
@@ -174,9 +176,9 @@ void AQRNPCColonist::AdvanceTeams(UWorld* World,float Hours,float Seconds)
 			if (It->IsTerminal()) Posts.Add(It->Guid(),*It);
 			else if (!GM->bCreativeMode) It->WeatherWall(Hours);
 		}
-	for (TActorIterator<AQRNPCColonist> It(World); It; ++It)
+	for (AQRNPCColonist* It : UQRColonyActorIndex::Colonists(World))
 	{
-		auto* C=*It;
+		auto* C=It;
 		if (!C->bRecruited || C->IsColonistDead() || !C->Brain) continue;
 		Crew.Add(C);
 		C->TeamFocus=0;
@@ -253,6 +255,14 @@ void AQRNPCColonist::AdvanceTeams(UWorld* World,float Hours,float Seconds)
 		}
 	}
 
+	if (GM->MissionDirector)
+	{
+		TArray<EQRNPCRole> Staffed;
+		for (const auto& Pair : Heads)
+			if (Pair.Value->Career.Auras.Num()==3) Staffed.Add(Pair.Key);
+		GM->MissionDirector->ReleaseHeadlessDesks(Staffed,Hours);
+	}
+
 	for (const auto& Pair : Heads)
 	{
 		auto* C=Pair.Value;
@@ -304,6 +314,8 @@ void AQRNPCColonist::AdvanceTeams(UWorld* World,float Hours,float Seconds)
 			(Job.Auras[2].bAlternative ? 4 : 0)));
 	}
 
+	// A bought labour study lifts everyone's pace; 1.0 until one is.
+	const float Labor=UQRResearchComponent::ColonyBonus(World, FName(TEXT("NPCWorkRateBonus")));
 	for (auto* C : Crew)
 	{
 		const auto Mod=Benefits.FindRef(Department(C->ColonistRole));
@@ -316,7 +328,7 @@ void AQRNPCColonist::AdvanceTeams(UWorld* World,float Hours,float Seconds)
 		const float Mood=State->GetSurvivorMorale(C->GetFName());
 		const float Stability=1.f-.003f*State->LeadershipInstabilityScore;
 		const float Personal=QRTeam::Worker(C->Matches(),C->FitsDepartment());
-		C->WorkRate=Personal*Mod.Pace*Stability*(.50f+.007f*Mood)/.85f;
+		C->WorkRate=Personal*Mod.Pace*Stability*(.50f+.007f*Mood)/.85f*Labor;
 		C->SkillRate=Mod.Technique;
 		C->TravelRate=FMath::Clamp(C->WorkRate*Mod.Travel,.4f,1.8f);
 	}
@@ -364,7 +376,7 @@ void AQRNPCColonist::CreditTask(EQRNPCRole Job,FName Evidence)
 void AQRNPCColonist::ReportService(UWorld* World,EQRNPCRole Job,FName Evidence)
 {
 	if (!World || !World->GetAuthGameMode<AQRGameMode>()) return;
-	for (TActorIterator<AQRNPCColonist> It(World); It; ++It)
+	for (AQRNPCColonist* It : UQRColonyActorIndex::Colonists(World))
 	{
 		if (!It->Leads() || It->IsColonistDead() || Department(It->ColonistRole)!=Department(Job)) continue;
 		auto& Head=It->Career;

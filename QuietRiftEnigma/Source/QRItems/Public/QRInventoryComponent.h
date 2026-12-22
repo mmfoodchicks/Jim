@@ -101,6 +101,9 @@ public:
 		meta = (ClampMin = "0.0001", ClampMax = "1.0"))
 	float SpoilGameHoursPerRealSecond = 24.0f / 1200.0f;
 	void AdvanceFoodByHours(float Hours);
+	// How fast food goes off here, 1 = as listed. The game module sets it from
+	// the colony's food study; this module cannot see research.
+	static float (*SpoilScaleFor)(const UObject* WorldContext);
 
 	// ── State ────────────────────────────────
 	UPROPERTY(BlueprintReadOnly, ReplicatedUsing = OnRep_Items, Category = "Inventory")

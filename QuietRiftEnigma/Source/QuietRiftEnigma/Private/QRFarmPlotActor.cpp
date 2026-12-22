@@ -1,7 +1,6 @@
 #include "QRFarmPlotActor.h"
 #include "QRCropRules.h"
 #include "QRCharacter.h"
-#include "QRHUD.h"
 #include "QRInventoryComponent.h"
 #include "QRItemCatalog.h"
 #include "QRItemInstance.h"
@@ -11,7 +10,6 @@
 #include "QRWaterSource.h"
 #include "QRWorldGenSubsystem.h"
 #include "GameFramework/GameStateBase.h"
-#include "GameFramework/PlayerController.h"
 #include "QRCodexSubsystem.h"
 #include "QRItemDefinition.h"
 #include "Components/StaticMeshComponent.h"
@@ -19,11 +17,16 @@
 #include "UObject/ConstructorHelpers.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
+#include "Net/UnrealNetwork.h"
 
 
 AQRFarmPlotActor::AQRFarmPlotActor()
 {
 	PrimaryActorTick.bCanEverTick = false;
+	// Guests read the bed's state for the prompt and the depot panel; it
+	// changes over game hours.
+	bReplicates = true;
+	SetNetUpdateFrequency(1.0f);
 
 	PlotMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("PlotMesh"));
 	PlotMesh->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
@@ -58,6 +61,28 @@ AQRFarmPlotActor::AQRFarmPlotActor()
 }
 
 
+void AQRFarmPlotActor::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+	DOREPLIFETIME(AQRFarmPlotActor, ToxicSoil);
+	DOREPLIFETIME(AQRFarmPlotActor, InfectedWater);
+	DOREPLIFETIME(AQRFarmPlotActor, SporeLoad);
+	DOREPLIFETIME(AQRFarmPlotActor, FarmerCrossContamScore);
+	DOREPLIFETIME(AQRFarmPlotActor, PlantedSeedId);
+	DOREPLIFETIME(AQRFarmPlotActor, CurrentYieldItemId);
+	DOREPLIFETIME(AQRFarmPlotActor, GrowthProgressHours);
+	DOREPLIFETIME(AQRFarmPlotActor, BaseState);
+	DOREPLIFETIME(AQRFarmPlotActor, bHarvestable);
+	DOREPLIFETIME(AQRFarmPlotActor, RawSoil);
+	DOREPLIFETIME(AQRFarmPlotActor, SoilBiome);
+	DOREPLIFETIME(AQRFarmPlotActor, LimeHoursLeft);
+	DOREPLIFETIME(AQRFarmPlotActor, WaterKind);
+	DOREPLIFETIME(AQRFarmPlotActor, bWaterTreated);
+	DOREPLIFETIME(AQRFarmPlotActor, CleanWaterHoursLeft);
+	DOREPLIFETIME(AQRFarmPlotActor, ExposureSum);
+	DOREPLIFETIME(AQRFarmPlotActor, ExposureHours);
+}
+
 namespace QRFarmPlot
 {
 	static QRCrop::Water WaterOf(uint8 Kind)
@@ -66,18 +91,11 @@ namespace QRFarmPlot
 			: Kind == static_cast<uint8>(QRCrop::Water::Pool) ? QRCrop::Water::Pool : QRCrop::Water::Rain;
 	}
 
-	// The toast goes to the player who pressed F. Only a local controller
-	// has a HUD on the server, so a guest's bed still takes the water or
-	// the ash but the guest sees no line for it.
+	// To the player who pressed F, wherever they play.
 	static void Tell(AQRCharacter* Player, const FString& Message)
 	{
 		UE_LOG(LogTemp, Log, TEXT("[QRFarm] %s"), *Message);
-		APlayerController* PC = Player ? Cast<APlayerController>(Player->GetController()) : nullptr;
-		if (!PC || !PC->IsLocalController()) return;
-		if (AQRHUD* HUD = Cast<AQRHUD>(PC->GetHUD()))
-		{
-			HUD->PushNotification(FText::FromString(Message), 8.0f, false);
-		}
+		if (Player) Player->NotifyHUD(FText::FromString(Message));
 	}
 }
 
@@ -262,7 +280,6 @@ void AQRFarmPlotActor::RefreshSurroundings()
 	}
 
 	RecomputeSporeLoad();
-	BindPlayers();
 }
 
 
@@ -406,34 +423,9 @@ FString AQRFarmPlotActor::RiskReport() const
 }
 
 
-AQRCharacter* AQRFarmPlotActor::NearestPlayer() const
+void AQRFarmPlotActor::UseBy(AQRCharacter* Player)
 {
-	AQRCharacter* Best = nullptr;
-	float BestD2 = FMath::Square(600.0f);
-	for (TActorIterator<AQRCharacter> It(GetWorld()); It; ++It)
-	{
-		const float D2 = FVector::DistSquared(It->GetActorLocation(), GetActorLocation());
-		if (D2 < BestD2) { BestD2 = D2; Best = *It; }
-	}
-	return Best;
-}
-
-void AQRFarmPlotActor::BindPlayers()
-{
-	if (!HasAuthority()) return;
-	for (TActorIterator<AQRCharacter> It(GetWorld()); It; ++It)
-	{
-		It->OnInteract.AddUniqueDynamic(this, &AQRFarmPlotActor::HandlePlayerInteract);
-	}
-}
-
-void AQRFarmPlotActor::HandlePlayerInteract(AActor* Target)
-{
-	if (Target != this || !HasAuthority()) return;
-	// The delegate does not say who pressed; the bed is 3 m across, so it
-	// is whoever is standing at it.
-	AQRCharacter* Player = NearestPlayer();
-	if (!Player) return;
+	if (!Player || !HasAuthority()) return;
 
 	UQRInventoryComponent* Pack = Player->Inventory;
 	UQRItemInstance* Held = Pack ? Pack->HandSlot.Get() : nullptr;
@@ -450,6 +442,8 @@ void AQRFarmPlotActor::HandlePlayerInteract(AActor* Target)
 		if (Used > 0)
 		{
 			Held->LiquidML -= Used;
+			if (Held->LiquidML <= 0) Held->bLiquidSafe = false;   // an empty vessel holds nothing safe
+			Pack->OnInventoryChanged.Broadcast();
 			QRFarmPlot::Tell(Player, FString::Printf(TEXT("Poured %d mL. Clean water for %d h on this bed."),
 				Used, FMath::CeilToInt(CleanWaterHoursLeft)));
 			return;

@@ -1,5 +1,6 @@
 #include "QRCampSimComponent.h"
 #include "QRRaidRules.h"
+#include "QRResearchComponent.h"
 #include "QRLeaderComponent.h"
 #include "QRGameMode.h"
 #include "QRWeatherComponent.h"
@@ -85,7 +86,10 @@ float UQRCampSimComponent::ComputeMarchHours(const FVector& Target) const
 	const FVector From = GetOwner() ? GetOwner()->GetActorLocation() : Target;
 	const float Km = FVector::Dist2D(From, Target) / 100000.0f;
 	const float Lo = FMath::Max(0.0f, MinMarchHours);
-	return FMath::Clamp(Km / FMath::Max(MarchKmPerGameHour, 0.1f), Lo, FMath::Max(Lo, MaxMarchHours));
+	// Raid Early Warning (colony study): the warning goes out at launch, so
+	// a longer march is the lead time. Scouts spot the party sooner.
+	return FMath::Clamp(Km / FMath::Max(MarchKmPerGameHour, 0.1f), Lo, FMath::Max(Lo, MaxMarchHours))
+		* UQRResearchComponent::ColonyBonus(this, FName(TEXT("RaidDetectionLeadTime")));
 }
 
 

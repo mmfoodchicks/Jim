@@ -4,6 +4,8 @@
 #include "Engine/Engine.h"
 #include "Engine/Font.h"
 #include "Engine/World.h"
+#include "Camera/PlayerCameraManager.h"
+#include "GameFramework/PlayerController.h"
 
 AQRHUD::AQRHUD()
 {
@@ -158,12 +160,40 @@ void AQRHUD::PushNotification(FText Message, float Duration, bool bIsWarning)
 	while (Toasts.Num() > FMath::Max(1, MaxToasts)) Toasts.RemoveAt(0);
 }
 
+void AQRHUD::DrawReticle()
+{
+	if (!bDrawNativeReticle || !bReticle || CrosshairWidget) return;
+	const float S=FMath::Clamp(Canvas->ClipY/1080.f,.75f,2.f), Thin=2.f*S;
+	const float CX=Canvas->ClipX*.5f, CY=Canvas->ClipY*.5f;
+	// Pale with a dark rim, so it reads on snow and at night alike.
+	auto Mark=[&](float X, float Y, float W, float H)
+	{
+		DrawRect(FLinearColor(0.f,0.f,0.f,.45f),X-S,Y-S,W+2.f*S,H+2.f*S);
+		DrawRect(FLinearColor(1.f,1.f,1.f,.85f),X,Y,W,H);
+	};
+	if (ReticleSpread<0.f)
+	{
+		Mark(CX-Thin*.5f,CY-Thin*.5f,Thin,Thin);
+		return;
+	}
+	// As far apart on screen as the shot can wander at this field of view.
+	const float Fov=PlayerOwner && PlayerOwner->PlayerCameraManager ? PlayerOwner->PlayerCameraManager->GetFOVAngle() : 90.f;
+	const float Open=FMath::Tan(FMath::DegreesToRadians(ReticleSpread))/FMath::Max(FMath::Tan(FMath::DegreesToRadians(Fov*.5f)),.05f);
+	const float Gap=FMath::Clamp(Open*Canvas->ClipX*.5f,4.f*S,90.f*S), Long=7.f*S;
+	Mark(CX-Gap-Long,CY-Thin*.5f,Long,Thin);
+	Mark(CX+Gap,CY-Thin*.5f,Long,Thin);
+	Mark(CX-Thin*.5f,CY-Gap-Long,Thin,Long);
+	Mark(CX-Thin*.5f,CY+Gap,Thin,Long);
+}
+
 void AQRHUD::DrawHUD()
 {
 	Super::DrawHUD();
 	if (!Canvas) return;
 
 	UFont* Font = GEngine ? GEngine->GetMediumFont() : nullptr;
+
+	DrawReticle();
 
 	// Interact prompt, just under the crosshair.
 	if (!BuildLabel.IsEmpty())

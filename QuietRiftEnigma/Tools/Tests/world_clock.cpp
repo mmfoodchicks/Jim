@@ -25,6 +25,9 @@ int main()
 	assert(DayNumber(1199.0f, 1200.0f) == 1);
 	assert(DayNumber(1200.0f, 1200.0f) == 2);
 	assert(!IsNight(0.5f) && IsNight(0.51f));
+	// The clock starts at dawn, so o'clock is six hours on from progress.
+	assert(HourOfDay(0.0f) == 6.0f && HourOfDay(0.25f) == 12.0f && HourOfDay(0.5f) == 18.0f);
+	assert(HourOfDay(0.75f) == 0.0f && std::fabs(HourOfDay(0.99f) - 5.76f) < 1e-4f);
 
 	// The server ticks its clock once a second: a one-step lag is no resync.
 	assert(!NeedsResync(Sync, 359.2f, 70.0f, 1200.0f, 2.0f));

@@ -300,7 +300,7 @@ bool AQRCharacter::WantsToolSwing() const
 	// A canteen or a lamp is a Tool by category but nothing you swing.
 	TArray<FGameplayTag> ToolTags;
 	QRHeldToolTags(Def, ToolTags);
-	return ToolTags.Num() > 0 || Def->MaxDurability > 0.0f;
+	return ToolTags.Num() > 0 || (Def->MaxDurability > 0.0f && !Def->ItemId.ToString().StartsWith(TEXT("EQP_")));
 }
 
 void AQRCharacter::StartSwingVisual()
@@ -645,21 +645,7 @@ void AQRCharacter::Client_ToolSwingResult_Implementation(uint8 Kind, const FText
 	}
 	if (!Message.IsEmpty()) NotifyHUD(Message);
 
-	// Wear shows on the bar. Durability replicates on its own tick, so
-	// read it again a moment later on a client.
-	if (Hotbar)
-	{
-		Hotbar->OnSlotChanged.Broadcast(-1, nullptr);
-		if (!HasAuthority())
-		{
-			FTimerHandle Again;
-			TWeakObjectPtr<UQRHotbarComponent> Bar(Hotbar.Get());
-			GetWorldTimerManager().SetTimer(Again, FTimerDelegate::CreateLambda([Bar]()
-			{
-				if (Bar.IsValid()) Bar->OnSlotChanged.Broadcast(-1, nullptr);
-			}), 0.3f, false);
-		}
-	}
+	RedrawBarSoon();   // wear shows on the bar
 }
 
 // ── Yields ──────────────────────────────────────────────────────
@@ -681,23 +667,8 @@ int32 AQRCharacter::GrantHarvestYields(AQRHarvestableBase* Node, const TArray<FQ
 				*Y.ItemId.ToString());
 			continue;
 		}
-		int32 Remainder = 0;
-		if (Inventory) Inventory->TryAddByDefinition(Def, Qty, Remainder);
-		else Remainder = Qty;
-		if (Remainder > 0 && W)
-		{
-			FActorSpawnParameters SP;
-			SP.SpawnCollisionHandlingOverride =
-				ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
-			const FVector Feet = GetActorLocation() + GetActorForwardVector() * 60.0f;
-			if (AQRWorldItem* Drop = W->SpawnActor<AQRWorldItem>(
-				AQRWorldItem::StaticClass(), Feet, FRotator::ZeroRotator, SP))
-			{
-				Drop->ItemId = Y.ItemId;
-				Drop->InitializeFrom(Def, Remainder);
-				OutDropped += Remainder;
-			}
-		}
+		const int32 Remainder = GiveOrDrop(Def, Qty);
+		OutDropped += Remainder;
 		Gathered += Qty - Remainder;
 		if (Qty > Remainder && OutReceived.Num() < 3)
 			OutReceived.Add(FString::Printf(TEXT("+%d %s"), Qty - Remainder,

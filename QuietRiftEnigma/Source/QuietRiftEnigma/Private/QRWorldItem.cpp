@@ -88,7 +88,8 @@ void AQRWorldItem::InitializeFrom(const UQRItemDefinition* Definition, int32 InQ
 				const double Scale = 18.0 / FMath::Max(1.0, Bounds.BoxExtent.GetMax());
 				Mesh->SetStaticMesh(Loaded);
 				Mesh->SetRelativeScale3D(FVector(Scale));
-				Mesh->SetRelativeLocation((FVector(0, 0, Bounds.BoxExtent.Z) - Bounds.Origin) * Scale);
+				LayMeshDown();
+				SettleOnGround();
 				return;
 			}
 		}
@@ -115,8 +116,64 @@ void AQRWorldItem::InitializeFrom(const UQRItemDefinition* Definition, int32 InQ
 			{
 				Mesh->SetRelativeScale3D(FVector(1.0f));
 			}
+			if (GetClass() == AQRWorldItem::StaticClass())
+			{
+				LayMeshDown();
+				SettleOnGround();
+			}
 		}
 	}
+}
+
+void AQRWorldItem::LayMeshDown()
+{
+	const UStaticMesh* Shape = Mesh ? Mesh->GetStaticMesh() : nullptr;
+	if (!Shape) return;
+	const FVector Scale = Mesh->GetRelativeScale3D();
+	const FBox Upright = Shape->GetBoundingBox();
+	const FVector Size = Upright.GetSize() * Scale;
+	// A rifle on its side, a bottle lying down; a crate or a stone stays put.
+	FRotator Turn = FRotator::ZeroRotator;
+	if (Size.Z > 1.4 * FMath::Min(Size.X, Size.Y))
+	{
+		if (Size.X <= Size.Y) Turn.Pitch = 90.0;
+		else                  Turn.Roll  = 90.0;
+	}
+	const FBox Lying = Upright.TransformBy(FTransform(Turn, FVector::ZeroVector, Scale));
+	const FVector Middle = Lying.GetCenter();
+	Mesh->SetRelativeRotation(Turn);
+	Mesh->SetRelativeLocation(FVector(-Middle.X, -Middle.Y, -Lying.Min.Z - 0.4));   // a touch into the soil
+}
+
+void AQRWorldItem::SettleOnGround()
+{
+	// A guest is sent the settled place; only items saved in the level itself
+	// start where they were authored on every machine.
+	UWorld* W = GetWorld();
+	if (!W || !W->IsGameWorld() || (!HasAuthority() && !IsNetStartupActor())) return;
+
+	const FVector At = GetActorLocation();
+	FCollisionQueryParams Query(SCENE_QUERY_STAT(QRWorldItemSettle), /*bTraceComplex*/ false, this);
+	FHitResult Ground;
+	bool bFound = false;
+	for (int32 Try = 0; Try < 4 && !bFound; ++Try)
+	{
+		// What holds a person up holds an item up; people themselves do not.
+		if (!W->LineTraceSingleByChannel(Ground, At + FVector(0.0, 0.0, 40.0), At - FVector(0.0, 0.0, 250.0),
+			ECC_Pawn, Query) || Ground.bStartPenetrating) return;
+		if (Cast<APawn>(Ground.GetActor())) Query.AddIgnoredActor(Ground.GetActor());
+		else bFound = true;
+	}
+	if (!bFound) return;
+
+	// Turned any which way, but the same way every time it is loaded.
+	const uint32 Seed = HashCombine(GetTypeHash(ItemId),
+		HashCombine(GetTypeHash(FMath::RoundToInt32(At.X / 10.0)), GetTypeHash(FMath::RoundToInt32(At.Y / 10.0))));
+	const double Yaw = double(Seed % 360u);
+	const FVector Up = Ground.ImpactNormal.Z > 0.64 ? FVector(Ground.ImpactNormal) : FVector::UpVector;
+	const FVector Along = FRotator(0.0, Yaw, 0.0).Vector();
+	SetActorLocationAndRotation(Ground.ImpactPoint, FRotationMatrix::MakeFromZX(Up, Along).Rotator(),
+		/*bSweep*/ false, nullptr, ETeleportType::TeleportPhysics);
 }
 
 void AQRWorldItem::CaptureInstanceState(const UQRItemInstance* From)
@@ -129,10 +186,14 @@ void AQRWorldItem::CaptureInstanceState(const UQRItemInstance* From)
 	LiquidML          = From->LiquidML;
 	bLiquidSafe       = From->bLiquidSafe;
 	LoadedRounds      = From->LoadedRounds;
+	FittedParts       = From->FittedParts;
 }
 
 bool AQRWorldItem::TryPickup(AActor* Picker)
 {
+	LastPickup = EQRInventoryResult::InvalidItem;
+	LastTaken  = 0;
+	LastLeft   = Quantity;
 	if (!Picker || !HasAuthority()) return false;
 
 	UQRInventoryComponent* Inv = Picker->FindComponentByClass<UQRInventoryComponent>();
@@ -156,21 +217,17 @@ bool AQRWorldItem::TryPickup(AActor* Picker)
 		Staging->LiquidML       = LiquidML;
 		Staging->bLiquidSafe    = bLiquidSafe;
 		Staging->LoadedRounds   = LoadedRounds;
+		Staging->FittedParts    = FittedParts;
 	}
 	int32 Remainder = 0;
-	const EQRInventoryResult R = Inv->TryAddItem(Staging, Remainder);
-	if (R != EQRInventoryResult::Success && Remainder == Quantity)
+	LastPickup = Inv->TryAddItem(Staging, Remainder);
+	if (LastPickup != EQRInventoryResult::Success && Remainder == Quantity)
 	{
 		// Couldn't take any of it — keep the world item around.
 		return false;
 	}
-
-	// Partial pickup: leave the remainder on the ground.
-	if (Remainder > 0)
-	{
-		Quantity = Remainder;
-		return false;
-	}
+	LastTaken = Quantity - Remainder;
+	LastLeft  = Remainder;
 
 	// Codex: record pickup so the discovery tracker advances.
 	if (UWorld* W = GetWorld())
@@ -180,6 +237,13 @@ bool AQRWorldItem::TryPickup(AActor* Picker)
 			Codex->Record(Def->ItemId, TEXT("Item"), Def->DisplayName,
 				EQRCodexDiscoveryState::Sampled);
 		}
+	}
+
+	// Partial pickup: the rest stays on the ground.
+	if (Remainder > 0)
+	{
+		Quantity = Remainder;
+		return false;
 	}
 
 	Destroy();

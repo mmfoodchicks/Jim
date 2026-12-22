@@ -8,6 +8,10 @@
 #include "NiagaraSystem.h"
 #include "NiagaraComponent.h"
 #include "QRFuelRules.h"
+#include "QRPowerPiece.h"
+#include "QRColonyActorIndex.h"
+#include "QRMicroResearchRules.h"
+#include "QRItemCatalog.h"
 #include "Engine/StaticMesh.h"
 #include "GameplayTagContainer.h"
 #include "Net/UnrealNetwork.h"
@@ -163,6 +167,10 @@ void AQRCraftingBench::ConfigureStation(FName PieceId)
 			(PieceId == TEXT("BLD_STATION_ANVIL_FORGE") || PieceId == TEXT("BLD_STATION_KILN_FURNACE")) ? QRFuel::Fire::Hot :
 			QRFuel::Fire::None;
 		Crafting->FireKind = int32(Kind);
+		// Agreed canon (QRPowerRules.h): which stations use electric power.
+		const FString TagText = Spec->StationTag.ToString();
+		Crafting->PowerNeed = int32(QRPower::StationNeed(std::string_view(TCHAR_TO_ANSI(*TagText))));
+		Crafting->PowerLoadKW = QRPower::StationLoadKW(std::string_view(TCHAR_TO_ANSI(*TagText)));
 	}
 	DisplayName = FText::FromString(Spec->DisplayName);
 	if (MeshComp && !MeshComp->GetStaticMesh())
@@ -177,6 +185,7 @@ void AQRCraftingBench::ConfigureStation(FName PieceId)
 void AQRCraftingBench::BeginPlay()
 {
 	Super::BeginPlay();
+	UQRColonyActorIndex::Enter(this);
 	// Level-placed benches and anything spawned without a stamp: default
 	// to the Camp Workbench rather than a station-less bench that lists
 	// nothing.
@@ -229,6 +238,12 @@ void AQRCraftingBench::BeginPlay()
 			Crafting->OnBenchCommand.BindUObject(this, &AQRCraftingBench::HandleBenchCommand);
 		}
 		SetActorTickEnabled(IsResearchBench());
+		// A station that uses electric power joins the grid's list (a
+		// destroyed bench drops out of it by itself).
+		if (Crafting && Crafting->PowerNeed != 0)
+		{
+			if (UQRPowerGridSubsystem* Grid = UQRPowerGridSubsystem::Get(this)) Grid->RegisterBench(this);
+		}
 	}
 }
 
@@ -248,6 +263,10 @@ FText AQRCraftingBench::HandleBenchCommand(FName Command, FName Arg, UQRInventor
 	{
 		FText Reason;
 		bOutOk = StartProjectFor(Arg, Requester, Reason);
+		if (bOutOk && UQRResearchComponent::IsMicroResearch(Arg))
+		{
+			return NSLOCTEXT("QR", "StudyStarted", "Study started. The whole colony gets the bonus when this level is done.");
+		}
 		return bOutOk ? NSLOCTEXT("QR", "ResearchStarted", "Project started. Progress is shared with the colony.") : Reason;
 	}
 	if (Command == CmdResearchStop())
@@ -303,6 +322,10 @@ bool AQRCraftingBench::StartProjectFor(FName NodeId, UQRInventoryComponent* Requ
 		return false;
 	}
 	UQRResearchComponent* Research = GetResearch();
+	if (Research && UQRResearchComponent::IsMicroResearch(NodeId))
+	{
+		return StartStudyFor(NodeId, Requester, OutReason);
+	}
 	const UQRTechNode* Node = Research ? Research->GetNodeDefinition(NodeId) : nullptr;
 	const FQRTechNodeRuntime* RT = Research ? Research->FindNodeRuntime(NodeId) : nullptr;
 	if (!Node || !RT)
@@ -345,6 +368,62 @@ bool AQRCraftingBench::StartProjectFor(FName NodeId, UQRInventoryComponent* Requ
 	return true;
 }
 
+bool AQRCraftingBench::StartStudyFor(FName StudyId, UQRInventoryComponent* Requester, FText& OutReason)
+{
+	// A colony study (micro-research): one level per payment, worked on
+	// this bench like a project. A paid level that was stopped resumes free.
+	UQRResearchComponent* Research = GetResearch();
+	const QRMicro::Def* Def = QRMicro::Find(std::string_view(TCHAR_TO_UTF8(*StudyId.ToString())));
+	if (!HasAuthority() || !Research || !Def)
+	{
+		OutReason = NSLOCTEXT("QR", "ResearchNoNode", "Unknown research.");
+		return false;
+	}
+	if (!Research->IsMicroPaid(StudyId))
+	{
+		if (!Def->Live)
+		{
+			OutReason = NSLOCTEXT("QR", "StudyNotLive", "This study has no effect yet.");
+			return false;
+		}
+		if (Research->GetMicroResearchStacks(StudyId) >= Def->MaxLevels)
+		{
+			OutReason = NSLOCTEXT("QR", "StudyComplete", "This study is complete.");
+			return false;
+		}
+		if (!Crafting)
+		{
+			OutReason = NSLOCTEXT("QR", "ResearchNoPool", "This bench can't take supplies.");
+			return false;
+		}
+		TArray<FQRRecipeIngredient> Price;
+		for (const QRMicro::Cost& Part : Def->Costs)
+		{
+			if (!Part.Item) continue;
+			const FName ItemId(Part.Item);
+			if (Part.Count <= 0)
+			{
+				// A reference part: must be here, is kept.
+				if (Crafting->GetAvailableCountFor(ItemId, Requester) <= 0)
+				{
+					OutReason = FText::Format(NSLOCTEXT("QR", "StudyNeedsPart",
+						"Bring a {0} to the bench. It is not used up."), FQRItemCatalog::DisplayNameOf(ItemId));
+					return false;
+				}
+				continue;
+			}
+			FQRRecipeIngredient& Entry = Price.AddDefaulted_GetRef();
+			Entry.ItemId   = ItemId;
+			Entry.Quantity = Part.Count;
+		}
+		if (!Crafting->TryConsumeItems(Price, OutReason, Requester)) return false;
+		Research->MarkMicroPaid(StudyId);
+	}
+	ResearchProjectId = StudyId;
+	OutReason = FText::GetEmpty();
+	return true;
+}
+
 void AQRCraftingBench::StopResearchProject()
 {
 	ResearchProjectId = NAME_None;
@@ -380,9 +459,19 @@ int32 AQRCraftingBench::StudyPartsFor(UQRInventoryComponent* Requester)
 void AQRCraftingBench::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
-	if (ResearchProjectId.IsNone() || ResearchPointsPerSecond <= 0.0f) return;
+	if (!HasAuthority() || ResearchProjectId.IsNone() || ResearchPointsPerSecond <= 0.0f) return;
 	UQRResearchComponent* Research = GetResearch();
 	if (!Research) return;
+
+	// Research Throughput (micro-research) speeds every bench.
+	const float Points = ResearchPointsPerSecond * DeltaSeconds * (Crafting ? Crafting->CrewRate : 1.f)
+		* Research->StatScalar(FName(TEXT("ResearchPointsPerSecond")));
+	if (UQRResearchComponent::IsMicroResearch(ResearchProjectId))
+	{
+		// False = the level finished: free the bench.
+		if (!Research->AddPointsToMicro(ResearchProjectId, Points)) ResearchProjectId = NAME_None;
+		return;
+	}
 
 	const EQRTechNodeState State = Research->GetTechNodeState(ResearchProjectId);
 	if (State == EQRTechNodeState::Unlocked || State == EQRTechNodeState::Locked)
@@ -393,7 +482,7 @@ void AQRCraftingBench::Tick(float DeltaSeconds)
 	}
 	// AwaitingRefComp / points full: nothing to add until the parts are
 	// studied, but the project stays on the bench.
-	Research->AddPointsToNode(ResearchProjectId, ResearchPointsPerSecond * DeltaSeconds * (Crafting ? Crafting->CrewRate : 1.f));
+	Research->AddPointsToNode(ResearchProjectId, Points);
 }
 
 void AQRCraftingBench::OnRep_StationPieceId()

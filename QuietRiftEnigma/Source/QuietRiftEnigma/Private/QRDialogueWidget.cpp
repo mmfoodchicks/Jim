@@ -1,4 +1,5 @@
 #include "QRDialogueWidget.h"
+#include "InputCoreTypes.h"
 #include "QRDialogueComponent.h"
 #include "QRFieldUI.h"
 #include "QRUISound.h"
@@ -38,7 +39,7 @@ TSharedRef<SWidget> UQRDialogueWidget::RebuildWidget()
 		LineText->SetAutoWrapText(true);
 		QRFieldUI::Type(LineText,16,QRFieldUI::Paper);
 		Lines->AddChild(LineText);
-		ContinueButton = QRFieldUI::MenuAction(WidgetTree,Column,TEXT("Continue"));
+		ContinueButton = QRFieldUI::MenuAction(WidgetTree,Column,TEXT("Continue    /    Enter"));
 		QRFieldUI::Style(ContinueButton,QRFieldUI::Action,24,8);
 		CastChecked<UVerticalBoxSlot>(ContinueButton->Slot)->SetHorizontalAlignment(HAlign_Right);
 		ContinueButton->OnClicked.AddDynamic(this, &UQRDialogueWidget::HandleContinue);
@@ -90,6 +91,22 @@ void UQRDialogueWidget::HandleContinue()
 {
 	QRUISound::PlayClick(this);
 	if (Dialogue) Dialogue->Advance();
+}
+
+// Enter, Space or E reads on; Esc walks away. The button is not the only way out.
+FReply UQRDialogueWidget::NativeOnPreviewKeyDown(const FGeometry& Geometry, const FKeyEvent& Key)
+{
+	const FKey Pressed = Key.GetKey();
+	const bool bLeave = Pressed==EKeys::Escape;
+	if (!bLeave && Pressed!=EKeys::Enter && Pressed!=EKeys::SpaceBar && Pressed!=EKeys::E)
+		return Super::NativeOnPreviewKeyDown(Geometry,Key);
+	if (Key.IsRepeat()) return FReply::Handled();
+	// Leaving ends the talk itself, so the speaker is free for the next F;
+	// the ending closes this box. With nobody talking there is only the box.
+	if (!bLeave) HandleContinue();
+	else if (Dialogue && Dialogue->IsTalking()) Dialogue->EndConversation();
+	else HandleEnded();
+	return FReply::Handled();
 }
 
 void UQRDialogueWidget::NativeDestruct()

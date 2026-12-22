@@ -28,6 +28,7 @@
 #include "QRDepotActor.h"
 #include "QRFarmPlotActor.h"
 #include "QRArmoryRackActor.h"
+#include "QRPowerPiece.h"
 #include "QRCraftingBench.h"
 #include "QRCraftingComponent.h"
 #include "QRResearchComponent.h"
@@ -197,6 +198,7 @@ TArray<FName> UQRBuildModeComponent::GetPieceIds() const
 	Ids.AddUnique(AQRBedroll::BedrollId());
 	Ids.AddUnique(CookfireId());
 	Ids.AddUnique(AQRFieldShelter::PieceId());
+	for (const auto& Pair : AQRPowerPiece::Plans()) Ids.AddUnique(Pair.Key);
 	return Ids;
 }
 
@@ -247,8 +249,11 @@ const FQRBuildPieceRow* UQRBuildModeComponent::FindPieceRow(FName PieceId) const
 		}();
 		return PieceId==CookfireId() ? &Fire : &Tent;
 	}
-	if (!PieceCatalog || PieceId.IsNone()) return nullptr;
-	return PieceCatalog->FindRow<FQRBuildPieceRow>(PieceId, TEXT("QRBuild"), false);
+	if (PieceId.IsNone()) return nullptr;
+	const FQRBuildPieceRow* Authored = PieceCatalog ? PieceCatalog->FindRow<FQRBuildPieceRow>(PieceId, TEXT("QRBuild"), false) : nullptr;
+	// Power pieces work before the build table is seeded again: a table
+	// row wins, the native plan stands in.
+	return Authored ? Authored : AQRPowerPiece::Plans().Find(PieceId);
 }
 
 UQRInventoryComponent* UQRBuildModeComponent::GetOwnerInventory() const
@@ -1020,6 +1025,7 @@ UClass* UQRBuildModeComponent::ResolvePieceClass(const FQRBuildPieceRow* Row, FN
 	if (PieceId == StorageDepotPieceId()) return AQRDepotActor::StaticClass();
 	if (PieceId == FarmPlotPieceId())     return AQRFarmPlotActor::StaticClass();
 	if (PieceId == WeaponRackPieceId())   return AQRArmoryRackActor::StaticClass();
+	if (AQRPowerPiece::IsPowerPiece(PieceId)) return AQRPowerPiece::StaticClass();
 	if (AQRCraftingBench::FindStationSpec(PieceId)) return AQRCraftingBench::StaticClass();
 	return nullptr;
 }
@@ -1076,6 +1082,10 @@ AActor* UQRBuildModeComponent::SpawnPlacedPiece(UWorld* World, UStaticMesh* Mesh
 		if (AQRCraftingBench* Bench = Cast<AQRCraftingBench>(Piece))
 		{
 			Bench->ConfigureStation(PieceId);
+		}
+		if (AQRPowerPiece* Power = Cast<AQRPowerPiece>(Piece))
+		{
+			Power->Configure(PieceId);
 		}
 		Piece->FinishSpawning(Xform);
 		UQRBuildPieceTag* Tag = NewObject<UQRBuildPieceTag>(Piece);
@@ -1139,6 +1149,7 @@ void UQRBuildModeComponent::CapturePieceState(const AActor* Piece, FQRBuildableS
 			Out.CraftRecipeId      = C->CurrentRecipeId;
 			Out.CraftTimeRemaining = C->CurrentTaskTimeRemaining;
 			Out.CraftTotalTime     = C->CurrentTaskTotalTime;
+			Out.RoastSpoil         = C->RoastSpoil;
 			Out.FuelSeconds        = C->NeedsFuel() ? C->GetFuelSeconds() : -1.0f;
 		}
 		Out.ResearchProjectId = Bench->ResearchProjectId;
@@ -1150,6 +1161,13 @@ void UQRBuildModeComponent::CapturePieceState(const AActor* Piece, FQRBuildableS
 		Out.CropGrowthHours  = Plot->GrowthProgressHours;
 		Out.CropState        = static_cast<uint8>(Plot->BaseState);
 		Out.bCropHarvestable = Plot->bHarvestable;
+	}
+	else if (const AQRPowerPiece* Power = Cast<AQRPowerPiece>(Piece))
+	{
+		// v16: generator fuel, battery charge and the switch.
+		Out.FuelSeconds = Power->GetKind() == QRPower::Kind::Generator ? Power->GetFuel() : -1.0f;
+		Out.StoredKWh   = Power->GetStored();
+		Out.bPowerOff   = !Power->bSwitchedOn;
 	}
 	else if (const AQRArmoryRackActor* Rack = Cast<AQRArmoryRackActor>(Piece))
 	{
@@ -1189,6 +1207,7 @@ void UQRBuildModeComponent::ApplyPieceState(AActor* Piece, const FQRBuildableSav
 			C->CurrentRecipeId          = Saved.CraftRecipeId;
 			C->CurrentTaskTotalTime     = FMath::Max(0.0f, Saved.CraftTotalTime);
 			C->CurrentTaskTimeRemaining = FMath::Clamp(Saved.CraftTimeRemaining, 0.0f, C->CurrentTaskTotalTime);
+			C->RoastSpoil               = Saved.RoastSpoil;
 		}
 		if (Saved.FuelSeconds >= 0.0f) Bench->RestoreFuel(Saved.FuelSeconds);
 		Bench->ResearchProjectId = Saved.ResearchProjectId;
@@ -1201,6 +1220,12 @@ void UQRBuildModeComponent::ApplyPieceState(AActor* Piece, const FQRBuildableSav
 		Plot->BaseState           = static_cast<EQREarthCropBaseState>(
 			FMath::Min<uint8>(Saved.CropState, static_cast<uint8>(EQREarthCropBaseState::Mutated)));
 		Plot->bHarvestable        = Saved.bCropHarvestable;
+	}
+	else if (AQRPowerPiece* Power = Cast<AQRPowerPiece>(Piece))
+	{
+		if (Saved.FuelSeconds >= 0.0f) Power->SetFuel(Saved.FuelSeconds);
+		Power->SetStored(Saved.StoredKWh);
+		Power->SetSwitchedOn(!Saved.bPowerOff);
 	}
 	else if (AQRArmoryRackActor* Rack = Cast<AQRArmoryRackActor>(Piece))
 	{
@@ -1310,7 +1335,8 @@ FText UQRBuildModeComponent::RemovePiece(AActor* Piece)
 	const auto* Paid=Piece->FindComponentByClass<UQRBuildPieceTag>();
 	const auto* Frame=Cast<AQRFramePiece>(Piece);
 	const QRRemoval::Kind Station=QRBuildRemoval::KindOf(Piece);
-	if (!Paid || (!Frame && !Piece->IsA<AQRFieldShelter>() && Station==QRRemoval::Kind::None))
+	const AQRPowerPiece* Power=Cast<AQRPowerPiece>(Piece);
+	if (!Paid || (!Frame && !Power && !Piece->IsA<AQRFieldShelter>() && Station==QRRemoval::Kind::None))
 	{
 		RemovalTarget.Reset();
 		return FText::FromString(TEXT("Only camp structures you built can be dismantled."));
@@ -1328,7 +1354,8 @@ FText UQRBuildModeComponent::RemovePiece(AActor* Piece)
 			Refund.Add(FString::Printf(TEXT("%d %s"),Pair.Value,*FQRItemCatalog::DisplayNameOf(Pair.Key).ToString()));
 		const auto* Plan=FindPieceRow(Paid->PieceId);
 		// What goes with the station is said before the second press.
-		const FString Warning=Station!=QRRemoval::Kind::None ? QRBuildRemoval::Warning(Piece) : FString();
+		const FString Warning=Power ? Power->RemovalWarning() :
+			Station!=QRRemoval::Kind::None ? QRBuildRemoval::Warning(Piece) : FString();
 		return FText::FromString(FString::Printf(TEXT("F again to dismantle %s   /   %s%s"),
 			Plan ? *Plan->DisplayName.ToString() : TEXT("piece"),
 			Refund.IsEmpty() ? TEXT("No salvage") : *FString::Join(Refund,TEXT(", ")),*Warning));

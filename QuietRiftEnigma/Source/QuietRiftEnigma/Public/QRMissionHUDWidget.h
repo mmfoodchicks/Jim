@@ -17,8 +17,9 @@ class UQRMissionDirector;
  *
  * Programmatic UMG like every other widget in the project; designer can
  * subclass to restyle. Mounted by AQRCharacter::BeginPlay on the local
- * player (single-player / listen-host v1 — remote co-op clients get it
- * when mission state replicates in a later pass).
+ * player. Missions come from the replicated colony board, so a guest
+ * sees them too; Bind(nullptr) is fine on a guest (the director only
+ * adds instant refreshes on the host).
  */
 UCLASS()
 class QUIETRIFTENIGMA_API UQRMissionHUDWidget : public UUserWidget
@@ -57,6 +58,20 @@ private:
 
 	UPROPERTY()
 	TObjectPtr<UVerticalBox> MissionList = nullptr;
+
+	// The main story: its own block above the missions, and a card that
+	// shows the colony's record once when the ending is reached.
+	UPROPERTY() TObjectPtr<UVerticalBox> StoryBox;
+	UPROPERTY() TObjectPtr<UTextBlock> StoryTitle;
+	UPROPERTY() TArray<TObjectPtr<UTextBlock>> StoryLines;
+	UPROPERTY() TObjectPtr<UTextBlock> StoryHint;
+	UPROPERTY() TObjectPtr<UBorder> RecordCard;
+	UPROPERTY() TObjectPtr<UTextBlock> RecordText;
+	// -1 until the board has been read once: a record already written
+	// when the widget first sees it (a loaded game) is not shown again.
+	int32 RecordState = -1;
+	float RecordSeconds = 0.0f;
+	bool RefreshStory(const class UQRColonyBoardComponent* Board, bool bOpening);
 
 	UFUNCTION() void HandleIssued(FName MissionId);
 	UFUNCTION() void HandleCompleted(FName MissionId);

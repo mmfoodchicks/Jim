@@ -1,4 +1,5 @@
 #include "QRDepotActor.h"
+#include "QRColonyActorIndex.h"
 #include "QRInventoryComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/SphereComponent.h"
@@ -60,6 +61,18 @@ AQRDepotActor::AQRDepotActor()
 	DisplayName = FText::FromString(TEXT("Storage Depot"));
 }
 
+void AQRDepotActor::BeginPlay()
+{
+	Super::BeginPlay();
+	UQRColonyActorIndex::Enter(this);
+}
+
+void AQRDepotActor::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	UQRColonyActorIndex::Leave(this);
+	Super::EndPlay(EndPlayReason);
+}
+
 void AQRDepotActor::StoragesServing(const UWorld* World, const FVector& Site,
 	TArray<UQRInventoryComponent*>& Out)
 {
@@ -67,7 +80,7 @@ void AQRDepotActor::StoragesServing(const UWorld* World, const FVector& Site,
 	if (!World) return;
 	struct FNear { UQRInventoryComponent* Store; double Dist; };
 	TArray<FNear> Near;
-	for (TActorIterator<AQRDepotActor> It(World); It; ++It)
+	for (AQRDepotActor* It : UQRColonyActorIndex::Depots(World))
 	{
 		if (!It->Storage) continue;
 		const double Dist=FVector::Dist(It->GetActorLocation(),Site);

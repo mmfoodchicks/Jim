@@ -76,6 +76,9 @@ private:
 
 	UQRResearchComponent* GetResearch() const;
 	void RebuildList();
+	// The Studies tab: colony studies (micro-research) and their effect in words.
+	void RebuildStudies();
+	void RefreshStudyDetail(const UQRResearchComponent* Research);
 	void RefreshDynamic();
 	void SetStatus(const FText& Msg, bool bError);
 

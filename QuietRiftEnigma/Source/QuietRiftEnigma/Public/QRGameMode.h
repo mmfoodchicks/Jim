@@ -59,7 +59,7 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "World")
 	float DayLengthRealSeconds = 1200.0f;  // 20 real-minutes per game-day
 
-	// Game hours since the world clock started (day 1, 00:00 + start).
+	// Game hours since the world clock started, at dawn of day 1.
 	// Monotonic: use it for cooldowns that must survive day rollover.
 	UFUNCTION(BlueprintPure, Category = "QR|Time")
 	float GetTotalGameHours() const
@@ -189,6 +189,11 @@ public:
 	// game state at use time (AQRGameState::IsCreativeMode), never this.
 	UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, Category = "QR|Mode")
 	bool bCreativeMode = true;
+
+	// Travel options Start=CrashPod (wake beside the pod) and Prologue=1 (the
+	// ship was played first). AQRSurfaceWake.
+	bool bCrashPodStart = false;
+	bool bProloguePlayed = false;
 
 	UFUNCTION(BlueprintCallable, Category = "QR|Mode")
 	void SetCreativeMode(bool bCreative);

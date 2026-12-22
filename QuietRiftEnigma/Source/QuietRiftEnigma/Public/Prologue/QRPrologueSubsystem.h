@@ -49,6 +49,8 @@ public:
 	void  SetBusLowPass(EQRCueBus Bus, float CutoffHz);     // 0 = off
 	void  SetShipLights(EQRShipLightState NewLights);       // by PRO_Light_* tags
 	void  SetInputLock(bool bLocked, bool bAllowLook);      // broadcast; the character obeys
+	// Puts a standing lock back on the controller if something reset it. Whoever holds a lock calls this as it ticks.
+	void  RefreshInputLock() { ApplyInputLockToController(); }
 	void  SetObjective(const FText& Text);                  // empty hides
 	void  ShowPrompt(const FText& Text, float Seconds = 0.f);
 	void  ClearPrompt();

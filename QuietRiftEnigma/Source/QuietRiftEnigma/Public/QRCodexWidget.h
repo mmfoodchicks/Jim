@@ -26,6 +26,7 @@ public:
 	void SetCategory(FName Category);
 	void SelectEntry(FName Id);
 	void OpenStudy(FName Id);
+	void CommitCourse(uint8 Course);
 
 protected:
 	virtual TSharedRef<SWidget> RebuildWidget() override;
@@ -51,6 +52,14 @@ private:
 
 	FName CurrentCategory;
 
+	// The Last Council page sends the choice to the host and shows the answer.
+	void HandleCouncilAnswer(const FString& Message, bool bDone);
+	void ShowStoryPage(class UVerticalBox* Body);
+	FDelegateHandle CouncilHandle;
+	FString CouncilNotice;
+	bool bCouncilAsked = false;
+	bool bCouncilDone = false;
+
 	UFUNCTION() void HandleClose();
 	void RefreshCategories();
 	void RefreshEntryList();
@@ -71,6 +80,8 @@ public:
 
 	UPROPERTY() FName Category;
 	UPROPERTY() FName EntryId;
+	// Non-zero on a Last Council choice (QRStory::Ending).
+	UPROPERTY() uint8 Course = 0;
 	UPROPERTY() TWeakObjectPtr<UQRCodexWidget> Owner;
 
 	UFUNCTION() void HandleClicked();

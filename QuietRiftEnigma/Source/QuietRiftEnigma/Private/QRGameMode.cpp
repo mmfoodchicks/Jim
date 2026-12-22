@@ -44,6 +44,8 @@
 #include "QRLootedRegistry.h"
 #include "QRCodexSubsystem.h"
 #include "QRMountHusbandryComponent.h"
+#include "QRFaunaStreamer.h"
+#include "Prologue/QRSurfaceWake.h"
 #include "QRFarmPlotActor.h"
 #include "QRNPCActor.h"
 #include "QRNPCColonist.h"
@@ -166,6 +168,8 @@ void AQRGameMode::InitGame(const FString& MapName, const FString& Options, FStri
 		UE_LOG(LogTemp, Log, TEXT("[QR] No ?Mode= travel option: creative mode "
 			"(free ammo, item browser) unless a loaded save says otherwise."));
 	}
+	bCrashPodStart  = UGameplayStatics::ParseOption(Options, TEXT("Start")).Equals(TEXT("CrashPod"), ESearchCase::IgnoreCase);
+	bProloguePlayed = UGameplayStatics::ParseOption(Options, TEXT("Prologue")) == TEXT("1");
 }
 
 void AQRGameMode::InitGameState()
@@ -242,6 +246,11 @@ void AQRGameMode::BeginPlay()
 	}
 	if (MissionDirector) MissionDirector->BindColonyLeader(ColonyLeader);
 
+	UQRInventoryComponent::SpoilScaleFor = [](const UObject* WorldContext)
+	{
+		return UQRResearchComponent::ColonyBonus(WorldContext, FName(TEXT("FoodSpoilRateReduction")));
+	};
+
 	// A designer-placed Concordat is found here; one spawned by worldgen
 	// is found again after the world bootstrap (RefreshConcordat).
 	RefreshConcordat();
@@ -313,6 +322,7 @@ void AQRGameMode::BeginPlay()
 	{
 		FQRBootScope Boot(TEXT("BeginPlay: BeginFreshWorld"));
 		BeginFreshWorld();
+		AQRSurfaceWake::Begin(GetHostCharacter(), bCrashPodStart, bProloguePlayed, bCreativeMode, false);
 	}
 
 	StartSessionTimers();
@@ -663,6 +673,7 @@ void AQRGameMode::RestoreSavedWorldState(const FQRGameSaveData& Data)
 	FQRSaveSnapshot::ApplyColony(ColonyState,Data);
 	FQRSaveSnapshot::ApplyWorkOrders(WorkOrders,Data);
 	if (MissionDirector) FQRSaveSnapshot::ApplyDirectives(MissionDirector->DirectiveStates,Data);
+	if (MissionDirector) MissionDirector->ApplyStory(Data);
 	if (ColonyLeader)
 	{
 		if (const FQRLeaderSaveData* LD = Data.LeaderStates.Find(static_cast<uint8>(ColonyLeader->LeaderType)))
@@ -672,9 +683,18 @@ void AQRGameMode::RestoreSavedWorldState(const FQRGameSaveData& Data)
 	}
 
 	// Harvested / partly gathered nodes. After WorldTimeSeconds: regrowth
-	// is stored as hours left and re-anchored on the restored clock.
+	// is stored as hours left and re-anchored on the restored clock. Herds
+	// come back on the same clock.
 	if (W)
 	{
+		TArray<FQRFaunaCellRecord> Hunted;
+		Hunted.Reserve(Data.FaunaCells.Num());
+		for (const FQRFaunaCellSave& S : Data.FaunaCells)
+		{
+			FQRFaunaCellRecord& R = Hunted.AddDefaulted_GetRef();
+			R.X = S.X; R.Y = S.Y; R.Slot = S.Slot; R.Lost = S.Lost; R.AtHour = S.AtHour;
+		}
+		AQRFaunaStreamer::Restore(W, Hunted);
 		for (TActorIterator<AQRResourceStreamer> It(W); It; ++It)
 		{
 			It->ApplyChunkDeltas(Data.ChunkDeltas);
@@ -794,6 +814,31 @@ void AQRGameMode::ApplyLoadedDataToPlayer(AQRCharacter* Player)
 			TArray<FQRPlotHygieneSaveData> Beds;
 			FQRSaveSnapshot::ApplyPlotHygiene(Beds, PendingLoadedData);
 			AQRFarmPlotActor::ApplyAll(W, Beds);
+
+			// Kept animals (v16). Whatever is tame in the world now belongs to
+			// the session being replaced.
+			TArray<AActor*> OldMounts;
+			for (TActorIterator<AQRWildlifeBase> It(W); It; ++It)
+			{
+				const UQRMountHusbandryComponent* Care = It->FindComponentByClass<UQRMountHusbandryComponent>();
+				if (Care && (Care->bIsTamed || Care->DaysTamed > 0.0f)) OldMounts.Add(*It);
+			}
+			for (AActor* A : OldMounts) A->Destroy();
+			TArray<FQRMountRecord> Mounts;
+			Mounts.Reserve(PendingLoadedData.TamedMounts.Num());
+			for (const FQRMountSaveData& S : PendingLoadedData.TamedMounts)
+			{
+				FQRMountRecord& R = Mounts.AddDefaulted_GetRef();
+				R.SpeciesId = S.SpeciesId;   R.Location = S.Location;   R.Yaw = S.Yaw;
+				R.Health = S.Health;         R.DaysTamed = S.DaysTamed; R.bIsTamed = S.bIsTamed;
+				R.Stress = S.Stress;         R.HoursSinceLastCare = S.HoursSinceLastCare;
+				R.MountName = S.MountName;   R.KeeperName = S.KeeperName;
+			}
+			const int32 Kept = UQRMountHusbandryComponent::RestoreTamed(W, Mounts);
+			if (Mounts.Num() > 0)
+			{
+				UE_LOG(LogTemp, Log, TEXT("[QR] Restored %d/%d kept animals"), Kept, Mounts.Num());
+			}
 		}
 
 		// Saves from before v6 never had starter infrastructure (depot,
@@ -1060,6 +1105,7 @@ void AQRGameMode::CaptureWorldItems(UWorld* W, TArray<FQRWorldItemSaveData>& Out
 			S.Item.LiquidML       = WI->LiquidML;        // v9
 			S.Item.bLiquidSafe    = WI->bLiquidSafe;
 			S.Item.LoadedRounds   = WI->LoadedRounds;
+			S.Item.FittedParts    = WI->FittedParts;     // v16
 		}
 		S.Location = WI->GetActorLocation();
 		S.Rotation = WI->GetActorRotation();
@@ -1115,6 +1161,7 @@ void AQRGameMode::RestoreWorldItems(UWorld* W, const TArray<FQRWorldItemSaveData
 			WI->LiquidML          = S.Item.LiquidML;
 			WI->bLiquidSafe       = S.Item.bLiquidSafe;
 			WI->LoadedRounds      = S.Item.LoadedRounds;
+			WI->FittedParts       = S.Item.FittedParts;
 		}
 		++Restored;
 	}
@@ -1486,6 +1533,7 @@ bool AQRGameMode::BuildSaveData(FQRGameSaveData& Data)
 	FQRSaveSnapshot::CaptureColony(ColonyState,Data);
 	FQRSaveSnapshot::CaptureWorkOrders(WorkOrders,Data);
 	if (MissionDirector) FQRSaveSnapshot::CaptureDirectives(MissionDirector->DirectiveStates,Data);
+	if (MissionDirector) MissionDirector->CaptureStory(Data);
 	if (MissionDirector)
 	{
 		for (const FQRActiveMission& M : MissionDirector->ActiveMissions)
@@ -1604,6 +1652,27 @@ bool AQRGameMode::BuildSaveData(FQRGameSaveData& Data)
 		TArray<FQRPlotHygieneSaveData> Beds;
 		AQRFarmPlotActor::CaptureAll(W, Beds);
 		FQRSaveSnapshot::CapturePlotHygiene(Beds, Data);
+
+		// Hunted ground and kept animals (v16).
+		TArray<FQRFaunaCellRecord> Hunted;
+		AQRFaunaStreamer::Capture(W, Hunted);
+		Data.FaunaCells.Reset(Hunted.Num());
+		for (const FQRFaunaCellRecord& R : Hunted)
+		{
+			FQRFaunaCellSave& S = Data.FaunaCells.AddDefaulted_GetRef();
+			S.X = R.X; S.Y = R.Y; S.Slot = R.Slot; S.Lost = R.Lost; S.AtHour = R.AtHour;
+		}
+		TArray<FQRMountRecord> Mounts;
+		UQRMountHusbandryComponent::CaptureTamed(W, Mounts);
+		Data.TamedMounts.Reset(Mounts.Num());
+		for (const FQRMountRecord& R : Mounts)
+		{
+			FQRMountSaveData& S = Data.TamedMounts.AddDefaulted_GetRef();
+			S.SpeciesId = R.SpeciesId;   S.Location = R.Location;   S.Yaw = R.Yaw;
+			S.Health = R.Health;         S.DaysTamed = R.DaysTamed; S.bIsTamed = R.bIsTamed;
+			S.Stress = R.Stress;         S.HoursSinceLastCare = R.HoursSinceLastCare;
+			S.MountName = R.MountName;   S.KeeperName = R.KeeperName;
+		}
 
 		if (UQRLootedRegistry* Looted = W->GetSubsystem<UQRLootedRegistry>())
 		{
@@ -2888,9 +2957,11 @@ void AQRGameMode::SpawnColonyInfrastructure()
 	// colonists collect a weapon here before they fight).
 	if (!HasNear(AQRArmoryRackActor::StaticClass()))
 	{
-		if (Place(UQRBuildModeComponent::WeaponRackPieceId(), Center + FVector(900.0f, -500.0f, 0.0f), 90.0f))
+		if (AActor* RackPiece = Place(UQRBuildModeComponent::WeaponRackPieceId(), Center + FVector(900.0f, -500.0f, 0.0f), 90.0f))
 		{
 			++Placed;
+			// Two spears to start with; the militia makes the rest.
+			if (AQRArmoryRackActor* Rack = Cast<AQRArmoryRackActor>(RackPiece)) Rack->AddKits(2);
 		}
 	}
 

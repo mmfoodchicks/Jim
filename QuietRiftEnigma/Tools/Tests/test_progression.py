@@ -173,12 +173,61 @@ def station_pieces():
     return out
 
 
+def _seeder_list(name):
+    tree = ast.parse(_read(os.path.join(SCRIPTS, "qr_seed_data_tables.py")))
+    for node in tree.body:
+        if isinstance(node, ast.Assign) and getattr(node.targets[0], "id", "") == name:
+            return ast.literal_eval(node.value)
+    return []
+
+
+def power_rules():
+    """Electric power, read from the code the game runs.
+
+    Returns (pieces, makers, required_tags, native):
+      pieces         {piece id: (node, [(item, qty)])} from the catalogue seeder
+      makers         piece ids that put power on a grid (QRPowerRules.h)
+      required_tags  station tags that cannot work without power
+      native         {piece id: (node, [(item, qty)])} from AQRPowerPiece::Plans
+    """
+    pieces = {r[0]: (r[3], list(r[4])) for r in _seeder_list("POWER_PIECES")}
+    rules = _read(os.path.join(SOURCE, "QRLogistics", "Public", "QRPowerRules.h"))
+    makers = set()
+    for pid, kind in re.findall(r'\{"(PL_[A-Z0-9_]+)",\s*"[^"]+",\s*Kind::(\w+)', rules):
+        if kind in ("Generator", "Solar", "Wind"):
+            makers.add(pid)
+    body = rules[rules.index("constexpr Need StationNeed"):]
+    body = body[:body.index("return Need::None")]
+    required = set(re.findall(r'Tag == "(Station\.\w+)"', body[body.index("Need::Optional;"):]))
+    native = {}
+    cpp = _read(os.path.join(GAME, "QRPowerPiece.cpp"))
+    for pid, node, costs in re.findall(
+            r'Row\(TEXT\("(PL_[A-Z0-9_]+)"\), TEXT\("(\w+)"\),\s*\{(.*?)\}\)\);', cpp, re.S):
+        native[pid] = (node, [(i, int(q)) for i, q in re.findall(r'TEXT\("(\w+)"\), (\d+)', costs)])
+    return pieces, makers, required, native
+
+
 def build_piece_costs():
     """{piece: set(item ids)} for the cabin plans and the camp pieces."""
     out = {}
     for fn in ("QRFramePiece.cpp", "QRBuildModeComponent.cpp"):
         ids = set(re.findall(r'TEXT\("((?:MAT|CMP|CON)_[A-Z0-9_]+)"\)', _read(os.path.join(GAME, fn))))
         out[fn] = ids
+    return out
+
+
+def micro_research():
+    """[(id, [(item, qty)])] from DT_MicroResearch.csv."""
+    import csv
+    out = []
+    with io.open(os.path.join(imp.DATA_DISK, "DT_MicroResearch.csv"), encoding="utf-8-sig", newline="") as f:
+        for row in csv.DictReader(f):
+            cost = []
+            for part in row["RequiredItems"].split("+"):
+                if part.strip():
+                    iid, _, qty = part.strip().partition(":")
+                    cost.append((iid, int(qty or 1)))
+            out.append((row["MicroResearchId"], cost))
     return out
 
 
@@ -199,6 +248,12 @@ def main():
     stations_by_tag = station_pieces()
     pieces = build_piece_costs()
     RESEARCH = "Station.ResearchBench"
+    # Electric power: a station that needs it counts as built only once a
+    # piece that makes power has been built. If the only road to that piece
+    # runs through such a station, neither is ever reached and both fail.
+    power_pieces, power_makers, power_tags, power_native = power_rules()
+    POWER = "(electric power)"
+    placed = set()
 
     have, why = set(), {}
     built = {"Station.Hand", "Station.Workbench"}     # hands + the starter bench
@@ -220,8 +275,15 @@ def main():
         for iid, need, where in sources:
             if iid not in have and tool_ok(need):
                 have.add(iid); why[iid] = where; changed = True
+        for pid, (node, cost) in power_pieces.items():
+            if pid not in placed and (not node or node in unlocked) and all(i in have for i, _q in cost):
+                placed.add(pid); changed = True
+                if pid in power_makers and POWER not in built:
+                    built.add(POWER)
         for tag, (_pid, node, cost) in stations_by_tag.items():
             if tag in built:
+                continue
+            if tag in power_tags and POWER not in built:
                 continue
             # Cookfire: the camp piece (TN_PRIM_FIRE) is the one players use.
             gate = "TN_PRIM_FIRE" if tag == "Station.Cookfire" and "TN_PRIM_FIRE" in nodes else node
@@ -270,11 +332,27 @@ def main():
         if r["station"] and r["station"] not in built:
             miss.append("station " + r["station"])
         bad(r["id"], "recipe: needs " + ", ".join(miss))
+    if not power_pieces or not power_makers or not power_tags:
+        bad("QRPowerRules.h", "power: could not read the pieces, the makers or the stations that need power")
+    if power_native != power_pieces:
+        for pid in sorted(set(power_native) | set(power_pieces)):
+            if power_native.get(pid) != power_pieces.get(pid):
+                bad(pid, "power piece: AQRPowerPiece::Plans and POWER_PIECES in qr_seed_data_tables.py differ")
+    if POWER not in built:
+        bad(POWER, "power loop: no generator, solar array or wind spire can be built without a bench that needs power")
+    for pid in sorted(set(power_pieces) - placed):
+        node, cost = power_pieces[pid]
+        miss = [i for i, _q in cost if i not in have]
+        if node and node not in unlocked:
+            miss.append("research " + node)
+        bad(pid, "power piece: needs " + ", ".join(miss))
     used_stations = {r["station"] for r in recipes if r["station"]} | {RESEARCH}
     for tag in sorted(used_stations - built):
         if tag in stations_by_tag:
             pid, node, cost = stations_by_tag[tag]
             miss = [i for i, _q in cost if i not in have]
+            if tag in power_tags and POWER not in built:
+                miss.append("electric power")
             if node and node not in unlocked:
                 miss.append("research " + node)
             bad(pid, "station {}: needs {}".format(tag, ", ".join(miss)))
@@ -283,6 +361,13 @@ def main():
     for fn, ids in sorted(pieces.items()):
         for iid in sorted(ids - have):
             bad(fn + ":" + iid, "build cost item in {} cannot be obtained".format(fn))
+    # Micro-research (DT_MicroResearch.csv): every stack is paid at a
+    # Research Bench with items a player can get. "ID:0" is a part that
+    # must be present and is kept.
+    for mid, cost in micro_research():
+        miss = [i for i, _q in cost if i not in have]
+        if miss:
+            bad(mid, "micro-research: cost item cannot be obtained: " + ", ".join(miss))
     masses = item_masses()
     pending = []
     if not masses:
@@ -313,9 +398,9 @@ def main():
     fresh = {k: v for k, v in problems.items() if k not in ACCEPTED}
     stale = sorted(k for k in ACCEPTED if k not in problems)
     print("progression: {} items reachable of {} in the item table; {}/{} recipes; "
-          "{}/{} research nodes; stations built: {}".format(
+          "{}/{} research nodes; stations built: {}; power pieces: {}/{}".format(
               len(known & have), len(known), len(done), len(recipes),
-              len(unlocked), len(nodes), len(built)))
+              len(unlocked), len(nodes), len(built - {POWER}), len(placed), len(power_pieces)))
     for line in pending:
         print("pending (item mass, not the recipe): " + line)
     if unplaced:

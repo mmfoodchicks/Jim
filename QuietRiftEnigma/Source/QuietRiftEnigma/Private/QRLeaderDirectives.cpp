@@ -3,6 +3,7 @@
 // The rules (clause grammar, progress, board order, pressure) are in
 // QRDirectiveRules.h; this file only reads the world and applies them.
 #include "QRMissionDirector.h"
+#include "QRColonyActorIndex.h"
 #include "QRDirectiveRules.h"
 #include "QRCropRules.h"
 #include "QRWorkRules.h"
@@ -110,7 +111,7 @@ namespace QRDirectiveBoard
 		int32 Total=0;
 		if (What=="Stock")
 		{
-			for (TActorIterator<AQRDepotActor> It(World); It; ++It)
+			for (AQRDepotActor* It : UQRColonyActorIndex::Depots(World))
 			{
 				if (!It->Storage || FVector::DistSquared(It->GetActorLocation(),Colony.Office)>8000.*8000.) continue;
 				for (const auto& Item : It->Storage->Items)
@@ -133,7 +134,7 @@ namespace QRDirectiveBoard
 		}
 		if (What=="Pieces")
 		{
-			if (Arg=="Depot") { for (TActorIterator<AQRDepotActor> It(World); It; ++It) ++Total; }
+			if (Arg=="Depot") Total=UQRColonyActorIndex::Depots(World).Num();
 			else if (Arg=="Bench") { for (TActorIterator<AQRCraftingBench> It(World); It; ++It) ++Total; }
 			else if (Arg=="Rack") { for (TActorIterator<AQRArmoryRackActor> It(World); It; ++It) ++Total; }
 			else if (Arg=="Plot") { for (TActorIterator<AQRFarmPlotActor> It(World); It; ++It) ++Total; }
@@ -160,7 +161,7 @@ namespace QRDirectiveBoard
 				Job=StaticEnum<EQRNPCRole>()->GetValueByNameString(FString(ANSI_TO_TCHAR(Clause.Param)));
 				if (Job==INDEX_NONE) return -1;
 			}
-			for (TActorIterator<AQRNPCColonist> It(World); It; ++It)
+			for (AQRNPCColonist* It : UQRColonyActorIndex::Colonists(World))
 			{
 				if (!It->bRecruited || It->IsColonistDead()) continue;
 				if (bDirty ? (It->ColonistRole==EQRNPCRole::Farmer && It->WashHoursLeft<=0.f && QRCrop::Dirty(It->CropContam)) :
@@ -260,10 +261,8 @@ void UQRMissionDirector::EvaluateDepartment(AQRNPCColonist* Head,const FVector& 
 	const QRDirectiveBoard::FColony Colony{World,Game,Office};
 	TArray<QRDirectiveBoard::FEntry> All;
 	QRDirectiveBoard::Rows(LeaderDirectiveTable,All);
-	const auto Tell=[this](const FText& Line)
-	{
-		if (AQRCharacter* Player=HookedPlayer.Get()) Player->NotifyHUD(Line);
-	};
+	// Every player in the session hears a desk, not only the host.
+	const auto Tell=[this](const FText& Line) { TellAll(Line); };
 
 	int32 Out=0;                                        // requests out across every desk
 	const QRDirectiveBoard::FEntry* Mine=nullptr;       // this desk's live request
@@ -469,6 +468,35 @@ void UQRMissionDirector::EvaluateDepartment(AQRNPCColonist* Head,const FVector& 
 		return;
 	}
 	QRDirectiveBoard::MirrorLegacy(Live,Game->WorkOrders);
+}
+
+void UQRMissionDirector::ReleaseHeadlessDesks(const TArray<EQRNPCRole>& Staffed,float Hours)
+{
+	UWorld* World=GetWorld();
+	AQRGameMode* Game=World ? World->GetAuthGameMode<AQRGameMode>() : nullptr;
+	if (!Game || Game->bCreativeMode || Hours<=0.f) return;
+	TArray<QRDirectiveBoard::FEntry> All;
+	for (FQRDirectiveSaveData& State : DirectiveStates)
+	{
+		if (!State.bActive) { HeadlessHours.Remove(State.Id); continue; }
+		if (All.IsEmpty()) QRDirectiveBoard::Rows(LeaderDirectiveTable,All);
+		const FName Id=State.Id;
+		const QRDirectiveBoard::FEntry* Entry=All.FindByPredicate(
+			[&](const QRDirectiveBoard::FEntry& Each) { return Each.Id==Id; });
+		// A row the table no longer has is headless too.
+		if (Entry && Staffed.Contains(Entry->Row.LeaderRole)) { HeadlessHours.Remove(Id); continue; }
+		float& Waited=HeadlessHours.FindOrAdd(Id);
+		Waited+=Hours;
+		if (Waited<6.f) continue;
+		HeadlessHours.Remove(Id);
+		if (Game->ColonyLeader) Game->ColonyLeader->RemoveDirective(Id);
+		EndDirective(Id,false);
+		Game->ActiveMissionIds.Remove(Id);
+		QRDirectiveBoard::Close(State,0.f);
+		QRDirectiveBoard::MirrorLegacy(State,Game->WorkOrders);
+		TellAll(FText::Format(NSLOCTEXT("QR","DirHeadless","{0}: withdrawn. That desk has no lead."),
+			Entry ? Entry->Row.Title : NSLOCTEXT("QR","DirUnnamed","A leader's request")));
+	}
 }
 
 void UQRMissionDirector::NoteWallDone(const FGuid& WallId)

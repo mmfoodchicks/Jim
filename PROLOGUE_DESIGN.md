@@ -123,7 +123,7 @@ The rule for this section: every number below is used somewhere, in a line of di
 | 21:00 | Ring despin begins | ORA, Hollis |
 | 23:55 | Impact, about 45 minutes before periapsis | Pod sequence |
 | 00:41 (3 Feb) | Planned moon orbit insertion burn, which never happens | Title card |
-| About 03 Feb, 05:00 local surface time | Pod lands at the dawn terminator | Surface start |
+| About 03 Feb, first light (06:00 local surface time) | Pod lands at the dawn terminator | Surface start |
 
 ### 2.2 The ship
 
@@ -228,7 +228,7 @@ The stream:
 
 ### 2.9 Landing site and time
 
-- Pods land along the **dawn terminator**, the side of the moon turning into sunlight. The game clock starts at **05:00** on Day 1, so in this code the sun crosses the horizon at 06:00. See §8.2 for how that compresses to about 50 real seconds.
+- Pods land along the **dawn terminator**, the side of the moon turning into sunlight. The game clock starts at sunrise on Day 1 (§8.2), so the light comes up while the player is getting to their feet.
 - **"Reach daylight" in MQ_000 is literal:** walk out of the smoke and watch the sunrise.
 - At first light the sky is the canon blue: Rayleigh scattering in the N₂/O₂ atmosphere, dimmer than Earth's. Jupiter is a cream-banded 4° disk low in the west.
 
@@ -721,10 +721,8 @@ At t = 99 the director runs **Handoff** (§9.2). The black screen and tinnitus c
 
 ### 8.2 Clock
 
-- On a crash-pod fresh world, `WorldTimeSeconds = DayLengthRealSeconds × 5/24`. That is **05:00**, 250 s.
-- `AQRSkyManager` puts the sun at pitch 0° at 06:00 **(exists: −90° midnight, 0° sunrise, +90° noon)**.
-- With `DayLengthRealSeconds = 1200` **(exists)**, one game hour is 50 real seconds. **Sunrise comes about 50 s after fade-in.**
-- At 05:00 the sun is at −15° (nautical twilight): a deep blue pre-dawn that reads through the smoke.
+- Corrected 2026-12-22: the clock needs no offset. `GetDayProgress()` is 0 at **sunrise**, 0.25 at noon, 0.5 at sunset and 0.75 at midnight, and the day number turns at dawn, so every new world already opens on the dawn terminator. `QRWorldClock::HourOfDay` turns progress into o'clock.
+- With `DayLengthRealSeconds = 1200` **(exists)**, one game hour is 50 real seconds. The sun stands 17° up after the first minute.
 
 ### 8.3 Beats and objectives
 

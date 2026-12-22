@@ -85,6 +85,9 @@ public:
 	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Loot")
 	bool TryLoot(AActor* Looter);
 
+	// How many units of the last TryLoot did not fit and went on the ground.
+	int32 Spilled = 0;
+
 	UFUNCTION(BlueprintPure, Category = "Loot")
 	bool IsLooted() const { return bHasBeenLooted; }
 

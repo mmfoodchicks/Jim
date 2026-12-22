@@ -7,7 +7,10 @@
 #include "QRCampFood.h"
 #include "QRFuelRules.h"
 #include "QRResearchComponent.h"
+#include "QRMicroResearchRules.h"
+#include "QRPowerRules.h"
 #include "GameFramework/GameStateBase.h"
+#include "GameFramework/Pawn.h"
 #include "Net/UnrealNetwork.h"
 #include "UObject/UnrealType.h"
 
@@ -28,12 +31,56 @@ void UQRCraftingComponent::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>&
 	DOREPLIFETIME(UQRCraftingComponent, bIsBlocked);
 	DOREPLIFETIME(UQRCraftingComponent, BlockerReason);
 	DOREPLIFETIME(UQRCraftingComponent, FuelSeconds);
+	DOREPLIFETIME(UQRCraftingComponent, PowerState);
+	DOREPLIFETIME(UQRCraftingComponent, PowerPercent);
+}
+
+void UQRCraftingComponent::SetPower(uint8 NewState, float Ratio)
+{
+	PowerState   = NewState;
+	PowerPercent = uint8(FMath::Clamp(FMath::RoundToInt(Ratio * 100.0f), 0, 100));
+}
+
+float UQRCraftingComponent::GetPowerRate() const
+{
+	return QRPower::BenchRate(QRPower::Need(PowerNeed), QRPower::State(PowerState), float(PowerPercent) / 100.0f);
+}
+
+float UQRCraftingComponent::GetPowerDrawKW() const
+{
+	if (PowerNeed == 0) return 0.0f;
+	return PowerLoadKW * (CurrentRecipeId.IsNone() ? QRPower::IdleShare : 1.0f);
+}
+
+FText UQRCraftingComponent::GetPowerLine() const
+{
+	if (PowerNeed == 0) return FText::GetEmpty();
+	const QRPower::State Now = QRPower::State(PowerState);
+	FString Line = FString(ANSI_TO_TCHAR(QRPower::StateWord(Now)));
+	if (Now == QRPower::State::Brownout) Line += FString::Printf(TEXT(" (%d %% of what the grid needs)"), int32(PowerPercent));
+	Line += TEXT(". ");
+	Line += ANSI_TO_TCHAR(QRPower::Advice(QRPower::Need(PowerNeed), Now));
+	return FText::FromString(Line);
 }
 
 static bool QRIsInReach(const UActorComponent* Inv, const AActor* Bench, float MaxDistCm);
 
 namespace QRCraftFuel
 {
+	// Colony studies that add to what a recipe puts out (QRMicroResearchRules.h).
+	static FName YieldStudy(FName OutputId)
+	{
+		static const FName Leather(TEXT("HarvestYield_Leather"));
+		static const FName Filter(TEXT("WaterFilterRate"));
+		static const FName Sheet(TEXT("MAT_LEATHER_SHEET"));
+		static const FName Pellets(TEXT("CON_FILTER_PELLETS_POUCH"));
+		static const FName Membrane(TEXT("CON_FILTER_MEMBRANE"));
+		static const FName Insert(TEXT("CON_FILTER_INSERT"));
+		if (OutputId == Sheet) return Leather;
+		if (OutputId == Pellets || OutputId == Membrane || OutputId == Insert) return Filter;
+		return NAME_None;
+	}
+
 	// What one unit of Id is worth in a fire of this kind (0 = not fuel).
 	static float Worth(FName Id, int32 FireKind)
 	{
@@ -377,6 +424,9 @@ bool UQRCraftingComponent::RelayReaches(const UQRCraftingComponent* Target) cons
 	if (Target == this || Target->GetOwner() == GetOwner()) return true;
 	// A relay only speaks for a player's own pawn, never bench to bench.
 	if (!RequesterInventory() || RequesterInventory()->GetOwner() != GetOwner()) return false;
+	// Never another player's hands: their crafter has no reach limit and
+	// pays from their pack, so a guest could craft out of it or cancel it.
+	if (Target->GetOwner()->IsA<APawn>()) return false;
 	// The bench's own reach, plus slack for a guest's lag.
 	const float Reach = Target->MaxBoundInventoryDistanceCm;
 	return Reach <= 0.0f || FVector::DistSquared(GetOwner()->GetActorLocation(),
@@ -1016,6 +1066,8 @@ void UQRCraftingComponent::DeliverOutput(FName ItemId, int32 Quantity, TArray<FN
 		// can't reach the player drops at the bench as a world item.
 		EmitOverflow(ItemId, Left);
 	}
+	// No pocket in reach and no storage on the owner: the ground, not nowhere.
+	else EmitOverflow(ItemId, Quantity);
 
 	for (int32 i = 0; i < Quantity; ++i)
 	{
@@ -1071,7 +1123,9 @@ void UQRCraftingComponent::StartNextRecipe()
 	}
 
 	// Start the timer.
-	const float Time = FMath::Max(Row->CraftTimeSeconds * CraftSpeedMultiplier, 0.0f);
+	// Crafting Efficiency (colony study) shortens every recipe, bench or hands.
+	const float Time = FMath::Max(Row->CraftTimeSeconds * CraftSpeedMultiplier
+		* UQRResearchComponent::ColonyBonus(this, FName(TEXT("CraftTimeReduction"))), 0.0f);
 	CurrentRecipeId            = NextId;
 	CurrentTaskTotalTime       = Time;
 	CurrentTaskTimeRemaining   = Time;
@@ -1096,7 +1150,14 @@ void UQRCraftingComponent::CompleteCurrentRecipe()
 		{
 			// Per-output yield-chance roll
 			if (O.YieldChance < 1.0f && FMath::FRand() > O.YieldChance) continue;
-			DeliverOutput(O.ItemId, O.Quantity, Delivered);
+			int32 Quantity = O.Quantity;
+			// Tanning Efficiency and Water Filter Efficiency: the part of a
+			// unit a study adds is carried to this bench's next craft.
+			if (const FName Study = QRCraftFuel::YieldStudy(O.ItemId); !Study.IsNone())
+			{
+				Quantity = QRMicro::ScaleCount(Quantity, UQRResearchComponent::ColonyBonus(this, Study), StudyCarry.FindOrAdd(Study));
+			}
+			DeliverOutput(O.ItemId, Quantity, Delivered);
 		}
 	}
 
@@ -1170,6 +1231,26 @@ void UQRCraftingComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 		PublishFuel(false);
 	}
 
+	// Power: a station that needs it waits, with its job and inputs kept,
+	// until the grid is back. A station that only likes it never waits.
+	const float PowerRate = GetPowerRate();
+	if (PowerRate <= 0.0f && (!CurrentRecipeId.IsNone() || RecipeQueue.Num() > 0))
+	{
+		if (!bPowerBlocked || !bIsBlocked)
+		{
+			bPowerBlocked = true;
+			const FText Out = GetPowerLine();
+			SetBlocker(Out);
+			OnFailed.Broadcast(!CurrentRecipeId.IsNone() ? CurrentRecipeId : RecipeQueue[0], Out);
+		}
+		return;
+	}
+	if (bPowerBlocked)
+	{
+		bPowerBlocked = false;
+		ClearBlocker();
+	}
+
 	// Idle: try to start the next queued recipe.
 	if (CurrentRecipeId.IsNone())
 	{
@@ -1178,7 +1259,7 @@ void UQRCraftingComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 	}
 
 	// Advance current task.
-	CurrentTaskTimeRemaining -= DeltaTime*CrewRate;
+	CurrentTaskTimeRemaining -= DeltaTime*CrewRate*PowerRate;
 	if (CurrentTaskTimeRemaining > 0.0f)
 	{
 		OnProgress.Broadcast(CurrentRecipeId, GetCurrentProgress01());

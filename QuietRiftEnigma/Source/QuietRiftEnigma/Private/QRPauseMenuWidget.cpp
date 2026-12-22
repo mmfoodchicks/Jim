@@ -118,7 +118,7 @@ TSharedRef<SWidget> UQRPauseMenuWidget::RebuildWidget()
 		{
 			SaveButton->SetIsEnabled(false);
 			SetSaveStatus(bOnShip ? TEXT("The ship keeps its own log.")
-				: (!GM && !bSolo ? TEXT("Only the host can save.") : TEXT("Saving unavailable.")),QRFieldUI::Soft);
+				: (!GM && !bSolo ? TEXT("Only the host can save.") : TEXT("Saving is not ready yet. Try again shortly.")),QRFieldUI::Soft);
 		}
 	}
 	return Super::RebuildWidget();
@@ -156,7 +156,7 @@ void UQRPauseMenuWidget::HandleSaveComplete(bool bSuccess)
 	}
 	else
 	{
-		SetSaveStatus(TEXT("Save failed"), FLinearColor(0.95f, 0.45f, 0.40f, 1.0f));
+		SetSaveStatus(TEXT("Save failed. Try again."), QRFieldUI::Alert);
 		QRUISound::PlayDeny(this);
 	}
 }
@@ -218,7 +218,7 @@ void UQRPauseMenuWidget::HandleSave()
 	AQRGameMode* GM = GetWorld() ? GetWorld()->GetAuthGameMode<AQRGameMode>() : nullptr;
 	if (!GM || !GM->SaveSystem)
 	{
-		SetSaveStatus(TEXT("Can't save here"), FLinearColor(0.95f, 0.45f, 0.40f, 1.0f));
+		SetSaveStatus(TEXT("Can't save here"), QRFieldUI::Alert);
 		QRUISound::PlayDeny(this);
 		return;
 	}
@@ -229,7 +229,7 @@ void UQRPauseMenuWidget::HandleSave()
 	if (!GM->QuickSave())
 	{
 		UnbindSaveComplete();
-		SetSaveStatus(GM->IsSaveProtected() ? TEXT("Load failed. Previous save protected.") : TEXT("Can't save right now"), FLinearColor(0.95f, 0.45f, 0.40f, 1.0f));
+		SetSaveStatus(GM->IsSaveProtected() ? TEXT("Load failed. Previous save protected.") : TEXT("Can't save right now"), QRFieldUI::Alert);
 		QRUISound::PlayDeny(this);
 	}
 }
@@ -300,7 +300,7 @@ void UQRPauseMenuWidget::RestoreAfterTravelFailure()
 		if (TravelPawn.IsValid() && PC->GetPawn() == TravelPawn.Get()) TravelPawn->EnableInput(PC);
 	}
 	TravelPawn.Reset();
-	SetSaveStatus(TEXT("Could not open the main menu. Try again."), FLinearColor(0.95f, 0.45f, 0.40f, 1.0f));
+	SetSaveStatus(TEXT("Could not open the main menu. Try again."), QRFieldUI::Alert);
 }
 
 void UQRPauseMenuWidget::HandleQuitToDesktop()

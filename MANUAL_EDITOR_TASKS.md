@@ -256,6 +256,21 @@ Everything else either ships in C++ or runs from `qr_update.run()`.
 
 Cross items off with `[x]`. These are the checks Claude cannot do; the newest batches are first.
 
+### Electric power and colony studies (December 22)
+
+Code is in, not compiled in Unreal and not played. After `run()` (it adds seven `PL_*` rows to the build table):
+
+1. Research **Power Engineering Tier 2** (needs an Inverter Module from a wreck). The build menu then lists seven pieces under **Power**.
+2. Place a **Fuel Generator** within 12 m of an Electronics or Chem Bench. Before fuel, the bench panel reads "Power: No power" and a queued recipe waits. Aim at the generator and press F with charcoal in the pack: the prompt reads "running", the panel reads "Powered", the recipe runs.
+3. A Grinder, Machine Bench or Armory Bench in reach reads "Running 25 % faster on power" and still works with the generator off.
+4. Put more benches to work than 3 kW covers: the panel reads "Brownout (N % ...)" and recipes slow down. A Floodlight Post goes dark under 60 %.
+5. Add a **Battery Bank**: the generator charges it, and with the generator switched off (F with no fuel in the pack) the benches keep running until it is empty.
+6. A **Power Relay** 25 m away carries the line to a second bench group.
+7. A **Solar Array** makes power by day only; a **Wind Spire** day and night.
+8. Save, quit, Continue: fuel, battery charge and switched-off pieces come back.
+9. With a second player joined: the guest sees the same prompts and panel lines, and their F fuels and switches pieces.
+10. Research Bench, **Studies** tab: pay for a level of Crafting Efficiency, watch the bar fill, and the same recipe takes 5 % less time afterwards. The guest sees the level too.
+
 ### VERA assistant (December 18)
 
 Rebuild with the editor closed (new C++ files). No Python step. In Play, open the console:

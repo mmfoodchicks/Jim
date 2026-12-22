@@ -1,8 +1,12 @@
 #include "QRCodexWidget.h"
+#include "QRItemCatalog.h"
 #include "QRFieldBrowser.h"
 #include "Components/WrapBox.h"
 #include "Components/EditableTextBox.h"
 #include "QRCodexSubsystem.h"
+#include "QRCharacter.h"
+#include "QRColonyBoardComponent.h"
+#include "QRStoryText.h"
 #include "QRUISound.h"
 #include "QRUIInput.h"
 #include "Blueprint/WidgetTree.h"
@@ -32,7 +36,8 @@ void UQRCodexCategoryButton::HandleClicked()
 {
 	QRUISound::PlayClick(this);
 	if (!Owner.IsValid()) return;
-	if (EntryId.IsNone()) Owner->SetCategory(Category);
+	if (Course) Owner->CommitCourse(Course);
+	else if (EntryId.IsNone()) Owner->SetCategory(Category);
 	else Owner->SelectEntry(EntryId);
 }
 
@@ -95,9 +100,47 @@ namespace QRJournal
 		return Cat.ToString();
 	}
 
+	// The main story's chapters are pages too: one per mission reached, in
+	// order, plus the colony's record once it is written. Built from the
+	// replicated board, so a guest reads the same story.
+	const FName StorySection(TEXT("Story"));
+	const int32 RecordPage=QRStory::Count;
+	FName StoryId(int32 Index) { return FName(*FString::Printf(TEXT("QRStory_%02d"),Index)); }
+	int32 StoryIndex(FName Id)
+	{
+		const FString Text=Id.ToString();
+		return Text.StartsWith(TEXT("QRStory_")) ? FCString::Atoi(*Text.RightChop(8)) : INDEX_NONE;
+	}
+	void StoryPages(const UQRColonyBoardComponent* Board,TArray<FQRCodexEntry>& Out)
+	{
+		if (!Board || !Board->Story.bOn) return;
+		const FQRStoryBoard& Told=Board->Story;
+		for (int32 I=0; I<QRStory::Count; ++I)
+		{
+			const bool bDone=(Told.Finished>>I)&1;
+			if (!bDone && I!=Told.Mission) continue;
+			FQRCodexEntry E;
+			E.Id=StoryId(I);
+			E.Category=StorySection;
+			E.DisplayName=FText::FromString(QRStoryText::Words(QRStory::Table[I].Title));
+			E.State=bDone ? State::Known : State::Observed;
+			Out.Add(E);
+		}
+		if (!Told.Report.IsEmpty())
+		{
+			FQRCodexEntry E;
+			E.Id=StoryId(RecordPage);
+			E.Category=StorySection;
+			E.DisplayName=FText::FromString(TEXT("The colony's record"));
+			E.State=State::Known;
+			Out.Add(E);
+		}
+	}
+
 	TArray<FQRCodexEntry> Visible(UQRCodexSubsystem* Book)
 	{
 		TArray<FQRCodexEntry> Result;
+		StoryPages(UQRColonyBoardComponent::Get(Book),Result);
 		for (const auto& Page : Guides)
 		{
 			FQRCodexEntry E;
@@ -123,7 +166,8 @@ namespace QRJournal
 	FString Title(const FQRCodexEntry& E)
 	{
 		if (E.State==State::Undiscovered) return TEXT("Unidentified");
-		return E.DisplayName.IsEmpty() ? E.Id.ToString() : E.DisplayName.ToString();
+		// An entry without a written name still reads as words, never as its row id.
+		return E.DisplayName.IsEmpty() ? FQRItemCatalog::DisplayNameOf(E.Id).ToString() : E.DisplayName.ToString();
 	}
 }
 
@@ -159,6 +203,10 @@ void UQRCodexWidget::NativeConstruct()
 void UQRCodexWidget::NativeDestruct()
 {
 	if (Codex) Codex->OnEntryUpdated.RemoveDynamic(this,&UQRCodexWidget::HandleDiscovery);
+	if (CouncilHandle.IsValid())
+		if (UQRColonyRelayComponent* Relay=UQRColonyRelayComponent::For(Cast<AQRCharacter>(GetOwningPlayerPawn())))
+			Relay->OnAnswer.Remove(CouncilHandle);
+	CouncilHandle.Reset();
 	Codex = nullptr;
 	Super::NativeDestruct();
 }
@@ -190,7 +238,7 @@ void UQRCodexWidget::RefreshCategories()
 {
 	if (!CategoryTabs || !Codex) return;
 	CategoryTabs->ClearChildren();
-	TArray<FName> Categories = {NAME_None,TEXT("Flora"),TEXT("Fauna"),TEXT("Survival"),
+	TArray<FName> Categories = {NAME_None,QRJournal::StorySection,TEXT("Flora"),TEXT("Fauna"),TEXT("Survival"),
 		TEXT("Item"),TEXT("Biome"),TEXT("POI")};
 	const auto Records = QRJournal::Visible(Codex);
 	TMap<FName,int32> Counts;
@@ -233,6 +281,10 @@ void UQRCodexWidget::RefreshEntryList()
 	});
 	Entries.Sort([](const FQRCodexEntry& A,const FQRCodexEntry& B)
 	{
+		// The story first and in the order it happened; the rest by name.
+		const int32 ChapterA=QRJournal::StoryIndex(A.Id), ChapterB=QRJournal::StoryIndex(B.Id);
+		if (ChapterA!=INDEX_NONE || ChapterB!=INDEX_NONE)
+			return ChapterB==INDEX_NONE || (ChapterA!=INDEX_NONE && ChapterA<ChapterB);
 		return QRJournal::Title(A)<QRJournal::Title(B);
 	});
 	if (!Entries.ContainsByPredicate([this](const FQRCodexEntry& E){return E.Id==SelectedId;}))
@@ -243,7 +295,8 @@ void UQRCodexWidget::RefreshEntryList()
 	int32 Complete = 0, GuideCount = 0;
 	for (const auto& E : Entries)
 	{
-		const bool bGuide = QRJournal::Guide(E.Id)!=nullptr;
+		const bool bChapter = QRJournal::StoryIndex(E.Id)!=INDEX_NONE;
+		const bool bGuide = bChapter || QRJournal::Guide(E.Id)!=nullptr;
 		if (bGuide) ++GuideCount;
 		else if (E.State>=EQRCodexDiscoveryState::Known) ++Complete;
 		auto* B = WidgetTree->ConstructWidget<UQRCodexCategoryButton>(UQRCodexCategoryButton::StaticClass());
@@ -252,11 +305,11 @@ void UQRCodexWidget::RefreshEntryList()
 		QRFieldUI::Style(B,E.Id==SelectedId ? QRFieldUI::Action : QRFieldUI::Well);
 		auto* Card = QRFieldMenu::Card(WidgetTree,B);
 		QRFieldMenu::Wrap(WidgetTree,Card,Title(E),15,QRFieldUI::Paper,3);
-		QRFieldMenu::Wrap(WidgetTree,Card,QRJournal::Label(E.Category)+TEXT("    /    ")+(bGuide ? TEXT("Guide") : Stage(E.State)),
+		QRFieldMenu::Wrap(WidgetTree,Card,QRJournal::Label(E.Category)+TEXT("    /    ")+(bChapter ? (E.State>=EQRCodexDiscoveryState::Known ? TEXT("Done") : TEXT("Now")) : bGuide ? TEXT("Guide") : Stage(E.State)),
 			11,E.State>=EQRCodexDiscoveryState::Known ? QRFieldUI::Dawn : QRFieldUI::Ice);
 		EntryList->AddChild(B);
 	}
-	ProgressText->SetText(FText::FromString(FString::Printf(TEXT("%d discoveries    /    %d researched or mastered    /    %d guides"),Entries.Num()-GuideCount,Complete,GuideCount)));
+	ProgressText->SetText(FText::FromString(FString::Printf(TEXT("%d discoveries    /    %d researched or mastered    /    %d story and guide pages"),Entries.Num()-GuideCount,Complete,GuideCount)));
 	ShowDetail();
 }
 
@@ -299,6 +352,11 @@ void UQRCodexWidget::ShowDetail()
 		QRFieldMenu::Wrap(WidgetTree,Body,Query.IsEmpty()
 			? TEXT("Explore to fill your journal. Aim at an animal or its remains within 35 m and hold V to study it.")
 			: TEXT("No matching records. Try All entries or press Esc to clear the search."),14,QRFieldUI::Soft);
+		return;
+	}
+	if (QRJournal::StoryIndex(SelectedId)!=INDEX_NONE)
+	{
+		ShowStoryPage(Body);
 		return;
 	}
 	if (const auto* Page = QRJournal::Guide(SelectedId))
@@ -354,6 +412,113 @@ void UQRCodexWidget::ShowDetail()
 		SectionHeading(E.Category==TEXT("Fauna") ? TEXT("FIELD STUDY") : TEXT("FINDINGS"));
 		QRFieldMenu::Wrap(WidgetTree,Body,Copy.ToString(),15,QRFieldUI::Paper);
 	}
+}
+
+// One chapter of the main story: why, what was asked, and what it changed.
+// The current chapter shows live counts; The Last Council carries the choice.
+void UQRCodexWidget::ShowStoryPage(UVerticalBox* Body)
+{
+	const UQRColonyBoardComponent* Board=UQRColonyBoardComponent::Get(this);
+	const int32 Index=QRJournal::StoryIndex(SelectedId);
+	if (!Board || !Board->Story.bOn) return;
+	const FQRStoryBoard& Told=Board->Story;
+	if (Index==QRJournal::RecordPage)
+	{
+		QRFieldMenu::Wrap(WidgetTree,Body,TEXT("STORY    /    EPILOGUE"),12,QRFieldUI::Dawn,6,90);
+		QRFieldMenu::Wrap(WidgetTree,Body,TEXT("The colony's record"),21,QRFieldUI::Paper,12);
+		Body->AddChildToVerticalBox(QRFieldUI::Rule(WidgetTree,QRFieldUI::Action,2));
+		for (const FString& Sentence : Told.Report) QRFieldMenu::Wrap(WidgetTree,Body,Sentence,16,QRFieldUI::Paper,10);
+		QRFieldMenu::Wrap(WidgetTree,Body,TEXT("Written on the morning the camp held. The colony goes on."),13,QRFieldUI::Soft);
+		return;
+	}
+	if (Index<0 || Index>=QRStory::Count) return;
+	const QRStory::Row& Row=QRStory::Table[Index];
+	const bool bDone=(Told.Finished>>Index)&1;
+	const bool bNow=!bDone && Index==Told.Mission;
+	const FString Act=Row.Act>=6 ? FString(TEXT("EPILOGUE"))
+		: FString::Printf(TEXT("ACT %d    /    %s"),Row.Act,*QRStoryText::Words(QRStory::ActNames[Row.Act]).ToUpper());
+	QRFieldMenu::Wrap(WidgetTree,Body,FString(TEXT("STORY    /    "))+Act,12,QRFieldUI::Dawn,6,90);
+	QRFieldMenu::Wrap(WidgetTree,Body,QRStoryText::Words(Row.Title),21,QRFieldUI::Paper,12);
+	Body->AddChildToVerticalBox(QRFieldUI::Rule(WidgetTree,QRFieldUI::Action,2));
+	QRFieldMenu::Wrap(WidgetTree,Body,QRStoryText::Words(Row.Story),16,QRFieldUI::Paper,12);
+	QRFieldMenu::Wrap(WidgetTree,Body,bNow ? TEXT("TO DO") : TEXT("WHAT IT TOOK"),12,QRFieldUI::Ice,6,90);
+	for (int32 I=0; I<QRStory::LineCount(Row); ++I)
+	{
+		FString Copy=QRStoryText::Words(Row.Lines[I].Text);
+		if (bNow)
+		{
+			const FString Amount=QRStoryText::Readout(Told,I);
+			if (!Amount.IsEmpty()) Copy+=TEXT("    /    ")+Amount;
+		}
+		QRFieldMenu::Wrap(WidgetTree,Body,Copy,15,bNow && !QRStoryText::LineMet(Told,I) ? QRFieldUI::Paper : QRFieldUI::Soft,4);
+	}
+	if (bDone)
+	{
+		if (Row.Changed[0])
+		{
+			QRFieldMenu::Wrap(WidgetTree,Body,TEXT("WHAT IT CHANGED"),12,QRFieldUI::Ice,6,90);
+			QRFieldMenu::Wrap(WidgetTree,Body,QRStoryText::Words(Row.Changed),15,QRFieldUI::Paper,10);
+		}
+		const int32 Day=Told.DoneDays.IsValidIndex(Index) ? Told.DoneDays[Index] : 0;
+		if (Day>0) QRFieldMenu::Wrap(WidgetTree,Body,FString::Printf(TEXT("Finished on day %d."),Day),13,QRFieldUI::Soft);
+		return;
+	}
+	const FString Help=QRStoryText::Hint(Row,Told,GetOwningPlayerPawn());
+	if (!Help.IsEmpty() && Index!=QRStory::Find("MQ_027"))
+	{
+		QRFieldMenu::Wrap(WidgetTree,Body,TEXT("HOW"),12,QRFieldUI::Ice,6,90);
+		QRFieldMenu::Wrap(WidgetTree,Body,Help,15,QRFieldUI::Paper,10);
+	}
+	if (Index!=QRStory::Find("MQ_027")) return;
+
+	// The council. Every course is named; only one the camp can really
+	// follow can be chosen, and the others say what is missing.
+	QRFieldMenu::Wrap(WidgetTree,Body,TEXT("THE CHOICE"),12,QRFieldUI::Ice,6,90);
+	if (!CouncilNotice.IsEmpty()) QRFieldMenu::Wrap(WidgetTree,Body,CouncilNotice,15,QRFieldUI::Dawn,10);
+	if (bCouncilDone || Told.Ending!=0) return;
+	QRFieldMenu::Wrap(WidgetTree,Body,TEXT("This cannot be taken back. Everyone in the camp lives with it."),14,QRFieldUI::Soft,10);
+	for (const QRStory::Ending Path : {QRStory::Ending::Settlement,QRStory::Ending::Rescue,QRStory::Ending::Escape})
+	{
+		const FString Name=QRStoryText::Words(QRStory::EndingName(Path));
+		if (const char* Why=QRStory::EndingBlock(Path))
+		{
+			QRFieldMenu::Wrap(WidgetTree,Body,Name,15,QRFieldUI::Soft,2);
+			QRFieldMenu::Wrap(WidgetTree,Body,QRStoryText::Words(Why),13,QRFieldUI::Soft,10);
+			continue;
+		}
+		auto* Choice=WidgetTree->ConstructWidget<UQRCodexCategoryButton>(UQRCodexCategoryButton::StaticClass());
+		Choice->Course=uint8(Path);
+		Choice->Owner=this;
+		QRFieldUI::Style(Choice,QRFieldUI::Action);
+		auto* Face=QRFieldMenu::Card(WidgetTree,Choice);
+		QRFieldMenu::Wrap(WidgetTree,Face,Name,16,QRFieldUI::Paper,2);
+		QRFieldMenu::Wrap(WidgetTree,Face,TEXT("Make this moon home. The camp you built is the colony."),13,QRFieldUI::Ice);
+		Body->AddChildToVerticalBox(Choice)->SetPadding(FMargin(0,0,0,10));
+	}
+}
+
+void UQRCodexWidget::CommitCourse(uint8 Course)
+{
+	UQRColonyRelayComponent* Relay=UQRColonyRelayComponent::For(Cast<AQRCharacter>(GetOwningPlayerPawn()));
+	if (!Relay)
+	{
+		CouncilNotice=TEXT("The camp cannot hear you right now. Try again in a moment.");
+		ShowDetail();
+		return;
+	}
+	if (!CouncilHandle.IsValid()) CouncilHandle=Relay->OnAnswer.AddUObject(this,&UQRCodexWidget::HandleCouncilAnswer);
+	bCouncilAsked=true;
+	Relay->Server_CommitCourse(Course);
+}
+
+void UQRCodexWidget::HandleCouncilAnswer(const FString& Message, bool bDone)
+{
+	// The same line carries settlement orders; only our own question is ours.
+	if (!bCouncilAsked) return;
+	bCouncilAsked=false;
+	bCouncilDone=bDone;
+	CouncilNotice=Message;
+	ShowDetail();
 }
 
 void UQRCodexWidget::HandleClose()

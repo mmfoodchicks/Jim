@@ -209,7 +209,8 @@ void UQRPrologueCuePlayer::StopBus(EQRCueBus Bus, float FadeSeconds)
 	for (int32 Index = Live.Num() - 1; Index >= 0; --Index)
 	{
 		if (Live[Index].Bus != Bus) continue;
-		if (UAudioComponent* Audio = Live[Index].Audio)
+		// At the end of a world the components can be gone before this list is.
+		if (UAudioComponent* Audio = Live[Index].Audio; IsValid(Audio))
 		{
 			Audio->bAutoDestroy = true;
 			if (FadeSeconds > 0.f) Audio->FadeOut(FadeSeconds, 0.f); else Audio->Stop();
@@ -225,7 +226,8 @@ void UQRPrologueCuePlayer::StopCue(FName CueId, float FadeSeconds)
 	for (int32 Index = Live.Num() - 1; Index >= 0; --Index)
 	{
 		if (Live[Index].CueId != CueId) continue;
-		if (UAudioComponent* Audio = Live[Index].Audio)
+		// At the end of a world the components can be gone before this list is.
+		if (UAudioComponent* Audio = Live[Index].Audio; IsValid(Audio))
 		{
 			Audio->bAutoDestroy = true;
 			if (FadeSeconds > 0.f) Audio->FadeOut(FadeSeconds, 0.f); else Audio->Stop();

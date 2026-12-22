@@ -13,6 +13,8 @@
 #include "Camera/PlayerCameraManager.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
+#include "GameFramework/CharacterMovementComponent.h"
+#include "GameFramework/GameModeBase.h"
 #include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
 
@@ -27,6 +29,7 @@ namespace QRPrologueFlow
 	static constexpr float MedBayLimitSeconds = 420.f;
 	static constexpr float TravelRetrySeconds = 20.f;
 	static constexpr float StandInBriefSeconds = 4.f;
+	static constexpr float FallRescueCm = 3000.f;          // lower than any deck: the player is outside the hull
 
 	static const FName SayPrefix(TEXT("PRO_Say_"));
 	static const FName BeatBleed(TEXT("OKA_MB_02_L1"));
@@ -128,6 +131,11 @@ void AQRPrologueDirector::BeginPlay()
 	BeatTable = QRPrologueData::LoadTable(QRPrologue::DT_Beats);
 	StationTable = QRPrologueData::LoadTable(QRPrologue::DT_Assessment);
 	DialogueTable = QRPrologueData::LoadTable(QRPrologue::DT_Dialogue);
+
+	// The rows below are read by their raw memory: a table made for another struct is no table.
+	if (BeatTable && BeatTable->GetRowStruct() != FQRPrologueBeatRow::StaticStruct()) BeatTable = nullptr;
+	if (StationTable && StationTable->GetRowStruct() != FQRAssessmentStationRow::StaticStruct()) StationTable = nullptr;
+	if (DialogueTable && DialogueTable->GetRowStruct() != FQRDialogueNodeRow::StaticStruct()) DialogueTable = nullptr;
 
 	if (!Hub)
 	{
@@ -305,12 +313,40 @@ void AQRPrologueDirector::Tick(float DeltaSeconds)
 	// Nobody dies on the ship: the bleed lesson and the range cannot end the prologue.
 	if (AQRCharacter* Character = PlayerCharacter())
 	{
+		if (!bSafeSpotSet)
+		{
+			bSafeSpotSet = true;
+			SafeSpot = Character->GetActorLocation();
+			SafeFacing = Character->GetActorRotation();
+		}
+		// The ship has no respawn of its own: one hard hit, or a gap in the deck, would end the game here.
+		// Only while walking the decks: the pod and the fall may carry the body anywhere.
+		const bool bFell = Hub->GetState() <= EQRPrologueState::PostAssessment
+			&& Character->GetActorLocation().Z < SafeSpot.Z - QRPrologueFlow::FallRescueCm;
+		if (Character->Survival && Character->Survival->bIsDead)
+		{
+			UE_LOG(LogTemp, Warning, TEXT("[Prologue] the player died on the ship: back on their feet"));
+			Character->Revive(bFell ? SafeSpot : Character->GetActorLocation(), bFell ? SafeFacing : Character->GetActorRotation());
+		}
+		else if (bFell)
+		{
+			UE_LOG(LogTemp, Warning, TEXT("[Prologue] the player fell out of the ship: back to the start"));
+			Character->TeleportTo(SafeSpot, SafeFacing, false, true);
+			if (UCharacterMovementComponent* Legs = Character->GetCharacterMovement()) Legs->StopMovementImmediately();
+		}
 		if (Character->Survival && Character->Survival->Health < QRPrologueFlow::HealthFloor)
 		{
 			Character->Survival->Health = QRPrologueFlow::HealthFloor;
 		}
 	}
+	else if (APlayerController* Controller = LocalPC())
+	{
+		// No body at all (it fell out of the world): the game mode makes another.
+		AGameModeBase* Mode = GetWorld() ? GetWorld()->GetAuthGameMode() : nullptr;
+		if (Mode && !Controller->GetPawn()) Mode->RestartPlayer(Controller);
+	}
 
+	Hub->RefreshInputLock();
 	TickSpeech(DeltaSeconds);
 	TickCueChain(DeltaSeconds);
 
@@ -573,7 +609,7 @@ void AQRPrologueDirector::TickShipOpen(float DeltaSeconds)
 		CueChain.Append({ FName(TEXT("REY_S00_01")), FName(TEXT("REY_S00_02")), FName(TEXT("REY_S00_03")) });
 		RefreshObjective();
 		// With no stations built there is nothing to do here but listen.
-		bSelfPassQueued = !bStationsInMap;
+		bSelfPassQueued = !bStationsInMap || Plan.Count == 0;
 	}
 	if (bSelfPassQueued && CueChain.Num() == 0 && CueChainLeft <= -QRPrologueFlow::StandInBriefSeconds)
 	{
@@ -599,10 +635,9 @@ void AQRPrologueDirector::TickPostAssessment()
 		Hub->PlayCue(FName(*FString::Printf(TEXT("ORA_POST_%02d"), Call + 1)));
 		Hub->SetClockText(FString(ANSI_TO_TCHAR(QRPrologueRules::FPostReminders::Clock(Call))));
 	}
-	if (bRealCradle) return;   // the cradle reports PRO_PodEntered itself
-
+	// The cradle reports PRO_PodEntered itself; the clock still moves a player on if it never does.
 	const AQRCharacter* Character = PlayerCharacter();
-	const AActor* Cradle = StandInCradle.Get();
+	const AActor* Cradle = bRealCradle ? nullptr : StandInCradle.Get();
 	const float LastCall = QRPrologueRules::FPostReminders::At(QRPrologueRules::FPostReminders::Count - 1);
 	bool bEnter = StateSeconds >= LastCall + QRPrologueRules::PostAutoAdvanceSeconds;
 	if (Cradle && Character)
@@ -847,6 +882,12 @@ void AQRPrologueDirector::TickHandoff(float DeltaSeconds)
 	if (!bTravelStarted)
 	{
 		Travel();
+		// Still waiting for the loading screen to finish the trip here: not for ever.
+		if (!bTravelStarted)
+		{
+			TravelSeconds += DeltaSeconds;
+			if (TravelSeconds >= QRPrologueFlow::TravelRetrySeconds) OpenSurfaceDirectly();
+		}
 		return;
 	}
 	// Still here long after asking to leave: ask the engine directly, once.
@@ -862,8 +903,13 @@ void AQRPrologueDirector::TickHandoff(float DeltaSeconds)
 void AQRPrologueDirector::Travel()
 {
 	if (bTravelStarted) return;
+	// Asked for while this map is still arriving (missing tables, a Jump option): the
+	// loading screen refuses a second trip until the first has landed. TickHandoff asks again.
+	UQRLoadingScreenSubsystem* Arriving = UQRLoadingScreenSubsystem::Get(this);
+	if (Arriving && Arriving->IsTravelInProgress()) return;
 	bTravelStarted = true;
 	bSequenceRunning = false;
+	TravelSeconds = 0.f;
 
 	const AQRPrologueGameMode* Mode = GetWorld() ? Cast<AQRPrologueGameMode>(GetWorld()->GetAuthGameMode()) : nullptr;
 	const FString Map = Mode && !Mode->GetSurfaceMap().IsEmpty() ? Mode->GetSurfaceMap() : FString(QRPrologue::DefaultSurfaceMap);
@@ -894,7 +940,8 @@ void AQRPrologueDirector::OpenSurfaceDirectly()
 	bTravelStarted = true;
 	const AQRPrologueGameMode* Mode = GetWorld() ? Cast<AQRPrologueGameMode>(GetWorld()->GetAuthGameMode()) : nullptr;
 	const FString Map = Mode && !Mode->GetSurfaceMap().IsEmpty() ? Mode->GetSurfaceMap() : FString(QRPrologue::DefaultSurfaceMap);
-	const FString Options(UTF8_TO_TCHAR(QRPrologueRules::HandoffOptions(Mode && Mode->WantsCreative(), false, Mode && Mode->WantsListenServer()).c_str()));
+	const bool bShipPlayed = QRPrologueRules::CarriesPrologueFlag(static_cast<QRPrologueRules::EState>(Furthest));
+	const FString Options(UTF8_TO_TCHAR(QRPrologueRules::HandoffOptions(Mode && Mode->WantsCreative(), bShipPlayed, Mode && Mode->WantsListenServer()).c_str()));
 	UGameplayStatics::OpenLevel(this, FName(*Map), true, Options);
 }
 

@@ -207,12 +207,15 @@ void UQRMainMenuWidget::StartNewGame(bool bCreative)
 		// The ship first. It is played alone, so it is never opened as a
 		// listen server; the host's co-op choice rides along and the ship
 		// opens the world with it.
-		const FString ShipOptions = FString::Printf(TEXT("Mode=Survival?Next=%s%s"),
-			*GameplayLevelName.ToString(), bHostCoop ? TEXT("?Coop=1") : TEXT(""));
+		// The game mode is named here as well as in the map, so a ship map saved before
+		// the C++ was built still opens as the prologue and not as an empty survival world.
+		const FString ShipOptions = FString::Printf(TEXT("Mode=Survival?Next=%s%s?game=%s"),
+			*GameplayLevelName.ToString(), bHostCoop ? TEXT("?Coop=1") : TEXT(""), QRPrologue::ShipGameMode);
 		QueueTravel(ShipOptions, NewGameLabel.Get(), EQRLoadReason::NewSurvival, FName(QRPrologue::ShipMapPackage));
 		return;
 	}
-	QueueTravel(bCreative ? TEXT("Mode=Creative?QRStart=New") : TEXT("Mode=Survival?QRStart=New"),
+	// Survival wakes at the crash cradle with or without the ship (PROLOGUE_DESIGN.md 8.6).
+	QueueTravel(bCreative ? TEXT("Mode=Creative?QRStart=New") : TEXT("Mode=Survival?QRStart=New?Start=CrashPod"),
 		bCreative ? NewCreativeLabel.Get() : NewGameLabel.Get(),
 		bCreative ? EQRLoadReason::NewCreative : EQRLoadReason::NewSurvival);
 }

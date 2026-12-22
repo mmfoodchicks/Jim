@@ -193,10 +193,14 @@ public:
 	// Single dispatch for context-menu action buttons (UQRInventoryAction
 	// Button). ActionId: 1=Equip 2=Remove 3=Inspect 4=Destroy (asks to
 	// confirm) 5=Cancel 6=CloseBackdrop 7=InspectClose 8=ConfirmDestroy
-	// 9=Drop.
+	// 9=Drop 14=Repair 15=Use (eat, drink, treat, clean, unpack).
 	void HandleContextAction(int32 ActionId);
 	// Right-click on an equipped slot -> open the menu against its item.
 	void OpenContextMenuForEquipped(UQRItemInstance* Item, FVector2D ScreenPos);
+
+	// The line under the grids. Notes that would be a toast behind this
+	// screen are read here (AQRCharacter::ShowNote).
+	void ShowStatus(const FText& Message);
 
 private:
 	void Rebuild();
@@ -219,6 +223,15 @@ private:
 	void OpenContextMenu(UQRItemInstance* Item, FVector2D ScreenPos, bool bConfirmDestroy = false);
 	void CloseContextMenu();
 	FVector2D LastContextMenuPos = FVector2D::ZeroVector;
+
+	// What the numbered "Fit to", "Take off" and "Load" rows of the open menu
+	// stand for: a gun, a slot (by its number) and an arrow type.
+	static constexpr int32 FirstFitRow = 100, FirstUnfitRow = 120, FirstLoadRow = 140;
+	UPROPERTY()
+	TArray<TObjectPtr<UQRItemInstance>> FitTargets;
+	TArray<FName> LoadChoices;
+	class UQRWeaponComponent* FindWeapon() const;
+	void HandleWeaponRow(UQRItemInstance* Item, int32 ActionId);
 
 	// Quick access: hover an item and press 1-9 (or use the menu row) to
 	// put that exact item on the hotbar. False + a status line when the

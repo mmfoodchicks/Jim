@@ -1,0 +1,129 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Components/ActorComponent.h"
+#include "QRTypes.h"
+#include "QRColonyBoardComponent.generated.h"
+
+class AQRCharacter;
+
+// One mission as every player reads it. The server resolves the words,
+// so a guest never needs the game mode or the mission tables.
+USTRUCT()
+struct FQRBoardLine
+{
+	GENERATED_BODY()
+
+	UPROPERTY() FName Id;
+	UPROPERTY() FString Title;
+	UPROPERTY() FString Detail;
+	UPROPERTY() int32 Done=0;
+	UPROPERTY() int32 Target=0;
+	UPROPERTY() int32 HoursLeft=0;
+	UPROPERTY() bool bCanAbandon=false;
+	UPROPERTY() bool bHasLocation=false;
+	UPROPERTY() FVector Location=FVector::ZeroVector;
+};
+
+// What one department's desk is asking for right now.
+USTRUCT()
+struct FQRDeskNote
+{
+	GENERATED_BODY()
+
+	UPROPERTY() EQRNPCRole Desk=EQRNPCRole::Unassigned;
+	UPROPERTY() FString Note;
+};
+
+// The main story as every player reads it. The words are in
+// QRStoryRules.h, which host and guest both have; only numbers travel.
+USTRUCT()
+struct FQRStoryBoard
+{
+	GENERATED_BODY()
+
+	// Index into QRStory::Table. -1 = no story (creative) or story over.
+	UPROPERTY() int8 Mission=-1;
+	// One per objective line of Mission: the reading, and what is asked.
+	UPROPERTY() TArray<int32> Have;
+	UPROPERTY() TArray<int32> Want;
+	// Lines already met (bit per line).
+	UPROPERTY() int32 LineBits=0;
+	// Missions finished (bit per mission) and the day of each (0 = unknown).
+	UPROPERTY() int32 Finished=0;
+	UPROPERTY() TArray<int32> DoneDays;
+	// Where the hint points, when the player would know (a survivor calling).
+	UPROPERTY() bool bHasPlace=false;
+	UPROPERTY() FVector Place=FVector::ZeroVector;
+	// QRStory::Ending the council chose, and the outcome record.
+	UPROPERTY() uint8 Ending=0;
+	UPROPERTY() TArray<FString> Report;
+	UPROPERTY() bool bOn=false;
+};
+
+/**
+ * The colony's public record, on the game state so it reaches guests.
+ * Written by the mission director once a second on the server; the
+ * mission tracker and the settlement panel only read it.
+ */
+UCLASS()
+class QUIETRIFTENIGMA_API UQRColonyBoardComponent : public UActorComponent
+{
+	GENERATED_BODY()
+
+public:
+	UQRColonyBoardComponent();
+
+	UPROPERTY(Replicated) TArray<FQRBoardLine> Lines;
+	UPROPERTY(Replicated) TArray<FQRDeskNote> Desks;
+	// A stalled crew's lead says what would get them moving. Empty when none.
+	UPROPERTY(Replicated) FString CrewRequest;
+	// The standing "study something" goal is still open.
+	UPROPERTY(Replicated) bool bSurveyOpen=false;
+	// The main questline (UQRStoryDirector).
+	UPROPERTY(Replicated) FQRStoryBoard Story;
+
+	static UQRColonyBoardComponent* Get(const UObject* WorldContext);
+	FString DeskNote(EQRNPCRole Desk) const;
+
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+};
+
+// The orders a settlement panel can send. Values travel in the request.
+namespace QRSettlement
+{
+	enum ActionId { Select=1, Roster, Assign, Release, Promote, Dismiss, Work, Escort, Recall,
+		Store, Take, CycleFocus, Abandon, BurnBed, LimeBed, Scrub, SowPotato, ValueRoll=20, FullRoll=23 };
+}
+
+DECLARE_MULTICAST_DELEGATE_TwoParams(FQRColonyAnswer, const FString& /*Message*/, bool /*bDone*/);
+
+/**
+ * A player's line to the colony. The panel sends an order as ids only;
+ * the server checks reach, membership and stock, carries it out and
+ * answers with the sentence the panel shows. Host and guest use the
+ * same path. Added to each player pawn by the mission director.
+ */
+UCLASS()
+class QUIETRIFTENIGMA_API UQRColonyRelayComponent : public UActorComponent
+{
+	GENERATED_BODY()
+
+public:
+	UQRColonyRelayComponent();
+
+	static UQRColonyRelayComponent* For(const AQRCharacter* Player);
+
+	UFUNCTION(Server, Reliable)
+	void Server_Order(AActor* Site, uint8 Action, AActor* Subject, FGuid Item, FName Record);
+
+	// The Last Council: a player commits the colony's course (QRStory::Ending).
+	// The answer comes back through Client_Answer like any other order.
+	UFUNCTION(Server, Reliable)
+	void Server_CommitCourse(uint8 Course);
+
+	UFUNCTION(Client, Reliable)
+	void Client_Answer(const FString& Message, bool bDone);
+
+	FQRColonyAnswer OnAnswer;
+};

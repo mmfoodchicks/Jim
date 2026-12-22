@@ -113,6 +113,11 @@ private:
 	bool bHandoffBridge = false;
 	bool bTravelStarted = false;
 	float TravelSeconds = 0.f;
+
+	// Where the player first stood: the way back after a fall or a death.
+	FVector SafeSpot = FVector::ZeroVector;
+	FRotator SafeFacing = FRotator::ZeroRotator;
+	bool bSafeSpotSet = false;
 	void Travel();
 	void OpenSurfaceDirectly();
 

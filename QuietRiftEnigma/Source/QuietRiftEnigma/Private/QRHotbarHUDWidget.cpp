@@ -1,4 +1,6 @@
 #include "QRHotbarHUDWidget.h"
+#include "QRCharacter.h"
+#include "QRMountHusbandryComponent.h"
 #include "QRFieldUI.h"
 #include "Components/ProgressBar.h"
 #include "QRItemPresentation.h"
@@ -49,6 +51,15 @@ TSharedRef<SWidget> UQRHotbarHUDWidget::RebuildWidget()
 		auto* CaptionSlot = Stack->AddChildToVerticalBox(Caption);
 		CaptionSlot->SetHorizontalAlignment(HAlign_Center);
 		CaptionSlot->SetPadding(FMargin(0,0,0,6));
+		auto* BreathTrack = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass());
+		BreathTrack->SetWidthOverride(QRFieldGeometry::BeltWidth*.36f);
+		BreathTrack->SetHeightOverride(4.f);
+		BreathBar = WidgetTree->ConstructWidget<UProgressBar>(UProgressBar::StaticClass());
+		BreathBar->SetVisibility(ESlateVisibility::Hidden);   // keeps its place, so the bar below never moves
+		BreathTrack->SetContent(BreathBar);
+		auto* BreathSlot = Stack->AddChildToVerticalBox(BreathTrack);
+		BreathSlot->SetHorizontalAlignment(HAlign_Center);
+		BreathSlot->SetPadding(FMargin(0,0,0,6));
 		Stack->AddChildToVerticalBox(Row);
 
 		SlotBorders.Reset();
@@ -120,6 +131,7 @@ void UQRHotbarHUDWidget::NativeTick(const FGeometry& InGeometry, float DeltaTime
 {
 	Super::NativeTick(InGeometry,DeltaTime);
 	UpdateDrawIndicator();
+	UpdateBreath();
 	WearElapsed += DeltaTime;
 	if (!Hotbar || WearElapsed < .25f) return;
 	WearElapsed = 0.f;
@@ -149,6 +161,19 @@ void UQRHotbarHUDWidget::UpdateDrawIndicator()
 	DrawSlot = Shown;
 }
 
+void UQRHotbarHUDWidget::UpdateBreath()
+{
+	const auto* Player = Cast<AQRCharacter>(GetOwningPlayerPawn());
+	if (!BreathBar || !Player) return;
+	const auto& Breath = Player->GetBreath();
+	const auto* Mount = UQRMountHusbandryComponent::RiddenBy(Player);
+	const float Share = Mount ? Mount->GetBreathShare() : Breath.Left/QRSurvivalRules::BreathMax;
+	const bool bSpent = Mount ? Share<=0.f : Breath.bWinded;
+	BreathBar->SetVisibility(Share>=.995f ? ESlateVisibility::Hidden : ESlateVisibility::HitTestInvisible);
+	BreathBar->SetPercent(FMath::Clamp(Share,0.f,1.f));
+	BreathBar->SetFillColorAndOpacity(bSpent ? QRFieldUI::Alert : QRFieldUI::Ice);
+}
+
 void UQRHotbarHUDWidget::UpdateWear(int32 Index)
 {
 	if (!WearBars.IsValidIndex(Index)) return;
@@ -159,7 +184,7 @@ void UQRHotbarHUDWidget::UpdateWear(int32 Index)
 	Bar->SetVisibility(Pct<0 ? ESlateVisibility::Collapsed : ESlateVisibility::HitTestInvisible);
 	if (Pct<0) return;
 	Bar->SetPercent(Pct*.01f);
-	Bar->SetFillColorAndOpacity(Pct<=20 ? QRFieldUI::Alert : QRFieldUI::Ice);
+	Bar->SetFillColorAndOpacity(Pct<=15 ? QRFieldUI::Alert : Pct<=35 ? QRFieldUI::Dawn : QRFieldUI::Ice);
 }
 
 void UQRHotbarHUDWidget::NativeDestruct()

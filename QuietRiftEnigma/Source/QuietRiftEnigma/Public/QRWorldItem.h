@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
 #include "QRTypes.h"
+#include "QRInventoryComponent.h"
 #include "QRWorldItem.generated.h"
 
 class UStaticMeshComponent;
@@ -78,8 +79,12 @@ public:
 	UPROPERTY(BlueprintReadOnly, Category = "World Item")
 	int32 LoadedRounds = -1;
 
-	// Copy durability / spoil / edibility / liquid / loaded rounds from an
-	// inventory instance.
+	// Sights, muzzles and grips on a dropped gun.
+	UPROPERTY(BlueprintReadOnly, Category = "World Item")
+	TArray<FName> FittedParts;
+
+	// Copy durability / spoil / edibility / liquid / loaded rounds / fitted
+	// parts from an inventory instance.
 	void CaptureInstanceState(const UQRItemInstance* From);
 
 	// Optional editor-time def pointer — if set in a placed actor, BeginPlay
@@ -98,6 +103,18 @@ public:
 	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "World Item")
 	bool TryPickup(class AActor* Picker);
 
+	// What the last TryPickup did: the line the player reads is built from it.
+	EQRInventoryResult LastPickup = EQRInventoryResult::InvalidItem;
+	int32 LastTaken = 0;
+	int32 LastLeft = 0;
+
 	virtual void BeginPlay() override;
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+
+private:
+	// On its flattest side, its lowest point at the actor's origin.
+	void LayMeshDown();
+	// Down to what is under it, along the slope. Spawners guess the height,
+	// so things used to hang in the air or stand on end.
+	void SettleOnGround();
 };

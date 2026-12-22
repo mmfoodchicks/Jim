@@ -418,6 +418,11 @@ bool FQRItemCatalog::GetSpec(FName ItemId, FQRItemSpec& Out)
 	{
 		S.DepotTag = TEXT("Depot.Category.Scrap");
 	}
+	// The home-made vessels carry water too, about a third of a canteen.
+	else if (Id == TEXT("CMP_GOURD_POUCH") || Id == TEXT("CMP_RESIN_POUCH") || Id == TEXT("CMP_SCRAP_PLASTIC_TUB"))
+	{
+		S.LiquidCapacityML = 350;
+	}
 	Out = S;
 	return true;
 }

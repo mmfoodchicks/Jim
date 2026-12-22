@@ -52,6 +52,7 @@ void UQRLootContainerComponent::BeginPlay()
 
 bool UQRLootContainerComponent::TryLoot(AActor* Looter)
 {
+	Spilled = 0;
 	if (bHasBeenLooted) return false;
 	if (!Looter) return false;
 
@@ -96,6 +97,7 @@ bool UQRLootContainerComponent::TryLoot(AActor* Looter)
 				AQRWorldItem::StaticClass(), Loc, FRotator::ZeroRotator, SP))
 			{
 				Drop->InitializeFrom(O.Def, O.Quantity);
+				Spilled += O.Quantity;
 			}
 		}
 	}

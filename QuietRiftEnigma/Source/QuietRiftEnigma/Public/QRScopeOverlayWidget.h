@@ -40,6 +40,9 @@ private:
 	UPROPERTY() TObjectPtr<UBorder> LetterboxBottom = nullptr;
 	UPROPERTY() TObjectPtr<UBorder> LetterboxLeft = nullptr;
 	UPROPERTY() TObjectPtr<UBorder> LetterboxRight = nullptr;
+	UPROPERTY() TObjectPtr<UBorder> ReticleUp = nullptr;
+	UPROPERTY() TObjectPtr<UBorder> ReticleAcross = nullptr;
+	FVector2D FitSize = FVector2D::ZeroVector;
 	UPROPERTY() TObjectPtr<UImage>  Reticle = nullptr;
 
 	void SetActiveVisuals(bool bActive);

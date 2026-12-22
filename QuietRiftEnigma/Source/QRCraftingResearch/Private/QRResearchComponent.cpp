@@ -2,6 +2,41 @@
 #include "QRInventoryComponent.h"
 #include "Engine/DataTable.h"
 #include "Net/UnrealNetwork.h"
+#include "QRMicroResearchRules.h"
+
+namespace QRResearchLocal
+{
+	// FNames for the micro-research table, made once, so a lookup by id or
+	// by stat is fourteen integer compares.
+	struct FMicroNames
+	{
+		TArray<FName> Ids;
+		TArray<FName> Stats;
+		FMicroNames()
+		{
+			for (const QRMicro::Def& Def : QRMicro::Table)
+			{
+				Ids.Add(FName(Def.Id));
+				Stats.Add(FName(Def.Stat));
+			}
+		}
+	};
+	static const FMicroNames& Names()
+	{
+		static const FMicroNames Made;
+		return Made;
+	}
+	static int32 MicroIndex(FName Id) { return Id.IsNone() ? INDEX_NONE : Names().Ids.IndexOfByKey(Id); }
+	static int32 StatIndex(FName Stat) { return Stat.IsNone() ? INDEX_NONE : Names().Stats.IndexOfByKey(Stat); }
+
+	// The research components that have begun play: one per world (two in
+	// a PIE session with a host and a guest). Game thread only.
+	static TArray<TWeakObjectPtr<UQRResearchComponent>>& Live()
+	{
+		static TArray<TWeakObjectPtr<UQRResearchComponent>> List;
+		return List;
+	}
+}
 
 UQRResearchComponent::UQRResearchComponent()
 {
@@ -25,7 +60,17 @@ void UQRResearchComponent::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>&
 void UQRResearchComponent::BeginPlay()
 {
 	Super::BeginPlay();
+	QRResearchLocal::Live().AddUnique(this);
 	if (GetOwner() && !GetOwner()->HasAuthority()) BuildDefinitionsForClient();
+}
+
+void UQRResearchComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	QRResearchLocal::Live().RemoveAll([this](const TWeakObjectPtr<UQRResearchComponent>& Entry)
+	{
+		return !Entry.IsValid() || Entry.Get() == this;
+	});
+	Super::EndPlay(EndPlayReason);
 }
 
 void UQRResearchComponent::BuildDefinitionsForClient()
@@ -507,36 +552,86 @@ bool UQRResearchComponent::ArePrerequisitesMet(const UQRTechNode* Node) const
 	return true;
 }
 
-bool UQRResearchComponent::QueueMicroResearch(FName MicroResearchId, UQRInventoryComponent* CostSource)
+bool UQRResearchComponent::IsMicroResearch(FName Id)
 {
-	auto* DefPtr = MicroResearchDefinitions.Find(MicroResearchId);
-	if (!DefPtr || !(*DefPtr)) return false;
+	return QRResearchLocal::MicroIndex(Id) != INDEX_NONE;
+}
 
-	// Already queued: refuse BEFORE charging — the old order consumed the
-	// cost items and then the Contains() check silently skipped the add,
-	// eating the payment for nothing.
-	if (MicroResearchQueue.Contains(MicroResearchId)) return false;
-
-	// Check stack cap
-	int32 Stacks = GetMicroResearchStacks(MicroResearchId);
-	if (Stacks >= (*DefPtr)->MaxStacks) return false;
-
-	// Verify cost items exist
-	for (const FName& ItemId : (*DefPtr)->RequiredItemIds)
+FQRMicroResearchRuntime& UQRResearchComponent::MicroRuntime(FName MicroResearchId)
+{
+	for (FQRMicroResearchRuntime& Entry : MicroResearchStates)
 	{
-		if (!CostSource || !CostSource->HasItem(ItemId, 1)) return false;
+		if (Entry.MicroResearchId == MicroResearchId) return Entry;
 	}
+	FQRMicroResearchRuntime& Fresh = MicroResearchStates.AddDefaulted_GetRef();
+	Fresh.MicroResearchId = MicroResearchId;
+	return Fresh;
+}
 
-	// Consume cost
-	for (const FName& ItemId : (*DefPtr)->RequiredItemIds)
+bool UQRResearchComponent::IsMicroPaid(FName MicroResearchId) const
+{
+	for (const FQRMicroResearchRuntime& RT : MicroResearchStates)
 	{
-		CostSource->TryRemoveItem(ItemId, 1);
+		if (RT.MicroResearchId == MicroResearchId) return RT.bIsQueued;
 	}
+	return false;
+}
 
-	MicroResearchQueue.Add(MicroResearchId);
+float UQRResearchComponent::GetMicroPoints(FName MicroResearchId) const
+{
+	for (const FQRMicroResearchRuntime& RT : MicroResearchStates)
+	{
+		if (RT.MicroResearchId == MicroResearchId) return RT.AccumulatedPoints;
+	}
+	return 0.0f;
+}
 
+bool UQRResearchComponent::MarkMicroPaid(FName MicroResearchId)
+{
+	const int32 Index = QRResearchLocal::MicroIndex(MicroResearchId);
+	if (Index == INDEX_NONE) return false;
+	const QRMicro::Def& Def = QRMicro::Table[Index];
+	if (!QRMicro::CanBuy(Def, GetMicroResearchStacks(MicroResearchId), IsMicroPaid(MicroResearchId))) return false;
+	FQRMicroResearchRuntime& RT = MicroRuntime(MicroResearchId);
+	RT.bIsQueued = true;
+	RT.AccumulatedPoints = 0.0f;
 	OnResearchQueued.Broadcast(MicroResearchId);
 	return true;
+}
+
+bool UQRResearchComponent::AddPointsToMicro(FName MicroResearchId, float Points)
+{
+	const int32 Index = QRResearchLocal::MicroIndex(MicroResearchId);
+	if (Index == INDEX_NONE || !IsMicroPaid(MicroResearchId)) return false;
+	const QRMicro::Def& Def = QRMicro::Table[Index];
+	FQRMicroResearchRuntime& RT = MicroRuntime(MicroResearchId);
+	RT.AccumulatedPoints += FMath::Max(0.0f, Points);
+	if (!QRMicro::Finishes(Def, RT.AccumulatedPoints)) return true;
+
+	// One payment, one level. The points over the line are dropped.
+	RT.AccumulatedPoints = 0.0f;
+	RT.bIsQueued = false;
+	RT.CompletedStacks = QRMicro::ClampLevels(Def, RT.CompletedStacks + 1);
+	OnMicroResearchStacked.Broadcast(MicroResearchId, RT.CompletedStacks);
+	return false;
+}
+
+bool UQRResearchComponent::QueueMicroResearch(FName MicroResearchId, UQRInventoryComponent* CostSource)
+{
+	const int32 Index = QRResearchLocal::MicroIndex(MicroResearchId);
+	if (Index == INDEX_NONE || !CostSource) return false;
+	const QRMicro::Def& Def = QRMicro::Table[Index];
+	// Refuse before charging: complete, or a level already paid and waiting.
+	if (!QRMicro::CanBuy(Def, GetMicroResearchStacks(MicroResearchId), IsMicroPaid(MicroResearchId))) return false;
+	for (const QRMicro::Cost& Part : Def.Costs)
+	{
+		if (Part.Item && !CostSource->HasItem(FName(Part.Item), FMath::Max(1, Part.Count))) return false;
+	}
+	for (const QRMicro::Cost& Part : Def.Costs)
+	{
+		if (Part.Item && Part.Count > 0) CostSource->TryRemoveItem(FName(Part.Item), Part.Count);
+	}
+	return MarkMicroPaid(MicroResearchId);
 }
 
 int32 UQRResearchComponent::GetMicroResearchStacks(FName MicroResearchId) const
@@ -550,13 +645,27 @@ int32 UQRResearchComponent::GetMicroResearchStacks(FName MicroResearchId) const
 
 float UQRResearchComponent::GetMicroResearchMultiplier(FName MicroResearchId) const
 {
-	auto* DefPtr = MicroResearchDefinitions.Find(MicroResearchId);
-	if (!DefPtr) return 1.0f;
+	const int32 Index = QRResearchLocal::MicroIndex(MicroResearchId);
+	return Index == INDEX_NONE ? 1.0f : QRMicro::Scalar(QRMicro::Table[Index], GetMicroResearchStacks(MicroResearchId));
+}
 
-	for (const FQRMicroResearchRuntime& RT : MicroResearchStates)
+float UQRResearchComponent::StatScalar(FName AffectedStatName) const
+{
+	const int32 Index = QRResearchLocal::StatIndex(AffectedStatName);
+	if (Index == INDEX_NONE || MicroResearchStates.Num() == 0) return 1.0f;
+	return QRMicro::Scalar(QRMicro::Table[Index], GetMicroResearchStacks(QRResearchLocal::Names().Ids[Index]));
+}
+
+float UQRResearchComponent::ColonyBonus(const UObject* WorldContext, FName AffectedStatName)
+{
+	const UWorld* World = WorldContext ? WorldContext->GetWorld() : nullptr;
+	if (!World) return 1.0f;
+	// The colony's component registers itself in BeginPlay; a PIE session
+	// with a host and a guest has one per world.
+	for (const TWeakObjectPtr<UQRResearchComponent>& Entry : QRResearchLocal::Live())
 	{
-		if (RT.MicroResearchId == MicroResearchId)
-			return RT.GetCurrentMultiplier((*DefPtr)->FactorPerStack);
+		const UQRResearchComponent* Research = Entry.Get();
+		if (Research && Research->GetWorld() == World) return Research->StatScalar(AffectedStatName);
 	}
 	return 1.0f;
 }
@@ -606,43 +715,14 @@ void UQRResearchComponent::TickComponent(float DeltaTime, ELevelTick TickType, F
 
 void UQRResearchComponent::TickResearchQueue(float DeltaTime)
 {
+	// Nothing queues any more: a Research Bench works one paid level as its
+	// project. An entry here comes from an older save and was paid for.
 	if (MicroResearchQueue.IsEmpty()) return;
-
-	const FName CurrentId = MicroResearchQueue[0];
-	auto* DefPtr = MicroResearchDefinitions.Find(CurrentId);
-	if (!DefPtr || !(*DefPtr))
+	for (const FName& Id : MicroResearchQueue)
 	{
-		MicroResearchQueue.RemoveAt(0);
-		return;
+		if (IsMicroResearch(Id)) MarkMicroPaid(Id);
 	}
-
-	// Find or create runtime entry
-	FQRMicroResearchRuntime* RT = nullptr;
-	for (FQRMicroResearchRuntime& Entry : MicroResearchStates)
-	{
-		if (Entry.MicroResearchId == CurrentId) { RT = &Entry; break; }
-	}
-	if (!RT)
-	{
-		FQRMicroResearchRuntime NewRT;
-		NewRT.MicroResearchId = CurrentId;
-		MicroResearchStates.Add(NewRT);
-		RT = &MicroResearchStates.Last();
-	}
-
-	RT->AccumulatedPoints += ResearchPointsPerSecond * DeltaTime;
-
-	if (RT->AccumulatedPoints >= (*DefPtr)->PointsPerStack)
-	{
-		RT->AccumulatedPoints -= (*DefPtr)->PointsPerStack;
-		RT->CompletedStacks   = FMath::Min(RT->CompletedStacks + 1, (*DefPtr)->MaxStacks);
-		OnMicroResearchStacked.Broadcast(CurrentId, RT->CompletedStacks);
-
-		// One queued (and paid-for) run grants ONE stack. Leaving the
-		// entry queued until MaxStacks let a single payment buy every
-		// remaining stack in the family.
-		MicroResearchQueue.RemoveAt(0);
-	}
+	MicroResearchQueue.Reset();
 }
 
 

@@ -5,6 +5,7 @@
 #include "Prologue/QRPrologueRules.h"
 #include "QRFieldUI.h"
 #include "Components/ProgressBar.h"
+#include "Engine/World.h"
 
 namespace QRPrologueLook
 {
@@ -22,6 +23,12 @@ namespace QRPrologueLook
 		Panel->SetContent(Limit);
 		OutText = Text;
 		return Panel;
+	}
+
+	static bool Paused(const UUserWidget* Widget)
+	{
+		const UWorld* World = Widget->GetWorld();
+		return World && World->IsPaused();
 	}
 
 	static void Place(UCanvasPanel* Canvas, UWidget* Content, FVector2D Anchor, FVector2D Pivot)
@@ -76,7 +83,8 @@ void UQRObjectivePromptWidget::ClearPrompt()
 void UQRObjectivePromptWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTime)
 {
 	Super::NativeTick(MyGeometry, InDeltaTime);
-	if (!bPromptTimed) return;
+	// Widgets tick under the pause menu; the scene they belong to does not.
+	if (!bPromptTimed || QRPrologueLook::Paused(this)) return;
 	PromptLeft -= InDeltaTime;
 	if (PromptLeft <= 0.f) ClearPrompt();
 }
@@ -180,7 +188,7 @@ void UQRPrologueCardWidget::HideCard()
 void UQRPrologueCardWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTime)
 {
 	Super::NativeTick(MyGeometry, InDeltaTime);
-	if (!bShowing) return;
+	if (!bShowing || QRPrologueLook::Paused(this)) return;
 	Elapsed += InDeltaTime;
 	if (Elapsed >= Duration) { HideCard(); return; }
 	Render();

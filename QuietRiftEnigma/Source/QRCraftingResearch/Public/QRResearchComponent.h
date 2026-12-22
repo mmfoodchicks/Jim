@@ -148,7 +148,43 @@ public:
 	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Research")
 	void AddResearchPoints(float Points, EQRResearchFamily Family);
 
-	// ── Micro-Research ───────────────────────
+	// ── Micro-Research (QRMicroResearchRules.h) ──
+	// The number to multiply a base value by for one stat, e.g.
+	// ColonyBonus(this, "HarvestYield_Wood") or "CraftTimeReduction".
+	// 1.0 when nothing is studied, the stat is unknown or there is no
+	// world yet. Works on host and guests (levels replicate). Cheap: no
+	// actor search, no allocation, so a per-tick caller is fine.
+	static float ColonyBonus(const UObject* WorldContext, FName AffectedStatName);
+
+	// The same for this component.
+	UFUNCTION(BlueprintPure, Category = "Research")
+	float StatScalar(FName AffectedStatName) const;
+
+	// True for an id in the micro-research table (MR_...).
+	static bool IsMicroResearch(FName Id);
+
+	// A level has been paid for and is waiting for bench effort.
+	UFUNCTION(BlueprintPure, Category = "Research")
+	bool IsMicroPaid(FName MicroResearchId) const;
+
+	// Points put into the level being worked (0 when none).
+	UFUNCTION(BlueprintPure, Category = "Research")
+	float GetMicroPoints(FName MicroResearchId) const;
+
+	// Host: record that the next level's cost was taken (the bench takes
+	// the items). False when the study is complete or already paid.
+	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Research")
+	bool MarkMicroPaid(FName MicroResearchId);
+
+	// Host: bench effort into a paid level. Returns true while the level
+	// is still being worked; false once it finished (or was never paid),
+	// so the bench frees itself.
+	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Research")
+	bool AddPointsToMicro(FName MicroResearchId, float Points);
+
+	// Pay for one level out of an inventory and mark it paid. The Research
+	// Bench pays from its own pool instead (bench storage, the player in
+	// reach, depots) and calls MarkMicroPaid.
 	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Research")
 	bool QueueMicroResearch(FName MicroResearchId, UQRInventoryComponent* CostSource);
 
@@ -172,6 +208,7 @@ public:
 
 	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
 	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
 private:
@@ -182,9 +219,11 @@ private:
 
 	// Cached reference to all node definitions (loaded at init)
 	TMap<FName, const UQRTechNode*> NodeDefinitions;
-	TMap<FName, const UQRMicroResearchDefinition*> MicroResearchDefinitions;
 
+	// Saves older than the bench projects could hold a queue: each entry
+	// was paid for, so it becomes a paid level.
 	void TickResearchQueue(float DeltaTime);
+	FQRMicroResearchRuntime& MicroRuntime(FName MicroResearchId);
 
 	// The node objects for the graph table plus the built-in primitive
 	// tier. Shared by the host's tree build and a guest's definitions.

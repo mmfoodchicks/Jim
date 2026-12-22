@@ -34,6 +34,7 @@
 #include "QRProceduralScatterActor.h"
 #include "QRLootedRegistry.h"
 #include "QRBootLog.h"
+#include "Prologue/QRSurfaceWake.h"
 #include "NavigationSystem.h"
 #include "QRNavCoverage.h"
 #include "ContentStreaming.h"
@@ -1215,6 +1216,10 @@ void AQRGameMode::FinishWorldBuild()
 
 	// Everyone can move, look, take damage and get hungry again.
 	HoldPlayersForWorldBuild(false);
+
+	// A new survival world opens beside the crash pod. Before the guests, so
+	// they land next to the host who has just been moved there.
+	AQRSurfaceWake::Begin(GetHostCharacter(), bCrashPodStart, bProloguePlayed, bCreativeMode, bWBResume);
 
 	// Guests who joined behind the loading screen: beside the host, with
 	// their saved character.

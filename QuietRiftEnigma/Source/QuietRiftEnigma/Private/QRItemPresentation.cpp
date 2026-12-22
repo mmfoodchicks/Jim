@@ -134,6 +134,9 @@ namespace QRItemPresentation
 		if (D->MaxDurability>0)
 			Text += FString::Printf(TEXT("\nCondition   %d%%     %.0f / %.0f"),QRFieldGeometry::Condition(Item->Durability,D->MaxDurability),Item->Durability<0?D->MaxDurability:Item->Durability,D->MaxDurability);
 		if (D->LiquidCapacityML>0) Text += TEXT("\n")+Item->GetLiquidLabel();
+		for (const FName& Part : Item->FittedParts)
+			Text += (Part.ToString().StartsWith(TEXT("AMO_")) ? TEXT("\nShoots   ") : TEXT("\nFitted   "))
+				+ FQRItemCatalog::DisplayNameOf(Part).ToString();
 		if (!D->Description.IsEmpty())
 		{
 			const FString Desc = D->Description.ToString();

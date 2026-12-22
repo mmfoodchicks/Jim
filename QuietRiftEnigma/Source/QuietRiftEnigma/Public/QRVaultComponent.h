@@ -32,9 +32,9 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnVaultStarted);
  *      VaultLaunchUp) and the forward speed is slowed so the capsule has
  *      risen above the top before it reaches the face.
  *
- * Networking: LaunchCharacter goes through CharacterMovement's standard
- * replicated move buffer, so calling it on the autonomous proxy is safe.
- * No custom RPC needed at this scope.
+ * Networking: a launch that only the owning client makes is corrected by
+ * the server, so AQRCharacter runs the vault on its own machine and asks the
+ * server for the same one (Server_Vault).
  */
 UCLASS(ClassGroup=(QuietRift), meta=(BlueprintSpawnableComponent))
 class QUIETRIFTENIGMA_API UQRVaultComponent : public UActorComponent

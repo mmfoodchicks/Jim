@@ -124,10 +124,17 @@ public:
 	float CropFraction=0.f;
 	// How dirty these hands are for an Earth crop (0..3). Raised by lifting
 	// native crops and tainted rows, halves each game day, saved (v16).
-	float CropContam=0.f;
+	// Replicated: a guest's settlement panel names the dirty hands.
+	UPROPERTY(Replicated) float CropContam=0.f;
 	// Game hours a lye scrub still keeps them clean.
-	float WashHoursLeft=0.f;
+	UPROPERTY(Replicated) float WashHoursLeft=0.f;
 	UPROPERTY(Replicated) FString WorkReport;
+	// What a guest needs to read a villager: the name (DisplayName itself
+	// is saved, not replicated) and the standing order, 1 follow, 2 hold.
+	UPROPERTY(ReplicatedUsing=OnRep_NetName) FString NetName;
+	UPROPERTY(Replicated) uint8 OrderNote=0;
+	UFUNCTION() void OnRep_NetName();
+	void PublishState();
 	UPROPERTY(ReplicatedUsing=RefreshCargo) uint8 CargoStyle=0;
 	UPROPERTY(Transient) TObjectPtr<class UStaticMeshComponent> CargoMesh;
 	UFUNCTION() void InspectPack();
@@ -173,6 +180,8 @@ public:
 	// Server: run one talk-menu line from Player; returns what the
 	// colonist says back.
 	FText HandleTalk(AQRCharacter* Player, EQRColonistTalkCmd Cmd);
+	// HandleTalk's body; the wrapper publishes the new order to guests.
+	FText TalkReply(AQRCharacter* Player, EQRColonistTalkCmd Cmd);
 
 	// Client-safe readouts for the talk menu (replicated state only).
 	FText GetNeedLabel() const;

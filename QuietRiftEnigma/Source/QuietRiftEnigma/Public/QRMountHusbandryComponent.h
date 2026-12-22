@@ -201,6 +201,8 @@ public:
 	// pressing machine. True when the press was a dismount.
 	static bool HandleInteractKey(AQRCharacter* Rider);
 	static UQRMountHusbandryComponent* RiddenBy(const AActor* Rider);
+	// 0..1 of its running breath, for the rider's HUD.
+	float GetBreathShare() const { return StaminaMax > 0.0f ? Stamina / StaminaMax : 1.0f; }
 
 	// May this person walk up without the animal running? Used by the AI.
 	bool ToleratesHandler(const APawn* Person, bool bHurtByThem) const;

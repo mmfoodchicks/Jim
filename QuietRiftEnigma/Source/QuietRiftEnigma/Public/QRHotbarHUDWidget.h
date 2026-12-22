@@ -63,6 +63,12 @@ private:
 	UPROPERTY()
 	TArray<TObjectPtr<UProgressBar>> WearBars;
 
+	// Breath left for sprinting, or the animal's when riding. Only shown
+	// while it is not full.
+	UPROPERTY()
+	TObjectPtr<UProgressBar> BreathBar = nullptr;
+	void UpdateBreath();
+
 	float WearElapsed = 0.f;
 	void UpdateWear(int32 Index);
 

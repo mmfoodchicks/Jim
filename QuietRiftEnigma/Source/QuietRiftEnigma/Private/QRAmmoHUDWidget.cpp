@@ -1,4 +1,5 @@
 #include "QRAmmoHUDWidget.h"
+#include "QRItemCatalog.h"
 #include "QRFieldUI.h"
 #include "QRWeaponComponent.h"
 #include "QRCombatRules.h"
@@ -198,7 +199,7 @@ void UQRAmmoHUDWidget::RefreshAll()
 	if (WeaponName)
 	{
 		const FString Name = Def->DisplayName.IsEmpty()
-			? Def->ItemId.ToString()
+			? FQRItemCatalog::DisplayNameOf(Def->ItemId).ToString()
 			: Def->DisplayName.ToString();
 		WeaponName->SetText(FText::FromString(Name));
 		WeaponName->SetVisibility(IconTex
@@ -211,7 +212,7 @@ void UQRAmmoHUDWidget::RefreshAll()
 	if (MagText)
 	{
 		// A jam shows where the count was: the gun won't fire until R clears it.
-		MagText->SetText(Weapon->bIsJammed ? FText::FromString(TEXT("JAM"))
+		MagText->SetText(Weapon->bIsJammed ? FText::FromString(Weapon->IsClearingJam() ? TEXT("...") : TEXT("JAM"))
 			: bHasMag ? FText::AsNumber(Weapon->CurrentAmmo) : FText::FromString(TEXT("-")));
 		MagText->SetColorAndOpacity(FSlateColor(Weapon->bIsJammed ? QRFieldUI::Alert : QRFieldUI::Paper));
 	}
@@ -229,6 +230,15 @@ void UQRAmmoHUDWidget::RefreshAll()
 				: FString::Printf(TEXT("/ %d"), Weapon->GetReserveAmmo());
 		}
 		if (Weapon->FoulingFactor > QRCombatRules::FoulingGrace) R += TEXT("   fouled");
+		// A bow says which arrow is on the string.
+		if (Weapon->WeaponType == EQRWeaponType::Bow && !Weapon->GetReloadAmmoId().IsNone())
+		{
+			const UQRItemDefinition* ArrowDef = UQRItemDefinition::FindById(Weapon->GetReloadAmmoId());
+			R += TEXT("   ") + ((ArrowDef && !ArrowDef->DisplayName.IsEmpty())
+				? ArrowDef->DisplayName.ToString() : FQRItemCatalog::DisplayNameOf(Weapon->GetReloadAmmoId()).ToString());
+		}
+		// The count is gone while jammed: say how to get it back.
+		if (Weapon->bIsJammed) R = Weapon->IsClearingJam() ? TEXT("Clearing the jam") : TEXT("Press R to clear");
 		ReserveText->SetText(FText::FromString(R));
 	}
 }

@@ -72,12 +72,12 @@ public:
 	// ── Environmental pressure (UQRMath::CrossContamExposure inputs) ─
 	// 0 = clean Earth-grade soil; 1+ = mineral-toxic ground. Rewritten
 	// from the biome and the liming each survey (RefreshSurroundings).
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "QR|Farm|Pressure",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Replicated, Category = "QR|Farm|Pressure",
 		meta = (ClampMin = "0", ClampMax = "5"))
 	float ToxicSoil = 0.0f;
 
 	// Rewritten from the water in reach each survey.
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "QR|Farm|Pressure",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Replicated, Category = "QR|Farm|Pressure",
 		meta = (ClampMin = "0", ClampMax = "5"))
 	float InfectedWater = 0.0f;
 
@@ -88,13 +88,13 @@ public:
 
 	// Live spore pressure from nearby Mutated plots (auto-updated each
 	// growth tick by polling the world).
-	UPROPERTY(BlueprintReadOnly, Category = "QR|Farm|Pressure")
+	UPROPERTY(BlueprintReadOnly, Replicated, Category = "QR|Farm|Pressure")
 	float SporeLoad = 0.0f;
 
 	// Per-farmer hygiene score (the colonist tending this plot tracks
 	// CrossContamScore; the plot reads the last care visit). 0 is clean,
 	// rises with handling contaminated crops without washing.
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "QR|Farm|Pressure",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Replicated, Category = "QR|Farm|Pressure",
 		meta = (ClampMin = "0", ClampMax = "5"))
 	float FarmerCrossContamScore = 0.0f;
 
@@ -105,19 +105,19 @@ public:
 	float SporePressureRadiusCm = 1500.0f;
 
 	// ── State ───────────────────────────────────────────────────
-	UPROPERTY(BlueprintReadOnly, Category = "QR|Farm|State")
+	UPROPERTY(BlueprintReadOnly, Replicated, Category = "QR|Farm|State")
 	FName PlantedSeedId;
 
-	UPROPERTY(BlueprintReadOnly, Category = "QR|Farm|State")
+	UPROPERTY(BlueprintReadOnly, Replicated, Category = "QR|Farm|State")
 	FName CurrentYieldItemId;
 
-	UPROPERTY(BlueprintReadOnly, Category = "QR|Farm|State")
+	UPROPERTY(BlueprintReadOnly, Replicated, Category = "QR|Farm|State")
 	float GrowthProgressHours = 0.0f;
 
-	UPROPERTY(BlueprintReadOnly, Category = "QR|Farm|State")
+	UPROPERTY(BlueprintReadOnly, Replicated, Category = "QR|Farm|State")
 	EQREarthCropBaseState BaseState = EQREarthCropBaseState::Stable;
 
-	UPROPERTY(BlueprintReadOnly, Category = "QR|Farm|State")
+	UPROPERTY(BlueprintReadOnly, Replicated, Category = "QR|Farm|State")
 	bool bHarvestable = false;
 
 	UPROPERTY(BlueprintAssignable, Category = "QR|Farm|Events")
@@ -170,6 +170,8 @@ public:
 	// Prompt text for whoever draws the interaction prompt.
 	FText GetInteractVerb(const UQRItemInstance* Held) const;
 	FText GetPromptName() const;
+	// F on the bed: water it, lime it, or read it. Server.
+	void UseBy(AQRCharacter* Player);
 
 	// Save v16. The crop itself is saved with the build piece; this is the
 	// contamination state beside it, matched by location.
@@ -181,6 +183,8 @@ public:
 	// Defined in the .cpp: qr_import_datatables.py reads world sources there.
 	static FName PotatoId();
 	static FName MutantPotatoId();
+
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
 protected:
 	virtual void Tick(float DeltaTime) override;
@@ -198,27 +202,20 @@ private:
 	void RefreshSurroundings();
 	float SurveyClock = 1.0f;
 
-	// AQRCharacter::DoInteract broadcasts OnInteract on the server for
-	// whatever the player pressed F on; the bed listens for itself.
-	UFUNCTION()
-	void HandlePlayerInteract(AActor* Target);
-	void BindPlayers();
-	AQRCharacter* NearestPlayer() const;
-
 	FName MutantId() const;
 	mutable FName CachedMutantFor;
 	mutable FName CachedMutant;
 
 	// Biome toxicity before liming, and the worldgen biome it came from.
-	float RawSoil = 0.0f;
-	FName SoilBiome;
-	float LimeHoursLeft = 0.0f;
+	UPROPERTY(Replicated) float RawSoil = 0.0f;
+	UPROPERTY(Replicated) FName SoilBiome;
+	UPROPERTY(Replicated) float LimeHoursLeft = 0.0f;
 	// QRCrop::Water of the last source in reach. Kept when the streamed
 	// pool unloads: the bed has not moved and neither has the water.
-	uint8 WaterKind = 0;
-	bool bWaterTreated = false;
-	float CleanWaterHoursLeft = 0.0f;
+	UPROPERTY(Replicated) uint8 WaterKind = 0;
+	UPROPERTY(Replicated) bool bWaterTreated = false;
+	UPROPERTY(Replicated) float CleanWaterHoursLeft = 0.0f;
 	// Pressure x hours and hours over this grow cycle.
-	float ExposureSum = 0.0f;
-	float ExposureHours = 0.0f;
+	UPROPERTY(Replicated) float ExposureSum = 0.0f;
+	UPROPERTY(Replicated) float ExposureHours = 0.0f;
 };

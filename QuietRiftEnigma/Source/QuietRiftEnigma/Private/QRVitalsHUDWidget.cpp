@@ -59,7 +59,9 @@ TSharedRef<SWidget> UQRVitalsHUDWidget::RebuildWidget()
 		Colors.SetNum(VI_Count);
 		MakeRow(VI_Health,  TEXT("Health"),  FLinearColor(.99f,.38f,.31f));
 		Root->AddChildToVerticalBox(QRFieldUI::Rule(WidgetTree,QRFieldUI::Well,2))->SetPadding(FMargin(0,3));
-		MakeRow(VI_Stamina, TEXT("Stamina"), QRFieldUI::Ice);
+		// Fatigue is how rested you are; the breath a sprint costs is the thin
+		// bar over the hotbar.
+		MakeRow(VI_Stamina, TEXT("Rest"), QRFieldUI::Ice);
 		MakeRow(VI_Hunger,  TEXT("Food"),    QRFieldUI::Dawn);
 		MakeRow(VI_Thirst,  TEXT("Water"),   FLinearColor(.27f,.63f,1.f));
 		MakeRow(VI_Oxygen,  TEXT("Oxygen"),  QRFieldUI::Paper);

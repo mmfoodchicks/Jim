@@ -58,8 +58,9 @@ TSharedRef<SWidget> UQRScopeOverlayWidget::RebuildWidget()
 			}
 			return L;
 		};
-		MakeReticleLine(2.0f, 24.0f);   // vertical
-		MakeReticleLine(24.0f, 2.0f);   // horizontal
+		ReticleUp     = MakeReticleLine(2.0f, 24.0f);
+		ReticleAcross = MakeReticleLine(24.0f, 2.0f);
+		SetActiveVisuals(false);
 	}
 	return Super::RebuildWidget();
 }
@@ -76,6 +77,17 @@ void UQRScopeOverlayWidget::NativeTick(const FGeometry& InGeometry, float DeltaT
 {
 	Super::NativeTick(InGeometry, DeltaTime);
 	const bool bActive = View && View->bScopeAvailable && View->IsADS();
+	// Keep the porthole square on any screen: at 21:9 fixed 20% bars left a wide slot.
+	const FVector2D Size = InGeometry.GetLocalSize();
+	if (bActive && Size.X > 1.0 && !Size.Equals(FitSize, 1.0))
+	{
+		FitSize = Size;
+		const float Half = FMath::Clamp(0.20f * static_cast<float>(Size.Y / Size.X), 0.05f, 0.45f);
+		if (UCanvasPanelSlot* Side = LetterboxLeft ? Cast<UCanvasPanelSlot>(LetterboxLeft->Slot) : nullptr)
+			Side->SetAnchors(FAnchors(0.0f, 0.30f, 0.5f - Half, 0.70f));
+		if (UCanvasPanelSlot* Side = LetterboxRight ? Cast<UCanvasPanelSlot>(LetterboxRight->Slot) : nullptr)
+			Side->SetAnchors(FAnchors(0.5f + Half, 0.30f, 1.0f, 0.70f));
+	}
 	if (bActive != bWasActive)
 	{
 		bWasActive = bActive;
@@ -93,4 +105,7 @@ void UQRScopeOverlayWidget::SetActiveVisuals(bool bActive)
 	if (LetterboxBottom) LetterboxBottom->SetVisibility(Vis);
 	if (LetterboxLeft)   LetterboxLeft->SetVisibility(Vis);
 	if (LetterboxRight)  LetterboxRight->SetVisibility(Vis);
+	// The cross belongs to the scope: it used to stay on screen all game.
+	if (ReticleUp)       ReticleUp->SetVisibility(Vis);
+	if (ReticleAcross)   ReticleAcross->SetVisibility(Vis);
 }

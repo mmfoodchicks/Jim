@@ -763,20 +763,23 @@ void UQRInventoryComponent::TickComponent(float DeltaTime, ELevelTick TickType, 
 	AdvanceFoodByHours(DeltaTime * SpoilGameHoursPerRealSecond);
 }
 
+float (*UQRInventoryComponent::SpoilScaleFor)(const UObject*) = nullptr;
+
 void UQRInventoryComponent::AdvanceFoodByHours(float Hours)
 {
 	if (Hours<=0.f) return;
 	SpoilAccumulatedHours += Hours;
 	if (SpoilAccumulatedHours >= 0.01f)
 	{
+		const float Aged = SpoilAccumulatedHours * (SpoilScaleFor ? SpoilScaleFor(this) : 1.0f);
 		for (UQRItemInstance* Inst : Items)
 		{
-			if (Inst) Inst->AdvanceSpoilByHours(SpoilAccumulatedHours);
+			if (Inst) Inst->AdvanceSpoilByHours(Aged);
 		}
 		// Equipping moves an instance out of Items, so food held in the
 		// hand / offhand never spoiled.
-		if (HandSlot)    HandSlot->AdvanceSpoilByHours(SpoilAccumulatedHours);
-		if (OffhandSlot) OffhandSlot->AdvanceSpoilByHours(SpoilAccumulatedHours);
+		if (HandSlot)    HandSlot->AdvanceSpoilByHours(Aged);
+		if (OffhandSlot) OffhandSlot->AdvanceSpoilByHours(Aged);
 		SpoilAccumulatedHours = 0.0f;
 	}
 }

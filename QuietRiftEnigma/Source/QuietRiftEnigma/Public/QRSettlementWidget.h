@@ -24,7 +24,8 @@ public:
 	UFUNCTION() void Press();
 };
 
-// Only opened at a physical station on the authority's local controller.
+// Opened at a physical station by any player. Every order goes to the
+// server through the player's colony relay; this only shows the answer.
 UCLASS()
 class QUIETRIFTENIGMA_API UQRSettlementWidget : public UUserWidget
 {
@@ -39,6 +40,7 @@ public:
 protected:
 	virtual TSharedRef<SWidget> RebuildWidget() override;
 	virtual void NativeTick(const FGeometry& Geometry,float DeltaTime) override;
+	virtual void NativeDestruct() override;
 	virtual FReply NativeOnPreviewKeyDown(const FGeometry& Geometry,const FKeyEvent& Key) override;
 	virtual FReply NativeOnMouseWheel(const FGeometry&,const FPointerEvent&) override { return FReply::Handled(); }
 	virtual FReply NativeOnMouseButtonDown(const FGeometry&,const FPointerEvent&) override { return FReply::Handled(); }
@@ -54,6 +56,12 @@ private:
 	TWeakObjectPtr<AQRNPCColonist> Selected;
 	FString Pending;
 	bool Accessible() const;
+	// The player's line to the server, bound on first use.
+	TWeakObjectPtr<class UQRColonyRelayComponent> Relay;
+	FDelegateHandle AnswerHandle;
+	float RedrawIn=0.f;
+	class UQRColonyRelayComponent* Link();
+	void HandleAnswer(const FString& Message,bool bDone);
 	void Refresh();
 	void Option(const FString& Label,int32 Action,UObject* Subject=nullptr,FName RecordId=NAME_None);
 };

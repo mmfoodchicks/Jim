@@ -1,0 +1,419 @@
+#include "QRCharacter.h"
+#include "QRBiomeProfile.h"
+#include "QRCodexSubsystem.h"
+#include "QRCrashSiteActor.h"
+#include "QRFootRules.h"
+#include "QRFPViewComponent.h"
+#include "QRFramePiece.h"
+#include "QRInventoryComponent.h"
+#include "QRItemDefinition.h"
+#include "QRItemInstance.h"
+#include "QRMath.h"
+#include "QRMountHusbandryComponent.h"
+#include "QRSurvivalComponent.h"
+#include "QRUISound.h"
+#include "QRVaultComponent.h"
+#include "QRWorldGenSubsystem.h"
+#include "Prologue/QRPrologueSubsystem.h"
+#include "Components/AudioComponent.h"
+#include "Components/CapsuleComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/HitResult.h"
+#include "Engine/StaticMesh.h"
+#include "Engine/World.h"
+#include "GameFramework/CharacterMovementComponent.h"
+#include "GameFramework/PlayerController.h"
+#include "Materials/MaterialInterface.h"
+#include "PhysicalMaterials/PhysicalMaterial.h"
+#include "Sound/SoundBase.h"
+
+// How the player moves and what the ground does to them: sprint and breath,
+// crouch, jump and vault, the load's drag, footsteps, and the biome's air and
+// ambience. Rules in QRSurvivalRules.h and QRFootRules.h.
+
+namespace QRFootDetail
+{
+	static_assert(uint8(QRFootRules::ESurface::Concrete) == uint8(EQRFootSurface::Concrete)
+		&& uint8(QRFootRules::ESurface::Leaves) == uint8(EQRFootSurface::Leaves)
+		&& uint8(QRFootRules::ESurface::Metal) == uint8(EQRFootSurface::Metal)
+		&& uint8(QRFootRules::ESurface::Wood) == uint8(EQRFootSurface::Wood),
+		"QRFootRules::ESurface must stay in EQRFootSurface's order");
+
+	// The case is kept on purpose: the rule reads CamelCase words.
+	static bool Named(FName Name, EQRFootSurface& Out)
+	{
+		const QRFootRules::ESurface Found = QRFootRules::FromName(TCHAR_TO_UTF8(*Name.ToString()));
+		if (Found == QRFootRules::ESurface::None) return false;
+		Out = EQRFootSurface(uint8(Found));
+		return true;
+	}
+}
+
+
+// ── Sprint and breath ────────────────────────────────────────────
+
+void AQRCharacter::StartSprint()
+{
+	bSprintHeld = true;
+	// Shift from a crouch stands up and runs.
+	if (bIsCrouched && !AreControlsLocked()) UnCrouch();
+}
+
+void AQRCharacter::StopSprint()
+{
+	bSprintHeld = false;
+}
+
+void AQRCharacter::SetSprinting(bool bSprint)
+{
+	bIsSprinting = bSprint;
+	RefreshMovementSpeed();
+}
+
+void AQRCharacter::ApplySprint(bool bSprint)
+{
+	if (bSprint == bIsSprinting) return;
+	SetSprinting(bSprint);
+	// The server needs it too: without it a guest ran at 600 here and at 350
+	// there, and was pulled back.
+	if (!HasAuthority()) Server_SetSprinting(bSprint);
+}
+
+void AQRCharacter::Server_SetSprinting_Implementation(bool bSprint)
+{
+	if (bSprint && !CanSprint() && !UQRMountHusbandryComponent::RiddenBy(this)) return;
+	SetSprinting(bSprint);
+}
+
+void AQRCharacter::UpdateSprint(float DeltaTime)
+{
+	if (!IsLocallyControlled()) return;
+	if (Survival && Survival->bIsDead)
+	{
+		bSprintHeld = false;
+		Breath = QRSurvivalRules::FBreath();
+	}
+	// The key's release never arrives while a menu has the input.
+	if (bSprintHeld && IsMenuBlockingHotbar()) bSprintHeld = false;
+
+	const float Load = LoadRatio();
+	const bool bAsk = bSprintHeld && !AreControlsLocked();
+	if (UQRMountHusbandryComponent::RiddenBy(this))
+	{
+		// In the saddle Shift is the animal's run, on its own stamina.
+		ApplySprint(bAsk);
+		Breath.Tick(false, Load, DeltaTime);
+		return;
+	}
+
+	// Forward, or forward and to one side; never backwards or on the spot.
+	const FVector Wish = GetLastMovementInputVector();
+	const bool bForward = !Wish.IsNearlyZero()
+		&& FVector::DotProduct(Wish, GetActorForwardVector()) > 0.5 * Wish.Size();
+	ApplySprint(bAsk && bForward && !bIsCrouched && !(CachedView && CachedView->IsADS())
+		&& CanSprint() && Breath.CanRun());
+	Breath.Tick(bIsSprinting && GetVelocity().Size2D() > WalkSpeed * 0.5f, Load, DeltaTime);
+}
+
+float AQRCharacter::LoadRatio() const
+{
+	return Inventory
+		? UQRMath::EncumbranceRatio(Inventory->GetCurrentWeightKg(), Inventory->MaxCarryWeightKg) : 0.0f;
+}
+
+bool AQRCharacter::CanSprint() const
+{
+	// Survival owns exhausted / suffocating / broken leg; the pack owns the
+	// weight (0.85 of what you can carry) and its volume.
+	return !bIsOverEncumbered && !(Inventory && Inventory->IsSprintBlocked())
+		&& !(Survival && Survival->IsSprintBlockedByCondition());
+}
+
+void AQRCharacter::RefreshMovementSpeed()
+{
+	UCharacterMovementComponent* CMC = GetCharacterMovement();
+	if (!CMC) return;
+	float Mult = QRSurvivalRules::LoadSpeed(LoadRatio());
+	if (bIsOverEncumbered) Mult = FMath::Min(Mult, 0.5f);   // too bulky counts as well as too heavy
+	// Fractures, severe bleeding, exhaustion, suffocation.
+	if (Survival) Mult *= Survival->GetMovementSpeedMultiplier();
+	CMC->MaxWalkSpeed         = (bIsSprinting ? SprintSpeed : WalkSpeed) * Mult;
+	CMC->MaxWalkSpeedCrouched = CrouchSpeed * Mult;   // crouched movement reads this, not MaxWalkSpeed
+}
+
+
+// ── Crouch, jump, vault ──────────────────────────────────────────
+
+bool AQRCharacter::AreControlsLocked() const
+{
+	const UWorld* W = GetWorld();
+	const UQRPrologueSubsystem* Scene = W ? W->GetSubsystem<UQRPrologueSubsystem>() : nullptr;
+	return Scene && Scene->IsInputLocked();
+}
+
+void AQRCharacter::HandleCrouchPressed()
+{
+	if (AreControlsLocked()) return;
+	if (bIsCrouched)
+	{
+		UnCrouch();
+		return;
+	}
+	bSprintHeld = false;
+	Crouch();
+}
+
+void AQRCharacter::HandleJumpPressed()
+{
+	if (AreControlsLocked() || UQRMountHusbandryComponent::RiddenBy(this)) return;
+	// Try a vault first; fall through to a jump only if nothing is in the way.
+	if (Vault && Vault->TryVault())
+	{
+		Breath.Spend(QRSurvivalRules::BreathVaultCost);
+		// A launch only this machine knows about is corrected by the server.
+		if (!HasAuthority()) Server_Vault();
+		return;
+	}
+	if (bIsCrouched)
+	{
+		UnCrouch();
+		return;
+	}
+	if (CanJump())
+	{
+		Breath.Spend(QRSurvivalRules::BreathJumpCost);
+		PlayStep(EQRFootGait::Jump, 0.8f);
+	}
+	Jump();
+}
+
+void AQRCharacter::Server_Vault_Implementation()
+{
+	if (Vault && !(Survival && Survival->bIsDead)) Vault->TryVault();
+}
+
+
+// ── Footsteps ────────────────────────────────────────────────────
+
+void AQRCharacter::TickFootsteps(float DeltaTime)
+{
+	if (GetNetMode() == NM_DedicatedServer) return;
+	const UCharacterMovementComponent* CMC = GetCharacterMovement();
+	const float Speed = float(GetVelocity().Size2D());
+	const bool bStepping = CMC && CMC->IsMovingOnGround() && Speed >= FootstepSpeedThreshold
+		&& !(Survival && Survival->bIsDead) && !UQRMountHusbandryComponent::RiddenBy(this);
+	if (!bStepping)
+	{
+		// The first step falls a moment after setting off, not at once.
+		FootstepTimer = 0.2f;
+		return;
+	}
+	FootstepTimer -= DeltaTime;
+	if (FootstepTimer > 0.0f) return;
+	FootstepTimer = QRFootRules::StepSeconds(Speed, WalkSpeed, SprintSpeed,
+		WalkSpeed * FootstepWalkInterval, SprintSpeed * FootstepSprintInterval);
+
+	// 0 at a walk, 1 at a sprint.
+	const float Pace = FMath::Clamp((Speed - WalkSpeed) / FMath::Max(SprintSpeed - WalkSpeed, 1.0f), 0.0f, 1.0f);
+	const EQRFootGait Gait = Pace > 0.66f ? EQRFootGait::Run : Pace > 0.33f ? EQRFootGait::Jog : EQRFootGait::Walk;
+	PlayStep(Gait, FMath::Lerp(0.6f, 1.0f, Pace) * (bIsCrouched ? 0.35f : 1.0f));
+}
+
+void AQRCharacter::PlayStep(EQRFootGait Gait, float Volume)
+{
+	const UWorld* W = GetWorld();
+	if (!W || GetNetMode() == NM_DedicatedServer) return;
+	if (!IsLocallyControlled())
+	{
+		// Another player's step: the pack's cues have no falloff of their own.
+		const APlayerController* Ears = W->GetFirstPlayerController();
+		const APawn* Listener = Ears ? Ears->GetPawn() : nullptr;
+		if (!Listener) return;
+		Volume *= QRFootRules::Heard(float(FVector::Dist(Listener->GetActorLocation(), GetActorLocation())));
+	}
+	Volume *= FootstepVolumeMult;
+	if (Volume <= 0.01f) return;
+	FVector Feet = GetActorLocation();
+	Feet.Z -= GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+	QRUISound::PlayFootstep(this, Feet, SurfaceUnderFoot(), Gait, Volume);
+}
+
+EQRFootSurface AQRCharacter::SurfaceUnderFoot() const
+{
+	const UWorld* W = GetWorld();
+	if (!W) return EQRFootSurface::Dirt;
+	EQRFootSurface Found = EQRFootSurface::Dirt;
+
+	FHitResult Hit;
+	FCollisionQueryParams Query(SCENE_QUERY_STAT(QRFootstepTrace), /*bTraceComplex*/ true, this);
+	Query.bReturnPhysicalMaterial = true;
+	const FVector Here = GetActorLocation();
+	const double Reach = GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + 40.0;
+	// The pawn channel: what holds the player up, not what the crosshair finds
+	// (a dropped item's pickup sphere blocks Visibility).
+	if (W->LineTraceSingleByChannel(Hit, Here, Here - FVector(0.0, 0.0, Reach), ECC_Pawn, Query))
+	{
+		const UPhysicalMaterial* Physical = Hit.PhysMaterial.Get();
+		if (Physical && Physical->SurfaceType != SurfaceType_Default)
+			return QRUISound::SurfaceFromPhysMat(uint8(Physical->SurfaceType));
+
+		const UPrimitiveComponent* Part = Hit.GetComponent();
+		const UStaticMeshComponent* Solid = Cast<UStaticMeshComponent>(Part);
+		const UStaticMesh* Shape = Solid ? Solid->GetStaticMesh() : nullptr;
+		if (Shape && QRFootDetail::Named(Shape->GetFName(), Found)) return Found;
+		const UMaterialInterface* Skin = Part ? Part->GetMaterial(0) : nullptr;
+		if (Skin && QRFootDetail::Named(Skin->GetFName(), Found)) return Found;
+
+		const AActor* Thing = Hit.GetActor();
+		if (Cast<AQRFramePiece>(Thing)) return EQRFootSurface::Wood;
+		if (Cast<AQRCrashSiteActor>(Thing)) return EQRFootSurface::Metal;
+	}
+
+	const UQRWorldGenSubsystem* Land = W->GetSubsystem<UQRWorldGenSubsystem>();
+	if (Land && Land->bGenerated)
+	{
+		const QRFootRules::ESurface Ground =
+			QRFootRules::FromBiome(TCHAR_TO_UTF8(*Land->GetBiomeAt(Here).ToString()));
+		if (Ground != QRFootRules::ESurface::None) return EQRFootSurface(uint8(Ground));
+	}
+	return Found;
+}
+
+
+// ── Biome: air, ambience, Codex ──────────────────────────────────
+
+bool AQRCharacter::WearsRespirator() const
+{
+	const UQRItemInstance* Mask = Inventory ? Inventory->GetEquippedArmour(EQRArmourSlot::Helm) : nullptr;
+	return Mask && Mask->IsValid() && !Mask->IsBroken()
+		&& Mask->Definition->ItemId == FName(TEXT("EQP_RESPIRATOR"));
+}
+
+void AQRCharacter::SetAirDrain(float PerSecond)
+{
+	BiomeAirDrain = PerSecond;
+	if (Survival) Survival->OxygenDrainPerSecond = WearsRespirator() ? 0.0f : PerSecond;
+}
+
+void AQRCharacter::TickBiome(float DeltaTime)
+{
+	// Vitals run on the server, so the server has to know a guest's biome.
+	if (!IsLocallyControlled() && !HasAuthority()) return;
+	BiomePollAccum += DeltaTime;
+	if (BiomePollAccum < 1.0f) return;
+	BiomePollAccum = 0.0f;
+
+	const UWorld* W = GetWorld();
+	const UQRWorldGenSubsystem* Land = W ? W->GetSubsystem<UQRWorldGenSubsystem>() : nullptr;
+	if (ActiveBiomeStack.Num() > 0)
+	{
+		// A placed zone decides. Its overlap can come before the controller.
+		if (IsLocallyControlled() && ActiveBiomeName.IsNone()) ReapplyBestBiomeZone();
+	}
+	else if (Land && Land->bGenerated)
+	{
+		const FName Biome = Land->GetBiomeAt(GetActorLocation());
+		if (Biome != LastPolledCellBiome)
+		{
+			// Noted first, so a biome with no BP_ asset isn't retried every second.
+			LastPolledCellBiome = Biome;
+			float Drain = Biome == FName(TEXT("HazardBelt")) ? HazardBeltOxygenDrainPerSecond : 0.0f;
+			const FString AssetPath = FString::Printf(TEXT("/Game/QuietRift/Data/Biomes/BP_%s.BP_%s"),
+				*Biome.ToString(), *Biome.ToString());
+			if (UQRBiomeProfile* Profile = LoadObject<UQRBiomeProfile>(nullptr, *AssetPath, nullptr,
+				LOAD_NoWarn | LOAD_Quiet))
+			{
+				ApplyBiomeProfile(Profile);
+				Drain = FMath::Max(Drain, Profile->OxygenDrainPerSecond);
+			}
+			BiomeAirDrain = Drain;
+		}
+	}
+	// Every second, so a respirator put on or taken off counts.
+	SetAirDrain(BiomeAirDrain);
+}
+
+void AQRCharacter::ApplyBiomeProfile(UQRBiomeProfile* Profile)
+{
+	if (!Profile) return;
+	SetAirDrain(Profile->OxygenDrainPerSecond);
+	// Ambience and the Codex belong to whoever plays this pawn: the host used
+	// to hear every guest's biome on top of their own.
+	if (!IsLocallyControlled() || !BiomeAmbient) return;
+	if (Profile->BiomeTag == ActiveBiomeName) return;
+	ActiveBiomeName = Profile->BiomeTag;
+
+	USoundBase* Sound = Profile->AmbientLoop.LoadSynchronous();
+	BiomeAmbient->Stop();
+	if (Sound)
+	{
+		BiomeAmbient->SetSound(Sound);
+		BiomeAmbient->Play();
+	}
+
+	// Codex: record biome on first contact.
+	if (UWorld* W = GetWorld())
+	{
+		if (UQRCodexSubsystem* Codex = W->GetSubsystem<UQRCodexSubsystem>())
+		{
+			Codex->Record(Profile->BiomeTag, TEXT("Biome"), Profile->DisplayName,
+				EQRCodexDiscoveryState::Observed);
+		}
+	}
+}
+
+void AQRCharacter::OnBiomeZoneEnter(UQRBiomeProfile* Profile, int32 Priority)
+{
+	if (!Profile) return;
+	ActiveBiomeStack.Add(Profile);
+	ActiveBiomeStackPriorities.Add(Priority);
+	ReapplyBestBiomeZone();
+}
+
+void AQRCharacter::ReapplyBestBiomeZone()
+{
+	// Highest-priority active zone wins.
+	int32 BestIdx = INDEX_NONE;
+	int32 BestPriority = TNumericLimits<int32>::Min();
+	for (int32 i = 0; i < ActiveBiomeStack.Num(); ++i)
+	{
+		if (ActiveBiomeStack[i].IsValid() && ActiveBiomeStackPriorities[i] > BestPriority)
+		{
+			BestPriority = ActiveBiomeStackPriorities[i];
+			BestIdx = i;
+		}
+	}
+	if (BestIdx != INDEX_NONE) ApplyBiomeProfile(ActiveBiomeStack[BestIdx].Get());
+}
+
+void AQRCharacter::OnBiomeZoneExit(UQRBiomeProfile* Profile, int32 Priority)
+{
+	for (int32 i = ActiveBiomeStack.Num() - 1; i >= 0; --i)
+	{
+		if (ActiveBiomeStack[i].Get() == Profile && ActiveBiomeStackPriorities[i] == Priority)
+		{
+			ActiveBiomeStack.RemoveAt(i);
+			ActiveBiomeStackPriorities.RemoveAt(i);
+			break;
+		}
+	}
+
+	if (ActiveBiomeStack.Num() > 0)
+	{
+		// Still inside another zone: it takes over (the zone just left
+		// used to keep playing).
+		ReapplyBestBiomeZone();
+	}
+	else
+	{
+		// Fall back to the worldgen biome at our position (1 Hz poll).
+		ActiveBiomeName     = NAME_None;
+		LastPolledCellBiome = NAME_None;
+		SetAirDrain(0.0f);
+	}
+}
+
+bool AQRCharacter::HasBiomeAmbience() const
+{
+	return BiomeAmbient && BiomeAmbient->IsPlaying();
+}

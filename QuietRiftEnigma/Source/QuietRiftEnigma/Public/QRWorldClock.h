@@ -38,6 +38,17 @@ namespace QRWorldClock
 		return static_cast<int>(static_cast<long long>(WorldSecondsNow / DayLengthSeconds)) + 1;
 	}
 
+	// The clock starts at dawn: progress 0 is sunrise, .25 noon, .5 sunset and
+	// .75 midnight, and the day number turns at dawn (AQRSkyManager::Tick).
+	// Anything that thinks in o'clock goes through here; progress * 24 is six
+	// hours out.
+	constexpr float DawnHour = 6.0f;
+	inline float HourOfDay(float Progress)
+	{
+		const float Hour = Progress * 24.0f + DawnHour;
+		return Hour >= 24.0f ? Hour - 24.0f : Hour;
+	}
+
 	// Same rule as the server's wildlife and NPC schedules.
 	inline bool IsNight(float Progress) { return Progress > 0.5f; }
 

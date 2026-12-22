@@ -1,5 +1,7 @@
 #include "QRHarvestableBase.h"
 #include "QRHarvestRules.h"
+#include "QRMineralNode.h"
+#include "QRMicroResearchRules.h"
 #include "QRInventoryComponent.h"
 #include "QRItemInstance.h"
 #include "QRWorkTools.h"
@@ -473,7 +475,16 @@ TArray<FQRHarvestYield> AQRHarvestableBase::Harvest(FGameplayTag ToolTag, float 
 
 		FQRHarvestYield Result = Yield;
 		int32 BaseQty = FMath::RandRange(Yield.MinQuantity, Yield.MaxQuantity);
-		Result.MinQuantity = FMath::RoundToInt(BaseQty * EfficiencyMultiplier);
+		int32 Granted = FMath::RoundToInt(BaseQty * EfficiencyMultiplier);
+		// Colony studies: more wood from a tree, more stone from a rock.
+		const FString YieldId = Yield.ItemId.ToString();
+		const bool bWood = YieldId.EndsWith(TEXT("_LOG")) || YieldId == TEXT("MAT_BRANCH");
+		if (bWood || (IsA<AQRMineralNode>() && !YieldId.Contains(TEXT("FIBER"))))
+		{
+			Granted = QRMicro::ScaleCount(Granted, UQRResearchComponent::ColonyBonus(this,
+				FName(bWood ? TEXT("HarvestYield_Wood") : TEXT("HarvestYield_Stone"))), StudyCarry);
+		}
+		Result.MinQuantity = Granted;
 		Result.MaxQuantity = Result.MinQuantity;
 		Results.Add(Result);
 	}
