@@ -317,7 +317,7 @@ bool AQRFaunaStreamer::TryGroup(const FIntPoint& Cell, int32 Slot, const TArray<
 
 	const double Now = NowHours();
 	int32 Lost = 0;
-	if (QRFaunaCells::FMemory* M = Memory.Find(Key))
+	if (QRFaunaCells::FCellMemory* M = Memory.Find(Key))
 	{
 		QRFaunaCells::Settle(*M, Now, RecoverHoursPerHead);
 		Lost = M->Lost;
@@ -622,7 +622,7 @@ void AQRFaunaStreamer::Capture(UWorld* World, TArray<FQRFaunaCellRecord>& Out)
 	if (!Self) return;
 	Self->CountLosses();   // a kill in the last second counts
 	const double Now = Self->NowHours();
-	for (TPair<FIntVector, QRFaunaCells::FMemory>& Pair : Self->Memory)
+	for (TPair<FIntVector, QRFaunaCells::FCellMemory>& Pair : Self->Memory)
 	{
 		QRFaunaCells::Settle(Pair.Value, Now, Self->RecoverHoursPerHead);
 		if (Pair.Value.Lost <= 0) continue;
@@ -645,7 +645,7 @@ void AQRFaunaStreamer::Restore(UWorld* World, const TArray<FQRFaunaCellRecord>& 
 	for (const FQRFaunaCellRecord& R : In)
 	{
 		if (R.Lost == 0 || R.Slot >= QRFaunaCells::Slots) continue;
-		QRFaunaCells::FMemory M;
+		QRFaunaCells::FCellMemory M;
 		M.Lost = R.Lost;
 		M.AtHour = R.AtHour;
 		Self->Memory.Add(FIntVector(R.X, R.Y, R.Slot), M);

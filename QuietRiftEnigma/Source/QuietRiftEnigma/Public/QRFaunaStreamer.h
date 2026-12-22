@@ -165,7 +165,7 @@ private:
 	bool  bWasNight = false;
 
 	TMap<FIntVector, FQRFaunaLiveGroup> Live;        // (cell x, cell y, slot)
-	TMap<FIntVector, QRFaunaCells::FMemory> Memory;
+	TMap<FIntVector, QRFaunaCells::FCellMemory> Memory;
 	TMap<FIntPoint, uint8> Cells;                    // slots already settled, as bits
 	TArray<FQRFaunaQueued> Queue;
 	int32 LiveAnimals = 0;

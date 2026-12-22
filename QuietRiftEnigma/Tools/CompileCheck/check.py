@@ -506,7 +506,9 @@ def main():
             if a.link:
                 obj = os.path.join(obj_dir, name, hashlib.md5(src.encode()).hexdigest()[:10] + "_" + os.path.basename(src) + ".o")
                 os.makedirs(os.path.dirname(obj), exist_ok=True)
-                jobs.append((src, base + ["-O0", "-c", "-o", obj], src))
+                # Warnings are the other passes' job: one promoted to an error
+                # here would leave no object and a page of false "undefined"s.
+                jobs.append((src, base + ["-Wno-error", "-O0", "-c", "-o", obj], src))
                 objects.append((name, src, obj))
             else:
                 jobs.append((src, base + ["-fsyntax-only"], src))

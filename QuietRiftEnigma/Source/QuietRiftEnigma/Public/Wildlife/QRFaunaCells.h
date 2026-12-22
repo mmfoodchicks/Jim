@@ -105,7 +105,7 @@ namespace QRFaunaCells
 	}
 
 	// ── What a cell remembers about hunting ──────────────────────
-	struct FMemory
+	struct FCellMemory
 	{
 		int    Lost = 0;       // members killed or taken, not yet replaced
 		double AtHour = 0.0;   // game hour the recovery clock last moved
@@ -113,7 +113,7 @@ namespace QRFaunaCells
 
 	// One animal returns every HoursPerHead game hours. Part hours carry
 	// over, so checking often does not slow the recovery.
-	inline void Settle(FMemory& M, double NowHour, double HoursPerHead)
+	inline void Settle(FCellMemory& M, double NowHour, double HoursPerHead)
 	{
 		if (M.Lost <= 0) { M.Lost = 0; M.AtHour = NowHour; return; }
 		if (HoursPerHead <= 0.0) { M.Lost = 0; M.AtHour = NowHour; return; }
@@ -125,7 +125,7 @@ namespace QRFaunaCells
 		M.AtHour += Back * HoursPerHead;
 	}
 
-	inline void Lose(FMemory& M, double NowHour, double HoursPerHead)
+	inline void Lose(FCellMemory& M, double NowHour, double HoursPerHead)
 	{
 		Settle(M, NowHour, HoursPerHead);
 		if (M.Lost == 0) M.AtHour = NowHour;

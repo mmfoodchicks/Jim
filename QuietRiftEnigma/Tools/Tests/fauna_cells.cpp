@@ -70,7 +70,7 @@ int main()
 	assert(PlaceAt(19) == EPlace::Water && PlaceAt(22) == EPlace::Shelter);
 
 	// Hunting is remembered and heals: one head per 36 game hours.
-	FMemory M;
+	FCellMemory M;
 	Lose(M, 10.0, 36.0); Lose(M, 10.0, 36.0); Lose(M, 11.0, 36.0);
 	assert(M.Lost == 3 && Alive(5, M.Lost) == 2);
 	Settle(M, 40.0, 36.0);  assert(M.Lost == 3);            // 30 h: nobody back yet
