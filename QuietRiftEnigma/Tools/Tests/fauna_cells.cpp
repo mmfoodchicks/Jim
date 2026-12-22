@@ -101,6 +101,16 @@ int main()
 	assert(CanLeave(false, false, false, 120000, true, 70000, 100000));
 
 	assert(Pull(0.0, 100.0, 0.35) == 35.0);
+
+	// A trap 300 m off its herd is brought to 20 m from it, on its own side.
+	const double X = Beside(30000.0, 0.0, BesideHerdCm, 50000.0), Y = Beside(-40000.0, 0.0, BesideHerdCm, 50000.0);
+	assert(X == 1200.0 && Y == -1600.0);
+	assert(Beside(900.0, 0.0, BesideHerdCm, 900.0) == 900.0);        // near enough already
+	assert(Beside(500.0, 500.0, BesideHerdCm, 1.0e30) == 500.0);     // no herd: its own spot
+
+	// Depth runs from the rim to the middle, whatever the map size.
+	assert(Depth(32.0, 64.0) == 0.0 && Depth(0.0, 64.0) == 1.0 && Depth(24.0, 64.0) == 0.25);
+	assert(Depth(3.0, 8.0) == 0.25 && Depth(40.0, 64.0) == 0.0 && Depth(1.0, 0.0) == 0.0);
 	std::puts("fauna_cells passed");
 	return 0;
 }

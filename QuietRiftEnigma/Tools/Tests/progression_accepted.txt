@@ -3,14 +3,12 @@
 # None is an input to a recipe, a research node, a station or a build
 # piece (the test would fail on those). Remove a line when the item
 # gets a source: the test reports stale lines.
-EQP_DRAG_SLED  no code reads it (no hauling behaviour yet); left out until it does something. See Audits/2026-12-22/05_recipes_fuel.md
-EQP_TRAVOIS  no code reads it (no hauling behaviour yet); left out until it does something. See Audits/2026-12-22/05_recipes_fuel.md
 FOD_MAWCAP_CAP  sheet id that duplicates a real drop: the plant gives MAT_MAWCAP_CAP
 FOD_NULLMINT_NODE  sheet id that duplicates a real drop: the plant gives MED_NULLMINT
 LDR_DOCTRINE_SEAL  faction-capital / remnant drop; needs a line in the remnant study ladder (not this slice)
 MAT_ASTERBARK_BARK  sheet id that duplicates a real drop: trees give MAT_*_FLAKE / MAT_RESIN_NODULE, and no recipe uses this row
 MAT_ASTERBARK_SAP  sheet id that duplicates a real drop: trees give MAT_*_FLAKE / MAT_RESIN_NODULE, and no recipe uses this row
-MAT_BULK_MEAT_SACK  field-dressing haul unit for the travois / sled; out with them
+MAT_BULK_MEAT_SACK  field-dressing haul unit; butchering gives the meat itself and a sled carries that, so nothing makes the sack
 MAT_GLASSBARK_BARK  sheet id that duplicates a real drop: trees give MAT_*_FLAKE / MAT_RESIN_NODULE, and no recipe uses this row
 MAT_GLASSBARK_SAP  sheet id that duplicates a real drop: trees give MAT_*_FLAKE / MAT_RESIN_NODULE, and no recipe uses this row
 MAT_SLAGROOT_BARK  sheet id that duplicates a real drop: trees give MAT_*_FLAKE / MAT_RESIN_NODULE, and no recipe uses this row

@@ -174,7 +174,7 @@ Sources and credits: `ART_CREDITS.md`.
 | NPC appearance (2026-12-18, uncompiled) | `FQRNPCAppearance` + `QRAppearance::DressNPC` (`QRNPCAppearance.h/.cpp`), `AQRNPCActor::Appearance` (replicated, `OnRep_Appearance`) + `RefreshOutfit` / `RefreshUniform`, colonist `MakeDefaultAppearance` / `ComputeUniform` | Every `AQRNPCActor`; raiders via `AQRFactionCamp::HandleRaidArrived` (deferred spawn, Raider uniform); save v14 via `FQRSaveSnapshot::Capture/ApplyAppearance` in the GameMode NPC loop | `MeshComp` keeps the ControlRig mannequin as a hidden animation leader (AlwaysTickPoseAndRefreshBones, forced LOD 0); QuantumCharacter pieces follow it with `SetLeaderPoseComponent`. Uniform follows the job (colonist Tick, `SetRecruited`, NextRole). Authored bodies (Bram, Blueprint meshes) are never dressed. Feminine bodies stay on Quinn until a feminine kit exists. Dye: `MI_QRChar_*` from `qr_setup_characters.py`. `[QRCast]` logs |
 | Loading screen + staged world build (2026-12-11, WIP, unreviewed) | `UQRLoadingScreenSubsystem` (GameInstance subsystem, core ticker, async map preload, MoviePlayer screen in standalone only) + `UQRLoadingScreenWidget` (programmatic UMG) + `AQRGameMode` world-build pipeline (`Private/QRGameModeWorldBuild.cpp`) | AQRGameMode, AQRCharacter (`SetHeldForWorldBuild`), worldgen subsystem/spawner/seed actor, resource + dressing streamers, scatter actors, main + pause menus | BeginPlay does cheap setup, then the stages Prepare → WorldGen → Landmarks → Wildlife → Colony → Flora → Paths → Light run `WorldBuildBudgetMs` (10 ms) per frame; players are frozen and undamageable until reveal; `WorldBuildWatchdogSeconds` (240) flushes the rest. Kill switch: untick `bUseWorldBuildPipeline` on the GameMode defaults = old one-shot boot. Design: `LOADING_SCREEN_DESIGN.md` |
 | Build piece selector | `QRBuildPieceSelectorWidget` | Local PC | Auto on entering build mode |
-| Wildlife actors | `AQRWildlifeBase` + 18 species, `AQRWildlifeAIController` | `AQRFaunaStreamer` (2026-12-22), one ring per player | `qr.FaunaStream 0`, `qr.FaunaStream.Log 1`; kills and territories saved v16 |
+| Wildlife actors | `AQRWildlifeBase` + 30 species, `AQRWildlifeAIController` | `AQRFaunaStreamer` (2026-12-22), one ring per player | `qr.FaunaStream 0`, `qr.FaunaStream.Log 1`; kills and territories saved v16 |
 | Butchering | `AQRCarcassBody` (≥ 8 kg), `QRButcherRules` | dead animals | One tool stroke, one cut; hides, bone and meat by tool; spoils |
 | Crash sites | `AQRCrashSiteActor` (hardcoded loot) | Spawner | `UQRWorldGenSpawner.SpawnPOIs` |
 | Codex art (2026-12-18, uncompiled) | `QRCodexArt::Enabled/Mesh/IsCodexAsset` (owns `qr.CodexArt`), `QRWreckAssembly::Build` (Ring B / Bore Eight piece lists, one transform, scale 1) | Clearing, crash sites, minor POIs, harvestables, scatter tiles | Ring B: `AQRCrashSiteActor::SectionKind` 3 (replicated, `OnRep_SectionKind` → `BuildRingB`) on MinorCrash_Galley after a 5×3 flat-pad probe. Bore Eight: `AQRMinorPOIActor::AssemblySet` (replicated) on the first RazorstoneRidge (`IsBoreEightHost`, shared by the spawner and the streamer, which mirrors that ridge's cluster nodes off the bay). Harvestables: `AQRHarvestableBase::BodyVariants` (host picks by 1 m ground cell, replicated `BodyPick` initial-only; `TrunkCollision` capsule when no UCX), mineral pickups via `AQRMineralNode::GetKindBodyVariants`. Clearing: `DressCradle`, `DressCreekBanks` (`QRDressing::CreekBanks`, built on server + clients). Palettes: `qr_seed_biome_profiles.CODEX_ALTERNATES`; scatter skips `SM_QR_*` entries when the cvar is 0 |
@@ -205,7 +205,10 @@ Sources and credits: `ART_CREDITS.md`.
 | Colony actor index (2026-12-22) | `UQRColonyActorIndex` | UWorld subsystem | Lists of colonists, depots, benches without walking every actor |
 | Leader directives (2026-12-22) | `QRLeaderDirectives.cpp`, `QRDirectiveRules.h` | Mission director | Offered daily by department leaders; saved v16 |
 | Main story (2026-12-22) | `UQRStoryDirector`, `QRStoryRules.h`, `QRStoryText.h` | GameMode, 1 Hz | Reads the world into numbers; publishes `FQRStoryBoard`; tracker + journal Story section |
-| Mounts (2026-12-22) | `UQRMountHusbandryComponent`, Courser, Dray | Wildlife | Feed, tame, ride with F; saved v16 |
+| Mounts (2026-12-22) | `UQRMountHusbandryComponent`, Courser, Dray, Tetherback | Wildlife | Feed, tame, ride with F; the Tetherback is led and loaded instead of ridden; animal and load saved v16 |
+| Hauling (2026-12-22) | `AQRDragSled` (travois, drag sled), `QRSledRules.h`, `UQRSledDrops` | A dropped `EQP_TRAVOIS` / `EQP_DRAG_SLED` turns into one | F opens it in the settlement panel, crouch + F takes the rope; pulling slows you and is loud; saved v16 (`Sleds`) |
+| Noise (2026-12-22) | `QRNoise`, `QRNoiseRules.h` | HUD bar, animals, raiders | One number for how far somebody is heard: stance, ground, load, weather. `QRNoise::Struck` for a shot or a blow |
+| Map (2026-12-22) | `UQRMapDirector`, `UQRMapWidget`, `AQRCartographyBoard`, `QRMapRules.h` | GameMode / GameState / build piece | M opens your own sheet; the board pools everybody's; scouts walk trips and bring report cards; saved v16 |
 | Surface wake (2026-12-22) | `AQRSurfaceWake`, `QRSurfaceWakeRules.h` | New survival world, host | 8 s beside cradle 614, three Pod lines, then control; falls back to the normal start |
 | Dropped items (2026-12-22) | `AQRWorldItem` | World | Lies on the ground, keeps instance state (wear, water, parts), refusal text on F |
 
@@ -236,6 +239,7 @@ Sources and credits: `ART_CREDITS.md`.
 | R | Reload / clear a jam | `UQRWeaponComponent` |
 | T | Next arrow type | `AmmoTypeAction` |
 | V | Study what you aim at (hold) | `FieldStudyAction` |
+| M | Your map | `OnMapPressed` |
 
 ---
 

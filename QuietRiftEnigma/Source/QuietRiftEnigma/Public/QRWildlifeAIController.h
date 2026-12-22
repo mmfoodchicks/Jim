@@ -174,6 +174,7 @@ private:
 	FVector Checkpoint = FVector::ZeroVector;
 	float SteerUntil = 0.f;
 	float ProgressAt = -1.f;
+	float WalkAskedAt = -10.f;   // the last WalkTo
 	int32 FailedLegs = 0;
 	float LogStallAfter = 0.f;
 	// One detour side per stall episode, so a blocked animal works along

@@ -279,6 +279,20 @@ def ensure_wildlife_spawner():
         "QRWildlife_TrenchDiggers",
         "QRWildlife_VaneRippers",
         "QRWildlife_VaultbackDray",
+        # The twelve of 2026-12-22. One at a time here; herds and packs come
+        # from the fauna rules (qr_seed_fauna_rules.py).
+        "QRWildlife_BasinTreader",
+        "QRWildlife_BoneLantern",
+        "QRWildlife_Crackrunner",
+        "QRWildlife_DriftStalker",
+        "QRWildlife_GlassjawCluster",
+        "QRWildlife_GleamLarver",
+        "QRWildlife_LatchfinMite",
+        "QRWildlife_MilkbladderHerdling",
+        "QRWildlife_NeedleMaw",
+        "QRWildlife_PebbleSkitter",
+        "QRWildlife_SiltHounds",
+        "QRWildlife_TetherbackPackgrazer",
     ]
     pool = []
     for nm in species_class_names:

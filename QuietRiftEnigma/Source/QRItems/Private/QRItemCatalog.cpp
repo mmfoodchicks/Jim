@@ -413,6 +413,9 @@ bool FQRItemCatalog::GetSpec(FName ItemId, FQRItemSpec& Out)
 	else if (Id.StartsWith(TEXT("FOD_")))
 	{
 		S.DepotTag = TEXT("Depot.Category.Food");
+		// No model of its own yet: the milk travels in a gourd pouch.
+		if (Id == TEXT("FOD_HERDLING_MILK"))
+			S.MeshPath = TEXT("/Game/Meshes/Handheld/SM_CMP_GOURD_POUCH.SM_CMP_GOURD_POUCH");
 	}
 	else if (Id.StartsWith(TEXT("MAT_SCRAP")))
 	{

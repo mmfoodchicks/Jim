@@ -42,6 +42,12 @@ struct QUIETRIFTENIGMA_API FQRFaunaEntry
 	// monsters.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite)
 	bool bIsPredator = false;
+
+	// The lower end of the bible's B_depth: 0 at the rim of the map, where
+	// games start, 1 in the middle. Nearer the rim this animal is missing,
+	// and nothing else takes its place.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, meta = (ClampMin = "0", ClampMax = "1"))
+	float MinDepth = 0.0f;
 };
 
 

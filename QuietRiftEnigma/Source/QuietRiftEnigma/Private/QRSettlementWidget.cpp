@@ -4,6 +4,7 @@
 #include "QRCampFood.h"
 #include "QRColonyBoardComponent.h"
 #include "QRDepotActor.h"
+#include "QRDragSled.h"
 #include "QRCropRules.h"
 #include "QRFarmPlotActor.h"
 #include "QRFieldMenu.h"
@@ -119,7 +120,8 @@ TSharedRef<SWidget> UQRSettlementWidget::RebuildWidget()
 void UQRSettlementWidget::OpenAt(AActor* InSite)
 {
 	Site=InSite;
-	Feedback->SetText(FText::FromString(InSite && InSite->IsA<AQRDepotActor>() ?
+	Feedback->SetText(FText::FromString(InSite && InSite->IsA<AQRDragSled>() ?
+		TEXT("Pick a stack to load it or to take it off.") : InSite && InSite->IsA<AQRDepotActor>() ?
 		TEXT("Pick a stack to move it. Orders for the farm and the mission board are below.") :
 		TEXT("Pick a villager to see what you can assign here.")));
 	Link();
@@ -199,6 +201,16 @@ void UQRSettlementWidget::Refresh()
 	{
 		QRFieldMenu::Wrap(WidgetTree,Rows,Text,13,bAccent ? QRFieldUI::Ice : QRFieldUI::Soft,7);
 	};
+	if (auto* Sled=Cast<AQRDragSled>(Site.Get()))
+	{
+		Heading->SetText(Sled->Title());
+		for (const AQRDragSled::FRow& Row : Sled->Rows(Player))
+		{
+			if (Row.Action) Option(Row.Text,Row.Action,Row.Item);
+			else Label(Row.Text,Row.bAccent);
+		}
+		return;
+	}
 	if (auto* Depot=Cast<AQRDepotActor>(Site.Get()))
 	{
 		Heading->SetText(Depot->DisplayName);
@@ -207,10 +219,11 @@ void UQRSettlementWidget::Refresh()
 		{
 			auto* Inv=Side ? Depot->Storage.Get() : Player->Inventory.Get();
 			Label(Side ? TEXT("STOCKPILE    /    Take a stack") : TEXT("PACK    /    Store a stack"),true);
-			if (!Inv || Inv->Items.IsEmpty()) { Label(TEXT("Empty")); continue; }
-			for (const auto& Item : Inv->Items)
-				if (Item && Item->IsValid()) Option(FString::Printf(TEXT("%s    × %d"),
-					*Item->Definition->DisplayName.ToString(),Item->Quantity),Side ? Take : Store,Item.Get());
+			const TArray<UQRItemInstance*> Goods=Inv ? Inv->GetLooseGoods() : TArray<UQRItemInstance*>();
+			if (Goods.IsEmpty()) { Label(TEXT("Empty")); continue; }
+			for (UQRItemInstance* Item : Goods)
+				Option(FString::Printf(TEXT("%s    × %d"),
+					*Item->Definition->DisplayName.ToString(),Item->Quantity),Side ? Take : Store,Item);
 		}
 		// The depot doubles as the mission board: the one place a mission
 		// that can't be finished can be dropped to free its slot.

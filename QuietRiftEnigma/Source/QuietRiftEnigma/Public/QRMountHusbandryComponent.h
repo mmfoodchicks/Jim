@@ -9,24 +9,7 @@ class ACharacter;
 class AQRCharacter;
 class UQRWeatherComponent;
 class UQRInventoryComponent;
-
-// A tamed animal as plain data, for the save system to copy field by field.
-struct QUIETRIFTENIGMA_API FQRMountRecord
-{
-	FName SpeciesId;
-	FVector Location = FVector::ZeroVector;
-	float Yaw = 0.0f;
-	float Health = 0.0f;
-	float DaysTamed = 0.0f;
-	bool bIsTamed = false;
-	float Stress = 0.0f;
-	float HoursSinceLastCare = 0.0f;
-	FString MountName;
-	FString KeeperName;
-	// What a pack animal carries: one id and one count per stack.
-	TArray<FName> CargoIds;
-	TArray<int32> CargoCounts;
-};
+struct FQRMountSaveData;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnMountTamed);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnMountPanicked);
@@ -229,8 +212,8 @@ public:
 
 	// Save support. Capture lists every tame or part-tamed animal; Restore
 	// spawns them again. Call Restore after worldgen has placed its fauna.
-	static void CaptureTamed(UWorld* World, TArray<FQRMountRecord>& Out);
-	static int32 RestoreTamed(UWorld* World, const TArray<FQRMountRecord>& Records);
+	static void CaptureTamed(UWorld* World, TArray<FQRMountSaveData>& Out);
+	static int32 RestoreTamed(UWorld* World, const TArray<FQRMountSaveData>& Records);
 
 	UFUNCTION(Server, Unreliable)
 	void Server_RideInput(FVector Direction, bool bRun);

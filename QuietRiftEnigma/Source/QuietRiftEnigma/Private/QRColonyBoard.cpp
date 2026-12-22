@@ -5,6 +5,7 @@
 #include "QRColonyStateComponent.h"
 #include "QRCropRules.h"
 #include "QRDepotActor.h"
+#include "QRDragSled.h"
 #include "QRFarmPlotActor.h"
 #include "QRFramePiece.h"
 #include "QRGameMode.h"
@@ -51,8 +52,8 @@ namespace QRColonyOrders
 	static UQRItemInstance* Stack(const UQRInventoryComponent* Inv,const FGuid& Id)
 	{
 		if (!Inv || !Id.IsValid()) return nullptr;
-		for (const auto& Entry : Inv->Items)
-			if (Entry && Entry->IsValid() && Entry->InstanceGuid==Id) return Entry.Get();
+		for (UQRItemInstance* Entry : Inv->GetLooseGoods())
+			if (Entry->InstanceGuid==Id) return Entry;
 		return nullptr;
 	}
 
@@ -167,6 +168,7 @@ namespace QRColonyOrders
 		UWorld* World=Player->GetWorld();
 		AQRGameMode* Game=World ? World->GetAuthGameMode<AQRGameMode>() : nullptr;
 		if (!Game || (Player->Survival && Player->Survival->bIsDead)) return TEXT("You cannot give orders right now.");
+		if (AQRDragSled* Sled=Cast<AQRDragSled>(Site)) return Sled->Order(Player,Action,Item,bDone);
 		AQRDepotActor* Depot=Cast<AQRDepotActor>(Site);
 		AQRFramePiece* Frame=Cast<AQRFramePiece>(Site);
 		if ((!Depot && !(Frame && Frame->IsTerminal())) || Site->IsActorBeingDestroyed() || Player->GetDistanceTo(Site)>ReachCm)

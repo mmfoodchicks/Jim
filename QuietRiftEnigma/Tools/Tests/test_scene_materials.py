@@ -109,7 +109,7 @@ class SceneMaterials(unittest.TestCase):
         with patch.dict(run.__globals__, load_manifest=lambda: {"SM_FLR_TEST": rec},
                         _content_dir=lambda: "Content", _import=Mock(return_value=object()),
                         _neutral=Mock(return_value=object()), _master=Mock(return_value=master),
-                        _mic=Mock(), _assign=Mock()):
+                        _mic=Mock(), _assign=Mock(), _verify_collision=Mock()):
             self.assertEqual(run(only=["Flora"]), 1)
         self.assertTrue(all(master.flags.values()))
         self.assets.save_loaded_asset.assert_called_once_with(master, only_if_is_dirty=False)

@@ -8,6 +8,7 @@ AQRWildlife_Crackrunner::AQRWildlife_Crackrunner()
 	SpeciesId          = FName("ANI_CRACKRUNNER");
 	SpeciesDisplayName = FText::FromString("Crackrunner");
 	BehaviorRole       = EQRWildlifeBehaviorRole::Prey;
+	PreferredBiome     = EQRBiomeType::RockyHighland;
 	MaxHealth          = 30.0f;                                   // bible
 	MassKg             = 0.7f;                                    // from the bible yields (0.39 kg of cuts)
 	MoveSpeedWalk      = 200.0f;                                  // ours: the crawl

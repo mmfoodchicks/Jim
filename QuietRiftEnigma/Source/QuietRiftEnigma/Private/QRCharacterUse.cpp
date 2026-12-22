@@ -1,6 +1,7 @@
 #include "QRCharacter.h"
 #include "QRBuildModeComponent.h"
 #include "QRCampFood.h"
+#include "QRDragSled.h"
 #include "QRFPViewComponent.h"
 #include "QRGameState.h"
 #include "QRHotbarComponent.h"
@@ -163,6 +164,7 @@ FText AQRCharacter::UseVerb(const UQRItemInstance* Item)
 	if (Def->ItemId == QRUseIds::Pellets)     return NSLOCTEXT("QR", "UsePurify", "Purify water");
 	if (Def->ItemId == QRUseIds::CleaningKit) return NSLOCTEXT("QR", "UseClean", "Clean a gun");
 	if (Def->ItemId == QRUseIds::MilitiaKit)  return NSLOCTEXT("QR", "UseUnpack", "Unpack");
+	if (AQRDragSled::IsSledItem(Def->ItemId)) return NSLOCTEXT("QR", "UseSetDown", "Set down");
 	if (Def->Category == EQRItemCategory::Food)     return NSLOCTEXT("QR", "UseEat", "Eat");
 	if (Def->Category == EQRItemCategory::Medicine) return NSLOCTEXT("QR", "UseTreat", "Use");
 	return FText::GetEmpty();
@@ -198,6 +200,8 @@ void AQRCharacter::UseItem(UQRItemInstance* Item)
 	if (Def->ItemId == QRUseIds::Pellets)     { UsePurifyPellets(Item); return; }
 	if (Def->ItemId == QRUseIds::CleaningKit) { UseCleaningKit(Item); return; }
 	if (Def->ItemId == QRUseIds::MilitiaKit)  { UnpackKit(Item); return; }
+	// On the ground it turns into the real thing by itself (UQRSledDrops).
+	if (AQRDragSled::IsSledItem(Def->ItemId)) { if (Hotbar) Hotbar->DropInstance(Item, 1); return; }
 
 	if (Def->Category == EQRItemCategory::Medicine)
 	{

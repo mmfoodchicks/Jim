@@ -7,3 +7,8 @@ PMT_HUNT_RUNNER,KillTarget,Runner Harvest,"Glasshorn runners for meat and hide. 
 PMT_SCOUT_SATELLITE,ScoutPOI,Eyes On the Enemy,"Locate a faction satellite camp and report its position.",FactionSatellite,1,80
 PMT_SCOUT_REMNANT,ScoutPOI,Signal Source,"Something old is transmitting. Find a Remnant site.",RemnantSite,1,100
 PMT_STUDY_BOAR,ResearchItem,Field Notes: Ashback,"Study the Ashback boar and log it in the codex.",ANM_AshbackBoar,1,45
+PMT_FETCH_MILK,FetchItem,Fresh Milk,The cook wants herdling milk. Walk up to a Milkbladder slowly and it stands still. Each gives some about once a day.,FOD_HERDLING_MILK,3,50
+PMT_HUNT_CRACKRUNNER,KillTarget,Rolling Trouble,Crackrunners keep rolling through the drying racks. Thin them out. They are slow uphill.,ANI_CRACKRUNNER,3,55
+PMT_HUNT_HOUNDS,KillTarget,Quiet the Pools,"Silt hounds hold the pools of the wet lowland, further in from the rim. Break a pack.",PRD_SILT_HOUNDS,3,90
+PMT_STUDY_LANTERN,ResearchItem,Field Notes: Bone Lantern,A cold blue light drifts over the ground at night. Find out what carries it and log it in the codex.,ANI_BONE_LANTERN,1,50
+PMT_STUDY_TETHERBACK,ResearchItem,Field Notes: Tetherback,Someone saw a calm animal with a back like a rack. Log it in the codex. It could carry our stone.,ANI_TETHERBACK_PACKGRAZER,1,60

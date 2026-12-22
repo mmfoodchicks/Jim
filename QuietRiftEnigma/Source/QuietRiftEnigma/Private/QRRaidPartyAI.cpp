@@ -1,6 +1,7 @@
 #include "QRRaidPartyAI.h"
 #include "QRNPCActor.h"
 #include "QRNPCBrainComponent.h"
+#include "QRNoise.h"
 #include "QRSurvivalComponent.h"
 #include "QRFactionCamp.h"
 #include "QRCampSimComponent.h"
@@ -373,7 +374,7 @@ AActor* UQRRaidPartyAI::ScanForHostile() const
 	// nearest of them. Only the host was ever looked at, so a co-op guest
 	// could stand in the middle of a raid untouched.
 	APawn* NearestPlayer = nullptr;
-	float  NearestPlayerD2 = R2;
+	double NearestPlayerD2 = TNumericLimits<double>::Max();
 	for (FConstPlayerControllerIterator It = W->GetPlayerControllerIterator(); It; ++It)
 	{
 		const APlayerController* PC = It->Get();
@@ -381,8 +382,10 @@ AActor* UQRRaidPartyAI::ScanForHostile() const
 		if (!P) continue;
 		const UQRSurvivalComponent* PS = P->FindComponentByClass<UQRSurvivalComponent>();
 		if (PS && PS->bIsDead) continue;
-		const float D2 = FVector::DistSquared(P->GetActorLocation(), Loc);
-		if (D2 <= NearestPlayerD2)
+		const double D2 = FVector::DistSquared(P->GetActorLocation(), Loc);
+		// A crouch halves how far off they pick somebody out; a run is heard
+		// half as far again.
+		if (D2 < NearestPlayerD2 && D2 <= FMath::Square(double(QRNoise::NoticedAtCm(P, PerceptionRadius))))
 		{
 			NearestPlayerD2 = D2;
 			NearestPlayer   = P;

@@ -12,16 +12,20 @@ Commits `4a068968`, `0dcd0d54`, `09dbc0e9`, `b50bed20`, `fa745c22`. Type-checked
 
 **After pulling:** build, open the editor, run `qr_update.py` (`run()`), restart the editor. `run(maps=True)` with `L_DevTest` open for sky, dressing, nav, village and the prologue ship. Details: [MANUAL_EDITOR_TASKS.md](MANUAL_EDITOR_TASKS.md).
 
-**Direction from the user (2026-12-22):** core gameplay first (player, inventory, weapons, survival, wildlife). ATLAS is parked. The prologue, farming and leader missions stay in. Codex is offline, so art and code are both Claude's. Up to four agents at once; Fable agents build as well as review.
+**Direction from the user (2026-12-22):** code the whole game before any more art ([CODE_BACKLOG.md](CODE_BACKLOG.md), [ART_NEEDED.md](ART_NEEDED.md)). ATLAS is parked. The prologue, farming and leader missions stay in. Codex is offline, so art and code are both Claude's. Six agents in all while it is code: four Opus that build, two Fable that only review.
 
 | Area | What it does now | Report |
 |---|---|---|
 | Combat, survival | Food lasts about 3 game days, water 1.5, rest 2.5. Fed players heal. Headshots, jams on firearms only, cleaning kit, melee harvests, raiders hunt the nearest living player, drops, nine gun parts in real slots, arrow types, racks with real militia kits | [01](Audits/2026-12-22/01_combat_survival.md), [08](Audits/2026-12-22/08_combat_leftovers.md) |
-| Wildlife | Herds streamed around every player (about 14 per km², cap 90), kills remembered, tame and ride the Courser and Dray, stalking predators, butchering stroke by stroke, meat spoils | [02](Audits/2026-12-22/02_wildlife.md), [04](Audits/2026-12-22/04_fauna_butchering.md) |
+| Wildlife | Herds streamed around every player (9 to 20 per km² by biome, cap 90), kills remembered, tame and ride the Courser and Dray, stalking predators, butchering stroke by stroke, meat spoils | [02](Audits/2026-12-22/02_wildlife.md), [04](Audits/2026-12-22/04_fauna_butchering.md) |
+| Missing animals | All twelve live in their biomes, each with one habit; herdling milk and porridge, a pack animal on a lead with a saved load, five missions | [14](Audits/2026-12-22/14_missing_animals.md) |
+| Crops, hauling, noise | Beds show their crop. Travois (80 kg) and drag sled (130 kg) on a rope. Stance figure and noise bar; animals and raiders hear by the same number | [15](Audits/2026-12-22/15_crops_hauling_noise.md) |
+| Aiming | The gun comes to the eye and its own sights mark the shot; each gun keeps its jam and magazine | [16](Audits/2026-12-22/16_aiming.md) |
+| Map | Your own sheet on M, pins, a Map Board, scouts who go out and report | [18](Audits/2026-12-22/18_map_and_scouts.md) |
 | Crafting, building | Fires and forges burn fuel, no recipe creates mass, all 278 recipes and 68 projects reachable, guests can build, craft and research, costs draw from depots | [03](Audits/2026-12-22/03_crafting_building.md), [05](Audits/2026-12-22/05_recipes_fuel.md) |
 | Electric power, studies | Generator, solar, wind, battery, relay, floodlight, heater; brownout and breaker. Studies tab at the Research Bench; each study changes a number in the game | [09](Audits/2026-12-22/09_power_micro_research.md) |
 | Colony | Crops answer to soil, water, spores and hands. Leaders ask for 7 kinds of help. Guests run settlement, depot, missions and recruiting through `UQRColonyRelayComponent` and read `UQRColonyBoardComponent` | [06](Audits/2026-12-22/06_review_crafting_colony.md), [10](Audits/2026-12-22/10_ui_guest_colony.md) |
-| Player, inventory | Item numbers in one table (`DT_ItemStats.csv`). Stacks merge, packs swap with contents, clothes and armour wear, use and fit from the item menu. Breath, load, footsteps, crouch, vault, clear refusals. Review by Fable in progress | 13 (in progress) |
+| Player, inventory | Item numbers in one table (`DT_ItemStats.csv`). Stacks merge, packs swap with contents, clothes and armour wear, use and fit from the item menu. Breath, load, footsteps, crouch, vault, clear refusals. Reviewed by Fable | [13](Audits/2026-12-22/13_player_inventory_review.md) |
 | Prologue | Reviewed and hardened. A new survival world wakes beside cradle 614 (`AQRSurfaceWake`) | [11](Audits/2026-12-22/11_prologue_review.md) |
 | Main story | 25 of 30 missions playable, one ending (settle), Story section in the journal (`UQRStoryDirector`, `QRStoryRules.h`) | [12](Audits/2026-12-22/12_main_questline.md) |
 | Editor scripts | One button, `qr_update.py`; stale scripts listed as such | [07](Audits/2026-12-22/07_editor_scripts.md) |
@@ -33,7 +37,7 @@ Commits `4a068968`, `0dcd0d54`, `09dbc0e9`, `b50bed20`, `fa745c22`. Type-checked
 - `DT_ItemStats.csv` is read as text at startup and is the source of truth for weight, size, stack, durability, food and armour. Edit it by hand and restart; no reimport.
 - The whole batch is save v16. Until it ships, new fields go into the same v15 → v16 step.
 
-**Open, biggest first:** first-person arms (in progress), models for the seven power pieces and visible crops, five story missions that need new systems (trade and trust, refugees, outposts, beacon, escape parts) and with them two more endings, prologue tracks B (sound), C (staging) and F (ship models), leader-level behaviour, half-chopped work not saved, travois and sled.
+**Open, biggest first:** first-person arms (in progress), models for the seven power pieces and visible crops, five story missions that need new systems (trade and trust, refugees, outposts, beacon, escape parts) and with them two more endings, prologue tracks B (sound), C (staging) and F (ship models), leader-level behaviour, half-chopped work not saved. The ordered list is [CODE_BACKLOG.md](CODE_BACKLOG.md).
 
 ## 2026-12-21 | Claude | Fable sign-off on hands, chase and VERA: 11 findings fixed
 

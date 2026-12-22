@@ -6,6 +6,8 @@
 #include "QRInventoryComponent.h"
 #include "QRItemInstance.h"
 #include "QRItemDefinition.h"
+#include "QRSaveSnapshotLibrary.h"
+#include "QRSaveTypes.h"
 #include "QRSurvivalComponent.h"
 #include "QRWeatherComponent.h"
 #include "Components/CapsuleComponent.h"
@@ -280,7 +282,9 @@ bool UQRMountHusbandryComponent::Interact(AQRCharacter* By)
 			if (DaysTamed >= BaseTameDays)
 			{
 				BecomeTame(By);
-				Say(By, FString::Printf(TEXT("The %s trusts you. You call it %s. F to ride, crouch and F to feed."),
+				if (bRideable) Say(By, FString::Printf(TEXT("The %s trusts you. You call it %s. F to ride, crouch and F to feed."),
+					*Kind, *MountName));
+				else Say(By, FString::Printf(TEXT("The %s trusts you. You call it %s. F to take its lead, crouch and F to load it."),
 					*Kind, *MountName));
 				return true;
 			}
@@ -655,14 +659,15 @@ void UQRMountHusbandryComponent::TickComponent(float DeltaTime, ELevelTick TickT
 
 // ── Save support ───────────────────────────────────────────────
 
-void UQRMountHusbandryComponent::CaptureTamed(UWorld* World, TArray<FQRMountRecord>& Out)
+void UQRMountHusbandryComponent::CaptureTamed(UWorld* World, TArray<FQRMountSaveData>& Out)
 {
+	Out.Reset();
 	if (!World) return;
 	for (TActorIterator<AQRWildlifeBase> It(World); It; ++It)
 	{
 		const UQRMountHusbandryComponent* Care = It->FindComponentByClass<UQRMountHusbandryComponent>();
 		if (!Care || It->IsDead() || (!Care->bIsTamed && Care->DaysTamed <= 0.0f)) continue;
-		FQRMountRecord R;
+		FQRMountSaveData& R = Out.AddDefaulted_GetRef();
 		R.SpeciesId = It->SpeciesId;
 		R.Location = It->GetActorLocation();
 		R.Yaw = float(It->GetActorRotation().Yaw);
@@ -673,20 +678,11 @@ void UQRMountHusbandryComponent::CaptureTamed(UWorld* World, TArray<FQRMountReco
 		R.HoursSinceLastCare = Care->HoursSinceLastCare;
 		R.MountName = Care->MountName;
 		R.KeeperName = Care->KeeperName;
-		if (Care->Packs)
-		{
-			for (const UQRItemInstance* Stack : Care->Packs->Items)
-			{
-				if (!Stack || !Stack->IsValid()) continue;
-				R.CargoIds.Add(Stack->Definition->ItemId);
-				R.CargoCounts.Add(Stack->Quantity);
-			}
-		}
-		Out.Add(R);
+		if (Care->Packs) FQRSaveSnapshot::CaptureInventory(Care->Packs, R.Load);
 	}
 }
 
-int32 UQRMountHusbandryComponent::RestoreTamed(UWorld* World, const TArray<FQRMountRecord>& Records)
+int32 UQRMountHusbandryComponent::RestoreTamed(UWorld* World, const TArray<FQRMountSaveData>& Records)
 {
 	if (!World || Records.Num() == 0) return 0;
 	// Species id to class, from the classes that carry this component.
@@ -700,7 +696,7 @@ int32 UQRMountHusbandryComponent::RestoreTamed(UWorld* World, const TArray<FQRMo
 		if (CDO && !CDO->SpeciesId.IsNone() && !BySpecies.Contains(CDO->SpeciesId)) BySpecies.Add(CDO->SpeciesId, C);
 	}
 	int32 Made = 0;
-	for (const FQRMountRecord& R : Records)
+	for (const FQRMountSaveData& R : Records)
 	{
 		UClass* const* C = BySpecies.Find(R.SpeciesId);
 		if (!C) continue;
@@ -722,12 +718,7 @@ int32 UQRMountHusbandryComponent::RestoreTamed(UWorld* World, const TArray<FQRMo
 		Care->bEverCared = true;
 		Care->MountName = R.MountName;
 		Care->KeeperName = R.KeeperName;
-		for (int32 I = 0; Care->Packs && I < R.CargoIds.Num() && I < R.CargoCounts.Num(); ++I)
-		{
-			int32 Left = 0;
-			if (const UQRItemDefinition* Def = UQRItemDefinition::FindById(R.CargoIds[I]))
-				Care->Packs->TryAddByDefinition(Def, R.CargoCounts[I], Left);
-		}
+		if (Care->Packs) FQRSaveSnapshot::ApplyInventory(Care->Packs, R.Load);
 		if (AQRWildlifeAIController* Brain = Cast<AQRWildlifeAIController>(Animal->GetController()))
 		{
 			if (R.bIsTamed) Brain->StayNear(R.Location);

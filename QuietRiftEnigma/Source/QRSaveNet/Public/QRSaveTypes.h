@@ -469,6 +469,20 @@ struct QRSAVENET_API FQRMountSaveData
 	UPROPERTY() float HoursSinceLastCare = 0.0f;
 	UPROPERTY() FString MountName;
 	UPROPERTY() FString KeeperName;
+	// The load of a pack animal.
+	UPROPERTY() FQRInventorySaveData Load;
+};
+
+// SaveVersion 16: a travois or drag sled standing in the world with its
+// load (AQRDragSled). One that is being pulled is saved where it is.
+USTRUCT()
+struct QRSAVENET_API FQRSledSaveData
+{
+	GENERATED_BODY()
+	UPROPERTY() FName ItemId;
+	UPROPERTY() FVector Location = FVector::ZeroVector;
+	UPROPERTY() float Yaw = 0.0f;
+	UPROPERTY() FQRInventorySaveData Load;
 };
 
 // Colony-level contracts survive changes of department head. Active and
@@ -590,6 +604,9 @@ struct QRSAVENET_API FQRGameSaveData
 	// SaveVersion 16: hunted ground, and the animals the player keeps.
 	UPROPERTY() TArray<FQRFaunaCellSave> FaunaCells;
 	UPROPERTY() TArray<FQRMountSaveData> TamedMounts;
+
+	// SaveVersion 16: hauling sleds and what is on them. Empty on older saves.
+	UPROPERTY() TArray<FQRSledSaveData> Sleds;
 
 	// SaveVersion 16: everybody's map, the map board, and scouts who are
 	// out. Older saves start with blank sheets.

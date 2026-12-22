@@ -10,6 +10,7 @@ AQRWildlife_BoneLantern::AQRWildlife_BoneLantern()
 	SpeciesId          = FName("ANI_BONE_LANTERN");
 	SpeciesDisplayName = FText::FromString("Bone Lantern");
 	BehaviorRole       = EQRWildlifeBehaviorRole::Scavenger;
+	PreferredBiome     = EQRBiomeType::OpenField;
 	bGroundBodyToFeet  = false;                                   // it floats
 	MaxHealth          = 22.0f;                                   // bible
 	MassKg             = 1.2f;                                    // ours; the bible lists 0.15 kg of meat

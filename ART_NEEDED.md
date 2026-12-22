@@ -32,9 +32,13 @@ stops the game from running. Add a line whenever code ships with a stand-in.
 | `SM_PWR_FLOODLIGHT_POST` | 0.4 x 0.4 x 3.4 m | existing mesh |
 | `SM_PWR_HEATER` | 0.8 x 0.4 x 0.7 m | existing mesh |
 | Potato plant and young crops | bed rows, three growth stages | wild plants, scaled |
+| Logs, stone chunks and planks lying on a sled | log 1.2 m, chunk 25 cm, plank 1.5 m | Fab logs and rocks, scaled; the item's own model or a hide roll for the rest |
 | Velvetspine tree | 10 to 14 m | jungle trunk from a Fab pack |
 | Bones left after butchering | small and large | the body disappears |
 | Cable between power pieces | sagging line | nothing |
+| Lead and pack frame for the Tetherback | rope of 2.5 m from hand to neck; frame with bags 1.6 x 1.2 x 0.5 m, empty and loaded | nothing is drawn |
+| Herdling milk in a skin | 12 x 12 x 20 cm | gourd pouch |
+| Clips: Needle Maw strike, Silt Hound lying low and rising, Glassjaw bite | on the existing rigs | the whole body is moved up and down |
 | Map board | 1.8 x 2.1 m on two posts, pinned papers. The big sheet needs its own material slot with a texture parameter, so the real map can be drawn on it | planks and logs from a Fab pack, blank tan sheets |
 
 ## Opening on the ship and the crash
@@ -59,5 +63,6 @@ canopy, the moon and Jupiter as seen from orbit. Names and rules:
 |---|---|
 | A call for each animal, warning sounds for hunters | shared pack sounds |
 | Dog bark | shared pack sound |
+| Sled or travois dragging over the ground | nothing |
 | Prologue ship and pod sounds | synthesised by `qr_synth_prologue_sfx.py` |
 | Voices for the story | text only |

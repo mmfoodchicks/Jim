@@ -12,7 +12,9 @@
 #include "GameFramework/GameStateBase.h"
 #include "QRCodexSubsystem.h"
 #include "QRItemDefinition.h"
+#include "Components/InstancedStaticMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Engine/HitResult.h"
 #include "Engine/StaticMesh.h"
 #include "UObject/ConstructorHelpers.h"
 #include "Engine/World.h"
@@ -58,6 +60,23 @@ AQRFarmPlotActor::AQRFarmPlotActor()
 			PlotMesh->SetRelativeScale3D(FVector(3.0f, 3.0f, 0.1f));
 		}
 	}
+
+	// After PlotMesh: build mode takes a piece's first mesh for its ghost.
+	// Centimetres whatever the soil is scaled to.
+	auto Row = [this](const TCHAR* Name)
+	{
+		UInstancedStaticMeshComponent* Made = CreateDefaultSubobject<UInstancedStaticMeshComponent>(Name);
+		Made->SetupAttachment(PlotMesh);
+		Made->SetAbsolute(false, false, true);
+		Made->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Made->SetCanEverAffectNavigation(false);
+		return Made;
+	};
+	Plants = Row(TEXT("Plants"));
+	Plants->SetCullDistances(9000, 11000);
+	Produce = Row(TEXT("Produce"));
+	Produce->SetCastShadow(false);
+	Produce->SetCullDistances(3000, 4000);
 }
 
 
@@ -97,6 +116,167 @@ namespace QRFarmPlot
 		UE_LOG(LogTemp, Log, TEXT("[QRFarm] %s"), *Message);
 		if (Player) Player->NotifyHUD(FText::FromString(Message));
 	}
+
+	// The first of these models that this checkout has.
+	static UStaticMesh* FirstMesh(std::initializer_list<const TCHAR*> Paths)
+	{
+		for (const TCHAR* Path : Paths)
+		{
+			if (UStaticMesh* Found = LoadObject<UStaticMesh>(nullptr, Path, nullptr, LOAD_NoWarn | LOAD_Quiet)) return Found;
+		}
+		return nullptr;
+	}
+
+	// Twenty plants to a bed, so the lighter of each pair comes first. There
+	// is no potato model: a green leafy plant from the pack the biomes use
+	// stands in, and its red-yellow twin is the mutant. Only the potato can
+	// mutate today; a native mutant would keep its shape, crooked and overgrown.
+	static UStaticMesh* PlantModel(QRCrop::Plant Kind, bool bMutated)
+	{
+		switch (Kind)
+		{
+		case QRCrop::Plant::Bulb:
+			return FirstMesh({TEXT("/Game/Meshes/Flora/Flora/SM_PLT_LATTICE_BULB_LOD1.SM_PLT_LATTICE_BULB_LOD1"),
+				TEXT("/Game/Meshes/Flora/Flora/SM_PLT_LATTICE_BULB.SM_PLT_LATTICE_BULB")});
+		case QRCrop::Plant::Reed:
+			return FirstMesh({TEXT("/Game/Meshes/Flora/Flora/SM_PLT_SPIRAL_REED_LOD1.SM_PLT_SPIRAL_REED_LOD1"),
+				TEXT("/Game/Meshes/Flora/Flora/SM_PLT_SPIRAL_REED.SM_PLT_SPIRAL_REED")});
+		case QRCrop::Plant::Cap:
+			return FirstMesh({TEXT("/Game/Meshes/Flora/Flora/SM_PLT_MAWCAP_BLOOM_LOD1.SM_PLT_MAWCAP_BLOOM_LOD1"),
+				TEXT("/Game/Meshes/Flora/Flora/SM_PLT_MAWCAP_BLOOM.SM_PLT_MAWCAP_BLOOM")});
+		case QRCrop::Plant::Cup:
+			return FirstMesh({TEXT("/Game/Meshes/Flora/Flora/SM_PLT_IRONBRINE_CUPS_LOD1.SM_PLT_IRONBRINE_CUPS_LOD1"),
+				TEXT("/Game/Meshes/Flora/Flora/SM_PLT_IRONBRINE_CUPS.SM_PLT_IRONBRINE_CUPS")});
+		case QRCrop::Plant::Thorn:
+			return FirstMesh({TEXT("/Game/Meshes/Flora/Flora/SM_PLT_CINDER_THORN_LOD1.SM_PLT_CINDER_THORN_LOD1"),
+				TEXT("/Game/Meshes/Flora/Flora/SM_PLT_CINDER_THORN.SM_PLT_CINDER_THORN")});
+		default:
+			return bMutated
+				? FirstMesh({TEXT("/Game/OWD_Plants_Pack/Plants/Meshes/Variation/SM_Plant_01_2_RY.SM_Plant_01_2_RY"),
+					TEXT("/Game/Meshes/Flora/Flora/SM_PLT_CINDER_THORN_LOD1.SM_PLT_CINDER_THORN_LOD1"),
+					TEXT("/Game/Meshes/Flora/Flora/SM_PLT_CINDER_THORN.SM_PLT_CINDER_THORN")})
+				: FirstMesh({TEXT("/Game/OWD_Plants_Pack/Plants/Meshes/SM_Plant_01_2_G.SM_Plant_01_2_G"),
+					TEXT("/Game/Meshes/Flora/Flora/SM_PLT_SPIRAL_REED_LOD1.SM_PLT_SPIRAL_REED_LOD1"),
+					TEXT("/Game/Meshes/Flora/Flora/SM_PLT_SPIRAL_REED.SM_PLT_SPIRAL_REED")});
+		}
+	}
+
+	// What lies at the foot of a ripe plant: the item itself. The potato has
+	// no model of its own and borrows the tuber's.
+	static UStaticMesh* ProduceModel(FName Crop, QRCrop::Plant Kind)
+	{
+		const UQRItemDefinition* Def = UQRItemDefinition::FindById(Crop);
+		if (UStaticMesh* Own = Def ? Def->WorldMesh.LoadSynchronous() : nullptr) return Own;
+		return Kind == QRCrop::Plant::Leaf || Kind == QRCrop::Plant::Bulb
+			? FirstMesh({TEXT("/Game/Meshes/Food/SM_FOD_LATTICE_TUBER.SM_FOD_LATTICE_TUBER")}) : nullptr;
+	}
+}
+
+
+void AQRFarmPlotActor::BeginPlay()
+{
+	Super::BeginPlay();
+	ShowCrop();
+}
+
+void AQRFarmPlotActor::OnRep_Crop()
+{
+	// The first values arrive before the soil is in the world; BeginPlay follows.
+	if (HasActorBegunPlay()) ShowCrop();
+}
+
+void AQRFarmPlotActor::ShowCrop()
+{
+	if (!Plants || !Produce || !PlotMesh || GetNetMode() == NM_DedicatedServer) return;
+	const QRCrop::Stage At = QRCrop::StageOf(!PlantedSeedId.IsNone(), bHarvestable, GrowthProgressHours, GrowthHours);
+	const bool bBare = At == QRCrop::Stage::Bare;
+	const FName Crop = bBare ? FName() : CurrentYieldItemId;
+	const uint8 How = bBare ? uint8(0) : static_cast<uint8>(BaseState);
+	if (Crop == ShownCrop && static_cast<uint8>(At) == ShownStage && How == ShownState) return;
+	ShownCrop  = Crop;
+	ShownStage = static_cast<uint8>(At);
+	ShownState = How;
+
+	Plants->ClearInstances();
+	Produce->ClearInstances();
+	if (bBare) return;
+
+	const QRCrop::State State = BaseState == EQREarthCropBaseState::Mutated ? QRCrop::State::Mutated
+		: BaseState == EQREarthCropBaseState::Contaminated ? QRCrop::State::Contaminated : QRCrop::State::Stable;
+	const FString CropName = Crop.ToString();
+	const QRCrop::Plant Kind = QRCrop::PlantOf(TCHAR_TO_ANSI(*CropName));
+	UStaticMesh* Model = QRFarmPlot::PlantModel(Kind, State == QRCrop::State::Mutated);
+	if (!Model) return;
+	const FBoxSphereBounds Box = Model->GetBounds();
+	const float Size = QRCrop::Fit(QRCrop::RoomFor(Kind), float(2.0 * Box.BoxExtent.Z),
+		float(2.0 * FMath::Max(Box.BoxExtent.X, Box.BoxExtent.Y)));
+	if (Size <= 0.0f) return;
+	Plants->SetStaticMesh(Model);
+
+	// The surface of the soil under a point of the bed, X and Y as shares of
+	// its half size. False off the patch: its outline is not a square.
+	const UStaticMesh* Ground = PlotMesh->GetStaticMesh();
+	const FBoxSphereBounds Patch = Ground ? Ground->GetBounds()
+		: FBoxSphereBounds(FVector::ZeroVector, FVector(150.0, 150.0, 1.0), 212.0);
+	const FTransform Bed = PlotMesh->GetComponentTransform();
+	const FTransform Home = Plants->GetComponentTransform();
+	const FVector Up = Bed.GetUnitAxis(EAxis::Z);
+	const FCollisionQueryParams Query(SCENE_QUERY_STAT(QRCropSoil), /*bTraceComplex*/ true);
+	auto SoilAt = [&](double X, double Y, FVector& Out)
+	{
+		const FVector Top = Bed.TransformPosition(Patch.Origin
+			+ FVector(Patch.BoxExtent.X * X, Patch.BoxExtent.Y * Y, Patch.BoxExtent.Z));
+		FHitResult Hit;
+		const bool bSoil = PlotMesh->LineTraceComponent(Hit, Top + Up * 30.0, Top - Up * 200.0, Query);
+		Out = Home.InverseTransformPosition(bSoil ? FVector(Hit.ImpactPoint) : Top);
+		return bSoil;
+	};
+	// Same dice on every machine, different on every bed.
+	const FVector Here = GetActorLocation();
+	const unsigned Seed = unsigned(FMath::RoundToInt32(Here.X / 100.0)) * 73856093u
+		^ unsigned(FMath::RoundToInt32(Here.Y / 100.0)) * 19349663u;
+
+	FVector Spot[QRCrop::BedPlants];
+	bool bOnSoil[QRCrop::BedPlants];
+	bool bAnySoil = false;
+	for (int32 I = 0; I < QRCrop::BedPlants; ++I)
+	{
+		bOnSoil[I] = SoilAt(QRCrop::RowX(I), QRCrop::RowY(I), Spot[I]);
+		bAnySoil |= bOnSoil[I];
+	}
+
+	UStaticMesh* Fruit = At == QRCrop::Stage::Ripe ? QRFarmPlot::ProduceModel(Crop, Kind) : nullptr;
+	const FBoxSphereBounds FruitBox = Fruit ? Fruit->GetBounds() : FBoxSphereBounds(ForceInit);
+	const double FruitScale = Fruit
+		? QRCrop::ProduceCm(State) / FMath::Max(2.0 * FruitBox.BoxExtent.GetMax(), 0.1) : 0.0;
+	if (Fruit) Produce->SetStaticMesh(Fruit);
+
+	for (int32 I = 0; I < QRCrop::BedPlants; ++I)
+	{
+		const QRCrop::FStem Stem = QRCrop::StemAt(At, State, Seed, I);
+		// A soil mesh without collision data answers nothing: plant on its top.
+		if (!Stem.bUp || (bAnySoil && !bOnSoil[I])) continue;
+		const double Turn = FMath::DegreesToRadians(double(Stem.TurnDeg));
+		const FVector LeanAxis(FMath::Cos(Turn * 3.0), FMath::Sin(Turn * 3.0), 0.0);
+		const FQuat Pose = FQuat(LeanAxis, FMath::DegreesToRadians(double(Stem.LeanDeg)))
+			* FQuat(FVector::UpVector, Turn);
+		const FVector Scale(Size * Stem.Width, Size * Stem.Width, Size * Stem.Height);
+		// The foot of the model on the soil, whatever its pivot.
+		const FVector Foot = FVector(Box.Origin.X, Box.Origin.Y, Box.Origin.Z - Box.BoxExtent.Z) * Scale;
+		Plants->AddInstance(FTransform(Pose, Spot[I] - Pose.RotateVector(Foot) - FVector(0.0, 0.0, 1.5), Scale));
+
+		if (!Fruit) continue;
+		FVector Beside;
+		const double Side = (I / QRCrop::RowPlants) % 2 == 0 ? 0.17 : -0.17;
+		if (!SoilAt(QRCrop::RowX(I) + 0.09 * FMath::Cos(Turn), QRCrop::RowY(I) + Side, Beside) && bAnySoil) continue;
+		// A long one lies down, across the bed at its own angle.
+		const bool bLong = FruitBox.BoxExtent.Z > FMath::Max(FruitBox.BoxExtent.X, FruitBox.BoxExtent.Y);
+		const FQuat Lie = FQuat(FVector::UpVector, Turn * 2.0)
+			* (bLong ? FQuat(FVector::ForwardVector, double(UE_HALF_PI)) : FQuat::Identity);
+		const double Rise = FruitScale * (bLong ? FruitBox.BoxExtent.Y : FruitBox.BoxExtent.Z);
+		Produce->AddInstance(FTransform(Lie,
+			Beside + FVector(0.0, 0.0, Rise - 1.0) - Lie.RotateVector(FruitBox.Origin * FruitScale), FVector(FruitScale)));
+	}
 }
 
 
@@ -113,6 +293,7 @@ void AQRFarmPlotActor::Plant(FName SeedId)
 	bHarvestable        = false;
 	ExposureSum         = 0.0f;
 	ExposureHours       = 0.0f;
+	ShowCrop();
 }
 
 
@@ -129,6 +310,7 @@ void AQRFarmPlotActor::Harvest()
 	ExposureSum         = 0.0f;
 	ExposureHours       = 0.0f;
 	if (BaseState != EQREarthCropBaseState::Mutated) BaseState = EQREarthCropBaseState::Stable;
+	ShowCrop();
 }
 
 
@@ -174,6 +356,8 @@ float AQRFarmPlotActor::MeanPressure() const
 void AQRFarmPlotActor::TickGameHours(float DeltaGameHours)
 {
 	if (DeltaGameHours <= 0.0f) return;
+	// Here and not after growing: a load writes the state straight into the bed.
+	ShowCrop();
 
 	// The remedies run down and a dirty visit fades whether or not
 	// anything is growing.
@@ -501,5 +685,6 @@ void AQRFarmPlotActor::ApplyAll(UWorld* World, const TArray<FQRPlotHygieneSaveDa
 			It->SurveyClock            = 1.0f;   // re-read the surroundings on the next tick
 			break;
 		}
+		It->ShowCrop();   // the crop itself came back with the build piece
 	}
 }

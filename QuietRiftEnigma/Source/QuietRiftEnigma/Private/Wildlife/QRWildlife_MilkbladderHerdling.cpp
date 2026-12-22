@@ -12,6 +12,7 @@ AQRWildlife_MilkbladderHerdling::AQRWildlife_MilkbladderHerdling()
 	SpeciesId          = FName("ANI_MILKBLADDER_HERDLING");
 	SpeciesDisplayName = FText::FromString("Milkbladder Herdling");
 	BehaviorRole       = EQRWildlifeBehaviorRole::Prey;
+	PreferredBiome     = EQRBiomeType::Grassland;
 	MaxHealth          = 120.0f;                                  // bible
 	MassKg             = 45.0f;                                   // ours; the bible lists 23.5 kg of cuts
 	MoveSpeedWalk      = float(QRFaunaTraits::WalkCm(2.6));       // bible 2.6 m/s
@@ -27,6 +28,8 @@ AQRWildlife_MilkbladderHerdling::AQRWildlife_MilkbladderHerdling()
 	DeathDrops.Add({ FName("FOD_RAW_MEAT"),     2, 3, 1.0f });
 	DeathDrops.Add({ FName("MAT_RAW_HIDE"),     1, 1, 0.8f });
 	DeathDrops.Add({ FName("MAT_SINEW_STRAND"), 1, 2, 0.5f });
+
+	MilkDrops.Add({ FName("FOD_HERDLING_MILK"), 1, 1, 1.0f });
 }
 
 void AQRWildlife_MilkbladderHerdling::BeginPlay()
@@ -77,6 +80,11 @@ void AQRWildlife_MilkbladderHerdling::Interact_Implementation(AQRCharacter* By)
 		Tell(By, FText::FromString(TEXT("The Herdling will not stand still.")));
 		return;
 	}
+	if (bJuvenile)
+	{
+		Tell(By, FText::FromString(TEXT("This one is too young to give milk.")));
+		return;
+	}
 	if (GetWorld()->GetTimeSeconds() < MitesUntil)
 	{
 		Tell(By, FText::FromString(TEXT("Latchfin Mites are on it. It gives no milk until they are gone.")));
@@ -84,14 +92,22 @@ void AQRWildlife_MilkbladderHerdling::Interact_Implementation(AQRCharacter* By)
 	}
 	if (!QRFaunaTraits::MilkReady(Hours, LastMilkedHour))
 	{
-		Tell(By, FText::FromString(FString::Printf(TEXT("No milk yet. Try this one again in about %d hours."),
-			QRFaunaTraits::MilkHoursLeft(Hours, LastMilkedHour))));
+		const int32 HoursLeft = QRFaunaTraits::MilkHoursLeft(Hours, LastMilkedHour);
+		Tell(By, FText::FromString(HoursLeft > 1
+			? FString::Printf(TEXT("No milk yet. Try this one again in about %d hours."), HoursLeft)
+			: FString(TEXT("No milk yet. Try this one again in about an hour."))));
 		return;
 	}
-	const UQRItemDefinition* Milk = UQRItemDefinition::FindById(MilkItemId);
-	int32 Left = 1;
-	if (Milk) By->Inventory->TryAddByDefinition(Milk, 1, Left);
-	if (Left > 0)
+	int32 Taken = 0;
+	for (const FQRWildlifeDrop& Drop : MilkDrops)
+	{
+		const UQRItemDefinition* Milk = UQRItemDefinition::FindById(Drop.ItemId);
+		const int32 Wanted = FMath::Max(1, FMath::RandRange(Drop.MinQuantity, Drop.MaxQuantity));
+		int32 Left = Wanted;
+		if (Milk) By->Inventory->TryAddByDefinition(Milk, Wanted, Left);
+		Taken += Wanted - Left;
+	}
+	if (Taken <= 0)
 	{
 		Tell(By, FText::FromString(TEXT("You have no room for the milk.")));
 		return;

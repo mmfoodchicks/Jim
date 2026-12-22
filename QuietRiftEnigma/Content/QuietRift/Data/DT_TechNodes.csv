@@ -29,3 +29,5 @@ TN_TAILORING_T1,TN_TAILORING_T1,Tailoring T1,T1_Basic,Materials,TN_TAILORING_T0,
 TN_TAILORING_T2,TN_TAILORING_T2,Tailoring T2,T2_Intermediate,Materials,TN_TAILORING_T1,,300,,Load-bearing rigs and insulated layers.,
 TN_FARM_EARTH_CROPS,TN_FARM_EARTH_CROPS,Earth Crops,T0_Primitive,Agriculture,,,0,RC_FOD_POTATO_STEW,Field Notes: handle a potato. Earth crops stay safe until local biology gets into the bed.,FOD_POTATO_EARTH
 TN_FARM_MUTANT_CULTIVAR,TN_FARM_MUTANT_CULTIVAR,Mutant Cultivar Study,T1_Basic,Agriculture,TN_FARM_EARTH_CROPS,,40,RC_FOD_MUTANT_POTATO_STEW,Study a potato that turned in the bed. A long boil makes it worth eating.,FOD_POTATO_MUTATED
+TN_PRIM_HAULING,TN_PRIM_HAULING,Hauling,T0_Primitive,Materials,TN_PRIM_CORDAGE,,0,RC_HAND_TRAVOIS+RC_HAND_DRAG_SLED,"Field Notes: what a back cannot carry, a rope can drag. A travois wants a hide, a drag sled wants planks.",MAT_BRANCH
+TN_FARM_HERDLING_MILK,TN_FARM_HERDLING_MILK,Herdling Milk,T0_Primitive,Agriculture,,,0,RC_FOD_MILK_PORRIDGE,Field Notes: walk up to a Milkbladder Herdling and milk it. Grain boiled in milk needs no brine.,FOD_HERDLING_MILK

@@ -2,8 +2,13 @@
 #include "QRFieldUI.h"
 #include "QRFieldArt.h"
 #include "QRItemPresentation.h"
+#include "QRDragSled.h"
+#include "QRNoise.h"
+#include "QRNoiseRules.h"
+#include "QRStanceArt.h"
 #include "Components/Image.h"
 #include "Engine/Texture2D.h"
+#include "GameFramework/Pawn.h"
 #include "QRSurvivalComponent.h"
 #include "Blueprint/WidgetTree.h"
 #include "Components/CanvasPanel.h"
@@ -30,6 +35,41 @@ namespace
 		VI_Count    = 5,
 	};
 	static_assert(VI_Count==int32(QRFieldArt::Mark::Count));
+}
+
+namespace QRVitalsRow
+{
+	static void Cell(UWidgetTree* Tree, UHorizontalBox* Row, UWidget* Content, float Width, float Height)
+	{
+		auto* Box = Tree->ConstructWidget<USizeBox>(USizeBox::StaticClass());
+		Box->SetWidthOverride(Width);
+		Box->SetHeightOverride(Height);
+		Box->SetContent(Content);
+		Row->AddChildToHorizontalBox(Box)->SetVerticalAlignment(VAlign_Center);
+	}
+
+	static UTexture2D* Texture(const QRFieldArt::Canvas& Sign)
+	{
+		UTexture2D* Made = UTexture2D::CreateTransient(Sign.W,Sign.H,PF_B8G8R8A8);
+		if (!Made) return nullptr;
+		auto& Data = Made->GetPlatformData()->Mips[0].BulkData;
+		void* Dest = Data.Lock(LOCK_READ_WRITE);
+		FMemory::Memcpy(Dest,Sign.Pixels.data(),Sign.Pixels.size()*sizeof(QRFieldArt::Color));
+		Data.Unlock();
+		Made->SRGB = true;
+		Made->Filter = TF_Bilinear;
+		Made->UpdateResource();
+		return Made;
+	}
+
+	static QRStanceArt::Pose PoseOf(const APawn* Pawn)
+	{
+		using P = QRStanceArt::Pose;
+		if (AQRDragSled::DraggedBy(Pawn)) return P::Hauling;
+		const QRNoiseRules::EStance How = QRNoise::StanceOf(Pawn);
+		return How == QRNoiseRules::EStance::Riding ? P::Riding
+			: How == QRNoiseRules::EStance::Crouched ? P::Crouched : P::Standing;
+	}
 }
 
 UQRVitalsHUDWidget::UQRVitalsHUDWidget(const FObjectInitializer& OI)
@@ -66,6 +106,7 @@ TSharedRef<SWidget> UQRVitalsHUDWidget::RebuildWidget()
 		MakeRow(VI_Thirst,  TEXT("Water"),   FLinearColor(.27f,.63f,1.f));
 		MakeRow(VI_Oxygen,  TEXT("Oxygen"),  QRFieldUI::Paper);
 		Rows[VI_Oxygen]->SetVisibility(ESlateVisibility::Collapsed);
+		MakeNoiseRow();
 		ExposureLabel=QRFieldUI::Line(WidgetTree,Root,TEXT(""),12,QRFieldUI::Paper);
 		ExposureLabel->SetVisibility(ESlateVisibility::Collapsed);
 		RefreshAll();
@@ -79,12 +120,7 @@ void UQRVitalsHUDWidget::MakeRow(int32 Index, const TCHAR* LabelText, FLinearCol
 	auto* Row = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass());
 	auto Cell = [&](UWidget* Content, float Width, float Height)
 	{
-		auto* Box = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass());
-		Box->SetWidthOverride(Width);
-		Box->SetHeightOverride(Height);
-		Box->SetContent(Content);
-		auto* SlotCell = Row->AddChildToHorizontalBox(Box);
-		SlotCell->SetVerticalAlignment(VAlign_Center);
+		QRVitalsRow::Cell(WidgetTree,Row,Content,Width,Height);
 	};
 	auto* Icon = WidgetTree->ConstructWidget<UImage>(UImage::StaticClass());
 	if (auto* Mark = QRItemPresentation::Vital(static_cast<QRFieldArt::Mark>(Index)))
@@ -112,6 +148,69 @@ void UQRVitalsHUDWidget::MakeRow(int32 Index, const TCHAR* LabelText, FLinearCol
 	Colors[Index] = FillColor;
 	Labels[Index] = Numeric;
 	Rows[Index] = Row;
+}
+
+// Figure, word, thin bar, metres: the same four cells as the rows above, all
+// in the soft tone, so it can be read and does not ask to be.
+void UQRVitalsHUDWidget::MakeNoiseRow()
+{
+	if (!bStanceIndicatorEnabled && !bNoiseMeterEnabled) return;
+	Root->AddChildToVerticalBox(QRFieldUI::Rule(WidgetTree,QRFieldUI::Well,2))->SetPadding(FMargin(0,3));
+	auto* Row = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass());
+	StanceSign = WidgetTree->ConstructWidget<UImage>(UImage::StaticClass());
+	StanceSign->SetColorAndOpacity(QRFieldUI::Soft);
+	StanceSign->SetVisibility(ESlateVisibility::Hidden);
+	QRVitalsRow::Cell(WidgetTree,Row,StanceSign,21,21);
+	if (bNoiseMeterEnabled)
+	{
+		auto* Label = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
+		QRFieldUI::Type(Label,12,QRFieldUI::Soft);
+		Label->SetText(FText::FromString(TEXT("Noise")));
+		QRVitalsRow::Cell(WidgetTree,Row,QRFieldUI::FitLine(WidgetTree,Label,HAlign_Center),80,23);
+		NoiseBar = WidgetTree->ConstructWidget<UProgressBar>(UProgressBar::StaticClass());
+		NoiseBar->SetFillColorAndOpacity(QRFieldUI::Soft);
+		NoiseBar->SetPercent(0.f);
+		QRVitalsRow::Cell(WidgetTree,Row,NoiseBar,QRFieldGeometry::MeterWidth,4);
+		NoiseReach = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
+		QRFieldUI::Type(NoiseReach,12,QRFieldUI::Soft);
+		QRVitalsRow::Cell(WidgetTree,Row,QRFieldUI::FitLine(WidgetTree,NoiseReach,HAlign_Right),47,23);
+	}
+	Root->AddChildToVerticalBox(Row)->SetPadding(FMargin(0,1));
+	RefreshNoise(0.0f);
+}
+
+void UQRVitalsHUDWidget::RefreshNoise(float DeltaTime)
+{
+	const APawn* Pawn = GetOwningPlayerPawn();
+	if (!Pawn || !StanceSign) return;
+	const int32 Pose = int32(QRVitalsRow::PoseOf(Pawn));
+	if (bStanceIndicatorEnabled && Pose != PoseShown)
+	{
+		StanceSigns.SetNum(int32(QRStanceArt::Pose::Count));
+		if (!StanceSigns[Pose]) StanceSigns[Pose] = QRVitalsRow::Texture(QRStanceArt::Figure(QRStanceArt::Pose(Pose)));
+		if (StanceSigns[Pose])
+		{
+			PoseShown = Pose;
+			StanceSign->SetBrushFromTexture(StanceSigns[Pose],false);
+			StanceSign->SetVisibility(ESlateVisibility::HitTestInvisible);
+		}
+	}
+	if (!NoiseBar || !NoiseReach) return;
+
+	const float Cm = QRNoise::MeterCm(Pawn);
+	const int32 Metres = FMath::RoundToInt(Cm / 100.0f);
+	if (Metres != MetresShown)
+	{
+		MetresShown = Metres;
+		NoiseReach->SetText(FText::FromString(FString::Printf(TEXT("%d m"),Metres)));
+	}
+	const float Want = QRNoiseRules::Level(Cm);
+	if (FMath::IsNearlyEqual(NoiseShown,Want,0.002f)) return;
+	// Up at once, down gently: a step or a shot is heard before it fades.
+	NoiseShown = FMath::FInterpTo(NoiseShown,Want,DeltaTime,Want > NoiseShown ? 16.0f : 5.0f);
+	NoiseBar->SetPercent(NoiseShown);
+	NoiseBar->SetFillColorAndOpacity(FMath::Lerp(QRFieldUI::Soft,QRFieldUI::Dawn,
+		FMath::Clamp((NoiseShown - 0.55f) / 0.35f,0.0f,1.0f)));
 }
 
 void UQRVitalsHUDWidget::Bind(UQRSurvivalComponent* InSurvival)
@@ -143,6 +242,7 @@ void UQRVitalsHUDWidget::NativeDestruct()
 void UQRVitalsHUDWidget::NativeTick(const FGeometry& InGeometry, float DeltaTime)
 {
 	Super::NativeTick(InGeometry, DeltaTime);
+	RefreshNoise(DeltaTime);
 
 	// Refresh twice per second — hunger / thirst / fatigue / oxygen
 	// drain slowly so we don't need every-frame updates.

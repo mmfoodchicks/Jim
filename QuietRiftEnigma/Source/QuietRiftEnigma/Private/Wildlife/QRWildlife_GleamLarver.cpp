@@ -11,6 +11,7 @@ AQRWildlife_GleamLarver::AQRWildlife_GleamLarver()
 	SpeciesId          = FName("ANI_GLEAM_LARVER");
 	SpeciesDisplayName = FText::FromString("Gleam Larver");
 	BehaviorRole       = EQRWildlifeBehaviorRole::Prey;
+	PreferredBiome     = EQRBiomeType::Swamp;
 	MaxHealth          = 26.0f;                                   // bible
 	MassKg             = 0.9f;                                    // from the bible yields (0.48 kg of cuts)
 	MoveSpeedWalk      = float(QRFaunaTraits::WalkCm(3.4));       // bible 3.4 m/s

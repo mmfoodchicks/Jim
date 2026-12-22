@@ -26,8 +26,9 @@ class WildlifeMotion(TestCase):
         src = TOOLS.parent/'Source/QuietRiftEnigma/Private'
         controller = (src/'QRWildlifeAIController.cpp').read_text(encoding='utf-8')
         special = literal(BLENDER/'qr_wildlife_motion.py', 'SPECIAL')
+        base = literal(BLENDER/'qr_wildlife_motion.py', 'BASE')
         shell = 'PRD_SHELLMAW_AMBUSHER'
-        roster = feed + hunt + tuple(special) + (shell,)
+        roster = feed + hunt + tuple(special) + base + (shell,)
         self.assertCountEqual(roster, [key for key, stub in stubs.items() if stub])
         self.assertIn(shell, (src/'QRWildlifeBase.cpp').read_text(encoding='utf-8'))
         for species in roster:

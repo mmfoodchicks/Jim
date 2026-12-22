@@ -6,22 +6,15 @@
 int main()
 {
 	using namespace QRWildlifeEcology;
-	// Passing a resting animal quietly differs from running past it.
-	assert(!Senses(900,2000,100,true,false,false));
-	assert(Senses(900,2000,250,false,false,false));
-	assert(!Senses(1500,2000,0,false,true,true));
-	assert(Senses(1500,2000,0,false,true,false));
-	assert(Senses(1800,2000,600,false,false,true));
-	assert(!Senses(2100,2000,600,false,true,false));
-	assert(!Senses(1800,2000,300,false,false,false));
-	assert(Senses(1800,2000,300,false,true,false));
+	// Sight (hearing: noise_rules.cpp). A crouch and standing still both help.
+	assert(Sees(1800,2000,300,false,false) && !Sees(2100,2000,600,false,false));
+	assert(Sees(1500,2000,0,false,false) && !Sees(1501,2000,0,false,false));
+	assert(Sees(800,2000,100,true,false) && !Sees(801,2000,100,true,false));
 	for (int d=0; d<3000; ++d)
 	for (int speed : {0,10,100,440,650})
 	{
-		if (Senses(d,2000,speed,true,true,false))
-			assert(Senses(d,2000,speed,false,true,false));
-		if (Senses(d,2000,speed,false,true,true))
-			assert(Senses(d,2000,speed,false,false,false));
+		if (Sees(d,2000,speed,true,false)) assert(Sees(d,2000,speed,false,false));
+		assert(!Sees(d,2000,speed,false,true));
 	}
 	assert(CanSleep(true,true,false));
 	assert(!CanSleep(true,true,true));

@@ -1096,6 +1096,7 @@ bool AQRWorldGenSpawner::StepFaunaPlan(double DeadlineSeconds)
 
 		// Predator density cap.
 		if (Entry.bIsPredator && Rng.FRand() > Rule->MaxPredatorFraction) continue;
+		if (QRFaunaCells::Depth(Cell.DistKm, Sub->WorldMapSizeKm) < Entry.MinDepth) continue;   // too near the rim
 
 		// Anchor location, ground-traced. A probe square can straddle the
 		// level's edge, so a miss is still possible: retry elsewhere.

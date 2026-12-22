@@ -5,6 +5,7 @@
 #include "Kismet/GameplayStatics.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "TimerManager.h"
 
 AQRWildlife_ShellmawAmbusher::AQRWildlife_ShellmawAmbusher()
 {
@@ -58,26 +59,64 @@ void AQRWildlife_ShellmawAmbusher::BeginPlay()
 	ShowBuried(bIsBuried);
 }
 
-void AQRWildlife_ShellmawAmbusher::SinkBody(float Share)
+void AQRWildlife_ShellmawAmbusher::OnDied_Implementation(AActor* Killer)
 {
-	USkeletalMeshComponent* Body = GetMesh();
-	if (!Body || !HasActorBegunPlay()) return;
+	// A body left under the ground could not be found or butchered.
+	Emerge();
+	SinkBody(0.0f);
+	Super::OnDied_Implementation(Killer);
+}
+
+void AQRWildlife_ShellmawAmbusher::SinkBody(float Share, float Seconds)
+{
+	const USkeletalMeshComponent* Body = GetMesh();
+	if (!Body || !GetWorld() || !HasActorBegunPlay()) return;
 	if (!bSurfaceKnown)
 	{
+		// First call, straight after sizing: this is how it stands. Nobody
+		// is to see it sink on the spot where it appears.
 		bSurfaceKnown = true;
-		SurfaceBodyZ = float(Body->GetRelativeLocation().Z);
-		SurfaceHullZ = FallbackMesh ? float(FallbackMesh->GetRelativeLocation().Z) : 0.0f;
+		SurfaceBody = Body->GetRelativeLocation();
+		SurfaceTurn = Body->GetRelativeRotation();
+		Seconds = 0.0f;
 	}
-	const float Down = BodyHeightMeters * 100.0f * FMath::Clamp(Share, 0.0f, 1.0f);
-	FVector At = Body->GetRelativeLocation();
-	At.Z = SurfaceBodyZ - Down;
-	Body->SetRelativeLocation(At);
-	if (FallbackMesh)
+	SinkToCm = BodyHeightMeters * 100.0f * FMath::Clamp(Share, 0.0f, 1.0f);
+	const float Way = FMath::Abs(SinkToCm - SunkCm);
+	if (Seconds > 0.0f && Way >= 1.0f)
 	{
-		At = FallbackMesh->GetRelativeLocation();
-		At.Z = SurfaceHullZ - Down;
-		FallbackMesh->SetRelativeLocation(At);
+		SinkRateCm = Way / Seconds;
+		GetWorldTimerManager().SetTimer(SinkTimer, this, &AQRWildlife_ShellmawAmbusher::StepSink, 1.0f / 60.0f, true);
+		return;
 	}
+	GetWorldTimerManager().ClearTimer(SinkTimer);
+	SunkCm = SinkToCm;
+	PlaceSunk();
+}
+
+void AQRWildlife_ShellmawAmbusher::StepSink()
+{
+	SunkCm = FMath::FInterpConstantTo(SunkCm, SinkToCm, 1.0f / 60.0f, SinkRateCm);
+	if (FMath::Abs(SunkCm - SinkToCm) < 0.1f)
+	{
+		SunkCm = SinkToCm;
+		GetWorldTimerManager().ClearTimer(SinkTimer);
+	}
+	PlaceSunk();
+}
+
+void AQRWildlife_ShellmawAmbusher::PlaceSunk()
+{
+	if (USkeletalMeshComponent* Body = GetMesh())
+	{
+		const FVector At = SurfaceBody - FVector(0.0, 0.0, double(SunkCm));
+		Body->SetRelativeLocation(At);
+		// A guest's movement smoothing writes the cached offset back every
+		// frame, so without this the body stood on the surface there.
+		CacheInitialMeshOffset(At, SurfaceTurn);
+	}
+	// By the difference: a dead placeholder body has been toppled by now.
+	if (FallbackMesh) FallbackMesh->AddRelativeLocation(FVector(0.0, 0.0, double(HullSunkCm - SunkCm)));
+	HullSunkCm = SunkCm;
 }
 
 void AQRWildlife_ShellmawAmbusher::TriggerMawSnap(AActor* Target)

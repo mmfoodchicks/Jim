@@ -107,4 +107,102 @@ namespace QRCrop
 		if (Hands>Top) { Top=Hands; Best=Cause::Hands; }
 		return Best;
 	}
+
+	// ── What stands on the bed ────────────────────────────────────
+	// The bed shows its crop, so one look tells what the prompt says. The
+	// design gives no stages, spacing or sizes: every number here is ours.
+	enum class Stage : unsigned char { Bare, Sprout, Young, Grown, Ripe };
+	// Bare is also the first hours after sowing or a harvest, before
+	// anything is up. Ripe is only what the bed itself calls harvestable.
+	constexpr Stage StageOf(bool bSown, bool bRipe, float Hours, float CycleHours)
+	{
+		if (!bSown) return Stage::Bare;
+		if (bRipe) return Stage::Ripe;
+		const float Share=CycleHours>0.f ? Hours/CycleHours : 0.f;
+		return Share<.06f ? Stage::Bare : Share<.30f ? Stage::Sprout : Share<.65f ? Stage::Young : Stage::Grown;
+	}
+	// How much of the full plant is up.
+	constexpr float SizeAt(Stage At)
+	{
+		return At==Stage::Ripe ? 1.f : At==Stage::Grown ? .78f : At==Stage::Young ? .48f : At==Stage::Sprout ? .22f : 0.f;
+	}
+
+	// Which plant a crop is. Leaf is the Earth crop, the rest are ours.
+	enum class Plant : unsigned char { Leaf, Bulb, Reed, Cap, Cup, Thorn };
+	constexpr bool Has(std::string_view Id, std::string_view Word) { return Id.find(Word)!=std::string_view::npos; }
+	constexpr Plant PlantOf(std::string_view Crop)
+	{
+		return Has(Crop,"LATTICE") || Has(Crop,"TUBER") || Has(Crop,"BULB") ? Plant::Bulb
+			: Has(Crop,"REED") || Has(Crop,"GRAIN") || Has(Crop,"FIBER") ? Plant::Reed
+			: Has(Crop,"MAWCAP") || Has(Crop,"RUSTCAP") ? Plant::Cap
+			: Has(Crop,"BRINE") ? Plant::Cup
+			: Has(Crop,"THORN") ? Plant::Thorn : Plant::Leaf;
+	}
+	// The room a ripe plant gets, cm. A model is scaled to fit inside it,
+	// whatever size it was imported at. (The wild models measure, height by
+	// width: bulb 27x67, reed 131x83, cap 80x100, cup 24x96, thorn 46x71.)
+	struct FRoom { float HeightCm=0.f, WidthCm=0.f; };
+	constexpr FRoom RoomFor(Plant Kind)
+	{
+		return Kind==Plant::Bulb ? FRoom{24.f,56.f} : Kind==Plant::Reed ? FRoom{100.f,60.f}
+			: Kind==Plant::Cap ? FRoom{46.f,54.f} : Kind==Plant::Cup ? FRoom{18.f,56.f}
+			: Kind==Plant::Thorn ? FRoom{42.f,58.f} : FRoom{52.f,56.f};
+	}
+	constexpr float Fit(FRoom Room, float ModelHeightCm, float ModelWidthCm)
+	{
+		if (ModelHeightCm<.1f || ModelWidthCm<.1f) return 0.f;
+		return std::min(Room.HeightCm/ModelHeightCm,Room.WidthCm/ModelWidthCm);
+	}
+
+	// Four rows of five on the 3 m bed. X runs along a row, Y across the
+	// rows; both are shares (-1..1) of the bed's half size.
+	constexpr int BedRows=4, RowPlants=5, BedPlants=BedRows*RowPlants;
+	constexpr float RowX(int Index) { return -.80f+.40f*float(Index%RowPlants); }
+	constexpr float RowY(int Index) { return -.75f+.50f*float(Index/RowPlants); }
+
+	// The same bed on every machine and after a load: chance is read from
+	// where the bed stands, never rolled. 0..1.
+	constexpr float Dice(unsigned Seed, int Index, unsigned Which)
+	{
+		unsigned H=Seed*2654435761u+unsigned(Index)*40503u+Which*2246822519u;
+		H^=H>>15; H*=2246822519u; H^=H>>13; H*=3266489917u; H^=H>>16;
+		return float(H&0xFFFFu)/65535.f;
+	}
+
+	// One plant of the bed. A contaminated row droops and has gaps; a
+	// mutated one stands crooked and overgrown.
+	struct FStem { bool bUp=false; float Height=0.f, Width=0.f, LeanDeg=0.f, TurnDeg=0.f; };
+	constexpr FStem StemAt(Stage At, State How, unsigned Seed, int Index)
+	{
+		FStem Out;
+		const float Size=SizeAt(At);
+		if (Size<=0.f || Index<0 || Index>=BedPlants) return Out;
+		// A sprout has not lived long enough to show trouble.
+		const bool bSick=How==State::Contaminated && At!=Stage::Sprout;
+		if (bSick && (unsigned(Index)+Seed)%3u==0u) return Out;
+		Out.bUp=true;
+		Out.TurnDeg=360.f*Dice(Seed,Index,1);
+		const float Mix=Dice(Seed,Index,2), Tilt=Dice(Seed,Index,3);
+		if (How==State::Mutated)
+		{
+			Out.Height=Size*(1.05f+.55f*Mix);
+			Out.Width=Size*(1.f+.15f*Mix);
+			Out.LeanDeg=8.f+10.f*Tilt;
+		}
+		else if (bSick)
+		{
+			Out.Height=Size*(.55f+.20f*Mix);
+			Out.Width=Size*(.85f+.10f*Mix);
+			Out.LeanDeg=24.f+14.f*Tilt;
+		}
+		else
+		{
+			Out.Height=Out.Width=Size*(.90f+.15f*Mix);
+			Out.LeanDeg=4.f*Tilt;
+		}
+		return Out;
+	}
+	// Longest side of the crop lying at a ripe plant's foot, cm. Larger than
+	// life so a ripe bed reads from a few steps away.
+	constexpr float ProduceCm(State How) { return How==State::Mutated ? 21.f : 16.f; }
 }

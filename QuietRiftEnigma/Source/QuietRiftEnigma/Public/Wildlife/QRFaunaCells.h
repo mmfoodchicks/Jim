@@ -159,4 +159,26 @@ namespace QRFaunaCells
 
 	// Hunters settle a little toward the nearest herd.
 	inline double Pull(double Own, double Prey, double Share) { return Own + (Prey - Own) * Share; }
+
+	// ── Animals that let others come to them ─────────────────────
+	// Nobody meets a trap that lies in the middle of nowhere, so these are
+	// set up where animals or people walk anyway. All numbers are ours.
+	constexpr double BesideHerdCm = 2000.0;   // from the middle of a herd's feeding ground
+	constexpr double HerdMinKg    = 40.0;     // lighter animals are no herd to lie beside
+	constexpr double PoolRimCm    = 700.0;    // from the middle of a water pool
+	// Per axis; Distance is the straight line between the two spots. Near
+	// enough already: it stays where it was rolled.
+	inline double Beside(double Own, double Herd, double Gap, double Distance)
+	{
+		return Distance <= Gap ? Own : Herd + (Own - Herd) * (Gap / Distance);
+	}
+
+	// The bible's B_depth: 0 at the rim of the map, where games start, 1 in
+	// the middle. DistKm is the distance from the middle.
+	inline double Depth(double DistKm, double MapSizeKm)
+	{
+		if (MapSizeKm <= 0.0) return 0.0;
+		const double D = 1.0 - DistKm / (MapSizeKm * 0.5);
+		return D < 0.0 ? 0.0 : D > 1.0 ? 1.0 : D;
+	}
 }

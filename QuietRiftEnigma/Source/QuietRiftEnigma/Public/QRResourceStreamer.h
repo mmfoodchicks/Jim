@@ -110,6 +110,8 @@ public:
 
 	UFUNCTION(BlueprintPure, Category = "QR|Resources")
 	int32 GetLiveNodeCount() const;
+	// The plants, ores and pools around this spot have been put down.
+	bool IsLiveAt(const FVector& Spot) const { return LiveTiles.Contains(TileAt(Spot)); }
 
 	// Loading-screen world build (AQRGameMode stage Flora). Tick idles
 	// while the build runs; the build primes the ring around the play

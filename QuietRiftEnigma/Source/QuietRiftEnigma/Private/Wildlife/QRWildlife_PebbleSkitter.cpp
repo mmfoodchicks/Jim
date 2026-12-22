@@ -8,6 +8,7 @@ AQRWildlife_PebbleSkitter::AQRWildlife_PebbleSkitter()
 	SpeciesId          = FName("ANI_PEBBLE_SKITTER");
 	SpeciesDisplayName = FText::FromString("Pebble Skitter");
 	BehaviorRole       = EQRWildlifeBehaviorRole::Prey;
+	PreferredBiome     = EQRBiomeType::RockyHighland;
 	MaxHealth          = 18.0f;                                   // bible
 	MassKg             = 0.6f;                                    // from the bible yields (0.33 kg of cuts)
 	MoveSpeedWalk      = float(QRFaunaTraits::WalkCm(4.2));       // bible 4.2 m/s

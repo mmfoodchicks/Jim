@@ -188,7 +188,9 @@ EQRInventoryResult UQRInventoryComponent::TryAddItem(UQRItemInstance* Item, int3
 
 int32 UQRInventoryComponent::TransferStackTo(UQRInventoryComponent* Destination,UQRItemInstance* Item,int32 Limit)
 {
-	if (!Destination || Destination==this || !Item || !Item->IsValid() || !Items.Contains(Item) ||
+	// A stack in the hands may go too (ConsumeInstance empties the hand).
+	const bool bMine=Items.Contains(Item) || (Item && (Item==HandSlot || Item==OffhandSlot));
+	if (!Destination || Destination==this || !Item || !Item->IsValid() || !bMine ||
 		!GetOwner() || !GetOwner()->HasAuthority() || !Destination->GetOwner() ||
 		!Destination->GetOwner()->HasAuthority()) return 0;
 	const int32 Count=FMath::Min(Limit,Item->Quantity);
@@ -204,6 +206,18 @@ int32 UQRInventoryComponent::TransferStackTo(UQRInventoryComponent* Destination,
 	Destination->AddStack(Batch,Left,false);
 	if (Count>Left) ConsumeInstance(Item,Count-Left);
 	return Count-Left;
+}
+
+TArray<UQRItemInstance*> UQRInventoryComponent::GetLooseGoods() const
+{
+	TArray<UQRItemInstance*> Out;
+	for (UQRItemInstance* Item : Items) if (Item && Item->IsValid()) Out.Add(Item);
+	for (UQRItemInstance* Held : {HandSlot.Get(),OffhandSlot.Get()})
+	{
+		if (Held && Held->IsValid() && Held->Definition->MaxDurability<=0.0f && Held->Definition->LiquidCapacityML<=0
+			&& Held->Definition->Category!=EQRItemCategory::Weapon) Out.AddUnique(Held);
+	}
+	return Out;
 }
 
 EQRInventoryResult UQRInventoryComponent::AddStack(UQRItemInstance* Item,int32& OutRemainder,bool bAcquired)

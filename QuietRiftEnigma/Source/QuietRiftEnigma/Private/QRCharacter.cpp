@@ -54,6 +54,8 @@
 #include "QRFramePiece.h"
 #include "QRSettlementWidget.h"
 #include "QRDepotActor.h"
+#include "QRDragSled.h"
+#include "QRNoise.h"
 #include "QRCampFood.h"
 #include "QRMineralNode.h"
 #include "QRItemCatalog.h"
@@ -1017,6 +1019,11 @@ void AQRCharacter::TryInteract()
 	}
 
 	ScanForInteractable();
+	// The rope in hand: F does what the prompt offers; with none on screen it lets go.
+	const APlayerController* Keys = Cast<APlayerController>(GetController());
+	const AQRHUD* Shown = Keys ? Cast<AQRHUD>(Keys->GetHUD()) : nullptr;
+	if (!(Build && Build->bBuildModeActive)
+		&& AQRDragSled::HandleInteractKey(this, Shown && Shown->IsPrompting() ? CurrentInteractable.Get() : nullptr)) return;
 	if (!CurrentInteractable.IsValid()) return;
 
 	auto* Frame=Cast<AQRFramePiece>(CurrentInteractable.Get());
@@ -1025,7 +1032,9 @@ void AQRCharacter::TryInteract()
 		if (!GetTopOpenModal()) NotifyHUD(Build->RequestRemoval(CurrentInteractable.Get()));
 		return;
 	}
-	if ((Frame && Frame->IsTerminal()) || CurrentInteractable->IsA<AQRDepotActor>())
+	// A sled opens the same panel; crouched, F takes its rope instead.
+	if ((Frame && Frame->IsTerminal()) || CurrentInteractable->IsA<AQRDepotActor>()
+		|| (CurrentInteractable->IsA<AQRDragSled>() && !bIsCrouched))
 	{
 		auto* PC=Cast<APlayerController>(GetController());
 		if (PC && PC->IsLocalController() && !GetTopOpenModal())
@@ -1233,6 +1242,7 @@ void AQRCharacter::TryFireWeapon()
 		// and the player ends up staring at the sky.
 		AccumulatedViewRecoilPitch += ViewKick;
 		TimeSinceLastShot = 0.0f;
+		QRNoise::Struck(this, Weapon->GetNoiseRadiusMeters() * 100.0f);   // their own noise meter
 	}
 
 	if (!HasAuthority())

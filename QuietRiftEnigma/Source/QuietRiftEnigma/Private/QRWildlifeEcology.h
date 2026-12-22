@@ -6,13 +6,11 @@ namespace QRWildlifeEcology
 {
 	constexpr float YoungScale = .72f;
 
-	inline bool Senses(double Distance, double Radius, double Speed, bool Crouched, bool Visible, bool Sleeping)
+	// Sight, with nothing in between. Hearing is QRNoiseRules.h, the rule
+	// behind the player's noise meter.
+	inline bool Sees(double Distance, double Radius, double Speed, bool Crouched, bool Sleeping)
 	{
-		if (Distance > Radius) return false;
-		const double Hearing = Speed < 15. ? 160. : Crouched ? 400. : Speed < 450. ? 1000. : 2400.;
-		if (Distance <= Hearing) return true;
-		const double Vision = Radius * (Crouched ? .4 : Speed < 15. ? .75 : 1.);
-		return Visible && !Sleeping && Distance <= Vision;
+		return !Sleeping && Distance <= Radius * (Crouched ? .4 : Speed < 15. ? .75 : 1.);
 	}
 
 	inline bool CanSleep(bool Night, bool Forager, bool Guarding)

@@ -12,8 +12,13 @@ from mathutils import Quaternion, Vector
 ROOT = Path(__file__).resolve().parents[2]
 FEED = ("ANM_RidgebackGrazer", "ANM_GlasshornRunner", "ANM_AshbackBoar",
         "ANM_ThornhideDray", "ANI_SHARDBACK_GRAZER", "ANI_SILT_STRIDER",
-        "ANI_PILLARBACK_HAULER", "ANI_RIDGE_COURSER", "ANI_VAULTBACK_DRAY")
-HUNT = ("ANM_HookjawStalker", "PRD_VANE_RIPPERS", "PRD_IRONSTAG_STALKER")
+        "ANI_PILLARBACK_HAULER", "ANI_RIDGE_COURSER", "ANI_VAULTBACK_DRAY",
+        "ANI_BASIN_TREADER", "ANI_MILKBLADDER_HERDLING", "ANI_TETHERBACK_PACKGRAZER")
+HUNT = ("ANM_HookjawStalker", "PRD_VANE_RIPPERS", "PRD_IRONSTAG_STALKER", "PRD_SILT_HOUNDS")
+# Idle, walk, run and death are all these need: no neck and legs to fold, or
+# a body that does its trick by moving as a whole (rolling, sinking, drifting).
+BASE = ("ANI_PEBBLE_SKITTER", "ANI_GLEAM_LARVER", "ANI_BONE_LANTERN", "ANI_LATCHFIN_MITE",
+        "ANI_CRACKRUNNER", "PRD_NEEDLE_MAW", "PRD_DRIFT_STALKER", "PRD_GLASSJAW_CLUSTER")
 CARRION = HUNT + ("ANM_AshbackBoar", "ANM_ThornhideDray")
 FPS = 24
 

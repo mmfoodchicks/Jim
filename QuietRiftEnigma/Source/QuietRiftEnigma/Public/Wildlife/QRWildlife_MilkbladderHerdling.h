@@ -13,8 +13,9 @@ class QUIETRIFTENIGMA_API AQRWildlife_MilkbladderHerdling : public AQRWildlifeBa
 public:
 	AQRWildlife_MilkbladderHerdling();
 
+	// What one milking gives (the living animal, not the carcass).
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "MilkbladderHerdling")
-	FName MilkItemId = FName("FOD_HERDLING_MILK");
+	TArray<FQRWildlifeDrop> MilkDrops;
 
 	// Server, called by a Latchfin Mite on this animal.
 	void NoteMites(double Now) { MitesUntil = Now + 4.0; }

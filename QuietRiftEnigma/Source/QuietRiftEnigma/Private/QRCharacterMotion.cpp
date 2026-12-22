@@ -1,15 +1,15 @@
 #include "QRCharacter.h"
 #include "QRBiomeProfile.h"
 #include "QRCodexSubsystem.h"
-#include "QRCrashSiteActor.h"
+#include "QRDragSled.h"
 #include "QRFootRules.h"
 #include "QRFPViewComponent.h"
-#include "QRFramePiece.h"
 #include "QRInventoryComponent.h"
 #include "QRItemDefinition.h"
 #include "QRItemInstance.h"
 #include "QRMath.h"
 #include "QRMountHusbandryComponent.h"
+#include "QRNoise.h"
 #include "QRSurvivalComponent.h"
 #include "QRUISound.h"
 #include "QRVaultComponent.h"
@@ -17,38 +17,15 @@
 #include "Prologue/QRPrologueSubsystem.h"
 #include "Components/AudioComponent.h"
 #include "Components/CapsuleComponent.h"
-#include "Components/StaticMeshComponent.h"
-#include "Engine/HitResult.h"
-#include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerController.h"
-#include "Materials/MaterialInterface.h"
-#include "PhysicalMaterials/PhysicalMaterial.h"
 #include "Sound/SoundBase.h"
 
 // How the player moves and what the ground does to them: sprint and breath,
 // crouch, jump and vault, the load's drag, footsteps, and the biome's air and
-// ambience. Rules in QRSurvivalRules.h and QRFootRules.h.
-
-namespace QRFootDetail
-{
-	static_assert(uint8(QRFootRules::ESurface::Concrete) == uint8(EQRFootSurface::Concrete)
-		&& uint8(QRFootRules::ESurface::Leaves) == uint8(EQRFootSurface::Leaves)
-		&& uint8(QRFootRules::ESurface::Metal) == uint8(EQRFootSurface::Metal)
-		&& uint8(QRFootRules::ESurface::Wood) == uint8(EQRFootSurface::Wood),
-		"QRFootRules::ESurface must stay in EQRFootSurface's order");
-
-	// The case is kept on purpose: the rule reads CamelCase words.
-	static bool Named(FName Name, EQRFootSurface& Out)
-	{
-		const QRFootRules::ESurface Found = QRFootRules::FromName(TCHAR_TO_UTF8(*Name.ToString()));
-		if (Found == QRFootRules::ESurface::None) return false;
-		Out = EQRFootSurface(uint8(Found));
-		return true;
-	}
-}
-
+// ambience. Rules in QRSurvivalRules.h and QRFootRules.h; a sled on the rope
+// answers for itself (AQRDragSled).
 
 // ── Sprint and breath ────────────────────────────────────────────
 
@@ -124,8 +101,10 @@ float AQRCharacter::LoadRatio() const
 bool AQRCharacter::CanSprint() const
 {
 	// Survival owns exhausted / suffocating / broken leg; the pack owns the
-	// weight (0.85 of what you can carry) and its volume.
+	// weight (0.85 of what you can carry) and its volume. Nobody runs with a
+	// sled on the rope.
 	return !bIsOverEncumbered && !(Inventory && Inventory->IsSprintBlocked())
+		&& !AQRDragSled::DraggedBy(this)
 		&& !(Survival && Survival->IsSprintBlockedByCondition());
 }
 
@@ -135,6 +114,7 @@ void AQRCharacter::RefreshMovementSpeed()
 	if (!CMC) return;
 	float Mult = QRSurvivalRules::LoadSpeed(LoadRatio());
 	if (bIsOverEncumbered) Mult = FMath::Min(Mult, 0.5f);   // too bulky counts as well as too heavy
+	Mult = AQRDragSled::PaceFor(this, Mult);
 	// Fractures, severe bleeding, exhaustion, suffocation.
 	if (Survival) Mult *= Survival->GetMovementSpeedMultiplier();
 	CMC->MaxWalkSpeed         = (bIsSprinting ? SprintSpeed : WalkSpeed) * Mult;
@@ -167,6 +147,12 @@ void AQRCharacter::HandleJumpPressed()
 {
 	if (AreControlsLocked() || UQRMountHusbandryComponent::RiddenBy(this)) return;
 	if (Survival && Survival->bIsDead) return;   // a dead body has no collision: a launch falls out of the world
+	if (AQRDragSled::DraggedBy(this))
+	{
+		if (bIsCrouched) UnCrouch();
+		else NotifyHUD(NSLOCTEXT("QR", "JumpRoped", "Not with the rope in hand. F lets go."), EQRNote::Refused);
+		return;
+	}
 	// Try a vault first; fall through to a jump only if nothing is in the way.
 	if (Vault && Vault->TryVault())
 	{
@@ -190,7 +176,7 @@ void AQRCharacter::HandleJumpPressed()
 
 void AQRCharacter::Server_Vault_Implementation()
 {
-	if (Vault && !(Survival && Survival->bIsDead)) Vault->TryVault();
+	if (Vault && !(Survival && Survival->bIsDead) && !AQRDragSled::DraggedBy(this)) Vault->TryVault();
 }
 
 
@@ -241,43 +227,7 @@ void AQRCharacter::PlayStep(EQRFootGait Gait, float Volume)
 
 EQRFootSurface AQRCharacter::SurfaceUnderFoot() const
 {
-	const UWorld* W = GetWorld();
-	if (!W) return EQRFootSurface::Dirt;
-	EQRFootSurface Found = EQRFootSurface::Dirt;
-
-	FHitResult Hit;
-	FCollisionQueryParams Query(SCENE_QUERY_STAT(QRFootstepTrace), /*bTraceComplex*/ true, this);
-	Query.bReturnPhysicalMaterial = true;
-	const FVector Here = GetActorLocation();
-	const double Reach = GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + 40.0;
-	// The pawn channel: what holds the player up, not what the crosshair finds
-	// (a dropped item's pickup sphere blocks Visibility).
-	if (W->LineTraceSingleByChannel(Hit, Here, Here - FVector(0.0, 0.0, Reach), ECC_Pawn, Query))
-	{
-		const UPhysicalMaterial* Physical = Hit.PhysMaterial.Get();
-		if (Physical && Physical->SurfaceType != SurfaceType_Default)
-			return QRUISound::SurfaceFromPhysMat(uint8(Physical->SurfaceType));
-
-		const UPrimitiveComponent* Part = Hit.GetComponent();
-		const UStaticMeshComponent* Solid = Cast<UStaticMeshComponent>(Part);
-		const UStaticMesh* Shape = Solid ? Solid->GetStaticMesh() : nullptr;
-		if (Shape && QRFootDetail::Named(Shape->GetFName(), Found)) return Found;
-		const UMaterialInterface* Skin = Part ? Part->GetMaterial(0) : nullptr;
-		if (Skin && QRFootDetail::Named(Skin->GetFName(), Found)) return Found;
-
-		const AActor* Thing = Hit.GetActor();
-		if (Cast<AQRFramePiece>(Thing)) return EQRFootSurface::Wood;
-		if (Cast<AQRCrashSiteActor>(Thing)) return EQRFootSurface::Metal;
-	}
-
-	const UQRWorldGenSubsystem* Land = W->GetSubsystem<UQRWorldGenSubsystem>();
-	if (Land && Land->bGenerated)
-	{
-		const QRFootRules::ESurface Ground =
-			QRFootRules::FromBiome(TCHAR_TO_UTF8(*Land->GetBiomeAt(Here).ToString()));
-		if (Ground != QRFootRules::ESurface::None) return EQRFootSurface(uint8(Ground));
-	}
-	return Found;
+	return QRNoise::SurfaceUnder(*this);   // the animals' ears and the HUD read the same ground
 }
 
 

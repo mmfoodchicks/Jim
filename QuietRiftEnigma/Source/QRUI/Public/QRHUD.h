@@ -117,6 +117,7 @@ public:
 
 	UFUNCTION(BlueprintCallable, Category = "HUD")
 	void HideInteractionPrompt();
+	bool IsPrompting() const { return !InteractPrompt.IsEmpty(); }   // something under the crosshair answers F
 	void SetGatherFocus(bool bFocused) { bGatherFocus=bFocused; }
 
 	// The mark in the middle of the screen. SpreadDegrees is the cone of the

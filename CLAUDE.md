@@ -310,9 +310,12 @@ the reverse). Keep it that way.
   leaders, guest characters, a `_bak` file per slot, crop bed exposure and
   farmer hands, leader directives, tamed mounts, station fuel, bench roast
   spoilage, wildlife kill memory, fitted gun parts, rack kits, stored
-  power, story record —
-  hotbar, ground-item, camp, world, remnant, guest, fauna, mount and story capture
-  live in `AQRGameMode` as the documented module-boundary exception): all capture/apply
+  power, story record, everybody's map and scouts, sleds, pack loads,
+  colonist wounds, the clock as a double, an end marker as the last field
+  (a file without it was cut short: load the `_bak`) —
+  hotbar, ground-item, camp, world, remnant, guest, fauna, mount, sled, map
+  and story capture live in `AQRGameMode` as the documented
+  module-boundary exception): all capture/apply
   logic lives in `FQRSaveSnapshot` (`QRSaveNet/QRSaveSnapshotLibrary`).
   A system persists iff it has a Capture/Apply pair there — never
   hand-copy fields in `QuickSave` again; that's how research, armour
@@ -448,8 +451,9 @@ Genuinely-missing gaps, in priority order (see §N of
    2026-12-22: herds stream around every player (`AQRFaunaStreamer`,
    `qr.FaunaStream.Log 1`), predators stalk and hunt more at night, the
    dog follows and warns.
+   The bible's last twelve animals live in the world (report 14).
    Still missing: leader-level BTs, herd-route data driving, dog guard
-   (attack) behavior, 11 of the bible's animals.
+   (attack) behavior, elite animals.
 2. **Mission generator + RewardSourceValidation** — ✅ closed 2026-06-11.
    `InstantiateMission` builds live instances with the
    `MissionLocationFallbackRule` cascade; `GrantRewards` enforces the
@@ -469,12 +473,13 @@ Genuinely-missing gaps, in priority order (see §N of
    branches the yield to `MUT_<original>`, propagates SporeLoad to
    neighbors. 2026-12-22: its four inputs are real (biome soil, water in
    reach, neighbours, the farmer's hands), with liming, clean water and a
-   burn order (`QRCrop` rules). Open: the bed shows no plants.
+   burn order (`QRCrop` rules); beds show their crop growing (report 15).
 6. **Mount husbandry loop** — ✅ closed 2026-06-11.
    `UQRMountHusbandryComponent` owns BaseTameDays, P_tameFailPerDay,
    CurrentStressPool, PanicThreshold; Courser + Dray subclassed.
    2026-12-22: a player can really feed, tame and ride one (F to get on
-   and off), and tame animals are saved. Open: saddles, pens, Tetherback.
+   and off), and tame animals are saved. The Tetherback walks on a lead
+   and carries 180 kg. Open: saddles, pens.
 7. **Leader directive chains + Moral Compass vectors** — ✅ closed
    2026-12-10 (slice 4 part 2). The colony leader is a
    `UQRLeaderComponent` on `AQRGameState` (`ColonyLeader`), clocked in

@@ -46,6 +46,7 @@
 #include "QRLootedRegistry.h"
 #include "QRCodexSubsystem.h"
 #include "QRMountHusbandryComponent.h"
+#include "QRDragSled.h"
 #include "QRFaunaStreamer.h"
 #include "QRMapDirector.h"
 #include "Prologue/QRSurfaceWake.h"
@@ -829,21 +830,13 @@ void AQRGameMode::ApplyLoadedDataToPlayer(AQRCharacter* Player)
 				if (Care && (Care->bIsTamed || Care->DaysTamed > 0.0f)) OldMounts.Add(*It);
 			}
 			for (AActor* A : OldMounts) A->Destroy();
-			TArray<FQRMountRecord> Mounts;
-			Mounts.Reserve(PendingLoadedData.TamedMounts.Num());
-			for (const FQRMountSaveData& S : PendingLoadedData.TamedMounts)
-			{
-				FQRMountRecord& R = Mounts.AddDefaulted_GetRef();
-				R.SpeciesId = S.SpeciesId;   R.Location = S.Location;   R.Yaw = S.Yaw;
-				R.Health = S.Health;         R.DaysTamed = S.DaysTamed; R.bIsTamed = S.bIsTamed;
-				R.Stress = S.Stress;         R.HoursSinceLastCare = S.HoursSinceLastCare;
-				R.MountName = S.MountName;   R.KeeperName = S.KeeperName;
-			}
+			const TArray<FQRMountSaveData>& Mounts = PendingLoadedData.TamedMounts;
 			const int32 Kept = UQRMountHusbandryComponent::RestoreTamed(W, Mounts);
 			if (Mounts.Num() > 0)
 			{
 				UE_LOG(LogTemp, Log, TEXT("[QR] Restored %d/%d kept animals"), Kept, Mounts.Num());
 			}
+			AQRDragSled::RestoreAll(W, PendingLoadedData.Sleds);   // hauling sleds and their loads (v16)
 		}
 
 		// Saves from before v6 never had starter infrastructure (depot,
@@ -1677,17 +1670,8 @@ bool AQRGameMode::BuildSaveData(FQRGameSaveData& Data)
 			FQRFaunaCellSave& S = Data.FaunaCells.AddDefaulted_GetRef();
 			S.X = R.X; S.Y = R.Y; S.Slot = R.Slot; S.Lost = R.Lost; S.AtHour = R.AtHour;
 		}
-		TArray<FQRMountRecord> Mounts;
-		UQRMountHusbandryComponent::CaptureTamed(W, Mounts);
-		Data.TamedMounts.Reset(Mounts.Num());
-		for (const FQRMountRecord& R : Mounts)
-		{
-			FQRMountSaveData& S = Data.TamedMounts.AddDefaulted_GetRef();
-			S.SpeciesId = R.SpeciesId;   S.Location = R.Location;   S.Yaw = R.Yaw;
-			S.Health = R.Health;         S.DaysTamed = R.DaysTamed; S.bIsTamed = R.bIsTamed;
-			S.Stress = R.Stress;         S.HoursSinceLastCare = R.HoursSinceLastCare;
-			S.MountName = R.MountName;   S.KeeperName = R.KeeperName;
-		}
+		UQRMountHusbandryComponent::CaptureTamed(W, Data.TamedMounts);
+		AQRDragSled::CaptureAll(W, Data.Sleds);
 
 		if (UQRLootedRegistry* Looted = W->GetSubsystem<UQRLootedRegistry>())
 		{

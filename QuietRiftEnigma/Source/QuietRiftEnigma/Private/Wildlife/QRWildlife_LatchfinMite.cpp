@@ -14,12 +14,14 @@ AQRWildlife_LatchfinMite::AQRWildlife_LatchfinMite()
 	SpeciesId          = FName("ANI_LATCHFIN_MITE");
 	SpeciesDisplayName = FText::FromString("Latchfin Mites");
 	BehaviorRole       = EQRWildlifeBehaviorRole::Ambient;
+	PreferredBiome     = EQRBiomeType::Swamp;
 	MaxHealth          = 1.0f;                                    // ours; the bible gives it no health
 	MassKg             = 0.02f;
 	MoveSpeedWalk      = 180.0f;                                  // ours: the suction hop
 	MoveSpeedFlee      = 180.0f;
 	ThreatDetectionRadius = 100.0f;
 	NoiseFactor        = 0.02f;
+	Lurk               = ELurk::Herd;                             // hosts pass by there
 
 	// Model: 3.9 x 2.6 x 1.0 cm. Kept at that size, not fitted to the capsule.
 	BodyLengthMeters   = 0.04f;

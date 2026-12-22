@@ -14,7 +14,7 @@ When a line changes, update it here in the same commit.
 
 - [x] 1.1 **Aiming down the real sights**, with raise time, sway, red dot and a melee guard (report 16).
 - [x] 1.2 **Each gun keeps its own jam and magazine**; a crafted gun starts empty.
-- [~] 1.3 **Stance and noise on the HUD**, one noise rule for animals and raiders (GDD 12, 15).
+- [x] 1.3 **Stance and noise on the HUD**, one noise rule for animals and raiders (report 15).
 - [ ] 1.4 **Character creator.** The look is stored (`FQRCharacterAppearance`); there is no screen for it.
 - [ ] 1.5 **Sleeping in co-op.** Resting works solo only.
 - [ ] 1.6 **Reaching into a backpack takes time**, and a fight interrupts it (GDD 9).
@@ -32,14 +32,15 @@ When a line changes, update it here in the same commit.
 
 ## 3. Food, plants and animals
 
-- [~] 3.1 **The twelve missing animals.**
-- [~] 3.2 **Crops you can see growing.**
+- [x] 3.1 **The twelve missing animals** live in their biomes, each with its own habit; herdling milk, a pack animal on a lead, five missions (report 14).
+- [x] 3.2 **Crops you can see growing** (report 15). The potato borrows a plant.
 - [ ] 3.3 **Poison that differs per world**: toxin per species from the world seed, dose, parasites, spoiled food, sampling, the right cure (GDD 6, 14). Today unknown food rolls one generic infection.
 - [ ] 3.4 **Keeping food**: drying rack, cold store, sealed containers. Nothing slows spoiling.
 - [ ] 3.5 **Predator pressure** from noise, light, smell and livestock (GDD 12). The formula exists, nothing calls it.
-- [ ] 3.6 **Livestock**: pens, troughs, breeding, products. Nothing.
+- [ ] 3.6 **Livestock**: pens, troughs, breeding, products. Only wild herdlings give milk today.
 - [ ] 3.7 **Elite animals** (seven variants). Nothing.
 - [ ] 3.8 Herds that walk their routes; the dog defends you and works for guests.
+- [ ] 3.9 **Uses for animal parts.** 28 of them (special hides, large bones, teeth, sacs, plates) are in no recipe and no study.
 
 ## 4. Colony and defence
 
@@ -65,7 +66,7 @@ When a line changes, update it here in the same commit.
 
 ## 6. Crafting and items
 
-- [~] 6.1 **Travois and drag sled.**
+- [x] 6.1 **Travois and drag sled** (report 15). Colonists and animals do not pull them yet.
 - [ ] 6.2 Polymer Vat and Remnant Printer, with the Stabilizer it needs.
 - [ ] 6.3 **Taking items apart** at a bench (GDD 20.8). Nothing.
 - [ ] 6.4 Smoke, EMP and cryo; dirty and match cartridges.

@@ -5,6 +5,7 @@
 #include "QRTypes.h"
 #include "QRFarmPlotActor.generated.h"
 
+class UInstancedStaticMeshComponent;
 class UStaticMeshComponent;
 class UQRWeatherComponent;
 class UQRItemInstance;
@@ -41,6 +42,11 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnCropMutated,   FName, MutatedCult
  * F on a bed reports all of this to the player; a safe canteen in hand
  * waters it, a Wood Ash Bag in hand limes it. The depot panel lists every
  * bed and holds the burn order.
+ *
+ * What grows stands on the bed in rows, on every machine, built from the
+ * replicated state below: bare soil, sprouts, young, grown, ripe with the
+ * crop lying at its foot. A contaminated row droops and has gaps, a mutated
+ * one is crooked, overgrown and the wrong colour.
  *
  * Drop in the world via worldgen / build mode and call Plant() with a
  * seed item id. AQRGameMode advances every plot via GameHoursElapsed.
@@ -105,19 +111,19 @@ public:
 	float SporePressureRadiusCm = 1500.0f;
 
 	// ── State ───────────────────────────────────────────────────
-	UPROPERTY(BlueprintReadOnly, Replicated, Category = "QR|Farm|State")
+	UPROPERTY(BlueprintReadOnly, ReplicatedUsing = OnRep_Crop, Category = "QR|Farm|State")
 	FName PlantedSeedId;
 
-	UPROPERTY(BlueprintReadOnly, Replicated, Category = "QR|Farm|State")
+	UPROPERTY(BlueprintReadOnly, ReplicatedUsing = OnRep_Crop, Category = "QR|Farm|State")
 	FName CurrentYieldItemId;
 
-	UPROPERTY(BlueprintReadOnly, Replicated, Category = "QR|Farm|State")
+	UPROPERTY(BlueprintReadOnly, ReplicatedUsing = OnRep_Crop, Category = "QR|Farm|State")
 	float GrowthProgressHours = 0.0f;
 
-	UPROPERTY(BlueprintReadOnly, Replicated, Category = "QR|Farm|State")
+	UPROPERTY(BlueprintReadOnly, ReplicatedUsing = OnRep_Crop, Category = "QR|Farm|State")
 	EQREarthCropBaseState BaseState = EQREarthCropBaseState::Stable;
 
-	UPROPERTY(BlueprintReadOnly, Replicated, Category = "QR|Farm|State")
+	UPROPERTY(BlueprintReadOnly, ReplicatedUsing = OnRep_Crop, Category = "QR|Farm|State")
 	bool bHarvestable = false;
 
 	UPROPERTY(BlueprintAssignable, Category = "QR|Farm|Events")
@@ -187,11 +193,27 @@ public:
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
 protected:
+	virtual void BeginPlay() override;
 	virtual void Tick(float DeltaTime) override;
 
 private:
 	UPROPERTY(VisibleAnywhere)
 	TObjectPtr<UStaticMeshComponent> PlotMesh;
+
+	// The rows, and the ripe crop lying beside them. No collision.
+	UPROPERTY(VisibleAnywhere)
+	TObjectPtr<UInstancedStaticMeshComponent> Plants;
+	UPROPERTY(VisibleAnywhere)
+	TObjectPtr<UInstancedStaticMeshComponent> Produce;
+
+	UFUNCTION()
+	void OnRep_Crop();
+	// Rebuilds the rows if they no longer match the state; three compares
+	// when they do.
+	void ShowCrop();
+	FName ShownCrop;
+	uint8 ShownStage = 0;   // QRCrop::Stage, Bare
+	uint8 ShownState = 0;
 
 	// Walk the world for Mutated plots inside SporePressureRadiusCm and
 	// sum their contribution into SporeLoad.

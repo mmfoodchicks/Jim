@@ -104,12 +104,12 @@ Ironbrine Cups / (+ trees above).
 
 | GDD species | Implementation |
 |---|---|
-| Pebble Skitter, Gleam Larver, Shardback Grazer, Silt Strider, Pillarback Hauler, Basin Treader, Nestweaver Drifter, Milkbladder Herdling, Bone Lantern, Latchfin Mite, Crackrunner | 🟡 Four of eleven have C++ actors with AI: Shardback Grazer, Silt Strider, Pillarback Hauler, Nestweaver Drifter |
-| Ridge Courser, Vaultback Dray, Tetherback Packgrazer (mounts) | 🟡 Courser and Dray: feeding, taming, stress, riding, carry weight, saved (2026-12-22, uncompiled). No Tetherback, saddle, harness, pens or hauling routes |
-| Suture Wisp, Needle Maw, Drift Stalker, Vane Rippers, Glassjaw Cluster, Silt Hounds, Trench Diggers, Carrion Choir, Fogleech Swarm, Ironstag Stalker, Shellmaw Ambusher (predators) | 🟡 Six of eleven driven by `AQRWildlifeAIController`: Suture Wisp, Vane Rippers, Trench Diggers, Fogleech Swarm, Ironstag Stalker, Shellmaw Ambusher (plus Hookjaw Stalker). Carrion Choir is a form of `AQRScavengerFlight`. Missing: Needle Maw, Drift Stalker, Glassjaw Cluster, Silt Hounds |
-| `AQRWildlifeActor` placeholder for everything | Legacy: only the creative "drop a wildlife item" path uses it. 18 species classes derive from `AQRWildlifeBase` |
+| Pebble Skitter, Gleam Larver, Shardback Grazer, Silt Strider, Pillarback Hauler, Basin Treader, Nestweaver Drifter, Milkbladder Herdling, Bone Lantern, Latchfin Mite, Crackrunner | 🟡 All eleven have C++ actors with AI and live in their biomes; the last seven came 2026-12-22 (uncompiled, report 14) |
+| Ridge Courser, Vaultback Dray, Tetherback Packgrazer (mounts) | 🟡 Courser and Dray: feeding, taming, stress, riding, carry weight, saved (2026-12-22, uncompiled). Tetherback: tamed the same way, led, never ridden, carries 180 kg, unloads into a depot, load saved (report 14). No saddle, harness, pens or hauling routes |
+| Suture Wisp, Needle Maw, Drift Stalker, Vane Rippers, Glassjaw Cluster, Silt Hounds, Trench Diggers, Carrion Choir, Fogleech Swarm, Ironstag Stalker, Shellmaw Ambusher (predators) | 🟡 Ten of eleven driven by `AQRWildlifeAIController`: Suture Wisp, Needle Maw, Drift Stalker, Vane Rippers, Glassjaw Cluster, Silt Hounds, Trench Diggers, Fogleech Swarm, Ironstag Stalker, Shellmaw Ambusher (plus Hookjaw Stalker). Carrion Choir is a form of `AQRScavengerFlight` |
+| `AQRWildlifeActor` placeholder for everything | Legacy: only the creative "drop a wildlife item" path uses it. 30 species classes derive from `AQRWildlifeBase` |
 | `DT_Species_Wildlife.csv` with 9 placeholder rows | 🟡 legacy names |
-| Herds across the 64 km map | 🟡 `AQRFaunaStreamer`: about 14 animals per km² around every player, cap 90, 384 m territories, kills remembered (one back per 36 game hours, saved), hunters twice as common at night (2026-12-22, uncompiled) |
+| Herds across the 64 km map | 🟡 `AQRFaunaStreamer`: 9 to 20 animals per km² by biome around every player, cap 90, 384 m territories, kills remembered (one back per 36 game hours, saved), hunters twice as common at night (2026-12-22, uncompiled) |
 | Butchering | 🟡 `AQRCarcassBody` for bodies of 8 kg or more: one stroke, one cut; knife or flake takes everything, axe or pick meat and bone, hands a scrap; meat spoils and scavengers eat it (2026-12-22, uncompiled) |
 
 **Elite variants** (Mawcap Bloom Prime, Pillarback Titan, Ridge Courser
@@ -411,7 +411,7 @@ sprint closed items 2, 4-9 but only CLAUDE.md said so). CLAUDE.md's
    2026-12-22: herds stream around every player, predators stalk and
    hunt more at night, the dog follows and warns.
    **Still missing:** leader-level BTs, herd-route data driving, dog
-   guard (attack) behavior, 11 of the bible's animals.
+   guard (attack) behavior, elite animals.
 2. **Mission generator + RewardSourceValidation** — ✅ closed 2026-06-11.
    `InstantiateMission` runs the `MissionLocationFallbackRule` cascade;
    `GrantRewards` enforces No-Pocket-OP per `EQRRewardSource`;
@@ -426,13 +426,13 @@ sprint closed items 2, 4-9 but only CLAUDE.md said so). CLAUDE.md's
    `AQRFarmPlotActor` runs `UQRMath::CrossContamExposure` per grow
    cycle, branches yield to `MUT_<original>`, propagates SporeLoad.
    2026-07-08: farmer NPCs now actually drive the loop (harvest/replant).
-   2026-12-22: the four inputs are real; liming, clean water, burn order.
-   Open: the bed shows no plants.
+   2026-12-22: the four inputs are real; liming, clean water, burn order;
+   the bed shows its crop growing, sick or mutated.
 6. **Mount husbandry loop** — ✅ closed 2026-06-11.
    `UQRMountHusbandryComponent` (BaseTameDays, stress pool, panic);
    Courser + Dray subclassed. 2026-07-08: farmer NPCs FeedOrPet daily.
    2026-12-22: the player can feed, tame and ride one; tame animals are
-   saved.
+   saved. The Tetherback follows on a lead and carries 180 kg.
 7. **Leader directive chains + Moral Compass** — ✅ closed 2026-12-10
    (slice 4 part 2). `AQRGameState::ColonyLeader` is clocked in game
    hours by the GameMode and fed one blocker (depot food below

@@ -148,7 +148,8 @@ private:
 	bool   SeenByAnyone(const TArray<FQRFaunaViewer>& Viewers, const FVector& P) const;
 
 	bool   RollSlot(const FIntPoint& Cell, int32 Slot, bool bNight, FRolled& Out);
-	FVector PlaceGroup(const FIntPoint& Cell, int32 Slot, const FRolled& R, bool bNight, double HourOfDay);
+	// bTooEarly: the ground it depends on has not streamed in yet.
+	FVector PlaceGroup(const FIntPoint& Cell, int32 Slot, const FRolled& R, bool bNight, double HourOfDay, bool& bTooEarly);
 	bool   TryGroup(const FIntPoint& Cell, int32 Slot, const TArray<FQRFaunaViewer>& Viewers, bool bPriming);
 	void   RefreshCells(const TArray<FQRFaunaViewer>& Viewers, bool bPriming);
 	void   Sweep(const TArray<FQRFaunaViewer>& Viewers);

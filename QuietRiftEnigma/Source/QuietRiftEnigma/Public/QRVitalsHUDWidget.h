@@ -6,8 +6,10 @@
 
 class UVerticalBox;
 class UHorizontalBox;
+class UImage;
 class UProgressBar;
 class UTextBlock;
+class UTexture2D;
 class UQRSurvivalComponent;
 
 /**
@@ -23,6 +25,10 @@ class UQRSurvivalComponent;
  * for Health; the other vitals refresh on NativeTick (twice per second)
  * since they don't have per-stat delegates. That's cheap — 5 rows, no
  * tweens.
+ *
+ * Below them a quieter row: the player's stance as a small figure, and how
+ * far their steps carry in metres. That number is QRNoise's, the one the
+ * animals hear by.
  */
 UCLASS()
 class QUIETRIFTENIGMA_API UQRVitalsHUDWidget : public UUserWidget
@@ -34,6 +40,12 @@ public:
 
 	UFUNCTION(BlueprintCallable, Category = "QR|UI")
 	void Bind(UQRSurvivalComponent* InSurvival);
+
+	// GDD: HUDStanceIndicatorEnabled, HUDNoiseMeterEnabled.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "QR|UI")
+	bool bStanceIndicatorEnabled = true;
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "QR|UI")
+	bool bNoiseMeterEnabled = true;
 
 protected:
 	virtual TSharedRef<SWidget> RebuildWidget() override;
@@ -63,6 +75,21 @@ private:
 
 	UPROPERTY()
 	TObjectPtr<UTextBlock> ExposureLabel;
+
+	// The stance and noise row.
+	UPROPERTY()
+	TObjectPtr<UImage> StanceSign;
+	UPROPERTY()
+	TArray<TObjectPtr<UTexture2D>> StanceSigns;   // by QRStanceArt::Pose
+	UPROPERTY()
+	TObjectPtr<UProgressBar> NoiseBar;
+	UPROPERTY()
+	TObjectPtr<UTextBlock> NoiseReach;
+	int32 PoseShown = INDEX_NONE;
+	int32 MetresShown = INDEX_NONE;
+	float NoiseShown = 0.0f;
+	void MakeNoiseRow();
+	void RefreshNoise(float DeltaTime);
 
 	float RefreshAccum = 0.0f;
 

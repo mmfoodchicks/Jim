@@ -242,6 +242,11 @@ public:
 	UPROPERTY(BlueprintReadOnly, Replicated, Category = "AI")
 	int32 HerdGroupId = 0;
 
+	// Where the fauna streamer sets up a species that lets others come to
+	// it: beside a herd's feeding ground, or at the rim of a water pool.
+	enum class ELurk : uint8 { Anywhere, Herd, Water };
+	ELurk Lurk = ELurk::Anywhere;
+
 	// Member indices count accepted placements. Only the server plans trips.
 	void JoinHerd(int32 Group, int32 Member);
 	bool bHerdLead = false;

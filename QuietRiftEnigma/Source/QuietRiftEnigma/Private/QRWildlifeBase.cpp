@@ -886,7 +886,8 @@ void AQRWildlifeBase::JoinHerd(int32 Group, int32 Member)
 	HerdGroupId = Group;
 	bHerdLead = Group != 0 && Member == 0;
 	if (Group && Member == 2 && (SpeciesId == TEXT("ANM_RidgebackGrazer") ||
-		SpeciesId == TEXT("ANM_GlasshornRunner") || SpeciesId == TEXT("ANI_SHARDBACK_GRAZER")))
+		SpeciesId == TEXT("ANM_GlasshornRunner") || SpeciesId == TEXT("ANI_SHARDBACK_GRAZER") ||
+		SpeciesId == TEXT("ANI_BASIN_TREADER") || SpeciesId == TEXT("ANI_MILKBLADDER_HERDLING")))
 	{
 		bJuvenile = true;
 		OnRep_Juvenile();

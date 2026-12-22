@@ -1,6 +1,7 @@
 #include "QRWildlifeAIController.h"
 #include "QRCarcassSite.h"
 #include "QRMountHusbandryComponent.h"
+#include "QRNoise.h"
 #include "QRWildlifeBase.h"
 #include "QRForaging.h"
 #include "QRWildlifeEcology.h"
@@ -257,12 +258,12 @@ bool AQRWildlifeAIController::IsPawnBTDriven() const
 
 bool AQRWildlifeAIController::Senses(const APawn* Subject, double Distance) const
 {
+	if (Distance > PerceptionRadius) return false;
+	// The number on the player's noise meter. It wakes sleepers too.
+	if (Distance <= QRNoise::HeardAtCm(Subject)) return true;
 	const ACharacter* Walker = Cast<ACharacter>(Subject);
-	const bool Crouched = Walker && Walker->bIsCrouched;
-	const bool Asleep = WildlifePawn->AIState == EQRWildlifeAIState::Sleeping;
-	const double Speed = Subject->GetVelocity().Size2D();
-	if (QRWildlifeEcology::Senses(Distance, PerceptionRadius, Speed, Crouched, false, Asleep)) return true;
-	return QRWildlifeEcology::Senses(Distance, PerceptionRadius, Speed, Crouched, true, Asleep)
+	return QRWildlifeEcology::Sees(Distance, PerceptionRadius, Subject->GetVelocity().Size2D(),
+		Walker && Walker->bIsCrouched, WildlifePawn->AIState == EQRWildlifeAIState::Sleeping)
 		&& LineOfSightTo(Subject);
 }
 
@@ -278,6 +279,7 @@ void AQRWildlifeAIController::ReportDisturbance(UWorld* World, AActor* Source,
 	const FVector& Origin, float Radius, bool bDeath)
 {
 	if (!World || World->GetNetMode() == NM_Client) return;
+	if (!bDeath) QRNoise::Struck(Source, Radius);   // the host's own meter jumps; a dying animal is not the player's noise
 	const float Now = World->GetTimeSeconds();
 	for (TActorIterator<AQRWildlifeBase> It(World); It; ++It)
 	{
@@ -906,6 +908,7 @@ void AQRWildlifeAIController::TryAttack(AActor* Target)
 	// damage handler so death drops + state propagation happens; if it's
 	// the player or anything else, use generic UGameplayStatics.
 	const float Bite = WildlifePawn->AttackDamageAgainst(Target, AttackDamage);
+	bool bHurt = true;
 	if (AQRWildlifeBase* OtherWildlife = Cast<AQRWildlifeBase>(Target))
 	{
 		OtherWildlife->TakeDamage_Wildlife(Bite, WildlifePawn);
@@ -913,10 +916,14 @@ void AQRWildlifeAIController::TryAttack(AActor* Target)
 	else
 	{
 		// Player or NPC -- standard UE damage pipeline.
+		const UQRSurvivalComponent* Vitals = Target->FindComponentByClass<UQRSurvivalComponent>();
+		const float Before = Vitals ? Vitals->Health : 0.0f;
 		FDamageEvent DamageEvent;
 		Target->TakeDamage(Bite, DamageEvent, this, WildlifePawn);
+		bHurt = !Vitals || Vitals->Health < Before;
 	}
-	if (WildlifePawn && !WildlifePawn->IsDead()) WildlifePawn->OnAttackLanded(Target);
+	// A bite that a guard or a shield stopped breaks no leg.
+	if (bHurt && WildlifePawn && !WildlifePawn->IsDead()) WildlifePawn->OnAttackLanded(Target);
 }
 
 
@@ -1018,12 +1025,31 @@ void AQRWildlifeAIController::StayNear(const FVector& Spot)
 
 bool AQRWildlifeAIController::WalkTo(const FVector& Spot)
 {
-	if (!WildlifePawn || WildlifePawn->IsDead()) return false;
+	if (!WildlifePawn || WildlifePawn->IsDead() || !GetWorld()) return false;
 	CurrentTarget = nullptr;
 	Pursued.Reset();
 	WaterSource.Reset();
 	FoodSite.Reset();
-	RequestRoam(Spot);
+	// A species that walks itself think by think never reaches RecoverRoam,
+	// so a blocked leg is noticed here: no headway for two seconds of asking
+	// means a detour, and headway clears the detour counter.
+	const float Now = GetWorld()->GetTimeSeconds();
+	const FVector Here = WildlifePawn->GetActorLocation();
+	if (ProgressAt < 0.f || Now - WalkAskedAt > 1.5f || FVector::DistSquared2D(Here, Checkpoint) > 45. * 45.)
+	{
+		Checkpoint = Here;
+		ProgressAt = Now;
+		FailedLegs = 0;
+		bSteerEpisode = false;
+	}
+	WalkAskedAt = Now;
+	if (IsActorTickEnabled() && Now < SteerUntil) return true;
+	if (Now - ProgressAt < 1.75f) RequestRoam(Spot);
+	else
+	{
+		ProgressAt = Now;
+		SteerAround(Spot);
+	}
 	bMoveOutstanding = true;
 	return true;
 }

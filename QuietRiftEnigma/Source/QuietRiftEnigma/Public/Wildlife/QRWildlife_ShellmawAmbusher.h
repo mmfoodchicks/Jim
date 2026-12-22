@@ -55,6 +55,7 @@ public:
 
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 	virtual void OnThreatDetected_Implementation(AActor* Threat) override;
+	virtual void OnDied_Implementation(AActor* Killer) override;
 	virtual void BeginPlay() override;
 	virtual bool IsConcealed() const override { return bIsBuried; }
 
@@ -62,11 +63,20 @@ protected:
 	// How a hidden body looks, on every machine. The Shellmaw itself is a
 	// hump either way; the species built on it sink into the ground.
 	virtual void ShowBuried(bool /*bBuried*/) {}
-	// Lower the body and its hit hull by Share of its height (0 = up).
-	void SinkBody(float Share);
+	// Lower the body and its hit hull by Share of its height (0 = up), over
+	// Seconds (0 = at once). The capsule stays where it is.
+	void SinkBody(float Share, float Seconds = 0.0f);
 
 private:
+	void StepSink();
+	void PlaceSunk();
+
+	FTimerHandle SinkTimer;
 	bool bSurfaceKnown = false;
-	float SurfaceBodyZ = 0.0f;
-	float SurfaceHullZ = 0.0f;
+	FVector SurfaceBody = FVector::ZeroVector;
+	FRotator SurfaceTurn = FRotator::ZeroRotator;
+	float SunkCm = 0.0f;       // how far down it is now
+	float HullSunkCm = 0.0f;   // and how far the hull has been lowered
+	float SinkToCm = 0.0f;
+	float SinkRateCm = 0.0f;   // per second
 };

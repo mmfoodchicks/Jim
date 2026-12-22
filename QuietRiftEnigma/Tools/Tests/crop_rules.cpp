@@ -64,5 +64,76 @@ int main()
 	assert(Mutates(true,Cycle(0,Water::Pool,false,3,2,0),T));
 	// Brine on thermal ground needs nothing else.
 	assert(Mutates(true,Cycle(2,Water::Brine,false,0,0,0),T));
-	std::puts("Crops: soil, water, hands, dose over a cycle, each remedy and spread passed");
+
+	// What stands on the bed: bare, then four stages that only ever grow.
+	static_assert(StageOf(false,true,72,72)==Stage::Bare && StageOf(true,false,0,72)==Stage::Bare);
+	static_assert(StageOf(true,false,6,72)==Stage::Sprout && StageOf(true,false,30,72)==Stage::Young);
+	static_assert(StageOf(true,false,60,72)==Stage::Grown && StageOf(true,false,72,72)==Stage::Grown);
+	static_assert(StageOf(true,true,72,72)==Stage::Ripe && StageOf(true,false,5,0)==Stage::Bare);
+	for (int h=1;h<=72;++h)
+	{
+		const float Was=SizeAt(StageOf(true,false,float(h-1),72)), Is=SizeAt(StageOf(true,false,float(h),72));
+		assert(Is>=Was && Is<SizeAt(Stage::Ripe));
+	}
+	// Each step is one a player can see.
+	static_assert(SizeAt(Stage::Young)>=2*SizeAt(Stage::Sprout) && SizeAt(Stage::Grown)>=1.5f*SizeAt(Stage::Young) &&
+		SizeAt(Stage::Ripe)>=1.2f*SizeAt(Stage::Grown));
+
+	static_assert(PlantOf("FOD_LATTICE_TUBER")==Plant::Bulb && PlantOf("FOD_POTATO_EARTH")==Plant::Leaf);
+	static_assert(PlantOf("FOD_POTATO_MUTATED")==Plant::Leaf && PlantOf("FOD_MAWCAP_CAP")==Plant::Cap);
+	static_assert(PlantOf("FOD_GRAIN_SACK")==Plant::Reed && PlantOf("MUT_FOD_LATTICE_TUBER")==Plant::Bulb);
+	static_assert(PlantOf("")==Plant::Leaf);
+
+	// A model fits its room at any import size and never pokes out of it.
+	for (Plant Kind : {Plant::Leaf,Plant::Bulb,Plant::Reed,Plant::Cap,Plant::Cup,Plant::Thorn})
+		for (float Import : {.01f,1.f,100.f})
+			for (float H : {24.f,80.f,131.f})
+				for (float W : {30.f,67.f,100.f})
+				{
+					const float S=Fit(RoomFor(Kind),H*Import,W*Import);
+					if (S==0.f) { assert(Import==.01f); continue; }
+					assert(S*H*Import<=RoomFor(Kind).HeightCm*1.001f && S*W*Import<=RoomFor(Kind).WidthCm*1.001f);
+				}
+	static_assert(Fit(RoomFor(Plant::Bulb),0,10)==0.f);
+
+	// Rows: inside the bed, no two plants on one spot, rows further apart
+	// than the plants in them.
+	for (int a=0;a<BedPlants;++a)
+	{
+		assert(std::fabs(RowX(a))<=.85f && std::fabs(RowY(a))<=.85f);
+		for (int b=0;b<a;++b) assert(std::fabs(RowX(a)-RowX(b))+std::fabs(RowY(a)-RowY(b))>.35f);
+	}
+	assert(RowY(RowPlants)-RowY(0)>RowX(1)-RowX(0));
+
+	for (unsigned Seed : {0u,1u,2u,77u,123456u})
+	{
+		int Clean=0,Sick=0,Turned=0;
+		float CleanLean=0,SickLean=0,SickTall=0,CleanTall=0,TurnedTall=0;
+		for (int i=0;i<BedPlants;++i)
+		{
+			assert(!StemAt(Stage::Bare,State::Stable,Seed,i).bUp);
+			const FStem C=StemAt(Stage::Ripe,State::Stable,Seed,i), S=StemAt(Stage::Ripe,State::Contaminated,Seed,i),
+				M=StemAt(Stage::Ripe,State::Mutated,Seed,i);
+			// Asked twice, the same plant.
+			assert(StemAt(Stage::Ripe,State::Stable,Seed,i).TurnDeg==C.TurnDeg);
+			Clean+=C.bUp; Sick+=S.bUp; Turned+=M.bUp;
+			CleanLean=std::max(CleanLean,C.LeanDeg); CleanTall=std::max(CleanTall,C.Height);
+			TurnedTall=std::max(TurnedTall,M.Height);
+			if (S.bUp) { SickLean=SickLean==0?S.LeanDeg:std::min(SickLean,S.LeanDeg); SickTall=std::max(SickTall,S.Height); }
+			// The first shoots all look alike.
+			assert(StemAt(Stage::Sprout,State::Contaminated,Seed,i).bUp);
+		}
+		// Whole rows when clean; a contaminated bed has gaps, droops and is
+		// shorter; a mutated one is full and taller than any clean plant.
+		assert(Clean==BedPlants && Turned==BedPlants);
+		assert(Sick>=BedPlants/2 && Sick<=BedPlants*3/4);
+		assert(SickLean>=4*CleanLean && SickTall<CleanTall && TurnedTall>CleanTall);
+	}
+	assert(!StemAt(Stage::Ripe,State::Stable,1,BedPlants).bUp && !StemAt(Stage::Ripe,State::Stable,1,-1).bUp);
+	// The dice cover their range.
+	float Low=1,High=0;
+	for (int i=0;i<200;++i) { const float D=Dice(9,i,1); Low=std::min(Low,D); High=std::max(High,D); }
+	assert(Low>=0.f && High<=1.f && Low<.1f && High>.9f);
+
+	std::puts("Crops: soil, water, hands, dose over a cycle, each remedy, spread and what stands on the bed passed");
 }

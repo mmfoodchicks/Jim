@@ -188,6 +188,11 @@ public:
 	// as a fresh gather for quantity-based missions.
 	int32 TransferStackTo(UQRInventoryComponent* Destination, UQRItemInstance* Item, int32 Limit=MAX_int32);
 
+	// What a person can put down somewhere: every loose stack, and goods
+	// carried in the hands because the pack was full. Tools and weapons in the
+	// hands stay there.
+	TArray<UQRItemInstance*> GetLooseGoods() const;
+
 	// Bypasses weight/volume capacity checks. Used by the creative-mode
 	// hotbar so the user can spawn any item (including heavy wildlife)
 	// regardless of carry limits. Returns the freshly-created instance,

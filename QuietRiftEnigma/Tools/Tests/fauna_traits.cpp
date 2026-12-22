@@ -52,6 +52,23 @@ int main()
 	assert(Tether(600, false) == ETether::Walk && Tether(400, true) == ETether::Walk);
 	assert(Tether(300, true) == ETether::Wait);
 	assert(Tether(2000, true) == ETether::Hurry && Tether(TetherSnapCm + 1, true) == ETether::Snap);
+	// Keeps a walking person's pace (350) empty, catches up when loaded, never outruns a sprint.
+	assert(LeadPace(ETether::Walk, 0, 180) > 350.0 && LeadPace(ETether::Walk, 180, 180) < 350.0);
+	assert(LeadPace(ETether::Hurry, 180, 180) > 350.0 && LeadPace(ETether::Hurry, 0, 180) < 600.0);
+	assert(LeadPace(ETether::Wait, 0, 180) == 0.0 && LeadPace(ETether::Walk, 50, 0) == LeadWalkCm);
+
+	// One key for the pack: feed when upset, load while there is room, unload
+	// at a depot, give back.
+	assert(PackAct(true, true, true, true, true, true) == EPackAct::Feed);
+	assert(PackAct(true, false, true, true, false, true) == EPackAct::Unload);
+	assert(PackAct(false, true, true, false, true, true) == EPackAct::Load);
+	assert(PackAct(false, true, true, true, true, true) == EPackAct::Load);     // a second armful beside the depot
+	assert(PackAct(false, true, true, true, true, false) == EPackAct::Unload);  // full: into the depot
+	assert(PackAct(false, true, false, true, true, true) == EPackAct::Load);
+	assert(PackAct(false, true, false, true, true, false) == EPackAct::GiveBack);
+	assert(PackAct(false, true, false, true, false, true) == EPackAct::GiveBack);
+	assert(PackAct(false, true, false, false, false, true) == EPackAct::Feed);
+	assert(PackAct(false, false, true, false, false, true) == EPackAct::Nothing);
 
 	// Drift Stalker: builds on a straight run, loses it on a turn or when the chase ends.
 	double G = 1.0;
@@ -63,13 +80,25 @@ int main()
 	assert(FleeCm(4.2) * GustMax > 600.0);                   // catches a sprinting person
 
 	// Glassjaw: bites harder in company, breaks under 55% of the pack it knew.
-	assert(Overwhelm(6, 0) == 6 && Overwhelm(6, 2) == 12 && Overwhelm(6, 9) == 18);
+	assert(Overwhelm(6, 0) == 6 && Overwhelm(6, 2) == 9 && Overwhelm(6, 9) == 12);
 	assert(!PackBreaks(3, 5) && PackBreaks(2, 5));
 	assert(!PackBreaks(1, 2));                               // a pair is no pack to break
 
+	// Needle Maw: a walker sets it off; a creeper, someone standing still, a small animal do not.
+	assert(NeedleFeels(100, 350, false, 80) && NeedleFeels(NeedleReachCm, 600, false, 80));
+	assert(!NeedleFeels(NeedleReachCm + 1, 600, false, 80));
+	assert(!NeedleFeels(50, 0, false, 80) && !NeedleFeels(50, 150, true, 80));
+	assert(!NeedleFeels(50, 350, false, 0.9));
+	assert(NeedleBleedChance == 0.18);                       // the bible's T_bleed
+
 	// Silt Hounds: one rises to a close step, the rest to its call.
-	assert(HoundRises(600, false) && !HoundRises(900, false));
-	assert(HoundRises(2500, true) && !HoundRises(3500, true));
+	assert(HoundRises(600, false, false) && !HoundRises(900, false, false));
+	assert(HoundRises(300, false, true) && !HoundRises(600, false, true));   // a creeper gets closer
+	assert(HoundRises(2500, true, false) && HoundRises(2500, true, true) && !HoundRises(3500, true, false));
+	// The burst is under a sprint (600) and spent after five seconds.
+	assert(FleeCm(3.2) * HoundRush(1) < 600.0 && FleeCm(3.2) * HoundRush(1) > 500.0);
+	assert(std::fabs(HoundRush(4) - 1.4) < 1e-9 && HoundRush(5) == 1.0 && HoundRush(60) == 1.0);
+	assert(FleeCm(3.2) < 350.0);                             // then a walking person is faster
 
 	std::puts("fauna traits: ok");
 	return 0;

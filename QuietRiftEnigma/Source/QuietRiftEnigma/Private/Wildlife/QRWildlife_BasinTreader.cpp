@@ -9,6 +9,7 @@ AQRWildlife_BasinTreader::AQRWildlife_BasinTreader()
 	SpeciesId          = FName("ANI_BASIN_TREADER");
 	SpeciesDisplayName = FText::FromString("Basin Treader");
 	BehaviorRole       = EQRWildlifeBehaviorRole::Prey;
+	PreferredBiome     = EQRBiomeType::OpenField;
 	MaxHealth          = 460.0f;                                  // bible
 	MassKg             = 420.0f;                                  // ours, from the model; the bible lists 100 kg of cuts
 	MoveSpeedWalk      = float(QRFaunaTraits::WalkCm(1.8));       // bible 1.8 m/s
