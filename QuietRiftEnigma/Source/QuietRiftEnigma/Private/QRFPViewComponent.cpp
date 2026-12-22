@@ -53,7 +53,10 @@ void UQRFPViewComponent::SetADS(bool bAiming)
 
 void UQRFPViewComponent::SetAimStyle(float InZoom, float InSecondsUp)
 {
-	StyleZoom = InZoom;
+	// A swap or a drop lowers the old weapon first; the view keeps its zoom
+	// until it is down, or it would jump out in one frame.
+	NextZoom = InZoom;
+	if (AimAlpha <= 0.0f) StyleZoom = InZoom;
 	StyleSecondsUp = FMath::Clamp(InSecondsUp, 0.05f, 2.0f);
 }
 
@@ -144,6 +147,7 @@ void UQRFPViewComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 	// when it does here.
 	AimAlpha = QRAimRules::StepAim(AimAlpha, bIsADS, StyleSecondsUp, DeltaTime);
 	const bool bScopedIn = IsScopedIn();
+	if (AimAlpha <= 0.0f) StyleZoom = NextZoom;
 
 	const float Zoom = StyleZoom > 0.0f ? StyleZoom
 		: 1.0f / FMath::Max(FMath::Tan(FMath::DegreesToRadians(ADSFOV * 0.5f)), 0.05f);
@@ -162,12 +166,16 @@ void UQRFPViewComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 	}
 	else if (AimAlpha > 0.0f)
 	{
-		NewFOV = FMath::Lerp(BaseFOV, RaisedFOV, QRAimRules::Smooth(AimAlpha));
+		// From the view the eye had at the hip: a raise out of a sprint
+		// starts from the wider sprint view, not with a jump.
+		HipFOV = FMath::FInterpTo(HipFOV > 0.0f ? HipFOV : BaseFOV, BaseFOV, DeltaTime, FOVInterpSpeed);
+		NewFOV = FMath::Lerp(HipFOV, RaisedFOV, QRAimRules::Smooth(AimAlpha));
 	}
 	else
 	{
 		NewFOV = FMath::FInterpTo(CameraTarget->FieldOfView, bSprinting ? SprintFOV : BaseFOV,
 		                          DeltaTime, FOVInterpSpeed);
+		HipFOV = NewFOV;
 	}
 	bWasScopedIn = bScopedIn;
 	CameraTarget->SetFieldOfView(NewFOV);

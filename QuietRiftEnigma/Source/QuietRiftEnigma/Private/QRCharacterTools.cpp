@@ -203,6 +203,11 @@ float AQRCharacter::GuardedDamage(float Incoming, const AActor* Attacker)
 	if (Incoming <= 0.0f || !Attacker || !W || !Weapon || Weapon->bIsShield || Weapon->WeaponType != EQRWeaponType::Melee
 		|| Weapon->WeaponState == EQRWeaponState::Holstered || !CachedView || !CachedView->IsAimSteady()) return Incoming;
 	if (W->GetTimeSeconds() < ServerNextSwingTime) return Incoming;   // still in its own swing
+	// Only a blow from a body can be turned: a bullet arrives with the shooter
+	// as its cause, however close they stand.
+	if (!Attacker->IsA<APawn>()) return Incoming;
+	const UQRWeaponComponent* Theirs = Attacker->FindComponentByClass<UQRWeaponComponent>();
+	if (Theirs && Theirs->UsesAmmo()) return Incoming;
 	UQRItemInstance* Held = Inventory ? Inventory->HandSlot.Get() : nullptr;
 	if (!Held || !Held->IsValid() || Held->IsBroken()) return Incoming;
 	const FVector To = Attacker->GetActorLocation() - GetActorLocation();

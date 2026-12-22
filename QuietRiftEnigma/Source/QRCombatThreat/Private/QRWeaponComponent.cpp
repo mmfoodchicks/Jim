@@ -626,7 +626,12 @@ void UQRWeaponComponent::CancelReload()
 	if (UWorld* W = GetWorld())
 	{
 		W->GetTimerManager().ClearTimer(ReloadTimerHandle);
+		// Hands that put the gun away stop working on its jam as well. The jam
+		// stays in the gun; left running, the timer cleared a stowed gun and
+		// called an empty hand ready to fire.
+		W->GetTimerManager().ClearTimer(JamTimerHandle);
 	}
+	bClearingJam = false;
 	if (WeaponState == EQRWeaponState::Reloading)
 	{
 		WeaponState = CurrentAmmo > 0 ? EQRWeaponState::Ready : EQRWeaponState::Empty;
@@ -653,7 +658,8 @@ void UQRWeaponComponent::ClearJam()
 	{
 		bIsJammed     = false;
 		if (UQRItemInstance* Gun = BoundItem.Get()) Gun->bJammed = false;
-		WeaponState   = (CurrentAmmo > 0 || bUnlimitedAmmo) ? EQRWeaponState::Ready : EQRWeaponState::Empty;
+		if (WeaponState != EQRWeaponState::Holstered)
+			WeaponState = (CurrentAmmo > 0 || bUnlimitedAmmo) ? EQRWeaponState::Ready : EQRWeaponState::Empty;
 		OnAmmoChanged.Broadcast(CurrentAmmo);
 	}
 }

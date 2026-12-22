@@ -47,3 +47,24 @@ override the numbers in code.
 7. Take a hit from an animal with an axe raised, and without: less damage raised.
 8. Look at walls and the ground from very close: nothing flickers from the
    closer clip plane.
+
+## Review (second reviewer, same day)
+
+Four findings, all confirmed in the code and fixed:
+
+1. Putting a gun away while its jam was being cleared left the clear timer
+   running. It ended with an empty hand "ready to fire" and the stowed gun
+   un-jammed. `CancelReload` now stops that work too, the jam stays in the
+   gun, and `ClearJam` never wakes a holstered weapon.
+2. The melee guard also stopped bullets fired from under 3.8 m. It now turns
+   only blows from a body whose weapon uses no ammunition.
+3. Raising a weapon out of a sprint jumped the view by ten degrees in one
+   frame. The raise now starts from the view the eye had.
+4. Swapping or dropping a raised gun jumped the view back at once. The old
+   zoom holds until the weapon is down.
+
+Checked and found right by the same review: raise, fire, reload and release;
+swap, drop and death while raised; menus; guests; left-handed play; fitting a
+scope while raised; sway; jams through saves, chests, drops and pickups;
+creative mode; crafted guns arriving empty. Not checked: mounting while
+raised, sight numbers against the real models, the 3 cm clip plane.

@@ -224,6 +224,8 @@ private:
 	bool  bIsADS = false;
 	float AimAlpha = 0.0f;
 	float StyleZoom = 0.0f;         // 0 = iron sights
+	float NextZoom = 0.0f;          // taken once the weapon is down
+	float HipFOV = 0.0f;            // the view when the raise began; 0 = not measured yet
 	float StyleSecondsUp = 0.24f;
 	bool  bWasScopedIn = false;
 
