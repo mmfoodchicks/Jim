@@ -206,6 +206,10 @@ private:
 	FString TakeGift(AQRCharacter* Player, TArray<FQRTradeLine>& Table, bool& bDone);
 	void NoteStores();
 	int32 ShelfDay = 0;           // the day the goods were put out
+	// Taken from us in raids and not bought back yet. It stays on the shelf
+	// from day to day; a camp that gives up leaves it lying there.
+	TMap<FName, int32> Spoils;
+	void SettleSpoils();
 	float AidToday = 0.0f;        // trust won today by help, and by trade
 	float TradeToday = 0.0f;
 	bool bMet = false;            // somebody has talked with them

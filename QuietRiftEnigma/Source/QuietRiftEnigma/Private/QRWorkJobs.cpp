@@ -24,6 +24,7 @@
 
 namespace QRBenchJobs
 {
+	constexpr float StoreRangeCm=8000.f;    // as UQRHaulerComponent::SearchRadiusCm
 	static int32 RationsIn(const UQRItemDefinition* Def)
 	{
 		return Def && Def->Category==EQRItemCategory::Food ?
@@ -79,52 +80,78 @@ void AQRNPCColonist::TickCookJob()
 		WorkReport=TEXT("At the fire    /    ")+(Row ? FQRItemCatalog::DisplayNameOf(Row->OutputItemId).ToString() : FString(TEXT("Cooking")));
 		return;
 	}
-	if (!Pack->Items.IsEmpty())
+	// Some dishes are cooked one after the other, then they all go to the
+	// stores at once (UQRHaulerComponent).
+	int32 Ready=0, Dishes=0;
+	for (const auto& Item : Pack->Items)
 	{
-		// Dishes first go to the stores (UQRHaulerComponent), then the next batch.
-		WorkReport=TEXT("Bringing the meals to the stores");
-		return;
+		if (!Item || !Item->IsValid()) continue;
+		Ready+=Item->Quantity;
+		Dishes+=RationsIn(Item->Definition)*Item->Quantity;
 	}
+	const auto Bring=[this,Ready]()
+	{
+		if (Ready>0) WorkReport=TEXT("Bringing the meals to the stores");
+		return Ready>0;
+	};
+	if (Ready>=QRWorkday::DishesAtOnce) { Bring(); return; }
 	if (!CanBurn(*Craft,Pack) || !Craft->RecipeQueue.IsEmpty())
 	{
-		// A cold fire, or somebody's order that waits for its ingredients.
-		WorkBlocker=CanBurn(*Craft,Pack) ? FName(TEXT("Inputs")) : FName(TEXT("Fire"));
+		if (Bring()) return;
+		// A cold fire, or somebody's order that waits for its ingredients. The
+		// cook's own order is given up: something was taken away under it.
+		const bool bBurns=CanBurn(*Craft,Pack);
+		const FQRRecipeTableRow* First=bBurns ? Craft->GetRecipe(Craft->RecipeQueue[0]) : nullptr;
+		if (First && Craft->RecipeQueue.Num()==1 && Career.DeliveryCredit==EQRNPCRole::Cook &&
+			First->OutputItemId==Career.DeliveryProduct)
+		{
+			Craft->ClearQueue();
+			Career.DeliveryCredit=EQRNPCRole::Unassigned;
+			Career.DeliveryProduct=NAME_None;
+		}
+		WorkBlocker=bBurns ? FName(TEXT("Inputs")) : FName(TEXT("Fire"));
 		WorkReport=Guidance(WorkBlocker);
 		return;
 	}
 
-	// What lies in the stores this fire is served from.
+	// Meals may lie in any store of the camp, wherever they were carried. What
+	// can be cooked comes from the stores this fire is served from.
+	const auto IsFood=[](const UQRItemInstance* Item)
+	{
+		return Item && Item->IsValid() && Item->Definition->Category==EQRItemCategory::Food && QRCampFood::Usable(Item->SpoilProgress);
+	};
+	for (const AQRDepotActor* Depot : AQRDepotActor::Within(this,Brain->HomePosition,StoreRangeCm))
+	{
+		if (!Depot->TakesDeliveries()) continue;
+		for (const auto& Item : Depot->Storage->Items)
+			if (const int32 Worth=IsFood(Item) ? RationsIn(Item->Definition) : 0; Worth>=2) Dishes+=Worth*Item->Quantity;
+	}
 	TArray<UQRInventoryComponent*> Stores;
 	AQRDepotActor::StoragesServing(GetWorld(),Bench->GetActorLocation(),Stores);
-	int32 Dishes=0;
 	TMap<FName,float> Turning;      // the ripest stack of each food
 	for (const UQRInventoryComponent* Store : Stores)
 		for (const auto& Item : Store->Items)
-		{
-			if (!Item || !Item->IsValid() || Item->Definition->Category!=EQRItemCategory::Food ||
-				!QRCampFood::Usable(Item->SpoilProgress)) continue;
-			const int32 Worth=RationsIn(Item->Definition);
-			if (Worth>=2) Dishes+=Worth*Item->Quantity;
-			float& Ripest=Turning.FindOrAdd(Item->Definition->ItemId);
-			Ripest=FMath::Max(Ripest,Item->SpoilProgress);
-		}
+			if (IsFood(Item))
+			{
+				float& Ripest=Turning.FindOrAdd(Item->Definition->ItemId);
+				Ripest=FMath::Max(Ripest,Item->SpoilProgress);
+			}
 	const int32 Target=QRWorkday::MealTarget(CampHeads(this),GM->FoodRationPerColonistPerDay);
 	if (Dishes>=Target)
 	{
-		WorkReport=FString::Printf(TEXT("Two days of meals in store    /    %d rations"),Dishes);
+		if (!Bring()) WorkReport=FString::Printf(TEXT("Two days of meals in store    /    %d rations"),Dishes);
 		return;
 	}
 
 	FName Best;
 	float BestScore=0.f;
-	int32 Batches=0, WorthEach=1;
 	for (const FName Id : Craft->GetAllRecipeIds())
 	{
 		const FQRRecipeTableRow* Row=Craft->IsRecipeForThisStation(Id) ? Craft->GetRecipe(Id) : nullptr;
 		if (!Row || Row->bNPCOnly) continue;
 		const int32 Out=RationsIn(UQRItemDefinition::FindById(Row->OutputItemId))*Row->OutputQty;
 		if (Out<2) continue;        // medicine, or no meal
-		int32 In=0, Times=QRWorkday::DishesAtOnce;
+		int32 In=0, Times=1;
 		float Ripest=0.f;
 		for (const FQRRecipeIngredient& Part : Row->GetIngredients())
 		{
@@ -140,19 +167,18 @@ void AQRNPCColonist::TickCookJob()
 		if (Score<=BestScore || !Craft->IsRecipeAvailable(Id,Why)) continue;
 		BestScore=Score;
 		Best=Id;
-		Batches=Times;
-		WorthEach=Out;
 	}
 	if (Best.IsNone())
 	{
+		if (Bring()) return;
 		WorkBlocker=TEXT("Food");
 		WorkReport=Guidance(WorkBlocker);
 		return;
 	}
+	// One at a time: a dish that waits its turn can lose its ingredients, or
+	// be done when nobody stands here to take it.
 	FText Why;
-	int32 Laid=0;
-	while (Laid<Batches && Dishes+Laid*WorthEach<Target && Craft->QueueRecipeFor(Best,Pack,Why)) ++Laid;
-	if (!Laid) { WorkReport=Why.ToString(); return; }
+	if (!Craft->QueueRecipeFor(Best,Pack,Why)) { WorkReport=Why.ToString(); return; }
 	bAtTask=true;
 	const FName Dish=Craft->GetRecipe(Best)->OutputItemId;
 	// The dishes land in the cook's pack; bringing them to the stores is what

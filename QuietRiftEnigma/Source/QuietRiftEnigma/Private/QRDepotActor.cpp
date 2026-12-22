@@ -150,16 +150,20 @@ bool AQRDepotActor::IsCrewTool(const UQRItemDefinition* Def)
 	return QRDepotKinds::PlaceOf(Def).bTool;
 }
 
-AQRDepotActor* AQRDepotActor::StoreFor(const TArray<AQRDepotActor*>& Depots, const UQRItemDefinition* Def, const FVector& From)
+AQRDepotActor* AQRDepotActor::StoreFor(const TArray<AQRDepotActor*>& Depots, const UQRItemDefinition* Def, const FVector& From,
+	const TArray<FRoom>* Rooms)
 {
 	AQRDepotActor* Best=nullptr;
 	int32 BestFit=-1;
 	double BestDist=0.;
-	for (AQRDepotActor* It : Depots)
+	for (int32 I=0; I<Depots.Num(); ++I)
 	{
+		AQRDepotActor* It=Depots[I];
+		if (!It->TakesDeliveries()) continue;
 		const int32 Fits=It->FitOf(Def);
 		const double Dist=FVector::DistSquared(From,It->GetActorLocation());
-		if (Fits<BestFit || (Fits==BestFit && Dist>=BestDist) || !It->HasRoomFor(Def)) continue;
+		if (Fits<BestFit || (Fits==BestFit && Dist>=BestDist) ||
+			!(Rooms ? It->HasRoomFor(Def,(*Rooms)[I]) : It->HasRoomFor(Def))) continue;
 		Best=It;
 		BestFit=Fits;
 		BestDist=Dist;
@@ -179,11 +183,16 @@ TArray<AQRDepotActor*> AQRDepotActor::Within(const UObject* WorldContext, const 
 	return Near;
 }
 
-bool AQRDepotActor::HasRoomFor(const UQRItemDefinition* Def) const
+AQRDepotActor::FRoom AQRDepotActor::RoomLeft() const
 {
 	const UQRInventoryComponent* Inv=Storage;
-	if (!Inv || !Inv->Takes(Def) || Inv->GetCurrentWeightKg()+Def->MassKg>Inv->MaxCarryWeightKg ||
-		Inv->GetCurrentVolumeLiters()+Def->VolumeLiters>Inv->MaxVolumeLiters) return false;
+	return Inv ? FRoom{Inv->MaxCarryWeightKg-Inv->GetCurrentWeightKg(),Inv->MaxVolumeLiters-Inv->GetCurrentVolumeLiters()} : FRoom{};
+}
+
+bool AQRDepotActor::HasRoomFor(const UQRItemDefinition* Def, const FRoom& Left) const
+{
+	const UQRInventoryComponent* Inv=Storage;
+	if (!Inv || !Inv->Takes(Def) || Def->MassKg>Left.Kg || Def->VolumeLiters>Left.Litres) return false;
 	if (Inv->Items.Num()<Inv->MaxSlots) return true;
 	for (const auto& Item : Inv->Items)
 		if (Item && Item->Definition.Get()==Def && Item->Quantity<Def->MaxStackSize) return true;

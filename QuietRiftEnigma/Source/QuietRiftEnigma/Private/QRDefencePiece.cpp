@@ -3,6 +3,7 @@
 #include "QRCharacter.h"
 #include "QRColonyActorIndex.h"
 #include "QRDepotActor.h"
+#include "QREscapeRules.h"
 #include "QRInventoryComponent.h"
 #include "QRItemCatalog.h"
 #include "QRItemDefinition.h"
@@ -373,6 +374,9 @@ QRDefence::Good AQRDefencePiece::GoodOf(const UQRItemDefinition* Def)
 	using QRDefence::Good;
 	if (!Def) return Good::None;
 	if (Def->LiquidCapacityML > 0) return Good::Drink;
+	// A world holds each part of the ship once. They bring raiders sooner, but
+	// nobody carries one off for good.
+	if (QREscape::Find(TCHAR_TO_UTF8(*Def->ItemId.ToString())) >= 0) return Good::None;
 	switch (Def->Category)
 	{
 	case EQRItemCategory::Food:
@@ -438,6 +442,10 @@ bool AQRDefencePiece::TopUp()
 	using QRDefence::Good;
 	if (!HasAuthority()) return false;
 	const QRDefence::Place What = GetPlace();
+	// What has gone off is thrown out, or it would take the room of fresh food.
+	const TArray<TObjectPtr<UQRItemInstance>> Were = Stock->Items;
+	for (UQRItemInstance* Item : Were)
+		if (Item && Item->IsValid() && Item->IsSpoiled()) Stock->ConsumeInstance(Item, Item->Quantity);
 	for (const Good Need : { Good::Medicine, Good::Rounds, Good::Food, Good::Drink })
 	{
 		const int32 Short = QRDefence::Wants(What, Need) - CountOf(Need);

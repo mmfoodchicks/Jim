@@ -151,6 +151,7 @@ public:
 	// Still up, still after goods and with an empty sack.
 	bool WantsGoods() const;
 	UQRInventoryComponent* OpenSack();
+	const UQRInventoryComponent* GetSack() const { return Sack; }
 	void StartRoute();
 	// Called back: home, with what they have.
 	void SendHome();

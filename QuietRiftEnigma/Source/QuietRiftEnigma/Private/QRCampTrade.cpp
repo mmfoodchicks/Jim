@@ -54,7 +54,11 @@ int32 AQRFactionCamp::PriceOf(const UQRItemInstance* Item, bool bTheirs) const
 	// Nobody takes food that has gone off.
 	if (!bTheirs && QRCampShelf::IsFood(Item) && !QRCampFood::Usable(Item->SpoilProgress)) return 0;
 	const float Order = QRTrade::Condition(Item->Durability, Item->Definition->MaxDurability);
-	int32 Price = QRTrade::FinalPrice(QRCampShelf::Worth(Item->Definition->ItemId), Order, Mult);
+	int32 Basis = QRCampShelf::Worth(Item->Definition->ItemId);
+	// Kits and reference parts have no price. They only lie here because they
+	// were taken from us, and this is what it costs to get one back (ours).
+	if (bTheirs && Basis <= 0) Basis = 40;
+	int32 Price = QRTrade::FinalPrice(Basis, Order, Mult);
 	// Whatever is fitted to a gun goes with it, and is paid for.
 	if (!QRCampShelf::IsFood(Item))   // a dish keeps its raw foods there, not parts worth money
 		for (const FName Part : Item->FittedParts) Price += QRTrade::FinalPrice(QRCampShelf::Worth(Part), 1.0f, Mult);
@@ -111,16 +115,36 @@ void AQRFactionCamp::ClearShelf()
 {
 	if (!Goods) return;
 	// What can be eaten, drunk or used on a wound goes back into the stores,
-	// yours among it. The rest is put away.
+	// yours among it. The rest is put away, but not what they took in a raid:
+	// that can be bought back until somebody does.
+	TMap<FName, int32> Keep = Spoils;
 	const TArray<TObjectPtr<UQRItemInstance>> Left = Goods->Items;
 	for (const TObjectPtr<UQRItemInstance>& Entry : Left)
 	{
 		UQRItemInstance* Item = Entry.Get();
 		if (!Item || !Item->IsValid()) continue;
+		int32 Count = Item->Quantity;
+		if (int32* Taken = Keep.Find(Item->Definition->ItemId))
+		{
+			const int32 Stays = FMath::Min(*Taken, Count);
+			*Taken -= Stays;
+			Count -= Stays;
+		}
+		if (Count <= 0) continue;
 		float PersonDays = 0.0f;
-		const int32 To = HelpFrom(Item, Item->Quantity, PersonDays);
+		const int32 To = HelpFrom(Item, Count, PersonDays);
 		if (Sim && To < QRCamp::Stores) Sim->AddToStore(To, PersonDays);
-		Goods->ConsumeInstance(Item, Item->Quantity);
+		Goods->ConsumeInstance(Item, Count);
+	}
+}
+
+
+void AQRFactionCamp::SettleSpoils()
+{
+	for (auto It = Spoils.CreateIterator(); It; ++It)
+	{
+		It->Value = FMath::Min(It->Value, Goods ? Goods->CountItem(It->Key) : 0);
+		if (It->Value <= 0) It.RemoveCurrent();
 	}
 }
 
@@ -294,6 +318,7 @@ FString AQRFactionCamp::Bargain(AQRCharacter* Player, TArray<FQRTradeLine>& Tabl
 		}
 	}
 	Table.Reset();
+	SettleSpoils();
 	NoteContact();
 	++Dealings;
 	const float Won = QRTrade::TradeTrust(Yours, TradeToday);

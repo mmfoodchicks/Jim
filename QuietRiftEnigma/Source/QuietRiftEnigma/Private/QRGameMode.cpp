@@ -69,6 +69,7 @@
 #include "QRWildlifeActor.h"
 #include "QRCrashSiteActor.h"
 #include "QRLeaderComponent.h"
+#include "QRDefenceDirector.h"
 #include "QRDepotActor.h"
 #include "QRArmoryRackActor.h"
 #include "QRCraftingBench.h"
@@ -1128,6 +1129,7 @@ void AQRGameMode::CaptureWorldItems(UWorld* W, TArray<FQRWorldItemSaveData>& Out
 		}
 		Out.Add(MoveTemp(S));
 	}
+	if (const UQRDefenceDirector* Raids = UQRDefenceDirector::Get(this)) Raids->CaptureSacks(Out);
 }
 
 void AQRGameMode::RestoreWorldItems(UWorld* W, const TArray<FQRWorldItemSaveData>& Items)

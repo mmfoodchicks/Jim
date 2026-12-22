@@ -7,6 +7,8 @@
 #include "QRDefenceDirector.h"
 #include "QRDefenceRules.h"
 #include "QRColonyActorIndex.h"
+#include "QRCivilianReactionComponent.h"
+#include "QRNPCBrainComponent.h"
 #include "QRNPCColonist.h"
 #include "TimerManager.h"
 #include "Components/PointLightComponent.h"
@@ -31,6 +33,13 @@ namespace QRDoors
 	static constexpr float ShutCm=4000.f, BarCm=700.f;
 	// What is left of a broken wall: low enough to step over.
 	static constexpr float StumpShare=.12f, DownShare=.25f;
+
+	// Asleep beside it, or cowering behind it: not on their way through.
+	static bool StaysPut(const AQRNPCColonist& Person)
+	{
+		return (Person.Brain && Person.Brain->State==EQRNPCBrainState::Sleep) ||
+			(Person.Reaction && Person.Reaction->Mode==EQRCivilianMode::Hide && Person.GetVelocity().SizeSquared2D()<100.);
+	}
 }
 
 namespace QRFrame
@@ -393,6 +402,7 @@ void AQRFramePiece::MindTheDoor()
 		if (!Person || Person->IsColonistDead() || Person->IsHidden()) continue;
 		const FVector At=Person->GetActorLocation();
 		if (FVector::DistSquared2D(At,Here)>Near*Near || FMath::Abs(At.Z-Here.Z-90.)>150.) continue;
+		if (QRDoors::StaysPut(*Person)) continue;
 		bSomebody=true;
 		break;
 	}

@@ -3,6 +3,7 @@
 #include "QRCampSimComponent.h"
 #include "QRCharacter.h"
 #include "QRDefenceDirector.h"
+#include "QRDefencePiece.h"
 #include "QRGameplayTags.h"
 #include "QRInventoryComponent.h"
 #include "QRItemDefinition.h"
@@ -290,6 +291,10 @@ void AQRFactionCamp::PassHours(float Hours)
 	{
 		bFallen = true;
 		if (Sim->State.Population > 0) Leaving |= QRCampGate::WhyBit(QRCamp::Why::Fallen);
+		// What they took from us lies about where they lived.
+		ClearShelf();
+		Spoils.Reset();
+		AQRDefencePiece::Scatter(Goods, GetActorLocation() + FVector(0.0, 0.0, 60.0));
 		UE_LOG(LogTemp, Log, TEXT("[QRCamp %s] given up with %d left"), *Sim->CampId.ToString(), Sim->State.Population);
 	}
 	// How soon and how strong this camp raids again. The capital as well as
@@ -493,6 +498,7 @@ void AQRFactionCamp::CaptureNeighbour(FQRCampSaveData& Out) const
 	Out.bFallen    = bFallen;
 	Out.Leaving    = Leaving;
 	Out.ShelfDay   = ShelfDay;
+	Out.Spoils     = Spoils;
 	Out.AidToday   = AidToday;
 	Out.TradeToday = TradeToday;
 	Out.bMet       = bMet;
@@ -524,6 +530,7 @@ void AQRFactionCamp::RestoreNeighbour(const FQRCampSaveData& Data)
 	bFallen    = Data.bFallen;
 	Leaving    = Data.Leaving;
 	ShelfDay   = Data.ShelfDay;
+	Spoils     = Data.Spoils;
 	AidToday   = Data.AidToday;
 	TradeToday = Data.TradeToday;
 	bMet       = Data.bMet;
@@ -705,7 +712,10 @@ void AQRFactionCamp::TakeIn(UQRInventoryComponent& Sack)
 		else
 		{
 			if (Sim) Sim->State.Resources += QRDefence::HaulPerKg * Item->Definition->MassKg * static_cast<float>(Item->Quantity);
-			if (Goods) Sack.TransferStackTo(Goods, Item);
+			const FName Id = Item->Definition->ItemId;
+			const bool bKeeps = Goods && Item->Definition->Category != EQRItemCategory::Food;   // only what has gone off comes here
+			const int32 Moved = bKeeps ? Sack.TransferStackTo(Goods, Item) : 0;
+			if (Moved > 0) Spoils.FindOrAdd(Id) += Moved;
 		}
 		if (Item->IsValid() && Sack.Items.Contains(Item)) Sack.ConsumeInstance(Item, Item->Quantity);
 	}

@@ -93,6 +93,13 @@ namespace QRHuntWork
 				FVector::DistSquared(Depot->GetActorLocation(),Person.Brain->HomePosition)<StoreRangeCm*StoreRangeCm) Near.Add(Depot);
 		return Near;
 	}
+	// Rounds lie where the porters put them, not always beside the weapon.
+	static int32 RoundsInCamp(const AQRNPCColonist& Person,FName Round)
+	{
+		int32 Sum=0;
+		for (const AQRDepotActor* Depot : StoresNear(Person)) Sum+=Depot->Storage->CountItem(Round);
+		return Sum;
+	}
 	static QRHunt::FHunter HunterOf(const AQRNPCColonist& Person)
 	{
 		const uint32 Name=GetTypeHash(Person.DisplayName.ToString());
@@ -194,7 +201,7 @@ void AQRNPCColonist::TickHunterJob()
 			const FName Id=Item->Definition->ItemId;
 			const QRHunt::FArm* Weapon=ArmOf(Id);
 			if (!Weapon || Weapon->Fit<=BestFit) continue;
-			if (QRHunt::NeedsRounds(*Weapon) && Depot->Storage->CountItem(ShotOf(Id).Round)<QRHunt::LeastRounds)
+			if (QRHunt::NeedsRounds(*Weapon) && RoundsInCamp(*this,ShotOf(Id).Round)<QRHunt::LeastRounds)
 			{
 				bNoRounds=true;
 				continue;
@@ -227,14 +234,17 @@ bool AQRNPCColonist::TakeHuntKit()
 	if (!Pack || !Weapon || !Item || From->TransferStackTo(Pack,Item,1)<1) return false;
 	if (!QRHunt::NeedsRounds(*Weapon)) return true;
 	const FName Round=ShotOf(HuntWeapon).Round;
+	TArray<UQRInventoryComponent*> Shelves={From};
+	for (const AQRDepotActor* Depot : StoresNear(*this)) Shelves.AddUnique(Depot->Storage);
 	int32 Took=0;
-	while (Took<Weapon->Carry)
-	{
-		UQRItemInstance* Stack=Sound(From,Round);
-		const int32 Moved=Stack ? From->TransferStackTo(Pack,Stack,Weapon->Carry-Took) : 0;
-		if (Moved<1) break;
-		Took+=Moved;
-	}
+	for (UQRInventoryComponent* Shelf : Shelves)
+		while (Took<Weapon->Carry)
+		{
+			UQRItemInstance* Stack=Sound(Shelf,Round);
+			const int32 Moved=Stack ? Shelf->TransferStackTo(Pack,Stack,Weapon->Carry-Took) : 0;
+			if (Moved<1) break;
+			Took+=Moved;
+		}
 	return Took>=QRHunt::LeastRounds;
 }
 

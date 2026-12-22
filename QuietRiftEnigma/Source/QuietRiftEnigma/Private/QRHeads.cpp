@@ -189,7 +189,8 @@ void AQRNPCColonist::PlaceIdleHands(UWorld* World,const TArray<AQRNPCColonist*>&
 			if (Each.Job==C->ColonistRole) continue;
 			const bool bOwn=Each.Job==C->Career.Specialty;
 			const bool bReturns=bOwn && C->Career.PlacedHour>0. && QRHead::GoesHome(Each.Need,Each.Hands,Away);
-			if (!bReturns && (!bIdle || Notes.Barren.FindRef(Each.Job)>Now)) continue;
+			// Nor back to the trade they have just stood idle in.
+			if (Notes.Barren.FindRef(Each.Job)>Now || (!bReturns && !bIdle)) continue;
 			const float Worth=QRHead::Worth(Each.Need,Each.Hands,bOwn);
 			if (Worth<QRHead::WorthMoving || Worth<=Best) continue;
 			Best=Worth;

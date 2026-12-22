@@ -329,14 +329,15 @@ void UQRRaidPartyAI::BreakIn(float DeltaTime)
 		GoOn();
 		return;
 	}
-	// Somebody stands right there, or has just hurt them.
+	// Somebody stands right there, or has just hurt them. Behind this very
+	// wall they are no use: first it has to come down.
 	if (!bBack && LookTimer <= 0.0f)
 	{
 		const UWorld* World = GetWorld();
 		LookTimer = 0.3f;
 		AActor* Near = CurrentTarget.IsValid() && World && World->GetTimeSeconds() < AggroUntil ? CurrentTarget.Get() :
 			Director() ? Director()->NearestVictim(*this, 400.0f, nullptr, true) : nullptr;
-		if (Near)
+		if (Near && !PieceAhead(Near->GetActorLocation()))
 		{
 			CurrentTarget = Near;
 			SetState(EQRRaidPartyState::Engage);

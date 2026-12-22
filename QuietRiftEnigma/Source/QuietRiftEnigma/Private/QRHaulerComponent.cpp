@@ -258,7 +258,7 @@ void UQRHaulerComponent::Plan(AQRNPCColonist* Person,UQRInventoryComponent* Pack
 			for (AQRDepotActor* D : Depots)
 			{
 				const int32 Fits=D->FitOf(Yard.Def);
-				if (Fits<BestFit || !D->HasRoomFor(Yard.Def)) continue;
+				if (Fits<BestFit || !D->TakesDeliveries() || !D->HasRoomFor(Yard.Def)) continue;
 				if (Fits>BestFit) Yard.Stores.Reset();
 				BestFit=Fits;
 				Yard.Stores.Add(D);
@@ -454,7 +454,11 @@ void UQRHaulerComponent::PlanRound(AQRNPCColonist* Person,const TArray<AQRDepotA
 
 void UQRHaulerComponent::PlanSorting(AQRNPCColonist* Person,const TArray<AQRDepotActor*>& Depots)
 {
-	if (Depots.Num()<2) return;
+	// Nothing to sort before somebody has set one store aside for something.
+	if (Depots.Num()<2 || !Depots.ContainsByPredicate([](const AQRDepotActor* D)
+		{ return D->TakesDeliveries() && D->GetKind()!=QRDepot::Kind::General; })) return;
+	TArray<AQRDepotActor::FRoom> Rooms;
+	for (const AQRDepotActor* D : Depots) Rooms.Add(D->RoomLeft());
 	// How much of each kind already lies in a store made for it.
 	int32 Held[QRDepot::KindCount]={};
 	for (const AQRDepotActor* D : Depots)
@@ -470,12 +474,15 @@ void UQRHaulerComponent::PlanSorting(AQRNPCColonist* Person,const TArray<AQRDepo
 	const int32 Heads=AQRNPCColonist::CampHeads(Person);
 	float Best=0.f;
 	for (AQRDepotActor* From : Depots)
+	{
+		TSet<const UQRItemDefinition*> Asked;      // one stack of a thing speaks for the others
 		for (const auto& Item : From->Storage->Items)
 		{
 			if (!Item || !Item->IsValid() || AQRDepotActor::IsCrewTool(Item->Definition)) continue;
 			const int32 Here=From->FitOf(Item->Definition);
-			if (Here==2) continue;
-			AQRDepotActor* To=AQRDepotActor::StoreFor(Depots,Item->Definition,From->GetActorLocation());
+			if (Here==2 || Asked.Contains(Item->Definition.Get())) continue;
+			Asked.Add(Item->Definition.Get());
+			AQRDepotActor* To=AQRDepotActor::StoreFor(Depots,Item->Definition,From->GetActorLocation(),&Rooms);
 			if (!To || To==From || !QRDepot::MovesOn(Here,To->FitOf(Item->Definition),Here>0 && BenchLoses(From,To))) continue;
 			const QRDepot::Kind Home=AQRDepotActor::HomeOf(Item->Definition);
 			const float Score=QRWork::Score(QRDepot::SortBase,1.f,QRDepot::Target(Home,Heads),Held[int32(Home)],
@@ -488,6 +495,7 @@ void UQRHaulerComponent::PlanSorting(AQRNPCColonist* Person,const TArray<AQRDepo
 			Pickup=Item->Definition->ItemId;
 			Amount=CarryCapacity;
 		}
+	}
 }
 
 bool UQRHaulerComponent::Unload(AQRNPCColonist* Person,UQRInventoryComponent* Pack)

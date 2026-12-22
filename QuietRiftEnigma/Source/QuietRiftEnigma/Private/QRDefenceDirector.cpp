@@ -23,6 +23,7 @@
 #include "QRNPCColonist.h"
 #include "QRPowerPiece.h"
 #include "QRRaidPartyAI.h"
+#include "QRSaveSnapshotLibrary.h"
 #include "QRSurvivalComponent.h"
 #include "QRUISound.h"
 #include "QRWeatherComponent.h"
@@ -1207,6 +1208,26 @@ void UQRDefenceDirector::Publish() const
 void UQRDefenceDirector::Capture(FQRDefenceSaveData& Out) const
 {
 	Out.Reports = Reports;
+}
+
+
+void UQRDefenceDirector::CaptureSacks(TArray<FQRWorldItemSaveData>& Out) const
+{
+	for (const TWeakObjectPtr<UQRRaidPartyAI>& One : Raiders)
+	{
+		const UQRRaidPartyAI* Raider = One.Get();
+		const AActor* Body = Raider ? Raider->GetOwner() : nullptr;
+		if (!Body || !Raider->GetSack()) continue;
+		FQRInventorySaveData Sack;
+		FQRSaveSnapshot::CaptureInventory(Raider->GetSack(), Sack);
+		for (const FQRItemSaveData& Item : Sack.Items)
+		{
+			FQRWorldItemSaveData& Drop = Out.AddDefaulted_GetRef();
+			Drop.Item = Item;
+			Drop.bHasInstanceState = true;
+			Drop.Location = Body->GetActorLocation();
+		}
+	}
 }
 
 

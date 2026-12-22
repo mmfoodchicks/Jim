@@ -56,10 +56,18 @@ public:
 	// Axes, picks and knives: the crew leaves them where the load goes.
 	static bool IsCrewTool(const UQRItemDefinition* Def);
 	int32 FitOf(const UQRItemDefinition* Def) const;
-	bool HasRoomFor(const UQRItemDefinition* Def) const;
+	// What still goes in. Whoever asks about many things adds it up once.
+	struct FRoom { float Kg = 0.0f, Litres = 0.0f; };
+	FRoom RoomLeft() const;
+	bool HasRoomFor(const UQRItemDefinition* Def) const { return HasRoomFor(Def, RoomLeft()); }
+	bool HasRoomFor(const UQRItemDefinition* Def, const FRoom& Left) const;
+	// People bring things here. Not to a drying rack: what hangs there is no
+	// ration and no bench can use it, so only a player hangs it up.
+	bool TakesDeliveries() const { return PullRadiusCm > 0.0f; }
 	// Where a stack is carried: the nearest store made for it, else the
-	// nearest general one, else any that still has room.
-	static AQRDepotActor* StoreFor(const TArray<AQRDepotActor*>& Depots, const UQRItemDefinition* Def, const FVector& From);
+	// nearest general one, else any that still has room. Rooms go with Depots.
+	static AQRDepotActor* StoreFor(const TArray<AQRDepotActor*>& Depots, const UQRItemDefinition* Def, const FVector& From,
+		const TArray<FRoom>* Rooms = nullptr);
 	// Every depot within a distance of a place, nearest first.
 	static TArray<AQRDepotActor*> Within(const UObject* WorldContext, const FVector& Place, float RadiusCm);
 

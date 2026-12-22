@@ -106,6 +106,9 @@ public:
 	float Temptation(EQRRaidExperienceTier Tier) const;
 
 	void Capture(FQRDefenceSaveData& Out) const;
+	// Raiders are not saved. What they carry off goes into the save as goods
+	// lying where they are.
+	void CaptureSacks(TArray<FQRWorldItemSaveData>& Out) const;
 	void Restore(const FQRDefenceSaveData& In);
 	const TArray<FQRRaidReport>& GetReports() const { return Reports; }
 

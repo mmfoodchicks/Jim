@@ -120,6 +120,7 @@ struct QRSAVENET_API FQRCampSaveData
 	UPROPERTY() float Medicine = -1.0f;
 	UPROPERTY() TArray<FQRItemSaveData> Goods;
 	UPROPERTY() int32 ShelfDay = 0;
+	UPROPERTY() TMap<FName, int32> Spoils;    // of the goods: taken from us in raids, not bought back yet
 	UPROPERTY() float AidToday = 0.0f;        // trust already won today by help
 	UPROPERTY() float TradeToday = 0.0f;      // and by trade
 	UPROPERTY() bool bMet = false;            // somebody has talked with them

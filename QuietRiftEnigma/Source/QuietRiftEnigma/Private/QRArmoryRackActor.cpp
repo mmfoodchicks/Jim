@@ -130,9 +130,11 @@ bool AQRArmoryRackActor::PlayerUse(AActor* Player, FText& OutMessage)
 			OutMessage = NSLOCTEXT("QR", "RackFull", "The rack is full.");
 			return false;
 		}
+		// What was in its magazine goes back in. A new kit comes loaded.
+		const int32 Mag = Held->LoadedRounds < 0 ? QRDefence::KitRounds : FMath::Clamp(Held->LoadedRounds, 0, QRDefence::KitRounds);
 		if (!Pack->ConsumeInstance(Held, 1)) return false;
 		++KitsStocked;
-		SetRoundsIn(RoundsIn + QRDefence::KitRounds);
+		SetRoundsIn(RoundsIn + Mag);
 		OutMessage = FText::Format(NSLOCTEXT("QR", "RackStored", "Militia Kit racked ({0} of {1})."),
 			FText::AsNumber(KitsStocked), FText::AsNumber(MaxKits));
 		return true;
@@ -147,13 +149,20 @@ bool AQRArmoryRackActor::PlayerUse(AActor* Player, FText& OutMessage)
 	}
 	const UQRItemDefinition* KitDef = UQRItemDefinition::FindById(KitItemId());
 	int32 Remainder = 0;
-	if (!KitDef || Pack->TryAddByDefinition(KitDef, 1, Remainder) != EQRInventoryResult::Success || Remainder > 0)
+	const int32 Mag = FMath::Clamp(RoundsIn, 0, QRDefence::KitRounds);
+	UQRItemInstance* Kit = KitDef ? NewObject<UQRItemInstance>(Pack) : nullptr;
+	if (Kit)
+	{
+		Kit->Initialize(KitDef, 1);
+		Kit->LoadedRounds = Mag;
+	}
+	if (!Kit || Pack->TryAddItem(Kit, Remainder) != EQRInventoryResult::Success || Remainder > 0)
 	{
 		OutMessage = NSLOCTEXT("QR", "RackNoRoom", "No room in your pack for a Militia Kit.");
 		return false;
 	}
 	--KitsStocked;
-	SetRoundsIn(RoundsIn - QRDefence::KitRounds);
+	SetRoundsIn(RoundsIn - Mag);
 	OutMessage = FText::Format(NSLOCTEXT("QR", "RackTaken", "Took a Militia Kit ({0} left)."),
 		FText::AsNumber(KitsStocked));
 	return true;
