@@ -58,6 +58,11 @@ DT_NPC_PATH      = "DT_NPC_Greetings"
 DT_LOOT_PATH     = "DT_LootTables"
 
 BLD_MESH_ROOT    = "/Game/Meshes/walls_structures"
+# qr_seed_items.py imports walls_structures/*.fbx into the Building bucket,
+# so a wall mesh added after the first content upload only exists there.
+# Both folders are scanned; walls_structures wins when a mesh is in both,
+# which keeps the rows the table already has.
+BLD_MESH_ROOTS   = [BLD_MESH_ROOT, "/Game/Meshes/Building"]
 
 
 # ─── Helpers ──────────────────────────────────────────────────────────
@@ -226,6 +231,14 @@ def _cost_cell(costs):
     return "(" + ",".join("(ItemId={},Quantity={})".format(i, q) for i, q in costs) + ")"
 
 
+def _asset_class_name(asset_data):
+    """Short class name of an AssetData on 5.1+ (asset_class_path) or older."""
+    try:
+        return str(asset_data.asset_class_path.asset_name)
+    except Exception:
+        return str(getattr(asset_data, "asset_class", ""))
+
+
 def seed_build_catalog(overwrite=False):
     """(Re)generate DT_BuildCatalog from the SM_BLD_* meshes on disk.
 
@@ -248,22 +261,27 @@ def seed_build_catalog(overwrite=False):
               "safe to delete".format(STALE_BUILDS))
 
     ar = unreal.AssetRegistryHelpers.get_asset_registry()
-    ar.scan_paths_synchronous([BLD_MESH_ROOT], True)
-    f = unreal.ARFilter(
-        class_names=["StaticMesh"],
-        package_paths=[BLD_MESH_ROOT],
-        recursive_paths=True)
+    ar.scan_paths_synchronous(BLD_MESH_ROOTS, True)
 
     rows = []
-    for ad in ar.get_assets(f):
-        name = str(ad.asset_name)
-        if not name.startswith("SM_BLD_"): continue
-        if "_LOD" in name: continue
-        row_id   = name.replace("SM_BLD_", "BLD_")
-        category = _build_category(name)
-        pretty   = _build_pretty_name(name)
-        obj_path = "{}.{}".format(ad.package_name, ad.asset_name)
-        rows.append((row_id, pretty, category, obj_path))
+    seen = set()
+    for root in BLD_MESH_ROOTS:
+        # No class filter in the query: ARFilter.class_names is the pre-5.1
+        # short-name field, and whether 5.7 still honours it could not be
+        # checked offline. The class is tested on each result instead.
+        f = unreal.ARFilter(package_paths=[root], recursive_paths=True)
+        for ad in ar.get_assets(f):
+            if _asset_class_name(ad) != "StaticMesh": continue
+            name = str(ad.asset_name)
+            if not name.startswith("SM_BLD_"): continue
+            if "_LOD" in name: continue
+            if name in seen: continue
+            seen.add(name)
+            row_id   = name.replace("SM_BLD_", "BLD_")
+            category = _build_category(name)
+            pretty   = _build_pretty_name(name)
+            obj_path = "{}.{}".format(ad.package_name, ad.asset_name)
+            rows.append((row_id, pretty, category, obj_path))
 
     if not rows:
         print("[seed-dt] no SM_BLD_* meshes under {} — import them first "

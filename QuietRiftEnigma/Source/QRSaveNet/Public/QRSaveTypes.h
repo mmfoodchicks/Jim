@@ -57,6 +57,10 @@ struct QRSAVENET_API FQRItemSaveData
 	UPROPERTY() int32 LiquidML = 0;
 	UPROPERTY() bool bLiquidSafe = false;
 	UPROPERTY() int32 LoadedRounds = -1;
+
+	// SaveVersion 16: attachments fitted to a weapon and a bow's chosen
+	// arrow type (UQRItemInstance::FittedParts). Empty on older saves.
+	UPROPERTY() TArray<FName> FittedParts;
 };
 
 // SaveVersion 4: an item lying on the ground (dropped, wreck loot not yet

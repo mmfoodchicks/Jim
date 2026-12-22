@@ -128,6 +128,12 @@ protected:
 	UFUNCTION()
 	void HandleDied();
 
+	// What a dead raider leaves on the ground, once (server). At most
+	// three stacks (No-Pocket-OP): QRArmoryRules::RaiderLoot. Villagers
+	// and other friendly people leave nothing.
+	void DropBodyLoot();
+	bool bBodyLootDropped = false;
+
 	// Subclass hook, last thing HandleDied does (the colonist marks its
 	// colony-registry record dead here).
 	virtual void OnNPCDied() {}

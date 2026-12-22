@@ -24,7 +24,12 @@ import csv
 import os
 import sys
 
-HERE = os.path.dirname(os.path.abspath(__file__))
+try:
+    HERE = os.path.dirname(os.path.abspath(__file__))
+except NameError:   # exec(open(...).read()) inside UE has no __file__
+    import unreal
+    HERE = os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir()),
+                        "Tools", "EditorScripts")
 DATA = os.path.normpath(os.path.join(HERE, "..", "..", "Content", "QuietRift", "Data"))
 
 RECIPES_CSV   = os.path.join(DATA, "DT_Recipes.csv")
@@ -61,7 +66,7 @@ def _tech_rows():
         # every appended node collide on import, and the extra quote
         # layer leaked into DisplayName as """Name""".
         return [tid, tid, name, tier, family,
-                prereq, "", points, unlocks, notes]
+                prereq, "", str(points), unlocks, notes, ""]   # last: RequiredDiscoveries
     return [
         T("TN_DECRYPTION", "Signal Decryption", "T2_Intermediate", "Energy",
           "TN_ELECTRONICS_T1", 220,

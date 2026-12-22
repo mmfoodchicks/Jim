@@ -60,6 +60,13 @@ public:
 	UPROPERTY(BlueprintReadOnly, Replicated, Category = "Item|Weapon")
 	int32 LoadedRounds = -1;
 
+	// What is fitted to this weapon: ATT_ ids, at most one per slot
+	// (QRArmoryRules), and for a bow or crossbow the AMO_ id of the arrow
+	// type it is set to shoot. Changed only through UQRWeaponComponent
+	// (RequestFit / RequestUnfit / RequestLoadAmmo). Save v16.
+	UPROPERTY(BlueprintReadOnly, ReplicatedUsing = OnRep_Fitted, Category = "Item|Weapon")
+	TArray<FName> FittedParts;
+
 	// Unique runtime ID for save/load and network tracking
 	UPROPERTY(BlueprintReadOnly, Replicated, Category = "Item")
 	FGuid InstanceGuid;
@@ -146,6 +153,8 @@ private:
 
 	UFUNCTION()
 	void OnRep_Liquid();
+	UFUNCTION()
+	void OnRep_Fitted();
 
 	UFUNCTION()
 	void OnRep_Placement();

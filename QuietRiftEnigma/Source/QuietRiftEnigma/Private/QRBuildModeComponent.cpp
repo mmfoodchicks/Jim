@@ -80,7 +80,7 @@ namespace QRBuildRemoval
 			Now.bResearching=!Bench->ResearchProjectId.IsNone();
 		}
 		else if (const AQRArmoryRackActor* Rack=Cast<AQRArmoryRackActor>(Piece))
-			Now.KitsOut=FMath::Max(0,Rack->MaxKits-Rack->GetKitsAvailable());
+			Now.KitsOut=Rack->GetKitsCheckedOut();
 		const char* Why=QRRemoval::Blocker(Station,Now);
 		return Why ? FString(ANSI_TO_TCHAR(Why)) : FString();
 	}
@@ -98,6 +98,10 @@ namespace QRBuildRemoval
 		else if (const AQRCraftingBench* Bench=Cast<AQRCraftingBench>(Piece))
 		{
 			if (UnitsIn(Bench->Storage)>0) return TEXT("   /   Supplies inside are left on the ground");
+		}
+		else if (const AQRArmoryRackActor* Rack=Cast<AQRArmoryRackActor>(Piece))
+		{
+			if (Rack->GetKitsAvailable()>0) return TEXT("   /   The kits on it are left on the ground");
 		}
 		return FString();
 	}
@@ -135,6 +139,12 @@ namespace QRBuildRemoval
 			if (Plot->bHarvestable)
 				DropAt(World,At,UQRItemDefinition::FindById(Plot->CurrentYieldItemId),
 					GetDefault<AQRNPCColonist>()->HarvestYieldPerPlot);
+		}
+		else if (AQRArmoryRackActor* Rack=Cast<AQRArmoryRackActor>(Piece))
+		{
+			const int32 Kits=Rack->CaptureStock();
+			Rack->ApplyStock(0);
+			DropAt(World,At,UQRItemDefinition::FindById(AQRArmoryRackActor::KitItemId()),Kits);
 		}
 		for (TActorIterator<AQRNPCColonist> It(World); It; ++It)
 			if (UQRHaulerComponent* Route=It->FindComponentByClass<UQRHaulerComponent>())
@@ -711,7 +721,10 @@ const TArray<TWeakObjectPtr<UQRInventoryComponent>>& UQRBuildModeComponent::Depo
 		DepotCache.Reset();
 		TArray<UQRInventoryComponent*> Found;
 		AQRDepotActor::StoragesServing(GetWorld(),Site,Found);
-		for (UQRInventoryComponent* Store : Found) DepotCache.Add(Store);
+		// Nearest first, and no more than a payment can draw from: the cost
+		// readout and the check must not count a depot the payment skips.
+		for (UQRInventoryComponent* Store : Found)
+			if (DepotCache.Num()<QRBuildSupply::MaxDepots) DepotCache.Add(Store);
 	}
 	return DepotCache;
 }
@@ -1138,6 +1151,17 @@ void UQRBuildModeComponent::CapturePieceState(const AActor* Piece, FQRBuildableS
 		Out.CropState        = static_cast<uint8>(Plot->BaseState);
 		Out.bCropHarvestable = Plot->bHarvestable;
 	}
+	else if (const AQRArmoryRackActor* Rack = Cast<AQRArmoryRackActor>(Piece))
+	{
+		// v16: the militia kits on the rack, as stored items.
+		if (const int32 Kits = Rack->CaptureStock())
+		{
+			FQRItemSaveData Stock;
+			Stock.ItemId   = AQRArmoryRackActor::KitItemId();
+			Stock.Quantity = Kits;
+			Out.StoredItems.Add(Stock);
+		}
+	}
 }
 
 void UQRBuildModeComponent::ApplyPieceState(AActor* Piece, const FQRBuildableSaveData& Saved)
@@ -1177,6 +1201,13 @@ void UQRBuildModeComponent::ApplyPieceState(AActor* Piece, const FQRBuildableSav
 		Plot->BaseState           = static_cast<EQREarthCropBaseState>(
 			FMath::Min<uint8>(Saved.CropState, static_cast<uint8>(EQREarthCropBaseState::Mutated)));
 		Plot->bHarvestable        = Saved.bCropHarvestable;
+	}
+	else if (AQRArmoryRackActor* Rack = Cast<AQRArmoryRackActor>(Piece))
+	{
+		int32 Kits = 0;
+		for (const FQRItemSaveData& Stock : Saved.StoredItems)
+			if (Stock.ItemId == AQRArmoryRackActor::KitItemId()) Kits += Stock.Quantity;
+		Rack->ApplyStock(Kits);
 	}
 }
 

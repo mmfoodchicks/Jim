@@ -101,6 +101,7 @@ void UQRCivilianReactionComponent::EnterMode(EQRCivilianMode NewMode, FVector Th
 	const bool bWasReacting = (Mode != EQRCivilianMode::Normal && Mode != EQRCivilianMode::AlertCalm);
 	Mode = NewMode;
 	LastThreatLocation = ThreatLocation;
+	bNoLineOfFire = false;
 	StateTimer = 0.0f;
 	SecondsSinceThreat = 0.0f;
 	BlockedSeconds = 0.0f;
@@ -185,6 +186,10 @@ void UQRCivilianReactionComponent::TickComponent(float DeltaTime, ELevelTick Tic
 
 	AActor* Owner = GetOwner();
 	if (!Owner) return;
+	// The server decides and moves; a guest's copy only watched its own
+	// timers and pushed the body about between updates.
+	if (!Owner->HasAuthority()) return;
+
 	// Raiders are AQRNPCActors too and carry this component: a raider
 	// must not flee / hide from its own side (S4-P10).
 	if (Owner->FindComponentByClass<UQRRaidPartyAI>()) return;
@@ -248,6 +253,15 @@ void UQRCivilianReactionComponent::TickComponent(float DeltaTime, ELevelTick Tic
 	}
 	case EQRCivilianMode::Fight:
 	{
+		// Courage ends where the wounds start: a fighter hurt past the flee
+		// line breaks off (the choice used to be made once, at the first
+		// sight of a raider, so militia fought on at a sliver of health).
+		if (GetHealthFraction() < FleeHealthThreshold)
+		{
+			EnterMode(EQRCivilianMode::Flee, LastThreatLocation);
+			break;
+		}
+
 		// Phase 1: get a weapon from the rack.
 		if (!TickArmoryRun(DeltaTime))
 		{
@@ -276,8 +290,14 @@ void UQRCivilianReactionComponent::TickComponent(float DeltaTime, ELevelTick Tic
 			SecondsSinceThreat = 0.0f;
 			if (FireCooldown <= 0.0f)
 			{
-				FireAtTarget(Target);
-				FireCooldown = FMath::Max(0.3f, FireIntervalSeconds);
+				bNoLineOfFire = !FireAtTarget(Target);
+				FireCooldown = bNoLineOfFire ? 0.5f : FMath::Max(0.3f, FireIntervalSeconds);
+			}
+			// A wall in the way: walk round it instead of aiming at it for
+			// the rest of the raid.
+			if (bNoLineOfFire)
+			{
+				FQRNPCMovement::StepToward(Owner, Target->GetActorLocation(), FleeSpeed * 0.6f, DeltaTime, 400.0f);
 			}
 		}
 		else if (SecondsSinceThreat < 5.0f)
@@ -333,14 +353,11 @@ AActor* UQRCivilianReactionComponent::AcquireFightTarget()
 }
 
 
-void UQRCivilianReactionComponent::FireAtTarget(AActor* Target)
+bool UQRCivilianReactionComponent::FireAtTarget(AActor* Target)
 {
 	AActor* Owner = GetOwner();
 	UWorld* W = GetWorld();
-	if (!Owner || !W || !Target) return;
-
-	// Stress miss roll first — most civilian shots go wide.
-	if (FMath::FRand() > FightHitChance) return;
+	if (!Owner || !W || !Target) return true;
 
 	// Line-of-sight check from chest height; a wall between us blocks it.
 	const FVector From = Owner->GetActorLocation() + FVector(0, 0, 60.0f);
@@ -348,7 +365,10 @@ void UQRCivilianReactionComponent::FireAtTarget(AActor* Target)
 	FHitResult Hit;
 	FCollisionQueryParams Params(SCENE_QUERY_STAT(QRCivilianFire), false, Owner);
 	const bool bHit = W->LineTraceSingleByChannel(Hit, From, To, ECC_Visibility, Params);
-	if (bHit && Hit.GetActor() != Target) return;   // something in the way
+	if (bHit && Hit.GetActor() != Target) return false;   // something in the way
+
+	// Stress miss roll: most civilian shots go wide.
+	if (FMath::FRand() > FightHitChance) return true;
 
 	// A rack kit deals the rack's damage; a real weapon in the hand slot
 	// hits harder than improvised swings.
@@ -369,6 +389,7 @@ void UQRCivilianReactionComponent::FireAtTarget(AActor* Target)
 
 	UGameplayStatics::ApplyDamage(Target, Damage,
 		Owner->GetInstigatorController(), Owner, nullptr);
+	return true;
 }
 
 

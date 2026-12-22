@@ -1,5 +1,6 @@
 #include "../../Source/QRSurvival/Public/QRSurvivalRules.h"
 #include <cstdio>
+#include <tuple>
 
 using namespace QRSurvivalRules;
 
@@ -63,6 +64,43 @@ int main()
 	static_assert(InjuryTotalDamage(EKind::Bleeding, 2, 1200.0f) > 80.0f);
 	static_assert(InjuryTotalDamage(EKind::Infection, 2, 1200.0f) > 100.0f);
 	static_assert(InjuryRule(EKind::Fracture, 2).DamagePerSecond == 0.0f);
+
+	// Load: the GDD curve. Empty pockets walk free, the limit is under half
+	// speed, and no load stops you dead.
+	static_assert(LoadSpeed(0.0f) == 1.0f && LoadSpeed(-1.0f) == 1.0f);
+	static_assert(Near(LoadSpeed(0.5f), 0.725f) && Near(LoadSpeed(1.0f), 0.45f) && LoadSpeed(2.0f) == 0.35f);
+
+	// Breath: seconds of sprint to empty, then the wait to run again.
+	{
+		const float Dt = 1.0f / 60.0f;
+		for (const auto& [Load, Least, Most] : {std::tuple{0.0f, 19.0f, 21.0f}, std::tuple{0.84f, 7.0f, 9.0f}})
+		{
+			FBreath B;
+			float T = 0.0f;
+			while (B.CanRun() && T < 60.0f) { B.Tick(true, Load, Dt); T += Dt; }
+			if (T < Least || T > Most || !B.bWinded || B.Left != 0.0f) return 7;
+			// Winded: letting go of Shift for a moment is not enough.
+			float Rest = 0.0f;
+			while (!B.CanRun() && Rest < 60.0f) { B.Tick(false, Load, Dt); Rest += Dt; }
+			if (Rest < 3.0f || Rest > 4.0f || B.Left < BreathRecovered) return 8;
+			while (B.Left < BreathMax && Rest < 60.0f) { B.Tick(false, Load, Dt); Rest += Dt; }
+			if (Rest > 10.0f || B.Left != BreathMax) return 9;
+		}
+		// A few jumps in a row cost something and never lock a rested runner.
+		FBreath B;
+		for (int I = 0; I < 5; ++I) B.Spend(BreathJumpCost);
+		if (!B.CanRun() || B.Left != 70.0f || B.Resting != 0.0f) return 10;
+		// Short of empty there is no lock-out: stop and start as you like.
+		B.Left = 1.0f;
+		B.Tick(false, 0.0f, Dt);
+		if (!B.CanRun()) return 11;
+	}
+
+	// Wear: a composite vest (400 points, stops 32%) takes over 90 rifle
+	// hits of 40; a wooden shield (120) blocks nine of them whole.
+	static_assert(WearFrom(0.0f) == 0.0f && WearFrom(-5.0f) == 0.0f);
+	static_assert(400.0f / WearFrom(40.0f * 0.32f) > 90.0f);
+	static_assert(120.0f / WearFrom(40.0f) >= 9.0f);
 
 	// Food table: ids resolve to the right class.
 	static_assert(FoodFor("FOD_RAW_MEAT").RawRisk > 0.3f && FoodFor("FOD_COOKED_MEAT").RawRisk == 0.0f);

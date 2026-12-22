@@ -16,7 +16,7 @@ the two cannot drift). Everything else is listed in the report as
 "not offered: <reason>". Nothing is imported for those rows.
 
 Outputs:
-  Content/QuietRift/Data/_generated/DT_LeaderDirectives.csv
+  Saved/QRDataTables/DT_LeaderDirectives.csv
   /Game/QuietRift/Data/DT_LeaderDirectives   (FQRLeaderDirectiveRow; editor only)
   Audits/2026-12-21/leader_directives_coverage.md
 
@@ -286,7 +286,8 @@ def check():
 def run():
     """Editor: regenerate the CSV and (re)create the DataTable."""
     table, ok = check()
-    csv_path = write_table(table, os.path.join(DATA_DISK, "_generated"))
+    # Saved/, not Content/: a generated file under Content shows up in git.
+    csv_path = write_table(table, os.path.join(PROJECT_DIR, "Saved", "QRDataTables"))
     struct = unreal.load_object(None, STRUCT_PATH)
     if struct is None:
         print("[directives] ERR: {} not found. Compile the game module, reopen the editor, run again.".format(STRUCT_PATH))

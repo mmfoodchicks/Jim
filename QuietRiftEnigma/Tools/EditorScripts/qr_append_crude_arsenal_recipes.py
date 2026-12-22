@@ -21,7 +21,12 @@ import csv
 import os
 import sys
 
-HERE = os.path.dirname(os.path.abspath(__file__))
+try:
+    HERE = os.path.dirname(os.path.abspath(__file__))
+except NameError:   # exec(open(...).read()) inside UE has no __file__
+    import unreal
+    HERE = os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir()),
+                        "Tools", "EditorScripts")
 DATA = os.path.normpath(os.path.join(HERE, "..", "..", "Content", "QuietRift", "Data"))
 
 RECIPES_CSV   = os.path.join(DATA, "DT_Recipes.csv")
@@ -218,22 +223,19 @@ def _arrow_recipes():
 # ── Tech node rows (research) ──────────────────────────────────────
 # Schema: ---, TechNodeId, DisplayName, Tier, Family, Prerequisites,
 #         RequiredReferenceComponentId, ResearchPointsRequired,
-#         UnlockedRecipeIds, Notes
+#         UnlockedRecipeIds, Notes, RequiredDiscoveries
 def _tech_rows():
     def T(tid, name, tier, family, prereq, points, unlocks, notes):
         # Row name = the node id (F6-1): a literal "---" row name made
         # every appended node collide on import, and the extra quote
         # layer leaked into DisplayName as """Name""".
+        # Last cell: RequiredDiscoveries (added with the Field Notes pass).
         return [tid, tid, name, tier, family,
-                prereq, "", points, unlocks, notes]
+                prereq, "", str(points), unlocks, notes, ""]
     return [
-        T("TN_METALWORK_T1", "Metalwork Tier 1", "T1_Basic", "Materials",
-          "TN_BASIC_TOOLING", 100,
-          "RC_WPN_SCRAP_SHIELD+RC_ARM_FERRIC_HELM+RC_ARM_FERRIC_CHEST+RC_ARM_FERRIC_LEGS+"
-          "RC_WPN_FERRIC_SWORD+RC_WPN_FERRIC_AXE+RC_WPN_FERRIC_SPEAR+"
-          "RC_WPN_MAGNET_SWORD+RC_WPN_MAGNET_AXE+RC_WPN_MAGNET_SPEAR+"
-          "RC_ARM_MAGNET_HELM+RC_ARM_MAGNET_CHEST+RC_ARM_MAGNET_LEGS",
-          "Forge work + ferric/magnet blades + ferric armour."),
+        # TN_METALWORK_T1 is the design sheet's own node (Metalwork family,
+        # REF_FORGE_DIE_SET, 150 points). It is not written from here; its
+        # recipes are gated by their "Unlocked By" cell in DT_Recipes.csv.
         T("TN_METALWORK_T2", "Metalwork Tier 2", "T2_Intermediate", "Materials",
           "TN_METALWORK_T1", 200,
           "RC_WPN_BLACKGLASS_SWORD+RC_WPN_BLACKGLASS_AXE+RC_WPN_BLACKGLASS_SPEAR+"
@@ -265,50 +267,108 @@ def _tech_rows():
     ]
 
 
+# ── Inputs as the table has them now ───────────────────────────────
+# DT_Recipes.csv is the authority. Since the 2026-12-22 balance pass a
+# handle is a plank or branches, never a whole log (bows keep the log),
+# and a few armour and payload costs were raised. The builders below
+# keep their original text; main() takes these inputs instead, so a
+# fresh append or --replace writes what the table already holds.
+# Tools/Tests/test_editor_scripts.py fails when the two drift.
+CURRENT_INPUTS = {
+    "RC_WPN_HATCHET":             "MAT_SCRAP_METAL x1; MAT_GLASSBARK_PLANK x1; MAT_FIBER_BUNDLE x1",
+    "RC_WPN_STONE_AXE":           "MAT_STONE_BLOCK x1; MAT_BRANCH x2; MAT_FIBER_BUNDLE x1",
+    "RC_WPN_WOOD_CLUB":           "MAT_BRANCH x4; MAT_FIBER_BUNDLE x1",
+    "RC_WPN_STONE_SPEAR":         "MAT_STONE_BLOCK x1; MAT_BRANCH x2; MAT_FIBER_BUNDLE x1",
+    "RC_WPN_PICKAXE":             "MAT_SCRAP_METAL x2; MAT_GLASSBARK_PLANK x1; MAT_FIBER_BUNDLE x1",
+    "RC_WPN_FERRIC_SWORD":        "MAT_SCRAP_METAL x2; MAT_GLASSBARK_PLANK x1; MAT_FIBER_BUNDLE x1; CMP_RIVET_SET x1",
+    "RC_WPN_FERRIC_AXE":          "MAT_SCRAP_METAL x2; MAT_GLASSBARK_PLANK x1; MAT_FIBER_BUNDLE x1; CMP_RIVET_SET x1",
+    "RC_WPN_FERRIC_SPEAR":        "MAT_SCRAP_METAL x2; MAT_GLASSBARK_PLANK x1; MAT_FIBER_BUNDLE x1; CMP_RIVET_SET x1",
+    "RC_WPN_BLACKGLASS_SWORD":    "MAT_BLACKGLASS_PLATE x2; MAT_GLASSBARK_PLANK x1; MAT_FIBER_BUNDLE x1; CMP_RIVET_SET x1",
+    "RC_WPN_BLACKGLASS_AXE":      "MAT_BLACKGLASS_PLATE x2; MAT_GLASSBARK_PLANK x1; MAT_FIBER_BUNDLE x1; CMP_RIVET_SET x1",
+    "RC_WPN_BLACKGLASS_SPEAR":    "MAT_BLACKGLASS_PLATE x2; MAT_GLASSBARK_PLANK x1; MAT_FIBER_BUNDLE x1; CMP_RIVET_SET x1",
+    "RC_WPN_MAGNET_SWORD":        "MAT_MAGNET_INGOT x2; MAT_GLASSBARK_PLANK x1; MAT_FIBER_BUNDLE x1; CMP_RIVET_SET x1",
+    "RC_WPN_MAGNET_AXE":          "MAT_MAGNET_INGOT x2; MAT_GLASSBARK_PLANK x1; MAT_FIBER_BUNDLE x1; CMP_RIVET_SET x1",
+    "RC_WPN_MAGNET_SPEAR":        "MAT_MAGNET_INGOT x2; MAT_GLASSBARK_PLANK x1; MAT_FIBER_BUNDLE x1; CMP_RIVET_SET x1",
+    "RC_WPN_SUNWIRE_SWORD":       "MAT_SUNWIRE_INGOT x2; MAT_GLASSBARK_PLANK x1; MAT_FIBER_BUNDLE x1; CMP_RIVET_SET x1",
+    "RC_WPN_SUNWIRE_AXE":         "MAT_SUNWIRE_INGOT x2; MAT_GLASSBARK_PLANK x1; MAT_FIBER_BUNDLE x1; CMP_RIVET_SET x1",
+    "RC_WPN_SUNWIRE_SPEAR":       "MAT_SUNWIRE_INGOT x2; MAT_GLASSBARK_PLANK x1; MAT_FIBER_BUNDLE x1; CMP_RIVET_SET x1",
+    "RC_WPN_SPARKSTONE_SWORD":    "MAT_SPARKSTONE_CORE x2; MAT_GLASSBARK_PLANK x1; MAT_FIBER_BUNDLE x1; CMP_RIVET_SET x1",
+    "RC_WPN_SPARKSTONE_AXE":      "MAT_SPARKSTONE_CORE x2; MAT_GLASSBARK_PLANK x1; MAT_FIBER_BUNDLE x1; CMP_RIVET_SET x1",
+    "RC_WPN_SPARKSTONE_SPEAR":    "MAT_SPARKSTONE_CORE x2; MAT_GLASSBARK_PLANK x1; MAT_FIBER_BUNDLE x1; CMP_RIVET_SET x1",
+    "RC_WPN_FROSTSPARK_SWORD":    "MAT_FROSTSPARK_CRYSTAL x2; MAT_GLASSBARK_PLANK x1; MAT_FIBER_BUNDLE x1; CMP_RIVET_SET x1",
+    "RC_WPN_FROSTSPARK_AXE":      "MAT_FROSTSPARK_CRYSTAL x2; MAT_GLASSBARK_PLANK x1; MAT_FIBER_BUNDLE x1; CMP_RIVET_SET x1",
+    "RC_WPN_FROSTSPARK_SPEAR":    "MAT_FROSTSPARK_CRYSTAL x2; MAT_GLASSBARK_PLANK x1; MAT_FIBER_BUNDLE x1; CMP_RIVET_SET x1",
+    "RC_WPN_REMNANT_SWORD":       "MAT_BLACKGLASS_PLATE x2; MAT_GLASSBARK_PLANK x1; MAT_FIBER_BUNDLE x1; CMP_RIVET_SET x1",
+    "RC_WPN_REMNANT_AXE":         "MAT_BLACKGLASS_PLATE x2; MAT_GLASSBARK_PLANK x1; MAT_FIBER_BUNDLE x1; CMP_RIVET_SET x1",
+    "RC_WPN_REMNANT_SPEAR":       "MAT_BLACKGLASS_PLATE x2; MAT_GLASSBARK_PLANK x1; MAT_FIBER_BUNDLE x1; CMP_RIVET_SET x1",
+    "RC_WPN_CROSSBOW":            "MAT_GLASSBARK_PLANK x2; MAT_SCRAP_METAL x2; CMP_BEARING_SET x1; CMP_SPRING_COIL x1",
+    "RC_WPN_WOOD_SHIELD":         "MAT_GLASSBARK_PLANK x3; MAT_FIBER_BUNDLE x2; CMP_RIVET_SET x2",
+    "RC_WPN_PLASMA_SHIELD":       "MAT_BLACKGLASS_PLATE x1; MAT_SPARKSTONE_CORE x1; CMP_CAPACITOR_BANK x2; CMP_HEATSINK_BLOCK x2",
+    "RC_ARM_MAGNET_CHEST":        "MAT_MAGNET_INGOT x5; CMP_LEATHER_ROLL x2; CMP_BUCKLE_SET x2; MAT_FIBER_BUNDLE x1",
+    "RC_ARM_MAGNET_LEGS":         "MAT_MAGNET_INGOT x3; CMP_LEATHER_ROLL x2; CMP_BUCKLE_SET x2; MAT_FIBER_BUNDLE x1",
+    "RC_ARM_SPARKSTONE_CHEST":    "MAT_SPARKSTONE_CORE x4; CMP_LEATHER_ROLL x2; CMP_PLATE_PANEL x1; CMP_BUCKLE_SET x2; MAT_FIBER_BUNDLE x1",
+    "RC_ARM_SPARKSTONE_LEGS":     "MAT_SPARKSTONE_CORE x3; CMP_LEATHER_ROLL x2; CMP_BUCKLE_SET x2; MAT_FIBER_BUNDLE x1",
+    "RC_ARM_FROSTSPARK_CHEST":    "MAT_FROSTSPARK_CRYSTAL x4; CMP_LEATHER_ROLL x2; CMP_BUCKLE_SET x2; MAT_FIBER_BUNDLE x1",
+    "RC_AMO_ARROW_STANDARD":      "MAT_BRANCH x2; MAT_MEMBRANE_FIN x4; MAT_SCRAP_METAL x1",
+    "RC_AMO_ARROW_BROADHEAD":     "MAT_BRANCH x2; MAT_MEMBRANE_FIN x4; MAT_SCRAP_METAL x2",
+    "RC_AMO_ARROW_ARMOR_PIERCING":"MAT_BRANCH x2; MAT_MEMBRANE_FIN x4; MAT_BLACKGLASS_PLATE x1; MAT_MAGNET_INGOT x1",
+    "RC_AMO_ARROW_EXPLOSIVE":     "AMO_ARROW_STANDARD x10; MAT_SPARKSTONE_CORE x1; CMP_FUSE_PACK x2",
+    "RC_AMO_BOLT_STANDARD":       "MAT_BRANCH x2; MAT_SCRAP_METAL x2",
+    "RC_AMO_BOLT_ARMOR_PIERCING": "MAT_BRANCH x2; MAT_BLACKGLASS_PLATE x1; MAT_MAGNET_INGOT x1",
+}
+
+
+def all_recipes():
+    rows = (_crude_melee_recipes() + _metal_blade_recipes() + _bow_recipes() +
+            _shield_recipes() + _armor_recipes() + _arrow_recipes())
+    for row in rows:
+        row[2] = CURRENT_INPUTS.get(row[0], row[2])
+    return rows
+
+
 def _append_csv(path, new_rows, key_col, replace):
+    """Add the rows whose id the table lacks; with replace, also rewrite
+    the ones that differ. A table that already agrees is not written."""
     if not os.path.isfile(path):
         print("ERR: {} not found".format(path))
         return 0
 
     with open(path, "r", newline="", encoding="utf-8") as f:
-        reader = csv.reader(f)
-        rows = list(reader)
-    header = rows[0]
-    existing = {r[key_col] for r in rows[1:] if r and len(r) > key_col}
+        text = f.read()
+    eol = "\r\n" if "\r\n" in text else "\n"
+    rows = list(csv.reader(text.splitlines()))
+    existing = {r[key_col]: r for r in rows[1:] if r and len(r) > key_col}
 
-    added = 0
-    replaced = 0
-    keep = [rows[0]] + [r for r in rows[1:]
-                        if replace == False or r[key_col] not in {nr[key_col] for nr in new_rows}]
-    for nr in new_rows:
-        if nr[key_col] in existing:
-            if replace:
-                replaced += 1
-            else:
-                continue
-        keep.append(nr)
-        added += 1 if nr[key_col] not in existing else 0
+    fresh = [nr for nr in new_rows if nr[key_col] not in existing]
+    changed = {nr[key_col]: nr for nr in new_rows
+               if replace and nr[key_col] in existing and existing[nr[key_col]] != nr}
+    name = os.path.basename(path)
+    if not fresh and not changed:
+        print("[recipes] {}: already up to date".format(name))
+        return 0
 
-    with open(path, "w", newline="", encoding="utf-8") as f:
-        writer = csv.writer(f)
-        writer.writerows(keep)
+    if changed:     # rewrite: the changed rows stay where they were
+        with open(path, "w", newline="", encoding="utf-8") as f:
+            writer = csv.writer(f, lineterminator=eol)
+            for r in rows:
+                key = r[key_col] if len(r) > key_col else None
+                writer.writerow(changed.get(key, r))
+            writer.writerows(fresh)
+    else:           # append only: the rest of the file is not touched
+        with open(path, "a", newline="", encoding="utf-8") as f:
+            if text and not text.endswith(("\n", "\r")):
+                f.write(eol)
+            csv.writer(f, lineterminator=eol).writerows(fresh)
 
-    print("[recipes] {}: +{} added, {} replaced".format(
-        os.path.basename(path), added, replaced))
-    return added + replaced
+    print("[recipes] {}: +{} added, {} replaced".format(name, len(fresh), len(changed)))
+    return len(fresh) + len(changed)
 
 
 def main(replace=False):
-    recipes = (
-        _crude_melee_recipes() +
-        _metal_blade_recipes() +
-        _bow_recipes() +
-        _shield_recipes() +
-        _armor_recipes() +
-        _arrow_recipes()
-    )
-    _append_csv(RECIPES_CSV, recipes, key_col=0, replace=replace)
-    _append_csv(TECHNODES_CSV, _tech_rows(), key_col=1, replace=replace)
+    _append_csv(RECIPES_CSV, all_recipes(), key_col=0, replace=replace)
+    # Research nodes are only ever added: a node already in the table may
+    # have been tuned there (prerequisites, points, extra unlocks).
+    _append_csv(TECHNODES_CSV, _tech_rows(), key_col=1, replace=False)
     print("[recipes] done. Reimport DT_Recipes + DT_TechNodes in UE.")
 
 

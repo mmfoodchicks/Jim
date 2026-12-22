@@ -10,6 +10,10 @@
 #include "QRCampSimComponent.h"
 #include "QRMissionDirector.h"
 #include "QRHaulerComponent.h"
+#include "QRArrowEffects.h"
+#include "QRArmoryRules.h"
+#include "QRWorldItem.h"
+#include "QRItemDefinition.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "NavigationInvokerComponent.h"
 #include "EngineUtils.h"
@@ -280,9 +284,55 @@ float AQRNPCActor::TakeDamage(float DamageAmount, const FDamageEvent& DamageEven
 		EventInstigator, DamageCauser);
 	if (HasAuthority() && Survival && DamageAmount > 0.0f)
 	{
-		Survival->ApplyDamage(DamageAmount);
+		// With the causer: a raider shot by the militia (or caught in a
+		// blast) turns on whoever did it instead of marching on.
+		Survival->ApplyDamage(DamageAmount, EQRInjuryType::None,
+			DamageCauser ? DamageCauser : (EventInstigator ? EventInstigator->GetPawn() : nullptr));
 	}
 	return Applied;
+}
+
+void AQRNPCActor::DropBodyLoot()
+{
+	UWorld* W = GetWorld();
+	const UQRRaidPartyAI* RaidAI = FindComponentByClass<UQRRaidPartyAI>();
+	if (!W || !HasAuthority() || bBodyLootDropped || !RaidAI) return;
+	bBodyLootDropped = true;
+
+	const QRArmoryRules::FLoot Loot = QRArmoryRules::RaiderLoot(static_cast<int>(RaidAI->ExperienceTier),
+		FMath::FRand(), FMath::FRand(), FMath::FRand(), FMath::FRand(), FMath::FRand(), FMath::FRand());
+
+	// Spread the stacks around the body so each can be picked on its own.
+	int32 Placed = 0;
+	auto Drop = [this, W, &Placed](const char* Id, int32 Count) -> AQRWorldItem*
+	{
+		if (!Id || Count <= 0 || Placed >= QRArmoryRules::MaxBodyStacks) return nullptr;
+		const float Angle = GetActorRotation().Yaw + 120.0f * static_cast<float>(Placed) + 40.0f;
+		const FVector Offset = FRotator(0.0f, Angle, 0.0f).Vector() * 70.0f;
+		AQRWorldItem* Item = UQRArrowEffects::DropOnGround(W, FName(ANSI_TO_TCHAR(Id)), Count,
+			GetActorLocation() + Offset, this);
+		if (Item) ++Placed;
+		return Item;
+	};
+
+	if (AQRWorldItem* Carried = Drop(Loot.WeaponId, 1))
+	{
+		// Worn from use, and a gun keeps only the rounds left in it.
+		const UQRItemDefinition* Def = UQRItemDefinition::FindById(Carried->ItemId);
+		if (Def && Def->MaxDurability > 0.0f)
+		{
+			Carried->bHasInstanceState = true;
+			Carried->Durability        = Def->MaxDurability * FMath::Clamp(Loot.WeaponCondition, 0.05f, 1.0f);
+			Carried->LoadedRounds      = Loot.LoadedRounds;
+		}
+		else if (Loot.LoadedRounds >= 0)
+		{
+			Carried->bHasInstanceState = true;
+			Carried->LoadedRounds      = Loot.LoadedRounds;
+		}
+	}
+	Drop(Loot.AmmoId, Loot.AmmoCount);
+	Drop(Loot.ExtraId, Loot.ExtraCount);
 }
 
 void AQRNPCActor::ApplyHostileTint(const FLinearColor& Color)
@@ -345,6 +395,7 @@ void AQRNPCActor::HandleDied()
 		// source camp exactly once.
 		RaidAI->NotifyOwnerDied();
 	}
+	DropBodyLoot();
 
 	// KillTarget mission progress — directive missions can target a
 	// faction, and NPC deaths previously reported nothing.

@@ -40,6 +40,7 @@ FQRItemSaveData FQRSaveSnapshot::CaptureOne(const UQRItemInstance* Inst, EQRSave
 	Out.LiquidML         = Inst->LiquidML;
 	Out.bLiquidSafe      = Inst->bLiquidSafe;
 	Out.LoadedRounds     = Inst->LoadedRounds;
+	Out.FittedParts      = Inst->FittedParts;
 	return Out;
 }
 
@@ -52,6 +53,7 @@ void FQRSaveSnapshot::ApplyInstanceFields(UQRItemInstance* Inst, const FQRItemSa
 	Inst->LiquidML       = Saved.LiquidML;
 	Inst->bLiquidSafe    = Saved.bLiquidSafe;
 	Inst->LoadedRounds   = Saved.LoadedRounds;
+	Inst->FittedParts    = Saved.FittedParts;
 	if (Saved.InstanceGuid.IsValid())
 	{
 		Inst->InstanceGuid = Saved.InstanceGuid;

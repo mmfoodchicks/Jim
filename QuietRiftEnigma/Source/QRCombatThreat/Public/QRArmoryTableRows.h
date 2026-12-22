@@ -70,6 +70,11 @@ struct QRCOMBATTHREAT_API FQRArmoryWeaponRow : public FTableRowBase
 	UPROPERTY(EditAnywhere, BlueprintReadOnly) FString UnlockReq;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly) FString Role;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly) FString GuidebookDescription;
+	// Attachment mounts ("+"-separated: Muzzle, Underbarrel, Stock,
+	// Magazine, Optic) and the strongest optic the gun takes. The game
+	// reads the same facts from QRArmoryRules::GunFor; keep them in step.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) FString AttachSlots;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) float  MaxZoom = 1.0f;
 };
 
 USTRUCT(BlueprintType)

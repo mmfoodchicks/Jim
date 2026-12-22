@@ -168,6 +168,8 @@ void UQRSaveGameSystem::MigrateToCurrentVersion(FQRGameSaveData& Data)
 		Data.PlotHygiene.Reset();
 		Data.Directives.Reset();
 		for (FQRNPCSaveData& Person : Data.NPCActors) { Person.CropContam = 0.0f; Person.WashHours = 0.0f; }
+		// Weapon attachments and a bow's arrow type (FQRItemSaveData::
+		// FittedParts) load empty: no older gun had anything fitted.
 		// Co-op guests were never saved before v16: they start fresh.
 		Data.GuestPlayers.Reset();
 		Data.SaveVersion = 16;

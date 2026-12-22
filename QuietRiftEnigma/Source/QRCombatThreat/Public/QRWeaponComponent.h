@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "Components/ActorComponent.h"
 #include "Engine/EngineTypes.h"
+#include "Engine/HitResult.h"
 #include "QRTypes.h"
 #include "QRWeaponComponent.generated.h"
 
@@ -62,6 +63,28 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnWeaponFired,   AActor*, Target, 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnWeaponJammed);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnWeaponReloaded);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnAmmoChanged, int32, Remaining);
+// A line for the weapon's own player ("Fitted the Suppressor.", "No room
+// in your pack."). Raised on the owning machine, host or guest.
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnWeaponNotice, const FText&, Message);
+
+class UQRWeaponComponent;
+// Server: an arrow or bolt landed. HitActor is what it struck (the ground
+// counts; null only for a shot into the sky). The game module hangs the
+// effects that need its types on this (QRArrowEffects.cpp).
+DECLARE_MULTICAST_DELEGATE_FourParams(FOnQRArrowLanded, UQRWeaponComponent* /*Weapon*/,
+	AActor* /*HitActor*/, const FHitResult& /*Hit*/, FName /*AmmoId*/);
+
+// Where an attachment goes. Order matches QRArmoryRules::ESlot.
+UENUM(BlueprintType)
+enum class EQRAttachSlot : uint8
+{
+	None        UMETA(DisplayName = "None"),
+	Muzzle      UMETA(DisplayName = "Muzzle"),
+	Underbarrel UMETA(DisplayName = "Underbarrel"),
+	Stock       UMETA(DisplayName = "Stock"),
+	Magazine    UMETA(DisplayName = "Magazine"),
+	Optic       UMETA(DisplayName = "Optic"),
+};
 
 // Result of a trace-fire pass. Tells the firer how to apply the recoil.
 USTRUCT(BlueprintType)
@@ -334,6 +357,72 @@ public:
 	UPROPERTY(BlueprintAssignable, Category = "Weapon|Events")
 	FOnAmmoChanged OnAmmoChanged;
 
+	UPROPERTY(BlueprintAssignable, Category = "Weapon|Events")
+	FOnWeaponNotice OnWeaponNotice;
+
+	static FOnQRArrowLanded OnArrowLanded;
+
+	// ── Attachments (QRWeaponFitting.cpp, rules in QRArmoryRules.h) ──
+	// Fitted parts live on the gun's own item (UQRItemInstance::FittedParts,
+	// replicated and saved): one per slot, only on a slot the gun has. The
+	// gun need not be in hand; both items must be carried by this owner.
+	// The Request calls work from the owning client (a guest) as well as on
+	// the server; the answer comes back on OnWeaponNotice.
+
+	// Why not, in words, when false. Safe on the owning client.
+	UFUNCTION(BlueprintCallable, Category = "Weapon|Attachments")
+	bool CanFit(const UQRItemInstance* Gun, const UQRItemInstance* Part, FText& OutReason) const;
+
+	// Spends one Part from the pack and fits it to Gun.
+	UFUNCTION(BlueprintCallable, Category = "Weapon|Attachments")
+	void RequestFit(UQRItemInstance* Gun, UQRItemInstance* Part);
+
+	// Takes the part in Slot off Gun and puts it in the pack (needs room).
+	UFUNCTION(BlueprintCallable, Category = "Weapon|Attachments")
+	void RequestUnfit(UQRItemInstance* Gun, EQRAttachSlot Slot);
+
+	// For menus: a part's slot (None = not an attachment), what a gun has
+	// in a slot (NAME_None = empty), and which slots a gun has at all.
+	UFUNCTION(BlueprintPure, Category = "Weapon|Attachments")
+	static EQRAttachSlot SlotOfPart(FName PartId);
+	UFUNCTION(BlueprintPure, Category = "Weapon|Attachments")
+	static FName GetFittedPart(const UQRItemInstance* Gun, EQRAttachSlot Slot);
+	UFUNCTION(BlueprintPure, Category = "Weapon|Attachments")
+	static bool GunHasSlot(FName WeaponId, EQRAttachSlot Slot);
+
+	// Gunshot radius with the fitted muzzle device (0 for a bow or blade).
+	UFUNCTION(BlueprintPure, Category = "Weapon|Attachments")
+	float GetNoiseRadiusMeters() const;
+
+	// What the first-person view should do on aim for the gun in hand:
+	// whether to show the scope, and UQRFPViewComponent's zoom multiplier
+	// (1 = its 4x baseline, 2 = 8x, 4 = 16x). Counts a built-in scope
+	// (DMR, snipers) and the fitted optic.
+	UFUNCTION(BlueprintPure, Category = "Weapon|Attachments")
+	void GetScopeView(bool& bOutScope, float& OutZoomMultiplier) const;
+
+	// ── Arrow and bolt types ─────────────────
+	// Sets the drawn weapon in hand to shoot AmmoId (an AMO_ARROW_ or
+	// AMO_BOLT_ id of its family that the owner carries). The nocked one
+	// goes back to the pack and the new one is nocked. The choice stays
+	// with that bow. Works from a guest.
+	UFUNCTION(BlueprintCallable, Category = "Weapon|Ammo")
+	void RequestLoadAmmo(FName AmmoId);
+
+	// The types of this weapon's family in the owner's pack, plain one
+	// first. Empty for anything but a bow or crossbow.
+	UFUNCTION(BlueprintCallable, Category = "Weapon|Ammo")
+	void GetCarriedAmmoTypes(TArray<FName>& OutAmmoIds) const;
+
+	// ── Jam clearing ─────────────────────────
+	// Starts clearing a jam: it is gone MalfunctionClearSeconds later.
+	// Returns the seconds left (0 = nothing to clear). ClearJam stays the
+	// instant version.
+	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Weapon")
+	float BeginClearJam();
+	UFUNCTION(BlueprintPure, Category = "Weapon")
+	bool IsClearingJam() const { return bClearingJam; }
+
 	// ── Interface ────────────────────────────
 	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Weapon")
 	bool TryFire(AActor* Target, UQRItemInstance* AmmoInstance);
@@ -458,6 +547,20 @@ public:
 	UFUNCTION(NetMulticast, Unreliable)
 	void Multicast_PlayReloadFX();
 
+	// Blast flash and bang (Kind 1), or the tracker's glow on Target for
+	// Seconds (Kind 2).
+	UFUNCTION(NetMulticast, Unreliable)
+	void Multicast_ArrowFX(FVector_NetQuantize Point, uint8 Kind, AActor* Target, float Seconds);
+
+	UFUNCTION(Server, Reliable)
+	void Server_Fit(UQRItemInstance* Gun, UQRItemInstance* Part);
+	UFUNCTION(Server, Reliable)
+	void Server_Unfit(UQRItemInstance* Gun, EQRAttachSlot Slot);
+	UFUNCTION(Server, Reliable)
+	void Server_LoadAmmo(FName AmmoId);
+	UFUNCTION(Client, Reliable)
+	void Client_Notice(const FText& Message);
+
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
 	// Clears the reload timer — destroying the owner mid-reload otherwise
@@ -479,6 +582,38 @@ private:
 	void ResolveAmmoEffect(EQRInjuryType& OutInjury, float& OutDmgMult) const;
 
 	UFUNCTION() void OnRep_AmmoState();
+
+	// The ATT_ ids on the gun in hand. Replicated so the owning client
+	// applies the same recoil, magazine and zoom as the server.
+	UPROPERTY(ReplicatedUsing = OnRep_ActiveParts)
+	TArray<FName> ActiveParts;
+	UFUNCTION() void OnRep_ActiveParts();
+
+	// The replicated jam-clearing flag (the HUD may show it).
+	UPROPERTY(ReplicatedUsing = OnRep_AmmoState)
+	bool bClearingJam = false;
+
+	// Recomputes everything the fitted parts change, from the bare gun's
+	// numbers ConfigureForWeaponId left in the Bare* fields.
+	void ApplyFittedParts();
+	void DoFit(UQRItemInstance* Gun, UQRItemInstance* Part);
+	void DoUnfit(UQRItemInstance* Gun, EQRAttachSlot Slot);
+	void DoLoadAmmo(FName AmmoId, bool bSayIt);
+	bool CarriesItem(const UQRItemInstance* Item) const;
+	// Tells this weapon's player, wherever they are.
+	void Notice(const FText& Message);
+	void HandleJamCleared();
+	void ApplyArrowHit(AActor* HitActor, const FHitResult& Hit);
+
+	float BareRecoilPitch = 1.5f;
+	float BareRecoilYaw   = -1.0f;   // captured from the class default on first use
+	int32 BareMagazine    = 10;
+	float BareReload      = 3.0f;
+	float PartSpreadMult    = 1.0f;
+	float PartAimSpreadMult = 1.0f;
+	float PartNoiseMult     = 1.0f;
+	float PartZoom          = 1.0f;
+	FTimerHandle JamTimerHandle;
 
 	// Sets FoulingFactor from the bound item's condition.
 	void RefreshFouling();

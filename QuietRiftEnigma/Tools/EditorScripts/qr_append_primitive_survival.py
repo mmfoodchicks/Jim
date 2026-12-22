@@ -87,7 +87,7 @@ def _recipe_rows():
         R("RC_HAND_STONE_PICK",   "TOL_STONE_PICK",   1,
           "MAT_BRANCH x2; MAT_STONE_CHUNK x3; MAT_BINDING_ROPE x1", 8, "TN_PRIM_HAFTING"),
         R("RC_HAND_STONE_SPEAR",  "WPN_STONE_SPEAR",  1,
-          "MAT_BRANCH x3; MAT_SPARKSTONE_SHARD x1; MAT_BINDING_ROPE x1", 8, "TN_PRIM_HAFTING"),
+          "MAT_BRANCH x4; MAT_SPARKSTONE_SHARD x1; MAT_BINDING_ROPE x1", 8, "TN_PRIM_HAFTING"),
     ]
 
 
@@ -103,7 +103,7 @@ def _tech_rows():
         return [tid, tid, name, tier, family, prereq, "", points, unlocks, notes, discover]
     return [
         T("TN_PRIM_CORDAGE", "Cordage", "T0_Primitive", "Materials", "", 0,
-          "RC_HAND_BINDING_ROPE+RC_HAND_WOOD_CLUB",
+          "RC_HAND_BINDING_ROPE+RC_HAND_WOOD_CLUB+RC_HAND_BANDAGE+RC_HAND_SPLINT",
           "Field Notes: handle plant fiber. Twisted fiber holds a knot.",
           "MAT_FIBER_BUNDLE"),
         T("TN_PRIM_KNAPPING", "Knapping", "T0_Primitive", "Materials", "", 0,

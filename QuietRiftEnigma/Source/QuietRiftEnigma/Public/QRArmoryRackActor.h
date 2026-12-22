@@ -16,9 +16,12 @@ class UStaticMeshComponent;
  * militia kit, and only then engages (UQRCivilianReactionComponent). No
  * rack in range, or none with a kit left, means the colonist hides.
  *
- * Kits are abstract stock, not inventory items: a kit goes back on the
- * rack when its holder stands down, dies or despawns, so the rack needs
- * no save state (restored racks start full).
+ * Kits are real stock (2026-12-22): the rack holds only the Militia Kits
+ * (KIT_MILITIA_BASIC) someone put on it. A player with a kit in hand
+ * presses F to rack it, and F with any other hand takes one back out. A
+ * new rack is empty. A fighter's kit returns to the rack when they stand
+ * down, flee or die; a rack removed while kits are out loses them. The
+ * count is saved with the build piece (CaptureStock / ApplyStock).
  *
  * Placed through build mode (catalog row PLACE_EMERGENCY_WEAPON_RACK) or
  * spawned with the starter village.
@@ -34,12 +37,12 @@ public:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "QR|Armory")
 	TObjectPtr<UStaticMeshComponent> RackMesh;
 
-	// Militia kits the rack holds when full.
+	// Pegs: the most kits the rack holds (on it plus checked out).
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "QR|Armory",
 		meta = (ClampMin = "0", ClampMax = "32"))
 	int32 MaxKits = 4;
 
-	// Damage a kit's rifle deals per landed shot (replaces the fighter's
+	// Damage a kit's pistol deals per landed shot (replaces the fighter's
 	// bare FightDamage while the kit is held).
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "QR|Armory",
 		meta = (ClampMin = "1", ClampMax = "100"))
@@ -50,19 +53,55 @@ public:
 		meta = (ClampMin = "50", ClampMax = "1000"))
 	float GrabRadiusCm = 220.0f;
 
-	UFUNCTION(BlueprintPure, Category = "QR|Armory")
-	int32 GetKitsAvailable() const { return FMath::Max(0, MaxKits - KitsCheckedOut); }
+	// The item a kit is.
+	static FName KitItemId();
 
-	// Take one kit. False when the rack is empty.
+	// Kits on the rack now.
+	UFUNCTION(BlueprintPure, Category = "QR|Armory")
+	int32 GetKitsAvailable() const { return KitsStocked; }
+
+	// Kits a colonist is fighting with (the build menu refuses to remove
+	// a rack while this is above zero).
+	UFUNCTION(BlueprintPure, Category = "QR|Armory")
+	int32 GetKitsCheckedOut() const { return KitsCheckedOut; }
+
+	UFUNCTION(BlueprintPure, Category = "QR|Armory")
+	int32 GetFreePegs() const { return FMath::Max(0, MaxKits - KitsStocked - KitsCheckedOut); }
+
+	// A colonist takes one kit. False when none is on the rack.
 	bool CheckOutKit();
 
-	// Put one kit back (clamped; a stray return can't overfill the rack).
+	// A colonist's kit comes back.
 	void ReturnKit();
+
+	// Server: puts Count kits on the rack with nobody paying for them (the
+	// starter village's rack, a mission reward). Returns how many fitted.
+	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "QR|Armory")
+	int32 AddKits(int32 Count);
+
+	// Server: F on the rack. A kit in the player's hand goes on a free
+	// peg; otherwise one kit comes off into their pack. OutMessage says
+	// what happened or why not. True when stock moved.
+	bool PlayerUse(AActor* Player, FText& OutMessage);
+
+	// The interact prompt for this player ("Rack the Militia Kit (2/4)").
+	// Safe on a guest: the counts replicate.
+	FText GetUsePrompt(const AActor* Player) const;
+
+	// Save: the kits on the rack and out with fighters, as one count (a
+	// load brings every kit home). Used with FQRBuildableSaveData.
+	int32 CaptureStock() const { return KitsStocked + KitsCheckedOut; }
+	void  ApplyStock(int32 SavedKits);
 
 	// Nearest rack with a kit left within MaxRangeCm (2D) of From, or null.
 	static AQRArmoryRackActor* FindNearestWithKit(UWorld* World, const FVector& From, float MaxRangeCm);
 
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+
 private:
-	UPROPERTY(VisibleInstanceOnly, Category = "QR|Armory")
+	UPROPERTY(VisibleInstanceOnly, Replicated, Category = "QR|Armory")
+	int32 KitsStocked = 0;
+
+	UPROPERTY(VisibleInstanceOnly, Replicated, Category = "QR|Armory")
 	int32 KitsCheckedOut = 0;
 };

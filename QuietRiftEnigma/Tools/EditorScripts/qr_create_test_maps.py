@@ -350,4 +350,14 @@ def run(only=None):
 
 
 if __name__ == "__main__":
-    run()
+    # exec(open(...).read()) in the UE console lands here. run() deletes and
+    # remakes both maps, so loading this file must not do that to a map that
+    # exists (a dressed, hand-edited L_DevTest was one paste away from gone).
+    # Loading only makes what is missing; call run() yourself to remake.
+    _missing = [key for key, path in (("menu", MAIN_MENU_PATH), ("dev", DEV_TEST_PATH))
+                if not unreal.EditorAssetLibrary.does_asset_exist(path)]
+    for _key in _missing:
+        run(only=_key)
+    if not _missing:
+        print("[maps] both maps exist; nothing done. run() deletes and remakes them, "
+              "run(only='menu') or run(only='dev') just one.")

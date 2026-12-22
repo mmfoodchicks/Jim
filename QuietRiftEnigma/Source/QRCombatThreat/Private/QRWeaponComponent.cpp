@@ -1,5 +1,7 @@
 #include "QRWeaponComponent.h"
 #include "QRCombatRules.h"
+#include "QRArmoryRules.h"
+#include "QRArmoryIds.h"
 #include "QRItemInstance.h"
 #include "QRItemDefinition.h"
 #include "QRInventoryComponent.h"
@@ -100,6 +102,8 @@ void UQRWeaponComponent::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& O
 	DOREPLIFETIME(UQRWeaponComponent, EquippedAmmoItemId);
 	DOREPLIFETIME(UQRWeaponComponent, bUnlimitedAmmo);
 	DOREPLIFETIME(UQRWeaponComponent, AmmoItemId);
+	DOREPLIFETIME(UQRWeaponComponent, ActiveParts);
+	DOREPLIFETIME(UQRWeaponComponent, bClearingJam);
 }
 
 bool UQRWeaponComponent::CanFire() const
@@ -318,6 +322,17 @@ void UQRWeaponComponent::ConfigureForWeaponId(FName WeaponId)
 		Mag(10, 2.0f);
 	}
 
+	// The bare gun, then whatever is fitted to it. (On the server the parts
+	// still belong to the previous gun until BindItemInstance, which
+	// follows at once; parts the new gun has no slot for are ignored.)
+	if (BareRecoilYaw < 0.0f) BareRecoilYaw = RecoilYawRandomRange;
+	BareRecoilPitch = RecoilPitch;
+	BareMagazine    = MagazineCapacity;
+	BareReload      = ReloadTimeSeconds;
+	if (UWorld* W = GetWorld()) W->GetTimerManager().ClearTimer(JamTimerHandle);
+	bClearingJam = false;
+	ApplyFittedParts();
+
 	// Never carry more rounds than the new weapon's magazine holds.
 	CurrentAmmo = FMath::Min(CurrentAmmo, MagazineCapacity);
 }
@@ -353,6 +368,29 @@ float UQRWeaponComponent::GetJamChance() const
 void UQRWeaponComponent::BindItemInstance(UQRItemInstance* Item)
 {
 	BoundItem = Item;
+
+	// What is fitted to this gun, and the arrow type this bow is set to.
+	ActiveParts.Reset();
+	EquippedAmmoItemId = NAME_None;
+	if (Item)
+	{
+		for (const FName& Fitted : Item->FittedParts)
+		{
+			const std::string FittedId = QRRuleId(Fitted);
+			if (QRArmoryRules::PartFor(FittedId).Slot != QRArmoryRules::ESlot::None)
+			{
+				ActiveParts.Add(Fitted);
+			}
+			else if (WeaponType == EQRWeaponType::Bow && Fitted != AmmoItemId)
+			{
+				if (QRArmoryRules::SameFamily(QRRuleId(AmmoItemId), FittedId))
+				{
+					EquippedAmmoItemId = Fitted;
+				}
+			}
+		}
+	}
+	ApplyFittedParts();
 	RefreshFouling();
 }
 
@@ -383,6 +421,7 @@ void UQRWeaponComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	if (UWorld* W = GetWorld())
 	{
 		W->GetTimerManager().ClearTimer(ReloadTimerHandle);
+		W->GetTimerManager().ClearTimer(JamTimerHandle);
 	}
 	Super::EndPlay(EndPlayReason);
 }
@@ -604,6 +643,8 @@ void UQRWeaponComponent::FinishReload(int32 NewAmmoCount)
 
 void UQRWeaponComponent::ClearJam()
 {
+	if (UWorld* W = GetWorld()) W->GetTimerManager().ClearTimer(JamTimerHandle);
+	bClearingJam = false;
 	if (bIsJammed || WeaponState == EQRWeaponState::Jammed)
 	{
 		bIsJammed     = false;
@@ -631,6 +672,26 @@ void UQRWeaponComponent::ResolveAmmoEffect(EQRInjuryType& OutInjury, float& OutD
 	if (EquippedAmmoItemId.IsNone()) return;
 
 	const FString S = EquippedAmmoItemId.ToString().ToUpper();
+
+	// An arrow or bolt takes its damage from the one table (QRArmoryRules);
+	// the branches below still choose the injury a person gets.
+	const std::string ArrowId = QRRuleId(EquippedAmmoItemId);
+	if (QRArmoryRules::IsArrow(ArrowId) || QRArmoryRules::IsBolt(ArrowId))
+	{
+		OutDmgMult = QRArmoryRules::ArrowFor(ArrowId).DamageMult;
+		switch (QRArmoryRules::ArrowFor(ArrowId).Kind)
+		{
+		// Only injuries a person's vitals act on. Burning, sleep and the
+		// rest are applied by the arrow effects, to animals and people alike.
+		case QRArmoryRules::EArrow::Poison:    OutInjury = EQRInjuryType::Toxin; break;
+		case QRArmoryRules::EArrow::Explosive: OutInjury = EQRInjuryType::Concussion; break;
+		case QRArmoryRules::EArrow::Standard:
+		case QRArmoryRules::EArrow::Broadhead:
+		case QRArmoryRules::EArrow::ArmorPiercing: OutInjury = EQRInjuryType::Bleeding; break;
+		default:                               OutInjury = EQRInjuryType::None; break;
+		}
+		return;
+	}
 
 	// Damage-payload arrows.
 	if      (S.Contains(TEXT("POISON")))     { OutInjury = EQRInjuryType::Toxin;        OutDmgMult = 0.6f; }
@@ -680,6 +741,15 @@ void UQRWeaponComponent::ApplyPelletDamage(AActor* HitActor, const FHitResult& H
 				Damage *= QRCombatRules::HeadshotMultiplier;
 			}
 		}
+		// An armour-piercing head skips part of the target's armour.
+		if (WeaponType == EQRWeaponType::Bow && !EquippedAmmoItemId.IsNone())
+		{
+			const float Ignore = QRArmoryRules::ArrowFor(QRRuleId(EquippedAmmoItemId)).ArmorIgnore;
+			if (Ignore > 0.0f)
+			{
+				Damage = QRArmoryRules::PierceDamage(Damage, Survival->ArmourDamageReduction, Ignore);
+			}
+		}
 		Survival->ApplyDamage(Damage, Injury, GetOwner());
 	}
 	else
@@ -712,7 +782,8 @@ float UQRWeaponComponent::GetEffectiveSpreadDegrees(bool bIsAimed, bool bIsMovin
 		return 0.0f;
 	}
 
-	float Spread = BaseSpreadDegrees;
+	float Spread = BaseSpreadDegrees * PartSpreadMult;
+	if (bIsAimed) Spread *= PartAimSpreadMult;   // an optic only helps when you look through it
 	if (!bIsAimed) Spread *= HipFireSpreadMult;
 	if (bIsMoving) Spread *= MovingSpreadMult;
 	const float FoulMult = FMath::Lerp(1.0f, FoulingSpreadMult, FoulingFactor);
@@ -791,6 +862,7 @@ FQRFireResult UQRWeaponComponent::TryFireFromTrace(FVector TraceStart, FVector T
 			}
 		}
 		ApplyPelletDamage(HitActor, Hit);
+		if (WeaponType == EQRWeaponType::Bow && !AmmoItemId.IsNone()) ApplyArrowHit(HitActor, Hit);
 
 		// Record this pellet's endpoint (impact if it hit, otherwise the
 		// far end of the trace) so the firer can draw N tracer lines.
@@ -825,6 +897,15 @@ FQRFireResult UQRWeaponComponent::TryFireFromTrace(FVector TraceStart, FVector T
 	// real socket lookup belongs once the held weapon mesh carries a
 	// "Muzzle" socket; until then this anchors the flash to the camera.
 	Multicast_PlayFireFX(TraceStart, Result.HitLocation, Result.HitNormal, bAnyHit);
+
+	// That was the last arrow of the chosen type: back to the plain one
+	// rather than an empty string. (After the hit above, which still
+	// belonged to the chosen type.)
+	if (WeaponType == EQRWeaponType::Bow && CurrentAmmo <= 0 && !IsAmmoFree()
+		&& !EquippedAmmoItemId.IsNone() && GetReserveAmmo() <= 0)
+	{
+		DoLoadAmmo(AmmoItemId, true);
+	}
 
 	return Result;
 }

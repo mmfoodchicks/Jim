@@ -19,6 +19,7 @@ void UQRItemInstance::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutL
 	DOREPLIFETIME(UQRItemInstance, LiquidML);
 	DOREPLIFETIME(UQRItemInstance, bLiquidSafe);
 	DOREPLIFETIME(UQRItemInstance, LoadedRounds);
+	DOREPLIFETIME(UQRItemInstance, FittedParts);
 	DOREPLIFETIME(UQRItemInstance, ContainerKind);
 	DOREPLIFETIME(UQRItemInstance, GridX);
 	DOREPLIFETIME(UQRItemInstance, GridY);
@@ -36,6 +37,7 @@ void UQRItemInstance::Initialize(const UQRItemDefinition* InDefinition, int32 In
 	LiquidML       = 0;
 	bLiquidSafe    = false;
 	LoadedRounds   = -1;
+	FittedParts.Reset();
 
 	if (Definition)
 	{
@@ -62,6 +64,7 @@ void UQRItemInstance::CopyStateFrom(const UQRItemInstance* Other)
 	LiquidML       = Other->LiquidML;
 	bLiquidSafe    = Other->bLiquidSafe;
 	LoadedRounds   = Other->LoadedRounds;
+	FittedParts    = Other->FittedParts;
 	RefreshSpoilState();
 }
 
@@ -156,4 +159,5 @@ void UQRItemInstance::OnRep_Spoil()
 	RefreshSpoilState();
 }
 void UQRItemInstance::OnRep_Liquid()    { NotifyCarrier(); }
+void UQRItemInstance::OnRep_Fitted()    { NotifyCarrier(); }
 void UQRItemInstance::OnRep_Placement() { NotifyCarrier(); }

@@ -20,7 +20,7 @@ Tables it knows about:
                                                 DT_Recipes.csv)
   DT_MissionTemplates  -> FQRMissionTemplateRow
 
-The two generated tables land in Data/_generated/ along with
+The two generated tables land in Saved/QRDataTables/ along with
 crafting_conversion_report.txt, which lists every name that didn't
 resolve and every research node / recipe a fresh survival start can
 never reach. Both counts must be 0.
@@ -82,7 +82,7 @@ else:
 # "Cannot nativize ... as Object (allowed Class type: ScriptStruct)" error.
 #
 # DT_Research.csv (design format) and DT_Recipes.csv (design format) are
-# both converted into struct-format CSVs under _generated/ before import;
+# both converted into struct-format CSVs under Saved/QRDataTables before import;
 # see _build_crafting_tables below.
 TABLES = [
     ("DT_ArmoryAmmo.csv",        "DT_ArmoryAmmo",        "QRArmoryAmmoRow",        "QRCombatThreat"),
@@ -905,6 +905,39 @@ def check(out_dir=None):
 _converted = {}
 
 
+def generated_dir():
+    """Where the converted CSVs go: <Project>/Saved/QRDataTables. It used to
+    be Content/QuietRift/Data/_generated, which showed up in git status
+    after every import."""
+    if unreal is not None:
+        saved = unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_saved_dir())
+    else:
+        saved = os.path.join(DATA_DISK, "..", "..", "..", "Saved")
+    return os.path.normpath(os.path.join(saved, "QRDataTables"))
+
+
+def with_row_names(csv_path, out_dir):
+    """UE's CSV import takes the FIRST column as the row name and does not
+    also fill a property from it. The armory sheets start with their id
+    column (AmmoId, WeaponId, AttachmentId), which is a struct property
+    too, so that field came in empty on every row. For such a sheet write
+    a copy with a leading '---' column that repeats the id and return its
+    path; a sheet that already starts with '---' is returned as it is."""
+    with io.open(csv_path, 'r', encoding='utf-8-sig', newline='') as f:
+        rows = list(csv.reader(f))
+    if not rows or not rows[0] or rows[0][0] == "---":
+        return csv_path
+    os.makedirs(out_dir, exist_ok=True)
+    out = os.path.join(out_dir, os.path.basename(csv_path)[:-4] + "_struct.csv")
+    with io.open(out, 'w', encoding='utf-8', newline='') as f:
+        w = csv.writer(f, lineterminator="\n")
+        w.writerow(["---"] + rows[0])
+        for r in rows[1:]:
+            if r:
+                w.writerow([r[0]] + r)
+    return out
+
+
 def _resolve_struct(struct_name, module):
     """Return the UScriptStruct OBJECT for /Script/<module>.F<name>. UE
     5.7's CSVImportSettings.import_row_struct expects a ScriptStruct
@@ -933,17 +966,22 @@ def _import_one(csv_basename, asset_name, struct_name, module, overwrite):
     # _build_crafting_tables). One conversion serves both tables.
     if csv_basename in _converted:
         csv_path = _converted[csv_basename]
+    else:
+        csv_path = with_row_names(csv_path, generated_dir())
 
     asset_path = "{}/{}".format(DATA_PKG, asset_name)
-    if unreal.EditorAssetLibrary.does_asset_exist(asset_path):
-        if not overwrite:
-            print("[dt-import] {} already exists -- skipping (use overwrite=True)".format(asset_name))
-            return False
-        _delete_asset_if_exists(asset_path)
+    exists = unreal.EditorAssetLibrary.does_asset_exist(asset_path)
+    if exists and not overwrite:
+        print("[dt-import] {} already exists -- skipping (use overwrite=True)".format(asset_name))
+        return False
 
+    # Resolve the struct BEFORE deleting: with the C++ not built yet the
+    # old order removed the table and then could not make it again.
     struct = _resolve_struct(struct_name, module)
     if struct is None:
         return False
+    if exists:
+        _delete_asset_if_exists(asset_path)
 
     # CSVImportFactory drives DataTable creation from CSV. The factory's
     # AutomatedAssetImportData carries the destination path and row struct.
@@ -975,8 +1013,7 @@ def run(overwrite=False):
     print("\n=== qr_import_datatables ===")
     print("[dt-import] data folder: {}".format(DATA_DISK))
     _converted.clear()
-    paths, _report, _counts = _build_crafting_tables(
-        DATA_DISK, os.path.join(DATA_DISK, "_generated"))
+    paths, _report, _counts = _build_crafting_tables(DATA_DISK, generated_dir())
     _converted.update(paths)
     created = 0
     skipped = 0

@@ -68,6 +68,68 @@ namespace QRSurvivalRules
 	// Chance that one drink of raw water makes you sick.
 	constexpr float RawWaterSickChance = 0.25f;
 
+	// ── Load ─────────────────────────────────────────────────────
+	// Load = carried weight / carry capacity. GDD v1.5:
+	//   speed  = base * clamp(1 - 0.55 * load, 0.35, 1)
+	//   breath = base drain * (1 + 1.8 * load);  no sprint from load 0.85
+	constexpr float LoadSpeed(float Load)
+	{
+		const float M = 1.0f - 0.55f * (Load > 0.0f ? Load : 0.0f);
+		return M < 0.35f ? 0.35f : M;
+	}
+
+	// ── Breath ───────────────────────────────────────────────────
+	// The short-term cost of running, 0..100: a full breath sprints 20 s
+	// with empty pockets and 8 s near the weight limit, and is back in ten.
+	// (The Rest bar is the day-long cost.) Kept only on the machine that
+	// controls the pawn; never saved.
+	constexpr float BreathMax         = 100.0f;
+	constexpr float BreathSprintDrain = 5.0f;    // per second, unloaded
+	constexpr float BreathRegen       = 12.0f;   // per second
+	constexpr float BreathRestDelay   = 1.0f;    // seconds after the last effort
+	constexpr float BreathRecovered   = 30.0f;   // once winded, run again from here
+	constexpr float BreathJumpCost    = 6.0f;
+	constexpr float BreathVaultCost   = 10.0f;
+
+	struct FBreath
+	{
+		float Left    = BreathMax;
+		float Resting = BreathRestDelay;   // seconds since the last effort
+		bool  bWinded = false;             // ran dry; no sprint until recovered
+
+		constexpr bool CanRun() const { return !bWinded && Left > 0.0f; }
+
+		constexpr void Spend(float Cost)
+		{
+			Resting = 0.0f;
+			Left = Left > Cost ? Left - Cost : 0.0f;
+			if (Left <= 0.0f) bWinded = true;
+		}
+
+		constexpr void Tick(bool bSprinting, float Load, float DeltaSeconds)
+		{
+			if (bSprinting)
+			{
+				Spend(BreathSprintDrain * (1.0f + 1.8f * (Load > 0.0f ? Load : 0.0f)) * DeltaSeconds);
+				return;
+			}
+			Resting += DeltaSeconds;
+			if (Resting < BreathRestDelay || Left >= BreathMax) return;
+			Left += BreathRegen * DeltaSeconds;
+			if (Left > BreathMax) Left = BreathMax;
+			if (Left >= BreathRecovered) bWinded = false;
+		}
+	};
+
+	// ── Wear ─────────────────────────────────────────────────────
+	// Armour and shields lose a point of condition for this much damage
+	// stopped: a plate vest outlasts about fifty hard hits.
+	constexpr float DamagePerWearPoint = 3.0f;
+	constexpr float WearFrom(float DamageStopped)
+	{
+		return DamageStopped > 0.0f ? DamageStopped / DamagePerWearPoint : 0.0f;
+	}
+
 	// ── Injuries ─────────────────────────────────────────────────
 	enum class EKind { Bleeding, Infection, Toxin, Fracture, Concussion, Other };
 

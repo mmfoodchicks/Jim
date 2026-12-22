@@ -49,7 +49,12 @@ import csv
 import os
 import sys
 
-HERE = os.path.dirname(os.path.abspath(__file__))
+try:
+    HERE = os.path.dirname(os.path.abspath(__file__))
+except NameError:   # exec(open(...).read()) inside UE has no __file__
+    import unreal
+    HERE = os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir()),
+                        "Tools", "EditorScripts")
 DATA = os.path.normpath(os.path.join(HERE, "..", "..", "Content", "QuietRift", "Data"))
 RECIPES_CSV = os.path.join(DATA, "DT_Recipes.csv")
 

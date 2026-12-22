@@ -153,7 +153,10 @@ private:
 	AActor* AcquireFightTarget();
 	// One aimed shot at the target: hit roll, then engine damage so the
 	// target's TakeDamage/Survival pipeline resolves it.
-	void FireAtTarget(AActor* Target);
+	// False when something stands between the fighter and the target (the
+	// shot is not taken); true for a shot fired, hit or miss.
+	bool FireAtTarget(AActor* Target);
+	bool bNoLineOfFire = false;
 
 	bool IsArmed() const;
 	float GetHealthFraction() const;
