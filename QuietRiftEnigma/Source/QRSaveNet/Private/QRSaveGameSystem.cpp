@@ -23,6 +23,12 @@ namespace QRSaveSlots
 	}
 }
 
+bool UQRSaveGame::IsWhole() const
+{
+	// Saves from before the mark (v1 to v15) have to be taken as they are.
+	return EndMark == Whole || (GameData.SaveVersion >= 1 && GameData.SaveVersion < 16);
+}
+
 void UQRSaveGameSystem::MigrateToCurrentVersion(FQRGameSaveData& Data)
 {
 	if (Data.SaveVersion < 1)
@@ -172,6 +178,15 @@ void UQRSaveGameSystem::MigrateToCurrentVersion(FQRGameSaveData& Data)
 		// FittedParts) load empty: no older gun had anything fitted.
 		// Co-op guests were never saved before v16: they start fresh.
 		Data.GuestPlayers.Reset();
+		// Weapon racks used to hand out kits from nowhere. They hold real
+		// ones now; an older rack keeps the two a new camp starts with.
+		for (FQRBuildableSaveData& Piece : Data.ColonyBuildables)
+		{
+			if (Piece.PieceId != TEXT("PLACE_EMERGENCY_WEAPON_RACK") || !Piece.StoredItems.IsEmpty()) continue;
+			FQRItemSaveData& Kits = Piece.StoredItems.AddDefaulted_GetRef();
+			Kits.ItemId   = TEXT("KIT_MILITIA_BASIC");
+			Kits.Quantity = 2;
+		}
 		Data.SaveVersion = 16;
 	}
 }
@@ -184,6 +199,7 @@ UQRSaveGame* UQRSaveGameSystem::MakeSaveObject(const FQRGameSaveData& DataToSave
 	SaveObj->GameData.SaveVersion    = QRCurrentSaveVersion;
 	SaveObj->GameData.SaveSlotName   = SlotName;
 	SaveObj->GameData.SaveTimestamp  = FDateTime::Now();
+	SaveObj->EndMark = UQRSaveGame::Whole;
 	return SaveObj;
 }
 
@@ -295,10 +311,11 @@ void UQRSaveGameSystem::OnSaveToSlotComplete(const FString& SlotName, int32 User
 void UQRSaveGameSystem::OnLoadFromSlotComplete(const FString& SlotName, int32 UserIndex, USaveGame* SaveGame)
 {
 	UQRSaveGame* QRSave = Cast<UQRSaveGame>(SaveGame);
-	if (!QRSave)
+	if (!QRSave || !QRSave->IsWhole())
 	{
-		// A write cut short (crash, power loss) leaves a file that exists
-		// but will not read. The backup was completed before that write began.
+		// A write cut short (crash, power loss) leaves a file that exists but
+		// will not read, or reads only up to the cut. The backup was completed
+		// before that write began.
 		const FString Backup = QRSaveSlots::BackupName(SlotName);
 		if (!QRSaveSlots::IsBackupName(SlotName) && UGameplayStatics::DoesSaveGameExist(Backup, UserIndex))
 		{

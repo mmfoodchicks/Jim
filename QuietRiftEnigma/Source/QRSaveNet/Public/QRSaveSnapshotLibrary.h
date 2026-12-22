@@ -51,6 +51,10 @@ struct QRSAVENET_API FQRSaveSnapshot
 	// ── Survival vitals + injuries ───────────────────────────────
 	static void CaptureSurvival(const UQRSurvivalComponent* Surv, FQRSurvivorSaveData& Out);
 	static void ApplySurvival(UQRSurvivalComponent* Surv, const FQRSurvivorSaveData& Data);
+	// v16. A colonist's health and wounds; they have no other vitals. An
+	// older save leaves them whole.
+	static void CaptureWounds(const UQRSurvivalComponent* Surv, FQRNPCSaveData& Out);
+	static void ApplyWounds(UQRSurvivalComponent* Surv, const FQRNPCSaveData& Data);
 
 	// ── Research / tech tree / codex ─────────────────────────────
 	static void CaptureResearch(const UQRResearchComponent* Research, FQRResearchSaveData& Out);

@@ -19,6 +19,8 @@
 #include "QRCharacter.h"
 #include "QRDeathScreenWidget.h"
 #include "QRSurvivalComponent.h"
+#include "QRSurvivalRules.h"
+#include "QRWorldClock.h"
 #include "QRInventoryComponent.h"
 #include "QRMissionDirector.h"
 #include "QRFactionCamp.h"
@@ -729,6 +731,16 @@ void AQRGameMode::ApplyLoadedDataToPlayer(AQRCharacter* Player)
 		Bar->RestoreActiveSlot(-1, /*bSyncHand*/ false);
 	}
 
+	// A load into a running game (QR_Load) must not count the saved pack as
+	// picked up, so today's missions go first. One still active would also
+	// refuse to start again below, and ones begun after the save would
+	// linger. Leader directives are not saved and stay; they count stores,
+	// not pickups.
+	if (MissionDirector && bQuickLoadInFlight)
+	{
+		MissionDirector->ActiveMissions.RemoveAll([](const FQRActiveMission& Stale) { return !Stale.bDirective; });
+	}
+
 	// Inventory — full restore: grid placement, equipped armour/containers,
 	// hand + offhand, durability/spoil. The snapshot library also resolves
 	// item definitions through the asset registry, so defs seeded into
@@ -750,14 +762,6 @@ void AQRGameMode::ApplyLoadedDataToPlayer(AQRCharacter* Player)
 	// In-flight procedural missions resume with their saved progress.
 	if (MissionDirector)
 	{
-		// A load into a running game (QR_Load): a mission that is still
-		// active would refuse to start again and keep today's progress,
-		// and ones begun after the save would linger. Leader directives
-		// are not saved and stay.
-		if (bQuickLoadInFlight)
-		{
-			MissionDirector->ActiveMissions.RemoveAll([](const FQRActiveMission& Stale) { return !Stale.bDirective; });
-		}
 		for (const TPair<FName, int32>& Pair : PendingLoadedData.DirectorMissionProgress)
 		{
 			if (MissionDirector->StartMissionById(Pair.Key))
@@ -914,6 +918,7 @@ void AQRGameMode::ApplyLoadedDataToPlayer(AQRCharacter* Player)
 				Col->WashHoursLeft = FMath::Clamp(N.WashHours, 0.0f, 48.0f);
 			}
 			NPC->FinishSpawning(Xform);
+			FQRSaveSnapshot::ApplyWounds(NPC->Survival, N);   // v16
 			if (!N.WorkPack.Items.IsEmpty() && NPC->IsA<AQRNPCColonist>())
 				FQRSaveSnapshot::ApplyInventory(NPC->FindComponentByClass<UQRInventoryComponent>(),N.WorkPack);
 #if WITH_EDITOR
@@ -1153,6 +1158,9 @@ void AQRGameMode::RestoreWorldItems(UWorld* W, const TArray<FQRWorldItemSaveData
 		AQRWorldItem* WI = W->SpawnActor<AQRWorldItem>(Cls, S.Location, S.Rotation, P);
 		if (!WI) continue;
 		WI->InitializeFrom(Def, S.Item.Quantity);
+		// Exactly where it lay. A fresh item drops to the ground below it, and
+		// the floor this one was on is only built later in the load.
+		WI->SetActorLocationAndRotation(S.Location, S.Rotation, /*bSweep*/ false, nullptr, ETeleportType::TeleportPhysics);
 		if (S.bHasInstanceState)
 		{
 			WI->bHasInstanceState = true;
@@ -1332,12 +1340,11 @@ void AQRGameMode::Tick(float DeltaTime)
 		}
 	}
 
-	float DayProgress = FMath::Fmod(WorldTimeSeconds, DayLengthRealSeconds) / DayLengthRealSeconds;
-	bool bWasNight    = bIsNight;
-	bIsNight          = DayProgress > 0.5f; // Night is second half of cycle
+	const bool bWasNight = bIsNight;
+	bIsNight = QRWorldClock::IsNight(GetDayProgress());
 
 	// Day rollover
-	int32 NewDay = FMath::FloorToInt(WorldTimeSeconds / DayLengthRealSeconds) + 1;
+	const int32 NewDay = QRWorldClock::DayNumber(WorldTimeSeconds, DayLengthRealSeconds);
 	if (NewDay != DayNumber)
 	{
 		// A time skip can cross several days; a stale save pair can't
@@ -1387,7 +1394,7 @@ void AQRGameMode::PublishSessionToClients()
 
 float AQRGameMode::GetDayProgress() const
 {
-	return FMath::Fmod(WorldTimeSeconds, DayLengthRealSeconds) / DayLengthRealSeconds;
+	return QRWorldClock::DayProgress(WorldTimeSeconds, DayLengthRealSeconds);
 }
 
 void AQRGameMode::AdvanceWorldTime(float GameHours)
@@ -1620,6 +1627,7 @@ bool AQRGameMode::BuildSaveData(FQRGameSaveData& Data)
 				N.DisplayName   = NPC->DisplayName;
 				N.Location      = NPC->GetActorLocation();
 				N.Rotation      = NPC->GetActorRotation();
+				FQRSaveSnapshot::CaptureWounds(NPC->Survival, N);
 				FQRSaveSnapshot::CaptureAppearance(NPC->Appearance.Preset,
 					NPC->Appearance.Seed, NPC->Appearance.BodyType, N);
 				if (UQRNPCBrainComponent* Brain = NPC->Brain)
@@ -1835,11 +1843,15 @@ void AQRGameMode::CaptureDeadAsRevived(const AQRCharacter* Player, FQRSurvivorSa
 	const UQRSurvivalComponent* Vitals = Player ? Player->Survival.Get() : nullptr;
 	if (!Vitals || !Vitals->bIsDead) return;
 	// What UQRSurvivalComponent::Revive and HandlePlayerDied would produce.
-	Out.bIsAlive      = true;
-	Out.Health        = Vitals->MaxHealth;
-	Out.Hunger        = Vitals->MaxHunger * 0.8f;
-	Out.Thirst        = Vitals->MaxThirst * 0.8f;
-	Out.WorldLocation = GetRespawnLocation();
+	Out.bIsAlive        = true;
+	Out.Health          = Vitals->MaxHealth;
+	Out.Hunger          = QRSurvivalRules::ReviveNeed(Vitals->Hunger, Vitals->MaxHunger);
+	Out.Thirst          = QRSurvivalRules::ReviveNeed(Vitals->Thirst, Vitals->MaxThirst);
+	Out.Fatigue         = Vitals->MaxFatigue;
+	Out.Oxygen          = Vitals->MaxOxygen;
+	Out.CoreTemperature = 37.0f;
+	Out.ActiveInjuries.Reset();
+	Out.WorldLocation   = GetRespawnLocation();
 }
 
 FString AQRGameMode::GuestKeyFor(const APlayerController* PC) const
@@ -1935,7 +1947,8 @@ void AQRGameMode::WelcomeGuest(APlayerController* PC)
 	const FQRGuestSaveData* Record = GuestKey.IsEmpty() ? nullptr : GuestRecords.Find(GuestKey);
 	if (!Record)
 	{
-		GiveStarterKit(Guest);
+		// A load into a running game: they were here already and keep what they carry.
+		if (!Guest->Inventory || Guest->Inventory->Items.IsEmpty()) GiveStarterKit(Guest);
 		UE_LOG(LogTemp, Log, TEXT("[QR] Guest '%s' joined with no saved character"), *GuestKey);
 		return;
 	}

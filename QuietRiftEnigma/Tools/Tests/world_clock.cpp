@@ -36,5 +36,15 @@ int main()
 	assert(NeedsResync(Sync, 100.0f, 70.0f, 1200.0f, 2.0f));
 	// So is a changed day length.
 	assert(NeedsResync(Sync, 360.0f, 70.0f, 600.0f, 2.0f));
+
+	// A long game: the clock still takes one fast frame on day 5000, for the
+	// owner and for whoever predicts it.
+	const double Late = 5000.0*1200.0+300.0, Frame = 1.0/240.0;
+	double Clock = Late;
+	for (int I = 0; I < 240; ++I) Clock += Frame;
+	assert(std::fabs(Clock-Late-1.0) < 1e-6);
+	assert(DayNumber(Late, 1200.0f) == 5001 && std::fabs(DayProgress(Late, 1200.0f)-0.25f) < 1e-6f);
+	Sync.BaseWorldSeconds = Late;
+	assert(WorldSeconds(Sync, 10.0+Frame) > Late);
 	return 0;
 }

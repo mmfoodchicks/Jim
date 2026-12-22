@@ -82,10 +82,9 @@ namespace QRGameStateClock
 	}
 }
 
-float AQRGameState::GetWorldClockSeconds() const
+double AQRGameState::GetWorldClockSeconds() const
 {
-	return QRWorldClock::WorldSeconds(QRGameStateClock::ToRules(ClockSync),
-		static_cast<float>(GetServerWorldTimeSeconds()));
+	return QRWorldClock::WorldSeconds(QRGameStateClock::ToRules(ClockSync), GetServerWorldTimeSeconds());
 }
 
 float AQRGameState::GetDayProgress() const
@@ -103,10 +102,10 @@ bool AQRGameState::IsNight() const
 	return QRWorldClock::IsNight(GetDayProgress());
 }
 
-void AQRGameState::ServerSyncClock(float ActualWorldSeconds, float DayLengthSeconds, bool bForce)
+void AQRGameState::ServerSyncClock(double ActualWorldSeconds, float DayLengthSeconds, bool bForce)
 {
 	if (!HasAuthority()) return;
-	const float ServerNow = static_cast<float>(GetServerWorldTimeSeconds());
+	const double ServerNow = GetServerWorldTimeSeconds();
 	if (!bForce && !QRWorldClock::NeedsResync(QRGameStateClock::ToRules(ClockSync), ActualWorldSeconds,
 		ServerNow, DayLengthSeconds, QRGameStateClock::ResyncToleranceSeconds))
 	{

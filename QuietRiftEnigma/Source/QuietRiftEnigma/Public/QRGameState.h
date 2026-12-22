@@ -15,10 +15,10 @@ struct FQRClockSync
 {
 	GENERATED_BODY()
 
-	UPROPERTY() float BaseWorldSeconds  = 0.0f;
-	UPROPERTY() float BaseServerSeconds = 0.0f;
-	UPROPERTY() float Rate              = 1.0f;
-	UPROPERTY() float DayLengthSeconds  = 1200.0f;
+	UPROPERTY() double BaseWorldSeconds  = 0.0;
+	UPROPERTY() double BaseServerSeconds = 0.0;
+	UPROPERTY() float  Rate              = 1.0f;
+	UPROPERTY() float  DayLengthSeconds  = 1200.0f;
 };
 
 // What a client needs to rebuild the server's biome grid: the session
@@ -89,7 +89,7 @@ public:
 	// stars, HUD) uses these; the GameMode's own fields exist on the
 	// server only.
 	UFUNCTION(BlueprintPure, Category = "QR|Time")
-	float GetWorldClockSeconds() const;
+	double GetWorldClockSeconds() const;
 
 	// 0 = dawn, 0.25 = noon, 0.5 = sunset, 0.75 = midnight.
 	UFUNCTION(BlueprintPure, Category = "QR|Time")
@@ -104,7 +104,7 @@ public:
 	// Server: called by the GameMode after it moves its clock. Sends a new
 	// start point only when the clients' prediction has drifted (or
 	// bForce: a load, a new session).
-	void ServerSyncClock(float ActualWorldSeconds, float DayLengthSeconds, bool bForce);
+	void ServerSyncClock(double ActualWorldSeconds, float DayLengthSeconds, bool bForce);
 
 	// Server: called once the worldgen grid exists (and again when a load
 	// regenerates it).

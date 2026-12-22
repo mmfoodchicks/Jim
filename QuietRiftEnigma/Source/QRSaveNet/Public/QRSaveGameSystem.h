@@ -24,6 +24,14 @@ public:
 
 	UPROPERTY()
 	FString SaveVersion = TEXT("1.0.0");
+
+	// Written last (keep it the last property). A file cut short still reads,
+	// with everything after the cut at its default, so without this a half
+	// world would pass for a whole one and overwrite its own backup.
+	UPROPERTY()
+	int32 EndMark = 0;
+	static constexpr int32 Whole = 0x51524F4B;
+	bool IsWhole() const;
 };
 
 // Current save layout version — bump this whenever FQRGameSaveData or its nested structs change.

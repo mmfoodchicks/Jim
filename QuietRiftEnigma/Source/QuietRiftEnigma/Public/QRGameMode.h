@@ -50,8 +50,9 @@ public:
 	AQRGameMode();
 
 	// ── World Time ────────────────────────────
+	// A double: one frame is lost in a float once this passes day 109.
 	UPROPERTY(BlueprintReadOnly, Category = "World")
-	float WorldTimeSeconds = 0.0f;
+	double WorldTimeSeconds = 0.0;
 
 	UPROPERTY(BlueprintReadOnly, Category = "World")
 	int32 DayNumber = 1;
@@ -62,9 +63,9 @@ public:
 	// Game hours since the world clock started, at dawn of day 1.
 	// Monotonic: use it for cooldowns that must survive day rollover.
 	UFUNCTION(BlueprintPure, Category = "QR|Time")
-	float GetTotalGameHours() const
+	double GetTotalGameHours() const
 	{
-		return DayLengthRealSeconds > 0.0f ? WorldTimeSeconds / DayLengthRealSeconds * 24.0f : 0.0f;
+		return DayLengthRealSeconds > 0.0f ? WorldTimeSeconds / DayLengthRealSeconds * 24.0 : 0.0;
 	}
 
 	// The surface start when computed, else the level's PlayerStart, else

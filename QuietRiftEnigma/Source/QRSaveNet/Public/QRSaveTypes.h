@@ -387,6 +387,11 @@ struct QRSAVENET_API FQRNPCSaveData
 	// the colony average, as every colonist did before v16.
 	UPROPERTY() float   Morale             = -1.0f;
 
+	// SaveVersion 16: wounds. Negative = not saved; they come back whole,
+	// as every colonist did before v16.
+	UPROPERTY() float   Health             = -1.0f;
+	UPROPERTY() TArray<FQRInjury> ActiveInjuries;
+
 	// SaveVersion 16: how dirty this farmer's hands are for an Earth crop
 	// (0..3, QRCropRules.h) and the game hours a scrub still protects them.
 	UPROPERTY() float   CropContam         = 0.0f;
@@ -541,7 +546,7 @@ struct QRSAVENET_API FQRGameSaveData
 	UPROPERTY() FString SaveSlotName;
 	UPROPERTY() FDateTime SaveTimestamp;
 	UPROPERTY() int32 WorldSeed = 0;
-	UPROPERTY() float WorldTimeSeconds = 0.0f;
+	UPROPERTY() double WorldTimeSeconds = 0.0;   // older saves hold a float; it converts
 	UPROPERTY() int32 DayNumber = 0;
 
 	// Player data

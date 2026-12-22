@@ -253,6 +253,20 @@ void FQRSaveSnapshot::ApplySurvival(UQRSurvivalComponent* Surv, const FQRSurvivo
 	Surv->ActiveInjuries  = Data.ActiveInjuries;
 }
 
+void FQRSaveSnapshot::CaptureWounds(const UQRSurvivalComponent* Surv, FQRNPCSaveData& Out)
+{
+	if (!Surv) return;
+	Out.Health         = Surv->Health;
+	Out.ActiveInjuries = Surv->ActiveInjuries;
+}
+
+void FQRSaveSnapshot::ApplyWounds(UQRSurvivalComponent* Surv, const FQRNPCSaveData& Data)
+{
+	if (!Surv || Data.Health < 0.0f) return;
+	Surv->Health         = FMath::Clamp(Data.Health, 1.0f, Surv->MaxHealth);   // the dead aren't saved
+	Surv->ActiveInjuries = Data.ActiveInjuries;
+}
+
 // ── Research ─────────────────────────────────────────────────────
 
 void FQRSaveSnapshot::CaptureResearch(const UQRResearchComponent* Research, FQRResearchSaveData& Out)
