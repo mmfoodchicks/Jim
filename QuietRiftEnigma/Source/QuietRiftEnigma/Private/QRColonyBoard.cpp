@@ -1,11 +1,13 @@
 #include "QRColonyBoardComponent.h"
 #include "QRColonyActorIndex.h"
+#include "QRCampEnvoy.h"
 #include "QRCampFood.h"
 #include "QRCharacter.h"
 #include "QRColonyStateComponent.h"
 #include "QRCropRules.h"
 #include "QRDepotActor.h"
 #include "QRDragSled.h"
+#include "QRFactionCamp.h"
 #include "QRFarmPlotActor.h"
 #include "QRFramePiece.h"
 #include "QRGameMode.h"
@@ -14,8 +16,11 @@
 #include "QRItemInstance.h"
 #include "QRMissionDirector.h"
 #include "QRMissionRules.h"
+#include "QRNeighbourDirector.h"
 #include "QRNPCBrainComponent.h"
 #include "QRNPCColonist.h"
+#include "QRParleyWidget.h"
+#include "QRRefugee.h"
 #include "QRStoryDirector.h"
 #include "QRSurvivalComponent.h"
 #include "QRTeamRules.h"
@@ -30,6 +35,8 @@ namespace QRColonyOrders
 {
 	// The panel closes itself at 4.5 m; allow for a guest's lag.
 	constexpr float ReachCm=600.f;
+	// The parley panel closes itself at 8 m.
+	constexpr float TalkReachCm=950.f;
 	// Beds a depot serves: the same 80 m the work orders count stores in.
 	constexpr double FarmReachCm=8000.;
 
@@ -161,6 +168,30 @@ namespace QRColonyOrders
 		return TEXT("Lye and hot water. Their hands stay clean for two days.");
 	}
 
+	// At another camp's gate. The camp decides; this only checks who may ask.
+	static FString Parley(AQRCharacter* Player,AQRCampEnvoy* Who,int32 Action,const FGuid& Item,bool& bDone)
+	{
+		UQRColonyRelayComponent* Relay=UQRColonyRelayComponent::For(Player);
+		AQRFactionCamp* Camp=Who->Camp.Get();
+		if (!Relay || !Camp || !Who->CanTalk()) return TEXT("They will not talk to you.");
+		if (Player->GetDistanceTo(Who)>TalkReachCm) return TEXT("Come closer to talk.");
+		if (Relay->TableWith.Get()!=Camp)
+		{
+			Relay->Table.Reset();
+			Relay->TableWith=Camp;
+		}
+		return Camp->RunParley(Player,Action,Item,Relay->Table,bDone);
+	}
+
+	// People from another camp at this one's edge.
+	static FString Newcomers(AQRCharacter* Player,AQRRefugee* Who,int32 Action,bool& bDone)
+	{
+		UQRNeighbourDirector* Director=UQRNeighbourDirector::Get(Player);
+		if (!Director || !Who->CanTalk()) return TEXT("They are gone.");
+		if (Player->GetDistanceTo(Who)>TalkReachCm) return TEXT("Come closer to talk.");
+		return Director->Answer(Player,Action,bDone);
+	}
+
 	static FString Run(AQRCharacter* Player,AActor* Site,int32 Action,AActor* Subject,const FGuid& Item,FName Record,bool& bDone)
 	{
 		using namespace QRSettlement;
@@ -169,6 +200,8 @@ namespace QRColonyOrders
 		AQRGameMode* Game=World ? World->GetAuthGameMode<AQRGameMode>() : nullptr;
 		if (!Game || (Player->Survival && Player->Survival->bIsDead)) return TEXT("You cannot give orders right now.");
 		if (AQRDragSled* Sled=Cast<AQRDragSled>(Site)) return Sled->Order(Player,Action,Item,bDone);
+		if (AQRCampEnvoy* Who=Cast<AQRCampEnvoy>(Site)) return Parley(Player,Who,Action,Item,bDone);
+		if (AQRRefugee* Who=Cast<AQRRefugee>(Site)) return Newcomers(Player,Who,Action,bDone);
 		AQRDepotActor* Depot=Cast<AQRDepotActor>(Site);
 		AQRFramePiece* Frame=Cast<AQRFramePiece>(Site);
 		if ((!Depot && !(Frame && Frame->IsTerminal())) || Site->IsActorBeingDestroyed() || Player->GetDistanceTo(Site)>ReachCm)
@@ -313,6 +346,12 @@ UQRColonyRelayComponent::UQRColonyRelayComponent()
 	SetIsReplicatedByDefault(true);
 }
 
+void UQRColonyRelayComponent::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+	DOREPLIFETIME_CONDITION(UQRColonyRelayComponent, Table, COND_OwnerOnly);
+}
+
 UQRColonyRelayComponent* UQRColonyRelayComponent::For(const AQRCharacter* Player)
 {
 	return Player ? Player->FindComponentByClass<UQRColonyRelayComponent>() : nullptr;
@@ -344,6 +383,11 @@ void UQRColonyRelayComponent::Client_Answer_Implementation(const FString& Messag
 	OnAnswer.Broadcast(Message,bDone);
 }
 
+void UQRColonyRelayComponent::Client_OpenParley_Implementation(AQRNPCActor* Who)
+{
+	if (AQRCharacter* Player=Cast<AQRCharacter>(GetOwner())) UQRParleyWidget::Toggle(Player,Who);
+}
+
 // ── The director's side ─────────────────────────────────────────────────
 
 void UQRMissionDirector::TellAll(const FText& Line) const
@@ -372,6 +416,7 @@ void UQRMissionDirector::PublishBoard()
 	UWorld* World=GetWorld();
 	const AQRGameMode* Game=World ? World->GetAuthGameMode<AQRGameMode>() : nullptr;
 	if (!Game) return;
+	if (UQRNeighbourDirector* Neighbours=UQRNeighbourDirector::Get(this)) Neighbours->Look();
 	if (!Board)
 	{
 		AGameStateBase* State=World->GetGameState();

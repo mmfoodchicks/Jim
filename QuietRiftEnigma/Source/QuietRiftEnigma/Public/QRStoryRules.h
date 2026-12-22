@@ -53,6 +53,14 @@ namespace QRStory
 		F_Batteries,
 		F_PoweredBenches,   // benches running on the grid right now
 		F_CampsFound,       // other camps written into the journal
+		F_CampsMet,         // other camps somebody has talked with
+		F_CampDealings,     // trades made with them and gifts they took, in all
+		F_CampsWonOver,     // camps you dealt with that are on good terms with you
+		F_GroupsCame,       // groups from other camps that reached the colony
+		F_GroupsAnswered,   // of those, taken in or sent away
+		F_PostsDown,        // posts round the capital put out of action
+		F_Beacons,          // beacon arrays standing, or one that was heard before it was taken down
+		F_SignalHours,      // hours on the air, of the one that has sent the most
 		F_RemnantsStudied,  // Remnant pages in the journal
 		F_RefPrinthead,     // REF_REMNANT_PRINTHEAD understood
 		F_RefCapsule,       // REF_ENCRYPTED_CORE_CAPSULE understood
@@ -65,7 +73,9 @@ namespace QRStory
 		F_Reported,         // the outcome record is written
 		F_WorldSurvivors,   // living survivors in the world, joined or not
 		F_WorldCamps,       // other camps that exist in this world
+		F_WorldTalkers,     // the ones among them that would talk to you
 		F_WorldRemnants,    // Remnant sites that exist in this world
+		F_WorldPosts,       // posts round the capital, standing or not
 		F_Count
 	};
 	using Facts = std::array<int, F_Count>;
@@ -78,7 +88,7 @@ namespace QRStory
 	};
 
 	// Where a hint may point. Only places the player would know about.
-	enum class Where : unsigned char { Nowhere, Survivor, OwnCamp };
+	enum class Where : unsigned char { Nowhere, Survivor, OwnCamp, Newcomers, Post };
 
 	struct Line
 	{
@@ -90,13 +100,14 @@ namespace QRStory
 		Fact Cap = F_None;
 	};
 
+	inline constexpr int MaxLines = 5;
 	struct Row
 	{
 		const char* Id;
 		int Act;                // 0..5, 6 = epilogue
 		const char* Title;
 		const char* Story;      // why, in the journal
-		Line Lines[5];
+		Line Lines[MaxLines];
 		const char* Hint;       // how or where, in the tracker
 		const char* Changed;    // the toast when it completes, and the journal's closing line
 		Status State;
@@ -239,13 +250,18 @@ namespace QRStory
 		{"MQ_016", 3, "Not Alone",
 			"Yours is not the only camp on this moon.",
 			{{"Find another camp", F_CampsFound, 1}},
-			"Explore further out. Get within sight of another camp and it is written into your journal. Keep your distance: you do not know them yet.",
+			"Explore further out. Get within sight of another camp and it is written into your journal. Look before you walk in: some talk, some do not.",
 			"You know where one of the other camps is. It is in Places in your journal.", Status::Mapped,
-			"There is no diplomacy screen and every camp raids. Mapped to seeing a camp (within 250 m), which records it in the journal. 'Without starting a fight' is not checked.",
+			"Mapped to seeing a camp (within 250 m), which records it in the journal. 'Without starting a fight' is not checked.",
 			false, F_WorldCamps},
 		{"MQ_017", 3, "Terms of Trust",
-			"", {}, "", "", Status::NotYet,
-			"Nothing in the game changes a camp's trust: UQRFactionComponent::ModifyTrust has no caller, and there is no trade, prisoner or aid action."},
+			"They are as careful of you as you are of them. Somebody has to walk up and speak first.",
+			{{"Talk with someone at another camp", F_CampsMet, 1}, {"Help a camp or trade with one, two times", F_CampDealings, 2},
+			 {"Win one camp's trust", F_CampsWonOver, 1}},
+			"A camp that talks keeps someone at its edge. Press F on them. Food, clean water or medicine they are short of wins trust, and trust opens trade.",
+			"One camp trusts you now. They trade with you, and they will not raid you.", Status::Mapped,
+			"The sheet's shared route and prisoner exchange do not exist. Mapped to its other two: aid and trade at a camp's gate (QRCampTrade.cpp).",
+			false, F_WorldTalkers},
 		{"MQ_018", 3, "Occupied Signal",
 			"Some of what stands on this moon was not built by anyone from the Meridian.",
 			{{"Find a Remnant site and study it", F_RemnantsStudied, 1}},
@@ -275,14 +291,26 @@ namespace QRStory
 			"Intel Fragments exist as loot but nothing reads them, and there is no map to show a search region on. Mapped to holding three. No region is revealed.",
 			false, F_None},
 		{"MQ_022", 4, "The Human Cost",
-			"", {}, "", "", Status::NotYet,
-			"No refugee group, custody or camp collapse exists."},
+			"Camps fail out here. The people in them do not stop needing somewhere to be.",
+			{{"Meet people who left another camp", F_GroupsCame, 1}, {"Take them in or send them away", F_GroupsAnswered, 1}},
+			"They come to the edge of your camp and wait there. Press F to hear them out. They do not wait forever.",
+			"You decided who may stay. Your camp and theirs will both remember it.", Status::Mapped,
+			"Accept and refuse are real choices (UQRNeighbourDirector). Escorting them elsewhere and trading custody are left out. The story sends a group itself when no camp has lost one.",
+			false, F_WorldCamps, Where::Newcomers},
 		{"MQ_023", 4, "Capital Approach",
-			"", {}, "", "", Status::NotYet,
-			"AQRSatelliteOutpost is never spawned by worldgen and SetDestroyed has no caller."},
+			"The capital does not reach this far by itself. Its posts do the reaching.",
+			{{"Put two of the capital's posts out of action", F_PostsDown, 2, F_WorldPosts}},
+			"They stand in rings around the capital, and the closer in, the harder. Deal with the guards, press F at the post, then stay close until the work is done.",
+			"Two posts are silent. The capital's raids are rarer or smaller for it, and every further post counts.", Status::Mapped,
+			"Each post keeps one of the sheet's four systems: relay, holding pen, armory, power tap (QROutpostRules.h). There is no way to bypass one without putting it out of action.",
+			false, F_WorldPosts, Where::Post},
 		{"MQ_024", 5, "The Long Signal",
-			"", {}, "", "", Status::NotYet,
-			"No beacon piece and no startup event. TN_COMMS_T3 unlocks nothing that can be built."},
+			"Nobody can come for you if nobody knows you are here. Say it loud enough, for long enough.",
+			{{"Build a Beacon Array", F_Beacons, 1}, {"Keep it on the air for 24 hours", F_SignalHours, 24}},
+			"Research Communications Tier 3 first. The array takes 8 kW, all of it. When the power fails the hours run back, and hours you sleep through do not count. Raiders hear it too.",
+			"Somebody answered. The council can choose rescue now. Camp morale rose.", Status::Mapped,
+			"The sheet's Relay Bastion cannot be claimed, so the array is built at camp. Its start-up is a full day on the air, and camps that raid wait half as long between raids meanwhile (QRPowerRules.h). Predators do not react to it.",
+			true, F_None, Where::Nowhere, 5.f},
 		{"MQ_025", 5, "Escape Hardware",
 			"", {}, "", "", Status::NotYet,
 			"No launch, guidance or cryopod reference component exists in DT_ReferenceComponents."},
@@ -293,21 +321,21 @@ namespace QRStory
 			 {"Six survivors in camp", F_Recruits, 6, F_WorldSurvivors}},
 			"All five must be true at the same time. Your leaders tell you what is short.",
 			"The camp can carry itself. Camp morale rose.", Status::Mapped,
-			"Faction treaties do not exist and are left out. Food, power, defence, morale and people are read from the colony, all at once.",
+			"Faction treaties are left out: trust with other camps is its own chapter. Food, power, defence, morale and people are read from the colony, all at once.",
 			true, F_None, Where::Nowhere, 5.f},
 		{"MQ_027", 5, "The Last Council",
-			"The camp can last. Now it has to decide what it is for.",
+			"There is more than surviving now. The camp has to decide what it is for.",
 			{{"Decide the colony's course", F_Committed, 1}},
-			"Open the journal (K), choose Story, then The Last Council. Only a course the camp can really follow is offered.",
-			"The colony has chosen to stay.", Status::Mapped,
-			"There is no debate scene. The choice is made on the journal's council page. Only settlement can be chosen today; rescue and escape say what is missing.",
+			"Open the journal (K), choose Story, then The Last Council. A course the camp has not earned says what is missing, and stays open until you choose.",
+			"The colony has chosen its course.", Status::Mapped,
+			"There is no debate scene. The choice is made on the journal's council page. Any one of the three chapters before it opens the council; each opens its own course.",
 			false, F_None, Where::Nowhere, 5.f},
 		{"MQ_028", 5, "Hold Until Dawn",
 			"A choice only counts if you are still here in the morning.",
 			{{"Keep the camp alive until the next dawn", F_DawnsHeld, 1}},
 			"Stay close to camp tonight. Keep the fire fed and the weapon rack stocked.",
 			"Dawn. The camp held.", Status::Mapped,
-			"No final event is scripted and none was added. Camps raid on their own clock; the mission is the next dawn after the choice.",
+			"No final event is scripted and none was added. Camps raid on their own clock; the mission is the next dawn after the choice, and for rescue one with the beacon on the air (DawnCounts).",
 			false, F_None},
 		{"MQ_029", 6, "What We Built",
 			"This is the record of what the colony became.",
@@ -327,6 +355,14 @@ namespace QRStory
 		for (int I = 0; I < Count; ++I) if (Id == Table[I].Id) return I;
 		return -1;
 	}
+	// Three ways lead to the council: a signal, a craft, or a camp that can
+	// last. Any one of them opens it. The others can still be finished until
+	// the council has chosen, and none of them has to come first.
+	inline constexpr int FirstWay = Find("MQ_024"), LastWay = Find("MQ_026"), Council = Find("MQ_027");
+	inline constexpr Mask AllWays = Bit(Council) - Bit(FirstWay);
+	static_assert(FirstWay >= 0 && LastWay == FirstWay + 2 && Council == LastWay + 1);
+	constexpr bool IsWay(int Index) { return Index >= FirstWay && Index <= LastWay; }
+
 	constexpr int LineCount(const Row& R)
 	{
 		int N = 0;
@@ -356,13 +392,40 @@ namespace QRStory
 	// The world has nothing for this mission to be about.
 	constexpr bool Absent(const Row& R, const Facts& World) { return R.Needs != F_None && World[R.Needs] <= 0; }
 
+	// Which of the three ways to show: the furthest of those somebody has
+	// begun. The camp itself is always under way, so it is the last answer.
+	constexpr int WayToShow(Mask Skipped, const Facts& World)
+	{
+		int Best = LastWay, BestMet = 0, BestOf = 1;
+		for (int I = FirstWay; I < LastWay; ++I)
+		{
+			if (!Playable(Table[I]) || (Skipped & Bit(I))) continue;
+			const int All = LineCount(Table[I]);
+			int Met = 0;
+			for (int L = 0; L < All; ++L) if (LineMet(Table[I].Lines[L], World)) ++Met;
+			if (Met * BestOf > BestMet * All) { Best = I; BestMet = Met; BestOf = All; }
+		}
+		return Best;
+	}
+
 	// The mission to show: the first playable one neither finished nor
 	// skipped. -1 when the story is over.
-	constexpr int Current(Mask Finished, Mask Skipped)
+	constexpr int Current(Mask Finished, Mask Skipped, const Facts& World)
 	{
 		for (int I = 0; I < Count; ++I)
-			if (Playable(Table[I]) && !((Finished | Skipped) & Bit(I))) return I;
+		{
+			if (!Playable(Table[I]) || ((Finished | Skipped) & Bit(I))) continue;
+			if (!IsWay(I)) return I;
+			if (!(Finished & AllWays)) return WayToShow(Skipped, World);
+		}
 		return -1;
+	}
+
+	// A way that can be worked on: the story has come this far and the
+	// council has not chosen.
+	constexpr bool WayOpen(int Way, int Shown, Mask Finished, Mask Skipped)
+	{
+		return IsWay(Way) && (IsWay(Shown) || Shown == Council) && Playable(Table[Way]) && !((Finished | Skipped) & Bit(Way));
 	}
 
 	struct Step
@@ -378,20 +441,28 @@ namespace QRStory
 	constexpr Step Advance(Mask& Finished, Mask& Skipped, unsigned Remembered, const Facts& World)
 	{
 		Step Out;
-		int Now = Current(Finished, Skipped);
+		// Once the course is chosen nothing before the council opens again:
+		// neither the ways not taken, nor chapters an older save never had.
+		if (World[F_Committed]) Skipped |= ~Finished & (Bit(Council) - 1u);
+		int Now = Current(Finished, Skipped, World);
 		while (Now >= 0 && Absent(Table[Now], World))
 		{
 			Skipped |= Bit(Now);
 			Remembered = 0;
-			Now = Current(Finished, Skipped);
+			Now = Current(Finished, Skipped, World);
 		}
 		if (Now < 0) return Out;
+		// The ways are looked at together, whichever of them is shown.
+		int Ready = -1;
+		for (int I = FirstWay; I <= LastWay && Ready < 0; ++I)
+			if (WayOpen(I, Now, Finished, Skipped) && Done(Table[I], Latch(Table[I], World, 0u))) Ready = I;
 		const unsigned Bits = Latch(Table[Now], World, Remembered);
-		if (Done(Table[Now], Bits))
+		if (Ready < 0 && Done(Table[Now], Bits)) Ready = Now;
+		if (Ready >= 0)
 		{
-			Finished |= Bit(Now);
-			Out.Completed = Now;
-			Out.Mission = Current(Finished, Skipped);
+			Finished |= Bit(Ready);
+			Out.Completed = Ready;
+			Out.Mission = Current(Finished, Skipped, World);
 			return Out;
 		}
 		Out.Mission = Now;
@@ -405,7 +476,7 @@ namespace QRStory
 	{
 		for (int Guard = 0; Guard < Count; ++Guard)
 			if (Advance(Finished, Skipped, 0, World).Completed < 0) break;
-		return Current(Finished, Skipped);
+		return Current(Finished, Skipped, World);
 	}
 
 	// "2 / 4", or empty for a yes-or-no line.
@@ -447,18 +518,50 @@ namespace QRStory
 	// ── The ending ───────────────────────────────────────────────
 	enum class Ending : unsigned char { None, Rescue, Escape, Settlement };
 
-	// Whether the council may choose it today, and if not, why, in words.
-	constexpr const char* EndingBlock(Ending Path)
+	// Whether the council may choose it, and if not, why, in words. Each
+	// course is earned by its own chapter.
+	constexpr const char* EndingBlock(Ending Path, Mask Finished)
 	{
-		return Path == Ending::Settlement ? nullptr :
-			Path == Ending::Rescue ? "Not within reach. The camp has no beacon that could carry that far." :
-			Path == Ending::Escape ? "Not within reach. Nothing recovered so far could lift a craft off this moon." :
-			"Not a course.";
+		if (Path == Ending::Settlement) return Finished & Bit(Find("MQ_026")) ? nullptr :
+			"Not yet. The camp cannot carry itself. Permanent Foothold, under Story, says what is short.";
+		if (Path == Ending::Rescue) return Finished & Bit(Find("MQ_024")) ? nullptr :
+			"Not yet. Nobody beyond this moon has heard you. A Beacon Array on the air for a full day would change that.";
+		if (Path == Ending::Escape) return Finished & Bit(Find("MQ_025")) ? nullptr :
+			"Not within reach. Nothing recovered so far could lift a craft off this moon.";
+		return "Not a course.";
 	}
 	constexpr const char* EndingName(Ending Path)
 	{
 		return Path == Ending::Settlement ? "Stay and settle" : Path == Ending::Rescue ? "Signal for rescue" :
 			Path == Ending::Escape ? "Build a way off" : "Undecided";
+	}
+	// On the council's card: what the choice means, said before it is made.
+	constexpr const char* EndingPromise(Ending Path)
+	{
+		return Path == Ending::Settlement ? "Make this moon home. The camp you built is the colony." :
+			Path == Ending::Rescue ? "Keep the beacon on the air through the coming night so they can find you, and hold the camp until they come." : "";
+	}
+	// The council's answer when it has chosen.
+	constexpr const char* EndingDecided(Ending Path)
+	{
+		return Path == Ending::Settlement ? "It is decided. The colony stays." :
+			Path == Ending::Rescue ? "It is decided. The colony holds on until they come." : "It is decided.";
+	}
+
+	// The night after the choice (MQ_028). Settling asks only for a dawn;
+	// the others also for the thing they hang on, or the next dawn is tried.
+	constexpr bool DawnCounts(Ending Path, bool bBeaconOnAir)
+	{
+		return Path == Ending::Rescue ? bBeaconOnAir : Path != Ending::None;
+	}
+	constexpr const char* DawnMissed(Ending Path)
+	{
+		return Path == Ending::Rescue ? "Dawn came and the beacon was silent. Keep it on the air through the next night." : "";
+	}
+	// Added to that chapter's hint.
+	constexpr const char* HoldHint(Ending Path)
+	{
+		return Path == Ending::Rescue ? "The Beacon Array has to be on the air when the sun comes up. Solar panels will not carry it through the night." : "";
 	}
 
 	// Everything the record is written from. Filled from the live world.
@@ -492,6 +595,8 @@ namespace QRStory
 		Out.push_back("Day " + std::to_string(std::max(O.Day, 1)) + ". The colony chose: " +
 			(O.Path == Ending::Settlement ? "to stay and settle." : O.Path == Ending::Rescue ? "to signal for rescue." :
 			 O.Path == Ending::Escape ? "to build a way off." : "nothing yet."));
+		if (O.Path == Ending::Rescue)
+			Out.push_back("The signal was heard. A ship has the camp's position and will come when this moon can next be reached. There will not be room for everyone.");
 		Out.push_back(O.Living.empty() ? std::string("Nobody else lives in the camp. You held it alone.")
 			: Plural(int(O.Living.size()), "survivor lives", "survivors live") + " in the camp: " + Names(O.Living) + ".");
 		Out.push_back(O.Lost.empty() ? std::string("Nobody who joined the camp was lost.")
@@ -511,5 +616,11 @@ namespace QRStory
 			Plural(O.Parts, "recovered part", "recovered parts") + " understood.");
 		Out.push_back("The story so far: " + std::to_string(O.MissionsDone) + " of " + std::to_string(Count) + " chapters.");
 		return Out;
+	}
+	// Under the record, in the journal.
+	constexpr const char* ReportFooter(Ending Path)
+	{
+		return Path == Ending::Rescue ? "Written on the morning the beacon had carried through the night. The colony goes on." :
+			"Written on the morning the camp held. The colony goes on.";
 	}
 }

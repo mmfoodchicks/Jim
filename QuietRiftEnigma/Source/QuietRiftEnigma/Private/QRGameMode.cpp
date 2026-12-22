@@ -24,6 +24,8 @@
 #include "QRInventoryComponent.h"
 #include "QRMissionDirector.h"
 #include "QRFactionCamp.h"
+#include "QRCampEnvoy.h"
+#include "QRRefugee.h"
 #include "QRCampSimComponent.h"
 #include "QRSkyManager.h"
 #include "QRWeatherFXManager.h"
@@ -1209,6 +1211,7 @@ void AQRGameMode::CaptureCamps(UWorld* W, TArray<FQRCampSaveData>& Out) const
 		C.LastCreditedSerial   = St.LastCreditedSerial;
 		C.PopulationFraction   = PopFrac;
 		C.bLeaderDead          = !It->IsLeaderAlive();
+		It->CaptureNeighbour(C);
 		Out.Add(C);
 	}
 }
@@ -1239,6 +1242,7 @@ void AQRGameMode::RestoreCamps(UWorld* W, const TArray<FQRCampSaveData>& Camps)
 		St.LastCreditedSerial   = C.LastCreditedSerial;
 		Sim->RestoreSavedState(St, C.PopulationFraction);
 		if (C.bLeaderDead) It->RestoreLeaderDead();
+		It->RestoreNeighbour(C);
 		++Matched;
 	}
 	UE_LOG(LogTemp, Log, TEXT("[QR] Restored %d/%d faction camps"), Matched, Camps.Num());
@@ -1614,6 +1618,9 @@ bool AQRGameMode::BuildSaveData(FQRGameSaveData& Data)
 				// of permanent hostile "residents".
 				if (NPC->Survival && NPC->Survival->bIsDead) continue;
 				if (NPC->FindComponentByClass<UQRRaidPartyAI>()) continue;
+				// Their camp sends somebody again, and people asking to stay
+				// come back from their own record (UQRNeighbourDirector).
+				if (NPC->IsA<AQRCampEnvoy>() || NPC->IsA<AQRRefugee>()) continue;
 
 				FQRNPCSaveData N;
 #if WITH_EDITOR

@@ -105,6 +105,12 @@ public:
 	// the colony's food study; this module cannot see research.
 	static float (*SpoilScaleFor)(const UObject* WorldContext);
 
+	// How fast food goes off inside THIS inventory: 1 = as listed, 0.25 = keeps
+	// four times as long, 0 = not at all. A pantry, a sealed crate or a cold
+	// store sets it on the server; a pack or a plain shelf leaves it at 1.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Inventory", meta = (ClampMin = "0.0"))
+	float SpoilScale = 1.0f;
+
 	// ── State ────────────────────────────────
 	UPROPERTY(BlueprintReadOnly, ReplicatedUsing = OnRep_Items, Category = "Inventory")
 	TArray<TObjectPtr<UQRItemInstance>> Items;

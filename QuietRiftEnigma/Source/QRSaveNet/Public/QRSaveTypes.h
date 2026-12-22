@@ -106,6 +106,27 @@ struct QRSAVENET_API FQRCampSaveData
 	UPROPERTY() float PopulationFraction = 0.0f;
 	// SaveVersion 16: the camp's leader died in a raid. Older saves: alive.
 	UPROPERTY() bool bLeaderDead = false;
+	// SaveVersion 16: the camp as a neighbour (AQRFactionCamp). False on an
+	// older save: the camp starts where its kind starts (QRCampRules.h).
+	UPROPERTY() bool bNeighbour = false;
+	UPROPERTY() float Trust = 0.0f;           // towards the player's colony
+	UPROPERTY() float QuietHours = 0.0f;      // since somebody last spoke with them
+	UPROPERTY() float GateShutHours = 0.0f;   // nobody stands at the gate for this long
+	UPROPERTY() int32 GateKeeper = 0;         // how many have stood there before
+	// Food, water and medicine in person-days (negative = not counted yet),
+	// and the goods they have out, put there on ShelfDay.
+	UPROPERTY() float Food = -1.0f;
+	UPROPERTY() float Water = -1.0f;
+	UPROPERTY() float Medicine = -1.0f;
+	UPROPERTY() TArray<FQRItemSaveData> Goods;
+	UPROPERTY() int32 ShelfDay = 0;
+	UPROPERTY() float AidToday = 0.0f;        // trust already won today by help
+	UPROPERTY() float TradeToday = 0.0f;      // and by trade
+	UPROPERTY() bool bMet = false;            // somebody has talked with them
+	UPROPERTY() int32 Dealings = 0;           // deals made and gifts taken, ever
+	UPROPERTY() bool bFallen = false;         // given up: nobody lives there any more
+	UPROPERTY() int32 Leaving = 0;            // reasons to walk out not acted on yet (a bit per QRCamp::Why)
+	UPROPERTY() int32 HungerLeft = 0;         // gone from hunger since the last group
 };
 
 // Serializable weapon runtime state (per-equipped weapon on a survivor)
@@ -544,8 +565,45 @@ struct QRSAVENET_API FQRStorySaveData
 	// The council's course (QRStory::Ending) and the day it was chosen.
 	UPROPERTY() uint8 Ending=0;
 	UPROPERTY() int32 CommitDay=0;
+	// The dawn after it: the last one judged, and whether one counted.
+	UPROPERTY() int32 DawnJudged=0;
+	UPROPERTY() bool bDawnHeld=false;
+	// A beacon was answered. Stays true when it is taken down.
+	UPROPERTY() bool bSignalHeard=false;
 	// The outcome record, one sentence per entry, as written at the ending.
 	UPROPERTY() TArray<FString> Report;
+};
+
+// SaveVersion 16: one of the capital's posts (AQRCapitalOutpost).
+USTRUCT()
+struct QRSAVENET_API FQRPostSaveData
+{
+	GENERATED_BODY()
+	UPROPERTY() FName Id;
+	UPROPERTY() bool bDown=false;          // out of action
+	UPROPERTY() int32 GuardsLeft=-1;       // -1 = full strength
+	UPROPERTY() float Relief=0.0f;         // hours towards the next guard
+	UPROPERTY() float Work=0.0f;           // 0..1 of the job done
+};
+
+// SaveVersion 16: people who left another camp and ask to be let into the
+// player's (UQRNeighbourDirector). One group at a time.
+USTRUCT()
+struct QRSAVENET_API FQRNeighbourSaveData
+{
+	GENERATED_BODY()
+	UPROPERTY() int32 Count=0;             // how many of them are left; 0 = no group
+	UPROPERTY() FName FromCamp;
+	UPROPERTY() uint8 Reason=0;            // QRCamp::Why
+	UPROPERTY() float HoursToArrive=0.0f;  // more than 0 = still on the way
+	UPROPERTY() float HoursWaiting=0.0f;   // at the edge of the camp
+	UPROPERTY() float HoursSince=9999.0f;  // since the last group set out
+	UPROPERTY() int32 Groups=0;            // reached the colony so far (also their dice)
+	UPROPERTY() int32 Answered=0;          // of those, taken in, sent away or gone
+	UPROPERTY() int32 TakenIn=0;           // people
+	UPROPERTY() int32 SentAway=0;
+	// The posts round the capital. One this has no row for is as worldgen made it.
+	UPROPERTY() TArray<FQRPostSaveData> Posts;
 };
 
 // Top-level save game structure
@@ -597,6 +655,7 @@ struct QRSAVENET_API FQRGameSaveData
 	UPROPERTY() TArray<FQRDirectiveSaveData> Directives;
 	// Main questline. Unreleased v16 field: the default is a save from before the story.
 	UPROPERTY() FQRStorySaveData Story;
+	UPROPERTY() FQRNeighbourSaveData Neighbours;
 
 	// SaveVersion 16: contamination on each farm bed (empty = clean beds).
 	UPROPERTY() TArray<FQRPlotHygieneSaveData> PlotHygiene;

@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
 #include "QRTypes.h"
+#include "QROutpostRules.h"
 #include "QRSatelliteOutpost.generated.h"
 
 class UQRFactionComponent;
@@ -14,7 +15,8 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnOutpostTierChanged, AQRSatellite
 // A Vanguard satellite outpost — one of the rings of armed positions that surround the Concordat.
 // Placed by world generation or the level designer; registers with its parent AQRVanguardColony
 // at BeginPlay. Difficulty tier is computed from distance to the Concordat at runtime, making
-// outposts naturally harder the closer the player gets to the Rift.
+// outposts naturally harder the closer the player gets to the Rift. The body, the guards and
+// what a player can do there are the game module's (AQRCapitalOutpost).
 UCLASS(BlueprintType, Blueprintable)
 class QRCOMBATTHREAT_API AQRSatelliteOutpost : public AActor
 {
@@ -35,7 +37,7 @@ public:
 	// ── Difficulty ───────────────────────────
 	// Tier computed at BeginPlay from distance to the Concordat.
 	// Can be overridden in the editor for hand-tuned encounters.
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Outpost")
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, ReplicatedUsing = OnRep_Tier, Category = "Outpost")
 	EQRVanguardHardpointTier HardpointTier = EQRVanguardHardpointTier::ListeningPost;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Outpost")
@@ -44,21 +46,21 @@ public:
 	// Distance thresholds (meters from the Concordat) that define each tier:
 	// a tier covers distances up to its MaxDistM (InnerSanctum <= 1 km,
 	// Hardpoint <= 2.5 km, ForwardPost <= 5 km, ListeningPost beyond).
-	// Defaults match a ~10km map; tune in BP_QRSatelliteOutpost for your world size.
+	// The numbers live in QROutpostRules.h, where worldgen reads them too.
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Outpost|Tiers")
-	float ListeningPostMaxDistM = 8000.0f;
+	float ListeningPostMaxDistM = QROutpost::ListeningM;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Outpost|Tiers")
-	float ForwardPostMaxDistM   = 5000.0f;
+	float ForwardPostMaxDistM   = QROutpost::ForwardM;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Outpost|Tiers")
-	float HardpointMaxDistM     = 2500.0f;
+	float HardpointMaxDistM     = QROutpost::HardpointM;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Outpost|Tiers")
-	float InnerSanctumMaxDistM  = 1000.0f;
+	float InnerSanctumMaxDistM  = QROutpost::SanctumM;
 
 	// ── State ─────────────────────────────────
-	UPROPERTY(BlueprintReadOnly, Replicated, Category = "Outpost")
+	UPROPERTY(BlueprintReadOnly, ReplicatedUsing = OnRep_Down, Category = "Outpost")
 	bool bIsDestroyed = false;
 
 	UPROPERTY(BlueprintReadOnly, Replicated, Category = "Outpost")
@@ -88,9 +90,13 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Outpost")
 	EQRRaidExperienceTier GetRaidTier() const;
 
-	// Mark this outpost as player-controlled (captured or destroyed).
+	// Mark this outpost as player-controlled (captured or destroyed). bRestored:
+	// a save says so; the capital has been angry about it already.
 	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Outpost")
-	void SetDestroyed();
+	void SetDestroyed(bool bRestored = false);
+
+	// An older save, loaded over a session in which it had fallen.
+	void SetHeld();
 
 	// (IssueRaid(AQRRaidScheduler*) removed 2026-12-10 with the dead raid
 	// scheduler, audit S4-G4. Raids come from camp sims; the Concordat's
@@ -98,4 +104,9 @@ public:
 
 	virtual void BeginPlay() override;
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+
+protected:
+	// What a guest's machine does when these arrive; the subclass has the body.
+	UFUNCTION() virtual void OnRep_Tier() {}
+	UFUNCTION() virtual void OnRep_Down() {}
 };

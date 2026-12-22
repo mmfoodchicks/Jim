@@ -264,6 +264,8 @@ private:
 	void SpawnOnePOI(const FQRPOIPlacement& P, const UQRWorldGenSubsystem* Sub);
 	// The Concordat garrison camp beside the capital (after every POI).
 	void SpawnConcordatGarrison();
+	// The posts round it (AQRCapitalOutpost), last of all: ids follow the order.
+	void SpawnCapitalPosts(const UQRWorldGenSubsystem& Sub);
 	void SpawnFauna();
 	// Fills an empty FaunaRulesPerBiome from the FR_<Biome> assets
 	// (with aliases for biomes that have no rule of their own).

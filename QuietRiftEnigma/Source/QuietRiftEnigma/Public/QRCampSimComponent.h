@@ -57,6 +57,15 @@ struct QUIETRIFTENIGMA_API FQRCampState
 	// as a success once (LastCreditedSerial), not once per returner.
 	UPROPERTY(BlueprintReadOnly) int32 NextRaidSerial = 1;
 	UPROPERTY(BlueprintReadOnly) int32 LastCreditedSerial = 0;
+
+	// Food, water and medicine put by, in person-days (QRCamp::Store,
+	// QRCampRules.h): a person gets through one of each in a day.
+	// Negative = this camp has not counted yet.
+	UPROPERTY() float Stock[3] = { -1.0f, -1.0f, -1.0f };
+
+	// How many hunger has driven out since a group of them last reached the
+	// colony (UQRNeighbourDirector).
+	UPROPERTY() int32 HungerLeft = 0;
 };
 
 
@@ -236,6 +245,12 @@ public:
 		meta = (ClampMin = "0", ClampMax = "10"))
 	float ConditionGatedSkillFloor = 6.5f;
 
+	// The wait between raids times Gap, the party times Size: what the
+	// capital's lost posts cost it, and a beacon that calls everybody
+	// (AQRFactionCamp::PassHours sets both).
+	float RaidGapScale  = 1.0f;
+	float RaidSizeScale = 1.0f;
+
 	// ── State ─────────────────────────────────────────────────────
 
 	UPROPERTY(BlueprintReadOnly, Category = "QR|Camp|State")
@@ -314,12 +329,22 @@ public:
 	// into the garrison, which is where these soldiers return on load).
 	int32 GetMarchingRaidCount() const { return MarchingRaids.Num(); }
 
+	// The stores (QRCamp::Store). Everything traded or given goes through here.
+	float StoredDays(int32 What) const;               // days left for everybody
+	void  AddToStore(int32 What, float PersonDays);   // negative takes out
+	// The same number on every load: dice for the stores and the shelf.
+	uint32 CampSeed() const;
+
 	// Designer hook -- Remnant/cult camps spawn as Fanatic regardless of
 	// their kill count. Set true on the BP class for that faction.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "QR|Camp|Raid")
 	bool bForceFanaticTier = false;
 
 private:
+	void AdvanceStores(float Days);
+	void EnsureStores();
+	float HungerDays = 0.0f;   // since the last one left with nothing to eat
+
 	void TryDecideRaid();
 	// Commit a party and start its march (shared by TryDecideRaid and
 	// ForceLaunchRaid).

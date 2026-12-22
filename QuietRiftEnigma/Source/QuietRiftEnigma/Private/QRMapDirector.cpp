@@ -199,7 +199,7 @@ void UQRMapDirector::CollectPlaces(TArray<FPlace>& Out) const
 		Add(EMark::Landmark,It->GetActorLocation(),(It->DisplayName.IsEmpty() ?
 			AQRMinorPOIActor::ArchetypeDisplayName(It->ArchetypeId) : It->DisplayName).ToString());
 	for (TActorIterator<AQRRemnantSite> It(World); It; ++It) Add(EMark::Remnant,It->GetActorLocation(),FString());
-	for (TActorIterator<AQRFactionCamp> It(World); It; ++It) Add(EMark::Camp,It->GetActorLocation(),It->DisplayName.ToString(),QRMap::CampSightM);
+	for (TActorIterator<AQRFactionCamp> It(World); It; ++It) Add(EMark::Camp,It->GetActorLocation(),It->Title(),QRMap::CampSightM);
 	for (TActorIterator<AQRVanguardColony> It(World); It; ++It) Add(EMark::Camp,It->GetActorLocation(),It->ColonyName.ToString(),QRMap::CampSightM);
 	for (TActorIterator<AQRCaveEntrance> It(World); It; ++It) Add(EMark::Cave,It->GetActorLocation(),It->DisplayName.ToString());
 	for (TActorIterator<AQRWaterSource> It(World); It; ++It)
@@ -653,6 +653,7 @@ bool UQRMapDirector::GetsHurt(const FQRScoutTrip& Trip, const AQRNPCColonist& Sc
 	bool bStrangers = false;
 	for (TActorIterator<AQRFactionCamp> It(GetWorld()); It && !bStrangers; ++It)
 	{
+		if (It->OnGoodTerms()) continue;
 		for (int I=0; I<=16 && !bStrangers; ++I)
 		{
 			const QRMap::FSpot P = QRMap::TripPoint(Trip.HomeX,Trip.HomeY,Trip.Sector,Trip.ReachM,I/16.0,Playable);

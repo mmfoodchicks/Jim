@@ -29,8 +29,11 @@ void UQRFactionComponent::ModifyTrust(FGameplayTag OtherFaction, float Delta)
 	FQRFactionRelation* Rel = FindRelation(OtherFaction);
 	if (!Rel)
 	{
-		InitRelation(OtherFaction, EQRFactionStance::Neutral, Delta);
-		return;
+		// First contact starts at zero; the change below then counts like any
+		// other (it used to skip the limits, the stance and the events).
+		InitRelation(OtherFaction, EQRFactionStance::Neutral);
+		Rel = FindRelation(OtherFaction);
+		if (!Rel) return;
 	}
 
 	Rel->TrustScore = FMath::Clamp(Rel->TrustScore + Delta, -100.0f, 100.0f);
@@ -38,16 +41,19 @@ void UQRFactionComponent::ModifyTrust(FGameplayTag OtherFaction, float Delta)
 	RecalculateStance(*Rel);
 }
 
+EQRFactionStance UQRFactionComponent::StanceFor(float Trust)
+{
+	if (Trust >=  60.0f) return EQRFactionStance::Allied;
+	if (Trust >=  25.0f) return EQRFactionStance::Friendly;
+	if (Trust >= -20.0f) return EQRFactionStance::Neutral;
+	if (Trust >= -60.0f) return EQRFactionStance::Hostile;
+	return EQRFactionStance::AtWar;
+}
+
 void UQRFactionComponent::RecalculateStance(FQRFactionRelation& Relation)
 {
-	EQRFactionStance OldStance = Relation.Stance;
-	float T = Relation.TrustScore;
-
-	if      (T >=  60.0f) Relation.Stance = EQRFactionStance::Allied;
-	else if (T >=  25.0f) Relation.Stance = EQRFactionStance::Friendly;
-	else if (T >= -20.0f) Relation.Stance = EQRFactionStance::Neutral;
-	else if (T >= -60.0f) Relation.Stance = EQRFactionStance::Hostile;
-	else                  Relation.Stance = EQRFactionStance::AtWar;
+	const EQRFactionStance OldStance = Relation.Stance;
+	Relation.Stance = StanceFor(Relation.TrustScore);
 
 	if (Relation.Stance != OldStance)
 		OnStanceChanged.Broadcast(Relation.OtherFactionTag, Relation.Stance);

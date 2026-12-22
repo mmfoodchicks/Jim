@@ -16,7 +16,8 @@ class AQRCharacter;
 /**
  * One piece of the colony's electric grid: fuel generator, solar array,
  * wind spire, battery bank, relay, floodlight post or heater module
- * (GDD Buildables 8.3 / 8.4). Rules and numbers: QRPowerRules.h. Placed
+ * (GDD Buildables 8.3 / 8.4), or the beacon array that calls for help
+ * (mission MQ_024). Rules and numbers: QRPowerRules.h. Placed
  * through build mode like any other piece; the host's
  * UQRPowerGridSubsystem decides who is on which grid and what each gets,
  * and the result replicates for prompts, lamps and bench panels.
@@ -33,13 +34,15 @@ class QUIETRIFTENIGMA_API AQRPowerPiece : public AActor, public IQRInteractable
 public:
 	AQRPowerPiece();
 
-	// Catalogue rows for the seven pieces, used when DT_BuildCatalog has
+	// Catalogue rows for the pieces, used when DT_BuildCatalog has
 	// no row of that id (a table row wins). Costs and gates are mirrored
 	// by POWER_PIECES in Tools/EditorScripts/qr_seed_data_tables.py.
 	static const TMap<FName, FQRBuildPieceRow>& Plans();
 	static bool IsPowerPiece(FName Id);
 	// One line for the build menu: what it gives and how far it reaches.
 	static FString Hint(FName Id);
+	// How the stand-in mesh is scaled, for the build ghost.
+	static FVector GhostScale(FName Id);
 
 	// Which piece this is. Call before FinishSpawning.
 	void Configure(FName InPieceId);
@@ -53,7 +56,7 @@ public:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, ReplicatedUsing = OnRep_Live, Category = "QR|Power")
 	bool bSwitchedOn = true;
 
-	// Making power, lit or warm right now.
+	// Making power, lit, warm or on the air right now.
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, ReplicatedUsing = OnRep_Live, Category = "QR|Power")
 	bool bLive = false;
 
@@ -70,6 +73,7 @@ public:
 	int16 GridLoadTenths = 0;
 
 	// Generator: seconds of fuel (QRFuelRules.h units). Battery: kWh held.
+	// Beacon: hours sent, in the battery's field, so it is saved with it.
 	// Replicated in steps; the host's exact figures are the *Exact pair.
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Replicated, Category = "QR|Power")
 	float FuelSeconds = 0.0f;
@@ -93,6 +97,8 @@ public:
 
 	// A heater that is on and powered within RadiusCm of At.
 	static bool HeaterNear(const UObject* WorldContext, const FVector& At, float RadiusCm = 600.0f);
+	// Host: a beacon is calling right now. Raiders hear it as well.
+	static bool BeaconOnAir(const UObject* WorldContext);
 
 	// Said with the first press of a removal.
 	FString RemovalWarning() const;
@@ -116,6 +122,10 @@ protected:
 
 	UPROPERTY(VisibleAnywhere, Category = "QR|Power")
 	TObjectPtr<UPointLightComponent> Lamp;
+
+	// What a stand-in is put together from besides Body. Looks only.
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UStaticMeshComponent>> Extras;
 
 private:
 	void ApplyLook();

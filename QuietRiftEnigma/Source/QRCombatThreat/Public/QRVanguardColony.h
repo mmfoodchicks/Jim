@@ -6,6 +6,7 @@
 #include "QRVanguardColony.generated.h"
 
 class UQRFactionComponent;
+class UStaticMeshComponent;
 class AQRSatelliteOutpost;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnConcordatRaidCapacityChanged);
@@ -44,6 +45,10 @@ public:
 	// ── Faction ───────────────────────────────
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
 	TObjectPtr<UQRFactionComponent> FactionComp;
+
+	// The tower and its wall (SM_VAN_OUT_Concordat). It had no body at all.
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
+	TObjectPtr<UStaticMeshComponent> Body;
 
 	// ── Raid Capacity ─────────────────────────
 	// Each surviving satellite outpost contributes 1 raid slot.
@@ -88,7 +93,7 @@ public:
 
 	// Called by AQRSatelliteOutpost::SetDestroyed() when the player captures an outpost.
 	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Concordat")
-	void OnOutpostLost(AQRSatelliteOutpost* Outpost);
+	void OnOutpostLost(AQRSatelliteOutpost* Outpost, bool bRestored = false);
 
 	// Raise hostility (player attacked outpost, researched Rift tier, stole Progenitor tech, etc.)
 	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Concordat")
@@ -101,6 +106,16 @@ public:
 	// Returns 0..1 fraction of outposts still standing — used for UI threat meter
 	UFUNCTION(BlueprintPure, Category = "Concordat")
 	float GetOutpostIntegrityRatio() const;
+
+	// What the lost posts cost its raids (QROutpost::Cost): how much longer it
+	// waits between two, and what share of a party it still sends.
+	UFUNCTION(BlueprintPure, Category = "Concordat")
+	void GetRaidToll(float& OutGap, float& OutSize) const;
+
+	void OnOutpostHeld();
+
+	// A post that worldgen should not have put where it stands: forget it.
+	void ForgetOutpost(AQRSatelliteOutpost* Outpost);
 
 	// Raids: the Concordat raids like a camp (S4-G4, 2026-12-10). Worldgen
 	// spawns a garrison AQRFactionCamp ("Camp_Concordat") on the capital;

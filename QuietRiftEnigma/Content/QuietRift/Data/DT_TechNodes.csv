@@ -9,7 +9,7 @@ TN_ECOLOGY_FLORA,TN_ECOLOGY_FLORA,Flora Ecology Research,T1_Basic,Ecology,TN_FOO
 TN_POWER_T2,TN_POWER_T2,Power Engineering Tier 2,T2_Intermediate,Electronics,TN_METALWORK_T1,REF_INVERTER_MODULE,200,,Unlocks the power pieces in build mode: fuel generator; relay; floodlight; wind spire; solar array; battery bank; heater (QRPowerRules.h),
 TN_OPTICS_T2,TN_OPTICS_T2,Optics Tier 2,T2_Intermediate,Materials,TN_METALWORK_T1,REF_OPTICS_CALIBRATION_PRISM,180,,RCP_OPTICS_LENS_ROUGH. Scope crafting path opens,
 TN_AMMO_RELOADING,TN_AMMO_RELOADING,Ammunition Reloading,T2_Intermediate,Military,TN_METALWORK_T1,,150,,RCP_AMMO_SMG_BASIC+further ammo recipes,
-TN_COMMS_T3,TN_COMMS_T3,Communications Tier 3,T3_Advanced,Electronics,TN_POWER_T2,,300,,RCP_BEACON_ARRAY. Rescue ending path,
+TN_COMMS_T3,TN_COMMS_T3,Communications Tier 3,T3_Advanced,Electronics,TN_POWER_T2,,300,,A signal strong enough to be heard off this moon. Unlocks the Beacon Array in build mode.,
 TN_REMNANT_STUDY_T1,TN_REMNANT_STUDY_T1,Remnant Site Analysis,T1_Basic,Remnant,,,120,,Unlock Remnant site codex. Wake trigger awareness,
 TN_REMNANT_INTERFACE_T2,TN_REMNANT_INTERFACE_T2,Remnant Interface Protocol,T2_Intermediate,Remnant,TN_REMNANT_STUDY_T1,,250,,Enables site diagnostic protocol. Reduces wake escalation speed,
 TN_AGRICULTURE_T1,TN_AGRICULTURE_T1,Agriculture Tier 1,T1_Basic,Agriculture,TN_FOOD_BASICS,,100,RC_FOD_GRAIN_SACK,"Enables farm plots, seed planting, crop mutation research",

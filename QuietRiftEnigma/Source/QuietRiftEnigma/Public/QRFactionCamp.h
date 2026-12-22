@@ -2,6 +2,9 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
+#include "GameplayTagContainer.h"
+#include "QRTypes.h"
+#include "QRCampRules.h"
 #include "QRFactionCamp.generated.h"
 
 class UStaticMeshComponent;
@@ -9,10 +12,16 @@ class USphereComponent;
 class UQRCampSimComponent;
 class UQRLeaderComponent;
 class UQRFactionComponent;
+class UQRInventoryComponent;
+class UQRItemInstance;
+class AQRCampEnvoy;
+class AQRCharacter;
+struct FQRCampSaveData;
+struct FQRTradeLine;
 
 
 /**
- * One enemy AI camp — Master GDD §30 "factions operate under the same
+ * One other AI camp — Master GDD §30 "factions operate under the same
  * pressures as the player." Hosts:
  *
  *   • UQRCampSimComponent  : population / military / resources sim
@@ -26,6 +35,12 @@ class UQRFactionComponent;
  *
  * The Concordat itself stays as AQRVanguardColony (mega-faction
  * special-cased); these are the regular AI camps that surround it.
+ *
+ * Camps come in kinds (QRCampRules.h). Four kinds talk: they keep one
+ * person at the edge of the camp (AQRCampEnvoy) while a player is near,
+ * and a camp on good terms with the colony never raids it. Raider
+ * splinters and the Concordat garrison never talk. How a camp stands to
+ * the colony is its Faction relation to Faction.Player, and nothing else.
  */
 UCLASS(BlueprintType, Blueprintable)
 class QUIETRIFTENIGMA_API AQRFactionCamp : public AActor
@@ -50,8 +65,19 @@ public:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "QR|Camp")
 	TObjectPtr<UQRFactionComponent> Faction;
 
+	// "the Commonwealth camp in the north-east": every machine works it out
+	// from the kind and the place. The spawner's own name for the garrison stays.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "QR|Camp")
 	FText DisplayName;
+
+	// Which kind of camp this is: a QRCamp::Kind, dealt from the world seed
+	// by the camp's place among the faction sites.
+	UPROPERTY(ReplicatedUsing = OnRep_KindId, BlueprintReadOnly, Category = "QR|Camp")
+	uint8 KindId = static_cast<uint8>(QRCamp::Kind::Splinter);
+
+	// A camp placed by hand: its kind (0 to 5, QRCamp::Kind). -1 = dealt.
+	UPROPERTY(EditAnywhere, Category = "QR|Camp", meta = (ClampMin = "-1", ClampMax = "5"))
+	int32 PlacedKind = -1;
 
 	// NPC actor class spawned for each raid-party member. Defaults to
 	// AQRNPCActor; designer can swap to a faction-themed soldier.
@@ -87,10 +113,114 @@ public:
 	// hostility already carries it).
 	void RestoreLeaderDead();
 
+	// ── The camp as a neighbour ──────────────────────────────────
+
+	QRCamp::Kind Kind() const { return static_cast<QRCamp::Kind>(KindId); }
+
+	// How they stand to the player's colony. Replicated with the relation.
+	float Trust() const;
+	EQRFactionStance Stance() const;
+	bool OnGoodTerms() const;      // friendly or allied: they trade
+	bool MayRaidColony() const;
+
+	// "Commonwealth camp in the north-east", to start a line with.
+	FString Title() const;
+
+	// Server. Everybody is told when the change crosses into another stance.
+	void ChangeTrust(float Delta);
+	// Server. Somebody spoke with them today: two quiet days start again.
+	void NoteContact() { QuietFor = 0.0f; bMet = true; }
+	// Server, for the story: somebody has talked with them, and how often they
+	// were helped or traded with.
+	bool HasMet() const { return bMet; }
+	int32 DealingsSoFar() const { return Dealings; }
+
+	// Server, from the sim's clock: forgetting, the shut gate, the person there.
+	void PassHours(float Hours);
+
+	// Server, from the person at the gate.
+	void EnvoyHurt(AQRCharacter* By);
+	void EnvoyDied(AQRCharacter* By);
+
+	// ── Trade and aid (QRCampTrade.cpp) ──────────────────────────
+
+	// What they have out today, by kind and by what the camp can spare
+	// (QRTradeRules.h). What you give them lies here until the next morning.
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "QR|Camp")
+	TObjectPtr<UQRInventoryComponent> Goods;
+
+	// Whole days left of food, water and medicine, and how many they are
+	// (QRCamp::DaysIn, QRCamp::PeopleIn). Anybody at the gate can see it.
+	UPROPERTY(Replicated)
+	int32 Larder = 0;
+
+	// What they ask for one of theirs, or give for one of yours. 0 = they do
+	// not take it. Any machine.
+	int32 PriceOf(const UQRItemInstance* Item, bool bTheirs) const;
+	// How many more of this they would buy before the next morning.
+	int32 WantsMore(const UQRItemInstance* Item) const;
+	// How many of this it takes to fill their store of it, as a gift.
+	int32 RoomForGift(const UQRItemInstance* Item) const;
+	// What this stack would add to their stores, for Count of it: the store
+	// (QRCamp::Store, Stores = none) and the person-days.
+	static int32 HelpFrom(const UQRItemInstance* Item, int32 Count, float& OutPersonDays);
+
+	// Server. One order from the parley panel. Table is that player's own.
+	FString RunParley(AQRCharacter* Player, int32 Action, const FGuid& Item, TArray<FQRTradeLine>& Table, bool& bDone);
+
+	// ── People who leave (UQRNeighbourDirector) ──────────────────
+
+	// Server. Why a group would walk out of here now; Count = nobody would.
+	QRCamp::Why WantsOut() const;
+	// Server. They go. Returns how many: 0 when nobody is left to go.
+	int32 LetGo(QRCamp::Why Reason, uint32 Seed);
+	// Server. People from elsewhere join this camp.
+	void TakeInto(int32 People);
+	// Given up: no raids, nobody at the gate, and it never comes back.
+	bool HasFallen() const { return bFallen; }
+
+	void CaptureNeighbour(FQRCampSaveData& Out) const;
+	void RestoreNeighbour(const FQRCampSaveData& Data);
+
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+
 protected:
 	virtual void BeginPlay() override;
 
 private:
+	void SettleKind();
+	void SettleName();
+	UFUNCTION() void OnRep_KindId();
+	UFUNCTION() void HandleStance(FGameplayTag Other, EQRFactionStance NewStance);
+	void TendGate();
+	void SpawnEnvoy();
+	// Trade: a new morning's goods, and back into the stores with the old.
+	void KeepShelf();
+	void ClearShelf();
+	void TrimTable(const AQRCharacter* Player, TArray<FQRTradeLine>& Table) const;
+	FString Bargain(AQRCharacter* Player, TArray<FQRTradeLine>& Table, bool& bDone);
+	FString TakeGift(AQRCharacter* Player, TArray<FQRTradeLine>& Table, bool& bDone);
+	void NoteStores();
+	int32 ShelfDay = 0;           // the day the goods were put out
+	float AidToday = 0.0f;        // trust won today by help, and by trade
+	float TradeToday = 0.0f;
+	bool bMet = false;            // somebody has talked with them
+	int32 Dealings = 0;           // deals made and gifts taken, ever
+	bool bFallen = false;
+	int32 Leaving = 0;            // a bit per QRCamp::Why nobody has walked out over yet
+
+	// To the nearest living player on foot, cm. Very far when there is none.
+	double NearestPlayerCm() const;
+	void TellPlayers(const FText& Line) const;
+
+	UPROPERTY(Transient) TObjectPtr<AQRCampEnvoy> Envoy;
+	EQRFactionStance LastStance = EQRFactionStance::Unknown;
+	bool bRestoring = false;
+	float QuietFor = 0.0f;        // game hours without a word
+	float GateShutHours = 0.0f;   // nobody at the gate for this long
+	float WoundQuietHours = 0.0f; // one wound counts per hour
+	float DriftOwed = 0.0f;       // hours of forgetting not applied yet
+	int32 GateKeeper = 0;         // how many have stood there before this one
 	// Launch = early-warning HUD message only; nobody spawns yet.
 	UFUNCTION()
 	void HandleRaidLaunched(struct FQRRaidPlan Plan);

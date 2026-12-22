@@ -118,7 +118,7 @@ namespace QRJournal
 		for (int32 I=0; I<QRStory::Count; ++I)
 		{
 			const bool bDone=(Told.Finished>>I)&1;
-			if (!bDone && I!=Told.Mission) continue;
+			if (!bDone && !QRStoryText::IsOpen(Told,I)) continue;
 			FQRCodexEntry E;
 			E.Id=StoryId(I);
 			E.Category=StorySection;
@@ -428,13 +428,13 @@ void UQRCodexWidget::ShowStoryPage(UVerticalBox* Body)
 		QRFieldMenu::Wrap(WidgetTree,Body,TEXT("The colony's record"),21,QRFieldUI::Paper,12);
 		Body->AddChildToVerticalBox(QRFieldUI::Rule(WidgetTree,QRFieldUI::Action,2));
 		for (const FString& Sentence : Told.Report) QRFieldMenu::Wrap(WidgetTree,Body,Sentence,16,QRFieldUI::Paper,10);
-		QRFieldMenu::Wrap(WidgetTree,Body,TEXT("Written on the morning the camp held. The colony goes on."),13,QRFieldUI::Soft);
+		QRFieldMenu::Wrap(WidgetTree,Body,QRStoryText::Words(QRStory::ReportFooter(QRStory::Ending(Told.Ending))),13,QRFieldUI::Soft);
 		return;
 	}
 	if (Index<0 || Index>=QRStory::Count) return;
 	const QRStory::Row& Row=QRStory::Table[Index];
 	const bool bDone=(Told.Finished>>Index)&1;
-	const bool bNow=!bDone && Index==Told.Mission;
+	const bool bNow=QRStoryText::IsOpen(Told,Index);
 	const FString Act=Row.Act>=6 ? FString(TEXT("EPILOGUE"))
 		: FString::Printf(TEXT("ACT %d    /    %s"),Row.Act,*QRStoryText::Words(QRStory::ActNames[Row.Act]).ToUpper());
 	QRFieldMenu::Wrap(WidgetTree,Body,FString(TEXT("STORY    /    "))+Act,12,QRFieldUI::Dawn,6,90);
@@ -447,10 +447,10 @@ void UQRCodexWidget::ShowStoryPage(UVerticalBox* Body)
 		FString Copy=QRStoryText::Words(Row.Lines[I].Text);
 		if (bNow)
 		{
-			const FString Amount=QRStoryText::Readout(Told,I);
+			const FString Amount=QRStoryText::ReadoutOf(Told,Index,I);
 			if (!Amount.IsEmpty()) Copy+=TEXT("    /    ")+Amount;
 		}
-		QRFieldMenu::Wrap(WidgetTree,Body,Copy,15,bNow && !QRStoryText::LineMet(Told,I) ? QRFieldUI::Paper : QRFieldUI::Soft,4);
+		QRFieldMenu::Wrap(WidgetTree,Body,Copy,15,bNow && !QRStoryText::LineMetOf(Told,Index,I) ? QRFieldUI::Paper : QRFieldUI::Soft,4);
 	}
 	if (bDone)
 	{
@@ -463,13 +463,15 @@ void UQRCodexWidget::ShowStoryPage(UVerticalBox* Body)
 		if (Day>0) QRFieldMenu::Wrap(WidgetTree,Body,FString::Printf(TEXT("Finished on day %d."),Day),13,QRFieldUI::Soft);
 		return;
 	}
-	const FString Help=QRStoryText::Hint(Row,Told,GetOwningPlayerPawn());
-	if (!Help.IsEmpty() && Index!=QRStory::Find("MQ_027"))
+	const FString Help=QRStoryText::Hint(Row,Told,GetOwningPlayerPawn(),true);
+	if (!Help.IsEmpty() && Index!=QRStory::Council)
 	{
 		QRFieldMenu::Wrap(WidgetTree,Body,TEXT("HOW"),12,QRFieldUI::Ice,6,90);
 		QRFieldMenu::Wrap(WidgetTree,Body,Help,15,QRFieldUI::Paper,10);
 	}
-	if (Index!=QRStory::Find("MQ_027")) return;
+	if (QRStory::IsWay(Index))
+		QRFieldMenu::Wrap(WidgetTree,Body,TEXT("One of three ways to the council: a signal, a craft, or a camp that lasts. Any one of them opens it, and the others stay open until the council has chosen."),13,QRFieldUI::Soft);
+	if (Index!=QRStory::Council) return;
 
 	// The council. Every course is named; only one the camp can really
 	// follow can be chosen, and the others say what is missing.
@@ -480,7 +482,7 @@ void UQRCodexWidget::ShowStoryPage(UVerticalBox* Body)
 	for (const QRStory::Ending Path : {QRStory::Ending::Settlement,QRStory::Ending::Rescue,QRStory::Ending::Escape})
 	{
 		const FString Name=QRStoryText::Words(QRStory::EndingName(Path));
-		if (const char* Why=QRStory::EndingBlock(Path))
+		if (const char* Why=QRStory::EndingBlock(Path,QRStory::Mask(Told.Finished)))
 		{
 			QRFieldMenu::Wrap(WidgetTree,Body,Name,15,QRFieldUI::Soft,2);
 			QRFieldMenu::Wrap(WidgetTree,Body,QRStoryText::Words(Why),13,QRFieldUI::Soft,10);
@@ -492,7 +494,7 @@ void UQRCodexWidget::ShowStoryPage(UVerticalBox* Body)
 		QRFieldUI::Style(Choice,QRFieldUI::Action);
 		auto* Face=QRFieldMenu::Card(WidgetTree,Choice);
 		QRFieldMenu::Wrap(WidgetTree,Face,Name,16,QRFieldUI::Paper,2);
-		QRFieldMenu::Wrap(WidgetTree,Face,TEXT("Make this moon home. The camp you built is the colony."),13,QRFieldUI::Ice);
+		QRFieldMenu::Wrap(WidgetTree,Face,QRStoryText::Words(QRStory::EndingPromise(Path)),13,QRFieldUI::Ice);
 		Body->AddChildToVerticalBox(Choice)->SetPadding(FMargin(0,0,0,10));
 	}
 }

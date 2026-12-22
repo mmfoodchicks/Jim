@@ -50,10 +50,63 @@ namespace QRPowerLocal
 		case QRPower::Kind::Floodlight:
 			return {TEXT("/Game/Meshes/Power/SM_PWR_FLOODLIGHT_POST.SM_PWR_FLOODLIGHT_POST"),
 				TEXT("/Game/DeepWaterStation/Meshes/SM_Lamp01.SM_Lamp01"), FVector(1.0)};
+		case QRPower::Kind::Beacon:
+			return {TEXT("/Game/Meshes/Power/SM_PWR_BEACON_ARRAY.SM_PWR_BEACON_ARRAY"),
+				TEXT("/Game/Meshes/Building/SM_BLD_PILLAR.SM_BLD_PILLAR"), FVector(1.4, 1.4, 1.0)};
 		default:
 			return {TEXT("/Game/Meshes/Power/SM_PWR_HEATER.SM_PWR_HEATER"),
 				TEXT("/Game/Meshes/stations/SM_ST_GRINDER.SM_ST_GRINDER"), FVector(0.7)};
 		}
+	}
+
+	// Some stand-ins need more than one mesh. Each is fitted into a box, in
+	// cm, that stands on At: the borrowed packs have their own units and
+	// pivots.
+	struct FExtra
+	{
+		const TCHAR* Path;
+		FVector At;
+		FVector Box;
+	};
+
+	static TArray<FExtra> ExtrasOf(QRPower::Kind What)
+	{
+		TArray<FExtra> Out;
+		if (What == QRPower::Kind::Beacon)
+		{
+			// A mast with an aerial on top and a dish on either side.
+			const TCHAR* Dish = TEXT("/Game/ModularSciFiStation/Environment/Props/Radar/SM_radar_01.SM_radar_01");
+			Out.Add({TEXT("/Game/ModularSciFiStation/Environment/Props/Radar/SM_antenna_01.SM_antenna_01"),
+				FVector(0.0, 0.0, 300.0), FVector(85.0, 85.0, 500.0)});
+			Out.Add({Dish, FVector(0.0, 150.0, 0.0), FVector(170.0)});
+			Out.Add({Dish, FVector(0.0, -150.0, 0.0), FVector(170.0)});
+		}
+		return Out;
+	}
+
+	static UStaticMeshComponent* AddExtra(AActor& Host, USceneComponent& Base, const FExtra& Part)
+	{
+		UStaticMesh* Shape = LoadObject<UStaticMesh>(nullptr, Part.Path, nullptr, LOAD_NoWarn | LOAD_Quiet);
+		if (!Shape) return nullptr;
+		const FBox Bounds = Shape->GetBoundingBox();
+		const FVector Size = Bounds.GetSize();
+		double Fit = 0.0;
+		for (int32 Axis = 0; Axis < 3; ++Axis)
+			if (Size[Axis] > 0.01 && (Fit <= 0.0 || Part.Box[Axis] / Size[Axis] < Fit)) Fit = Part.Box[Axis] / Size[Axis];
+		if (Fit <= 0.0) return nullptr;
+		const FVector Middle = Bounds.GetCenter();
+		const FVector Foot(Middle.X, Middle.Y, Bounds.Min.Z);
+		// The piece is scaled itself: undo that for what hangs on it.
+		const FVector Under = Base.GetRelativeScale3D();
+		UStaticMeshComponent* Out = NewObject<UStaticMeshComponent>(&Host);
+		Out->SetupAttachment(&Base);
+		Out->SetMobility(EComponentMobility::Movable);
+		Out->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Out->SetCanEverAffectNavigation(false);
+		Out->SetStaticMesh(Shape);
+		Out->SetRelativeTransform(FTransform(FQuat::Identity, (Part.At - Foot * Fit) / Under, FVector(Fit) / Under));
+		Out->RegisterComponent();
+		return Out;
 	}
 
 	static const QRPower::Piece* DefOf(FName Id)
@@ -131,6 +184,7 @@ AQRPowerPiece::AQRPowerPiece()
 
 	Lamp = CreateDefaultSubobject<UPointLightComponent>(TEXT("Lamp"));
 	Lamp->SetupAttachment(Body);
+	Lamp->SetMobility(EComponentMobility::Movable);
 	Lamp->SetRelativeLocation(FVector(0.0, 0.0, 320.0));
 	Lamp->SetIntensity(12000.0f);
 	Lamp->SetAttenuationRadius(2200.0f);
@@ -158,8 +212,8 @@ const TMap<FName, FQRBuildPieceRow>& AQRPowerPiece::Plans()
 	// Costs: the generator, relay, floodlight and wind spire are made from
 	// forge, kiln and machine-bench parts only, so power never needs a
 	// powered bench first (Tools/Tests/test_progression.py fails if it does).
-	// Solar, battery and heater take Electronics Bench parts: they come
-	// after the first generator.
+	// Solar, battery, heater and beacon take Electronics Bench parts: they
+	// come after the first generator.
 	static const TMap<FName, FQRBuildPieceRow> Made = []()
 	{
 		using namespace QRPowerLocal;
@@ -178,6 +232,9 @@ const TMap<FName, FQRBuildPieceRow>& AQRPowerPiece::Plans()
 			{{TEXT("CON_BATTERY_CELL"), 4}, {TEXT("MAT_SCRAP_METAL"), 4}, {TEXT("MAT_SUNWIRE_INGOT"), 2}}));
 		Out.Add(FName(TEXT("PL_HEATER_MODULE_T1")), Row(TEXT("PL_HEATER_MODULE_T1"), TEXT("TN_POWER_T2"),
 			{{TEXT("MAT_SCRAP_METAL"), 4}, {TEXT("MAT_SUNWIRE_INGOT"), 2}, {TEXT("CMP_FUSE_PACK"), 1}}));
+		Out.Add(FName(TEXT("PL_BEACON_ARRAY")), Row(TEXT("PL_BEACON_ARRAY"), TEXT("TN_COMMS_T3"),
+			{{TEXT("MAT_SCRAP_METAL"), 12}, {TEXT("CMP_PLATE_PANEL"), 4}, {TEXT("CMP_WIRE_COIL"), 4}, {TEXT("CMP_CAPACITOR_BANK"), 4},
+			 {TEXT("CMP_CIRCUIT_BOARD"), 2}, {TEXT("MAT_SUNWIRE_INGOT"), 4}}));
 		return Out;
 	}();
 	return Made;
@@ -206,9 +263,17 @@ FString AQRPowerPiece::Hint(FName Id)
 		return TEXT("Carries the line 30 m to the next power piece   /   Benches plug in within 12 m");
 	case QRPower::Kind::Floodlight:
 		return FString::Printf(TEXT("Lights the yard   /   %.2f kW   /   Within 12 m of a power piece"), Def->LoadKW);
+	case QRPower::Kind::Beacon:
+		return FString::Printf(TEXT("Calls for help while it gets its whole %.0f kW   /   A full day on the air and it is heard   /   Raiders hear it too"), Def->LoadKW);
 	default:
 		return FString::Printf(TEXT("Warms a room   /   %.2f kW   /   Within 12 m of a power piece"), Def->LoadKW);
 	}
+}
+
+FVector AQRPowerPiece::GhostScale(FName Id)
+{
+	const QRPower::Piece* Def = QRPowerLocal::DefOf(Id);
+	return Def ? QRPowerLocal::LookOf(Def->What).Scale : FVector::OneVector;
 }
 
 const QRPower::Piece* AQRPowerPiece::GetDef() const
@@ -245,7 +310,20 @@ void AQRPowerPiece::ApplyLook()
 		Body->SetRelativeScale3D(bStandIn ? Look.Scale : FVector(1.0));
 		if (bLiveSwap) Body->SetMobility(EComponentMobility::Static);
 	}
-	if (Lamp) Lamp->SetVisibility(Def->What == QRPower::Kind::Floodlight && bLive && bSwitchedOn);
+	if (bStandIn && Extras.IsEmpty() && HasActorBegunPlay() && GetNetMode() != NM_DedicatedServer)
+		for (const QRPowerLocal::FExtra& Part : QRPowerLocal::ExtrasOf(Def->What))
+			if (UStaticMeshComponent* Added = QRPowerLocal::AddExtra(*this, *Body, Part)) Extras.Add(Added);
+	if (!Lamp) return;
+	const bool bBeacon = Def->What == QRPower::Kind::Beacon;
+	if (bBeacon)
+	{
+		// The red light at the masthead: on the air.
+		Lamp->SetRelativeLocation(FVector(0.0, 0.0, 780.0));
+		Lamp->SetLightColor(FLinearColor(1.0f, 0.16f, 0.08f));
+		Lamp->SetIntensity(6000.0f);
+		Lamp->SetAttenuationRadius(1500.0f);
+	}
+	Lamp->SetVisibility((bBeacon || Def->What == QRPower::Kind::Floodlight) && bLive && bSwitchedOn);
 }
 
 void AQRPowerPiece::BeginPlay()
@@ -376,10 +454,23 @@ bool AQRPowerPiece::HeaterNear(const UObject* WorldContext, const FVector& At, f
 	return false;
 }
 
+bool AQRPowerPiece::BeaconOnAir(const UObject* WorldContext)
+{
+	const UQRPowerGridSubsystem* Grid = UQRPowerGridSubsystem::Get(WorldContext);
+	if (!Grid) return false;
+	for (const TWeakObjectPtr<AQRPowerPiece>& Entry : Grid->GetPieces())
+	{
+		const AQRPowerPiece* Piece = Entry.Get();
+		if (Piece && Piece->bLive && Piece->GetKind() == QRPower::Kind::Beacon) return true;
+	}
+	return false;
+}
+
 FString AQRPowerPiece::RemovalWarning() const
 {
 	if (GetKind() == QRPower::Kind::Generator && GetFuel() > 0.0f) return TEXT("   /   The fuel in it is lost");
 	if (GetKind() == QRPower::Kind::Battery && GetStored() > 0.05f) return TEXT("   /   Its charge is lost");
+	if (GetKind() == QRPower::Kind::Beacon && GetStored() >= 1.0f && !QRPower::Heard(GetStored())) return TEXT("   /   The hours it has sent are lost");
 	return FString();
 }
 
@@ -423,6 +514,14 @@ FText AQRPowerPiece::GetInteractPrompt_Implementation(AQRCharacter* By) const
 		break;
 	case QRPower::Kind::Relay:
 		Line += bSwitchedOn ? TEXT(": carries the line 30 m, benches plug in within 12 m") : TEXT(": off");
+		break;
+	case QRPower::Kind::Beacon:
+		if (!bSwitchedOn) Line += TEXT(": off");
+		else if (bLive) Line += TEXT(": on the air");
+		else if (Now == QRPower::State::Unplugged) Line += TEXT(": not connected. Build a generator, battery or relay within 12 m");
+		else Line += FString::Printf(TEXT(": off the air. It needs its whole %.0f kW"), Def->LoadKW);
+		if (QRPower::Heard(GetStored())) Line += TEXT("   /   somebody has answered");
+		else Line += FString::Printf(TEXT("   /   %d of %d hours sent"), FMath::FloorToInt(GetStored()), FMath::RoundToInt(QRPower::SignalHours));
 		break;
 	default:
 		Line += !bSwitchedOn ? TEXT(": off") : bLive ? TEXT(": on") :
@@ -591,8 +690,10 @@ void UQRPowerGridSubsystem::Step()
 		AQRPowerPiece* Piece = Pieces[Index].Get();
 		const int32 Grid = PieceGrid[Index];
 		const QRPower::Piece* Def = Piece->GetDef();
+		const bool bBeacon = Def && Def->What == QRPower::Kind::Beacon;
 		if (Grid < 0 || !Def)
 		{
+			if (bBeacon) Piece->SetStored(QRPower::Signal(Piece->GetStored(), false, Hours));
 			Piece->ApplyGrid(QRPower::State::Unplugged, 0.0f, 0.0f, 0.0f, false);
 			continue;
 		}
@@ -614,9 +715,11 @@ void UQRPowerGridSubsystem::Step()
 				bNowLive = FMath::Abs(G.BatteryKW) > 0.001f;
 				break;
 			case QRPower::Kind::Relay:   bNowLive = G.Now == QRPower::State::Powered || G.Now == QRPower::State::Brownout; break;
+			case QRPower::Kind::Beacon:  bNowLive = QRPower::OnAir(G.Now); break;
 			default:                     bNowLive = G.Lights; break;
 			}
 		}
+		if (bBeacon) Piece->SetStored(QRPower::Signal(Piece->GetStored(), bNowLive, Hours));
 		Piece->ApplyGrid(G.Now, G.Ratio, G.SupplyKW, In[Grid].LoadKW, bNowLive);
 	}
 	for (int32 Index = 0; Index < Benches.Num(); ++Index)

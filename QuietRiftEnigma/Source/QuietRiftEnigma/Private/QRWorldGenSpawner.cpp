@@ -16,6 +16,7 @@
 #include "QRFactionCamp.h"
 #include "QRCampSimComponent.h"
 #include "QRVanguardColony.h"
+#include "QRCapitalOutpost.h"
 #include "QRGameMode.h"
 #include "QRResearchComponent.h"
 #include "QRBootLog.h"
@@ -551,6 +552,7 @@ bool AQRWorldGenSpawner::StepPOIs(double DeadlineSeconds)
 		else
 		{
 			SpawnConcordatGarrison();
+			SpawnCapitalPosts(*Sub);
 			bPOIPassActive = false;
 			return true;
 		}
@@ -808,6 +810,32 @@ void AQRWorldGenSpawner::SpawnConcordatGarrison()
 				}
 			}
 		}
+	}
+}
+
+
+void AQRWorldGenSpawner::SpawnCapitalPosts(const UQRWorldGenSubsystem& Sub)
+{
+	AQRVanguardColony* Capital = nullptr;
+	for (const TWeakObjectPtr<AActor>& Weak : SpawnedActors)
+	{
+		if (AQRVanguardColony* V = Cast<AQRVanguardColony>(Weak.Get())) { Capital = V; break; }
+	}
+	if (!Capital) return;
+	TArray<AQRCapitalOutpost::FSpot> Spots;
+	AQRCapitalOutpost::Plan(Sub, Spots);
+	for (const AQRCapitalOutpost::FSpot& Spot : Spots)
+	{
+		FVector Ground;
+		if (!TraceGround(Spot.At, Ground)) continue;   // off the edge of this level
+		SpawnAtDeferred(AQRCapitalOutpost::StaticClass(), Ground, FRotator(0.0f, Spot.Yaw, 0.0f), [&](AActor* Pre)
+		{
+			if (AQRCapitalOutpost* Post = Cast<AQRCapitalOutpost>(Pre))
+			{
+				Post->ParentColony = Capital;
+				Post->PostId       = Spot.Id;
+			}
+		});
 	}
 }
 

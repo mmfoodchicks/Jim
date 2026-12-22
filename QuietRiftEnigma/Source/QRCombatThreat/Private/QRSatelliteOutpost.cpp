@@ -2,6 +2,7 @@
 #include "QRVanguardColony.h"
 #include "QRFactionComponent.h"
 #include "QRGameplayTags.h"
+#include "Components/SceneComponent.h"
 #include "Net/UnrealNetwork.h"
 
 AQRSatelliteOutpost::AQRSatelliteOutpost()
@@ -9,12 +10,15 @@ AQRSatelliteOutpost::AQRSatelliteOutpost()
 	PrimaryActorTick.bCanEverTick = false;
 	bReplicates = true;
 
+	// Without a root an actor has no place: every distance came out as zero.
+	RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
 	FactionComp = CreateDefaultSubobject<UQRFactionComponent>(TEXT("FactionComp"));
 }
 
 void AQRSatelliteOutpost::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+	DOREPLIFETIME(AQRSatelliteOutpost, HardpointTier);
 	DOREPLIFETIME(AQRSatelliteOutpost, bIsDestroyed);
 	DOREPLIFETIME(AQRSatelliteOutpost, ControlState);
 }
@@ -68,14 +72,22 @@ EQRRaidExperienceTier AQRSatelliteOutpost::GetRaidTier() const
 	}
 }
 
-void AQRSatelliteOutpost::SetDestroyed()
+void AQRSatelliteOutpost::SetHeld()
+{
+	if (!bIsDestroyed) return;
+	bIsDestroyed = false;
+	ControlState = EQRControlState::FactionControlled;
+	if (ParentColony) ParentColony->OnOutpostHeld();
+}
+
+void AQRSatelliteOutpost::SetDestroyed(bool bRestored)
 {
 	if (bIsDestroyed) return;
 	bIsDestroyed = true;
 	ControlState = EQRControlState::PlayerControlled;
 
 	if (ParentColony)
-		ParentColony->OnOutpostLost(this);
+		ParentColony->OnOutpostLost(this, bRestored);
 
 	OnOutpostDestroyed.Broadcast(this);
 }

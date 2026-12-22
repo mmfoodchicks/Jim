@@ -61,6 +61,9 @@ public:
 	FOnFactionTrustChanged OnTrustChanged;
 
 	// ── Interface ────────────────────────────
+	// The one place that turns a trust score into a stance.
+	static EQRFactionStance StanceFor(float Trust);
+
 	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Faction")
 	void InitRelation(FGameplayTag OtherFaction, EQRFactionStance InitialStance, float InitialTrust = 0.0f);
 

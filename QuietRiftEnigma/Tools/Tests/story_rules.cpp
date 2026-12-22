@@ -59,14 +59,17 @@ int main(int Argc, char** Argv)
 			for (const char* Bad : { "MQ_", "TN_", "REF_", "FIELD_", "ST_", "BLD_", "placeholder", "TODO" })
 				assert(std::string(Text).find(Bad) == std::string::npos);
 	}
-	assert(Chain == 25 && Find("MQ_NOPE") == -1);
-	// Acts 0 to 2 are all playable; so is one whole ending.
+	assert(Chain == 29 && Find("MQ_NOPE") == -1);
+	// Acts 0 to 2 are all playable; so is every ending that is offered.
 	for (int I = 0; I <= Find("MQ_015"); ++I) assert(Playable(Table[I]));
-	for (const char* Id : { "MQ_026", "MQ_027", "MQ_028", "MQ_029" }) assert(Playable(Table[Find(Id)]));
+	for (const char* Id : { "MQ_024", "MQ_026", "MQ_027", "MQ_028", "MQ_029" }) assert(Playable(Table[Find(Id)]));
+	// the three ways are read as they stand, and any world has them
+	for (int I = FirstWay; I <= LastWay; ++I) if (Playable(Table[I])) assert(Table[I].Together && Table[I].Needs == F_None && IsWay(I));
+	assert(AllWays == (Bit(24) | Bit(25) | Bit(26)) && !IsWay(23) && !IsWay(Council));
 
 	// ── a new game ──
 	Facts World{};
-	World[F_WorldSurvivors] = 8; World[F_WorldCamps] = 2; World[F_WorldRemnants] = 3; World[F_Day] = 1;
+	World[F_WorldSurvivors] = 8; World[F_WorldCamps] = 2; World[F_WorldTalkers] = 1; World[F_WorldRemnants] = 3; World[F_WorldPosts] = 5; World[F_Day] = 1;
 	Mask Finished = 0, Skipped = 0;
 	Step S = Advance(Finished, Skipped, 0, World);
 	assert(S.Mission == 0 && S.Completed == -1 && S.Lines == 0);
@@ -101,23 +104,75 @@ int main(int Argc, char** Argv)
 
 	// ── the whole chain reaches the ending ──
 	int Looks = 0;
-	for (; Current(Finished, Skipped) >= 0 && Looks < 200; ++Looks)
+	for (; Current(Finished, Skipped, World) >= 0 && Looks < 200; ++Looks)
 	{
-		const int Now = Current(Finished, Skipped);
+		const int Now = Current(Finished, Skipped, World);
 		S = Advance(Finished, Skipped, 0, World);
 		if (S.Completed < 0) Satisfy(Now, World);     // do what it asks, look again
 	}
-	assert(Current(Finished, Skipped) == -1 && Skipped == 0 && Looks < 80);
-	for (int I = 0; I < Count; ++I) assert(bool(Finished & Bit(I)) == Playable(Table[I]));
+	assert(Current(Finished, Skipped, World) == -1 && Looks < 80);
+	for (int I = 0; I < Count; ++I) if (!IsWay(I)) assert((Finished & Bit(I)) && !(Skipped & Bit(I)));
+	// with nothing begun the camp itself is the way, and the other is let go
+	assert((Finished & AllWays) == Bit(LastWay) && (Skipped & Bit(FirstWay)));
+
+	// ── three ways to the council ──
+	{
+		Facts W{};
+		W[F_WorldSurvivors] = 8;
+		Mask F = Bit(FirstWay) - 1u, K = 0;
+		assert(Current(F, K, W) == LastWay);              // nothing begun: the camp
+		W[F_FoodDays] = 9; W[F_RackKits] = 2; W[F_LiveGrid] = 1;
+		W[F_Beacons] = 1;                                   // somebody put up a beacon: that is what they are at
+		assert(Current(F, K, W) == Find("MQ_024"));
+		W[F_SignalHours] = 14;
+		Step A = Advance(F, K, 0, W);
+		assert(A.Completed < 0 && A.Mission == Find("MQ_024") && A.Lines == 0b01);
+		assert(Readout(Table[A.Mission].Lines[1], W) == "14 / 24");
+		W[F_SignalHours] = 0;                               // it ran back: nothing was remembered
+		assert(Advance(F, K, A.Lines, W).Lines == 0b01);
+		for (int I = FirstWay; I <= LastWay; ++I) assert(WayOpen(I, A.Mission, F, K) == Playable(Table[I]));
+		// the camp becomes stable first: the council opens and only settling is offered
+		W[F_Morale] = 70; W[F_Recruits] = 6;
+		A = Advance(F, K, 0, W);
+		assert(A.Completed == LastWay && A.Mission == Council);
+		assert(!EndingBlock(Ending::Settlement, F) && EndingBlock(Ending::Rescue, F) && EndingBlock(Ending::Escape, F));
+		// the beacon is heard while the council still waits: rescue opens too
+		W[F_SignalHours] = 24;
+		A = Advance(F, K, 0, W);
+		assert(A.Completed == Find("MQ_024") && A.Mission == Council && !EndingBlock(Ending::Rescue, F));
+		assert(!WayOpen(Find("MQ_024"), Council, F, K));
+		// the choice ends the matter
+		W[F_Committed] = 1;
+		A = Advance(F, K, 0, W);
+		assert(A.Completed == Council && A.Mission == Find("MQ_028"));
+		assert((K & AllWays) == (AllWays & ~F) && !WayOpen(Find("MQ_025"), A.Mission, F, K));
+	}
+	// a signal alone opens the council, however poor the camp
+	{
+		Facts W{};
+		W[F_Beacons] = 1; W[F_SignalHours] = 24;
+		Mask F = Bit(FirstWay) - 1u, K = 0;
+		const Step A = Advance(F, K, 0, W);
+		assert(A.Completed == FirstWay && A.Mission == Council);
+		assert(EndingBlock(Ending::Settlement, F) && !EndingBlock(Ending::Rescue, F));
+	}
+	// a story that is over stays over, whatever chapters were added since
+	{
+		Facts W{};
+		W[F_Committed] = W[F_Reported] = 1; W[F_DawnsHeld] = 1; W[F_WorldCamps] = W[F_WorldTalkers] = W[F_WorldPosts] = 3;
+		Mask F = Bit(LastWay) | Bit(Council) | Bit(Find("MQ_028")) | Bit(Find("MQ_029")), K = 0;
+		const Step A = Advance(F, K, 0, W);
+		assert(A.Completed < 0 && A.Mission == -1);
+	}
 
 	// ── a world without camps or Remnant sites still ends ──
 	{
 		Facts Bare{};
 		Mask F = 0, K = 0;
 		for (int I = 0; I < Count; ++I) if (Playable(Table[I])) Satisfy(I, Bare);
-		Bare[F_WorldCamps] = 0; Bare[F_WorldRemnants] = 0; Bare[F_WorldSurvivors] = 8;
+		Bare[F_WorldCamps] = 0; Bare[F_WorldTalkers] = 0; Bare[F_WorldRemnants] = 0; Bare[F_WorldPosts] = 0; Bare[F_WorldSurvivors] = 8;
 		assert(Join(F, K, Bare) == -1);
-		assert((K & Bit(Find("MQ_016"))) && (K & Bit(Find("MQ_018"))) && (K & Bit(Find("MQ_019"))) && (K & Bit(Find("MQ_020"))));
+		assert((K & Bit(Find("MQ_016"))) && (K & Bit(Find("MQ_017"))) && (K & Bit(Find("MQ_018"))) && (K & Bit(Find("MQ_019"))) && (K & Bit(Find("MQ_020"))) && (K & Bit(Find("MQ_022"))) && (K & Bit(Find("MQ_023"))));
 		assert((F & Bit(Find("MQ_029"))) && !(F & Bit(Find("MQ_016"))));
 	}
 
@@ -174,7 +229,19 @@ int main(int Argc, char** Argv)
 	assert(std::string(Side(-45.)) == "ahead and to your left" && std::string(Side(725.)) == "ahead of you");
 
 	// ── the ending ──
-	assert(EndingBlock(Ending::Settlement) == nullptr && EndingBlock(Ending::Rescue) && EndingBlock(Ending::Escape));
+	for (const Ending Path : { Ending::Settlement, Ending::Rescue, Ending::Escape })
+	{
+		assert(EndingBlock(Path, 0) && EndingBlock(Ending::None, ~Mask(0)));
+		assert(DawnCounts(Path, true) && !DawnCounts(Ending::None, true));
+		if (Path == Ending::Escape && !Playable(Table[Find("MQ_025")])) continue;
+		assert(!EndingBlock(Path, ~Mask(0)));
+		// a course that can be chosen says what it means, and closes in its own words
+		assert(std::string(EndingPromise(Path)).size() > 30 && std::string(EndingDecided(Path)).size() > 20);
+		assert(std::string(ReportFooter(Path)).size() > 20);
+		// a dawn can only be missed if the player is told so, and what to do about it
+		assert(DawnCounts(Path, false) == std::string(DawnMissed(Path)).empty());
+		assert(DawnCounts(Path, false) == std::string(HoldHint(Path)).empty());
+	}
 	{
 		Outcome O;
 		O.Path = Ending::Settlement; O.Day = 41;
@@ -190,6 +257,9 @@ int main(int Argc, char** Argv)
 		assert(Text[4] == "You found 2 other camps. 1 camp has lost their leader.");
 		assert(Text[5] == "In the journal: 1 living thing studied, 5 places recorded, 0 Remnant records.");
 		assert(Text[7] == "The story so far: 25 of 30 chapters.");
+		O.Path = Ending::Rescue;
+		const auto Heard = Report(O);
+		assert(Heard.size() == 9 && Heard[0] == "Day 41. The colony chose: to signal for rescue." && Heard[1].find("signal was heard") != std::string::npos);
 		Outcome Empty;
 		const auto Bare = Report(Empty);
 		assert(Bare.size() == 7 && Bare[1] == "Nobody else lives in the camp. You held it alone." &&

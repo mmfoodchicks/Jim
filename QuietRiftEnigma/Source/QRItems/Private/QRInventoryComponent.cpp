@@ -787,7 +787,8 @@ void UQRInventoryComponent::AdvanceFoodByHours(float Hours)
 	SpoilAccumulatedHours += Hours;
 	if (SpoilAccumulatedHours >= 0.01f)
 	{
-		const float Aged = SpoilAccumulatedHours * (SpoilScaleFor ? SpoilScaleFor(this) : 1.0f);
+		const float Aged = SpoilAccumulatedHours * (SpoilScaleFor ? SpoilScaleFor(this) : 1.0f)
+			* FMath::Max(SpoilScale, 0.0f);
 		for (UQRItemInstance* Inst : Items)
 		{
 			if (Inst) Inst->AdvanceSpoilByHours(Aged);

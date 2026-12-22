@@ -20,6 +20,28 @@ int main()
 	assert(Near(Find("PL_HEATER_MODULE_T1")->LoadKW, 0.25f) && Find("PL_NOPE") == nullptr);
 	for (const Piece& P : Pieces) assert(IsNode(P.What) == (P.ReachMeters > 0.f));
 
+	// the beacon: a heavy load no two sources carry together, three generators do
+	{
+		const Piece* Beacon = Find("PL_BEACON_ARRAY");
+		assert(Beacon && Beacon->What == Kind::Beacon && Beacon->LoadKW == BeaconKW && Beacon->CapacityKWh == SignalHours);
+		GridIn In; In.HasNode = true; In.LoadKW = BeaconKW;
+		In.GeneratorKW = 2.f * Find("PL_FUEL_GEN_T1")->OutputKW;
+		assert(Solve(In, 0.1f).Now == State::Brownout && !OnAir(Solve(In, 0.1f).Now));
+		In.GeneratorKW = 3.f * Find("PL_FUEL_GEN_T1")->OutputKW;
+		assert(OnAir(Solve(In, 0.1f).Now) && Near(Solve(In, 0.1f).GeneratorShare, 8.f / 9.f));
+
+		// a day in two-second steps (0.04 h) and it is heard, for good
+		float Sent = 0.f;
+		int Steps = 0;
+		while (!Heard(Sent)) { Sent = Signal(Sent, true, 0.04f); assert(++Steps < 1000); }
+		assert(Steps > 590 && Steps < 605);
+		assert(Signal(Sent, false, 100.f) == SignalHours);
+		// an hour of silence costs two in all, and nobody goes below nothing
+		Sent = Signal(Signal(10.f, false, 1.f), true, 1.f);
+		assert(Near(Sent, 10.f) && Signal(0.5f, false, 3.f) == 0.f && Signal(23.f, true, 9.f) == SignalHours);
+		assert(BeaconRaidGap > 0.f && BeaconRaidGap < 1.f);
+	}
+
 	// station canon
 	assert(StationNeed("Station.Workbench") == Need::None && StationNeed("Station.Sawbench") == Need::None);
 	assert(StationNeed("Station.Cookfire") == Need::None && StationNeed("Station.AnvilForge") == Need::None);

@@ -252,6 +252,9 @@ POWER_PIECES = [
      [("CON_BATTERY_CELL", 4), ("MAT_SCRAP_METAL", 4), ("MAT_SUNWIRE_INGOT", 2)]),
     ("PL_HEATER_MODULE_T1", "Heater Module", "/Game/Meshes/stations/SM_ST_GRINDER.SM_ST_GRINDER", "TN_POWER_T2",
      [("MAT_SCRAP_METAL", 4), ("MAT_SUNWIRE_INGOT", 2), ("CMP_FUSE_PACK", 1)]),
+    ("PL_BEACON_ARRAY", "Beacon Array", "/Game/Meshes/Building/SM_BLD_PILLAR.SM_BLD_PILLAR", "TN_COMMS_T3",
+     [("MAT_SCRAP_METAL", 12), ("CMP_PLATE_PANEL", 4), ("CMP_WIRE_COIL", 4), ("CMP_CAPACITOR_BANK", 4),
+      ("CMP_CIRCUIT_BOARD", 2), ("MAT_SUNWIRE_INGOT", 4)]),
 ]
 
 

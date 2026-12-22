@@ -6,6 +6,9 @@
 #include "QRColonyBoardComponent.generated.h"
 
 class AQRCharacter;
+class AQRFactionCamp;
+class AQRNPCActor;
+class UQRParleyWidget;
 
 // One mission as every player reads it. The server resolves the words,
 // so a guest never needs the game mode or the mission tables.
@@ -49,6 +52,11 @@ struct FQRStoryBoard
 	UPROPERTY() TArray<int32> Want;
 	// Lines already met (bit per line).
 	UPROPERTY() int32 LineBits=0;
+	// The same for the three ways to the council while they are open, so the
+	// journal shows them all: QRStory::MaxLines places each, in order.
+	UPROPERTY() TArray<int32> WayHave;
+	UPROPERTY() TArray<int32> WayWant;
+	UPROPERTY() int32 WayBits=0;
 	// Missions finished (bit per mission) and the day of each (0 = unknown).
 	UPROPERTY() int32 Finished=0;
 	UPROPERTY() TArray<int32> DoneDays;
@@ -96,6 +104,25 @@ namespace QRSettlement
 		Store, Take, CycleFocus, Abandon, BurnBed, LimeBed, Scrub, SowPotato, ValueRoll=20, FullRoll=23 };
 }
 
+// The orders the parley panel can send: to the person at another camp's gate,
+// and to people who ask to be let into this one.
+namespace QRParley
+{
+	enum ActionId { PutOne=60, PutFive, PutAll, BackOne, BackFive, BackAll, ClearTable, Deal, Gift, TakeIn=70, SendOn };
+}
+
+// One stack somebody has put on the table at another camp's gate.
+USTRUCT()
+struct FQRTradeLine
+{
+	GENERATED_BODY()
+
+	UPROPERTY() FGuid Item;
+	UPROPERTY() int32 Count=0;
+	// From the camp's shelf, not from the player's pack.
+	UPROPERTY() bool bTheirs=false;
+};
+
 DECLARE_MULTICAST_DELEGATE_TwoParams(FQRColonyAnswer, const FString& /*Message*/, bool /*bDone*/);
 
 /**
@@ -125,5 +152,23 @@ public:
 	UFUNCTION(Client, Reliable)
 	void Client_Answer(const FString& Message, bool bDone);
 
+	// Somebody from another camp (AQRCampEnvoy at their gate, AQRRefugee at
+	// yours) turns to this player: open the parley panel on their screen, or
+	// close it when it is already open.
+	UFUNCTION(Client, Reliable)
+	void Client_OpenParley(AQRNPCActor* Who);
+
 	FQRColonyAnswer OnAnswer;
+
+	// The panel opened by Client_OpenParley (this player's machine only).
+	TWeakObjectPtr<UQRParleyWidget> Parley;
+
+	// What this player has put on the table at another camp's gate. Only
+	// stack ids: nothing leaves either side before the deal.
+	UPROPERTY(Replicated)
+	TArray<FQRTradeLine> Table;
+	// Whose table it is (server).
+	TWeakObjectPtr<AQRFactionCamp> TableWith;
+
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 };

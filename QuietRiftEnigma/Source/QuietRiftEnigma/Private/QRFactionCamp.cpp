@@ -1,5 +1,17 @@
 #include "QRFactionCamp.h"
+#include "QRCampEnvoy.h"
 #include "QRCampSimComponent.h"
+#include "QRCharacter.h"
+#include "QRGameplayTags.h"
+#include "QRInventoryComponent.h"
+#include "QRMapRules.h"
+#include "QRMissionDirector.h"
+#include "QRNPCBrainComponent.h"
+#include "QRPowerPiece.h"
+#include "QRSaveSnapshotLibrary.h"
+#include "QRSaveTypes.h"
+#include "QRSurvivalComponent.h"
+#include "QRWorldGenSubsystem.h"
 #include "QRLeaderComponent.h"
 #include "QRFactionComponent.h"
 #include "QRNPCActor.h"
@@ -8,12 +20,30 @@
 #include "QRCivilianReactionComponent.h"
 #include "QRNPCMovement.h"
 #include "QRGameMode.h"
+#include "QRVanguardColony.h"
 #include "NavigationInvokerComponent.h"
 #include "Components/SphereComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "UObject/ConstructorHelpers.h"
 #include "Engine/World.h"
+#include "GameFramework/PlayerController.h"
+#include "Net/UnrealNetwork.h"
+
+
+namespace QRCampGate
+{
+	// Somebody walks out to the edge of the camp when a player comes this
+	// close, and goes back in when everybody has left.
+	constexpr double NearCm  = 30000.0;
+	constexpr double LeaveCm = 40000.0;
+	// Never in plain sight: a person the camp called in stays until then.
+	constexpr double UnseenCm = 6000.0;
+	// A site this close to the camp is the camp's own.
+	constexpr double SiteCm  = 20000.0;
+
+	constexpr int32 WhyBit(QRCamp::Why Reason) { return 1 << static_cast<int32>(Reason); }
+}
 
 
 AQRFactionCamp::AQRFactionCamp()
@@ -49,6 +79,16 @@ AQRFactionCamp::AQRFactionCamp()
 	Leader  = CreateDefaultSubobject<UQRLeaderComponent>(TEXT("Leader"));
 	Faction = CreateDefaultSubobject<UQRFactionComponent>(TEXT("Faction"));
 
+	// Their stall: no weight or room to speak of, and nothing goes off on it
+	// (it is cleared every morning).
+	Goods = CreateDefaultSubobject<UQRInventoryComponent>(TEXT("Goods"));
+	Goods->MaxSlots = Goods->BaseSlots = 240;
+	Goods->InventoryGridW = 12;
+	Goods->InventoryGridH = 20;
+	Goods->MaxCarryWeightKg = Goods->BaseCarryWeightKg = 100000.0f;
+	Goods->MaxVolumeLiters  = Goods->BaseVolumeLiters  = 100000.0f;
+	Goods->PrimaryComponentTick.bCanEverTick = false;
+
 	RaiderClass = AQRNPCActor::StaticClass();
 	DisplayName = FText::FromString(TEXT("Enemy Camp"));
 }
@@ -63,6 +103,432 @@ void AQRFactionCamp::BeginPlay()
 		Sim->OnRaidArrived.AddDynamic(this, &AQRFactionCamp::HandleRaidArrived);
 		Sim->OnRaidEnded.AddDynamic(this, &AQRFactionCamp::HandleRaidEnded);
 	}
+	if (HasAuthority())
+	{
+		SettleKind();
+		if (Faction)
+		{
+			const float Start = QRCamp::Of(Kind()).Trust;
+			Faction->OnStanceChanged.AddDynamic(this, &AQRFactionCamp::HandleStance);
+			Faction->InitRelation(QRGameplayTags::Faction_Player, UQRFactionComponent::StanceFor(Start), Start);
+			LastStance = Stance();
+		}
+	}
+	SettleName();
+}
+
+
+void AQRFactionCamp::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+	DOREPLIFETIME(AQRFactionCamp, KindId);
+	DOREPLIFETIME(AQRFactionCamp, Larder);
+}
+
+
+// ─── The camp as a neighbour ────────────────────────────────────────
+
+void AQRFactionCamp::SettleKind()
+{
+	if (PlacedKind >= 0)
+	{
+		KindId = static_cast<uint8>(FMath::Min(PlacedKind, static_cast<int32>(QRCamp::Kind::Count) - 1));
+		return;
+	}
+	// A camp put in a level by hand has no site: its name picks the place.
+	int32 Place = static_cast<int32>(GetTypeHash(GetName()) % 8u);
+	uint32 Seed = 0;
+	const UWorld* W = GetWorld();
+	if (const UQRWorldGenSubsystem* Grid = W ? W->GetSubsystem<UQRWorldGenSubsystem>() : nullptr)
+	{
+		Seed = static_cast<uint32>(Grid->WorldSeed);
+		double Best = FMath::Square(QRCampGate::SiteCm);
+		int32 Site = 0;
+		for (const FQRPOIPlacement& P : Grid->GetPOIs())
+		{
+			const bool bCapital = P.ArchetypeId == TEXT("ConcordatCapital");
+			if (!bCapital && P.ArchetypeId != TEXT("FactionSatellite")) continue;
+			const double Far = FVector::DistSquared2D(P.WorldLocation, GetActorLocation());
+			if (Far < Best)
+			{
+				if (bCapital)
+				{
+					KindId = static_cast<uint8>(QRCamp::Kind::Concordat);
+					return;
+				}
+				Best  = Far;
+				Place = Site;
+			}
+			if (!bCapital) ++Site;
+		}
+	}
+	KindId = static_cast<uint8>(QRCamp::Deal(Place, Seed));
+}
+
+
+void AQRFactionCamp::SettleName()
+{
+	// Only over the working names; the garrison and a camp named in a level keep theirs.
+	const FString Now = DisplayName.ToString();
+	if (!Now.StartsWith(TEXT("Camp_")) && Now != TEXT("Enemy Camp")) return;
+	if (Kind() == QRCamp::Kind::Concordat)
+	{
+		DisplayName = NSLOCTEXT("QR", "ConcordatGarrison", "the Concordat Garrison");
+		return;
+	}
+	const FVector At = GetActorLocation();
+	DisplayName = FText::Format(NSLOCTEXT("QR", "CampName", "the {0} in the {1}"),
+		FText::FromString(ANSI_TO_TCHAR(QRCamp::Of(Kind()).Name)),
+		FText::FromString(ANSI_TO_TCHAR(QRMap::Compass(QRMap::BearingDeg(QRMap::EastOf(At.X), QRMap::NorthOf(At.Y))))));
+}
+
+
+void AQRFactionCamp::OnRep_KindId()
+{
+	// A guest worked the name out of the default kind if that came first.
+	if (!HasAuthority()) DisplayName = FText::FromString(TEXT("Enemy Camp"));
+	SettleName();
+}
+
+
+FString AQRFactionCamp::Title() const
+{
+	FString Name = DisplayName.ToString();
+	Name.RemoveFromStart(TEXT("the "));
+	if (!Name.IsEmpty()) Name[0] = FChar::ToUpper(Name[0]);
+	return Name;
+}
+
+
+float AQRFactionCamp::Trust() const
+{
+	return Faction ? Faction->GetTrust(QRGameplayTags::Faction_Player) : 0.0f;
+}
+
+EQRFactionStance AQRFactionCamp::Stance() const
+{
+	return Faction ? Faction->GetStance(QRGameplayTags::Faction_Player) : EQRFactionStance::Unknown;
+}
+
+bool AQRFactionCamp::OnGoodTerms() const
+{
+	return Faction && Faction->HasTradeAccess(QRGameplayTags::Faction_Player);
+}
+
+bool AQRFactionCamp::MayRaidColony() const
+{
+	return !bFallen && QRCamp::MayRaid(Kind(), Faction && Faction->IsHostileTo(QRGameplayTags::Faction_Player), OnGoodTerms());
+}
+
+
+void AQRFactionCamp::ChangeTrust(float Delta)
+{
+	if (HasAuthority() && Faction && !FMath::IsNearlyZero(Delta))
+	{
+		Faction->ModifyTrust(QRGameplayTags::Faction_Player, Delta);
+	}
+}
+
+
+void AQRFactionCamp::HandleStance(FGameplayTag Other, EQRFactionStance NewStance)
+{
+	if (Other != QRGameplayTags::Faction_Player) return;
+	const EQRFactionStance Was = LastStance;
+	LastStance = NewStance;
+	if (bRestoring || !QRCamp::Talks(Kind())) return;
+
+	FText Line;
+	switch (NewStance)
+	{
+	case EQRFactionStance::Allied:
+		Line = NSLOCTEXT("QR", "CampAllied", "{0} counts you as friends now. They will not raid you, and you get their best price.");
+		break;
+	case EQRFactionStance::Friendly:
+		Line = Was == EQRFactionStance::Allied
+			? NSLOCTEXT("QR", "CampLessClose", "{0} is a little less glad of you than before. They still trade.")
+			: NSLOCTEXT("QR", "CampFriendly", "{0} trusts you now. They will trade with you, and they will not raid you.");
+		break;
+	case EQRFactionStance::Neutral:
+		Line = Was == EQRFactionStance::Hostile || Was == EQRFactionStance::AtWar
+			? NSLOCTEXT("QR", "CampListens", "{0} is ready to listen to you again.")
+			: NSLOCTEXT("QR", "CampCooled", "{0} has cooled towards you. No more trade until they trust you again.");
+		break;
+	case EQRFactionStance::Hostile:
+		Line = Was == EQRFactionStance::AtWar
+			? NSLOCTEXT("QR", "CampGateAgain", "{0} has somebody at the gate again. They do not trust you.")
+			: NSLOCTEXT("QR", "CampHostile", "{0} no longer trusts you. They may come for you.");
+		break;
+	case EQRFactionStance::AtWar:
+		Line = NSLOCTEXT("QR", "CampWar", "{0} is at war with you. Nobody will talk to you at their gate.");
+		break;
+	default: return;
+	}
+	TellPlayers(FText::Format(Line, FText::FromString(Title())));
+}
+
+
+void AQRFactionCamp::TellPlayers(const FText& Line) const
+{
+	const UWorld* W = GetWorld();
+	const AQRGameMode* GM = W ? W->GetAuthGameMode<AQRGameMode>() : nullptr;
+	if (GM && GM->MissionDirector) GM->MissionDirector->TellAll(Line);
+}
+
+
+void AQRFactionCamp::PassHours(float Hours)
+{
+	if (!HasAuthority() || Hours <= 0.0f) return;
+	// The spawner writes its working name after BeginPlay.
+	SettleName();
+	// Too few left to hold the place. The capital's garrison never gives up.
+	if (Sim && !bFallen && Kind() != QRCamp::Kind::Concordat && Sim->State.DeployedMilitary <= 0 &&
+		Sim->State.Population <= QRCamp::FallenAt)
+	{
+		bFallen = true;
+		if (Sim->State.Population > 0) Leaving |= QRCampGate::WhyBit(QRCamp::Why::Fallen);
+		UE_LOG(LogTemp, Log, TEXT("[QRCamp %s] given up with %d left"), *Sim->CampId.ToString(), Sim->State.Population);
+	}
+	// How soon and how strong this camp raids again. The capital as well as
+	// its posts let it (QROutpostRules.h), and everybody sooner while a
+	// beacon tells the whole moon where the colony is (QRPowerRules.h).
+	if (Sim)
+	{
+		float Gap = 1.0f, Strength = 1.0f;
+		if (Kind() == QRCamp::Kind::Concordat)
+		{
+			const AQRGameMode* Mode = GetWorld()->GetAuthGameMode<AQRGameMode>();
+			const AQRVanguardColony* Capital = Mode ? Mode->VanguardConcordat.Get() : nullptr;
+			if (Capital) Capital->GetRaidToll(Gap, Strength);
+		}
+		if (AQRPowerPiece::BeaconOnAir(this)) Gap *= QRPower::BeaconRaidGap;
+		Sim->RaidGapScale  = Gap;
+		Sim->RaidSizeScale = Strength;
+	}
+	GateShutHours   = FMath::Max(0.0f, GateShutHours - Hours);
+	WoundQuietHours = FMath::Max(0.0f, WoundQuietHours - Hours);
+	QuietFor += Hours;
+	if (QuietFor > QRCamp::QuietHours)
+	{
+		// Once a game hour is often enough, and spares the network.
+		DriftOwed += Hours;
+		if (DriftOwed >= 1.0f)
+		{
+			const float Now = Trust();
+			ChangeTrust(QRCamp::Drift(Now, QRCamp::Of(Kind()).Trust, DriftOwed / 24.0f) - Now);
+			DriftOwed = 0.0f;
+		}
+	}
+	TendGate();
+	if (Envoy) KeepShelf();
+	NoteStores();
+}
+
+
+double AQRFactionCamp::NearestPlayerCm() const
+{
+	double Best = 1.0e12;
+	const UWorld* W = GetWorld();
+	if (!W) return Best;
+	for (FConstPlayerControllerIterator It = W->GetPlayerControllerIterator(); It; ++It)
+	{
+		const APlayerController* PC = It->Get();
+		const AQRCharacter* Player = PC ? Cast<AQRCharacter>(PC->GetPawn()) : nullptr;
+		if (!Player || (Player->Survival && Player->Survival->bIsDead)) continue;
+		Best = FMath::Min(Best, FVector::Dist2D(Player->GetActorLocation(), GetActorLocation()));
+	}
+	return Best;
+}
+
+
+void AQRFactionCamp::TendGate()
+{
+	// Nobody stands there while their own raid is out: the raiders would not
+	// know a friend from the colony's people.
+	const bool bWanted = Sim && Sim->State.DeployedMilitary <= 0 &&
+		QRCamp::KeepsGate(Kind(), Stance() == EQRFactionStance::AtWar, GateShutHours, Sim->State.Population);
+	if (!bWanted && !Envoy) return;
+	const double Near = NearestPlayerCm();
+	if (IsValid(Envoy))
+	{
+		// A dead one is no longer ours; the body lies for its usual while.
+		if (Envoy->Survival && Envoy->Survival->bIsDead) Envoy = nullptr;
+		else if (Near > (bWanted ? QRCampGate::LeaveCm : QRCampGate::UnseenCm))
+		{
+			Envoy->Destroy();
+			Envoy = nullptr;
+		}
+		return;
+	}
+	Envoy = nullptr;
+	if (bWanted && Near < QRCampGate::NearCm) SpawnEnvoy();
+}
+
+
+void AQRFactionCamp::SpawnEnvoy()
+{
+	UWorld* W = GetWorld();
+	if (!W) return;
+	float Edge = 800.0f;
+	if (CampMesh && CampMesh->GetStaticMesh()) Edge = FMath::Max(Edge, static_cast<float>(CampMesh->Bounds.BoxExtent.Size2D()));
+
+	// On the side the colony lies, on ground about as high as the camp's.
+	const FVector Home = GetActorLocation();
+	FVector Colony = FVector::ZeroVector;
+	if (const AQRGameMode* GM = W->GetAuthGameMode<AQRGameMode>()) GM->GetColonyAnchor(Colony);
+	const float Towards = (Colony - Home).IsNearlyZero() ? 0.0f : static_cast<float>((Colony - Home).Rotation().Yaw);
+	FVector Spot = Home;
+	float Facing = Towards;
+	for (const float Turn : { 0.0f, 35.0f, -35.0f, 70.0f, -70.0f, 110.0f, -110.0f, 180.0f })
+	{
+		const FVector Out = FRotator(0.0f, Towards + Turn, 0.0f).Vector();
+		const FVector Try = GroundAt(Home + Out * (Edge + 260.0f), Home.Z);
+		if (Turn == 0.0f || FMath::Abs(Try.Z - Home.Z) < 350.0)
+		{
+			Spot   = Try;
+			Facing = Towards + Turn;
+			if (FMath::Abs(Try.Z - Home.Z) < 350.0) break;
+		}
+	}
+
+	const FTransform At(FRotator(0.0f, Facing, 0.0f), Spot + FVector(0.0f, 0.0f, 95.0f));
+	AQRCampEnvoy* Person = W->SpawnActorDeferred<AQRCampEnvoy>(AQRCampEnvoy::StaticClass(), At, this, nullptr,
+		ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn);
+	if (!Person) return;
+	Person->Camp = this;
+	Person->DisplayName = FText::FromString(Title());
+	// The same face every visit, and another one after somebody died here.
+	const FString Who = FString::Printf(TEXT("gate-%s-%d"), Sim ? *Sim->CampId.ToString() : *GetName(), GateKeeper);
+	FQRNPCAppearance Look;
+	Look.Preset   = QRAppearance::SurvivorPreset();
+	Look.BodyType = QRAppearance::BodyTypeForName(Who);
+	Look.Seed     = QRAppearance::SeedForName(Who);
+	Person->SetAppearance(Look);
+	Person->FinishSpawning(At);
+	FQRNPCMovement::SnapToGround(Person, this);
+	Envoy = Person;
+}
+
+
+void AQRFactionCamp::EnvoyHurt(AQRCharacter* By)
+{
+	if (!HasAuthority() || !By || WoundQuietHours > 0.0f) return;
+	WoundQuietHours = 1.0f;
+	NoteContact();
+	By->NotifyHUD(FText::Format(NSLOCTEXT("QR", "CampWounded", "You hurt somebody from {0}. The whole camp saw it."), DisplayName));
+	ChangeTrust(QRCamp::WoundTrust);
+}
+
+
+void AQRFactionCamp::EnvoyDied(AQRCharacter* By)
+{
+	if (!HasAuthority()) return;
+	Envoy = nullptr;
+	++GateKeeper;
+	GateShutHours = QRCamp::GateShutHours;
+	if (Sim) Sim->State.Population = FMath::Max(0, Sim->State.Population - 1);
+	if (!By) return;
+	NoteContact();
+	ChangeTrust(QRCamp::KillTrust);
+}
+
+
+QRCamp::Why AQRFactionCamp::WantsOut() const
+{
+	auto Owed = [this](QRCamp::Why Reason) { return (Leaving & QRCampGate::WhyBit(Reason)) != 0; };
+	if (!Sim || Kind() == QRCamp::Kind::Concordat) return QRCamp::Why::Count;
+	if (Owed(QRCamp::Why::Fallen)) return QRCamp::Why::Fallen;
+	if (bFallen) return QRCamp::Why::Count;
+	if (Owed(QRCamp::Why::Leader) && Sim->State.Population - Sim->State.DeployedMilitary > QRCamp::FallenAt) return QRCamp::Why::Leader;
+	return Sim->State.HungerLeft >= QRCamp::HungryLeavers ? QRCamp::Why::Hunger : QRCamp::Why::Count;
+}
+
+
+int32 AQRFactionCamp::LetGo(QRCamp::Why Reason, uint32 Seed)
+{
+	if (!HasAuthority() || !Sim) return 0;
+	Leaving &= ~QRCampGate::WhyBit(Reason);
+	FQRCampState& Now = Sim->State;
+	if (Reason == QRCamp::Why::Hunger)
+	{
+		// They are already off the camp's list. Without any, some go now.
+		const int32 Gone = QRCamp::GroupSize(Seed, Now.HungerLeft);
+		Now.HungerLeft = 0;
+		if (Gone > 0) return Gone;
+	}
+	const int32 Gone = QRCamp::GroupSize(Seed, Now.Population - Now.DeployedMilitary);
+	Now.Population = bFallen ? 0 : Now.Population - Gone;
+	Now.MilitaryStrength = FMath::Clamp(Now.MilitaryStrength, 0, FMath::Max(0, Now.Population - Now.DeployedMilitary));
+	return Gone;
+}
+
+
+void AQRFactionCamp::TakeInto(int32 People)
+{
+	if (!HasAuthority() || !Sim || bFallen || People <= 0) return;
+	Sim->State.Population       += People;
+	Sim->State.MilitaryStrength += People;
+}
+
+
+void AQRFactionCamp::CaptureNeighbour(FQRCampSaveData& Out) const
+{
+	Out.bNeighbour    = true;
+	Out.Trust         = Trust();
+	Out.QuietHours    = QuietFor;
+	Out.GateShutHours = GateShutHours;
+	Out.GateKeeper    = GateKeeper;
+	if (Sim)
+	{
+		Out.Food     = Sim->State.Stock[QRCamp::Food];
+		Out.Water    = Sim->State.Stock[QRCamp::Water];
+		Out.Medicine = Sim->State.Stock[QRCamp::Medicine];
+		Out.HungerLeft = Sim->State.HungerLeft;
+	}
+	Out.bFallen    = bFallen;
+	Out.Leaving    = Leaving;
+	Out.ShelfDay   = ShelfDay;
+	Out.AidToday   = AidToday;
+	Out.TradeToday = TradeToday;
+	Out.bMet       = bMet;
+	Out.Dealings   = Dealings;
+	FQRInventorySaveData Stall;
+	FQRSaveSnapshot::CaptureInventory(Goods, Stall);
+	Out.Goods = Stall.Items;
+}
+
+
+void AQRFactionCamp::RestoreNeighbour(const FQRCampSaveData& Data)
+{
+	// An older save knows no trust: the camp stays where its kind starts.
+	if (!Data.bNeighbour) return;
+	bRestoring = true;
+	ChangeTrust(Data.Trust - Trust());
+	LastStance = Stance();
+	bRestoring = false;
+	QuietFor      = Data.QuietHours;
+	GateShutHours = Data.GateShutHours;
+	GateKeeper    = Data.GateKeeper;
+	if (Sim)
+	{
+		Sim->State.Stock[QRCamp::Food]     = Data.Food;
+		Sim->State.Stock[QRCamp::Water]    = Data.Water;
+		Sim->State.Stock[QRCamp::Medicine] = Data.Medicine;
+		Sim->State.HungerLeft = Data.HungerLeft;
+	}
+	bFallen    = Data.bFallen;
+	Leaving    = Data.Leaving;
+	ShelfDay   = Data.ShelfDay;
+	AidToday   = Data.AidToday;
+	TradeToday = Data.TradeToday;
+	bMet       = Data.bMet;
+	Dealings   = Data.Dealings;
+	FQRInventorySaveData Stall;
+	Stall.Items = Data.Goods;
+	FQRSaveSnapshot::ApplyInventory(Goods, Stall);
+	NoteStores();
+	// Whoever stood here belonged to the session before the load.
+	if (IsValid(Envoy)) Envoy->Destroy();
+	Envoy = nullptr;
 }
 
 
@@ -220,6 +686,7 @@ void AQRFactionCamp::OnLeaderDied()
 {
 	if (!bLeaderAlive) return;
 	bLeaderAlive = false;
+	Leaving |= QRCampGate::WhyBit(QRCamp::Why::Leader);
 	if (Sim)
 	{
 		// Drop fallback leadership so subsequent raids are reckless.

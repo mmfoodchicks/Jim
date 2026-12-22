@@ -18,27 +18,54 @@ namespace QRStoryText
 
 	inline bool LineMet(const FQRStoryBoard& Story,int32 Index) { return (Story.LineBits>>Index)&1; }
 
-	// "3 / 4", "Done" or nothing for a yes-or-no line still open.
-	inline FString Readout(const FQRStoryBoard& Story,int32 Index)
+	// A chapter that can be worked on now: the one shown, or a way to the
+	// council that is open beside it.
+	inline bool IsOpen(const FQRStoryBoard& Story,int32 Mission)
 	{
-		if (LineMet(Story,Index)) return TEXT("Done");
-		const int32 Want=Story.Want.IsValidIndex(Index) ? Story.Want[Index] : 1;
-		const int32 Have=Story.Have.IsValidIndex(Index) ? Story.Have[Index] : 0;
-		return Want>1 ? FString::Printf(TEXT("%d / %d"),Have,Want) : FString();
+		return Mission>=0 && !((Story.Finished>>Mission)&1) &&
+			(Mission==Story.Mission || QRStory::WayOpen(Mission,Story.Mission,QRStory::Mask(Story.Finished),0u));
 	}
 
+	// The same as LineMet for any open chapter.
+	inline bool LineMetOf(const FQRStoryBoard& Story,int32 Mission,int32 Index)
+	{
+		return QRStory::IsWay(Mission) ? (Story.WayBits>>((Mission-QRStory::FirstWay)*QRStory::MaxLines+Index))&1 : LineMet(Story,Index);
+	}
+
+	// "3 / 4", "Done" or nothing for a yes-or-no line still open.
+	inline FString ReadoutOf(const FQRStoryBoard& Story,int32 Mission,int32 Index)
+	{
+		if (LineMetOf(Story,Mission,Index)) return TEXT("Done");
+		const bool bWay=QRStory::IsWay(Mission);
+		const int32 At=bWay ? (Mission-QRStory::FirstWay)*QRStory::MaxLines+Index : Index;
+		const TArray<int32>& Asked=bWay ? Story.WayWant : Story.Want;
+		const TArray<int32>& Got=bWay ? Story.WayHave : Story.Have;
+		const int32 Want=Asked.IsValidIndex(At) ? Asked[At] : 1;
+		const int32 Have=Got.IsValidIndex(At) ? Got[At] : 0;
+		return Want>1 ? FString::Printf(TEXT("%d / %d"),Have,Want) : FString();
+	}
+	inline FString Readout(const FQRStoryBoard& Story,int32 Index) { return ReadoutOf(Story,Story.Mission,Index); }
+
 	// The hint, with a direction only where the player would know one: a
-	// survivor calling out. Given from the way the reader faces; nobody
-	// here carries a compass.
-	inline FString Hint(const QRStory::Row& Row,const FQRStoryBoard& Story,const APawn* Reader)
+	// survivor calling out, people waiting at the edge of the camp, a post the
+	// raiders came from. Given from the way the reader faces; nobody here
+	// carries a compass.
+	inline FString Hint(const QRStory::Row& Row,const FQRStoryBoard& Story,const APawn* Reader,bool bInJournal=false)
 	{
 		FString Out=Words(Row.Hint);
+		const int32 Index=QRStory::Find(Row.Id);
+		// The night after the council asks for more on some courses.
+		const FString Night=Index==QRStory::Council+1 ? Words(QRStory::HoldHint(QRStory::Ending(Story.Ending))) : FString();
+		if (!Night.IsEmpty()) Out+=TEXT(" ")+Night;
+		if (QRStory::IsWay(Index) && !bInJournal) Out+=TEXT(" This is one of three ways: the journal (K) lists them all under Story.");
 		if (Story.bHasPlace && Reader)
 		{
 			const FVector To=Story.Place-Reader->GetActorLocation();
 			const FVector Facing=Reader->GetControlRotation().Vector();
 			const std::string Way=QRStory::Direction(To.X,To.Y,Facing.X,Facing.Y);
-			Out+=FString(Out.IsEmpty() ? TEXT("") : TEXT(" "))+TEXT("Someone is calling: ")+FString(UTF8_TO_TCHAR(Way.c_str()))+TEXT(".");
+			Out+=FString(Out.IsEmpty() ? TEXT("") : TEXT(" "))+
+				(Row.Place==QRStory::Where::Newcomers ? TEXT("They are waiting: ") : Row.Place==QRStory::Where::Post ? TEXT("The nearest one: ")
+				: TEXT("Someone is calling: "))+FString(UTF8_TO_TCHAR(Way.c_str()))+TEXT(".");
 		}
 		return Out;
 	}

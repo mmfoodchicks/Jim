@@ -1,4 +1,5 @@
 #include "QRCampSimComponent.h"
+#include "QRFactionCamp.h"
 #include "QRRaidRules.h"
 #include "QRResearchComponent.h"
 #include "QRLeaderComponent.h"
@@ -22,13 +23,19 @@ void UQRCampSimComponent::AdvanceGameHours(float DeltaGameHours)
 	if (DeltaGameHours <= 0.0f) return;
 
 	const float DeltaDays = DeltaGameHours / 24.0f;
+	AQRFactionCamp* Camp = Cast<AQRFactionCamp>(GetOwner());
+	if (Camp) Camp->PassHours(DeltaGameHours);
+	if (Camp && Camp->HasFallen()) return;   // nobody lives there any more
 
 	// Resource income — scaled by current population (workers).
 	const float PopFactor = FMath::Clamp(State.Population / 10.0f, 0.5f, 3.0f);
 	State.Resources += ResourceIncomePerDay * DeltaDays * PopFactor;
 
-	// Population growth — scaled by resources available.
-	const float StarvedScalar = (State.Resources > 0.0f) ? 1.0f : 0.0f;
+	AdvanceStores(DeltaDays);
+
+	// Population growth — scaled by resources available. Nobody joins a camp
+	// that is short of food.
+	const float StarvedScalar = (State.Resources > 0.0f && StoredDays(QRCamp::Food) >= QRCamp::ShortDays) ? 1.0f : 0.0f;
 	const float PopDelta = BasePopGrowthPerDay * DeltaDays * StarvedScalar;
 	if (State.Population < PopulationCap)
 	{
@@ -47,8 +54,12 @@ void UQRCampSimComponent::AdvanceGameHours(float DeltaGameHours)
 	// defeat, leader death) cools them off. Without this nothing ever
 	// RAISED hostility, so the 0.55 raid gate was unreachable from the
 	// 0.4 starting value and no camp could ever launch its first raid.
-	State.Hostility = FMath::Min(1.0f,
-		State.Hostility + HostilityGrowthPerDay * DeltaDays);
+	// A camp that would not raid the colony cools instead; a hungry one that
+	// would heats up twice as fast.
+	const float Heat = Camp && !Camp->MayRaidColony() ? -1.0f
+		: StoredDays(QRCamp::Food) < QRCamp::ShortDays ? 2.0f : 1.0f;
+	State.Hostility = FMath::Clamp(
+		State.Hostility + Heat * HostilityGrowthPerDay * DeltaDays, 0.0f, 1.0f);
 
 	// Military recruitment — convert resources into soldiers when we
 	// have spare population to train.
@@ -81,6 +92,70 @@ void UQRCampSimComponent::AdvanceGameHours(float DeltaGameHours)
 }
 
 
+uint32 UQRCampSimComponent::CampSeed() const
+{
+	// From the text of the id: an FName hashes differently in every session.
+	return GetTypeHash(CampId.ToString());
+}
+
+
+void UQRCampSimComponent::EnsureStores()
+{
+	for (int32 What = 0; What < QRCamp::Stores; ++What)
+	{
+		if (State.Stock[What] < 0.0f) State.Stock[What] = QRCamp::FirstDays(CampSeed(), What) * State.Population;
+	}
+}
+
+
+float UQRCampSimComponent::StoredDays(int32 What) const
+{
+	if (What < 0 || What >= QRCamp::Stores) return 0.0f;
+	return State.Stock[What] < 0.0f ? QRCamp::FirstDays(CampSeed(), What) : QRCamp::DaysLeft(State.Stock[What], State.Population);
+}
+
+
+void UQRCampSimComponent::AddToStore(int32 What, float PersonDays)
+{
+	if (What < 0 || What >= QRCamp::Stores) return;
+	EnsureStores();
+	State.Stock[What] = FMath::Clamp(State.Stock[What] + PersonDays, 0.0f,
+		QRCamp::CapDays * static_cast<float>(FMath::Max(1, State.Population)));
+}
+
+
+void UQRCampSimComponent::AdvanceStores(float Days)
+{
+	EnsureStores();
+	const AQRFactionCamp* Camp = Cast<AQRFactionCamp>(GetOwner());
+	const UWorld* W = GetWorld();
+	const AQRGameMode* GM = W ? W->GetAuthGameMode<AQRGameMode>() : nullptr;
+	const int32 Day = GM ? GM->DayNumber : 1;
+	const QRCamp::Kind Kind = Camp ? Camp->Kind() : QRCamp::Kind::Splinter;
+	for (int32 What = 0; What < QRCamp::Stores; ++What)
+	{
+		const float PerHead = QRCamp::Found(Kind, What, CampSeed(), Day, State.Population,
+			QRCamp::Short(State.Stock[What], State.Population));
+		State.Stock[What] = QRCamp::Pass(State.Stock[What], PerHead, State.Population, Days);
+	}
+
+	// Nothing left to eat: one leaves each day, down to the few the land feeds.
+	if (State.Stock[QRCamp::Food] > 0.0f || State.Population <= QRCamp::SmallCamp)
+	{
+		HungerDays = 0.0f;
+		return;
+	}
+	HungerDays += Days;
+	while (HungerDays >= 1.0f && State.Population > FMath::Max(QRCamp::SmallCamp, State.DeployedMilitary))
+	{
+		HungerDays -= 1.0f;
+		State.Population -= 1;
+		State.MilitaryStrength = FMath::Min(State.MilitaryStrength, State.Population - State.DeployedMilitary);
+		++State.HungerLeft;
+	}
+}
+
+
 float UQRCampSimComponent::ComputeMarchHours(const FVector& Target) const
 {
 	const FVector From = GetOwner() ? GetOwner()->GetActorLocation() : Target;
@@ -96,7 +171,7 @@ float UQRCampSimComponent::ComputeMarchHours(const FVector& Target) const
 void UQRCampSimComponent::LaunchRaid(const FVector& Target, float TravelHours)
 {
 	const int32 PartySize = FMath::Max(1,
-		FMath::FloorToInt(State.MilitaryStrength * MilitaryRaidCommitment));
+		FMath::FloorToInt(State.MilitaryStrength * MilitaryRaidCommitment * RaidSizeScale));
 	State.MilitaryStrength = FMath::Max(0, State.MilitaryStrength - PartySize);
 	State.DeployedMilitary += PartySize;
 	State.HoursSinceLastRaid = 0.0f;
@@ -336,8 +411,12 @@ EQRRaidExperienceTier UQRCampSimComponent::DetermineRaidTier() const
 
 void UQRCampSimComponent::TryDecideRaid()
 {
+	// Friends don't raid, and some kinds only raid an enemy (QRCampRules.h).
+	const AQRFactionCamp* Camp = Cast<AQRFactionCamp>(GetOwner());
+	if (Camp && !Camp->MayRaidColony()) return;
+
 	// Cooldown — never launches inside a cooldown window.
-	if (State.HoursSinceLastRaid < RaidCooldownHours) return;
+	if (State.HoursSinceLastRaid < RaidCooldownHours * RaidGapScale) return;
 
 	const float Leadership = GetEffectiveLeadership();
 

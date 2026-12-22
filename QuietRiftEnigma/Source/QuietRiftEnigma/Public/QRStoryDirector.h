@@ -61,12 +61,18 @@ private:
 	QRStory::Mask LastFinished=0;
 	bool bPlaceKnown=false;
 	FVector Place=FVector::ZeroVector;
+	// The beacon as last seen, and when its silence was last spoken of.
+	bool bBeaconStands=false, bBeaconOnAir=false;
+	double SilenceSaidAt=-1000.;
 
 	AQRGameMode* Game() const;
 	QRStory::Mask FinishedMask(const AQRGameMode& Mode) const;
 	QRStory::Mask SkippedMask() const;
 	void ReadFacts(AQRGameMode& Mode, const TArray<AQRCharacter*>& Players);
 	void RecordPlaces(const TArray<AQRCharacter*>& Players);
+	void NoteSignal(const AQRGameMode& Mode, bool bOnAir, float Sent);
+	// The night after the council: true once a dawn has counted.
+	bool JudgeDawn(const AQRGameMode& Mode);
 	void Finish(AQRGameMode& Mode, int32 Index, bool bQuietly);
 	void WriteReport(AQRGameMode& Mode);
 

@@ -29,7 +29,7 @@
 
 namespace QRPower
 {
-	enum class Kind : int { None = 0, Generator, Solar, Wind, Battery, Relay, Floodlight, Heater };
+	enum class Kind : int { None = 0, Generator, Solar, Wind, Battery, Relay, Floodlight, Heater, Beacon };
 	enum class Need : int { None = 0, Optional, Required };
 	// What a bench or a piece is told. Unplugged = no power piece in reach.
 	enum class State : int { Unplugged = 0, NoPower, Brownout, Powered };
@@ -41,7 +41,7 @@ namespace QRPower
 		Kind What;
 		float OutputKW;         // producers
 		float LoadKW;           // consumers and the relay
-		float CapacityKWh;      // storage
+		float CapacityKWh;      // storage; a beacon keeps its hours on the air here
 		float ReachMeters;      // how far it joins other power pieces
 	};
 
@@ -51,7 +51,13 @@ namespace QRPower
 	inline constexpr float NodeMeters = 12.f;
 	inline constexpr float RelayMeters = 30.f;
 
-	inline constexpr std::array<Piece, 7> Pieces{{
+	// The beacon (mission MQ_024, "a high-power beacon array"). The GDD names
+	// no figures: 8 kW, more than any two sources give together, is ours. The
+	// whole day on the air is the mission's.
+	inline constexpr float BeaconKW = 8.f;
+	inline constexpr float SignalHours = 24.f;
+
+	inline constexpr std::array<Piece, 8> Pieces{{
 		{"PL_FUEL_GEN_T1",        "Fuel Generator",  Kind::Generator,  3.0f, 0.f,   0.f, NodeMeters},
 		{"PL_SOLAR_ARRAY_T1",     "Solar Array",     Kind::Solar,      1.2f, 0.f,   0.f, NodeMeters},
 		{"PL_WIND_SPIRE_T1",      "Wind Spire",      Kind::Wind,       1.0f, 0.f,   0.f, NodeMeters},
@@ -59,6 +65,7 @@ namespace QRPower
 		{"PL_POWER_RELAY_T0",     "Power Relay",     Kind::Relay,      0.f,  0.02f, 0.f, RelayMeters},
 		{"PL_FLOODLIGHT_POST_T1", "Floodlight Post", Kind::Floodlight, 0.f,  0.10f, 0.f, 0.f},
 		{"PL_HEATER_MODULE_T1",   "Heater Module",   Kind::Heater,     0.f,  0.25f, 0.f, 0.f},
+		{"PL_BEACON_ARRAY",       "Beacon Array",    Kind::Beacon,     0.f,  BeaconKW, SignalHours, 0.f},
 	}};
 
 	inline constexpr const Piece* Find(std::string_view Id)
@@ -229,6 +236,22 @@ namespace QRPower
 		if (Now == State::Powered) return 1.f;
 		return Now == State::Brownout ? Throttle(Ratio) : 0.f;
 	}
+
+	// ── The beacon ──────────────────────────────────────────────────
+	// On the air only with its whole load: a weak signal is no signal. Off
+	// the air the count runs back as fast as it rose, so a short gap costs
+	// twice its length and never the whole day. Heard once is heard for good.
+	inline constexpr bool OnAir(State Now) { return Now == State::Powered; }
+	inline constexpr bool Heard(float HoursSent) { return HoursSent >= SignalHours - 0.1f; }
+	inline constexpr float Signal(float HoursSent, bool bOnAir, float Hours)
+	{
+		if (Heard(HoursSent)) return SignalHours;
+		const float Next = HoursSent + (bOnAir ? Hours : -Hours);
+		return Next < 0.f ? 0.f : Next > SignalHours ? SignalHours : Next;
+	}
+	// "Broadcast draws raids" (MQ_024): camps that raid wait this share of
+	// their usual time between two raids while a beacon is on the air.
+	inline constexpr float BeaconRaidGap = 0.5f;
 
 	// ── Who is on which grid ────────────────────────────────────────
 	struct Point
