@@ -24,6 +24,7 @@
 #include "EngineUtils.h"
 #include "CollisionShape.h"
 #include "Net/UnrealNetwork.h"
+#include "TimerManager.h"
 
 namespace QRMountLocal
 {
@@ -83,6 +84,8 @@ void UQRMountHusbandryComponent::BeginPlay()
 	// What its back carries, where the species has a back for it.
 	if (!Packs && GetOwner()) Packs = GetOwner()->FindComponentByClass<UQRInventoryComponent>();
 	RefreshPack();
+	// The body gets its mesh and size in the animal's own BeginPlay.
+	if (UWorld* World = GetWorld()) World->GetTimerManager().SetTimerForNextTick(this, &UQRMountHusbandryComponent::ShowGear);
 }
 
 void UQRMountHusbandryComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
@@ -673,6 +676,7 @@ int32 UQRMountHusbandryComponent::RestoreTamed(UWorld* World, const TArray<FQRMo
 		Care->KeeperName = R.KeeperName;
 		Care->Gear = R.Gear;
 		Care->RefreshPack();   // before the load, or it wouldn't fit
+		Care->ShowGear();
 		if (Care->Packs) FQRSaveSnapshot::ApplyInventory(Care->Packs, R.Load);
 		Care->EliteGround = R.EliteGround;
 		Care->Keep.Hunger = FMath::Clamp(double(R.Hunger), 0.0, 1.0);

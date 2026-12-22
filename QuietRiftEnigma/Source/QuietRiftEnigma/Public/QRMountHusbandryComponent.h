@@ -13,6 +13,7 @@ class AQRPenPiece;
 class AQRWildlifeAIController;
 class AQRWildlifeBase;
 class UQRWeatherComponent;
+class UStaticMeshComponent;
 class UQRInventoryComponent;
 class UQRItemInstance;
 struct FQRMountSaveData;
@@ -379,8 +380,8 @@ private:
 	void Strip(AQRCharacter& By);
 	void GiveOrDrop(AQRCharacter& By, FName Item);
 	void WorkPack(AQRCharacter& By, EDeed What, AQRDepotActor* Depot);
-	void SpillPack();
 	void RefreshPack();
+	void ShowGear();          // on the body, every machine (QRMountDress.cpp)
 	float CargoKg() const;
 	float GearKg() const;
 	void Shed();              // load, gear and hobble onto the ground
@@ -416,6 +417,9 @@ private:
 	// For the prompt and the name on every machine.
 	UPROPERTY(Replicated)
 	uint8 Worry = 0;
+
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UStaticMeshComponent>> GearParts;
 
 	// Server only.
 	bool bEverCared = false;

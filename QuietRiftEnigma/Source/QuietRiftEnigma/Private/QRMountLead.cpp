@@ -155,7 +155,11 @@ void UQRMountHusbandryComponent::RefreshPack()
 	Packs->MaxVolumeLiters = Packs->BaseVolumeLiters = Kg * 1.7f;
 }
 
-void UQRMountHusbandryComponent::OnRep_Gear() { RefreshPack(); }
+void UQRMountHusbandryComponent::OnRep_Gear()
+{
+	RefreshPack();
+	if (HasBegunPlay()) ShowGear();
+}
 
 float UQRMountHusbandryComponent::CargoKg() const { return Packs ? Packs->GetCurrentWeightKg() : 0.0f; }
 
@@ -183,6 +187,7 @@ void UQRMountHusbandryComponent::PutOn(AQRCharacter& By, UQRItemInstance& Held)
 	if (!By.Inventory->ConsumeInstance(&Held, 1)) return;
 	Gear[Where] = Id;
 	RefreshPack();
+	ShowGear();
 	if (!Old.IsNone()) GiveOrDrop(By, Old);
 	Say(&By, FString::Printf(TEXT("%s wears the %s."), *Called(true), *QRLeadLocal::Named(Id).ToLower()));
 }
@@ -202,6 +207,7 @@ void UQRMountHusbandryComponent::Strip(AQRCharacter& By)
 		const FName Id = Gear[I];
 		Gear[I] = NAME_None;
 		RefreshPack();
+		ShowGear();
 		GiveOrDrop(By, Id);
 		Say(&By, FString::Printf(TEXT("You take the %s off."), *QRLeadLocal::Named(Id).ToLower()));
 		return;
@@ -223,6 +229,7 @@ void UQRMountHusbandryComponent::Shed()
 			Body->GetActorLocation() + FVector(FMath::Cos(Turn), FMath::Sin(Turn), 0.0) * 160.0, Body);
 	}
 	Gear.Reset();
+	ShowGear();
 	bHobbled = false;
 	Leader = nullptr;
 }

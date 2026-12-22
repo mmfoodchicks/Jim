@@ -64,7 +64,7 @@ stops the game from running. Add a line whenever code ships with a stand-in.
 | Corral with a gate that swings, chute gate, quarantine pen | 12 x 12 x 1.5 m, gate 3.4 m wide; 5 x 4.6 x 1.4 m; 6 x 6 x 1.9 m | beams and planks from a Fab pack |
 | Stable | 9 x 6 x 3.3 m, gate 3.4 m wide | project walls and flat roof tiles |
 | Feed trough (empty, half, full), waterer, sanitation pit | 2.4 x .8 x .6 m; 3 x .9 x .95 m; 3 x 3 x .7 m | floor boards, a Fab barrel, painted cubes |
-| Saddle, pack frame, harness, reins, calm band, hoof pads, barding and respirator on the bodies of Courser, Dray and Tetherback; the same as things on the ground | fitted to the three bodies | nothing on the animal; a leather vest, the travois, a sinew strand and a cloth bundle on the ground |
+| Saddle, pack frame, harness, reins, calm band, hoof pads, barding and respirator on the bodies of Courser, Dray and Tetherback; the same as things on the ground | fitted to the three bodies | straps, plates and beams made of boxes on the animal (`QRMountDress.cpp`); a leather vest, the travois, a sinew strand and a cloth bundle on the ground |
 | Drifter egg, hobble kit | 9 cm; coil 30 cm | the nullmint node; a sinew strand |
 | Drying rack | 70 x 190 x 165 cm, up to 12 strips on it | Fab poles, painted cubes as strips |
 | Sealed food crate | 70 x 100 x 65 cm | a Fab crate |
