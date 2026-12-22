@@ -140,7 +140,8 @@ void UQRPredatorDirector::Look()
 	Seen = QRPressure::Camp();
 	Lights.Reset();
 	Lamps = 0;
-	bCamp = GM && GM->GetColonyAnchor(Middle);
+	bool bSettled = false;
+	bCamp = GM && GM->GetColonyAnchor(Middle, &bSettled) && bSettled;
 	if (!bCamp) return;
 
 	const double Reach2 = FMath::Square(double(QRPressure::CampCm));

@@ -1,4 +1,5 @@
 #include "QRCharacter.h"
+#include "QRNoise.h"
 #include "QRBuildModeComponent.h"
 #include "QRCampFood.h"
 #include "QRDragSled.h"
@@ -81,6 +82,11 @@ void AQRCharacter::Client_NotifyHUD_Implementation(const FText& Message, uint8 N
 	ShowNote(Message, EQRNote(FMath::Min(Note, uint8(EQRNote::GatheredLeaves))));
 	// Most notes come with a changed item, and its numbers arrive a little later.
 	RedrawBarSoon();
+}
+
+void AQRCharacter::Client_OwnBlow_Implementation(float RadiusCm)
+{
+	QRNoise::Struck(this, FMath::Clamp(RadiusCm, 0.0f, 100000.0f));
 }
 
 void AQRCharacter::ShowNote(const FText& Message, EQRNote Note)

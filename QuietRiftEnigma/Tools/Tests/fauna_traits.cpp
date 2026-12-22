@@ -35,10 +35,20 @@ int main()
 	assert(std::hypot(X - X2, Y - Y2) > 100.0);
 
 	// Milk: 0.9 a day is one every 26.7 hours; the first is free.
-	assert(MilkReady(5, -1));
+	assert(MilkReady(5, NeverMilked) && !MilkReady(5, -1));   // hour -1: the evening before the first day
 	assert(!MilkReady(30, 10));
 	assert(MilkReady(10 + MilkEveryHours(), 10));
 	assert(MilkHoursLeft(30, 10) == 7 && MilkHoursLeft(100, 10) == 0);
+	// A wild one: about four in ten have milk, the same ones whenever one looks.
+	int Full = 0;
+	for (unsigned Animal = 0; Animal < 1000; ++Animal)
+	{
+		const double Empty = LastDrunk(1800000u + Animal, 3.0);
+		assert(Empty <= 3.0 && Empty > 3.0 - MilkEveryHours() / 0.6 - 1e-6);
+		assert(LastDrunk(1800000u + Animal, 3.0) == Empty);
+		Full += MilkReady(3.0, Empty);
+	}
+	assert(Full > 360 && Full < 440);
 
 	// Mites: six stress an hour is a panic (95) in about 16 hours of riding one host.
 	assert(std::fabs(MiteStress(1.0 / GameHoursPerSecond) - MiteStressPerHour) < 1e-9);

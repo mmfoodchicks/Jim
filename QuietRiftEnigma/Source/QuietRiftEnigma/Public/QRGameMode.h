@@ -141,9 +141,9 @@ public:
 	float GetColonyFoodDays() const;
 
 	// Where raids aim (S4-P4): the storage depot nearest the colonists,
-	// else the colonist centroid, else the nearest build piece, else the
-	// start anchor. False only with no world.
-	bool GetColonyAnchor(FVector& OutLocation) const;
+	// else the colonist centroid, else where most build pieces stand, else the
+	// start anchor. False only with no world. Settled: there is a camp at all.
+	bool GetColonyAnchor(FVector& OutLocation, bool* bOutSettled = nullptr) const;
 
 	// One-line HUD message to every local player (also logged).
 	void BroadcastColonyAlert(const FText& Message) const;

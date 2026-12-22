@@ -708,6 +708,7 @@ void AQRGameMode::RestoreSavedWorldState(const FQRGameSaveData& Data)
 			R.X = S.X; R.Y = S.Y; R.Slot = S.Slot; R.Lost = S.Lost; R.AtHour = S.AtHour; R.Taken = S.Taken;
 		}
 		AQRFaunaStreamer::Restore(W, Hunted);
+		AQRFaunaStreamer::RestoreMilked(W, Data.Milked);
 		for (TActorIterator<AQRResourceStreamer> It(W); It; ++It)
 		{
 			It->ApplyChunkDeltas(Data.ChunkDeltas);
@@ -1688,6 +1689,7 @@ bool AQRGameMode::BuildSaveData(FQRGameSaveData& Data)
 			FQRFaunaCellSave& S = Data.FaunaCells.AddDefaulted_GetRef();
 			S.X = R.X; S.Y = R.Y; S.Slot = R.Slot; S.Lost = R.Lost; S.AtHour = R.AtHour; S.Taken = R.Taken;
 		}
+		AQRFaunaStreamer::CaptureMilked(W, Data.Milked);
 		UQRMountHusbandryComponent::CaptureTamed(W, Data.TamedMounts);
 		AQRDragSled::CaptureAll(W, Data.Sleds);
 
@@ -2691,8 +2693,9 @@ static int32 QRForEachLivingColonist(UWorld* W, TFunctionRef<void(AQRNPCColonist
 	return N;
 }
 
-bool AQRGameMode::GetColonyAnchor(FVector& OutLocation) const
+bool AQRGameMode::GetColonyAnchor(FVector& OutLocation, bool* bOutSettled) const
 {
+	if (bOutSettled) *bOutSettled = false;
 	UWorld* W = GetWorld();
 	if (!W) return false;
 
@@ -2713,6 +2716,7 @@ bool AQRGameMode::GetColonyAnchor(FVector& OutLocation) const
 	if (BestDepot)
 	{
 		OutLocation = BestDepot->GetActorLocation();
+		if (bOutSettled) *bOutSettled = true;
 		return true;
 	}
 
@@ -2720,19 +2724,53 @@ bool AQRGameMode::GetColonyAnchor(FVector& OutLocation) const
 	if (N > 0)
 	{
 		OutLocation = Ref;
+		if (bOutSettled) *bOutSettled = true;
 		return true;
 	}
 
-	// 3. The player's base: the build piece nearest the start.
-	const AActor* BestPiece = nullptr;
-	BestD2 = TNumericLimits<float>::Max();
+	// 3. The player's base: where most of what they built stands together. It
+	// was the piece nearest the start, so one wall put up on the first evening
+	// was "the camp" for good.
+	constexpr double YardCm = 6400.0;
+	TArray<FVector> Pieces;
+	TMap<FIntPoint, int32> Yards;
+	const auto YardOf = [](const FVector& At)
+	{
+		return FIntPoint(FMath::FloorToInt32(At.X / 6400.0), FMath::FloorToInt32(At.Y / 6400.0));
+	};
 	for (TActorIterator<AActor> It(W); It; ++It)
 	{
 		if (!It->FindComponentByClass<UQRBuildPieceTag>()) continue;
-		const float D2 = FVector::DistSquared2D(It->GetActorLocation(), Start);
-		if (D2 < BestD2) { BestD2 = D2; BestPiece = *It; }
+		Pieces.Add(It->GetActorLocation());
+		++Yards.FindOrAdd(YardOf(Pieces.Last()));
 	}
-	OutLocation = BestPiece ? BestPiece->GetActorLocation() : Start;
+	FIntPoint Home = FIntPoint::ZeroValue;
+	int32 Most = 0;
+	double Far2 = 0.0;
+	for (const TPair<FIntPoint, int32>& Yard : Yards)
+	{
+		const FVector Middle((Yard.Key.X + 0.5) * YardCm, (Yard.Key.Y + 0.5) * YardCm, Start.Z);
+		const double Away2 = FVector::DistSquared2D(Middle, Start);
+		if (Yard.Value < Most || (Yard.Value == Most && Away2 >= Far2)) continue;
+		Home = Yard.Key;
+		Most = Yard.Value;
+		Far2 = Away2;
+	}
+	OutLocation = Start;
+	if (Most > 0)
+	{
+		FVector Whole = FVector::ZeroVector;
+		for (const FVector& At : Pieces) if (YardOf(At) == Home) Whole += At / double(Most);
+		double Near2 = TNumericLimits<double>::Max();
+		for (const FVector& At : Pieces)
+		{
+			const double Away2 = FVector::DistSquared2D(At, Whole);
+			if (YardOf(At) != Home || Away2 >= Near2) continue;
+			Near2 = Away2;
+			OutLocation = At;
+		}
+		if (bOutSettled) *bOutSettled = true;
+	}
 	return true;
 }
 

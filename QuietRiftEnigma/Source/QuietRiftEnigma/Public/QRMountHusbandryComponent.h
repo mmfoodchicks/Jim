@@ -133,6 +133,10 @@ public:
 	UPROPERTY(BlueprintReadOnly, Replicated, Category = "QR|Mount|State")
 	float HoursSinceLastCare = 0.0f;
 
+	// Server: the ground this one is the elite of (AQRFaunaStreamer's cell x,
+	// cell y, slot), which has it back if nobody keeps it after all. Z < 0: none.
+	FIntVector EliteGround = FIntVector(0, 0, -1);
+
 	UPROPERTY(BlueprintReadOnly, ReplicatedUsing = OnRep_CurrentRider, Category = "QR|Mount|State")
 	TObjectPtr<AActor> CurrentRider = nullptr;
 

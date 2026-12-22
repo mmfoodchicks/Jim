@@ -1,6 +1,7 @@
 #include "Wildlife/QRWildlife_MilkbladderHerdling.h"
 #include "Wildlife/QRFaunaTraits.h"
 #include "QRCharacter.h"
+#include "QRFaunaStreamer.h"
 #include "QRGameMode.h"
 #include "QRInventoryComponent.h"
 #include "QRItemDefinition.h"
@@ -32,15 +33,11 @@ AQRWildlife_MilkbladderHerdling::AQRWildlife_MilkbladderHerdling()
 	MilkDrops.Add({ FName("FOD_HERDLING_MILK"), 1, 1, 1.0f });
 }
 
-void AQRWildlife_MilkbladderHerdling::BeginPlay()
+double AQRWildlife_MilkbladderHerdling::LastEmpty(double GameHours) const
 {
-	Super::BeginPlay();
-	if (!HasAuthority()) return;
-	// A herd that streams in again must not be a fresh round of milk: four
-	// in ten have some, the rest are part of the way there.
-	const AQRGameMode* GM = GetWorld()->GetAuthGameMode<AQRGameMode>();
-	const double Hours = GM ? double(GM->GetTotalGameHours()) : 0.0;
-	if (FMath::FRand() >= 0.4f) LastMilkedHour = Hours - FMath::FRand() * QRFaunaTraits::MilkEveryHours();
+	const AQRFaunaStreamer* Herds = AQRFaunaStreamer::Find(GetWorld());
+	return FMath::Max(Herds ? Herds->MilkedAt(*this) : QRFaunaTraits::NeverMilked,
+		QRFaunaTraits::LastDrunk(uint32(HerdGroupId) * 16u + uint32(HerdMember), GameHours));
 }
 
 void AQRWildlife_MilkbladderHerdling::OnThreatDetected_Implementation(AActor* Threat)
@@ -90,9 +87,10 @@ void AQRWildlife_MilkbladderHerdling::Interact_Implementation(AQRCharacter* By)
 		Tell(By, FText::FromString(TEXT("Latchfin Mites are on it. It gives no milk until they are gone.")));
 		return;
 	}
-	if (!QRFaunaTraits::MilkReady(Hours, LastMilkedHour))
+	const double Empty = LastEmpty(Hours);
+	if (!QRFaunaTraits::MilkReady(Hours, Empty))
 	{
-		const int32 HoursLeft = QRFaunaTraits::MilkHoursLeft(Hours, LastMilkedHour);
+		const int32 HoursLeft = QRFaunaTraits::MilkHoursLeft(Hours, Empty);
 		Tell(By, FText::FromString(HoursLeft > 1
 			? FString::Printf(TEXT("No milk yet. Try this one again in about %d hours."), HoursLeft)
 			: FString(TEXT("No milk yet. Try this one again in about an hour."))));
@@ -112,6 +110,6 @@ void AQRWildlife_MilkbladderHerdling::Interact_Implementation(AQRCharacter* By)
 		Tell(By, FText::FromString(TEXT("You have no room for the milk.")));
 		return;
 	}
-	LastMilkedHour = Hours;
+	if (AQRFaunaStreamer* Herds = AQRFaunaStreamer::Ensure(GetWorld())) Herds->NoteMilked(*this, Hours);
 	Tell(By, FText::FromString(TEXT("You milk the Herdling. It will have more in about a day.")));
 }

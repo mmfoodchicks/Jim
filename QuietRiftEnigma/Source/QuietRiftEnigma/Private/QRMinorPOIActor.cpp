@@ -216,7 +216,7 @@ void AQRMinorPOIActor::FurnishBore()
 	Place.Middle = Bay.TransformPosition(BoreEightRoot(Box, TargetHalfExtentCm));
 	Place.RadiusCm = Box.GetExtent().Size2D() + Box.GetCenter().Size2D();
 	Place.bFromInside = true;
-	if (QRWreckRooms::Furnish(Place, Rooms)) return;
+	if (QRWreckRooms::Furnish(Place, Rooms, RoomTries >= 7)) return;
 	if (++RoomTries < 8) GetWorldTimerManager().SetTimer(RoomTimer, this, &AQRMinorPOIActor::FurnishBore, 5.0f, false);
 	else UE_LOG(LogTemp, Warning, TEXT("[QRWreck] Bore Eight: %d locked room(s) stand, there is no place for the rest"), Rooms.Num());
 }

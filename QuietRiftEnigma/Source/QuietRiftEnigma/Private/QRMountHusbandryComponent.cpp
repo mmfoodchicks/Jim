@@ -680,6 +680,7 @@ void UQRMountHusbandryComponent::CaptureTamed(UWorld* World, TArray<FQRMountSave
 		R.MountName = Care->MountName;
 		R.KeeperName = Care->KeeperName;
 		if (Care->Packs) FQRSaveSnapshot::CaptureInventory(Care->Packs, R.Load);
+		R.EliteGround = Care->EliteGround;
 	}
 }
 
@@ -720,6 +721,7 @@ int32 UQRMountHusbandryComponent::RestoreTamed(UWorld* World, const TArray<FQRMo
 		Care->MountName = R.MountName;
 		Care->KeeperName = R.KeeperName;
 		if (Care->Packs) FQRSaveSnapshot::ApplyInventory(Care->Packs, R.Load);
+		Care->EliteGround = R.EliteGround;
 		if (AQRWildlifeAIController* Brain = Cast<AQRWildlifeAIController>(Animal->GetController()))
 		{
 			if (R.bIsTamed) Brain->StayNear(R.Location);

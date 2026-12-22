@@ -9,6 +9,7 @@ class AQRWildlifeBase;
 class AQRWorldGenSpawner;
 class UQRWorldGenSubsystem;
 struct FStreamableHandle;
+struct FQRMilkedSave;
 
 // One hunted territory slot, as the save keeps it. Only slots that have
 // lost animals are stored.
@@ -84,6 +85,8 @@ public:
 	// Save glue. Restore may run before the world is generated.
 	static void Capture(UWorld* World, TArray<FQRFaunaCellRecord>& Out);
 	static void Restore(UWorld* World, const TArray<FQRFaunaCellRecord>& In);
+	static void CaptureMilked(UWorld* World, TArray<FQRMilkedSave>& Out);
+	static void RestoreMilked(UWorld* World, const TArray<FQRMilkedSave>& In);
 
 	// Animals per km2 before the biome rule's own multiplier.
 	UPROPERTY(EditAnywhere, Category = "QR|Fauna", meta = (ClampMin = "0"))
@@ -129,6 +132,11 @@ public:
 	// An animal somebody feeds but has not tamed, outside any herd: should
 	// they give up on it, it leaves like the rest once nobody is near.
 	void Mind(AQRWildlifeBase* Animal);
+
+	// A wild animal gives milk once in its time, however often its herd comes
+	// and goes. Game hours; QRFaunaTraits::NeverMilked when nobody did.
+	void NoteMilked(const AQRWildlifeBase& Animal, double Hour);
+	double MilkedAt(const AQRWildlifeBase& Animal) const;
 
 	// ── Night visits to the camp (UQRPredatorDirector) ──
 	// A pack of hunters on its own ground, as many heads as are left of it.
@@ -207,6 +215,7 @@ private:
 	TMap<FIntVector, QRFaunaCells::FCellMemory> Memory;
 	TMap<FIntPoint, uint8> Cells;                    // slots already settled, as bits
 	TArray<TWeakObjectPtr<AQRWildlifeBase>> Strays;  // see Mind
+	TMap<FIntPoint, double> Milked;                  // (herd, member): game hour
 	TArray<FQRFaunaQueued> Queue;
 	int32 LiveAnimals = 0;
 

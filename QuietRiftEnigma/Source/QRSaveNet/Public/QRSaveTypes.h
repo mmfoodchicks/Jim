@@ -579,6 +579,19 @@ struct QRSAVENET_API FQRMountSaveData
 	UPROPERTY() FString KeeperName;
 	// The load of a pack animal.
 	UPROPERTY() FQRInventorySaveData Load;
+	// Elites: the ground they came from. Z < 0: an ordinary one.
+	UPROPERTY() FIntVector EliteGround = FIntVector(0, 0, -1);
+};
+
+// SaveVersion 16: a wild animal milked within the last day, so that its herd
+// is not full again whenever it comes back into view.
+USTRUCT()
+struct QRSAVENET_API FQRMilkedSave
+{
+	GENERATED_BODY()
+	UPROPERTY() int32 Herd = 0;
+	UPROPERTY() int32 Member = 0;
+	UPROPERTY() double Hour = 0.0;
 };
 
 // SaveVersion 16: a travois or drag sled standing in the world with its
@@ -776,6 +789,7 @@ struct QRSAVENET_API FQRGameSaveData
 	// SaveVersion 16: hunted ground, and the animals the player keeps.
 	UPROPERTY() TArray<FQRFaunaCellSave> FaunaCells;
 	UPROPERTY() TArray<FQRMountSaveData> TamedMounts;
+	UPROPERTY() TArray<FQRMilkedSave> Milked;
 
 	// SaveVersion 16: hauling sleds and what is on them. Empty on older saves.
 	UPROPERTY() TArray<FQRSledSaveData> Sleds;

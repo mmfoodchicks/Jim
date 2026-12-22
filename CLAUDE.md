@@ -14,10 +14,10 @@ user re-explain the project.
 audits (`NN_<slice>_opus.md`), ONE Fable agent reviews (`_fable.md`),
 the two reconcile (`_agreed.md`), Opus implements, Fable signs off the
 diff (`_diff_fable.md`). User decisions: `00_user_decisions.md`.
-**Agents (user, 2026-12-22 12:19 UTC, replaces every earlier rule):** six
+**Agents (user, 2026-12-22 22:09 UTC, replaces every earlier rule):** five
 in all while the work is code: four Opus (the main session and three
-builders) and two Fable agents that only review. Each is scoped tight.
-The user pays for every agent; no fan-outs beyond these six.
+builders) and one Fable agent that only reviews. Each is scoped tight.
+The user pays for every agent; no fan-outs beyond these five.
 
 **2026-12-22 core gameplay pass:** `Audits/2026-12-22/01` … `13`, one
 report per area with what changed, what is open and a PIE check list.

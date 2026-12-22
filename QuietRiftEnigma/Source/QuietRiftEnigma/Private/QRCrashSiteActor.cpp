@@ -166,7 +166,7 @@ void AQRCrashSiteActor::FurnishRooms()
 		for (const FVector& Spot : {FVector(1445.0, 255.0, 0.0), FVector(3360.0, 255.0, 180.0), FVector(3360.0, -255.0, 180.0)})
 			Place.Known.Add(FTransform(FRotator(0.0, Spot.Z, 0.0), FVector(Spot.X, Spot.Y, QRSalvage::Deck * 100.0)) * GetActorTransform());
 	}
-	if (QRWreckRooms::Furnish(Place, Rooms)) return;
+	if (QRWreckRooms::Furnish(Place, Rooms, RoomTries >= 7)) return;
 	if (++RoomTries < 8) GetWorldTimerManager().SetTimer(RoomTimer, this, &AQRCrashSiteActor::FurnishRooms, 5.0f, false);
 	else UE_LOG(LogTemp, Warning, TEXT("[QRWreck] %s: %d locked room(s) stand, there is no place for the rest"),
 		*GetSiteName().ToString(), Rooms.Num());

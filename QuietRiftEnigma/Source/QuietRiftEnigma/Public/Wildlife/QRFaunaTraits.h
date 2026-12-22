@@ -48,10 +48,20 @@ namespace QRFaunaTraits
 	// ── Milkbladder Herdling: milk ──
 	constexpr double MilkPerDay = 0.9;   // bible
 	inline double MilkEveryHours() { return 24.0 / MilkPerDay; }
-	// LastMilked < 0: never milked.
+	constexpr double NeverMilked = -1.0e9;
 	inline bool MilkReady(double GameHours, double LastMilked)
 	{
-		return LastMilked < 0.0 || GameHours - LastMilked >= MilkEveryHours();
+		return GameHours - LastMilked >= MilkEveryHours();
+	}
+	// Out in the wild its young drink it dry every other day: four in ten have
+	// milk at any time, and always the same ones at the same hour, however often
+	// the herd comes into view. Returns when this one was last empty.
+	inline double LastDrunk(unsigned Animal, double GameHours)
+	{
+		const double Cycle = MilkEveryHours() / 0.6;
+		const double Start = double((Animal * 2654435761u) >> 8) / 16777216.0;
+		const double Turns = GameHours / Cycle + Start;
+		return GameHours - (Turns - std::floor(Turns)) * Cycle;
 	}
 	inline int MilkHoursLeft(double GameHours, double LastMilked)
 	{

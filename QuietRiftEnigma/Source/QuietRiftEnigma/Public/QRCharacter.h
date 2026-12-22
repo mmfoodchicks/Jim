@@ -633,6 +633,10 @@ public:
 	// An empty message plays the note's sound alone.
 	void NotifyHUD(const FText& Message, EQRNote Note = EQRNote::Plain);
 
+	// Server: a blow of their own that the animals heard; a guest's noise bar jumps.
+	UFUNCTION(Client, Unreliable)
+	void Client_OwnBlow(float RadiusCm);
+
 	// What using this item does -- Eat, Drink, Treat, Use -- or empty for
 	// something you only hold. RMB in the hand, the item menu in the pack.
 	static FText UseVerb(const UQRItemInstance* Item);

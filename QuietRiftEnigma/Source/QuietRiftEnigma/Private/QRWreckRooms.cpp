@@ -24,12 +24,12 @@ namespace QRWreckRooms
 			return Only;
 		}
 
-		bool GroundAt(const UWorld& World, const FVector& At, double Above, double Below, double& OutZ)
+		bool GroundAt(const UWorld& World, const FVector& At, double Above, double Below, double& OutZ, double Steepest = 0.75)
 		{
 			FHitResult Hit;
 			const FCollisionQueryParams Query(SCENE_QUERY_STAT(QRWreckRoomGround), false);
 			if (!World.LineTraceSingleByChannel(Hit, At + FVector(0.0, 0.0, Above), At - FVector(0.0, 0.0, Below), ECC_Pawn, Query, Solid())
-				|| Hit.bStartPenetrating || Hit.ImpactNormal.Z < 0.75) return false;
+				|| Hit.bStartPenetrating || Hit.ImpactNormal.Z < Steepest) return false;
 			OutZ = Hit.ImpactPoint.Z;
 			return true;
 		}
@@ -106,6 +106,29 @@ namespace QRWreckRooms
 			return GroundAt(World, Front + Dir * StandCm, 250.0, 400.0, GroundZ)
 				&& Fits(World, Site, Front, Dir, GroundZ, bRaised, Taken, Place);
 		}
+
+		// No place is a good one: the most even ground round the wreck will do.
+		void Anywhere(const UWorld& World, const FSite& Site, const TArray<FVector>& Taken, FTransform& Place)
+		{
+			double Least = 1.0e9;
+			for (int32 K = 0; K < Around; ++K)
+			{
+				const double Bearing = FMath::DegreesToRadians(360.0 / Around * K);
+				const FVector Dir(FMath::Cos(Bearing), FMath::Sin(Bearing), 0.0);
+				const FVector Front = Site.Middle + Dir * (Site.RadiusCm + 80.0);
+				double Near = Site.Middle.Z, Under = Site.Middle.Z;
+				double Bad = 0.0;
+				if (!GroundAt(World, Front, 1500.0, 3000.0, Near, 0.2)) Bad += 2000.0;
+				if (!GroundAt(World, Front + Dir * StandCm, 1500.0, 3000.0, Under, 0.2)) Bad += 2000.0;
+				Bad += FMath::Abs(Near - Under) + 0.25 * FMath::Abs(Near - Site.Middle.Z);
+				for (const FVector& Other : Taken)
+					if (FVector::DistSquared2D(Other, Front) < FMath::Square(ApartCm)) Bad += 5000.0;
+				if (Bad >= Least) continue;
+				Least = Bad;
+				Place = FTransform(FRotationMatrix::MakeFromX(Dir).ToQuat(),
+					FVector(Front.X, Front.Y, FMath::Min(Near, Under) - 2.0) - Dir * Deep);
+			}
+		}
 	}
 
 	uint32 SeedOf(const AActor* InWorld, const FGuid& Site, const QRWreck::FRoom& Room)
@@ -117,7 +140,7 @@ namespace QRWreckRooms
 		return HashCombine(Mine, Land ? static_cast<uint32>(Land->WorldSeed) : 0u);
 	}
 
-	bool Furnish(const FSite& Site, TArray<TWeakObjectPtr<AQRWreckHatch>>& Standing)
+	bool Furnish(const FSite& Site, TArray<TWeakObjectPtr<AQRWreckHatch>>& Standing, bool bLastTry)
 	{
 		UWorld* World = Site.Host ? Site.Host->GetWorld() : nullptr;
 		if (!World || !Site.Host->HasAuthority()) return true;
@@ -157,6 +180,13 @@ namespace QRWreckRooms
 					+ (bHull ? 5.0 : 15.0) * (Turn % 2 ? (Turn + 1) / 2 : -(Turn / 2)));
 				bFound = bHull ? OnWall(*World, Site, Bearing, bRaised, Taken, Place)
 					: InTheOpen(*World, Site, Bearing, bRaised, Taken, Place);
+			}
+			if (!bFound && bLastTry && Room.Sure.Num > 0)
+			{
+				Anywhere(*World, Site, Taken, Place);
+				bFound = true;
+				UE_LOG(LogTemp, Warning, TEXT("[QRWreck] %s: no good place for %s, it stands on the most even ground there is"),
+					*Site.Id.ToString(), ANSI_TO_TCHAR(Room.Id));
 			}
 			if (!bFound)
 			{

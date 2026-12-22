@@ -20,7 +20,6 @@ public:
 	// Server, called by a Latchfin Mite on this animal.
 	void NoteMites(double Now) { MitesUntil = Now + 4.0; }
 
-	virtual void BeginPlay() override;
 	virtual void OnThreatDetected_Implementation(AActor* Threat) override;
 	virtual bool ToleratesPerson(const APawn* Person, bool bHurtByThem) const override;
 	virtual bool CanInteract_Implementation(AQRCharacter* By) const override;
@@ -28,7 +27,7 @@ public:
 	virtual void Interact_Implementation(AQRCharacter* By) override;
 
 private:
-	// Game hours. Server only; a wild herd is not saved.
-	double LastMilkedHour = -1.0;
+	// Game hour when it was last empty: milked by somebody, or by its young.
+	double LastEmpty(double GameHours) const;
 	double MitesUntil = 0.0;
 };

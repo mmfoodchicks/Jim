@@ -3,6 +3,7 @@
 #include "QRCarcassSite.h"
 #include "QRMountHusbandryComponent.h"
 #include "QRNoise.h"
+#include "QRCharacter.h"
 #include "QRWildlifeBase.h"
 #include "QRForaging.h"
 #include "QRWildlifeEcology.h"
@@ -284,7 +285,10 @@ void AQRWildlifeAIController::ReportDisturbance(UWorld* World, AActor* Source,
 	if (!World || World->GetNetMode() == NM_Client) return;
 	if (!bDeath)
 	{
-		QRNoise::Struck(Source, Radius);   // the host's own meter jumps; a dying animal is not the player's noise
+		// Their own meter jumps; a dying animal is not the player's noise.
+		QRNoise::Struck(Source, Radius);
+		AQRCharacter* Guest = Cast<AQRCharacter>(Source);
+		if (Guest && Guest->IsPlayerControlled() && !Guest->IsLocallyControlled()) Guest->Client_OwnBlow(Radius);
 		UQRPredatorDirector::Heard(World, Origin, Radius);
 	}
 	const float Now = World->GetTimeSeconds();

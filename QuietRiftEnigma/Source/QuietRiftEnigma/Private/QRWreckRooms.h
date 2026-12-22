@@ -24,8 +24,10 @@ namespace QRWreckRooms
 
 	// Puts up the rooms that are not standing yet and adds them to Standing.
 	// True when none is missing. False: the ground was not there yet, or there
-	// is no room for one; ask again a little later.
-	bool Furnish(const FSite& Site, TArray<TWeakObjectPtr<AQRWreckHatch>>& Standing);
+	// is no room for one; ask again a little later. On the last try a room with
+	// something nobody can do without (its Sure pool) is put up where it fits
+	// least badly.
+	bool Furnish(const FSite& Site, TArray<TWeakObjectPtr<AQRWreckHatch>>& Standing, bool bLastTry = false);
 
 	// One number per room and world: what is in it, and whether it exists.
 	uint32 SeedOf(const AActor* InWorld, const FGuid& Site, const QRWreck::FRoom& Room);

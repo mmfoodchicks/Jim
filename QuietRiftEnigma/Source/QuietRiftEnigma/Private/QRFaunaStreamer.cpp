@@ -1,4 +1,6 @@
 #include "QRFaunaStreamer.h"
+#include "Wildlife/QRFaunaTraits.h"
+#include "QRSaveTypes.h"
 #include "QRWorldGenSpawner.h"
 #include "QRWorldGenSubsystem.h"
 #include "QRFaunaSpawnRule.h"
@@ -461,7 +463,12 @@ void AQRFaunaStreamer::CountLosses()
 			AQRWildlifeBase* A = G.Members[I].Get();
 			// Killed (by anyone), or tamed and led away: the territory is one short.
 			if (A && !A->IsDead() && !QRFaunaStream::IsKept(A)) continue;
-			if (A && !A->IsDead()) Mind(A);
+			if (A && !A->IsDead())
+			{
+				Mind(A);
+				UQRMountHusbandryComponent* Care = G.bElite ? A->FindComponentByClass<UQRMountHusbandryComponent>() : nullptr;
+				if (Care) Care->EliteGround = Pair.Key;
+			}
 			if (G.bElite) ++Memory.FindOrAdd(Pair.Key).Taken;
 			else if (Pair.Key.Z < QRFaunaCells::Slots) QRFaunaCells::Lose(Memory.FindOrAdd(Pair.Key), Now, RecoverHoursPerHead);
 			G.Members.RemoveAtSwap(I);
@@ -491,6 +498,12 @@ void AQRFaunaStreamer::Sweep(const TArray<FQRFaunaViewer>& Viewers)
 			continue;
 		}
 		if (QRFaunaStream::IsKept(A) || NearestViewer(Viewers, A->GetActorLocation()) <= Leave) continue;
+		// Nobody kept it: an elite is back on its own ground.
+		if (Care->EliteGround.Z >= 0)
+		{
+			if (QRFaunaCells::FCellMemory* M = Memory.Find(Care->EliteGround)) M->Taken = FMath::Max(0, M->Taken - 1);
+			if (uint8* Done = Cells.Find(FIntPoint(Care->EliteGround.X, Care->EliteGround.Y))) *Done &= uint8(~(1 << Care->EliteGround.Z));
+		}
 		Strays.RemoveAtSwap(I);
 		A->Destroy();
 	}
@@ -864,7 +877,48 @@ void AQRFaunaStreamer::ResetAll(bool bForgetHunting)
 	Queue.Reset();
 	Cells.Reset();
 	LiveAnimals = 0;
-	if (bForgetHunting) Memory.Reset();
+	if (bForgetHunting)
+	{
+		Memory.Reset();
+		Milked.Reset();
+	}
+}
+
+void AQRFaunaStreamer::NoteMilked(const AQRWildlifeBase& Animal, double Hour)
+{
+	for (auto It = Milked.CreateIterator(); It; ++It)
+		if (QRFaunaTraits::MilkReady(Hour, It->Value)) It.RemoveCurrent();
+	if (Animal.HerdGroupId != 0) Milked.Add(FIntPoint(Animal.HerdGroupId, Animal.HerdMember), Hour);
+}
+
+double AQRFaunaStreamer::MilkedAt(const AQRWildlifeBase& Animal) const
+{
+	const double* Hour = Animal.HerdGroupId != 0 ? Milked.Find(FIntPoint(Animal.HerdGroupId, Animal.HerdMember)) : nullptr;
+	return Hour ? *Hour : QRFaunaTraits::NeverMilked;
+}
+
+void AQRFaunaStreamer::CaptureMilked(UWorld* World, TArray<FQRMilkedSave>& Out)
+{
+	Out.Reset();
+	const AQRFaunaStreamer* Self = Find(World);
+	if (!Self) return;
+	const double Now = Self->NowHours();
+	for (const TPair<FIntPoint, double>& Pair : Self->Milked)
+	{
+		if (QRFaunaTraits::MilkReady(Now, Pair.Value)) continue;
+		FQRMilkedSave& R = Out.AddDefaulted_GetRef();
+		R.Herd = Pair.Key.X;
+		R.Member = Pair.Key.Y;
+		R.Hour = Pair.Value;
+	}
+}
+
+void AQRFaunaStreamer::RestoreMilked(UWorld* World, const TArray<FQRMilkedSave>& In)
+{
+	AQRFaunaStreamer* Self = Ensure(World);
+	if (!Self) return;
+	Self->Milked.Reset();
+	for (const FQRMilkedSave& R : In) Self->Milked.Add(FIntPoint(R.Herd, R.Member), R.Hour);
 }
 
 void AQRFaunaStreamer::Capture(UWorld* World, TArray<FQRFaunaCellRecord>& Out)
@@ -874,17 +928,28 @@ void AQRFaunaStreamer::Capture(UWorld* World, TArray<FQRFaunaCellRecord>& Out)
 	if (!Self) return;
 	Self->CountLosses();   // a kill in the last second counts
 	const double Now = Self->NowHours();
+	// An elite that nobody feeds any more is not saved as somebody's: its
+	// ground has it back in the save, as it would once everybody is gone.
+	TMap<FIntVector, int32> Back;
+	for (const TWeakObjectPtr<AQRWildlifeBase>& Entry : Self->Strays)
+	{
+		const AQRWildlifeBase* A = Entry.Get();
+		const UQRMountHusbandryComponent* Care = A && !A->IsDead() && !QRFaunaStream::IsKept(A)
+			? A->FindComponentByClass<UQRMountHusbandryComponent>() : nullptr;
+		if (Care && Care->EliteGround.Z >= 0) ++Back.FindOrAdd(Care->EliteGround);
+	}
 	for (TPair<FIntVector, QRFaunaCells::FCellMemory>& Pair : Self->Memory)
 	{
 		QRFaunaCells::Settle(Pair.Value, Now, Self->RecoverHoursPerHead);
-		if (Pair.Value.Empty()) continue;
+		const int32 Taken = FMath::Max(0, Pair.Value.Taken - Back.FindRef(Pair.Key));
+		if (Pair.Value.Lost <= 0 && Taken <= 0) continue;
 		FQRFaunaCellRecord R;
 		R.X = Pair.Key.X;
 		R.Y = Pair.Key.Y;
 		R.Slot = uint8(FMath::Clamp(Pair.Key.Z, 0, 255));
 		R.Lost = uint8(FMath::Clamp(Pair.Value.Lost, 0, 255));
 		R.AtHour = Pair.Value.AtHour;
-		R.Taken = uint8(FMath::Clamp(Pair.Value.Taken, 0, 255));
+		R.Taken = uint8(FMath::Clamp(Taken, 0, 255));
 		Out.Add(R);
 	}
 }
