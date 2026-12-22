@@ -35,3 +35,10 @@ Still open, to ask later:
 
 ## Standing instruction, 2026-12-10
 - "For now on in the interest of time cause I'm working. Just do all recommended changes. Unless it's mega mega important, scour all the plans and MD's first." → Opus takes the recommended option on design questions without asking, after checking the plans and docs. It only asks on something critical.
+
+## Direction and team, 2026-12-21 and 2026-12-22
+- **2026-12-21:** Codex (the art model) has gone dark: "if you can do this whole thing without Astra, go for it". Art and code are both Claude's. At the end, list only what Claude truly cannot make.
+- **2026-12-21:** two more Fable agents allowed; "When they are not reviewing they are building". This replaces "one Fable at a time, review only" from 2026-12-10.
+- **2026-12-22:** "I mean you can keep 4 agents": at most four at once. Keep each one tightly scoped.
+- **2026-12-22:** "why are we focusing so hard on atlas ... id rather focus on the core gameplay and everything". ATLAS is parked. Player, inventory, weapons, survival and wildlife come first. "No thats fine id rather do all that": the prologue, farming and leader missions stay in.
+- Not answered yet: who the Final Clan is and when the journal first records them; depot UI style; BLD_ pieces outside creative.

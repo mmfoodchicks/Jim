@@ -6,6 +6,35 @@ Use only `claude/unreal-cpp-blueprint-catchup-nGaRb`. Check the remote tip and l
 
 Brodey confirmed on 2026-12-14 that the final animals should look photorealistic and move like living creatures. Keep the alien anatomy and species cues in the Visual World Bible and PLANET_MATERIALS_SCIENCE.md. The simplified December rig reel demonstrates motion only. For final art, judge close-up surface detail, weight transfer, breathing, ground contact and reactions to the environment in Unreal under actual gameplay lighting. Check performance at herd scale too.
 
+## 2026-12-22 | Claude | Core gameplay pass, co-op, power, main story (save v16)
+
+Commits `4a068968`, `0dcd0d54`, `09dbc0e9`, `b50bed20`, `fa745c22`. Type-checked offline, 0 errors; all rule tests in `Tools/Tests` pass. **Not built in Unreal and not played.** Every system below needs its first PIE run; the check lists are in the reports.
+
+**After pulling:** build, open the editor, run `qr_update.py` (`run()`), restart the editor. `run(maps=True)` with `L_DevTest` open for sky, dressing, nav, village and the prologue ship. Details: [MANUAL_EDITOR_TASKS.md](MANUAL_EDITOR_TASKS.md).
+
+**Direction from the user (2026-12-22):** core gameplay first (player, inventory, weapons, survival, wildlife). ATLAS is parked. The prologue, farming and leader missions stay in. Codex is offline, so art and code are both Claude's. Up to four agents at once; Fable agents build as well as review.
+
+| Area | What it does now | Report |
+|---|---|---|
+| Combat, survival | Food lasts about 3 game days, water 1.5, rest 2.5. Fed players heal. Headshots, jams on firearms only, cleaning kit, melee harvests, raiders hunt the nearest living player, drops, nine gun parts in real slots, arrow types, racks with real militia kits | [01](Audits/2026-12-22/01_combat_survival.md), [08](Audits/2026-12-22/08_combat_leftovers.md) |
+| Wildlife | Herds streamed around every player (about 14 per km², cap 90), kills remembered, tame and ride the Courser and Dray, stalking predators, butchering stroke by stroke, meat spoils | [02](Audits/2026-12-22/02_wildlife.md), [04](Audits/2026-12-22/04_fauna_butchering.md) |
+| Crafting, building | Fires and forges burn fuel, no recipe creates mass, all 278 recipes and 68 projects reachable, guests can build, craft and research, costs draw from depots | [03](Audits/2026-12-22/03_crafting_building.md), [05](Audits/2026-12-22/05_recipes_fuel.md) |
+| Electric power, studies | Generator, solar, wind, battery, relay, floodlight, heater; brownout and breaker. Studies tab at the Research Bench; each study changes a number in the game | [09](Audits/2026-12-22/09_power_micro_research.md) |
+| Colony | Crops answer to soil, water, spores and hands. Leaders ask for 7 kinds of help. Guests run settlement, depot, missions and recruiting through `UQRColonyRelayComponent` and read `UQRColonyBoardComponent` | [06](Audits/2026-12-22/06_review_crafting_colony.md), [10](Audits/2026-12-22/10_ui_guest_colony.md) |
+| Player, inventory | Item numbers in one table (`DT_ItemStats.csv`). Stacks merge, packs swap with contents, clothes and armour wear, use and fit from the item menu. Breath, load, footsteps, crouch, vault, clear refusals. Review by Fable in progress | 13 (in progress) |
+| Prologue | Reviewed and hardened. A new survival world wakes beside cradle 614 (`AQRSurfaceWake`) | [11](Audits/2026-12-22/11_prologue_review.md) |
+| Main story | 25 of 30 missions playable, one ending (settle), Story section in the journal (`UQRStoryDirector`, `QRStoryRules.h`) | [12](Audits/2026-12-22/12_main_questline.md) |
+| Editor scripts | One button, `qr_update.py`; stale scripts listed as such | [07](Audits/2026-12-22/07_editor_scripts.md) |
+
+**Rules to keep:**
+
+- `Tools/CompileCheck/check.py` before every push (`--link` too when functions were added). It has caught two breaks that would have reached Visual Studio.
+- The day clock: progress 0 is sunrise, .25 noon, .5 sunset, .75 midnight; the day number turns at sunrise. Use `QRWorldClock::HourOfDay`. Never read progress as "hours since midnight".
+- `DT_ItemStats.csv` is read as text at startup and is the source of truth for weight, size, stack, durability, food and armour. Edit it by hand and restart; no reimport.
+- The whole batch is save v16. Until it ships, new fields go into the same v15 → v16 step.
+
+**Open, biggest first:** first-person arms (in progress), models for the seven power pieces and visible crops, five story missions that need new systems (trade and trust, refugees, outposts, beacon, escape parts) and with them two more endings, prologue tracks B (sound), C (staging) and F (ship models), leader-level behaviour, half-chopped work not saved, travois and sled.
+
 ## 2026-12-21 | Claude | Fable sign-off on hands, chase and VERA: 11 findings fixed
 
 Review: [13_hands_chase_vera_diff_fable.md](Audits/2026-12-10/13_hands_chase_vera_diff_fable.md). `e2095725` does not compile; pull this instead. Uncompiled in Unreal. All 30 C++ tests in `Tools/Tests` and `test_vera_lines.py` pass.
@@ -22,7 +51,7 @@ Review: [13_hands_chase_vera_diff_fable.md](Audits/2026-12-10/13_hands_chase_ver
 - **`qr load` mid-session** clears the bar first, so it can't put a stowed item in your hand.
 - **Measured mesh yaw** survives client smoothing (`CacheInitialMeshOffset`).
 - **VERA.** A preview started from an `OnLineEnded` listener is no longer overwritten by the queued line.
-- **In progress: `Tools/CompileCheck`.** A clang type-check of `Source` against hand-written engine stubs, so a break like this one is caught before a push. It does not run end to end yet.
+- **`Tools/CompileCheck`.** A clang type-check of `Source` against hand-written engine stubs, so a break like this one is caught before a push. Finished on 2026-12-22.
 
 ## 2026-12-18 | Claude | VERA offline dialogue service and player preferences
 

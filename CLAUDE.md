@@ -14,8 +14,15 @@ user re-explain the project.
 audits (`NN_<slice>_opus.md`), ONE Fable agent reviews (`_fable.md`),
 the two reconcile (`_agreed.md`), Opus implements, Fable signs off the
 diff (`_diff_fable.md`). User decisions: `00_user_decisions.md`.
-**Hard rule: never more than one Fable agent at a time, scoped tight** —
-the user pays for every agent; no fan-outs of parallel reviewers.
+**Agents (user, 2026-12-21/22, replaces "one Fable at a time"):** at most
+four at once, each scoped tight, Fable agents build as well as review.
+The user pays for every agent; no fan-outs of parallel reviewers.
+
+**2026-12-22 core gameplay pass:** `Audits/2026-12-22/01` … `13`, one
+report per area with what changed, what is open and a PIE check list.
+**Direction (user, 2026-12-22): core gameplay first; ATLAS is parked;
+the prologue, farming and leader missions stay in.** Codex is offline:
+art and code are both Claude's.
 
 **2026-08-09 full-game deep audit:** `FULL_GAME_AUDIT_2026-08-09.md` —
 16-slice static playthrough; five fix batches landed (audit A–E commits).
@@ -100,6 +107,18 @@ Common subpaths:
 - Blender install:       `C:\Program Files\Blender Foundation\Blender 5.1\blender.exe`
 
 UE Python console one-liners the user reaches for often (paste verbatim):
+
+**After every pull and build, one button for all data, items and art**
+(skips what has not changed; restart the editor afterwards;
+`run(maps=True)` also dresses the open `L_DevTest` and builds the
+prologue ship map; `run(dry=True)` only says what it would do):
+
+```
+exec(open(r'D:\QuietRiftEnigma\Jim\QuietRiftEnigma\Tools\EditorScripts\qr_update.py').read())
+run()
+```
+
+Single steps, when only one thing is wanted:
 
 ```
 exec(open(r'D:\QuietRiftEnigma\Jim\QuietRiftEnigma\Tools\EditorScripts\qr_seed_items.py').read())
@@ -248,6 +267,15 @@ the reverse). Keep it that way.
   Quit to Desktop / Menu) use the synchronous `QuickSaveBlocking`.
   Pause menu Save button + Main menu Continue both use the QuickSave
   slot.
+- **The day clock**: `GetDayProgress()` 0 = **sunrise**, .25 noon, .5
+  sunset, .75 midnight. The day number turns at sunrise; night is
+  progress > .5; a new world starts at sunrise of day 1. Hours come from
+  `QRWorldClock::HourOfDay` (sunrise = 06:00). Never read progress as
+  time since midnight. A game day is 1200 real seconds.
+- **Item numbers (2026-12-22)**: weight, size, stack, durability, armour,
+  food and pack sizes come from `Content/QuietRift/Data/DT_ItemStats.csv`,
+  read as text at startup. It wins over every item asset. Edit the row,
+  restart the game; no reimport. `Tools/Tests/test_item_stats.py` checks it.
 - **Boot diagnostics (2026-12-11)**: every big one-shot boot step
   logs `[QRBoot] begin X` / `[QRBoot] X took N ms`, flushed to disk
   (`QRBootLog.h`, `FQRBootScope`). After an editor hang, the last
@@ -273,9 +301,14 @@ the reverse). Keep it that way.
   v13 2026-12-15 shared crew directives, reserve milestones, unique wall IDs and timed timber priority,
   v14 2026-12-18 NPC looks (`AppearancePreset/Seed/Body` on `FQRNPCSaveData`; pre-v14 → the look
   the name gives), v15 2026-12-18 hotbar slot instance GUIDs (`HotbarSlotGuids`; pre-v15 → match
-  by item id) —
-  hotbar, ground-item, camp, world and remnant capture live in `AQRGameMode` as the
-  documented module-boundary exception): all capture/apply
+  by item id), v16 2026-12-22, one batch, still open (add to its step, no
+  v17 until it has shipped): colonist morale, mission ages, dead camp
+  leaders, guest characters, a `_bak` file per slot, crop bed exposure and
+  farmer hands, leader directives, tamed mounts, station fuel, bench roast
+  spoilage, wildlife kill memory, fitted gun parts, rack kits, stored
+  power, story record —
+  hotbar, ground-item, camp, world, remnant, guest, fauna, mount and story capture
+  live in `AQRGameMode` as the documented module-boundary exception): all capture/apply
   logic lives in `FQRSaveSnapshot` (`QRSaveNet/QRSaveSnapshotLibrary`).
   A system persists iff it has a Capture/Apply pair there — never
   hand-copy fields in `QuickSave` again; that's how research, armour
@@ -305,8 +338,9 @@ Working pattern: write a `qr_append_<feature>_recipes.py` script in
 alongside the item seeder. The crude arsenal pass
 (`qr_append_crude_arsenal_recipes.py`) is the reference.
 
-After running the appender, the user reimports the data tables in UE
-(Window → DataTable → Reimport) so the new rows go live.
+After running the appender, commit the CSVs; the user's next
+`qr_update.run()` imports them. A new item also needs its row in
+`DT_ItemStats.csv` (weight, size, stack), or a test fails.
 
 When removing items: drop the recipe rows AND scrub every
 `UnlockedRecipeIds` cell that listed them, so research nodes don't
@@ -360,9 +394,17 @@ creatures come from `Tools/BlenderScripts/qr_build_photoreal_*.py`:
 
 ## What I cannot verify (limits of static editing)
 
-I edit code without compiling. I can check brace balance, Python syntax,
-forward decls, header includes. I cannot verify:
-- UFUNCTION reflection signatures match delegate types at link time
+I edit code without Unreal. **Before every push run the offline check**
+(clang against UE 5.7 stubs plus a small header tool; it finds missing
+includes, wrong signatures, shadowing, undefined functions):
+
+```
+cd QuietRiftEnigma && python3 Tools/CompileCheck/check.py [--files A.cpp B.cpp] [--link]
+```
+
+and every test in `Tools/Tests` (each `.cpp` says how in its first line;
+`test_*.py` run with python3). A clean run is not proof: a stub can be
+wrong. I still cannot verify:
 - `LoadObject<T>` paths resolve at runtime
 - `FindFProperty` reflective lookups find their target
 - Niagara user-parameter names exist in the actual systems
@@ -373,7 +415,7 @@ missing-include or signature mismatches fixable in one edit each.
 
 ---
 
-## Active priorities (reconciled 2026-07-08)
+## Active priorities (reconciled 2026-07-08, updated 2026-12-22)
 
 **Maintenance rule:** when a big gap closes, update this list AND
 `GDD_IMPLEMENTATION_STATUS.md` §N in the same commit. The previous
@@ -399,8 +441,11 @@ Genuinely-missing gaps, in priority order (see §N of
    Idle/Walk/Run/DeathAnim slots on `AQRWildlifeBase`); first user is
    `AQRWildlife_ColonyDog` — a fully skinned German Shepherd spawned
    with the starter village (`qr_spawn_starter_village.run()`).
-   Still missing: leader-level BTs, herd-route data driving, predator
-   pressure-pull weighting, dog follow/guard behavior.
+   2026-12-22: herds stream around every player (`AQRFaunaStreamer`,
+   `qr.FaunaStream.Log 1`), predators stalk and hunt more at night, the
+   dog follows and warns.
+   Still missing: leader-level BTs, herd-route data driving, dog guard
+   (attack) behavior, 11 of the bible's animals.
 2. **Mission generator + RewardSourceValidation** — ✅ closed 2026-06-11.
    `InstantiateMission` builds live instances with the
    `MissionLocationFallbackRule` cascade; `GrantRewards` enforces the
@@ -418,10 +463,14 @@ Genuinely-missing gaps, in priority order (see §N of
 5. **Cross-contamination farming mutation pipeline** — ✅ closed 2026-06-11.
    `AQRFarmPlotActor` runs `UQRMath::CrossContamExposure` per grow cycle,
    branches the yield to `MUT_<original>`, propagates SporeLoad to
-   neighbors.
+   neighbors. 2026-12-22: its four inputs are real (biome soil, water in
+   reach, neighbours, the farmer's hands), with liming, clean water and a
+   burn order (`QRCrop` rules). Open: the bed shows no plants.
 6. **Mount husbandry loop** — ✅ closed 2026-06-11.
    `UQRMountHusbandryComponent` owns BaseTameDays, P_tameFailPerDay,
    CurrentStressPool, PanicThreshold; Courser + Dray subclassed.
+   2026-12-22: a player can really feed, tame and ride one (F to get on
+   and off), and tame animals are saved. Open: saddles, pens, Tetherback.
 7. **Leader directive chains + Moral Compass vectors** — ✅ closed
    2026-12-10 (slice 4 part 2). The colony leader is a
    `UQRLeaderComponent` on `AQRGameState` (`ColonyLeader`), clocked in
@@ -432,7 +481,9 @@ Genuinely-missing gaps, in priority order (see §N of
    FetchItem for `FOD_LATTICE_TUBER`. Colonists eat 0.5 food/day from
    the depots at each day rollover. Leader state saves in
    `LeaderStates` (save v6). Moral Compass math is in
-   `UpdateCampAlignment`. Still open: `AddDirective` has no caller.
+   `UpdateCampAlignment`. 2026-12-22: `UQRMissionDirector` offers 7 of the
+   sheet's 124 directives (`QRLeaderDirectives.cpp`); the rest name
+   things the game lacks.
 8. **Faction raid leader experience bands** — ✅ closed 2026-06-11.
    `FQRRaidPlan::Experience` set by `DetermineRaidTier`; the raid AI
    restamps perception/speed/damage/retreat per tier.
@@ -461,7 +512,8 @@ Genuinely-missing gaps, in priority order (see §N of
     tiles' empty-palette early-return that made `run_full` tiles spawn
     nothing). 2026-12-10: `AQRResourceStreamer` streams gatherable
     flora + ore nodes (always on, spawned by the GameMode) and saves
-    harvest state in `FQRChunkDelta`. Actor streaming still open.
+    harvest state in `FQRChunkDelta`. 2026-12-22: gatherables and fauna
+    stream around every player, guests included. Actor streaming still open.
 
 14. **Survival loop (water / ammo / modes)** — ✅ closed 2026-12-10
     (audit 07-10). Main menu: New Survival / New Creative
@@ -470,8 +522,9 @@ Genuinely-missing gaps, in priority order (see §N of
     rounds; creative is free ammo + item browser. Water pools stream in
     wet biomes (`AQRWaterSource`); canteen `EQP_CANTEEN` fills / drinks /
     boils / pellets; a survival start gives one with 500 mL safe.
-    Still open: canteen water in depot/bench storage isn't saved,
-    no cleaning kit (fouling off), temperature (deferred by the user).
+    2026-12-22: stored canteens keep their water, a gun cleaning kit
+    exists, fires burn fuel, only firearms jam. Still open: temperature
+    (deferred by the user).
 
 15. **Primitive survival + research-gated crafting + villager recruit** —
     ✅ closed 2026-12-11 (user playtest feedback). Sticks / pebbles lie
@@ -484,8 +537,7 @@ Genuinely-missing gaps, in priority order (see §N of
     starter village are survivors you recruit (trust + their need, GDD
     MQ_002). One-button data: `qr_setup_survival.run()`. Stick, flake
     and stone pick now have Codex meshes (ForkedStick; Field05 pick and
-    flake via `FQRItemCatalog::PreferredMeshPath`, 2026-12-18). Still
-    open: dog follow.
+    flake via `FQRItemCatalog::PreferredMeshPath`, 2026-12-18).
 
 16. **Loading screen + staged world build** — 🟡 code landed 2026-12-11,
     unreviewed and uncompiled by Claude. `UQRLoadingScreenSubsystem` +
@@ -521,8 +573,7 @@ Genuinely-missing gaps, in priority order (see §N of
     gait from velocity vs facing (`QRLocomotion.h`, `QRMeshFacing`,
     `qr.DebugLocomotion 1`); stalled chases disengage; wreck hulls import
     (`qr_check_art_collision.run()`, `qr.DiagnoseWrecks 60`). Still open:
-    PIE checks listed in AI_HANDOFF.md, melee weapons don't harvest,
-    half-chopped work isn't saved.
+    PIE checks listed in AI_HANDOFF.md, half-chopped work isn't saved.
 
 20. **VERA offline assistant (ATLAS)** — 🟡 code landed 2026-12-18,
     uncompiled. `UQRVeraSubsystem` (local-player subsystem, pure rules in
@@ -533,7 +584,36 @@ Genuinely-missing gaps, in priority order (see §N of
     species, journal open. `qr.Vera` console command. UI contract for
     Codex: `Docs/UI/ATLAS/VERA_UI_CONTRACT.md`. Still open: Codex's
     subtitle widget and settings page, voice, the FinalClan reveal (no
-    canonical event exists), oxygen/cave advice.
+    canonical event exists), oxygen/cave advice. **ATLAS is parked by the
+    user (2026-12-22); do not resume it before the core gameplay is done.**
+
+21. **Core gameplay pass** — 🟡 code landed 2026-12-22, type-checked
+    offline, never built or played. Reports `Audits/2026-12-22/01`-`08`:
+    survival and weapon balance, raider drops, gun parts, arrow types,
+    butchering, fuel, recipes with mass, guests building and crafting.
+    Player and inventory: breath and load (`QRSurvivalRules.h`), stacks,
+    pack swaps, wear, use and fit from the item menu.
+
+22. **Electric power + colony studies** — 🟡 landed 2026-12-22.
+    `AQRPowerPiece` (`PL_*` pieces, `QRPowerRules.h`), Studies tab at the
+    Research Bench (`QRMicroResearchRules.h`). Open: models for the seven
+    pieces (stand-ins today), cables, storms, colonists fuelling.
+
+23. **Co-op guests** — 🟡 landed 2026-12-22. `UQRColonyBoardComponent`
+    (replicated, read) + `UQRColonyRelayComponent::Server_Order` (write);
+    guest characters are saved by name. Open: transaction IDs, online
+    sessions, a guest far from the host sees no choppable trees.
+
+24. **Main story** — 🟡 landed 2026-12-22. `UQRStoryDirector` +
+    `QRStoryRules.h`: 25 of 30 missions, one ending. MQ_017, 022, 023,
+    024, 025 need systems that do not exist (report 12 says which).
+
+25. **Prologue** — 🟡 ship scene reviewed; new survival worlds wake at
+    cradle 614 (`AQRSurfaceWake`). Open: sound (B), staging (C), ship
+    models (F), the full MQ_000 pod scene.
+
+26. **First-person arms** — in progress: held items float in the air
+    (`ArmsMesh` never had a mesh).
 
 Build-blockers (urgent — gameplay fails without these):
 - NavMesh on `L_DevTest` (now scriptable via `qr_dev_test_dressup.py`).

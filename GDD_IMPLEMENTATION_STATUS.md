@@ -17,8 +17,9 @@ Legend: ✅ shipped · 🟡 partial · 🔧 scaffolded only · ❌ missing
 | GDD item | Implementation | Status |
 |---|---|---|
 | Setting: Jovian moon, 2057 crash | Codified in `GAME_OVERVIEW.md`; no in-game lore plumbing | 🔧 |
-| Opening pod sequence (MQ_000 Cryo Wake) | DT_MissionsMainQuestline.csv has the row; no scripted scene | 🟡 |
-| Three endings (Activate / Transmit / Destroy / Stay) | Stored as `EQREndingPath` in `FQRGameSaveData` | 🔧 |
+| Opening pod sequence (MQ_000 Cryo Wake) | Prologue ship scene (`AQRPrologueDirector`, `L_Prologue_Ship`), then the wake beside cradle 614 on the surface (`AQRSurfaceWake`, 2026-12-22). Open: lid release, kit bag, bleeding, daylight marker, sound, staging, ship models | 🟡 uncompiled |
+| Three endings (Activate / Transmit / Destroy / Stay) | One can be reached: stay and settle (MQ_026 to MQ_029, chosen at the council page in the journal, with a written record). Rescue and escape are named and say why not; they need MQ_024 and MQ_025 (2026-12-22) | 🟡 uncompiled |
+| Main questline (30 missions) | `UQRStoryDirector` + `QRStoryRules.h`: 25 playable, read from the live world, shown in the tracker and the journal's Story section for host and guest. Left out: MQ_017, 022, 023, 024, 025 (no trade or trust action, refugees, outposts, beacon, escape parts) | 🟡 2026-12-22, uncompiled |
 | Solo vs co-op starting NPC count (3/2/1/0) | `AQRGameMode::GetStartingNPCCount` returns the math | ✅ |
 | Pre-existing leaders found in the world | SpawnFieldVeterans attempts three veteran strangers in newly generated settlements. | 🟡 |
 
@@ -103,11 +104,13 @@ Ironbrine Cups / (+ trees above).
 
 | GDD species | Implementation |
 |---|---|
-| Pebble Skitter, Gleam Larver, Shardback Grazer, Silt Strider, Pillarback Hauler, Basin Treader, Nestweaver Drifter, Milkbladder Herdling, Bone Lantern, Latchfin Mite, Crackrunner | ❌ no actors, no mesh refs |
-| Ridge Courser, Vaultback Dray, Tetherback Packgrazer (mounts) | ❌ no mount system |
-| Suture Wisp, Needle Maw, Drift Stalker, Vane Rippers, Glassjaw Cluster, Silt Hounds, Trench Diggers, Carrion Choir, Fogleech Swarm, Ironstag Stalker, Shellmaw Ambusher (predators) | ❌ no AI |
-| `AQRWildlifeActor` placeholder for everything | ✅ generic single-class stub |
+| Pebble Skitter, Gleam Larver, Shardback Grazer, Silt Strider, Pillarback Hauler, Basin Treader, Nestweaver Drifter, Milkbladder Herdling, Bone Lantern, Latchfin Mite, Crackrunner | 🟡 Four of eleven have C++ actors with AI: Shardback Grazer, Silt Strider, Pillarback Hauler, Nestweaver Drifter |
+| Ridge Courser, Vaultback Dray, Tetherback Packgrazer (mounts) | 🟡 Courser and Dray: feeding, taming, stress, riding, carry weight, saved (2026-12-22, uncompiled). No Tetherback, saddle, harness, pens or hauling routes |
+| Suture Wisp, Needle Maw, Drift Stalker, Vane Rippers, Glassjaw Cluster, Silt Hounds, Trench Diggers, Carrion Choir, Fogleech Swarm, Ironstag Stalker, Shellmaw Ambusher (predators) | 🟡 Six of eleven driven by `AQRWildlifeAIController`: Suture Wisp, Vane Rippers, Trench Diggers, Fogleech Swarm, Ironstag Stalker, Shellmaw Ambusher (plus Hookjaw Stalker). Carrion Choir is a form of `AQRScavengerFlight`. Missing: Needle Maw, Drift Stalker, Glassjaw Cluster, Silt Hounds |
+| `AQRWildlifeActor` placeholder for everything | Legacy: only the creative "drop a wildlife item" path uses it. 18 species classes derive from `AQRWildlifeBase` |
 | `DT_Species_Wildlife.csv` with 9 placeholder rows | 🟡 legacy names |
+| Herds across the 64 km map | 🟡 `AQRFaunaStreamer`: about 14 animals per km² around every player, cap 90, 384 m territories, kills remembered (one back per 36 game hours, saved), hunters twice as common at night (2026-12-22, uncompiled) |
+| Butchering | 🟡 `AQRCarcassBody` for bodies of 8 kg or more: one stroke, one cut; knife or flake takes everything, axe or pick meat and bone, hands a scrap; meat spoils and scavengers eat it (2026-12-22, uncompiled) |
 
 **Elite variants** (Mawcap Bloom Prime, Pillarback Titan, Ridge Courser
 Stormline, Vaultback Dray Bastion, Suture Wisp Prime, Vane Rippers
@@ -133,8 +136,11 @@ Galepack, Trench Diggers Sapper): ❌ no system.
 | Physical harvesting (2026-12-18) | LMB swings the held tool (`QRCharacterTools.cpp`): reach + tool check at contact, wear, impact sound; axe hits fell a tree once (`AQRHarvestableBase::Fell` + replicated topple); pick chips ore; F stays bare hands | 🟡 uncompiled |
 | Locomotion facing / backpedal / chase disengage (2026-12-18) | `QRLocomotion.h`, `QRMeshFacing`, `AQRWildlifeAIController::DisengageTarget`; only a hurt animal flees, reach is retested (2026-12-21) | 🟡 uncompiled |
 | Hand slot states (Empty / Equipped / Shoulder-stacked / Bulk) | `EQRHandsSlotState` + replicated logic | ✅ |
-| Encumbrance + sprint cutoff at E≥0.85 | `UQRInventoryComponent::IsOverEncumbered` | ✅ |
-| Footstep cadence + surface SFX | `AQRCharacter::Tick` + `QRUISound::PlayFootstep` | ✅ Post |
+| Encumbrance + sprint cutoff at E≥0.85 | `UQRInventoryComponent::IsSprintBlocked`, load slows walking and drains breath faster (GDD formulas, `QRSurvivalRules.h`), 2026-12-22 | ✅ |
+| Footstep cadence + surface SFX | `QRCharacterMotion.cpp`: stride from speed and stance, sound from the ground underfoot, landing sounds (`foot_rules` test) | ✅ Post |
+| Item numbers | `DT_ItemStats.csv` (482 rows): weight, volume, stack, size, durability, armour, food, packs. Read as text at startup; wins over item assets (2026-12-22) | ✅ |
+| Inventory feel | Stacks top up and merge, packs swap with their contents, clothes and armour can be worn and wear out, repair, use, eat, drink, fit gun parts and choose arrows from the item menu (2026-12-22) | 🟡 uncompiled |
+| First-person arms | Held items float in the air; `ArmsMesh` has no mesh | ❌ in progress |
 
 ### Survival vitals
 
@@ -147,23 +153,23 @@ Galepack, Trench Diggers Sapper): ❌ no system.
 | Canteen + purification (2026-12-10) | `EQP_CANTEEN` (1 L, `LiquidCapacityML`); instance `LiquidML` / `bLiquidSafe` saved since v9. F at a pool fills it (safe only with an `EQP_WATER_FILTER` carried; brine refused without one); use-held drinks; F at a fire station boils; Filter Pellets Pouch purifies. Survival New Game starts with one canteen, 500 mL safe. Hotbar + inspect show "600 mL, unsafe" | ✅ |
 | Death + respawn flow | `OnDied` → `AQRGameMode::HandlePlayerDied` → death screen → timer → `RestartPlayer` | ✅ Post |
 | Injuries (Bleed / Fracture / Infection / Burn / Hypothermia / Heatstroke) | `EQRInjuryType` enum + `AddInjury / TreatInjury` | ✅ |
-| Food edibility state machine | enum + `FoodOriginClass` + `bIsBulkItem` + `PackageIntegrity` | 🟡 (state advance code missing) |
+| Food edibility state machine | Studying a species and researching food basics clear it; labels in the journal and item menu. No per-food sampling action | 🟡 |
 | Status tags (Bleeding / Hungry / etc.) | `FGameplayTagContainer ActiveStatusTags` | ✅ |
 
 ### Combat
 
 | GDD item | Implementation | Status |
 |---|---|---|
-| Fire / reload / jam / fouling / suppressor | `UQRWeaponComponent` full system | ✅ |
-| Survival vs creative ammo (2026-12-10) | Survival: reloads draw the weapon's `AmmoItemId` (AMO_*) from the pack, each gun keeps its `LoadedRounds` (saved v9), R while jammed clears the jam, "No {ammo}" when out. Creative (and Sling / no-ammo weapons): free, HUD shows ∞. Fouling off until a cleaning kit exists | ✅ |
+| Fire / reload / jam / fouling / suppressor | `UQRWeaponComponent` full system. Only firearms foul and jam; clearing takes 4 s; gun cleaning kit (2026-12-22) | ✅ |
+| Survival vs creative ammo (2026-12-10) | Survival: reloads draw the weapon's `AmmoItemId` (AMO_*) from the pack, each gun keeps its `LoadedRounds` (saved v9), R while jammed clears the jam, "No {ammo}" when out. Creative (and Sling / no-ammo weapons): free, HUD shows ∞ | ✅ |
 | New Survival / New Creative (2026-12-10) | Main menu buttons pass `?Mode=`; `AQRGameState::bCreativeMode` (replicated, saved v9; pre-v9 saves load as creative; PIE without the option = creative). Item browser is creative-only | ✅ |
 | Spread cone + recoil + ADS multiplier | `TryFireFromTrace` | ✅ |
 | Muzzle flash + impact + tracer Niagara FX | Replicated multicast | ✅ Post |
 | Weapon fire SFX | Free_Sounds_Pack Gunshot_1-1 | ✅ Post |
 | Reload anim notify | `UQRReloadFinishNotify` | ✅ Post |
-| Long-range scope / optics (v8 patch) | Optics calibration in encyclopedia; **no zoom-scope code** | ❌ |
-| Attachments | `DT_ArmoryAttachments.csv` + `bHasSuppressor` flag; no slotting UI | 🟡 |
-| Ammo types (Standard / Dirty / Match) | `DirtyAmmoFoulingMult` exists; no ammo type enum on instance | 🟡 |
+| Long-range scope / optics (v8 patch) | `UQRFPViewComponent::ScopeZoomMultiplier`, 4X to 16X, `UQRScopeOverlayWidget` | ✅ |
+| Attachments | Nine parts fit real slots per gun from the item menu, stay on the gun when dropped, saved v16 (2026-12-22) | 🟡 uncompiled |
+| Ammo types (Standard / Dirty / Match) | Arrow and bolt types (T cycles, stamped per shot). `DirtyAmmoFoulingMult` exists; no dirty or match cartridges as items | 🟡 |
 
 ### Build mode
 
@@ -172,7 +178,7 @@ Galepack, Trench Diggers Sapper): ❌ no system.
 | Ghost placement + snap + rotate + cancel | `UQRBuildModeComponent` | ✅ |
 | BuildPieceCatalog DataTable | `FQRBuildPieceRow`, seeder populates 19 BLD_ pieces | ✅ |
 | Build piece selector widget | `UQRBuildPieceSelectorWidget` | ✅ Post |
-| Buildable health / repair / decay | QRFramePiece has age, paid repair and upkeep for solid, window and half walls. Other structures remain open. | 🟡 |
+| Buildable health / repair / decay | QRFramePiece has age, paid repair and upkeep for solid, window and half walls. Any placed piece can be taken down for part of its cost (2026-12-22). Other structures do not decay. | 🟡 |
 | Snap profiles per piece (Wall / Floor / Door / Roof / Structural) | `EQRBuildCategory`; snap logic in build component | ✅ |
 | Storage stations w/ pull radius + priority | Local depot actors with pull priority and worker access. Separate QRLogistics station layer remains. | 🟡 |
 
@@ -192,10 +198,11 @@ Galepack, Trench Diggers Sapper): ❌ no system.
 | Everything needs research | Every recipe is gated: its own `RequiredTechNodeId`, else the node that lists it (`UQRResearchComponent::FindRecipeNode`); the importer gives every recipe a node (station default / output prefix, cycle breaker) -- 0 unreachable (2026-12-11) | ✅ |
 | Primitive tier (sticks, stones, fiber) | Ground forage nodes `Sticks` / `Pebbles` (`AQRMineralNode`, streamed 14 per tile + a ring around the start). Bare hands on a tree give 2 dead twigs, not the tree; bark / resin / fiber need a cutting edge (stone flake), logs an axe. Hand crafting (B, `Station.Hand`): cordage, stone flake, club, stone axe / pick / spear. Recipes `RC_HAND_*`, nodes `TN_PRIM_*` (2026-12-11) | ✅ |
 | Field Notes research (learn by handling) | `UQRTechNode::RequiredDiscoveries`: picking up every listed item (codex Observed) auto-unlocks a 0-point node -- Cordage (fiber), Knapping (stone + sparkstone), Hafting (sticks), Fire (all three, unlocks the Cookfire). C++ fallbacks work before the tables are reimported (2026-12-11) | ✅ |
-| Station list | 12 crafting stations + Research Bench as build pieces through one bench class (`AQRCraftingBench::GetStationSpecs`, mirrored by `STATION_PIECES` in `qr_seed_data_tables.py`); placement research-gated; starter Camp Workbench by the depot. Polymer Vat / Remnant Printer not built | ✅ |
+| Station list | 12 crafting stations + Research Bench as build pieces through one bench class (`AQRCraftingBench::GetStationSpecs`, mirrored by `STATION_PIECES` in `qr_seed_data_tables.py`); placement research-gated; starter Camp Workbench by the depot. Fires, forge and kilns burn fuel (`QRFuelRules.h`), Electronics, Chem and the Remnant Lathe need power (2026-12-22). Polymer Vat / Remnant Printer not built | ✅ |
+| Electric power | `AQRPowerPiece` (`PL_*`): generator, solar, wind, battery, relay, floodlight, heater; `QRPowerRules.h` (tested): links of 12 m, brownout 25 to 100 %, breaker below 25 %, stored charge saved v16. Models are stand-ins; no cables, storms or colonist fuelling (2026-12-22) | 🟡 uncompiled |
 | Tech tree (TechNodes + unlock by Reference Components) | `DT_ResearchGraph` (generated from `DT_Research` + `DT_TechNodes`) builds the tree at boot: prerequisites, supply cost (paid at a Research Bench), colony-known reference parts, effort points. Start unlock `RS_CAMP_T0`. Saved states merge by id (save v8) | ✅ |
 | Research Bench | `BLD_STATION_RESEARCH_BENCH` → `UQRResearchWidget`: Pay + Start / Resume a project (1 pt/s), Study Parts (learn held REF parts, kept) | ✅ |
-| Micro-research stacking (repeatable family research) | `MicroResearchFinalScalar` math + DT_MicroResearch* CSVs; no scheduler code | 🟡 |
+| Micro-research stacking (repeatable family research) | Studies tab at the Research Bench, 13 of 14 studies on sale, each changes a number in the game (`QRMicroResearchRules.h`, 2026-12-22) | 🟡 uncompiled |
 | Passive learning | Family points from every finished craft (recipe's family), every harvest (plants → Ecology, ore → Materials) and remnant study; they reach free or paid nodes only | ✅ |
 | Reference Components (haul physical objects to unlock) | REF parts in crash loot by wreck type (hero crashes guarantee the T0 ones), starter depot kit, first Active remnant study gives the Printhead; Study Parts at the Research Bench teaches them | ✅ |
 
@@ -215,7 +222,7 @@ Galepack, Trench Diggers Sapper): ❌ no system.
 | Worker / labor scheduling (assignment by role-fit) | QRDepartment and QRHaulerComponent schedule physical routes and apply specialty, mood, XP and leadership. Detailed needs and work mistakes remain open. | 🟡 |
 | Hauling / depot pull (auto-move stockpile → station) | AQRDepotActor to AQRCraftingBench via real worker packs. Pull radius for wall repairs. Category-specific storage and caravan routes remain open. | 🟡 |
 | Civilian raid response (panic / fight / hide) | QRCivilianReactionComponent interrupts work and takes movement control. | 🟡 |
-| Leader directives → side missions | Persistent department reports plus LD_WOODCUT_001 and LD_MINER_001 in QRWorkOrders. See DESIGN_COVERAGE.md for data scope. | 🟡 |
+| Leader directives → side missions | `QRLeaderDirectives.cpp` offers 7 of the sheet's 124 directives (the rest name things the game lacks), plus the QRWorkOrders work orders. Saved v16 (2026-12-22) | 🟡 |
 
 ---
 
@@ -224,7 +231,7 @@ Galepack, Trench Diggers Sapper): ❌ no system.
 | GDD item | Implementation | Status |
 |---|---|---|
 | Vanguard Concordat as hardcoded mega-faction | `AQRVanguardColony` actor (located by class) | ✅ |
-| Satellite outposts (rings of difficulty) | None — single Concordat actor only | ❌ |
+| Satellite outposts (rings of difficulty) | `AQRSatelliteOutpost` exists in code but nothing spawns it, and nothing can destroy one | ❌ |
 | Raid scheduler (weather-aware, base-aware) | Removed 2026-12-10 (dead code). Raids come from `UQRCampSimComponent` on every `AQRFactionCamp`, including the Concordat garrison (`Camp_Concordat`), aimed at the colony anchor; `AreConditionsFavorable` counts an active weather event | 🟡 (no base-defence scoring) |
 | Faction contracts (DT_MissionsFactionContracts) | Data row exists; no contract system | 🟡 |
 | Hostility decay + cooldowns | `VanguardConcordat->AdvanceTime` ticked from GameMode | ✅ |
@@ -248,14 +255,14 @@ Galepack, Trench Diggers Sapper): ❌ no system.
 | GDD item | Implementation | Status |
 |---|---|---|
 | Save player vitals + inventory + identity + location | `AQRGameMode::QuickSave` | ✅ Post |
-| Restore on load | `FQRSessionSave` guards QuickSave until `ApplyLoadedDataToPlayer` finishes. Bad reads disable writes for the session. New Game skips the old slot until it saves. | Standalone state tests passed, PIE pending |
+| Restore on load | `FQRSessionSave` guards QuickSave until `ApplyLoadedDataToPlayer` finishes. Bad reads disable writes for the session. New Game skips the old slot until it saves. Each write keeps the previous file as `_bak` (2026-12-22). | Standalone state tests passed, PIE pending |
 | Periodic autosave (5 min default) | Timer in BeginPlay | ✅ Post |
 | Logout / EndPlay autosave | Hooks | ✅ Post |
-| Co-op save authority (listen-server / dedi) | Single slot for v1 (per-PC slots later) | 🟡 |
-| Looted-container registry persistence | `UQRLootedRegistry` + `FQRGameSaveData.LootedContainerIds` field | 🟡 (no save/load glue yet) |
-| Buildable persistence | `FQRBuildableSaveData` + `ColonyBuildables` array; no save/load glue | 🟡 |
+| Co-op save authority (listen-server / dedi) | The host's save holds every guest's character by name (v16, 2026-12-22) | 🟡 uncompiled |
+| Looted-container registry persistence | `FQRGameSaveData::LootedContainerIds`, saved and restored since 2026-06-11 | ✅ |
+| Buildable persistence | `ColonyBuildables` ↔ `UQRBuildModeComponent::RestoreFromSave`, with per-piece state | ✅ |
 | Chunk delta saves | `FQRChunkDelta.HarvestNodes`: harvested / partly gathered resource nodes per 250 m tile (`AQRResourceStreamer`, captured by the GameMode, 2026-12-10). Buildables / destroyed actors in deltas: unused | 🟡 |
-| Save migration (version → version) | `MigrateToCurrentVersion` steps v1→v10 (v10 2026-12-11: villager recruitment fields) | ✅ |
+| Save migration (version → version) | `MigrateToCurrentVersion` steps v1 → v16 | ✅ |
 
 ---
 
@@ -271,13 +278,13 @@ Galepack, Trench Diggers Sapper): ❌ no system.
 | Build piece selector | shipped | ✅ Post |
 | Death screen | shipped | ✅ Post |
 | Creative-mode item browser | shipped; creative games only since 2026-12-10 | ✅ Post |
-| Codex UI (species discovery / lore) | None | ❌ |
-| Codex tracking back-end | `EQREdibilityState` + Status tags; **no aggregator** | 🟡 |
+| Codex UI (species discovery / lore) | `UQRCodexWidget` (K): species, items, places, guides, main story | ✅ |
+| Codex tracking back-end | `UQRCodexSubsystem`, saved. Places are written when a player reaches a wreck, landmark, Remnant site or camp (2026-12-22) | ✅ |
 | Damage / hit indicator | None (audio only) | 🟡 |
-| Mini-map / compass | None | ❌ |
-| Crafting requirements explanation (CanCraft reason text) | `CanCraft(OutReason)` exists; widget doesn't display | 🟡 |
+| Mini-map / compass | None by design (GDD: no compass or minimap by default) | — |
+| Crafting requirements explanation (CanCraft reason text) | Shown in the crafting widget, with have / need per ingredient and what research is missing | ✅ |
 | Settings: sensitivity / FOV / volume | shipped | ✅ Post |
-| Co-op lobby / session UI | None | ❌ |
+| Co-op lobby / session UI | Main menu: Host and Join by address (2026-12-22). Guests run the settlement, depots, missions and recruiting from their own panels. No online service | 🟡 uncompiled |
 
 ---
 
@@ -375,7 +382,7 @@ implementation-only detail:
 
 ---
 
-## N. The biggest open gaps — priority order (reconciled 2026-07-08)
+## N. The biggest open gaps — priority order (reconciled 2026-07-08, updated 2026-12-22)
 
 **Doc state warning:** reconciled twice — 2026-05-24 (survey) and
 2026-07-08 (this section had drifted behind CLAUDE.md: the 2026-06-11
@@ -400,8 +407,10 @@ sprint closed items 2, 4-9 but only CLAUDE.md said so). CLAUDE.md's
    skinned bodies + single-node anims via `DefaultBodyMesh`/Idle/Walk/
    Run/DeathAnim slots on `AQRWildlifeBase` (first user:
    `AQRWildlife_ColonyDog`, fully skinned German Shepherd).
-   **Still missing:** leader-level BTs, herd-route data driving,
-   predator pressure-pull weighting, dog follow/guard behavior.
+   2026-12-22: herds stream around every player, predators stalk and
+   hunt more at night, the dog follows and warns.
+   **Still missing:** leader-level BTs, herd-route data driving, dog
+   guard (attack) behavior, 11 of the bible's animals.
 2. **Mission generator + RewardSourceValidation** — ✅ closed 2026-06-11.
    `InstantiateMission` runs the `MissionLocationFallbackRule` cascade;
    `GrantRewards` enforces No-Pocket-OP per `EQRRewardSource`;
@@ -416,16 +425,21 @@ sprint closed items 2, 4-9 but only CLAUDE.md said so). CLAUDE.md's
    `AQRFarmPlotActor` runs `UQRMath::CrossContamExposure` per grow
    cycle, branches yield to `MUT_<original>`, propagates SporeLoad.
    2026-07-08: farmer NPCs now actually drive the loop (harvest/replant).
+   2026-12-22: the four inputs are real; liming, clean water, burn order.
+   Open: the bed shows no plants.
 6. **Mount husbandry loop** — ✅ closed 2026-06-11.
    `UQRMountHusbandryComponent` (BaseTameDays, stress pool, panic);
    Courser + Dray subclassed. 2026-07-08: farmer NPCs FeedOrPet daily.
+   2026-12-22: the player can feed, tame and ride one; tame animals are
+   saved.
 7. **Leader directive chains + Moral Compass** — ✅ closed 2026-12-10
    (slice 4 part 2). `AQRGameState::ColonyLeader` is clocked in game
    hours by the GameMode and fed one blocker (depot food below
    `FoodBlockerDays`); its QuestIssued edge reaches the mission director
    through `BindColonyLeader` and issues a FetchItem directive. Daily
    rations come out of the depots; a shortfall costs colony morale.
-   Saved in `LeaderStates` (v6). `AddDirective` still has no caller.
+   Saved in `LeaderStates` (v6). 2026-12-22: 7 of the sheet's 124
+   directives are offered (`QRLeaderDirectives.cpp`), saved v16.
 8. **Faction raid experience bands** — ✅ closed 2026-06-11.
    `FQRRaidPlan::Experience` via `DetermineRaidTier`; raid AI restamps
    perception/speed/damage/retreat per tier.
@@ -450,8 +464,16 @@ sprint closed items 2, 4-9 but only CLAUDE.md said so). CLAUDE.md's
     0.25 s, deterministic per-tile seeds — the whole 64 km map reads
     dressed at ~9k live instances). 2026-12-10: `AQRResourceStreamer`
     streams gatherable plants / ore nodes the same way and saves their
-    depletion in `FQRChunkDelta.HarvestNodes`. True World Partition actor
+    depletion in `FQRChunkDelta.HarvestNodes`. 2026-12-22: gatherables
+    and fauna stream around every player. True World Partition actor
     streaming remains open.
+14. **First-person arms** — in progress 2026-12-22. Held items float.
+15. **Story systems** — five missions wait on them: trade and trust with
+    a camp (MQ_017), refugees (MQ_022), outposts that spawn and fall
+    (MQ_023), a beacon (MQ_024), escape parts (MQ_025). The last two
+    open the rescue and escape endings.
+16. **Prologue** — sound, staging and ship models; the full MQ_000 pod.
+17. **Models** — the seven power pieces and crops in farm beds.
 
 ### Build-blockers (urgent — gameplay fails without these)
 
@@ -482,7 +504,7 @@ sprint closed items 2, 4-9 but only CLAUDE.md said so). CLAUDE.md's
 | Raid sources | `AQRFactionCamp` + `UQRCampSimComponent` (the Concordat garrison is one); `AQRRaidScheduler` was removed 2026-12-10 |
 | Faction component + camps | `UQRFactionComponent`, `AQRFactionCamp`, `UQRCampSimComponent` |
 | Civilian reaction component | `UQRCivilianReactionComponent` (morale-driven fight / hide / flee; fighters arm at an `AQRArmoryRackActor`) |
-| Satellite outposts | `AQRSatelliteOutpost` placed by spawner |
+| Main story and leader directives | `UQRStoryDirector`, `QRLeaderDirectives.cpp` (2026-12-22) |
 | Hauler component | `UQRHaulerComponent` (demand-driven since 2026-06-11; aborts on raids / blocked paths) |
 
 ### Doc maintenance rule

@@ -11,15 +11,14 @@ and what's deferred.
 
 | Check | Result |
 |---|---|
-| Brace balance across all `Source/QuietRiftEnigma/{Public,Private}/*` | ✅ all balanced |
+| Offline type check of `Source/` + `Plugins/` against UE 5.7 stubs (`Tools/CompileCheck`, 2026-12-22) | ✅ 376 files, 0 errors |
 | Python syntax across `Tools/EditorScripts/*.py` | ✅ all parse |
-| Forward-declared classes resolve | ✅ |
+| Rule tests (`Tools/Tests`, engine-free) | ✅ all pass |
 | Module dependency list (`QuietRiftEnigma.Build.cs`) | ✅ Niagara + AIModule + NavigationSystem + all QR* modules declared |
 | `QRCombatThreat` module has `Niagara` dep | ✅ added earlier |
-| No mismatched UFUNCTION signatures vs delegate signatures | ✅ spot-checked the 25+ DECLARE_DYNAMIC delegates |
+| No mismatched UFUNCTION signatures vs delegate signatures | ✅ checked by the same tool |
 
-**File count this session:** 63 headers + 59 cpps in
-`Source/QuietRiftEnigma`. 11 editor Python scripts.
+Not proof of an Unreal build: see `Tools/CompileCheck/README.md`.
 
 ---
 
@@ -159,7 +158,7 @@ Sources and credits: `ART_CREDITS.md`.
 | Pause menu | `QRPauseMenuWidget` | Local PC | `Esc` |
 | Main menu | `QRMainMenuWidget` + `QRMainMenuGameMode` | `L_MainMenu` | Game default map |
 | Settings | `QRSettingsWidget` | Local PC | `QR_OpenSettings` exec from pause/main |
-| Creative browser | `QRCreativeBrowserWidget` | Local PC | Backtick; refuses unless `AQRGameState::IsCreativeMode` |
+| Creative browser | `QRCreativeBrowserWidget` | Local PC | Tab; refuses unless `AQRGameState::IsCreativeMode` |
 | Game mode (survival / creative) | `AQRGameMode::bCreativeMode` → `AQRGameState::bCreativeMode` (replicated) | GameMode + GameState | `?Mode=Survival/Creative` from the main menu's New buttons (`InitGame`); saved in `FQRGameSaveData::bCreativeMode` (v9); no option = creative |
 | Ammo + reload | `UQRWeaponComponent` (`AmmoItemId`, `BeginReload` / `CompleteReload`) + `AQRCharacter::ConfigureWeaponForHand` | AQRCharacter | Survival draws AMO_* from the pack; per-gun `UQRItemInstance::LoadedRounds` (v9); creative / no-ammo weapons are free (`bUnlimitedAmmo`) |
 | Water + canteen | `AQRWaterSource` (+ `_Brine`), `EQP_CANTEEN` (`UQRItemDefinition::LiquidCapacityML`, instance `LiquidML` / `bLiquidSafe`) | Streamer slots 900 / 1009 / POI clusters | F at a pool: `AQRCharacter::InteractWithWater` (fill / drink, before the harvest branch); use-held `DrinkFromCanteen`; boil at a fire bench (`WantsToBoilAt`, before the menu opens); pellets `UsePurifyPellets`. Survival starter canteen: `AQRGameMode::GrantPendingStarterKit` |
@@ -175,8 +174,8 @@ Sources and credits: `ART_CREDITS.md`.
 | NPC appearance (2026-12-18, uncompiled) | `FQRNPCAppearance` + `QRAppearance::DressNPC` (`QRNPCAppearance.h/.cpp`), `AQRNPCActor::Appearance` (replicated, `OnRep_Appearance`) + `RefreshOutfit` / `RefreshUniform`, colonist `MakeDefaultAppearance` / `ComputeUniform` | Every `AQRNPCActor`; raiders via `AQRFactionCamp::HandleRaidArrived` (deferred spawn, Raider uniform); save v14 via `FQRSaveSnapshot::Capture/ApplyAppearance` in the GameMode NPC loop | `MeshComp` keeps the ControlRig mannequin as a hidden animation leader (AlwaysTickPoseAndRefreshBones, forced LOD 0); QuantumCharacter pieces follow it with `SetLeaderPoseComponent`. Uniform follows the job (colonist Tick, `SetRecruited`, NextRole). Authored bodies (Bram, Blueprint meshes) are never dressed. Feminine bodies stay on Quinn until a feminine kit exists. Dye: `MI_QRChar_*` from `qr_setup_characters.py`. `[QRCast]` logs |
 | Loading screen + staged world build (2026-12-11, WIP, unreviewed) | `UQRLoadingScreenSubsystem` (GameInstance subsystem, core ticker, async map preload, MoviePlayer screen in standalone only) + `UQRLoadingScreenWidget` (programmatic UMG) + `AQRGameMode` world-build pipeline (`Private/QRGameModeWorldBuild.cpp`) | AQRGameMode, AQRCharacter (`SetHeldForWorldBuild`), worldgen subsystem/spawner/seed actor, resource + dressing streamers, scatter actors, main + pause menus | BeginPlay does cheap setup, then the stages Prepare → WorldGen → Landmarks → Wildlife → Colony → Flora → Paths → Light run `WorldBuildBudgetMs` (10 ms) per frame; players are frozen and undamageable until reveal; `WorldBuildWatchdogSeconds` (240) flushes the rest. Kill switch: untick `bUseWorldBuildPipeline` on the GameMode defaults = old one-shot boot. Design: `LOADING_SCREEN_DESIGN.md` |
 | Build piece selector | `QRBuildPieceSelectorWidget` | Local PC | Auto on entering build mode |
-| Wildlife actors | `AQRWildlifeActor` (FSM) | Spawner | `UQRWorldGenSpawner.SpawnFauna` |
-| Wildlife death loot | `AQRWildlifeActor.Dead state` | inherited from AQRWorldItem | spawns FOD_RAW_MEAT + RAW_HIDE on death |
+| Wildlife actors | `AQRWildlifeBase` + 18 species, `AQRWildlifeAIController` | `AQRFaunaStreamer` (2026-12-22), one ring per player | `qr.FaunaStream 0`, `qr.FaunaStream.Log 1`; kills and territories saved v16 |
+| Butchering | `AQRCarcassBody` (≥ 8 kg), `QRButcherRules` | dead animals | One tool stroke, one cut; hides, bone and meat by tool; spoils |
 | Crash sites | `AQRCrashSiteActor` (hardcoded loot) | Spawner | `UQRWorldGenSpawner.SpawnPOIs` |
 | Codex art (2026-12-18, uncompiled) | `QRCodexArt::Enabled/Mesh/IsCodexAsset` (owns `qr.CodexArt`), `QRWreckAssembly::Build` (Ring B / Bore Eight piece lists, one transform, scale 1) | Clearing, crash sites, minor POIs, harvestables, scatter tiles | Ring B: `AQRCrashSiteActor::SectionKind` 3 (replicated, `OnRep_SectionKind` → `BuildRingB`) on MinorCrash_Galley after a 5×3 flat-pad probe. Bore Eight: `AQRMinorPOIActor::AssemblySet` (replicated) on the first RazorstoneRidge (`IsBoreEightHost`, shared by the spawner and the streamer, which mirrors that ridge's cluster nodes off the bay). Harvestables: `AQRHarvestableBase::BodyVariants` (host picks by 1 m ground cell, replicated `BodyPick` initial-only; `TrunkCollision` capsule when no UCX), mineral pickups via `AQRMineralNode::GetKindBodyVariants`. Clearing: `DressCradle`, `DressCreekBanks` (`QRDressing::CreekBanks`, built on server + clients). Palettes: `qr_seed_biome_profiles.CODEX_ALTERNATES`; scatter skips `SM_QR_*` entries when the cvar is 0 |
 | Caves | `AQRCaveEntrance` | Spawner | Spawned per Nth cell w/ Caves habitat flag |
@@ -198,6 +197,17 @@ Sources and credits: `ART_CREDITS.md`.
 | Gatherables | `AQRResourceStreamer`, `AQRHarvestableBase` (17 flora), `AQRMineralNode` (13 `EQRNodeKind`s) | Spawned by `AQRGameMode::EnsureWorldBootstrapped` | 250 m tiles around the player, per-biome rosters, starter cluster at `GetStartAnchor()`, minor-POI clusters as extra slots. Stable ids `RN_<x>_<y>_<slot>`; harvest state saves in `FQRChunkDelta.HarvestNodes` (GameMode capture/apply). Regrowth in game hours. F on a node: `QRCharacter::DoInteract` (bare hands only since 2026-12-18); tool yields come from LMB swings (see Tool swing row); focus prompt via `AQRHUD::ShowInteractionPrompt` |
 | Minor POIs | `AQRMinorPOIActor` | `AQRWorldGenSpawner` (deferred, archetype stamped) | Landmark mesh + name only |
 | Biome system | `UQRBiomeProfile` | Data assets | Scatter actor + AQRBiomeZone + character poll |
+| Item numbers (2026-12-22) | `DT_ItemStats.csv` → `FQRItemCatalog` | Startup | Text file, wins over item assets; edit and restart |
+| Fuel (2026-12-22) | `QRFuelRules.h` + `UQRCraftingComponent::FuelSeconds` | Cookfire, kilns, forge | F or the Add fuel button; draws from depots; jobs pause when cold; saved v16 |
+| Electric power (2026-12-22) | `AQRPowerPiece`, `QRPowerRules.h` | Build pieces `PL_*` | Pieces link within 12 m (relay 30 m); benches read `PowerState`; F fuels or switches |
+| Colony studies (2026-12-22) | `QRMicroResearchRules.h`, `UQRResearchComponent` | Research Bench, Studies tab | `QRMicro::Scale*` at the point of use (harvest, spoil, medicine, guards, benches) |
+| Colony board + relay (2026-12-22) | `UQRColonyBoardComponent` (replicated, read), `UQRColonyRelayComponent` (server orders) | GameState / each player pawn | Settlement, depot, missions, recruit and leader panels use the same path for host and guest |
+| Colony actor index (2026-12-22) | `UQRColonyActorIndex` | UWorld subsystem | Lists of colonists, depots, benches without walking every actor |
+| Leader directives (2026-12-22) | `QRLeaderDirectives.cpp`, `QRDirectiveRules.h` | Mission director | Offered daily by department leaders; saved v16 |
+| Main story (2026-12-22) | `UQRStoryDirector`, `QRStoryRules.h`, `QRStoryText.h` | GameMode, 1 Hz | Reads the world into numbers; publishes `FQRStoryBoard`; tracker + journal Story section |
+| Mounts (2026-12-22) | `UQRMountHusbandryComponent`, Courser, Dray | Wildlife | Feed, tame, ride with F; saved v16 |
+| Surface wake (2026-12-22) | `AQRSurfaceWake`, `QRSurfaceWakeRules.h` | New survival world, host | 8 s beside cradle 614, three Pod lines, then control; falls back to the normal start |
+| Dropped items (2026-12-22) | `AQRWorldItem` | World | Lies on the ground, keeps instance state (wear, water, parts), refusal text on F |
 
 ---
 
@@ -209,20 +219,23 @@ Sources and credits: `ART_CREDITS.md`.
 | Mouse | Look | `AQRCharacter::Look` |
 | Space | Jump / Vault | `AQRCharacter::HandleJumpPressed` |
 | Shift | Sprint | `AQRCharacter::StartSprint` |
-| C | Crouch | engine `ToggleCrouch` |
+| Ctrl / C | Crouch | engine `ToggleCrouch` |
 | Q / E | Lean L/R | `AQRCharacter::LeanLeftPressed` etc |
 | F | Interact | `AQRCharacter::TryInteract` |
 | B | Craft by hand | `AQRCharacter::OnCraftPressed` |
 | G | Drop / build / wildlife place | `AQRCharacter::TryDropHeld` (category dispatch) |
 | LMB | Fire weapon | `UQRWeaponComponent::TryFireFromTrace` |
-| RMB | Use held / ADS | `AQRCharacter::TryUseHeld` |
+| RMB | Use held / ADS | `QRCharacterUse.cpp` |
 | 1–9 | Hotbar (animated swap; in the inventory grid: bind the hovered item) | `AQRCharacter::OnHotbarSlotInput`, `UQRInventoryGridWidget::NativeOnKeyDown` |
 | Scroll | Hotbar prev/next, skipping empty slots; ignored while any menu is open | `OnHotbarPrev` / `OnHotbarNext` |
 | LMB with a tool | Swing (hold to repeat) | `AQRCharacter::OnFirePressed` → `TryToolSwing` |
 | I | Inventory grid | `OnInventoryPressed` |
 | K | Codex | `OnCodexPressed` |
 | Esc | Pause menu | `OnPausePressed` |
-| Backtick | Creative browser | `OnCreativeBrowserPressed` |
+| Tab | Creative browser | `OnCreativeBrowserPressed` |
+| R | Reload / clear a jam | `UQRWeaponComponent` |
+| T | Next arrow type | `AmmoTypeAction` |
+| V | Study what you aim at (hold) | `FieldStudyAction` |
 
 ---
 
@@ -230,9 +243,9 @@ Sources and credits: `ART_CREDITS.md`.
 
 | Gap | Impact | Path to fix |
 |---|---|---|
-| NavMesh pathing | Wildlife / haulers / raid parties walk straight lines (won't path around obstacles) | Add NavMesh volume to test map; switch movement to `AAIController::MoveToLocation` |
+| NavMesh | Dynamic nav around players and working villagers; needs a check in play at herd scale | PIE |
 | Behavior trees | Combat/idle behaviors are tick-based FSMs, not true BTs | Substantial — author BT assets per AI archetype |
-| Real combat AI | Civilians "Fight" mode currently just faces threat (no shoot) | Add `UQRWeaponComponent` hookup + fire-at-target in fight tick |
+| Guard dog | The dog follows and warns, it does not attack | Attack order on the brain |
 | Bench deliveries | QRHaulerComponent rechecks GetCurrentDemandItem before unloading | Test changed queues and full storage during a trip |
 | Faction-faction alliances | Multi-camp coordination (gang up / split targets) | Camp sim already considers other camps as targets; alliance + shared planning is the next layer |
 | Camp recovery after leader death | Leader killed → no rebuild path | Add a promotion-from-ranks timer that picks a new leader and slowly rebuilds skill |
@@ -240,9 +253,9 @@ Sources and credits: `ART_CREDITS.md`.
 | AnimBP state machines | `ABP_QRPlayer` clean shell (ControlRig skeleton); NOT used by BP_QRCharacter — the third-person body runs C++ single-node idle/walk/run (`qr_repair_player_anims.py`, 2026-12-10) | Designer builds a state machine reading `UQRPlayerAnimInstance` publics, then `qr_create_player_blueprint.run(with_anim_bp=True)` |
 | DataTable row content | Python seeded 4 DataTables with row keys; field contents need designer fill | UE5.7 Python limit — designer edits in table editor |
 | L_MainMenu visuals | Map functional; backdrop / skybox / mood lighting plain | Editor decoration pass |
-| Stored item state | Depot and bench snapshots use CaptureInventory and ApplyInventory | Check liquid and spoilage on round trip |
-| Weapon fouling | `bSimulateFouling = false` until a cleaning kit exists | Add a cleaning-kit item + recipe, then turn fouling back on |
-| Co-op toasts | Water / reload toasts from server RPCs show on the host only | Route `NotifyHUD` through a client RPC when co-op is tested |
+| First-person arms | Held items float in the air | In progress |
+| Models | Seven power pieces and crops use stand-ins or nothing | Blender pass |
+| Co-op transaction IDs | Server-authoritative requests, no transaction IDs | See CLAUDE.md priority 11 |
 
 ---
 
