@@ -47,6 +47,7 @@
 #include "QRCodexSubsystem.h"
 #include "QRMountHusbandryComponent.h"
 #include "QRFaunaStreamer.h"
+#include "QRMapDirector.h"
 #include "Prologue/QRSurfaceWake.h"
 #include "QRFarmPlotActor.h"
 #include "QRNPCActor.h"
@@ -943,6 +944,10 @@ void AQRGameMode::ApplyLoadedDataToPlayer(AQRCharacter* Player)
 		{
 			RefreshColonistWorkPosts();
 		}
+
+		// v16: every sheet, the map board, and the scouts who are out. After
+		// the villagers: a scout who is away has to be found first.
+		if (UQRMapDirector* Maps = W->GetSubsystem<UQRMapDirector>()) Maps->Apply(PendingLoadedData.Map);
 	}
 
 	// Identity (name + pronouns + voice profile). Appearance lives on
@@ -1699,6 +1704,9 @@ bool AQRGameMode::BuildSaveData(FQRGameSaveData& Data)
 
 		// v5: faction camp sims.
 		CaptureCamps(W, Data.FactionCamps);
+
+		// v16: the maps and the scouts' trips.
+		if (const UQRMapDirector* Maps = W->GetSubsystem<UQRMapDirector>()) Maps->Capture(Data.Map);
 
 		// v6: the starter infrastructure has been placed in this world
 		// (fresh boot or a migrated load), so a load must not add it again.

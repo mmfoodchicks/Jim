@@ -69,6 +69,8 @@
 #include "QRWorldGenSubsystem.h"
 #include "QRCodexSubsystem.h"
 #include "QRCodexWidget.h"
+#include "QRMapWidget.h"
+#include "QRMapDirector.h"
 #include "QRVeraSubsystem.h"
 #include "QRScopeOverlayWidget.h"
 #include "QRMissionHUDWidget.h"
@@ -159,6 +161,7 @@ AQRCharacter::AQRCharacter()
 	BuildPieceSelectorClass = UQRBuildPieceSelectorWidget::StaticClass();
 	InventoryGridClass    = UQRInventoryGridWidget::StaticClass();
 	CodexWidgetClass      = UQRCodexWidget::StaticClass();
+	MapWidgetClass        = UQRMapWidget::StaticClass();
 	ScopeOverlayClass     = UQRScopeOverlayWidget::StaticClass();
 	AmmoHUDClass          = UQRAmmoHUDWidget::StaticClass();
 	MissionHUDClass       = UQRMissionHUDWidget::StaticClass();
@@ -871,6 +874,10 @@ void AQRCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCompone
 		if (CodexAction)
 		{
 			EI->BindAction(CodexAction, ETriggerEvent::Started, this, &AQRCharacter::OnCodexPressed);
+		}
+		if (MapAction)
+		{
+			EI->BindAction(MapAction, ETriggerEvent::Started, this, &AQRCharacter::OnMapPressed);
 		}
 		if (FieldStudyAction)
 		{
@@ -2275,6 +2282,35 @@ void AQRCharacter::OnCodexPressed()
 	if (auto* Vera = UQRVeraSubsystem::ForController(PC)) Vera->NotifyJournalOpened();
 }
 
+void AQRCharacter::OnMapPressed()
+{
+	APlayerController* PC = Cast<APlayerController>(GetController());
+	if (!PC || !PC->IsLocalController()) return;
+	if (MapWidget && MapWidget->IsInViewport()) { MapWidget->Close(); return; }
+	if (GetTopOpenModal()) return;
+	if (UQRMapDirector::PlayableRadiusM(this)<=0.0)   // the ship, a test level
+	{
+		NotifyHUD(NSLOCTEXT("QR","NoMapHere","There's nothing to draw a map of here."));
+		return;
+	}
+	OpenMap(nullptr);
+}
+
+void AQRCharacter::OpenMap(AQRCartographyBoard* Table)
+{
+	APlayerController* PC = Cast<APlayerController>(GetController());
+	if (!PC || !PC->IsLocalController() || !MapWidgetClass) return;
+	if (!MapWidget || !MapWidget->IsInViewport())
+	{
+		if (GetTopOpenModal()) return;
+		MapWidget = CreateWidget<UQRMapWidget>(PC,MapWidgetClass);
+		if (!MapWidget) return;
+		MapWidget->AddToViewport(/*ZOrder*/ 340);
+	}
+	MapWidget->Open(Table);
+	QRUIInput::EnterUI(PC,MapWidget.Get());
+}
+
 void AQRCharacter::OnCraftPressed()
 {
 	APlayerController* PC = Cast<APlayerController>(GetController());
@@ -2383,6 +2419,7 @@ UUserWidget* AQRCharacter::GetTopOpenModal() const
 	if (SettingsWidgetOpen && SettingsWidgetOpen->IsInViewport()) return SettingsWidgetOpen.Get();
 	if (PauseMenu          && PauseMenu->IsInViewport())          return PauseMenu.Get();
 	if (CodexWidget        && CodexWidget->IsInViewport())        return CodexWidget.Get();
+	if (MapWidget          && MapWidget->IsInViewport())          return MapWidget.Get();
 	if (InventoryGrid      && InventoryGrid->IsInViewport())      return InventoryGrid.Get();
 	if (SettlementPanel && SettlementPanel->IsInViewport()) return SettlementPanel.Get();
 	if (BuildSelectorOpen  && BuildSelectorOpen->IsInViewport())  return BuildSelectorOpen.Get();

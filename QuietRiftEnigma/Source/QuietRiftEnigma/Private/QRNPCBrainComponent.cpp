@@ -479,7 +479,7 @@ AActor* UQRNPCBrainComponent::FindSocialPartner() const
 	for (TActorIterator<AActor> It(W); It; ++It)
 	{
 		AActor* A = *It;
-		if (!A || A == Owner) continue;
+		if (!A || A == Owner || A->IsHidden()) continue;   // hidden = out scouting
 		if (!A->FindComponentByClass<UQRNPCBrainComponent>()) continue;
 		const float D2 = FVector::DistSquared(MyLoc, A->GetActorLocation());
 		if (D2 < BestDistSq)

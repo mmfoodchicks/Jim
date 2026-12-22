@@ -207,6 +207,18 @@ def power_rules():
     return pieces, makers, required, native
 
 
+def board_pieces():
+    """The map board, from the seeder and from AQRCartographyBoard::Plan."""
+    seeded = {r[0]: (r[3], list(r[4])) for r in _seeder_list("BOARD_PIECES")}
+    head = _read(os.path.join(SOURCE, "QuietRiftEnigma", "Public", "QRCartographyBoard.h"))
+    cpp = _read(os.path.join(GAME, "QRCartographyBoard.cpp"))
+    pid = re.search(r'PieceId\(\) \{ return FName\(TEXT\("(\w+)"\)\)', head)
+    node = re.search(r'TechId\(\)\s+\{ return FName\(TEXT\("(\w+)"\)\)', head)
+    costs = [(i, int(q)) for i, q in re.findall(r'MaterialCost\.Add\(\{FName\(TEXT\("(\w+)"\)\),(\d+),false\}\)', cpp)]
+    native = {pid.group(1): (node.group(1), costs)} if pid and node else {}
+    return seeded, native
+
+
 def build_piece_costs():
     """{piece: set(item ids)} for the cabin plans and the camp pieces."""
     out = {}
@@ -253,6 +265,7 @@ def main():
     # runs through such a station, neither is ever reached and both fail.
     power_pieces, power_makers, power_tags, power_native = power_rules()
     POWER = "(electric power)"
+    board_seeded, board_native = board_pieces()
     placed = set()
 
     have, why = set(), {}
@@ -275,7 +288,7 @@ def main():
         for iid, need, where in sources:
             if iid not in have and tool_ok(need):
                 have.add(iid); why[iid] = where; changed = True
-        for pid, (node, cost) in power_pieces.items():
+        for pid, (node, cost) in {**power_pieces, **board_seeded}.items():
             if pid not in placed and (not node or node in unlocked) and all(i in have for i, _q in cost):
                 placed.add(pid); changed = True
                 if pid in power_makers and POWER not in built:
@@ -338,6 +351,12 @@ def main():
         for pid in sorted(set(power_native) | set(power_pieces)):
             if power_native.get(pid) != power_pieces.get(pid):
                 bad(pid, "power piece: AQRPowerPiece::Plans and POWER_PIECES in qr_seed_data_tables.py differ")
+    if not board_seeded or board_seeded != board_native:
+        bad("PLACE_CARTOGRAPHY_BOARD", "map board: AQRCartographyBoard::Plan and BOARD_PIECES in qr_seed_data_tables.py differ")
+    for pid in sorted(set(board_seeded) - placed):
+        node, cost = board_seeded[pid]
+        bad(pid, "map board: needs " + ", ".join([i for i, _q in cost if i not in have]
+                                                 + (["research " + node] if node not in unlocked else [])))
     if POWER not in built:
         bad(POWER, "power loop: no generator, solar array or wind spire can be built without a bench that needs power")
     for pid in sorted(set(power_pieces) - placed):

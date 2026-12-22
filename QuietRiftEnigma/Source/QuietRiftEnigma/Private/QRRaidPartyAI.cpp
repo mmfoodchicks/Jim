@@ -399,6 +399,7 @@ AActor* UQRRaidPartyAI::ScanForHostile() const
 		AQRNPCActor* NPC = *It;
 		if (!NPC || NPC == Owner) continue;
 		if (NPC->FindComponentByClass<UQRRaidPartyAI>()) continue;   // fellow raider
+		if (NPC->IsHidden()) continue;                                // a scout who is away
 		if (NPC->Survival && NPC->Survival->bIsDead) continue;
 		const float D2 = FVector::DistSquared(NPC->GetActorLocation(), Loc);
 		if (D2 <= NearestD2)

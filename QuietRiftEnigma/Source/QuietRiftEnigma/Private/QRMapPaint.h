@@ -163,16 +163,21 @@ namespace QRMap
 		return MarkWeight(K)==4 ? 60.0 : MarkWeight(K)==3 ? 20.0 : MarkWeight(K)==2 ? 6.0 : 3.0;
 	}
 
+	// Which ground to show: a player's own walks, what scouts saw, or both.
+	enum ELayer : int { WalkedLayer = 1, ScoutLayer = 2, BothLayers = 3 };
+
 	class FPainter
 	{
 	public:
-		// Pixels are 0xAARRGGBB, the layout of FColor in memory.
-		void Paint(const FGround& Ground, const FView& View, const FCells& Cells, std::vector<std::uint32_t>& Out)
+		// Pixels are 0xAARRGGBB, the layout of FColor in memory. Without its
+		// folds the picture can slide under them (see Wear).
+		void Paint(const FGround& Ground, const FView& View, const FCells& Cells, std::vector<std::uint32_t>& Out,
+			int Layers=BothLayers, bool bFolds=true)
 		{
 			const int W = View.W, H = View.H;
 			if (int(PaperTone.size())!=PaperSide*PaperSide) MakePaper();
 			Out.resize(std::size_t(W)*H);
-			Splat(Ground,View);
+			Splat(Ground,View,Layers);
 			// Squares become rounded shapes: blurred, then cut at the half.
 			const int R = std::clamp(int(9.0/View.MetresPerPixel+0.5),1,12);
 			Blur(Known,W,H,R);
@@ -220,7 +225,30 @@ namespace QRMap
 			}
 			Grid(View,Out);
 			Signs(View,Cells,Out);
-			Folds(W,H,Out);
+			if (!bFolds) return;
+			std::vector<float> Tone;
+			WearTone(W,H,Tone);
+			for (std::size_t I=0; I<Out.size(); ++I)
+			{
+				if (Tone[I]==0.f) continue;
+				const std::uint32_t P = Out[I];
+				Out[I] = Pixel(float((P>>16)&255)+Tone[I],float((P>>8)&255)+Tone[I],float(P&255)+Tone[I]);
+			}
+		}
+
+		// The folds and the worn rim alone, as a see-through picture that lies
+		// still while the sheet is dragged under it.
+		static void Wear(int W, int H, std::vector<std::uint32_t>& Out)
+		{
+			std::vector<float> Tone;
+			WearTone(W,H,Tone);
+			Out.resize(Tone.size());
+			for (std::size_t I=0; I<Tone.size(); ++I)
+			{
+				const float V = Tone[I];
+				const std::uint32_t A = std::uint32_t(std::clamp(V<0.f ? -V/190.f : V/70.f,0.f,1.f)*255.f+.5f);
+				Out[I] = (A<<24)|(V<0.f ? 0u : 0xffffffu);
+			}
 		}
 
 		// A short pen stroke, softened at the edge.
@@ -299,7 +327,7 @@ namespace QRMap
 		// Marks every square of the sheet that is in view. Neighbours share
 		// their rounded edge, so there is never a gap between two squares; far
 		// out a square still covers one pixel, so a narrow trail stays a line.
-		void Splat(const FGround& Ground, const FView& View)
+		void Splat(const FGround& Ground, const FView& View, int Layers)
 		{
 			const int W = View.W, H = View.H;
 			Known.assign(std::size_t(W)*H,0);
@@ -312,11 +340,11 @@ namespace QRMap
 				if (Right<0 || Bottom<0 || Left>=W || Top>=H) continue;
 				for (int Bit=0; Bit<BlockSide*BlockSide; ++Bit)
 				{
-					if (!Pair.second.IsKnown(Bit)) continue;
+					const bool bOwn = (Layers&WalkedLayer) && Pair.second.IsWalked(Bit);
+					if (!bOwn && !((Layers&ScoutLayer) && Pair.second.IsScouted(Bit))) continue;
 					const double X = Bx+(Bit&15)*SquareM, Y = By+(Bit>>4)*SquareM;
 					const int L = int(std::floor(View.PxOf(EastOf(X+SquareM)))), R = std::max(L+1,int(std::floor(View.PxOf(EastOf(X)))));
 					const int T = int(std::floor(View.PyOf(NorthOf(Y+SquareM)))), B = std::max(T+1,int(std::floor(View.PyOf(NorthOf(Y)))));
-					const bool bOwn = Pair.second.IsWalked(Bit);
 					for (int Py=std::max(0,T); Py<std::min(H,B); ++Py)
 					for (int Px=std::max(0,L); Px<std::min(W,R); ++Px)
 					{
@@ -432,27 +460,26 @@ namespace QRMap
 			}
 		}
 
-		// It has been folded twice and lived in a pocket.
-		static void Folds(int W, int H, std::vector<std::uint32_t>& Out)
+		// It has been folded twice and lived in a pocket: how much lighter or
+		// darker that leaves each spot.
+		static void WearTone(int W, int H, std::vector<float>& Tone)
 		{
-			const auto Shade = [&](int X, int Y, float V)
+			Tone.assign(std::size_t(W)*H,0.f);
+			const auto Crease = [](int D) { return D<0 ? -2.5f*(4+D) : D==0 ? 9.f : 2.f*(4-D); };
+			for (int D=-3; D<=3; ++D)
 			{
-				std::uint32_t& P = Out[std::size_t(Y)*W+X];
-				P = Pixel(float((P>>16)&255)+V,float((P>>8)&255)+V,float(P&255)+V);
-			};
-			for (int Fold=1; Fold<=2; ++Fold)
-			{
-				const int X = W*Fold/3;
-				for (int Y=0; Y<H; ++Y) for (int D=-3; D<=3; ++D)
-					if (X+D>=0 && X+D<W) Shade(X+D,Y,D<0 ? -2.5f*(4+D) : D==0 ? 9.f : 2.f*(4-D));
+				for (int Fold=1; Fold<=2; ++Fold)
+				{
+					const int X = W*Fold/3+D;
+					if (X>=0 && X<W) for (int Y=0; Y<H; ++Y) Tone[std::size_t(Y)*W+X] += Crease(D);
+				}
+				const int Y = H/2+D;
+				if (Y>=0 && Y<H) for (int X=0; X<W; ++X) Tone[std::size_t(Y)*W+X] += Crease(D);
 			}
-			const int Y = H/2;
-			for (int X=0; X<W; ++X) for (int D=-3; D<=3; ++D)
-				if (Y+D>=0 && Y+D<H) Shade(X,Y+D,D<0 ? -2.5f*(4+D) : D==0 ? 9.f : 2.f*(4-D));
-			for (int Py=0; Py<H; ++Py) for (int Px=0; Px<W; ++Px)
+			for (int Y=0; Y<H; ++Y) for (int X=0; X<W; ++X)
 			{
-				const int Rim = std::min(std::min(Px,W-1-Px),std::min(Py,H-1-Py));
-				if (Rim<26) Shade(Px,Py,-.55f*float(26-Rim));
+				const int Rim = std::min(std::min(X,W-1-X),std::min(Y,H-1-Y));
+				if (Rim<26) Tone[std::size_t(Y)*W+X] -= .55f*float(26-Rim);
 			}
 		}
 

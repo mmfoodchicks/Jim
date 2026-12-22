@@ -13,6 +13,8 @@
 #include "QRTechNode.h"
 #include "QRMicroResearchRules.h"
 #include "QRPowerPiece.h"
+#include "QRCartographyBoard.h"
+#include "QRBuildTypes.h"
 #include "QRBuildModeComponent.h"
 #include "QRInventoryComponent.h"
 #include "QRUISound.h"
@@ -88,6 +90,9 @@ namespace QRResearchView
 			const FName Id = Build ? Build->RequiredResearchFor(Pair.Key) : Pair.Value.RequiredTechNodeId;
 			if (!Id.IsNone()) Out.FindOrAdd(Id).AddUnique(Pair.Value.DisplayName.ToString());
 		}
+		const FName Board = Build ? Build->RequiredResearchFor(AQRCartographyBoard::PieceId()) : AQRCartographyBoard::TechId();
+		if (!Board.IsNone()) Out.FindOrAdd(Board).AddUnique(AQRCartographyBoard::Plan().DisplayName.ToString());
+		Known.Add(TEXT("Station.CartographyBoard"));
 		for (const auto& RT : Research->TechNodeStates)
 		{
 			const auto* Node = Research->GetNodeDefinition(RT.TechNodeId);

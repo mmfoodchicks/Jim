@@ -97,6 +97,7 @@ namespace QRMap
 
 		static constexpr int BitOf(int Sx, int Sy) { return InBlock(Sy)*BlockSide+InBlock(Sx); }
 		bool IsWalked(int Bit) const { return (Walked[Bit>>6]>>(Bit&63))&1u; }
+		bool IsScouted(int Bit) const { return (Scouted[Bit>>6]>>(Bit&63))&1u; }
 		bool IsKnown(int Bit) const  { return ((Walked[Bit>>6]|Scouted[Bit>>6])>>(Bit&63))&1u; }
 		int  Count() const
 		{

@@ -263,6 +263,10 @@ public:
 	// The host's pawn (first local player controller), else the first PC's.
 	AQRCharacter* GetHostCharacter() const;
 
+	// The name a guest's record is kept under (QRGuestRoster.h); empty for
+	// a guest nobody can tell apart from the next one.
+	FString GuestKeyFor(const APlayerController* PC) const;
+
 	// ── Session Setup ─────────────────────────
 	// Maximum players this session was created for (set by lobby before travel).
 	// Drives starting NPC count: solo=3, 2p=2, 3p=1, 4p+=0.
@@ -477,7 +481,6 @@ private:
 	void RestoreHotbarFrom(AQRCharacter* Player, const TArray<FName>& Ids,
 		const TArray<FGuid>& Guids, int32 WantActive);
 
-	FString GuestKeyFor(const APlayerController* PC) const;
 	void CaptureGuest(AQRCharacter* Guest, const FString& GuestKey);
 	void CaptureConnectedGuests();
 	void PlaceBesideHost(AQRCharacter* Guest, int32 JoinIndex);

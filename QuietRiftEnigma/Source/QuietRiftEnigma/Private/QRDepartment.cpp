@@ -37,7 +37,7 @@ bool AQRNPCColonist::FitsDepartment() const
 bool AQRNPCColonist::CanWorkJob() const
 {
 	return bRecruited && !IsColonistDead() && (!Leads() || Career.Duty==EQRLeaderDuty::FieldWork)
-		&& Brain && !Brain->IsFollowing() && !Brain->IsHolding();
+		&& Brain && !Brain->IsFollowing() && !Brain->IsHolding() && !IsOnTrip();
 }
 
 float AQRNPCColonist::Aptitude() const

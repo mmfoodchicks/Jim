@@ -18,6 +18,7 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 #include "QRFieldShelter.h"
+#include "QRCartographyBoard.h"
 #include "QRWaterSource.h"
 #include "QRCrashClearing.h"
 #include "QRWildlands.h"
@@ -54,6 +55,7 @@ namespace QRBuildRemoval
 		if (Piece->IsA<AQRCraftingBench>()) return QRRemoval::Kind::Bench;   // the cookfire is a bench
 		if (Piece->IsA<AQRFarmPlotActor>()) return QRRemoval::Kind::Plot;
 		if (Piece->IsA<AQRArmoryRackActor>()) return QRRemoval::Kind::Rack;
+		if (Piece->IsA<AQRCartographyBoard>()) return QRRemoval::Kind::Board;   // the map itself is kept elsewhere
 		return QRRemoval::Kind::None;
 	}
 
@@ -199,6 +201,7 @@ TArray<FName> UQRBuildModeComponent::GetPieceIds() const
 	Ids.AddUnique(CookfireId());
 	Ids.AddUnique(AQRFieldShelter::PieceId());
 	for (const auto& Pair : AQRPowerPiece::Plans()) Ids.AddUnique(Pair.Key);
+	Ids.AddUnique(AQRCartographyBoard::PieceId());
 	return Ids;
 }
 
@@ -251,9 +254,10 @@ const FQRBuildPieceRow* UQRBuildModeComponent::FindPieceRow(FName PieceId) const
 	}
 	if (PieceId.IsNone()) return nullptr;
 	const FQRBuildPieceRow* Authored = PieceCatalog ? PieceCatalog->FindRow<FQRBuildPieceRow>(PieceId, TEXT("QRBuild"), false) : nullptr;
-	// Power pieces work before the build table is seeded again: a table
-	// row wins, the native plan stands in.
-	return Authored ? Authored : AQRPowerPiece::Plans().Find(PieceId);
+	// Power pieces and the map board work before the build table is seeded
+	// again: a table row wins, the native plan stands in.
+	if (Authored) return Authored;
+	return PieceId==AQRCartographyBoard::PieceId() ? &AQRCartographyBoard::Plan() : AQRPowerPiece::Plans().Find(PieceId);
 }
 
 UQRInventoryComponent* UQRBuildModeComponent::GetOwnerInventory() const
@@ -370,6 +374,11 @@ void UQRBuildModeComponent::SpawnGhost(UStaticMesh* Mesh)
 	{
 		SMC->SetVisibility(false);
 		AQRFieldShelter::Dress(GhostActor,CurrentPieceId==AQRBedroll::BedrollId());
+	}
+	else if (CurrentPieceId==AQRCartographyBoard::PieceId())
+	{
+		SMC->SetVisibility(false);
+		AQRCartographyBoard::Dress(GhostActor);
 	}
 
 	if (!GhostMaterialValid || !GhostMaterialInvalid)
@@ -607,16 +616,17 @@ bool UQRBuildModeComponent::ValidatePlacement(FName PieceId, const FVector& Loca
 	const bool bBed=PieceId==AQRBedroll::BedrollId();
 	const bool bTent=PieceId==AQRFieldShelter::PieceId();
 	const bool bFire=PieceId==CookfireId();
+	const bool bBoard=PieceId==AQRCartographyBoard::PieceId();
 	// The camp pieces use fixed footprints below; only the rest need a mesh
 	// to measure (stations placed by class may have no row mesh at all).
-	if (!Mesh && !bBed && !bTent && !bFire)
+	if (!Mesh && !bBed && !bTent && !bFire && !bBoard)
 	{
 		if (UClass* PieceClass=ResolvePieceClass(FindPieceRow(PieceId),PieceId))
 			if (const AActor* CDO=PieceClass->GetDefaultObject<AActor>())
 				if (const UStaticMeshComponent* Body=CDO->FindComponentByClass<UStaticMeshComponent>())
 					Mesh=Body->GetStaticMesh();
 	}
-	if (!Mesh && !bBed && !bTent && !bFire)
+	if (!Mesh && !bBed && !bTent && !bFire && !bBoard)
 	{
 		OutReason = FText::FromString(TEXT("This plan has no model yet. Check the mesh import."));
 		return false;
@@ -631,7 +641,8 @@ bool UQRBuildModeComponent::ValidatePlacement(FName PieceId, const FVector& Loca
 
 	const FBox LocalBounds = bBed ? FBox(FVector(-103,-46,0),FVector(103,46,20)) :
 		bTent ? FBox(FVector(-132,-101,0),FVector(132,101,155)) :
-		bFire ? FBox(FVector(-60,-60,0),FVector(60,60,90)) : Mesh->GetBoundingBox();
+		bFire ? FBox(FVector(-60,-60,0),FVector(60,60,90)) :
+		bBoard ? FBox(FVector(-20,-92,0),FVector(12,92,200)) : Mesh->GetBoundingBox();
 	// Slightly shrink so face-to-face snapping doesn't false-overlap.
 	const FVector  Extent   = LocalBounds.GetExtent() * 0.92f;
 	const FVector  Center   = LocalBounds.GetCenter();
@@ -947,8 +958,9 @@ AActor* UQRBuildModeComponent::PlaceSolved(FName PieceId, const FTransform& Pose
 				if (auto* Mode=W->GetAuthGameMode<AQRGameMode>()) Mode->RecordWall(Frame->Guid());
 		}
 	}
-	// Camp stations salvage by the same half-cost rule as frame pieces.
-	if (!IsCreative() && (Piece->IsA<AQRFramePiece>() || Piece->IsA<AQRFieldShelter>() ||
+	// Camp stations and power pieces salvage by the same half-cost rule as
+	// frame pieces.
+	if (!IsCreative() && (Piece->IsA<AQRFramePiece>() || Piece->IsA<AQRFieldShelter>() || Piece->IsA<AQRPowerPiece>() ||
 		QRBuildRemoval::KindOf(Piece)!=QRRemoval::Kind::None))
 		if (auto* Paid=Piece->FindComponentByClass<UQRBuildPieceTag>())
 			for (const auto& Cost : QRBuildCost::Totals(Row->MaterialCost))
@@ -1026,6 +1038,7 @@ UClass* UQRBuildModeComponent::ResolvePieceClass(const FQRBuildPieceRow* Row, FN
 	if (PieceId == FarmPlotPieceId())     return AQRFarmPlotActor::StaticClass();
 	if (PieceId == WeaponRackPieceId())   return AQRArmoryRackActor::StaticClass();
 	if (AQRPowerPiece::IsPowerPiece(PieceId)) return AQRPowerPiece::StaticClass();
+	if (PieceId==AQRCartographyBoard::PieceId()) return AQRCartographyBoard::StaticClass();
 	if (AQRCraftingBench::FindStationSpec(PieceId)) return AQRCraftingBench::StaticClass();
 	return nullptr;
 }

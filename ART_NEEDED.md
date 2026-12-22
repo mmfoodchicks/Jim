@@ -35,6 +35,7 @@ stops the game from running. Add a line whenever code ships with a stand-in.
 | Velvetspine tree | 10 to 14 m | jungle trunk from a Fab pack |
 | Bones left after butchering | small and large | the body disappears |
 | Cable between power pieces | sagging line | nothing |
+| Map board | 1.8 x 2.1 m on two posts, pinned papers. The big sheet needs its own material slot with a texture parameter, so the real map can be drawn on it | planks and logs from a Fab pack, blank tan sheets |
 
 ## Opening on the ship and the crash
 

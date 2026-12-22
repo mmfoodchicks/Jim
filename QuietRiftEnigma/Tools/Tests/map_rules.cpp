@@ -284,6 +284,31 @@ static void Painting()
 	assert(Out.size()==160u*120u);
 	for (const std::uint32_t C : Out) assert((C>>24)==255);
 	assert(Out[60*160+80]!=Blank[60*160+80] && Out[2*160+2]==Blank[2*160+2]);
+	// One layer at a time: a scout's ground is not the walker's.
+	FGround Two;
+	Two.Reveal(-120,0,60,false);
+	Two.Reveal(120,0,60,true);
+	const auto At=[&](double Xm) { return Out[60*160+std::size_t(V.PxOf(EastOf(Xm)))]; };
+	P.Paint(Two,V,FCells{},Out,WalkedLayer,false);
+	assert(At(-120)!=Blank[60*160+std::size_t(V.PxOf(EastOf(-120)))]);
+	const std::uint32_t Hidden=At(120);
+	P.Paint(Two,V,FCells{},Out,ScoutLayer,false);
+	assert(At(120)!=Hidden);
+	P.Paint(Two,V,FCells{},Out,BothLayers,false);
+	assert(At(120)!=Hidden && At(-120)!=Hidden);
+	// Folds painted in, or laid over the picture: the same to the eye on paper.
+	std::vector<std::uint32_t> Over, Bare;
+	const FGround None;
+	P.Paint(None,V,FCells{},Bare,BothLayers,false);
+	P.Paint(None,V,FCells{},Out);
+	FPainter::Wear(V.W,V.H,Over);
+	assert(Over.size()==Bare.size());
+	for (std::size_t I=0; I<Over.size(); ++I)
+	{
+		const double A=double(Over[I]>>24)/255., Tone=double(Over[I]&255);
+		const double Laid=double(Bare[I]&255)*(1-A)+Tone*A;
+		assert(std::fabs(Laid-double(Out[I]&255))<12.0);   // most where two folds cross
+	}
 	// Odd sizes and extreme scales do not run off the picture.
 	for (int W : {1,7,33}) for (double Mpp : {.3,200.0})
 	{

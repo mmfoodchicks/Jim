@@ -5,6 +5,7 @@
 #include "QRFramePiece.h"
 #include "QRFieldShelter.h"
 #include "QRPowerPiece.h"
+#include "QRCartographyBoard.h"
 #include "QRCraftingBench.h"
 #include "InputCoreTypes.h"
 #include "QRBuildModeComponent.h"
@@ -235,6 +236,7 @@ void UQRBuildPieceSelectorWidget::RebuildList(bool bReset)
 		if (E.Id==AQRBedroll::BedrollId()) Guide=TEXT("Under a roof   /   F twice to rest");
 		if (E.Id==AQRFieldShelter::PieceId()) Guide=TEXT("Field camp   /   Dry ground or foundation");
 		if (AQRPowerPiece::IsPowerPiece(E.Id)) Guide=AQRPowerPiece::Hint(E.Id);
+		if (E.Id==AQRCartographyBoard::PieceId()) Guide=AQRCartographyBoard::Hint();
 		if (!Guide.IsEmpty()) QRFieldMenu::Wrap(WidgetTree,Block,Guide,12,QRFieldUI::Soft,3);
 		QRFieldMenu::Wrap(WidgetTree,Block,E.Cost,12,E.Rank==1 ? QRFieldUI::Dawn : QRFieldUI::Ice);
 		if (!E.Lock.IsEmpty()) QRFieldMenu::Wrap(WidgetTree,Block,E.Lock,12,QRFieldUI::Dawn);

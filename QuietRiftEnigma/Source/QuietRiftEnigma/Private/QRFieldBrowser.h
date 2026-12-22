@@ -7,11 +7,12 @@
 
 namespace QRFieldBrowser
 {
-	inline UVerticalBox* Panel(UWidgetTree* Tree, UCanvasPanel* Canvas, const TCHAR* Title)
+	inline UVerticalBox* Panel(UWidgetTree* Tree, UCanvasPanel* Canvas, const TCHAR* Title,
+		float Width=1060, float Height=650)
 	{
 		QRFieldUI::Shade(Tree,Canvas);
 		auto* Body = Tree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
-		QRFieldUI::Sheet(Tree,Canvas,1060,650)->SetContent(Body);
+		QRFieldUI::Sheet(Tree,Canvas,Width,Height)->SetContent(Body);
 		QRFieldUI::Line(Tree,Body,Title,22,QRFieldUI::Paper,110,9);
 		return Body;
 	}

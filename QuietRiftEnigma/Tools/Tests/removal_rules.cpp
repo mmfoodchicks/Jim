@@ -8,7 +8,7 @@ int main()
 {
 	constexpr State Empty{};
 	static_assert(Blocker(Kind::None,Empty)!=nullptr);
-	for (Kind K : {Kind::Depot,Kind::Bench,Kind::Plot,Kind::Rack}) if (Blocker(K,Empty)) return 1;
+	for (Kind K : {Kind::Depot,Kind::Bench,Kind::Plot,Kind::Rack,Kind::Board}) if (Blocker(K,Empty)) return 1;
 	// Stock blocks a depot only: bench storage is set on the ground instead.
 	constexpr State Stocked{.StoredUnits=3};
 	static_assert(Blocker(Kind::Depot,Stocked) && !Blocker(Kind::Bench,Stocked) && !Blocker(Kind::Plot,Stocked));

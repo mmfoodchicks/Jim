@@ -29,6 +29,12 @@ namespace QRMap
 		return Out;
 	}
 
+	inline std::string UpperFirst(std::string S)
+	{
+		if (!S.empty() && S[0]>='a' && S[0]<='z') S[0] = char(S[0]-'a'+'A');
+		return S;
+	}
+
 	// A place as people speak of it: names keep their capitals, kinds get an article.
 	struct FSeen
 	{
@@ -54,15 +60,15 @@ namespace QRMap
 		}
 	}
 
+	// The label on a sheet: its own name, or what its kind is called.
+	inline std::string TitleOf(EMark Kind, const std::string& Name)
+	{
+		return Name.empty() ? std::string(MarkName(Kind)) : UpperFirst(Name);
+	}
+
 	inline std::string Where(const FSeen& Place)
 	{
 		return Far(Place.Metres)+" "+Compass(Place.Bearing);
-	}
-
-	inline std::string UpperFirst(std::string S)
-	{
-		if (!S.empty() && S[0]>='a' && S[0]<='z') S[0] = char(S[0]-'a'+'A');
-		return S;
 	}
 
 	struct FReport

@@ -247,6 +247,10 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input")
 	TObjectPtr<UInputAction> CodexAction;
 
+	// M: unfolds the player's own map.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input")
+	TObjectPtr<UInputAction> MapAction;
+
 	// Hold V to study wildlife without consuming the target.
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input")
 	TObjectPtr<UInputAction> FieldStudyAction;
@@ -478,13 +482,23 @@ public:
 	UPROPERTY()
 	TObjectPtr<class UQRCodexWidget> CodexWidget = nullptr;
 
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "UI")
+	TSubclassOf<class UQRMapWidget> MapWidgetClass;
+
+	UPROPERTY()
+	TObjectPtr<class UQRMapWidget> MapWidget = nullptr;
+
+	// Unfolds the map on this player's screen. With a board: the board's
+	// page beside it (scouts, report cards).
+	void OpenMap(class AQRCartographyBoard* Table);
+
 	// Settings opened via QR_OpenSettings (pause menu or console). Tracked
 	// so QRUIInput::ReturnToGame can hand focus back to it (UI-0).
 	UPROPERTY()
 	TObjectPtr<class UQRSettingsWidget> SettingsWidgetOpen = nullptr;
 
 	// The top-most QR modal still on screen, or null. Order: settings,
-	// pause menu, codex, inventory, build picker, research, crafting,
+	// pause menu, codex, map, inventory, build picker, research, crafting,
 	// dialogue, creative browser. Used by QRUIInput::ReturnToGame so
 	// closing one modal re-focuses the one under it instead of dropping
 	// to game input (audit 07-10 UI-0).
@@ -744,6 +758,7 @@ private:
 	void OnPausePressed();
 	void OnInventoryPressed();
 	void OnCodexPressed();
+	void OnMapPressed();
 	void BeginFieldStudy();
 	void EndFieldStudy();
 	void TickFieldStudy(float DeltaSeconds);

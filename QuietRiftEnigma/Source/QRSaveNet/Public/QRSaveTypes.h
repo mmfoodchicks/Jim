@@ -4,6 +4,7 @@
 #include "QRTypes.h"
 #include "QRTechNode.h"
 #include "QRMicroResearch.h"
+#include "QRMapSave.h"
 #include "QRSurvivalComponent.h"   // FQRInjury
 #include "QRSaveTypes.generated.h"
 
@@ -589,6 +590,10 @@ struct QRSAVENET_API FQRGameSaveData
 	// SaveVersion 16: hunted ground, and the animals the player keeps.
 	UPROPERTY() TArray<FQRFaunaCellSave> FaunaCells;
 	UPROPERTY() TArray<FQRMountSaveData> TamedMounts;
+
+	// SaveVersion 16: everybody's map, the map board, and scouts who are
+	// out. Older saves start with blank sheets.
+	UPROPERTY() FQRMapSaveData Map;
 
 	// SaveVersion 2: the mission director's live instances (template id →
 	// current progress), so in-flight procedural missions resume mid-count.

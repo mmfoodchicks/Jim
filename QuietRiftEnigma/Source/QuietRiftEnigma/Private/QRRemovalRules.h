@@ -1,11 +1,11 @@
 #pragma once
 
 // Engine-free rules for dismantling camp stations (depot, bench, cookfire,
-// farm plot, armory rack). Frame pieces keep AQRFramePiece::RemovalBlocker.
+// farm plot, armory rack, map board). Frame pieces keep AQRFramePiece::RemovalBlocker.
 // Tested by Tools/Tests/removal_rules.cpp.
 namespace QRRemoval
 {
-	enum class Kind { None, Depot, Bench, Plot, Rack };
+	enum class Kind { None, Depot, Bench, Plot, Rack, Board };
 
 	struct State
 	{

@@ -372,6 +372,12 @@ void UQRHaulerComponent::TickComponent(float DeltaTime,ELevelTick TickType,FActo
 	if (!Person || !Person->HasAuthority()) return;
 	auto* GM=GetWorld()->GetAuthGameMode<AQRGameMode>();
 	if (!GM || GM->IsWorldBuildActive()) return;
+	if (Person->IsOnTrip())
+	{
+		// Out scouting. Their work line says when they are back: leave it.
+		if (State!=EQRHaulerState::Idle) AbortRun();
+		return;
+	}
 	const auto* Reaction=Person->FindComponentByClass<UQRCivilianReactionComponent>();
 	if (!Person->CanWorkJob() || Person->Brain->State!=EQRNPCBrainState::Work ||
 		(Reaction && Reaction->Mode!=EQRCivilianMode::Normal && Reaction->Mode!=EQRCivilianMode::AlertCalm) ||

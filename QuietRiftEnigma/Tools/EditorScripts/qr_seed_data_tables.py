@@ -255,6 +255,18 @@ POWER_PIECES = [
 ]
 
 
+# The map board (2026-12-22). AQRCartographyBoard::Plan carries the same
+# row for a table that has not been seeded again; test_progression.py
+# compares the two. The actor builds its own look, the cube is a
+# placeholder the table needs (ART_NEEDED.md).
+BOARD_CLASS = "/Script/QuietRiftEnigma.QRCartographyBoard"
+BOARD_PIECES = [
+    # (RowId, DisplayName, MeshObjectPath, RequiredTechNodeId, [(ItemId, Qty), ...])
+    ("PLACE_CARTOGRAPHY_BOARD", "Map Board", "/Engine/BasicShapes/Cube.Cube", "TN_CARTOGRAPHY_T1",
+     [("MAT_GLASSBARK_PLANK", 4), ("CMP_CLOTH_BOLT", 1), ("MAT_BINDING_ROPE", 2)]),
+]
+
+
 def _cost_cell(costs):
     return "(" + ",".join("(ItemId={},Quantity={})".format(i, q) for i, q in costs) + ")"
 
@@ -317,7 +329,8 @@ def seed_build_catalog(overwrite=False):
 
     existing = {str(n) for n in dt.get_row_names()}
     wanted = ({r[0] for r in rows} | {g[0] for g in GAMEPLAY_PIECES}
-              | {st[0] for st in STATION_PIECES} | {p[0] for p in POWER_PIECES})
+              | {st[0] for st in STATION_PIECES} | {p[0] for p in POWER_PIECES}
+              | {b[0] for b in BOARD_PIECES})
     if not overwrite and wanted.issubset(existing):
         print("[seed-dt] DT_BuildCatalog : all {} piece rows present — "
               "skipped (run(overwrite=True) to rebuild)".format(len(wanted)))
@@ -342,11 +355,15 @@ def seed_build_catalog(overwrite=False):
     for row_id, pretty, obj_path, node, costs in POWER_PIECES:
         lines.append('{},"{}",Structural,"{}","{}",{},"{}"'.format(
             row_id, pretty, obj_path, _cost_cell(costs), node, POWER_CLASS))
+    for row_id, pretty, obj_path, node, costs in BOARD_PIECES:
+        lines.append('{},"{}",Structural,"{}","{}",{},"{}"'.format(
+            row_id, pretty, obj_path, _cost_cell(costs), node, BOARD_CLASS))
     if not _fill_table_from_csv(dt, "\n".join(lines) + "\n"):
         return 0
 
     unreal.EditorAssetLibrary.save_loaded_asset(dt)
-    total = len(rows) + len(GAMEPLAY_PIECES) + len(STATION_PIECES) + len(POWER_PIECES)
+    total = (len(rows) + len(GAMEPLAY_PIECES) + len(STATION_PIECES)
+             + len(POWER_PIECES) + len(BOARD_PIECES))
     print("[seed-dt] DT_BuildCatalog : {} rows ({} gameplay pieces, {} "
           "stations)".format(total, len(GAMEPLAY_PIECES), len(STATION_PIECES)))
     return total

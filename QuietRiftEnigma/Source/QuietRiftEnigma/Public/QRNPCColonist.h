@@ -146,6 +146,20 @@ public:
 	static void ReportService(UWorld* World,EQRNPCRole Job,FName Evidence);
 	static FString Guidance(FName Issue);
 
+	// ── Scouting trips (UQRMapDirector sends them) ────────────────
+	// A scout walks out of camp in plain sight. Past its edge they are
+	// away: hidden, no collision, no brain, so no job, raid or medic finds
+	// them. They took their meals along; the colony still counts them.
+	UPROPERTY(ReplicatedUsing=OnRep_Away, BlueprintReadOnly, Category="QR|Colonist") bool bAway=false;
+	UFUNCTION() void OnRep_Away();
+	bool IsOnTrip() const { return bAway || SetOutAt>0.; }
+	bool CanScout(double NowHour) const;
+	void SetOut(const FVector& EdgeOfCamp,const FString& Report);
+	bool HasLeftCamp() const;    // at the edge, or long enough on the way there
+	void SetAway(bool bNow,const FString& Report=FString());
+	double RestedAtHour=0.;      // game hours; no new trip before this
+	double SetOutAt=0.;          // world seconds; 0 = not walking out
+
 
 	// ── Recruitment (talk menu) ───────────────────────────────────
 	// False = a survivor who isn't part of the colony yet: no registry

@@ -1,8 +1,10 @@
 #include "QRNPCColonist.h"
+#include "QRCivilianReactionComponent.h"
 #include "QRColonyActorIndex.h"
 #include "QRCropRules.h"
 #include "QRNPCBrainComponent.h"
 #include "QRHaulerComponent.h"
+#include "QRMapDirector.h"
 #include "QRFarmPlotActor.h"
 #include "QRCraftingBench.h"
 #include "QRBuildPieceTag.h"
@@ -175,6 +177,7 @@ void AQRNPCColonist::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLi
 	DOREPLIFETIME(AQRNPCColonist, Career);
 	DOREPLIFETIME(AQRNPCColonist, WorkRate);
 	DOREPLIFETIME(AQRNPCColonist, WorkReport);
+	DOREPLIFETIME(AQRNPCColonist, bAway);
 	DOREPLIFETIME(AQRNPCColonist, NetName);
 	DOREPLIFETIME(AQRNPCColonist, OrderNote);
 	DOREPLIFETIME(AQRNPCColonist, CropContam);
@@ -321,15 +324,22 @@ FText AQRNPCColonist::TalkReply(AQRCharacter* Player, EQRColonistTalkCmd Cmd)
 	{
 	case EQRColonistTalkCmd::Chat:
 	{
-		if (bRecruited)
-		{
-			return Say(TEXT("I'm {0}. {1} for the colony. We'll get through this."), Me, GetRoleLabel());
-		}
 		const bool bFirstToday = LastChatDay != Day;
 		LastChatDay = Day;
+		// People have seen things on their way here. In camp somebody
+		// remembers one every few days; a stranger tells who helped them.
+		FText Tip;
+		if (bFirstToday && (bRecruited ? (GetTypeHash(Me.ToString())+uint32(Day))%3u==0u : bNeedMet))
+			if (UQRMapDirector* Maps = UQRMapDirector::Get(this)) Tip = FText::FromString(Maps->Rumour(Player,this));
+		if (bRecruited)
+		{
+			if (!Tip.IsEmpty()) return Say(TEXT("I've been meaning to tell you. {0}"), Tip);
+			return Say(TEXT("I'm {0}. {1} for the colony. We'll get through this."), Me, GetRoleLabel());
+		}
 		if (bFirstToday) Bump(5.0f);
 		if (bNeedMet)
 		{
+			if (!Tip.IsEmpty()) return Say(TEXT("{0}. You helped me, so listen. {1}"), Me, Tip);
 			return Say(TEXT("{0}. You helped me when you didn't have to. I haven't forgotten."), Me);
 		}
 		return Say(TEXT("{0}. I came down with the wreck like everyone else. Truth is, I need {1}."),
@@ -731,6 +741,7 @@ void AQRNPCColonist::TickMedicJob()
 		// over a corpse for its whole despawn window) and never raiders.
 		if (S->bIsDead) continue;
 		if (A->FindComponentByClass<UQRRaidPartyAI>()) continue;
+		if (A->IsHidden()) continue;   // away scouting
 		if (FVector::DistSquared(MyLoc, A->GetActorLocation()) > Range2) continue;
 
 		const float Pct = S->GetHealthPercent();
@@ -821,6 +832,52 @@ FVector AQRNPCColonist::ResolveWorkPostForRole() const
 		// the brain still walks a daytime loop instead of standing still.
 		return MyLoc;
 	}
+}
+
+// ── Scouting trips ───────────────────────────────────────────────────
+
+bool AQRNPCColonist::CanScout(double NowHour) const
+{
+	return ColonistRole==EQRNPCRole::Scout && !Leads() && CanWorkJob() && NowHour>=RestedAtHour &&
+		Brain->State==EQRNPCBrainState::Work && Survival && Survival->GetHealthPercent()>=.6f &&
+		Survival->ActiveInjuries.IsEmpty();
+}
+
+void AQRNPCColonist::SetOut(const FVector& EdgeOfCamp,const FString& Report)
+{
+	if (!HasAuthority() || !Brain || !GetWorld()) return;
+	SetOutAt=FMath::Max(GetWorld()->GetTimeSeconds(),.01);
+	Brain->AssignedWorkPost=EdgeOfCamp;
+	Brain->CurrentTarget=EdgeOfCamp;
+	WorkReport=Report;
+}
+
+bool AQRNPCColonist::HasLeftCamp() const
+{
+	if (bAway) return true;
+	if (SetOutAt<=0. || !Brain || !GetWorld()) return false;
+	return FVector::DistSquared2D(GetActorLocation(),Brain->AssignedWorkPost)<400.*400. ||
+		GetWorld()->GetTimeSeconds()-SetOutAt>60.;
+}
+
+void AQRNPCColonist::SetAway(bool bNow,const FString& Report)
+{
+	if (!HasAuthority()) return;
+	SetOutAt=0.;
+	bAway=bNow;
+	WorkReport=Report;
+	SetActorHiddenInGame(bNow);
+	SetActorEnableCollision(!bNow);
+	if (Brain) Brain->SetComponentTickEnabled(!bNow);
+	if (Reaction) Reaction->SetComponentTickEnabled(!bNow);
+	if (!bNow) RefreshWorkPost();
+	ForceNetUpdate();
+}
+
+void AQRNPCColonist::OnRep_Away()
+{
+	// The hidden flag replicates by itself; collision doesn't.
+	SetActorEnableCollision(!bAway);
 }
 
 void AQRNPCColonist::InspectPack()

@@ -41,6 +41,7 @@ void UQRInputDefaults::Apply(AQRCharacter* Character)
 	if (Character->PauseAction)       Character->PauseAction->bTriggerWhenPaused = true;
 	if (!Character->InventoryAction)  Character->InventoryAction  = MakeAction(Character, "IA_Inventory_RT",  EInputActionValueType::Boolean);
 	if (!Character->CodexAction)      Character->CodexAction      = MakeAction(Character, "IA_Codex_RT",      EInputActionValueType::Boolean);
+	if (!Character->MapAction)        Character->MapAction        = MakeAction(Character, "IA_Map_RT",        EInputActionValueType::Boolean);
 	if (!Character->FieldStudyAction) Character->FieldStudyAction = MakeAction(Character, "IA_FieldStudy_RT", EInputActionValueType::Boolean);
 	if (!Character->CraftAction)      Character->CraftAction      = MakeAction(Character, "IA_Craft_RT",      EInputActionValueType::Boolean);
 	if (!Character->AmmoTypeAction)   Character->AmmoTypeAction   = MakeAction(Character, "IA_AmmoType_RT",   EInputActionValueType::Boolean);
@@ -114,6 +115,7 @@ void UQRInputDefaults::Apply(AQRCharacter* Character)
 	IMC->MapKey(Character->PauseAction,            EKeys::Escape);
 	IMC->MapKey(Character->InventoryAction,        EKeys::I);
 	IMC->MapKey(Character->CodexAction,            EKeys::K);
+	IMC->MapKey(Character->MapAction,              EKeys::M);
 	IMC->MapKey(Character->FieldStudyAction,       EKeys::V);
 	IMC->MapKey(Character->CraftAction,            EKeys::B);
 	IMC->MapKey(Character->AmmoTypeAction,         EKeys::T);

@@ -22,8 +22,9 @@ When a line changes, update it here in the same commit.
 
 ## 2. World and exploration
 
-- [ ] 2.1 **A map.** Nothing exists. GDD 4 and 15: ground you walked (30 m), scout reports (60 m), marks you place, places you found. No minimap, no compass.
-- [ ] 2.2 **Locked wreck compartments**: pry bar, cutter, power, bad air, contamination (GDD 5 AccessTags). Nothing checks a tool today.
+- [x] 2.1 **The map**: your own sheet on M, pins, a Map Board, scouts who report, places people tell you about (report 18).
+- [ ] 2.1b The late-game HUD map: a small sheet on the screen that needs research, an engineer and power (Encyclopedia 18.10).
+- [~] 2.2 **Locked wreck compartments**: pry bar, cutter, power, bad air, contamination (GDD 5 AccessTags). A wreck as a whole already asks for a tool; its rooms do not exist.
 - [ ] 2.3 **Weather that matters**: acid rain, dust, magnetic storm, wind. Only power output reads it.
 - [ ] 2.4 **Remnant sites as places**: hazards per wake state, the named Still Choir and Cinderjaw Engine, claimed / cleared / burned states (GDD 5, 13). Today a site is one object you study.
 - [ ] 2.5 World edge: a warning and a hard stop behind the hazard belt.
@@ -52,12 +53,12 @@ When a line changes, update it here in the same commit.
 
 ## 5. Factions and story
 
-- [ ] 5.1 **Trade and trust at camps** (price formula in GDD 11). Nothing. Needed by MQ_017.
+- [~] 5.1 **Trade and trust at camps** (price formula in GDD 11). Needed by MQ_017.
 - [ ] 5.2 **The 24 faction contracts.** Data only.
-- [ ] 5.3 **Refugees** (MQ_022).
-- [ ] 5.4 **Outposts that stand and fall** (MQ_023). Code exists, nothing spawns one.
-- [ ] 5.5 **The beacon and the Rescue ending** (MQ_024).
-- [ ] 5.6 **The small craft and the Escape ending** (MQ_025).
+- [~] 5.3 **Refugees** (MQ_022).
+- [~] 5.4 **Outposts that stand and fall** (MQ_023). Code exists, nothing spawns one.
+- [~] 5.5 **The beacon and the Rescue ending** (MQ_024).
+- [~] 5.6 **The small craft and the Escape ending** (MQ_025).
 - [ ] 5.7 **The Root Cause ending** and the clue chain to Obscura (intel fragments, memory cores).
 - [ ] 5.8 **25 side quests and 12 repeatable mission kinds.** Eight simple templates run today.
 - [ ] 5.9 More of the 124 leader requests as the systems they name appear (7 run).
