@@ -37,6 +37,7 @@ stops the game from running. Add a line whenever code ships with a stand-in.
 | Bones left after butchering | small and large | the body disappears |
 | Seven elite kinds: Pillarback Titan (12.5 x 6.9 m, glowing back cavities), Suture Wisp Prime (2.1 x 1.85 m, black oil sheen), Gale Ripper (1.55 x 1.2 m, longer dark vanes), Sapper (3.5 x 1.35 m, bigger tooth collars), Stormline Courser (2.95 x 2 m, longer vanes), Bastion Dray (5.9 x 3.55 m, deeper vaults), Mawcap Bloom Prime (1.9 m, concentric wet rings) | bodies and motions, or a second texture and a few added parts on the parent's rig | the parent's body, larger and in another colour |
 | Filaments round the legs | first person and on an animal, 4 to 6 s | nothing is drawn |
+| Tracks round the camp | ground decals of 10 to 25 cm: paw, claw and drag marks, three shapes, a trail of 5 m | nothing is drawn, a line of text says it |
 | Spore cloud | burst of 3.5 m, standing fog of 6.5 m, yellow green | a yellow mist from a Fab pack |
 | Cable between power pieces | sagging line | nothing |
 | Lead and pack frame for the Tetherback | rope of 2.5 m from hand to neck; frame with bags 1.6 x 1.2 x 0.5 m, empty and loaded | nothing is drawn |
@@ -82,6 +83,7 @@ canopy, the moon and Jupiter as seen from orbit. Names and rules:
 | Dust storm, vent rumble, magnetic hum, ice fog, the wind before a storm | one wind loop for all; heat has none |
 | A call for each animal, warning sounds for hunters | shared pack sounds |
 | Dog bark | shared pack sound |
+| A hunter's long call at night, and its answer from farther off | shared pack sound, pitched down |
 | Sled or travois dragging over the ground | nothing |
 | Prologue ship and pod sounds | synthesised by `qr_synth_prologue_sfx.py` |
 | Prying, cutting, feeding power, a steel door breaking open | shared pack sounds in beats; the torch needs a loop that can be stopped |

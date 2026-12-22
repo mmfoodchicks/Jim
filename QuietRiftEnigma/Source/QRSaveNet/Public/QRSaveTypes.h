@@ -480,6 +480,19 @@ struct QRSAVENET_API FQRWeatherSaveData
 	UPROPERTY() float HoursUntilNext = 0.f;
 };
 
+// SaveVersion 16: how bold the hunters round the camp have become
+// (UQRPredatorDirector). An older save starts with a quiet country.
+USTRUCT()
+struct QRSAVENET_API FQRPredatorSaveData
+{
+	GENERATED_BODY()
+	UPROPERTY() float Pressure = 0.f;
+	UPROPERTY() float Noise = 0.f;
+	UPROPERTY() double QuietUntil = 0.0;   // game hours; no visit before
+	UPROPERTY() int32 Mornings = 0;        // that began with tracks
+	UPROPERTY() FString News;              // for the first person back at the camp
+};
+
 // SaveVersion 16: animals killed on one stretch of ground, so a hunted-out
 // valley stays quiet until its herds come back (AQRFaunaStreamer).
 USTRUCT()
@@ -693,6 +706,7 @@ struct QRSAVENET_API FQRGameSaveData
 
 	// SaveVersion 16: the storm that is on and the one that comes next.
 	UPROPERTY() FQRWeatherSaveData Weather;
+	UPROPERTY() FQRPredatorSaveData Predators;
 
 	// SaveVersion 2: the mission director's live instances (template id →
 	// current progress), so in-flight procedural missions resume mid-count.

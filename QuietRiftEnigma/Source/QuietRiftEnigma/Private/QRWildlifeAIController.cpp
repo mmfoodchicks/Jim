@@ -1,4 +1,5 @@
 #include "QRWildlifeAIController.h"
+#include "QRPredatorDirector.h"
 #include "QRCarcassSite.h"
 #include "QRMountHusbandryComponent.h"
 #include "QRNoise.h"
@@ -188,7 +189,8 @@ void AQRWildlifeAIController::UpdateDormancy(float Now)
 	}
 	if (NearestSq == FLT_MAX) return;   // no player pawn yet (loading): leave as is
 
-	bFarFromPlayers = NearestSq > DormantDistance * DormantDistance;
+	// One on its way to the camp or home again does not fall asleep on it.
+	bFarFromPlayers = Errand == EErrand::None && NearestSq > DormantDistance * DormantDistance;
 	if (!WildlifePawn->IsDormant() && bFarFromPlayers)
 	{
 		WildlifePawn->SetDormant(true);   // refuses while falling; retried next check
@@ -199,7 +201,7 @@ void AQRWildlifeAIController::UpdateDormancy(float Now)
 			CurrentTarget = nullptr;
 		}
 	}
-	else if (WildlifePawn->IsDormant() && NearestSq < WakeDistance * WakeDistance)
+	else if (WildlifePawn->IsDormant() && (Errand != EErrand::None || NearestSq < WakeDistance * WakeDistance))
 	{
 		WaterSource.Reset();
 		Pursued.Reset();
@@ -280,7 +282,11 @@ void AQRWildlifeAIController::ReportDisturbance(UWorld* World, AActor* Source,
 	const FVector& Origin, float Radius, bool bDeath)
 {
 	if (!World || World->GetNetMode() == NM_Client) return;
-	if (!bDeath) QRNoise::Struck(Source, Radius);   // the host's own meter jumps; a dying animal is not the player's noise
+	if (!bDeath)
+	{
+		QRNoise::Struck(Source, Radius);   // the host's own meter jumps; a dying animal is not the player's noise
+		UQRPredatorDirector::Heard(World, Origin, Radius);
+	}
 	const float Now = World->GetTimeSeconds();
 	for (TActorIterator<AQRWildlifeBase> It(World); It; ++It)
 	{
@@ -1232,6 +1238,7 @@ void AQRWildlifeAIController::Think()
 	}
 
 	if (CurrentTarget) InvestigateUntil = 0;
+	if (Errand != EErrand::None && RunErrand(Now, bFleeingBiggerFish)) return;
 	// Chasers check contact and sight before steering, including while
 	// detouring. A stuck path must never defer the pursuit timeout.
 	const bool bPursuit = CurrentTarget && (CurState == EQRWildlifeAIState::Stalking ||
@@ -1422,8 +1429,9 @@ void AQRWildlifeAIController::Think()
 			(!Pursuer && !LineOfSightTo(CurrentTarget)))))
 		{
 			// Re-anchor home wherever we ended up so wandering resumes
-			// here rather than dragging us back into the threat zone.
-			HomeLocation = WildlifePawn->GetActorLocation();
+			// here rather than dragging us back into the threat zone. A tame
+			// animal goes back to where it was left.
+			if (StayRadius <= 0.f) HomeLocation = WildlifePawn->GetActorLocation();
 			CurrentTarget = nullptr;
 			SetState(EQRWildlifeAIState::Wandering);
 			RequestRoam(PickWanderTarget());

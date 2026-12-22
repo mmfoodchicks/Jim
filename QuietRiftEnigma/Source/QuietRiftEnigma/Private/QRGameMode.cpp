@@ -13,6 +13,7 @@
 #include "Blueprint/UserWidget.h"
 #include "QRColonyStateComponent.h"
 #include "QRResearchComponent.h"
+#include "QRPredatorDirector.h"
 #include "QRWeatherComponent.h"
 #include "QRSaveGameSystem.h"
 #include "QRVanguardColony.h"
@@ -673,6 +674,7 @@ void AQRGameMode::RestoreSavedWorldState(const FQRGameSaveData& Data)
 	WorldTimeSeconds      = Data.WorldTimeSeconds;
 	DayNumber             = FMath::Max(1, Data.DayNumber);
 	if (Weather) Weather->Restore(Data.Weather);   // v16
+	if (UQRPredatorDirector* Hunters = UQRPredatorDirector::Get(this)) Hunters->Restore(Data.Predators);
 	CompletedMissionIds   = Data.CompletedMissionIds;
 	ActiveMissionIds      = Data.ActiveMissionIds;
 	// SetColonyMorale moves the living records too; a bare field write was
@@ -1541,6 +1543,7 @@ bool AQRGameMode::BuildSaveData(FQRGameSaveData& Data)
 	Data.WorldTimeSeconds    = WorldTimeSeconds;
 	Data.DayNumber           = DayNumber;
 	if (Weather) Weather->Capture(Data.Weather);
+	if (const UQRPredatorDirector* Hunters = UQRPredatorDirector::Get(this)) Hunters->Capture(Data.Predators);
 	Data.CompletedMissionIds = CompletedMissionIds;
 	Data.ActiveMissionIds    = ActiveMissionIds;
 	FQRSaveSnapshot::CaptureColony(ColonyState,Data);

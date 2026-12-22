@@ -36,7 +36,7 @@ When a line changes, update it here in the same commit.
 - [x] 3.2 **Crops you can see growing** (report 15). The potato borrows a plant.
 - [ ] 3.3 **Poison that differs per world**: toxin per species from the world seed, dose, parasites, spoiled food, sampling, the right cure (GDD 6, 14). Today unknown food rolls one generic infection.
 - [ ] 3.4 **Keeping food**: drying rack, cold store, sealed containers. Nothing slows spoiling.
-- [ ] 3.5 **Predator pressure** from noise, light, smell and livestock (GDD 12). The formula exists, nothing calls it.
+- [x] 3.5 **Predator pressure**: noise, light, meat, food and livestock draw packs to the camp at night (report 25 B). Guards and walls against them come with 4.1.
 - [ ] 3.6 **Livestock**: pens, troughs, breeding, products. Only wild herdlings give milk today.
 - [x] 3.7 **Elite animals**: six animals and a plant deep in the map, one per territory and for good (report 25). Bodies of their own are on the art list.
 - [ ] 3.8 Herds that walk their routes; the dog defends you and works for guests.

@@ -9,6 +9,7 @@
 #include "QRFactionCamp.h"
 #include "QRCampSimComponent.h"
 #include "EngineUtils.h"
+#include "QRPredatorDirector.h"
 #include "QRWeatherComponent.h"
 #include "QRScentComponent.h"
 #include "QRWeaponComponent.h"
@@ -218,6 +219,26 @@ void UQRCheatManager::QRSetWeather(const FString& WeatherType, float Intensity, 
 		return;
 	}
 	UE_LOG(LogTemp, Warning, TEXT("[QRCheat] No UQRWeatherComponent found in world"));
+#endif
+}
+
+void UQRCheatManager::QRPredators(float Pressure)
+{
+#if !UE_BUILD_SHIPPING
+	UQRPredatorDirector* Hunters = UQRPredatorDirector::Get(GetPlayerController());
+	const FString Said = Hunters ? Hunters->Force(Pressure, false) : FString(TEXT("no director in this world"));
+	UE_LOG(LogTemp, Log, TEXT("[QRCheat] Predators: %s"), *Said);
+	if (GEngine) GEngine->AddOnScreenDebugMessage(-1, 12.0f, FColor::White, Said);
+#endif
+}
+
+void UQRCheatManager::QRPredatorVisit()
+{
+#if !UE_BUILD_SHIPPING
+	UQRPredatorDirector* Hunters = UQRPredatorDirector::Get(GetPlayerController());
+	const FString Said = Hunters ? Hunters->Force(-1.0f, true) : FString(TEXT("no director in this world"));
+	UE_LOG(LogTemp, Log, TEXT("[QRCheat] Predators: %s"), *Said);
+	if (GEngine) GEngine->AddOnScreenDebugMessage(-1, 12.0f, FColor::White, Said);
 #endif
 }
 

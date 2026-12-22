@@ -31,6 +31,8 @@ struct FQRFaunaLiveGroup
 	int32   Queued = 0;
 	bool    bFarLastSweep = false;
 	bool    bElite = false;
+	bool    bAway = false;     // out on a visit to the camp (Lead)
+	bool    bGoing = false;    // on the way home: leaves once nobody looks
 	TArray<TWeakObjectPtr<AQRWildlifeBase>> Members;
 };
 
@@ -127,6 +129,35 @@ public:
 	// An animal somebody feeds but has not tamed, outside any herd: should
 	// they give up on it, it leaves like the rest once nobody is near.
 	void Mind(AQRWildlifeBase* Animal);
+
+	// ── Night visits to the camp (UQRPredatorDirector) ──
+	// A pack of hunters on its own ground, as many heads as are left of it.
+	struct FPack
+	{
+		FIntVector Key = FIntVector::ZeroValue;
+		UClass* Cls = nullptr;
+		int32 Heads = 0;
+		int32 HerdId = 0;
+		double AwayCm = 0.0;
+	};
+	// Those within Range of a place by night. Elites keep to their ground.
+	void PacksAround(const FVector& At, double Range, TArray<FPack>& Out);
+	// Hunters without ground of their own here.
+	FPack PassingThrough(const FVector& At, UClass* Cls, int32 Heads) const;
+	// The middle of a pack's ground.
+	FVector GroundOf(const FIntVector& Key) const;
+	// Dark ground MinCm to MaxCm from a place where nobody can see them step
+	// out, on the side of Toward if there is any.
+	bool FindStage(const FVector& Around, const FVector& Toward, double MinCm, double MaxCm, FVector& Out) const;
+	// The pack leaves its ground and turns up at Stage. False when it cannot
+	// tonight: somebody is looking at it, or it is hurt or busy.
+	bool Lead(const FPack& Pack, const FVector& Stage);
+	// Who is there of a pack that was led out. False once the pack is gone.
+	bool MembersOf(const FIntVector& Key, TArray<AQRWildlifeBase*>& Out, int32& OutStillToCome) const;
+	// It is over for them: each goes as soon as nobody sees it.
+	void SendOff(const FIntVector& Key);
+	// One of a pack died where nobody was.
+	void NoteLost(const FPack& Pack, int32 Heads);
 
 	virtual void Tick(float DeltaTime) override;
 

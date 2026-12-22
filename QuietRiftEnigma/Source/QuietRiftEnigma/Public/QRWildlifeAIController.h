@@ -135,6 +135,15 @@ public:
 	// Stand still and forget the target.
 	void Halt();
 
+	// A night visit to the camp (UQRPredatorDirector, server): what it walks
+	// to between fights and frights. QRWildlifeErrand.cpp.
+	enum class EErrand : uint8 { None, Goal, Prowl, Away };
+	void SendTo(AActor* Goal);
+	void SendTo(const FVector& Spot, bool bAway);
+	void DropErrand();
+	EErrand GetErrand() const { return Errand; }
+	const AActor* GetErrandGoal() const { return ErrandGoal.Get(); }
+
 protected:
 	virtual void OnPossess(APawn* InPawn) override;
 	virtual void OnUnPossess() override;
@@ -181,6 +190,22 @@ private:
 	// an obstacle instead of swaying left and right in front of it.
 	int32 SteerSide = 1;
 	bool bSteerEpisode = false;
+
+	// True when the errand took this think. bBigger: a heavier hunter is
+	// about, and that comes first.
+	bool RunErrand(float Now, bool bBigger);
+	void LegTo(const FVector& Spot, double Gap);
+	// Within a bite of a thing that does not move, with no wall between;
+	// else the spot beside it to walk to and the way still to go.
+	bool CanTouch(const AActor& Goal, FVector& OutSpot, double& OutGap) const;
+	EErrand Errand = EErrand::None;
+	TWeakObjectPtr<AActor> ErrandGoal;
+	FVector ErrandSpot = FVector::ZeroVector;
+	FVector ErrandMark = FVector::ZeroVector;   // where it last made headway
+	double ErrandBest = 0.0;
+	float ErrandSince = 0.f;                    // of the last headway
+	float ErrandUntil = 0.f;                    // 0: not under way yet
+	float ErrandEatAt = 0.f;
 
 	// A chase that stops closing on its target (deep water, a cliff, a
 	// wall the nav mesh does not cross) gives up instead of swaying at the

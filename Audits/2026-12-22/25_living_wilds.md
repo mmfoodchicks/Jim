@@ -57,3 +57,74 @@ parents already differ from the bible's figures. What the bible does not give
 3. `QRSpawnAnimal PRD_VANE_RIPPERS_GALEPACK 8`: they split left and right.
 4. The colours show on the skinned bodies (they need `M_QR_PBR`'s `Tint`).
 5. A Mawcap in a wet basin: walk up to it, then crouch past another.
+
+## B. Hunters and the camp (3.5)
+
+Encyclopedia 4.4: attacks by animals follow the local predator pressure, not the
+raid scheduler. The pressure is one number from 0 to 100, kept by
+`UQRPredatorDirector` with the rules in `Wildlife/QRPressureRules.h`.
+
+**What raises it**, within 80 m of the camp's middle: shots (remembered for some
+hours), running generators, benches at work; open fires and lamps at night; bodies
+and loose raw meat; raw meat in open stores; food in the stores; tame animals. It
+fades by itself, to a third in 30 hours. A camp of two people settles near 18, five
+who eat well near 50, a yard with animals, machines and butchering above 90.
+
+**What you notice.** From 30: a line in the morning, "Tracks round the camp this
+morning, Silt Hounds by the look of them. What draws them is the raw meat in the
+stores and the noise." From 50: a call at night. Nobody comes before the first
+morning with tracks.
+
+**Who comes.** The book's thresholds: Silt Hounds, Drift Stalkers, Vane Rippers and
+Suture Wisps 55, Trench Diggers 75; ours: Hookjaw 35, Ironstag 65. Only packs that
+really live around the camp come (1.2 to 3.2 km, further at high pressure); one that
+does not dare is not rolled. Its animals leave their ground, step out of the dark
+120 to 190 m away where nobody can see them, and go home the same way. Shoot one and
+its territory is one short, as anywhere. With no hunters near, a stray Hookjaw may
+pass through at ten more points.
+
+**What they want.** Hounds and Hookjaws meat, then stores; Rippers, Wisps, Drift
+Stalkers and Ironstags the tame animals; Trench Diggers the stores. One animal takes
+1 to 6 kg, a pack about 10 kg in all. They hunt a tame animal the way they hunt a
+wild one, and leave once it is dead. Half of them down or running and all turn back.
+At most four minutes.
+
+**What helps.**
+
+- Lamps (16 m) and open fires (7 m): they do not go in, and every lamp makes a visit
+  less likely.
+- Doors and walls that close: ten seconds without headway and they try something else.
+- The Sealed Food Crate and the Cold Store let no smell out and nothing in.
+- Meat put down 80 to 220 m outside the camp draws nobody, but a pack on its way in
+  takes it first and goes home (the book's decoy pits).
+- Butchering and cooking away from the camp, fewer shots, bodies cleared.
+- A visit driven off gives 44 quiet hours, one that was fed only 20.
+
+**While you sleep or are away** it goes by the numbers: guards, lamps, a dog and a
+roof over the goal each lower their chance. They can take food; a tame animal is hurt
+down to 40 % at worst, never killed. The news waits for the first person back.
+
+Saved (v16, `FQRPredatorSaveData`): pressure, noise, quiet hours, news. A visit under
+way is not; its pack is home after a load.
+
+**Later, when the colony and defence work is in:** guards who shoot at hunters and
+people who take shelter; Trench Diggers that batter the wall in their way; a line in
+the settlement screen (`Describe()` already words it); no visit during a raid; the
+sanitation pit (part C) lowers the pressure through `Camp::Clean`.
+
+### Test
+
+`Tools/Tests/pressure_rules.cpp`, `test_predators.py`. In play:
+
+1. Console `QRPredators`: shows the pressure and every driver. `QRPredators 60` sets it.
+2. Put raw meat in a depot, stand in the camp, `QRPredatorVisit`: "Something moves in
+   the dark beyond the camp", they walk in, eat for five seconds at the store, and a
+   line says what is gone.
+3. The same with two running floodlights beside the depot: they turn away from the
+   light and leave with nothing.
+4. The same with the depot behind closed doors.
+5. The same with raw meat dropped 130 m outside on their side: they stop there.
+6. A tame Courser beside the depot: Rippers or Wisps go for it.
+7. Shoot half of them: the rest leave.
+8. `QRPredators 90`, sleep a night: the morning line says what happened.
+9. A guest near the camp gets the same lines.

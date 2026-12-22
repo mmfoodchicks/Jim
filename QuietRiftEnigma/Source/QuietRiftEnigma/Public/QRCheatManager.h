@@ -69,6 +69,13 @@ public:
 	UFUNCTION(Exec)
 	void QRSpawnAnimal(const FString& SpeciesId, int32 Count = 1);
 
+	// What draws hunters to the camp, in numbers. QRPredators 60 sets the
+	// pressure; QRPredatorVisit sends a pack now (best at night).
+	UFUNCTION(Exec)
+	void QRPredators(float Pressure = -1.0f);
+	UFUNCTION(Exec)
+	void QRPredatorVisit();
+
 	// Reset scent intensity on the local pawn to zero
 	UFUNCTION(Exec)
 	void QRClearScent();

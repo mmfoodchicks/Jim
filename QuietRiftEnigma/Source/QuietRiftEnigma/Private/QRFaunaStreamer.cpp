@@ -57,6 +57,11 @@ namespace QRFaunaStream
 			|| S == EQRWildlifeAIState::Fleeing_Injured || S == EQRWildlifeAIState::Scavenging;
 	}
 
+	static bool IsFighting(EQRWildlifeAIState S)
+	{
+		return S == EQRWildlifeAIState::Stalking || S == EQRWildlifeAIState::Charging || S == EQRWildlifeAIState::Attacking;
+	}
+
 	// Tame or ridden animals belong to a player, not to a territory. So does
 	// one that is being fed: it used to be let go with its herd when the player
 	// walked home between two feeds, and its trust with it.
@@ -458,7 +463,7 @@ void AQRFaunaStreamer::CountLosses()
 			if (A && !A->IsDead() && !QRFaunaStream::IsKept(A)) continue;
 			if (A && !A->IsDead()) Mind(A);
 			if (G.bElite) ++Memory.FindOrAdd(Pair.Key).Taken;
-			else QRFaunaCells::Lose(Memory.FindOrAdd(Pair.Key), Now, RecoverHoursPerHead);
+			else if (Pair.Key.Z < QRFaunaCells::Slots) QRFaunaCells::Lose(Memory.FindOrAdd(Pair.Key), Now, RecoverHoursPerHead);
 			G.Members.RemoveAtSwap(I);
 			--LiveAnimals;
 		}
@@ -493,7 +498,7 @@ void AQRFaunaStreamer::Sweep(const TArray<FQRFaunaViewer>& Viewers)
 	for (auto It = Live.CreateIterator(); It; ++It)
 	{
 		FQRFaunaLiveGroup& G = It->Value;
-		const bool bFar = NearestViewer(Viewers, G.Anchor) > Leave;
+		const bool bFar = G.bGoing || NearestViewer(Viewers, G.Anchor) > Leave;
 		G.bFarLastSweep = bFar;
 		if (bFar)
 		{
@@ -502,9 +507,13 @@ void AQRFaunaStreamer::Sweep(const TArray<FQRFaunaViewer>& Viewers)
 				AQRWildlifeBase* A = G.Members[I].Get();
 				if (!A) continue;
 				const FVector At = A->GetActorLocation();
-				const bool bGo = QRFaunaCells::CanLeave(false, A->GetHealthPercent() < 0.98f,
-					QRFaunaStream::IsBusy(A->AIState), NearestViewer(Viewers, At),
-					InFrontOfAnyone(Viewers, At, Far), Leave, Far);
+				// Home from a visit, hurt or running: gone behind the next rise.
+				const bool bGo = G.bGoing
+					? !QRFaunaStream::IsFighting(A->AIState) && NearestViewer(Viewers, At) > 0.75 * TooCloseM * 100.0 &&
+						!SeenByAnyone(Viewers, At)
+					: QRFaunaCells::CanLeave(false, A->GetHealthPercent() < 0.98f,
+						QRFaunaStream::IsBusy(A->AIState), NearestViewer(Viewers, At),
+						InFrontOfAnyone(Viewers, At, Far), Leave, Far);
 				if (!bGo) continue;
 				G.Members.RemoveAtSwap(I);
 				--LiveAnimals;
@@ -546,6 +555,158 @@ void AQRFaunaStreamer::Sweep(const TArray<FQRFaunaViewer>& Viewers)
 	}
 }
 
+// ── Night visits ───────────────────────────────────────────────
+
+void AQRFaunaStreamer::PacksAround(const FVector& At, double Range, TArray<FPack>& Out)
+{
+	Out.Reset();
+	if (!WorldGen.IsValid() || !RuleSource.IsValid()) return;
+	CountLosses();
+	const double C = CellCm();
+	const double Now = NowHours();
+	const FIntPoint Home = CellAt(At);
+	const int32 Reach = FMath::CeilToInt32(Range / C);
+	for (int32 DX = -Reach; DX <= Reach; ++DX)
+	{
+		for (int32 DY = -Reach; DY <= Reach; ++DY)
+		{
+			const FIntPoint Cell(Home.X + DX, Home.Y + DY);
+			const FVector Middle((Cell.X + 0.5) * C, (Cell.Y + 0.5) * C, 0.0);
+			const double Away = FVector::Dist2D(Middle, At);
+			if (Away > Range) continue;
+			for (int32 S = 0; S < QRFaunaCells::Slots; ++S)
+			{
+				FRolled R;
+				if (!RollSlot(Cell, S, true, R) || R.bElite) continue;
+				// Asked of the animal: the rosters list a few hunters among the
+				// herds, for how often they turn up.
+				if (GetDefault<AQRWildlifeBase>(R.Cls)->BehaviorRole != EQRWildlifeBehaviorRole::Predator) continue;
+				const FIntVector Key(Cell.X, Cell.Y, S);
+				// The herd of the day may still stand there, or the pack is out.
+				const FQRFaunaLiveGroup* There = Live.Find(Key);
+				if (There && (There->Cls != R.Cls || There->bAway)) continue;
+				int32 Lost = 0;
+				if (const QRFaunaCells::FCellMemory* Known = Memory.Find(Key))
+				{
+					QRFaunaCells::FCellMemory M = *Known;
+					QRFaunaCells::Settle(M, Now, RecoverHoursPerHead);
+					Lost = M.Lost;
+				}
+				FPack P;
+				P.Key = Key;
+				P.Cls = R.Cls;
+				P.Heads = QRFaunaCells::Alive(R.Group.Size, Lost);
+				P.HerdId = R.Group.Size > 1 ? R.Group.HerdId : 0;
+				P.AwayCm = Away;
+				if (P.Heads > 0) Out.Add(P);
+			}
+		}
+	}
+}
+
+FVector AQRFaunaStreamer::GroundOf(const FIntVector& Key) const
+{
+	const double C = CellCm();
+	return FVector((Key.X + 0.5) * C, (Key.Y + 0.5) * C, 0.0);
+}
+
+AQRFaunaStreamer::FPack AQRFaunaStreamer::PassingThrough(const FVector& At, UClass* Cls, int32 Heads) const
+{
+	const FIntPoint Cell = CellAt(At);
+	FPack P;
+	P.Key = FIntVector(Cell.X, Cell.Y, QRFaunaCells::Slots);   // behind the last slot: nobody's ground
+	P.Cls = Cls;
+	P.Heads = Heads;
+	P.HerdId = Heads > 1 ? int32(QRFaunaCells::Key(KnownSeed, Cell.X, Cell.Y, QRFaunaCells::Slots, 11) & 0x3fffffff) | 1 : 0;
+	return P;
+}
+
+bool AQRFaunaStreamer::FindStage(const FVector& Around, const FVector& Toward, double MinCm, double MaxCm, FVector& Out) const
+{
+	TArray<FQRFaunaViewer> Viewers;
+	GatherViewers(Viewers);
+	const double From = FMath::RadiansToDegrees(FMath::Atan2(Toward.Y - Around.Y, Toward.X - Around.X));
+	const double Far[] = { MinCm, MaxCm, 0.5 * (MinCm + MaxCm) };
+	for (int32 I = 0; I < 24; ++I)
+	{
+		// Straight from home first, then further and further round.
+		const double Turn = (I / 2 + (I & 1)) * 15.0 * ((I & 1) ? 1.0 : -1.0);
+		const FVector Dir = FRotator(0.0, From + Turn, 0.0).Vector();
+		for (const double Cm : Far)
+		{
+			FHitResult Ground;
+			if (!FindGround(Around + Dir * Cm, Ground) || Ground.ImpactNormal.Z < 0.75) continue;
+			// Up on a cliff or down a hole: no way to the camp from there.
+			if (FMath::Abs(Ground.ImpactPoint.Z - Around.Z) > 0.35 * Cm) continue;
+			if (NearestViewer(Viewers, Ground.ImpactPoint) < 0.75 * TooCloseM * 100.0) continue;
+			if (SeenByAnyone(Viewers, Ground.ImpactPoint)) continue;
+			Out = Ground.ImpactPoint;
+			return true;
+		}
+	}
+	return false;
+}
+
+bool AQRFaunaStreamer::Lead(const FPack& Pack, const FVector& Stage)
+{
+	if (!Pack.Cls || Pack.Heads <= 0) return false;
+	CountLosses();
+	if (FQRFaunaLiveGroup* Home = Live.Find(Pack.Key))
+	{
+		if (Home->bAway || Home->Queued > 0) return false;
+		TArray<FQRFaunaViewer> Viewers;
+		GatherViewers(Viewers);
+		for (const TWeakObjectPtr<AQRWildlifeBase>& Member : Home->Members)
+		{
+			const AQRWildlifeBase* A = Member.Get();
+			if (!A) continue;
+			const FVector At = A->GetActorLocation();
+			if (A->GetHealthPercent() < 0.98f || QRFaunaStream::IsBusy(A->AIState) ||
+				NearestViewer(Viewers, At) < 0.75 * TooCloseM * 100.0 || SeenByAnyone(Viewers, At)) return false;
+		}
+		for (const TWeakObjectPtr<AQRWildlifeBase>& Member : Home->Members)
+		{
+			--LiveAnimals;
+			if (AQRWildlifeBase* A = Member.Get()) A->Destroy();
+		}
+		Live.Remove(Pack.Key);
+	}
+	FQRFaunaLiveGroup& G = Live.Add(Pack.Key);
+	G.Cls = Pack.Cls;
+	G.Anchor = Stage;
+	G.Size = Pack.Heads;
+	G.HerdId = Pack.HerdId;
+	G.Queued = Pack.Heads;
+	G.bAway = true;
+	Warm(Pack.Cls);
+	for (int32 I = 0; I < Pack.Heads; ++I) Queue.Add(FQRFaunaQueued{ Pack.Key, I });
+	return true;
+}
+
+bool AQRFaunaStreamer::MembersOf(const FIntVector& Key, TArray<AQRWildlifeBase*>& Out, int32& OutStillToCome) const
+{
+	Out.Reset();
+	OutStillToCome = 0;
+	const FQRFaunaLiveGroup* G = Live.Find(Key);
+	if (!G || !G->bAway) return false;
+	OutStillToCome = G->Queued;
+	for (const TWeakObjectPtr<AQRWildlifeBase>& Member : G->Members)
+		if (AQRWildlifeBase* A = Member.Get()) Out.Add(A);
+	return true;
+}
+
+void AQRFaunaStreamer::SendOff(const FIntVector& Key)
+{
+	if (FQRFaunaLiveGroup* G = Live.Find(Key)) G->bGoing = true;
+}
+
+void AQRFaunaStreamer::NoteLost(const FPack& Pack, int32 Heads)
+{
+	if (Pack.Key.Z >= QRFaunaCells::Slots) return;
+	const double Now = NowHours();
+	for (int32 I = 0; I < Heads; ++I) QRFaunaCells::Lose(Memory.FindOrAdd(Pack.Key), Now, RecoverHoursPerHead);
+}
+
 bool AQRFaunaStreamer::FindGround(const FVector& XY, FHitResult& Hit) const
 {
 	UWorld* W = GetWorld();
@@ -575,7 +736,8 @@ bool AQRFaunaStreamer::SpawnQueued(const FQRFaunaQueued& Q, const TArray<FQRFaun
 	--G->Queued;
 	const UQRWorldGenSubsystem* Sub = WorldGen.Get();
 	const AQRWildlifeBase* Animal = G->Cls ? Cast<AQRWildlifeBase>(G->Cls->GetDefaultObject()) : nullptr;
-	if (!Sub || !Animal || LiveAnimals >= MaxLive) return false;
+	// The few that come to the camp always have room.
+	if (!Sub || !Animal || (!G->bAway && LiveAnimals >= MaxLive)) return false;
 
 	FQRFaunaCapsule Body = FQRFaunaCapsule::FromBody(Animal->BodyLengthMeters, Animal->BodyHeightMeters);
 	if (const UCapsuleComponent* Initial = Animal->GetCapsuleComponent())

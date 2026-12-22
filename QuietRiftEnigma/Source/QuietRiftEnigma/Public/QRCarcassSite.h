@@ -29,6 +29,7 @@ public:
 	void Stripped();
 	bool Feed();
 	bool HasFood() const;
+	int32 MeatLeft() const { return Meat; }
 	FString Readout() const;
 	FString Evidence() const;
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
