@@ -19,14 +19,50 @@ void UQRResearchComponent::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>&
 	DOREPLIFETIME(UQRResearchComponent, MicroResearchQueue);
 	DOREPLIFETIME(UQRResearchComponent, ResearchPointsPerSecond);
 	DOREPLIFETIME(UQRResearchComponent, KnownReferenceIds);
+	DOREPLIFETIME(UQRResearchComponent, DiscoveredItemIds);
 }
 
-void UQRResearchComponent::InitializeTechNodes(const TArray<UQRTechNode*>& AllNodes)
+void UQRResearchComponent::BeginPlay()
+{
+	Super::BeginPlay();
+	if (GetOwner() && !GetOwner()->HasAuthority()) BuildDefinitionsForClient();
+}
+
+void UQRResearchComponent::BuildDefinitionsForClient()
+{
+	// The host builds the tree in the game mode, which a guest does not
+	// have. Without definitions a guest's Research Bench listed nothing,
+	// the crafting list could not name the research a recipe needs, and
+	// recipes gated only through a node's unlock list looked available.
+	bool bHaveTable = false;
+	TArray<UQRTechNode*> Nodes;
+	MakeNodes(nullptr, Nodes, bHaveTable);
+	IndexNodes(Nodes);
+}
+
+void UQRResearchComponent::OnRep_TechNodeStates(const TArray<FQRTechNodeRuntime>& Previous)
+{
+	if (Previous.Num() == 0) return;      // joining: nothing is news
+	for (const FQRTechNodeRuntime& Now : TechNodeStates)
+	{
+		if (Now.State != EQRTechNodeState::Unlocked) continue;
+		bool bWasUnlocked = false;
+		for (const FQRTechNodeRuntime& Before : Previous)
+		{
+			if (Before.TechNodeId == Now.TechNodeId)
+			{
+				bWasUnlocked = Before.State == EQRTechNodeState::Unlocked;
+				break;
+			}
+		}
+		if (!bWasUnlocked) OnTechNodeUnlocked.Broadcast(Now.TechNodeId);
+	}
+}
+
+void UQRResearchComponent::IndexNodes(const TArray<UQRTechNode*>& AllNodes)
 {
 	NodeDefinitions.Empty();
-	TechNodeStates.Empty();
 	RecipeNodeIndex.Reset();
-
 	for (const UQRTechNode* Node : AllNodes)
 	{
 		if (!Node || Node->TechNodeId.IsNone()) continue;
@@ -35,6 +71,17 @@ void UQRResearchComponent::InitializeTechNodes(const TArray<UQRTechNode*>& AllNo
 		{
 			if (!RecipeNodeIndex.Contains(RecipeId)) RecipeNodeIndex.Add(RecipeId, Node->TechNodeId);
 		}
+	}
+}
+
+void UQRResearchComponent::InitializeTechNodes(const TArray<UQRTechNode*>& AllNodes)
+{
+	IndexNodes(AllNodes);
+	TechNodeStates.Empty();
+
+	for (const UQRTechNode* Node : AllNodes)
+	{
+		if (!Node || Node->TechNodeId.IsNone()) continue;
 
 		FQRTechNodeRuntime Runtime;
 		Runtime.TechNodeId = Node->TechNodeId;
@@ -56,12 +103,23 @@ void UQRResearchComponent::InitializeTechNodes(const TArray<UQRTechNode*>& AllNo
 
 int32 UQRResearchComponent::BuildTechTreeFromTable(UDataTable* Graph)
 {
+	bool bHaveTable = false;
+	TArray<UQRTechNode*> Nodes;
+	MakeNodes(Graph, Nodes, bHaveTable);
+	InitializeTechNodes(Nodes);
+	UE_LOG(LogTemp, Log, TEXT("[Research] Tech tree built from %s: %d nodes."),
+		bHaveTable ? TEXT("DT_ResearchGraph") : TEXT("built-ins only"), Nodes.Num());
+	return Nodes.Num();
+}
+
+void UQRResearchComponent::MakeNodes(UDataTable* Graph, TArray<UQRTechNode*>& Nodes, bool& bHaveTable)
+{
 	if (!Graph)
 	{
 		Graph = LoadObject<UDataTable>(nullptr,
 			TEXT("/Game/QuietRift/Data/DT_ResearchGraph.DT_ResearchGraph"), nullptr, LOAD_NoWarn | LOAD_Quiet);
 	}
-	const bool bHaveTable = Graph && Graph->GetRowStruct()
+	bHaveTable = Graph && Graph->GetRowStruct()
 		&& Graph->GetRowStruct()->IsChildOf(FQRResearchGraphRow::StaticStruct());
 	if (!bHaveTable)
 	{
@@ -71,7 +129,7 @@ int32 UQRResearchComponent::BuildTechTreeFromTable(UDataTable* Graph)
 	}
 
 	OwnedNodes.Reset();
-	TArray<UQRTechNode*> Nodes;
+	Nodes.Reset();
 	if (bHaveTable) for (const TPair<FName, uint8*>& Pair : Graph->GetRowMap())
 	{
 		const FQRResearchGraphRow* Row = reinterpret_cast<const FQRResearchGraphRow*>(Pair.Value);
@@ -113,10 +171,6 @@ int32 UQRResearchComponent::BuildTechTreeFromTable(UDataTable* Graph)
 		Nodes.Add(N);
 	}
 	AppendBuiltinPrimitiveNodes(Nodes);
-	InitializeTechNodes(Nodes);
-	UE_LOG(LogTemp, Log, TEXT("[Research] Tech tree built from %s: %d nodes."),
-		bHaveTable ? *Graph->GetName() : TEXT("built-ins only"), Nodes.Num());
-	return Nodes.Num();
 }
 
 void UQRResearchComponent::AppendBuiltinPrimitiveNodes(TArray<UQRTechNode*>& Nodes)
@@ -136,7 +190,8 @@ void UQRResearchComponent::AppendBuiltinPrimitiveNodes(TArray<UQRTechNode*>& Nod
 		{ TEXT("TN_PRIM_CORDAGE"), TEXT("Cordage"),
 		  TEXT("Twisted plant fiber holds a knot. Fiber into binding rope; a lashed club."),
 		  {}, { TEXT("MAT_FIBER_BUNDLE") },
-		  { TEXT("RC_HAND_BINDING_ROPE"), TEXT("RC_HAND_WOOD_CLUB"), TEXT("RC_HAND_FIBER_SLING") }, {} },
+		  { TEXT("RC_HAND_BINDING_ROPE"), TEXT("RC_HAND_WOOD_CLUB"), TEXT("RC_HAND_FIBER_SLING"),
+		    TEXT("RC_HAND_BANDAGE"), TEXT("RC_HAND_SPLINT") }, {} },
 		{ TEXT("TN_PRIM_KNAPPING"), TEXT("Knapping"),
 		  TEXT("Strike sparkstone with a hammerstone and it flakes to a razor edge."),
 		  {}, { TEXT("MAT_STONE_CHUNK"), TEXT("MAT_SPARKSTONE_SHARD") },
@@ -513,6 +568,7 @@ void UQRResearchComponent::AdvanceCodexState(FName Id, EQRCodexDiscoveryState Ne
 		&& NewState >= EQRCodexDiscoveryState::Observed;
 	if (!Existing || *Existing < NewState)
 		CodexStates.Add(Id, NewState);
+	if (NewState >= EQRCodexDiscoveryState::Observed) DiscoveredItemIds.AddUnique(Id);
 	// A first sighting can complete a Field Notes node.
 	if (bCrossedObserved && TechNodeStates.Num() > 0)
 	{
@@ -523,13 +579,27 @@ void UQRResearchComponent::AdvanceCodexState(FName Id, EQRCodexDiscoveryState Ne
 EQRCodexDiscoveryState UQRResearchComponent::GetCodexState(FName Id) const
 {
 	const EQRCodexDiscoveryState* Found = CodexStates.Find(Id);
-	return Found ? *Found : EQRCodexDiscoveryState::Undiscovered;
+	if (Found) return *Found;
+	// A guest has no codex map, only the replicated list of handled items.
+	return DiscoveredItemIds.Contains(Id) ? EQRCodexDiscoveryState::Observed
+		: EQRCodexDiscoveryState::Undiscovered;
 }
 
 void UQRResearchComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
 {
 	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
 	if (!GetOwner()->HasAuthority()) return;
+
+	// Mirror handled items for guests. Checked here, once a second, and not
+	// in AdvanceCodexState: a loaded save writes the map directly.
+	if (MirroredCodexCount != CodexStates.Num())
+	{
+		MirroredCodexCount = CodexStates.Num();
+		for (const TPair<FName, EQRCodexDiscoveryState>& Pair : CodexStates)
+		{
+			if (Pair.Value >= EQRCodexDiscoveryState::Observed) DiscoveredItemIds.AddUnique(Pair.Key);
+		}
+	}
 
 	TickResearchQueue(DeltaTime);
 }

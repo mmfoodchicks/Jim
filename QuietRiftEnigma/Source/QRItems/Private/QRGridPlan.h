@@ -58,4 +58,41 @@ namespace QRGridPlan
 		Result.swap(Plan);
 		return true;
 	}
+
+	// Several grids at once: the rig, the pockets and the pack.
+	struct Grid { int Kind, Width, Height; };
+	struct Put { int Index, Kind, X, Y, W, H; bool Rotated; };
+
+	// First free cells for one piece, the grids tried in the order given.
+	inline bool PlaceIn(const Piece& P, const std::vector<Grid>& Grids, std::vector<Put>& Taken)
+	{
+		for (const Grid& G : Grids)
+		{
+			auto Free = [&](int X,int Y,int SX,int SY)
+			{
+				for (const Put& T : Taken)
+					if (T.Kind==G.Kind && X<T.X+T.W && X+SX>T.X && Y<T.Y+T.H && Y+SY>T.Y) return false;
+				return true;
+			};
+			Spot S{};
+			if (!FirstFit(P,G.Width,G.Height,Free,S)) continue;
+			Taken.push_back({P.Index,G.Kind,S.X,S.Y,S.W,S.H,S.Rotated});
+			return true;
+		}
+		return false;
+	}
+
+	// Biggest first. Taken only changes when every piece found cells.
+	inline bool PlaceAll(std::vector<Piece> Pieces, const std::vector<Grid>& Grids, std::vector<Put>& Taken)
+	{
+		std::stable_sort(Pieces.begin(),Pieces.end(),[](const Piece& A, const Piece& B)
+		{
+			return std::int64_t(A.Width)*A.Height > std::int64_t(B.Width)*B.Height;
+		});
+		std::vector<Put> Plan = Taken;
+		for (const Piece& P : Pieces)
+			if (!PlaceIn(P,Grids,Plan)) return false;
+		Taken.swap(Plan);
+		return true;
+	}
 }

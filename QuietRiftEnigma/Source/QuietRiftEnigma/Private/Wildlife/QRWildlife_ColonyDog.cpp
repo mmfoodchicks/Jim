@@ -4,6 +4,8 @@
 #include "QRGameMode.h"
 #include "QRSurvivalComponent.h"
 #include "QRFaunaPlacement.h"
+#include "QRRaidPartyAI.h"
+#include "EngineUtils.h"
 #include "Engine/World.h"
 #include "CollisionQueryParams.h"
 #include "CollisionShape.h"
@@ -109,6 +111,14 @@ void AQRWildlife_ColonyDog::ThinkCompanion(AQRWildlifeAIController* AI, double N
 
 	if (IsDormant()) SetDormant(false);
 	SetNavInvokerActive(true);
+	// Nose first. While it points at something it holds still, unless the
+	// host is leaving it behind.
+	if (Sniff(Host, Now) || (Now < PointUntil && GetDistanceTo(Host) < 900.f))
+	{
+		if (AI->GetMoveStatus() != EPathFollowingStatus::Idle) AI->StopMovement();
+		SetAIState(EQRWildlifeAIState::Alert);
+		return;
+	}
 	const FVector Here = GetActorLocation();
 	const FVector Leader = Host->GetActorLocation();
 	const double Gap = FVector::Dist(Here, Leader);
@@ -180,4 +190,66 @@ void AQRWildlife_ColonyDog::ThinkCompanion(AQRWildlifeAIController* AI, double N
 			Ground.ImpactNormal.Z < 0.75 || FMath::Abs(Ground.ImpactPoint.Z - FeetZ) > 35.0) return;
 	}
 	AI->MoveToLocation(Step, 20.f, false, false, false);
+}
+
+bool AQRWildlife_ColonyDog::Sniff(AQRCharacter* Host, double Now)
+{
+	if (Now < NextSniff) return false;
+	NextSniff = Now + 1.5;
+	UWorld* World = GetWorld();
+	const FVector Nose = GetActorLocation();
+	AActor* Danger = nullptr;
+	double Best = TNumericLimits<double>::Max();
+	bool bRaiders = false;
+	for (TActorIterator<AQRWildlifeBase> It(World); It; ++It)
+	{
+		// Dormant animals are 300 m off. Buried ones still smell.
+		if (It->IsDead() || It->IsDormant() || It->BehaviorRole != EQRWildlifeBehaviorRole::Predator) continue;
+		const double D = FVector::Dist(Nose, It->GetActorLocation());
+		const bool bHunting = It->AIState == EQRWildlifeAIState::Stalking ||
+			It->AIState == EQRWildlifeAIState::Charging || It->AIState == EQRWildlifeAIState::Attacking;
+		if (D < Best && QRDogWarn::Smells(D, bHunting, false))
+		{
+			Best = D;
+			Danger = *It;
+		}
+	}
+	// Raiders outrank an animal: they are coming for the camp.
+	for (TActorIterator<APawn> It(World); It; ++It)
+	{
+		const double D = FVector::Dist(Nose, It->GetActorLocation());
+		if (!QRDogWarn::Smells(D, true, true) || It->IsA<AQRWildlifeBase>()) continue;
+		if (!It->FindComponentByClass<UQRRaidPartyAI>()) continue;
+		const UQRSurvivalComponent* Vitals = It->FindComponentByClass<UQRSurvivalComponent>();
+		if (Vitals && Vitals->bIsDead) continue;
+		if (!bRaiders || D < Best)
+		{
+			Best = D;
+			Danger = *It;
+			bRaiders = true;
+		}
+	}
+	if (!Danger)
+	{
+		LastDanger.Reset();
+		return false;
+	}
+	if (!QRDogWarn::ShouldWarn(LastDanger.Get() == Danger, Now, LastWarnAt)) return false;
+	LastDanger = Danger;
+	LastWarnAt = Now;
+	PointUntil = Now + 3.0;
+
+	const FVector ToDanger = Danger->GetActorLocation() - Nose;
+	SetActorRotation(FRotator(0.0, ToDanger.Rotation().Yaw, 0.0));
+	Voice(EVoice::Warn);
+	const FVector Facing = Host->GetActorForwardVector();
+	const FVector FromHost = Danger->GetActorLocation() - Host->GetActorLocation();
+	static const TCHAR* const Sides[] = { TEXT("ahead of you"), TEXT("to your right"),
+		TEXT("behind you"), TEXT("to your left") };
+	const int32 Side = QRDogWarn::Side(Facing.X, Facing.Y, FromHost.X, FromHost.Y);
+	Tell(Host, FText::FromString(FString::Printf(TEXT("The dog growls at %s %s, about %d m."),
+		bRaiders ? TEXT("people") : TEXT("something"), Sides[Side],
+		FMath::Max(5, FMath::RoundToInt(float(FromHost.Size2D()) / 500.0f) * 5))));
+	UE_LOG(LogTemp, Log, TEXT("[QRDog] warned of %s at %.0f m"), *Danger->GetName(), Best / 100.0);
+	return true;
 }

@@ -662,6 +662,7 @@ void AQRGameMode::RestoreSavedWorldState(const FQRGameSaveData& Data)
 	// snapped back by the next RecalculateColonyStats average.
 	FQRSaveSnapshot::ApplyColony(ColonyState,Data);
 	FQRSaveSnapshot::ApplyWorkOrders(WorkOrders,Data);
+	if (MissionDirector) FQRSaveSnapshot::ApplyDirectives(MissionDirector->DirectiveStates,Data);
 	if (ColonyLeader)
 	{
 		if (const FQRLeaderSaveData* LD = Data.LeaderStates.Find(static_cast<uint8>(ColonyLeader->LeaderType)))
@@ -788,6 +789,11 @@ void AQRGameMode::ApplyLoadedDataToPlayer(AQRCharacter* Player)
 				W, Catalog, PendingLoadedData.ColonyBuildables, &UnrestoredBuildables);
 			UE_LOG(LogTemp, Log, TEXT("[QR] Restored %d/%d build pieces (%d carried forward)"),
 				N, PendingLoadedData.ColonyBuildables.Num(), UnrestoredBuildables.Num());
+
+			// The beds exist again: give them back their contamination state.
+			TArray<FQRPlotHygieneSaveData> Beds;
+			FQRSaveSnapshot::ApplyPlotHygiene(Beds, PendingLoadedData);
+			AQRFarmPlotActor::ApplyAll(W, Beds);
 		}
 
 		// Saves from before v6 never had starter infrastructure (depot,
@@ -859,6 +865,8 @@ void AQRGameMode::ApplyLoadedDataToPlayer(AQRCharacter* Player)
 				Col->Need       = static_cast<EQRSurvivorNeed>(N.SurvivorNeed);
 				Col->bNeedMet   = N.bNeedMet;
 				Col->SavedMorale = N.Morale;   // v16; negative = colony average
+				Col->CropContam    = FMath::Clamp(N.CropContam, 0.0f, 3.0f);
+				Col->WashHoursLeft = FMath::Clamp(N.WashHours, 0.0f, 48.0f);
 			}
 			NPC->FinishSpawning(Xform);
 			if (!N.WorkPack.Items.IsEmpty() && NPC->IsA<AQRNPCColonist>())
@@ -1477,6 +1485,7 @@ bool AQRGameMode::BuildSaveData(FQRGameSaveData& Data)
 	Data.ActiveMissionIds    = ActiveMissionIds;
 	FQRSaveSnapshot::CaptureColony(ColonyState,Data);
 	FQRSaveSnapshot::CaptureWorkOrders(WorkOrders,Data);
+	if (MissionDirector) FQRSaveSnapshot::CaptureDirectives(MissionDirector->DirectiveStates,Data);
 	if (MissionDirector)
 	{
 		for (const FQRActiveMission& M : MissionDirector->ActiveMissions)
@@ -1580,6 +1589,8 @@ bool AQRGameMode::BuildSaveData(FQRGameSaveData& Data)
 					N.SurvivorNeed = static_cast<uint8>(Col->Need);
 					N.bNeedMet     = Col->bNeedMet;
 					N.Morale       = Col->GetRegistryMorale();
+					N.CropContam   = Col->CropContam;
+					N.WashHours    = Col->WashHoursLeft;
 				}
 				Data.NPCActors.Add(MoveTemp(N));
 			}
@@ -1588,6 +1599,11 @@ bool AQRGameMode::BuildSaveData(FQRGameSaveData& Data)
 		// Pieces that failed to respawn on the last load (missing catalog
 		// row / mesh) ride along so they aren't erased from the save.
 		Data.ColonyBuildables.Append(UnrestoredBuildables);
+
+		// Farm bed contamination rides beside the crop state (v16).
+		TArray<FQRPlotHygieneSaveData> Beds;
+		AQRFarmPlotActor::CaptureAll(W, Beds);
+		FQRSaveSnapshot::CapturePlotHygiene(Beds, Data);
 
 		if (UQRLootedRegistry* Looted = W->GetSubsystem<UQRLootedRegistry>())
 		{
@@ -2890,7 +2906,12 @@ void AQRGameMode::SpawnColonyInfrastructure()
 					Place(UQRBuildModeComponent::FarmPlotPieceId(), At, 0.0f)))
 				{
 					++Placed;
-					Plot->Plant(FName(TEXT("FOD_LATTICE_TUBER")));
+					// One row of seed potatoes from the ship's stores beside
+					// the native tuber: the Earth crop the mutation rules are
+					// about (GDD §16). Tuber if the item table lacks it.
+					const FName Potato = AQRFarmPlotActor::PotatoId();
+					Plot->Plant(BedRow == 1 && FQRSaveSnapshot::ResolveItemDefinition(Potato)
+						? Potato : FName(TEXT("FOD_LATTICE_TUBER")));
 				}
 			}
 		}

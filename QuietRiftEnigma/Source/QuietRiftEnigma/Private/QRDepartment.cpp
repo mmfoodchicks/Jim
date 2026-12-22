@@ -7,9 +7,11 @@
 #include "QRGameMode.h"
 #include "QRLeaderComponent.h"
 #include "QRMath.h"
+#include "QRMissionDirector.h"
 #include "QRNPCBrainComponent.h"
 #include "QRTeamRules.h"
 #include "QRWorkRules.h"
+#include "QRCropRules.h"
 #include "QRHaulerComponent.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -103,16 +105,12 @@ FString AQRNPCColonist::Profile() const
 		Result+=FString::Printf(TEXT("\n%s lead    /    %s    /    %.1f XP%s"),*RoleName(Department(ColonistRole)),State,
 			Career.XP,Aptitude()<3.f ? TEXT("    /    Inexperienced") : TEXT(""));
 		if (Career.ShakenHours>0.f) Result+=FString::Printf(TEXT("\nShaken   -10%%   /   %.1f h left"),Career.ShakenHours);
-		if (ColonistRole==EQRNPCRole::Gatherer || ColonistRole==EQRNPCRole::Miner)
-			if (const auto* GM=GetWorld()->GetAuthGameMode<AQRGameMode>())
+		// The concern this head is waiting to raise as a directive.
+		if (const AQRGameMode* GM=GetWorld()->GetAuthGameMode<AQRGameMode>())
+			if (GM->MissionDirector)
 			{
-				const bool Timber=ColonistRole==EQRNPCRole::Gatherer;
-				const auto Id=Timber ? AQRGameMode::TimberOrder() : AQRGameMode::QuarryOrder();
-				if (!GM->IsMissionComplete(Id) && !GM->ActiveMissionIds.Contains(Id))
-				{
-					const auto Note=GM->WorkOrderSummary(Timber);
-					if (!Note.IsEmpty()) Result+=FString(TEXT("\n"))+Note;
-				}
+				const FString Note=GM->MissionDirector->DeskSummary(Department(ColonistRole),false);
+				if (!Note.IsEmpty()) Result+=FString(TEXT("\n"))+Note;
 			}
 	}
 	if (Leads() && !Career.Bottleneck.IsNone())
@@ -189,6 +187,8 @@ void AQRNPCColonist::AdvanceTeams(UWorld* World,float Hours,float Seconds)
 			if (auto* Bed=Posts.FindRef(Job.Bunk))
 				C->Brain->AssignedBed=Bed->GetActorLocation()+Bed->GetActorForwardVector()*94.;
 		}
+		C->CropContam=QRCrop::HandsDecay(C->CropContam,Hours);
+		C->WashHoursLeft=FMath::Max(0.f,C->WashHoursLeft-Hours);
 		Job.ShakenHours=FMath::Max(0.f,Job.ShakenHours-Hours);
 		Job.CooldownHours=FMath::Max(0.f,Job.CooldownHours-Hours);
 		if (C->Leads())
@@ -260,9 +260,9 @@ void AQRNPCColonist::AdvanceTeams(UWorld* World,float Hours,float Seconds)
 		if (Job.Auras.Num()!=3) continue;
 		const bool bField=Job.Duty==EQRLeaderDuty::FieldWork || Job.Duty==EQRLeaderDuty::Escort;
 		const bool bOffice=C->AtDesk() && !Teaching.Contains(Job.Office);
-		if (Pair.Key==EQRNPCRole::Gatherer || Pair.Key==EQRNPCRole::Miner)
-			GM->CheckWorkOrder(C,Posts.FindRef(Job.Office)->GetActorLocation(),Hours,
-				bOffice && Seconds<=2.f && C->Brain->State==EQRNPCBrainState::Work);
+		// Every desk may have directives (DT_LeaderDirectives), not only timber and stone.
+		GM->CheckWorkOrder(C,Posts.FindRef(Job.Office)->GetActorLocation(),Hours,
+			bOffice && Seconds<=2.f && C->Brain->State==EQRNPCBrainState::Work);
 		if (bOffice)
 		{
 			FName Issue;

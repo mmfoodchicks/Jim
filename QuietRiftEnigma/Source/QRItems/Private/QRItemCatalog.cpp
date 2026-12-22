@@ -38,7 +38,7 @@ namespace QRItemCatalogImpl
 			// Ground forage + hand yields.
 			Add(TEXT("MAT_BRANCH"), TEXT("Stick"),
 				TEXT("A dry, straight branch. Tool handles, kindling and light frames."),
-				C::Resource, 0.25f, 30, 0.0f, nullptr, Wood, 1, 2);
+				C::Resource, 0.25f, 30, 0.0f, nullptr, Wood);
 			Add(TEXT("MAT_STONE_CHUNK"), TEXT("Stone"),
 				TEXT("A fist-sized rock. Hammerstone, tool head, masonry."),
 				C::Resource, 1.2f, 20, 0.0f, nullptr, Stone);
@@ -130,22 +130,20 @@ namespace QRItemCatalogImpl
 		Out.Add(Cell);
 	}
 
-	static const TMap<FName, FMasterRow>& MasterRows()
+	// The logical lines of a CSV beside the data tables. Rows can hold quoted
+	// newlines, so physical lines are joined until their quotes balance.
+	static bool LoadCsv(const TCHAR* File, TArray<FString>& Lines)
 	{
-		static TMap<FName, FMasterRow> Rows;
-		static bool bLoaded = false;
-		if (bLoaded) return Rows;
-		bLoaded = true;
-
 		const FString Path = FPaths::Combine(FPaths::ProjectContentDir(),
-			TEXT("QuietRift"), TEXT("Data"), TEXT("DT_Items_Master.csv"));
+			TEXT("QuietRift"), TEXT("Data"), File);
 		FString Text;
-		if (!FFileHelper::LoadFileToString(Text, *Path)) return Rows;
-
-		// Rows can hold quoted newlines; rebuild logical lines first.
+		if (!FFileHelper::LoadFileToString(Text, *Path))
+		{
+			UE_LOG(LogTemp, Warning, TEXT("[QRItems] could not read %s"), *Path);
+			return false;
+		}
 		TArray<FString> Physical;
 		Text.ParseIntoArrayLines(Physical, /*bCullEmpty*/ false);
-		TArray<FString> Lines;
 		FString Pending;
 		for (const FString& L : Physical)
 		{
@@ -154,7 +152,18 @@ namespace QRItemCatalogImpl
 			for (TCHAR Ch : Pending) if (Ch == TEXT('"')) ++Quotes;
 			if ((Quotes % 2) == 0) { Lines.Add(Pending); Pending.Reset(); }
 		}
-		if (Lines.Num() < 2) return Rows;
+		return Lines.Num() >= 2;
+	}
+
+	static const TMap<FName, FMasterRow>& MasterRows()
+	{
+		static TMap<FName, FMasterRow> Rows;
+		static bool bLoaded = false;
+		if (bLoaded) return Rows;
+		bLoaded = true;
+
+		TArray<FString> Lines;
+		if (!LoadCsv(TEXT("DT_Items_Master.csv"), Lines)) return Rows;
 
 		TArray<FString> Header, Cells;
 		SplitCsvLine(Lines[0], Header);
@@ -186,7 +195,80 @@ namespace QRItemCatalogImpl
 			}
 			Rows.Add(FName(*Id), R);
 		}
-		UE_LOG(LogTemp, Log, TEXT("[QRItems] item catalog: %d master rows from %s"), Rows.Num(), *Path);
+		UE_LOG(LogTemp, Log, TEXT("[QRItems] item catalog: %d master rows"), Rows.Num());
+		return Rows;
+	}
+
+	// ── DT_ItemStats.csv ────────────────────────────────────────────
+	enum EStat : uint8
+	{
+		StatMass, StatVolume, StatStack, StatGridW, StatGridH, StatDurability, StatTwoHanded,
+		StatContW, StatContH, StatContKg, StatContL,
+		StatCalRaw, StatCalCook, StatWater, StatRawRisk, StatSpoilHours, StatProtect,
+		StatRepairCount, StatRepairPct,
+		StatCount
+	};
+	static const TCHAR* const StatColumns[StatCount] = {
+		TEXT("MassKg"), TEXT("VolumeL"), TEXT("Stack"), TEXT("GridW"), TEXT("GridH"), TEXT("Durability"), TEXT("TwoHanded"),
+		TEXT("ContW"), TEXT("ContH"), TEXT("ContKg"), TEXT("ContL"),
+		TEXT("CalRaw"), TEXT("CalCook"), TEXT("WaterML"), TEXT("RawRisk"), TEXT("SpoilHours"), TEXT("Protect"),
+		TEXT("RepairCount"), TEXT("RepairPct") };
+
+	struct FStatRow
+	{
+		float Value[StatCount];                 // < 0 = empty cell, leave the asset's value
+		EQRContainerSlotType Container = EQRContainerSlotType::None;
+		EQRArmourSlot Wear = EQRArmourSlot::None;
+		FName RepairWith;
+		bool  Has(EStat S) const { return Value[S] >= 0.0f; }
+		int32 Int(EStat S) const { return FMath::RoundToInt(Value[S]); }
+	};
+
+	static const TMap<FName, FStatRow>& StatRows()
+	{
+		static TMap<FName, FStatRow> Rows;
+		static bool bLoaded = false;
+		if (bLoaded) return Rows;
+		bLoaded = true;
+
+		TArray<FString> Lines;
+		if (!LoadCsv(TEXT("DT_ItemStats.csv"), Lines)) return Rows;
+		TArray<FString> Header, Cells;
+		SplitCsvLine(Lines[0], Header);
+		const int32 IdCol   = Header.IndexOfByKey(TEXT("ItemId"));
+		const int32 ContCol = Header.IndexOfByKey(TEXT("Container"));
+		const int32 WearCol = Header.IndexOfByKey(TEXT("Wear"));
+		const int32 MendCol = Header.IndexOfByKey(TEXT("RepairWith"));
+		int32 Col[StatCount];
+		for (int32 c = 0; c < StatCount; ++c) Col[c] = Header.IndexOfByKey(StatColumns[c]);
+		if (IdCol == INDEX_NONE) return Rows;
+		for (int32 i = 1; i < Lines.Num(); ++i)
+		{
+			SplitCsvLine(Lines[i], Cells);
+			if (!Cells.IsValidIndex(IdCol)) continue;
+			const FString Id = Cells[IdCol].TrimStartAndEnd();
+			if (Id.IsEmpty()) continue;
+			FStatRow R;
+			for (int32 c = 0; c < StatCount; ++c)
+			{
+				const FString Cell = Cells.IsValidIndex(Col[c]) ? Cells[Col[c]].TrimStartAndEnd() : FString();
+				R.Value[c] = Cell.IsNumeric() ? FCString::Atof(*Cell) : -1.0f;
+			}
+			if (Cells.IsValidIndex(ContCol))
+			{
+				if (Cells[ContCol] == TEXT("ChestRig"))      R.Container = EQRContainerSlotType::ChestRig;
+				else if (Cells[ContCol] == TEXT("Backpack")) R.Container = EQRContainerSlotType::Backpack;
+			}
+			if (Cells.IsValidIndex(WearCol))
+			{
+				if (Cells[WearCol] == TEXT("Helm"))       R.Wear = EQRArmourSlot::Helm;
+				else if (Cells[WearCol] == TEXT("Chest")) R.Wear = EQRArmourSlot::Chest;
+				else if (Cells[WearCol] == TEXT("Legs"))  R.Wear = EQRArmourSlot::Legs;
+			}
+			if (Cells.IsValidIndex(MendCol) && !Cells[MendCol].IsEmpty()) R.RepairWith = FName(*Cells[MendCol]);
+			Rows.Add(FName(*Id), R);
+		}
+		UE_LOG(LogTemp, Log, TEXT("[QRItems] item stats: %d rows"), Rows.Num());
 		return Rows;
 	}
 
@@ -197,6 +279,7 @@ namespace QRItemCatalogImpl
 		struct FRule { const TCHAR* Prefix; C Cat; float Mass; int32 Stack; float Dur; };
 		static const FRule Rules[] = {
 			{ TEXT("MAT_"),   C::Resource,      0.8f, 50, 0.0f },
+			{ TEXT("RAW_"),   C::Resource,      0.5f, 20, 0.0f },
 			{ TEXT("CMP_"),   C::Component,     0.5f, 20, 0.0f },
 			{ TEXT("CON_"),   C::Component,     0.3f, 10, 0.0f },
 			{ TEXT("REF_"),   C::ReferenceComp, 1.5f,  1, 0.0f },
@@ -205,6 +288,8 @@ namespace QRItemCatalogImpl
 			{ TEXT("TOL_"),   C::Tool,          1.0f,  1, 80.0f },
 			{ TEXT("WPN_"),   C::Weapon,        2.0f,  1, 100.0f },
 			{ TEXT("EQP_"),   C::Tool,          1.0f,  1, 0.0f },
+			{ TEXT("ARM_"),   C::Clothing,      3.0f,  1, 200.0f },
+			{ TEXT("REM_"),   C::Component,     0.6f, 10, 0.0f },
 			{ TEXT("AMO_"),   C::Ammo,          0.02f, 60, 0.0f },
 			{ TEXT("AMM_"),   C::Ammo,          0.02f, 60, 0.0f },
 			{ TEXT("ATT_"),   C::Attachment,    0.3f,  1, 0.0f },
@@ -337,6 +422,57 @@ bool FQRItemCatalog::GetSpec(FName ItemId, FQRItemSpec& Out)
 	return true;
 }
 
+void FQRItemCatalog::ApplyStats(UQRItemDefinition& Def)
+{
+	using namespace QRItemCatalogImpl;
+	const FStatRow* R = StatRows().Find(Def.ItemId);
+	if (!R) return;
+
+	if (R->Has(StatMass))       Def.MassKg         = FMath::Max(R->Value[StatMass], 0.001f);
+	if (R->Has(StatVolume))     Def.VolumeLiters   = FMath::Max(R->Value[StatVolume], 0.001f);
+	if (R->Has(StatStack))      Def.MaxStackSize   = FMath::Max(R->Int(StatStack), 1);
+	if (R->Has(StatGridW))      Def.GridFootprintW = FMath::Max(R->Int(StatGridW), 1);
+	if (R->Has(StatGridH))      Def.GridFootprintH = FMath::Max(R->Int(StatGridH), 1);
+	if (R->Has(StatDurability)) Def.MaxDurability  = R->Value[StatDurability];
+	if (R->Has(StatTwoHanded))  Def.bIsTwoHanded   = R->Value[StatTwoHanded] > 0.0f;
+	Def.RepairItemId = R->RepairWith;
+	Def.RepairCount  = R->Has(StatRepairCount) ? R->Int(StatRepairCount) : 0;
+	Def.RepairShare  = R->Has(StatRepairPct) ? FMath::Clamp(R->Value[StatRepairPct] * 0.01f, 0.0f, 1.0f) : 0.0f;
+
+	if (R->Container != EQRContainerSlotType::None)
+	{
+		Def.ContainerSlot = R->Container;
+		Def.Category = R->Container == EQRContainerSlotType::ChestRig ? EQRItemCategory::ChestRig : EQRItemCategory::Backpack;
+		if (R->Has(StatContW))  Def.ContainerGridW = R->Int(StatContW);
+		if (R->Has(StatContH))  Def.ContainerGridH = R->Int(StatContH);
+		if (R->Has(StatContKg)) Def.ContainerCarryBonusKg = R->Value[StatContKg];
+		if (R->Has(StatContL))  Def.ContainerVolumeBonusLiters = R->Value[StatContL];
+	}
+	if (R->Wear != EQRArmourSlot::None)
+	{
+		Def.WearSlot = R->Wear;
+		Def.Category = EQRItemCategory::Clothing;   // worn, never held on the bar
+		if (R->Has(StatProtect)) Def.Protection = FMath::Min(R->Value[StatProtect], 1.0f);
+	}
+
+	FQRFoodStats& Food = Def.FoodStats;
+	if (R->Has(StatCalRaw))  Food.CaloriesRaw    = R->Value[StatCalRaw];
+	if (R->Has(StatCalCook)) Food.CaloriesCooked = R->Value[StatCalCook];
+	if (R->Has(StatWater))   Food.WaterContentML = R->Value[StatWater];
+	if (R->Has(StatRawRisk))
+	{
+		Food.RawRiskChance = FMath::Min(R->Value[StatRawRisk], 1.0f);
+		// Cooked, dried and sealed food carries no risk: it needs no codex
+		// entry before it feeds at full value.
+		if (R->Has(StatCalRaw) && Food.RawRiskChance <= 0.0f) Food.DefaultEdibility = EQREdibilityState::Safe;
+	}
+	if (R->Has(StatSpoilHours))
+	{
+		const float Hours = R->Value[StatSpoilHours];
+		Food.SpoilRatePerHour = (Hours > 0.0f && Hours < 9000.0f) ? 1.0f / Hours : 0.0f;
+	}
+}
+
 UQRItemDefinition* FQRItemCatalog::Synthesize(FName ItemId)
 {
 	using namespace QRItemCatalogImpl;
@@ -363,13 +499,6 @@ UQRItemDefinition* FQRItemCatalog::Synthesize(FName ItemId)
 	Def->GridFootprintH  = FMath::Max(1, S.GridH);
 	Def->bIsTwoHanded    = S.bTwoHanded;
 	Def->LiquidCapacityML = S.LiquidCapacityML;
-	if (ItemId==TEXT("PACK_FIBER_SLING"))
-	{
-		Def->ContainerSlot=EQRContainerSlotType::Backpack;
-		Def->ContainerGridW=3;
-		Def->ContainerGridH=3;
-		Def->ContainerVolumeBonusLiters=5.f;
-	}
 	if (!S.ToolTag.IsEmpty())
 	{
 		const FGameplayTag T = FGameplayTag::RequestGameplayTag(FName(*S.ToolTag), /*ErrorIfNotFound*/ false);
@@ -399,6 +528,7 @@ UQRItemDefinition* FQRItemCatalog::Synthesize(FName ItemId)
 	}
 	if (Mesh.IsValid()) Def->WorldMesh = TSoftObjectPtr<UStaticMesh>(Mesh);
 
+	ApplyStats(*Def);
 	Cache().Add(ItemId, Def);
 	UE_LOG(LogTemp, Log, TEXT("[QRItems] '%s' has no seeded asset -- using the runtime catalog definition "
 		"('%s'%s). Run qr_seed_master_items / qr_seed_items for its icon."),

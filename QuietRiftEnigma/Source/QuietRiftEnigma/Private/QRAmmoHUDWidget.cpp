@@ -1,6 +1,7 @@
 #include "QRAmmoHUDWidget.h"
 #include "QRFieldUI.h"
 #include "QRWeaponComponent.h"
+#include "QRCombatRules.h"
 #include "QRHotbarComponent.h"
 #include "QRInventoryComponent.h"
 #include "QRItemInstance.h"
@@ -209,7 +210,10 @@ void UQRAmmoHUDWidget::RefreshAll()
 	const bool bHasMag = Weapon->UsesAmmo();
 	if (MagText)
 	{
-		MagText->SetText(bHasMag ? FText::AsNumber(Weapon->CurrentAmmo) : FText::FromString(TEXT("-")));
+		// A jam shows where the count was: the gun won't fire until R clears it.
+		MagText->SetText(Weapon->bIsJammed ? FText::FromString(TEXT("JAM"))
+			: bHasMag ? FText::AsNumber(Weapon->CurrentAmmo) : FText::FromString(TEXT("-")));
+		MagText->SetColorAndOpacity(FSlateColor(Weapon->bIsJammed ? QRFieldUI::Alert : QRFieldUI::Paper));
 	}
 
 	// Reserve: rounds of THIS weapon's ammo carried (the slice 7 note --
@@ -224,6 +228,7 @@ void UQRAmmoHUDWidget::RefreshAll()
 				? FString(TEXT("/ \u221E"))
 				: FString::Printf(TEXT("/ %d"), Weapon->GetReserveAmmo());
 		}
+		if (Weapon->FoulingFactor > QRCombatRules::FoulingGrace) R += TEXT("   fouled");
 		ReserveText->SetText(FText::FromString(R));
 	}
 }

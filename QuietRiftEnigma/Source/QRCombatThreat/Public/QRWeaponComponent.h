@@ -193,23 +193,20 @@ public:
 	UPROPERTY(BlueprintReadOnly, Replicated, Category = "Weapon|Ammo")
 	FName AmmoItemId;
 
-	// Fouling builds per shot only when true. Off until a cleaning item
-	// exists (F10-2): with nothing to clean the bore, fouling only ever
-	// ratchets the jam chance up.
+	// Firearms foul as they are fired: each shot wears the bound gun's
+	// condition (QRCombatRules), and a fouled gun jams and scatters more.
+	// The Gun Cleaning Kit (CON_GUN_CLEANING_KIT) restores it. Never in
+	// creative / free-ammo play.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon")
-	bool bSimulateFouling = false;
+	bool bSimulateFouling = true;
 
 	// Noise radius in meters when fired (affects wildlife flee and enemy detection)
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon")
 	float FireNoiseRadiusMeters = 200.0f;
 
-	// Jamming probability per shot when fouling is high (0..1)
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon")
-	float BaseJamChance = 0.02f;
-
-	// Durability damage per shot
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon")
-	float WearPerShot = 0.5f;
+	// (Jam chance and wear per shot are QRCombatRules::JamChance /
+	// ShotConditionLoss; the old BaseJamChance and WearPerShot were a flat
+	// 2% on every weapon and a number nothing read.)
 
 	// v1.17: fouling added per shot (canonical name from v1.17 patch)
 	// Dirty/primitive ammo multiplies this by 5; suppressor multiplies by 1.5
@@ -304,10 +301,12 @@ public:
 	float FireSoundVolume = 1.0f;
 
 	// ── Runtime State ─────────────────────────
-	UPROPERTY(BlueprintReadOnly, Replicated, Category = "Weapon")
+	// The three below tell the owner's HUD when they arrive on a client:
+	// plain replication changed the numbers and nothing redrew them.
+	UPROPERTY(BlueprintReadOnly, ReplicatedUsing = OnRep_AmmoState, Category = "Weapon")
 	EQRWeaponState WeaponState = EQRWeaponState::Holstered;
 
-	UPROPERTY(BlueprintReadOnly, Replicated, Category = "Weapon")
+	UPROPERTY(BlueprintReadOnly, ReplicatedUsing = OnRep_AmmoState, Category = "Weapon")
 	int32 CurrentAmmo = 0;
 
 	// Fouling accumulator [0..1] — drives jam chance and accuracy penalty
@@ -315,7 +314,7 @@ public:
 	float FoulingFactor = 0.0f;
 
 	// v1.17: explicit jam flag, separate from WeaponState so Blueprints can query it directly
-	UPROPERTY(BlueprintReadOnly, Replicated, Category = "Weapon")
+	UPROPERTY(BlueprintReadOnly, ReplicatedUsing = OnRep_AmmoState, Category = "Weapon")
 	bool bIsJammed = false;
 
 	// Set to true by the attachment system when a suppressor is fitted
@@ -426,7 +425,20 @@ public:
 	float ComputeEffectiveDamage(float DistanceMeters) const;
 
 	UFUNCTION(BlueprintPure, Category = "Weapon")
-	float GetJamChance() const { return FMath::Clamp(BaseJamChance + FoulingFactor * 0.2f, 0.0f, 0.8f); }
+	float GetJamChance() const;
+
+	// A gun, as opposed to a bow, sling, blade or shield: it jams, fouls,
+	// flashes and is heard.
+	UFUNCTION(BlueprintPure, Category = "Weapon")
+	bool IsFirearm() const { return WeaponType == EQRWeaponType::Ranged || WeaponType == EQRWeaponType::Improvised; }
+
+	// Whether ConfigureForWeaponId would arm this id as a gun. For code
+	// that looks at a weapon that is not the one in hand.
+	static bool IsFirearmId(FName WeaponId);
+
+	// The item this component is firing for. Fouling is read from its
+	// condition and each shot wears it. Server side; null unbinds.
+	void BindItemInstance(UQRItemInstance* Item);
 
 	// v1.17: compute per-shot fouling increment accounting for ammo type and suppressor
 	UFUNCTION(BlueprintPure, Category = "Weapon")
@@ -441,6 +453,10 @@ public:
 	// burst is fine.
 	UFUNCTION(NetMulticast, Unreliable)
 	void Multicast_PlayFireFX(FVector MuzzleLoc, FVector HitLoc, FVector HitNormal, bool bHit);
+
+	// The clack of a magazine going in, for everyone near.
+	UFUNCTION(NetMulticast, Unreliable)
+	void Multicast_PlayReloadFX();
 
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
@@ -461,6 +477,13 @@ private:
 	// Resolves the equipped ammo id into (injury type, damage multiplier).
 	// Plain bullets / un-set ammo return (Bleeding, 1.0).
 	void ResolveAmmoEffect(EQRInjuryType& OutInjury, float& OutDmgMult) const;
+
+	UFUNCTION() void OnRep_AmmoState();
+
+	// Sets FoulingFactor from the bound item's condition.
+	void RefreshFouling();
+
+	TWeakObjectPtr<UQRItemInstance> BoundItem;
 
 	// World time of the last successful shot, for rate-of-fire pacing.
 	// Authoritative (set inside TryFire on the server).

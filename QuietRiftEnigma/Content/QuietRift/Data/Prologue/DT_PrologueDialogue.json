@@ -1,0 +1,518 @@
+[
+ {
+  "Name": "OKA_MB_01",
+  "Lines": [
+   {
+    "Speaker": "Okafor",
+    "Text": "There you are. Don't stand yet. Your inner ear is three days behind the rest of you."
+   },
+   {
+    "Speaker": "Okafor",
+    "Text": "Follow my finger. Good. Your eyes have caught up with your body."
+   },
+   {
+    "Speaker": "Okafor",
+    "Text": "Blood's fine. Bone density is down eight percent, which is what seven years flat on your back buys you. Nothing heavier than a fork tonight."
+   }
+  ],
+  "NextNodeId": "OKA_MB_02"
+ },
+ {
+  "Name": "OKA_MB_02",
+  "Lines": [
+   {
+    "Speaker": "Okafor",
+    "Text": "Hold still. Last sample."
+   },
+   {
+    "Speaker": "Okafor",
+    "Text": "Ah. You're a bleeder. Good, that saves me a demonstration."
+   },
+   {
+    "Speaker": "Okafor",
+    "Text": "Bandage is in your first slot. Put it on before you drip on my floor."
+   }
+  ],
+  "NextNodeId": "None"
+ },
+ {
+  "Name": "OKA_MB_03",
+  "Lines": [
+   {
+    "Speaker": "Okafor",
+    "Text": "Neat. Remember how that felt. You won't always have a doctor standing over you."
+   },
+   {
+    "Speaker": "Okafor",
+    "Text": "Sergeant Reyes runs your Readiness Assessment in the Well, aft along Main Street, Rib Five. Pass it and I sign you back into your cradle."
+   },
+   {
+    "Speaker": "Okafor",
+    "Text": "Fail it and you do it again. Those are the options. Go on, {name}. Walk like you mean it."
+   }
+  ],
+  "NextNodeId": "None"
+ },
+ {
+  "Name": "OKA_REPEAT",
+  "Lines": [
+   {
+    "Speaker": "Okafor",
+    "Text": "The Well is through the second pressure door. Reyes doesn't bite. Much."
+   }
+  ],
+  "NextNodeId": "None"
+ },
+ {
+  "Name": "OKA_POST",
+  "Lines": [
+   {
+    "Speaker": "Okafor",
+    "Text": "Reyes says you're fit. I've read her notes. Adequate. From her, that's practically a love letter."
+   },
+   {
+    "Speaker": "Okafor",
+    "Text": "Cradle six-one-four, front row. I'll be there to tuck you in."
+   }
+  ],
+  "NextNodeId": "None"
+ },
+ {
+  "Name": "REY_TALK",
+  "Lines": [
+   {
+    "Speaker": "Reyes",
+    "Text": "You want a conversation, six-one-four, pass something first."
+   }
+  ],
+  "NextNodeId": "None"
+ },
+ {
+  "Name": "REY_REPEAT",
+  "Lines": [
+   {
+    "Speaker": "Reyes",
+    "Text": "Keep moving. I see every station from up here, and so does the ship."
+   }
+  ],
+  "NextNodeId": "None"
+ },
+ {
+  "Name": "REY_POST",
+  "Lines": [
+   {
+    "Speaker": "Reyes",
+    "Text": "You're done. Go."
+   },
+   {
+    "Speaker": "Reyes",
+    "Text": "And six-one-four. Nothing will go wrong tonight. But if it does, you do what you did in here. Move. Look. Think. In that order."
+   }
+  ],
+  "NextNodeId": "None"
+ },
+ {
+  "Name": "HOL_01",
+  "Lines": [
+   {
+    "Speaker": "Hollis",
+    "Text": "You're one of Okafor's fresh ones. Turn your head slow. This ring does a full lap every twenty-one seconds, and your inner ear's keeping score."
+   },
+   {
+    "Speaker": "Hollis",
+    "Text": "Floor's doing thirty-three metres a second. Whip your head round and your semicircular canals file a complaint. That's Coriolis, that."
+   },
+   {
+    "Speaker": "Hollis",
+    "Text": "She was built for Mars, the old girl. They bolted on a bigger tank and pointed her at Jupiter. Seven years later, here we are."
+   }
+  ],
+  "NextNodeId": "HOL_02"
+ },
+ {
+  "Name": "HOL_02",
+  "Lines": [
+   {
+    "Speaker": "Hollis",
+    "Text": "Despin's at twenty-one hundred. Four minutes from three rpm to nothing."
+   },
+   {
+    "Speaker": "Hollis",
+    "Text": "If you hear a bang tonight, it's the ring clamps."
+   },
+   {
+    "Speaker": "Hollis",
+    "Text": "Probably."
+   }
+  ],
+  "NextNodeId": "None"
+ },
+ {
+  "Name": "HOL_REPEAT",
+  "Lines": [
+   {
+    "Speaker": "Hollis",
+    "Text": "Panel's open because I'm tightening things, not because they're loose. Mostly."
+   }
+  ],
+  "NextNodeId": "None"
+ },
+ {
+  "Name": "HOL_POST",
+  "Lines": [
+   {
+    "Speaker": "Hollis",
+    "Text": "Passed the Rat Run? Reyes said adequate. Highest mark she's given since Mars."
+   }
+  ],
+  "NextNodeId": "None"
+ },
+ {
+  "Name": "RAM_01",
+  "Lines": [
+   {
+    "Speaker": "Raman",
+    "Text": "Come and look. That's Ring A going the other way. They counter-rotate so the ship doesn't twist itself apart every time we turn."
+   },
+   {
+    "Speaker": "Raman",
+    "Text": "And that's her. Tharsis. Seventy thousand kilometres and closing. She wasn't there in 2039. Then one morning she was."
+   }
+  ],
+  "NextNodeId": "RAM_02"
+ },
+ {
+  "Name": "RAM_02",
+  "Lines": [
+   {
+    "Speaker": "Raman",
+    "Text": "I'm tracking a debris stream across our approach. Retrograde. It isn't in the ephemeris."
+   },
+   {
+    "Speaker": "Raman",
+    "Text": "A stream like that gets swept clean in a few thousand years. Unless something keeps feeding it."
+   },
+   {
+    "Speaker": "Raman",
+    "Text": "It's nowhere near our corridor. I've checked. Eleven times."
+   }
+  ],
+  "NextNodeId": "RAM_03"
+ },
+ {
+  "Name": "RAM_03",
+  "Lines": [
+   {
+    "Speaker": "Raman",
+    "Text": "Old sailors' rule, if you ever stand a watch. A light that drifts across your window is going somewhere else."
+   },
+   {
+    "Speaker": "Raman",
+    "Text": "A light that doesn't move is coming straight at you. Constant bearing, decreasing range."
+   }
+  ],
+  "NextNodeId": "None"
+ },
+ {
+  "Name": "RAM_REPEAT",
+  "Lines": [
+   {
+    "Speaker": "Raman",
+    "Text": "Watch the floor window. Jupiter comes round every twenty-one seconds. I never get tired of it."
+   }
+  ],
+  "NextNodeId": "None"
+ },
+ {
+  "Name": "RAM_POST",
+  "Lines": [
+   {
+    "Speaker": "Raman",
+    "Text": "Twelve times now. Still nowhere near us."
+   },
+   {
+    "Speaker": "Raman",
+    "Text": "They're pretty from up here, you know, the ones that hit the atmosphere. If you're still awake on the night side, look for them."
+   }
+  ],
+  "NextNodeId": "None"
+ },
+ {
+  "Name": "LIN_01",
+  "Lines": [
+   {
+    "Speaker": "Lindqvist",
+    "Text": "We sent four drones ahead at forty thousand kilometres. Atmospheric profilers. All four went quiet at entry interface."
+   },
+   {
+    "Speaker": "Lindqvist",
+    "Text": "Not burned up. Not a fault. Just quiet. Like someone closed a door."
+   }
+  ],
+  "NextNodeId": "LIN_02"
+ },
+ {
+  "Name": "LIN_02",
+  "Lines": [
+   {
+    "Speaker": "Lindqvist",
+    "Text": "Want to hear something?"
+   },
+   {
+    "Speaker": "Lindqvist",
+    "Text": "That's the signal. The one that started all of this. Sped up six hundred times it's almost a melody."
+   },
+   {
+    "Speaker": "Lindqvist",
+    "Text": "The crew call it the Song. I've listened every night for a month, and I still can't hum it back."
+   }
+  ],
+  "NextNodeId": "LIN_03"
+ },
+ {
+  "Name": "LIN_03",
+  "Lines": [
+   {
+    "Speaker": "Lindqvist",
+    "Text": "There's encrypted traffic on a Colonial Authority key. The light-lag is wrong for Earth."
+   },
+   {
+    "Speaker": "Lindqvist",
+    "Text": "It's coming from down there."
+   }
+  ],
+  "NextNodeId": "None"
+ },
+ {
+  "Name": "LIN_REPEAT",
+  "Lines": [
+   {
+    "Speaker": "Lindqvist",
+    "Text": "Kessler says it's a relay echo. Relay echoes don't answer back."
+   }
+  ],
+  "NextNodeId": "None"
+ },
+ {
+  "Name": "LIN_POST",
+  "Lines": [
+   {
+    "Speaker": "Lindqvist",
+    "Text": "Kessler took my headset. A security matter, he says. It's a headset."
+   }
+  ],
+  "NextNodeId": "None"
+ },
+ {
+  "Name": "HAU_01",
+  "Lines": [
+   {
+    "Speaker": "Hauser",
+    "Text": "Eat! Real potatoes, first in seven years. Well. Reconstituted. Well. Potato-adjacent."
+   },
+   {
+    "Speaker": "Hauser",
+    "Text": "Doctor says nothing after nineteen hundred, so tonight is the last supper. Don't make that face, it's an expression."
+   }
+  ],
+  "NextNodeId": "None"
+ },
+ {
+  "Name": "HAU_REPEAT",
+  "Lines": [
+   {
+    "Speaker": "Hauser",
+    "Text": "Ration bars are at the Well. Mine taste better. Don't tell Reyes."
+   }
+  ],
+  "NextNodeId": "None"
+ },
+ {
+  "Name": "HAU_POST",
+  "Lines": [
+   {
+    "Speaker": "Hauser",
+    "Text": "Kitchen's closed, cradles are open. Gute Nacht. See you on the ground."
+   }
+  ],
+  "NextNodeId": "None"
+ },
+ {
+  "Name": "KES_01",
+  "Lines": [
+   {
+    "Speaker": "Kessler",
+    "Text": "Rib Six is a Colonial Authority section. Nothing in there concerns the passenger manifest."
+   },
+   {
+    "Speaker": "Kessler",
+    "Text": "Your instructions are sealed until arrival. For everyone's benefit, including yours."
+   }
+  ],
+  "NextNodeId": "KES_02"
+ },
+ {
+  "Name": "KES_02",
+  "Lines": [
+   {
+    "Speaker": "Kessler",
+    "Text": "You'll be told what you need when you need it. That isn't secrecy. It's sequencing."
+   }
+  ],
+  "NextNodeId": "None"
+ },
+ {
+  "Name": "KES_REPEAT",
+  "Lines": [
+   {
+    "Speaker": "Kessler",
+    "Text": "Still sealed."
+   }
+  ],
+  "NextNodeId": "None"
+ },
+ {
+  "Name": "KES_POST",
+  "Lines": [
+   {
+    "Speaker": "Kessler",
+    "Text": "Shouldn't you be in your cradle?"
+   }
+  ],
+  "NextNodeId": "None"
+ },
+ {
+  "Name": "HAD_01",
+  "Lines": [
+   {
+    "Speaker": "Haddad",
+    "Text": "Do you know what's strange about it? Not that it appeared. Its orbit."
+   },
+   {
+    "Speaker": "Haddad",
+    "Text": "Eccentricity zero. Inclination zero. A perfect circle in Jupiter's plane. Nothing in nature is that tidy."
+   },
+   {
+    "Speaker": "Haddad",
+    "Text": "Somebody tidied it."
+   }
+  ],
+  "NextNodeId": "None"
+ },
+ {
+  "Name": "HAD_REPEAT",
+  "Lines": [
+   {
+    "Speaker": "Haddad",
+    "Text": "Me? I'm not on your manifest."
+   }
+  ],
+  "NextNodeId": "None"
+ },
+ {
+  "Name": "ABT_01",
+  "Lines": [
+   {
+    "Speaker": "Tomás",
+    "Text": "Seed potatoes. Forty kilos from the Cerrado, and they let me bring every one."
+   },
+   {
+    "Speaker": "Tomás",
+    "Text": "You know what the hardest crop is? The first one."
+   }
+  ],
+  "NextNodeId": "None"
+ },
+ {
+  "Name": "ABT_REPEAT",
+  "Lines": [
+   {
+    "Speaker": "Tomás",
+    "Text": "If you see Lina, tell her the capybara can't come to dinner."
+   }
+  ],
+  "NextNodeId": "None"
+ },
+ {
+  "Name": "ABT_POST",
+  "Lines": [
+   {
+    "Speaker": "Tomás",
+    "Text": "She's already asleep. Of course she is. First one to bed in seven years."
+   }
+  ],
+  "NextNodeId": "None"
+ },
+ {
+  "Name": "ABL_01",
+  "Lines": [
+   {
+    "Speaker": "Lina",
+    "Text": "This is Capitão. He's a capybara. He isn't allowed in the cradle, but Doctor Okafor said she didn't see him."
+   },
+   {
+    "Speaker": "Lina",
+    "Text": "Papai says I'm sixteen on paper. I'm nine. Sleeping doesn't count."
+   }
+  ],
+  "NextNodeId": "None"
+ },
+ {
+  "Name": "ABL_REPEAT",
+  "Lines": [
+   {
+    "Speaker": "Lina",
+    "Text": "Capitão says you walk funny. It's the ring. Everybody does."
+   }
+  ],
+  "NextNodeId": "None"
+ },
+ {
+  "Name": "ABL_POST",
+  "Lines": [
+   {
+    "Speaker": "Lina",
+    "Text": "Capitão's scared of the dark. I'm not. I'm just telling you about him."
+   }
+  ],
+  "NextNodeId": "None"
+ },
+ {
+  "Name": "SAT_01",
+  "Lines": [
+   {
+    "Speaker": "Sato",
+    "Text": "I failed the duct twice. My knees are older than this ship's design."
+   },
+   {
+    "Speaker": "Sato",
+    "Text": "I'll pass it on the ground tomorrow, where it counts."
+   }
+  ],
+  "NextNodeId": "SAT_02"
+ },
+ {
+  "Name": "SAT_02",
+  "Lines": [
+   {
+    "Speaker": "Sato",
+    "Text": "Have you looked out the lounge window? Those dark plains are flood basalt. The bright edges are meltlines, where ice meets rock and makes water."
+   },
+   {
+    "Speaker": "Sato",
+    "Text": "That's where we'll live. Remember I said so."
+   }
+  ],
+  "NextNodeId": "None"
+ },
+ {
+  "Name": "SAT_POST",
+  "Lines": [
+   {
+    "Speaker": "Sato",
+    "Text": "Passed? Show-off."
+   }
+  ],
+  "NextNodeId": "None"
+ }
+]

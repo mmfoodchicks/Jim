@@ -84,9 +84,17 @@ public:
 	EQRNPCRole CrewRole() const;
 	bool IsResearchBench() const { return StationPieceId == ResearchBenchPieceId(); }
 
-	// W5: a station with a fire in it (Cookfire, kilns, forge) -- F there
-	// while holding unsafe water boils it instead of opening the menu.
+	// W5: a station with a fire in it (Cookfire, kilns, forge) that is
+	// burning -- F there while holding unsafe water boils it instead of
+	// opening the menu, and standing by it keeps you warm. False once the
+	// fuel is gone (QRFuelRules.h).
 	bool HasOpenFire() const;
+
+	// This station burns fuel (lit or not).
+	bool HasFirebox() const;
+
+	// Host: fuel from a save. Stops BeginPlay laying a new fire's first sticks.
+	void RestoreFuel(float Seconds);
 
 	// The node this bench is researching (None = idle). Saved with the
 	// piece; a paid project that was stopped shows Resume in the widget.
@@ -112,6 +120,16 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "QR|Research")
 	int32 StudyReferenceParts();
 
+	// The same two for a named player's pack (a co-op guest's request);
+	// null = whoever the bench is bound to.
+	bool StartProjectFor(FName NodeId, class UQRInventoryComponent* Requester, FText& OutReason);
+	int32 StudyPartsFor(class UQRInventoryComponent* Requester);
+
+	// Research Bench commands sent through UQRCraftingComponent::RequestCommand.
+	static FName CmdResearchStart() { return FName(TEXT("ResearchStart")); }
+	static FName CmdResearchStop()  { return FName(TEXT("ResearchStop")); }
+	static FName CmdResearchStudy() { return FName(TEXT("ResearchStudy")); }
+
 	class UQRResearchComponent* GetResearch() const;
 
 	virtual void Tick(float DeltaSeconds) override;
@@ -126,4 +144,16 @@ protected:
 
 	// F6-5: crafted items / refunds with nowhere to go drop at the bench.
 	void HandleCraftOverflow(FName ItemId, int32 Quantity);
+
+	// Server: a research command from any player at the bench.
+	FText HandleBenchCommand(FName Command, FName Arg, class UQRInventoryComponent* Requester, bool& bOutOk);
+
+	// Colony depots whose pull radius covers this bench.
+	void CollectDepotStorage(TArray<class UQRInventoryComponent*>& Out) const;
+
+	// The cookfire's glow and flames follow the fuel on every machine.
+	void RefreshFire();
+	UPROPERTY() TObjectPtr<class UPointLightComponent> FireGlow;
+	UPROPERTY() TObjectPtr<class UNiagaraComponent> FireFlames;
+	bool bFuelRestored = false;
 };

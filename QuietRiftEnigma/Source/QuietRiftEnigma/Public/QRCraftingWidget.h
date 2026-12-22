@@ -62,8 +62,17 @@ protected:
 	virtual FReply NativeOnMouseWheel(const FGeometry& Geometry, const FPointerEvent& Event) override;
 	virtual FReply NativeOnPreviewKeyDown(const FGeometry& Geometry, const FKeyEvent& Key) override;
 	virtual void NativeTick(const FGeometry& InGeometry, float DeltaTime) override;
+	virtual void NativeDestruct() override;
 
 private:
+	// The host's refusals for this station (UQRCraftingComponent::OnNotice).
+	void ListenForNotices();
+	void HandleNotice(FName RecipeId, const FText& Message, bool bFailed);
+	TWeakObjectPtr<UQRCraftingComponent> NoticeSource;
+	FDelegateHandle NoticeHandle;
+	FString NoticeText;
+	double NoticeUntil = 0.0;
+
 	UPROPERTY()
 	TObjectPtr<AQRCraftingBench> Bench = nullptr;
 
@@ -141,6 +150,14 @@ private:
 	void ApplyFilters();
 	FString SearchTerm;
 	UFUNCTION() void HandleSearch(const FText& Value);
+	// Stations with a fire: how long it will burn, and a button that burns
+	// one piece of the best fuel in the player's pack. Hidden elsewhere.
+	UPROPERTY() TObjectPtr<UTextBlock> FuelText = nullptr;
+	UPROPERTY() TObjectPtr<UTextBlock> FuelButtonText = nullptr;
+	UPROPERTY() TObjectPtr<UButton> FuelButton = nullptr;
+	UFUNCTION() void HandleAddFuel();
+	void RefreshFuel();
+
 	UFUNCTION() void HandleCancel();
 	UFUNCTION() void HandleClear();
 	UFUNCTION() void HandleClose();

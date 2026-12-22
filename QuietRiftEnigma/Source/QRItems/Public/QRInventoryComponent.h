@@ -44,6 +44,7 @@ enum class EQRInventoryRequest : uint8
 	Split,            // X = how many to take off the stack
 	Sort,             // no item
 	Destroy,          // the whole stack, taken off first if worn
+	Repair,           // paid for with the material its definition names
 };
 
 // Spatial inventory that tracks weight, volume, and item location
@@ -76,6 +77,15 @@ public:
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Inventory")
 	int32 InventoryGridH = 1;
+
+	// A person carries what fits in the cells of their pockets, rig and pack.
+	// Set on the player. Depots, benches and colonists count stacks instead
+	// (their grid is only a layout), so they leave it off.
+	// When on: a new stack needs free cells; one that finds none goes into
+	// empty hands; and nothing new is picked up while something stowed is
+	// still waiting for space.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Inventory")
+	bool bNeedsFreeCells = false;
 
 	// Sprint is blocked when CurrentWeightKg / MaxCarryWeightKg >= 0.85
 	// (enforced by owning character movement component)
@@ -211,25 +221,30 @@ public:
 
 	// Equip a chest rig or backpack. Item must have ContainerSlot != None.
 	// On success the slot is filled and capacity is recomputed; the item is
-	// removed from the flat Items array if it was sitting there. Returns:
+	// removed from the flat Items array if it was sitting there. One already
+	// worn there is swapped: its contents go into the new one (then pockets,
+	// then the other container) and it goes back to the grid, or into empty
+	// hands. Returns:
 	//   Success      — equipped, capacity expanded
 	//   InvalidItem  — null or no Definition
 	//   WrongSlot    — Definition.ContainerSlot is None or doesn't match a slot
-	//   SlotOccupied — a container is already equipped in that slot
+	//   WouldNotFit  — something would be left without a place, or the load
+	//                  would go further over the limit; nothing changed
 	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Inventory|Equipment")
 	EQRInventoryResult TryEquipContainer(UQRItemInstance* Item);
 
-	// Unequip the container in the given slot. Fails with WouldNotFit if the
-	// remaining capacity (grid slots, weight, or volume) would no longer hold
-	// the items currently carried — the player must drop or stash items first.
-	// On success the container becomes a regular item the caller can place
-	// somewhere (returned in OutRemovedContainer).
+	// Unequip the container in the given slot. What it holds moves to the
+	// pockets and the other container. Fails with WouldNotFit, changing
+	// nothing, if that or the container itself has nowhere to go, or if the
+	// load would go over the smaller limit: the player must drop or stash
+	// items first. On success the container is a regular item again, in the
+	// grid or in the hands (returned in OutRemovedContainer).
 	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Inventory|Equipment")
 	EQRInventoryResult TryUnequipContainer(EQRContainerSlotType Slot, UQRItemInstance*& OutRemovedContainer);
 
-	// Worn-armour slots: Helm / Chest / Legs. Equips a Clothing-category
-	// item whose id encodes the slot (ARM_<METAL>_HELM / CHEST / LEGS).
-	// Anything already in that slot returns to the body grid first.
+	// Worn-armour slots: Helm / Chest / Legs. Equips anything WearSlotOf
+	// gives a slot: metal armour, vests, a jacket, a respirator. The piece
+	// worn there before goes back to the grid.
 	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Inventory|Equipment")
 	bool TryEquipArmour(UQRItemInstance* Item);
 
@@ -283,9 +298,9 @@ public:
 	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Inventory|Placement")
 	bool TryRotateItem(UQRItemInstance* Item);
 
-	// Move an already-placed item to a new (X, Y) in any grid kind. Restores
-	// original placement if the new placement doesn't fit (so partial moves
-	// can never leave the inventory in a half-broken state).
+	// Move a loose item to a new (X, Y) in any grid kind, or pour it into the
+	// stack of the same thing that lies there (what does not fit stays where
+	// it was). Changes nothing when neither is possible.
 	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Inventory|Placement")
 	bool TryMoveItem(UQRItemInstance* Item, EQRContainerKind NewKind,
 	                 int32 NewX, int32 NewY, bool bNewRotated);
@@ -307,7 +322,24 @@ public:
 	// research or quest events. Only mutate on the owning authority.
 	bool SplitStack(UQRItemInstance* Source, int32 Take);
 	bool SortStorage();
+
+	// The stack Item would pour into if it were put down on these cells: the
+	// only thing under its footprint, of the same kind, with room left. Null
+	// when there is none. A screen asks before it shows a drop as possible.
+	UQRItemInstance* MergeTargetAt(const UQRItemInstance* Item, EQRContainerKind Kind,
+		int32 X, int32 Y, bool bRotated) const;
+
+	// Where an item is worn (None = it isn't), and the share of damage it stops.
+	static EQRArmourSlot WearSlotOf(const UQRItemDefinition* Def);
 	static float ArmourProtection(const UQRItemDefinition* Def);
+
+	// Something stowed from the hand or taken off that found no cells.
+	bool HasUnplacedItem() const;
+
+	// Worn down, mendable, and the material for it is carried. The cost is on
+	// the definition (RepairItemId, RepairCount, RepairShare).
+	bool CanRepair(const UQRItemInstance* Item) const;
+	bool RepairItem(UQRItemInstance* Item);
 
 	// Force-clears LockedByAction state (call on death, save-load, or action interruption)
 	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Inventory")
@@ -374,10 +406,27 @@ private:
 	// Put an instance that was living in an equip slot back into the flat
 	// Items array: clears its (now stale) grid placement so it can't overlap
 	// whatever was placed in those cells while it was equipped, then
-	// auto-places it fresh.
+	// places it fresh. No broadcast: the caller does that once, at the end.
 	void ReturnInstanceToGrid(UQRItemInstance* Item);
 
-	UQRItemInstance* FindExistingStack(const UQRItemInstance* Incoming, int32 MaxStack) const;
+	// Out of the grids and both hands, with no placement left behind.
+	void Detach(UQRItemInstance* Item);
+
+	// First free cells in rig, pockets, pack order. No broadcast.
+	bool PlaceInFreeCells(UQRItemInstance* Item);
+
+	// Gives cells to whatever was waiting for them. No broadcast.
+	void SettleUnplaced();
+
+	// Into empty hands, when no cells can take it.
+	bool CarryInHands(UQRItemInstance* Item);
+
+	// Pours From into Into and drops From when it is used up.
+	bool MergeStacks(UQRItemInstance* From, UQRItemInstance* Into);
+
+	// Wears New in Slot (null = nothing) and finds room for what was worn
+	// there and everything in it, or changes nothing.
+	EQRInventoryResult ChangeContainer(EQRContainerSlotType Slot, UQRItemInstance* New);
 
 	// Internal helper: reference into the right EquippedHelm / Chest / Legs
 	// slot. Returns EquippedHelm for None (caller pre-checks).

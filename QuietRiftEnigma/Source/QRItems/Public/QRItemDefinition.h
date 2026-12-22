@@ -100,6 +100,18 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Durability", meta = (ClampMin = "0"))
 	float MaxDurability = 0.0f;   // 0 = indestructible / consumable
 
+	// What it takes to mend it, and the share of MaxDurability that gives
+	// back. None = it can't be mended (a flake, a gun: those have a cleaning
+	// kit). All three come from DT_ItemStats.csv.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Durability")
+	FName RepairItemId;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Durability", meta = (ClampMin = "0"))
+	int32 RepairCount = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Durability", meta = (ClampMin = "0", ClampMax = "1"))
+	float RepairShare = 0.0f;
+
 	// ── Liquid container (W2, 2026-12-10) ─────
 	// > 0 = a canteen: the instance carries LiquidML / bLiquidSafe. F at a
 	// water source fills it; use-held drinks from it.
@@ -173,6 +185,20 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Container",
 		meta = (EditCondition = "ContainerSlot != EQRContainerSlotType::None", ClampMin = "0"))
 	float ContainerVolumeBonusLiters = 0.0f;
+
+	// ── Worn gear (armour, vests, masks) ──────
+	// None = not wearable. Protection is the share of damage this one piece
+	// stops; the pieces worn add up. Both come from DT_ItemStats.csv.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Worn")
+	EQRArmourSlot WearSlot = EQRArmourSlot::None;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Worn", meta = (ClampMin = "0", ClampMax = "1"))
+	float Protection = 0.0f;
+
+	// Seeded assets carry whatever number the seeder guessed. The item's
+	// DT_ItemStats.csv row replaces weight, size, stack, wear, pack capacity
+	// and food values as the asset loads (see FQRItemCatalog::ApplyStats).
+	virtual void PostLoad() override;
 
 	virtual FPrimaryAssetId GetPrimaryAssetId() const override
 	{

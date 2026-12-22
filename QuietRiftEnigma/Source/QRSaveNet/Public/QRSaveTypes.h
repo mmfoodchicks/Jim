@@ -237,6 +237,11 @@ struct QRSAVENET_API FQRBuildableSaveData
 	UPROPERTY() float CraftTimeRemaining = 0.0f;
 	UPROPERTY() float CraftTotalTime = 0.0f;
 	UPROPERTY() FName ResearchProjectId;
+
+	// SaveVersion 16: fuel left in a station with a fire (seconds of work,
+	// QRFuelRules.h). -1 = not recorded (older saves, pieces with no fire):
+	// the station keeps what it starts with.
+	UPROPERTY() float FuelSeconds = -1.0f;
 };
 
 // One codex entry snapshot — mirrors the game module's FQRCodexEntry,
@@ -365,6 +370,11 @@ struct QRSAVENET_API FQRNPCSaveData
 	// the colony average, as every colonist did before v16.
 	UPROPERTY() float   Morale             = -1.0f;
 
+	// SaveVersion 16: how dirty this farmer's hands are for an Earth crop
+	// (0..3, QRCropRules.h) and the game hours a scrub still protects them.
+	UPROPERTY() float   CropContam         = 0.0f;
+	UPROPERTY() float   WashHours          = 0.0f;
+
 	// SaveVersion 14: the person's look. None = pick a fresh one from the
 	// name (older saves); the uniform is not saved, it follows the job.
 	UPROPERTY() FName   AppearancePreset;
@@ -389,6 +399,24 @@ struct QRSAVENET_API FQRGuestSaveData
 	UPROPERTY() int32 HotbarActiveSlot = -1;
 };
 
+// SaveVersion 16: a farm bed's contamination state. The crop is saved
+// with the build piece (FQRBuildableSaveData); this sits beside it and is
+// matched to the bed by location.
+USTRUCT()
+struct QRSAVENET_API FQRPlotHygieneSaveData
+{
+	GENERATED_BODY()
+	UPROPERTY() FVector Location = FVector::ZeroVector;
+	// Pressure x hours, and hours, over the current grow cycle.
+	UPROPERTY() float ExposureSum = 0.f;
+	UPROPERTY() float ExposureHours = 0.f;
+	UPROPERTY() float FarmerScore = 0.f;
+	UPROPERTY() float LimeHours = 0.f;
+	UPROPERTY() float CleanWaterHours = 0.f;
+	// 0 rain-fed, 1 pool or creek, 2 brine.
+	UPROPERTY() uint8 WaterKind = 0;
+};
+
 // Colony-level contracts survive changes of department head. Active and
 // completed flags use the existing mission ID lists.
 USTRUCT()
@@ -401,6 +429,28 @@ struct QRSAVENET_API FQRWorkOrders
 	UPROPERTY() int32 Logs=0;
 	UPROPERTY() int32 Minerals=0;
 	UPROPERTY() TArray<FGuid> Walls;
+};
+
+// One leader directive row's standing with the colony (UQRMissionDirector).
+// The row itself is data (DT_LeaderDirectives); this is only what play changed.
+USTRUCT()
+struct QRSAVENET_API FQRDirectiveSaveData
+{
+	GENERATED_BODY()
+	UPROPERTY() FName Id;
+	UPROPERTY() bool bActive=false;
+	// Hours the trigger has held with the head at the desk, before issue.
+	UPROPERTY() float WaitHours=0.f;
+	// Hours before the row may be asked again.
+	UPROPERTY() float CooldownHours=0.f;
+	// Leader patience left and times it has run out, while active.
+	UPROPERTY() float EscalateLeft=0.f;
+	UPROPERTY() int32 Escalations=0;
+	// Per objective clause: the reading at issue and the best since.
+	UPROPERTY() TArray<int32> Start;
+	UPROPERTY() TArray<int32> Best;
+	// Walls already counted toward a "walls built or repaired" clause.
+	UPROPERTY() TArray<FGuid> Counted;
 };
 
 // Top-level save game structure
@@ -449,6 +499,10 @@ struct QRSAVENET_API FQRGameSaveData
 	UPROPERTY() TArray<FName> CompletedMissionIds;
 	UPROPERTY() TArray<FName> ActiveMissionIds;
 	UPROPERTY() FQRWorkOrders WorkOrders;
+	UPROPERTY() TArray<FQRDirectiveSaveData> Directives;
+
+	// SaveVersion 16: contamination on each farm bed (empty = clean beds).
+	UPROPERTY() TArray<FQRPlotHygieneSaveData> PlotHygiene;
 
 	// SaveVersion 2: the mission director's live instances (template id →
 	// current progress), so in-flight procedural missions resume mid-count.

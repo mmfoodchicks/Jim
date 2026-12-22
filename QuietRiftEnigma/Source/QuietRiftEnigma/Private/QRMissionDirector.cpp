@@ -16,11 +16,17 @@
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "TimerManager.h"
+#include "UObject/ConstructorHelpers.h"
 
 
 UQRMissionDirector::UQRMissionDirector()
 {
 	PrimaryComponentTick.bCanEverTick = false;
+	// Made by qr_import_leader_directives.run(). A hard reference so a
+	// packaged game cooks it; EvaluateDepartment copes when it is absent.
+	static ConstructorHelpers::FObjectFinder<UDataTable> Directives(
+		TEXT("/Game/QuietRift/Data/DT_LeaderDirectives"));
+	if (Directives.Succeeded()) LeaderDirectiveTable = Directives.Object;
 }
 
 

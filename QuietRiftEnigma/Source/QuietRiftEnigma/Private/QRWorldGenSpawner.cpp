@@ -9,6 +9,7 @@
 #include "QRWildlifeActor.h"
 #include "QRWildlifeBase.h"
 #include "QRFaunaPlacement.h"
+#include "QRFaunaStreamer.h"
 #include "Components/CapsuleComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "QRNPCActor.h"
@@ -231,6 +232,11 @@ void AQRWorldGenSpawner::PopulateDefaultCrashTemplates()
 		T.Entries.Add(MakeEntry(TEXT("MAT_SOUR_BRINE_JAR"), 1, 2, 0.70f));
 		T.Entries.Add(MakeEntry(TEXT("MAT_WAX_CLUMP"),      1, 2, 0.60f));
 		T.Entries.Add(MakeEntry(TEXT("MAT_POLYMER_FLAKES"), 1, 2, 0.40f));   // food packaging
+		// 2026-12-22: sealed ship stores (item-table ids that had no source).
+		T.Entries.Add(MakeEntry(TEXT("FOD_MRE"), 2, 5, 0.85f));
+		T.Entries.Add(MakeEntry(TEXT("FOD_SHIPBOARD_FOOD"), 2, 6, 0.85f));
+		T.Entries.Add(MakeEntry(TEXT("FOD_FIELD_RATION"), 2, 6, 0.80f));
+		T.Entries.Add(MakeEntry(TEXT("FOD_TUBER_CRATE"), 1, 1, 0.40f));
 		CrashLootTemplates.Add(TEXT("GalleyWreck"), T);
 	}
 
@@ -270,6 +276,8 @@ void AQRWorldGenSpawner::PopulateDefaultCrashTemplates()
 		T.Entries.Add(MakeEntry(TEXT("REF_ELECTRONICS_DIAGNOSTIC_TESTER"), 1, 1, 0.60f));
 		T.Entries.Add(MakeEntry(TEXT("MAT_GLASS_SHARD"),    2, 5, 0.90f));   // shattered canopy
 		T.Entries.Add(MakeEntry(TEXT("TEC_DATA_CORE"),      1, 1, 0.25f));
+		// 2026-12-22: flight logs.
+		T.Entries.Add(MakeEntry(TEXT("TEC_INTEL_FRAGMENT"), 1, 2, 0.50f));
 		CrashLootTemplates.Add(TEXT("AvionicsWreck"), T);
 	}
 
@@ -285,6 +293,26 @@ void AQRWorldGenSpawner::PopulateDefaultCrashTemplates()
 		T.Entries.Add(MakeEntry(TEXT("REF_SAWBLADE_PATTERN"), 1, 1, 0.60f));
 		T.Entries.Add(MakeEntry(TEXT("REF_SURVIVAL_MANUAL"), 1, 1, 0.40f));
 		T.Entries.Add(MakeEntry(TEXT("MAT_CLOTH_PATCH"),    2, 4, 0.80f));   // torn clothing
+		// 2026-12-22: crew luggage. Every clothing row in the item table has a
+		// source here (Tools/Tests/test_progression.py).
+		T.Entries.Add(MakeEntry(TEXT("COS_BOOTS_HIKING"), 1, 1, 0.30f));
+		T.Entries.Add(MakeEntry(TEXT("COS_BOOTS_TACTICAL"), 1, 1, 0.30f));
+		T.Entries.Add(MakeEntry(TEXT("COS_BRA_SPORTS"), 1, 1, 0.30f));
+		T.Entries.Add(MakeEntry(TEXT("COS_JACKET_BOMBER"), 1, 1, 0.30f));
+		T.Entries.Add(MakeEntry(TEXT("COS_PANTS_CARGO"), 1, 1, 0.30f));
+		T.Entries.Add(MakeEntry(TEXT("COS_PANTS_JEANS"), 1, 1, 0.30f));
+		T.Entries.Add(MakeEntry(TEXT("COS_SHIRT_BUTTONUP"), 1, 1, 0.30f));
+		T.Entries.Add(MakeEntry(TEXT("COS_SHIRT_LONGSLEEVE"), 1, 1, 0.30f));
+		T.Entries.Add(MakeEntry(TEXT("COS_SHIRT_SLEEVELESS"), 1, 1, 0.30f));
+		T.Entries.Add(MakeEntry(TEXT("COS_SHIRT_TSHIRT"), 1, 1, 0.30f));
+		T.Entries.Add(MakeEntry(TEXT("COS_SHOES_RUNNING"), 1, 1, 0.30f));
+		T.Entries.Add(MakeEntry(TEXT("COS_SHOES_TENNIS"), 1, 1, 0.30f));
+		T.Entries.Add(MakeEntry(TEXT("COS_SHORTS_ATHLETIC"), 1, 1, 0.30f));
+		T.Entries.Add(MakeEntry(TEXT("COS_SHORTS_CARGO"), 1, 1, 0.30f));
+		T.Entries.Add(MakeEntry(TEXT("COS_UNDERWEAR_BOXERS"), 1, 1, 0.30f));
+		T.Entries.Add(MakeEntry(TEXT("COS_UNDERWEAR_BRIEFS"), 1, 1, 0.30f));
+		T.Entries.Add(MakeEntry(TEXT("COS_UNDERWEAR_PANTIES"), 1, 1, 0.30f));
+		T.Entries.Add(MakeEntry(TEXT("FOD_FIELD_RATION"), 1, 3, 0.50f));
 		CrashLootTemplates.Add(TEXT("LuggageWreck"), T);
 	}
 
@@ -334,6 +362,17 @@ void AQRWorldGenSpawner::PopulateDefaultCrashTemplates()
 		T.Entries.Add(MakeEntry(TEXT("MAT_WAX_CLUMP"),      2, 3, 1.00f));
 		T.Entries.Add(MakeEntry(TEXT("MAT_GLASS_SHARD"),    4, 8, 1.00f));
 		T.Entries.Add(MakeEntry(TEXT("TEC_DATA_CORE"),      1, 2, 1.00f));
+		// 2026-12-22: crew lockers and the bridge's sealed stores. No tool
+		// opens this wreck, so these rows are reachable on day one.
+		T.Entries.Add(MakeEntry(TEXT("COS_BOOTS_TACTICAL"), 1, 1, 0.60f));
+		T.Entries.Add(MakeEntry(TEXT("COS_PANTS_CARGO"), 1, 1, 0.60f));
+		T.Entries.Add(MakeEntry(TEXT("COS_SHIRT_LONGSLEEVE"), 1, 1, 0.60f));
+		T.Entries.Add(MakeEntry(TEXT("COS_JACKET_BOMBER"), 1, 1, 0.40f));
+		T.Entries.Add(MakeEntry(TEXT("FOD_MRE"), 2, 4, 0.90f));
+		T.Entries.Add(MakeEntry(TEXT("FOD_SHIPBOARD_FOOD"), 2, 4, 0.90f));
+		T.Entries.Add(MakeEntry(TEXT("FOD_FIELD_RATION"), 2, 4, 0.90f));
+		T.Entries.Add(MakeEntry(TEXT("FOD_TUBER_CRATE"), 1, 1, 0.50f));
+		T.Entries.Add(MakeEntry(TEXT("TEC_INTEL_FRAGMENT"), 1, 2, 0.80f));
 		CrashLootTemplates.Add(TEXT("MajorCrash_CommandBridge"), T);
 	}
 	{
@@ -819,6 +858,20 @@ void AQRWorldGenSpawner::EnsureFaunaRulesLoaded(const UQRWorldGenSubsystem* Sub)
 		FaunaRulesPerBiome.Num());
 }
 
+const UQRFaunaSpawnRule* AQRWorldGenSpawner::FindFaunaRule(FName Biome)
+{
+	if (FaunaRulesPerBiome.Num() == 0)
+	{
+		EnsureFaunaRulesLoaded(GetWorld() ? GetWorld()->GetSubsystem<UQRWorldGenSubsystem>() : nullptr);
+	}
+	const TObjectPtr<UQRFaunaSpawnRule>* Found = FaunaRulesPerBiome.Find(Biome);
+	if (!Found)
+	{
+		if (const FName* Alias = QRFaunaRuleAliases().Find(Biome)) Found = FaunaRulesPerBiome.Find(*Alias);
+	}
+	return Found ? Found->Get() : nullptr;
+}
+
 void AQRWorldGenSpawner::SpawnFauna()
 {
 	BeginFaunaPlan();
@@ -874,6 +927,16 @@ void AQRWorldGenSpawner::BeginFaunaPlan()
 	if (!Sub || !Sub->bGenerated || Sub->Cells.Num() == 0 || Sub->GridW <= 0 || Sub->GridH <= 0) return;
 
 	EnsureFaunaRulesLoaded(Sub);
+
+	// In a running game the animals stream in around the players instead
+	// (AQRFaunaStreamer). The plan stays empty, so every caller that waits
+	// on it (the loading screen's fauna steps, SpawnFauna) finishes at once.
+	// Editor buttons and qr.FaunaStream 0 keep the one-shot fill below.
+	if (W->IsGameWorld() && AQRFaunaStreamer::IsEnabled() && AQRFaunaStreamer::Ensure(W))
+	{
+		QRBoot::Mark(TEXT("fauna: streaming around players (qr.FaunaStream 1), no one-shot fill"));
+		return;
+	}
 
 	FaunaPlanRng.Initialize(Sub->WorldSeed ^ 0x0F4B0FAB);  // "FaB" — fauna seed
 	FaunaGroundSquares.Reserve(QRFaunaProbeN * QRFaunaProbeN);

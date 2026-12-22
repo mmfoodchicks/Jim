@@ -1,4 +1,5 @@
 #include "QRWeaponComponent.h"
+#include "QRCombatRules.h"
 #include "QRItemInstance.h"
 #include "QRItemDefinition.h"
 #include "QRInventoryComponent.h"
@@ -214,9 +215,10 @@ void UQRWeaponComponent::ConfigureForWeaponId(FName WeaponId)
 	}
 	else if (S.Contains(TEXT("PUMP")) || S.Contains(TEXT("SHOTGUN")))
 	{
-		// 12 dmg x 8 pellets. The CSV's 0.8 s ReloadS is per shell, so a
-		// full 6-shell tube reload is ~4.8 s (reload is one timer here).
-		Apply(EQRFireMode::SingleShot, 90.f, 12.f, 15.f, 60.f, 4.0f);
+		// 16 dmg x 8 pellets, per DT_ArmoryWeapons (it was 12: a point-blank
+		// blast did less than one sniper round). The CSV's 0.8 s ReloadS is
+		// per shell, so a full 6-shell tube reload is ~4.8 s (one timer here).
+		Apply(EQRFireMode::SingleShot, 90.f, 16.f, 15.f, 60.f, 4.0f);
 		Mag(6, 4.8f);
 		PelletsPerShot = 8;
 		PelletConeDegrees = 6.0f;
@@ -320,6 +322,54 @@ void UQRWeaponComponent::ConfigureForWeaponId(FName WeaponId)
 	CurrentAmmo = FMath::Min(CurrentAmmo, MagazineCapacity);
 }
 
+bool UQRWeaponComponent::IsFirearmId(FName WeaponId)
+{
+	// Same order as ConfigureForWeaponId: guns are matched first, then
+	// bows, shields and blades; an unrecognised id is armed as a plain gun.
+	const FString S = WeaponId.ToString().ToUpper();
+	static const TCHAR* const Guns[] = {
+		TEXT("SMG"), TEXT("CARBINE"), TEXT("LONGRANGE"), TEXT("SNIPER"), TEXT("PUMP"),
+		TEXT("SHOTGUN"), TEXT("DMR"), TEXT("PISTOL") };
+	for (const TCHAR* Token : Guns)
+	{
+		if (S.Contains(Token)) return true;
+	}
+	static const TCHAR* const NotGuns[] = {
+		TEXT("BOW"), TEXT("SLING"), TEXT("SHIELD"), TEXT("DAGGER"), TEXT("KNIFE"), TEXT("MACHETE"),
+		TEXT("SWORD"), TEXT("AXE"), TEXT("HATCHET"), TEXT("PICK"), TEXT("SPEAR"), TEXT("JAVELIN"),
+		TEXT("CLUB"), TEXT("MACE"), TEXT("MAUL"), TEXT("FIST"), TEXT("KNUCKLE") };
+	for (const TCHAR* Token : NotGuns)
+	{
+		if (S.Contains(Token)) return false;
+	}
+	return true;
+}
+
+float UQRWeaponComponent::GetJamChance() const
+{
+	return QRCombatRules::JamChance(IsFirearm(), FoulingFactor);
+}
+
+void UQRWeaponComponent::BindItemInstance(UQRItemInstance* Item)
+{
+	BoundItem = Item;
+	RefreshFouling();
+}
+
+void UQRWeaponComponent::RefreshFouling()
+{
+	const UQRItemInstance* Item = BoundItem.Get();
+	const UQRItemDefinition* Def = Item ? Item->Definition.Get() : nullptr;
+	FoulingFactor = (Def && bSimulateFouling && IsFirearm() && !bUnlimitedAmmo)
+		? QRCombatRules::FoulingFromCondition(Item->Durability, Def->MaxDurability)
+		: 0.0f;
+}
+
+void UQRWeaponComponent::OnRep_AmmoState()
+{
+	OnAmmoChanged.Broadcast(CurrentAmmo);
+}
+
 float UQRWeaponComponent::GetFoulingIncrement(bool bIsDirtyAmmo, bool bUseSuppressor) const
 {
 	float Inc = FoulingPerShot;
@@ -364,6 +414,7 @@ bool UQRWeaponComponent::TryFire(AActor* Target, UQRItemInstance* AmmoInstance)
 		bIsJammed   = true;
 		WeaponState = EQRWeaponState::Jammed;
 		OnWeaponJammed.Broadcast();
+		OnAmmoChanged.Broadcast(CurrentAmmo);   // the readout shows the jam
 		return false;
 	}
 
@@ -406,9 +457,13 @@ bool UQRWeaponComponent::TryFire(AActor* Target, UQRItemInstance* AmmoInstance)
 	// chance never degrade during a long range session.
 	if (!bUnlimitedAmmo && UsesAmmo())
 	{
-		if (bSimulateFouling)
+		// The shot wears the gun itself, so the fouling stays with it.
+		UQRItemInstance* Gun = BoundItem.Get();
+		if (bSimulateFouling && IsFirearm() && Gun && Gun->Definition && Gun->Definition->MaxDurability > 0.0f)
 		{
-			FoulingFactor = FMath::Clamp(FoulingFactor + GetFoulingIncrement(bIsDirtyAmmo, bHasSuppressor), 0.0f, 1.0f);
+			Gun->ApplyDurabilityDamage(QRCombatRules::ShotConditionLoss(bIsDirtyAmmo, bHasSuppressor)
+				* Gun->Definition->MaxDurability);
+			RefreshFouling();
 		}
 
 		--CurrentAmmo;
@@ -455,6 +510,7 @@ EQRReloadResult UQRWeaponComponent::BeginReload()
 	if (CurrentAmmo >= MagazineCapacity) return EQRReloadResult::Full;
 	if (!IsAmmoFree() && GetReserveAmmo() <= 0) return EQRReloadResult::NoAmmo;
 	WeaponState = EQRWeaponState::Reloading;
+	if (IsFirearm()) Multicast_PlayReloadFX();
 
 	// Complete the reload after ReloadTimeSeconds. A reload-animation
 	// notify may call CompleteReload sooner; it clears this timer.
@@ -552,18 +608,20 @@ void UQRWeaponComponent::ClearJam()
 	{
 		bIsJammed     = false;
 		WeaponState   = (CurrentAmmo > 0 || bUnlimitedAmmo) ? EQRWeaponState::Ready : EQRWeaponState::Empty;
-		// Jam clearing physically removes debris — small fouling addition from the action
-		if (bSimulateFouling)
-		{
-			FoulingFactor = FMath::Clamp(FoulingFactor + 0.05f, 0.0f, 1.0f);
-		}
+		OnAmmoChanged.Broadcast(CurrentAmmo);
 	}
 }
 
 void UQRWeaponComponent::Clean()
 {
+	// Cleaning restores the bound gun's condition (does not clear an active
+	// jam: ClearJam first).
+	UQRItemInstance* Gun = BoundItem.Get();
+	if (Gun && Gun->Definition && Gun->Definition->MaxDurability > 0.0f)
+	{
+		Gun->Durability = Gun->Definition->MaxDurability;
+	}
 	FoulingFactor = 0.0f;
-	// Cleaning also clears any pre-jam condition (does not clear active jam — use ClearJam first)
 }
 
 void UQRWeaponComponent::ResolveAmmoEffect(EQRInjuryType& OutInjury, float& OutDmgMult) const
@@ -606,10 +664,22 @@ void UQRWeaponComponent::ApplyPelletDamage(AActor* HitActor, const FHitResult& H
 	ResolveAmmoEffect(Injury, AmmoMult);
 
 	const float DistanceMeters = Hit.Distance / 100.0f;
-	const float Damage = ComputeEffectiveDamage(DistanceMeters) * AmmoMult;
+	float Damage = ComputeEffectiveDamage(DistanceMeters) * AmmoMult;
 
 	if (UQRSurvivalComponent* Survival = HitActor->FindComponentByClass<UQRSurvivalComponent>())
 	{
+		// People are hit on their capsule; a shot into the top of it is a
+		// headshot. (Animals resolve their own crit zones in TakeDamage.)
+		if (WeaponType != EQRWeaponType::Melee && WeaponType != EQRWeaponType::Shield)
+		{
+			float Radius = 0.0f, HalfHeight = 0.0f;
+			HitActor->GetSimpleCollisionCylinder(Radius, HalfHeight);
+			if (QRCombatRules::IsHeadshot(float(Hit.ImpactPoint.Z),
+					float(HitActor->GetActorLocation().Z) - HalfHeight, HalfHeight * 2.0f))
+			{
+				Damage *= QRCombatRules::HeadshotMultiplier;
+			}
+		}
 		Survival->ApplyDamage(Damage, Injury, GetOwner());
 	}
 	else
@@ -900,5 +970,27 @@ void UQRWeaponComponent::Multicast_PlayFireFX_Implementation(
 	if (SoundToPlay)
 	{
 		UGameplayStatics::PlaySoundAtLocation(W, SoundToPlay, MuzzleLoc, FireSoundVolume);
+	}
+}
+
+void UQRWeaponComponent::Multicast_PlayReloadFX_Implementation()
+{
+	UWorld* W = GetWorld();
+	const AActor* MyOwner = GetOwner();
+	if (!W || !MyOwner || W->GetNetMode() == NM_DedicatedServer) return;
+	// Same lazy weak cache as the default gunshot above.
+	static TWeakObjectPtr<USoundBase> CachedReload;
+	static bool bReloadMissing = false;
+	if (!CachedReload.IsValid() && !bReloadMissing)
+	{
+		USoundBase* Loaded = LoadObject<USoundBase>(nullptr,
+			TEXT("/Game/Free_Sounds_Pack/cue/Draw_Weapon_Metal_1-1_Cue.Draw_Weapon_Metal_1-1_Cue"),
+			nullptr, LOAD_NoWarn | LOAD_Quiet);
+		CachedReload = Loaded;
+		bReloadMissing = (Loaded == nullptr);
+	}
+	if (USoundBase* Cue = CachedReload.Get())
+	{
+		UGameplayStatics::PlaySoundAtLocation(W, Cue, MyOwner->GetActorLocation(), 0.8f);
 	}
 }

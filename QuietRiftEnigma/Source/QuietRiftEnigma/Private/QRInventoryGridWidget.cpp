@@ -341,7 +341,8 @@ void UQRInventoryGridWidget::Rebuild()
 		{
 			if (!Item || !Item->IsValid() || (Item->ContainerKind!=EQRContainerKind::None && Item->GridX>=0 && Item->GridY>=0)) continue;
 			if (!Unplaced->GetChildrenCount())
-				QRFieldUI::Line(WidgetTree,Unplaced,TEXT("NEEDS SPACE"),12,QRFieldUI::Dawn,90,6);
+				QRFieldUI::Line(WidgetTree,Unplaced,Inventory->bNeedsFreeCells
+					? TEXT("NEEDS SPACE  (nothing new fits until this is stowed)") : TEXT("NEEDS SPACE"),12,QRFieldUI::Dawn,90,6);
 			auto* Tile = WidgetTree->ConstructWidget<UQRInventoryItemButton>(UQRInventoryItemButton::StaticClass());
 			Tile->Item = Item;
 			Tile->OwnerWidget = this;
@@ -407,7 +408,7 @@ void UQRInventoryGridWidget::RebuildPaperDoll()
 		{
 			if (!Item || !Item->Definition) continue;
 			++Pieces;
-			Total += UQRInventoryComponent::ArmourProtection(Item->Definition);
+			if (!Item->IsBroken()) Total += UQRInventoryComponent::ArmourProtection(Item->Definition);
 		}
 		// Match the cap in UQRSurvivalComponent::SetArmourDamageReduction.
 		ProtectionLabel->SetText(FText::FromString(FString::Printf(TEXT("Armour    %d / 3      •      %.0f%% protection"),
@@ -545,14 +546,15 @@ bool UQRInventoryGridWidget::FitsSlot(int32 KindIndex) const
 {
 	if (!Inventory || !GrabbedItem || !GrabbedItem->Definition || !Inventory->Items.Contains(GrabbedItem)) return false;
 	const UQRItemDefinition* Def = GrabbedItem->Definition;
-	const FString Id = Def->ItemId.ToString().ToUpper();
+	const EQRArmourSlot Worn = UQRInventoryComponent::WearSlotOf(Def);
 	switch (static_cast<EEquipKind>(KindIndex))
 	{
-	case EEquipKind::Helm: return Def->Category==EQRItemCategory::Clothing && Id.StartsWith(TEXT("ARM_")) && Id.Contains(TEXT("HELM"));
-	case EEquipKind::Chest: return Def->Category==EQRItemCategory::Clothing && Id.StartsWith(TEXT("ARM_")) && Id.Contains(TEXT("CHEST"));
-	case EEquipKind::Legs: return Def->Category==EQRItemCategory::Clothing && Id.StartsWith(TEXT("ARM_")) && Id.Contains(TEXT("LEGS"));
-	case EEquipKind::Rig: return !Inventory->EquippedChestRig && Def->ContainerSlot == EQRContainerSlotType::ChestRig;
-	case EEquipKind::Backpack: return !Inventory->EquippedBackpack && Def->ContainerSlot == EQRContainerSlotType::Backpack;
+	case EEquipKind::Helm: return Worn == EQRArmourSlot::Helm;
+	case EEquipKind::Chest: return Worn == EQRArmourSlot::Chest;
+	case EEquipKind::Legs: return Worn == EQRArmourSlot::Legs;
+	// One already worn is swapped for it, contents and all.
+	case EEquipKind::Rig: return Def->ContainerSlot == EQRContainerSlotType::ChestRig;
+	case EEquipKind::Backpack: return Def->ContainerSlot == EQRContainerSlotType::Backpack;
 	case EEquipKind::Hand: return Inventory->HandsSlotState!=EQRHandsSlotState::LockedByAction &&
 		(!Def->bIsBulkItem || Inventory->HandsSlotState!=EQRHandsSlotState::Occupied);
 	case EEquipKind::Offhand: return !Def->bIsTwoHanded && Inventory &&
@@ -606,7 +608,7 @@ void UQRInventoryGridWidget::HandleEquipSlotClicked(int32 KindIndex)
 		else
 		{
 			QRUISound::PlayDeny(this);
-			if (StatusText) StatusText->SetText(FText::FromString(TEXT("Could not equip. Check free space and carry limits.")));
+			ShowEquipFailure();
 		}
 		return;
 	}
@@ -628,6 +630,12 @@ void UQRInventoryGridWidget::HandleEquipSlotClicked(int32 KindIndex)
 	RemoveGear(Worn);
 }
 
+void UQRInventoryGridWidget::ShowEquipFailure()
+{
+	if (StatusText) StatusText->SetText(FText::FromString(
+		TEXT("No room for what you are wearing or for what it holds. Empty a few cells or your hands first.")));
+}
+
 void UQRInventoryGridWidget::RemoveGear(UQRItemInstance* Item)
 {
 	if (!Item || !IsItemEquipped(Item)) return;
@@ -635,7 +643,9 @@ void UQRInventoryGridWidget::RemoveGear(UQRItemInstance* Item)
 	{
 		QRUISound::PlayDeny(this);
 		if (StatusText) StatusText->SetText(FText::FromString(
-			TEXT("Could not remove gear. Empty the container and check remaining carry space.")));
+			Item->Definition && Item->Definition->ContainerSlot != EQRContainerSlotType::None
+				? TEXT("No room for what is in it. Empty it, or free some cells in your other grids.")
+				: TEXT("No free cells for that. Make room first, or drop it.")));
 		return;
 	}
 	// The inventory change delegate has already refreshed both columns.
@@ -821,7 +831,7 @@ void UQRInventoryGridWidget::UpdateHint()
 			*QRGridDisplayName(Focus->Definition).Left(50), Focus->Quantity,
 			Focus->Quantity*Focus->Definition->MassKg,
 			GrabbedItem ? (bGrabbedRotation ? TEXT("Rotated   /   R to turn   /   Esc to cancel") :
-				TEXT("Choose a lit cell or slot   /   R to turn   /   Esc to cancel")) : TEXT("1-9 for a quick slot   /   Right-click for actions"));
+				TEXT("Choose a lit cell, slot or matching stack   /   R to turn   /   Esc to cancel")) : TEXT("1-9 for a quick slot   /   Right-click for actions"));
 	}
 	StatusText->SetText(FText::FromString(Hint));
 }
@@ -834,6 +844,14 @@ void UQRInventoryGridWidget::HandleItemClicked(UQRItemInstance* Item)
 	if (GrabbedItem == Item)
 	{
 		// Click the grabbed item again to cancel.
+		GrabbedItem = nullptr;
+		bGrabbedRotation = false;
+	}
+	else if (GrabbedItem && Inventory->MergeTargetAt(GrabbedItem, Item->ContainerKind, Item->GridX, Item->GridY, bGrabbedRotation) == Item
+		&& Inventory->Request(EQRInventoryRequest::Move, GrabbedItem, Item->ContainerKind, Item->GridX, Item->GridY, bGrabbedRotation))
+	{
+		// Clicked onto a stack of the same thing: it was poured in.
+		QRUISound::PlayConfirm(this);
 		GrabbedItem = nullptr;
 		bGrabbedRotation = false;
 	}
@@ -939,20 +957,10 @@ void UQRInventoryGridWidget::HandleItemUnhovered(UQRItemInstance* Item)
 bool UQRInventoryGridWidget::CanEquipItem(UQRItemInstance* Item) const
 {
 	if (!Item || !Item->Definition) return false;
-	const FString Id = Item->Definition->ItemId.ToString().ToUpper();
-	switch (Item->Definition->Category)
-	{
-	case EQRItemCategory::Weapon:    return true;   // hand slot
-	case EQRItemCategory::Food:      return true;
-	case EQRItemCategory::Tool:      return true;   // hand slot (UI-6: axes, pickaxes)
-	case EQRItemCategory::Clothing:
-		return Id.Contains(TEXT("HELM"))  ||
-		       Id.Contains(TEXT("CHEST")) ||
-		       Id.Contains(TEXT("LEGS"));
-	case EQRItemCategory::ChestRig:  return true;
-	case EQRItemCategory::Backpack:  return true;
-	default:                         return false;
-	}
+	// Worn, or held in the hand: what the quick bar takes can be held.
+	return UQRInventoryComponent::WearSlotOf(Item->Definition) != EQRArmourSlot::None
+		|| Item->Definition->ContainerSlot != EQRContainerSlotType::None
+		|| UQRHotbarComponent::IsQuickUsable(Item);
 }
 
 bool UQRInventoryGridWidget::IsItemEquipped(UQRItemInstance* Item) const
@@ -990,6 +998,12 @@ FReply UQRInventoryGridWidget::NativeOnMouseButtonDown(const FGeometry& InGeomet
 	// Outside-click close is handled by the full-screen backdrop button the
 	// menu spawns; nothing to do here for LMB.
 	return Super::NativeOnMouseButtonDown(InGeometry, InMouseEvent);
+}
+
+// "2 Cloth Patch"
+static FString QRRepairCost(const UQRItemDefinition* Def)
+{
+	return FString::Printf(TEXT("%d %s"), Def->RepairCount, *FQRItemCatalog::DisplayNameOf(Def->RepairItemId).ToString());
 }
 
 static UTextBlock* _MakeMenuLabel(UWidgetTree* Tree, const FString& Text)
@@ -1102,9 +1116,14 @@ void UQRInventoryGridWidget::OpenContextMenu(UQRItemInstance* Item, FVector2D Sc
 		return;
 	}
 
-	// ActionId: 1=Equip 2=Remove 3=Inspect 4=Destroy 5=Cancel 9=Drop.
+	// ActionId: 1=Equip 2=Remove 3=Inspect 4=Destroy 5=Cancel 9=Drop 14=Repair.
 	if (CanEquipItem(Item) && !IsItemEquipped(Item)) AddRow(TEXT("Equip"),  1);
 	if (IsItemEquipped(Item))                         AddRow(TEXT("Remove"), 2);
+	if (!Item->Definition->RepairItemId.IsNone() && Item->Durability >= 0.0f
+		&& Item->Durability < Item->Definition->MaxDurability - 0.5f)
+	{
+		AddRow(FString::Printf(TEXT("Repair  (%s)"), *QRRepairCost(Item->Definition)), 14);
+	}
 	AddRow(TEXT("Inspect"), 3);
 	if (Inventory && Inventory->Items.Contains(Item) && Item->Quantity>1 && Item->LiquidML==0 && Item->LoadedRounds<0)
 	{
@@ -1202,14 +1221,35 @@ void UQRInventoryGridWidget::HandleContextAction(int32 ActionId)
 	{
 	case 1: // Equip
 	{
-		const EQRItemCategory Cat = Item->Definition->Category;
-		if      (Cat == EQRItemCategory::Clothing)  Inventory->Request(EQRInventoryRequest::EquipArmour, Item);
-		else if (Cat == EQRItemCategory::ChestRig
-		      || Cat == EQRItemCategory::Backpack)  Inventory->Request(EQRInventoryRequest::EquipContainer, Item);
-		else if (Cat == EQRItemCategory::Weapon
-		      || Cat == EQRItemCategory::Food
-		      || Cat == EQRItemCategory::Tool)      Inventory->Request(EQRInventoryRequest::EquipHand, Item);
-		break;
+		const bool bWorn = UQRInventoryComponent::WearSlotOf(Item->Definition) != EQRArmourSlot::None;
+		const bool bPack = Item->Definition->ContainerSlot != EQRContainerSlotType::None;
+		const bool bOk = Inventory->Request(bWorn ? EQRInventoryRequest::EquipArmour
+			: bPack ? EQRInventoryRequest::EquipContainer : EQRInventoryRequest::EquipHand, Item);
+		CloseContextMenu();
+		Rebuild();
+		if (bOk) QRUISound::PlayConfirm(this);
+		else
+		{
+			QRUISound::PlayDeny(this);
+			ShowEquipFailure();
+		}
+		return;
+	}
+	case 14: // Repair
+	{
+		const UQRItemDefinition* Def = Item->Definition;
+		const FString Cost = QRRepairCost(Def);
+		const int32 After = QRFieldGeometry::Condition(
+			FMath::Min(Def->MaxDurability, Item->Durability + Def->MaxDurability * Def->RepairShare), Def->MaxDurability);
+		CloseContextMenu();
+		const bool bOk = Inventory->Request(EQRInventoryRequest::Repair, Item);
+		Rebuild();
+		if (bOk) QRUISound::PlayConfirm(this);
+		else     QRUISound::PlayDeny(this);
+		if (StatusText) StatusText->SetText(FText::FromString(bOk
+			? FString::Printf(TEXT("%s repaired to %d%%."), *QRGridDisplayName(Def).Left(40), After)
+			: FString::Printf(TEXT("Needs %s."), *Cost)));
+		return;
 	}
 	case 2: // Remove (unequip)
 		CloseContextMenu();
@@ -1335,14 +1375,8 @@ void UQRInventoryGridWidget::ShowInspectPopup(UQRItemInstance* Item)
 
 	// Show real worn-slot differences, with cost metrics scored in reverse.
 	const UQRItemInstance* Worn = nullptr;
-	const FString Code = Def->ItemId.ToString().ToUpper();
 	if (Def->ContainerSlot!=EQRContainerSlotType::None) Worn = Inventory->GetEquippedContainer(Def->ContainerSlot);
-	else if (Code.StartsWith(TEXT("ARM_")))
-	{
-		if (Code.Contains(TEXT("HELM"))) Worn = Inventory->EquippedHelm.Get();
-		else if (Code.Contains(TEXT("CHEST"))) Worn = Inventory->EquippedChestArmour.Get();
-		else if (Code.Contains(TEXT("LEGS"))) Worn = Inventory->EquippedLegsArmour.Get();
-	}
+	else if (Def->WearSlot!=EQRArmourSlot::None) Worn = Inventory->GetEquippedArmour(Def->WearSlot);
 	else if (Inventory->HandSlot && Inventory->HandSlot->Definition &&
 		Inventory->HandSlot->Definition->Category==Def->Category) Worn = Inventory->HandSlot.Get();
 	const float Coverage = UQRInventoryComponent::ArmourProtection(Def);
@@ -1378,6 +1412,8 @@ void UQRInventoryGridWidget::ShowInspectPopup(UQRItemInstance* Item)
 	Field(TEXT("Stack"),    FString::Printf(TEXT("%d / %d"),Item->Quantity,Def->MaxStackSize));
 	if (Def->MaxDurability > 0.0f)
 		Field(TEXT("Durability"), FString::Printf(TEXT("%.0f / %.0f"), Item->Durability < 0 ? Def->MaxDurability : Item->Durability, Def->MaxDurability));
+	if (!Def->RepairItemId.IsNone())
+		Field(TEXT("Repair"), FString::Printf(TEXT("%s, mends %.0f%%"), *QRRepairCost(Def), Def->RepairShare*100.f));
 	if (Def->Category==EQRItemCategory::Food)
 	{
 		const float Age=Item->SpoilProgress;
@@ -1503,7 +1539,7 @@ void UQRInventoryGridWidget::UpdateDrop(const FVector2D& Pointer)
 			int32 SX,SY;
 			Inventory->GetItemFootprint(GrabbedItem,SX,SY);
 			if (GrabbedItem->bRotated!=bGrabbedRotation) Swap(SX,SY);
-			if (Inventory->IsRectFree(Kind,X,Y,SX,SY,GrabbedItem))
+			if (Inventory->IsRectFree(Kind,X,Y,SX,SY,GrabbedItem) || Inventory->MergeTargetAt(GrabbedItem,Kind,X,Y,bGrabbedRotation))
 				DropCell = UQRInventoryCellButton::Pack(Kind,X,Y);
 			const FVector2D Start = G.LocalToAbsolute(FVector2D(X*CellSize,Y*CellSize));
 			const FVector2D End = G.LocalToAbsolute(FVector2D((X+SX)*CellSize,(Y+SY)*CellSize));

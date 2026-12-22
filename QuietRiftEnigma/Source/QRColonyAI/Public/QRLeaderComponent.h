@@ -37,6 +37,15 @@ struct QRCOLONYAI_API FQRLeaderDirective
 
 	UPROPERTY(BlueprintReadOnly)
 	bool bIsResolved = false;
+
+	// Times the timer has run out unanswered. The issuer reads it to
+	// apply the directive's own failure pressure and to give up on it.
+	UPROPERTY(BlueprintReadOnly)
+	int32 Escalations = 0;
+
+	// Hours until it escalates again after each escalation.
+	UPROPERTY(BlueprintReadOnly)
+	float ReescalateHours = 24.0f;
 };
 
 // A leader condition / debuff state
@@ -232,6 +241,14 @@ public:
 
 	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Leader")
 	void ResolveDirective(FName DirectiveId, float MoralBias = 0.0f);
+
+	// Drop a directive from the list, resolved or not. No morale change:
+	// call ResolveDirective first when it was answered.
+	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Leader")
+	void RemoveDirective(FName DirectiveId);
+
+	// The live entry, or null. Not kept across calls that add or remove.
+	const FQRLeaderDirective* FindDirective(FName DirectiveId) const;
 
 	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Leader")
 	void AddCondition(FQRLeaderCondition Condition);

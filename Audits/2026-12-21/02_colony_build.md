@@ -188,3 +188,112 @@ Stopped after item 4, at a finished item, for lack of room. **Not started:**
     that colonist should still react differently in a raid from the others.
 11. **Old save.** Load a v15 save: no errors, colonists at the colony average,
     missions present with a fresh expiry clock.
+
+---
+
+## Second build pass
+
+Two features: crop contamination that can really happen, and leader directives
+loaded from the design sheet. Nothing here has been compiled in Unreal. The
+offline checker (`Tools/CompileCheck`) could not type-check these files yet
+because its engine stubs are incomplete (`GameFramework/Character.h`,
+`Blueprint/UserWidget.h` and others are missing); its reflection pass accepted
+the changed headers. The rule headers are tested standalone and all five tests
+pass: `crop_rules`, `directive_rules`, `leadership`, `workforce`, `mission_rules`.
+Paths below are under `QuietRiftEnigma/`.
+
+### 1. Crop contamination
+
+**How it works now.** A bed answers to the mean pressure over its grow cycle,
+not one roll: `ToxicSoil + InfectedWater + SporeLoad + FarmerCrossContamScore`
+against the design threshold of 4.0. Half the threshold reads Contaminated
+(reversible); the full threshold when the crop ripens makes it Mutated. Only a
+crop with a mutant cultivar is vulnerable, which today means the Earth potato
+(`FOD_POTATO_EARTH` → `FOD_POTATO_MUTATED`). Native crops never mutate.
+
+| Term | Comes from | Player's remedy |
+|---|---|---|
+| Soil | The worldgen biome under the bed (thermal cracks 2.0, wet basins 1.5, fens / magnetic ridges / glass dunes 1.0, crater floors 0.5) | F on the bed holding a Wood Ash Bag, or "Lime" at the depot panel: −1.5 for 7 days |
+| Water | The nearest water within 60 m (pool 1.0, brine 2.0), remembered when the source streams out | Research Water Safety (halves it), or F with a canteen of safe water (250 mL = 12 h clean, up to 72 h) |
+| Spores | Mutated beds within 15 m (already existed) | Burn order |
+| Farmer | Hands score 0..3: +1 harvesting a native row, +1.5 harvesting an at-risk row, halves every 24 h | "Scrub up" at the depot panel (1 Wood Ash Bag from stores, 48 h clean) |
+
+- Rules: `Source/QuietRiftEnigma/Private/QRCropRules.h` (new), test `Tools/Tests/crop_rules.cpp` (new).
+- Bed: `Private/QRFarmPlotActor.cpp:156` (dose per tick), `:226` (soil, water, research survey every quarter game hour), `:361` (the "why and what to do" report), `:430` (F on a bed), `:475`/`:493` (save). Header `Public/QRFarmPlotActor.h`.
+- Farmers: `Private/QRNPCColonist.cpp:592` (a farmer tending a bed leaves their score on it), `:616` (score after a harvest); `Private/QRDepartment.cpp:190` (wears off). Fields `Public/QRNPCColonist.h:127-129`.
+- Depot panel: `Private/QRSettlementWidget.cpp:287` adds "FARM BEDS / Contamination": each pressed bed with its reason, burn order (press twice), lime, scrub up, sow potato from stores.
+- Save (v16, no bump): `QRSaveNet/Public/QRSaveTypes.h:370` (farmer hands), `:401` (`FQRPlotHygieneSaveData`), capture/apply `QRSaveNet/Private/QRSaveSnapshotLibrary.cpp:390`/`:395`, migration `QRSaveGameSystem.cpp:168`, game mode `Private/QRGameMode.cpp:794`, `:868`, `:1592`, `:1604`. Beds are matched by location because the build-piece capture is not mine to edit.
+- Starter farm: the second starter row is planted with potatoes when the item resolves (`QRGameMode.cpp:2912`).
+- Data: `Tools/EditorScripts/qr_append_crop_mutation.py` (new, idempotent, already run). Adds recipes `RC_FOD_POTATO_STEW` and `RC_FOD_MUTANT_POTATO_STEW`, tech nodes `TN_FARM_EARTH_CROPS` (free, by discovery of the potato) and `TN_FARM_MUTANT_CULTIVAR` (by discovery of a mutated potato). Both potato items were already in `DT_Items_Master.csv`; no item was added. Column counts verified by the script and by `qr_import_datatables.py --check` (0 unreachable nodes, 0 unreachable recipes).
+
+### 2. Leader directives
+
+**7 of 124 rows are offered.** The full list, with a reason for each of the
+other 117, is `Audits/2026-12-21/leader_directives_coverage.md` (generated).
+
+- Rules: `Private/QRDirectiveRules.h` (new): the clause grammar, the 12 measures the game really has, progress bars, board order, pressure. Test `Tools/Tests/directive_rules.cpp` (new).
+- Bindings: `Content/QuietRift/Data/DT_LeaderDirectiveBindings.csv` (new), one row per design row: trigger / objective / requires clauses and rewards, or the reason it is not offered. The design sheet itself is untouched.
+- Import: `Tools/EditorScripts/qr_import_leader_directives.py` (new). Skips the two title lines, validates every clause against the measure list read out of the C++ header and against the item and tech tables, writes the generated CSV, imports `/Game/QuietRift/Data/DT_LeaderDirectives`, writes the coverage report.
+- Runtime: `Private/QRLeaderDirectives.cpp` (new). `EvaluateDepartment` (`:254`) runs once per department head on the slow colony tick; `Read` (`:106`) is the only place the world is measured. Row struct and API: `Public/QRMissionDirector.h:150`, `:346-366`. Table reference: `Private/QRMissionDirector.cpp:24`.
+- Offered rows: `LD_WOODCUT_001`, `LD_MINER_001`, `LD_FARMER_003` (dirty hands), `LD_FARMER_008` (bed turning), `LD_ENGINEER_001` (walls needing repair), `LD_RESEARCH_003` (Water Safety), `LD_CIVIC_002` (colonists without a bunk).
+- Lifecycle: the trigger must hold while the head is at the desk (same patience formula the timber order used). At most two requests out, one per desk, higher priority then lower tier first. The colony leader carries each one (`AddDirective`), its patience clock costs leader morale each time it runs out, and each time also costs that department morale and shakes its head for 12 h. After three it is withdrawn with a 48 h condition on the leader. Answered: `ResolveDirective`, then leadership XP for the head, department or colony morale, and for timber the 24 h timber priority. No items are granted.
+- Leader component: `QRColonyAI/Public/QRLeaderComponent.h` gains `Escalations`, `ReescalateHours`, `RemoveDirective`, `FindDirective`; `Private/QRLeaderComponent.cpp:67`, `:115`, `:142`.
+- The two hard-coded orders: `Private/QRWorkOrders.cpp` is now three forwarders. A save with a live timber or stone order is picked up with its logs, stone and counted walls (`QRLeaderDirectives.cpp` `SeedLegacy`), and `WorkOrders` is kept in step so haulers and the settlement panel read what they always did.
+- Save (v16, no bump): `FQRDirectiveSaveData` (`QRSaveTypes.h:432`), capture/apply `QRSaveSnapshotLibrary.cpp:411`/`:416`, migration `QRSaveGameSystem.cpp:169`, game mode `QRGameMode.cpp:665`, `:1488`.
+- HUD: directives appear as mission rows with per-part progress; the old rotating timber/stone line is removed (`Private/QRMissionHUDWidget.cpp:314`). Colonist profile and settlement panel show any desk's concern (`QRDepartment.cpp:112`, `QRSettlementWidget.cpp` crew status).
+- Coordinator's extra fix: the dawn countdown reads the replicated clock (`QRMissionHUDWidget.cpp:122`).
+
+### Left out, and why
+
+- **The bed's own interaction prompt.** It needs four lines in `AQRCharacter::UpdateInteractPrompt`, which is off limits. `AQRFarmPlotActor::GetInteractVerb(Held)` and `GetPromptName()` are ready for it. F on a bed already works (the bed listens to `OnInteract`).
+- **Co-op guests get no toast** from F on a bed or from a directive; the action still applies on the host. There is no client message path I own.
+- **Old saves have no potatoes.** Only a new game's starter farm plants them; otherwise use "Sow Potato" with potatoes in the depot.
+- **117 directive rows**, each for the reason in the coverage report. The largest groups: no logistics routes or caches, no predator or herd tracking, no power grid, no negotiation or trade, and acts (drills, audits, talks) the game keeps no record of.
+- **`LD_RESEARCH_003` is the loosest reading**: "test water samples" is measured as the Water Safety node being unlocked. Remove it from the bindings if that is too generous.
+- **A desk with no head** leaves its live request frozen (as the timber order always did); pressure that built up is applied when a head next looks.
+- **The mission HUD still reads mission state from the game mode**, so a guest sees no mission rows. Only the clock was asked for.
+- **Not updated:** `CLAUDE.md` priorities 5 and 7 ("AddDirective has no caller" is no longer true) and `GDD_IMPLEMENTATION_STATUS.md`. They are not my files.
+- **One edit outside my files:** two lines in `Tools/EditorScripts/qr_import_datatables.py` (`EXTRA_WORLD_SOURCES`, lines 259-260) naming the potatoes as world sources, so its reachability check passes.
+
+### Risks at first compile
+
+1. `Public/QRMissionDirector.h` now includes `QRSaveTypes.h` and declares a `USTRUCT` row; if UHT objects, it will be to `FQRLeaderDirectiveRow`.
+2. `QRLeaderDirectives.cpp`: `FTCHARToUTF8` into `std::string_view`, `UDataTable::GetRowStruct()`, `StaticEnum<EQRNPCRole>()->GetValueByNameString`, and `TArray<int32>` assigned from a braced list are the calls I could not check against the real engine.
+3. `QRFarmPlotActor.cpp` binds `AQRCharacter::OnInteract` with `AddUniqueDynamic`; the handler is a `UFUNCTION(AActor*)` and must match that delegate's signature.
+4. Until the directive table is imported, the editor log shows one "failed to find DT_LeaderDirectives" line at start. That is expected; timber and stone still work from built-in copies of their rows.
+5. Shadowing: locals were named to avoid class members, but MSVC is the judge.
+
+### Editor steps for the user
+
+1. Compile, open the editor.
+2. Python console, in this order:
+
+```
+exec(open(r'D:\QuietRiftEnigma\Jim\QuietRiftEnigma\Tools\EditorScripts\qr_import_datatables.py').read())
+run(overwrite=True)
+```
+```
+exec(open(r'D:\QuietRiftEnigma\Jim\QuietRiftEnigma\Tools\EditorScripts\qr_import_leader_directives.py').read())
+run()
+```
+```
+exec(open(r'D:\QuietRiftEnigma\Jim\QuietRiftEnigma\Tools\EditorScripts\qr_seed_master_items.py').read())
+run()
+```
+
+3. Restart the editor once so the director picks up the new table.
+
+`qr_append_crop_mutation.py` has already been run on the CSVs; running it again changes nothing.
+
+### PIE checks
+
+1. **Potato row.** New Survival game. The second starter farm row should be potatoes. F on one with empty hands: a toast names soil, water, spores and hands and says the bed is clean.
+2. **Dirty hands.** Let the farmer harvest the tuber row, then tend the potatoes. F on a potato bed: hands are named as the cause. Depot panel → FARM BEDS → "Scrub up" with a Wood Ash Bag in stores: the cause clears on the next report.
+3. **Water.** Build a bed within 60 m of a pool: the report names raw water. Pour a safe canteen (F while holding it): water drops to zero and the canteen is emptier. An unsafe canteen is refused.
+4. **Mutation.** Leave a pressed potato bed to ripen (use the time skip): it turns Contaminated, then Mutated, and yields Mutated Potato. Picking one up unlocks the Mutant Cultivar node. "Burn" at the depot (press twice) clears the bed.
+5. **Save.** Save with a part-grown pressed bed and a dirty farmer; reload: the bed's report and the farmer's state are the same.
+6. **Timber order.** With a woodcutter lead at the desk and fewer than 8 logs in the depot near the office, wait about half a game day: "Empty Yard, Empty Walls" appears as a mission row with "Stock logs n/8 • Build or repair walls n/2". Fill it: leadership XP, timber priority for 24 h.
+7. **Old save.** Load a save with the timber order half done: the row shows the same logs and walls as before.
+8. **Pressure.** Ignore a request for 3 game days: a toast, the department's morale drops, the lead shows "Shaken". After the third time it is withdrawn.
+9. **Two at once.** Trigger three desks: only two requests are out; the third appears when one closes.
+10. **Farmer directive.** With a Farmer lead and a contaminated bed, "The Mutated Row" is issued; burning or curing the bed completes it.

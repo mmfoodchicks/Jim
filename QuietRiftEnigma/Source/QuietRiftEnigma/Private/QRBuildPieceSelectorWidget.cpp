@@ -83,7 +83,7 @@ TSharedRef<SWidget> UQRBuildPieceSelectorWidget::RebuildWidget()
 		Column->AddChildToVerticalBox(List)->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
 
 		Column->AddChildToVerticalBox(QRFieldUI::Rule(WidgetTree,QRFieldUI::Action,2))->SetPadding(FMargin(0,8));
-		QRFieldMenu::Wrap(WidgetTree,Column,TEXT("Preview any unlocked plan. You pay when you place it."),12,QRFieldUI::Soft,6);
+		QRFieldMenu::Wrap(WidgetTree,Column,TEXT("Preview any unlocked plan. Placing it takes the materials from your pack first, then from depots within reach of the spot."),12,QRFieldUI::Soft,6);
 		QRFieldUI::Line(WidgetTree,Column,TEXT("LMB Place    R Rotate    B Plans    F Dismantle    G Exit"),11,QRFieldUI::Ice,10,8);
 		CloseButton = QRFieldUI::MenuAction(WidgetTree,Column,TEXT("Close picker"));
 		CloseButton->OnClicked.AddDynamic(this, &UQRBuildPieceSelectorWidget::HandleClose);
@@ -177,8 +177,7 @@ void UQRBuildPieceSelectorWidget::RebuildList(bool bReset)
 			for (const auto& Cost : Piece->MaterialCost)
 			{
 				if (Cost.bIsReusable) continue;
-				Parts.Add(FString::Printf(TEXT("%s  %d/%d"),*FQRItemCatalog::DisplayNameOf(Cost.ItemId).ToString(),
-					Build->CountAvailable(Cost.ItemId),Cost.Quantity));
+				Parts.Add(Build->CostLine(Cost));
 			}
 			const FString CostText = Parts.IsEmpty() ? FString(TEXT("No materials needed")) : FString::Join(Parts,TEXT("    •    "));
 			if (!Query.IsEmpty() && !Name.Contains(Query) && !Category.Contains(Query) &&

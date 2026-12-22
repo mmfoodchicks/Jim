@@ -1,5 +1,6 @@
 #include "QRCarcassSite.h"
 #include "QRCarrion.h"
+#include "QRCarcassBody.h"
 #include "QRWorldItem.h"
 #include "QRWildlifeBase.h"
 #include "QRWildlifeActor.h"
@@ -120,8 +121,11 @@ void AQRCarcassSite::EndPlay(const EEndPlayReason::Type Reason)
 	GetWorldTimerManager().ClearTimer(PulseTimer);
 	GetWorldTimerManager().ClearTimer(CrawlTimer);
 	if (HasAuthority() && Reason==EEndPlayReason::Destroyed)
+	{
 		for (auto& Stack:Portions)
 			if (auto* Drop=Stack.Item.Get()) Drop->Destroy();
+		if (auto* Body=Cuts.Get()) Body->Destroy();
+	}
 	Super::EndPlay(Reason);
 }
 
@@ -141,9 +145,24 @@ void AQRCarcassSite::Track(AQRWorldItem* Drop)
 	Meat+=Drop->Quantity;
 }
 
+void AQRCarcassSite::Attach(AQRCarcassBody* Body)
+{
+	Cuts=Body;
+	UpdateMeat();
+}
+
+void AQRCarcassSite::Stripped()
+{
+	if (!HasAuthority()) return;
+	Meat=0;
+	// Leave the picked frame a moment, then clear it and this site.
+	if (AActor* Body=GetOwner()) Body->SetLifeSpan(40.f);
+	SetLifeSpan(41.f);
+}
+
 void AQRCarcassSite::UpdateMeat()
 {
-	Meat=0;
+	Meat=Cuts.IsValid() ? Cuts->MeatLeft() : 0;
 	for (const auto& Stack:Portions)
 		if (const auto* Drop=Stack.Item.Get()) Meat+=Drop->Quantity;
 }
@@ -154,7 +173,7 @@ bool AQRCarcassSite::HasFood() const
 	if (!HasAuthority()) return true;
 	for (const auto& Stack:Portions)
 		if (Stack.Item.IsValid() && Stack.Item->Quantity>0) return true;
-	return false;
+	return Cuts.IsValid() && Cuts->MeatLeft()>0;
 }
 
 bool AQRCarcassSite::Feed()
@@ -169,6 +188,12 @@ bool AQRCarcassSite::Feed()
 			UpdateMeat();
 			return true;
 		}
+	}
+	if (Cuts.IsValid() && Cuts->TakeBite())
+	{
+		NextMeal=GetWorld()->GetTimeSeconds()+12.f;
+		UpdateMeat();
+		return true;
 	}
 	return false;
 }
@@ -238,9 +263,12 @@ void AQRCarcassSite::Pulse()
 			return;
 		}
 		if (QRCarrion::Stage(Age)!=QRCarrion::Stage(Previous))
+		{
 			for (auto& Stack:Portions)
 				if (auto* Drop=Stack.Item.Get())
 					QRCarrion::Reduce(Drop,QRCarrion::Remaining(Stack.Initial,Drop->Quantity,Previous,Age));
+			if (auto* Body=Cuts.Get()) Body->Spoil(Previous,Age);
+		}
 		UpdateMeat();
 		if (Age>=LastSurvey+5)
 		{

@@ -57,7 +57,7 @@ namespace QRCollisionCheckDetail
 			for (const TCHAR* Param : {TEXT("BaseColorTex"), TEXT("NormalTex"), TEXT("ORMTex")})
 			{
 				UTexture* Tex = nullptr;
-				if (!MI->GetTextureParameterValue(FHashedMaterialParameterInfo(FName(Param)), Tex)) continue;
+				if (!MI->GetTextureParameterValue(FHashedMaterialParameterInfo(FName(Param)), Tex, false)) continue;
 				if (!Tex) return FString::Printf(TEXT("%s has no %s"), *MI->GetName(), Param);
 				if (Tex->GetName() == TEXT("DefaultTexture"))
 					return FString::Printf(TEXT("%s %s is the engine DefaultTexture (grey checker)"), *MI->GetName(), Param);
@@ -92,7 +92,7 @@ namespace QRCollisionCheckDetail
 			++Checked;
 			const bool bWantsBlock = C->IsCollisionEnabled() &&
 				C->GetCollisionResponseToChannel(ECC_Pawn) == ECR_Block;
-			if (bWantsBlock && !BlocksPawns(Mesh))
+			if (bWantsBlock && !QRCollisionCheck::BlocksPawns(Mesh))
 			{
 				++NoCollision;
 				UE_LOG(LogTemp, Warning, TEXT("[QRDiag] WALK-THROUGH %s: component blocks Pawn but the mesh has no simple collision and is not Complex-As-Simple"), *Who);

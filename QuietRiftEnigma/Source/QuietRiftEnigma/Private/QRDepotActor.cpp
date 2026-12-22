@@ -4,6 +4,9 @@
 #include "Components/SphereComponent.h"
 #include "Engine/StaticMesh.h"
 #include "UObject/ConstructorHelpers.h"
+#include "QRBuildSupplyRules.h"
+#include "Engine/World.h"
+#include "EngineUtils.h"
 
 AQRDepotActor::AQRDepotActor()
 {
@@ -55,4 +58,21 @@ AQRDepotActor::AQRDepotActor()
 	Storage->MaxCarryWeightKg=Storage->BaseCarryWeightKg=650.f;
 	Storage->MaxVolumeLiters=Storage->BaseVolumeLiters=900.f;
 	DisplayName = FText::FromString(TEXT("Storage Depot"));
+}
+
+void AQRDepotActor::StoragesServing(const UWorld* World, const FVector& Site,
+	TArray<UQRInventoryComponent*>& Out)
+{
+	Out.Reset();
+	if (!World) return;
+	struct FNear { UQRInventoryComponent* Store; double Dist; };
+	TArray<FNear> Near;
+	for (TActorIterator<AQRDepotActor> It(World); It; ++It)
+	{
+		if (!It->Storage) continue;
+		const double Dist=FVector::Dist(It->GetActorLocation(),Site);
+		if (QRBuildSupply::DepotServes(Dist,It->PullRadiusCm)) Near.Add({It->Storage.Get(),Dist});
+	}
+	Near.Sort([](const FNear& A, const FNear& B) { return A.Dist<B.Dist; });
+	for (const FNear& Entry : Near) Out.Add(Entry.Store);
 }

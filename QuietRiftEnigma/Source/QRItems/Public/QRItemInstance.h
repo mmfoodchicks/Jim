@@ -20,6 +20,12 @@ public:
 	UPROPERTY(BlueprintReadOnly, Replicated, Category = "Item")
 	TObjectPtr<const UQRItemDefinition> Definition = nullptr;
 
+	// The same thing by name. A definition the runtime catalog built (an item
+	// with no seeded asset) has no path to send, so its pointer reaches a
+	// guest as null; the guest builds its own from this.
+	UPROPERTY(ReplicatedUsing = OnRep_DefinitionId)
+	FName DefinitionId;
+
 	UPROPERTY(BlueprintReadOnly, Category = "Item", ReplicatedUsing = OnRep_Quantity)
 	int32 Quantity = 1;
 
@@ -40,12 +46,12 @@ public:
 	EQREdibilityState EdibilityState = EQREdibilityState::Unknown;
 
 	// Liquid carried (canteens, F10 W2). 0 on every other item. Save v9.
-	UPROPERTY(BlueprintReadOnly, Replicated, Category = "Item|Liquid")
+	UPROPERTY(BlueprintReadOnly, ReplicatedUsing = OnRep_Liquid, Category = "Item|Liquid")
 	int32 LiquidML = 0;
 
 	// True when the carried liquid is safe to drink (filtered / boiled).
 	// Mixing rule on a fill: (LiquidML == 0) ? bNewSafe : (bLiquidSafe && bNewSafe).
-	UPROPERTY(BlueprintReadOnly, Replicated, Category = "Item|Liquid")
+	UPROPERTY(BlueprintReadOnly, ReplicatedUsing = OnRep_Liquid, Category = "Item|Liquid")
 	bool bLiquidSafe = false;
 
 	// Rounds in this weapon's magazine (F10-3), so swapping guns keeps
@@ -104,6 +110,16 @@ public:
 	// split, transfer) goes through this so new fields can't be dropped.
 	void CopyStateFrom(const UQRItemInstance* Other);
 
+	// Whether two stacks may become one: the same item, equally worn, nothing
+	// poured or loaded into either, and good food never with food gone off.
+	// Ignores how much room is left.
+	bool CanMergeWith(const UQRItemInstance* Other) const;
+
+	// Takes up to Count of From into this stack and returns how many fitted.
+	// The caller takes them off From. Freshness averages by amount, so one old
+	// berry no longer ages nineteen fresh ones, and mixing never resets rot.
+	int32 Absorb(const UQRItemInstance& From, int32 Count);
+
 	// F10-11: "600 mL, unsafe" / "empty" for a liquid container (canteen),
 	// "" for anything else. Hotbar label + inventory inspect.
 	FString GetLiquidLabel() const;
@@ -117,6 +133,9 @@ public:
 
 private:
 	UFUNCTION()
+	void OnRep_DefinitionId();
+
+	UFUNCTION()
 	void OnRep_Quantity();
 
 	UFUNCTION()
@@ -124,6 +143,9 @@ private:
 
 	UFUNCTION()
 	void OnRep_Spoil();
+
+	UFUNCTION()
+	void OnRep_Liquid();
 
 	UFUNCTION()
 	void OnRep_Placement();

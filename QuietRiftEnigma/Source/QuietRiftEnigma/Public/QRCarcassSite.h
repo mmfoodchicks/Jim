@@ -5,6 +5,7 @@
 #include "QRCarcassSite.generated.h"
 
 class AQRWorldItem;
+class AQRCarcassBody;
 class UInstancedStaticMeshComponent;
 class USphereComponent;
 class UStaticMeshComponent;
@@ -21,6 +22,11 @@ public:
 	static AQRCarcassSite* ForBody(const AActor* Body);
 	static AQRCarcassSite* FindFood(UWorld* World,const FVector& From,bool bPredator);
 	void Track(AQRWorldItem* Drop);
+	// The meat still on the body counts as food here, spoils by stage and
+	// can be eaten by scavengers, like loose portions.
+	void Attach(AQRCarcassBody* Body);
+	// Worked down to nothing: the remains go soon.
+	void Stripped();
 	bool Feed();
 	bool HasFood() const;
 	FString Readout() const;
@@ -36,6 +42,7 @@ private:
 		int32 Initial;
 	};
 	TArray<FPortions> Portions;
+	TWeakObjectPtr<AQRCarcassBody> Cuts;
 	FName SpeciesId;
 	double BornAt = 0;
 	double Lifetime = 400;

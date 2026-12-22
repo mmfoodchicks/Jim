@@ -4,6 +4,7 @@
 #include "Components/ActorComponent.h"
 #include "Engine/DataTable.h"
 #include "QRTypes.h"
+#include "QRSaveTypes.h"
 #include "QRMissionDirector.generated.h"
 
 
@@ -137,6 +138,43 @@ struct QUIETRIFTENIGMA_API FQRMissionTemplateRow : public FTableRowBase
 	float ScoutRadiusMeters = 30.0f;
 };
 
+
+/**
+ * One leader directive the game can offer. Built by
+ * Tools/EditorScripts/qr_import_leader_directives.py from the design
+ * sheet (DT_MissionsLeaderDirectives.csv) and DT_LeaderDirectiveBindings.csv;
+ * only rows whose trigger and objective the game can measure are imported.
+ * Trigger / Objective / Requires use the clause grammar in QRDirectiveRules.h.
+ */
+USTRUCT(BlueprintType)
+struct QUIETRIFTENIGMA_API FQRLeaderDirectiveRow : public FTableRowBase
+{
+	GENERATED_BODY()
+
+	// The department whose head asks.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) EQRNPCRole LeaderRole = EQRNPCRole::Unassigned;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) int32 Tier = 0;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) FText Title;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) FString Trigger;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) FString Objective;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) FString Requires;
+	// One label per objective clause, ';' separated.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) FString PartLabels;
+	// What the head says while the problem lasts.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) FText Concern;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) int32 Priority = 5;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) float Severity = 0.5f;
+	// Hours of patience per escalation; 0 = by tier.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) float EscalateHours = 0.0f;
+	// Hours before it can be asked again once answered; 0 = once only.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) float RepeatHours = 0.0f;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) float RewardXP = 0.0f;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) float RewardDeptMorale = 0.0f;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) float RewardColonyMorale = 0.0f;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) FName RewardFocus;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) float RewardFocusHours = 0.0f;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) FText FailureText;
+};
 
 /**
  * One live mission instance derived from a template.
@@ -300,6 +338,30 @@ public:
 	// Close a directive. Completed broadcasts OnMissionCompleted; a
 	// withdrawn one just leaves the board.
 	void EndDirective(FName DirectiveId, bool bCompleted);
+
+	// ── Department directives (DT_LeaderDirectives) ─────────────
+	// /Game/QuietRift/Data/DT_LeaderDirectives. Without it only the two
+	// requests the game always had (timber, stone) are offered.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "QR|Missions|Config")
+	TObjectPtr<UDataTable> LeaderDirectiveTable;
+
+	// Where each row stands. Saved through FQRSaveSnapshot::CaptureDirectives.
+	UPROPERTY()
+	TArray<FQRDirectiveSaveData> DirectiveStates;
+
+	// One department head looks at the colony (server, slow tick). May
+	// issue that desk's most pressing request, and measures, escalates,
+	// completes or withdraws the one already out.
+	void EvaluateDepartment(class AQRNPCColonist* Head, const FVector& Office, float Hours, bool bOnDuty);
+
+	// A wall was finished or repaired; counts once per wall toward any
+	// active request with a "Count WallsDone" clause.
+	void NoteWallDone(const FGuid& WallId);
+
+	// What a desk currently wants, for the colonist and settlement panels:
+	// the live request with its progress (when bActiveToo), else the
+	// concern its head is waiting to raise, else empty.
+	FString DeskSummary(EQRNPCRole Desk, bool bActiveToo) const;
 
 	// Subscribe to gameplay events on the local player's components.
 	// Called from BeginPlay; safe to re-call when the player respawns.

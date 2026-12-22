@@ -11,6 +11,7 @@
 #include "QRUISound.h"
 #include "QRUIInput.h"
 #include "QRLoadingScreenSubsystem.h"
+#include "Prologue/QRPrologueSubsystem.h"
 #include "Blueprint/WidgetTree.h"
 #include "Components/CanvasPanel.h"
 #include "Components/CanvasPanelSlot.h"
@@ -76,6 +77,29 @@ TSharedRef<SWidget> UQRPauseMenuWidget::RebuildWidget()
 		ResumeButton        = MakeMenuButton(Column, TEXT("Resume"));
 		SaveButton          = MakeMenuButton(Column, TEXT("Save Game"));
 		SettingsButton      = MakeMenuButton(Column, TEXT("Settings"));
+		// On the prologue ship: no save (the ship keeps its own log), and the ways past it.
+		UQRPrologueSubsystem* Prologue = UQRPrologueSubsystem::Get(this);
+		const bool bOnShip = Prologue && Prologue->IsPrologueWorld();
+		if (bOnShip)
+		{
+			SaveButton->SetVisibility(ESlateVisibility::Collapsed);
+			if (Prologue->GetState() < EQRPrologueState::Handoff)
+			{
+				if (!Prologue->GetSkipOfferStation().IsNone())
+				{
+					SkipStationButton = MakeMenuButton(Column, TEXT("Skip this station"));
+					SkipStationButton->OnClicked.AddDynamic(this, &UQRPauseMenuWidget::HandleSkipStation);
+				}
+				if (Prologue->GetState() == EQRPrologueState::ShipOpen)
+				{
+					SkipAssessmentButton = MakeMenuButton(Column, TEXT("Skip assessment"));
+					SkipAssessmentButton->OnClicked.AddDynamic(this, &UQRPauseMenuWidget::HandleSkipAssessment);
+				}
+				SkipPrologueButton = QRFieldUI::MenuAction(WidgetTree,Column,TEXT("Skip prologue"),&SkipPrologueLabel);
+				QRFieldUI::MenuStyle(SkipPrologueButton,QRFieldUI::MenuRow);
+				SkipPrologueButton->OnClicked.AddDynamic(this, &UQRPauseMenuWidget::HandleSkipPrologue);
+			}
+		}
 		Column->AddChildToVerticalBox(QRFieldUI::Rule(WidgetTree,QRFieldUI::Action,2))->SetPadding(FMargin(0,9));
 		QuitToMenuButton    = MakeMenuButton(Column, TEXT("Quit to Main Menu"));
 		QuitToDesktopButton = MakeMenuButton(Column, TEXT("Quit to Desktop"));
@@ -93,7 +117,8 @@ TSharedRef<SWidget> UQRPauseMenuWidget::RebuildWidget()
 		if (!GM || !GM->SaveSystem)
 		{
 			SaveButton->SetIsEnabled(false);
-			SetSaveStatus(!GM && !bSolo ? TEXT("Only the host can save.") : TEXT("Saving unavailable."),QRFieldUI::Soft);
+			SetSaveStatus(bOnShip ? TEXT("The ship keeps its own log.")
+				: (!GM && !bSolo ? TEXT("Only the host can save.") : TEXT("Saving unavailable.")),QRFieldUI::Soft);
 		}
 	}
 	return Super::RebuildWidget();
@@ -152,6 +177,39 @@ void UQRPauseMenuWidget::HandleResume()
 	// F7-2: a modal open under the pause menu (inventory, codex, bench)
 	// keeps focus instead of being stranded with game input on.
 	QRUIInput::ReturnToGame(PC);
+}
+
+void UQRPauseMenuWidget::ResumeThenSkip(EQRPrologueSkip What)
+{
+	// Unpause first: the director acts on the request at once and its clocks must be running.
+	UQRPrologueSubsystem* Prologue = UQRPrologueSubsystem::Get(this);
+	HandleResume();
+	if (Prologue) Prologue->RequestSkip(What);
+}
+
+void UQRPauseMenuWidget::HandleSkipStation()
+{
+	ResumeThenSkip(EQRPrologueSkip::Station);
+}
+
+void UQRPauseMenuWidget::HandleSkipAssessment()
+{
+	ResumeThenSkip(EQRPrologueSkip::Assessment);
+}
+
+void UQRPauseMenuWidget::HandleSkipPrologue()
+{
+	// Two clicks within four seconds, like New Game over a save.
+	const double Now = FPlatformTime::Seconds();
+	if (SkipPrologueArmedAt > 0.0 && Now - SkipPrologueArmedAt <= 4.0)
+	{
+		ResumeThenSkip(EQRPrologueSkip::Prologue);
+		return;
+	}
+	SkipPrologueArmedAt = Now;
+	QRUISound::PlayClick(this);
+	if (SkipPrologueLabel) SkipPrologueLabel->SetText(FText::FromString(TEXT("Skip to the surface? Click again")));
+	if (SkipPrologueButton) QRFieldUI::MenuStyle(SkipPrologueButton,QRFieldUI::Danger);
 }
 
 void UQRPauseMenuWidget::HandleSave()

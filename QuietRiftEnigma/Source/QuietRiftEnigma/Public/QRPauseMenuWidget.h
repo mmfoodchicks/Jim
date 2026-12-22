@@ -9,6 +9,7 @@ class UCanvasPanel;
 class UBorder;
 class UVerticalBox;
 class UTextBlock;
+enum class EQRPrologueSkip : uint8;
 
 /**
  * Left-aligned pause actions over the current world. Save feedback
@@ -62,6 +63,18 @@ private:
 
 	// Quit to Menu already handed to the loading screen: a second click or
 	// key press must not save + travel again.
+	// ── Prologue ship only (PROLOGUE_DESIGN.md 9.6) ──────────────
+	// Built when UQRPrologueSubsystem::IsPrologueWorld(); null everywhere else.
+	UPROPERTY() TObjectPtr<UButton> SkipStationButton = nullptr;
+	UPROPERTY() TObjectPtr<UButton> SkipAssessmentButton = nullptr;
+	UPROPERTY() TObjectPtr<UButton> SkipPrologueButton = nullptr;
+	UPROPERTY() TObjectPtr<UTextBlock> SkipPrologueLabel = nullptr;
+	double SkipPrologueArmedAt = 0.0;
+	UFUNCTION() void HandleSkipStation();
+	UFUNCTION() void HandleSkipAssessment();
+	UFUNCTION() void HandleSkipPrologue();
+	void ResumeThenSkip(EQRPrologueSkip What);
+
 	void RestoreAfterTravelFailure();
 	TWeakObjectPtr<class APawn> TravelPawn;
 	bool bQuitToMenuStarted = false;

@@ -1,6 +1,9 @@
 #include "QRBuildModeComponent.h"
 #include "QRBuildPieceTag.h"
 #include "QRRemovalRules.h"
+#include "QRBuildSupplyRules.h"
+#include "QRBuildPieceActor.h"
+#include "QRGameState.h"
 #include "QRHaulerComponent.h"
 #include "QRItemInstance.h"
 #include "QRFramePiece.h"
@@ -143,7 +146,9 @@ UQRBuildModeComponent::UQRBuildModeComponent()
 {
 	PrimaryComponentTick.bCanEverTick = true;
 	PrimaryComponentTick.bStartWithTickEnabled = false; // ticks only while in build mode
-	SetIsReplicatedByDefault(false); // local preview, host-only placement
+	// No replicated state: the preview is local. Replicated so a guest's
+	// placement and dismantle requests (server RPCs) have a channel.
+	SetIsReplicatedByDefault(true);
 }
 
 void UQRBuildModeComponent::BeginPlay()
@@ -414,8 +419,7 @@ void UQRBuildModeComponent::Readout(const FQRBuildPieceRow* Row)
 	if (IsCreative()) Costs.Add(TEXT("Creative   /   Unlimited materials"));
 	else for (const auto& Cost : Row->MaterialCost)
 	{
-		if (!Cost.bIsReusable) Costs.Add(FString::Printf(TEXT("%s  %d/%d"),
-			*FQRItemCatalog::DisplayNameOf(Cost.ItemId).ToString(),CountAvailable(Cost.ItemId),Cost.Quantity));
+		if (!Cost.bIsReusable) Costs.Add(CostLine(Cost));
 	}
 	FString Title=Row->DisplayName.IsEmpty() ? FQRItemCatalog::PrettyName(CurrentPieceId) : Row->DisplayName.ToString();
 	FString Status=bCurrentPlacementValid ? AQRFramePiece::Hint(CurrentPieceId) : LastBlockerReason.ToString();
@@ -454,58 +458,76 @@ void UQRBuildModeComponent::UpdateGhost()
 	UCameraComponent* Cam = O->FindComponentByClass<UCameraComponent>();
 	if (!Cam) return;
 
-	const FVector  Start   = Cam->GetComponentLocation();
-	const FVector  Forward = Cam->GetForwardVector();
-	const bool bFrame=AQRFramePiece::Plans().Contains(CurrentPieceId);
-	const FVector End=Start+Forward*(bFrame ? FMath::Max(750.f,PlacementDistance) : PlacementDistance);
+	FVector  TargetLoc = FVector::ZeroVector;
+	FRotator TargetRot = FRotator::ZeroRotator;
+	FText Reason;
+	const bool bGeomOK=SolvePlacement(CurrentPieceId,Cam->GetComponentLocation(),Cam->GetForwardVector(),
+		CurrentGhostYaw,TargetLoc,TargetRot,Reason);
+	GhostActor->SetActorLocation(TargetLoc);
+	GhostActor->SetActorRotation(TargetRot);
+
+	// The cost is counted at the ghost: the pack plus the depots that
+	// reach this spot. Host and guest run the same check; the host runs it
+	// again when a guest asks to place.
+	const bool bMatsOK=HasMaterialsFor(CurrentPieceId);
+	if (!bMatsOK) Reason=MissingMaterialText(CurrentPieceId);
+	bCurrentPlacementValid = bGeomOK && bMatsOK;
+	LastBlockerReason      = bCurrentPlacementValid ? FText::GetEmpty() : Reason;
+	UpdateGhostMaterial(bCurrentPlacementValid);
+}
+
+bool UQRBuildModeComponent::IsCampPiece(FName PieceId)
+{
+	return PieceId==CookfireId() || PieceId==AQRFieldShelter::PieceId() || PieceId==AQRBedroll::BedrollId();
+}
+
+bool UQRBuildModeComponent::SolvePlacement(FName PieceId, const FVector& Eye, const FVector& Aim, float Yaw,
+	FVector& OutLocation, FRotator& OutRotation, FText& OutReason) const
+{
+	const FQRBuildPieceRow* Row=FindPieceRow(PieceId);
+	AActor* Builder=GetOwner();
+	UWorld* W=GetWorld();
+	OutLocation=Eye;
+	OutRotation=FRotator(0.0f,Yaw,0.0f);
+	if (!Row || !Builder || !W)
+	{
+		OutReason=FText::FromString(TEXT("Unknown plan."));
+		return false;
+	}
+	const bool bFrame=AQRFramePiece::Plans().Contains(PieceId);
+	const FVector End=Eye+Aim*(bFrame ? FMath::Max(750.f,PlacementDistance) : PlacementDistance);
 
 	// Default placement: at PlacementDistance straight ahead, on whatever
 	// the trace hits (ground / wall / existing piece).
 	FHitResult Hit;
-	FCollisionQueryParams P(SCENE_QUERY_STAT(QRBuildGhost), false, O);
-	UWorld* W = GetWorld();
-	if (!W) return;
-	const bool bHit = W->LineTraceSingleByChannel(Hit, Start, End, ECC_Visibility, P);
+	FCollisionQueryParams P(SCENE_QUERY_STAT(QRBuildGhost), false, Builder);
+	const bool bHit=W->LineTraceSingleByChannel(Hit,Eye,End,ECC_Visibility,P);
+	OutLocation=bHit ? Hit.ImpactPoint : End;
 
-	FVector  TargetLoc = bHit ? Hit.ImpactPoint : End;
-	FRotator TargetRot(0.0f, CurrentGhostYaw, 0.0f);
-
-	// Try to snap to a nearby existing piece's SOCKET_Snap*.
-	FVector  SnapLoc; FRotator SnapRot;
-	const bool bCamp=CurrentPieceId==CookfireId() || CurrentPieceId==AQRFieldShelter::PieceId() ||
-		CurrentPieceId==AQRBedroll::BedrollId();
-	FText Reason;
+	const bool bCamp=IsCampPiece(PieceId);
 	bool bGeomOK=false;
 	if (bFrame)
-		bGeomOK=AQRFramePiece::Solve(W,CurrentPieceId,Start,Hit,TargetLoc,TargetRot,Reason);
-	else if (!bCamp && FindSnapTransform(TargetLoc, SnapLoc, SnapRot))
+		bGeomOK=AQRFramePiece::Solve(W,PieceId,Eye,Hit,OutLocation,OutRotation,OutReason);
+	else
 	{
-		TargetLoc = SnapLoc;
-		TargetRot = SnapRot;
-		TargetRot.Yaw += CurrentGhostYaw;
-	}
-
-	GhostActor->SetActorLocation(TargetLoc);
-	GhostActor->SetActorRotation(TargetRot);
-
-	// Validate (no overlap with other pieces, materials available).
-	if (!bFrame)
-	{
-		if (!bHit) Reason=FText::FromString(TEXT("Aim at a solid surface."));
-		else bGeomOK=ValidatePlacement(TargetLoc,TargetRot,Row->Mesh.LoadSynchronous(),Reason);
+		// Try to snap to a nearby existing piece's SOCKET_Snap*.
+		FVector SnapLoc; FRotator SnapRot;
+		if (!bCamp && FindSnapTransform(OutLocation,SnapLoc,SnapRot))
+		{
+			OutLocation=SnapLoc;
+			OutRotation=SnapRot;
+			OutRotation.Yaw+=Yaw;
+		}
+		if (!bHit) OutReason=FText::FromString(TEXT("Aim at a solid surface."));
+		else bGeomOK=ValidatePlacement(PieceId,OutLocation,OutRotation,Row->Mesh.LoadSynchronous(),OutReason);
 	}
 	if (bCamp && (!bHit || Hit.ImpactNormal.Z<.93 || !Hit.GetComponent() ||
 		Hit.GetComponent()->GetCollisionObjectType()!=ECC_WorldStatic))
 	{
 		bGeomOK=false;
-		Reason=FText::FromString(TEXT("Aim at fairly level ground."));
+		OutReason=FText::FromString(TEXT("Aim at fairly level ground."));
 	}
-	const bool bMatsOK    = HasMaterialsFor(CurrentPieceId);
-	if (!bMatsOK) Reason = FText::FromString(TEXT("Missing materials"));
-	if (!O->HasAuthority()) Reason=FText::FromString(TEXT("Only the host can build."));
-	bCurrentPlacementValid = bGeomOK && bMatsOK && O->HasAuthority();
-	LastBlockerReason      = bCurrentPlacementValid ? FText::GetEmpty() : Reason;
-	UpdateGhostMaterial(bCurrentPlacementValid);
+	return bGeomOK;
 }
 
 bool UQRBuildModeComponent::FindSnapTransform(const FVector& AroundLocation,
@@ -564,12 +586,24 @@ bool UQRBuildModeComponent::FindSnapTransform(const FVector& AroundLocation,
 	return bFound;
 }
 
-bool UQRBuildModeComponent::ValidatePlacement(const FVector& Location, const FRotator& Rotation,
+bool UQRBuildModeComponent::ValidatePlacement(FName PieceId, const FVector& Location, const FRotator& Rotation,
 	UStaticMesh* Mesh, FText& OutReason) const
 {
-	if (!Mesh)
+	const bool bBed=PieceId==AQRBedroll::BedrollId();
+	const bool bTent=PieceId==AQRFieldShelter::PieceId();
+	const bool bFire=PieceId==CookfireId();
+	// The camp pieces use fixed footprints below; only the rest need a mesh
+	// to measure (stations placed by class may have no row mesh at all).
+	if (!Mesh && !bBed && !bTent && !bFire)
 	{
-		OutReason = FText::FromString(TEXT("Missing mesh"));
+		if (UClass* PieceClass=ResolvePieceClass(FindPieceRow(PieceId),PieceId))
+			if (const AActor* CDO=PieceClass->GetDefaultObject<AActor>())
+				if (const UStaticMeshComponent* Body=CDO->FindComponentByClass<UStaticMeshComponent>())
+					Mesh=Body->GetStaticMesh();
+	}
+	if (!Mesh && !bBed && !bTent && !bFire)
+	{
+		OutReason = FText::FromString(TEXT("This plan has no model yet. Check the mesh import."));
 		return false;
 	}
 
@@ -580,9 +614,6 @@ bool UQRBuildModeComponent::ValidatePlacement(const FVector& Location, const FRo
 	UWorld* W = GetWorld();
 	if (!W) return false;
 
-	const bool bBed=CurrentPieceId==AQRBedroll::BedrollId();
-	const bool bTent=CurrentPieceId==AQRFieldShelter::PieceId();
-	const bool bFire=CurrentPieceId==CookfireId();
 	const FBox LocalBounds = bBed ? FBox(FVector(-103,-46,0),FVector(103,46,20)) :
 		bTent ? FBox(FVector(-132,-101,0),FVector(132,101,155)) :
 		bFire ? FBox(FVector(-60,-60,0),FVector(60,60,90)) : Mesh->GetBoundingBox();
@@ -651,126 +682,250 @@ bool UQRBuildModeComponent::ValidatePlacement(const FVector& Location, const FRo
 		}
 		if (Other->FindComponentByClass<UQRBuildPieceTag>())
 		{
-			OutReason = FText::FromString(TEXT("Overlapping existing build piece"));
+			OutReason = FText::FromString(TEXT("Too close to another piece. Move it or rotate with R."));
 			return false;
 		}
 	}
 	return true;
 }
 
-int32 UQRBuildModeComponent::CountAvailable(FName ItemId) const
+int32 UQRBuildModeComponent::CountInPack(FName ItemId) const
 {
 	if (UQRInventoryComponent* Inv = GetOwnerInventory()) return Inv->CountItem(ItemId);
 	return 0;
 }
 
+FVector UQRBuildModeComponent::SupplySite() const
+{
+	if (GhostActor) return GhostActor->GetActorLocation();
+	return GetOwner() ? GetOwner()->GetActorLocation() : FVector::ZeroVector;
+}
+
+const TArray<TWeakObjectPtr<UQRInventoryComponent>>& UQRBuildModeComponent::DepotsFor(const FVector& Site) const
+{
+	// The picker asks once per material per plan; one depot walk a frame.
+	if (DepotCacheFrame!=GFrameCounter || !DepotCacheSite.Equals(Site,1.0))
+	{
+		DepotCacheFrame=GFrameCounter;
+		DepotCacheSite=Site;
+		DepotCache.Reset();
+		TArray<UQRInventoryComponent*> Found;
+		AQRDepotActor::StoragesServing(GetWorld(),Site,Found);
+		for (UQRInventoryComponent* Store : Found) DepotCache.Add(Store);
+	}
+	return DepotCache;
+}
+
+int32 UQRBuildModeComponent::CountInDepots(FName ItemId) const
+{
+	int32 Total=0;
+	for (const TWeakObjectPtr<UQRInventoryComponent>& Store : DepotsFor(SupplySite()))
+		if (Store.IsValid()) Total+=Store->CountItem(ItemId);
+	return Total;
+}
+
+int32 UQRBuildModeComponent::CountAvailable(FName ItemId) const
+{
+	return QRBuildSupply::Shown(CountInPack(ItemId),CountInDepots(ItemId));
+}
+
+FString UQRBuildModeComponent::CostLine(const FQRRecipeIngredient& Cost) const
+{
+	const int32 Pack=CountInPack(Cost.ItemId);
+	const int32 Stock=CountInDepots(Cost.ItemId);
+	FString Line=FString::Printf(TEXT("%s  %d/%d"),*FQRItemCatalog::DisplayNameOf(Cost.ItemId).ToString(),
+		QRBuildSupply::Shown(Pack,Stock),Cost.Quantity);
+	// Say where it comes from once a depot is paying part of it.
+	if (Stock>0 && Pack<Cost.Quantity)
+		Line+=FString::Printf(TEXT("  (%d carried + %d depot)"),Pack,Stock);
+	return Line;
+}
+
 bool UQRBuildModeComponent::IsCreative() const
 {
-	const auto* GM=GetWorld() ? GetWorld()->GetAuthGameMode<AQRGameMode>() : nullptr;
-	return GM && GM->bCreativeMode;
+	// The game state, not the game mode: a guest has no game mode.
+	return AQRGameState::IsCreativeMode(this);
 }
 
-static TMap<FName,int32> QRBuildTotals(const TArray<FQRRecipeIngredient>& Cost)
+namespace QRBuildCost
 {
-	TMap<FName,int32> Totals;
-	for (const auto& C : Cost)
-		if (!C.bIsReusable && C.Quantity>0) Totals.FindOrAdd(C.ItemId)+=C.Quantity;
-	return Totals;
+	static TMap<FName,int32> Totals(const TArray<FQRRecipeIngredient>& Cost)
+	{
+		TMap<FName,int32> Out;
+		for (const auto& C : Cost)
+			if (!C.bIsReusable && C.Quantity>0) Out.FindOrAdd(C.ItemId)+=C.Quantity;
+		return Out;
+	}
 }
 
-bool UQRBuildModeComponent::HasMaterialsFor(FName PieceId) const
+bool UQRBuildModeComponent::HasMaterialsAt(FName PieceId, const FVector& Site) const
 {
 	const FQRBuildPieceRow* Row=FindPieceRow(PieceId);
 	if (!Row) return false;
 	if (IsCreative()) return true;
-	for (const auto& Entry : QRBuildTotals(Row->MaterialCost))
-		if (CountAvailable(Entry.Key)<Entry.Value) return false;
+	const auto& Depots=DepotsFor(Site);
+	for (const auto& Entry : QRBuildCost::Totals(Row->MaterialCost))
+	{
+		int32 Have=CountInPack(Entry.Key);
+		for (const TWeakObjectPtr<UQRInventoryComponent>& Store : Depots)
+			if (Store.IsValid()) Have+=Store->CountItem(Entry.Key);
+		if (Have<Entry.Value) return false;
+	}
 	return true;
 }
 
-bool UQRBuildModeComponent::ConsumeMaterials(const TArray<FQRRecipeIngredient>& Cost)
+bool UQRBuildModeComponent::HasMaterialsFor(FName PieceId) const
+{
+	return HasMaterialsAt(PieceId,SupplySite());
+}
+
+FText UQRBuildModeComponent::MissingMaterialText(FName PieceId) const
+{
+	const FQRBuildPieceRow* Row=FindPieceRow(PieceId);
+	if (Row && !IsCreative())
+		for (const auto& Entry : QRBuildCost::Totals(Row->MaterialCost))
+		{
+			const int32 Have=CountAvailable(Entry.Key);
+			if (Have<Entry.Value)
+				return FText::FromString(FString::Printf(TEXT("Missing %d x %s (carried or in a depot within reach)"),
+					Entry.Value-Have,*FQRItemCatalog::DisplayNameOf(Entry.Key).ToString()));
+		}
+	return FText::FromString(TEXT("Missing materials"));
+}
+
+bool UQRBuildModeComponent::ConsumeMaterials(const TArray<FQRRecipeIngredient>& Cost, const FVector& Site)
 {
 	if (IsCreative()) return true;
-	auto* Inv=GetOwnerInventory();
-	if (!Inv) return false;
-	const auto Totals=QRBuildTotals(Cost);
-	for (const auto& Entry : Totals)
-		if (Inv->CountItem(Entry.Key)<Entry.Value) return false;
-	for (const auto& Entry : Totals)
-		if (!Inv->TryRemoveItem(Entry.Key,Entry.Value)) return false;
-	return true;
+	UQRInventoryComponent* Pack=GetOwnerInventory();
+	// Hold the depots for the whole payment: the plan and the take must
+	// read the same list in the same order.
+	TArray<UQRInventoryComponent*> Depots;
+	for (const TWeakObjectPtr<UQRInventoryComponent>& Store : DepotsFor(Site))
+		if (Store.IsValid() && Depots.Num()<QRBuildSupply::MaxDepots) Depots.Add(Store.Get());
+
+	struct FDraw { FName ItemId; QRBuildSupply::Split From; };
+	TArray<FDraw> Draws;
+	for (const auto& Entry : QRBuildCost::Totals(Cost))
+	{
+		int Stock[QRBuildSupply::MaxDepots]={};
+		for (int32 I=0; I<Depots.Num(); ++I) Stock[I]=Depots[I]->CountItem(Entry.Key);
+		const QRBuildSupply::Split From=QRBuildSupply::Plan(Entry.Value,Pack ? Pack->CountItem(Entry.Key) : 0,
+			Stock,Depots.Num());
+		if (!From.Paid()) return false;      // nothing has been taken yet
+		Draws.Add({Entry.Key,From});
+	}
+	bool bAll=true;
+	for (const FDraw& Draw : Draws)
+	{
+		if (Draw.From.FromPack>0 && !(Pack && Pack->TryRemoveItem(Draw.ItemId,Draw.From.FromPack))) bAll=false;
+		for (int32 I=0; I<Depots.Num(); ++I)
+			if (Draw.From.FromDepot[I]>0 && !Depots[I]->TryRemoveItem(Draw.ItemId,Draw.From.FromDepot[I])) bAll=false;
+	}
+	return bAll;
+}
+
+void UQRBuildModeComponent::ShowNotice(const FText& Message) const
+{
+	if (Message.IsEmpty()) return;
+	const APawn* Builder=Cast<APawn>(GetOwner());
+	const APlayerController* PC=Builder ? Cast<APlayerController>(Builder->GetController()) : nullptr;
+	if (AQRHUD* HUD=PC && PC->IsLocalController() ? Cast<AQRHUD>(PC->GetHUD()) : nullptr)
+		HUD->PushNotification(Message,5.0f,false);
 }
 
 bool UQRBuildModeComponent::TryConfirmPlacement()
 {
-	if (!bBuildModeActive || !GhostActor || !GetOwner()) return false;
-	const bool bCamp=CurrentPieceId==CookfireId() || CurrentPieceId==AQRFieldShelter::PieceId() ||
-		CurrentPieceId==AQRBedroll::BedrollId();
-	if (!GetOwner()->HasAuthority())
-	{
-		LastBlockerReason=FText::FromString(TEXT("Only the host can build."));
-		return false;
-	}
+	AActor* Builder=GetOwner();
+	if (!bBuildModeActive || !GhostActor || !Builder) return false;
 	UpdateGhost();
 	if (!bCurrentPlacementValid) { OnPlacementBlocked.Broadcast(LastBlockerReason); return false; }
 
-	const FQRBuildPieceRow* Row = FindPieceRow(CurrentPieceId);
-	if (!Row) return false;
+	const FName PieceId=CurrentPieceId;
+	const APawn* BuilderPawn=Cast<APawn>(Builder);
+	const APlayerController* BuilderPC=BuilderPawn ? Cast<APlayerController>(BuilderPawn->GetController()) : nullptr;
+	const bool bCrewBuild=BuilderPC && AQRFramePiece::CrewBuildable(PieceId) &&
+		(BuilderPC->IsInputKeyDown(EKeys::LeftShift) || BuilderPC->IsInputKeyDown(EKeys::RightShift));
 
-	UStaticMesh* Mesh = AQRFramePiece::MeshFor(CurrentPieceId,Row);
-	UClass* PieceClass = ResolvePieceClass(Row, CurrentPieceId);
-	if (!Mesh && !PieceClass) return false;
-
-	FText LockReason;
-	if (!IsPieceUnlocked(CurrentPieceId, LockReason))
+	if (!Builder->HasAuthority())
 	{
-		LastBlockerReason = LockReason;
+		// Guest: the ghost passed here; the host solves it again and decides.
+		const UCameraComponent* Cam=Builder->FindComponentByClass<UCameraComponent>();
+		UWorld* W=GetWorld();
+		if (!Cam || !W) return false;
+		const double Now=W->GetTimeSeconds();
+		if (Now<PlacePendingUntil) return true;      // one request at a time
+		PlacePendingUntil=Now+3.;
+		Server_RequestPlace(PieceId,Cam->GetComponentLocation(),Cam->GetForwardVector(),CurrentGhostYaw,bCrewBuild);
+		return true;
+	}
+
+	FText Reason;
+	const FTransform Pose(GhostActor->GetActorRotation(),GhostActor->GetActorLocation());
+	if (!PlaceSolved(PieceId,Pose,bCrewBuild,Reason))
+	{
+		LastBlockerReason=Reason;
 		OnPlacementBlocked.Broadcast(LastBlockerReason);
 		return false;
 	}
+	RemovalTarget.Reset();
+	if (IsCampPiece(PieceId)) ExitBuildMode();
+	else UpdateGhost();
+
+	// Structural pieces keep their preview for repeated placement.
+	return true;
+}
+
+AActor* UQRBuildModeComponent::PlaceSolved(FName PieceId, const FTransform& Pose, bool bCrewBuild, FText& OutReason)
+{
+	UWorld* W=GetWorld();
+	const FQRBuildPieceRow* Row=FindPieceRow(PieceId);
+	if (!W || !Row || !GetOwner() || !GetOwner()->HasAuthority())
+	{
+		OutReason=FText::FromString(TEXT("Unknown plan."));
+		return nullptr;
+	}
+	UStaticMesh* PieceMesh=AQRFramePiece::MeshFor(PieceId,Row);
+	UClass* PieceClass=ResolvePieceClass(Row,PieceId);
+	if (!PieceMesh && !PieceClass)
+	{
+		OutReason=FText::FromString(TEXT("This plan has no model yet. Check the mesh import."));
+		return nullptr;
+	}
+	if (!IsPieceUnlocked(PieceId,OutReason)) return nullptr;
 
 	// Check, spawn, THEN consume: materials used to be taken before the
 	// spawn, and a failed spawn refunded nothing.
-	if (!HasMaterialsFor(CurrentPieceId))
+	const FVector Site=Pose.GetLocation();
+	const FText Short=FText::FromString(TEXT("The materials are no longer there."));
+	if (!HasMaterialsAt(PieceId,Site)) { OutReason=Short; return nullptr; }
+
+	AActor* Piece=AQRFramePiece::Plans().Contains(PieceId)
+		? AQRFramePiece::Place(W,PieceMesh,PieceId,Pose,FGuid::NewGuid())
+		: SpawnPlacedPiece(W,PieceMesh,PieceId,Pose,FGuid::NewGuid(),PieceClass);
+	if (!Piece)
 	{
-		LastBlockerReason = FText::FromString(TEXT("Missing materials at confirm time"));
-		OnPlacementBlocked.Broadcast(LastBlockerReason);
-		return false;
+		OutReason=FText::FromString(TEXT("Could not place that here."));
+		return nullptr;
 	}
-
-	UWorld* W = GetWorld();
-	if (!W) return false;
-
-	const FTransform Xform(GhostActor->GetActorRotation(), GhostActor->GetActorLocation());
-	AActor* Piece=AQRFramePiece::Plans().Contains(CurrentPieceId)
-		? AQRFramePiece::Place(W,Mesh,CurrentPieceId,Xform,FGuid::NewGuid())
-		: SpawnPlacedPiece(W,Mesh,CurrentPieceId,Xform,FGuid::NewGuid(),PieceClass);
-	if (!Piece) return false;
-
-	if (!ConsumeMaterials(Row->MaterialCost))
+	if (!ConsumeMaterials(Row->MaterialCost,Site))
 	{
 		Piece->Destroy();
-		LastBlockerReason = FText::FromString(TEXT("Missing materials at confirm time"));
-		OnPlacementBlocked.Broadcast(LastBlockerReason);
-		return false;
+		OutReason=Short;
+		return nullptr;
 	}
 
-	if (bCamp)
+	if (IsCampPiece(PieceId))
 	{
 		if (auto* GM=W->GetAuthGameMode<AQRGameMode>(); GM && !GM->bCreativeMode)
-			GM->CompleteMission(CurrentPieceId==CookfireId() ? TEXT("FIELD_FIRE") : TEXT("FIELD_SHELTER"));
+			GM->CompleteMission(PieceId==CookfireId() ? TEXT("FIELD_FIRE") : TEXT("FIELD_SHELTER"));
 	}
 	if (auto* Frame=Cast<AQRFramePiece>(Piece))
 	{
-		const auto* BuilderPawn=Cast<APawn>(GetOwner());
-		const auto* BuilderPC=BuilderPawn ? Cast<APlayerController>(BuilderPawn->GetController()) : nullptr;
-		if (BuilderPC && AQRFramePiece::CrewBuildable(CurrentPieceId) &&
-			(BuilderPC->IsInputKeyDown(EKeys::LeftShift) || BuilderPC->IsInputKeyDown(EKeys::RightShift)))
-			Frame->RestoreWall(0.f,1.f,0.f);
+		if (bCrewBuild && AQRFramePiece::CrewBuildable(PieceId)) Frame->RestoreWall(0.f,1.f,0.f);
 		else
 		{
 			Frame->Assemble();
-			if (AQRFramePiece::CrewBuildable(CurrentPieceId))
+			if (AQRFramePiece::CrewBuildable(PieceId))
 				if (auto* Mode=W->GetAuthGameMode<AQRGameMode>()) Mode->RecordWall(Frame->Guid());
 		}
 	}
@@ -778,18 +933,66 @@ bool UQRBuildModeComponent::TryConfirmPlacement()
 	if (!IsCreative() && (Piece->IsA<AQRFramePiece>() || Piece->IsA<AQRFieldShelter>() ||
 		QRBuildRemoval::KindOf(Piece)!=QRRemoval::Kind::None))
 		if (auto* Paid=Piece->FindComponentByClass<UQRBuildPieceTag>())
-			for (const auto& Cost : QRBuildTotals(Row->MaterialCost))
+			for (const auto& Cost : QRBuildCost::Totals(Row->MaterialCost))
 				if (Cost.Value>=2) Paid->Salvage.Add(Cost.Key,Cost.Value/2);
-	RemovalTarget.Reset();
 	if (Piece->IsA<AQRCraftingBench>() || Piece->IsA<AQRFarmPlotActor>())
 		for (TActorIterator<AQRNPCColonist> It(W); It; ++It)
 			if (It->CanWorkJob()) It->RefreshWorkPost();
 	OnPiecePlaced.Broadcast(Piece);
-	if (bCamp) ExitBuildMode();
-	else UpdateGhost();
+	return Piece;
+}
 
-	// Structural pieces keep their preview for repeated placement.
-	return true;
+void UQRBuildModeComponent::Server_RequestPlace_Implementation(FName PieceId, FVector Eye, FVector Aim, float Yaw, bool bCrewBuild)
+{
+	// Nothing from the guest is trusted but the intent. The eye must be the
+	// pawn's own (within lag slack), and the placement is solved here from
+	// that eye, so reach, surface, snap, supports and overlap are the
+	// host's answers. Research and cost are checked in PlaceSolved.
+	FText Reason=FText::FromString(TEXT("Unknown plan."));
+	AActor* Piece=nullptr;
+	const APawn* Builder=Cast<APawn>(GetOwner());
+	if (Builder && FindPieceRow(PieceId) && !Eye.ContainsNaN() && !Aim.ContainsNaN() && FMath::IsFinite(Yaw))
+	{
+		const FVector PawnEye=Builder->GetPawnViewLocation();
+		const FVector TrustedEye=QRBuildSupply::EyeTrusted(FVector::Dist(Eye,PawnEye)) ? Eye : PawnEye;
+		FVector Location=FVector::ZeroVector;
+		FRotator Rotation=FRotator::ZeroRotator;
+		if (SolvePlacement(PieceId,TrustedEye,Aim.GetSafeNormal(),FMath::Fmod(Yaw,360.f),Location,Rotation,Reason))
+			Piece=PlaceSolved(PieceId,FTransform(Rotation,Location),bCrewBuild,Reason);
+	}
+	Client_PlaceResult(PieceId,Piece!=nullptr,Piece ? FText::GetEmpty() : Reason);
+}
+
+void UQRBuildModeComponent::Client_PlaceResult_Implementation(FName PieceId, bool bPlaced, const FText& Reason)
+{
+	PlacePendingUntil=0.;
+	if (bPlaced)
+	{
+		RemovalTarget.Reset();
+		if (bBuildModeActive && CurrentPieceId==PieceId && IsCampPiece(PieceId)) ExitBuildMode();
+		return;
+	}
+	LastBlockerReason=Reason;
+	OnPlacementBlocked.Broadcast(Reason);
+	ShowNotice(Reason);
+}
+
+void UQRBuildModeComponent::Server_RequestRemoval_Implementation(AActor* Piece)
+{
+	// Same reach as the F prompt, with slack for lag.
+	const AActor* Builder=GetOwner();
+	if (!Builder || !IsValid(Piece) ||
+		FVector::DistSquared(Builder->GetActorLocation(),Piece->GetActorLocation())>FMath::Square(900.))
+	{
+		Client_Notice(FText::FromString(TEXT("Aim at a nearby cabin piece.")));
+		return;
+	}
+	Client_Notice(RemovePiece(Piece));
+}
+
+void UQRBuildModeComponent::Client_Notice_Implementation(const FText& Message)
+{
+	ShowNotice(Message);
 }
 
 UClass* UQRBuildModeComponent::ResolvePieceClass(const FQRBuildPieceRow* Row, FName PieceId)
@@ -871,32 +1074,15 @@ AActor* UQRBuildModeComponent::SpawnPlacedPiece(UWorld* World, UStaticMesh* Mesh
 
 	if (!Mesh) return nullptr;
 
-	// Spawn the placed piece as a generic AActor + mesh component +
-	// UQRBuildPieceTag. Keeps the actor class simple while letting the
-	// build system find pieces later via the tag component.
-	FActorSpawnParameters Params;
-	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-	AActor* Piece = World->SpawnActor<AActor>(AActor::StaticClass(), Xform, Params);
+	// A mesh-only piece: AQRBuildPieceActor, a small replicated actor, so
+	// a co-op guest sees it and collides with it (it used to be a bare
+	// AActor that existed on the host alone). The mesh goes on before the
+	// actor finishes spawning: its Static component would refuse it after.
+	AQRBuildPieceActor* Piece = World->SpawnActorDeferred<AQRBuildPieceActor>(AQRBuildPieceActor::StaticClass(),
+		Xform, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
 	if (!Piece) return nullptr;
-
-	// Configure everything, root it and place it BEFORE registering. A bare
-	// AActor has no root, so the spawn transform was dropped; the old order
-	// then registered the component as Static and called SetWorldTransform,
-	// which the engine refuses for a registered Static component in a live
-	// world ("Mobility ... has to be 'Movable'") -- every piece landed at the
-	// world origin. Mesh before mobility: a registered Static component also
-	// refuses SetStaticMesh, should this ever be reordered.
-	UStaticMeshComponent* SMC = NewObject<UStaticMeshComponent>(Piece);
-	SMC->SetStaticMesh(Mesh);
-	SMC->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
-	// Match the object type to the mobility — a runtime StaticMeshComponent
-	// defaults to WorldDynamic, which the snap/overlap queries (and this
-	// class's own AllStaticObjects searches) never saw.
-	SMC->SetCollisionObjectType(ECC_WorldStatic);
-	SMC->SetMobility(EComponentMobility::Static);
-	Piece->SetRootComponent(SMC);
-	SMC->SetWorldTransform(Xform);
-	SMC->RegisterComponent();
+	Piece->InitPiece(Mesh, PieceId);
+	Piece->FinishSpawning(Xform);
 
 	UQRBuildPieceTag* Tag = NewObject<UQRBuildPieceTag>(Piece);
 	Tag->PieceId   = PieceId;
@@ -940,6 +1126,7 @@ void UQRBuildModeComponent::CapturePieceState(const AActor* Piece, FQRBuildableS
 			Out.CraftRecipeId      = C->CurrentRecipeId;
 			Out.CraftTimeRemaining = C->CurrentTaskTimeRemaining;
 			Out.CraftTotalTime     = C->CurrentTaskTotalTime;
+			Out.FuelSeconds        = C->NeedsFuel() ? C->GetFuelSeconds() : -1.0f;
 		}
 		Out.ResearchProjectId = Bench->ResearchProjectId;
 	}
@@ -979,6 +1166,7 @@ void UQRBuildModeComponent::ApplyPieceState(AActor* Piece, const FQRBuildableSav
 			C->CurrentTaskTotalTime     = FMath::Max(0.0f, Saved.CraftTotalTime);
 			C->CurrentTaskTimeRemaining = FMath::Clamp(Saved.CraftTimeRemaining, 0.0f, C->CurrentTaskTotalTime);
 		}
+		if (Saved.FuelSeconds >= 0.0f) Bench->RestoreFuel(Saved.FuelSeconds);
 		Bench->ResearchProjectId = Saved.ResearchProjectId;
 	}
 	else if (AQRFarmPlotActor* Plot = Cast<AQRFarmPlotActor>(Piece))
@@ -1066,7 +1254,24 @@ int32 UQRBuildModeComponent::RestoreFromSave(UWorld* World, UDataTable* Catalog,
 
 FText UQRBuildModeComponent::RequestRemoval(AActor* Piece)
 {
-	if (!bBuildModeActive || !GetOwner() || !GetOwner()->HasAuthority() || !IsValid(Piece))
+	if (!bBuildModeActive || !GetOwner() || !IsValid(Piece))
+	{
+		RemovalTarget.Reset();
+		return FText::FromString(TEXT("Aim at a nearby cabin piece."));
+	}
+	if (!GetOwner()->HasAuthority())
+	{
+		// Guest: the host holds the salvage record and runs both presses;
+		// its answer comes back as a HUD line (Client_Notice).
+		Server_RequestRemoval(Piece);
+		return FText::GetEmpty();
+	}
+	return RemovePiece(Piece);
+}
+
+FText UQRBuildModeComponent::RemovePiece(AActor* Piece)
+{
+	if (!GetOwner() || !GetOwner()->HasAuthority() || !IsValid(Piece))
 	{
 		RemovalTarget.Reset();
 		return FText::FromString(TEXT("Aim at a nearby cabin piece."));

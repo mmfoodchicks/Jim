@@ -26,6 +26,12 @@ AQRWildlife_VaultbackDray::AQRWildlife_VaultbackDray()
 	Husbandry->BaseTameDays         = 10.0f;
 	Husbandry->P_tameFailPerDay     = 0.08f;
 	Husbandry->StressFromRidingPerHour = 1.5f;
+	// Mounts addendum ANI-13: slow, hard to frighten, carries 320 kg.
+	Husbandry->CarryCapacityKg      = 320.0f;
+	Husbandry->RideWalkSpeed        = 230.0f;
+	Husbandry->RideRunSpeed         = 380.0f;
+	Husbandry->StaminaDrainRun      = 2.5f;
+	Husbandry->PanicThreshold       = 95.0f;
 
 	DeathDrops.Add({ FName("FOD_DRAY_MEAT_LARGE"), 6, 10, 1.0f });
 	DeathDrops.Add({ FName("MAT_VAULT_HIDE"),       3,  5, 0.85f });

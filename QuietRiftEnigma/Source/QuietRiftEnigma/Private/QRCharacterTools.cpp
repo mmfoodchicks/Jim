@@ -14,6 +14,10 @@
 #include "QRWorkTools.h"
 #include "QRGameplayTags.h"
 #include "QRWeaponComponent.h"
+#include "QRCombatRules.h"
+#include "QRSurvivalComponent.h"
+#include "QRNPCActor.h"
+#include "QRRaidPartyAI.h"
 #include "QRBuildModeComponent.h"
 #include "QRWildlifeBase.h"
 #include "QRWildlifeActor.h"
@@ -30,6 +34,7 @@
 #include "GameFramework/DamageType.h"
 #include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
+#include "Sound/SoundBase.h"
 #include "TimerManager.h"
 
 namespace QRToolSwingDetail
@@ -48,8 +53,26 @@ namespace QRToolSwingDetail
 		SwingBroken,
 	};
 
-	// Multicast_ToolSwingImpact surface code for "flesh".
+	// Multicast_ToolSwingImpact surface codes for "flesh" and for a swing
+	// that met nothing.
 	constexpr uint8 SurfaceCreature = 255;
+	constexpr uint8 SurfaceAir      = 254;
+
+	USoundBase* WhooshCue()
+	{
+		// Unrooted, so weak: reloaded if collected, and one failed load
+		// (pack not installed) is not retried.
+		static TWeakObjectPtr<USoundBase> Cached;
+		static bool bMissing = false;
+		if (!Cached.IsValid() && !bMissing)
+		{
+			USoundBase* Loaded = LoadObject<USoundBase>(nullptr,
+				TEXT("/Game/Free_Sounds_Pack/cue/Whoosh_1-1_Cue.Whoosh_1-1_Cue"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+			Cached = Loaded;
+			bMissing = (Loaded == nullptr);
+		}
+		return Cached.Get();
+	}
 
 	float Smooth(float X)
 	{
@@ -264,7 +287,16 @@ bool AQRCharacter::WantsToolSwing() const
 	if (Build && Build->bBuildModeActive) return false;
 	const UQRItemInstance* Held = Inventory ? Inventory->HandSlot.Get() : nullptr;
 	const UQRItemDefinition* Def = (Held && Held->IsValid()) ? Held->Definition.Get() : nullptr;
-	if (!Def || Def->Category != EQRItemCategory::Tool) return false;
+	if (!Def) return false;
+	// A blade, club or spear swings like a tool: the same arc and contact,
+	// so it wears, harvests what its edge can, and is seen by other players.
+	// (It used to fire like a gun: an instant hit with no swing at all.)
+	if (Def->Category == EQRItemCategory::Weapon)
+	{
+		// Type and shield flag replicate, so a co-op guest decides the same.
+		return Weapon && Weapon->WeaponType == EQRWeaponType::Melee && !Weapon->bIsShield;
+	}
+	if (Def->Category != EQRItemCategory::Tool) return false;
 	// A canteen or a lamp is a Tool by category but nothing you swing.
 	TArray<FGameplayTag> ToolTags;
 	QRHeldToolTags(Def, ToolTags);
@@ -312,6 +344,10 @@ void AQRCharacter::BeginToolSwing()
 	ServerNextSwingTime = Now + FMath::Max(SwingCycleSeconds, 0.2f) * 0.85f;
 
 	SwingItem = Inventory->HandSlot.Get();
+	if (Survival && !Survival->bIsDead)
+	{
+		Survival->Fatigue = FMath::Max(0.0f, Survival->Fatigue - QRCombatRules::SwingFatigueCost);
+	}
 	++SwingSerial;
 	if (!IsLocallyControlled()) StartSwingVisual();   // the host sees a client's swing
 	W->GetTimerManager().SetTimer(SwingTimer, this, &AQRCharacter::ResolveToolSwing,
@@ -330,10 +366,15 @@ void AQRCharacter::ResolveToolSwing()
 	const FVector Eye = FirstPersonCamera ? FirstPersonCamera->GetComponentLocation()
 		: GetActorLocation() + FVector(0.0f, 0.0f, BaseEyeHeight);
 	const FVector Dir = GetBaseAimRotation().Vector();
-	const FVector End = Eye + Dir * SwingReachCm;
+	// A melee weapon brings its own reach and a wider head.
+	const bool bMeleeWeapon = Tool->Definition && Tool->Definition->Category == EQRItemCategory::Weapon
+		&& Weapon && Weapon->WeaponType == EQRWeaponType::Melee;
+	const float Reach = bMeleeWeapon ? FMath::Clamp(Weapon->MaxRangeMeters * 100.0f, 150.0f, 350.0f) : SwingReachCm;
+	const FVector End = Eye + Dir * Reach;
 	FCollisionQueryParams Params(SCENE_QUERY_STAT(QRToolSwing), false, this);
 	Params.bReturnPhysicalMaterial = true;
-	const FCollisionShape Head = FCollisionShape::MakeSphere(9.0f);
+	const FCollisionShape Head = FCollisionShape::MakeSphere(
+		bMeleeWeapon ? FMath::Max(9.0f, Weapon->MeleeSweepRadius * 0.5f) : 9.0f);
 
 	// Solid things (trunks, rocks, animals, walls) block Visibility; small
 	// gatherables answer only the interact channel. The nearer one wins,
@@ -513,16 +554,41 @@ void AQRCharacter::ResolveToolSwing()
 				bTree ? 1800.0f : 900.0f, false);
 		}
 	}
-	else if (Cast<AQRWildlifeBase>(HitActor) || Cast<AQRWildlifeActor>(HitActor))
+	else if (Cast<AQRWildlifeBase>(HitActor) || Cast<AQRWildlifeActor>(HitActor)
+		|| Cast<AQRNPCActor>(HitActor) || Cast<AQRCharacter>(HitActor))
 	{
-		// A tool is a crude weapon: it hurts what it hits.
+		// Animals and raiders are hurt. Villagers and other players only
+		// take the thud: a careless swing at the woodpile wounds nobody.
 		Kind = QRToolSwingDetail::SwingCreature;
 		Wear = ToolWearPerHit;
 		Surface = QRToolSwingDetail::SurfaceCreature;
-		if (!Tool->IsBroken())
+		const bool bPerson = Cast<AQRNPCActor>(HitActor) || Cast<AQRCharacter>(HitActor);
+		const bool bFoe = !bPerson || HitActor->FindComponentByClass<UQRRaidPartyAI>() != nullptr;
+		if (Tool->IsBroken())
 		{
-			UGameplayStatics::ApplyPointDamage(HitActor, ToolHitDamage, Dir, Hit, GetController(), this,
-				UDamageType::StaticClass());
+			Kind = QRToolSwingDetail::SwingBroken;
+			Wear = 0.0f;
+			Msg  = FText::Format(NSLOCTEXT("QR", "SwingBroken", "The {0} is broken. Repair it or make another."), ToolName);
+		}
+		else if (bFoe)
+		{
+			TArray<FGameplayTag> EdgeTags;
+			QRHeldToolTags(Def, EdgeTags);
+			const float HitDamage = bMeleeWeapon ? Weapon->BaseDamage : QRCombatRules::ToolSwingDamage(
+				EdgeTags.Contains(FGameplayTag(QRGameplayTags::Tool_Axe)) || EdgeTags.Contains(FGameplayTag(QRGameplayTags::Tool_HeavyAxe)),
+				EdgeTags.Contains(FGameplayTag(QRGameplayTags::Tool_Pickaxe)),
+				EdgeTags.Contains(FGameplayTag(QRGameplayTags::Tool_Knife)), ToolHitDamage);
+			// People carry a survival component and are told who hit them;
+			// animals keep their own health and crit zones in TakeDamage.
+			if (UQRSurvivalComponent* TheirVitals = HitActor->FindComponentByClass<UQRSurvivalComponent>())
+			{
+				TheirVitals->ApplyDamage(HitDamage, EQRInjuryType::Bleeding, this);
+			}
+			else
+			{
+				UGameplayStatics::ApplyPointDamage(HitActor, HitDamage, Dir, Hit, GetController(), this,
+					UDamageType::StaticClass());
+			}
 		}
 	}
 	else
@@ -545,11 +611,20 @@ void AQRCharacter::ResolveToolSwing()
 	}
 
 	if (Kind != QRToolSwingDetail::SwingMiss) Multicast_ToolSwingImpact(Hit.ImpactPoint, Surface, bChop);
+	else Multicast_ToolSwingImpact(End, QRToolSwingDetail::SurfaceAir, false);   // a miss is heard too
 	Client_ToolSwingResult(Kind, Msg);
 }
 
 void AQRCharacter::Multicast_ToolSwingImpact_Implementation(FVector_NetQuantize Point, uint8 Surface, bool bChop)
 {
+	if (Surface == QRToolSwingDetail::SurfaceAir)
+	{
+		if (USoundBase* Whoosh = QRToolSwingDetail::WhooshCue())
+		{
+			UGameplayStatics::PlaySoundAtLocation(this, Whoosh, Point, 0.7f);
+		}
+		return;
+	}
 	if (Surface == QRToolSwingDetail::SurfaceCreature)
 	{
 		QRUISound::PlayHitImpact(this, Point);

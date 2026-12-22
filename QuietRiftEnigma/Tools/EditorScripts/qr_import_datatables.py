@@ -256,6 +256,8 @@ EXTRA_WORLD_SOURCES = {
     "REF_TOOLMAKING_JIG":         "QRGameMode.cpp starter research kit",
     "CMP_FASTENER_SET":           "QRGameMode.cpp starter research kit",
     "FOD_LATTICE_TUBER":          "QRGameMode.cpp depot food + starter farm plots",
+    "FOD_POTATO_EARTH":           "QRGameMode.cpp starter farm plots (QRFarmPlotActor.cpp PotatoId)",
+    "FOD_POTATO_MUTATED":         "QRFarmPlotActor.cpp a contaminated potato bed",
     "REF_REMNANT_PRINTHEAD":      "QRRemnantSite.cpp study ladder",
     "REF_ENCRYPTED_CORE_CAPSULE": "QRRemnantSite.cpp study ladder",
     "LDR_PROOF_TOKEN":            "QRRemnantSite.cpp study ladder",

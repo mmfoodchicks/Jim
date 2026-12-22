@@ -580,6 +580,9 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "Survival|Oxygen")
 	float HazardBeltOxygenDrainPerSecond = 0.5f;
 
+	// One-line HUD toast (falls back to log while the widget side is BP).
+	void NotifyHUD(const FText& Message);
+
 private:
 	UFUNCTION(Server, Reliable)
 	void Server_Interact(AActor* Target);
@@ -619,6 +622,18 @@ private:
 	// of unsafe water and spends one pouch. Authority.
 	void UsePurifyPellets(UQRItemInstance* Pouch);
 
+	// Using a Gun Cleaning Kit cleans the most fouled firearm carried
+	// (off hand or pack) and spends one kit. Authority.
+	void UseCleaningKit(UQRItemInstance* Kit);
+
+	// A HUD line for this pawn's player wherever they are: NotifyHUD
+	// directly, or over the swing-result RPC for a co-op guest.
+	void TellOwner(const FText& Message);
+
+	// Server: gunfire startles or draws wildlife (rate-limited).
+	void ReportGunNoise();
+	double NextGunNoiseTime = 0.0;
+
 	// True when the character is (all but) fully hydrated: drinking would
 	// only roll the infection chance.
 	bool IsSlaked() const;
@@ -641,6 +656,8 @@ private:
 	// True while the fire key is held; Tick uses this to drive full-auto.
 	bool bFireHeld = false;
 	float NextLocalFireTime = 0.0f;
+	// Paces the "Empty" / "Jammed" click and line, apart from the fire cadence.
+	float NextDryFireNoteTime = 0.0f;
 	void HandleJumpPressed();
 	void HandleJumpReleased();
 	void LeanLeftPressed();
@@ -897,9 +914,6 @@ private:
 	TSoftObjectPtr<UAnimSequence> TPLastPlayed;
 	// QRLocomotion::EGait of the last third-person pick, for hysteresis.
 	uint8 TPLastGait = 0;
-
-	// One-line HUD toast (falls back to log while the widget side is BP).
-	void NotifyHUD(const FText& Message);
 
 	// Left-handed players: mirror the held mesh's position, rotation, and
 	// geometry (via negative Y scale) across the camera's XZ plane so the

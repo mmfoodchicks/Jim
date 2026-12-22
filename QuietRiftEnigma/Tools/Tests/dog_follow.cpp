@@ -29,4 +29,14 @@ int main()
 	D.Update(3400,0,31);
 	assert(!D.NeedsRecovery(3400,60));
 	assert(D.NeedsRecovery(9500,61));
+	// Warning: a moving hunter at 30 m, a lurking one only at 16 m, raiders at 45 m.
+	using namespace QRDogWarn;
+	assert(Smells(3000,true,false) && !Smells(3000,false,false));
+	assert(Smells(1500,false,false) && !Smells(3600,true,false));
+	assert(Smells(4400,false,true) && !Smells(4600,true,true));
+	assert(ShouldWarn(false,5,4) && !ShouldWarn(true,5,4) && ShouldWarn(true,20,4));
+	// Facing +X: +Y is right, -X behind, -Y left.
+	assert(Side(1,0,10,1)==0 && Side(1,0,1,10)==1 && Side(1,0,-10,1)==2 && Side(1,0,1,-10)==3);
+	// Facing +Y: -X is right.
+	assert(Side(0,1,-10,0)==1 && Side(0,1,10,0)==3 && Side(0,1,0,10)==0);
 }

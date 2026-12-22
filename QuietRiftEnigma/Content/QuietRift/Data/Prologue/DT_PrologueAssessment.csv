@@ -1,0 +1,15 @@
+---,Order,DisplayName,Check,ParamA,ParamB,ParamC,IntroCue,IntroCue2,PassCue,FailCue,HintCue,Prompt,HintAfterSeconds,SkipAfterSeconds,bStrictOrder
+S01,1,Baseline,Baseline,6,0.4,0,REY_S01_IN,,REY_S01_OK,,REY_S01_HINT,{key:Move} Move · {key:Look} Look,45,150,True
+S02,2,Gait,SprintTime,20,4.5,0,REY_S02_IN,,REY_S02_OK,REY_S02_FAIL,,Hold {key:Sprint} Sprint,45,150,True
+S03,3,Gap,JumpGap,180,120,0,REY_S03_IN,,REY_S03_OK,REY_S03_FAIL,,{key:Jump} Jump,45,150,True
+S04,4,Wall,Vault,110,0,0,REY_S04_IN,,REY_S04_OK,,REY_S04_HINT,{key:Jump} at a ledge to vault,45,150,True
+S05,5,Duct,CrouchDuct,120,6,0,REY_S05_IN,,REY_S05_OK,,REY_S05_HINT,{key:Crouch} Crouch (toggle),45,150,True
+S06,6,Corner,LeanRead,0.5,0,0,REY_S06_IN,,REY_S06_OK,,REY_S06_HINT,{key:LeanLeft} / {key:LeanRight} Lean,45,150,True
+S07,7,Locker,LockerIssue,0,0,0,REY_S07_IN,,REY_S07_OK,,,{key:Interact} Sign for your kit,45,150,False
+S08,8,Pack,OpenInventory,0,0,0,REY_S08_IN,,REY_S08_OK,,,{key:Inventory} Inventory,45,150,False
+S09,9,Fuel,EatDrink,0,0,0,REY_S09_IN,,REY_S09_OK,,,{key:Hotbar2} Ration · {key:Hotbar3} Canteen · {key:UseHeld} Use,45,150,False
+S10,10,Lane,FiringLane,5,8,0,REY_S10_IN,REY_S10_IN2,REY_S10_OK,,,{key:UseHeld} Aim · {key:Fire} Fire · {key:Reload} Reload,45,150,False
+S11,11,Breach,StrikePad,3,0,0,REY_S11_IN,,REY_S11_OK,,,{key:Interact} Take the crash axe · {key:Fire} Swing,45,150,False
+S12,12,Log,OpenCodex,0,0,0,REY_S12_IN,,REY_S12_OK,,,{key:Codex} Codex,45,150,False
+S13,13,Hold,OpenPause,0,0,0,REY_S13_IN,,REY_S13_OK,,,{key:Pause} Pause,45,150,False
+S14,14,Sign-off,SignOff,0,0,0,,,REY_S14_01,,,{key:Interact} Sign off with Reyes,45,150,True

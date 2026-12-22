@@ -6,12 +6,15 @@
 #include "Components/PointLightComponent.h"
 #include "NiagaraFunctionLibrary.h"
 #include "NiagaraSystem.h"
+#include "NiagaraComponent.h"
+#include "QRFuelRules.h"
 #include "Engine/StaticMesh.h"
 #include "GameplayTagContainer.h"
 #include "Net/UnrealNetwork.h"
 #include "QRResearchComponent.h"
 #include "QRItemDefinition.h"
 #include "QRWorldItem.h"
+#include "QRDepotActor.h"
 #include "GameFramework/GameStateBase.h"
 
 AQRCraftingBench::AQRCraftingBench()
@@ -92,6 +95,29 @@ EQRNPCRole AQRCraftingBench::CrewRole() const
 
 bool AQRCraftingBench::HasOpenFire() const
 {
+	return HasFirebox() && Crafting && Crafting->IsLit();
+}
+
+void AQRCraftingBench::RestoreFuel(float Seconds)
+{
+	bFuelRestored = true;
+	if (Crafting) Crafting->SetFuel(Seconds);
+}
+
+void AQRCraftingBench::RefreshFire()
+{
+	const bool bLit = Crafting && Crafting->IsLit();
+	if (FireGlow) FireGlow->SetVisibility(bLit);
+	if (FireFlames)
+	{
+		if (bLit && !FireFlames->IsActive()) FireFlames->Activate(true);
+		else if (!bLit && FireFlames->IsActive()) FireFlames->Deactivate();
+		FireFlames->SetVisibility(bLit);
+	}
+}
+
+bool AQRCraftingBench::HasFirebox() const
+{
 	static const FName Fires[] = {
 		FName(TEXT("BLD_STATION_COOKFIRE")),
 		FName(TEXT("BLD_STATION_KILN_OVEN")),
@@ -130,6 +156,13 @@ void AQRCraftingBench::ConfigureStation(FName PieceId)
 	if (Crafting)
 	{
 		Crafting->StationTag = FGameplayTag::RequestGameplayTag(Spec->StationTag, /*ErrorIfNotFound*/ false);
+		// Encyclopedia station table: these four run on fuel.
+		const QRFuel::Fire Kind =
+			PieceId == TEXT("BLD_STATION_COOKFIRE") ? QRFuel::Fire::Open :
+			PieceId == TEXT("BLD_STATION_KILN_OVEN") ? QRFuel::Fire::Oven :
+			(PieceId == TEXT("BLD_STATION_ANVIL_FORGE") || PieceId == TEXT("BLD_STATION_KILN_FURNACE")) ? QRFuel::Fire::Hot :
+			QRFuel::Fire::None;
+		Crafting->FireKind = int32(Kind);
 	}
 	DisplayName = FText::FromString(Spec->DisplayName);
 	if (MeshComp && !MeshComp->GetStaticMesh())
@@ -165,20 +198,75 @@ void AQRCraftingBench::BeginPlay()
 			Glow->SetAttenuationRadius(510.f);
 			Glow->SetCastShadows(false);
 			Glow->RegisterComponent();
+			FireGlow=Glow;
+			// Not auto-destroyed: the flames go out with the fuel and come
+			// back when someone feeds the fire.
 			if (auto* Fire=LoadObject<UNiagaraSystem>(nullptr,TEXT("/Game/Vefects/Free_Fire/Shared/Particles/NS_Fire_Small.NS_Fire_Small")))
-				UNiagaraFunctionLibrary::SpawnSystemAttached(Fire,GetRootComponent(),NAME_None,FVector(0,0,18),
-					FRotator::ZeroRotator,EAttachLocation::KeepRelativeOffset,true);
+				FireFlames=UNiagaraFunctionLibrary::SpawnSystemAttached(Fire,GetRootComponent(),NAME_None,FVector(0,0,18),
+					FRotator::ZeroRotator,EAttachLocation::KeepRelativeOffset,false);
 		}
 	}
+	if (Crafting && HasFirebox())
+	{
+		// A newly laid cookfire burns the four sticks it was built from,
+		// so a first meal needs nothing more. A loaded one keeps its own.
+		if (HasAuthority() && !bFuelRestored && StationPieceId==TEXT("BLD_STATION_COOKFIRE"))
+			Crafting->SetFuel(QRFuel::CookfireStartSeconds);
+		Crafting->OnFuelChanged.AddUObject(this,&AQRCraftingBench::RefreshFire);
+		RefreshFire();
+	}
 
+	// Host and guest both: the have/need column counts the depots too.
+	if (Crafting)
+	{
+		Crafting->CollectStockpiles.BindUObject(this, &AQRCraftingBench::CollectDepotStorage);
+	}
 	if (HasAuthority())
 	{
 		if (Crafting)
 		{
 			Crafting->OnOverflow.AddUObject(this, &AQRCraftingBench::HandleCraftOverflow);
+			Crafting->OnBenchCommand.BindUObject(this, &AQRCraftingBench::HandleBenchCommand);
 		}
 		SetActorTickEnabled(IsResearchBench());
 	}
+}
+
+void AQRCraftingBench::CollectDepotStorage(TArray<UQRInventoryComponent*>& Out) const
+{
+	AQRDepotActor::StoragesServing(GetWorld(), GetActorLocation(), Out);
+}
+
+FText AQRCraftingBench::HandleBenchCommand(FName Command, FName Arg, UQRInventoryComponent* Requester, bool& bOutOk)
+{
+	bOutOk = false;
+	if (!HasAuthority() || !IsResearchBench())
+	{
+		return NSLOCTEXT("QR", "BenchNoCommand", "This station can't do that.");
+	}
+	if (Command == CmdResearchStart())
+	{
+		FText Reason;
+		bOutOk = StartProjectFor(Arg, Requester, Reason);
+		return bOutOk ? NSLOCTEXT("QR", "ResearchStarted", "Project started. Progress is shared with the colony.") : Reason;
+	}
+	if (Command == CmdResearchStop())
+	{
+		StopResearchProject();
+		bOutOk = true;
+		return NSLOCTEXT("QR", "ResearchStopped", "Project stopped. You can resume without paying again.");
+	}
+	if (Command == CmdResearchStudy())
+	{
+		const int32 Learned = StudyPartsFor(Requester);
+		bOutOk = Learned > 0;
+		return bOutOk
+			? FText::Format(NSLOCTEXT("QR", "ResearchStudied",
+				"Studied {0} reference part(s). The colony knows them now. You keep the parts."), FText::AsNumber(Learned))
+			: NSLOCTEXT("QR", "ResearchNoParts",
+				"No needed reference parts on you, in the bench or in a depot in reach. Wrecks and remnant sites hold them.");
+	}
+	return NSLOCTEXT("QR", "BenchNoCommand", "This station can't do that.");
 }
 
 void AQRCraftingBench::HandleCraftOverflow(FName ItemId, int32 Quantity)
@@ -204,6 +292,16 @@ UQRResearchComponent* AQRCraftingBench::GetResearch() const
 
 bool AQRCraftingBench::StartResearchProject(FName NodeId, FText& OutReason)
 {
+	return StartProjectFor(NodeId, nullptr, OutReason);
+}
+
+bool AQRCraftingBench::StartProjectFor(FName NodeId, UQRInventoryComponent* Requester, FText& OutReason)
+{
+	if (!HasAuthority())
+	{
+		OutReason = NSLOCTEXT("QR", "ResearchHostOnly", "Only the host can use this.");
+		return false;
+	}
 	UQRResearchComponent* Research = GetResearch();
 	const UQRTechNode* Node = Research ? Research->GetNodeDefinition(NodeId) : nullptr;
 	const FQRTechNodeRuntime* RT = Research ? Research->FindNodeRuntime(NodeId) : nullptr;
@@ -238,7 +336,7 @@ bool AQRCraftingBench::StartResearchProject(FName NodeId, FText& OutReason)
 			I.ItemId   = S.ItemId;
 			I.Quantity = S.Quantity;
 		}
-		if (!Crafting->TryConsumeItems(Cost, OutReason)) return false;
+		if (!Crafting->TryConsumeItems(Cost, OutReason, Requester)) return false;
 		Research->MarkSupplyPaid(NodeId);
 	}
 
@@ -254,8 +352,13 @@ void AQRCraftingBench::StopResearchProject()
 
 int32 AQRCraftingBench::StudyReferenceParts()
 {
+	return StudyPartsFor(nullptr);
+}
+
+int32 AQRCraftingBench::StudyPartsFor(UQRInventoryComponent* Requester)
+{
 	UQRResearchComponent* Research = GetResearch();
-	if (!Research || !Crafting) return 0;
+	if (!HasAuthority() || !Research || !Crafting) return 0;
 	TSet<FName> Wanted;
 	for (const FQRTechNodeRuntime& RT : Research->TechNodeStates)
 	{
@@ -265,7 +368,7 @@ int32 AQRCraftingBench::StudyReferenceParts()
 	int32 Learned = 0;
 	for (const FName& Ref : Wanted)
 	{
-		if (Crafting->GetAvailableCount(Ref) > 0)
+		if (Crafting->GetAvailableCountFor(Ref, Requester) > 0)
 		{
 			Research->LearnReference(Ref);
 			++Learned;

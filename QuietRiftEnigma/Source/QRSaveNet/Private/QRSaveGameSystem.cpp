@@ -163,6 +163,11 @@ void UQRSaveGameSystem::MigrateToCurrentVersion(FQRGameSaveData& Data)
 		Data.DirectorMissionAgeHours.Reset();
 		// No camp had lost its leader before v16 (nothing could kill one).
 		for (FQRCampSaveData& Camp : Data.FactionCamps) Camp.bLeaderDead = false;
+		// Farm beds carried no contamination state and farmers no hand
+		// score: every bed and farmer starts clean, as they effectively were.
+		Data.PlotHygiene.Reset();
+		Data.Directives.Reset();
+		for (FQRNPCSaveData& Person : Data.NPCActors) { Person.CropContam = 0.0f; Person.WashHours = 0.0f; }
 		// Co-op guests were never saved before v16: they start fresh.
 		Data.GuestPlayers.Reset();
 		Data.SaveVersion = 16;

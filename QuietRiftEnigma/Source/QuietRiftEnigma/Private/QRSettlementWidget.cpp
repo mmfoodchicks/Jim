@@ -3,6 +3,8 @@
 #include "QRCampFood.h"
 #include "QRColonyStateComponent.h"
 #include "QRDepotActor.h"
+#include "QRCropRules.h"
+#include "QRFarmPlotActor.h"
 #include "QRFieldMenu.h"
 #include "QRFramePiece.h"
 #include "QRGameMode.h"
@@ -28,7 +30,22 @@
 namespace QRSettlement
 {
 	enum ActionId { Select=1, Roster, Assign, Release, Promote, Dismiss, Work, Escort, Recall,
-		Store, Take, CycleFocus, Abandon, ValueRoll=20, FullRoll=23 };
+		Store, Take, CycleFocus, Abandon, BurnBed, LimeBed, Scrub, SowPotato, ValueRoll=20, FullRoll=23 };
+	// Beds this depot serves: the same 80 m the work orders count stores in.
+	static TArray<AQRFarmPlotActor*> Beds(UWorld* World,const AActor* Depot)
+	{
+		TArray<AQRFarmPlotActor*> List;
+		for (TActorIterator<AQRFarmPlotActor> It(World); It; ++It)
+			if (FVector::DistSquared(It->GetActorLocation(),Depot->GetActorLocation())<=8000.*8000.) List.Add(*It);
+		return List;
+	}
+	static TArray<AQRNPCColonist*> DirtyFarmers(UWorld* World)
+	{
+		TArray<AQRNPCColonist*> List;
+		for (TActorIterator<AQRNPCColonist> It(World); It; ++It)
+			if (It->bRecruited && !It->IsColonistDead() && QRCrop::Dirty(It->CropContam)) List.Add(*It);
+		return List;
+	}
 	static const TCHAR* PrimaryFocus[]={TEXT("Doctrine  /  Work pace"),TEXT("Technique  /  Task skill"),
 		TEXT("Logistics  /  Travel")};
 	static const TCHAR* AlternateFocus[]={TEXT("Doctrine  /  Team morale"),TEXT("Technique  /  Faster setup"),
@@ -262,6 +279,50 @@ void UQRSettlementWidget::Refresh()
 					*Line,FMath::CeilToInt(Board->GetMissionHoursLeft(M))),Abandon,nullptr,M.MissionId);
 			}
 		}
+		// The farm: why each bed is at risk and the orders that clear it.
+		// Ash and seed come out of this depot's stockpile.
+		const auto Farm=Beds(GetWorld(),Depot);
+		if (!Farm.IsEmpty() && Depot->Storage)
+		{
+			Label(TEXT("FARM BEDS    /    Contamination"),true);
+			const int32 Ash=Depot->Storage->CountItem(AQRFarmPlotActor::WoodAshId());
+			const int32 Seed=Depot->Storage->CountItem(AQRFarmPlotActor::PotatoId());
+			int32 Clean=0;
+			for (auto* Bed : Farm)
+			{
+				const bool bToxic=Bed->SoilIsToxic() && !Bed->IsLimed() && Bed->IsVulnerable();
+				if (!Bed->AtRisk() && !bToxic && Bed->PressureNow()<1.f) { ++Clean; continue; }
+				Label(Bed->RiskReport());
+				if (Bed->AtRisk())
+				{
+					const bool bConfirm=Pending==Bed->GetName();
+					Option(bConfirm ? TEXT("Confirm burn    /    The standing crop is lost") :
+						TEXT("Burn order    /    Destroy this crop and re-sow clean seed"),BurnBed,Bed);
+				}
+				if (bToxic) Option(FString::Printf(TEXT("Lime this bed    /    1 Wood Ash Bag  (%d in stock)"),Ash),LimeBed,Bed);
+			}
+			if (Clean) Label(FString::Printf(TEXT("%d bed(s) with nothing pressing on them."),Clean));
+			const auto Hands=DirtyFarmers(GetWorld());
+			if (!Hands.IsEmpty())
+			{
+				FString Names;
+				for (auto* Farmer : Hands)
+					Names+=FString::Printf(TEXT("%s%s %.1f"),Names.IsEmpty() ? TEXT("") : TEXT(",  "),
+						*Farmer->DisplayName.ToString(),Farmer->CropContam);
+				Label(TEXT("Dirty hands carry native biology onto Earth crops:   ")+Names+
+					TEXT("\nIt halves each day on its own."));
+				Option(FString::Printf(TEXT("Farmers scrub up    /    1 Wood Ash Bag  (%d in stock)    /    Clean for 2 days"),Ash),Scrub);
+			}
+			// Earth crops only exist in a bed the player sows them in.
+			if (Seed>0)
+				for (auto* Bed : Farm)
+					if (Bed->PlantedSeedId!=AQRFarmPlotActor::PotatoId())
+					{
+						Option(FString::Printf(TEXT("Sow Potato in a %s bed    /    1 Potato  (%d in stock)    /    The standing crop is lost"),
+							*Bed->GetPromptName().ToString(),Seed),SowPotato,Bed);
+						break;
+					}
+		}
 		return;
 	}
 	auto* Frame=CastChecked<AQRFramePiece>(Site.Get());
@@ -390,6 +451,47 @@ void UQRSettlementWidget::Execute(int32 Action,UObject* Subject,const FString& O
 		return Finish(bDropped ? TEXT("Mission abandoned. The board has room for another.")
 			: TEXT("That mission is no longer on the board."));
 	}
+	if (Action==BurnBed || Action==LimeBed || Action==Scrub || Action==SowPotato)
+	{
+		auto* Depot=Cast<AQRDepotActor>(Site.Get());
+		auto* Bed=Cast<AQRFarmPlotActor>(Subject);
+		if (!Depot || !Depot->Storage || (Action!=Scrub && !Bed)) return Finish(TEXT("That bed is gone."));
+		if (Action==BurnBed)
+		{
+			// Two presses, like every order here that destroys something.
+			if (Pending!=Bed->GetName())
+			{
+				Pending=Bed->GetName();
+				Feedback->SetText(FText::FromString(TEXT("Press again to burn the crop. The bed is re-sown with the same clean seed.")));
+				Refresh();
+				return;
+			}
+			Bed->BurnAndReplant();
+			QRUISound::PlayConfirm(this);
+			return Finish(TEXT("Burned and re-sown. Fix what was pressing on the bed or it will turn again."));
+		}
+		if (Action==SowPotato)
+		{
+			if (!Depot->Storage->TryRemoveItem(AQRFarmPlotActor::PotatoId(),1)) return Finish(TEXT("No Potato in this depot."));
+			Bed->Resow(AQRFarmPlotActor::PotatoId());
+			return Finish(TEXT("Sown with Potato. Keep it clear of raw water and of hands that worked the native rows."));
+		}
+		if (Action==LimeBed && (!Bed->SoilIsToxic() || Bed->IsLimed())) return Finish(TEXT("That bed does not need ash now."));
+		if (Action==Scrub && DirtyFarmers(GetWorld()).IsEmpty()) return Finish(TEXT("Every farmer's hands are clean."));
+		if (!Depot->Storage->TryRemoveItem(AQRFarmPlotActor::WoodAshId(),1))
+			return Finish(TEXT("No Wood Ash Bag in this depot. The Kiln Furnace makes it from charcoal."));
+		if (Action==LimeBed)
+		{
+			Bed->Lime();
+			return Finish(TEXT("Limed. The ash holds for a week."));
+		}
+		for (TActorIterator<AQRNPCColonist> It(GetWorld()); It; ++It)
+		{
+			It->CropContam=0.f;
+			It->WashHoursLeft=QRCrop::WashHours;
+		}
+		return Finish(TEXT("Lye and hot water. Their hands stay clean for two days."));
+	}
 	if (auto* Depot=Cast<AQRDepotActor>(Site.Get()))
 	{
 		auto* Item=Cast<UQRItemInstance>(Subject);
@@ -508,6 +610,11 @@ void UQRSettlementWidget::UpdateCrewStatus()
 			if (!Note.IsEmpty()) Lines.Add(Note);
 			if (Mode->ActiveMissionIds.Contains(Timber ? AQRGameMode::TimberOrder() : AQRGameMode::QuarryOrder()))
 				Lines.Add(TEXT("Stores within 80 m of the office count. Reach the target once, then use the supplies."));
+		}
+		else if (Mode->MissionDirector)
+		{
+			const FString Note=Mode->MissionDirector->DeskSummary(Team,true);
+			if (!Note.IsEmpty()) Lines.Add(Note);
 		}
 	}
 	Lines.Add(TEXT("ON THE ROSTER"));

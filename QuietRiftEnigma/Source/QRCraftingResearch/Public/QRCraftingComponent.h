@@ -17,6 +17,17 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnCraftingFailed, FName, RecipeId,
 // Items with nowhere to go (player away or full, bench storage full).
 // The owning bench spawns them on the ground.
 DECLARE_MULTICAST_DELEGATE_TwoParams(FQRCraftOverflow, FName /*ItemId*/, int32 /*Quantity*/);
+// Colony stockpiles that reach this bench (the owner fills the array,
+// nearest first). Counted and drawn on after the pocket and the bench's
+// own storage.
+DECLARE_DELEGATE_OneParam(FQRCollectStockpiles, TArray<UQRInventoryComponent*>& /*Out*/);
+// A command for the owning actor that is not a recipe (the Research
+// Bench: start, stop, study). Runs on the server. Returns the line to show
+// the player; bOutOk says whether it worked.
+DECLARE_DELEGATE_RetVal_FourParams(FText, FQRBenchCommand, FName /*Command*/, FName /*Arg*/,
+	UQRInventoryComponent* /*Requester*/, bool& /*bOutOk*/);
+// The host's answer to a request, on the machine that asked.
+DECLARE_MULTICAST_DELEGATE_ThreeParams(FQRCraftNotice, FName /*RecipeOrCommand*/, const FText& /*Message*/, bool /*bFailed*/);
 
 /**
  * Per-actor crafting runner. Drop on a workbench / forge / kiln (anything
@@ -121,6 +132,44 @@ public:
 	UPROPERTY(BlueprintReadOnly, Replicated, Category = "Crafting")
 	FText BlockerReason;
 
+	// ── Fuel (QRFuelRules.h) ─────────────────
+	// Cookfire, Anvil Forge, Kiln Furnace and Kiln Oven burn fuel while
+	// they work. Out of fuel, a job in flight pauses where it is and the
+	// queue waits; nothing is taken twice. The station first helps itself
+	// from its own storage and from depots in reach (branches, bark,
+	// charcoal, then logs); a player adds from their pack with CmdFuelAdd.
+
+	// Which fire this station has (a QRFuel::Fire value; 0 = none). Set
+	// by the owning station on every machine, from its replicated id.
+	int32 FireKind = 0;
+
+	// Seconds of work the fire has left. Replicated in steps of a few
+	// seconds; the host's exact figure is GetFuelSeconds().
+	UPROPERTY(BlueprintReadOnly, ReplicatedUsing = OnRep_FuelSeconds, Category = "Crafting")
+	float FuelSeconds = 0.0f;
+
+	UFUNCTION()
+	void OnRep_FuelSeconds();
+
+	// Fuel went up, down a step, or the fire lit or went out. Any machine.
+	FSimpleMulticastDelegate OnFuelChanged;
+
+	bool NeedsFuel() const { return FireKind != 0; }
+	bool IsLit() const { return !NeedsFuel() || GetFuelSeconds() > 0.0f; }
+	float GetFuelSeconds() const;
+
+	// Host: set what is left (a new fire's first fuel, or a loaded save).
+	void SetFuel(float Seconds);
+
+	// Host: burn one unit of ItemId from Pack (None = the best fuel in it).
+	bool AddFuelFrom(UQRInventoryComponent* Pack, FName ItemId, FText& OutMessage);
+
+	// The fuel the Add Fuel button would take from Pack (None = nothing burns).
+	FName BestFuelIn(const UQRInventoryComponent* Pack) const;
+
+	// Sent through RequestCommand; Arg = the item to burn, or None.
+	static FName CmdFuelAdd() { return FName(TEXT("FuelAdd")); }
+
 	// ── Events ───────────────────────────────
 	UPROPERTY(BlueprintAssignable, Category = "Crafting|Events")
 	FOnCraftingProgress OnProgress;
@@ -133,6 +182,43 @@ public:
 
 	// Outputs and refunds that fit nowhere (F6-5). Not a UPROPERTY.
 	FQRCraftOverflow OnOverflow;
+
+	// See the delegate declarations above. Bound by the owning actor.
+	FQRCollectStockpiles CollectStockpiles;
+	FQRBenchCommand OnBenchCommand;
+	FQRCraftNotice OnNotice;
+
+	// Longest queue a station accepts.
+	static constexpr int32 MaxQueued = 20;
+
+	// ── Requests (any machine) ───────────────
+	// What the UI calls. On the host these act at once. On a co-op guest
+	// they travel through Relay -- the guest's OWN crafting component (the
+	// hand-crafting runner on their pawn), the only one they may call the
+	// server on -- and the host checks reach and research again. Each
+	// queued recipe remembers who asked: it is paid from, and delivered
+	// to, that player's pack, whoever else opens the bench meanwhile.
+	void RequestQueue(FName RecipeId, UQRCraftingComponent* Relay);
+	void RequestCancel(bool bWholeQueue, UQRCraftingComponent* Relay);
+	void RequestCommand(FName Command, FName Arg, UQRCraftingComponent* Relay);
+
+	// The inventory requests through this component act for.
+	UQRInventoryComponent* RequesterInventory() const;
+
+	UFUNCTION(Server, Reliable)
+	void Server_Queue(UQRCraftingComponent* Target, FName RecipeId);
+
+	UFUNCTION(Server, Reliable)
+	void Server_Cancel(UQRCraftingComponent* Target, bool bWholeQueue);
+
+	UFUNCTION(Server, Reliable)
+	void Server_Command(UQRCraftingComponent* Target, FName Command, FName Arg);
+
+	UFUNCTION(Client, Reliable)
+	void Client_Notice(UQRCraftingComponent* Target, FName RecipeOrCommand, const FText& Message, bool bFailed);
+
+	// Queue for a named player's pack (null = whoever is bound).
+	bool QueueRecipeFor(FName RecipeId, UQRInventoryComponent* Requester, FText& OutReason);
 
 	// ── API ──────────────────────────────────
 
@@ -197,10 +283,15 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Crafting")
 	int32 GetAvailableCount(FName ItemId) const { return CountAvailable(ItemId); }
 
+	// The same count for one player's pack instead of the bound one.
+	int32 GetAvailableCountFor(FName ItemId, UQRInventoryComponent* Requester) const;
+
 	// Take a list of items from the bench's pool (player pocket in reach,
-	// bench storage, station depots) all-or-nothing; reusable entries are
+	// bench storage, stockpiles) all-or-nothing; reusable entries are
 	// only checked. Used by the Research Bench to pay a project's supply.
-	bool TryConsumeItems(const TArray<FQRRecipeIngredient>& Items, FText& OutReason);
+	// Requester names whose pack pays (null = whoever is bound).
+	bool TryConsumeItems(const TArray<FQRRecipeIngredient>& Items, FText& OutReason,
+		UQRInventoryComponent* Requester = nullptr);
 
 	// 0..1 progress for UI bars. Returns 0 when nothing is crafting.
 	UFUNCTION(BlueprintPure, Category = "Crafting")
@@ -227,6 +318,32 @@ private:
 	// MaxBoundInventoryDistanceCm of the bench, else nullptr.
 	UQRInventoryComponent* GetReachableInput() const;
 	UQRInventoryComponent* GetReachableOutput() const;
+
+	// Who asked for each queued recipe, in step with RecipeQueue (server
+	// only; a restored save has none and falls back to the bound pack),
+	// and who asked for the one in flight.
+	TArray<TWeakObjectPtr<UQRInventoryComponent>> QueueRequesters;
+	TWeakObjectPtr<UQRInventoryComponent> TaskRequester;
+	bool bTaskHasRequester = false;
+
+	// While set, the "pocket" is this pack and not the bound one. Set
+	// around start, completion and cancel of a task that has a requester.
+	mutable bool bPocketScoped = false;
+	mutable TWeakObjectPtr<UQRInventoryComponent> ScopedPocket;
+	struct FPocketScope;
+
+	// Server: may the player behind Relay use Target from where they stand?
+	bool RelayReaches(const UQRCraftingComponent* Target) const;
+	void GatherStockpiles(TArray<UQRInventoryComponent*>& Out) const;
+
+	// Fuel: the host's exact figure, whether the queue is waiting on it,
+	// and the station's own draw from storage and depots.
+	float FuelExact = 0.0f;
+	bool bFuelBlocked = false;
+	bool TryAutoRefuel();
+	void PublishFuel(bool bForce);
+	// Host: fuel commands here, everything else to OnBenchCommand.
+	FText RunCommand(FName Command, FName Arg, UQRInventoryComponent* Requester, bool& bOutOk);
 
 	void EmitOverflow(FName ItemId, int32 Quantity);
 	bool ConsumeList(const TArray<FQRRecipeIngredient>& Ingredients, FText& OutReason);

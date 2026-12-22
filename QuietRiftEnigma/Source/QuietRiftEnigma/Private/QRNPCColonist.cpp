@@ -1,4 +1,5 @@
 #include "QRNPCColonist.h"
+#include "QRCropRules.h"
 #include "QRNPCBrainComponent.h"
 #include "QRHaulerComponent.h"
 #include "QRFarmPlotActor.h"
@@ -586,6 +587,10 @@ void AQRNPCColonist::TickFarmerJob()
 		if (!Plot) continue;
 		if (FVector::DistSquared(MyLoc, Plot->GetActorLocation()) > Reach2) continue;
 
+		// Tending: a growing Earth crop remembers the hands that worked it.
+		if (!Plot->bHarvestable && !Plot->PlantedSeedId.IsNone() && Plot->IsVulnerable())
+			Plot->NoteCareVisit(CropContam);
+
 		if (Plot->bHarvestable)
 		{
 			auto* Pack=FindComponentByClass<UQRInventoryComponent>();
@@ -606,6 +611,9 @@ void AQRNPCColonist::TickFarmerJob()
 			Pack->TryAddByDefinition(Def,Amount,Left);
 			if (Left==Amount) continue;
 			Career.DeliveryProduct=Plot->CurrentYieldItemId;
+			// Native crops and tainted rows dirty the hands (GDD: "separate
+			// native and EarthCrop handling").
+			CropContam=QRCrop::HandsAfterHarvest(CropContam,!Plot->IsVulnerable(),Plot->AtRisk(),WashHoursLeft);
 			Plot->Harvest();
 			CropFraction=Total-Amount;
 			Career.DeliveryCredit=EQRNPCRole::Farmer;

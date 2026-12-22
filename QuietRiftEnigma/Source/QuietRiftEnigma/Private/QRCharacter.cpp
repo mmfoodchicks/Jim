@@ -7,6 +7,7 @@
 #include "QRItemDefinition.h"
 #include "QRSurvivalComponent.h"
 #include "QRWeaponComponent.h"
+#include "QRCombatRules.h"
 #include "QRFactionComponent.h"
 #include "QRDialogueComponent.h"
 #include "QRLootContainerComponent.h"
@@ -1306,8 +1307,22 @@ void AQRCharacter::TryFireWeapon()
 	// Server_Fire RPC + recoil kick every frame, and enforces the bolt /
 	// pump cycling delay locally so the feel matches the server cadence.
 	// The server independently re-checks cadence in TryFire (anti-cheat).
-	if (!Weapon->CanFire()) return;
 	const float NowT = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.0f;
+	if (!Weapon->CanFire())
+	{
+		// An empty or jammed gun used to do nothing at all when fired.
+		if (IsLocallyControlled() && NowT >= NextDryFireNoteTime
+			&& Weapon->WeaponState != EQRWeaponState::Holstered
+			&& Weapon->WeaponState != EQRWeaponState::Reloading)
+		{
+			NextDryFireNoteTime = NowT + 1.5f;
+			QRUISound::PlayDeny(this);
+			NotifyHUD(Weapon->bIsJammed
+				? NSLOCTEXT("QR", "FireJammed", "Jammed. Press R to clear it.")
+				: NSLOCTEXT("QR", "FireEmpty", "Empty. Press R to reload."));
+		}
+		return;
+	}
 	if (NowT < NextLocalFireTime) return;
 	NextLocalFireTime = NowT + Weapon->GetFireIntervalSeconds();
 
@@ -1357,6 +1372,7 @@ void AQRCharacter::TryFireWeapon()
 	const FQRFireResult Result = Weapon->TryFireFromTrace(Start, Forward, bAimed, bMoving, /*AmmoInstance*/ nullptr);
 	UE_LOG(LogTemp, Log, TEXT("[QRCharacter] TryFireWeapon result: bFired=%d bHit=%d dmg=%.1f"),
 		Result.bFired ? 1 : 0, Result.bHitSomething ? 1 : 0, Result.Damage);
+	if (Result.bFired) ReportGunNoise();
 	if (Result.bFired)
 	{
 		// Recoil is a local kick on the held weapon mesh — applied in
@@ -1401,9 +1417,40 @@ void AQRCharacter::Server_Fire_Implementation(FVector TraceStart, FVector TraceF
 	bool bIsAimed, bool bIsMoving)
 {
 	if (!Weapon || IsToolSwapping()) return;
+	// The client names its own muzzle. Believe it only near this pawn's
+	// eyes; otherwise fire from where the server has them.
+	const FVector Eye = FirstPersonCamera ? FirstPersonCamera->GetComponentLocation()
+		: GetActorLocation() + FVector(0.0f, 0.0f, BaseEyeHeight);
+	if (FVector::DistSquared(TraceStart, Eye) > FMath::Square(QRCombatRules::MaxMuzzleOffsetCm))
+	{
+		TraceStart = Eye;
+	}
 	// Authoritative shot — damage / ammo / FX. Recoil is a local cosmetic
 	// kick on the firer's weapon mesh (see TryFireWeapon), not applied here.
-	Weapon->TryFireFromTrace(TraceStart, TraceForward, bIsAimed, bIsMoving, nullptr);
+	const FQRFireResult Result = Weapon->TryFireFromTrace(TraceStart, TraceForward, bIsAimed, bIsMoving, nullptr);
+	if (Result.bFired) ReportGunNoise();
+}
+
+void AQRCharacter::ReportGunNoise()
+{
+	// Gunfire carried no further than a whisper: herds grazed through it.
+	UWorld* W = GetWorld();
+	if (!W || !Weapon || !Weapon->IsFirearm() || W->GetTimeSeconds() < NextGunNoiseTime) return;
+	NextGunNoiseTime = W->GetTimeSeconds() + 0.5;
+	AQRWildlifeAIController::ReportDisturbance(W, this, GetActorLocation(),
+		Weapon->FireNoiseRadiusMeters * 100.0f * (Weapon->bHasSuppressor ? 0.3f : 1.0f), false);
+}
+
+void AQRCharacter::TellOwner(const FText& Message)
+{
+	// A guest's HUD lives on their machine: NotifyHUD on the server finds
+	// none. The swing result RPC carries a line and redraws the bar.
+	if (HasAuthority() && !IsLocallyControlled() && GetController())
+	{
+		Client_ToolSwingResult(0, Message);
+		return;
+	}
+	NotifyHUD(Message);
 }
 
 void AQRCharacter::ApplyWeaponRecoilKick(float PitchUnits, float YawUnits)
@@ -1444,7 +1491,9 @@ void AQRCharacter::DoReload()
 	if (Weapon->bIsJammed)
 	{
 		Weapon->ClearJam();
-		NotifyHUD(NSLOCTEXT("QR", "JamCleared", "Jam cleared."));
+		TellOwner(Weapon->FoulingFactor > QRCombatRules::FoulingGrace
+			? NSLOCTEXT("QR", "JamClearedFouled", "Jam cleared. This gun is fouled: use a Gun Cleaning Kit.")
+			: NSLOCTEXT("QR", "JamCleared", "Jam cleared."));
 		return;
 	}
 
@@ -1456,7 +1505,7 @@ void AQRCharacter::DoReload()
 		const UQRItemDefinition* AmmoDef = UQRItemDefinition::FindById(AmmoId);
 		const FText AmmoName = (AmmoDef && !AmmoDef->DisplayName.IsEmpty())
 			? AmmoDef->DisplayName : FText::FromName(AmmoId);
-		NotifyHUD(FText::Format(NSLOCTEXT("QR", "NoAmmo", "No {0}."), AmmoName));
+		TellOwner(FText::Format(NSLOCTEXT("QR", "NoAmmo", "No {0}."), AmmoName));
 		QRUISound::PlayDeny(this);
 	}
 }
@@ -1485,7 +1534,7 @@ void AQRCharacter::ConfigureWeaponForHand(UQRItemInstance* HandInst, const UQRIt
 	// F10-10) never spends ammo; nor does a gun with no ammo id (F10-5).
 	Weapon->bUnlimitedAmmo = AQRGameState::IsCreativeMode(this) || Weapon->AmmoItemId.IsNone();
 	Weapon->bIsJammed = false;
-	Weapon->FoulingFactor = 0.0f;
+	Weapon->BindItemInstance(HandInst);   // fouling is this gun's own condition
 	if (Weapon->IsAmmoFree())
 	{
 		Weapon->CurrentAmmo = Weapon->MagazineCapacity;
@@ -1872,7 +1921,7 @@ void AQRCharacter::InteractWithWater(AQRWaterSource* Water)
 		Filter->ApplyDurabilityDamage(1.0f);
 		if (Filter->IsBroken())
 		{
-			NotifyHUD(NSLOCTEXT("QR", "FilterWorn", "Your water filter is worn out."));
+			TellOwner(NSLOCTEXT("QR", "FilterWorn", "Your water filter is worn out."));
 		}
 	};
 
@@ -1887,7 +1936,7 @@ void AQRCharacter::InteractWithWater(AQRWaterSource* Water)
 		// filter (which makes it ordinary safe water) or not at all.
 		if (Water->bBrine && !bFiltered)
 		{
-			NotifyHUD(NSLOCTEXT("QR", "BrineNeedsFilter", "Too salty to carry: needs a filter."));
+			TellOwner(NSLOCTEXT("QR", "BrineNeedsFilter", "Too salty to carry: needs a filter."));
 			QRUISound::PlayDeny(this);
 			return;
 		}
@@ -1898,7 +1947,7 @@ void AQRCharacter::InteractWithWater(AQRWaterSource* Water)
 		if (Held->bLiquidSafe) RecordCampTask(TEXT("FIELD_WATER"));
 		WearFilter();
 		Inventory->OnInventoryChanged.Broadcast();   // hotbar / inspect labels
-		NotifyHUD(Held->bLiquidSafe
+		TellOwner(Held->bLiquidSafe
 			? NSLOCTEXT("QR", "CanteenFilledSafe", "Canteen filled (filtered).")
 			: NSLOCTEXT("QR", "CanteenFilledUnsafe", "Canteen filled: unsafe, boil or filter it."));
 		return;
@@ -1910,14 +1959,20 @@ void AQRCharacter::InteractWithWater(AQRWaterSource* Water)
 	if (!Survival) return;
 	if (IsSlaked())
 	{
-		NotifyHUD(NSLOCTEXT("QR", "NotThirsty", "You're not thirsty."));
+		TellOwner(NSLOCTEXT("QR", "NotThirsty", "You're not thirsty."));
 		return;
 	}
 	const float ML = (Water->bBrine && !bFiltered) ? Water->DrinkML * 0.5f : Water->DrinkML;
+	const bool bWasSick = Survival->HasInjury(EQRInjuryType::Infection);
 	Survival->DrinkWater(ML, bFiltered);
 	if (bFiltered) RecordCampTask(TEXT("FIELD_WATER"));
 	WearFilter();
-	NotifyHUD(bFiltered
+	if (!bWasSick && Survival->HasInjury(EQRInjuryType::Infection))
+	{
+		TellOwner(NSLOCTEXT("QR", "WaterSick", "That water has made you sick. Antibiotics cure it; boil or filter water first."));
+		return;
+	}
+	TellOwner(bFiltered
 		? FText::Format(NSLOCTEXT("QR", "DrankFiltered", "Drank from the {0} (filtered)."), Water->DisplayName)
 		: FText::Format(NSLOCTEXT("QR", "DrankRaw", "Drank from the {0}. Unfiltered water can make you sick."), Water->DisplayName));
 }
@@ -1929,17 +1984,18 @@ void AQRCharacter::DrinkFromCanteen(UQRItemInstance* Canteen)
 	{
 		Canteen->LiquidML    = 0;
 		Canteen->bLiquidSafe = false;
-		NotifyHUD(NSLOCTEXT("QR", "CanteenEmpty", "Canteen is empty."));
+		TellOwner(NSLOCTEXT("QR", "CanteenEmpty", "Canteen is empty."));
 		QRUISound::PlayDeny(this);
 		return;
 	}
 	if (IsSlaked())
 	{
-		NotifyHUD(NSLOCTEXT("QR", "NotThirsty", "You're not thirsty."));
+		TellOwner(NSLOCTEXT("QR", "NotThirsty", "You're not thirsty."));
 		return;
 	}
 	const int32 Sip = FMath::Min(250, Canteen->LiquidML);
 	const bool bSafe = Canteen->bLiquidSafe;
+	const bool bWasSick = Survival->HasInjury(EQRInjuryType::Infection);
 	Survival->DrinkWater(static_cast<float>(Sip), bSafe);
 	if (bSafe) RecordCampTask(TEXT("FIELD_WATER"));
 	Canteen->LiquidML -= Sip;
@@ -1949,7 +2005,12 @@ void AQRCharacter::DrinkFromCanteen(UQRItemInstance* Canteen)
 		Canteen->bLiquidSafe = false;   // an empty canteen holds nothing safe
 	}
 	Inventory->OnInventoryChanged.Broadcast();
-	NotifyHUD(FText::Format(NSLOCTEXT("QR", "CanteenDrank", "Drank {0} mL{1}. {2} mL left."),
+	if (!bWasSick && Survival->HasInjury(EQRInjuryType::Infection))
+	{
+		TellOwner(NSLOCTEXT("QR", "WaterSick", "That water has made you sick. Antibiotics cure it; boil or filter water first."));
+		return;
+	}
+	TellOwner(FText::Format(NSLOCTEXT("QR", "CanteenDrank", "Drank {0} mL{1}. {2} mL left."),
 		FText::AsNumber(Sip),
 		bSafe ? FText::GetEmpty() : NSLOCTEXT("QR", "CanteenDrankUnsafe", " of unsafe water"),
 		FText::AsNumber(Canteen->LiquidML)));
@@ -1980,7 +2041,7 @@ void AQRCharacter::UsePurifyPellets(UQRItemInstance* Pouch)
 	}
 	if (!Canteen)
 	{
-		NotifyHUD(NSLOCTEXT("QR", "NothingToPurify", "No unsafe water to purify."));
+		TellOwner(NSLOCTEXT("QR", "NothingToPurify", "No unsafe water to purify."));
 		QRUISound::PlayDeny(this);
 		return;
 	}
@@ -1991,7 +2052,7 @@ void AQRCharacter::UsePurifyPellets(UQRItemInstance* Pouch)
 	{
 		Hotbar->ForgetInstance(Pouch);
 	}
-	NotifyHUD(FText::Format(NSLOCTEXT("QR", "PurifiedWater", "Purified {0} mL of water."), FText::AsNumber(ML)));
+	TellOwner(FText::Format(NSLOCTEXT("QR", "PurifiedWater", "Purified {0} mL of water."), FText::AsNumber(ML)));
 }
 
 void AQRCharacter::UpdateInteractPrompt(AActor* Target)
@@ -2529,6 +2590,44 @@ void AQRCharacter::OnPausePressed()
 	}
 }
 
+void AQRCharacter::UseCleaningKit(UQRItemInstance* Kit)
+{
+	if (!Kit || !Inventory) return;
+	// The kit is in hand, so the gun is in the off hand or the pack: the
+	// most fouled firearm carried.
+	UQRItemInstance* Gun = nullptr;
+	float Worst = 1.0f;
+	auto Consider = [&](UQRItemInstance* I)
+	{
+		const UQRItemDefinition* D = (I && I->IsValid()) ? I->Definition.Get() : nullptr;
+		if (!D || D->Category != EQRItemCategory::Weapon || D->MaxDurability <= 0.0f || I->Durability < 0.0f
+			|| !UQRWeaponComponent::IsFirearmId(D->ItemId)) return;
+		const float Condition = I->Durability / D->MaxDurability;
+		if (Condition < Worst - 0.005f)
+		{
+			Worst = Condition;
+			Gun = I;
+		}
+	};
+	Consider(Inventory->OffhandSlot.Get());
+	for (UQRItemInstance* I : Inventory->Items) Consider(I);
+	if (!Gun)
+	{
+		TellOwner(NSLOCTEXT("QR", "NothingToClean", "No fouled gun to clean. Carry it in your pack, not your hand."));
+		QRUISound::PlayDeny(this);
+		return;
+	}
+	Gun->Durability = Gun->Definition->MaxDurability;
+	const FText GunName = Gun->Definition->DisplayName.IsEmpty()
+		? FText::FromName(Gun->Definition->ItemId) : Gun->Definition->DisplayName;
+	if (Inventory->ConsumeInstance(Kit, 1) && !Kit->IsValid() && Hotbar)
+	{
+		Hotbar->ForgetInstance(Kit);
+	}
+	Inventory->OnInventoryChanged.Broadcast();
+	TellOwner(FText::Format(NSLOCTEXT("QR", "GunCleaned", "Cleaned the {0}."), GunName));
+}
+
 void AQRCharacter::TryUseHeld(bool bPressed)
 {
 	if (bPressed && IsToolSwapping()) return;
@@ -2620,6 +2719,14 @@ void AQRCharacter::DoUseHeld(bool bPressed)
 		return;
 	}
 
+	// The cleaning kit, by id like the pellets: it is a Component.
+	static const FName CleaningKitId(TEXT("CON_GUN_CLEANING_KIT"));
+	if (Def->ItemId == CleaningKitId)
+	{
+		UseCleaningKit(Held);
+		return;
+	}
+
 	switch (Def->Category)
 	{
 	case EQRItemCategory::Weapon:
@@ -2634,17 +2741,27 @@ void AQRCharacter::DoUseHeld(bool bPressed)
 	case EQRItemCategory::Food:
 		if (!QRCampFood::Usable(Held->SpoilProgress))
 		{
-			NotifyHUD(FText::FromString(TEXT("That serving has spoiled. Choose fresh food.")));
+			TellOwner(FText::FromString(TEXT("That serving has spoiled. Choose fresh food.")));
+			break;
+		}
+		// A full stomach wasted the serving.
+		if (Survival && Survival->Hunger >= Survival->MaxHunger - 0.5f
+			&& Survival->Thirst >= Survival->MaxThirst - 0.5f)
+		{
+			TellOwner(NSLOCTEXT("QR", "NotHungry", "You're full."));
 			break;
 		}
 		// Eat one unit of THIS stack; drop it from the hotbar when empty
 		// (used to leave a zero-quantity ghost in the hand).
-		if (Survival && Inventory && Survival->ConsumeFood(Held))
+		if (const bool bWasPoisoned = Survival && Survival->HasInjury(EQRInjuryType::Toxin);
+			Survival && Inventory && Survival->ConsumeFood(Held))
 		{
 			if (Def->ItemId==TEXT("FOD_CAMP_ROAST") || Def->ItemId==TEXT("FOD_COOKED_MEAT"))
 				RecordCampTask(TEXT("FIELD_MEAL"));
-			NotifyHUD(FText::FromString(FString::Printf(TEXT("Ate %s   |   Food %.0f   Water %.0f"),
+			TellOwner(FText::FromString(FString::Printf(TEXT("Ate %s   |   Food %.0f   Water %.0f"),
 				*Def->DisplayName.ToString(),Survival->Hunger,Survival->Thirst)));
+			if (!bWasPoisoned && Survival->HasInjury(EQRInjuryType::Toxin))
+				TellOwner(NSLOCTEXT("QR", "FoodSick", "That did not sit right: food poisoning. Antitoxin or Nullmint cures it; cook food first."));
 			Inventory->ConsumeInstance(Held, 1);
 			if (!Held->IsValid()) Hotbar->ForgetInstance(Held);
 		}
@@ -3135,15 +3252,23 @@ bool AQRCharacter::ApplyMedicine(FName ItemId)
 	if      (S.Contains(TEXT("BANDAGE")))                                Treat(EQRInjuryType::Bleeding, 10.0f);
 	else if (S.Contains(TEXT("SUTURE")))                                 Treat(EQRInjuryType::Bleeding, 25.0f);
 	else if (S.Contains(TEXT("ANTIBIOTIC")))                             Treat(EQRInjuryType::Infection, 10.0f);
-	else if (S.Contains(TEXT("NULLMINT")) || S.Contains(TEXT("ANTITOXIN"))) Treat(EQRInjuryType::Toxin, 10.0f);
+	else if (S.Contains(TEXT("ANTITOXIN")))                              Treat(EQRInjuryType::Toxin, 25.0f);
+	else if (S.Contains(TEXT("NULLMINT")))                               Treat(EQRInjuryType::Toxin, 10.0f);
 	else if (S.Contains(TEXT("SPLINT")))                                 Treat(EQRInjuryType::Fracture, 5.0f);
 	else if (S.Contains(TEXT("BLOOD")))                                  Heal(60.0f);
 	else if (S.Contains(TEXT("PAINKILL")))                               Heal(15.0f);
 	else                                                                 Heal(25.0f);   // unknown medicine: legacy flat heal
 
-	if (!bUsed && IsLocallyControlled())
+	if (!bUsed)
 	{
-		NotifyHUD(NSLOCTEXT("QR", "MedNothingToTreat", "Nothing for that to treat."));
+		TellOwner(NSLOCTEXT("QR", "MedNothingToTreat", "Nothing for that to treat."));
+	}
+	else
+	{
+		const UQRItemDefinition* MedDef = UQRItemDefinition::FindById(ItemId);
+		TellOwner(FText::Format(NSLOCTEXT("QR", "MedUsed", "Used {0}.   Health {1}"),
+			(MedDef && !MedDef->DisplayName.IsEmpty()) ? MedDef->DisplayName : FText::FromName(ItemId),
+			FText::AsNumber(FMath::RoundToInt(Survival->Health))));
 	}
 	return bUsed;
 }

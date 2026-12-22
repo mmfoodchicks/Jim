@@ -23,6 +23,12 @@ AQRWildlife_RidgeCourser::AQRWildlife_RidgeCourser()
 	Husbandry->BaseTameDays         = 5.0f;
 	Husbandry->P_tameFailPerDay     = 0.2f;
 	Husbandry->StressFromRidingPerHour = 4.0f;
+	// Mounts addendum ANI-12: 120 kg rider and cargo, tame in 8 days there;
+	// 5 here until days are longer than 20 minutes.
+	Husbandry->CarryCapacityKg      = 120.0f;
+	Husbandry->RideWalkSpeed        = MoveSpeedWalk;
+	Husbandry->RideRunSpeed         = MoveSpeedWalk * MountedSpeedMultiplier;   // 8.8 m/s; a person sprints at 6
+	Husbandry->StaminaDrainRun      = 4.0f;    // about 25 s flat out
 
 	DeathDrops.Add({ FName("FOD_COURSER_MEAT"),  3, 5, 1.0f });
 	DeathDrops.Add({ FName("MAT_COURSER_HIDE"),  1, 2, 0.8f });
@@ -31,14 +37,10 @@ AQRWildlife_RidgeCourser::AQRWildlife_RidgeCourser()
 
 bool AQRWildlife_RidgeCourser::TryMount(AActor* Rider)
 {
-	if (!Husbandry || !Husbandry->TryMount(Rider)) return false;
-	MoveSpeedWalk = MoveSpeedWalk * MountedSpeedMultiplier;
-	return true;
+	return Husbandry && Husbandry->TryMount(Rider);
 }
 
 void AQRWildlife_RidgeCourser::Dismount()
 {
-	if (!Husbandry || !Husbandry->CurrentRider) return;
-	MoveSpeedWalk = MoveSpeedWalk / MountedSpeedMultiplier;
-	Husbandry->Dismount();
+	if (Husbandry) Husbandry->Dismount();
 }

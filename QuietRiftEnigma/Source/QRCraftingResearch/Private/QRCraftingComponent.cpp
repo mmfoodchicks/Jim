@@ -5,6 +5,7 @@
 #include "QRDepotComponent.h"
 #include "QRItemInstance.h"
 #include "QRCampFood.h"
+#include "QRFuelRules.h"
 #include "QRResearchComponent.h"
 #include "GameFramework/GameStateBase.h"
 #include "Net/UnrealNetwork.h"
@@ -26,6 +27,130 @@ void UQRCraftingComponent::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>&
 	DOREPLIFETIME(UQRCraftingComponent, CurrentTaskTotalTime);
 	DOREPLIFETIME(UQRCraftingComponent, bIsBlocked);
 	DOREPLIFETIME(UQRCraftingComponent, BlockerReason);
+	DOREPLIFETIME(UQRCraftingComponent, FuelSeconds);
+}
+
+static bool QRIsInReach(const UActorComponent* Inv, const AActor* Bench, float MaxDistCm);
+
+namespace QRCraftFuel
+{
+	// What one unit of Id is worth in a fire of this kind (0 = not fuel).
+	static float Worth(FName Id, int32 FireKind)
+	{
+		const FString Text = Id.ToString();
+		return QRFuel::Seconds(std::string_view(TCHAR_TO_ANSI(*Text)), QRFuel::Fire(FireKind));
+	}
+}
+
+float UQRCraftingComponent::GetFuelSeconds() const
+{
+	return (GetOwner() && GetOwner()->HasAuthority()) ? FuelExact : FuelSeconds;
+}
+
+void UQRCraftingComponent::OnRep_FuelSeconds()
+{
+	OnFuelChanged.Broadcast();
+}
+
+void UQRCraftingComponent::PublishFuel(bool bForce)
+{
+	// Guests get the figure in steps; lighting and going out at once.
+	if (bForce || (FuelExact > 0.0f) != (FuelSeconds > 0.0f) || FMath::Abs(FuelExact - FuelSeconds) >= 3.0f)
+	{
+		FuelSeconds = FuelExact;
+		OnFuelChanged.Broadcast();
+	}
+}
+
+void UQRCraftingComponent::SetFuel(float Seconds)
+{
+	if (!GetOwner() || !GetOwner()->HasAuthority()) return;
+	FuelExact = FMath::Clamp(Seconds, 0.0f, QRFuel::MaxSeconds + 300.0f);
+	PublishFuel(true);
+}
+
+FName UQRCraftingComponent::BestFuelIn(const UQRInventoryComponent* Pack) const
+{
+	if (!Pack || !NeedsFuel()) return NAME_None;
+	const QRFuel::List Order = QRFuel::HandOrder(QRFuel::Fire(FireKind));
+	for (int32 i = 0; i < Order.Num; ++i)
+	{
+		const FName Id(ANSI_TO_TCHAR(Order.Ids[i]));
+		if (Pack->CountItem(Id) > 0) return Id;
+	}
+	return NAME_None;
+}
+
+bool UQRCraftingComponent::AddFuelFrom(UQRInventoryComponent* Pack, FName ItemId, FText& OutMessage)
+{
+	if (!GetOwner() || !GetOwner()->HasAuthority()) return false;
+	if (!NeedsFuel())
+	{
+		OutMessage = FText::FromString(TEXT("This station needs no fuel."));
+		return false;
+	}
+	if (!QRIsInReach(Pack, GetOwner(), MaxBoundInventoryDistanceCm + 200.0f))
+	{
+		OutMessage = FText::FromString(TEXT("Stand at the station to add fuel."));
+		return false;
+	}
+	if (ItemId.IsNone()) ItemId = BestFuelIn(Pack);
+	const float Worth = QRCraftFuel::Worth(ItemId, FireKind);
+	if (ItemId.IsNone() || Worth <= 0.0f || Pack->CountItem(ItemId) <= 0)
+	{
+		OutMessage = FText::FromString(TEXT("You carry nothing that burns. Sticks off the ground will do."));
+		return false;
+	}
+	if (!QRFuel::CanAdd(FuelExact))
+	{
+		OutMessage = FText::FromString(TEXT("The firebox is full."));
+		return false;
+	}
+	if (!Pack->TryRemoveItem(ItemId, 1))
+	{
+		OutMessage = FText::FromString(TEXT("Put the fuel in your pack, not your hands."));
+		return false;
+	}
+	FuelExact += Worth;
+	PublishFuel(true);
+	OutMessage = FText::FromString(TEXT("Fuel added."));
+	return true;
+}
+
+bool UQRCraftingComponent::TryAutoRefuel()
+{
+	if (!NeedsFuel()) return true;
+	TArray<UQRInventoryComponent*> Stores;
+	GatherStockpiles(Stores);
+	if (UQRInventoryComponent* Own = GetOwnerInventory()) Stores.Insert(Own, 0);
+	const QRFuel::List Order = QRFuel::AutoOrder(QRFuel::Fire(FireKind));
+	for (int32 i = 0; i < Order.Num; ++i)
+	{
+		const FName Id(ANSI_TO_TCHAR(Order.Ids[i]));
+		for (UQRInventoryComponent* Store : Stores)
+		{
+			if (Store && Store->CountItem(Id) > 0 && Store->TryRemoveItem(Id, 1))
+			{
+				FuelExact += QRCraftFuel::Worth(Id, FireKind);
+				PublishFuel(true);
+				return true;
+			}
+		}
+	}
+	return false;
+}
+
+FText UQRCraftingComponent::RunCommand(FName Command, FName Arg, UQRInventoryComponent* Requester, bool& bOutOk)
+{
+	bOutOk = false;
+	if (Command == CmdFuelAdd())
+	{
+		FText Message;
+		bOutOk = AddFuelFrom(Requester, Arg, Message);
+		return Message;
+	}
+	return OnBenchCommand.IsBound() ? OnBenchCommand.Execute(Command, Arg, Requester, bOutOk)
+		: FText::FromString(TEXT("This station can't do that."));
 }
 
 void UQRCraftingComponent::BeginPlay()
@@ -112,6 +237,11 @@ const TMap<FName, FQRRecipeTableRow>& UQRCraftingComponent::GetBuiltinRecipes()
 			{ { TEXT("MAT_FIBER_BUNDLE"), 4 } } },
 		{ TEXT("RC_HAND_BINDING_ROPE"), TEXT("Twist Cordage"),      TEXT("TN_PRIM_CORDAGE"),  TEXT("MAT_BINDING_ROPE"), 1, 3.0f,
 			{ { TEXT("MAT_FIBER_BUNDLE"), 3 } } },
+		// First aid from the same fiber and sticks (qr_append_medical_combat.py).
+		{ TEXT("RC_HAND_BANDAGE"),      TEXT("Bandage"),            TEXT("TN_PRIM_CORDAGE"),  TEXT("MED_BANDAGE"),      1, 4.0f,
+			{ { TEXT("MAT_FIBER_BUNDLE"), 2 } } },
+		{ TEXT("RC_HAND_SPLINT"),       TEXT("Splint"),             TEXT("TN_PRIM_CORDAGE"),  TEXT("MED_SPLINT"),       1, 6.0f,
+			{ { TEXT("MAT_BRANCH"), 2 }, { TEXT("MAT_BINDING_ROPE"), 1 } } },
 		{ TEXT("RC_HAND_STONE_FLAKE"),  TEXT("Knap a Stone Flake"), TEXT("TN_PRIM_KNAPPING"), TEXT("TOL_STONE_FLAKE"),  1, 4.0f,
 			{ { TEXT("MAT_SPARKSTONE_SHARD"), 1 }, { TEXT("MAT_STONE_CHUNK"), 1 } } },
 		{ TEXT("RC_HAND_WOOD_CLUB"),    TEXT("Wooden Club"),        TEXT("TN_PRIM_CORDAGE"),  TEXT("WPN_WOOD_CLUB"),    1, 5.0f,
@@ -121,7 +251,7 @@ const TMap<FName, FQRRecipeTableRow>& UQRCraftingComponent::GetBuiltinRecipes()
 		{ TEXT("RC_HAND_STONE_PICK"),   TEXT("Stone Pick"),         TEXT("TN_PRIM_HAFTING"),  TEXT("TOL_STONE_PICK"),   1, 8.0f,
 			{ { TEXT("MAT_BRANCH"), 2 }, { TEXT("MAT_STONE_CHUNK"), 3 }, { TEXT("MAT_BINDING_ROPE"), 1 } } },
 		{ TEXT("RC_HAND_STONE_SPEAR"),  TEXT("Stone Spear"),        TEXT("TN_PRIM_HAFTING"),  TEXT("WPN_STONE_SPEAR"),  1, 8.0f,
-			{ { TEXT("MAT_BRANCH"), 3 }, { TEXT("MAT_SPARKSTONE_SHARD"), 1 }, { TEXT("MAT_BINDING_ROPE"), 1 } } },
+			{ { TEXT("MAT_BRANCH"), 4 }, { TEXT("MAT_SPARKSTONE_SHARD"), 1 }, { TEXT("MAT_BINDING_ROPE"), 1 } } },
 	};
 
 	const FGameplayTag HandTag = FGameplayTag::RequestGameplayTag(FName(TEXT("Station.Hand")), false);
@@ -155,10 +285,10 @@ const TMap<FName, FQRRecipeTableRow>& UQRCraftingComponent::GetBuiltinRecipes()
 			Row.RequiredTier=EQRTechTier::T0_Primitive;
 			Row.RequiredTechNodeId=TEXT("TN_PRIM_FIRE");
 			Row.OutputItemId=TEXT("FOD_CAMP_ROAST");
-			Row.OutputQty=1;
+			Row.OutputQty=Food.Roasts;
 			Row.CraftTimeSeconds=6.f;
 			Row.Ingredient1=FName(Food.Id);
-			Row.Ingredient1Qty=1;
+			Row.Ingredient1Qty=Food.Count;
 			Recipes.Add(FName(*(FString(TEXT("RC_FIRE_ROAST_"))+Row.Ingredient1.ToString())),Row);
 		}
 	}
@@ -185,14 +315,150 @@ static bool QRIsInReach(const UActorComponent* Inv, const AActor* Bench, float M
 	return FVector::DistSquared(InvOwner->GetActorLocation(), Bench->GetActorLocation()) <= FMath::Square(MaxDistCm);
 }
 
+// Swap the pocket for the length of one operation, then put the bound
+// one back (see bPocketScoped).
+struct UQRCraftingComponent::FPocketScope
+{
+	const UQRCraftingComponent& Comp;
+	const bool bWas;
+	const TWeakObjectPtr<UQRInventoryComponent> Was;
+	FPocketScope(const UQRCraftingComponent& InComp, bool bScope, UQRInventoryComponent* Pocket)
+		: Comp(InComp), bWas(InComp.bPocketScoped), Was(InComp.ScopedPocket)
+	{
+		if (bScope)
+		{
+			Comp.bPocketScoped = true;
+			Comp.ScopedPocket  = Pocket;
+		}
+	}
+	~FPocketScope()
+	{
+		Comp.bPocketScoped = bWas;
+		Comp.ScopedPocket  = Was;
+	}
+};
+
 UQRInventoryComponent* UQRCraftingComponent::GetReachableInput() const
 {
-	return QRIsInReach(InputInventory.Get(), GetOwner(), MaxBoundInventoryDistanceCm) ? InputInventory.Get() : nullptr;
+	// A task with a named requester never falls back to someone else's
+	// pack: if that player left, the bench's own storage is what remains.
+	UQRInventoryComponent* Pocket = bPocketScoped ? ScopedPocket.Get() : InputInventory.Get();
+	return QRIsInReach(Pocket, GetOwner(), MaxBoundInventoryDistanceCm) ? Pocket : nullptr;
 }
 
 UQRInventoryComponent* UQRCraftingComponent::GetReachableOutput() const
 {
-	return QRIsInReach(OutputInventory.Get(), GetOwner(), MaxBoundInventoryDistanceCm) ? OutputInventory.Get() : nullptr;
+	UQRInventoryComponent* Pocket = bPocketScoped ? ScopedPocket.Get() : OutputInventory.Get();
+	return QRIsInReach(Pocket, GetOwner(), MaxBoundInventoryDistanceCm) ? Pocket : nullptr;
+}
+
+void UQRCraftingComponent::GatherStockpiles(TArray<UQRInventoryComponent*>& Out) const
+{
+	Out.Reset();
+	if (CollectStockpiles.IsBound()) CollectStockpiles.Execute(Out);
+	// Never the pocket or the bench's own storage twice.
+	const UQRInventoryComponent* Pocket = GetReachableInput();
+	const UQRInventoryComponent* Own = GetOwnerInventory();
+	Out.RemoveAll([Pocket, Own](const UQRInventoryComponent* Store)
+	{
+		return !Store || Store == Pocket || Store == Own;
+	});
+}
+
+UQRInventoryComponent* UQRCraftingComponent::RequesterInventory() const
+{
+	if (InputInventory) return InputInventory.Get();
+	return GetOwnerInventory();
+}
+
+bool UQRCraftingComponent::RelayReaches(const UQRCraftingComponent* Target) const
+{
+	if (!Target || !Target->GetOwner() || !GetOwner()) return false;
+	if (Target == this || Target->GetOwner() == GetOwner()) return true;
+	// A relay only speaks for a player's own pawn, never bench to bench.
+	if (!RequesterInventory() || RequesterInventory()->GetOwner() != GetOwner()) return false;
+	// The bench's own reach, plus slack for a guest's lag.
+	const float Reach = Target->MaxBoundInventoryDistanceCm;
+	return Reach <= 0.0f || FVector::DistSquared(GetOwner()->GetActorLocation(),
+		Target->GetOwner()->GetActorLocation()) <= FMath::Square(Reach + 200.0f);
+}
+
+void UQRCraftingComponent::RequestQueue(FName RecipeId, UQRCraftingComponent* Relay)
+{
+	if (GetOwner() && GetOwner()->HasAuthority())
+	{
+		FText Reason;
+		UQRInventoryComponent* Asker = Relay ? Relay->RequesterInventory() : RequesterInventory();
+		if (!QueueRecipeFor(RecipeId, Asker, Reason)) OnNotice.Broadcast(RecipeId, Reason, true);
+		return;
+	}
+	if (Relay) Relay->Server_Queue(this, RecipeId);
+	else OnNotice.Broadcast(RecipeId, FText::FromString(TEXT("Only the host can use this.")), true);
+}
+
+void UQRCraftingComponent::RequestCancel(bool bWholeQueue, UQRCraftingComponent* Relay)
+{
+	if (GetOwner() && GetOwner()->HasAuthority())
+	{
+		if (bWholeQueue) ClearQueue();
+		else CancelCurrentTask();
+		return;
+	}
+	if (Relay) Relay->Server_Cancel(this, bWholeQueue);
+}
+
+void UQRCraftingComponent::RequestCommand(FName Command, FName Arg, UQRCraftingComponent* Relay)
+{
+	if (GetOwner() && GetOwner()->HasAuthority())
+	{
+		bool bOk = false;
+		UQRInventoryComponent* Asker = Relay ? Relay->RequesterInventory() : RequesterInventory();
+		const FText Message = RunCommand(Command, Arg, Asker, bOk);
+		OnNotice.Broadcast(Command, Message, !bOk);
+		return;
+	}
+	if (Relay) Relay->Server_Command(this, Command, Arg);
+	else OnNotice.Broadcast(Command, FText::FromString(TEXT("Only the host can use this.")), true);
+}
+
+void UQRCraftingComponent::Server_Queue_Implementation(UQRCraftingComponent* Target, FName RecipeId)
+{
+	FText Reason = FText::FromString(TEXT("Stand at the station to use it."));
+	if (RelayReaches(Target) && Target->QueueRecipeFor(RecipeId, RequesterInventory(), Reason)) return;
+	Client_Notice(Target, RecipeId, Reason, true);
+}
+
+void UQRCraftingComponent::Server_Cancel_Implementation(UQRCraftingComponent* Target, bool bWholeQueue)
+{
+	if (!RelayReaches(Target))
+	{
+		Client_Notice(Target, NAME_None, FText::FromString(TEXT("Stand at the station to use it.")), true);
+		return;
+	}
+	if (bWholeQueue) Target->ClearQueue();
+	else Target->CancelCurrentTask();
+}
+
+void UQRCraftingComponent::Server_Command_Implementation(UQRCraftingComponent* Target, FName Command, FName Arg)
+{
+	if (!RelayReaches(Target))
+	{
+		Client_Notice(Target, Command, FText::FromString(TEXT("Stand at the station to use it.")), true);
+		return;
+	}
+	bool bOk = false;
+	const FText Message = Target->RunCommand(Command, Arg, RequesterInventory(), bOk);
+	Client_Notice(Target, Command, Message, !bOk);
+}
+
+void UQRCraftingComponent::Client_Notice_Implementation(UQRCraftingComponent* Target, FName RecipeOrCommand,
+	const FText& Message, bool bFailed)
+{
+	// Target can be null on the guest when the bench has gone out of
+	// relevance; the relay still hears it.
+	UQRCraftingComponent* Listener = Target ? Target : this;
+	Listener->OnNotice.Broadcast(RecipeOrCommand, Message, bFailed);
+	if (bFailed) Listener->OnFailed.Broadcast(RecipeOrCommand, Message);
 }
 
 void UQRCraftingComponent::EmitOverflow(FName ItemId, int32 Quantity)
@@ -260,12 +526,39 @@ bool UQRCraftingComponent::QueueRecipe(FName RecipeId)
 	// recipe that can't run at this bench; ingredients are checked when
 	// it reaches the head (players queue while still gathering).
 	FText Reason;
-	if (!IsRecipeAvailable(RecipeId, Reason))
+	if (!QueueRecipeFor(RecipeId, nullptr, Reason))
 	{
 		OnFailed.Broadcast(RecipeId, Reason);
 		return false;
 	}
+	return true;
+}
+
+bool UQRCraftingComponent::QueueRecipeFor(FName RecipeId, UQRInventoryComponent* Requester, FText& OutReason)
+{
+	if (!GetOwner() || !GetOwner()->HasAuthority())
+	{
+		OutReason = FText::FromString(TEXT("Only the host can use this."));
+		return false;
+	}
+	if (!IsRecipeAvailable(RecipeId, OutReason)) return false;
+	const FQRRecipeTableRow* Row = FindRecipeRow(RecipeId);
+	if (Row && Row->bNPCOnly && Requester)
+	{
+		OutReason = FText::FromString(TEXT("Only the crew can make that."));
+		return false;
+	}
+	if (RecipeQueue.Num() >= MaxQueued)
+	{
+		OutReason = FText::FromString(TEXT("The queue is full. Wait for something to finish."));
+		return false;
+	}
+	// Keep the requester list in step even if the queue was restored from
+	// a save (which carries no requesters).
+	QueueRequesters.SetNum(RecipeQueue.Num());
 	RecipeQueue.Add(RecipeId);
+	QueueRequesters.Add(Requester);
+	OutReason = FText::GetEmpty();
 	return true;
 }
 
@@ -275,6 +568,8 @@ void UQRCraftingComponent::CancelCurrentTask()
 	// used to silently destroy them (they were consumed at start).
 	if (!CurrentRecipeId.IsNone())
 	{
+		// Back to whoever paid, if they are still at the bench.
+		FPocketScope Scope(*this, bTaskHasRequester, TaskRequester.Get());
 		if (const FQRRecipeTableRow* Row = FindRecipeRow(CurrentRecipeId))
 		{
 			for (const FQRRecipeIngredient& Ing : Row->GetIngredients())
@@ -289,12 +584,15 @@ void UQRCraftingComponent::CancelCurrentTask()
 	CurrentRecipeId = NAME_None;
 	CurrentTaskTimeRemaining = 0.0f;
 	CurrentTaskTotalTime = 0.0f;
+	bTaskHasRequester = false;
+	TaskRequester.Reset();
 	ClearBlocker();
 }
 
 void UQRCraftingComponent::ClearQueue()
 {
 	RecipeQueue.Reset();
+	QueueRequesters.Reset();
 	CancelCurrentTask();
 }
 
@@ -402,40 +700,69 @@ int32 UQRCraftingComponent::CountAvailable(FName ItemId) const
 			if (D) Total += D->CountItem(ItemId);
 		}
 	}
+	// Colony depots that reach this bench (2026-12-22): a log is one stack
+	// and three cells, so nobody carries a recipe's worth in their pack.
+	TArray<UQRInventoryComponent*> Stockpiles;
+	GatherStockpiles(Stockpiles);
+	for (const UQRInventoryComponent* Store : Stockpiles) Total += Store->CountItem(ItemId);
 	return Total;
+}
+
+int32 UQRCraftingComponent::GetAvailableCountFor(FName ItemId, UQRInventoryComponent* Requester) const
+{
+	FPocketScope Scope(*this, Requester != nullptr, Requester);
+	return CountAvailable(ItemId);
 }
 
 // Select the actual edible stack, even if the oldest stack in the grid
 // has gone bad. A count by id alone would allow roasting spoiled meat.
-static bool QRSelectRoast(FName Id,UQRInventoryComponent* Pack,UQRInventoryComponent* Storage,
+static bool QRSelectRoast(FName Id,int32 Count,UQRInventoryComponent* Pack,UQRInventoryComponent* Storage,
 	FText& Reason,float* ConsumeAndSaveSpoil=nullptr)
 {
+	// Count usable servings of the cut, which may sit in several stacks
+	// (the pack first, then the fire's own storage).
+	Count=FMath::Max(1,Count);
+	TArray<TPair<UQRInventoryComponent*,UQRItemInstance*>> Stacks;
+	int32 Found=0;
 	for (auto* Inv : {Pack,Storage})
 	{
 		if (!Inv) continue;
-		auto Matches=[Id](const UQRItemInstance* Item)
+		auto Take=[&](UQRItemInstance* Item)
 		{
-			return Item && Item->Definition && Item->Definition->ItemId==Id &&
-				Item->Quantity>0 && QRCampFood::Usable(Item->SpoilProgress);
+			if (Found>=Count || !Item || !Item->Definition || Item->Definition->ItemId!=Id ||
+				Item->Quantity<=0 || !QRCampFood::Usable(Item->SpoilProgress)) return;
+			Stacks.Add({Inv,Item});
+			Found+=Item->Quantity;
 		};
-		UQRItemInstance* Selected=nullptr;
-		for (UQRItemInstance* Item : Inv->Items)
-			if (Matches(Item)) { Selected=Item; break; }
-		if (!Selected && Matches(Inv->HandSlot)) Selected=Inv->HandSlot;
-		if (!Selected && Matches(Inv->OffhandSlot)) Selected=Inv->OffhandSlot;
-		if (!Selected) continue;
-		if (!ConsumeAndSaveSpoil) return true;
-		*ConsumeAndSaveSpoil=Selected->SpoilProgress;
-		if (Inv->ConsumeInstance(Selected,1)) return true;
+		for (UQRItemInstance* Item : Inv->Items) Take(Item);
+		Take(Inv->HandSlot);
+		Take(Inv->OffhandSlot);
 	}
-	Reason=FText::FromString(TEXT("Bring one unspoiled serving of the listed ingredient."));
-	return false;
+	if (Found<Count)
+	{
+		Reason=Count==1 ? FText::FromString(TEXT("Bring one unspoiled serving of the listed ingredient.")) :
+			FText::FromString(FString::Printf(TEXT("Needs %d unspoiled servings of the listed ingredient. You have %d."),Count,Found));
+		return false;
+	}
+	if (!ConsumeAndSaveSpoil) return true;
+	// The roast is as old as the oldest serving that went into it.
+	float Spoil=0.f;
+	int32 Left=Count;
+	for (const auto& Stack : Stacks)
+	{
+		if (Left<=0) break;
+		const int32 Part=FMath::Min(Left,Stack.Value->Quantity);
+		Spoil=FMath::Max(Spoil,Stack.Value->SpoilProgress);
+		if (Stack.Key->ConsumeInstance(Stack.Value,Part)) Left-=Part;
+	}
+	*ConsumeAndSaveSpoil=Spoil;
+	return Left<=0;
 }
 
 bool UQRCraftingComponent::HasAllIngredients(const FQRRecipeTableRow& Recipe, FText& OutReason) const
 {
 	if (Recipe.OutputItemId==TEXT("FOD_CAMP_ROAST"))
-		return QRSelectRoast(Recipe.Ingredient1,GetReachableInput(),GetOwnerInventory(),OutReason);
+		return QRSelectRoast(Recipe.Ingredient1,Recipe.Ingredient1Qty,GetReachableInput(),GetOwnerInventory(),OutReason);
 	const TArray<FQRRecipeIngredient> Ingredients = Recipe.GetIngredients();
 	for (const FQRRecipeIngredient& Ing : Ingredients)
 	{
@@ -479,6 +806,11 @@ int32 UQRCraftingComponent::ConsumeFromInputs(FName ItemId, int32 Quantity)
 	}
 	if (Taken >= Quantity) return Taken;
 
+	TArray<UQRInventoryComponent*> Stockpiles;
+	GatherStockpiles(Stockpiles);
+	for (UQRInventoryComponent* Store : Stockpiles) TakeFromInv(Store);
+	if (Taken >= Quantity) return Taken;
+
 	if (AQRStationBase* Station = Cast<AQRStationBase>(GetOwner()))
 	{
 		// Station depot path: walk depots and withdraw the remainder.
@@ -501,12 +833,14 @@ int32 UQRCraftingComponent::ConsumeFromInputs(FName ItemId, int32 Quantity)
 bool UQRCraftingComponent::ConsumeIngredients(const FQRRecipeTableRow& Recipe, FText& OutReason)
 {
 	if (Recipe.OutputItemId==TEXT("FOD_CAMP_ROAST"))
-		return QRSelectRoast(Recipe.Ingredient1,GetReachableInput(),GetOwnerInventory(),OutReason,&RoastSpoil);
+		return QRSelectRoast(Recipe.Ingredient1,Recipe.Ingredient1Qty,GetReachableInput(),GetOwnerInventory(),OutReason,&RoastSpoil);
 	return ConsumeList(Recipe.GetIngredients(), OutReason);
 }
 
-bool UQRCraftingComponent::TryConsumeItems(const TArray<FQRRecipeIngredient>& Items, FText& OutReason)
+bool UQRCraftingComponent::TryConsumeItems(const TArray<FQRRecipeIngredient>& Items, FText& OutReason,
+	UQRInventoryComponent* Requester)
 {
+	FPocketScope Scope(*this, Requester != nullptr, Requester);
 	for (const FQRRecipeIngredient& Ing : Items)
 	{
 		const int32 Avail = CountAvailable(Ing.ItemId);
@@ -694,13 +1028,29 @@ void UQRCraftingComponent::StartNextRecipe()
 	if (RecipeQueue.Num() == 0) return;
 
 	const FName NextId = RecipeQueue[0];
+	const bool bAsked = QueueRequesters.IsValidIndex(0) && !QueueRequesters[0].IsExplicitlyNull();
+	UQRInventoryComponent* Asker = bAsked ? QueueRequesters[0].Get() : nullptr;
 	const FQRRecipeTableRow* Row = FindRecipeRow(NextId);
 	if (!Row)
 	{
 		RecipeQueue.RemoveAt(0);
+		if (QueueRequesters.Num() > 0) QueueRequesters.RemoveAt(0);
 		OnFailed.Broadcast(NextId, FText::FromString(TEXT("Recipe not found in table")));
 		return;
 	}
+
+	// Paid from the pack of whoever queued it (plus bench storage and the
+	// stockpiles in reach), not from whoever opened the bench last.
+	FPocketScope Scope(*this, bAsked, Asker);
+
+	// The retry runs ten times a second while blocked: say why once, not
+	// every tick (F6-11).
+	auto Block = [this, NextId](const FText& Why)
+	{
+		const bool bNews = !bIsBlocked || !BlockerReason.EqualTo(Why);
+		SetBlocker(Why);
+		if (bNews) OnFailed.Broadcast(NextId, Why);
+	};
 
 	// Validate before consuming.
 	FText Reason;
@@ -709,16 +1059,14 @@ void UQRCraftingComponent::StartNextRecipe()
 		// Don't pop — leave at the head, set blocker, retry next tick when
 		// inputs change. This is what makes the queue feel like a real
 		// fabrication queue: it patiently waits for ingredients.
-		SetBlocker(Reason);
-		OnFailed.Broadcast(NextId, Reason);
+		Block(Reason);
 		return;
 	}
 
 	// Consume ingredients atomically.
 	if (!ConsumeIngredients(*Row, Reason))
 	{
-		SetBlocker(Reason);
-		OnFailed.Broadcast(NextId, Reason);
+		Block(Reason);
 		return;
 	}
 
@@ -727,8 +1075,11 @@ void UQRCraftingComponent::StartNextRecipe()
 	CurrentRecipeId            = NextId;
 	CurrentTaskTotalTime       = Time;
 	CurrentTaskTimeRemaining   = Time;
+	bTaskHasRequester          = bAsked;
+	TaskRequester              = Asker;
 	ClearBlocker();
 	RecipeQueue.RemoveAt(0);
+	if (QueueRequesters.Num() > 0) QueueRequesters.RemoveAt(0);
 }
 
 void UQRCraftingComponent::CompleteCurrentRecipe()
@@ -736,6 +1087,8 @@ void UQRCraftingComponent::CompleteCurrentRecipe()
 	const FName Id = CurrentRecipeId;
 	const FQRRecipeTableRow* Row = FindRecipeRow(Id);
 	TArray<FName> Delivered;
+	// To whoever queued it, if they are still at the bench; else the ground.
+	FPocketScope Scope(*this, bTaskHasRequester, TaskRequester.Get());
 	if (Row)
 	{
 		const TArray<FQRRecipeOutput> Outs = Row->GetOutputs();
@@ -752,6 +1105,8 @@ void UQRCraftingComponent::CompleteCurrentRecipe()
 	CurrentRecipeId = NAME_None;
 	CurrentTaskTimeRemaining = 0.0f;
 	CurrentTaskTotalTime = 0.0f;
+	bTaskHasRequester = false;
+	TaskRequester.Reset();
 	OnCompleted.Broadcast(Id, Delivered);
 }
 
@@ -779,6 +1134,41 @@ void UQRCraftingComponent::TickComponent(float DeltaTime, ELevelTick TickType,
                                           FActorComponentTickFunction* ThisTickFunction)
 {
 	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
+
+	// The queue runs on the host. A guest's copy used to start recipes
+	// and take ingredients out of its own replicated pack.
+	if (!GetOwner() || !GetOwner()->HasAuthority())
+	{
+		if (!CurrentRecipeId.IsNone()) OnProgress.Broadcast(CurrentRecipeId, GetCurrentProgress01());
+		return;
+	}
+
+	// Fuel first: a station with a fire works only while it burns. Out of
+	// fuel the job in flight keeps its progress and its inputs, and the
+	// queue starts nothing, until fuel arrives.
+	if (NeedsFuel())
+	{
+		const bool bWorking = !CurrentRecipeId.IsNone();
+		if ((bWorking || RecipeQueue.Num() > 0) && FuelExact <= 0.0f && !TryAutoRefuel())
+		{
+			if (!bFuelBlocked || !bIsBlocked)
+			{
+				bFuelBlocked = true;
+				const FText Out = FText::FromString(ANSI_TO_TCHAR(QRFuel::OutLine(QRFuel::Fire(FireKind))));
+				SetBlocker(Out);
+				OnFailed.Broadcast(bWorking ? CurrentRecipeId : RecipeQueue[0], Out);
+			}
+			PublishFuel(false);
+			return;
+		}
+		if (bFuelBlocked)
+		{
+			bFuelBlocked = false;
+			ClearBlocker();
+		}
+		FuelExact = QRFuel::Burn(FuelExact, DeltaTime, QRFuel::Fire(FireKind), bWorking);
+		PublishFuel(false);
+	}
 
 	// Idle: try to start the next queued recipe.
 	if (CurrentRecipeId.IsNone())

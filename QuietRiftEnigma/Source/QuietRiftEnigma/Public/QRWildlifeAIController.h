@@ -7,6 +7,7 @@
 
 class AQRWildlifeBase;
 class AQRWaterSource;
+class UQRMountHusbandryComponent;
 
 /**
  * Code-only AI controller for AQRWildlifeBase pawns. Drives a small
@@ -109,6 +110,20 @@ public:
 	void NoteHurtBy(AActor* Causer);
 	static void ReportDisturbance(UWorld* World, AActor* Source, const FVector& Origin,
 		float Radius, bool bDeath);
+
+	// Scales how far hunters pick a player out (QRWildlifeEcology::HuntNotice).
+	// 1 = as designed; lower it if the opening area is too dangerous.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "QR|Wildlife",
+		meta = (ClampMin = "0.0", ClampMax = "3.0"))
+	float PlayerNoticeScale = 1.0f;
+
+	// Mounts (UQRMountHusbandryComponent, server).
+	// A rider steers: drop every plan and stay out of the way.
+	void YieldToRider();
+	// Left here by its rider: wander only a few metres from Spot.
+	void StayNear(const FVector& Spot);
+	// Panic: run from a point for the blind-flee window.
+	void Bolt(const FVector& From);
 
 protected:
 	virtual void OnPossess(APawn* InPawn) override;
@@ -259,6 +274,14 @@ private:
 	float EatAt = 0;
 	bool FollowScent(float Now);
 	TWeakObjectPtr<AActor> Pursued;
+
+	TWeakObjectPtr<UQRMountHusbandryComponent> Mount;
+	// > 0: a tame animal's leash around HomeLocation (cm).
+	float StayRadius = 0.f;
+	// A hunter that has just picked out a person holds its stalk this
+	// long before it may charge, so the growl is a warning and not a bill.
+	float StalkHoldUntil = 0.f;
+	void OnHuntSpotted(float Now);
 
 	/** Vector-away-from-threat destination, projected to navmesh. */
 	FVector PickFleeTarget(const AActor* Threat) const;

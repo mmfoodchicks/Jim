@@ -26,8 +26,19 @@ public:
 	UQRResearchComponent();
 
 	// ── State ────────────────────────────────
-	UPROPERTY(BlueprintReadOnly, Replicated, Category = "Research")
+	UPROPERTY(BlueprintReadOnly, ReplicatedUsing = OnRep_TechNodeStates, Category = "Research")
 	TArray<FQRTechNodeRuntime> TechNodeStates;
+
+	// A guest hears OnTechNodeUnlocked when a node's replicated state
+	// turns Unlocked (not for the states it joined with).
+	UFUNCTION()
+	void OnRep_TechNodeStates(const TArray<FQRTechNodeRuntime>& Previous);
+
+	// Items the colony has handled (codex Observed or better), for guests:
+	// CodexStates is a map and cannot replicate, and without this a guest's
+	// Field Notes hints listed every item as still to find.
+	UPROPERTY(BlueprintReadOnly, Replicated, Category = "Research")
+	TArray<FName> DiscoveredItemIds;
 
 	UPROPERTY(BlueprintReadOnly, Replicated, Category = "Research")
 	TArray<FQRMicroResearchRuntime> MicroResearchStates;
@@ -160,6 +171,7 @@ public:
 	EQRCodexDiscoveryState GetCodexState(FName Id) const;
 
 	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
+	virtual void BeginPlay() override;
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
 private:
@@ -173,6 +185,16 @@ private:
 	TMap<FName, const UQRMicroResearchDefinition*> MicroResearchDefinitions;
 
 	void TickResearchQueue(float DeltaTime);
+
+	// The node objects for the graph table plus the built-in primitive
+	// tier. Shared by the host's tree build and a guest's definitions.
+	void MakeNodes(UDataTable* Graph, TArray<UQRTechNode*>& OutNodes, bool& bOutHaveTable);
+	// Definitions and the recipe index only; node states are left alone.
+	void IndexNodes(const TArray<UQRTechNode*>& AllNodes);
+	// Guest: build definitions locally so names, costs and unlock lists
+	// can be shown. States arrive by replication.
+	void BuildDefinitionsForClient();
+	int32 MirroredCodexCount = -1;
 	void TryUnlockNode(FQRTechNodeRuntime& Runtime);
 	bool ArePrerequisitesMet(const UQRTechNode* Node) const;
 	bool AreReferencesMet(const UQRTechNode* Node, const FQRTechNodeRuntime& Runtime) const;

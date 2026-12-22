@@ -24,6 +24,7 @@
 #include "QRCharacter.h"
 #include "QRFPViewComponent.h"
 #include "QRPauseMenuWidget.h"
+#include "Prologue/QRPrologueTypes.h"
 
 namespace QRSettingsDefaults
 {
@@ -32,6 +33,17 @@ namespace QRSettingsDefaults
 	constexpr float VolumeMin      = 0.0f, VolumeMax      = 1.0f,  VolumeDef      = 1.0f;
 
 	const TCHAR* kCfgSection = TEXT("/Script/QuietRiftEnigma.UserSettings");
+
+	// The comfort check boxes, in screen order: config key, label, default.
+	struct FComfortKey { const TCHAR* Key; const TCHAR* Label; bool bDefault; };
+	const FComfortKey kComfort[] = {
+		{ TEXT("Subtitles"),            TEXT("Subtitles"), true },
+		{ TEXT("SpeakerNames"),         TEXT("Show who is speaking"), true },
+		{ TEXT("ReduceCameraShake"),    TEXT("Reduce camera shake"), false },
+		{ TEXT("ReduceFlashing"),       TEXT("Reduce flashing lights"), false },
+		{ TEXT("ReduceGraphicContent"), TEXT("Reduce graphic content"), false },
+	};
+	constexpr float SubtitleMin = 80.0f, SubtitleMax = 160.0f, SubtitleDef = 100.0f;
 }
 
 UQRSettingsWidget::UQRSettingsWidget(const FObjectInitializer& OI)
@@ -90,6 +102,29 @@ TSharedRef<SWidget> UQRSettingsWidget::RebuildWidget()
 		MakeSliderRow(Column,TEXT("Interface size"),80,135,OpeningScale,InterfaceSlider,InterfaceValue);
 		QRFieldUI::Line(WidgetTree,Column,TEXT("AUDIO"),11,QRFieldUI::Ice,125,3);
 		MakeSliderRow(Column,TEXT("Master volume"),VolumeMin,VolumeMax,OpeningVolume,VolumeSlider,VolumeValue);
+
+		QRFieldUI::Line(WidgetTree,Column,TEXT("SUBTITLES AND COMFORT"),11,QRFieldUI::Ice,125,3);
+		static_assert(UE_ARRAY_COUNT(kComfort) == ComfortCount, "one check box per comfort key");
+		ComfortChecks.SetNum(ComfortCount);
+		for (int32 I = 0; I < ComfortCount; ++I)
+		{
+			bOpeningComfort[I] = FQRPrologueSettings::GetBool(kComfort[I].Key, kComfort[I].bDefault);
+			ComfortChecks[I] = MakeCheckRow(Column, kComfort[I].Label, bOpeningComfort[I]);
+			ComfortChecks[I]->OnCheckStateChanged.AddDynamic(this,&UQRSettingsWidget::HandleComfortChanged);
+		}
+		OpeningSubtitlePercent = FMath::Clamp(FQRPrologueSettings::GetFloat(TEXT("SubtitleScale"), 1.f) * 100.f, SubtitleMin, SubtitleMax);
+		MakeSliderRow(Column,TEXT("Subtitle size"),SubtitleMin,SubtitleMax,OpeningSubtitlePercent,SubtitleSlider,SubtitleValue);
+		SubtitleValue->SetText(FText::FromString(FString::Printf(TEXT("%.0f%%"),OpeningSubtitlePercent)));
+		SubtitleSlider->OnValueChanged.AddDynamic(this,&UQRSettingsWidget::HandleSubtitleScale);
+		OpeningVoice = PlayerVoice = FMath::Clamp(FQRPrologueSettings::GetInt(TEXT("PlayerVoice"), 0), 0, 2);
+		VoiceButton = QRFieldUI::MenuAction(WidgetTree,Column,FString(),&VoiceLabel);
+		VoiceButton->OnClicked.AddDynamic(this,&UQRSettingsWidget::HandlePlayerVoice);
+		RefreshVoiceLabel();
+
+		// ── ASSISTANT (VERA) ─────────────────────────────────────────
+		// The assistant's settings panel goes here: build it and add it with
+		// Column->AddChildToVerticalBox(Panel). It scrolls with the rest, and
+		// Defaults / Undo call into it from HandleDefaults / HandleUndo below.
 		SensitivityValue->SetText(FText::FromString(FString::Printf(TEXT("%.2f×"),OpeningSensitivity)));
 		FOVValue->SetText(FText::FromString(FString::Printf(TEXT("%.0f°"),OpeningFOV)));
 		InterfaceValue->SetText(FText::FromString(FString::Printf(TEXT("%.0f%%"),OpeningScale)));
@@ -128,11 +163,75 @@ void UQRSettingsWidget::HandleDefaults()
 {
 	using namespace QRSettingsDefaults;
 	ApplyValues(SensitivityDef,FOVDef,VolumeDef,100.f,false);
+	bool Defaults[ComfortCount];
+	for (int32 I = 0; I < ComfortCount; ++I) Defaults[I] = kComfort[I].bDefault;
+	ApplyComfort(Defaults, SubtitleDef, 0);
 }
 
 void UQRSettingsWidget::HandleUndo()
 {
 	ApplyValues(OpeningSensitivity,OpeningFOV,OpeningVolume,OpeningScale,bOpeningLeft);
+	ApplyComfort(bOpeningComfort, OpeningSubtitlePercent, OpeningVoice);
+}
+
+void UQRSettingsWidget::ApplyComfort(const bool* Checks, float SubtitlePercent, int32 Voice)
+{
+	for (int32 I = 0; I < ComfortCount; ++I)
+	{
+		if (ComfortChecks.IsValidIndex(I) && ComfortChecks[I]) ComfortChecks[I]->SetIsChecked(Checks[I]);
+	}
+	HandleComfortChanged(false);
+	if (SubtitleSlider) SubtitleSlider->SetValue(SubtitlePercent);
+	HandleSubtitleScale(SubtitlePercent);
+	PlayerVoice = FMath::Clamp(Voice, 0, 2);
+	GConfig->SetInt(QRSettingsDefaults::kCfgSection, TEXT("PlayerVoice"), PlayerVoice, GGameUserSettingsIni);
+	RefreshVoiceLabel();
+}
+
+void UQRSettingsWidget::HandleComfortChanged(bool /*bNew*/)
+{
+	// Which box changed is not known here, so all five are written from the boxes.
+	using namespace QRSettingsDefaults;
+	for (int32 I = 0; I < ComfortCount; ++I)
+	{
+		if (ComfortChecks.IsValidIndex(I) && ComfortChecks[I]) GConfig->SetBool(kCfgSection, kComfort[I].Key, ComfortChecks[I]->IsChecked(), GGameUserSettingsIni);
+	}
+}
+
+void UQRSettingsWidget::HandleSubtitleScale(float Percent)
+{
+	const int32 Snapped = FMath::RoundToInt(Percent / 5.f) * 5;
+	if (SubtitleValue) SubtitleValue->SetText(FText::FromString(FString::Printf(TEXT("%d%%"),Snapped)));
+	GConfig->SetFloat(QRSettingsDefaults::kCfgSection, TEXT("SubtitleScale"), Snapped * .01f, GGameUserSettingsIni);
+}
+
+void UQRSettingsWidget::HandlePlayerVoice()
+{
+	QRUISound::PlayClick(this);
+	PlayerVoice = (PlayerVoice + 1) % 3;
+	GConfig->SetInt(QRSettingsDefaults::kCfgSection, TEXT("PlayerVoice"), PlayerVoice, GGameUserSettingsIni);
+	RefreshVoiceLabel();
+}
+
+void UQRSettingsWidget::RefreshVoiceLabel()
+{
+	if (!VoiceLabel) return;
+	static const TCHAR* const Names[] = { TEXT("Player voice: A"), TEXT("Player voice: B"), TEXT("Player voice: silent (captions only)") };
+	VoiceLabel->SetText(FText::FromString(Names[FMath::Clamp(PlayerVoice, 0, 2)]));
+}
+
+UCheckBox* UQRSettingsWidget::MakeCheckRow(UVerticalBox* Parent, const FString& Label, bool bChecked)
+{
+	UHorizontalBox* Row = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass());
+	UCheckBox* Check = WidgetTree->ConstructWidget<UCheckBox>(UCheckBox::StaticClass());
+	Check->SetIsChecked(bChecked);
+	Row->AddChildToHorizontalBox(Check);
+	UTextBlock* Caption = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
+	QRFieldUI::Type(Caption,14,QRFieldUI::Paper);
+	Caption->SetText(FText::FromString(Label));
+	Row->AddChildToHorizontalBox(Caption)->SetPadding(FMargin(10,0));
+	Parent->AddChildToVerticalBox(Row)->SetPadding(FMargin(0,4));
+	return Check;
 }
 
 FReply UQRSettingsWidget::NativeOnPreviewKeyDown(const FGeometry& Geometry, const FKeyEvent& Key)

@@ -4,6 +4,7 @@
 #include "Components/ActorComponent.h"
 #include "GameplayTagContainer.h"
 #include "QRTypes.h"
+#include "QRSurvivalRules.h"
 #include "QRSurvivalComponent.generated.h"
 
 class UQRItemInstance;
@@ -64,15 +65,24 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Survival|Config")
 	float MaxFatigue = 100.0f;  // 100 = fully rested
 
-	// Calories per real-second drain (tuned to game-day simulation)
+	// Bar points per real second. Defaults are QRSurvivalRules' per-game-day
+	// figures at the 1200 s day: food lasts ~2.6 days, water ~1.3, and a day
+	// on your feet costs 40 rest. (The old 0.01 / 0.015 / 0.005 took 8, 5 and
+	// 16 game days to empty: no need ever mattered.)
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Survival|Config")
-	float HungerDrainPerSecond = 0.01f;
+	float HungerDrainPerSecond = QRSurvivalRules::HungerPerSecondDefault;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Survival|Config")
-	float ThirstDrainPerSecond = 0.015f;
+	float ThirstDrainPerSecond = QRSurvivalRules::ThirstPerSecondDefault;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Survival|Config")
-	float FatigueDrainPerSecond = 0.005f;
+	float FatigueDrainPerSecond = QRSurvivalRules::FatiguePerSecondDefault;
+
+	// Health regained per real second while fed, watered and free of
+	// bleeding, infection and poison. 0 turns natural healing off (NPCs).
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Survival|Config",
+		meta = (ClampMin = "0.0"))
+	float HealthRegenPerSecond = QRSurvivalRules::RegenPerSecondDefault;
 
 	// Below this hunger %, health starts draining
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Survival|Config")
@@ -290,6 +300,7 @@ private:
 	void DrainNeeds(float DeltaTime);
 	void ApplyNeedDamage(float DeltaTime);
 	void TickInjuries(float DeltaTime);
+	void TickRegen(float DeltaTime);
 	void RefreshStatusTags();
 	void TriggerDeath();
 

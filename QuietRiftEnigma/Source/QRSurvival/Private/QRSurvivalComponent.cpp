@@ -38,6 +38,7 @@ void UQRSurvivalComponent::TickComponent(float DeltaTime, ELevelTick TickType, F
 	DrainNeeds(DeltaTime);
 	ApplyNeedDamage(DeltaTime);
 	TickInjuries(DeltaTime);
+	if (!bIsDead) TickRegen(DeltaTime);
 	RefreshStatusTags();
 }
 
@@ -76,10 +77,7 @@ void UQRSurvivalComponent::DrainNeeds(float DeltaTime)
 
 void UQRSurvivalComponent::ApplyNeedDamage(float DeltaTime)
 {
-	float Dmg = 0.0f;
-	if (IsStarving())    Dmg += 0.2f * DeltaTime;
-	if (IsDehydrated())  Dmg += 0.4f * DeltaTime;
-	if (IsExhausted())   Dmg += 0.05f * DeltaTime;
+	float Dmg = QRSurvivalRules::NeedDamagePerSecond(IsStarving(), IsDehydrated(), IsExhausted()) * DeltaTime;
 
 	// Hypothermia (cold)
 	if (CoreTemperature < 35.0f)
@@ -105,6 +103,7 @@ void UQRSurvivalComponent::TickInjuries(float DeltaTime)
 	const float GameHoursPerSecond  = 24.0f / DayLenSec;
 	float HoursElapsed = DeltaTime * GameHoursPerSecond;
 
+	const float HealthBefore = Health;
 	for (int32 i = ActiveInjuries.Num() - 1; i >= 0; --i)
 	{
 		FQRInjury& Inj = ActiveInjuries[i];
@@ -119,7 +118,19 @@ void UQRSurvivalComponent::TickInjuries(float DeltaTime)
 		}
 	}
 
+	// Wound damage never told anyone: low-health listeners only heard hits.
+	if (Health != HealthBefore) OnHealthChanged.Broadcast(Health);
 	if (Health <= 0.0f && !bIsDead) TriggerDeath();
+}
+
+void UQRSurvivalComponent::TickRegen(float DeltaTime)
+{
+	if (HealthRegenPerSecond <= 0.0f || Health >= MaxHealth) return;
+	const bool bWoundOrSick = HasInjury(EQRInjuryType::Bleeding) || HasInjury(EQRInjuryType::Infection)
+		|| HasInjury(EQRInjuryType::Toxin);
+	if (!QRSurvivalRules::CanRegen(Hunger / MaxHunger, Thirst / MaxThirst, bWoundOrSick)) return;
+	Health = FMath::Min(MaxHealth, Health + HealthRegenPerSecond * DeltaTime);
+	OnHealthChanged.Broadcast(Health);
 }
 
 void UQRSurvivalComponent::RefreshStatusTags()
@@ -185,7 +196,8 @@ void UQRSurvivalComponent::ApplyDamage(float Amount, EQRInjuryType InjuryType, A
 	if (InjuryType != EQRInjuryType::None &&
 		(InjuryType != EQRInjuryType::Bleeding || Amount >= BleedInjuryMinDamage))
 	{
-		AddInjury(InjuryType, Amount > 40.0f ? EQRInjurySeverity::Severe : EQRInjurySeverity::Minor);
+		AddInjury(InjuryType, Amount > 40.0f ? EQRInjurySeverity::Severe
+			: Amount > 20.0f ? EQRInjurySeverity::Moderate : EQRInjurySeverity::Minor);
 	}
 
 	if (Health <= 0.0f) TriggerDeath();
@@ -210,8 +222,9 @@ void UQRSurvivalComponent::Revive()
 {
 	bIsDead = false;
 	Health  = MaxHealth;
-	Hunger  = MaxHunger * 0.8f;
-	Thirst  = MaxThirst * 0.8f;
+	// Not refilled: dying used to be the quickest meal in the game.
+	Hunger  = QRSurvivalRules::ReviveNeed(Hunger, MaxHunger);
+	Thirst  = QRSurvivalRules::ReviveNeed(Thirst, MaxThirst);
 	Fatigue = MaxFatigue;
 	Oxygen  = MaxOxygen;
 	CoreTemperature = 37.0f;
@@ -246,13 +259,27 @@ bool UQRSurvivalComponent::ConsumeFood(UQRItemInstance* FoodItem)
 
 	float Cals    = bIsSafe ? Stats.CaloriesCooked : Stats.CaloriesRaw;
 	float WaterML = Stats.WaterContentML;
-	// No seeder writes FoodStats yet, so seeded defs carry all zeros and
-	// every meal restored nothing. Fall back to a generic serving until
-	// real per-item values are authored.
-	if (Stats.CaloriesRaw <= 0.0f && Stats.CaloriesCooked <= 0.0f && Stats.WaterContentML <= 0.0f)
+	float RawRisk = Stats.RawRiskChance;
+	// Authored FoodStats win. A definition with none (all zero, or the
+	// item catalog's one generic guess of 120 / 220 / 30) takes the per-id
+	// serving from QRSurvivalRules, and only then a generic one.
+	const bool bBlank   = Stats.CaloriesRaw <= 0.0f && Stats.CaloriesCooked <= 0.0f && Stats.WaterContentML <= 0.0f;
+	const bool bGeneric = Stats.CaloriesRaw == 120.0f && Stats.CaloriesCooked == 220.0f && Stats.WaterContentML == 30.0f;
+	if (bBlank || bGeneric)
 	{
-		Cals    = bIsSafe ? FallbackFoodCalories : FallbackFoodCalories * 0.6f;
-		WaterML = FallbackFoodWaterML;
+		const QRSurvivalRules::FFood Known =
+			QRSurvivalRules::FoodFor(TCHAR_TO_ANSI(*Def->ItemId.ToString().ToUpper()));
+		if (Known.bKnown)
+		{
+			Cals    = bIsSafe ? Known.CaloriesCooked : Known.CaloriesRaw;
+			WaterML = Known.WaterML;
+			RawRisk = Known.RawRisk;
+		}
+		else if (bBlank)
+		{
+			Cals    = bIsSafe ? FallbackFoodCalories : FallbackFoodCalories * 0.6f;
+			WaterML = FallbackFoodWaterML;
+		}
 	}
 
 	const UQRCoreSettings* Core = GetDefault<UQRCoreSettings>();
@@ -262,9 +289,9 @@ bool UQRSurvivalComponent::ConsumeFood(UQRItemInstance* FoodItem)
 	Thirst = FMath::Min(MaxThirst, Thirst + (WaterML / DailyWater) * MaxThirst);
 
 	// Toxin risk for raw/unknown food
-	if (!bIsSafe && Stats.RawRiskChance > 0.0f)
+	if (!bIsSafe && RawRisk > 0.0f)
 	{
-		if (FMath::FRand() < Stats.RawRiskChance)
+		if (FMath::FRand() < RawRisk)
 			AddInjury(EQRInjuryType::Toxin, EQRInjurySeverity::Minor);
 	}
 
@@ -313,7 +340,7 @@ void UQRSurvivalComponent::DrinkWater(float WaterML, bool bIsPurified)
 	const float DailyWater = (Core && Core->BaseDailyWaterNeedML > 0.0f) ? Core->BaseDailyWaterNeedML : 2500.0f;
 	Thirst = FMath::Min(MaxThirst, Thirst + (WaterML / DailyWater) * MaxThirst);
 
-	if (!bIsPurified && FMath::FRand() < 0.25f)
+	if (!bIsPurified && FMath::FRand() < QRSurvivalRules::RawWaterSickChance)
 	{
 		AddInjury(EQRInjuryType::Infection, EQRInjurySeverity::Minor);
 		SpreadInfectionNearby(300.0f, EQRInjuryType::Infection, 0.20f);
@@ -323,6 +350,7 @@ void UQRSurvivalComponent::DrinkWater(float WaterML, bool bIsPurified)
 void UQRSurvivalComponent::Rest(float GameHours)
 {
 	Fatigue = FMath::Min(MaxFatigue, Fatigue + GameHours * 12.5f);
+	if (!bIsDead && GameHours > 0.0f) ApplyHealing(GameHours * QRSurvivalRules::SleepHealPerHour);
 }
 
 void UQRSurvivalComponent::AddInjury(EQRInjuryType Type, EQRInjurySeverity Severity)
@@ -352,16 +380,21 @@ void UQRSurvivalComponent::AddInjury(EQRInjuryType Type, EQRInjurySeverity Sever
 
 void UQRSurvivalComponent::InitInjury(FQRInjury& Inj)
 {
-	const bool bSevere = Inj.Severity >= EQRInjurySeverity::Severe;
+	// A fracture used to be permanent until a splint that no item provided;
+	// every injury now runs its course, and treatment ends it at once.
+	QRSurvivalRules::EKind Kind = QRSurvivalRules::EKind::Other;
 	switch (Inj.Type)
 	{
-	case EQRInjuryType::Bleeding:   Inj.DamagePerSecond = bSevere ? 0.3f : 0.1f; Inj.RemainingHours = 6.0f; break;
-	case EQRInjuryType::Infection:  Inj.DamagePerSecond = 0.05f; Inj.RemainingHours = 48.0f; break;
-	case EQRInjuryType::Toxin:      Inj.DamagePerSecond = 0.2f;  Inj.RemainingHours = 8.0f;  break;
-	case EQRInjuryType::Fracture:   Inj.DamagePerSecond = 0.0f;  Inj.RemainingHours = -1.0f; break; // permanent until treated
-	case EQRInjuryType::Concussion: Inj.DamagePerSecond = 0.01f; Inj.RemainingHours = 12.0f; break;
-	default:                        Inj.DamagePerSecond = 0.0f;  Inj.RemainingHours = 4.0f;  break;
+	case EQRInjuryType::Bleeding:   Kind = QRSurvivalRules::EKind::Bleeding;   break;
+	case EQRInjuryType::Infection:  Kind = QRSurvivalRules::EKind::Infection;  break;
+	case EQRInjuryType::Toxin:      Kind = QRSurvivalRules::EKind::Toxin;      break;
+	case EQRInjuryType::Fracture:   Kind = QRSurvivalRules::EKind::Fracture;   break;
+	case EQRInjuryType::Concussion: Kind = QRSurvivalRules::EKind::Concussion; break;
+	default: break;
 	}
+	const QRSurvivalRules::FInjuryRule Rule = QRSurvivalRules::InjuryRule(Kind, static_cast<int>(Inj.Severity));
+	Inj.DamagePerSecond = Rule.DamagePerSecond;
+	Inj.RemainingHours  = Rule.GameHours;
 }
 
 bool UQRSurvivalComponent::TreatInjury(EQRInjuryType Type, float HealBoost)

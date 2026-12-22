@@ -4,6 +4,7 @@
 #include "GameFramework/Character.h"
 #include "AIController.h"
 #include "QRTypes.h"
+#include "QRInteractable.h"
 #include "QRWildlifeBase.generated.h"
 
 class UQRSurvivalComponent;
@@ -13,6 +14,7 @@ class UStaticMeshComponent;
 class USkeletalMesh;
 class UAnimSequence;
 class UQRWildlifeMotionSet;
+class USoundBase;
 
 // Drop entry when the animal is harvested/killed
 USTRUCT(BlueprintType)
@@ -35,7 +37,7 @@ struct QUIETRIFTENIGMA_API FQRWildlifeDrop
 
 // Base class for all wildlife — prey, predators, and ambient creatures
 UCLASS(Abstract, BlueprintType, Blueprintable)
-class QUIETRIFTENIGMA_API AQRWildlifeBase : public ACharacter
+class QUIETRIFTENIGMA_API AQRWildlifeBase : public ACharacter, public IQRInteractable
 {
 	GENERATED_BODY()
 
@@ -209,8 +211,13 @@ public:
 	UPROPERTY(BlueprintReadOnly, Replicated, Category = "AI")
 	EQRWildlifeAIState AIState = EQRWildlifeAIState::Idle;
 
-	UPROPERTY(BlueprintReadOnly, Replicated, Category = "AI")
+	UPROPERTY(BlueprintReadOnly, ReplicatedUsing = OnRep_IsDead, Category = "AI")
 	bool bIsDead = false;
+
+	// A guest sees the body go down too: before this only the host ran
+	// the death pose, so a guest's kill stood frozen and still blocked.
+	UFUNCTION()
+	void OnRep_IsDead();
 
 	bool bDeathLootRolled = false;
 
@@ -224,6 +231,11 @@ public:
 	// Time before carcass despawns (game-hours)
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Drops")
 	float CarcassDespawnHours = 8.0f;
+
+	// Bodies at or above this mass are butchered with a tool; lighter ones
+	// drop their table on the ground as before.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Drops", meta = (ClampMin = "0"))
+	float ButcherMinMassKg = 8.0f;
 
 	// Herd/pack grouping ID (0 = solitary)
 	UPROPERTY(BlueprintReadOnly, Replicated, Category = "AI")
@@ -293,6 +305,34 @@ public:
 
 	UFUNCTION(BlueprintPure, Category = "Wildlife")
 	bool IsDead() const { return bIsDead; }
+
+	// ── Voice and messages ───────────────────
+	// One creature cue, pitched by body mass, is every hunter's warning
+	// until per-species audio exists. Swap per species in a Blueprint.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Wildlife|Audio")
+	TSoftObjectPtr<USoundBase> VoiceSound;
+
+	enum class EVoice : uint8 { Stalk, Charge, Warn };
+
+	// Server: every machine near enough hears it at the animal.
+	void Voice(EVoice Kind);
+
+	UFUNCTION(NetMulticast, Unreliable)
+	void Multicast_Voice(uint8 Kind);
+
+	// Server: a HUD line for one player, host or guest.
+	void Tell(const APawn* For, const FText& Line);
+
+	UFUNCTION(NetMulticast, Reliable)
+	void Multicast_Tell(APawn* For, const FText& Line);
+
+	// F on the animal (IQRInteractable). Only tameable species answer.
+	virtual bool CanInteract_Implementation(AQRCharacter* By) const override;
+	virtual FText GetInteractPrompt_Implementation(AQRCharacter* By) const override;
+	virtual void Interact_Implementation(AQRCharacter* By) override;
+
+	// "Gale (Ridge Courser)" once named, else the species name.
+	FText InteractName() const;
 
 	FBox FieldStudyBounds() const;
 
@@ -372,4 +412,9 @@ private:
 	double LastDamageNotifyTime = -1.0e9;
 
 	bool bDormant = false;
+
+	// Pose, collision and movement of a dead body. Server and clients.
+	void ShowDeath();
+	bool bDeathShown = false;
+	double NextVoiceAt = 0.0;
 };

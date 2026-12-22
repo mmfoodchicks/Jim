@@ -14,8 +14,7 @@ class QUIETRIFTENIGMA_API AQRWildlife_RidgeCourser : public AQRWildlifeBase
 public:
 	AQRWildlife_RidgeCourser();
 
-	// Husbandry loop (BaseTameDays + stress + panic). The bIsTamed and
-	// rider state live there now; this class just owns the speed multi.
+	// Taming, stress and riding all live here.
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "RidgeCourser")
 	TObjectPtr<UQRMountHusbandryComponent> Husbandry;
 
@@ -23,6 +22,7 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "RidgeCourser")
 	bool bIsStormlineElite = false;
 
+	// Ridden run speed as a multiple of its walk (set on Husbandry).
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "RidgeCourser")
 	float MountedSpeedMultiplier = 2.2f;
 

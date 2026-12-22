@@ -21,6 +21,12 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnBuildPlacementBlocked, FText, Rea
  * R rotates, B reopens plans, G cancels. LMB rechecks placement on the
  * host before spawning and charging inventory. Camp equipment exits after
  * placement. Bring back old mesh pivots unless the save marks a cabin anchor.
+ *
+ * Paying (2026-12-22): the builder's pack first, then the colony depots
+ * whose pull radius covers the build site, nearest first
+ * (QRBuildSupplyRules.h). A co-op guest's ghost stays local; LMB sends the
+ * eye, aim and yaw to the host, which solves the same placement again and
+ * checks piece, research, cost and overlap before it spawns anything.
  */
 UCLASS(ClassGroup=(QuietRift), meta=(BlueprintSpawnableComponent))
 class QUIETRIFTENIGMA_API UQRBuildModeComponent : public UActorComponent
@@ -153,8 +159,37 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Build")
 	bool HasMaterialsFor(FName PieceId) const;
 
-	// The picker uses the exact same inventory counts as ghost validation.
+	// The picker uses the exact same counts as ghost validation: the
+	// builder's pack plus the depots that serve the build site (the ghost
+	// when one is out, else where the builder stands).
 	int32 CountAvailable(FName ItemId) const;
+	int32 CountInPack(FName ItemId) const;
+	int32 CountInDepots(FName ItemId) const;
+
+	// "Glassbark Log  4/4  (1 carried + 3 depot)". The depot part is only
+	// written when a depot is contributing.
+	FString CostLine(const FQRRecipeIngredient& Cost) const;
+
+	// First material the site cannot pay for, as "Missing 2 x Glassbark Log".
+	FText MissingMaterialText(FName PieceId) const;
+
+	static bool IsCampPiece(FName PieceId);
+
+	// Guest -> host: place PieceId where this eye, aim and yaw put it.
+	UFUNCTION(Server, Reliable)
+	void Server_RequestPlace(FName PieceId, FVector Eye, FVector Aim, float Yaw, bool bCrewBuild);
+
+	// Host -> guest: the answer to Server_RequestPlace.
+	UFUNCTION(Client, Reliable)
+	void Client_PlaceResult(FName PieceId, bool bPlaced, const FText& Reason);
+
+	// Guest -> host: the F press on a piece while in build mode.
+	UFUNCTION(Server, Reliable)
+	void Server_RequestRemoval(AActor* Piece);
+
+	// Host -> guest: one HUD line.
+	UFUNCTION(Client, Reliable)
+	void Client_Notice(const FText& Message);
 
 	// Shared with the research screen to list stations by the live catalog gate.
 	FName RequiredResearchFor(FName PieceId) const;
@@ -197,10 +232,34 @@ private:
 
 	// Validate: no overlap with an existing build piece (other than the
 	// one we just snapped to). Returns true if placement is allowed.
-	bool ValidatePlacement(const FVector& Location, const FRotator& Rotation,
+	bool ValidatePlacement(FName PieceId, const FVector& Location, const FRotator& Rotation,
 		UStaticMesh* Mesh, FText& OutReason) const;
 
-	bool ConsumeMaterials(const TArray<FQRRecipeIngredient>& Cost);
+	// Where a piece lands for this eye, aim and yaw, and whether the spot
+	// is allowed (surface, snap, supports, overlap). Geometry only: no
+	// research or cost check. The local ghost and the host's re-check of a
+	// guest request both run this.
+	bool SolvePlacement(FName PieceId, const FVector& Eye, const FVector& Aim, float Yaw,
+		FVector& OutLocation, FRotator& OutRotation, FText& OutReason) const;
+
+	// Authority. Research, cost, spawn, charge and the bookkeeping that
+	// follows a new piece. Null with a reason when refused.
+	AActor* PlaceSolved(FName PieceId, const FTransform& Pose, bool bCrewBuild, FText& OutReason);
+
+	// Authority. The two-press dismantle.
+	FText RemovePiece(AActor* Piece);
+
+	bool HasMaterialsAt(FName PieceId, const FVector& Site) const;
+	bool ConsumeMaterials(const TArray<FQRRecipeIngredient>& Cost, const FVector& Site);
+	FVector SupplySite() const;
+	// Depot storages serving Site, nearest first (cached for the frame).
+	const TArray<TWeakObjectPtr<UQRInventoryComponent>>& DepotsFor(const FVector& Site) const;
+	mutable TArray<TWeakObjectPtr<UQRInventoryComponent>> DepotCache;
+	mutable FVector DepotCacheSite=FVector::ZeroVector;
+	mutable uint64 DepotCacheFrame=0;
+	void ShowNotice(const FText& Message) const;
+	// A guest's request is with the host until this time.
+	double PlacePendingUntil=0.;
 
 	void SpawnGhost(UStaticMesh* Mesh);
 	void DestroyGhost();

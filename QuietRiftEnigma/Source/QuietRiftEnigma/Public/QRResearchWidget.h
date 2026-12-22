@@ -36,8 +36,15 @@ protected:
 	virtual TSharedRef<SWidget> RebuildWidget() override;
 	virtual FReply NativeOnPreviewKeyDown(const FGeometry& Geometry, const FKeyEvent& Key) override;
 	virtual void NativeTick(const FGeometry& InGeometry, float DeltaTime) override;
+	virtual void NativeDestruct() override;
 
 private:
+	// Start / stop / study go to the bench through here (host or guest).
+	void SendCommand(FName Command, FName Arg);
+	void HandleNotice(FName Command, const FText& Message, bool bFailed);
+	TWeakObjectPtr<class UQRCraftingComponent> NoticeSource;
+	FDelegateHandle NoticeHandle;
+
 	UPROPERTY() TObjectPtr<UEditableTextBox> Search = nullptr;
 	UPROPERTY() TObjectPtr<UHorizontalBox> Filters = nullptr;
 	UFUNCTION() void HandleSearch(const FText& Text);

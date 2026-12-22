@@ -4,11 +4,13 @@
 #include "GameFramework/Actor.h"
 #include "Net/UnrealNetwork.h"
 #include "QRMath.h"
+#include "QRCampFood.h"
 
 void UQRItemInstance::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 	DOREPLIFETIME(UQRItemInstance, Definition);
+	DOREPLIFETIME(UQRItemInstance, DefinitionId);
 	DOREPLIFETIME(UQRItemInstance, Quantity);
 	DOREPLIFETIME(UQRItemInstance, Durability);
 	DOREPLIFETIME(UQRItemInstance, SpoilProgress);
@@ -26,6 +28,7 @@ void UQRItemInstance::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutL
 void UQRItemInstance::Initialize(const UQRItemDefinition* InDefinition, int32 InQuantity)
 {
 	Definition     = InDefinition;
+	DefinitionId   = InDefinition ? InDefinition->ItemId : NAME_None;
 	Quantity       = InQuantity;
 	InstanceGuid   = FGuid::NewGuid();
 	SpoilProgress  = 0.0f;
@@ -65,14 +68,52 @@ void UQRItemInstance::CopyStateFrom(const UQRItemInstance* Other)
 void UQRItemInstance::AdvanceSpoilByHours(float GameHoursElapsed)
 {
 	if (!Definition || GameHoursElapsed<=0.f) return;
+	// Only food goes off. Every definition carries the food struct's default
+	// rate, so stone, ammunition and guns "rotted" too, and a stack older than
+	// a day and a half would no longer join a fresh one.
+	if (Definition->Category != EQRItemCategory::Food)
+	{
+		if (SpoilProgress > 0.0f)
+		{
+			SpoilProgress = 0.0f;
+			RefreshSpoilState();
+		}
+		return;
+	}
 	float Rate=Definition->FoodStats.SpoilRatePerHour;
 	if (Definition->ItemId==TEXT("FOD_CAMP_ROAST") || Definition->ItemId==TEXT("FOD_COOKED_MEAT"))
 		Rate=FMath::Max(Rate,.025f);
-	else if (Definition->Category==EQRItemCategory::Food && Definition->ItemId.ToString().Contains(TEXT("_MEAT")))
+	else if (Definition->ItemId.ToString().Contains(TEXT("_MEAT")))
 		Rate=FMath::Max(Rate,.04f);
 	if (Rate<=0.f) return;
 	SpoilProgress = UQRMath::AdvanceSpoil(SpoilProgress, Rate, GameHoursElapsed);
 	RefreshSpoilState();
+}
+
+bool UQRItemInstance::CanMergeWith(const UQRItemInstance* Other) const
+{
+	if (!Other || Other == this || !Definition || !Other->Definition) return false;
+	if (Definition->ItemId != Other->Definition->ItemId || Definition->MaxStackSize <= 1) return false;
+	if (LiquidML != 0 || Other->LiquidML != 0 || LoadedRounds >= 0 || Other->LoadedRounds >= 0) return false;
+	if (!FMath::IsNearlyEqual(Durability, Other->Durability, 0.5f)) return false;
+	return Definition->Category != EQRItemCategory::Food
+		|| QRCampFood::Usable(SpoilProgress) == QRCampFood::Usable(Other->SpoilProgress);
+}
+
+int32 UQRItemInstance::Absorb(const UQRItemInstance& From, int32 Count)
+{
+	if (!Definition) return 0;
+	const int32 Take = FMath::Min(Count, Definition->MaxStackSize - Quantity);
+	if (Take <= 0) return 0;
+	const int32 Total = Quantity + Take;
+	if (SpoilProgress != From.SpoilProgress)
+	{
+		if (From.SpoilProgress > SpoilProgress) EdibilityState = From.EdibilityState;
+		SpoilProgress = (SpoilProgress * Quantity + From.SpoilProgress * Take) / float(Total);
+		RefreshSpoilState();
+	}
+	Quantity = Total;
+	return Take;
 }
 
 void UQRItemInstance::ApplyDurabilityDamage(float Amount)
@@ -101,10 +142,18 @@ void UQRItemInstance::NotifyCarrier() const
 	if (Inv && Inv->Holds(this)) Inv->OnInventoryChanged.Broadcast();
 }
 
+void UQRItemInstance::OnRep_DefinitionId()
+{
+	if (Definition) return;
+	Definition = UQRItemDefinition::FindById(DefinitionId);
+	if (Definition) NotifyCarrier();
+}
+
 void UQRItemInstance::OnRep_Quantity()  { NotifyCarrier(); }
 void UQRItemInstance::OnRep_Durability() {}
 void UQRItemInstance::OnRep_Spoil()
 {
 	RefreshSpoilState();
 }
+void UQRItemInstance::OnRep_Liquid()    { NotifyCarrier(); }
 void UQRItemInstance::OnRep_Placement() { NotifyCarrier(); }

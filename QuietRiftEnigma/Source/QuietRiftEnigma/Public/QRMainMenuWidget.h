@@ -74,7 +74,8 @@ private:
 	// preload with a real bar, then OpenLevel). Without the subsystem it
 	// falls back to opening the gameplay map NEXT frame, so the label
 	// paints before the synchronous map load starts.
-	void QueueTravel(const FString& BaseOptions, UTextBlock* Label, EQRLoadReason Reason);
+	// LevelOverride: a map other than GameplayLevelName (the prologue ship).
+	void QueueTravel(const FString& BaseOptions, UTextBlock* Label, EQRLoadReason Reason, FName LevelOverride = NAME_None);
 	void RestoreAfterTravelFailure();
 	bool bTravelQueued = false;
 
@@ -130,6 +131,17 @@ private:
 	void SetConnecting(bool bConnecting);
 	void ShowMenuNote(const FString& Copy);
 	FDelegateHandle SessionNoticeHandle;
+
+	// ── Prologue ─────────────────────────────────────────────────
+	// A switch under New Survival, shown only when the ship map is in the
+	// build. On: New Survival opens the ship first and the ship opens the
+	// world. Off or absent: New Survival opens the world, as it always has.
+	UPROPERTY() TObjectPtr<UButton> PrologueButton = nullptr;
+	UPROPERTY() TObjectPtr<UTextBlock> PrologueLabel = nullptr;
+	bool bPlayPrologue = true;
+	bool bPrologueInstalled = false;
+	UFUNCTION() void HandlePrologueToggle();
+	void RefreshPrologueLabel();
 
 	FText  ArmedOriginalText;
 	double ArmedAtSeconds = 0.0;

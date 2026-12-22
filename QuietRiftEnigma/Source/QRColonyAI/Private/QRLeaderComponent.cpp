@@ -64,7 +64,8 @@ void UQRLeaderComponent::TickDirectiveEscalation(float DeltaGameHours)
 		{
 			// Escalate — apply morale penalty
 			ApplyMoraleChange(-Dir.Severity * 10.0f);
-			Dir.EscalationTimeHours = 24.0f; // re-escalate after another day
+			++Dir.Escalations;
+			Dir.EscalationTimeHours = FMath::Max(1.0f, Dir.ReescalateHours);
 		}
 	}
 }
@@ -111,6 +112,8 @@ void UQRLeaderComponent::AddDirective(FQRLeaderDirective Directive)
 		{
 			Existing.Severity            = Directive.Severity;
 			Existing.EscalationTimeHours = Directive.EscalationTimeHours;
+			Existing.Escalations         = Directive.Escalations;
+			Existing.ReescalateHours     = Directive.ReescalateHours;
 			Existing.bIsResolved         = false;
 			return;
 		}
@@ -134,6 +137,17 @@ void UQRLeaderComponent::ResolveDirective(FName DirectiveId, float MoralBias)
 			return;
 		}
 	}
+}
+
+void UQRLeaderComponent::RemoveDirective(FName DirectiveId)
+{
+	ActiveDirectives.RemoveAll([&](const FQRLeaderDirective& Dir) { return Dir.DirectiveId == DirectiveId; });
+}
+
+const FQRLeaderDirective* UQRLeaderComponent::FindDirective(FName DirectiveId) const
+{
+	return ActiveDirectives.FindByPredicate(
+		[&](const FQRLeaderDirective& Dir) { return Dir.DirectiveId == DirectiveId; });
 }
 
 void UQRLeaderComponent::AddCondition(FQRLeaderCondition Condition)

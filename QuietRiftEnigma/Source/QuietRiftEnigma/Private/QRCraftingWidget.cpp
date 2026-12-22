@@ -14,6 +14,8 @@
 #include "QRCharacter.h"
 #include "QRGameState.h"
 #include "QRItemCatalog.h"
+#include "QRFuelRules.h"
+#include "QRCoreSettings.h"
 #include "QRResearchComponent.h"
 #include "QRTechNode.h"
 #include "GameFramework/GameStateBase.h"
@@ -51,7 +53,12 @@ void UQRRecipeQueueButton::HandleClicked()
 	}
 	if (TargetComp.IsValid() && !RecipeId.IsNone())
 	{
-		TargetComp->QueueRecipe(RecipeId);
+		// The host queues at once; a guest asks the host through their own
+		// hand-crafting component. Either way the recipe is theirs: paid
+		// from and delivered to this player's pack.
+		const APlayerController* PC = GetOwningPlayer();
+		const AQRCharacter* Player = PC ? Cast<AQRCharacter>(PC->GetPawn()) : nullptr;
+		TargetComp->RequestQueue(RecipeId, Player ? Player->HandCrafting.Get() : nullptr);
 	}
 }
 
@@ -144,6 +151,18 @@ TSharedRef<SWidget> UQRCraftingWidget::RebuildWidget()
 		Track->SetHeightOverride(6);
 		Track->SetContent(CurrentTaskBar);
 		Tasks->AddChildToVerticalBox(Track)->SetPadding(FMargin(0,0,0,12));
+		FuelText = QRFieldUI::Line(WidgetTree,Tasks,TEXT(""),12,QRFieldUI::Dawn,0,6);
+		FuelText->SetAutoWrapText(true);
+		FuelButton = WidgetTree->ConstructWidget<UButton>(UButton::StaticClass());
+		FuelButtonText = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
+		QRFieldUI::Type(FuelButtonText,12,QRFieldUI::Paper);
+		FuelButtonText->SetText(FText::FromString(TEXT("Add fuel")));
+		QRFieldUI::Style(FuelButton,QRFieldUI::Action,9,8);
+		FuelButton->SetContent(QRFieldUI::FitLine(WidgetTree,FuelButtonText));
+		FuelButton->OnClicked.AddDynamic(this, &UQRCraftingWidget::HandleAddFuel);
+		Tasks->AddChildToVerticalBox(FuelButton)->SetPadding(FMargin(0,0,0,12));
+		FuelText->SetVisibility(ESlateVisibility::Collapsed);
+		FuelButton->SetVisibility(ESlateVisibility::Collapsed);
 		QueueCountText = QRFieldUI::Line(WidgetTree,Tasks,TEXT("Empty"),12,QRFieldUI::Soft,0,10);
 		QueueCountText->SetAutoWrapText(true);
 		auto* QueueActions = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass());
@@ -208,8 +227,35 @@ void UQRCraftingWidget::Bind(AQRCraftingBench* InBench)
 	{
 		TitleText->SetText(Bench->DisplayName);
 	}
+	ListenForNotices();
 	RebuildRecipeList();
 	RefreshDynamic();
+}
+
+void UQRCraftingWidget::ListenForNotices()
+{
+	// A refusal from the host (out of reach, queue full, research missing)
+	// is shown in the work queue panel for a few seconds.
+	if (NoticeSource.IsValid()) NoticeSource->OnNotice.Remove(NoticeHandle);
+	NoticeSource = Crafting;
+	NoticeText.Reset();
+	if (Crafting) NoticeHandle = Crafting->OnNotice.AddUObject(this, &UQRCraftingWidget::HandleNotice);
+}
+
+void UQRCraftingWidget::HandleNotice(FName RecipeId, const FText& Message, bool bFailed)
+{
+	if (!bFailed || Message.IsEmpty()) return;
+	NoticeText = Message.ToString();
+	NoticeUntil = GetWorld() ? GetWorld()->GetTimeSeconds() + 6.0 : 0.0;
+	QRUISound::PlayDeny(this);
+	RefreshDynamic();
+}
+
+void UQRCraftingWidget::NativeDestruct()
+{
+	if (NoticeSource.IsValid()) NoticeSource->OnNotice.Remove(NoticeHandle);
+	NoticeSource.Reset();
+	Super::NativeDestruct();
 }
 
 void UQRCraftingWidget::BindComponent(UQRCraftingComponent* InCrafting, const FText& InTitle)
@@ -217,6 +263,7 @@ void UQRCraftingWidget::BindComponent(UQRCraftingComponent* InCrafting, const FT
 	Bench    = nullptr;
 	Crafting = InCrafting;
 	if (TitleText) TitleText->SetText(InTitle);
+	ListenForNotices();
 	RebuildRecipeList();
 	RefreshDynamic();
 }
@@ -774,8 +821,14 @@ void UQRCraftingWidget::RefreshDynamic()
 		{
 			Body = FString::Printf(TEXT("Work paused\n%s"), *Crafting->BlockerReason.ToString());
 		}
+		if (!NoticeText.IsEmpty())
+		{
+			if (GetWorld() && GetWorld()->GetTimeSeconds() < NoticeUntil) Body += TEXT("\n") + NoticeText;
+			else NoticeText.Reset();
+		}
 		CurrentTaskText->SetText(FText::FromString(Body));
 	}
+	RefreshFuel();
 	RefreshRows();
 	if (QueueCountText)
 	{
@@ -787,16 +840,69 @@ void UQRCraftingWidget::RefreshDynamic()
 	}
 }
 
+void UQRCraftingWidget::RefreshFuel()
+{
+	if (!FuelText || !FuelButton || !Crafting) return;
+	const bool bFire = Crafting->NeedsFuel();
+	FuelText->SetVisibility(bFire ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
+	FuelButton->SetVisibility(bFire ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
+	if (!bFire) return;
+
+	const QRFuel::Fire Kind = QRFuel::Fire(Crafting->FireKind);
+	// The project's day length (the game state keeps its copy private).
+	const UQRCoreSettings* Settings = GetDefault<UQRCoreSettings>();
+	const float Day = Settings ? Settings->DayLengthSeconds : 1200.0f;
+	auto Span = [Day](float Seconds)
+	{
+		const int32 Minutes = FMath::RoundToInt(QRFuel::GameMinutes(Seconds, Day));
+		return Minutes >= 90 ? FString::Printf(TEXT("%.1f h"), Minutes / 60.0f) : FString::Printf(TEXT("%d min"), Minutes);
+	};
+	const float Left = Crafting->GetFuelSeconds();
+	FString Line = Left > 0.0f
+		? FString::Printf(TEXT("FIRE   burning   ·   %s of work left"), *Span(Left))
+		: FString(ANSI_TO_TCHAR(QRFuel::OutLine(Kind)));
+	if (Left > 0.0f && Kind == QRFuel::Fire::Open) Line += TEXT("\nIt burns down slowly when nothing is cooking.");
+
+	// What the button would burn: the best fuel in this player's pack.
+	const AQRCharacter* Player = Cast<AQRCharacter>(GetOwningPlayerPawn());
+	const UQRInventoryComponent* Pack = Player ? Player->Inventory.Get() : nullptr;
+	const FName Best = Crafting->BestFuelIn(Pack);
+	FString Caption = TEXT("No fuel in your pack");
+	if (!Best.IsNone())
+	{
+		const FString Id = Best.ToString();
+		Caption = FString::Printf(TEXT("Add %s   +%s   (you have %d)"),
+			*FQRItemCatalog::DisplayNameOf(Best).ToString(),
+			*Span(QRFuel::Seconds(std::string_view(TCHAR_TO_ANSI(*Id)), Kind)), Pack->CountItem(Best));
+	}
+	if (!QRFuel::CanAdd(Left)) Caption = TEXT("Firebox full");
+	FuelText->SetText(FText::FromString(Line));
+	if (FuelButtonText) FuelButtonText->SetText(FText::FromString(Caption));
+	FuelButton->SetIsEnabled(!Best.IsNone() && QRFuel::CanAdd(Left));
+}
+
+void UQRCraftingWidget::HandleAddFuel()
+{
+	// Host: at once. Guest: through their own hand-crafting component, like
+	// a queue request. The answer (or refusal) comes back in HandleNotice.
+	const AQRCharacter* Player = Cast<AQRCharacter>(GetOwningPlayerPawn());
+	if (!Crafting || !Player) return;
+	QRUISound::PlayClick(this);
+	Crafting->RequestCommand(UQRCraftingComponent::CmdFuelAdd(), NAME_None, Player->HandCrafting.Get());
+}
+
 void UQRCraftingWidget::HandleCancel()
 {
 	QRUISound::PlayDeny(this);
-	if (Crafting) Crafting->CancelCurrentTask();
+	const AQRCharacter* Player = Cast<AQRCharacter>(GetOwningPlayerPawn());
+	if (Crafting) Crafting->RequestCancel(false, Player ? Player->HandCrafting.Get() : nullptr);
 }
 
 void UQRCraftingWidget::HandleClear()
 {
 	QRUISound::PlayDeny(this);
-	if (Crafting) Crafting->ClearQueue();
+	const AQRCharacter* Player = Cast<AQRCharacter>(GetOwningPlayerPawn());
+	if (Crafting) Crafting->RequestCancel(true, Player ? Player->HandCrafting.Get() : nullptr);
 }
 
 void UQRCraftingWidget::HandleBuild()

@@ -1,0 +1,70 @@
+NodeId,Line,Speaker,Text,NextNodeId
+OKA_MB_01,1,Okafor,There you are. Don't stand yet. Your inner ear is three days behind the rest of you.,OKA_MB_02
+OKA_MB_01,2,Okafor,Follow my finger. Good. Your eyes have caught up with your body.,OKA_MB_02
+OKA_MB_01,3,Okafor,"Blood's fine. Bone density is down eight percent, which is what seven years flat on your back buys you. Nothing heavier than a fork tonight.",OKA_MB_02
+OKA_MB_02,1,Okafor,Hold still. Last sample.,
+OKA_MB_02,2,Okafor,"Ah. You're a bleeder. Good, that saves me a demonstration.",
+OKA_MB_02,3,Okafor,Bandage is in your first slot. Put it on before you drip on my floor.,
+OKA_MB_03,1,Okafor,Neat. Remember how that felt. You won't always have a doctor standing over you.,
+OKA_MB_03,2,Okafor,"Sergeant Reyes runs your Readiness Assessment in the Well, aft along Main Street, Rib Five. Pass it and I sign you back into your cradle.",
+OKA_MB_03,3,Okafor,"Fail it and you do it again. Those are the options. Go on, {name}. Walk like you mean it.",
+OKA_REPEAT,1,Okafor,The Well is through the second pressure door. Reyes doesn't bite. Much.,
+OKA_POST,1,Okafor,"Reyes says you're fit. I've read her notes. Adequate. From her, that's practically a love letter.",
+OKA_POST,2,Okafor,"Cradle six-one-four, front row. I'll be there to tuck you in.",
+REY_TALK,1,Reyes,"You want a conversation, six-one-four, pass something first.",
+REY_REPEAT,1,Reyes,"Keep moving. I see every station from up here, and so does the ship.",
+REY_POST,1,Reyes,You're done. Go.,
+REY_POST,2,Reyes,"And six-one-four. Nothing will go wrong tonight. But if it does, you do what you did in here. Move. Look. Think. In that order.",
+HOL_01,1,Hollis,"You're one of Okafor's fresh ones. Turn your head slow. This ring does a full lap every twenty-one seconds, and your inner ear's keeping score.",HOL_02
+HOL_01,2,Hollis,"Floor's doing thirty-three metres a second. Whip your head round and your semicircular canals file a complaint. That's Coriolis, that.",HOL_02
+HOL_01,3,Hollis,"She was built for Mars, the old girl. They bolted on a bigger tank and pointed her at Jupiter. Seven years later, here we are.",HOL_02
+HOL_02,1,Hollis,Despin's at twenty-one hundred. Four minutes from three rpm to nothing.,
+HOL_02,2,Hollis,"If you hear a bang tonight, it's the ring clamps.",
+HOL_02,3,Hollis,Probably.,
+HOL_REPEAT,1,Hollis,"Panel's open because I'm tightening things, not because they're loose. Mostly.",
+HOL_POST,1,Hollis,Passed the Rat Run? Reyes said adequate. Highest mark she's given since Mars.,
+RAM_01,1,Raman,Come and look. That's Ring A going the other way. They counter-rotate so the ship doesn't twist itself apart every time we turn.,RAM_02
+RAM_01,2,Raman,And that's her. Tharsis. Seventy thousand kilometres and closing. She wasn't there in 2039. Then one morning she was.,RAM_02
+RAM_02,1,Raman,I'm tracking a debris stream across our approach. Retrograde. It isn't in the ephemeris.,RAM_03
+RAM_02,2,Raman,A stream like that gets swept clean in a few thousand years. Unless something keeps feeding it.,RAM_03
+RAM_02,3,Raman,It's nowhere near our corridor. I've checked. Eleven times.,RAM_03
+RAM_03,1,Raman,"Old sailors' rule, if you ever stand a watch. A light that drifts across your window is going somewhere else.",
+RAM_03,2,Raman,"A light that doesn't move is coming straight at you. Constant bearing, decreasing range.",
+RAM_REPEAT,1,Raman,Watch the floor window. Jupiter comes round every twenty-one seconds. I never get tired of it.,
+RAM_POST,1,Raman,Twelve times now. Still nowhere near us.,
+RAM_POST,2,Raman,"They're pretty from up here, you know, the ones that hit the atmosphere. If you're still awake on the night side, look for them.",
+LIN_01,1,Lindqvist,We sent four drones ahead at forty thousand kilometres. Atmospheric profilers. All four went quiet at entry interface.,LIN_02
+LIN_01,2,Lindqvist,Not burned up. Not a fault. Just quiet. Like someone closed a door.,LIN_02
+LIN_02,1,Lindqvist,Want to hear something?,LIN_03
+LIN_02,2,Lindqvist,That's the signal. The one that started all of this. Sped up six hundred times it's almost a melody.,LIN_03
+LIN_02,3,Lindqvist,"The crew call it the Song. I've listened every night for a month, and I still can't hum it back.",LIN_03
+LIN_03,1,Lindqvist,There's encrypted traffic on a Colonial Authority key. The light-lag is wrong for Earth.,
+LIN_03,2,Lindqvist,It's coming from down there.,
+LIN_REPEAT,1,Lindqvist,Kessler says it's a relay echo. Relay echoes don't answer back.,
+LIN_POST,1,Lindqvist,"Kessler took my headset. A security matter, he says. It's a headset.",
+HAU_01,1,Hauser,"Eat! Real potatoes, first in seven years. Well. Reconstituted. Well. Potato-adjacent.",
+HAU_01,2,Hauser,"Doctor says nothing after nineteen hundred, so tonight is the last supper. Don't make that face, it's an expression.",
+HAU_REPEAT,1,Hauser,Ration bars are at the Well. Mine taste better. Don't tell Reyes.,
+HAU_POST,1,Hauser,"Kitchen's closed, cradles are open. Gute Nacht. See you on the ground.",
+KES_01,1,Kessler,Rib Six is a Colonial Authority section. Nothing in there concerns the passenger manifest.,KES_02
+KES_01,2,Kessler,"Your instructions are sealed until arrival. For everyone's benefit, including yours.",KES_02
+KES_02,1,Kessler,You'll be told what you need when you need it. That isn't secrecy. It's sequencing.,
+KES_REPEAT,1,Kessler,Still sealed.,
+KES_POST,1,Kessler,Shouldn't you be in your cradle?,
+HAD_01,1,Haddad,Do you know what's strange about it? Not that it appeared. Its orbit.,
+HAD_01,2,Haddad,Eccentricity zero. Inclination zero. A perfect circle in Jupiter's plane. Nothing in nature is that tidy.,
+HAD_01,3,Haddad,Somebody tidied it.,
+HAD_REPEAT,1,Haddad,Me? I'm not on your manifest.,
+ABT_01,1,Tomás,"Seed potatoes. Forty kilos from the Cerrado, and they let me bring every one.",
+ABT_01,2,Tomás,You know what the hardest crop is? The first one.,
+ABT_REPEAT,1,Tomás,"If you see Lina, tell her the capybara can't come to dinner.",
+ABT_POST,1,Tomás,She's already asleep. Of course she is. First one to bed in seven years.,
+ABL_01,1,Lina,"This is Capitão. He's a capybara. He isn't allowed in the cradle, but Doctor Okafor said she didn't see him.",
+ABL_01,2,Lina,Papai says I'm sixteen on paper. I'm nine. Sleeping doesn't count.,
+ABL_REPEAT,1,Lina,Capitão says you walk funny. It's the ring. Everybody does.,
+ABL_POST,1,Lina,Capitão's scared of the dark. I'm not. I'm just telling you about him.,
+SAT_01,1,Sato,I failed the duct twice. My knees are older than this ship's design.,SAT_02
+SAT_01,2,Sato,"I'll pass it on the ground tomorrow, where it counts.",SAT_02
+SAT_02,1,Sato,"Have you looked out the lounge window? Those dark plains are flood basalt. The bright edges are meltlines, where ice meets rock and makes water.",
+SAT_02,2,Sato,That's where we'll live. Remember I said so.,
+SAT_POST,1,Sato,Passed? Show-off.,

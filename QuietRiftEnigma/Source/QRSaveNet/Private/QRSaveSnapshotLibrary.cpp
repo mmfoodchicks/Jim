@@ -387,6 +387,53 @@ void FQRSaveSnapshot::ApplyColony(UQRColonyStateComponent* State,const FQRGameSa
 	State->LeadershipInstabilityScore=FMath::Clamp(Data.LeadershipInstability,0.f,100.f);
 }
 
+void FQRSaveSnapshot::CapturePlotHygiene(const TArray<FQRPlotHygieneSaveData>& Beds,FQRGameSaveData& Out)
+{
+	Out.PlotHygiene=Beds;
+}
+
+void FQRSaveSnapshot::ApplyPlotHygiene(TArray<FQRPlotHygieneSaveData>& Beds,const FQRGameSaveData& Data)
+{
+	Beds=Data.PlotHygiene;
+	for (auto& Bed : Beds)
+	{
+		// A hand-edited or damaged save must not seed NaN into the mean.
+		auto Safe=[](float Value,float Max) { return FMath::IsFinite(Value) ? FMath::Clamp(Value,0.f,Max) : 0.f; };
+		Bed.ExposureHours=Safe(Bed.ExposureHours,240.f);
+		Bed.ExposureSum=Safe(Bed.ExposureSum,240.f*20.f);
+		Bed.FarmerScore=Safe(Bed.FarmerScore,3.f);
+		Bed.LimeHours=Safe(Bed.LimeHours,168.f);
+		Bed.CleanWaterHours=Safe(Bed.CleanWaterHours,72.f);
+		Bed.WaterKind=FMath::Min<uint8>(Bed.WaterKind,2);
+	}
+}
+
+void FQRSaveSnapshot::CaptureDirectives(const TArray<FQRDirectiveSaveData>& States,FQRGameSaveData& Out)
+{
+	Out.Directives=States;
+}
+
+void FQRSaveSnapshot::ApplyDirectives(TArray<FQRDirectiveSaveData>& States,const FQRGameSaveData& Data)
+{
+	States.Reset();
+	const auto Hours=[](float Value) { return FMath::IsFinite(Value) ? FMath::Clamp(Value,0.f,10000.f) : 0.f; };
+	for (const auto& Saved : Data.Directives)
+	{
+		if (Saved.Id.IsNone() || States.ContainsByPredicate([&](const FQRDirectiveSaveData& Kept) { return Kept.Id==Saved.Id; }))
+			continue;
+		auto& State=States.Add_GetRef(Saved);
+		State.WaitHours=Hours(Saved.WaitHours);
+		State.CooldownHours=Hours(Saved.CooldownHours);
+		State.EscalateLeft=Hours(Saved.EscalateLeft);
+		State.Escalations=FMath::Clamp(Saved.Escalations,0,3);
+		State.Start.SetNum(FMath::Min(State.Start.Num(),4));
+		State.Best.SetNum(FMath::Min(State.Best.Num(),4));
+		State.Counted.Reset();
+		for (const auto& Wall : Saved.Counted)
+			if (Wall.IsValid() && State.Counted.Num()<16) State.Counted.AddUnique(Wall);
+	}
+}
+
 void FQRSaveSnapshot::CaptureWorkOrders(const FQRWorkOrders& Orders,FQRGameSaveData& Out)
 {
 	Out.WorkOrders=Orders;

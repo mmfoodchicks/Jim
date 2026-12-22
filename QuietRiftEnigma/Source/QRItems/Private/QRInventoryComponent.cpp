@@ -3,10 +3,10 @@
 #include "QRItemDefinition.h"
 #include "QRMath.h"
 #include "QRGridPlan.h"
-#include "QRCampFood.h"
 #include "GameFramework/Actor.h"
 #include "Net/UnrealNetwork.h"
 #include "Engine/ActorChannel.h"
+#include <algorithm>
 
 UQRInventoryComponent::UQRInventoryComponent()
 {
@@ -65,16 +65,120 @@ void UQRInventoryComponent::GetEquippedInstances(TArray<UQRItemInstance*>& Out) 
 	Add(EquippedBackpack);
 }
 
+namespace QRInventoryCells
+{
+	struct FFound
+	{
+		EQRContainerKind Kind = EQRContainerKind::None;
+		QRGridPlan::Spot At{};
+	};
+
+	static QRGridPlan::Piece PieceOf(int32 Index, const UQRItemDefinition& Def)
+	{
+		return { Index, FMath::Max(Def.GridFootprintW, 1), FMath::Max(Def.GridFootprintH, 1), int(Def.Category) };
+	}
+
+	// First free cells for one of these, as if Leaving were already gone:
+	// the grid asked for first, then rig, pockets, pack.
+	static bool Find(const UQRInventoryComponent& Inv, const UQRItemDefinition* Def,
+		const UQRItemInstance* Leaving, FFound& Out, EQRContainerKind First = EQRContainerKind::None)
+	{
+		if (!Def) return false;
+		const QRGridPlan::Piece P = PieceOf(0, *Def);
+		for (const EQRContainerKind Kind : { First, EQRContainerKind::ChestRig, EQRContainerKind::Body, EQRContainerKind::Backpack })
+		{
+			int32 W = 0, H = 0;
+			if (!Inv.GetGridSize(Kind, W, H)) continue;
+			if (!QRGridPlan::FirstFit(P, W, H,
+				[&](int X, int Y, int SX, int SY) { return Inv.IsRectFree(Kind, X, Y, SX, SY, Leaving); }, Out.At)) continue;
+			Out.Kind = Kind;
+			return true;
+		}
+		return false;
+	}
+
+	static void Put(UQRItemInstance& Item, EQRContainerKind Kind, int32 X, int32 Y, bool bRotated)
+	{
+		Item.ContainerKind = Kind;
+		Item.GridX = X;
+		Item.GridY = Y;
+		Item.bRotated = bRotated;
+	}
+
+	// Whether the hands could take Item once Leaving has left them.
+	static bool HandsFree(const UQRInventoryComponent& Inv, const UQRItemDefinition* Def, const UQRItemInstance* Leaving = nullptr)
+	{
+		if (!Def || Inv.HandsSlotState == EQRHandsSlotState::LockedByAction) return false;
+		if (Inv.HandSlot && Inv.HandSlot != Leaving) return false;
+		return !Def->bIsTwoHanded || !Inv.OffhandSlot || Inv.OffhandSlot == Leaving;
+	}
+}
+
+void UQRInventoryComponent::Detach(UQRItemInstance* Item)
+{
+	if (!Item) return;
+	Items.Remove(Item);
+	if (HandSlot == Item)
+	{
+		HandSlot = nullptr;
+		HandsSlotState = EQRHandsSlotState::Empty;
+	}
+	if (OffhandSlot == Item) OffhandSlot = nullptr;
+	Item->ContainerKind = EQRContainerKind::None;
+	Item->GridX = -1;
+	Item->GridY = -1;
+}
+
+bool UQRInventoryComponent::PlaceInFreeCells(UQRItemInstance* Item)
+{
+	QRInventoryCells::FFound C;
+	if (!Item || !QRInventoryCells::Find(*this, Item->Definition, Item, C)) return false;
+	QRInventoryCells::Put(*Item, C.Kind, C.At.X, C.At.Y, C.At.Rotated);
+	return true;
+}
+
+bool UQRInventoryComponent::HasUnplacedItem() const
+{
+	return Items.ContainsByPredicate([](const UQRItemInstance* I)
+		{ return I && I->ContainerKind == EQRContainerKind::None; });
+}
+
+void UQRInventoryComponent::SettleUnplaced()
+{
+	for (UQRItemInstance* Item : Items)
+	{
+		if (Item && Item->ContainerKind == EQRContainerKind::None) PlaceInFreeCells(Item);
+	}
+}
+
+bool UQRInventoryComponent::CarryInHands(UQRItemInstance* Item)
+{
+	if (!Item || !QRInventoryCells::HandsFree(*this, Item->Definition)) return false;
+	HandSlot = Item;
+	HandsSlotState = EQRHandsSlotState::Occupied;
+	return true;
+}
+
+bool UQRInventoryComponent::MergeStacks(UQRItemInstance* From, UQRItemInstance* Into)
+{
+	if (!From || !Into || !Into->CanMergeWith(From)) return false;
+	const int32 Moved = Into->Absorb(*From, From->Quantity);
+	if (Moved <= 0) return false;
+	From->Quantity -= Moved;
+	if (From->Quantity <= 0) Detach(From);
+	return true;
+}
+
 void UQRInventoryComponent::ReturnInstanceToGrid(UQRItemInstance* Item)
 {
 	if (!Item) return;
 	Items.AddUnique(Item);
-	// The placement it had before being equipped is stale — those cells may
+	// The placement it had before being equipped is stale: those cells may
 	// be occupied by something else now. Clear and re-place fresh.
 	Item->ContainerKind = EQRContainerKind::None;
 	Item->GridX = -1;
 	Item->GridY = -1;
-	(void)TryAutoPlaceItem(Item);
+	PlaceInFreeCells(Item);
 }
 
 EQRInventoryResult UQRInventoryComponent::TryAddItem(UQRItemInstance* Item, int32& OutRemainder)
@@ -127,32 +231,29 @@ EQRInventoryResult UQRInventoryComponent::AddStack(UQRItemInstance* Item,int32& 
 	if (MaxFit <= 0)
 	{
 		OutRemainder = Item->Quantity;
-		return EQRInventoryResult::TooHeavy;
+		return MaxByWeight <= 0 ? EQRInventoryResult::TooHeavy : EQRInventoryResult::Full;
 	}
 
 	int32 Remaining = MaxFit;
 
-	// Try to merge into existing stacks first
+	// Fill every part-used stack of the same thing first: the grids, then
+	// what is in hand.
 	if (StackMax > 1)
 	{
-		if (UQRItemInstance* Existing = FindExistingStack(Item, StackMax))
+		auto TopUp = [&](UQRItemInstance* Into)
 		{
-			int32 Space = StackMax - Existing->Quantity;
-			int32 ToAdd = FMath::Min(Space, Remaining);
-			Existing->Quantity += ToAdd;
-			Remaining -= ToAdd;
-			// A merged stack takes the WORSE spoil of the two: fresh food
-			// mixed with rotting food doesn't reset the rot.
-			if (ToAdd > 0 && Item->SpoilProgress > Existing->SpoilProgress)
-			{
-				Existing->SpoilProgress  = Item->SpoilProgress;
-				Existing->EdibilityState = Item->EdibilityState;
-			}
-		}
+			if (Remaining > 0 && Into && Into->CanMergeWith(Item)) Remaining -= Into->Absorb(*Item, Remaining);
+		};
+		for (UQRItemInstance* Into : Items) TopUp(Into);
+		TopUp(HandSlot);
+		TopUp(OffhandSlot);
 	}
 
-	// Open new slots for remainder — check slot count AND re-verify capacity each iteration
-	while (Remaining > 0 && Items.Num() < MaxSlots)
+	// Open new stacks for the rest, checking capacity again each time. A person
+	// is limited by cells, and may owe some to what was stowed without room;
+	// anything else by the number of stacks.
+	const bool bSpaceOwed = bNeedsFreeCells && HasUnplacedItem();
+	while (Remaining > 0 && (bNeedsFreeCells ? !bSpaceOwed : Items.Num() < MaxSlots))
 	{
 		// Re-check capacity so partial adds stay honest (bulk of guard already done above, but
 		// protecting against future multi-threaded callers and accumulated rounding drift)
@@ -168,17 +269,24 @@ EQRInventoryResult UQRInventoryComponent::AddStack(UQRItemInstance* Item,int32& 
 		// (durability was once reset to new on every pickup).
 		NewInst->CopyStateFrom(Item);
 
+		// Auto-place the new instance in the first free cells across grids.
+		// Where only stacks are counted it stays in Items without a cell when
+		// the grid is full; a person has to have the room.
 		int32 SlotIdx = Items.Add(NewInst);
+		if (!PlaceInFreeCells(NewInst) && bNeedsFreeCells)
+		{
+			Items.RemoveAt(SlotIdx);
+			SlotIdx = INDEX_NONE;
+			if (!CarryInHands(NewInst)) break;
+		}
 		Remaining -= NewInst->Quantity;
-		// Auto-place the new instance in the first free cell across grids.
-		// If no grid has room (rare — slot count would have rejected first),
-		// the item stays in Items with ContainerKind=None until a UI move.
-		(void)TryAutoPlaceItem(NewInst);
+		OnInventoryChanged.Broadcast();
 		OnItemAdded.Broadcast(NewInst, SlotIdx);
 	}
 
 	// Any quantity that couldn't fit (slots full or capacity hit mid-loop)
 	OutRemainder = Item->Quantity - MaxFit + Remaining;
+	if (Remaining == MaxFit) return EQRInventoryResult::Full;   // nothing changed
 	if (bAcquired && MaxFit - Remaining > 0)
 	{
 		OnItemQuantityAdded.Broadcast(Item->Definition->ItemId, MaxFit - Remaining);
@@ -225,7 +333,7 @@ UQRItemInstance* UQRInventoryComponent::ForceAddByDefinition(const UQRItemDefini
 
 	// Try to place into a grid cell for the inventory UI; harmless if
 	// the grid is full.
-	(void)TryAutoPlaceItem(Inst);
+	PlaceInFreeCells(Inst);
 	OnItemAdded.Broadcast(Inst, SlotIdx);
 	OnItemQuantityAdded.Broadcast(Def->ItemId, Quantity);
 	OnInventoryChanged.Broadcast();
@@ -281,6 +389,7 @@ bool UQRInventoryComponent::TryRemoveItem(FName ItemId, int32 Quantity)
 		// Unequip first; the loose container is then a normal grid item.
 	}
 
+	SettleUnplaced();
 	OnInventoryChanged.Broadcast();
 	return Remaining == 0;
 }
@@ -304,6 +413,7 @@ bool UQRInventoryComponent::ConsumeInstance(UQRItemInstance* Item, int32 Quantit
 			HandsSlotState = EQRHandsSlotState::Empty;
 		}
 		if (OffhandSlot == Item) OffhandSlot = nullptr;
+		SettleUnplaced();
 	}
 
 	OnInventoryChanged.Broadcast();
@@ -325,17 +435,11 @@ bool UQRInventoryComponent::TryEquipToHandSlot(UQRItemInstance* Item)
 	if (Item == EquippedHelm || Item == EquippedChestArmour || Item == EquippedLegsArmour
 		|| Item == EquippedChestRig || Item == EquippedBackpack) return false;
 
-	// Publish the incoming instance before re-packing the previous one.
-	// Auto-placement broadcasts, and the hotbar prunes any slot whose item
-	// is neither equipped nor in the grid during that callback.
-	UQRItemInstance* Previous=HandSlot;
-	Items.Remove(Item);
-	// Offhand → hand is a move (a hotbar pick of the offhand item), not a
+	// The new one leaves its cells before the old one looks for some.
+	// Offhand to hand is a move (a hotbar pick of the offhand item), not a
 	// copy: it was held in both and counted twice.
-	if (OffhandSlot == Item) OffhandSlot = nullptr;
-	Item->ContainerKind = EQRContainerKind::None;
-	Item->GridX = -1;
-	Item->GridY = -1;
+	UQRItemInstance* Previous=HandSlot;
+	Detach(Item);
 
 	HandSlot = Item;
 	HandsSlotState = EQRHandsSlotState::Occupied;
@@ -346,10 +450,12 @@ bool UQRInventoryComponent::TryEquipToHandSlot(UQRItemInstance* Item)
 	// in the inventory, just no longer wielded.
 	if (Item->Definition && Item->Definition->bIsTwoHanded && OffhandSlot)
 	{
-		if (OffhandSlot->IsValid()) ReturnInstanceToGrid(OffhandSlot);
+		UQRItemInstance* Was = OffhandSlot;
 		OffhandSlot = nullptr;
+		if (Was->IsValid()) ReturnInstanceToGrid(Was);
 	}
 
+	SettleUnplaced();
 	OnInventoryChanged.Broadcast();
 	return true;
 }
@@ -366,25 +472,11 @@ bool UQRInventoryComponent::TryEquipToOffhand(UQRItemInstance* Item)
 	if (Item == EquippedHelm || Item == EquippedChestArmour || Item == EquippedLegsArmour
 		|| Item == EquippedChestRig || Item == EquippedBackpack) return false;
 
-	if (OffhandSlot && OffhandSlot->IsValid())
-	{
-		ReturnInstanceToGrid(OffhandSlot);
-	}
-	// Hand → offhand is a move, not a copy (see TryEquipToHandSlot).
-	if (HandSlot == Item)
-	{
-		HandSlot = nullptr;
-		HandsSlotState = EQRHandsSlotState::Empty;
-	}
-	const int32 SlotIdx = Items.IndexOfByKey(Item);
-	if (SlotIdx != INDEX_NONE)
-	{
-		Items.RemoveAt(SlotIdx);
-	}
-	Item->ContainerKind = EQRContainerKind::None;
-	Item->GridX = -1;
-	Item->GridY = -1;
+	UQRItemInstance* Was = OffhandSlot;
+	Detach(Item);      // from the grid, or from the main hand (a move, not a copy)
 	OffhandSlot = Item;
+	if (Was && Was->IsValid()) ReturnInstanceToGrid(Was);
+	SettleUnplaced();
 	OnInventoryChanged.Broadcast();
 	return true;
 }
@@ -394,11 +486,9 @@ void UQRInventoryComponent::ClearOffhand()
 	// Same instance returns to the grid — NOT TryAddItem, which would copy
 	// quantity into fresh stacks and silently drop per-instance state like
 	// durability while orphaning the original object.
-	if (OffhandSlot && OffhandSlot->IsValid())
-	{
-		ReturnInstanceToGrid(OffhandSlot);
-	}
+	UQRItemInstance* Was = OffhandSlot;
 	OffhandSlot = nullptr;
+	if (Was && Was->IsValid()) ReturnInstanceToGrid(Was);
 	OnInventoryChanged.Broadcast();
 }
 
@@ -406,12 +496,10 @@ void UQRInventoryComponent::ClearHandSlot()
 {
 	// Same instance returns to the grid (see ClearOffhand note) — preserves
 	// durability/spoil and keeps hotbar slots pointing at a live instance.
-	if (HandSlot && HandSlot->IsValid())
-	{
-		ReturnInstanceToGrid(HandSlot);
-	}
+	UQRItemInstance* Was = HandSlot;
 	HandSlot = nullptr;
 	HandsSlotState = EQRHandsSlotState::Empty;
+	if (Was && Was->IsValid()) ReturnInstanceToGrid(Was);
 	OnInventoryChanged.Broadcast();
 }
 
@@ -548,28 +636,10 @@ UQRItemInstance* UQRInventoryComponent::GetEquippedContainer(EQRContainerSlotTyp
 EQRInventoryResult UQRInventoryComponent::TryEquipContainer(UQRItemInstance* Item)
 {
 	if (!Item || !Item->Definition) return EQRInventoryResult::InvalidItem;
-
 	const EQRContainerSlotType Slot = Item->Definition->ContainerSlot;
 	if (Slot != EQRContainerSlotType::ChestRig && Slot != EQRContainerSlotType::Backpack)
 		return EQRInventoryResult::WrongSlot;
-
-	if (GetEquippedContainer(Slot) != nullptr) return EQRInventoryResult::SlotOccupied;
-
-	// Detach from flat inventory if it's living there. Don't touch the array
-	// otherwise — the caller may pass a freshly-spawned instance from a
-	// dropped pickup, world container, or trade flow. Placement clears so
-	// the cells it occupied free up while it's worn.
-	Items.Remove(Item);
-	Item->ContainerKind = EQRContainerKind::None;
-	Item->GridX = -1;
-	Item->GridY = -1;
-
-	if (Slot == EQRContainerSlotType::ChestRig) EquippedChestRig = Item;
-	else                                          EquippedBackpack = Item;
-
-	RecomputeCapacityFromContainers();
-	OnItemAdded.Broadcast(Item, /*SlotIndex*/ -1);
-	return EQRInventoryResult::Success;
+	return ChangeContainer(Slot, Item);
 }
 
 EQRInventoryResult UQRInventoryComponent::TryUnequipContainer(EQRContainerSlotType Slot, UQRItemInstance*& OutRemovedContainer)
@@ -577,48 +647,98 @@ EQRInventoryResult UQRInventoryComponent::TryUnequipContainer(EQRContainerSlotTy
 	OutRemovedContainer = nullptr;
 	UQRItemInstance* Container = GetEquippedContainer(Slot);
 	if (!Container || !Container->Definition) return EQRInventoryResult::InvalidItem;
+	const EQRInventoryResult Result = ChangeContainer(Slot, nullptr);
+	if (Result == EQRInventoryResult::Success) OutRemovedContainer = Container;
+	return Result;
+}
 
-	// Refuse if any items are still placed in the grid we're about to remove —
-	// the player must move them out first (UI prompt) or stash them in body.
-	const EQRContainerKind GridKind = (Slot == EQRContainerSlotType::ChestRig)
-		? EQRContainerKind::ChestRig : EQRContainerKind::Backpack;
-	for (UQRItemInstance* Inst : Items)
+EQRInventoryResult UQRInventoryComponent::ChangeContainer(EQRContainerSlotType Slot, UQRItemInstance* New)
+{
+	const bool bRig = Slot == EQRContainerSlotType::ChestRig;
+	const EQRContainerKind Kind  = bRig ? EQRContainerKind::ChestRig : EQRContainerKind::Backpack;
+	const EQRContainerKind Other = bRig ? EQRContainerKind::Backpack : EQRContainerKind::ChestRig;
+	UQRItemInstance* Old = GetEquippedContainer(Slot);
+	if (Old == New) return EQRInventoryResult::Success;
+	const UQRItemDefinition* NewDef = New ? New->Definition.Get() : nullptr;
+	const UQRItemDefinition* OldDef = Old ? Old->Definition.Get() : nullptr;
+
+	// Plan it all first; nothing below changes until every item has a place.
+	std::vector<QRGridPlan::Grid> Grids;
+	if (NewDef) Grids.push_back({ int(Kind), NewDef->ContainerGridW, NewDef->ContainerGridH });
+	Grids.push_back({ int(EQRContainerKind::Body), InventoryGridW, InventoryGridH });
+	int32 OtherW = 0, OtherH = 0;
+	if (GetGridSize(Other, OtherW, OtherH)) Grids.push_back({ int(Other), OtherW, OtherH });
+
+	// A larger pack takes everything over in the cells it lay in. Otherwise
+	// the contents are repacked: the new one first, then pockets, then the
+	// other container.
+	const bool bKeepLayout = NewDef && OldDef
+		&& NewDef->ContainerGridW >= OldDef->ContainerGridW && NewDef->ContainerGridH >= OldDef->ContainerGridH;
+	TArray<UQRItemInstance*> Carried;
+	std::vector<QRGridPlan::Piece> Moving;
+	std::vector<QRGridPlan::Put> Lying;
+	for (UQRItemInstance* Item : Items)
 	{
-		if (Inst && Inst->ContainerKind == GridKind) return EQRInventoryResult::WouldNotFit;
+		if (!Item || !Item->Definition || Item == New || Item->ContainerKind == EQRContainerKind::None) continue;
+		const int32 Index = Carried.Add(Item);
+		if (Item->ContainerKind == Kind && !bKeepLayout)
+		{
+			Moving.push_back(QRInventoryCells::PieceOf(Index, *Item->Definition));
+			continue;
+		}
+		int32 W = 0, H = 0;
+		GetItemFootprint(Item, W, H);
+		Lying.push_back({ Index, int(Item->ContainerKind), Item->GridX, Item->GridY, W, H, Item->bRotated });
+	}
+	if (!QRGridPlan::PlaceAll(Moving, Grids, Lying)) return EQRInventoryResult::WouldNotFit;
+
+	// The old one: pockets, the other container, inside the new one, or in
+	// the hands when they are free.
+	constexpr int32 OldIndex = -1;
+	bool bOldInHands = false;
+	if (OldDef)
+	{
+		if (NewDef) std::rotate(Grids.begin(), Grids.begin() + 1, Grids.end());
+		if (!QRGridPlan::PlaceIn(QRInventoryCells::PieceOf(OldIndex, *OldDef), Grids, Lying))
+		{
+			if (!QRInventoryCells::HandsFree(*this, OldDef, New)) return EQRInventoryResult::WouldNotFit;
+			bOldInHands = true;
+		}
+
+		// Never leave more weight or bulk over the limit than there was.
+		auto Worse = [](float Load, float Cap, float LoadAfter, float CapAfter)
+			{ return LoadAfter > CapAfter && LoadAfter - CapAfter > FMath::Max(Load - Cap, 0.0f) + 0.01f; };
+		auto Bonus = [](const UQRItemDefinition* D, float UQRItemDefinition::* Field)
+			{ return D ? FMath::Max(D->*Field, 0.0f) : 0.0f; };
+		const float Kg = GetCurrentWeightKg(), Litres = GetCurrentVolumeLiters();
+		const float KgAfter = Kg + (New && !Holds(New) ? NewDef->MassKg : 0.0f);
+		const float LitresAfter = Litres - (New && Items.Contains(New) ? NewDef->VolumeLiters : 0.0f)
+			+ (bOldInHands ? 0.0f : OldDef->VolumeLiters);
+		if (Worse(Kg, MaxCarryWeightKg, KgAfter, MaxCarryWeightKg
+				- Bonus(OldDef, &UQRItemDefinition::ContainerCarryBonusKg) + Bonus(NewDef, &UQRItemDefinition::ContainerCarryBonusKg))
+			|| Worse(Litres, MaxVolumeLiters, LitresAfter, MaxVolumeLiters
+				- Bonus(OldDef, &UQRItemDefinition::ContainerVolumeBonusLiters) + Bonus(NewDef, &UQRItemDefinition::ContainerVolumeBonusLiters)))
+		{
+			return EQRInventoryResult::WouldNotFit;
+		}
 	}
 
-	// Capacity *after* removing the container's bonus. Weight already counts
-	// the equipped container (GetCurrentWeightKg includes equip slots), and
-	// it keeps counting once it returns to Items — so the weight comparison
-	// needs no mass adjustment. The slot check does: the container occupies
-	// one flat slot after it returns to the grid.
-	const float WouldLoseKg     = FMath::Max(Container->Definition->ContainerCarryBonusKg, 0.0f);
-	const float WouldLoseLiters = FMath::Max(Container->Definition->ContainerVolumeBonusLiters, 0.0f);
-	const int32 WouldLoseSlots  = FMath::Max(Container->Definition->ContainerGridW * Container->Definition->ContainerGridH, 0);
+	// Do it. New may be loose, in a hand, or fresh from a bench or a save.
+	Detach(New);
+	if (bRig) EquippedChestRig = New;
+	else      EquippedBackpack = New;
+	if (Old && !bOldInHands) Items.Add(Old);
+	for (const QRGridPlan::Put& P : Lying)
+	{
+		QRInventoryCells::Put(P.Index == OldIndex ? *Old : *Carried[P.Index],
+			EQRContainerKind(P.Kind), P.X, P.Y, P.Rotated);
+	}
+	if (bOldInHands) CarryInHands(Old);
+	SettleUnplaced();
 
-	const float CurrentWeight = GetCurrentWeightKg();
-	const float CurrentVolume = GetCurrentVolumeLiters() +
-		FMath::Max(Container->Definition->VolumeLiters, 0.0f);   // it'll take pack volume once stowed
-	const int32 SlotsAfter = Items.Num() + 1;                     // container joins Items
-
-	if (CurrentWeight > MaxCarryWeightKg - WouldLoseKg)     return EQRInventoryResult::WouldNotFit;
-	if (CurrentVolume > MaxVolumeLiters  - WouldLoseLiters) return EQRInventoryResult::WouldNotFit;
-	if (SlotsAfter    > MaxSlots         - WouldLoseSlots)  return EQRInventoryResult::WouldNotFit;
-
-	if (Slot == EQRContainerSlotType::ChestRig) EquippedChestRig = nullptr;
-	else                                          EquippedBackpack = nullptr;
-
-	RecomputeCapacityFromContainers();
-
-	// Put the container back into the flat grid. Previously it was only
-	// handed back via OutRemovedContainer — and every UI caller ignored
-	// that, leaving the instance unreferenced and GC-collectable. Unequip
-	// used to silently DESTROY your backpack.
-	ReturnInstanceToGrid(Container);
-
-	OutRemovedContainer = Container;
-	OnItemRemoved.Broadcast(Container, 1);
-	OnInventoryChanged.Broadcast();
+	RecomputeCapacityFromContainers();   // broadcasts OnInventoryChanged
+	if (Old) OnItemRemoved.Broadcast(Old, 1);
+	if (New) OnItemAdded.Broadcast(New, INDEX_NONE);
 	return EQRInventoryResult::Success;
 }
 
@@ -659,17 +779,6 @@ void UQRInventoryComponent::AdvanceFoodByHours(float Hours)
 		if (OffhandSlot) OffhandSlot->AdvanceSpoilByHours(SpoilAccumulatedHours);
 		SpoilAccumulatedHours = 0.0f;
 	}
-}
-
-UQRItemInstance* UQRInventoryComponent::FindExistingStack(const UQRItemInstance* Incoming, int32 MaxStack) const
-{
-	for (UQRItemInstance* Inst : Items)
-	{
-		if (Inst && Inst->Definition && Inst->Definition->ItemId == Incoming->Definition->ItemId &&
-			Inst->Quantity < MaxStack && QRCampFood::Usable(Inst->SpoilProgress)==QRCampFood::Usable(Incoming->SpoilProgress))
-			return Inst;
-	}
-	return nullptr;
 }
 
 // ── Spatial Placement (Tarkov-style) ────────────────────────────────────────
@@ -774,47 +883,38 @@ EQRInventoryResult UQRInventoryComponent::TryPlaceItemAt(UQRItemInstance* Item, 
 
 EQRInventoryResult UQRInventoryComponent::TryAutoPlaceItem(UQRItemInstance* Item)
 {
-	if (!Item || !Item->Definition) return EQRInventoryResult::InvalidItem;
-	if (!Items.Contains(Item))      return EQRInventoryResult::InvalidItem;
+	if (!Item || !Item->Definition || !Items.Contains(Item)) return EQRInventoryResult::InvalidItem;
+	if (!PlaceInFreeCells(Item)) return EQRInventoryResult::Full;
+	OnInventoryChanged.Broadcast();
+	return EQRInventoryResult::Success;
+}
 
+UQRItemInstance* UQRInventoryComponent::MergeTargetAt(const UQRItemInstance* Item, EQRContainerKind Kind,
+	int32 X, int32 Y, bool bRotated) const
+{
+	int32 GridW = 0, GridH = 0;
+	if (!Item || !Item->Definition || !GetGridSize(Kind, GridW, GridH)) return nullptr;
 	const int32 BaseW = FMath::Max(Item->Definition->GridFootprintW, 1);
 	const int32 BaseH = FMath::Max(Item->Definition->GridFootprintH, 1);
+	const int32 W = bRotated ? BaseH : BaseW;
+	const int32 H = bRotated ? BaseW : BaseH;
 
-	// Try each grid in chest-fast → body → backpack-deep order. For each
-	// grid try the natural footprint first, then rotated 90°.
-	const EQRContainerKind Order[3] = {
-		EQRContainerKind::ChestRig, EQRContainerKind::Body, EQRContainerKind::Backpack
-	};
-	for (EQRContainerKind Kind : Order)
+	// The one it covers most of, when it lies across two.
+	UQRItemInstance* Best = nullptr;
+	int32 BestCells = 0;
+	for (UQRItemInstance* Inst : Items)
 	{
-		int32 GridW = 0, GridH = 0;
-		if (!GetGridSize(Kind, GridW, GridH)) continue;
-
-		for (int32 Rot = 0; Rot < 2; ++Rot)
-		{
-			const bool bRotate = (Rot == 1);
-			// 1×1 items don't gain anything from rotation — skip the second pass.
-			if (bRotate && BaseW == BaseH) break;
-			const int32 W = bRotate ? BaseH : BaseW;
-			const int32 H = bRotate ? BaseW : BaseH;
-			if (W > GridW || H > GridH) continue;
-
-			for (int32 Y = 0; Y <= GridH - H; ++Y)
-			for (int32 X = 0; X <= GridW - W; ++X)
-			{
-				if (IsRectFree(Kind, X, Y, W, H, /*Ignore*/ Item))
-				{
-					Item->ContainerKind = Kind;
-					Item->GridX         = X;
-					Item->GridY         = Y;
-					Item->bRotated      = bRotate;
-					OnInventoryChanged.Broadcast();
-					return EQRInventoryResult::Success;
-				}
-			}
-		}
+		if (!Inst || Inst == Item || Inst->ContainerKind != Kind || !Inst->CanMergeWith(Item)
+			|| Inst->Quantity >= Inst->Definition->MaxStackSize) continue;
+		int32 IW = 0, IH = 0;
+		GetItemFootprint(Inst, IW, IH);
+		const int32 Across = FMath::Min(X + W, Inst->GridX + IW) - FMath::Max(X, Inst->GridX);
+		const int32 Down   = FMath::Min(Y + H, Inst->GridY + IH) - FMath::Max(Y, Inst->GridY);
+		if (Across <= 0 || Down <= 0 || Across * Down <= BestCells) continue;
+		Best = Inst;
+		BestCells = Across * Down;
 	}
-	return EQRInventoryResult::Full;
+	return Best;
 }
 
 bool UQRInventoryComponent::TryRotateItem(UQRItemInstance* Item)
@@ -834,6 +934,7 @@ bool UQRInventoryComponent::TryRotateItem(UQRItemInstance* Item)
 		return false;
 
 	Item->bRotated = bNewRotated;
+	SettleUnplaced();
 	OnInventoryChanged.Broadcast();
 	return true;
 }
@@ -841,34 +942,22 @@ bool UQRInventoryComponent::TryRotateItem(UQRItemInstance* Item)
 bool UQRInventoryComponent::TryMoveItem(UQRItemInstance* Item, EQRContainerKind NewKind,
                                           int32 NewX, int32 NewY, bool bNewRotated)
 {
-	if (!Item || !Item->Definition) return false;
-	if (NewKind == EQRContainerKind::None) return false;
+	if (!Item || !Item->Definition || !Items.Contains(Item)) return false;
 
-	// Snapshot original placement so we can roll back atomically on failure.
-	const EQRContainerKind OldKind   = Item->ContainerKind;
-	const int32           OldX       = Item->GridX;
-	const int32           OldY       = Item->GridY;
-	const bool             bOldRot   = Item->bRotated;
-
-	// Temporarily detach so the rect-free check ignores its own footprint.
-	Item->ContainerKind = EQRContainerKind::None;
-	Item->GridX = -1; Item->GridY = -1;
-
-	const int32 BaseW = FMath::Max(Item->Definition->GridFootprintW, 1);
-	const int32 BaseH = FMath::Max(Item->Definition->GridFootprintH, 1);
-	const int32 W = bNewRotated ? BaseH : BaseW;
-	const int32 H = bNewRotated ? BaseW : BaseH;
-
-	if (!IsRectFree(NewKind, NewX, NewY, W, H))
+	// Put down on a stack of the same thing: pour it in. What does not fit
+	// stays where it was.
+	if (UQRItemInstance* Into = MergeTargetAt(Item, NewKind, NewX, NewY, bNewRotated))
 	{
-		// Roll back exactly.
-		Item->ContainerKind = OldKind;
-		Item->GridX = OldX; Item->GridY = OldY; Item->bRotated = bOldRot;
-		return false;
+		if (!MergeStacks(Item, Into)) return false;
 	}
-
-	Item->ContainerKind = NewKind;
-	Item->GridX = NewX; Item->GridY = NewY; Item->bRotated = bNewRotated;
+	else
+	{
+		const int32 BaseW = FMath::Max(Item->Definition->GridFootprintW, 1);
+		const int32 BaseH = FMath::Max(Item->Definition->GridFootprintH, 1);
+		if (!IsRectFree(NewKind, NewX, NewY, bNewRotated ? BaseH : BaseW, bNewRotated ? BaseW : BaseH, Item)) return false;
+		QRInventoryCells::Put(*Item, NewKind, NewX, NewY, bNewRotated);
+	}
+	SettleUnplaced();
 	OnInventoryChanged.Broadcast();
 	return true;
 }
@@ -896,8 +985,10 @@ bool UQRInventoryComponent::Request(EQRInventoryRequest What, UQRItemInstance* I
 		if (!Item->Definition) return false;
 		const int32 W = FMath::Max(Item->Definition->GridFootprintW, 1);
 		const int32 H = FMath::Max(Item->Definition->GridFootprintH, 1);
-		if (!IsRectFree(Kind, X, Y, bRotate ? H : W, bRotate ? W : H, Item)) return false;
+		if (!IsRectFree(Kind, X, Y, bRotate ? H : W, bRotate ? W : H, Item)
+			&& !MergeTargetAt(Item, Kind, X, Y, bRotate)) return false;
 	}
+	if (What == EQRInventoryRequest::Repair && !CanRepair(Item)) return false;
 	Server_Request(What, Item, Kind, X, Y, bRotate);
 	return true;
 }
@@ -919,11 +1010,12 @@ bool UQRInventoryComponent::Perform(EQRInventoryRequest What, UQRItemInstance* I
 	{
 	case EQRInventoryRequest::EquipHand:      return TryEquipToHandSlot(Item);
 	case EQRInventoryRequest::EquipOffhand:   return TryEquipToOffhand(Item);
-	case EQRInventoryRequest::EquipArmour:    return bLoose && TryEquipArmour(Item);
-	case EQRInventoryRequest::EquipContainer: return bLoose && TryEquipContainer(Item) == EQRInventoryResult::Success;
+	case EQRInventoryRequest::EquipArmour:    return TryEquipArmour(Item);
+	case EQRInventoryRequest::EquipContainer: return TryEquipContainer(Item) == EQRInventoryResult::Success;
 	case EQRInventoryRequest::TakeOff:        return !bLoose && TakeOff(Item);
 	case EQRInventoryRequest::Move:           return bLoose && TryMoveItem(Item, Kind, X, Y, bRotate);
 	case EQRInventoryRequest::Split:          return bLoose && SplitStack(Item, X);
+	case EQRInventoryRequest::Repair:         return RepairItem(Item);
 	case EQRInventoryRequest::Destroy:
 		// Hand and offhand items are cleared by ConsumeInstance itself.
 		if (!bLoose && Item != HandSlot && Item != OffhandSlot && !TakeOff(Item)) return false;
@@ -935,8 +1027,16 @@ bool UQRInventoryComponent::Perform(EQRInventoryRequest What, UQRItemInstance* I
 bool UQRInventoryComponent::TakeOff(UQRItemInstance* Item)
 {
 	UQRItemInstance* Removed = nullptr;
-	if (HandSlot == Item)            { ClearHandSlot(); return true; }
-	if (OffhandSlot == Item)         { ClearOffhand();  return true; }
+	if (HandSlot == Item || OffhandSlot == Item)
+	{
+		// The hotbar may stow something without room for a moment; a player
+		// putting it away by hand is told that there is none.
+		QRInventoryCells::FFound Room;
+		if (bNeedsFreeCells && !QRInventoryCells::Find(*this, Item->Definition, nullptr, Room)) return false;
+		if (HandSlot == Item) ClearHandSlot();
+		else                  ClearOffhand();
+		return true;
+	}
 	if (EquippedHelm == Item)        return TryUnequipArmour(EQRArmourSlot::Helm, Removed);
 	if (EquippedChestArmour == Item) return TryUnequipArmour(EQRArmourSlot::Chest, Removed);
 	if (EquippedLegsArmour == Item)  return TryUnequipArmour(EQRArmourSlot::Legs, Removed);
@@ -947,6 +1047,24 @@ bool UQRInventoryComponent::TakeOff(UQRItemInstance* Item)
 	return false;
 }
 
+bool UQRInventoryComponent::CanRepair(const UQRItemInstance* Item) const
+{
+	const UQRItemDefinition* Def = Item ? Item->Definition.Get() : nullptr;
+	return Def && !Def->RepairItemId.IsNone() && Def->RepairCount > 0 && Def->MaxDurability > 0.0f
+		&& Item->Durability >= 0.0f && Item->Durability < Def->MaxDurability - 0.5f
+		&& HasItem(Def->RepairItemId, Def->RepairCount);
+}
+
+bool UQRInventoryComponent::RepairItem(UQRItemInstance* Item)
+{
+	if (!GetOwner() || !GetOwner()->HasAuthority() || !Holds(Item) || !CanRepair(Item)) return false;
+	const UQRItemDefinition* Def = Item->Definition;
+	if (!TryRemoveItem(Def->RepairItemId, Def->RepairCount)) return false;
+	Item->Durability = FMath::Min(Def->MaxDurability, Item->Durability + Def->MaxDurability * Def->RepairShare);
+	OnInventoryChanged.Broadcast();
+	return true;
+}
+
 bool UQRInventoryComponent::SplitStack(UQRItemInstance* Source, int32 Take)
 {
 	if (!GetOwner() || !GetOwner()->HasAuthority() || !Source || !Source->Definition ||
@@ -954,58 +1072,49 @@ bool UQRInventoryComponent::SplitStack(UQRItemInstance* Source, int32 Take)
 	const UQRItemDefinition* Def = Source->Definition;
 	if (!QRGridPlan::SplitAllowed(Source->Quantity,Take,Def->MaxStackSize,Items.Num(),MaxSlots,
 		Source->LiquidML,Source->LoadedRounds)) return false;
-	const QRGridPlan::Piece P{0,Def->GridFootprintW,Def->GridFootprintH,0};
-	for (auto Kind : {Source->ContainerKind,EQRContainerKind::ChestRig,EQRContainerKind::Body,EQRContainerKind::Backpack})
-	{
-		int32 W,H;
-		QRGridPlan::Spot S{};
-		if (!GetGridSize(Kind,W,H) || !QRGridPlan::FirstFit(P,W,H,
-			[&](int X,int Y,int SX,int SY){ return IsRectFree(Kind,X,Y,SX,SY); },S)) continue;
-		auto* Part = NewObject<UQRItemInstance>(this);
-		Part->Initialize(Def,Take);
-		Part->CopyStateFrom(Source);
-		Part->ContainerKind = Kind;
-		Part->GridX = S.X;
-		Part->GridY = S.Y;
-		Part->bRotated = S.Rotated;
-		Source->Quantity -= Take;
-		Items.Add(Part);
-		OnInventoryChanged.Broadcast();
-		return true;
-	}
-	return false;
+	QRInventoryCells::FFound C;
+	if (!QRInventoryCells::Find(*this,Def,nullptr,C,Source->ContainerKind)) return false;
+	auto* Part = NewObject<UQRItemInstance>(this);
+	Part->Initialize(Def,Take);
+	Part->CopyStateFrom(Source);
+	QRInventoryCells::Put(*Part,C.Kind,C.At.X,C.At.Y,C.At.Rotated);
+	Source->Quantity -= Take;
+	Items.Add(Part);
+	OnInventoryChanged.Broadcast();
+	return true;
 }
 
 bool UQRInventoryComponent::SortStorage()
 {
 	if (!GetOwner() || !GetOwner()->HasAuthority()) return false;
-	std::vector<QRGridPlan::Spot> Moves;
+	bool bDone = false;
+
+	// Part-used stacks of the same thing become full ones. A drained stack
+	// leaves Items, so the later one always pours into the earlier.
+	for (int32 I=0; I<Items.Num(); ++I)
+	for (int32 J=Items.Num()-1; J>I; --J)
+		if (MergeStacks(Items[J],Items[I])) bDone = true;
+
+	// Then each grid on its own, biggest first. One that is too full to pack
+	// that way keeps the layout it has.
 	for (auto Kind : {EQRContainerKind::ChestRig,EQRContainerKind::Body,EQRContainerKind::Backpack})
 	{
 		std::vector<QRGridPlan::Piece> Pieces;
 		for (int32 J=0; J<Items.Num(); ++J)
 		{
 			const auto* Item = Items[J].Get();
-			if (!Item || Item->ContainerKind!=Kind) continue;
-			const UQRItemDefinition* Def = Item->Definition;
-			if (!Def) return false;
-			Pieces.push_back({J,Def->GridFootprintW,Def->GridFootprintH,int(Def->Category)});
+			if (Item && Item->Definition && Item->ContainerKind==Kind)
+				Pieces.push_back(QRInventoryCells::PieceOf(J,*Item->Definition));
 		}
-		if (Pieces.empty()) continue;
 		int32 W,H;
 		std::vector<QRGridPlan::Spot> Plan;
-		if (!GetGridSize(Kind,W,H) || !QRGridPlan::Pack(Pieces,W,H,Plan)) return false;
-		Moves.insert(Moves.end(),Plan.begin(),Plan.end());
+		if (Pieces.empty() || !GetGridSize(Kind,W,H) || !QRGridPlan::Pack(Pieces,W,H,Plan)) continue;
+		for (const auto& S : Plan) QRInventoryCells::Put(*Items[S.Index],Kind,S.X,S.Y,S.Rotated);
+		bDone = true;
 	}
-	for (const auto& S : Moves)
-	{
-		auto* Item = Items[S.Index].Get();
-		Item->GridX = S.X;
-		Item->GridY = S.Y;
-		Item->bRotated = S.Rotated;
-	}
+	SettleUnplaced();
 	OnInventoryChanged.Broadcast();
-	return true;
+	return bDone || Items.Num()==0;
 }
 
 void UQRInventoryComponent::OnRep_Items()    { OnInventoryChanged.Broadcast(); }
@@ -1019,14 +1128,14 @@ void UQRInventoryComponent::OnRep_EquippedContainers()
 
 // ── Worn-armour slots ──────────────────────────────────────────────
 
-static EQRArmourSlot _SlotFromItemId(const FName& Id)
+EQRArmourSlot UQRInventoryComponent::WearSlotOf(const UQRItemDefinition* Def)
 {
-	const FString S = Id.ToString().ToUpper();
-	if (!S.StartsWith(TEXT("ARM_"))) return EQRArmourSlot::None;
-	if (S.Contains(TEXT("HELM")))  return EQRArmourSlot::Helm;
-	if (S.Contains(TEXT("CHEST"))) return EQRArmourSlot::Chest;
-	if (S.Contains(TEXT("LEGS")))  return EQRArmourSlot::Legs;
-	return EQRArmourSlot::None;
+	return Def ? Def->WearSlot : EQRArmourSlot::None;
+}
+
+float UQRInventoryComponent::ArmourProtection(const UQRItemDefinition* Def)
+{
+	return Def ? Def->Protection : 0.0f;
 }
 
 TObjectPtr<UQRItemInstance>& UQRInventoryComponent::_ArmourRef(EQRArmourSlot Slot)
@@ -1053,24 +1162,22 @@ UQRItemInstance* UQRInventoryComponent::GetEquippedArmour(EQRArmourSlot Slot) co
 
 bool UQRInventoryComponent::TryEquipArmour(UQRItemInstance* Item)
 {
-	if (!Item || !Item->Definition) return false;
-	if (Item->Definition->Category != EQRItemCategory::Clothing) return false;
-
-	const EQRArmourSlot Slot = _SlotFromItemId(Item->Definition->ItemId);
+	const EQRArmourSlot Slot = Item ? WearSlotOf(Item->Definition) : EQRArmourSlot::None;
 	if (Slot == EQRArmourSlot::None) return false;
+	UQRItemInstance* Was = GetEquippedArmour(Slot);
+	if (Was == Item) return true;
 
-	// Bounce the current occupant back to the loose body grid (with a fresh
-	// placement — its old cells may be taken by now).
-	TObjectPtr<UQRItemInstance>& SlotRef = _ArmourRef(Slot);
-	if (UQRItemInstance* Prev = SlotRef)
-	{
-		ReturnInstanceToGrid(Prev);
-	}
-	Items.Remove(Item);
-	Item->ContainerKind = EQRContainerKind::None;
-	Item->GridX = -1;
-	Item->GridY = -1;
-	SlotRef = Item;
+	// The piece it replaces goes into free cells (the new one's count as
+	// free), else into empty hands. Without either, nothing changes.
+	QRInventoryCells::FFound Room;
+	const bool bToHands = Was && bNeedsFreeCells && !QRInventoryCells::Find(*this, Was->Definition, Item, Room);
+	if (bToHands && !QRInventoryCells::HandsFree(*this, Was->Definition, Item)) return false;
+
+	Detach(Item);
+	_ArmourRef(Slot) = Item;
+	if (bToHands) CarryInHands(Was);
+	else          ReturnInstanceToGrid(Was);
+	SettleUnplaced();
 	OnInventoryChanged.Broadcast();
 	return true;
 }
@@ -1078,12 +1185,18 @@ bool UQRInventoryComponent::TryEquipArmour(UQRItemInstance* Item)
 bool UQRInventoryComponent::TryUnequipArmour(EQRArmourSlot Slot, UQRItemInstance*& OutRemoved)
 {
 	OutRemoved = nullptr;
-	if (Slot == EQRArmourSlot::None) return false;
-	TObjectPtr<UQRItemInstance>& SlotRef = _ArmourRef(Slot);
-	if (!SlotRef) return false;
-	OutRemoved = SlotRef;
-	ReturnInstanceToGrid(SlotRef);
-	SlotRef = nullptr;
+	UQRItemInstance* Was = GetEquippedArmour(Slot);
+	if (!Was) return false;
+	QRInventoryCells::FFound Room;
+	const bool bToHands = bNeedsFreeCells && !QRInventoryCells::Find(*this, Was->Definition, nullptr, Room);
+	if (bToHands && !QRInventoryCells::HandsFree(*this, Was->Definition)) return false;
+
+	// Out of the slot before it goes anywhere else: a listener that found it
+	// both worn and stowed counted it twice.
+	_ArmourRef(Slot) = nullptr;
+	if (bToHands) CarryInHands(Was);
+	else          ReturnInstanceToGrid(Was);
+	OutRemoved = Was;
 	OnInventoryChanged.Broadcast();
 	return true;
 }
@@ -1091,34 +1204,4 @@ bool UQRInventoryComponent::TryUnequipArmour(EQRArmourSlot Slot, UQRItemInstance
 void UQRInventoryComponent::OnRep_EquippedArmour()
 {
 	OnInventoryChanged.Broadcast();
-}
-
-float UQRInventoryComponent::ArmourProtection(const UQRItemDefinition* Def)
-{
-	if (!Def || !Def->ItemId.ToString().StartsWith(TEXT("ARM_"))) return 0.f;
-	// Per-piece protection by slot, in stops of damage reduction (additive).
-	// e.g. chest is the biggest cover, helm + legs add a smaller share.
-	auto SlotShare = [](const FString& Id) -> float
-	{
-		if (Id.Contains(TEXT("CHEST"))) return 0.55f;
-		if (Id.Contains(TEXT("LEGS")))  return 0.25f;
-		if (Id.Contains(TEXT("HELM")))  return 0.20f;
-		return 0.0f;
-	};
-	// Metal tier sets the absolute fraction blocked at "full coverage".
-	// Stacked piece shares scale this, so a full set hits the metal's cap.
-	auto MetalCap = [](const FString& Id) -> float
-	{
-		if (Id.Contains(TEXT("REMNANT")))    return 0.80f;
-		if (Id.Contains(TEXT("SPARKSTONE"))) return 0.65f;
-		if (Id.Contains(TEXT("FROSTSPARK")))return 0.55f;
-		if (Id.Contains(TEXT("BLACKGLASS")))return 0.45f;
-		if (Id.Contains(TEXT("SUNWIRE")))    return 0.45f;
-		if (Id.Contains(TEXT("MAGNET")))     return 0.40f;
-		if (Id.Contains(TEXT("FERRIC")))     return 0.30f;
-		return 0.0f;
-	};
-
-	const FString Code = Def->ItemId.ToString().ToUpper();
-	return SlotShare(Code)*MetalCap(Code);
 }

@@ -25,6 +25,14 @@ struct QRSAVENET_API FQRSaveSnapshot
 {
 	static void CaptureWorkOrders(const FQRWorkOrders& Orders,FQRGameSaveData& Out);
 	static void ApplyWorkOrders(FQRWorkOrders& Orders,const FQRGameSaveData& Data);
+	// Leader directive standing (UQRMissionDirector::DirectiveStates).
+	static void CaptureDirectives(const TArray<FQRDirectiveSaveData>& States,FQRGameSaveData& Out);
+	static void ApplyDirectives(TArray<FQRDirectiveSaveData>& States,const FQRGameSaveData& Data);
+
+	// Farm bed contamination (v16). The game module reads and writes the
+	// beds; these keep the saved rows inside their ranges.
+	static void CapturePlotHygiene(const TArray<FQRPlotHygieneSaveData>& Beds,FQRGameSaveData& Out);
+	static void ApplyPlotHygiene(TArray<FQRPlotHygieneSaveData>& Beds,const FQRGameSaveData& Data);
 
 	// ── Inventory ────────────────────────────────────────────────
 	// Captures every grid item with its placement, plus the 7 equip slots

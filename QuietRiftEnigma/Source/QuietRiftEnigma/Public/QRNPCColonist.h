@@ -122,6 +122,11 @@ public:
 	void UpdateRegistry();
 	static void AdvanceTeams(UWorld* World,float Hours,float Seconds);
 	float CropFraction=0.f;
+	// How dirty these hands are for an Earth crop (0..3). Raised by lifting
+	// native crops and tainted rows, halves each game day, saved (v16).
+	float CropContam=0.f;
+	// Game hours a lye scrub still keeps them clean.
+	float WashHoursLeft=0.f;
 	UPROPERTY(Replicated) FString WorkReport;
 	UPROPERTY(ReplicatedUsing=RefreshCargo) uint8 CargoStyle=0;
 	UPROPERTY(Transient) TObjectPtr<class UStaticMeshComponent> CargoMesh;

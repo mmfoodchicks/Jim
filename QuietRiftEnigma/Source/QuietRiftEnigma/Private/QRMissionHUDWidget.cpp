@@ -11,6 +11,7 @@
 #include "QRItemDefinition.h"
 #include "QRCharacter.h"
 #include "QRGameMode.h"
+#include "QRGameState.h"
 #include "QRInventoryComponent.h"
 #include "QRCraftingComponent.h"
 #include "QRRecipeDefinition.h"
@@ -117,7 +118,9 @@ namespace QRFirstSteps
 			return {TEXT("Secure safe water"),TEXT("F"),TEXT("Sip safe water with RMB. Or fill a held canteen at water, then press F at a fire to boil it.")};
 		if (StepNow==Task::Dawn)
 		{
-			const float Phase=GM->DayLengthRealSeconds>0.f ? GM->GetDayProgress() : 0.f;
+			// The replicated clock: a co-op guest has no game mode to ask.
+			const AQRGameState* Clock=Player->GetWorld() ? Player->GetWorld()->GetGameState<AQRGameState>() : nullptr;
+			const float Phase=Clock ? Clock->GetDayProgress() : 0.f;
 			return {TEXT("Reach day two"),FString::Printf(TEXT("%.1f h"),(1.f-Phase)*24.f),
 				Phase<.5f ? TEXT("At dusk, press F twice at your shelter to sleep until dawn.") :
 				TEXT("Rest with F twice at the shelter or stay warm by a fire until sunrise.")};
@@ -308,11 +311,7 @@ void UQRMissionHUDWidget::Refresh()
 	if (Recovery)
 		Requests.Add(AQRNPCColonist::Guidance(Recovery->Career.Bottleneck)+
 			TEXT("\nResume work • ")+AQRNPCColonist::RoleName(AQRNPCColonist::Department(Recovery->ColonistRole)));
-	if (GM && !bOpening)
-	{
-		if (GM->ActiveMissionIds.Contains(AQRGameMode::TimberOrder())) Requests.Add(GM->WorkOrderSummary(true));
-		if (GM->ActiveMissionIds.Contains(AQRGameMode::QuarryOrder())) Requests.Add(GM->WorkOrderSummary(false));
-	}
+	// Department directives, timber and stone included, have their own rows below.
 	const int32 Extra=Requests.IsEmpty() ? 0 : 1;
 	const int32 Count = (bOpening ? 1 : (Director ? Director->ActiveMissions.Num() : 0)) + (bSurvey ? 1 : 0) + Extra;
 	// A collapsed UserWidget stops ticking and cannot notice a restored mode.

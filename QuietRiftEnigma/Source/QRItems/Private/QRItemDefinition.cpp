@@ -35,6 +35,12 @@ namespace QRItemLookup
 	}
 }
 
+void UQRItemDefinition::PostLoad()
+{
+	Super::PostLoad();
+	if (!HasAnyFlags(RF_ClassDefaultObject)) FQRItemCatalog::ApplyStats(*this);
+}
+
 // The seeded-asset lookup (asset manager, registry index, legacy root).
 static UQRItemDefinition* QRFindSeededItem(FName ItemId);
 

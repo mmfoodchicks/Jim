@@ -133,6 +133,10 @@ public:
 		meta = (ClampMin = "1", ClampMax = "500"))
 	int32 FaunaSpawnsPerFrame = 24;
 
+	// The rule for a worldgen biome (aliases resolved, rule assets loaded on
+	// first use), or null. AQRFaunaStreamer reads the rosters through this.
+	const UQRFaunaSpawnRule* FindFaunaRule(FName Biome);
+
 	// True while a time-sliced fauna pass still has animals to spawn.
 	bool IsFaunaSpawnPending() const { return FaunaSpawnCursor < PendingFauna.Num(); }
 

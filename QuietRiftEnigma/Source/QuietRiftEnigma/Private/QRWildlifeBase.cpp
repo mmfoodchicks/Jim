@@ -1,5 +1,11 @@
 #include "QRWildlifeBase.h"
 #include "QRCarcassSite.h"
+#include "QRCarcassBody.h"
+#include "QRMountHusbandryComponent.h"
+#include "QRHUD.h"
+#include "Sound/SoundBase.h"
+#include "Kismet/GameplayStatics.h"
+#include "GameFramework/PlayerController.h"
 #include "QRWildlifeMotionSet.h"
 #include "QRWildlifeEcology.h"
 #include "QRLocomotion.h"
@@ -83,6 +89,9 @@ AQRWildlifeBase::AQRWildlifeBase()
 		SMC->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::OnlyTickPoseWhenRendered;
 		SMC->bEnableUpdateRateOptimizations = true;
 	}
+
+	VoiceSound = TSoftObjectPtr<USoundBase>(FSoftObjectPath(
+		TEXT("/Game/Free_Sounds_Pack/cue/Creature_1-21_Cue.Creature_1-21_Cue")));
 
 	// NOTE: the capsule's ECC_Visibility response is set in BeginPlay, NOT
 	// here. Setting it in the constructor gets wiped when the component
@@ -622,6 +631,11 @@ void AQRWildlifeBase::BeginPlay()
 			SetNavInvokerActive(true);
 		}
 	}
+	// Joined after it died: the flag arrived before the body was set up.
+	else if (bIsDead)
+	{
+		ShowDeath();
+	}
 }
 
 float AQRWildlifeBase::TakeDamage(float DamageAmount, const FDamageEvent& DamageEvent,
@@ -671,6 +685,11 @@ void AQRWildlifeBase::TakeDamage_Wildlife(float Amount, AActor* DamageCauser)
 	{
 		OnDied(DamageCauser);
 		return;
+	}
+	// A wounded mount throws its rider sooner.
+	if (UQRMountHusbandryComponent* Care = FindComponentByClass<UQRMountHusbandryComponent>())
+	{
+		Care->NotifyDamaged(Amount);
 	}
 
 	// Being hurt is noticing a threat. Before this, damage only changed
@@ -927,27 +946,15 @@ FBox AQRWildlifeBase::FieldStudyBounds() const
 	return GetCapsuleComponent()->Bounds.GetBox();
 }
 
-void AQRWildlifeBase::OnDied_Implementation(AActor* Killer)
+void AQRWildlifeBase::OnRep_IsDead()
 {
-	// A long shot can kill a sleeping animal: tick its mesh again so the
-	// death anim / ragdoll actually plays.
-	if (bDormant)
-	{
-		bDormant = false;
-		if (USkeletalMeshComponent* SMC = GetMesh()) SMC->SetComponentTickEnabled(true);
-	}
-	if (bIsDead) return;
-	bIsDead = true;
-	SetNavInvokerActive(false);
-	SetAIState(EQRWildlifeAIState::Dead);
-	if (HasAuthority())
-	{
-		if (Killer && Killer != this && Killer->IsA<APawn>()) AlertHerd(Killer);
-		AQRWildlifeAIController::ReportDisturbance(GetWorld(), Killer, GetActorLocation(), 2600.f, true);
-	}
+	if (bIsDead && HasActorBegunPlay()) ShowDeath();
+}
 
-	UE_LOG(LogTemp, Log, TEXT("[Wildlife] %s died (killer=%s)"),
-		*GetName(), Killer ? *Killer->GetName() : TEXT("<none>"));
+void AQRWildlifeBase::ShowDeath()
+{
+	if (bDeathShown) return;
+	bDeathShown = true;
 
 	// Disable collision + movement so the corpse doesn't bump the player.
 	GetCapsuleComponent()->SetCollisionEnabled(ECollisionEnabled::NoCollision);
@@ -962,6 +969,8 @@ void AQRWildlifeBase::OnDied_Implementation(AActor* Killer)
 	bool bPlayedDeathAnim = false;
 	if (USkeletalMeshComponent* SMC = GetMesh())
 	{
+		// A tool swung at the body must reach the carcass, not the hide.
+		SMC->SetCollisionResponseToChannel(ECC_Visibility, ECR_Ignore);
 		if (SMC->GetSkeletalMeshAsset())
 		{
 			if (UAnimSequence* Death = DeathAnim.LoadSynchronous())
@@ -1005,6 +1014,36 @@ void AQRWildlifeBase::OnDied_Implementation(AActor* Killer)
 			}
 		}
 	}
+}
+
+void AQRWildlifeBase::OnDied_Implementation(AActor* Killer)
+{
+	// A long shot can kill a sleeping animal: tick its mesh again so the
+	// death anim / ragdoll actually plays.
+	if (bDormant)
+	{
+		bDormant = false;
+		if (USkeletalMeshComponent* SMC = GetMesh()) SMC->SetComponentTickEnabled(true);
+	}
+	if (bIsDead) return;
+	// Put the rider down before the body stops being a seat.
+	if (UQRMountHusbandryComponent* Care = FindComponentByClass<UQRMountHusbandryComponent>())
+	{
+		Care->NotifyOwnerDied();
+	}
+	bIsDead = true;
+	SetNavInvokerActive(false);
+	SetAIState(EQRWildlifeAIState::Dead);
+	if (HasAuthority())
+	{
+		if (Killer && Killer != this && Killer->IsA<APawn>()) AlertHerd(Killer);
+		AQRWildlifeAIController::ReportDisturbance(GetWorld(), Killer, GetActorLocation(), 2600.f, true);
+	}
+
+	UE_LOG(LogTemp, Log, TEXT("[Wildlife] %s died (killer=%s)"),
+		*GetName(), Killer ? *Killer->GetName() : TEXT("<none>"));
+
+	ShowDeath();
 
 	// Detach AI controller so the corpse doesn't keep ticking decisions,
 	// and get rid of it -- an unpossessed controller was left behind for
@@ -1023,7 +1062,18 @@ void AQRWildlifeBase::OnDied_Implementation(AActor* Killer)
 	{
 		auto* Site=AQRCarcassSite::Start(this,SpeciesId,Killer);
 		int32 SpawnedStacks = 0;
-		for (const FQRWildlifeDrop& Drop : Harvest())
+		TArray<FQRWildlifeDrop> Rolled = Harvest();
+		// A real body is butchered where it fell (AQRCarcassBody). Swarms and
+		// other handfuls still spill: there is nothing to put a knife into.
+		if (MassKg >= ButcherMinMassKg)
+		{
+			if (AQRCarcassBody* Cuts = AQRCarcassBody::Lay(this, Rolled, Site))
+			{
+				if (Site) Site->Attach(Cuts);
+				Rolled.Reset();
+			}
+		}
+		for (const FQRWildlifeDrop& Drop : Rolled)
 		{
 			if (Drop.ItemId.IsNone() || Drop.MinQuantity <= 0) continue;
 
@@ -1069,4 +1119,79 @@ void AQRWildlifeBase::OnDied_Implementation(AActor* Killer)
 		// simply matches no mission.)
 		UQRMissionDirector::ReportSpeciesKilled(GetWorld(), SpeciesId, 1);
 	}
+}
+
+// ── Voice and messages ─────────────────────────────────────────
+
+void AQRWildlifeBase::Voice(EVoice Kind)
+{
+	if (!HasAuthority() || bIsDead || !GetWorld()) return;
+	// One call per animal every few seconds, so a pack is a chorus and not
+	// a wall of sound.
+	const double Now = GetWorld()->GetTimeSeconds();
+	if (Now < NextVoiceAt) return;
+	NextVoiceAt = Now + (Kind == EVoice::Charge ? 2.5 : 5.0);
+	Multicast_Voice(uint8(Kind));
+}
+
+void AQRWildlifeBase::Multicast_Voice_Implementation(uint8 Kind)
+{
+	if (GetNetMode() == NM_DedicatedServer) return;
+	USoundBase* Sound = VoiceSound.LoadSynchronous();
+	if (!Sound) return;   // pack not installed: silent, the posture still reads
+	const float Base = QRWildlifeEcology::VoicePitch(MassKg);
+	// Stalk: low and quiet. Charge: full voice. Warn (the dog): short, high.
+	const float Pitch = Kind == uint8(EVoice::Charge) ? Base * 1.12f : Kind == uint8(EVoice::Warn) ? 1.6f : Base * 0.9f;
+	const float Volume = Kind == uint8(EVoice::Charge) ? 1.0f : Kind == uint8(EVoice::Warn) ? 0.7f : 0.55f;
+	UGameplayStatics::PlaySoundAtLocation(this, Sound, GetActorLocation(), Volume, Pitch);
+}
+
+void AQRWildlifeBase::Tell(const APawn* For, const FText& Line)
+{
+	if (!HasAuthority() || !For || Line.IsEmpty()) return;
+	Multicast_Tell(const_cast<APawn*>(For), Line);
+}
+
+void AQRWildlifeBase::Multicast_Tell_Implementation(APawn* For, const FText& Line)
+{
+	// Everyone receives it; only the named player's own screen shows it.
+	if (!For || !For->IsLocallyControlled()) return;
+	const APlayerController* PC = Cast<APlayerController>(For->GetController());
+	if (AQRHUD* HUD = PC ? Cast<AQRHUD>(PC->GetHUD()) : nullptr)
+	{
+		HUD->PushNotification(Line, 5.0f, false);
+	}
+	UE_LOG(LogTemp, Log, TEXT("[QR HUD] %s"), *Line.ToString());
+}
+
+// ── F on a tameable animal ─────────────────────────────────────
+
+bool AQRWildlifeBase::CanInteract_Implementation(AQRCharacter* By) const
+{
+	const UQRMountHusbandryComponent* Care = FindComponentByClass<UQRMountHusbandryComponent>();
+	return Care && Care->CanInteract(By);
+}
+
+FText AQRWildlifeBase::GetInteractPrompt_Implementation(AQRCharacter* By) const
+{
+	const UQRMountHusbandryComponent* Care = FindComponentByClass<UQRMountHusbandryComponent>();
+	return Care ? Care->Prompt(By) : FText::GetEmpty();
+}
+
+void AQRWildlifeBase::Interact_Implementation(AQRCharacter* By)
+{
+	if (UQRMountHusbandryComponent* Care = FindComponentByClass<UQRMountHusbandryComponent>())
+	{
+		Care->Interact(By);
+	}
+}
+
+FText AQRWildlifeBase::InteractName() const
+{
+	const UQRMountHusbandryComponent* Care = FindComponentByClass<UQRMountHusbandryComponent>();
+	if (Care && !Care->MountName.IsEmpty())
+	{
+		return FText::FromString(FString::Printf(TEXT("%s (%s)"), *Care->MountName, *SpeciesDisplayName.ToString()));
+	}
+	return SpeciesDisplayName;
 }

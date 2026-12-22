@@ -14,8 +14,9 @@
 // species to exercise that path -- everything else still uses the
 // shape-coded placeholder until its pack lands).
 //
-// Ambient role: never attacks, flees briefly when hurt, and barks are
-// a future hook (Free_Sounds_Pack). No death drops -- shooting the
+// Ambient role: never attacks, flees briefly when hurt. The one that
+// follows the host warns of hunters and raiders: it turns to face them,
+// growls, and the host gets a HUD line. No death drops -- shooting the
 // colony dog gets you nothing but regret.
 UCLASS(BlueprintType, Blueprintable)
 class QUIETRIFTENIGMA_API AQRWildlife_ColonyDog : public AQRWildlifeBase
@@ -36,4 +37,11 @@ private:
 	double NextRecovery = 0;
 	double NextMove = 0;
 	FVector LastGoal = FVector::ZeroVector;
+
+	// Warns the host of a hunter or raiders nearby (QRDogWarn).
+	bool Sniff(class AQRCharacter* Host, double Now);
+	TWeakObjectPtr<AActor> LastDanger;
+	double NextSniff = 0;
+	double LastWarnAt = -1.0e9;
+	double PointUntil = 0;
 };

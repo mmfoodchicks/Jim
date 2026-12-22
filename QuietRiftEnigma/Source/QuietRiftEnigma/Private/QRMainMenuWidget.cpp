@@ -22,6 +22,8 @@
 #include "TimerManager.h"
 #include "QRBootLog.h"
 #include "QRLoadingScreenSubsystem.h"
+#include "Prologue/QRPrologueTypes.h"
+#include "Misc/PackageName.h"
 
 namespace QRMenuCoop
 {
@@ -68,6 +70,15 @@ TSharedRef<SWidget> UQRMainMenuWidget::RebuildWidget()
 		QRFieldUI::Line(WidgetTree,Column,bHasSave ? TEXT("EXPEDITION    /    SAVE FOUND") : TEXT("BEGIN AN EXPEDITION"),11,QRFieldUI::Ice,100,4);
 		ContinueButton = MakeMenuButton(Column, TEXT("Continue"));
 		NewGameButton     = MakeMenuButton(Column, TEXT("New Survival Game"), &NewGameLabel);
+		// The prologue switch belongs to New Survival, so it sits right under it.
+		bPrologueInstalled = FPackageName::DoesPackageExist(QRPrologue::ShipMapPackage);
+		if (bPrologueInstalled)
+		{
+			bPlayPrologue = FQRPrologueSettings::GetBool(TEXT("PlayPrologue"), true);
+			PrologueButton = MakeMenuButton(Column, TEXT("Play prologue"), &PrologueLabel);
+			PrologueButton->OnClicked.AddDynamic(this, &UQRMainMenuWidget::HandlePrologueToggle);
+			RefreshPrologueLabel();
+		}
 		NewCreativeButton = MakeMenuButton(Column, TEXT("New Creative Game"), &NewCreativeLabel);
 		// Co-op. The switch applies to the three buttons above.
 		HostButton = MakeMenuButton(Column, TEXT("Host co-op: OFF"), &HostLabel);
@@ -191,9 +202,39 @@ void UQRMainMenuWidget::StartNewGame(bool bCreative)
 	if (bTravelQueued) return;
 	QRUISound::PlayConfirm(this);
 	// Only a completed world's first save should replace the previous slot.
+	if (!bCreative && bPrologueInstalled && bPlayPrologue)
+	{
+		// The ship first. It is played alone, so it is never opened as a
+		// listen server; the host's co-op choice rides along and the ship
+		// opens the world with it.
+		const FString ShipOptions = FString::Printf(TEXT("Mode=Survival?Next=%s%s"),
+			*GameplayLevelName.ToString(), bHostCoop ? TEXT("?Coop=1") : TEXT(""));
+		QueueTravel(ShipOptions, NewGameLabel.Get(), EQRLoadReason::NewSurvival, FName(QRPrologue::ShipMapPackage));
+		return;
+	}
 	QueueTravel(bCreative ? TEXT("Mode=Creative?QRStart=New") : TEXT("Mode=Survival?QRStart=New"),
 		bCreative ? NewCreativeLabel.Get() : NewGameLabel.Get(),
 		bCreative ? EQRLoadReason::NewCreative : EQRLoadReason::NewSurvival);
+}
+
+void UQRMainMenuWidget::RefreshPrologueLabel()
+{
+	if (PrologueLabel)
+	{
+		PrologueLabel->SetText(FText::FromString(bPlayPrologue
+			? TEXT("Play prologue: ON  (about 15 minutes, before New Survival)") : TEXT("Play prologue: OFF")));
+	}
+	if (PrologueButton) QRFieldUI::MenuStyle(PrologueButton, bPlayPrologue ? QRFieldUI::Action : QRFieldUI::MenuRow);
+}
+
+void UQRMainMenuWidget::HandlePrologueToggle()
+{
+	if (bTravelQueued) return;
+	Disarm();
+	QRUISound::PlayClick(this);
+	bPlayPrologue = !bPlayPrologue;
+	RefreshPrologueLabel();
+	FQRPrologueSettings::SetBool(TEXT("PlayPrologue"), bPlayPrologue);
 }
 
 void UQRMainMenuWidget::HandleContinue()
@@ -204,10 +245,10 @@ void UQRMainMenuWidget::HandleContinue()
 	QueueTravel(TEXT("QRStart=Continue"), nullptr, EQRLoadReason::Continue);
 }
 
-void UQRMainMenuWidget::QueueTravel(const FString& BaseOptions, UTextBlock* Label, EQRLoadReason Reason)
+void UQRMainMenuWidget::QueueTravel(const FString& BaseOptions, UTextBlock* Label, EQRLoadReason Reason, FName LevelOverride)
 {
-	// Hosting: the same world, opened as a listen server.
-	const FString Options = bHostCoop ? BaseOptions + TEXT("?listen") : BaseOptions;
+	// Hosting: the same world, opened as a listen server. Not the prologue ship (LevelOverride), which is solo.
+	const FString Options = bHostCoop && LevelOverride.IsNone() ? BaseOptions + TEXT("?listen") : BaseOptions;
 	bTravelQueued = true;
 	if (TravelError) TravelError->SetVisibility(ESlateVisibility::Collapsed);
 	if (GameplayLevelName.IsNone())
@@ -220,13 +261,13 @@ void UQRMainMenuWidget::QueueTravel(const FString& BaseOptions, UTextBlock* Labe
 		Label->SetText(FText::FromString(TEXT("Loading...")));
 	}
 	UButton* const Buttons[] = { NewGameButton.Get(), NewCreativeButton.Get(), ContinueButton.Get(),
-		SettingsButton.Get(), QuitButton.Get(), HostButton.Get(), JoinButton.Get(), ConnectButton.Get() };
+		SettingsButton.Get(), QuitButton.Get(), HostButton.Get(), JoinButton.Get(), ConnectButton.Get(), PrologueButton.Get() };
 	for (UButton* B : Buttons)
 	{
 		if (B) B->SetIsEnabled(false);
 	}
 
-	const FName Level = GameplayLevelName;
+	const FName Level = LevelOverride.IsNone() ? GameplayLevelName : LevelOverride;
 
 	// Loading screen: full-screen bar from the click on, the map package
 	// preloads asynchronously, then OpenLevel. It persists across the
@@ -270,7 +311,7 @@ void UQRMainMenuWidget::RestoreAfterTravelFailure()
 	if (NewGameLabel) NewGameLabel->SetText(FText::FromString(TEXT("New Survival Game")));
 	if (NewCreativeLabel) NewCreativeLabel->SetText(FText::FromString(TEXT("New Creative Game")));
 	for (UButton* Button : { NewGameButton.Get(), NewCreativeButton.Get(), SettingsButton.Get(), QuitButton.Get(),
-		HostButton.Get(), JoinButton.Get(), ConnectButton.Get() })
+		HostButton.Get(), JoinButton.Get(), ConnectButton.Get(), PrologueButton.Get() })
 	{
 		if (Button) Button->SetIsEnabled(true);
 	}
@@ -357,7 +398,7 @@ void UQRMainMenuWidget::HandleAddressCommitted(const FText& /*Text*/, ETextCommi
 void UQRMainMenuWidget::SetConnecting(bool bConnecting)
 {
 	for (UButton* Button : { NewGameButton.Get(), NewCreativeButton.Get(), SettingsButton.Get(), QuitButton.Get(),
-		HostButton.Get(), JoinButton.Get(), ConnectButton.Get() })
+		HostButton.Get(), JoinButton.Get(), ConnectButton.Get(), PrologueButton.Get() })
 	{
 		if (Button) Button->SetIsEnabled(!bConnecting);
 	}

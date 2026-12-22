@@ -154,6 +154,13 @@ private:
 	float BlockedSeconds  = 0.0f;
 	float SecondsSinceHit = 0.0f;
 
+	// Hurt from out of sight (a rifle across the valley): go after whoever
+	// did it until this world time, instead of marching on as if nothing
+	// happened. Installed as the owner's survival damage filter.
+	void NoteHurtBy(AActor* Causer);
+	double AggroUntil = 0.0;
+	bool bHurtHooked = false;
+
 	class UQRCampSimComponent* FindSourceSim() const;
 	void ReportReturnedAndDespawn();
 

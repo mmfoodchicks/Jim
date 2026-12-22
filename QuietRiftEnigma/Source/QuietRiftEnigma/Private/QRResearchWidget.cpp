@@ -7,6 +7,7 @@
 #include "GameFramework/Pawn.h"
 #include "Engine/DataTable.h"
 #include "QRCraftingBench.h"
+#include "QRCharacter.h"
 #include "QRCraftingComponent.h"
 #include "QRResearchComponent.h"
 #include "QRTechNode.h"
@@ -204,6 +205,11 @@ void UQRResearchWidget::Bind(AQRCraftingBench* InBench)
 			}
 		}
 	}
+
+	if (NoticeSource.IsValid()) NoticeSource->OnNotice.Remove(NoticeHandle);
+	NoticeSource = Bench ? Bench->Crafting.Get() : nullptr;
+	if (NoticeSource.IsValid())
+		NoticeHandle = NoticeSource->OnNotice.AddUObject(this, &UQRResearchWidget::HandleNotice);
 
 	bListDirty = true;
 	SetStatus(FText::GetEmpty(), false);
@@ -553,46 +559,43 @@ void UQRResearchWidget::RefreshDetail()
 void UQRResearchWidget::HandleStart()
 {
 	if (!IsValid(Bench.Get()) || Selected.IsNone() || !StartButton || !StartButton->GetIsEnabled()) return;
-	const FName NodeId = Selected;
-	FText Reason;
-	if (Bench->StartResearchProject(NodeId,Reason))
-	{
-		QRUISound::PlayConfirm(this);
-		SetStatus(FText::FromString(TEXT("Project started. Progress is shared with the colony.")),false);
-	}
-	else
-	{
-		QRUISound::PlayDeny(this);
-		SetStatus(Reason,true);
-	}
+	SendCommand(AQRCraftingBench::CmdResearchStart(),Selected);
+}
+
+void UQRResearchWidget::SendCommand(FName Command, FName Arg)
+{
+	// Host: runs now. Guest: goes to the host through the guest's own
+	// hand-crafting component. The answer arrives in HandleNotice both ways,
+	// and the bench acts for THIS player's pack.
+	if (!IsValid(Bench.Get()) || !Bench->Crafting) return;
+	const AQRCharacter* Player = Cast<AQRCharacter>(GetOwningPlayerPawn());
+	Bench->Crafting->RequestCommand(Command,Arg,Player ? Player->HandCrafting.Get() : nullptr);
+}
+
+void UQRResearchWidget::HandleNotice(FName Command, const FText& Message, bool bFailed)
+{
+	if (bFailed) QRUISound::PlayDeny(this);
+	else QRUISound::PlayConfirm(this);
+	if (!Message.IsEmpty()) SetStatus(Message,bFailed);
+	bListDirty = true;
 	RefreshDynamic();
+}
+
+void UQRResearchWidget::NativeDestruct()
+{
+	if (NoticeSource.IsValid()) NoticeSource->OnNotice.Remove(NoticeHandle);
+	NoticeSource.Reset();
+	Super::NativeDestruct();
 }
 
 void UQRResearchWidget::HandleStudy()
 {
-	if (!IsValid(Bench.Get())) return;
-	const int32 N = Bench->StudyReferenceParts();
-	if (N > 0)
-	{
-		QRUISound::PlayConfirm(this);
-		SetStatus(FText::Format(NSLOCTEXT("QR", "ResearchStudied",
-			"Studied {0} reference part(s). The colony knows them now. You keep the parts."), FText::AsNumber(N)), false);
-	}
-	else
-	{
-		QRUISound::PlayDeny(this);
-		SetStatus(NSLOCTEXT("QR", "ResearchNoParts",
-			"No needed reference parts on you or in the bench. Wrecks and remnant sites hold them."), true);
-	}
-	RefreshDynamic();
+	SendCommand(AQRCraftingBench::CmdResearchStudy(),NAME_None);
 }
 
 void UQRResearchWidget::HandleStop()
 {
-	QRUISound::PlayClick(this);
-	if (IsValid(Bench.Get())) Bench->StopResearchProject();
-	SetStatus(NSLOCTEXT("QR", "ResearchStopped", "Project stopped. You can resume without paying again."), false);
-	RefreshDynamic();
+	SendCommand(AQRCraftingBench::CmdResearchStop(),NAME_None);
 }
 
 void UQRResearchWidget::HandleClose()

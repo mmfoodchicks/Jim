@@ -39,4 +39,21 @@ namespace QRWildlifeEcology
 	{
 		return Horizontal <= Range && Vertical <= HalfHeightSum + 15.;
 	}
+
+	// How far a hunter picks a person out as prey, in cm. Stance and pace
+	// matter: creeping gets you to about a tenth of its range, sprinting
+	// is noticed at most of it. Hunters see better than people at night.
+	inline double HuntNotice(double Radius, double Speed, bool Crouched, bool Night)
+	{
+		double Share = Crouched ? (Speed < 15. ? .10 : .20) : Speed < 15. ? .30 : Speed < 450. ? .45 : .70;
+		if (Night) Share *= 1.3;
+		return Radius * (Share > 1. ? 1. : Share);
+	}
+
+	// Voice pitch from body mass: a 30 kg ripper yaps, a 600 kg stag rumbles.
+	inline float VoicePitch(float MassKg)
+	{
+		const float P = 1.45f - .0016f * MassKg;
+		return P < .55f ? .55f : P > 1.5f ? 1.5f : P;
+	}
 }

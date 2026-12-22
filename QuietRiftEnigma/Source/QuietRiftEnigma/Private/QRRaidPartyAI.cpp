@@ -5,6 +5,7 @@
 #include "QRFactionCamp.h"
 #include "QRCampSimComponent.h"
 #include "QRNPCMovement.h"
+#include "QRCombatRules.h"
 #include "GameFramework/Actor.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/Pawn.h"
@@ -105,6 +106,21 @@ void UQRRaidPartyAI::TickComponent(float DeltaTime, ELevelTick TickType,
 			NotifyOwnerDied();
 			return;
 		}
+		// Hear about every hit and who dealt it. Hooked here, not in
+		// BeginPlay: this component is attached after the NPC spawns.
+		if (!bHurtHooked && Owner->HasAuthority())
+		{
+			bHurtHooked = true;
+			if (!Surv->PreDamageFilter)
+			{
+				TWeakObjectPtr<UQRRaidPartyAI> WeakThis(this);
+				Surv->PreDamageFilter = [WeakThis](float Amount, AActor* Causer) -> float
+				{
+					if (UQRRaidPartyAI* Self = WeakThis.Get()) Self->NoteHurtBy(Causer);
+					return Amount;
+				};
+			}
+		}
 	}
 
 	// Retreat takes priority over engagement when wounded.
@@ -162,7 +178,9 @@ void UQRRaidPartyAI::TickComponent(float DeltaTime, ELevelTick TickType,
 		}
 		const FVector Delta = T->GetActorLocation() - Owner->GetActorLocation();
 		const float DistSq2D = Delta.SizeSquared2D();
-		if (DistSq2D > PerceptionRadius * PerceptionRadius * 1.5f * 1.5f)
+		const UWorld* World = GetWorld();
+		const bool bAggro = World && World->GetTimeSeconds() < AggroUntil;
+		if (!bAggro && DistSq2D > PerceptionRadius * PerceptionRadius * 1.5f * 1.5f)
 		{
 			// Lost line of sight — break and march again.
 			CurrentTarget = nullptr;
@@ -289,6 +307,24 @@ void UQRRaidPartyAI::NotifyOwnerDied()
 }
 
 
+void UQRRaidPartyAI::NoteHurtBy(AActor* Causer)
+{
+	AActor* Me = GetOwner();
+	if (!Causer || !Me || Causer == Me || Causer->FindComponentByClass<UQRRaidPartyAI>()) return;
+	if (State != EQRRaidPartyState::Marching && State != EQRRaidPartyState::Engage) return;
+	if (const UWorld* World = GetWorld())
+	{
+		AggroUntil = World->GetTimeSeconds() + QRCombatRules::RaiderAggroSeconds;
+	}
+	// Keep a victim already within arm's reach; otherwise turn on the attacker.
+	const AActor* Now = CurrentTarget.Get();
+	const bool bBusy = Now && State == EQRRaidPartyState::Engage
+		&& FVector::DistSquared2D(Now->GetActorLocation(), Me->GetActorLocation()) <= AttackRadius * AttackRadius;
+	if (!bBusy) CurrentTarget = Causer;
+	if (State == EQRRaidPartyState::Marching) SetState(EQRRaidPartyState::Engage);
+}
+
+
 void UQRRaidPartyAI::ReportReturnedAndDespawn()
 {
 	if (!bReported)
@@ -333,15 +369,26 @@ AActor* UQRRaidPartyAI::ScanForHostile() const
 	const FVector Loc = Owner->GetActorLocation();
 	const float R2 = PerceptionRadius * PerceptionRadius;
 
-	// Player pawn first (unless dead -- respawn-in-place keeps the pawn).
-	if (APlayerController* PC = W->GetFirstPlayerController())
+	// Players first (unless dead -- respawn-in-place keeps the pawn): the
+	// nearest of them. Only the host was ever looked at, so a co-op guest
+	// could stand in the middle of a raid untouched.
+	APawn* NearestPlayer = nullptr;
+	float  NearestPlayerD2 = R2;
+	for (FConstPlayerControllerIterator It = W->GetPlayerControllerIterator(); It; ++It)
 	{
-		if (APawn* P = PC->GetPawn())
+		const APlayerController* PC = It->Get();
+		APawn* P = PC ? PC->GetPawn() : nullptr;
+		if (!P) continue;
+		const UQRSurvivalComponent* PS = P->FindComponentByClass<UQRSurvivalComponent>();
+		if (PS && PS->bIsDead) continue;
+		const float D2 = FVector::DistSquared(P->GetActorLocation(), Loc);
+		if (D2 <= NearestPlayerD2)
 		{
-			const UQRSurvivalComponent* PS = P->FindComponentByClass<UQRSurvivalComponent>();
-			if ((!PS || !PS->bIsDead) && FVector::DistSquared(P->GetActorLocation(), Loc) <= R2) return P;
+			NearestPlayerD2 = D2;
+			NearestPlayer   = P;
 		}
 	}
+	if (NearestPlayer) return NearestPlayer;
 
 	// Villagers next — raids now threaten the colony, not just the
 	// player (villagers are killable since the NPC health model landed).

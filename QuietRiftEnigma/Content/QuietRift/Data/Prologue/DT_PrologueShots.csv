@@ -1,0 +1,13 @@
+---,StartTime,EndTime,Mode,KeyTrack,FocalLengthMM,Aperture,bExteriorOptional,Stage,Note
+F01,0,9,PodPOV,POD_F01,24,4,False,Space,"Forward half tumbles away, venting ice"
+F02,9,18,PodPOV,POD_F02,24,4,False,Space,"Debris field, distant figures, seed tote"
+F03,18,26,PodPOV,POD_F03,24,4,False,Space,"Engine light, +Gx, the moon wheels"
+F04,26,34,PodPOV,POD_F04,24,4,False,Space,"Rail drop, launch tube black, release, pods like seeds"
+F05,34,44,Exterior,F05_Wide,40,5.6,True,Space,"Limb, ice plume, aft half under thrust"
+F06,44,56,PodPOV,POD_F06,24,4,False,Descent,Entry plasma
+F07,56,64,PodPOV,POD_F07,24,4,False,Descent,Black to indigo to blue; Jupiter over the dawn line
+F08,64,72,Exterior,F08_Wide,35,5.6,True,Descent,Drogue; the forward half falls as a streak
+F09,72,82,PodPOV,POD_F09,24,4,False,Descent,"Fouled canopy, cloud breaks, dawn ground"
+F10,82,92,PodPOV,POD_F10,24,4,False,Descent,Ground fills the window
+F11,92,93.5,Black,,24,4,False,Black,Hard cut to black; silence
+F12,93.5,99,Black,,24,4,False,Black,"The earthy explosion, heard not seen"

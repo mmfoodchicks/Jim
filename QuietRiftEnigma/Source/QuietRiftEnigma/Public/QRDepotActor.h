@@ -61,6 +61,13 @@ public:
 	// StationTag is in this list. Empty = services any station in range.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "QR|Depot")
 	TArray<FName> ServicedStationTags;
+
+	// The colony stockpile reach rule (QRBuildSupplyRules.h): the storage
+	// of every depot whose own pull radius covers Site, nearest first.
+	// Build mode pays from these after the builder's pack, and benches
+	// craft from them after the crafter's pack and the bench's own storage.
+	static void StoragesServing(const UWorld* World, const FVector& Site,
+		TArray<UQRInventoryComponent*>& Out);
 };
 
 

@@ -191,7 +191,16 @@ void UQRVitalsHUDWidget::RefreshAll()
 		else if (QRFieldGeometry::Low(Survival->Hunger,Survival->MaxHunger))
 			Status = TEXT("!  Find food");
 		else if (Survival->ActiveInjuries.Num()>0)
-			Status = FString::Printf(TEXT("Injuries  %d"),Survival->ActiveInjuries.Num());
+		{
+			// Name the worst one and what ends it; "Injuries 2" told nobody what to do.
+			if (Survival->HasInjury(EQRInjuryType::Bleeding))        Status = TEXT("Bleeding: bandage it");
+			else if (Survival->HasInjury(EQRInjuryType::Toxin))      Status = TEXT("Poisoned: antitoxin or nullmint");
+			else if (Survival->HasInjury(EQRInjuryType::Infection))  Status = TEXT("Infected: antibiotics");
+			else if (Survival->HasInjury(EQRInjuryType::Fracture))   Status = TEXT("Fracture: splint it");
+			else if (Survival->HasInjury(EQRInjuryType::Concussion)) Status = TEXT("Concussed: rest");
+			else Status = FString::Printf(TEXT("Injuries  %d"),Survival->ActiveInjuries.Num());
+			if (Survival->ActiveInjuries.Num()>1) Status += FString::Printf(TEXT("  (+%d)"),Survival->ActiveInjuries.Num()-1);
+		}
 		if (Core<36.f || Core>38.f)
 		{
 			if (Status.IsEmpty() && Core>=35.f && !Survival->IsOverheating())

@@ -1,0 +1,125 @@
+MissionId,Offered,LeaderRole,Trigger,Objective,Requires,PartLabels,Concern,Priority,Severity,EscalateHours,RepeatHours,RewardXP,RewardDeptMorale,RewardColonyMorale,RewardFocus,RewardFocusHours,ReadAs,NotOffered
+LD_WOODCUT_001,1,Gatherer,Stock:MAT_*_LOG < 8,Peak Stock:MAT_*_LOG >= 8 and Count WallsDone >= 2,Pieces:Depot >= 1,Stock logs; Build or repair walls,We're short of logs. We need enough timber for the next walls.,5,0.5,72,0,1,4,0,TimberPriority,24,"Trigger: fewer than 8 logs in stores within 80 m of the office (the ""first wall plan placed"" half is not used). Objective: the store reaches 8 logs once, and 2 walls are built or repaired after the request.",
+LD_WOODCUT_002,0,,,,,,,,,,,,,,,,,material tags and waste chance are not in the game
+LD_WOODCUT_003,0,,,,,,,,,,,,,,,,,predator pressure and scout reports are not tracked
+LD_WOODCUT_004,0,,,,,,,,,,,,,,,,,"no sled, cart, relay point, porter priority or caravan route exists"
+LD_WOODCUT_005,0,,,,,,,,,,,,,,,,,tool wear across a work group is not tracked and there is no maintenance batch
+LD_WOODCUT_006,0,,,,,,,,,,,,,,,,,"wildfire, storm injury and weather work stoppages are not simulated"
+LD_WOODCUT_007,0,,,,,,,,,,,,,,,,,"tree types, rare veins and regrowth areas cannot be marked or measured"
+LD_WOODCUT_008,0,,,,,,,,,,,,,,,,,"the player has no forward caches, claimed sites or outposts"
+LD_WOODCUT_009,0,,,,,,,,,,,,,,,,,"wildfire, storm injury and weather work stoppages are not simulated"
+LD_WOODCUT_010,0,,,,,,,,,,,,,,,,,a raid warning has no deadline the objective could be measured against
+LD_WOODCUT_011,0,,,,,,,,,,,,,,,,,"tree types, rare veins and regrowth areas cannot be marked or measured"
+LD_WOODCUT_012,0,,,,,,,,,,,,,,,,,"department heads carry no leader conditions to retire, and the multi-day review cannot be measured end to end"
+LD_MINER_001,1,Miner,"Stock:MAT_STONE_CHUNK,MAT_SCRAP_METAL < 12","Peak Stock:MAT_STONE_CHUNK,MAT_SCRAP_METAL >= 12",Pieces:Depot >= 1,Stock stone or scrap,The stone pile is running low. We need stone or scrap before the next job.,5,0.5,72,0,0,4,0,,0,Trigger: fewer than 12 stone or scrap in stores within 80 m of the office. Objective: the store reaches 12 once. Completing it is what unlocks the mine route for haulers.,
+LD_MINER_002,0,,,,,,,,,,,,,,,,,"mines have no light, cave-in, air or shoring state"
+LD_MINER_003,0,,,,,,,,,,,,,,,,,"mines have no light, cave-in, air or shoring state"
+LD_MINER_004,0,,,,,,,,,,,,,,,,,handing samples to research and classifying them is not recorded for the colony (the codex is the player's own)
+LD_MINER_005,0,,,,,,,,,,,,,,,,,"masks, hazard gear and what a colonist wears are not tracked"
+LD_MINER_006,0,,,,,,,,,,,,,,,,,noise is not measured
+LD_MINER_007,0,,,,,,,,,,,,,,,,,"tree types, rare veins and regrowth areas cannot be marked or measured"
+LD_MINER_008,0,,,,,,,,,,,,,,,,,"no sled, cart, relay point, porter priority or caravan route exists"
+LD_MINER_009,0,,,,,,,,,,,,,,,,,no trapped-survivor or cave-in event
+LD_MINER_010,0,,,,,,,,,,,,,,,,,"mines have no light, cave-in, air or shoring state"
+LD_MINER_011,0,,,,,,,,,,,,,,,,,"no negotiation, trade, treaty, captive or refugee system"
+LD_MINER_012,0,,,,,,,,,,,,,,,,,"department heads carry no leader conditions to retire, and the multi-day review cannot be measured end to end"
+LD_HUNTER_001,0,,,,,,,,,,,,,,,,,"tracking, marking and observing wildlife are not recorded"
+LD_HUNTER_002,0,,,,,,,,,,,,,,,,,handing samples to research and classifying them is not recorded for the colony (the codex is the player's own)
+LD_HUNTER_003,0,,,,,,,,,,,,,,,,,"kills, butchery quality and spoilage in transit are not tied to a hunt"
+LD_HUNTER_004,0,,,,,,,,,,,,,,,,,"kills, butchery quality and spoilage in transit are not tied to a hunt"
+LD_HUNTER_005,0,,,,,,,,,,,,,,,,,no traps
+LD_HUNTER_006,0,,,,,,,,,,,,,,,,,"tracking, marking and observing wildlife are not recorded"
+LD_HUNTER_007,0,,,,,,,,,,,,,,,,,herd panic and migration are not simulated
+LD_HUNTER_008,0,,,,,,,,,,,,,,,,,"department heads carry no leader conditions to retire, and the multi-day review cannot be measured end to end"
+LD_HUNTER_009,0,,,,,,,,,,,,,,,,,"tracking, marking and observing wildlife are not recorded"
+LD_HUNTER_010,0,,,,,,,,,,,,,,,,,predator pressure and scout reports are not tracked
+LD_HUNTER_011,0,,,,,,,,,,,,,,,,,herd panic and migration are not simulated
+LD_HUNTER_012,0,,,,,,,,,,,,,,,,,"department heads carry no leader conditions to retire, and the multi-day review cannot be measured end to end"
+LD_FARMER_001,0,,,,,,,,,,,,,,,,,"no quarantine storage or plots, and unknown plants are not flagged in stores"
+LD_FARMER_002,0,,,,,,,,,,,,,,,,,how many starts were planted and watered through a tick is not recorded
+LD_FARMER_003,1,Farmer,DirtyFarmers >= 1,Level DirtyFarmers <= 0,Beds:Earth >= 1,Farmers with dirty hands,Hands that worked the native rows are going straight onto the Earth crop.,6,0.5,48,72,1,0,0,,0,"Trigger: a farmer whose hand score would contaminate an Earth crop, while an Earth crop is planted. Objective: no farmer is dirty (scrub at the depot panel, or keep native rows apart until it wears off).",
+LD_FARMER_004,0,,,,,,,,,,,,,,,,,WaterFitFactor (yield from water) is not in the game; water only feeds contamination
+LD_FARMER_005,0,,,,,,,,,,,,,,,,,"no pens, troughs, fodder stock or animal sickness"
+LD_FARMER_006,0,,,,,,,,,,,,,,,,,"no pens, troughs, fodder stock or animal sickness"
+LD_FARMER_007,0,,,,,,,,,,,,,,,,,no seed stock or plant classification record
+LD_FARMER_008,1,Farmer,Beds:AtRisk >= 1,Level Beds:AtRisk <= 0,,Contaminated or mutated beds,One of the rows is turning. It needs dealing with before it spreads.,7,0.7,48,72,1,2,0,,0,"Trigger: a bed reads Contaminated or Mutated. Objective: none does (burn order at the depot panel, or remove what is pressing on the bed so it recovers).",
+LD_FARMER_009,0,,,,,,,,,,,,,,,,,"no pens, troughs, fodder stock or animal sickness"
+LD_FARMER_010,0,,,,,,,,,,,,,,,,,no drought event or ration schedule
+LD_FARMER_011,0,,,,,,,,,,,,,,,,,no seed vault piece
+LD_FARMER_012,0,,,,,,,,,,,,,,,,,"department heads carry no leader conditions to retire, and the multi-day review cannot be measured end to end"
+LD_ENGINEER_001,1,Engineer,WallsWorn >= 2,Level WallsWorn <= 0,,Walls needing repair,The walls are wearing faster than anyone is mending them.,5,0.5,72,96,0,4,0,,0,"RepairDebt is read as wall condition: triggers at 2 frame pieces needing repair, done when none does.",
+LD_ENGINEER_002,0,,,,,,,,,,,,,,,,,the game does not record which input a stalled bench lacks
+LD_ENGINEER_003,0,,,,,,,,,,,,,,,,,"no power grid, wiring or station diagnostics"
+LD_ENGINEER_004,0,,,,,,,,,,,,,,,,,no construction depot or station pull radius
+LD_ENGINEER_005,0,,,,,,,,,,,,,,,,,a blocked recipe chain is not recorded
+LD_ENGINEER_006,0,,,,,,,,,,,,,,,,,"no power grid, wiring or station diagnostics"
+LD_ENGINEER_007,0,,,,,,,,,,,,,,,,,"weak wall segments, lights and repair caches by segment are not tracked"
+LD_ENGINEER_008,0,,,,,,,,,,,,,,,,,no part defects or bench calibration
+LD_ENGINEER_009,0,,,,,,,,,,,,,,,,,"no power grid, wiring or station diagnostics"
+LD_ENGINEER_010,0,,,,,,,,,,,,,,,,,"no sled, cart, relay point, porter priority or caravan route exists"
+LD_ENGINEER_011,0,,,,,,,,,,,,,,,,,"the player has no forward caches, claimed sites or outposts"
+LD_ENGINEER_012,0,,,,,,,,,,,,,,,,,"department heads carry no leader conditions to retire, and the multi-day review cannot be measured end to end"
+LD_RESEARCH_001,0,,,,,,,,,,,,,,,,,unknown items are not flagged in the pack or the stores
+LD_RESEARCH_002,0,,,,,,,,,,,,,,,,,a stalled research project does not name a missing sample
+LD_RESEARCH_003,1,Researcher,Tech:TN_WATER_SAFETY < 1,Level Tech:TN_WATER_SAFETY >= 1,Pieces:Bench >= 1,Water Safety researched,Nobody here can say which water is safe. That should be the first thing we know.,6,0.6,96,0,1,0,0,,0,"The sample tests are read as the Water Safety research node: triggers while it is locked, done when it is unlocked. Check this reading; it is the loosest of the seven.",
+LD_RESEARCH_004,0,,,,,,,,,,,,,,,,,micro-research has no sample or note collection step to measure
+LD_RESEARCH_005,0,,,,,,,,,,,,,,,,,micro-research has no sample or note collection step to measure
+LD_RESEARCH_006,0,,,,,,,,,,,,,,,,,handing samples to research and classifying them is not recorded for the colony (the codex is the player's own)
+LD_RESEARCH_007,0,,,,,,,,,,,,,,,,,no research protocol levels
+LD_RESEARCH_008,0,,,,,,,,,,,,,,,,,left out: the optics reference component would need mapping to a node in the research graph and checking
+LD_RESEARCH_009,0,,,,,,,,,,,,,,,,,observing a Remnant site and bringing back readings is not recorded
+LD_RESEARCH_010,0,,,,,,,,,,,,,,,,,no crop sample analysis step; the cultivar study only opens after a bed has already mutated
+LD_RESEARCH_011,0,,,,,,,,,,,,,,,,,"no power grid, wiring or station diagnostics"
+LD_RESEARCH_012,0,,,,,,,,,,,,,,,,,"medical stores, treatment records and antibiotics are not tracked"
+LD_RESEARCH_013,0,,,,,,,,,,,,,,,,,"no negotiation, trade, treaty, captive or refugee system"
+LD_RESEARCH_014,0,,,,,,,,,,,,,,,,,observing a Remnant site and bringing back readings is not recorded
+LD_RESEARCH_015,0,,,,,,,,,,,,,,,,,no intel fragments or capital search
+LD_RESEARCH_016,0,,,,,,,,,,,,,,,,,"department heads carry no leader conditions to retire, and the multi-day review cannot be measured end to end"
+LD_MILITARY_001,0,,,,,,,,,,,,,,,,,"an audit, drill, rehearsal, talk or council is an act the game keeps no record of"
+LD_MILITARY_002,0,,,,,,,,,,,,,,,,,"no cover positions, patrol routes, safe rooms or rally points to place"
+LD_MILITARY_003,0,,,,,,,,,,,,,,,,,"an audit, drill, rehearsal, talk or council is an act the game keeps no record of"
+LD_MILITARY_004,0,,,,,,,,,,,,,,,,,rounds fired are not counted per drill
+LD_MILITARY_005,0,,,,,,,,,,,,,,,,,"no cover positions, patrol routes, safe rooms or rally points to place"
+LD_MILITARY_006,0,,,,,,,,,,,,,,,,,"an audit, drill, rehearsal, talk or council is an act the game keeps no record of"
+LD_MILITARY_007,0,,,,,,,,,,,,,,,,,escorting a work cycle is not tracked
+LD_MILITARY_008,0,,,,,,,,,,,,,,,,,"no enemy caches, scouts or commanders the player can act on"
+LD_MILITARY_009,0,,,,,,,,,,,,,,,,,"no enemy caches, scouts or commanders the player can act on"
+LD_MILITARY_010,0,,,,,,,,,,,,,,,,,"no negotiation, trade, treaty, captive or refugee system"
+LD_MILITARY_011,0,,,,,,,,,,,,,,,,,"no enemy caches, scouts or commanders the player can act on"
+LD_MILITARY_012,0,,,,,,,,,,,,,,,,,"department heads carry no leader conditions to retire, and the multi-day review cannot be measured end to end"
+LD_LOGISTICS_001,0,,,,,,,,,,,,,,,,,"depots have no storage categories, quick depots or pull priorities"
+LD_LOGISTICS_002,0,,,,,,,,,,,,,,,,,"depots have no storage categories, quick depots or pull priorities"
+LD_LOGISTICS_003,0,,,,,,,,,,,,,,,,,no stockpile targets or ration categories to set (the shortage itself is the colony leader's food directive)
+LD_LOGISTICS_004,0,,,,,,,,,,,,,,,,,routes cannot be marked or measured
+LD_LOGISTICS_005,0,,,,,,,,,,,,,,,,,"depots have no storage categories, quick depots or pull priorities"
+LD_LOGISTICS_006,0,,,,,,,,,,,,,,,,,"no sled, cart, relay point, porter priority or caravan route exists"
+LD_LOGISTICS_007,0,,,,,,,,,,,,,,,,,no food rotation policy
+LD_LOGISTICS_008,0,,,,,,,,,,,,,,,,,"the player has no forward caches, claimed sites or outposts"
+LD_LOGISTICS_009,0,,,,,,,,,,,,,,,,,no construction depot or station pull radius
+LD_LOGISTICS_010,0,,,,,,,,,,,,,,,,,"no negotiation, trade, treaty, captive or refugee system"
+LD_LOGISTICS_011,0,,,,,,,,,,,,,,,,,"no sled, cart, relay point, porter priority or caravan route exists"
+LD_LOGISTICS_012,0,,,,,,,,,,,,,,,,,"department heads carry no leader conditions to retire, and the multi-day review cannot be measured end to end"
+LD_MEDICAL_001,0,,,,,,,,,,,,,,,,,"no triage spot, quarantine bed or durable med station piece"
+LD_MEDICAL_002,0,,,,,,,,,,,,,,,,,sickness is not traced to the food that caused it
+LD_MEDICAL_003,0,,,,,,,,,,,,,,,,,the work-rest schedule half of the objective does not exist
+LD_MEDICAL_004,0,,,,,,,,,,,,,,,,,"no triage spot, quarantine bed or durable med station piece"
+LD_MEDICAL_005,0,,,,,,,,,,,,,,,,,"no comfort, memorial or service routine"
+LD_MEDICAL_006,0,,,,,,,,,,,,,,,,,expedition loadouts are not tracked
+LD_MEDICAL_007,0,,,,,,,,,,,,,,,,,"medical stores, treatment records and antibiotics are not tracked"
+LD_MEDICAL_008,0,,,,,,,,,,,,,,,,,"an audit, drill, rehearsal, talk or council is an act the game keeps no record of"
+LD_MEDICAL_009,0,,,,,,,,,,,,,,,,,"no comfort, memorial or service routine"
+LD_MEDICAL_010,0,,,,,,,,,,,,,,,,,"masks, hazard gear and what a colonist wears are not tracked"
+LD_MEDICAL_011,0,,,,,,,,,,,,,,,,,"no triage spot, quarantine bed or durable med station piece"
+LD_MEDICAL_012,0,,,,,,,,,,,,,,,,,"department heads carry no leader conditions to retire, and the multi-day review cannot be measured end to end"
+LD_CIVIC_001,0,,,,,,,,,,,,,,,,,"an audit, drill, rehearsal, talk or council is an act the game keeps no record of"
+LD_CIVIC_002,1,Cook,Unhoused >= 1,Level Unhoused <= 0,,Colonists without a bunk,People are sleeping where they drop. They need beds.,6,0.5,72,120,0,0,3,,0,"Trigger: a recruited colonist with no bunk assigned. Objective: every one has a bunk. ""+MI"" is paid as +3 colony morale.",
+LD_CIVIC_003,0,,,,,,,,,,,,,,,,,"no cover positions, patrol routes, safe rooms or rally points to place"
+LD_CIVIC_004,0,,,,,,,,,,,,,,,,,"no theft, dispute, hoarding or grievance events"
+LD_CIVIC_005,0,,,,,,,,,,,,,,,,,"an audit, drill, rehearsal, talk or council is an act the game keeps no record of"
+LD_CIVIC_006,0,,,,,,,,,,,,,,,,,"no negotiation, trade, treaty, captive or refugee system"
+LD_CIVIC_007,0,,,,,,,,,,,,,,,,,"no theft, dispute, hoarding or grievance events"
+LD_CIVIC_008,0,,,,,,,,,,,,,,,,,support-role exhaustion is not tracked
+LD_CIVIC_009,0,,,,,,,,,,,,,,,,,"no negotiation, trade, treaty, captive or refugee system"
+LD_CIVIC_010,0,,,,,,,,,,,,,,,,,"no comfort, memorial or service routine"
+LD_CIVIC_011,0,,,,,,,,,,,,,,,,,camp policy and identity cannot be set by the player
+LD_CIVIC_012,0,,,,,,,,,,,,,,,,,"morale can be read, but grievances and desertion over days cannot"

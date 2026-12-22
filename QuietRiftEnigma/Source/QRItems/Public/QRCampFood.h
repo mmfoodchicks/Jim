@@ -2,18 +2,21 @@
 
 namespace QRCampFood
 {
-	struct Ingredient { const char* Id; const char* Dish; };
+	// Count raw servings go on the fire and Roasts come off: one 80 kcal
+	// berry used to make a 460 kcal roast. Berries cook by the handful,
+	// tubers in pairs, and a large cut is two meals.
+	struct Ingredient { const char* Id; const char* Dish; int Count = 1; int Roasts = 1; };
 	// One recipe per input so queues keep their chosen cut across saves.
 	inline constexpr Ingredient Ingredients[] = {
-		{"FOD_LANTERN_BERRY_RIPE", "Roast lantern berries"},
-		{"FOD_LATTICE_TUBER", "Bake lattice tuber"},
+		{"FOD_LANTERN_BERRY_RIPE", "Roast a handful of lantern berries", 5, 1},
+		{"FOD_LATTICE_TUBER", "Bake lattice tubers", 2, 1},
 		{"FOD_BOAR_MEAT", "Roast boar"},
 		{"FOD_COURSER_MEAT", "Roast courser"},
 		{"FOD_DRAY_MEAT", "Roast dray"},
-		{"FOD_DRAY_MEAT_LARGE", "Roast large dray cut"},
+		{"FOD_DRAY_MEAT_LARGE", "Roast large dray cut", 1, 2},
 		{"FOD_DRIFTER_MEAT", "Roast drifter"},
-		{"FOD_GRAZER_MEAT_LARGE", "Roast grazer"},
-		{"FOD_HAULER_MEAT_LARGE", "Roast hauler"},
+		{"FOD_GRAZER_MEAT_LARGE", "Roast grazer", 1, 2},
+		{"FOD_HAULER_MEAT_LARGE", "Roast hauler", 1, 2},
 		{"FOD_IRONSTAG_MEAT", "Roast ironstag"},
 		{"FOD_RAW_MEAT", "Roast raw meat"},
 		{"FOD_RIPPER_MEAT", "Roast ripper"},

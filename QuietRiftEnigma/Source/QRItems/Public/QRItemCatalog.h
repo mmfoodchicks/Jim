@@ -24,6 +24,12 @@ class UQRItemDefinition;
  * A seeded asset always wins; the synthesized one only stands in. Its
  * mesh is the imported SM_<ItemId> static mesh when one exists anywhere
  * under /Game/Meshes. Game thread only.
+ *
+ * Numbers (2026-12-22): weight, volume, stack, grid size, wear, pack
+ * capacity, protection and food value come from
+ * Content/QuietRift/Data/DT_ItemStats.csv for seeded and synthesized items
+ * alike. A row beats the asset; an empty cell leaves the asset's value. Edit
+ * the file and restart: no reimport, no seeder.
  */
 struct QRITEMS_API FQRItemSpec
 {
@@ -54,6 +60,9 @@ public:
 	// Cached: the same object comes back for the same id. Null only for
 	// ids GetSpec rejects.
 	static UQRItemDefinition* Synthesize(FName ItemId);
+
+	// Writes the item's DT_ItemStats.csv row over Def. No row = no change.
+	static void ApplyStats(UQRItemDefinition& Def);
 
 	// The catalog's preferred mesh for an id (a Codex body named other than
 	// SM_<ItemId>), or empty. Seeded assets without a WorldMesh fall back

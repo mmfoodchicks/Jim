@@ -71,6 +71,25 @@ private:
 	UFUNCTION() void HandleLeftHanded(bool bNew);
 	UFUNCTION() void HandleClose();
 
+	// ── Subtitles and comfort (keys read through FQRPrologueSettings) ──
+	// One handler serves the five check boxes: it writes all five keys.
+	static constexpr int32 ComfortCount = 5;
+	UPROPERTY() TArray<TObjectPtr<UCheckBox>> ComfortChecks;
+	UPROPERTY() TObjectPtr<USlider> SubtitleSlider;
+	UPROPERTY() TObjectPtr<UTextBlock> SubtitleValue;
+	UPROPERTY() TObjectPtr<UButton> VoiceButton;
+	UPROPERTY() TObjectPtr<UTextBlock> VoiceLabel;
+	bool bOpeningComfort[ComfortCount] = {};
+	float OpeningSubtitlePercent = 100.f;
+	int32 OpeningVoice = 0;
+	int32 PlayerVoice = 0;
+	UFUNCTION() void HandleComfortChanged(bool bNew);
+	UFUNCTION() void HandleSubtitleScale(float Percent);
+	UFUNCTION() void HandlePlayerVoice();
+	void ApplyComfort(const bool* Checks, float SubtitlePercent, int32 Voice);
+	void RefreshVoiceLabel();
+	UCheckBox* MakeCheckRow(UVerticalBox* Parent, const FString& Label, bool bChecked);
+
 	void MakeSliderRow(UVerticalBox* Parent, const FString& Label,
 		float Min, float Max, float Current,
 		TObjectPtr<USlider>& OutSlider, TObjectPtr<UTextBlock>& OutValue);

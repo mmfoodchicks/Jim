@@ -7,6 +7,9 @@
 
 class UStaticMeshComponent;
 class UQRWeatherComponent;
+class UQRItemInstance;
+class AQRCharacter;
+struct FQRPlotHygieneSaveData;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnCropHarvested, FName, ItemId);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnCropMutated,   FName, MutatedCultivarId);
@@ -20,11 +23,24 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnCropMutated,   FName, MutatedCult
  *   CrossContamExposure =
  *     ToxicSoil + InfectedWater + SporeLoad + FarmerCrossContamScore
  *
- * (UQRMath::CrossContamExposure) drives the mutation roll every growth
- * tick. When exposure ≥ CropMutationThreshold the cultivar mutates --
- * its yield item id is replaced with a "MUT_<original>" branch and the
- * plot's base state advances to Mutated. Mutated cultivars yield more
- * but can carry hazards (route through Codex Sampled state to verify).
+ * (UQRMath::CrossContamExposure) is the pressure on the bed. It
+ * accumulates: the crop answers to the MEAN pressure over its grow cycle
+ * (QRCropRules.h). At half CropMutationThreshold the row reads
+ * Contaminated; at the threshold when growth completes the cultivar
+ * mutates -- its yield becomes the mutant item (FOD_POTATO_MUTATED for
+ * the potato, else MUT_<original> if the item table has one). Only crops
+ * with a mutant cultivar are vulnerable; native crops are not.
+ *
+ * Where the four terms come from:
+ *   ToxicSoil   the worldgen biome under the bed, less wood-ash liming
+ *   InfectedWater  the pool, creek or brine in reach (raw water), halved
+ *               by Water Safety research, zero while carried clean water lasts
+ *   SporeLoad   mutated beds within SporePressureRadiusCm
+ *   FarmerCrossContamScore  the hands of the last farmer to tend it
+ *
+ * F on a bed reports all of this to the player; a safe canteen in hand
+ * waters it, a Wood Ash Bag in hand limes it. The depot panel lists every
+ * bed and holds the burn order.
  *
  * Drop in the world via worldgen / build mode and call Plant() with a
  * seed item id. AQRGameMode advances every plot via GameHoursElapsed.
@@ -54,14 +70,21 @@ public:
 	float CropMutationThreshold = 4.0f;
 
 	// ── Environmental pressure (UQRMath::CrossContamExposure inputs) ─
-	// 0 = clean Earth-grade soil; 1+ = mineral-toxic ground.
+	// 0 = clean Earth-grade soil; 1+ = mineral-toxic ground. Rewritten
+	// from the biome and the liming each survey (RefreshSurroundings).
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "QR|Farm|Pressure",
 		meta = (ClampMin = "0", ClampMax = "5"))
 	float ToxicSoil = 0.0f;
 
+	// Rewritten from the water in reach each survey.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "QR|Farm|Pressure",
 		meta = (ClampMin = "0", ClampMax = "5"))
 	float InfectedWater = 0.0f;
+
+	// How far a farmer carries water to the bed.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "QR|Farm",
+		meta = (ClampMin = "500", ClampMax = "20000"))
+	float WaterReachCm = 6000.0f;
 
 	// Live spore pressure from nearby Mutated plots (auto-updated each
 	// growth tick by polling the world).
@@ -117,6 +140,48 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "QR|Farm")
 	void TickGameHours(float DeltaGameHours);
 
+	// ── Contamination (server) ──────────────────────────────────
+	// The four terms as they stand now, and their mean over this cycle.
+	float PressureNow() const;
+	float MeanPressure() const;
+	// True for a crop that has a mutant cultivar in the item table.
+	bool IsVulnerable() const;
+	bool AtRisk() const { return BaseState != EQREarthCropBaseState::Stable; }
+	bool SoilIsToxic() const { return RawSoil > 0.0f; }
+	bool IsLimed() const { return LimeHoursLeft > 0.0f; }
+	bool DrawsRawWater() const { return InfectedWater > 0.0f; }
+
+	// A farmer in reach tended the bed: it remembers the dirtier hands.
+	void NoteCareVisit(float FarmerScore);
+
+	// The burn order: destroy the standing crop and re-sow the clean seed.
+	// The only way back from Mutated; also clears a Contaminated row.
+	void BurnAndReplant();
+	// Sow a different crop (the caller has paid the seed).
+	void Resow(FName SeedId);
+	// Wood ash: a week of relief on toxic ground. False if it would do nothing.
+	bool Lime();
+	// Clean water the player carried here. Returns the mL used.
+	int32 PourCleanWater(int32 AvailableML);
+
+	// One line for a prompt or a list, and the full reasons with what to do.
+	FString StatusLine() const;
+	FString RiskReport() const;
+	// Prompt text for whoever draws the interaction prompt.
+	FText GetInteractVerb(const UQRItemInstance* Held) const;
+	FText GetPromptName() const;
+
+	// Save v16. The crop itself is saved with the build piece; this is the
+	// contamination state beside it, matched by location.
+	static void CaptureAll(UWorld* World, TArray<FQRPlotHygieneSaveData>& Out);
+	static void ApplyAll(UWorld* World, const TArray<FQRPlotHygieneSaveData>& Saved);
+
+	static FName WoodAshId() { return FName(TEXT("MAT_WOOD_ASH_BAG")); }
+	// The Earth crop of the starter bed and the cultivar it turns into.
+	// Defined in the .cpp: qr_import_datatables.py reads world sources there.
+	static FName PotatoId();
+	static FName MutantPotatoId();
+
 protected:
 	virtual void Tick(float DeltaTime) override;
 
@@ -127,4 +192,33 @@ private:
 	// Walk the world for Mutated plots inside SporePressureRadiusCm and
 	// sum their contribution into SporeLoad.
 	void RecomputeSporeLoad();
+
+	// Re-read the biome, the water in reach, the research and the spores.
+	// Every quarter game hour, not every frame.
+	void RefreshSurroundings();
+	float SurveyClock = 1.0f;
+
+	// AQRCharacter::DoInteract broadcasts OnInteract on the server for
+	// whatever the player pressed F on; the bed listens for itself.
+	UFUNCTION()
+	void HandlePlayerInteract(AActor* Target);
+	void BindPlayers();
+	AQRCharacter* NearestPlayer() const;
+
+	FName MutantId() const;
+	mutable FName CachedMutantFor;
+	mutable FName CachedMutant;
+
+	// Biome toxicity before liming, and the worldgen biome it came from.
+	float RawSoil = 0.0f;
+	FName SoilBiome;
+	float LimeHoursLeft = 0.0f;
+	// QRCrop::Water of the last source in reach. Kept when the streamed
+	// pool unloads: the bed has not moved and neither has the water.
+	uint8 WaterKind = 0;
+	bool bWaterTreated = false;
+	float CleanWaterHoursLeft = 0.0f;
+	// Pressure x hours and hours over this grow cycle.
+	float ExposureSum = 0.0f;
+	float ExposureHours = 0.0f;
 };

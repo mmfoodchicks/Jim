@@ -1,0 +1,12 @@
+---,DisplayName,Role,SpawnTag,Mesh,Tint,Scale,StartNodeId,RepeatNodeId,PostNodeId,AutoTalkOnState,bHideOnPost,CradleId
+CRW_OKAFOR,Dr. Adaeze Okafor,Chief Medical Officer,PRO_NPC_CRW_OKAFOR,/Game/ControlRig/Characters/Mannequins/Meshes/SKM_Quinn_Simple.SKM_Quinn_Simple,"(R=0.9,G=0.9,B=0.9,A=1.0)",1.0,OKA_MB_01,OKA_REPEAT,OKA_POST,MedBayWake,False,612
+CRW_REYES,SFC Marisol Reyes,Colonial Security,PRO_NPC_CRW_REYES,/Game/ControlRig/Characters/Mannequins/Meshes/SKM_Quinn_Simple.SKM_Quinn_Simple,"(R=0.1,G=0.12,B=0.08,A=1.0)",1.0,REY_TALK,REY_REPEAT,REY_POST,None,False,624
+CRW_HOLLIS,Callum Hollis,Ring Engineer,PRO_NPC_CRW_HOLLIS,/Game/ControlRig/Characters/Mannequins/Meshes/SKM_Manny_Simple.SKM_Manny_Simple,"(R=0.2,G=0.28,B=0.42,A=1.0)",1.0,HOL_01,HOL_REPEAT,HOL_POST,None,False,
+CRW_RAMAN,Lt. Priya Raman,Flight Dynamics Officer,PRO_NPC_CRW_RAMAN,/Game/ControlRig/Characters/Mannequins/Meshes/SKM_Quinn_Simple.SKM_Quinn_Simple,"(R=0.2,G=0.28,B=0.42,A=1.0)",0.97,RAM_01,RAM_REPEAT,RAM_POST,None,False,
+CRW_LINDQVIST,Ezra Lindqvist,Comms Officer,PRO_NPC_CRW_LINDQVIST,/Game/ControlRig/Characters/Mannequins/Meshes/SKM_Manny_Simple.SKM_Manny_Simple,"(R=0.2,G=0.28,B=0.42,A=1.0)",1.0,LIN_01,LIN_REPEAT,LIN_POST,None,False,
+CRW_HAUSER,Benno Hauser,Galley Chief,PRO_NPC_CRW_HAUSER,/Game/ControlRig/Characters/Mannequins/Meshes/SKM_Manny_Simple.SKM_Manny_Simple,"(R=0.2,G=0.28,B=0.42,A=1.0)",1.02,HAU_01,HAU_REPEAT,HAU_POST,None,False,
+CA_KESSLER,Dorian Kessler,Colonial Authority Liaison,PRO_NPC_CA_KESSLER,/Game/ControlRig/Characters/Mannequins/Meshes/SKM_Manny_Simple.SKM_Manny_Simple,"(R=0.07,G=0.07,B=0.08,A=1.0)",1.0,KES_01,KES_REPEAT,KES_POST,None,False,
+CA_HADDAD,N. Haddad,Unlisted Specialist,PRO_NPC_CA_HADDAD,/Game/ControlRig/Characters/Mannequins/Meshes/SKM_Quinn_Simple.SKM_Quinn_Simple,"(R=0.07,G=0.07,B=0.08,A=1.0)",1.0,HAD_01,HAD_REPEAT,None,None,True,
+COL_ABREU_TOMAS,Tomás Abreu,Agronomist,PRO_NPC_COL_ABREU_TOMAS,/Game/ControlRig/Characters/Mannequins/Meshes/SKM_Manny_Simple.SKM_Manny_Simple,"(R=0.05,G=0.42,B=0.42,A=1.0)",1.0,ABT_01,ABT_REPEAT,ABT_POST,None,False,615
+COL_ABREU_LINA,Lina Abreu,Passenger,PRO_NPC_COL_ABREU_LINA,/Game/ControlRig/Characters/Mannequins/Meshes/SKM_Quinn_Simple.SKM_Quinn_Simple,"(R=0.05,G=0.42,B=0.42,A=1.0)",0.72,ABL_01,ABL_REPEAT,ABL_POST,None,False,613
+COL_SATO,Dr. Hana Sato,Geologist,PRO_NPC_COL_SATO,/Game/ControlRig/Characters/Mannequins/Meshes/SKM_Quinn_Simple.SKM_Quinn_Simple,"(R=0.05,G=0.42,B=0.42,A=1.0)",0.95,SAT_01,SAT_02,SAT_POST,None,False,616

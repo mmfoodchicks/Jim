@@ -130,6 +130,7 @@ private:
 
 	bool bGearList = false;
 	UFUNCTION() void ToggleGearView();
+	void ShowEquipFailure();
 	void RemoveGear(UQRItemInstance* Item);
 
 	// Optional silhouette texture drawn behind the slots. If unset, a neutral
