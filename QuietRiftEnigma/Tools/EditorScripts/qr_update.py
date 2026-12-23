@@ -136,7 +136,7 @@ STEPS = [
          files=[dict(glob="Content/Meshes/QR_PBR_Manifest.json", least=1, head=b"{",
                      make="git lfs pull (the manifest is an LFS pointer or missing)")]),
     dict(key="build", group="data",
-         title="Build catalogue (DT_BuildCatalog) and starter tables",
+         title="Build catalogue (DT_BuildCatalog)",
          calls=[("qr_seed_data_tables.py", "run", {})],
          inputs=["Content/Meshes/walls_structures/SM_BLD_*.fbx"],
          built=["/Script/QuietRiftEnigma.QRBuildPieceRow"],

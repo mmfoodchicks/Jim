@@ -28,7 +28,7 @@ Nothing here was run in Unreal by Claude. `python3 Tools/Tests/test_editor_scrip
 | `directives` | data | `DT_LeaderDirectives` from the design sheet and its bindings | `qr_import_leader_directives.run()` |
 | `prologue` | data | the eight prologue tables | `qr_seed_prologue_tables.run()` |
 | `items` | items | imports new `SM_*.fbx`, makes an item definition for every mesh, every `DT_Items_Master.csv` row, every drop, the crude arsenal and the crash-entry tools | `qr_seed_items`, `qr_seed_master_items`, `qr_seed_drop_items`, `qr_seed_crude_arsenal`, `qr_seed_entry_tools` |
-| `build` | data | `DT_BuildCatalog` (wall pieces, depot, farm plot, armory rack, 13 stations); makes `DT_NPC_Greetings` / `DT_LootTables` if missing | `qr_seed_data_tables.run()` |
+| `build` | data | `DT_BuildCatalog` (wall pieces, depot, farm plot, armory rack, 13 stations) | `qr_seed_data_tables.run()` |
 | `ground` | art | scan library, `M_QR_Ground` + `MI_QR_Ground_*`, the Wildlands detail material. Does not paint the open level. | `qr_import_scan_textures.run(paint_level=False)`, `qr_wildland_surface.run()` |
 | `art` | art | Codex packs in `Art/` → `/Game/Meshes/{Flora,Rocks,POIProps,Handheld}/SM_QR_*` | `qr_import_art_packs.run(biomes=False)` |
 | `wildlife` | art | creature skeletons, clips and the `DA_QR_<species>` motion sets | `qr_wildlife_setup.run(motion=False, surface=False, materials=False)` |
@@ -189,20 +189,6 @@ once the game is playable.
 ### DataTable contents that are written by hand
 
 - [ ] **DT_BuildCatalog** (`/Game/QuietRift/Data/Build/DT_BuildCatalog`): optional tuning of DisplayName / MaterialCost per row. A rebuild (`qr_seed_data_tables.run(overwrite=True)`, or new wall meshes appearing) resets hand-tuned costs and tech gates to the script's defaults; lasting changes belong in `qr_seed_data_tables.py`.
-
-**DT_NPC_Greetings** (`/Game/QuietRift/Data/DT_NPC_Greetings`)
-
-- [ ] Open the table. 3 sample row keys.
-- [ ] For each row, add Lines array entries: `(Speaker, Text)`.
-- [ ] Text supports tokens: `{name}`, `{he}/{she}/{they}`,
-      `{is}/{are}`, `{has}/{have}` — the pronoun library substitutes
-      based on initiating player's identity.
-- [ ] Optional: `NextNodeId` for multi-node conversations.
-
-**DT_LootTables** (`/Game/QuietRift/Data/DT_LootTables`)
-
-- [ ] Open. 3 tier row keys (LOW / MEDIUM / HIGH).
-- [ ] Per row, add ItemRolls with weights summing to 1.0.
 
 ### Procedural world generation
 
@@ -421,7 +407,7 @@ Careful: most of these end with `if __name__ == "__main__": run()`, and the Pyth
 | `qr_seed_drop_items` | `run()` | items | no | definitions for drops, harvests and wreck loot. `run(overwrite=True)` once fixes categories made before the category fix. |
 | `qr_seed_crude_arsenal` | `run()` | items | no | melee, bows, shields, metal blades, armour definitions |
 | `qr_seed_entry_tools` | `run()` | items | no | the five crash-entry tools |
-| `qr_seed_data_tables` | `run()` | build | no | `DT_BuildCatalog` and the two sample tables. `run(overwrite=True)` rebuilds the catalogue and **resets hand-tuned costs and tech gates**. |
+| `qr_seed_data_tables` | `run()` | build | no | `DT_BuildCatalog`. `run(overwrite=True)` rebuilds the catalogue and **resets hand-tuned costs and tech gates**. |
 | `qr_import_scan_textures` | `run(paint_level=False)` | ground | only with `paint_level=True` (its default) | scan library, `M_QR_Scan`, ground materials |
 | `qr_ground_materials` | `run(paint_level=False)` | via ground | only with `paint_level=True` | `M_QR_Ground`, `MI_QR_Ground_*`, biome landscape materials |
 | `qr_wildland_surface` | `run()` | ground | no | `M_QR_Wildlands_Detail`; keeps an existing one |

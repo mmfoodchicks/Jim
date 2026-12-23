@@ -86,8 +86,8 @@ DROP_ITEM_IDS = [
     "TOL_CLEANING_KIT", "TOL_COOKWARE", "TOL_LIGHTER", "TOL_SCALPEL",
     "TOL_SCREWDRIVER_SET", "TOL_SOLDERING_IRON", "TOL_WRENCH",
     # Crash-site loot table entries flagged by the 2026-08-13 playtest log.
-    "AMM_556", "TOL_DECRYPT_SPIKE", "TOL_MED_KEY", "TOL_POWER_COUPLER",
-    "RAW_METAL_INGOT",
+    # The wreck keys (TOL_MED_KEY and the rest) belong to qr_seed_entry_tools.py.
+    "AMM_556", "RAW_METAL_INGOT",
     # 2026-12-10 audit (slice 5): crash-loot ids with no definition.
     # RAW_METAL_SCRAP is the engineering wrecks' scrap until the master
     # MAT_SCRAP_METAL gets an asset (qr_seed_master_items.py);

@@ -503,7 +503,7 @@ sprint closed items 2, 4-9 but only CLAUDE.md said so). CLAUDE.md's
   2026-06-11 (`UQRBuildModeComponent::RestoreFromSave` +
   `LootedContainerIds`).
 - **DataTable rows seeded but empty** — `DT_BuildCatalog`,
-  `DT_Recipes`, `DT_NPC_Greetings`, `DT_LootTables`. Now bulk-seeded
+  `DT_Recipes`. Now bulk-seeded
   by `qr_seed_starter_datatables.py`. **User note 2026-06:** CSVs may
   not be IMPORTED into the editor yet — run `qr_import_datatables.py`
   then reimport in UE.

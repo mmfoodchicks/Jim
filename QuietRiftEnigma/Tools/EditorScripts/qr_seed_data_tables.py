@@ -20,13 +20,6 @@ meshes / item definitions / dialogue we already have:
                       reference ingredients that exist among the seeded
                       item definitions.
 
-  DT_NPC_Greetings  — three sample dialogue trees: a friendly survivor,
-                      a quest-giver, a vendor stub. Each has 2-4 nodes.
-
-  DT_LootTables     — three loot tables for low / medium / high-tier
-                      containers. Each lists 3-5 possible items with
-                      drop weights.
-
 Run from the UE Python console:
   exec(open(r'<Project>/Tools/EditorScripts/qr_seed_data_tables.py').read())
 
@@ -54,8 +47,6 @@ DT_BUILD_ROOT    = "/Game/QuietRift/Data/Build"
 DT_BUILDS_PATH   = "DT_BuildCatalog"
 STALE_BUILDS     = "/Game/QuietRift/Data/DT_BuildCatalog"
 DT_RECIPES_PATH  = "DT_Recipes"
-DT_NPC_PATH      = "DT_NPC_Greetings"
-DT_LOOT_PATH     = "DT_LootTables"
 
 BLD_MESH_ROOT    = "/Game/Meshes/walls_structures"
 # qr_seed_items.py imports walls_structures/*.fbx into the Building bucket,
@@ -573,80 +564,6 @@ def seed_recipes(overwrite=False):
     return len(SAMPLE_RECIPES)
 
 
-# ─── DT_NPC_Greetings ─────────────────────────────────────────────────
-
-SAMPLE_DIALOGUE_NODES = [
-    ("NPC_FRIENDLY_HELLO",
-     ["Hello, {name}. Welcome to camp.",
-      "We've been getting fewer travellers since the rift opened.",
-      "Stick around — we could use the help."]),
-    ("NPC_QUEST_GIVER_INTRO",
-     ["You there. I have a job, if {they}'re interested.",
-      "Three days ago a scout went missing past the ridge. Find {them}, bring {them} back if {they} live.",
-      "Take this radio. Speak when you find sign of {them}."]),
-    ("NPC_VENDOR_HELLO",
-     ["Looking to trade?",
-      "Standard rates. Caps, scrap, or barter — your call."]),
-]
-
-
-def seed_npc_dialogue(overwrite=False):
-    struct = _load_struct("/Script/QuietRiftEnigma.QRDialogueNodeRow")
-    if not struct:
-        print("[seed-dt] FQRDialogueNodeRow not found — skipping dialogue")
-        return 0
-
-    dt = _load_or_create_data_table(DT_NPC_PATH, struct)
-    if not dt:
-        return 0
-
-    existing = list(dt.get_row_names())
-    if existing and not overwrite:
-        print("[seed-dt] DT_NPC_Greetings : {} rows present — "
-              "skipped".format(len(existing)))
-        return 0
-
-    row_ids = [row_id for row_id, _lines in SAMPLE_DIALOGUE_NODES]
-    if not _fill_rows_minimal(dt, row_ids):
-        return 0
-    unreal.EditorAssetLibrary.save_loaded_asset(dt)
-    print("[seed-dt] DT_NPC_Greetings : {} sample nodes".format(len(row_ids)))
-    return len(row_ids)
-
-
-# ─── DT_LootTables ────────────────────────────────────────────────────
-
-# Lightweight: just creates rows; ingredient lists need designer fill.
-SAMPLE_LOOT = [
-    "LOOT_TIER_LOW",
-    "LOOT_TIER_MEDIUM",
-    "LOOT_TIER_HIGH",
-]
-
-
-def seed_loot_tables(overwrite=False):
-    # Loot row struct name may not exist in this codebase yet; check.
-    struct = _load_struct("/Script/QRItems.QRLootTableRow")
-    if not struct:
-        print("[seed-dt] FQRLootTableRow not in codebase — skipping loot tables")
-        return 0
-
-    dt = _load_or_create_data_table(DT_LOOT_PATH, struct)
-    if not dt: return 0
-
-    existing = list(dt.get_row_names())
-    if existing and not overwrite:
-        print("[seed-dt] DT_LootTables : {} rows present — "
-              "skipped".format(len(existing)))
-        return 0
-
-    if not _fill_rows_minimal(dt, SAMPLE_LOOT):
-        return 0
-    unreal.EditorAssetLibrary.save_loaded_asset(dt)
-    print("[seed-dt] DT_LootTables : {} sample rows".format(len(SAMPLE_LOOT)))
-    return len(SAMPLE_LOOT)
-
-
 # ─── Entry point ──────────────────────────────────────────────────────
 
 def run(overwrite=False):
@@ -655,8 +572,6 @@ def run(overwrite=False):
     total = 0
     total += seed_build_catalog(overwrite)
     total += seed_recipes(overwrite)
-    total += seed_npc_dialogue(overwrite)
-    total += seed_loot_tables(overwrite)
     print("[seed-dt] done — {} total rows touched".format(total))
 
 

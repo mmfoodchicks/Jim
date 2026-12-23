@@ -61,6 +61,24 @@ def _set(obj, prop, value):
         print("[tools]   (set {} skipped: {})".format(prop, e))
 
 
+def _drop_second_copies(dest_dir):
+    """qr_seed_drop_items.py used to make three of these again in Handheld/,
+    and the editor warns about "Duplicate Asset ID". Removes such a copy when
+    ours exists and nothing else points at it."""
+    lib = unreal.EditorAssetLibrary
+    for item_id, _display, _mass, _desc in TOOLS:
+        copy = "{}/Handheld/{}".format(ITEMS_PKG_ROOT, item_id)
+        if not lib.does_asset_exist(copy) or not lib.does_asset_exist("{}/{}".format(dest_dir, item_id)):
+            continue
+        users = lib.find_package_referencers_for_asset(copy, False)
+        if users:
+            print("[tools]   {} is used by {} -- left alone".format(copy, ", ".join(str(u) for u in users)))
+        elif lib.delete_asset(copy):
+            print("[tools]   removed the second copy {}".format(copy))
+        else:
+            print("[tools]   could not remove {} -- delete it in the Content Browser".format(copy))
+
+
 def run(overwrite=False):
     print("\n=== qr_seed_entry_tools ===")
     def_class = _find_def_class()
@@ -104,6 +122,8 @@ def run(overwrite=False):
         unreal.EditorAssetLibrary.save_loaded_asset(asset)
         made += 1
         print("[tools]   {} created".format(item_id))
+
+    _drop_second_copies(dest_dir)
 
     print("[tools] done -- {} created. Run qr_route_fab_meshes.run() so".format(made))
     print("[tools] they pick up their placeholder meshes, and reimport")
