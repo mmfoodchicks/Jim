@@ -712,7 +712,7 @@ void AQRCharacter::ResolveToolSwing()
 		Surface = uint8(QRUISound::SurfaceFromPhysMat(uint8(UGameplayStatics::GetSurfaceType(Hit))));
 		bChop = Surface == uint8(EQRFootSurface::Wood);
 		// The panel on the ship that has to be hit three times.
-		if (AQRStrikePad* Pad = Cast<AQRStrikePad>(HitActor)) Pad->NotifyHit();
+		if (AQRStrikePad* Pad = Cast<AQRStrikePad>(HitActor)) Pad->TakeHit();
 	}
 
 	// Wear on contact. A tool that breaks says so once.

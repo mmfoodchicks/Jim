@@ -1454,7 +1454,7 @@ void AQRGameMode::Tick(float DeltaTime)
 int32 AQRGameMode::GetStartingNPCCount() const
 {
 	// QRFindRules.h; UQRCampLife brings the starter village to it after the first day.
-	return QRFind::Starters(GetNumPlayers());
+	return QRFind::Starters(const_cast<AQRGameMode*>(this)->GetNumPlayers());   // the engine's is not const
 }
 
 void AQRGameMode::PublishSessionToClients()

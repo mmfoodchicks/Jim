@@ -473,7 +473,7 @@ void AQRCharacter::RequestNameAnimal(AQRWildlifeBase* Animal, const FString& Wan
 void AQRCharacter::Server_NameAnimal_Implementation(AQRWildlifeBase* Animal, const FString& Wanted)
 {
 	UQRMountHusbandryComponent* Care = Animal ? Animal->FindComponentByClass<UQRMountHusbandryComponent>() : nullptr;
-	if (Care && CanAct()) Care->Rename(*this, Wanted);
+	if (Care && CanAct()) Care->CallIt(*this, Wanted);
 }
 
 void AQRCharacter::Server_Whistle_Implementation()

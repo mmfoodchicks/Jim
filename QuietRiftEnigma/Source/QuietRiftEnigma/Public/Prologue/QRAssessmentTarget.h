@@ -21,7 +21,7 @@ public:
 	virtual float TakeDamage(float DamageAmount, const FDamageEvent& DamageEvent, AController* EventInstigator, AActor* DamageCauser) override;
 
 	// One hit; nothing while it lies down.
-	void NotifyHit();
+	void TakeHit();
 
 	DECLARE_MULTICAST_DELEGATE_OneParam(FTargetHit, AQRAssessmentTarget*);
 	FTargetHit OnTargetHit;
@@ -47,7 +47,7 @@ public:
 	virtual float TakeDamage(float DamageAmount, const FDamageEvent& DamageEvent, AController* EventInstigator, AActor* DamageCauser) override;
 
 	// One blow. A tool's swing calls this itself: it does no damage to things.
-	void NotifyHit();
+	void TakeHit();
 
 	DECLARE_MULTICAST_DELEGATE_OneParam(FPadStruck, AQRStrikePad*);
 	FPadStruck OnStruck;

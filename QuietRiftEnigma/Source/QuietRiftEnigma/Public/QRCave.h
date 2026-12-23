@@ -36,7 +36,8 @@ public:
 	bool IsUp() const { return bStands; }
 
 	// "2 logs, 1 Binding Rope", and what of it By has not got.
-	static constexpr int32 LogsNeeded = 2, RopeNeeded = 1;
+	static constexpr int32 LogsNeeded = 2;
+	static constexpr int32 RopeNeeded = 1;
 
 	virtual bool CanInteract_Implementation(AQRCharacter* By) const override;
 	virtual FText GetInteractPrompt_Implementation(AQRCharacter* By) const override;

@@ -69,7 +69,7 @@ public:
 
 	// The same from the creative browser on anybody's machine. False when it
 	// is refused here; what a guest asked for arrives a moment later.
-	bool RequestCreative(int32 SlotIndex, UQRItemDefinition* Definition);
+	bool RequestCreative(int32 SlotIndex, const UQRItemDefinition* Definition);
 
 	// The previous item could not be stowed in a grid (no room). It is
 	// still carried, in the inventory's "Needs space" tray. Owner only.
@@ -205,7 +205,7 @@ private:
 	void Server_RequestDrop(int32 Number, UQRItemInstance* Item);
 
 	UFUNCTION(Server, Reliable)
-	void Server_RequestCreative(int32 Number, int32 SlotIndex, UQRItemDefinition* Definition);
+	void Server_RequestCreative(int32 Number, int32 SlotIndex, const UQRItemDefinition* Definition);
 
 	// The wheel steps on the server so rapid scrolling counts from the
 	// server's current target, not a stale replicated one.

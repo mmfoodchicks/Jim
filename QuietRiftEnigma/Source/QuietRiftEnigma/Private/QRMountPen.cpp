@@ -84,7 +84,7 @@ bool UQRMountHusbandryComponent::HasGivenName() const
 	return MountName.IsEmpty();
 }
 
-bool UQRMountHusbandryComponent::Rename(AQRCharacter& By, const FString& Wanted)
+bool UQRMountHusbandryComponent::CallIt(AQRCharacter& By, const FString& Wanted)
 {
 	AQRWildlifeBase* Animal = Nameable(By, GetOwner());
 	const FString Name = UQRLookComponent::CleanName(Wanted);

@@ -817,6 +817,13 @@ class Checker:
                 for p in f.params:
                     if "&" in p.type and "const" not in p.type:
                         self.err(ty, f.line, f"{where}: replicated functions cannot contain out parameters")
+            # UnrealHeaderTool writes these functions itself, with const pointers to a UCLASS(Const) (C2511).
+            if net or "BlueprintNativeEvent" in f.specs or "BlueprintImplementableEvent" in f.specs:
+                for p in f.params:
+                    if p.type.rstrip().endswith("*") and "const" not in p.type:
+                        to = self.by_name.get(type_core(p.type).rstrip("* "))
+                        if to and any("Const" in x.specs for x in [to] + self.supers(to)):
+                            self.err(ty, f.line, f"{where}: {to.name} is a UCLASS(Const), so '{p.name}' has to be a const {to.name}*")
             bp = any(s in f.specs for s in ("BlueprintCallable", "BlueprintPure", "BlueprintImplementableEvent", "BlueprintNativeEvent"))
             outs = [p for p in f.params if "&" in p.type and "const" not in p.type]
             if "BlueprintPure" in f.specs and f.ret == "void" and not outs:

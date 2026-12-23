@@ -284,7 +284,7 @@ bool UQRHotbarComponent::AssignDefinitionToSlot(int32 SlotIndex, const UQRItemDe
 	return true;
 }
 
-bool UQRHotbarComponent::RequestCreative(int32 SlotIndex, UQRItemDefinition* Definition)
+bool UQRHotbarComponent::RequestCreative(int32 SlotIndex, const UQRItemDefinition* Definition)
 {
 	UQRInventoryComponent* Inv = GetOwnerInventory();
 	if (!Inv || !Definition || !Slots.IsValidIndex(SlotIndex) || !AQRGameState::IsCreativeMode(this)) return false;
@@ -294,7 +294,7 @@ bool UQRHotbarComponent::RequestCreative(int32 SlotIndex, UQRItemDefinition* Def
 	return Number != 0;
 }
 
-void UQRHotbarComponent::Server_RequestCreative_Implementation(int32 Number, int32 SlotIndex, UQRItemDefinition* Definition)
+void UQRHotbarComponent::Server_RequestCreative_Implementation(int32 Number, int32 SlotIndex, const UQRItemDefinition* Definition)
 {
 	UQRInventoryComponent* Inv = GetOwnerInventory();
 	if (Inv && Inv->Accept(Number)) RequestCreative(SlotIndex, Definition);

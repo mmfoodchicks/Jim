@@ -136,7 +136,10 @@ namespace QRWayCheck
 				else Failed.Add(Nearest);
 			}
 			if (bDone) ++Reached;
-			else if (!bSome && !Stop()) UE_LOG(LogTemp, Warning, TEXT("[QRWays] this world has no %s (seed %d)"), *Goal.Name.ToString(), Grid->WorldSeed);
+			else if (!bSome && !Stop())
+			{
+				UE_LOG(LogTemp, Warning, TEXT("[QRWays] this world has no %s (seed %d)"), *Goal.Name.ToString(), Grid->WorldSeed);
+			}
 			else if (Stop()) ++Left;
 			else
 			{

@@ -68,13 +68,15 @@ AQRLookStage::AQRLookStage()
 	Camera->bCaptureOnMovement = false;
 	Camera->bAlwaysPersistRenderingState = true;
 	Camera->FOVAngle = QRLookStageLocal::LensDegrees;
+	TArray<FEngineShowFlagsSetting> Flags;
 	for (const TCHAR* Name : QRLookStageLocal::NotInThePicture)
 	{
 		FEngineShowFlagsSetting Off;
 		Off.ShowFlagName = Name;
 		Off.Enabled = false;
-		Camera->ShowFlagSettings.Add(Off);
+		Flags.Add(Off);
 	}
+	Camera->SetShowFlagSettings(Flags);
 	// The level's own exposure follows its daylight; this picture has a fixed one.
 	FPostProcessSettings& Film = Camera->PostProcessSettings;
 	Film.bOverride_AutoExposureMethod = true;

@@ -272,7 +272,7 @@ public:
 	// ", hungry", for the name over it. Empty when it wants nothing.
 	FString Wanting() const;
 	// A name of the player's own (H on a tame animal in reach). Server.
-	bool Rename(AQRCharacter& By, const FString& Wanted);
+	bool CallIt(AQRCharacter& By, const FString& Wanted);
 	// Tame, alive and close enough for this person to name.
 	static AQRWildlifeBase* Nameable(const AQRCharacter& By, AActor* Target);
 	// It still has the name the game gave it.

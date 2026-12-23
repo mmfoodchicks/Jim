@@ -48,16 +48,18 @@ WARNINGS = ["-Wno-everything",
             "-Wshadow", "-Wshadow-field-in-constructor", "-Wshadow-uncaptured-local",   # C4456 C4457 C4458 C4459
             "-Wundef",                                                                  # C4668
             "-Wreturn-type",                         # C4716
-            "-Wdelete-incomplete", "-Wformat"]
+            "-Wdelete-incomplete", "-Wformat",
+            "-Woverloaded-virtual",                  # C4263 C4264
+            "-Wdeprecated-declarations"]             # C4996
 ERRORS = ["-Werror=shadow", "-Werror=shadow-field-in-constructor", "-Werror=shadow-uncaptured-local", "-Werror=undef",
           "-Werror=return-type", "-Werror=delete-incomplete"]
 # Not build errors, but worth reading.
-LINT = ["-Wdeprecated-declarations", "-Wuninitialized", "-Wsometimes-uninitialized", "-Wconditional-uninitialized", "-Wself-assign",
+LINT = ["-Wuninitialized", "-Wsometimes-uninitialized", "-Wconditional-uninitialized", "-Wself-assign",
         "-Wtautological-compare", "-Wtautological-constant-compare", "-Wdangling", "-Wparentheses", "-Wlogical-op-parentheses",
         "-Wbool-conversion", "-Wint-in-bool-context", "-Wunused-value", "-Wunused-comparison", "-Wunused-variable",
         "-Wunused-but-set-variable", "-Wunused-lambda-capture", "-Wunused-private-field", "-Wunused-function", "-Wswitch",
         "-Wfor-loop-analysis", "-Wloop-analysis", "-Wreorder-ctor", "-Winfinite-recursion", "-Wempty-body", "-Wmisleading-indentation",
-        "-Wsign-compare", "-Wimplicit-int-float-conversion", "-Wunreachable-code", "-Woverloaded-virtual", "-Wsuggest-override",
+        "-Wsign-compare", "-Wimplicit-int-float-conversion", "-Wunreachable-code", "-Wsuggest-override",
         "-Winconsistent-missing-override"]
 IGNORE = re.compile(r"because its type does not have linkage")
 
@@ -434,6 +436,24 @@ def engine_module_of(stub_root):
 FREE = {"Core", "CoreUObject", "Engine"}
 
 
+def crowded_statics(raw):
+    """Lines where an exported class declares two static members in one
+    statement: MSVC rejects the second (C2487), clang does not."""
+    for m in re.finditer(r"\b(?:class|struct)\s+[A-Z0-9]+_API\s+(\w+)[^;{]*\{", raw):
+        depth, i = 1, m.end()
+        while depth and i < len(raw):
+            depth += (raw[i] == "{") - (raw[i] == "}")
+            i += 1
+        body = raw[m.end():i]
+        for s in re.finditer(r"^[ \t]*(?:inline[ \t]+)?static\b[^;(){}]*(?:\{[^;{}]*\}[^;(){}]*)*;", body, re.M):
+            flat, inside = "", 0
+            for c in s.group():
+                inside += (c in "<[{") - (c in ">]}")
+                flat += c if not inside else ""
+            if "," in flat:
+                yield raw.count("\n", 0, m.end() + s.start()) + 1, m.group(1)
+
+
 def lints(root, checker, files, modules, owner):
     errors = []
     types = checker.by_name
@@ -460,6 +480,8 @@ def lints(root, checker, files, modules, owner):
                 if re.search(r"\bstring_view\s+\w+\s*[({=]\s*(?:TCHAR_TO_|UTF8_TO_|ANSI_TO_)", ln) or \
                         re.search(r"\bconst\s+(?:char|ANSICHAR|UTF8CHAR|TCHAR|WIDECHAR)\s*\*\s*\w+\s*[({=]\s*(?:TCHAR_TO_|UTF8_TO_|ANSI_TO_)", ln):
                     errors.append((path, i, "keeps a pointer into a text conversion that is freed at the end of this line (use it in the same statement)"))
+            for i, cls in crowded_statics(raw):
+                errors.append((path, i, f"{cls} is exported: give each static member its own statement (C2487)"))
             # Replication.
             for body in re.finditer(r"(\w+)::GetLifetimeReplicatedProps\s*\(", raw):
                 cls = body.group(1)

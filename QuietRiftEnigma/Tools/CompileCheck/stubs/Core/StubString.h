@@ -278,8 +278,9 @@ DECLARE_LOG_CATEGORY_EXTERN(LogCore, Log, All);
 DECLARE_LOG_CATEGORY_EXTERN(LogInit, Log, All);
 DECLARE_LOG_CATEGORY_EXTERN(LogLoad, Log, All);
 namespace UE::Stub { inline void LogCategoryCheck(const FLogCategoryBase&, ELogVerbosity::Type) {} }
-#define UE_LOG(CategoryName, Verbosity, Format, ...) do { ::UE::Stub::LogCategoryCheck(CategoryName, ELogVerbosity::Verbosity); ::UE::Stub::Logf(Format, ##__VA_ARGS__); } while (0)
-#define UE_CLOG(Condition, CategoryName, Verbosity, Format, ...) do { if (Condition) { UE_LOG(CategoryName, Verbosity, Format, ##__VA_ARGS__); } } while (0)
+// 5.7's macros end in a block: "if (A) UE_LOG(...); else" does not build (C2181, seen 2026-12-23).
+#define UE_LOG(CategoryName, Verbosity, Format, ...) { ::UE::Stub::LogCategoryCheck(CategoryName, ELogVerbosity::Verbosity); ::UE::Stub::Logf(Format, ##__VA_ARGS__); }
+#define UE_CLOG(Condition, CategoryName, Verbosity, Format, ...) { if (Condition) { UE_LOG(CategoryName, Verbosity, Format, ##__VA_ARGS__); } }
 #define UE_LOGFMT(CategoryName, Verbosity, Format, ...) do { ::UE::Stub::LogCategoryCheck(CategoryName, ELogVerbosity::Verbosity); } while (0)
 #define UE_SUPPRESS(LogCategory, Verbosity, ExecuteIfUnsuppressed) { if (!LogCategory.IsSuppressed(ELogVerbosity::Verbosity)) { ExecuteIfUnsuppressed; } }
 

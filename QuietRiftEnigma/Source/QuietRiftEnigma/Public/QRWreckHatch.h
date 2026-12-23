@@ -46,7 +46,10 @@ public:
 	bool IsCleared() const;
 
 	// The body, cm. A room that is climbed to hangs this much higher.
-	static constexpr double HalfWide = 52.0, HalfDeep = 22.0, High = 205.0, RaisedCm = 230.0;
+	static constexpr double HalfWide = 52.0;
+	static constexpr double HalfDeep = 22.0;
+	static constexpr double High = 205.0;
+	static constexpr double RaisedCm = 230.0;
 
 	// IQRInteractable
 	virtual bool CanInteract_Implementation(AQRCharacter* By) const override;

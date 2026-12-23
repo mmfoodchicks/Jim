@@ -20,7 +20,8 @@ class USceneCaptureComponent : public USceneComponent
 	UPROPERTY() TArray<TWeakObjectPtr<UPrimitiveComponent>> HiddenComponents; UPROPERTY() TArray<TObjectPtr<AActor>> HiddenActors;
 	UPROPERTY() TArray<TWeakObjectPtr<UPrimitiveComponent>> ShowOnlyComponents; UPROPERTY() TArray<TObjectPtr<AActor>> ShowOnlyActors;
 	UPROPERTY() float LODDistanceFactor; UPROPERTY() float MaxViewDistanceOverride; UPROPERTY() int32 CaptureSortPriority;
-	UPROPERTY() TArray<FEngineShowFlagsSetting> ShowFlagSettings; UPROPERTY() FString ProfilingEventName;
+	UPROPERTY() UE_DEPRECATED(5.7, "use SetShowFlagSettings") TArray<FEngineShowFlagsSetting> ShowFlagSettings; UPROPERTY() FString ProfilingEventName;
+	const TArray<FEngineShowFlagsSetting>& GetShowFlagSettings() const;
 	UFUNCTION() void HideComponent(UPrimitiveComponent* InComponent); UFUNCTION() void HideActorComponents(AActor* InActor, const bool bIncludeFromChildActors = false);
 	UFUNCTION() void ShowOnlyComponent(UPrimitiveComponent* InComponent); UFUNCTION() void ShowOnlyActorComponents(AActor* InActor, const bool bIncludeFromChildActors = false);
 	UFUNCTION() void ClearShowOnlyComponents(); UFUNCTION() void ClearHiddenComponents(); UFUNCTION() void SetCaptureSortPriority(int32 NewCaptureSortPriority);

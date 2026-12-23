@@ -52,11 +52,11 @@ void AQRAssessmentTarget::BeginPlay()
 float AQRAssessmentTarget::TakeDamage(float DamageAmount, const FDamageEvent& DamageEvent, AController* EventInstigator, AActor* DamageCauser)
 {
 	const float Taken = Super::TakeDamage(DamageAmount, DamageEvent, EventInstigator, DamageCauser);
-	NotifyHit();
+	TakeHit();
 	return Taken;
 }
 
-void AQRAssessmentTarget::NotifyHit()
+void AQRAssessmentTarget::TakeHit()
 {
 	if (!QRAssessment::TargetStands(SinceHit)) return;
 	SinceHit = 0.f;
@@ -111,11 +111,11 @@ void AQRStrikePad::BeginPlay()
 float AQRStrikePad::TakeDamage(float DamageAmount, const FDamageEvent& DamageEvent, AController* EventInstigator, AActor* DamageCauser)
 {
 	const float Taken = Super::TakeDamage(DamageAmount, DamageEvent, EventInstigator, DamageCauser);
-	NotifyHit();
+	TakeHit();
 	return Taken;
 }
 
-void AQRStrikePad::NotifyHit()
+void AQRStrikePad::TakeHit()
 {
 	if (SinceBlow < 0.25f) return;   // one swing is one blow, however it is reported
 	SinceBlow = 0.f;
