@@ -188,17 +188,43 @@ int main(int Count, char** Given)
 		int Blows = 0, Said = 0;
 		while (Says(Strain) < 3)
 		{
-			Strain = Blow(Strain, 0, 3, 0.0);
+			Strain = Blow(Strain, 0, 3, 1.0);
 			++Blows;
 			assert(Says(Strain) >= Said);
 			Said = Says(Strain);
 		}
-		assert(Blows == 15);
-		assert(Blow(60.0, 3, 3, 0.0) == 60.0 && Blow(60.0, 1, 1, 0.0) == 60.0);      // all frames up: nothing more
-		assert(Blow(0.0, 1, 2, 0.0) == PerBlow / 2.0 && Blow(0.0, 0, 2, 0.5) == PerBlow / 2.0);
+		assert(Blows == 10);
+		assert(Blow(60.0, 3, 3, 1.0) == 60.0 && Blow(60.0, 1, 1, 1.0) == 60.0);      // all frames up: nothing more
+		assert(Blow(0.0, 1, 2, 1.0) == PerBlow / 2.0 && Blow(0.0, 0, 2, 0.5) == PerBlow / 2.0);
 		assert(Settled(50.0, 3.0) == 38.0 && Settled(5.0, 100.0) == 0.0);
-		// What stands in the hall alone does not bring it down, the deep room does.
-		assert(PerBlow * 4 * OreIn(ERoom::Hall) < FallsAt && PerBlow * 4 * OreIn(ERoom::Deep) > FallsAt);
+		// The first room warns and holds (at most 4 + 5 pieces in it), the deep
+		// one (at least 4 times 3) comes down.
+		assert(PerBlow * 9 >= CracksAt && PerBlow * 9 < FallsAt && PerBlow * 3 * OreIn(ERoom::Deep) > FallsAt);
+	}
+
+	// Eight caves: the first one small and near, everyone with room to lie in.
+	{
+		assert(QRCave::Count == 8 && Wanted[0].Size == ESize::Den && Wanted[0].Far <= 1500.0);
+		int Deepest = 0;
+		for (int N = 0; N < QRCave::Count; ++N)
+		{
+			assert(Wanted[N].Near >= 600.0 && Wanted[N].Far > Wanted[N].Near * 1.8);
+			if (N) assert(Wanted[N].Near > Wanted[N - 1].Near);
+			Deepest += Wanted[N].Size == ESize::Vein;
+		}
+		assert(Deepest >= 3 && ApartM > 2.0 * ReachM && ClearM > 2.0 * ReachM);
+		// Every kind of ore turns up in some cave, the rare ones only deep in.
+		bool Met[8] = {};
+		for (std::uint32_t Seed = 1; Seed < 200; ++Seed)
+			for (const ERoom R : {ERoom::Hall, ERoom::Side, ERoom::Ledge, ERoom::Deep, ERoom::Pocket})
+				for (int Nth = 0; Nth < OreIn(R); ++Nth)
+				{
+					const EFind What = Find(Seed, R, Nth, Seed % 2 == 0);
+					Met[int(What)] = true;
+					if (R == ERoom::Hall || R == ERoom::Side) assert(What != EFind::Darkglass && What != EFind::Sunwire && What != EFind::Magnet);
+				}
+		for (const bool B : Met) assert(B);
+		for (const FLeft& Thing : Crew) assert(Thing.Low >= 1 && Thing.High >= Thing.Low && Thing.Chance > 0.0 && Thing.Chance <= 1.0);
 	}
 	std::printf("cave rules: ok (up to %d triangles, %.0f ms of work for one cave)\n", Most, Slowest);
 	return 0;

@@ -59,7 +59,8 @@ public:
 	// so previously saved players, buildings and drops are never buried.
 	// 3 fits new dev runs to the test plate and protects the pod clearing.
 	// 4 adds outer relief and the creek to fitted 8 km sessions.
-	static constexpr int32 CurrentWorldGenVersion = 4;
+	// 5 has caves to walk into (AQRCave) instead of marked cave mouths.
+	static constexpr int32 CurrentWorldGenVersion = 5;
 
 	UPROPERTY(BlueprintReadOnly, Category = "QR|WorldGen")
 	int32 WorldGenVersion = CurrentWorldGenVersion;

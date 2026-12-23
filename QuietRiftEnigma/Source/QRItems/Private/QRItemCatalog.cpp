@@ -79,6 +79,9 @@ namespace QRItemCatalogImpl
 				TEXT("/Game/Meshes/Handheld/SM_QR_FieldFlake.SM_QR_FieldFlake");
 			T.FindChecked(FName(TEXT("TOL_STONE_PICK"))).MeshPath =
 				TEXT("/Game/Meshes/Handheld/SM_QR_FieldPick.SM_QR_FieldPick");
+			Add(TEXT("TOL_RESIN_TORCH"), TEXT("Resin Torch"),
+				TEXT("Fiber and resin on a stick. Burns while it is in the hand, faster in the rain. L puts it out and lights it again."),
+				C::Tool, 0.8f, 1, 100.0f, nullptr, nullptr, 1, 2);
 			Add(TEXT("WPN_STONE_AXE"), TEXT("Stone Axe"),
 				TEXT("A ground stone head lashed to a stick. Fells trees for logs."),
 				C::Tool, 1.4f, 1, 60.0f, TEXT("Tool.Axe"), nullptr, 1, 3);
@@ -432,6 +435,15 @@ bool FQRItemCatalog::GetSpec(FName ItemId, FQRItemSpec& Out)
 	else if (Id == TEXT("EQP_PACK_FRAME"))
 	{
 		S.MeshPath = TEXT("/Game/Meshes/Handheld/SM_EQP_TRAVOIS.SM_EQP_TRAVOIS");
+	}
+	// Light to carry, until it has bodies of its own (ART_NEEDED.md).
+	else if (Id == TEXT("TOL_RESIN_TORCH"))
+	{
+		S.MeshPath = TEXT("/Game/Meshes/weapons_assets/SM_WPN_WOOD_CLUB.SM_WPN_WOOD_CLUB");
+	}
+	else if (Id == TEXT("EQP_HEADLAMP"))
+	{
+		S.MeshPath = TEXT("/Game/Meshes/AmmoAttachments/SM_ATT_RED_DOT.SM_ATT_RED_DOT");
 	}
 	// The map eyepiece has no body yet: a small sight stands in.
 	else if (Id == TEXT("EQP_MAP_EYEPIECE"))

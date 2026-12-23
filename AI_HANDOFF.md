@@ -25,7 +25,7 @@ First commit `4a068968`; everything on the branch after `0099a3c3` (the last bui
 | Crafting, building | Fires and forges burn fuel, no recipe creates mass, all 278 recipes and 68 projects reachable, guests can build, craft and research, costs draw from depots | [03](Audits/2026-12-22/03_crafting_building.md), [05](Audits/2026-12-22/05_recipes_fuel.md) |
 | Electric power, studies | Generator, solar, wind, battery, relay, floodlight, heater; brownout and breaker. Studies tab at the Research Bench; each study changes a number in the game | [09](Audits/2026-12-22/09_power_micro_research.md) |
 | Colony | Crops answer to soil, water, spores and hands. Guests run settlement, depot, missions and recruiting through `UQRColonyRelayComponent` and read `UQRColonyBoardComponent` | [06](Audits/2026-12-22/06_review_crafting_colony.md), [10](Audits/2026-12-22/10_ui_guest_colony.md) |
-| Colony at work | People tire, sleep and slip up; cook, researcher, engineer and hunter do real work; depots by kind with porters who sort; low morale brings refusals, notice and leaving; heads move idle hands; stock wishes, drills, a change of guard, medicine fetched; 96 of 124 leader requests | [21](Audits/2026-12-22/21_colony_work.md) |
+| Colony at work | People tire, sleep and slip up; cook, researcher, engineer and hunter do real work; depots by kind with porters who sort; low morale brings refusals, notice and leaving; heads move idle hands; stock wishes, drills, a change of guard, medicine fetched; 99 of 124 leader requests | [21](Audits/2026-12-22/21_colony_work.md) |
 | Food safety | Each world decides which plants and animals are poisonous and how; doses add up; taste, test, study; four sicknesses with a cure each; drying rack, sealed crate, cold store; the colony eats what it knows | [20](Audits/2026-12-22/20_food_safety.md) |
 | Defence, raids | Watch post, safe room, rally point, ammunition locker, gate; raiders come for something, break in, fill a sack and run; walls break and mend; a report in the journal; a gun nest and a sentry turret with rounds, wear and power | [23](Audits/2026-12-22/23_base_defence.md) |
 | Player, inventory | Item numbers in one table (`DT_ItemStats.csv`). Stacks merge, packs swap with contents, clothes and armour wear, use and fit from the item menu. Breath, load, footsteps, crouch, vault, clear refusals. Reviewed by Fable | [13](Audits/2026-12-22/13_player_inventory_review.md) |
@@ -43,6 +43,7 @@ First commit `4a068968`; everything on the branch after `0099a3c3` (the last bui
 | People leaving together | A group that says so days ahead, their own camp, coming home; the end of a colony | [31](Audits/2026-12-22/31_breakaway_and_collapse.md) |
 | World's edge, half-done work | Dust and wind at the rim, a net under the ground, half-chopped trees and half-butchered bodies saved | [32](Audits/2026-12-22/32_world_leftovers.md) |
 | Finding the way, storms | People walk round walls and rocks and through doors; they go under a roof in a storm and see less in it | [33](Audits/2026-12-22/33_finding_the_way.md) |
+| Caves, carried light | Eight hollow rocks a world with rooms, ore, a roof that falls, timber frames; a resin torch and a headlamp on L | [35](Audits/2026-12-22/35_caves.md), [36](Audits/2026-12-22/36_carried_light.md) |
 | Editor scripts | One button, `qr_update.py`; stale scripts listed as such | [07](Audits/2026-12-22/07_editor_scripts.md) |
 
 **Rules to keep:**
@@ -52,7 +53,7 @@ First commit `4a068968`; everything on the branch after `0099a3c3` (the last bui
 - `DT_ItemStats.csv` is read as text at startup and is the source of truth for weight, size, stack, durability, food and armour. Edit it by hand and restart; no reimport.
 - The whole batch is save v16. Until it ships, new fields go into the same v15 → v16 step.
 
-**Open, biggest first** (the ordered list is [CODE_BACKLOG.md](CODE_BACKLOG.md)): the first Unreal build and play test of all of this, terrain, the leader requests that name things the game now has. Then the art in [ART_NEEDED.md](ART_NEEDED.md): first-person hands, power models, prologue ship and sound.
+**Open, biggest first** (the ordered list is [CODE_BACKLOG.md](CODE_BACKLOG.md)): the first Unreal build and play test of all of this, terrain. No art until all code is done, then ask the user for a directive (2026-12-23); the list is [ART_NEEDED.md](ART_NEEDED.md): first-person hands, power models, prologue ship and sound.
 
 ## 2026-12-21 | Claude | Fable sign-off on hands, chase and VERA: 11 findings fixed
 

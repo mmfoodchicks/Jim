@@ -1,5 +1,6 @@
 #include "QRProceduralScatterActor.h"
 #include "QRRemnantSite.h"
+#include "QRCave.h"
 #include "QRBiomeProfile.h"
 #include "QRCrashClearing.h"
 #include "QRWildlands.h"
@@ -220,7 +221,7 @@ bool AQRProceduralScatterActor::TryPlaceOne(
 			return false;
 	}
 
-	if (AQRRemnantSite::Covers(W, Hit.ImpactPoint)) return false;
+	if (AQRRemnantSite::Covers(W, Hit.ImpactPoint) || AQRCave::Covers(W, Hit.ImpactPoint)) return false;
 
 	// WorldGen integration — once the XY is known, ask the subsystem
 	// what biome owns the cell and swap to that biome's palette.

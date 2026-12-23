@@ -215,7 +215,7 @@ FString QRMissionErrand::Roughly(const FVector& From, const FVector& To)
 namespace QRMissionErrandParts
 {
 	// Names that are no names of their own: small letters in a sentence.
-	static const TCHAR* const Common[] = { TEXT("Wreck"), TEXT("Cave Mouth"), TEXT("Thermal Vent Field"), TEXT("Flooded Sinkhole"),
+	static const TCHAR* const Common[] = { TEXT("Wreck"), TEXT("Cave Mouth"), TEXT("Cave"), TEXT("Shallow Cave"), TEXT("Deep Cave"), TEXT("Thermal Vent Field"), TEXT("Flooded Sinkhole"),
 		TEXT("Ice Tunnel"), TEXT("Meteor Impact Field"), TEXT("Listening post"), TEXT("Forward post"), TEXT("Hardpoint"), TEXT("Inner sanctum") };
 }
 

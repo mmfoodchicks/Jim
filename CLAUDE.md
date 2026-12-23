@@ -21,10 +21,13 @@ scoped tight. The user pays for every agent; no fan-outs beyond these four.
 
 **2026-12-22 core gameplay pass:** `Audits/2026-12-22/01` … `33`, one
 report per area with what changed, what is open and a PIE check list.
-**Direction (user, 2026-12-22): code the whole game before any more art.**
+**Direction (user, 2026-12-22, repeated 2026-12-23): code the whole game before
+any more art. No models, no textures, no Blender, not even a check render: it
+"absolutely kills our usage". When ALL the code is done, stop and ask the user
+for a directive about art and models; do not start on them by yourself.**
 What is left to write is in `CODE_BACKLOG.md` (tick a line in the commit
 that closes it); every missing model or sound goes into `ART_NEEDED.md`
-with its stand-in, and art resumes when the code is done. ATLAS is parked
+with its stand-in. ATLAS is parked
 too; the prologue, farming and leader missions stay in. Codex is offline:
 art and code are both Claude's.
 
@@ -321,7 +324,7 @@ the reverse). Keep it that way.
   a double, food knowledge, predators, defence and spoils, colonist
   tiredness, pens, herds and the dog, side quests, contracts of other camps
   (what was agreed, when each camp last asked), Remnant sites with holders,
-  leads and the Root Cause ending, people who leave together, their camps and
+  leads and the Root Cause ending, caves (roof, frames, falls), people who leave together, their camps and
   the end of a colony (`Legacy`), printer stabilizer and what a job has
   already taken (`CraftPaid`), strokes in half-chopped trees and half-butchered
   bodies, scouts' storm hours, the look and identity of host and guests, an
@@ -329,7 +332,7 @@ the reverse). Keep it that way.
   (a file without it was cut short: load the `_bak`) —
   hotbar, ground-item, camp, world, remnant, guest, fauna, mount, sled, map,
   weather, story, neighbour, predator, food-knowledge, defence, pen, herd, dog,
-  quest, Remnant-site, legacy, level-bench and carcass capture live in `AQRGameMode` as the documented
+  quest, Remnant-site, cave, legacy, level-bench and carcass capture live in `AQRGameMode` as the documented
   module-boundary exception): all capture/apply
   logic lives in `FQRSaveSnapshot` (`QRSaveNet/QRSaveSnapshotLibrary`).
   A system persists iff it has a Capture/Apply pair there — never
@@ -510,7 +513,7 @@ Genuinely-missing gaps, in priority order (see §N of
    FetchItem for `FOD_LATTICE_TUBER`. Colonists eat 0.5 food/day from
    the depots at each day rollover. Leader state saves in
    `LeaderStates` (save v6). Moral Compass math is in
-   `UpdateCampAlignment`. `UQRMissionDirector` offers 96 of the sheet's 124
+   `UpdateCampAlignment`. `UQRMissionDirector` offers 99 of the sheet's 124
    directives (`QRLeaderDirectives.cpp`, `DT_LeaderDirectiveBindings.csv`),
    and heads move idle hands between them (report 21).
 8. **Faction raid leader experience bands** — ✅ closed 2026-06-11.
@@ -656,7 +659,8 @@ Genuinely-missing gaps, in priority order (see §N of
     safety (20); colony at work (21); locked wreck rooms (22); base defence
     and raids that steal (23); weather (24); workshop, dismantling, rough and
     match rounds (26); character creator, Wash Stand, Map Eyepiece (30);
-    world edge (32); the pod (34). Numbers are reports in
+    world edge (32); the pod (34); caves with ore and a roof that falls (35);
+    torch and headlamp on L (36). Numbers are reports in
     `Audits/2026-12-22/`. Next: the first Unreal build and play test, terrain.
 
 Build-blockers (urgent — gameplay fails without these):

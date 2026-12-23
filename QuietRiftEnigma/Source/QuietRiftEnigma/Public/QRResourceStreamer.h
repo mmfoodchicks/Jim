@@ -19,6 +19,7 @@ struct FQRResourceSlot
 	EQRNodeKind Kind = EQRNodeKind::Stone;
 	int32      Variant = 0;
 	float      Yaw = 0.0f;
+	TOptional<double> Floor;              // in a cave: its floor here, instead of the ground outside
 };
 
 // Remembered state of a node that differs from full-grown.

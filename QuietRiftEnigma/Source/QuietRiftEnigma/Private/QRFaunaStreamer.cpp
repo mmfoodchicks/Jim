@@ -8,6 +8,7 @@
 #include "QRWildlifeBase.h"
 #include "QRMountHusbandryComponent.h"
 #include "QRRemnantSite.h"
+#include "QRCave.h"
 #include "QRResourceStreamer.h"
 #include "QRWaterSource.h"
 #include "QRCrashClearing.h"
@@ -787,7 +788,8 @@ bool AQRFaunaStreamer::FindGround(const FVector& XY, FHitResult& Hit) const
 	const AQRCrashClearing* Site = Cast<AQRCrashClearing>(A);
 	const bool bGround = A && !A->IsA<AVolume>()
 		&& ((Site && Site->IsTerrain(Hit.GetComponent())) || A->IsA<AStaticMeshActor>() || A->IsA<ABrush>()
-			|| A->GetClass()->GetName().Contains(TEXT("Landscape")));
+			|| A->GetClass()->GetName().Contains(TEXT("Landscape")))
+		&& !AQRCave::Covers(W, Hit.ImpactPoint);
 	const UPrimitiveComponent* Floor = Hit.GetComponent();
 	return bGround && Floor && Floor->GetCollisionResponseToChannel(ECC_Pawn) == ECR_Block && Hit.ImpactNormal.Z > 0.0;
 }

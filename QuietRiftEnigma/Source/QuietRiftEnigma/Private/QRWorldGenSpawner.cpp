@@ -1,4 +1,5 @@
 #include "QRWorldGenSpawner.h"
+#include "QRCave.h"
 #include "QRWorldGenSubsystem.h"
 #include "QRFaunaSpawnRule.h"
 #include "QRRemnantSite.h"
@@ -198,6 +199,7 @@ void AQRWorldGenSpawner::PopulateDefaultCrashTemplates()
 	// AvionicsWreck — electronics + early Remnant artifacts
 	{
 		FQRCrashLootTemplate T;
+		T.Entries.Add(MakeEntry(TEXT("EQP_HEADLAMP"),         1, 1, 0.40f));
 		T.Entries.Add(MakeEntry(TEXT("RAW_CIRCUIT_BOARD"),    2, 5, 0.85f));
 		T.Entries.Add(MakeEntry(TEXT("ATT_OPTIC_SCOPE"),      1, 1, 0.35f));
 		T.Entries.Add(MakeEntry(TEXT("REM_ART_DATA_SHARD"),   1, 2, 0.25f));
@@ -221,6 +223,7 @@ void AQRWorldGenSpawner::PopulateDefaultCrashTemplates()
 		T.Entries.Add(MakeEntry(TEXT("FOD_RATION_BAR"),       1, 4, 0.55f));
 		T.Entries.Add(MakeEntry(TEXT("RAW_FABRIC"),           2, 6, 0.75f));
 		T.Entries.Add(MakeEntry(TEXT("TOL_LIGHTER"),          1, 1, 0.45f));
+		T.Entries.Add(MakeEntry(TEXT("EQP_HEADLAMP"),         1, 1, 0.20f));
 		T.Entries.Add(MakeEntry(TEXT("REF_SAWBLADE_PATTERN"), 1, 1, 0.60f));
 		T.Entries.Add(MakeEntry(TEXT("REF_SURVIVAL_MANUAL"), 1, 1, 0.40f));
 		T.Entries.Add(MakeEntry(TEXT("MAT_CLOTH_PATCH"),    2, 4, 0.80f));   // torn clothing
@@ -528,6 +531,19 @@ void AQRWorldGenSpawner::SpawnOnePOI(const FQRPOIPlacement& P, const UQRWorldGen
 	}
 	// Seed-derived yaw (shared with the resource streamer's POI clusters).
 	const FRotator Rot(0.0f, AQRMinorPOIActor::PlacementYaw(Sub->WorldSeed, P.WorldLocation), 0.0f);
+
+	if (P.ArchetypeId == TEXT("CaveMouthDeepVein"))
+	{
+		// Its number is its place in the list, for its name in saves.
+		int32 Number = 0;
+		for (const FQRPOIPlacement& Q : Sub->POIPlacements)
+		{
+			if (&Q == &P) break;
+			Number += Q.ArchetypeId == P.ArchetypeId;
+		}
+		if (AQRCave* Cave = AQRCave::Raise(GetWorld(), Number, Sub->WorldSeed, SpawnLoc, Rot.Yaw, P.BiomeTag)) SpawnedActors.Add(Cave);
+		return;
+	}
 
 	// 1. POIArchetypeTable override path — if set and a row matches
 	//    the archetype id, use the table's actor class + loot.
@@ -1379,6 +1395,8 @@ void AQRWorldGenSpawner::BeginCaves()
 	if (!W || !CaveEntranceClass) return;
 	UQRWorldGenSubsystem* Sub = W->GetSubsystem<UQRWorldGenSubsystem>();
 	if (!Sub || !Sub->bGenerated) return;
+	// Since v5 caves are placed with the other sites, eight and real ones.
+	if (Sub->WorldGenVersion >= 5) return;
 
 	CaveRng.Initialize(Sub->WorldSeed ^ 0x0CAFE100);
 	bCavePassActive = true;

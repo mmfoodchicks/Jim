@@ -16,6 +16,7 @@
 #include "QRVaultComponent.h"
 #include "QRHotbarComponent.h"
 #include "QRPlayerLook.h"
+#include "QRCarriedLightComponent.h"
 #include "QREyepieceComponent.h"
 #include "QRCreatorWidget.h"
 #include "QRWashStand.h"
@@ -214,6 +215,7 @@ AQRCharacter::AQRCharacter()
 	Hotbar        = CreateDefaultSubobject<UQRHotbarComponent>(TEXT("Hotbar"));
 	LookComp      = CreateDefaultSubobject<UQRLookComponent>(TEXT("LookComp"));
 	Eyepiece      = CreateDefaultSubobject<UQREyepieceComponent>(TEXT("Eyepiece"));
+	CarriedLight  = CreateDefaultSubobject<UQRCarriedLightComponent>(TEXT("CarriedLight"));
 	Build         = CreateDefaultSubobject<UQRBuildModeComponent>(TEXT("Build"));
 	HandCrafting  = CreateDefaultSubobject<UQRCraftingComponent>(TEXT("HandCrafting"));
 	Exposure      = CreateDefaultSubobject<UQRExposureComponent>(TEXT("Exposure"));
@@ -811,6 +813,10 @@ void AQRCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCompone
 		if (WhistleAction)
 		{
 			EI->BindAction(WhistleAction, ETriggerEvent::Started, this, &AQRCharacter::OnWhistlePressed);
+		}
+		if (LightAction)
+		{
+			EI->BindAction(LightAction, ETriggerEvent::Started, this, &AQRCharacter::OnLightPressed);
 		}
 
 		// Per-slot bindings carry the slot index as a payload, so the same

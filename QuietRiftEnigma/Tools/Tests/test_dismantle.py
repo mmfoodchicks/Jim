@@ -53,6 +53,7 @@ WEAPONS = os.path.join(SOURCE, "QRCombatThreat", "Private", "QRWeaponComponent.c
 # Craftable things with no row on purpose: nothing worth keeping is in them.
 NOTHING_IN_IT = {
     "TOL_STONE_FLAKE": "one chip of stone",
+    "TOL_RESIN_TORCH": "resin and fiber that have burned, on a charred stick",
     "WPN_BONE_KNIFE": "a carved bone does not grow back",
     "KIT_MILITIA_BASIC": "refused: a worn pistol packed in it would come out as new",
 }

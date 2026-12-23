@@ -303,18 +303,55 @@ namespace QRCave
 		return All;
 	}
 
+	// What the ore is. Deeper in it is better; cold country has its own.
+	enum class EFind : unsigned char { Stone, Flux, Razor, Glass, Frost, Magnet, Sunwire, Darkglass };
+	inline EFind Find(std::uint32_t Seed, ERoom Room, int Nth, bool bCold)
+	{
+		const double Roll = Rand(Seed, 8400u + std::uint32_t(Room), std::uint32_t(Nth));
+		switch (Room)
+		{
+		case ERoom::Hall:   return Nth == 0 ? EFind::Flux : Roll < 0.6 ? EFind::Stone : EFind::Razor;
+		case ERoom::Side:   return Roll < 0.45 ? EFind::Flux : Roll < 0.7 ? EFind::Glass : EFind::Razor;
+		case ERoom::Ledge:  return bCold || Roll < 0.4 ? EFind::Frost : Roll < 0.75 ? EFind::Magnet : EFind::Glass;
+		case ERoom::Deep:   return Nth == 0 ? EFind::Magnet : Nth == 1 ? EFind::Sunwire : bCold && Roll < 0.5 ? EFind::Frost
+			: Roll < 0.45 ? EFind::Darkglass : Roll < 0.75 ? EFind::Magnet : EFind::Sunwire;
+		default:            return Nth == 0 ? EFind::Darkglass : EFind::Sunwire;
+		}
+	}
+
+	// ── Where in the world ───────────────────────────────────────
+	// Metres from where the players start. The first one is close: a small one
+	// to learn in. Every world has them in this order; the others lie further
+	// out and go deeper.
+	struct FWant { ESize Size; double Near, Far; };
+	inline constexpr FWant Wanted[] = {
+		{ESize::Den, 620.0, 1500.0}, {ESize::Working, 900.0, 2600.0}, {ESize::Den, 1300.0, 3600.0}, {ESize::Vein, 1500.0, 4500.0},
+		{ESize::Working, 2000.0, 6000.0}, {ESize::Vein, 2500.0, 9000.0}, {ESize::Den, 3000.0, 14000.0}, {ESize::Vein, 3500.0, 20000.0},
+	};
+	constexpr int Count = int(sizeof(Wanted) / sizeof(Wanted[0]));
+	constexpr double ApartM = 900.0, ClearM = 260.0;   // from the next cave, from anything else
+
+	// What a survey crew left in the last room, once: the design has crews in
+	// the caves, not their list.
+	struct FLeft { const char* Item; int Low, High; double Chance; };
+	inline constexpr FLeft Crew[] = {
+		{"MAT_BINDING_ROPE", 1, 3, 1.0}, {"MED_BANDAGE", 1, 2, 0.8}, {"FOD_RATION_BAR", 1, 2, 0.7}, {"CON_BATTERY_CELL", 1, 1, 0.45},
+		{"MAT_SPARKSTONE_CORE", 1, 2, 0.6}, {"CMP_FASTENER_SET", 1, 2, 0.5}, {"MED_SPLINT", 1, 1, 0.5},
+	};
+
 	// ── The roof ─────────────────────────────────────────────────
-	// Every blow of a pick loosens it. Frames of timber hold it: with all of a
+	// Every piece of ore broken out loosens it. Frames of timber hold it: with all of a
 	// room's frames up nothing comes down, however long somebody digs there.
 	constexpr int Frames(ERoom R) { return R == ERoom::Deep ? 3 : R == ERoom::Hall ? 2 : 1; }
-	constexpr double PerBlow = 7.0, CreakAt = 50.0, CracksAt = 75.0, FallsAt = 100.0;
+	constexpr double PerBlow = 10.0, CreakAt = 50.0, CracksAt = 75.0, FallsAt = 100.0;
 	constexpr double SettlesPerHour = 4.0, FrameTakes = 15.0, AfterFall = 20.0;
 	constexpr double WarnSeconds = 2.4;     // from the first stones to the roof
 	constexpr double FallHurts = 42.0, FrameSavesCm = 170.0;
-	inline double Blow(double Strain, int Up, int Wanted, double Habit)
+	// Share: what the colony's study leaves of it (1 = nothing studied).
+	inline double Blow(double Strain, int Up, int Need, double Share)
 	{
-		const double Open = Wanted <= 0 ? 0.0 : 1.0 - double(std::min(Up, Wanted)) / Wanted;
-		return std::min(FallsAt, Strain + PerBlow * Open * (1.0 - std::clamp(Habit, 0.0, 0.9)));
+		const double Open = Need <= 0 ? 0.0 : 1.0 - double(std::min(Up, Need)) / Need;
+		return std::min(FallsAt, Strain + PerBlow * Open * std::clamp(Share, 0.1, 1.0));
 	}
 	inline double Settled(double Strain, double Hours) { return std::max(0.0, Strain - SettlesPerHour * std::max(0.0, Hours)); }
 	// 0 quiet, 1 creaks, 2 cracks, 3 comes down.
@@ -469,7 +506,7 @@ namespace QRCave
 					for (int N = 0; N < 8; ++N) { Here[N] = Got(I + (N & 1), J + (N >> 1 & 1), K + (N >> 2)); In += Here[N] < 0.0; }
 					if (In == 0 || In == 8) continue;
 					FPoint Sum;
-					int Count = 0;
+					int Cut = 0;
 					for (int N = 0; N < 8; ++N)
 						for (const int Bit : {1, 2, 4})
 						{
@@ -478,11 +515,11 @@ namespace QRCave
 							Sum.X += (N & 1) + (Bit == 1 ? T : 0.0);
 							Sum.Y += (N >> 1 & 1) + (Bit == 2 ? T : 0.0);
 							Sum.Z += (N >> 2) + (Bit == 4 ? T : 0.0);
-							++Count;
+							++Cut;
 						}
 					const FPoint Base = Corner(I, J, K);
 					Index[size_t(Of(I, J, K))] = int(Points.size());
-					Points.push_back({Base.X + Sum.X / Count * Cell, Base.Y + Sum.Y / Count * Cell, Base.Z + Sum.Z / Count * Cell});
+					Points.push_back({Base.X + Sum.X / Cut * Cell, Base.Y + Sum.Y / Cut * Cell, Base.Z + Sum.Z / Cut * Cell});
 					FPoint G;
 					for (int N = 0; N < 8; ++N)
 					{

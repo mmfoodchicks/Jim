@@ -37,7 +37,7 @@ namespace QRMicro
 		bool Live = true;       // false: nothing in the game reads it yet, so it is not sold
 	};
 
-	inline constexpr std::array<Def, 15> Table{{
+	inline constexpr std::array<Def, 16> Table{{
 		{"MR_HARVEST_YIELD_WOOD", "Improved Wood Harvest", "Materials", "HarvestYield_Wood", 0.05f, 5, 50.f,
 			{{"MAT_SMOKEBARK_RESIN", 1}}, "wood from each tree"},
 		{"MR_HARVEST_YIELD_STONE", "Improved Stone Harvest", "Materials", "HarvestYield_Stone", 0.05f, 5, 50.f,
@@ -62,6 +62,8 @@ namespace QRMicro
 			{{"MAT_THORN_QUILL", 3}}, "distance at which guards spot raiders"},
 		{"MR_RAID_EARLY_WARNING", "Raid Early Warning", "Military", "RaidDetectionLeadTime", 0.15f, 3, 100.f,
 			{{"CMP_WIRE_COIL", 2}, {"CMP_FUSE_PACK", 1}}, "warning time before a raid arrives"},
+		{"MR_SHORING_HABIT", "Shoring Habit", "Materials", "CaveInReduction", 0.1f, 5, 70.f,
+			{{"MAT_FLUX_PEBBLE", 2}, {"MAT_CLEAR_GRIT", 2}}, "how fast digging loosens the roof of a cave"},
 		{"MR_LEATHER_YIELD", "Tanning Efficiency", "Materials", "HarvestYield_Leather", 0.08f, 5, 60.f,
 			{{"MAT_SMOKEBARK_RESIN", 1}, {"MAT_BOAR_HIDE", 1}}, "leather sheets from each tanning"},
 		{"MR_FUEL_EFFICIENCY", "Generator Fuel Efficiency", "Electronics", "FuelConsumptionReduction", 0.08f, 5, 80.f,

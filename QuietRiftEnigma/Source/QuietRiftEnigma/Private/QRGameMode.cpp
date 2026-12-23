@@ -47,6 +47,7 @@
 #include "QRWorldGenSeedActor.h"
 #include "QRWorldGenSpawner.h"
 #include "QRRemnantSite.h"
+#include "QRCave.h"
 #include "QRItemInstance.h"
 #include "QRCampFood.h"
 #include "QRWorkdayRules.h"
@@ -700,6 +701,10 @@ void AQRGameMode::RestoreSavedWorldState(const FQRGameSaveData& Data)
 			}
 			for (const FQRRemnantSaveData& Row : Data.Remnants) if (Row.Id == It->SiteId) It->Restore(Row);
 		}
+		TArray<AQRCave*> Caves;
+		AQRCave::All(W, Caves);
+		for (AQRCave* Cave : Caves)
+			for (const FQRCaveSaveData& Row : Data.Caves) if (Row.Id == Cave->SiteId()) Cave->Restore(Row);
 	}
 	if (Looted && !Data.bWorldItemsCaptured)
 	{
@@ -1006,6 +1011,7 @@ void AQRGameMode::ApplyLoadedDataToPlayer(AQRCharacter* Player)
 	const FVector& SavedLoc = PendingLoadedData.PlayerData.WorldLocation;
 	if (!SavedLoc.IsNearlyZero())
 	{
+		AQRCave::MakeSure(GetWorld(), SavedLoc);
 		Player->SetActorLocation(SavedLoc);
 	}
 	else if (bHasSurfaceStart)
@@ -1587,6 +1593,10 @@ bool AQRGameMode::BuildSaveData(FQRGameSaveData& Data)
 			}
 			if (!It->SiteId.IsNone()) It->Capture(Data.Remnants.AddDefaulted_GetRef());
 		}
+		TArray<AQRCave*> Caves;
+		AQRCave::All(SW, Caves);
+		Data.Caves.Reset();
+		for (const AQRCave* Cave : Caves) Cave->Capture(Data.Caves.AddDefaulted_GetRef());
 	}
 	// Harvested nodes (resource streamer), per 250 m tile.
 	Data.ChunkDeltas.Reset();
@@ -2052,6 +2062,7 @@ void AQRGameMode::WelcomeGuest(APlayerController* PC)
 	RestoreHotbarFrom(Guest, Record->HotbarSlotItemIds, Record->HotbarSlotGuids, Record->HotbarActiveSlot);
 	if (!Record->PlayerData.WorldLocation.IsNearlyZero())
 	{
+		AQRCave::MakeSure(GetWorld(), Record->PlayerData.WorldLocation);
 		Guest->SetActorLocation(Record->PlayerData.WorldLocation, /*bSweep*/ false, nullptr,
 			ETeleportType::TeleportPhysics);
 	}

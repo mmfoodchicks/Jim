@@ -103,6 +103,11 @@ stops the game from running. Add a line whenever code ships with a stand-in.
 | Box or mark for rough and for match rounds | as the good rounds | the good round; the word before the name tells them apart |
 | Wash Stand with bowl and mirror | 88 x 50 x 184 cm | logs, planks, a grey cylinder and a plate |
 | Map Eyepiece | 6 cm | the red dot sight |
+| Resin Torch: a stick with fiber and resin wound round its end, also burnt down | 55 cm | the wooden club with the Fab camp fire on its end |
+| Headlamp on a strap, in the hand and on a head | 7 cm lamp | the red dot sight; nothing on the head |
+| Rock for caves: big overhanging slabs, a mouth, drip stones, a wet floor | rooms 6 to 16 m across | rock made in code with the scanned rock material |
+| Mine timber: two posts and a beam, and the same broken | 2.6 m | `SingleLog1` three times |
+| Fallen rock that fills a passage | 3 x 3 m | ScifiJungle boulders |
 | Silted water intake; loose slope to shore up | 1.6 m; 2 m | `SM_Debris_Dry_Rocks1`; `SingleLog1` |
 | Signal mast with a bell; boundary light on a pole, both also lying down | 2.4 m; 1.6 m | `SM_antenna_01` |
 | Ammunition crate of the Concordat; raiders' crate and a store under a tarp | 0.9 m; 1.0 and 1.1 m | `SM_Crate_01a`, no tarp |
@@ -176,6 +181,8 @@ canopy, the moon and Jupiter as seen from orbit. Names and rules:
 |---|---|
 | Dust storm, vent rumble, magnetic hum, ice fog, the wind before a storm | one wind loop for all; heat has none |
 | A bell for a drill, about 1 s | the raid alarm |
+| A cave: dripping water, a roof that creaks, stones, the fall | a door creak, one rock, large debris and an explosion, pitched down; no dripping |
+| A torch: catching fire, crackling, going out | one whoosh; no crackle |
 | Burst of a mounted gun; motor of a sentry turret | one ordinary shot for each burst; no motor |
 | A call for each animal, warning sounds for hunters | shared pack sounds |
 | Dog: bark, growl, whine | one creature call at a higher pitch |

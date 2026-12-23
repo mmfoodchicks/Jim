@@ -383,6 +383,9 @@ const TMap<FName, FQRRecipeTableRow>& UQRCraftingComponent::GetBuiltinRecipes()
 			{ { TEXT("MAT_BRANCH"), 2 }, { TEXT("MAT_BINDING_ROPE"), 1 } } },
 		{ TEXT("RC_HAND_STONE_FLAKE"),  TEXT("Knap a Stone Flake"), TEXT("TN_PRIM_KNAPPING"), TEXT("TOL_STONE_FLAKE"),  1, 4.0f,
 			{ { TEXT("MAT_SPARKSTONE_SHARD"), 1 }, { TEXT("MAT_STONE_CHUNK"), 1 } } },
+		// Light in the hand (qr_append_light_items.py).
+		{ TEXT("RC_HAND_RESIN_TORCH"),  TEXT("Resin Torch"),        TEXT("TN_PRIM_FIRE"),     TEXT("TOL_RESIN_TORCH"),  1, 6.0f,
+			{ { TEXT("MAT_BRANCH"), 1 }, { TEXT("MAT_FIBER_BUNDLE"), 1 }, { TEXT("MAT_RESIN_NODULE"), 1 } } },
 		{ TEXT("RC_HAND_WOOD_CLUB"),    TEXT("Wooden Club"),        TEXT("TN_PRIM_CORDAGE"),  TEXT("WPN_WOOD_CLUB"),    1, 5.0f,
 			{ { TEXT("MAT_BRANCH"), 4 }, { TEXT("MAT_BINDING_ROPE"), 1 } } },
 		{ TEXT("RC_HAND_STONE_AXE"),    TEXT("Stone Axe"),          TEXT("TN_PRIM_HAFTING"),  TEXT("WPN_STONE_AXE"),    1, 8.0f,

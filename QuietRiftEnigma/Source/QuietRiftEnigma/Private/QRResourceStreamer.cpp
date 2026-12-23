@@ -1,4 +1,5 @@
 #include "QRResourceStreamer.h"
+#include "QRCave.h"
 #include "QRRemnantSite.h"
 #include "QRTileRings.h"
 #include "QRCrashClearing.h"
@@ -58,6 +59,7 @@ namespace
 	constexpr int32 QRStarterSlotBase  = 1000;
 	constexpr int32 QRStarterWaterSlot = QRStarterSlotBase + 9;
 	constexpr int32 QRPOISlotBase      = 2000;
+	constexpr int32 QRCaveSlotBase     = 90000;    // + 32 for each cave
 	// Forage litter (sticks / loose stones): 100000 + n, starter litter
 	// 1020 + n -- both clear of every range above.
 	constexpr int32 QRForageSlotBase        = 100000;
@@ -671,6 +673,27 @@ void AQRResourceStreamer::BuildTileSlots(const FIntPoint& Tile, TArray<FQRResour
 			Out.Add(S);
 		}
 	}
+	// Ore in the caves that begin or end in this tile.
+	TArray<AQRCave*> Caves;
+	AQRCave::All(GetWorld(), Caves);
+	for (const AQRCave* Cave : Caves)
+	{
+		if (FVector2D::DistSquared(FVector2D(Cave->GetActorLocation()), Origin + FVector2D(T, T) * 0.5) > FMath::Square(T + 12000.0)) continue;
+		TArray<AQRCave::FOre> Ore;
+		Cave->ListOre(Ore);
+		for (const AQRCave::FOre& One : Ore)
+		{
+			if (One.Nth >= 32 || TileAt(One.Where) != Tile) continue;
+			FQRResourceSlot S;
+			S.Slot    = QRCaveSlotBase + Cave->GetIndex() * 32 + One.Nth;
+			S.XY      = FVector2D(One.Where);
+			S.Kind    = One.Kind;
+			S.Variant = One.Nth * 7 + Cave->GetIndex();
+			S.Yaw     = float(One.Yaw);
+			S.Floor   = One.Where.Z;
+			Out.Add(S);
+		}
+	}
 	// Same world lattice as the visual canopy. These sparse Glassbarks
 	// belong exclusively to the resource streamer, including when felled.
 	const AQRCrashClearing* Site = GM ? GM->GetCrashClearing() : nullptr;
@@ -718,7 +741,7 @@ bool AQRResourceStreamer::TraceGround(const FVector2D& XY, FVector& OutLoc, floa
 	{
 		return false;
 	}
-	if (AQRRemnantSite::Covers(W, Hit.ImpactPoint)) return false;
+	if (AQRRemnantSite::Covers(W, Hit.ImpactPoint) || AQRCave::Covers(W, Hit.ImpactPoint)) return false;
 	const AActor* A = Hit.GetActor();
 	// AVolume is an ABrush: a query-enabled volume's top face is not ground.
 	const AQRCrashClearing* Site = Cast<AQRCrashClearing>(A);
@@ -746,7 +769,8 @@ AQRHarvestableBase* AQRResourceStreamer::SpawnSlot(const FIntPoint& Tile, const 
 	if (!W) return nullptr;
 	FVector Loc;
 	const bool bWater = S.FloraClass && S.FloraClass->IsChildOf(AQRWaterSource::StaticClass());
-	if (!TraceGround(S.XY, Loc, bWater ? MaxWaterSlopeDeg : MaxSlopeDeg)) return nullptr;
+	if (S.Floor.IsSet()) Loc = FVector(S.XY, S.Floor.GetValue());
+	else if (!TraceGround(S.XY, Loc, bWater ? MaxWaterSlopeDeg : MaxSlopeDeg)) return nullptr;
 
 	UClass* Cls = S.FloraClass ? S.FloraClass : AQRMineralNode::StaticClass();
 	const FTransform Xf(FRotator(0.0f, S.Yaw, 0.0f), Loc);
@@ -787,6 +811,8 @@ AQRHarvestableBase* AQRResourceStreamer::SpawnSlot(const FIntPoint& Tile, const 
 			if (Charges > 0) Node->RestoreWork(Mem->Work);
 		}
 	}
+	if (S.Floor.IsSet())
+		if (AQRCave* Cave = AQRCave::At(W, Loc + FVector(0.0, 0.0, 70.0))) Cave->Mind(Node);
 	return Node;
 }
 

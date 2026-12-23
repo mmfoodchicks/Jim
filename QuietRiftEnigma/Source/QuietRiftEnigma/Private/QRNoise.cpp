@@ -1,6 +1,7 @@
 #include "QRNoise.h"
 #include "QRFieldEffects.h"
 #include "QRNoiseRules.h"
+#include "QRCarriedLightComponent.h"
 #include "QRCharacter.h"
 #include "QRCrashSiteActor.h"
 #include "QRDragSled.h"
@@ -165,7 +166,7 @@ float QRNoise::HeardAtCm(const APawn* Who)
 
 float QRNoise::NoticedAtCm(const APawn* Who, float LookCm)
 {
-	return QRNoiseRules::Noticed(LookCm, HeardAtCm(Who), StanceOf(Who) == QRNoiseRules::EStance::Crouched,
+	return QRNoiseRules::Noticed(LookCm * UQRCarriedLightComponent::SeenTimes(Who), HeardAtCm(Who), StanceOf(Who) == QRNoiseRules::EStance::Crouched,
 		QRSky::Sight(Who) * UQRFieldEffects::ShownShare(Who));
 }
 

@@ -1,4 +1,5 @@
 #include "QRWorldGenSubsystem.h"
+#include "QRCaveRules.h"
 #include "QRWorldFootprint.h"
 #include "QRGameMode.h"
 #include "Engine/StaticMeshActor.h"
@@ -654,6 +655,40 @@ void UQRWorldGenSubsystem::PlacePOIs()
 			const bool bHave = POIPlacements.ContainsByPredicate(
 				[&E](const FQRPOIPlacement& P) { return P.ArchetypeId == E.ArchetypeId; });
 			if (!bHave) PlaceCrashV1(E, true, RepairRng);
+		}
+	}
+
+	// ── 6. Caves (v5). Last, and from a stream of their own: everything
+	// above lies where it did before.
+	if (WorldGenVersion >= 5)
+	{
+		static const FName Mouths(TEXT("CaveMouthDeepVein"));
+		FRandomStream CaveRng(WorldSeed ^ 0x0CA7E0D1);
+		for (int32 N = 0; N < QRCave::Count; ++N)
+		{
+			const QRCave::FWant& Want = QRCave::Wanted[N];
+			// Rocky country first, then any, then at any distance: a small
+			// map has no place 20 km out.
+			for (int32 Round = 0, Try = 0; Round < 3; Try = Try + 1 < 3000 ? Try + 1 : 0, Round += Try == 0)
+			{
+				const int32 Idx = CaveRng.RandRange(0, Cells.Num() - 1);
+				if (!Cells.IsValidIndex(Idx)) break;
+				const FQRWorldCell& C = Cells[Idx];
+				if (C.MacroBiome == TEXT("HazardBelt")) continue;
+				const FVector Loc = WorldPosForCell(C.X, C.Y);
+				const double Far = FVector::Dist2D(Loc, StartXY) * 0.01;
+				if (Far < Want.Near || (Round < 2 && Far > Want.Far)) continue;
+				if (Round == 0 && C.MacroBiome != TEXT("CanyonWebs") && C.MacroBiome != TEXT("RidgeShadows")
+					&& C.MacroBiome != TEXT("HighRims") && C.MacroBiome != TEXT("ColdBasins")) continue;
+				const bool bClear = !POIPlacements.ContainsByPredicate([&](const FQRPOIPlacement& P)
+				{
+					const double Apart = P.ArchetypeId == Mouths ? QRCave::ApartM : QRCave::ClearM + P.RadiusCm * 0.01;
+					return FVector::DistSquared2D(P.WorldLocation, Loc) < FMath::Square(Apart * 100.0);
+				});
+				if (!bClear) continue;
+				AddPlacement(Mouths, Loc, float(QRCave::ReachM * 100.0), C);
+				break;
+			}
 		}
 	}
 }

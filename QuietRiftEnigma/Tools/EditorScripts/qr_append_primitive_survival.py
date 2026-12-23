@@ -116,7 +116,7 @@ def _tech_rows():
           "Field Notes: a stone head lashed to a stick -- axe, pick, spear.",
           "MAT_BRANCH"),
         T("TN_PRIM_FIRE", "Firecraft", "T0_Primitive", "Materials", "", 0,
-          "",
+          "RC_HAND_RESIN_TORCH",
           "Field Notes: sparkstone, dry fiber and sticks make fire. Unlocks the Cookfire.",
           "MAT_SPARKSTONE_SHARD+MAT_BRANCH+MAT_FIBER_BUNDLE"),
         T("TN_TAILORING_T0", "Tailoring", "T0_Primitive", "Materials",

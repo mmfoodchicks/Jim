@@ -178,7 +178,8 @@ Sources and credits: `ART_CREDITS.md`.
 | Butchering | `AQRCarcassBody` (≥ 8 kg), `QRButcherRules` | dead animals | One tool stroke, one cut; hides, bone and meat by tool; spoils |
 | Crash sites | `AQRCrashSiteActor` (hardcoded loot) | Spawner | `UQRWorldGenSpawner.SpawnPOIs` |
 | Codex art (2026-12-18, uncompiled) | `QRCodexArt::Enabled/Mesh/IsCodexAsset` (owns `qr.CodexArt`), `QRWreckAssembly::Build` (Ring B / Bore Eight piece lists, one transform, scale 1) | Clearing, crash sites, minor POIs, harvestables, scatter tiles | Ring B: `AQRCrashSiteActor::SectionKind` 3 (replicated, `OnRep_SectionKind` → `BuildRingB`) on MinorCrash_Galley after a 5×3 flat-pad probe. Bore Eight: `AQRMinorPOIActor::AssemblySet` (replicated) on the first RazorstoneRidge (`IsBoreEightHost`, shared by the spawner and the streamer, which mirrors that ridge's cluster nodes off the bay). Harvestables: `AQRHarvestableBase::BodyVariants` (host picks by 1 m ground cell, replicated `BodyPick` initial-only; `TrunkCollision` capsule when no UCX), mineral pickups via `AQRMineralNode::GetKindBodyVariants`. Clearing: `DressCradle`, `DressCreekBanks` (`QRDressing::CreekBanks`, built on server + clients). Palettes: `qr_seed_biome_profiles.CODEX_ALTERNATES`; scatter skips `SM_QR_*` entries when the cvar is 0 |
-| Caves | `AQRCaveEntrance` | Spawner | Spawned per Nth cell w/ Caves habitat flag |
+| Caves (2026-12-23) | `AQRCave` (`QRCave.cpp`, `QRCaveRoof.cpp`, rules `QRCaveRules.h`), `AQRCaveFrame`, `AQRCaveRubble`; `AQRCaveEntrance` = the old marker, only in worlds before generation 5 | Spawner (`CaveMouthDeepVein` POIs, eight a world) | Ore by `AQRResourceStreamer`; saved in `Caves`; `qr.Cave [n or fall]` (report 35) |
+| Carried light (2026-12-23) | `UQRCarriedLightComponent`, `QRCarryLightRules.h` | every player character | Torch in the hand, headlamp in the pack; burn time and charge = item durability; noticed farther in the dark (report 36) |
 | Remnants | `AQRRemnantSite` (places with spots, heart, wake machine and holders), rules `QRRemnantRules.h`, layout `QRRemnantLayout.h`, holders `QRRemnantHold.cpp`, the trail to the capital `QRObscuraTrail.cpp` | Spawner (deferred spawn: `Kind` + `SiteId` before BeginPlay) | Wakes from players' doings; noise through `AQRRemnantSite::Heard` (called by `ReportDisturbance`); F at a spot = search, feed, study, read, speak, claim, cut out the heart; plants, ore and herds keep out (`Covers`, `HerdsKeepOff`); saved as `FQRRemnantSaveData` |
 | Faction camps | `AQRFactionCamp` + `UQRCampSimComponent` | Spawner (FactionSatellite POIs) | `AQRGameMode::Tick` advances sim |
 | Raid party | `UQRRaidPartyAI` | Spawned NPCs | Faction camp `OnRaidLaunched` |
@@ -259,6 +260,7 @@ Sources and credits: `ART_CREDITS.md`.
 | T | Next arrow type | `AmmoTypeAction` |
 | V | Study what you aim at (hold) | `FieldStudyAction` |
 | M | Your map | `OnMapPressed` |
+| L | Torch in the hand out / lit, else the headlamp on / off | `AQRCharacter::OnLightPressed` |
 | H | Whistle for your mount; on a tame animal: name it | `AQRCharacter::OnWhistlePressed` |
 
 ---

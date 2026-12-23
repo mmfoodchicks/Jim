@@ -3,6 +3,7 @@
 #include "QRDefenceDirector.h"
 #include "QRFieldEffects.h"
 #include "QRRemnantSite.h"
+#include "QRCarriedLightComponent.h"
 #include "QRCarcassSite.h"
 #include "QRColonyActorIndex.h"
 #include "QRMountHusbandryComponent.h"
@@ -526,7 +527,7 @@ AActor* AQRWildlifeAIController::ScanForPrey(bool bAmbush) const
 		const ACharacter* Walker = Cast<ACharacter>(PlayerPawn);
 		const double CloseRadius = bAmbush ? double(PerceptionRadius) :
 			QRWildlifeEcology::HuntNotice(PerceptionRadius, PlayerPawn->GetVelocity().Size2D(),
-				Walker && Walker->bIsCrouched, bNight) * PlayerNoticeScale;
+				Walker && Walker->bIsCrouched, bNight) * PlayerNoticeScale * UQRCarriedLightComponent::SeenTimes(PlayerPawn);
 		const double D2 = FVector::DistSquared(PlayerPawn->GetActorLocation(), Origin);
 		if (D2 <= CloseRadius * CloseRadius && D2 < BestDistSq && LineOfSightTo(PlayerPawn))
 		{

@@ -971,6 +971,21 @@ struct QRSAVENET_API FQRQuestSaveData
 	UPROPERTY() TArray<FQRPactSaveData> Pacts;
 };
 
+// SaveVersion 16: one cave (AQRCave). A cave without a row is as the world
+// made it. How its rooms lie comes from the seed.
+USTRUCT()
+struct QRSAVENET_API FQRCaveSaveData
+{
+	GENERATED_BODY()
+	UPROPERTY() FName Id;                  // "Cave_00" on
+	UPROPERTY() TArray<float> Strain;      // by room, 0 to 100
+	UPROPERTY() uint8 Frames=0;            // one bit for each that stands
+	UPROPERTY() uint8 Blocked=0;           // one bit for each room whose way is shut
+	UPROPERTY() TArray<uint8> LeftToDig;   // by room, what is left of the fallen rock
+	UPROPERTY() double QuietUntil=0.0;     // total game hours: nothing lives there until then
+	UPROPERTY() double LastHours=-1.0;
+};
+
 // SaveVersion 16: one Remnant site (AQRRemnantSite). A site without a row is
 // asleep and nobody has touched it.
 USTRUCT()
@@ -1171,6 +1186,9 @@ struct QRSAVENET_API FQRGameSaveData
 	// SaveVersion 16: the state of the Remnant sites and what was taken from
 	// them. Older saves: every site is asleep and whole.
 	UPROPERTY() TArray<FQRRemnantSaveData> Remnants;
+
+	// v16: caves (AQRCave): how loose each roof is, frames, fallen rock.
+	UPROPERTY() TArray<FQRCaveSaveData> Caves;
 
 	// SaveVersion 2: the mission director's live instances (template id →
 	// current progress), so in-flight procedural missions resume mid-count.

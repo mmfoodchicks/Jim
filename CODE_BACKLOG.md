@@ -28,6 +28,8 @@ When a line changes, update it here in the same commit.
 - [x] 2.3 **Weather that matters**: signs, harm in the open, roofs, guns, sight, beds, walls, the grid, scouts; saved, and guests have it too (report 24). People go under a roof, everybody sees less, a storm holds scouts up (report 33).
 - [x] 2.4 **Remnant sites as places**: four a world, each about 60 m across, with spots behind dangers, a level from asleep to overclocked, the named Still Choir and Cinderjaw Engine, and who holds a site: garrison, cleared, your relay, taken back, burned (report 28).
 - [x] 2.5 **World edge**: dust and wind that get worse towards the rim, a wall nobody passes, and nobody falls out of the world any more (report 32).
+- [x] 2.7 **Caves you can walk into**: eight a world, ore in the walls, a roof that creaks and falls, timber frames, falls to dig away, bad air, something at the far end (report 35).
+- [x] 2.8 **Light to carry**: a resin torch in the hand, a headlamp in the pack, switched with L, seen by others (report 36).
 - [x] 2.6 A way on foot from the start to every depth and every kind of land is looked for when the world is made (report 32).
 
 ## 3. Food, plants and animals
@@ -63,7 +65,7 @@ When a line changes, update it here in the same commit.
 - [x] 5.6 **The Escape Craft and the Escape ending** (MQ_025): three ship parts, two hours of fitting each, a dawn beside it (report 17).
 - [x] 5.7 **The Root Cause ending**: 19 leads to Obscura, then All at Once: up to three sites held together, people at the relays, a storm, other camps, three ways (understand, provoke, quiet), failure that can be tried again, three closing pages (report 28, sections 7 and 11 to 14).
 - [x] 5.8 **25 side quests and 12 repeatable mission kinds** (report 27).
-- [~] 5.9 More of the 124 leader requests as the systems they name appear. 96 run; the other 28 have a reason each in `Audits/2026-12-21/leader_directives_coverage.md`.
+- [~] 5.9 More of the 124 leader requests as the systems they name appear. 99 run; the other 25 have a reason each in `Audits/2026-12-21/leader_directives_coverage.md`.
 
 ## 6. Crafting and items
 

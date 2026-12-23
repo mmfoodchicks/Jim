@@ -78,6 +78,7 @@ namespace QRDirective
 		"Camps",        // :<CampKinds>  other camps; Deals = trades and gifts with all of them
 		"Outposts",     // :<OutpostKinds>  posts of the capital
 		"Rooms",        // :<RoomKinds>  locked wreck rooms without air to breathe
+		"Caves",        // :<CaveKinds>  caves within 3 km of the camp; how loose the loosest roof is, 0..100; ways shut by fallen rock
 		"Leads",        // leads on where the capital lies (QRObscuraRules.h)
 		"Cover",        // trees that stand in the view of a watch post
 		"Stumps",       // felled trees near the camp that have not grown back
@@ -87,6 +88,9 @@ namespace QRDirective
 		"Drills",       // drills that went well (UQRDefenceDirector::CallDrill)
 		"CleanKills",   // kills of our hunters with two shots or fewer
 		"Escorted",     // loads cut, dug or shot far from the camp with a player near
+		"Shored",       // timber frames put up in caves
+		"Cleared",      // falls of rock in caves dug away
+		"FacesDug",     // pieces of ore broken out in caves
 		"Dressings",    // scouts and hunters who set out with a dressing in the pack
 		"HerdsWatched", // times somebody stood by a herd that kept calm
 		"Days",         // days every other clause has held (Held only, see HeldHours)
@@ -164,10 +168,12 @@ namespace QRDirective
 	inline constexpr std::string_view CampKinds[] = { "Friends", "Raiders", "Leaderless", "Deals" };
 	inline constexpr std::string_view OutpostKinds[] = { "Standing", "Down" };
 	inline constexpr std::string_view RoomKinds[] = { "Airless", "Aired" };
+	inline constexpr std::string_view CaveKinds[] = { "Near", "Loose", "Shut" };
 	// WorkBlocker of a colonist (AQRNPCColonist::Guidance has the words).
 	inline constexpr std::string_view IssueKinds[] = { "Nodes", "Axe", "Pick", "Space", "Inputs" };
 	// Counted from what happens (UQRMissionDirector::NoteEvent), never read.
-	inline constexpr std::string_view Events[] = { "WallsDone", "Talked", "SafeStorms", "Drills", "CleanKills", "Escorted", "Dressings", "HerdsWatched" };
+	inline constexpr std::string_view Events[] = { "WallsDone", "Talked", "SafeStorms", "Drills", "CleanKills", "Escorted", "Dressings", "HerdsWatched",
+		"Shored", "Cleared", "FacesDug" };
 	constexpr bool IsEvent(std::string_view Measure)
 	{
 		for (const auto Name : Events) if (Name==Measure) return true;

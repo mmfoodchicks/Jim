@@ -55,7 +55,7 @@ int main(int Argc, char** Argv)
 	assert(Find("MR_REMNANT_INTERFERENCE")->Live && CanBuy(*Find("MR_REMNANT_INTERFERENCE"), 0, false));
 	int Sold = 0;
 	for (const Def& D : Table) Sold += D.Live ? 1 : 0;
-	assert(Sold == 15);
+	assert(Sold == 16);
 
 	// yield carry: 1 unit at +5 % gives 21 units over 20 harvests, never a lost one
 	{

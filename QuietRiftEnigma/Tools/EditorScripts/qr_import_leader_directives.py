@@ -141,6 +141,7 @@ class _Known(object):
             "Camps": _header_list("CampKinds"),
             "Outposts": _header_list("OutpostKinds"),
             "Rooms": _header_list("RoomKinds"),
+            "Caves": _header_list("CaveKinds"),
             "Wish": _goods(),
         }
         self.events = _header_list("Events")

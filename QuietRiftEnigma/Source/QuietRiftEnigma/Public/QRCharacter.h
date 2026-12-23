@@ -16,6 +16,7 @@ class UQRFPViewComponent;
 class UQRVaultComponent;
 class UQRHotbarComponent;
 class UQRLookComponent;
+class UQRCarriedLightComponent;
 class UQREyepieceComponent;
 class UQRBuildModeComponent;
 class UQRItemInstance;
@@ -65,6 +66,10 @@ public:
 	// The look chosen in the character creator, on the body the others see.
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
 	TObjectPtr<UQRLookComponent> LookComp;
+
+	// The torch in the hand and the headlamp in the pack.
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
+	TObjectPtr<UQRCarriedLightComponent> CarriedLight;
 
 	// The map eyepiece in the pack: the late map on the HUD.
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
@@ -281,6 +286,10 @@ public:
 	// H: whistles for the nearest tame animal.
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input")
 	TObjectPtr<UInputAction> WhistleAction;
+
+	// L: puts the torch in the hand out and lights it again, or switches the headlamp.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input")
+	TObjectPtr<UInputAction> LightAction;
 
 	// ── Config ───────────────────────────────
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Movement")
@@ -779,6 +788,7 @@ private:
 	void RefreshScopeView();
 	void CycleArrowType();
 	void OnWhistlePressed();
+	void OnLightPressed();
 	UFUNCTION(Server, Reliable)
 	void Server_Whistle();
 	// H on a tame animal in reach gives it a name instead.

@@ -32,6 +32,7 @@
 #include "QRWeatherComponent.h"
 #include "QRWildlifeBase.h"
 #include "QRWreckHatch.h"
+#include "QRCave.h"
 #include "QRWreckRules.h"
 #include "EngineUtils.h"
 #include "Engine/World.h"
@@ -41,6 +42,7 @@ namespace QRMissionCamp
 	// All of these are ours.
 	constexpr double SightCm = 2000.0;      // trees this close to a watch post are in its way
 	constexpr double GroveCm = 12000.0;     // the wood of the camp
+	constexpr double CaveReachCm = 300000.0; // a cave this near is ours to work and to shore
 	constexpr double HomeCm = 8000.0;       // a player this near is in the camp
 	constexpr double ClaimCm = 6000.0;      // what belongs to a site we hold
 	constexpr double PenLightCm = 1500.0;
@@ -255,6 +257,26 @@ int32 QRMissionMeasure::ReadCamp(const FColony& Colony, const QRDirective::Claus
 			Found += It->IsCleared() == (Arg == "Aired");
 		}
 		return Found;
+	}
+	if (What == "Caves")
+	{
+		FVector Middle = Colony.Office;
+		Colony.Game->GetColonyAnchor(Middle);
+		TArray<AQRCave*> Caves;
+		AQRCave::All(World, Caves);
+		int32 Near = 0, Shut = 0;
+		double Loosest = 0.0;
+		for (const AQRCave* Cave : Caves)
+		{
+			if (FVector::Dist2D(Cave->GetActorLocation(), Middle) > CaveReachCm) continue;
+			++Near;
+			for (int32 Room = 0; Room < Cave->RoomCount(); ++Room)
+			{
+				Shut += Cave->IsBlocked(Room);
+				Loosest = FMath::Max(Loosest, Cave->StrainOf(Room));
+			}
+		}
+		return Arg == "Near" ? Near : Arg == "Shut" ? Shut : Arg == "Loose" ? FMath::RoundToInt32(Loosest) : -1;
 	}
 	if (What == "Leads")
 	{

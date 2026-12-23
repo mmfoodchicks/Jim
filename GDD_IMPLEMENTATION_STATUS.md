@@ -223,7 +223,7 @@ Galepack, Trench Diggers Sapper): ❌ no system.
 | Worker / labor scheduling (assignment by role-fit) | QRDepartment and QRHaulerComponent schedule physical routes and apply specialty, mood, XP and leadership. Detailed needs and work mistakes remain open. | 🟡 |
 | Hauling / depot pull (auto-move stockpile → station) | AQRDepotActor to AQRCraftingBench via real worker packs. Pull radius for wall repairs. Category-specific storage and caravan routes remain open. | 🟡 |
 | Civilian raid response (panic / fight / hide) | QRCivilianReactionComponent interrupts work and takes movement control. | 🟡 |
-| Leader directives → side missions | `QRLeaderDirectives.cpp` + `DT_LeaderDirectiveBindings.csv` offer 96 of the sheet's 124 directives (the other 28 have a reason each in `Audits/2026-12-21/leader_directives_coverage.md`), plus the QRWorkOrders work orders. Saved v16 | 🟡 uncompiled |
+| Leader directives → side missions | `QRLeaderDirectives.cpp` + `DT_LeaderDirectiveBindings.csv` offer 99 of the sheet's 124 directives (the other 25 have a reason each in `Audits/2026-12-21/leader_directives_coverage.md`), plus the QRWorkOrders work orders. Saved v16 | 🟡 uncompiled |
 
 ---
 
@@ -443,7 +443,7 @@ sprint closed items 2, 4-9 but only CLAUDE.md said so). CLAUDE.md's
    `FoodBlockerDays`); its QuestIssued edge reaches the mission director
    through `BindColonyLeader` and issues a FetchItem directive. Daily
    rations come out of the depots; a shortfall costs colony morale.
-   Saved in `LeaderStates` (v6). 96 of the sheet's 124 directives are
+   Saved in `LeaderStates` (v6). 99 of the sheet's 124 directives are
    offered (`QRLeaderDirectives.cpp`), saved v16; heads act between them.
 8. **Faction raid experience bands** — ✅ closed 2026-06-11.
    `FQRRaidPlan::Experience` via `DetermineRaidTier`; raid AI restamps

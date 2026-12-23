@@ -247,9 +247,9 @@ void UQRResearchComponent::AppendBuiltinPrimitiveNodes(TArray<UQRTechNode*>& Nod
 		  { TEXT("TN_PRIM_CORDAGE"), TEXT("TN_PRIM_KNAPPING") }, { TEXT("MAT_BRANCH") },
 		  { TEXT("RC_HAND_STONE_AXE"), TEXT("RC_HAND_STONE_PICK"), TEXT("RC_HAND_STONE_SPEAR") }, {} },
 		{ TEXT("TN_PRIM_FIRE"), TEXT("Firecraft"),
-		  TEXT("Sparkstone, dry fiber and sticks make fire. Build a Cookfire to cook, boil water and keep the night back."),
+		  TEXT("Sparkstone, dry fiber and sticks make fire. Build a Cookfire to cook and boil water; a stick wound with fiber and resin carries the light."),
 		  {}, { TEXT("MAT_SPARKSTONE_SHARD"), TEXT("MAT_BRANCH"), TEXT("MAT_FIBER_BUNDLE") },
-		  {}, { TEXT("Station.Cookfire") } },
+		  { TEXT("RC_HAND_RESIN_TORCH") }, { TEXT("Station.Cookfire") } },
 	};
 
 	TSet<FName> Have;

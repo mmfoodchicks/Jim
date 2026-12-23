@@ -89,6 +89,22 @@ OFFERED = {
         "Two days without a dull axe, an empty yard or a hurt back. Then you may call me the best there is.",
         (3, .3, 0, 0), (3, 4, 0), "RetireCondition",
         "The route needs no defending; whether a player hauled is not checked."),
+    "MINER_002": (
+        "Caves:Near >= 1", "Peak Stock:TOL_RESIN_TORCH,EQP_HEADLAMP >= 2 and Count FacesDug >= 6",
+        "Pieces:Depot >= 1 and Roster:Miner >= 1 and Stock:TOL_RESIN_TORCH,EQP_HEADLAMP < 2", "Torches or headlamps in store; Ore dug in caves",
+        "There is a cave near here with ore in it, and it is black as pitch in there. Two lights in the store, and then we see what the rock gives.",
+        (5, .4, 0, 0), (2, 3, 0), "",
+        "Lamps on stands do not exist; a light is carried. Colonists do not go into caves, players dig there."),
+    "MINER_003": (
+        "Caves:Loose >= 50", "Count Shored >= 2", "Roster:Miner >= 1", "Timber frames put up in caves",
+        "The roof in that cave is talking. Two frames under it before anybody swings a pick in there again.",
+        (7, .6, 48, 96), (2, 3, 1), "",
+        "Trigger: the roof of a room in a cave within 3 km is strained to half of what it bears."),
+    "MINER_009": (
+        "Caves:Shut >= 1", "Level Caves:Shut <= 0 and Count Cleared >= 1", "Roster:Miner >= 1", "Rooms of caves shut by a fall; Falls dug away",
+        "The roof came down in there. Somebody has to dig it out, and put timber under what is left.",
+        (6, .5, 0, 96), (3, 4, 2), "",
+        "Nobody is trapped behind a fall: colonists stay out of caves."),
     "MINER_004": (
         "Loose:Ore >= 4", "Level Depots:Ore >= 1 and Gain Kept:Ore >= 4", "Pieces:Depot >= 2", "Ore Bins; Ore into them",
         "There is ore under the rope and ore under the food. Give it a store of its own.",
@@ -575,9 +591,6 @@ REASONS = {
     "CIVIC_004": "rations are the same for everybody and nobody hoards",
     "CIVIC_006": "answered at the gate itself when a group arrives (UQRNeighbourDirector)",
     "CIVIC_007": "nobody of the camp steals or sabotages",
-    "MINER_002": "nobody mines slower in the dark, and mines have no lamps, cave-ins or shoring",
-    "MINER_003": "mines have no cave-ins and no shoring",
-    "MINER_009": "nobody can be trapped in a mine",
     "HUNTER_005": "there are no traps to set",
     "ENGINEER_008": "a bench does not wear and takes no calibration part",
     "RESEARCH_014": "a core is studied or used like any other find: nobody asks how it should be handled",

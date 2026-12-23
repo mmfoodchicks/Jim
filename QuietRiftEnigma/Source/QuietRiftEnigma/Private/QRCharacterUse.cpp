@@ -1,6 +1,7 @@
 #include "QRCharacter.h"
 #include "QRNoise.h"
 #include "QRBuildModeComponent.h"
+#include "QRCarriedLightComponent.h"
 #include "QRCampFood.h"
 #include "QRDragSled.h"
 #include "QRFoodLore.h"
@@ -416,6 +417,11 @@ void AQRCharacter::OnWhistlePressed()
 	// On this machine: the noise bar. The server tells the animals.
 	QRNoise::Struck(this, 4000.0f);
 	Server_Whistle();
+}
+
+void AQRCharacter::OnLightPressed()
+{
+	if (!AreControlsLocked() && !IsMenuBlockingHotbar() && CarriedLight) CarriedLight->Switch();
 }
 
 void AQRCharacter::RequestNameAnimal(AQRWildlifeBase* Animal, const FString& Wanted)

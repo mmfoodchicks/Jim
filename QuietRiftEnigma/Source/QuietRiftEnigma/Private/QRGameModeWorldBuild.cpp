@@ -21,6 +21,7 @@
 // Each stage logs "[QRBoot] begin stage X" / "[QRBoot] stage X took ...".
 
 #include "QRGameMode.h"
+#include "QRCave.h"
 #include "QRCrashClearing.h"
 #include "QRCharacter.h"
 #include "QRLoadingScreenSubsystem.h"
@@ -317,6 +318,7 @@ void AQRGameMode::PlaceHostAtPlaySpot()
 	const FVector& Saved = PendingLoadedData.PlayerData.WorldLocation;
 	if (bWBResume && SessionSave.HasSnapshot() && !Saved.IsNearlyZero())
 	{
+		AQRCave::MakeSure(GetWorld(), Saved);             // somebody who left the game in a cave
 		P->SetActorLocation(Saved);
 	}
 	else if (bHasSurfaceStart)

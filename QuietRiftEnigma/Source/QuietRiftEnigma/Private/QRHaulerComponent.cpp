@@ -1,4 +1,5 @@
 #include "QRHaulerComponent.h"
+#include "QRCave.h"
 #include "QRNPCMovement.h"
 #include "QRNPCColonist.h"
 #include "QRMissionDirector.h"
@@ -288,6 +289,8 @@ void UQRHaulerComponent::Plan(AQRNPCColonist* Person,UQRInventoryComponent* Pack
 			if (Nearest>Radius) continue;
 			if (Nearest>Dares) { bTooFar=true; continue; }
 			auto* Mineral=Cast<AQRMineralNode>(*It);
+			// Nobody is sent to dig under a roof that may come down.
+			if (Mineral && AQRCave::Covers(GetWorld(),There)) continue;
 			if ((Mining && !Mineral) || (Mineral && (Mineral->bStarterShard || Mineral->Kind==EQRNodeKind::Pebbles))) continue;
 			for (int32 I=0; I<It->HarvestYields.Num(); ++I)
 			{

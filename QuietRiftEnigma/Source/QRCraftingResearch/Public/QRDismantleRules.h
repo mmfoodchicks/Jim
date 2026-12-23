@@ -209,6 +209,7 @@ namespace QRDismantle
 		{"EQP_MULTI_TOOL",       Wb, 1, 86, 1, {{"MAT_SCRAP_METAL",1},{"CMP_SCREW_SET",1},{"CON_LUBE_PACKET",1}}},
 		{"EQP_RESPIRATOR",       Wb, 1, 86, 1, {{"MAT_RUBBER_STRIP",1},{"CON_FILTER_INSERT",1}}},   // stuff
 		{"EQP_SEWING_KIT",       Wb, 1, 86, 1, {{"MAT_CLOTH_PATCH",1},{"CMP_THREAD_SPOOL",1}}},   // stuff
+		{"EQP_HEADLAMP",         El, 1, 86, 1, {{"CMP_WIRE_COIL",1},{"CMP_OPTIC_LENS",1}}},   // ours
 		{"EQP_MAP_EYEPIECE",     El, 1, 86, 1, {{"CMP_CIRCUIT_BOARD",1},{"CMP_BRACKET_SET",1}}},   // ours
 		{"EQP_WATER_FILTER",     Wb, 1, 86, 1, {{"CMP_PIPE_SECTION",1},{"CMP_GASKET_RING",1}}},   // stuff
 		{"EQP_CANTEEN",          Wb, 1, 86, 1, {{"MAT_RAW_HIDE",1}}},   // ours
