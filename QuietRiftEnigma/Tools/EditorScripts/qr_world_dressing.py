@@ -613,7 +613,7 @@ def _spawn_static_mesh(path, loc, yaw, scale, label):
         return None
     actor = _spawn_actor(unreal.StaticMeshActor,
         unreal.Vector(loc[0], loc[1], loc[2]),
-        unreal.Rotator(0.0, 0.0, yaw))
+        unreal.Rotator(roll=0.0, pitch=0.0, yaw=yaw))
     if not actor:
         return None
     actor.set_actor_label(label)

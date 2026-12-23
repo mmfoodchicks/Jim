@@ -352,7 +352,7 @@ def _spawn_dome(label, x, y, diameter_m, mesh, expose_frac=0.42, yaw=0.0):
     """
     actor = _spawn(unreal.StaticMeshActor,
                    unreal.Vector(x, y, 0.0),
-                   unreal.Rotator(0.0, yaw, 0.0), label)
+                   unreal.Rotator(roll=0.0, pitch=0.0, yaw=yaw), label)
     if not actor:
         return None
     smc = actor.static_mesh_component
@@ -485,7 +485,7 @@ def _simple_collision_count(mesh):
 def _spawn_landform(label, mesh, x, y, yaw, scale, bury_cm):
     actor = _spawn(unreal.StaticMeshActor,
                    unreal.Vector(x, y, -bury_cm * scale),
-                   unreal.Rotator(0.0, yaw, 0.0), label)
+                   unreal.Rotator(roll=0.0, pitch=0.0, yaw=yaw), label)
     if not actor:
         return None
     smc = actor.static_mesh_component

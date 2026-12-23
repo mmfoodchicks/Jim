@@ -78,7 +78,7 @@ def _spawn(cls_path, loc=(0,0,0), rot=(0,0,0)):
         print("[proc-map] couldn't load " + cls_path)
         return None
     return unreal.EditorLevelLibrary.spawn_actor_from_class(
-        cls, unreal.Vector(*loc), unreal.Rotator(*rot))
+        cls, unreal.Vector(*loc), unreal.Rotator(pitch=rot[0], yaw=rot[1], roll=rot[2]))
 
 
 def _spawn_floor(extent_m=100.0):

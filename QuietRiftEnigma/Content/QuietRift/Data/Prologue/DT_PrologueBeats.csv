@@ -6,7 +6,9 @@ POD_0005a,Pod,0.5,PlayCue,,0,0,0,SFX_StrapClick
 POD_0005b,Pod,0.5,PlayCue,PRO_NPC_CRW_UMEH,0,0,0,OKA_POD_01
 POD_0015a,Pod,1.5,PlayCue,PRO_NPC_CRW_UMEH,0,0,0,OKA_POD_02
 POD_0030a,Pod,3.0,PlayCue,PRO_NPC_CRW_UMEH,0,0,0,OKA_POD_03
+POD_UmehBack,Pod,3.0,Mark,,0,0,0,Umeh steps back
 POD_0050a,Pod,5.0,PlayCue,,0,0,0,SFX_Servo
+POD_LidDown,Pod,5.0,Mark,,0,0,0,Lid lowers
 POD_0056a,Pod,5.6,PlayCue,,0,0,0,SFX_SealHiss
 POD_0058a,Pod,5.8,LowPass,,900,0,0,Ambience
 POD_0058b,Pod,5.8,LowPass,,900,0,0,PA

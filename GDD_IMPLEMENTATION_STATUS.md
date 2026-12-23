@@ -17,7 +17,7 @@ Legend: ✅ shipped · 🟡 partial · 🔧 scaffolded only · ❌ missing
 | GDD item | Implementation | Status |
 |---|---|---|
 | Setting: Jovian moon, 2057 crash | Told on board, in the pod and in the journal: standing pages on the ship, the moon and its people, and 32 notes to find (report 37) | ✅ |
-| Opening pod sequence (MQ_000 Cryo Wake) | Prologue ship scene (`AQRPrologueDirector`, `L_Prologue_Ship`), then the wake inside cradle 614 on the surface: lid release, kit bag, bleeding, daylight, title, flares (`AQRSurfaceWake`, 2026-12-23, report 34). Open: sound, staging, ship models | 🟡 uncompiled |
+| Opening pod sequence (MQ_000 Cryo Wake) | Prologue ship scene (`AQRPrologueDirector`, `L_Prologue_Ship`), then the wake inside cradle 614 on the surface: lid release, kit bag, bleeding, daylight, title, flares (`AQRSurfaceWake`, 2026-12-23, report 34). The cradle on the ship and the fall can be seen, in stand-in shapes (`AQRCryoPodActor`, `AQRPrologueCinematic`, report 46). Open: recorded voices, ship models | 🟡 uncompiled |
 | Endings | Five: settle, rescue by beacon, escape craft, Root Cause (understand, provoke or quiet the Remnant sites; `QRRootCauseRules.h`, report 28), and Collapse, a colony nobody lives in any more (`UQRLegacyDirector`, report 31). Each has a written record, and the game goes on (2026-12-23) | 🟡 uncompiled |
 | Main questline (30 missions) | `UQRStoryDirector` + `QRStoryRules.h`: all 30 playable, read from the live world, shown in the tracker and the journal's Story section for host and guest (reports 12, 17, 28) | 🟡 2026-12-23, uncompiled |
 | Solo vs co-op starting NPC count (3/2/1/0) | `AQRGameMode::GetStartingNPCCount` returns the math | ✅ |

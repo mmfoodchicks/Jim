@@ -59,7 +59,7 @@ ROOMS = {
 DOORS = {"Galley": (5, 7), "Commons": (16, 18), "Lounge": (23.5, 25.5), "BayC": (35, 37),
          "Whitebox": (49, 51), "Well": (59, 61)}
 # Long Windows in the Y = 15 wall: room -> (x0, x1, sill, head)
-WINDOWS = {"Galley": (3.5, 9.5, 0.6, 3.0), "Lounge": (21.5, 27.5, 0.6, 3.0), "BayC": (30, 42, 0.6, 3.0)}
+WINDOWS = {"Galley": (3.5, 9.5, 0.6, 3.0), "Lounge": (21.5, 27.5, 0.6, 3.0), "BayC": (28.5, 43.5, 0.6, 3.0)}
 VESTIBULES = [(26, 30), (54, 58)]
 CUPOLA = (24.5, 9.0, 1.5)      # centre x, y and half-size of the floor window
 GAP = (79.0, 8.6, 84.0, 10.4, 1.2)   # S03 foam pit: x0, y0, x1, y1, depth
@@ -86,18 +86,29 @@ POST_ROOM = {"CRW_UMEH": "Whitebox", "CRW_MATOS": "Well", "CRW_DOCHERTY": "MainS
              "CRW_FORSGREN": "Galley", "CRW_HAUSER": "Galley", "CA_CLAES": "MainStreet", "CA_SAYEGH": "Lounge",
              "COL_ABREU_TOMAS": "Commons", "COL_ABREU_LINA": "Commons", "COL_ONODERA": "Well"}
 
-# Cradles: front row 613-624 at Y 12, back row 601-612 at Y 8 on a 0.6 m
-# riser, all facing the +Y Long Window.
-CRADLE_X0, CRADLE_PITCH = 29.1, 1.25
-CRADLE_ROWS = [(613, 12.0, 0.0), (601, 8.0, 0.6)]
+# Cradles: back row 601-612 at Y 8 on a 0.6 m riser, counted along +X; front
+# row 613-624 at Y 12, counted back again, so 612 stands right behind 613 and
+# 614, and whoever lies in 614 and faces the +Y Long Window has 613 on the left.
+# The way round both rows is at their +X end. 613 stands out of line and turned
+# towards 614: the two can see each other's faces.
+CRADLE_X0, CRADLE_PITCH = 28.85, 1.15
+CRADLE_HALF = 0.47
+CRADLE_ROWS = [(613, 12.0, 0.0, -1), (601, 8.0, 0.6, 1)]
+CRADLE_LINA = (613, 41.7, 12.8, 0.0, 110.0)     # number, x, y, z, yaw
 PLAYER_CRADLE = 614
+RISER_END = 42.1
 
 
 def cradles():
+    """(number, x, y, z, yaw) of all 24."""
     out = []
-    for first, y, z in CRADLE_ROWS:
+    for first, y, z, way in CRADLE_ROWS:
         for index in range(12):
-            out.append((first + index, CRADLE_X0 + index * CRADLE_PITCH, y, z))
+            place = index if way > 0 else 11 - index
+            if first + index == CRADLE_LINA[0]:
+                out.append(CRADLE_LINA)
+            else:
+                out.append((first + index, CRADLE_X0 + place * CRADLE_PITCH, y, z, 90.0))
     return out
 
 
@@ -214,17 +225,27 @@ def check_layout():
 
     # Cradles.
     seen = {}
-    for number, x, y, z in cradles():
+    for number, x, y, z, _ in cradles():
         seen[number] = (x, y, z)
         if not _inside("BayC", x, y, 0.5):
             problems.append("cradle %d is outside Cryo Bay C" % number)
     if sorted(seen) != list(range(601, 625)):
         problems.append("cradles must be 601-624")
-    if seen.get(614, (0, 0, 0))[1] != 12.0 or seen[601][2] != 0.6 or seen[613][0] >= seen[614][0] or seen[614][0] >= seen[615][0]:
-        problems.append("614 must be in the front row between 613 and 615, the back row on a 0.6 m riser")
+    if seen.get(614, (0, 0, 0))[1] != 12.0 or seen[601][2] != 0.6 or not seen[613][0] > seen[614][0] > seen[615][0]:
+        problems.append("614 must be in the front row with 613 on its left (+X) and 615 on its right, the back row on a 0.6 m riser")
+    if abs(seen[612][0] - seen[614][0]) > 1.5 or seen[612][1] >= seen[614][1]:
+        problems.append("612 must be right behind 614")
     window = WINDOWS["BayC"]
-    if not window[0] < seen[614][0] < window[1]:
+    if not window[0] + 2.0 < seen[614][0] < window[1] - 2.0:
         problems.append("cradle 614 does not face the Long Window")
+    wall = ROOMS["BayC"][2] - WALL / 2
+    way_round = wall - max(max(x for x, _, _ in seen.values()) + CRADLE_HALF, RISER_END)
+    if way_round < 1.2:
+        problems.append("only %.2f m to walk round the end of the cradle rows" % way_round)
+    # Lina in the glass: on the left, near enough to turn to, her cradle clear of the player's.
+    away = math.degrees(math.atan2(seen[613][0] - seen[614][0], seen[613][1] - seen[614][1]))
+    if not 45.0 <= away <= 72.0:
+        problems.append("Lina lies %.0f degrees to the left of the player: out of a strapped head's reach" % away)
 
     # S06: from the yellow floor, leaning past the open end of the wall, every number can be read.
     wall_x, _, wall_end = S06_WALL
@@ -423,7 +444,7 @@ def _prop(key, x, y, z=0.0, yaw=0.0, tags=(), folder="Dressing", pitch=0.0, scal
     bounds = mesh.get_bounds()
     origin, extent = bounds.origin, bounds.box_extent
     actor = unreal.EditorLevelLibrary.spawn_actor_from_class(
-        unreal.StaticMeshActor, unreal.Vector(0, 0, 0), unreal.Rotator(pitch, yaw, 0))
+        unreal.StaticMeshActor, unreal.Vector(0, 0, 0), unreal.Rotator(roll=0.0, pitch=pitch, yaw=yaw))
     if actor is None:
         return None
     actor.static_mesh_component.set_static_mesh(mesh)
@@ -438,7 +459,7 @@ def _prop(key, x, y, z=0.0, yaw=0.0, tags=(), folder="Dressing", pitch=0.0, scal
 
 def _marker(tag, x, y, z=0.0, yaw=0.0, folder="Markers", extra=()):
     actor = unreal.EditorLevelLibrary.spawn_actor_from_class(
-        unreal.TargetPoint, unreal.Vector(x * 100.0, y * 100.0, z * 100.0), unreal.Rotator(0, yaw, 0))
+        unreal.TargetPoint, unreal.Vector(x * 100.0, y * 100.0, z * 100.0), unreal.Rotator(roll=0.0, pitch=0.0, yaw=yaw))
     if actor is not None:
         _tag(actor, (tag,) + tuple(extra), folder)
         _try(lambda: actor.set_actor_label(tag), "label")
@@ -447,7 +468,7 @@ def _marker(tag, x, y, z=0.0, yaw=0.0, folder="Markers", extra=()):
 
 def _text(copy, x, y, z, yaw, size=26.0, colour=(0.75, 0.9, 1.0), tags=(), folder="Signs"):
     actor = unreal.EditorLevelLibrary.spawn_actor_from_class(
-        unreal.TextRenderActor, unreal.Vector(x * 100.0, y * 100.0, z * 100.0), unreal.Rotator(0, yaw, 0))
+        unreal.TextRenderActor, unreal.Vector(x * 100.0, y * 100.0, z * 100.0), unreal.Rotator(roll=0.0, pitch=0.0, yaw=yaw))
     if actor is None:
         return None
     render = actor.text_render
@@ -481,7 +502,7 @@ def _spawn_class(name, x, y, z=0.0, yaw=0.0, tags=(), folder="Gameplay", props=N
     if cls is None:
         return None
     actor = unreal.EditorLevelLibrary.spawn_actor_from_class(
-        cls, unreal.Vector(x * 100.0, y * 100.0, z * 100.0), unreal.Rotator(0, yaw, 0))
+        cls, unreal.Vector(x * 100.0, y * 100.0, z * 100.0), unreal.Rotator(roll=0.0, pitch=0.0, yaw=yaw))
     if actor is None:
         return None
     for key, value in (props or {}).items():
@@ -629,20 +650,21 @@ def _build_rooms():
     _prop("screens", 50, 14.7, 1.5, -90)
     _text("+", 44.14, 9, 2.2, 0, 80.0, (1.0, 0.15, 0.1))
     # Cryo Bay C: the riser and 24 cradles.
-    _box(28.2, 6.6, 0, 43.8, 9.6, 0.6, "Deck")
-    _box(28.2, 9.6, 0, 43.8, 9.95, 0.3, "Deck")     # a step up to the back row
+    _box(28.2, 6.6, 0, RISER_END, 9.6, 0.6, "Deck")
+    _box(28.2, 9.6, 0, RISER_END, 9.95, 0.3, "Deck")     # a step up to the back row
     pod_class = _cls("QRCryoPodActor")
-    for number, x, y, z in cradles():
+    for number, x, y, z, yaw in cradles():
         tags = ("PRO_Cradle_%d" % number,)
         mine = number == PLAYER_CRADLE
         actor = None
         if pod_class is not None:
-            actor = _spawn_class("QRCryoPodActor", x, y, z, 90, tags, "Cradles",
+            actor = _spawn_class("QRCryoPodActor", x, y, z, yaw, tags, "Cradles",
                                  {"cradle_id": unreal.Name(str(number)), "is_player_cradle": mine})
+        if actor is not None:
+            continue                                # it wears its own number
+        actor = _prop("cradle", x, y, z, yaw, tags, "Cradles")
         if actor is None:
-            actor = _prop("cradle", x, y, z, 90, tags, "Cradles")
-        if actor is None:
-            actor = _prop("bed", x, y, z, 90, tags, "Cradles", pitch=0.0)
+            actor = _prop("bed", x, y, z, yaw, tags, "Cradles", pitch=0.0)
         if actor is None:
             actor = _box(x - 0.45, y - 1.0, z, x + 0.45, y + 1.0, z + 0.7, "Teal" if mine else "Hull", tags, "Cradles")
         _text(str(number), x, y - 1.25, z + 1.1, -90, 16.0, (1.0, 0.75, 0.3) if mine else (0.75, 0.9, 1.0))
@@ -761,7 +783,7 @@ def _build_people_and_stage():
                          {"passenger_id": unreal.Name(pid)})
     start = unreal.EditorLevelLibrary.spawn_actor_from_class(
         unreal.PlayerStart, unreal.Vector(PLAYER_START[0] * 100.0, PLAYER_START[1] * 100.0, 100.0),
-        unreal.Rotator(0, PLAYER_START[3], 0))
+        unreal.Rotator(roll=0.0, pitch=0.0, yaw=PLAYER_START[3]))
     if start is not None:
         _tag(start, ("PRO_PlayerStart",), "Markers")
     # Where the cinematic stages its sets. Far from the ship and from each other.

@@ -60,8 +60,8 @@ def main():
     for piece in shut:
         if stores and '"%s"' % piece not in pieces:
             wrong.append("%s is no build piece" % piece)
-    if len(shut) != 2:
-        wrong.append("expected two stores that keep the smell in, found %s" % shut)
+    if sorted(shut) != ["PL_COLD_STORE_T1", "PL_SEALED_CRATE_T0", "PL_SEED_VAULT_T1"]:
+        wrong.append("the crate, the cold store and the seed vault keep the smell in, found %s" % shut)
 
     if wrong:
         print("test_predators: FAILED")

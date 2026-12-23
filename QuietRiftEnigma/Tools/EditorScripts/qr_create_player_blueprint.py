@@ -220,7 +220,7 @@ def _set_mesh_defaults_on_bp(bp_path, sk_mesh, anim_bp_class):
     # UE 5.x removed the sweep/teleport defaults from those Python bindings
     # and they're the wrong semantics for an edit-time CDO mutation anyway.
     mesh.set_editor_property('relative_location', unreal.Vector(0.0, 0.0, -90.0))
-    mesh.set_editor_property('relative_rotation', unreal.Rotator(0.0, 0.0, -90.0))
+    mesh.set_editor_property('relative_rotation', unreal.Rotator(roll=0.0, pitch=0.0, yaw=-90.0))
 
     # Standard FPS visibility: third-person body is hidden from the local
     # player (otherwise the first-person camera ends up INSIDE the body's

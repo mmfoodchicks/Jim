@@ -365,7 +365,7 @@ def _spawn_icon_rig():
 
     light_actor = unreal.EditorLevelLibrary.spawn_actor_from_class(
         unreal.DirectionalLight, far + unreal.Vector(0, 0, 400),
-        unreal.Rotator(-50, -35, 0))
+        unreal.Rotator(pitch=-50.0, yaw=-35.0, roll=0.0))
     if light_actor:
         light_actor.set_actor_label('QRIcon_TempLight')
         try:

@@ -85,6 +85,12 @@ def test_parse():
             trees[name] = ast.parse(read(os.path.join(SCRIPTS, name)), name)
         except SyntaxError as exc:
             check(False, "{} does not parse: {}".format(name, exc))
+    # Python's unreal.Rotator takes roll, pitch, yaw; C++ takes pitch, yaw, roll. Name them.
+    for name, tree in trees.items():
+        for node in ast.walk(tree):
+            if (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "Rotator"
+                    and any(not (isinstance(a, ast.Constant) and a.value == 0) for a in node.args)):
+                check(False, "{}:{} gives unreal.Rotator angles without their names".format(name, node.lineno))
     print("parse: {} scripts".format(len(trees)))
     return trees
 

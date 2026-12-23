@@ -51,9 +51,6 @@ namespace QRPrologueRules
 	constexpr float PodSeconds = 60.0f;
 	constexpr float FallSeconds = 99.0f;
 	constexpr float BridgeStartSeconds = 92.0f;   // F11: black, silence, then the ground
-	constexpr float WatchdogSlackSeconds = 12.0f;
-
-	constexpr bool SequenceTimedOut(float Elapsed, float Length) { return Elapsed > Length + WatchdogSlackSeconds; }
 
 	// Rows sorted by time. Advance() gives the half-open range of rows that
 	// became due; JumpTo() moves the clock without firing what it passes.

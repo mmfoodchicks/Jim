@@ -200,7 +200,7 @@ def run(exposure_ev=0.0, sun_lux=10.0, save_level=True):
         sun = _spawn(unreal.DirectionalLight, "QR_KeyLight", V(0.0, 0.0, 30000.0))
         print("[sky] QR_KeyLight spawned")
     if sun:
-        _try(lambda: sun.set_actor_rotation(unreal.Rotator(-38.0, -45.0, 0.0), False))
+        _try(lambda: sun.set_actor_rotation(unreal.Rotator(pitch=-38.0, yaw=-45.0, roll=0.0), False))
         comp = getattr(sun, "directional_light_component", None)
         if comp:
             _try(lambda: comp.set_mobility(unreal.ComponentMobility.MOVABLE))
@@ -270,7 +270,7 @@ def run(exposure_ev=0.0, sun_lux=10.0, save_level=True):
         # sqrt(50^2+10^2)) ~= -38 deg; Yaw ~= atan2(-10, -50) ~= -169 deg
         # (pointing back toward origin from Jupiter's quadrant).
         _try(lambda: jovianlight.set_actor_rotation(
-            unreal.Rotator(0.0, -38.0, -169.0), False))
+            unreal.Rotator(roll=0.0, pitch=-38.0, yaw=-169.0), False))
         comp = getattr(jovianlight, "directional_light_component", None)
         if comp:
             _try(lambda: comp.set_mobility(unreal.ComponentMobility.MOVABLE))

@@ -288,7 +288,7 @@ The origin is the aft-west corner of Main Street at floor level. Values below ar
 | **Galley Three** | X 0–13, Y 3–15 | Hauser's counter; Forsgren's corner table. Bible POI_GALLEY_RIB_03. | DeepWaterStation `SM_LabTable01` as long tables, `SM_ChairA04`, `SM_ScreensA01` as a menu board. IndustryProps `SM_Rack01` and `SM_Box*` as pantry. |
 | **Commons** | X 13–21, Y 3–15 | Abreu family. Lina's corner has a paper "Capitão" drawing (a decal is optional). | `SM_DecompChairA01` as lounge seats, IndustryProps pallet as a low table, `SM_Tarp01` over crates. |
 | **Observation Lounge** | X 21–28, Y 3–15 | Long Window on the +Y wall (6 × 2.4 m); floor cupola (3 m diameter, centred X 24.5, Y 9). Bhat at the window; Sayegh at the back. | `MI_glass_01` window panes, `railing_*` around the cupola, `lamp_80_01` dimmed. |
-| **Cryo Bay C** | X 28–44, Y 3–15 | 24 cradles: front row 613–624 at Y 12, back row 601–612 on a 0.6 m riser at Y 8, all facing the +Y Long Window. Player = **614**, Lina = 613, Tomas = 615, Onodera = 616, Matos = 624, Umeh = 612. Bible POI_START_CRYO_FAN source. | Cradles are Track F meshes (§11.8). Placeholder: `SM_BedBase01` tilted 60° with a `SM_WinMetal01` lid. Ceiling `lamp_120_02` night-dimmed. |
+| **Cryo Bay C** | X 28–44, Y 3–15 | 24 cradles: front row 613–624 at Y 12, back row 601–612 on a 0.6 m riser at Y 8, all facing the +Y Long Window. (Since report 46 the front row counts back, from 613 at the +X end, 1.15 m apart, with a way round that end.) Player = **614**, Lina = 613, Tomas = 615, Onodera = 616, Matos = 624, Umeh = 612. Bible POI_START_CRYO_FAN source. | Cradles are Track F meshes (§11.8). Placeholder: `SM_BedBase01` tilted 60° with a `SM_WinMetal01` lid. Ceiling `lamp_120_02` night-dimmed. |
 | **Whitebox** | X 44–56, Y 3–15 | Player wakes in the decompression chair. Bible POI_MEDBAY_WHITEBOX. | `MI_tiles_wall_01` walls, `MI_cross_red` decals, 3 × `SM_BedBase01` + `SM_BedSheets01`, `SM_DecompChairA01`, `SM_Terminal01`, `SM_ScreensA02`, `SM_LabLampA01`, `SM_OxygenCylinder01`. |
 | **The Well** | X 56–84, Y 3–19, Z 0–7 | Assessment bay (§5). Gantry at Z 3.5 along X 62–74, Y 7–9, with stairs at X 64. Matos's desk is on the gantry. | `scaffold_*` gantry, `stairs_01`, `railing_*`, `ladder_200` (out of the foam pit), `hydraulic_pillar`. Station hardware is in §5.3. |
 
@@ -1382,6 +1382,8 @@ Estimate: about 1,700 lines of C++.
 Estimate: about 1,500 lines.
 
 ### 11.5 Track C: pod and cinematic
+
+> Built on 23 December, partly otherwise than planned here: the director runs every beat, and an ordinary camera is used. What there is: `Audits/2026-12-22/46_the_cradle_and_the_fall.md`.
 
 - **`AQRCryoPodActor : AActor, IQRInteractable`:**
   - Components: `CradleMesh`, `LidMesh`, `EyeCamera` (UCameraComponent).

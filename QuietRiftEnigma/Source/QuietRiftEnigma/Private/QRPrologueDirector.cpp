@@ -1,4 +1,5 @@
 #include "Prologue/QRPrologueDirector.h"
+#include "Prologue/QRPrologueCinematic.h"
 #include "Prologue/QRPrologueGameMode.h"
 #include "Prologue/QRPrologueSubsystem.h"
 #include "QRPrologueData.h"
@@ -78,20 +79,6 @@ AActor* AQRPrologueDirector::FindTagged(FName ActorTag) const
 		if (It->ActorHasTag(ActorTag)) return *It;
 	}
 	return nullptr;
-}
-
-bool AQRPrologueDirector::AnyActorOfClassNamed(const TCHAR* ClassName) const
-{
-	// By name, so this file needs no header from the track that owns the class.
-	if (!GetWorld()) return false;
-	for (TActorIterator<AActor> It(GetWorld()); It; ++It)
-	{
-		for (const UClass* Class = It->GetClass(); Class; Class = Class->GetSuperClass())
-		{
-			if (Class->GetName() == ClassName) return true;
-		}
-	}
-	return false;
 }
 
 bool AQRPrologueDirector::IsActionDown(FName ActionName, const FKey& FallbackKey, const FKey& FallbackPad) const
@@ -175,8 +162,9 @@ void AQRPrologueDirector::BeginPlay()
 		}
 	}
 	bStationsInMap = FindTagged(FName(QRPrologue::Tag_Station)) != nullptr;
-	bRealCradle = AnyActorOfClassNamed(TEXT("QRCryoPodActor"));
-	StandInCradle = FindTagged(FName(QRPrologue::Tag_PlayerCradle));
+	// Built now, while the title card is up: the first shot must not wait for it.
+	Stage = AQRPrologueCinematic::FindOrSpawn(GetWorld());
+	StandInCradle = Stage && Stage->HasPod() ? nullptr : FindTagged(FName(QRPrologue::Tag_PlayerCradle));
 
 	if (AQRCharacter* Character = PlayerCharacter())
 	{
@@ -271,12 +259,12 @@ void AQRPrologueDirector::EnterState(EQRPrologueState NewState)
 		Hub->SetObjective(FText::GetEmpty());
 		Hub->ClearPrompt();
 		Hub->SetInputLock(true, true);
-		StartSequence(EQRPrologueSequence::Pod, 0.f, false);
+		StartSequence(EQRPrologueSequence::Pod, 0.f, true);
 		break;
 
 	case EQRPrologueState::FallCinematic:
 		Hub->SetInputLock(true, true);
-		StartSequence(EQRPrologueSequence::Fall, bSkipToBridge ? QRPrologueRules::BridgeStartSeconds : 0.f, false);
+		StartSequence(EQRPrologueSequence::Fall, bSkipToBridge ? QRPrologueRules::BridgeStartSeconds : 0.f, true);
 		break;
 
 	case EQRPrologueState::Handoff:
@@ -296,7 +284,7 @@ void AQRPrologueDirector::EnterState(EQRPrologueState NewState)
 			const float From = bInBridge ? SequenceSeconds : QRPrologueRules::BridgeStartSeconds;
 			Hub->StopAllCues(0.2f);
 			FadeTo(1.f, 0.2f);
-			StartSequence(EQRPrologueSequence::Fall, From, true);
+			StartSequence(EQRPrologueSequence::Fall, From, false);
 		}
 		else
 		{
@@ -644,7 +632,7 @@ void AQRPrologueDirector::TickPostAssessment()
 	}
 	// The cradle reports PRO_PodEntered itself; the clock still moves a player on if it never does.
 	const AQRCharacter* Character = PlayerCharacter();
-	const AActor* Cradle = bRealCradle ? nullptr : StandInCradle.Get();
+	const AActor* Cradle = StandInCradle.Get();
 	const float LastCall = QRPrologueRules::FPostReminders::At(QRPrologueRules::FPostReminders::Count - 1);
 	bool bEnter = StateSeconds >= LastCall + QRPrologueRules::PostAutoAdvanceSeconds;
 	if (Cradle && Character)
@@ -667,18 +655,23 @@ void AQRPrologueDirector::TickPostAssessment()
 
 // ── Pod and fall ─────────────────────────────────────────────────
 
-void AQRPrologueDirector::StartSequence(EQRPrologueSequence Sequence, float FromSeconds, bool bForceOwnRunner)
+void AQRPrologueDirector::StartSequence(EQRPrologueSequence Sequence, float FromSeconds, bool bWithPicture)
 {
 	RunningSequence = Sequence;
 	SequenceLength = Sequence == EQRPrologueSequence::Pod ? QRPrologueRules::PodSeconds : QRPrologueRules::FallSeconds;
 	SequenceSeconds = FromSeconds;
 	bSequenceRunning = true;
 	HoldSkip.Reset();
-	bOwnRunner = bForceOwnRunner
-		|| !AnyActorOfClassNamed(Sequence == EQRPrologueSequence::Pod ? TEXT("QRCryoPodActor") : TEXT("QRPrologueCinematic"));
+	const bool bToTheEnd = Sequence == EQRPrologueSequence::Fall && FromSeconds >= QRPrologueRules::BridgeStartSeconds;
+	bPicture = bWithPicture && Stage && Stage->Begin(Sequence, FromSeconds, PlayerCharacter());
+	if (bWithPicture && !bPicture)
+	{
+		if (Stage) Stage->End();
+		UE_LOG(LogTemp, Warning, TEXT("[Prologue] nothing to show for sequence %d: it plays as sound and subtitles"), static_cast<int32>(Sequence));
+	}
 
 	SequenceBeats.Reset();
-	if (bOwnRunner && BeatTable)
+	if (BeatTable)
 	{
 		for (const TPair<FName, uint8*>& Pair : BeatTable->GetRowMap())
 		{
@@ -692,11 +685,16 @@ void AQRPrologueDirector::StartSequence(EQRPrologueSequence Sequence, float From
 	BeatCursor.JumpTo([&Rows](std::size_t Index) { return Rows[static_cast<int32>(Index)].Row.Time; },
 		static_cast<std::size_t>(Rows.Num()), FromSeconds);
 
-	if (bOwnRunner && Sequence == EQRPrologueSequence::Fall)
+	if (bPicture && Sequence == EQRPrologueSequence::Pod)
 	{
-		// Nothing to look at without the cinematic: the fall plays as sound and words over black.
-		FadeTo(1.f, 0.6f);
-		UE_LOG(LogTemp, Warning, TEXT("[Prologue] no cinematic actor: the fall plays as sound and subtitles"));
+		// The eyes close on the bay and open in the cradle.
+		FadeTo(1.f, 0.f);
+		FadeTo(0.f, 0.7f);
+	}
+	else if (Sequence == EQRPrologueSequence::Fall && (!bPicture || bToTheEnd))
+	{
+		// Nothing to look at: the fall plays as sound and words over black.
+		FadeTo(1.f, bToTheEnd ? 0.2f : 0.6f);
 	}
 }
 
@@ -728,8 +726,8 @@ void AQRPrologueDirector::RunBeat(FName BeatId, const FQRPrologueBeatRow& Row)
 		break;
 	}
 	case EQRBeatAction::Fade:
-		// The stand-in fall is already black and stays black.
-		if (!(bOwnRunner && RunningSequence == EQRPrologueSequence::Fall)) FadeTo(Row.A, Row.B);
+		// A fall with nothing to show is already black and stays black.
+		if (bPicture || RunningSequence != EQRPrologueSequence::Fall) FadeTo(Row.A, Row.B);
 		break;
 	case EQRBeatAction::ClockText:
 		if (Row.Target.IsNone()) Hub->SetClockText(Row.Param);
@@ -739,9 +737,10 @@ void AQRPrologueDirector::RunBeat(FName BeatId, const FQRPrologueBeatRow& Row)
 		Hub->ReportBeat(BeatId);
 		break;
 	default:
-		// Camera, window and debris beats belong to the cradle and the cinematic.
 		break;
 	}
+	// Lens, window, wreckage, sky, and the marks the cradle moves on.
+	if (bPicture && bSequenceRunning && Stage) Stage->Beat(BeatId, Row);
 }
 
 void AQRPrologueDirector::TickSequence(float DeltaSeconds)
@@ -749,26 +748,21 @@ void AQRPrologueDirector::TickSequence(float DeltaSeconds)
 	if (!bSequenceRunning) return;
 	SequenceSeconds += DeltaSeconds;
 
-	if (bOwnRunner)
+	const TArray<FBeat>& Rows = SequenceBeats;
+	std::size_t First = 0, End = 0;
+	BeatCursor.Advance([&Rows](std::size_t Index) { return Rows[static_cast<int32>(Index)].Row.Time; },
+		static_cast<std::size_t>(Rows.Num()), SequenceSeconds, First, End);
+	for (std::size_t Index = First; Index < End; ++Index)
 	{
-		const TArray<FBeat>& Rows = SequenceBeats;
-		std::size_t First = 0, End = 0;
-		BeatCursor.Advance([&Rows](std::size_t Index) { return Rows[static_cast<int32>(Index)].Row.Time; },
-			static_cast<std::size_t>(Rows.Num()), SequenceSeconds, First, End);
-		for (std::size_t Index = First; Index < End; ++Index)
-		{
-			// A copy: a beat can end the sequence, which empties the list.
-			const FBeat Beat = SequenceBeats[static_cast<int32>(Index)];
-			RunBeat(Beat.Id, Beat.Row);
-			if (!bSequenceRunning) return;
-		}
+		// A copy: a beat can end the sequence, which empties the list.
+		const FBeat Beat = SequenceBeats[static_cast<int32>(Index)];
+		RunBeat(Beat.Id, Beat.Row);
+		if (!bSequenceRunning) return;
 	}
+	if (bPicture && Stage) Stage->Advance(SequenceSeconds, DeltaSeconds);
 
-	const bool bDone = bOwnRunner ? SequenceSeconds >= SequenceLength
-		: QRPrologueRules::SequenceTimedOut(SequenceSeconds, SequenceLength);
-	if (bDone)
+	if (SequenceSeconds >= SequenceLength)
 	{
-		if (!bOwnRunner) UE_LOG(LogTemp, Warning, TEXT("[Prologue] sequence %d never reported its end: moving on"), static_cast<int32>(RunningSequence));
 		FinishSequence();
 		return;
 	}
@@ -839,8 +833,7 @@ void AQRPrologueDirector::HandleSkip(EQRPrologueSkip What)
 		PassAllStations();
 		break;
 	case QRPrologueRules::ESkipResult::JumpToBridge:
-		// From the cradle: straight to the fall's last shot. A cinematic actor
-		// hears the same request and must jump to BridgeStartSeconds itself.
+		// From the cradle: straight to the fall's last shot.
 		if (Hub->GetState() == EQRPrologueState::FallCinematic && SequenceSeconds >= QRPrologueRules::BridgeStartSeconds) break;
 		Hub->StopAllCues(0.2f);
 		bSkipToBridge = true;
@@ -851,7 +844,7 @@ void AQRPrologueDirector::HandleSkip(EQRPrologueSkip What)
 		}
 		else
 		{
-			StartSequence(EQRPrologueSequence::Fall, QRPrologueRules::BridgeStartSeconds, false);
+			StartSequence(EQRPrologueSequence::Fall, QRPrologueRules::BridgeStartSeconds, true);
 		}
 		break;
 	case QRPrologueRules::ESkipResult::BridgeThenHandoff:
@@ -905,6 +898,13 @@ void AQRPrologueDirector::TickHandoff(float DeltaSeconds)
 		UQRLoadingScreenSubsystem* Loading = UQRLoadingScreenSubsystem::Get(this);
 		if (!Loading || !Loading->IsTravelInProgress()) OpenSurfaceDirectly();
 	}
+}
+
+void AQRPrologueDirector::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	// Eyes, body and HUD go back to the player on every way out; until then the picture stays under the fade.
+	if (IsValid(Stage)) Stage->End();
+	Super::EndPlay(EndPlayReason);
 }
 
 void AQRPrologueDirector::Travel()

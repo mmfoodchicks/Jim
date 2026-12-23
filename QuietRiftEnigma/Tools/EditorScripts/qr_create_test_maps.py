@@ -67,7 +67,7 @@ def _spawn(cls_path, loc=(0,0,0), rot=(0,0,0)):
     actor = unreal.EditorLevelLibrary.spawn_actor_from_class(
         cls,
         unreal.Vector(*loc),
-        unreal.Rotator(*rot))
+        unreal.Rotator(pitch=rot[0], yaw=rot[1], roll=rot[2]))
     # AQRGameMode runs a day/night cycle that rotates the sun each tick;
     # a static light component refuses to move and spams warnings. Force
     # Movable on every freshly-spawned light so the cycle works.

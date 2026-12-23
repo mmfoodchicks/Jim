@@ -50,6 +50,7 @@ First commit `4a068968`; everything on the branch after `0099a3c3` (the last bui
 | Camps, building | Other camps have people in them, Director Imrie, prisoners; stairs, ladder, better walls in place, wear of machines | [41](Audits/2026-12-22/41_camps_with_people.md), [42](Audits/2026-12-22/42_building_and_upkeep.md) |
 | Routes, crops, places | Supply runs between two depots, animals in harness, a hand cart; eight crops and trial beds, plants that hurt; rover bay, comms relay, pod bank, old camps; empty posts manned, lost ones retaken, camps that join, flee and split | [43](Audits/2026-12-22/43_routes_crops_places.md), [41](Audits/2026-12-22/41_camps_with_people.md) |
 | The ship before the crash | Eleven people who talk, fourteen stations that check what you do, lockers | [45](Audits/2026-12-22/45_the_ships_people.md) |
+| Your cradle and the fall | The last three minutes before the crash can be seen: cradle 614, the stone, the window, the way down | [46](Audits/2026-12-22/46_the_cradle_and_the_fall.md) |
 | Eight more requests, the Seed Vault | Heads ask for service, spare parts, prisoners, supply runs, more crops; a store nobody eats from; five review findings | [47](Audits/2026-12-22/47_requests_and_review_fixes.md) |
 | Words | Every line and name gone through under [No_AI_Tells_Directive.md](Docs/Writing/No_AI_Tells_Directive.md); old beside new in `Docs/Writing/TEXT_CHANGES_2026-12-23.md` | `Tools/TextAudit/read_text.py` |
 | Editor scripts | One button, `qr_update.py`; stale scripts listed as such | [07](Audits/2026-12-22/07_editor_scripts.md) |

@@ -253,6 +253,7 @@ Sources and credits: `ART_CREDITS.md`.
 | Wrecks picked clean (2026-12-23) | `QRScavengedRules.h`, `UQRLootedRegistry` | Crash sites | What lies open goes with the days; locked rooms and story parts stay (report 44) |
 | Spare magazines (2026-12-23) | `QRMagazineRules.h`, `QRWeaponMagazines.cpp` | Weapon component, item menu | Fill, swap, keep the rounds (report 44) |
 | The ship's people and stations (2026-12-23) | `AQRPrologueNPC`, `AQRAssessmentStation`, `AQRAssessmentTarget`, `AQRStrikePad`, `AQRIssueLocker`, `QRAssessmentRules.h` | `L_Prologue_Ship`, built by script | Beats `PRO_Say_<Node>`, `ReportStation`; prompts from `DT_PrologueAssessment` (report 45) |
+| The cradle and the fall (2026-12-23) | `AQRCryoPodActor`, `AQRPrologueCinematic`, `AQRSpaceBackdrop`, `AQRScreenFX`, `QRPrologueSceneRules.h`, shapes in `QRSceneShapes` / `QRShipShapes`, `FQRWreckage` | `L_Prologue_Ship`; the director spawns what the map lacks | `AQRPrologueDirector` keeps the clock and passes each row of `DT_PrologueBeats` on; shots, keys and debris from their tables; view, body and HUD go back in `Release` (report 46) |
 | Seed Vault (2026-12-23) | `AQRFoodStore` (`EKind::Vault`, `PL_SEED_VAULT_T1`), `QRFoodStoreRules.h` | Out of `UQRColonyActorIndex`, so no crew, cook, raider or animal finds it; read by `Crops:Vaulted` | [47](Audits/2026-12-22/47_requests_and_review_fixes.md) |
 | Dropped items (2026-12-22) | `AQRWorldItem` | World | Lies on the ground, keeps instance state (wear, water, parts), refusal text on F |
 

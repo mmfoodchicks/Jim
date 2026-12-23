@@ -89,7 +89,7 @@ When a line changes, update it here in the same commit.
 - [ ] 8.2 Real terrain (Landscape import) and World Partition. Needs an Unreal build to prove anything.
 - [ ] 8.3 ATLAS held terminal: parked by the user.
 - [x] 8.4 **The ship's people, stations and lockers** (Track B of `PROLOGUE_DESIGN.md` 11.4). Eleven people who talk, fourteen stations that check what you do, lockers, range, strike pad (report 45). Found on 23 December: the director passed the whole assessment by itself, because nothing of this existed.
-- [ ] 8.5 **Your cradle on the ship and the fall** (Track C, 11.5): today it is sound and subtitles over black.
+- [x] 8.5 **Your cradle on the ship and the fall** (Track C, 11.5): you lie in 614, see the stone come and fall to the moon, all in stand-in shapes (report 46).
 
 ## 9. The last sweep of the design texts (23 December 2026)
 

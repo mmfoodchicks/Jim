@@ -156,3 +156,20 @@ everything is in one place.
 | S5 | The three numbers of the lean station hang one above the other past the wall: from their old place no lean could show them | a longer lean | `S06_PLACARDS` in `Tools/EditorScripts/qr_build_prologue_ship.py` |
 | S6 | Lockers stay shut until it is their station's turn, and the gun and the axe can be put back by hand | open from the start | `Private/QRIssueLocker.cpp` |
 | S7 | Nobody can be hurt on the ship | a price for shooting at people | `Private/QRPrologueNPC.cpp` |
+
+## F. Your cradle and the fall (report 46)
+
+| No. | Before | Now | Other way | Where |
+|---|---|---|---|---|
+| F1 | Two plans for who plays a beat: the director or the actor | the director plays all of them, the picture comes from one other class | the actor runs its own scene | `Private/QRPrologueDirector.cpp` |
+| F2 | Cradles 1.25 m apart, both rows closed, no way to the front of 614 | 1.15 m apart, a way round the +X end | a gap in the middle of the rows | `CRADLE_X0`, `CRADLE_PITCH` in `Tools/EditorScripts/qr_build_prologue_ship.py` |
+| F3 | 613 on your right, as the numbers ran | the front row counts the other way: Lina on your left, as the scene says, and turned towards you | change the scene instead | `CRADLE_ROWS`, `CRADLE_LINA`, same file |
+| F4 | Long window of Bay C 12 m wide | 15 m, so that 614 looks out through the middle of it | 12 m | `WINDOWS`, same file |
+| F5 | Two shots from outside only once models exist | shown now, with stand-in shapes | stay in the pod: `qr.Prologue.ExteriorShots 0` | `Private/QRPrologueCinematic.cpp` |
+| F6 | Some rows of the camera and debris tables showed nothing | nearer and retimed, listed in report 46 | the old numbers | `Content/QuietRift/Data/Prologue/` |
+| F7 | The stone at its true speed is a dot until the last instant | true until 3.7 s before the hit, then slower, so that you see it is a rock | true to the end | `StoneDrawnM` in `Public/Prologue/QRPrologueSceneRules.h` |
+| F8 | You lie flat or stand | 30 degrees back, eyes 2.1 m up, head turns 50 degrees each way | steeper | `Private/QRCryoPodActor.cpp`, limits in `QRPrologueSceneRules.h` |
+| F9 | Reduce Camera Shake says nothing about being turned | it also stops the scene from turning your head to Lina | turn it anyway | `Beat` in `Private/QRPrologueCinematic.cpp` |
+| F10 | Reduce Flashing: no number | flashes reach 60 % and rise softly | none at all | `ReducedWhite` in `QRPrologueSceneRules.h` |
+| F11 | Reduce Graphic Content: open | no bodies in space | bodies far away only | `Private/QRWreckage.cpp` |
+| F12 | Brightness of space not said | sunlit white is 80 nits, sun 300 lux, and the exposure is set to it | real sunlight, far brighter than any lamp on the ship | `Private/QRSceneShapes.h` |

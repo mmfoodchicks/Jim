@@ -170,6 +170,25 @@ interior face, hull panels, trusses, cargo lander, seed tote and potato, pod
 canopy, the moon and Jupiter as seen from orbit. Names and rules:
 `Audits/2026-12-21/03_prologue_build.md` section 3 and `Art/Crash/Meridian.md`.
 
+The ship scene shows all of these since report 46, as shapes made in memory (`QRSceneShapes`, `QRShipShapes`) or things the
+project has:
+
+| Needed | Size | Stand-in |
+|---|---|---|
+| Cradle for the ship's bay, whole: tub, pads, straps, stand, lid on its own hinge with a clear window from the chest up | 2.2 m long at 60 degrees, 0.93 m wide, eyes at the headrest | boxes, `QRCryoPodActor.cpp` |
+| Your own body in the cradle, seen from its eyes; hands with frost | - | nothing |
+| Lina's toy capybara | 15 cm | brown balls |
+| Forward and aft half of the ship, torn at the frame; the ring ahead | ring 224 m across | pipes and boxes, `QRShipShapes.cpp` |
+| Pod from outside with a green beacon; small chute; big canopy, torn | 2.7 m; 3.4 m; 20 m | boxes; a cone; nothing |
+| Launch tube, inside | 2.3 x 1.4 x 3.4 m | a dark box with amber lamps |
+| Seed tote with "ABREU / SEED STOCK / CERRADO", seed potato | 60 cm; 8 cm | `SM_Box01` with text; `SM_FOD_LATTICE_TUBER` |
+| Hull panels, trusses, cargo lander, all torn | 4 m; 19 m; 13 m | `SM_wall_400_a_01` to `_03`; beams; `SM_Container_A01` |
+| People in space, stiff and in jumpsuits | - | the mannequin, held in a pose |
+| The stone | 2.5 m | `SM_Rock_01` |
+| Window glass: cracked, teeth in the frame, flying pieces | 15 x 2.4 m | lines and triangles |
+| Moon and Jupiter from orbit, the ground from 40 km down to 100 m, cloud decks | - | pictures worked out in memory |
+| Fire past the glass on entry; air leaving the bay; ice venting from the wreck | - | three open cones; `P_Steam`, `P_Snow_Burst` |
+
 In the Well, for the fourteen stations: a pop-up range target (0.5 x 0.9 m plate on a hinge), the door panel that is struck
 (0.6 x 0.6 m, dents), a red glass box with the crash axe in it (0.5 x 1.0 x 0.25 m), a gun rack, a thumb plate for the locker,
 a number board on a post (0.6 x 1.9 m), three signal lamps. Plain boxes, the lab rack and a wall panel stand in for them.

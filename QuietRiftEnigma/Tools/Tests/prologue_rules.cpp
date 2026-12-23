@@ -66,7 +66,6 @@ static void Timeline()
 	J.Advance(AtF, F.size(), 92.0f, A, B); assert(A == 2 && B == 3);
 	J.Advance(AtF, F.size(), 99.0f, A, B); assert(A == 3 && B == 5);
 
-	assert(!SequenceTimedOut(60.0f, PodSeconds) && SequenceTimedOut(72.5f, PodSeconds));
 	assert(BridgeStartSeconds < FallSeconds);
 }
 

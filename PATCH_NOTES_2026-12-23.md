@@ -2,10 +2,11 @@
 
 Everything since the last build you made in Unreal (`0099a3c3`, 18 December).
 
-**Read this first:** all of it passes the offline compile check (513 files, 0 errors)
-and 121 rule tests. None of it has been built in Unreal or played yet. "Fixed" means
-fixed in the code. The part under "New since the first list" has not been reviewed by a
-second pair of eyes yet either.
+**Read this first:** nothing here has been built in Unreal or played yet. "Fixed" means fixed
+in the code. All of it passes the offline compile check (@FILES@ files, 0 errors, also in the
+shipping configuration) and @TESTS@ tests of the rules and tables. A second model has read
+every part and what it found is fixed. The offline check knows Unreal only as far as we
+have described it to it, so your first build may still turn up errors.
 
 Contents: [New since the second list](#new-since-the-second-list) ·
 [New since the first list](#new-since-the-first-list) ·
@@ -334,7 +335,34 @@ The full numbers and a play-test list for each part are in `Audits/2026-12-22`.
 
 # 3. What is left
 
-- The first Unreal build and play test of all this. Expect some errors to fix. Paste them to me.
+## Your first build, in this order
+
+1. `git pull`, open the solution in Visual Studio, build. Paste me every error; most will be
+   one-line fixes.
+2. In the editor's Python console:
+   `exec(open(r'D:\QuietRiftEnigma\Jim\QuietRiftEnigma\Tools\EditorScripts\qr_update.py').read())`
+   and then `run()`. Restart the editor.
+3. Open `L_DevTest` and call `run(maps=True)`. It dresses the map, puts the starter village
+   in again and builds the ship.
+4. For the ship's sounds, once, in a normal command window:
+   `python Tools\AudioScripts\qr_synth_prologue_sfx.py`
+
+Then play, and look at these first, because everything else stands on them:
+
+| | Look at | Should |
+|---|---|---|
+| 1 | Main menu, "Play prologue" off, New Survival Game | load, and wake you inside the pod |
+| 2 | Lid, kit, bandage, flares | lead you out into daylight |
+| 3 | Belt 1 to 9, a swing at a tree | swap in about a second, fell the tree once |
+| 4 | A wreck | be solid; you can't walk through its hull |
+| 5 | Villagers and animals | walk round things, and turn the way they walk |
+| 6 | Talk to a villager with F | open the talk window; they can join |
+| 7 | B, then a wall and a door | build, and people use the door |
+| 8 | Sleep, save, quit, Continue | bring back the same day, camp and pack |
+| 9 | "Play prologue" on, New Survival Game | run the ship from cradle to crash |
+
+## Open
+
 - Real terrain. This one needs Unreal to prove anything.
 - 14 of the 124 leader requests, which ask for things the game doesn't have.
 - Art, all of it with a stand-in today: [ART_NEEDED.md](ART_NEEDED.md).

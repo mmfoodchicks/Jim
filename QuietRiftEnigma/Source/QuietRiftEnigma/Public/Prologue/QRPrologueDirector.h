@@ -8,6 +8,7 @@
 class UQRPrologueSubsystem;
 class UDataTable;
 class AQRCharacter;
+class AQRPrologueCinematic;
 class APlayerController;
 
 // Runs the ship prologue from title card to the surface (PROLOGUE_DESIGN.md 9).
@@ -17,8 +18,8 @@ class APlayerController;
 // reaches the surface with only this class, the tables and a floor:
 //   no NPC answers "PRO_Say_<Node>"  -> the node is shown as subtitles
 //   no actor tagged PRO_Station      -> the assessment passes itself
-//   no AQRCryoPodActor               -> the cradle is "walk up and press Interact"
-//   no cradle or cinematic actor     -> the beat table is played as sound and text
+//   no cradle 614 at all             -> the clock moves the player on, and the pod
+//                                       and the fall play as sound and text over black
 // and every wait has a time limit that ends at the surface.
 UCLASS(NotPlaceable)
 class QUIETRIFTENIGMA_API AQRPrologueDirector : public AActor
@@ -29,6 +30,7 @@ public:
 
 	virtual void BeginPlay() override;
 	virtual void Tick(float DeltaSeconds) override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 	void JumpToState(EQRPrologueState Target);    // dev: QRPro_Jump
 	void PassAllStations();
@@ -90,11 +92,14 @@ private:
 
 	// ── After the assessment ─────────────────────────────────────
 	QRPrologueRules::FPostReminders Reminders;
-	bool bRealCradle = false;
-	TWeakObjectPtr<AActor> StandInCradle;
+	TWeakObjectPtr<AActor> StandInCradle;     // set when the real one could not be put in its place
 	bool bCradlePromptUp = false;
 
 	// ── Pod and fall ─────────────────────────────────────────────
+	// This class keeps the clock and plays every beat: sound, light, words and
+	// fades here, the picture through the cinematic.
+	UPROPERTY() TObjectPtr<AQRPrologueCinematic> Stage;
+	bool bPicture = false;                    // false: nothing to show, sound and words only
 	struct FBeat { FName Id; FQRPrologueBeatRow Row; };
 	TArray<FBeat> SequenceBeats;              // the running sequence's rows, by time
 	QRPrologueRules::FTimelineCursor BeatCursor;
@@ -103,10 +108,9 @@ private:
 	float SequenceSeconds = 0.f;
 	float SequenceLength = 0.f;
 	bool bSequenceRunning = false;
-	bool bOwnRunner = false;                  // false: another actor plays the beats, this class only watches the clock
 	bool bSkipToBridge = false;
 	bool bNothingToShow = false;   // the tables are not seeded: straight to the surface, not "seen"
-	void StartSequence(EQRPrologueSequence Sequence, float FromSeconds, bool bForceOwnRunner);
+	void StartSequence(EQRPrologueSequence Sequence, float FromSeconds, bool bWithPicture);
 	void RunBeat(FName BeatId, const FQRPrologueBeatRow& Row);
 	void FinishSequence();
 
@@ -128,6 +132,5 @@ private:
 	APlayerController* LocalPC() const;
 	AQRCharacter* PlayerCharacter() const;
 	AActor* FindTagged(FName ActorTag) const;
-	bool AnyActorOfClassNamed(const TCHAR* ClassName) const;
 	bool IsActionDown(FName ActionName, const FKey& FallbackKey, const FKey& FallbackPad) const;
 };
