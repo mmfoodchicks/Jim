@@ -51,7 +51,7 @@ distance to TargetLocation is within `TriggerRadiusCm`.
 
 ```
 AQRWorldItem.TryPickup() → UQRCodexSubsystem.Record(Item, Sampled)
-AQRWildlifeActor first perception → Codex.Record(Species, Observed)
+AQRCharacter field study (hold the study key on an animal) → Codex.Record(Species)
 AQRCharacter.ApplyBiomeProfile() → Codex.Record(Biome, Observed)
 AQRCharacter.QR_StudyItem(Id) → Codex.Record(Id, Researched)
    ↓ broadcasts
@@ -63,7 +63,7 @@ UQRInventoryComponent.OnItemAdded
    ↓ subscribed by
 UQRMissionDirector.HandleItemAdded → FetchItem mission progress
 
-AQRWildlifeActor (Health <= 0)
+AQRWildlifeBase death
    ↓ calls static
 UQRMissionDirector::ReportSpeciesKilled → KillTarget mission progress
 ```
@@ -210,6 +210,25 @@ Sources and credits: `ART_CREDITS.md`.
 | Noise (2026-12-22) | `QRNoise`, `QRNoiseRules.h` | HUD bar, animals, raiders | One number for how far somebody is heard: stance, ground, load, weather. `QRNoise::Struck` for a shot or a blow |
 | Map (2026-12-22) | `UQRMapDirector`, `UQRMapWidget`, `AQRCartographyBoard`, `QRMapRules.h` | GameMode / GameState / build piece | M opens your own sheet; the board pools everybody's; scouts walk trips and bring report cards; saved v16 |
 | The pod, MQ_000 (2026-12-23) | `AQRSurfaceWake`, `QRSurfaceWakeRules.h`, `AQRWakeKitBag`, `AQRSignalFlare` | New survival world, host; a resumed one while MQ_000 is open | Wake inside cradle 614, pull the lid, climb out, kit, wound, daylight, title, three flares; `F_OnSurface` of the story waits for it; without the art packs the normal start (report 34) |
+| Camps that talk (2026-12-22) | `UQRNeighbourDirector`, `UQRParleyWidget`, `AQRCapitalOutpost` | GameMode; an envoy stands at each camp's gate | F on the envoy: barter by value, trust in words; refugees and visitors come by themselves (report 17) |
+| Escape craft, beacon (2026-12-22) | `AQREscapeCraft`, `QREscapeRules.h`, `AQRPowerPiece` (beacon) | Build pieces | Ship parts and the beacon draw raids (`DrawsRaids`, `BeaconOnAir`) |
+| Side quests, contracts (2026-12-23) | `UQRMissionQuests`, `QRMissionQuestRules.h`, `QRContractRules.h`, `UQRMissionSheetWidget` | Mission director | 25 quests, 12 repeatable kinds, 24 contracts of other camps (report 27) |
+| Defence (2026-12-22) | `UQRDefenceDirector`, `AQRDefencePiece`, `QRDefenceRules.h`, `QRRaidRules.h` | GameMode / build pieces | Posts, safe rooms, rally points, gates; what raiders come for and carry off; a report per raid (report 23) |
+| Working day (2026-12-22) | `QRWorkRules.h`, `QRWorkdayRules.h`, `QRMoraleRules.h`, `QRHeadRules.h` | Colonist brain, heads | Tiredness, slips, refusals, leaving; heads move idle hands (report 21) |
+| Food safety (2026-12-22) | `QRFoodLore.h`, `UQRExposureComponent`, `QRFoodStore.h` | Player, depots | Poison differs per world; doses, sicknesses, cures; stores that keep food (report 20) |
+| Locked rooms (2026-12-22) | `QRWreckRooms.h`, `AQRWreckHatch`, `QRHazardRules.h` | Crash sites | Pry, cut, power or climb; bad air, contamination, cold, radiation (report 22) |
+| Weather that matters (2026-12-22) | `UQRWeatherComponent`, `QRWeatherRules.h`, `QRSky`, `QRStormShelter` | GameState; `QRSky` is what everybody asks | Harm in the open, sight, guns, beds, grid; people go under a roof (reports 24, 33) |
+| Finding the way (2026-12-23) | `QRWayfinder`, `QRDetourRules.h`, `FQRNPCMovement` | Every colonist and raider step | Local search round walls and rocks, through doors and gates; needs no NavMesh (report 33) |
+| Hunters, elites, herds (2026-12-22) | `UQRPredatorDirector`, `QRPressureRules.h`, `QREliteRules.h`, `QRHerdRules.h` | GameMode | Noise, light and carcasses draw hunters; herds walk a round (report 25) |
+| Pens and livestock (2026-12-23) | `UQRPenDirector`, `AQRPenPiece`, `QRPenRules.h` | GameMode / build pieces | Catch, tame, breed, milk; H whistles (report 25) |
+| Dog that defends (2026-12-23) | `AQRWildlife_ColonyDog`, `QRDogFollow.h` | Camp | Guards a person or a spot, is knocked down instead of killed |
+| World's edge (2026-12-23) | `QRWorldEdge`, `QREdgeRules.h` | `AQRCharacter::TickEdge`, every machine | Dust, wind, thin air, a wall; the map loses you in it; nobody falls out of the world (report 32) |
+| Sleeping together (2026-12-23) | `UQRNightDirector`, `QRNightRules.h` | GameMode | Hours pass when everybody lies down or agrees (report 29) |
+| The last night (2026-12-23) | `QRLastNight.cpp`, `QRLastNightRules.h` | `UQRStoryDirector` | Storm and raid on the night after the council's choice; nobody sleeps through it (report 12) |
+| Guests' orders (2026-12-23) | `QRRequestRules.h`: `UQRInventoryComponent::Ask` / `Accept` | Every Server RPC that moves items | A number per request, done once (report 29) |
+| Endings that end it (2026-12-23) | `UQRLegacyDirector`, `QRRootCause.cpp`, `QRRootCauseRules.h` | GameMode / story | Groups that leave, a colony nobody lives in, Root Cause (reports 28, 31) |
+| Your own looks (2026-12-23) | `UQRCreatorWidget`, `FQRPlayerIdentity`, `QRLookRules.h`, `AQRWashStand` | Main menu, each guest, build piece | Creator before a new game; saved per player (report 30) |
+| Map Eyepiece (2026-12-23) | `UQREyepieceComponent`, `UQRMapCornerWidget`, `QREyepieceRules.h` | Worn item | A small map in the corner that needs a charge (report 30) |
 | Dropped items (2026-12-22) | `AQRWorldItem` | World | Lies on the ground, keeps instance state (wear, water, parts), refusal text on F |
 
 ---
@@ -240,6 +259,7 @@ Sources and credits: `ART_CREDITS.md`.
 | T | Next arrow type | `AmmoTypeAction` |
 | V | Study what you aim at (hold) | `FieldStudyAction` |
 | M | Your map | `OnMapPressed` |
+| H | Whistle for your mount; on a tame animal: name it | `AQRCharacter::OnWhistlePressed` |
 
 ---
 
@@ -249,7 +269,6 @@ Sources and credits: `ART_CREDITS.md`.
 |---|---|---|
 | NavMesh | Dynamic nav around players and working villagers; needs a check in play at herd scale | PIE |
 | Behavior trees | Combat/idle behaviors are tick-based FSMs, not true BTs | Substantial — author BT assets per AI archetype |
-| Guard dog | The dog follows and warns, it does not attack | Attack order on the brain |
 | Bench deliveries | QRHaulerComponent rechecks GetCurrentDemandItem before unloading | Test changed queues and full storage during a trip |
 | Faction-faction alliances | Multi-camp coordination (gang up / split targets) | Camp sim already considers other camps as targets; alliance + shared planning is the next layer |
 | Camp recovery after leader death | Leader killed → no rebuild path | Add a promotion-from-ranks timer that picks a new leader and slowly rebuilds skill |
@@ -259,7 +278,7 @@ Sources and credits: `ART_CREDITS.md`.
 | L_MainMenu visuals | Map functional; backdrop / skybox / mood lighting plain | Editor decoration pass |
 | First-person arms | Held items float in the air | In progress |
 | Models | Seven power pieces and crops use stand-ins or nothing | Blender pass |
-| Co-op transaction IDs | Server-authoritative requests, no transaction IDs | See CLAUDE.md priority 11 |
+| Co-op | Never tested with two machines; no online sessions | PIE with two players |
 
 ---
 

@@ -25,6 +25,8 @@ character, pack and all.
 - The air gets worse with it: from 0.6 to 1.8 times what the belt took before. A
   respirator still helps, and its filter wears that much faster.
 - Guns foul as in a dust storm.
+- The map stays open, but no longer says where you are: "You are somewhere in the dust
+  to the north." The Map Eyepiece loses your mark too.
 - Whoever gets past the wall anyway (a jump, a shove) is set down in front of it.
 
 On the 8 km test map the belt begins at 3,400 m, the wall stands at 3,960 m. On the
@@ -38,8 +40,7 @@ still hurts.
 Console (host): `qr.Edge` says where the edge is, `qr.Edge 300` puts you 300 m in front
 of the wall.
 
-**Left:** the map keeps showing where you are in the dust (`QRMapSheetView.cpp` was in
-other hands). A wall one can see from afar is on the art list.
+**Left:** a wall one can see from afar is on the art list.
 
 ## B. Half-done work is still there tomorrow (1.7)
 

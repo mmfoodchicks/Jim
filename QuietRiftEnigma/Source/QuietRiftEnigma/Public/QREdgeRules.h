@@ -71,6 +71,8 @@ namespace QREdge
 		const double D = Depth(R, DistM);
 		return D >= 0.97 ? EWord::Wall : D >= 0.45 ? EWord::Deep : EWord::Ahead;
 	}
+	// In the dust nobody can say where on the map they stand.
+	constexpr bool Lost(const FRim& R, double DistM) { return Depth(R, DistM) > 0.0; }
 	constexpr bool Forgets(const FRim& R, double DistM) { return !R.Exists() || DistM < R.InnerM - ForgetM; }
 
 	// ── No ground under the feet ────────────────────────────────

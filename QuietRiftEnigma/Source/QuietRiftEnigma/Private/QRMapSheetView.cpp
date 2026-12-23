@@ -8,6 +8,7 @@
 #include "QRMapText.h"
 #include "QRMapWords.h"
 #include "QRObscuraRules.h"
+#include "QRWorldEdge.h"
 #include "QRWorldGenSubsystem.h"
 #include "Async/Async.h"
 #include "Engine/Texture2D.h"
@@ -445,7 +446,16 @@ int32 UQRMapSheetView::NativePaint(const FPaintArgs& Args, const FGeometry& Geom
 				Step.Title,Strong,ESlateDrawEffect::None,Colour(Pencil,1.f)*Tint);
 		}
 
-	if (const APawn* Me = GetOwningPlayerPawn())
+	const APawn* Me = GetOwningPlayerPawn();
+	if (Me && QREdge::Lost(QRWorldEdge::RimOf(Me),QRWorldEdge::OutM(Me->GetActorLocation())))
+	{
+		// No mark: with nothing but dust to see there is no telling where they are.
+		if (!bCorner) FSlateDrawElement::MakeText(Elements,Names,Geometry.ToPaintGeometry(FVector2f(420.f,20.f),
+			FSlateLayoutTransform(FVector2f(24.f,14.f))),
+			FString::Printf(TEXT("You are somewhere in the dust to the %s."),*QRWorldEdge::WayOut(Me->GetActorLocation())),
+			Strong,ESlateDrawEffect::None,Colour(Pencil,1.f)*Tint);
+	}
+	else if (Me)
 	{
 		const FVector Here = Me->GetActorLocation()/100.0;
 		const FVector2f At(float(Look.PxOf(QRMap::EastOf(Here.X))),float(Look.PyOf(QRMap::NorthOf(Here.Y))));

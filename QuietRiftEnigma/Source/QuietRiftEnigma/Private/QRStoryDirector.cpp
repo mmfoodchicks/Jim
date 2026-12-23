@@ -518,6 +518,7 @@ void UQRStoryDirector::Look()
 		if (Player && !(Player->Survival && Player->Survival->bIsDead)) Players.Add(Player);
 	}
 	TickRoot(*Mode,Players);
+	HoldTheNight(*Mode);
 	ReadFacts(*Mode,Players);
 
 	Mask Finished=FinishedMask(*Mode), Skipped=SkippedMask();

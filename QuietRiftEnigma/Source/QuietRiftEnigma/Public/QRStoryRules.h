@@ -384,7 +384,7 @@ namespace QRStory
 			{{"Keep the camp alive until the next dawn", F_DawnsHeld, 1}},
 			"Stay close to camp tonight. Keep the fire fed and the weapon rack stocked.",
 			"Dawn. The camp held.", Status::Mapped,
-			"No final event is scripted and none was added. Camps raid on their own clock; the mission is the next dawn after the choice, for rescue one with the beacon on the air, for escape one with somebody at the craft (DawnCounts).",
+			"On the first night after the choice a storm comes at dusk and the nearest camp with a reason to raid sends people (QRLastNightRules.h); a colony at peace with everybody has only the storm. The mission is the next dawn after the choice, for rescue one with the beacon on the air, for escape one with somebody at the craft (DawnCounts).",
 			false, F_None},
 		{"MQ_029", 6, "What We Built",
 			"This is the record of what the colony became.",

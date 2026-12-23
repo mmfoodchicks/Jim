@@ -69,7 +69,7 @@
 | MQ_025 | Escape Hardware | | | **not yet** |
 | MQ_026 | Permanent Foothold | At once: `GetColonyFoodDays() >= 5`, a live power source or battery, a kit on a rack, `ColonyMorale >= 60`, 6 recruits (or all who live) | morale +5 | mapped: treaties left out |
 | MQ_027 | The Last Council | Journal → Story → The Last Council → "Stay and settle" (`Server_CommitCourse`) | morale +5; `ColonyState->SetEndingPath(PermanentFoothold)` | mapped: no debate scene |
-| MQ_028 | Hold Until Dawn | `DayNumber` greater than the day of the choice | nothing | mapped: no final event was added. Camps raid on their own clock |
+| MQ_028 | Hold Until Dawn | `DayNumber` greater than the day of the choice | nothing | **works since 23 December:** the first night after the choice brings a storm and a raid, see "The last night" below |
 | MQ_029 | What We Built | The record is written the moment this mission opens | the record | works |
 
 ### What is missing for the five, and what I propose
@@ -139,8 +139,28 @@ Both are declared in `QRMissionDirector.h`, which the game mode already includes
 12. Load a save from before today: no toasts; the tracker is at the right mission after about three seconds.
 13. Co-op guest: sees the same block, toasts and journal Story; can press the council button.
 14. With cheats, reach MQ_026: break one of the five (eat the food) and confirm it does not complete until all hold.
-15. Council: press "Stay and settle"; answer shows; MQ_028 appears; sleep to dawn; two toasts a second apart; the card shows; K → Story → The colony's record.
+15. Council: press "Stay and settle"; answer shows; MQ_028 appears; at dusk a warning, then a storm, then raiders; sleeping is refused until late in the night; at dawn two toasts a second apart; the card shows; K → Story → The colony's record.
 16. Creative: no story block.
+
+## The last night (23 December)
+
+The sheet asks for "raid, D wake, weather, supply strain" before the final dawn. Until now
+it was a night like any other, and you could sleep through it. Now, on the first night
+after the council chose to settle, wait for rescue or fly (`QRLastNightRules.h`, tested;
+`QRLastNight.cpp`):
+
+- **Dusk:** everybody hears who is coming. "Commonwealth camp in the north-east has sent people this way, and
+  the sky is closing in."
+- **An hour later** a storm that lasts most of the night: magnetic, so the lights go out;
+  dust when the beacon has to stay on the air.
+- **About three hours after dusk** the nearest camp that has a reason to raid you attacks.
+  A colony that made its peace with everybody is told so, and has only the storm.
+- Nobody sleeps before five hours after dusk are over.
+- It happens once. If the dawn did not count (beacon silent, nobody at the craft), the next
+  night is an ordinary one. What has come already is saved (`NightParts`).
+
+Root Cause has its own last night (report 28). Not built: something waking at the Remnant
+sites, and a strain on supplies beyond what storm and raid take.
 
 ## Not verified
 

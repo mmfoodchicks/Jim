@@ -27,9 +27,10 @@ int main()
 		assert(WordAt(R, R.InnerM - 61) == EWord::None && WordAt(R, R.InnerM - 59) == EWord::Ahead);
 		assert(WordAt(R, R.InnerM + 0.5 * (R.WallM - R.InnerM)) == EWord::Deep && WordAt(R, R.WallM) == EWord::Wall);
 		assert(Forgets(R, R.InnerM - 201) && !Forgets(R, R.InnerM - 100));
+		assert(!Lost(R, R.InnerM - AheadM) && !Lost(R, R.InnerM) && Lost(R, R.InnerM + 1) && Lost(R, Half + 900));
 	}
 	assert(!Rim(0, 5000).Exists() && !Rim(8, 0).Exists() && Depth({}, 1e9) == 0 && Dust({}, 1e9) == 0);
-	assert(WordAt({}, 1e9) == EWord::None && Forgets({}, 0));
+	assert(WordAt({}, 1e9) == EWord::None && Forgets({}, 0) && !Lost({}, 1e9));
 	// The dev map and the full one.
 	assert(Rim(8, 5000).InnerM == 3400 && Rim(8, 5000).WallM == 3960 && Rim(64, 5000).InnerM == 27200);
 

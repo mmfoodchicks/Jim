@@ -8,6 +8,8 @@
 #include "QRCampProgress.h"
 #include "QRGameMode.h"
 #include "QRNightDirector.h"
+#include "QRLastNightRules.h"
+#include "QRStoryDirector.h"
 #include "QRPowerPiece.h"
 #include "QRSicknessRules.h"
 #include "QRSky.h"
@@ -122,6 +124,7 @@ FString AQRCharacter::WhyNotRest(const AQRFieldShelter* Shelter, FNightCost& Out
 	const FVector Spot=bAsleep ? Shelter->GetActorLocation() : GetActorLocation();
 	if (const auto* Watch=UQRDefenceDirector::Get(this); Watch && Watch->NearestRaider(Spot,15000.f))
 		return TEXT("Raiders are close. Nobody sleeps now.");
+	if (UQRStoryDirector::NobodySleeps(this)) return UTF8_TO_TCHAR(QRLastNight::Sleepless);
 	for (TActorIterator<AQRWildlifeBase> It(GetWorld()); bAsleep && It; ++It)
 	{
 		if (!It->IsDead() && It->BehaviorRole==EQRWildlifeBehaviorRole::Predator && It->GetDistanceTo(Shelter)<1200.f)

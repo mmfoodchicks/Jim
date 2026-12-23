@@ -827,6 +827,8 @@ struct QRSAVENET_API FQRStorySaveData
 	// The dawn after it: the last one judged, and whether one counted.
 	UPROPERTY() int32 DawnJudged=0;
 	UPROPERTY() bool bDawnHeld=false;
+	// What has come of the night before it (QRLastNight::EPart).
+	UPROPERTY() uint8 NightParts=0;
 	// A beacon was answered. Stays true when it is taken down.
 	UPROPERTY() bool bSignalHeard=false;
 	// The outcome record, one sentence per entry, as written at the ending.

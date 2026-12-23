@@ -62,6 +62,11 @@ public:
 	// being fuelled, and raiders see it (AQREscapeCraft::DrawsRaids).
 	bool IsFuelling() const;
 
+	// The night the choice has to be held through, and whether anybody may
+	// sleep in it (QRLastNight.cpp).
+	bool IsLastNight(const AQRGameMode& Mode) const;
+	static bool NobodySleeps(const UObject* Near);
+
 	// ── The trail to the capital (QRObscuraTrail.cpp) ─────────────
 	// Somebody has stood before it and knows what it is.
 	bool HasFoundCapital() const;
@@ -118,6 +123,7 @@ private:
 	int32 RootEmptyLooks=0;          // in a row, without a site that still answers
 	TSet<FString> RootSeen;          // who keeps a site and stands there to be seen
 	bool RootPending() const;        // chosen, and not over
+	void HoldTheNight(AQRGameMode& Mode);
 	void TickRoot(AQRGameMode& Mode, const TArray<AQRCharacter*>& Players);
 	void TendCrew(AQRGameMode& Mode, const TArray<AQRCharacter*>& Players, const TArray<AQRRemnantSite*>& Sites, float Hours);
 	void RunRoot(AQRGameMode& Mode, const TArray<AQRCharacter*>& Players, const TArray<AQRRemnantSite*>& Sites, float Hours);
