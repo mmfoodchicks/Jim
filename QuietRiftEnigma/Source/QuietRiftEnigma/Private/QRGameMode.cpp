@@ -969,9 +969,11 @@ void AQRGameMode::ApplyLoadedDataToPlayer(AQRCharacter* Player)
 		Player->SetActorLocation(SurfaceStartLocation);
 	}
 
-	// Wildlife is not serialized. Wait for the restored player position
-	// before choosing a safe spot, which may be far from the village.
+	// Wait for the restored player position before choosing a safe spot for
+	// the dog, which may be far from the village. One that was on guard, or
+	// knocked down, goes back to where it was.
 	EnsureColonyDog();
+	AQRWildlife_ColonyDog::Restore(GetWorld(), PendingLoadedData.Dog);
 
 	// Co-op guests: the save's records replace the session's, and anyone
 	// already connected (a load into a running game) gets theirs now.
@@ -1692,6 +1694,7 @@ bool AQRGameMode::BuildSaveData(FQRGameSaveData& Data)
 		}
 		AQRFaunaStreamer::CaptureMilked(W, Data.Milked);
 		AQRFaunaStreamer::CaptureHerds(W, Data.Herds);
+		AQRWildlife_ColonyDog::Capture(W, Data.Dog);
 		UQRMountHusbandryComponent::CaptureTamed(W, Data.TamedMounts);
 		AQRDragSled::CaptureAll(W, Data.Sleds);
 

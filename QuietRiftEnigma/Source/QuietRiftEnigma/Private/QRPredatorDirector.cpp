@@ -759,7 +759,7 @@ void UQRPredatorDirector::Unseen(const AQRFaunaStreamer::FPack& Pack, const QRPr
 	}
 	bool bDog = false;
 	for (TActorIterator<AQRWildlife_ColonyDog> It(W); It; ++It)
-		if (!It->IsDead() && FVector::DistSquared2D(It->GetActorLocation(), Middle) <= Reach2) { bDog = true; break; }
+		if (!It->IsDead() && !It->IsDown() && FVector::DistSquared2D(It->GetActorLocation(), Middle) <= Reach2) { bDog = true; break; }
 
 	Visit = FVisit();   // for its lists only
 	Visit.Kind = &Kind;

@@ -15,6 +15,7 @@
 #include "QRItemDefinition.h"
 #include "QRItemInstance.h"
 #include "QRMountHusbandryComponent.h"
+#include "Wildlife/QRWildlife_ColonyDog.h"
 #include "QRResearchComponent.h"
 #include "QRSurvivalComponent.h"
 #include "QRSky.h"
@@ -410,7 +411,7 @@ void AQRCharacter::Server_Whistle_Implementation()
 	const double Now = GetWorld()->GetTimeSeconds();
 	if (!Survival || Survival->bIsDead || Now < LastWhistleTime + 1.0) return;
 	LastWhistleTime = Now;
-	if (!UQRMountHusbandryComponent::Whistle(this))
+	if (!AQRWildlife_ColonyDog::Heed(*this) && !UQRMountHusbandryComponent::Whistle(this))
 		NotifyHUD(NSLOCTEXT("QR", "NoneComes", "You whistle. Nothing comes."), EQRNote::Plain);
 }
 

@@ -62,6 +62,11 @@ namespace QRSettlement
 			{
 				const QRPen::EWorry Worry=QRPen::EWorry(One.Worry);
 				FString Line=TEXT("        ")+(One.Name.IsEmpty() ? One.Kind : One.Name+TEXT(", ")+One.Kind);
+				if (!One.Said.IsEmpty())
+				{
+					Label(Line+TEXT("    /    ")+One.Said,false);
+					return;
+				}
 				if (One.bYoung) Line+=TEXT(", young");
 				if (One.Trust<100) Line+=FString::Printf(TEXT("    /    trust %d %%"),One.Trust);
 				if (Worry==QRPen::EWorry::Sick || Worry==QRPen::EWorry::Unseen)

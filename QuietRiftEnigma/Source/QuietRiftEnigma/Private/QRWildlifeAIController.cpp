@@ -103,7 +103,7 @@ void AQRWildlifeAIController::OnUnPossess()
 bool AQRWildlifeAIController::IsActorDead(const AActor* Actor)
 {
 	if (!IsValid(Actor)) return true;
-	if (const AQRWildlifeBase* W = Cast<AQRWildlifeBase>(Actor)) return W->IsDead();
+	if (const AQRWildlifeBase* W = Cast<AQRWildlifeBase>(Actor)) return W->IsDead() || W->IsDown();
 	if (const UQRSurvivalComponent* S = Actor->FindComponentByClass<UQRSurvivalComponent>())
 	{
 		return S->bIsDead;
@@ -1131,24 +1131,24 @@ void AQRWildlifeAIController::Think()
 	if (Mount.IsValid() && Mount->IsRidden()) return;
 
 	// One designated companion must be able to catch up across the
-	// dormancy boundary. Retain the normal short threat response.
+	// dormancy boundary. It thinks for itself.
 	if (AQRWildlife_ColonyDog* Dog = Cast<AQRWildlife_ColonyDog>(WildlifePawn))
 	{
 		if (Dog->bFollowHost)
 		{
-			const bool bFlee = Dog->AIState == EQRWildlifeAIState::Fleeing ||
-				Dog->AIState == EQRWildlifeAIState::Fleeing_Injured;
-			if (!bFlee || (CurrentTarget && (Now >= PushedTargetUntilSec || IsActorDead(CurrentTarget))))
+			// It never runs. Left on guard it sleeps like any animal while
+			// nobody is near.
+			CurrentTarget = nullptr;
+			bMoveOutstanding = false;
+			NoTargetFleeUntilSec = 0;
+			if (Dog->IsOnGuard())
 			{
-				CurrentTarget = nullptr;
-				bMoveOutstanding = false;
-				NoTargetFleeUntilSec = 0;
-				Dog->ThinkCompanion(this, Now);
-				return;
+				UpdateDormancy(Now);
+				if (Dog->IsDormant() || bFarFromPlayers) return;
 			}
-			// A blind flee picks its destination relative to home.
-			HomeLocation = Dog->GetActorLocation();
 			bFarFromPlayers = false;
+			Dog->ThinkCompanion(this, Now);
+			return;
 		}
 	}
 
@@ -1184,7 +1184,9 @@ void AQRWildlifeAIController::Think()
 		// keep mauling the player's corpse through the death screen.
 		if (IsActorDead(CurrentTarget))
 		{
-			if (IsPredatorRole()) RestUntil = Now + 12.f;
+			// A dog it knocked down is out of the way, not a meal.
+			const AQRWildlifeBase* Fallen = Cast<AQRWildlifeBase>(CurrentTarget);
+			if (IsPredatorRole() && !(Fallen && Fallen->IsDown())) RestUntil = Now + 12.f;
 			Pursued.Reset();
 			CurrentTarget = nullptr;
 			StopMovement();

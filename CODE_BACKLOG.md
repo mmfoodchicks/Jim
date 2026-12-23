@@ -39,7 +39,7 @@ When a line changes, update it here in the same commit.
 - [x] 3.5 **Predator pressure**: noise, light, meat, food and livestock draw packs to the camp at night (report 25 B).
 - [x] 3.6 **Livestock**: pens, trough, waterer, pit, catching with a full trough, trust, sickness, milk, eggs, young, farmers who look after it all (report 25 C).
 - [x] 3.7 **Elite animals**: six animals and a plant deep in the map, one per territory and for good (report 25). Bodies of their own are on the art list.
-- [~] 3.8 **Herds that walk their routes** are in (report 25 D). Left: the dog defends you and works for guests.
+- [x] 3.8 **Herds that walk their routes** (report 25 D) **and a dog that defends you**: guards a person or a spot, fights hunters and raiders, is knocked down instead of killed, works for guests (report 25 E).
 - [x] 3.9 **Uses for animal parts**: all 37 have one. Hides and parts stand in for raw hide, sinew, bone, glass and more; wax from marrow, arrows from teeth, vanes and sacs, Shell Vest and Shell Shield, Ironstag Cuirass, Wisp Cloak (report 26 D).
 
 ## 4. Colony and defence

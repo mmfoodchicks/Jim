@@ -2942,6 +2942,12 @@ float AQRCharacter::TakeDamage(float DamageAmount, const FDamageEvent& DamageEve
 	return Actual;
 }
 
+AActor* AQRCharacter::HurtLately(double Seconds) const
+{
+	const UWorld* W = GetWorld();
+	return W && W->GetTimeSeconds() - LastHurtAt <= Seconds ? LastHurtBy.Get() : nullptr;
+}
+
 float AQRCharacter::FilterIncomingDamage(float Amount, AActor* DamageCauser)
 {
 	// Frozen behind the loading screen: nothing hurts yet.
@@ -2981,6 +2987,12 @@ float AQRCharacter::FilterIncomingDamage(float Amount, AActor* DamageCauser)
 	}
 
 	Incoming = GuardedDamage(Incoming, DamageCauser);
+	// A blow a shield took counts too: somebody meant it.
+	if (Amount > 0.0f && DamageCauser && DamageCauser != this)
+	{
+		LastHurtBy = DamageCauser;
+		LastHurtAt = Now;
+	}
 
 	// Hit feedback. Rate-limited: hazard zones and the fogleech swarm
 	// apply damage every frame.

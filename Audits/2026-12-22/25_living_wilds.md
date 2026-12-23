@@ -255,3 +255,53 @@ round, 250 m from the camp, the scout's sight of 300 m.
 7. Send a scout out from the Map Board: the card names a herd if there was one on the way.
 8. Save in the middle of a walk, load: the same herd in the same place, still walking.
 9. `stat unit` beside three herds: the cost of moving them should not show.
+
+## E. The dog (3.8, second half)
+
+Rules: `Wildlife/QRDogFollow.h` (`QRDogFight`), free of the engine; the dog itself:
+`Wildlife/QRWildlife_ColonyDog.cpp`. The books do not mention a dog: all of this is ours.
+
+**What a player notices.**
+
+- It has a name (one of twelve, by the world's seed) and goes with one person. Whoever
+  whistles (H) or presses F on it last is that person, guests too.
+- **F** tells it to guard the spot, or calls it to your side again. **Crouch and F**
+  pets it. Hurt, it takes raw or cooked meat out of your hand, or a bandage.
+- It goes for whoever comes for its person: first for the one who hurt them, then for
+  raiders within 20 m, then for hunters that are after somebody. On guard also for any
+  hunter that comes within 10 m of its spot. It holds a big animal back a little; from
+  something the size of a Pillarback it keeps away.
+- **H calls it off** for twenty seconds. The next H fetches it from its spot. Only then
+  does H whistle for a mount, as before.
+- Badly hurt it falls back to its person. **It is never killed**: it lies there, hunters
+  and raiders leave it alone, and a bandage, or six hours, get it up again.
+- The settlement screen has a line for it: at whose side, guarding where, how hurt.
+
+**Numbers.** 110 health, a bite of 14 every 1.3 s, 32 m from its person at most, falls
+back below 35 %, goes back in above 55 %, heals 4 an hour. Your own stray blow does 35 %.
+
+**On the way.** Raiders can now hurt animals (their blows and shots ran past the animals'
+own health). A dog that lies there does not count as a guard when a pack comes while
+nobody is near. The person remembers for a moment who hurt them (`HurtLately`).
+
+Saved (v16): `FQRDogSaveData` (name, health, down or on guard, and where).
+
+**Left:** it eats nothing of the camp's food; strays in an editor-made village behave as
+before; no clips for biting, lying down or being hurt (art list).
+
+### Test
+
+`Tools/Tests/dog_follow.cpp`. In play:
+
+1. Look at the dog: "Tell NAME to guard this spot". Press F, walk 100 m off: it stays.
+   Settlement screen: "on guard" and where. Whistle (H): it comes.
+2. Crouch and press F: "Pet NAME".
+3. `QRSpawnAnimal ANM_HookjawStalker 1` 25 m off and let it see you: the dog runs at it and
+   bites, the hookjaw turns on the dog or on you. H in the middle: the dog comes back.
+4. `QRSpawnAnimal PRD_IRONSTAG_STALKER 1`: the dog falls back badly hurt, later it lies on
+   its side. The Ironstag must leave it alone then. F with a bandage in the pack: it gets up.
+   Look at how it lies: the body is tipped over because there is no clip for it.
+5. A raid (`QRForceRaid` or wait): does it go for raiders near you, and do they hit it?
+6. Save with the dog on guard and with it lying down, load: the same place, the same state.
+7. Guest: F and H from the guest's machine; the dog goes with the guest. When the guest
+   leaves, it goes back to the host.

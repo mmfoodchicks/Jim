@@ -637,6 +637,9 @@ public:
 	// An empty message plays the note's sound alone.
 	void NotifyHUD(const FText& Message, EQRNote Note = EQRNote::Plain);
 
+	// Server: who or what hurt this person within the last Seconds.
+	AActor* HurtLately(double Seconds) const;
+
 	// Server: a blow of their own that the animals heard; a guest's noise bar jumps.
 	UFUNCTION(Client, Unreliable)
 	void Client_OwnBlow(float RadiusCm);
@@ -931,6 +934,8 @@ private:
 	// Shield block + hit feedback for every damage source. Installed as
 	// the survival component's PreDamageFilter in BeginPlay.
 	float FilterIncomingDamage(float Amount, AActor* DamageCauser);
+	TWeakObjectPtr<AActor> LastHurtBy;
+	double LastHurtAt = -1.0e9;
 	// What stops a blow wears: one point per QRSurvivalRules::
 	// DamagePerWearPoint, shared by the worn pieces. Broken protects nothing.
 	void WearProtection(UQRItemInstance* Item, float DamageStopped);

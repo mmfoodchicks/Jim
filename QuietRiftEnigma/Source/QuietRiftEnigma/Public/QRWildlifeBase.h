@@ -341,6 +341,9 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Wildlife")
 	bool IsDead() const { return bIsDead; }
 
+	// Alive but out of it: knocked down. Everybody leaves it alone.
+	virtual bool IsDown() const { return false; }
+
 	// ── Voice and messages ───────────────────
 	// One creature cue, pitched by body mass, is every hunter's warning
 	// until per-species audio exists. Swap per species in a Blueprint.
@@ -367,7 +370,7 @@ public:
 	virtual void Interact_Implementation(AQRCharacter* By) override;
 
 	// "Gale (Ridge Courser)" once named, else the species name.
-	FText InteractName() const;
+	virtual FText InteractName() const;
 
 	FBox FieldStudyBounds() const;
 
@@ -377,6 +380,11 @@ public:
 	UFUNCTION(BlueprintNativeEvent, Category = "Wildlife")
 	void OnDied(AActor* Killer);
 	virtual void OnDied_Implementation(AActor* Killer);
+
+	// What is left of a blow from Causer before hide and armour.
+	virtual float HurtFrom(const AActor* /*Causer*/, float Amount) const { return Amount; }
+	// Out of health. True = it was knocked down and lives.
+	virtual bool GoesDown(AActor* /*Causer*/) { return false; }
 
 	// Species reaction to a threat. Don't call directly -- go through
 	// NotifyThreat. The base default (species with no override) picks a

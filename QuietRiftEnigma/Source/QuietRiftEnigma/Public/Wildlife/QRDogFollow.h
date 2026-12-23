@@ -1,4 +1,5 @@
 #pragma once
+#include <string_view>
 
 // Distances in cm. Use a wider threshold to start following than to
 // stop so the dog can settle while the player harvests or looks around.
@@ -50,5 +51,79 @@ namespace QRDogWarn
 		const double A = Along < 0 ? -Along : Along, C = Across < 0 ? -Across : Across;
 		if (A >= C) return Along >= 0 ? 0 : 2;
 		return Across >= 0 ? 1 : 3;
+	}
+}
+
+// Whom the dog fights, for how long, and what it costs it. A helper, not a
+// weapon: it draws a hunter off its person and slows it, and one alone
+// beats only the lightest of them.
+namespace QRDogFight
+{
+	constexpr double GuardCm        = 2000.0;   // round its person, or the place it minds
+	constexpr double LeashCm        = 3200.0;   // it goes no further after anybody
+	constexpr double PostCm         = 1000.0;   // a hunter this near its post is one too many
+	constexpr double BiteCm         = 120.0;    // from its middle to the other's side
+	constexpr double BiteDamage     = 14.0;
+	constexpr double BiteEvery      = 1.3;
+	constexpr double GiveUpSeconds  = 9.0;      // without getting its teeth in
+	constexpr double ShunSeconds    = 15.0;
+	constexpr double HeelSeconds    = 20.0;     // called off, it leaves everybody alone
+	constexpr double GrudgeSeconds  = 12.0;     // it knows who hurt its person
+	constexpr double TooBigKg       = 420.0;    // it only growls at these
+	constexpr double NeverKg        = 1200.0;   // even when they hurt its person
+	constexpr double HangsOnKg      = 150.0;    // lighter ones can't shake it off
+	constexpr double FallsBackAt    = 0.35;     // share of its health
+	constexpr double FitAgainAt     = 0.55;
+	constexpr double HealPerHour    = 4.0;      // game hours
+	constexpr double DownHours      = 6.0;
+	constexpr double UpAgainAt      = 0.30;
+	constexpr double TreatHeals     = 15.0;
+	constexpr double BandageHeals   = 35.0;
+	constexpr double StrayBlowShare = 0.35;     // of a player's own weapon
+
+	struct FFoe
+	{
+		double FromGround = 0.0;    // from its person, or the place it minds
+		double FromDog = 0.0;
+		double MassKg = 70.0;
+		bool bRaider = false;       // a person, not an animal
+		bool bHurtPerson = false;
+		bool bHurtDog = false;
+	};
+
+	// 0: it leaves this one alone. Otherwise the highest first: whoever hurt
+	// its person, raiders, whoever hurt the dog, then the nearest hunter.
+	inline double Rank(const FFoe& F)
+	{
+		if (F.FromGround > (F.bHurtPerson ? LeashCm : GuardCm)) return 0.0;
+		if (!F.bRaider && F.MassKg > (F.bHurtPerson ? NeverKg : TooBigKg)) return 0.0;
+		const double Near = F.FromDog > 9000.0 ? 1000.0 : 10000.0 - F.FromDog;
+		return Near + (F.bHurtPerson ? 300000.0 : F.bRaider ? 200000.0 : F.bHurtDog ? 100000.0 : 0.0);
+	}
+	// Whoever it has in its teeth is only left for a worse one.
+	constexpr double HoldOn = 10000.0;
+
+	inline bool FallsBack(bool bDidAlready, double Health)
+	{
+		return Health < (bDidAlready ? FitAgainAt : FallsBackAt);
+	}
+
+	inline bool LetsGo(double FromGround, double SecondsWithoutABite, bool bRunsAway, double FromDog)
+	{
+		return FromGround > LeashCm || SecondsWithoutABite > GiveUpSeconds || (bRunsAway && FromDog > 600.0);
+	}
+
+	constexpr bool IsTreat(std::string_view Item)
+	{
+		return Item.substr(0,4)=="FOD_" && (Item.find("_MEAT")!=std::string_view::npos
+			|| Item=="FOD_CAMP_ROAST" || Item=="FOD_JERKY_STRIP");
+	}
+
+	// One name per world.
+	inline const char* NameFor(unsigned Seed)
+	{
+		static const char* const Names[] = {"Rook","Juno","Kepler","Tess","Bodie","Mica",
+			"Pico","Wren","Flint","Moss","Comet","Birch"};
+		return Names[(Seed*2654435761u >> 16) % (sizeof(Names)/sizeof(Names[0]))];
 	}
 }

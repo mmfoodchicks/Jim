@@ -460,8 +460,8 @@ private:
 	void PrepareCrashClearing();
 	TWeakObjectPtr<AQRCrashClearing> CrashClearing;
 
-	// Assign one companion on a fresh start or after restoring the host.
-	// (A dog that died before the save comes back -- known side effect.)
+	// Assign one companion on a fresh start or after restoring the host. It
+	// can be knocked down, never killed.
 	void EnsureColonyDog();
 
 	FVector SurfaceStartLocation = FVector::ZeroVector;

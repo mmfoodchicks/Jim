@@ -4,6 +4,7 @@
 #include "QRDefenceDirector.h"
 #include "QRDefencePiece.h"
 #include "QRFramePiece.h"
+#include "QRWildlifeBase.h"
 #include "QRInventoryComponent.h"
 #include "QRItemDefinition.h"
 #include "QRItemInstance.h"
@@ -431,8 +432,10 @@ void UQRRaidPartyAI::Fight(float DeltaTime)
 		CurrentTarget = T;
 	}
 	UQRSurvivalComponent* TSurv = T ? T->FindComponentByClass<UQRSurvivalComponent>() : nullptr;
+	// The dog, or any other animal that bit them.
+	AQRWildlifeBase* Beast = Cast<AQRWildlifeBase>(T);
 	// A target that died, or slipped into a shelter, stops being one.
-	if (!T || T->IsHidden() || (TSurv && TSurv->bIsDead))
+	if (!T || T->IsHidden() || (TSurv && TSurv->bIsDead) || (Beast && (Beast->IsDead() || Beast->IsDown())))
 	{
 		CurrentTarget = nullptr;
 		SetState(EQRRaidPartyState::Marching);
@@ -509,6 +512,11 @@ void UQRRaidPartyAI::Fight(float DeltaTime)
 			bDealtDamage    = true;
 			SecondsSinceHit = 0.0f;
 		}
+		else if (Beast && Beast->HasAuthority())
+		{
+			Beast->TakeDamage_Wildlife(AttackDamage, Body);
+			SecondsSinceHit = 0.0f;
+		}
 	}
 	FaceTo(T->GetActorLocation());
 }
@@ -535,6 +543,7 @@ bool UQRRaidPartyAI::ShootAt(AActor& Target, bool bOnPost)
 		Life->ApplyDamage(QRDefence::ShotDamage * (bOnPost ? QRDefence::PostCover : 1.0f), EQRInjuryType::Bleeding, Body);
 		bDealtDamage = true;
 	}
+	else if (AQRWildlifeBase* Beast = Cast<AQRWildlifeBase>(&Target)) Beast->TakeDamage_Wildlife(QRDefence::ShotDamage, Body);
 	return true;
 }
 

@@ -148,7 +148,7 @@ canopy, the moon and Jupiter as seen from orbit. Names and rules:
 |---|---|
 | Dust storm, vent rumble, magnetic hum, ice fog, the wind before a storm | one wind loop for all; heat has none |
 | A call for each animal, warning sounds for hunters | shared pack sounds |
-| Dog bark | shared pack sound |
+| Dog: bark, growl, whine | one creature call at a higher pitch |
 | A whistle, a trough being filled, a wooden gate swinging, the voices of penned animals | pack sounds pitched, or nothing |
 | A hunter's long call at night, and its answer from farther off | shared pack sound, pitched down |
 | Sled or travois dragging over the ground | nothing |

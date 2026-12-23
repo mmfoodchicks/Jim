@@ -51,6 +51,7 @@ struct FQRAnimalNote
 	UPROPERTY() uint8 Training = 0;    // 0..3
 	UPROPERTY() uint8 Gear = 0;        // bit per row of QRPen::Gears
 	UPROPERTY() bool bYoung = false;
+	UPROPERTY() FString Said;          // the dog: this instead of all the rest
 };
 
 /**

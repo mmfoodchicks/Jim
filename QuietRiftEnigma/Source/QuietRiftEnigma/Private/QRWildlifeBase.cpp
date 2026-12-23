@@ -193,7 +193,7 @@ void AQRWildlifeBase::SetupSkinnedBody()
 void AQRWildlifeBase::TickAnimSwap()
 {
 	USkeletalMeshComponent* SMC = GetMesh();
-	if (!SMC || bIsDead) return;
+	if (!SMC || bIsDead || IsDown()) return;
 
 	// Gait from velocity against the facing, with hysteresis: a body that
 	// slides backward while it turns plays its walk reversed instead of a
@@ -691,6 +691,8 @@ void AQRWildlifeBase::TakeDamage_Wildlife(float Amount, AActor* DamageCauser)
 	UE_LOG(LogTemp, Log, TEXT("[Wildlife] %s TakeDamage_Wildlife amt=%.1f hp=%.1f/%.1f"),
 		*GetName(), Amount, CurrentHealth, MaxHealth);
 	if (!HasAuthority() || bIsDead || Amount <= 0.0f) return;
+	Amount = HurtFrom(DamageCauser, Amount);
+	if (Amount <= 0.0f) return;
 
 	UQRMountHusbandryComponent* Care = FindComponentByClass<UQRMountHusbandryComponent>();
 	Amount *= (1.0f - FMath::Clamp(HideArmour, 0.0f, 0.9f)) * (Care ? Care->HurtScale() : 1.0f);
@@ -698,7 +700,7 @@ void AQRWildlifeBase::TakeDamage_Wildlife(float Amount, AActor* DamageCauser)
 
 	if (CurrentHealth <= 0.0f)
 	{
-		OnDied(DamageCauser);
+		if (!GoesDown(DamageCauser)) OnDied(DamageCauser);
 		return;
 	}
 	// A wounded mount throws its rider sooner.

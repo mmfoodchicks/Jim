@@ -54,7 +54,7 @@ namespace QRFieldStudy
 			{TEXT("PRD_SILT_HOUNDS"), TEXT("Flat hunters that lie in the mud by the water with only their backs showing. One calls and the whole pack rises. They tire within seconds, so keep moving.")},
 			{TEXT("ANM_PaleRafter"), TEXT("A cave glider with a pale flight membrane. Rafters visit exposed remains, circling above a feeding site before sweeping low. Watch where the glide ends.")},
 			{TEXT("PRD_CARRION_CHOIR"), TEXT("The blue resonator sacs belong to a floating colony. Several deaths close together can draw the Choir. Other hunters may already be following the scent below.")},
-			{TEXT("ANM_ColonyDog"), TEXT("A German Shepherd from the colony. Watch how it adjusts its pace to a moving companion and waits when they stop.")}
+			{TEXT("ANM_ColonyDog"), TEXT("A German Shepherd from the colony. Watch how it adjusts its pace to a moving companion and waits when they stop. Told to stay, it guards the spot. It goes for whatever hunts its person, and backs off when it is badly hurt.")}
 		};
 		const FString* Found = Journal.Find(Id);
 		return Found ? **Found : TEXT("");

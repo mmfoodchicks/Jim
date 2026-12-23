@@ -14,6 +14,7 @@
 #include "QRWaterSource.h"
 #include "QRWildlifeAIController.h"
 #include "QRWildlifeBase.h"
+#include "Wildlife/QRWildlife_ColonyDog.h"
 #include "QRWorkRules.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -215,6 +216,8 @@ void UQRPenDirector::Publish(TArray<FQRPenNote>& Yards, TArray<FQRAnimalNote>& A
 		return PenA != PenB ? PenA < PenB : A.Name != B.Name ? A.Name < B.Name : A.Kind < B.Kind;
 	});
 	if (Herd.Num() > Most) Herd.SetNum(Most);
+	FQRAnimalNote Dog;
+	if (AQRWildlife_ColonyDog::Describe(this, Dog.Name, Dog.Kind, Dog.Said)) Herd.Add(MoveTemp(Dog));
 	Yards = MoveTemp(Now);
 	Animals = MoveTemp(Herd);
 }

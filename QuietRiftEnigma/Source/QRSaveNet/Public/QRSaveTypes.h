@@ -653,6 +653,19 @@ struct QRSAVENET_API FQRHerdSaveData
 	UPROPERTY() TArray<FQRHerdMetSave> Met;
 };
 
+// The colony's dog. No name: an older save, or none has been given yet.
+USTRUCT()
+struct QRSAVENET_API FQRDogSaveData
+{
+	GENERATED_BODY()
+	UPROPERTY() FString Name;
+	UPROPERTY() float Health = 1.0f;      // share of its full health
+	UPROPERTY() float DownHours = 0.0f;   // game hours it still lies there
+	UPROPERTY() bool bStays = false;      // guards Place instead of a person
+	UPROPERTY() FVector Place = FVector::ZeroVector;
+	UPROPERTY() float Yaw = 0.0f;
+};
+
 // SaveVersion 16: a travois or drag sled standing in the world with its
 // load (AQRDragSled). One that is being pulled is saved where it is.
 USTRUCT()
@@ -963,6 +976,7 @@ struct QRSAVENET_API FQRGameSaveData
 	UPROPERTY() TArray<FQRMountSaveData> TamedMounts;
 	UPROPERTY() TArray<FQRMilkedSave> Milked;
 	UPROPERTY() FQRHerdSaveData Herds;
+	UPROPERTY() FQRDogSaveData Dog;
 
 	// SaveVersion 16: hauling sleds and what is on them. Empty on older saves.
 	UPROPERTY() TArray<FQRSledSaveData> Sleds;
