@@ -22,5 +22,6 @@ public:
 	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "VelvetspineTree")
 	void Fell();
 
+	virtual void OnHarvest_Implementation(AActor* Harvester) override;
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 };

@@ -233,6 +233,7 @@ namespace QRDismantle
 		{"EQP_TRAVOIS",          Wb, 1, 86, 3, {{"MAT_BRANCH",6},{"MAT_BINDING_ROPE",1}}},   // ours
 		// ── Gear for animals (ours) ──
 		{"EQP_CALM_BAND",        Wb, 1, 86, 1, {{"MAT_LEATHER_SHEET",1}}},
+		{"EQP_WORK_GLOVES",      Wb, 1, 86, 1, {{"MAT_SINEW_STRAND",1}}},
 		{"EQP_HOBBLE_KIT",       Wb, 1, 86, 1, {{"MAT_BINDING_ROPE",1},{"MAT_LEATHER_SHEET",1}}},
 		{"EQP_HOOF_PADS",        Wb, 1, 86, 1, {{"MAT_RUBBER_STRIP",1}}},
 		{"EQP_REINS",            Wb, 1, 86, 1, {{"CMP_BUCKLE_SET",1}}},

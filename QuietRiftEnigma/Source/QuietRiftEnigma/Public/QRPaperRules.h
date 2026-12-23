@@ -5,7 +5,7 @@
 // appear as readable pages"). Engine-free; tested by Tools/Tests/paper_rules.cpp.
 //
 // Canon: PROLOGUE_DESIGN.md 2.1 (dates) and 4.1 (people), GAME_OVERVIEW.md
-// (Voss, the Concordat). Nothing here says who of the ship's people lives: the
+// (Imrie, the Concordat). Nothing here says who of the ship's people lives: the
 // game leaves that open. The capital's place is never given away, the main
 // story has a trail of its own for that (QRObscuraRules.h). Hints about rock,
 // air and sites say what the game really does.
@@ -52,7 +52,7 @@ namespace QRPaper
 			"5. On the ground he looks for water, because capybaras can smell it (I think). Then we boil it. Papai says ALWAYS.|"
 			"6. He may have a potato if there is one over."},
 		{"PAPER_GALLEY", EPlace::Galley, "Menu for the first day on the ground", "Benno Hauser, Galley Three",
-			"Bread. Real bread, I have hidden eleven kilos of flour since Mars orbit and told everybody it is starch.|"
+			"Bread. Real bread, I have hidden fourteen kilos of flour since Mars orbit and told everybody it is starch.|"
 			"Soup. The agronomist must give me potatoes. He counts them at night, so I ask him nicely and I ask him in the daytime.|"
 			"The last tin of peaches is for the children. Also one half peach for the sergeant. Not on a plate where people can see it, she does not want that.|"
 			"For the wall of the new kitchen, in letters a hand high: WHAT WE DO NOT KNOW WE DO NOT EAT. One person takes one crumb, and then we wait until the next day. Six hundred mouths, one month, not one sick stomach. I am not starting now because somebody has found a berry."},
@@ -104,12 +104,12 @@ namespace QRPaper
 		{"PAPER_PROBE_PICTURE", EPlace::Impact, "Burnt film, Probe Eleven", "Launched 2044",
 			"One picture is left on the drum. Slabs in a ring, each with a line of light in it. There is something in the middle, about the height of a tree.|"
 			"The probe's own shadow is on the ground in the lower corner. There is a second shadow beside it, as tall as a person.|"
-			"The next eleven frames are all of the sky, level and in focus. The dents say that the probe had come down on its side."},
+			"The next nine frames are all of the sky, level and in focus. The dents say that the probe had come down on its side."},
 		{"PAPER_PROBE_LAST", EPlace::Impact, "Memory block, Probe Seventeen", "Launched 2046. Switch stuck at LISTEN",
 			"Day 1: nothing sent. Fault in transmit relay.|"
 			"Day 4: ground at the probe two degrees warmer than ground at 20 m.|"
 			"Day 9: light in nearest slab rises and falls once a second. Matches probe clock.|"
-			"Day 11: relay freed itself. Sent: ARRIVED. Light at site: none. Record ends eleven seconds later."},
+			"Day 11: relay freed itself. Sent: ARRIVED. Light at site: none. Record ends forty seconds later."},
 
 		// ── Out in the land ──
 		{"PAPER_VENTS", EPlace::Vents, "Scratched on a plate", "Somebody who camped here",
@@ -157,7 +157,7 @@ namespace QRPaper
 			"31.4 Should they settle at a distance from the sites they are to be left alone. Should they begin to dig, at any depth, I am to be woken."},
 		{"PAPER_ORDER_TWO", EPlace::Post, "Standing order 33: amended", "Director G. Imrie. After the crash",
 			"33.1 The ship has broken up, as you will all have seen. I am told that the pods could not be counted from the masts, and that we shall not have a proper figure.|"
-			"33.2 No post will go out to them. I have been asked to reconsider this by eleven people since midnight. I have reconsidered it.|"
+			"33.2 No post will go out to them. I have been asked to reconsider this by seven people since midnight. I have reconsidered it.|"
 			"33.3 Food and medicine may be taken where they have more than they can carry away. They are not to be struck, and they are not to be fired on unless they fire first.|"
 			"33.4 Anybody who feels unable to carry out 33.2 may be excused from the ring on application to me in person. My door has been open all night. Two have applied."},
 		{"PAPER_GUARD", EPlace::Post, "Diary of a guard", "Post commander's second. Year six",
@@ -174,7 +174,7 @@ namespace QRPaper
 			"Asked where the above had gone. No entry required (Dir.). Kit returned to store."},
 		{"PAPER_SPEECH", EPlace::Post, "Address on the sixth landing day", "Director G. Imrie. A copy for each post",
 			"Friends, it is six years since we climbed out of a ship the size of a church hall, and I stood on a crate and promised you that within the year somebody would tell us what we had been sent to look at. I have a copy of that speech. It does not improve.|"
-			"Nobody has told us. I wrote eleven times, and then I went and looked for myself, as some of you know, because you held the lamp.|"
+			"Nobody has told us. I wrote nine times, and then I went and looked for myself, as some of you know, because you held the lamp.|"
 			"It was built, and it was left running, and I believe the people who left it expected to come back for it. It keeps count of something. I cannot tell you of what. When it is handled it wakes, and most of you knew at least one of the twenty-three who were standing nearest.|"
 			"So there will be a fence, and we shall be on the outside of it with everybody else. I know that it is dull work. There is soup."},
 
@@ -239,7 +239,7 @@ namespace QRPaper
 			"Chief medical officer. She closed your cradle herself and was going to be in the one behind you.|"
 			"She taught you to dress a wound on your own arm, the evening before the crash, because you had bled on her floor."},
 		{"CDX_PERSON_MATOS", "People", "SFC Ivelisse Matos",
-			"Colonial Security. She ran the assessment from the gantry in the Well and gave you \"adequate\", which is said to be her highest mark.|"
+			"Colonial Security. She ran the assessment from the gantry in the Well, and passed you.|"
 			"\"Heads back. Chins down. Hands on the bar.\" That was her on the intercom, in the last half minute."},
 		{"CDX_PERSON_LINA", "People", "Lina Abreu",
 			"Nine, sixteen on paper. Cradle 613, next to yours, with a toy capybara called Capitao that was not on the list of permitted items.|"

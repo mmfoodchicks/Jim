@@ -36,6 +36,9 @@ struct FQRResourceRoster
 	TArray<UClass*> Flora;
 	TArray<EQRNodeKind> Nodes;
 	bool bMawcapPrime = false;
+	// Stands in for one in so many of the plants above (QRPlantRules.h).
+	UClass* Rare = nullptr;
+	float RareShare = 0.0f;
 };
 
 struct FQRResourceLiveTile

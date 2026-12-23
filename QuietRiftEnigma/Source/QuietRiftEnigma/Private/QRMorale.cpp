@@ -117,8 +117,17 @@ uint8 AQRNPCColonist::Grievances(float FoodDays) const
 
 FString AQRNPCColonist::LeaveReason() const
 {
-	const FString Why=UTF8_TO_TCHAR(QRMorale::Words(Career.LeaveCause));
+	FString Why=UTF8_TO_TCHAR(QRMorale::Words(Career.LeaveCause));
+	if (const auto* Life=UQRCampLife::Get(this); Life && Career.LeaveCause==QRMorale::Beliefs)
+		if (const FString Named=Life->Quarrel(*this); !Named.IsEmpty()) Why=Named;
 	return Career.LeaveWith>1 ? FString::Printf(TEXT("%s. %d of us go together"),*Why,Career.LeaveWith) : Why;
+}
+
+FString AQRNPCColonist::LeaveRemedy() const
+{
+	if (const auto* Life=UQRCampLife::Get(this); Life && Career.LeaveCause==QRMorale::Beliefs)
+		if (const FString Named=Life->Amends(*this); !Named.IsEmpty()) return Named;
+	return UTF8_TO_TCHAR(QRMorale::Remedy(Career.LeaveCause));
 }
 
 FString AQRNPCColonist::LeaverNotice(const UObject* WorldContext)
@@ -133,7 +142,7 @@ FString AQRNPCColonist::LeaverNotice(const UObject* WorldContext)
 			if (It->bRecruited && It->GaveNotice() && !It->IsColonistDead())
 				return FString::Printf(TEXT("%s wants to leave %s\n%s, or ask them to stay (F)"),*It->DisplayName.ToString(),
 					It->Career.LeaveAtHour-GM->GetTotalGameHours()<QRMorale::SlipAwayAt ? TEXT("tonight") : TEXT("tomorrow night"),
-					UTF8_TO_TCHAR(QRMorale::Remedy(It->Career.LeaveCause)));
+					*It->LeaveRemedy());
 	return FString();
 }
 
@@ -212,7 +221,7 @@ FText AQRNPCColonist::AskToStay()
 	}
 	if (QRMorale::Roll(QRMoraleWork::NameOf(*this),GM->DayNumber,7)>=Share)
 		return FText::Format(NSLOCTEXT("QR","StayNo","No. Look around: {0}. {1}, and we can talk."),FText::FromString(Reason),
-			FText::FromString(UTF8_TO_TCHAR(QRMorale::Remedy(Career.LeaveCause))));
+			FText::FromString(LeaveRemedy()));
 	QRMorale::FMind Mind=QRMoraleWork::Read(Career);
 	QRMorale::TalkedRound(Mind,GM->GetTotalGameHours());
 	QRMoraleWork::Write(Career,Mind);

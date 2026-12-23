@@ -1,5 +1,5 @@
-// g++ -std=c++20 -Wall -Wextra -Werror -I../../Source/QuietRiftEnigma/Private voss_rules.cpp -o /tmp/voss_rules && /tmp/voss_rules
-#include "QRVossRules.h"
+// g++ -std=c++20 -Wall -Wextra -Werror -I../../Source/QuietRiftEnigma/Private imrie_rules.cpp -o /tmp/imrie_rules && /tmp/imrie_rules
+#include "QRImrieRules.h"
 #include <cassert>
 #include <cstdio>
 #include <fstream>
@@ -7,7 +7,7 @@
 
 int main()
 {
-	using namespace QRVoss;
+	using namespace QRImrie;
 	// A colony that keeps to itself never hears from him.
 	Mood M;
 	for (int H = 0; H < 2000; ++H) { M.Since += 1; assert(Tick(M, 1, true) == Beat::None); }
@@ -28,12 +28,15 @@ int main()
 	M.Anger = 100;
 	for (int H = 0; H < int(CooldownHours) - 1; ++H) { M.Since += 1; M.Anger = 100; assert(Tick(M, 1, true) != Beat::Come); }
 
-	// Nobody to send: he waits, and the anger is not spent.
+	// Nobody to send: he warns, says nothing of a guard he does not have, and
+	// the anger is not spent.
 	M = {}; M.Since = 500; M.Anger = 90;
-	Tick(M, 1, false);
-	for (int H = 0; H < 40; ++H) assert(Tick(M, 1, false) != Beat::Come);
+	assert(Tick(M, 1, false) == Beat::Warn);
+	for (int H = 0; H < 40; ++H) assert(Tick(M, 1, false) == Beat::None);
 	assert(M.Anger >= ComesAt);
-	assert(Tick(M, 1, true) == Beat::Come);
+	assert(Tick(M, 1, true) == Beat::Last);
+	Hours = 0;
+	while (Tick(M, 1, true) != Beat::Come) { ++Hours; assert(Hours < 30); }
 
 	// Keeping quiet after the last word can still turn it away.
 	M = {}; M.Since = 0; M.Anger = 80;
@@ -57,5 +60,5 @@ int main()
 	std::stringstream All; All << File.rdbuf();
 	assert(!All.str().empty());
 	for (const char* Id : Studies) assert(All.str().find(std::string(",") + Id + ",") != std::string::npos || All.str().find(std::string("\n") + Id + ",") != std::string::npos);
-	std::puts("voss_rules: ok");
+	std::puts("imrie_rules: ok");
 }

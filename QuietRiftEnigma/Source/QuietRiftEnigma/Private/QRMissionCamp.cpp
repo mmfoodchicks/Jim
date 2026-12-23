@@ -253,7 +253,7 @@ int32 QRMissionMeasure::ReadCamp(const FColony& Colony, const QRDirective::Claus
 	{
 		if (Arg != "Down" && Arg != "Standing") return -1;
 		int32 Found = 0;
-		for (TActorIterator<AQRCapitalOutpost> It(World); It; ++It) Found += It->bIsDestroyed == (Arg == "Down");
+		for (TActorIterator<AQRCapitalOutpost> It(World); It; ++It) Found += Arg == "Down" ? It->bIsDestroyed : !It->bIsDestroyed && !It->bEmpty;
 		return Found;
 	}
 	if (What == "Rooms")

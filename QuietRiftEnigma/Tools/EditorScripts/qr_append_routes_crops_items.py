@@ -40,6 +40,7 @@ STATS_CSV     = os.path.join(DATA, "DT_ItemStats.csv")
 TEXT_CSV      = os.path.join(DATA, "DT_ItemText.csv")
 
 HAULING = "Hauling (2026-12-23)"
+FIELD = "Fields and far plants (2026-12-23)"
 
 ITEMS = [
     ["EQP_HAND_CART", "Hand Cart", "Equipment / Logistics", "1", "Common", "Crafted", "Crafted at: Camp Workbench",
@@ -47,26 +48,52 @@ ITEMS = [
      "Set it down and load up to 260 kg. Crouch and press F to take the shafts, or to hitch an animal in harness that "
      "you lead. Slow on slopes and between trees.",
      HAULING, "Recipe Output: RC_EQP_HAND_CART"],
+    ["EQP_WORK_GLOVES", "Work Gloves", "Equipment / Field", "1", "Common", "Crafted", "Crafted at: Camp Workbench",
+     "Camp Workbench", "TN_BASIC_TOOLING",
+     "Carried anywhere on you they keep thorns, blades and hot gel off your hands. In your hand they pull spines from a "
+     "velvetspine.",
+     FIELD, "Recipe Output: RC_EQP_WORK_GLOVES"],
+    ["FOD_EMBER_LACE", "Ember Lace", "Food", "0", "Uncommon", "Harvested", "PLT_EMBER_LACE / ridge shadows and crater floors",
+     "", "\u2014", "Medicine or poison, depending on the world. Two sheets make painkillers.",
+     FIELD, "Recipe Input: RC_MED_PAINKILLERS_LACE"],
+    ["FOD_LICHEN_GEL", "Lichen Gel", "Food", "0", "Uncommon", "Harvested", "PLT_CRYSTAL_LICHEN / high rims and cold caves",
+     "", "\u2014", "What crystal lichen sweats along its edges. Study or taste a little before a meal of it.",
+     FIELD, ""],
 ]
 
 STATS = {
     "EQP_HAND_CART": {"MassKg": "19", "VolumeL": "24", "Stack": "1", "GridW": "4", "GridH": "4", "Source": "set"},
+    "EQP_WORK_GLOVES": {"MassKg": "0.5", "VolumeL": "0.7", "Stack": "1", "GridW": "1", "GridH": "1", "Durability": "120",
+                        "RepairWith": "MAT_LEATHER_SHEET", "RepairCount": "1", "RepairPct": "100", "Source": "set"},
+    "FOD_EMBER_LACE": {"MassKg": "0.1", "VolumeL": "0.15", "Stack": "20", "GridW": "1", "GridH": "1", "CalRaw": "40",
+                       "CalCook": "30", "WaterML": "0", "RawRisk": "0.4", "SpoilHours": "48", "Source": "GDD"},
+    "FOD_LICHEN_GEL": {"MassKg": "0.2", "VolumeL": "0.2", "Stack": "20", "GridW": "1", "GridH": "1", "CalRaw": "30",
+                       "CalCook": "25", "WaterML": "40", "RawRisk": "0.26", "SpoilHours": "72", "Source": "GDD"},
 }
 
 TEXTS = [
     ["EQP_HAND_CART", "Two wheels and a bed for 260 kg. Set it down and load it. Crouch and press F to take the shafts, "
                       "or to hitch an animal in harness that you lead."],
+    ["EQP_WORK_GLOVES", "Leather gloves. Carry them and thorns stay out of your hands. Hold them to pull spines from a velvetspine."],
+    ["FOD_EMBER_LACE", "A sheet as thin as foil with orange veins in it. It can take pain away and it can poison you."],
+    ["FOD_LICHEN_GEL", "Clear gel off the edge of a crystal lichen. People who ate it say the walls moved."],
 ]
 
 RECIPES = [
     ["RC_EQP_HAND_CART", "EQP_HAND_CART x1",
      "MAT_GLASSBARK_PLANK x12; MAT_BRANCH x6; MAT_SCRAP_METAL x4; CMP_FASTENER_SET x2; MAT_BINDING_ROPE x2",
      "150s", "Camp Workbench", "TN_METALWORK_T1", HAULING],
+    ["RC_EQP_WORK_GLOVES", "EQP_WORK_GLOVES x1", "MAT_LEATHER_SHEET x1; MAT_SINEW_STRAND x1", "60s", "Camp Workbench",
+     "TN_BASIC_TOOLING", FIELD],
+    ["RC_MED_PAINKILLERS_LACE", "MED_PAINKILLERS x2", "FOD_EMBER_LACE x2; MAT_FIBER_BUNDLE x1", "30s", "Cookfire",
+     "TN_MEDICINE_T1", FIELD],
 ]
 
 # TechNodeId -> recipes its UnlockedRecipeIds cell must list.
 NODE_UNLOCKS = {
     "TN_METALWORK_T1": ["RC_EQP_HAND_CART"],
+    "TN_BASIC_TOOLING": ["RC_EQP_WORK_GLOVES"],
+    "TN_MEDICINE_T1": ["RC_MED_PAINKILLERS_LACE"],
 }
 
 

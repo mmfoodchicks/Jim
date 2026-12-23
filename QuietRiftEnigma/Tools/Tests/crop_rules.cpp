@@ -135,5 +135,21 @@ int main()
 	for (int i=0;i<200;++i) { const float D=Dice(9,i,1); Low=std::min(Low,D); High=std::max(High,D); }
 	assert(Low>=0.f && High<=1.f && Low<.1f && High>.9f);
 
+	// What can be sown: every crop once, and a trial only for the wild ones.
+	// Water is worth having, never a must.
+	for (const FCrop& One : Crops)
+	{
+		int Same=0;
+		for (const FCrop& Other : Crops) Same+=Other.Id==One.Id;
+		assert(Same==1 && One.Hours>=48.f && One.Hours<=120.f && One.Times>=1.f && One.Times<=3.f);
+		assert(FindCrop(One.Id)==&One);
+	}
+	static_assert(!FindCrop("FOD_LATTICE_TUBER")->bWild && !FindCrop("FOD_POTATO_EARTH")->bWild && FindCrop("FOD_REED_GRAIN")->bWild);
+	static_assert(!FindCrop("FOD_POTATO_MUTATED") && !FindCrop(""));
+	static_assert(Pace(false,true)==1.f && Pace(false,false)==1.f && Pace(true,true)>1.f && Pace(true,false)<1.f);
+	// One trial beside potatoes with pool water and dirty hands doesn't turn
+	// them, four can.
+	assert(!Mutates(true,Cycle(0,Water::Pool,false,3,TrialSpores,0),T) && Mutates(true,Cycle(0,Water::Pool,false,3,4*TrialSpores,0),T));
+
 	std::puts("Crops: soil, water, hands, dose over a cycle, each remedy, spread and what stands on the bed passed");
 }

@@ -210,6 +210,9 @@ public:
 	int32 LetGo(QRCamp::Why Reason, uint32 Seed, int32 Many = 0);
 	// Server. People from elsewhere join this camp.
 	void TakeInto(int32 People);
+	// Server. Its people have gone elsewhere (UQRCampMoves): given up, and nobody
+	// is left to come and ask us for a place.
+	void Empty();
 	// Given up: no raids, nobody at the gate, and it never comes back.
 	bool HasFallen() const { return bFallen; }
 
@@ -225,14 +228,14 @@ public:
 	// The Director (QRCampHome::Fate) and what became of his garrison. Only
 	// the capital's own camp uses these.
 	UPROPERTY(Replicated)
-	uint8 VossFate = 0;
+	uint8 ImrieFate = 0;
 	UPROPERTY(Replicated)
 	bool bStoodDown = false;
-	int32 VossDay = 0;                    // the day it was decided
+	int32 ImrieDay = 0;                    // the day it was decided
 	bool OnTerms() const;
 	void BreakTerms();
 	// Server. What becomes of him, and everybody is told.
-	void SettleVoss(uint8 Fate);
+	void SettleImrie(uint8 Fate);
 	// The capital's camp in this world, or null.
 	static AQRFactionCamp* Garrison(const UObject* WorldContext);
 	// Its people leave the colony alone. False without a capital.

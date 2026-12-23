@@ -99,6 +99,9 @@ public:
 	int32 ProtocolLevel(bool bAnimal) const;      // 0..10
 	// True when it was news. Known is a QRFood::EKnown and never goes down.
 	bool Learn(FName Food, uint8 Known, bool bCookedTried = false);
+	uint8 KnownOf(FName Food) const;              // QRFood::EKnown
+	// Somebody grew it and watched: as good as a test. The answer, ready to read.
+	FString Prove(FName Food, const FString& Where);
 	void Observe(AQRCharacter* Player, const AActor* Subject);
 
 	// Called once a second by the mission director, for the colony board.

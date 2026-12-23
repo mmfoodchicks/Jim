@@ -2,6 +2,7 @@
 #include "QRCharacter.h"
 #include "QRInputDefaults.h"
 #include "QRKeys.h"
+#include "QRSettingsWidget.h"
 #include "EnhancedInputSubsystems.h"
 #include "Engine/GameInstance.h"
 #include "Engine/LocalPlayer.h"
@@ -192,6 +193,8 @@ private:
 			return true;
 		}
 		FKey Typed;
+		// The settings page waits for a key of the keyboard: only "leave it" goes there.
+		if (UQRSettingsWidget::IsAskingForKey() && Button != EKeys::Gamepad_FaceButton_Right) return true;
 		if (Button == EKeys::Gamepad_FaceButton_Right || Button == EKeys::Gamepad_Special_Left || Button == EKeys::Gamepad_Special_Right) Typed = EKeys::Escape;
 		else if (Button == EKeys::Gamepad_FaceButton_Top) Typed = QRKeys::Of(EQRKey::Reload);
 		else if (Button == EKeys::Gamepad_DPad_Up)    Typed = EKeys::Up;

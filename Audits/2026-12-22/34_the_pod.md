@@ -24,7 +24,7 @@ wake **in** cradle 614:
      ration, a multi-tool, straight into free quick slots.
    - **Stop the bleeding.** You climbed out with a shallow cut (health 70). The prompt
      names the slot the bandage really is in. Leave it for 20 s and, if you played the
-     ship, you hear Okafor: "Put it on before you drip on my floor."
+     ship, you hear Dr. Umeh: "Put it on before you drip on my floor."
    - **Reach daylight.** The game looks for the most open sunny ground near the pod and
      names direction and distance. Any other sunny place 18 m or more from the pod counts
      too; under the trees does not. By night it says to wait for the sun.

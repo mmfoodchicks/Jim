@@ -57,9 +57,9 @@ for tool in re.findall(r'"(TOL_\w+|MAT_\w+)",[\d.]+f?,', rules) + re.findall(r'C
 # Every wreck with rooms is one the world places and the maps can name.
 places = read(CODE, "QRWorldGenSubsystem.cpp")
 names = read(CODE, "QRCrashSiteActor.cpp")
-sites = set(re.findall(r'\{"[A-Z_]+","(M\w+Crash_\w+|BoreEight)","', rules))
-check(len(sites) == 9, "rooms in %d places, expected 9" % len(sites))
-for site in sites - {"BoreEight"}:
+sites = set(re.findall(r'\{"[A-Z_]+","(M\w+Crash_\w+|BoreEight|AbandonedCamp)","', rules))
+check(len(sites) == 13, "rooms in %d places, expected 13" % len(sites))
+for site in sites - {"BoreEight", "AbandonedCamp"}:
     check(site in places, site + ": no such wreck in the world generator")
     check('TEXT("%s")' % site in names, site + ": has no name")
 

@@ -86,6 +86,8 @@ public:
 	bool Drop(FName Id);
 	int32 CountContracts() const;
 	int32 CountOpen(bool bTasks) const;
+	// Is a camp of that id part of anything that is open?
+	bool Concerns(FName CampId) const;
 	// The hunts of the board (UQRMissionDirector::RollNewMission) keep step
 	// with them.
 	bool HasRoomForHunt() const;

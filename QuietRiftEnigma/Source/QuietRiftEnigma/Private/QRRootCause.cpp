@@ -644,7 +644,7 @@ void UQRStoryDirector::RunRoot(AQRGameMode& Mode, const TArray<AQRCharacter*>& P
 		TellAll(Mode,FString::Printf(TEXT("The weather has turned: %s. Every site pulls harder while it lasts."),*Say(SkyWords[int32(Of(Way).Sky)])));
 	}
 	int32 Posts=0;
-	for (TActorIterator<AQRCapitalOutpost> It(GetWorld()); It; ++It) if (!It->bIsDestroyed) ++Posts;
+	for (TActorIterator<AQRCapitalOutpost> It(GetWorld()); It; ++It) if (!It->bIsDestroyed && !It->bEmpty) ++Posts;
 	if (Root.Parties<PartiesFor(Run.TheirSites,Posts) && Root.Into>=PartyAt(Way,Root.Parties))
 	{
 		// The first come for a site where somebody can meet them, the second

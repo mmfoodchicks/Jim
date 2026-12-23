@@ -325,7 +325,7 @@ public:
 	// bSkipMarch = arrive on the next sim step. False when no target.
 	bool ForceLaunchRaid(bool bSkipMarch);
 
-	// Voss's own people (QRVossRules.h): so many of the soldiers here, all of
+	// Imrie's own people (QRImrieRules.h): so many of the soldiers here, all of
 	// them fanatics, on a march of Share of the usual one. False = no target.
 	bool LaunchGuard(int32 Many, float Share);
 
@@ -350,10 +350,11 @@ public:
 	// their kill count. Set true on the BP class for that faction.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "QR|Camp|Raid")
 	bool bForceFanaticTier = false;
+	// Counts the stores if nobody has yet.
+	void EnsureStores();
 
 private:
 	void AdvanceStores(float Days);
-	void EnsureStores();
 	float HungerDays = 0.0f;   // since the last one left with nothing to eat
 
 	void TryDecideRaid();

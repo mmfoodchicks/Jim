@@ -72,6 +72,13 @@ int main()
 	assert(Came>Drawn+200);
 	assert(WhoComes(&Names[0],Candidates,Plain.On)==0);
 
+	// Whoever is against a camp can say what they mind about it.
+	for (size_t I=0; I<Names.size(); ++I)
+	{
+		const FQuarrel Mind=QuarrelOf(HeartOf(Names[I]),Hard.On);
+		if (Fit(HeartOf(Names[I]),Hard.On)<0.f) assert(Mind.Axis>=0 && (Mind.bMore ? Hard.On[Mind.Axis]<0.f : Hard.On[Mind.Axis]>0.f));
+		assert(QuarrelOf(HeartOf(Names[I]),Plain.On).Axis<0);
+	}
 	static_assert(Mood(1.f)==8.f && Mood(-1.f)==-10.f && Stays(-1.f)==-.15f);
 	for (const FWords& W : Known) assert(std::strlen(W.For)<40 && std::strlen(W.Against)<40 && *W.For && *W.Against);
 	assert(!*Words(-1,1.f) && !*Words(8,1.f));

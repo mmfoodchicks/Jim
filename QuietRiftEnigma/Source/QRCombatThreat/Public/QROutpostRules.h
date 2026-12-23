@@ -146,6 +146,26 @@ namespace QROutpost
 		Y = std::sin(Bearing) * RadiusCm;
 	}
 
+	// ── Posts nobody stands in ──────────────────────────────────
+	// The addendum (9.2) gives the faction a budget to bring its places online
+	// with. Half of the posts are empty at first, never the inner sanctum and
+	// never the last of a ring. One day earns one, a post costs its ring's
+	// price, and the empty one nearest to the colony is manned first.
+	constexpr bool EmptyAtFirst(std::uint32_t Seed, int Tier, int Index)
+	{
+		const int Many = Of(Tier).Posts;
+		return Many > 1 && Index != int(Mix(Seed, 911u + std::uint32_t(Tier)) % std::uint32_t(Many));
+	}
+	inline constexpr float WakeDays[RingCount] = { 4.f, 5.f, 6.f, 7.f };
+	inline constexpr int WakeCrew = 1;           // so many guards on the first day, the rest as reliefs
+	// An angry capital finds the people sooner: up to twice as many a day.
+	constexpr float Budget(float Days, float Anger) { return Days * (1.f + std::clamp(Anger, 0.f, 100.f) / 100.f); }
+
+	// One that was put out of action is manned again after ten to fourteen
+	// days, unless somebody burns it out with a cutting torch.
+	constexpr float BackAfterHours(std::uint32_t Dice) { return 240.f + float(Dice % 97u); }
+	inline constexpr float BurnSeconds = 45.f;
+
 	// ── The job at the post ─────────────────────────────────────
 	inline constexpr float WorkReachCm = 350.f;  // how far you may move from where you began
 	constexpr float Worked(float Done, float Seconds, int Tier)

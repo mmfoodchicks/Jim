@@ -303,6 +303,22 @@ namespace QRCave
 		return All;
 	}
 
+	// Mold on the floor of the rooms behind the first, and lichen on the rock in
+	// cold country. At most ten.
+	struct FGrowth { FSpot Spot; bool bLichen; };
+	inline std::vector<FGrowth> Growth(const FPlan& C, bool bCold)
+	{
+		std::vector<FGrowth> All;
+		for (int Room = 1; Room < int(C.Rooms.size()); ++Room)
+		{
+			for (const FSpot& S : Along(C, Room, C.Rooms[size_t(Room)].What == ERoom::Deep ? 2 : 1, 0.45, 40.0, 90.0, 5)) All.push_back({S, false});
+			if (!bCold) continue;
+			for (const FSpot& S : Along(C, Room, 1, 0.82, 30.0, 40.0, 6)) All.push_back({S, true});
+		}
+		if (All.size() > 10) All.resize(10);
+		return All;
+	}
+
 	// What the ore is. Deeper in it is better; cold country has its own.
 	enum class EFind : unsigned char { Stone, Flux, Razor, Glass, Frost, Magnet, Sunwire, Darkglass };
 	inline EFind Find(std::uint32_t Seed, ERoom Room, int Nth, bool bCold)

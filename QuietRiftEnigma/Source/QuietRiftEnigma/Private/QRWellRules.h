@@ -88,6 +88,13 @@ namespace QRWell
 	// ── Who fetches ───────────────────────────────────────────────
 	constexpr double WantDays=4.0;           // the porters stop there
 	constexpr double UrgentDays=1.5;         // before everything else
+	// How long somebody may take for one way before they count as stuck: the
+	// thirsty walk slower (Rate), and there are walls to go round.
+	constexpr double LegSeconds(double Cm,double Rate)
+	{
+		const double Pace=130.0*(Rate<0.3 ? 0.3 : Rate), Need=45.0+1.7*Cm/Pace;
+		return Need>720.0 ? 720.0 : Need;
+	}
 	// Litres somebody would still fetch, and whether at once.
 	struct FWish { double Litres=0.0; bool bNow=false; };
 	inline FWish Wanted(const FStock& Have,double Room,int Heads)

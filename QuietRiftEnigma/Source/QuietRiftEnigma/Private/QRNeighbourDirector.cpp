@@ -193,12 +193,12 @@ void UQRNeighbourDirector::Look()
 		return;
 	}
 	const double Now = Mode->GetTotalGameHours();
-	const float Hours = LastHours < 0.0 ? 0.0f : static_cast<float>(FMath::Clamp(Now - LastHours, 0.0, 24.0));
+	const float Hours = LastHours < 0.0 ? 0.0f : static_cast<float>(FMath::Clamp(Now - LastHours, 0.0, 72.0));
 	LastHours = Now;
 	UQRLegacyDirector* Legacy = UQRLegacyDirector::Get(this);
 	if (Legacy) Legacy->Look(Now, Hours, *this);
 	if (bCapitalWaits && QRDaysPass::Restore(*Mode, Record)) bCapitalWaits = false;
-	if (!bCapitalWaits) QRDaysPass::Voss(*Mode, Hours, Record);
+	if (!bCapitalWaits) QRDaysPass::Imrie(*Mode, Hours, Record);
 	QRDaysPass::Wrecks(*Mode, Now, Hours, Record);
 
 	// Nobody lives here any more, and nobody answers them: the place is theirs.

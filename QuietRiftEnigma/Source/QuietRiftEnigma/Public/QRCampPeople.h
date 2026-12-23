@@ -15,7 +15,7 @@ struct FQRCampSaveData;
  * a few who are just about, and the one who leads them. The numbers are the
  * camp's own (UQRCampSimComponent); whoever dies here is gone from them, and
  * a camp whose fighters have had enough is given up. At the capital's
- * garrison the leader is Director Voss himself.
+ * garrison the leader is Director Imrie himself.
  *
  * Host only, half a second between two looks, one body at a time. Rules and
  * numbers: QRCampHomeRules.h.
@@ -89,11 +89,12 @@ private:
 	TWeakObjectPtr<AQRCharacter> Foe;
 
 	bool bAlarm = false;
+	bool bFresh = true;          // nobody has been sent out since a player came near
 	double QuietSince = 0.0;
 	double HoldUntil = 0.0;       // they hold their fire, by world time
 	double NextOut = 0.0;
 	int32 FightStart = 0;         // fighters and leader when it began
-	int32 Told = 0;               // what Voss has said already, a bit each
+	int32 Told = 0;               // what Imrie has said already, a bit each
 	int32 Serial = 0;             // the next one's face
 	float ProvokedHours = 0.0f;   // saved
 };

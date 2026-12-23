@@ -36,6 +36,15 @@ stops the game from running. Add a line whenever code ships with a stand-in.
 | `SM_PWR_HEATER` | 0.8 x 0.4 x 0.7 m | existing mesh |
 | Potato plant and young crops | bed rows, three growth stages | wild plants, scaled |
 | `SM_EQP_HAND_CART`: a hand cart with shafts, wheels as parts of their own | bed 1.4 x 0.9 m, wheels 0.8 m, shafts to 1.5 m before the axle | the drag sled, larger, on two flat cylinders |
+| `SM_FLR_KNIFELEAF_FAN`: a fan of stiff glassy blades | 0.95 m high | `SM_Jungle_FinBush1` |
+| `SM_FLR_SILK_CYST_VINE`: a creeping vine with smooth round cysts | 0.7 m high, 1.5 m wide | `SM_Swamp_Blop1` |
+| `SM_FLR_THREADMOLD_SHEET`: matte black skin like painted cloth, lies on the floor | 2.6 m wide, 3 cm high | `SM_Jungle_Waterlily4`, tinted black |
+| `SM_FLR_EMBER_LACE`: foil-thin sheets on a stone, orange veins | 0.35 m high | `SM_Jungle_PolypeLeaf1` |
+| `SM_FLR_CRYSTAL_LICHEN`: angular plates, gel along the edges | 0.45 m high | `SM_Shroom_Plate1` |
+| `SM_EQP_WORK_GLOVES`, `SM_FOD_EMBER_LACE`, `SM_FOD_LICHEN_GEL` | in the hand | cloth bundle, jerky strip, nullmint node |
+| Abandoned camp: walls gone grey, a fallen roof, an open crate, a field locker | 8 x 5 m; locker 1 x 2 m | the build pieces for floors, walls and roof set askew, `POI_FoodCrate`; the locker is the wreck hatch |
+| Rover bay with a rover in it; relay mast on a slope; pod bank with frost and name tags | 18 m each | `SM_POI_RoverBayWreck`, `SM_POI_CommsRelayDebris`, `SM_POI_CryoPodCluster`, no frost, no tags |
+| Plants on a bed of their own for reed grain, berries, meltpod, nullmint, mawcap, rustcap | as the wild ones, smaller | the shapes of `QRCrop::Plant` |
 | Logs, stone chunks and planks lying on a sled | log 1.2 m, chunk 25 cm, plank 1.5 m | Fab logs and rocks, scaled; the item's own model or a hide roll for the rest |
 | Velvetspine tree | 10 to 14 m | jungle trunk from a Fab pack |
 | Bones left after butchering | small and large | the body disappears |
@@ -159,6 +168,10 @@ signal flare (25 x 4 cm), scorch ring (6 m), ship exterior in two halves, ring
 interior face, hull panels, trusses, cargo lander, seed tote and potato, pod
 canopy, the moon and Jupiter as seen from orbit. Names and rules:
 `Audits/2026-12-21/03_prologue_build.md` section 3 and `Art/Crash/Meridian.md`.
+
+In the Well, for the fourteen stations: a pop-up range target (0.5 x 0.9 m plate on a hinge), the door panel that is struck
+(0.6 x 0.6 m, dents), a red glass box with the crash axe in it (0.5 x 1.0 x 0.25 m), a gun rack, a thumb plate for the locker,
+a number board on a post (0.6 x 1.9 m), three signal lamps. Plain boxes, the lab rack and a wall panel stand in for them.
 
 ## People
 

@@ -354,6 +354,44 @@ void AQRWorldGenSpawner::PopulateDefaultCrashTemplates()
 	CopyTemplate(TEXT("AvionicsWreck"),    TEXT("MinorCrash_Avionics"));
 	CopyTemplate(TEXT("LuggageWreck"),     TEXT("MinorCrash_Luggage"));
 	CopyTemplate(TEXT("PowerModuleWreck"), TEXT("MinorCrash_PowerCore"));
+
+	// 2026-12-23 (worldgen v6): the rover bay's spares, what lay about the
+	// relay, and the kit of those who should have woken up.
+	{
+		FQRCrashLootTemplate T;
+		T.Entries.Add(MakeEntry(TEXT("CMP_BEARING_SET"),    1, 3, 0.80f));
+		T.Entries.Add(MakeEntry(TEXT("CMP_GEAR_SET"),       1, 2, 0.55f));
+		T.Entries.Add(MakeEntry(TEXT("MAT_RUBBER_STRIP"),   2, 5, 0.85f));
+		T.Entries.Add(MakeEntry(TEXT("CON_LUBE_TUBE"),      1, 2, 0.60f));
+		T.Entries.Add(MakeEntry(TEXT("CMP_HOSE_SECTION"),   1, 3, 0.60f));
+		T.Entries.Add(MakeEntry(TEXT("CMP_PIPE_SECTION"),   1, 3, 0.50f));
+		T.Entries.Add(MakeEntry(TEXT("RAW_BATTERY"),        1, 3, 0.75f));
+		T.Entries.Add(MakeEntry(TEXT("RAW_METAL_INGOT"),    2, 6, 0.80f));
+		T.Entries.Add(MakeEntry(TEXT("TOL_WRENCH"),         1, 1, 0.45f));
+		T.Entries.Add(MakeEntry(TEXT("EQP_HEADLAMP"),       1, 1, 0.30f));
+		CrashLootTemplates.Add(TEXT("MinorCrash_RoverBay"), T);
+	}
+	{
+		FQRCrashLootTemplate T;
+		T.Entries.Add(MakeEntry(TEXT("RAW_ANTENNA_PARTS"),  1, 3, 0.85f));
+		T.Entries.Add(MakeEntry(TEXT("RAW_WIRE"),           3, 8, 0.90f));
+		T.Entries.Add(MakeEntry(TEXT("RAW_CIRCUIT_BOARD"),  1, 2, 0.55f));
+		T.Entries.Add(MakeEntry(TEXT("CMP_CONNECTOR_HOUSING"), 1, 3, 0.55f));
+		T.Entries.Add(MakeEntry(TEXT("RAW_METAL_INGOT"),    1, 4, 0.70f));
+		T.Entries.Add(MakeEntry(TEXT("MAT_GLASS_SHARD"),    1, 4, 0.60f));
+		CrashLootTemplates.Add(TEXT("MinorCrash_CommsRelay"), T);
+	}
+	{
+		FQRCrashLootTemplate T;
+		T.Entries.Add(MakeEntry(TEXT("MED_BANDAGE"),        2, 4, 0.80f));
+		T.Entries.Add(MakeEntry(TEXT("CMP_GLASS_VIAL"),     2, 4, 0.60f));
+		T.Entries.Add(MakeEntry(TEXT("CMP_THERMAL_LINER"),  1, 2, 0.60f));
+		T.Entries.Add(MakeEntry(TEXT("EQP_THERMAL_UNDERLAYER"), 1, 1, 0.35f));
+		T.Entries.Add(MakeEntry(TEXT("FOD_FIELD_RATION"),   1, 3, 0.60f));
+		T.Entries.Add(MakeEntry(TEXT("RAW_FABRIC"),         1, 3, 0.70f));
+		T.Entries.Add(MakeEntry(TEXT("CMP_HOSE_SECTION"),   1, 2, 0.50f));
+		CrashLootTemplates.Add(TEXT("MinorCrash_CryoBank"), T);
+	}
 }
 
 
@@ -530,18 +568,27 @@ void AQRWorldGenSpawner::SpawnOnePOI(const FQRPOIPlacement& P, const UQRWorldGen
 			*P.ArchetypeId.ToString(), *P.WorldLocation.ToString(), Sub->WorldSeed);
 	}
 	// Seed-derived yaw (shared with the resource streamer's POI clusters).
-	const FRotator Rot(0.0f, AQRMinorPOIActor::PlacementYaw(Sub->WorldSeed, P.WorldLocation), 0.0f);
+	FRotator Rot(0.0f, AQRMinorPOIActor::PlacementYaw(Sub->WorldSeed, P.WorldLocation), 0.0f);
+	if (P.ArchetypeId == TEXT("AbandonedCamp"))
+	{
+		// Its floor lies along the ground, or the camp is left out: on a steep
+		// slope or past the edge of this level nobody built.
+		const FVector Along = Rot.Vector() * 400.0, Across = Rot.RotateVector(FVector(0.0, 400.0, 0.0));
+		FVector Front, Back, Left, Right;
+		if (!TraceGround(SpawnLoc + Along, Front) || !TraceGround(SpawnLoc - Along, Back) ||
+			!TraceGround(SpawnLoc + Across, Right) || !TraceGround(SpawnLoc - Across, Left)) return;
+		const FVector Up = FVector::CrossProduct(Front - Back, Right - Left).GetSafeNormal();
+		if (Up.Z < 0.96)
+		{
+			UE_LOG(LogTemp, Log, TEXT("[QRWorldGen] abandoned camp at %s left out: too steep"), *SpawnLoc.ToCompactString());
+			return;
+		}
+		Rot = FRotationMatrix::MakeFromZX(Up, Rot.Vector()).Rotator();
+	}
 
 	if (P.ArchetypeId == TEXT("CaveMouthDeepVein"))
 	{
-		// Its number is its place in the list, for its name in saves.
-		int32 Number = 0;
-		for (const FQRPOIPlacement& Q : Sub->POIPlacements)
-		{
-			if (&Q == &P) break;
-			Number += Q.ArchetypeId == P.ArchetypeId;
-		}
-		if (AQRCave* Cave = AQRCave::Raise(GetWorld(), Number, Sub->WorldSeed, SpawnLoc, Rot.Yaw, P.BiomeTag)) SpawnedActors.Add(Cave);
+		if (AQRCave* Cave = AQRCave::Raise(GetWorld(), FMath::Max(0, P.Number), Sub->WorldSeed, SpawnLoc, Rot.Yaw, P.BiomeTag)) SpawnedActors.Add(Cave);
 		return;
 	}
 

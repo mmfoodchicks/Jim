@@ -110,5 +110,24 @@ int main()
 		while (Done < 1.f && Seconds < 100) { Done = Worked(Done, 1.f, T); ++Seconds; }
 		assert(Seconds >= int(Posts[T].WorkSeconds) && Seconds <= int(Posts[T].WorkSeconds) + 1 && Worked(Done, 50.f, T) == 1.f);
 	}
+	// Empty at first: one post of every ring is held from the start, and the
+	// sanctum always; which one changes with the world.
+	int Differ = 0;
+	for (std::uint32_t Seed = 1; Seed <= 200; ++Seed)
+	{
+		int Empty = 0, All = 0;
+		for (int Tier = 0; Tier < RingCount; ++Tier)
+		{
+			int Held = 0;
+			for (int I = 0; I < Posts[Tier].Posts; ++I) { const bool E = EmptyAtFirst(Seed, Tier, I); Held += !E; Empty += E; ++All; }
+			assert(Held == 1);
+		}
+		assert(All == MostPosts && Empty == MostPosts / 2);
+		Differ += EmptyAtFirst(Seed, 1, 0) != EmptyAtFirst(Seed + 1, 1, 0);
+	}
+	assert(Differ > 60);
+	assert(Budget(1.f, 0.f) == 1.f && Budget(1.f, 100.f) == 2.f && Budget(2.f, 900.f) == 4.f);
+	for (std::uint32_t Dice = 0; Dice < 300; ++Dice) assert(BackAfterHours(Dice) >= 240.f && BackAfterHours(Dice) <= 336.f);
+
 	std::printf("outpost rules ok: %d worlds\n", Worlds);
 }

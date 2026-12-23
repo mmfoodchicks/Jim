@@ -12,6 +12,7 @@
 #include "QRDragSled.h"
 #include "QRFactionCamp.h"
 #include "QRFarmPlotActor.h"
+#include "QRItemCatalog.h"
 #include "QRFoodStore.h"
 #include "QRFramePiece.h"
 #include "QRGameMode.h"
@@ -25,6 +26,7 @@
 #include "QRMissionSheetWidget.h"
 #include "QRCaptive.h"
 #include "QRCaptiveDirector.h"
+#include "QRCampMoves.h"
 #include "QRRouteDirector.h"
 #include "QRNeighbourDirector.h"
 #include "QRNPCBrainComponent.h"
@@ -137,7 +139,7 @@ namespace QRColonyOrders
 		return TEXT("Trial started. Instructor   /   ")+Mentor->DisplayName.ToString();
 	}
 
-	static FString Farm(AQRDepotActor* Depot,int32 Action,AActor* Subject,bool& bDone)
+	static FString Farm(AQRDepotActor* Depot,int32 Action,AActor* Subject,FName Record,bool& bDone)
 	{
 		UWorld* World=Depot->GetWorld();
 		AQRFarmPlotActor* Bed=Cast<AQRFarmPlotActor>(Subject);
@@ -157,12 +159,13 @@ namespace QRColonyOrders
 				if (Near->Storage->TryRemoveItem(Id,1)) return true;
 			return false;
 		};
-		if (Action==QRSettlement::SowPotato)
+		if (Action==QRSettlement::Sow)
 		{
-			if (!TakeOne(AQRFarmPlotActor::PotatoId())) return TEXT("No Potato in the stores near the beds.");
-			Bed->Resow(AQRFarmPlotActor::PotatoId());
+			if (!AQRFarmPlotActor::CanSow(Record)) return TEXT("That does not grow in a bed.");
+			if (!TakeOne(Record)) return TEXT("No ")+FQRItemCatalog::DisplayNameOf(Record).ToString()+TEXT(" in the stores near the beds.");
+			Bed->Resow(Record);
 			bDone=true;
-			return TEXT("Sown with Potato. Keep it clear of raw water and of hands that worked the native rows.");
+			return Bed->SownLine();
 		}
 		if (Action==QRSettlement::LimeBed && (!Bed->SoilIsToxic() || Bed->IsLimed())) return TEXT("That bed does not need ash now.");
 		if (Action==QRSettlement::Scrub)
@@ -246,8 +249,8 @@ namespace QRColonyOrders
 			return bDone ? TEXT("Mission abandoned. The board has room for another.")
 				: TEXT("That mission is no longer on the board.");
 		}
-		if (Action==BurnBed || Action==LimeBed || Action==Scrub || Action==SowPotato)
-			return Depot ? Farm(Depot,Action,Subject,bDone) : FString(TEXT("Farm orders are given at a depot."));
+		if (Action==BurnBed || Action==LimeBed || Action==Scrub || Action==Sow)
+			return Depot ? Farm(Depot,Action,Subject,Record,bDone) : FString(TEXT("Farm orders are given at a depot."));
 		if (Depot)
 		{
 			if (Action==SetUse)
@@ -538,6 +541,7 @@ void UQRMissionDirector::PublishBoard()
 	if (UQRCaptiveDirector* Captives=UQRCaptiveDirector::Get(this)) Captives->Look();
 	UQRRouteDirector* Rounds=UQRRouteDirector::Get(this);
 	if (Rounds) Rounds->Look();
+	if (UQRCampMoves* Moves=UQRCampMoves::Get(this)) Moves->Look();
 	if (!Board)
 	{
 		AGameStateBase* State=World->GetGameState();

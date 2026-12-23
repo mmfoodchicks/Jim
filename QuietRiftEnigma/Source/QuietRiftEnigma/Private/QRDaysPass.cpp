@@ -2,7 +2,9 @@
 #include "QRCampRules.h"
 #include "QRCampSimComponent.h"
 #include "QRCharacter.h"
+#include "QRColonyActorIndex.h"
 #include "QRCrashSiteActor.h"
+#include "QRDepotActor.h"
 #include "QRDifficultyRules.h"
 #include "QRFactionCamp.h"
 #include "QRGameMode.h"
@@ -12,7 +14,7 @@
 #include "QRSaveTypes.h"
 #include "QRScavengedRules.h"
 #include "QRVanguardColony.h"
-#include "QRVossRules.h"
+#include "QRImrieRules.h"
 #include "QRWorldItem.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -39,23 +41,23 @@ namespace QRDaysPassLocal
 }
 
 
-void QRDaysPass::Voss(AQRGameMode& Mode, float Hours, FQRNeighbourSaveData& Record)
+void QRDaysPass::Imrie(AQRGameMode& Mode, float Hours, FQRNeighbourSaveData& Record)
 {
 	AQRVanguardColony* Capital = Mode.VanguardConcordat;
 	UWorld* World = Mode.GetWorld();
 	if (!Capital || !World) return;
 	// Dead, held or on terms (QRCampHome::Fate): he says nothing any more.
-	if (const AQRFactionCamp* Home = AQRFactionCamp::Garrison(&Mode); Home && (Home->VossFate != 0 || Home->bStoodDown)) return;
+	if (const AQRFactionCamp* Home = AQRFactionCamp::Garrison(&Mode); Home && (Home->ImrieFate != 0 || Home->bStoodDown)) return;
 
 	// What the colony has learned of the Remnant since the last look.
 	int32 Known = 0;
-	for (const char* Id : QRVoss::Studies)
+	for (const char* Id : QRImrie::Studies)
 	{
 		if (Mode.Research && Mode.Research->IsTechUnlocked(FName(ANSI_TO_TCHAR(Id)))) ++Known;
 	}
 	if (Record.CapitalStudies >= 0 && Known > Record.CapitalStudies)
 	{
-		Capital->RaiseHostility(QRVoss::PerStudy * (Known - Record.CapitalStudies));
+		Capital->RaiseHostility(QRImrie::PerStudy * (Known - Record.CapitalStudies));
 	}
 	Record.CapitalStudies = Known;
 
@@ -65,7 +67,7 @@ void QRDaysPass::Voss(AQRGameMode& Mode, float Hours, FQRNeighbourSaveData& Reco
 		if (It->Kind() == QRCamp::Kind::Concordat && It->MayRaidColony()) { Garrison = It->Sim; break; }
 	}
 
-	QRVoss::Mood Mood;
+	QRImrie::Mood Mood;
 	Mood.Anger  = Capital->HostilityScore;
 	Mood.Since  = Capital->HoursSinceLastDirectRaid;
 	Mood.Quiet  = Record.CapitalQuiet;
@@ -73,28 +75,28 @@ void QRDaysPass::Voss(AQRGameMode& Mode, float Hours, FQRNeighbourSaveData& Reco
 	Mood.Notice = Record.CapitalNotice;
 	Mood.Told   = Record.CapitalTold;
 	const float Before = Mood.Anger;
-	const QRVoss::Beat Beat = QRVoss::Tick(Mood, Hours, Garrison && Garrison->State.MilitaryStrength >= QRVoss::GuardLeast);
+	const QRImrie::Beat Beat = QRImrie::Tick(Mood, Hours, Garrison && Garrison->State.MilitaryStrength >= QRImrie::GuardLeast);
 
 	FText Line;
 	bool bAlarm = false;
 	switch (Beat)
 	{
-	case QRVoss::Beat::Warn:
-		Line = NSLOCTEXT("QR", "VossWarns", "Radio, the Concordat    /    \"This is Director Imrie, of the Concordat. Your settlement has been on my desk three times this month. Whatever it is you are doing at our posts and at the stones, I would ask you to stop. Thank you.\"");
+	case QRImrie::Beat::Warn:
+		Line = NSLOCTEXT("QR", "ImrieWarns", "Radio, the Concordat    /    \"This is Director Imrie, of the Concordat. Your settlement has been on my desk three times this month. Whatever it is you are doing at our posts and at the stones, I would ask you to stop. Thank you.\"");
 		break;
-	case QRVoss::Beat::Last:
-		Line = NSLOCTEXT("QR", "VossLast", "Radio, the Concordat    /    \"Imrie again. I have a note here that I asked you. My guard has been told to get ready. If I hear nothing more from you I shall stand them down, and I would much prefer to.\"");
+	case QRImrie::Beat::Last:
+		Line = NSLOCTEXT("QR", "ImrieLast", "Radio, the Concordat    /    \"Imrie again. I have a note here that I asked you. My guard has been told to get ready. If I hear nothing more from you I shall stand them down, and I would much prefer to.\"");
 		bAlarm = true;
 		break;
-	case QRVoss::Beat::Forgotten:
-		Line = NSLOCTEXT("QR", "VossForgets", "The Concordat's radio no longer mentions the colony. Director Imrie has let the matter rest.");
+	case QRImrie::Beat::Forgotten:
+		Line = NSLOCTEXT("QR", "ImrieForgets", "The Concordat's radio no longer mentions the colony. Director Imrie has let the matter rest.");
 		break;
-	case QRVoss::Beat::Come:
+	case QRImrie::Beat::Come:
 	{
-		const int32 Many = QRVoss::Guard(Before, QRDifficulty::Threat(AQRGameState::DifficultyOf(World)));
-		if (Garrison->LaunchGuard(Many, QRVoss::MarchShare))
+		const int32 Many = QRImrie::Guard(Before, QRDifficulty::Threat(AQRGameState::DifficultyOf(World)));
+		if (Garrison->LaunchGuard(Many, QRImrie::MarchShare))
 		{
-			Line = NSLOCTEXT("QR", "VossComes", "Director Imrie has sent his own guard. They come straight here and they do not turn back.");
+			Line = NSLOCTEXT("QR", "ImrieComes", "Director Imrie has sent his own guard. They come straight here and they do not turn back.");
 			bAlarm = true;
 		}
 		else
@@ -114,7 +116,7 @@ void QRDaysPass::Voss(AQRGameMode& Mode, float Hours, FQRNeighbourSaveData& Reco
 	Record.CapitalNotice = Mood.Notice;
 	Record.CapitalTold   = static_cast<uint8>(Mood.Told);
 	if (Line.IsEmpty()) return;
-	UE_LOG(LogTemp, Log, TEXT("[QRVoss] beat %d, anger %.0f"), int32(Beat), Capital->HostilityScore);
+	UE_LOG(LogTemp, Log, TEXT("[QRImrie] beat %d, anger %.0f"), int32(Beat), Capital->HostilityScore);
 	if (bAlarm) Mode.BroadcastColonyAlert(Line);
 	else if (Mode.MissionDirector) Mode.MissionDirector->TellAll(Line);
 }
@@ -146,8 +148,10 @@ void QRDaysPass::Wrecks(AQRGameMode& Mode, double Now, float Hours, FQRNeighbour
 		if (!It->HasFallen() && (It->Kind() == QRCamp::Kind::Scavengers || It->Kind() == QRCamp::Kind::Splinter))
 			Camps.Add(It->GetActorLocation());
 	}
-	FVector Colony = FVector::ZeroVector;
-	const bool bColony = Mode.GetColonyAnchor(Colony);
+	// Theirs: round the camp, every depot, and the wreck they woke in.
+	TArray<FVector, TInlineAllocator<8>> Ours = { Mode.GetStartAnchor() };
+	if (FVector Colony; Mode.GetColonyAnchor(Colony)) Ours.Add(Colony);
+	for (const AQRDepotActor* Depot : UQRColonyActorIndex::Depots(World)) Ours.Add(Depot->GetActorLocation());
 
 	TArray<AQRCrashSiteActor*, TInlineAllocator<32>> Sites;
 	for (TActorIterator<AQRCrashSiteActor> It(World); It; ++It) Sites.Add(*It);
@@ -158,7 +162,7 @@ void QRDaysPass::Wrecks(AQRGameMode& Mode, double Now, float Hours, FQRNeighbour
 		AQRWorldItem* Thing = *It;
 		if (!Thing->bWreckLoot || !IsValid(Thing) || QRScavenged::Left(TCHAR_TO_ANSI(*Thing->ItemId.ToString()))) continue;
 		const FVector At = Thing->GetActorLocation();
-		if (bColony && FVector::DistSquared2D(At, Colony) < FMath::Square(QRScavenged::OursCm)) continue;
+		if (Ours.ContainsByPredicate([&At](const FVector& Home) { return FVector::DistSquared2D(At, Home) < FMath::Square(QRScavenged::OursCm); })) continue;
 		const bool bByCamp = Camps.ContainsByPredicate([&At](const FVector& Camp) { return FVector::DistSquared2D(At, Camp) < FMath::Square(QRScavenged::CampCm); });
 		if (FMath::FRand() >= QRScavenged::Gone(Step, bByCamp)) continue;
 		if (QRDaysPassLocal::NearestPlayer(*World, At) < QRScavenged::SeenCm) continue;

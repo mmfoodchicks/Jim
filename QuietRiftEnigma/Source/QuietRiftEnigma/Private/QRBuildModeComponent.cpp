@@ -109,7 +109,7 @@ namespace QRBuildRemoval
 			if (Plot->bHarvestable) return TEXT("   /   The ripe crop is left on the ground");
 			if (!Plot->PlantedSeedId.IsNone())
 				return FString::Printf(TEXT("   /   The crop (%d%% grown) is lost"),
-					FMath::RoundToInt(100.f*FMath::Clamp(Plot->GrowthProgressHours/FMath::Max(Plot->GrowthHours,1.f),0.f,1.f)));
+					FMath::RoundToInt(100.f*FMath::Clamp(Plot->GrowthProgressHours/Plot->CycleHours(),0.f,1.f)));
 		}
 		else if (const AQRCraftingBench* Bench=Cast<AQRCraftingBench>(Piece))
 		{
@@ -171,7 +171,7 @@ namespace QRBuildRemoval
 			// A ripe crop is the farmer's usual harvest, set down where it grew.
 			if (Plot->bHarvestable)
 				DropAt(World,At,UQRItemDefinition::FindById(Plot->CurrentYieldItemId),
-					GetDefault<AQRNPCColonist>()->HarvestYieldPerPlot);
+					FMath::Max(1,FMath::FloorToInt32(Plot->Pieces(float(GetDefault<AQRNPCColonist>()->HarvestYieldPerPlot)))));
 		}
 		else if (AQRArmoryRackActor* Rack=Cast<AQRArmoryRackActor>(Piece))
 		{

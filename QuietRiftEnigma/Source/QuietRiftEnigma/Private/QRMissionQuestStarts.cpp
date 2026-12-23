@@ -308,7 +308,7 @@ bool UQRMissionQuests::Stage(const QRQuest::Quest& Quest, FQRErrand& E)
 		const float Day = Mode->GetDayProgress();
 		const UQRWeatherComponent* Sky = QRSky::Over(this);
 		bReady = Day > 0.54f && Day < 0.95f && !(Sky && Sky->HasActiveEvent()) && Somewhere(Places(World, Home, 300.0, 7500.0, Posts), 3,
-			[&](const FPlace& Each) { return !CastChecked<AQRCapitalOutpost>(Each.Actor)->bIsDestroyed && Unknown(Each); });
+			[&](const FPlace& Each) { const AQRCapitalOutpost* Post = CastChecked<AQRCapitalOutpost>(Each.Actor); return !Post->bIsDestroyed && !Post->bEmpty && Unknown(Each); });
 		if (bReady) With(TalkingCamp(World, Home, 20000.0));
 	}
 	else if (Id == "SQ_WORLD_003")

@@ -23,7 +23,11 @@ everything is in one place.
 | N6 | Dialogue, notes, missions, camp talk in one voice | rewritten under your No AI Tells directive. Every line old beside new: `Docs/Writing/TEXT_CHANGES_2026-12-23.md` | the files named there |
 | N7 | Item cards showed "(auto-seeded)" or a developer's note, cut at 55 characters | one or two plain sentences for each of the 512 items | `Content/QuietRift/Data/DT_ItemText.csv` |
 | N8 | 22 research projects showed recipe codes | plain descriptions | `Content/QuietRift/Data/DT_TechNodes.csv`, column Notes |
-| N9 | Mission title "Extraction, Not Victory" | kept: it is the title in your design sheet, though the directive speaks against the form | `QRStoryRules.h` |
+| N9 | Six mission titles that sound like headlines: Extraction, Not Victory; The Last Council; The Human Cost; No Global Stockpile; Micro Improvements; Capital Breadcrumbs | kept: they are the titles in your design sheet | `QRStoryRules.h` |
+| N10 | Everybody in the camp asked for things in the same voice | each trade has its own: guards give short orders, the cook complains, the engineer says a number and stops, the scout counts metres, the researcher doesn't finish sentences. About half the results are now one plain sentence | `Private/QRMissionTaskRules.h` |
+| N11 | A walk between two of your depots was called a round | supply run | `Private/QRRouteDirector.cpp`, `Private/QRSettlementWidget.cpp` |
+| N12 | Somebody who leaves over how the camp is run: "I don't agree with what this camp does" | they name it, for instance "here it's always sending people away, and I've had enough of it", and the screen says what would keep them | `Quarrel`, `Amends` in `Private/QRCampCreed.cpp` |
+| N13 | Bhat's rule about lights that don't move, with its name | one sentence shorter, so that she no longer explains the crash before it happens | `DT_PrologueDialogue_Authoring.csv`, `RAM_03` |
 
 ## P. The player (report 44)
 
@@ -36,11 +40,13 @@ everything is in one place.
 | P5 | Dying cost nothing | when nobody is up: Easy 1, Normal 1.5, Hard 2 days pass, the camp lives on 55 %, spirits fall by 8 a day. Without a camp 12 hours. Creative costs nothing | no lost days alone | `WipeHours`, same file |
 | P6 | Fixed keys | every key can be changed, a taken key changes places | refuse a taken key | `Source/QRUI/Public/QRKeyRules.h` |
 | P7 | No controller | layout of an Xbox pad, the stick moves a pointer in menus | menus you step through | same file, column Pad |
-| P8 | The capital's anger did nothing | at 40 Imrie warns, at 75 he says it again, 10 hours later 4 to 9 guards come and don't turn back | milder, or no guard | `Private/QRVossRules.h` |
+| P8 | The capital's anger did nothing | at 40 Imrie warns, at 75 he says it again, 10 hours later 4 to 9 guards come and don't turn back | milder, or no guard | `Private/QRImrieRules.h` |
 | P9 | Vents, ice and iron ground were only scenery | steam blasts for 17 health a second, cold round Ice Tunnels, bad air in sinkholes, a map and red dot that wander over iron | only a warning | `Private/QRLandRules.h` |
 | P10 | Wrecks waited for you for ever | half of what lies open is gone after 20 days, after 8 near salvagers. Keys, locked rooms, story parts stay | slower, or off (`PerDay` = 0) | `Private/QRScavengedRules.h` |
 | P11 | Loose rounds went in at the gun's full speed | 0.15 s for each loose round on top (30 rounds: 6.9 s instead of 2.4 s); a filled spare magazine 1.2 to 2 s | old speed for loose rounds | `Source/QRItems/Public/QRMagazineRules.h` |
 | P12 | Magazines were a word | four new items; colonists and creative do without them | colonists too | same file |
+| P13 | A pad button with two meanings acted when pressed | it acts when let go, so that holding it can mean the second thing | act at once and give up the second meaning | `Private/QRPadInput.cpp` |
+| P14 | The start wreck lost days like any other after a wipe | your starting place, your camp and every depot are left alone while days pass | only the camp | `Private/QRDaysPass.cpp` |
 
 ## C. The camp and its people (reports 39 and 40)
 
@@ -79,6 +85,11 @@ everything is in one place.
 | A8 | Killing somebody who gave up: morale -6, trust -10 with every camp | a higher price | `KilledMorale`, `KilledTrust` |
 | A9 | Prisoners are asked questions. There is no torture in the game | a harsh choice with a price in morale | `Private/QRCaptiveDirector.cpp` |
 | A10 | Prisoners can give two of the leads to Obscura | none | `MostLeads` |
+| A11 | Half of the capital's posts are empty on the first day, one of each ring is always held. An empty one is manned every 4 to 7 days | all held from the start, as before | `EmptyAtFirst`, `WakeDays` in `Source/QRCombatThreat/Public/QROutpostRules.h` |
+| A12 | A post you beat comes back after 10 to 14 days, unless you burn it out with a cutting torch (45 s) | it stays lost, as before | `BackAfterHours`, `BurnSeconds`, same file |
+| A13 | Hungry camps move in with a neighbour within 10 km after two days, beaten raiders move away once, a camp of 15 splits, five times in a world at most | camps stay where they are | `Private/QRCampMoveRules.h` |
+| A14 | A camp that moves is a new camp: agreements from finished contracts don't go with it | they do | `Private/QRCampMoves.cpp` |
+| A15 | He only says that his guard is getting ready when there are people to send | he always says it | `Private/QRImrieRules.h` |
 
 ## B. Building and upkeep (report 42)
 
@@ -100,5 +111,38 @@ everything is in one place.
 | R2 | No models, textures or Blender before all code is done. What is missing is in `ART_NEEDED.md` |
 | R3 | A new named character only with your word. People the game makes up take a first name from the lists of N4 |
 
-Routes, crops, plants and the new kinds of place (report 43) are still being written.
-Their decisions come here as section W.
+## W. Routes, crops, plants, new places (report 43)
+
+| No. | Decided | Other way | Where |
+|---|---|---|---|
+| W1 | Rounds go between two depots within 3 km, six at once | further, more | the constants in `Public/QRRouteRules.h` |
+| W2 | Robbers strike only out of sight and never within 200 m of a player; they hurt a porter to 60 % and never kill | an ambush one can walk into, deaths | same file |
+| W3 | Out of sight the way is a straight clock, also across water | real walking all the time | `Private/QRRouteDirector.cpp` |
+| W4 | Half of the food and medicine always stays in the store a round loads from | take all | `MayTake` in `Public/QRRouteRules.h` |
+| W5 | The third sled kind is a Hand Cart (Metalwork 1, Camp Workbench). The design has a motor cart that becomes a rover | an engine cart; you said no rover | `Private/QRSledRules.h` |
+| W6 | Animals pull 180, 280 and 400 kg | lighter, heavier | `PullsKg` in the same file |
+| W7 | Growing times, yields and the effect of water are ours | the design gives none | `Crops` in `Private/QRCropRules.h` |
+| W8 | Trial bed: one piece, dust over 15 m, and a poison no fire takes out is not sown again | a separate quarantine plot | `TrialSpores` there, `SettleTrial` in `Private/QRFarmPlotActor.cpp` |
+| W9 | Players may pick a ripe bed by hand | farmers only | `AQRFarmPlotActor::Interact` |
+| W10 | How rare the five new plants are | more, fewer | `Stands` in `Private/QRPlantRules.h` |
+| W11 | Work Gloves work from anywhere in the pack, 120 uses | a slot for hands | `Private/QRPlantTouch.cpp` |
+| W12 | Damage to bare hands 4 to 15, 6 for running through knifeleaf | softer | `QRPlantRules.h` |
+| W13 | Meltpod open 16:48 to 20:24, 1.8 times the yield; resin chimney 6 s in 24 | other times | `QRPlantRules.h` |
+| W14 | Animals and villagers are not hurt by plants | they are | `QRPlantTouch.cpp` |
+| W15 | Ember Lace also makes painkillers; what each new plant gives | medicine only | `Tools/EditorScripts/qr_append_routes_crops_items.py` |
+| W16 | One rover bay, one relay, one pod bank and up to six old camps in a world | several, by map size | part 7 of `PlacePOIs` in `Private/QRWorldGenSubsystem.cpp` |
+| W17 | The relay shows 2 km of map to everybody | only to the one who opened it, or further | `SurveyM` in `Private/QRWreckRules.h` |
+| W18 | Old worlds do not get the new places | add them on load; they could land on a base | `CurrentWorldGenVersion` in `Public/QRWorldGenSubsystem.h` |
+| W19 | Left out: frost haze, name tags and gas at the pods, papers and survivors in the new places | later, with the art | here |
+
+## S. The ship before the crash (report 45)
+
+| No. | Decided | Other way | Where |
+|---|---|---|---|
+| S1 | The people on the ship speak in subtitles while you stand or walk; F brings the next line | the talk window with answers to choose, as in the camp | `Private/QRPrologueNPC.cpp` |
+| S2 | Walk off and they stop; come back and they go on from there | they begin again | `Private/QRPrologueNPC.cpp`, the prologue rules in `Public/Prologue/QRAssessmentRules.h` |
+| S3 | The sprint clock starts when you leave the line | when you step on it, as the design had it | `FSprint`, same file |
+| S4 | The jump over the foam counts in both directions | only from the near side | `FGap`, same file |
+| S5 | The three numbers of the lean station hang one above the other past the wall: from their old place no lean could show them | a longer lean | `S06_PLACARDS` in `Tools/EditorScripts/qr_build_prologue_ship.py` |
+| S6 | Lockers stay shut until it is their station's turn, and the gun and the axe can be put back by hand | open from the start | `Private/QRIssueLocker.cpp` |
+| S7 | Nobody can be hurt on the ship | a price for shooting at people | `Private/QRPrologueNPC.cpp` |

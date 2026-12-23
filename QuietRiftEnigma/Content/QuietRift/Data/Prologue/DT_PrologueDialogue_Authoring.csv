@@ -9,14 +9,14 @@ OKA_MB_03,1,Umeh,Neat. Remember how that felt. You won't always have a doctor st
 OKA_MB_03,2,Umeh,"Sergeant Matos runs your Readiness Assessment in the Well, aft along Main Street, Rib Five. Pass it and I sign you back into your cradle.",
 OKA_MB_03,3,Umeh,"If you fail she makes you do it again, and I stay up late. Off you go, {name}. Slowly.",
 OKA_REPEAT,1,Umeh,"The Well is through the second pressure door. If she shouts, it's because the fans are loud in there.",
-OKA_POST,1,Umeh,"Matos says you're fit. She wrote one word about you, 'adequate'. I've been sending her notes for a month and I get 'seen'.",
+OKA_POST,1,Umeh,"Matos says you're fit. She used a whole sentence for it. I've been sending her notes for a month and I get 'seen'.",
 OKA_POST,2,Umeh,"Cradle six-one-four, front row. I'll come round and do your straps.",
 REY_TALK,1,Matos,"You want a conversation, six-one-four, pass something first.",
 REY_REPEAT,1,Matos,Keep moving. I can see all fourteen from up here.,
 REY_POST,1,Matos,You're done. Go.,
 REY_POST,2,Matos,"Six-one-four. If anything does go wrong tonight, get moving first. You can look around once you're moving.",
-HOL_01,1,Docherty,"You're one of Umeh's fresh ones. Turn your head slow. This ring does a full lap every twenty-one seconds, and your inner ear's keeping score.",HOL_02
-HOL_01,2,Docherty,"Floor's doing thirty-three metres a second. Whip your head round and your semicircular canals file a complaint. That's Coriolis, that.",HOL_02
+HOL_01,1,Docherty,"You're one of Umeh's fresh ones. Turn your head slow. This ring does a full lap every twenty-one seconds.",HOL_02
+HOL_01,2,Docherty,"Floor's doing thirty-three metres a second. Whip your head round and you'll be lying on it. That's Coriolis, that.",HOL_02
 HOL_01,3,Docherty,"She was built for Mars, the old girl. They bolted on a bigger tank and pointed her at Jupiter. Seven years later, here we are.",HOL_02
 HOL_02,1,Docherty,Despin's at twenty-one hundred. Four minutes from three rpm to nothing.,
 HOL_02,2,Docherty,"If you hear a bang tonight, that's the ring clamps letting go. They do it every time.",
@@ -27,11 +27,11 @@ RAM_01,1,Bhat,Come and look. That's Ring A going the other way. They counter-rot
 RAM_01,2,Bhat,"And that's her. Semele. Seventy thousand kilometres and closing. I was eleven when she turned up. My father woke me to look, and you couldn't see a thing.",RAM_02
 RAM_02,1,Bhat,I'm tracking a debris stream across our approach. Retrograde. It isn't in the ephemeris.,RAM_03
 RAM_02,2,Bhat,A stream like that gets swept clean in a few thousand years. Unless something keeps feeding it.,RAM_03
-RAM_02,3,Bhat,It's nowhere near our corridor. I've run it eleven times.,RAM_03
+RAM_02,3,Bhat,It's nowhere near our corridor. I've run it six times.,RAM_03
 RAM_03,1,Bhat,"Old sailors' rule, if you ever stand a watch. A light that drifts across your window is going somewhere else.",
-RAM_03,2,Bhat,"A light that doesn't move is coming straight at you. Constant bearing, decreasing range.",
-RAM_REPEAT,1,Bhat,Stand here and watch the floor window. Jupiter comes round every twenty-one seconds.,
-RAM_POST,1,Bhat,Twelve times now. It's still nowhere near us.,
+RAM_03,2,Bhat,"A light that doesn't move is coming straight at you.",
+RAM_REPEAT,1,Bhat,"Stand here and watch the floor window. Jupiter comes round three times a minute, near enough.",
+RAM_POST,1,Bhat,Seven times now. It's still nowhere near us.,
 RAM_POST,2,Bhat,"The small ones burn when they hit the air down there. If you're still awake on the night side, look for them.",
 LIN_01,1,Forsgren,We sent four drones ahead at forty thousand kilometres. Atmospheric profilers. All four went quiet at entry interface.,LIN_02
 LIN_01,2,Forsgren,"The last packet from each one is clean. Temperature, pressure, all of it normal. Then there isn't a next packet.",LIN_02
@@ -42,7 +42,7 @@ LIN_03,1,Forsgren,There's encrypted traffic on a Colonial Authority key. The lig
 LIN_03,2,Forsgren,It's coming from down there.,
 LIN_REPEAT,1,Forsgren,Claes says it's a relay echo. I sent it a line of rubbish this morning. It asked me to repeat.,
 LIN_POST,1,Forsgren,"Claes took my headset. A security matter, he says. It's a headset.",
-HAU_01,1,Hauser,"Eat! Real potatoes, first in seven years. Well. Reconstituted. Well. Potato-adjacent.",
+HAU_01,1,Hauser,"Eat! Real potatoes, first in seven years. Well. From powder. But the powder was from real potatoes.",
 HAU_01,2,Hauser,"Doctor says nothing after nineteen hundred, so tonight is the last supper. Ach, don't make that face. Eat.",
 HAU_REPEAT,1,Hauser,Ration bars are at the Well. Mine taste better. Don't tell Matos.,
 HAU_POST,1,Hauser,Kitchen's closed. Gute Nacht. Tomorrow I bake.,

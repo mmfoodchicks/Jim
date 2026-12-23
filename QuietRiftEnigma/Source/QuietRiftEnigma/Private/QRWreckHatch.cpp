@@ -1,4 +1,5 @@
 #include "QRWreckHatch.h"
+#include "QRMapDirector.h"
 #include "QRCharacter.h"
 #include "QRExposureComponent.h"
 #include "QRInventoryComponent.h"
@@ -310,6 +311,8 @@ void AQRWreckHatch::Finish()
 		bLingers = (Locks & QRWreck::Dangers) != 0;
 		LingersUntil = GetWorld()->GetTimeSeconds() + QRWreck::LingerSeconds;
 		Say = Name + TEXT(" is cleared out. It lies in front of you.");
+		if (QRWreck::Same(Room()->Id, QRWreck::SurveyRoom))
+			if (UQRMapDirector* Maps = UQRMapDirector::Get(this)) Maps->Survey(GetActorLocation(), QRWreck::SurveyM);
 	}
 	else if (IsDangerous())
 		Say = Name + TEXT(" is open: ") + DangerWords() + TEXT(". Clearing it out takes a while, and you can do it in two goes.");

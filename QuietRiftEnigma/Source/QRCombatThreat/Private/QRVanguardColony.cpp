@@ -58,7 +58,7 @@ void AQRVanguardColony::RegisterOutpost(AQRSatelliteOutpost* Outpost)
 void AQRVanguardColony::OnOutpostLost(AQRSatelliteOutpost* Outpost, bool bRestored)
 {
 	ActiveOutpostCount = FMath::Max(0, ActiveOutpostCount - 1);
-	// Losing an outpost angers Voss — he interprets it as a declaration of open war
+	// Losing an outpost angers Imrie — he interprets it as a declaration of open war
 	if (!bRestored) RaiseHostility(15.0f);
 	OnRaidCapacityChanged.Broadcast();
 }
@@ -87,7 +87,7 @@ void AQRVanguardColony::GetRaidToll(float& OutGap, float& OutSize) const
 		if (!IsValid(Post)) continue;
 		const bool bCalls = QROutpost::Of(static_cast<int32>(Post->HardpointTier)).bCalls;
 		++(bCalls ? Calls : Ranks);
-		if (Post->bIsDestroyed) ++(bCalls ? CallsLost : RanksLost);
+		if (Post->bIsDestroyed || Post->bEmpty) ++(bCalls ? CallsLost : RanksLost);
 	}
 	const QROutpost::Toll Toll = QROutpost::Cost(CallsLost, Calls, RanksLost, Ranks);
 	OutGap  = Toll.Gap;
@@ -111,6 +111,6 @@ void AQRVanguardColony::ForgetOutpost(AQRSatelliteOutpost* Outpost)
 void AQRVanguardColony::AdvanceTime(float GameHoursElapsed)
 {
 	HoursSinceLastDirectRaid += GameHoursElapsed;
-	// What the anger does, and how it cools, is in QRDaysPass::Voss
-	// (game module, QRVossRules.h).
+	// What the anger does, and how it cools, is in QRDaysPass::Imrie
+	// (game module, QRImrieRules.h).
 }

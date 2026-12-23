@@ -101,6 +101,8 @@ public:
 	void Deed(QRCreed::EDeed What);
 	float FitOf(const AQRNPCColonist& Who) const;         // -1..1, 0 in a camp that took no side
 	FString CreedLine(const AQRNPCColonist& Who) const;
+	FString Quarrel(const AQRNPCColonist& Who) const;     // what they mind about the camp; empty = nothing
+	FString Amends(const AQRNPCColonist& Who) const;
 	int32 WhoFits(const TArray<FString>& Names) const;    // which of them would come here
 
 	// Three other studies on the bench's list. False = not again today.
@@ -123,6 +125,7 @@ private:
 	void WaterHours(double Hours);
 	void WaterDay(int32 Days);
 	void LookForShore();
+	const FVector* ShoreFor(const FVector& Cask) const;
 	bool FindShoreNear(const FVector& From, FVector& Out) const;
 	FQRCampLine WaterLine() const;
 
@@ -190,14 +193,18 @@ private:
 	struct FTrip
 	{
 		TWeakObjectPtr<AQRCampPiece> To;
+		FVector From = FVector::ZeroVector;   // the water's edge
 		bool bFull = false;
-		double Since = 0.0;           // world seconds
+		double Until = 0.0;           // world seconds; later than that they are stuck
+		double Nearest = 0.0;         // to the goal of this way, so far
+		double NearestAt = 0.0;
 	};
+	void SetLeg(FTrip& Trip, const AQRNPCColonist& Who, const FVector& Goal) const;
 	TMap<TWeakObjectPtr<AQRNPCColonist>, FTrip> Trips;
 	double NextShoreLook = 0.0;       // world seconds
 	double NoTripBefore = 0.0;
-	bool bShore = false;              // fresh water near the camp; it stays there
-	FVector Shore = FVector::ZeroVector;
+	TArray<FVector> Shores;           // fresh water near a cask; it stays there
+	int32 ShoreTurn = 0;
 	bool bTankKnown = false;
 	double Tank = 0.0;
 	double DryDays = 0.0;

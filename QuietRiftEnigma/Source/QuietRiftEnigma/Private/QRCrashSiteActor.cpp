@@ -148,6 +148,9 @@ FText AQRCrashSiteActor::NameOf(FName Archetype)
 		{TEXT("MinorCrash_Avionics"),        NSLOCTEXT("QR", "AvionicsWreck", "Tallfall Avionics Mast")},
 		{TEXT("MinorCrash_PowerCore"),       NSLOCTEXT("QR", "PowerWreck", "Nadir Power Cradle")},
 		{TEXT("MinorCrash_Armory"),          NSLOCTEXT("QR", "ArmoryWreck", "Blackglass Armory")},
+		{TEXT("MinorCrash_RoverBay"),        NSLOCTEXT("QR", "RoverWreck", "Rover Bay")},
+		{TEXT("MinorCrash_CommsRelay"),      NSLOCTEXT("QR", "RelayWreck", "Fallen Comms Relay")},
+		{TEXT("MinorCrash_CryoBank"),        NSLOCTEXT("QR", "CryoWreck", "Pod Bank")},
 	};
 	const FText* Known = Names.Find(Archetype);
 	return Known ? *Known : NSLOCTEXT("QR", "SomeWreck", "Wreck");

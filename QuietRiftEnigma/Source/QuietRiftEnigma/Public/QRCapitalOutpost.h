@@ -94,6 +94,14 @@ public:
 	// and those not yet in the world.
 	int32 InTheWay() const;
 
+	// Host, from UQRCampMoves. Who moves into an empty post, or back into one
+	// that was put out of action.
+	void Man();
+	bool IsBurned() const { return bBurned; }
+	bool WasDown() const { return bWasDown || bIsDestroyed; }
+	// Hours since it was put out of action, counted while no player is near.
+	float LostFor(float MoreHours);
+
 	// Host. Null = this save knows nothing about the post.
 	void Capture(FQRPostSaveData& Out) const;
 	void Restore(const FQRPostSaveData* In);
@@ -120,6 +128,7 @@ private:
 	void PostGuard(int32 Number);
 	void CallGuardsIn();
 	double NearestPlayerCm() const;
+	bool EmptyAtFirst() const;
 
 	TArray<TWeakObjectPtr<AQRNPCActor>> Guards;
 	int32 GuardsLeft = -1;          // -1 = full strength, not counted yet
@@ -133,6 +142,10 @@ private:
 	TWeakObjectPtr<AQRCharacter> Worker;
 	FVector WorkFrom = FVector::ZeroVector;
 	float Work = 0.0f;              // 0..1
+	float Burn = 0.0f;              // 0..1, of burning it out
+	float LostHours = 0.0f;
+	bool bWasDown = false;
+	static bool HoldsTorch(const AQRCharacter* By);
 
 	// For the prompt on every machine.
 	UPROPERTY(Replicated)
@@ -141,4 +154,7 @@ private:
 	bool bWorking = false;
 	UPROPERTY(Replicated)
 	uint8 GuardsUp = 0;
+	// Burned out: nobody comes back to it.
+	UPROPERTY(Replicated)
+	bool bBurned = false;
 };

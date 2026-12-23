@@ -22,7 +22,6 @@
 namespace QRWellWork
 {
 	constexpr double ThereCm = 260.0;
-	constexpr double LegSeconds = 150.0;      // after that somebody is stuck, or was called away
 	constexpr double RestSeconds = 20.0;      // between a failed trip and the next try
 
 	static bool Fetches(const AQRNPCColonist& Person)
@@ -90,32 +89,55 @@ bool UQRCampLife::FindShoreNear(const FVector& From, FVector& Out) const
 		Best = Away;
 		bAny = true;
 		Out = Pool.GetClosestPointTo(From);
+		// The mesh's box has its own height: the feet go on the ground beside it.
+		FHitResult Floor;
+		if (GetWorld()->LineTraceSingleByObjectType(Floor, Out + FVector(0, 0, 1500), Out - FVector(0, 0, 3000),
+			FCollisionObjectQueryParams(ECC_WorldStatic))) Out = Floor.ImpactPoint;
 	}
 	return bAny;
 }
 
 // Pools far from every player are not loaded, so one that was seen once is
-// remembered: it does not go away.
+// remembered: it does not go away. Each cask has its own way to the water.
+const FVector* UQRCampLife::ShoreFor(const FVector& Cask) const
+{
+	const FVector* Best = nullptr;
+	double Least = FMath::Square(QRWell::PoolCm);
+	for (const FVector& One : Shores)
+	{
+		const double Away = FVector::DistSquared2D(One, Cask);
+		if (Away >= Least) continue;
+		Least = Away;
+		Best = &One;
+	}
+	return Best;
+}
+
 void UQRCampLife::LookForShore()
 {
 	const double Clock = GetWorld()->GetTimeSeconds();
 	if (Clock < NextShoreLook) return;
-	NextShoreLook = Clock + (bShore ? 300.0 : 20.0);
+	NextShoreLook = Clock + (Shores.IsEmpty() ? 20.0 : 60.0);
 	TArray<FVector> From;
 	for (const AQRCampPiece* Cask : Things(EQRCampThing::Cask)) From.Add(Cask->GetActorLocation());
 	if (From.IsEmpty())
 		for (const AQRDepotActor* Depot : UQRColonyActorIndex::Depots(this)) { From.Add(Depot->GetActorLocation()); break; }
-	for (const FVector& Camp : From)
+	if (From.IsEmpty()) return;
+	// The camp moved away from one it knew.
+	Shores.RemoveAll([&From](const FVector& One)
 	{
-		if (bShore && FVector::DistSquared2D(Shore, Camp) < FMath::Square(QRWell::PoolCm)) return;
+		return !From.ContainsByPredicate([&One](const FVector& Camp) { return FVector::DistSquared2D(One, Camp) < FMath::Square(QRWell::PoolCm); });
+	});
+	// One cask a look: feeling along a creek takes a while.
+	for (int32 I = 0; I < From.Num(); ++I)
+	{
+		const FVector& Camp = From[(ShoreTurn + I) % From.Num()];
+		if (ShoreFor(Camp)) continue;
+		ShoreTurn = (ShoreTurn + I + 1) % From.Num();
 		FVector Found;
-		if (!FindShoreNear(Camp, Found)) continue;
-		Shore = Found;
-		bShore = true;
+		if (FindShoreNear(Camp, Found)) Shores.Add(Found);
 		return;
 	}
-	// The camp moved away from the one it knew.
-	if (!From.IsEmpty()) bShore = false;
 }
 
 // ── Hours and days ───────────────────────────────────────────────────
@@ -146,7 +168,7 @@ void UQRCampLife::WaterDay(int32 Days)
 	const AQRGameMode* GM = Mode();
 	const TArray<AQRNPCColonist*> People = Crew();
 	if (!bTankKnown || People.IsEmpty() || GM->bCreativeMode) { DryDays = 0.0; return; }
-	const QRWell::FDay Day = QRWell::Drink({Tank, CleanLitres(), RawLitres(), bShore}, People.Num(), Days);
+	const QRWell::FDay Day = QRWell::Drink({Tank, CleanLitres(), RawLitres(), !Shores.IsEmpty()}, People.Num(), Days);
 	Tank = FMath::Max(0.0, Tank - Day.Tank);
 	const auto Empty = [this](double Litres, bool bBoiled)
 	{
@@ -211,12 +233,12 @@ FQRCampLine UQRCampLife::WaterLine() const
 	TArray<FString> Parts;
 	if (IsThirsty()) Parts.Add(TEXT("The camp is thirsty"));
 	Parts.Add(Days >= 1.0 ? FString::Printf(TEXT("%d day%s for %d people"), FMath::FloorToInt32(Days), Days < 2.0 ? TEXT("") : TEXT("s"), Heads)
-		: bShore ? FString(TEXT("Nothing clean for tomorrow, they drink from the pool")) : FString(TEXT("Not enough for tomorrow")));
+		: !Shores.IsEmpty() ? FString(TEXT("Nothing clean for tomorrow, they drink from the pool")) : FString(TEXT("Not enough for tomorrow")));
 	if (Raw >= 1.0) Parts.Add(FString::Printf(TEXT("%.0f L not boiled"), Raw));
 	if (Tank >= 1.0) Parts.Add(FString::Printf(TEXT("%.0f L of it in the wreck's tank"), Tank));
 	if (Clean + Raw < 1.0 && Things(EQRCampThing::Cask).IsEmpty() && Things(EQRCampThing::Catcher).IsEmpty())
 		Parts.Add(TEXT("Build a Water Cask or a Rain Catcher"));
-	else if (!bShore && !Things(EQRCampThing::Cask).IsEmpty()) Parts.Add(TEXT("No creek or pool within 200 m to fill the cask from"));
+	else if (Shores.IsEmpty() && !Things(EQRCampThing::Cask).IsEmpty()) Parts.Add(TEXT("No creek or pool within 200 m to fill the cask from"));
 	Out.Text = FString::Join(Parts, TEXT("    /    "));
 	Out.bWorry = IsThirsty() || Days < QRWell::UrgentDays;
 	return Out;
@@ -227,7 +249,15 @@ FQRCampLine UQRCampLife::WaterLine() const
 bool UQRCampLife::IsFetching(const AQRNPCColonist& Who) const
 {
 	const FTrip* Trip = Trips.Find(const_cast<AQRNPCColonist*>(&Who));
-	return Trip && GetWorld()->GetTimeSeconds() - Trip->Since < QRWellWork::LegSeconds;
+	return Trip && GetWorld()->GetTimeSeconds() < Trip->Until;
+}
+
+void UQRCampLife::SetLeg(FTrip& Trip, const AQRNPCColonist& Who, const FVector& Goal) const
+{
+	const double Clock = GetWorld()->GetTimeSeconds();
+	Trip.Nearest = FVector::Dist2D(Who.GetActorLocation(), Goal);
+	Trip.NearestAt = Clock;
+	Trip.Until = Clock + QRWell::LegSeconds(Trip.Nearest, double(Who.TravelRate));
 }
 
 bool UQRCampLife::FetchWater(AQRNPCColonist& Who)
@@ -236,7 +266,7 @@ bool UQRCampLife::FetchWater(AQRNPCColonist& Who)
 	FTrip* Trip = Trips.Find(&Who);
 	if (!Trip)
 	{
-		if (!bShore || Clock < NoTripBefore || !QRWellWork::Fetches(Who)) return false;
+		if (Shores.IsEmpty() || Clock < NoTripBefore || !QRWellWork::Fetches(Who)) return false;
 		const UQRInventoryComponent* Pack = Who.FindComponentByClass<UQRInventoryComponent>();
 		if (Pack && !Pack->Items.IsEmpty()) return false;       // it carries something home first
 		// The porters. Without one, somebody who gathers, or the cook themself.
@@ -255,40 +285,55 @@ bool UQRCampLife::FetchWater(AQRNPCColonist& Who)
 		for (AQRCampPiece* Piece : Things(EQRCampThing::Cask))
 		{
 			if (FVector::DistSquared(Piece->GetActorLocation(), Who.Brain->HomePosition) > FMath::Square(QRWell::PoolCm)) continue;
+			if (!ShoreFor(Piece->GetActorLocation())) continue;
 			Room += Piece->GetRoom();
 			if (!Cask || Piece->GetRoom() > Cask->GetRoom()) Cask = Piece;
 		}
 		if (!Cask) return false;
-		// Those already on the way count as poured in.
+		// Those already on the way count as poured in, whoever died or was
+		// sent off on the way does not.
+		for (auto It = Trips.CreateIterator(); It; ++It)
+			if (!It.Key().IsValid() || Clock > It.Value().Until + 5.0) It.RemoveCurrent();
 		const double Coming = Trips.Num() * QRWell::TripLitres;
-		const QRWell::FWish Wish = QRWell::Wanted({Tank, CleanLitres(), RawLitres() + Coming, bShore}, Room - Coming, People.Num());
+		const QRWell::FWish Wish = QRWell::Wanted({Tank, CleanLitres(), RawLitres() + Coming, true}, Room - Coming, People.Num());
 		if (Wish.Litres <= 0.0) return false;
 		// Not at once: a porter with a wall to supply goes there first, a few
 		// times out of ten water wins all the same.
 		if (!Wish.bNow && Whose == EQRNPCRole::Hauler && FMath::FRand() < 0.7f) return false;
 		Trip = &Trips.Add(&Who);
 		Trip->To = Cask;
-		Trip->Since = Clock;
+		Trip->From = *ShoreFor(Cask->GetActorLocation());
+		SetLeg(*Trip, Who, Trip->From);
 	}
 
 	AQRCampPiece* Cask = Trip->To.Get();
-	if (!Cask || Clock - Trip->Since > QRWellWork::LegSeconds || !QRWellWork::Fetches(Who))
+	if (!Cask || Clock > Trip->Until || !QRWellWork::Fetches(Who))
 	{
+		// Called away with full buckets at the cask's side: that much they do.
+		if (Cask && Trip->bFull && Who.GetDistanceTo(Cask) < 1500.0f) Cask->Pour(QRWell::TripLitres, false);
 		Trips.Remove(&Who);
 		NoTripBefore = Clock + QRWellWork::RestSeconds;
 		Who.RefreshWorkPost();
 		return false;
 	}
-	const FVector Goal = Trip->bFull ? Cask->StandAt(Who.GetActorLocation()) : Shore;
+	const FVector Goal = Trip->bFull ? Cask->StandAt(Who.GetActorLocation()) : Trip->From;
 	Who.WorkBlocker = NAME_None;
 	Who.WorkReport = Trip->bFull ? TEXT("Carrying two buckets of water home") : TEXT("Going for water");
 	Who.Brain->AssignedWorkPost = Goal;
 	Who.Brain->CurrentTarget = Goal;
-	if (FVector::Dist2D(Who.GetActorLocation(), Goal) > QRWellWork::ThereCm) return true;
+	const double Left = FVector::Dist2D(Who.GetActorLocation(), Goal);
+	if (Left < Trip->Nearest - 30.0)
+	{
+		Trip->Nearest = Left;
+		Trip->NearestAt = Clock;
+	}
+	// A pool in a hollow may have an edge nobody can stand on.
+	const bool bAsNearAsItGets = Left < 900.0 && Clock - Trip->NearestAt > 5.0;
+	if (Left > QRWellWork::ThereCm && !bAsNearAsItGets) return true;
 	if (!Trip->bFull)
 	{
 		Trip->bFull = true;
-		Trip->Since = Clock;
+		SetLeg(*Trip, Who, Cask->GetActorLocation());
 		return true;
 	}
 	Cask->Pour(QRWell::TripLitres, false);

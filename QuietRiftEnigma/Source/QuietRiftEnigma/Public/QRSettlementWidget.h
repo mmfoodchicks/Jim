@@ -61,6 +61,7 @@ private:
 	bool bStockList=false;
 	FName OpenGood;
 	void StockList();
+	void SowList(const class UQRColonyBoardComponent* Board,const TArray<class AQRFarmPlotActor*>& Farm,TConstArrayView<int32> Stock);
 	// Rounds from this depot, and the one that is being put together.
 	void RouteList(const class UQRColonyBoardComponent& Board,const class AQRDepotActor& Depot);
 	void TurnRoute(FName Part);

@@ -126,7 +126,16 @@ int main(int Count, char** Given)
 			const std::vector<FSpot> Ores = Ore(C);
 			size_t Want = 0;
 			for (const FRoom& R : C.Rooms) Want += size_t(OreIn(R.What));
-			assert(Ores.size() == Want);
+			assert(Ores.size() == Want && Want < 20);
+			// Mold and lichen: on the floor of a back room, clear of the ore.
+			const std::vector<FGrowth> Dark = Growth(C, true);
+			assert(Dark.size() >= 2 && Dark.size() <= 10 && Growth(C, false).size() < Dark.size());
+			for (const FGrowth& G : Dark)
+			{
+				const FPoint& P = G.Spot.At;
+				assert(G.Spot.Room > 0 && Air(C, {P.X, P.Y, P.Z + 0.6}) < 0.0);
+				if (!G.bLichen) for (const FSpot& O : Ores) assert(std::hypot(O.At.X - P.X, O.At.Y - P.Y) > 0.9);
+			}
 			for (const FSpot& S : Ores)
 			{
 				assert(Air(C, {S.At.X, S.At.Y, S.At.Z + 0.6}) < 0.0);

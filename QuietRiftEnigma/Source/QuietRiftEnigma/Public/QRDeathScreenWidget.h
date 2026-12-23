@@ -60,6 +60,7 @@ private:
 	bool bDown = false;       // a friend may still come (co-op)
 	FString HelperName;
 	float GiveUpHeld = 0.f;
+	bool bKeyCameUp = false;     // since this screen is up
 	double StartTime = 0.;
 	float Duration = 0.f;
 	int32 LastSeconds = -1;

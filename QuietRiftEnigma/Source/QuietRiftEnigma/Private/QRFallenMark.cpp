@@ -6,6 +6,8 @@
 #include "QRMapRules.h"
 #include "QRSurvivalComponent.h"
 #include "Components/BoxComponent.h"
+#include "Components/CapsuleComponent.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/PlayerController.h"
@@ -37,6 +39,7 @@ AQRFallenMark::AQRFallenMark()
 	PrimaryActorTick.bCanEverTick = true;
 	PrimaryActorTick.TickInterval = 0.2f;
 	bReplicates = true;
+	SetReplicateMovement(true);
 	Frame = CreateDefaultSubobject<UBoxComponent>(TEXT("Frame"));
 	SetRootComponent(Frame);
 	Frame->InitBoxExtent(FVector(95.0, 95.0, 45.0));
@@ -118,6 +121,7 @@ void AQRFallenMark::Tick(float DeltaSeconds)
 		Destroy();   // they left the game, or are up already
 		return;
 	}
+	StayWith(*Body);
 	AQRGameMode* Mode = GetWorld()->GetAuthGameMode<AQRGameMode>();
 	if (!AnyoneUp(GetWorld()))
 	{
@@ -138,6 +142,9 @@ void AQRFallenMark::Tick(float DeltaSeconds)
 		return;   // the bleeding is held meanwhile
 	}
 
+	// The helper left the game in the middle of it.
+	if (bHelped) LetGo(TEXT(""));
+
 	const double Before = Left;
 	Left -= DeltaSeconds;
 	if (Left <= 0.0)
@@ -146,6 +153,17 @@ void AQRFallenMark::Tick(float DeltaSeconds)
 		return;
 	}
 	if (QRDowned::TellsAt(Before, Left)) TellOthers();
+}
+
+// A body can slide down a slope. The mark goes after it, so the hand finds it
+// where it lies.
+void AQRFallenMark::StayWith(const AQRCharacter& Body)
+{
+	const USkeletalMeshComponent* Limbs = Body.GetMesh();
+	if (Helper.IsValid() || !Limbs || !Limbs->IsSimulatingPhysics()) return;
+	const FVector Lies = Limbs->Bounds.Origin;
+	if (FVector::Dist(Lies, GetActorLocation()) < 60.0 || FVector::Dist(Lies, Body.GetActorLocation()) > 2500.0) return;
+	SetActorLocation(Lies);
 }
 
 bool AQRFallenMark::CanInteract_Implementation(AQRCharacter* By) const
@@ -198,7 +216,16 @@ void AQRFallenMark::GetUp()
 	if (!Body || !By) return;
 	if (!Aid.IsNone() && By->Inventory) By->Inventory->TryRemoveItem(Aid, 1);
 	const float Health = Body->Survival->MaxHealth * float(QRDowned::HealthAfter(Support));
-	Body->Revive(Body->GetActorLocation(), Body->GetActorRotation());
+	// Up where they lie, with the feet on the ground.
+	FVector Up = Body->GetActorLocation();
+	FHitResult Floor;
+	FCollisionQueryParams Skip(SCENE_QUERY_STAT(QRFallenUp), false, Body);
+	Skip.AddIgnoredActor(this);
+	Skip.AddIgnoredActor(By);
+	if (FVector::Dist2D(Up, GetActorLocation()) > 150.0 && GetWorld()->LineTraceSingleByChannel(Floor, GetActorLocation() + FVector(0.0, 0.0, 60.0),
+		GetActorLocation() - FVector(0.0, 0.0, 400.0), ECC_WorldStatic, Skip))
+		Up = Floor.ImpactPoint + FVector(0.0, 0.0, Body->GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + 5.0);
+	Body->Revive(Up, Body->GetActorRotation());
 	Body->Survival->Health = Health;
 	Body->Survival->OnHealthChanged.Broadcast(Health);
 	Body->NotifyHUD(FText::FromString(FString::Printf(TEXT("%s got you back on your feet."), *NameOf(*By))), EQRNote::Good);

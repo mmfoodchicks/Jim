@@ -7,6 +7,9 @@
 #include "QRFactionComponent.h"
 #include "QRGameMode.h"
 #include "QRGameplayTags.h"
+#include "QRInventoryComponent.h"
+#include "QRItemDefinition.h"
+#include "QRItemInstance.h"
 #include "QRMissionDirector.h"
 #include "QRStoryDirector.h"
 #include "QRNPCActor.h"
@@ -179,6 +182,7 @@ void AQRCapitalOutpost::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Ou
 	DOREPLIFETIME(AQRCapitalOutpost, WorkPercent);
 	DOREPLIFETIME(AQRCapitalOutpost, bWorking);
 	DOREPLIFETIME(AQRCapitalOutpost, GuardsUp);
+	DOREPLIFETIME(AQRCapitalOutpost, bBurned);
 }
 
 
@@ -254,7 +258,9 @@ void AQRCapitalOutpost::Dress()
 	RoundCm = static_cast<float>(Half * 1.2 + 380.0);
 	QRCapitalPosts::Settle(this, Works, FVector(Half + 130.0, 0.0, 0.0));
 	QRCapitalPosts::Settle(this, Flag, FVector(Half + 60.0, -260.0, 0.0));
-	if (Flag) Flag->SetVisibility(!bIsDestroyed);
+	if (Flag) Flag->SetVisibility(!bIsDestroyed && !bEmpty);
+	if (Works) Works->SetVisibility(!bEmpty, true);
+	if (Works) Works->SetCollisionEnabled(bEmpty ? ECollisionEnabled::NoCollision : ECollisionEnabled::QueryAndPhysics);
 	// What was broken lies on its side.
 	if (Works) Works->SetRelativeRotation(FRotator(0.0f, 0.0f, bIsDestroyed ? 78.0f : 0.0f));
 }
@@ -300,8 +306,15 @@ void AQRCapitalOutpost::Tick(float DeltaSeconds)
 	TendGuards(Hours);
 	KeepWorking(DeltaSeconds);
 	if (Work >= 1.0f && !bIsDestroyed) PutOutOfAction(*Mode);
-	GuardsUp    = static_cast<uint8>(FMath::Clamp(bIsDestroyed ? 0 : InTheWay(), 0, 255));
-	WorkPercent = static_cast<uint8>(FMath::Clamp(FMath::RoundToInt(Work * 100.0f), 0, 100));
+	if (Burn >= 1.0f && !bBurned)
+	{
+		bBurned = true;
+		Worker  = nullptr;
+		if (Mode->MissionDirector) Mode->MissionDirector->TellAll(FText::Format(
+			NSLOCTEXT("QR", "PostBurned", "{0}    /    Burned out. Nobody can move back in."), OutpostName));
+	}
+	GuardsUp    = static_cast<uint8>(FMath::Clamp(bIsDestroyed || bEmpty ? 0 : InTheWay(), 0, 255));
+	WorkPercent = static_cast<uint8>(FMath::Clamp(FMath::RoundToInt((bIsDestroyed ? Burn : Work) * 100.0f), 0, 100));
 	bWorking    = Worker.IsValid();
 }
 
@@ -336,6 +349,7 @@ void AQRCapitalOutpost::TendGuards(float Hours)
 {
 	// Once somebody asks around for the capital, its posts are watched better.
 	const int32 Full = QROutpost::Of(Tier()).Guards + (UQRStoryDirector::CapitalIsWary(this) ? QROutpost::WaryGuards : 0);
+	if (bEmpty) { GuardsLeft = 0; return; }
 	if (GuardsLeft < 0) GuardsLeft = Full;
 	for (int32 I = Guards.Num() - 1; I >= 0; --I)
 	{
@@ -353,10 +367,10 @@ void AQRCapitalOutpost::TendGuards(float Hours)
 	const double Near = NearestPlayerCm();
 	if (bIsDestroyed)
 	{
-		// Nobody comes back to it. Those still about are put away unseen.
+		// Those still about are put away unseen. The rest is UQRCampMoves'.
 		GuardsLeft = 0;
 		if (Near > QROutpost::LeaveCm) CallGuardsIn();
-		if (Guards.IsEmpty()) SetActorTickEnabled(false);
+		if (Guards.IsEmpty() && bBurned) SetActorTickEnabled(false);
 		return;
 	}
 	QROutpost::Relieve(GuardsLeft, Relief, Full, Hours, Near > QROutpost::LeaveCm);
@@ -459,20 +473,55 @@ void AQRCapitalOutpost::KeepWorking(float Seconds)
 {
 	AQRCharacter* Player = Worker.Get();
 	if (!Player) return;
-	const bool bAble = !bIsDestroyed && !(Player->Survival && Player->Survival->bIsDead);
+	const bool bAble = !bBurned && !bEmpty && (!bIsDestroyed || HoldsTorch(Player)) && !(Player->Survival && Player->Survival->bIsDead);
 	if (!bAble || InTheWay() > 0 || FVector::Dist2D(Player->GetActorLocation(), WorkFrom) > QROutpost::WorkReachCm)
 	{
 		Worker = nullptr;
 		if (bAble) Player->NotifyHUD(NSLOCTEXT("QR", "PostStopped", "You stopped. What you have done so far still counts."));
 		return;
 	}
-	Work = QROutpost::Worked(Work, Seconds, Tier());
+	if (bIsDestroyed) Burn = FMath::Min(1.0f, Burn + Seconds / QROutpost::BurnSeconds);
+	else Work = QROutpost::Worked(Work, Seconds, Tier());
+}
+
+
+bool AQRCapitalOutpost::HoldsTorch(const AQRCharacter* By)
+{
+	const UQRItemInstance* Held = By && By->Inventory ? By->Inventory->HandSlot.Get() : nullptr;
+	return Held && Held->IsValid() && !Held->IsBroken() && Held->Definition->ItemId == TEXT("TOL_CUTTING_TORCH");
+}
+
+
+float AQRCapitalOutpost::LostFor(float MoreHours)
+{
+	if (!bIsDestroyed || bBurned || Worker.IsValid()) return 0.0f;
+	LostHours += MoreHours;
+	return NearestPlayerCm() > QROutpost::LeaveCm ? LostHours : 0.0f;
+}
+
+
+void AQRCapitalOutpost::Man()
+{
+	bWasDown   = WasDown();
+	SetHeld();
+	bEmpty     = false;
+	GuardsLeft = QROutpost::WakeCrew;
+	Relief     = 0.0f;
+	Work       = 0.0f;
+	Burn       = 0.0f;
+	LostHours  = 0.0f;
+	bBossGone  = false;
+	Dress();
+	SetActorTickEnabled(true);
+	ForceNetUpdate();
+	UE_LOG(LogTemp, Log, TEXT("[QRPost] %s is manned"), *PostId.ToString());
 }
 
 
 void AQRCapitalOutpost::PutOutOfAction(const AQRGameMode& Mode)
 {
 	Worker = nullptr;
+	Burn = LostHours = 0.0f;
 	SetDestroyed();
 	Dress();
 	const QROutpost::Post& Kind = QROutpost::Of(Tier());
@@ -491,15 +540,20 @@ void AQRCapitalOutpost::PutOutOfAction(const AQRGameMode& Mode)
 
 bool AQRCapitalOutpost::CanInteract_Implementation(AQRCharacter* By) const
 {
-	return By && !bIsDestroyed && !bWorking && GuardsUp == 0;
+	return By && !bEmpty && !bWorking && GuardsUp == 0 && (!bIsDestroyed || (!bBurned && HoldsTorch(By)));
 }
 
 
-FText AQRCapitalOutpost::GetInteractPrompt_Implementation(AQRCharacter* /*By*/) const
+FText AQRCapitalOutpost::GetInteractPrompt_Implementation(AQRCharacter* By) const
 {
 	const QROutpost::Post& Kind = QROutpost::Of(Tier());
 	const FText Title = FText::FromString(ANSI_TO_TCHAR(Kind.Name));
-	if (bIsDestroyed) return FText::Format(NSLOCTEXT("QR", "PostDown", "{0}    /    Out of action"), Title);
+	if (bEmpty) return FText::Format(NSLOCTEXT("QR", "PostEmpty", "{0}    /    Empty. The capital has nobody here yet."), Title);
+	if (bBurned) return FText::Format(NSLOCTEXT("QR", "PostBurnedOut", "{0}    /    Burned out"), Title);
+	if (bIsDestroyed && !HoldsTorch(By)) return FText::Format(NSLOCTEXT("QR", "PostDown", "{0}    /    Out of action. A cutting torch would keep them from moving back in."), Title);
+	if (bIsDestroyed) return bWorking
+		? FText::Format(NSLOCTEXT("QR", "PostBurning", "Burning it out    /    {0} %    /    Stay close"), FText::AsNumber(static_cast<int32>(WorkPercent)))
+		: FText::Format(NSLOCTEXT("QR", "PostBurn", "Burn it out    /    {0} seconds, stay close"), FText::AsNumber(FMath::RoundToInt(QROutpost::BurnSeconds)));
 	if (GuardsUp > 0) return GuardsUp == 1
 		? FText::Format(NSLOCTEXT("QR", "PostHeldByOne", "{0}    /    One guard still holds it"), Title)
 		: FText::Format(NSLOCTEXT("QR", "PostHeld", "{0}    /    {1} guards still hold it"), Title, FText::AsNumber(static_cast<int32>(GuardsUp)));
@@ -514,7 +568,7 @@ FText AQRCapitalOutpost::GetInteractPrompt_Implementation(AQRCharacter* /*By*/) 
 
 void AQRCapitalOutpost::Interact_Implementation(AQRCharacter* By)
 {
-	if (!HasAuthority() || !By || bIsDestroyed || Worker.IsValid()) return;
+	if (!HasAuthority() || !By || bEmpty || bBurned || (bIsDestroyed && !HoldsTorch(By)) || Worker.IsValid()) return;
 	if (InTheWay() > 0)
 	{
 		By->NotifyHUD(NSLOCTEXT("QR", "PostGuarded", "Not while the guards are here."));
@@ -536,6 +590,20 @@ void AQRCapitalOutpost::Capture(FQRPostSaveData& Out) const
 	Out.Relief     = Relief;
 	Out.Work       = bIsDestroyed ? 1.0f : Work;
 	Out.bBossGone  = bBossGone;
+	Out.bEmpty     = bEmpty;
+	Out.bBurned    = bBurned;
+	Out.bWasDown   = WasDown();
+	Out.LostHours  = LostHours;
+}
+
+
+// In a world that knows nothing of the post yet: half of them stand empty.
+bool AQRCapitalOutpost::EmptyAtFirst() const
+{
+	const UQRWorldGenSubsystem* Grid = GetWorld() ? GetWorld()->GetSubsystem<UQRWorldGenSubsystem>() : nullptr;
+	FString Ring, Number;
+	return Grid && PostId.ToString().RightChop(5).Split(TEXT("_"), &Ring, &Number) &&
+		QROutpost::EmptyAtFirst(static_cast<uint32>(Grid->WorldSeed), FCString::Atoi(*Ring), FCString::Atoi(*Number));
 }
 
 
@@ -546,6 +614,11 @@ void AQRCapitalOutpost::Restore(const FQRPostSaveData* In)
 	GuardsLeft = In ? In->GuardsLeft : -1;
 	Relief     = In ? FMath::Max(0.0f, In->Relief) : 0.0f;
 	bBossGone  = In && In->bBossGone;
+	bBurned    = In && In->bBurned;
+	bWasDown   = In && In->bWasDown;
+	LostHours  = In ? FMath::Max(0.0f, In->LostHours) : 0.0f;
+	Burn       = 0.0f;
+	bEmpty     = In ? In->bEmpty : EmptyAtFirst();
 	Work       = In ? FMath::Clamp(In->Work, 0.0f, 1.0f) : 0.0f;
 	LastHours  = -1.0;
 	bSettled   = In != nullptr;

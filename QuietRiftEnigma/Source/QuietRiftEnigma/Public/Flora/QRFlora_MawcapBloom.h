@@ -30,6 +30,14 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "MawcapBloom")
 	float TreadRadiusCm = 160.0f;
 
+	// False: crouching past it does not help.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "MawcapBloom")
+	bool bCrouchHelps = true;
+
+	// Told to whoever set it off.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "MawcapBloom")
+	FText TreadLine;
+
 	// Server: cough now, whatever set it off.
 	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "MawcapBloom")
 	void TriggerSporeBurst();

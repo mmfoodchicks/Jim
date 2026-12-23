@@ -90,6 +90,10 @@ struct QUIETRIFTENIGMA_API FQRPOIPlacement
 	// loot container so the player needs the named tool item to open
 	// the interior. Major wrecks leave this empty (always-accessible).
 	UPROPERTY(BlueprintReadOnly) FName RequiredToolItemId;
+
+	// Which one of its kind, where that decides something: a cave's size and
+	// name in saves. -1 = it does not.
+	UPROPERTY(BlueprintReadOnly) int32 Number = -1;
 };
 
 

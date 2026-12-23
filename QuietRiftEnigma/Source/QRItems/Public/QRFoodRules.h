@@ -94,6 +94,8 @@ namespace QRFood
 		{"FOD_NULLMINT_NODE",      "PLT_NULLMINT_NODES",       EBody::Plant,    0.34f, 0.25f,  {0.10f,0.45f,0.05f,0.05f,0.10f,0.25f}, 0.25f, false},
 		{"FOD_MAWCAP_CAP",         "PLT_MAWCAP_BLOOM",         EBody::Mushroom, 0.55f, 0.40f,  {0.05f,0.10f,0.00f,0.70f,0.10f,0.05f}, 0.5f},
 		{"FOD_RUSTCAP_CAP",        "PLT_RustcapFungus",        EBody::Mushroom, 0.30f, 0.35f,  {0.30f,0.10f,0.15f,0.30f,0.10f,0.05f}, 0.25f},
+		{"FOD_EMBER_LACE",         "PLT_EMBER_LACE",           EBody::Plant,    0.40f, 0.40f,  {0.10f,0.35f,0.10f,0.05f,0.25f,0.15f}, 0.25f, false},
+		{"FOD_LICHEN_GEL",         "PLT_CRYSTAL_LICHEN",       EBody::Plant,    0.26f, 0.60f,  {0.15f,0.10f,0.10f,0.10f,0.45f,0.10f}, 0.25f, false},
 		// A potato the local biology got into: no species of its own.
 		{"FOD_POTATO_MUTATED",     "",                         EBody::Plant,    0.25f, 0.50f,  {0.50f,0.20f,0.00f,0.10f,0.10f,0.10f}, 1.0f/3.0f},
 		// Animals

@@ -390,7 +390,7 @@ Names chosen by the user on 2026-12-23. The ids of dialogue nodes keep their fir
 - `OKA_REPEAT`
   - "The Well is through the second pressure door. If she shouts, it's because the fans are loud in there."
 - `OKA_POST`
-  - "Matos says you're fit. I've read her notes. Adequate. From her, that's practically a love letter."
+  - "Matos says you're fit. She used a whole sentence for it. I've been sending her notes for a month and I get 'seen'."
   - "Cradle six-one-four, front row. I'll come round and do your straps."
 
 **Matos** (on the gantry; her station lines are PA cues in §5)
@@ -404,8 +404,8 @@ Names chosen by the user on 2026-12-23. The ids of dialogue nodes keep their fir
 
 **Docherty**
 - `HOL_01`
-  - "You're one of Umeh's fresh ones. Turn your head slow. This ring does a full lap every twenty-one seconds, and your inner ear's keeping score."
-  - "Floor's doing thirty-three metres a second. Whip your head round and your semicircular canals file a complaint. That's Coriolis, that."
+  - "You're one of Umeh's fresh ones. Turn your head slow. This ring does a full lap every twenty-one seconds."
+  - "Floor's doing thirty-three metres a second. Whip your head round and you'll be lying on it. That's Coriolis, that."
   - "She was built for Mars, the old girl. They bolted on a bigger tank and pointed her at Jupiter. Seven years later, here we are."
   → `HOL_02`
 - `HOL_02`
@@ -425,15 +425,15 @@ Names chosen by the user on 2026-12-23. The ids of dialogue nodes keep their fir
 - `RAM_02`
   - "I'm tracking a debris stream across our approach. Retrograde. It isn't in the ephemeris."
   - "A stream like that gets swept clean in a few thousand years. Unless something keeps feeding it."
-  - "It's nowhere near our corridor. I've run it eleven times."
+  - "It's nowhere near our corridor. I've run it six times."
   → `RAM_03`
 - `RAM_03`
   - "Old sailors' rule, if you ever stand a watch. A light that drifts across your window is going somewhere else."
-  - "A light that doesn't move is coming straight at you. Constant bearing, decreasing range."
+  - "A light that doesn't move is coming straight at you."
 - `RAM_REPEAT`
-  - "Stand here and watch the floor window. Jupiter comes round every twenty-one seconds."
+  - "Stand here and watch the floor window. Jupiter comes round three times a minute, near enough."
 - `RAM_POST`
-  - "Twelve times now. Still nowhere near us."
+  - "Seven times now. It's still nowhere near us."
   - "The small ones burn when they hit the air down there. If you're still awake on the night side, look for them."
 
 **Forsgren**
@@ -457,7 +457,7 @@ Names chosen by the user on 2026-12-23. The ids of dialogue nodes keep their fir
 
 **Hauser**
 - `HAU_01`
-  - "Eat! Real potatoes, first in seven years. Well. Reconstituted. Well. Potato-adjacent."
+  - "Eat! Real potatoes, first in seven years. Well. From powder. But the powder was from real potatoes."
   - "Doctor says nothing after nineteen hundred, so tonight is the last supper. Ach, don't make that face. Eat."
 - `HAU_REPEAT`
   - "Ration bars are at the Well. Mine taste better. Don't tell Matos."
@@ -550,11 +550,11 @@ Coordinates are in Well space (map metres, §3.1). Params are columns `ParamA`, 
 | Id | Name | Teaches | Hardware and location | Prompt | Pass check (exact) | Params |
 |---|---|---|---|---|---|---|
 | S01 | Baseline | Move, look | Yellow floor pad X 58–62, Y 3–7. Three status lamps: west wall, ceiling, east wall. | `{key:Move} Move · {key:Look} Look` | Player inside the pad volume, then each lamp gazed in turn: camera forward within 6° of the lamp for ≥ 0.4 s. Each lamp turns green when it passes. | A = 6 (deg cone), B = 0.4 (s) |
-| S02 | Gait | Sprint, stamina | 20 m lane, start X 62, finish X 82, Y 4–6.5 (runs spinward) | `Hold {key:Sprint} Sprint` | Timer starts on overlap with the start line and stops at the finish line. Pass if ≤ ParamB. A walk at 350 cm/s takes 5.7 s; a sprint at 600 cm/s takes 3.3 s. | A = 20 (m), B = 4.5 (s) |
+| S02 | Gait | Sprint, stamina | 20 m lane, start X 62, finish X 82, Y 4–6.5 (runs spinward) | `Hold {key:Sprint} Sprint` | Timer starts when the foot leaves the start line and stops at the finish line. Pass if ≤ ParamB. A walk at 350 cm/s takes 5.7 s; a sprint at 600 cm/s takes 3.3 s. | A = 20 (m), B = 4.5 (s) |
 | S03 | Gap | Jump | Foam-pit trench across X 79–84, Y 8.6–10.4: 1.8 m wide, 1.2 m deep. Ladder out on the east side. | `{key:Jump} Jump` | Player lands in the far volume without touching the pit volume. Pit overlap means fail; reset at the ladder top. | A = 180 (cm), B = 120 (cm depth) |
 | S04 | Wall | Vault | Full-width wall at Y 12.5–13, height 110 cm. Above the about-90 cm jump apex, inside the 35–140 cm vault window **(exists)**. | `{key:Jump} at a ledge to vault` | `AQRCharacter::Vault->OnVaultStarted` **(exists)** fires while the player is inside the station volume, then the player reaches the far side. | A = 110 (cm) |
 | S05 | Duct | Crouch | Duct X 70–76, Y 14–16: 1.2 m clearance, 6 m long. Entrance faces east. Standing capsule is 176 cm, crouched 80 cm. | `{key:Crouch} Crouch (toggle)` | Player overlaps the exit volume at X 70 after entering at X 76 | A = 120 (cm), B = 6 (m) |
-| S06 | Corner | Lean | L-wall X 64–69, Y 13–17, with a "feet stay here" floor decal volume. Three placards behind the corner: `MI_numbers_07_red`, `_02_`, `_09_`. | `{key:LeanLeft} / {key:LeanRight} Lean` | For each placard: `abs(FPView->GetCurrentLean()) ≥ ParamA` **(exists)**, the camera has a clear line trace to the placard, and the player's feet are inside the cover volume. Placards pass in any order and light when read. | A = 0.5 (lean fraction) |
+| S06 | Corner | Lean | L-wall X 64–69, Y 13–17, with a "feet stay here" floor decal volume. Three numbers (7, 2, 9) one above the other on a board past the open end of the wall, X 64.2, Y 16.5: a lean moves the eye 22 cm and no more. | `{key:LeanLeft} / {key:LeanRight} Lean` | For each placard: `abs(FPView->GetCurrentLean()) ≥ ParamA` **(exists)**, the camera has a clear line trace to the placard, and the player's feet are inside the cover volume. Placards pass in any order and light when read. | A = 0.5 (lean fraction) |
 | S07 | Locker | Interact | Issue locker X 60–63, Y 17–19 (`SM_Rack01` + `control_panel_01` thumb plate) | `{key:Interact} Sign for your kit` | Interact. Grants `FOD_FIELD_RATION` ×1 to slot 2 and `EQP_CANTEEN` ×1 to slot 3 with `LiquidML` 250, safe. | — |
 | S08 | Pack | Inventory | Same place | `{key:Inventory} Inventory` | `InventoryGrid` opened, then closed | — |
 | S09 | Fuel | Select, use, eat, drink | Bench X 63–66, Y 17–19 | `{key:Hotbar2} Ration · {key:Hotbar3} Canteen · {key:UseHeld} Use` | `Survival->Hunger` rose after a `Food` use, **and** the canteen instance's `LiquidML` fell | — |
@@ -585,7 +585,7 @@ Expected total: 8–11 minutes for a first-timer.
 | `REY_S04_IN` | "A hundred and ten centimetres. Too high to jump flat. Go at it and climb." |
 | `REY_S04_HINT` | "Jump at the edge, not before it. Let your hands do the work." |
 | `REY_S04_OK` | "There it is." |
-| `REY_S05_IN` | "Duct. One point two metres of clearance, six long. Doctor Onodera has failed this one twice. She's seventy-two and she's coming back tomorrow." |
+| `REY_S05_IN` | "Duct. One point two metres of clearance, six long. Doctor Onodera has failed this one twice. She's seventy-two. Don't be slower than her." |
 | `REY_S05_HINT` | "Crouch before you go in. You can't fold in half once you're stuck." |
 | `REY_S05_OK` | "Onodera's going to hate you." |
 | `REY_S06_IN` | "Without stepping out from that wall, read me the three numbers on the placards behind it." |
@@ -611,7 +611,7 @@ Expected total: 8–11 minutes for a first-timer.
 | `REY_S13_OK` | "And back. Up the stairs. Sign-off." |
 | `REY_S14_01` | "Six-one-four, you are fit for descent. I'm putting you down as adequate." |
 | `REY_S14_02` | "Go see the doctor. Despin is at twenty-one hundred. If you're not strapped in when the stars stop, you'll be on the ceiling." |
-| `REY_SKIP` | "If it isn't clicking, open your pause menu and I'll mark this one done. I won't tell Onodera." |
+| `REY_SKIP` | "If it isn't clicking, tell me on your handset and I'll mark this one done. I won't tell Onodera." |
 
 ---
 
@@ -628,7 +628,7 @@ Expected total: 8–11 minutes for a first-timer.
 | 0.0 | Inside the cradle. Umeh at the side rail. Lina in 613 to the left, Capitão on her chest. | Bay ambience, ring hum | — |
 | 0.5 | Umeh checks the straps | strap clicks | `OKA_POD_01` Umeh: "Arms in. Good." |
 | 1.5 | | | `OKA_POD_02` Umeh: "Deep breath for me, {name}." |
-| 3.0 | She steps back toward 612 | | `OKA_POD_03` Umeh: "Next time you open your eyes there'll be a different sky in that window. I'm in six-one-two, right behind you." |
+| 3.0 | She steps back toward 612 | | `OKA_POD_03` Umeh: "I'm in six-one-two, right behind you. If you wake first, don't sit up quickly." |
 | 5.0 | Lid lowers; glass shows the cradle HUD `614 · 20:52` | servo whine, seal hiss; outside sound low-passes to "inside the cradle" | — |
 | 6.0 | | dry cradle speaker | `ORA_POD_01` ORA: "Cradle six-one-four. Occupant secure." |
 | 8.0 | Hand-cold shimmer at the frame edge | IV pump tick | `ORA_POD_02` ORA: "Beginning sedation. You may feel cold in your hand." |
@@ -1482,7 +1482,7 @@ Text cells avoid inner double quotes (§4 writing rules). Text imports as plain 
 The dialogue JSON row shape the seed script emits:
 
 ```json
-[{"Name":"RAM_03","Lines":[{"Speaker":"Bhat","Text":"Old sailors' rule, if you ever stand a watch. A light that drifts across your window is going somewhere else."},{"Speaker":"Bhat","Text":"A light that doesn't move is coming straight at you. Constant bearing, decreasing range."}],"NextNodeId":"None","RequiredTags":{"GameplayTags":[]}}]
+[{"Name":"RAM_03","Lines":[{"Speaker":"Bhat","Text":"Old sailors' rule, if you ever stand a watch. A light that drifts across your window is going somewhere else."},{"Speaker":"Bhat","Text":"A light that doesn't move is coming straight at you."}],"NextNodeId":"None","RequiredTags":{"GameplayTags":[]}}]
 ```
 
 JSON import (`fill_data_table_from_json_string`) is more reliable than CSV for nested `TArray<FQRDialogueLine>`.

@@ -93,6 +93,9 @@ Lattice Bulb / Spiral Reed / Meltpod Rind / Ember Lace / Nullmint Nodes
 / Knifeleaf Fan / Resin Chimney / Silk Cyst Vine / Mawcap Bloom /
 Threadmold Sheet / Ferric Bloom / Crystal Lichen / Cinder Thorn /
 Ironbrine Cups / (+ trees above).
+All of them stand in the world since 2026-12-23 (report 43): Knifeleaf Fan, Silk Cyst Vine,
+Threadmold Sheet, Ember Lace and Crystal Lichen with stand-in bodies. Knifeleaf cuts, meltpods open at
+dusk, resin chimneys blow, work gloves protect the hands (`QRPlantRules.h`).
 
 | Implementation | Status |
 |---|---|
@@ -237,7 +240,7 @@ Galepack, Trench Diggers Sapper): ✅ `QREliteRules.h`, `QRWildlife_Elites.cpp` 
 | GDD item | Implementation | Status |
 |---|---|---|
 | Vanguard Concordat as hardcoded mega-faction | `AQRVanguardColony` actor (located by class) | ✅ |
-| Satellite outposts (rings of difficulty) | Up to eight posts round the capital, guarded; each one lost makes raids rarer or smaller (report 17) | ✅ |
+| Satellite outposts (rings of difficulty) | Up to eight posts round the capital, guarded; each one lost makes raids rarer or smaller (report 17). Half are empty at first and manned one after the other; a lost one is manned again after 10 to 14 days unless burned out; camps join, move and split (report 41) | ✅ |
 | Raid scheduler (weather-aware, base-aware) | From every camp's sim: weather, the camp's defence score, spoils; parties choose their target and steal (reports 23, 24) | ✅ |
 | Faction contracts (DT_MissionsFactionContracts) | 24 contracts of other camps (report 27) | ✅ |
 | Hostility decay + cooldowns | `VanguardConcordat->AdvanceTime` ticked from GameMode | ✅ |
@@ -315,7 +318,7 @@ Galepack, Trench Diggers Sapper): ✅ `QREliteRules.h`, `QRWildlife_Elites.cpp` 
 |---|---|---|
 | `UQRWorldGenSubsystem` | Seed → 14-biome cell grid + depth bands + POI plan + minimap texture | ✅ Post |
 | `AQRWorldGenSeedActor` | Editor-button driver — Generate + ExportMinimap | ✅ Post |
-| `AQRWorldGenSpawner` | Spawns POIs / wrecks / caves / fauna from the POI plan | ✅ Post |
+| `AQRWorldGenSpawner` | Spawns POIs / wrecks / caves / fauna from the POI plan. Since version 6 also a rover bay, a comms relay that opens 2 km of map, a pod bank and up to six abandoned camps (report 43) | ✅ Post |
 | `AQRProceduralScatterActor` | Box volume + palette + slope/trace + HISM packing; biome-aware via the subsystem | ✅ Post |
 | `UQRBiomeProfile` data asset | Palette + density + landscape mat + sky + ambient | ✅ Post |
 | `AQRBiomeZone` | Designer-placed biome override zone (priority over the worldgen cell) | ✅ Post |
@@ -433,6 +436,7 @@ sprint closed items 2, 4-9 but only CLAUDE.md said so). CLAUDE.md's
    2026-07-08: farmer NPCs now actually drive the loop (harvest/replant).
    2026-12-22: the four inputs are real; liming, clean water, burn order;
    the bed shows its crop growing, sick or mutated.
+   2026-12-23: eight foods can be sown, unknown ones as a trial bed (report 43).
 6. **Mount husbandry loop** — ✅ closed 2026-06-11.
    `UQRMountHusbandryComponent` (BaseTameDays, stress pool, panic);
    Courser + Dray subclassed. 2026-07-08: farmer NPCs FeedOrPet daily.

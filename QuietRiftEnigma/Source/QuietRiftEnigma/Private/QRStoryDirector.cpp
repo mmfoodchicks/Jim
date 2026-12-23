@@ -433,7 +433,8 @@ void UQRStoryDirector::ReadFacts(AQRGameMode& Mode, const TArray<AQRCharacter*>&
 	for (TActorIterator<AQRCapitalOutpost> It(Level); It; ++It)
 	{
 		++Now[F_WorldPosts];
-		if (It->bIsDestroyed) { ++Now[F_PostsDown]; continue; }
+		if (It->WasDown()) { ++Now[F_PostsDown]; continue; }
+		if (It->bEmpty) continue;
 		const double D2=FVector::DistSquared2D(It->GetActorLocation(),Listener);
 		if (!Standing || D2<StandingD2) { Standing=*It; StandingD2=D2; }
 	}
@@ -673,7 +674,7 @@ void UQRStoryDirector::WriteReport(AQRGameMode& Mode)
 	Told.Places=Seen[F_Places];
 	Told.Remnants=Seen[F_RemnantsStudied];
 	Told.CapitalDay=HasFoundCapital() ? FMath::Max(Record.ObscuraDay,1) : 0;
-	if (const AQRFactionCamp* Home=AQRFactionCamp::Garrison(Level)) { Told.Voss=Home->VossFate; Told.VossDay=Home->VossDay; }
+	if (const AQRFactionCamp* Home=AQRFactionCamp::Garrison(Level)) { Told.Imrie=Home->ImrieFate; Told.ImrieDay=Home->ImrieDay; }
 	for (TActorIterator<AQRRemnantSite> It(Level); It; ++It)
 	{
 		if (It->GetHold()==QRRemnant::EHold::Claimed) ++Told.Relays;

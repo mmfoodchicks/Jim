@@ -345,7 +345,7 @@ FText AQRNPCColonist::TalkReply(AQRCharacter* Player, EQRColonistTalkCmd Cmd)
 		if (bRecruited)
 		{
 			if (GaveNotice()) return Say(TEXT("My bag's packed. You want to know why? {0}. {1}, and I might unpack it."), FText::FromString(LeaveReason()),
-				FText::FromString(UTF8_TO_TCHAR(QRMorale::Remedy(Career.LeaveCause))));
+				FText::FromString(LeaveRemedy()));
 			if (!Tip.IsEmpty()) return Say(TEXT("I've been meaning to tell you. {0}"), Tip);
 			return Say(TEXT("{0}. {1}, most days. Was there something?"), Me, GetRoleLabel());
 		}
@@ -697,7 +697,7 @@ void AQRNPCColonist::TickFarmerJob()
 			}
 			const auto* Def=FQRSaveSnapshot::ResolveItemDefinition(Plot->CurrentYieldItemId);
 			if (!Def) continue;
-			const float Total=CropFraction+Plot->YieldShare()*HarvestYieldPerPlot*QRPeople::Of(*this).Yield*WorkRate*SkillRate*UQRResearchComponent::ColonyBonus(this, FName(TEXT("CropYieldBonus")));
+			const float Total=CropFraction+Plot->Pieces(HarvestYieldPerPlot*QRPeople::Of(*this).Yield*WorkRate*SkillRate*UQRResearchComponent::ColonyBonus(this, FName(TEXT("CropYieldBonus"))));
 			const int32 Amount=FMath::FloorToInt(Total);
 			if (Amount<1) { CropFraction=Total; continue; }
 			if (Amount>Pack->MaxSlots*FMath::Max(Def->MaxStackSize,1) ||

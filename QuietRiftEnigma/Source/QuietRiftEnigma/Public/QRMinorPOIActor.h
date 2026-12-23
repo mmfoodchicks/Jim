@@ -91,6 +91,8 @@ private:
 
 	// Bore Eight's locked rooms, on the walls inside the bay. Server.
 	void FurnishBore();
+	// What the landing party left: a few pieces of a hut and a locker.
+	void BuildOldCamp();
 	TArray<TWeakObjectPtr<class AQRWreckHatch>> Rooms;
 	FTimerHandle RoomTimer;
 	int32 RoomTries = 0;

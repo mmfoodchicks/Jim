@@ -228,6 +228,21 @@ void AQRCave::ListOre(TArray<FOre>& Out) const
 	}
 }
 
+void AQRCave::ListGrowth(TArray<FOre>& Out) const
+{
+	Out.Reset();
+	if (!Plan) return;
+	const FString Land = Biome.ToString();
+	for (const QRCave::FGrowth& G : QRCave::Growth(*Plan, Land.Contains(TEXT("Cold")) || Land.Contains(TEXT("Rims"))))
+	{
+		FOre& One = Out.AddDefaulted_GetRef();
+		One.Where = ToWorld({G.Spot.At.X, G.Spot.At.Y, G.Spot.At.Z});
+		One.Yaw = GetActorRotation().Yaw + G.Spot.Yaw;
+		One.Nth = Out.Num() - 1;
+		One.bLichen = G.bLichen;
+	}
+}
+
 // ── The skin ────────────────────────────────────────────────────────
 void AQRCave::BuildSkin(double Seconds)
 {

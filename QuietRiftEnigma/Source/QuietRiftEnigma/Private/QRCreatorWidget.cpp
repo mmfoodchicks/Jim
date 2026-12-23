@@ -1,6 +1,7 @@
 #include "QRCreatorWidget.h"
 #include "QRCharacter.h"
 #include "QRFieldMenu.h"
+#include "QRKeys.h"
 #include "QRLookStage.h"
 #include "QRNPCAppearance.h"
 #include "QRPlayerLook.h"
@@ -571,10 +572,10 @@ FReply UQRCreatorWidget::NativeOnPreviewKeyDown(const FGeometry& Geometry, const
 		if (!Key.IsRepeat()) Move(1);
 		return FReply::Handled();
 	}
-	if (K == EKeys::Left || K == EKeys::A)       StepLine(At, -1);
-	else if (K == EKeys::Right || K == EKeys::D) StepLine(At, 1);
-	else if (K == EKeys::W)                      Move(-1);
-	else if (K == EKeys::S)                      Move(1);
+	if (K == EKeys::Left || K == QRKeys::Of(EQRKey::Left))       StepLine(At, -1);
+	else if (K == EKeys::Right || K == QRKeys::Of(EQRKey::Right)) StepLine(At, 1);
+	else if (K == QRKeys::Of(EQRKey::Forward))                      Move(-1);
+	else if (K == QRKeys::Of(EQRKey::Back))                      Move(1);
 	else if (K == EKeys::Q || K == EKeys::E)     { if (Stage) Stage->Turn(K == EKeys::Q ? -15.f : 15.f); }
 	else if (K == EKeys::R)                      { if (!Key.IsRepeat()) Roll(); }
 	else if (K == EKeys::Enter)                  { if (!Key.IsRepeat()) Done(/*bKeep*/ true); }

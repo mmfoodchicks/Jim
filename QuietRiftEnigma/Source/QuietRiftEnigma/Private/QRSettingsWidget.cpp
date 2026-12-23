@@ -322,11 +322,20 @@ void UQRSettingsWidget::MakeKeyRows(UVerticalBox* Column)
 	ApplyKeys(FString());
 }
 
+static TWeakObjectPtr<UQRSettingsWidget> KeyAskedBy;
+
+bool UQRSettingsWidget::IsAskingForKey()
+{
+	const UQRSettingsWidget* Page = KeyAskedBy.Get();
+	return Page && Page->Asking!=INDEX_NONE && Page->IsInViewport();
+}
+
 void UQRSettingsWidget::AskKey(int32 Row)
 {
 	if (!KeyNames.IsValidIndex(Row) || !KeyNames[Row]) return;
 	if (Asking!=INDEX_NONE) ApplyKeys(FString());
 	Asking = Row;
+	KeyAskedBy = this;
 	KeyNames[Row]->SetText(FText::FromString(TEXT("press a key")));
 	if (KeyLine) KeyLine->SetText(FText::FromString(FString::Printf(TEXT("%s: press a key or a mouse button. Esc leaves it."),
 		ANSI_TO_TCHAR(QRKeyRules::Table[Row].Label))));
@@ -346,8 +355,8 @@ void UQRSettingsWidget::TakeKey(const FKey& Key)
 	}
 	const EQRKey Had = QRKeys::Give(static_cast<EQRKey>(Row),Key);
 	QRUISound::PlayConfirm(this);
-	ApplyKeys(Had==EQRKey::Count ? FString::Printf(TEXT("%s is now %s."),*Label,*QRKeys::NameOfKey(Key))
-		: FString::Printf(TEXT("%s is now %s. That was \"%s\", which has %s instead."),*Label,*QRKeys::NameOfKey(Key),
+	ApplyKeys(Had==EQRKey::Count ? FString::Printf(TEXT("%s is now on %s."),*Label,*QRKeys::NameOfKey(Key))
+		: FString::Printf(TEXT("%s is now on %s. %s has moved to %s."),*Label,*QRKeys::NameOfKey(Key),
 			ANSI_TO_TCHAR(QRKeyRules::Of(Had).Label),*QRKeys::NameOfKey(QRKeys::Of(Had))));
 }
 

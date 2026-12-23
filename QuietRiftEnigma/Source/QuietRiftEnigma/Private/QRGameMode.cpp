@@ -43,6 +43,7 @@
 #include "QRCampPerson.h"
 #include "QRCaptive.h"
 #include "QRCaptiveDirector.h"
+#include "QRCampMoves.h"
 #include "QRRouteDirector.h"
 #include "QRRefugee.h"
 #include "QRCampSimComponent.h"
@@ -736,6 +737,7 @@ void AQRGameMode::RestoreSavedWorldState(const FQRGameSaveData& Data)
 	// Camps made by people who left this colony stand again before the camps'
 	// numbers are put back: they are in the same list.
 	if (UQRLegacyDirector* Legacy = UQRLegacyDirector::Get(this)) Legacy->Restore(Data.Legacy);
+	if (UQRCampMoves* Moves = UQRCampMoves::Get(this)) Moves->Restore(Data.CampMoves);
 	if (UQRCampLife* CampLife = UQRCampLife::Get(this)) CampLife->Restore(Data.CampLife);
 	if (UQRCaptiveDirector* Captives = UQRCaptiveDirector::Get(this)) Captives->Restore(Data.Captives);
 	if (UQRRouteDirector* Rounds = UQRRouteDirector::Get(this)) Rounds->Restore(Data.Routes);
@@ -1643,6 +1645,7 @@ bool AQRGameMode::BuildSaveData(FQRGameSaveData& Data)
 	if (const UQRCampLife* CampLife = UQRCampLife::Get(this)) CampLife->Capture(Data.CampLife);
 	if (const UQRCaptiveDirector* Captives = UQRCaptiveDirector::Get(this)) Captives->Capture(Data.Captives);
 	if (const UQRRouteDirector* Rounds = UQRRouteDirector::Get(this)) Rounds->Capture(Data.Routes);
+	if (const UQRCampMoves* Moves = UQRCampMoves::Get(this)) Moves->Capture(Data.CampMoves);
 	if (const UQRPredatorDirector* Hunters = UQRPredatorDirector::Get(this)) Hunters->Capture(Data.Predators);
 	Data.CompletedMissionIds = CompletedMissionIds;
 	Data.ActiveMissionIds    = ActiveMissionIds;
@@ -2890,7 +2893,17 @@ bool AQRGameMode::GetColonyAnchor(FVector& OutLocation, bool* bOutSettled) const
 
 	// 3. The player's base: where most of what they built stands together. It
 	// was the piece nearest the start, so one wall put up on the first evening
-	// was "the camp" for good.
+	// was "the camp" for good. It takes a walk over every actor and some ask
+	// twice a second, so the answer keeps for a while.
+	const double Clock = W->GetTimeSeconds();
+	if (Clock < YardGoodUntil)
+	{
+		OutLocation = bYard ? YardAt : Start;
+		if (bOutSettled) *bOutSettled = bYard;
+		return true;
+	}
+	YardGoodUntil = Clock + 15.0;
+	bYard = false;
 	constexpr double YardCm = 6400.0;
 	TArray<FVector> Pieces;
 	TMap<FIntPoint, int32> Yards;
@@ -2929,6 +2942,8 @@ bool AQRGameMode::GetColonyAnchor(FVector& OutLocation, bool* bOutSettled) const
 			Near2 = Away2;
 			OutLocation = At;
 		}
+		bYard = true;
+		YardAt = OutLocation;
 		if (bOutSettled) *bOutSettled = true;
 	}
 	return true;

@@ -443,6 +443,10 @@ bool FQRItemCatalog::GetSpec(FName ItemId, FQRItemSpec& Out)
 		// Nor do dried tubers and mushrooms: they look like the jerky.
 		else if (Id == TEXT("FOD_DRIED_SLICES"))
 			S.MeshPath = TEXT("/Game/Meshes/Food/SM_FOD_JERKY_STRIP.SM_FOD_JERKY_STRIP");
+		else if (Id == TEXT("FOD_EMBER_LACE"))
+			S.MeshPath = TEXT("/Game/Meshes/Food/SM_FOD_JERKY_STRIP.SM_FOD_JERKY_STRIP");
+		else if (Id == TEXT("FOD_LICHEN_GEL"))
+			S.MeshPath = TEXT("/Game/Meshes/Food/SM_FOD_NULLMINT_NODE.SM_FOD_NULLMINT_NODE");
 		// A drifter's egg: the round node comes closest.
 		else if (Id == TEXT("FOD_DRIFTER_EGG"))
 			S.MeshPath = TEXT("/Game/Meshes/Food/SM_FOD_NULLMINT_NODE.SM_FOD_NULLMINT_NODE");
@@ -483,7 +487,7 @@ bool FQRItemCatalog::GetSpec(FName ItemId, FQRItemSpec& Out)
 	{
 		S.MeshPath = TEXT("/Game/Meshes/Handheld/SM_MAT_SINEW_STRAND.SM_MAT_SINEW_STRAND");
 	}
-	else if (Id == TEXT("EQP_CALM_BAND") || Id == TEXT("EQP_HOOF_PADS"))
+	else if (Id == TEXT("EQP_CALM_BAND") || Id == TEXT("EQP_HOOF_PADS") || Id == TEXT("EQP_WORK_GLOVES"))
 	{
 		S.MeshPath = TEXT("/Game/Meshes/Handheld/SM_CON_CLOTH_WIPES_BUNDLE.SM_CON_CLOTH_WIPES_BUNDLE");
 	}

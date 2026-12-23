@@ -27,7 +27,7 @@ int main()
 	assert(!Normalize("[fe80::1", Out, Error));
 	assert(!Normalize(std::string(300, 'a'), Out, Error));
 
-	assert(CleanName("  Mara Voss ") == "Mara_Voss");
+	assert(CleanName("  Anna Lind ") == "Anna_Lind");
 	assert(CleanName("a?b=c#d") == "a_b_c_d");
 	assert(CleanName(std::string(40, 'x')).size() == 24);
 	assert(CleanName("").empty());

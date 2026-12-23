@@ -306,13 +306,13 @@ FString AQRFramePiece::Hint(FName Id)
 	const Kind K=TypeOf(Id);
 	if (K==Kind::Office) return TEXT("One leader per desk   /   F to manage the team");
 	if (K==Kind::School) return TEXT("One mentorship trial at a time   /   Requires an instructor");
-	if (Id==AQRFramePiece::ProperBedId()) return TEXT("One resident   /   F to assign   /   A better home than a bunk under a warm, lit roof");
+	if (Id==AQRFramePiece::ProperBedId()) return TEXT("One resident   /   F to assign   /   Under a warm, lit roof it is a better home than a bunk");
 	if (K==Kind::Bunk) return TEXT("One resident   /   F to assign");
 	if (K==Kind::Lamp) return TEXT("Warm light   /   F to switch");
 	if (K==Kind::Base) return TEXT("4 × 4 m   /   Level ground or adjoining foundation");
 	if (K==Kind::Door) return TEXT("Aim through a doorway   /   F to open and close");
 	if (K==Kind::Stairs) return TEXT("4 × 4 m, one floor up   /   Aim at a floor tile with nothing above it");
-	if (K==Kind::Ladder) return TEXT("One floor up   /   Aim at the foot of a wall   /   F to climb, for players only");
+	if (K==Kind::Ladder) return TEXT("One floor up   /   Aim at the foot of a wall   /   F to climb   /   Colonists use stairs");
 	if ((Edge(K) || Swings(K)) && GradeOf(Id)!=QRDefence::Grade::Timber)
 		return FString(TEXT("Aim at a weaker one to swap it, half of that comes back   /   ")) +
 			(K==Kind::Door ? TEXT("Or at a doorway") : TEXT("Or at a floor edge"));

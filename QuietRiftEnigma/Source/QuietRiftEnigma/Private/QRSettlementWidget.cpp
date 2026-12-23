@@ -11,6 +11,8 @@
 #include "QRDragSled.h"
 #include "Wildlife/QRPenRules.h"
 #include "QRCropRules.h"
+#include "QRFoodLore.h"
+#include "QRFoodRules.h"
 #include "QRFarmPlotActor.h"
 #include "QRFoodStore.h"
 #include "QRFieldMenu.h"
@@ -310,6 +312,42 @@ void UQRSettlementWidget::StockList()
 	}
 }
 
+// ── Sowing ──────────────────────────────────────────────────────────────
+
+// One line per food in the stores that grows in a bed. A trial goes to the bed
+// that stands furthest from the others, the rest to one with the usual tubers.
+void UQRSettlementWidget::SowList(const UQRColonyBoardComponent* Board,const TArray<AQRFarmPlotActor*>& Farm,TConstArrayView<int32> Stock)
+{
+	bool bHead=false;
+	for (int32 I=0; I<Stock.Num(); ++I)
+	{
+		const QRCrop::FCrop& Crop=QRCrop::Crops[I];
+		const FName Id(UTF8_TO_TCHAR(Crop.Id.data()));
+		if (Stock[I]<=0) continue;
+		const FQRFoodNote* Lore=Board ? Board->Foods.FindByPredicate([Id](const FQRFoodNote& One) { return One.Food==Id; }) : nullptr;
+		const bool bTrial=Crop.bWild && (!Lore || Lore->Known<uint8(QRFood::EKnown::Tasted)) && !AQRGameState::IsCreativeMode(this);
+		AQRFarmPlotActor* Best=nullptr;
+		double Top=-1.0;
+		for (AQRFarmPlotActor* Bed : Farm)
+		{
+			if (Bed->PlantedSeedId==Id) continue;
+			double Worth=Bed->PlantedSeedId.IsNone() ? 2.0 : Bed->PlantedSeedId==TEXT("FOD_LATTICE_TUBER") ? 1.0 : 0.0;
+			if (bTrial)
+			{
+				Worth=1.0e9;
+				for (const AQRFarmPlotActor* Other : Farm)
+					if (Other!=Bed) Worth=FMath::Min(Worth,double(Bed->GetDistanceTo(Other)));
+			}
+			if (Worth>Top) { Top=Worth; Best=Bed; }
+		}
+		if (!Best) continue;
+		if (!bHead) QRFieldMenu::Wrap(WidgetTree,Rows,TEXT("SOW    /    One piece is the seed. In your hand it can be sown in any bed"),13,QRFieldUI::Ice,7);
+		bHead=true;
+		Option(FString::Printf(TEXT("Sow %s%s    /    %d in stock    /    In place of: %s"),*FQRItemCatalog::DisplayNameOf(Id).ToString(),
+			bTrial ? TEXT(" as a trial") : TEXT(""),Stock[I],*Best->GetPromptName().ToString()),QRSettlement::Sow,Best,Id);
+	}
+}
+
 // ── Rounds ──────────────────────────────────────────────────────────────
 
 TArray<FQRStoreNote> UQRSettlementWidget::RouteEnds(const UQRColonyBoardComponent& Board,const AQRDepotActor& Depot) const
@@ -383,14 +421,14 @@ void UQRSettlementWidget::RouteList(const UQRColonyBoardComponent& Board,const A
 	{
 		const bool bFrom=One.From.Equals(Here,300.0);
 		if (!bFrom && !One.To.Equals(Here,300.0)) continue;
-		if (!bAny) QRFieldMenu::Wrap(WidgetTree,Rows,TEXT("ROUNDS    /    Between this depot and others"),13,QRFieldUI::Ice,7);
+		if (!bAny) QRFieldMenu::Wrap(WidgetTree,Rows,TEXT("SUPPLY RUNS    /    Between this depot and others"),13,QRFieldUI::Ice,7);
 		bAny=true;
 		const FVector& Other=bFrom ? One.To : One.From;
 		QRFieldMenu::Wrap(WidgetTree,Rows,(bFrom ? TEXT("To ") : TEXT("From "))+Named(Other)+TEXT(", ")+Far(Other)+TEXT("\n")+One.Text,13,QRFieldUI::Soft,7);
-		Option(TEXT("End this round"),QRSettlement::EndRoute,nullptr,FName(*FString::FromInt(One.Id)));
+		Option(TEXT("End this run"),QRSettlement::EndRoute,nullptr,FName(*FString::FromInt(One.Id)));
 	}
 	if (Ends.IsEmpty() || Depot.PullRadiusCm<=0.f) return;
-	Option(bNewRoute ? TEXT("New round to another depot    /    Leave it") : TEXT("New round to another depot    /    Set it up"),QRSettlement::DraftRoute,nullptr,TEXT("open"));
+	Option(bNewRoute ? TEXT("New run to another depot    /    Leave it") : TEXT("New run to another depot    /    Set it up"),QRSettlement::DraftRoute,nullptr,TEXT("open"));
 	if (!bNewRoute) return;
 	if (!Ends.ContainsByPredicate([this](const FQRStoreNote& One) { return One.At.Equals(RouteTo,10.0); })) RouteTo=Ends[0].At;
 	const FString Gap=TEXT("        ");
@@ -405,7 +443,7 @@ void UQRSettlementWidget::RouteList(const UQRColonyBoardComponent& Board,const A
 	Line(TEXT("Who"),RouteWho.IsEmpty() ? FString(TEXT("whichever porter is free")) : RouteWho,TEXT("who"));
 	const double Metres=FVector::Dist2D(RouteTo,Here)/100.0;
 	const int32 Hours=FMath::CeilToInt32(QRRoute::LegHours(Metres,QRRoute::EWith(RouteWith),1.f)+QRRoute::LegHours(Metres,QRRoute::EWith(RouteWith),0.f));
-	Option(Gap+FString::Printf(TEXT("Start the round    /    About %d h there and back"),Hours),QRSettlement::StartRoute,nullptr,FName(*RouteSpec()));
+	Option(Gap+FString::Printf(TEXT("Start the run    /    About %d h there and back"),Hours),QRSettlement::StartRoute,nullptr,FName(*RouteSpec()));
 }
 
 void UQRSettlementWidget::Refresh()
@@ -511,11 +549,12 @@ void UQRSettlementWidget::Refresh()
 		if (!Farm.IsEmpty() && Depot->Storage)
 		{
 			Label(TEXT("FARM BEDS    /    Contamination"),true);
-			int32 Ash=0, Seed=0;
+			int32 Ash=0, Seeds[UE_ARRAY_COUNT(QRCrop::Crops)]={};
 			for (const AQRDepotActor* Near : AQRDepotActor::Within(Depot,Depot->GetActorLocation(),8000.f))
 			{
 				Ash+=Near->Storage->CountItem(AQRFarmPlotActor::WoodAshId());
-				Seed+=Near->Storage->CountItem(AQRFarmPlotActor::PotatoId());
+				for (int32 I=0; I<int32(UE_ARRAY_COUNT(QRCrop::Crops)); ++I)
+					Seeds[I]+=Near->Storage->CountItem(FName(UTF8_TO_TCHAR(QRCrop::Crops[I].Id.data())));
 			}
 			int32 Clean=0;
 			for (auto* Bed : Farm)
@@ -543,15 +582,8 @@ void UQRSettlementWidget::Refresh()
 					TEXT("\nIt halves each day on its own."));
 				Option(FString::Printf(TEXT("Farmers scrub up    /    1 Wood Ash Bag  (%d in stock)    /    Clean for 2 days"),Ash),Scrub);
 			}
-			// Earth crops only exist in a bed the player sows them in.
-			if (Seed>0)
-				for (auto* Bed : Farm)
-					if (Bed->PlantedSeedId!=AQRFarmPlotActor::PotatoId())
-					{
-						Option(FString::Printf(TEXT("Sow Potato in a %s bed    /    1 Potato  (%d in stock)    /    The standing crop is lost"),
-							*Bed->GetPromptName().ToString(),Seed),SowPotato,Bed);
-						break;
-					}
+			// Everything else than tubers grows where the player sows it.
+			SowList(Board,Farm,MakeArrayView(Seeds));
 		}
 		if (Board) Livestock(*Board,Label);
 		return;

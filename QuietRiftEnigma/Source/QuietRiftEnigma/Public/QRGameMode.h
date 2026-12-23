@@ -145,6 +145,9 @@ public:
 	// else the colonist centroid, else where most build pieces stand, else the
 	// start anchor. False only with no world. Settled: there is a camp at all.
 	bool GetColonyAnchor(FVector& OutLocation, bool* bOutSettled = nullptr) const;
+	mutable double YardGoodUntil = 0.0;               // world seconds
+	mutable FVector YardAt = FVector::ZeroVector;     // where the players built, before anybody joined them
+	mutable bool bYard = false;
 
 	// One-line HUD message to every local player (also logged).
 	void BroadcastColonyAlert(const FText& Message) const;

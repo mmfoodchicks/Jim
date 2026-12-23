@@ -20,6 +20,7 @@ void AQRSatelliteOutpost::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& 
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 	DOREPLIFETIME(AQRSatelliteOutpost, HardpointTier);
 	DOREPLIFETIME(AQRSatelliteOutpost, bIsDestroyed);
+	DOREPLIFETIME(AQRSatelliteOutpost, bEmpty);
 	DOREPLIFETIME(AQRSatelliteOutpost, ControlState);
 }
 

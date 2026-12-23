@@ -29,10 +29,21 @@ namespace QRCampFolk
 	constexpr double WitnessCm = 2500.0;   // a death this near is noticed whatever killed them
 	constexpr float  RunCmS   = 420.0f;
 	constexpr double RunSeconds = 40.0;
+	constexpr double RunLonger = 180.0;    // while somebody still sees them
+	constexpr int32  AtOnce = 16;          // people put in their places in one go
 
 	static bool Alive(const AQRCampPerson* Who)
 	{
 		return Who && !Who->IsActorBeingDestroyed() && !(Who->Survival && Who->Survival->bIsDead);
+	}
+
+	static double PlayerCm(const AQRCampPerson& Who)
+	{
+		double Least = TNumericLimits<double>::Max();
+		for (FConstPlayerControllerIterator It = Who.GetWorld()->GetPlayerControllerIterator(); It; ++It)
+			if (const APawn* Pawn = It->Get() ? It->Get()->GetPawn() : nullptr)
+				Least = FMath::Min(Least, FVector::Dist2D(Pawn->GetActorLocation(), Who.GetActorLocation()));
+		return Least;
 	}
 
 	static UQRPostGuardAI* Will(const AQRCampPerson& Who) { return Who.FindComponentByClass<UQRPostGuardAI>(); }
@@ -144,6 +155,7 @@ void UQRCampPeople::PutAway()
 	FightStart = 0;
 	Told = 0;
 	HoldUntil = 0.0;
+	bFresh = true;
 }
 
 
@@ -173,8 +185,19 @@ void UQRCampPeople::TickComponent(float DeltaTime, ELevelTick TickType,
 		return;
 	}
 	if (const AQRCampPerson* Boss = Leader.Get(); IsConcordat() && !(Told & 1) && !Mine->OnTerms() && QRCampFolk::Alive(Boss) &&
-		Near < QRCampHome::HeardCm + 12000.0 && Speak(QRCampHome::VossSees, Boss->GetActorLocation())) Told |= 1;
-	if (Near < QRCampFolk::SeeCm) SendOut(Near);
+		Near < QRCampHome::HeardCm + 12000.0 && Speak(QRCampHome::ImrieSees, Boss->GetActorLocation())) Told |= 1;
+	if (Near >= QRCampFolk::SeeCm) return;
+	// A save made at the gate, or a friend already inside: whoever lives here
+	// was here all the time, so they stand in their places at once.
+	if (bFresh && Near <= QRCampFolk::UnseenCm)
+		for (int32 I = 0; I < QRCampFolk::AtOnce; ++I)
+		{
+			const int32 Before = People.Num();
+			SendOut(QRCampFolk::UnseenCm + 1.0);
+			if (People.Num() == Before) break;
+		}
+	bFresh = false;
+	SendOut(Near);
 }
 
 
@@ -198,7 +221,7 @@ void UQRCampPeople::Tidy()
 		{
 			// Inside, or far enough away.
 			const bool bIn = !Mine->HasFallen() && FVector::Dist2D(Who->GetActorLocation(), Mine->GetActorLocation()) < EdgeCm() + 160.0;
-			if (bIn || Now > Who->OffUntil)
+			if (bIn || (Now > Who->OffUntil && (QRCampFolk::PlayerCm(*Who) > QRCampFolk::UnseenCm || Now > Who->OffUntil + QRCampFolk::RunLonger)))
 			{
 				Who->Destroy();
 				People.RemoveAtSwap(I);
@@ -295,7 +318,7 @@ void UQRCampPeople::SendOut(double Near)
 		const int32 Which = Serial++;
 		FVector Post = Home;
 		float Round = Edge + 420.0f;
-		if (Capital && Guards < QRCampHome::VossGuards && LeaderUp())
+		if (Capital && Guards < QRCampHome::ImrieGuards && LeaderUp())
 		{
 			// His own guard keeps close to him.
 			Post = LeaderSpot;
@@ -365,7 +388,7 @@ AQRCampPerson* UQRCampPeople::Spawn(AQRCampPerson::EPart Part, int32 Number, con
 	if (!QRCamp::Talks(Mine->Kind()) && Part != AQRCampPerson::EPart::Walker) Dress.Uniform = EQRNPCUniform::Raider;
 	Who->SetAppearance(Dress);
 	Who->DisplayName = Part == AQRCampPerson::EPart::Leader
-		? (IsConcordat() ? FText::FromString(ANSI_TO_TCHAR(QRCampHome::VossName))
+		? (IsConcordat() ? FText::FromString(ANSI_TO_TCHAR(QRCampHome::ImrieName))
 			: FText::Format(NSLOCTEXT("QR", "CampLeaderName", "Leader of {0}"), Mine->DisplayName))
 		: FText::FromString(Mine->Title());
 	Who->FinishSpawning(Pose);
@@ -462,7 +485,7 @@ void UQRCampPeople::RaiseAlarm(AQRCharacter* By, const FVector& From)
 	if (IsConcordat() && QRCampFolk::Alive(Leader.Get()) && !(Told & 2))
 	{
 		Told |= 3;
-		Speak(QRCampHome::VossFights, Leader->GetActorLocation());
+		Speak(QRCampHome::ImrieFights, Leader->GetActorLocation());
 	}
 }
 
@@ -567,7 +590,7 @@ void UQRCampPeople::Lost(AQRCampPerson& Who, AQRCharacter* Killer)
 	if (IsConcordat() && Left == 0 && QRCampFolk::Alive(Leader.Get()) && !(Told & 4))
 	{
 		Told |= 4;
-		Speak(QRCampHome::VossAlone, Leader->GetActorLocation());
+		Speak(QRCampHome::ImrieAlone, Leader->GetActorLocation());
 	}
 }
 
@@ -601,7 +624,7 @@ void UQRCampPeople::HoldFire(float Seconds)
 bool UQRCampPeople::Speak(const char* Words, const FVector& From) const
 {
 	bool bHeard = false;
-	const FText Line = FText::FromString(FString(ANSI_TO_TCHAR(QRCampHome::VossName)) + TEXT("    /    ") + ANSI_TO_TCHAR(Words));
+	const FText Line = FText::FromString(FString(ANSI_TO_TCHAR(QRCampHome::ImrieName)) + TEXT("    /    ") + ANSI_TO_TCHAR(Words));
 	for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
 	{
 		const APlayerController* Controller = It->Get();

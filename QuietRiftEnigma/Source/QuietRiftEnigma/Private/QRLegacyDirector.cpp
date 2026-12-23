@@ -489,18 +489,24 @@ bool UQRLegacyDirector::SpeakerGoes() const
 
 bool UQRLegacyDirector::FindGround(const FVector& Colony, FVector& Out) const
 {
-	UWorld* World = GetWorld();
-	const UQRWorldGenSubsystem* Grid = World->GetSubsystem<UQRWorldGenSubsystem>();
-	const TArray<FQRPOIPlacement> Places = Grid ? Grid->GetPOIs() : TArray<FQRPOIPlacement>();
-	FRandomStream Roll(static_cast<int32>(QRCamp::GroupSeed(Grid ? static_cast<uint32>(Grid->WorldSeed) : 0u, Record.Groups) & 0x7fffffffu));
+	const UQRWorldGenSubsystem* Grid = GetWorld()->GetSubsystem<UQRWorldGenSubsystem>();
 	const FVector2D Rings[] = { FVector2D(QRLegacy::CampNearM, QRLegacy::CampFarM), FVector2D(QRLegacyWork::CloseM, QRLegacy::CampNearM) };
+	return FreeGround(GetWorld(), Colony, Rings, QRCamp::GroupSeed(Grid ? static_cast<uint32>(Grid->WorldSeed) : 0u, Record.Groups), Out);
+}
+
+
+bool UQRLegacyDirector::FreeGround(UWorld* World, const FVector& Middle, TConstArrayView<FVector2D> Rings, uint32 Seed, FVector& Out)
+{
+	const UQRWorldGenSubsystem* Grid = World ? World->GetSubsystem<UQRWorldGenSubsystem>() : nullptr;
+	const TArray<FQRPOIPlacement> Places = Grid ? Grid->GetPOIs() : TArray<FQRPOIPlacement>();
+	FRandomStream Roll(static_cast<int32>(Seed & 0x7fffffffu));
 	for (const FVector2D& Ring : Rings)
 	{
 		for (int32 Try = 0; Try < QRLegacyWork::GroundTries; ++Try)
 		{
 			const double Far = Roll.FRandRange(static_cast<float>(Ring.X), static_cast<float>(Ring.Y)) * 100.0;
-			const FVector Spot = Colony + FRotator(0.0f, Roll.FRandRange(0.0f, 360.0f), 0.0f).Vector() * Far;
-			if (QRWorldEdge::Depth(this, Spot) > 0.0) continue;
+			const FVector Spot = Middle + FRotator(0.0f, Roll.FRandRange(0.0f, 360.0f), 0.0f).Vector() * Far;
+			if (QRWorldEdge::Depth(World, Spot) > 0.0) continue;
 			bool bFree = true;
 			for (TActorIterator<AQRFactionCamp> It(World); It && bFree; ++It)
 			{

@@ -131,6 +131,11 @@ public:
 	UPROPERTY(BlueprintReadOnly, ReplicatedUsing = OnRep_Crop, Category = "QR|Farm|State")
 	bool bHarvestable = false;
 
+	// Nobody knows yet what this crop does to people. Ripe, it gives one
+	// piece and the answer; until then it dusts the beds around it.
+	UPROPERTY(BlueprintReadOnly, Replicated, Category = "QR|Farm|State")
+	bool bTrial = false;
+
 	UPROPERTY(BlueprintAssignable, Category = "QR|Farm|Events")
 	FOnCropHarvested OnCropHarvested;
 
@@ -172,6 +177,15 @@ public:
 	void BurnAndReplant();
 	// Sow a different crop (the caller has paid the seed).
 	void Resow(FName SeedId);
+	static bool CanSow(FName Food);
+	// Would this food be sown as a trial?
+	static bool IsUnproven(const UObject* WorldContext, FName Food);
+	// What was sown, for whoever sowed it.
+	FString SownLine() const;
+	// Hours from seed to ripe for what stands here.
+	float CycleHours() const;
+	// Pieces in a ripe bed, for hands that would lift Full of a plain crop.
+	float Pieces(float Full) const;
 	// Wood ash: a week of relief on toxic ground. False if it would do nothing.
 	bool Lime();
 	// Clean water the player carried here. Returns the mL used.
@@ -236,6 +250,10 @@ private:
 	float Overhead = 0.0f;   // QRSky::Cover, read with the surroundings
 
 	FName MutantId() const;
+	bool IsThirsty() const;
+	// The trial is ripe: everybody learns what the food does.
+	void SettleTrial();
+	bool bDropAfter = false;   // it was poison: not sown again
 	mutable FName CachedMutantFor;
 	mutable FName CachedMutant;
 

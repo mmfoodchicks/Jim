@@ -248,6 +248,45 @@ UQRMapDirector::FSheet& UQRMapDirector::SheetOf(const AQRCharacter* Player)
 	return People.FindOrAdd(KeyOf(Player));
 }
 
+void UQRMapDirector::Survey(const FVector& Middle, double RadiusM)
+{
+	const AQRGameMode* Mode = Game();
+	if (!Mode) return;
+	const FVector At = Middle/100.0;
+	TArray<FPlace> All;
+	CollectPlaces(All);
+	const AActor* Capital = Mode->VanguardConcordat;
+	All.RemoveAll([&](const FPlace& P)
+	{
+		// The capital has a trail of its own (QRObscuraRules.h).
+		return P.Kind==QRMap::EMark::Water || FVector2D::DistSquared(FVector2D(P.X,P.Y),FVector2D(At))>RadiusM*RadiusM ||
+			(Capital && FVector2D::Distance(FVector2D(P.X,P.Y)*100.0,FVector2D(Capital->GetActorLocation()))<15000.0);
+	});
+	const auto Learn = [&](FSheet& Sheet, std::vector<QRMap::FBlockKey>* Changed)
+	{
+		Sheet.Ground.Reveal(At.X,At.Y,RadiusM,true,Changed);
+		for (const FPlace& P : All) AddMark(Sheet,MarkFor(P,Mode->DayNumber));
+	};
+	for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
+	{
+		const APlayerController* PC = It->Get();
+		AQRCharacter* Player = PC ? Cast<AQRCharacter>(PC->GetPawn()) : nullptr;
+		UQRMapComponent* Link = Player ? LinkOf(Player) : nullptr;
+		if (!Link) continue;
+		std::vector<QRMap::FBlockKey> Changed;
+		FSheet& Sheet = SheetOf(Player);
+		Learn(Sheet,&Changed);
+		Link->Owe(Changed);
+		Link->SetMarks(Sheet.Marks);
+		Player->NotifyHUD(FText::Format(NSLOCTEXT("QR","MapSurvey","The relay had a survey stored. The land {0} km around it is on your map now."),
+			FText::AsNumber(FMath::RoundToInt32(RadiusM/1000.0))),EQRNote::Good);
+	}
+	// And those who are not here just now.
+	for (auto& Pair : People) Learn(Pair.Value,nullptr);
+	Learn(Board,nullptr);
+	ShareBoard(nullptr);
+}
+
 UQRMapComponent* UQRMapDirector::LinkOf(AQRCharacter* Player)
 {
 	if (!Player) return nullptr;

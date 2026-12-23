@@ -53,7 +53,7 @@ int main()
 	// "0-3 gated compartments" per wreck. The first way in at a wreck near the
 	// start asks for no more than the pry bar the opening teaches.
 	for (const auto& [Site,Count] : PerSite) assert(Count>=1 && Count<=3);
-	assert(PerSite.size()==9);
+	assert(PerSite.size()==13);
 	for (const char* Easy : {"MajorCrash_CommandBridge","MajorCrash_EngineeringCore","MinorCrash_Luggage","MinorCrash_Galley","MinorCrash_MedBay","BoreEight"})
 	{
 		bool bOne=false;

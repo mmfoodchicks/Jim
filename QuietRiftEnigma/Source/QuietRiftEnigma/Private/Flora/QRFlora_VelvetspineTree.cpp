@@ -1,4 +1,5 @@
 #include "Flora/QRFlora_VelvetspineTree.h"
+#include "QRPlantTouch.h"
 #include "Engine/StaticMesh.h"
 #include "Net/UnrealNetwork.h"
 
@@ -19,6 +20,13 @@ AQRFlora_VelvetspineTree::AQRFlora_VelvetspineTree()
 	HarvestYields.Add({ FName("MAT_VELVETSPINE_LOG"),   2, 5, 1.0f,  FGameplayTag::RequestGameplayTag("Tool.Axe") });
 	HarvestYields.Add({ FName("MAT_VELVETSPINE_SPINE"), 1, 3, 0.8f,  FGameplayTag::RequestGameplayTag("Tool.Gloves") });
 	HarvestYields.Add({ FName("MAT_FIBER_LONG"),         1, 4, 0.7f,  FGameplayTag() });
+}
+
+void AQRFlora_VelvetspineTree::OnHarvest_Implementation(AActor* Harvester)
+{
+	Super::OnHarvest_Implementation(Harvester);
+	QRPlantTouch::Reach(Harvester, SpinePierceDamage,
+		NSLOCTEXT("QR", "VelvetspineHand", "Spines go into your hands. Work gloves would stop them."));
 }
 
 void AQRFlora_VelvetspineTree::Fell()

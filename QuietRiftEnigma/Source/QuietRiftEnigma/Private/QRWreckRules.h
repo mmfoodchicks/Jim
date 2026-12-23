@@ -260,6 +260,23 @@ namespace QRWreck
 		{
 			{"MED_BANDAGE",0,3,6},{"MED_SPLINT",0,1,3},{"CMP_GLASS_VIAL",1,2,5},{"MED_PAINKILLERS",1,3,6},{"CON_FILTER_INSERT",0,1,2},
 		};
+
+		// What keeps wheels turning.
+		constexpr FLoot Drivetrain[]=
+		{
+			{"RAW_BATTERY",1,2,4},{"CMP_BEARING_SET",1,2,4},{"CMP_GEAR_SET",2,2,3},{"CON_BATTERY_CELL",2,2,4},{"CMP_HEATSINK_BLOCK",2,1,2},
+			{"CMP_CAPACITOR_BANK",3,1,2},{"TOL_POWER_COUPLER",3,1,1},
+		};
+		// The landing party took what they could carry.
+		constexpr FLoot Left[]=
+		{
+			{"FOD_FIELD_RATION",0,2,4},{"MED_BANDAGE",0,2,3},{"MAT_ROPE_REEL",1,1,1},{"EQP_HEADLAMP",1,1,1},{"CON_GUN_CLEANING_KIT",1,1,1},
+			{"EQP_FIELD_JACKET",2,1,1},{"EQP_WATER_FILTER",2,1,1},
+		};
+		constexpr FLoot Bits[]=
+		{
+			{"CMP_SCREW_SET",0,1,4},{"RAW_FABRIC",0,1,3},{"CON_FILTER_INSERT",0,1,2},{"RAW_WIRE",1,1,4},{"CMP_FASTENER_SET",1,1,3},
+		};
 	}
 
 	constexpr FRoom Rooms[]=
@@ -292,7 +309,20 @@ namespace QRWreck
 
 		{"BORE_STORE","BoreEight","Drill Store",TagPry,1,4,{},Loot::Tools,2,Loot::Workshop,3,5,1},
 		{"BORE_CONTROL","BoreEight","Bore Control",TagCut|TagPower,1,4,{},Loot::Circuits,2,Loot::Wiring,2,4,1},
+
+		// Since worldgen v6. Older worlds do not have these places, so nothing
+		// that somebody cannot do without lies here.
+		{"ROVER_PARTS","MinorCrash_RoverBay","Parts Cage",TagPry,1,3,{},Loot::Tools,1,Loot::Workshop,3,5,1},
+		{"ROVER_PIT","MinorCrash_RoverBay","Service Pit",TagCut,1,4,{},Loot::Drivetrain,2,Loot::Workshop,1,3,1},
+		{"RELAY_DISH","MinorCrash_CommsRelay","Dish Platform",TagClimb,2,4,{},Loot::Mast,1,Loot::Wiring,1,3,1},
+		{"RELAY_SET","MinorCrash_CommsRelay","Transmitter",TagPower,2,4,{},Loot::Circuits,1,Loot::Wiring,1,3,1},
+		{"CRYO_KIT","MinorCrash_CryoBank","Recovery Kit Store",TagPry,1,3,{},Loot::Ward,1,Loot::Shelves,2,3,1},
+		{"CRYO_COLD","MinorCrash_CryoBank","Cold Row",TagPower|TagCold,1,4,{},Loot::Ward,2,Loot::Shelves,2,3,1},
+		{"CAMP_LOCKER","AbandonedCamp","Old Supply Locker",0u,0,2,{},Loot::Left,1,Loot::Bits,1,3,1},
 	};
+	// With this one open, the relay's last survey of the land is read out.
+	constexpr const char* SurveyRoom="RELAY_SET";
+	constexpr double SurveyM=2000.;
 	constexpr int RoomCount=int(sizeof(Rooms)/sizeof(Rooms[0]));
 
 	// ── Rolling it ───────────────────────────────────────────────

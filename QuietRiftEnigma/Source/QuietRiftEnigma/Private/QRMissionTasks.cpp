@@ -191,6 +191,16 @@ namespace QRTaskLacks
 
 // ── Pace ─────────────────────────────────────────────────
 
+bool UQRMissionQuests::Concerns(FName CampId) const
+{
+	const auto Is = [CampId](const TWeakObjectPtr<AQRFactionCamp>& Camp) { return Camp.IsValid() && Camp->Sim && Camp->Sim->CampId == CampId; };
+	return Open.ContainsByPredicate([&](const TSharedPtr<FQRErrand>& Each)
+	{
+		return Each && !Each->bOver && (Each->Saved.CampId == CampId || Each->Saved.FoeId == CampId || Is(Each->Camp) || Is(Each->Foe));
+	});
+}
+
+
 int32 UQRMissionQuests::CountOpen(bool bTasks) const
 {
 	int32 Num = 0;

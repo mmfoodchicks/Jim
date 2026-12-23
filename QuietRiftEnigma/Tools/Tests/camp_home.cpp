@@ -79,7 +79,7 @@ int main()
 		for (const char* Line : T.Walker) Words(Line);
 		Words(T.Leader);
 	}
-	for (const char* Line : { Sour, AtNight, VossSees, VossFights, VossAlone }) Words(Line);
+	for (const char* Line : { Sour, AtNight, ImrieSees, ImrieFights, ImrieAlone }) Words(Line);
 	std::ifstream File("../../Content/QuietRift/Data/DT_ItemStats.csv");
 	std::stringstream All;
 	All << File.rdbuf();

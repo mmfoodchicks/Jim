@@ -92,7 +92,10 @@ void UQRDeathScreenWidget::TickDown(float DeltaTime, int32 Seconds)
 	// Read straight off the controller: the pawn's own keys are off by now.
 	constexpr float HoldToGiveUp = 1.5f;
 	const APlayerController* PC = GetOwningPlayer();
-	const bool bHeld = PC && HelperName.IsEmpty() && (PC->IsInputKeyDown(QRKeys::Of(EQRKey::Jump)) || PC->IsInputKeyDown(QRKeys::PadOf(EQRKey::Jump)));
+	// Whoever falls in mid jump still has the key down: it must come up first.
+	const bool bKeyDown = PC && (PC->IsInputKeyDown(QRKeys::Of(EQRKey::Jump)) || PC->IsInputKeyDown(QRKeys::PadOf(EQRKey::Jump)));
+	bKeyCameUp |= PC && !bKeyDown;
+	const bool bHeld = bKeyCameUp && bKeyDown && HelperName.IsEmpty();
 	const float Before = GiveUpHeld;
 	GiveUpHeld = bHeld ? GiveUpHeld+DeltaTime : 0.f;
 	if (Before<HoldToGiveUp && GiveUpHeld>=HoldToGiveUp)

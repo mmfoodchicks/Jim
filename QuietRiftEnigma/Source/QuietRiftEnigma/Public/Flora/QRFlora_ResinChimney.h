@@ -20,9 +20,17 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ResinChimney")
 	float ResinAccumulationPerHour = 0.1f;
 
-	// Resin mist applies minor heat resistance buff to nearby allies
+	// Mist that takes the breath of whoever stands this near while it blows
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ResinChimney")
-	float ResinMistRadius = 200.0f;
+	float ResinMistRadius = 220.0f;
+
+	virtual void Tick(float DeltaTime) override;
 
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+
+private:
+	bool Blows() const;
+	UPROPERTY(Transient)
+	TObjectPtr<class UParticleSystemComponent> Mist;
+	double NextWordAt = 0.0;
 };

@@ -35,7 +35,7 @@ pointer. `QRKeyRules.h`, `QRKeys`, `UQRPadSubsystem`, `QRPadInput.cpp`.
 colony meddles at the Remnant sites and when it learns three of the Remnant
 studies. He warns once, says it a last time, and ten hours later his guard sets
 out: four to nine people who never turn back. Two quiet days and he cools down.
-`QRVossRules.h` (renamed later), `QRDaysPass`.
+`QRImrieRules.h` (renamed later), `QRDaysPass`.
 
 **9.6 Dangerous country.** Steam vents hiss and then blast on a fixed clock, the
 same for everybody. It is cold round the Ice Tunnels, the air at the bottom of a

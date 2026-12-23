@@ -15,7 +15,7 @@ class UQRRaidPartyAI;
  * People who gave up and people who were locked up: the host's list of them,
  * their bodies while a player is near, and what the colony does with them.
  * A beaten raider, guard, commander or leader can be sent home, brought in,
- * asked and, after some days at our table, won over. Director Voss can be
+ * asked and, after some days at our table, won over. Director Imrie can be
  * held or give his word. Whoever was locked up comes home with whoever opened
  * the door, and joins. Rules: QRCaptiveRules.h. On the game mode, made on
  * first use; looked at once a second by the mission director's beat.

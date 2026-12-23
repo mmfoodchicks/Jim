@@ -363,6 +363,7 @@ bool AQRGameMode::StepWBPrepare(double DeadlineSeconds)
 		{
 			// v9: Continue keeps the game's mode (pre-v9 saves migrate to creative).
 			SetCreativeMode(PendingLoadedData.bCreativeMode);
+			SetDifficulty(PendingLoadedData.Difficulty);
 
 			// The looted registry goes in BEFORE the world is rebuilt:
 			// PopulateLoot skips the wrecks it already holds (see

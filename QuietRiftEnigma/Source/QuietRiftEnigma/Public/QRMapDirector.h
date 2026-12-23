@@ -53,6 +53,10 @@ public:
 	FString PlacePin(AQRCharacter* Player, uint8 Kind, float Xm, float Ym);
 	FString RubOut(AQRCharacter* Player, int32 Id);
 
+	// Everybody's sheet and the board learn the land and the places round a
+	// point, as if scouts had been there.
+	void Survey(const FVector& Middle, double RadiusM);
+
 	// A survivor talks about a place nobody here has seen. Empty when they
 	// know of none. Marks a ring on the listener's sheet once the colony
 	// can draw maps.

@@ -153,7 +153,7 @@ void AQRFactionCamp::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLi
 	DOREPLIFETIME(AQRFactionCamp, Founder);
 	DOREPLIFETIME(AQRFactionCamp, LeftOver);
 	DOREPLIFETIME(AQRFactionCamp, Larder);
-	DOREPLIFETIME(AQRFactionCamp, VossFate);
+	DOREPLIFETIME(AQRFactionCamp, ImrieFate);
 	DOREPLIFETIME(AQRFactionCamp, bStoodDown);
 }
 
@@ -404,9 +404,21 @@ void AQRFactionCamp::Fall(bool bDriven)
 }
 
 
+void AQRFactionCamp::Empty()
+{
+	if (!HasAuthority() || bFallen || !Sim) return;
+	Sim->State.Population = Sim->State.MilitaryStrength = 0;
+	Sim->State.HungerLeft = 0;
+	Leaving = 0;
+	if (Folk) Folk->PutAway();
+	Fall(/*bDriven*/ true);
+	NoteStores();
+}
+
+
 bool AQRFactionCamp::IsLeaderHome() const
 {
-	return bLeaderAlive && !bLeaderInField && !bFallen && VossFate != static_cast<uint8>(QRCampHome::Fate::Held);
+	return bLeaderAlive && !bLeaderInField && !bFallen && ImrieFate != static_cast<uint8>(QRCampHome::Fate::Held);
 }
 
 
@@ -415,7 +427,7 @@ bool AQRFactionCamp::HasGateKeeper() const { return IsValid(Envoy); }
 
 bool AQRFactionCamp::OnTerms() const
 {
-	return Kind() == QRCamp::Kind::Concordat && (bStoodDown || VossFate == static_cast<uint8>(QRCampHome::Fate::Terms));
+	return Kind() == QRCamp::Kind::Concordat && (bStoodDown || ImrieFate == static_cast<uint8>(QRCampHome::Fate::Terms));
 }
 
 
@@ -440,23 +452,23 @@ bool AQRFactionCamp::CapitalAtPeace(const UObject* WorldContext)
 
 void AQRFactionCamp::BreakTerms()
 {
-	if (!HasAuthority() || VossFate != static_cast<uint8>(QRCampHome::Fate::Terms)) return;
-	SettleVoss(static_cast<uint8>(QRCampHome::Fate::InOffice));
+	if (!HasAuthority() || ImrieFate != static_cast<uint8>(QRCampHome::Fate::Terms)) return;
+	SettleImrie(static_cast<uint8>(QRCampHome::Fate::InOffice));
 	if (Sim) Sim->ModifyHostility(QRCampHome::BrokenWordHeat);
 	const AQRGameMode* Mode = GetWorld()->GetAuthGameMode<AQRGameMode>();
 	if (Mode && Mode->VanguardConcordat) Mode->VanguardConcordat->RaiseHostility(QRCampHome::BrokenWordAnger);
 }
 
 
-void AQRFactionCamp::SettleVoss(uint8 Fate)
+void AQRFactionCamp::SettleImrie(uint8 Fate)
 {
-	if (!HasAuthority() || VossFate == Fate) return;
-	VossFate = Fate;
+	if (!HasAuthority() || ImrieFate == Fate) return;
+	ImrieFate = Fate;
 	AQRGameMode* Mode = GetWorld()->GetAuthGameMode<AQRGameMode>();
-	VossDay = Mode ? Mode->DayNumber : 0;
+	ImrieDay = Mode ? Mode->DayNumber : 0;
 	const FText Line = FText::FromString(ANSI_TO_TCHAR(QRCampHome::Decided(static_cast<QRCampHome::Fate>(Fate))));
 	if (Mode) Mode->BroadcastColonyAlert(Line);
-	UE_LOG(LogTemp, Log, TEXT("[QRVoss] fate %d on day %d"), int32(Fate), VossDay);
+	UE_LOG(LogTemp, Log, TEXT("[QRImrie] fate %d on day %d"), int32(Fate), ImrieDay);
 }
 
 
@@ -677,8 +689,8 @@ void AQRFactionCamp::CaptureNeighbour(FQRCampSaveData& Out) const
 	Out.TradeToday = TradeToday;
 	Out.bMet       = bMet;
 	Out.Dealings   = Dealings;
-	Out.VossFate   = VossFate;
-	Out.VossDay    = VossDay;
+	Out.ImrieFate   = ImrieFate;
+	Out.ImrieDay    = ImrieDay;
 	Out.bStoodDown = bStoodDown;
 	if (Sim) Out.TrainPause = Sim->TrainPauseHours;
 	if (Folk) Folk->Capture(Out);
@@ -714,8 +726,8 @@ void AQRFactionCamp::RestoreNeighbour(const FQRCampSaveData& Data)
 	TradeToday = Data.TradeToday;
 	bMet       = Data.bMet;
 	Dealings   = Data.Dealings;
-	VossFate   = Data.VossFate;
-	VossDay    = Data.VossDay;
+	ImrieFate   = Data.ImrieFate;
+	ImrieDay    = Data.ImrieDay;
 	bStoodDown = Data.bStoodDown;
 	if (Sim) Sim->TrainPauseHours = Data.TrainPause;
 	if (Folk) Folk->Restore(Data);
@@ -920,7 +932,7 @@ void AQRFactionCamp::OnLeaderDied()
 		*GetName());
 	if (Kind() == QRCamp::Kind::Concordat)
 	{
-		SettleVoss(static_cast<uint8>(QRCampHome::Fate::Dead));
+		SettleImrie(static_cast<uint8>(QRCampHome::Fate::Dead));
 		return;
 	}
 	if (AQRGameMode* GM = GetWorld() ? GetWorld()->GetAuthGameMode<AQRGameMode>() : nullptr)
@@ -940,7 +952,7 @@ void AQRFactionCamp::OnLeaderTaken()
 	Leaving |= QRCampGate::WhyBit(QRCamp::Why::Leader);
 	if (Kind() == QRCamp::Kind::Concordat)
 	{
-		SettleVoss(static_cast<uint8>(QRCampHome::Fate::Held));
+		SettleImrie(static_cast<uint8>(QRCampHome::Fate::Held));
 		if (Folk) Folk->HoldFire(300.0f);   // while he is led out past them
 		return;
 	}
@@ -960,8 +972,8 @@ void AQRFactionCamp::OnLeaderBack()
 	AQRGameMode* GM = GetWorld() ? GetWorld()->GetAuthGameMode<AQRGameMode>() : nullptr;
 	if (Kind() == QRCamp::Kind::Concordat)
 	{
-		VossFate = static_cast<uint8>(QRCampHome::Fate::InOffice);
-		VossDay  = GM ? GM->DayNumber : 0;
+		ImrieFate = static_cast<uint8>(QRCampHome::Fate::InOffice);
+		ImrieDay  = GM ? GM->DayNumber : 0;
 		if (GM) GM->BroadcastColonyAlert(FText::FromString(TEXT(QR_DIRECTOR " is back in the capital.")));
 		return;
 	}

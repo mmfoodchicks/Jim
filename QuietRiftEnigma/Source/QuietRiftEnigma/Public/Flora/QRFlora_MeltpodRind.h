@@ -24,5 +24,16 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "MeltpodRind")
 	float HarvestHeatDamage = 8.0f;
 
+	virtual FText GetInteractVerb() const override;
+	virtual void OnHarvest_Implementation(AActor* Harvester) override;
+	virtual void BeginPlay() override;
+	virtual void Tick(float DeltaTime) override;
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+
+private:
+	// Shut, as the constructor set them.
+	UPROPERTY(Transient)
+	TArray<FQRHarvestYield> ShutYields;
+	UPROPERTY(Transient)
+	TObjectPtr<class UPointLightComponent> Seam;
 };

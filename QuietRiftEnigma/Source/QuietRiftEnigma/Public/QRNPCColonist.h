@@ -218,6 +218,7 @@ public:
 	bool GaveNotice() const { return Career.LeaveAtHour>0.; }
 	bool IsLeaving() const { return Career.LeaveAtHour<0.; }
 	FString LeaveReason() const;
+	FString LeaveRemedy() const;      // what would keep them, as an order
 	// "Tumelo wants to leave tonight", for the HUD; empty while nobody does. Server.
 	static FString LeaverNotice(const UObject* WorldContext);
 	// Warnings, changes of mind and the night itself. From AdvanceTeams.

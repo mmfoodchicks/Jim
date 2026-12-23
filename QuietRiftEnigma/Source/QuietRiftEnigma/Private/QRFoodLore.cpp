@@ -634,6 +634,21 @@ bool UQRFoodLore::Learn(FName Food, uint8 Known, bool bCookedTried)
 	return bNews;
 }
 
+uint8 UQRFoodLore::KnownOf(FName Food) const
+{
+	const FRecord* Record = Records.Find(QRFoodLoreImpl::Key(Food));
+	return Record ? Record->Known : uint8(0);
+}
+
+FString UQRFoodLore::Prove(FName Food, const FString& Where)
+{
+	using namespace QRFoodLoreImpl;
+	Learn(Food, static_cast<uint8>(QRFood::EKnown::Tested));
+	const FName Raw = Key(Food);
+	const FRow Row(Raw);
+	return Where + TEXT(": ") + Say(NameOf(Raw) + ". " + QRFood::RawCard(Facts(Truth(Raw)), Row.Source)).ToString();
+}
+
 void UQRFoodLore::Publish(TArray<FQRFoodNote>& Out)
 {
 	using namespace QRFoodLoreImpl;

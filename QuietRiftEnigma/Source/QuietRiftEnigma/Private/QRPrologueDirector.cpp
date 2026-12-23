@@ -7,6 +7,7 @@
 #include "QRHotbarComponent.h"
 #include "QRInventoryComponent.h"
 #include "QRItemInstance.h"
+#include "QRKeys.h"
 #include "QRLoadingScreenSubsystem.h"
 #include "QRSaveSnapshotLibrary.h"
 #include "QRSurvivalComponent.h"
@@ -378,7 +379,7 @@ void AQRPrologueDirector::TickTitleCard()
 		if (const APlayerController* Controller = LocalPC())
 		{
 			bSkip = Controller->WasInputKeyJustPressed(EKeys::SpaceBar) || Controller->WasInputKeyJustPressed(EKeys::Enter)
-				|| Controller->WasInputKeyJustPressed(EKeys::LeftMouseButton) || Controller->WasInputKeyJustPressed(EKeys::E)
+				|| Controller->WasInputKeyJustPressed(EKeys::LeftMouseButton) || Controller->WasInputKeyJustPressed(QRKeys::Of(EQRKey::Interact))
 				|| Controller->WasInputKeyJustPressed(EKeys::Gamepad_FaceButton_Bottom);
 		}
 	}

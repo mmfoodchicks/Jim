@@ -2,8 +2,8 @@ ItemId,Text
 AMO_ARROW_ARMOR_PIERCING,"Hard, narrow tips. More than half of what armour would stop gets through."
 AMO_ARROW_BROADHEAD,Wide blades. An animal hit by one bleeds for some seconds as it runs.
 AMO_ARROW_CRYO,"Whoever it hits is slow and cold for eight seconds; the heavier the animal, the less. It puts out a fire."
-AMO_ARROW_EMP,Whatever runs on power within six metres goes dark for 15 seconds. It does little harm by itself. An Ironstag stands locked for a moment.
-AMO_ARROW_EXPLOSIVE,"Goes off where it lands, about three metres and a half wide. Stand well back, it hurts you too."
+AMO_ARROW_EMP,Whatever runs on power within six metres goes dark for 15 seconds. It does little harm to flesh. An Ironstag stands locked for a moment.
+AMO_ARROW_EXPLOSIVE,"Goes off where it lands, about three metres and a half wide. Stand well back. It hurts you too."
 AMO_ARROW_FIRE,"Resin and glassbark on the tip. It burns whatever it hits, and the arrow with it."
 AMO_ARROW_POISON,A weak hit with a slow poison in it that works for twenty seconds.
 AMO_ARROW_SMOKE,"Bursts into a cloud nine metres wide that stands for about twenty seconds. Nobody sees through it, and whoever is after you loses you. They still hear you."
@@ -19,7 +19,7 @@ AMO_RIFLE,Rounds for the carbine.
 AMO_SHOTGUN,Shells for the pump shotgun. Good to about the length of a room.
 AMO_SMG,"Rounds for the compact submachine gun, which gets through them quickly."
 AMO_SNIPER,Large rounds for the two bolt-action rifles. The shot is heard a very long way off.
-AMO_SUBSONIC_PISTOL,Slower pistol rounds. They hit a little less hard and are heard from less far away.
+AMO_SUBSONIC_PISTOL,Slower pistol rounds. They hit a little less hard and don't carry as far to other ears.
 ARM_BLACKGLASS_CHEST,"Plates of blackglass on leather. Light for what it stops, but it chips."
 ARM_BLACKGLASS_HELM,Blackglass over a leather cap.
 ARM_BLACKGLASS_LEGS,Blackglass plates strapped over the thighs and shins.
@@ -29,13 +29,13 @@ ARM_FERRIC_LEGS,Metal plates on straps for the legs. You hear yourself walk.
 ARM_FROSTSPARK_CHEST,Ground frostspark set in leather. Lighter than metal and harder.
 ARM_FROSTSPARK_HELM,A helmet set with ground frostspark. It is cold to put on.
 ARM_FROSTSPARK_LEGS,Leg plates set with ground frostspark.
-ARM_MAGNET_CHEST,"Forged magnet metal. The heaviest chest plate there is, and it takes a long beating."
+ARM_MAGNET_CHEST,Forged magnet metal. No other chest plate is as heavy or lasts as long.
 ARM_MAGNET_HELM,"Forged magnet metal, padded. Screws stick to it."
 ARM_MAGNET_LEGS,Forged magnet metal for the legs.
 ARM_REMNANT_CHEST,"Made with material from the Remnant sites. Nothing else stops as much, and it weighs less than metal."
 ARM_REMNANT_HELM,A helmet with Remnant material in it. It weighs about as much as a water bottle.
 ARM_REMNANT_LEGS,Leg plates with Remnant material in them. They hardly wear.
-ARM_SPARKSTONE_CHEST,"Thick sparkstone plates. Stops a lot, weighs a lot."
+ARM_SPARKSTONE_CHEST,Thick sparkstone plates. They stop a lot and they are heavy.
 ARM_SPARKSTONE_HELM,Sparkstone over leather. Heavy on the neck.
 ARM_SPARKSTONE_LEGS,Sparkstone plates for thighs and shins.
 ARM_SUNWIRE_CHEST,Woven and hammered sunwire. It bends before it breaks.
@@ -48,9 +48,9 @@ ATT_COMPENSATOR,Holds the muzzle down between shots. Makes the gun a little loud
 ATT_EXT_MAG,A third more rounds in the gun. Reloading takes a little longer.
 ATT_OPTIC_RDS,A red dot in a window the size of a stamp. Quick to aim with. It does not make anything larger.
 ATT_OPTIC_SCOPE,"A plain scope, cut down from ship's optics."
-ATT_RED_DOT,"A red dot in a small window. Quick to aim with, it does not make anything larger."
+ATT_RED_DOT,A red dot in a small window. Quick to aim with. It does not make anything larger.
 ATT_STOCK_PAD,Rubber between the stock and your shoulder. The gun kicks less.
-ATT_SUPPRESSOR,A gun with this on is heard from much less far away. It is still heard.
+ATT_SUPPRESSOR,Makes a gun much quieter. Those close by still hear it.
 ATT_VERTICAL_GRIP,A handle under the barrel. The gun wanders less in a long burst and when you shoot on the move.
 CMP_ADHESIVE_CARTRIDGE,Glue that sets hard.
 CMP_ARMOR_PLATE_INSERT,A flat plate that slides into a rig or a pack.
@@ -60,7 +60,7 @@ CMP_BARREL_BLANK,A heat-treated bar of metal. The Machine Bench bores it into a 
 CMP_BEARING_SET,"Bearings for anything that turns: wheels, winches, the crossbow's crank."
 CMP_BOLT_GROUP,The moving parts that load a round and throw the empty case out.
 CMP_BRACKET_SET,Bent metal brackets. Half the benches in camp are held together with them.
-CMP_BUCKLE_SET,Buckles for rigs and packs. You never have enough.
+CMP_BUCKLE_SET,Buckles for rigs and packs.
 CMP_CABLE_TIE_BUNDLE,"Plastic ties, the kind you cannot open again."
 CMP_CAPACITOR_BANK,Stores a charge and lets it go all at once.
 CMP_CERAMIC_FILTER_CORE,"A block of fired clay full of fine holes. Air and water go through, dirt stays."
@@ -98,12 +98,12 @@ CMP_PIPE_SECTION,A length of metal pipe.
 CMP_PISTOL_CASING_SET,"Empty pistol cases, ready to load."
 CMP_PLATE_PANEL,A flat metal plate. Riot shields and barding start with one.
 CMP_RECEIVER_FRAME,The part of a gun that everything else bolts onto.
-CMP_RESIN_POUCH,A cloth pouch made tight with resin. It holds what a bottle would.
+CMP_RESIN_POUCH,A cloth pouch made tight with resin. It does not leak.
 CMP_RIFLE_CASING_SET,"Empty rifle cases, ready to load."
 CMP_RIVET_SET,Rivets. Blades and armour plates are held on with them.
 CMP_SAFETY_WIRE_SPOOL,Thin wire that stops a bolt from working loose.
-CMP_SCRAP_PLASTIC_TUB,"A tub with a lid, melted together from flakes. It holds what a bottle would."
-CMP_SCREW_SET,Small screws. Work over a cloth.
+CMP_SCRAP_PLASTIC_TUB,"A tub with a lid, melted together from flakes."
+CMP_SCREW_SET,A handful of small screws.
 CMP_SEALANT_TUBE,Closes a seam so that water and dust stay out.
 CMP_SHOT_HULL_SET,"Empty shotgun shells, ready to fill."
 CMP_SNIPER_CASING_SET,"Large rifle cases, made with more care than the others."
@@ -136,7 +136,7 @@ CON_LUBE_TUBE,Grease for anything that squeals.
 CON_PATCH_STRIP,"A strip with glue on the back, for cloth and rubber."
 CON_POLISH_PASTE,Fine paste for lenses.
 CON_SEAL_TAPE_ROLL,Tape for pipe threads and seams.
-CON_SOLVENT_BOTTLE,Dissolves old glue and paint. Open a window.
+CON_SOLVENT_BOTTLE,Dissolves old glue and paint.
 CON_THREADLOCK_VIAL,A drop on a screw keeps it from shaking loose.
 COS_BOOTS_HIKING,"Lace-up boots, ankle high. For looks only."
 COS_BOOTS_TACTICAL,Tall black boots. For looks only.
@@ -150,28 +150,28 @@ COS_SHIRT_BUTTONUP,A shirt with a collar. For looks only.
 COS_SHIRT_LONGSLEEVE,A long-sleeved shirt. For looks only.
 COS_SHIRT_SLEEVELESS,A vest top. For looks only.
 COS_SHIRT_TSHIRT,A T-shirt. For looks only.
-COS_SHOES_RUNNING,"Running shoes. For looks only, you won't run any faster."
+COS_SHOES_RUNNING,Running shoes. For looks only. You won't run any faster.
 COS_SHOES_TENNIS,Canvas tennis shoes. For looks only.
 COS_SHORTS_ATHLETIC,"Sports shorts, knee length. For looks only."
 COS_SHORTS_CARGO,Cargo shorts. For looks only.
 COS_UNDERWEAR_BOXERS,Boxer shorts. For looks only.
 COS_UNDERWEAR_BRIEFS,Briefs. For looks only.
 COS_UNDERWEAR_PANTIES,Panties. For looks only.
-EQP_BEAST_RESPIRATOR,Worn on the head of a mount. In the hazard belt an animal without one won't take another step for long; dust and gas no longer upset it.
+EQP_BEAST_RESPIRATOR,"Worn on the head of a mount. With it on, the animal takes gas and dust calmly. Without it, it soon refuses to go on in the hazard belt."
 EQP_BOILED_LEATHER_VEST,"Leather, boiled hard. It can be made without a forge."
-EQP_CANTEEN,"Holds 1 L. F at a pool fills it, use it to drink. Boil pool water or put a pellet in first."
+EQP_CANTEEN,Holds 1 L. F at a pool fills it. Use it to drink. Boil pool water or put a pellet in first.
 EQP_COMPOSITE_VEST,"Hard plates in a ship's vest. It cannot be made here, so mend it."
 EQP_DRAG_SLED,"Carries up to 130 kg behind you. Set it down, load it, then crouch and press F to take the rope."
 EQP_FIELD_JACKET,A work jacket with the ship's badge. It stops thorns and not much else.
 EQP_HATCHET_T1,A one-handed axe for logs and kindling.
 EQP_HATCHET_T2,A stronger axe. It stays sharp longer than the first one.
-EQP_HATCHET_T3,The best axe there is. It gets through a trunk faster.
+EQP_HATCHET_T3,Gets through a trunk faster than any other axe.
 EQP_HEAVY_BARDING,"Plates worn on the body of a mount. Bites and shots do 40 percent less, and it has 22 kg more to carry."
 EQP_LIGHT_ARMOR_VEST,Soft armour from the ship's security lockers.
 EQP_MULTI_TOOL,Pliers with a blade and two drivers folded into the handle.
 EQP_PICKAXE_T1,A metal pick for stone and ore.
 EQP_PICKAXE_T2,A heavier head that goes deeper into ore.
-EQP_PICKAXE_T3,The best pick there is. It gets more out of a vein.
+EQP_PICKAXE_T3,Gets more out of a vein than any other pick.
 EQP_RESPIRATOR,Worn in bad air. The filter wears out: carry a spare.
 EQP_SCAVENGER_COMPOSITE_VEST,Plates cut from wreckage in a rubber backing. Nearly as good as the ship's own.
 EQP_SEWING_KIT,Needles and thread in a tin.
@@ -211,7 +211,7 @@ FOD_REED_PORRIDGE,Porridge from reed grain. It turns blue when it cools.
 FOD_RIPPER_MEAT,Raw meat from a Vane Ripper. Tough.
 FOD_RUNNER_MEAT,"Raw meat from a Glasshorn Runner. Small cuts, tender."
 FOD_RUSTCAP_CAP,The cap of a rustcap mushroom. It leaves brown on your fingers.
-FOD_SHARDBACK_MEAT,Raw meat from a Shardback Grazer. Look for splinters.
+FOD_SHARDBACK_MEAT,Raw meat from a Shardback Grazer. There are splinters in it.
 FOD_SHELLMAW_MEAT,Raw meat from a Shellmaw. It comes out of the shell in one piece.
 FOD_SHIPBOARD_FOOD,Sealed food from the ship's galley.
 FOD_STALKER_MEAT,Raw meat from a Hookjaw Stalker. People eat it when there is nothing else.
@@ -228,7 +228,7 @@ MAT_ASTERBARK_PLANK,A sawn board of asterbark.
 MAT_ASTERBARK_SAP,Sap from an asterbark tree. It dries like varnish.
 MAT_BINDING_ROPE,Cord twisted from plant fiber. It ties stone to wood and most other things to each other.
 MAT_BITTER_CRYSTAL,"Crystals from a crust of brine. A pinch goes into tanning, and into antitoxin."
-MAT_BLACKGLASS_PLATE,A split plate of black volcanic glass. Mind your fingers.
+MAT_BLACKGLASS_PLATE,A split plate of black volcanic glass. The edges cut.
 MAT_BOAR_HIDE,"A bristly hide. Counts as one raw hide, and one study at the Research Bench asks for it."
 MAT_BOAR_TUSK,"Dense, and pointed already. Carves into a bone knife or the grip of a dagger."
 MAT_BONE_DENSE,A bone with hardly any marrow. It carves into a knife.
@@ -262,7 +262,7 @@ MAT_FILAMENT_CORD,"Finer and stronger than sinew. Counts as two sinew strands, a
 MAT_FLUX_PEBBLE,"Thrown into a melt, it makes the glass run."
 MAT_FROSTSPARK_CRYSTAL,"Ground frostspark. It snaps and sparks when it breaks, and it is always cold."
 MAT_FROSTSPARK_NODULE,A raw lump of frostspark. The Grinder makes crystals of it.
-MAT_FUNGAL_SPORE,Spores in a twist of cloth. Don't breathe over it.
+MAT_FUNGAL_SPORE,Spores in a twist of cloth.
 MAT_GLASSBARK_BARK,Bark you can nearly see through.
 MAT_GLASSBARK_FLAKE,Thin flakes of glassbark. They burn well.
 MAT_GLASSBARK_LOG,"A log from a glassbark tree. It bends without breaking, so bows are made from it."
@@ -278,17 +278,17 @@ MAT_GLASS_TEMPERED,A pane that has been heated and cooled fast. It takes a knock
 MAT_GLASS_TUBE,A glass tube from the ship. Scopes and sealant need them.
 MAT_GRAVEL_SHARP,Sharp gravel for paths and mortar.
 MAT_GRAZER_HIDE,A broad hide. Counts as two raw hides.
-MAT_HAULER_HIDE_HEAVY,The largest hide there is. Counts as three raw hides.
+MAT_HAULER_HIDE_HEAVY,The hide of a Hauler. Counts as three raw hides.
 MAT_HOLLOW_SHELL,"An empty shell. With a plug in it, it holds water."
 MAT_HOOKJAW_FANG,"Hollow, curved and sharp: a needle for suture kits, as it grew."
 MAT_IRONBRINE,Water so full of iron that it leaves a red ring in the jar.
-MAT_IRONSTAG_HIDE,"Too good for straps, so nothing takes it for a common hide. Two of them line an Ironstag Cuirass."
+MAT_IRONSTAG_HIDE,Tough hide from an Ironstag. No recipe takes it as a common hide. Two of them line an Ironstag Cuirass.
 MAT_LANTERN_SEED,The seed of a lantern berry.
 MAT_LEATHER_SHEET,"Tanned hide, cut flat."
 MAT_LEECH_MEMBRANE,It lets water through and little else. Takes the place of a filter membrane.
 MAT_LIME_POWDER,White powder from ground stone. For mortar and smoke arrows.
 MAT_MAGNETIC_DUST,Black dust that jumps onto metal.
-MAT_MAGNET_GRAIN,Magnetic ore. A handful of it hangs together by itself.
+MAT_MAGNET_GRAIN,Magnetic ore. The grains cling to each other.
 MAT_MAGNET_INGOT,A bar of magnet metal from the forge.
 MAT_MAWCAP_CAP,"A mawcap cap, dried for medicine."
 MAT_MEMBRANE_FIN,"A thin, stiff fin. It steers an arrow."
@@ -297,7 +297,7 @@ MAT_MINERAL_SHARD,A Pillarback stores these in its back. As good as a flux pebbl
 MAT_MINERAL_TOOTH,It bites through rock. Six of them tip ten arrows that go through armour.
 MAT_MORTAR_PASTE,Mixed mortar. Use it before it sets.
 MAT_MUSHROOM_MYCELIUM,White threads from under a mushroom.
-MAT_PILLAR_BONE,As thick as a post. It holds as much marrow as two large bones: boiled at a Cookfire that is a clump of wax.
+MAT_PILLAR_BONE,"As thick as a post, with as much marrow as two large bones. Boiled at a Cookfire it gives a clump of wax."
 MAT_PITCH_JAR,"Boiled tar and clay. Black, sticky, watertight."
 MAT_POLYMER_FLAKES,Shredded plastic. The Polymer Vat turns it into sheets.
 MAT_POLYMER_SHEET,A flat plastic sheet. Packs and rigs are lined with it.
@@ -343,9 +343,9 @@ MAT_TAR_GLOB,A lump of tar from a seep. It gets on everything.
 MAT_THORN_QUILL,"A long thorn, hollow at the thick end."
 MAT_VANE_BLADE,"Thin and sharp as a knife. Three make ten broadheads at a Camp Workbench, without a forge."
 MAT_VANE_QUILL,Straight and stiff. On an arrow it does what a membrane fin does.
-MAT_VAULT_HIDE,"Skin in layers, like the tread of a tire. Cuts into four rubber strips, or counts as two raw hides."
+MAT_VAULT_HIDE,"Skin in layers, like the tread of a tyre. Cuts into four rubber strips, or counts as two raw hides."
 MAT_VELVETSPINE_BARK,"Soft bark with a nap like velvet, until you stroke it the wrong way."
-MAT_VELVETSPINE_LOG,A log from a velvetspine tree. Wear gloves.
+MAT_VELVETSPINE_LOG,A log from a velvetspine tree.
 MAT_VELVETSPINE_PLANK,A sawn board of velvetspine.
 MAT_VELVETSPINE_SAP,Sap from a velvetspine tree.
 MAT_VELVETSPINE_SPINE,"One spine from a velvetspine tree, as long as a finger."
@@ -413,7 +413,7 @@ REF_SAWBLADE_PATTERN,"A steel pattern with the teeth marked on it, for the Sawbe
 REF_SURVIVAL_MANUAL,The colony handbook. Water has got into chapter four.
 REF_THERMAL_COUPLER,Makes power out of the difference between hot and cold.
 REF_TOOLMAKING_JIG,A clamp that shows how the ship's tools were ground.
-REM_ART_DATA_SHARD,A Remnant splinter that a reader takes for memory. The decryption spike is built around one.
+REM_ART_DATA_SHARD,A Remnant splinter that a data reader can read. The decryption spike is built around one.
 REM_ART_POWER_CELL,"A Remnant cell. It is warm, and it has been for a very long time."
 RIG_FIBERWEAVE,A chest rig sewn from plant fiber. It weighs next to nothing.
 RIG_LEATHER_BANDOLIER,Five pockets on a leather strap.
@@ -435,8 +435,8 @@ TOL_MED_KEY,A crew key from the Command Bridge. It opens the sealed Medbay.
 TOL_POWER_COUPLER,Puts power into a dead door in a wreck.
 TOL_PRY_BAR,Opens jammed doors and crates in wrecks.
 TOL_SCALPEL,A surgeon's blade in a sleeve.
-TOL_SCREWDRIVER_SET,"Screwdrivers, with the one you need missing."
-TOL_SOLDERING_IRON,A soldering iron. Do not test it with your thumb.
+TOL_SCREWDRIVER_SET,"Screwdrivers, flat and cross, in a roll of cloth."
+TOL_SOLDERING_IRON,A soldering iron.
 TOL_STONE_FLAKE,"A chipped edge of sparkstone. It strips bark, cuts fiber and guts small animals. Goes blunt soon."
 TOL_STONE_PICK,"A pointed stone tied to a stick. It breaks rock for stone, sparkstone and ore."
 TOL_WRENCH,A wrench.
@@ -447,30 +447,30 @@ WPN_BOLT_SNIPER,"One shot at a time, and few things need two. Slow and loud."
 WPN_BONE_KNIFE,A knife carved from one dense bone.
 WPN_CARBINE,A light rifle for guards and patrols. It does everything fairly well.
 WPN_CROSSBOW,Slow to wind and nearly silent. It can stay cocked while you wait.
-WPN_DAGGER,A short blade with a bone grip..
+WPN_DAGGER,A short blade with a bone grip.
 WPN_DMR,A rifle for one careful shot after another.
-WPN_FERRIC_AXE,A forged axe. It does trees and it does raiders.
+WPN_FERRIC_AXE,"A forged axe, for trees and for raiders."
 WPN_FERRIC_SPEAR,A forged point on a long shaft.
 WPN_FERRIC_SWORD,"A forged sword. Heavy, and easy to mend."
 WPN_FROSTSPARK_AXE,An axe edged with frostspark.
 WPN_FROSTSPARK_SPEAR,A spear tipped with frostspark. You feel the cold through a glove.
 WPN_FROSTSPARK_SWORD,A light sword edged with frostspark.
-WPN_HATCHET,A hatchet from scrap. It fells trees and it is there when something comes out of them.
+WPN_HATCHET,"A hatchet from scrap. It fells trees, and you can fight with it."
 WPN_KNUCKLE_DUSTER,A lump of metal with four holes for the fingers.
 WPN_LONGRANGE_SNIPER,"A long, heavy rifle for targets most people can't see. Put a big scope on it."
 WPN_MACHETE,A long blade for undergrowth.
 WPN_MAGNET_AXE,A heavy axe of magnet metal.
 WPN_MAGNET_SPEAR,A heavy spear of magnet metal.
 WPN_MAGNET_SWORD,A heavy sword of magnet metal. Two swings and you know you have arms.
-WPN_PICKAXE,"A pick made from scrap. It mines, and it hits hard."
-WPN_PLASMA_SHIELD,A shield with a live field in front of it. Hold it up with the right mouse button.
-WPN_PUMP_SHOTGUN,"For doors and corridors. Everybody hears it, whoever is left will come."
+WPN_PICKAXE,"A pick made from scrap, for ore. It hits hard."
+WPN_PLASMA_SHIELD,A shield with a live field in front of it. Hold it up with RMB.
+WPN_PUMP_SHOTGUN,"For doors and corridors. Everybody hears it, and whoever is left will come."
 WPN_RECURVE_BOW,A bow with curled ends. It shoots harder than the shortbow and hardly makes a sound.
 WPN_REMNANT_AXE,An axe with a Remnant edge. It hardly goes blunt.
 WPN_REMNANT_SPEAR,"A spear with a Remnant point, lighter than it looks."
 WPN_REMNANT_SWORD,A sword with a Remnant edge. It hums when it is swung fast.
-WPN_RIOT_SHIELD,A clear shield from the security deck. Hold it up with the right mouse button.
-WPN_SCRAP_SHIELD,A sheet of wreck with a handle on it. Hold it up with the right mouse button.
+WPN_RIOT_SHIELD,A clear shield from the security deck. Hold it up with RMB.
+WPN_SCRAP_SHIELD,A sheet of wreck with a handle on it. Hold it up with RMB.
 WPN_SERVICE_PISTOL,The crew's sidearm. For when the other gun is empty.
 WPN_SHORTBOW,"A simple bow. Quiet, and you can make your own arrows."
 WPN_SLING,A strap that throws stones. It takes practice.
@@ -484,9 +484,9 @@ WPN_SUNWIRE_AXE,A springy axe of sunwire metal.
 WPN_SUNWIRE_SPEAR,A springy spear of sunwire metal.
 WPN_SUNWIRE_SWORD,A springy sword of sunwire metal. It bends and comes back.
 WPN_WOOD_CLUB,A heavy branch with cord round the grip.
-WPN_WOOD_SHIELD,Boards on a handle. Hold it up with the right mouse button.
-EQP_SEALED_SUIT,"Worn on the chest. Keeps contamination off the skin and stops most of the radiation of a cracked core. No armor, and it does not clean the air: wear a respirator with it."
-MED_ANTIPARASITIC,"Drives out parasites from raw meat and wet lowland plants, also before they are felt."
+WPN_WOOD_SHIELD,Boards on a handle. Hold it up with RMB.
+EQP_SEALED_SUIT,"Worn on the chest. Keeps contamination off the skin and stops most of the radiation of a cracked core. No armour, and it does not clean the air: wear a respirator with it."
+MED_ANTIPARASITIC,"Drives out parasites from raw meat and wet lowland plants. It works before you feel ill, too."
 FOD_DRIED_SLICES,Tubers or mushrooms cut thin and dried. They keep for weeks.
 TEC_LANGUAGE_FRAGMENT,A splinter with marks that repeat. Read it at the heart of a Remnant site. Three of them are enough to speak to a site and calm it.
 TEC_THERMAL_STABILIZER,"Evens out heat. Carried, it takes most of the heat of a hot site. Set in a relay, it keeps that site from overclocking."
@@ -495,19 +495,22 @@ EQP_HOBBLE_KIT,"Hold it and press F on a wild young animal, or on a grown one th
 EQP_PACK_FRAME,Worn on the back of a tame Ridge Courser (60 kg) or Vaultback Dray (160 kg). Crouch and press F beside it to load.
 EQP_REINS,Worn on the head of a mount. It comes sooner when you whistle and takes more before it bolts.
 EQP_CALM_BAND,Worn on the head of a mount. Nullmint over the nostrils: shots and storms upset it much less.
-EQP_SADDLE_FRAME,"Worn on the back of a mount. A ride upsets it half as much, and running no longer more than walking."
+EQP_SADDLE_FRAME,"Worn on the back of a mount. A ride upsets the animal half as much, and it no longer minds running more than walking."
 EQP_MOUNT_HARNESS,Worn on the back of a mount or a Tetherback. It carries 15 percent more before it slows down. It can pull a sled or a cart: lead it there and press F while crouched.
 EQP_HOOF_PADS,Worn on the feet of a mount. Its breath lasts a quarter longer when it runs.
 FOD_DRIFTER_EGG,"Leathery, the size of a fist, mostly yolk. It keeps for days. Boil two with grain at a Cookfire."
 EQP_SHELL_VEST,"Plates of grown shell on a hide. Better than leather and made without metal, but it chips."
-WPN_SHELL_SHIELD,"Raise it with the right mouse button. It stops more than half of a blow or a shot from the front: more than wood or scrap, less than a riot shield."
+WPN_SHELL_SHIELD,"Hold it up with RMB. It stops more than half of a blow or a shot from the front: more than wood or scrap, less than a riot shield."
 EQP_IRONSTAG_CUIRASS,"An Ironstag's own chest plate, lined with its hide. Heavy, and it outlasts every other vest."
 EQP_WISP_CLOAK,Worn instead of armour. Your outline breaks up: animals and raiders pick you out only at little more than half the distance. They hear you as before.
 EQP_MAP_EYEPIECE,"Carried, it shows your own map in a corner of your sight. An engineer in camp has to fit an Optic Lens first. A charge lasts a day; it fills again beside anything on a grid that has power."
-TOL_RESIN_TORCH,"Burns while it is in the hand, about two thirds of a night, and faster in the rain. L puts it out and lights it again. A flame is seen from far off."
-EQP_HEADLAMP,Carried in the pack it leaves both hands free: L switches it. A charge lasts more than a day; it takes a Battery Cell by itself and fills beside anything on a grid that has power.
+TOL_RESIN_TORCH,"Burns while it is in the hand, about two thirds of a night, and faster in the rain. Press L to put it out or light it. A flame is seen from far off."
+EQP_HEADLAMP,"Carried in the pack, it leaves both hands free. Press L to switch it. A charge lasts more than a day. When it runs out it takes a Battery Cell from your pack, and it fills beside anything on a grid that has power."
 EQP_HAND_CART,"Two wheels and a bed for 260 kg. Set it down and load it. Crouch and press F to take the shafts, or to hitch an animal in harness that you lead."
 MAG_PISTOL,A spare magazine for the service pistol. It holds 15 rounds. Fill it before you need it.
 MAG_SMG,A spare magazine for the compact submachine gun. It holds 30 rounds.
 MAG_RIFLE,A spare magazine for the carbine. It holds 30 rounds.
 MAG_DMR,A spare magazine for the marksman's rifle. It holds 20 rounds.
+EQP_WORK_GLOVES,Leather gloves. Carry them and thorns stay out of your hands. Hold them to pull spines from a velvetspine.
+FOD_EMBER_LACE,A sheet as thin as foil with orange veins in it. It can take pain away and it can poison you.
+FOD_LICHEN_GEL,Clear gel off the edge of a crystal lichen. People who ate it say the walls moved.

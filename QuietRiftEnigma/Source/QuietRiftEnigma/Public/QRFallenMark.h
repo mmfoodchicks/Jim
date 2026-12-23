@@ -59,6 +59,7 @@ private:
 	double Done = 0.0;        // seconds helped
 
 	void LetGo(const TCHAR* Why);
+	void StayWith(const AQRCharacter& Body);
 	void GetUp();
 	void TellOthers() const;
 };

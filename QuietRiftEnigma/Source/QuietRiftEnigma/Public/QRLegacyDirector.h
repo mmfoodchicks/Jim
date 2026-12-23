@@ -98,6 +98,11 @@ private:
 	void WritePage();
 
 	bool FindGround(const FVector& Colony, FVector& Out) const;
+public:
+	// Level ground for a camp, clear of every other place, in the first ring round
+	// Middle (metres) that has some.
+	static bool FreeGround(UWorld* World, const FVector& Middle, TConstArrayView<FVector2D> Rings, uint32 Seed, FVector& Out);
+private:
 	// "Tumelo's camp in the north", or what there is to say without the camp.
 	FString NameOf(const FQRBreakawaySaveData& Row) const;
 	AQRFactionCamp* Raise(FQRBreakawaySaveData& Row);

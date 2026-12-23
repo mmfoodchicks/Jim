@@ -143,8 +143,8 @@ void UQRCampLife::Capture(FQRCampLifeSaveData& Out) const
 	Out.bTankKnown = bTankKnown;
 	Out.Tank = float(Tank);
 	Out.DryDays = float(DryDays);
-	Out.bShore = bShore;
-	Out.Shore = Shore;
+	Out.Shores = Shores;
+	Out.MostPlayers = MostPlayers;
 	Out.FeverQuiet = FeverQuiet;
 	Out.Served = Served;
 	Out.FoundAt = FoundAt;
@@ -155,8 +155,8 @@ void UQRCampLife::Restore(const FQRCampLifeSaveData& In)
 	bTankKnown = In.bTankKnown;
 	Tank = FMath::Max(0.0, double(In.Tank));
 	DryDays = FMath::Clamp(double(In.DryDays), 0.0, 5.0);
-	bShore = In.bShore;
-	Shore = In.Shore;
+	Shores = In.Shores;
+	MostPlayers = FMath::Max(1, In.MostPlayers);
 	FeverQuiet = In.FeverQuiet;
 	Served = In.Served;
 	ServiceLeft = 0.0;

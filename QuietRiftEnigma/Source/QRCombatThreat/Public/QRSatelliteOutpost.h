@@ -63,6 +63,10 @@ public:
 	UPROPERTY(BlueprintReadOnly, ReplicatedUsing = OnRep_Down, Category = "Outpost")
 	bool bIsDestroyed = false;
 
+	// The capital has nobody here yet: no guards, no works, nothing to break.
+	UPROPERTY(BlueprintReadOnly, ReplicatedUsing = OnRep_Down, Category = "Outpost")
+	bool bEmpty = false;
+
 	UPROPERTY(BlueprintReadOnly, Replicated, Category = "Outpost")
 	EQRControlState ControlState = EQRControlState::FactionControlled;
 

@@ -66,7 +66,7 @@ When a line changes, update it here in the same commit.
 - [x] 5.6 **The Escape Craft and the Escape ending** (MQ_025): three ship parts, two hours of fitting each, a dawn beside it (report 17).
 - [x] 5.7 **The Root Cause ending**: 19 leads to Obscura, then All at Once: up to three sites held together, people at the relays, a storm, other camps, three ways (understand, provoke, quiet), failure that can be tried again, three closing pages (report 28, sections 7 and 11 to 14).
 - [x] 5.8 **25 side quests and 12 repeatable mission kinds** (report 27).
-- [~] 5.9 More of the 124 leader requests as the systems they name appear. 99 run; the other 25 have a reason each in `Audits/2026-12-21/leader_directives_coverage.md`.
+- [~] 5.9 More of the 124 leader requests as the systems they name appear. 102 run; the other 22 have a reason each in `Audits/2026-12-21/leader_directives_coverage.md`.
 
 ## 6. Crafting and items
 
@@ -88,6 +88,8 @@ When a line changes, update it here in the same commit.
 - [x] 8.1 **The full escape-pod scene** (MQ_000): you wake inside, lid, kit bag, bleeding, daylight, flares, reload in the middle (report 34).
 - [ ] 8.2 Real terrain (Landscape import) and World Partition. Needs an Unreal build to prove anything.
 - [ ] 8.3 ATLAS held terminal: parked by the user.
+- [x] 8.4 **The ship's people, stations and lockers** (Track B of `PROLOGUE_DESIGN.md` 11.4). Eleven people who talk, fourteen stations that check what you do, lockers, range, strike pad (report 45). Found on 23 December: the director passed the whole assessment by itself, because nothing of this existed.
+- [ ] 8.5 **Your cradle on the ship and the fall** (Track C, 11.5): today it is sound and subtitles over black.
 
 ## 9. The last sweep of the design texts (23 December 2026)
 
@@ -114,9 +116,9 @@ Details, sources and proposals: `Audits/2026-12-22/38_last_sweep.md`.
 - [x] 9.19 (report 42) **Stairs, ladder, better walls in place**: no stairs or ladder for the upper floor, and no piece can be upgraded.
 - [x] 9.20 (report 42) **Wear and breakdown of machines**: machines, benches and power pieces wear and break down (maintenance debt).
 - [x] 9.21 (report 43) **Routes between depots, animals in harness, cart**: nobody hauls between distant places by themselves.
-- [ ] 9.22 **Trial beds, more crops**: only two crops: trial beds for unknown plants, then growing the safe ones.
-- [ ] 9.23 **Five plants, three that act**: five plants of the design do not exist, and three existing ones do not do what they should.
-- [ ] 9.24 **Posts that wake again, camps that found, move and join**: other camps do nothing to each other and never move, grow a second place or dig in.
-- [ ] 9.25 **Four more kinds of place**: four kinds of place are never put in the world: rover bay wreck, comms relay, pod banks, abandoned structures.
+- [x] 9.22 (report 43) **Trial beds, more crops**: only two crops: trial beds for unknown plants, then growing the safe ones.
+- [x] 9.23 (report 43) **Five plants, three that act**: five plants of the design do not exist, and three existing ones do not do what they should.
+- [x] 9.24 (report 41) **Posts that wake again, camps that found, move and join**: other camps do nothing to each other and never move, grow a second place or dig in.
+- [x] 9.25 (report 43) **Four more kinds of place**: four kinds of place are never put in the world: rover bay wreck, comms relay, pod banks, abandoned structures.
 
 Left out on purpose: body temperature (user: "Later"); camps that raid each other (user, 2026-12-10); a rover to drive (needs a vehicle model and a play test first).

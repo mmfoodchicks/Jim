@@ -216,7 +216,8 @@ namespace QRMissionErrandParts
 {
 	// Names that are no names of their own: small letters in a sentence.
 	static const TCHAR* const Common[] = { TEXT("Wreck"), TEXT("Cave Mouth"), TEXT("Cave"), TEXT("Shallow Cave"), TEXT("Deep Cave"), TEXT("Thermal Vent Field"), TEXT("Flooded Sinkhole"),
-		TEXT("Ice Tunnel"), TEXT("Meteor Impact Field"), TEXT("Listening post"), TEXT("Forward post"), TEXT("Hardpoint"), TEXT("Inner sanctum") };
+		TEXT("Ice Tunnel"), TEXT("Meteor Impact Field"), TEXT("Listening post"), TEXT("Forward post"), TEXT("Hardpoint"), TEXT("Inner sanctum"),
+		TEXT("Rover Bay"), TEXT("Fallen Comms Relay"), TEXT("Pod Bank"), TEXT("Abandoned Camp") };
 }
 
 FString QRMissionErrand::The(const FString& Name)

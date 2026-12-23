@@ -230,7 +230,7 @@ public:
 namespace QRSettlement
 {
 	enum ActionId { Select=1, Roster, Assign, Release, Promote, Dismiss, Work, Escort, Recall,
-		Store, Take, CycleFocus, Abandon, BurnBed, LimeBed, Scrub, SowPotato, ValueRoll=20, FullRoll=23,
+		Store, Take, CycleFocus, Abandon, BurnBed, LimeBed, Scrub, Sow /* the food is the record */, ValueRoll=20, FullRoll=23,
 		SetUse=30 /* what a depot is for; the kind is the record */,
 		SetWish=31 /* how much of a good is wanted; "Timber 50" is the record */,
 		CallDrill=32 /* at a leader's office */,

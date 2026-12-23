@@ -150,7 +150,7 @@ namespace QRCampHome
 	// The man himself, beside the capital (PROLOGUE_DESIGN.md 2.1 and his
 	// orders in QRPaperRules.h). His own guard stands with him.
 	enum class Fate : unsigned char { InOffice, Dead, Held, Terms, Count };
-	constexpr int   VossGuards  = 2;
+	constexpr int   ImrieGuards  = 2;
 	constexpr float BrokenWordAnger = 25.f;   // of the capital, 0 to 100, when we break the terms
 	constexpr float BrokenWordHeat  = .30f;   // and of its garrison
 	// What everybody is told when it is decided.
@@ -166,8 +166,8 @@ namespace QRCampHome
 	}
 	inline constexpr const char* StoodDown = "The capital's garrison has laid down its arms. It will not raid the colony again.";
 	constexpr double HeardCm    = 7000.;    // whoever is this near hears him
-	inline constexpr const char* VossName   = QR_DIRECTOR;
-	inline constexpr const char* VossSees   = "\"You walked up here yourself. Put the gun on the ground and go home, and I'll have you seen as far as the ridge.\"";
-	inline constexpr const char* VossFights = "\"Keep them off the doors! Leave me, get to the doors!\"";
-	inline constexpr const char* VossAlone  = "\"Those doors have to stay shut after me. Can any of you weld? Are you listening?\"";
+	inline constexpr const char* ImrieName   = QR_DIRECTOR;
+	inline constexpr const char* ImrieSees   = "\"You walked up here yourself. Put the gun on the ground and go home, and I'll have you seen as far as the ridge.\"";
+	inline constexpr const char* ImrieFights = "\"Keep them off the doors! Leave me, get to the doors!\"";
+	inline constexpr const char* ImrieAlone  = "\"Those doors have to stay shut after me. Can any of you weld? Are you listening?\"";
 }

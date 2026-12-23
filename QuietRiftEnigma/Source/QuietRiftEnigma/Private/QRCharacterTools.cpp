@@ -3,6 +3,7 @@
 // that file navigable; these are ordinary AQRCharacter members.
 
 #include "QRCharacter.h"
+#include "Prologue/QRAssessmentTarget.h"
 #include "QRAimRules.h"
 #include "QRArmoryIds.h"
 #include "QRFPViewComponent.h"
@@ -710,6 +711,8 @@ void AQRCharacter::ResolveToolSwing()
 		Wear = 0.25f * ToolWearPerHit;
 		Surface = uint8(QRUISound::SurfaceFromPhysMat(uint8(UGameplayStatics::GetSurfaceType(Hit))));
 		bChop = Surface == uint8(EQRFootSurface::Wood);
+		// The panel on the ship that has to be hit three times.
+		if (AQRStrikePad* Pad = Cast<AQRStrikePad>(HitActor)) Pad->NotifyHit();
 	}
 
 	// Wear on contact. A tool that breaks says so once.

@@ -5,12 +5,14 @@
 #include "Flora/QRFlora_MeltpodRind.h"
 #include "Flora/QRFlora_MawcapBloom.h"
 #include "Flora/QRFlora_BlackstemReed.h"
+#include "Flora/QRFlora_FarPlants.h"
 #include "QRWaterSource.h"
 #include "QRWreckAssembly.h"
 #include "QRWreckHatch.h"
 #include "QRWreckRooms.h"
 #include "QRWorldGenTypes.h"
 #include "CollisionQueryParams.h"
+#include "Misc/Paths.h"
 #include "Engine/World.h"
 #include "TimerManager.h"
 
@@ -60,7 +62,7 @@ bool AQRMinorPOIActor::IsMinorArchetype(FName Archetype)
 	static const TSet<FName> Minor = {
 		FName(TEXT("RazorstoneRidge")), FName(TEXT("ThermalVentField")),
 		FName(TEXT("FloodedSinkhole")), FName(TEXT("IceTunnel")),
-		FName(TEXT("MeteorImpactField")),
+		FName(TEXT("MeteorImpactField")), FName(TEXT("AbandonedCamp")),
 	};
 	return Minor.Contains(Archetype);
 }
@@ -73,6 +75,7 @@ FText AQRMinorPOIActor::ArchetypeDisplayName(FName Archetype)
 	if (A == TEXT("FloodedSinkhole"))   return NSLOCTEXT("QR", "POISinkhole", "Flooded Sinkhole");
 	if (A == TEXT("IceTunnel"))         return NSLOCTEXT("QR", "POIIceTunnel", "Ice Tunnel");
 	if (A == TEXT("MeteorImpactField")) return NSLOCTEXT("QR", "POIImpact", "Meteor Impact Field");
+	if (A == TEXT("AbandonedCamp"))     return NSLOCTEXT("QR", "POIOldCamp", "Abandoned Camp");
 	return FText::FromName(Archetype);
 }
 
@@ -116,6 +119,11 @@ void AQRMinorPOIActor::GetClusterSpec(FName Archetype, TArray<FQRMinorPOICluster
 		Node(EQRNodeKind::Scrap, 3);
 		Node(EQRNodeKind::Vitrified, 2);
 	}
+	else if (A == TEXT("AbandonedCamp"))
+	{
+		Node(EQRNodeKind::Scrap, 2);
+		Plant(AQRFlora_ThreadmoldSheet::StaticClass(), 3);
+	}
 }
 
 void AQRMinorPOIActor::ApplyArchetypeVisual()
@@ -124,6 +132,11 @@ void AQRMinorPOIActor::ApplyArchetypeVisual()
 	if (DisplayName.IsEmpty()) DisplayName = ArchetypeDisplayName(ArchetypeId);
 
 	const FString A = ArchetypeId.ToString();
+	if (A == TEXT("AbandonedCamp"))
+	{
+		BuildOldCamp();
+		return;
+	}
 	const TCHAR* MeshName =
 		A == TEXT("RazorstoneRidge")  ? TEXT("SM_POI_RazorstoneRidge") :
 		A == TEXT("ThermalVentField") ? TEXT("SM_POI_ThermalVentField") :
@@ -145,6 +158,62 @@ void AQRMinorPOIActor::ApplyArchetypeVisual()
 	{
 		UE_LOG(LogTemp, Warning, TEXT("[QRMinorPOI] %s: mesh '%s' did not load"), *GetName(), *Path);
 	}
+}
+
+namespace QROldCamp
+{
+	// Where a piece stands, from the middle of the first floor, cm and degrees,
+	// and how long its longest side is.
+	struct FPart { const TCHAR* Mesh; FVector At; FRotator Turn; double LongCm; };
+	static const FPart Parts[] = {
+		{TEXT("walls_structures/SM_BLD_FLOOR_WOOD"),  FVector(0, 0, -6),       FRotator(0, 0, 0),     400},
+		{TEXT("walls_structures/SM_BLD_FLOOR_WOOD"),  FVector(400, 0, -14),    FRotator(-2, 0, 1),    400},
+		{TEXT("walls_structures/SM_BLD_WALL_WOOD"),   FVector(-200, 0, -4),    FRotator(2, 0, 0),     400},
+		{TEXT("walls_structures/SM_BLD_WALL_WOOD"),   FVector(0, -200, -4),    FRotator(0, 90, 0),    400},
+		{TEXT("walls_structures/SM_BLD_WALL_WINDOW"), FVector(400, -200, -12), FRotator(-4, 90, 0),   400},
+		{TEXT("walls_structures/SM_BLD_WALL_HALF"),   FVector(604, 10, -20),   FRotator(13, 3, 0),    400},
+		{TEXT("walls_structures/SM_BLD_PILLAR"),      FVector(204, 196, -8),   FRotator(4, 0, 3),     300},
+		{TEXT("walls_structures/SM_BLD_ROOF_FLAT"),   FVector(470, 60, 30),    FRotator(9, 14, 27),   400},
+		{TEXT("walls_structures/SM_BLD_DOOR_WOOD"),   FVector(150, 330, 4),    FRotator(88, 35, 0),   210},
+		{TEXT("poi_props/POI_FoodCrate"),             FVector(-120, 120, 6),   FRotator(0, 24, 0),    90},
+	};
+}
+
+void AQRMinorPOIActor::BuildOldCamp()
+{
+	TArray<UStaticMeshComponent*> Built;
+	GetComponents(Built);
+	if (Built.Num() > 1) return;
+	for (const QROldCamp::FPart& Part : QROldCamp::Parts)
+	{
+		const FString Name = FPaths::GetBaseFilename(Part.Mesh);
+		UStaticMesh* Shape = LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("/Game/Meshes/%s.%s"), Part.Mesh, *Name));
+		if (!Shape) continue;
+		// By its bounds: the generated meshes come in at different scales and
+		// with their origin at a corner or in the middle.
+		const FBox Box = Shape->GetBoundingBox();
+		const double Long = Box.GetExtent().GetMax() * 2.0;
+		if (Long < 1.0) continue;
+		const double Fit = Part.LongCm / Long;
+		const FVector Foot(Box.GetCenter().X, Box.GetCenter().Y, Box.Min.Z);
+		UStaticMeshComponent* Piece = NewObject<UStaticMeshComponent>(this);
+		Piece->SetupAttachment(GetRootComponent());
+		Piece->SetStaticMesh(Shape);
+		Piece->SetCollisionProfileName(TEXT("BlockAll"));
+		Piece->SetRelativeTransform(FTransform(Part.Turn, Part.At - Part.Turn.RotateVector(Foot * Fit), FVector(Fit)));
+		Piece->RegisterComponent();
+	}
+	if (!HasAuthority()) return;
+	QRWreckRooms::FSite Place;
+	Place.Host = this;
+	Place.Id = TEXT("AbandonedCamp");
+	const FString Key = FString::Printf(TEXT("OLDCAMP_%d_%d"), FMath::RoundToInt(GetActorLocation().X), FMath::RoundToInt(GetActorLocation().Y));
+	Place.Guid = FGuid(GetTypeHash(Key), GetTypeHash(Key + TEXT("::QR")), 0x434D5031u, static_cast<uint32>(Key.Len()));
+	Place.Middle = GetActorLocation();
+	Place.RadiusCm = 700.0;
+	// Against the inside of the long wall.
+	Place.Known.Add(FTransform(FRotator(0.0, 90.0, 0.0), FVector(-40.0, -168.0, 2.0)) * FTransform(GetActorRotation(), GetActorLocation()));
+	QRWreckRooms::Furnish(Place, Rooms);
 }
 
 void AQRMinorPOIActor::BeginPlay()

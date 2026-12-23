@@ -39,6 +39,26 @@ float UQRCampLife::FitOf(const AQRNPCColonist& Who) const
 	return GM && !GM->bCreativeMode && QRCreedWork::Read(GM, Camp) ? QRCreed::Fit(QRCreedWork::HeartOf(Who), Camp) : 0.0f;
 }
 
+// "here it's always one person giving the orders, and I've had enough of it"
+FString UQRCampLife::Quarrel(const AQRNPCColonist& Who) const
+{
+	const AQRGameMode* GM = Mode();
+	float Camp[QRCreed::Axes];
+	if (!GM || !QRCreedWork::Read(GM, Camp)) return FString();
+	const QRCreed::FQuarrel Out = QRCreed::QuarrelOf(QRCreedWork::HeartOf(Who), Camp);
+	return Out.Axis < 0 ? FString() : FString::Printf(TEXT("here it's always %s, and I've had enough of it"), UTF8_TO_TCHAR(QRCreed::Words(Out.Axis, Camp[Out.Axis])));
+}
+
+// What would change their mind, as an order: "Care more about taking people in".
+FString UQRCampLife::Amends(const AQRNPCColonist& Who) const
+{
+	const AQRGameMode* GM = Mode();
+	float Camp[QRCreed::Axes];
+	if (!GM || !QRCreedWork::Read(GM, Camp)) return FString();
+	const QRCreed::FQuarrel Out = QRCreed::QuarrelOf(QRCreedWork::HeartOf(Who), Camp);
+	return Out.Axis < 0 ? FString() : FString::Printf(TEXT("Care %s about %s"), Out.bMore ? TEXT("more") : TEXT("less"), UTF8_TO_TCHAR(QRCreed::Words(Out.Axis, 1.0f)));
+}
+
 void UQRCampLife::Deed(QRCreed::EDeed What)
 {
 	const AQRGameMode* GM = Mode();

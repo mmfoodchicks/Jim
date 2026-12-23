@@ -68,7 +68,7 @@
   "Lines": [
    {
     "Speaker": "Umeh",
-    "Text": "Matos says you're fit. She wrote one word about you, 'adequate'. I've been sending her notes for a month and I get 'seen'."
+    "Text": "Matos says you're fit. She used a whole sentence for it. I've been sending her notes for a month and I get 'seen'."
    },
    {
     "Speaker": "Umeh",
@@ -116,11 +116,11 @@
   "Lines": [
    {
     "Speaker": "Docherty",
-    "Text": "You're one of Umeh's fresh ones. Turn your head slow. This ring does a full lap every twenty-one seconds, and your inner ear's keeping score."
+    "Text": "You're one of Umeh's fresh ones. Turn your head slow. This ring does a full lap every twenty-one seconds."
    },
    {
     "Speaker": "Docherty",
-    "Text": "Floor's doing thirty-three metres a second. Whip your head round and your semicircular canals file a complaint. That's Coriolis, that."
+    "Text": "Floor's doing thirty-three metres a second. Whip your head round and you'll be lying on it. That's Coriolis, that."
    },
    {
     "Speaker": "Docherty",
@@ -194,7 +194,7 @@
    },
    {
     "Speaker": "Bhat",
-    "Text": "It's nowhere near our corridor. I've run it eleven times."
+    "Text": "It's nowhere near our corridor. I've run it six times."
    }
   ],
   "NextNodeId": "RAM_03"
@@ -208,7 +208,7 @@
    },
    {
     "Speaker": "Bhat",
-    "Text": "A light that doesn't move is coming straight at you. Constant bearing, decreasing range."
+    "Text": "A light that doesn't move is coming straight at you."
    }
   ],
   "NextNodeId": "None"
@@ -218,7 +218,7 @@
   "Lines": [
    {
     "Speaker": "Bhat",
-    "Text": "Stand here and watch the floor window. Jupiter comes round every twenty-one seconds."
+    "Text": "Stand here and watch the floor window. Jupiter comes round three times a minute, near enough."
    }
   ],
   "NextNodeId": "None"
@@ -228,7 +228,7 @@
   "Lines": [
    {
     "Speaker": "Bhat",
-    "Text": "Twelve times now. It's still nowhere near us."
+    "Text": "Seven times now. It's still nowhere near us."
    },
    {
     "Speaker": "Bhat",
@@ -308,7 +308,7 @@
   "Lines": [
    {
     "Speaker": "Hauser",
-    "Text": "Eat! Real potatoes, first in seven years. Well. Reconstituted. Well. Potato-adjacent."
+    "Text": "Eat! Real potatoes, first in seven years. Well. From powder. But the powder was from real potatoes."
    },
    {
     "Speaker": "Hauser",

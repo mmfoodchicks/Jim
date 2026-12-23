@@ -74,7 +74,7 @@ namespace QRContractCamps
 		for (TActorIterator<AQRCapitalOutpost> It(World); It; ++It)
 		{
 			const double Cm = FVector::Dist2D(It->GetActorLocation(), From);
-			if (It->Tier() != Tier || It->bIsDestroyed || (Best && Cm >= Nearest)) continue;
+			if (It->Tier() != Tier || It->bIsDestroyed || It->bEmpty || (Best && Cm >= Nearest)) continue;
 			Best = *It;
 			Nearest = Cm;
 		}

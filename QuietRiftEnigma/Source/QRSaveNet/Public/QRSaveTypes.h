@@ -131,10 +131,10 @@ struct QRSAVENET_API FQRCampSaveData
 	UPROPERTY() int32 HungerLeft = 0;         // gone from hunger since the last group
 	UPROPERTY() float TrainPause = 0.0f;      // hours without new soldiers, after a death at home
 	UPROPERTY() float Provoked = 0.0f;        // hours for which they shoot at sight, after an attack
-	// The capital's garrison only: what became of Director Voss
+	// The capital's garrison only: what became of Director Imrie
 	// (QRCampHome::Fate) and since which day, and whether it still fights.
-	UPROPERTY() uint8 VossFate = 0;
-	UPROPERTY() int32 VossDay = 0;
+	UPROPERTY() uint8 ImrieFate = 0;
+	UPROPERTY() int32 ImrieDay = 0;
 	UPROPERTY() bool bStoodDown = false;
 };
 
@@ -596,6 +596,9 @@ struct QRSAVENET_API FQRPlotHygieneSaveData
 	UPROPERTY() uint8 WaterKind = 0;
 	// Share of this crop that storms have taken.
 	UPROPERTY() float StormLoss = 0.f;
+	// A crop nobody knows yet, and one that turned out to be poison.
+	UPROPERTY() bool bTrial = false;
+	UPROPERTY() bool bDropAfter = false;
 };
 
 // SaveVersion 16: the weather. bSet false = an older save, which starts
@@ -930,6 +933,38 @@ struct QRSAVENET_API FQRPostSaveData
 	UPROPERTY() float Relief=0.0f;         // hours towards the next guard
 	UPROPERTY() float Work=0.0f;           // 0..1 of the job done
 	UPROPERTY() bool bBossGone=false;      // whoever commanded it is dead or taken
+	UPROPERTY() bool bEmpty=false;         // the capital has nobody there yet
+	UPROPERTY() bool bBurned=false;        // and never will again
+	UPROPERTY() bool bWasDown=false;       // the story counts a post once, held again or not
+	UPROPERTY() float LostHours=0.0f;      // since it was put out of action
+};
+
+// SaveVersion 16: a camp that other camps founded (UQRCampMoves). Its numbers
+// are in FactionCamps under the same id.
+USTRUCT()
+struct QRSAVENET_API FQRFoundedCampSaveData
+{
+	GENERATED_BODY()
+	UPROPERTY() FName CampId;
+	UPROPERTY() FVector Location=FVector::ZeroVector;
+	UPROPERTY() float Yaw=0.0f;
+	UPROPERTY() uint8 Kind=0;              // QRCamp::Kind
+	UPROPERTY() float Leadership=5.0f;
+};
+
+USTRUCT()
+struct QRSAVENET_API FQRCampMovesSaveData
+{
+	GENERATED_BODY()
+	UPROPERTY() TArray<FQRFoundedCampSaveData> Founded;
+	// How long each camp has been hungry, and crowded; when it last moved.
+	UPROPERTY() TMap<FName,float> Hungry;
+	UPROPERTY() TMap<FName,float> Crowded;
+	UPROPERTY() TMap<FName,double> Moved;
+	UPROPERTY() double LastHour=-1.0e6;    // the last move anywhere
+	UPROPERTY() float Budget=0.0f;         // what the capital has put by for its posts, in days
+	UPROPERTY() int32 Splits=0;            // second places founded so far
+	UPROPERTY() bool bRaidersSplit=false;  // one of them by raiders
 };
 
 // SaveVersion 16: one errand that is running (QRMissionErrand). Which one it
@@ -1168,7 +1203,7 @@ struct QRSAVENET_API FQRNeighbourSaveData
 	UPROPERTY() TArray<FQRNPCSaveData> Known;
 	// The posts round the capital. One this has no row for is as worldgen made it.
 	UPROPERTY() TArray<FQRPostSaveData> Posts;
-	// Director Voss (QRVossRules.h).
+	// Director Imrie (QRImrieRules.h).
 	UPROPERTY() float CapitalAnger=0.0f;
 	UPROPERTY() float CapitalSince=0.0f;   // hours since his own guard set out
 	UPROPERTY() float CapitalQuiet=0.0f;
@@ -1243,8 +1278,8 @@ struct QRSAVENET_API FQRCampLifeSaveData
 	UPROPERTY() bool bTankKnown=false;
 	UPROPERTY() float Tank=0.0f;           // litres left in the wreck
 	UPROPERTY() float DryDays=0.0f;
-	UPROPERTY() bool bShore=false;         // where they fetch water
-	UPROPERTY() FVector Shore=FVector::ZeroVector;
+	UPROPERTY() TArray<FVector> Shores;    // where they fetch water
+	UPROPERTY() int32 MostPlayers=1;       // at once, so far: decides how many starters stay
 	UPROPERTY() double FeverQuiet=0.;      // game hour; no camp fever starts before it
 	UPROPERTY() int32 Served=0;            // so many of Legacy.Dead have had their service
 	UPROPERTY() TArray<FGuid> FoundAt;     // wrecks where somebody waited, found or not
@@ -1309,6 +1344,7 @@ struct QRSAVENET_API FQRGameSaveData
 	UPROPERTY() FQRLegacySaveData Legacy;
 	UPROPERTY() FQRCaptivesSaveData Captives;
 	UPROPERTY() FQRRoutesSaveData Routes;
+	UPROPERTY() FQRCampMovesSaveData CampMoves;
 	UPROPERTY() FQRCampLifeSaveData CampLife;
 	UPROPERTY() FQRDefenceSaveData Defence;
 	UPROPERTY() FQRQuestSaveData Quests;

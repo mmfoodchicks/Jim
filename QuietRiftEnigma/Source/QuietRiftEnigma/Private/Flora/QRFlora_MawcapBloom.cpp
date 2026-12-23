@@ -28,6 +28,7 @@ AQRFlora_MawcapBloom::AQRFlora_MawcapBloom()
 	DefaultMesh    = TSoftObjectPtr<UStaticMesh>(FSoftObjectPath(TEXT("/Game/Meshes/Flora/SM_FLR_MAWCAP_BLOOM.SM_FLR_MAWCAP_BLOOM")));
 	FallbackMesh   = TSoftObjectPtr<UStaticMesh>(FSoftObjectPath(TEXT("/Game/Meshes/Flora/Flora/SM_PLT_MAWCAP_BLOOM.SM_PLT_MAWCAP_BLOOM")));
 	TargetHeightCm = 90.0f;
+	TreadLine      = NSLOCTEXT("QR", "MawcapCough", "The plant coughs spores at you. Step back until they settle. Crouched, you get past it.");
 
 	HarvestYields.Add({ FName("MAT_MAWCAP_CAP"),   1, 1, 1.0f,  FGameplayTag::RequestGameplayTag("Tool.Knife") });
 	HarvestYields.Add({ FName("MAT_SPORE_DUST"),    1, 3, 0.9f,  FGameplayTag::RequestGameplayTag("Tool.Knife") });
@@ -94,11 +95,10 @@ void AQRFlora_MawcapBloom::Tick(float DeltaTime)
 void AQRFlora_MawcapBloom::Near(AQRCharacter& Person, double GapCm, double Now)
 {
 	if (!bIsDepleted && GapCm < TreadRadiusCm && Now >= NextCoughAt &&
-		!Person.bIsCrouched && Person.GetVelocity().SizeSquared2D() > FMath::Square(60.0f))
+		!(bCrouchHelps && Person.bIsCrouched) && Person.GetVelocity().SizeSquared2D() > FMath::Square(60.0f))
 	{
 		TriggerSporeBurst();
-		Person.NotifyHUD(NSLOCTEXT("QR", "MawcapCough", "The plant coughs spores at you. Step back until they settle. Crouched, you get past it."),
-			EQRNote::Refused);
+		Person.NotifyHUD(TreadLine, EQRNote::Refused);
 	}
 	if (bCloudHangs && GapCm < SporeBurstRadius && Person.Exposure)
 	{

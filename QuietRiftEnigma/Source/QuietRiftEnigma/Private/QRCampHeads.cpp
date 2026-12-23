@@ -238,7 +238,7 @@ void UQRCampLife::TendService(double Hours)
 	if (ServiceLeft <= 0.0) return;
 	const UQRDefenceDirector* Defence = UQRDefenceDirector::Get(this);
 	const AQRCampPiece* Stone = ServiceAt.Get();
-	if (!Stone || (Defence && Defence->UnderAttack()))
+	if (!Stone || (Defence && Defence->UnderAttack()) || QRStormShelter::IsOn(Stone))
 	{
 		ServiceLeft = 0.0;
 		Tell(TEXT("The service is broken off."));

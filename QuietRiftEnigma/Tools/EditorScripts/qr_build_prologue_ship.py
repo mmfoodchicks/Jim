@@ -26,6 +26,7 @@ Offline (no editor): check the layout against the design and the tables.
 
 import csv
 import io
+import math
 import os
 import sys
 
@@ -110,7 +111,7 @@ STATIONS = {
             "fail": (79, 8.6, 84, 10.4, -1.2, -0.3), "at": (81.5, 7.7, 0)},
     "S04": {"zone": (78, 10.6, 84, 15), "start": (78, 10.6, 84, 12.5), "finish": (78, 13, 84, 15), "at": (81, 11.5, 0)},
     "S05": {"zone": (69, 14, 78, 16), "start": (76, 14, 77.5, 16), "finish": (69, 14, 70, 16), "at": (77, 15, 0)},
-    "S06": {"zone": (64, 13, 69, 17), "cover": (66.7, 13.2, 68.5, 15.8), "at": (67.5, 14.5, 0)},
+    "S06": {"zone": (64, 13, 69, 17), "cover": (66.7, 14.2, 68.0, 15.95), "at": (67.5, 14.5, 0)},
     "S07": {"zone": (60, 16.5, 63, 19), "at": (61.5, 18.4, 0)},
     "S08": {"zone": (60, 16.5, 66, 19), "at": (62.5, 17.3, 0)},
     "S09": {"zone": (63, 16.5, 66, 19), "at": (64.5, 18.4, 0)},
@@ -122,18 +123,22 @@ STATIONS = {
 }
 S01_LAMPS = [(58.3, 5.0, 2.2), (60.0, 5.0, 6.6), (61.7, 5.0, 2.2)]          # west, ceiling, east
 S06_WALL = (66.5, 13.0, 16.0)                                               # x, y0, y1
-S06_PLACARDS = [("7", 65.2, 16.6), ("2", 65.2, 15.2), ("9", 65.2, 13.8)]
+# One above the other on a board past the open end of the wall (its Y 16 end). A lean
+# moves the eye 22 cm and no more, so they hang just out of sight from the yellow floor.
+S06_PLACARDS = [("7", 64.3, 16.5, 2.1), ("2", 64.3, 16.5, 1.55), ("9", 64.3, 16.5, 1.0)]     # digit, x, y, height
+S06_BOARD = (64.15, 16.2, 64.25, 16.8, 0.6, 2.5)                             # x0, y0, x1, y1, z0, z1
+LEAN_M = 0.22                                                               # UQRFPViewComponent::MaxLeanOffsetY
 S10_LANE = (56.5, 8.0, 59.5, 19.0)
 S10_TARGETS = [(58.0, 14.0), (58.0, 11.0), (58.0, 8.0)]                     # 5, 8 and 11 m from the line at Y 19
 S10_BACKSTOP_Y = 7.5
 S11_PAD = (61.0, 15.0, 1.3)
 S04_WALL = (78.0, 12.5, 84.0, 13.0, 1.1)
 S05_DUCT = (70.0, 14.0, 76.0, 16.0, 1.2)
-# Lockers: (x, y, yaw, prompt, grant spec, station whose exit strips the items)
+# Lockers: (x, y, yaw of the front, prompt, grant spec, station whose exit strips the items)
 LOCKERS = [
-    ("PRO_Locker_S07", 61.5, 18.7, 180, "Sign for your kit", "FOD_FIELD_RATION:1:slot2;EQP_CANTEEN:1:slot3:ml250", ""),
-    ("PRO_Rack_S10", 58.0, 18.8, 180, "Draw a pistol", "WPN_SERVICE_PISTOL:1:slot4:rounds4;AMO_PISTOL:12", "S10"),
-    ("PRO_AxeBox_S11", 60.1, 15.0, 90, "Take the crash axe", "EQP_HATCHET_T1:1:slot5", "S11"),
+    ("PRO_Locker_S07", 61.5, 18.45, -90, "Sign for your kit", "FOD_FIELD_RATION:1:slot2;EQP_CANTEEN:1:slot3:ml250", ""),
+    ("PRO_Rack_S10", 58.0, 18.8, -90, "Draw a pistol", "WPN_SERVICE_PISTOL:1:slot4:rounds4;AMO_PISTOL:12", "S10"),
+    ("PRO_AxeBox_S11", 60.1, 15.0, 0, "Take the crash axe", "EQP_HATCHET_T1:1:slot5", "S11"),
 ]
 
 MESH = {
@@ -220,6 +225,22 @@ def check_layout():
     window = WINDOWS["BayC"]
     if not window[0] < seen[614][0] < window[1]:
         problems.append("cradle 614 does not face the Long Window")
+
+    # S06: from the yellow floor, leaning past the open end of the wall, every number can be read.
+    wall_x, _, wall_end = S06_WALL
+    cover = STATIONS["S06"]["cover"]
+    corner = wall_x - WALL / 2
+    for digit, px, py, _ in S06_PLACARDS:
+        spots = 0
+        for step in range(12):
+            x = max(cover[0], wall_x + WALL / 2 + 0.35) + step * 0.05
+            y = cover[3] - 0.1
+            away = math.hypot(px - x, py - y)
+            eye = (x + LEAN_M * (y - py) / away, y + LEAN_M * (x - px) / away)
+            at_corner = eye[1] + (py - eye[1]) * (eye[0] - corner) / (eye[0] - px)
+            spots += at_corner > wall_end + 0.02
+        if spots < 6:
+            problems.append("S06: the %s can hardly be read from the yellow floor (%d of 12 spots)" % (digit, spots))
 
     # Passengers.
     passengers = rows("DT_ProloguePassengers.csv")
@@ -652,8 +673,11 @@ def _build_well():
     _box(x - WALL / 2, y0, 0, x + WALL / 2, y1, 2.6, "Hull", (), "Stations")
     cover = STATIONS["S06"]["cover"]
     _box(cover[0], cover[1], 0, cover[2], cover[3], 0.015, "Yellow", (), "Stations", False)
-    for index, (digit, px, py) in enumerate(S06_PLACARDS, 1):
-        _text(digit, px, py, 1.5, 0, 60.0, (1.0, 0.2, 0.15), ("PRO_S06_Placard_%d" % index,), "Stations")
+    b = S06_BOARD
+    _box(b[0], b[1], b[4], b[2], b[3], b[5], "Charcoal", (), "Stations")
+    _box(b[0], (b[1] + b[3]) / 2 - 0.04, 0, b[2], (b[1] + b[3]) / 2 + 0.04, b[4], "Hull", (), "Stations")
+    for index, (digit, px, py, h) in enumerate(S06_PLACARDS, 1):
+        _text(digit, px, py, h, 0, 45.0, (1.0, 0.2, 0.15), ("PRO_S06_Placard_%d" % index,), "Stations")
     # S07 locker, S09 bench.
     _prop("rack", 61.5, 18.6, 0, 180)
     _prop("panel", 62.6, 18.85, 1.2, -90)

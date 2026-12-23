@@ -203,7 +203,7 @@ namespace QRLegacy
 		case QRMorale::Disorder: return "the heads change every other day";
 		case QRMorale::Raids:    return "they run from every raid, and there is always another one";
 		case QRMorale::Thirsty:  return "there is nothing to drink";
-		case QRMorale::Beliefs:  return "they don't agree with what this camp does";
+		case QRMorale::Beliefs:  return "they can't live with how things are run here";
 		default:                 return "they have stopped believing in this place";
 		}
 	}
@@ -218,7 +218,7 @@ namespace QRLegacy
 		case QRMorale::Disorder: return "the heads changed every other day";
 		case QRMorale::Raids:    return "we ran from every raid, and there was always another one";
 		case QRMorale::Thirsty:  return "there was nothing to drink";
-		case QRMorale::Beliefs:  return "we didn't agree with what was done there";
+		case QRMorale::Beliefs:  return "we couldn't live with how things were run there";
 		default:                 return "we had stopped believing in it";
 		}
 	}
@@ -234,7 +234,7 @@ namespace QRLegacy
 		case QRMorale::Disorder: return "heads who stay in their offices";
 		case QRMorale::Raids:    return "no raid that people had to run from";
 		case QRMorale::Thirsty:  return "water for two days in the casks";
-		case QRMorale::Beliefs:  return "a camp that does things they can live with";
+		case QRMorale::Beliefs:  return "a camp run more the way they'd want it";
 		default:                 return "a camp in good spirits";
 		}
 	}

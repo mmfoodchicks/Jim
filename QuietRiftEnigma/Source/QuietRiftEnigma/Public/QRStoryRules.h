@@ -235,7 +235,7 @@ namespace QRStory
 		{"MQ_010", 2, "Smoke, Clay, and Metal",
 			"With metal and fired clay the camp can start on real tools.",
 			{{"Build an Anvil Forge", F_Forge, 1}, {"Build a Kiln Furnace", F_Kiln, 1}},
-			"Both need research first. The Research Bench lists what each project wants, including a part you must find in the wrecks.",
+			"Both need research first. The Research Bench lists what each project takes, including a part you must find in the wrecks.",
 			"The camp works metal and clay now. The builders' morale rose.", Status::Works,
 			"Both stations, as designed. The payoff is the Engineering team's morale.",
 			false, F_None, Where::Nowhere, 0.f, RoleEngineer, 5.f},
@@ -666,7 +666,7 @@ namespace QRStory
 		int MissionsDone = 0, Chapters = SheetRows;
 		int Way = 0, Tries = 0;             // Root Cause: QRRoot::EWay (0 = no site was left) and how often it went wrong first
 		int CapitalDay = 0;                 // the day Obscura was found, 0 = never
-		int Voss = 0, VossDay = 0;          // QRCampHome::Fate: 1 dead, 2 held, 3 on terms
+		int Imrie = 0, ImrieDay = 0;          // QRCampHome::Fate: 1 dead, 2 held, 3 on terms
 		int Relays = 0, SitesBurned = 0;    // Remnant sites, as they are now
 	};
 
@@ -714,11 +714,11 @@ namespace QRStory
 			Out.push_back(Camps);
 		}
 		if (O.CapitalDay > 0) Out.push_back("On day " + std::to_string(O.CapitalDay) + " you stood before Obscura, where the raids come from.");
-		if (O.Voss > 0 && O.VossDay > 0)
+		if (O.Imrie > 0 && O.ImrieDay > 0)
 		{
-			const std::string Day = std::to_string(O.VossDay);
-			Out.push_back(O.Voss == 1 ? "On day " + Day + " " QR_DIRECTOR " was killed." :
-				O.Voss == 2 ? QR_DIRECTOR " has been a prisoner in your camp since day " + Day + "." :
+			const std::string Day = std::to_string(O.ImrieDay);
+			Out.push_back(O.Imrie == 1 ? "On day " + Day + " " QR_DIRECTOR " was killed." :
+				O.Imrie == 2 ? QR_DIRECTOR " has been a prisoner in your camp since day " + Day + "." :
 				"On day " + Day + " " QR_DIRECTOR " agreed to leave the colony alone, and he has.");
 		}
 		if (O.Relays > 0 || O.SitesBurned > 0)

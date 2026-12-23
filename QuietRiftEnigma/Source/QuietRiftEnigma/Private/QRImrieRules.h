@@ -1,13 +1,13 @@
 #pragma once
 
-// Director Voss and his patience. The capital's anger (0 to 100) rises when
+// Director Imrie and his patience. The capital's anger (0 to 100) rises when
 // its posts fall, when somebody meddles at the Remnant sites and when the
 // colony learns what the Remnant left. At WarnAt he lets the colony know, at
 // ComesAt he says it once more, and then his own guard comes: few, straight
 // here, and they never turn back. Who keeps quiet is forgotten again.
-// Engine-free; tested by Tools/Tests/voss_rules.cpp.
+// Engine-free; tested by Tools/Tests/imrie_rules.cpp.
 
-namespace QRVoss
+namespace QRImrie
 {
 	constexpr float WarnAt        = 40.0f;
 	constexpr float ComesAt       = 75.0f;
@@ -50,7 +50,8 @@ namespace QRVoss
 		if (M.Told == 2) M.Notice += Hours;
 
 		if (M.Told > 0 && M.Anger < ForgottenAt) { M.Told = 0; M.Notice = 0.0f; return Beat::Forgotten; }
-		if (M.Told < 2 && M.Anger >= ComesAt) { M.Told = 2; M.Notice = 0.0f; return Beat::Last; }
+		// He only says his guard is getting ready when there is one.
+		if (M.Told < 2 && M.Anger >= ComesAt && bCanCome) { M.Told = 2; M.Notice = 0.0f; return Beat::Last; }
 		if (M.Told < 1 && M.Anger >= WarnAt) { M.Told = 1; return Beat::Warn; }
 		// He thinks better of it when the colony kept quiet after the last word.
 		if (M.Told == 2 && M.Anger < WarnAt) { M.Told = 1; M.Notice = 0.0f; }

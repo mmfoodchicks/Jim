@@ -268,7 +268,7 @@ bool UQRCaptiveDirector::GivesUp(UQRRaidPartyAI& Fighter)
 	FQRCaptiveSaveData Row;
 	Row.Id       = FGuid::NewGuid();
 	Row.Who      = static_cast<uint8>(What);
-	Row.Called   = What == Who::Director ? FString(ANSI_TO_TCHAR(QRCampHome::VossName))
+	Row.Called   = What == Who::Director ? FString(ANSI_TO_TCHAR(QRCampHome::ImrieName))
 		: QRCaptives::Name(GetWorld(), Record, static_cast<uint32>(FMath::Rand()));
 	Row.CampId   = Camp && Camp->Sim ? Camp->Sim->CampId : NAME_None;
 	Row.CampName = Camp ? Camp->DisplayName.ToString() : FString();
@@ -612,7 +612,7 @@ FString UQRCaptiveDirector::Answer(AQRCharacter* Player, AQRCaptive* To, int32 A
 		bDone = true;
 		return TEXT("\"All right. Where do I sleep?\"");
 	case Terms:
-		if (Camp) Camp->SettleVoss(static_cast<uint8>(QRCampHome::Fate::Terms));
+		if (Camp) Camp->SettleImrie(static_cast<uint8>(QRCampHome::Fate::Terms));
 		if (Mode->VanguardConcordat) Mode->VanguardConcordat->RaiseHostility(-Mode->VanguardConcordat->HostilityScore);
 		SendHome(Row, true);
 		bDone = true;
@@ -663,7 +663,7 @@ void UQRCaptiveDirector::Died(AQRCaptive& Body, AQRCharacter* By)
 	const Who W = static_cast<Who>(Row.Who);
 	if (Camp && (W == Who::Leader || W == Who::Director))
 	{
-		if (Row.bCounted && W == Who::Director) Camp->SettleVoss(static_cast<uint8>(QRCampHome::Fate::Dead));
+		if (Row.bCounted && W == Who::Director) Camp->SettleImrie(static_cast<uint8>(QRCampHome::Fate::Dead));
 		else Camp->OnLeaderDied();
 	}
 	if (!By || !Mode) return;

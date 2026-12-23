@@ -14,9 +14,11 @@
 #include "QRGameMode.h"
 #include "QRSaveTypes.h"
 #include "QRBootLog.h"
+#include "QRPlantRules.h"
 #include "Flora/QRFlora_AsterbarkTree.h"
 #include "Flora/QRFlora_BlackstemReed.h"
 #include "Flora/QRFlora_CinderThorn.h"
+#include "Flora/QRFlora_FarPlants.h"
 #include "Flora/QRFlora_FerricBloom.h"
 #include "Flora/QRFlora_GlasbarkTree.h"
 #include "Flora/QRFlora_IronbrineCups.h"
@@ -164,6 +166,13 @@ void AQRResourceStreamer::BuildRosters()
 	Add(TEXT("ColdBasins"),     { Nullmint },                             { K::Frostspark, K::BrineCrust, K::Stone });
 	Add(TEXT("CanyonWebs"),     { Rustcap, Velvetspine },                 { K::Razorstone, K::Darkglass, K::Stone });
 	Add(TEXT("RidgeShadows"),   { Velvetspine, Lantern, Smokebark },      { K::Darkglass, K::Stone });
+	for (const QRPlant::FStand& One : QRPlant::Stands)
+	{
+		FQRResourceRoster& R = Rosters.FindChecked(FName(UTF8_TO_TCHAR(One.Biome.data())));
+		R.RareShare = One.Share;
+		R.Rare = One.Plant == "Knifeleaf" ? AQRFlora_KnifeleafFan::StaticClass() : One.Plant == "SilkCyst" ? AQRFlora_SilkCystVine::StaticClass()
+			: One.Plant == "EmberLace" ? AQRFlora_EmberLace::StaticClass() : AQRFlora_CrystalLichen::StaticClass();
+	}
 	// The damp ones of the deep biomes hold a Mawcap Prime now and then.
 	for (const TCHAR* Damp : { TEXT("ColdBasins"), TEXT("CanyonWebs") }) Rosters.FindChecked(FName(Damp)).bMawcapPrime = true;
 }
@@ -175,7 +184,10 @@ void AQRResourceStreamer::PreloadMeshes()
 	TSet<UClass*> Seen;
 	for (const TPair<FName, FQRResourceRoster>& Pair : Rosters)
 	{
-		for (UClass* C : Pair.Value.Flora)
+		TArray<UClass*> Kinds = Pair.Value.Flora;
+		Kinds.Add(Pair.Value.Rare);
+		Kinds.Add(AQRFlora_ThreadmoldSheet::StaticClass());
+		for (UClass* C : Kinds)
 		{
 			if (!C || Seen.Contains(C)) continue;
 			Seen.Add(C);
@@ -459,6 +471,10 @@ void AQRResourceStreamer::BuildTileSlots(const FIntPoint& Tile, TArray<FQRResour
 			{
 				S.FloraClass = AQRFlora_MawcapBloomPrime::StaticClass();
 			}
+			else if (R->Rare && QRFaunaCells::Unit(QRFaunaCells::Key(WorldSeed, Tile.X, Tile.Y, i, 23)) < R->RareShare)
+			{
+				S.FloraClass = R->Rare;
+			}
 		}
 		else
 		{
@@ -662,7 +678,9 @@ void AQRResourceStreamer::BuildTileSlots(const FIntPoint& Tile, TArray<FQRResour
 		{
 			float Ang = PRng.FRandRange(0.0f, 2.0f * PI);
 			if (bBoreHost) Ang = AQRMinorPOIActor::AngleClearOfBoreEight(Ang, HostYaw);
-			const float Rad = PRng.FRandRange(1200.0f, 3000.0f);   // clear of the landmark mesh
+			// Clear of the landmark mesh; an old camp's floors are smaller.
+			const bool bOldCamp = P.ArchetypeId == TEXT("AbandonedCamp");
+			const float Rad = PRng.FRandRange(bOldCamp ? 750.0f : 1200.0f, bOldCamp ? 1200.0f : 3000.0f);
 			FQRResourceSlot S;
 			S.Slot       = QRPOISlotBase + k * 16 + n;
 			S.XY         = FVector2D(P.WorldLocation.X, P.WorldLocation.Y) + FVector2D(FMath::Cos(Ang), FMath::Sin(Ang)) * Rad;
@@ -683,7 +701,7 @@ void AQRResourceStreamer::BuildTileSlots(const FIntPoint& Tile, TArray<FQRResour
 		Cave->ListOre(Ore);
 		for (const AQRCave::FOre& One : Ore)
 		{
-			if (One.Nth >= 32 || TileAt(One.Where) != Tile) continue;
+			if (One.Nth >= 20 || TileAt(One.Where) != Tile) continue;
 			FQRResourceSlot S;
 			S.Slot    = QRCaveSlotBase + Cave->GetIndex() * 32 + One.Nth;
 			S.XY      = FVector2D(One.Where);
@@ -691,6 +709,19 @@ void AQRResourceStreamer::BuildTileSlots(const FIntPoint& Tile, TArray<FQRResour
 			S.Variant = One.Nth * 7 + Cave->GetIndex();
 			S.Yaw     = float(One.Yaw);
 			S.Floor   = One.Where.Z;
+			Out.Add(S);
+		}
+		// What grows in the dark has the last twelve numbers.
+		Cave->ListGrowth(Ore);
+		for (const AQRCave::FOre& One : Ore)
+		{
+			if (One.Nth >= 12 || TileAt(One.Where) != Tile) continue;
+			FQRResourceSlot S;
+			S.Slot       = QRCaveSlotBase + Cave->GetIndex() * 32 + 20 + One.Nth;
+			S.XY         = FVector2D(One.Where);
+			S.FloraClass = One.bLichen ? AQRFlora_CrystalLichen::StaticClass() : AQRFlora_ThreadmoldSheet::StaticClass();
+			S.Yaw        = float(One.Yaw);
+			S.Floor      = One.Where.Z;
 			Out.Add(S);
 		}
 	}
@@ -811,7 +842,7 @@ AQRHarvestableBase* AQRResourceStreamer::SpawnSlot(const FIntPoint& Tile, const 
 			if (Charges > 0) Node->RestoreWork(Mem->Work);
 		}
 	}
-	if (S.Floor.IsSet())
+	if (S.Floor.IsSet() && !S.FloraClass)   // cutting a plant loosens no roof
 		if (AQRCave* Cave = AQRCave::At(W, Loc + FVector(0.0, 0.0, 70.0))) Cave->Mind(Node);
 	return Node;
 }

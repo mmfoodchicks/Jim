@@ -55,6 +55,15 @@ namespace QRCreed
 	{
 		return std::clamp(2.f*Camp[Of.First]+1.4f*Camp[Of.Second]-1.8f*Camp[Of.Not],-1.f,1.f);
 	}
+	// What they mind most about a camp, and which way: bMore = the camp does too
+	// little of what they care about, else too much of what they can't stand.
+	struct FQuarrel { int Axis=-1; bool bMore=false; };
+	constexpr FQuarrel QuarrelOf(const FHeart& Of,const float (&Camp)[Axes])
+	{
+		const float By[3]={2.f*Camp[Of.First],1.4f*Camp[Of.Second],-1.8f*Camp[Of.Not]};
+		const int Worst=By[0]<=By[1] ? (By[0]<=By[2] ? 0 : 2) : (By[1]<=By[2] ? 1 : 2);
+		return By[Worst]>=0.f ? FQuarrel{} : FQuarrel{Worst==0 ? Of.First : Worst==1 ? Of.Second : Of.Not,Worst!=2};
+	}
 	// How much one deed means to them: the same weights, for one axis.
 	constexpr float Cares(const FHeart& Of,int Axis)
 	{

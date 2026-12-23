@@ -73,7 +73,7 @@ namespace QRMorale
 		case Disorder: return "the heads change every other day";
 		case Raids:    return "I run from every raid, and there is always another one";
 		case Thirsty:  return "there is nothing to drink";
-		case Beliefs:  return "I don't agree with what this camp does";
+		case Beliefs:  return "I can't live with how things are run here";
 		default:       return "I have stopped believing in this place";
 		}
 	}
@@ -89,7 +89,7 @@ namespace QRMorale
 		case Disorder: return "Leave the heads in their offices";
 		case Raids:    return "Beat a raid off, and give them a safe room to sit it out in";
 		case Thirsty:  return "Fill a Water Cask or build a Rain Catcher";
-		case Beliefs:  return "Do something they care about";
+		case Beliefs:  return "Run the camp more the way they'd like";
 		default:       return "Raise the mood of the camp";
 		}
 	}

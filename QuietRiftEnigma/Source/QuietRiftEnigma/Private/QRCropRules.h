@@ -108,6 +108,36 @@ namespace QRCrop
 		return Best;
 	}
 
+	// ── What can be sown ──────────────────────────────────────────
+	// One piece is the seed. Encyclopedia, Farming 4.5: unknown crops go into a
+	// quarantine plot, classified ones into production. Hours and yields are
+	// ours, about the same food a day for each (nullmint is medicine).
+	struct FCrop
+	{
+		std::string_view Id;
+		float Hours;          // to a ripe crop
+		float Times;          // pieces, on the farmer's four
+		bool  bThirsty;       // quick beside water, slow without
+		bool  bWild;          // a trial first, unless people know the food
+	};
+	inline constexpr FCrop Crops[]={
+		{"FOD_LATTICE_TUBER",      72.f, 1.f,   false, false},   // the crew's own, from the first day
+		{"FOD_POTATO_EARTH",       72.f, 1.f,   false, false},
+		{"FOD_REED_GRAIN",         84.f, 1.75f, true,  true},
+		{"FOD_LANTERN_BERRY_RIPE", 60.f, 3.f,   false, true},
+		{"FOD_MELTPOD_GEL",        84.f, 1.5f,  true,  true},
+		{"FOD_NULLMINT_NODE",      96.f, 1.f,   false, true},
+		{"FOD_MAWCAP_CAP",         96.f, 1.f,   true,  true},
+		{"FOD_RUSTCAP_CAP",        72.f, 2.f,   false, true}};
+	constexpr const FCrop* FindCrop(std::string_view Id)
+	{
+		for (const FCrop& One : Crops) if (One.Id==Id) return &One;
+		return nullptr;
+	}
+	constexpr float Pace(bool bThirsty, bool bWater) { return !bThirsty ? 1.f : bWater ? 1.25f : .8f; }
+	// A trial gives one piece and the answer, and dusts the beds around it.
+	constexpr float TrialSpores=.5f;
+
 	// ── What stands on the bed ────────────────────────────────────
 	// The bed shows its crop, so one look tells what the prompt says. The
 	// design gives no stages, spacing or sizes: every number here is ours.
@@ -135,7 +165,7 @@ namespace QRCrop
 		return Has(Crop,"LATTICE") || Has(Crop,"TUBER") || Has(Crop,"BULB") ? Plant::Bulb
 			: Has(Crop,"REED") || Has(Crop,"GRAIN") || Has(Crop,"FIBER") ? Plant::Reed
 			: Has(Crop,"MAWCAP") || Has(Crop,"RUSTCAP") ? Plant::Cap
-			: Has(Crop,"BRINE") ? Plant::Cup
+			: Has(Crop,"BRINE") || Has(Crop,"MELTPOD") ? Plant::Cup
 			: Has(Crop,"THORN") ? Plant::Thorn : Plant::Leaf;
 	}
 	// The room a ripe plant gets, cm. A model is scaled to fit inside it,

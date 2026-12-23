@@ -16,7 +16,7 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "CinderThorn")
 	float ThornPierceDamage = 15.0f;
 
-	// Whether harvester has glove protection (set by equipment check)
+	// Work gloves take the thorns (QRPlantTouch::Reach)
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "CinderThorn")
 	bool bRequiresProtectiveGloves = true;
 

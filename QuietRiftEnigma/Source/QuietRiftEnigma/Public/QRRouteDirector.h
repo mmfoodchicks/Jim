@@ -54,6 +54,7 @@ private:
 		double PauseUntil = 0.0;
 		double BestCm = 0.0;       // nearest to the goal so far
 		double BestAt = 0.0;
+		double Owed = 0.0;         // seconds of a skipped night still to walk
 		int32 Missing = 0;         // beats without one of the two depots
 		FString Line;
 	};
@@ -83,7 +84,7 @@ private:
 
 	FQRRoutesSaveData Record;
 	TMap<int32, FLive> Live;
-	double LastLook = 0.0;
+	double LastLook = -1.0;    // game hours
 	double NextSlow = 0.0;
 	bool bRaid = false;
 	bool bSlow = false;

@@ -1,7 +1,6 @@
 #include "Flora/QRFlora_CinderThorn.h"
 #include "Engine/StaticMesh.h"
-#include "QRSurvivalComponent.h"
-#include "Kismet/GameplayStatics.h"
+#include "QRPlantTouch.h"
 
 AQRFlora_CinderThorn::AQRFlora_CinderThorn()
 {
@@ -24,14 +23,9 @@ void AQRFlora_CinderThorn::OnHarvest_Implementation(AActor* Harvester)
 {
 	if (!Harvester) return;
 	if (bRequiresProtectiveGloves)
-	{
-		// Check for glove equipment tag — if absent, deal thorn pierce damage
-		// This check is done via survival component
-		UQRSurvivalComponent* Survival = Harvester->FindComponentByClass<UQRSurvivalComponent>();
-		if (Survival)
-		{
-			Survival->ApplyDamage(ThornPierceDamage);
-		}
-	}
+		QRPlantTouch::Reach(Harvester, ThornPierceDamage,
+			NSLOCTEXT("QR", "CinderHand", "The thorns go into your hands. Work gloves would stop them."));
+	// The pods break as well, and their ash is not good to breathe.
+	QRPlantTouch::Dust(this, AshPodToxinRadius, 0.4f, 5.0f);
 	Super::OnHarvest_Implementation(Harvester);
 }

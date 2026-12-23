@@ -40,6 +40,8 @@ public:
 
 	// The next key or mouse button belongs to this row. Esc leaves it as it is.
 	void AskKey(int32 Row);
+	// The page waits for a key right now (the pad must not type into it).
+	static bool IsAskingForKey();
 
 protected:
 	virtual TSharedRef<SWidget> RebuildWidget() override;

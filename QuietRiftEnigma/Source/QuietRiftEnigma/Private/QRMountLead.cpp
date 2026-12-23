@@ -379,7 +379,7 @@ bool UQRMountHusbandryComponent::Interact(AQRCharacter* By)
 	if (!Animal || !By || !By->Inventory || !Animal->HasAuthority() || Animal->IsDead()) return false;
 	if (Drover.IsValid())
 	{
-		Say(By, Called(true) + TEXT(" is on a round with a porter."));
+		Say(By, Called(true) + TEXT(" is out on a supply run with a porter."));
 		return false;
 	}
 	AQRDepotActor* Depot = nullptr;

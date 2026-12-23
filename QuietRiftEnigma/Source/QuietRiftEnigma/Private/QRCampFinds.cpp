@@ -156,7 +156,8 @@ void UQRCampLife::FindDay(int32 Days)
 {
 	const AQRGameMode* GM = Mode();
 	if (GM->bCreativeMode) return;
-	if (GM->DayNumber == 2) PartWays();
+	// Days can be skipped, also this one.
+	if (GM->DayNumber >= 2 && GM->DayNumber - Days < 2) PartWays();
 	UQRNeighbourDirector* Gate = UQRNeighbourDirector::Get(this);
 	if (Gate && FMath::FRand() < QRFind::PerDay(HowItLooks()) * FMath::Min(Days, 2)) Gate->DrawnHere(QRFind::Together);
 }

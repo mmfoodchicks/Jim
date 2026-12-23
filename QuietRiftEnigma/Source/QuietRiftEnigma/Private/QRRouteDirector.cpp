@@ -131,8 +131,10 @@ void UQRRouteDirector::Look()
 	UWorld* World = GetWorld();
 	if (!Mode || !World || Mode->IsWorldBuildActive()) return;
 	const double Clock = World->GetTimeSeconds();
-	const double Seconds = LastLook > 0.0 ? FMath::Clamp(Clock - LastLook, 0.0, 5.0) : 0.0;
-	LastLook = Clock;
+	// By the game's clock, so a night slept through counts for them too.
+	const double Hours = Mode->GetTotalGameHours();
+	const double Seconds = LastLook >= 0.0 ? FMath::Clamp((Hours - LastLook) * 50.0, 0.0, 72.0 * 50.0) : 0.0;
+	LastLook = Hours;
 	if (Record.Routes.IsEmpty()) return;
 	bSlow = Clock >= NextSlow;
 	if (bSlow)
@@ -171,12 +173,13 @@ bool UQRRouteDirector::Think(FQRRouteSaveData& Row, FLive& Now, double Seconds)
 	{
 		if (++Now.Missing < 5) return true;
 		if (Mode->MissionDirector) Mode->MissionDirector->TellAll(FText::FromString(FString::Printf(
-			TEXT("A round is off: %s is gone."), Home ? TEXT("the depot it goes to") : TEXT("the depot it starts from"))));
+			TEXT("A supply run is off: %s is gone."), Home ? TEXT("the depot it goes to") : TEXT("the depot it starts from"))));
 		return false;
 	}
 	Now.Missing = 0;
 	if (At == EStep::Home)
 	{
+		Now.Owed = 0.0;
 		if (bSlow) AtHome(Row, Now, *Home, *There);
 		return true;
 	}
@@ -193,7 +196,8 @@ bool UQRRouteDirector::Think(FQRRouteSaveData& Row, FLive& Now, double Seconds)
 		return true;
 	}
 	if (Now.Who.Get() != Who) Rebind(Row, Now, *Who);
-	if (GetWorld()->GetTimeSeconds() < Now.PauseUntil) return true;
+	if (Seconds > 30.0) Now.Owed = Seconds;   // the clock jumped
+	if (GetWorld()->GetTimeSeconds() < Now.PauseUntil && Now.Owed <= 0.0) return true;
 
 	if (At == EStep::Hitch) FetchSled(Row, Now, *Who, *Home);
 	else if (At == EStep::Load)
@@ -226,7 +230,7 @@ void UQRRouteDirector::AtHome(FQRRouteSaveData& Row, FLive& Now, AQRDepotActor& 
 	const double Hour = Mode->GetTotalGameHours();
 	if (Hour < Row.NextHour)
 	{
-		if (Now.Line.IsEmpty() || Row.Rounds > 0) Now.Line = TEXT("Between two rounds.");
+		if (Now.Line.IsEmpty() || Row.Rounds > 0) Now.Line = TEXT("Between two runs.");
 		return;
 	}
 	const double Far = FVector::Dist2D(Row.From, Row.To) / 100.0;
@@ -242,8 +246,8 @@ void UQRRouteDirector::AtHome(FQRRouteSaveData& Row, FLive& Now, AQRDepotActor& 
 	if (Who->ColonistRole != EQRNPCRole::Hauler) { Now.Line = Name + TEXT(" has another job now."); return; }
 	if (Who->IsSpent()) { Now.Line = Name + TEXT(" is worn out and sleeps first."); return; }
 	if (!Fit(*Who)) { Now.Line = Name + TEXT(" is busy, hurt or away."); return; }
-	if (Mode->Weather && Mode->Weather->KeepsPeopleIn()) { Now.Line = TEXT("Nobody sets out in this weather, or with a storm on the way."); return; }
-	if (bRaid) { Now.Line = TEXT("Nobody leaves while there are raiders about."); return; }
+	if (Mode->Weather && Mode->Weather->KeepsPeopleIn()) { Now.Line = TEXT("The weather is too bad, or a storm is close. They set out when it clears."); return; }
+	if (bRaid) { Now.Line = TEXT("They stay in until the raiders are gone."); return; }
 	if (Who->Brain->State != EQRNPCBrainState::Work || (Far >= QRRoute::LongM && !QRMap::CanLeave(Mode->GetDayProgress())))
 	{
 		Now.Line = TEXT("They set out in the morning.");
@@ -363,11 +367,12 @@ void UQRRouteDirector::Travel(FQRRouteSaveData& Row, FLive& Now, AQRNPCColonist&
 	const FString Way = TEXT("On the way to ") + Goal.DisplayName.ToString();
 	float Kg = 0.0f;
 	const float Slow = QRRoute::Slow(EWith(Row.With), LoadShare(Holds(Row, Now, Who), Kg));
-	if (Now.bShown)
+	const double Walk = FMath::Max(Seconds, Now.Owed);
+	if (Now.bShown && Now.Owed <= 0.0)
 	{
 		if (Who.Brain->IsFollowing() || Who.Brain->IsHolding())
 		{
-			Now.Line = TEXT("Stopped on the way, by your order.");
+			Now.Line = TEXT("They have stopped, by your order.");
 			Now.BestAt = Clock;
 			return;
 		}
@@ -410,12 +415,16 @@ void UQRRouteDirector::Travel(FQRRouteSaveData& Row, FLive& Now, AQRNPCColonist&
 		const QRWeather::ESky Sky = QRSky::Now(this, Strength);
 		if (QRWeather::HoldsUp(Sky, Strength))
 		{
+			Now.Owed = 0.0;
 			Who.WorkReport = Now.Line = FString::Printf(TEXT("%s, held up by the %s"), *Way, ANSI_TO_TCHAR(QRWeather::Name(Sky)));
 			return;
 		}
 		FVector Here = Who.GetActorLocation();
 		const double Left = FVector::Dist2D(Here, To);
-		const double Go = FMath::Min(Left, QRRoute::ClockMps * Slow * 100.0 * Seconds);
+		const double Go = FMath::Min(Left, QRRoute::ClockMps * Slow * 100.0 * Walk);
+		// What is left of the night goes into the next stretch.
+		Now.Owed = Now.Owed > 0.0 ? FMath::Max(0.0, Now.Owed - Go / FMath::Max(1.0, QRRoute::ClockMps * Slow * 100.0)) : 0.0;
+		if (Left - Go > ReachCm) Now.Owed = 0.0;
 		const FVector Dir = (To - Here).GetSafeNormal2D();
 		Here += Dir * Go;
 		FVector Floor;
@@ -712,17 +721,17 @@ FString UQRRouteDirector::Start(const AQRDepotActor& From, const FString& Spec, 
 	using namespace QRRoundWork;
 	TArray<FString> Part;
 	Spec.ParseIntoArray(Part, TEXT(" "));
-	if (Part.Num() < 5) return TEXT("Say where the round goes first.");
+	if (Part.Num() < 5) return TEXT("Say where the run goes first.");
 	const FVector Place(FCString::Atod(*Part[0]), FCString::Atod(*Part[1]), 0.0);
 	const int32 Takes = FCString::Atoi(*Part[2]), Brings = FCString::Atoi(*Part[3]), With = FCString::Atoi(*Part[4]);
 	const AQRDepotActor* To = nullptr;
 	for (const AQRDepotActor* It : UQRColonyActorIndex::Depots(this))
 		if (It->TakesDeliveries() && FVector::DistSquared2D(It->GetActorLocation(), Place) < FMath::Square(SameDepotCm)) To = It;
 	if (!To || !From.TakesDeliveries()) return TEXT("That depot is gone.");
-	if (Record.Routes.Num() >= QRRoute::Most) return FString::Printf(TEXT("There are %d rounds already. End one first."), QRRoute::Most);
+	if (Record.Routes.Num() >= QRRoute::Most) return FString::Printf(TEXT("There are %d supply runs already. End one first."), QRRoute::Most);
 	const double Far = FVector::Dist2D(From.GetActorLocation(), To->GetActorLocation()) / 100.0;
 	if (Far < QRRoute::MinM) return TEXT("That is so near that the porters see to it anyway.");
-	if (Far > QRRoute::MaxM) return TEXT("Nobody walks that far with a load. Three kilometres is the most.");
+	if (Far > QRRoute::MaxM) return TEXT("That is too far with a load. The most is three kilometres.");
 	if (!QRRoute::IsGood(Takes) && !QRRoute::IsGood(Brings)) return TEXT("Say what they carry, there or back.");
 	if (With < 0 || With >= QRRoute::WithCount) return TEXT("Say how they carry it.");
 	FQRRouteSaveData Row;
@@ -740,27 +749,27 @@ FString UQRRouteDirector::Start(const AQRDepotActor& From, const FString& Spec, 
 			if (It->bRecruited && !It->IsColonistDead() && It->DisplayName.ToString().Equals(Asked, ESearchCase::IgnoreCase)) Row.Who = It->DisplayName.ToString();
 		if (Row.Who.IsEmpty()) return TEXT("They are no longer one of us.");
 		if (Record.Routes.ContainsByPredicate([&Row](const FQRRouteSaveData& R) { return !R.bAnybody && R.Who == Row.Who; }))
-			return Row.Who + TEXT(" has a round already.");
+			return Row.Who + TEXT(" has a supply run already.");
 		Row.bAnybody = false;
 	}
 	Record.Routes.Add(Row);
 	NextSlow = 0.0;
 	bDone = true;
-	return FString::Printf(TEXT("A round to %s, %s from here. They set out as soon as they can."), *To->DisplayName.ToString(), *Metres(Far * 100.0));
+	return FString::Printf(TEXT("A supply run to %s, %s from here. They set out as soon as they can."), *To->DisplayName.ToString(), *Metres(Far * 100.0));
 }
 
 FString UQRRouteDirector::Stop(const AQRDepotActor& At, int32 Id, bool& bDone)
 {
 	FQRRouteSaveData* Row = Record.Routes.FindByPredicate([Id](const FQRRouteSaveData& R) { return R.Id == Id; });
 	if (!Row || (FVector::DistSquared2D(Row->From, At.GetActorLocation()) > 90000.0 && FVector::DistSquared2D(Row->To, At.GetActorLocation()) > 90000.0))
-		return TEXT("That round is over already.");
+		return TEXT("That run is over already.");
 	bDone = true;
 	Row->bEnds = true;
-	if (QRRoute::Underway(QRRoute::EStep(Row->Step))) return TEXT("They come home with what they have, and that was the last round.");
+	if (QRRoute::Underway(QRRoute::EStep(Row->Step))) return TEXT("They come home with what they have, and that was the last run.");
 	FLive& Now = Live.FindOrAdd(Id);
 	Release(*Row, Now);
 	Step(*Row, Now, uint8(QRRoute::EStep::Home));
-	return TEXT("The round is off.");
+	return TEXT("The supply run is off.");
 }
 
 void UQRRouteDirector::Publish(TArray<FQRRouteNote>& Routes, TArray<FQRStoreNote>& Stores) const
@@ -787,7 +796,7 @@ void UQRRouteDirector::Publish(TArray<FQRRouteNote>& Routes, TArray<FQRStoreNote
 		Note.Text = FString::Printf(TEXT("Out: %s, back: %s. %s %s.\n%s"), Goods(Row.Takes), Goods(Row.Brings),
 			Row.Who.IsEmpty() ? TEXT("Whoever is free") : *Row.Who, ANSI_TO_TCHAR(QRRoute::WithWords(EWith(Row.With))),
 			Now && !Now->Line.IsEmpty() ? *Now->Line : TEXT("Getting ready."));
-		if (Row.Rounds > 0) Note.Text += FString::Printf(TEXT("\n%d round(s) done, %d kg came back with the last"), Row.Rounds, FMath::RoundToInt32(Row.LastKg));
+		if (Row.Rounds > 0) Note.Text += FString::Printf(TEXT("\nRuns so far: %d. The last one brought back %d kg"), Row.Rounds, FMath::RoundToInt32(Row.LastKg));
 		if (Row.Robberies > 0) Note.Text += FString::Printf(TEXT(", robbed %d time(s)"), Row.Robberies);
 		if (Row.bEnds) Note.Text += TEXT("\nEnds when they are home.");
 	}
@@ -800,7 +809,8 @@ void UQRRouteDirector::Restore(const FQRRoutesSaveData& In)
 		if (FLive* Now = Live.Find(Row.Id)) Release(Row, *Now);
 	Live.Reset();
 	Record = In;
-	LastLook = NextSlow = 0.0;
+	LastLook = -1.0;
+	NextSlow = 0.0;
 	for (FQRRouteSaveData& Row : Record.Routes)
 	{
 		// Still getting ready when it was saved: they begin again.

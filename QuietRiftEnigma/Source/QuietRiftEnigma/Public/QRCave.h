@@ -149,8 +149,9 @@ public:
 	// 0 under the sky, 1 where no daylight comes.
 	double DarkAt(const FVector& Where) const;
 
-	struct FOre { FVector Where; double Yaw = 0.0; EQRNodeKind Kind = EQRNodeKind::Stone; int32 Nth = 0; };
+	struct FOre { FVector Where; double Yaw = 0.0; EQRNodeKind Kind = EQRNodeKind::Stone; int32 Nth = 0; bool bLichen = false; };
 	void ListOre(TArray<FOre>& Out) const;
+	void ListGrowth(TArray<FOre>& Out) const;   // mold, and lichen in cold country
 	// This node stands in here: its blows loosen the roof.
 	void Mind(AQRHarvestableBase* Node);
 

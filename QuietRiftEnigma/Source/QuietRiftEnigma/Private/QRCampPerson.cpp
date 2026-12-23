@@ -74,7 +74,7 @@ FText AQRCampPerson::GetInteractPrompt_Implementation(AQRCharacter* By) const
 	switch (Part())
 	{
 	case EPart::Leader:
-		Who = Camp->Kind() == QRCamp::Kind::Concordat ? FText::FromString(ANSI_TO_TCHAR(QRCampHome::VossName))
+		Who = Camp->Kind() == QRCamp::Kind::Concordat ? FText::FromString(ANSI_TO_TCHAR(QRCampHome::ImrieName))
 			: FText::Format(NSLOCTEXT("QR", "CampLeaderWho", "Who leads the {0}"), Place);
 		break;
 	case EPart::Guard: Who = FText::Format(NSLOCTEXT("QR", "CampGuardWho", "Guard    /    {0}"), Place); break;

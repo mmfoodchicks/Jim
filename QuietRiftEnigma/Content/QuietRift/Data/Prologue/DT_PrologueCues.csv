@@ -14,7 +14,7 @@ REY_S03_OK,PA,CRW_MATOS,Clean.,/Game/QuietRift/Audio/Prologue/VO/VO_REY_S03_OK.V
 REY_S04_IN,PA,CRW_MATOS,A hundred and ten centimetres. Too high to jump flat. Go at it and climb.,/Game/QuietRift/Audio/Prologue/VO/VO_REY_S04_IN.VO_REY_S04_IN,,0,0,False,True,False
 REY_S04_HINT,PA,CRW_MATOS,"Jump at the edge, not before it. Let your hands do the work.",/Game/QuietRift/Audio/Prologue/VO/VO_REY_S04_HINT.VO_REY_S04_HINT,,0,0,False,True,False
 REY_S04_OK,PA,CRW_MATOS,There it is.,/Game/QuietRift/Audio/Prologue/VO/VO_REY_S04_OK.VO_REY_S04_OK,,0,0,False,True,False
-REY_S05_IN,PA,CRW_MATOS,"Duct. One point two metres of clearance, six long. Doctor Onodera has failed this one twice. She's seventy-two and she's coming back tomorrow.",/Game/QuietRift/Audio/Prologue/VO/VO_REY_S05_IN.VO_REY_S05_IN,,0,0,False,True,False
+REY_S05_IN,PA,CRW_MATOS,"Duct. One point two metres of clearance, six long. Doctor Onodera has failed this one twice. She's seventy-two. Don't be slower than her.",/Game/QuietRift/Audio/Prologue/VO/VO_REY_S05_IN.VO_REY_S05_IN,,0,0,False,True,False
 REY_S05_HINT,PA,CRW_MATOS,Crouch before you go in. You can't fold in half once you're stuck.,/Game/QuietRift/Audio/Prologue/VO/VO_REY_S05_HINT.VO_REY_S05_HINT,,0,0,False,True,False
 REY_S05_OK,PA,CRW_MATOS,Onodera's going to hate you.,/Game/QuietRift/Audio/Prologue/VO/VO_REY_S05_OK.VO_REY_S05_OK,,0,0,False,True,False
 REY_S06_IN,PA,CRW_MATOS,"Without stepping out from that wall, read me the three numbers on the placards behind it.",/Game/QuietRift/Audio/Prologue/VO/VO_REY_S06_IN.VO_REY_S06_IN,,0,0,False,True,False
@@ -40,7 +40,7 @@ REY_S13_IN,PA,CRW_MATOS,"There's a pause on your handset. Find it now, so you're
 REY_S13_OK,PA,CRW_MATOS,And back. Up the stairs. Sign-off.,/Game/QuietRift/Audio/Prologue/VO/VO_REY_S13_OK.VO_REY_S13_OK,,0,0,False,True,False
 REY_S14_01,PA,CRW_MATOS,"Six-one-four, you are fit for descent. I'm putting you down as adequate.",/Game/QuietRift/Audio/Prologue/VO/VO_REY_S14_01.VO_REY_S14_01,,0,0,False,True,False
 REY_S14_02,PA,CRW_MATOS,"Go see the doctor. Despin is at twenty-one hundred. If you're not strapped in when the stars stop, you'll be on the ceiling.",/Game/QuietRift/Audio/Prologue/VO/VO_REY_S14_02.VO_REY_S14_02,,0,0,False,True,False
-REY_SKIP,PA,CRW_MATOS,"If it isn't clicking, open your pause menu and I'll mark this one done. I won't tell Onodera.",/Game/QuietRift/Audio/Prologue/VO/VO_REY_SKIP.VO_REY_SKIP,,0,0,False,True,False
+REY_SKIP,PA,CRW_MATOS,"If it isn't clicking, tell me on your handset and I'll mark this one done. I won't tell Onodera.",/Game/QuietRift/Audio/Prologue/VO/VO_REY_SKIP.VO_REY_SKIP,,0,0,False,True,False
 ORA_PA_01,PA,ORA,"Attention, Group C. The Readiness Assessment is open in Rib B5, the Well.",/Game/QuietRift/Audio/Prologue/VO/VO_ORA_PA_01.VO_ORA_PA_01,,0,0,False,True,False
 ORA_PA_02,PA,ORA,Range to Semele: sixty-eight thousand kilometres. Moon orbit insertion is scheduled for zero zero forty-one.,/Game/QuietRift/Audio/Prologue/VO/VO_ORA_PA_02.VO_ORA_PA_02,,0,0,False,True,False
 ORA_PA_03,PA,ORA,Galley Three closes at nineteen hundred.,/Game/QuietRift/Audio/Prologue/VO/VO_ORA_PA_03.VO_ORA_PA_03,,0,0,False,True,False
@@ -51,7 +51,7 @@ ORA_POST_02,PA,ORA,"Passenger six-one-four, despin in fifteen minutes. Please re
 ORA_POST_03,PA,ORA,Six-one-four. The doctor is waiting.,/Game/QuietRift/Audio/Prologue/VO/VO_ORA_POST_03.VO_ORA_POST_03,,0,0,False,True,False
 OKA_POD_01,VO,CRW_UMEH,Arms in. Good.,/Game/QuietRift/Audio/Prologue/VO/VO_OKA_POD_01.VO_OKA_POD_01,,1.0,0,False,True,False
 OKA_POD_02,VO,CRW_UMEH,"Deep breath for me, {name}.",/Game/QuietRift/Audio/Prologue/VO/VO_OKA_POD_02.VO_OKA_POD_02,,1.4,0,False,True,False
-OKA_POD_03,VO,CRW_UMEH,"Next time you open your eyes there'll be a different sky in that window. I'm in six-one-two, right behind you.",/Game/QuietRift/Audio/Prologue/VO/VO_OKA_POD_03.VO_OKA_POD_03,,2.9,0,False,True,False
+OKA_POD_03,VO,CRW_UMEH,"I'm in six-one-two, right behind you. If you wake first, don't sit up quickly.",/Game/QuietRift/Audio/Prologue/VO/VO_OKA_POD_03.VO_OKA_POD_03,,2.9,0,False,True,False
 ORA_POD_01,VO,ORA,Cradle six-one-four. Occupant secure.,/Game/QuietRift/Audio/Prologue/VO/VO_ORA_POD_01.VO_ORA_POD_01,,1.9,0,False,True,False
 ORA_POD_02,VO,ORA,Beginning sedation. You may feel cold in your hand.,/Game/QuietRift/Audio/Prologue/VO/VO_ORA_POD_02.VO_ORA_POD_02,,2.4,0,False,True,False
 ORA_POD_03,VO,ORA,Sleep well. I'll wake you in orbit.,/Game/QuietRift/Audio/Prologue/VO/VO_ORA_POD_03.VO_ORA_POD_03,,2.4,0,False,True,False

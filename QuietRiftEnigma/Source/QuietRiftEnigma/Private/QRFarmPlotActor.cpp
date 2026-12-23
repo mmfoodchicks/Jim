@@ -1,5 +1,9 @@
 #include "QRFarmPlotActor.h"
 #include "QRCropRules.h"
+#include "QRArrowEffects.h"
+#include "QRFoodLore.h"
+#include "QRFoodRules.h"
+#include "QRNPCColonist.h"
 #include "QRCharacter.h"
 #include "QRInventoryComponent.h"
 #include "QRItemCatalog.h"
@@ -9,6 +13,8 @@
 #include "QRSaveTypes.h"
 #include "QRSky.h"
 #include "QRWeatherComponent.h"
+#include "QRGameMode.h"
+#include "QRMissionDirector.h"
 #include "QRGameState.h"
 #include "QRWaterSource.h"
 #include "QRWorldGenSubsystem.h"
@@ -97,6 +103,7 @@ void AQRFarmPlotActor::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out
 	DOREPLIFETIME(AQRFarmPlotActor, BaseState);
 	DOREPLIFETIME(AQRFarmPlotActor, bHarvestable);
 	DOREPLIFETIME(AQRFarmPlotActor, StormLoss);
+	DOREPLIFETIME(AQRFarmPlotActor, bTrial);
 	DOREPLIFETIME(AQRFarmPlotActor, RawSoil);
 	DOREPLIFETIME(AQRFarmPlotActor, SoilBiome);
 	DOREPLIFETIME(AQRFarmPlotActor, LimeHoursLeft);
@@ -193,7 +200,7 @@ void AQRFarmPlotActor::OnRep_Crop()
 void AQRFarmPlotActor::ShowCrop()
 {
 	if (!Plants || !Produce || !PlotMesh || GetNetMode() == NM_DedicatedServer) return;
-	const QRCrop::Stage At = QRCrop::StageOf(!PlantedSeedId.IsNone(), bHarvestable, GrowthProgressHours, GrowthHours);
+	const QRCrop::Stage At = QRCrop::StageOf(!PlantedSeedId.IsNone(), bHarvestable, GrowthProgressHours, CycleHours());
 	const bool bBare = At == QRCrop::Stage::Bare;
 	const FName Crop = bBare ? FName() : CurrentYieldItemId;
 	const uint8 How = bBare ? uint8(0) : static_cast<uint8>(BaseState);
@@ -293,8 +300,74 @@ FName AQRFarmPlotActor::PotatoId()       { return FName(TEXT("FOD_POTATO_EARTH")
 FName AQRFarmPlotActor::MutantPotatoId() { return FName(TEXT("FOD_POTATO_MUTATED")); }
 
 
+// ── Crops ───────────────────────────────────────────────────────────────
+
+namespace QRFarmPlot
+{
+	static const QRCrop::FCrop* CropOf(FName Food)
+	{
+		return Food.IsNone() ? nullptr : QRCrop::FindCrop(TCHAR_TO_ANSI(*Food.ToString().ToUpper()));
+	}
+}
+
+bool AQRFarmPlotActor::CanSow(FName Food) { return QRFarmPlot::CropOf(Food) != nullptr; }
+
+bool AQRFarmPlotActor::IsUnproven(const UObject* WorldContext, FName Food)
+{
+	const QRCrop::FCrop* Crop = QRFarmPlot::CropOf(Food);
+	const UQRFoodLore* Lore = Crop && Crop->bWild && !AQRGameState::IsCreativeMode(WorldContext) ? UQRFoodLore::Get(WorldContext) : nullptr;
+	return Lore && Lore->KnownOf(Food) < static_cast<uint8>(QRFood::EKnown::Tasted);
+}
+
+float AQRFarmPlotActor::CycleHours() const
+{
+	const QRCrop::FCrop* Crop = QRFarmPlot::CropOf(PlantedSeedId);
+	return FMath::Max(1.0f, Crop && Crop->bWild ? Crop->Hours : GrowthHours);
+}
+
+bool AQRFarmPlotActor::IsThirsty() const
+{
+	const QRCrop::FCrop* Crop = QRFarmPlot::CropOf(PlantedSeedId);
+	return Crop && Crop->bThirsty;
+}
+
+float AQRFarmPlotActor::Pieces(float Full) const
+{
+	if (bTrial) return 1.0f;
+	const QRCrop::FCrop* Crop = QRFarmPlot::CropOf(PlantedSeedId);
+	return Full * (Crop ? Crop->Times : 1.0f) * YieldShare();
+}
+
+FString AQRFarmPlotActor::SownLine() const
+{
+	const FString Name = FQRItemCatalog::DisplayNameOf(PlantedSeedId).ToString();
+	const int32 Hours = FMath::CeilToInt32(CycleHours() / QRCrop::Pace(IsThirsty(), WaterKind != 0));
+	FString Out = FString::Printf(TEXT("Sown with %s. Ripe in about %d h."), *Name, Hours);
+	if (bTrial) Out += TEXT(" It is a trial: one piece, and then you know what it does to people.");
+	if (IsVulnerable()) Out += TEXT(" Keep it clear of raw water and of hands that worked the native rows.");
+	else if (IsThirsty() && WaterKind == 0) Out += TEXT(" It would grow quicker beside water.");
+	return Out;
+}
+
+void AQRFarmPlotActor::SettleTrial()
+{
+	UQRFoodLore* Lore = UQRFoodLore::Get(this);
+	if (!bTrial || !Lore) return;
+	const FString Where = Lore->Prove(PlantedSeedId, TEXT("Trial bed"));
+	const QRFood::EPoison Poison = QRFood::EPoison(Lore->PoisonOf(PlantedSeedId));
+	const bool bKeep = Poison == QRFood::EPoison::None || QRFood::CookingHelps(Poison);
+	if (const AQRGameMode* Mode = GetWorld()->GetAuthGameMode<AQRGameMode>(); Mode && Mode->MissionDirector)
+		Mode->MissionDirector->TellAll(FText::FromString(Where + (bKeep ? TEXT(" The bed goes on growing it.")
+			: TEXT(" The bed goes back to the usual crop after this."))));
+	// Harvest() reads it: an empty seed leaves the bed to the farmers.
+	if (!bKeep) bDropAfter = true;
+}
+
+
 void AQRFarmPlotActor::Plant(FName SeedId)
 {
+	bTrial              = !SeedId.IsNone() && IsUnproven(this, SeedId);
+	bDropAfter          = false;
 	PlantedSeedId       = SeedId;
 	CurrentYieldItemId  = SeedId.IsNone() ? DefaultYieldItemId : SeedId;
 	GrowthProgressHours = 0.0f;
@@ -311,6 +384,12 @@ void AQRFarmPlotActor::Harvest()
 {
 	if (!bHarvestable || CurrentYieldItemId.IsNone()) return;
 	OnCropHarvested.Broadcast(CurrentYieldItemId);
+	if (bDropAfter)
+	{
+		Plant(NAME_None);
+		return;
+	}
+	bTrial = false;
 
 	// Soft-reset: same seed, cleared progress. Mutation carries forward
 	// in CurrentYieldItemId until the player gives the burn order. A row
@@ -391,7 +470,7 @@ void AQRFarmPlotActor::TickGameHours(float DeltaGameHours)
 	if (PlantedSeedId.IsNone() || bHarvestable) return;
 
 	const bool  bVulnerable = IsVulnerable();
-	const float Step        = FMath::Min(DeltaGameHours, FMath::Max(0.0f, GrowthHours - GrowthProgressHours));
+	const float Step        = FMath::Min(DeltaGameHours, FMath::Max(0.0f, CycleHours() - GrowthProgressHours));
 	ExposureSum   += PressureNow() * Step;
 	ExposureHours += Step;
 
@@ -403,8 +482,8 @@ void AQRFarmPlotActor::TickGameHours(float DeltaGameHours)
 		: Reading == QRCrop::State::Contaminated ? EQREarthCropBaseState::Contaminated
 		: EQREarthCropBaseState::Stable;
 
-	GrowthProgressHours += DeltaGameHours;
-	if (GrowthProgressHours < GrowthHours) return;
+	GrowthProgressHours += DeltaGameHours * QRCrop::Pace(IsThirsty(), WaterKind != 0);
+	if (GrowthProgressHours < CycleHours()) return;
 
 	// Growth complete -- the mutation check, once per cycle.
 	const FName MutId = MutantId();
@@ -434,6 +513,7 @@ void AQRFarmPlotActor::TickGameHours(float DeltaGameHours)
 	}
 
 	bHarvestable = true;
+	SettleTrial();
 }
 
 
@@ -443,7 +523,7 @@ void AQRFarmPlotActor::TakeWeather()
 	if (!Sky || PlantedSeedId.IsNone() || AQRGameState::IsCreativeMode(this)) return;
 	const UQRWeatherComponent::FPassed& Storm = Sky->GetPassed();
 	// Nothing to beat down before anything is up.
-	if (Storm.Hours <= 0.0f || QRCrop::StageOf(true, bHarvestable, GrowthProgressHours, GrowthHours) == QRCrop::Stage::Bare) return;
+	if (Storm.Hours <= 0.0f || QRCrop::StageOf(true, bHarvestable, GrowthProgressHours, CycleHours()) == QRCrop::Stage::Bare) return;
 	const bool bWatered = CleanWaterHoursLeft > 0.0f || WaterKind != 0;
 	// Pest Watching (colony study): somebody sees it coming and ties the rows down.
 	const float Loss = QRWeather::CropHarm(QRWeather::ESky(uint8(Storm.Kind)), Storm.Strength, !IsVulnerable(), bWatered)
@@ -509,8 +589,10 @@ void AQRFarmPlotActor::RecomputeSporeLoad()
 	{
 		AQRFarmPlotActor* Other = *It;
 		if (!Other || Other == this) continue;
-		if (Other->BaseState != EQREarthCropBaseState::Mutated) continue;
+		const bool bTurned = Other->BaseState == EQREarthCropBaseState::Mutated;
+		if (!bTurned && !Other->bTrial) continue;
 		if (FVector::DistSquared(MyLoc, Other->GetActorLocation()) > R2) continue;
+		if (!bTurned) { Load += QRCrop::TrialSpores; continue; }
 		// Each nearby mutated plot adds 1.0 for as long as it stands.
 		Load += 1.0f;
 	}
@@ -571,6 +653,13 @@ FText AQRFarmPlotActor::GetPromptName() const
 FText AQRFarmPlotActor::GetInteractVerb(const UQRItemInstance* Held) const
 {
 	const UQRItemDefinition* Def = (Held && Held->IsValid()) ? Held->Definition.Get() : nullptr;
+	if (bHarvestable) return NSLOCTEXT("QR", "PlotPick", "Pick the crop");
+	if (Def && Def->ItemId != PlantedSeedId && CanSow(Def->ItemId))
+	{
+		const bool bBare = QRCrop::StageOf(!PlantedSeedId.IsNone(), false, GrowthProgressHours, CycleHours()) == QRCrop::Stage::Bare;
+		return FText::Format(bBare ? NSLOCTEXT("QR", "PlotSow", "Sow {0}") : NSLOCTEXT("QR", "PlotSowOver", "Inspect   (crouch to sow {0} instead)"),
+			FQRItemCatalog::DisplayNameOf(Def->ItemId));
+	}
 	if (Def && Def->LiquidCapacityML > 0 && Held->LiquidML > 0 && Held->bLiquidSafe && DrawsRawWater())
 		return NSLOCTEXT("QR", "PlotWater", "Water with clean water");
 	if (Def && Def->ItemId == WoodAshId() && SoilIsToxic() && !IsLimed())
@@ -583,11 +672,13 @@ FString AQRFarmPlotActor::StatusLine() const
 	if (PlantedSeedId.IsNone()) return TEXT("Fallow bed");
 	const FString Crop = FQRItemCatalog::DisplayNameOf(CurrentYieldItemId).ToString();
 	FString Growth = bHarvestable ? FString(TEXT("ready"))
-		: FString::Printf(TEXT("%d%%"), FMath::FloorToInt(100.0f * GrowthProgressHours / FMath::Max(GrowthHours, 1.0f)));
+		: FString::Printf(TEXT("%d%%"), FMath::FloorToInt(100.0f * GrowthProgressHours / CycleHours()));
 	if (StormLoss >= 0.05f) Growth += FString::Printf(TEXT(", storms took %d%%"), FMath::RoundToInt32(100.0f * StormLoss));
 	if (BaseState == EQREarthCropBaseState::Mutated)
 		return FString::Printf(TEXT("%s   %s   /   MUTATED, spreading spores to beds within %d m"),
 			*Crop, *Growth, FMath::RoundToInt(SporePressureRadiusCm / 100.0f));
+	if (bTrial && !bHarvestable)
+		return FString::Printf(TEXT("%s   %s   /   TRIAL, effect on people unknown"), *Crop, *Growth);
 	if (!IsVulnerable())
 		return FString::Printf(TEXT("%s   %s   /   native crop, does not mutate"), *Crop, *Growth);
 	return FString::Printf(TEXT("%s   %s   /   %s   /   pressure %.1f of %.1f this cycle"), *Crop, *Growth,
@@ -602,6 +693,8 @@ FString AQRFarmPlotActor::RiskReport() const
 	if (BaseState == EQREarthCropBaseState::Mutated)
 		return Out + TEXT("\nThe cultivar has turned and will not turn back. Give the burn order at the depot to re-sow clean seed.");
 	if (StormLoss >= 0.05f) Out += TEXT("\nWhat a storm beats down is gone. A roof over the bed keeps the next one off.");
+	if (bTrial && !bHarvestable) Out += FString::Printf(TEXT("\nIts dust drifts %d m. Keep Earth crops further away than that."), FMath::RoundToInt32(SporePressureRadiusCm / 100.0f));
+	if (IsThirsty() && WaterKind == 0) Out += TEXT("\nIt grows slowly here: no pool or creek within reach.");
 	if (!IsVulnerable()) return Out;
 
 	// Each live term with its number, then the fix for the largest.
@@ -611,7 +704,7 @@ FString AQRFarmPlotActor::RiskReport() const
 	if (InfectedWater > 0.0f)
 		Terms.Add(FString::Printf(TEXT("%s %.1f"),
 			WaterKind == static_cast<uint8>(QRCrop::Water::Brine) ? TEXT("brine water") : TEXT("raw pool water"), InfectedWater));
-	if (SporeLoad > 0.0f) Terms.Add(FString::Printf(TEXT("spores from mutated beds %.1f"), SporeLoad));
+	if (SporeLoad > 0.0f) Terms.Add(FString::Printf(TEXT("spores from mutated and trial beds %.1f"), SporeLoad));
 	if (FarmerCrossContamScore >= 0.05f) Terms.Add(FString::Printf(TEXT("farmer's hands %.1f"), FarmerCrossContamScore));
 	if (Terms.IsEmpty())
 	{
@@ -633,7 +726,7 @@ FString AQRFarmPlotActor::RiskReport() const
 			: TEXT("\nPour safe canteen water on the bed (F), or research Water Safety so the crew treats what it draws.");
 		break;
 	case QRCrop::Cause::Spores:
-		Out += TEXT("\nBurn the mutated beds nearby from the depot panel.");
+		Out += TEXT("\nBurn the mutated beds nearby from the depot panel, and sow trials further off.");
 		break;
 	case QRCrop::Cause::Hands:
 		Out += TEXT("\nHave the farmers scrub up at the depot panel (one Wood Ash Bag), and keep native rows apart from Earth crops.");
@@ -651,6 +744,32 @@ void AQRFarmPlotActor::UseBy(AQRCharacter* Player)
 	UQRInventoryComponent* Pack = Player->Inventory;
 	UQRItemInstance* Held = Pack ? Pack->HandSlot.Get() : nullptr;
 	const UQRItemDefinition* HeldDef = (Held && Held->IsValid()) ? Held->Definition.Get() : nullptr;
+
+	if (bHarvestable && Pack)
+	{
+		const FName Picked = CurrentYieldItemId;
+		const UQRItemDefinition* Def = UQRItemDefinition::FindById(Picked);
+		const int32 Count = FMath::Max(1, FMath::FloorToInt32(Pieces(float(GetDefault<AQRNPCColonist>()->HarvestYieldPerPlot))));
+		int32 Left = Count;
+		if (Def) Pack->TryAddByDefinition(Def, Count, Left);
+		if (Left == Count)
+		{
+			QRFarmPlot::Tell(Player, TEXT("Your pack has no room for it."));
+			return;
+		}
+		if (Left > 0) UQRArrowEffects::DropOnGround(GetWorld(), Picked, Left, GetActorLocation(), this);
+		Harvest();
+		return;
+	}
+	const bool bCanSow = HeldDef && HeldDef->ItemId != PlantedSeedId && CanSow(HeldDef->ItemId);
+	if (bCanSow && (Player->bIsCrouched || QRCrop::StageOf(!PlantedSeedId.IsNone(), false, GrowthProgressHours, CycleHours()) == QRCrop::Stage::Bare))
+	{
+		const FName Seed = HeldDef->ItemId;
+		if (!Pack->ConsumeInstance(Held, 1)) return;
+		Resow(Seed);
+		QRFarmPlot::Tell(Player, SownLine());
+		return;
+	}
 
 	if (HeldDef && HeldDef->LiquidCapacityML > 0 && Held->LiquidML > 0 && DrawsRawWater())
 	{
@@ -702,6 +821,8 @@ void AQRFarmPlotActor::CaptureAll(UWorld* World, TArray<FQRPlotHygieneSaveData>&
 		Row.CleanWaterHours = It->CleanWaterHoursLeft;
 		Row.WaterKind       = It->WaterKind;
 		Row.StormLoss       = It->StormLoss;
+		Row.bTrial          = It->bTrial;
+		Row.bDropAfter      = It->bDropAfter;
 		Out.Add(Row);
 	}
 }
@@ -720,6 +841,8 @@ void AQRFarmPlotActor::ApplyAll(UWorld* World, const TArray<FQRPlotHygieneSaveDa
 			It->LimeHoursLeft          = Row.LimeHours;
 			It->CleanWaterHoursLeft    = Row.CleanWaterHours;
 			It->WaterKind              = Row.WaterKind;
+			It->bTrial                 = Row.bTrial;
+			It->bDropAfter             = Row.bDropAfter;
 			It->StormLoss              = FMath::Clamp(Row.StormLoss, 0.0f, QRWeather::WorstCropLoss);
 			It->SurveyClock            = 1.0f;   // re-read the surroundings on the next tick
 			break;

@@ -54,6 +54,13 @@ int main()
 		assert(DryAfter(0.0,.15,1)==0.0);                         // a little short: nobody minds
 	}
 
+	// A camp that is thirsty and out of spirits still gets to the farthest
+	// pool, a third of the way round a wall included.
+	for (double Rate=.4; Rate<=1.5; Rate+=.05)
+		for (double Cm=0; Cm<=PoolCm; Cm+=500)
+			assert(LegSeconds(Cm,Rate)>=Cm*1.33/(130.0*Rate));
+	assert(LegSeconds(PoolCm,0.0)<=720.0 && LegSeconds(0,1.0)>=45.0);
+
 	// Two catchers carry a camp of eight in dry weather, one does not.
 	{
 		const double Need=PerHead*8, Dew=CatchPerHour(0.0,0.0)*24.0;

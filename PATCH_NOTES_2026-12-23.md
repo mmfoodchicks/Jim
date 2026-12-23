@@ -30,6 +30,9 @@ Contents: [New since the second list](#new-since-the-second-list) ·
   item has a description of its own now. All old lines beside the new ones:
   `Docs/Writing/TEXT_CHANGES_2026-12-23.md`.
 
+- **The ship before the crash.** Eleven people to talk to, and fourteen stations that check what
+  you do: sprint, jump, climb, crouch, lean, shoot, break a door. Until now the test passed itself.
+
 **You**
 - **Easy, Normal, Hard,** chosen before a new game, changed in the pause menu.
 - **Lie down with Z.** Crawl, be harder to see, shoot steadier.
@@ -49,6 +52,11 @@ Contents: [New since the second list](#new-since-the-second-list) ·
 - **Others get to the wrecks before you.** What lies open gets less as days pass. Locked rooms,
   keys and story parts stay.
 
+- **Four new kinds of place:** a rover bay, a fallen comms relay, a pod bank and old camps
+  somebody left. Open the relay and the land for 2 km around it is on everybody's map.
+- **Plants that hurt and plants worth waiting for.** Thorns, knife-edged leaves, spores
+  where you step, a pod that opens at sunset. Work gloves help.
+
 **The camp**
 - **Water.** Everybody needs three litres a day. Casks, rain catchers, porters with buckets, a
   cook who boils it.
@@ -63,8 +71,10 @@ Contents: [New since the second list](#new-since-the-second-list) ·
 - **Stairs, a ladder,** and walls of stone, steel and composite that take the place of the old
   one. The roof stays on.
 - **Machines wear and stop.** An engineer looks after them if there are parts.
-- **Rounds between two depots.** A porter walks them with a sled, an animal or the new hand
+- **Supply runs between two depots.** A porter walks them with a sled, an animal or the new hand
   cart, and robbers know about it.
+- **Eight crops** instead of two. A plant nobody knows can be sown as a trial bed, and the
+  harvest tells you what it does to people.
 - **102 of the 124 leader requests** can be asked now, 67 before. Drills, a change of guard, medics who
   fetch the right medicine, stock wishes on a depot.
 - **A gun nest** for a guard and **a sentry turret** on the power grid.
@@ -74,6 +84,9 @@ Contents: [New since the second list](#new-since-the-second-list) ·
   A camp can be driven out.
 - **Director Imrie** stands in his camp. Make the capital angry and he sends his own guard. He
   can be killed, or taken and made to call them off.
+- **They don't stay as they were.** The capital mans its empty posts one by one and takes lost
+  ones back, unless you burn them out. Hungry camps move in with a neighbour, beaten raiders
+  leave, crowded camps split.
 - **Raiders give up** when they are hurt and alone. Send them home, hold them, ask them things,
   or win them over.
 
@@ -95,6 +108,19 @@ Contents: [New since the second list](#new-since-the-second-list) ·
 | Esc closed several screens, and some opened behind others | You press a key and nothing seems to happen |
 | Deleting a save left its autosaves behind | A deleted world is still in the list |
 | The Concordat's anger was counted and nobody read the number | You can do what you like to them |
+
+**Caught in the new code before it reached you**
+
+| What was wrong | What you would have seen |
+|---|---|
+| The staged load forgot the difficulty you had chosen | You play on Hard, load, and it is Normal |
+| Porters filled a bucket in 150 seconds wherever the water was | A camp 200 m from a pool never gets ahead of its thirst, or water arrives that nobody carried |
+| A supply run stood still while you slept | You sleep a night, and the porter is where they were in the evening |
+| Days that pass after everybody falls also emptied your starting wreck | You wake up and your own first camp has been picked clean |
+| The people of a camp appeared one after another when you were already standing in it | You walk into an empty camp and it fills up around you |
+| Imrie said "my guard is getting ready" with nobody left to send | A threat, and then nothing |
+| The key that gave up on the ground was read while still held | You press Use as you fall, and you have given up before you know you are down |
+| While you chose a new key, the controller also moved the menu | The key you wanted goes to another line |
 
 ---
 

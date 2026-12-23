@@ -664,8 +664,10 @@ void UQRWorldGenSubsystem::PlacePOIs()
 	{
 		static const FName Mouths(TEXT("CaveMouthDeepVein"));
 		FRandomStream CaveRng(WorldSeed ^ 0x0CA7E0D1);
+		int32 Standing = 0;
 		for (int32 N = 0; N < QRCave::Count; ++N)
 		{
+			const int32 Before = POIPlacements.Num();
 			const QRCave::FWant& Want = QRCave::Wanted[N];
 			// Rocky country first, then any, then at any distance: a small
 			// map has no place 20 km out.
@@ -689,6 +691,70 @@ void UQRWorldGenSubsystem::PlacePOIs()
 				AddPlacement(Mouths, Loc, float(QRCave::ReachM * 100.0), C);
 				break;
 			}
+			if (POIPlacements.Num() == Before)
+			{
+				UE_LOG(LogTemp, Warning, TEXT("[QRWorldGen] no place for cave %d (seed %d, %.0f km)"), N, WorldSeed, WorldMapSizeKm);
+				continue;
+			}
+			// Worlds from before v6 counted only those that found a place.
+			POIPlacements.Last().Number = WorldGenVersion >= 6 ? N : Standing;
+			++Standing;
+		}
+	}
+
+	// ── 7. Four more kinds of place (v6), again after everything else.
+	if (WorldGenVersion >= 6)
+	{
+		struct FMore
+		{
+			FCrashEntry Site;
+			double Near, Far;         // metres from the start
+			TArray<FName> Country;    // where it would like to lie
+			bool bMust;               // in every world, wherever there is room
+		};
+		static const FName OldCamp(TEXT("AbandonedCamp"));
+		static const TArray<FMore> More = {
+			{ { TEXT("MinorCrash_RoverBay"),   900.0f, TEXT("TOL_PRY_BAR") }, 1200.0, 4500.0, { TEXT("BasaltShelf"), TEXT("CanyonWebs") }, true },
+			{ { TEXT("MinorCrash_CommsRelay"), 900.0f, NAME_None },           1800.0, 6000.0, { TEXT("HighRims"), TEXT("MagneticRidges"), TEXT("RidgeShadows") }, true },
+			{ { TEXT("MinorCrash_CryoBank"),   900.0f, TEXT("TOL_PRY_BAR") }, 2500.0, 9000.0, { TEXT("ColdBasins"), TEXT("WetBasins") }, true },
+			// A landing party came down before the ship; these go where the
+			// ground says somebody once built (EQRHabitatFlag).
+			{ { OldCamp, 700.0f, NAME_None },  600.0,  1600.0, {}, true },
+			{ { OldCamp, 700.0f, NAME_None }, 1000.0,  3000.0, {}, false },
+			{ { OldCamp, 700.0f, NAME_None }, 1800.0,  5000.0, {}, false },
+			{ { OldCamp, 700.0f, NAME_None }, 2500.0,  8000.0, {}, false },
+			{ { OldCamp, 700.0f, NAME_None }, 4000.0, 14000.0, {}, false },
+			{ { OldCamp, 700.0f, NAME_None }, 6000.0, 22000.0, {}, false },
+		};
+		const double KeepoutM = QRWorldFootprint::WreckKeepoutCm(WorldGenVersion) * 0.01;
+		FRandomStream MoreRng(WorldSeed ^ 0x5EE4B1A5);
+		for (const FMore& Want : More)
+		{
+			const FCrashEntry& E = Want.Site;
+			bool bPlaced = false;
+			// The country it likes, then any, then at any distance, and last
+			// for the wrecks also close by.
+			for (int32 Round = 0; Round < (Want.bMust ? 4 : 3) && !bPlaced; ++Round)
+			for (int32 Try = 0; Try < 3000 && !bPlaced && Cells.Num() > 0; ++Try)
+			{
+				const FQRWorldCell& C = Cells[MoreRng.RandRange(0, Cells.Num() - 1)];
+				if (C.MacroBiome == TEXT("HazardBelt")) continue;
+				const FVector Loc = WorldPosForCell(C.X, C.Y);
+				const double Metres = FVector::Dist2D(Loc, StartXY) * 0.01;
+				if (Metres < (Round == 3 ? KeepoutM : Want.Near) || (Round < 2 && Metres > Want.Far)) continue;
+				if (Round == 0 && (E.ArchetypeId == OldCamp
+					? !(C.HabitatFlags & static_cast<uint8>(EQRHabitatFlag::AbandonedStructure))
+					: !Want.Country.Contains(C.MacroBiome))) continue;
+				if (POIPlacements.ContainsByPredicate([&](const FQRPOIPlacement& P)
+				{
+					const double Apart = P.ArchetypeId == E.ArchetypeId ? 900.0 : 280.0 + P.RadiusCm * 0.01;
+					return FVector::DistSquared2D(P.WorldLocation, Loc) < FMath::Square(Apart * 100.0);
+				})) continue;
+				AddPlacement(E.ArchetypeId, Loc, E.RadiusCm, C, E.RequiredToolItemId);
+				bPlaced = true;
+			}
+			if (!bPlaced && Want.bMust)
+				UE_LOG(LogTemp, Warning, TEXT("[QRWorldGen] no place for %s (seed %d, %.0f km)"), *E.ArchetypeId.ToString(), WorldSeed, WorldMapSizeKm);
 		}
 	}
 }
