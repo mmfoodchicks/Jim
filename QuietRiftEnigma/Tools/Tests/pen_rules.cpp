@@ -23,7 +23,7 @@ static std::string Table(const char* Name)
 // Stress after so many hours of the same mood.
 static double After(double Stress, const FMood& M, double Hours)
 {
-	for (double T = 0; T < Hours; T += 0.25) Stress = Clamp(Stress + 0.25 * StressPerHour(M), 0.0, 100.0);
+	for (double T = 0; T < Hours; T += 0.25) Stress = StepStress(Stress, M, 0.25);
 	return Stress;
 }
 
@@ -61,6 +61,14 @@ int main()
 	// Dark and unfed: the gate goes in one night. Dark alone from calm: not.
 	Hungry = Night; Hungry.Want = 1;
 	assert(After(30, Hungry, 8) >= BreachStress && After(0, Night, 12) < BreachStress);
+	// Driven in at dusk: with fodder the gate holds till morning, whatever
+	// state the animal is in. Hungry, crowded or with a hunter about it doesn't.
+	assert(After(CaughtStress, Night, 12) == CaughtStress && After(80, Night, 12) == 80);
+	FMood Cause[4] = {Night, Night, Night, Night};
+	Cause[0].Want = 0.5; Cause[1].Crowding = 1.5; Cause[2].bHunters = true; Cause[3].bHurt = true;
+	for (const FMood& M : Cause) assert(After(CaughtStress, M, 12) >= BreachStress);
+	FMood Minded = Night; Minded.bHandler = true;
+	assert(After(CaughtStress, Minded, 12) < CaughtStress);
 	// Hunters at a lit pen: some hours. In a stable they never get that far.
 	Hunted = Day; Hunted.bHunters = true;
 	assert(After(20, Hunted, 6) < BreachStress && After(20, Hunted, 24) >= BreachStress);
@@ -78,7 +86,7 @@ int main()
 		{
 			const bool bDark = Hours % 24 >= 12;
 			FMood M; M.bDark = bDark; M.bHandler = !bDark;
-			Stress = Clamp(Stress + StressPerHour(M), 0, 100);
+			Stress = StepStress(Stress, M, 1);
 			FHand H; H.Farming = 2; H.PenQuality = Quality(EPiece::Corral); H.Feed = FeedQuality(true, 1); H.Water = WaterQuality(true, false); H.Stress = Stress;
 			Trust += TrustPerDay(H) / 24;
 			++Hours;

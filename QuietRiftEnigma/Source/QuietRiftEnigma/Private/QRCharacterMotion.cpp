@@ -14,6 +14,7 @@
 #include "QRSurvivalComponent.h"
 #include "QRUISound.h"
 #include "QRVaultComponent.h"
+#include "QRWorldEdge.h"
 #include "QRWorldGenSubsystem.h"
 #include "Prologue/QRPrologueSubsystem.h"
 #include "Wildlife/QREliteRules.h"
@@ -279,7 +280,67 @@ void AQRCharacter::RefreshAir()
 {
 	if (!Survival) return;
 	Survival->OxygenDrainPerSecond = WearsRespirator() ? 0.0f
-		: FMath::Max(BiomeAirDrain, Exposure ? Exposure->AirDrain() : 0.0f);
+		: FMath::Max(BiomeAirDrain * float(QREdge::Air(EdgeDepth)), Exposure ? Exposure->AirDrain() : 0.0f);
+}
+
+void AQRCharacter::TickEdge()
+{
+	const QREdge::FRim Rim = QRWorldEdge::RimOf(this);
+	const double Out = QRWorldEdge::OutM(GetActorLocation());
+	EdgeDepth = float(QREdge::Depth(Rim, Out));
+	if (HasAuthority() && Rim.Exists())
+	{
+		AActor* Mounted = GetAttachParentActor();
+		QRWorldEdge::KeepIn(Mounted ? *Mounted : *this);
+		MindTheGround();
+	}
+	if (!IsLocallyControlled() || bHeldForWorldBuild) return;
+	if (QREdge::Forgets(Rim, Out)) EdgeSaid = 0;
+	const QREdge::EWord Word = QREdge::WordAt(Rim, Out);
+	if (uint8(Word) <= EdgeSaid) return;
+	EdgeSaid = uint8(Word);
+	if (Word == QREdge::EWord::Ahead)
+	{
+		NotifyHUD(FText::FromString(FString::Printf(TEXT("Dust ahead, to the %s. The wind only gets stronger out there%s."),
+			*QRWorldEdge::WayOut(GetActorLocation()), WearsRespirator() ? TEXT("") : TEXT(", and nobody can breathe that air"))));
+	}
+	else if (Word == QREdge::EWord::Deep) NotifyHUD(FText::FromString(TEXT("The wind tears at you. There is nothing out here but dust.")));
+	else NotifyHUD(FText::FromString(TEXT("You can't get any further. Nobody comes through this storm.")));
+}
+
+void AQRCharacter::MindTheGround()
+{
+	const UCharacterMovementComponent* CMC = GetCharacterMovement();
+	if (!CMC || bHeldForWorldBuild || !Survival || Survival->bIsDead || GetAttachParentActor()) return;
+	const FVector Here = GetActorLocation();
+	if (CMC->IsMovingOnGround())
+	{
+		FirmGround = Here;
+		return;
+	}
+	FVector Below;
+	if (!CMC->IsFalling() || FirmGround.IsZero() || Here.Z > FirmGround.Z - QREdge::FellCm
+		|| QRWorldEdge::GroundBelow(*this, Here, QREdge::NothingCm, Below)) return;
+	BackOnGround();
+}
+
+bool AQRCharacter::BackOnGround()
+{
+	if (FirmGround.IsZero()) return false;
+	UE_LOG(LogTemp, Warning, TEXT("[QREdge] %s had no ground at %s: back to %s"), *GetName(), *GetActorLocation().ToCompactString(),
+		*FirmGround.ToCompactString());
+	if (UCharacterMovementComponent* CMC = GetCharacterMovement()) CMC->StopMovementImmediately();
+	TeleportTo(FirmGround + FVector(0.0, 0.0, 20.0), GetActorRotation(), false, true);
+	NotifyHUD(FText::FromString(TEXT("There was no ground there. You are back where you last stood.")));
+	return true;
+}
+
+void AQRCharacter::FellOutOfWorld(const UDamageType& DamageType)
+{
+	// With the pawn would go the pack and everything on the screen. A dead
+	// one waits here for its respawn.
+	if (HasAuthority() && ((Survival && Survival->bIsDead) || BackOnGround())) return;
+	Super::FellOutOfWorld(DamageType);
 }
 
 void AQRCharacter::TickBiome(float DeltaTime)
@@ -289,6 +350,7 @@ void AQRCharacter::TickBiome(float DeltaTime)
 	BiomePollAccum += DeltaTime;
 	if (BiomePollAccum < 1.0f) return;
 	BiomePollAccum = 0.0f;
+	TickEdge();
 
 	const UWorld* W = GetWorld();
 	const UQRWorldGenSubsystem* Land = W ? W->GetSubsystem<UQRWorldGenSubsystem>() : nullptr;
@@ -318,7 +380,7 @@ void AQRCharacter::TickBiome(float DeltaTime)
 	}
 	// Every second, so a respirator put on or taken off counts.
 	SetAirDrain(BiomeAirDrain);
-	if (HasAuthority() && Exposure && BiomeAirDrain > 0.0f) Exposure->WearFilter(1.0f);
+	if (HasAuthority() && Exposure && BiomeAirDrain > 0.0f) Exposure->WearFilter(float(QREdge::Air(EdgeDepth)));
 }
 
 void AQRCharacter::ApplyBiomeProfile(UQRBiomeProfile* Profile)

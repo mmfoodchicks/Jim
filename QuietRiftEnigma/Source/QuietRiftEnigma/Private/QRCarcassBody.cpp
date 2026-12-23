@@ -1,6 +1,7 @@
 #include "QRCarcassBody.h"
 #include "QRCarcassSite.h"
 #include "QRCarrion.h"
+#include "QRSaveTypes.h"
 #include "QRWildlifeBase.h"
 #include "QRGameplayTags.h"
 #include "Wildlife/QRButcherRules.h"
@@ -42,9 +43,7 @@ AQRCarcassBody::AQRCarcassBody()
 
 AQRCarcassBody* AQRCarcassBody::Lay(AQRWildlifeBase* Animal, const TArray<FQRWildlifeDrop>& Rolled, AQRCarcassSite* Remains)
 {
-	UWorld* W = Animal ? Animal->GetWorld() : nullptr;
-	if (!W || !Animal->HasAuthority()) return nullptr;
-
+	if (!Animal) return nullptr;
 	TArray<FPart> Found;
 	for (const FQRWildlifeDrop& D : Rolled)
 	{
@@ -55,7 +54,41 @@ AQRCarcassBody* AQRCarcassBody::Lay(AQRWildlifeBase* Animal, const TArray<FQRWil
 		P.Kind = uint8(QRButcher::PartOf(TCHAR_TO_ANSI(*D.ItemId.ToString().ToUpper())));
 		Found.Add(P);
 	}
-	if (Found.Num() == 0) return nullptr;
+	return Put(Animal, MoveTemp(Found), QRButcher::Cuts(Animal->MassKg), QRButcher::HandTears(Animal->MassKg), Remains);
+}
+
+void AQRCarcassBody::Capture(FQRCarcassSaveData& Out) const
+{
+	Out.CutsLeft = RemainingCharges;
+	Out.TearsLeft = TearsLeft;
+	for (const FPart& P : Parts)
+	{
+		Out.Parts.Add(P.ItemId);
+		Out.Left.Add(P.Left);
+		Out.Whole.Add(P.Initial);
+	}
+}
+
+AQRCarcassBody* AQRCarcassBody::Restore(AQRWildlifeBase* Animal, const FQRCarcassSaveData& Saved, AQRCarcassSite* Remains)
+{
+	TArray<FPart> Found;
+	for (int32 I = 0; I < Saved.Parts.Num(); ++I)
+	{
+		if (Saved.Parts[I].IsNone() || !Saved.Left.IsValidIndex(I) || Saved.Left[I] <= 0) continue;
+		FPart P;
+		P.ItemId = Saved.Parts[I];
+		P.Left = Saved.Left[I];
+		P.Initial = FMath::Max(P.Left, Saved.Whole.IsValidIndex(I) ? Saved.Whole[I] : 0);
+		P.Kind = uint8(QRButcher::PartOf(TCHAR_TO_ANSI(*P.ItemId.ToString().ToUpper())));
+		Found.Add(P);
+	}
+	return Put(Animal, MoveTemp(Found), Saved.CutsLeft, Saved.TearsLeft, Remains);
+}
+
+AQRCarcassBody* AQRCarcassBody::Put(AQRWildlifeBase* Animal, TArray<FPart>&& Found, int32 CutsLeft, int32 Tears, AQRCarcassSite* Remains)
+{
+	UWorld* W = Animal ? Animal->GetWorld() : nullptr;
+	if (!W || !Animal->HasAuthority() || Found.Num() == 0) return nullptr;
 
 	// The toppled body, not the old capsule, is what the player aims at.
 	const FBox Box = Animal->FieldStudyBounds();
@@ -67,7 +100,8 @@ AQRCarcassBody* AQRCarcassBody::Lay(AQRWildlifeBase* Animal, const TArray<FQRWil
 	if (!Body) return nullptr;
 	Body->Parts = MoveTemp(Found);
 	Body->CutCount = QRButcher::Cuts(Animal->MassKg);
-	Body->TearsLeft = QRButcher::HandTears(Animal->MassKg);
+	Body->CutsMade = FMath::Clamp(Body->CutCount - CutsLeft, 0, Body->CutCount - 1);
+	Body->TearsLeft = Tears;
 	Body->SceneRadiusCm = FMath::Clamp(Reach, 45.0f, 170.0f);
 	Body->SpeciesId = Animal->SpeciesId;
 	Body->DisplayName = FText::Format(NSLOCTEXT("QR", "CarcassOf", "{0} carcass"), Animal->SpeciesDisplayName);
@@ -83,7 +117,7 @@ void AQRCarcassBody::BeginPlay()
 	{
 		// The base gives a mesh-less node one charge; a body has its cuts.
 		MaxHarvestCharges = FMath::Max(CutCount, 1);
-		RemainingCharges = MaxHarvestCharges;
+		RemainingCharges = FMath::Max(1, MaxHarvestCharges - CutsMade);
 		OnHarvested.AddDynamic(this, &AQRCarcassBody::HandleCut);
 		Offer();
 	}

@@ -626,7 +626,7 @@ void AQRWildlifeBase::BeginPlay()
 	if (UCharacterMovementComponent* Move = GetCharacterMovement())
 		Move->MaxWalkSpeed = MoveSpeedWalk;
 
-	if (HasAuthority())
+	if (HasAuthority() && !bIsDead)
 	{
 		// Launch behavior tree via AI controller
 		if (AAIController* AIC = Cast<AAIController>(GetController()))
@@ -644,11 +644,26 @@ void AQRWildlifeBase::BeginPlay()
 			SetNavInvokerActive(true);
 		}
 	}
-	// Joined after it died: the flag arrived before the body was set up.
-	else if (bIsDead)
-	{
-		ShowDeath();
-	}
+	// Joined after it died: the flag arrived before the body was set up. Or a
+	// body out of a save.
+	if (bIsDead) ShowDeath(true);
+}
+
+AQRWildlifeBase* AQRWildlifeBase::LayDown(UWorld* World, UClass* Kind, const FVector& At, float Yaw, bool bYoung)
+{
+	if (!World || !Kind || !Kind->IsChildOf(StaticClass())) return nullptr;
+	const FTransform Where(FRotator(0.0f, Yaw, 0.0f), At, FVector(bYoung ? QRWildlifeEcology::YoungScale : 1.0f));
+	AQRWildlifeBase* Body = World->SpawnActorDeferred<AQRWildlifeBase>(Kind, Where, nullptr, nullptr,
+		ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+	if (!Body) return nullptr;
+	Body->AutoPossessAI = EAutoPossessAI::Disabled;
+	Body->bIsDead = true;
+	Body->bJuvenile = bYoung;
+	Body->FinishSpawning(Where);
+	Body->CurrentHealth = 0.0f;
+	Body->SetAIState(EQRWildlifeAIState::Dead);
+	if (UQRMountHusbandryComponent* Care = Body->FindComponentByClass<UQRMountHusbandryComponent>()) Care->NotifyOwnerDied();
+	return Body;
 }
 
 float AQRWildlifeBase::TakeDamage(float DamageAmount, const FDamageEvent& DamageEvent,
@@ -989,7 +1004,7 @@ void AQRWildlifeBase::OnRep_IsDead()
 	if (bIsDead && HasActorBegunPlay()) ShowDeath();
 }
 
-void AQRWildlifeBase::ShowDeath()
+void AQRWildlifeBase::ShowDeath(bool bLong)
 {
 	if (bDeathShown) return;
 	bDeathShown = true;
@@ -1015,6 +1030,7 @@ void AQRWildlifeBase::ShowDeath()
 			{
 				SMC->PlayAnimation(Death, /*bLooping*/ false);
 				SMC->SetPlayRate(1.f);
+				if (bLong) SMC->SetPosition(Death->GetPlayLength(), false);
 				bPlayedDeathAnim = true;
 			}
 		}

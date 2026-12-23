@@ -140,6 +140,7 @@ canopy, the moon and Jupiter as seen from orbit. Names and rules:
 | What | Stand-in today |
 |---|---|
 | Dust storm, ash fall, ice fog as particles that fill the view | a jungle dust emitter and floating motes around the player |
+| **The wall of dust round the world**, seen from afar: a ring about 300 m high that moves (31.96 km out, 3.96 km on the test map) | fog and the dust storm close round the player |
 | Frost on the ground and on glass | nothing |
 | Aurora and flicker in a magnetic storm, ash glow over the vents | nothing |
 | Beaten-down plants for a bed after a storm | the plants are missing from the row |

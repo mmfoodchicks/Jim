@@ -69,6 +69,7 @@
 #include "QRResearchWidget.h"
 #include "QRInventoryGridWidget.h"
 #include "QRBiomeProfile.h"
+#include "QRWorldEdge.h"
 #include "QRWorldGenSubsystem.h"
 #include "QRCodexSubsystem.h"
 #include "QRCodexWidget.h"
@@ -921,8 +922,10 @@ void AQRCharacter::Move(const FInputActionValue& Value)
 	FVector2D MovementVector = Value.Get<FVector2D>();
 	if (!Controller) return;
 
-	AddMovementInput(GetActorForwardVector(), MovementVector.Y);
-	AddMovementInput(GetActorRightVector(),   MovementVector.X);
+	FVector Wish = GetActorForwardVector() * MovementVector.Y + GetActorRightVector() * MovementVector.X;
+	// Out in the belt the wind takes part of it. A mount leans for its rider.
+	if (!GetAttachParentActor()) Wish = QRWorldEdge::Lean(this, GetActorLocation(), Wish);
+	AddMovementInput(Wish);
 }
 
 void AQRCharacter::Look(const FInputActionValue& Value)

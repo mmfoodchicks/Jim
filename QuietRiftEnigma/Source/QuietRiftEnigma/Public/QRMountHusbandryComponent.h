@@ -320,6 +320,8 @@ public:
 	// nobody shuts the gate. StayHours over 0: it is in there already.
 	void Lure(AQRPenPiece& To, double StayHours = 0.0);
 	bool IsLured() const { return LureSince > 0.0; }
+	// Its herd went on while it eats here: it goes back to where they are.
+	void HerdMoved(const FVector& By) { if (!WildHome.IsNearlyZero()) WildHome += By; }
 	void Born(const FString& KeptBy);
 	static UClass* ClassOf(FName SpeciesId);
 
@@ -413,6 +415,8 @@ private:
 	bool bAtGate = false;
 	FVector WildHome = FVector::ZeroVector;  // where it goes back to
 	bool bCalled = false;                    // it comes to a whistle: the lead ends beside them
+	double CalledAt = 0.0, HeadwayAt = 0.0;  // seconds: when, and when it last got anywhere
+	FVector CalledSpot = FVector::ZeroVector;
 
 	// For the prompt and the name on every machine.
 	UPROPERTY(Replicated)

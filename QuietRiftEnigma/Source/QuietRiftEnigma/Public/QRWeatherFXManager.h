@@ -39,7 +39,8 @@ struct QUIETRIFTENIGMA_API FQRWeatherFXBinding
  * The game mode spawns one; it replicates, so every guest has their own. Twice
  * a second it compares what it shows with the weather on the game state, which
  * also covers a new body after a death and somebody who joins mid-storm. Under
- * a roof the rain and dust are not drawn and the wind is a murmur.
+ * a roof the rain and dust are not drawn and the wind is a murmur. The belt at
+ * the rim of the world (QRWorldEdge.h) has a dust storm of its own.
  */
 UCLASS(BlueprintType, Blueprintable)
 class QUIETRIFTENIGMA_API AQRWeatherFXManager : public AActor
@@ -75,6 +76,7 @@ private:
 	EQRWeatherEvent Shown = EQRWeatherEvent::None;
 	bool bShownFaint = false;   // only the wind that runs ahead of it
 	float Loud = -1.0f;
+	float Thick = 0.0f;         // the strength it is drawn with
 
 	EQRWeatherEvent SaidEvent = EQRWeatherEvent::None;
 	uint8 SaidSign = 0;

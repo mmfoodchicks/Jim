@@ -26,6 +26,7 @@ struct FQRResourceMemory
 {
 	float  Fraction = 1.0f;       // remaining charges / max
 	double RegrowAtHour = -1.0;   // game hour it refills to full; < 0 = no clock yet
+	int32  Work = 0;              // strokes since the last yield
 };
 
 // Flora classes and node kinds one macro biome grows.

@@ -1106,6 +1106,7 @@ void AQRWildlifeAIController::StayNear(const FVector& Spot, float RadiusCm)
 	YieldToRider();
 	HomeLocation = Spot;
 	StayRadius = FMath::Max(RadiusCm, 0.f);
+	bTrekking = false;   // out of a herd on the move
 	SetState(EQRWildlifeAIState::Idle);
 	DwellUntilSec = GetWorld()->GetTimeSeconds() + FMath::FRandRange(IdleDwellMin, IdleDwellMax);
 }

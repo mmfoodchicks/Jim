@@ -869,6 +869,8 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "QR|Controls")
 	void SetMouseSensitivity(float NewMult);
 	bool HasBiomeAmbience() const;
+	// The engine deletes what falls out of the world. Not a player.
+	virtual void FellOutOfWorld(const UDamageType& DamageType) override;
 
 	// A respirator over the face, with a filter that still works, keeps thin
 	// or fouled air out.
@@ -890,6 +892,15 @@ private:
 	void TickBiome(float DeltaTime);
 	void SetAirDrain(float PerSecond);
 	float BiomeAirDrain = 0.0f;
+
+	// The belt of dust at the rim of the world and its wall (QRWorldEdge.h).
+	void TickEdge();
+	float EdgeDepth = 0.0f;      // 0 on good land, 1 at the wall
+	uint8 EdgeSaid  = 0;         // QREdge::EWord, the last thing said about it
+	// Server. A hole in the land, or its end: back to where they last stood.
+	void MindTheGround();
+	bool BackOnGround();
+	FVector FirmGround = FVector::ZeroVector;
 
 	// ── Biome ambient ─────────────────────────
 	// Played as a looping ambient layer. Swapped when the player moves

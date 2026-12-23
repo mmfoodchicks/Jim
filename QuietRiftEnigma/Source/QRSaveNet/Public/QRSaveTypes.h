@@ -241,6 +241,8 @@ struct QRSAVENET_API FQRHarvestNodeSaveData
 	UPROPERTY() FGuid NodeGuid;
 	UPROPERTY() float RemainingYield = 1.0f;
 	UPROPERTY() float RegrowthTimeHours = 0.0f;
+	// SaveVersion 16: strokes of axe or pick since the last yield.
+	UPROPERTY() int32 Work = 0;
 };
 
 // What a pen, trough or waterer holds besides goods (v16, AQRPenPiece)
@@ -622,6 +624,29 @@ struct QRSAVENET_API FQRMountSaveData
 	UPROPERTY() TArray<FName> Gear;
 };
 
+// SaveVersion 16: a dead animal with something left to cut off it
+// (AQRCarcassBody). Older saves left it behind.
+USTRUCT()
+struct QRSAVENET_API FQRCarcassSaveData
+{
+	GENERATED_BODY()
+	UPROPERTY() FName SpeciesId;
+	UPROPERTY() FVector Location = FVector::ZeroVector;   // the actor's, not the ground
+	UPROPERTY() float Yaw = 0.0f;
+	UPROPERTY() bool bYoung = false;
+	UPROPERTY() float LainSeconds = 0.0f;    // on the world clock, of StaysSeconds
+	UPROPERTY() float StaysSeconds = 400.0f;
+	UPROPERTY() int32 Herd = 0;
+	UPROPERTY() FString Cause;
+	UPROPERTY() bool bFlockCame = false;
+	UPROPERTY() int32 CutsLeft = 1;
+	UPROPERTY() int32 TearsLeft = 0;         // scraps for bare hands
+	// What is on it, what is left of that and how much there was.
+	UPROPERTY() TArray<FName> Parts;
+	UPROPERTY() TArray<int32> Left;
+	UPROPERTY() TArray<int32> Whole;
+};
+
 // SaveVersion 16: a wild animal milked within the last day, so that its herd
 // is not full again whenever it comes back into view.
 USTRUCT()
@@ -975,6 +1000,7 @@ struct QRSAVENET_API FQRGameSaveData
 	UPROPERTY() TArray<FQRFaunaCellSave> FaunaCells;
 	UPROPERTY() TArray<FQRMountSaveData> TamedMounts;
 	UPROPERTY() TArray<FQRMilkedSave> Milked;
+	UPROPERTY() TArray<FQRCarcassSaveData> Carcasses;
 	UPROPERTY() FQRHerdSaveData Herds;
 	UPROPERTY() FQRDogSaveData Dog;
 

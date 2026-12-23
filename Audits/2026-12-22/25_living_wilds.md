@@ -180,6 +180,15 @@ numbers marked "ours" in the rules file.
 rides an animal; the leader's requests "Sick Pen" and "Predator-Proof Pens" and the
 side quests about pens (they can read `UQRPenDirector` now).
 
+**Review fixes (23 December).**
+
+- Darkness alone no longer drives a fed, healthy animal over the edge: it stops at 70 of
+  100. Before, whatever you caught at dusk without a lamp broke out around midnight.
+- An animal at your trough stays there when its herd moves on, and a caught one stands
+  and rests again (it kept walking on the spot with the herd's order in its head).
+- A whistled animal that can't get to you stops after ten seconds and says so, and can be
+  called again. Before, it walked against the wall for good.
+
 ### Test
 
 `Tools/Tests/pen_rules.cpp`. In play:
@@ -236,6 +245,10 @@ Saved (v16): `FQRHerdSaveData` (days, herds met, met again).
 
 Ours, not the book's: the lengths of stay, the length of a leg, the six shapes of a
 round, 250 m from the camp, the scout's sight of 300 m.
+
+**Review fix (23 December).** After a long sleep a herd whose place had moved a whole leg
+walked there in a straight line, through a camp if one lay in between. It is set up again
+at the new place instead.
 
 **Left:** the leader's request "The Far Migration" can read `GetHerdsTracked()`.
 

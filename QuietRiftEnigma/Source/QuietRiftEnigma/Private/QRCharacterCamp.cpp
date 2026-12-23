@@ -12,6 +12,7 @@
 #include "QRWeaponComponent.h"
 #include "QRSurvivalComponent.h"
 #include "QRWeatherComponent.h"
+#include "QRWorldEdge.h"
 #include "QRWildlifeBase.h"
 #include "QRWildlifeActor.h"
 #include "Engine/World.h"
@@ -79,7 +80,9 @@ void AQRCharacter::TickFirstNight(float DeltaSeconds)
 	}
 	if (Out.Thirst>1.f)
 		Survival->Thirst=FMath::Max(0.f,Survival->Thirst-(Out.Thirst-1.f)*Survival->ThirstDrainPerSecond*Elapsed);
-	if (Weapon) Weapon->AirFoulingMult=QRWeather::Fouling(Sky,Strength,Overhead);
+	// The belt at the rim blows its dust into everything too.
+	if (Weapon) Weapon->AirFoulingMult=FMath::Max(QRWeather::Fouling(Sky,Strength,Overhead),
+		QRWeather::Fouling(QRWeather::ESky::DustStorm,QRWorldEdge::Dust(this,Here),Overhead));
 
 	const float Before=Survival->CoreTemperature;
 	const double Target=QRFirstNight::Target(GM->GetDayProgress()>=.5f,Out.Shift,bCover,bFire,

@@ -147,6 +147,18 @@ namespace QRPen
 		const double Down = 0.25 * M.bRoof + 0.20 * M.bHandler + 0.20 * !M.bDark;
 		return StressScale * (Up - Down);
 	}
+	constexpr double DarkMost = 70.0;            // ours
+	// Darkness alone keeps it on its feet, it doesn't break a gate: driven in
+	// at dusk, fed and left in peace, it is still there in the morning.
+	inline double StepStress(double Stress, const FMood& M, double Hours)
+	{
+		FMood Light = M;
+		Light.bDark = false;
+		const double Step = StressPerHour(M) * Hours;
+		const bool bOnlyDark = M.bDark && StressPerHour(Light) <= -0.20 * StressScale + 1e-9;
+		const double Most = bOnlyDark ? (Stress > DarkMost ? Stress : DarkMost) : 100.0;
+		return Clamp(Stress + Step, 0.0, Most);
+	}
 	inline double Calmness(double Stress) { return Clamp(1.0 - Stress / 100.0, 0.20, 1.0); }   // book
 	constexpr double CaughtStress      = 70.0;   // ours: just driven in
 	constexpr double CaughtChuteStress = 45.0;   // ours: through a chute gate

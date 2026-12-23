@@ -125,8 +125,12 @@ void AQRResourceStreamer::RefreshForestNodes(const TArray<FVector>& Viewers)
 				if (auto* Saved=Memory.Find(Key))
 				{
 					if (Saved->RegrowAtHour>=0 && Saved->RegrowAtHour<=Now) Memory.Remove(Key);
-					else Node->RestoreCharges(Saved->Fraction<=0 ? 0 :
-						FMath::Max(1,FMath::RoundToInt(Saved->Fraction*Node->MaxHarvestCharges)));
+					else
+					{
+						Node->RestoreCharges(Saved->Fraction<=0 ? 0 :
+							FMath::Max(1,FMath::RoundToInt(Saved->Fraction*Node->MaxHarvestCharges)));
+						if (Saved->Fraction>0) Node->RestoreWork(Saved->Work);
+					}
 				}
 				FForestNode& Live=ForestNodes.Add(Key);
 				Live.Batch=H;

@@ -18,7 +18,7 @@ When a line changes, update it here in the same commit.
 - [ ] 1.4 **Character creator.** The look is stored (`FQRCharacterAppearance`); there is no screen for it.
 - [ ] 1.5 **Sleeping in co-op.** Resting works solo only.
 - [ ] 1.6 **Reaching into a backpack takes time**, and a fight interrupts it (GDD 9).
-- [ ] 1.7 Half-chopped trees and half-butchered bodies are saved.
+- [x] 1.7 Half-chopped trees and half-butchered bodies are saved (report 32).
 
 ## 2. World and exploration
 
@@ -27,8 +27,8 @@ When a line changes, update it here in the same commit.
 - [x] 2.2 **Locked wreck compartments**: 20 rooms in nine wrecks with pry bar, torch, power and rope, behind some of them bad air, contamination, cold or radiation, and the sealed suit against it (report 22).
 - [x] 2.3 **Weather that matters**: signs, harm in the open, roofs, guns, sight, beds, walls, the grid, scouts; saved, and guests have it too (report 24). Left: colonists who walk to a roof.
 - [x] 2.4 **Remnant sites as places**: four a world, each about 60 m across, with spots behind dangers, a level from asleep to overclocked, the named Still Choir and Cinderjaw Engine, and who holds a site: garrison, cleared, your relay, taken back, burned (report 28).
-- [ ] 2.5 World edge: a warning and a hard stop behind the hazard belt.
-- [ ] 2.6 A route from the start to every depth band is checked when the world is made.
+- [x] 2.5 **World edge**: dust and wind that get worse towards the rim, a wall nobody passes, and nobody falls out of the world any more (report 32).
+- [x] 2.6 A way on foot from the start to every depth and every kind of land is looked for when the world is made (report 32).
 
 ## 3. Food, plants and animals
 

@@ -161,7 +161,7 @@ uint8 UQRMountHusbandryComponent::LiveInPen(const FQRPenHours& How)
 	Mood.Want = QRPen::Want(Keep.Hunger, Keep.Thirst);
 	Mood.bHurt = Animal->GetHealthPercent() < 0.6f;
 	Mood.bSick = bSick;
-	CurrentStressPool = FMath::Clamp(CurrentStressPool + float(QRPen::StressPerHour(Mood) * Hours), 0.0f, 100.0f);
+	CurrentStressPool = float(QRPen::StepStress(CurrentStressPool, Mood, Hours));
 	if (bPanicking && !QRMountRules::Panicking(true, CurrentStressPool, PanicAt())) SetPanicking(false);
 
 	Keep.UpsetFor = How.bHeld && CurrentStressPool >= QRPen::BreachStress ? Keep.UpsetFor + Hours : 0.0;

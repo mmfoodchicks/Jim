@@ -74,6 +74,12 @@ namespace QRFaunaStream
 		const UQRMountHusbandryComponent* Care = A->FindComponentByClass<UQRMountHusbandryComponent>();
 		return Care && Care->IsKept();
 	}
+
+	static bool IsLured(const AQRWildlifeBase* A)
+	{
+		const UQRMountHusbandryComponent* Care = A->FindComponentByClass<UQRMountHusbandryComponent>();
+		return Care && Care->IsLured();
+	}
 }
 
 AQRFaunaStreamer::AQRFaunaStreamer()
@@ -562,7 +568,7 @@ void AQRFaunaStreamer::Sweep(const TArray<FQRFaunaViewer>& Viewers)
 			for (int32 I = G.Members.Num() - 1; I >= 0 && Budget > 0; --I)
 			{
 				AQRWildlifeBase* A = G.Members[I].Get();
-				if (!A) continue;
+				if (!A || QRFaunaStream::IsLured(A)) continue;   // somebody waits at that gate
 				const FVector At = A->GetActorLocation();
 				// Home from a visit, hurt or running: gone behind the next rise.
 				const bool bGo = G.bGoing

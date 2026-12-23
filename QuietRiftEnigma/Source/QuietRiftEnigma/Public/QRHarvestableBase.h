@@ -253,6 +253,7 @@ public:
 	int32 AddWork(int32 Amount);
 	int32 GetWorkDone() const { return WorkDone; }
 	void  ResetWork() { WorkDone = 0; }
+	void  RestoreWork(int32 Done) { WorkDone = FMath::Max(0, Done); }
 
 	// Authority: bring the tree down, toward Direction (away from the
 	// chopper). Returns the one batch of yields and leaves a stump.
@@ -310,8 +311,8 @@ private:
 	float GrownScale = 1.0f;
 	float MeshBaseLocalZ = 0.0f;
 
-	// Swing work since the last yield / fell (authority, not saved: a
-	// half-chopped tree heals if it streams out).
+	// Swing work since the last yield / fell (authority). AQRResourceStreamer
+	// remembers it until the node grows back.
 	int32 WorkDone = 0;
 
 	// Topple visual: a transient copy of the full-grown body that pivots

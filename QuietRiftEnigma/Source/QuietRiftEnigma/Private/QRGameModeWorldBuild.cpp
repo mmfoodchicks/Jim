@@ -37,6 +37,7 @@
 #include "Prologue/QRSurfaceWake.h"
 #include "NavigationSystem.h"
 #include "QRNavCoverage.h"
+#include "QRWayCheck.h"
 #include "ContentStreaming.h"
 #include "Misc/App.h"
 #include "HAL/PlatformTime.h"
@@ -1230,6 +1231,13 @@ void AQRGameMode::FinishWorldBuild()
 	if (AQRWorldGenSpawner* Spawner = WBSpawner.Get())
 	{
 		Spawner->HandOffFaunaToTimer();
+	}
+
+	// Still behind the loading screen. The ground is all there now.
+	if (!bWBResume)
+	{
+		const FQRBootScope Boot(TEXT("ways on foot"));
+		QRWayCheck::Run(GetWorld(), 0.25);
 	}
 
 	// Mission rolls + autosave start with play, not with the build.

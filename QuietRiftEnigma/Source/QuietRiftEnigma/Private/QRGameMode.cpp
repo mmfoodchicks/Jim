@@ -56,6 +56,7 @@
 #include "QRCodexSubsystem.h"
 #include "QRMountHusbandryComponent.h"
 #include "QRDragSled.h"
+#include "QRCarcassSite.h"
 #include "QRFaunaStreamer.h"
 #include "QRMapDirector.h"
 #include "Prologue/QRSurfaceWake.h"
@@ -843,6 +844,7 @@ void AQRGameMode::ApplyLoadedDataToPlayer(AQRCharacter* Player)
 				UE_LOG(LogTemp, Log, TEXT("[QR] Restored %d/%d kept animals"), Kept, Mounts.Num());
 			}
 			AQRDragSled::RestoreAll(W, PendingLoadedData.Sleds);   // hauling sleds and their loads (v16)
+			AQRCarcassSite::RestoreAll(W, PendingLoadedData.Carcasses);
 		}
 
 		// Saves from before v6 never had starter infrastructure (depot,
@@ -1697,6 +1699,7 @@ bool AQRGameMode::BuildSaveData(FQRGameSaveData& Data)
 		AQRWildlife_ColonyDog::Capture(W, Data.Dog);
 		UQRMountHusbandryComponent::CaptureTamed(W, Data.TamedMounts);
 		AQRDragSled::CaptureAll(W, Data.Sleds);
+		AQRCarcassSite::CaptureAll(W, Data.Carcasses);
 
 		if (UQRLootedRegistry* Looted = W->GetSubsystem<UQRLootedRegistry>())
 		{

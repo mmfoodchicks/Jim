@@ -9,6 +9,7 @@ class AQRCarcassBody;
 class UInstancedStaticMeshComponent;
 class USphereComponent;
 class UStaticMeshComponent;
+struct FQRCarcassSaveData;
 
 // Created only on death. The owner is the visible, studyable animal.
 // Each site observes the actual loot actors, never the player's inventory.
@@ -21,6 +22,10 @@ public:
 	static AQRCarcassSite* Start(AActor* Body,FName Species,AActor* Killer);
 	static AQRCarcassSite* ForBody(const AActor* Body);
 	static AQRCarcassSite* FindFood(UWorld* World,const FVector& From,bool bPredator);
+	// Bodies with something left to cut off. The handful that falls out of a
+	// small animal is saved with everything else on the ground.
+	static void CaptureAll(UWorld* World,TArray<FQRCarcassSaveData>& Out);
+	static int32 RestoreAll(UWorld* World,const TArray<FQRCarcassSaveData>& In);
 	void Track(AQRWorldItem* Drop);
 	// The meat still on the body counts as food here, spoils by stage and
 	// can be eaten by scavengers, like loose portions.

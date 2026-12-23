@@ -32,7 +32,9 @@ namespace QRLeadLocal
 	static const FName HobbleKit(TEXT("EQP_HOBBLE_KIT"));
 	constexpr double WhistleCm = 8000.0;
 	constexpr double BesideCm  = 300.0;    // a called one stops here
-	constexpr double LostCm    = 10000.0;  // and gives up here
+	constexpr double LostCm    = 10000.0;  // and gives up here,
+	constexpr double StuckSeconds = 10.0;  // or after standing before a wall that long,
+	constexpr double CallSeconds  = 60.0;  // or when it isn't there by then
 
 	static const UQRItemInstance* HeldBy(const AQRCharacter& By)
 	{
@@ -595,8 +597,16 @@ bool UQRMountHusbandryComponent::ThinkKept(AQRWildlifeAIController& Brain)
 	const double Gap = To.Size2D();
 	if (bCalled)
 	{
-		if (Gap <= QRLeadLocal::BesideCm || Gap > QRLeadLocal::LostCm)
+		const double Now = GetWorld()->GetTimeSeconds();
+		if (FVector::DistSquared2D(Here, CalledSpot) > FMath::Square(150.0))
 		{
+			CalledSpot = Here;
+			HeadwayAt = Now;
+		}
+		const bool bNoWay = Now - HeadwayAt > QRLeadLocal::StuckSeconds || Now - CalledAt > QRLeadLocal::CallSeconds;
+		if (Gap <= QRLeadLocal::BesideCm || Gap > QRLeadLocal::LostCm || bNoWay)
+		{
+			if (Gap > QRLeadLocal::BesideCm) Say(Leader, Called(true) + TEXT(" can't get to you. It waits where it is."));
 			DropLead();
 			return true;
 		}
@@ -657,6 +667,8 @@ bool UQRMountHusbandryComponent::Whistle(AQRCharacter* By)
 	}
 	Best->TakeLead(*By);
 	Best->bCalled = true;
+	Best->CalledAt = Best->HeadwayAt = World->GetTimeSeconds();
+	Best->CalledSpot = Best->GetOwner()->GetActorLocation();
 	Best->Say(By, Best->Called(true) + TEXT(" is coming."));
 	Best->GetOwner()->ForceNetUpdate();
 	return true;

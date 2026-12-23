@@ -2,6 +2,8 @@
 #include "QRCarrion.h"
 #include "QRCarcassBody.h"
 #include "QRWorldItem.h"
+#include "QRMountHusbandryComponent.h"
+#include "QRSaveTypes.h"
 #include "QRWildlifeBase.h"
 #include "QRWildlifeActor.h"
 #include "QRCharacter.h"
@@ -134,6 +136,60 @@ AQRCarcassSite* AQRCarcassSite::ForBody(const AActor* Body)
 	for (TActorIterator<AQRCarcassSite> It(Body->GetWorld()); It; ++It)
 		if (It->GetOwner()==Body) return *It;
 	return nullptr;
+}
+
+void AQRCarcassSite::CaptureAll(UWorld* World,TArray<FQRCarcassSaveData>& Out)
+{
+	Out.Reset();
+	if (!World) return;
+	for (TActorIterator<AQRCarcassSite> It(World); It; ++It)
+	{
+		const auto* Animal=Cast<AQRWildlifeBase>(It->GetOwner());
+		const AQRCarcassBody* Body=It->Cuts.Get();
+		if (!Animal || !Body || Body->bIsDepleted || It->Age>=QRCarrion::Gone) continue;
+		FQRCarcassSaveData& S=Out.AddDefaulted_GetRef();
+		S.SpeciesId=Animal->SpeciesId;
+		S.Location=Animal->GetActorLocation();
+		S.Yaw=float(Animal->GetActorRotation().Yaw);
+		S.bYoung=Animal->bJuvenile;
+		S.LainSeconds=float(FMath::Max(0.,QRCarrion::Clock(World)-It->BornAt));
+		S.StaysSeconds=float(It->Lifetime);
+		S.Herd=It->Herd;
+		S.Cause=It->Cause;
+		S.bFlockCame=It->bCalledFlock;
+		Body->Capture(S);
+	}
+}
+
+int32 AQRCarcassSite::RestoreAll(UWorld* World,const TArray<FQRCarcassSaveData>& In)
+{
+	if (!World) return 0;
+	// What lies here now died in the session that is being replaced.
+	TArray<AQRCarcassSite*> Old;
+	for (TActorIterator<AQRCarcassSite> It(World); It; ++It) Old.Add(*It);
+	for (AQRCarcassSite* Site:Old)
+	{
+		if (AActor* Body=Site->GetOwner()) Body->Destroy();
+		Site->Destroy();
+	}
+	int32 Made=0;
+	for (const FQRCarcassSaveData& S:In)
+	{
+		if (S.LainSeconds>=S.StaysSeconds) continue;
+		AQRWildlifeBase* Animal=AQRWildlifeBase::LayDown(World,UQRMountHusbandryComponent::ClassOf(S.SpeciesId),S.Location,S.Yaw,S.bYoung);
+		AQRCarcassSite* Site=Animal ? Start(Animal,S.SpeciesId,nullptr) : nullptr;
+		if (!Site) { if (Animal) Animal->Destroy(); continue; }
+		Site->Lifetime=FMath::Max(1.,double(S.StaysSeconds));
+		Site->BornAt=QRCarrion::Clock(World)-S.LainSeconds;
+		// Where it was, or the first pulse would take the rot off once more.
+		Site->Age=QRCarrion::AgeAt(S.LainSeconds,Site->Lifetime);
+		Site->Herd=S.Herd;
+		Site->Cause=S.Cause;
+		Site->bCalledFlock=S.bFlockCame;
+		if (AQRCarcassBody* Body=AQRCarcassBody::Restore(Animal,S,Site)) Site->Attach(Body);
+		++Made;
+	}
+	return Made;
 }
 
 void AQRCarcassSite::Track(AQRWorldItem* Drop)

@@ -784,6 +784,7 @@ AQRHarvestableBase* AQRResourceStreamer::SpawnSlot(const FIntPoint& Tile, const 
 			const int32 Charges = (Mem->Fraction <= 0.0f) ? 0
 				: FMath::Clamp(FMath::RoundToInt(Mem->Fraction * Max), 1, Max);
 			if (Charges < Max) Node->RestoreCharges(Charges);
+			if (Charges > 0) Node->RestoreWork(Mem->Work);
 		}
 	}
 	return Node;
@@ -834,15 +835,18 @@ void AQRResourceStreamer::SyncMemory(const FIntVector& Key, AQRHarvestableBase* 
 		// may already carry an earlier refill hour).
 		if (M.RegrowAtHour < 0.0 || M.Fraction > 0.0f) M.RegrowAtHour = RegrowAt;
 		M.Fraction = 0.0f;
+		M.Work = 0;
 	}
-	else if (Node->RemainingCharges < Max)
+	else if (Node->RemainingCharges < Max || Node->GetWorkDone() > 0)
 	{
-		// Partly picked: tops back up one regrowth period after the last
-		// pick, so a bush picked once doesn't stay short forever.
+		// Partly picked or half chopped: whole again one regrowth period
+		// after the last pick or stroke, so a bush picked once doesn't stay
+		// short forever.
 		FQRResourceMemory& M = Memory.FindOrAdd(Key);
 		const float NewFraction = static_cast<float>(Node->RemainingCharges) / Max;
-		if (M.RegrowAtHour < 0.0 || NewFraction < M.Fraction) M.RegrowAtHour = RegrowAt;
+		if (M.RegrowAtHour < 0.0 || NewFraction < M.Fraction || Node->GetWorkDone() > M.Work) M.RegrowAtHour = RegrowAt;
 		M.Fraction = NewFraction;
+		M.Work = Node->GetWorkDone();
 	}
 	else
 	{
@@ -934,6 +938,7 @@ void AQRResourceStreamer::CaptureChunkDeltas(TArray<FQRChunkDelta>& Out)
 		N.NodeGuid = FGuid(static_cast<uint32>(Key.X), static_cast<uint32>(Key.Y),
 			static_cast<uint32>(Key.Z), QRResourceGuidTag);
 		N.RemainingYield = M.Fraction;
+		N.Work = M.Work;
 		// Hours LEFT (not an absolute hour) so a clock change can't strand it.
 		N.RegrowthTimeHours = (M.RegrowAtHour >= 0.0) ? static_cast<float>(M.RegrowAtHour - Now) : 0.0f;
 	}
@@ -953,6 +958,7 @@ void AQRResourceStreamer::ApplyChunkDeltas(const TArray<FQRChunkDelta>& In)
 				static_cast<int32>(N.NodeGuid.C));
 			FQRResourceMemory& M = Memory.FindOrAdd(Key);
 			M.Fraction = FMath::Clamp(N.RemainingYield, 0.0f, 1.0f);
+			M.Work = FMath::Max(0, N.Work);
 			// Partial entries carry a refill hour too; an old partial entry
 			// with none gets one on its first sync after it respawns.
 			M.RegrowAtHour = (M.Fraction <= 0.0f || N.RegrowthTimeHours > 0.0f)

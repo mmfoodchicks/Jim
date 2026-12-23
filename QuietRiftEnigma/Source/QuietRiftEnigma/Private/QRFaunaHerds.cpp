@@ -6,6 +6,7 @@
 #include "QRFaunaSpawnRule.h"
 #include "QRGameMode.h"
 #include "QRMapRules.h"
+#include "QRMountHusbandryComponent.h"
 #include "QRPredatorDirector.h"
 #include "QRSaveTypes.h"
 #include "QRSky.h"
@@ -23,6 +24,7 @@ namespace QRFaunaHerds
 {
 	constexpr double SpotTryCm   = 15000.0;   // round a pasture where nothing grows for them
 	constexpr double LeftBehind  = 15000.0;   // asleep this far from where the herd is by now
+	constexpr double Slept       = 15000.0;   // the herd went this far at once: somebody slept
 	constexpr double HunterPace  = 120.0;     // cm/s, on a herd's trail
 	constexpr double HunterEvery = 5.0;
 
@@ -279,6 +281,13 @@ void AQRFaunaStreamer::MoveGroups()
 			{
 				QRHerd::FWhere Where;
 				const FVector At = HerdAt(*Herd, HerdDays, &Where);
+				// Hours at once: they are not marched there in a straight line,
+				// it could lead through the camp. The next look sets them up.
+				if (FVector::DistSquared2D(At, G.Ground) > FMath::Square(QRFaunaHerds::Slept))
+				{
+					G.bGoing = true;
+					continue;
+				}
 				Goal += At - G.Ground;
 				G.Ground = At;
 				const bool bWalking = Where.Along > 0.0;
@@ -298,6 +307,11 @@ void AQRFaunaStreamer::MoveGroups()
 			const AQRWildlifeBase* A = Member.Get();
 			AQRWildlifeAIController* Brain = A ? Cast<AQRWildlifeAIController>(A->GetController()) : nullptr;
 			if (!Brain) continue;
+			if (UQRMountHusbandryComponent* Care = Member->FindComponentByClass<UQRMountHusbandryComponent>(); Care && Care->IsLured())
+			{
+				Care->HerdMoved(FVector(Step.X, Step.Y, 0.0));   // it stands at somebody's trough
+				continue;
+			}
 			const FVector At = A->GetActorLocation();
 			// Each keeps its own place among the others, wherever it last fled to.
 			Brain->MoveHome(FVector(Brain->Home().X + Step.X, Brain->Home().Y + Step.Y, At.Z));

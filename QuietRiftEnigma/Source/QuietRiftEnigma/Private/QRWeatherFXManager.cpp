@@ -3,6 +3,7 @@
 #include "QRSky.h"
 #include "QRWeatherComponent.h"
 #include "QRWeatherRules.h"
+#include "QRWorldEdge.h"
 #include "NiagaraComponent.h"
 #include "NiagaraFunctionLibrary.h"
 #include "NiagaraSystem.h"
@@ -88,20 +89,33 @@ void AQRWeatherFXManager::Look()
 	const AQRCharacter* Mine = Cast<AQRCharacter>(Me);
 	if (!Mine || !Mine->IsHeldForWorldBuild()) Say(*Sky);   // not behind the loading screen
 
-	const bool bAhead = !Sky->HasActiveEvent() && Sky->SignStage == uint8(QRWeather::ESign::Sky);
-	const EQRWeatherEvent Want = bAhead ? Sky->NextEvent : Sky->ActiveWeatherEvent;
+	// Out at the rim it blows whatever the sky does, unless the sky is worse.
+	const float Rim = QRWorldEdge::Dust(this, Me->GetActorLocation());
+	const bool bRim = Rim > 0.0f && !(Sky->HasActiveEvent() && Sky->EventIntensity > Rim);
+	const bool bAhead = !bRim && !Sky->HasActiveEvent() && Sky->SignStage == uint8(QRWeather::ESign::Sky);
+	const EQRWeatherEvent Want = bRim ? EQRWeatherEvent::DustStorm : bAhead ? Sky->NextEvent : Sky->ActiveWeatherEvent;
+	const float Strength = bRim ? Rim : bAhead ? Sky->NextIntensity : Sky->EventIntensity;
 	if (Want != Shown || bAhead != bShownFaint || ShownOn.Get() != Me)
 	{
 		// The wind from before carries on into its storm.
 		Hide(ShownOn.Get() == Me ? 3.0f : 0.0f);
-		if (Want != EQRWeatherEvent::None) Show(Want, bAhead ? Sky->NextIntensity : Sky->EventIntensity, bAhead, Me);
+		if (Want != EQRWeatherEvent::None) Show(Want, Strength, bAhead, Me);
 	}
 	if (Shown == EQRWeatherEvent::None) return;
 
 	const bool bInside = QRSky::Cover(GetWorld(), Me->GetActorLocation(), Me) >= 1.0f;
-	if (ActiveFXComp) ActiveFXComp->SetVisibility(!bInside);
-	const float Volume = (bAhead ? QRWeatherShow::AheadVolume : 1.0f) * (bInside ? QRWeatherShow::InsideVolume : 1.0f);
-	if (ActiveAudioComp && !FMath::IsNearlyEqual(Volume, Loud))
+	if (ActiveFXComp)
+	{
+		ActiveFXComp->SetVisibility(!bInside);
+		if (FMath::Abs(Strength - Thick) > 0.05f)
+		{
+			Thick = Strength;
+			ActiveFXComp->SetVariableFloat(TEXT("User.Intensity"), Thick);
+		}
+	}
+	const float Volume = (bAhead ? QRWeatherShow::AheadVolume : bRim ? FMath::Lerp(QRWeatherShow::AheadVolume, 1.0f, Rim) : 1.0f)
+		* (bInside ? QRWeatherShow::InsideVolume : 1.0f);
+	if (ActiveAudioComp && !FMath::IsNearlyEqual(Volume, Loud, 0.02f))
 	{
 		ActiveAudioComp->AdjustVolume(0.8f, Volume);
 		Loud = Volume;
@@ -145,6 +159,7 @@ void AQRWeatherFXManager::Show(EQRWeatherEvent Event, float Strength, bool bOnly
 	bShownFaint = bOnlySound;
 	ShownOn     = On;
 	Loud        = 1.0f;
+	Thick       = Strength;
 	const FQRWeatherFXBinding* B = FindBinding(Event);
 	if (!B || !On) return;
 

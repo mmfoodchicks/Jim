@@ -4,6 +4,7 @@
 #include "QRWeatherComponent.h"
 #include "QRWeatherRules.h"
 #include "QRWildlandDressing.h"
+#include "QRWorldEdge.h"
 #include "Engine/ExponentialHeightFog.h"
 #include "Components/ExponentialHeightFogComponent.h"
 #include "Engine/DirectionalLight.h"
@@ -13,6 +14,8 @@
 #include "Engine/StaticMesh.h"
 #include "Materials/MaterialInterface.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "GameFramework/Pawn.h"
+#include "GameFramework/PlayerController.h"
 #include "EngineUtils.h"
 #include "Engine/World.h"
 
@@ -252,6 +255,9 @@ float AQRSkyManager::UpdateWildlandAir(const AQRGameState* State, float Elevatio
 		else if (Sky->NextEvent==EQRWeatherEvent::DustStorm) Target.Y=First;
 		else if (Sky->NextEvent==EQRWeatherEvent::AcidRain) Target.Z=First;
 	}
+	// The belt at the rim: as thick as it is where this player stands.
+	const APlayerController* Eyes = GetWorld()->GetFirstPlayerController();
+	if (const APawn* Me = Eyes ? Eyes->GetPawn() : nullptr) Target.Y = FMath::Max(Target.Y, double(QRWorldEdge::Dust(this,Me->GetActorLocation())));
 	// Retain each outgoing event's contribution while the next rolls in.
 	AirLoad = FMath::VInterpTo(AirLoad,Target,DeltaTime,.29f);
 	const auto Air = QRDressing::Atmosphere(Elevation,AirLoad.X,AirLoad.Y,AirLoad.Z);

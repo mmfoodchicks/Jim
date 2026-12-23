@@ -340,6 +340,9 @@ public:
 
 	UFUNCTION(BlueprintPure, Category = "Wildlife")
 	bool IsDead() const { return bIsDead; }
+	// Server. A body as it lay when the game was saved: no drops, no news, no
+	// brain. Its carcass site says how long it stays.
+	static AQRWildlifeBase* LayDown(UWorld* World, UClass* Kind, const FVector& At, float Yaw, bool bYoung);
 
 	// Alive but out of it: knocked down. Everybody leaves it alone.
 	virtual bool IsDown() const { return false; }
@@ -480,8 +483,9 @@ private:
 
 	bool bDormant = false;
 
-	// Pose, collision and movement of a dead body. Server and clients.
-	void ShowDeath();
+	// Pose, collision and movement of a dead body. Server and clients. One
+	// that was dead before this machine saw it lies there already.
+	void ShowDeath(bool bLong = false);
 	bool bDeathShown = false;
 	double NextVoiceAt = 0.0;
 	double NextSightAt = 0.0;

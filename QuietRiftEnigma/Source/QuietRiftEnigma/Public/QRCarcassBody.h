@@ -6,6 +6,7 @@
 
 class AQRCarcassSite;
 class AQRWildlifeBase;
+struct FQRCarcassSaveData;
 struct FQRWildlifeDrop;
 
 /**
@@ -17,7 +18,8 @@ struct FQRWildlifeDrop;
  *  - Meat and bone come off under any tool. Hide, sinew and glands need a
  *    knife edge (a stone flake counts): another tool wastes that share.
  *  - Bare hands (F) tear off one or two scraps of raw meat, then nothing.
- *  - The carcass site spoils the meat by stage and lets scavengers eat it.
+ *  - The carcass site spoils the meat by stage and lets scavengers eat it,
+ *    and saves what is left (AQRCarcassSite::CaptureAll).
  *
  * Server side holds the truth; clients only need the prompt.
  */
@@ -32,6 +34,8 @@ public:
 	// Called once, on the server, when the animal dies. Rolled is the
 	// animal's death table already rolled (quantity in MinQuantity).
 	static AQRCarcassBody* Lay(AQRWildlifeBase* Animal, const TArray<FQRWildlifeDrop>& Rolled, AQRCarcassSite* Remains);
+	void Capture(FQRCarcassSaveData& Out) const;
+	static AQRCarcassBody* Restore(AQRWildlifeBase* Animal, const FQRCarcassSaveData& Saved, AQRCarcassSite* Remains);
 
 	int32 MeatLeft() const;
 	bool  TakeBite();                          // a scavenger feeds
@@ -52,10 +56,12 @@ private:
 	};
 	TArray<FPart> Parts;
 	int32 CutCount = 2;
+	int32 CutsMade = 0;     // before it was saved
 	int32 TearsLeft = 1;
 	bool  bScrapOffered = false;
 	TWeakObjectPtr<AQRCarcassSite> RemainsSite;
 
+	static AQRCarcassBody* Put(AQRWildlifeBase* Animal, TArray<FPart>&& Found, int32 CutsLeft, int32 Tears, AQRCarcassSite* Remains);
 	void Offer();
 
 	UFUNCTION()

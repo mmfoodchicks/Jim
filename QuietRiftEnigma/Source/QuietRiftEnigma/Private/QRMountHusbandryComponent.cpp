@@ -12,6 +12,7 @@
 #include "QRSaveTypes.h"
 #include "QRSurvivalComponent.h"
 #include "QRWeatherComponent.h"
+#include "QRWorldEdge.h"
 #include "QRWorldGenSubsystem.h"
 #include "Components/CapsuleComponent.h"
 #include "GameFramework/Actor.h"
@@ -604,7 +605,8 @@ void UQRMountHusbandryComponent::TickComponent(float DeltaTime, ELevelTick TickT
 		const double Run = RideRunSpeed > 0.0f ? RideRunSpeed : Animal->MoveSpeedFlee;
 		Move->MaxWalkSpeed = float(QRMountRules::Speed(Pace, Walk, Run, Enc));
 	}
-	if (Pace != QRMountRules::EPace::Stand) Animal->AddMovementInput(RideDirection, 1.0f);
+	if (Pace != QRMountRules::EPace::Stand)
+		Animal->AddMovementInput(QRWorldEdge::Lean(this, Animal->GetActorLocation(), RideDirection), 1.0f);
 }
 
 // ── Save support ───────────────────────────────────────────────
