@@ -41,6 +41,7 @@ public class QuietRiftEnigma : ModuleRules
 			"ImageCore",
 			"ImageWrapper",
 			"PhysicsCore",
+			"CoreOnline",   // FUniqueNetIdWrapper::ToString (AQRGameMode::GuestKeyFor)
 			"ProceduralMeshComponent",
 			// Loading screen: threaded screen during the synchronous LoadMap
 			// in standalone / packaged builds (never used in PIE / editor).

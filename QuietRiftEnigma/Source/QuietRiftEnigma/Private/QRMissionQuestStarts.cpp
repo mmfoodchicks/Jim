@@ -382,7 +382,7 @@ bool UQRMissionQuests::Stage(const QRQuest::Quest& Quest, FQRErrand& E)
 	{
 		AQRWildlifeBase* Beast = Runaway.Get();
 		const UQRMountHusbandryComponent* Care = Beast ? Beast->FindComponentByClass<UQRMountHusbandryComponent>() : nullptr;
-		FVector Far;
+		FVector Far = FVector::ZeroVector;
 		bReady = Care && Care->bIsTamed && !Care->bPenned && !Care->Leader && !Care->CurrentRider && !Beast->IsDead() && Now - LooseSince < QRQuest::LooseHours
 			&& Cast<AQRWildlifeAIController>(Beast->GetController()) && OpenGround(World, Home, 200.0, 340.0, Far);
 		if (bReady)
