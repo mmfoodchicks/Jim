@@ -518,6 +518,21 @@ AActor* UQRDefenceDirector::NearestVictim(const UQRRaidPartyAI& Raider, float Wi
 }
 
 
+const AQRDefencePiece* UQRDefenceDirector::PostThatSees(const FVector& At) const
+{
+	const bool bNight = IsNight();
+	const bool bLit = IsLit(At);
+	for (const TWeakObjectPtr<AQRDefencePiece>& One : Pieces)
+	{
+		const AQRDefencePiece* Post = One.Get();
+		if (!Post || !Post->Manned()) continue;
+		const FVector From = Post->GetActorLocation();
+		if (FVector::DistSquared2D(From, At) <= FMath::Square(double(QRDefence::AlarmCm(true, bNight, bLit || IsLit(From))))) return Post;
+	}
+	return nullptr;
+}
+
+
 void UQRDefenceDirector::WatchAndWarn(float Seconds)
 {
 	AlarmLeft = FMath::Max(0.0f, AlarmLeft - Seconds);

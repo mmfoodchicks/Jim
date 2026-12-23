@@ -11,6 +11,7 @@
 #include "QRItemInstance.h"
 #include "QRItemDefinition.h"
 #include "QRLeaderComponent.h"
+#include "QRPredatorDirector.h"
 #include "QRRaidPartyAI.h"
 #include "QRNPCActor.h"
 #include "QRNPCBrainComponent.h"
@@ -20,6 +21,7 @@
 #include "QRColonyStateComponent.h"
 #include "QRResearchComponent.h"
 #include "QRWeaponComponent.h"
+#include "QRWildlifeBase.h"
 #include "GameFramework/GameStateBase.h"
 #include "Misc/Crc.h"
 #include "GameFramework/Actor.h"
@@ -279,6 +281,8 @@ void UQRCivilianReactionComponent::TickComponent(float DeltaTime, ELevelTick Tic
 		// The watch has rung the alarm: everybody who lives here acts on it,
 		// as long as the raid is anywhere near them.
 		if (!Raider && Plan->IsAlarm() && QRMilitia::BelongsHere(Owner)) Raider = Plan->NearestRaider(Owner->GetActorLocation(), QRDefence::AlarmReachCm);
+		// No people: an animal, then.
+		if (!Raider) Raider = NearestBeast(bCalm ? 1.0f : 2.0f);
 		if (Raider)
 		{
 			LastThreatLocation = Raider->GetActorLocation();
@@ -422,10 +426,26 @@ void UQRCivilianReactionComponent::TickComponent(float DeltaTime, ELevelTick Tic
 }
 
 
+AActor* UQRCivilianReactionComponent::NearestBeast(float Stretch) const
+{
+	const AQRNPCColonist* Me = Cast<AQRNPCColonist>(GetOwner());
+	const UQRPredatorDirector* Wild = UQRPredatorDirector::Get(this);
+	const UQRDefenceDirector* Plan = Director();
+	if (!Me || !Wild || !Plan || !Me->bRecruited) return nullptr;
+	const FVector Here = Me->GetActorLocation();
+	const AQRGameMode* Game = GetWorld()->GetAuthGameMode<AQRGameMode>();
+	const bool bSeesFar = !Game || !Game->IsCurrentlyNight() || Plan->IsLit(Here);
+	return Wild->NearestHunter(Here, Stretch * QRPressure::MindedCm(Me->ColonistRole == EQRNPCRole::Guard,
+		Plan->PostHeldBy(Me) != nullptr, bSeesFar));
+}
+
+
 AActor* UQRCivilianReactionComponent::AcquireFightTarget(float RangeCm)
 {
 	const AActor* Me = GetOwner();
 	AActor* Best = Me && Director() ? Director()->NearestRaider(Me->GetActorLocation(), RangeCm) : nullptr;
+	const UQRPredatorDirector* Wild = Me && !Best ? UQRPredatorDirector::Get(this) : nullptr;
+	if (Wild) Best = Wild->NearestHunter(Me->GetActorLocation(), RangeCm);
 	if (Best) LastThreatLocation = Best->GetActorLocation();
 	return Best;
 }
@@ -569,7 +589,7 @@ bool UQRCivilianReactionComponent::TickRoundsRun(float DeltaTime)
 			// gun; otherwise there is nothing to stand there for.
 			if (!bToldDry && QRMilitia::BelongsHere(Me)) Plan->NoteRanDry(*Me);
 			bToldDry = true;
-			if (!Plan->NearestRaider(Me->GetActorLocation(), QRDefence::ClubReachCm * 2.5f)) EnterMode(EQRCivilianMode::Hide, LastThreatLocation);
+			if (!AcquireFightTarget(QRDefence::ClubReachCm * 2.5f)) EnterMode(EQRCivilianMode::Hide, LastThreatLocation);
 			return false;
 		}
 	}

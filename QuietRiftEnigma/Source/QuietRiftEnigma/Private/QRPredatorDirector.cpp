@@ -3,8 +3,11 @@
 #include "QRCarcassSite.h"
 #include "QRCharacter.h"
 #include "QRColonyActorIndex.h"
+#include "QRColonyBoardComponent.h"
 #include "QRCraftingBench.h"
 #include "QRCraftingComponent.h"
+#include "QRDefenceDirector.h"
+#include "QRDefencePiece.h"
 #include "QRDepotActor.h"
 #include "QRGameMode.h"
 #include "QRInventoryComponent.h"
@@ -27,6 +30,7 @@
 #include "QRWorldItem.h"
 #include "Wildlife/QRWildlife_ColonyDog.h"
 #include "Wildlife/QRWildlife_HookjawStalker.h"
+#include "Wildlife/QRWildlife_TrenchDiggers.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/GameStateBase.h"
@@ -67,6 +71,22 @@ namespace QRHunters
 		const FString Kind = Animal.SpeciesDisplayName.ToString();
 		return Care && !Care->MountName.IsEmpty() ? FString::Printf(TEXT("%s (%s)"), *Care->MountName, *Kind)
 			: TEXT("the ") + Kind;
+	}
+
+	// "a Hookjaw", "an Ironstag", at the head of a sentence.
+	static FString One(const AQRWildlifeBase& Animal)
+	{
+		const FString Kind = Animal.SpeciesDisplayName.ToString();
+		return (FString(TEXT("AEIOU")).Contains(Kind.Left(1)) ? TEXT("An ") : TEXT("A ")) + Kind;
+	}
+
+	// "on the north side", "in the middle of the camp".
+	static FString Where(const UObject* World, const FVector& At)
+	{
+		const UQRDefenceDirector* Plan = UQRDefenceDirector::Get(World);
+		const FString Side = Plan ? Plan->SideOf(At) : FString();
+		if (Side.IsEmpty() || Side == TEXT("far")) return TEXT("not far off");
+		return Side == TEXT("middle") ? FString(TEXT("in the middle of the camp")) : FString::Printf(TEXT("on the %s side"), *Side);
 	}
 
 	// "The Silt Hounds", "A Hookjaw".
@@ -245,6 +265,7 @@ void UQRPredatorDirector::Step()
 	const AQRGameMode* GM = W ? W->GetAuthGameMode<AQRGameMode>() : nullptr;
 	if (!GM || GM->IsWorldBuildActive()) return;
 
+	LookForHunters();
 	if (!News.IsEmpty() && Tell(News, false, QRHunters::BackCm)) News.Reset();
 	if (Visit.bOn) RunVisit(QRHunters::BeatSeconds);
 
@@ -334,6 +355,9 @@ bool UQRPredatorDirector::Consider(double Hour, bool bSkipped, bool bForced)
 	if (!bForced)
 	{
 		if (Mornings == 0 || Hour < QuietUntil) return false;
+		// Shots, shouting and raiders between the houses: not tonight.
+		const UQRDefenceDirector* Plan = UQRDefenceDirector::Get(W);
+		if (Plan && Plan->UnderAttack()) return false;
 		// In a storm they lie up like everybody else.
 		const AGameStateBase* State = W->GetGameState();
 		const UQRWeatherComponent* Weather = State ? State->FindComponentByClass<UQRWeatherComponent>() : nullptr;
@@ -407,6 +431,55 @@ UQRPredatorDirector::FGuest* UQRPredatorDirector::GuestOf(const AQRWildlifeBase&
 	return Visit.bOn ? Visit.Guests.FindByPredicate([&Animal](const FGuest& G) { return G.Animal.Get() == &Animal; }) : nullptr;
 }
 
+void UQRPredatorDirector::LookForHunters()
+{
+	Hunters.Reset();
+	const double Now = GetWorld()->GetTimeSeconds();
+	for (TActorIterator<AQRWildlifeBase> It(GetWorld()); It; ++It)
+	{
+		AQRWildlifeBase* A = *It;
+		if (A->BehaviorRole != EQRWildlifeBehaviorRole::Predator || A->IsDead() || A->IsDown() || A->IsDormant() || A->IsConcealed()) continue;
+		if (A->AIState == EQRWildlifeAIState::Fleeing || A->AIState == EQRWildlifeAIState::Fleeing_Injured) continue;
+		const AQRWildlifeAIController* Brain = QRHunters::BrainOf(A);
+		// On its way out it is let go.
+		if (!Brain || Brain->GetErrand() == AQRWildlifeAIController::EErrand::Away) continue;
+		AActor* const Prey = Brain->HuntTarget();
+		const AQRNPCColonist* Person = Cast<AQRNPCColonist>(Prey);
+		const bool bAfterUs = Brain->GetErrand() != AQRWildlifeAIController::EErrand::None || Person || Cast<AQRCharacter>(Prey)
+			|| QRHunters::KeptBy(Cast<AQRWildlifeBase>(Prey));
+		const FVector At = A->GetActorLocation();
+		if (!bAfterUs && !(bCamp && FVector::DistSquared2D(At, Middle) < FMath::Square(double(QRPressure::AmongUsCm)))) continue;
+		Hunters.Add(A);
+		if (!Person || Now < NextCry) continue;
+		NextCry = Now + 20.0;
+		Tell(FString::Printf(TEXT("%s is after %s, %s!"), *QRHunters::One(*A), *Person->DisplayName.ToString(), *QRHunters::Where(this, At)),
+			true, QRHunters::ToldCm);
+	}
+}
+
+AQRWildlifeBase* UQRPredatorDirector::NearestHunter(const FVector& From, float WithinCm) const
+{
+	AQRWildlifeBase* Best = nullptr;
+	double Least = FMath::Square(double(WithinCm));
+	for (const TWeakObjectPtr<AQRWildlifeBase>& One : Hunters)
+	{
+		AQRWildlifeBase* A = One.Get();
+		if (!A || A->IsDead() || A->IsDown() || A->AIState == EQRWildlifeAIState::Fleeing ||
+			A->AIState == EQRWildlifeAIState::Fleeing_Injured) continue;
+		const double Away = FVector::DistSquared2D(A->GetActorLocation(), From);
+		if (Away < Least) { Least = Away; Best = A; }
+	}
+	return Best;
+}
+
+void UQRPredatorDirector::DugThrough(const AQRWildlifeBase& Animal)
+{
+	// What was out of reach a moment ago may not be any more.
+	Visit.Barred.Reset();
+	Tell(FString::Printf(TEXT("%s has dug through a wall, %s."), *QRHunters::One(Animal), *QRHunters::Where(this, Animal.GetActorLocation())),
+		true, QRHunters::ToldCm);
+}
+
 void UQRPredatorDirector::RunVisit(float Seconds)
 {
 	const AQRFaunaStreamer* Herds = AQRFaunaStreamer::Find(GetWorld());
@@ -451,6 +524,24 @@ void UQRPredatorDirector::RunVisit(float Seconds)
 		// Not one found ground to stand on: as if it had never been.
 		if (StillToCome == 0 && Visit.Seconds > 10.0f) Visit = FVisit();
 		return;
+	}
+
+	// From up there one sees them come, and how many.
+	if (!Visit.bSeen)
+	{
+		const UQRDefenceDirector* Plan = UQRDefenceDirector::Get(this);
+		for (const FGuest& G : Visit.Guests)
+		{
+			const AQRWildlifeBase* A = G.Animal.Get();
+			const AQRDefencePiece* Post = Plan && A && !A->IsDead() && !G.bOut ? Plan->PostThatSees(A->GetActorLocation()) : nullptr;
+			if (!Post || !Post->GetWatcher()) continue;
+			Visit.bSeen = true;
+			Tell(FString::Printf(TEXT("%s on the watch post: %d %s, %s."), *Post->GetWatcher()->DisplayName.ToString(), Visit.Guests.Num(),
+				ANSI_TO_TCHAR(Visit.Guests.Num() == 1 ? Visit.Kind->One : Visit.Kind->Many), *QRHunters::Where(this, A->GetActorLocation())),
+				true, QRHunters::ToldCm);
+			UQRColonyBoardComponent::Noise(this, Post->DeckAt(), QRDefence::Sound::Alarm);
+			break;
+		}
 	}
 
 	// Whichever of them it was, and whatever it had come for.
@@ -642,6 +733,9 @@ void UQRPredatorDirector::Dazzled(AQRWildlifeBase& Animal, const AActor* Goal)
 
 void UQRPredatorDirector::NoWay(AQRWildlifeBase& Animal, const AActor* Goal)
 {
+	// A Trench Digger makes its own way.
+	AQRWildlife_TrenchDiggers* Digger = Goal ? Cast<AQRWildlife_TrenchDiggers>(&Animal) : nullptr;
+	if (Digger && Digger->DigTowards(*const_cast<AActor*>(Goal))) return;
 	// A fence stops it only so long: the second time it throws itself against
 	// the gate, the gate gives. A stable has walls.
 	const AQRWildlifeBase* Prey = Cast<AQRWildlifeBase>(Goal);

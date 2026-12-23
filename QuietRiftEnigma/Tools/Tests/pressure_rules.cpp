@@ -108,6 +108,20 @@ int main()
 	assert(PackKg>MealKg(1000.f) && DecoyCm>StageMaxCm && CampCm<StageMinCm && SeenFromCm>=StageMaxCm);
 	assert(GetsThrough(0,0,false)>GetsThrough(2,0,false) && GetsThrough(9,9,true)>=.1f);
 
+	// People: company is safety, and nobody is bitten to the last drop.
+	assert(GoesFor(0,1.f) && GoesFor(1,.5f) && !GoesFor(2,1.f) && !GoesFor(0,.3f));
+	for (bool bFar : {false,true})
+	{
+		assert(MindedCm(false,false,bFar)<MindedCm(true,false,bFar));
+		assert(MindedCm(true,false,bFar)<MindedCm(true,true,bFar));
+	}
+	assert(MindedCm(true,true,true)<=CampCm && AmongUsCm<CampCm);
+	// Two of them through a timber wall (650) in well under the time they
+	// give it, through a plated stone gate (1870) only just.
+	const auto Through = [](float Hp, float Blow, int Heads) { return Hp/(Blow*float(Heads))*3.f; };
+	assert(Through(650.f,45.f,DigTogether)<30.f && Through(650.f,45.f,1)<DigSeconds);
+	assert(Through(1870.f,45.f,DigTogether)<DigSeconds && Through(1870.f,45.f,1)>DigSeconds);
+
 	// Noise: shots add up, and quiet work does not carry.
 	assert(OfShot(1200.f)==0.f && OfShot(12000.f)>=.2f && OfShot(90000.f)<=.25f);
 	assert(OfMachines(0,0)==0.f && OfMachines(1,0)>=.25f && OfMachines(9,20)<=.6f);

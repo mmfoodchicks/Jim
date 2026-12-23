@@ -77,6 +77,8 @@ public:
 	// Somebody this raider would turn on, from the list made once a second.
 	// Not = somebody they could not get at; bNotOnPosts = nobody up on a post.
 	AActor* NearestVictim(const UQRRaidPartyAI& Raider, float WithinCm, const AActor* Not = nullptr, bool bNotOnPosts = false) const;
+	// A manned watch post that has this place in view, raiders or not.
+	const AQRDefencePiece* PostThatSees(const FVector& At) const;
 	// A manned watch post has seen them, or they are among the houses.
 	bool IsAlarm() const { return AlarmLeft > 0.0f; }
 	bool UnderAttack() const { return Raids.Num() > 0; }

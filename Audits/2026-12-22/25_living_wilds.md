@@ -176,7 +176,7 @@ Saved (v16): `FQRPenSaveData` per piece, 13 fields in `FQRMountSaveData`.
 Ours, not the book's: seven build costs, two research nodes, all stress and dirt
 numbers marked "ours" in the rules file.
 
-**Left:** guards who shoot at hunters; names you can change; a colonist who leads or
+**Left:** names you can change; a colonist who leads or
 rides an animal; the leader's requests "Sick Pen" and "Predator-Proof Pens" and the
 side quests about pens (they can read `UQRPenDirector` now).
 
@@ -305,3 +305,43 @@ before; no clips for biting, lying down or being hurt (art list).
 6. Save with the dog on guard and with it lying down, load: the same place, the same state.
 7. Guest: F and H from the guest's machine; the dog goes with the guest. When the guest
    leaves, it goes back to the host.
+
+## F. Hunters, our people and our walls (what 3.5 had left)
+
+Until now a hunter walked past a colonist as if nobody stood there, a guard with a rifle
+watched it empty the store, and the Trench Diggers, the animals "that threaten base
+walls", never touched one.
+
+**What a player notices.**
+
+- Hunters go for **somebody of the colony who is alone**, by the same rule as for you: near
+  enough to notice a person who walks or sleeps. Two more people within 10 m and they look
+  for something easier. They maul people and let go of them below 35 % health; only the
+  bite of a big one can kill. "A Hookjaw is after Mara, on the north side!" tells you.
+- **Guards go to meet them** (50 m by day or in lamplight, 25 m in the dark, farther from a
+  watch post) and shoot. Everybody else acts when one is within 15 m, by the rule for
+  raids: brave and armed they fight, brave without a gun they run to the rack, the others go
+  to the safe room or the rally point. A hunter that is shot at turns on the shooter.
+- **The watch post calls a pack out**: who comes, how many, from which side, and the alarm.
+- **Trench Diggers go through walls.** Held up by one on the way to a store or to a person,
+  up to two of them set about it with dust and noise: about 15 s for a timber wall, twice
+  that for stone. They stop when they are hurt, and they do not work in lamplight. Then the
+  others come through the gap as well.
+- No pack comes while raiders are in the camp.
+- The six elite animals have a field note of their own.
+
+Rules: `QRPressure` (GoesFor, MindedCm, Dig…), test `pressure_rules.cpp`. Code:
+`UQRPredatorDirector::NearestHunter`, `UQRCivilianReactionComponent::NearestBeast`,
+`AQRWildlife_TrenchDiggers::DigTowards`. Nothing new is saved. The numbers are ours.
+
+### Test
+
+1. `QRSpawnAnimal ANM_HookjawStalker 1` 20 m from a colonist who works alone: it stalks,
+   the line appears, they run. Then the same with three people round a fire: it leaves them.
+2. With a guard who has a gun: the guard goes for it and shoots. Does the hookjaw turn on
+   the guard? Does the guard break off when badly hurt?
+3. `QRPredatorVisit` at night with somebody on the watch post: they call the pack out.
+4. `QRSpawnAnimal PRD_TRENCH_DIGGERS 3` outside a closed hut you stand in, no lamp: after
+   a few seconds two of them dig, the wall breaks, they come in. The same beside a lit
+   floodlight: they leave the wall alone.
+5. Study a Titan or a Sapper (V): the journal has a text about it.

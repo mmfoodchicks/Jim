@@ -43,6 +43,8 @@ stops the game from running. Add a line whenever code ships with a stand-in.
 | Lead and pack frame for the Tetherback | rope of 2.5 m from hand to neck; frame with bags 1.6 x 1.2 x 0.5 m, empty and loaded | nothing is drawn |
 | Herdling milk in a skin | 12 x 12 x 20 cm | gourd pouch |
 | Clips: Needle Maw strike, Silt Hound lying low and rising, Glassjaw bite | on the existing rigs | the whole body is moved up and down |
+| Clips for the dog: bite, lie on its side, hurt, sit | on the shepherd's own skeleton | a short leap; the body tipped over |
+| Trench Digger at a wall: collars turning, earth thrown up | loop, 1 to 2 s, and an effect | the pounce clip and a dust emitter |
 | Locked room in a wreck | steel box 104 cm wide, 205 high, 44 deep, set into or against a hull; frame, dark inside, door on a hinge at the left (87 x 188 cm); looks: whole, pried, cut through | plain blocks with one Fab metal door |
 | Warning plates for a door | 30 x 9 cm: no air, contaminated, freezing, radiation | coloured strips |
 | Ladder and pole for a room 2.3 m up | rungs every 34 cm | plain blocks |

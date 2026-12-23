@@ -53,6 +53,13 @@ public:
 	// Walked into the light: that way is closed, and out of it again first.
 	void Dazzled(AQRWildlifeBase& Animal, const AActor* Goal);
 	void NextFor(AQRWildlifeBase& Animal);
+	// A Trench Digger is through one of our walls: the way is open to all.
+	void DugThrough(const AQRWildlifeBase& Animal);
+
+	// ── Our people (UQRCivilianReactionComponent) ───────
+	// The nearest hunter that is after something of ours, or in the camp. The
+	// list is made once a second. Null = none that near.
+	AQRWildlifeBase* NearestHunter(const FVector& From, float WithinCm) const;
 
 	void Capture(FQRPredatorSaveData& Out) const;
 	void Restore(const FQRPredatorSaveData& In);
@@ -92,6 +99,7 @@ private:
 		float Kilos = 0.0f;       // out of stores and off the ground
 		bool bKill = false;
 		bool bAnyHour = false;    // called by the cheat: daylight does not end it
+		bool bSeen = false;       // a watch post has called them out
 		TArray<FGuest> Guests;
 		TArray<TWeakObjectPtr<AActor>> Barred;   // no way in, or in the light
 		TArray<TWeakObjectPtr<AActor>> Rammed;   // pens whose gate took one blow
@@ -110,6 +118,7 @@ private:
 	bool StartVisit(const AQRFaunaStreamer::FPack& Pack, const QRPressure::Visitor& Kind);
 	void Unseen(const AQRFaunaStreamer::FPack& Pack, const QRPressure::Visitor& Kind, bool bAsleep);
 	void RunVisit(float Seconds);
+	void LookForHunters();
 	void EndVisit(const TCHAR* Why);
 	void Settle(bool bFed);
 
@@ -138,6 +147,8 @@ private:
 	TArray<FVector4> Lights;    // place, and how far it keeps them off
 	int32 Lamps = 0;
 
+	TArray<TWeakObjectPtr<AQRWildlifeBase>> Hunters;
+	double NextCry = 0.0;
 	FVisit Visit;
 	FString News;               // for the first person back at the camp
 	FTimerHandle Beat;

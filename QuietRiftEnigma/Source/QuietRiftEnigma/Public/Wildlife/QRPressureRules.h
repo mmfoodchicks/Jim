@@ -198,6 +198,29 @@ namespace QRPressure
 	// An animal they got at while everybody was away is hurt, not lost.
 	inline constexpr float MauledTo = .4f;
 
+	// ── Our people and them ─────────────────────────────
+	// A hunter goes for one of us who is alone. With this many more people so
+	// near it looks for something easier. Below that much health it lets go: it
+	// mauls people, and only a big one kills (all ours).
+	inline constexpr float CompanyCm = 1000.f;
+	inline constexpr int   Company = 2;
+	inline constexpr float LetsGoBelow = .35f;
+	constexpr bool GoesFor(int OthersNear, float Health) { return OthersNear<Company && Health>=LetsGoBelow; }
+	// How near one has to be for them to act. A guard goes to meet it, the
+	// others wait until it is upon them.
+	constexpr float MindedCm(bool bGuard, bool bOnPost, bool bSeesFar)
+	{
+		return !bGuard ? 1500.f : bOnPost ? (bSeesFar ? 8000.f : 4000.f) : (bSeesFar ? 5000.f : 2500.f);
+	}
+	// A hunter this near the middle is in the camp, whatever it is after.
+	inline constexpr float AmongUsCm = 4000.f;
+
+	// Trench Diggers: held up that long by one of our walls, they go through it.
+	inline constexpr float HeldUpSeconds = 2.f;
+	inline constexpr float DigReachCm = 220.f;
+	inline constexpr float DigSeconds = 90.f;      // no way through by then: they leave it
+	inline constexpr int   DigTogether = 2;        // at one piece of wall
+
 	// ── Noise ───────────────────────────────────────────
 	inline constexpr float HeardFromCm = 2500.f;   // quieter blows do not carry
 	inline constexpr float NoiseHalfHours = 2.f;

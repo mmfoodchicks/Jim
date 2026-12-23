@@ -197,6 +197,8 @@ private:
 	// Nearest live raider within range, or null. Refreshes
 	// LastThreatLocation when found.
 	AActor* AcquireFightTarget(float RangeCm);
+	// A hunter from the wild that is their business (QRPressure::MindedCm).
+	AActor* NearestBeast(float Stretch = 1.0f) const;
 	// One aimed shot at the target: hit roll, then engine damage so the
 	// target's TakeDamage/Survival pipeline resolves it.
 	// False when something stands between the fighter and the target (the

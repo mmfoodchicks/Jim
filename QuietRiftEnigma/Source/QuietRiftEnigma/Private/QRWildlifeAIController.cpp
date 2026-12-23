@@ -3,7 +3,10 @@
 #include "QRFieldEffects.h"
 #include "QRRemnantSite.h"
 #include "QRCarcassSite.h"
+#include "QRColonyActorIndex.h"
 #include "QRMountHusbandryComponent.h"
+#include "QRNPCBrainComponent.h"
+#include "QRNPCColonist.h"
 #include "QRNoise.h"
 #include "QRCharacter.h"
 #include "QRWildlifeBase.h"
@@ -15,6 +18,7 @@
 #include "QRWaterSource.h"
 #include "Components/CapsuleComponent.h"
 #include "CollisionShape.h"
+#include "Wildlife/QRPressureRules.h"
 #include "Wildlife/QRWildlife_ColonyDog.h"
 #include "QRSurvivalComponent.h"
 #include "QRSky.h"
@@ -28,6 +32,42 @@
 #include "TimerManager.h"
 #include "Engine/World.h"
 #include "Engine/DamageEvents.h"
+
+namespace QRWildPeople
+{
+	static float HealthOf(const AQRNPCColonist& One)
+	{
+		return One.Survival && One.Survival->MaxHealth > 0.f ? One.Survival->Health / One.Survival->MaxHealth : 1.f;
+	}
+
+	// Somebody of the colony it has mauled enough.
+	static bool LetsGoOf(const AActor* Who)
+	{
+		const AQRNPCColonist* One = Cast<AQRNPCColonist>(Who);
+		return One && HealthOf(*One) < QRPressure::LetsGoBelow;
+	}
+
+	// Out in the open, on their own feet. Not a survivor who has not joined.
+	static bool IsAbout(const AQRNPCColonist& One)
+	{
+		return One.bRecruited && !One.IsHidden() && !One.IsColonistDead();
+	}
+
+	static int32 CompanyOf(const AQRNPCColonist& One, const TArray<AQRNPCColonist*>& All, const UWorld& World)
+	{
+		const FVector At = One.GetActorLocation();
+		constexpr double Near = double(QRPressure::CompanyCm) * QRPressure::CompanyCm;
+		int32 Many = 0;
+		for (const AQRNPCColonist* Other : All)
+			if (Other != &One && IsAbout(*Other) && FVector::DistSquared2D(Other->GetActorLocation(), At) < Near) ++Many;
+		for (auto It = World.GetPlayerControllerIterator(); It; ++It)
+		{
+			const APawn* Player = It->Get() ? It->Get()->GetPawn() : nullptr;
+			if (Player && FVector::DistSquared2D(Player->GetActorLocation(), At) < Near) ++Many;
+		}
+		return Many;
+	}
+}
 
 AQRWildlifeAIController::AQRWildlifeAIController()
 {
@@ -492,6 +532,22 @@ AActor* AQRWildlifeAIController::ScanForPrey(bool bAmbush) const
 			Best = PlayerPawn;
 			BestDistSq = D2;
 		}
+	}
+
+	// The people of the colony by the same rule, if they are on their own.
+	// Hunters used to walk past them as if they were not there.
+	const TArray<AQRNPCColonist*> People = UQRColonyActorIndex::Colonists(this);
+	for (AQRNPCColonist* One : People)
+	{
+		if (!One || !QRWildPeople::IsAbout(*One) || IsUnreachable(One, Now)) continue;
+		const double CloseRadius = bAmbush ? double(PerceptionRadius) :
+			QRWildlifeEcology::HuntNotice(PerceptionRadius, One->Brain && One->Brain->State == EQRNPCBrainState::Sleep ? 0.0 : 150.0, false, bNight) * PlayerNoticeScale;
+		const double D2 = FVector::DistSquared(One->GetActorLocation(), Origin);
+		if (D2 > CloseRadius * CloseRadius || D2 >= BestDistSq) continue;
+		if (!QRPressure::GoesFor(QRWildPeople::CompanyOf(*One, People, *GetWorld()), QRWildPeople::HealthOf(*One))) continue;
+		if (!LineOfSightTo(One)) continue;
+		Best = One;
+		BestDistSq = D2;
 	}
 	return Best;
 }
@@ -1192,6 +1248,11 @@ void AQRWildlifeAIController::Think()
 			StopMovement();
 			SetState(EQRWildlifeAIState::Idle);
 			DwellUntilSec = Now + FMath::FRandRange(IdleDwellMin, IdleDwellMax);
+			return;
+		}
+		if (IsPredatorRole() && QRWildPeople::LetsGoOf(CurrentTarget))
+		{
+			DisengageTarget(Now, true, false, TEXT("they have had enough"));
 			return;
 		}
 	}
