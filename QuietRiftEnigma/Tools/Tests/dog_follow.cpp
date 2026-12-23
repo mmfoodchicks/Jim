@@ -86,4 +86,11 @@ int main()
 		Same+=F::NameFor(Seed)==F::NameFor(1337);
 	}
 	assert(Same<40);
+
+	// One it could not reach: a breather first, then left alone while it stands
+	// behind its wall, but not once it has come out, and not for ever.
+	assert(QRDogFight::Shuns(0,0) && QRDogFight::Shuns(QRDogFight::ShunSeconds-1,2000));
+	assert(!QRDogFight::Shuns(QRDogFight::ShunSeconds,QRDogFight::ShunMovedCm));
+	assert(QRDogFight::Shuns(QRDogFight::ShunSeconds+30,100));
+	assert(!QRDogFight::Shuns(QRDogFight::ShunLongest,0));
 }

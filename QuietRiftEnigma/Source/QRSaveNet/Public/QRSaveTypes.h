@@ -700,8 +700,9 @@ struct QRSAVENET_API FQRDogSaveData
 	UPROPERTY() FString Name;
 	UPROPERTY() float Health = 1.0f;      // share of its full health
 	UPROPERTY() float DownHours = 0.0f;   // game hours it still lies there
-	UPROPERTY() bool bStays = false;      // guards Place instead of a person
-	UPROPERTY() FVector Place = FVector::ZeroVector;
+	UPROPERTY() bool bStays = false;      // guards Post instead of a person
+	UPROPERTY() FVector Place = FVector::ZeroVector;   // where it is
+	UPROPERTY() FVector Post = FVector::ZeroVector;    // it may lie knocked down away from it
 	UPROPERTY() float Yaw = 0.0f;
 };
 

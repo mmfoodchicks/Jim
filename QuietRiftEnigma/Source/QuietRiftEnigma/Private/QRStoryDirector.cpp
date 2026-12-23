@@ -36,6 +36,7 @@
 #include "QRResearchComponent.h"
 #include "QRSurvivalComponent.h"
 #include "Prologue/QRPrologueSubsystem.h"
+#include "Prologue/QRSurfaceWake.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/PlayerController.h"
@@ -260,7 +261,7 @@ void UQRStoryDirector::ReadFacts(AQRGameMode& Mode, const TArray<AQRCharacter*>&
 	bPlaceKnown=false;
 
 	const UQRPrologueSubsystem* Wake=UQRPrologueSubsystem::Get(this);
-	Now[F_OnSurface]=!Wake || (!Wake->IsInputLocked() && !Wake->IsCardShowing()) ? 1 : 0;
+	Now[F_OnSurface]=!AQRSurfaceWake::IsUnfinished(Level) && (!Wake || (!Wake->IsInputLocked() && !Wake->IsCardShowing())) ? 1 : 0;
 	Now[F_Shelter]=Mode.IsMissionComplete(TEXT("FIELD_SHELTER"));
 	Now[F_Fire]=Mode.IsMissionComplete(TEXT("FIELD_FIRE"));
 	Now[F_Meal]=Mode.IsMissionComplete(TEXT("FIELD_MEAL"));

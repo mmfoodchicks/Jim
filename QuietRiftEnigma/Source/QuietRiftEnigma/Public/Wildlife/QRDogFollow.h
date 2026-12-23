@@ -66,7 +66,13 @@ namespace QRDogFight
 	constexpr double BiteDamage     = 14.0;
 	constexpr double BiteEvery      = 1.3;
 	constexpr double GiveUpSeconds  = 9.0;      // without getting its teeth in
-	constexpr double ShunSeconds    = 15.0;
+	constexpr double ShunSeconds    = 15.0;     // it catches its breath first
+	constexpr double ShunLongest    = 120.0;    // and one behind a wall it leaves alone this long,
+	constexpr double ShunMovedCm    = 500.0;    // unless that one has come out
+	constexpr bool Shuns(double SecondsSince, double MovedCm)
+	{
+		return SecondsSince < ShunSeconds || (SecondsSince < ShunLongest && MovedCm < ShunMovedCm);
+	}
 	constexpr double HeelSeconds    = 20.0;     // called off, it leaves everybody alone
 	constexpr double GrudgeSeconds  = 12.0;     // it knows who hurt its person
 	constexpr double TooBigKg       = 420.0;    // it only growls at these

@@ -105,6 +105,7 @@ private:
 	bool bSequenceRunning = false;
 	bool bOwnRunner = false;                  // false: another actor plays the beats, this class only watches the clock
 	bool bSkipToBridge = false;
+	bool bNothingToShow = false;   // the tables are not seeded: straight to the surface, not "seen"
 	void StartSequence(EQRPrologueSequence Sequence, float FromSeconds, bool bForceOwnRunner);
 	void RunBeat(FName BeatId, const FQRPrologueBeatRow& Row);
 	void FinishSequence();

@@ -408,7 +408,7 @@ double AQRWildlife_ColonyDog::RankOf(const AActor& Who, const FVector& Ground, c
 	const AQRWildlifeBase* Beast = Cast<AQRWildlifeBase>(&Who);
 	if (QRDogLocal::IsSpent(Who) || QRDogLocal::IsOurs(Who) || (Beast && Beast->IsConcealed())) return 0.0;
 	if (!Beast && !Who.FindComponentByClass<UQRRaidPartyAI>()) return 0.0;
-	if (&Who == Shunned.Get() && Now < ShunUntil) return 0.0;
+	if (&Who == Shunned.Get() && QRDogFight::Shuns(Now - ShunnedAt, FVector::Dist2D(Who.GetActorLocation(), ShunnedFrom))) return 0.0;
 	QRDogFight::FFoe F;
 	F.bRaider = !Beast;
 	F.MassKg = Beast ? Beast->MassKg : 70.0;
@@ -468,7 +468,8 @@ bool AQRWildlife_ColonyDog::Fight(AQRWildlifeAIController& AI, const FVector& Gr
 			if (bNoBite)
 			{
 				Shunned = Enemy;
-				ShunUntil = Now + QRDogFight::ShunSeconds;
+				ShunnedAt = Now;
+				ShunnedFrom = Enemy->GetActorLocation();
 			}
 			LetGo(AI);
 			if (bFallsBack && !bBefore) Say(TEXT(" is badly hurt and falls back."));
@@ -485,7 +486,7 @@ bool AQRWildlife_ColonyDog::Fight(AQRWildlifeAIController& AI, const FVector& Gr
 			NextMove = 0.0;
 			Voice(EVoice::Charge);
 			const AQRWildlifeBase* Beast = Cast<AQRWildlifeBase>(Worse);
-			if (Now >= NextWord) Say(Beast ? TEXT(" goes for the ") + Beast->SpeciesDisplayName.ToString() + TEXT(".") : FString(TEXT(" goes for a raider.")));
+			if (Now >= NextWord && Worse != Shunned.Get()) Say(Beast ? TEXT(" goes for the ") + Beast->SpeciesDisplayName.ToString() + TEXT(".") : FString(TEXT(" goes for a raider.")));
 			NextWord = Now + 6.0;
 			UE_LOG(LogTemp, Log, TEXT("[QRDog] goes for %s"), *Worse->GetName());
 		}
@@ -774,6 +775,7 @@ void AQRWildlife_ColonyDog::Capture(UWorld* World, FQRDogSaveData& Out)
 		Out.DownHours = It->bDown ? FMath::Max(0.01f, float(It->DownFor)) : 0.0f;
 		Out.bStays = It->bStays;
 		Out.Place = It->bStays && !It->bDown ? It->Post : It->GetActorLocation();
+		Out.Post = It->bStays ? It->Post : FVector::ZeroVector;
 		Out.Yaw = float(It->GetActorRotation().Yaw);
 		return;
 	}
@@ -796,13 +798,20 @@ void AQRWildlife_ColonyDog::Restore(UWorld* World, const FQRDogSaveData& In)
 		if (In.bStays || In.DownHours > 0.0f)
 		{
 			Dog->SetActorLocationAndRotation(In.Place, FRotator(0.0, In.Yaw, 0.0), false, nullptr, ETeleportType::TeleportPhysics);
-			Dog->Post = In.Place;
+			Dog->Post = In.Post.IsZero() ? In.Place : In.Post;
 		}
 		if (In.DownHours > 0.0f && !Dog->bDown)
 		{
 			Dog->bDown = true;
 			Dog->DownFor = In.DownHours;
 			Dog->LieDown(true);
+		}
+		else if (In.DownHours <= 0.0f && Dog->bDown)
+		{
+			// Knocked down after this save was made.
+			Dog->bDown = false;
+			Dog->DownFor = 0;
+			Dog->LieDown(false);
 		}
 		return;
 	}

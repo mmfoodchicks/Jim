@@ -85,9 +85,13 @@ def fold_dialogue():
     return nodes
 
 
-def write_dialogue_json():
+def dialogue_json():
     nodes = fold_dialogue()
-    text = json.dumps(nodes, ensure_ascii=False, indent=1) + "\n"
+    return nodes, json.dumps(nodes, ensure_ascii=False, indent=1) + "\n"
+
+
+def write_dialogue_json():
+    nodes, text = dialogue_json()
     path = os.path.join(PRO_DISK, PRO_DIALOGUE[0] + ".json")
     with io.open(path, "w", encoding="utf-8", newline="\n") as handle:
         handle.write(text)
@@ -166,10 +170,12 @@ def run():
 def _check():
     for asset_name, _ in PRO_CSV_TABLES:
         print("{}: {} rows".format(asset_name, len(_csv_row_names(_read(asset_name + ".csv")))))
-    nodes, _ = write_dialogue_json()
-    print("{}: {} nodes, {} lines (JSON written)".format(
-        PRO_DIALOGUE[0], len(nodes), sum(len(node["Lines"]) for node in nodes)))
-    return 0
+    nodes, text = dialogue_json()
+    same = _read(PRO_DIALOGUE[0] + ".json") == text
+    print("{}: {} nodes, {} lines ({})".format(
+        PRO_DIALOGUE[0], len(nodes), sum(len(node["Lines"]) for node in nodes),
+        "JSON is up to date" if same else "JSON DIFFERS from the CSV: run() in the editor writes it"))
+    return 0 if same else 1
 
 
 if __name__ == "__main__" and unreal is None:

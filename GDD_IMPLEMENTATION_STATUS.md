@@ -17,7 +17,7 @@ Legend: ✅ shipped · 🟡 partial · 🔧 scaffolded only · ❌ missing
 | GDD item | Implementation | Status |
 |---|---|---|
 | Setting: Jovian moon, 2057 crash | Codified in `GAME_OVERVIEW.md`; no in-game lore plumbing | 🔧 |
-| Opening pod sequence (MQ_000 Cryo Wake) | Prologue ship scene (`AQRPrologueDirector`, `L_Prologue_Ship`), then the wake beside cradle 614 on the surface (`AQRSurfaceWake`, 2026-12-22). Open: lid release, kit bag, bleeding, daylight marker, sound, staging, ship models | 🟡 uncompiled |
+| Opening pod sequence (MQ_000 Cryo Wake) | Prologue ship scene (`AQRPrologueDirector`, `L_Prologue_Ship`), then the wake inside cradle 614 on the surface: lid release, kit bag, bleeding, daylight, title, flares (`AQRSurfaceWake`, 2026-12-23, report 34). Open: sound, staging, ship models | 🟡 uncompiled |
 | Endings | Five: settle, rescue by beacon, escape craft, Root Cause (understand, provoke or quiet the Remnant sites; `QRRootCauseRules.h`, report 28), and Collapse, a colony nobody lives in any more (`UQRLegacyDirector`, report 31). Each has a written record, and the game goes on (2026-12-23) | 🟡 uncompiled |
 | Main questline (30 missions) | `UQRStoryDirector` + `QRStoryRules.h`: all 30 playable, read from the live world, shown in the tracker and the journal's Story section for host and guest (reports 12, 17, 28) | 🟡 2026-12-23, uncompiled |
 | Solo vs co-op starting NPC count (3/2/1/0) | `AQRGameMode::GetStartingNPCCount` returns the math | ✅ |
@@ -476,7 +476,7 @@ sprint closed items 2, 4-9 but only CLAUDE.md said so). CLAUDE.md's
 15. **Story systems** — ✅ coded 2026-12-23: camps that trade, refugees,
     outposts, beacon, escape craft (report 17), Root Cause (28), people who
     break away and the end of a colony (31). All 30 missions playable.
-16. **Prologue** — sound, staging and ship models; the full MQ_000 pod.
+16. **Prologue** — sound, staging and ship models.
 17. **Models** — everything in `ART_NEEDED.md`, with its stand-in.
 18. **First Unreal build and play test** of everything since `0099a3c3`.
 

@@ -152,6 +152,7 @@ void AQRPrologueDirector::BeginPlay()
 	if (!DialogueTable || !BeatTable || !Hub->HasCue(FName(TEXT("ORA_PA_01"))))
 	{
 		UE_LOG(LogTemp, Error, TEXT("[Prologue] the prologue tables are not seeded (qr_seed_prologue_tables.run()): skipping to the surface"));
+		bNothingToShow = true;
 		BeginHandoff(false);
 		return;
 	}
@@ -225,6 +226,7 @@ void AQRPrologueDirector::JumpToState(EQRPrologueState Target)
 void AQRPrologueDirector::EnterState(EQRPrologueState NewState)
 {
 	if (!Hub) return;
+	const EQRPrologueState OldState = Hub->GetState();
 	Hub->SetState(NewState);
 	if (Hub->GetState() != NewState) return;
 	StateSeconds = 0.f;
@@ -287,9 +289,13 @@ void AQRPrologueDirector::EnterState(EQRPrologueState NewState)
 		CueChain.Reset();
 		if (bHandoffBridge)
 		{
+			// Asked for in the fall's last seconds: it runs on from where it is.
+			const bool bInBridge = OldState == EQRPrologueState::FallCinematic && bSequenceRunning
+				&& RunningSequence == EQRPrologueSequence::Fall && SequenceSeconds >= QRPrologueRules::BridgeStartSeconds;
+			const float From = bInBridge ? SequenceSeconds : QRPrologueRules::BridgeStartSeconds;
 			Hub->StopAllCues(0.2f);
 			FadeTo(1.f, 0.2f);
-			StartSequence(EQRPrologueSequence::Fall, QRPrologueRules::BridgeStartSeconds, true);
+			StartSequence(EQRPrologueSequence::Fall, From, true);
 		}
 		else
 		{
@@ -917,7 +923,7 @@ void AQRPrologueDirector::Travel()
 	const bool bCreative = Mode && Mode->WantsCreative();
 	const FString Options(UTF8_TO_TCHAR(QRPrologueRules::HandoffOptions(bCreative, bShipPlayed, Mode && Mode->WantsListenServer()).c_str()));
 
-	FQRPrologueSettings::SetBool(TEXT("PrologueSeen"), true);
+	if (!bNothingToShow) FQRPrologueSettings::SetBool(TEXT("PrologueSeen"), true);
 	if (Hub)
 	{
 		Hub->StopAllCues(0.3f);

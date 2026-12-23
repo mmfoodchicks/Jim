@@ -638,9 +638,9 @@ Genuinely-missing gaps, in priority order (see §N of
     craft, Root Cause (`QRRootCauseRules.h`, report 28), and a colony nobody
     lives in any more (`UQRLegacyDirector`, report 31).
 
-25. **Prologue** — 🟡 ship scene reviewed; new survival worlds wake at
-    cradle 614 (`AQRSurfaceWake`). Open: sound (B), staging (C), ship
-    models (F), the full MQ_000 pod scene.
+25. **Prologue** — 🟡 ship scene reviewed; new survival worlds wake inside
+    cradle 614: lid, kit bag, wound, daylight, flares (`AQRSurfaceWake`,
+    report 34). Open: sound (B), staging (C), ship models (F).
 
 26. **First-person hands** — parked with the other art (2026-12-22), about
     80 % done in `Tools/BlenderScripts/wip_fp_hands/`. Held items float in
@@ -651,8 +651,8 @@ Genuinely-missing gaps, in priority order (see §N of
     safety (20); colony at work (21); locked wreck rooms (22); base defence
     and raids that steal (23); weather (24); workshop, dismantling, rough and
     match rounds (26); character creator, Wash Stand, Map Eyepiece (30);
-    world edge (32). Numbers are reports in `Audits/2026-12-22/`. Next: the
-    first Unreal build and play test, the full MQ_000 pod scene, terrain.
+    world edge (32); the pod (34). Numbers are reports in
+    `Audits/2026-12-22/`. Next: the first Unreal build and play test, terrain.
 
 Build-blockers (urgent — gameplay fails without these):
 - NavMesh on `L_DevTest` (now scriptable via `qr_dev_test_dressup.py`).

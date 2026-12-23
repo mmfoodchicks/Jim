@@ -116,6 +116,10 @@ int main()
 		assert(MindedCm(true,false,bFar)<MindedCm(true,true,bFar));
 	}
 	assert(MindedCm(true,true,true)<=CampCm && AmongUsCm<CampCm);
+	// They run clear of the place where they minded it, and no further than out
+	// of the camp's middle. Through a wall only what is right outside counts.
+	assert(RunFromCm>=1.9f*MindedCm(false,false,true) && RunFromCm<=AmongUsCm);
+	assert(.75f*RunFromCm>MindedCm(false,false,true) && ThroughWallsCm<MindedCm(false,false,false)/2);
 	// Two of them through a timber wall (650) in well under the time they
 	// give it, through a plated stone gate (1870) only just.
 	const auto Through = [](float Hp, float Blow, int Heads) { return Hp/(Blow*float(Heads))*3.f; };

@@ -133,8 +133,9 @@ stops the game from running. Add a line whenever code ships with a stand-in.
 
 ## Opening on the ship and the crash
 
-Cradle 614 with a separate hinged lid (whole, cracked, wrecked), yellow and black
-release handle (12 x 4 x 4 cm), orange kit bag with strobe (45 x 25 x 20 cm),
+Cradle 614 with a separate hinged lid (whole, cracked, wrecked; the inside is seen from
+40 cm: 206 x 103 cm, 26 cm deep, window 87 x 79 cm in cracked glass with frost; plain
+bars today), yellow and black release handle (12 x 4 x 4 cm, plain bars today), orange kit bag with strobe (45 x 25 x 20 cm),
 signal flare (25 x 4 cm), scorch ring (6 m), ship exterior in two halves, ring
 interior face, hull panels, trusses, cargo lander, seed tote and potato, pod
 canopy, the moon and Jupiter as seen from orbit. Names and rules:

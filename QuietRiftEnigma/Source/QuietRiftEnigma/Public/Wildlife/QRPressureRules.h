@@ -212,6 +212,11 @@ namespace QRPressure
 	{
 		return !bGuard ? 1500.f : bOnPost ? (bSeesFar ? 8000.f : 4000.f) : (bSeesFar ? 5000.f : 2500.f);
 	}
+	// People run this far from an animal, or back off three quarters of it. A raid
+	// chases them much further, and only a raid is held against the camp.
+	inline constexpr float RunFromCm = 3000.f;
+	// Nearer than this they hear it through a wall; further off they must see it.
+	inline constexpr float ThroughWallsCm = 400.f;
 	// A hunter this near the middle is in the camp, whatever it is after.
 	inline constexpr float AmongUsCm = 4000.f;
 

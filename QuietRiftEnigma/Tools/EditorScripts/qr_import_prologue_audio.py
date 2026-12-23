@@ -20,18 +20,29 @@ Make the WAVs first, outside the editor:
 Run from the UE Python console (safe to re-run):
   exec(open(r'D:\\QuietRiftEnigma\\Jim\\QuietRiftEnigma\\Tools\\EditorScripts\\qr_import_prologue_audio.py').read())
   run()
+
+Outside the editor, what is there and what will be silent:
+  python3 Tools/EditorScripts/qr_import_prologue_audio.py --check
 """
 
 import csv
 import io
 import os
+import sys
 
-import unreal
+try:
+    import unreal
+except ImportError:      # outside the editor only --check works
+    unreal = None
 
 AUDIO_PKG = "/Game/QuietRift/Audio/Prologue"
-AUDIO_DISK = os.path.normpath(os.path.join(unreal.Paths.project_saved_dir(), "QRPrologueAudio"))
-CUES_CSV = os.path.normpath(os.path.join(
-    unreal.Paths.project_content_dir(), "QuietRift", "Data", "Prologue", "DT_PrologueCues.csv"))
+if unreal is not None:
+    _CONTENT, _SAVED = unreal.Paths.project_content_dir(), unreal.Paths.project_saved_dir()
+else:
+    _PROJECT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    _CONTENT, _SAVED = os.path.join(_PROJECT, "Content"), os.path.join(_PROJECT, "Saved")
+AUDIO_DISK = os.path.normpath(os.path.join(_SAVED, "QRPrologueAudio"))
+CUES_CSV = os.path.normpath(os.path.join(_CONTENT, "QuietRift", "Data", "Prologue", "DT_PrologueCues.csv"))
 CUES_ASSET = "/Game/QuietRift/Data/Prologue/DT_PrologueCues"
 AUDIO_FOLDERS = ["SFX", "Amb", "Music", "VO", "VO/Player"]
 LOOP_PREFIXES = ("AMB_", "SFX_Tinnitus", "SFX_Heartbeat_", "MUS_Prologue_Ship",
@@ -146,7 +157,31 @@ def _rewire_cues():
     print("[prologue-audio] {} cue(s) have no sound yet and play as text: {}".format(len(silent), " ".join(silent) or "-"))
 
 
+def _check():
+    with io.open(CUES_CSV, "r", encoding="utf-8", newline="") as handle:
+        rows = list(csv.DictReader(handle))
+    ready, fab, silent = 0, 0, []
+    for row in rows:
+        path = row["Sound"].split(".")[0]
+        if not path:
+            continue
+        inside = path[len("/Game/"):]
+        if os.path.isfile(os.path.join(_CONTENT, *inside.split("/")) + ".uasset"):
+            fab += 1
+        elif path.startswith(AUDIO_PKG + "/") and os.path.isfile(
+                os.path.join(AUDIO_DISK, *path[len(AUDIO_PKG) + 1:].split("/")) + ".wav"):
+            ready += 1
+        else:
+            silent.append(row["---"])
+    print("{} cues: {} with a sound in the project, {} waiting as WAV in {}, {} text only: {}".format(
+        len(rows), fab, ready, AUDIO_DISK, len(silent), " ".join(silent) or "-"))
+    return 0
+
+
 def run():
+    if unreal is None:
+        print("[prologue-audio] run() needs the Unreal editor; use --check outside it")
+        return
     if not os.path.isdir(AUDIO_DISK):
         print("[prologue-audio] {} does not exist yet. Run Tools\\AudioScripts\\qr_synth_prologue_sfx.py first; "
               "the tables are still checked.".format(AUDIO_DISK))
@@ -157,3 +192,7 @@ def run():
     _mark_loops()
     _rewire_cues()
     print("[prologue-audio] done")
+
+
+if __name__ == "__main__" and unreal is None:
+    sys.exit(_check() if "--check" in sys.argv else (print(__doc__) or 0))

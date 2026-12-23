@@ -203,6 +203,7 @@ private:
 	AActor* AcquireFightTarget(float RangeCm);
 	// A hunter from the wild that is their business (QRPressure::MindedCm).
 	AActor* NearestBeast(float Stretch = 1.0f) const;
+	bool bFromBeast = false;          // what they react to is an animal, not a raid
 	// One aimed shot at the target: hit roll, then engine damage so the
 	// target's TakeDamage/Survival pipeline resolves it.
 	// False when something stands between the fighter and the target (the

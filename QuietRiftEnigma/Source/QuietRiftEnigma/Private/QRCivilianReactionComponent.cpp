@@ -285,9 +285,11 @@ void UQRCivilianReactionComponent::TickComponent(float DeltaTime, ELevelTick Tic
 		// as long as the raid is anywhere near them.
 		if (!Raider && Plan->IsAlarm() && QRMilitia::BelongsHere(Owner)) Raider = Plan->NearestRaider(Owner->GetActorLocation(), QRDefence::AlarmReachCm);
 		// No people: an animal, then.
+		const bool bPeople = Raider != nullptr;
 		if (!Raider) Raider = NearestBeast(bCalm ? 1.0f : 2.0f);
 		if (Raider)
 		{
+			bFromBeast = !bPeople && (bCalm || bFromBeast);   // once it was a raid, it stays one
 			LastThreatLocation = Raider->GetActorLocation();
 			SecondsSinceThreat = 0.0f;
 			if (bCalm)
@@ -306,16 +308,16 @@ void UQRCivilianReactionComponent::TickComponent(float DeltaTime, ELevelTick Tic
 		// Run straight away from the threat until well clear of it.
 		FVector Away = Owner->GetActorLocation() - LastThreatLocation;
 		Away.Z = 0.0f;
-		if (!Away.IsNearlyZero() && Away.SizeSquared() < FMath::Square(TriggerRadiusCm * 2.0f))
+		if (!Away.IsNearlyZero() && Away.SizeSquared() < FMath::Square(bFromBeast ? QRPressure::RunFromCm : TriggerRadiusCm * 2.0f))
 		{
 			// Ground-following, wall-sliding move (S4-P8).
 			const FVector Dest = Owner->GetActorLocation() + Away.GetSafeNormal() * 1000.0f;
 			FQRNPCMovement::StepToward(Owner, Dest, FleeSpeed, DeltaTime, 1.0f);
 		}
-		if (StateTimer > 30.0f && SecondsSinceThreat > 10.0f)
+		if (StateTimer > (bFromBeast ? 10.0f : 30.0f) && SecondsSinceThreat > 10.0f)
 		{
 			// Ran, and had nowhere to run to.
-			ChangeMorale(QRDefence::NowhereMorale);
+			if (!bFromBeast) ChangeMorale(QRDefence::NowhereMorale);
 			EnterMode(EQRCivilianMode::Normal, LastThreatLocation);
 		}
 		break;
@@ -326,14 +328,14 @@ void UQRCivilianReactionComponent::TickComponent(float DeltaTime, ELevelTick Tic
 		// Nowhere to hide: back off to the edge of the trigger radius and hold.
 		FVector Away = Owner->GetActorLocation() - LastThreatLocation;
 		Away.Z = 0.0f;
-		if (!Away.IsNearlyZero() && Away.SizeSquared() < FMath::Square(TriggerRadiusCm * 1.5f))
+		if (!Away.IsNearlyZero() && Away.SizeSquared() < FMath::Square(bFromBeast ? QRPressure::RunFromCm * 0.75f : TriggerRadiusCm * 1.5f))
 		{
 			const FVector Dest = Owner->GetActorLocation() + Away.GetSafeNormal() * 1000.0f;
 			FQRNPCMovement::StepToward(Owner, Dest, FleeSpeed * 0.4f, DeltaTime, 1.0f);
 		}
 		if (SecondsSinceThreat > QRDefence::LostSeconds)
 		{
-			ChangeMorale(QRDefence::NowhereMorale);
+			if (!bFromBeast) ChangeMorale(QRDefence::NowhereMorale);
 			EnterMode(EQRCivilianMode::Normal, LastThreatLocation);
 		}
 		break;
@@ -438,8 +440,13 @@ AActor* UQRCivilianReactionComponent::NearestBeast(float Stretch) const
 	const FVector Here = Me->GetActorLocation();
 	const AQRGameMode* Game = GetWorld()->GetAuthGameMode<AQRGameMode>();
 	const bool bSeesFar = !Game || !Game->IsCurrentlyNight() || Plan->IsLit(Here);
-	return Wild->NearestHunter(Here, QRSky::SeenCm(this, Stretch * QRPressure::MindedCm(Me->ColonistRole == EQRNPCRole::Guard,
+	AActor* Beast = Wild->NearestHunter(Here, QRSky::SeenCm(this, Stretch * QRPressure::MindedCm(Me->ColonistRole == EQRNPCRole::Guard,
 		Plan->PostHeldBy(Me) != nullptr, bSeesFar)));
+	if (!Beast || FVector::Dist(Beast->GetActorLocation(), Here) <= QRPressure::ThroughWallsCm) return Beast;
+	// Nobody indoors runs from what passes outside.
+	FCollisionQueryParams Between(SCENE_QUERY_STAT(QRBeastSight), false, Me);
+	Between.AddIgnoredActor(Beast);
+	return GetWorld()->LineTraceTestByChannel(Here + FVector(0.0, 0.0, 60.0), Beast->GetActorLocation(), ECC_Visibility, Between) ? nullptr : Beast;
 }
 
 

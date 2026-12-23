@@ -148,8 +148,7 @@ Nothing is needed in `QRCharacter*`: `AreControlsLocked()` already covers the wa
 
 ## 6. Not done
 
-- The design's full MQ_000: lid release, kit bag, bleeding and Okafor's echo, the daylight marker, flares, autosave hold, the mid-mission reload path. The brief asked for the wake, the title and today's kit only. `Prologue=1` therefore carries the codex entries and drops the key prompt, nothing else.
-- The wake does not put the player inside the cradle (no lid-on mesh, and the cradle has blocking collision).
+- **Done on 23 December, report 34:** the full MQ_000 (you wake inside the pod), and findings F13 to F16.
 - No change to the three editor scripts or to anything in `Data/Prologue`.
-- F12 to F16 above.
+- F12 above.
 - Longest waits that remain by design: med bay 7 minutes if a scene stalls, the cradle 7 minutes after the last call, a sequence its length plus 12 s. All have a pause-menu skip.

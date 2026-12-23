@@ -336,6 +336,7 @@ bool UQRNPCBrainComponent::ThinkStorm(bool bToBed)
 			Storm = EStorm::None;
 			StormSpot = FVector::ZeroVector;
 			StormTried.Reset();
+			bStormCharged = false;
 		}
 		return false;
 	}
@@ -362,7 +363,8 @@ bool UQRNPCBrainComponent::ThinkStorm(bool bToBed)
 			}
 			else
 			{
-				if (Storm != EStorm::NoRoof) QRStormShelter::NoRoof(*Me);
+				if (!bStormCharged) QRStormShelter::NoRoof(*Me);
+				bStormCharged = true;
 				Storm = EStorm::NoRoof;
 				StormSpot = FVector::ZeroVector;
 			}

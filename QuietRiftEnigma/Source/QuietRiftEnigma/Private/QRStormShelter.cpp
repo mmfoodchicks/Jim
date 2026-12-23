@@ -14,7 +14,8 @@
 
 namespace QRStormShelter
 {
-	constexpr double ReachCm = 8000.0;   // further than this nobody runs for a roof
+	constexpr double ReachCm = 8000.0;     // further than this nobody runs for a roof
+	constexpr double HomeRunCm = 40000.0;  // except to the camp's own
 	constexpr double ElbowCm = 85.0;     // room for one
 
 	bool IsOn(const UObject* Context)
@@ -50,11 +51,19 @@ namespace QRStormShelter
 			if (Other && Other != &Who && Other->Brain && !Other->Brain->StormPlace().IsZero()) Taken.Add(Other->Brain->StormPlace());
 
 		const FQRNPCStep Body(Who, nullptr);
-		double Best = FMath::Square(ReachCm);
+		// Near where they stand, or near where they live: whoever works in the
+		// woods runs home. The nearest of either.
+		const FVector Home = Who.Brain && !Who.Brain->HomePosition.IsZero() ? Who.Brain->HomePosition : Here;
+		const auto InReach = [&](const FVector& At, double Slack)
+		{
+			return FVector::DistSquared2D(At, Here) < FMath::Square(ReachCm + Slack)
+				|| (FVector::DistSquared2D(At, Home) < FMath::Square(ReachCm + Slack) && FVector::DistSquared2D(At, Here) < FMath::Square(HomeRunCm + Slack));
+		};
+		double Best = TNumericLimits<double>::Max();
 		const auto Look = [&](const FVector& At, float UpCm, float DownCm)
 		{
 			const double Away = FVector::DistSquared2D(At, Here);
-			if (Away >= Best) return;
+			if (Away >= Best || !InReach(At, 0.0)) return;
 			for (const FVector& One : Taken) if (FVector::DistSquared2D(One, At) < FMath::Square(ElbowCm) && FMath::Abs(One.Z - At.Z) < 250.0) return;
 			for (const FVector& One : Not) if (FVector::DistSquared2D(One, At) < FMath::Square(250.0)) return;
 			FVector There;
@@ -65,7 +74,7 @@ namespace QRStormShelter
 		// Four to a tile, under anything that keeps the rain off.
 		for (TActorIterator<AQRFramePiece> It(World); It; ++It)
 		{
-			if (!It->ProvidesCover() || It->Unfinished() || FVector::DistSquared2D(It->GetActorLocation(), Here) > Best + 1.0e6) continue;
+			if (!It->ProvidesCover() || It->Unfinished() || !InReach(It->GetActorLocation(), 300.0)) continue;
 			for (const double X : {-95.0, 95.0})
 				for (const double Y : {-95.0, 95.0})
 					Look(It->GetActorTransform().TransformPosition(FVector(X, Y, -115.0)), 5.0f, 330.0f);
@@ -73,7 +82,7 @@ namespace QRStormShelter
 		for (TActorIterator<AQRFieldShelter> It(World); It; ++It)
 			if (!It->IsA<AQRBedroll>())
 				for (const double X : {-45.0, 45.0}) Look(It->GetActorTransform().TransformPosition(FVector(X, 0.0, 95.0)), 5.0f, 60.0f);
-		return Best < FMath::Square(ReachCm);
+		return Best < TNumericLimits<double>::Max();
 	}
 
 	void NoRoof(AQRNPCColonist& Who)

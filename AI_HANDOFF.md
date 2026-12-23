@@ -29,7 +29,7 @@ First commit `4a068968`; everything on the branch after `0099a3c3` (the last bui
 | Food safety | Each world decides which plants and animals are poisonous and how; doses add up; taste, test, study; four sicknesses with a cure each; drying rack, sealed crate, cold store; the colony eats what it knows | [20](Audits/2026-12-22/20_food_safety.md) |
 | Defence, raids | Watch post, safe room, rally point, ammunition locker, gate; raiders come for something, break in, fill a sack and run; walls break and mend; a report in the journal | [23](Audits/2026-12-22/23_base_defence.md) |
 | Player, inventory | Item numbers in one table (`DT_ItemStats.csv`). Stacks merge, packs swap with contents, clothes and armour wear, use and fit from the item menu. Breath, load, footsteps, crouch, vault, clear refusals. Reviewed by Fable | [13](Audits/2026-12-22/13_player_inventory_review.md) |
-| Prologue | Reviewed and hardened. A new survival world wakes beside cradle 614 (`AQRSurfaceWake`) | [11](Audits/2026-12-22/11_prologue_review.md) |
+| Prologue | Reviewed and hardened. A new survival world wakes inside cradle 614: lid, kit bag, wound, daylight, flares (`AQRSurfaceWake`) | [11](Audits/2026-12-22/11_prologue_review.md), [34](Audits/2026-12-22/34_the_pod.md) |
 | Main story | All 30 missions playable, five ways it can end: settle, rescue by beacon, escape craft, Root Cause at the Remnant sites, or a colony nobody lives in any more. Story section in the journal (`UQRStoryDirector`, `QRStoryRules.h`, `QRRootCauseRules.h`, `UQRLegacyDirector`) | [12](Audits/2026-12-22/12_main_questline.md), [17](Audits/2026-12-22/17_camps_trade_endings.md), [28](Audits/2026-12-22/28_remnants_and_endings.md), [31](Audits/2026-12-22/31_breakaway_and_collapse.md) |
 | Other camps | An envoy at the gate who talks and barters by value, trust in words, refugees, the capital's posts that stand and fall, the beacon | [17](Audits/2026-12-22/17_camps_trade_endings.md) |
 | Missions | 25 side quests with choices that cost something, 12 kinds of repeatable work the camp really needs, 24 contracts of other camps, answers for guests too (`UQRMissionQuests`) | [27](Audits/2026-12-22/27_missions.md) |
@@ -52,7 +52,7 @@ First commit `4a068968`; everything on the branch after `0099a3c3` (the last bui
 - `DT_ItemStats.csv` is read as text at startup and is the source of truth for weight, size, stack, durability, food and armour. Edit it by hand and restart; no reimport.
 - The whole batch is save v16. Until it ships, new fields go into the same v15 → v16 step.
 
-**Open, biggest first** (the ordered list is [CODE_BACKLOG.md](CODE_BACKLOG.md)): the first Unreal build and play test of all of this, the full escape-pod scene, terrain, the leader requests that name things the game now has. Then the art in [ART_NEEDED.md](ART_NEEDED.md): first-person hands, power models, prologue ship and sound.
+**Open, biggest first** (the ordered list is [CODE_BACKLOG.md](CODE_BACKLOG.md)): the first Unreal build and play test of all of this, terrain, the leader requests that name things the game now has. Then the art in [ART_NEEDED.md](ART_NEEDED.md): first-person hands, power models, prologue ship and sound.
 
 ## 2026-12-21 | Claude | Fable sign-off on hands, chase and VERA: 11 findings fixed
 

@@ -209,7 +209,7 @@ Sources and credits: `ART_CREDITS.md`.
 | Hauling (2026-12-22) | `AQRDragSled` (travois, drag sled), `QRSledRules.h`, `UQRSledDrops` | A dropped `EQP_TRAVOIS` / `EQP_DRAG_SLED` turns into one | F opens it in the settlement panel, crouch + F takes the rope; pulling slows you and is loud; saved v16 (`Sleds`) |
 | Noise (2026-12-22) | `QRNoise`, `QRNoiseRules.h` | HUD bar, animals, raiders | One number for how far somebody is heard: stance, ground, load, weather. `QRNoise::Struck` for a shot or a blow |
 | Map (2026-12-22) | `UQRMapDirector`, `UQRMapWidget`, `AQRCartographyBoard`, `QRMapRules.h` | GameMode / GameState / build piece | M opens your own sheet; the board pools everybody's; scouts walk trips and bring report cards; saved v16 |
-| Surface wake (2026-12-22) | `AQRSurfaceWake`, `QRSurfaceWakeRules.h` | New survival world, host | 8 s beside cradle 614, three Pod lines, then control; falls back to the normal start |
+| The pod, MQ_000 (2026-12-23) | `AQRSurfaceWake`, `QRSurfaceWakeRules.h`, `AQRWakeKitBag`, `AQRSignalFlare` | New survival world, host; a resumed one while MQ_000 is open | Wake inside cradle 614, pull the lid, climb out, kit, wound, daylight, title, three flares; `F_OnSurface` of the story waits for it; without the art packs the normal start (report 34) |
 | Dropped items (2026-12-22) | `AQRWorldItem` | World | Lies on the ground, keeps instance state (wear, water, parts), refusal text on F |
 
 ---

@@ -112,7 +112,8 @@ private:
 	double NextBite = 0;
 	double NextLook = 0;
 	double NextWord = 0;
-	double ShunUntil = 0;
+	double ShunnedAt = -1.0e9;
+	FVector ShunnedFrom = FVector::ZeroVector;   // where that one stood
 	double HeelUntil = 0;
 	bool bFallsBack = false;
 

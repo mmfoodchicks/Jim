@@ -82,7 +82,7 @@ When a line changes, update it here in the same commit.
 
 ## 8. Opening and terrain
 
-- [ ] 8.1 **The full escape-pod scene** (MQ_000): lid, kit bag, bleeding, flares, reload in the middle.
+- [x] 8.1 **The full escape-pod scene** (MQ_000): you wake inside, lid, kit bag, bleeding, daylight, flares, reload in the middle (report 34).
 - [ ] 8.2 Real terrain (Landscape import) and World Partition. Needs an Unreal build to prove anything.
 - [ ] 8.3 ATLAS held terminal: parked by the user.
 

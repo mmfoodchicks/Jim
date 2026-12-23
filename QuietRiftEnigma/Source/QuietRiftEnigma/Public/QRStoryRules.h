@@ -30,7 +30,7 @@ namespace QRStory
 	enum Fact : int
 	{
 		F_None = 0,
-		F_OnSurface,        // the host stands in the world, the wake card is gone
+		F_OnSurface,        // the wake's jobs are done (kit, wound, daylight), no card is up
 		F_Shelter,          // FIELD_SHELTER: stood under own cover
 		F_Fire,             // FIELD_FIRE: a lit cookfire
 		F_Meal,             // FIELD_MEAL: ate a cooked meal
@@ -164,7 +164,7 @@ namespace QRStory
 			"You are out of the cradle and under an open sky.",
 			{{"Reach daylight", F_OnSurface, 1}},
 			"", "", Status::Works,
-			"The wake beside cradle 614 plays first; this completes when its card is gone and the player can move.",
+			"The wake in cradle 614 lists the steps itself (AQRSurfaceWake): release, kit, wound, daylight. This completes with the last of them, or when the player walks off.",
 			false, F_None, Where::Nowhere, 0.f, 0, 0.f, 0.f, true},
 		{"MQ_001", 0, "The First Safe Pocket",
 			"Nights are cold here. Make one place that is yours before dark.",

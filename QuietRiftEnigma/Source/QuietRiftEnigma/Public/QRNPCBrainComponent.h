@@ -242,6 +242,7 @@ private:
 	enum class EStorm : uint8 { None, CarryOn, Shelter, NoRoof };
 	EStorm Storm = EStorm::None;
 	bool bStormBed = false;
+	bool bStormCharged = false;      // left out in it, once a storm
 	FVector StormSpot = FVector::ZeroVector;
 	TArray<FVector> StormTried;      // could not be got to
 	double NextStormLook = 0.0;
