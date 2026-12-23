@@ -22,6 +22,7 @@
 #include "QRColonyStateComponent.h"
 #include "QRResearchComponent.h"
 #include "QRWeaponComponent.h"
+#include "QRWildlifeAIController.h"
 #include "QRWildlifeBase.h"
 #include "GameFramework/GameStateBase.h"
 #include "Misc/Crc.h"
@@ -33,7 +34,7 @@
 namespace QRMilitia
 {
 	// What a gun fires and how much goes in, read from the weapon's own setup.
-	struct FGun { FName Round; int32 Mag = 10; bool bShoots = false; bool bLoud = false; };
+	struct FGun { FName Round; int32 Mag = 10; float NoiseCm = 0.0f; bool bShoots = false; bool bLoud = false; };
 	static const FGun& Known(FName WeaponId)
 	{
 		static TMap<FName, FGun> Read;
@@ -46,6 +47,7 @@ namespace QRMilitia
 			Made.Mag = FMath::Max(1, Bench->MagazineCapacity);
 			Made.bShoots = !Made.Round.IsNone();      // a bow does as well
 			Made.bLoud = UQRWeaponComponent::IsFirearmId(WeaponId);
+			if (Made.bLoud) Made.NoiseCm = Bench->GetNoiseRadiusMeters() * 100.0f;
 		}
 		return Read.Add(WeaponId, Made);
 	}
@@ -85,6 +87,14 @@ UQRDefenceDirector* UQRCivilianReactionComponent::Director() const
 }
 
 
+bool UQRCivilianReactionComponent::AtMountedGun() const
+{
+	// It aims at raiders only: against an animal they need something of their own.
+	const AQRDefencePiece* Post = !bFromBeast && Director() ? Director()->PostHeldBy(GetOwner()) : nullptr;
+	return Post && Post->IsGun() && Post->GunNow() == QRDefence::GunState::Ready;
+}
+
+
 void UQRCivilianReactionComponent::DecideReaction(const FVector& ThreatLocation)
 {
 	AActor* Owner = GetOwner();
@@ -100,7 +110,7 @@ void UQRCivilianReactionComponent::DecideReaction(const FVector& ThreatLocation)
 	{
 		// Brave enough to fight -- but only with a weapon. Colonists carry
 		// none, so they run to a weapon rack first (S4-P6).
-		if (IsArmed())
+		if (IsArmed() || AtMountedGun())
 		{
 			EnterMode(EQRCivilianMode::Fight, ThreatLocation);
 			return;
@@ -129,6 +139,7 @@ void UQRCivilianReactionComponent::EnterMode(EQRCivilianMode NewMode, FVector Th
 		if (!bOnWatch) ReleaseArmoryKit();
 	}
 	LeaveShelter();
+	bDrill = false;
 	if (NewMode == EQRCivilianMode::Hide || NewMode == EQRCivilianMode::Flee)
 		if (AQRDefencePiece* Post = Plan ? Plan->PostHeldBy(GetOwner()) : nullptr) Post->StepDown();
 	const bool bWasReacting = (Mode != EQRCivilianMode::Normal && Mode != EQRCivilianMode::AlertCalm);
@@ -207,7 +218,7 @@ bool UQRCivilianReactionComponent::TickArmoryRun(float DeltaTime)
 {
 	AActor* Owner = GetOwner();
 	if (!Owner) return false;
-	if (bHasKit || IsArmed()) return true;
+	if (bHasKit || IsArmed() || AtMountedGun()) return true;
 
 	AQRArmoryRackActor* Rack = TargetRack.Get();
 	if (!Rack || Rack->GetKitsAvailable() <= 0)
@@ -292,12 +303,14 @@ void UQRCivilianReactionComponent::TickComponent(float DeltaTime, ELevelTick Tic
 			bFromBeast = !bPeople && (bCalm || bFromBeast);   // once it was a raid, it stays one
 			LastThreatLocation = Raider->GetActorLocation();
 			SecondsSinceThreat = 0.0f;
-			if (bCalm)
+			if (bCalm || bDrill)
 			{
+				bDrill = false;
 				DecideReaction(LastThreatLocation);
 				return;
 			}
 		}
+		else if (bCalm && !bDrill && Plan->IsDrill()) JoinDrill();
 	}
 
 	switch (Mode)
@@ -324,7 +337,12 @@ void UQRCivilianReactionComponent::TickComponent(float DeltaTime, ELevelTick Tic
 	}
 	case EQRCivilianMode::Hide:
 	{
-		if (TickShelter(DeltaTime)) break;
+		if (bDrill && !Plan->IsDrill())
+		{
+			EnterMode(EQRCivilianMode::Normal, LastThreatLocation);
+			break;
+		}
+		if (TickShelter(DeltaTime) || bDrill) break;
 		// Nowhere to hide: back off to the edge of the trigger radius and hold.
 		FVector Away = Owner->GetActorLocation() - LastThreatLocation;
 		Away.Z = 0.0f;
@@ -371,7 +389,8 @@ void UQRCivilianReactionComponent::TickComponent(float DeltaTime, ELevelTick Tic
 		AActor* Target = AcquireFightTarget(QRSky::SeenCm(this, EngageRangeCm * (bOnPost ? QRDefence::PostRange : 1.0f)));
 		const bool bShoots = !RoundsKind().IsNone();
 		// The last round is gone: more, before anything else.
-		if (bShoots && TickRoundsRun(DeltaTime)) break;
+		// Whoever stands at a mounted gun has that and stays.
+		if (bShoots && !(bOnPost && AtMountedGun()) && TickRoundsRun(DeltaTime)) break;
 		if (Mode != EQRCivilianMode::Fight) break;
 
 		const FVector FaceAt = Target ? Target->GetActorLocation() : LastThreatLocation;
@@ -472,6 +491,7 @@ bool UQRCivilianReactionComponent::FireAtTarget(AActor* Target)
 	const FVector To   = Target->GetActorLocation() + FVector(0, 0, 40.0f);
 	const UQRDefenceDirector* Plan = Director();
 	const AQRDefencePiece* Post = Plan ? Plan->PostHeldBy(Owner) : nullptr;
+	if (Post && Post->Firing()) return true;   // both hands on the mounted gun
 	FHitResult Hit;
 	FCollisionQueryParams Params(SCENE_QUERY_STAT(QRCivilianFire), false, Owner);
 	// They aim over the railing of their own post.
@@ -486,7 +506,15 @@ bool UQRCivilianReactionComponent::FireAtTarget(AActor* Target)
 	// Rough rounds go wide and stop the gun now and then; match rounds hit more.
 	const FName Load = bHasKit ? KitLoad : Gun ? Gun->GetLoad() : FName();
 	if (FMath::FRand() < UQRItemInstance::CrewJam(Load)) ReloadLeft = FMath::Max(ReloadLeft, UQRItemInstance::CrewJamSeconds());
-	if (!Gun || QRMilitia::Known(Gun->Definition->ItemId).bLoud) UQRColonyBoardComponent::Noise(this, From, QRDefence::Sound::Shot);
+	// The gun of a rack kit fires pistol rounds.
+	const QRMilitia::FGun& Kind = QRMilitia::Known(Gun ? Gun->Definition->ItemId : FName(TEXT("WPN_SERVICE_PISTOL")));
+	if (!Gun || Kind.bLoud) UQRColonyBoardComponent::Noise(this, From, QRDefence::Sound::Shot);
+	// Animals hear it, and hunters remember it, as they do a player's shot.
+	if (Kind.NoiseCm > 0.0f && W->GetTimeSeconds() >= NextNoise)
+	{
+		NextNoise = W->GetTimeSeconds() + 0.5;
+		AQRWildlifeAIController::ReportDisturbance(W, Owner, From, Kind.NoiseCm, false);
+	}
 
 	// Stress miss roll: most civilian shots go wide. Better from a watch post
 	// and at somebody who stands in the light, worse in the dark.
@@ -684,14 +712,14 @@ bool UQRCivilianReactionComponent::TickShelter(float DeltaTime)
 	if (bAtShelter)
 	{
 		ShelterSeconds += DeltaTime;
-		if (!bLookedAfter && ShelterSeconds > 5.0f) LookAfterSelf();
+		if (!bLookedAfter && !bDrill && ShelterSeconds > 5.0f) LookAfterSelf();
 		// Found at the flag: run on. Inside, the door holds.
 		if (!bRoom && FVector::DistSquared2D(LastThreatLocation, Me->GetActorLocation()) < FMath::Square(1500.0) && SecondsSinceThreat < 3.0f)
 		{
 			LeaveShelter();
 			return false;
 		}
-		if (SecondsSinceThreat > QRDefence::AllClearSeconds && !Plan->IsAlarm()) EnterMode(EQRCivilianMode::Normal, LastThreatLocation);
+		if (!bDrill && SecondsSinceThreat > QRDefence::AllClearSeconds && !Plan->IsAlarm()) EnterMode(EQRCivilianMode::Normal, LastThreatLocation);
 		return true;
 	}
 	FVector Spot = Place->DoorAt();
@@ -711,6 +739,7 @@ bool UQRCivilianReactionComponent::TickShelter(float DeltaTime)
 			return true;
 		}
 		bAtShelter = true;
+		if (bDrill) if (UQRDefenceDirector* Watch = UQRDefenceDirector::Get(this)) Watch->NoteDrill(*Me, true, true);
 		ShelterSeconds = 0.0f;
 		bLookedAfter = false;
 		return true;
@@ -718,6 +747,18 @@ bool UQRCivilianReactionComponent::TickShelter(float DeltaTime)
 	BlockedSeconds = Went == EQRNPCMoveResult::Blocked ? BlockedSeconds + DeltaTime : 0.0f;
 	if (BlockedSeconds > 4.0f) Shelter = nullptr;
 	return true;
+}
+
+
+void UQRCivilianReactionComponent::JoinDrill()
+{
+	AQRNPCColonist* Me = Cast<AQRNPCColonist>(GetOwner());
+	UQRDefenceDirector* Plan = UQRDefenceDirector::Get(this);
+	if (!Me || !Plan || !QRMilitia::BelongsHere(Me) || Me->IsOnTrip() || Me->IsHunting() || Plan->PostHeldBy(Me)) return;
+	// They run from nothing: far off, so that no place lies beyond it.
+	EnterMode(EQRCivilianMode::Hide, Me->GetActorLocation() + FVector(1.0e7, 0.0, 0.0));
+	Plan->NoteDrill(*Me, Shelter.IsValid(), false);
+	bDrill = true;
 }
 
 

@@ -5,6 +5,7 @@
 #include "TimerManager.h"
 #include "QRHotbarComponent.generated.h"
 
+class UQRItemDefinition;
 class UQRItemInstance;
 class UQRInventoryComponent;
 
@@ -63,8 +64,12 @@ public:
 	// inventory and bind it to the slot in one call. Used by the creative
 	// browser drag-drop path. Authority only.
 	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Hotbar")
-	bool AssignDefinitionToSlot(int32 SlotIndex, const class UQRItemDefinition* Definition,
+	bool AssignDefinitionToSlot(int32 SlotIndex, const UQRItemDefinition* Definition,
 		int32 Quantity = 1);
+
+	// The same from the creative browser on anybody's machine. False when it
+	// is refused here; what a guest asked for arrives a moment later.
+	bool RequestCreative(int32 SlotIndex, UQRItemDefinition* Definition);
 
 	// The previous item could not be stowed in a grid (no room). It is
 	// still carried, in the inventory's "Needs space" tray. Owner only.
@@ -150,17 +155,10 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Hotbar")
 	UQRItemInstance* GetActiveItem() const;
 
-	// Drop the currently-held item into the world. Fails (returns nullptr)
-	// if nothing held. Authority only — call from a Server RPC on the
-	// character. Returns the spawned world actor on success.
-	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Hotbar")
-	class AQRWorldItem* DropActiveItem(int32 QuantityToDrop = -1);
-
 	// Drop any instance the owner holds in Items / hand / offhand (the
 	// grid's Drop action, UI-4). QuantityToDrop <= 0 drops the whole stack.
 	// Worn armour and containers must be unequipped by the caller first.
-	// Shares the ground snap, wear / spoil capture and slot cleanup with
-	// DropActiveItem. Authority only.
+	// Snaps to the ground and keeps wear and spoilage. Authority only.
 	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Hotbar")
 	class AQRWorldItem* DropInstance(UQRItemInstance* Item, int32 QuantityToDrop = -1);
 
@@ -205,6 +203,9 @@ private:
 
 	UFUNCTION(Server, Reliable)
 	void Server_RequestDrop(int32 Number, UQRItemInstance* Item);
+
+	UFUNCTION(Server, Reliable)
+	void Server_RequestCreative(int32 Number, int32 SlotIndex, UQRItemDefinition* Definition);
 
 	// The wheel steps on the server so rapid scrolling counts from the
 	// server's current target, not a stale replicated one.

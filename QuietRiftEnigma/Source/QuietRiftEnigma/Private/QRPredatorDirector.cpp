@@ -536,7 +536,7 @@ void UQRPredatorDirector::RunVisit(float Seconds)
 			const AQRDefencePiece* Post = Plan && A && !A->IsDead() && !G.bOut ? Plan->PostThatSees(A->GetActorLocation()) : nullptr;
 			if (!Post || !Post->GetWatcher()) continue;
 			Visit.bSeen = true;
-			Tell(FString::Printf(TEXT("%s on the watch post: %d %s, %s."), *Post->GetWatcher()->DisplayName.ToString(), Visit.Guests.Num(),
+			Tell(FString::Printf(TEXT("%s on watch: %d %s, %s."), *Post->GetWatcher()->DisplayName.ToString(), Visit.Guests.Num(),
 				ANSI_TO_TCHAR(Visit.Guests.Num() == 1 ? Visit.Kind->One : Visit.Kind->Many), *QRHunters::Where(this, A->GetActorLocation())),
 				true, QRHunters::ToldCm);
 			UQRColonyBoardComponent::Noise(this, Post->DeckAt(), QRDefence::Sound::Alarm);

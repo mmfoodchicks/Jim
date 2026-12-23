@@ -229,6 +229,18 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnMissionProgress, FName, MissionI
  * the auto-listening hooks wire in a later pass when each system has
  * a stable event surface.
  */
+// Host. While this stands on the stack, what a mission pays goes to this player
+// (UQRMissionDirector::PayeeOf). Anybody who is no player changes nothing.
+struct QUIETRIFTENIGMA_API FQRMissionDoer
+{
+	explicit FQRMissionDoer(class AActor* Who);
+	~FQRMissionDoer();
+	FQRMissionDoer(const FQRMissionDoer&) = delete;
+	FQRMissionDoer& operator=(const FQRMissionDoer&) = delete;
+private:
+	TWeakObjectPtr<class AQRCharacter> Before;
+};
+
 UCLASS(ClassGroup=(QuietRift), meta=(BlueprintSpawnableComponent))
 class QUIETRIFTENIGMA_API UQRMissionDirector : public UActorComponent
 {
@@ -383,6 +395,17 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "QR|Missions")
 	void HookPlayerEvents(class AQRCharacter* Player);
 
+	// Something a leader may have asked for was done once (QRDirective::Events).
+	static void Note(const UObject* WorldContext, const ANSICHAR* Measure);
+	// One of the crew was hurt at work: a storm that is on now was not safe.
+	static void NoteHurt(const UObject* WorldContext);
+	// A load was cut, dug or shot here: far out, and with a player near?
+	static void NoteFarWork(const class AActor& Worker);
+
+	// Host: this player picked up or made so many (UQRColonyRelayComponent). A
+	// merge into a stack counts like a new one.
+	void NotePickup(class AQRCharacter* Who, FName ItemId, int32 Qty);
+
 	UFUNCTION(BlueprintCallable, Category = "QR|Missions")
 	void UnhookPlayerEvents();
 
@@ -393,13 +416,6 @@ protected:
 private:
 	UPROPERTY()
 	TWeakObjectPtr<class AQRCharacter> HookedPlayer;
-
-	UFUNCTION()
-	void HandleItemAdded(class UQRItemInstance* Item, int32 SlotIndex);
-
-	// F6-8: bound to UQRInventoryComponent::OnItemQuantityAdded.
-	UFUNCTION()
-	void HandleItemQuantityAdded(FName ItemId, int32 Qty);
 
 	UFUNCTION()
 	void HandleCodexUpdated(FName EntryId, EQRCodexDiscoveryState NewState);
@@ -433,9 +449,14 @@ private:
 	// 1 Hz: scout check for every player, then the public board.
 	FTimerHandle ScoutTimerHandle;
 	void TickScoutCheck();
+	void LookAtCamp(float Seconds);
+	bool bStormOn = false;
+	float WatchedFor = 0.0f;   // seconds beside a calm herd
 
-	// Guests lift mission items too; the first player stays HookedPlayer.
-	TArray<TWeakObjectPtr<class AQRCharacter>> HookedGuests;
+	// Who gets what a mission pays into a pack: whoever handed it in, or else
+	// the player nearest to the place it was about.
+	class AQRCharacter* PayeeOf(const FQRActiveMission& Mission) const;
+	void PutInPack(class AQRCharacter& To, FName ItemId, int32 Count) const;
 
 	// The main questline (QRStoryDirector.cpp), looked at on the same 1 Hz
 	// beat. Made on first use, on the game mode beside this component.
@@ -460,5 +481,5 @@ public:
 	// Called by AQRWildlifeActor when a tracked species dies. Static
 	// helper iterates every active director (single director in v1)
 	// and reports a KillTarget delta.
-	static void ReportSpeciesKilled(class UWorld* World, FName SpeciesId, int32 Delta);
+	static void ReportSpeciesKilled(class UWorld* World, FName SpeciesId, int32 Delta, class AActor* Killer = nullptr);
 };

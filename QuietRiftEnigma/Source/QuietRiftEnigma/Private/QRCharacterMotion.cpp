@@ -209,6 +209,7 @@ void AQRCharacter::HandleJumpPressed()
 	// Try a vault first; fall through to a jump only if nothing is in the way.
 	if (Vault && Vault->TryVault())
 	{
+		StopAiming();   // over it goes with both hands
 		Breath.Spend(QRSurvivalRules::BreathVaultCost);
 		// A launch only this machine knows about is corrected by the server.
 		if (!HasAuthority()) Server_Vault();
@@ -229,7 +230,7 @@ void AQRCharacter::HandleJumpPressed()
 
 void AQRCharacter::Server_Vault_Implementation()
 {
-	if (Vault && !(Survival && Survival->bIsDead) && !AQRDragSled::DraggedBy(this)) Vault->TryVault();
+	if (Vault && CanAct() && !AQRDragSled::DraggedBy(this) && Vault->TryVault()) StopAiming();
 }
 
 
@@ -403,6 +404,7 @@ void AQRCharacter::TickBiome(float DeltaTime)
 	}
 	// Every second, so a respirator put on or taken off counts.
 	SetAirDrain(BiomeAirDrain);
+	if (HasAuthority() && Exposure) Exposure->MindTheAir(BiomeAirDrain * float(QREdge::Air(EdgeDepth)) > Exposure->AirDrain());
 	if (HasAuthority() && Exposure && BiomeAirDrain > 0.0f) Exposure->WearFilter(float(QREdge::Air(EdgeDepth)));
 }
 

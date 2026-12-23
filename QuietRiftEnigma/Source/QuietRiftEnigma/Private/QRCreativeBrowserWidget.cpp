@@ -239,14 +239,13 @@ void UQRCreativeBrowserWidget::HandleResultRowClicked(UQRItemDefinition* Definit
 void UQRCreativeBrowserWidget::HandleSlotButtonClicked(int32 SlotIndex)
 {
 	if (!bOpen || !StatusLabel) return;
-	const bool bAssigned = Selected && CanAssignShortcut()
-		&& Hotbar->AssignDefinitionToSlot(SlotIndex,Selected,1);
+	const bool bAssigned = Selected && CanAssignShortcut() && Hotbar->RequestCreative(SlotIndex,Selected);
 	if (bAssigned) QRUISound::PlayConfirm(this);
 	else QRUISound::PlayDeny(this);
 	StatusLabel->SetColorAndOpacity(FSlateColor(bAssigned ? QRFieldUI::Ice : QRFieldUI::Alert));
 	StatusLabel->SetText(FText::FromString(bAssigned
 		? FString::Printf(TEXT("Added one item to slot %d."),SlotIndex+1)
-		: FString(TEXT("That slot did not take the item. Pick an item first; only the host of a Creative game can assign."))));
+		: FString(TEXT("That slot did not take the item. Pick an item first."))));
 	RefreshSlots();
 }
 
@@ -257,8 +256,7 @@ void UQRCreativeBrowserWidget::HandleSlotUpdate(int32, UQRItemInstance*)
 
 bool UQRCreativeBrowserWidget::CanAssignShortcut() const
 {
-	return Hotbar && Hotbar->GetOwner() && Hotbar->GetOwner()->HasAuthority()
-		&& AQRGameState::IsCreativeMode(this);
+	return Hotbar && AQRGameState::IsCreativeMode(this);
 }
 
 void UQRCreativeBrowserWidget::RefreshSlots()
@@ -282,7 +280,7 @@ void UQRCreativeBrowserWidget::RefreshStatus()
 	RefreshSlots();
 	StatusLabel->SetColorAndOpacity(FSlateColor(QRFieldUI::Ice));
 	StatusLabel->SetText(FText::FromString(!CanAssignShortcut()
-		? TEXT("Browse only. The host of a Creative game assigns items to the hotbar.") : Selected
+		? TEXT("Only a Creative game hands out items.") : Selected
 		? TEXT("Choose a slot to add one item. Replacing a shortcut keeps the previous item in inventory.")
 		: TEXT("Select an item to assign a shortcut.")));
 	auto* Body = QRFieldBrowser::Page(WidgetTree,Detail);

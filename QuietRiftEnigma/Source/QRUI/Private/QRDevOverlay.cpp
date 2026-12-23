@@ -8,7 +8,7 @@
 #include "GameFramework/Pawn.h"
 #include "Kismet/GameplayStatics.h"
 
-// Weather and scent components live in the QuietRiftEnigma module which QRUI does not depend on.
+// The weather component lives in the QuietRiftEnigma module which QRUI does not depend on.
 // Access them by class name at runtime so no hard compile-time dependency is needed.
 // FindFirstObject<>() replaces the UE 5.4-and-earlier FindObject<>(ANY_PACKAGE, ...) idiom.
 
@@ -55,16 +55,6 @@ void UQRDevOverlay::RefreshFromPawn(APawn* TargetPawn)
 	{
 		WeaponFouling = Wpn->FoulingFactor;
 		bWeaponJammed = Wpn->bIsJammed;
-	}
-
-	// ── Scent (runtime lookup — avoids hard dep on QuietRiftEnigma module) ────
-	if (UClass* ScentClass = FindFirstObject<UClass>(TEXT("QRScentComponent")))
-	{
-		if (UActorComponent* ScentComp = TargetPawn->FindComponentByClass(ScentClass))
-		{
-			if (FFloatProperty* Prop = CastField<FFloatProperty>(ScentClass->FindPropertyByName(TEXT("ScentIntensity"))))
-				ScentIntensity = Prop->GetPropertyValue_InContainer(ScentComp);
-		}
 	}
 
 	// ── Leader (lives on colony GameState, not the pawn) ─────

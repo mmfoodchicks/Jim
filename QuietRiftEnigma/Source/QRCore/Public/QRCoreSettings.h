@@ -78,19 +78,6 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Weather", meta = (ClampMin = "0.5"))
 	float WeatherEventDefaultDurationHours = 4.0f;
 
-	// ── Scent / Detection ────────────────────
-	// Natural scent decay per real-second (0 = no decay)
-	UPROPERTY(Config, EditAnywhere, Category = "Scent", meta = (ClampMin = "0", ClampMax = "1"))
-	float ScentDecayRatePerSecond = 0.01f;
-
-	// Scent intensity added per kg of raw meat carried
-	UPROPERTY(Config, EditAnywhere, Category = "Scent", meta = (ClampMin = "0"))
-	float MeatScentIntensityPerKg = 0.20f;
-
-	// Maximum predator detection-radius multiplier at full scent (1.0 = no bonus)
-	UPROPERTY(Config, EditAnywhere, Category = "Scent", meta = (ClampMin = "1", ClampMax = "10"))
-	float MaxPredatorDetectionRadiusMult = 3.0f;
-
 	// ── Mentorship / Lineage ─────────────────
 	// Fraction of mentor's skill level inherited by a replacement NPC (die-and-replace)
 	UPROPERTY(Config, EditAnywhere, Category = "Mentorship", meta = (ClampMin = "0", ClampMax = "1"))

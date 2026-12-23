@@ -54,17 +54,9 @@ public:
 
 	// ── Encumbrance (v1.17) ──────────────────
 
-	// CarryCapacityKg = 20 + 6 * STR
-	UFUNCTION(BlueprintPure, Category = "QR|Math|Inventory")
-	static float CarryCapacityKg(int32 STR);
-
 	// EncumbranceRatio = CurrentWeightKg / MaxCarryWeightKg
 	UFUNCTION(BlueprintPure, Category = "QR|Math|Inventory")
 	static float EncumbranceRatio(float CurrentWeightKg, float MaxCarryWeightKg);
-
-	// ShoulderStackMax = Clamp(1 + floor(STR / 4), 1, 3)
-	UFUNCTION(BlueprintPure, Category = "QR|Math|Inventory")
-	static int32 ShoulderStackMax(int32 STR);
 
 	// ── Logistics / Depot ────────────────────
 

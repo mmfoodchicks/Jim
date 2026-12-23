@@ -78,22 +78,11 @@ float UQRMath::IssueEscalationScore(float BlockerSeverity, float BlockerDuration
 	return SafeSeverity * ActiveHours * SafeMult;
 }
 
-float UQRMath::CarryCapacityKg(int32 STR)
-{
-	// Clamp STR >= 0 so negative values don't produce a negative weight cap
-	return 20.0f + 6.0f * static_cast<float>(FMath::Max(STR, 0));
-}
-
 float UQRMath::EncumbranceRatio(float CurrentWeightKg, float MaxCarryWeightKg)
 {
 	// Return 1.0 for any non-positive cap so callers treat it as fully encumbered
 	if (MaxCarryWeightKg <= 0.0f) return 1.0f;
 	return FMath::Clamp(CurrentWeightKg / MaxCarryWeightKg, 0.0f, 2.0f);
-}
-
-int32 UQRMath::ShoulderStackMax(int32 STR)
-{
-	return FMath::Clamp(1 + FMath::FloorToInt(static_cast<float>(FMath::Max(STR, 0)) / 4.0f), 1, 3);
 }
 
 float UQRMath::StorageDeficitMod(float TargetStockpile, float CurrentStockpile)

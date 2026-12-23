@@ -1,6 +1,7 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "QRDepotRules.h"
+#include "QRStockRules.h"
 #include <string_view>
 
 class AQRNPCColonist;
@@ -20,8 +21,13 @@ namespace QRCampCount
 		int32 Loose(int32 Kind) const { return All[Kind]-Kept[Kind]; }
 	};
 	FGoods Goods(const UObject* World);
+	// What the player asked for (QRStockRules.h): QRStock::NoWish when nothing.
+	// The host's own record; a panel reads the colony board instead.
+	int32 Wish(const UObject* World,QRStock::Good Of);
+	// Pieces wanted in stores of this kind: the player's wish, or the usual.
+	int32 Want(const UObject* World,QRDepot::Kind Kind,int32 Heads);
 	// Kinds of goods the camp has enough of, for so many people.
-	int32 Filled(const FGoods& Have,int32 Heads);
+	int32 Filled(const UObject* World,const FGoods& Have,int32 Heads);
 
 	int32 Stores(const UObject* World,QRDepot::Kind Kind);
 	// Stores well out of the camp, where loads are dropped halfway.

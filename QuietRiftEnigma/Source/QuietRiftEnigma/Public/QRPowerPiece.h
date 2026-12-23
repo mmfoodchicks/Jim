@@ -219,6 +219,12 @@ public:
 
 	const TArray<TWeakObjectPtr<AQRPowerPiece>>& GetPieces() const { return Pieces; }
 
+	// For a consumer that is no bench and no power piece (cold store, sentry
+	// turret): the nearest piece that carries the line within a plug's reach,
+	// or null, and whether that gives enough for lights and the like.
+	AQRPowerPiece* PlugFor(const FVector& At) const;
+	static bool Feeds(const AQRPowerPiece* Plug);
+
 	// Seconds between steps.
 	static constexpr float StepSeconds = 2.0f;
 

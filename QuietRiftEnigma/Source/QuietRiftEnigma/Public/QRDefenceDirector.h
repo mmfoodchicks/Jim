@@ -48,6 +48,14 @@ public:
 	void Enter(AQRDefencePiece* Piece);
 	AQRDefencePiece* NearestPlace(QRDefence::Place What, const FVector& From, float WithinCm) const;
 	bool HasPlace(QRDefence::Place What) const;
+	const TArray<TWeakObjectPtr<AQRDefencePiece>>& GetPieces() const { return Pieces; }
+	// A nest or a turret stands this close to here.
+	bool GunWithin(const FVector& At, float Cm) const;
+	// The nearest raider this gun has in its arc, in reach and in clear sight.
+	// Raiders on the list only: no player, colonist, animal or guest is on it.
+	AActor* RaiderFor(const AQRDefencePiece& Gun, const FVector& Muzzle) const;
+	// Raiders have beaten a turret to pieces.
+	void NoteWrecked(const AQRDefencePiece& Gun, const AActor* By);
 	// The post this body stands on.
 	AQRDefencePiece* PostHeldBy(const AActor* Who) const;
 	// A lamp or floodlight burns here.
@@ -84,6 +92,14 @@ public:
 	// A manned watch post has seen them, or they are among the houses.
 	bool IsAlarm() const { return AlarmLeft > 0.0f; }
 	bool UnderAttack() const { return Raids.Num() > 0; }
+
+	// ── A drill ─────────────────────────────────────────────────
+	// The line for whoever called it. False: it does not start.
+	bool CallDrill(FString& Out);
+	bool IsDrill() const { return DrillLeft > 0.0f; }
+	// From each who answers the call: on the way to a place, or with none to go
+	// to; and again once they are there.
+	void NoteDrill(const AActor& Who, bool bHasPlace, bool bThere);
 
 	// ── A party in the field ────────────────────────────
 	// The camp has put its people down: give each their part and their way in.
@@ -149,6 +165,8 @@ private:
 		TMap<FName, int32> TakenHome;
 		TMap<FName, int32> Dropped;
 		TArray<FString> Broken;
+		int32 GunShots = 0;                                 // by nests and turrets
+		TSet<TWeakObjectPtr<const AActor>> Silent;          // guns told about already
 		TMap<TWeakObjectPtr<const AActor>, bool> WasWorn;   // before the first blow
 		TArray<FBody> People;
 		QRDefence::Facts Facts;
@@ -158,6 +176,9 @@ private:
 	void LookForRaiders();
 	void WatchAndWarn(float Seconds);
 	void ShareOutGuards();
+	void WorkGuns();
+	// Places a guard stands at, in the order they are taken.
+	TArray<AQRDefencePiece*> PostsInOrder() const;
 	void KeepStocked();
 	void MindRaid(FRaid& Raid, float Seconds);
 	void CallOff(FRaid& Raid, bool bNow);
@@ -180,6 +201,8 @@ private:
 	TArray<TWeakObjectPtr<AActor>> Victims;
 	TMap<TWeakObjectPtr<AActor>, TWeakObjectPtr<AQRDefencePiece>> Posts;
 	TSet<TWeakObjectPtr<AActor>> NightGuards;
+	// Posts with a guard for the day and one for the night: they change over.
+	TSet<TWeakObjectPtr<AQRDefencePiece>> SharedPosts;
 	TArray<FRaid> Raids;
 
 	UPROPERTY()
@@ -191,6 +214,10 @@ private:
 
 	float AlarmLeft = 0.0f;
 	int32 Rings = 0;                     // strokes of the alarm still to come
+	float DrillLeft = 0.0f;              // seconds the drill still runs
+	double LastDrill = -1.0e9;           // game hours; not saved
+	TArray<FString> DrillGoing, DrillThere, DrillNowhere;
+	void EndDrill(bool bBroken);
 	int32 Beat = 0;
 	mutable bool bPublished = false;     // the board has these reports
 };

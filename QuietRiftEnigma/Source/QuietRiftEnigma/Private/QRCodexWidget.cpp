@@ -77,7 +77,7 @@ namespace QRJournal
 		{TEXT("QRGuide_Study"),TEXT("Reading wildlife"),TEXT("Stay within 35 m and hold V while aiming at an animal or its remains. Keep your distance from young animals and watch the adults. Open Fauna to revisit the evidence."),nullptr},
 		{TEXT("QRGuide_Water"),TEXT("Checking drinking water"),TEXT("Select your canteen and check the label on the belt. Safe and Unsafe describe the contents. Empty means you need a refill. Check again after filling from a new source."),nullptr},
 		{TEXT("QRGuide_Wear"),TEXT("Tool condition"),TEXT("The strip below a tool shows its remaining condition. Red means 20% or less. Check the inventory tooltip for exact wear before leaving camp."),TEXT("TOL_STONE_PICK")},
-		{TEXT("QRGuide_Defence"),TEXT("Defending the camp"),TEXT("Raiders come for something: food, medicine, weapons or remnant parts. Open walls, dark corners and too few guards draw them in. Put a watch post on the side they come from, a weapon rack and an ammunition locker close to the walls, a safe room and a rally point behind them. Your people use all of it by themselves. A raider killed with a full sack drops it."),nullptr}
+		{TEXT("QRGuide_Defence"),TEXT("Defending the camp"),TEXT("Raiders come for something: food, medicine, weapons or remnant parts. Open walls, dark corners and too few guards draw them in. Put a watch post on the side they come from, a weapon rack and an ammunition locker close to the walls, a safe room and a rally point behind them. Later a gun nest for a guard and a sentry turret: both need rifle rounds and a cleaning kit now and then, the turret needs power as well. Your people use all of it by themselves. A raider killed with a full sack drops it."),nullptr}
 	};
 
 	const FGuide* Guide(FName Id)
@@ -284,6 +284,45 @@ namespace QRJournal
 		return Result;
 	}
 
+	// What the list and the open page are made of, in one line each. The open
+	// journal compares them now and then and is written again when one changed:
+	// a line on a mission, a new raid, a site somebody else has studied.
+	FString ListMark(UQRCodexSubsystem* Book)
+	{
+		FString Out;
+		for (const FQRCodexEntry& E : Visible(Book))
+			Out+=E.Id.ToString()+FString::Printf(TEXT("|%d|"),int32(E.State))+E.DisplayName.ToString()+TEXT(";");
+		return Out;
+	}
+	FString PageMark(UQRCodexSubsystem* Book, FName Id, APawn* Reader)
+	{
+		const UQRColonyBoardComponent* Board=UQRColonyBoardComponent::Get(Book);
+		if (const int32 Index=StoryIndex(Id); Index!=INDEX_NONE)
+		{
+			if (!Board || !Board->Story.bOn) return FString();
+			const FQRStoryBoard& Told=Board->Story;
+			if (Index<0 || Index>=QRStory::Count) return FString::Join(Told.Report,TEXT("|"));
+			FString Out=FString::Printf(TEXT("%lld|%d|"),Told.Finished,int32(Told.Ending));
+			for (int32 I=0; I<QRStory::LineCount(QRStory::Table[Index]); ++I)
+				Out+=QRStoryText::ReadoutOf(Told,Index,I)+(QRStoryText::LineMetOf(Told,Index,I) ? TEXT("+") : TEXT("-"));
+			Out+=QRStoryText::Hint(QRStory::Table[Index],Told,Reader,true);
+			return Index==QRStory::RootHold ? Out+QRStoryText::RootWords(Told) : Out;
+		}
+		if (Id==TrailId) return Board ? UQRStoryDirector::TrailTitle(Board->Story)+UQRStoryDirector::TrailText(Board->Story) : FString();
+		if (IsRecord(Id))
+		{
+			if (!Board) return FString();
+			const FQRLegacyBoard& Told=Board->Legacy;
+			return Told.Trouble+FString::Join(Told.Ways,TEXT("|"))+FString::Join(Told.Camps,TEXT("|"))+FString::Join(Told.Page,TEXT("|"))+
+				FString::Printf(TEXT("|%d%d"),Told.EndDay,Told.bOver ? 1 : 0);
+		}
+		if (const FQRRaidReport* Told=Raid(Book,Id)) return Told->Title+FString::Join(Told->Lines,TEXT("|"));
+		if (const AQRRemnantSite* Place=Site(Book,Id)) return Place->GetPageText()+FString::Printf(TEXT("|%d"),int32(Place->GetVisited()));
+		if (Guide(Id)) return FString();
+		const FQRCodexEntry E=Entry(Book,Id);
+		return FString::Printf(TEXT("%d|%d|"),int32(E.State),E.SeenCount)+E.Description.ToString();
+	}
+
 	FString Title(const FQRCodexEntry& E)
 	{
 		if (E.State==State::Undiscovered) return TEXT("Unidentified");
@@ -334,7 +373,7 @@ void UQRCodexWidget::NativeDestruct()
 
 void UQRCodexWidget::HandleDiscovery(FName, EQRCodexDiscoveryState)
 {
-	RefreshJournal();
+	LiveCheck = 0.0f;   // the next frame looks (NativeTick)
 }
 
 void UQRCodexWidget::HandleSearch(const FText& Text)
@@ -416,6 +455,7 @@ void UQRCodexWidget::RefreshEntryList()
 	if (!Entries.ContainsByPredicate([this](const FQRCodexEntry& E){return E.Id==SelectedId;}))
 		SelectedId = Entries.IsEmpty() ? NAME_None : Entries[0].Id;
 
+	ListSeen = QRJournal::ListMark(Codex);
 	EntryList->ClearChildren();
 	EntryList->ScrollToStart();
 	int32 Complete = 0, GuideCount = 0;
@@ -467,6 +507,7 @@ void UQRCodexWidget::SelectEntry(FName Id)
 void UQRCodexWidget::ShowDetail()
 {
 	if (!Detail || !Codex) return;
+	PageSeen = QRJournal::PageMark(Codex,SelectedId,GetOwningPlayerPawn());
 	auto* Body = QRFieldBrowser::Page(WidgetTree,Detail);
 	if (SelectedId.IsNone())
 	{
@@ -695,7 +736,6 @@ void UQRCodexWidget::ShowUndertaking(UVerticalBox* Body)
 	const UQRColonyBoardComponent* Board=UQRColonyBoardComponent::Get(this);
 	if (!Board) return;
 	const FQRRootBoard& Told=Board->Story.Root;
-	LiveWords=QRStoryText::RootWords(Board->Story);
 	if (!OrderNotice.IsEmpty()) QRFieldMenu::Wrap(WidgetTree,Body,OrderNotice,15,QRFieldUI::Dawn,10);
 
 	const bool bRuns=Told.Stage==uint8(QRRoot::EStage::Running);
@@ -736,15 +776,17 @@ void UQRCodexWidget::NativeTick(const FGeometry& Geometry, float DeltaTime)
 {
 	Super::NativeTick(Geometry,DeltaTime);
 	LiveCheck-=DeltaTime;
-	if (LiveCheck>0.f || !Detail) return;
+	if (LiveCheck>0.f || !Detail || !EntryList || !Codex) return;
 	LiveCheck=2.f;
-	if (QRJournal::StoryIndex(SelectedId)!=QRStory::RootHold) return;
-	const UQRColonyBoardComponent* Board=UQRColonyBoardComponent::Get(this);
-	if (!Board || QRStoryText::RootWords(Board->Story)==LiveWords) return;
-	const float Offset=Detail->GetScrollOffset();
-	ShowDetail();
-	LiveWords=QRStoryText::RootWords(Board->Story);
-	Detail->SetScrollOffset(Offset);
+	const bool bList=QRJournal::ListMark(Codex)!=ListSeen;
+	if (!bList && QRJournal::PageMark(Codex,SelectedId,GetOwningPlayerPawn())==PageSeen) return;
+	// The reader stays where they were, in the list and on the page.
+	const FName Reading=SelectedId;
+	const float ListAt=EntryList->GetScrollOffset(), PageAt=Detail->GetScrollOffset();
+	if (bList) RefreshJournal();
+	else ShowDetail();
+	if (bList) EntryList->SetScrollOffset(ListAt);
+	if (SelectedId==Reading) Detail->SetScrollOffset(PageAt);
 }
 
 void UQRCodexWidget::CommitCourse(uint8 Course)

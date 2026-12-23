@@ -1,4 +1,6 @@
 #include "QRColonyBoardComponent.h"
+#include "QRDefenceDirector.h"
+#include "QRStarterSteps.h"
 #include "QRColonyActorIndex.h"
 #include "QRCampEnvoy.h"
 #include "QRCampFood.h"
@@ -6,6 +8,7 @@
 #include "QRColonyStateComponent.h"
 #include "QRCropRules.h"
 #include "QRDepotActor.h"
+#include "QRStockRules.h"
 #include "QRDragSled.h"
 #include "QRFactionCamp.h"
 #include "QRFarmPlotActor.h"
@@ -249,6 +252,21 @@ namespace QRColonyOrders
 				return FString::Printf(TEXT("%s: the crew brings %s here now. What belongs elsewhere is carried off when the porters have time."),
 					UTF8_TO_TCHAR(Use.Name),UTF8_TO_TCHAR(Use.Holds));
 			}
+			if (Action==SetWish)
+			{
+				int32 Good=0, Wish=0;
+				const FTCHARToUTF8 Text(*Record.ToString());
+				if (!QRStock::Parse(std::string_view(Text.Get(),Text.Length()),Good,Wish)) return TEXT("That amount is not on the list.");
+				TArray<int32>& Wishes=Game->WorkOrders.Wishes;
+				while (Wishes.Num()<QRStock::GoodCount) Wishes.Add(QRStock::NoWish);
+				Wishes[Good]=Wish;
+				if (auto* Board=UQRColonyBoardComponent::Get(Player)) Board->Wishes=Wishes;
+				bDone=true;
+				const FString Name=UTF8_TO_TCHAR(QRStock::Goods[Good].Name), Who=UTF8_TO_TCHAR(QRStock::Goods[Good].Crew);
+				return Wish<0 ? FString::Printf(TEXT("%s: the crew sees to it as before."),*Name) :
+					Wish==0 ? FString::Printf(TEXT("%s: %s bring no more of it."),*Name,*Who.ToLower()) :
+					FString::Printf(TEXT("%s: %s work until the stores hold %d."),*Name,*Who.ToLower(),Wish);
+			}
 			if (Action!=Store && Action!=Take) return TEXT("This depot cannot do that.");
 			UQRInventoryComponent* Src=Action==Store ? Player->Inventory.Get() : Depot->Storage.Get();
 			UQRInventoryComponent* Dst=Action==Store ? Depot->Storage.Get() : Player->Inventory.Get();
@@ -263,6 +281,13 @@ namespace QRColonyOrders
 				: FString::Printf(TEXT("Moved %d. %d would not fit and stayed where they were."),Moved,Count-Moved);
 		}
 
+		if (Action==CallDrill && Frame->PlanId()==AQRFramePiece::OfficeId())
+		{
+			FString Said;
+			UQRDefenceDirector* Defence=UQRDefenceDirector::Get(World);
+			bDone=Defence && Defence->CallDrill(Said);
+			return Said;
+		}
 		const TArray<AQRNPCColonist*> Staff=Crew(World);
 		AQRNPCColonist* Current=Resident(Staff,Frame);
 		AQRNPCColonist* C=Cast<AQRNPCColonist>(Subject);
@@ -354,6 +379,7 @@ void UQRColonyBoardComponent::GetLifetimeReplicatedProps(TArray<FLifetimePropert
 	DOREPLIFETIME(UQRColonyBoardComponent, Desks);
 	DOREPLIFETIME(UQRColonyBoardComponent, CrewRequest);
 	DOREPLIFETIME(UQRColonyBoardComponent, bSurveyOpen);
+	DOREPLIFETIME(UQRColonyBoardComponent, FirstSteps);
 	DOREPLIFETIME(UQRColonyBoardComponent, Story);
 	DOREPLIFETIME(UQRColonyBoardComponent, Legacy);
 	DOREPLIFETIME(UQRColonyBoardComponent, Foods);
@@ -363,6 +389,7 @@ void UQRColonyBoardComponent::GetLifetimeReplicatedProps(TArray<FLifetimePropert
 	DOREPLIFETIME(UQRColonyBoardComponent, Night);
 	DOREPLIFETIME(UQRColonyBoardComponent, Raids);
 	DOREPLIFETIME(UQRColonyBoardComponent, Quests);
+	DOREPLIFETIME(UQRColonyBoardComponent, Wishes);
 	DOREPLIFETIME(UQRColonyBoardComponent, Grids);
 }
 
@@ -447,6 +474,12 @@ void UQRColonyRelayComponent::Client_OpenQuest_Implementation(FName Quest)
 	if (AQRCharacter* Player=Cast<AQRCharacter>(GetOwner())) UQRMissionSheetWidget::Open(Player,Quest);
 }
 
+void UQRColonyRelayComponent::HandlePickup(FName ItemId,int32 Qty)
+{
+	const auto* Game=GetWorld() ? GetWorld()->GetAuthGameMode<AQRGameMode>() : nullptr;
+	if (Game && Game->MissionDirector) Game->MissionDirector->NotePickup(Cast<AQRCharacter>(GetOwner()),ItemId,Qty);
+}
+
 // ── The director's side ─────────────────────────────────────────────────
 
 void UQRMissionDirector::TellAll(const FText& Line) const
@@ -464,9 +497,14 @@ void UQRMissionDirector::EnsureRelays()
 	{
 		const APlayerController* PC=It->Get();
 		AQRCharacter* Player=PC ? Cast<AQRCharacter>(PC->GetPawn()) : nullptr;
-		if (!Player || UQRColonyRelayComponent::For(Player)) continue;
-		UQRColonyRelayComponent* Relay=NewObject<UQRColonyRelayComponent>(Player,TEXT("ColonyRelay"));
-		Relay->RegisterComponent();
+		if (!Player) continue;
+		UQRColonyRelayComponent* Relay=UQRColonyRelayComponent::For(Player);
+		if (!Relay)
+		{
+			Relay=NewObject<UQRColonyRelayComponent>(Player,TEXT("ColonyRelay"));
+			Relay->RegisterComponent();
+		}
+		if (Player->Inventory) Player->Inventory->OnItemQuantityAdded.AddUniqueDynamic(Relay,&UQRColonyRelayComponent::HandlePickup);
 	}
 }
 
@@ -484,6 +522,7 @@ void UQRMissionDirector::PublishBoard()
 		Board->RegisterComponent();
 	}
 
+	if (Board->Wishes!=Game->WorkOrders.Wishes) Board->Wishes=Game->WorkOrders.Wishes;
 	TArray<FQRBoardLine> Fresh;
 	Fresh.Reserve(ActiveMissions.Num());
 	for (const FQRActiveMission& M : ActiveMissions)
@@ -502,6 +541,7 @@ void UQRMissionDirector::PublishBoard()
 	if (const UQRMissionQuests* Side=UQRMissionQuests::Get(this)) Side->Publish(Fresh,Board->Quests);
 	Board->Lines=MoveTemp(Fresh);
 	Board->bSurveyOpen=!Game->bCreativeMode && !Game->IsMissionComplete(TEXT("FIELD_FIRST_SPECIES"));
+	Board->FirstSteps=QRStarterSteps::Of(*Game);
 	if (Story) Story->Publish(Board->Story);
 	if (const UQRLegacyDirector* Legacy=UQRLegacyDirector::Get(this)) Legacy->Publish(Board->Legacy);
 	if (UQRFoodLore* Lore=UQRFoodLore::Get(this)) Lore->Publish(Board->Foods);

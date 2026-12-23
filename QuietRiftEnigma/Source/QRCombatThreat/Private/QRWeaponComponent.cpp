@@ -413,14 +413,6 @@ void UQRWeaponComponent::OnRep_AmmoState()
 	OnAmmoChanged.Broadcast(CurrentAmmo);
 }
 
-float UQRWeaponComponent::GetFoulingIncrement(bool bIsDirtyAmmo, bool bUseSuppressor) const
-{
-	float Inc = FoulingPerShot;
-	if (bIsDirtyAmmo)   Inc *= DirtyAmmoFoulingMult;
-	if (bUseSuppressor) Inc *= SuppressorFoulingMult;
-	return FMath::Clamp(Inc, 0.0f, 1.0f);
-}
-
 void UQRWeaponComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
 	if (UWorld* W = GetWorld())

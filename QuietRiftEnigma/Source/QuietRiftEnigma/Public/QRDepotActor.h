@@ -62,7 +62,8 @@ public:
 	bool HasRoomFor(const UQRItemDefinition* Def) const { return HasRoomFor(Def, RoomLeft()); }
 	bool HasRoomFor(const UQRItemDefinition* Def, const FRoom& Left) const;
 	// People bring things here. Not to a drying rack: what hangs there is no
-	// ration and no bench can use it, so only a player hangs it up.
+	// ration and no bench can use it. The porters hang food up on a round of
+	// their own (UQRHaulerComponent::PlanRack).
 	bool TakesDeliveries() const { return PullRadiusCm > 0.0f; }
 	// Where a stack is carried: the nearest store made for it, else the
 	// nearest general one, else any that still has room. Rooms go with Depots.

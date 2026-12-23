@@ -87,6 +87,29 @@ int main()
 		assert(QRCampFood::Usable(Hang(.3f,true)));   // light rain and a fire: saved
 	}
 	assert(Dries==19);
+
+	// What the porters hang up by themselves.
+	static_assert(SpoilsAt==.75f);
+	int Up=0;
+	for (auto& [Id,Raw] : Items)
+	{
+		if (DryingOf(Id).Dried.empty() || Raw["SpoilHours"]<=0.f) continue;
+		const float Rate=1.f/Raw["SpoilHours"];
+		const int Set=DryingOf(Id).Count;
+		assert(HangsUp(Id,.1f,Rate,1.f,0.f,12,50,5)==0);           // still fresh: the cook may want it
+		assert(HangsUp(Id,.74f,Rate,1.f,0.f,12,50,5)==0);          // too late for a rack
+		const int N=HangsUp(Id,.35f,Rate,1.f,0.f,13,50,5);
+		assert(N%Set==0 && N<=HangAtOnce);
+		Up+=N>0;
+		if (!N) continue;
+		assert(HangsUp(Id,.35f,Rate,1.f,1.f,12,50,5)==0);          // rain
+		assert(HangsUp(Id,.35f,Rate,ColdSpoilRate,0.f,12,50,5)==0);   // the cold store keeps it
+		assert(HangsUp(Id,.35f,Rate,CrateSpoil,0.f,12,50,5)>0);
+		assert(HangsUp(Id,.35f,Rate,1.f,0.f,12,2,5)==0);           // the last meal stays down
+		assert(HangsUp(Id,.35f,Rate,1.f,0.f,Set-1,50,5)==0);
+	}
+	assert(Up>=12);
+	assert(HangsUp("FOD_MRE",.5f,.01f,1.f,0.f,12,50,5)==0);
 	assert(!DryingOf("FOD_POTATO_EARTH").Dried.empty() && DryingOf("FOD_MRE").Dried.empty() && DryingOf("MAT_BRANCH").Dried.empty());
 	assert(TakesFood(EKind::Rack,"FOD_JERKY_STRIP") && !TakesFood(EKind::Rack,"FOD_MRE") && !TakesFood(EKind::Rack,"FOD_REED_GRAIN"));
 

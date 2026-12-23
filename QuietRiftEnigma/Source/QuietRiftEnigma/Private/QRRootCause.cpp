@@ -93,7 +93,10 @@ namespace QRRootPlay
 	}
 	static bool CanGo(const AQRNPCColonist& Who)
 	{
+		// Under a player's order, following or holding a place, they are not free
+		// (TendCrew would take them off the crew again).
 		return Who.CanWorkJob() && !Who.IsLeaving() && !Who.IsSpent() && !Who.IsHunting() && !Who.IsTraining()
+			&& Who.Brain && !Who.Brain->IsFollowing() && !Who.Brain->IsHolding()
 			&& Who.Survival && Who.Survival->GetHealthPercent()>=.6f && Who.Survival->ActiveInjuries.IsEmpty();
 	}
 	// Hurt, never dead: nobody dies where no player can see it.

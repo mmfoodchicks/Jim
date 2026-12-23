@@ -2,7 +2,7 @@
 #include "Wildlife/QRWildlife_ShellmawAmbusher.h"
 #include "QRWildlife_NeedleMaw.generated.h"
 
-class APawn;
+class AQRNPCActor;
 
 // PRD_NEEDLE_MAW: cone buried to its tips and ringed with needle plates.
 // Biomes: MossFields, ColdBasins. Alone or two, beside a herd's feeding ground.
@@ -27,9 +27,14 @@ protected:
 private:
 	// Erupts if anything in the ring can be felt. A hurt one feels everything.
 	void Strike(bool bAngry);
-	void Stab(APawn* Who);
+	void Stab(AActor* Who);
 
 	float HealthSeen = 0.0f;
 	double AngryUntil = 0.0;
 	double ReadyAt = 0.0;
+
+	// People of the camps and raiders are moved step by step and have no
+	// velocity to read, so their pace is measured from one look to the next.
+	struct FTread { FVector At; double When; };
+	TMap<TWeakObjectPtr<AQRNPCActor>, FTread> Treads;
 };

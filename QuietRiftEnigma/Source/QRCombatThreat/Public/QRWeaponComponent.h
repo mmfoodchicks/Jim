@@ -235,21 +235,8 @@ public:
 
 	// (Jam chance and wear per shot are QRCombatRules::JamChance /
 	// ShotConditionLoss; the old BaseJamChance and WearPerShot were a flat
-	// 2% on every weapon and a number nothing read.)
-
-	// v1.17: fouling added per shot (canonical name from v1.17 patch)
-	// Dirty/primitive ammo multiplies this by 5; suppressor multiplies by 1.5
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon",
-		meta = (ClampMin = "0", ClampMax = "1"))
-	float FoulingPerShot = 0.005f;
-
-	// v1.17: multiplier applied to FoulingPerShot when dirty/improvised ammo is used
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon")
-	float DirtyAmmoFoulingMult = 5.0f;
-
-	// v1.17: additional fouling multiplier when a suppressor attachment is fitted
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon")
-	float SuppressorFoulingMult = 1.5f;
+	// 2% on every weapon and a number nothing read. Rough rounds and a
+	// suppressor foul more, as the design asks: both are in the loss.)
 
 	// v1.17: seconds required to clear a jam (ClearJam action duration)
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon",
@@ -569,10 +556,6 @@ public:
 	// The item this component is firing for. Fouling is read from its
 	// condition and each shot wears it. Server side; null unbinds.
 	void BindItemInstance(UQRItemInstance* Item);
-
-	// v1.17: compute per-shot fouling increment accounting for ammo type and suppressor
-	UFUNCTION(BlueprintPure, Category = "Weapon")
-	float GetFoulingIncrement(bool bIsDirtyAmmo, bool bUseSuppressor) const;
 
 	// v1.17: True when jammed or state is Empty/Reloading
 	UFUNCTION(BlueprintPure, Category = "Weapon")

@@ -85,11 +85,6 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Physical", meta = (ClampMin = "1"))
 	int32 GridFootprintH = 1;
 
-	// v1.17: bulk items (e.g. Bulk Meat Sack, Fuel Barrel) occupy the hands slot and
-	// cannot be placed in the grid inventory — requires HandsSlotState == Occupied.
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Physical")
-	bool bIsBulkItem = false;
-
 	// True for items that need both hands (rifles, two-handed melee, logs).
 	// Equipping a two-handed primary clears the offhand slot; trying to put
 	// anything in the offhand while a two-handed primary is held is rejected

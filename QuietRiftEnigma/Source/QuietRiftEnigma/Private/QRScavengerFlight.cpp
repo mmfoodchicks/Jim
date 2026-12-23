@@ -98,7 +98,7 @@ float AQRScavengerFlight::TakeDamage(float DamageAmount,const FDamageEvent& Dama
 		SetOwner(nullptr);
 		Silhouette->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		SetLifeSpan(12.f); // missed terrain or fell out of the world
-		UQRMissionDirector::ReportSpeciesKilled(GetWorld(),Species(),1);
+		UQRMissionDirector::ReportSpeciesKilled(GetWorld(),Species(),1,DownedBy.Get());
 		ForceNetUpdate();
 	}
 	return Applied;

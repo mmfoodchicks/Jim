@@ -1,11 +1,16 @@
-# 13. Player and inventory review (Fable, 2026-12-22)
+# 13. The player, the inventory and guests
+
+A review from 2026-12-22 and the loose ends closed on 2026-12-23.
+Nothing here was built in Unreal or played.
+
+# Part 1. Review (2026-12-22)
 
 Read as it stands at `fa745c22`: inventory, item instances, item catalog, character
 (main, Motion, Use, Tools), hotbar, grid screen, world items, loot containers,
 vault, input defaults, the HUD widgets and the engine-free rules. Each of the
 eight scenarios was walked as host and as guest.
 
-Nothing was built in Unreal or played. Checks run after the edits:
+Checks run after the edits:
 `Tools/CompileCheck/check.py` on the whole game (376 files, 0 errors) and
 all 68 standalone tests (0 failed). No rule header changed, so no test was added.
 Nothing is committed.
@@ -99,20 +104,11 @@ Paths are under `QuietRiftEnigma/Source/`.
   screen corrects itself on the next replication; no item is lost.
 - **Two guests, one ground item / one loot stack:** the server serves the
   first; the second gets nothing and no message. Not a loss or a duplicate.
-- **Guest HUD creation** depends on the controller being set when the pawn's
-  `BeginPlay` runs on the guest's machine. If the pawn arrives before
-  possession replicates, the hotbar and vitals widgets are never built (nothing
-  rebuilds them on `PawnClientRestart`). Cannot be judged without a two-machine
-  run; first thing to look at if a guest has no HUD.
-- **World-build hold** freezes only the server's copy of a guest's pawn; the
-  guest's own input is not held (known in report 10's area, loading screen).
-- **Host F while dead** used to work; it is now blocked by fix 1 on the input
-  side. The server-side `DoInteract`, `DoDropHeld` and `Server_Fire` still have
-  no dead check of their own (a modified client could call them). Left: needs
-  a decision on how far anti-cheat goes.
+- **Guest HUD creation, the world-build hold on a guest, and server checks for
+  the dead:** closed on 2026-12-23, see part 2.
 - **Dropping worn armour needs room to take it off first** (cells or free
   hands), although it is leaving anyway. Now it says why; the rule is unchanged.
-- **Half-chopped trees, partial reloads** are not saved (already listed).
+- **Partial reloads** are not saved. (Half-chopped trees are, since 2026-12-23.)
 - **Unread:** the inspect popup of the grid screen and `UpdateInteractPrompt`.
 
 Checked and found right: pickup and merge counts (nothing lost or doubled when
@@ -125,7 +121,7 @@ sprint at 85 % load on both sides, day clock use (0 = sunrise).
 
 ## Design questions
 
-1. G drops the whole stack; a part only via Split first. Wanted, or a "Drop one / half" row?
+1. (Answered: G drops the stack, crouched G drops one.)
 2. Should a worn pack with contents be droppable as one bundle (contents stay inside) instead of needing room for the contents?
 3. Swapping guns clears a jam, and a gun never loaded before comes with a full magazine. Intended?
 4. Should F (interact) work with the inventory open? Today it does.
@@ -137,7 +133,7 @@ sprint at 85 % load on both sides, day clock use (0 = sunrise).
 - Everything above in a running game; the stubs can be wrong.
 - That `APawn::DisableInput` / `EnableInput` behave in 5.7 as in the engine source I know (flag on the pawn, read when the input stack is built).
 - That unhandled clicks really reach the pawn under Game-and-UI in this project's setup (fix 4 is harmless if they do not).
-- Guest timing: HUD creation, sprint agreement, messages arriving through `Client_NotifyHUD`.
+- Guest timing: sprint agreement, messages arriving through `Client_NotifyHUD`.
 
 ## PIE check list (in play order)
 
@@ -158,3 +154,110 @@ Two machines (host + guest), each step on the guest:
 12. Creative: guest holds a build piece and presses G: the guest gets build mode; the host sees no menu.
 13. Guest sprints at 80 % and 90 % load, and until out of breath: no rubber-banding (if there is, see "Found and left").
 14. Host and guest press F on the same ground item at once: exactly one gets it.
+
+# Part 2. Loose ends of the player and of guests (2026-12-23)
+
+Twelve known gaps, each looked up in the source first. Three were not what the
+list said; they are named below.
+
+## What a player notices
+
+- **Dead is dead, on the server too.** Nobody who is dead, or still held while the
+  world is built, can shoot, reload, drop, use, build, swing, vault, change the
+  quick slot or move items, whatever their own machine sends.
+- **G drops the stack in your hand, crouched G drops one of it.**
+- **Taking a big magazine off a gun gives its rounds back.** What the smaller
+  magazine cannot hold goes into your pack as the kind that was loaded. No room:
+  the magazine stays on and a line says why.
+- **A gun you make with full pockets lands on the ground empty,** as it does in the pack.
+- **Taking a Map Eyepiece apart gives the fitted Optic Lens back.**
+- **Getting on or off an animal, taking a sled rope or vaulting lowers the gun.** You
+  can raise it again in the saddle, not with the rope in your hands.
+- **The field journal keeps up while it is open:** new finds, finished research and
+  the state of the farm beds appear within two seconds and the page stays where you were.
+- **Guests:** the first-night steps show on their screen, their hotbar and vitals
+  no longer depend on which arrives first, body or controller, and they stand
+  still until the world is ready, like the host.
+- **Guests see the wreck's haze and the sun dimmed by it.** Their sky looked for the
+  clearing once, too early, and never again.
+- **Bad air is told in time.** Forty seconds before it hurts, or at once in a room that
+  gives less, a line says what it is (dust, gas, the belt at the world's edge, a bad
+  room) and what helps there. It comes again while you stay, and once more when you
+  can breathe. The belt said nothing before.
+- **Needle Maws feel villagers and raiders** by the rules for you: a step inside the ring.
+  A villager with a deep needle bleeds and needs a medic.
+- **Name your animals.** H on a tame animal in reach opens one line to type in. The
+  hint "(H: name it)" shows until it has a name of yours. Everybody sees it, in the
+  pen list too, and it is saved.
+- **Loading a save inside a running game leaves no second animal.** Wild ones behind
+  a gate, on a hobble or on your rope were kept by the save but not cleared.
+- **No more loot springing from a placeholder animal.** The old one is a marker in old
+  maps now and turns into a real animal when the world starts. Four animals of the
+  creative list that used to be placeholders are real ones now; six names have no
+  animal, and a line says so instead.
+
+## Decisions
+
+- **Breath** (numbers ours, `QRAirRules.h`): 100 in all. A locked room with bad air
+  takes 15 seconds, a full dust storm about two minutes, the belt two to five.
+  Below 5 health falls by 2 a second. Clean air gives 8 a second back, so it always ends by itself.
+- **The name sheet has no key of its own:** a whistle is no use to an animal that
+  stands before you. Twenty letters, as for people, and no name twice.
+- **The starter steps travel as one byte** on the colony board, so host and guest read
+  the same list.
+- **Needle Maws measure a villager's pace** from one look to the next (four a second),
+  because villagers and raiders have no velocity of their own.
+
+## Taken out, because something else does the job
+
+- Hands "locked by an action", shoulder stacks, bulk items and carry weight by strength.
+  Nothing ever set them, and the game has no attributes. The design wanted logs and
+  panels on the shoulder, outside the pack; here they weigh what they weigh in the pack
+  (three logs a cell), and sleds, pack animals and haulers move the big loads. The base
+  stays 38 kg, the design's 20 + 6 x 3.
+- The second formula for gun fouling. Rough rounds and suppressors already wear a gun
+  more with each shot (`QRCombatRules.h`), as the design asks.
+- The scent component and its cheat. Hunters already come for carcasses and for raw
+  meat in the stores.
+
+## Not what the list said
+
+- **Gun parts lose their wear when taken off:** they have none. No part has a condition
+  in the item table or the design.
+- **A guest's sky and exposure:** both follow the shared clock and weather already;
+  only the search for the clearing was wrong.
+- **Glassjaws are not rooted:** they walk at 3.8 m/s and already hunt players, lone
+  villagers and animals. Raiders they still pass by; that is in the shared hunting code.
+- **The guest's farm page** in the journal was there already.
+
+## Stand-ins
+
+None. Nothing new needs a model or a sound.
+
+## Open
+
+- Hunters that walk (Glassjaw, Hookjaw and the rest) do not go for raiders.
+- Raw meat in your own pack draws nobody; only stores, ground and carcasses do.
+- With the rope in your hands you can still fire from the hip. Wanted?
+- Villagers do not walk round a Needle Maw they know of.
+- The colony dog cannot be renamed.
+
+## Play test
+
+1. Take a stack of sticks in hand. G drops all. Pick them up, crouch, G: one falls.
+2. Fit an extended magazine, load it full, take it off: the rounds are in the pack.
+   Fill the pack and try again: refused, with a line.
+3. Make a gun at a bench with full pockets. Pick it up from the ground: it is empty.
+4. Raise the gun and mount an animal: it goes down. Take a sled rope and try to raise it.
+5. Open the journal, let a farm bed grow or a friend finish a study: the page follows.
+6. Walk into a dust storm without a mask and wait: a line about 40 seconds before it
+   hurts. Get under a roof: health stops falling, and a line says you can breathe.
+7. Walk to the world's edge until the dust begins: a line tells you to turn back.
+8. Look at a tame animal, press H, type a name, Enter. Then Esc on a second try.
+   Save, load: the name is there, and there is one animal, not two.
+9. Hobble a wild animal, save, load without leaving the game: still one animal.
+10. Creative: drop a Shardback Grazer from the wildlife list. Shoot it: a body to
+    butcher, nothing on the ground.
+11. As a guest: join while the world is built. You cannot move until it is ready, then
+    hotbar, vitals and the first-night steps are there. Look at the wreck: haze.
+12. As a guest: die, then press G, F and the mouse: nothing happens on the host.

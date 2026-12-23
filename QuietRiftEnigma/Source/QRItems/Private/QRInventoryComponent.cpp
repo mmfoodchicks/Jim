@@ -25,7 +25,6 @@ void UQRInventoryComponent::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>
 	DOREPLIFETIME(UQRInventoryComponent, HandSlot);
 	DOREPLIFETIME(UQRInventoryComponent, OffhandSlot);
 	DOREPLIFETIME(UQRInventoryComponent, HandsSlotState);
-	DOREPLIFETIME(UQRInventoryComponent, ShoulderStackMax);
 	DOREPLIFETIME(UQRInventoryComponent, MaxCarryWeightKg);
 	DOREPLIFETIME(UQRInventoryComponent, MaxVolumeLiters);
 	DOREPLIFETIME(UQRInventoryComponent, MaxSlots);
@@ -114,7 +113,7 @@ namespace QRInventoryCells
 	// Whether the hands could take Item once Leaving has left them.
 	static bool HandsFree(const UQRInventoryComponent& Inv, const UQRItemDefinition* Def, const UQRItemInstance* Leaving = nullptr)
 	{
-		if (!Def || Inv.HandsSlotState == EQRHandsSlotState::LockedByAction) return false;
+		if (!Def) return false;
 		if (Inv.HandSlot && Inv.HandSlot != Leaving) return false;
 		return !Def->bIsTwoHanded || !Inv.OffhandSlot || Inv.OffhandSlot == Leaving;
 	}
@@ -520,9 +519,6 @@ bool UQRInventoryComponent::ConsumeInstance(UQRItemInstance* Item, int32 Quantit
 bool UQRInventoryComponent::TryEquipToHandSlot(UQRItemInstance* Item)
 {
 	if (!Item || !Item->IsValid()) return false;
-	if (HandsSlotState == EQRHandsSlotState::LockedByAction) return false;
-	if (Item->Definition && Item->Definition->bIsBulkItem && HandsSlotState == EQRHandsSlotState::Occupied)
-		return false;
 
 	// Already holding this exact instance — nothing to do.
 	if (HandSlot == Item) return true;
@@ -600,17 +596,6 @@ void UQRInventoryComponent::ClearHandSlot()
 	OnInventoryChanged.Broadcast();
 }
 
-void UQRInventoryComponent::ForceUnlockHandsSlot()
-{
-	// Recovery path for interrupted actions (death, save-load, ability cancel)
-	// Does NOT try to return a hand item — just drops the lock.
-	if (HandsSlotState == EQRHandsSlotState::LockedByAction)
-	{
-		HandsSlotState = HandSlot ? EQRHandsSlotState::Occupied : EQRHandsSlotState::Empty;
-		OnInventoryChanged.Broadcast();
-	}
-}
-
 int32 UQRInventoryComponent::CountItem(FName ItemId) const
 {
 	int32 Total = 0;
@@ -681,17 +666,6 @@ bool UQRInventoryComponent::IsOverEncumbered() const
 bool UQRInventoryComponent::IsSprintBlocked() const
 {
 	return UQRMath::EncumbranceRatio(GetCurrentWeightKg(), MaxCarryWeightKg) >= SprintEncumbranceRatio;
-}
-
-void UQRInventoryComponent::SetShoulderStackFromSTR(int32 STR)
-{
-	ShoulderStackMax = UQRMath::ShoulderStackMax(STR);
-}
-
-void UQRInventoryComponent::SetCarryCapacityFromSTR(int32 STR)
-{
-	BaseCarryWeightKg = UQRMath::CarryCapacityKg(STR);
-	RecomputeCapacityFromContainers();
 }
 
 void UQRInventoryComponent::RecomputeCapacityFromContainers()
@@ -1150,12 +1124,14 @@ bool UQRInventoryComponent::Accept(int32 Number)
 	const double Now = Clock();
 	const QRRequest::EVerdict Verdict = Book.Judge(Number, Now);
 	Answered = Book.Answer();
+	Asker.Answered(Answered);   // the host's own requests: no RepNotify runs on this machine
 	if (Verdict == QRRequest::EVerdict::TooFast && Now - LastFloodNote > 3.0)
 	{
 		LastFloodNote = Now;
 		Refuse(NSLOCTEXT("QR", "PackTooFast", "Too much at once. Take a breath and try again."));
 	}
 	if (Verdict != QRRequest::EVerdict::Do) return false;
+	if (MayAct && !MayAct(GetOwner())) return false;   // answered all the same: the screen stops waiting
 	LastRequestAt = Now;
 	return true;
 }
@@ -1171,6 +1147,7 @@ double UQRInventoryComponent::SecondsSinceRequest() const
 }
 
 bool (*UQRInventoryComponent::InDanger)(const AActor*) = nullptr;
+bool (*UQRInventoryComponent::MayAct)(const AActor*) = nullptr;
 
 float UQRInventoryComponent::ReachSeconds(const UQRItemInstance* Item) const
 {

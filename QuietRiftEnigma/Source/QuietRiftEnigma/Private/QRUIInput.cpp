@@ -14,6 +14,7 @@ namespace QRUIInput
 		if (Focus)
 		{
 			Mode.SetWidgetToFocus(Focus->TakeWidget());
+			if (AQRCharacter* Char = Cast<AQRCharacter>(PC->GetPawn())) Char->NoteScreen(Focus);
 		}
 		PC->SetInputMode(Mode);
 		PC->bShowMouseCursor = true;

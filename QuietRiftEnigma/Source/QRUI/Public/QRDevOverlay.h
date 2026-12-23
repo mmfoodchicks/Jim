@@ -35,9 +35,6 @@ public:
 	float EncumbranceRatio = 0.0f;
 
 	UPROPERTY(BlueprintReadOnly, Category = "DevOverlay")
-	float ScentIntensity = 0.0f;
-
-	UPROPERTY(BlueprintReadOnly, Category = "DevOverlay")
 	float WeaponFouling = 0.0f;
 
 	UPROPERTY(BlueprintReadOnly, Category = "DevOverlay")

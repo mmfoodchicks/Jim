@@ -7,7 +7,7 @@
 // Encyclopedia, "Save & Persistence": every 180 seconds, but at least 20 s after
 // a fight, 10 s after a blow and 5 s after goods moved. A save that is due and
 // must wait is never dropped. After one more interval it is written anyway and
-// the calm one before it is kept as the backup. Leaving the game always saves
+// the calm ones before it keep their files (QRSaveShelf.h). Leaving the game always saves
 // and does not ask here.
 namespace QRAutosave
 {

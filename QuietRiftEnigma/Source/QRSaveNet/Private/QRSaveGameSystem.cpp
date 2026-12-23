@@ -4,23 +4,84 @@
 
 namespace QRSaveSlots
 {
-	// The slot file is written in place, so a write cut short would
-	// destroy the only save. Every save goes to the backup first and the
-	// main file second: whichever write is interrupted, the other file is
-	// complete. Loading reads the main file and falls back to the backup.
+	// The quick save is written in place, so a write cut short would destroy
+	// it. It goes to the backup first and the main file second: whichever
+	// write is interrupted, the other file is complete.
 	FString BackupName(const FString& SlotName) { return SlotName + TEXT("_bak"); }
-	bool IsBackupName(const FString& SlotName) { return SlotName.EndsWith(TEXT("_bak")); }
+	FString AutoName(const FString& SlotName, int32 Index) { return FString::Printf(TEXT("%s_auto%d"), *SlotName, Index + 1); }
 
-	bool WriteWithBackup(const TArray<uint8>& Bytes, const FString& SlotName, int32 UserIndex, bool bKeepBackup = false)
+	struct FFile
 	{
-		const bool bBackupOk = (bKeepBackup && UGameplayStatics::DoesSaveGameExist(BackupName(SlotName), UserIndex))
-			|| UGameplayStatics::SaveDataToSlot(Bytes, BackupName(SlotName), UserIndex);
-		const bool bMainOk   = UGameplayStatics::SaveDataToSlot(Bytes, SlotName, UserIndex);
-		if (!bBackupOk)
+		FQRSaveCard Card;
+		bool bReadable = false;
+		TArray<uint8> Old;   // no label: from before the labels, or cut short. Only the save itself can tell.
+	};
+
+	// Any thread. False = there is no such file.
+	bool Look(const FString& FileName, int32 UserIndex, FFile& Out)
+	{
+		if (!UGameplayStatics::DoesSaveGameExist(FileName, UserIndex)) return false;
+		Out.Card.Slot = FileName;
+		TArray<uint8> Bytes;
+		if (!UGameplayStatics::LoadDataFromSlot(Bytes, FileName, UserIndex)) return true;
+		const std::size_t Size = static_cast<std::size_t>(Bytes.Num());
+		Out.bReadable = QRShelf::Read(Bytes.GetData(), Size, Out.Card.Label);
+		if (!Out.bReadable && !QRShelf::HasMark(Bytes.GetData(), Size)) Out.Old = MoveTemp(Bytes);
+		return true;
+	}
+
+	void Learn(const FString& SlotName, int32 UserIndex, FQRSaveTurns& Turns)
+	{
+		Turns.bKnown = true;
+		Turns.Autos.assign(static_cast<std::size_t>(QRShelf::Kept), 0);
+		for (int32 I = 0; I < QRShelf::Kept; ++I)
+		{
+			FFile One;
+			if (Look(AutoName(SlotName, I), UserIndex, One) && One.bReadable) Turns.Autos[static_cast<std::size_t>(I)] = One.Card.Label.Turn;
+		}
+		for (const int Turn : Turns.Autos) Turns.Last = FMath::Max(Turns.Last, Turn);
+		for (const FString& Name : { SlotName, BackupName(SlotName) })
+		{
+			FFile One;
+			if (Look(Name, UserIndex, One) && One.bReadable) Turns.Last = FMath::Max(Turns.Last, One.Card.Label.Turn);
+		}
+	}
+
+	bool Write(TArray<uint8> Bytes, QRShelf::FLabel Label, const FString& SlotName, int32 UserIndex, bool bAuto, FQRSaveTurns& Turns)
+	{
+		if (!Turns.bKnown) Learn(SlotName, UserIndex, Turns);
+		Label.Turn = ++Turns.Last;
+		const std::string Foot = QRShelf::Foot(Label, Bytes.GetData(), static_cast<std::size_t>(Bytes.Num()));
+		Bytes.Append(reinterpret_cast<const uint8*>(Foot.data()), static_cast<int32>(Foot.size()));
+		if (bAuto)
+		{
+			// One file for one save. If this write is cut short the other seven
+			// are whole, and the next autosave writes over the broken one.
+			const int Index = QRShelf::NextAuto(Turns.Autos);
+			int& Turn = Turns.Autos[static_cast<std::size_t>(Index)];
+			Turn = 0;
+			if (!UGameplayStatics::SaveDataToSlot(Bytes, AutoName(SlotName, Index), UserIndex)) return false;
+			Turn = Label.Turn;
+			return true;
+		}
+		if (!UGameplayStatics::SaveDataToSlot(Bytes, BackupName(SlotName), UserIndex))
 		{
 			UE_LOG(LogTemp, Warning, TEXT("[QRSave] backup of slot '%s' was not written"), *SlotName);
 		}
-		return bMainOk;
+		return UGameplayStatics::SaveDataToSlot(Bytes, SlotName, UserIndex);
+	}
+
+	QRShelf::FLabel LabelOf(const FQRGameSaveData& Data)
+	{
+		QRShelf::FLabel Label;
+		Label.Version   = Data.SaveVersion;
+		Label.Seed      = Data.WorldSeed;
+		Label.Day       = FMath::Max(1, Data.DayNumber);
+		Label.Hour      = Data.HourOfDay;
+		Label.bCreative = Data.bCreativeMode;
+		Label.Place     = TCHAR_TO_UTF8(*Data.Place);
+		Label.Ticks     = Data.SaveTimestamp.GetTicks();
+		return Label;
 	}
 }
 
@@ -222,7 +283,17 @@ void UQRSaveGameSystem::WaitForPendingWrite()
 	}
 }
 
-void UQRSaveGameSystem::SaveGame(const FQRGameSaveData& DataToSave, const FString& SlotName, int32 UserIndex, bool bKeepBackup)
+void UQRSaveGameSystem::SaveGame(const FQRGameSaveData& DataToSave, const FString& SlotName, int32 UserIndex)
+{
+	Queue(DataToSave, SlotName, UserIndex, /*bAuto*/ false);
+}
+
+void UQRSaveGameSystem::Autosave(const FQRGameSaveData& DataToSave, const FString& SlotName, int32 UserIndex)
+{
+	Queue(DataToSave, SlotName, UserIndex, /*bAuto*/ true);
+}
+
+void UQRSaveGameSystem::Queue(const FQRGameSaveData& DataToSave, const FString& SlotName, int32 UserIndex, bool bAuto)
 {
 	UQRSaveGame* SaveObj = MakeSaveObject(DataToSave, SlotName);
 	if (!SaveObj) { OnSaveComplete.Broadcast(false); return; }
@@ -242,9 +313,9 @@ void UQRSaveGameSystem::SaveGame(const FQRGameSaveData& DataToSave, const FStrin
 
 	TWeakObjectPtr<UQRSaveGameSystem> WeakThis(this);
 	PendingWrite = Async(EAsyncExecution::ThreadPool,
-		[Bytes = MoveTemp(Bytes), SlotName, UserIndex, bKeepBackup, WeakThis]() -> bool
+		[Bytes = MoveTemp(Bytes), Label = QRSaveSlots::LabelOf(SaveObj->GameData), SlotName, UserIndex, bAuto, Known = Turns, WeakThis]() mutable -> bool
 		{
-			const bool bOk = QRSaveSlots::WriteWithBackup(Bytes, SlotName, UserIndex, bKeepBackup);
+			const bool bOk = QRSaveSlots::Write(MoveTemp(Bytes), Label, SlotName, UserIndex, bAuto, *Known);
 			AsyncTask(ENamedThreads::GameThread, [WeakThis, SlotName, UserIndex, bOk]()
 			{
 				if (UQRSaveGameSystem* Self = WeakThis.Get())
@@ -264,30 +335,100 @@ bool UQRSaveGameSystem::SaveGameBlocking(const FQRGameSaveData& DataToSave, cons
 	WaitForPendingWrite();   // never two writers on the slot file
 	TArray<uint8> Bytes;
 	const bool bOk = UGameplayStatics::SaveGameToMemory(SaveObj, Bytes)
-		&& QRSaveSlots::WriteWithBackup(Bytes, SlotName, UserIndex);
+		&& QRSaveSlots::Write(MoveTemp(Bytes), QRSaveSlots::LabelOf(SaveObj->GameData), SlotName, UserIndex, /*bAuto*/ false, *Turns);
 	OnSaveComplete.Broadcast(bOk);
 	return bOk;
 }
 
+void UQRSaveGameSystem::ReadShelf(const FString& SlotName, int32 UserIndex, TFunction<void(const TArray<FQRSaveCard>&, int32)> Done)
+{
+	Async(EAsyncExecution::ThreadPool, [SlotName, UserIndex, Done = MoveTemp(Done)]() mutable
+	{
+		TArray<QRSaveSlots::FFile> Files;
+		const auto Add = [&Files, UserIndex](const FString& Name, bool bAuto)
+		{
+			QRSaveSlots::FFile One;
+			if (!QRSaveSlots::Look(Name, UserIndex, One)) return;
+			One.Card.bAuto = bAuto;
+			Files.Add(MoveTemp(One));
+		};
+		Add(SlotName, false);
+		Add(QRSaveSlots::BackupName(SlotName), false);
+		for (int32 I = 0; I < QRShelf::Kept; ++I) Add(QRSaveSlots::AutoName(SlotName, I), true);
+
+		AsyncTask(ENamedThreads::GameThread, [Files = MoveTemp(Files), Main = SlotName, Done = MoveTemp(Done)]() mutable
+		{
+			TArray<FQRSaveCard> Cards;
+			int32 Unreadable = 0;
+			bool bMain = false;
+			for (QRSaveSlots::FFile& One : Files)
+			{
+				if (One.Card.Slot == QRSaveSlots::BackupName(Main) && bMain) continue;   // the same save again
+				if (!One.bReadable && One.Old.Num() > 0)
+				{
+					const UQRSaveGame* Save = Cast<UQRSaveGame>(UGameplayStatics::LoadGameFromMemory(One.Old));
+					One.bReadable = Save && Save->IsWhole();
+					if (One.bReadable) One.Card.Label = QRSaveSlots::LabelOf(Save->GameData);
+				}
+				if (!One.bReadable || One.Card.Label.Version > QRCurrentSaveVersion || One.Card.Label.Seed == 0)
+				{
+					++Unreadable;
+					continue;
+				}
+				bMain = bMain || One.Card.Slot == Main;
+				Cards.Add(One.Card);
+			}
+			Cards.StableSort([](const FQRSaveCard& A, const FQRSaveCard& B) { return A.Label.Turn > B.Label.Turn; });
+			Done(Cards, Unreadable);
+		});
+	});
+}
+
+bool UQRSaveGameSystem::HasAnySave(const FString& SlotName, int32 UserIndex)
+{
+	if (UGameplayStatics::DoesSaveGameExist(SlotName, UserIndex)
+		|| UGameplayStatics::DoesSaveGameExist(QRSaveSlots::BackupName(SlotName), UserIndex)) return true;
+	for (int32 I = 0; I < QRShelf::Kept; ++I)
+	{
+		if (UGameplayStatics::DoesSaveGameExist(QRSaveSlots::AutoName(SlotName, I), UserIndex)) return true;
+	}
+	return false;
+}
+
 void UQRSaveGameSystem::LoadGame(const FString& SlotName, int32 UserIndex)
 {
-	// The main file first; its backup when the main file is missing (and,
-	// in OnLoadFromSlotComplete, when it is there but cannot be read).
-	FString ReadSlot = SlotName;
-	if (!UGameplayStatics::DoesSaveGameExist(ReadSlot, UserIndex))
-	{
-		ReadSlot = QRSaveSlots::BackupName(SlotName);
-		if (!UGameplayStatics::DoesSaveGameExist(ReadSlot, UserIndex))
-		{
-			OnLoadComplete.Broadcast(false, FQRGameSaveData());
-			return;
-		}
-		UE_LOG(LogTemp, Warning, TEXT("[QRSave] slot '%s' is missing; reading its backup"), *SlotName);
-	}
+	ToTry = { SlotName, QRSaveSlots::BackupName(SlotName) };
+	TryNext(UserIndex);
+}
 
-	FAsyncLoadGameFromSlotDelegate Delegate;
-	Delegate.BindUObject(this, &UQRSaveGameSystem::OnLoadFromSlotComplete);
-	UGameplayStatics::AsyncLoadGameFromSlot(ReadSlot, UserIndex, Delegate);
+void UQRSaveGameSystem::LoadNewest(const FString& SlotName, int32 UserIndex)
+{
+	TWeakObjectPtr<UQRSaveGameSystem> WeakThis(this);
+	ReadShelf(SlotName, UserIndex, [WeakThis, UserIndex](const TArray<FQRSaveCard>& Cards, int32 Unreadable)
+	{
+		UQRSaveGameSystem* Self = WeakThis.Get();
+		if (!Self) return;
+		if (Unreadable > 0) UE_LOG(LogTemp, Warning, TEXT("[QRSave] %d save files cannot be read and are passed over"), Unreadable);
+		Self->ToTry.Reset();
+		for (const FQRSaveCard& Card : Cards) Self->ToTry.Add(Card.Slot);
+		Self->TryNext(UserIndex);
+	});
+}
+
+void UQRSaveGameSystem::TryNext(int32 UserIndex)
+{
+	while (ToTry.Num() > 0)
+	{
+		const FString File = ToTry[0];
+		ToTry.RemoveAt(0);
+		if (!UGameplayStatics::DoesSaveGameExist(File, UserIndex)) continue;
+		UE_LOG(LogTemp, Log, TEXT("[QRSave] reading '%s'"), *File);
+		FAsyncLoadGameFromSlotDelegate Delegate;
+		Delegate.BindUObject(this, &UQRSaveGameSystem::OnLoadFromSlotComplete);
+		UGameplayStatics::AsyncLoadGameFromSlot(File, UserIndex, Delegate);
+		return;
+	}
+	OnLoadComplete.Broadcast(false, FQRGameSaveData());
 }
 
 bool UQRSaveGameSystem::DeleteSave(const FString& SlotName, int32 UserIndex)
@@ -298,19 +439,6 @@ bool UQRSaveGameSystem::DeleteSave(const FString& SlotName, int32 UserIndex)
 	const FString Backup = QRSaveSlots::BackupName(SlotName);
 	if (UGameplayStatics::DoesSaveGameExist(Backup, UserIndex)) UGameplayStatics::DeleteGameInSlot(Backup, UserIndex);
 	return UGameplayStatics::DeleteGameInSlot(SlotName, UserIndex);
-}
-
-bool UQRSaveGameSystem::DoesSaveExist(const FString& SlotName, int32 UserIndex) const
-{
-	return UGameplayStatics::DoesSaveGameExist(SlotName, UserIndex)
-		|| UGameplayStatics::DoesSaveGameExist(QRSaveSlots::BackupName(SlotName), UserIndex);
-}
-
-TArray<FString> UQRSaveGameSystem::GetAllSaveSlots() const
-{
-	// UE doesn't natively enumerate slots without a custom save directory query
-	// Typically handled via platform file system or a registry approach
-	return TArray<FString>();
 }
 
 void UQRSaveGameSystem::OnSaveToSlotComplete(const FString& SlotName, int32 UserIndex, bool bSuccess)
@@ -324,18 +452,9 @@ void UQRSaveGameSystem::OnLoadFromSlotComplete(const FString& SlotName, int32 Us
 	if (!QRSave || !QRSave->IsWhole())
 	{
 		// A write cut short (crash, power loss) leaves a file that exists but
-		// will not read, or reads only up to the cut. The backup was completed
-		// before that write began.
-		const FString Backup = QRSaveSlots::BackupName(SlotName);
-		if (!QRSaveSlots::IsBackupName(SlotName) && UGameplayStatics::DoesSaveGameExist(Backup, UserIndex))
-		{
-			UE_LOG(LogTemp, Warning, TEXT("[QRSave] slot '%s' cannot be read; reading its backup"), *SlotName);
-			FAsyncLoadGameFromSlotDelegate Delegate;
-			Delegate.BindUObject(this, &UQRSaveGameSystem::OnLoadFromSlotComplete);
-			UGameplayStatics::AsyncLoadGameFromSlot(Backup, UserIndex, Delegate);
-			return;
-		}
-		OnLoadComplete.Broadcast(false, FQRGameSaveData());
+		// will not read, or reads only up to the cut.
+		UE_LOG(LogTemp, Warning, TEXT("[QRSave] '%s' cannot be read"), *SlotName);
+		TryNext(UserIndex);
 		return;
 	}
 

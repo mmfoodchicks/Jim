@@ -170,6 +170,8 @@ public:
 	UPROPERTY(Replicated) FString CrewRequest;
 	// The standing "study something" goal is still open.
 	UPROPERTY(Replicated) bool bSurveyOpen=false;
+	// The first steps of a new camp (QRStarterSteps.h); 0 = done or not asked.
+	UPROPERTY(Replicated) uint8 FirstSteps=0;
 	// The main questline (UQRStoryDirector).
 	UPROPERTY(Replicated) FQRStoryBoard Story;
 	// People who break away, and a colony that ended (UQRLegacyDirector).
@@ -183,6 +185,8 @@ public:
 	UPROPERTY(Replicated) TArray<FQRAnimalNote> Animals;
 	// How bold the hunters around the camp are, and why (UQRPredatorDirector).
 	UPROPERTY(Replicated) FString Hunters;
+	// What the player wants kept in stock, by QRStock::Good (QRStockRules.h).
+	UPROPERTY(Replicated) TArray<int32> Wishes;
 	// Somebody wants to sleep and who is waited for; empty when nobody does (UQRNightDirector).
 	UPROPERTY(Replicated) FString Night;
 
@@ -207,7 +211,9 @@ namespace QRSettlement
 {
 	enum ActionId { Select=1, Roster, Assign, Release, Promote, Dismiss, Work, Escort, Recall,
 		Store, Take, CycleFocus, Abandon, BurnBed, LimeBed, Scrub, SowPotato, ValueRoll=20, FullRoll=23,
-		SetUse=30 /* what a depot is for; the kind is the record */ };
+		SetUse=30 /* what a depot is for; the kind is the record */,
+		SetWish=31 /* how much of a good is wanted; "Timber 50" is the record */,
+		CallDrill=32 /* at a leader's office */ };
 }
 
 // The orders the parley panel can send: to the person at another camp's gate,
@@ -267,6 +273,10 @@ public:
 	// close it when it is already open.
 	UFUNCTION(Client, Reliable)
 	void Client_OpenParley(AQRNPCActor* Who);
+
+	// Host: this player's pack took something in (UQRInventoryComponent::
+	// OnItemQuantityAdded). The missions count it for them.
+	UFUNCTION() void HandlePickup(FName ItemId, int32 Qty);
 
 	// The sheet of a side quest that waits for an answer (Quests above).
 	UFUNCTION(Client, Reliable)

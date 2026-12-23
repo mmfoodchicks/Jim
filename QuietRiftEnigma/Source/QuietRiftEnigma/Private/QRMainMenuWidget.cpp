@@ -59,17 +59,28 @@ TSharedRef<SWidget> UQRMainMenuWidget::RebuildWidget()
 		auto* Panel = QRFieldUI::Sheet(WidgetTree,Canvas,498,628,HAlign_Left,35,/*bFrameless*/true);
 		auto* Column = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
 		QRFieldUI::ScrollColumn(WidgetTree,Panel,Column);
-		// The backup counts: a write cut short leaves only that readable.
-		const bool bHasSave = UGameplayStatics::DoesSaveGameExist(AutosaveSlotName, 0)
-			|| UGameplayStatics::DoesSaveGameExist(AutosaveSlotName + TEXT("_bak"), 0);
+		// Whether they can be read is known a moment later (ShowSaves).
+		const bool bHasSave = UQRSaveGameSystem::HasAnySave(AutosaveSlotName);
+		bCanContinue = bHasSave;
 		QRFieldUI::Line(WidgetTree,Column,TEXT("JOVIAN ORBIT    /    2057"),12,QRFieldUI::Ice,170,14);
 		auto* Title = QRFieldUI::Line(WidgetTree,Column,TEXT("QUIET RIFT"),42,QRFieldUI::Paper,130);
 		Title->SetShadowOffset(FVector2D(0,2));
 		Title->SetShadowColorAndOpacity(FLinearColor(.0f,.0f,.0f,.8f));
 		QRFieldUI::Line(WidgetTree,Column,TEXT("ENIGMA"),18,QRFieldUI::Dawn,510,16);
 		Column->AddChildToVerticalBox(QRFieldUI::Rule(WidgetTree,QRFieldUI::Ice,2))->SetPadding(FMargin(0,0,0,10));
-		QRFieldUI::Line(WidgetTree,Column,bHasSave ? TEXT("EXPEDITION    /    SAVE FOUND") : TEXT("BEGIN AN EXPEDITION"),11,QRFieldUI::Ice,100,4);
+		SaveLine = QRFieldUI::Line(WidgetTree,Column,bHasSave ? TEXT("EXPEDITION    /    SAVE FOUND") : TEXT("BEGIN AN EXPEDITION"),11,QRFieldUI::Ice,100,4);
 		ContinueButton = MakeMenuButton(Column, TEXT("Continue"));
+		SavesButton = MakeMenuButton(Column, TEXT("Older saves"));
+		SavesButton->OnClicked.AddDynamic(this, &UQRMainMenuWidget::HandleSaves);
+		auto* SavesBox = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass());
+		SavesBox->SetMaxDesiredHeight(300);
+		Column->AddChildToVerticalBox(SavesBox)->SetPadding(FMargin(12,0,0,4));
+		auto* SavesScroll = WidgetTree->ConstructWidget<UScrollBox>(UScrollBox::StaticClass());
+		SavesBox->SetContent(SavesScroll);
+		SavesPanel = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
+		SavesScroll->AddChild(SavesPanel);
+		SavesPanel->SetVisibility(ESlateVisibility::Collapsed);
+		SavesButton->SetVisibility(ESlateVisibility::Collapsed);   // until there is a list
 		NewGameButton     = MakeMenuButton(Column, TEXT("New Survival Game"), &NewGameLabel);
 		// The prologue switch belongs to New Survival, so it sits right under it.
 		bPrologueInstalled = FPackageName::DoesPackageExist(QRPrologue::ShipMapPackage);
@@ -88,7 +99,7 @@ TSharedRef<SWidget> UQRMainMenuWidget::RebuildWidget()
 		Column->AddChildToVerticalBox(JoinPanel)->SetPadding(FMargin(12,2,0,4));
 		QRFieldUI::Line(WidgetTree,JoinPanel,TEXT("HOST ADDRESS"),11,QRFieldUI::Ice,100,2);
 		AddressBox = QRFieldMenu::SearchBox(WidgetTree,JoinPanel,TEXT("192.168.1.20 or 192.168.1.20:7777"));
-		QRFieldUI::Line(WidgetTree,JoinPanel,TEXT("YOUR NAME (the host's save keeps your character under it)"),11,QRFieldUI::Ice,60,2);
+		QRFieldMenu::Wrap(WidgetTree,JoinPanel,TEXT("YOUR NAME (the host's save keeps your character under it)"),11,QRFieldUI::Ice,2,60);
 		NameBox = QRFieldMenu::SearchBox(WidgetTree,JoinPanel,TEXT("Name"));
 		ConnectButton    = MakeMenuButton(JoinPanel, TEXT("Connect"), &ConnectLabel);
 		CancelJoinButton = MakeMenuButton(JoinPanel, TEXT("Cancel"));
@@ -124,11 +135,13 @@ TSharedRef<SWidget> UQRMainMenuWidget::RebuildWidget()
 		if (SettingsButton) SettingsButton->OnClicked.AddDynamic(this, &UQRMainMenuWidget::HandleSettings);
 		if (QuitButton)     QuitButton->OnClicked.AddDynamic(this, &UQRMainMenuWidget::HandleQuit);
 
-		ContinueButton->SetIsEnabled(bHasSave);
+		ContinueButton->SetIsEnabled(bCanContinue);
 		QRFieldUI::MenuStyle(bHasSave ? ContinueButton.Get() : NewGameButton.Get(),QRFieldUI::Action);
 		QRFieldUI::Type(TravelError,12,QRFieldUI::Dawn);
 		TravelError->SetAutoWrapText(true);
-		QRFieldUI::Line(WidgetTree,Column,bHasSave ? TEXT("Starting a new expedition replaces your save.") : TEXT("Continue unlocks after your first save."),12,QRFieldUI::Soft);
+		QRFieldUI::Line(WidgetTree,Column,bHasSave
+			? TEXT("A new expedition writes over the quick save. The autosaves stay until eight newer ones have taken their place.")
+			: TEXT("Continue unlocks after your first save."),12,QRFieldUI::Soft)->SetAutoWrapText(true);
 	}
 	return Super::RebuildWidget();
 }
@@ -161,7 +174,7 @@ bool UQRMainMenuWidget::ConfirmOverwrite(UButton* Button, UTextBlock* Label)
 	{
 		ArmedOriginalText = Label->GetText();
 		QRFieldUI::MenuStyle(Button,QRFieldUI::Danger);
-		Label->SetText(FText::FromString(TEXT("Overwrite save? Click again")));
+		Label->SetText(FText::FromString(TEXT("Write over the quick save? Click again")));
 	}
 	return false;
 }
@@ -252,10 +265,93 @@ void UQRMainMenuWidget::HandlePrologueToggle()
 
 void UQRMainMenuWidget::HandleContinue()
 {
+	Load(FString());
+}
+
+void UQRMainMenuWidget::Load(const FString& SaveFile)
+{
 	if (bTravelQueued) return;
 	Disarm();
 	QRUISound::PlayConfirm(this);
-	QueueTravel(TEXT("QRStart=Continue"), nullptr, EQRLoadReason::Continue);
+	QueueTravel(SaveFile.IsEmpty() ? FString(TEXT("QRStart=Continue")) : TEXT("QRStart=Continue?Save=") + SaveFile,
+		nullptr, EQRLoadReason::Continue);
+}
+
+void UQRSaveRowButton::Press()
+{
+	if (UQRMainMenuWidget* Me = Menu.Get()) Me->Load(SaveFile);
+}
+
+void UQRMainMenuWidget::HandleSaves()
+{
+	if (bTravelQueued || !SavesPanel) return;
+	Disarm();
+	QRUISound::PlayClick(this);
+	SavesPanel->SetVisibility(SavesPanel->GetVisibility() == ESlateVisibility::Collapsed
+		? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::Collapsed);
+}
+
+void UQRMainMenuWidget::ShowSaves(const TArray<FQRSaveCard>& Cards, int32 Unreadable)
+{
+	if (!SavesPanel || !SavesButton || !SaveLine) return;
+	const auto What = [](const FQRSaveCard& Card)
+	{
+		FString Out = FString::Printf(TEXT("Day %d"), Card.Label.Day);
+		if (Card.Label.Hour >= 0.0) Out += TEXT(", ") + FString(QRShelf::Clock(Card.Label.Hour).c_str());
+		if (!Card.Label.Place.empty()) Out += TEXT(", ") + FString(UTF8_TO_TCHAR(Card.Label.Place.c_str()));
+		return Out;
+	};
+	bCanContinue = Cards.Num() > 0;
+	if (!bTravelQueued) ContinueButton->SetIsEnabled(bCanContinue);
+	if (bCanContinue) SaveLine->SetText(FText::FromString(What(Cards[0]).ToUpper()));
+	else if (Unreadable > 0) SaveLine->SetText(FText::FromString(TEXT("NO SAVE CAN BE READ")));
+
+	SavesPanel->ClearChildren();
+	SavesButton->SetVisibility(Cards.Num() + Unreadable > 1 ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
+	for (const FQRSaveCard& Card : Cards)
+	{
+		auto* Row = WidgetTree->ConstructWidget<UQRSaveRowButton>(UQRSaveRowButton::StaticClass());
+		Row->Menu = this;
+		Row->SaveFile = Card.Slot;
+		Row->OnClicked.AddDynamic(Row, &UQRSaveRowButton::Press);
+		QRFieldUI::Style(Row, QRFieldUI::MenuRow);
+		auto* Lines = QRFieldMenu::Card(WidgetTree, Row);
+		QRFieldMenu::Wrap(WidgetTree, Lines, What(Card), 14, QRFieldUI::Paper);
+		FString Small = Card.bAuto ? TEXT("Autosave") : TEXT("Quick save");
+		if (Card.Label.Ticks > 0) Small += TEXT("   ") + FDateTime(Card.Label.Ticks).ToString(TEXT("%Y-%m-%d %H:%M"));
+		if (Card.Label.bCreative) Small += TEXT("   Creative");
+		if (Card.Label.Seed != Cards[0].Label.Seed) Small += TEXT("   another expedition");
+		QRFieldMenu::Wrap(WidgetTree, Lines, Small, 11, QRFieldUI::Soft);
+		SavesPanel->AddChildToVerticalBox(Row)->SetPadding(FMargin(0,2));
+	}
+	if (Unreadable > 0)
+	{
+		QRFieldMenu::Wrap(WidgetTree, SavesPanel, Unreadable == 1 ? FString(TEXT("One more file cannot be read. A later save takes its place."))
+			: FString::Printf(TEXT("%d more files cannot be read. Later saves take their place."), Unreadable), 11, QRFieldUI::Dawn);
+	}
+}
+
+FReply UQRMainMenuWidget::NativeOnKeyDown(const FGeometry& InGeometry, const FKeyEvent& InKeyEvent)
+{
+	if (InKeyEvent.GetKey() == EKeys::Escape && !bTravelQueued)
+	{
+		// Folds up what is unfolded. Leaving the game takes the Quit button.
+		if (JoinPanel && JoinPanel->GetVisibility() != ESlateVisibility::Collapsed) HandleCancelJoin();
+		else if (SavesPanel && SavesPanel->GetVisibility() != ESlateVisibility::Collapsed) HandleSaves();
+		return FReply::Handled();
+	}
+	return Super::NativeOnKeyDown(InGeometry, InKeyEvent);
+}
+
+void UQRMainMenuWidget::EnableButtons(bool bEnable)
+{
+	for (UButton* Button : { NewGameButton.Get(), NewCreativeButton.Get(), SettingsButton.Get(), QuitButton.Get(),
+		HostButton.Get(), JoinButton.Get(), ConnectButton.Get(), PrologueButton.Get(), SavesButton.Get() })
+	{
+		if (Button) Button->SetIsEnabled(bEnable);
+	}
+	if (SavesPanel) SavesPanel->SetIsEnabled(bEnable);
+	if (ContinueButton) ContinueButton->SetIsEnabled(bEnable && bCanContinue);
 }
 
 void UQRMainMenuWidget::QueueTravel(const FString& BaseOptions, UTextBlock* Label, EQRLoadReason Reason, FName LevelOverride)
@@ -273,12 +369,7 @@ void UQRMainMenuWidget::QueueTravel(const FString& BaseOptions, UTextBlock* Labe
 	{
 		Label->SetText(FText::FromString(TEXT("Loading...")));
 	}
-	UButton* const Buttons[] = { NewGameButton.Get(), NewCreativeButton.Get(), ContinueButton.Get(),
-		SettingsButton.Get(), QuitButton.Get(), HostButton.Get(), JoinButton.Get(), ConnectButton.Get(), PrologueButton.Get() };
-	for (UButton* B : Buttons)
-	{
-		if (B) B->SetIsEnabled(false);
-	}
+	EnableButtons(false);
 
 	const FName Level = LevelOverride.IsNone() ? GameplayLevelName : LevelOverride;
 
@@ -323,13 +414,7 @@ void UQRMainMenuWidget::RestoreAfterTravelFailure()
 	Disarm();
 	if (NewGameLabel) NewGameLabel->SetText(FText::FromString(TEXT("New Survival Game")));
 	if (NewCreativeLabel) NewCreativeLabel->SetText(FText::FromString(TEXT("New Creative Game")));
-	for (UButton* Button : { NewGameButton.Get(), NewCreativeButton.Get(), SettingsButton.Get(), QuitButton.Get(),
-		HostButton.Get(), JoinButton.Get(), ConnectButton.Get(), PrologueButton.Get() })
-	{
-		if (Button) Button->SetIsEnabled(true);
-	}
-	if (ContinueButton) ContinueButton->SetIsEnabled(UGameplayStatics::DoesSaveGameExist(AutosaveSlotName, 0)
-		|| UGameplayStatics::DoesSaveGameExist(AutosaveSlotName + TEXT("_bak"), 0));
+	EnableButtons(true);
 	if (TravelError)
 	{
 		TravelError->SetText(FText::FromString(TEXT("Could not open the game map. Try again.")));
@@ -346,6 +431,11 @@ void UQRMainMenuWidget::NativeConstruct()
 	{
 		SessionNoticeHandle = Loading->OnSessionNotice.AddUObject(this, &UQRMainMenuWidget::HandleSessionNotice);
 	}
+	UQRSaveGameSystem::ReadShelf(AutosaveSlotName, 0,
+		[Me = TWeakObjectPtr<UQRMainMenuWidget>(this)](const TArray<FQRSaveCard>& Cards, int32 Unreadable)
+		{
+			if (UQRMainMenuWidget* Self = Me.Get()) Self->ShowSaves(Cards, Unreadable);
+		});
 	// A notice left by the session that sent us back here ("Lost the
 	// connection to the host...").
 	HandleSessionNotice();
@@ -410,16 +500,7 @@ void UQRMainMenuWidget::HandleAddressCommitted(const FText& /*Text*/, ETextCommi
 
 void UQRMainMenuWidget::SetConnecting(bool bConnecting)
 {
-	for (UButton* Button : { NewGameButton.Get(), NewCreativeButton.Get(), SettingsButton.Get(), QuitButton.Get(),
-		HostButton.Get(), JoinButton.Get(), ConnectButton.Get(), PrologueButton.Get() })
-	{
-		if (Button) Button->SetIsEnabled(!bConnecting);
-	}
-	if (ContinueButton)
-	{
-		ContinueButton->SetIsEnabled(!bConnecting && (UGameplayStatics::DoesSaveGameExist(AutosaveSlotName, 0)
-			|| UGameplayStatics::DoesSaveGameExist(AutosaveSlotName + TEXT("_bak"), 0)));
-	}
+	EnableButtons(!bConnecting);
 	if (AddressBox) AddressBox->SetIsEnabled(!bConnecting);
 	if (NameBox) NameBox->SetIsEnabled(!bConnecting);
 	if (ConnectLabel) ConnectLabel->SetText(FText::FromString(bConnecting ? TEXT("Connecting...") : TEXT("Connect")));

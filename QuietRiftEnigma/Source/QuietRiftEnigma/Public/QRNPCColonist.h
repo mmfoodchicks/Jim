@@ -195,6 +195,11 @@ public:
 	bool bAtTask=false;          // at the post and really doing something
 	// ── Hunting (QRWorkHunting.cpp, numbers in QRHuntRules.h) ──────
 	bool IsHunting() const { return HuntStep!=0; }
+	// The dressing scouts and hunters take along (QRWorkMedicine.cpp). UseDressing
+	// takes it out of the pack; false = there is none.
+	void PackDressing();
+	bool HasDressing() const;
+	bool UseDressing();
 	// Drops the hunt. What is in the pack goes home with the next load.
 	void EndHunt(const FString& Report);
 	// Back in the camp at once, empty-handed. Call it before somebody leaves
@@ -296,7 +301,13 @@ private:
 	TWeakObjectPtr<AActor> ChoreOn;         // the pen piece or the animal
 	double ChoreSince=0.;                   // world seconds
 	void TickGuardJob();
+	// QRWorkMedicine.cpp
 	void TickMedicJob();
+	TWeakObjectPtr<AActor> CarePatient;
+	FName CareDose;                         // fetched, and taken out of the store at the bedside
+	float CareHours=0.f;                    // of care by hand for the wound in CareKind
+	uint8 CareKind=0;                       // EQRInjuryType
+	bool bCareDressed=false, bCareEased=false;
 	// QRWorkJobs.cpp
 	void TickCookJob();
 	void TickResearcherJob();
@@ -311,6 +322,7 @@ private:
 	void ComeHomeFromHunt();
 	uint8 HuntStep=0;                       // QRHuntWork::EStep
 	TWeakObjectPtr<AActor> HuntSite;        // the depot, the animal or its body
+	int32 HuntShots=0;                      // rounds loosed on this hunt
 	FName HuntWeapon;
 	double HuntSince=0., NextShotAt=0.;     // world seconds
 	// QRWorkShift.cpp

@@ -167,6 +167,8 @@ private:
 	bool  bAtShelter = false;
 	float ShelterSeconds = 0.0f;
 	bool  bLookedAfter = false;       // had what the place offers, once a stay
+	bool  bDrill = false;             // hides for practice (UQRDefenceDirector::CallDrill)
+	void  JoinDrill();
 	void  ChooseShelter();
 	// On the way there or in it. False = there is none; do it the old way.
 	bool  TickShelter(float DeltaTime);
@@ -180,6 +182,7 @@ private:
 	int32 SinceReload = 0;
 	float ReloadLeft = 0.0f;
 	bool  bToldDry = false;
+	double NextNoise = 0.0;           // world seconds: a burst is one noise to the animals
 	TWeakObjectPtr<AActor> RoundsFrom;
 	// A gun of their own, or null (a kit, a blade, nothing).
 	class UQRItemInstance* OwnGun() const;
@@ -190,6 +193,10 @@ private:
 	// Running for rounds. True while that is what they are doing.
 	bool  TickRoundsRun(float DeltaTime);
 	bool  Strike(AActor& Target) const;
+
+	// In a gun nest whose gun would fire: that is weapon enough. The gun works
+	// by itself while somebody stands at it (AQRDefencePiece::WorkGun).
+	bool AtMountedGun() const;
 
 	// Morale / health / weapon → Flee, Hide or Fight.
 	void DecideReaction(const FVector& ThreatLocation);

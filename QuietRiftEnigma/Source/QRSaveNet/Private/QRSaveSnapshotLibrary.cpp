@@ -31,7 +31,6 @@ FQRItemSaveData FQRSaveSnapshot::CaptureOne(const UQRItemInstance* Inst, EQRSave
 	Out.InstanceGuid     = Inst->InstanceGuid;
 	Out.FoodOriginClass  = Inst->Definition->FoodOriginClass;
 	Out.PackageIntegrity = Inst->Definition->PackageIntegrity;
-	Out.bIsBulkItem      = Inst->Definition->bIsBulkItem;
 	Out.ContainerKind    = Inst->ContainerKind;
 	Out.GridX            = Inst->GridX;
 	Out.GridY            = Inst->GridY;
@@ -471,4 +470,6 @@ void FQRSaveSnapshot::ApplyWorkOrders(FQRWorkOrders& Orders,const FQRGameSaveDat
 	Orders.Walls.Reset();
 	for (const auto& Id : Data.WorkOrders.Walls)
 		if (Id.IsValid() && Orders.Walls.Num()<2) Orders.Walls.AddUnique(Id);
+	if (Orders.Wishes.Num()>32) Orders.Wishes.SetNum(32);
+	for (int32& Wish : Orders.Wishes) Wish=FMath::Clamp(Wish,-1,200);
 }

@@ -67,7 +67,10 @@ private:
 	class UQRCodexCategoryButton* AddOrder(class UVerticalBox* Body, uint8 Course, const FString& Title, const FString& Line);
 	FString OrderNotice;
 	bool bOrderAsked = false;
-	FString LiveWords;
+	// What the list and the open page showed when they were last written
+	// (QRJournal::ListMark, PageMark), and the time to the next look.
+	FString ListSeen;
+	FString PageSeen;
 	float LiveCheck = 0.0f;
 
 	UFUNCTION() void HandleClose();

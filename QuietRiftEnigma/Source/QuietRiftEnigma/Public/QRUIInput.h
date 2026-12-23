@@ -16,7 +16,9 @@ class UUserWidget;
 namespace QRUIInput
 {
 	// Cursor on, GameAndUI, mouse not locked, cursor kept during capture.
-	// Keyboard focus goes to Focus when given. Does not force the widget
+	// Keyboard focus goes to Focus when given, and the character counts it
+	// as the screen on top (AQRCharacter::GetTopOpenModal), so call this
+	// after AddToViewport and pass every screen. Does not force the widget
 	// focusable; a widget that wants keys sets that itself.
 	QUIETRIFTENIGMA_API void EnterUI(APlayerController* PC, UUserWidget* Focus);
 

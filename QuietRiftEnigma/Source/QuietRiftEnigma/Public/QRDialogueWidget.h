@@ -28,6 +28,10 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "QR|UI")
 	void Bind(UQRDialogueComponent* InDialogue);
 
+	// Ends the talk itself, so the speaker is free for the next F; the ending
+	// closes this box. With nobody talking there is only the box.
+	void Leave();
+
 protected:
 	virtual TSharedRef<SWidget> RebuildWidget() override;
 	virtual void NativeDestruct() override;

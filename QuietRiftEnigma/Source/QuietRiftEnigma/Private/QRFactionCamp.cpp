@@ -104,6 +104,15 @@ AQRFactionCamp::AQRFactionCamp()
 }
 
 
+void AQRFactionCamp::EndPlay(const EEndPlayReason::Type Reason)
+{
+	// A camp that is taken away (UQRLegacyDirector::Restore) leaves nobody at its gate.
+	if (Reason == EEndPlayReason::Destroyed && HasAuthority() && IsValid(Envoy)) Envoy->Destroy();
+	Envoy = nullptr;
+	Super::EndPlay(Reason);
+}
+
+
 void AQRFactionCamp::BeginPlay()
 {
 	Super::BeginPlay();

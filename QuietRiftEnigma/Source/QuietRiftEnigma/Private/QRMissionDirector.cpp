@@ -327,7 +327,7 @@ void UQRMissionDirector::GrantRewards(const FQRActiveMission& Mission)
 	if (!Row) return;
 
 	UWorld* W = GetWorld();
-	AQRCharacter* Player = HookedPlayer.Get();
+	AQRCharacter* Player = PayeeOf(Mission);
 
 	// ── XP — flows to the leadership layer, not a player level bar.
 	if (Row->RewardXP > 0 && W)
@@ -413,11 +413,7 @@ void UQRMissionDirector::GrantRewards(const FQRActiveMission& Mission)
 						TEXT("[QRMissionDirector] '%s' NPCPersonal reward %s x%d capped to %d (No-Pocket-OP)"),
 						*Mission.MissionId.ToString(), *R.Key.ToString(), R.Value, PersonalCap);
 				}
-				if (const UQRItemDefinition* Def = FQRSaveSnapshot::ResolveItemDefinition(R.Key))
-				{
-					int32 Remainder = 0;
-					Player->Inventory->TryAddByDefinition(Def, Qty, Remainder);
-				}
+				PutInPack(*Player, R.Key, Qty);
 			}
 		}
 		break;
@@ -437,14 +433,7 @@ void UQRMissionDirector::GrantRewards(const FQRActiveMission& Mission)
 						TEXT("[QRMissionDirector] stockpile only had %d/%d of %s for '%s'"),
 						Granted, R.Value, *R.Key.ToString(), *Mission.MissionId.ToString());
 				}
-				if (Granted > 0)
-				{
-					if (const UQRItemDefinition* Def = FQRSaveSnapshot::ResolveItemDefinition(R.Key))
-					{
-						int32 Remainder = 0;
-						Player->Inventory->TryAddByDefinition(Def, Granted, Remainder);
-					}
-				}
+				PutInPack(*Player, R.Key, Granted);
 			}
 		}
 		break;
@@ -745,47 +734,33 @@ void UQRMissionDirector::TickScoutCheck()
 		const APlayerController* PC = It->Get();
 		if (AQRCharacter* Player = PC ? Cast<AQRCharacter>(PC->GetPawn()) : nullptr) Players.Add(Player);
 	}
-	if (Players.Num() > 0 && HookedPlayer.Get() != Players[0])
-	{
-		if (Players[0]->Inventory)
-		{
-			Players[0]->Inventory->OnItemQuantityAdded.RemoveDynamic(this, &UQRMissionDirector::HandleItemQuantityAdded);
-		}
-		HookedGuests.Remove(Players[0]);
-		HookPlayerEvents(Players[0]);
-	}
-	HookedGuests.RemoveAll([](const TWeakObjectPtr<AQRCharacter>& Guest) { return !Guest.IsValid(); });
-	for (int32 Index = 1; Index < Players.Num(); ++Index)
-	{
-		AQRCharacter* Guest = Players[Index];
-		if (!Guest->Inventory || HookedGuests.Contains(Guest)) continue;
-		Guest->Inventory->OnItemQuantityAdded.AddUniqueDynamic(this, &UQRMissionDirector::HandleItemQuantityAdded);
-		HookedGuests.Add(Guest);
-	}
-	EnsureRelays();
+	if (Players.Num() > 0 && HookedPlayer.Get() != Players[0]) HookPlayerEvents(Players[0]);
+	EnsureRelays();   // which also listen to what each player picks up
 
 	// Collect ids first — ReportProgress can complete + remove a mission,
 	// which would invalidate iteration over ActiveMissions.
-	TArray<FName> Reached;
+	TArray<TPair<FName, AQRCharacter*>> Reached;
 	for (const FQRActiveMission& M : ActiveMissions)
 	{
 		if (M.Family != EQRMissionFamily::ScoutPOI || !M.bHasTargetLocation) continue;
 		// Floor the completion radius — templates with tight radii left
 		// players standing "225m away" on top of the marker's POI.
 		const float RadiusCm = FMath::Max(M.ScoutRadiusMeters, 250.0f) * 100.0f;
-		for (const AQRCharacter* Player : Players)
+		for (AQRCharacter* Player : Players)
 		{
 			if (FVector::DistSquared2D(Player->GetActorLocation(), M.TargetLocation) <= RadiusCm * RadiusCm)
 			{
-				Reached.Add(M.MissionId);
+				Reached.Emplace(M.MissionId, Player);
 				break;
 			}
 		}
 	}
-	for (const FName& Id : Reached)
+	for (const TPair<FName, AQRCharacter*>& Each : Reached)
 	{
-		ReportProgress(Id, 1);
+		const FQRMissionDoer Credit(Each.Value);
+		ReportProgress(Each.Key, 1);
 	}
+	LookAtCamp(1.0f);
 	if (UQRStoryDirector* Main = GetStory()) Main->Look();
 	if (UQRMissionQuests* Side = UQRMissionQuests::Get(this)) Side->Look();
 	PublishBoard();
@@ -812,36 +787,66 @@ void UQRMissionDirector::HookPlayerEvents(AQRCharacter* Player)
 {
 	UnhookPlayerEvents();
 	if (!Player || !Player->Inventory) return;
-	// F6-8: quantity events count stack merges too (OnItemAdded only
-	// fired for new slots, so the 2nd..Nth pickup of a stack never counted).
-	Player->Inventory->OnItemQuantityAdded.AddDynamic(this, &UQRMissionDirector::HandleItemQuantityAdded);
 	HookedPlayer = Player;
 }
 
 
 void UQRMissionDirector::UnhookPlayerEvents()
 {
-	if (AQRCharacter* P = HookedPlayer.Get())
-	{
-		if (P->Inventory)
-		{
-			P->Inventory->OnItemQuantityAdded.RemoveDynamic(this, &UQRMissionDirector::HandleItemQuantityAdded);
-		}
-	}
 	HookedPlayer = nullptr;
 }
 
 
-void UQRMissionDirector::HandleItemAdded(UQRItemInstance* Item, int32 SlotIndex)
+namespace QRMissionPay
 {
-	if (!Item || !Item->Definition) return;
-	HandleItemQuantityAdded(Item->Definition->ItemId, Item->Quantity);
+	// Whose doing is being reported. Host only, and only for the length of a call.
+	static TWeakObjectPtr<AQRCharacter> Doer;
 }
 
+FQRMissionDoer::FQRMissionDoer(AActor* Who) : Before(QRMissionPay::Doer)
+{
+	if (AQRCharacter* Player = Cast<AQRCharacter>(Who)) QRMissionPay::Doer = Player;
+}
 
-void UQRMissionDirector::HandleItemQuantityAdded(FName ItemId, int32 Qty)
+FQRMissionDoer::~FQRMissionDoer() { QRMissionPay::Doer = Before; }
+
+AQRCharacter* UQRMissionDirector::PayeeOf(const FQRActiveMission& Mission) const
+{
+	if (AQRCharacter* Doer = QRMissionPay::Doer.Get()) return Doer;
+	AQRCharacter* Best = HookedPlayer.Get();
+	const UWorld* World = GetWorld();
+	if (!World || !Mission.bHasTargetLocation) return Best;
+	double Nearest = MAX_dbl;
+	for (FConstPlayerControllerIterator It = World->GetPlayerControllerIterator(); It; ++It)
+	{
+		const APlayerController* PC = It->Get();
+		AQRCharacter* Player = PC ? Cast<AQRCharacter>(PC->GetPawn()) : nullptr;
+		const double Away = Player ? FVector::DistSquared2D(Player->GetActorLocation(), Mission.TargetLocation) : MAX_dbl;
+		if (Away >= Nearest) continue;
+		Nearest = Away;
+		Best = Player;
+	}
+	return Best;
+}
+
+// What finds no room in the pack lies at their feet, not nowhere.
+void UQRMissionDirector::PutInPack(AQRCharacter& To, FName ItemId, int32 Count) const
+{
+	const UQRItemDefinition* Def = Count > 0 ? FQRSaveSnapshot::ResolveItemDefinition(ItemId) : nullptr;
+	if (!Def || !To.Inventory) return;
+	int32 Left = Count;
+	To.Inventory->TryAddByDefinition(Def, Count, Left);
+	if (Left <= 0) return;
+	FActorSpawnParameters Params;
+	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	if (AQRWorldItem* Drop = To.GetWorld()->SpawnActor<AQRWorldItem>(To.GetActorLocation() + To.GetActorForwardVector() * 60.0f,
+		FRotator::ZeroRotator, Params)) Drop->InitializeFrom(Def, Left);
+}
+
+void UQRMissionDirector::NotePickup(AQRCharacter* Who, FName ItemId, int32 Qty)
 {
 	if (ItemId.IsNone() || Qty <= 0) return;
+	const FQRMissionDoer Credit(Who);
 
 	// Collect ids FIRST — ReportProgress→CompleteMission RemoveAt()s
 	// from ActiveMissions, and GrantRewards can re-enter this handler
@@ -882,9 +887,10 @@ void UQRMissionDirector::HandleCodexUpdated(FName EntryId, EQRCodexDiscoveryStat
 }
 
 
-void UQRMissionDirector::ReportSpeciesKilled(UWorld* World, FName SpeciesId, int32 Delta)
+void UQRMissionDirector::ReportSpeciesKilled(UWorld* World, FName SpeciesId, int32 Delta, AActor* Killer)
 {
 	if (!World) return;
+	const FQRMissionDoer Credit(Killer);
 	// Find every active mission director in the world (typically one,
 	// owned by the GameMode).
 	for (TActorIterator<AActor> It(World); It; ++It)

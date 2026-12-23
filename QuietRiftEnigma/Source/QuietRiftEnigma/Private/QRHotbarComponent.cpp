@@ -1,5 +1,6 @@
 #include "QRHotbarComponent.h"
 #include "QRCharacter.h"
+#include "QRGameState.h"
 #include "QRWorldItem.h"
 #include "QRInventoryComponent.h"
 #include "QRItemInstance.h"
@@ -218,7 +219,7 @@ void UQRHotbarComponent::RequestBind(int32 SlotIndex, UQRItemInstance* Item)
 
 void UQRHotbarComponent::Server_RequestBind_Implementation(int32 SlotIndex, UQRItemInstance* Item)
 {
-	BindItem(SlotIndex, Item);
+	if (AQRCharacter::MayAct(GetOwner())) BindItem(SlotIndex, Item);
 }
 
 bool UQRHotbarComponent::BindItem(int32 SlotIndex, UQRItemInstance* Item)
@@ -283,6 +284,22 @@ bool UQRHotbarComponent::AssignDefinitionToSlot(int32 SlotIndex, const UQRItemDe
 	return true;
 }
 
+bool UQRHotbarComponent::RequestCreative(int32 SlotIndex, UQRItemDefinition* Definition)
+{
+	UQRInventoryComponent* Inv = GetOwnerInventory();
+	if (!Inv || !Definition || !Slots.IsValidIndex(SlotIndex) || !AQRGameState::IsCreativeMode(this)) return false;
+	if (GetOwner()->HasAuthority()) return AssignDefinitionToSlot(SlotIndex, Definition, 1);
+	const int32 Number = Inv->Ask(nullptr);
+	if (Number) Server_RequestCreative(Number, SlotIndex, Definition);
+	return Number != 0;
+}
+
+void UQRHotbarComponent::Server_RequestCreative_Implementation(int32 Number, int32 SlotIndex, UQRItemDefinition* Definition)
+{
+	UQRInventoryComponent* Inv = GetOwnerInventory();
+	if (Inv && Inv->Accept(Number)) RequestCreative(SlotIndex, Definition);
+}
+
 void UQRHotbarComponent::RestoreActiveSlot(int32 SlotIndex, bool bSyncHand)
 {
 	if (!GetOwner() || !GetOwner()->HasAuthority()) return;
@@ -309,7 +326,7 @@ void UQRHotbarComponent::SelectSlot(int32 SlotIndex)
 	}
 
 	UQRInventoryComponent* Inv = GetOwnerInventory();
-	if (!Inv || Inv->HandsSlotState == EQRHandsSlotState::LockedByAction) return;
+	if (!Inv) return;
 
 	const int32 InHand = HandSlotIndex();
 	const bool bHasItem = Slots.IsValidIndex(SlotIndex) && Slots[SlotIndex] != nullptr;
@@ -321,7 +338,7 @@ void UQRHotbarComponent::SelectSlot(int32 SlotIndex)
 
 void UQRHotbarComponent::Server_SelectSlot_Implementation(int32 SlotIndex)
 {
-	SelectSlot(SlotIndex);
+	if (AQRCharacter::MayAct(GetOwner())) SelectSlot(SlotIndex);
 }
 
 void UQRHotbarComponent::SelectNext()
@@ -336,7 +353,7 @@ void UQRHotbarComponent::SelectPrev()
 
 void UQRHotbarComponent::Server_StepSelection_Implementation(int32 Direction)
 {
-	StepSelection(Direction);
+	if (AQRCharacter::MayAct(GetOwner())) StepSelection(Direction);
 }
 
 void UQRHotbarComponent::StepSelection(int32 Direction)
@@ -399,28 +416,25 @@ void UQRHotbarComponent::OnSwapMidpoint()
 	// The item is out of view: change the hand now. A target that went
 	// missing mid-swap (dropped, used up) keeps what is in hand.
 	UQRItemInstance* Previous = Inv->HandSlot.Get();
-	if (Inv->HandsSlotState != EQRHandsSlotState::LockedByAction)
+	if (SwapTargetSlot < 0)
 	{
-		if (SwapTargetSlot < 0)
+		if (Previous) Inv->ClearHandSlot();
+	}
+	else
+	{
+		UQRItemInstance* Want = Slots.IsValidIndex(SwapTargetSlot) ? Slots[SwapTargetSlot].Get() : nullptr;
+		if (Want && Want != Previous && Want->IsValid() && CarriesLoose(Want))
 		{
-			if (Previous) Inv->ClearHandSlot();
-		}
-		else
-		{
-			UQRItemInstance* Want = Slots.IsValidIndex(SwapTargetSlot) ? Slots[SwapTargetSlot].Get() : nullptr;
-			if (Want && Want != Previous && Want->IsValid() && CarriesLoose(Want))
+			// It lies in the pack and somebody is near: the hands stay down
+			// until it is out. A blow brings the old item back up.
+			if (!bReached && Inv->ReachSeconds(Want) > 0.f)
 			{
-				// It lies in the pack and somebody is near: the hands stay down
-				// until it is out. A blow brings the old item back up.
-				if (!bReached && Inv->ReachSeconds(Want) > 0.f)
-				{
-					Inv->ReachFor(Want,
-						[this] { TGuardValue<bool> Got(bReached, true); OnSwapMidpoint(); },
-						[this] { SwapTargetSlot = NumSlots; OnSwapMidpoint(); });   // no such slot: keeps what is in hand
-					return;
-				}
-				Inv->TryEquipToHandSlot(Want);
+				Inv->ReachFor(Want,
+					[this] { TGuardValue<bool> Got(bReached, true); OnSwapMidpoint(); },
+					[this] { SwapTargetSlot = NumSlots; OnSwapMidpoint(); });   // no such slot: keeps what is in hand
+				return;
 			}
+			Inv->TryEquipToHandSlot(Want);
 		}
 	}
 	// No room in the grids: the stowed item is still carried, in the
@@ -502,11 +516,6 @@ void UQRHotbarComponent::ApplyActiveSlotToHand()
 	{
 		Inv->ClearHandSlot();
 	}
-}
-
-AQRWorldItem* UQRHotbarComponent::DropActiveItem(int32 QuantityToDrop)
-{
-	return DropInstance(GetActiveItem(), QuantityToDrop);
 }
 
 AQRWorldItem* UQRHotbarComponent::DropInstance(UQRItemInstance* Held, int32 QuantityToDrop)

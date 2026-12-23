@@ -1,12 +1,15 @@
 // A colonist's working day: tiredness, rest, slow healing and mistakes.
 // The numbers and the formulas are in QRWorkdayRules.h.
 #include "QRNPCColonist.h"
+#include "QRMissionDirector.h"
 #include "QRColonyActorIndex.h"
 #include "QRCraftingBench.h"
 #include "QRCraftingComponent.h"
 #include "QRFarmPlotActor.h"
 #include "QRFieldShelter.h"
 #include "QRFramePiece.h"
+#include "QRDefenceDirector.h"
+#include "QRDefencePiece.h"
 #include "QRGameMode.h"
 #include "QRHaulerComponent.h"
 #include "QRInventoryComponent.h"
@@ -142,7 +145,10 @@ void AQRNPCColonist::PassHours(float Hours,float Seconds,float Morale,float Lead
 	// After a skip people have been to bed, wherever they stand now.
 	const Rest Bed=bAway ? Rest::Ground : !bLive && Career.Bunk.IsValid() ? Rest::Bed : Rest(RestSpot);
 	const bool bDesk=Leads() && Career.Duty!=EQRLeaderDuty::FieldWork;
-	const float Effort=bAway ? 1.f : Intensity(bDesk ? Job::Leader : int32(ColonistRole),bLive && !bDesk && !IsBusy());
+	float Effort=bAway ? 1.f : Intensity(bDesk ? Job::Leader : int32(ColonistRole),bLive && !bDesk && !IsBusy());
+	if (ColonistRole==EQRNPCRole::Guard)
+		if (const auto* Defence=UQRDefenceDirector::Get(this))
+			if (const auto* Post=Defence->PostOf(this); Post && Post->GetWatcher()==this) Effort*=QRDefence::WatchEffort;
 	const float Stamina=QRShiftWork::TraitOf(*this,Trait::Stamina);
 	float& Tired=Career.Tiredness;
 	for (double T=Now-Hours; T<Now; T+=1.)      // one round, except after a skip
@@ -247,6 +253,7 @@ void AQRNPCColonist::HaveMishap(uint8 Kind,float Roll)
 	const float Hurt=FMath::Min(WoundHealth(Roll),Survival->Health-WoundFloor);
 	if (Hurt<1.f) return;
 	Survival->ApplyDamage(Hurt);
+	UQRMissionDirector::NoteHurt(this);
 	NoteMishap(FString::Printf(TEXT("got hurt at work, %d health lost; a medic can see to it"),FMath::CeilToInt(Hurt)),true);
 }
 

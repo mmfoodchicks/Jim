@@ -23,11 +23,12 @@
 #include "QRRaidPartyAI.h"
 #include "QRBuildModeComponent.h"
 #include "QRWildlifeBase.h"
-#include "QRWildlifeActor.h"
 #include "QRWildlifeAIController.h"
 #include "QRWorldItem.h"
 #include "QRUISound.h"
 #include "QRMeshFacing.h"
+#include "QRMountHusbandryComponent.h"
+#include "QRDragSled.h"
 #include "Camera/CameraComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -197,6 +198,18 @@ void AQRCharacter::StopAiming()
 	if (CachedView) CachedView->SetADS(false);
 }
 
+// Getting on or off an animal and taking a sled's rope need both hands: what
+// was raised comes down. Read from the state itself, so it holds on the
+// server and on the rider's own machine, however it came about.
+void AQRCharacter::LowerForHands()
+{
+	const bool bRides = UQRMountHusbandryComponent::RiddenBy(this) != nullptr;
+	const bool bTurned = bRides != bWasRiding;
+	bWasRiding = bRides;
+	if (!CachedView || !CachedView->IsADS()) return;
+	if (bTurned || AQRDragSled::DraggedBy(this)) StopAiming();
+}
+
 float AQRCharacter::GuardedDamage(float Incoming, const AActor* Attacker)
 {
 	const UWorld* W = GetWorld();
@@ -223,6 +236,7 @@ void AQRCharacter::UpdateHeldPose(float DeltaTime)
 	const UWorld* W = GetWorld();
 	const double Now = W ? W->GetTimeSeconds() : 0.0;
 	const bool bLocal = IsLocallyControlled();
+	LowerForHands();
 
 	// Hold LMB with a tool to keep working. A release that happened inside
 	// a menu never reaches the game, so a menu clears the held state.
@@ -430,7 +444,7 @@ void AQRCharacter::Server_ToolSwing_Implementation()
 void AQRCharacter::BeginToolSwing()
 {
 	UWorld* W = GetWorld();
-	if (!W || !Inventory || IsToolSwapping() || !WantsToolSwing()) return;
+	if (!W || !Inventory || IsToolSwapping() || !CanAct() || !WantsToolSwing()) return;
 	const double Now = W->GetTimeSeconds();
 	// Server cadence, with a little slack for network jitter.
 	if (Now < ServerNextSwingTime) return;
@@ -648,7 +662,7 @@ void AQRCharacter::ResolveToolSwing()
 				bTree ? 1800.0f : 900.0f, false);
 		}
 	}
-	else if (Cast<AQRWildlifeBase>(HitActor) || Cast<AQRWildlifeActor>(HitActor)
+	else if (Cast<AQRWildlifeBase>(HitActor)
 		|| Cast<AQRNPCActor>(HitActor) || Cast<AQRCharacter>(HitActor))
 	{
 		// Animals and raiders are hurt. Villagers and other players only

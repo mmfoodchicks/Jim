@@ -50,6 +50,9 @@ public:
 
 	// Raw food on a rack that is still drying. Nobody serves or cooks it.
 	bool IsHanging(const UQRItemInstance* Item) const;
+	// Host. So many pieces of this stack somebody of the camp would hang on this
+	// rack now, OtherFood being what else there is to eat (QRStore::HangsUp).
+	int32 WouldHang(const UQRItemInstance* Item, float StoreSpoil, int32 OtherFood, int32 Heads) const;
 	// "Boar Meat 4: dry in about 9 h."
 	FText GetStateLine() const { return FText::FromString(State); }
 	// Why something does not belong in here.

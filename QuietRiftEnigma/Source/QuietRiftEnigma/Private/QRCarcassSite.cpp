@@ -5,7 +5,6 @@
 #include "QRMountHusbandryComponent.h"
 #include "QRSaveTypes.h"
 #include "QRWildlifeBase.h"
-#include "QRWildlifeActor.h"
 #include "QRCharacter.h"
 #include "QRGameMode.h"
 #include "Components/MeshComponent.h"
@@ -41,7 +40,6 @@ namespace QRCarrion
 	{
 		if (!IsValid(Killer)) return {};
 		if (const auto* Animal=Cast<AQRWildlifeBase>(Killer)) return Animal->SpeciesDisplayName.ToString();
-		if (const auto* Animal=Cast<AQRWildlifeActor>(Killer)) return Animal->ItemId.IsNone() ? FString() : Animal->ItemId.ToString();
 		if (Cast<AQRCharacter>(Killer) || Cast<AQRCharacter>(Killer->GetInstigator()) ||
 			Cast<AQRCharacter>(Killer->GetOwner())) return TEXT("Human activity");
 		return {};

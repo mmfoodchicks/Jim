@@ -1,7 +1,8 @@
-# 21 | The colony works (22 December 2026)
+# 21 | The colony works (22 and 23 December 2026)
 
-Five things: people who tire and make mistakes, four jobs that do something, depots by
-kind, people who refuse and leave, and heads of department who act by themselves.
+People who tire and make mistakes, jobs that do something, depots by kind and a wish
+for what they hold, people who refuse and leave, heads of department who act by
+themselves, and 96 of the design's 124 requests.
 Nothing here has been built in Unreal or played yet.
 
 ## What the player notices
@@ -51,8 +52,18 @@ Nothing here has been built in Unreal or played yet.
   cut up, carry home. Is there none, the hunter walks out of the camp and is back
   after three to five hours with meat, hide, bone and sinew, or with nothing,
   sometimes hurt. Rounds are used up, the weapon wears.
-- **Medics have work.** People no longer win back a full bar of health in one
-  day by themselves.
+- **Medics have work, and use what is in the stores.** People no longer win back a full
+  bar of health in one day by themselves. The medic picks the worst case, fetches what fits
+  (bandage, suture kit, antibiotic, antitoxin, antiparasitic) and treats the
+  person where they are. Without it they do it by hand: slower, half the good, and the crew list
+  says what is missing. The ill are treated the same way.
+- **Hunters and scouts take a dressing along** when the stores have one. It halves a wound on
+  the way.
+- **Guards change over on the ladder.** The night watch comes up a little before dusk, the day
+  watch before dawn, and nobody goes down before the other one stands there.
+- **Porters hang up food that would go off** when a drying rack stands in reach, and take
+  down what is dry. A meal for everybody stays in the stores, and nobody hangs food in the rain.
+- **Shots of guards and militia are heard** by animals and hunters as yours are.
 
 ### Depots by kind
 
@@ -68,6 +79,9 @@ Nothing here has been built in Unreal or played yet.
   miners bring that first.
 - **Food keeps twice as long in a Pantry.** The food crate and the cold store of
   report 20 count as pantries and are filled the same way.
+- **"What we keep in stock"** on the same panel: pick timber, fiber, stone, scrap, ore, meat, hides
+  or meals, then an amount from "Bring no more" to 200. Woodcutters, miners, hunters, cooks and
+  porters work towards it. What nobody named goes as before.
 - Benches and builders draw from every depot in reach, whatever its kind, as before.
 
 ### When morale collapses
@@ -101,10 +115,22 @@ Nothing here has been built in Unreal or played yet.
   needs them.
 - **A job you gave stays.** In the talk panel: "Keep this job / Let the heads decide".
   In older saves every job counts as given by you.
-- **67 of the 124 requests of the design are offered** (7 before). They ask for things
+- **What a head's focus does now** for every craft: the cook takes what is about to turn or the
+  biggest dishes, the researcher starts the next project or colony study the stores can pay for,
+  the hunter goes for meat or for hides.
+- **96 of the 124 requests of the design are offered.** They ask for things
   the game can check: a sled when porters are worn out, a store of its own for ore, tests for
-  unknown food, a safe room with supplies, mended tools, sound walls after a raid. Nine
+  unknown food, a safe room with supplies, mended tools, sound walls after a raid; and since
+  the 23rd ten logs between the storms with nobody hurt, trees out of the view of a watch
+  post, two days without felling, a pen that hunters leave alone, a relay with its own
+  depot and power, danger marked on the map, a herd watched without scaring it, five loads
+  with you beside the crew. Ten
   reviews for experienced heads retire one of the leader's conditions.
+- **A drill.** At a leader office: "Call a drill". Everybody but the watch runs to
+  the safe room or rally point they would use in a raid. After it one line says how many got there,
+  how long it took and who has nowhere to go. Every twelve hours at most.
+- **What a mission pays goes to the player who handed it in,** brought the last piece, made the
+  last study or stood at the place, not to the host. What finds no room in the pack lies at their feet.
 - Two requests at a time for the whole camp. Hunger, wounds and illness may come as a third,
   and the head asks after nine hours at the desk instead of sixteen.
 
@@ -121,6 +147,16 @@ Nothing here has been built in Unreal or played yet.
   level, 15 % and 50 % more next to and outside one's craft, the four morale bands,
   the odds of finding and hitting game, the kinds of depots, and
   shortage = wanted / there, held between 0.5 and 3.
+- **A storm request** (`LD_WOODCUT_009`): "hurt" is an accident at work or on a hunt during acid rain,
+  a dust storm or a vent eruption. The crew goes under a roof by itself, so the player's part is to have
+  roofs. Scouts on the road do not count.
+- **A ban on felling** is the wish "Timber: bring no more". It is a rule for the crew, not for
+  the player.
+- **Hanging food:** it waits until a third of its life is gone, for the cook may want it fresh.
+  What would go off before it is dry stays down, and so does what lies in a cold store.
+- **Ours as well:** the amounts to keep, the two shots of a clean kill, a load counts as escorted 60 m out
+  with a player within 40 m, 20 seconds beside a calm herd, nine in ten for a good drill, trees
+  within 20 m of a watch post.
 - **Ours, because the design has no figure:** the hourly tiredness (its 0.035 a
   second would fill the bar in one game hour), how hard each job is, sleep on the
   ground (3 an hour), the base chance of a mistake (0.02 a real minute), the place
@@ -171,13 +207,16 @@ Nothing here has been built in Unreal or played yet.
 | `QRWorkShift.cpp` | tiredness, the place, healing, mistakes, the strength line |
 | `QRWorkJobs.cpp`, `QRWorkHunting.cpp` | cook and researcher; hunter |
 | `QRMorale.cpp`, `QRHeads.cpp` | refusing and leaving; what heads do between requests |
+| `QRStockRules.h`, `stock_rules.cpp` | the goods and amounts one can ask for, tested |
+| `QRMedicRules.h`, `medic_rules.cpp`, `QRWorkMedicine.cpp` | which medicine for what, the medic's round, the dressing |
+| `QRMissionCamp.cpp` | what a request reads beyond the camp (hunters, pens, sites, camps, maps, woods) and the acts written down for it |
 | `QRCampCount.cpp` | what a head can count in the camp, for both |
 | `QRDepotActor`, `QRHaulerComponent.cpp` | the kind, `StoreFor`, sorting, the engineer's round |
 | `QRLeaderDirectives.cpp` | reads every clause of a request |
 | `QRDepartment.cpp` | who runs which bench, work rate, reasons for a stop |
 | `QRCraftingBench` | `LabRate`: what the researcher adds |
 | `QRGameMode.cpp` | rations counted and eaten by what a dish is worth |
-| `qr_append_leader_directives.py` | the 60 new requests and the corrected reasons, for `DT_LeaderDirectiveBindings.csv` |
+| `qr_append_leader_directives.py` | the 89 later requests and the reasons for the other 28, for `DT_LeaderDirectiveBindings.csv` |
 
 ## Stand-ins for the art list (no art was made)
 
@@ -190,21 +229,26 @@ Nothing here has been built in Unreal or played yet.
 | Hunter's clothes | full outfit | the scout's |
 | Pack on the back of somebody who leaves | about 0.5 x 0.35 x 0.6 m | the satchel |
 | Bow and crossbow release | sound, 0.3 s | silent (guns use the pack's shot) |
+| Bell for a drill | sound, about 1 s | the raid alarm |
+| Medic's bag and hands at work | 0.3 x 0.2 x 0.2 m, looping animation about 3 s | nothing in the hands, the standing pose |
 | Cutting up a kill, stirring a pot, mending at a bench | looping animations | the ordinary standing pose at the post |
 
 ## Open
 
-- No splinter groups and no Collapse ending: people leave one by one.
-- Somebody who has left does not turn up again in another camp.
-- 57 requests stay out. The next ones need livestock, herds, traps or a quarantine bed;
-  the living wilds pass may allow a few (pens, predators near the pantry).
+- 28 requests stay out, each with its reason in `Audits/2026-12-21/leader_directives_coverage.md`. What
+  they lack: traps, a quarantine bed, rations that can be set, a seed vault, a memorial, mines
+  with light and cave-ins, power that is switched off in an order, convoys, prisoners.
+- What a request reads as is written beside each of the 96. Four read only half of what the
+  sheet says: `MILITARY_009` (no scouts to mislead), `CIVIC_009` (trade, not a treaty),
+  `RESEARCH_016` (no materials), `HUNTER_009` (night is not checked).
+- A kill for a mission does not say yet who made it: the player nearest to the place is paid.
+  The missions take the name already (`ReportSpeciesKilled(..., Killer)`, or an
+  `FQRMissionDoer` around the damage); the animals and people do not pass it on.
 - Dropped loads are picked up by the player only. Haulers do not collect from the
   ground, and nobody but the player pulls a sled.
-- How much of a kind is wanted cannot be set by the player.
 - A spent person sits out the day in bed even when a raid is on; the alarm wakes
   them like everybody else, they are only slow.
-- The cook uses recipes that are researched and nothing else. Nobody hangs meat on
-  a drying rack by themselves.
+- The cook uses recipes that are researched and nothing else.
 - The hunter only uses the standard arrow, bolt or round of a weapon.
 - Nobody cooks, studies or hunts near the camp during hours slept through; only
   trips, tiredness, healing and leaving go on.
@@ -213,41 +257,41 @@ Nothing here has been built in Unreal or played yet.
 
 Console helpers: `QRSetMorale 10`, `QRAdvanceTime 24`, `QRGiveItem <id> <count>`.
 
-1. **Cook.** Recruit three people, stock a depot with 6 raw meat, 6 tubers and 4 branches,
-   build a Cookfire. Set one to Cook (work hours are 07:12 to 16:48). Within half
-   a minute the report line says "At the fire / ..." and later "Bringing the
-   meals to the stores". Take the branches out: the line must ask for them.
-2. **Researcher and engineer.** With no project: "Choose a project or a study at the
-   Research Bench". Choose one: about 1.5 points a second. Leave a fire under four minutes of
-   fuel with logs in the depot: the engineer says "Bringing fuel". Put a worn pick and its
-   repair part in the depot: "Mending the ...".
-3. **Hunter.** A shortbow and 10 standard arrows in the depot, in the morning. With game near
-   the camp: follow and watch. Meat, bow and left arrows must end in the depot. Without:
-   gone after about a minute, back in the afternoon. Save while the hunter is out and load.
-4. **Tiredness.** One miner with a bunk, one without, over three days: strength must
-   differ more every morning. Shoot a villager a little and sleep: they must not be
-   healed next day unless there is a medic.
-5. **Depots.** Two depots 20 m apart, logs and food mixed in both, one porter. Make one a
-   Pantry, the other a Log Yard. Food and logs change places within a few minutes, tools
-   stay. A workbench beside only one of them still crafts what lies there. Save and load:
-   names and kinds as before.
-6. **Heads.** Make somebody a head of department and wait until they are at the desk. Fell the
-   trees round the camp, keep stone short. In the talk panel of an idle gatherer: "Let the heads
-   decide". After one and a half working hours one line says who does what now. Give that
-   person a job yourself: no head may touch it again.
-7. **Leaving.** `QRSetMorale 10`. Within seconds one person, not two, gives notice, on the
-   screen, the HUD and in the profile. F, "Please stay with us": yes or no, once a day. Set it
-   again and build the bunk they ask for: "has unpacked and stays". Once more, and let it be:
-   at 21:00 the next day they walk out with one ration, and nobody else goes that night.
-8. **Refusing.** `QRSetMorale 10`: hunters and scouts must say why they stay, and so must
-   somebody you ask to follow you. Next day it may be another answer.
-9. **Requests.** Two worn axes (under 30 %) in the depot, a woodcutter's head at the desk.
-   After about sixteen hours at the desk, so on the second day: "Edge Debt" (skipped time
-   does not count). Mend them: answered. Leave food for less than two days in the stores
-   while two other requests are out: the hunters' head still asks for meat.
-10. **As a guest:** open a depot and change its kind, read the crew list, a profile and the
-    notice, talk somebody round. Save, quit, load: kinds, notice, jobs and requests as
-    before. Log lines start with `[QR Colony]`.
+1. **Cook and hunter.** Three people, a depot with 6 raw meat, 6 tubers, 4 branches, a shortbow
+   and 10 standard arrows, a Cookfire. Cook: "At the fire / ...", later "Bringing the meals to the
+   stores". Hunter: with game near the camp follow and watch; meat, bow and arrows end in the
+   depot. Without: gone after a minute, back in the afternoon. Save meanwhile and load.
+2. **Researcher and engineer.** Choose a project: about 1.5 points a second. Leave a fire under four
+   minutes of fuel with logs in the depot: "Bringing fuel". A worn pick and its repair
+   part in the depot: "Mending the ...".
+3. **Medic.** Shoot a villager a little. With bandages in a depot: the medic fetches one, walks to
+   the person, the bandage is gone and health climbs. Without: slower, and the crew list
+   asks for medicine. A hunter who sets out carries one dressing.
+4. **Depots and wishes.** Two depots 20 m apart, logs and food mixed. Make one a Pantry, the
+   other a Log Yard: they change places in a few minutes, tools stay. Then "What we keep in stock",
+   Timber, 50: woodcutters go on to 50 and stop. "Bring no more": they leave the trees alone.
+5. **Drying rack.** A rack and a porter, 8 raw meat in the depot (`QRAdvanceTime` until it is a third
+   gone), other food beside it. "Hanging food up to dry"; when dry it lands in the pantry. In
+   acid rain without a roof nobody hangs anything.
+6. **Watch.** Two watch posts, four guards. Stand below at dusk and at dawn: no post is
+   empty for a moment. Let a guard shoot at a raider: grazing animals near run.
+7. **Heads.** Make somebody a head and wait until they are at the desk. Keep stone short. In the talk
+   panel of an idle gatherer: "Let the heads decide". After one and a half working hours one
+   line says who does what now. Give that person a job yourself: no head touches it again.
+8. **Leaving and refusing.** `QRSetMorale 10`: one person gives notice; hunters and scouts say
+   why they stay. "Please stay with us": yes or no, once a day. Let it be: at 21:00 the next
+   day they walk out with one ration, and nobody else goes that night.
+9. **Requests.** Two worn axes in the depot, a woodcutter's head at the desk: after about sixteen
+   hours there "Edge Debt". Mend them: answered. After a storm: "Storm Schedule"; ten logs and the
+   next storm with everybody under a roof answer it.
+10. **Drill.** A safe room for four, five people. Office, "Call a drill": they run, the watch stays,
+    the line names whoever has no place, all go back to work. Again at once: refused. With a
+    raider in view it breaks off.
+11. **Pay.** Two players, a mission that pays into the pack: the guest hands in the last piece
+    and gets the pay. With a full pack it lies at the guest's feet.
+12. **As a guest:** change a depot's kind and a wish, read the crew list and a profile, call a drill.
+    Save, quit, load: kinds, wishes, notice, jobs and requests as before. Log lines
+    start with `[QR Colony]`.
 
 ## For whoever builds on this
 
@@ -270,9 +314,12 @@ Console helpers: `QRSetMorale 10`, `QRAdvanceTime 24`, `QRGiveItem <id> <count>`
   a list of name parts in `QRDepotRules.h`. A new item is sorted by that list and by its
   category; `depot_rules.cpp` prints how many it knows.
 - **A new request:** a row in `qr_append_leader_directives.py`, then
-  `qr_import_leader_directives.py --check`. A new thing to count: a name in
-  `QRDirective::Measures` and its branch in `QRDirectiveBoard::Read`.
+  `qr_import_leader_directives.py --check`. A new thing to read: a name in
+  `QRDirective::Measures` and its branch in `QRMissionMeasure::Read` or `ReadCamp`. A new act:
+  also in `QRDirective::Events`, and `UQRMissionDirector::Note(this, "Name")` where it happens.
+- **Who gets the pay:** `const FQRMissionDoer Credit(Player);` on the stack around whatever can
+  finish a mission (`ReportProgress`, a codex entry, a kill).
+- **What the player wants kept:** `QRCampCount::Wish(World, QRStock::Good::Timber)`, -1 = nothing asked.
 - **Trade experience:** `CreditTask(Role, Product)` per piece of real work.
 - **Head's focus:** `TeamFocus` 1 (new work, main product) and 2 (upkeep, second
-  product) already steer gatherers, builders and engineers; cook, researcher and
-  hunter do not look at it yet.
+  product) steer gatherers, miners, builders, engineers, cooks, researchers and hunters.

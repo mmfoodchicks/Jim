@@ -7,6 +7,54 @@
 #include "Camera/PlayerCameraManager.h"
 #include "GameFramework/PlayerController.h"
 
+namespace QRHudText
+{
+	// The engine's font is drawn in pixels: as it is at 720 lines, larger on
+	// larger screens, and broken into lines before it runs off a small one.
+	float ScaleFor(const UCanvas& On) { return FMath::Clamp(On.ClipY / 800.0f, 1.0f, 1.8f); }
+
+	// Draws Text centred with its top at Top and a dark plate behind it. Returns the height of the plate.
+	float DrawPlate(AHUD& Hud, const UCanvas& On, const FString& Text, UFont* Font, float Top, float Share,
+		const FLinearColor& Ink, float Dark)
+	{
+		const float S = ScaleFor(On), Widest = On.ClipX * Share;
+		float W = 0.0f, H = 0.0f;
+		Hud.GetTextSize(Text, W, H, Font, S);
+		TArray<FString> Lines;
+		if (W <= Widest) Lines.Add(Text);
+		else
+		{
+			W = 0.0f;
+			TArray<FString> Words;
+			Text.ParseIntoArray(Words, TEXT(" "));
+			for (const FString& Word : Words)
+			{
+				const FString Longer = Lines.IsEmpty() ? Word : Lines.Last() + TEXT(" ") + Word;
+				float LongerW = 0.0f, LongerH = 0.0f;
+				Hud.GetTextSize(Longer, LongerW, LongerH, Font, S);
+				if (Lines.IsEmpty()) Lines.Add(Word);
+				else if (LongerW <= Widest) Lines.Last() = Longer;
+				else Lines.Add(Word);
+			}
+			for (const FString& One : Lines)
+			{
+				float OneW = 0.0f, OneH = 0.0f;
+				Hud.GetTextSize(One, OneW, OneH, Font, S);
+				W = FMath::Max(W, OneW);
+			}
+		}
+		const float Tall = H * Lines.Num();
+		Hud.DrawRect(FLinearColor(0.0f, 0.0f, 0.0f, Dark), (On.ClipX - W) * 0.5f - 12.0f * S, Top - 5.0f * S, W + 24.0f * S, Tall + 10.0f * S);
+		for (int32 I = 0; I < Lines.Num(); ++I)
+		{
+			float OneW = 0.0f, OneH = 0.0f;
+			Hud.GetTextSize(Lines[I], OneW, OneH, Font, S);
+			Hud.DrawText(Lines[I], Ink, (On.ClipX - OneW) * 0.5f, Top + H * I, Font, S);
+		}
+		return Tall + 10.0f * S;
+	}
+}
+
 AQRHUD::AQRHUD()
 {
 }
@@ -228,11 +276,12 @@ void AQRHUD::DrawHUD()
 	else if (bDrawNativePrompt && !StudyLabel.IsEmpty())
 	{
 		float TW = 0, TH = 0;
-		GetTextSize(StudyLabel,TW,TH,Font,1.f);
-		const float W = FMath::Max(220.f,TW+28.f);
+		const float S = QRHudText::ScaleFor(*Canvas);
+		GetTextSize(StudyLabel,TW,TH,Font,S);
+		const float W = FMath::Max(220.f*S,TW+28.f);
 		const float X = (Canvas->ClipX-W)*.5f, Y = Canvas->ClipY*.5f+36.f;
 		DrawRect(FLinearColor(.008f,.016f,.030f,.88f),X,Y,W,TH+22.f);
-		DrawText(StudyLabel,FLinearColor(.81f,.88f,.96f),(Canvas->ClipX-TW)*.5f,Y+6.f,Font,1.f);
+		DrawText(StudyLabel,FLinearColor(.81f,.88f,.96f),(Canvas->ClipX-TW)*.5f,Y+6.f,Font,S);
 		DrawRect(FLinearColor(.025f,.155f,.18f),X,Y+TH+17.f,W,4.f);
 		if (StudyProgress>0.f) DrawRect(FLinearColor(.32f,.84f,.84f),X,Y+TH+17.f,W*StudyProgress,4.f);
 	}
@@ -249,13 +298,8 @@ void AQRHUD::DrawHUD()
 				DrawLine(CX+X*13,CY+Y*13,CX+X*13,CY+Y*8,Tint,1.4f);
 			}
 		}
-		float PW = 0.0f, PH = 0.0f;
-		const FString PromptStr = InteractPrompt.ToString();
-		GetTextSize(PromptStr, PW, PH, Font, 1.0f);
-		const float PX = (Canvas->ClipX - PW) * 0.5f;
-		const float PY = Canvas->ClipY * 0.5f + 36.0f;
-		DrawRect(FLinearColor(0.0f, 0.0f, 0.0f, 0.45f), PX - 10.0f, PY - 4.0f, PW + 20.0f, PH + 8.0f);
-		DrawText(PromptStr, FLinearColor(1.0f, 0.95f, 0.75f), PX, PY, Font, 1.0f);
+		QRHudText::DrawPlate(*this, *Canvas, InteractPrompt.ToString(), Font, Canvas->ClipY * 0.5f + 36.0f * QRHudText::ScaleFor(*Canvas),
+			0.8f, FLinearColor(1.0f, 0.95f, 0.75f), 0.45f);
 	}
 
 	if (!bDrawNativeToasts || Toasts.Num() == 0) return;
@@ -267,12 +311,7 @@ void AQRHUD::DrawHUD()
 	float Y = Canvas->ClipY * 0.16f;
 	for (const FQRHUDToast& T : Toasts)
 	{
-		float TW = 0.0f, TH = 0.0f;
-		GetTextSize(T.Text, TW, TH, Font, 1.0f);
-		const float X = (Canvas->ClipX - TW) * 0.5f;
-		DrawRect(FLinearColor(0.0f, 0.0f, 0.0f, 0.5f), X - 12.0f, Y - 5.0f, TW + 24.0f, TH + 10.0f);
-		DrawText(T.Text, T.bWarning ? FLinearColor(1.0f, 0.55f, 0.35f) : FLinearColor(0.92f, 0.96f, 1.0f),
-			X, Y, Font, 1.0f);
-		Y += TH + 16.0f;
+		Y += 6.0f + QRHudText::DrawPlate(*this, *Canvas, T.Text, Font, Y, 0.41f,
+			T.bWarning ? FLinearColor(1.0f, 0.55f, 0.35f) : FLinearColor(0.92f, 0.96f, 1.0f), 0.5f);
 	}
 }

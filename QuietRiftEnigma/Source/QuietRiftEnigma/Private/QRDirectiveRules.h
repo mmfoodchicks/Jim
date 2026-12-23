@@ -63,6 +63,32 @@ namespace QRDirective
 		"GreenHeads",   // heads of department who are still inexperienced
 		"HeadLevel",    // leader level of the head who asks, 1..5
 		"Mounts",       // :<MountKinds>  animals of the colony
+		// The land around, other camps, the main story (QRMissionCamp.cpp).
+		"Pressure",     // how strongly hunters are drawn to the camp, 0..100 (QRPressureRules.h)
+		"Visits",       // 1 while hunters circle the camp
+		"Readiness",    // how much stands of what a raid asks for: guard, kits, shelter, walls, medicine, light (0..6)
+		"Storms",       // days with a storm among the last five
+		"Herds",        // herds met again on another pasture (AQRFaunaStreamer)
+		"Pins",         // [:<PinKinds>]  pins the players have put on their maps
+		"Pens",         // :<PenKinds>  pieces for keeping animals
+		"SickAnimals",  // tame animals that are ill
+		"Archive",      // :<ArchiveKinds>  different animals or plants somebody has studied
+		"Remnants",     // :<RemnantKinds>  sites awake or running away; studies of an awake one
+		"Claims",       // :<ClaimKinds>  Remnant sites with our relay, and what stands beside it
+		"Camps",        // :<CampKinds>  other camps; Deals = trades and gifts with all of them
+		"Outposts",     // :<OutpostKinds>  posts of the capital
+		"Rooms",        // :<RoomKinds>  locked wreck rooms without air to breathe
+		"Leads",        // leads on where the capital lies (QRObscuraRules.h)
+		"Cover",        // trees that stand in the view of a watch post
+		"Stumps",       // felled trees near the camp that have not grown back
+		"Wish",         // :<good>  what the player wants kept (QRStockRules.h), 1000 = nothing asked
+		// Acts (Count only).
+		"SafeStorms",   // storms that went by with nobody of the crew hurt
+		"Drills",       // drills that went well (UQRDefenceDirector::CallDrill)
+		"CleanKills",   // kills of our hunters with two shots or fewer
+		"Escorted",     // loads cut, dug or shot far from the camp with a player near
+		"Dressings",    // scouts and hunters who set out with a dressing in the pack
+		"HerdsWatched", // times somebody stood by a herd that kept calm
 		"Days",         // days every other clause has held (Held only, see HeldHours)
 	};
 	// What only a side quest or a task of the board can ask for: read from that
@@ -99,7 +125,6 @@ namespace QRDirective
 		"LampsNear",    // :<m>  lamps within so many metres of the place
 		"RestNear",     // :<m>  bunks, fires and shelters within so many metres of the place
 		"Dead",         // 1 when the person or animal is dead
-		"Pressure",     // how strongly hunters are drawn to the camp, 0..100 (QRPressureRules.h)
 		"Known",        // 1 when the animal or plant stands studied in the codex
 		"Dealt",        // trades and gifts between us and that camp
 		"Healed",       // 1 when the leader has lost that condition
@@ -130,10 +155,24 @@ namespace QRDirective
 	// Supplied = a safe room or rally point with food, drink or medicine in it.
 	inline constexpr std::string_view PostKinds[] = { "WatchPost", "SafeRoom", "RallyPoint", "Locker", "Supplied" };
 	inline constexpr std::string_view RaidKinds[] = { "Any", "Loss" };
+	inline constexpr std::string_view PinKinds[] = { "Shelter", "Water", "Danger" };
+	// Lit = pens with a burning lamp near.
+	inline constexpr std::string_view PenKinds[] = { "Any", "Quarantine", "Pit", "Lit" };
+	inline constexpr std::string_view ArchiveKinds[] = { "Flora", "Fauna", "Hunters" };
+	inline constexpr std::string_view RemnantKinds[] = { "Awake", "Runaway", "Understood" };
+	inline constexpr std::string_view ClaimKinds[] = { "Any", "Depot", "Power" };
+	inline constexpr std::string_view CampKinds[] = { "Friends", "Raiders", "Leaderless", "Deals" };
+	inline constexpr std::string_view OutpostKinds[] = { "Standing", "Down" };
+	inline constexpr std::string_view RoomKinds[] = { "Airless", "Aired" };
 	// WorkBlocker of a colonist (AQRNPCColonist::Guidance has the words).
 	inline constexpr std::string_view IssueKinds[] = { "Nodes", "Axe", "Pick", "Space", "Inputs" };
 	// Counted from what happens (UQRMissionDirector::NoteEvent), never read.
-	constexpr bool IsEvent(std::string_view Measure) { return Measure=="WallsDone" || Measure=="Talked"; }
+	inline constexpr std::string_view Events[] = { "WallsDone", "Talked", "SafeStorms", "Drills", "CleanKills", "Escorted", "Dressings", "HerdsWatched" };
+	constexpr bool IsEvent(std::string_view Measure)
+	{
+		for (const auto Name : Events) if (Name==Measure) return true;
+		return false;
+	}
 	constexpr bool Known(std::string_view Measure)
 	{
 		for (const auto Name : Measures) if (Name==Measure) return true;

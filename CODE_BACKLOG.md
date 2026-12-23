@@ -35,7 +35,7 @@ When a line changes, update it here in the same commit.
 - [x] 3.1 **The twelve missing animals** live in their biomes, each with its own habit; herdling milk, a pack animal on a lead, five missions (report 14).
 - [x] 3.2 **Crops you can see growing** (report 15). The potato borrows a plant.
 - [x] 3.3 **Poison that differs per world**: six poisons and parasites decided by the world, doses that add up, tasting, bench tests, four sicknesses with a cure each, a colony that eats what it knows (report 20).
-- [x] 3.4 **Keeping food**: drying rack, sealed crate, cold store on the power grid (report 20). Left: colonists who hang food on the rack by themselves.
+- [x] 3.4 **Keeping food**: drying rack, sealed crate, cold store on the power grid (report 20). Porters hang food that would spoil and take down what is dry (report 21).
 - [x] 3.5 **Predator pressure**: noise, light, meat, food and livestock draw packs to the camp at night (report 25 B).
 - [x] 3.6 **Livestock**: pens, trough, waterer, pit, catching with a full trough, trust, sickness, milk, eggs, young, farmers who look after it all (report 25 C).
 - [x] 3.7 **Elite animals**: six animals and a plant deep in the map, one per territory and for good (report 25). Bodies of their own are on the art list.
@@ -44,7 +44,7 @@ When a line changes, update it here in the same commit.
 
 ## 4. Colony and defence
 
-- [x] 4.1 **Watch posts, safe room, rally point, ammunition locker, gate**, used by guards, militia and people who hide (report 23). Left: turrets, traps, a watch at dusk and dawn, the dog.
+- [x] 4.1 **Watch posts, safe room, rally point, ammunition locker, gate**, used by guards, militia and people who hide (report 23). Gun nest, sentry turret and the change of guard at dusk and dawn are in as well. No traps, on purpose.
 - [x] 4.2 **Raids that choose**, break in, steal and run, with a report afterwards (report 23). Left: climbing, fire, explosives.
 - [x] 4.3 **Jobs that do work**: hunter, researcher, engineer and cook (report 21), scouts (report 18).
 - [x] 4.4 Skill, tiredness and mistakes at work (report 21).
@@ -63,7 +63,7 @@ When a line changes, update it here in the same commit.
 - [x] 5.6 **The Escape Craft and the Escape ending** (MQ_025): three ship parts, two hours of fitting each, a dawn beside it (report 17).
 - [x] 5.7 **The Root Cause ending**: 19 leads to Obscura, then All at Once: up to three sites held together, people at the relays, a storm, other camps, three ways (understand, provoke, quiet), failure that can be tried again, three closing pages (report 28, sections 7 and 11 to 14).
 - [x] 5.8 **25 side quests and 12 repeatable mission kinds** (report 27).
-- [~] 5.9 More of the 124 leader requests as the systems they name appear. 67 run; the other 57 have a reason each in `Audits/2026-12-21/leader_directives_coverage.md`.
+- [~] 5.9 More of the 124 leader requests as the systems they name appear. 96 run; the other 28 have a reason each in `Audits/2026-12-21/leader_directives_coverage.md`.
 
 ## 6. Crafting and items
 
@@ -77,7 +77,7 @@ When a line changes, update it here in the same commit.
 ## 7. Co-op and saving
 
 - [x] 7.1 **Numbers on every item move of a guest**, so nothing doubles or vanishes on a bad connection (report 29).
-- [x] 7.2 **No autosave in a fight, just after damage or mid-move**; every 3 minutes otherwise (report 29).
+- [x] 7.2 **No autosave in a fight, just after damage or mid-move**; every 3 minutes otherwise, the last eight kept in turn and listed in the main menu (report 29).
 - [x] 7.3 Guests: sprint that agrees with the host, woods and plants round a guest far from the host, "Somebody else was first." (report 29).
 
 ## 8. Opening and terrain

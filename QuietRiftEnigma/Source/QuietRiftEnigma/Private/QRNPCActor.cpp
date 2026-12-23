@@ -288,6 +288,8 @@ float AQRNPCActor::TakeDamage(float DamageAmount, const FDamageEvent& DamageEven
 		EventInstigator, DamageCauser);
 	if (HasAuthority() && Survival && DamageAmount > 0.0f)
 	{
+		// Whoever did it is paid when this ends a mission.
+		const FQRMissionDoer Credit(EventInstigator && EventInstigator->GetPawn() ? static_cast<AActor*>(EventInstigator->GetPawn()) : DamageCauser);
 		// With the causer: a raider shot by the militia (or caught in a
 		// blast) turns on whoever did it instead of marching on.
 		Survival->ApplyDamage(DamageAmount, EQRInjuryType::None,

@@ -88,6 +88,7 @@ namespace QRDefenceWork
 		case Advice::ArmoryInside: return TEXT("Move the weapon rack closer to the middle. It stands too far out.");
 		case Advice::SpreadStores: return TEXT("Everything of value stood in one depot. Spread it over two, or keep a reserve in a safe room.");
 		case Advice::Locker:       return TEXT("Fighters fired their last round. Build an ammunition locker near the walls.");
+		case Advice::TendGuns:     return TEXT("A nest or turret had them in reach and could not fire. Give it rifle rounds, an ammunition locker within 10 m, a cleaning kit and, for a turret, power.");
 		case Advice::MoreKits:     return TEXT("Somebody was ready to fight and found no weapon. Hang more militia kits on the rack.");
 		case Advice::SafeRoom:     return TEXT("People were hurt while hiding. Build a safe room near the houses.");
 		case Advice::StockPlaces:  return TEXT("Lockers and shelters ran bare. Keep rounds, food and medicine in depots within 60 m of them.");
@@ -157,6 +158,14 @@ void UQRDefenceDirector::TickComponent(float DeltaTime, ELevelTick TickType,
 	Pieces.RemoveAll([](const TWeakObjectPtr<AQRDefencePiece>& One) { return !One.IsValid() || One->IsActorBeingDestroyed(); });
 	LookForRaiders();
 	WatchAndWarn(DeltaTime);
+	WorkGuns();
+	if (DrillLeft > 0.0f)
+	{
+		DrillLeft -= DeltaTime;
+		// Everybody has heard the bell after two seconds at the latest.
+		const bool bAllThere = DrillGoing.IsEmpty() && DrillLeft < QRDefence::DrillSeconds - 3.0f;
+		if (Raiders.Num() > 0 || bAllThere || DrillLeft <= 0.0f) EndDrill(Raiders.Num() > 0);
+	}
 	if (Beat % 3 == 0) ShareOutGuards();
 	KeepStocked();
 
@@ -227,6 +236,31 @@ bool UQRDefenceDirector::HasPlace(QRDefence::Place What) const
 }
 
 
+bool UQRDefenceDirector::GunWithin(const FVector& At, float Cm) const
+{
+	return Pieces.ContainsByPredicate([&At, Cm](const TWeakObjectPtr<AQRDefencePiece>& One)
+		{ return One.IsValid() && One->IsGun() && FVector::DistSquared(One->GetActorLocation(), At) <= FMath::Square(double(Cm)); });
+}
+
+
+TArray<AQRDefencePiece*> UQRDefenceDirector::PostsInOrder() const
+{
+	TArray<TPair<int32, AQRDefencePiece*>> Ranked;
+	int32 Towers = 0, Nests = 0;
+	for (const TWeakObjectPtr<AQRDefencePiece>& One : Pieces)
+	{
+		AQRDefencePiece* Piece = One.Get();
+		if (!Piece || !Piece->IsPost()) continue;
+		int32& Nth = Piece->GetPlace() == QRDefence::Place::GunNest ? Nests : Towers;
+		Ranked.Emplace(QRDefence::PostRank(Piece->GetPlace(), Nth++), Piece);
+	}
+	Ranked.Sort([](const TPair<int32, AQRDefencePiece*>& A, const TPair<int32, AQRDefencePiece*>& B) { return A.Key < B.Key; });
+	TArray<AQRDefencePiece*> Out;
+	for (const TPair<int32, AQRDefencePiece*>& One : Ranked) Out.Add(One.Value);
+	return Out;
+}
+
+
 AQRDefencePiece* UQRDefenceDirector::PostHeldBy(const AActor* Who) const
 {
 	for (const TWeakObjectPtr<AQRDefencePiece>& One : Pieces)
@@ -260,7 +294,14 @@ AQRDefencePiece* UQRDefenceDirector::PostOf(const AActor* Guard) const
 bool UQRDefenceDirector::OnShift(const AActor* Guard) const
 {
 	const AQRGameMode* Mode = Cast<AQRGameMode>(GetOwner());
-	return Mode && QRDefence::OnShift(StandsNights(Guard), Mode->GetDayProgress());
+	if (!Mode) return false;
+	const TWeakObjectPtr<AQRDefencePiece>* Found = Posts.Find(TWeakObjectPtr<AActor>(const_cast<AActor*>(Guard)));
+	const AQRDefencePiece* Post = Found ? Found->Get() : nullptr;
+	const bool bShared = Post && SharedPosts.Contains(*Found);
+	const bool bNights = StandsNights(Guard);
+	const float Progress = Mode->GetDayProgress();
+	return QRDefence::OnShift(bNights, Progress, bShared)
+		|| (bShared && Post->GetWatcher() == Guard && QRDefence::Holds(bNights, Progress));
 }
 
 
@@ -300,9 +341,7 @@ void UQRDefenceDirector::ShareOutGuards()
 		if (Person && Person->ColonistRole == EQRNPCRole::Guard && Person->CanWorkJob()) Guards.Add(Person);
 	}
 	Guards.Sort([](const AQRNPCColonist& A, const AQRNPCColonist& B) { return A.DisplayName.ToString() < B.DisplayName.ToString(); });
-	TArray<AQRDefencePiece*> Watch;
-	for (const TWeakObjectPtr<AQRDefencePiece>& One : Pieces)
-		if (One.IsValid() && One->GetPlace() == QRDefence::Place::WatchPost) Watch.Add(One.Get());
+	const TArray<AQRDefencePiece*> Watch = PostsInOrder();
 
 	NightGuards.Reset();
 	Posts.Reset();
@@ -314,6 +353,8 @@ void UQRDefenceDirector::ShareOutGuards()
 		const int32 Post = QRDefence::PostFor(Shift[bNights ? 1 : 0]++, Watch.Num());
 		if (Post >= 0) Posts.Add(Guards[I], Watch[Post]);
 	}
+	SharedPosts.Reset();
+	for (int32 I = 0; I < FMath::Min3(Shift[0], Shift[1], Watch.Num()); ++I) SharedPosts.Add(Watch[I]);
 
 	// Shift over: the kit goes back on the rack.
 	for (AQRNPCColonist* Person : UQRColonyActorIndex::Colonists(this))
@@ -332,7 +373,11 @@ void UQRDefenceDirector::ShareOutGuards()
 	for (AQRNPCColonist* Guard : Guards)
 	{
 		AQRDefencePiece* Post = PostOf(Guard);
-		if (!Post || Post->GetWatcher() || Guard->IsSpent()) continue;
+		if (!Post || Guard->IsSpent() || Post->GetWatcher() == Guard) continue;
+		// Somebody of the other shift is still up there: they come down when the
+		// relief stands at the foot of the stairs.
+		const AActor* Relieved = Post->GetWatcher();
+		if (Relieved && StandsNights(Relieved) == StandsNights(Guard)) continue;
 		// Not while they run or hide, or go for a weapon.
 		const UQRCivilianReactionComponent* Nerve = Guard->Reaction.Get();
 		if (Nerve && Nerve->Mode != EQRCivilianMode::Normal && Nerve->Mode != EQRCivilianMode::AlertCalm
@@ -340,8 +385,10 @@ void UQRDefenceDirector::ShareOutGuards()
 		const FVector At = Guard->GetActorLocation();
 		const FVector Deck = Post->DeckAt();
 		// A guard who was up there when the game was saved is still up there.
-		const bool bUpThere = FVector::DistSquared2D(At, Deck) <= FMath::Square(260.0) && FMath::Abs(At.Z - Deck.Z) < 80.0;
-		if (bUpThere || FVector::DistSquared2D(At, Post->FootAt()) <= FMath::Square(300.0)) Post->StepUp(Guard, bUpThere);
+		const bool bUpThere = FVector::DistSquared2D(At, Deck) <= FMath::Square(Post->IsGun() ? 60.0 : 260.0) && FMath::Abs(At.Z - Deck.Z) < 80.0;
+		if (!bUpThere && FVector::DistSquared2D(At, Post->FootAt()) > FMath::Square(300.0)) continue;
+		if (Relieved) Post->StepDown();
+		Post->StepUp(Guard, bUpThere);
 	}
 }
 
@@ -516,8 +563,89 @@ AActor* UQRDefenceDirector::NearestVictim(const UQRRaidPartyAI& Raider, float Wi
 			Best = Who;
 		}
 	}
+	// A turret that fires is an enemy like any other, and a loud one. Whoever is
+	// after goods walks past it, until it hits them (NoteHurtBy).
+	for (const TWeakObjectPtr<AQRDefencePiece>& One : Pieces)
+	{
+		AQRDefencePiece* Gun = bNotOnPosts ? nullptr : One.Get();
+		if (!Gun || Gun == Not || !Gun->CanBeHit() || Gun->GunNow() != QRDefence::GunState::Ready) continue;
+		const double Away = FVector::DistSquared(Gun->GetActorLocation(), Here);
+		const double Felt = Away * FMath::Square(double(QRDefence::GunDraw));
+		if (Away > Sight || Felt > Near || UQRFieldEffects::SmokeBetween(this, Here, Gun->GetActorLocation())) continue;
+		Near = Felt;
+		Best = Gun;
+	}
 	// Players first, as ever.
 	return BestPlayer ? BestPlayer : Best;
+}
+
+
+AActor* UQRDefenceDirector::RaiderFor(const AQRDefencePiece& Gun, const FVector& Muzzle) const
+{
+	const UWorld* World = GetWorld();
+	if (!World || Raiders.Num() == 0) return nullptr;
+	const QRDefence::Gun Kind = QRDefence::GunOf(Gun.GetPlace());
+	const bool bNight = IsNight();
+	const bool bLitHere = IsLit(Gun.GetActorLocation());
+	FCollisionQueryParams Query(SCENE_QUERY_STAT(QRMountedGun), false, &Gun);
+	if (Gun.GetWatcher()) Query.AddIgnoredActor(Gun.GetWatcher());
+	AActor* Best = nullptr;
+	double Near = TNumericLimits<double>::Max();
+	for (const TWeakObjectPtr<UQRRaidPartyAI>& One : Raiders)
+	{
+		const UQRRaidPartyAI* Raider = One.Get();
+		AActor* Body = Raider ? Raider->GetOwner() : nullptr;
+		if (!Body || Raider->State == EQRRaidPartyState::Dead || !Raider->IsRaiding()) continue;
+		const FVector At = Body->GetActorLocation() + FVector(0, 0, 40);
+		const double Away = FVector::DistSquared(At, Muzzle);
+		const double Reach = QRSky::SeenCm(this, QRDefence::GunReach(Kind, bNight, bLitHere || IsLit(At)));
+		if (Away >= Near || Away > FMath::Square(Reach)) continue;
+		const double Aside = FMath::FindDeltaAngleDegrees(Gun.GetActorRotation().Yaw, (At - Muzzle).Rotation().Yaw);
+		if (FMath::Abs(Aside) > Kind.HalfArc || UQRFieldEffects::SmokeBetween(this, Muzzle, At)) continue;
+		// A wall or one of our own in the way: it holds its fire.
+		FHitResult Hit;
+		if (World->LineTraceSingleByChannel(Hit, Muzzle, At, ECC_Visibility, Query) && Hit.GetActor() != Body) continue;
+		Near = Away;
+		Best = Body;
+	}
+	return Best;
+}
+
+
+void UQRDefenceDirector::WorkGuns()
+{
+	const AQRGameMode* Mode = Cast<AQRGameMode>(GetOwner());
+	if (!Mode) return;
+	const double Now = Mode->GetTotalGameHours();
+	for (const TWeakObjectPtr<AQRDefencePiece>& One : Pieces)
+	{
+		AQRDefencePiece* Gun = One.Get();
+		if (!Gun || !Gun->IsGun()) continue;
+		bool bWanted = false;
+		const int32 Shots = Gun->WorkGun(*this, Now, bWanted);
+		const bool bSilent = bWanted && QRDefence::Neglected(Gun->GunNow());
+		bool bTold = false;
+		for (FRaid& Raid : Raids)
+		{
+			Raid.GunShots += Shots;
+			if (!bSilent || Raid.Silent.Contains(Gun)) continue;
+			Raid.Silent.Add(Gun);
+			Raid.Facts.bGunSilent = true;
+			if (!bTold) Tell(FString::Printf(TEXT("The %s on the %s side does not fire: %s."),
+				*Gun->PrettyName().ToString().ToLower(), *SideOf(Gun->GetActorLocation()), ANSI_TO_TCHAR(QRDefence::GunWord(Gun->GunNow()))));
+			bTold = true;
+		}
+	}
+}
+
+
+void UQRDefenceDirector::NoteWrecked(const AQRDefencePiece& Gun, const AActor* By)
+{
+	const UQRRaidPartyAI* Raider = By ? By->FindComponentByClass<UQRRaidPartyAI>() : nullptr;
+	const FString Name = Gun.PrettyName().ToString();
+	const FString Side = SideOf(Gun.GetActorLocation());
+	if (FRaid* Raid = Raider ? RaidOf(*Raider) : nullptr) Raid->Broken.Add(FString::Printf(TEXT("%s (%s)"), *Name, *Side));
+	Tell(FString::Printf(TEXT("They have wrecked the %s, %s side."), *Name.ToLower(), *Side));
 }
 
 
@@ -530,9 +658,63 @@ const AQRDefencePiece* UQRDefenceDirector::PostThatSees(const FVector& At) const
 		const AQRDefencePiece* Post = One.Get();
 		if (!Post || !Post->Manned()) continue;
 		const FVector From = Post->GetActorLocation();
-		if (FVector::DistSquared2D(From, At) <= FMath::Square(double(QRSky::SeenCm(this, QRDefence::AlarmCm(true, bNight, bLit || IsLit(From)))))) return Post;
+		if (FVector::DistSquared2D(From, At) <= FMath::Square(double(QRSky::SeenCm(this, QRDefence::SightCm(Post->GetPlace(), bNight, bLit || IsLit(From)))))) return Post;
 	}
 	return nullptr;
+}
+
+
+bool UQRDefenceDirector::CallDrill(FString& Out)
+{
+	const AQRGameMode* Mode = Cast<AQRGameMode>(GetOwner());
+	FVector Anchor;
+	if (!Mode || !Mode->GetColonyAnchor(Anchor)) { Out = TEXT("There is no camp to run a drill in yet."); return false; }
+	if (Raiders.Num() > 0 || Raids.Num() > 0) { Out = TEXT("This is no time for a drill."); return false; }
+	if (IsDrill()) { Out = TEXT("The drill is still running."); return false; }
+	const double Now = Mode->GetTotalGameHours();
+	if (Now - LastDrill < QRDefence::DrillGapHours)
+	{
+		Out = FString::Printf(TEXT("They have only just run one. Again in %d h."), FMath::CeilToInt32(QRDefence::DrillGapHours - (Now - LastDrill)));
+		return false;
+	}
+	if (!NearestPlace(QRDefence::Place::SafeRoom, Anchor, QRDefence::PlaceReachCm) && !NearestPlace(QRDefence::Place::RallyPoint, Anchor, QRDefence::PlaceReachCm))
+	{
+		Out = TEXT("There is nowhere to run to. Build a safe room or a rally point first.");
+		return false;
+	}
+	LastDrill = Now;
+	DrillLeft = QRDefence::DrillSeconds;
+	DrillGoing.Reset();
+	DrillThere.Reset();
+	DrillNowhere.Reset();
+	UQRColonyBoardComponent::Noise(this, Anchor, QRDefence::Sound::Alarm);
+	Tell(TEXT("A drill. Everybody but the watch goes where they would go in a raid."));
+	Out = TEXT("The bell rings for a drill.");
+	return true;
+}
+
+void UQRDefenceDirector::NoteDrill(const AActor& Who, bool bHasPlace, bool bThere)
+{
+	if (!IsDrill()) return;
+	const AQRNPCActor* Person = Cast<AQRNPCActor>(&Who);
+	const FString Name = Person ? Person->DisplayName.ToString() : Who.GetName();
+	DrillGoing.Remove(Name);
+	if (bThere) DrillThere.AddUnique(Name);
+	else (bHasPlace ? DrillGoing : DrillNowhere).AddUnique(Name);
+}
+
+void UQRDefenceDirector::EndDrill(bool bBroken)
+{
+	const int32 Took = FMath::RoundToInt(QRDefence::DrillSeconds - FMath::Max(DrillLeft, 0.0f));
+	DrillLeft = 0.0f;
+	if (bBroken) { Tell(TEXT("The drill is over. This is real!")); return; }
+	const int32 Safe = DrillThere.Num(), Called = Safe + DrillGoing.Num() + DrillNowhere.Num();
+	if (Called == 0) { Tell(TEXT("The drill is over. Nobody was in the camp to run it.")); return; }
+	FString Line = FString::Printf(TEXT("The drill is over: %d of %d were safe after %d seconds."), Safe, Called, Took);
+	if (DrillNowhere.Num() > 0) Line += FString::Printf(TEXT(" No place to go to: %s."), *FString::Join(DrillNowhere, TEXT(", ")));
+	if (DrillGoing.Num() > 0) Line += FString::Printf(TEXT(" Still on the way: %s."), *FString::Join(DrillGoing, TEXT(", ")));
+	Tell(Line);
+	if (QRDefence::DrillWentWell(Called, Safe)) UQRMissionDirector::Note(this, "Drills");
 }
 
 
@@ -548,7 +730,7 @@ void UQRDefenceDirector::WatchAndWarn(float Seconds)
 		const AQRDefencePiece* Post = One.Get();
 		if (!Post || !Post->Manned()) continue;
 		const FVector At = Post->GetActorLocation();
-		if (AActor* Near = NearestRaider(At, QRSky::SeenCm(this, QRDefence::AlarmCm(true, bNight, IsLit(At)))))
+		if (AActor* Near = NearestRaider(At, QRSky::SeenCm(this, QRDefence::SightCm(Post->GetPlace(), bNight, IsLit(At)))))
 		{
 			SeenFrom = Post;
 			Spotted = Near;
@@ -582,8 +764,8 @@ void UQRDefenceDirector::WatchAndWarn(float Seconds)
 	if (SeenFrom && SeenFrom->GetWatcher())
 	{
 		// From up there one can see where they are heading as well.
-		Tell(FString::Printf(TEXT("%s on the watch post: %d raiders from %s, coming from the %s. They are after %s!"),
-			*SeenFrom->GetWatcher()->DisplayName.ToString(), Many, *Whose.ToString(), *Side, QRDefenceWork::WordsFor(Raid->Goal)));
+		Tell(FString::Printf(TEXT("%s %s: %d raiders from %s, coming from the %s. They are after %s!"),
+			*SeenFrom->GetWatcher()->DisplayName.ToString(), SeenFrom->IsGun() ? TEXT("in the gun nest") : TEXT("on the watch post"), Many, *Whose.ToString(), *Side, QRDefenceWork::WordsFor(Raid->Goal)));
 	}
 	else
 	{
@@ -624,7 +806,10 @@ void UQRDefenceDirector::TakeALook() const
 	};
 	for (const AQRDepotActor* Depot : UQRColonyActorIndex::Depots(this)) if (Depot) CountIn(Depot->Storage);
 	for (const TWeakObjectPtr<AQRDefencePiece>& One : Pieces)
+	{
 		if (One.IsValid() && One->GetPlace() == Place::Locker) CountIn(One->Stock);
+		if (One.IsValid() && One->IsGun() && One->GunNow() == QRDefence::GunState::Ready) ++Seen.Guns;
+	}
 	for (TActorIterator<AQRArmoryRackActor> It(World); It; ++It) Seen.Kits += It->GetKitsAvailable();
 
 	TArray<FVector> Doorways, Doors;
@@ -1186,6 +1371,7 @@ void UQRDefenceDirector::WriteReport(const FRaid& Raid, const AQRFactionCamp& Ca
 	if (Raid.Dropped.Num() > 0)
 		Report.Lines.Add(FString::Printf(TEXT("Dropped by those who fell, still on the ground: %s."), *Counted(Raid.Dropped, 6)));
 	if (Raid.Broken.Num() > 0) Report.Lines.Add(FString::Printf(TEXT("Broken: %s."), *Joined(Raid.Broken)));
+	if (Raid.GunShots > 0) Report.Lines.Add(FString::Printf(TEXT("The mounted guns fired %d rounds."), Raid.GunShots));
 	if (Dead.Num() > 0) Report.Lines.Add(FString::Printf(TEXT("Dead: %s."), *Joined(Dead)));
 	if (Hurt.Num() > 0) Report.Lines.Add(FString::Printf(TEXT("Hurt: %s."), *Joined(Hurt)));
 	if (Dead.Num() + Hurt.Num() == 0) Report.Lines.Add(TEXT("Nobody was hurt."));

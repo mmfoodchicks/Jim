@@ -1020,6 +1020,13 @@ void UQRCraftingWidget::NativeTick(const FGeometry& InGeometry, float DeltaTime)
 	if (RefreshAccum >= 0.25f)
 	{
 		RefreshAccum = 0.0f;
+		// The bench was left behind or taken apart.
+		const APawn* Me = GetOwningPlayerPawn();
+		if (!Me || !IsValid(Crafting) || !Crafting->IsWithinReachOf(*Me))
+		{
+			HandleClose();
+			return;
+		}
 		if (bApart && PackState() != PackSeen) RebuildRecipeList();
 		RefreshDynamic();
 	}

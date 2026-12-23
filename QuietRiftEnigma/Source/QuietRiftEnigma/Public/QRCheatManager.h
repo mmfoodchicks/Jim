@@ -101,10 +101,6 @@ public:
 	UFUNCTION(Exec)
 	void QRRootCause(int32 Way = 1);
 
-	// Reset scent intensity on the local pawn to zero
-	UFUNCTION(Exec)
-	void QRClearScent();
-
 	// Print a summary of the local player's current vitals to the screen and log
 	UFUNCTION(Exec)
 	void QRPrintVitals();

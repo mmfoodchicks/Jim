@@ -5,7 +5,10 @@
 // hunter walks out of the camp for some hours and the trip is worked out on
 // the way back, like a scout's. The meat, the weapon and what is left of the
 // rounds go to a depot with the ordinary delivery run (UQRHaulerComponent).
+#include "QRMedicRules.h"
 #include "QRNPCColonist.h"
+#include "QRMissionDirector.h"
+#include "QRCampCount.h"
 #include "QRCampFood.h"
 #include "QRCarcassBody.h"
 #include "QRColonyActorIndex.h"
@@ -154,7 +157,8 @@ namespace QRHuntWork
 				if (IsHide(Id)) Hides+=Item->Quantity;
 				else if (IsMeat(Id) && QRCampFood::Usable(Item->SpoilProgress)) Meat+=Item->Quantity;
 			}
-		if (!QRHunt::Wanted(Meat,Hides,AQRNPCColonist::CampHeads(&Person))) return TEXT("Meat and hides enough in store");
+		if (!QRHunt::Wanted(Meat,Hides,AQRNPCColonist::CampHeads(&Person),QRCampCount::Wish(&Person,QRStock::Good::Meat),
+			QRCampCount::Wish(&Person,QRStock::Good::Hides),Person.TeamFocus)) return TEXT("Meat and hides enough in store");
 		if (RaidersAbout(Person.GetWorld())) return TEXT("Nobody leaves while there are raiders about");
 		return nullptr;
 	}
@@ -232,6 +236,8 @@ bool AQRNPCColonist::TakeHuntKit()
 	const QRHunt::FArm* Weapon=ArmOf(HuntWeapon);
 	UQRItemInstance* Item=Sound(From,HuntWeapon);
 	if (!Pack || !Weapon || !Item || From->TransferStackTo(Pack,Item,1)<1) return false;
+	PackDressing();
+	HuntShots=0;
 	if (!QRHunt::NeedsRounds(*Weapon)) return true;
 	const FName Round=ShotOf(HuntWeapon).Round;
 	TArray<UQRInventoryComponent*> Shelves={From};
@@ -327,6 +333,7 @@ void AQRNPCColonist::StalkGame()
 		// An arrow in the animal is often good for another shot.
 		const int32 Back=bHit && !Shot.bGun && FMath::FRand()<QRHunt::ArrowBack ? 1 : 0;
 		if (Fired>Back) Pack->TryRemoveItem(Shot.Round,Fired-Back);
+		HuntShots+=Fired;
 	}
 	Weapon->ApplyDurabilityDamage(1.f);
 	Pack->OnInventoryChanged.Broadcast();
@@ -335,6 +342,8 @@ void AQRNPCColonist::StalkGame()
 	if (bHit) Animal->TakeDamage_Wildlife(Shot.Damage*QRHunt::Aim(Hunter),this);
 	AQRWildlifeAIController::ReportDisturbance(World,this,Here,Shot.NoiseCm,false);
 	if (!Animal->IsDead()) return;
+	if (HuntShots<=2) UQRMissionDirector::Note(this,"CleanKills");
+	UQRMissionDirector::NoteFarWork(*this);
 
 	HuntStep=Dress;
 	HuntSince=Clock;
@@ -456,11 +465,14 @@ void AQRNPCColonist::ComeHomeFromHunt()
 	Put(*this,Pack,TEXT("MAT_BONE_MEDIUM"),Got.Bones);
 	Put(*this,Pack,TEXT("MAT_SINEW_STRAND"),Got.Sinew);
 	if (Got.bKill) CreditTask(EQRNPCRole::Hunter,TEXT("Kill"));
-	const float Hurt=Survival ? FMath::Min(Got.Wound,Survival->Health-QRWorkday::WoundFloor) : 0.f;
+	const bool bBoundUp=Got.Wound>=1.f && UseDressing();
+	const float Hurt=Survival ? FMath::Min(QRMedic::WoundLeft(Got.Wound,bBoundUp),Survival->Health-QRWorkday::WoundFloor) : 0.f;
 	if (Hurt>=1.f)
 	{
 		Survival->ApplyDamage(Hurt);
-		NoteMishap(FString::Printf(TEXT("came back hurt from the hunt, %d health lost; a medic can see to it"),FMath::CeilToInt(Hurt)),true);
+		UQRMissionDirector::NoteHurt(this);
+		NoteMishap(FString::Printf(TEXT("came back hurt from the hunt, %d health lost%s; a medic can see to it"),FMath::CeilToInt(Hurt),
+			bBoundUp ? TEXT(", the wound dressed out there") : TEXT("")),true);
 	}
 }
 

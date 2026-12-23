@@ -54,10 +54,16 @@ namespace QRHunt
 
 	// ── Whether to go ──────────────────────────────────────────────
 	// Stop when the stores hold fresh meat for everybody and some hides.
-	constexpr bool Wanted(int RawMeat,int Hides,int Mouths)
+	// A wish is what the player wants kept (QRStockRules.h), below 0 = none.
+	// Focus is the head's: 0 balanced, 1 meat, 2 hides (the doubling is ours).
+	constexpr bool Wanted(int RawMeat,int Hides,int Mouths,int MeatWish=-1,int HideWish=-1,int Focus=0)
 	{
-		const int Enough=std::max(4,Mouths);
-		return RawMeat<Enough || (Hides<3 && RawMeat<2*Enough);
+		const int Usual=std::max(4,Mouths);
+		const int Enough=MeatWish>=0 ? MeatWish : Focus==1 ? 2*Usual : Usual;
+		if (RawMeat<Enough) return true;
+		if (HideWish>=0) return Hides<HideWish;
+		// Hides nobody asked for are a reason to go while the meat still finds eaters.
+		return Hides<(Focus==2 ? 6 : 3) && RawMeat<(MeatWish>=0 ? MeatWish : (Focus==2 ? 3 : 2)*Usual);
 	}
 	// Day progress 0 = sunrise, 0.5 = sunset; work runs from .05 to .45. A
 	// trip of up to five hours must be home by dusk.

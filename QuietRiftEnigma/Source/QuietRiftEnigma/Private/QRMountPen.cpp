@@ -4,8 +4,10 @@
 #include "QRGameMode.h"
 #include "QRPenDirector.h"
 #include "QRPenPiece.h"
+#include "QRPlayerLook.h"
 #include "QRWildlifeAIController.h"
 #include "QRWildlifeBase.h"
+#include "Components/CapsuleComponent.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -64,6 +66,42 @@ QRPen::EWorry UQRMountHusbandryComponent::GetWorry() const
 FString UQRMountHusbandryComponent::Wanting() const
 {
 	return Worry == 0 ? FString() : FString::Printf(TEXT(", %s"), ANSI_TO_TCHAR(QRPen::Said(QRPen::EWorry(Worry))));
+}
+
+AQRWildlifeBase* UQRMountHusbandryComponent::Nameable(const AQRCharacter& By, AActor* Target)
+{
+	AQRWildlifeBase* Animal = Cast<AQRWildlifeBase>(Target);
+	const UQRMountHusbandryComponent* Care = Animal ? Animal->FindComponentByClass<UQRMountHusbandryComponent>() : nullptr;
+	if (!Care || !Care->bIsTamed || Animal->IsDead()) return nullptr;
+	const double Reach = By.InteractDistance + Animal->GetCapsuleComponent()->GetScaledCapsuleRadius() + 400.0;
+	return FVector::Dist(By.GetActorLocation(), Animal->GetActorLocation()) <= Reach ? Animal : nullptr;
+}
+
+bool UQRMountHusbandryComponent::HasGivenName() const
+{
+	for (const TCHAR* Name : QRPenLife::Names)
+		if (MountName == Name) return true;
+	return MountName.IsEmpty();
+}
+
+bool UQRMountHusbandryComponent::Rename(AQRCharacter& By, const FString& Wanted)
+{
+	AQRWildlifeBase* Animal = Nameable(By, GetOwner());
+	const FString Name = UQRLookComponent::CleanName(Wanted);
+	if (!Animal || !Animal->HasAuthority() || Name.IsEmpty() || Name == MountName) return false;
+	for (TActorIterator<AQRWildlifeBase> It(GetWorld()); It; ++It)
+	{
+		const UQRMountHusbandryComponent* Other = It->FindComponentByClass<UQRMountHusbandryComponent>();
+		if (Other && Other != this && !It->IsDead() && Other->MountName.Equals(Name, ESearchCase::IgnoreCase))
+		{
+			Say(&By, FString::Printf(TEXT("Another animal of yours is called %s."), *Name));
+			return false;
+		}
+	}
+	MountName = Name;
+	Animal->ForceNetUpdate();
+	Say(&By, FString::Printf(TEXT("You call it %s."), *Name));
+	return true;
 }
 
 void UQRMountHusbandryComponent::ShowNeeds()

@@ -4,7 +4,6 @@
 #include "QRFoodLore.h"
 #include "QRHarvestableBase.h"
 #include "QRWildlifeBase.h"
-#include "QRWildlifeActor.h"
 #include "QRHUD.h"
 #include "QRCodexSubsystem.h"
 #include "QRVeraSubsystem.h"
@@ -96,8 +95,7 @@ namespace QRFieldStudy
 	{
 		if (const auto* Animal = Cast<AQRWildlifeBase>(Subject)) return Animal->IsDead();
 		if (const auto* Flyer = Cast<AQRScavengerFlight>(Subject)) return Flyer->IsDown();
-		const auto* Legacy = Cast<AQRWildlifeActor>(Subject);
-		return Legacy && Legacy->State==EQRWildlifeState::Dead;
+		return false;
 	}
 }
 
@@ -111,7 +109,7 @@ AActor* AQRCharacter::FindStudyTarget() const
 	const bool bHit = GetWorld()->LineTraceSingleByChannel(Hit,Start,Start+Dir*QRFieldStudy::Range,ECC_Visibility,Query);
 	double Limit = bHit ? Hit.Distance : QRFieldStudy::Range;
 	AActor* Target = bHit ? Hit.GetActor() : nullptr;
-	if (!Cast<AQRWildlifeBase>(Target) && !Cast<AQRWildlifeActor>(Target) && !Cast<AQRScavengerFlight>(Target)) Target = nullptr;
+	if (!Cast<AQRWildlifeBase>(Target) && !Cast<AQRScavengerFlight>(Target)) Target = nullptr;
 
 	// The collisionless body is only eligible on the visible segment of the
 	// ray. Pick the nearest remains when a second animal is behind them.
@@ -129,8 +127,6 @@ AActor* AQRCharacter::FindStudyTarget() const
 	};
 	for (TActorIterator<AQRWildlifeBase> It(GetWorld()); It; ++It)
 		if (It->IsDead() && !It->IsHidden()) CheckBody(*It,It->FieldStudyBounds());
-	for (TActorIterator<AQRWildlifeActor> It(GetWorld()); It; ++It)
-		if (It->State==EQRWildlifeState::Dead && !It->IsHidden()) CheckBody(*It,It->GetComponentsBoundingBox(true));
 	for (TActorIterator<AQRScavengerFlight> It(GetWorld()); It; ++It)
 		if (It->IsDown() && !It->IsHidden()) CheckBody(*It,It->GetComponentsBoundingBox(true));
 	if (!Target) Target = QRFieldStudy::Plant(*GetWorld(),Start,Dir,Hit,bHit,Query);
@@ -224,14 +220,6 @@ void AQRCharacter::LogFieldStudy(AActor* Subject)
 		Id=Flyer->Species();
 		Name=Flyer->Label();
 		Details=QRFieldStudy::Notes(Id);
-	}
-	else if (const auto* Legacy = Cast<AQRWildlifeActor>(Subject))
-	{
-		Id = Legacy->ItemId;
-		Name = FQRItemCatalog::DisplayNameOf(Id);
-		Details = Legacy->bIsPredator ? TEXT("Predator. Stalks moving prey at close range.") : TEXT("Prey. Flees when approached.");
-		const FString Notes = QRFieldStudy::Notes(Id);
-		if (!Notes.IsEmpty()) Details += FString(TEXT("\n\n"))+Notes;
 	}
 	const auto* Growing = Cast<AQRHarvestableBase>(Subject);
 	if (Growing)

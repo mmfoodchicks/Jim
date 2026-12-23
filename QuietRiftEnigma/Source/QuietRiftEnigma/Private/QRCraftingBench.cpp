@@ -404,23 +404,8 @@ void AQRCraftingBench::HandleCraftOverflow(FName ItemId, int32 Quantity)
 	if (AQRWorldItem* Drop = W->SpawnActor<AQRWorldItem>(AQRWorldItem::StaticClass(), At, FRotator::ZeroRotator, SP))
 	{
 		Drop->InitializeFrom(Def, Quantity);
-		const FName Load = Crafting ? Crafting->GetOutputLoad() : NAME_None;
-		if (Def->Category == EQRItemCategory::Weapon || Def->Category == EQRItemCategory::Food || !Load.IsNone())
-		{
-			// A new gun is empty, on the ground as in the pack; a dish
-			// remembers its raw foods there too, and rounds how they were loaded.
-			UQRItemInstance* Made = NewObject<UQRItemInstance>(this);
-			Made->Initialize(Def, Quantity);
-			Made->SetLoad(Load);
-			if (Def->Category == EQRItemCategory::Weapon) Made->LoadedRounds = 0;
-			if (const FQRRecipeTableRow* Recipe = Crafting ? Crafting->GetRecipe(Crafting->CurrentRecipeId) : nullptr)
-			{
-				TArray<FName> Inputs;
-				for (const FQRRecipeIngredient& In : Recipe->GetIngredients()) Inputs.Add(In.ItemId);
-				Made->RememberIngredients(Inputs);
-			}
-			Drop->CaptureInstanceState(Made);
-		}
+		// On the ground as in the pack.
+		if (Crafting && Crafting->OutputIsSpecial(Def)) Drop->CaptureInstanceState(Crafting->NewOutput(this, Def, Quantity));
 	}
 }
 

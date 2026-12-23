@@ -2,19 +2,35 @@
 
 #include "CoreMinimal.h"
 #include "Blueprint/UserWidget.h"
+#include "Components/Button.h"
 #include "Types/SlateEnums.h"
 #include "QRLoadingScreenTypes.h"
 #include "QRMainMenuWidget.generated.h"
 
-class UButton;
 class UVerticalBox;
 class UTextBlock;
 class UEditableTextBox;
 
+class UQRMainMenuWidget;
+struct FQRSaveCard;
+
+// One row in the list of saves.
+UCLASS()
+class QUIETRIFTENIGMA_API UQRSaveRowButton : public UButton
+{
+	GENERATED_BODY()
+
+public:
+	TWeakObjectPtr<UQRMainMenuWidget> Menu;
+	FString SaveFile;
+
+	UFUNCTION() void Press();
+};
+
 /**
  * Main menu shown by AQRMainMenuGameMode on L_MainMenu. Programmatic
  * C++ UMG over the orbital backdrop with Survival, Creative, Continue,
- * Settings and Quit. Continue is enabled only if a save exists.
+ * Settings and Quit. Continue is enabled only if a save can be read.
  *
  * New Game / Continue open the gameplay map. Settings opens the
  * settings widget. Quit closes the application.
@@ -42,6 +58,7 @@ protected:
 	virtual TSharedRef<SWidget> RebuildWidget() override;
 	virtual void NativeConstruct() override;
 	virtual void NativeDestruct() override;
+	virtual FReply NativeOnKeyDown(const FGeometry& InGeometry, const FKeyEvent& InKeyEvent) override;
 
 private:
 	UPROPERTY()
@@ -70,6 +87,21 @@ private:
 	// Confirmed replacement. Open a new world without deleting the previous save during travel.
 	void StartNewGame(bool bCreative);
 	UFUNCTION() void HandleContinue();
+
+	// ── Saves (UQRSaveGameSystem) ────────────────────────────────
+	// The game keeps the quick save and its last eight autosaves. Continue
+	// takes the newest that can be read; "Older saves" lists them all. The
+	// files are read on a worker when the menu opens.
+	UPROPERTY() TObjectPtr<UTextBlock> SaveLine = nullptr;
+	UPROPERTY() TObjectPtr<UButton> SavesButton = nullptr;
+	UPROPERTY() TObjectPtr<UVerticalBox> SavesPanel = nullptr;
+	bool bCanContinue = false;
+	UFUNCTION() void HandleSaves();
+	void ShowSaves(const TArray<FQRSaveCard>& Cards, int32 Unreadable);
+	void Load(const FString& SaveFile);   // empty: the newest
+	friend class UQRSaveRowButton;
+
+	void EnableButtons(bool bEnable);
 
 	// Shows "Loading..." on Label, disables every button (a second click
 	// can't queue a second travel), then hands the travel to the loading

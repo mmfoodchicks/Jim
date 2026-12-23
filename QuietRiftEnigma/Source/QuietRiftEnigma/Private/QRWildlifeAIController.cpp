@@ -1,5 +1,6 @@
 #include "QRWildlifeAIController.h"
 #include "QRPredatorDirector.h"
+#include "QRDefenceDirector.h"
 #include "QRFieldEffects.h"
 #include "QRRemnantSite.h"
 #include "QRCarcassSite.h"
@@ -548,6 +549,15 @@ AActor* AQRWildlifeAIController::ScanForPrey(bool bAmbush) const
 		if (!LineOfSightTo(One)) continue;
 		Best = One;
 		BestDistSq = D2;
+	}
+	// Raiders on the march too: a hunter does not ask which side they are on.
+	if (const UQRDefenceDirector* Watch = UQRDefenceDirector::Get(this))
+	{
+		const double Notice = bAmbush ? double(PerceptionRadius)
+			: QRWildlifeEcology::HuntNotice(PerceptionRadius, 150.0, false, bNight) * PlayerNoticeScale;
+		AActor* Raider = Watch->NearestRaider(Origin, float(Notice));
+		if (Raider && !IsActorDead(Raider) && !IsUnreachable(Raider, Now)
+			&& FVector::DistSquared(Raider->GetActorLocation(), Origin) < double(BestDistSq) && LineOfSightTo(Raider)) Best = Raider;
 	}
 	return Best;
 }

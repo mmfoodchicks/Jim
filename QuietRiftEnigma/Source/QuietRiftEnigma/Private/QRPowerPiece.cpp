@@ -1,4 +1,6 @@
 #include "QRPowerPiece.h"
+#include "QRDefenceDirector.h"
+#include "QRDefencePiece.h"
 #include "QRCraftingBench.h"
 #include "QRCraftingComponent.h"
 #include "QRResearchComponent.h"
@@ -803,6 +805,30 @@ void UQRPowerGridSubsystem::Relink()
 	bDirty = false;
 }
 
+AQRPowerPiece* UQRPowerGridSubsystem::PlugFor(const FVector& At) const
+{
+	// As Relink joins a bench.
+	AQRPowerPiece* Nearest = nullptr;
+	double Best = FMath::Square(100.0 * QRPower::PlugMeters);
+	for (const TWeakObjectPtr<AQRPowerPiece>& Entry : Pieces)
+	{
+		AQRPowerPiece* Piece = Entry.Get();
+		const QRPower::Piece* What = Piece ? Piece->GetDef() : nullptr;
+		if (!What || QRPower::ReachNow(*What, Piece->bSwitchedOn) <= 0.0f) continue;
+		const double Dist = FVector::DistSquared(Piece->GetActorLocation(), At);
+		if (Dist > Best) continue;
+		Best = Dist;
+		Nearest = Piece;
+	}
+	return Nearest;
+}
+
+bool UQRPowerGridSubsystem::Feeds(const AQRPowerPiece* Plug)
+{
+	return Plug && (Plug->GridState == uint8(QRPower::State::Powered)
+		|| (Plug->GridState == uint8(QRPower::State::Brownout) && float(Plug->GridPercent) >= 100.0f * QRPower::LightsRatio));
+}
+
 int32 UQRPowerGridSubsystem::Shock()
 {
 	WentDark = 0;
@@ -976,6 +1002,17 @@ void UQRPowerGridSubsystem::Run(const FQRPowerAir& Air)
 		AQRPowerPiece* Plug = Cold ? Cold->GetPlug() : nullptr;
 		const int32 At = Plug ? Pieces.Find(Plug) : INDEX_NONE;
 		if (At != INDEX_NONE && PieceGrid[At] >= 0) In[PieceGrid[At]].LoadKW += Cold->GetLoadKW();
+	}
+	// So does a sentry turret.
+	if (const UQRDefenceDirector* Plan = UQRDefenceDirector::Get(World))
+	{
+		for (const TWeakObjectPtr<AQRDefencePiece>& Entry : Plan->GetPieces())
+		{
+			const AQRDefencePiece* Turret = Entry.Get();
+			const float Load = Turret ? Turret->GetLoadKW() : 0.0f;
+			const int32 At = Load > 0.0f ? Pieces.Find(PlugFor(Turret->GetActorLocation())) : INDEX_NONE;
+			if (At != INDEX_NONE && PieceGrid[At] >= 0) In[PieceGrid[At]].LoadKW += Load;
+		}
 	}
 
 	TArray<QRPower::GridOut> Out;

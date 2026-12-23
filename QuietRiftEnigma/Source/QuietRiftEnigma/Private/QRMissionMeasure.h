@@ -25,6 +25,9 @@ namespace QRMissionMeasure
 	// its branch here.
 	int32 Read(const FColony& Colony,const QRDirective::Clause& Clause);
 
+	// The part of Read that looks around the camp (QRMissionCamp.cpp).
+	int32 ReadCamp(const FColony& Colony,const QRDirective::Clause& Clause);
+
 	// The colony as the board sees it: measured from the middle of the camp.
 	// False while there is no camp or no game to measure.
 	bool FromCamp(const UObject* WorldContext,FColony& Out);

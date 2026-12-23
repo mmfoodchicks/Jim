@@ -1171,9 +1171,9 @@ void AQRWildlifeBase::OnDied_Implementation(AActor* Killer)
 		// reachable from the legacy AQRWildlifeActor path before.
 		// (SpeciesId is stamped by every species subclass ctor; a None id
 		// simply matches no mission.)
-		UQRMissionDirector::ReportSpeciesKilled(GetWorld(), SpeciesId, 1);
+		UQRMissionDirector::ReportSpeciesKilled(GetWorld(), SpeciesId, 1, Killer);
 		// An elite counts as one of its parent's kind too.
-		if (IsElite()) UQRMissionDirector::ReportSpeciesKilled(GetWorld(), BodyOfSpecies, 1);
+		if (IsElite()) UQRMissionDirector::ReportSpeciesKilled(GetWorld(), BodyOfSpecies, 1, Killer);
 	}
 }
 

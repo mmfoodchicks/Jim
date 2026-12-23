@@ -411,7 +411,6 @@ int32 QRMissionErrand::Read(const QRMissionMeasure::FColony& Colony, const FQREr
 	if (Name == "LampsNear") return Pieces(World, S.Place, Cm, [](const AQRFramePiece& P) { return P.PlanId() == AQRFramePiece::LampId() && !P.LampOff(); });
 	if (Name == "RestNear") return Pieces(World, S.Place, Cm, [](const AQRFramePiece& P) { return P.PlanId() == AQRFramePiece::BunkId(); });
 	if (Name == "Dead") return E.bAnimalDead ? 1 : 0;
-	if (Name == "Pressure") { const UQRPredatorDirector* Hunters = UQRPredatorDirector::Get(World); return Hunters ? FMath::RoundToInt(Hunters->GetPressure()) : 0; }
 	if (Name == "Dealt") { const AQRFactionCamp* Theirs = E.Camp.Get(); return Theirs ? Theirs->DealingsSoFar() : 0; }
 	if (Name == "Gate")
 	{

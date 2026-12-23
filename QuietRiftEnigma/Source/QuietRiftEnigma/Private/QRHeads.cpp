@@ -73,7 +73,9 @@ namespace QRHeadWork
 			FString Why;
 			for (const auto& [Kind,Most] : Kinds)
 			{
-				const int32 Want=FMath::Min(Most,QRDepot::Target(Kind,Crew.Num())), Got=Have.All[int32(Kind)];
+				const int32 Asked=QRStock::OfStore(Kind)<0 ? QRStock::NoWish : QRCampCount::Wish(World,QRStock::Good(QRStock::OfStore(Kind)));
+				const int32 Want=QRStock::Want(Asked,FMath::Min(Most,QRDepot::Target(Kind,Crew.Num()))), Got=Have.All[int32(Kind)];
+				if (Got>=Want) continue;
 				const float Short=QRHead::Stock(QRDepot::Deficit(Want,Got));
 				if (Short<=Worst) continue;
 				Worst=Short;
@@ -84,7 +86,9 @@ namespace QRHeadWork
 		if (!Depots.IsEmpty())
 		{
 			Stock(EQRNPCRole::Gatherer,{{QRDepot::Kind::Timber,QRHead::Logs},{QRDepot::Kind::Fiber,QRHead::Fiber}});
-			Stock(EQRNPCRole::Miner,{{QRDepot::Kind::Stone,QRHead::Stone},{QRDepot::Kind::Scrap,QRHead::Scrap}});
+			if (QRCampCount::Wish(World,QRStock::Good::Ore)>0)
+				Stock(EQRNPCRole::Miner,{{QRDepot::Kind::Stone,QRHead::Stone},{QRDepot::Kind::Scrap,QRHead::Scrap},{QRDepot::Kind::Ore,0}});
+			else Stock(EQRNPCRole::Miner,{{QRDepot::Kind::Stone,QRHead::Stone},{QRDepot::Kind::Scrap,QRHead::Scrap}});
 
 			const int32 Benches=QRCampCount::Waiting(World,std::string_view());
 			int32 Strays=0;
@@ -97,7 +101,7 @@ namespace QRHeadWork
 			bool bFire=false;
 			for (AActor* Table : UQRColonyActorIndex::Benches(World))
 				if (const auto* Bench=Cast<AQRCraftingBench>(Table)) bFire|=Bench->CrewRole()==EQRNPCRole::Cook;
-			int32 Raw=0, Dishes=0;
+			int32 Raw=0, Dishes=0, RawMeat=0;
 			for (const AQRDepotActor* Depot : Depots)
 				if (Depot && Depot->Storage)
 					for (const auto& Item : Depot->Storage->Items)
@@ -107,8 +111,13 @@ namespace QRHeadWork
 						const FQRFoodStats& Facts=Item->Definition->FoodStats;
 						const int32 Each=QRWorkday::Rations(Facts.CaloriesRaw,Facts.CaloriesCooked);
 						(Each>=2 ? Dishes : Raw)+=Each*Item->Quantity;
+						if (const FString Id=Item->Definition->ItemId.ToString(); Id.Contains(TEXT("MEAT")) && !Id.Contains(TEXT("COOKED"))) RawMeat+=Item->Quantity;
 					}
-			const int32 Meals=QRWorkday::MealTarget(Crew.Num(),GM.FoodRationPerColonistPerDay);
+			// Nobody is sent hunting unless the player has asked for meat.
+			if (const int32 Meat=QRCampCount::Wish(World,QRStock::Good::Meat); Meat>RawMeat)
+				Add(EQRNPCRole::Hunter,QRHead::Stock(QRDepot::Deficit(Meat,RawMeat)),FString::Printf(TEXT("We have %d raw meat and want %d."),RawMeat,Meat));
+			const int32 Meals=QRStock::Want(QRCampCount::Wish(World,QRStock::Good::Meals),
+				QRWorkday::MealTarget(Crew.Num(),GM.FoodRationPerColonistPerDay));
 			if (bFire && Raw>=4 && Dishes<Meals)
 				Add(EQRNPCRole::Cook,QRHead::Stock(QRDepot::Deficit(Meals,Dishes)),FString::Printf(TEXT("There is raw food and only %d meals."),Dishes));
 		}

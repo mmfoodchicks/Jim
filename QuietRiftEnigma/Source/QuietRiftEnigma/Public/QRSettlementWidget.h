@@ -57,6 +57,10 @@ private:
 	FString Pending;
 	// The depot panel shows the ten kinds of store to choose from.
 	bool bChoosingUse=false;
+	// The list of goods to keep in stock, and the good whose amounts are shown.
+	bool bStockList=false;
+	FName OpenGood;
+	void StockList();
 	bool Accessible() const;
 	// The player's line to the server, bound on first use.
 	TWeakObjectPtr<class UQRColonyRelayComponent> Relay;

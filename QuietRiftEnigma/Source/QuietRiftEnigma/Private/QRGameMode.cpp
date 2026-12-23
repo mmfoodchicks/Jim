@@ -73,7 +73,6 @@
 #include "Wildlife/QRWildlife_ColonyDog.h"
 #include "Components/PrimitiveComponent.h"
 #include "QRWorldItem.h"
-#include "QRWildlifeActor.h"
 #include "QRCrashSiteActor.h"
 #include "QRLeaderComponent.h"
 #include "QRDefenceDirector.h"
@@ -167,6 +166,7 @@ void AQRGameMode::InitGame(const FString& MapName, const FString& Options, FStri
 	const FString Start = UGameplayStatics::ParseOption(Options, TEXT("QRStart"));
 	if (Start == TEXT("New")) SessionStart = FQRSessionSave::EStart::NewGame;
 	else if (Start == TEXT("Continue")) SessionStart = FQRSessionSave::EStart::Continue;
+	SaveToLoad = UGameplayStatics::ParseOption(Options, TEXT("Save"));   // picked in the menu's list of saves
 
 	// New Game passes ?Mode=Survival or ?Mode=Creative (main menu). No
 	// option = PIE straight into a map, or Continue (the save's flag is
@@ -304,7 +304,7 @@ void AQRGameMode::BeginPlay()
 
 	// Auto-bootstrap the procedural world. Fresh boot only — a save
 	// defers to HandleLoadComplete so generation can use the SAVED seed.
-	const bool bSaveInSlot = SaveSystem && SaveSystem->DoesSaveExist(AutosaveSlotName);
+	const bool bSaveInSlot = SaveSystem && UQRSaveGameSystem::HasAnySave(AutosaveSlotName);
 	const bool bResume = SessionSave.Begin(SessionStart, bSaveInSlot);
 	QRBoot::Mark(FString::Printf(TEXT("save slot '%s' %s -> %s (%s mode)"), *AutosaveSlotName,
 		bSaveInSlot ? TEXT("exists") : TEXT("is empty"),
@@ -321,7 +321,8 @@ void AQRGameMode::BeginPlay()
 	if (bResume)
 	{
 		FQRBootScope Boot(TEXT("BeginPlay: request async save load"));
-		if (SaveSystem) SaveSystem->LoadGame(AutosaveSlotName);
+		if (SaveSystem && !SaveToLoad.IsEmpty()) SaveSystem->LoadGame(SaveToLoad);
+		else if (SaveSystem) SaveSystem->LoadNewest(AutosaveSlotName);
 		else HandleLoadComplete(false, FQRGameSaveData());
 	}
 
@@ -528,8 +529,8 @@ void AQRGameMode::HandleAutosaveTick()
 	}
 	if (Step == QRAutosave::EStep::Nothing) return;
 	const bool bInDanger = Step == QRAutosave::EStep::SaveInDanger;
-	UE_LOG(LogTemp, Log, TEXT("[QR] Autosave%s"), bInDanger ? TEXT(" (waited long enough; the calm one stays as the backup)") : TEXT(""));
-	if (!SaveNow(bInDanger)) AutosaveKeeper.TryAgain(Now, 10.0);
+	UE_LOG(LogTemp, Log, TEXT("[QR] Autosave%s"), bInDanger ? TEXT(" (waited long enough)") : TEXT(""));
+	if (!SaveNow(/*bAuto*/ true)) AutosaveKeeper.TryAgain(Now, 10.0);
 	else if (bSaid) TellAll(NSLOCTEXT("QR", "AutosaveDone", "Saved."));
 }
 
@@ -865,13 +866,13 @@ void AQRGameMode::ApplyLoadedDataToPlayer(AQRCharacter* Player)
 			FQRSaveSnapshot::ApplyPlotHygiene(Beds, PendingLoadedData);
 			AQRFarmPlotActor::ApplyAll(W, Beds);
 
-			// Kept animals (v16). Whatever is tame in the world now belongs to
-			// the session being replaced.
+			// Kept animals (v16). Whatever is kept in the world now, by the
+			// same measure the save uses, belongs to the session being replaced.
 			TArray<AActor*> OldMounts;
 			for (TActorIterator<AQRWildlifeBase> It(W); It; ++It)
 			{
 				const UQRMountHusbandryComponent* Care = It->FindComponentByClass<UQRMountHusbandryComponent>();
-				if (Care && (Care->bIsTamed || Care->DaysTamed > 0.0f)) OldMounts.Add(*It);
+				if (Care && Care->IsKept()) OldMounts.Add(*It);
 			}
 			for (AActor* A : OldMounts) A->Destroy();
 			const TArray<FQRMountSaveData>& Mounts = PendingLoadedData.TamedMounts;
@@ -1142,9 +1143,7 @@ void AQRGameMode::CaptureWorldItems(UWorld* W, TArray<FQRWorldItemSaveData>& Out
 	for (TActorIterator<AQRWorldItem> It(W); It; ++It)
 	{
 		AQRWorldItem* WI = *It;
-		// Wildlife actors subclass AQRWorldItem (carcass pickup) but are
-		// live creatures, not ground items.
-		if (!IsValid(WI) || WI->IsA<AQRWildlifeActor>()) continue;
+		if (!IsValid(WI)) continue;
 		if (WI->ItemId.IsNone() || WI->Quantity <= 0) continue;
 
 		FQRWorldItemSaveData S;
@@ -1183,9 +1182,7 @@ void AQRGameMode::RestoreWorldItems(UWorld* W, const TArray<FQRWorldItemSaveData
 	// mid-session QuickLoad doubled every item on the ground.
 	TArray<AQRWorldItem*> ToKill;
 	for (TActorIterator<AQRWorldItem> It(W); It; ++It)
-	{
-		if (!It->IsA<AQRWildlifeActor>()) ToKill.Add(*It);
-	}
+		ToKill.Add(*It);
 	for (AQRWorldItem* A : ToKill) A->Destroy();
 	AQRCraftingBench::ClearLevelBenches(W);
 
@@ -1487,7 +1484,7 @@ bool AQRGameMode::QuickSave()
 	return SaveNow(false);
 }
 
-bool AQRGameMode::SaveNow(bool bKeepBackup)
+bool AQRGameMode::SaveNow(bool bAuto)
 {
 	if (!SaveSystem) return false;
 	TUniquePtr<FQRBootScope> Boot;
@@ -1498,9 +1495,10 @@ bool AQRGameMode::SaveNow(bool bKeepBackup)
 	}
 	FQRGameSaveData Data;
 	if (!BuildSaveData(Data)) return false;
-	SaveSystem->SaveGame(Data, AutosaveSlotName, 0, bKeepBackup);
+	if (bAuto) SaveSystem->Autosave(Data, AutosaveSlotName);
+	else SaveSystem->SaveGame(Data, AutosaveSlotName);
 	AutosaveKeeper.Saved(GetWorld()->GetTimeSeconds());
-	UE_LOG(LogTemp, Log, TEXT("[QR] QuickSave -> '%s' (Day %d)"), *AutosaveSlotName, DayNumber);
+	UE_LOG(LogTemp, Log, TEXT("[QR] %s -> '%s' (Day %d)"), bAuto ? TEXT("Autosave") : TEXT("QuickSave"), *AutosaveSlotName, DayNumber);
 	return true;
 }
 
@@ -1602,6 +1600,8 @@ bool AQRGameMode::BuildSaveData(FQRGameSaveData& Data)
 	}
 	Data.WorldTimeSeconds    = WorldTimeSeconds;
 	Data.DayNumber           = DayNumber;
+	Data.HourOfDay           = QRWorldClock::HourOfDay(GetDayProgress());
+	Data.Place               = UQRMapDirector::CountryNameAt(this, Player->GetActorLocation());
 	if (Weather) Weather->Capture(Data.Weather);
 	if (const UQRPredatorDirector* Hunters = UQRPredatorDirector::Get(this)) Hunters->Capture(Data.Predators);
 	Data.CompletedMissionIds = CompletedMissionIds;
@@ -1808,9 +1808,9 @@ void AQRGameMode::QuickLoad()
 {
 	if (!SaveSystem || !SessionSave.CanSave(bWorldBuildActive)) return;
 	SaveSystem->WaitForPendingWrite();
-	if (!SaveSystem->DoesSaveExist(AutosaveSlotName) || !SessionSave.BeginQuickLoad()) return;
+	if (!UQRSaveGameSystem::HasAnySave(AutosaveSlotName) || !SessionSave.BeginQuickLoad()) return;
 	bQuickLoadInFlight = true;
-	SaveSystem->LoadGame(AutosaveSlotName, 0);
+	SaveSystem->LoadNewest(AutosaveSlotName);
 }
 
 void AQRGameMode::PostLogin(APlayerController* NewPlayer)

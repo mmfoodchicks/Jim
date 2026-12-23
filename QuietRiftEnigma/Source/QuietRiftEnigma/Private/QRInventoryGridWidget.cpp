@@ -567,8 +567,7 @@ bool UQRInventoryGridWidget::FitsSlot(int32 KindIndex) const
 	// One already worn is swapped for it, contents and all.
 	case EEquipKind::Rig: return Def->ContainerSlot == EQRContainerSlotType::ChestRig;
 	case EEquipKind::Backpack: return Def->ContainerSlot == EQRContainerSlotType::Backpack;
-	case EEquipKind::Hand: return Inventory->HandsSlotState!=EQRHandsSlotState::LockedByAction &&
-		(!Def->bIsBulkItem || Inventory->HandsSlotState!=EQRHandsSlotState::Occupied);
+	case EEquipKind::Hand: return true;
 	case EEquipKind::Offhand: return !Def->bIsTwoHanded && Inventory &&
 		(!Inventory->HandSlot || !Inventory->HandSlot->Definition || !Inventory->HandSlot->Definition->bIsTwoHanded);
 	default: return false;

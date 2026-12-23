@@ -10,6 +10,7 @@
 class AQRNPCActor;
 class AQRCharacter;
 class UBoxComponent;
+class UQRDefenceDirector;
 class UQRInventoryComponent;
 class UQRItemDefinition;
 class UQRItemInstance;
@@ -22,10 +23,17 @@ class UStaticMeshComponent;
  * mode; UQRDefenceDirector knows them all and sends people to them, so the
  * player only builds and stocks. The gate is a wall piece (AQRFramePiece).
  *
+ * Later on two guns on a mount: a nest that fires while a guard is in it, and
+ * a turret that fires by itself on power from the grid. Both shoot rifle
+ * rounds out of their own box, wear with every shot and want a cleaning kit.
+ * They only ever aim at raiders on the director's list, so nobody of the
+ * colony, no guest, no animal and nobody at the gate is ever a target.
+ *
  * F: puts in the stack in the hand if it belongs here; at a locker with a gun
  * in the hand it hands out rounds; otherwise it is filled from the depots in
  * reach. Crouched, F takes something back out. People who pass by top it up
- * on their own. Rules and numbers: QRDefenceRules.h.
+ * on their own. At a gun F first mends it, with the part in the pack; after
+ * that it switches a turret on or off. Rules and numbers: QRDefenceRules.h.
  */
 UCLASS()
 class QUIETRIFTENIGMA_API AQRDefencePiece : public AActor, public IQRInteractable
@@ -101,6 +109,31 @@ public:
 	bool WatchPassed(float Seconds);
 	// The post this body stands on or is climbing, or null.
 	static AQRDefencePiece* PostUnder(const AActor* Who);
+	bool IsPost() const { return QRDefence::IsPost(GetPlace()); }
+
+	// ── Gun nest and turret ──────────────────────────────
+	bool IsGun() const { return QRDefence::IsGun(GetPlace()); }
+	// On every machine: why it fires or does not.
+	QRDefence::GunState GunNow() const { return static_cast<QRDefence::GunState>(GunWord); }
+	bool IsSwitchedOn() const { return bSwitchedOn; }
+	// Host from here on. Its exact condition, 0 wrecked .. 1 clean.
+	float GetCondition() const { return Condition; }
+	void RestoreGun(float InCondition, bool bOn);
+	// kW it asks the grid for right now.
+	float GetLoadKW() const;
+	bool HasPower() const;
+	// Called once a second: wear, power, rounds, and a burst at the nearest
+	// raider it can see. Returns the rounds fired; bOutWanted = one was in
+	// reach, whether it could fire or not.
+	int32 WorkGun(UQRDefenceDirector& Plan, double GameHours, bool& bOutWanted);
+	// Raiders have something to beat on: a turret that is not wrecked yet.
+	bool CanBeHit() const { return GetPlace() == QRDefence::Place::Turret && Condition > 0.0f && !IsActorBeingDestroyed(); }
+	// One blow or shot by a raider. True when that was the last of it.
+	bool TakeBlow(float Damage, const AActor* By);
+	// It has fired in the last second and a half: the gunner has no hand free.
+	bool Firing() const;
+	// Half of it put right with one part out of this pack or store.
+	bool Care(UQRInventoryComponent* From);
 
 	// Said with the first press of a removal.
 	FString RemovalWarning() const;
@@ -117,9 +150,14 @@ protected:
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 	UFUNCTION() void OnRep_PieceId();
+	UFUNCTION() void OnRep_Aim();
 
 	UPROPERTY(VisibleAnywhere, Category = "QR|Defence")
 	TObjectPtr<USceneComponent> Anchor;
+
+	// What turns with the gun hangs on this.
+	UPROPERTY(VisibleAnywhere, Category = "QR|Defence")
+	TObjectPtr<USceneComponent> Swivel;
 
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<UStaticMeshComponent>> Parts;
@@ -135,6 +173,13 @@ private:
 	// The rounds the gun in the hand fires, none for anything else.
 	static FName RoundsForHand(const AQRCharacter* By);
 	UQRItemInstance* FirstStack(QRDefence::Good What) const;
+	// Rifle rounds for a gun from the nearest locker or depot.
+	bool FillBelt(float WithinCm, int32 Most);
+	bool SeesToItself();      // the crew's care, out of a depot
+	// Swings the gun towards AimYaw. True while there is some way to go.
+	bool TurnGun(float DeltaSeconds);
+	void NoteGun(bool bPower);
+	static bool HasCarePart(const AQRCharacter* By, float InCondition);
 
 	// For the prompt on every machine: food, drink, medicine, rounds.
 	UPROPERTY(Replicated) uint16 HeldFood = 0;
@@ -143,10 +188,18 @@ private:
 	UPROPERTY(Replicated) uint16 HeldRounds = 0;
 	UPROPERTY(Replicated) uint8 PeopleInside = 0;
 	UPROPERTY(Replicated) FText WatcherName;
+	UPROPERTY(Replicated) bool bSwitchedOn = true;
+	UPROPERTY(Replicated) uint8 GunWord = 0;            // QRDefence::GunState
+	UPROPERTY(Replicated) uint8 ConditionPercent = 100;
+	UPROPERTY(ReplicatedUsing = OnRep_Aim) float AimYaw = 0.0f;   // from the way it was built
 
 	TArray<TWeakObjectPtr<AQRNPCActor>> Inside;
 	TWeakObjectPtr<AQRNPCActor> Watcher;
 	float Climb = 0.0f;        // 0 at the foot, 1 on the deck
 	float WatchSeconds = 0.0f;
+	float Condition = 1.0f;
+	double WornAt = -1.0;      // game hour of the last wear by weather
+	float JamLeft = 0.0f;
+	double FiredAt = -100.0;
 	bool bLooked = false;
 };

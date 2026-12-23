@@ -20,6 +20,7 @@
 #include "Sound/SoundBase.h"
 #include "TimerManager.h"
 #include <vector>
+#include "UObject/Package.h"
 
 FOnQRArrowLanded UQRWeaponComponent::OnArrowLanded;
 
@@ -187,26 +188,37 @@ void UQRWeaponComponent::DoUnfit(UQRItemInstance* Gun, EQRAttachSlot AttachSlot)
 	const FName PartId = GetFittedPart(Gun, AttachSlot);
 	if (PartId.IsNone()) return;
 
+	// A longer magazine comes off: the rounds that no longer fit go back to
+	// the pack as the kind they are. The gun may lie in the pack, so what it
+	// holds without the part is read off a weapon set up as this gun.
+	const bool bHeld = Gun == BoundItem.Get();
+	const int32 Place = Gun->FittedParts.Find(PartId);
+	Gun->FittedParts.RemoveAt(Place);
+	UQRWeaponComponent* Bare = NewObject<UQRWeaponComponent>(GetTransientPackage());
+	Bare->ConfigureForWeaponId(Gun->Definition->ItemId);
+	Bare->BindItemInstance(Gun);
+	const int32 Extra = FMath::Max(0, (bHeld ? CurrentAmmo : Gun->LoadedRounds) - Bare->MagazineCapacity);
+	const FName RoundId = Bare->GetReloadAmmoId();
+	const bool bFree = bHeld ? IsAmmoFree() : RoundId.IsNone();
+	const UQRItemDefinition* RoundDef = Extra > 0 && !bFree ? UQRItemDefinition::FindById(RoundId) : nullptr;
+	const int32 Left = RoundDef ? Inv->AddLoad(RoundDef, Extra, Bare->LoadedAs) : 0;
+
 	const UQRItemDefinition* PartDef = UQRItemDefinition::FindById(PartId);
 	int32 Remainder = 0;
-	if (!PartDef || Inv->TryAddByDefinition(PartDef, 1, Remainder) != EQRInventoryResult::Success || Remainder > 0)
+	if (Left > 0 || !PartDef || Inv->TryAddByDefinition(PartDef, 1, Remainder) != EQRInventoryResult::Success || Remainder > 0)
 	{
-		Notice(NSLOCTEXT("QR", "UnfitNoRoom", "No room in your pack for that part."));
+		// All of it or none.
+		if (RoundDef && Extra > Left) Inv->TakeLoad(RoundId, Bare->LoadedAs, Extra - Left);
+		Gun->FittedParts.Insert(PartId, Place);
+		Notice(Left > 0 ? NSLOCTEXT("QR", "UnfitNoRoomRounds", "No room in your pack for the rounds that come out with it.")
+			: NSLOCTEXT("QR", "UnfitNoRoom", "No room in your pack for that part."));
 		return;
 	}
-	Gun->FittedParts.Remove(PartId);
-	if (Gun == BoundItem.Get())
+	if (Extra > 0) Gun->LoadedRounds = Bare->MagazineCapacity;
+	if (bHeld)
 	{
 		BindItemInstance(Gun);
-		// A longer magazine came off: the rounds that no longer fit go
-		// back to the pack.
-		const int32 Extra = CurrentAmmo - MagazineCapacity;
-		if (Extra > 0)
-		{
-			CurrentAmmo = MagazineCapacity;
-			Gun->LoadedRounds = CurrentAmmo;
-			if (!IsAmmoFree()) Inv->AddLoad(UQRItemDefinition::FindById(GetReloadAmmoId()), Extra, LoadedAs);
-		}
+		if (Extra > 0) CurrentAmmo = MagazineCapacity;
 		OnAmmoChanged.Broadcast(CurrentAmmo);
 	}
 	Inv->OnInventoryChanged.Broadcast();

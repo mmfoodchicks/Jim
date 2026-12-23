@@ -15,6 +15,7 @@
 #include "QRItemDefinition.h"
 #include "QRItemInstance.h"
 #include "QRMountHusbandryComponent.h"
+#include "QRMountHusbandryNameWidget.h"
 #include "Wildlife/QRWildlife_ColonyDog.h"
 #include "QRResearchComponent.h"
 #include "QRSurvivalComponent.h"
@@ -405,10 +406,27 @@ void AQRCharacter::OnWhistlePressed()
 {
 	const double Now = GetWorld()->GetTimeSeconds();
 	if (AreControlsLocked() || IsMenuBlockingHotbar() || !Survival || Survival->bIsDead || Now < NextWhistleTime) return;
+	// No need to call one that stands here: H on it gives it a name.
+	if (AQRWildlifeBase* Animal = UQRMountHusbandryComponent::Nameable(*this, CurrentInteractable.Get()))
+	{
+		UQRMountHusbandryNameWidget::Open(this, Animal);
+		return;
+	}
 	NextWhistleTime = Now + 1.5;
 	// On this machine: the noise bar. The server tells the animals.
 	QRNoise::Struck(this, 4000.0f);
 	Server_Whistle();
+}
+
+void AQRCharacter::RequestNameAnimal(AQRWildlifeBase* Animal, const FString& Wanted)
+{
+	if (Animal) Server_NameAnimal(Animal, Wanted.Left(64));
+}
+
+void AQRCharacter::Server_NameAnimal_Implementation(AQRWildlifeBase* Animal, const FString& Wanted)
+{
+	UQRMountHusbandryComponent* Care = Animal ? Animal->FindComponentByClass<UQRMountHusbandryComponent>() : nullptr;
+	if (Care && CanAct()) Care->Rename(*this, Wanted);
 }
 
 void AQRCharacter::Server_Whistle_Implementation()

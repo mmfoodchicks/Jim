@@ -101,12 +101,15 @@ FReply UQRDialogueWidget::NativeOnPreviewKeyDown(const FGeometry& Geometry, cons
 	if (!bLeave && Pressed!=EKeys::Enter && Pressed!=EKeys::SpaceBar && Pressed!=EKeys::E)
 		return Super::NativeOnPreviewKeyDown(Geometry,Key);
 	if (Key.IsRepeat()) return FReply::Handled();
-	// Leaving ends the talk itself, so the speaker is free for the next F;
-	// the ending closes this box. With nobody talking there is only the box.
 	if (!bLeave) HandleContinue();
-	else if (Dialogue && Dialogue->IsTalking()) Dialogue->EndConversation();
-	else HandleEnded();
+	else Leave();
 	return FReply::Handled();
+}
+
+void UQRDialogueWidget::Leave()
+{
+	if (Dialogue && Dialogue->IsTalking()) Dialogue->EndConversation();
+	else HandleEnded();
 }
 
 void UQRDialogueWidget::NativeDestruct()

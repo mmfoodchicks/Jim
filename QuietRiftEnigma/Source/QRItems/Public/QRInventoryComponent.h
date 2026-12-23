@@ -58,7 +58,8 @@ public:
 	UQRInventoryComponent();
 
 	// ── Config ───────────────────────────────
-	// v1.17: CarryCapacityKg = 20 + 6*STR. Default assumes STR 3.
+	// The design's 20 + 6 * strength, for a strength of 3. The game has no
+	// attributes: nobody is stronger than anybody else.
 	// Replicated so clients can run accurate IsSprintBlocked checks locally.
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Replicated, Category = "Inventory")
 	float MaxCarryWeightKg = 38.0f;
@@ -136,11 +137,6 @@ public:
 	UPROPERTY(BlueprintReadOnly, ReplicatedUsing = OnRep_HandSlot, Category = "Inventory")
 	EQRHandsSlotState HandsSlotState = EQRHandsSlotState::Empty;
 
-	// v1.17: max items that can be shoulder-stacked. = 1 + floor(STR/4), clamped 1..3.
-	// Updated by the owning character when STR changes.
-	UPROPERTY(BlueprintReadOnly, Replicated, Category = "Inventory")
-	int32 ShoulderStackMax = 1;
-
 	// ── Equipped Containers ──────────────────
 	// Currently equipped chest rig (extends grid, carry weight, volume).
 	// Null when nothing is worn on the chest. Set via TryEquipContainer.
@@ -165,9 +161,9 @@ public:
 	UPROPERTY(BlueprintReadOnly, ReplicatedUsing = OnRep_EquippedArmour, Category = "Inventory|Equipment")
 	TObjectPtr<UQRItemInstance> EquippedLegsArmour = nullptr;
 
-	// Player's base STR-derived carry capacity, separate from the container bonus.
+	// What a person carries without any pack, separate from the container bonus.
 	// MaxCarryWeightKg is recomputed as BaseCarryWeightKg + sum of container bonuses
-	// every time a container is equipped/unequipped or STR changes.
+	// every time a container is equipped or unequipped.
 	UPROPERTY(BlueprintReadOnly, Replicated, Category = "Inventory")
 	float BaseCarryWeightKg = 38.0f;
 
@@ -374,10 +370,6 @@ public:
 	bool CanRepair(const UQRItemInstance* Item) const;
 	bool RepairItem(UQRItemInstance* Item);
 
-	// Force-clears LockedByAction state (call on death, save-load, or action interruption)
-	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Inventory")
-	void ForceUnlockHandsSlot();
-
 	// ── Queries ──────────────────────────────
 	UFUNCTION(BlueprintPure, Category = "Inventory")
 	int32 CountItem(FName ItemId) const;
@@ -402,14 +394,6 @@ public:
 	// True when CurrentWeight/MaxCarryWeight >= SprintEncumbranceRatio
 	UFUNCTION(BlueprintPure, Category = "Inventory")
 	bool IsSprintBlocked() const;
-
-	// v1.17: recompute ShoulderStackMax = Clamp(1 + floor(STR/4), 1, 3) when character STR changes
-	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Inventory")
-	void SetShoulderStackFromSTR(int32 STR);
-
-	// v1.17: Recalculate MaxCarryWeightKg = 20 + 6*STR when character STR changes
-	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Inventory")
-	void SetCarryCapacityFromSTR(int32 STR);
 
 	UFUNCTION(BlueprintPure, Category = "Inventory")
 	TArray<UQRItemInstance*> GetItemsByCategory(EQRItemCategory Category) const;
@@ -452,6 +436,10 @@ public:
 	// Authority. Whether this person has a reason to hurry, set by the game.
 	// Unset = never, and then the pack is as quick as a pocket.
 	static bool (*InDanger)(const AActor* Who);
+	// Authority. Whether this person may do anything at all, set by the game:
+	// the dead and people still behind the loading screen may not. Accept
+	// asks it, so every numbered request does.
+	static bool (*MayAct)(const AActor* Who);
 	// Authority. Seconds until Item is in the hand; 0 unless it lies in the
 	// worn pack and there is a reason to hurry.
 	float ReachSeconds(const UQRItemInstance* Item) const;
@@ -553,7 +541,7 @@ private:
 	// Recompute MaxCarryWeightKg / MaxVolumeLiters / MaxSlots from
 	// BaseCarryWeightKg + BaseVolumeLiters + BaseSlots plus the bonuses
 	// contributed by EquippedChestRig and EquippedBackpack. Called whenever
-	// a container is equipped, unequipped, or STR changes.
+	// a container is equipped or unequipped.
 	EQRInventoryResult AddStack(UQRItemInstance* Item,int32& OutRemainder,bool bAcquired);
 	void RecomputeCapacityFromContainers();
 };

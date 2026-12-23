@@ -5,6 +5,8 @@
 #include "QRCoreSettings.h"
 #include "QRCraftingBench.h"
 #include "QRCraftingComponent.h"
+#include "QRDefenceDirector.h"
+#include "QRDefencePiece.h"
 #include "QRDepotActor.h"
 #include "QRFoodStore.h"
 #include "QRFuelRules.h"
@@ -187,6 +189,20 @@ void UQRPowerGridSubsystem::Publish() const
 		const FString What = Cold->DisplayName.ToString();
 		if (Page < GridCount) QRPowerBook::Add(Pages[Page].Needs, What, FString(), Cold->GetLoadKW());
 		if (!Cold->HasPower()) QRPowerBook::Add(Pages[Page].Dark, What, TEXT("warms up"));
+	}
+	if (const UQRDefenceDirector* Plan = UQRDefenceDirector::Get(this))
+	{
+		for (const TWeakObjectPtr<AQRDefencePiece>& Entry : Plan->GetPieces())
+		{
+			const AQRDefencePiece* Turret = Entry.Get();
+			if (!Turret || Turret->GetPlace() != QRDefence::Place::Turret) continue;
+			const AQRPowerPiece* Plug = PlugFor(Turret->GetActorLocation());
+			const int32 Page = Plug && Plug->GridNumber > 0 && Plug->GridNumber <= GridCount ? Plug->GridNumber - 1 : GridCount;
+			const FString What = Turret->PrettyName().ToString();
+			const float Load = Turret->GetLoadKW();
+			if (Page < GridCount) QRPowerBook::Add(Pages[Page].Needs, What, Load > 0.0f ? FString() : FString(ANSI_TO_TCHAR(QRDefence::GunWord(Turret->GunNow()))), Load);
+			if (Load > 0.0f && !Turret->HasPower()) QRPowerBook::Add(Pages[Page].Dark, What, TEXT("does not fire"));
+		}
 	}
 
 	for (int32 Page = 0; Page < GridCount; ++Page)

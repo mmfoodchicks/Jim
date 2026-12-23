@@ -47,8 +47,8 @@ a Bone Lantern, study a Tetherback.
   reach it; then the next groups wait until there is room, as before.
 - **Traps are set where somebody walks.** Needle Maws and mites lie 20 m from a herd's
   feeding ground, hounds at the rim of a pool. Placed at random, hardly anybody would meet them.
-- **The Needle Maw is rooted** (speed 0 in the newer table) and spares villagers, who
-  cannot see it coming. It feels footsteps only: not a crouch, not a person in a saddle.
+- **The Needle Maw is rooted** (speed 0 in the newer table). It feels footsteps only: not
+  a crouch, not a person in a saddle. Since 2026-12-23 villagers and raiders too.
 - **What goes on the pack animal:** materials, parts, fuel, seeds, hides, raw meat. Tools,
   weapons, medicine, water and ready food stay with you, so one key press never strips you.
 - **Saved** (v16): the tame Tetherback, its load and how far the load has spoiled. Not the lead.

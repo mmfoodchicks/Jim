@@ -134,11 +134,20 @@ namespace QRContractCamps
 		return Out;
 	}
 
+	// What lies loose round a wreck. A loaded world has laid it down again
+	// without saying whose it was: then the place decides. The wreck strews its
+	// goods up to ten metres round the hull (AQRCrashSiteActor::PopulateLoot).
 	static TArray<AQRWorldItem*> LooseAt(const UWorld* World, const AActor* Wreck)
 	{
 		TArray<AQRWorldItem*> Out;
-		for (TActorIterator<AQRWorldItem> It(World); Wreck && It; ++It)
-			if (It->GetOwner() == Wreck && It->Quantity > 0) Out.Add(*It);
+		if (!Wreck) return Out;
+		const FBox Round = Wreck->GetComponentsBoundingBox().ExpandBy(1000.0);
+		for (TActorIterator<AQRWorldItem> It(World); It; ++It)
+		{
+			if (It->Quantity <= 0) continue;
+			const AActor* From = It->GetOwner();
+			if (From == Wreck || (!From && Round.IsValid && Round.IsInsideOrOn(It->GetActorLocation()))) Out.Add(*It);
+		}
 		return Out;
 	}
 
@@ -333,11 +342,15 @@ bool UQRMissionQuests::StageContract(const QRContract::Case& Case, FQRErrand& E)
 			for (TActorIterator<AQRFactionCamp> It(World); It; ++It)
 			{
 				AQRFactionCamp* Left = *It;
-				if (Left == Each.Camp || !Left->Sim || Left->Kind() == Kind::Concordat || (bAny && Left->HasFallen())) continue;
+				// Our own leavers go nowhere but home: their camp has names, not numbers.
+				if (Left == Each.Camp || !Left->Sim || Left->IsOurOwn() || Left->Kind() == Kind::Concordat || (bAny && Left->HasFallen())) continue;
 				const QRCamp::Why Reason = bAny ? QRCamp::Why::Hunger : Left->WantsOut();
 				if (Reason == QRCamp::Why::Count) continue;
 				const FQRCampState& Theirs = Left->Sim->State;
-				if (Theirs.HungerLeft == 1 || FMath::Max(Theirs.HungerLeft, Theirs.Population - Theirs.DeployedMilitary) < 2) continue;
+				// How many LetGo can choose from. One alone is no group, and once it has
+				// answered they are gone.
+				const int32 Ready = Reason == QRCamp::Why::Hunger && Theirs.HungerLeft > 0 ? Theirs.HungerLeft : Theirs.Population - Theirs.DeployedMilitary;
+				if (Ready < 2) continue;
 				if (!OpenGround(World, Each.Camp->GetActorLocation(), 500.0, 900.0, S.Place)) continue;
 				// They really go: from the one list to the other.
 				S.Number = Left->LetGo(Reason, uint32(FMath::Rand()));

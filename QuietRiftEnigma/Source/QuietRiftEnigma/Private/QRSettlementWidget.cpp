@@ -4,6 +4,7 @@
 #include "QRCampFood.h"
 #include "QRColonyBoardComponent.h"
 #include "QRDepotActor.h"
+#include "QRStockRules.h"
 #include "QRDragSled.h"
 #include "Wildlife/QRPenRules.h"
 #include "QRCropRules.h"
@@ -272,6 +273,30 @@ void UQRSettlementWidget::Option(const FString& Label,int32 Action,UObject* Subj
 	Rows->AddChildToVerticalBox(B)->SetPadding(FMargin(0,3,5,3));
 }
 
+// One line per good; the open one shows the amounts. Two presses set a wish.
+void UQRSettlementWidget::StockList()
+{
+	const auto* Board=UQRColonyBoardComponent::Get(this);
+	const FString Gap=TEXT("        ");
+	for (int32 I=0; I<QRStock::GoodCount; ++I)
+	{
+		const QRStock::FAbout& Row=QRStock::Goods[I];
+		const FString Id=UTF8_TO_TCHAR(Row.Id.data());
+		const int32 Now=Board && Board->Wishes.IsValidIndex(I) ? Board->Wishes[I] : QRStock::NoWish;
+		Option(FString::Printf(TEXT("%s%s    /    %s"),*Gap,UTF8_TO_TCHAR(Row.Name),
+			Now<0 ? *FString::Printf(TEXT("%s decide"),UTF8_TO_TCHAR(Row.Crew)) : Now==0 ? TEXT("None wanted") : *FString::Printf(TEXT("Keep %d"),Now)),
+			QRSettlement::SetWish,nullptr,FName(*Id));
+		if (OpenGood!=FName(*Id)) continue;
+		for (const int32 Amount : QRStock::Amounts)
+			if (Amount!=Now)
+				Option(Gap+Gap+(Amount ? FString::Printf(TEXT("Keep %d"),Amount) : FString(TEXT("Bring no more"))),
+					QRSettlement::SetWish,nullptr,FName(*FString::Printf(TEXT("%s %d"),*Id,Amount)));
+		if (Now>=0)
+			Option(Gap+Gap+FString::Printf(TEXT("Leave it to the %s"),*FString(UTF8_TO_TCHAR(Row.Crew)).ToLower()),
+				QRSettlement::SetWish,nullptr,FName(*FString::Printf(TEXT("%s %d"),*Id,QRStock::NoWish)));
+	}
+}
+
 void UQRSettlementWidget::Refresh()
 {
 	using namespace QRSettlement;
@@ -315,7 +340,10 @@ void UQRSettlementWidget::Refresh()
 			FString(TEXT("Made for "))+UTF8_TO_TCHAR(QRDepot::About(Use).Holds)+TEXT(".");
 		if (Use!=QRDepot::Kind::General && Depot->PullRadiusCm>0.f)
 		{
-			const int32 Wanted=QRDepot::Target(Use,Members(GetWorld()).Num());
+			const int32 Of=QRStock::OfStore(Use);
+			const auto* Shared=UQRColonyBoardComponent::Get(this);
+			const int32 Wanted=QRStock::Want(Of>=0 && Shared && Shared->Wishes.IsValidIndex(Of) ? Shared->Wishes[Of] : QRStock::NoWish,
+				QRDepot::Target(Use,Members(GetWorld()).Num()));
 			StoreLine+=FString::Printf(TEXT("\n%d in stores of this kind, %d wanted%s"),Own,Wanted,Own<Wanted ? TEXT("    /    Short") : TEXT(""));
 		}
 		if (Stray) StoreLine+=FString::Printf(TEXT("\n%d piece(s) belong elsewhere. Porters carry them off when another store takes them."),Stray);
@@ -328,6 +356,11 @@ void UQRSettlementWidget::Refresh()
 				if (I!=int32(Use)) Option(FString(TEXT("        "))+UTF8_TO_TCHAR(Row.Name)+TEXT("    /    ")+UTF8_TO_TCHAR(Row.Holds),
 					SetUse,nullptr,FName(UTF8_TO_TCHAR(Row.Id.data())));
 			}
+		if (!Larder)
+		{
+			Option(bStockList ? TEXT("What we keep in stock    /    Close the list") : TEXT("What we keep in stock    /    Set how much"),SetWish);
+			if (bStockList) StockList();
+		}
 		if (!Larder) Label(TEXT("Crew borrow working axes and picks here. Leave space for tools and deliveries."));
 		for (int32 Side=0; Side<2; ++Side)
 		{
@@ -429,6 +462,7 @@ void UQRSettlementWidget::Refresh()
 	{
 		Label(bSchool ? TEXT("One slot per trial. A second leader teaches the course.") :
 			TEXT("A leader supervises their current job. Builders and engineers share Engineering. Change jobs in conversation before promotion."));
+		if (!bSchool && !Crew.IsEmpty()) Option(TEXT("Call a drill    /    Everybody but the watch runs to a safe room or rally point"),CallDrill);
 		for (auto* Person : Crew)
 		{
 			if (bSchool && !Person->Leads()) continue;
@@ -467,12 +501,20 @@ void UQRSettlementWidget::Refresh()
 		if (C->AtDesk())
 		{
 			const auto Team=AQRNPCColonist::Department(C->ColonistRole);
-			if (Team==EQRNPCRole::Gatherer || Team==EQRNPCRole::Miner || Team==EQRNPCRole::Engineer)
+			struct FFocus { EQRNPCRole Team; const TCHAR* First; const TCHAR* Second; };
+			static const FFocus Known[]={
+				{EQRNPCRole::Gatherer,TEXT("Glassbark"),TEXT("Other materials")},
+				{EQRNPCRole::Miner,TEXT("Stone"),TEXT("Scrap and ore")},
+				{EQRNPCRole::Engineer,TEXT("Build"),TEXT("Repair")},
+				{EQRNPCRole::Cook,TEXT("Food about to turn"),TEXT("The biggest dishes")},
+				{EQRNPCRole::Researcher,TEXT("Take up projects, paid from the stores"),TEXT("Take up colony studies, paid from the stores")},
+				{EQRNPCRole::Scout,TEXT("Hunt for meat"),TEXT("Hunt for hides")}};
+			const FFocus* Steers=nullptr;
+			for (const FFocus& Each : Known) if (Each.Team==Team) Steers=&Each;
+			if (Steers)
 			{
-				const TCHAR* First=Team==EQRNPCRole::Engineer ? TEXT("Build") :
-					Team==EQRNPCRole::Miner ? TEXT("Stone") : TEXT("Glassbark");
-				const TCHAR* Second=Team==EQRNPCRole::Engineer ? TEXT("Repair") :
-					Team==EQRNPCRole::Miner ? TEXT("Scrap") : TEXT("Other materials");
+				const TCHAR* First=Steers->First;
+				const TCHAR* Second=Steers->Second;
 				if (C->FitsDepartment())
 					Option(FString(TEXT("Cycle priority    /    "))+(Job.Focus==1 ? First : Job.Focus==2 ? Second : TEXT("Balanced")),CycleFocus,C);
 				else Label(TEXT("Priority orders require a matching specialty."));
@@ -555,6 +597,19 @@ void UQRSettlementWidget::Execute(int32 Action,UObject* Subject,const FString& O
 		return;
 	}
 	if (Action==SetUse) bChoosingUse=false;
+	if (Action==SetWish)
+	{
+		// Without an amount it only opens and closes a line of the list.
+		const FString Asked=PressedRecord.ToString();
+		if (PressedRecord.IsNone() || !Asked.Contains(TEXT(" ")))
+		{
+			if (PressedRecord.IsNone()) bStockList=!bStockList;
+			OpenGood=PressedRecord==OpenGood ? FName() : PressedRecord;
+			Refresh();
+			return;
+		}
+		OpenGood=NAME_None;
+	}
 	// Two presses for anything that cannot be taken back.
 	FString Key, Warning;
 	if (Action==Abandon)

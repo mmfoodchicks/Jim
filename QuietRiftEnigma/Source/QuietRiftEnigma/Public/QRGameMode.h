@@ -337,7 +337,8 @@ public:
 		meta = (ClampMin = "0", ClampMax = "3600"))
 	float AutosaveIntervalSeconds = float(QRAutosave::IntervalSeconds);
 
-	// Slot the autosave / quicksave / quickload all use.
+	// The quick save's file. The eight autosaves are named after it, and a load
+	// takes the newest of them all (UQRSaveGameSystem).
 	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "Save")
 	FString AutosaveSlotName = TEXT("QuickSave");
 
@@ -419,6 +420,7 @@ private:
 	FQRGameSaveData PendingLoadedData;
 	FQRSessionSave SessionSave;
 	FQRSessionSave::EStart SessionStart = FQRSessionSave::EStart::Auto;
+	FString SaveToLoad;   // empty: the newest that can be read
 
 	UFUNCTION()
 	void HandleSessionWrite(bool bSuccess);
@@ -578,7 +580,7 @@ private:
 	QRAutosave::FKeeper AutosaveKeeper;
 	void HandleAutosaveTick();
 	QRAutosave::FQuiet HowQuiet() const;
-	bool SaveNow(bool bKeepBackup);
+	bool SaveNow(bool bAuto);   // the next autosave file, or the quick save
 
 	// Periodic procedural-mission roll (BeginPlay, 120s cadence).
 	FTimerHandle MissionRollTimerHandle;

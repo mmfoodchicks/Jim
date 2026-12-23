@@ -52,6 +52,17 @@ int main()
 		Fresh.Answered(Host.Answer());
 		assert(Fresh.Ask(1, 100.0) == 58 && Host.Judge(58, 100.0) == EVerdict::Do);
 	}
+	// The host's own orders are answered on the spot: a whole evening of them goes through.
+	{
+		FAsker Me;
+		FBook Host;
+		for (int N = 0; N < 10 * MostOpen; ++N)
+		{
+			assert(Host.Judge(Me.Ask(0, N), N) == EVerdict::Do);
+			Me.Answered(Host.Answer());
+		}
+		assert(Me.Idle());
+	}
 	// Quick hands pass, a flood does not, and it is over in two seconds.
 	{
 		FBook Host;

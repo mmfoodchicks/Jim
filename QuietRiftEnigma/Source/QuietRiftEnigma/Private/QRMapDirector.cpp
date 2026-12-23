@@ -176,6 +176,12 @@ int UQRMapDirector::CountryAt(const UObject* WorldContext, double Xm, double Ym)
 	return CountryOf(Grid->GetBiomeAt(FVector(Xm*100.0,Ym*100.0,0.0)));
 }
 
+FString UQRMapDirector::CountryNameAt(const UObject* WorldContext, const FVector& Where)
+{
+	const int Which = CountryAt(WorldContext,Where.X/100.0,Where.Y/100.0);
+	return Which>0 ? FString(QRMap::Countries[Which].Name) : FString();
+}
+
 int UQRMapDirector::CountryOf(FName Biome)
 {
 	static const TMap<FName,int> Index = []
@@ -312,6 +318,19 @@ bool UQRMapDirector::AddMark(FSheet& Sheet, const FQRMapMark& Mark)
 	}
 	Sheet.Marks.Add(Mark);
 	return true;
+}
+
+int32 UQRMapDirector::CountPins(int32 Kind) const
+{
+	TSet<int32> Seen;
+	const auto Look = [&Seen,Kind](const FSheet& Sheet)
+	{
+		for (const FQRMapMark& M : Sheet.Marks)
+			if (QRMap::IsPin(QRMap::EMark(M.Kind)) && (Kind==int32(QRMap::EMark::Count) || M.Kind==Kind)) Seen.Add(M.Id);
+	};
+	Look(Board);
+	for (const TPair<FString, FSheet>& Each : People) Look(Each.Value);
+	return Seen.Num();
 }
 
 FString UQRMapDirector::PlacePin(AQRCharacter* Player, uint8 Kind, float Xm, float Ym)
@@ -655,6 +674,7 @@ void UQRMapDirector::SetOut(AQRNPCColonist& Scout, QRMap::EReach Reach, double S
 
 	const FString Back = Words(QRMap::BackWhen(Trip.LeaveHour,Trip.BackHour));
 	const QRMap::FSpot Dir = QRMap::SectorDir(Sector);
+	Scout.PackDressing();
 	Scout.SetOut(Scout.GetActorLocation()+FVector(Dir.X,Dir.Y,0.0)*EdgeOfCampM*100.0,TEXT("Setting out to scout"));
 	TellEveryone(FString::Printf(TEXT("%s is off scouting, %s. Back %s."),*Trip.Who,
 		ANSI_TO_TCHAR(QRMap::Compass(Sector*360.0/QRMap::Sectors)),*Back),false);
@@ -891,8 +911,9 @@ void UQRMapDirector::ComeHome(const FQRScoutTrip& Trip, AQRNPCColonist& Scout)
 	for (int I=0; I<=int(Trip.Reach); ++I) Scout.CreditTask(EQRNPCRole::Scout,TEXT("Scouting"));
 	if (Report.bHurt && Scout.Survival)
 	{
-		// Hurt, never dead: at least two fifths of their health gets home.
-		const float Keep = Scout.Survival->MaxHealth*0.45f;
+		// Hurt, never dead: at least two fifths of their health gets home, and
+		// more with a dressing in the pack (QRWorkMedicine.cpp).
+		const float Keep = Scout.Survival->MaxHealth*(Scout.UseDressing() ? 0.7f : 0.45f);
 		if (Scout.Survival->Health>Keep) Scout.Survival->ApplyDamage(Scout.Survival->Health-Keep,EQRInjuryType::Fracture);
 	}
 	// Whoever stands at the board watches the new ground being drawn.

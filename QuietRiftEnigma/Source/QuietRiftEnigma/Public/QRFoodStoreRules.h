@@ -80,6 +80,25 @@ namespace QRStore
 	// What is half gone when it is dry starts its new life a quarter gone.
 	constexpr float DriedSpoil(float Raw) { return std::clamp(Raw, 0.0f, 1.0f) * 0.5f; }
 
+	// The porters hang up what would go off. All ours. Food waits until a third
+	// of its life is gone, for the cook may still want it fresh; what would go
+	// off before it is dry, a night on the rack counted in, stays down. A cold store keeps it better than a
+	// rack does. Nobody hangs food out in the rain, half a portion, or the last
+	// meal of the camp: what hangs is no ration until it is dry.
+	inline constexpr float HangFrom = 0.33f, SpoilsAt = 0.75f, HangWet = 0.2f, KeepsWell = 0.3f;
+	inline constexpr int HangAtOnce = 12;
+	// So many pieces go up; 0 = leave it where it is.
+	constexpr int HangsUp(std::string_view Food, float Spoil, float SpoilPerHour, float StoreSpoil, float Wet, int Pieces, int OtherFood, int Heads)
+	{
+		const FDrying D = DryingOf(Food);
+		if (D.Dried.empty() || Spoil < HangFrom || StoreSpoil < KeepsWell || Wet > HangWet) return 0;
+		const float Slow = D.Hours * 2.0f / (1.0f + NightAir);   // day and night in turn
+		if (Spoil + SpoilPerHour * RackSpoil(Wet) * Slow >= SpoilsAt) return 0;
+		const int Whole = std::min(Pieces, HangAtOnce) / std::max(D.Count, 1) * std::max(D.Count, 1);
+		const int Spare = std::max(Heads - OtherFood, 0);   // so many must stay down
+		return Pieces - Whole >= Spare ? Whole : 0;
+	}
+
 	// ── The sealed crate ─────────────────────────────────────────
 	inline constexpr float CrateSpoil = 1.0f / 3.0f;
 

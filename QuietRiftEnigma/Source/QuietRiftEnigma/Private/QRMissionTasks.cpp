@@ -340,6 +340,11 @@ void UQRMissionQuests::NoteStudy(const AQRCharacter* By, const AActor* Subject)
 	const AQRHarvestableBase* Plant = Cast<AQRHarvestableBase>(Subject);
 	const FName Kind = Beast ? Beast->SpeciesId : Plant ? Plant->SpeciesId : NAME_None;
 	if (Kind.IsNone()) return;
+	if (AQRGameMode* Mode = Game())
+	{
+		const TCHAR* Sort = Plant ? TEXT("Flora") : Beast->BehaviorRole == EQRWildlifeBehaviorRole::Predator ? TEXT("Hunter") : TEXT("Fauna");
+		Mode->WorkOrders.Studied.AddUnique(FName(*FString::Printf(TEXT("%s.%s"), Sort, *Kind.ToString())));
+	}
 	for (const TSharedPtr<FQRErrand>& Each : Open)
 		if (Each && !Each->bOver && Each->Saved.Item == Kind && QRMissionErrand::Asks(GoalOf(*Each), "Known")) Each->Saved.Used |= 1;
 }
@@ -522,7 +527,7 @@ float UQRMissionQuests::Lacks(const QRTask::Case& Case, FQRErrand& E) const
 			const QRDepot::Kind Kind = static_cast<QRDepot::Kind>(I);
 			// What lies in the research store is wanted for what it is, not for how much.
 			if (Kind == QRDepot::Kind::Research || (QRCampCount::Stores(World, Kind) > 0) == bBuild) continue;
-			const int32 Target = QRDepot::Target(Kind, Heads);
+			const int32 Target = QRCampCount::Want(World, Kind, Heads);
 			const float Mine = bBuild ? (Goods.Loose(I) >= QRTask::StrayPieces ? FMath::Clamp(float(Goods.Loose(I)) / 40.0f, 0.3f, 1.0f) : 0.0f)
 				: QRTask::Lack(Goods.Kept[I], Target);
 			if (Mine <= Need || (!bBuild && Mine < 0.4f) || !Fresh(FName(QRDepot::About(Kind).Id.data()))) continue;

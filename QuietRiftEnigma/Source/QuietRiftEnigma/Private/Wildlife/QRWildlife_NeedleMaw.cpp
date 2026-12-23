@@ -2,6 +2,7 @@
 #include "Wildlife/QRFaunaTraits.h"
 #include "QRWildlifeAIController.h"
 #include "QRCharacter.h"
+#include "QRNPCActor.h"
 #include "QRSurvivalComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Engine/World.h"
@@ -76,16 +77,15 @@ void AQRWildlife_NeedleMaw::Strike(bool bAngry)
 {
 	const FVector Here = GetActorLocation();
 	const double Ground = Here.Z - GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
-	TArray<APawn*> Struck;
-	auto Feel = [&](ACharacter* Walker, double Kg, bool bCreeping)
+	TArray<AActor*> Struck;
+	auto Feel = [&](AActor* Walker, const UCapsuleComponent* Body, double Pace, double Kg, bool bCreeping)
 	{
-		const UCapsuleComponent* Body = Walker->GetCapsuleComponent();
 		const FVector There = Walker->GetActorLocation();
 		// Feet on this ground: not on a rock above it, not falling past.
 		if (FMath::Abs(There.Z - Body->GetScaledCapsuleHalfHeight() - Ground) > 120.0) return;
 		const double Gap = FVector::Dist2D(There, Here) - Body->GetScaledCapsuleRadius();
 		if (bAngry ? Gap <= QRFaunaTraits::NeedleReachCm
-			: QRFaunaTraits::NeedleFeels(Gap, Walker->GetVelocity().Size2D(), bCreeping, Kg)) Struck.Add(Walker);
+			: QRFaunaTraits::NeedleFeels(Gap, Pace, bCreeping, Kg)) Struck.Add(Walker);
 	};
 
 	for (auto It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
@@ -94,25 +94,40 @@ void AQRWildlife_NeedleMaw::Strike(bool bAngry)
 		AQRCharacter* Person = PC ? Cast<AQRCharacter>(PC->GetPawn()) : nullptr;
 		// Someone in a saddle is not what touches the ground.
 		if (!Person || Person->GetAttachParentActor() || !Person->Survival || Person->Survival->bIsDead) continue;
-		Feel(Person, 80.0, Person->bIsCrouched);
+		Feel(Person, Person->GetCapsuleComponent(), Person->GetVelocity().Size2D(), 80.0, Person->bIsCrouched);
 	}
 	for (TActorIterator<AQRWildlifeBase> It(GetWorld()); It; ++It)
 	{
 		if (*It == this || It->IsDead() || It->IsDormant() || It->IsConcealed() || It->SpeciesId == SpeciesId) continue;
-		Feel(*It, It->MassKg, false);
+		Feel(*It, It->GetCapsuleComponent(), It->GetVelocity().Size2D(), It->MassKg, false);
+	}
+	const double Now = GetWorld()->GetTimeSeconds();
+	for (auto It = Treads.CreateIterator(); It; ++It)
+	{
+		if (!It.Key().IsValid() || Now - It.Value().When > 2.0) It.RemoveCurrent();
+	}
+	for (TActorIterator<AQRNPCActor> It(GetWorld()); It; ++It)
+	{
+		const FVector There = It->GetActorLocation();
+		if (FVector::DistSquared2D(There, Here) > FMath::Square(4.0 * QRFaunaTraits::NeedleReachCm)) continue;
+		if (It->IsHidden() || !It->CapsuleComp || !It->Survival || It->Survival->bIsDead) continue;
+		const FTread* Last = Treads.Find(*It);
+		const double Pace = Last && Now > Last->When ? FVector::Dist2D(There, Last->At) / (Now - Last->When) : 0.0;
+		Treads.Add(*It, FTread{ There, Now });
+		Feel(*It, It->CapsuleComp, Pace, 80.0, false);
 	}
 	if (Struck.IsEmpty()) return;
 
 	Emerge();
 	SetAIState(EQRWildlifeAIState::Attacking);
 	Voice(EVoice::Charge);
-	for (APawn* Who : Struck)
+	for (AActor* Who : Struck)
 	{
 		if (IsValid(Who)) Stab(Who);
 	}
 }
 
-void AQRWildlife_NeedleMaw::Stab(APawn* Who)
+void AQRWildlife_NeedleMaw::Stab(AActor* Who)
 {
 	if (AQRWildlifeBase* Animal = Cast<AQRWildlifeBase>(Who))
 	{
@@ -120,14 +135,15 @@ void AQRWildlife_NeedleMaw::Stab(APawn* Who)
 		return;
 	}
 	const AQRCharacter* Person = Cast<AQRCharacter>(Who);
-	UQRSurvivalComponent* Vitals = Person ? Person->Survival.Get() : nullptr;
+	const AQRNPCActor* Other = Cast<AQRNPCActor>(Who);
+	UQRSurvivalComponent* Vitals = Person ? Person->Survival.Get() : Other ? Other->Survival.Get() : nullptr;
 	const float Before = Vitals ? Vitals->Health : 0.0f;
 	UGameplayStatics::ApplyDamage(Who, AttackDamage, GetController(), this, nullptr);
 	// A shield or good armour that stopped the needles also stops the wound.
 	if (!Vitals || Vitals->bIsDead || Before - Vitals->Health < Vitals->BleedInjuryMinDamage ||
 		FMath::FRand() >= QRFaunaTraits::NeedleBleedChance) return;
 	Vitals->AddInjury(EQRInjuryType::Bleeding, EQRInjurySeverity::Severe);
-	Tell(Person, FText::FromString(TEXT("A needle went deep. Bandage it before you bleed out.")));
+	if (Person) Tell(Person, FText::FromString(TEXT("A needle went deep. Bandage it before you bleed out.")));
 }
 
 void AQRWildlife_NeedleMaw::ShowBuried(bool bBuried)

@@ -262,6 +262,13 @@ void UQRResearchWidget::NativeTick(const FGeometry& InGeometry, float DeltaTime)
 	if (RefreshAccum >= 0.5f)
 	{
 		RefreshAccum = 0.0f;
+		// The bench was left behind or taken apart.
+		const APawn* Me = GetOwningPlayerPawn();
+		if (!Me || !IsValid(Bench) || !Bench->Crafting || !Bench->Crafting->IsWithinReachOf(*Me))
+		{
+			HandleClose();
+			return;
+		}
 		RefreshDynamic();
 	}
 }

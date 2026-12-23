@@ -430,8 +430,11 @@ void UQRRaidPartyAI::Fight(float DeltaTime)
 	UQRSurvivalComponent* TSurv = T ? T->FindComponentByClass<UQRSurvivalComponent>() : nullptr;
 	// The dog, or any other animal that bit them.
 	AQRWildlifeBase* Beast = Cast<AQRWildlifeBase>(T);
+	// A sentry turret that shoots at them.
+	AQRDefencePiece* Turret = Cast<AQRDefencePiece>(T);
 	// A target that died, or slipped into a shelter, stops being one.
-	if (!T || T->IsHidden() || (TSurv && TSurv->bIsDead) || (Beast && (Beast->IsDead() || Beast->IsDown())))
+	if (!T || T->IsHidden() || (TSurv && TSurv->bIsDead) || (Beast && (Beast->IsDead() || Beast->IsDown()))
+		|| (Turret && !Turret->CanBeHit()))
 	{
 		CurrentTarget = nullptr;
 		SetState(EQRRaidPartyState::Marching);
@@ -513,6 +516,11 @@ void UQRRaidPartyAI::Fight(float DeltaTime)
 			Beast->TakeDamage_Wildlife(AttackDamage, Body);
 			SecondsSinceHit = 0.0f;
 		}
+		else if (Turret && Turret->HasAuthority())
+		{
+			Turret->TakeBlow(QRDefence::Blow(TierOf(ExperienceTier)), Body);
+			SecondsSinceHit = 0.0f;
+		}
 	}
 	FaceTo(T->GetActorLocation());
 }
@@ -540,6 +548,7 @@ bool UQRRaidPartyAI::ShootAt(AActor& Target, bool bOnPost)
 		bDealtDamage = true;
 	}
 	else if (AQRWildlifeBase* Beast = Cast<AQRWildlifeBase>(&Target)) Beast->TakeDamage_Wildlife(QRDefence::ShotDamage, Body);
+	else if (AQRDefencePiece* Turret = Cast<AQRDefencePiece>(&Target)) Turret->TakeBlow(QRDefence::ShotDamage, Body);
 	return true;
 }
 

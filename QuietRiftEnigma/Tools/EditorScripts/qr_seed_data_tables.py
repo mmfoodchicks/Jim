@@ -354,6 +354,12 @@ DEFENCE_PIECES = [
      [("MAT_BRANCH", 4), ("MAT_FIBER_BUNDLE", 6), ("MAT_GLASSBARK_LOG", 2)]),
     ("PLACE_AMMUNITION_LOCKER", "Ammunition Locker", "/Engine/BasicShapes/Cube.Cube", "RS_ARMORY_T0",
      [("MAT_SCRAP_METAL", 6), ("MAT_GLASSBARK_PLANK", 2), ("CMP_FASTENER_SET", 1)]),
+    ("BLD_GUN_NEST", "Gun Nest", "/Engine/BasicShapes/Cube.Cube", "RS_FIREARMS_T2",
+     [("MAT_FIBER_BUNDLE", 12), ("MAT_GLASSBARK_LOG", 4), ("MAT_STONE_BLOCK", 6),
+      ("CMP_RECEIVER_FRAME", 1), ("CMP_BARREL_ASSEMBLY", 1), ("CMP_BOLT_GROUP", 1)]),
+    ("PL_SENTRY_TURRET_T4", "Sentry Turret", "/Engine/BasicShapes/Cube.Cube", "TN_SENTRY_T4",
+     [("CMP_PLATE_PANEL", 6), ("CMP_RECEIVER_FRAME", 1), ("CMP_BARREL_ASSEMBLY", 1),
+      ("CMP_GEAR_SET", 2), ("CMP_BEARING_SET", 2), ("CMP_CIRCUIT_BOARD", 2), ("CMP_OPTIC_LENS", 1)]),
 ]
 # The gate is a cabin frame piece (AQRFramePiece::Plans has the same row), so
 # it needs no class. It wears the planked door until it has its own model.

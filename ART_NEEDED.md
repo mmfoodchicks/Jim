@@ -28,6 +28,9 @@ stops the game from running. Add a line whenever code ships with a stand-in.
 | `SM_PWR_SOLAR_ARRAY` | 2.4 x 1.6 x 1.8 m, 30° tilt | existing mesh |
 | `SM_PWR_WIND_SPIRE` | 1.2 x 1.2 x 6 m, turning rotor in the top 2 m | existing mesh |
 | `SM_PWR_BATTERY_BANK` | 1.2 x 0.6 x 1 m | existing mesh |
+| Gun nest: sandbags round a mounted rifle | 2.8 x 2.9 x 1 m | Vanguard barricades stretched, a pillar, the DMR at 1.9 m |
+| Sentry turret, whole and wrecked | 0.9 x 0.9 x 1.6 m | floor plate, pillar, crate, the DMR at 1.5 m, a wall camera; a wreck looks like a whole one |
+| Muzzle flash and tracer of mounted guns | small | nothing |
 | `SM_PWR_RELAY` | 0.3 x 0.3 x 3.5 m pole | existing mesh |
 | `SM_PWR_FLOODLIGHT_POST` | 0.4 x 0.4 x 3.4 m | existing mesh |
 | `SM_PWR_HEATER` | 0.8 x 0.4 x 0.7 m | existing mesh |
@@ -153,6 +156,8 @@ canopy, the moon and Jupiter as seen from orbit. Names and rules:
 | Feminine kit as pieces `SKM_QRF_*` for the 169 cm body; `SKM_QRM_Head_02..`, `SKM_QRM_Hair_01..`, `SKM_QRM_Beard_01..` for the masculine one | the creator lists them by itself once files with these names exist |
 | Courier of the Concordat | the raiders' dark kit today |
 | Lying down, asleep, getting up (third person) | the standing body laid on its back today |
+| Medic's bag, and hands at work on somebody (loop of about 3 s) | 0.3 x 0.2 x 0.2 m; nothing in the hands and the standing pose today |
+| Hanging food on the rack and taking it down (2 s); climbing up and down a watch post | they stand still, or step up, today |
 | A hand in the pack (first person), 2 to 3 seconds | a bar and a line on the HUD today |
 
 ## Weather
@@ -170,6 +175,8 @@ canopy, the moon and Jupiter as seen from orbit. Names and rules:
 | What | Stand-in today |
 |---|---|
 | Dust storm, vent rumble, magnetic hum, ice fog, the wind before a storm | one wind loop for all; heat has none |
+| A bell for a drill, about 1 s | the raid alarm |
+| Burst of a mounted gun; motor of a sentry turret | one ordinary shot for each burst; no motor |
 | A call for each animal, warning sounds for hunters | shared pack sounds |
 | Dog: bark, growl, whine | one creature call at a higher pitch |
 | A whistle, a trough being filled, a wooden gate swinging, the voices of penned animals | pack sounds pitched, or nothing |

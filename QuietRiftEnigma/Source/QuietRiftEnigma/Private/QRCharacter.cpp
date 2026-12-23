@@ -240,7 +240,6 @@ AQRCharacter::AQRCharacter()
 		BiomeAmbient->VolumeMultiplier = 0.5f;
 	}
 
-	WildlifeActorClass = AQRWildlifeActor::StaticClass();
 
 	SurvivorId = FName("PLR_0001");
 }
@@ -252,6 +251,7 @@ void AQRCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLife
 	DOREPLIFETIME_CONDITION(AQRCharacter, bIsOverEncumbered, COND_OwnerOnly);
 	DOREPLIFETIME_CONDITION(AQRCharacter, bEnsnared, COND_OwnerOnly);
 	DOREPLIFETIME(AQRCharacter, bLiesDown);
+	DOREPLIFETIME_CONDITION(AQRCharacter, bHeldForWorldBuild, COND_OwnerOnly);
 	DOREPLIFETIME_CONDITION(AQRCharacter, bAgreesToNight, COND_OwnerOnly);
 	DOREPLIFETIME(AQRCharacter, PlayerIdentity);
 	DOREPLIFETIME_CONDITION(AQRCharacter, SwingSerial, COND_SkipOwner);
@@ -263,6 +263,7 @@ void AQRCharacter::PawnClientRestart()
 
 	APlayerController* PC = Cast<APlayerController>(GetController());
 	if (!PC || !PC->IsLocalController()) return;
+	if (HasActorBegunPlay()) SetUpForLocalPlayer();   // the pawn was here before its controller
 
 	// Input after travel / possession. ClientRestart already reset the
 	// ignore-input counters; do it again in case a modal close path or a
@@ -300,6 +301,12 @@ void AQRCharacter::SetHeldForWorldBuild(bool bHeld)
 		return;
 	}
 
+	EndWorldBuildHold();
+	QRBoot::Mark(FString::Printf(TEXT("pawn %s released from the world-build hold"), *GetName()));
+}
+
+void AQRCharacter::EndWorldBuildHold()
+{
 	// Release: fall onto the (now built) ground, vitals and damage back on.
 	if (UCharacterMovementComponent* CMC = GetCharacterMovement())
 	{
@@ -318,11 +325,10 @@ void AQRCharacter::SetHeldForWorldBuild(bool bHeld)
 		if (PC->IsLocalController())
 		{
 			PC->ResetIgnoreInputFlags();
-			EnableInput(PC);
+			if (!Survival || !Survival->bIsDead) EnableInput(PC);
 			QRUIInput::ReturnToGame(PC);
 		}
 	}
-	QRBoot::Mark(FString::Printf(TEXT("pawn %s released from the world-build hold"), *GetName()));
 }
 
 void AQRCharacter::ApplyWorldBuildHoldState()
@@ -407,6 +413,8 @@ void AQRCharacter::BeginPlay()
 				if (auto* Drop=GetWorld()->SpawnActor<AQRWorldItem>(AQRWorldItem::StaticClass(),At,FRotator::ZeroRotator,Params))
 				{
 					Drop->InitializeFrom(Def,Quantity);
+					// A gun made by hand is empty on the ground too.
+					if (HandCrafting && HandCrafting->OutputIsSpecial(Def)) Drop->CaptureInstanceState(HandCrafting->NewOutput(this,Def,Quantity));
 					NotifyHUD(FText::FromString(FString::Printf(TEXT("Pack full. %s dropped nearby."),*Def->DisplayName.ToString())));
 				}
 			});
@@ -418,36 +426,6 @@ void AQRCharacter::BeginPlay()
 	{
 		MeshBaseRelLocation = M->GetRelativeLocation();
 		MeshBaseRelRotation = M->GetRelativeRotation();
-	}
-
-	// Fill any unset input action slots + build a runtime mapping context
-	// with sensible defaults (WASD / mouse / F / G / Tab / 1-9 / etc).
-	// If DefaultMappingContext is authored in BP it keeps higher priority.
-	UQRInputDefaults::Apply(this);
-
-	// Add the authored mapping context if there is one — Apply() already
-	// pushed its runtime context at lower priority.
-	if (APlayerController* PC = Cast<APlayerController>(GetController()))
-	{
-		if (UEnhancedInputLocalPlayerSubsystem* Subsystem =
-			ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(PC->GetLocalPlayer()))
-		{
-			// Priority 100 so the authored (or promoted-runtime) default
-			// context outranks the raw runtime context Apply() adds at 0.
-			// The old 0-vs-50 arrangement was inverted: runtime defaults
-			// silently overrode any BP-authored rebinds.
-			if (DefaultMappingContext)
-				Subsystem->AddMappingContext(DefaultMappingContext, 100);
-		}
-
-		// Force input back to GameOnly. AQRMainMenuGameMode leaves the PC
-		// in InputModeUIOnly with the cursor visible; non-seamless OpenLevel
-		// is *supposed* to give us a fresh PC but in PIE the state often
-		// leaks through, leaving WASD/Tab/etc. routed to nothing.
-		PC->SetInputMode(FInputModeGameOnly());
-		PC->bShowMouseCursor       = false;
-		PC->SetIgnoreLookInput(false);
-		PC->SetIgnoreMoveInput(false);
 	}
 
 	// Initialize faction as player faction
@@ -469,32 +447,6 @@ void AQRCharacter::BeginPlay()
 		}
 	}
 
-	// Apply the rest of the persisted user settings — these used to be
-	// write-only: the sliders saved to config but nothing ever read it
-	// back at boot (and sensitivity was never read at all).
-	if (IsLocallyControlled())
-	{
-		const TCHAR* Section = TEXT("/Script/QuietRiftEnigma.UserSettings");
-		float SensCfg = 1.0f;
-		if (GConfig->GetFloat(Section, TEXT("MouseSensitivity"), SensCfg, GGameUserSettingsIni))
-		{
-			MouseSensitivityMult = FMath::Clamp(SensCfg, 0.1f, 4.0f);
-		}
-		float FOVCfg = 0.0f;
-		if (GConfig->GetFloat(Section, TEXT("FieldOfView"), FOVCfg, GGameUserSettingsIni) && CachedView)
-		{
-			CachedView->BaseFOV = FMath::Clamp(FOVCfg, 60.0f, 120.0f);
-		}
-		float VolCfg = 1.0f;
-		if (GConfig->GetFloat(Section, TEXT("MasterVolume"), VolCfg, GGameUserSettingsIni) && GEngine)
-		{
-			if (FAudioDevice* AD = GEngine->GetMainAudioDeviceRaw())
-			{
-				AD->SetTransientPrimaryVolume(FMath::Clamp(VolCfg, 0.0f, 1.0f));
-			}
-		}
-	}
-
 	// Held-item mesh follows the inventory's HandSlot. Refresh once on
 	// spawn and whenever the inventory changes.
 	if (Inventory)
@@ -503,6 +455,7 @@ void AQRCharacter::BeginPlay()
 		Inventory->OnInventoryChanged.AddDynamic(this, &AQRCharacter::RefreshHeldItemMesh);
 		Inventory->OnInventoryChanged.AddDynamic(this, &AQRCharacter::RefreshArmour);
 		UQRInventoryComponent::InDanger = &AQRCharacter::HasToHurry;
+		UQRInventoryComponent::MayAct = &AQRCharacter::MayAct;
 		if (HasAuthority())
 			Inventory->OnRefused.AddWeakLambda(this, [this](const FText& Why) { NotifyHUD(Why, EQRNote::Refused); });
 	}
@@ -550,70 +503,9 @@ void AQRCharacter::BeginPlay()
 		}
 	}
 
-	// Spawn the runtime UI on the local player. Skip on dedicated server
-	// pawns and remote clients (each client makes its own).
-	APlayerController* LocalPC = Cast<APlayerController>(GetController());
-	if (LocalPC && LocalPC->IsLocalController())
-	{
-		if (HotbarHUDClass)
-		{
-			HotbarHUD = CreateWidget<UQRHotbarHUDWidget>(LocalPC, HotbarHUDClass);
-			if (HotbarHUD)
-			{
-				HotbarHUD->AddToViewport(/*ZOrder*/ 10);
-				HotbarHUD->Bind(Hotbar);
-			}
-		}
-		if (CreativeBrowserClass)
-		{
-			CreativeBrowser = CreateWidget<UQRCreativeBrowserWidget>(LocalPC, CreativeBrowserClass);
-			if (CreativeBrowser)
-			{
-				CreativeBrowser->AddToViewport(/*ZOrder*/ 50);
-				CreativeBrowser->SetVisibility(ESlateVisibility::Collapsed);
-				CreativeBrowser->Bind(Hotbar);
-			}
-		}
-		if (VitalsHUDClass && Survival)
-		{
-			VitalsHUD = CreateWidget<UQRVitalsHUDWidget>(LocalPC, VitalsHUDClass);
-			if (VitalsHUD)
-			{
-				VitalsHUD->AddToViewport(/*ZOrder*/ 10);
-				VitalsHUD->Bind(Survival);
-			}
-		}
-		if (AmmoHUDClass && Weapon)
-		{
-			AmmoHUD = CreateWidget<UQRAmmoHUDWidget>(LocalPC, AmmoHUDClass);
-			if (AmmoHUD)
-			{
-				AmmoHUD->AddToViewport(/*ZOrder*/ 10);
-				AmmoHUD->Bind(Weapon, Hotbar, Inventory);
-			}
-		}
-		if (ScopeOverlayClass && CachedView)
-		{
-			ScopeOverlay = CreateWidget<UQRScopeOverlayWidget>(LocalPC, ScopeOverlayClass);
-			if (ScopeOverlay)
-			{
-				ScopeOverlay->AddToViewport(/*ZOrder*/ 400);
-				ScopeOverlay->Bind(CachedView);
-			}
-		}
-		// Mission tracker. It reads the replicated colony board; the director
-		// itself only exists on the host.
-		if (MissionHUDClass)
-		{
-			MissionHUD = CreateWidget<UQRMissionHUDWidget>(LocalPC, MissionHUDClass);
-			if (MissionHUD)
-			{
-				MissionHUD->AddToViewport(/*ZOrder*/ 10);
-				const AQRGameMode* GM = GetWorld() ? GetWorld()->GetAuthGameMode<AQRGameMode>() : nullptr;
-				MissionHUD->Bind(GM ? GM->MissionDirector.Get() : nullptr);
-			}
-		}
-	}
+	// Keys, settings and screens of whoever plays this pawn on this machine.
+	SetUpForLocalPlayer();
+	if (!HasAuthority() && bHeldForWorldBuild) ApplyWorldBuildHoldState();
 
 	// Pull any pending save snapshot from the game mode (server only —
 	// it owns the save state; clients get vitals via replication and
@@ -1017,33 +909,14 @@ void AQRCharacter::ScanForInteractable()
 void AQRCharacter::TryInteract()
 {
 	if (AreControlsLocked()) return;
-	if (UQRMountHusbandryComponent::HandleInteractKey(this)) return;   // F while riding: get off
-	if (SettlementPanel && SettlementPanel->IsInViewport()) { SettlementPanel->Close(); return; }
-	// F while an interaction overlay is open closes it (toggle) and
-	// restores game input. Without this the bench stacked a fresh widget
-	// per press and the dialogue overlay had no exit at all.
-	if ((CraftingWidgetOpen && CraftingWidgetOpen->IsInViewport()) ||
-		(ResearchWidgetOpen && ResearchWidgetOpen->IsInViewport()) ||
-		(DialogueWidgetOpen && DialogueWidgetOpen->IsInViewport()) ||
-		(ColonistTalkOpen   && ColonistTalkOpen->IsInViewport()))
+	// F closes the screen that F opened. Under any other it does nothing.
+	if (const UUserWidget* Top = GetTopOpenModal())
 	{
-		if (CraftingWidgetOpen) CraftingWidgetOpen->RemoveFromParent();
-		if (ResearchWidgetOpen) ResearchWidgetOpen->RemoveFromParent();
-		if (DialogueWidgetOpen) DialogueWidgetOpen->RemoveFromParent();
-		if (ColonistTalkOpen)   ColonistTalkOpen->RemoveFromParent();
-		CraftingWidgetOpen = nullptr;
-		ResearchWidgetOpen = nullptr;
-		DialogueWidgetOpen = nullptr;
-		ColonistTalkOpen   = nullptr;
-		if (APlayerController* PC = Cast<APlayerController>(GetController()))
-		{
-			if (PC->IsLocalController())
-			{
-				QRUIInput::ReturnToGame(PC);
-			}
-		}
+		if (Top != InventoryGrid && Top != CodexWidget && Top != MapWidget && Top != PauseMenu && Top != SettingsWidgetOpen
+			&& Top != BuildSelectorOpen && Top != CreativeBrowser) CloseTopScreen();
 		return;
 	}
+	if (UQRMountHusbandryComponent::HandleInteractKey(this)) return;   // F while riding: get off
 
 	ScanForInteractable();
 	// The rope in hand: F does what the prompt offers; with none on screen it lets go.
@@ -1223,7 +1096,7 @@ void AQRCharacter::OnFireReleased()
 void AQRCharacter::TryFireWeapon()
 {
 	if (!Weapon || !FirstPersonCamera) return;
-	if (IsToolSwapping()) return;
+	if (IsToolSwapping() || !CanAct()) return;
 
 	// Client-side rate-of-fire pace gate. Keeps full-auto from spamming a
 	// Server_Fire RPC + recoil kick every frame, and enforces the bolt /
@@ -1338,7 +1211,7 @@ void AQRCharacter::TryFireWeapon()
 void AQRCharacter::Server_Fire_Implementation(FVector TraceStart, FVector TraceForward,
 	bool bIsAimed, bool bIsMoving)
 {
-	if (!Weapon || IsToolSwapping()) return;
+	if (!Weapon || IsToolSwapping() || !CanAct()) return;
 	// The client names its own muzzle. Believe it only near this pawn's
 	// eyes; otherwise fire from where the server has them.
 	const FVector Eye = FirstPersonCamera ? FirstPersonCamera->GetComponentLocation()
@@ -1395,7 +1268,7 @@ void AQRCharacter::Server_Reload_Implementation()
 
 void AQRCharacter::DoReload()
 {
-	if (!Weapon || IsToolSwapping()) return;
+	if (!Weapon || IsToolSwapping() || !CanAct()) return;
 
 	// R works a jam loose. It takes a few seconds; the weapon says when it
 	// is done.
@@ -1512,7 +1385,7 @@ void AQRCharacter::Server_ColonistTalk_Implementation(int32 Number, AQRNPCColoni
 void AQRCharacter::DoColonistTalk(AQRNPCColonist* Colonist, uint8 Cmd)
 {
 	// Same reach as the menu's own auto-close, plus lag slack.
-	if (!Colonist || Cmd > static_cast<uint8>(EQRColonistTalkCmd::NextRole) ||
+	if (!Colonist || !CanAct() || Cmd > static_cast<uint8>(EQRColonistTalkCmd::NextRole) ||
 		FVector::Dist(Colonist->GetActorLocation(), GetActorLocation()) > 1000.0f)
 	{
 		return;
@@ -1541,7 +1414,7 @@ void AQRCharacter::ShowColonistReply(AQRNPCColonist* Colonist, const FText& Repl
 
 void AQRCharacter::DoInteract(AActor* Target)
 {
-	if (!Target) return;
+	if (!Target || !CanAct()) return;   // the dead open no doors
 	OnInteract.Broadcast(Target);
 	if (Target->Implements<UQRInteractable>() && IQRInteractable::Execute_CanInteract(Target, this))
 	{
@@ -1974,6 +1847,9 @@ void AQRCharacter::UpdateInteractPrompt(AActor* Target)
 		const AQRWildlifeBase* Animal = Cast<AQRWildlifeBase>(Target);
 		Verb = IQRInteractable::Execute_GetInteractPrompt(Target, this);
 		if (Animal) Name = Animal->InteractName();
+		if (UQRMountHusbandryComponent::Nameable(*this, Target) &&
+			Target->FindComponentByClass<UQRMountHusbandryComponent>()->HasGivenName())
+			Name = FText::FromString(Name.ToString() + TEXT("   (H: name it)"));
 		// Some name the key themselves, in the middle of what they say.
 		bShowKey = IQRInteractable::Execute_CanInteract(Target, this) && !Verb.ToString().Contains(TEXT("F: "));
 	}
@@ -2150,7 +2026,7 @@ void AQRCharacter::OnDropPressed()
 		}
 		return;
 	}
-	TryDropHeld();
+	if (!GetTopOpenModal()) TryDropHeld();   // not out of the hand while reading a screen
 }
 
 void AQRCharacter::TryDropHeld()
@@ -2171,29 +2047,36 @@ void AQRCharacter::TryDropHeld()
 			return;
 		}
 		UQRItemInstance* Seen = Inventory ? Inventory->HandSlot.Get() : nullptr;
-		if (const int32 Number = Seen ? Inventory->Ask(Seen) : 0) Server_DropHeld(Number, Seen);
+		if (const int32 Number = Seen ? Inventory->Ask(Seen) : 0) Server_DropHeld(Number, Seen, bIsCrouched);
 		return;
 	}
-	DoDropHeld();
+	DoDropHeld(bIsCrouched);
 }
 
-void AQRCharacter::Server_DropHeld_Implementation(int32 Number, UQRItemInstance* Seen)
+void AQRCharacter::Server_DropHeld_Implementation(int32 Number, UQRItemInstance* Seen, bool bOne)
 {
 	// Only what the guest saw in the hand, not what a swap has put there since.
-	if (Inventory && Inventory->Accept(Number) && Seen && Inventory->HandSlot == Seen) DoDropHeld();
+	if (Inventory && Inventory->Accept(Number) && Seen && Inventory->HandSlot == Seen) DoDropHeld(bOne);
 }
 
-void AQRCharacter::DoDropHeld()
+void AQRCharacter::DoDropHeld(bool bOne)
 {
-	if (!Hotbar || !Inventory) return;
+	if (!Hotbar || !Inventory || !CanAct()) return;
 
 	// What is in the hand, whether or not it sits on the quick bar.
 	UQRItemInstance* Held = Inventory->HandSlot.Get();
 	const UQRItemDefinition* Def = (Held && Held->IsValid()) ? Held->Definition.Get() : nullptr;
 
 	// Wildlife — spawn in front of the player and decrement one unit.
-	if (Def && Def->Category == EQRItemCategory::Wildlife && WildlifeActorClass)
+	if (Def && Def->Category == EQRItemCategory::Wildlife)
 	{
+		UClass* SpeciesCls = AQRWildlifeActor::AnimalOf(Def->ItemId);
+		if (!SpeciesCls)
+		{
+			// Six old names in the creative list never got an animal.
+			NotifyHUD(FText::FromString(TEXT("That animal does not live here.")), EQRNote::Refused);
+			return;
+		}
 		// Ground-trace the spawn point: the old fixed -30 cm offset left
 		// creative-spawned animals hovering at chest height forever.
 		FVector SpawnLoc = GetActorLocation() + GetActorForwardVector() * 300.0f;
@@ -2212,45 +2095,10 @@ void AQRCharacter::DoDropHeld()
 		Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
 		Params.Owner = this;
 
-		// Prefer the REAL species pawn — AI controller, herds, predator/
-		// prey hunting, proper gravity. The legacy static wanderer (no AI,
-		// Z pinned at spawn) is only the fallback for wildlife items with
-		// no matching AQRWildlifeBase subclass.
-		UClass* SpeciesCls = nullptr;
+		const float HoistCm = FMath::Max(GetDefault<AQRWildlifeBase>(SpeciesCls)->BodyHeightMeters, 0.5f) * 100.0f;
+		if (GetWorld()->SpawnActor<AQRWildlifeBase>(SpeciesCls,
+				SpawnLoc + FVector(0, 0, HoistCm), GetActorRotation(), Params))
 		{
-			TArray<UClass*> Derived;
-			GetDerivedClasses(AQRWildlifeBase::StaticClass(), Derived, true);
-			for (UClass* C : Derived)
-			{
-				if (C->HasAnyClassFlags(CLASS_Abstract)) continue;
-				const AQRWildlifeBase* CDO = C->GetDefaultObject<AQRWildlifeBase>();
-				if (CDO && CDO->SpeciesId == Def->ItemId)
-				{
-					SpeciesCls = C;
-					break;
-				}
-			}
-		}
-
-		if (SpeciesCls)
-		{
-			const AQRWildlifeBase* CDO = SpeciesCls->GetDefaultObject<AQRWildlifeBase>();
-			const float HoistCm = FMath::Max(CDO ? CDO->BodyHeightMeters : 1.0f, 0.5f) * 100.0f;
-			if (GetWorld()->SpawnActor<AQRWildlifeBase>(SpeciesCls,
-					SpawnLoc + FVector(0, 0, HoistCm), GetActorRotation(), Params))
-			{
-				Inventory->ConsumeInstance(Held, 1);
-			}
-			return;
-		}
-
-		if (AQRWildlifeActor* Animal = GetWorld()->SpawnActor<AQRWildlifeActor>(
-				WildlifeActorClass, SpawnLoc + FVector(0, 0, 40.0f), GetActorRotation(), Params))
-		{
-			Animal->InitializeFrom(Def, 1);
-			// Drops are creative-mode: don't make the animal flee the
-			// player or you get the marching-mirror effect.
-			Animal->bIgnorePlayer = true;
 			Inventory->ConsumeInstance(Held, 1);
 		}
 		return;
@@ -2270,8 +2118,8 @@ void AQRCharacter::DoDropHeld()
 		return;
 	}
 
-	// Default: drop as a world item.
-	Hotbar->DropInstance(Held, -1);
+	// Default: drop as a world item, the whole stack or one of it.
+	Hotbar->DropInstance(Held, bOne ? 1 : -1);
 }
 
 void AQRCharacter::OpenBuildMenu()
@@ -2311,7 +2159,9 @@ void AQRCharacter::OnInventoryPressed()
 	APlayerController* PC = Cast<APlayerController>(GetController());
 	if (!PC || !PC->IsLocalController()) return;
 
-	// Toggle behavior: close if already open, otherwise mount.
+	// It opens over a bench or a talk, never behind the journal, the map or the menu.
+	const UUserWidget* Top = GetTopOpenModal();
+	if (Top && (Top == CodexWidget || Top == MapWidget || Top == PauseMenu || Top == SettingsWidgetOpen)) return;
 	if (InventoryGrid && InventoryGrid->IsInViewport())
 	{
 		InventoryGrid->RemoveFromParent();
@@ -2334,6 +2184,8 @@ void AQRCharacter::OnCodexPressed()
 	APlayerController* PC = Cast<APlayerController>(GetController());
 	if (!PC || !PC->IsLocalController()) return;
 
+	const UUserWidget* Top = GetTopOpenModal();
+	if (Top && (Top == PauseMenu || Top == SettingsWidgetOpen)) return;
 	if (CodexWidget && CodexWidget->IsInViewport())
 	{
 		CodexWidget->RemoveFromParent();
@@ -2359,8 +2211,11 @@ void AQRCharacter::OnMapPressed()
 {
 	APlayerController* PC = Cast<APlayerController>(GetController());
 	if (!PC || !PC->IsLocalController()) return;
-	if (MapWidget && MapWidget->IsInViewport()) { MapWidget->Close(); return; }
-	if (GetTopOpenModal()) return;
+	if (const UUserWidget* Top = GetTopOpenModal())
+	{
+		if (Top == MapWidget) MapWidget->Close();
+		return;
+	}
 	if (UQRMapDirector::PlayableRadiusM(this)<=0.0)   // the ship, a test level
 	{
 		NotifyHUD(NSLOCTEXT("QR","NoMapHere","There's nothing to draw a map of here."));
@@ -2397,11 +2252,9 @@ void AQRCharacter::OnCraftPressed()
 	}
 
 	// Toggle. Shares the bench overlay's slot, so F / Esc close it too.
-	if (CraftingWidgetOpen && CraftingWidgetOpen->IsInViewport())
+	if (const UUserWidget* Top = GetTopOpenModal())
 	{
-		CraftingWidgetOpen->RemoveFromParent();
-		CraftingWidgetOpen = nullptr;
-		QRUIInput::ReturnToGame(PC);
+		if (Top == CraftingWidgetOpen) CloseTopScreen();
 		return;
 	}
 	if (!CraftingWidgetClass || !HandCrafting) return;
@@ -2428,6 +2281,7 @@ void AQRCharacter::QR_StudyItem(FName Id)
 			const FName Category = Existing.Category.IsNone()
 				? FName(TEXT("Item"))
 				: Existing.Category;
+			const FQRMissionDoer Credit(this);
 			Codex->Record(Id, Category, DisplayName, EQRCodexDiscoveryState::Known);
 		}
 	}
@@ -2488,21 +2342,34 @@ void AQRCharacter::QR_OpenSettings()
 
 UUserWidget* AQRCharacter::GetTopOpenModal() const
 {
-	// Highest Z order first, so the re-focused modal is the one on top.
-	if (SettingsWidgetOpen && SettingsWidgetOpen->IsInViewport()) return SettingsWidgetOpen.Get();
-	if (PauseMenu          && PauseMenu->IsInViewport())          return PauseMenu.Get();
-	if (CodexWidget        && CodexWidget->IsInViewport())        return CodexWidget.Get();
-	if (MapWidget          && MapWidget->IsInViewport())          return MapWidget.Get();
-	if (InventoryGrid      && InventoryGrid->IsInViewport())      return InventoryGrid.Get();
-	if (SettlementPanel && SettlementPanel->IsInViewport()) return SettlementPanel.Get();
-	if (BuildSelectorOpen  && BuildSelectorOpen->IsInViewport())  return BuildSelectorOpen.Get();
-	if (ResearchWidgetOpen && ResearchWidgetOpen->IsInViewport()) return ResearchWidgetOpen.Get();
-	if (CraftingWidgetOpen && CraftingWidgetOpen->IsInViewport()) return CraftingWidgetOpen.Get();
-	if (DialogueWidgetOpen && DialogueWidgetOpen->IsInViewport()) return DialogueWidgetOpen.Get();
-	if (ColonistTalkOpen   && ColonistTalkOpen->IsInViewport())   return ColonistTalkOpen.Get();
-	// The creative browser collapses instead of leaving the viewport.
-	if (CreativeBrowser    && CreativeBrowser->IsOpen())          return CreativeBrowser.Get();
+	for (int32 I = OpenScreens.Num() - 1; I >= 0; --I)
+	{
+		// The creative browser collapses instead of leaving the viewport.
+		UUserWidget* One = OpenScreens[I].Get();
+		if (One && One->IsInViewport() && One->GetVisibility() != ESlateVisibility::Collapsed) return One;
+	}
 	return nullptr;
+}
+
+void AQRCharacter::NoteScreen(UUserWidget* Screen)
+{
+	OpenScreens.RemoveAll([Screen](const TWeakObjectPtr<UUserWidget>& One)
+		{ return !One.IsValid() || One.Get() == Screen || !One->IsInViewport(); });
+	OpenScreens.Add(Screen);
+}
+
+void AQRCharacter::CloseTopScreen()
+{
+	UUserWidget* Top = GetTopOpenModal();
+	if (!Top) return;
+	// These four have more to do than to go away.
+	if (Top == CreativeBrowser) { CreativeBrowser->Toggle(); return; }
+	if (Top == SettlementPanel) { SettlementPanel->Close(); return; }
+	if (Top == BuildSelectorOpen) { BuildSelectorOpen->CloseAndReturnToGame(); return; }
+	if (Top == DialogueWidgetOpen) { DialogueWidgetOpen->Leave(); return; }
+	if (Top == PauseMenu) UGameplayStatics::SetGamePaused(this, false);
+	Top->RemoveFromParent();
+	QRUIInput::ReturnToGame(Cast<APlayerController>(GetController()));
 }
 
 void AQRCharacter::OnPausePressed()
@@ -2510,41 +2377,20 @@ void AQRCharacter::OnPausePressed()
 	APlayerController* PC = Cast<APlayerController>(GetController());
 	if (!PC || !PC->IsLocalController()) return;
 
-	// Esc pops the top layer: settings first (it sits over the pause
-	// menu), then the pause menu itself.
-	if (SettingsWidgetOpen && SettingsWidgetOpen->IsInViewport())
+	// Esc closes the screen on top and nothing else, also when a click beside
+	// it took the keys away from it. With none open it is the pause menu.
+	if (GetTopOpenModal())
 	{
-		SettingsWidgetOpen->RemoveFromParent();
-		SettingsWidgetOpen = nullptr;
-		QRUIInput::ReturnToGame(PC);
+		CloseTopScreen();
 		return;
 	}
-
-	if (SettlementPanel && SettlementPanel->IsInViewport()) { SettlementPanel->Close(); return; }
-	const bool bCurrentlyPaused = UGameplayStatics::IsGamePaused(this);
-	if (bCurrentlyPaused)
-	{
-		// Resume — pause widget handles its own teardown via Resume button,
-		// but Esc-while-open should also dismiss it.
-		UGameplayStatics::SetGamePaused(this, false);
-		if (PauseMenu)
-		{
-			PauseMenu->RemoveFromParent();
-			PauseMenu = nullptr;
-		}
-		// F7-2: anything still open under the pause menu keeps focus.
-		QRUIInput::ReturnToGame(PC);
-		return;
-	}
-
 	if (!PauseMenuClass) return;
 	PauseMenu = CreateWidget<UQRPauseMenuWidget>(PC, PauseMenuClass);
-	if (PauseMenu)
-	{
-		PauseMenu->AddToViewport(/*ZOrder*/ 500);
-		UGameplayStatics::SetGamePaused(this, true);
-		QRUIInput::EnterUI(PC, PauseMenu.Get());
-	}
+	if (!PauseMenu) return;
+	PauseMenu->AddToViewport(/*ZOrder*/ 500);
+	// With others in the world it goes on: nobody stops it for the rest.
+	if (GetNetMode() == NM_Standalone) UGameplayStatics::SetGamePaused(this, true);
+	QRUIInput::EnterUI(PC, PauseMenu.Get());
 }
 
 void AQRCharacter::TryUseHeld(bool bPressed)
@@ -2585,6 +2431,7 @@ void AQRCharacter::ApplyLocalADSPreview(bool bPressed)
 	if (!Def) return;
 	if ((Def->Category == EQRItemCategory::Weapon || Def->Category == EQRItemCategory::Attachment) && UseVerb(Held).IsEmpty())
 	{
+		if (AQRDragSled::DraggedBy(this)) return;   // the server says why
 		if (UQRFPViewComponent* View = FindComponentByClass<UQRFPViewComponent>())
 		{
 			View->SetADS(true);
@@ -2618,7 +2465,7 @@ void AQRCharacter::DoUseHeld(bool bPressed)
 		return;
 	}
 
-	if (!Hotbar || IsToolSwapping()) return;   // eat / aim once the item is up
+	if (!Hotbar || IsToolSwapping() || !CanAct()) return;   // eat / aim once the item is up
 	UQRItemInstance* Held = Inventory ? Inventory->HandSlot.Get() : Hotbar->GetActiveItem();
 	const UQRItemDefinition* Def = (Held && Held->IsValid()) ? Held->Definition : nullptr;
 	UE_LOG(LogTemp, Log, TEXT("[QRCharacter] DoUseHeld(pressed) — held=%s def=%s category=%d"),
@@ -2631,6 +2478,11 @@ void AQRCharacter::DoUseHeld(bool bPressed)
 	// with the weapons) is used.
 	if ((Def->Category == EQRItemCategory::Weapon || Def->Category == EQRItemCategory::Attachment) && UseVerb(Held).IsEmpty())
 	{
+		if (AQRDragSled::DraggedBy(this))
+		{
+			NotifyHUD(NSLOCTEXT("QR", "AimRoped", "Your hands are on the rope. F lets go."), EQRNote::Refused);
+			return;
+		}
 		if (UQRFPViewComponent* View = FindComponentByClass<UQRFPViewComponent>())
 		{
 			View->SetADS(true);
@@ -2651,6 +2503,7 @@ void AQRCharacter::OnCreativeBrowserPressed()
 		NotifyHUD(NSLOCTEXT("QR", "CreativeOnly", "Creative mode only."), EQRNote::Refused);
 		return;
 	}
+	if (const UUserWidget* Top = GetTopOpenModal(); Top && Top != CreativeBrowser) return;   // it would open behind it
 	OnCreativeBrowserToggled.Broadcast();
 	if (CreativeBrowser) CreativeBrowser->Toggle();
 }

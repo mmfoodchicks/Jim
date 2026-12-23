@@ -2,6 +2,7 @@
 // person runs (Station) is handed out by AQRNPCColonist::AdvanceTeams.
 // Fires, generators and worn tools are the engineer's round: QRHaulerComponent.
 #include "QRNPCColonist.h"
+#include "QRCampCount.h"
 #include "QRCampFood.h"
 #include "QRColonyActorIndex.h"
 #include "QRColonyBoardComponent.h"
@@ -47,6 +48,26 @@ namespace QRBenchJobs
 			for (const FQRFoodNote& Note : Board->Foods)
 				if (Note.Food==Raw) return Note.CookedHarm>0;
 		return false;
+	}
+	static void TakeUpWork(AQRCraftingBench& Bench,UQRResearchComponent& Research,bool bProjects)
+	{
+		struct FOption { FName Id; float Points; };
+		TArray<FOption> List;
+		if (bProjects)
+		{
+			for (const FQRTechNodeRuntime& Each : Research.TechNodeStates)
+				if (const UQRTechNode* Node=Each.State==EQRTechNodeState::ResearchPending ? Research.GetNodeDefinition(Each.TechNodeId) : nullptr;
+					Node && Research.CanTakePoints(Each.TechNodeId) && Research.GetMissingReferences(Each.TechNodeId).IsEmpty())
+					List.Add({Each.TechNodeId,Node->ResearchPointsRequired-Each.AccumulatedResearchPoints});
+		}
+		else
+			for (const QRMicro::Def& Study : QRMicro::Table)
+				if (const FName Id(ANSI_TO_TCHAR(Study.Id)); Study.Live && Research.GetMicroResearchStacks(Id)<Study.MaxLevels)
+					List.Add({Id,Study.Points-Research.GetMicroPoints(Id)});
+		List.Sort([](const FOption& A,const FOption& B) { return A.Points!=B.Points ? A.Points<B.Points : A.Id.LexicalLess(B.Id); });
+		FText Why;
+		for (const FOption& Each : List)
+			if (bProjects ? Bench.StartProjectFor(Each.Id,nullptr,Why) : Bench.StartStudyFor(Each.Id,nullptr,Why)) return;
 	}
 	// The fire burns, or something in reach would light it.
 	static bool CanBurn(const UQRCraftingComponent& Craft,UQRInventoryComponent* Pack)
@@ -136,10 +157,12 @@ void AQRNPCColonist::TickCookJob()
 				float& Ripest=Turning.FindOrAdd(Item->Definition->ItemId);
 				Ripest=FMath::Max(Ripest,Item->SpoilProgress);
 			}
-	const int32 Target=QRWorkday::MealTarget(CampHeads(this),GM->FoodRationPerColonistPerDay);
+	const int32 Wish=QRCampCount::Wish(this,QRStock::Good::Meals);
+	const int32 Target=QRStock::Want(Wish,QRWorkday::MealTarget(CampHeads(this),GM->FoodRationPerColonistPerDay));
 	if (Dishes>=Target)
 	{
-		if (!Bring()) WorkReport=FString::Printf(TEXT("Two days of meals in store    /    %d rations"),Dishes);
+		if (!Bring()) WorkReport=Wish==0 ? FString(TEXT("No meals wanted, says the stock list")) :
+			FString::Printf(TEXT("%s meals in store    /    %d rations"),Wish<0 ? TEXT("Two days of") : TEXT("Enough"),Dishes);
 		return;
 	}
 
@@ -162,7 +185,7 @@ void AQRNPCColonist::TickCookJob()
 			Ripest=FMath::Max(Ripest,Turning.FindRef(Part.ItemId));
 		}
 		if (Times<1) continue;
-		const float Score=QRWorkday::CookScore(In,Out,Ripest,Row->CraftTimeSeconds);
+		const float Score=QRWorkday::CookScore(In,Out,Ripest,Row->CraftTimeSeconds,TeamFocus);
 		FText Why;
 		if (Score<=BestScore || !Craft->IsRecipeAvailable(Id,Why)) continue;
 		BestScore=Score;
@@ -199,6 +222,9 @@ void AQRNPCColonist::TickResearcherJob()
 		WorkReport=bAny ? FString(TEXT("Waiting for a free Research Bench")) : Guidance(WorkBlocker);
 		return;
 	}
+	// A head who was told what matters picks the next work: projects or colony
+	// studies, the shortest that can be paid. Balanced: the player decides.
+	if (Bench->ResearchProjectId.IsNone() && TeamFocus) QRBenchJobs::TakeUpWork(*Bench,*Research,TeamFocus==1);
 	const FName Project=Bench->ResearchProjectId;
 	WorkBlocker=NAME_None;
 	if (Project.IsNone())

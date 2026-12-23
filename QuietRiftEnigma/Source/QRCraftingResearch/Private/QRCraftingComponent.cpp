@@ -519,10 +519,16 @@ bool UQRCraftingComponent::RelayReaches(const UQRCraftingComponent* Target) cons
 	// Never another player's hands: their crafter has no reach limit and
 	// pays from their pack, so a guest could craft out of it or cancel it.
 	if (Target->GetOwner()->IsA<APawn>()) return false;
+	return Target->IsWithinReachOf(*GetOwner());
+}
+
+bool UQRCraftingComponent::IsWithinReachOf(const AActor& Who) const
+{
+	const AActor* Here = GetOwner();
 	// The bench's own reach, plus slack for a guest's lag.
-	const float Reach = Target->MaxBoundInventoryDistanceCm;
-	return Reach <= 0.0f || FVector::DistSquared(GetOwner()->GetActorLocation(),
-		Target->GetOwner()->GetActorLocation()) <= FMath::Square(Reach + 200.0f);
+	const float Reach = MaxBoundInventoryDistanceCm;
+	return IsValid(Here) && (Here == &Who || Reach <= 0.0f ||
+		FVector::DistSquared(Who.GetActorLocation(), Here->GetActorLocation()) <= FMath::Square(Reach + 200.0f));
 }
 
 void UQRCraftingComponent::RequestQueue(FName RecipeId, UQRCraftingComponent* Relay)
@@ -1425,6 +1431,29 @@ FName UQRCraftingComponent::GetCurrentDemandItem(int32& OutMissingQty) const
 	return FindFirstMissingIngredient(*Row, OutMissingQty);
 }
 
+bool UQRCraftingComponent::OutputIsSpecial(const UQRItemDefinition* Def) const
+{
+	return Def && (Def->Category == EQRItemCategory::Weapon || Def->Category == EQRItemCategory::Food || !OutputLoad.IsNone());
+}
+
+UQRItemInstance* UQRCraftingComponent::NewOutput(UObject* Holder, const UQRItemDefinition* Def, int32 Quantity) const
+{
+	UQRItemInstance* Made = NewObject<UQRItemInstance>(Holder);
+	Made->Initialize(Def, Quantity);
+	// Straight off the bench a gun is empty. (One without a count of its own
+	// is "found loaded" and would come with a free magazine.)
+	if (Def && Def->Category == EQRItemCategory::Weapon) Made->LoadedRounds = 0;
+	Made->SetLoad(OutputLoad);   // rough or match rounds; does nothing for all else
+	// A dish remembers its raw foods: some poisons stay in after cooking.
+	if (const FQRRecipeTableRow* Recipe = FindRecipeRow(CurrentRecipeId))
+	{
+		TArray<FName> Inputs;
+		for (const FQRRecipeIngredient& In : Recipe->GetIngredients()) Inputs.Add(In.ItemId);
+		Made->RememberIngredients(Inputs);   // does nothing for anything but a dish
+	}
+	return Made;
+}
+
 void UQRCraftingComponent::DeliverOutput(FName ItemId, int32 Quantity, TArray<FName>& OutDelivered, FName Load)
 {
 	if (ItemId.IsNone() || Quantity <= 0) return;
@@ -1460,20 +1489,7 @@ void UQRCraftingComponent::DeliverOutput(FName ItemId, int32 Quantity, TArray<FN
 		{
 			if (!Inv || Left <= 0) return;
 			int32 Remainder = Left;
-			auto* Made = NewObject<UQRItemInstance>(Inv);
-			Made->Initialize(Def, Left);
-			// Straight off the bench a gun is empty. (One without a count of
-			// its own is "found loaded" and would come with a free magazine.)
-			if (Def->Category == EQRItemCategory::Weapon) Made->LoadedRounds = 0;
-			Made->SetLoad(Load);   // rough or match rounds; does nothing for all else
-			// A dish remembers its raw foods: some poisons stay in after cooking.
-			if (const FQRRecipeTableRow* Recipe = FindRecipeRow(CurrentRecipeId))
-			{
-				TArray<FName> Inputs;
-				for (const FQRRecipeIngredient& In : Recipe->GetIngredients()) Inputs.Add(In.ItemId);
-				Made->RememberIngredients(Inputs);   // does nothing for anything but a dish
-			}
-			Inv->TryAddItem(Made, Remainder);
+			Inv->TryAddItem(NewOutput(Inv, Def, Left), Remainder);
 			Left = FMath::Clamp(Remainder, 0, Left);
 		};
 		AddTo(Output);

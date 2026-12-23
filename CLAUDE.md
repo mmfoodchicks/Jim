@@ -270,8 +270,11 @@ the reverse). Keep it that way.
   Logout, EndPlay, and every 3 min once it is calm: never in a fight, just
   after a blow or mid item move (`QRAutosaveRules.h`). Shutdown paths (EndPlay, Logout,
   Quit to Desktop / Menu) use the synchronous `QuickSaveBlocking`.
-  Pause menu Save button + Main menu Continue both use the QuickSave
-  slot.
+  Autosaves go in turn to `QuickSave_auto1` … `_auto8`; the pause menu's Save,
+  leaving and quitting write `QuickSave` and its copy `QuickSave_bak`. Main menu
+  Continue takes the newest whole file of them all (`UQRSaveGameSystem::LoadNewest`),
+  "Older saves" loads any other. A label behind each file carries turn, day, hour,
+  place and check sum (`QRSaveShelf.h`).
 - **The day clock**: `GetDayProgress()` 0 = **sunrise**, .25 noon, .5
   sunset, .75 midnight. The day number turns at sunrise; night is
   progress > .5; a new world starts at sunrise of day 1. Hours come from
@@ -308,7 +311,9 @@ the reverse). Keep it that way.
   the name gives), v15 2026-12-18 hotbar slot instance GUIDs (`HotbarSlotGuids`; pre-v15 → match
   by item id), v16 2026-12-22, one batch, still open (add to its step, no
   v17 until it has shipped): colonist morale, mission ages, dead camp
-  leaders, guest characters, a `_bak` file per slot, crop bed exposure and
+  leaders, guest characters, a `_bak` file per slot, the hour and place shown in
+  the list of saves, stock wishes, storm days and what anybody has studied
+  (`FQRWorkOrders`), mounted guns, crop bed exposure and
   farmer hands, leader directives, tamed mounts, station fuel, bench roast
   spoilage, wildlife kill memory, fitted gun parts, rack kits, stored
   power, story record, everybody's map and scouts, sleds, pack loads,
@@ -505,7 +510,7 @@ Genuinely-missing gaps, in priority order (see §N of
    FetchItem for `FOD_LATTICE_TUBER`. Colonists eat 0.5 food/day from
    the depots at each day rollover. Leader state saves in
    `LeaderStates` (save v6). Moral Compass math is in
-   `UpdateCampAlignment`. `UQRMissionDirector` offers 67 of the sheet's 124
+   `UpdateCampAlignment`. `UQRMissionDirector` offers 96 of the sheet's 124
    directives (`QRLeaderDirectives.cpp`, `DT_LeaderDirectiveBindings.csv`),
    and heads move idle hands between them (report 21).
 8. **Faction raid leader experience bands** — ✅ closed 2026-06-11.

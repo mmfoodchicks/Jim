@@ -147,7 +147,7 @@ namespace QRMissionMeasure
 				if (Kind<0 || I==Kind) Total+=What=="Kept" ? Have.Kept[I] : Have.Loose(I);
 			return Total;
 		}
-		if (What=="Filled") return QRCampCount::Filled(QRCampCount::Goods(World),AQRNPCColonist::CampHeads(World));
+		if (What=="Filled") return QRCampCount::Filled(World,QRCampCount::Goods(World),AQRNPCColonist::CampHeads(World));
 		if (What=="Relays")
 		{
 			FVector Camp=Colony.Office;
@@ -219,7 +219,7 @@ namespace QRMissionMeasure
 		}
 		if (What=="Morale") return FMath::RoundToInt(Colony.Game->ColonyState->ColonyMorale);
 		if (What=="FoodDays") return FMath::FloorToInt(Colony.Game->GetColonyFoodDays());
-		return -1;
+		return ReadCamp(Colony,Clause);
 	}
 
 	bool FromCamp(const UObject* WorldContext,FColony& Out)

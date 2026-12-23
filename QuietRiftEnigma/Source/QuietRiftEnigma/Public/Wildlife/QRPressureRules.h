@@ -125,7 +125,8 @@ namespace QRPressure
 	// ── Who comes ───────────────────────────────────────
 	// The book's thresholds and night multipliers. Hookjaw and Ironstag are not
 	// in its table; theirs are ours. Needle Maws and Glassjaws are (35), but
-	// they are rooted: they take who comes to them. Elites keep to their ground.
+	// neither comes to the camp: the first are rooted, the others hunt from
+	// their cracks. Elites keep to their ground.
 	enum class Want { Meat, Herd, Stores };
 	struct Visitor
 	{

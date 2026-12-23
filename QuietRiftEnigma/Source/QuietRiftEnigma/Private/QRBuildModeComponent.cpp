@@ -1085,7 +1085,7 @@ void UQRBuildModeComponent::Server_RequestPlace_Implementation(FName PieceId, FV
 	FText Reason=FText::FromString(TEXT("Unknown plan."));
 	AActor* Piece=nullptr;
 	const APawn* Builder=Cast<APawn>(GetOwner());
-	if (Builder && FindPieceRow(PieceId) && !Eye.ContainsNaN() && !Aim.ContainsNaN() && FMath::IsFinite(Yaw))
+	if (Builder && AQRCharacter::MayAct(Builder) && FindPieceRow(PieceId) && !Eye.ContainsNaN() && !Aim.ContainsNaN() && FMath::IsFinite(Yaw))
 	{
 		const FVector PawnEye=Builder->GetPawnViewLocation();
 		const FVector TrustedEye=QRBuildSupply::EyeTrusted(FVector::Dist(Eye,PawnEye)) ? Eye : PawnEye;
@@ -1115,7 +1115,7 @@ void UQRBuildModeComponent::Server_RequestRemoval_Implementation(AActor* Piece)
 {
 	// Same reach as the F prompt, with slack for lag.
 	const AActor* Builder=GetOwner();
-	if (!Builder || !IsValid(Piece) ||
+	if (!Builder || !AQRCharacter::MayAct(Builder) || !IsValid(Piece) ||
 		FVector::DistSquared(Builder->GetActorLocation(),Piece->GetActorLocation())>FMath::Square(900.))
 	{
 		Client_Notice(FText::FromString(TEXT("Aim at a nearby cabin piece.")));
@@ -1316,10 +1316,16 @@ void UQRBuildModeComponent::CapturePieceState(const AActor* Piece, FQRBuildableS
 	}
 	else if (const AQRDefencePiece* Place = Cast<AQRDefencePiece>(Piece))
 	{
-		// v16: supplies of a safe room or rally point, rounds in a locker.
+		// v16: supplies of a safe room or rally point, rounds in a locker, in a
+		// nest or a turret, how worn that gun is and whether it is on.
 		FQRInventorySaveData Inv;
 		FQRSaveSnapshot::CaptureInventory(Place->Stock, Inv);
 		Out.StoredItems = MoveTemp(Inv.Items);
+		if (Place->IsGun())
+		{
+			Out.Health    = Place->GetCondition();
+			Out.bPowerOff = !Place->IsSwitchedOn();
+		}
 	}
 	else if (const AQRPenPiece* Pen = Cast<AQRPenPiece>(Piece))
 	{
@@ -1402,6 +1408,7 @@ void UQRBuildModeComponent::ApplyPieceState(AActor* Piece, const FQRBuildableSav
 			FQRSaveSnapshot::ApplyInventory(Place->Stock, Inv);
 		}
 		Place->NoteStock();
+		Place->RestoreGun(Saved.Health, !Saved.bPowerOff);
 	}
 	else if (AQRPenPiece* Pen = Cast<AQRPenPiece>(Piece))
 	{

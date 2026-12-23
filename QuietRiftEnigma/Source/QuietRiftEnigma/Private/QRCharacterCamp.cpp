@@ -19,7 +19,6 @@
 #include "QRWeatherComponent.h"
 #include "QRWorldEdge.h"
 #include "QRWildlifeBase.h"
-#include "QRWildlifeActor.h"
 #include "Camera/CameraComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/World.h"
@@ -83,7 +82,7 @@ void AQRCharacter::TickFirstNight(float DeltaSeconds)
 		FQRDangers Bad;
 		Bad.Air=Out.Air;
 		Bad.Taint=Out.Taint;
-		Exposure->Feel(Bad,1.6f);   // said again every second
+		Exposure->Feel(Bad,1.6f,Sky==QRWeather::ESky::VentEruption ? QRAir::EFrom::Vents : QRAir::EFrom::Dust);   // said again every second
 	}
 	if (Out.Thirst>1.f)
 		Survival->Thirst=FMath::Max(0.f,Survival->Thirst-(Out.Thirst-1.f)*Survival->ThirstDrainPerSecond*Elapsed);
@@ -124,15 +123,11 @@ FString AQRCharacter::WhyNotRest(const AQRFieldShelter* Shelter, FNightCost& Out
 	const FVector Spot=bAsleep ? Shelter->GetActorLocation() : GetActorLocation();
 	if (const auto* Watch=UQRDefenceDirector::Get(this); Watch && Watch->NearestRaider(Spot,15000.f))
 		return TEXT("Raiders are close. Nobody sleeps now.");
+	if (SecondsSinceFight()<=0.) return TEXT("Something is after you. Nobody sleeps now.");
 	if (UQRStoryDirector::NobodySleeps(this)) return UTF8_TO_TCHAR(QRLastNight::Sleepless);
 	for (TActorIterator<AQRWildlifeBase> It(GetWorld()); bAsleep && It; ++It)
 	{
 		if (!It->IsDead() && It->BehaviorRole==EQRWildlifeBehaviorRole::Predator && It->GetDistanceTo(Shelter)<1200.f)
-			return TEXT("A predator is too close to camp.");
-	}
-	for (TActorIterator<AQRWildlifeActor> It(GetWorld()); bAsleep && It; ++It)
-	{
-		if (It->bIsPredator && !It->bIgnorePlayer && It->State!=EQRWildlifeState::Dead && It->GetDistanceTo(Shelter)<1200.f)
 			return TEXT("A predator is too close to camp.");
 	}
 	const auto Cost=QRFirstNight::Cost(Out.Hours,GM->DayLengthRealSeconds,

@@ -105,7 +105,8 @@ FQRApart FQRApart::Of(const UQRItemInstance* Thing)
 	for (const FName& Fitted : Thing->FittedParts)
 	{
 		const FString Id = Fitted.ToString();
-		if (Id.StartsWith(TEXT("ATT_"))) QRApartNames::AddTo(Out.Whole, Fitted, 1);
+		// CMP_ is a component somebody built in later: the lens of a Map Eyepiece.
+		if (Id.StartsWith(TEXT("ATT_")) || Id.StartsWith(TEXT("CMP_"))) QRApartNames::AddTo(Out.Whole, Fitted, 1);
 		else if (Id.StartsWith(TEXT("AMO_"))) Loaded = Fitted;
 	}
 	if (const QRDismantle::Magazine* Mag = QRDismantle::MagazineOf(std::string_view(TCHAR_TO_ANSI(*ItemId.ToString()))))

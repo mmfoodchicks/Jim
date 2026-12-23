@@ -40,7 +40,6 @@ struct QRSAVENET_API FQRItemSaveData
 	// v1.17 fields — must be persisted so food safety and bulk rules survive reload
 	UPROPERTY() EQRFoodOriginClass FoodOriginClass = EQRFoodOriginClass::Unknown;
 	UPROPERTY() float PackageIntegrity = 1.0f;
-	UPROPERTY() bool bIsBulkItem = false;
 
 	// SaveVersion 2: spatial placement, so the player's hand-arranged grid
 	// layout survives reload instead of being re-packed at random.
@@ -730,6 +729,15 @@ struct QRSAVENET_API FQRWorkOrders
 	UPROPERTY() int32 Logs=0;
 	UPROPERTY() int32 Minerals=0;
 	UPROPERTY() TArray<FGuid> Walls;
+	// SaveVersion 16: what the player wants kept in stock, by QRStock::Good.
+	// Empty, as in older saves, = the crew sees to it as before.
+	UPROPERTY() TArray<int32> Wishes;
+	// Also 16, for the leaders' requests: the last days with a storm, whether
+	// it hurt one of the crew, and what anybody has studied ("Hunter.<id>",
+	// "Fauna.<id>", "Flora.<id>").
+	UPROPERTY() TArray<int32> Storms;
+	UPROPERTY() bool StormHurt=false;
+	UPROPERTY() TArray<FName> Studied;
 };
 
 // One leader directive row's standing with the colony (UQRMissionDirector).
@@ -1093,6 +1101,9 @@ struct QRSAVENET_API FQRGameSaveData
 	UPROPERTY() int32 WorldSeed = 0;
 	UPROPERTY() double WorldTimeSeconds = 0.0;   // older saves hold a float; it converts
 	UPROPERTY() int32 DayNumber = 0;
+	// v16: for the list of saves. Older saves know neither.
+	UPROPERTY() float HourOfDay = -1.0f;
+	UPROPERTY() FString Place;
 
 	// Player data
 	UPROPERTY() FQRSurvivorSaveData PlayerData;

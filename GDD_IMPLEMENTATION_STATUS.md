@@ -107,7 +107,7 @@ Ironbrine Cups / (+ trees above).
 | Pebble Skitter, Gleam Larver, Shardback Grazer, Silt Strider, Pillarback Hauler, Basin Treader, Nestweaver Drifter, Milkbladder Herdling, Bone Lantern, Latchfin Mite, Crackrunner | 🟡 All eleven have C++ actors with AI and live in their biomes; the last seven came 2026-12-22 (uncompiled, report 14) |
 | Ridge Courser, Vaultback Dray, Tetherback Packgrazer (mounts) | 🟡 Courser and Dray: feeding, taming, stress, riding, carry weight, saved (2026-12-22, uncompiled). Tetherback: tamed the same way, led, never ridden, carries 180 kg, unloads into a depot, load saved (report 14). No saddle, harness, pens or hauling routes |
 | Suture Wisp, Needle Maw, Drift Stalker, Vane Rippers, Glassjaw Cluster, Silt Hounds, Trench Diggers, Carrion Choir, Fogleech Swarm, Ironstag Stalker, Shellmaw Ambusher (predators) | 🟡 Ten of eleven driven by `AQRWildlifeAIController`: Suture Wisp, Needle Maw, Drift Stalker, Vane Rippers, Glassjaw Cluster, Silt Hounds, Trench Diggers, Fogleech Swarm, Ironstag Stalker, Shellmaw Ambusher (plus Hookjaw Stalker). Carrion Choir is a form of `AQRScavengerFlight` |
-| `AQRWildlifeActor` placeholder for everything | Legacy: only the creative "drop a wildlife item" path uses it. 30 species classes derive from `AQRWildlifeBase` |
+| `AQRWildlifeActor` placeholder for everything | Only a place marker since 2026-12-23: old maps still hold one, and it becomes a real animal when the world starts. 30 species classes derive from `AQRWildlifeBase` |
 | `DT_Species_Wildlife.csv` with 9 placeholder rows | 🟡 legacy names |
 | Herds across the 64 km map | 🟡 `AQRFaunaStreamer`: 9 to 20 animals per km² by biome around every player, cap 90, 384 m territories, kills remembered (one back per 36 game hours, saved), hunters twice as common at night (2026-12-22, uncompiled) |
 | Butchering | 🟡 `AQRCarcassBody` for bodies of 8 kg or more: one stroke, one cut; knife or flake takes everything, axe or pick meat and bone, hands a scrap; meat spoils and scavengers eat it (2026-12-22, uncompiled) |
@@ -135,7 +135,7 @@ Galepack, Trench Diggers Sapper): ❌ no system.
 | Quick-access binding + visible swap (2026-12-18) | Slots hold real item instances (bind from pockets / rig / pack; save v15 GUIDs); ~1 s lower → swap → raise, replicated, attacks blocked; rules in `QRHotbarLogic.h` (tested). Grid actions go through the server for co-op guests (2026-12-21) | 🟡 uncompiled |
 | Physical harvesting (2026-12-18) | LMB swings the held tool (`QRCharacterTools.cpp`): reach + tool check at contact, wear, impact sound; axe hits fell a tree once (`AQRHarvestableBase::Fell` + replicated topple); pick chips ore; F stays bare hands | 🟡 uncompiled |
 | Locomotion facing / backpedal / chase disengage (2026-12-18) | `QRLocomotion.h`, `QRMeshFacing`, `AQRWildlifeAIController::DisengageTarget`; only a hurt animal flees, reach is retested (2026-12-21) | 🟡 uncompiled |
-| Hand slot states (Empty / Equipped / Shoulder-stacked / Bulk) | `EQRHandsSlotState` + replicated logic | ✅ |
+| Hand slot states (Empty / Occupied) | `EQRHandsSlotState` + replicated logic. Shoulder stacks and bulk items are not in the game: weight, sleds and haulers carry the heavy loads | ✅ |
 | Encumbrance + sprint cutoff at E≥0.85 | `UQRInventoryComponent::IsSprintBlocked`, load slows walking and drains breath faster (GDD formulas, `QRSurvivalRules.h`), 2026-12-22 | ✅ |
 | Footstep cadence + surface SFX | `QRCharacterMotion.cpp`: stride from speed and stance, sound from the ground underfoot, landing sounds (`foot_rules` test) | ✅ Post |
 | Item numbers | `DT_ItemStats.csv` (482 rows): weight, volume, stack, size, durability, armour, food, packs. Read as text at startup; wins over item assets (2026-12-22) | ✅ |
@@ -223,7 +223,7 @@ Galepack, Trench Diggers Sapper): ❌ no system.
 | Worker / labor scheduling (assignment by role-fit) | QRDepartment and QRHaulerComponent schedule physical routes and apply specialty, mood, XP and leadership. Detailed needs and work mistakes remain open. | 🟡 |
 | Hauling / depot pull (auto-move stockpile → station) | AQRDepotActor to AQRCraftingBench via real worker packs. Pull radius for wall repairs. Category-specific storage and caravan routes remain open. | 🟡 |
 | Civilian raid response (panic / fight / hide) | QRCivilianReactionComponent interrupts work and takes movement control. | 🟡 |
-| Leader directives → side missions | `QRLeaderDirectives.cpp` + `DT_LeaderDirectiveBindings.csv` offer 67 of the sheet's 124 directives (the other 57 have a reason each in `Audits/2026-12-21/leader_directives_coverage.md`), plus the QRWorkOrders work orders. Saved v16 | 🟡 uncompiled |
+| Leader directives → side missions | `QRLeaderDirectives.cpp` + `DT_LeaderDirectiveBindings.csv` offer 96 of the sheet's 124 directives (the other 28 have a reason each in `Audits/2026-12-21/leader_directives_coverage.md`), plus the QRWorkOrders work orders. Saved v16 | 🟡 uncompiled |
 
 ---
 
@@ -257,7 +257,7 @@ Galepack, Trench Diggers Sapper): ❌ no system.
 |---|---|---|
 | Save player vitals + inventory + identity + location | `AQRGameMode::QuickSave` | ✅ Post |
 | Restore on load | `FQRSessionSave` guards QuickSave until `ApplyLoadedDataToPlayer` finishes. Bad reads disable writes for the session. New Game skips the old slot until it saves. Each write keeps the previous file as `_bak` (2026-12-22). | Standalone state tests passed, PIE pending |
-| Periodic autosave (5 min default) | Timer in BeginPlay | ✅ Post |
+| Periodic autosave | Every 3 min once it is calm (`QRAutosaveRules.h`); the last eight are kept in turn, the main menu lists them with day, time and place (`QRSaveShelf.h`, report 29) | 🟡 uncompiled |
 | Logout / EndPlay autosave | Hooks | ✅ Post |
 | Co-op save authority (listen-server / dedi) | The host's save holds every guest's character by name (v16, 2026-12-22) | 🟡 uncompiled |
 | Looted-container registry persistence | `FQRGameSaveData::LootedContainerIds`, saved and restored since 2026-06-11 | ✅ |
@@ -443,7 +443,7 @@ sprint closed items 2, 4-9 but only CLAUDE.md said so). CLAUDE.md's
    `FoodBlockerDays`); its QuestIssued edge reaches the mission director
    through `BindColonyLeader` and issues a FetchItem directive. Daily
    rations come out of the depots; a shortfall costs colony morale.
-   Saved in `LeaderStates` (v6). 67 of the sheet's 124 directives are
+   Saved in `LeaderStates` (v6). 96 of the sheet's 124 directives are
    offered (`QRLeaderDirectives.cpp`), saved v16; heads act between them.
 8. **Faction raid experience bands** — ✅ closed 2026-06-11.
    `FQRRaidPlan::Experience` via `DetermineRaidTier`; raid AI restamps

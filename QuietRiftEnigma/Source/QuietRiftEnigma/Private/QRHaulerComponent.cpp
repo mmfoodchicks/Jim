@@ -1,7 +1,10 @@
 #include "QRHaulerComponent.h"
 #include "QRNPCMovement.h"
 #include "QRNPCColonist.h"
+#include "QRMissionDirector.h"
 #include "QRDepotActor.h"
+#include "QRFoodStore.h"
+#include "QRCampFood.h"
 #include "QRSaveSnapshotLibrary.h"
 #include "QRInventoryComponent.h"
 #include "QRItemDefinition.h"
@@ -22,6 +25,7 @@
 #include "QRWorkRules.h"
 #include "QRWorkTools.h"
 #include "QRWorkdayRules.h"
+#include "QRCampCount.h"
 #include "QRColonyActorIndex.h"
 #include "QRFuelRules.h"
 #include "QRItemCatalog.h"
@@ -217,7 +221,7 @@ void UQRHaulerComponent::Plan(AQRNPCColonist* Person,UQRInventoryComponent* Pack
 	TSet<AActor*> Claimed;
 	for (TActorIterator<AQRNPCColonist> It(GetWorld()); It; ++It)
 		if (*It!=Person)
-			if (auto* Route=It->FindComponentByClass<UQRHaulerComponent>(); Route && Route->Site.IsValid() && Route->Job!=EJob::Sort)
+			if (auto* Route=It->FindComponentByClass<UQRHaulerComponent>(); Route && Route->Site.IsValid() && Route->Job!=EJob::Sort && Route->Job!=EJob::Hang)
 				Claimed.Add(Route->Site.Get());
 	if (Avoid.IsValid()) Claimed.Add(Avoid.Get());
 	float Best=0.f;
@@ -243,6 +247,16 @@ void UQRHaulerComponent::Plan(AQRNPCColonist* Person,UQRInventoryComponent* Pack
 					if (const FTool* Other=Tools.Find(Use); !Other || Person->GetDistanceTo(D)<Person->GetDistanceTo(Other->From))
 						Tools.Add(Use,FTool{Item->Definition->ItemId,D});
 			}
+		// A wish of the player counts the whole kind, not the one sort (QRStockRules.h).
+		int32 Wishes[QRStock::GoodCount], Kinds[QRDepot::KindCount]={};
+		bool bWish=false;
+		for (int32 I=0; I<QRStock::GoodCount; ++I) bWish|=(Wishes[I]=QRCampCount::Wish(this,QRStock::Good(I)))>=0;
+		if (bWish)
+			for (const AQRDepotActor* D : Depots)
+				for (const auto& Item : D->Storage->Items)
+					if (Item && Item->IsValid() && !AQRDepotActor::IsCrewTool(Item->Definition))
+						Kinds[int32(AQRDepotActor::HomeOf(Item->Definition))]+=Item->Quantity;
+		const bool bOre=Mining && Wishes[int32(QRStock::Good::Ore)]>0;
 		// Where a thing is brought: the stores that fit it best and have room.
 		TMap<FName,FYard> Yards;
 		// Somebody who has lost heart keeps close to the stores, and stays in when a storm is about.
@@ -281,14 +295,17 @@ void UQRHaulerComponent::Plan(AQRNPCColonist* Person,UQRInventoryComponent* Pack
 				if (Y.DropChance<1.f || Y.MinQuantity<1) continue;
 				const FName Id=Y.ItemId;
 				const bool Primary=Mining ? Id==TEXT("MAT_STONE_CHUNK") : Id==TEXT("MAT_GLASSBARK_LOG");
-				const bool Secondary=Mining ? Id==TEXT("MAT_SCRAP_METAL") :
+				const auto HomeStore=[&]() { return AQRDepotActor::HomeOf(YardOf(Id).Def); };
+				// Ore is only dug when the player asks for some: nobody else needs it by the load.
+				const bool Secondary=Mining ? Id==TEXT("MAT_SCRAP_METAL") || (bOre && HomeStore()==QRDepot::Kind::Ore) :
 					Id==TEXT("MAT_FIBER_BUNDLE") || Id==TEXT("MAT_BRANCH") || Id==TEXT("MAT_REED_FIBER") ||
 					Id.ToString().EndsWith(TEXT("_LOG"));
 				if (!Primary && !Secondary) continue;
 				if (Id==TEXT("MAT_BRANCH") && !Mineral) continue;
 				if (Mining && Primary && !Y.RequiredToolTag.IsValid()) continue;
-				const int32 Wanted=Primary ? 16 : 8;
-				const int32 Have=Stock.FindRef(Id);
+				const QRDepot::Kind Belongs=HomeStore();
+				const int32 Of=QRStock::OfStore(Belongs);
+				const auto [Wanted,Have]=QRStock::Call(Of<0 ? QRStock::NoWish : Wishes[Of],Primary ? 16 : 8,Stock.FindRef(Id),Kinds[int32(Belongs)]);
 				if (Have>=Wanted) { if (Issue==TEXT("Nodes")) Issue=NAME_None; continue; }
 				const FTool* Tool=Y.RequiredToolTag.IsValid() ? Tools.Find(Y.RequiredToolTag) : nullptr;
 				if (Y.RequiredToolTag.IsValid() && !Tool)
@@ -372,7 +389,7 @@ void UQRHaulerComponent::Plan(AQRNPCColonist* Person,UQRInventoryComponent* Pack
 			}
 		}
 	}
-	if ((Porter || Builder) && !Loaded && !Site.IsValid()) PlanSorting(Person,Depots);
+	if ((Porter || Builder) && !Loaded && !Site.IsValid() && !PlanRack(Person,Depots)) PlanSorting(Person,Depots);
 	if (!Site.IsValid())
 	{
 		if (Avoid.IsValid() && Person->WorkBlocker==TEXT("Path")) return;
@@ -381,7 +398,7 @@ void UQRHaulerComponent::Plan(AQRNPCColonist* Person,UQRInventoryComponent* Pack
 		return;
 	}
 	// Tidying up does not make a missing bench part less missing.
-	Person->WorkBlocker=Job==EJob::Sort ? Issue : FName();
+	Person->WorkBlocker=Job==EJob::Sort || Job==EJob::Hang ? Issue : FName();
 	Person->WorkReport=Pickup.IsNone() ? TEXT("Walking to work site") : TEXT("Collecting supplies");
 	Phase(Pickup.IsNone() ? EQRHaulerState::MoveToStation : EQRHaulerState::MoveToDepot);
 }
@@ -452,6 +469,64 @@ void UQRHaulerComponent::PlanRound(AQRNPCColonist* Person,const TArray<AQRDepotA
 	}
 }
 
+bool UQRHaulerComponent::PlanRack(AQRNPCColonist* Person,const TArray<AQRDepotActor*>& Depots)
+{
+	TArray<AQRFoodStore*> Racks;
+	int32 Food=0;
+	for (AQRDepotActor* D : Depots)
+	{
+		AQRFoodStore* Rack=Cast<AQRFoodStore>(D);
+		if (Rack && Rack->GetStoreKind()==QRStore::EKind::Rack) { Racks.Add(Rack); continue; }
+		for (const auto& Item : D->Storage->Items)
+			if (Item && Item->IsValid() && Item->Definition->Category==EQRItemCategory::Food && QRCampFood::Usable(Item->SpoilProgress))
+				Food+=Item->Quantity;
+	}
+	if (Racks.IsEmpty()) return false;
+	// Two porters do not go for the same one: the first load may fill it.
+	TSet<const AActor*> Taken;
+	for (TActorIterator<AQRNPCColonist> It(GetWorld()); It; ++It)
+		if (const auto* Route=It->FindComponentByClass<UQRHaulerComponent>(); Route && Route!=this && Route->Site.IsValid())
+		{
+			Taken.Add(Route->Site.Get());
+			Taken.Add(Route->Depot.Get());
+		}
+	Racks.RemoveAll([&Taken](const AQRFoodStore* Rack) { return Taken.Contains(Rack); });
+	const auto Go=[this](EJob What,AQRDepotActor* From,AQRDepotActor* To,FName Id,int32 Count)
+	{
+		Job=What;
+		Site=To;
+		Depot=From;
+		Pickup=Id;
+		Amount=Count;
+		return true;
+	};
+	// What is dry comes off first: it makes room.
+	for (AQRFoodStore* Rack : Racks)
+		for (const auto& Item : Rack->Storage->Items)
+		{
+			if (!Item || !Item->IsValid() || Rack->IsHanging(Item) || !QRCampFood::Usable(Item->SpoilProgress)) continue;
+			AQRDepotActor* To=AQRDepotActor::StoreFor(Depots,Item->Definition,Rack->GetActorLocation());
+			if (To && To!=Rack) return Go(EJob::Sort,Rack,To,Item->Definition->ItemId,CarryCapacity);
+		}
+	// Then what goes off soonest goes up.
+	const int32 Heads=AQRNPCColonist::CampHeads(Person);
+	float Ripest=0.f;
+	for (AQRDepotActor* From : Depots)
+	{
+		if (!From->TakesDeliveries()) continue;
+		for (const auto& Item : From->Storage->Items)
+			for (AQRFoodStore* Rack : Racks)
+			{
+				if (!Item || !Item->IsValid() || Item->SpoilProgress<=Ripest) continue;
+				const int32 Up=Rack->WouldHang(Item,From->Storage->SpoilScale,Food-Item->Quantity,Heads);
+				if (Up<=0) continue;
+				Ripest=Item->SpoilProgress;
+				Go(EJob::Hang,From,Rack,Item->Definition->ItemId,FMath::Min(Up,CarryCapacity));
+			}
+	}
+	return Ripest>0.f;
+}
+
 void UQRHaulerComponent::PlanSorting(AQRNPCColonist* Person,const TArray<AQRDepotActor*>& Depots)
 {
 	// Nothing to sort before somebody has set one store aside for something.
@@ -485,7 +560,7 @@ void UQRHaulerComponent::PlanSorting(AQRNPCColonist* Person,const TArray<AQRDepo
 			AQRDepotActor* To=AQRDepotActor::StoreFor(Depots,Item->Definition,From->GetActorLocation(),&Rooms);
 			if (!To || To==From || !QRDepot::MovesOn(Here,To->FitOf(Item->Definition),Here>0 && BenchLoses(From,To))) continue;
 			const QRDepot::Kind Home=AQRDepotActor::HomeOf(Item->Definition);
-			const float Score=QRWork::Score(QRDepot::SortBase,1.f,QRDepot::Target(Home,Heads),Held[int32(Home)],
+			const float Score=QRWork::Score(QRDepot::SortBase,1.f,QRCampCount::Want(this,Home,Heads),Held[int32(Home)],
 				Person->GetDistanceTo(From)+From->GetDistanceTo(To));
 			if (Score<=Best) continue;
 			Best=Score;
@@ -520,7 +595,7 @@ bool UQRHaulerComponent::Unload(AQRNPCColonist* Person,UQRInventoryComponent* Pa
 		Career.DeliveryProduct=NAME_None;
 	}
 	Person->WorkReport=TEXT("Supplies deposited");
-	if (Job!=EJob::Sort) Person->WorkBlocker=NAME_None;
+	if (Job!=EJob::Sort && Job!=EJob::Hang) Person->WorkBlocker=NAME_None;
 	AbortRun();
 	return Moved>0;
 }
@@ -543,6 +618,7 @@ void UQRHaulerComponent::Commit(AQRNPCColonist* Person,UQRInventoryComponent* Pa
 		if (!Node->TakeCrewUnit(YieldIndex,Pack)) { Reject(Person,Target,TEXT("Space")); return; }
 		Person->Career.DeliveryCredit=Person->ColonistRole;
 		Person->Career.DeliveryProduct=Output;
+		UQRMissionDirector::NoteFarWork(*Person);
 	}
 	else if (Job==EJob::Supply)
 	{
@@ -582,6 +658,18 @@ void UQRHaulerComponent::Commit(AQRNPCColonist* Person,UQRInventoryComponent* Pa
 			if (Elapsed*Speed<QRWorkday::MendSeconds) return;
 			if (Shop->Storage->RepairItem(Item)) Person->CreditTask(Person->ColonistRole,TEXT("Mend"));
 		}
+	}
+	else if (Job==EJob::Hang)
+	{
+		auto* Rack=Cast<AQRFoodStore>(Target);
+		int32 Up=0;
+		while (auto* Fresh=Rack ? QRRoutes::Stack(Pack,Pickup) : nullptr)
+		{
+			const int32 Now=Pack->TransferStackTo(Rack->Storage,Fresh);
+			if (Now<1) break;
+			Up+=Now;
+		}
+		if (Up>0) Person->CreditTask(Person->ColonistRole,TEXT("Hung"));
 	}
 	else if (Job==EJob::Sort)
 	{
@@ -671,6 +759,7 @@ void UQRHaulerComponent::TickComponent(float DeltaTime,ELevelTick TickType,FActo
 	const auto* Target=Cast<AQRDepotActor>(Site.Get());
 	Person->WorkReport=Job==EJob::Supply ? FString(TEXT("Delivering bench inputs")) :
 		Job==EJob::Refuel ? FString(TEXT("Bringing fuel")) :
+		Job==EJob::Hang ? FString(TEXT("Hanging food up to dry")) :
 		Job==EJob::Sort && Target ? TEXT("Sorting stock into the ")+Target->DisplayName.ToString() :
 		FString(TEXT("Taking supplies to work site"));
 	Phase(EQRHaulerState::MoveToStation);

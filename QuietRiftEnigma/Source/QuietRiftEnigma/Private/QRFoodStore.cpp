@@ -23,7 +23,6 @@ namespace QRFoodStoreLocal
 	constexpr float  StepSeconds = 2.0f;
 	constexpr double MaxHours    = 72.0;   // the longest jump of the clock that still counts
 	constexpr int32  MaxStrips   = 12;
-	constexpr float  EnoughPower = 60.0f;  // per cent of what the grid is asked for, as for lights
 
 	struct FCost { const TCHAR* Id; int32 Count; };
 
@@ -257,6 +256,15 @@ bool AQRFoodStore::IsHanging(const UQRItemInstance* Item) const
 		&& !QRStore::DryingOf(TCHAR_TO_ANSI(*Item->Definition->ItemId.ToString())).Dried.empty();
 }
 
+int32 AQRFoodStore::WouldHang(const UQRItemInstance* Item, float StoreSpoil, int32 OtherFood, int32 Heads) const
+{
+	if (!Storage || GetStoreKind() != QRStore::EKind::Rack || !Item || !Item->IsValid() || !HasRoomFor(Item->Definition)) return 0;
+	float Strength = 0.0f;
+	const QRWeather::ESky Sky = QRSky::Now(this, Strength);
+	return QRStore::HangsUp(TCHAR_TO_ANSI(*Item->Definition->ItemId.ToString()), Item->SpoilProgress, Item->Definition->FoodStats.SpoilRatePerHour, StoreSpoil,
+		AirNow(uint8(Sky), Strength).Wet, Item->Quantity, OtherFood, Heads);
+}
+
 FString AQRFoodStore::TakesWhat() const
 {
 	return UTF8_TO_TCHAR(QRStore::TakesWhat(GetStoreKind()));
@@ -264,22 +272,8 @@ FString AQRFoodStore::TakesWhat() const
 
 AQRPowerPiece* AQRFoodStore::GetPlug() const
 {
-	// As UQRPowerGridSubsystem links a bench: the nearest piece that carries the line.
 	const UQRPowerGridSubsystem* Grid = GetStoreKind() == QRStore::EKind::Cold ? UQRPowerGridSubsystem::Get(this) : nullptr;
-	if (!Grid) return nullptr;
-	AQRPowerPiece* Nearest = nullptr;
-	double Best = FMath::Square(100.0 * QRPower::PlugMeters);
-	for (const TWeakObjectPtr<AQRPowerPiece>& Entry : Grid->GetPieces())
-	{
-		AQRPowerPiece* Piece = Entry.Get();
-		const QRPower::Piece* What = Piece ? Piece->GetDef() : nullptr;
-		if (!What || QRPower::ReachNow(*What, Piece->bSwitchedOn) <= 0.0f) continue;
-		const double Dist = FVector::DistSquared(Piece->GetActorLocation(), GetActorLocation());
-		if (Dist > Best) continue;
-		Best = Dist;
-		Nearest = Piece;
-	}
-	return Nearest;
+	return Grid ? Grid->PlugFor(GetActorLocation()) : nullptr;
 }
 
 float AQRFoodStore::GetLoadKW() const
@@ -289,9 +283,7 @@ float AQRFoodStore::GetLoadKW() const
 
 bool AQRFoodStore::HasPower() const
 {
-	const AQRPowerPiece* Plug = GetPlug();
-	return Plug && (Plug->GridState == uint8(QRPower::State::Powered)
-		|| (Plug->GridState == uint8(QRPower::State::Brownout) && Plug->GridPercent >= QRFoodStoreLocal::EnoughPower));
+	return UQRPowerGridSubsystem::Feeds(GetPlug());
 }
 
 AQRFoodStore::FAir AQRFoodStore::AirNow(uint8 Sky, float Strength) const

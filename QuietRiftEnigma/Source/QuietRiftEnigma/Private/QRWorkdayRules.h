@@ -189,10 +189,12 @@ namespace QRWorkday
 	}
 	// Below 0 = leave it raw: cooking it would feed fewer people. Food that is
 	// about to turn goes first (0 fresh .. 0.75 spoiled).
-	constexpr float CookScore(int RationsIn,int RationsOut,float Spoil,float Seconds)
+	// The head's focus: 1 = what is about to turn, 2 = the biggest dish (ours).
+	constexpr float CookScore(int RationsIn,int RationsOut,float Spoil,float Seconds,int Focus=0)
 	{
 		if (RationsIn<1 || RationsOut<RationsIn) return -1.f;
-		return 1.f+float(RationsOut-RationsIn)+4.f*std::clamp(Spoil,0.f,.75f)-Seconds/300.f;
+		const float More=Focus==2 ? 3.f : 1.f, Turns=Focus==1 ? 12.f : Focus==2 ? 1.f : 4.f;
+		return 1.f+More*float(RationsOut-RationsIn)+Turns*std::clamp(Spoil,0.f,.75f)-Seconds/300.f;
 	}
 	constexpr int DishesAtOnce=3;   // ours: enough for one trip to the pantry
 	// A day fed mostly on dishes lifts the colony (ours).

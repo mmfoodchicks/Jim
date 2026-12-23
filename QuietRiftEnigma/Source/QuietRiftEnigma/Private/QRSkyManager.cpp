@@ -207,16 +207,17 @@ float AQRSkyManager::UpdateWildlandAir(const AQRGameState* State, float Elevatio
 {
 	// Found by iterator, not through the game mode: the clearing
 	// replicates, the game mode does not exist on a co-op client.
-	if (!WildlandClearing.IsValid() && !bLookedForClearing)
+	// A guest's own sky actor has authority over itself, so a "look once on
+	// the authority" ended their search before the clearing had arrived, and
+	// with it all fog, dust and dimmed sunlight. Every two seconds until found.
+	if (const double Now = GetWorld()->GetTimeSeconds(); !WildlandClearing.IsValid() && Now >= NextClearingLook)
 	{
+		NextClearingLook = Now + 2.0;
 		for (TActorIterator<AQRCrashClearing> It(GetWorld()); It; ++It)
 		{
 			WildlandClearing = *It;
 			break;
 		}
-		// Present from BeginPlay on the server; a client keeps looking
-		// until it replicates.
-		bLookedForClearing = WildlandClearing.IsValid() || HasAuthority();
 	}
 	const AQRCrashClearing* Clearing = WildlandClearing.Get();
 	if (!bWildlandHaze || !Clearing || !Clearing->HasWildlands() || GetNetMode()==NM_DedicatedServer)

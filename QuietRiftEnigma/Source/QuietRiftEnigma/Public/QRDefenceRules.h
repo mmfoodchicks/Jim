@@ -12,7 +12,10 @@
 namespace QRDefence
 {
 	// ── Places ──────────────────────────────────────────
-	enum class Place { None, WatchPost, SafeRoom, RallyPoint, Locker };
+	enum class Place { None, WatchPost, SafeRoom, RallyPoint, Locker, GunNest, Turret };
+	// Somebody stands watch there. / Rifle rounds go in it and come out at the end.
+	constexpr bool IsPost(Place P) { return P==Place::WatchPost || P==Place::GunNest; }
+	constexpr bool IsGun(Place P) { return P==Place::GunNest || P==Place::Turret; }
 	enum class Good { None, Food, Drink, Medicine, Rounds, Kit, Remnant };
 
 	// How many of a thing a place wants in it. People passing by fill it up to
@@ -27,6 +30,10 @@ namespace QRDefence
 			return G==Good::Food ? 6 : G==Good::Drink ? 4 : G==Good::Medicine ? 2 : 0;
 		case Place::Locker:
 			return G==Good::Rounds ? 150 : 0;
+		case Place::GunNest:
+			return G==Good::Rounds ? 120 : 0;
+		case Place::Turret:
+			return G==Good::Rounds ? 90 : 0;
 		default:
 			return 0;
 		}
@@ -34,11 +41,11 @@ namespace QRDefence
 	constexpr bool Takes(Place P, Good G) { return Wants(P,G)>0; }
 	constexpr float HoldsKg(Place P)
 	{
-		return P==Place::SafeRoom ? 40.f : P==Place::RallyPoint ? 25.f : P==Place::Locker ? 30.f : 0.f;
+		return P==Place::SafeRoom ? 40.f : P==Place::RallyPoint ? 25.f : P==Place::Locker ? 30.f : IsGun(P) ? 6.f : 0.f;
 	}
 	constexpr int HoldsStacks(Place P)
 	{
-		return P==Place::SafeRoom ? 16 : P==Place::RallyPoint ? 12 : P==Place::Locker ? 10 : 0;
+		return P==Place::SafeRoom ? 16 : P==Place::RallyPoint ? 12 : P==Place::Locker ? 10 : IsGun(P) ? 4 : 0;
 	}
 	// What one person carries over in one go.
 	constexpr int Armful(Good G) { return G==Good::Rounds ? 60 : 3; }
@@ -71,6 +78,14 @@ namespace QRDefence
 	{
 		return !bPostManned ? CallCm : (bDark && !bLit) ? 8000.f : 13000.f;
 	}
+	// From a gun nest, down on the ground, one sees less than from a watch post.
+	constexpr float SightCm(Place P, bool bDark, bool bLit)
+	{
+		return P==Place::GunNest ? ((bDark && !bLit) ? CallCm : 8000.f) : AlarmCm(P==Place::WatchPost,bDark,bLit);
+	}
+	// Which posts are taken first when there are more than guards: a watch post,
+	// a nest, the next watch post, the next nest. Eyes before guns.
+	constexpr int PostRank(Place P, int Nth) { return Nth*2+(P==Place::GunNest ? 1 : 0); }
 	inline constexpr float PostRange = 1.5f;         // times a fighter's own range
 	inline constexpr float PostHit = .15f;           // added to the chance of a hit
 	inline constexpr float PostCover = .6f;          // share of a blow that gets through up there
@@ -85,13 +100,27 @@ namespace QRDefence
 	// Two guards share the clock: every second one takes the night. A guard on
 	// their own keeps the day, when the work is done outside.
 	constexpr bool StandsNights(int Index, int Guards) { return Guards>1 && (Index%2)==1; }
-	// A watch is as long as everybody else's working day (.05 to .45 of the
-	// day), so guards last. Dusk and dawn are nobody's watch: 0 = sunrise.
-	constexpr bool OnShift(bool bNights, float Progress)
+	// Alone at a post, a watch is as long as everybody else's working day (.05
+	// to .45 of the day, 0 = sunrise). Two who share a post divide the day
+	// between them and change over just before dusk and dawn (ours).
+	inline constexpr float ChangeDusk = .48f, ChangeDawn = .98f;
+	constexpr bool OnShift(bool bNights, float Progress, bool bShared = false)
 	{
+		if (bShared) return (Progress>=ChangeDusk && Progress<ChangeDawn)==bNights;
 		return bNights ? Progress>=.55f && Progress<.95f : Progress>=.05f && Progress<.45f;
 	}
+	// Whoever is up there stays until the relief has come, for some two and a
+	// half hours at most: then they need their sleep.
+	inline constexpr float HoldFor = .10f;
+	constexpr bool Holds(bool bNights, float Progress)
+	{
+		const float Since = Progress-(bNights ? ChangeDawn : ChangeDusk);
+		return Since>=0.f ? Since<HoldFor : Since+1.f<HoldFor;
+	}
 	constexpr bool SleepsNow(bool bNights, float Progress) { return bNights && Progress<.40f; }
+	// Standing at a post tires less than work: a shared watch of twelve hours
+	// costs what the crew's working day of 9.6 does.
+	inline constexpr float WatchEffort = .8f;
 	// Real seconds up there that count as one job done, for the guard's experience.
 	inline constexpr float WatchCreditSeconds = 200.f;
 	// The post for the Nth guard of a shift, -1 = none left, walk the rounds.
@@ -105,6 +134,92 @@ namespace QRDefence
 	inline constexpr float ClubReachCm = 220.f;      // an empty gun is still a club
 	inline constexpr float ClubDamage = 7.f;
 
+	// ── Guns on a mount ─────────────────────────────────
+	// The encyclopedia has nests and turrets late, as something that "adds
+	// capability but requires ammo + maintenance", and prices a turret as tier 4.
+	// Every figure is ours. For comparison: a guard with a rack pistol lands
+	// about 5.5 damage a second, and a raider takes 100.
+	struct Gun
+	{
+		float ReachCm;       // by day or in the light
+		int   Burst;         // rounds a second
+		float Hit;           // chance of each, before light, dark and dirt
+		float Damage;        // of each
+		float DrawKW;        // 0 = needs no power
+		float WearShot;      // condition lost with each round
+		float WearDay;       // and with each day out in the weather
+		float HalfArc;       // degrees to each side of the way it was built
+	};
+	constexpr Gun GunOf(Place P)
+	{
+		return P==Place::GunNest ? Gun{4500.f,3,.35f,18.f,0.f,1.f/1500.f,.01f,80.f}
+			: P==Place::Turret ? Gun{3500.f,2,.30f,18.f,.4f,1.f/600.f,.03f,180.f}
+			: Gun{0.f,0,0.f,0.f,0.f,0.f,0.f,0.f};
+	}
+	// What raiders have to beat out of a turret before it stops.
+	inline constexpr float TurretHp = 500.f;
+	inline constexpr float GunNoiseCm = 20000.f;     // how far animals hear it, as a rifle
+	inline constexpr float DarkReach = .6f;          // without a lamp by the gun or on the target
+	constexpr float GunReach(const Gun& G, bool bDark, bool bLit) { return G.ReachCm*(bDark && !bLit ? DarkReach : 1.f); }
+
+	// Care. A gun cleaning kit puts half of it right; one that was wrecked needs
+	// a plate panel first. Under StopsAt it no longer fires.
+	inline constexpr float CareGives = .5f, CareAt = .75f, StopsAt = .2f;
+	inline constexpr float CrewCaresAt = .5f;        // people who pass see to it from here on
+	constexpr bool NeedsCare(float Condition) { return Condition<=CareAt; }
+	constexpr const char* CareItem(float Condition) { return Condition<=0.f ? "CMP_PLATE_PANEL" : "CON_GUN_CLEANING_KIT"; }
+	constexpr float Cared(float Condition) { return Condition+CareGives>1.f ? 1.f : Condition+CareGives; }
+	inline constexpr float RoughWear = 2.f;          // rounds loaded by hand foul it twice as fast
+	constexpr float AfterUse(const Gun& G, float Condition, float Shots, float Days)
+	{
+		// Dirt alone never wrecks it: that takes raiders.
+		const float Left = Condition-Shots*G.WearShot-Days*G.WearDay;
+		return Condition<=0.f ? 0.f : Left<.01f ? .01f : Left;
+	}
+	// A dirty gun shoots worse, down to six in ten of what it did.
+	constexpr float Fouled(float Condition)
+	{
+		return Condition>=CareAt ? 1.f : Condition<=StopsAt ? .6f : .6f+.4f*(Condition-StopsAt)/(CareAt-StopsAt);
+	}
+	inline float GunHit(const Gun& G, float Condition, bool bDark, bool bLit)
+	{
+		return std::max(.05f,HitChance(G.Hit,false,bDark,bLit)*Fouled(Condition));
+	}
+
+	// Why it fires or does not, the first reason that counts.
+	enum class GunState : unsigned char { Ready, Off, Wrecked, Dirty, NoPower, Empty, Alone };
+	constexpr GunState StateOf(Place P, bool bOn, float Condition, bool bPower, int Rounds, bool bManned)
+	{
+		if (P==Place::Turret && !bOn) return GunState::Off;
+		if (Condition<=0.f) return GunState::Wrecked;
+		if (Condition<=StopsAt) return GunState::Dirty;
+		if (GunOf(P).DrawKW>0.f && !bPower) return GunState::NoPower;
+		if (Rounds<=0) return GunState::Empty;
+		return P==Place::GunNest && !bManned ? GunState::Alone : GunState::Ready;
+	}
+	constexpr const char* GunWord(GunState S)
+	{
+		switch (S)
+		{
+		case GunState::Off:     return "switched off";
+		case GunState::Wrecked: return "wrecked";
+		case GunState::Dirty:   return "too dirty to fire";
+		case GunState::NoPower: return "no power";
+		case GunState::Empty:   return "no rounds";
+		case GunState::Alone:   return "nobody at the gun";
+		default:                return "ready";
+		}
+	}
+	// Silent for want of something the camp could have given it.
+	constexpr bool Neglected(GunState S) { return S==GunState::Dirty || S==GunState::NoPower || S==GunState::Empty; }
+
+	// An ammunition locker this close keeps the gun in rounds during a fight too.
+	inline constexpr float FeedCm = 1000.f;
+	inline constexpr int FeedRounds = 30;
+	// A turret that is firing draws raiders as if it stood this much nearer than
+	// somebody on foot.
+	inline constexpr float GunDraw = .6f;
+
 	// ── What a raid comes for ───────────────────────────
 	enum class Tier { Inexperienced, Competent, Veteran, Fanatic };
 	enum class Goal { None, Food, Medicine, Ammo, Armory, Remnant };
@@ -116,6 +231,7 @@ namespace QRDefence
 		int Food=0, Medicine=0, Rounds=0, Kits=0, Remnant=0;   // out in the depots and racks
 		int Guards=0;        // up and about, or on a post
 		int Lights=0;        // lamps and floodlights burning
+		int Guns=0;          // nests and turrets that would fire
 		int Weak=0;          // worn or broken walls and doors
 		int Open=0;          // doorways without a door, doors and gates left open
 		bool bNight=false, bStorm=false, bPowerFailing=false;
@@ -198,6 +314,7 @@ namespace QRDefence
 		if (L.bNight) V += .10f;
 		V += L.Guards==0 ? .20f : -.06f*float(std::min(L.Guards,5));
 		V -= .04f*float(std::min(L.Lights,5));
+		V -= .05f*float(std::min(L.Guns,3));
 		if (L.Food>=Plenty(Goal::Food)) V += .10f;
 		if (L.Open>0) V += .10f;
 		if (T!=Tier::Inexperienced)
@@ -346,7 +463,7 @@ namespace QRDefence
 
 	// ── The report ──────────────────────────────────────
 	enum class Advice { None, MendWalls, WatchThere, LightThere, ShutTheWay, ArmoryInside, SpreadStores,
-		Locker, MoreKits, SafeRoom, StockPlaces, RallyPoint, WatchPost, Guards };
+		Locker, MoreKits, SafeRoom, StockPlaces, RallyPoint, WatchPost, Guards, TendGuns };
 	struct Facts
 	{
 		int Stolen=0;               // stacks they got away with
@@ -359,6 +476,7 @@ namespace QRDefence
 		bool bAllInOneStore=false;
 		int RanDry=0;               // fighters who fired their last round
 		int NoKit=0;                // would have fought, found no kit
+		bool bGunSilent=false;      // a nest or turret had them in reach and could not fire
 		int HurtHiding=0;           // people hit while hiding or running
 		int HurtOrDead=0;
 		int BareShelter=0;          // hid or gathered where the shelves were bare
@@ -380,6 +498,7 @@ namespace QRDefence
 		Say(F.HurtHiding>0 && !F.bSafeRoom, Advice::SafeRoom);
 		Say(F.RanDry>0 && !F.bLocker, Advice::Locker);
 		Say(F.NoKit>0, Advice::MoreKits);
+		Say(F.bGunSilent, Advice::TendGuns);
 		Say(F.bDarkThere && (F.Stolen>0 || F.Broken>0), Advice::LightThere);
 		Say(F.RanDry>0 && F.bLocker, Advice::StockPlaces);
 		Say(F.BareShelter>0, Advice::StockPlaces);
@@ -402,4 +521,11 @@ namespace QRDefence
 		return std::clamp(V,-10.f,6.f);
 	}
 	inline constexpr int ReportsKept = 12;
+
+	// ── A drill ─────────────────────────────────────────────────
+	// Called at a leader's desk: everybody but the watch runs to the place they
+	// would run to in a raid. All ours. It costs the time it takes and tells
+	// who has nowhere to go; it went well when nine in ten got there.
+	inline constexpr float DrillSeconds = 90.f, DrillGapHours = 12.f;
+	inline bool DrillWentWell(int Called, int Safe) { return Called > 0 && Safe*10 >= Called*9; }
 }

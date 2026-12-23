@@ -9,6 +9,7 @@
 #include "QRDirectiveRules.h"
 #include "QRDragSled.h"
 #include "QRFoodRules.h"
+#include "QRGameMode.h"
 #include "QRInventoryComponent.h"
 #include "QRItemDefinition.h"
 #include "QRItemInstance.h"
@@ -69,11 +70,24 @@ namespace QRCampCount
 		return Sum;
 	}
 
-	int32 Filled(const FGoods& Have,int32 Heads)
+	int32 Wish(const UObject* World,QRStock::Good Of)
+	{
+		const UWorld* Place=World ? World->GetWorld() : nullptr;
+		const auto* Mode=Place ? Place->GetAuthGameMode<AQRGameMode>() : nullptr;
+		return Mode && Mode->WorkOrders.Wishes.IsValidIndex(int32(Of)) ? Mode->WorkOrders.Wishes[int32(Of)] : QRStock::NoWish;
+	}
+
+	int32 Want(const UObject* World,QRDepot::Kind Kind,int32 Heads)
+	{
+		const int32 Of=QRStock::OfStore(Kind);
+		return QRStock::Want(Of<0 ? QRStock::NoWish : Wish(World,QRStock::Good(Of)),QRDepot::Target(Kind,Heads));
+	}
+
+	int32 Filled(const UObject* World,const FGoods& Have,int32 Heads)
 	{
 		int32 Full=0;
 		for (int32 I=1; I<QRDepot::KindCount; ++I)
-			if (Have.All[I]>=QRDepot::Target(QRDepot::Kind(I),Heads)) ++Full;
+			if (Have.All[I]>=Want(World,QRDepot::Kind(I),Heads)) ++Full;
 		return Full;
 	}
 

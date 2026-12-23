@@ -702,7 +702,6 @@ enum class EQRHandsSlotState : uint8
 {
 	Empty           UMETA(DisplayName = "Empty"),
 	Occupied        UMETA(DisplayName = "Occupied"),
-	LockedByAction  UMETA(DisplayName = "Locked By Action"),
 };
 
 // Origin class for any food item. Separates crash-safe Earth food from native

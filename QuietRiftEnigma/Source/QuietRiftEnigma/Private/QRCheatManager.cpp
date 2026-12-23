@@ -14,7 +14,6 @@
 #include "QRStoryDirector.h"
 #include "QRMissionDirector.h"
 #include "QRWeatherComponent.h"
-#include "QRScentComponent.h"
 #include "QRWeaponComponent.h"
 #include "QRWildlifeBase.h"
 #include "CollisionQueryParams.h"
@@ -373,19 +372,6 @@ void UQRCheatManager::QRClearWeather()
 			UE_LOG(LogTemp, Log, TEXT("[QRCheat] Weather cleared"));
 			return;
 		}
-	}
-#endif
-}
-
-void UQRCheatManager::QRClearScent()
-{
-#if !UE_BUILD_SHIPPING
-	AQRCharacter* Chr = GetLocalCharacter(GetPlayerController());
-	if (!Chr) return;
-	if (UQRScentComponent* Scent = Chr->FindComponentByClass<UQRScentComponent>())
-	{
-		Scent->ClearScent();
-		UE_LOG(LogTemp, Log, TEXT("[QRCheat] Scent cleared"));
 	}
 #endif
 }

@@ -114,6 +114,9 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Crafting", meta = (ClampMin = "0"))
 	float MaxBoundInventoryDistanceCm = 600.0f;
 
+	// Near enough to work here. Your own hands always are.
+	bool IsWithinReachOf(const AActor& Who) const;
+
 	// S6-8: research points per finished craft, to the recipe's research
 	// family (scaled up to 3x for long crafts). 0 = none.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Crafting", meta = (ClampMin = "0"))
@@ -522,6 +525,11 @@ public:
 
 	// While an output is handed over: how its cartridges are loaded.
 	FName GetOutputLoad() const { return OutputLoad; }
+	// A new piece of what is being made here: a gun is empty, rounds know how
+	// they were loaded, a dish remembers its raw foods.
+	UQRItemInstance* NewOutput(UObject* Holder, const UQRItemDefinition* Def, int32 Quantity) const;
+	// Whether there is any of that to say about Def (OnOverflow only names the item).
+	bool OutputIsSpecial(const UQRItemDefinition* Def) const;
 	// How the rounds of a recipe are loaded: LOAD_ROUGH, LOAD_MATCH or none.
 	static FName LoadOfRecipe(FName RecipeId);
 

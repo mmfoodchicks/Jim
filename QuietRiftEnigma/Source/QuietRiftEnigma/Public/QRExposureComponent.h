@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "QRAirRules.h"
 #include "Components/ActorComponent.h"
 #include "QRExposureComponent.generated.h"
 
@@ -36,8 +37,14 @@ public:
 	UQRExposureComponent();
 
 	// Holds for Seconds unless it is said again before that. Two sources of
-	// the same danger do not add up, the stronger one counts.
-	void Feel(const FQRDangers& What, float Seconds = 0.75f);
+	// the same danger do not add up, the stronger one counts. From: what the
+	// person is told to get away from when it is the air.
+	void Feel(const FQRDangers& What, float Seconds = 0.75f, QRAir::EFrom From = QRAir::EFrom::Room);
+
+	// Authority, once a second: what is said to somebody whose breath goes, and
+	// when it comes back (QRAirRules.h). bRim: it is the land itself, not a
+	// room or the weather.
+	void MindTheAir(bool bRim);
 
 	// Oxygen per second lost to foul air right now, the respirator counted.
 	float AirDrain() const;
@@ -65,4 +72,6 @@ private:
 	double Until[4] = {};
 	double Warned[4] = {-1000.0, -1000.0, -1000.0, -1000.0};
 	float Dose = 0.0f;
+	QRAir::EFrom AirFrom = QRAir::EFrom::Room;
+	QRAir::FTold AirTold;
 };

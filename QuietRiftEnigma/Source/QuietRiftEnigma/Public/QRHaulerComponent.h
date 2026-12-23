@@ -76,7 +76,7 @@ public:
 	void ReleaseFrom(const AActor* Station);
 	virtual void TickComponent(float DeltaTime,ELevelTick TickType,FActorComponentTickFunction* ThisTickFunction) override;
 private:
-	enum class EJob : uint8 { Return, Supply, Gather, Build, Repair, Refuel, Mend, Sort };
+	enum class EJob : uint8 { Return, Supply, Gather, Build, Repair, Refuel, Mend, Sort, Hang };
 	EJob Job=EJob::Return;
 	uint8 AssignedRole=0;
 	float Elapsed=0.f;
@@ -97,6 +97,8 @@ private:
 		float& Best,FName& Issue);
 	// What lies in the wrong store goes to its own (QRDepotRules.h).
 	void PlanSorting(AQRNPCColonist* Person,const TArray<AQRDepotActor*>& Depots);
+	// Food that will not last goes on a drying rack, and what is dry comes off.
+	bool PlanRack(AQRNPCColonist* Person,const TArray<AQRDepotActor*>& Depots);
 	// The depots this worker walks to.
 	TArray<AQRDepotActor*> StoresInReach(const AQRNPCColonist* Person,float ReachScale=1.f) const;
 	// Sets out for the store the first stack in the pack belongs in.

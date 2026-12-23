@@ -191,7 +191,7 @@ protected:
 	FVector AirLoad = FVector::ZeroVector;
 	float UpdateWildlandAir(const AQRGameState* State, float Elevation, float DeltaTime);
 	TWeakObjectPtr<AQRCrashClearing> WildlandClearing;
-	bool bLookedForClearing = false;
+	double NextClearingLook = 0.0;
 
 	/** Spawn Jupiter + moons at runtime when the level doesn't carry
 	 *  them. Uses the script's positions/scales; tags actors so future

@@ -13,7 +13,7 @@ class UQRItemInstance;
 
 /**
  * Pickupable item in the world. Spawned by:
- *   - UQRHotbarComponent::DropActiveItem (the drop button)
+ *   - UQRHotbarComponent::DropInstance (the drop button)
  *   - Authored Blueprints / level placement (loose loot)
  *   - Loot tables that scatter physical items
  *

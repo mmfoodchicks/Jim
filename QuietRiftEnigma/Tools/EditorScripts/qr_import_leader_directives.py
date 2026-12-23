@@ -110,6 +110,13 @@ def _first_column(name):
         return {r[0] for r in csv.reader(f) if r}
 
 
+def _goods():
+    """What the player can wish to keep in stock (QRStock::Goods)."""
+    path = os.path.join(os.path.dirname(RULES_H), os.pardir, "Public", "QRStockRules.h")
+    with io.open(path, encoding="utf-8") as f:
+        return set(re.findall(r'\{"([A-Za-z]+)","', f.read()))
+
+
 class _Known(object):
     """What a clause may name: measures and kinds from the C++ rules
     header, ids from the data tables."""
@@ -126,7 +133,17 @@ class _Known(object):
             "Raids": _header_list("RaidKinds"),
             "Blocked": _header_list("IssueKinds"),
             "Depots": _store_kinds(),
+            "Pins": _header_list("PinKinds"),
+            "Pens": _header_list("PenKinds"),
+            "Archive": _header_list("ArchiveKinds"),
+            "Remnants": _header_list("RemnantKinds"),
+            "Claims": _header_list("ClaimKinds"),
+            "Camps": _header_list("CampKinds"),
+            "Outposts": _header_list("OutpostKinds"),
+            "Rooms": _header_list("RoomKinds"),
+            "Wish": _goods(),
         }
+        self.events = _header_list("Events")
         self.studies = _first_column("DT_MicroResearch.csv")
         self.items = _first_column("DT_Items_Master.csv")
         self.tech = _first_column("DT_TechNodes.csv") | _camp_nodes()
@@ -147,6 +164,8 @@ class _Known(object):
             return None if param in self.pieces else "unknown piece kind '{}'".format(param)
         if measure == "Beds":
             return None if param in self.beds else "unknown bed kind '{}'".format(param)
+        if measure == "Pins" and not param:
+            return None
         if measure in self.words:
             return None if param in self.words[measure] else "unknown word '{}' for {}".format(param, measure)
         if measure in ("Kept", "Loose"):
@@ -181,7 +200,7 @@ def _check_list(text, joiner, with_mode, known, may_be_empty):
             return 0, "'{}' is not something the game measures".format(measure)
         if mode in ("Count", "Gain", "Held") and op != ">=":
             return 0, "a {} clause must use >=".format(mode)
-        if (measure in ("WallsDone", "Talked")) != (mode == "Count"):
+        if (measure in known.events) != (mode == "Count"):
             return 0, "Count is for things that happen, and only for them: '{}'".format(part.strip())
         if (measure == "Days") != (mode == "Held"):
             return 0, "Held goes with Days, and only with it: '{}'".format(part.strip())

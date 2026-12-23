@@ -437,6 +437,7 @@ FString AQRNPCColonist::Guidance(FName Issue)
 	if (Issue==TEXT("Parts")) return TEXT("The project waits for a reference part");
 	if (Issue==TEXT("Weapon")) return TEXT("Stock a bow, a spear or a gun for the hunter");
 	if (Issue==TEXT("Heart")) return TEXT("Raise the mood, they will not work far from the stores");
+	if (Issue==TEXT("Medicine")) return TEXT("Stock bandages, splints and medicine, care by hand takes long");
 	if (Issue==TEXT("Rounds")) return TEXT("Stock arrows or rounds for the hunter's weapon");
 	return TEXT("Check the crew at the office");
 }

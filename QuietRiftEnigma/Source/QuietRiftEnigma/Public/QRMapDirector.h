@@ -71,6 +71,8 @@ public:
 	// ── For the story ────────────────────────────────────────────
 	int32 BoardsStanding() const { return Boards.Num(); }
 	int32 GetReportsPinned() const { return ReportsPinned; }
+	// Pins of a kind (QRMap::EMark, Count = any) on all the sheets and the board.
+	int32 CountPins(int32 Kind) const;
 
 	void AddBoard(AQRCartographyBoard* Table);
 	void RemoveBoard(AQRCartographyBoard* Table);
@@ -80,6 +82,8 @@ public:
 	// Which of QRMap::Countries (QRMapPaint.h); 0 = no particular kind.
 	static int CountryAt(const UObject* WorldContext, double Xm, double Ym);
 	static int CountryOf(FName Biome);
+	// "Razorstone Ridge"; empty where the land is of no particular kind.
+	static FString CountryNameAt(const UObject* WorldContext, const FVector& Where);
 	static FString TitleOf(const FQRMapMark& Mark);
 
 private:

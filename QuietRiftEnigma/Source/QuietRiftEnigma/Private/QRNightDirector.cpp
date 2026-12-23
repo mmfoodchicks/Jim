@@ -143,7 +143,12 @@ void UQRNightDirector::Step()
 		People.push_back(One);
 		Alive.Add(Body);
 		if (One.WasHurt()) Hurt = QRNightHost::NameOf(*Body);
-		if (One.IsOut()) Out.Add(Body);
+		if (One.IsOut())
+		{
+			Out.Add(Body);
+			if (One.SinceFight <= 0.0)
+				Body->NotifyHUD(NSLOCTEXT("QR", "NightHunted", "Something is after you. You are up."), EQRNote::Refused);
+		}
 		const bool bIn = One.IsIn() && !One.IsOut();
 		if (!bIn) Awaited.push_back(QRNightHost::Plain(QRNightHost::NameOf(*Body)));
 		else if (One.bLies) Lying.push_back(QRNightHost::Plain(QRNightHost::NameOf(*Body)));

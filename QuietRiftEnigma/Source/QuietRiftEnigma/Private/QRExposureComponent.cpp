@@ -29,7 +29,7 @@ UQRExposureComponent::UQRExposureComponent()
 	PrimaryComponentTick.TickInterval = 0.25f;
 }
 
-void UQRExposureComponent::Feel(const FQRDangers& What, float Seconds)
+void UQRExposureComponent::Feel(const FQRDangers& What, float Seconds, QRAir::EFrom From)
 {
 	const UWorld* World = GetWorld();
 	if (!World || !GetOwner() || !GetOwner()->HasAuthority() || !What.Any()) return;
@@ -40,6 +40,7 @@ void UQRExposureComponent::Feel(const FQRDangers& What, float Seconds)
 		if (Said[I] <= 0.0f || (Until[I] > Time && Said[I] < Strength[I])) continue;
 		Strength[I] = Said[I];
 		Until[I] = Time + Seconds;
+		if (I == 0) AirFrom = From;
 	}
 	if (!IsComponentTickEnabled()) SetComponentTickEnabled(true);
 }
@@ -114,6 +115,25 @@ void UQRExposureComponent::Reset()
 		Strength[I] = 0.0f;
 		Until[I] = 0.0;
 	}
+	AirTold = QRAir::FTold();
+}
+
+void UQRExposureComponent::MindTheAir(bool bRim)
+{
+	AQRCharacter* Me = Cast<AQRCharacter>(GetOwner());
+	const UQRSurvivalComponent* Body = Me && Me->HasAuthority() ? Me->Survival.Get() : nullptr;
+	if (!Body) return;
+	if (!Me->CanAct())
+	{
+		AirTold = QRAir::FTold();
+		return;
+	}
+	const float Breath = 100.0f * Body->Oxygen / FMath::Max(1.0f, Body->MaxOxygen);
+	const float Drain = 100.0f * Body->OxygenDrainPerSecond / FMath::Max(1.0f, Body->MaxOxygen);
+	const QRAir::EWord Word = QRAir::Next(AirTold, Breath, Drain, GetWorld()->GetTimeSeconds());
+	if (Word == QRAir::EWord::Nothing) return;
+	Me->NotifyHUD(FText::FromString(UTF8_TO_TCHAR(QRAir::Line(Word, bRim ? QRAir::EFrom::Rim : AirFrom))),
+		Word == QRAir::EWord::Back ? EQRNote::Plain : EQRNote::Refused);
 }
 
 void UQRExposureComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
@@ -134,9 +154,6 @@ void UQRExposureComponent::TickComponent(float DeltaTime, ELevelTick TickType, F
 	const QRHazard::FGear Clothes = Gear(Here.Cold > 0.0f);
 
 	Me->RefreshAir();
-	// A storm says itself what it does (QRWeatherRules.h); this is for a room.
-	if (Here.Air >= 0.3f && !Clothes.bMask) Warn(0, TEXT("There is no air to breathe here. A respirator would help."));
-	else if (Here.Air > 0.0f && !Clothes.bMask && Body->IsLowOxygen()) Warn(0, TEXT("You can hardly breathe out here. Get under a roof."));
 	if (Clothes.bMask && (Here.Air > 0.0f || Here.Taint > 0.0f)) WearFilter(Step);
 
 	const float Before = Dose;

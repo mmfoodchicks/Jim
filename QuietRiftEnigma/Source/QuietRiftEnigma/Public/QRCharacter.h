@@ -282,11 +282,6 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input")
 	TObjectPtr<UInputAction> WhistleAction;
 
-	// Class spawned by Drop when the held item's category is Wildlife.
-	// Defaults to AQRWildlifeActor (static-mesh wanderer).
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Items")
-	TSubclassOf<class AQRWildlifeActor> WildlifeActorClass;
-
 	// ── Config ───────────────────────────────
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Movement")
 	float WalkSpeed = 350.0f;
@@ -402,6 +397,9 @@ public:
 	// HandleTalk on the authority; the reply comes back to the open menu.
 	// Cmd is an EQRColonistTalkCmd (QRNPCColonist.h).
 	void RequestColonistTalk(AQRNPCColonist* Colonist, uint8 Cmd);
+
+	// The name sheet (UQRMountHusbandryNameWidget) -> the tame animal.
+	void RequestNameAnimal(class AQRWildlifeBase* Animal, const FString& Wanted);
 	// Host: what they answer, into this player's open talk menu.
 	void ReplyFrom(AQRNPCColonist* Colonist, const FText& Reply);
 
@@ -470,7 +468,7 @@ public:
 	void TryDropHeld();
 
 	UFUNCTION(Server, Reliable)
-	void Server_DropHeld(int32 Number, UQRItemInstance* Seen);   // Number: UQRInventoryComponent::Ask
+	void Server_DropHeld(int32 Number, UQRItemInstance* Seen, bool bOne);   // Number: UQRInventoryComponent::Ask
 
 	// "Use" the held item via right-mouse. Press/release pair lets
 	// weapons hold-to-aim while consumables fire once on press.
@@ -538,12 +536,13 @@ public:
 	UPROPERTY()
 	TObjectPtr<class UQRSettingsWidget> SettingsWidgetOpen = nullptr;
 
-	// The top-most QR modal still on screen, or null. Order: settings,
-	// pause menu, codex, map, inventory, build picker, research, crafting,
-	// dialogue, creative browser. Used by QRUIInput::ReturnToGame so
-	// closing one modal re-focuses the one under it instead of dropping
-	// to game input (audit 07-10 UI-0).
+	// The screen on top, or null. Every screen that takes the mouse goes
+	// through QRUIInput::EnterUI, which notes it here, so none can be
+	// forgotten; none opens behind another one, so the last is the top one.
+	// QRUIInput::ReturnToGame gives the keys back to it.
 	class UUserWidget* GetTopOpenModal() const;
+	void NoteScreen(class UUserWidget* Screen);
+	void CloseTopScreen();
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "UI")
 	TSubclassOf<class UQRScopeOverlayWidget> ScopeOverlayClass;
@@ -623,6 +622,11 @@ public:
 	// which reset tick / movement / input flags.
 	void SetHeldForWorldBuild(bool bHeld);
 	bool IsHeldForWorldBuild() const { return bHeldForWorldBuild; }
+	// Alive and in the world. Everything a player asks the server for goes
+	// through it: here for the pawn's own calls, and through
+	// UQRInventoryComponent::MayAct for every numbered request.
+	bool CanAct() const;
+	static bool MayAct(const AActor* Who);
 	virtual void SetupPlayerInputComponent(UInputComponent* PlayerInputComponent) override;
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
@@ -777,6 +781,9 @@ private:
 	void OnWhistlePressed();
 	UFUNCTION(Server, Reliable)
 	void Server_Whistle();
+	// H on a tame animal in reach gives it a name instead.
+	UFUNCTION(Server, Reliable)
+	void Server_NameAnimal(class AQRWildlifeBase* Animal, const FString& Wanted);
 	double NextWhistleTime = 0.0;
 	double LastWhistleTime = -10.0;   // server
 	// A dot, or the next shot's cone while a gun or bow is in the hands.
@@ -886,7 +893,7 @@ private:
 	TMap<TWeakObjectPtr<AActor>, int32> TreeHandPicks;
 
 	// Per-category drop dispatch; runs on the server.
-	void DoDropHeld();
+	void DoDropHeld(bool bOne);   // G: all of it; crouched, one
 	// Per-category use dispatch; runs on the server.
 	void DoUseHeld(bool bPressed);
 	// Tracks whether the current RMB hold started an ADS so release can clear it.
@@ -905,6 +912,9 @@ private:
 
 	UPROPERTY()
 	TObjectPtr<UQRColonistTalkWidget> ColonistTalkOpen = nullptr;
+
+	// Everything with the mouse, in the order it opened (GetTopOpenModal).
+	TArray<TWeakObjectPtr<UUserWidget>> OpenScreens;
 
 	// Piece picker mounted on entering build mode; G-exit dismisses it.
 	UPROPERTY()
@@ -1008,9 +1018,16 @@ private:
 	void WearProtection(UQRItemInstance* Item, float DamageStopped);
 
 	// World-build hold state (SetHeldForWorldBuild).
+	UPROPERTY(ReplicatedUsing = OnRep_HeldForWorldBuild)
 	bool bHeldForWorldBuild      = false;
+	UFUNCTION()
+	void OnRep_HeldForWorldBuild();
 	bool bCanBeDamagedBeforeHold = true;
 	void ApplyWorldBuildHoldState();
+	void EndWorldBuildHold();
+	// Keys, settings and screens of whoever plays this pawn here, once.
+	bool bLocalPlayerSetUp = false;
+	void SetUpForLocalPlayer();
 	double LastHitSfxTime = -1000.0;
 
 	// Energy-shield absorb pool (ShieldMaxHP on the weapon). -1 = full on
@@ -1207,6 +1224,8 @@ private:
 	void PickAimHold(const UQRItemDefinition* Def, const UStaticMesh* HeldModel);
 	// A new item in the hand starts at the hip, whatever button is still down.
 	void StopAiming();
+	void LowerForHands();
+	bool bWasRiding = false;
 	// A raised blade or club turns part of a close blow from the front.
 	float GuardedDamage(float Incoming, const AActor* Attacker);
 	FRotator WeaponRecoilRot = FRotator::ZeroRotator;

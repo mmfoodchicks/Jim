@@ -22,6 +22,7 @@
 #include "Components/HorizontalBoxSlot.h"
 #include "GameFramework/Pawn.h"
 #include "QRMissionDirector.h"
+#include "QRStarterSteps.h"
 #include "Blueprint/WidgetTree.h"
 #include "Components/CanvasPanel.h"
 #include "Components/CanvasPanelSlot.h"
@@ -44,10 +45,10 @@ namespace QRFirstSteps
 		return Total;
 	}
 
-	static Goal CampGoal(AQRCharacter* Player, AQRGameMode* GM)
+	static Goal CampGoal(AQRCharacter* Player, uint8 Steps)
 	{
 		using QRFirstNight::Task;
-		const auto StepNow=QRFirstNight::Next(QRFirstNight::Read(*GM));
+		const auto StepNow=QRFirstNight::Next(QRStarterSteps::Night(Steps));
 		const auto* Pack=Player->Inventory.Get();
 		const auto* Build=Player->Build.Get();
 		if (Build && (StepNow==Task::Fire || StepNow==Task::Shelter))
@@ -139,19 +140,19 @@ namespace QRFirstSteps
 		return {TEXT("Camp ready"),TEXT(""),TEXT("You survived your first night.")};
 	}
 
-	static Goal Objective(AQRCharacter* Player, AQRGameMode* GM)
+	static Goal Objective(AQRCharacter* Player, uint8 Steps)
 	{
 		auto* Craft = Player->HandCrafting.Get();
 		const auto* Pack = Player->Inventory.Get();
-		const auto* GS = GM->GetWorld()->GetGameState();
+		const auto* GS = Player->GetWorld()->GetGameState();
 		const auto* Research = GS ? GS->FindComponentByClass<UQRResearchComponent>() : nullptr;
 		const FName RopeId(TEXT("RC_HAND_BINDING_ROPE"));
 		const FName PickId(TEXT("RC_HAND_STONE_PICK"));
 		const FName AxeId(TEXT("RC_HAND_STONE_AXE"));
 		Supplies S;
-		S.PickMade = GM->IsMissionComplete(TEXT("FIELD_STONE_PICK"));
-		S.WoodCollected = GM->IsMissionComplete(TEXT("FIELD_FIRST_LOG"));
-		if (S.PickMade && S.WoodCollected) return CampGoal(Player,GM);
+		S.PickMade = (Steps & QRStarterSteps::Pick)!=0;
+		S.WoodCollected = (Steps & QRStarterSteps::Log)!=0;
+		if (S.PickMade && S.WoodCollected) return CampGoal(Player,Steps);
 		// The starter pockets have four cells. Offer storage before asking
 		// for bulky tools, without gating players who already made a pick.
 		if (!S.PickMade && !Pack->EquippedBackpack && !Pack->EquippedChestRig && Pack->MaxSlots<=4)
@@ -346,10 +347,12 @@ void UQRMissionHUDWidget::Refresh()
 	if (!MissionList) return;
 	auto* GM = GetWorld() ? GetWorld()->GetAuthGameMode<AQRGameMode>() : nullptr;
 	auto* Player = Cast<AQRCharacter>(GetOwningPlayerPawn());
-	const bool bOpening = GM && GM->HasStarterObjectives() && Player && Player->Inventory && Player->HandCrafting;
 	// Missions, the crew's request and the survey goal come from the
 	// colony board, which the server fills for host and guest alike.
 	const UQRColonyBoardComponent* Board = UQRColonyBoardComponent::Get(this);
+	// The first steps of a new camp: the host reads them itself, a guest off the board.
+	const uint8 Steps = GM ? QRStarterSteps::Of(*GM) : Board ? Board->FirstSteps : uint8(0);
+	const bool bOpening = Steps && Player && Player->Inventory && Player->HandCrafting;
 	const bool bSurvey = GM ? !GM->bCreativeMode && !GM->IsMissionComplete(TEXT("FIELD_FIRST_SPECIES"))
 		: Board && Board->bSurveyOpen;
 	static const TArray<FQRBoardLine> NoLines;
@@ -365,7 +368,7 @@ void UQRMissionHUDWidget::Refresh()
 	// A collapsed UserWidget stops ticking and cannot notice a restored mode.
 	if (MissionPanel) MissionPanel->SetVisibility(Count || bStory ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
 	SetVisibility(ESlateVisibility::HitTestInvisible);
-	const bool bCamp=bOpening && GM->IsMissionComplete(TEXT("FIELD_STONE_PICK")) && GM->IsMissionComplete(TEXT("FIELD_FIRST_LOG"));
+	const bool bCamp=bOpening && (Steps & QRStarterSteps::Pick) && (Steps & QRStarterSteps::Log);
 	if (Heading) Heading->SetText(FText::FromString(bCamp ? FString(TEXT("FIRST NIGHT")) : bOpening ? FString(TEXT("FIRST STEPS"))
 		: Hidden ? FString::Printf(TEXT("MISSIONS    /    %d more at a depot"),Hidden) : FString(TEXT("MISSIONS"))));
 
@@ -430,7 +433,7 @@ void UQRMissionHUDWidget::Refresh()
 		};
 		if (bOpening && I==0)
 		{
-			const auto Goal = QRFirstSteps::Objective(Player,GM);
+			const auto Goal = QRFirstSteps::Objective(Player,Steps);
 			// Only the numeric starter counts have a bar. Timers and key hints stay textual.
 			FString HaveText, NeedText;
 			const bool bCounted = Goal.Amount.Split(TEXT(" / "),&HaveText,&NeedText) &&
