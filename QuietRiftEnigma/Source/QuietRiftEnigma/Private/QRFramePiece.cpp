@@ -395,10 +395,14 @@ void AQRFramePiece::MindTheDoor()
 	const FVector Here=GetActorLocation();
 	const UQRDefenceDirector* Watch=UQRDefenceDirector::Get(this);
 	const bool bRaiders=Watch && Watch->NearestRaider(Here,QRDoors::ShutCm)!=nullptr;
+	// With a raider at the door it opens for nobody, and it shuts although
+	// somebody stands beside it (not on them: Swing looks first).
+	const bool bBar=bRaiders && Watch->NearestRaider(Here,QRDoors::BarCm)!=nullptr;
 	const double Near=IsGate() ? 430. : 260.;
 	bool bSomebody=false;
 	for (const AQRNPCColonist* Person : UQRColonyActorIndex::Colonists(this))
 	{
+		if (bBar) break;
 		if (!Person || Person->IsColonistDead() || Person->IsHidden()) continue;
 		const FVector At=Person->GetActorLocation();
 		if (FVector::DistSquared2D(At,Here)>Near*Near || FMath::Abs(At.Z-Here.Z-90.)>150.) continue;
@@ -409,7 +413,7 @@ void AQRFramePiece::MindTheDoor()
 	if (bSomebody)
 	{
 		QuietLooks=0;
-		if (!bDoorOpen && !(bRaiders && Watch->NearestRaider(Here,QRDoors::BarCm)) && Swing(true)) bOpenedForSomebody=true;
+		if (!bDoorOpen && Swing(true)) bOpenedForSomebody=true;
 	}
 	else if (bDoorOpen && (bOpenedForSomebody || bRaiders) && ++QuietLooks>=3)
 	{
