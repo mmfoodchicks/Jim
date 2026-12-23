@@ -522,8 +522,24 @@ def demangle(names):
     return dict(zip(names, p.stdout.split("\n")))
 
 
-def link_check(objects, project_types):
-    """Undefined project symbols and symbols used across modules without an API macro."""
+# Not exported functions of these, but code the real headers carry along.
+INLINE_IN_ENGINE = {"FCollisionShape", "FRenderCommandFence"}
+
+
+def engine_homes(stubs):
+    """Type or namespace -> the engine modules whose headers have one of that name."""
+    homes = {}
+    for m in sorted(os.listdir(stubs)):
+        for path in uht.headers_of(os.path.join(stubs, m)):
+            with open(path, encoding="utf-8", errors="replace") as f:
+                for t in re.finditer(r"\b(?:class|struct|namespace)\s+(?:[A-Z0-9_]+_API\s+)?(\w+)(?:\s+final)?\s*(?::[^:;{][^;{]*)?\{", f.read()):
+                    homes.setdefault(t.group(1), set()).add(m)
+    return homes
+
+
+def link_check(objects, project_types, modules, homes):
+    """Undefined project symbols, symbols used across modules without an API
+    macro, and engine functions from a module that Build.cs does not list."""
     defined, hidden, undefined = {}, {}, {}
     for module, src, obj in objects:
         if not os.path.exists(obj):
@@ -557,6 +573,9 @@ def link_check(objects, project_types):
                 continue
             owner = re.match(r"(?:vtable for |typeinfo for |[\w:<>*& ]*?\b)?([A-Za-z_]\w*)(?:::|$|\()", text)
             scope = re.findall(r"\b([A-Za-z_]\w*)::", text.split("(")[0])
+            engine = homes.get(scope[0]) if scope and scope[0] not in project_types and scope[0] not in INLINE_IN_ENGINE else None
+            if engine and not engine & (set(modules[module].public) | set(modules[module].private) | FREE):
+                out.append((src, 0, f"unresolved external: {text} is in the engine module {' or '.join(sorted(engine))}, which {module}.Build.cs does not list (LNK2019)"))
             if any(s in project_types for s in scope) or (text.startswith("vtable for ") and text[11:] in project_types):
                 out.append((src, 0, f"unresolved external: {text} is declared but never defined"))
     return sorted(set(out))
@@ -662,7 +681,7 @@ def main():
             for d in diags:
                 report(d["path"], d["line"], d["kind"], d["msg"], d["notes"])
     if a.link and not wanted:
-        for path, line, msg in link_check(objects, set(checker.project)):
+        for path, line, msg in link_check(objects, set(checker.project), modules, engine_homes(a.stubs)):
             report(path, line, "error", msg)
     same = f" ({CACHE.hits} of {len(jobs)} passes unchanged since they were clean)" if CACHE and CACHE.hits else ""
     print(f"compile check ({a.config}): {len({j[0] for j in jobs})} file(s), {n_err} error(s), {n_warn} warning(s){same}")

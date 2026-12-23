@@ -55,3 +55,4 @@ They must also reject what Unreal rejected (checked 2026-12-22: the good commit 
 - `aaca6195`: C2440 and C3535 at `QRResourceForest.cpp:75`, C4459 at `QRCrashClearing.cpp:379`, C4458 at `QRHarvestableBase.cpp:449`.
 - `e2095725`: `SurfaceCreature` undeclared at `QRCharacterTools.cpp:494`.
 - `cf9123fe` (built by the user 2026-12-23, seven causes): C2487 at `QRCave.h:39`, `QRInventoryGridWidget.h:229` and `QRWreckHatch.h:49` (two static members in one statement of an exported class), C2662 at `QRGameMode.cpp:1457` (`GetNumPlayers` is not const), C2511 at `QRHotbarComponent.h:208` (a network function takes a UCLASS(Const) by a pointer that is not const), C2181 at `QRWayCheck.cpp:140` (`if (A) UE_LOG(...); else`). Warnings: C4263 and C4264 (`Rename`, `NotifyHit`), C4996 (`ShowFlagSettings`). The check let all of them through until then.
+- `cdefb7a2` (`--link`): LNK2019 `FUniqueNetIdWrapper::ToString`, because `QuietRiftEnigma.Build.cs` did not list `CoreOnline`.
