@@ -87,7 +87,7 @@ namespace QRDirective
 		"Stumps",       // felled trees near the camp that have not grown back
 		"Wish",         // :<good>  what the player wants kept (QRStockRules.h), 1000 = nothing asked
 		"Prisoners",    // people held in the camp (UQRCaptiveDirector)
-		"Runs",         // supply runs that are set up (UQRRouteDirector)
+		"Runs",         // supply runs that are set up (UQRRouteDirector); :<RunKinds>  Long = far enough to walk along (Convoys)
 		// Acts (Count only).
 		"SafeStorms",   // storms that went by with nobody of the crew hurt
 		"Drills",       // drills that went well (UQRDefenceDirector::CallDrill)
@@ -184,6 +184,7 @@ namespace QRDirective
 	inline constexpr std::string_view CampKinds[] = { "Friends", "Raiders", "Leaderless", "Deals" };
 	inline constexpr std::string_view OutpostKinds[] = { "Standing", "Down" };
 	inline constexpr std::string_view RoomKinds[] = { "Airless", "Aired" };
+	inline constexpr std::string_view RunKinds[] = { "Long" };
 	inline constexpr std::string_view CaveKinds[] = { "Near", "Loose", "Shut" };
 	// WorkBlocker of a colonist (AQRNPCColonist::Guidance has the words).
 	inline constexpr std::string_view IssueKinds[] = { "Nodes", "Axe", "Pick", "Space", "Inputs" };

@@ -466,10 +466,10 @@ void UQRRouteDirector::Travel(FQRRouteSaveData& Row, FLive& Now, AQRNPCColonist&
 	Step(Row, Now, uint8(EStep::Home));
 }
 
-int32 UQRRouteDirector::Standing() const
+int32 UQRRouteDirector::Standing(double LegM) const
 {
 	int32 Found = 0;
-	for (const FQRRouteSaveData& Row : Record.Routes) Found += !Row.bEnds;
+	for (const FQRRouteSaveData& Row : Record.Routes) Found += !Row.bEnds && FVector::Dist2D(Row.From, Row.To) >= LegM * 100.0;
 	return Found;
 }
 

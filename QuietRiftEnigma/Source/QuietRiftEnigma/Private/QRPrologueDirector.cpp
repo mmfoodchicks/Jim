@@ -178,8 +178,12 @@ void AQRPrologueDirector::BeginPlay()
 
 	const AQRPrologueGameMode* Mode = GetWorld() ? Cast<AQRPrologueGameMode>(GetWorld()->GetAuthGameMode()) : nullptr;
 	const EQRPrologueState Jump = Mode ? Mode->GetJumpState() : EQRPrologueState::None;
-	if (Jump > EQRPrologueState::TitleCard) JumpToState(Jump);
-	else EnterState(EQRPrologueState::TitleCard);
+	EnterState(EQRPrologueState::TitleCard);
+	// Not before the cradles and the player have begun too.
+	if (Jump > EQRPrologueState::TitleCard)
+	{
+		GetWorldTimerManager().SetTimerForNextTick(FTimerDelegate::CreateWeakLambda(this, [this, Jump]() { JumpToState(Jump); }));
+	}
 }
 
 void AQRPrologueDirector::JumpToState(EQRPrologueState Target)
@@ -284,7 +288,7 @@ void AQRPrologueDirector::EnterState(EQRPrologueState NewState)
 			const float From = bInBridge ? SequenceSeconds : QRPrologueRules::BridgeStartSeconds;
 			Hub->StopAllCues(0.2f);
 			FadeTo(1.f, 0.2f);
-			StartSequence(EQRPrologueSequence::Fall, From, false);
+			StartSequence(EQRPrologueSequence::Fall, From, true);   // told to the picture too: it goes black and clears the screen
 		}
 		else
 		{
@@ -767,8 +771,12 @@ void AQRPrologueDirector::TickSequence(float DeltaSeconds)
 		return;
 	}
 
-	// Hold Jump to skip. Not offered during the hand-off bridge: that is seven seconds long.
-	if (Hub->GetState() == EQRPrologueState::Handoff) return;
+	// Hold Jump to skip. Not offered in the last seven seconds: that is where a skip leads.
+	if (Hub->GetState() == EQRPrologueState::Handoff || (RunningSequence == EQRPrologueSequence::Fall && SequenceSeconds >= QRPrologueRules::BridgeStartSeconds))
+	{
+		Hub->HideSkipPrompt();
+		return;
+	}
 	const bool bHeld = IsActionDown(FName(TEXT("Jump")), EKeys::SpaceBar, EKeys::Gamepad_FaceButton_Bottom);
 	const bool bFired = HoldSkip.Tick(DeltaSeconds, bHeld, false, SequenceSeconds);
 	if (HoldSkip.bHintShown && !HoldSkip.bFired)

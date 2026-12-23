@@ -145,6 +145,7 @@ class _Known(object):
             "Outposts": _header_list("OutpostKinds"),
             "Rooms": _header_list("RoomKinds"),
             "Caves": _header_list("CaveKinds"),
+            "Runs": _header_list("RunKinds"),
             "Wish": _goods(),
         }
         self.events = _header_list("Events")
@@ -168,7 +169,7 @@ class _Known(object):
             return None if param in self.pieces else "unknown piece kind '{}'".format(param)
         if measure == "Beds":
             return None if param in self.beds else "unknown bed kind '{}'".format(param)
-        if measure == "Pins" and not param:
+        if measure in ("Pins", "Runs") and not param:
             return None
         if measure in self.words:
             return None if param in self.words[measure] else "unknown word '{}' for {}".format(param, measure)

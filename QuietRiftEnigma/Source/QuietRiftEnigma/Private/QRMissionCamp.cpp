@@ -31,6 +31,7 @@
 #include "QRPredatorDirector.h"
 #include "QRRemnantSite.h"
 #include "QRRouteDirector.h"
+#include "QRRouteRules.h"
 #include "QRStoryDirector.h"
 #include "QRWeatherComponent.h"
 #include "QRWildlifeBase.h"
@@ -299,7 +300,8 @@ int32 QRMissionMeasure::ReadCamp(const FColony& Colony, const QRDirective::Claus
 	if (What == "Runs")
 	{
 		const UQRRouteDirector* Roads = UQRRouteDirector::Get(World);
-		return Roads ? Roads->Standing() : 0;
+		if (!Arg.empty() && Arg != "Long") return -1;
+		return Roads ? Roads->Standing(Arg == "Long" ? QRRoute::EscortM : 0.0) : 0;
 	}
 	if (What == "Cover") return Woods(Colony).Cover;
 	if (What == "Stumps") return Woods(Colony).Stumps;

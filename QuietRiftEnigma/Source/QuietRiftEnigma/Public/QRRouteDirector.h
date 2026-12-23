@@ -36,8 +36,8 @@ public:
 	void Look();
 	void Restore(const FQRRoutesSaveData& In);
 	void Capture(FQRRoutesSaveData& Out) const { Out = Record; }
-	// Runs that go on being walked.
-	int32 Standing() const;
+	// Runs that go on being walked, with at least this many metres one way.
+	int32 Standing(double LegM = 0.0) const;
 
 	// "x y takes brings with name", the place in centimetres.
 	FString Start(const AQRDepotActor& From, const FString& Spec, bool& bDone);

@@ -619,11 +619,11 @@ OFFERED = {
         (7, .6, 72, 120), (1, 3, 1), "",
         "Secured = brought to the camp and held. Treating is feeding: a prisoner eats with the camp. A prisoner who escapes counts as neither."),
     "LOGISTICS_008": (
-        "Runs >= 1", "Count Convoys >= 1 and Gain Pins:Shelter >= 1",
+        "Runs:Long >= 1", "Count Convoys >= 1 and Gain Pins:Shelter >= 1",
         "Roster:Hauler >= 1 and HeadLevel >= 2", "Legs walked with one of you beside them; Fallback places marked",
         "They walk that road alone with our goods on their back. Go with them once, and mark a place to put the load down if it comes to that.",
         (5, .4, 0, 0), (2, 4, 0), "",
-        "A leg counts from 200 m on, with a player within 200 m for most of the way. The manifest is what the run takes and brings. The cache is a shelter marked on the map."),
+        "Asked once a run of 200 m or more is set up; a shorter leg does not count. A player has to be within 200 m for most of the way. The manifest is what the run takes and brings. The cache is a shelter marked on the map."),
     "LOGISTICS_010": (
         "Unhoused >= 3", "Level Unhoused <= 0 and Count Talked >= 3 and Level Living:Sickbed >= 1",
         "Roster:Hauler >= 1 and Tech:RS_CAMP_T0 >= 1", "Colonists without a bunk; People you have talked to; Sickbeds",

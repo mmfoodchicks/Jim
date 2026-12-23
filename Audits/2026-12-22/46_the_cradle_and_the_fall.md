@@ -94,6 +94,20 @@ Build the prologue map again (`qr_update.run(maps=True)`), then a new survival g
 11. All three settings above, one after the other.
 12. Frame time while the ring turns: the sun's shadow moves over the bay all the time.
 
+## Review
+
+Fable read the whole scene. No way out of it was found that leaves you without body, view, HUD, mouse or
+keys, and no crash. What was found is fixed:
+
+| Found | Now |
+|---|---|
+| The launch tube was 3.4 m long and the pod drops 200 m in it: after a second you were outside it, under the bay | The piece of tube goes with the pod and its lamps run up past the glass, slower with Reduce Flashing on |
+| "Skip the prologue" left the red bracket or the grey cloud lying over the black screen | The screen is cleared |
+| An open pack or journal stayed over the scene, and the keys for them still worked | Lying down closes what is open. Pack, journal, map, crafting and item list wait until you are up; Esc still opens the pause menu |
+| "Hold Jump to skip" was offered in the last seven seconds and did nothing | It is not offered there |
+| The sky on the way down was painted again about 80 times | About 50 times. Whether you feel it at all has not been measured |
+| `QRPro_Jump` at the start of a map came before the cradle was ready (development only) | It waits one frame |
+
 ## Left out
 
 - The cold on your hands at 8 s, and your own body in the cradle: nothing in the project can lie there and look right.

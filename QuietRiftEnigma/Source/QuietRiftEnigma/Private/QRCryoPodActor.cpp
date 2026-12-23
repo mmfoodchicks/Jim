@@ -4,6 +4,7 @@
 #include "Prologue/QRPrologueTypes.h"
 #include "Prologue/QRScreenFX.h"
 #include "QRAmmoHUDWidget.h"
+#include "QRBuildModeComponent.h"
 #include "QRCharacter.h"
 #include "QRHotbarHUDWidget.h"
 #include "QRMissionHUDWidget.h"
@@ -249,6 +250,9 @@ bool AQRCryoPodActor::Occupy(AQRCharacter* Who)
 {
 	APlayerController* Controller = Who ? Cast<APlayerController>(Who->GetController()) : nullptr;
 	if (bOccupied || !Controller) return bOccupied;
+	// The clock can lie the player down with the pack still open.
+	if (Who->Build && Who->Build->bBuildModeActive) Who->Build->ExitBuildMode();
+	for (int32 Screens = 0; Screens < 4 && Who->GetTopOpenModal(); ++Screens) Who->CloseTopScreen();
 	bOccupied = true;
 	Sleeper = Who;
 	bWasDamageable = Who->CanBeDamaged();

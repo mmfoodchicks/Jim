@@ -49,6 +49,7 @@ namespace QRCinema
 	static constexpr float DarkAt = 57.f;
 	static constexpr float AirSeconds = 2.6f;              // how long a bay takes to empty
 	static constexpr float EngineAt = 18.f, DropAt = 26.f, InTubeAt = 26.3f, OutAt = 32.2f;
+	static constexpr double TubeLampCm = 62.0;   // between two lamps of the launch tube
 	static constexpr double StoneSpin = 47.0, StoneWideCm = 250.0;
 	static constexpr double FarthestCm = 9.0e6;            // things further off are drawn here, as big as they would look
 	static constexpr double EyesOfHeight = 0.93;
@@ -270,7 +271,7 @@ void AQRPrologueCinematic::BuildSets()
 	Walls.Quad(At(0, 0, 1), At(1, 0, 1), At(1, 1, 1), At(0, 1, 1), FVector::DownVector);
 	for (int32 I = 0; I < 5; ++I)
 	{
-		const double High = -130.0 + 62.0 * I;
+		const double High = -124.0 + QRCinema::TubeLampCm * I;
 		for (const double S : { -1.0, 1.0 }) Lamps.Box(FVector(136.0, S * 52.0, High), FVector(3.0, 5.0, 16.0));
 		Rails.Box(FVector(137.0, 0.0, High + 28.0), FVector(5.0, 144.0, 7.0));
 	}
@@ -726,7 +727,7 @@ void AQRPrologueCinematic::TickFall()
 	{
 		if (!Tube->IsVisible())
 		{
-			Tube->SetWorldLocationAndRotation(Home.GetLocation() - FVector(0.0, 0.0, 180.0), Home.GetRotation());
+			TubeRun = 0.0;
 			Show(Tube, true);
 			Show(Capybara, false);
 			// Nobody sees the bay again; its cradles would stand in the tube.
@@ -735,6 +736,11 @@ void AQRPrologueCinematic::TickFall()
 			Glare->SetLightColor(FLinearColor(1.f, 0.45f, 0.08f));
 			Glare->SetIntensity(14.f);
 		}
+		// Two hundred metres of tube: the short piece goes with the pod, its lamps run up past the glass.
+		// The pace stays under what the eye would take for flicker.
+		const double Fastest = FQRPrologueSettings::GetBool(TEXT("ReduceFlashing"), false) ? 120.0 : 900.0;
+		TubeRun += Fastest * (Seconds - Before) * Step(Seconds, InTubeAt, 27.6);
+		Tube->SetWorldLocationAndRotation(Pod->EyePlace() + FVector(0.0, 0.0, FMath::Fmod(TubeRun, TubeLampCm) - 0.5 * TubeLampCm), Home.GetRotation());
 		Glare->SetWorldLocation(Pod->EyePlace() + Ahead * 95.0 + FVector(0.0, 0.0, 40.0));
 	}
 }

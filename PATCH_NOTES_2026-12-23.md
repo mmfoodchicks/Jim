@@ -30,9 +30,11 @@ Contents: [New since the second list](#new-since-the-second-list) ·
 - **New names and a full text edit.** Director Graeme Imrie, a new crew, the moon Semele. Every
   item has a description of its own now. All old lines beside the new ones:
   `Docs/Writing/TEXT_CHANGES_2026-12-23.md`.
-
 - **The ship before the crash.** Eleven people to talk to, and fourteen stations that check what
   you do: sprint, jump, climb, crouch, lean, shoot, break a door. Until now the test passed itself.
+- **You see the crash.** Climb into cradle 614 and the lid closes. A stone comes at the window, the
+  ship breaks in two, and you fall for 99 seconds down to the trees. It was sound over a black
+  screen before. The shapes are stand-ins. Hold Jump to skip it.
 
 **You**
 - **Easy, Normal, Hard,** chosen before a new game, changed in the pause menu.
@@ -52,7 +54,6 @@ Contents: [New since the second list](#new-since-the-second-list) ·
   iron ground where your map wanders.
 - **Others get to the wrecks before you.** What lies open gets less as days pass. Locked rooms,
   keys and story parts stay.
-
 - **Four new kinds of place:** a rover bay, a fallen comms relay, a pod bank and old camps
   somebody left. Open the relay and the land for 2 km around it is on everybody's map.
 - **Plants that hurt and plants worth waiting for.** Thorns, knife-edged leaves, spores
@@ -110,6 +111,11 @@ Contents: [New since the second list](#new-since-the-second-list) ·
 | Esc closed several screens, and some opened behind others | You press a key and nothing seems to happen |
 | Deleting a save left its autosaves behind | A deleted world is still in the list |
 | The Concordat's anger was counted and nobody read the number | You can do what you like to them |
+| The test map's script tipped the big rocks over where it should have turned them | Boulders standing on edge or on their heads |
+| Both rows of cradles on the ship were closed walls | Nobody can walk up to the front of cradle 614 |
+| "Put two of the capital's posts out of action" counted posts nobody mans any more | Once Imrie is gone those posts stay empty, and you can never finish it |
+| The eating station on the ship wanted you hungry | You eat the ration on a full stomach and it does not count |
+| The journal named the default keys | You have moved a key, and the journal tells you the old one |
 
 **Caught in the new code before it reached you**
 
@@ -123,6 +129,10 @@ Contents: [New since the second list](#new-since-the-second-list) ·
 | Imrie said "my guard is getting ready" with nobody left to send | A threat, and then nothing |
 | The key that gave up on the ground was read while still held | You press Use as you fall, and you have given up before you know you are down |
 | While you chose a new key, the controller also moved the menu | The key you wanted goes to another line |
+| The launch tube in the crash scene was 3 m long, and the pod falls 200 m through it | A second of tube, then the underside of the ship's map |
+| Skipping the ship during the crash scene left a red frame or grey cloud on the screen | Seven seconds of black with a frame hanging in it |
+| Pack and journal opened over the crash scene | Your backpack lies across the window while the ship breaks up |
+| A head could ask you to walk with a supply run too short to count | The request stays open for good |
 
 ---
 
@@ -337,7 +347,8 @@ The full numbers and a play-test list for each part are in `Audits/2026-12-22`.
 
 ## Your first build, in this order
 
-1. `git pull`, open the solution in Visual Studio, build. Paste me every error; most will be
+1. `git pull`. If git stops because of `DefaultEngine.ini`: `git stash`, pull, `git stash pop`.
+   Then open the solution in Visual Studio and build. Paste me every error; most will be
    one-line fixes.
 2. In the editor's Python console:
    `exec(open(r'D:\QuietRiftEnigma\Jim\QuietRiftEnigma\Tools\EditorScripts\qr_update.py').read())`

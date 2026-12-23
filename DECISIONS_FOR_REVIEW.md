@@ -142,7 +142,7 @@ everything is in one place.
 | L1 | Eight more requests can be asked, 110 of 124 in all. The 14 that stay out need things the game does not have: set rations, traps, masks for miners, thieves among your own people | build those too | `DT_LeaderDirectiveBindings.csv`, written by `Tools/EditorScripts/qr_append_leader_directives.py` |
 | L2 | A **Seed Vault** to build: a chest only players open. Nobody eats from it, raiders pass it by, seed keeps for months | the pantry with a rule that some food may not be eaten | `Private/QRFoodStore.cpp`, numbers in `Public/QRFoodStoreRules.h` |
 | L3 | Four pieces of a crop count as enough to start again | one, since one is a seed | `VaultStart`, same file |
-| L4 | A leg of a supply run counts as escorted from 200 m on, with a player within 200 m for 60 % of the time | the whole way | `Escorted` in `Public/QRRouteRules.h` |
+| L4 | A leg of a supply run counts as escorted from 200 m on, with a player within 200 m for 60 % of the time | the whole way | `Escorted` in `Public/QRRouteRules.h`; the request is asked only when such a run exists |
 | L5 | The story asks for two of the capital's posts to be put out of action, and only posts with people in them count now. With fewer than two it asks for fewer | let empty posts count when somebody burns them down | `Private/QRStoryDirector.cpp` |
 
 ## S. The ship before the crash (report 45)
@@ -173,3 +173,5 @@ everything is in one place.
 | F10 | Reduce Flashing: no number | flashes reach 60 % and rise softly | none at all | `ReducedWhite` in `QRPrologueSceneRules.h` |
 | F11 | Reduce Graphic Content: open | no bodies in space | bodies far away only | `Private/QRWreckage.cpp` |
 | F12 | Brightness of space not said | sunlit white is 80 nits, sun 300 lux, and the exposure is set to it | real sunlight, far brighter than any lamp on the ship | `Private/QRSceneShapes.h` |
+| F13 | Pack, journal, map, crafting and item list opened over the scene | they stay shut while you lie in the cradle; Esc still opens the pause menu | leave them open | `IsWatchingScene` in `Private/QRCharacterMotion.cpp` |
+| F14 | The launch tube stood still and the pod fell out of it | it goes with the pod, and its lamps pass at 9 m a second, 1.2 with Reduce Flashing on | the pod's real speed, which would flicker | `TickFall` in `Private/QRPrologueCinematic.cpp` |

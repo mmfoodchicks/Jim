@@ -551,7 +551,7 @@ void AQRSpaceBackdrop::Tick(float DeltaSeconds)
 	}
 
 	const float Air = float(QRPrologueScene::Air(FallSeconds));
-	if (FMath::Abs(Air - DomeAir) > 0.012f || (Air >= 0.999f && DomeAir < 0.999f)) RedoDome(Air);
+	if (FMath::Abs(Air - DomeAir) > 0.02f || (Air >= 0.999f && DomeAir < 0.999f)) RedoDome(Air);
 	const auto Fade = [](UProceduralMeshComponent* Part, UMaterialInstanceDynamic* Dye, const FLinearColor& Tone)
 	{
 		Show(Part, Tone.A > 0.01f && Dye);

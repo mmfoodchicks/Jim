@@ -2200,7 +2200,7 @@ void AQRCharacter::OnInventoryPressed()
 		return;
 	}
 
-	if (!InventoryGridClass || !Inventory) return;
+	if (!InventoryGridClass || !Inventory || IsWatchingScene()) return;
 	InventoryGrid = CreateWidget<UQRInventoryGridWidget>(PC, InventoryGridClass);
 	if (!InventoryGrid) return;
 
@@ -2224,7 +2224,7 @@ void AQRCharacter::OnCodexPressed()
 		return;
 	}
 
-	if (!CodexWidgetClass) return;
+	if (!CodexWidgetClass || IsWatchingScene()) return;
 	CodexWidget = CreateWidget<UQRCodexWidget>(PC, CodexWidgetClass);
 	if (!CodexWidget) return;
 	CodexWidget->AddToViewport(/*ZOrder*/ 350);
@@ -2247,6 +2247,7 @@ void AQRCharacter::OnMapPressed()
 		if (Top == MapWidget) MapWidget->Close();
 		return;
 	}
+	if (IsWatchingScene()) return;
 	if (UQRMapDirector::PlayableRadiusM(this)<=0.0)   // the ship, a test level
 	{
 		NotifyHUD(NSLOCTEXT("QR","NoMapHere","There's nothing to draw a map of here."));
@@ -2288,7 +2289,7 @@ void AQRCharacter::OnCraftPressed()
 		if (Top == CraftingWidgetOpen) CloseTopScreen();
 		return;
 	}
-	if (!CraftingWidgetClass || !HandCrafting) return;
+	if (!CraftingWidgetClass || !HandCrafting || IsWatchingScene()) return;
 	UQRCraftingWidget* W = CreateWidget<UQRCraftingWidget>(PC, CraftingWidgetClass);
 	if (!W) return;
 	W->AddToViewport(/*ZOrder*/ 200);
@@ -2535,6 +2536,7 @@ void AQRCharacter::OnCreativeBrowserPressed()
 		return;
 	}
 	if (const UUserWidget* Top = GetTopOpenModal(); Top && Top != CreativeBrowser) return;   // it would open behind it
+	if (IsWatchingScene() && !(CreativeBrowser && CreativeBrowser->IsOpen())) return;
 	OnCreativeBrowserToggled.Broadcast();
 	if (CreativeBrowser) CreativeBrowser->Toggle();
 }

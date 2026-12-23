@@ -91,6 +91,7 @@ private:
 	FTransform Home;                                             // the player's eyes in the bay, facing the window
 	FTransform Stage;                                            // the outside's frame after the release
 	FVector PodInFrame = FVector::ZeroVector;
+	double TubeRun = 0.0;                                        // cm of launch tube that went by
 	bool bReleased = false, bDescent = false, bWindowGone = false, bSeenFromOutside = false;
 
 	bool bStone = false;

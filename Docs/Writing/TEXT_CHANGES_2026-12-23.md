@@ -4,12 +4,20 @@ Left: before. Right: now. By file, in the order of the file. New texts of new fe
 listed at the end by file and not line by line. Made with
 `python3 Tools/TextAudit/read_text.py --against <folder with commit 88f8d1d2>`.
 
-750 lines differ in 72 files.
+873 lines differ in 90 files.
 
 ## DT_LeaderDirectiveBindings.csv
 
 | Before | Now |
 |---|---|
+| (new) | Crops tried out; Different crops on the beds |
+| (new) | Crops put by in the vault; Potatoes from Earth in the vault; Hours kept |
+| (new) | Worn benches; Machines serviced |
+| (new) | Machines due for service; Spare parts in the stores; Benches short of power; Hours in order |
+| (new) | Questions put to a prisoner; Prisoners let go or taken in |
+| (new) | Legs walked with one of you beside them; Fallback places marked |
+| (new) | Colonists without a bunk; People you have talked to; Sickbeds |
+| (new) | Supply runs set up; Runs that came home |
 | (new) | A sickbed; A latrine |
 | (new) | Sickbeds; A latrine; A cask or rain catcher; Medicine in a Medical Store |
 | (new) | A memorial; A service for the dead |
@@ -50,7 +58,7 @@ listed at the end by file and not line by line. Made with
 | Twenty metres in four and a half seconds. That's a sprint, not a jog. Watch your stamina. The ring will lie to you about how fit you are. | Twenty metres in four and a half seconds. You'll have to sprint. Watch your stamina. The ring will lie to you about how fit you are. |
 | Gap. One point eight metres. The foam pit is for people who don't jump. Don't be one of them. | Gap. One point eight metres. Run at it. The foam's there for people who stop to think. |
 | Foam pit. Ladder's on your right. Nobody saw that. I saw that. | Foam pit. Ladder's on your right. |
-| Duct. One point two metres of clearance, six long. Doctor Sato has failed this station twice, and she is seventy-two. Do not let her beat you. | Duct. One point two metres of clearance, six long. Doctor Onodera has failed this one twice. She's seventy-two and she's coming back tomorrow. |
+| Duct. One point two metres of clearance, six long. Doctor Sato has failed this station twice, and she is seventy-two. Do not let her beat you. | Duct. One point two metres of clearance, six long. Doctor Onodera has failed this one twice. She's seventy-two. Don't be slower than her. |
 | Sato's going to hate you. | Onodera's going to hate you. |
 | Everything in that locker has a serial number. So do you. | If you lose the canteen, there's a form. Don't lose the canteen. |
 | Close it. Now you know. | Close it. |
@@ -60,9 +68,9 @@ listed at the end by file and not line by line. Made with
 | Good. Write things down. People forget. Logs don't. | Good. I still write down what I had for breakfast. |
 | If you ever need the world to wait, know where your pause is. Out there the world won't wait, so don't make a habit of it. | There's a pause on your handset. Find it now, so you're not looking for it later. |
 | Six-one-four, you are fit for descent. Don't make me regret it. | Six-one-four, you are fit for descent. I'm putting you down as adequate. |
-| If it isn't clicking, open your pause menu and I'll mark this one done. I won't tell Sato. | If it isn't clicking, open your pause menu and I'll mark this one done. I won't tell Onodera. |
+| If it isn't clicking, open your pause menu and I'll mark this one done. I won't tell Sato. | If it isn't clicking, tell me on your handset and I'll mark this one done. I won't tell Onodera. |
 | Range to Tharsis Four: sixty-eight thousand kilometres. Moon orbit insertion is scheduled for zero zero forty-one. | Range to Semele: sixty-eight thousand kilometres. Moon orbit insertion is scheduled for zero zero forty-one. |
-| Next time you open your eyes, there'll be a whole new sky out that window. I'll be right behind you. | Next time you open your eyes there'll be a different sky in that window. I'm in six-one-two, right behind you. |
+| Next time you open your eyes, there'll be a whole new sky out that window. I'll be right behind you. | I'm in six-one-two, right behind you. If you wake first, don't sit up quickly. |
 
 ## DT_PrologueDialogue_Authoring.csv
 
@@ -73,23 +81,26 @@ listed at the end by file and not line by line. Made with
 | Sergeant Reyes runs your Readiness Assessment in the Well, aft along Main Street, Rib Five. Pass it and I sign you back into your cradle. | Sergeant Matos runs your Readiness Assessment in the Well, aft along Main Street, Rib Five. Pass it and I sign you back into your cradle. |
 | Fail it and you do it again. Those are the options. Go on, {name}. Walk like you mean it. | If you fail she makes you do it again, and I stay up late. Off you go, {name}. Slowly. |
 | The Well is through the second pressure door. Reyes doesn't bite. Much. | The Well is through the second pressure door. If she shouts, it's because the fans are loud in there. |
-| Reyes says you're fit. I've read her notes. Adequate. From her, that's practically a love letter. | Matos says you're fit. She wrote one word about you, 'adequate'. I've been sending her notes for a month and I get 'seen'. |
+| Reyes says you're fit. I've read her notes. Adequate. From her, that's practically a love letter. | Matos says you're fit. She used a whole sentence for it. I've been sending her notes for a month and I get 'seen'. |
 | Cradle six-one-four, front row. I'll be there to tuck you in. | Cradle six-one-four, front row. I'll come round and do your straps. |
 | Keep moving. I see every station from up here, and so does the ship. | Keep moving. I can see all fourteen from up here. |
 | And six-one-four. Nothing will go wrong tonight. But if it does, you do what you did in here. Move. Look. Think. In that order. | Six-one-four. If anything does go wrong tonight, get moving first. You can look around once you're moving. |
-| You're one of Okafor's fresh ones. Turn your head slow. This ring does a full lap every twenty-one seconds, and your inner ear's keeping score. | You're one of Umeh's fresh ones. Turn your head slow. This ring does a full lap every twenty-one seconds, and your inner ear's keeping score. |
+| You're one of Okafor's fresh ones. Turn your head slow. This ring does a full lap every twenty-one seconds, and your inner ear's keeping score. | You're one of Umeh's fresh ones. Turn your head slow. This ring does a full lap every twenty-one seconds. |
+| Floor's doing thirty-three metres a second. Whip your head round and your semicircular canals file a complaint. That's Coriolis, that. | Floor's doing thirty-three metres a second. Whip your head round and you'll be lying on it. That's Coriolis, that. |
 | If you hear a bang tonight, it's the ring clamps. | If you hear a bang tonight, that's the ring clamps letting go. They do it every time. |
 | Probably. | If you hear two, come and find me. |
 | Panel's open because I'm tightening things, not because they're loose. Mostly. | I'm only tightening a few things. Mind the panel, it's got my supper in it. |
 | Passed the Rat Run? Reyes said adequate. Highest mark she's given since Mars. | Passed the Rat Run? Matos said adequate. Highest mark she's given since Mars. |
 | And that's her. Tharsis. Seventy thousand kilometres and closing. She wasn't there in 2039. Then one morning she was. | And that's her. Semele. Seventy thousand kilometres and closing. I was eleven when she turned up. My father woke me to look, and you couldn't see a thing. |
-| It's nowhere near our corridor. I've checked. Eleven times. | It's nowhere near our corridor. I've run it eleven times. |
-| Watch the floor window. Jupiter comes round every twenty-one seconds. I never get tired of it. | Stand here and watch the floor window. Jupiter comes round every twenty-one seconds. |
-| Twelve times now. Still nowhere near us. | Twelve times now. It's still nowhere near us. |
+| It's nowhere near our corridor. I've checked. Eleven times. | It's nowhere near our corridor. I've run it six times. |
+| A light that doesn't move is coming straight at you. Constant bearing, decreasing range. | A light that doesn't move is coming straight at you. |
+| Watch the floor window. Jupiter comes round every twenty-one seconds. I never get tired of it. | Stand here and watch the floor window. Jupiter comes round three times a minute, near enough. |
+| Twelve times now. Still nowhere near us. | Seven times now. It's still nowhere near us. |
 | They're pretty from up here, you know, the ones that hit the atmosphere. If you're still awake on the night side, look for them. | The small ones burn when they hit the air down there. If you're still awake on the night side, look for them. |
 | Not burned up. Not a fault. Just quiet. Like someone closed a door. | The last packet from each one is clean. Temperature, pressure, all of it normal. Then there isn't a next packet. |
 | Kessler says it's a relay echo. Relay echoes don't answer back. | Claes says it's a relay echo. I sent it a line of rubbish this morning. It asked me to repeat. |
 | Kessler took my headset. A security matter, he says. It's a headset. | Claes took my headset. A security matter, he says. It's a headset. |
+| Eat! Real potatoes, first in seven years. Well. Reconstituted. Well. Potato-adjacent. | Eat! Real potatoes, first in seven years. Well. From powder. But the powder was from real potatoes. |
 | Doctor says nothing after nineteen hundred, so tonight is the last supper. Don't make that face, it's an expression. | Doctor says nothing after nineteen hundred, so tonight is the last supper. Ach, don't make that face. Eat. |
 | Ration bars are at the Well. Mine taste better. Don't tell Reyes. | Ration bars are at the Well. Mine taste better. Don't tell Matos. |
 | Kitchen's closed, cradles are open. Gute Nacht. See you on the ground. | Kitchen's closed. Gute Nacht. Tomorrow I bake. |
@@ -120,7 +131,7 @@ listed at the end by file and not line by line. Made with
 
 | Before | Now |
 |---|---|
-| Water purification awareness. Reduces infection risk from drinking | Which water makes people ill, and what to do about it. The crew treats what it draws for the beds. |
+| Water purification awareness. Reduces infection risk from drinking | Which water makes people ill, and what to do about it. The crew treats the water for the crops. |
 | RCP_HUNTING_BOW+RCP_REPAIR_KIT+RCP_ANTISEPTIC_SALVE+RCP_GRAZER_LEATHER+RCP_BOAR_STEW+RCP_MILITIA_KIT+RCP_FIELD_SUTURE+RCP_PAINKILLER. Physical Ref Component delivery required | Bows, blades and tools from scrap, wood and plant fiber. |
 | RCP_ANVIL_FORGE+RCP_FUSE_LINK_PACK+RCP_SMOKED_MEAT. Anvil Forge construction unlocked | Working hot metal with a hammer: the Anvil Forge, and what comes off it. |
 | RCP_FIELD_SUTURE+RCP_PAINKILLER. Injury treatment research | Closing wounds, and cures for poison and infection. |
@@ -129,19 +140,20 @@ listed at the end by file and not line by line. Made with
 | Unlocks the power pieces in build mode: fuel generator; relay; floodlight; wind spire; solar array; battery bank; heater (QRPowerRules.h) Also the Cold Store for food. | Generator, relay, floodlight, wind spire, solar array, battery bank and heater in build mode. Also the Cold Store for food. |
 | RCP_OPTICS_LENS_ROUGH. Scope crafting path opens | Grinding glass until it can be looked through. Scopes start here. |
 | Unlock Remnant site codex. Wake trigger awareness | What wakes a Remnant site and how to see that one is about to. |
-| Enables site diagnostic protocol. Reduces wake escalation speed | How to put a hand on the heart of a Remnant site and keep it. |
-| Enables farm plots, seed planting, crop mutation research. Unlocks the Sealed Food Crate in build mode. | Seeds, beds and what gets into them. Also the Sealed Food Crate in build mode. |
+| Enables site diagnostic protocol. Reduces wake escalation speed | How to draw the module out of the heart of a Remnant site. |
+| Enables farm plots, seed planting, crop mutation research. Unlocks the Sealed Food Crate in build mode. | Seeds, beds and what gets into them. Also the Sealed Food Crate and the Seed Vault in build mode. |
 | Unlocks Cartography Board station and POI rumor tracking | One map for the whole camp, on a board. Places people have only heard of get a mark too. |
 | Volcanic-glass edged weapons + riot shield + AP rounds. | Blades and armour from blackglass, a riot shield, and arrows that go through armour. |
 | Toxin extraction + fungal sedative + aerosol arrows. | Arrows dipped in poison, arrows that put an animal to sleep, and arrows full of smoke. |
 | Capacitor-based projectiles + sunwire alloys. | Work with sunwire, tracker and EMP arrows, and a headlamp. |
 | Frostspark-crystal payloads + cryo armour. | Weapons and armour from frostspark, and arrows that freeze what they hit. |
-| Sparkstone warheads + sparkstone armour set. | Sparkstone used the way it wants to be used: blades, thick armour and heads that explode. |
+| Sparkstone warheads + sparkstone armour set. | Sparkstone blades, thick armour and heads that explode. |
 | Remnant-derived handshake spoofing. Unlocks the avionics wreck's decryption spike. | A Remnant splinter answers a lock faster than the ship's own computer did. Unlocks the decryption spike. |
 | Field Notes: a stone head lashed to a stick -- axe, pick, spear. | Field Notes: tie a stone head to a stick and you have an axe, a pick or a spear. |
 | Field clothing: jackets, liners, sewing kit. | Jackets, warm linings and a sewing kit. |
 | Field Notes: what a back cannot carry, a rope can drag. A travois wants a hide, a drag sled wants planks. | Field Notes: when your back has had enough, use a rope. A travois wants a hide, a drag sled wants planks. |
 | A fang for a needle, a vane for a broadhead, a digger's tooth for a tip that goes through armour, a gas sac for a cloud of smoke. All of it at a Camp Workbench. | Arrowheads, needles and smoke from fangs, vanes, digger's teeth and gas sacs. All of it at a Camp Workbench. |
+| Your own map in a corner of your sight, both hands free. Only ground that somebody walked. It wants a lens fitted by an engineer, and power. | Your own map in a corner of your sight, both hands free. Only ground that somebody walked. An engineer has to fit it with a lens, and it needs power. |
 
 ## QRBuildModeComponent.cpp
 
@@ -184,7 +196,13 @@ listed at the end by file and not line by line. Made with
 
 | Before | Now |
 |---|---|
+| (new) | {0} / Burned out. Nobody can move back in. |
 | (new) | Commander of the {0} |
+| {0} / Out of action | {0} / Burned out |
+| (new) | {0} / Empty. The capital has nobody here yet. |
+| (new) | {0} / Out of action. A cutting torch would keep them from moving back in. |
+| (new) | Burning it out / {0} % / Stay close |
+| (new) | Burn it out / {0} seconds, stay close |
 
 ## QRCharacter.cpp
 
@@ -202,7 +220,7 @@ listed at the end by file and not line by line. Made with
 |---|---|
 | A hauler grown to twice the bulk, with minerals along its back that glow. It lets people pass at a distance. Come close and it does not run: it stamps. | A hauler grown to twice the bulk, with minerals along its back that glow. It lets people pass at a distance and stamps when they come close. |
 | Six to twelve that hunt as one. They come from both sides at the same time and bite harder from behind. A back against a rock takes that away from them. | Six to twelve that hunt as one. They come from both sides at the same time and bite harder from behind. Stand with your back to a rock. |
-| Plates like a bunker door cover head and shoulders. Little frightens it, and little hurries it. It carries more than any other dray once it trusts somebody. | Plates like a bunker door cover head and shoulders. It is hard to frighten and harder to hurry. Once it trusts somebody it carries more than any other dray. |
+| Plates like a bunker door cover head and shoulders. Little frightens it, and little hurries it. It carries more than any other dray once it trusts somebody. | Plates like a bunker door cover head and shoulders. Little frightens it, and it keeps its own pace. Once it trusts somebody it carries more than any other dray. |
 | It crawls until something chases it, then curls into a hoop and rolls. The slope decides the race. Downhill it gets away, uphill it slows. | It crawls until something chases it, then curls into a hoop and rolls. Downhill it gets away. Chase it uphill. |
 | A ring of needle tips marks the rim of a buried cone. It feels footsteps, not sight. Cross slowly in a crouch, or walk around it. | A ring of needle tips marks the rim of a buried cone. It cannot see, but it feels footsteps. Cross slowly in a crouch, or walk around it. |
 | A German Shepherd from the colony. Watch how it adjusts its pace to a moving companion and waits when they stop. Told to stay, it guards the spot. It goes for whatever hunts its person, and backs off when it is badly hurt. | A German Shepherd from the colony. It keeps pace with whoever it follows and waits when they stop. Told to stay, it guards the spot. It goes for whatever hunts its person, and backs off when it is badly hurt. |
@@ -224,6 +242,8 @@ listed at the end by file and not line by line. Made with
 
 | Before | Now |
 |---|---|
+| No Potato in the stores near the beds. | That does not grow in a bed. |
+| Sown with Potato. Keep it clear of raw water and of hands that worked the native rows. | in the stores near the beds. |
 | (new) | They have nothing to say. |
 | (new) | Come closer to talk. |
 | (new) | Not now. |
@@ -232,25 +252,25 @@ listed at the end by file and not line by line. Made with
 
 | Before | Now |
 |---|---|
-| "We share every drop here and write it down, and the book says {N} more days. Our intake is silted shut, and we are too few to dig it free. Help us, and what we have is open to you." | "We put it to a vote, whether to ask you. It was eleven to nine. The intake's silted shut and by the book we have {N} days of water. Would you help us dig? You'd get filters for it, or food. That was voted too." |
-| {Them} dug its intake free alone. It took too long, and they wrote down who did not come. | {Them} dug its intake free alone. It took too long. There is an entry about you in their book. |
-| Aid Water 60; Trust 12; Pact Treaty; Points Water 6; Compass Compassion 1; Pay CON_FILTER*,EQP_WATER*,FOD_* 4The water runs again at {Them}. They wrote your name in the book. {For} | Aid Water 60; Trust 12; Pact Treaty; Points Water 6; Compass Compassion 1; Pay CON_FILTER*,EQP_WATER*,FOD_* 4The water runs again at {Them}. They entered your hours in the book and wanted a signature. {For} |
-| Aid Water 30; Trust 8; Pact Treaty; Points Water 4; Compass Science 1They copied it twice, once for the wall. "So that is what the pellets are for." | Aid Water 30; Trust 8; Pact Treaty; Points Water 4; Compass Science 1They copied it twice, once for the wall. "So that's what the pellets are for. We've been putting them in the lamp." |
+| "We share every drop here and write it down, and the book says {N} more days. Our intake is silted shut, and we are too few to dig it free. Help us, and what we have is open to you." | "We put it to a vote, whether to ask you. It was twelve to nine. The intake's silted shut and by the book we have {N} days of water. Would you help us dig? You'd get filters for it, or food. That was voted too." |
+| {Them} dug its intake free alone. It took too long, and they wrote down who did not come. | {Them} dug its intake free alone. It took too long. They had voted to wait for you. |
+| Aid Water 60; Trust 12; Pact Treaty; Points Water 6; Compass Compassion 1; Pay CON_FILTER*,EQP_WATER*,FOD_* 4The water runs again at {Them}. They wrote your name in the book. {For} | Aid Water 60; Trust 12; Pact Treaty; Points Water 6; Compass Compassion 1; Pay CON_FILTER*,EQP_WATER*,FOD_* 4The water runs again at {Them}. {For} |
+| Aid Water 30; Trust 8; Pact Treaty; Points Water 4; Compass Science 1They copied it twice, once for the wall. "So that is what the pellets are for." | Aid Water 30; Trust 8; Pact Treaty; Points Water 4; Compass Science 1"So that's what the pellets are for," says the one who copies it. "We've been putting them in the lamp." |
 | They pay now, with what lies on their shelf. They will not forget it, and they talk to others. | They pay now, with what lies on their shelf. They will tell the other camps. |
-| Trust -18; Heard Commonwealth -8; Compass Compassion -1; Morale -2; Pay CON_*,FOD_*,MAT_*,CMP_* 8They paid, and nobody at the gate shook your hand. {For} | Trust -18; Heard Commonwealth -8; Compass Compassion -1; Morale -2; Pay CON_*,FOD_*,MAT_*,CMP_* 8They paid, and asked for a receipt. {For} |
-| "{N} of them set out, and all but one are here. {Name} could not keep up. The others say {Dir}, by a fire if there is any luck. Bring them to us, or take them in yourselves. We would do the same for one of yours." | "{N} of them set out and we've counted one short. {Name}, had a bad foot. The others say {Dir}, by a fire, if it's still burning. We'd go ourselves but we've got nobody who can carry. If you'd rather keep them, keep them, only tell us, so we can close the list." |
+| Trust -18; Heard Commonwealth -8; Compass Compassion -1; Morale -2; Pay CON_*,FOD_*,MAT_*,CMP_* 8They paid, and nobody at the gate shook your hand. {For} | Trust -18; Heard Commonwealth -8; Compass Compassion -1; Morale -2; Pay CON_*,FOD_*,MAT_*,CMP_* 8They paid what you asked. {For} |
+| "{N} of them set out, and all but one are here. {Name} could not keep up. The others say {Dir}, by a fire if there is any luck. Bring them to us, or take them in yourselves. We would do the same for one of yours." | "{N} of them set out and we've counted one short. {Name}, had a bad foot. The others say {Dir}, by a fire, if it's still burning. We'd go ourselves but we've got nobody who can carry. If you'd rather keep them, keep them, only send word. People here keep asking." |
 | Somebody found {Name} by the way, days later. Nobody had gone to look. | Somebody found {Name} beside the path, days later. |
 | Folk 1; Trust 14; Compass Compassion 1; Heard Commonwealth 4; Pay FOD_*,CMP_*,MED_* 3; Part{Name} sat down between the others and did not let go of the cup. {For} | Folk 1; Trust 14; Compass Compassion 1; Heard Commonwealth 4; Pay FOD_*,CMP_*,MED_* 3; PartThe others had kept a bowl for {Name}, and it was cold, and they heated it again. {For} |
-| Join; Trust 6; Morale 3; Compass Compassion 1{Name} is one of us now. {Them} sent word that they are glad of it. | Join; Trust 6; Morale 3; Compass Compassion 1{Name} is staying with us. {Them} has sent a note with the date they were taken off the list. |
-| Trust -4; Compass Compassion -1"Then it has to be somebody else who goes." | Trust -4; Compass Compassion -1"I'll tell the others you were asked." |
+| Join; Trust 6; Morale 3; Compass Compassion 1{Name} is one of us now. {Them} sent word that they are glad of it. | Join; Trust 6; Morale 3; Compass Compassion 1{Name} is staying with us. {Them} has been told. |
+| Trust -4; Compass Compassion -1"Then it has to be somebody else who goes." | Trust -4; Compass Compassion -1"No. I see. Thank you for coming out to say it." |
 | "{Foe} came as far as our fence last night. Alone we are a meal, and so are you. Put up a signal line with us, half way, and when it rings the other one comes." | "{Foe} came as far as the fence last night. They stood there and counted us, out loud. We've had a meeting about it. If there was a line between us, half way, with a bell on each end, would you come if it rang? We would. That was unanimous." |
 | {Foe} came back in the night. {Them} lost two people and half their food. Nobody had answered them. | {Foe} came back in the night. {Them} lost two people and half their food. |
 | Trust 12; Pact Bell; Heat 15; Compass Security 1The bell at {Them} answers now when yours is rung. | Trust 12; Pact Bell; Heat 15; Compass Security 1The bell at {Them} rings now when yours does. They have tested it five times today. |
 | Trust 4; Heat 4; MarkFoeThey marked {Foe} on your map and shook your hand. | Trust 4; Heat 4; MarkFoeThey marked {Foe} on your map and corrected two of your streams while they had the pencil. |
-| Trust -5"They will not ask you whose side you are on." | Trust -5"It'll go in the minutes, you understand. I have to put something." |
+| Trust -5"They will not ask you whose side you are on." | Trust -5"We did think you'd say that. We had a vote on it." |
 | "{Name}, for the Concordat. The capital keeps a list. Camps that can guard themselves are left alone. Camps that cannot are taken over, for their own good. I am to look at yours for half a day." | "{Name}, Concordat, Inspections. Your settlement is due for review. Settlements found able to guard themselves are left as they are. The others are brought under administration. The review takes twelve hours and I'll need a chair." |
 | {Name} left without a word and took the list along. The capital thinks you are weak. | {Name} waited the full hour the form allows and left. You have been entered as unable to guard yourselves. |
-| Drill 12; Arms 30; Hush 96; Trust 15; Compass Security 2{Name} walked round the fence twice and wrote it all down. The capital leaves you alone for some days. {For} | Drill 12; Arms 30; Hush 96; Trust 15; Compass Security 2{Name} walked the fence twice, counted the kits and asked who had made the hinges. The capital leaves you alone for some days. {For} |
+| Drill 12; Arms 30; Hush 96; Trust 15; Compass Security 2{Name} walked round the fence twice and wrote it all down. The capital leaves you alone for some days. {For} | Drill 12; Arms 30; Hush 96; Trust 15; Compass Security 2{Name} walked the fence, counted the kits and asked who had made the hinges. The capital leaves you alone for some days. {For} |
 | Put this on your list instead | Perhaps this helps with the form |
 | 6 pieces of food or medicine. The list says what you want it to say, for two days. | 6 pieces of food or medicine. The form says what you want it to say, for two days. |
 | Hush 48; Trust 3; Morale -1{Name} put it in the bag and wrote one word: adequate. | Hush 48; Trust 3; Morale -1{Name} put it in the bag, ticked every box without looking up and asked for the date. |
@@ -264,10 +284,10 @@ listed at the end by file and not line by line. Made with
 | Arrive 2; Morale 2; Trust 4; Compass Compassion 1By evening two people stood at the gate, with nothing but their names. | Arrive 2; Morale 2; Trust 4; Compass Compassion 1By evening two people stood at the gate. One of them still had the receipt. |
 | Arrive 2; Morale 5; Trust -10; Heat 10; Compass Compassion 2The pen is open. Two of them have set out for your camp. | Arrive 2; Morale 5; Trust -10; Heat 10; Compass Compassion 2The pen is open. The two of them have set out for your camp, by the back way. |
 | One of you will ask about it tonight. | Somebody in the camp may have known them. |
-| Folk 2; Morale -4; Trust 2; Compass Compassion -2; Compass Security 1"Noted." Nobody by the fire said anything that evening. | Folk 2; Morale -4; Trust 2; Compass Compassion -2; Compass Security 1"Then I'll strike that line." Somebody at supper asked what the two had looked like. |
+| Folk 2; Morale -4; Trust 2; Compass Compassion -2; Compass Security 1"Noted." Nobody by the fire said anything that evening. | Folk 2; Morale -4; Trust 2; Compass Compassion -2; Compass Security 1"Then I'll strike that line." {Name} turned the page. |
 | "Some of ours have eaten {What}. Some of them are ill and some are not. We need {N} pieces from somebody who has tested it, with a name and a result on the label. Not unknown meat in a bag, please." | "Seven of ours ate {What}. Four are ill. Which tells us nothing, because they all ate other things as well. We'd need {N} pieces that have been properly tested, labelled, and the label should say by whom. The last people brought us a bag. It was warm. There was no label on the bag." |
 | {Them} tested {What} on two volunteers. Nobody there wants to talk about it. | {Them} tested {What} on two volunteers. One of them has written up the results. |
-| Points Medicine 8; Points Ecology 8; Trust 12; Compass Science 1; Pay MED_* 3They read the label twice. "Finally, somebody who writes things down." {For} | Points Medicine 8; Points Ecology 8; Trust 12; Compass Science 1; Pay MED_* 3They read the label before they looked at you. "You've put the time on it! Come in, come in, mind the cable." {For} |
+| Points Medicine 8; Points Ecology 8; Trust 12; Compass Science 1; Pay MED_* 3They read the label twice. "Finally, somebody who writes things down." {For} | Points Medicine 8; Points Ecology 8; Trust 12; Compass Science 1; Pay MED_* 3They read the label before they looked at you. "You've put the time on it! Come in, come in, have you eaten?" {For} |
 | Trust 5; Pay MED_* 1Nobody died of it. Next time they want a label. {For}Folk -2; Aid Medicine -20; Trust -25; Compass Science -1; Morale -2Two of theirs were dead by morning, and the rest need every drop of medicine they have. They know whose sample it was. | Trust 5; Pay MED_* 1Nobody died of it. They have sent you a blank label to copy. {For}Folk -2; Aid Medicine -20; Trust -25; Compass Science -1; Morale -2Two of theirs were dead by morning, and the rest need every drop of medicine they have. They know whose sample it was. |
 | It is their stomach, after all. | They have a bench of their own. |
 | Trust -3"We will. That is what worries me." | Trust -3"Well, we can. It means asking for volunteers again. I'd hoped not to have to ask." |
@@ -276,7 +296,7 @@ listed at the end by file and not line by line. Made with
 | Points Remnant 14; Points Medicine 6; Trust -18; Heard Science -8; Compass Extraction 1You have the notes. They have a description of you. | Points Remnant 14; Points Medicine 6; Trust -18; Heard Science -8; Compass Extraction 1You have the notes. {Them} has put up a drawing of you at the gate, and it's a good one. |
 | They are grown people | That's your own affair |
 | Folk -2; Aid Medicine -20; Stir 20; Morale -2; Compass Compassion -1Two days later the tent was gone, and so were the people in it. | Folk -2; Aid Medicine -20; Stir 20; Morale -2; Compass Compassion -1Two days later there was a round black patch where the tent had been. Two people had been in it. |
-| "We know that you were at {Place}. So were we. Two crews who poke at it on different days, that is how it wakes. One reading, yours, while it is calm, and we work from the same page. Nobody carries anything out in the meantime." | "You've been at {Place}. You left a glove. We were there the day after and it was already warm, and I'd put that down to you, partly, eighty per cent. If two crews keep going in on different days it will wake. Could we agree on one reading? You take it, while it's calm, and we both use it." |
+| "We know that you were at {Place}. So were we. Two crews who poke at it on different days, that is how it wakes. One reading, yours, while it is calm, and we work from the same page. Nobody carries anything out in the meantime." | "You've been at {Place}. You left a glove. We were there the day after and it was already warm, and I'd put that down to you, partly, eighty percent. If two crews keep going in on different days it will wake. Could we agree on one reading? You take it, while it's calm, and we both use it." |
 | They went on alone at {Place}. So did it. | They went on alone at {Place}, and it has got warmer. |
 | Settle; Points Remnant 14; Trust 12; Pact Treaty; Compass Remnant 1; Compass Science 1Two pages side by side say more than one. Nobody goes there now without telling the other. | Settle; Points Remnant 14; Trust 12; Pact Treaty; Compass Remnant 1; Compass Science 1They found a mistake in yours, and you found one in theirs. Nobody goes there now without telling the other. |
 | It gets some peace. | It can calm down again. |
@@ -288,11 +308,11 @@ listed at the end by file and not line by line. Made with
 | Trust -3"Nobody has." | Trust -3"Right. Well. Had to ask." |
 | "Half way to you the slope slides every time it rains. Shore it up with us, hang a lamp there and put up a bunk, and it is a road. Yours and ours." | "That slope half way over to you. It's come down three times. Needs shoring in three places, six timbers, and I want a lamp on it and somewhere to sleep, because my lot won't walk it in one go. You in?" |
 | {Them} did their half of the road. The other half is still mud. | {Them} did their half of the road and stopped at the middle, to the metre. |
-| MAT_*_LOG,MAT_*_PLANK=6Road; Trust 12; Morale 2; Compass Infrastructure 1There is a road to {Them} now, and somebody has already hung a cup on the lamp. | MAT_*_LOG,MAT_*_PLANK=6Road; Trust 12; Morale 2; Compass Infrastructure 1There is a road to {Them} now. Somebody has already scratched a rude word into the lamp post. |
+| MAT_*_LOG,MAT_*_PLANK=6Road; Trust 12; Morale 2; Compass Infrastructure 1There is a road to {Them} now, and somebody has already hung a cup on the lamp. | MAT_*_LOG,MAT_*_PLANK=6Road; Trust 12; Morale 2; Compass Infrastructure 1There is a road to {Them} now, with a lamp half way. |
 | MAT_*,CMP_*=16Road; Trust 9; Compass Infrastructure 1There is a road to {Them} now. They dug it, and you may say that you paid for it. | MAT_*,CMP_*=16Road; Trust 9; Compass Infrastructure 1There is a road to {Them} now. They have put up a board with the names of the people who dug it. |
 | Trust -3"Then mind your ankles." | Trust -3"Suit yourself. Mind the third bend." |
 | "We tied the yard to something that comes from {Place}. It gives more than we asked for, and it is getting warmer. Three isolators and we are off it, cleanly. I would like to do that before it decides for itself." | "Don't laugh. We ran a line to the thing at {Place}. Asked it for two kilowatts and it's giving us nine. And I've turned it down! I've turned it right down. I need three isolators in, all on the same day, and I'm two pairs of hands short." |
-| Settle; Points Electronics 10; Trust 10; Compass Infrastructure 1; Pay CMP_*,MAT_* 4The lamps are dimmer now, and nobody minds. {For} | Settle; Points Electronics 10; Trust 10; Compass Infrastructure 1; Pay CMP_*,MAT_* 4The lamps are down to what they should be, and the lathe has stopped starting by itself. {For} |
+| Settle; Points Electronics 10; Trust 10; Compass Infrastructure 1; Pay CMP_*,MAT_* 4The lamps are dimmer now, and nobody minds. {For} | Settle; Points Electronics 10; Trust 10; Compass Infrastructure 1; Pay CMP_*,MAT_* 4The lamps at {Them} are down to what they should be. {For} |
 | Settle; Settle; Points Electronics 5; Trust -14; Heard Engineers -6It is dark in the yard, and quiet out at {Place}. They found the cut end in the morning. | Settle; Settle; Points Electronics 5; Trust -14; Heard Engineers -6The yard is dark and {Place} has gone cold. They found the cut end in the morning, and the marks of your cutters on it. |
 | It is your yard | Sort it out yourselves |
 | Stir 30; Trust 3; Compass Extraction 1; Pay CMP_*,MAT_* 5Nobody spoke of it again. {For} | Stir 30; Trust 3; Compass Extraction 1; Pay CMP_*,MAT_* 5They handed it over and didn't meet your eye. {For} |
@@ -303,7 +323,7 @@ listed at the end by file and not line by line. Made with
 | The place costs nothing that way. They will know, and they will tell the others. | It costs nothing that way. They will notice, and they will tell the others. |
 | Intel; Trust -15; Heard Scavengers -8; Compass Extraction 1{Place} is on your map. They know where you got it from. | Intel; Trust -15; Heard Scavengers -8; Compass Extraction 1{Place} is on your map. They found your boot prints next to theirs the whole way. |
 | "You have {Place} on your map and no time for it. We have time. No roll call, no escort, no questions. Half of what we carry out goes into your stores." | "{Place}. It's on your map, I've seen your map, don't ask. You're busy. We're not. Half of what comes out goes in your stores and I don't fill in anything, I don't get counted, and nobody walks behind me with a rifle." |
-| Crew 50; Trust 8; Compass Autonomy 2They put it down in front of the store and were gone before anybody asked a question. {For} | Crew 50; Trust 8; Compass Autonomy 2It was all in front of the store in the morning, with a pair of somebody's socks drying on top. {For} |
+| Crew 50; Trust 8; Compass Autonomy 2They put it down in front of the store and were gone before anybody asked a question. {For} | Crew 50; Trust 8; Compass Autonomy 2It was all in front of the store in the morning. Nobody saw them bring it. {For} |
 | Crew 75; Trust -6; Compass Security 1It was all counted twice. {For} | Crew 75; Trust -6; Compass Security 1Your guard counted it, they counted your guard's count, and they left without eating. {For} |
 | Trust -6; Morale 1; Compass Autonomy -1"Your ground. Listen to that. Your ground." | Trust -6; Morale 1; Compass Autonomy -1"Your ground. Did you hear that? They've got ground." |
 | "Bad week, bad deal. We owe {Foe} ten meals, and they do not take excuses. I am not asking you for anything. I am only telling you why there is so little on the shelf." | "Shelf's a bit thin today. Yes. Funny story. We owe {Foe} ten meals and they're not the sort you write a letter to. I'm not asking you for anything! You asked about the shelf." |
@@ -337,9 +357,9 @@ listed at the end by file and not line by line. Made with
 | "Every time it is the same voice shouting over there. Without it {Them} is a few hungry people who have nowhere to go. I say we stop fighting the hungry ones." | "Every time it is the same voice shouting over there. Without it {Them} is a few hungry people who have nowhere to go. Do we have to keep shooting at all of them?" |
 | Nobody decided anything, and the voice is still there. | Nobody decided anything. You could hear the shouting again last night. |
 | Hush 120; Blunt 2; Leader 10; Morale 4; Compass Security 1The voice is gone. {Them} is busy with itself for a while, and nobody knows who comes after. | Hush 120; Blunt 2; Leader 10; Morale 4; Compass Security 1The leader of {Them} is dead. The others are arguing about who gets the coat. |
-| Aid Food 14; Headless; Folk -3; Hush 96; Compass Compassion 2They asked out loud who had fed them, and it was not the leader. Nobody follows that voice any more.Aid Food 14; Hush 48; Heat 5; Compass Compassion 1They ate, and the voice told them whom to thank for it: itself. | Aid Food 14; Headless; Folk -3; Hush 96; Compass Compassion 2Somebody at {Them} said it out loud, at supper, in front of the leader: it was your food. The leader has gone, and a few others with them.Aid Food 14; Hush 48; Heat 5; Compass Compassion 1They ate. The leader made a speech and took the credit for it. |
+| Aid Food 14; Headless; Folk -3; Hush 96; Compass Compassion 2They asked out loud who had fed them, and it was not the leader. Nobody follows that voice any more.Aid Food 14; Hush 48; Heat 5; Compass Compassion 1They ate, and the voice told them whom to thank for it: itself. | Aid Food 14; Headless; Folk -3; Hush 96; Compass Compassion 2Somebody at {Them} stood up and said it in front of the leader: it was your food. The leader has gone, and a few others with them.Aid Food 14; Hush 48; Heat 5; Compass Compassion 1They ate. The leader made a speech and took the credit for it. |
 | Blunt -2; Hush 168; Morale -5; Heard Commonwealth -4; Compass Security -1The voice laughed and took it. They will come again, but not this week. | Blunt -2; Hush 168; Morale -5; Heard Commonwealth -4; Compass Security -1The leader took it and asked what else you had. They will come again, but not this week. |
-| "{Name}. I have seen a lamp that burns without a wire and without oil. It is at {Place}. You only put your hand on it and ask. We all did. Come and see. It is not dangerous. Nothing is dangerous any more." | "{Name}. I sit with a lamp at {Place}. It has no wire. You put your hand on it and you ask, and it is warm. I asked it where my brother is. Eleven of us sit there. You look tired. Come and sit." |
+| "{Name}. I have seen a lamp that burns without a wire and without oil. It is at {Place}. You only put your hand on it and ask. We all did. Come and see. It is not dangerous. Nothing is dangerous any more." | "{Name}. I sit with a lamp at {Place}. It has no wire. You put your hand on it and you ask, and it is warm. I asked it where my brother is. Nine of us sit there. You look tired. Come and sit." |
 | One of ours went along with {Name} and came back at dawn without a word. | One of ours went along with {Name} and came back at dawn. They want to go again tonight. |
 | Points Remnant 10; Mark Landmark; Morale 3; Compass Remnant 1; PartThere is a light, and there is a price: it drinks from whoever touches it. Now the whole camp knows. | Points Remnant 10; Mark Landmark; Morale 3; Compass Remnant 1; PartIt takes its power from whoever has a hand on it. {Name}'s friends have been running that lamp for weeks, and they are very thin. You have told the camp. |
 | Stir 50; Points Remnant 16; Mark Danger; Morale -3; Compass Remnant 1; PartIt answered. So did everything round it. | Stir 50; Points Remnant 16; Mark Danger; Morale -3; Compass Remnant 1; PartIt was warm. Then every slab in the place lit up. |
@@ -375,6 +395,17 @@ listed at the end by file and not line by line. Made with
 |---|---|
 | (new) | Broken down. Press F at it with %d x %s in your pack. |
 
+## QRCrashSiteActor.cpp
+
+| Before | Now |
+|---|---|
+| (new) | MinorCrash_RoverBay |
+| (new) | Rover Bay |
+| (new) | MinorCrash_CommsRelay |
+| (new) | Fallen Comms Relay |
+| (new) | MinorCrash_CryoBank |
+| (new) | Pod Bank |
+
 ## QRCreativeBrowserWidget.cpp
 
 | Before | Now |
@@ -404,8 +435,13 @@ listed at the end by file and not line by line. Made with
 
 | Before | Now |
 |---|---|
-| PressureVisitsReadinessStormsHerdsPinsPensSickAnimalsArchiveRemnantsClaimsCampsOutpostsRoomsCavesLeadsCoverStumpsWish | PressureVisitsReadinessStormsHerdsPinsPensSickAnimalsLivingArchiveRemnantsClaimsCampsOutpostsRoomsCavesLeadsCoverStumpsWish |
-| SafeStormsDrillsCleanKillsEscortedShoredClearedFacesDugDressingsHerdsWatchedDays | SafeStormsDrillsCleanKillsEscortedShoredClearedFacesDugServicesDressingsHerdsWatchedDays |
+| StockWallsDoneWallsWornWallsOpenPiecesBedsDirtyFarmersUnhousedRosterTechMoraleFoodDays | StockWallsDoneWallsWornWallsOpenPiecesBedsCropsDirtyFarmersUnhousedRosterTechMoraleFoodDays |
+| WaitingServedUnservedPowerShortStuckProjectsPartsMissingStudyFoodsProtocolReports | WaitingServedUnservedPowerShortMachinesStuckProjectsPartsMissingStudyFoodsProtocolReports |
+| PressureVisitsReadinessStormsHerdsPinsPensSickAnimalsArchiveRemnantsClaimsCampsOutpostsRoomsCavesLeadsCoverStumpsWish | PressureVisitsReadinessStormsHerdsPinsPensSickAnimalsLivingArchiveRemnantsClaimsCampsOutpostsRoomsCavesLeadsCoverStumpsWishPrisonersRuns |
+| SafeStormsDrillsCleanKillsEscortedShoredClearedFacesDugDressingsHerdsWatchedDays | SafeStormsDrillsCleanKillsEscortedShoredClearedFacesDugServicesServicedQuestionedSettledRunsDoneConvoysDressingsHerdsWatchedDays |
+| (new) | VaultedEarth |
+| (new) | WornBench |
+| (new) | RunsDone |
 
 ## QRDogFollow.h
 
@@ -435,6 +471,75 @@ listed at the end by file and not line by line. Made with
 | (new) | is back in the capital. |
 | (new) | The leader of {0} is home again. |
 
+## QRFarmPlotActor.cpp
+
+| Before | Now |
+|---|---|
+| (new) | Sown with %s. Ripe in about %d h. |
+| (new) | It is a trial: one piece, and then you know what it does to people. |
+| (new) | Keep it clear of raw water and of hands that worked the native rows. |
+| (new) | It would grow quicker beside water. |
+| (new) | Trial bed |
+| (new) | The bed goes on growing it. |
+| (new) | The bed goes back to the usual crop after this. |
+| (new) | Pick the crop |
+| (new) | Inspect (crouch to sow {0} instead) |
+| (new) | %s %s / TRIAL, effect on people unknown |
+| (new) | Its dust drifts %d m. Keep Earth crops further away than that. |
+| (new) | It grows slowly here: no pool or creek within reach. |
+| spores from mutated beds %.1f | spores from mutated and trial beds %.1f |
+| Burn the mutated beds nearby from the depot panel. | Burn the mutated beds nearby from the depot panel, and sow trials further off. |
+| (new) | Your pack has no room for it. |
+
+## QRFlora_CinderThorn.cpp
+
+| Before | Now |
+|---|---|
+| (new) | The thorns go into your hands. Work gloves would stop them. |
+
+## QRFlora_MawcapBloom.cpp
+
+| Before | Now |
+|---|---|
+| (new) | The plant coughs spores at you. Step back until they settle. Crouched, you get past it. |
+| The plant coughs spores at you. Step back until they settle. Crouched, you get past it. | (gone) |
+
+## QRFlora_MeltpodRind.cpp
+
+| Before | Now |
+|---|---|
+| (new) | Scoop the open |
+| (new) | Pry open the |
+| (new) | The gel is hot and burns your hands. Work gloves would stop that. |
+| (new) | The seams are shut and half the gel stays in. They part around sunset. |
+
+## QRFlora_ResinChimney.cpp
+
+| Before | Now |
+|---|---|
+| (new) | The chimney blows warm resin mist and you can't breathe in it. Cut the resin between two puffs. |
+
+## QRFlora_VelvetspineTree.cpp
+
+| Before | Now |
+|---|---|
+| (new) | Spines go into your hands. Work gloves would stop them. |
+
+## QRFoodStore.cpp
+
+| Before | Now |
+|---|---|
+| (new) | Seed keeps for a year / The crew neither eats nor cooks from it / %d pieces of a crop are enough to start again |
+| (new) | Empty / Put in what can be sown in a bed |
+| (new) | Enough to start %d %s again / %d of %d places used |
+
+## QRFoodStoreRules.h
+
+| Before | Now |
+|---|---|
+| (new) | Seed Vault |
+| (new) | The vault takes what can be sown in a bed. |
+
 ## QRFoodWords.h
 
 | Before | Now |
@@ -455,9 +560,9 @@ listed at the end by file and not line by line. Made with
 | (new) | Steel door |
 | (new) | Steel gate |
 | (new) | Proper bed |
-| (new) | One resident / F to assign / A better home than a bunk under a warm, lit roof |
+| (new) | One resident / F to assign / Under a warm, lit roof it is a better home than a bunk |
 | (new) | 4 × 4 m, one floor up / Aim at a floor tile with nothing above it |
-| (new) | One floor up / Aim at the foot of a wall / F to climb, for players only |
+| (new) | One floor up / Aim at the foot of a wall / F to climb / Colonists use stairs |
 | (new) | Aim at a weaker one to swap it, half of that comes back / |
 | (new) | Or at a doorway |
 | (new) | Or at a floor edge |
@@ -538,11 +643,11 @@ listed at the end by file and not line by line. Made with
 | Before | Now |
 |---|---|
 | (new) | there is nothing to drink |
-| (new) | they don't agree with what this camp does |
+| (new) | they can't live with how things are run here |
 | (new) | there was nothing to drink |
-| (new) | we didn't agree with what was done there |
+| (new) | we couldn't live with how things were run there |
 | (new) | water for two days in the casks |
-| (new) | a camp that does things they can live with |
+| (new) | a camp run more the way they'd want it |
 | So you found us. We did not leave a note, I know. Say what you came for. | You found us, then. I did mean to leave a note. What do you want? |
 | It is good to see a face from home. Sit down. We still have your cups. | Look who it is. Sit down. We've still got your cups, you can have them back. |
 | You let us go without a word. Do not come any closer. | That's close enough. You watched us pack, and you didn't say one word. |
@@ -561,6 +666,12 @@ listed at the end by file and not line by line. Made with
 | Before | Now |
 |---|---|
 | HarperIndra | NaoNikita |
+
+## QRMapDirector.cpp
+
+| Before | Now |
+|---|---|
+| (new) | The relay had a survey stored. The land {0} km around it is on your map now. |
 
 ## QRMapSheetView.cpp
 
@@ -595,6 +706,44 @@ listed at the end by file and not line by line. Made with
 | (new) | StudyLists |
 | (new) | chances a day to ask for other studies |
 
+## QRMinorPOIActor.cpp
+
+| Before | Now |
+|---|---|
+| (new) | AbandonedCamp |
+| (new) | AbandonedCamp |
+| (new) | Abandoned Camp |
+| (new) | AbandonedCamp |
+| (new) | AbandonedCamp |
+| (new) | walls_structures/SM_BLD_FLOOR_WOOD |
+| (new) | walls_structures/SM_BLD_FLOOR_WOOD |
+| (new) | walls_structures/SM_BLD_WALL_WOOD |
+| (new) | walls_structures/SM_BLD_WALL_WOOD |
+| (new) | walls_structures/SM_BLD_WALL_WINDOW |
+| (new) | walls_structures/SM_BLD_WALL_HALF |
+| (new) | walls_structures/SM_BLD_PILLAR |
+| (new) | walls_structures/SM_BLD_ROOF_FLAT |
+| (new) | walls_structures/SM_BLD_DOOR_WOOD |
+| (new) | poi_props/POI_FoodCrate |
+| (new) | BlockAll |
+| (new) | AbandonedCamp |
+
+## QRMissionErrand.cpp
+
+| Before | Now |
+|---|---|
+| Inner sanctum | Inner sanctumRover Bay |
+| (new) | Fallen Comms Relay |
+| (new) | Pod Bank |
+| (new) | Abandoned Camp |
+
+## QRMissionMeasure.cpp
+
+| Before | Now |
+|---|---|
+| (new) | VaultedEarth |
+| (new) | WornBench |
+
 ## QRMissionQuestRules.h
 
 | Before | Now |
@@ -603,12 +752,12 @@ listed at the end by file and not line by line. Made with
 | {Name}: "You went out there for this? ... I slept last night. The whole night." | {Name}: "You went out there for this?" {Name} was still asleep at noon today, and nobody woke them. |
 | {Name}: "I can hear the wind now instead of the saw. Thank you." | {Name}: "I didn't know it was the saw. I thought it was me." |
 | {Name}: "You didn't try to fix it. You just sat there. That helped." | {Name}: "You've been here every night this week. Go to bed. I'm all right, I'm nearly all right." |
-| Roster >= 1{Name}: "I had my own tools, in a case, at {Place}. With other people's I am half as good. If the case came down in one piece, I want it back." | Roster >= 1{Name}: "My tools were in a case at {Place}. Eleven years I've had those. I'm using somebody's spanner here and it's rounding off every nut I put it on." |
+| Roster >= 1{Name}: "I had my own tools, in a case, at {Place}. With other people's I am half as good. If the case came down in one piece, I want it back." | Roster >= 1{Name}: "My tools were in a case at {Place}. I've had those since I was an apprentice. I'm using somebody's spanner here and it's rounding off every nut I put it on." |
 | {Name} has got used to other people's tools. More or less. | {Name} still has the borrowed spanner, and still swears at it. |
 | {Name}: "Every wrench in its place. Give me something to fix." | {Name}: "There's a ten missing. There was always a ten missing. Right, what's broken?" |
 | {Name}: "It isn't mine. But it will be." | {Name}: "I'll put some tape on the handle. No, it's good. It's a good one." |
 | Roster >= 1{Name}: "The pod next to ours had people in it I know. There was a recorder at {Place}. If their last message is still on it, I want to hear it. Whatever it says."Peak Used >= 1 | Roster >= 1{Name}: "I knew the people in the pod next to ours. There was a recorder at {Place}. Would it still play? If you find it, would you bring it to me first?"Peak Used >= 1 |
-| Lift 6; Calm; Compass Autonomy 1{Name} listened to it twice and then went back to work. "They weren't alone. That's enough." | Lift 6; Calm; Compass Autonomy 1{Name} listened to it twice and went back to work. "They were singing, at the end. Did you hear that? I'd told them that song was rubbish." |
+| Lift 6; Calm; Compass Autonomy 1{Name} listened to it twice and then went back to work. "They weren't alone. That's enough." | Lift 6; Calm; Compass Autonomy 1{Name} listened to it and went back to work. "They were singing, at the end. Did you hear that? I'd told them that song was rubbish." |
 | Morale 4; Mood -6; Leader 10; Compass Compassion 1The camp stood still for it. {Name} left before the end. The others know now what that crew tried to do for us. | Morale 4; Mood -6; Leader 10; Compass Compassion 1{Name} left before the end. The others stayed. That crew had tried to steer away from us, and it's all on there, four minutes of it. |
 | Leader 2{Name} never asked again. You still know what the four voices said.Mood -18; Morale -2 | Leader 2{Name} never asked again.Mood -18; Morale -2 |
 | Somebody found the recording. {Name} looked at you once and went past. | Somebody found the recording and played it. {Name} has moved to the other end of the table. |
@@ -619,7 +768,7 @@ listed at the end by file and not line by line. Made with
 | Roster >= 2{Name}: "I am {What} by trade. That is not what I do here, and I am bad at what I do here. Everybody can see it." | Roster >= 2{Name}: "I'm {What} by trade. Did you know that? Nobody asked, when I came. I've broken two of everything since." |
 | {Name}: "This I can do with my eyes shut. Well. Nearly." | {Name}: "Oh, that's better. Who had this before me? It's all in the wrong order." |
 | {Name}: "I stopped counting my mistakes yesterday. There weren't any." | {Name}: "I got through all of yesterday without having to ask anybody." |
-| Roster >= 1{Who}: "Either our map is wrong or I can't read. There is steel lying {Dir}, and nobody has put it down. Somebody should look at it before we send people."Peak Near:70 >= 1 | Roster >= 1{Who}: "There's a wreck {Dir} that isn't on the map. I've turned the map round twice. Could you go and see what it is before I send a crew to it?"Peak Near:70 >= 1 |
+| Roster >= 1{Who}: "Either our map is wrong or I can't read. There is steel lying {Dir}, and nobody has put it down. Somebody should look at it before we send people."Peak Near:70 >= 1 | Roster >= 1{Who}: "There's a wreck {Dir} that isn't on the map. I've turned the map round and it's still not there. Could you go and see what it is before I send a crew to it?"Peak Near:70 >= 1 |
 | Mark Wreck; XP 10; Leader 10; Compass Extraction 1{Place} is on every map. {Who}: "Old steel and open doors. I'll tell the crew."Mark Wreck; Morale -2 | Mark Wreck; XP 10; Leader 10; Compass Extraction 1{Place} is on every map. {Who}: "Good, steel. I'll tell the crew to bring gloves."Mark Wreck; Morale -2 |
 | Mark Danger; XP 10; Leader 10; Mood 4; Compass Security 1{Place} is on every map, with a warning. {Who}: "{What} behind those locks. That note will save somebody."Mark Danger; XP 4 | Mark Danger; XP 10; Leader 10; Mood 4; Compass Security 1{Place} is on every map, with a warning. {Who}: "{What}, behind those locks? I'd have sent four people in there tomorrow."Mark Danger; XP 4 |
 | {Place} is on every map. {Who}: "I can't find what should be dangerous there. Better too careful than sorry." | {Place} is on every map. {Who}: "I've read your notes and I can't see what's dangerous about it. I'll leave it as you wrote it." |
@@ -644,15 +793,15 @@ listed at the end by file and not line by line. Made with
 | FoodDays >= 1{Name}: "We have not eaten for three days. I know of a place you would like to hear about. But food first." | FoodDays >= 1{Name}: "Three days we've had nothing. Listen, there's a place, I know a place, you'd want to hear about it. Could we eat first? Could we eat and then I tell you?" |
 | Trust 6; Morale 3; Leader 15; Part; Compass Compassion 2{Camp} has taken {Name} in. "You could have sent them on alone," says the one at the gate. "You didn't." | Trust 6; Morale 3; Leader 15; Part; Compass Compassion 2{Camp} has taken {Name} in. "You walked them all this way?" says the one at the gate, and goes to find a bowl. |
 | They go away hungry, and people at the fence have seen it. | They go away hungry, and people at the fence will see it. |
-| Morale -4; Part; Compass Isolation 1{Name} nods and goes. At supper it is quiet. | Morale -4; Part; Compass Isolation 1{Name} asks which way the next camp is, and goes. Somebody at supper wants to know what we had left over. |
+| Morale -4; Part; Compass Isolation 1{Name} nods and goes. At supper it is quiet. | Morale -4; Part; Compass Isolation 1{Name} asks which way the next camp is, and goes. |
 | Roster >= 4 and Downcast >= 1{Who}: "Somebody has been at our {What}. That is no wear, the edges are clean. And nobody from outside was here."Peak Used >= 1 and Peak Asked >= 2 | Roster >= 4 and Downcast >= 1{Who}: "Somebody's cut our {What}. Come and look at the edge. That's a knife. And I had the watch last night, so it was one of us."Peak Used >= 1 and Peak Asked >= 2 |
 | Look at the damage, and ask two people what they sawIt was {Name}. They do not deny it: "Nobody listened. Now you do." What happens to {Name}? | Look at the damage, and ask two people what they sawIt was {Name}. They don't deny it. "I asked for a different post four times. Four! I was going to mend it before anybody saw." What happens to {Name}? |
 | Nobody ever found out who it was. Everybody has a guess. | Nobody found out who it was. Three people have been asked to their faces. |
-| Mood -20; Morale -2; Leader 10; Compass Security 2{Name} carried stones until dark. The camp was very quiet. | Mood -20; Morale -2; Leader 10; Compass Security 2{Name} carried stones until dark, back and forth, the same pile. Two people went indoors so as not to watch. |
+| Mood -20; Morale -2; Leader 10; Compass Security 2{Name} carried stones until dark. The camp was very quiet. | Mood -20; Morale -2; Leader 10; Compass Security 2{Name} carried stones until dark, back and forth, the same pile. |
 | Mend; Mood 10; Morale 1; Leader 10; Compass Compassion 2{Name} worked on it all night. "I said I was sorry with my hands," they told {Who}.Mood -4; Morale -3; Leave | Mend; Mood 10; Morale 1; Leader 10; Compass Compassion 2{Name} worked on it all night. {Who} says the join is better than it was before.Mood -4; Morale -3; Leave |
 | Leave; Morale -2; Leader 5; Compass Security 1; Compass Isolation 1{Name} did not look back. Two people have asked whether it will be them next time. | Leave; Morale -2; Leader 5; Compass Security 1; Compass Isolation 1{Name} took a blanket and a knife and went. Two people have asked whether it will be them next time. |
 | Beds:Mutated >= 1 and Roster >= 1{Who}: "One of the beds has turned. It grows faster than anything we have, and it throws spores. I can use it or we can burn it. I can't do nothing." | Beds:Mutated >= 1 and Roster >= 1{Who}: "One of the beds has turned. It's up to my knee since yesterday and I'm sneezing blue. I'd love to know what it's doing. I'd also understand if you burned it." |
-| The smoke smelled sweet. The other beds are clean. | The other beds are clean. The smoke has left a blue film on everything downwind, including the washing. |
+| The smoke smelled sweet. The other beds are clean. | The other beds are clean. |
 | Points Agriculture 30; XP 8; Leader 10; Compass Science 2{Who} has a page full of drawings. "It isn't sick. It's learning. Now we can burn it." | Points Agriculture 30; XP 8; Leader 10; Compass Science 2{Who} has a page full of drawings. "It turned its leaves to my lamp. In four minutes! I've seen enough, burn it before I get fond of it." |
 | Points Agriculture 12; Morale 1; Leader 10; Compass Infrastructure 1{Who} locks the little gate every evening. Nobody has eaten from the wrong bed. | Points Agriculture 12; Morale 1; Leader 10; Compass Infrastructure 1{Who} locks the gate to it every evening and wears the key. |
 | FoodDays < 4 and Roster >= 2{Name}: "I can't walk any further. I counted your fires; I know that you don't have much. One more mouth. Please." | FoodDays < 4 and Roster >= 2{Name}: "I've been sitting over there since this morning, working out how to ask. I can't walk any further. I don't eat a lot." |
@@ -662,7 +811,7 @@ listed at the end by file and not line by line. Made with
 | Pen BreakMounts:Tame >= 1 and Roster >= 1{Who}: "{What} broke loose. Eyes white, ropes gone. It ran {Dir}, and I don't think it will come back on its own." | Pen BreakMounts:Tame >= 1 and Roster >= 1{Who}: "{What} is out. It went straight through the rope, I couldn't hold it. {Dir}, and fast. It's never been out there by itself." |
 | {Who}: "It never liked the rope anyway." | {Who}: "I've left the gate open, in case." |
 | Meat and hide, and nobody looks at you at supper.Level Dead >= 1 | Meat and hide. The camp was fond of it.Level Dead >= 1 |
-| Morale -3; Compass Extraction 1It is done. {Who} cleaned the pen and said nothing. | Morale -3; Compass Extraction 1It is done. {Who} cleaned out the pen and gave the bucket to somebody else. |
+| Morale -3; Compass Extraction 1It is done. {Who} cleaned the pen and said nothing. | Morale -3; Compass Extraction 1It is done. {Who} cleaned out the pen and went to bed early. |
 | Roster >= 2{Who}: "Nobody will go past {Place} any more. Something has laid eggs in the warm ground {Dir}, and it doesn't go far from them." | Roster >= 2{Who}: "I can't get anybody to walk past {Place}. There are eggs in the warm ground {Dir}, big ones, and the mother's about. She's had a go at two of us." |
 | Points Ecology 25; XP 8; Leader 10; Compass Science 1{Who}: "They only strike when you stand between them and the warm ground. We can live with that." | Points Ecology 25; XP 8; Leader 10; Compass Science 1{Who}: "So she only goes for you if you get between her and the warm bit. Well, that's easy. Go left of the rock." |
 | The path past {Place} is free, and the eggs lie warm, a little further on. | The path past {Place} is free. The mother found the eggs in their new place before you were out of sight. |
@@ -670,7 +819,7 @@ listed at the end by file and not line by line. Made with
 | {Place} is marked. {Who} walks the long way and whistles. | {Place} is marked, and we go the long way. {Who} has timed it: twenty minutes more. |
 | Roster >= 1{Who}: "No tracks since yesterday. No calls at night. The animals know something that we don't. Look for the last tracks {Dir}."Peak Used >= 2 | Roster >= 1{Who}: "I've had the snares out since yesterday and there isn't a print on the whole hillside. Nothing calling last night either. The last tracks I saw were {Dir}. Which way were they going?"Peak Used >= 2 |
 | Roster >= 1 and SpoiledFood >= 3{Who}: "Something was at the stores last night. It comes for the smell: {N} spoiled rations, and what is left of the last animals. We live like a ship with a cleaner."Level SpoiledFood <= 0 and Level Pressure <= 35 | Roster >= 1 and SpoiledFood >= 3{Who}: "Something was at the stores last night, it's had the lid off. I'm not surprised. There are {N} rotten rations in there and half a carcass behind the hut. On the ship somebody came round and did this for us. Nobody's coming round."Level SpoiledFood <= 0 and Level Pressure <= 35 |
-| {Who} has cleared the stores alone and lets everybody know it. | {Who} has cleared out the stores alone and mentions it at every meal. |
+| {Who} has cleared the stores alone and lets everybody know it. | {Who} has cleared out the stores alone. |
 | {Who}: "The tracks go past us now, not through us." | {Who}: "There were tracks again this morning, but they kept to the other side of the stream." |
 | Roster >= 1{Who}: "There is a Dray {Dir}, down on one knee. A cable has cut into its leg. As it is, it won't see the morning." | Roster >= 1{Who}: "There's a Dray down {Dir}. It's got a cable round its leg and it's cut right in. It let me come quite close. I didn't have anything with me." |
 | MED_BANDAGE,MED_ANTIBIOTIC,MED_ANTITOXIN,MED_NULLMINT=2Heal; Morale 2; XP 6; Leader 10; Compass Compassion 1It stood up, looked at you for a long time and did not run. Feed it over the next days and it may stay. | MED_BANDAGE,MED_ANTIBIOTIC,MED_ANTITOXIN,MED_NULLMINT=2Heal; Morale 2; XP 6; Leader 10; Compass Compassion 1It got up on the third try and stood there leaning on you. Feed it over the next days and it may stay. |
@@ -687,9 +836,9 @@ listed at the end by file and not line by line. Made with
 | MarkCamp; Morale -2; XP 10; Leader 10; Compass Extraction 1{Who} is planning the next trip already, with a sled and an early start. | MarkCamp; Morale -2; XP 10; Leader 10; Compass Extraction 1{Who} is already planning the next trip, with a sled and an early start. |
 | Roster >= 1{Who}: "{Place} is empty now. What we leave standing there, somebody else will use. So what do we want with it?" | Roster >= 1{Who}: "There's nobody at {Place} now. There will be by the end of the week, if we leave it standing. Do we want it, do we want what's in it, or do we want it gone?" |
 | Somebody has been at {Place} again. It was not us. | There is smoke at {Place} again, and it isn't ours. |
-| Mark Home; Morale 3; Leader 20; Compass Infrastructure 2{Place} is ours. {Who} has painted a new sign, and it is even straight. | Mark Home; Morale 3; Leader 20; Compass Infrastructure 2{Place} is ours. {Who} painted the sign and ran out of room for the last letter. |
+| Mark Home; Morale 3; Leader 20; Compass Infrastructure 2{Place} is ours. {Who} has painted a new sign, and it is even straight. | Mark Home; Morale 3; Leader 20; Compass Infrastructure 2{Place} is ours. {Who} has painted the sign. |
 | Four loads to cut out, and nothing left to live in.Peak Used >= 4 | Four loads to cut out, and nobody can live in it afterwards.Peak Used >= 4 |
-| Leader 10; Compass Extraction 1{Place} is a floor and four posts. The rest of it is ours. | Leader 10; Compass Extraction 1{Place} is a floor and four posts. The rest is in our yard, in the way. |
+| Leader 10; Compass Extraction 1{Place} is a floor and four posts. The rest of it is ours. | Leader 10; Compass Extraction 1{Place} is a floor and four posts. The rest is in our yard. |
 | Nobody will use {Place} against us. The smoke stood over it for a day. | {Place} burned for a day. The people who had held it will have seen that from wherever they are. |
 
 ## QRMissionQuests.cpp
@@ -711,48 +860,47 @@ listed at the end by file and not line by line. Made with
 | {Who}: "So that is how they did it. Now we can make our own." | {Who}: "Oh, it's a press fit. I've been trying to weld it. Give me a day." |
 | Roster >= 1{Who}: "For {For} I would have to see {What} with my own eyes. A drawing doesn't help. Bring me one, any one."Peak Seen >= 1 | Roster >= 1{Who}: "I've been drawing {What} from memory for {For} and I don't think I've got it right. Can you bring me one? Any one, I don't mind."Peak Seen >= 1 |
 | {Who} has turned to something else. {For} has to wait. | {Who} has started on another job. {For} will have to wait. |
-| {Who}: "Not at all what I had drawn. Good. Now {For} makes sense." | {Who}: "I had it upside down. All right, {For}, from the top." |
-| Roster >= 1{Who}: "{For} stands still. It wants {What}, {N} more of it, and the stores don't have that."Level Supplied >= 1 | Roster >= 1{Who}: "{For} is stopped. It takes {What} and we're {N} short. I've looked in every depot, twice."Level Supplied >= 1 |
+| {Who}: "Not at all what I had drawn. Good. Now {For} makes sense." | {Who}: "Oh, that's, yes. It's smaller than I had it. Good." |
+| Roster >= 1{Who}: "{For} stands still. It wants {What}, {N} more of it, and the stores don't have that."Level Supplied >= 1 | Roster >= 1{Who}: "{For} is stopped. It takes {What} and we're {N} short. None in the depots."Level Supplied >= 1 |
 | Bring {For} what it waits for: {N} {What} | Bring {For} what it needs: {N} {What} |
 | {For} still stands still. {Who} has put something else on the list. | {For} is still stopped. {Who} has gone to do something else. |
-| {Who}: "It runs again. Thank you." | {Who}: "It's running. I'll be here all night now, thanks for that." |
+| {Who}: "It runs again. Thank you." | {Who}: "It's running." |
 | WallsWorn >= 3 and Roster >= 1{Who}: "I counted {N} pieces of wall and roof that won't stand another storm. Most of them want {What}. Give me that, and a hand."Level WallsWorn <= 0 | WallsWorn >= 3 and Roster >= 1{Who}: "There are {N} bits of wall and roof I can put my thumb through. Bring {What}, mostly. And somebody to hold the ladder."Level WallsWorn <= 0 |
 | Repair every worn wall, roof and gate. Most of them want {What} | Repair every worn wall, roof and gate. Most of them need {What} |
 | The walls are as thin as before. {Who} has stopped counting. | Nobody mended the walls. {Who} has moved their bunk away from the outside one. |
 | {Who}: "Tight, all of it. Let it blow." | {Who}: "That's all of it. My arms are finished." |
-| Roster >= 2{Who}: "It is {N} m to {Place}, and nothing on the way. One twisted foot in the dark and that is that. Put a light and a bunk half way, {Dir}."Level LampsNear:40 >= 1 and Level RestNear:40 >= 1 | Roster >= 2{Who}: "It's {N} metres to {Place} and there's nothing on the way. I came back from there after dark last week and I walked into a tree. Put a lamp and a bunk about half way, {Dir}."Level LampsNear:40 >= 1 and Level RestNear:40 >= 1 |
+| Roster >= 2{Who}: "It is {N} m to {Place}, and nothing on the way. One twisted foot in the dark and that is that. Put a light and a bunk half way, {Dir}."Level LampsNear:40 >= 1 and Level RestNear:40 >= 1 | Roster >= 2{Who}: "{N} metres to {Place}, no light, nowhere to lie down. After dark you're doing it by ear. A lamp and a bunk about half way, {Dir}, and I'll send people."Level LampsNear:40 >= 1 and Level RestNear:40 >= 1 |
 | Nobody has gone out with the lamp. The way to {Place} is as dark as before. | Nobody has put up a lamp on the way to {Place}. People go by day or they don't go. |
-| Road; XP 10; Mood 4; Leader 6 | (gone) |
-| {Who}: "Now it is a way and not only a direction. People will walk it." | (gone) |
-| Roster >= 1{Who}: "There is {What} on the way to {Place}, {Dir}. Our people have to go past there. I would rather it was gone before they do."Level Near:150 >= 1 and Level Stalked:200 <= 0 | Roster >= 1{Who}: "There's {What} on the way to {Place}, {Dir}. I'm supposed to send people past it tomorrow. Can you get rid of it before I have to tell them?"Level Near:150 >= 1 and Level Stalked:200 <= 0 |
+| {Who}: "Now it is a way and not only a direction. People will walk it." | {Who}: "Walked it last night, there and back. It's fine." |
+| Roster >= 1{Who}: "There is {What} on the way to {Place}, {Dir}. Our people have to go past there. I would rather it was gone before they do."Level Near:150 >= 1 and Level Stalked:200 <= 0 | Roster >= 1{Who}: "There's {What} on the way to {Place}, {Dir}. Fresh tracks every morning. People go past there. I'd want two of us for it."Level Near:150 >= 1 and Level Stalked:200 <= 0 |
 | {Who}: "Nobody goes that way any more. We walk round it now." | {Who}: "We go round now. It's an extra hour each way." |
 | Nothing hunts on the way to {Place} any more. {Who} has told the others. | The way to {Place} is clear. {Who} still wants people to go in pairs. |
-| Pieces:Larder <= 0 and Roster >= 2{Who}: "Half of what we carry home rots before anybody eats it. A drying rack or a sealed crate, and it would keep."Level Pieces:Larder >= 1 and Level FoodDays >= 2 | Pieces:Larder <= 0 and Roster >= 2{Who}: "I threw out a whole sack this morning. It was fine on Tuesday. We need a drying rack, or a crate that shuts."Level Pieces:Larder >= 1 and Level FoodDays >= 2 |
+| Pieces:Larder <= 0 and Roster >= 2{Who}: "Half of what we carry home rots before anybody eats it. A drying rack or a sealed crate, and it would keep."Level Pieces:Larder >= 1 and Level FoodDays >= 2 | Pieces:Larder <= 0 and Roster >= 2{Who}: "A whole sack, in the bin! Who left it open? Get me a drying rack or a crate that shuts, and then we'll talk about soup."Level Pieces:Larder >= 1 and Level FoodDays >= 2 |
 | {Who} throws the bad half away every evening, as before. | {Who} is still throwing food out every evening. |
 | {Who}: "Smell that? Nothing. That is how a store should smell." | {Who}: "Come and smell this. No, come on. It doesn't smell of anything." |
-| Posts:WatchPost <= 0 and Roster:Guard >= 1{Who}: "From the ground I see as far as the next bush. Give me something to stand on."Level Posts:WatchPost >= 1 | Posts:WatchPost <= 0 and Roster:Guard >= 1{Who}: "I'm on watch and I can see one bush. I know that bush very well by now. Build me something to stand on."Level Posts:WatchPost >= 1 |
-| {Who}: "From up there I can count the trees. Nobody walks up to us unseen any more." | {Who}: "You can see right down to the water from up there. Bring a coat if you come up, it's windy." |
-| Posts:SafeRoom <= 0 and Roster >= 3{Who}: "When it starts, where do those go who can't fight? Under the table? We need a room with a door that holds, and something in it for a day."Level Posts:SafeRoom >= 1 and Level Posts:Supplied >= 1 | Posts:SafeRoom <= 0 and Roster >= 3{Who}: "Last time the alarm went I got under a table. There were four of us under it. Can we have a room with a proper door? And put some food in it."Level Posts:SafeRoom >= 1 and Level Posts:Supplied >= 1 |
-| There is still no place to run to. People have picked their own corners. | There is no safe room. Everybody has picked a table. |
-| {Who} has shown everybody the way to the safe room, twice. Nobody laughed. | {Who} made everybody walk to the safe room and back, twice, and timed it. |
-| Kits <= 1 and Roster >= 2{Who}: "If they come tonight we throw stones. A rack where everybody can reach it, with {N} kits in it. Then whoever is nearest can take one."Level Pieces:Rack >= 1 and Level Kits >= {N} | Kits <= 1 and Roster >= 2{Who}: "If they come tonight, what do I pick up? I'm asking. Put a rack where we can all get at it, {N} kits."Level Pieces:Rack >= 1 and Level Kits >= {N} |
-| The rack is not there. {Who} keeps a few good stones by the door. | There's no rack. {Who} has put a pile of stones by the door. |
-| {Who} has written names on the hooks of the rack. Everybody knows theirs. | {Who} has written names on the hooks of the rack. Two people have already swapped. |
+| Posts:WatchPost <= 0 and Roster:Guard >= 1{Who}: "From the ground I see as far as the next bush. Give me something to stand on."Level Posts:WatchPost >= 1 | Posts:WatchPost <= 0 and Roster:Guard >= 1{Who}: "From the ground I've got forty metres, then bushes. Anything could sit in there. Build me a post."Level Posts:WatchPost >= 1 |
+| {Who}: "From up there I can count the trees. Nobody walks up to us unseen any more." | {Who}: "Better. I can see a long way from up there." |
+| Posts:SafeRoom <= 0 and Roster >= 3{Who}: "When it starts, where do those go who can't fight? Under the table? We need a room with a door that holds, and something in it for a day."Level Posts:SafeRoom >= 1 and Level Posts:Supplied >= 1 | Posts:SafeRoom <= 0 and Roster >= 3{Who}: "When the alarm goes, where do I put the ones who can't run? I've asked everybody. I need a room with a proper door, and food and dressings in it."Level Posts:SafeRoom >= 1 and Level Posts:Supplied >= 1 |
+| There is still no place to run to. People have picked their own corners. | There is still no safe room. |
+| {Who} has shown everybody the way to the safe room, twice. Nobody laughed. | {Who} had everybody walk to the safe room and back, and timed it. |
+| Kits <= 1 and Roster >= 2{Who}: "If they come tonight we throw stones. A rack where everybody can reach it, with {N} kits in it. Then whoever is nearest can take one."Level Pieces:Rack >= 1 and Level Kits >= {N} | Kits <= 1 and Roster >= 2{Who}: "They come tonight. What do I hand out? Nothing. I want a rack where everybody can get at it, {N} kits."Level Pieces:Rack >= 1 and Level Kits >= {N} |
+| The rack is not there. {Who} keeps a few good stones by the door. | There is still no weapon rack. |
+| {Who} has written names on the hooks of the rack. Everybody knows theirs. | {Who} has written a name on every hook of the rack. |
 | Unhoused >= 1{Who}: "Not everybody here has a bunk. You can see in the morning who slept on the ground."Level Unhoused <= 0 | Unhoused >= 1{Who}: "I've been on the ground for a week. There aren't enough bunks. I don't mind whose turn it is, but it isn't mine again."Level Unhoused <= 0 |
 | Some of us still sleep on the ground. | There still aren't enough bunks. {Who} has stopped asking. |
-| {Who}: "Everybody has a bunk. It was so quiet last night that I woke up." | {Who}: "I slept through breakfast. Nobody saved me any." |
-| Pieces:Lamp <= 1 and Roster >= 2{Who}: "After dark I can't tell a friend from a fence post. {N} lamps where people walk, that is all I ask. Hunters see them too, I know."Level Pieces:Lamp >= {N} | Pieces:Lamp <= 1 and Roster >= 2{Who}: "I said good evening to a post last night. Could we have {N} lamps, where people walk? Hunters will see them, I know that."Level Pieces:Lamp >= {N} |
-| {Who}: "Look at that. From up the hill it looks like a town." | {Who}: "I went up the hill to look at it. You can see it from there. I'm not sure that's good, but it's nice." |
-| Beds:Planted <= 1 and Roster >= 2{Who}: "We live on what we find. One bad week, and we don't. {N} beds, sown, and there is something nobody can take from us."Level Beds:Planted >= {N} | Beds:Planted <= 1 and Roster >= 2{Who}: "We came back with almost nothing three days running. I want {N} beds dug and sown before that turns into a week."Level Beds:Planted >= {N} |
-| {Who} has given the seeds to somebody who eats them. | Nobody dug the beds. Somebody has eaten the seed. |
+| {Who}: "Everybody has a bunk. It was so quiet last night that I woke up." | {Who}: "That's a bunk for everybody. The last one's a bit short." |
+| Pieces:Lamp <= 1 and Roster >= 2{Who}: "After dark I can't tell a friend from a fence post. {N} lamps where people walk, that is all I ask. Hunters see them too, I know."Level Pieces:Lamp >= {N} | Pieces:Lamp <= 1 and Roster >= 2{Who}: "It's dark between the huts and somebody's going to go through my string lines. {N} lamps, where people walk. The hunters will see them too, you should know that."Level Pieces:Lamp >= {N} |
+| {Who} has walked into the same post again. | The yard is still dark after sunset. |
+| {Who}: "Look at that. From up the hill it looks like a town." | {Who}: "All lit. You can see us from the hill now, mind." |
+| Beds:Planted <= 1 and Roster >= 2{Who}: "We live on what we find. One bad week, and we don't. {N} beds, sown, and there is something nobody can take from us."Level Beds:Planted >= {N} | Beds:Planted <= 1 and Roster >= 2{Who}: "It's good ground, down there, I've had my hands in it. Dig {N} beds and sow them. Three days running they've come home with next to nothing, and it won't get better by itself."Level Beds:Planted >= {N} |
+| {Who} has given the seeds to somebody who eats them. | Nobody dug the beds. |
 | {Who} goes out to the beds before breakfast now, only to look. | {Who} is out at the beds before breakfast, telling people where not to step. |
-| Roster >= 2 and Pieces:Depot >= 1{Who}: "{What}, everywhere. In the wrong stores, in the rain, under my feet. Make one depot the {For}, and I will find it again."Level Depots:{Item} >= 1 and Level Kept:{Item} >= {N} | Roster >= 2 and Pieces:Depot >= 1{Who}: "I tripped over {What} again. It's in three different depots and there's some out in the rain. Can one of them be the {For}?"Level Depots:{Item} >= 1 and Level Kept:{Item} >= {N} |
+| Roster >= 2 and Pieces:Depot >= 1{Who}: "{What}, everywhere. In the wrong stores, in the rain, under my feet. Make one depot the {For}, and I will find it again."Level Depots:{Item} >= 1 and Level Kept:{Item} >= {N} | Roster >= 2 and Pieces:Depot >= 1{Who}: "{What} is in three depots, and there's more out in the rain. That's four walks every time somebody wants some. Make one of them the {For}."Level Depots:{Item} >= 1 and Level Kept:{Item} >= {N} |
 | {Who} still walks round the camp twice for every piece. | {Who} is still walking round all the depots to find anything. |
-| {Who}: "One place for it. You won't believe how much of the day that was." | {Who}: "I've been and got it and come back, and it's not even noon." |
-| PowerShort >= 1 and Roster >= 1{Who}: "Something on the grid gets no power. Either we make more of it, or somebody switches something off."Level PowerShort <= 0 | PowerShort >= 1 and Roster >= 1{Who}: "Something on the grid isn't getting any power. We build another source or we turn something off, and I'm not going to be the one who tells the kitchen."Level PowerShort <= 0 |
+| {Who}: "One place for it. You won't believe how much of the day that was." | {Who}: "One walk. That's all I wanted." |
+| PowerShort >= 1 and Roster >= 1{Who}: "Something on the grid gets no power. Either we make more of it, or somebody switches something off."Level PowerShort <= 0 | PowerShort >= 1 and Roster >= 1{Who}: "We're using more than we make. Either I get another source or something gets switched off, and then you tell the kitchen."Level PowerShort <= 0 |
 | The grid still flickers. {Who} has got used to it. | The grid is still short. {Who} resets it every morning. |
-| Mood -3XP 12; Morale 1; Leader 6 | (gone) |
-| {Who}: "Steady. You could set a clock by it." | (gone) |
+| {Who}: "Steady. You could set a clock by it." | {Who}: "Holding. I'd still like one more source than we need." |
 | Pieces:Lab <= 0 and Roster >= 1{Who}: "We pick things up, look at them and put them down again. With a Research Bench I could tell you what they are."Level Pieces:Lab >= 1 | Pieces:Lab <= 0 and Roster >= 1{Who}: "I've got a bag of things here and I can't tell you what one of them is. I need a Research Bench. I need somewhere to put the bag."Level Pieces:Lab >= 1 |
 | {Who} still makes notes on their knees. | {Who} still has the bag. It's getting heavy. |
 | {Who}: "Paper, light, a flat table. I had forgotten what that does to a head." | {Who}: "A flat table! All right. First thing out of the bag." |
@@ -774,11 +922,11 @@ listed at the end by file and not line by line. Made with
 | Roster >= 2{Name}: "My bunk mate came down with {Place}, {Dir}. I know what is left there. I still want the name tag."Peak Used >= 1 and Peak Back >= 1 | Roster >= 2{Name}: "The one from the bunk over mine came down with {Place}, {Dir}. I don't need you to look for anybody. There'd be a name tag, though, and the mother's address was on the back."Peak Used >= 1 and Peak Back >= 1 |
 | {Name} does not talk about {Place} any more. | {Name} has asked for the watch on the side away from {Place}. |
 | {Name} has hung the tag up by the door. By the evening there were three more beside it. | {Name} hung the tag up by the door. By evening people had put up three more. |
-| Roster >= 1{Who}: "{Camp} has people on the way to us. A guard, two kits in a rack, a shelter with something in it, whole walls, medicine, two lamps. Have {N} of these six when they get here."Peak Ready >= {N} and Level Passed >= 1 | Roster >= 1{Who}: "{Camp} has people on the way to us. I've made a list. A guard, two kits in a rack, a stocked shelter, whole walls, medicine, two lamps. We won't get all six. Get me {N}."Peak Ready >= {N} and Level Passed >= 1 |
-| It is over. {Who} has written down what we lacked, and it is not a short list. | It's over. {Who} went round with the list afterwards and read out what we didn't have. |
-| {Who}: "They came, and we were ready, and everybody saw that. That is worth more than the walls." | {Who}: "I've still got the list. I'm keeping it for next time. Is anybody hurt?" |
+| Roster >= 1{Who}: "{Camp} has people on the way to us. A guard, two kits in a rack, a shelter with something in it, whole walls, medicine, two lamps. Have {N} of these six when they get here."Peak Ready >= {N} and Level Passed >= 1 | Roster >= 1{Who}: "{Camp} has people on the way. A guard, two kits in a rack, a stocked shelter, whole walls, medicine, two lamps. We won't get all six. Get me {N}."Peak Ready >= {N} and Level Passed >= 1 |
+| It is over. {Who} has written down what we lacked, and it is not a short list. | It's over. We were not ready for it. |
+| {Who}: "They came, and we were ready, and everybody saw that. That is worth more than the walls." | {Who}: "They're gone. Count heads. Is anybody hurt?" |
 | Roster >= 1{Who}: "{What} is coming, in about {For}. Whole walls, food for a day, a bunk for everybody. Then the doors shut."Peak Ready >= 3 and Level Passed >= 1Have whole walls, food for a day and a bunk for everybody. Then sit it out | Roster >= 1{Who}: "{What} is coming, in about {For}. I want whole walls, food for a day and a bunk each. After that nobody opens a door."Peak Ready >= 3 and Level Passed >= 1Have whole walls, food for a day and a bunk for everybody. Then sit it out |
-| It has blown over. {Who}: "That was luck. I don't like to live on luck." | It has blown over. {Who}: "We were half ready. I was holding a door shut with my back." |
+| It has blown over. {Who}: "That was luck. I don't like to live on luck." | It has blown over. We were half ready. |
 | {Who}: "Was that all? I slept through most of it." | {Who}: "Is it over? Somebody could have woken me." |
 | Roster >= 1{Who}: "{Camp} says {Place} is theirs. They had people there before us, they say. If nobody talks, somebody will get hurt over it." | Roster >= 1{Who}: "{Camp} says {Place} is theirs. They say they had people there before us. Somebody of theirs had a rifle out this morning. Do we want it that badly?" |
 | Nobody answered {Camp}. They have taken that for an answer. | Nobody answered {Camp}. They have moved into {Place}. |
@@ -794,7 +942,7 @@ listed at the end by file and not line by line. Made with
 | {Camp} will remember how you said it. | {Camp} won't like how that sounds. |
 | {Camp} boils its water now, and tells everybody who passes why. | {Camp} boils its water now. They tell everybody who passes why they have to. |
 | Roster >= 2{Who}: "People of {Camp} walk right through the camp to get to {Place}. At night too. There is no other way, they say." | Roster >= 2{Who}: "There was a stranger in the yard last night, between the huts. From {Camp}, going to {Place}. They say it's the only way through." |
-| They still walk through. Nobody greets them any more. | They still walk through. Somebody has started leaving a barrow in the way. |
+| They still walk through. Nobody greets them any more. | They still walk through. They come at night, mostly. |
 | They nod when they pass now. One of them left a mended pot by the door. | One of them mended the pot that stood by the door. Nobody had asked them to. |
 | {Camp} walks round the outside. It is quiet at night again. | {Camp} goes round the outside now. The ones who complained about it are sleeping again. |
 | Mark Landmark; Trust 10; Leader 8; Compass Infrastructure 1You have marked a way that is shorter for them and does not touch our yard. {Camp} uses it from today. | Mark Landmark; Trust 10; Leader 8; Compass Infrastructure 1You have marked a way round that is shorter for them. {Camp} used it the same evening. |
@@ -805,7 +953,7 @@ listed at the end by file and not line by line. Made with
 | They could not look at you. {Camp} has hungry people, more than they had told us. | They took it and asked whether it was a trick. There are more people short of food at {Camp} than we'd been told. |
 | Trust -4; Morale 3; Leader 8; Compass Security 1{Camp} has apologised, stiffly and in front of everybody. Ours liked to hear that. | Trust -4; Morale 3; Leader 8; Compass Security 1{Camp} apologised in front of everybody. They read it off a piece of paper. |
 | Roster >= 1{Who}: "{Camp} says our last goods were not worth what we took for them. They say it politely. For now." | Roster >= 1{Who}: "{Camp} says the last lot we sent was short. I packed it, and it wasn't. They were polite about it." |
-| {Camp} got no answer. They weigh everything twice now. | {Camp} got no answer. They weigh everything twice now, in front of us. |
+| {Camp} got no answer. They weigh everything twice now. | {Camp} got no answer. They weigh everything again now, in front of us. |
 | {Camp} weighed it, and then shook hands. The next deal will be easier. | {Camp} weighed it again and shook hands. {Who} still says the first lot was right. |
 | Trust 5; Leader 8; Compass Science 1It was the scale. You both laughed, they a little later than you. | Trust 5; Leader 8; Compass Science 1It was their scale. Something had built a nest under the pan. |
 | {Camp} has put the matter down in writing. That is never good. | {Camp} has put it down in writing and sent us the copy. |
@@ -824,28 +972,28 @@ listed at the end by file and not line by line. Made with
 | {Name} gave three orders today, and none of them twice. | {Name} told somebody no today, and went red, and it stayed no. |
 | Roster >= 2{Who}: "For as many as we are I want {N} pieces in the {For}, and not only for one afternoon."Level Kept:{Item} >= {N} and Held Days >= 1 | Roster >= 2{Who}: "There are more of us now. I want {N} pieces in the {For}, and I want them to still be there the next day."Level Kept:{Item} >= {N} and Held Days >= 1 |
 | The {For} is as thin as before. {Who} hands things out one by one. | The {For} is nearly empty. {Who} hands things out one at a time and wants a signature. |
-| {Who}: "Full, and still full this morning. I could get used to that." | {Who}: "Full last night and full this morning. Who's sick? Somebody must be sick." |
-| FoodDays <= 2 and Roster >= 2{Who}: "I count the portions every evening, and I don't like what I count. {N} days ahead, for a whole day, and I will stop counting."Level FoodDays >= {N} and Held Days >= 1 | FoodDays <= 2 and Roster >= 2{Who}: "I count the portions every evening after everybody's gone, so nobody asks me. I'd like {N} days in there, and I'd like it to last till the next evening."Level FoodDays >= {N} and Held Days >= 1 |
+| {Who}: "Full, and still full this morning. I could get used to that." | {Who}: "Full last night, full this morning." |
+| FoodDays <= 2 and Roster >= 2{Who}: "I count the portions every evening, and I don't like what I count. {N} days ahead, for a whole day, and I will stop counting."Level FoodDays >= {N} and Held Days >= 1 | FoodDays <= 2 and Roster >= 2{Who}: "Have you looked in the stores? I have. And they come back for seconds! I want {N} days in there, and still in there the evening after."Level FoodDays >= {N} and Held Days >= 1 |
 | {Who} still counts the portions, and counts them small. | {Who} has started cutting the portions smaller and hoping nobody notices. They have. |
-| {Who} did not count tonight. People ate slowly, for once. | {Who} went to bed without counting. There were seconds. |
+| {Who} did not count tonight. People ate slowly, for once. | There were seconds for everybody. {Who} stood there and watched them eat. |
 | Pieces:Lab >= 1 and Roster >= 1{Who}: "{What}. It is a small thing, but small things add up. It takes {For} and a few quiet hours at the Research Bench."Gain Study:{Item} >= 1 | Pieces:Lab >= 1 and Roster >= 1{Who}: "I've had an idea about this: {What}. It needs {For} and a few hours at the Research Bench with nobody asking me where things are."Gain Study:{Item} >= 1 |
 | {Who} has put the sheet back into the drawer. | {Who} has put the sheet back in the drawer, on top of the others. |
-| {Who}: "Written down, and tried twice. From today we do it like that." | {Who}: "It works. I tried it twice, because the first time I didn't believe it." |
+| {Who}: "Written down, and tried twice. From today we do it like that." | {Who}: "It works, more or less. More than less. I've written it up." |
 
 ## QRMoraleRules.h
 
 | Before | Now |
 |---|---|
 | (new) | there is nothing to drink |
-| (new) | I don't agree with what this camp does |
+| (new) | I can't live with how things are run here |
 | (new) | Fill a Water Cask or build a Rain Catcher |
-| (new) | Do something they care about |
+| (new) | Run the camp more the way they'd like |
 
 ## QRMountLead.cpp
 
 | Before | Now |
 |---|---|
-| (new) | is on a round with a porter. |
+| (new) | is out on a supply run with a porter. |
 
 ## QRMountPen.cpp
 
@@ -906,7 +1054,7 @@ listed at the end by file and not line by line. Made with
 | Callum Hollis. January 20573 Jan. Spun her up. Seven years asleep and the bearing sings like a kettle. Beautiful./11 Jan. Pump two leaks. Fixed it. Pump one is jealous and leaks now too./19 Jan. Somebody has drawn power off the aft trunk every night this week, two in the morning, forty minutes. Rib B6. I asked. The man at the hatch thanked me for my diligence, and that is all he did./28 Jan. Asked again. Got a letter with a seal on it. It says the load does not exist. I have been told off by paper before, but never by paper that cannot read a meter./2 Feb. If anybody finds this: the lifeboat rating on the ring is real. I did those bolts myself. | Callum Docherty. January 20573 Jan. Ring B up to speed. Seven years standing still and the main bearing ran sweet first go. Bought it a drink./11 Jan. Pump two leaking, new seal. Pump one leaking by teatime. Used the last seal. Told stores./19 Jan. Aft trunk losing power every night, 0200, forty minutes, regular. It's going to Rib B6. Chapped the hatch and asked. Man thanked me for my diligence and shut it./28 Jan. Asked again. Got a letter back with a seal on it, there is no such load. Read the meter to them down the phone. They hung up./2 Feb. Checked every cradle bolt in C myself, torque's in the back of the book. They're rated as lifeboats and they'll do it. Pump one leaking. |
 | Unsigned. Written on the shipI know this reaches you in about fifty minutes if they let me send it, and they say after arrival, so I am writing it now and sending it then./They woke us in groups. You lie in a warm drawer for seven years and what you feel is one bad night. My legs were like string for two days. The doctor says eight in a hundred parts of my hip bones stayed behind somewhere past Earth./There is a window. It is full of Jupiter. I had words ready for it and I did not use any of them./I will plant what we said, along the south side. Send me the name for the dog. I still have not decided and he will want one. | Unsigned. Written on the shipThey won't let us send anything till we're down, so you'll get this one and the next one together. Read this first. It'd take fifty minutes to reach you, did you know that? I worked it out on the back of a menu./They woke us up in groups. It felt like one bad night's sleep and then I couldn't stand up. Two days I went about holding on to the wall. The doctor says I've lost eight per cent of my hip. I told her I'd got plenty./I've seen Jupiter. It's in the window all the time, going round and round, and after a week you put your cup down on the sill and don't look./I'll do the south side the way we said, beans first. And tell me what you called the dog. You said you'd tell me when I woke up. |
 | Lina Abreu, 9, sixteen on paper1. He may sit on my chest in the cradle, because the doctor did not see him./2. He may not talk during the countdown./3. He may be scared but only of the noise./4. On the ground he looks for water, because capybaras can smell it. When he finds some we boil it first. Papai says ALWAYS./5. If we get split up he waits where he is and I come and get him. Not the other way round./6. This also goes for Papai. | Lina Abreu, 9, sixteen on paper1. He may sit on my chest in the cradle, because the doctor did not see him./2. He may not talk in the countdown./3. He may be scared of the noise but NOT of the dark, we did that already./4. If we get split up he has to stay where he is and I come and get him. Papai too./5. On the ground he looks for water, because capybaras can smell it (I think). Then we boil it. Papai says ALWAYS./6. He may have a potato if there is one over. |
-| Benno Hauser, Galley ThreeBread, real, from the flour I have been lying about since Mars orbit./Soup of whatever the agronomist lets me have. He counts his potatoes at night, I have seen him./For the children: the last tin of peaches. For the sergeant: also peaches, and nobody is to say a word./Rule for the new kitchen, to be painted on the wall in letters a hand high: NOBODY EATS WHAT NOBODY KNOWS. One person tastes, a crumb, and then we wait a day. I have cooked for six hundred people for a month and lost none, and I will not begin with berries. | Benno Hauser, Galley ThreeBread. Real bread, I have hidden eleven kilos of flour since Mars orbit and told everybody it is starch./Soup. The agronomist must give me potatoes. He counts them at night, so I ask him nicely and I ask him in the daytime./The last tin of peaches is for the children. Also one half peach for the sergeant. Not on a plate where people can see it, she does not want that./For the wall of the new kitchen, in letters a hand high: WHAT WE DO NOT KNOW WE DO NOT EAT. One person takes one crumb, and then we wait until the next day. Six hundred mouths, one month, not one sick stomach. I am not starting now because somebody has found a berry. |
+| Benno Hauser, Galley ThreeBread, real, from the flour I have been lying about since Mars orbit./Soup of whatever the agronomist lets me have. He counts his potatoes at night, I have seen him./For the children: the last tin of peaches. For the sergeant: also peaches, and nobody is to say a word./Rule for the new kitchen, to be painted on the wall in letters a hand high: NOBODY EATS WHAT NOBODY KNOWS. One person tastes, a crumb, and then we wait a day. I have cooked for six hundred people for a month and lost none, and I will not begin with berries. | Benno Hauser, Galley ThreeBread. Real bread, I have hidden fourteen kilos of flour since Mars orbit and told everybody it is starch./Soup. The agronomist must give me potatoes. He counts them at night, so I ask him nicely and I ask him in the daytime./The last tin of peaches is for the children. Also one half peach for the sergeant. Not on a plate where people can see it, she does not want that./For the wall of the new kitchen, in letters a hand high: WHAT WE DO NOT KNOW WE DO NOT EAT. One person takes one crumb, and then we wait until the next day. Six hundred mouths, one month, not one sick stomach. I am not starting now because somebody has found a berry. |
 | Dr. Adaeze Okafor. 30 January to 2 February 2057Twenty-four revived, twenty-four walking by the third day. I would like that noted, since nobody notes it when it works./613 is nine years old, whatever her file says. I have put the dose down for nine and the file can argue with me./614 is three days behind the others and pretending not to be. Sent to the sergeant for the assessment. It will help. It is hard to be afraid of your own legs with Reyes shouting at them./One woman from the unlisted party has asked me for nothing at all: no tests, no tablets, no cradle. Seven years on this ship and her blood says she slept through none of it. I asked how. She said, "I read." | Dr. Ngozi Umeh. 30 January to 2 February 205724 revived, 24 walking by day three. Nil to report, so nobody upstairs will read this./613: file says 16. She is 9, look at her teeth. Dosed for 9. Have amended the file in ink./614: three days behind the rest on balance, says it's fine, holds on to furniture. To Matos for assessment tomorrow. Bandage practice first, bleeds easily./Unlisted passenger, Rib B6, female. Declines bloods, tablets, cradle. Then changed her mind about the bloods. There is no sedative in them, not now and not in years. Asked her what she did all that time. "I read." Asked Claes about it. He asked me who else had seen the result. |
 | Ezra Lindqvist, communications. UndatedEverybody hears a hum. It is not a hum, it is a very slow list./The long note comes every so many beats, and it is never early and never late. I ran seven years of it against our clock. Our clock is wrong. Not by much. By exactly as much as a clock on a ship ought to be wrong, falling round one planet after another to get here./So either the moon has the best clock anybody ever built, or it is keeping time for somebody who needs it to be right to the second, a very long time from now./I play it to people at breakfast. Hauser asks me to stop. He hums it while he cuts bread. | Isak Forsgren, communications. UndatedSped up six hundred times it's a tune. I should stop playing it like that. At the right speed it's a list, one item every few minutes, and I don't know what the items are./The long note is what I use. It's never early and it's never late. I ran seven years of it against our clock and there's a difference, so I went looking for the fault, and it's us. We're slow. We're slow by exactly what a ship's clock loses on three flybys. I did that sum four times./So it's a better clock than ours, and ours is the best one anybody has built. What do you need that for? What are you waiting for, that it has to be right to the second?/Hauser's asked me to stop playing it at breakfast. He was humming it when he asked. |
 | Power section, standing instructionsIF YOU ARE READING THIS IN THE DIRT: well done, you found the heavy bit./The core has shut itself down. It did so before you finished falling. It is not going to explode. It never was. Please stop asking./The capacitor banks beside it hold their charge for months. Do not touch both ends of anything./A coupler, two people and a dry day will bring the ring bus back. One person and a wet day will bring a doctor. | Power section, standing instructionsAFTER SEPARATION. 1. The core shuts itself down. Do not open the housing to see whether it has./2. The capacitor banks hold their charge for months. Do not touch two terminals at once. Do not let anybody hold a tool across them for you./3. To restore the ring bus: one coupler, two people, dry ground. Not in rain./In marker underneath: IT IS NOT GOING TO BLOW UP. IT CAN'T. ASK SOMEBODY ELSE. |
@@ -915,8 +1063,8 @@ listed at the end by file and not line by line. Made with
 | Tomas Abreu, agronomistForty kilos of seed potatoes from the Cerrado, eight kinds, and they let me bring every one./The ground there will be sour in the wet places and salt in the dry ones. Lime for the first, clean water for the second, and do not plant beside whatever grows there already: it was here first and it has opinions, and they travel on the wind./If a leaf comes up with glass in it, burn the row. Not the leaf. The row./Lina asks if they are named. They are named. | Tomas Abreu, agronomist40 kg seed potato, Cerrado, 8 kinds. Check every one for soft spots before planting. Keep 10 kg back. Do not eat the 10 kg./Wet ground there will be sour: lime. Dry ground will be salt: flush it, clean water, twice./Leave a gap to anything that grows there already, 8 m or more. Its pollen will get into ours./If a leaf comes up with glass in it, dig out the whole row and burn it, the same day. My father lost a field once by waiting for Sunday./Lina has given them names. I have said she can keep one. |
 | Dr. Hana Sato, geologist, 72I have filled two hundred and eleven of these on one planet and saved this one for a second./From orbit: basalt, old ice, a great deal of iron. Craters, but too few of them. A surface this quiet should have been hit ten times more often than it was./There are two answers. The ground is young, or somebody keeps it tidy./I would like to dig one hole. I am told there is a form. | Dr. Tomoko Onodera, geologist, 72Books 1 to 211 are in a cellar in Sendai. If my nephew has thrown them out I shall hear about it in fifty minutes./From the lounge window, two evenings: flood basalt, old ice, a lot of iron. I count 31 craters. For that area I'd expect 300. Bhat says I should clean my glasses. I had cleaned my glasses./Either the surface is very young or something fills them in. Young surfaces are hot and this one isn't./First thing on the ground: one trench, 2 m, by hand. There is a form for it. I've filled in the form. |
 | Launched 2043. Found where it liesOUTBOUND MESSAGE, REPEATED 3 114 TIMES:/ARRIVED. INSTRUMENTS GOOD. SENDING ON ALL BANDS. PLEASE CONFIRM./ARRIVED. INSTRUMENTS GOOD. SENDING ON ALL BANDS. PLEASE CONFIRM./INCOMING, ONE LINE, NOT FROM EARTH, NOT WORDS: THREE THOUSAND ONE HUNDRED AND FOURTEEN SHORT PULSES, THEN NOTHING. | Launched 2043. Found where it liesOUTBOUND MESSAGE, REPEATED 3 114 TIMES:/ARRIVED. INSTRUMENTS GOOD. SENDING ON ALL BANDS. PLEASE CONFIRM./ARRIVED. INSTRUMENTS GOOD. SENDING ON ALL BANDS. PLEASE CONFIRM./INCOMING, 1. SOURCE LOCAL. FORMAT UNKNOWN. 3 114 SHORT PULSES./NO FURTHER ENTRIES. |
-| Launched 2044One picture is left on the drum. Slabs in a ring, each with a thread of light in it, and in the middle something that is not a tree./The lower corner has the shadow of the probe on the ground. There is a second shadow beside it, about as tall as a person./The next eleven frames are of the sky, very sharp, as if something had picked the camera up to see what it was looking at. | Launched 2044One picture is left on the drum. Slabs in a ring, each with a line of light in it. There is something in the middle, about the height of a tree./The probe's own shadow is on the ground in the lower corner. There is a second shadow beside it, as tall as a person./The next eleven frames are all of the sky, level and in focus. The dents say that the probe had come down on its side. |
-| Launched 2046. Switch stuck at LISTENDay 1: nothing sent. Fault in transmit relay./Day 4: ground temperature round the probe two degrees above the ground elsewhere./Day 9: the light in the nearest slab now rises and falls in time with the probe's own clock./Day 11: relay freed itself. First message sent: ARRIVED. All light at the site went out. Eleven seconds later so did the probe. | Launched 2046. Switch stuck at LISTENDay 1: nothing sent. Fault in transmit relay./Day 4: ground at the probe two degrees warmer than ground at 20 m./Day 9: light in nearest slab rises and falls once a second. Matches probe clock./Day 11: relay freed itself. Sent: ARRIVED. Light at site: none. Record ends eleven seconds later. |
+| Launched 2044One picture is left on the drum. Slabs in a ring, each with a thread of light in it, and in the middle something that is not a tree./The lower corner has the shadow of the probe on the ground. There is a second shadow beside it, about as tall as a person./The next eleven frames are of the sky, very sharp, as if something had picked the camera up to see what it was looking at. | Launched 2044One picture is left on the drum. Slabs in a ring, each with a line of light in it. There is something in the middle, about the height of a tree./The probe's own shadow is on the ground in the lower corner. There is a second shadow beside it, as tall as a person./The next nine frames are all of the sky, level and in focus. The dents say that the probe had come down on its side. |
+| Launched 2046. Switch stuck at LISTENDay 1: nothing sent. Fault in transmit relay./Day 4: ground temperature round the probe two degrees above the ground elsewhere./Day 9: the light in the nearest slab now rises and falls in time with the probe's own clock./Day 11: relay freed itself. First message sent: ARRIVED. All light at the site went out. Eleven seconds later so did the probe. | Launched 2046. Switch stuck at LISTENDay 1: nothing sent. Fault in transmit relay./Day 4: ground at the probe two degrees warmer than ground at 20 m./Day 9: light in nearest slab rises and falls once a second. Matches probe clock./Day 11: relay freed itself. Sent: ARRIVED. Light at site: none. Record ends forty seconds later. |
 | Somebody who camped hereWARM GROUND IS NOT A GIFT./It hums, then it stops humming. When it stops you have about as long as it takes to read this./Slept here two nights, best sleep since the crash. Third night it took the tent, the stove and Marek's boots. Marek was in his socks, over there, being sick, which is why there is still a Marek. | Somebody who camped hereDONT SLEEP ON THE WARM BIT. I KNOW ITS WARM/It hums and thats alright. When it stops humming RUN. You get about two breaths/We had two good nights here. 3rd night it had the tent the stove and a pair of boots. He was off being sick or it would of had him in them |
 | A camp that moved onPool by the ice: clear, cold, tastes of nothing. Four of us drank. Three were ill by night./Pool with the skin on it: smells of pennies. Boiled it an hour. Fine. Boiled is fine. It was always going to be boiled is fine./Red cups along the brine: pretty. Leave them./What follows you down here in the fog does not splash. If the splashing stops, go up. | A camp that moved onPool by the ice. Clear, cold, no taste. 4 drank. 3 ill by night, 1 not. Not safe./Pool with skin on it. Smells of coins. Boiled 1 hour, 2 drank, both well. Safe if boiled./Pool by the ice again, boiled. 4 drank, all well. Entry above still stands for raw./Red cups along the brine: not tested. H. picked one and her hand swelled./Fog days: do not send one person. There is something in the shallows. You hear it splash until it has seen you. |
 | Bore Eight, drill crew. Day 5 after the crashThe bore came down pointing at the ground, so we did what it was built for./9 m: razorstone, took the teeth off two bits. 14 m: magnet grain, the compass gave up. 22 m: hollow./Not a cave. The rod went through a floor. We could hear it ring down there for a long time and then we heard it being put down./Pulled out. Plugged it. Not talking about it at supper. | Bore Eight, drill crew. Day 5 after the crashBORE EIGHT. HOLE 1. DAY 5./9 m razorstone, 2 bits gone. 14 m magnet grain, compass useless. 22 m broke through. No return, no water. Void./Dropped a rod down it, 3 m, steel. Heard it ring on the bottom. Ringing went on a good minute, then stopped all at once, like when you put your hand on it./Pulled out and plugged. DO NOT REOPEN. Ask any of the four of us, we'll tell you the same. |
@@ -926,10 +1074,10 @@ listed at the end by file and not line by line. Made with
 | Signed by three of fiveBest vein we have seen anywhere. We came for the ore the capital asks for, thirty kilos a head a week, and we could have done it here without digging any deeper./Then they made it sixty./We are not going back. We are going to walk until there is a fire with people round it who do not count us. If you are one of theirs and you found this: there is room. | Signed by three of fiveTo whoever comes to see where we've got to. The vein is good, best we've had. The quota was thirty kilos a head a week and we were making it, in here, on our own timbers./Now it's sixty. We sent back to ask if that was a mistake./We've left the picks, they're the capital's. We've taken the food because we dug for it. Three of us are going east to look for somebody else's fire. The other two have gone home, they've got people there. Don't take it out on them, they didn't sign. |
 | Director H. Voss, for all postsPosts look outward. Nobody posted to the ring has business looking the other way, and nobody who does will be posted there twice./A post is a hand of this settlement. Cut off one and it reaches less far. Commanders will therefore not count on relief; they will count on not needing it./Travellers are to be turned round politely the first time. | Director G. Imrie, for all posts4.1 Posts are established to observe outward. Commanders whose people are found observing inward will please explain it to me in writing./4.2 There is no relief force. I would rather say so here than have somebody discover it. Every post we lose shortens the distance we can see, and reach. A post which finds itself in difficulty should withdraw in good time and take its papers with it./4.3 Travellers are to be turned back, and on the first occasion they are to be turned back civilly. I have had complaints about this, and from what I have seen they were justified. |
 | Director H. Voss. Written before the crashIn the first days of February a ship will arrive. It carries six hundred people who have been told that they are the first./They are not to learn otherwise from us. Radio silence in the ring from the first of the month./They will be tired and frightened and there will be children. None of this is their doing. It does not change what is under the ground, or what happened to the last people who made a noise above it./If they settle far from the sites, leave them be. If they start to dig, tell me. | Director G. Imrie. Written before the crash31.1 In the first days of February a ship will arrive, with some six hundred people aboard who believe they are the first here. They have been told so by the Authority, which has known otherwise for thirteen years./31.2 We shall not correct them. All posts will keep radio silence from the first of the month./31.3 There are children on the list. I mention it so that nobody has to come and tell me./31.4 Should they settle at a distance from the sites they are to be left alone. Should they begin to dig, at any depth, I am to be woken. |
-| Director H. Voss. After the crashThe ship has broken up. I have watched the pods come down all night and so have you, so I will not pretend that anybody slept./No post is to go out to them. I know what I am asking./They will find each other. People do. Then they will begin to want things, and the nearest things to want are ours. Food and medicine may be taken from them where they have more than they can carry. Their people may not be touched unless they shoot./Whoever cannot follow this order may come and tell me so to my face. Nobody will be punished for that. Two have already. | Director G. Imrie. After the crash33.1 The ship has broken up, as you will all have seen. I am told that the pods could not be counted from the masts, and that we shall not have a proper figure./33.2 No post will go out to them. I have been asked to reconsider this by eleven people since midnight. I have reconsidered it./33.3 Food and medicine may be taken where they have more than they can carry away. They are not to be struck, and they are not to be fired on unless they fire first./33.4 Anybody who feels unable to carry out 33.2 may be excused from the ring on application to me in person. My door has been open all night. Two have applied. |
+| Director H. Voss. After the crashThe ship has broken up. I have watched the pods come down all night and so have you, so I will not pretend that anybody slept./No post is to go out to them. I know what I am asking./They will find each other. People do. Then they will begin to want things, and the nearest things to want are ours. Food and medicine may be taken from them where they have more than they can carry. Their people may not be touched unless they shoot./Whoever cannot follow this order may come and tell me so to my face. Nobody will be punished for that. Two have already. | Director G. Imrie. After the crash33.1 The ship has broken up, as you will all have seen. I am told that the pods could not be counted from the masts, and that we shall not have a proper figure./33.2 No post will go out to them. I have been asked to reconsider this by seven people since midnight. I have reconsidered it./33.3 Food and medicine may be taken where they have more than they can carry away. They are not to be struck, and they are not to be fired on unless they fire first./33.4 Anybody who feels unable to carry out 33.2 may be excused from the ring on application to me in person. My door has been open all night. Two have applied. |
 | Post commander's second. Year sixRain that eats the paint again. Changed the flag./The new ones have a fire now. You can see it from the mast at night, a little yellow one. Tavi says they have a dog. We argued about the dog for an hour./Order came to stop looking at it./Looked at it. | Post commander's second. Year sixMon. Rain. Paint's off the mast again. Changed the flag./Tue. The new people have got a fire. Little yellow one, you can see it from the ladder./Wed. They've got a dog!! Argued about what sort for an hour. I say shepherd./Thu. Order from inside. Not to observe the settlement except for purposes of report./Fri. Wrote report. One dog, shepherd. |
 | Ring of posts, year fiveAsleep on watch: two days' bread. Lost a lamp: work it off. Fired at an animal at night within hearing of a site: relieved, sent inside, not seen since at any post./Asked what is inside: nothing entered. Somebody has ruled a line through the whole row and written "do not enter these". | Ring of posts, year fiveAsleep on watch. Two days' bread./Lost lamp. Works it off, 9 days./Lost same lamp. 9 days./Fired on animal at night, within hearing of site. Relieved. Sent in to the capital. Kit to be forwarded./Asked where the above had gone. No entry required (Dir.). Kit returned to store. |
-| Director H. Voss. A copy for each postSix years ago we got out of a ship the size of a barn, and I promised you we would be told what we were looking at within a year./I have since been told nothing, by anybody, for five. So I have looked for myself./It is not a weapon. It is not a city. It is something that was left running by people who meant to come back, and it is counting. I do not know to what. I know that it stops being patient when it is handled, and I know what twenty-three of us look like when it stops being patient./We are not guarding it from the world. We are guarding the world from the next clever man with a spade. | Director G. Imrie. A copy for each postFriends, it is six years since we climbed out of a ship the size of a church hall, and I stood on a crate and promised you that within the year somebody would tell us what we had been sent to look at. I have a copy of that speech. It does not improve./Nobody has told us. I wrote eleven times, and then I went and looked for myself, as some of you know, because you held the lamp./It was built, and it was left running, and I believe the people who left it expected to come back for it. It keeps count of something. I cannot tell you of what. When it is handled it wakes, and most of you knew at least one of the twenty-three who were standing nearest./So there will be a fence, and we shall be on the outside of it with everybody else. I know that it is dull work. There is soup. |
+| Director H. Voss. A copy for each postSix years ago we got out of a ship the size of a barn, and I promised you we would be told what we were looking at within a year./I have since been told nothing, by anybody, for five. So I have looked for myself./It is not a weapon. It is not a city. It is something that was left running by people who meant to come back, and it is counting. I do not know to what. I know that it stops being patient when it is handled, and I know what twenty-three of us look like when it stops being patient./We are not guarding it from the world. We are guarding the world from the next clever man with a spade. | Director G. Imrie. A copy for each postFriends, it is six years since we climbed out of a ship the size of a church hall, and I stood on a crate and promised you that within the year somebody would tell us what we had been sent to look at. I have a copy of that speech. It does not improve./Nobody has told us. I wrote nine times, and then I went and looked for myself, as some of you know, because you held the lamp./It was built, and it was left running, and I believe the people who left it expected to come back for it. It keeps count of something. I cannot tell you of what. When it is handled it wakes, and most of you knew at least one of the twenty-three who were standing nearest./So there will be a fence, and we shall be on the outside of it with everybody else. I know that it is dull work. There is soup. |
 | Concordat, second surveyIn order, least to most: walking to the middle. Talking loudly. Reading from it. Current on the lines. A shot. Taking a piece away. Breaking a piece./It goes back down by itself when everybody leaves. So leave. Come back after a meal./Awake, it tells you more. That is the trap in it: the best hour for reading is the hour before you have to run. | Concordat, second surveyResponse at centre stone, weakest to strongest: (1) walking in. (2) raised voices. (3) taking a reading. (4) current on the lines. (5) gunshot. (6) removing a piece. (7) breaking a piece./Returns to rest when the site is empty. Allow two to three hours./Readings taken while awake contain roughly three times as much. Survey asks for permission to take them. Refused. Survey asks again. Refused, G. I. |
 | Concordat, second survey. UnsignedTwo sites, a long day's walk apart, two people, two good watches. The light in the slabs moves at the same moment at both./There is no cable. We have dug. There is no delay either, and there ought to be one, light itself would need time for it./The first number we can make out is so large that at one a second it must have started before there was anybody to count for./The Director asked how much is left. I said it does not look like that kind of count. He asked again. | Concordat, second survey. UnsignedTwo sites, 31 km apart. Two observers, two matched watches. The light changes at both at the same instant, to within what we can measure./Looked for a cable: 14 trenches, none. If the signal went by radio there would be a lag of a ten-thousandth of a second and we could have measured that. There isn't one./First legible number: too long for this sheet, see back. At one a second it was started before there were people./Director asks how much is left. Told him we can't say that it is going down. He asked us to look again. We have. Same answer. |
 | Concordat, year twoTwenty-three names, in one hand, neatly. Ages beside them. The youngest is nineteen./Under it: "We had it open and it was going well. Somebody dropped a wrench." | Concordat, year twoTwenty-three names in one careful hand, with ages. The youngest is nineteen./Below them: "Opened 0910. All well at 0940. Tremor or dropped tool, accounts differ, 0943."/The last line has been gone over several times with the pen: "I had approved the opening." |
@@ -939,7 +1087,7 @@ listed at the end by file and not line by line. Made with
 | Tharsis IVA moon that was not there in 2039 and was there in 2040, on an orbit about as far out as Callisto's. As heavy as the Earth, with air that people can breathe. Nothing about it fits the place it is in./Seventeen probes were sent between 2041 and 2046 and next to nothing came back. One picture shows shapes on the ground that are too regular./In 2044 a slow signal from it, repeating, was found to have a structure. Four years of argument later the Meridian was on her way. | SemeleA moon that was not there in 2039 and was there in 2040, on an orbit about as far out as Callisto's. As heavy as the Earth, with air that people can breathe. It is warmer than it should be at this distance from the sun./Seventeen probes were sent between 2041 and 2046 and next to nothing came back. One picture shows shapes on the ground that are too regular./In 2044 a slow, repeating signal from it was found to have a structure. The Meridian was launched five years later. |
 | Impact Hour2 February 2057, 23:55 ship time. A stone two and a half metres across met the ship at fourteen kilometres a second, just ahead of the bay where Group C lay strapped in./It came out of a stream of debris that goes round Jupiter the wrong way and is on no chart. Such a stream should be gone in a few thousand years. Something keeps it supplied./What was left of the ship burned its last fuel to fall towards the ground rather than past it, and let every cradle go. People wake up in them all over this country, or do not. | Impact Hour2 February 2057, 23:55 ship time. A stone two and a half metres across met the ship at fourteen kilometres a second, just ahead of the bay where Group C lay strapped in./It came out of a stream of debris that goes round Jupiter the wrong way and is on no chart. Such a stream should be gone in a few thousand years, and nobody has explained why this one is not./What was left of the ship burned its last fuel to fall towards the ground rather than past it, and let every cradle go. They came down spread over this country, and not all of them have been opened. |
 | Dr. Adaeze OkaforChief medical officer. She closed your cradle herself and said that there would be a whole new sky in the window the next time you opened your eyes./What you know about dressing a wound you know from her: pressure first, then the bandage, then sit down before you fall down. | Dr. Ngozi UmehChief medical officer. She closed your cradle herself and was going to be in the one behind you./She taught you to dress a wound on your own arm, the evening before the crash, because you had bled on her floor. |
-| SFC Marisol ReyesColonial Security, and the voice on the gantry above the assessment. Never raises it. Believes that people who are too busy to be afraid do quite well./"Heads back. Chins down. Hands on the bar." That was the last order anybody was given on board. | SFC Ivelisse MatosColonial Security. She ran the assessment from the gantry in the Well and gave you "adequate", which is said to be her highest mark./"Heads back. Chins down. Hands on the bar." That was her on the intercom, in the last half minute. |
+| SFC Marisol ReyesColonial Security, and the voice on the gantry above the assessment. Never raises it. Believes that people who are too busy to be afraid do quite well./"Heads back. Chins down. Hands on the bar." That was the last order anybody was given on board. | SFC Ivelisse MatosColonial Security. She ran the assessment from the gantry in the Well, and passed you./"Heads back. Chins down. Hands on the bar." That was her on the intercom, in the last half minute. |
 | Lina AbreuNine, sixteen on paper. Cradle 613, next to yours, with a toy capybara called Capitao that was not on the list of permitted items./Her father Tomas grew things for a living and brought his own potatoes to another world. | Lina AbreuNine, sixteen on paper. Cradle 613, next to yours, with a toy capybara called Capitao that was not on the list of permitted items./Her father Tomas is an agronomist and brought forty kilos of his own seed potatoes. |
 | Director Harlan VossThe Meridian was not the first ship. A small, fast one left in 2044, as soon as the signal was understood to be one, and arrived in 2051. No list of passengers was ever shown for it. Harlan Voss led it, and he leads what became of it: the Concordat, the largest camp on this moon, with a ring of armed posts round it./His orders are short and he explains them, which makes them worse. He knew the day the Meridian would come and told his posts to keep quiet. He let people be robbed and forbade that they be hurt. He believes that what lies under the ground here must be left alone, by everybody, for good, and he has a list of names to show why./He is not wrong about all of it. | Director Graeme ImrieThe Meridian was not the first ship. A small, fast one left in 2044, as soon as the signal was understood to be one, and arrived in 2051. No list of passengers was ever shown for it. Graeme Imrie led it. He leads what became of it, the Concordat, which is the largest camp on this moon and has a ring of armed posts round it./He is about sixty-four and was an administrator in Scotland and then for the Colonial Authority. He knew the day the Meridian would come and ordered his posts to keep radio silence. After the crash he let survivors be robbed and forbade his people to hurt them./He wants what lies under the ground here left alone by everybody. In his second year here a site woke while his people had it open, and twenty-three of them died. |
 
@@ -974,7 +1122,10 @@ listed at the end by file and not line by line. Made with
 
 | Before | Now |
 |---|---|
+| QRCryoPodActor | (gone) |
 | Report to Sergeant Reyes in the Well, aft along Main Street | Report to Sergeant Matos in the Well, aft along Main Street |
+| QRCryoPodActor | (gone) |
+| QRPrologueCinematic | (gone) |
 
 ## QRPrologueSubsystem.cpp
 
@@ -1017,6 +1168,14 @@ listed at the end by file and not line by line. Made with
 | (new) | Show three other studies / Again tomorrow |
 | (new) | Not on the list |
 
+## QRResourceStreamer.cpp
+
+| Before | Now |
+|---|---|
+| (new) | SilkCyst |
+| (new) | EmberLace |
+| (new) | AbandonedCamp |
+
 ## QRRootCause.cpp
 
 | Before | Now |
@@ -1045,8 +1204,8 @@ listed at the end by file and not line by line. Made with
 | (new) | press a key |
 | (new) | %s: press a key or a mouse button. Esc leaves it. |
 | (new) | That key cannot be used. |
-| (new) | %s is now %s. |
-| (new) | %s is now %s. That was "%s", which has %s instead. |
+| (new) | %s is now on %s. |
+| (new) | %s is now on %s. %s has moved to %s. |
 | (new) | Click a key to change it. |
 
 ## QRSettlementWidget.cpp
@@ -1054,16 +1213,20 @@ listed at the end by file and not line by line. Made with
 | Before | Now |
 |---|---|
 | (new) | THE CAMP / What the crew lives on |
+| (new) | SOW / One piece is the seed. In your hand it can be sown in any bed |
+| (new) | Sow %s%s / %d in stock / In place of: %s |
+| (new) | as a trial |
 | (new) | a depot that is gone |
-| (new) | ROUNDS / Between this depot and others |
-| (new) | End this round |
-| (new) | New round to another depot / Leave it |
-| (new) | New round to another depot / Set it up |
+| (new) | SUPPLY RUNS / Between this depot and others |
+| (new) | End this run |
+| (new) | New run to another depot / Leave it |
+| (new) | New run to another depot / Set it up |
 | (new) | Goes to |
 | (new) | Takes there |
 | (new) | Brings back |
 | (new) | whichever porter is free |
-| (new) | Start the round / About %d h there and back |
+| (new) | Start the run / About %d h there and back |
+| Sow Potato in a %s bed / 1 Potato (%d in stock) / The standing crop is lost | (gone) |
 
 ## QRStoryRules.h
 
@@ -1075,7 +1238,7 @@ listed at the end by file and not line by line. Made with
 | A Place for WorkHands can only make so much. The camp needs a bench. | A Place for WorkSome things can't be made sitting on the ground. Build a bench. |
 | Names on the BoardA crowd is not a crew. Give people work, and give one of them the say. | Names on the BoardPeople have joined and most of them stand about. Give them work, and put one of them in charge. |
 | Smoke, Clay, and MetalMetal and fired clay are the difference between a camp and a workshop. | Smoke, Clay, and MetalWith metal and fired clay the camp can start on real tools. |
-| Build a Kiln FurnaceBoth need research first. The Research Bench lists what each project wants, including a part you must find in the wrecks.The camp works metal and clay now. The builders stand taller.Both stations, as designed. The payoff is the Engineering team's morale. | Build a Kiln FurnaceBoth need research first. The Research Bench lists what each project wants, including a part you must find in the wrecks.The camp works metal and clay now. The builders' morale rose.Both stations, as designed. The payoff is the Engineering team's morale. |
+| Build a Kiln FurnaceBoth need research first. The Research Bench lists what each project wants, including a part you must find in the wrecks.The camp works metal and clay now. The builders stand taller.Both stations, as designed. The payoff is the Engineering team's morale. | Build a Kiln FurnaceBoth need research first. The Research Bench lists what each project takes, including a part you must find in the wrecks.The camp works metal and clay now. The builders' morale rose.Both stations, as designed. The payoff is the Engineering team's morale. |
 | Give one survivor the Guard jobIn a raid, steady survivors run to the rack and arm themselves. The shaken hide or run.The camp knows where to run when the alarm sounds. The guards stand taller.There is no drill action. Mapped to a rack, a kit and one Guard. Fight / hide / flee already runs without the mission. | Give one survivor the Guard jobIn a raid, steady survivors run to the rack and arm themselves. The shaken hide or run.The camp knows where to run when the alarm sounds. The guards' morale rose.There is no drill action. Mapped to a rack, a kit and one Guard. Fight / hide / flee already runs without the mission. |
 | Micro ImprovementsSmall gains, kept, add up. | Micro ImprovementsSomebody always knows a quicker way to do it. Let them prove it at the bench. |
 | Grid in the DarkNobody is going to hand you a generator. Build one. | Grid in the DarkThe wrecks have wire and magnets in them. Build something that makes power. |
@@ -1109,6 +1272,12 @@ listed at the end by file and not line by line. Made with
 | Dr. Adaeze Okafor | Dr. Ngozi Umeh |
 | SFC Marisol Reyes | SFC Ivelisse Matos |
 
+## QRVanguardColony.h
+
+| Before | Now |
+|---|---|
+| Director Harlan Voss | Director Graeme Imrie |
+
 ## QRWildlifeBase.cpp
 
 | Before | Now |
@@ -1116,16 +1285,63 @@ listed at the end by file and not line by line. Made with
 | (new) | HideYield |
 | (new) | MeatYield |
 
+## QRWorldGenSpawner.cpp
+
+| Before | Now |
+|---|---|
+| (new) | MinorCrash_RoverBay |
+| (new) | MinorCrash_CommsRelay |
+| (new) | MinorCrash_CryoBank |
+| (new) | AbandonedCamp |
+
+## QRWorldGenSubsystem.cpp
+
+| Before | Now |
+|---|---|
+| (new) | AbandonedCamp |
+| (new) | MinorCrash_RoverBay |
+| (new) | BasaltShelf |
+| (new) | CanyonWebs |
+| (new) | MinorCrash_CommsRelay |
+| (new) | HighRims |
+| (new) | MagneticRidges |
+| (new) | RidgeShadows |
+| (new) | MinorCrash_CryoBank |
+| (new) | ColdBasins |
+| (new) | WetBasins |
+| (new) | HazardBelt |
+
+## QRWreckRules.h
+
+| Before | Now |
+|---|---|
+| (new) | MinorCrash_RoverBay |
+| (new) | Parts Cage |
+| (new) | MinorCrash_RoverBay |
+| (new) | Service Pit |
+| (new) | MinorCrash_CommsRelay |
+| (new) | Dish Platform |
+| (new) | MinorCrash_CommsRelay |
+| (new) | MinorCrash_CryoBank |
+| (new) | Recovery Kit Store |
+| (new) | MinorCrash_CryoBank |
+| (new) | Cold Row |
+| (new) | AbandonedCamp |
+| (new) | Old Supply Locker |
+
 ## Files that are new
 
-- DT_ItemText.csv: 511 lines
-- QRCampCreed.cpp: 9 lines
+- DT_ItemText.csv: 514 lines
+- QRAssessmentStation.cpp: 17 lines
+- QRAssessmentTarget.cpp: 2 lines
+- QRCampCreed.cpp: 11 lines
 - QRCampFinds.cpp: 7 lines
 - QRCampHeads.cpp: 24 lines
 - QRCampHealth.cpp: 19 lines
 - QRCampHomeRules.h: 19 lines
 - QRCampHomes.cpp: 9 lines
 - QRCampLife.cpp: 2 lines
+- QRCampMoves.cpp: 13 lines
 - QRCampPeople.cpp: 2 lines
 - QRCampPerson.cpp: 1 lines
 - QRCampPiece.cpp: 30 lines
@@ -1136,18 +1352,27 @@ listed at the end by file and not line by line. Made with
 - QRCaptiveRules.h: 24 lines
 - QRCharacter.h: 1 lines
 - QRCreedRules.h: 16 lines
+- QRCryoPodActor.cpp: 3 lines
 - QRDaysPass.cpp: 5 lines
 - QRDifficultyRules.h: 3 lines
 - QRFallenMark.cpp: 10 lines
 - QRFindRules.h: 4 lines
+- QRFlora_FarPlants.cpp: 9 lines
 - QRHomeRules.h: 4 lines
+- QRIssueLocker.cpp: 4 lines
 - QRKeyRules.h: 96 lines
 - QRLandDangers.cpp: 10 lines
 - QRMending.cpp: 5 lines
 - QRNPCBrainComponent.cpp: 1 lines
 - QRPadInput.cpp: 1 lines
-- QRRouteDirector.cpp: 47 lines
+- QRPlantRules.h: 12 lines
+- QRPlantTouch.cpp: 1 lines
+- QRPrologueCinematic.cpp: 14 lines
+- QRPrologueNPC.cpp: 3 lines
+- QRRouteDirector.cpp: 48 lines
 - QRRouteRules.h: 4 lines
+- QRSceneShapes.cpp: 4 lines
+- QRScreenFX.cpp: 3 lines
 - QRStrainRules.h: 20 lines
 - QRStudyRules.h: 29 lines
 - QRTraitRules.h: 52 lines

@@ -14,7 +14,7 @@ read things that came in with reports 41 to 45:
 | Machine Bench Accuracy | a powered bench is due for service | it is serviced |
 | Overbuilt and Brittle | six machines or more | all serviced, six spare parts in the stores, two days without a stop |
 | Prisoner Protocol | somebody is held in the camp | questioned, then let go or taken in |
-| Convoy Rules | a supply run is set up | a player walked a leg with it, and a fallback place is on the map |
+| Convoy Rules | a supply run of 200 m or more is set up | a player walked a leg with it, and a fallback place is on the map |
 | Refugee Intake Queue | three people without a bunk | everybody has one, three were talked to, a sickbed stands |
 | Caravan Route | something waits for goods and a depot stands far out | a supply run came home twice |
 
@@ -45,6 +45,10 @@ To sow from it, take a piece in your hand and go to a bed.
 The reviewer also asked whether item cards name fixed keys. They pass through `QRKeys::Say`
 in the inventory and on the hover card. The journal's copy of the same text did not, and does
 now.
+
+A third look found that Convoy Rules could be asked with a run of 80 to 200 m, which is too short to
+count, so the request stayed open for good. It is asked once a long enough run exists. The Seed Vault
+needs four potatoes from Earth. They come from the starter beds, and from the Commonwealth by trade.
 
 ## To look at in play
 

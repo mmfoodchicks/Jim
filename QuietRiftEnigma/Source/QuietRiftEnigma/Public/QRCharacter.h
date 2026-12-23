@@ -881,6 +881,8 @@ private:
 	void Server_Vault();
 	// The prologue holds the controls during a scene.
 	bool AreControlsLocked() const;
+	// Its picture comes from another actor's eyes (the cradle, the fall): no screen opens over it.
+	bool IsWatchingScene() const;
 	// Client-side mirror of DoUseHeld's weapon-ADS branch so the owning
 	// client's FPView zooms immediately (the server copy drives spread).
 	void ApplyLocalADSPreview(bool bPressed);

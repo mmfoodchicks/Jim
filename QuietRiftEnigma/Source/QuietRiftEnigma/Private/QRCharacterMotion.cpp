@@ -190,6 +190,12 @@ bool AQRCharacter::AreControlsLocked() const
 	return Scene && Scene->IsInputLocked();
 }
 
+bool AQRCharacter::IsWatchingScene() const
+{
+	const APlayerController* Eyes = Cast<APlayerController>(GetController());
+	return Eyes && Eyes->GetViewTarget() != this && AreControlsLocked();
+}
+
 void AQRCharacter::HandleCrouchPressed()
 {
 	if (AreControlsLocked()) return;
