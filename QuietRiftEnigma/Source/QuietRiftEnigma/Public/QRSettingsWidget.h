@@ -73,7 +73,7 @@ private:
 
 	// ── Subtitles and comfort (keys read through FQRPrologueSettings) ──
 	// One handler serves the five check boxes: it writes all five keys.
-	static constexpr int32 ComfortCount = 5;
+	static constexpr int32 ComfortCount = 6;
 	UPROPERTY() TArray<TObjectPtr<UCheckBox>> ComfortChecks;
 	UPROPERTY() TObjectPtr<USlider> SubtitleSlider;
 	UPROPERTY() TObjectPtr<UTextBlock> SubtitleValue;

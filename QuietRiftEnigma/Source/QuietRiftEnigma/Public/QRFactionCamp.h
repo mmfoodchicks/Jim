@@ -121,6 +121,25 @@ public:
 
 	QRCamp::Kind Kind() const { return static_cast<QRCamp::Kind>(KindId); }
 
+	// A camp made by people who left the colony together (UQRLegacyDirector,
+	// QRLegacyRules.h): who spoke for them, and what they left over
+	// (QRMorale::Cause). It keeps house and trades as the Free Scavengers do,
+	// under its own name and with its own memory. Empty = not one of those.
+	UPROPERTY(ReplicatedUsing = OnRep_KindId)
+	FString Founder;
+	UPROPERTY(ReplicatedUsing = OnRep_KindId)
+	uint8 LeftOver = 0;
+	bool IsOurOwn() const { return !Founder.IsEmpty(); }
+	// Server, set before BeginPlay: how they thought of us when they went, and
+	// the game hour of that evening.
+	float PartingTrust = 0.0f;
+	double LeftAtHour = 0.0;
+	// Where their trust in the colony comes to rest when nobody does anything.
+	float RestingTrust() const;
+	// What is said at the gate, by how they stand to you, and about themselves. Any machine.
+	FString Greeting() const;
+	FString WhoTheyAre() const;
+
 	// How they stand to the player's colony. Replicated with the relation.
 	float Trust() const;
 	EQRFactionStance Stance() const;
@@ -176,8 +195,9 @@ public:
 
 	// Server. Why a group would walk out of here now; Count = nobody would.
 	QRCamp::Why WantsOut() const;
-	// Server. They go. Returns how many: 0 when nobody is left to go.
-	int32 LetGo(QRCamp::Why Reason, uint32 Seed);
+	// Server. They go. Returns how many: 0 when nobody is left to go. Many =
+	// so many at most, 0 = two or three, as the dice fall.
+	int32 LetGo(QRCamp::Why Reason, uint32 Seed, int32 Many = 0);
 	// Server. People from elsewhere join this camp.
 	void TakeInto(int32 People);
 	// Given up: no raids, nobody at the gate, and it never comes back.

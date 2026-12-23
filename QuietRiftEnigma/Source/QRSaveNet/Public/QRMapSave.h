@@ -50,6 +50,7 @@ struct QRSAVENET_API FQRScoutTrip
 	UPROPERTY() float HomeY = 0.f;
 	UPROPERTY() float LeaveHour = 0.f;  // total game hours
 	UPROPERTY() float BackHour = 0.f;
+	UPROPERTY() float StormHours = 0.f; // sat out on the way, added to BackHour already
 };
 
 // A card on the board: what somebody saw out there.

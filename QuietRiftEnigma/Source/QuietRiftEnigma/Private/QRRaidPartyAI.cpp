@@ -14,6 +14,7 @@
 #include "QRFactionCamp.h"
 #include "QRCampSimComponent.h"
 #include "QRNPCMovement.h"
+#include "QRWayfinder.h"
 #include "QRCombatRules.h"
 #include "CollisionQueryParams.h"
 #include "GameFramework/Actor.h"
@@ -246,8 +247,7 @@ bool UQRRaidPartyAI::Hindered(const FVector& Aim, float DeltaTime)
 	if (!IsRaiding() || !Body) return BlockedSeconds > 8.0f;
 	if (DetourLeft > 0.0f)
 	{
-		DetourLeft -= DeltaTime;
-		if (BlockedSeconds > 0.5f || FVector::DistSquared2D(Body->GetActorLocation(), Detour) < FMath::Square(60.0)) DetourLeft = 0.0f;
+		DetourLeft = BlockedSeconds > 0.5f ? 0.0f : DetourLeft - DeltaTime;
 		return false;
 	}
 	if (BlockedSeconds < 0.5f) return false;
@@ -260,17 +260,13 @@ bool UQRRaidPartyAI::Hindered(const FVector& Aim, float DeltaTime)
 		bHomeward = bBack;
 		return false;
 	}
-	// A rock, a trunk, a shelf: a few steps to one side, then to the other,
-	// wider each time.
-	if (Detours < 6)
+	// A rock, a trunk, a shelf: round it, like everybody else.
+	if (Detours < 4)
 	{
-		const FVector Here = Body->GetActorLocation();
-		const FVector Ahead = (Aim - Here).GetSafeNormal2D();
-		const FVector Side = FVector(-Ahead.Y, Ahead.X, 0.0) * ((Detours & 1) ? 1.0 : -1.0);
 		++Detours;
-		Detour = Here + Side * (180.0 + 110.0 * Detours) - Ahead * 60.0;
-		DetourLeft = 2.5f;
+		DetourLeft = 12.0f;
 		BlockedSeconds = 0.0f;
+		QRWayfinder::LookNow(*Body);
 		return false;
 	}
 	return BlockedSeconds > 4.0f;
@@ -672,8 +668,8 @@ bool UQRRaidPartyAI::MoveToward(const FVector& Destination, float Speed, float D
 	// through walls or climb anything up to ~3.9 m; steps up kerbs and
 	// slides along walls. Ignores the source camp so the party can leave
 	// it. Blocked time feeds the no-progress timeouts above.
-	const EQRNPCMoveResult R = FQRNPCMovement::StepToward(Owner, DetourLeft > 0.0f ? Detour : Destination, Speed, DeltaTime,
-		/*AcceptRadiusCm*/ 1.0f, SourceCamp.Get());
+	const EQRNPCMoveResult R = FQRNPCMovement::StepToward(Owner, Destination, Speed, DeltaTime,
+		/*AcceptRadiusCm*/ 1.0f, SourceCamp.Get(), /*StepHeightCm*/ 45.0f, /*bFindWay*/ DetourLeft > 0.0f);
 	if (R == EQRNPCMoveResult::Blocked) BlockedSeconds += DeltaTime;
 	else                                BlockedSeconds = 0.0f;
 	return R == EQRNPCMoveResult::Arrived;

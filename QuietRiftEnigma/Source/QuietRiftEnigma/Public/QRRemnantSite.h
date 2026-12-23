@@ -5,6 +5,7 @@
 #include "GameFramework/Actor.h"
 #include "QRInteractable.h"
 #include "QRRemnantRules.h"
+#include "QRRootCauseRules.h"
 #include "QRTypes.h"
 #include "QRRemnantSite.generated.h"
 
@@ -12,6 +13,7 @@ class AQRCharacter;
 class AQRFactionCamp;
 class AQRGameMode;
 class AQRNPCActor;
+class UQRStoryDirector;
 class UParticleSystemComponent;
 class UPointLightComponent;
 class UStaticMesh;
@@ -56,6 +58,9 @@ struct FQRRemnantWork
  * of a world has a garrison of the capital from the start. Whoever is driven
  * out wants it back; a relay of ours gives research and a thing a day and draws
  * a party every few days; a site whose heart was cut out is nobody's any more.
+ *
+ * In the last undertaking of the Root Cause ending the story takes hold of
+ * several sites at once through their relays (QRRootCause.cpp).
  */
 UCLASS(BlueprintType, Blueprintable)
 class QUIETRIFTENIGMA_API AQRRemnantSite : public AActor, public IQRInteractable
@@ -143,8 +148,35 @@ public:
 	FString GetPageText() const;
 	// How it is called on a map: "The Slab Archive, held by the Concordat".
 	FString GetMapLabel() const;
-	// Server: somebody comes for it now (cheats).
+	// Server: somebody comes for it now (cheats, the last undertaking).
 	void SendParty();
+
+	// ── The last undertaking (QRRootCause.cpp) ──────────────────────────
+
+	// Which way the part in the relay is for; None = there is none in it.
+	QRRoot::EWay GetRootPart() const { return QRRoot::EWay(RootPart); }
+	void SetRootPart(QRRoot::EWay Way);
+	// Our relay runs, the part for this way is in it, and nothing else in it
+	// works against that.
+	bool ReadyFor(QRRoot::EWay Way, FString* OutWhy = nullptr) const;
+	// Server, all of them. Held: its state is that of the way, or of a site
+	// that got away, and time and noise do not move it until LetGo.
+	void HoldFor(QRRoot::EWay Way, float Grip, bool bPushNow);
+	void LetGo(bool bSpent);
+	float TakeNoise() { const float Out = NoiseOwed; NoiseOwed = 0.0f; return Out; }
+	// People of ours are posted there: nobody simply walks in.
+	void SetKept(int32 People) { Kept = People; }
+	int32 GetParty() const { return Party; }
+	bool IsWatched() const;                  // near enough that people fight for real
+	AQRNPCActor* NearestGuard(const FVector& From, double WithinCm) const;
+	void ThinParty(int32 Fell);
+	void GiveUp();                           // to the party that is there
+	void Vacate();                           // a garrison leaves by itself
+	// What the undertaking left behind, at every site and for good.
+	QRRoot::EWay GetSettled() const { return QRRoot::EWay(Settled); }
+	void SetSettled(QRRoot::EWay Way);
+	// Where somebody posted there stands.
+	FVector KeepersSpot(int32 Number) const;
 
 	static void All(const UWorld* World, TArray<AQRRemnantSite*>& Out);
 	// How many sites people of this camp hold. Server.
@@ -198,6 +230,8 @@ protected:
 	void OnRep_Look();
 	UFUNCTION()
 	void OnRep_Strikes();
+	UFUNCTION()
+	void OnRep_Pushes();
 
 private:
 	// What F would do for somebody, and what the prompt says.
@@ -209,6 +243,7 @@ private:
 	};
 	FOffer OfferTo(const AQRCharacter* By) const;
 	FOffer SpotOffer(QRRemnant::ESpot Spot, const AQRCharacter& By) const;
+	bool ShutIn(QRRemnant::ESpot Spot, const AQRCharacter& By) const;
 	const FQRRemnantWork* WorkOf(const AQRCharacter* By) const;
 	const FQRRemnantWork* SomebodyAt(const FOffer& What) const;
 	FString StateWords() const;              // "The Still Choir: asleep"
@@ -265,6 +300,8 @@ private:
 	FString HoldWords() const;               // "held by the Concordat, 4 of them here"
 	FOffer RelayOffer(const AQRCharacter& By) const;
 	bool HoldOffer(const AQRCharacter& By, FOffer& Out) const;
+	bool PartOffer(const AQRCharacter& By, FOffer& Out) const;    // at the relay
+	bool RootOffer(const AQRCharacter& By, FOffer& Out) const;    // in the middle
 	void ShowHold();
 
 	// ── Who holds it: server ──
@@ -285,6 +322,9 @@ private:
 	void PartyOver(bool bBeaten);
 	void DropRelay();
 	void FinishHold(AQRCharacter& By, QRRemnant::EJob What);
+	void FitPart(AQRCharacter& By);
+	void ShowAs(QRRemnant::EWake State);
+	UQRStoryDirector* Story() const;
 	void SetUpRelay(AQRCharacter& By);
 	void CutHeart(AQRCharacter& By);
 	void BlowUp();
@@ -341,6 +381,16 @@ private:
 	bool bBurning = false;                   // its heart is cut: it blows when the overclock ends
 	UPROPERTY(Replicated)
 	uint8 Visited = 0;
+	UPROPERTY(ReplicatedUsing = OnRep_Look)
+	uint8 RootPart = 0;                      // QRRoot::EWay it is for
+	UPROPERTY(Replicated)
+	uint8 HeldFor = 0;                       // QRRoot::EWay while the story holds it
+	UPROPERTY(Replicated)
+	uint8 Grip = 0;                          // how firmly; 0 = it got away
+	UPROPERTY(ReplicatedUsing = OnRep_Pushes)
+	bool bPushes = false;                    // it pushes back and waits for an answer
+	UPROPERTY(Replicated)
+	uint8 Settled = 0;                       // QRRoot::EWay it was all done by
 
 	// ── Server ──
 	QRRemnant::FMachine Machine;
@@ -373,6 +423,8 @@ private:
 	float TrayInto = 0.0f;
 	float PointsOwed = 0.0f;
 	TArray<TWeakObjectPtr<AQRNPCActor>> Guards;
+	int32 Kept = 0;                          // people of ours who are posted there
+	float NoiseOwed = 0.0f;                  // heard while it is held (QRRemnant::KickNoise)
 
 	// ── Looks ──
 	FTimerHandle LookTimer;

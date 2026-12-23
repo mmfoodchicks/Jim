@@ -19,6 +19,7 @@
 #include "QREscapeCraft.h"
 #include "QRFactionCamp.h"
 #include "QRGameMode.h"
+#include "QRLegacyDirector.h"
 #include "QRInventoryComponent.h"
 #include "QRItemDefinition.h"
 #include "QRItemInstance.h"
@@ -44,7 +45,8 @@ static_assert(int32(EQRNPCRole::Guard)==QRStory::RoleGuard && int32(EQRNPCRole::
 	"QRStoryRules.h names two EQRNPCRole values by number");
 static_assert(int32(EQREndingPath::PermanentFoothold)==int32(QRStory::Ending::Settlement) &&
 	int32(EQREndingPath::RescueWindow)==int32(QRStory::Ending::Rescue) &&
-	int32(EQREndingPath::EscapeHardware)==int32(QRStory::Ending::Escape), "QRStory::Ending follows EQREndingPath");
+	int32(EQREndingPath::EscapeHardware)==int32(QRStory::Ending::Escape) &&
+	int32(EQREndingPath::RootCause)==int32(QRStory::Ending::RootCause), "QRStory::Ending follows EQREndingPath");
 
 namespace QRStoryWorld
 {
@@ -82,6 +84,16 @@ namespace QRStoryWorld
 		for (const UQRItemInstance* Held : {Pack->HandSlot.Get(),Pack->OffhandSlot.Get()})
 			if (Held && Held->IsValid() && Wanted(*Held)) Total+=Held->Quantity;
 		return Total;
+	}
+
+	static bool Same(const FQRRootBoard& A,const FQRRootBoard& B)
+	{
+		if (A.Stage!=B.Stage || A.Way!=B.Way || A.Ready!=B.Ready || A.Need!=B.Need || A.Status!=B.Status || A.Wait!=B.Wait ||
+			A.Shut!=B.Shut || A.Sites.Num()!=B.Sites.Num()) return false;
+		for (int32 I=0; I<A.Sites.Num(); ++I)
+			if (A.Sites[I].Number!=B.Sites[I].Number || A.Sites[I].Orders!=B.Sites[I].Orders || A.Sites[I].Name!=B.Sites[I].Name ||
+				A.Sites[I].Words!=B.Sites[I].Words) return false;
+		return true;
 	}
 
 	static FString Team(EQRNPCRole Job)
@@ -122,6 +134,12 @@ QRStory::Mask UQRStoryDirector::SkippedMask() const
 
 void UQRStoryDirector::Loaded()
 {
+	// What the colony settled on is not in the colony's own part of the save.
+	// A colony that nobody lives in has come to its own end (UQRLegacyDirector).
+	const AQRGameMode* Saved=Game();
+	const UQRLegacyDirector* Legacy=UQRLegacyDirector::Get(this);
+	if (Saved && Saved->ColonyState)
+		Saved->ColonyState->SetEndingPath(Legacy && Legacy->IsOver() ? EQREndingPath::Collapse : EQREndingPath(Record.Ending));
 	Seen=QRStory::Facts{};
 	Mission=-1;
 	ReadyLooks=0;
@@ -130,6 +148,9 @@ void UQRStoryDirector::Loaded()
 	bBeaconStands=bBeaconOnAir=false;
 	bCraftReady=false;
 	RaidersDrawn=-1;
+	RootClock=-1.;
+	RootEmptyLooks=0;
+	RootSeen.Reset();
 	LoadedAt=GetWorld()->GetTimeSeconds();
 }
 
@@ -161,9 +182,12 @@ void UQRStoryDirector::RecordPlaces(const TArray<AQRCharacter*>& Players)
 	for (TActorIterator<AQRRemnantSite> It(Level); It; ++It)
 		if (Near(Players,It->GetActorLocation(),LandmarkCm))
 			Note(PlaceId(TEXT("REMNANT"),It->GetActorLocation()),FText::FromString(It->GetSiteName()),TEXT("Remnant structure"));
+	// The story counts strangers' camps by their id: one of our own people's
+	// (UQRLegacyDirector) is another kind of place.
 	for (TActorIterator<AQRFactionCamp> It(Level); It; ++It)
 		if (Near(Players,It->GetActorLocation(),CampCm))
-			Note(PlaceId(TEXT("CAMP"),It->GetActorLocation()),FText::FromString(It->Title()),TEXT("Another camp"));
+			Note(PlaceId(It->IsOurOwn() ? TEXT("OWN") : TEXT("CAMP"),It->GetActorLocation()),FText::FromString(It->Title()),
+				It->IsOurOwn() ? TEXT("Made by people who left us") : TEXT("Another camp"));
 	for (TActorIterator<AQRCapitalOutpost> It(Level); It; ++It)
 		if (Near(Players,It->GetActorLocation(),LandmarkCm*2.))
 			Note(PlaceId(TEXT("POST"),It->GetActorLocation()),
@@ -217,6 +241,7 @@ bool UQRStoryDirector::IsFuelling() const
 bool UQRStoryDirector::JudgeDawn(const AQRGameMode& Mode)
 {
 	if (Record.Ending==0 || Record.bDawnHeld) return Record.bDawnHeld;
+	if (RootPending()) return false;   // its night comes after the last undertaking
 	if (Mode.DayNumber<=FMath::Max(Record.CommitDay,Record.DawnJudged)) return false;
 	Record.DawnJudged=Mode.DayNumber;
 	const QRStory::Ending Path=QRStory::Ending(Record.Ending);
@@ -384,9 +409,11 @@ void UQRStoryDirector::ReadFacts(AQRGameMode& Mode, const TArray<AQRCharacter*>&
 		Now[F_StudyFamilies]=Fields.Num();
 	}
 
-	// The world beyond the camp.
+	// The world beyond the camp. People who left us are not the neighbours the
+	// story is about: a camp of theirs must not move a chapter on, or back.
 	for (TActorIterator<AQRFactionCamp> It(Level); It; ++It)
 	{
+		if (It->IsOurOwn()) continue;
 		++Now[F_WorldCamps];
 		if (QRCamp::Talks(It->Kind()) && !It->HasFallen() && It->Stance()!=EQRFactionStance::AtWar) ++Now[F_WorldTalkers];
 		if (It->HasMet()) ++Now[F_CampsMet];
@@ -453,6 +480,7 @@ void UQRStoryDirector::ReadFacts(AQRGameMode& Mode, const TArray<AQRCharacter*>&
 	Now[F_Committed]=Record.Ending!=0;
 	Now[F_DawnsHeld]=JudgeDawn(Mode) ? 1 : 0;
 	Now[F_Reported]=!Record.Report.IsEmpty();
+	RootFacts(Mode,Now);
 
 	Seen=Now;
 	const Where Hint=Mission>=0 ? Table[Mission].Place : Where::Nowhere;
@@ -488,6 +516,7 @@ void UQRStoryDirector::Look()
 		AQRCharacter* Player=PC ? Cast<AQRCharacter>(PC->GetPawn()) : nullptr;
 		if (Player && !(Player->Survival && Player->Survival->bIsDead)) Players.Add(Player);
 	}
+	TickRoot(*Mode,Players);
 	ReadFacts(*Mode,Players);
 
 	Mask Finished=FinishedMask(*Mode), Skipped=SkippedMask();
@@ -593,12 +622,14 @@ FString UQRStoryDirector::Commit(uint8 Course, bool& bOutDone)
 	bOutDone=false;
 	AQRGameMode* Mode=Game();
 	if (!Mode || Mode->bCreativeMode) return TEXT("There is no council to hold.");
+	if (Course>=uint8(EOrder::Choose)) return OrderRoot(*Mode,Course,bOutDone);
 	if (Record.Ending!=0) return TEXT("The colony has already chosen its course.");
 	if (Mission!=Find("MQ_027")) return TEXT("The camp is not ready to decide this yet.");
-	const Ending Path=Course<=uint8(Ending::Settlement) ? Ending(Course) : Ending::None;
+	const Ending Path=Course<uint8(Ending::Count) ? Ending(Course) : Ending::None;
 	if (const char* Why=EndingBlock(Path,FinishedMask(*Mode))) return QRStoryWorld::Words(Why);
 	if (Path==Ending::Rescue && !bBeaconStands) return TEXT("The beacon is gone. Put up another first: they will find the camp by its signal.");
 	if (Path==Ending::Escape && !bCraftReady) return TEXT("There is no finished Escape Craft in the yard. The council will not choose a way off that nobody can see.");
+	if (Path==Ending::RootCause && Seen[F_WorldRoot]==0) return TEXT("Every site on this moon is burned out. There is nothing left to go to the root of.");
 	Record.Ending=uint8(Path);
 	Record.CommitDay=Mode->DayNumber;
 	Record.DawnJudged=Mode->DayNumber;
@@ -615,6 +646,8 @@ void UQRStoryDirector::WriteReport(AQRGameMode& Mode)
 	Outcome Told;
 	Told.Path=Ending(Record.Ending);
 	Told.Day=Mode.DayNumber;
+	Told.Way=Record.Root.bNothingLeft ? 0 : int32(Record.Root.Way);
+	Told.Tries=Record.Root.Tries;
 	auto Narrow=[](const FString& Text) { return std::string(TCHAR_TO_UTF8(*Text)); };
 	for (const AQRNPCColonist* It : UQRColonyActorIndex::Colonists(Level))
 	{
@@ -628,6 +661,7 @@ void UQRStoryDirector::WriteReport(AQRGameMode& Mode)
 			if (!Person.bIsAlive) Told.Lost.push_back(Narrow(Person.DisplayName.ToString()));
 	for (TActorIterator<AQRFactionCamp> It(Level); It; ++It)
 	{
+		if (It->IsOurOwn()) continue;
 		++Told.CampsInWorld;
 		if (!It->IsLeaderAlive()) ++Told.CampsLeaderless;
 	}
@@ -650,8 +684,13 @@ void UQRStoryDirector::WriteReport(AQRGameMode& Mode)
 		Told.Parts=Research->KnownReferenceIds.Num();
 	}
 	const Mask Finished=FinishedMask(Mode);
+	Told.Chapters=SheetRows;
 	for (int32 I=0; I<Count; ++I)
-		if (Finished & Bit(I)) ++Told.MissionsDone;
+	{
+		if (!(Finished & Bit(I))) continue;
+		++Told.MissionsDone;
+		if (Table[I].State==Status::Added) ++Told.Chapters;   // only some stories have them
+	}
 	++Told.MissionsDone;   // this chapter, which the record closes
 
 	Record.Report.Reset();
@@ -669,7 +708,7 @@ void UQRStoryDirector::Publish(FQRStoryBoard& Out) const
 	if (Fresh.bOn)
 	{
 		Fresh.Mission=int8(Mission);
-		Fresh.Finished=int32(FinishedMask(*Mode));
+		Fresh.Finished=int64(FinishedMask(*Mode));
 		Fresh.LineBits=Record.LineBits;
 		Fresh.Ending=Record.Ending;
 		Fresh.Report=Record.Report;
@@ -678,6 +717,7 @@ void UQRStoryDirector::Publish(FQRStoryBoard& Out) const
 		Fresh.Obscura=Record.Obscura;
 		Fresh.ObscuraDay=Record.ObscuraDay;
 		Fresh.TrailM=TrailM;
+		TellRoot(*Mode,Fresh.Root);
 		Fresh.DoneDays.Init(0,Count);
 		for (int32 I=0; I<Record.DoneIds.Num() && I<Record.DoneDays.Num(); ++I)
 		{
@@ -698,11 +738,12 @@ void UQRStoryDirector::Publish(FQRStoryBoard& Out) const
 			const Mask Finished=Mask(Fresh.Finished), Skipped=SkippedMask();
 			for (int32 Way=FirstWay; Way<=LastWay; ++Way)
 			{
-				if (!WayOpen(Way,Mission,Finished,Skipped)) continue;
+				if (!WayOpen(Way,Mission,Finished,Skipped,Seen)) continue;
+				Fresh.Ways|=uint8(1<<(Way-FirstWay));
 				if (Fresh.WayWant.IsEmpty())
 				{
-					Fresh.WayWant.Init(0,3*MaxLines);
-					Fresh.WayHave.Init(0,3*MaxLines);
+					Fresh.WayWant.Init(0,WayCount*MaxLines);
+					Fresh.WayHave.Init(0,WayCount*MaxLines);
 				}
 				for (int32 I=0; I<LineCount(Table[Way]); ++I)
 				{
@@ -720,7 +761,8 @@ void UQRStoryDirector::Publish(FQRStoryBoard& Out) const
 	// Unchanged numbers are not sent again.
 	if (Out.bOn!=Fresh.bOn || Out.Mission!=Fresh.Mission || Out.Finished!=Fresh.Finished || Out.LineBits!=Fresh.LineBits ||
 		Out.Ending!=Fresh.Ending || Out.Have!=Fresh.Have || Out.Want!=Fresh.Want || Out.DoneDays!=Fresh.DoneDays ||
-		Out.WayHave!=Fresh.WayHave || Out.WayWant!=Fresh.WayWant || Out.WayBits!=Fresh.WayBits ||
+		Out.WayHave!=Fresh.WayHave || Out.WayWant!=Fresh.WayWant || Out.WayBits!=Fresh.WayBits || Out.Ways!=Fresh.Ways ||
+		!QRStoryWorld::Same(Out.Root,Fresh.Root) ||
 		Out.Trail!=Fresh.Trail || Out.Obscura!=Fresh.Obscura || Out.TrailM!=Fresh.TrailM ||
 		Out.Report!=Fresh.Report || Out.Places!=Fresh.Places || Out.bHasPlace!=Fresh.bHasPlace || !Out.Place.Equals(Fresh.Place,200.))
 		Out=MoveTemp(Fresh);
@@ -743,6 +785,8 @@ void UQRMissionDirector::CaptureStory(FQRGameSaveData& Out)
 	if (const UQRStoryDirector* Main=GetStory()) Out.Story=Main->Record;
 	if (const UQRNeighbourDirector* Neighbours=UQRNeighbourDirector::Get(this)) Neighbours->Capture(Out.Neighbours);
 	if (const UQRDefenceDirector* Defence=UQRDefenceDirector::Get(this)) Defence->Capture(Out.Defence);
+	// Its camps are put back in AQRGameMode::RestoreSavedWorldState, before the camps' numbers are.
+	if (const UQRLegacyDirector* Legacy=UQRLegacyDirector::Get(this)) Out.Legacy=Legacy->Record;
 }
 
 void UQRMissionDirector::ApplyStory(const FQRGameSaveData& Data)

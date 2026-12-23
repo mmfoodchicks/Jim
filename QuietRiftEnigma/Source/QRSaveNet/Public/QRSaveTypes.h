@@ -325,6 +325,11 @@ struct QRSAVENET_API FQRBuildableSaveData
 	// comes out no fresher than what went in.
 	UPROPERTY() float RoastSpoil = 0.0f;
 
+	// SaveVersion 16: what the craft in hand was really paid with, stand-ins
+	// included. Cancelling it gives these back. Empty in older saves: then
+	// the recipe's own list goes back.
+	UPROPERTY() TMap<FName, int32> CraftPaid;
+
 	// SaveVersion 16: what a depot is for (QRDepot::Kind). Zero in older
 	// saves: a general store.
 	UPROPERTY() uint8 DepotKind = 0;
@@ -441,6 +446,11 @@ struct QRSAVENET_API FQRColonistCareer
 	UPROPERTY() double StayUntilHour=0.;
 	UPROPERTY() uint8 LeaveCause=0;
 	UPROPERTY() int32 AskedDay=-1;
+	// How many go together with this one, themselves included; 0 = alone.
+	UPROPERTY() uint8 LeaveWith=0;
+	// Raids they ran from lately, and the game hour of the last (or of the last one forgotten).
+	UPROPERTY() uint8 Runs=0;
+	UPROPERTY() double RunHour=0.;
 	// A player chose this job: no head of department moves them. And the game
 	// hour a head last did, 0 = never.
 	UPROPERTY() bool bJobFixed=false;
@@ -520,6 +530,10 @@ struct QRSAVENET_API FQRGuestSaveData
 	UPROPERTY() TArray<FName> HotbarSlotItemIds;
 	UPROPERTY() TArray<FGuid> HotbarSlotGuids;
 	UPROPERTY() int32 HotbarActiveSlot = -1;
+	// SaveVersion 16: how this guest looks and is called. False = never chosen here.
+	UPROPERTY() bool bLookChosen = false;
+	UPROPERTY() FQRCharacterAppearance Look;
+	UPROPERTY() FQRPlayerIdentity Identity;
 };
 
 // SaveVersion 16: a farm bed's contamination state. The crop is saved
@@ -739,6 +753,53 @@ struct QRSAVENET_API FQRDirectiveSaveData
 	UPROPERTY() TArray<FGuid> Counted;
 };
 
+// SaveVersion 16: the last undertaking of the Root Cause ending
+// (QRRootCauseRules.h, UQRStoryDirector). One site our people hold.
+USTRUCT()
+struct QRSAVENET_API FQRRootSiteSave
+{
+	GENERATED_BODY()
+	UPROPERTY() FName Site;                // AQRRemnantSite::SiteId
+	UPROPERTY() float Grip=0.0f;           // how firmly, 0..100
+	UPROPERTY() float Slipped=0.0f;        // hours until it can be taken hold of again
+	UPROPERTY() float Door=100.0f;         // what the people there can still take from others
+	UPROPERTY() float Thinned=0.0f;        // of the others, towards the next one less
+	UPROPERTY() float Next=1.0f;           // hours to the next push
+	UPROPERTY() float Open=0.0f;           // hours one still waits for an answer
+};
+
+// Somebody who keeps a site, or is on the way there or home.
+USTRUCT()
+struct QRSAVENET_API FQRRootCrewSave
+{
+	GENERATED_BODY()
+	UPROPERTY() FString Who;               // by name, as scouts are
+	UPROPERTY() FName Site;
+	UPROPERTY() uint8 Leg=0;               // 0 on the way there, 1 there, 2 on the way home
+	UPROPERTY() float Hours=0.0f;          // of the way, still to go
+	UPROPERTY() bool bHurt=false;
+};
+
+USTRUCT()
+struct QRSAVENET_API FQRRootSaveData
+{
+	GENERATED_BODY()
+	UPROPERTY() uint8 Stage=0;             // QRRoot::EStage
+	UPROPERTY() uint8 Way=0;               // QRRoot::EWay
+	UPROPERTY() float Into=0.0f;           // hours since it began
+	UPROPERTY() float Held=0.0f;           // of those, with enough sites held at once
+	UPROPERTY() float Short=0.0f;
+	UPROPERTY() float Wait=0.0f;           // hours until it can be tried again
+	UPROPERTY() int32 Need=1;
+	UPROPERTY() int32 Tries=0;             // times it went wrong
+	UPROPERTY() int32 Parties=0;           // others who set out because of it
+	UPROPERTY() bool bStorm=false;         // it has brought its storm
+	UPROPERTY() bool bNothingLeft=false;   // every site was burned out before it was done
+	UPROPERTY() FString Why;               // it went wrong last time
+	UPROPERTY() TArray<FQRRootSiteSave> Sites;
+	UPROPERTY() TArray<FQRRootCrewSave> Crew;
+};
+
 // The main questline (UQRStoryDirector). Which missions are finished is
 // also in CompletedMissionIds, so a save without this record rejoins the
 // story from its world; this adds what cannot be read back from the world.
@@ -775,6 +836,8 @@ struct QRSAVENET_API FQRStorySaveData
 	UPROPERTY() TArray<int32> Trail;
 	UPROPERTY() uint8 Obscura=0;
 	UPROPERTY() int32 ObscuraDay=0;
+	// The last undertaking of the Root Cause ending.
+	UPROPERTY() FQRRootSaveData Root;
 };
 
 // SaveVersion 16: what a raid cost, as the journal tells it. The same record
@@ -830,6 +893,7 @@ struct QRSAVENET_API FQRErrandSaveData
 	UPROPERTY() FString Subject;           // who it is about
 	UPROPERTY() FString Teller;            // who of the camp tells it
 	UPROPERTY() FName   CampId;            // another camp it is about
+	UPROPERTY() FName   FoeId;             // a contract: the raiders or the third camp in it
 	UPROPERTY() FVector Place = FVector::ZeroVector;
 	UPROPERTY() FString PlaceName;
 	UPROPERTY() FVector Where = FVector::ZeroVector;   // the person, animal or damage
@@ -861,6 +925,17 @@ struct QRSAVENET_API FQRErrandPastSaveData
 	UPROPERTY() double EndedHour = 0.0;    // AQRGameMode::GetTotalGameHours
 };
 
+// SaveVersion 16: what was agreed with another camp for good (QRContract::Pact).
+USTRUCT()
+struct QRSAVENET_API FQRPactSaveData
+{
+	GENERATED_BODY()
+
+	UPROPERTY() FName  CampId;
+	UPROPERTY() uint8  Kind = 0;               // QRContract::Pact
+	UPROPERTY() double LastHour = -1000.0;     // the bell rang, somebody crossed the lights
+};
+
 // SaveVersion 16: the side quests (UQRMissionQuests).
 USTRUCT()
 struct QRSAVENET_API FQRQuestSaveData
@@ -879,6 +954,10 @@ struct QRSAVENET_API FQRQuestSaveData
 	UPROPERTY() double LastTaskHour = -1000.0;
 	UPROPERTY() TArray<FName>   TaskAbout;     // newest last
 	UPROPERTY() TArray<FVector> Roads;         // where the ways with a light half way lead
+	// The contracts of the other camps (QRContractRules.h).
+	UPROPERTY() double LastContractHour = -1000.0;
+	UPROPERTY() TMap<FName, double>     CampRests;   // when each camp's last one ended
+	UPROPERTY() TArray<FQRPactSaveData> Pacts;
 };
 
 // SaveVersion 16: one Remnant site (AQRRemnantSite). A site without a row is
@@ -918,6 +997,7 @@ struct QRSAVENET_API FQRRemnantSaveData
 	UPROPERTY() bool bPapers=false;        // the garrison's chest is still full
 	UPROPERTY() bool bBurning=false;       // its heart is cut: it blows when the overclock ends
 	UPROPERTY() TArray<int32> Tally;       // what happened there, by QRRemnant::ETally
+	UPROPERTY() uint8 RootPart=0;          // in the relay, for the last undertaking: QRRoot::EWay it is for
 };
 
 // SaveVersion 16: people who left another camp and ask to be let into the
@@ -936,8 +1016,63 @@ struct QRSAVENET_API FQRNeighbourSaveData
 	UPROPERTY() int32 Answered=0;          // of those, taken in, sent away or gone
 	UPROPERTY() int32 TakenIn=0;           // people
 	UPROPERTY() int32 SentAway=0;
+	// Those of the group who once lived in the colony, as they were (UQRLegacyDirector).
+	UPROPERTY() TArray<FQRNPCSaveData> Known;
 	// The posts round the capital. One this has no row for is as worldgen made it.
 	UPROPERTY() TArray<FQRPostSaveData> Posts;
+};
+
+// SaveVersion 16: a camp made by people who left this colony together
+// (UQRLegacyDirector). Its stores, trust and head count are in FactionCamps
+// under the same id; this is what only our own people have.
+USTRUCT()
+struct QRSAVENET_API FQRBreakawaySaveData
+{
+	GENERATED_BODY()
+	UPROPERTY() FName CampId;
+	UPROPERTY() FVector Location=FVector::ZeroVector;
+	UPROPERTY() float Yaw=0.0f;
+	UPROPERTY() FString Founder;           // who spoke for them
+	UPROPERTY() uint8 Cause=0;             // QRMorale::Cause: what they left over
+	UPROPERTY() double LeftAtHour=0.0;
+	UPROPERTY() float StandsIn=0.0f;       // hours until the camp is up
+	UPROPERTY() float PartingTrust=0.0f;   // how they thought of us when they went
+	UPROPERTY() float RightHours=0.0f;     // how long it has been put right at home
+	UPROPERTY() double AskAgainHour=0.0;   // no asking before this
+	UPROPERTY() int32 Refused=0;           // times they asked to come back and were sent away
+	UPROPERTY() bool bOver=false;          // nobody of ours lives there any more
+	UPROPERTY() TArray<FQRNPCSaveData> People;  // as they were when they left
+};
+
+// SaveVersion 16: people who go together, and what is left when nobody is.
+USTRUCT()
+struct QRSAVENET_API FQRLegacySaveData
+{
+	GENERATED_BODY()
+	// The group that is forming (QRLegacy::FTrouble). Who belongs to it is in
+	// each one's Career.LeaveWith.
+	UPROPERTY() uint8 Cause=0;
+	UPROPERTY() float Brewing=0.0f;
+	UPROPERTY() double GoAtHour=0.0;
+	UPROPERTY() double QuietUntilHour=0.0;
+	UPROPERTY() uint8 Told=0;
+	UPROPERTY() FString Speaker;
+	UPROPERTY() int32 Asked=0;             // how many of them a player has asked to stay
+	UPROPERTY() int32 Groups=0;            // how many have gone, ever
+	UPROPERTY() TArray<FQRBreakawaySaveData> Camps;
+	UPROPERTY() double RaidSeenHour=-1.0;  // the last raid report that was read, game hours
+
+	// The colony's life (QRLegacy::FLife).
+	UPROPERTY() int32 Most=0;              // most people at once
+	UPROPERTY() float EmptyHours=0.0f;
+	UPROPERTY() bool bOver=false;
+	UPROPERTY() int32 EndDay=0;            // the day it last ended, 0 = never
+	UPROPERTY() int32 Ends=0;
+	UPROPERTY() float LonelyHours=0.0f;    // since then, towards somebody coming
+	UPROPERTY() TArray<FString> Page;      // what remained
+	UPROPERTY() TArray<FString> Dead;      // names, in order
+	UPROPERTY() TArray<FString> Gone;      // of those who left, in order
+	UPROPERTY() int32 GoneMore=0;          // left, past the list
 };
 
 // Top-level save game structure
@@ -970,6 +1105,9 @@ struct QRSAVENET_API FQRGameSaveData
 	// saves. Decoupled from PlayerIdentity so body type and pronouns stay
 	// orthogonal — a Feminine-bodied character with He pronouns is valid.
 	UPROPERTY() FQRCharacterAppearance PlayerAppearance;
+	// SaveVersion 16: the look and the identity above are only filled since then.
+	// False = an older file: the look then comes from the player's own settings.
+	UPROPERTY() bool bPlayerLookChosen = false;
 
 	// Colony data
 	UPROPERTY() TArray<FQRSurvivorSaveData> SurvivorData;
@@ -990,6 +1128,7 @@ struct QRSAVENET_API FQRGameSaveData
 	// Main questline. Unreleased v16 field: the default is a save from before the story.
 	UPROPERTY() FQRStorySaveData Story;
 	UPROPERTY() FQRNeighbourSaveData Neighbours;
+	UPROPERTY() FQRLegacySaveData Legacy;
 	UPROPERTY() FQRDefenceSaveData Defence;
 	UPROPERTY() FQRQuestSaveData Quests;
 

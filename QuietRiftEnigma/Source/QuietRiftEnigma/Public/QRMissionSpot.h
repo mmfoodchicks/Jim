@@ -48,6 +48,7 @@ protected:
 
 private:
 	void Dress();
+	void Stand(bool bUpright);
 	UFUNCTION() void OnRep_What() { Dress(); }
 	UFUNCTION() void OnRep_Used();
 

@@ -217,11 +217,9 @@ No snap sockets are needed: all seven place freely on the ground, as depots do.
 ## Not done
 
 - **Seven studies wait on your lines**, and the heater warms nobody until line 7.
-- **Outdoor-only and indoor-only placement** (GDD) is not enforced. A solar array under a roof still makes power.
-- **Magnetic Storm** ("electronics disabled" in the weather enum) does nothing to the grid.
-- **No cables** are drawn between pieces, and there is no grid overview panel. The prompt on any piece is the readout.
+- **Indoor-only placement** (GDD) is not enforced. Panels and spires give less under trees or a roof (report 26 F).
+- **No cables** are drawn between pieces.
 - **Thermal tap, hand-crank generator and remnant core** from the GDD are not built.
-- **A removed generator loses its fuel** and a removed battery its charge. The first press says so.
 - **Colonists do not fuel generators** by hand. A depot in reach does it.
 - **Micro-research offers** ("three random options after each study", GDD) are not built. Every live study is always on sale.
 - **`DT_MicroResearchCatalog.csv` and `DT_MicroResearchFamilies.csv`** remain unused design sheets with a different, larger list.

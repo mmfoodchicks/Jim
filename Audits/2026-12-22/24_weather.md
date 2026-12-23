@@ -18,7 +18,7 @@ here has been built or played yet.
 
 | Weather | Players in the open | Everything else |
 |---|---|---|
-| Dust storm | choke after 128 s; respirator | guns foul twice as fast, animals and raiders see 55 % less, beds lose 5 % an hour, walls wear 2.5 times as fast |
+| Dust storm | choke after 128 s; respirator | guns foul twice as fast, animals see 55 % less, and since report 33 raiders, guards and villagers too, beds lose 5 % an hour, walls wear 2.5 times as fast |
 | Acid rain | poisoned after 139 s; sealed suit | sight 20 % less, beds lose 10 % an hour, walls wear 5 times as fast |
 | Vent eruption | thin air everywhere; near a vent field or on cracked ground the gas chokes in 31 s and seeps in under a roof, four degrees warmer | guns foul half as fast again, sight 25 % less, beds lose 4 % an hour |
 | Heat wave | two degrees warmer, twice the thirst (under a roof half as much more) | beds lose 7 % an hour, watered beds 3 % |
@@ -29,7 +29,7 @@ here has been built or played yet.
   least a fifth is always left. Native crops lose 40 % as much. A roof over the
   bed keeps storms off. The bed says how much was lost. New study **Pest
   Watching** (Studies tab, from the research sheet): each level 8 % less lost.
-- **Scouts** stay in camp when a storm is on or in the sky.
+- **Scouts** stay in camp when a storm is on or in the sky. One caught on the way waits it out (report 33).
 - Creative worlds have the look of it and none of the harm.
 
 ## How it is built
@@ -55,8 +55,6 @@ here has been built or played yet.
 
 ## Open
 
-- Colonists work slower or stop outdoors in a storm (report 21) but do not walk
-  to a roof. Guards see as far as ever.
 - No lightning, ash fall, frost or light in the sky (`ART_NEEDED.md`).
 - Body temperature as a full system stays deferred, as decided.
 

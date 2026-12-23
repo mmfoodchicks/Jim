@@ -8,6 +8,16 @@
 #include "QRSurvivalComponent.h"
 #include "Net/UnrealNetwork.h"
 
+namespace QRMissionStrangers
+{
+	// Sent by the capital with a contract, not somebody in need.
+	static bool IsCourier(FName Quest)
+	{
+		const QRContract::Case* Case = QRContract::CaseOf(TCHAR_TO_UTF8(*Quest.ToString()));
+		return Case && Case->With == QRContract::Side::Concordat;
+	}
+}
+
 AQRMissionStranger::AQRMissionStranger()
 {
 	SetReplicateMovement(true);
@@ -28,6 +38,12 @@ void AQRMissionStranger::Setup(FName InQuest, const FString& InName)
 	DisplayName = FText::FromString(InName);
 }
 
+// They wear the capital's dark kit, so nobody wonders who is asking.
+EQRNPCUniform AQRMissionStranger::ComputeUniform() const
+{
+	return QRMissionStrangers::IsCourier(Quest) ? EQRNPCUniform::Raider : Super::ComputeUniform();
+}
+
 void AQRMissionStranger::SetMood(EMood Now)
 {
 	if (Mood == Now) return;
@@ -39,8 +55,8 @@ void AQRMissionStranger::BeginPlay()
 {
 	Super::BeginPlay();
 	if (!HasAuthority() || !Survival || Survival->PreDamageFilter) return;
-	// Days without food, and it shows.
-	Survival->DrainHealth(Survival->MaxHealth * (1.0f - QRCamp::NewcomerHealth));
+	// Days without food, and it shows. The capital feeds its couriers.
+	if (!QRMissionStrangers::IsCourier(Quest)) Survival->DrainHealth(Survival->MaxHealth * (1.0f - QRCamp::NewcomerHealth));
 	TWeakObjectPtr<AQRMissionStranger> WeakThis(this);
 	Survival->PreDamageFilter = [WeakThis](float Amount, AActor* Causer) -> float
 	{
@@ -91,6 +107,12 @@ void AQRMissionStranger::Interact_Implementation(AQRCharacter* By)
 	if (!Towards.IsNearlyZero()) SetActorRotation(FRotator(0.0f, float(Towards.Rotation().Yaw), 0.0f));
 	if (Mood == Asks)
 	{
+		// They have their answer and wait for what comes of it.
+		if (const UQRMissionQuests* Quests = UQRMissionQuests::Get(this); Quests && !Quests->AsksFor(Quest))
+		{
+			By->NotifyHUD(FText::Format(NSLOCTEXT("QR", "StrangerWaits", "{0}: \"I am waiting. You know what for.\""), FText::FromString(Called)));
+			return;
+		}
 		if (UQRColonyRelayComponent* Relay = UQRColonyRelayComponent::For(By)) Relay->Client_OpenQuest(Quest);
 		return;
 	}

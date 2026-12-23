@@ -9,14 +9,14 @@ namespace QRCombatRules
 	// so it stays with that gun through a swap, a drop and a save. Each shot
 	// costs this fraction of full condition; a cleaning kit restores it.
 	constexpr float ConditionLossPerShot = 0.001f;
-	constexpr float DirtyAmmoLossMult    = 5.0f;
 	constexpr float SuppressorLossMult   = 1.5f;
 
-	constexpr float ShotConditionLoss(bool bDirtyAmmo, bool bSuppressed)
+	// AmmoWear: 1 for a good round, more for a dirty one (QRCartridgeRules.h).
+	constexpr float ShotConditionLoss(float AmmoWear, bool bSuppressed)
 	{
-		return ConditionLossPerShot * (bDirtyAmmo ? DirtyAmmoLossMult : 1.0f)
-			* (bSuppressed ? SuppressorLossMult : 1.0f);
+		return ConditionLossPerShot * AmmoWear * (bSuppressed ? SuppressorLossMult : 1.0f);
 	}
+	constexpr float ShotConditionLoss(bool, bool) = delete;   // was "dirty or not"
 
 	// 0 clean .. 1 fouled solid. Items that don't track durability stay clean.
 	constexpr float FoulingFromCondition(float Durability, float MaxDurability)
@@ -33,13 +33,16 @@ namespace QRCombatRules
 	constexpr float CleanJamChance  = 0.003f;
 	constexpr float FouledJamChance = 0.15f;
 	constexpr float FoulingGrace    = 0.30f;
+	constexpr float WorstJamChance  = 0.35f;   // dirty rounds in a worn-out gun: one pull in three (ours)
 
-	constexpr float JamChance(bool bFirearm, float Fouling)
+	// AmmoDirt is the ammunition's share in the formula (QRCartridgeRules.h).
+	constexpr float JamChance(bool bFirearm, float Fouling, float AmmoDirt = 1.0f)
 	{
 		if (!bFirearm) return 0.0f;
 		const float F = Fouling < 0.0f ? 0.0f : (Fouling > 1.0f ? 1.0f : Fouling);
-		if (F <= FoulingGrace) return CleanJamChance;
-		return CleanJamChance + (FouledJamChance - CleanJamChance) * (F - FoulingGrace) / (1.0f - FoulingGrace);
+		const float Gun = F <= FoulingGrace ? CleanJamChance
+			: CleanJamChance + (FouledJamChance - CleanJamChance) * (F - FoulingGrace) / (1.0f - FoulingGrace);
+		return Gun * AmmoDirt < WorstJamChance ? Gun * AmmoDirt : WorstJamChance;
 	}
 
 	// ── Headshots on people ──────────────────────────────────────

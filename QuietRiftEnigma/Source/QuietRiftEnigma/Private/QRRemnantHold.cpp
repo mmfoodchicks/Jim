@@ -22,6 +22,7 @@
 #include "QROutpostRules.h"
 #include "QRRemnantLayout.h"
 #include "QRResearchComponent.h"
+#include "QRStoryDirector.h"
 #include "QRSurvivalComponent.h"
 #include "QRVanguardColony.h"
 #include "NavigationInvokerComponent.h"
@@ -159,12 +160,14 @@ FString AQRRemnantSite::GetPageText() const
 	{
 		Out += TEXT("Your relay runs here and reports: the site is ") + QRRemnantHeld::Said(Of(GetWake()).Word);
 		if (Gauge > 0) Out += FString::Printf(TEXT(", stirred %d %%"), int32(Gauge) - 1);
-		Out += FString::Printf(TEXT(".\nIt sends %d Remnant research a day and leaves something in its tray once a day (%d of %d wait there)."),
-			FMath::RoundToInt32(RelayPoints * (bRelayCore ? CoreShare : 1.0f)), int32(Tray), TrayHolds);
+		if (QRRoot::RelayShare(GetSettled()) <= 0.0f) Out += TEXT(". It has nothing left to listen to.");
+		else Out += FString::Printf(TEXT(".\nIt sends %d Remnant research a day and leaves something in its tray once a day (%d of %d wait there)."),
+			FMath::RoundToInt32(RelayPoints * QRRoot::RelayShare(GetSettled()) * (bRelayCore ? CoreShare : 1.0f)), int32(Tray), TrayHolds);
 		if (bRelayCore) Out += TEXT("\nA power core doubles that, keeps the site warm and draws people sooner.");
 		if (bRelayStabilizer) Out += TEXT("\nA stabilizer keeps the site from ever running away with itself.");
 		Out += bPartyHere ? TEXT("\n") + Whose + TEXT(" is there now to take it. Stand by it.") :
 			PartyIn > 0 ? FString::Printf(TEXT("\nPeople are on the way to take it. They will be there in about %d hours."), int32(PartyIn)) :
+			QRRoot::NobodyComes(GetSettled()) ? FString() :
 			FString(TEXT("\nOther camps want it. The relay hears them long before they come. If nobody stands by it then, it is lost."));
 		break;
 	}
@@ -175,6 +178,7 @@ FString AQRRemnantSite::GetPageText() const
 		Out += TEXT("Nobody holds it.");
 		break;
 	}
+	if (Settled != 0 && H != EHold::Burned) Out += TEXT("\n") + QRRemnantHeld::Said(QRRoot::Marks[Settled]);
 	TArray<FString> Empty, Left;
 	for (int32 I = 0; I < int32(ESpot::Count); ++I)
 		if (Has(GetDesign(), ESpot(I))) (IsTaken(ESpot(I)) ? Empty : Left).Add(QRRemnantHeld::Said(SpotName[I]));
@@ -320,6 +324,7 @@ void AQRRemnantSite::SetHold(QRRemnant::EHold NewHold)
 void AQRRemnantSite::DropRelay()
 {
 	bRelayCore = bRelayStabilizer = false;
+	RootPart = 0;
 	Tray = 0;
 	TrayInto = PointsOwed = 0.0f;
 }
@@ -371,6 +376,7 @@ void AQRRemnantSite::TendHold(double NearCm, float Seconds)
 		int32 Nobody = 0;
 		CountGuards(Nobody);
 		if (NearCm > QROutpost::LeaveCm) CallGuardsIn();
+		if (QRRoot::NobodyComes(GetSettled())) Clock = FClock{0.0f, Clock.Times, false};
 		FVector Home;
 		const float Warning = Mode->GetColonyAnchor(Home) ? WarningFor(static_cast<float>(FVector::Dist2D(Home, GetActorLocation()))) : PartyWarning;
 		switch (QRRemnant::Run(Clock, Hours, H == EHold::Claimed, Warning))
@@ -594,7 +600,8 @@ void AQRRemnantSite::TendParty(float Hours, float Seconds, double NearCm)
 	bool bTheirs = Guards.IsEmpty();   // nobody watches: they simply walk in
 	for (const TWeakObjectPtr<AQRNPCActor>& Entry : Guards)
 		bTheirs = bTheirs || (Entry.IsValid() && FVector::Dist2D(Entry->GetActorLocation(), GetActorLocation()) < QRRemnantHeld::ThereCm + 700.0);
-	Taking = !Ours.IsEmpty() ? 0.0f : bTheirs ? Taking + Seconds : Taking;
+	// Whoever we posted there keeps the door (UQRStoryDirector::TickRoot).
+	Taking = !Ours.IsEmpty() || Kept > 0 ? 0.0f : bTheirs ? Taking + Seconds : Taking;
 	if (Taking >= HoldOutSeconds) SettleIn(Party);
 	else if (PartyFor > PartyGivesUp) PartyOver(false);
 }
@@ -701,12 +708,18 @@ AQRRemnantSite::FOffer AQRRemnantSite::RelayOffer(const AQRCharacter& By) const
 	if (Tray > 0) return Offer(EJob::Tray, FString::Printf(TEXT("Empty the relay's tray%s%d waiting"), *Gap, int32(Tray)));
 	if (By.bIsCrouched && bRelayCore) return Offer(EJob::Core, TEXT("Take the power core out of the relay"));
 	if (By.bIsCrouched && bRelayStabilizer) return Offer(EJob::Steady, TEXT("Take the stabilizer out of the relay"));
-	if (!By.bIsCrouched && !bRelayCore && Carries(CoreItem))
+	FOffer Wanted;
+	if (PartOffer(By, Wanted)) return Wanted;
+	// What would work against the part in it is not offered.
+	if (!By.bIsCrouched && !bRelayCore && Carries(CoreItem) && GetRootPart() != QRRoot::EWay::Quiet)
 		return Offer(EJob::Core, TEXT("Set the power core into the relay") + Gap + TEXT("twice as much, but the site stays warm and people come sooner"));
-	if (!By.bIsCrouched && !bRelayStabilizer && Carries(SteadyItem))
+	if (!By.bIsCrouched && !bRelayStabilizer && Carries(SteadyItem) && GetRootPart() != QRRoot::EWay::Provoke)
 		return Offer(EJob::Steady, TEXT("Set the stabilizer into the relay") + Gap + TEXT("the site can no longer run away with itself"));
 	FOffer Out;
-	Out.Text = FString::Printf(TEXT("Relay: %d Remnant research a day, the tray is empty"), FMath::RoundToInt32(RelayPoints * (bRelayCore ? CoreShare : 1.0f)));
+	const float Share = QRRoot::RelayShare(GetSettled());
+	Out.Text = Share <= 0.0f ? FString(TEXT("Relay: nothing left to listen to"))
+		: FString::Printf(TEXT("Relay: %d Remnant research a day, the tray is empty"), FMath::RoundToInt32(RelayPoints * Share * (bRelayCore ? CoreShare : 1.0f)));
+	if (!Wanted.Text.IsEmpty()) Out.Text += Gap + Wanted.Text;
 	if (PartyIn > 0) Out.Text += Gap + FString::Printf(TEXT("they come in about %d h"), int32(PartyIn));
 	if (bRelayCore || bRelayStabilizer) Out.Text += Gap + TEXT("crouch to take out what is in it");
 	return Out;
@@ -729,6 +742,7 @@ bool AQRRemnantSite::HoldOffer(const AQRCharacter& By, FOffer& Out) const
 	}
 	if (H == EHold::Claimed || W == EWake::Overclock) return false;
 	if (Garrisoned(H) || bPartyHere) { Out.Text = TEXT("no relay here while they hold it"); return true; }
+	if (QRRoot::RelayShare(GetSettled()) <= 0.0f) { Out.Text = TEXT("a relay would have nothing to listen to"); return true; }
 	if (Gauge == 0) { Out.Text = TEXT("Remnant Site Analysis would show how to listen in on it"); return true; }
 	TArray<FString> Missing;
 	for (const FCost& C : RelayCost)
@@ -777,6 +791,8 @@ void AQRRemnantSite::SetUpRelay(AQRCharacter& By)
 void AQRRemnantSite::TendRelay(float Hours)
 {
 	using namespace QRRemnant;
+	Hours *= QRRoot::RelayShare(GetSettled());
+	if (Hours <= 0.0f) return;
 	int Waiting = Tray;
 	FillTray(Waiting, TrayInto, Hours);
 	if (Waiting != Tray) { Tray = static_cast<uint8>(Waiting); OnRep_Look(); }
@@ -806,6 +822,9 @@ void AQRRemnantSite::FinishHold(AQRCharacter& By, QRRemnant::EJob What)
 	{
 	case EJob::Relay: SetUpRelay(By); break;
 	case EJob::Burn: CutHeart(By); break;
+	case EJob::Part: FitPart(By); break;
+	case EJob::Start: if (UQRStoryDirector* Told = Story()) Told->BeginRoot(*this, By); break;
+	case EJob::Answer: if (UQRStoryDirector* Told = Story()) Told->AnswerRoot(*this, By); break;
 	case EJob::Core:
 		Fit(bRelayCore, CoreItem, TEXT("The core hums. The relay gives twice as much now, and the site under it is warm."), TEXT("The core is out. The relay runs on its cells again."));
 		break;
@@ -813,7 +832,12 @@ void AQRRemnantSite::FinishHold(AQRCharacter& By, QRRemnant::EJob What)
 		Fit(bRelayStabilizer, SteadyItem, TEXT("The stabilizer holds. This site will not run away with itself."), TEXT("The stabilizer is out. The site is left to itself again."));
 		if (bOurs && bRelayStabilizer)
 		{
-			Note(ETally::Quieted);
+			// Once a site: it comes out again for nothing.
+			if (!Tally.IsValidIndex(int32(ETally::Steadied)) || Tally[int32(ETally::Steadied)] == 0)
+			{
+				Note(ETally::Steadied);
+				Note(ETally::Quieted);
+			}
 			if (Settle(Machine, Of(GetDesign()))) Changed(ECause::Itself);
 		}
 		break;
@@ -855,6 +879,7 @@ void AQRRemnantSite::CutHeart(AQRCharacter& By)
 {
 	using namespace QRRemnant;
 	if (Machine.State == EWake::Dead || bBurning) return;
+	LetGo(false);
 	const AQRGameMode* Mode = Game();
 	if (Mode && Mode->Research) Mode->Research->AddResearchPoints(BurnPoints, EQRResearchFamily::Remnant);
 	bBurning = true;
@@ -912,7 +937,8 @@ void AQRRemnantSite::ShowHold()
 	FVector Relay;
 	if (!bStanding || !P || Raised < P->StoneCount || !RelaySpot(Relay)) return;
 	const EHold H = GetHold();
-	const int32 Now = int32(H) | (bPapers ? 16 : 0) | (bRelayCore ? 32 : 0) | (bRelayStabilizer ? 64 : 0) | (Tray > 0 ? 128 : 0);
+	const int32 Now = int32(H) | (bPapers ? 16 : 0) | (bRelayCore ? 32 : 0) | (bRelayStabilizer ? 64 : 0) | (Tray > 0 ? 128 : 0)
+		| (int32(RootPart) << 8);
 	if (Now == HoldShown) return;
 	HoldShown = Now;
 	for (const TObjectPtr<UStaticMeshComponent>& Part : HoldParts) if (Part) Part->DestroyComponent();
@@ -951,6 +977,8 @@ void AQRRemnantSite::ShowHold()
 		Put(TEXT("/Game/ModularSciFiStation/Environment/Props/Radar/SM_antenna_01"), Relay + Back * 65.0 - Side * 60.0, 0.0, 430.0, false);
 		if (bRelayCore) Put(TEXT("/Game/Meshes/Remnant/SM_REM_ART_PowerCell"), Relay - Side * 85.0, Turned, 44.0, false);
 		if (bRelayStabilizer) Put(TEXT("/Game/Meshes/Handheld/SM_TEC_REMNANT_MODULE"), Relay - Side * 85.0 - Back * 50.0, Turned, 38.0, false);
+		// The part for the last undertaking: a Data Core, or its mesh for the others.
+		if (RootPart != 0) Put(TEXT("/Game/Meshes/Handheld/SM_TEC_DATA_CORE"), Relay - Side * 85.0 + Back * 48.0, Turned, 36.0, false);
 		if (Tray > 0) Put(TEXT("/Game/Meshes/Remnant/SM_REM_ART_DataShard"), Relay - Back * 78.0, Turned, 26.0, false);
 		if (GetNetMode() == NM_DedicatedServer) return;
 		HoldLight = NewObject<UPointLightComponent>(this);

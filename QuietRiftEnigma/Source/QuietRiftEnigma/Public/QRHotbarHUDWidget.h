@@ -69,6 +69,23 @@ private:
 	TObjectPtr<UProgressBar> BreathBar = nullptr;
 	void UpdateBreath();
 
+	// Something being got out of the pack (QRReachRules.h): its name and how
+	// far along. Only there while it lasts, above the rest.
+	UPROPERTY()
+	TObjectPtr<UWidget> ReachBox = nullptr;
+	UPROPERTY()
+	TObjectPtr<UTextBlock> ReachName = nullptr;
+	UPROPERTY()
+	TObjectPtr<UProgressBar> ReachBar = nullptr;
+	void UpdateReach();
+
+	// Somebody wants to sleep: who is waited for, and what this player can do
+	// about it (UQRNightDirector). Above everything else here.
+	UPROPERTY()
+	TObjectPtr<UTextBlock> NightLine = nullptr;
+	FString NightShown;
+	void UpdateNight();
+
 	float WearElapsed = 0.f;
 	void UpdateWear(int32 Index);
 

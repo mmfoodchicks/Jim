@@ -31,6 +31,10 @@ public:
 	UPROPERTY(Replicated)
 	uint8 GroupCount = 1;
 
+	// Somebody who once lived in the colony: their name. Empty = a stranger.
+	UPROPERTY(Replicated)
+	FString Called;
+
 	// They have their answer and walk away.
 	UPROPERTY(Replicated)
 	bool bLeaving = false;

@@ -130,7 +130,8 @@ namespace QRQuestStart
 	{
 		UQRMissionQuests* Quests = UQRMissionQuests::Get(World);
 		if (!Quests) return;
-		const FString Said = Args.IsEmpty() ? Quests->Describe() : Args[0] == TEXT("tasks") ? Quests->DescribeTasks() : Quests->ForceBegin(FName(*Args[0]));
+		const FString Said = Args.IsEmpty() ? Quests->Describe() : Args[0] == TEXT("tasks") ? Quests->DescribeTasks()
+			: Args[0] == TEXT("contracts") ? Quests->DescribeContracts() : Quests->ForceBegin(FName(*Args[0]));
 		TArray<FString> Lines;
 		Said.ParseIntoArrayLines(Lines);
 		for (const FString& Line : Lines) UE_LOG(LogTemp, Display, TEXT("[QRQuest] %s"), *Line);
@@ -138,7 +139,7 @@ namespace QRQuestStart
 
 	FAutoConsoleCommandWithWorldAndArgs QuestConsoleCommand(
 		TEXT("qr.Quest"),
-		TEXT("qr.Quest: list the side quests and what each one waits for (host only). qr.Quest tasks: the repeatable missions and how much the camp lacks each. qr.Quest SQ_SURV_001 or PT_BUILD_INFRA_RACK: begin that one now, if its person, place, event or lack is there."),
+		TEXT("qr.Quest: list the side quests and what each one waits for (host only). qr.Quest tasks: the repeatable missions and how much the camp lacks each. qr.Quest contracts: what the other camps want, and what is agreed with them. qr.Quest SQ_SURV_001, PT_BUILD_INFRA_RACK or FQ_001: begin that one now, if its person, place, event, lack or camp is there."),
 		FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&QuestCommand));
 }
 
@@ -173,15 +174,11 @@ void UQRMissionQuests::WatchEvents()
 void UQRMissionQuests::NoteBreakout(AQRWildlifeBase* Animal)
 {
 	const AQRGameMode* Mode = Game();
-	FVector Home, Far;
-	if (!Mode || !Animal || Animal->IsDead() || !Mode->GetColonyAnchor(Home)) return;
+	if (!Mode || !Animal || Animal->IsDead()) return;
+	// Only when somebody comes to tell of it does it run far (Stage). A tame
+	// one whose quest never begins calms down and comes back by itself.
 	Runaway = Animal;
 	LooseSince = Mode->GetTotalGameHours();
-	// Through the gate and on: it does not stop beside its own pen.
-	AQRWildlifeAIController* Will = Cast<AQRWildlifeAIController>(Animal->GetController());
-	if (!Will || !QRQuestStart::OpenGround(GetWorld(), Home, 200.0, 340.0, Far)) return;
-	Will->MoveHome(Far);
-	Will->WalkTo(Far);
 }
 
 void UQRMissionQuests::SeekNew()
@@ -385,11 +382,13 @@ bool UQRMissionQuests::Stage(const QRQuest::Quest& Quest, FQRErrand& E)
 	{
 		AQRWildlifeBase* Beast = Runaway.Get();
 		const UQRMountHusbandryComponent* Care = Beast ? Beast->FindComponentByClass<UQRMountHusbandryComponent>() : nullptr;
-		bReady = Care && Care->bIsTamed && !Care->bPenned && !Beast->IsDead() && Now - LooseSince < QRQuest::LooseHours && FVector::Dist2D(Beast->GetActorLocation(), Home) > 9000.0;
+		FVector Far;
+		bReady = Care && Care->bIsTamed && !Care->bPenned && !Care->Leader && !Care->CurrentRider && !Beast->IsDead() && Now - LooseSince < QRQuest::LooseHours
+			&& Cast<AQRWildlifeAIController>(Beast->GetController()) && OpenGround(World, Home, 200.0, 340.0, Far);
 		if (bReady)
 		{
 			E.Animal = Beast;
-			S.Place = S.Where = Beast->GetActorLocation();
+			S.Place = S.Where = Far;
 			S.What = Care->MountName.IsEmpty() ? TEXT("the ") + Beast->SpeciesDisplayName.ToString() : Care->MountName;
 		}
 	}
@@ -506,8 +505,15 @@ bool UQRMissionQuests::Stage(const QRQuest::Quest& Quest, FQRErrand& E)
 		E.Teller = Who;
 		S.Teller = Who->DisplayName.ToString();
 	}
-	// Only now, when nothing can stop it any more, is anything really broken.
-	if (Id == "SQ_MORAL_003")
+	// Only now, when nothing can stop it any more, is anything really broken,
+	// and only now does the runaway leave the ground round its pen.
+	if (Id == "SQ_FAUNA_001")
+	{
+		AQRWildlifeAIController* Will = CastChecked<AQRWildlifeAIController>(E.Animal->GetController());
+		Will->MoveHome(S.Place);
+		Will->WalkTo(S.Place);
+	}
+	else if (Id == "SQ_MORAL_003")
 	{
 		if (AQRFramePiece* Wall = Cast<AQRFramePiece>(E.Thing.Get())) Wall->RestoreWall(1.0f, 0.2f, 0.0f);
 		else if (AQRPowerPiece* Piece = Cast<AQRPowerPiece>(E.Thing.Get()))
@@ -524,7 +530,7 @@ bool UQRMissionQuests::Stage(const QRQuest::Quest& Quest, FQRErrand& E)
 FString UQRMissionQuests::ForceBegin(FName Id)
 {
 	const int32 Row = QRTask::RowOf(TCHAR_TO_UTF8(*Id.ToString()));
-	if (Row < 0) return TEXT("There is no side quest or task of that name.");
+	if (Row < 0) return TEXT("There is no side quest, task or contract of that name.");
 	const QRQuest::Quest& Quest = *QRTask::RowAt(Row);
 	if (!QRQuest::Ready(Quest)) return UTF8_TO_TCHAR(Quest.Missing);
 	if (Open.ContainsByPredicate([Id](const TSharedPtr<FQRErrand>& Each) { return Each && Each->Saved.Id == Id; })) return TEXT("It is running already.");
@@ -532,8 +538,13 @@ FString UQRMissionQuests::ForceBegin(FName Id)
 	if (!QRMissionMeasure::FromCamp(this, Colony)) return TEXT("There is no camp yet.");
 	if (*Quest.Needs && !QRMissionMeasure::Holds(Colony, Quest.Needs)) return FString::Printf(TEXT("The camp does not meet: %s"), UTF8_TO_TCHAR(Quest.Needs));
 	const TSharedRef<FQRErrand> Mine = MakeShared<FQRErrand>();
-	if (QRTask::IsTask(Row) ? Lacks(QRTask::Table[Row - QRQuest::Count], *Mine) <= 0.0f : !Stage(Quest, *Mine))
-		return TEXT("Its person, place or event is not there right now.");
+	bForced = true;
+	const bool bThere = QRTask::IsTask(Row) ? Lacks(QRTask::Table[Row - QRQuest::Count], *Mine) > 0.0f
+		: Row >= QRTask::FirstContract ? StageContract(QRContract::Table[Row - QRTask::FirstContract], *Mine) : Stage(Quest, *Mine);
+	bForced = false;
+	if (!bThere)
+		return Row >= QRTask::FirstContract ? TEXT("There is no such camp here, or what it speaks of is missing (a wreck, a site, a post, a food).")
+			: TEXT("Its person, place or event is not there right now.");
 	Begin(Mine);
 	return TEXT("It has begun.");
 }

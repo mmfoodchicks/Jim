@@ -42,6 +42,7 @@ namespace QRSettingsDefaults
 		{ TEXT("ReduceCameraShake"),    TEXT("Reduce camera shake"), false },
 		{ TEXT("ReduceFlashing"),       TEXT("Reduce flashing lights"), false },
 		{ TEXT("ReduceGraphicContent"), TEXT("Reduce graphic content"), false },
+		{ TEXT("HudMap"),               TEXT("Small map on the HUD (needs a map eyepiece)"), true },   // UQREyepieceComponent reads it
 	};
 	constexpr float SubtitleMin = 80.0f, SubtitleMax = 160.0f, SubtitleDef = 100.0f;
 }

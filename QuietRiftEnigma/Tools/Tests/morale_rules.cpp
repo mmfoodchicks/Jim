@@ -1,5 +1,6 @@
 // g++ -std=c++17 -Wall -Wextra -Wshadow Tools/Tests/morale_rules.cpp -o /tmp/morale && /tmp/morale
 #include "../../Source/QuietRiftEnigma/Private/QRMoraleRules.h"
+#include <algorithm>
 #include <cassert>
 #include <cstdio>
 #include <string_view>
@@ -48,7 +49,8 @@ int main()
 
 	// Causes: the heaviest is named, each has its words and a remedy.
 	static_assert(Heaviest(0)==NoCause && Heaviest(Hungry|NoBed)==Hungry && Heaviest(NoBed|Disorder)==NoBed);
-	for (int I=0; I<5; ++I)
+	static_assert(Heaviest(Raids|Hungry)==Hungry && Heaviest(Raids|Hurt|Disorder)==Raids);
+	for (int I=0; I<6; ++I)
 		for (int J=0; J<I; ++J)
 			assert(std::string_view(Words(std::uint8_t(1<<I)))!=Words(std::uint8_t(1<<J)) &&
 				std::string_view(Remedy(std::uint8_t(1<<I)))!=Remedy(std::uint8_t(1<<J)));
@@ -108,6 +110,36 @@ int main()
 		Look(M,10.f,0,30.,false,true);
 		TalkedRound(M,40.);
 		assert(M.LeaveAt==0. && Look(M,10.f,0,111.,false,true)==Turn::None && Look(M,10.f,0,112.5,false,true)==Turn::Warns);
+	}
+	// Running from raids: three in a row are too many. One raid counts once
+	// however often somebody runs in it, and it wears off.
+	{
+		FRuns R;
+		assert(Ran(R,10.) && !Ran(R,12.) && !Ran(R,15.9) && R.Count==1);
+		assert(Ran(R,40.) && Ran(R,70.) && R.Count==RunsTooMany);
+		Forget(R,100.);
+		assert(R.Count==3);
+		Forget(R,142.);
+		Forget(R,142.);
+		assert(R.Count==2);
+		Stood(R);
+		Stood(R);
+		Stood(R);
+		assert(R.Count==0);
+		for (int I=0; I<20; ++I) Ran(R,200.+I*24.);
+		assert(R.Count==RunsKept);                       // it never takes months to forget
+		// One raid a week is something people can live with, one every other day is not.
+		FRuns Seldom, Often;
+		int Worst=0;
+		for (double Now=0.; Now<24.*60.; Now+=1.)
+		{
+			if (std::fmod(Now,168.)==20.) Ran(Seldom,Now);
+			if (std::fmod(Now,48.)==20.) Ran(Often,Now);
+			Forget(Seldom,Now);
+			Forget(Often,Now);
+			Worst=std::max(Worst,Seldom.Count);
+		}
+		assert(Worst<RunsTooMany && Often.Count>=RunsTooMany);
 	}
 	std::puts("morale rules ok");
 }

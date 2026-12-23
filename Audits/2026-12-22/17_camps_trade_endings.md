@@ -80,8 +80,7 @@ Missing sounds: bolting a part in, the craft being fuelled, the voice that answe
 - The parts lie in wrecks only. The sheet also names a Remnant Manufacturing Cell, which
   does not exist, and calls the parts fragile: nothing breaks them.
 - Raiders come for the parts but do not carry them off yet.
-- Hours skipped by sleeping do not run the power grid: no fuel is burned, no battery
-  drains and the beacon's hours do not grow. So a slept night holds the beacon for free.
+- Hours skipped by sleeping run the power grid and count for the beacon now (report 26 F).
 - No search region for the capital is drawn on the map.
 - A party already fighting at the camp does not stop when its camp makes friends.
 

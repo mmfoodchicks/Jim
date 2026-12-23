@@ -315,6 +315,7 @@ def main():
     POWER = "(electric power)"
     board_seeded, board_native = board_pieces()
     craft_seeded, craft_native = board_pieces("CRAFT_PIECES", "QREscapeCraft")
+    wash_seeded, wash_native = board_pieces("WASH_PIECES", "QRWashStand")
     food_seeded, food_native, food_nodes = food_pieces()
     defence_seeded, defence_native = defence_pieces()
     pen_seeded, pen_native = pen_pieces()
@@ -340,7 +341,7 @@ def main():
         for iid, need, where in sources:
             if iid not in have and tool_ok(need):
                 have.add(iid); why[iid] = where; changed = True
-        for pid, (node, cost) in {**power_pieces, **board_seeded, **craft_seeded, **food_seeded,
+        for pid, (node, cost) in {**power_pieces, **board_seeded, **wash_seeded, **craft_seeded, **food_seeded,
                                   **defence_seeded, **pen_seeded}.items():
             if pid not in placed and (not node or node in unlocked) and all(i in have for i, _q in cost):
                 placed.add(pid); changed = True
@@ -406,6 +407,8 @@ def main():
                 bad(pid, "power piece: AQRPowerPiece::Plans and POWER_PIECES in qr_seed_data_tables.py differ")
     if not board_seeded or board_seeded != board_native:
         bad("PLACE_CARTOGRAPHY_BOARD", "map board: AQRCartographyBoard::Plan and BOARD_PIECES in qr_seed_data_tables.py differ")
+    if not wash_seeded or wash_seeded != wash_native:
+        bad("BLD_WASH_STAND", "wash stand: AQRWashStand::Plan and WASH_PIECES in qr_seed_data_tables.py differ")
     if not craft_seeded or craft_seeded != craft_native:
         bad("BLD_ESCAPE_CRAFT", "escape craft: AQREscapeCraft::Plan and CRAFT_PIECES in qr_seed_data_tables.py differ")
     if not food_seeded or food_seeded != food_native or food_nodes != {p: v[0] for p, v in food_seeded.items()}:
@@ -417,7 +420,7 @@ def main():
                          "qr_seed_data_tables.py differ")
     if not pen_seeded or pen_seeded != pen_native:
         bad("PL_CORRAL_T1", "pens: AQRPenPiece::Plans and PEN_PIECES in qr_seed_data_tables.py differ")
-    others = {**board_seeded, **craft_seeded, **food_seeded, **defence_seeded, **pen_seeded}
+    others = {**board_seeded, **wash_seeded, **craft_seeded, **food_seeded, **defence_seeded, **pen_seeded}
     for pid in sorted(set(others) - placed):
         node, cost = others[pid]
         bad(pid, "build piece: needs " + ", ".join([i for i, _q in cost if i not in have]

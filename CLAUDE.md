@@ -14,12 +14,12 @@ user re-explain the project.
 audits (`NN_<slice>_opus.md`), ONE Fable agent reviews (`_fable.md`),
 the two reconcile (`_agreed.md`), Opus implements, Fable signs off the
 diff (`_diff_fable.md`). User decisions: `00_user_decisions.md`.
-**Agents (user, 2026-12-22 22:09 UTC, replaces every earlier rule):** five
-in all while the work is code: four Opus (the main session and three
-builders) and one Fable agent that only reviews. Each is scoped tight.
-The user pays for every agent; no fan-outs beyond these five.
+**Agents (user, 2026-12-23 12:00 UTC, "use 1 less agent", replaces every
+earlier rule):** four in all while the work is code: three Opus (the main
+session and two builders) and one Fable agent that only reviews. Each is
+scoped tight. The user pays for every agent; no fan-outs beyond these four.
 
-**2026-12-22 core gameplay pass:** `Audits/2026-12-22/01` … `13`, one
+**2026-12-22 core gameplay pass:** `Audits/2026-12-22/01` … `33`, one
 report per area with what changed, what is open and a PIE check list.
 **Direction (user, 2026-12-22): code the whole game before any more art.**
 What is left to write is in `CODE_BACKLOG.md` (tick a line in the commit
@@ -267,7 +267,8 @@ the reverse). Keep it that way.
   so the project plays without designer WBP authoring. Designer can
   subclass to swap in polished WBP_ later.
 - **Save lifecycle**: `AQRGameMode` autosaves on BeginPlay (load),
-  Logout, EndPlay, and every 5 min. Shutdown paths (EndPlay, Logout,
+  Logout, EndPlay, and every 3 min once it is calm: never in a fight, just
+  after a blow or mid item move (`QRAutosaveRules.h`). Shutdown paths (EndPlay, Logout,
   Quit to Desktop / Menu) use the synchronous `QuickSaveBlocking`.
   Pause menu Save button + Main menu Continue both use the QuickSave
   slot.
@@ -312,10 +313,18 @@ the reverse). Keep it that way.
   spoilage, wildlife kill memory, fitted gun parts, rack kits, stored
   power, story record, everybody's map and scouts, sleds, pack loads,
   colonist wounds, the weather and what it took from each bed, the clock as
-  a double, an end marker as the last field
+  a double, food knowledge, predators, defence and spoils, colonist
+  tiredness, pens, herds and the dog, side quests, contracts of other camps
+  (what was agreed, when each camp last asked), Remnant sites with holders,
+  leads and the Root Cause ending, people who leave together, their camps and
+  the end of a colony (`Legacy`), printer stabilizer and what a job has
+  already taken (`CraftPaid`), strokes in half-chopped trees and half-butchered
+  bodies, scouts' storm hours, the look and identity of host and guests, an
+  end marker as the last field
   (a file without it was cut short: load the `_bak`) —
   hotbar, ground-item, camp, world, remnant, guest, fauna, mount, sled, map,
-  weather and story capture live in `AQRGameMode` as the documented
+  weather, story, neighbour, predator, food-knowledge, defence, pen, herd, dog,
+  quest, Remnant-site, legacy, level-bench and carcass capture live in `AQRGameMode` as the documented
   module-boundary exception): all capture/apply
   logic lives in `FQRSaveSnapshot` (`QRSaveNet/QRSaveSnapshotLibrary`).
   A system persists iff it has a Capture/Apply pair there — never
@@ -453,8 +462,10 @@ Genuinely-missing gaps, in priority order (see §N of
    `qr.FaunaStream.Log 1`), predators stalk and hunt more at night, the
    dog follows and warns.
    The bible's last twelve animals live in the world (report 14).
-   Still missing: leader-level BTs, herd-route data driving, dog guard
-   (attack) behavior, elite animals.
+   2026-12-23: elites, herds that walk routes, hunters drawn to the camp and
+   a dog that defends you (report 25); people walk round walls and through
+   doors, go under a roof in a storm (`QRWayfinder`, `QRStormShelter`,
+   report 33). Still missing: leader-level BTs.
 2. **Mission generator + RewardSourceValidation** — ✅ closed 2026-06-11.
    `InstantiateMission` builds live instances with the
    `MissionLocationFallbackRule` cascade; `GrantRewards` enforces the
@@ -462,6 +473,8 @@ Genuinely-missing gaps, in priority order (see §N of
    FactionStockpile → real depot withdrawal, SiteContainer →
    `AQRWorldItem` drops, NPCPersonal capped at 3, Morale/Infrastructure
    strip items). HUD `UQRMissionHUDWidget` surfaces active missions.
+   2026-12-23: 25 side quests, 12 repeatable kinds, 24 contracts of other
+   camps (`UQRMissionQuests`, report 27).
 3. **Hauler de-hardcode** — ✅ v1 closed 2026-06-11
    (`GetCurrentDemandItem` drives demand; v2 = deficit weighting
    across multiple stalled stations).
@@ -480,7 +493,8 @@ Genuinely-missing gaps, in priority order (see §N of
    CurrentStressPool, PanicThreshold; Courser + Dray subclassed.
    2026-12-22: a player can really feed, tame and ride one (F to get on
    and off), and tame animals are saved. The Tetherback walks on a lead
-   and carries 180 kg. Open: saddles, pens.
+   and carries 180 kg. 2026-12-23: saddles, packs and barding that show,
+   pens, breeding, milk, whistle on H (`UQRPenDirector`, report 25).
 7. **Leader directive chains + Moral Compass vectors** — ✅ closed
    2026-12-10 (slice 4 part 2). The colony leader is a
    `UQRLeaderComponent` on `AQRGameState` (`ColonyLeader`), clocked in
@@ -491,9 +505,9 @@ Genuinely-missing gaps, in priority order (see §N of
    FetchItem for `FOD_LATTICE_TUBER`. Colonists eat 0.5 food/day from
    the depots at each day rollover. Leader state saves in
    `LeaderStates` (save v6). Moral Compass math is in
-   `UpdateCampAlignment`. 2026-12-22: `UQRMissionDirector` offers 7 of the
-   sheet's 124 directives (`QRLeaderDirectives.cpp`); the rest name
-   things the game lacks.
+   `UpdateCampAlignment`. `UQRMissionDirector` offers 67 of the sheet's 124
+   directives (`QRLeaderDirectives.cpp`, `DT_LeaderDirectiveBindings.csv`),
+   and heads move idle hands between them (report 21).
 8. **Faction raid leader experience bands** — ✅ closed 2026-06-11.
    `FQRRaidPlan::Experience` set by `DetermineRaidTier`; the raid AI
    restamps perception/speed/damage/retreat per tier.
@@ -509,7 +523,10 @@ Genuinely-missing gaps, in priority order (see §N of
     research-side codex states persist via `FQRSaveSnapshot`, and the
     `UQRCodexSubsystem::Entries` map via `ExportEntries`/`ImportEntries`
     (`FQRGameSaveData::CodexEntries`).
-11. **Co-op transaction-ID safety net.**
+11. **Co-op transaction-ID safety net** — ✅ coded 2026-12-23 (report 29).
+    Every guest request that changes an inventory carries a number: the
+    guest calls `Ask()`, the host `Accept()` (`QRRequestRules.h`). New
+    Server RPCs that move items must do the same.
 12. **Programmatic Landscape import.** See PROCEDURAL_WORLD_PLAN §3c
     and AI_HANDOFF.md. QRTerrainEditor is a disabled-by-default geometry
     preview awaiting a UE build. Paint and World Partition remain open.
@@ -583,7 +600,7 @@ Genuinely-missing gaps, in priority order (see §N of
     gait from velocity vs facing (`QRLocomotion.h`, `QRMeshFacing`,
     `qr.DebugLocomotion 1`); stalled chases disengage; wreck hulls import
     (`qr_check_art_collision.run()`, `qr.DiagnoseWrecks 60`). Still open:
-    PIE checks listed in AI_HANDOFF.md, half-chopped work isn't saved.
+    PIE checks listed in AI_HANDOFF.md.
 
 20. **VERA offline assistant (ATLAS)** — 🟡 code landed 2026-12-18,
     uncompiled. `UQRVeraSubsystem` (local-player subsystem, pure rules in
@@ -612,12 +629,14 @@ Genuinely-missing gaps, in priority order (see §N of
 
 23. **Co-op guests** — 🟡 landed 2026-12-22. `UQRColonyBoardComponent`
     (replicated, read) + `UQRColonyRelayComponent::Server_Order` (write);
-    guest characters are saved by name. Open: transaction IDs, online
-    sessions, a guest far from the host sees no choppable trees.
+    guest characters are saved by name. 2026-12-23: numbered requests,
+    sleeping together, woods round far guests, a creator for each guest
+    (reports 29, 30). Open: online sessions.
 
-24. **Main story** — 🟡 landed 2026-12-22. `UQRStoryDirector` +
-    `QRStoryRules.h`: 25 of 30 missions, one ending. MQ_017, 022, 023,
-    024, 025 need systems that do not exist (report 12 says which).
+24. **Main story** — 🟡 landed 2026-12-22, all 30 missions since 2026-12-23.
+    `UQRStoryDirector` + `QRStoryRules.h`; endings: settle, rescue, escape
+    craft, Root Cause (`QRRootCauseRules.h`, report 28), and a colony nobody
+    lives in any more (`UQRLegacyDirector`, report 31).
 
 25. **Prologue** — 🟡 ship scene reviewed; new survival worlds wake at
     cradle 614 (`AQRSurfaceWake`). Open: sound (B), staging (C), ship
@@ -626,6 +645,14 @@ Genuinely-missing gaps, in priority order (see §N of
 26. **First-person hands** — parked with the other art (2026-12-22), about
     80 % done in `Tools/BlenderScripts/wip_fp_hands/`. Held items float in
     the air until then. Aiming itself works (`QRAimRules.h`, report 16).
+
+27. **Built 2026-12-23, never played** — 🟡 other camps that talk and trade,
+    refugees, posts, beacon, escape craft (17); map and scouts (18); food
+    safety (20); colony at work (21); locked wreck rooms (22); base defence
+    and raids that steal (23); weather (24); workshop, dismantling, rough and
+    match rounds (26); character creator, Wash Stand, Map Eyepiece (30);
+    world edge (32). Numbers are reports in `Audits/2026-12-22/`. Next: the
+    first Unreal build and play test, the full MQ_000 pod scene, terrain.
 
 Build-blockers (urgent — gameplay fails without these):
 - NavMesh on `L_DevTest` (now scriptable via `qr_dev_test_dressup.py`).
@@ -649,5 +676,5 @@ Build-blockers (urgent — gameplay fails without these):
 
 Already-built — DO NOT add these back to the priority list without
 checking code first: Codex (subsystem + K-key widget), Mission director
-(runtime), Remnant FSM (5-state), Faction camps + camp sim (raids), Faction component,
+(runtime), Remnant sites as places (`AQRRemnantSite`, report 28), Faction camps + camp sim (raids), Faction component,
 Satellite outposts, Civilian reaction component, Hauler component.

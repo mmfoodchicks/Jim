@@ -353,6 +353,7 @@ namespace QRRemnant
 		Cleared,      // garrisons driven out
 		Claimed,      // relays set up
 		Burned,       // 1: its heart was cut out
+		Steadied,     // 1: a stabilizer was set into the relay, which counts as calming it once
 		Count
 	};
 
@@ -431,15 +432,18 @@ namespace QRRemnant
 
 	// ─── What somebody does there ─────────────────────────────────────────
 
-	enum class EJob : unsigned char { None, Search, Feed, Study, Read, Speak, Relay, Burn, Tray, Core, Steady, Papers, Count };
+	// Part, Start and Answer belong to the last undertaking of the Root Cause
+	// ending (QRRootCauseRules.h).
+	enum class EJob : unsigned char { None, Search, Feed, Study, Read, Speak, Relay, Burn, Tray, Core, Steady, Papers, Part, Start, Answer, Count };
 	// These are done at the relay's place, the rest but Search and Feed at the
 	// thing in the middle.
-	constexpr bool AtRelay(EJob J) { return J==EJob::Tray || J==EJob::Core || J==EJob::Steady || J==EJob::Papers; }
+	constexpr bool AtRelay(EJob J) { return J==EJob::Tray || J==EJob::Core || J==EJob::Steady || J==EJob::Papers || J==EJob::Part; }
 	// Seconds, by spot: long where something in the air makes them count.
 	constexpr float SearchSeconds[]={4.f,12.f,6.f,8.f,6.f,10.f};
 	static_assert(sizeof(SearchSeconds)/sizeof(SearchSeconds[0])==std::size_t(ESpot::Count),"one time per spot");
 	constexpr float StudySeconds=8.f, ReadSeconds=8.f, SpeakSeconds=10.f;
 	constexpr float TraySeconds=4.f, FitSeconds=8.f, PapersSeconds=6.f;
+	constexpr float StartSeconds=10.f, AnswerSeconds=5.f;
 	constexpr float ReadPoints=15.f;      // Remnant research for each word learned
 	constexpr float BlowStops=8.f;        // health lost at once that breaks a job off
 	constexpr float SecondsFor(EJob J, ESpot S)
@@ -447,7 +451,8 @@ namespace QRRemnant
 		return J==EJob::Search ? SearchSeconds[S<ESpot::Count ? int(S) : 0] : J==EJob::Feed ? FeedSeconds :
 			J==EJob::Study ? StudySeconds : J==EJob::Read ? ReadSeconds : J==EJob::Relay ? RelaySeconds :
 			J==EJob::Burn ? BurnSeconds : J==EJob::Tray ? TraySeconds : J==EJob::Papers ? PapersSeconds :
-			J==EJob::Core || J==EJob::Steady ? FitSeconds : SpeakSeconds;
+			J==EJob::Core || J==EJob::Steady || J==EJob::Part ? FitSeconds : J==EJob::Start ? StartSeconds :
+			J==EJob::Answer ? AnswerSeconds : SpeakSeconds;
 	}
 
 	// ─── What lies in it ──────────────────────────────────────────────────

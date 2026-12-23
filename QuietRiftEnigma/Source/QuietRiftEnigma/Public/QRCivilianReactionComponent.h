@@ -117,6 +117,9 @@ public:
 	UPROPERTY(BlueprintReadOnly, Category = "QR|Civilian|State")
 	EQRCivilianMode Mode = EQRCivilianMode::Normal;
 
+	// Towards a safe room or a rally point, not in it yet: doors open for them.
+	bool IsRunningForCover() const { return Shelter.IsValid() && !bAtShelter; }
+
 	UFUNCTION(BlueprintCallable, Category = "QR|Civilian")
 	void EnterMode(EQRCivilianMode NewMode, FVector ThreatLocation);
 
@@ -173,6 +176,7 @@ private:
 
 	// ── Rounds ────────────────────────────────────────
 	int32 KitRounds = 0;              // in the kit's magazine and pockets
+	FName KitLoad;                    // how those are loaded (QRCartridgeRules.h)
 	int32 SinceReload = 0;
 	float ReloadLeft = 0.0f;
 	bool  bToldDry = false;

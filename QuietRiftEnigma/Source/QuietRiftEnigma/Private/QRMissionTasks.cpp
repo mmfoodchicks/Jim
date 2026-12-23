@@ -194,8 +194,9 @@ namespace QRTaskLacks
 int32 UQRMissionQuests::CountOpen(bool bTasks) const
 {
 	int32 Num = 0;
+	// The contracts of the other camps are counted by themselves.
 	for (const TSharedPtr<FQRErrand>& Each : Open)
-		if (Each && !Each->bOver)
+		if (Each && !Each->bOver && QRContract::Find(TCHAR_TO_UTF8(*Each->Saved.Id.ToString())) < 0)
 			Num += (QRTask::KindOf(TCHAR_TO_UTF8(*Each->Saved.Id.ToString())) >= 0) == bTasks;
 	return Num;
 }
@@ -288,11 +289,14 @@ void UQRMissionQuests::Remember(FName About)
 bool UQRMissionQuests::Drop(FName Id)
 {
 	const AQRGameMode* Mode = Game();
-	if (!Mode || QRTask::KindOf(TCHAR_TO_UTF8(*Id.ToString())) < 0) return false;
+	const bool bDeal = QRContract::Find(TCHAR_TO_UTF8(*Id.ToString())) >= 0;
+	if (!Mode || (!bDeal && QRTask::KindOf(TCHAR_TO_UTF8(*Id.ToString())) < 0)) return false;
 	for (const TSharedPtr<FQRErrand>& Each : Open)
 	{
-		if (!Each || Each->bOver || Each->Saved.Id != Id) continue;
-		End(*Each, "", "");
+		if (!Each || Each->bOver || Each->Saved.Id != Id || (bDeal && Each->Saved.Step != QRMissionErrand::Chosen)) continue;
+		// Whoever has promised another camp something is waited for.
+		const QRQuest::Quest* Rule = bDeal ? RuleOf(*Each) : nullptr;
+		End(*Each, Rule ? Rule->LapsedEffects : "", Rule ? Rule->Lapsed : "");
 		Settle();
 		return true;
 	}

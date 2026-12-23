@@ -1,5 +1,7 @@
 #include "QRHotbarHUDWidget.h"
 #include "QRCharacter.h"
+#include "QRColonyBoardComponent.h"
+#include "QRInventoryComponent.h"
 #include "QRMountHusbandryComponent.h"
 #include "QRFieldUI.h"
 #include "Components/ProgressBar.h"
@@ -35,6 +37,30 @@ TSharedRef<SWidget> UQRHotbarHUDWidget::RebuildWidget()
 		UHorizontalBox* Row = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass(), TEXT("HotbarRow"));
 
 		auto* Stack = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
+		NightLine = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
+		QRFieldUI::Type(NightLine,14,QRFieldUI::Paper,20);
+		NightLine->SetJustification(ETextJustify::Center);
+		NightLine->SetVisibility(ESlateVisibility::Collapsed);
+		auto* NightSlot = Stack->AddChildToVerticalBox(NightLine);
+		NightSlot->SetHorizontalAlignment(HAlign_Center);
+		NightSlot->SetPadding(FMargin(0,0,0,10));
+		auto* Reach = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
+		ReachName = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
+		QRFieldUI::Type(ReachName,13,QRFieldUI::Paper,15);
+		ReachName->SetJustification(ETextJustify::Center);
+		Reach->AddChildToVerticalBox(ReachName)->SetPadding(FMargin(0,0,0,4));
+		auto* ReachTrack = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass());
+		ReachTrack->SetWidthOverride(QRFieldGeometry::BeltWidth*.36f);
+		ReachTrack->SetHeightOverride(6.f);
+		ReachBar = WidgetTree->ConstructWidget<UProgressBar>(UProgressBar::StaticClass());
+		ReachBar->SetFillColorAndOpacity(QRFieldUI::Dawn);
+		ReachTrack->SetContent(ReachBar);
+		Reach->AddChildToVerticalBox(ReachTrack)->SetHorizontalAlignment(HAlign_Center);
+		Reach->SetVisibility(ESlateVisibility::Collapsed);
+		ReachBox = Reach;
+		auto* ReachSlot = Stack->AddChildToVerticalBox(Reach);
+		ReachSlot->SetHorizontalAlignment(HAlign_Center);
+		ReachSlot->SetPadding(FMargin(0,0,0,8));
 		auto* Caption = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass());
 		Caption->SetBrushColor(QRFieldUI::Ink);
 		Caption->SetPadding(FMargin(12,4));
@@ -132,6 +158,8 @@ void UQRHotbarHUDWidget::NativeTick(const FGeometry& InGeometry, float DeltaTime
 	Super::NativeTick(InGeometry,DeltaTime);
 	UpdateDrawIndicator();
 	UpdateBreath();
+	UpdateReach();
+	UpdateNight();
 	WearElapsed += DeltaTime;
 	if (!Hotbar || WearElapsed < .25f) return;
 	WearElapsed = 0.f;
@@ -172,6 +200,38 @@ void UQRHotbarHUDWidget::UpdateBreath()
 	BreathBar->SetVisibility(Share>=.995f ? ESlateVisibility::Hidden : ESlateVisibility::HitTestInvisible);
 	BreathBar->SetPercent(FMath::Clamp(Share,0.f,1.f));
 	BreathBar->SetFillColorAndOpacity(bSpent ? QRFieldUI::Alert : QRFieldUI::Ice);
+}
+
+void UQRHotbarHUDWidget::UpdateReach()
+{
+	if (!ReachBox || !ReachName || !ReachBar) return;
+	const auto* Player = Cast<AQRCharacter>(GetOwningPlayerPawn());
+	const UQRInventoryComponent* Pack = Player ? Player->Inventory.Get() : nullptr;
+	const float Share = Pack ? Pack->GetReachShare() : -1.f;
+	const bool bShown = Share >= 0.f;
+	if (bShown != (ReachBox->GetVisibility() != ESlateVisibility::Collapsed))
+		ReachBox->SetVisibility(bShown ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
+	if (!bShown) return;
+	const UQRItemInstance* Item = Pack->GetReachItem();
+	ReachName->SetText(FText::FromString(FString::Printf(TEXT("Getting it out of the pack: %s"),
+		Item && Item->Definition ? *Item->GetShownName() : TEXT("..."))));
+	ReachBar->SetPercent(Share);
+}
+
+void UQRHotbarHUDWidget::UpdateNight()
+{
+	const auto* Board = NightLine ? UQRColonyBoardComponent::Get(this) : nullptr;
+	const auto* Player = Cast<AQRCharacter>(GetOwningPlayerPawn());
+	FString Line;
+	if (Board && Player && !Board->Night.IsEmpty())
+	{
+		Line = Board->Night + TEXT("\n") + (Player->LiesDown() ? TEXT("Move or press Y to get up")
+			: Player->AgreesToNight() ? TEXT("You have agreed. Y takes it back") : TEXT("Y: let the time pass"));
+	}
+	if (!NightLine || Line == NightShown) return;
+	NightShown = Line;
+	NightLine->SetText(FText::FromString(Line));
+	NightLine->SetVisibility(Line.IsEmpty() ? ESlateVisibility::Collapsed : ESlateVisibility::HitTestInvisible);
 }
 
 void UQRHotbarHUDWidget::UpdateWear(int32 Index)
@@ -252,7 +312,7 @@ void UQRHotbarHUDWidget::RefreshSlot(int32 SlotIndex)
 	FLinearColor Tint = QRFieldUI::Paper;
 	if (Def)
 	{
-		const FString Name = Def->DisplayName.IsEmpty() ? Def->ItemId.ToString() : Def->DisplayName.ToString();
+		const FString Name = Item->GetShownName();
 		const FString Liquid = Item->GetLiquidLabel();
 		Caption = Name;
 		// Safety and quantity get a dedicated line away from the number.

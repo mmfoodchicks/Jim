@@ -334,8 +334,13 @@ void AQRNPCActor::DropBodyLoot()
 			Carried->bHasInstanceState = true;
 			Carried->LoadedRounds      = Loot.LoadedRounds;
 		}
+		if (Loot.AmmoLoad) Carried->FittedParts.Add(FName(Loot.AmmoLoad));   // what is in its magazine
 	}
-	Drop(Loot.AmmoId, Loot.AmmoCount);
+	if (AQRWorldItem* Loose = Drop(Loot.AmmoId, Loot.AmmoCount); Loose && Loot.AmmoLoad)
+	{
+		Loose->bHasInstanceState = true;
+		Loose->FittedParts.Add(FName(Loot.AmmoLoad));
+	}
 	Drop(Loot.ExtraId, Loot.ExtraCount);
 }
 

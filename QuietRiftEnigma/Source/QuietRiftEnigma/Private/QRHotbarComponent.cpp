@@ -286,6 +286,7 @@ bool UQRHotbarComponent::AssignDefinitionToSlot(int32 SlotIndex, const UQRItemDe
 void UQRHotbarComponent::RestoreActiveSlot(int32 SlotIndex, bool bSyncHand)
 {
 	if (!GetOwner() || !GetOwner()->HasAuthority()) return;
+	if (UQRInventoryComponent* Bag = GetOwnerInventory()) Bag->BreakReach(false);
 	if (UWorld* W = GetWorld()) W->GetTimerManager().ClearTimer(SwapTimer);
 	SwapPhase = QRHotbarLogic::PhaseNone;
 	SetLocalVisPhase(QRHotbarLogic::PhaseNone);
@@ -357,6 +358,9 @@ void UQRHotbarComponent::BeginOrRetargetSwap(int32 Target)
 {
 	UWorld* W = GetWorld();
 	if (!W) return;
+	// Still feeling for the last choice in the pack: that ends, and the swap
+	// turns round from there.
+	if (UQRInventoryComponent* Bag = GetOwnerInventory()) Bag->BreakReach(false);
 	SwapTargetSlot = Target;
 	if (SwapPhase == QRHotbarLogic::PhaseLower)
 	{
@@ -406,6 +410,15 @@ void UQRHotbarComponent::OnSwapMidpoint()
 			UQRItemInstance* Want = Slots.IsValidIndex(SwapTargetSlot) ? Slots[SwapTargetSlot].Get() : nullptr;
 			if (Want && Want != Previous && Want->IsValid() && CarriesLoose(Want))
 			{
+				// It lies in the pack and somebody is near: the hands stay down
+				// until it is out. A blow brings the old item back up.
+				if (!bReached && Inv->ReachSeconds(Want) > 0.f)
+				{
+					Inv->ReachFor(Want,
+						[this] { TGuardValue<bool> Got(bReached, true); OnSwapMidpoint(); },
+						[this] { SwapTargetSlot = NumSlots; OnSwapMidpoint(); });   // no such slot: keeps what is in hand
+					return;
+				}
 				Inv->TryEquipToHandSlot(Want);
 			}
 		}
@@ -578,7 +591,7 @@ bool UQRHotbarComponent::RequestDrop(UQRItemInstance* Item)
 	if (!Holder || !Inv || !Inv->Holds(Item)) return false;
 	if (!Holder->HasAuthority())
 	{
-		Server_RequestDrop(Item);
+		if (const int32 Number = Inv->Ask(Item)) Server_RequestDrop(Number, Item);
 		return true;
 	}
 	const bool bWorn = !Inv->Items.Contains(Item) && Inv->HandSlot != Item && Inv->OffhandSlot != Item;
@@ -593,12 +606,18 @@ bool UQRHotbarComponent::RequestDrop(UQRItemInstance* Item)
 		}
 		return false;
 	}
+	if (Inv->ReachSeconds(Item) > 0.f)
+	{
+		Inv->ReachFor(Item, [this, Which = TWeakObjectPtr<UQRItemInstance>(Item)] { DropInstance(Which.Get(), -1); });
+		return true;
+	}
 	return DropInstance(Item, -1) != nullptr;
 }
 
-void UQRHotbarComponent::Server_RequestDrop_Implementation(UQRItemInstance* Item)
+void UQRHotbarComponent::Server_RequestDrop_Implementation(int32 Number, UQRItemInstance* Item)
 {
-	RequestDrop(Item);
+	UQRInventoryComponent* Inv = GetOwnerInventory();
+	if (Inv && Inv->Accept(Number)) RequestDrop(Item);
 }
 
 void UQRHotbarComponent::ForgetInstance(UQRItemInstance* Item)

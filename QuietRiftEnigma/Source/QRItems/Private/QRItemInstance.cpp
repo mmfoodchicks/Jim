@@ -1,11 +1,14 @@
 #include "QRItemInstance.h"
 #include "QRItemDefinition.h"
+#include "QRItemCatalog.h"
 #include "QRInventoryComponent.h"
 #include "GameFramework/Actor.h"
 #include "Net/UnrealNetwork.h"
 #include "QRMath.h"
 #include "QRCampFood.h"
 #include "QRFoodRules.h"
+#include "QRCartridgeRules.h"
+#include <string>
 
 void UQRItemInstance::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
 {
@@ -106,9 +109,71 @@ bool UQRItemInstance::CanMergeWith(const UQRItemInstance* Other) const
 	if (Definition->ItemId != Other->Definition->ItemId || Definition->MaxStackSize <= 1) return false;
 	if (LiquidML != 0 || Other->LiquidML != 0 || LoadedRounds >= 0 || Other->LoadedRounds >= 0) return false;
 	if (!FMath::IsNearlyEqual(Durability, Other->Durability, 0.5f)) return false;
+	// Boar roast and berry roast stay apart, and so do rough and match rounds.
+	if (FittedParts != Other->FittedParts) return false;
 	return Definition->Category != EQRItemCategory::Food
-		|| (QRCampFood::Usable(SpoilProgress) == QRCampFood::Usable(Other->SpoilProgress)
-			&& FittedParts == Other->FittedParts);   // boar roast and berry roast stay apart
+		|| QRCampFood::Usable(SpoilProgress) == QRCampFood::Usable(Other->SpoilProgress);
+}
+
+namespace QRItemLoad
+{
+	static std::string Id(FName Name)
+	{
+		return std::string(TCHAR_TO_ANSI(*Name.ToString().ToUpper()));
+	}
+	static FName Word(QRCartridge::ELoad Load)
+	{
+		return Load == QRCartridge::ELoad::Good ? FName(NAME_None) : FName(QRCartridge::WordOf(Load).data());   // a literal, so it ends in a zero
+	}
+}
+
+bool UQRItemInstance::IsLoadWord(FName Word)
+{
+	return QRCartridge::LoadOf(QRItemLoad::Id(Word)) != QRCartridge::ELoad::Good;
+}
+
+float UQRItemInstance::CrewHit(FName Load) { return QRCartridge::Of(QRCartridge::LoadOf(QRItemLoad::Id(Load))).CrewHit; }
+float UQRItemInstance::CrewJam(FName Load) { return QRCartridge::Of(QRCartridge::LoadOf(QRItemLoad::Id(Load))).CrewJam; }
+float UQRItemInstance::CrewJamSeconds()    { return QRCartridge::CrewJamSeconds; }
+float UQRItemInstance::LoadWorth(FName Load) { return QRCartridge::Of(QRCartridge::LoadOf(QRItemLoad::Id(Load))).Worth; }
+
+bool UQRItemInstance::IsCartridge() const
+{
+	return Definition && QRCartridge::IsCartridge(QRItemLoad::Id(Definition->ItemId));
+}
+
+FName UQRItemInstance::GetLoad() const
+{
+	for (const FName& Word : FittedParts)
+	{
+		const QRCartridge::ELoad Load = QRCartridge::LoadOf(QRItemLoad::Id(Word));
+		if (Load != QRCartridge::ELoad::Good) return QRItemLoad::Word(Load);   // in the rules' own spelling
+	}
+	return NAME_None;
+}
+
+void UQRItemInstance::SetLoad(FName Load)
+{
+	// Only cartridges and guns have one: on a dish this list is its ingredients.
+	if (!IsCartridge() && !(Definition && Definition->Category == EQRItemCategory::Weapon)) return;
+	FittedParts.RemoveAll([](const FName& Word) { return IsLoadWord(Word); });
+	if (IsLoadWord(Load)) FittedParts.Add(QRItemLoad::Word(QRCartridge::LoadOf(QRItemLoad::Id(Load))));
+}
+
+FString UQRItemInstance::GetShownName() const
+{
+	if (!Definition) return FString();
+	const FString Name = FQRItemCatalog::DisplayNameOf(Definition->ItemId).ToString();
+	const QRCartridge::ELoad Load = IsCartridge() ? QRCartridge::LoadOf(QRItemLoad::Id(GetLoad())) : QRCartridge::ELoad::Good;
+	return Load == QRCartridge::ELoad::Good ? Name : FString(ANSI_TO_TCHAR(QRCartridge::Adjective(Load))) + TEXT(" ") + Name;
+}
+
+FString UQRItemInstance::DescribeLoad() const
+{
+	const FName Word = GetLoad();
+	if (!IsCartridge() && (Word.IsNone() || LoadedRounds == 0)) return FString();
+	const FString What = ANSI_TO_TCHAR(QRCartridge::Explain(QRCartridge::LoadOf(QRItemLoad::Id(Word))));
+	return IsCartridge() ? What : TEXT("In the magazine: ") + What;
 }
 
 bool UQRItemInstance::IsDish() const

@@ -3,6 +3,7 @@
 #include "QRCivilianReactionComponent.h"
 #include "QRColonyBoardComponent.h"
 #include "QRFactionCamp.h"
+#include "QRMissionSheetWidget.h"
 #include "QRNPCBrainComponent.h"
 #include "QRSurvivalComponent.h"
 #include "NavigationInvokerComponent.h"
@@ -71,6 +72,8 @@ bool AQRCampEnvoy::CanInteract_Implementation(AQRCharacter* By) const
 FText AQRCampEnvoy::GetInteractPrompt_Implementation(AQRCharacter* /*By*/) const
 {
 	if (!Camp) return NSLOCTEXT("QR", "EnvoyTalk", "Talk");
+	if (CanTalk() && UQRMissionSheetWidget::NoteOf(this, this))
+		return FText::Format(NSLOCTEXT("QR", "EnvoyAsks", "Talk    /    {0}    /    They want something from you"), FText::FromString(Camp->Title()));
 	return FText::Format(CanTalk()
 		? NSLOCTEXT("QR", "EnvoyTalkTo", "Talk    /    {0}")
 		: NSLOCTEXT("QR", "EnvoyRefuses", "They will not talk to you    /    {0}"),

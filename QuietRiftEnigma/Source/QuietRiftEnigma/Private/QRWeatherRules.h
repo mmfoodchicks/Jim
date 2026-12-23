@@ -104,6 +104,26 @@ namespace QRWeather
 		return 1.f-Lost*std::clamp(Strength,0.f,1.f);
 	}
 
+	// People see less, too: 13 m from 50 in the thickest fog. What stands right
+	// before them they see in any weather.
+	constexpr float SeenAt(float Cm, float Share) { return std::max(std::min(Cm,1200.f),Cm*std::clamp(Share,0.f,1.f)); }
+	constexpr float Blind=.6f;   // below this a lamp helps nobody to aim
+
+	// ── The camp ─────────────────────────────────────────────────
+	// Work under the open sky stops, and people go under a roof. Heat and fog
+	// only make it slower.
+	constexpr bool DrivesIn(ESky Now, float Strength)
+	{
+		return Strength>=.4f && (Now==ESky::DustStorm || Now==ESky::AcidRain || Now==ESky::VentEruption);
+	}
+	constexpr float NoRoofMorale=-3.f;          // each, for a storm without one
+	// Scouts out in it sit it out where they are: later home, and not without risk.
+	constexpr bool HoldsUp(ESky Now, float Strength)
+	{
+		return DrivesIn(Now,Strength) || (Now==ESky::IceFog && Strength>=.4f);
+	}
+	constexpr double StormRisk(double Hours) { return std::min(.2,.03*std::max(0.,Hours)); }
+
 	// ── Guns and electronics ─────────────────────────────────────
 	// Dust doubles what a shot leaves in the gun, ash half as much again.
 	constexpr float Fouling(ESky Now, float Strength, float Cover)

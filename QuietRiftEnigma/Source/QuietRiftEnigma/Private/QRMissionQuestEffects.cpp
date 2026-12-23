@@ -11,6 +11,7 @@
 #include "QRLeaderComponent.h"
 #include "QRMapRules.h"
 #include "QRMissionErrand.h"
+#include "QRMissionPlaces.h"
 #include "QRMissionTaskRules.h"
 #include "QRMissionStranger.h"
 #include "QRMountHusbandryComponent.h"
@@ -52,20 +53,6 @@ namespace QRQuestDeeds
 		for (const float Turn : { 0.0f, 20.0f, -20.0f, 45.0f, -45.0f, 80.0f, -80.0f, 130.0f, -130.0f, 180.0f })
 			if (QRMissionErrand::Ground(World, From + FRotator(0.0f, Yaw + Turn, 0.0f).Vector() * Far, Out) && FMath::Abs(Out.Z - From.Z) < 2500.0) return true;
 		return false;
-	}
-
-	static FString FreeName(const UWorld* World, const UQRColonyStateComponent* Colony)
-	{
-		TSet<FString> Used;
-		for (const AQRNPCColonist* Person : UQRColonyActorIndex::Colonists(World)) Used.Add(Person->DisplayName.ToString());
-		if (Colony) for (const FQRSurvivorRecord& Person : Colony->SurvivorRecords) Used.Add(Person.DisplayName.ToString());
-		const int32 First = FMath::RandRange(0, QRCamp::NameCount - 1);
-		for (int32 I = 0; I < QRCamp::NameCount; ++I)
-		{
-			const FString Try = ANSI_TO_TCHAR(QRCamp::FirstNames[(First + I) % QRCamp::NameCount]);
-			if (!Used.Contains(Try)) return Try;
-		}
-		return ANSI_TO_TCHAR(QRCamp::FirstNames[First]);
 	}
 
 	// One more of us, weak and with a trade of their own.
@@ -130,7 +117,7 @@ void UQRMissionQuests::Do(FQRErrand& E, const QRQuest::Effect& Effect)
 	using namespace QRQuestDeeds;
 	AQRGameMode* Mode = Game();
 	UWorld* World = GetWorld();
-	if (!Mode || !World) return;
+	if (!Mode || !World || DoDeal(E, Effect)) return;
 	const std::string_view Word = QRQuest::WordOf(Effect);
 	const std::string_view Param(Effect.Param);
 	const float Value = float(Effect.Value);
@@ -242,12 +229,24 @@ void UQRMissionQuests::Do(FQRErrand& E, const QRQuest::Effect& Effect)
 			FVector At;
 			const FVector Beside = FRotator(0.0f, 140.0f * I, 0.0f).Vector() * 340.0;
 			if (!QRMissionErrand::Ground(World, Pod + Beside, At)) At = Pod + Beside;
-			const FString New = FreeName(World, Colony);
+			const FString New = QRMissionPlaces::FreeName(World, Colony);
 			AQRNPCColonist* Sleeper = Newcomer(World, FTransform(FRotator(0.0f, 140.0f * I + 180.0f, 0.0f), At + FVector(0.0, 0.0, 95.0)), Home, New, nullptr, 0.4f);
 			if (!Sleeper) continue;
 			if (I == 0) S.Subject = New;
 			// They know nobody else here: they walk home with whoever woke them.
 			if (AQRCharacter* By = Actor.Get(); By && Sleeper->Brain) Sleeper->Brain->OrderFollow(By);
+		}
+	}
+	else if (Word == "Arrive")
+	{
+		// They know the way: from the edge of what one sees, on foot, to the camp.
+		const float Yaw = S.Place.IsZero() || FVector::Dist2D(S.Place, Home) < 3000.0 ? FMath::FRandRange(0.0f, 360.0f) : float((S.Place - Home).Rotation().Yaw);
+		for (int32 I = 0; I < Effect.Value; ++I)
+		{
+			FVector At;
+			if (!Edge(World, Home, AppearCm, Yaw + 9.0f * I, At)) At = Home + FVector(200.0 * I, 300.0, 0.0);
+			Newcomer(World, FTransform(FRotator(0.0f, float((Home - At).Rotation().Yaw), 0.0f), At + FVector(0.0, 0.0, 95.0)), Home,
+				QRMissionPlaces::FreeName(World, Colony), nullptr, QRCamp::NewcomerHealth);
 		}
 	}
 	else if (Word == "Join")
@@ -327,10 +326,10 @@ void UQRMissionQuests::SpawnStranger(FQRErrand& E, bool bAgain)
 	FVector Colony;
 	if (!Mode || !World || !Mode->GetColonyAnchor(Colony)) return;
 	FQRErrandSaveData& S = E.Saved;
-	if (S.Subject.IsEmpty()) S.Subject = FreeName(World, Mode->ColonyState);
+	if (S.Subject.IsEmpty()) S.Subject = QRMissionPlaces::FreeName(World, Mode->ColonyState);
 	// Somebody out there is found where they lit their fire.
 	const QRQuest::Quest* Rule = RuleOf(E);
-	const bool bOutThere = Rule && QRTask::IsTask(*Rule);
+	const bool bOutThere = Rule && QRTask::OutThere(*Rule);
 	if (bOutThere && S.Where.IsZero()) S.Where = S.Place;
 
 	// They come from the place they speak of, where there is one.
@@ -355,7 +354,8 @@ void UQRMissionQuests::SpawnStranger(FQRErrand& E, bool bAgain)
 	Who->SetAppearance(Look);
 	Who->FinishSpawning(Pose);
 	FQRNPCMovement::SnapToGround(Who);
-	const bool bWalks = S.Step == QRMissionErrand::Chosen;
+	const QRQuest::Way* Way = WayOf(E);
+	const bool bWalks = Way && (!QRContract::Is(*Rule) || QRContract::Escorts(*Way));
 	if (bWalks) Who->SetMood(AQRMissionStranger::Waits);   // after a load: ask them to come along again
 	if (Who->Brain) Who->Brain->OrderHold(bWalks ? Start : Stand);
 	E.Stranger = Who;

@@ -93,7 +93,7 @@ bool AQRArmoryRackActor::TopUpMagazines()
 	const int32 Short = KitsStocked * QRDefence::KitRounds - RoundsIn;
 	const UQRDefenceDirector* Director = Short > 0 && HasAuthority() ? UQRDefenceDirector::Get(this) : nullptr;
 	if (!Director) return false;
-	AActor* Source = Director->RoundsNear(KitRoundsId(), GetActorLocation(), QRDefence::StoreReachCm);
+	AActor* Source = Director->RoundsNear(KitRoundsId(), GetActorLocation(), QRDefence::StoreReachCm, true);   // good ones only
 	const int32 Got = Source ? Director->DrawRounds(Source, KitRoundsId(), FMath::Min(Short, QRDefence::KitRounds)) : 0;
 	SetRoundsIn(RoundsIn + Got);
 	return Got > 0;

@@ -23,13 +23,21 @@ namespace QRStoryText
 	inline bool IsOpen(const FQRStoryBoard& Story,int32 Mission)
 	{
 		return Mission>=0 && !((Story.Finished>>Mission)&1) &&
-			(Mission==Story.Mission || QRStory::WayOpen(Mission,Story.Mission,QRStory::Mask(Story.Finished),0u));
+			(Mission==Story.Mission || (QRStory::IsWay(Mission) && ((Story.Ways>>(Mission-QRStory::FirstWay))&1)));
 	}
 
 	// The same as LineMet for any open chapter.
 	inline bool LineMetOf(const FQRStoryBoard& Story,int32 Mission,int32 Index)
 	{
 		return QRStory::IsWay(Mission) ? (Story.WayBits>>((Mission-QRStory::FirstWay)*QRStory::MaxLines+Index))&1 : LineMet(Story,Index);
+	}
+
+	// Everything the page of the last undertaking shows, to tell whether it changed.
+	inline FString RootWords(const FQRStoryBoard& Story)
+	{
+		FString Out=FString::Printf(TEXT("%d %d %d "),Story.Mission,int32(Story.Root.Stage),int32(Story.Root.Way))+Story.Root.Status+FString::Join(Story.Root.Shut,TEXT("|"));
+		for (const FQRRootRow& Site : Story.Root.Sites) Out+=Site.Name+Site.Words+FString::FromInt(Site.Orders);
+		return Out;
 	}
 
 	// "3 / 4", "Done" or nothing for a yes-or-no line still open.
@@ -54,10 +62,13 @@ namespace QRStoryText
 	{
 		FString Out=Words(Row.Hint);
 		const int32 Index=QRStory::Find(Row.Id);
+		// The last undertaking: what is next is worked out by the host.
+		if (Index==QRStory::RootHold && Index==Story.Mission && !Story.Root.Status.IsEmpty())
+			return Story.Root.Status+(bInJournal ? FString() : FString(TEXT(" The journal (K) has all of it under Story.")));
 		// The night after the council asks for more on some courses.
-		const FString Night=Index==QRStory::Council+1 ? Words(QRStory::HoldHint(QRStory::Ending(Story.Ending))) : FString();
+		const FString Night=Index==QRStory::LastNight ? Words(QRStory::HoldHint(QRStory::Ending(Story.Ending))) : FString();
 		if (!Night.IsEmpty()) Out+=TEXT(" ")+Night;
-		if (QRStory::IsWay(Index) && !bInJournal) Out+=TEXT(" This is one of three ways: the journal (K) lists them all under Story.");
+		if (QRStory::IsWay(Index) && !bInJournal) Out+=TEXT(" There are other ways to the council: the journal (K) lists them all under Story.");
 		if (Story.bHasPlace && Reader)
 		{
 			const FVector To=Story.Place-Reader->GetActorLocation();

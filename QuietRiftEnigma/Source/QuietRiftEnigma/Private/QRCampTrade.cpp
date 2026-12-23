@@ -55,6 +55,8 @@ int32 AQRFactionCamp::PriceOf(const UQRItemInstance* Item, bool bTheirs) const
 	if (!bTheirs && QRCampShelf::IsFood(Item) && !QRCampFood::Usable(Item->SpoilProgress)) return 0;
 	const float Order = QRTrade::Condition(Item->Durability, Item->Definition->MaxDurability);
 	int32 Basis = QRCampShelf::Worth(Item->Definition->ItemId);
+	// Rough rounds bring half, match rounds twice as much (ours). Good ones, and all else, stay.
+	if (Item->IsCartridge() && Basis > 0) Basis = FMath::Max(1, FMath::RoundToInt32(Basis * UQRItemInstance::LoadWorth(Item->GetLoad())));
 	// Kits and reference parts have no price. They only lie here because they
 	// were taken from us, and this is what it costs to get one back (ours).
 	if (bTheirs && Basis <= 0) Basis = 40;

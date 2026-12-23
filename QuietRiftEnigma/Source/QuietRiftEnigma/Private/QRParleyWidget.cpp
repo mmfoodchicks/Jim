@@ -4,6 +4,7 @@
 #include "QRCharacter.h"
 #include "QRColonyBoardComponent.h"
 #include "QRFactionCamp.h"
+#include "QRMissionSheetWidget.h"
 #include "QRRefugee.h"
 #include "QRSurvivalComponent.h"
 #include "QRUIInput.h"
@@ -193,6 +194,10 @@ TSharedRef<SWidget> UQRParleyWidget::RebuildWidget()
 		AddOption(NewcomerOptions, NSLOCTEXT("QR", "NewcomerGo", "We have no room. You have to move on."))
 			->OnClicked.AddDynamic(this, &UQRParleyWidget::HandleSendOn);
 		GateOptions = Column;
+		ContractButton = AddOption(Column, FText::GetEmpty());
+		ContractButton->OnClicked.AddDynamic(this, &UQRParleyWidget::HandleContract);
+		ContractLabel = Cast<UTextBlock>(ContractButton->GetChildAt(0));
+		ContractButton->SetVisibility(ESlateVisibility::Collapsed);
 		AddOption(Column, NSLOCTEXT("QR", "ParleyWho", "Who are you people?"))
 			->OnClicked.AddDynamic(this, &UQRParleyWidget::HandleWho);
 		UButton* Trade = AddOption(Column, FText::GetEmpty());
@@ -225,13 +230,7 @@ void UQRParleyWidget::Greet(AQRNPCActor* Who)
 		QRParleyPanel::Write(CaptionText, TEXT("AT THE EDGE OF THE CAMP"));
 		Say(QRParleyPanel::Spoken(QRCamp::Of(static_cast<QRCamp::Why>(Asking->Reason)).Ask));
 	}
-	if (const AQRFactionCamp* Theirs = Camp())
-	{
-		const QRCamp::KindRow& Row = QRCamp::Of(Theirs->Kind());
-		const EQRFactionStance Stance = Theirs->Stance();
-		Say(QRParleyPanel::Spoken(Stance == EQRFactionStance::Hostile ? Row.Sour
-			: Theirs->OnGoodTerms() ? Row.Friend : Row.Hello));
-	}
+	if (const AQRFactionCamp* Theirs = Camp()) Say(TEXT("\"") + Theirs->Greeting() + TEXT("\""));
 	RefreshStatus();
 }
 
@@ -261,6 +260,12 @@ void UQRParleyWidget::RefreshStatus()
 	QRParleyPanel::Write(TrustLabel, FString::Printf(TEXT("Trust    %d    •    %s"),
 		FMath::RoundToInt(Trust), *StandingWord(Stance)));
 	QRParleyPanel::Write(StatusText, StandingLine(Stance) + TEXT("\n") + NeedsLine(Theirs->Larder));
+	// One note for each person who asks for something; they hold it until the
+	// end, so it is also where one says that it is done.
+	const FQRQuestNote* Asks = UQRMissionSheetWidget::NoteOf(this, Envoy.Get());
+	ContractAsked = Asks ? Asks->Id : FName();
+	if (ContractButton) ContractButton->SetVisibility(Asks ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
+	if (Asks) QRParleyPanel::Write(ContractLabel, FString::Printf(TEXT("\"%s\"  -  %s"), *Asks->Title, Asks->Ways.Num() > 1 ? TEXT("hear what they ask of you") : TEXT("tell them how it stands")));
 	QRParleyPanel::Write(TradeLabel, Theirs->OnGoodTerms() ? TEXT("Let us trade, or give you a hand.")
 		: TEXT("We brought something you may need."));
 	if (TrustBar)
@@ -311,7 +316,7 @@ FReply UQRParleyWidget::NativeOnPreviewKeyDown(const FGeometry& Geometry, const 
 void UQRParleyWidget::HandleWho()
 {
 	QRUISound::PlayClick(this);
-	if (const AQRFactionCamp* Theirs = Camp()) Say(QRParleyPanel::Spoken(QRCamp::Of(Theirs->Kind()).Who));
+	if (const AQRFactionCamp* Theirs = Camp()) Say(TEXT("\"") + Theirs->WhoTheyAre() + TEXT("\""));
 	else if (const AQRRefugee* Asking = Newcomer.Get())
 	{
 		Say(QRParleyPanel::Spoken(QRCamp::Of(static_cast<QRCamp::Why>(Asking->Reason)).Tell));
@@ -326,6 +331,15 @@ void UQRParleyWidget::HandleTakeIn()
 void UQRParleyWidget::HandleSendOn()
 {
 	if (LingerFor <= 0.0f) Order(QRParley::SendOn, FGuid());
+}
+
+void UQRParleyWidget::HandleContract()
+{
+	QRUISound::PlayClick(this);
+	AQRCharacter* Me = Cast<AQRCharacter>(GetOwningPlayerPawn());
+	const FName About = ContractAsked;
+	Close();
+	UQRMissionSheetWidget::Open(Me, About);
 }
 
 void UQRParleyWidget::HandleBye()

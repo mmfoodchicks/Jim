@@ -230,13 +230,8 @@ void UQRAmmoHUDWidget::RefreshAll()
 				: FString::Printf(TEXT("/ %d"), Weapon->GetReserveAmmo());
 		}
 		if (Weapon->FoulingFactor > QRCombatRules::FoulingGrace) R += TEXT("   fouled");
-		// A bow says which arrow is on the string.
-		if (Weapon->WeaponType == EQRWeaponType::Bow && !Weapon->GetReloadAmmoId().IsNone())
-		{
-			const UQRItemDefinition* ArrowDef = UQRItemDefinition::FindById(Weapon->GetReloadAmmoId());
-			R += TEXT("   ") + ((ArrowDef && !ArrowDef->DisplayName.IsEmpty())
-				? ArrowDef->DisplayName.ToString() : FQRItemCatalog::DisplayNameOf(Weapon->GetReloadAmmoId()).ToString());
-		}
+		// The arrow on the string, or rounds that are not plain good ones.
+		if (const FString Kind = Weapon->GetKindNote().ToString(); !Kind.IsEmpty()) R += TEXT("   ") + Kind;
 		// The count is gone while jammed: say how to get it back.
 		if (Weapon->bIsJammed) R = Weapon->IsClearingJam() ? TEXT("Clearing the jam") : TEXT("Press R to clear");
 		ReserveText->SetText(FText::FromString(R));

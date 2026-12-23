@@ -7,12 +7,15 @@
 #include "QRColonyStateComponent.h"
 #include "QRFactionCamp.h"
 #include "QRGameMode.h"
+#include "QRLegacyDirector.h"
+#include "QRLegacyRules.h"
 #include "QRMapRules.h"
 #include "QRMissionDirector.h"
 #include "QRNPCBrainComponent.h"
 #include "QRNPCColonist.h"
 #include "QRNPCMovement.h"
 #include "QRRefugee.h"
+#include "QRSaveSnapshotLibrary.h"
 #include "QRSurvivalComponent.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -37,17 +40,6 @@ namespace QRNewcomers
 		return Who && !Who->IsActorBeingDestroyed() && Who->Survival && !Who->Survival->bIsDead;
 	}
 
-	// Walkable ground at XY.
-	static bool Ground(const UWorld* World, const FVector& XY, FVector& Out)
-	{
-		FHitResult Hit;
-		FCollisionQueryParams Query(SCENE_QUERY_STAT(QRNewcomerGround), false);
-		if (!World->LineTraceSingleByObjectType(Hit, FVector(XY.X, XY.Y, XY.Z + 200000.0), FVector(XY.X, XY.Y, XY.Z - 200000.0),
-			FCollisionObjectQueryParams(ECC_WorldStatic), Query) || Hit.ImpactNormal.Z < 0.7f) return false;
-		Out = Hit.ImpactPoint;
-		return true;
-	}
-
 	// A first name nobody here has or had: the record of the dead stays clear.
 	static FString Name(const UWorld* World, const UQRColonyStateComponent* Colony, uint32 Seed)
 	{
@@ -70,6 +62,17 @@ namespace QRNewcomers
 	{
 		if (Mode && Mode->MissionDirector) Mode->MissionDirector->TellAll(Line);
 	}
+}
+
+
+bool UQRNeighbourDirector::Ground(const UWorld* World, const FVector& XY, FVector& Out)
+{
+	FHitResult Hit;
+	FCollisionQueryParams Query(SCENE_QUERY_STAT(QRNewcomerGround), false);
+	if (!World || !World->LineTraceSingleByObjectType(Hit, FVector(XY.X, XY.Y, XY.Z + 200000.0), FVector(XY.X, XY.Y, XY.Z - 200000.0),
+		FCollisionObjectQueryParams(ECC_WorldStatic), Query) || Hit.ImpactNormal.Z < 0.7f) return false;
+	Out = Hit.ImpactPoint;
+	return true;
 }
 
 
@@ -187,7 +190,17 @@ void UQRNeighbourDirector::Look()
 	const double Now = Mode->GetTotalGameHours();
 	const float Hours = LastHours < 0.0 ? 0.0f : static_cast<float>(FMath::Clamp(Now - LastHours, 0.0, 24.0));
 	LastHours = Now;
+	UQRLegacyDirector* Legacy = UQRLegacyDirector::Get(this);
+	if (Legacy) Legacy->Look(Now, Hours, *this);
 
+	// Nobody lives here any more, and nobody answers them: the place is theirs.
+	if (Record.Count > 0 && Record.HoursToArrive <= 0.0f &&
+		Record.HoursWaiting + Hours >= QRLegacy::MoveInHours && Legacy && Legacy->IsOver())
+	{
+		if (People.IsEmpty()) Arrive(true);
+		MoveIn(false);
+		return;
+	}
 	QRCamp::Group Clock{ Record.Count, Record.HoursToArrive, Record.HoursWaiting, Record.HoursSince };
 	const bool bOnTheWay = Record.Count > 0 && Record.HoursToArrive > 0.0f;
 	const QRCamp::Beat Beat = QRCamp::Tick(Clock, Hours, bAsked, bOnTheWay && RaidersAbout());
@@ -201,6 +214,7 @@ void UQRNeighbourDirector::Look()
 	case QRCamp::Beat::Arrive:  Arrive(false); return;
 	case QRCamp::Beat::GiveUp:
 		QRNewcomers::TellAll(Mode, NSLOCTEXT("QR", "NewcomersGaveUp", "The people at the edge of the camp have gone. Nobody gave them an answer."));
+		if (IsVisit() && Legacy) Legacy->NoteRefused(Record.FromCamp, false);
 		WalkOff();
 		return;
 	default: break;
@@ -257,6 +271,10 @@ void UQRNeighbourDirector::SetOut(bool bForStory)
 	}
 	if (Count <= 0) return;
 	Record.Count         = Count;
+	Record.Known.Reset();
+	// Out of a camp our own people made: some of them we know.
+	if (UQRLegacyDirector* Legacy = From && From->IsOurOwn() ? UQRLegacyDirector::Get(this) : nullptr)
+		Record.Known = Legacy->TakeFrom(Record.FromCamp, Count);
 	Record.Reason        = static_cast<uint8>(Reason);
 	Record.HoursToArrive = QRCamp::WalkHours;
 	Record.HoursWaiting  = 0.0f;
@@ -265,12 +283,40 @@ void UQRNeighbourDirector::SetOut(bool bForStory)
 }
 
 
+bool UQRNeighbourDirector::Send(const AQRFactionCamp* From, QRCamp::Why Reason, const TArray<FQRNPCSaveData>& Known, int32 Many)
+{
+	const int32 Count = Known.IsEmpty() ? Many : Known.Num();
+	if (Record.Count > 0 || Count <= 0) return false;
+	Record.Count         = Count;
+	Record.Known         = Known;
+	Record.FromCamp      = From && From->Sim ? From->Sim->CampId : NAME_None;
+	Record.Reason        = static_cast<uint8>(Reason);
+	Record.HoursToArrive = QRCamp::WalkHours;
+	Record.HoursWaiting  = 0.0f;
+	UE_LOG(LogTemp, Log, TEXT("[QRNeighbours] %d set out from '%s' for the colony (reason %d)"), Count, *Record.FromCamp.ToString(), static_cast<int32>(Reason));
+	return true;
+}
+
+
+bool UQRNeighbourDirector::IsVisit() const
+{
+	const QRCamp::Why Reason = static_cast<QRCamp::Why>(Record.Reason);
+	return Record.Count > 0 && !Record.FromCamp.IsNone() && (Reason == QRCamp::Why::Home || Reason == QRCamp::Why::Empty);
+}
+
+
+const FQRNPCSaveData* UQRNeighbourDirector::KnownAs(const FString& Name) const
+{
+	return Record.Known.FindByPredicate([&Name](const FQRNPCSaveData& Person) { return Person.DisplayName.ToString() == Name; });
+}
+
+
 bool UQRNeighbourDirector::Edge(const FVector& From, double Far, float Yaw, FVector& Out) const
 {
 	for (const float Turn : { 0.0f, 20.0f, -20.0f, 45.0f, -45.0f, 80.0f, -80.0f, 130.0f, -130.0f, 180.0f })
 	{
 		const FVector Dir = FRotator(0.0f, Yaw + Turn, 0.0f).Vector();
-		if (QRNewcomers::Ground(GetWorld(), From + Dir * Far, Out) && FMath::Abs(Out.Z - From.Z) < 2500.0) return true;
+		if (Ground(GetWorld(), From + Dir * Far, Out) && FMath::Abs(Out.Z - From.Z) < 2500.0) return true;
 	}
 	return false;
 }
@@ -281,7 +327,13 @@ void UQRNeighbourDirector::Arrive(bool bAgain)
 	const AQRGameMode* Mode = Game();
 	UWorld* World = GetWorld();
 	FVector Colony;
-	if (!Mode || !World || !Mode->GetColonyAnchor(Colony)) return;
+	if (!Mode || !World) return;
+	if (!Mode->GetColonyAnchor(Colony))
+	{
+		// Not even a store is left. Whoever wants the empty camp still finds the place.
+		if (Record.Reason != static_cast<uint8>(QRCamp::Why::Empty)) return;
+		Colony = Mode->GetStartAnchor();
+	}
 
 	if (!bAgain) ++Record.Groups;
 	const uint32 Dice = QRCamp::GroupSeed(GetTypeHash(Record.FromCamp.ToString()), Record.Groups);
@@ -299,7 +351,7 @@ void UQRNeighbourDirector::Arrive(bool bAgain)
 	{
 		const FVector Beside = Across * QRNewcomers::ApartCm * (I - 0.5 * (Record.Count - 1));
 		FVector At;
-		if (!QRNewcomers::Ground(World, Start + Beside, At)) At = Start;
+		if (!Ground(World, Start + Beside, At)) At = Start;
 		const FTransform Pose(FRotator(0.0f, Side + 180.0f, 0.0f), At + FVector(0.0, 0.0, 95.0));
 		AQRRefugee* Person = World->SpawnActorDeferred<AQRRefugee>(AQRRefugee::StaticClass(), Pose, nullptr, nullptr,
 			ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn);
@@ -312,6 +364,12 @@ void UQRNeighbourDirector::Arrive(bool bAgain)
 		Look.Preset   = QRAppearance::SurvivorPreset();
 		Look.BodyType = QRAppearance::BodyTypeForName(Who);
 		Look.Seed     = QRAppearance::SeedForName(Who);
+		if (Record.Known.IsValidIndex(I))
+		{
+			UQRLegacyDirector::Dress(Record.Known[I], Look);
+			Person->DisplayName = Record.Known[I].DisplayName;
+			Person->Called      = Person->DisplayName.ToString();
+		}
 		Person->SetAppearance(Look);
 		Person->FinishSpawning(Pose);
 		FQRNPCMovement::SnapToGround(Person);
@@ -323,6 +381,21 @@ void UQRNeighbourDirector::Arrive(bool bAgain)
 	const FText Way = FText::FromString(ANSI_TO_TCHAR(QRMap::Compass(QRMap::BearingDeg(
 		QRMap::EastOf(Stand.X) - QRMap::EastOf(Colony.X), QRMap::NorthOf(Stand.Y) - QRMap::NorthOf(Colony.Y)))));
 	const FString Theirs = Origin();
+	if (Record.Known.Num() > 0)
+	{
+		const FText First = Record.Known[0].DisplayName;
+		QRNewcomers::TellAll(Mode, Record.Count > Record.Known.Num()
+			? FText::Format(NSLOCTEXT("QR", "SomeOwnCome", "{0} and {1} more are walking up to your camp from the {2}. Some of them used to live here."), First, FText::AsNumber(Record.Count - 1), Way)
+			: Record.Count > 1
+			? FText::Format(NSLOCTEXT("QR", "OwnCome", "{0} and {1} more are walking up to your camp from the {2}. They used to live here."), First, FText::AsNumber(Record.Count - 1), Way)
+			: FText::Format(NSLOCTEXT("QR", "OwnOneComes", "{0} is walking up to your camp from the {1}. They used to live here."), First, Way));
+		return;
+	}
+	if (Record.Reason == static_cast<uint8>(QRCamp::Why::Empty))
+	{
+		QRNewcomers::TellAll(Mode, FText::Format(NSLOCTEXT("QR", "SettlersCome", "Strangers are walking up to the empty camp from the {0}. They are looking for a roof."), Way));
+		return;
+	}
 	QRNewcomers::TellAll(Mode, Theirs.IsEmpty()
 		? FText::Format(NSLOCTEXT("QR", "NewcomersCome", "Strangers are walking up to your camp from the {0}. They want to talk."), Way)
 		: FText::Format(NSLOCTEXT("QR", "NewcomersComeFrom", "People from {1} are walking up to your camp from the {0}. They want to talk."),
@@ -347,11 +420,15 @@ void UQRNeighbourDirector::WalkOff()
 		Person->SetLifeSpan(QRNewcomers::GoneSeconds);
 	}
 	People.Reset();
+	const bool bVisit = IsVisit();
+	const bool bNoCamp = Record.FromCamp.IsNone() || Record.Reason == static_cast<uint8>(QRCamp::Why::Empty);
 	Record.Count = 0;
+	Record.Known.Reset();
+	if (bVisit) return;   // they go back to where they live
 
 	// Raiders take anybody, but a group that left no camp behind gives them
 	// nobody for nothing: the story sends those again and again.
-	if (Record.FromCamp.IsNone()) return;
+	if (bNoCamp) return;
 	AQRFactionCamp* Raiders = nullptr;
 	double Best = TNumericLimits<double>::Max();
 	for (TActorIterator<AQRFactionCamp> It(GetWorld()); It; ++It)
@@ -381,14 +458,35 @@ FString UQRNeighbourDirector::Answer(AQRCharacter* Player, int32 Action, bool& b
 	{
 		Record.SentAway += Record.Count;
 		++Record.Answered;
+		const bool bVisit = IsVisit();
+		if (UQRLegacyDirector* Legacy = bVisit ? UQRLegacyDirector::Get(this) : nullptr) Legacy->NoteRefused(Record.FromCamp, true);
 		WalkOff();
 		if (Colony) Colony->ApplyColonyMoraleEvent(QRCamp::SentAwayMorale);
+		if (bVisit)
+		{
+			QRNewcomers::TellAll(Mode, NSLOCTEXT("QR", "OwnSentOn", "The people who used to live here were sent away again. They go back to their own camp."));
+			bDone = true;
+			return TEXT("\"So that is how it is. Then we know.\"");
+		}
 		QRNewcomers::TellAll(Mode, NSLOCTEXT("QR", "NewcomersSentOn", "The people at the edge of the camp were sent away. Some of the camp did not like to see it."));
 		bDone = true;
 		return TEXT("\"Then we will go to people who ask fewer questions.\"");
 	}
 	if (Action != QRParley::TakeIn) return TEXT("They did not understand that.");
+	MoveIn(true);
+	bDone = true;
+	return TEXT("\"Thank you. Show us where to put our hands.\"");
+}
 
+
+void UQRNeighbourDirector::MoveIn(bool bAsked)
+{
+	AQRGameMode* Mode = Game();
+	UWorld* World = GetWorld();
+	if (!Mode || !World) return;
+	UQRColonyStateComponent* Colony = Mode->ColonyState;
+	UQRLegacyDirector* Legacy = UQRLegacyDirector::Get(this);
+	const bool bVisit = IsVisit();
 	AQRFactionCamp* From = CampOf(Record.FromCamp);
 	const QRCamp::Kind Kind = From ? From->Kind() : QRCamp::Kind::Scavengers;
 	const uint32 Dice = QRCamp::GroupSeed(GetTypeHash(Record.FromCamp.ToString()), Record.Groups);
@@ -406,7 +504,8 @@ FString UQRNeighbourDirector::Answer(AQRCharacter* Player, int32 Action, bool& b
 		Look.Seed     = Was->Appearance.Seed;
 		const float Missing = Was->Survival->MaxHealth - Was->Survival->Health;
 		const uint32 Theirs = QRCamp::GroupSeed(Dice, I);
-		const FString Name = QRNewcomers::Name(World, Colony, Theirs);
+		const FQRNPCSaveData* Known = Was->Called.IsEmpty() ? nullptr : KnownAs(Was->Called);
+		const FString Name = Known ? Was->Called : QRNewcomers::Name(World, Colony, Theirs);
 		Was->bLeaving = true;
 		Was->Destroy();
 
@@ -419,6 +518,17 @@ FString UQRNeighbourDirector::Answer(AQRCharacter* Player, int32 Action, bool& b
 		Person->ColonistRole = static_cast<EQRNPCRole>(QRCamp::JobOf(Kind, Theirs));
 		Person->bRecruited   = true;
 		Person->SavedMorale  = QRCamp::NewcomerMorale;
+		if (Known)
+		{
+			// The same person: what they can do, and what they thought of us.
+			FQRSaveSnapshot::ApplyCareer(Person->ColonistRole, Person->Career, *Known);
+			Person->Rapport     = Known->Rapport;
+			Person->Need        = static_cast<EQRSurvivorNeed>(Known->SurvivorNeed);
+			Person->bNeedMet    = Known->bNeedMet;
+			Person->SavedMorale = QRLegacy::BackMorale;
+			Person->Career.StayUntilHour = Mode->GetTotalGameHours() + QRMorale::PromiseHours;
+			if (Legacy) Legacy->NoteHome(Record.FromCamp, Name);
+		}
 		Person->SetAppearance(Look);
 		Person->FinishSpawning(Pose);
 		if (Person->Survival) Person->Survival->DrainHealth(FMath::Clamp(Missing, 0.0f, Person->Survival->MaxHealth * 0.9f));
@@ -426,9 +536,12 @@ FString UQRNeighbourDirector::Answer(AQRCharacter* Player, int32 Action, bool& b
 	}
 	Record.TakenIn += Joined.Num();
 	++Record.Answered;
+	const bool bKnown = Record.Known.Num() > 0;
+	if (bVisit && From && Joined.Num() > 0) From->LetGo(static_cast<QRCamp::Why>(Record.Reason), 0, Joined.Num());
 	Record.Count = 0;
-	if (Colony) Colony->ApplyColonyMoraleEvent(QRCamp::TakenInMorale);
-	if (From)
+	Record.Known.Reset();
+	if (Colony) Colony->ApplyColonyMoraleEvent(bKnown ? QRLegacy::BackCampMorale : QRCamp::TakenInMorale);
+	if (From && !bVisit)
 	{
 		if (From->MayRaidColony()) { if (From->Sim) From->Sim->ModifyHostility(QRCamp::TakenInHeat); }
 		else if (QRCamp::Talks(From->Kind())) From->ChangeTrust(QRCamp::TakenInTrust);
@@ -437,19 +550,25 @@ FString UQRNeighbourDirector::Answer(AQRCharacter* Player, int32 Action, bool& b
 	{
 		const FString Last = Joined.Pop();
 		const FString Names = Joined.IsEmpty() ? Last : FString::Join(Joined, TEXT(", ")) + TEXT(" and ") + Last;
-		QRNewcomers::TellAll(Mode, FText::Format(
-			NSLOCTEXT("QR", "NewcomersJoined", "Joined the camp    /    {0}. They are hungry and tired, and they need somewhere to sleep."),
+		QRNewcomers::TellAll(Mode, FText::Format(!bAsked
+			? NSLOCTEXT("QR", "NewcomersSettled", "Nobody answered, so they moved in    /    {0}. The camp is theirs as much as yours now.") : bKnown
+			? NSLOCTEXT("QR", "OwnBack", "Back home    /    {0}. They need somewhere to sleep.")
+			: NSLOCTEXT("QR", "NewcomersJoined", "Joined the camp    /    {0}. They are hungry and tired, and they need somewhere to sleep."),
 			FText::FromString(Names)));
 	}
-	bDone = true;
-	return TEXT("\"Thank you. Show us where to put our hands.\"");
 }
 
 
 void UQRNeighbourDirector::LostOne(AQRRefugee* Who, AQRCharacter* By)
 {
 	People.Remove(Who);
+	const bool bVisit = IsVisit();
 	Record.Count = FMath::Max(0, Record.Count - 1);
+	if (Who && KnownAs(Who->Called))
+	{
+		if (UQRLegacyDirector* Legacy = UQRLegacyDirector::Get(this)) Legacy->NoteDead(bVisit ? Record.FromCamp : FName(), Who->Called);
+		Record.Known.RemoveAll([Who](const FQRNPCSaveData& Person) { return Person.DisplayName.ToString() == Who->Called; });
+	}
 	const AQRGameMode* Mode = Game();
 	if (!By || !Mode) return;
 	if (UQRColonyStateComponent* Colony = Mode->ColonyState) Colony->ApplyColonyMoraleEvent(QRCamp::KilledMorale);

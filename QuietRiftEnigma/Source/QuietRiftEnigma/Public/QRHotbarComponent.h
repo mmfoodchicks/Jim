@@ -195,6 +195,8 @@ private:
 	// from re-entering itself.
 	bool bPruning = false;
 
+	// Choosing and binding only point at things, so they carry no number
+	// (UQRInventoryComponent::Ask): the last one sent is the one that counts.
 	UFUNCTION(Server, Reliable)
 	void Server_SelectSlot(int32 SlotIndex);
 
@@ -202,7 +204,7 @@ private:
 	void Server_RequestBind(int32 SlotIndex, UQRItemInstance* Item);
 
 	UFUNCTION(Server, Reliable)
-	void Server_RequestDrop(UQRItemInstance* Item);
+	void Server_RequestDrop(int32 Number, UQRItemInstance* Item);
 
 	// The wheel steps on the server so rapid scrolling counts from the
 	// server's current target, not a stale replicated one.
@@ -240,6 +242,7 @@ private:
 	int32 SwapTargetSlot = -1;
 
 	FTimerHandle SwapTimer;
+	bool bReached = false;   // the thing wanted has just been got out of the pack
 	void BeginOrRetargetSwap(int32 Target);
 	void OnSwapMidpoint();
 	void OnSwapFinished();

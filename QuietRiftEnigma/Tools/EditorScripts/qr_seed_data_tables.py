@@ -276,6 +276,17 @@ BOARD_PIECES = [
 ]
 
 
+# The wash stand with a mirror (2026-12-23): where the look can be changed after
+# the start. AQRWashStand::Plan carries the same row; test_progression.py
+# compares the two. The actor builds its own look (ART_NEEDED.md).
+WASH_CLASS = "/Script/QuietRiftEnigma.QRWashStand"
+WASH_PIECES = [
+    # (RowId, DisplayName, MeshObjectPath, RequiredTechNodeId, [(ItemId, Qty), ...])
+    ("BLD_WASH_STAND", "Wash Stand", "/Engine/BasicShapes/Cube.Cube", "TN_BASIC_TOOLING",
+     [("MAT_GLASSBARK_PLANK", 3), ("MAT_SCRAP_METAL", 1), ("MAT_BINDING_ROPE", 1)]),
+]
+
+
 # The escape craft (MQ_025, 2026-12-22). AQREscapeCraft::Plan carries the same
 # row for a table that has not been seeded again; test_progression.py compares
 # the two. The three ship parts are fitted by hand afterwards, so they are not
@@ -416,6 +427,7 @@ def seed_build_catalog(overwrite=False):
     wanted = ({r[0] for r in rows} | {g[0] for g in GAMEPLAY_PIECES}
               | {st[0] for st in STATION_PIECES} | {p[0] for p in POWER_PIECES}
               | {b[0] for b in BOARD_PIECES} | {c[0] for c in CRAFT_PIECES}
+              | {w[0] for w in WASH_PIECES}
               | {f[0] for f in FOOD_PIECES} | {d[0] for d in DEFENCE_PIECES}
               | {g[0] for g in GATE_PIECES} | {p[0] for p in PEN_PIECES})
     if not overwrite and wanted.issubset(existing):
@@ -445,6 +457,9 @@ def seed_build_catalog(overwrite=False):
     for row_id, pretty, obj_path, node, costs in BOARD_PIECES:
         lines.append('{},"{}",Structural,"{}","{}",{},"{}"'.format(
             row_id, pretty, obj_path, _cost_cell(costs), node, BOARD_CLASS))
+    for row_id, pretty, obj_path, node, costs in WASH_PIECES:
+        lines.append('{},"{}",Structural,"{}","{}",{},"{}"'.format(
+            row_id, pretty, obj_path, _cost_cell(costs), node, WASH_CLASS))
     for row_id, pretty, obj_path, node, costs in CRAFT_PIECES:
         lines.append('{},"{}",Structural,"{}","{}",{},"{}"'.format(
             row_id, pretty, obj_path, _cost_cell(costs), node, CRAFT_CLASS))
@@ -465,7 +480,7 @@ def seed_build_catalog(overwrite=False):
 
     unreal.EditorAssetLibrary.save_loaded_asset(dt)
     total = (len(rows) + len(GAMEPLAY_PIECES) + len(STATION_PIECES)
-             + len(POWER_PIECES) + len(BOARD_PIECES) + len(CRAFT_PIECES)
+             + len(POWER_PIECES) + len(BOARD_PIECES) + len(WASH_PIECES) + len(CRAFT_PIECES)
              + len(FOOD_PIECES) + len(DEFENCE_PIECES) + len(GATE_PIECES) + len(PEN_PIECES))
     print("[seed-dt] DT_BuildCatalog : {} rows ({} gameplay pieces, {} "
           "stations)".format(total, len(GAMEPLAY_PIECES), len(STATION_PIECES)))

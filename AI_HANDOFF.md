@@ -12,7 +12,7 @@ First commit `4a068968`; everything on the branch after `0099a3c3` (the last bui
 
 **After pulling:** build, open the editor, run `qr_update.py` (`run()`), restart the editor. `run(maps=True)` with `L_DevTest` open for sky, dressing, nav, village and the prologue ship. Details: [MANUAL_EDITOR_TASKS.md](MANUAL_EDITOR_TASKS.md).
 
-**Direction from the user (2026-12-22):** code the whole game before any more art ([CODE_BACKLOG.md](CODE_BACKLOG.md), [ART_NEEDED.md](ART_NEEDED.md)). ATLAS is parked. The prologue, farming and leader missions stay in. Codex is offline, so art and code are both Claude's. Six agents in all while it is code: four Opus that build, two Fable that only review.
+**Direction from the user (2026-12-22):** code the whole game before any more art ([CODE_BACKLOG.md](CODE_BACKLOG.md), [ART_NEEDED.md](ART_NEEDED.md)). ATLAS is parked. The prologue, farming and leader missions stay in. Codex is offline, so art and code are both Claude's. Four agents in all (user, 2026-12-23): the main session, two builders and one Fable agent that only reviews.
 
 | Area | What it does now | Report |
 |---|---|---|
@@ -30,14 +30,19 @@ First commit `4a068968`; everything on the branch after `0099a3c3` (the last bui
 | Defence, raids | Watch post, safe room, rally point, ammunition locker, gate; raiders come for something, break in, fill a sack and run; walls break and mend; a report in the journal | [23](Audits/2026-12-22/23_base_defence.md) |
 | Player, inventory | Item numbers in one table (`DT_ItemStats.csv`). Stacks merge, packs swap with contents, clothes and armour wear, use and fit from the item menu. Breath, load, footsteps, crouch, vault, clear refusals. Reviewed by Fable | [13](Audits/2026-12-22/13_player_inventory_review.md) |
 | Prologue | Reviewed and hardened. A new survival world wakes beside cradle 614 (`AQRSurfaceWake`) | [11](Audits/2026-12-22/11_prologue_review.md) |
-| Main story | All 30 missions playable, three endings today: settle, rescue by beacon, escape craft. Story section in the journal (`UQRStoryDirector`, `QRStoryRules.h`) | [12](Audits/2026-12-22/12_main_questline.md), [17](Audits/2026-12-22/17_camps_trade_endings.md) |
+| Main story | All 30 missions playable, five ways it can end: settle, rescue by beacon, escape craft, Root Cause at the Remnant sites, or a colony nobody lives in any more. Story section in the journal (`UQRStoryDirector`, `QRStoryRules.h`, `QRRootCauseRules.h`, `UQRLegacyDirector`) | [12](Audits/2026-12-22/12_main_questline.md), [17](Audits/2026-12-22/17_camps_trade_endings.md), [28](Audits/2026-12-22/28_remnants_and_endings.md), [31](Audits/2026-12-22/31_breakaway_and_collapse.md) |
 | Other camps | An envoy at the gate who talks and barters by value, trust in words, refugees, the capital's posts that stand and fall, the beacon | [17](Audits/2026-12-22/17_camps_trade_endings.md) |
-| Missions | 25 side quests with choices that cost something, 12 kinds of repeatable work the camp really needs, answers for guests too (`UQRMissionQuests`) | [27](Audits/2026-12-22/27_missions.md) |
+| Missions | 25 side quests with choices that cost something, 12 kinds of repeatable work the camp really needs, 24 contracts of other camps, answers for guests too (`UQRMissionQuests`) | [27](Audits/2026-12-22/27_missions.md) |
 | Remnant sites | Four places a world with dangers, spots, a heart and a level from asleep to overclocked; garrisons, relays, burning a site; the trail of leads to the capital | [28](Audits/2026-12-22/28_remnants_and_endings.md) |
 | Locked rooms | 20 rooms in nine wrecks: pry, cut, power, climb; bad air, contamination, cold, radiation; the sealed suit | [22](Audits/2026-12-22/22_wreck_rooms.md) |
 | Weather | Storms with signs before them, harm in the open, any roof helps; guns, sight, beds, walls and the grid feel it | [24](Audits/2026-12-22/24_weather.md) |
-| Living wilds | Elite animals, hunters drawn to a loud and bright camp, pens and livestock, gear for mounts that shows, herds on their round | [25](Audits/2026-12-22/25_living_wilds.md) |
-| Workshop | Polymer Vat, Remnant Printer, taking things apart, smoke / EMP / cryo arrows, a use for every animal part | [26](Audits/2026-12-22/26_workshop.md) |
+| Living wilds | Elite animals, hunters drawn to a loud and bright camp, pens and livestock, gear for mounts that shows, herds on their round, a dog that defends you | [25](Audits/2026-12-22/25_living_wilds.md) |
+| Workshop | Polymer Vat, Remnant Printer, taking things apart, smoke / EMP / cryo arrows, a use for every animal part, rough / good / match rounds, a grid that runs while you sleep | [26](Audits/2026-12-22/26_workshop.md) |
+| Co-op, saving | Every guest request has a number and is done once; sleeping together; reaching into a pack takes time near danger; autosave waits for a calm moment | [29](Audits/2026-12-22/29_coop_and_saving.md) |
+| Character, small map | Creator before a new game, Wash Stand later; the Map Eyepiece | [30](Audits/2026-12-22/30_character_and_hud_map.md) |
+| People leaving together | A group that says so days ahead, their own camp, coming home; the end of a colony | [31](Audits/2026-12-22/31_breakaway_and_collapse.md) |
+| World's edge, half-done work | Dust and wind at the rim, a net under the ground, half-chopped trees and half-butchered bodies saved | [32](Audits/2026-12-22/32_world_leftovers.md) |
+| Finding the way, storms | People walk round walls and rocks and through doors; they go under a roof in a storm and see less in it | [33](Audits/2026-12-22/33_finding_the_way.md) |
 | Editor scripts | One button, `qr_update.py`; stale scripts listed as such | [07](Audits/2026-12-22/07_editor_scripts.md) |
 
 **Rules to keep:**
@@ -47,7 +52,7 @@ First commit `4a068968`; everything on the branch after `0099a3c3` (the last bui
 - `DT_ItemStats.csv` is read as text at startup and is the source of truth for weight, size, stack, durability, food and armour. Edit it by hand and restart; no reimport.
 - The whole batch is save v16. Until it ships, new fields go into the same v15 → v16 step.
 
-**Open, biggest first** (the ordered list is [CODE_BACKLOG.md](CODE_BACKLOG.md)): the last undertaking of the Root Cause ending, splinter groups and the Collapse ending, 24 contracts of other camps, the dog in a fight, the edge of the world, transaction numbers for co-op, the character creator, the full escape-pod scene, terrain. Then the art in [ART_NEEDED.md](ART_NEEDED.md): first-person hands, power models, prologue ship and sound.
+**Open, biggest first** (the ordered list is [CODE_BACKLOG.md](CODE_BACKLOG.md)): the first Unreal build and play test of all of this, the full escape-pod scene, terrain, the leader requests that name things the game now has. Then the art in [ART_NEEDED.md](ART_NEEDED.md): first-person hands, power models, prologue ship and sound.
 
 ## 2026-12-21 | Claude | Fable sign-off on hands, chase and VERA: 11 findings fixed
 

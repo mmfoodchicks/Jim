@@ -53,17 +53,20 @@ void AQRCharacter::SetSprinting(bool bSprint)
 
 void AQRCharacter::ApplySprint(bool bSprint)
 {
-	if (bSprint == bIsSprinting) return;
-	SetSprinting(bSprint);
-	// The server needs it too: without it a guest ran at 600 here and at 350
-	// there, and was pulled back.
-	if (!HasAuthority()) Server_SetSprinting(bSprint);
+	if (bSprint != bIsSprinting) SetSprinting(bSprint);   // the host hears of it in RefreshMovementSpeed
 }
 
-void AQRCharacter::Server_SetSprinting_Implementation(bool bSprint)
+void AQRCharacter::Server_Pace_Implementation(bool bRuns, uint8 Share)
 {
-	if (bSprint && !CanSprint() && !UQRMountHusbandryComponent::RiddenBy(this)) return;
-	SetSprinting(bSprint);
+	PaceJudge.Hear({bRuns, Share});
+	RefreshMovementSpeed();
+}
+
+void AQRCharacter::Client_Overruled_Implementation(bool bMayRun, uint8 Share)
+{
+	const UWorld* W = GetWorld();
+	PaceWalker.Overruled({bMayRun, Share}, W ? W->GetTimeSeconds() : 0.0);
+	RefreshMovementSpeed();
 }
 
 void AQRCharacter::UpdateSprint(float DeltaTime)
@@ -92,7 +95,7 @@ void AQRCharacter::UpdateSprint(float DeltaTime)
 	const bool bForward = !Wish.IsNearlyZero()
 		&& FVector::DotProduct(Wish, GetActorForwardVector()) > 0.5 * Wish.Size();
 	ApplySprint(bAsk && bForward && !bIsCrouched && !(CachedView && CachedView->IsADS())
-		&& CanSprint() && Breath.CanRun());
+		&& CanSprint() && Breath.CanRun() && PaceWalker.MayRun(GetWorld()->GetTimeSeconds()));
 	Breath.Tick(bIsSprinting && GetVelocity().Size2D() > WalkSpeed * 0.5f, Load, DeltaTime);
 }
 
@@ -122,6 +125,26 @@ void AQRCharacter::RefreshMovementSpeed()
 	// Fractures, severe bleeding, exhaustion, suffocation.
 	if (Survival) Mult *= Survival->GetMovementSpeedMultiplier();
 	if (bEnsnared) Mult *= float(QRElites::BindSpeed);
+
+	// A guest's body moves on two machines: agree on one pace (QRPaceRules.h).
+	const double Now = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.0;
+	if (!HasAuthority() && IsLocallyControlled())
+	{
+		bool bSay = false;
+		const QRPace::FPace Pace = PaceWalker.Settle({bIsSprinting, QRPace::Pack(Mult)}, Now, bSay);
+		bIsSprinting = Pace.bRuns;
+		Mult = QRPace::Unpack(Pace.Share);
+		if (bSay) Server_Pace(Pace.bRuns, Pace.Share);
+	}
+	else if (HasAuthority() && IsPlayerControlled() && !IsLocallyControlled())
+	{
+		bool bTell = false;
+		const bool bMayRun = CanSprint() || UQRMountHusbandryComponent::RiddenBy(this);
+		const QRPace::FPace Pace = PaceJudge.Settle({bMayRun, QRPace::Pack(Mult)}, Now, bTell);
+		bIsSprinting = Pace.bRuns;
+		Mult = QRPace::Unpack(Pace.Share);
+		if (bTell) Client_Overruled(bMayRun, Pace.Share);
+	}
 	CMC->MaxWalkSpeed         = (bIsSprinting ? SprintSpeed : WalkSpeed) * Mult;
 	CMC->MaxWalkSpeedCrouched = CrouchSpeed * Mult;   // crouched movement reads this, not MaxWalkSpeed
 }

@@ -11,13 +11,20 @@
 #include "QRColonyActorIndex.h"
 #include "QRDepotActor.h"
 #include "QRFoodStore.h"
+#include "QRGameMode.h"
 #include "QRGameState.h"
+#include "QRMissionDirector.h"
+#include "QRSaveTypes.h"
 #include "QRWeatherComponent.h"
+#include "QRWorldClock.h"
 #include "QRCoreSettings.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
+#include "GameFramework/Pawn.h"
+#include "GameFramework/PlayerController.h"
 #include "TimerManager.h"
 #include "Net/UnrealNetwork.h"
 
@@ -165,6 +172,44 @@ namespace QRPowerLocal
 		}
 	}
 
+	static float FuelWorth(FName Id)
+	{
+		return QRFuel::Seconds(std::string_view(TCHAR_TO_ANSI(*Id.ToString())), QRFuel::Fire::Hot);
+	}
+
+	// The weather some hours from now, as far as it is settled already. Two
+	// storms are days apart, so one night holds the rest of one at most, or
+	// the start of the next.
+	static void SkyIn(const UQRWeatherComponent* Weather, float Hours, EQRWeatherEvent& OutEvent, float& OutStrength)
+	{
+		OutEvent = EQRWeatherEvent::None;
+		OutStrength = 0.0f;
+		if (!Weather) return;
+		if (Weather->HasActiveEvent())
+		{
+			if (Hours >= Weather->EventRemainingHours) return;
+			OutEvent = Weather->ActiveWeatherEvent;
+			OutStrength = Weather->EventIntensity;
+			return;
+		}
+		const float Into = Hours - Weather->HoursUntilNextEvent;
+		if (Into < 0.0f || Into >= Weather->NextDurationHours) return;
+		OutEvent = Weather->NextEvent;
+		OutStrength = Weather->NextIntensity;
+	}
+
+	static FQRPowerAir AirAt(double GameHour, float Hours, EQRWeatherEvent Event, float Strength)
+	{
+		const QRPower::Sky Sky = SkyOf(Event);
+		FQRPowerAir Air;
+		Air.Hours = Hours;
+		Air.Sun = QRPower::SolarFactor(float(FMath::Frac(GameHour / 24.0)), Sky);
+		Air.Wind = QRPower::WindFactor(float(GameHour), Sky);
+		// A magnetic storm drives currents through every wire.
+		Air.Strain = QRWeather::GridLoad(QRWeather::ESky(uint8(Event)), Strength);
+		return Air;
+	}
+
 	// A step of the replicated figure, so a slow drain is not a packet a tick.
 	static bool Stepped(float Exact, float Shown, float StepSize)
 	{
@@ -208,6 +253,9 @@ void AQRPowerPiece::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLif
 	DOREPLIFETIME(AQRPowerPiece, GridPercent);
 	DOREPLIFETIME(AQRPowerPiece, GridSupplyTenths);
 	DOREPLIFETIME(AQRPowerPiece, GridLoadTenths);
+	DOREPLIFETIME(AQRPowerPiece, GridNumber);
+	DOREPLIFETIME(AQRPowerPiece, OutputTenths);
+	DOREPLIFETIME(AQRPowerPiece, CoverPercent);
 	DOREPLIFETIME(AQRPowerPiece, FuelSeconds);
 	DOREPLIFETIME(AQRPowerPiece, StoredKWh);
 }
@@ -259,9 +307,9 @@ FString AQRPowerPiece::Hint(FName Id)
 	case QRPower::Kind::Generator:
 		return FString::Printf(TEXT("%.1f kW while it has fuel   /   Charcoal, branches or logs   /   Benches plug in within 12 m"), Def->OutputKW);
 	case QRPower::Kind::Solar:
-		return FString::Printf(TEXT("Up to %.1f kW by day, less in dust or fog   /   Place it under open sky"), Def->OutputKW);
+		return FString::Printf(TEXT("Up to %.1f kW by day, less in dust or fog   /   Open sky: trees take most of it, a roof all"), Def->OutputKW);
 	case QRPower::Kind::Wind:
-		return FString::Printf(TEXT("%.1f to %.1f kW with the wind, day and night"), Def->OutputKW * 0.3f, Def->OutputKW);
+		return FString::Printf(TEXT("%.1f to %.1f kW with the wind, day and night   /   Open sky: trees take half, a roof nearly all"), Def->OutputKW * 0.3f, Def->OutputKW);
 	case QRPower::Kind::Battery:
 		return FString::Printf(TEXT("Stores %.0f kWh of spare power for the night"), Def->CapacityKWh);
 	case QRPower::Kind::Relay:
@@ -358,6 +406,7 @@ void AQRPowerPiece::SetFuel(float Seconds)
 {
 	if (!HasAuthority()) return;
 	FuelExact = FMath::Clamp(Seconds, 0.0f, QRFuel::MaxSeconds + 300.0f);
+	if (FuelExact <= 0.0f) Laid.Reset();
 	if (QRPowerLocal::Stepped(FuelExact, FuelSeconds, 5.0f)) FuelSeconds = FuelExact;
 }
 
@@ -382,8 +431,9 @@ void AQRPowerPiece::SetSwitchedOn(bool bOn)
 	}
 }
 
-void AQRPowerPiece::ApplyGrid(QRPower::State Now, float Ratio, float SupplyKW, float LoadKW, bool bNowLive)
+void AQRPowerPiece::ApplyGrid(QRPower::State Now, float Ratio, float SupplyKW, float LoadKW, bool bNowLive, float GivesKW)
 {
+	OutputTenths = uint8(FMath::Clamp(FMath::RoundToInt(GivesKW * 10.0f), 0, 255));
 	GridState = uint8(Now);
 	GridPercent = uint8(FMath::Clamp(FMath::RoundToInt(Ratio * 100.0f), 0, 100));
 	GridSupplyTenths = int16(FMath::Clamp(FMath::RoundToInt(SupplyKW * 10.0f), 0, 30000));
@@ -393,6 +443,30 @@ void AQRPowerPiece::ApplyGrid(QRPower::State Now, float Ratio, float SupplyKW, f
 		bLive = bNowLive;
 		ApplyLook();
 	}
+}
+
+void AQRPowerPiece::LookUp()
+{
+	UWorld* World = GetWorld();
+	if (!World || !HasAuthority() || !QRPower::WantsSky(GetKind())) return;
+	const double Now = World->GetTimeSeconds();
+	if (Now < NextLook) return;
+	NextLook = Now + FMath::FRandRange(6.0, 9.0);
+	// Trees are there only while somebody is near. With nobody about, what
+	// was seen last still holds.
+	const FVector Here = GetActorLocation();
+	bool bNear = !bLooked;
+	for (FConstPlayerControllerIterator It = World->GetPlayerControllerIterator(); It && !bNear; ++It)
+	{
+		const APlayerController* Player = It->Get();
+		const APawn* Walker = Player ? Player->GetPawn() : nullptr;
+		bNear = Walker && FVector::DistSquared2D(Walker->GetActorLocation(), Here) < FMath::Square(10000.0);
+	}
+	if (!bNear) return;
+	bLooked = true;
+	// From the top of the mast or panel, not from its foot.
+	const double Top = Body ? Body->Bounds.GetBox().Max.Z + 10.0 : Here.Z + 100.0;
+	CoverPercent = uint8(FMath::Clamp(FMath::RoundToInt(100.0f * QRSky::Cover(World, FVector(Here.X, Here.Y, Top), this)), 0, 100));
 }
 
 FName AQRPowerPiece::BestFuelIn(const UQRInventoryComponent* Pack) const
@@ -425,6 +499,7 @@ bool AQRPowerPiece::AddFuelFrom(UQRInventoryComponent* Pack, FText& OutMessage)
 	const float Worth = QRFuel::Seconds(std::string_view(TCHAR_TO_ANSI(*ItemId.ToString())), QRFuel::Fire::Hot);
 	if (Worth <= 0.0f || !Pack->TryRemoveItem(ItemId, 1)) return false;
 	SetFuel(FuelExact + Worth);
+	++Laid.FindOrAdd(ItemId);
 	FuelSeconds = FuelExact;
 	OutMessage = FText::Format(NSLOCTEXT("QR", "GenFuelled", "Added {0}."), FQRItemCatalog::DisplayNameOf(ItemId));
 	if (UQRPowerGridSubsystem* Grid = UQRPowerGridSubsystem::Get(this)) Grid->Step();
@@ -444,6 +519,7 @@ bool AQRPowerPiece::TryAutoRefuel()
 		{
 			if (!Store || Store->CountItem(Id) <= 0 || !Store->TryRemoveItem(Id, 1)) continue;
 			SetFuel(FuelExact + QRFuel::Seconds(std::string_view(Order.Ids[Index]), QRFuel::Fire::Hot));
+			++Laid.FindOrAdd(Id);
 			return true;
 		}
 	}
@@ -475,10 +551,94 @@ bool AQRPowerPiece::BeaconOnAir(const UObject* WorldContext)
 	return false;
 }
 
+TMap<FName, int32> AQRPowerPiece::Unburnt() const
+{
+	// The best fuel first: the poorer pieces are taken to have burned.
+	TArray<FName> Kinds;
+	Laid.GetKeys(Kinds);
+	Kinds.Sort([](const FName& A, const FName& B) { return QRPowerLocal::FuelWorth(A) > QRPowerLocal::FuelWorth(B); });
+	TMap<FName, int32> Out;
+	float Left = FuelExact;
+	for (const FName& Id : Kinds)
+	{
+		const int32 Count = QRFuel::Unburnt(Left, std::string_view(TCHAR_TO_ANSI(*Id.ToString())), Laid[Id], QRFuel::Fire::Hot);
+		if (Count > 0) Out.Add(Id, Count);
+	}
+	return Out;
+}
+
+float AQRPowerPiece::RoomNextDoor(TArray<AQRPowerPiece*>* OutBanks) const
+{
+	const UQRPowerGridSubsystem* Grid = GridNumber > 0 ? UQRPowerGridSubsystem::Get(this) : nullptr;
+	if (!Grid) return 0.0f;
+	float Room = 0.0f;
+	for (const TWeakObjectPtr<AQRPowerPiece>& Entry : Grid->GetPieces())
+	{
+		AQRPowerPiece* Bank = Entry.Get();
+		if (!Bank || Bank == this || Bank->GridNumber != GridNumber || !Bank->bSwitchedOn
+			|| Bank->GetKind() != QRPower::Kind::Battery) continue;
+		Room += FMath::Max(Bank->GetDef()->CapacityKWh - Bank->StoredExact, 0.0f);
+		if (OutBanks) OutBanks->Add(Bank);
+	}
+	return Room;
+}
+
+void AQRPowerPiece::TakeOut(TMap<FName, int32>& OutBack)
+{
+	if (!HasAuthority()) return;
+	if (GetKind() == QRPower::Kind::Generator)
+	{
+		const TMap<FName, int32> Whole = Unburnt();
+		for (const TPair<FName, int32>& Fuel : Whole) OutBack.FindOrAdd(Fuel.Key) += Fuel.Value;
+		SetFuel(0.0f);
+	}
+	else if (GetKind() == QRPower::Kind::Battery)
+	{
+		TArray<AQRPowerPiece*> Banks;
+		const float Room = RoomNextDoor(&Banks);
+		const float Share = Room > 0.0f ? FMath::Min(StoredExact / Room, 1.0f) : 0.0f;
+		for (AQRPowerPiece* Bank : Banks)
+			Bank->SetStored(Bank->StoredExact + Share * FMath::Max(Bank->GetDef()->CapacityKWh - Bank->StoredExact, 0.0f));
+		SetStored(0.0f);
+	}
+}
+
+void AQRPowerPiece::CaptureLaid(TArray<FQRItemSaveData>& Out) const
+{
+	for (const TPair<FName, int32>& Fuel : Unburnt())
+	{
+		FQRItemSaveData& Row = Out.AddDefaulted_GetRef();
+		Row.ItemId = Fuel.Key;
+		Row.Quantity = Fuel.Value;
+	}
+}
+
+void AQRPowerPiece::RestoreLaid(const TArray<FQRItemSaveData>& Saved)
+{
+	Laid.Reset();
+	if (GetKind() != QRPower::Kind::Generator) return;
+	for (const FQRItemSaveData& Row : Saved)
+		if (Row.Quantity > 0 && QRPowerLocal::FuelWorth(Row.ItemId) > 0.0f) Laid.FindOrAdd(Row.ItemId) += Row.Quantity;
+}
+
 FString AQRPowerPiece::RemovalWarning() const
 {
-	if (GetKind() == QRPower::Kind::Generator && GetFuel() > 0.0f) return TEXT("   /   The fuel in it is lost");
-	if (GetKind() == QRPower::Kind::Battery && GetStored() > 0.05f) return TEXT("   /   Its charge is lost");
+	if (GetKind() == QRPower::Kind::Generator && GetFuel() > 0.0f)
+	{
+		TArray<FString> Back;
+		for (const TPair<FName, int32>& Fuel : Unburnt())
+			Back.Add(FString::Printf(TEXT("%d %s"), Fuel.Value, *FQRItemCatalog::DisplayNameOf(Fuel.Key).ToString()));
+		return Back.IsEmpty() ? FString(TEXT("   /   The fuel in it is lost"))
+			: TEXT("   /   The fuel that is not lit comes with it: ") + FString::Join(Back, TEXT(", "));
+	}
+	if (GetKind() == QRPower::Kind::Battery && GetStored() > 0.05f)
+	{
+		const float Goes = FMath::Min(RoomNextDoor(), GetStored());
+		if (Goes < 0.05f) return FString::Printf(TEXT("   /   Its %.1f kWh are lost: no other bank on the grid has room"), GetStored());
+		return Goes > GetStored() - 0.05f
+			? FString::Printf(TEXT("   /   Its %.1f kWh flow into the other banks"), GetStored())
+			: FString::Printf(TEXT("   /   %.1f of its %.1f kWh flow into the other banks, the rest is lost"), Goes, GetStored());
+	}
 	if (GetKind() == QRPower::Kind::Beacon && GetStored() >= 1.0f && !QRPower::Heard(GetStored())) return TEXT("   /   The hours it has sent are lost");
 	return FString();
 }
@@ -497,6 +657,7 @@ FText AQRPowerPiece::GetInteractPrompt_Implementation(AQRCharacter* By) const
 		ANSI_TO_TCHAR(QRPower::StateWord(Now)), float(GridSupplyTenths) / 10.0f, float(GridLoadTenths) / 10.0f);
 	FString Line = FString(ANSI_TO_TCHAR(Def->Name));
 	FString Key = bSwitchedOn ? TEXT("F: switch off") : TEXT("F: switch on");
+	const FString Gives = FString::Printf(TEXT("%.1f of %.1f kW"), float(OutputTenths) / 10.0f, Def->OutputKW);
 	if (bShocked) return FText::FromString(Line + TEXT(": shocked. It comes back in a few seconds\n") + Grid + TEXT("\n") + Key);
 	switch (Def->What)
 	{
@@ -504,8 +665,8 @@ FText AQRPowerPiece::GetInteractPrompt_Implementation(AQRCharacter* By) const
 	{
 		const float Day = GetDefault<UQRCoreSettings>()->DayLengthSeconds;
 		const int32 Minutes = FMath::RoundToInt(QRFuel::GameMinutes(GetFuel(), Day));
-		Line += !bSwitchedOn ? TEXT(": off") : GetFuel() <= 0.0f ? TEXT(": out of fuel") : bLive ? TEXT(": running") : TEXT(": idle, nothing needs it");
-		Line += FString::Printf(TEXT("   /   %.1f kW   /   fuel for %d h %02d min at full load"), Def->OutputKW, Minutes / 60, Minutes % 60);
+		Line += !bSwitchedOn ? TEXT(": off") : GetFuel() <= 0.0f ? TEXT(": out of fuel") : bLive ? TEXT(": gives ") + Gives : TEXT(": idle, nothing needs it");
+		Line += FString::Printf(TEXT("   /   fuel for %d h %02d min at full load"), Minutes / 60, Minutes % 60);
 		const AQRCharacter* Player = By;
 		const FName Fuel = Player ? BestFuelIn(Player->Inventory) : NAME_None;
 		if (!Fuel.IsNone() && QRFuel::CanAdd(GetFuel()))
@@ -515,10 +676,16 @@ FText AQRPowerPiece::GetInteractPrompt_Implementation(AQRCharacter* By) const
 	}
 	case QRPower::Kind::Solar:
 	case QRPower::Kind::Wind:
-		Line += !bSwitchedOn ? TEXT(": off") : bLive ? TEXT(": making power") :
-			Def->What == QRPower::Kind::Solar ? TEXT(": no sun") : TEXT(": no wind");
-		Line += FString::Printf(TEXT("   /   up to %.1f kW"), Def->OutputKW);
+	{
+		Line += !bSwitchedOn ? FString(TEXT(": off")) : bLive ? TEXT(": gives ") + Gives :
+			FString::Printf(TEXT(": no %s   /   up to %.1f kW"), Def->What == QRPower::Kind::Solar ? TEXT("sun") : TEXT("wind"), Def->OutputKW);
+		// What stands over it, and what to do about that.
+		const float Over = float(CoverPercent) / 100.0f;
+		const FString Why = ANSI_TO_TCHAR(QRPower::CoverNote(Def->What, Over));
+		if (!Why.IsEmpty()) Line += TEXT("   /   ") + Why
+			+ (Over < QRPower::RoofFrom ? TEXT(": fell them, or build it in the open") : TEXT(": build it in the open"));
 		break;
+	}
 	case QRPower::Kind::Battery:
 		Line += FString::Printf(TEXT(": %.1f of %.0f kWh%s"), GetStored(), Def->CapacityKWh, bSwitchedOn ? TEXT("") : TEXT(", off"));
 		break;
@@ -539,7 +706,7 @@ FText AQRPowerPiece::GetInteractPrompt_Implementation(AQRCharacter* By) const
 			TEXT(": no power. The grid is short or down");
 		break;
 	}
-	return FText::FromString(Line + TEXT("\n") + Grid + TEXT("\n") + Key);
+	return FText::FromString(Line + TEXT("\n") + Grid + TEXT("\n") + Key + TEXT("   /   Crouch and F: the whole grid"));
 }
 
 void AQRPowerPiece::Interact_Implementation(AQRCharacter* By)
@@ -657,12 +824,79 @@ void UQRPowerGridSubsystem::Step()
 	const float Seconds = LastStep < 0.0 ? 0.0f : float(FMath::Min(Now - LastStep, 10.0));
 	LastStep = Now;
 	const float Day = FMath::Max(GetDefault<UQRCoreSettings>()->DayLengthSeconds, 1.0f);
-	const float Hours = Seconds * 24.0f / Day;
 
+	EQRWeatherEvent Event = EQRWeatherEvent::None;
+	float Strength = 0.0f;
+	QRPowerLocal::SkyIn(QRSky::Over(this), 0.0f, Event, Strength);
 	const AQRGameState* Clock = World->GetGameState<AQRGameState>();
-	const QRPower::Sky Sky = (Clock && Clock->Weather) ? QRPowerLocal::SkyOf(Clock->Weather->ActiveWeatherEvent) : QRPower::Sky::Clear;
-	const float Sun = Clock ? QRPower::SolarFactor(Clock->GetDayProgress(), Sky) : 1.0f;
-	const float Wind = QRPower::WindFactor(Clock ? Clock->GetWorldClockSeconds() * 24.0f / Day : 0.0f, Sky);
+	FQRPowerAir Air = QRPowerLocal::AirAt(Clock ? Clock->GetWorldClockSeconds() * 24.0 / Day : 6.0, Seconds * 24.0f / Day, Event, Strength);
+	Air.Seconds = Seconds;
+	Run(Air);
+	Publish();
+}
+
+void UQRPowerGridSubsystem::PassHours(double FromHour, float Hours)
+{
+	UWorld* World = GetWorld();
+	if (!World || World->GetNetMode() == NM_Client || Hours <= 0.0f) return;
+	Step();   // linked, and up to the minute
+	const UQRWeatherComponent* Weather = QRSky::Over(this);
+	const float Day = FMath::Max(GetDefault<UQRCoreSettings>()->DayLengthSeconds, 1.0f);
+	TArray<AQRFoodStore*> Stores;
+	for (TActorIterator<AQRFoodStore> It(World); It; ++It) Stores.Add(*It);
+
+	struct FNight
+	{
+		bool  bHad = false;         // it had power at some time
+		bool  bDry = false;         // a generator stood there without fuel
+		float WentAt = -1.0f;
+		float Dark = 0.0f;
+	};
+	TArray<FNight> Nights;
+	Nights.SetNum(GridCount);
+	const float Length = QRPower::SkipStep(Hours);
+	for (float Done = 0.0f; Done < Hours - 0.001f; Done += Length)
+	{
+		const float Part = FMath::Min(Length, Hours - Done);
+		const float Middle = Done + 0.5f * Part;
+		EQRWeatherEvent Event = EQRWeatherEvent::None;
+		float Strength = 0.0f;
+		QRPowerLocal::SkyIn(Weather, Middle, Event, Strength);
+		FQRPowerAir Air = QRPowerLocal::AirAt(FromHour + Middle, Part, Event, Strength);
+		Air.Seconds = Part * Day / 24.0f;
+		Air.bSlept = true;
+		Run(Air);
+		for (AQRFoodStore* Store : Stores) Store->PassHours(FromHour + Middle, Part, Event, Strength);
+		for (int32 Grid = 0; Grid < GridCount; ++Grid)
+		{
+			FNight& Night = Nights[Grid];
+			if (Views[Grid].NeedsKW <= 0.0f) continue;
+			if (Views[Grid].Now != QRPower::State::NoPower) { Night.bHad = true; continue; }
+			if (!Night.bHad) continue;
+			if (Night.WentAt < 0.0f)
+			{
+				Night.WentAt = Done;
+				Night.bDry = Views[Grid].DryKW > 0.0f;
+			}
+			Night.Dark += Part;
+		}
+	}
+
+	// Whoever slept hears in the morning that the lights went out, and why.
+	const FNight* Worst = nullptr;
+	for (const FNight& Night : Nights)
+		if (Night.Dark >= 0.5f && (!Worst || Night.Dark > Worst->Dark)) Worst = &Night;
+	const AQRGameMode* Mode = World->GetAuthGameMode<AQRGameMode>();
+	if (!Worst || !Mode || !Mode->MissionDirector) return;
+	const int32 Minute = FMath::RoundToInt(60.0f * QRWorldClock::HourOfDay(float(FMath::Frac((FromHour + Worst->WentAt) / 24.0)))) % 1440;
+	Mode->MissionDirector->TellAll(FText::FromString(FString::Printf(TEXT("The power went out at %02d:%02d for about %d h. %s"),
+		Minute / 60, Minute % 60, FMath::Max(1, FMath::RoundToInt(Worst->Dark)),
+		Worst->bDry ? TEXT("The generator had burned all its fuel.") : TEXT("Sun, wind and batteries did not carry it."))));
+}
+
+void UQRPowerGridSubsystem::Run(const FQRPowerAir& Air)
+{
+	UWorld* World = GetWorld();
 	// Generator Fuel Efficiency (colony study).
 	const float FuelScale = UQRResearchComponent::ColonyBonus(this, FName(TEXT("FuelConsumptionReduction")));
 
@@ -671,27 +905,42 @@ void UQRPowerGridSubsystem::Step()
 	WentDark = 0;
 	TArray<QRPower::GridIn> In;
 	In.SetNum(GridCount);
+	Views.Reset();
+	Views.SetNum(GridCount);
 	for (int32 Index = 0; Index < Pieces.Num(); ++Index)
 	{
 		AQRPowerPiece* Piece = Pieces[Index].Get();
 		const int32 Grid = PieceGrid[Index];
 		const QRPower::Piece* Def = Piece->GetDef();
-		const bool bDark = UQRFieldEffects::IsDark(World, Piece->GetActorLocation());
+		const bool bDark = !Air.bSlept && UQRFieldEffects::IsDark(World, Piece->GetActorLocation());
 		if (bDark && !Piece->bShocked && Piece->bLive) ++WentDark;
 		Piece->bShocked = bDark;
+		Piece->GridNumber = uint8(FMath::Clamp(Grid + 1, 0, 255));
+		Piece->LookUp();
 		if (Grid < 0 || !Def) continue;
 		QRPower::GridIn& G = In[Grid];
 		if (QRPower::IsNode(Def->What)) G.HasNode = true;
 		if (Piece->GridState == uint8(QRPower::State::NoPower)) G.Tripped = true;
-		if (!Piece->bSwitchedOn || bDark) continue;
+		QRPower::View& Seen = Views[Grid];
+		if (!Piece->bSwitchedOn || bDark)
+		{
+			if (!Piece->bSwitchedOn) Seen.OffKW += Def->OutputKW;
+			continue;
+		}
+		const float Sky = Def->What == QRPower::Kind::Solar ? Air.Sun : Def->What == QRPower::Kind::Wind ? Air.Wind : 0.0f;
 		switch (Def->What)
 		{
 		case QRPower::Kind::Generator:
 			if (Piece->GetFuel() <= 0.0f) Piece->TryAutoRefuel();
 			if (Piece->GetFuel() > 0.0f) G.GeneratorKW += Def->OutputKW;
+			else Seen.DryKW += Def->OutputKW;
 			break;
-		case QRPower::Kind::Solar:   G.RenewableKW += Def->OutputKW * Sun; break;
-		case QRPower::Kind::Wind:    G.RenewableKW += Def->OutputKW * Wind; break;
+		case QRPower::Kind::Solar:
+		case QRPower::Kind::Wind:
+			G.RenewableKW += Def->OutputKW * Sky * Piece->SkyShare();
+			Seen.CoveredKW += Def->OutputKW * Sky * (1.0f - Piece->SkyShare());
+			if (Def->What == QRPower::Kind::Solar && Sky <= 0.0f) Seen.SolarWaits = true;
+			break;
 		case QRPower::Kind::Battery:
 			G.StoredKWh += Piece->GetStored();
 			G.CapacityKWh += Def->CapacityKWh;
@@ -704,6 +953,12 @@ void UQRPowerGridSubsystem::Step()
 	{
 		AQRCraftingBench* Bench = Benches[Index].Get();
 		if (!Bench->Crafting) continue;
+		if (Air.bSlept)
+		{
+			// Nothing is made in hours that are slept through.
+			if (BenchGrid[Index] >= 0) In[BenchGrid[Index]].LoadKW += Bench->Crafting->GetStandbyKW();
+			continue;
+		}
 		if (Bench->Crafting->PowerNeed != 0 && UQRFieldEffects::IsDark(World, Bench->GetActorLocation()))
 		{
 			bool bKnown = false;
@@ -723,13 +978,20 @@ void UQRPowerGridSubsystem::Step()
 		if (At != INDEX_NONE && PieceGrid[At] >= 0) In[PieceGrid[At]].LoadKW += Cold->GetLoadKW();
 	}
 
-	// A magnetic storm drives currents through every wire: more to carry.
-	const float Strain = QRSky::GridLoad(this);
-	if (Strain > 1.0f) for (QRPower::GridIn& G : In) G.LoadKW *= Strain;
-
 	TArray<QRPower::GridOut> Out;
 	Out.SetNum(GridCount);
-	for (int32 Grid = 0; Grid < GridCount; ++Grid) Out[Grid] = QRPower::Solve(In[Grid], Hours);
+	for (int32 Grid = 0; Grid < GridCount; ++Grid)
+	{
+		In[Grid].LoadKW *= Air.Strain;
+		Out[Grid] = QRPower::Solve(In[Grid], Air.Hours);
+		QRPower::View& Seen = Views[Grid];
+		Seen.Now = Out[Grid].Now;
+		Seen.CanMakeKW = In[Grid].RenewableKW + In[Grid].GeneratorKW;
+		Seen.NeedsKW = In[Grid].LoadKW;
+		Seen.BatteryKW = Out[Grid].BatteryKW;
+		Seen.StoredKWh = Out[Grid].StoredKWh;
+		Seen.CapacityKWh = In[Grid].CapacityKWh;
+	}
 
 	for (int32 Index = 0; Index < Pieces.Num(); ++Index)
 	{
@@ -739,22 +1001,28 @@ void UQRPowerGridSubsystem::Step()
 		const bool bBeacon = Def && Def->What == QRPower::Kind::Beacon;
 		if (Grid < 0 || !Def)
 		{
-			if (bBeacon) Piece->SetStored(QRPower::Signal(Piece->GetStored(), false, Hours));
+			if (bBeacon) Piece->SetStored(QRPower::Signal(Piece->GetStored(), false, Air.Hours));
 			Piece->ApplyGrid(QRPower::State::Unplugged, 0.0f, 0.0f, 0.0f, false);
 			continue;
 		}
 		const QRPower::GridOut& G = Out[Grid];
 		bool bNowLive = false;
+		float GivesKW = 0.0f;
 		if (Piece->bSwitchedOn && !Piece->bShocked)
 		{
 			switch (Def->What)
 			{
 			case QRPower::Kind::Generator:
 				bNowLive = G.GeneratorShare > 0.0f && Piece->GetFuel() > 0.0f;
-				if (bNowLive) Piece->SetFuel(Piece->GetFuel() - Seconds * G.GeneratorShare * FuelScale);
+				if (!bNowLive) break;
+				GivesKW = In[Grid].GeneratorKW > 0.0f ? G.GeneratorKW * Def->OutputKW / In[Grid].GeneratorKW : 0.0f;
+				Piece->SetFuel(Piece->GetFuel() - Air.Seconds * G.GeneratorShare * FuelScale);
 				break;
-			case QRPower::Kind::Solar:   bNowLive = Sun > 0.01f; break;
-			case QRPower::Kind::Wind:    bNowLive = Wind > 0.01f; break;
+			case QRPower::Kind::Solar:
+			case QRPower::Kind::Wind:
+				GivesKW = Def->OutputKW * Piece->SkyShare() * (Def->What == QRPower::Kind::Solar ? Air.Sun : Air.Wind);
+				bNowLive = GivesKW > 0.01f;
+				break;
 			case QRPower::Kind::Battery:
 				// Every bank on a grid sits at the same level.
 				Piece->SetStored(In[Grid].CapacityKWh > 0.0f ? G.StoredKWh * Def->CapacityKWh / In[Grid].CapacityKWh : 0.0f);
@@ -765,9 +1033,10 @@ void UQRPowerGridSubsystem::Step()
 			default:                     bNowLive = G.Lights; break;
 			}
 		}
-		if (bBeacon) Piece->SetStored(QRPower::Signal(Piece->GetStored(), bNowLive, Hours));
-		Piece->ApplyGrid(G.Now, G.Ratio, G.SupplyKW, In[Grid].LoadKW, bNowLive);
+		if (bBeacon) Piece->SetStored(QRPower::Signal(Piece->GetStored(), bNowLive, Air.Hours));
+		Piece->ApplyGrid(G.Now, G.Ratio, G.SupplyKW, In[Grid].LoadKW, bNowLive, GivesKW);
 	}
+	if (Air.bSlept) return;   // the next ordinary step tells the benches
 	for (int32 Index = 0; Index < Benches.Num(); ++Index)
 	{
 		AQRCraftingBench* Bench = Benches[Index].Get();

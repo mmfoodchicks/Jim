@@ -16,6 +16,8 @@
 #include "QRColonyStateComponent.h"
 #include "QRResearchComponent.h"
 #include "QRPenDirector.h"
+#include "QRPlayerLook.h"
+#include "QRPowerPiece.h"
 #include "QRPredatorDirector.h"
 #include "QRWeatherComponent.h"
 #include "QRSaveGameSystem.h"
@@ -26,6 +28,7 @@
 #include "QRSurvivalRules.h"
 #include "QRWorldClock.h"
 #include "QRInventoryComponent.h"
+#include "QRLegacyDirector.h"
 #include "QRMissionDirector.h"
 #include "QRMissionQuests.h"
 #include "QRMissionStranger.h"
@@ -376,12 +379,8 @@ void AQRGameMode::StartSessionTimers()
 	// is 0 — manual + lifecycle saves still work.
 	if (AutosaveIntervalSeconds > 0.0f)
 	{
-		GetWorldTimerManager().SetTimer(
-			AutosaveTimerHandle,
-			this, &AQRGameMode::HandleAutosaveTick,
-			AutosaveIntervalSeconds,
-			/*bLoop*/ true,
-			/*FirstDelay*/ AutosaveIntervalSeconds);
+		AutosaveKeeper.Start(GetWorld()->GetTimeSeconds(), AutosaveIntervalSeconds);
+		GetWorldTimerManager().SetTimer(AutosaveTimerHandle, this, &AQRGameMode::HandleAutosaveTick, 1.0f, /*bLoop*/ true);
 	}
 }
 
@@ -458,6 +457,8 @@ void AQRGameMode::GrantPendingStarterKit(AQRCharacter* Player)
 	if (!bStarterKitPending || !Player || !Player->HasAuthority() || !Player->Inventory) return;
 	bStarterKitPending = false;
 	GiveStarterKit(Player);
+	// Who was made in the main menu, or last time.
+	if (Player->LookComp) Player->LookComp->SettleFromMemory();
 }
 
 void AQRGameMode::GiveStarterKit(AQRCharacter* Player)
@@ -493,10 +494,43 @@ void AQRGameMode::GiveStarterKit(AQRCharacter* Player)
 	UE_LOG(LogTemp, Log, TEXT("[QRGameMode] survival starter kit: canteen with %d mL"), Canteen->LiquidML);
 }
 
+QRAutosave::FQuiet AQRGameMode::HowQuiet() const
+{
+	QRAutosave::FQuiet Quiet;
+	const UWorld* W = GetWorld();
+	const UQRDefenceDirector* Watch = UQRDefenceDirector::Get(this);
+	if (Watch && Watch->UnderAttack()) Quiet.Fight = 0.0;
+	for (FConstPlayerControllerIterator It = W->GetPlayerControllerIterator(); It; ++It)
+	{
+		const APlayerController* PC = It->Get();
+		const AQRCharacter* Who = PC ? Cast<AQRCharacter>(PC->GetPawn()) : nullptr;
+		if (!Who) continue;
+		Quiet.Fight = FMath::Min(Quiet.Fight, Who->SecondsSinceFight());
+		Quiet.Blow = FMath::Min(Quiet.Blow, Who->SecondsSinceHurt());
+		if (!Who->Inventory) continue;
+		Quiet.Goods = FMath::Min(Quiet.Goods, Who->Inventory->SecondsSinceRequest());
+		if (Who->Inventory->GetReachItem()) Quiet.bMidMove = true;
+	}
+	return Quiet;
+}
+
 void AQRGameMode::HandleAutosaveTick()
 {
-	UE_LOG(LogTemp, Log, TEXT("[QR] Periodic autosave triggered"));
-	QuickSave();
+	const double Now = GetWorld()->GetTimeSeconds();
+	if (!AutosaveKeeper.IsDue(Now)) return;
+	const bool bSaid = AutosaveKeeper.WasSaid();
+	const QRAutosave::EStep Step = AutosaveKeeper.Step(Now, HowQuiet());
+	const auto TellAll = [this](const FText& Line) { if (MissionDirector) MissionDirector->TellAll(Line); };
+	if (Step == QRAutosave::EStep::SayItWaits)
+	{
+		TellAll(NSLOCTEXT("QR", "AutosaveWaits", "The game will save itself when things are calm."));
+		return;
+	}
+	if (Step == QRAutosave::EStep::Nothing) return;
+	const bool bInDanger = Step == QRAutosave::EStep::SaveInDanger;
+	UE_LOG(LogTemp, Log, TEXT("[QR] Autosave%s"), bInDanger ? TEXT(" (waited long enough; the calm one stays as the backup)") : TEXT(""));
+	if (!SaveNow(bInDanger)) AutosaveKeeper.TryAgain(Now, 10.0);
+	else if (bSaid) TellAll(NSLOCTEXT("QR", "AutosaveDone", "Saved."));
 }
 
 void AQRGameMode::Logout(AController* Exiting)
@@ -674,6 +708,9 @@ void AQRGameMode::RestoreSavedWorldState(const FQRGameSaveData& Data)
 	{
 		RestoreWorldItems(W, Data.WorldItems);
 	}
+	// Camps made by people who left this colony stand again before the camps'
+	// numbers are put back: they are in the same list.
+	if (UQRLegacyDirector* Legacy = UQRLegacyDirector::Get(this)) Legacy->Restore(Data.Legacy);
 	if (W && Data.FactionCamps.Num() > 0)
 	{
 		RestoreCamps(W, Data.FactionCamps);
@@ -951,10 +988,14 @@ void AQRGameMode::ApplyLoadedDataToPlayer(AQRCharacter* Player)
 		if (UQRMapDirector* Maps = W->GetSubsystem<UQRMapDirector>()) Maps->Apply(PendingLoadedData.Map);
 	}
 
-	// Identity (name + pronouns + voice profile). Appearance lives on
-	// the character creator flow and isn't restored mid-session — the
-	// creator runs only at New Game.
+	// Identity (name + pronouns + voice profile) and look. A file from before
+	// the look was kept takes the one chosen last on this computer.
 	Player->PlayerIdentity = PendingLoadedData.PlayerIdentity;
+	if (UQRLookComponent* Look = Player->LookComp)
+	{
+		if (PendingLoadedData.bPlayerLookChosen) Look->Settle(PendingLoadedData.PlayerAppearance, PendingLoadedData.PlayerIdentity);
+		else Look->SettleFromMemory();
+	}
 
 	// Hotbar rebinding (v3) -- after the inventory restore above.
 	RestoreHotbar(Player);
@@ -1279,6 +1320,8 @@ void AQRGameMode::Tick(float DeltaTime)
 	if (PendingTimeSkipSeconds>0.f)
 	{
 		const float SkippedHours=PendingTimeSkipSeconds*24.f/FMath::Max(DayLengthRealSeconds,1.f);
+		// First the power: how cold a store stays decides how its food ages.
+		if (UQRPowerGridSubsystem* Grid=UQRPowerGridSubsystem::Get(this)) Grid->PassHours(GetTotalGameHours(),SkippedHours);
 		for (TObjectIterator<UQRInventoryComponent> It; It; ++It)
 			if (IsValid(*It) && It->IsRegistered() && It->GetWorld()==GetWorld())
 				It->AdvanceFoodByHours(SkippedHours);
@@ -1441,6 +1484,11 @@ bool AQRGameMode::IsMissionComplete(FName MissionId) const
 
 bool AQRGameMode::QuickSave()
 {
+	return SaveNow(false);
+}
+
+bool AQRGameMode::SaveNow(bool bKeepBackup)
+{
 	if (!SaveSystem) return false;
 	TUniquePtr<FQRBootScope> Boot;
 	if (!bBootFirstSaveLogged)
@@ -1450,7 +1498,8 @@ bool AQRGameMode::QuickSave()
 	}
 	FQRGameSaveData Data;
 	if (!BuildSaveData(Data)) return false;
-	SaveSystem->SaveGame(Data, AutosaveSlotName, 0);
+	SaveSystem->SaveGame(Data, AutosaveSlotName, 0, bKeepBackup);
+	AutosaveKeeper.Saved(GetWorld()->GetTimeSeconds());
 	UE_LOG(LogTemp, Log, TEXT("[QR] QuickSave -> '%s' (Day %d)"), *AutosaveSlotName, DayNumber);
 	return true;
 }
@@ -1580,6 +1629,11 @@ bool AQRGameMode::BuildSaveData(FQRGameSaveData& Data)
 	Data.PlayerData.WorldLocation = Player->GetActorLocation();
 	Data.PlayerData.bIsAlive      = true;
 	Data.PlayerIdentity           = Player->PlayerIdentity;
+	if (Player->LookComp)
+	{
+		Data.PlayerAppearance     = Player->LookComp->Look();
+		Data.bPlayerLookChosen    = Player->LookComp->WasChosen();
+	}
 
 	// Snapshot library captures vitals + injuries, the full spatial
 	// inventory (placement, equipped slots, durability), so a system
@@ -1898,6 +1952,12 @@ void AQRGameMode::CaptureGuest(AQRCharacter* Guest, const FString& GuestKey)
 	Record.PlayerKey                = GuestKey;
 	Record.PlayerData.SurvivorId    = Guest->SurvivorId;
 	Record.PlayerData.WorldLocation = Guest->GetActorLocation();
+	Record.Identity                 = Guest->PlayerIdentity;
+	if (Guest->LookComp)
+	{
+		Record.Look                 = Guest->LookComp->Look();
+		Record.bLookChosen          = Guest->LookComp->WasChosen();
+	}
 	FQRSaveSnapshot::CaptureSurvival(Guest->Survival, Record.PlayerData);
 	CaptureDeadAsRevived(Guest, Record.PlayerData);
 	FQRSaveSnapshot::CaptureInventory(Guest->Inventory, Record.Inventory);
@@ -1968,6 +2028,11 @@ void AQRGameMode::WelcomeGuest(APlayerController* PC)
 	if (!bFirstPawnThisVisit) return;
 
 	const FQRGuestSaveData* Record = GuestKey.IsEmpty() ? nullptr : GuestRecords.Find(GuestKey);
+	if (UQRLookComponent* Look = Guest->LookComp)
+	{
+		if (Record && Record->bLookChosen) Look->Settle(Record->Look, Record->Identity);
+		else if (!Look->WasChosen()) Look->Client_WhoAreYou();
+	}
 	if (!Record)
 	{
 		// A load into a running game: they were here already and keep what they carry.

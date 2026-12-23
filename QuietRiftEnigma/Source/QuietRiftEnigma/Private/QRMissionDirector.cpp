@@ -254,6 +254,7 @@ bool UQRMissionDirector::ResolveMissionLocation(const FQRMissionTemplateRow& Row
 		bool bFound = false;
 		for (TActorIterator<AQRFactionCamp> It(W); It; ++It)
 		{
+			if (It->IsOurOwn()) continue;
 			const float D = FVector::DistSquared(Anchor, It->GetActorLocation());
 			if (D < BestDistSq)
 			{

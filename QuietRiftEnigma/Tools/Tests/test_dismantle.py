@@ -23,6 +23,10 @@ DT_Recipes.csv, and checks:
   * a gun's rounds are the ones UQRWeaponComponent and DT_ArmoryWeapons.csv
     give it.
 
+Rough rounds (QRCartridgeRules.h) are the same item as good ones, but another
+recipe makes them and they give less, so they are checked as a thing of their
+own: AMO_PISTOL+ROUGH.
+
 Run from anywhere:  python3 Tools/Tests/test_dismantle.py [-v]
 """
 import csv
@@ -205,6 +209,28 @@ def prices(ids):
     return price, shelf
 
 
+def rough_rounds(rows, recs, mass, known):
+    """What a recipe ending in _ROUGH makes becomes an id of its own, with a row."""
+    m = re.search(r'Part RoughRounds = \{"(\w+)",\s*(\d+)\}', read(RULES))
+    if not m:
+        bad("RoughRounds", "not found in QRDismantleRules.h")
+        return
+    apart = {row[0]: row for row in rows}
+    for r in recs:
+        if not r["id"].endswith("_ROUGH"):
+            continue
+        item, count = r["out"]
+        own = item + "+ROUGH"
+        r["out"] = (own, count)
+        if item not in apart:
+            bad(item, "has a rough recipe and no row for the good round")
+            continue
+        _id, bench, batch, seconds, _sure, _parts = apart[item]
+        rows.append((own, bench, batch, seconds, 1, [(m.group(1), int(m.group(2)))]))
+        mass[own] = mass[item]
+        known.add(own)
+
+
 def money(rows, recs, mass, guns):
     price, shelf = prices(sorted(mass))
     for who, offered in sorted(shelf.items()):
@@ -240,6 +266,8 @@ def main():
     mass = stats()
     rows = table()
     known, recs = recipes()
+    known = set(known)
+    rough_rounds(rows, recs, mass, known)
     more = best_yield()
     swaps = stand_ins()
     made = {}

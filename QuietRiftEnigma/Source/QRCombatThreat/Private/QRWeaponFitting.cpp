@@ -1,4 +1,4 @@
-// Attachments, arrow types and timed jam clearing for UQRWeaponComponent.
+// Attachments, kinds of rounds and timed jam clearing for UQRWeaponComponent.
 // Rules (what fits where, what each part and arrow does) are in
 // QRArmoryRules.h; this file is the engine side.
 
@@ -6,6 +6,7 @@
 #include "QRArmoryRules.h"
 #include "QRArrowFieldRules.h"
 #include "QRArmoryIds.h"
+#include "QRCartridgeRules.h"
 #include "QRItemInstance.h"
 #include "QRItemDefinition.h"
 #include "QRInventoryComponent.h"
@@ -120,28 +121,37 @@ bool UQRWeaponComponent::CanFit(const UQRItemInstance* Gun, const UQRItemInstanc
 	return false;
 }
 
+UQRInventoryComponent* UQRWeaponComponent::Pack() const
+{
+	return GetOwner() ? GetOwner()->FindComponentByClass<UQRInventoryComponent>() : nullptr;
+}
+
 void UQRWeaponComponent::RequestFit(UQRItemInstance* Gun, UQRItemInstance* Part)
 {
 	const AActor* Holder = GetOwner();
+	UQRInventoryComponent* Mine = Pack();
 	if (Holder && Holder->HasAuthority()) DoFit(Gun, Part);
-	else Server_Fit(Gun, Part);
+	else if (const int32 Number = Mine ? Mine->Ask(Gun) : 0) Server_Fit(Number, Gun, Part);
 }
 
 void UQRWeaponComponent::RequestUnfit(UQRItemInstance* Gun, EQRAttachSlot AttachSlot)
 {
 	const AActor* Holder = GetOwner();
+	UQRInventoryComponent* Mine = Pack();
 	if (Holder && Holder->HasAuthority()) DoUnfit(Gun, AttachSlot);
-	else Server_Unfit(Gun, AttachSlot);
+	else if (const int32 Number = Mine ? Mine->Ask(Gun) : 0) Server_Unfit(Number, Gun, AttachSlot);
 }
 
-void UQRWeaponComponent::Server_Fit_Implementation(UQRItemInstance* Gun, UQRItemInstance* Part)
+void UQRWeaponComponent::Server_Fit_Implementation(int32 Number, UQRItemInstance* Gun, UQRItemInstance* Part)
 {
-	DoFit(Gun, Part);
+	UQRInventoryComponent* Mine = Pack();
+	if (Mine && Mine->Accept(Number)) DoFit(Gun, Part);
 }
 
-void UQRWeaponComponent::Server_Unfit_Implementation(UQRItemInstance* Gun, EQRAttachSlot AttachSlot)
+void UQRWeaponComponent::Server_Unfit_Implementation(int32 Number, UQRItemInstance* Gun, EQRAttachSlot AttachSlot)
 {
-	DoUnfit(Gun, AttachSlot);
+	UQRInventoryComponent* Mine = Pack();
+	if (Mine && Mine->Accept(Number)) DoUnfit(Gun, AttachSlot);
 }
 
 void UQRWeaponComponent::DoFit(UQRItemInstance* Gun, UQRItemInstance* Part)
@@ -195,12 +205,7 @@ void UQRWeaponComponent::DoUnfit(UQRItemInstance* Gun, EQRAttachSlot AttachSlot)
 		{
 			CurrentAmmo = MagazineCapacity;
 			Gun->LoadedRounds = CurrentAmmo;
-			const UQRItemDefinition* RoundDef = IsAmmoFree() ? nullptr : UQRItemDefinition::FindById(AmmoItemId);
-			if (RoundDef)
-			{
-				int32 Lost = 0;
-				Inv->TryAddByDefinition(RoundDef, Extra, Lost);
-			}
+			if (!IsAmmoFree()) Inv->AddLoad(UQRItemDefinition::FindById(GetReloadAmmoId()), Extra, LoadedAs);
 		}
 		OnAmmoChanged.Broadcast(CurrentAmmo);
 	}
@@ -216,8 +221,10 @@ void UQRWeaponComponent::ApplyFittedParts()
 	const std::string GunId = QRRuleId(WeaponItemId);
 	const QRArmoryRules::FGun Gun = QRArmoryRules::GunFor(GunId);
 	QRArmoryRules::FMods Mods;
+	LoadedAs = NAME_None;
 	for (const FName& PartId : ActiveParts)
 	{
+		if (UQRItemInstance::IsLoadWord(PartId)) LoadedAs = PartId;
 		const std::string Part = QRRuleId(PartId);
 		const QRArmoryRules::FPart Row = QRArmoryRules::PartFor(Part);
 		if (Row.Slot == QRArmoryRules::ESlot::None || !(Gun.Slots & QRArmoryRules::Bit(Row.Slot))
@@ -246,7 +253,7 @@ void UQRWeaponComponent::OnRep_ActiveParts()
 
 float UQRWeaponComponent::GetNoiseRadiusMeters() const
 {
-	return IsFirearm() ? FireNoiseRadiusMeters * PartNoiseMult : 0.0f;
+	return IsFirearm() ? FireNoiseRadiusMeters * PartNoiseMult * QRArmoryRules::RoundFor(QRRuleId(GetReloadAmmoId())).Noise : 0.0f;
 }
 
 void UQRWeaponComponent::GetScopeView(bool& bOutScope, float& OutZoomMultiplier) const
@@ -273,12 +280,63 @@ void UQRWeaponComponent::Client_Notice_Implementation(const FText& Message)
 	OnWeaponNotice.Broadcast(Message);
 }
 
-// ── Arrow and bolt types ────────────────────────────────────────────
+// ── Kinds of arrows, bolts and rounds ───────────────────────────────
 
-void UQRWeaponComponent::GetCarriedAmmoTypes(TArray<FName>& OutAmmoIds) const
+namespace QRWeaponKinds
 {
-	OutAmmoIds.Reset();
-	if (WeaponType != EQRWeaponType::Bow || AmmoItemId.IsNone()) return;
+	static FName Id(FName Kind)
+	{
+		return FName(ANSI_TO_TCHAR(std::string(QRCartridge::IdOfKey(QRRuleId(Kind))).c_str()));
+	}
+	static FName Load(FName Kind)
+	{
+		const QRCartridge::ELoad How = QRCartridge::LoadOfKey(QRRuleId(Kind));
+		return How == QRCartridge::ELoad::Good ? FName(NAME_None) : FName(QRCartridge::WordOf(How).data());
+	}
+	static FName Make(FName RoundId, FName Load)
+	{
+		return FName(ANSI_TO_TCHAR(QRCartridge::KeyOf(QRRuleId(RoundId), QRCartridge::LoadOf(QRRuleId(Load))).c_str()));
+	}
+}
+
+FName UQRWeaponComponent::GetLoadedKind() const
+{
+	const FName Id = GetReloadAmmoId();
+	return Id.IsNone() || !UsesAmmo() ? FName(NAME_None) : QRWeaponKinds::Make(Id, LoadedAs);
+}
+
+FName UQRWeaponComponent::KindOf(const UQRItemInstance* Rounds)
+{
+	return Rounds && Rounds->Definition ? QRWeaponKinds::Make(Rounds->Definition->ItemId, Rounds->GetLoad()) : FName(NAME_None);
+}
+
+FText UQRWeaponComponent::KindName(FName AmmoKind)
+{
+	const FText Name = QRWeaponFittingDetail::ItemName(QRWeaponKinds::Id(AmmoKind));
+	const QRCartridge::ELoad Load = QRCartridge::LoadOfKey(QRRuleId(AmmoKind));
+	return Load == QRCartridge::ELoad::Good ? Name
+		: FText::FromString(FString(ANSI_TO_TCHAR(QRCartridge::Adjective(Load))) + TEXT(" ") + Name.ToString());
+}
+
+FText UQRWeaponComponent::GetKindNote() const
+{
+	const FName Id = GetReloadAmmoId();
+	if (Id.IsNone() || !UsesAmmo()) return FText::GetEmpty();
+	if (WeaponType == EQRWeaponType::Bow || Id != AmmoItemId) return KindName(GetLoadedKind());
+	return FText::FromString(ANSI_TO_TCHAR(QRCartridge::Adjective(QRCartridge::LoadOf(QRRuleId(LoadedAs)))));
+}
+
+int32 UQRWeaponComponent::CountKind(FName AmmoKind) const
+{
+	const AActor* Holder = GetOwner();
+	const UQRInventoryComponent* Inv = Holder ? Holder->FindComponentByClass<UQRInventoryComponent>() : nullptr;
+	return Inv && !AmmoKind.IsNone() ? Inv->CountLoad(QRWeaponKinds::Id(AmmoKind), QRWeaponKinds::Load(AmmoKind)) : 0;
+}
+
+void UQRWeaponComponent::GetCarriedAmmoTypes(TArray<FName>& OutAmmoKinds) const
+{
+	OutAmmoKinds.Reset();
+	if (!UsesAmmo() || AmmoItemId.IsNone()) return;
 	const AActor* Holder = GetOwner();
 	const UQRInventoryComponent* Inv = Holder ? Holder->FindComponentByClass<UQRInventoryComponent>() : nullptr;
 	if (!Inv) return;
@@ -287,72 +345,112 @@ void UQRWeaponComponent::GetCarriedAmmoTypes(TArray<FName>& OutAmmoIds) const
 	{
 		if (!Item || !Item->IsValid()) continue;
 		const FName Id = Item->Definition->ItemId;
-		if (QRArmoryRules::SameFamily(OwnId, QRRuleId(Id))) OutAmmoIds.AddUnique(Id);
+		if (QRArmoryRules::SameFamily(OwnId, QRRuleId(Id))) OutAmmoKinds.AddUnique(KindOf(Item));
 	}
-	// The plain one first, the rest by name, so a "next type" key is stable.
-	OutAmmoIds.Sort([this](const FName& A, const FName& B)
+	// The plain one first, then good, rough and match, the rest by name, so a
+	// "next kind" key is stable.
+	OutAmmoKinds.Sort([&OwnId](const FName& A, const FName& B)
 	{
-		if ((A == AmmoItemId) != (B == AmmoItemId)) return A == AmmoItemId;
-		return A.LexicalLess(B);
+		const std::string KeyA = QRRuleId(A), KeyB = QRRuleId(B);
+		const int PlaceA = QRCartridge::Order(QRCartridge::IdOfKey(KeyA) == OwnId, QRCartridge::LoadOfKey(KeyA));
+		const int PlaceB = QRCartridge::Order(QRCartridge::IdOfKey(KeyB) == OwnId, QRCartridge::LoadOfKey(KeyB));
+		return PlaceA != PlaceB ? PlaceA < PlaceB : A.LexicalLess(B);
 	});
 }
 
-void UQRWeaponComponent::RequestLoadAmmo(FName AmmoId)
+FName UQRWeaponComponent::NextKind() const
+{
+	if (WeaponType == EQRWeaponType::Bow) return NAME_None;
+	TArray<FName> Kinds;
+	GetCarriedAmmoTypes(Kinds);
+	Kinds.Remove(GetLoadedKind());
+	return Kinds.Num() > 0 ? Kinds[0] : FName(NAME_None);
+}
+
+void UQRWeaponComponent::SetKind(FName AmmoKind)
+{
+	const FName Id = QRWeaponKinds::Id(AmmoKind);
+	const FName Load = QRWeaponKinds::Load(AmmoKind);
+	EquippedAmmoItemId = Id == AmmoItemId ? FName(NAME_None) : Id;
+	if (UQRItemInstance* Gun = BoundItem.Get())
+	{
+		// The choice stays with this weapon (saved with it).
+		const std::string OwnId = QRRuleId(AmmoItemId);
+		Gun->FittedParts.RemoveAll([&OwnId](const FName& Fitted) { return QRArmoryRules::SameFamily(OwnId, QRRuleId(Fitted)); });
+		if (!EquippedAmmoItemId.IsNone()) Gun->FittedParts.Add(EquippedAmmoItemId);
+		Gun->SetLoad(Load);
+	}
+	ActiveParts.RemoveAll([](const FName& Part) { return UQRItemInstance::IsLoadWord(Part); });
+	if (!Load.IsNone()) ActiveParts.Add(Load);
+	ApplyFittedParts();
+}
+
+bool UQRWeaponComponent::ReachForRounds()
+{
+	UQRInventoryComponent* Mine = Pack();
+	const FName Kind = GetLoadedKind();
+	UQRItemInstance* Deep = Mine && !IsAmmoFree()
+		? Mine->DeepRounds(QRWeaponKinds::Id(Kind), QRWeaponKinds::Load(Kind)) : nullptr;
+	if (!Deep) return false;
+	Mine->ReachFor(Deep, [this] { TGuardValue<bool> Got(bRoundsOut, true); BeginReload(); });
+	return true;
+}
+
+void UQRWeaponComponent::RequestLoadAmmo(FName AmmoKind)
 {
 	const AActor* Holder = GetOwner();
-	if (Holder && Holder->HasAuthority()) DoLoadAmmo(AmmoId, true);
-	else Server_LoadAmmo(AmmoId);
+	UQRInventoryComponent* Mine = Pack();
+	if (Holder && Holder->HasAuthority()) DoLoadAmmo(AmmoKind, true);
+	else if (const int32 Number = Mine ? Mine->Ask(nullptr) : 0) Server_LoadAmmo(Number, AmmoKind);
 }
 
-void UQRWeaponComponent::Server_LoadAmmo_Implementation(FName AmmoId)
+void UQRWeaponComponent::Server_LoadAmmo_Implementation(int32 Number, FName AmmoKind)
 {
-	DoLoadAmmo(AmmoId, true);
+	UQRInventoryComponent* Mine = Pack();
+	if (Mine && Mine->Accept(Number)) DoLoadAmmo(AmmoKind, true);
 }
 
-void UQRWeaponComponent::DoLoadAmmo(FName AmmoId, bool bSayIt)
+void UQRWeaponComponent::DoLoadAmmo(FName AmmoKind, bool bSayIt)
 {
 	AActor* Holder = GetOwner();
 	UQRInventoryComponent* Inv = Holder ? Holder->FindComponentByClass<UQRInventoryComponent>() : nullptr;
-	if (WeaponType != EQRWeaponType::Bow || AmmoItemId.IsNone() || AmmoId.IsNone() || !Inv
+	if (!UsesAmmo() || AmmoItemId.IsNone() || AmmoKind.IsNone() || !Inv
 		|| WeaponState == EQRWeaponState::Holstered) return;
-	if (!QRArmoryRules::SameFamily(QRRuleId(AmmoItemId), QRRuleId(AmmoId)))
+	if (!QRArmoryRules::SameFamily(QRRuleId(AmmoItemId), QRRuleId(QRWeaponKinds::Id(AmmoKind))))
 	{
-		if (bSayIt) Notice(FText::Format(NSLOCTEXT("QR", "AmmoWrongKind", "{0} will not go on this."),
-			QRWeaponFittingDetail::ItemName(AmmoId)));
+		if (bSayIt) Notice(FText::Format(NSLOCTEXT("QR", "AmmoWrongKind", "{0} will not go on this."), KindName(AmmoKind)));
 		return;
 	}
-	if (AmmoId == GetReloadAmmoId()) return;
-	const bool bFree = IsAmmoFree();
-	if (!bFree && Inv->CountItem(AmmoId) <= 0)
+	if (AmmoKind == GetLoadedKind()) return;
+	if (bIsJammed)
 	{
-		if (bSayIt) Notice(FText::Format(NSLOCTEXT("QR", "AmmoNone", "No {0}."), QRWeaponFittingDetail::ItemName(AmmoId)));
+		if (bSayIt) Notice(NSLOCTEXT("QR", "AmmoJamFirst", "Clear the jam first."));
+		return;
+	}
+	const bool bFree = IsAmmoFree();
+	if (!bFree && CountKind(AmmoKind) <= 0)
+	{
+		if (bSayIt) Notice(FText::Format(NSLOCTEXT("QR", "AmmoNone", "No {0}."), KindName(AmmoKind)));
 		return;
 	}
 
-	// The one on the string goes back in the pack.
+	// What is on the string or in the magazine goes back in the pack, all of
+	// it or none.
 	CancelReload();
 	if (!bFree && CurrentAmmo > 0)
 	{
-		if (const UQRItemDefinition* OldDef = UQRItemDefinition::FindById(GetReloadAmmoId()))
+		const FName OldId = GetReloadAmmoId();
+		const int32 Left = Inv->AddLoad(UQRItemDefinition::FindById(OldId), CurrentAmmo, LoadedAs);
+		if (Left > 0)
 		{
-			int32 Lost = 0;
-			Inv->TryAddByDefinition(OldDef, CurrentAmmo, Lost);
+			Inv->TakeLoad(OldId, LoadedAs, CurrentAmmo - Left);
+			if (bSayIt) Notice(NSLOCTEXT("QR", "AmmoNoRoom", "No room in your pack for what is loaded now."));
+			return;
 		}
 		CurrentAmmo = 0;
 	}
 
-	EquippedAmmoItemId = (AmmoId == AmmoItemId) ? FName(NAME_None) : AmmoId;
-	if (UQRItemInstance* Bow = BoundItem.Get())
-	{
-		// The choice stays with this bow (saved with it).
-		const std::string OwnId = QRRuleId(AmmoItemId);
-		Bow->FittedParts.RemoveAll([&OwnId](const FName& Fitted)
-		{
-			return QRArmoryRules::SameFamily(OwnId, QRRuleId(Fitted));
-		});
-		if (!EquippedAmmoItemId.IsNone()) Bow->FittedParts.Add(EquippedAmmoItemId);
-		if (!bFree) Bow->LoadedRounds = 0;
-	}
+	SetKind(AmmoKind);
 	if (bFree)
 	{
 		CurrentAmmo = MagazineCapacity;
@@ -360,11 +458,13 @@ void UQRWeaponComponent::DoLoadAmmo(FName AmmoId, bool bSayIt)
 	}
 	else
 	{
+		if (UQRItemInstance* Gun = BoundItem.Get()) Gun->LoadedRounds = 0;
 		WeaponState = EQRWeaponState::Empty;
 		BeginReload();
 	}
 	OnAmmoChanged.Broadcast(CurrentAmmo);
-	if (bSayIt) Notice(FText::Format(NSLOCTEXT("QR", "AmmoNocked", "{0} ready."), QRWeaponFittingDetail::ItemName(AmmoId)));
+	if (bSayIt) Notice(FText::Format(WeaponType == EQRWeaponType::Bow ? NSLOCTEXT("QR", "AmmoNocked", "{0} ready.")
+		: NSLOCTEXT("QR", "AmmoNextKind", "Loading {0}."), KindName(AmmoKind)));
 }
 
 void UQRWeaponComponent::ApplyArrowHit(AActor* HitActor, const FHitResult& Hit)

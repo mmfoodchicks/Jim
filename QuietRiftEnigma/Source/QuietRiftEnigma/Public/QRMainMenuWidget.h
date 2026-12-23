@@ -64,6 +64,9 @@ private:
 	UFUNCTION() void HandleNewGame();
 	UFUNCTION() void HandleNewCreativeGame();
 
+	// Who the player is: the character creator, whose Start goes on to StartNewGame.
+	void ChooseLook(bool bCreative);
+
 	// Confirmed replacement. Open a new world without deleting the previous save during travel.
 	void StartNewGame(bool bCreative);
 	UFUNCTION() void HandleContinue();

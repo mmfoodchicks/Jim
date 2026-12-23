@@ -1,15 +1,73 @@
-# Quiet Rift: Enigma | Patch 0.8, so far (23 December 2026)
+# Quiet Rift: Enigma | Patch 0.8 (23 December 2026, second list)
 
-Everything since the last build you made in Unreal (`0099a3c3`, 18 December), up to
-commit `e7c7124c` and one door fix after it.
+Everything since the last build you made in Unreal (`0099a3c3`, 18 December).
 
-**Read this first:** all of it passes the offline compile check (483 files, 0 errors)
-and 107 rule tests. None of it has been built in Unreal or played yet. "Fixed" means
-fixed in the code.
+**Read this first:** all of it passes the offline compile check (513 files, 0 errors)
+and 121 rule tests. None of it has been built in Unreal or played yet. "Fixed" means
+fixed in the code. The part under "New since the first list" has not been reviewed by a
+second pair of eyes yet either.
 
-Contents: [1. What was fixed](#1-what-was-fixed-and-what-it-would-have-done) ·
-[2. What was added](#2-what-was-added) · [3. Still broken](#3-found-but-not-fixed-yet) ·
-[4. Being built now](#4-being-built-now)
+Contents: [New since the first list](#new-since-the-first-list) ·
+[1. What was fixed](#1-what-was-fixed-and-what-it-would-have-done) ·
+[2. What was added](#2-what-was-added) · [3. What is left](#3-what-is-left)
+
+---
+
+# New since the first list
+
+## Added
+
+- **People find their way.** Villagers walk round walls, rocks and whole camps, and through
+  doors and gates. In dust, acid rain or ash they go under a roof. In fog everybody sees less.
+- **A dog that defends you.** It guards you or a spot, goes for hunters and raiders, and is
+  knocked down instead of killed.
+- **Hunters that pick off somebody alone,** guards who shoot at them, and Trench Diggers that
+  dig through a wall.
+- **Rough, good and match rounds.** Rough ones are cheap, dirty and jam. Match rounds are
+  tighter and reach further. T changes the kind.
+- **Power that runs while you sleep.** Panels and wind spires want open sky, and crouch + F on
+  a power piece shows every grid on one sheet.
+- **24 contracts of other camps,** asked for at the gate, by couriers or by your own people,
+  and paid from that camp's real shelf.
+- **A fourth ending, Root Cause:** hold up to three Remnant sites at once, in one of three ways.
+- **People who leave together.** They tell you days ahead, you can talk them out of it, and if
+  not they build a camp of their own nearby. A colony with nobody left gets its last page.
+- **A character creator** before a new game, and a Wash Stand to change your look later.
+- **A small map on the screen,** late in the game: the Map Eyepiece.
+- **Sleeping together in co-op.** With danger near, getting something out of your pack takes
+  two to three seconds.
+- **An edge to the world:** dust and wind that get worse until you turn round.
+
+## Fixed
+
+| What was wrong | What you would have seen |
+|---|---|
+| Walking off the edge of the ground had no net under it | Minutes of falling, then your character is deleted with everything in the pack |
+| The game saved every five minutes, fight or not | Saved a second before you die, and the backup soon after it. Autosave waits for a calm moment now |
+| A step was lifted 45 cm in a doorway 2.2 m high | A colonist who sleeps in a cabin never comes out of it again |
+| Any wall ended a colonist's walk | In a camp with a palisade the work stops |
+| "On the way to bed" counted as asleep, and doors stay shut for sleepers | People stand outside their own cabin all night |
+| A door asked how fast somebody was running, and that number is always zero for villagers | In a raid they run to hide and the door stays shut in their face |
+| Raiders and guards saw as far in ice fog as on a clear day | Weather is no cover, for you or for them |
+| Hunters looked for players only | They walk past your colonists as if nobody was there |
+| Raiders could not hurt animals | They swing at the dog or your mount for ever and nothing happens |
+| A pen without a lamp at dusk was far too much for a caught animal | Every animal you catch in the evening is gone by midnight |
+| An animal at your trough still belonged to its herd | It walks off with the others before you can shut the gate |
+| A whistled mount behind a wall had no other way | It walks against the wall until you fetch it |
+| After a long sleep a herd was moved in one line | It marches straight through your camp |
+| Axe strokes and half-done butchering were forgotten | A tree you chopped half through is whole again when you come back. What was left on a body is gone after a load |
+| A quest gave 13 real minutes for a walk of up to 6 km | You bring the stranger along, and it ends on the way as if you had left them |
+| Any animal of a quest that died near you counted as killed by you | A predator kills the dray you just treated, and the camp blames you |
+| A load in the middle of a fight for a Remnant site forgot the attackers | The site is taken from you, and nothing says anybody is there |
+| A cell that stood open only because you were inside was shut after a load | Locked in, with no way out |
+| The prompt for a relay hid behind the one for studying | You have all the parts and never learn that you can build one |
+| A slept night cost no fuel | You hold the rescue beacon for free by going to bed |
+| A generator taken down lost its fuel | Move it and the fuel is gone |
+| An EMP arrow that did nothing still counted as a hit | Waste one, and the next one there may fail as well |
+| What a craft was really paid with was not saved | Pay with a stand-in, load, cancel, and you get other materials back than you gave |
+| The host built the woods round the host only | A guest far away finds nothing to pick, and is pulled back from trees that are not there for the host |
+| A guest's sprint was not agreed with the host | You run, and are pulled back every few steps |
+| A guest's repeated or late request was carried out twice, or not at all | Items double or vanish on a bad connection |
 
 ---
 
@@ -149,8 +207,8 @@ Contents: [1. What was fixed](#1-what-was-fixed-and-what-it-would-have-done) ·
 - Camps with somebody at the gate to talk and barter with, and trust you win or lose.
 - People from failing camps who ask to stay. Posts around the capital that you can knock out.
 - 25 side quests where the answer costs something, and 12 kinds of work the camp really needs.
-- All 30 story missions, with three endings: stay, rescue by beacon, or leave in a craft you
-  build.
+- All 30 story missions, with four endings to choose from: stay, rescue by beacon, leave in a
+  craft you build, or Root Cause.
 
 **Co-op and tools**
 - Host and join by IP from the main menu. Each guest's character is saved.
@@ -162,25 +220,12 @@ The full numbers and a play-test list for each part are in `Audits/2026-12-22`.
 
 ---
 
-# 3. Found, but not fixed yet
+# 3. What is left
 
-| What is wrong | What you would see |
-|---|---|
-| An EMP arrow that did nothing still counts as a hit | Waste one on a spot that is still immune and the next one there may fail as well |
-| What a craft was really paid with is not saved | Pay with a stand-in material, save, load, cancel, and you get the usual material back instead |
-
----
-
-# 4. Being built now
-
-- Ammunition quality, and power that runs on while you sleep.
-- 24 contracts of other camps.
-- The fourth ending, Root Cause, and after it groups that break away and what remains when a
-  camp dies.
-- Co-op safety: nothing doubled or lost on a bad connection, sleeping together, no autosave in
-  the middle of a fight.
-- A character creator, and a small map on the screen late in the game.
-- A dog that defends you, and an edge to the world.
-- Reviews of the missions, Remnant sites, pens and herds.
-
-After that: the full escape-pod scene and real terrain, then the art.
+- The first Unreal build and play test of all this. Expect some errors to fix. Paste them to me.
+- The full escape-pod scene at the start.
+- Real terrain. This one needs Unreal to prove anything.
+- Some leader requests and one side quest that name things the game only has since today.
+- Art, all of it with a stand-in today: [ART_NEEDED.md](ART_NEEDED.md). First-person hands
+  come first.
+- The ATLAS tablet, last.

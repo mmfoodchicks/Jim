@@ -57,7 +57,9 @@ public:
 	// Serialises on the game thread, writes the file on a worker thread.
 	// Only one write is ever in flight: a new save waits for the previous
 	// write first, so two writers never touch the slot file at once.
-	void SaveGame(const FQRGameSaveData& DataToSave, const FString& SlotName, int32 UserIndex = 0);
+	// bKeepBackup leaves the slot's backup as it is: a save written in the
+	// middle of a fight does not replace the calm one before it.
+	void SaveGame(const FQRGameSaveData& DataToSave, const FString& SlotName, int32 UserIndex = 0, bool bKeepBackup = false);
 
 	// Shutdown path (quit, level travel, PIE stop): waits for any in-
 	// flight write, then writes synchronously, so the file is on disk

@@ -14,6 +14,7 @@
 // The law of rewards (bible, section 1) holds as for the side quests: what was
 // built, learned or carried home is the reward itself. On top come practice,
 // the mood of whoever asked, and what the camp thinks of its leader.
+#include "QRContractRules.h"
 #include "QRMissionQuestRules.h"
 
 namespace QRTask
@@ -336,23 +337,28 @@ namespace QRTask
 	};
 	inline constexpr int Count = int(std::size(Table));
 
-	// ── Both tables ─────────────────────────────────────────
-	// One number for a row of either: side quests first, then these. It is what
-	// the things out there tell guests. Never saved. A third table goes here.
-	inline constexpr int RowCount = QRQuest::Count+Count;
+	// ── All three tables ─────────────────────────────────────────
+	// One number for a row of any: side quests first, then these, then the
+	// contracts of the other camps (QRContractRules.h). It is what the things
+	// out there tell guests. Never saved.
+	inline constexpr int FirstContract = QRQuest::Count+Count;
+	inline constexpr int RowCount = FirstContract+QRContract::Count;
 	constexpr const QRQuest::Quest* RowAt(int Index)
 	{
-		return Index<0 || Index>=RowCount ? nullptr : Index<QRQuest::Count ? &QRQuest::Table[Index] : &Table[Index-QRQuest::Count].Rule;
+		return Index<0 || Index>=RowCount ? nullptr : Index<QRQuest::Count ? &QRQuest::Table[Index]
+			: Index<FirstContract ? &Table[Index-QRQuest::Count].Rule : &QRContract::Table[Index-FirstContract].Rule;
 	}
 	constexpr int RowOf(std::string_view Id)
 	{
 		for (int I=0; I<RowCount; ++I) if (Id==RowAt(I)->Id) return I;
 		return -1;
 	}
-	constexpr bool IsTask(int Index) { return Index>=QRQuest::Count && Index<RowCount; }
+	constexpr bool IsTask(int Index) { return Index>=QRQuest::Count && Index<FirstContract; }
 	constexpr bool IsTask(const QRQuest::Quest& Rule) { return KindOf(Rule.Id)>=0; }
 	// It lies somewhere nobody has on a map yet: people only know the direction.
-	constexpr bool Rumoured(const QRQuest::Quest& Rule) { return IsTask(Rule) && Rule.By==From::Place && !QRQuest::HasStranger(Rule); }
+	constexpr bool Rumoured(const QRQuest::Quest& Rule) { return (IsTask(Rule) || QRContract::Is(Rule)) && Rule.By==From::Place && !QRQuest::HasStranger(Rule); }
+	// Somebody waits out there, alone, and is brought in by a player.
+	constexpr bool OutThere(const QRQuest::Quest& Rule) { return QRQuest::HasStranger(Rule) ? IsTask(Rule) : QRContract::HasWalker(Rule); }
 
 	// A goal with its id and number in place. False: too long, or it names
 	// something else.

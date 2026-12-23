@@ -6,6 +6,7 @@
 #include "QRSaveTypes.h"
 #include "QRBootLog.h"
 #include "QRSessionSave.h"
+#include "QRAutosaveRules.h"
 #include "QRGuestRoster.h"
 #include "QRGameMode.generated.h"
 
@@ -329,11 +330,12 @@ public:
 
 	bool IsSaveProtected() const { return SessionSave.IsProtected(); }
 
-	// Autosave interval in real seconds. 0 disables the periodic timer
-	// (manual + lifecycle saves still work).
+	// Autosave interval in real seconds (QRAutosaveRules.h says when it may
+	// happen). 0 disables the periodic timer (manual + lifecycle saves still
+	// work).
 	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "Save",
 		meta = (ClampMin = "0", ClampMax = "3600"))
-	float AutosaveIntervalSeconds = 300.0f;  // 5 minutes default
+	float AutosaveIntervalSeconds = float(QRAutosave::IntervalSeconds);
 
 	// Slot the autosave / quicksave / quickload all use.
 	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "Save")
@@ -570,10 +572,13 @@ private:
 
 	void HandleLoadComplete(bool bSuccess, const FQRGameSaveData& Data);
 
-	// Driven by AutosaveIntervalSeconds. Set in BeginPlay, cleared in
-	// EndPlay; fires QuickSave on each tick.
+	// Looks once a second whether an autosave is due and nobody is in a fight
+	// or in the middle of moving goods. Set in BeginPlay, cleared in EndPlay.
 	FTimerHandle AutosaveTimerHandle;
+	QRAutosave::FKeeper AutosaveKeeper;
 	void HandleAutosaveTick();
+	QRAutosave::FQuiet HowQuiet() const;
+	bool SaveNow(bool bKeepBackup);
 
 	// Periodic procedural-mission roll (BeginPlay, 120s cadence).
 	FTimerHandle MissionRollTimerHandle;

@@ -205,6 +205,15 @@ public:
 	UFUNCTION(BlueprintPure, Category = "QR|NPC|Brain|Orders")
 	bool IsHolding() const { return bHoldOrder; }
 
+	// Still on the way to where they want to be (their bed, their bench).
+	bool IsUnderway() const;
+
+	// ── Bad weather (Private/QRStormShelter.h) ────────────────────
+	// Where they wait it out, or zero.
+	const FVector& StormPlace() const { return StormSpot; }
+	// Their work line while they do; empty otherwise.
+	FString StormWords() const;
+
 	// How close a follower keeps to its leader.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "QR|NPC|Brain|Orders",
 		meta = (ClampMin = "150", ClampMax = "2000"))
@@ -227,6 +236,16 @@ private:
 	float   AbandonedUntil  = -1.0f;
 	static constexpr float BlockedGiveUpSeconds   = 2.5f;
 	static constexpr float AbandonCooldownSeconds = 20.0f;
+
+	// True while they are under a roof, or on the way to one.
+	bool ThinkStorm(bool bToBed);
+	enum class EStorm : uint8 { None, CarryOn, Shelter, NoRoof };
+	EStorm Storm = EStorm::None;
+	bool bStormBed = false;
+	FVector StormSpot = FVector::ZeroVector;
+	TArray<FVector> StormTried;      // could not be got to
+	double NextStormLook = 0.0;
+	int32 StormLegs = 0;
 
 	// Per-frame interpolation toward CurrentTarget at WalkSpeed.
 	bool StepTowardTarget(float DeltaSeconds);

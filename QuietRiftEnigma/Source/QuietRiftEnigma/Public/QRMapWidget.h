@@ -11,6 +11,7 @@ class AQRNPCColonist;
 class UHorizontalBox;
 class UQRMapComponent;
 class UQRMapWidget;
+class UQRWorldGenSubsystem;
 class UScrollBox;
 class UTextBlock;
 class UTexture2D;
@@ -38,6 +39,10 @@ public:
 	// QRMap::ELayer: own walks, scouts' ground or both.
 	void ShowLayers(int32 Which);
 	int32 GetLayers() const { return Layers; }
+	// The small sheet of the map eyepiece (UQRMapCornerWidget): it stays on the
+	// wearer, takes no mouse and writes no names. Its picture is wider than the
+	// sheet and slides along until the next one is painted.
+	void InCorner(double MetresPerUnit);
 
 protected:
 	virtual int32 NativePaint(const FPaintArgs& Args, const FGeometry& Geometry, const FSlateRect& Cull,
@@ -67,11 +72,14 @@ private:
 		FString Title;
 	};
 
+	const UQRWorldGenSubsystem* ReadyGrid() const;   // null until the world is made
 	void ReadGrid();
 	void ReadMarks(const UQRMapComponent* Link);
 	void StartPainting(const UQRMapComponent* Link, float PixelsPerUnit);
 	void TakePicture();
 	int32 MarkAt(const FVector2D& Spot) const;   // 0 = none
+	const UQRMapComponent* Source() const;       // the map screen's, or the wearer's own
+	void FollowWearer();
 
 	TWeakObjectPtr<UQRMapWidget> Map;
 	TSharedPtr<FQRMapPainting, ESPMode::ThreadSafe> Job;
@@ -90,6 +98,7 @@ private:
 	FVector2D ZoomSpot = FVector2D::ZeroVector;
 	double HalfWorldM = 0.0;
 	int32 Layers = 3;
+	bool bCorner = false;
 
 	TArray<FShown> Shown;        // heaviest first
 	TWeakObjectPtr<const UQRMapComponent> SeenLink;

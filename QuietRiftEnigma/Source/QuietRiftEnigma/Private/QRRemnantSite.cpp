@@ -84,7 +84,8 @@ namespace QRRemnantPlace
 		return J == EJob::Search ? TEXT("Searching") : J == EJob::Feed ? TEXT("Feeding the slab") :
 			J == EJob::Read ? TEXT("Reading") : J == EJob::Speak ? TEXT("Speaking") : J == EJob::Relay ? TEXT("Setting it up") :
 			J == EJob::Burn ? TEXT("Cutting") : J == EJob::Tray ? TEXT("Emptying it") : J == EJob::Papers ? TEXT("Going through it") :
-			J == EJob::Core || J == EJob::Steady ? TEXT("Working on the relay") : TEXT("Studying");
+			J == EJob::Core || J == EJob::Steady || J == EJob::Part ? TEXT("Working on the relay") :
+			J == EJob::Start ? TEXT("Beginning") : J == EJob::Answer ? TEXT("Answering") : TEXT("Studying");
 	}
 }
 
@@ -102,7 +103,8 @@ FName AQRRemnantSite::GetCodexId() const { return QRRemnantPlace::Named(QRRemnan
 FString AQRRemnantSite::StateWords() const
 {
 	FString Said = GetSiteName() + TEXT(": ") + QRRemnantPlace::Said(QRRemnant::Of(GetWake()).Word);
-	if (Gauge > 0 && GetWake() != QRRemnant::EWake::Dead) Said += FString::Printf(TEXT(", stirred %d %%"), int32(Gauge) - 1);
+	if (HeldFor != 0) Said += Grip > 0 ? FString::Printf(TEXT(", held %d %%"), int32(Grip)) : FString(TEXT(", got away from you"));
+	else if (Gauge > 0 && GetWake() != QRRemnant::EWake::Dead) Said += FString::Printf(TEXT(", stirred %d %%"), int32(Gauge) - 1);
 	const FString Hold = HoldWords();
 	return Hold.IsEmpty() ? Said : Said + TEXT(", ") + Hold;
 }
@@ -234,6 +236,14 @@ int32 AQRRemnantSite::PowerWithin(double Cm, const FVector& Of) const
 void AQRRemnantSite::Stir(QRRemnant::ECause Why, float Amount)
 {
 	if (!HasAuthority()) return;
+	if (HeldFor != 0)
+	{
+		// People hold it: noise tells on them, nothing else moves it.
+		if (Why == QRRemnant::ECause::Noise) NoiseOwed += Amount;
+		return;
+	}
+	Amount *= QRRoot::StirShare(GetSettled());
+	if (Amount <= 0.0f) return;
 	LastCause = Why;
 	if (QRRemnant::Kick(Machine, QRRemnant::Of(GetDesign()), Why, Amount * Muffled(), bAsked, bRelayStabilizer)) Changed(Why);
 }
@@ -274,6 +284,7 @@ void AQRRemnantSite::PassTime(float Rate)
 	LastHours = Now;
 	const float Seconds = float(Hours * Mode->DayLengthRealSeconds / 24.0);
 	Machine.SpentHours = FMath::Max(0.0f, Machine.SpentHours - float(Hours));
+	if (HeldFor != 0) return;
 	if (Seconds > QRRemnantPlace::SkippedSeconds) Rate = 0.0f;
 	ECause Why = Rate > 0.0f ? ECause::Close : ECause::Itself;
 	if (bPowerNear)
@@ -281,9 +292,9 @@ void AQRRemnantSite::PassTime(float Rate)
 		Rate += PowerRate * D.Power;
 		if (Why == ECause::Itself) Why = ECause::Power;
 	}
-	Rate *= Muffled() * (bAsked ? SlowShare : 1.0f);
-	const float Rest = RestOf(D, GetHold(), bRelayCore, bRelayStabilizer, BurnedElsewhere(),
-		OwnDay(Seed, FMath::FloorToInt32(Now / 24.0) + 1));
+	Rate *= Muffled() * (bAsked ? SlowShare : 1.0f) * QRRoot::StirShare(GetSettled());
+	const float Rest = QRRoot::RestAfter(GetSettled(), D, RestOf(D, GetHold(), bRelayCore, bRelayStabilizer, BurnedElsewhere(),
+		OwnDay(Seed, FMath::FloorToInt32(Now / 24.0) + 1)));
 	if (Pass(Machine, D, Seconds, Rate, Rest, bRelayStabilizer))
 	{
 		if (bBurning && Machine.State != EWake::Overclock) BlowUp();
@@ -345,7 +356,7 @@ void AQRRemnantSite::UpdateOpen()
 		const ESpot S = ESpot(I);
 		const uint8 Bit = QRRemnantPlace::BitOf(S);
 		if (!Has(GetDesign(), S)) continue;
-		bool bOpen = OpenIn(S, Machine.State, (FedBits & Bit) != 0);
+		bool bOpen = OpenIn(S, Machine.State, (FedBits & Bit) != 0) || (QRRoot::StandsOpen(GetSettled()) && Machine.State != EWake::Dead);
 		FVector At;
 		if (!bOpen && (OpenBits & Bit) && WhereIs(S, At))
 			for (const AQRCharacter* Who : Near)
@@ -473,7 +484,7 @@ bool AQRRemnantSite::EyeSees(const AActor& Who) const
 void AQRRemnantSite::RunEye(float Seconds)
 {
 	using namespace QRRemnant;
-	const FEye E = EyeOf(Machine.State);
+	const FEye E = QRRoot::EyesRest(GetSettled()) ? FEye{0.0f, 0.0f, 0.0f, 0.0f} : EyeOf(Machine.State);
 	const AQRGameMode* Mode = Game();
 	const bool bBlind = (Mode && Mode->GetTotalGameHours() < EyeBlindUntil) || UQRFieldEffects::IsDark(this, EyeWorld());
 	TArray<AQRCharacter*> Near;
@@ -538,6 +549,17 @@ float AQRRemnantSite::TakeDamage(float DamageAmount, const FDamageEvent& DamageE
 
 // ── F ────────────────────────────────────────────────────────────
 
+// In the vault with its slab down: a load does not know what stood open only
+// because somebody was beside it. Nobody pays to get out.
+bool AQRRemnantSite::ShutIn(QRRemnant::ESpot Spot, const AQRCharacter& By) const
+{
+	const QRRemnant::FPlan* P = Plan.Get();
+	if (Spot != QRRemnant::ESpot::Vault || !P || IsOpen(Spot)) return false;
+	const QRRemnant::FSpotAt& S = P->Spots[int32(Spot)];
+	const FVector At = Local(By.GetActorLocation());
+	return FMath::Abs(At.Z - GroundAt(S.Foot)) < 340.0 && QRRemnant::InRoom(S, float(At.X), float(At.Y));
+}
+
 AQRRemnantSite::FOffer AQRRemnantSite::SpotOffer(QRRemnant::ESpot Spot, const AQRCharacter& By) const
 {
 	using namespace QRRemnant;
@@ -546,6 +568,12 @@ AQRRemnantSite::FOffer AQRRemnantSite::SpotOffer(QRRemnant::ESpot Spot, const AQ
 	const FDesign& D = Of(GetDesign());
 	FOffer Out;
 	Out.Spot = Spot;
+	if (ShutIn(Spot, By))
+	{
+		Out.Job = EJob::Feed;
+		Out.Text = TEXT("Push the slab up from inside");
+		return Out;
+	}
 	if (IsTaken(Spot)) { Out.Text = Name + TEXT(": empty"); return Out; }
 	if (IsOpen(Spot))
 	{
@@ -629,12 +657,19 @@ AQRRemnantSite::FOffer AQRRemnantSite::OfferTo(const AQRCharacter* By) const
 	FOffer Held;
 	const bool bHeld = HoldOffer(*By, Held);
 	if (bHeld && Held.Job == EJob::Burn) return Held;   // the torch is in the hand
+	FOffer Root;
+	if (RootOffer(*By, Root)) return Root;
 	if (Carried > Known) return Offer(EJob::Read, TEXT("Read the language fragments") + Gap + StateWords());
+	// Studying comes first, but what stands in the way of a relay is said all the
+	// same, and somebody who crouches with everything for one sets it up at once.
+	const bool bRelay = bHeld && Held.Job != EJob::None;
+	const FString Next = !bHeld ? FString() : Gap + (!bRelay ? Held.Text : FString(bSpeak ? TEXT("after that a relay can be set up here") : TEXT("crouch to set up a relay")));
 	if (bSpeak && (By->bIsCrouched || StudyWaits > 0))
-		return Offer(EJob::Speak, TEXT("Speak to ") + Name + Gap + TEXT("it may calm down"));
+		return Offer(EJob::Speak, TEXT("Speak to ") + Name + Gap + TEXT("it may calm down") + Next);
+	if (bRelay && By->bIsCrouched) return Held;
 	if (StudyWaits == 0 && W != EWake::Overclock)
-		return Offer(EJob::Study, TEXT("Study ") + Name + Gap + QRRemnantPlace::Said(Of(W).Word) + (bSpeak ? Gap + TEXT("crouch to speak to it") : FString()));
-	if (bHeld && Held.Job != EJob::None) return Held;
+		return Offer(EJob::Study, TEXT("Study ") + Name + Gap + QRRemnantPlace::Said(Of(W).Word) + (bSpeak ? Gap + TEXT("crouch to speak to it") : FString()) + Next);
+	if (bRelay) return Held;
 	if (Best != INDEX_NONE) return Out;   // what the heart says
 	if (W == EWake::Overclock) Out.Text = StateWords() + TEXT(", too much goes on to study it");
 	else Out.Text = StateWords() + FString::Printf(TEXT(", nothing new to study for %d h"), int32(StudyWaits));
@@ -719,10 +754,11 @@ bool AQRRemnantSite::KeepsAt(FQRRemnantWork& Task, const QRRemnant::FPlan& P) co
 		FVector Relay;
 		return RelaySpot(Relay) && FVector::Dist2D(Local(Body), Relay) <= WorkCm;
 	}
+	if (What == EJob::Answer && !bPushes) return false;
 	if (What != EJob::Search && What != EJob::Feed)
 		return FVector::Dist2D(Body, GetActorLocation()) <= P.BodyReach + WorkCm + 100.0;
 	FVector At;
-	if (!WhereIs(Spot, At) || IsTaken(Spot) || (What == EJob::Search) != IsOpen(Spot)) return false;
+	if (!WhereIs(Spot, At) || (IsTaken(Spot) && !ShutIn(Spot, *Task.Who)) || (What == EJob::Search) != IsOpen(Spot)) return false;
 	return FVector::Dist(Body, At) <= (What == EJob::Feed ? WorkCm + DoorAhead : WorkCm);
 }
 
@@ -777,7 +813,7 @@ void AQRRemnantSite::Finish(AQRCharacter& By, QRRemnant::EJob What, QRRemnant::E
 	{
 		FVector At = GetActorLocation();
 		WhereIs(Spot, At);
-		bool bPaid = PowerWithin(CellReachCm, At) > 0;
+		bool bPaid = ShutIn(Spot, By) || PowerWithin(CellReachCm, At) > 0;
 		for (const char* Cell : QRWreck::Cells)
 			bPaid = bPaid || By.Inventory->TryRemoveItem(QRRemnantPlace::Named(Cell), 1);
 		if (!bPaid) break;
@@ -913,6 +949,7 @@ void AQRRemnantSite::Capture(FQRRemnantSaveData& Out) const
 	Out.Tray = Tray;
 	Out.TrayHours = TrayInto;
 	Out.Tally = Tally;
+	Out.RootPart = RootPart;
 }
 
 void AQRRemnantSite::Restore(const FQRRemnantSaveData& In)
@@ -941,6 +978,7 @@ void AQRRemnantSite::Restore(const FQRRemnantSaveData& In)
 	Clock.bWarned = In.bWarned;
 	Party = FMath::Clamp(In.Party, 0, QRRemnant::MostGuards);
 	PartyFor = In.PartyHours;
+	bPartyHere = Party > 0 && !QRRemnant::Garrisoned(GetHold());
 	bRelayCore = In.bCore;
 	bRelayStabilizer = In.bStabilizer;
 	bPapers = In.bPapers;
@@ -949,6 +987,12 @@ void AQRRemnantSite::Restore(const FQRRemnantSaveData& In)
 	TrayInto = In.TrayHours;
 	Tally = In.Tally;
 	Tally.SetNumZeroed(int32(QRRemnant::ETally::Count));
+	RootPart = In.RootPart < uint8(QRRoot::EWay::Count) ? In.RootPart : 0;
+	// The story takes hold of it again by itself, if it did before.
+	HeldFor = Grip = Settled = 0;
+	bPushes = false;
+	NoiseOwed = 0.0f;
+	Kept = 0;
 	HoldAt = -1.0;
 	Taking = PointsOwed = 0.0f;
 	CallGuardsIn();
@@ -988,4 +1032,9 @@ void AQRRemnantSite::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLi
 	DOREPLIFETIME(AQRRemnantSite, bPapers);
 	DOREPLIFETIME(AQRRemnantSite, bBurning);
 	DOREPLIFETIME(AQRRemnantSite, Visited);
+	DOREPLIFETIME(AQRRemnantSite, RootPart);
+	DOREPLIFETIME(AQRRemnantSite, HeldFor);
+	DOREPLIFETIME(AQRRemnantSite, Grip);
+	DOREPLIFETIME(AQRRemnantSite, bPushes);
+	DOREPLIFETIME(AQRRemnantSite, Settled);
 }

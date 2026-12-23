@@ -3,7 +3,9 @@
 // The main questline (MQ_000 .. MQ_029), engine-free. The thirty rows live
 // in code so a guest and a packaged build have the words without an import;
 // Tools/Tests/story_rules.cpp checks ids, order, act and title against
-// DT_MissionsMainQuestline.csv and plays the chain to the ending.
+// DT_MissionsMainQuestline.csv and plays the chain to the ending. Two more
+// rows (MQ_ROOT, MQ_ROOT_HOLD) are the master design's fourth ending, which
+// the mission sheet does not have.
 //
 // How it works: the game side (QRStoryDirector.cpp) reads the world about
 // once a second into an array of whole numbers, one per Fact. Everything
@@ -19,6 +21,7 @@
 #include <string_view>
 #include <vector>
 #include "QRObscuraRules.h"
+#include "QRRootCauseRules.h"
 
 namespace QRStory
 {
@@ -88,6 +91,17 @@ namespace QRStory
 		F_WorldPosts,       // posts round the capital, standing or not
 		F_WorldLeads,       // leads this world can give, those already held among them
 		F_WorldMap,         // the ground here can be mapped
+		// Root Cause (QRRootCauseRules.h).
+		F_RootKnown,        // how well one way of answering the sites is known, in quarters
+		F_OwnRelays,        // relays of ours running at Remnant sites
+		F_WorldRoot,        // this world has a capital and a site that still answers
+		F_RootOpen,         // the council chose it, and there are sites left to do it with
+		F_RootWay,          // understand, provoke or quiet: decided
+		F_RootReady,        // sites with a relay and the right part in it
+		F_RootNeed,         // and how many it takes
+		F_RootBegun,        // it runs, or is done
+		F_RootHeld,         // whole hours enough sites were held together
+		F_RootHours,        // and how many it takes
 		F_Count
 	};
 	using Facts = std::array<int, F_Count>;
@@ -97,6 +111,7 @@ namespace QRStory
 		Works,      // the objective is what the design says
 		Mapped,     // the design names something the game lacks; mapped to the closest real thing
 		NotYet,     // cannot be played with today's systems; left out of the chain
+		Added,      // not on the mission sheet: another design document asks for it
 	};
 
 	// Where a hint may point. Only places the player would know about.
@@ -143,7 +158,8 @@ namespace QRStory
 	inline constexpr const char* ActNames[] = {
 		"Impact", "Stabilization", "Industry", "Factions", "Remnant", "Resolution", "Epilogue" };
 
-	inline constexpr std::array<Row, 30> Table{{
+	inline constexpr int SheetRows = 30;   // of them on the mission sheet
+	inline constexpr std::array<Row, SheetRows + 2> Table{{
 		{"MQ_000", 0, "Cryo Wake",
 			"You are out of the cradle and under an open sky.",
 			{{"Reach daylight", F_OnSurface, 1}},
@@ -331,6 +347,14 @@ namespace QRStory
 			"One craft stands ready, with room for one. The council can choose escape now. Camp morale rose.", Status::Mapped,
 			"The parts lie in wrecks alone: there is no Remnant Manufacturing Cell. Studying does not use them up, the craft does (AQREscapeCraft). Camps that raid wait half as long between raids while a part lies in camp or the craft stands unfinished (QREscapeRules.h). The parts are bulky, but nothing breaks them.",
 			true, F_None, Where::Nowhere, 5.f},
+		{"MQ_ROOT", 5, "Root Cause",
+			"The sites answer: to steps, to noise, to power, to blood. Whatever does the answering is still at work under this moon.",
+			{{"Find the capital, Obscura", F_Capital, 1}, {"Learn one way the sites answer", F_RootKnown, QRRoot::Steps},
+			 {"A relay of yours at a Remnant site", F_OwnRelays, 1}},
+			"Any one of three will do: study sites four times while they are awake, push them until they run away with themselves three times, or calm them four times with words or a stabilizer. What is known of the way to Obscura is in the journal (K), under Story.",
+			"The colony knows enough to try. The council can choose to go to the root of it now. Camp morale rose.", Status::Added,
+			"The master design's fourth ending: investigate Remnant sites deeply enough to understand, provoke or quiet the moon's system. The counts are ours (QRRootCauseRules.h). A world without a capital, or with every site burned out, does not show it.",
+			true, F_WorldRoot, Where::Nowhere, 5.f},
 		{"MQ_026", 5, "Permanent Foothold",
 			"No one is coming soon. Make this a place that lasts.",
 			{{"Five days of food in the depots", F_FoodDays, 5}, {"A power grid that is running", F_LiveGrid, 1},
@@ -345,8 +369,16 @@ namespace QRStory
 			{{"Decide the colony's course", F_Committed, 1}},
 			"Open the journal (K), choose Story, then The Last Council. A course the camp has not earned says what is missing, and stays open until you choose.",
 			"The colony has chosen its course.", Status::Mapped,
-			"There is no debate scene. The choice is made on the journal's council page. Any one of the three chapters before it opens the council; each opens its own course.",
+			"There is no debate scene. The choice is made on the journal's council page. Any one of the four chapters before it opens the council; each opens its own course.",
 			false, F_None, Where::Nowhere, 5.f},
+		{"MQ_ROOT_HOLD", 5, "All at Once",
+			"One site alone only wakes or sleeps. Held together, all of it has to answer.",
+			{{"Decide how to go about it", F_RootWay, 1}, {"Sites with your relay and the right part in it", F_RootReady, QRRoot::MostSites, F_RootNeed},
+			 {"Begin it in the middle of one of them", F_RootBegun, 1}, {"Hours held together", F_RootHeld, 24, F_RootHours}},
+			"Open the journal (K), choose Story, then All at Once.",
+			"All the sites answered, in the same moment. What it was like will be in the colony's record. Camp morale rose.", Status::Added,
+			"Only after the council chose Root Cause. Three ways to do it, people posted at the relays, the capital's people and a storm at the same time (QRRootCauseRules.h, QRRootCause.cpp). When it goes wrong it can be tried again after a day and a half. When no site is left to do it with, the chapter is left out.",
+			true, F_RootOpen, Where::Nowhere, 10.f},
 		{"MQ_028", 5, "Hold Until Dawn",
 			"A choice only counts if you are still here in the morning.",
 			{{"Keep the camp alive until the next dawn", F_DawnsHeld, 1}},
@@ -364,7 +396,7 @@ namespace QRStory
 	}};
 
 	inline constexpr int Count = int(Table.size());
-	using Mask = unsigned int;            // bit i = Table[i]
+	using Mask = unsigned long long;      // bit i = Table[i]
 	constexpr Mask Bit(int Index) { return Mask(1) << Index; }
 
 	constexpr int Find(std::string_view Id)
@@ -372,12 +404,16 @@ namespace QRStory
 		for (int I = 0; I < Count; ++I) if (Id == Table[I].Id) return I;
 		return -1;
 	}
-	// Three ways lead to the council: a signal, a craft, or a camp that can
-	// last. Any one of them opens it. The others can still be finished until
-	// the council has chosen, and none of them has to come first.
+	// Four ways lead to the council: a signal, a craft, the Remnant sites, or a
+	// camp that can last. Any one of them opens it. The others can still be
+	// finished until the council has chosen, and none of them has to come first.
 	inline constexpr int FirstWay = Find("MQ_024"), LastWay = Find("MQ_026"), Council = Find("MQ_027");
+	inline constexpr int RootWay = Find("MQ_ROOT"), RootHold = Find("MQ_ROOT_HOLD"), LastNight = Find("MQ_028");
+	inline constexpr int WayCount = LastWay - FirstWay + 1;
 	inline constexpr Mask AllWays = Bit(Council) - Bit(FirstWay);
-	static_assert(FirstWay >= 0 && LastWay == FirstWay + 2 && Council == LastWay + 1);
+	static_assert(FirstWay >= 0 && LastWay == FirstWay + 3 && Council == LastWay + 1);
+	static_assert(RootWay > FirstWay && RootWay < LastWay && RootHold > Council && LastNight > RootHold);
+	static_assert(Count < 64);
 	constexpr bool IsWay(int Index) { return Index >= FirstWay && Index <= LastWay; }
 
 	constexpr int LineCount(const Row& R)
@@ -425,14 +461,14 @@ namespace QRStory
 	// The world has nothing for this mission to be about.
 	constexpr bool Absent(const Row& R, const Facts& World) { return R.Needs != F_None && World[R.Needs] <= 0; }
 
-	// Which of the three ways to show: the furthest of those somebody has
-	// begun. The camp itself is always under way, so it is the last answer.
+	// Which of the ways to show: the furthest of those somebody has begun. The
+	// camp itself is always under way, so it is the last answer.
 	constexpr int WayToShow(Mask Skipped, const Facts& World)
 	{
 		int Best = LastWay, BestMet = 0, BestOf = 1;
 		for (int I = FirstWay; I < LastWay; ++I)
 		{
-			if (!Playable(Table[I]) || (Skipped & Bit(I))) continue;
+			if (!Playable(Table[I]) || (Skipped & Bit(I)) || Absent(Table[I], World)) continue;
 			const int All = LineCount(Table[I]);
 			int Met = 0;
 			for (int L = 0; L < All; ++L) if (LineMet(Table[I].Lines[L], World)) ++Met;
@@ -454,11 +490,12 @@ namespace QRStory
 		return -1;
 	}
 
-	// A way that can be worked on: the story has come this far and the
-	// council has not chosen.
-	constexpr bool WayOpen(int Way, int Shown, Mask Finished, Mask Skipped)
+	// A way that can be worked on: the story has come this far, the world has
+	// what it is about, and the council has not chosen.
+	constexpr bool WayOpen(int Way, int Shown, Mask Finished, Mask Skipped, const Facts& World)
 	{
-		return IsWay(Way) && (IsWay(Shown) || Shown == Council) && Playable(Table[Way]) && !((Finished | Skipped) & Bit(Way));
+		return IsWay(Way) && (IsWay(Shown) || Shown == Council) && Playable(Table[Way]) && !((Finished | Skipped) & Bit(Way))
+			&& !Absent(Table[Way], World);
 	}
 
 	struct Step
@@ -467,6 +504,18 @@ namespace QRStory
 		int Completed = -1;     // finished by this step
 		unsigned Lines = 0;     // remembered lines of Mission
 	};
+
+	// The mission to show, with those left out that this world has nothing for.
+	constexpr int Next(Mask Finished, Mask& Skipped, const Facts& World)
+	{
+		int Now = Current(Finished, Skipped, World);
+		while (Now >= 0 && Absent(Table[Now], World))
+		{
+			Skipped |= Bit(Now);
+			Now = Current(Finished, Skipped, World);
+		}
+		return Now;
+	}
 
 	// One look at the world. At most one mission completes per look, so
 	// each gets its own toast; missions the world cannot offer are skipped
@@ -480,25 +529,20 @@ namespace QRStory
 		// Who has gone one of the ways to its end stands at the council. A
 		// chapter added before it since does not call them back.
 		if (Finished & AllWays) Skipped |= ~Finished & (Bit(FirstWay) - 1u);
-		int Now = Current(Finished, Skipped, World);
-		while (Now >= 0 && Absent(Table[Now], World))
-		{
-			Skipped |= Bit(Now);
-			Remembered = 0;
-			Now = Current(Finished, Skipped, World);
-		}
+		const int Was = Current(Finished, Skipped, World), Now = Next(Finished, Skipped, World);
+		if (Now != Was) Remembered = 0;
 		if (Now < 0) return Out;
 		// The ways are looked at together, whichever of them is shown.
 		int Ready = -1;
 		for (int I = FirstWay; I <= LastWay && Ready < 0; ++I)
-			if (WayOpen(I, Now, Finished, Skipped) && Done(Table[I], Latch(Table[I], World, 0u))) Ready = I;
+			if (WayOpen(I, Now, Finished, Skipped, World) && Done(Table[I], Latch(Table[I], World, 0u))) Ready = I;
 		const unsigned Bits = Latch(Table[Now], World, Remembered);
 		if (Ready < 0 && Done(Table[Now], Bits)) Ready = Now;
 		if (Ready >= 0)
 		{
 			Finished |= Bit(Ready);
 			Out.Completed = Ready;
-			Out.Mission = Current(Finished, Skipped, World);
+			Out.Mission = Next(Finished, Skipped, World);
 			return Out;
 		}
 		Out.Mission = Now;
@@ -552,7 +596,7 @@ namespace QRStory
 	}
 
 	// ── The ending ───────────────────────────────────────────────
-	enum class Ending : unsigned char { None, Rescue, Escape, Settlement };
+	enum class Ending : unsigned char { None, Rescue, Escape, Settlement, RootCause, Count };
 
 	// Whether the council may choose it, and if not, why, in words. Each
 	// course is earned by its own chapter.
@@ -564,31 +608,36 @@ namespace QRStory
 			"Not yet. Nobody beyond this moon has heard you. A Beacon Array on the air for a full day would change that.";
 		if (Path == Ending::Escape) return Finished & Bit(Find("MQ_025")) ? nullptr :
 			"Not yet. Nothing in the yard could leave this moon. Escape Hardware, under Story, says what it takes.";
+		if (Path == Ending::RootCause) return Finished & Bit(RootWay) ? nullptr :
+			"Not yet. Nobody here knows enough about the Remnant sites to dare it. Root Cause, under Story, says what is missing.";
 		return "Not a course.";
 	}
 	constexpr const char* EndingName(Ending Path)
 	{
 		return Path == Ending::Settlement ? "Stay and settle" : Path == Ending::Rescue ? "Signal for rescue" :
-			Path == Ending::Escape ? "Build a way off" : "Undecided";
+			Path == Ending::Escape ? "Build a way off" : Path == Ending::RootCause ? "Go to the root of it" : "Undecided";
 	}
 	// On the council's card: what the choice means, said before it is made.
 	constexpr const char* EndingPromise(Ending Path)
 	{
 		return Path == Ending::Settlement ? "Make this moon home. The camp you built is the colony." :
 			Path == Ending::Rescue ? "Keep the beacon on the air through the coming night so they can find you, and hold the camp until they come." :
-			Path == Ending::Escape ? "The craft has room for one, asleep, and for the record of this camp. It is fuelled in the coming night. Everyone else stays, and the camp goes on." : "";
+			Path == Ending::Escape ? "The craft has room for one, asleep, and for the record of this camp. It is fuelled in the coming night. Everyone else stays, and the camp goes on." :
+			Path == Ending::RootCause ? "Take hold of the Remnant sites, several at once, and understand, provoke or quiet what is behind them. How is decided afterwards. It takes people, parts and some bad hours, and it can go wrong and be tried again." : "";
 	}
 	// The council's answer when it has chosen.
 	constexpr const char* EndingDecided(Ending Path)
 	{
 		return Path == Ending::Settlement ? "It is decided. The colony stays." :
 			Path == Ending::Rescue ? "It is decided. The colony holds on until they come." :
-			Path == Ending::Escape ? "It is decided. One will go, and carry word of everyone who stays." : "It is decided.";
+			Path == Ending::Escape ? "It is decided. One will go, and carry word of everyone who stays." :
+			Path == Ending::RootCause ? "It is decided. The colony goes to the root of it. How is up to you: All at Once, under Story." : "It is decided.";
 	}
 
-	// The night after the choice (MQ_028). Settling asks only for a dawn;
-	// the others also for the thing they hang on (the beacon on the air,
-	// somebody at the craft while it is fuelled), or the next dawn is tried.
+	// The night after the choice (MQ_028). Settling asks only for a dawn, and so
+	// does Root Cause, once its undertaking is done; the others also for the
+	// thing they hang on (the beacon on the air, somebody at the craft while it
+	// is fuelled), or the next dawn is tried.
 	constexpr bool DawnCounts(Ending Path, bool bTended)
 	{
 		return Path == Ending::Rescue || Path == Ending::Escape ? bTended : Path != Ending::None;
@@ -613,7 +662,8 @@ namespace QRStory
 		std::vector<std::string> Living, Lost, Leaders;    // names; a leader as "Name, Team"
 		int CampsFound = 0, CampsLeaderless = 0, CampsInWorld = 0;
 		int Species = 0, Places = 0, Remnants = 0, Projects = 0, Parts = 0;
-		int MissionsDone = 0;
+		int MissionsDone = 0, Chapters = SheetRows;
+		int Way = 0, Tries = 0;             // Root Cause: QRRoot::EWay (0 = no site was left) and how often it went wrong first
 		int CapitalDay = 0;                 // the day Obscura was found, 0 = never
 		int Relays = 0, SitesBurned = 0;    // Remnant sites, as they are now
 	};
@@ -637,11 +687,17 @@ namespace QRStory
 		std::vector<std::string> Out;
 		Out.push_back("Day " + std::to_string(std::max(O.Day, 1)) + ". The colony chose: " +
 			(O.Path == Ending::Settlement ? "to stay and settle." : O.Path == Ending::Rescue ? "to signal for rescue." :
-			 O.Path == Ending::Escape ? "to build a way off." : "nothing yet."));
+			 O.Path == Ending::Escape ? "to build a way off." : O.Path == Ending::RootCause ? "to go to the root of it." : "nothing yet."));
 		if (O.Path == Ending::Rescue)
 			Out.push_back("The signal was heard. A ship has the camp's position and will come when this moon can next be reached. There will not be room for everyone.");
 		if (O.Path == Ending::Escape)
 			Out.push_back("The Escape Craft stands fuelled in the yard. It lifts when the way home opens, with one sleeper and the record of this camp. Everyone else stays, and nobody here will learn whether it arrived.");
+		if (O.Path == Ending::RootCause)
+		{
+			for (const char* Seen : QRRoot::Closing[O.Way > 0 && O.Way < int(QRRoot::EWay::Count) ? O.Way : 0])
+				if (*Seen) Out.push_back(Seen);
+			if (O.Way > 0 && O.Tries > 0) Out.push_back("It went wrong " + (O.Tries == 1 ? std::string("once") : std::to_string(O.Tries) + " times") + " before it worked.");
+		}
 		Out.push_back(O.Living.empty() ? std::string("Nobody else lives in the camp. You held it alone.")
 			: Plural(int(O.Living.size()), "survivor lives", "survivors live") + " in the camp: " + Names(O.Living) + ".");
 		Out.push_back(O.Lost.empty() ? std::string("Nobody who joined the camp was lost.")
@@ -664,7 +720,7 @@ namespace QRStory
 			Plural(O.Places, "place", "places") + " recorded, " + Plural(O.Remnants, "Remnant record", "Remnant records") + ".");
 		Out.push_back("At the benches: " + Plural(O.Projects, "research project", "research projects") + " finished, " +
 			Plural(O.Parts, "recovered part", "recovered parts") + " understood.");
-		Out.push_back("The story so far: " + std::to_string(O.MissionsDone) + " of " + std::to_string(Count) + " chapters.");
+		Out.push_back("The story so far: " + std::to_string(O.MissionsDone) + " of " + std::to_string(O.Chapters) + " chapters.");
 		return Out;
 	}
 	// Under the record, in the journal.

@@ -3,6 +3,7 @@
 #include "QRItemCatalog.h"
 #include "QRItemDefinition.h"
 #include "QRItemInstance.h"
+#include "QRCartridgeRules.h"
 
 namespace QRApartNames
 {
@@ -92,7 +93,10 @@ FQRApart FQRApart::Of(const UQRItemInstance* Thing)
 	const float Condition = Most > 0.0f && Thing->Durability >= 0.0f ? Thing->Durability / Most : -1.0f;
 	const int32 All   = QRDismantle::UnitsIn(*Row);
 	const int32 Units = QRDismantle::UnitsOut(*Row, Condition);
-	QRApartNames::Fill(Out.Parts, *Row, Units);
+	const FName Load = Thing->GetLoad();
+	const bool bRough = Thing->IsCartridge() && Load == FName(QRCartridge::WordOf(QRCartridge::ELoad::Rough).data());
+	if (bRough) QRApartNames::AddTo(Out.Parts, FName(ANSI_TO_TCHAR(QRDismantle::RoughRounds.Id)), QRDismantle::RoughRounds.Count);
+	else QRApartNames::Fill(Out.Parts, *Row, Units);
 	if (Units < All) QRApartNames::Fill(Out.Sound, *Row, All);
 
 	// Fitted parts come off whole. A bow keeps the arrow it is set to shoot in
@@ -107,7 +111,9 @@ FQRApart FQRApart::Of(const UQRItemInstance* Thing)
 	if (const QRDismantle::Magazine* Mag = QRDismantle::MagazineOf(std::string_view(TCHAR_TO_ANSI(*ItemId.ToString()))))
 	{
 		if (Loaded.IsNone()) Loaded = FName(ANSI_TO_TCHAR(Mag->Round));
-		QRApartNames::AddTo(Out.Whole, Loaded, QRDismantle::RoundsIn(*Mag, Thing->LoadedRounds));
+		const int32 Rounds = QRDismantle::RoundsIn(*Mag, Thing->LoadedRounds);
+		QRApartNames::AddTo(Out.Whole, Loaded, Rounds);
+		if (Rounds > 0) Out.Whole.Last().Load = Load;   // new in the list: nothing else comes off as rounds
 	}
 	Out.bWaterLost = Thing->LiquidML > 0;
 	return Out;
@@ -155,7 +161,10 @@ FString FQRApart::List(const TArray<FQRApartPart>& Things)
 	for (const FQRApartPart& Part : Things)
 	{
 		if (!Out.IsEmpty()) Out += TEXT(", ");
-		Out += FString::Printf(TEXT("%d %s"), Part.Count, *FQRItemCatalog::DisplayNameOf(Part.ItemId).ToString());
+		const QRCartridge::ELoad Load = QRCartridge::LoadOf(std::string_view(TCHAR_TO_ANSI(*Part.Load.ToString().ToUpper())));
+		Out += FString::Printf(TEXT("%d %s%s"), Part.Count,
+			Load == QRCartridge::ELoad::Rough ? TEXT("rough ") : Load == QRCartridge::ELoad::Match ? TEXT("match ") : TEXT(""),
+			*FQRItemCatalog::DisplayNameOf(Part.ItemId).ToString());
 	}
 	return Out;
 }

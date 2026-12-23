@@ -225,7 +225,7 @@ private:
 	FVector2D LastContextMenuPos = FVector2D::ZeroVector;
 
 	// What the numbered "Fit to", "Take off" and "Load" rows of the open menu
-	// stand for: a gun, a slot (by its number) and an arrow type.
+	// stand for: a gun, a slot (by its number) and a kind of arrow or round.
 	static constexpr int32 FirstFitRow = 100, FirstUnfitRow = 120, FirstLoadRow = 140;
 	UPROPERTY()
 	TArray<TObjectPtr<UQRItemInstance>> FitTargets;

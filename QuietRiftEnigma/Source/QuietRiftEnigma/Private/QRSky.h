@@ -21,6 +21,8 @@ namespace QRSky
 
 	// How far eyes reach now, 0..1.
 	float Sight(const UObject* Context);
+	// The same for somebody who sees this far on a clear day.
+	float SeenCm(const UObject* Context, float Cm);
 	// Lit sights and radios are out.
 	bool Jams(const UObject* Context);
 	float GridLoad(const UObject* Context);

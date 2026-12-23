@@ -81,5 +81,18 @@ int main()
 		else assert(Food.Count >= 2 && Food.Roasts == 1);   // caps, pith, grain, potatoes: a small thing is no meal
 	}
 	assert(Large == 3);
+	// A firebox that is taken down: whole pieces of what was laid in it, never
+	// more than the fuel left is worth, and the piece on fire is lost.
+	{
+		float Left = 700.f;
+		assert(Unburnt(Left, "MAT_CHARCOAL_CHUNK", 5, Fire::Hot) == 2 && Left == 220.f);
+		assert(Unburnt(Left, "MAT_BRANCH", 4, Fire::Hot) == 4 && Left == 160.f);        // 15 s each in a firebox
+		assert(Unburnt(Left, "MAT_GLASSBARK_LOG", 0, Fire::Hot) == 0 && Left == 160.f);  // none was laid
+		assert(Unburnt(Left, "FOD_JERKY_STRIP", 9, Fire::Hot) == 0);
+		float Fresh = 240.f;
+		assert(Unburnt(Fresh, "MAT_CHARCOAL_CHUNK", 1, Fire::Hot) == 1 && Fresh == 0.f);
+		float Lit = 239.f;
+		assert(Unburnt(Lit, "MAT_CHARCOAL_CHUNK", 1, Fire::Hot) == 0);
+	}
 	std::puts("fuel_rules ok");
 }

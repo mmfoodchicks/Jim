@@ -58,6 +58,12 @@ public:
 	// Cold store: the power piece it is plugged into, and what it asks for.
 	AQRPowerPiece* GetPlug() const;
 	float GetLoadKW() const;
+	bool HasPower() const;
+
+	// Host: hours that are slept through, a piece at a time, the middle of it
+	// at GameHour (UQRPowerGridSubsystem::PassHours). The cold, the drying and
+	// how fast the food in here ages follow the power, fire and weather of each.
+	void PassHours(double GameHour, float Hours, EQRWeatherEvent Event, float Strength);
 
 	void CaptureState(TMap<FName, float>& OutDrying, float& OutCold) const;
 	void RestoreState(const TMap<FName, float>& InDrying, float InCold);
@@ -101,6 +107,10 @@ private:
 	float  Cold = 0.0f;           // hours it stays cold without power
 	bool   bPowered = false;
 	double LastHours = -1.0;      // game hours at the last step
+	// What the hours slept through added up to; the next step takes it over.
+	float  SleptDry = 0.0f;       // hours of drying
+	float  SleptHours = 0.0f;
+	float  SleptAge = 0.0f;       // the same hours, as food ages in here
 	FTimerHandle StepTimer;
 
 	UFUNCTION() void OnRep_PieceId();
@@ -109,6 +119,13 @@ private:
 	void ReadPlan();              // capacity, name, what goes in
 	void Shape();                 // body and looks
 	void Step();
+	// What the weather does to a rack here.
+	struct FAir
+	{
+		float Wet = 0.0f;
+		float Heat = 0.0f;
+	};
+	FAir AirNow(uint8 Sky, float Strength) const;
 	FString StepRack(double From, double Now);
 	FString StepCold(float Passed);
 	bool FireNear() const;

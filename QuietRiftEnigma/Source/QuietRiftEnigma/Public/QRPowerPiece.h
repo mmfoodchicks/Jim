@@ -12,6 +12,7 @@ class UStaticMeshComponent;
 class UPointLightComponent;
 class AQRCraftingBench;
 class AQRCharacter;
+struct FQRItemSaveData;
 
 /**
  * One piece of the colony's electric grid: fuel generator, solar array,
@@ -24,7 +25,8 @@ class AQRCharacter;
  *
  * F (IQRInteractable): a generator takes one piece of fuel from the
  * player's pack, or is switched on / off when they carry none; every
- * other piece is switched on / off.
+ * other piece is switched on / off. Crouched, F opens the overview of its
+ * grid (UQRPowerSheetWidget, AQRCharacter::TryInteract).
  */
 UCLASS()
 class QUIETRIFTENIGMA_API AQRPowerPiece : public AActor, public IQRInteractable
@@ -76,6 +78,19 @@ public:
 	UPROPERTY(Replicated)
 	int16 GridLoadTenths = 0;
 
+	// Which line of the overview is its grid (UQRColonyBoardComponent::Grids),
+	// from 1 on. 0 = it hangs on none.
+	UPROPERTY(Replicated)
+	uint8 GridNumber = 0;
+	// What this source gives right now, in tenths of a kW.
+	UPROPERTY(Replicated)
+	uint8 OutputTenths = 0;
+	// Solar Array and Wind Spire: what stands over it, 0 open sky, 50 trees,
+	// 100 a roof (QRSky::Cover).
+	UPROPERTY(Replicated)
+	uint8 CoverPercent = 0;
+	float SkyShare() const { return QRPower::SkyShare(GetKind(), float(CoverPercent) / 100.0f); }
+
 	// Generator: seconds of fuel (QRFuelRules.h units). Battery: kWh held.
 	// Beacon: hours sent, in the battery's field, so it is saved with it.
 	// Replicated in steps; the host's exact figures are the *Exact pair.
@@ -92,12 +107,21 @@ public:
 	void SetStored(float KWh);
 	void SetSwitchedOn(bool bOn);
 	// Host: the grid's answer for this step.
-	void ApplyGrid(QRPower::State Now, float Ratio, float SupplyKW, float LoadKW, bool bNowLive);
+	void ApplyGrid(QRPower::State Now, float Ratio, float SupplyKW, float LoadKW, bool bNowLive, float GivesKW = 0.0f);
+	// Host: looks at the sky over a panel or a spire now and then.
+	void LookUp();
 
 	// Host: one piece of the best fuel from this pack. False + why.
 	bool AddFuelFrom(class UQRInventoryComponent* Pack, FText& OutMessage);
 	// Host: take fuel from depots in reach when the tank is dry.
 	bool TryAutoRefuel();
+	// Host, just before it is taken down: the fuel that has not caught fire
+	// yet is added to OutBack, a battery's charge flows into the other banks
+	// of its grid. RemovalWarning says beforehand what will come of it.
+	void TakeOut(TMap<FName, int32>& OutBack);
+	// Host: what was laid in the firebox, for the save.
+	void CaptureLaid(TArray<FQRItemSaveData>& Out) const;
+	void RestoreLaid(const TArray<FQRItemSaveData>& Saved);
 
 	// A heater that is on and powered within RadiusCm of At.
 	static bool HeaterNear(const UObject* WorldContext, const FVector& At, float RadiusCm = 600.0f);
@@ -134,9 +158,27 @@ protected:
 private:
 	void ApplyLook();
 	FName BestFuelIn(const class UQRInventoryComponent* Pack) const;
+	// Room in the other banks of its grid, in kWh.
+	float RoomNextDoor(TArray<AQRPowerPiece*>* OutBanks = nullptr) const;
+	TMap<FName, int32> Unburnt() const;
 
 	float FuelExact = 0.0f;
 	float StoredExact = 0.0f;
+	// Pieces laid in the firebox since it was last empty.
+	TMap<FName, int32> Laid;
+	double NextLook = 0.0;
+	bool   bLooked = false;
+};
+
+// What one step of the grid has to know about the world.
+struct FQRPowerAir
+{
+	float Sun = 1.0f;           // share of a panel's and of a spire's rating
+	float Wind = 1.0f;
+	float Strain = 1.0f;        // a magnetic storm: more to carry
+	float Hours = 0.0f;         // game hours in this step
+	float Seconds = 0.0f;       // the same in real seconds: fuel is counted in them
+	bool  bSlept = false;       // nobody is awake: the benches stand idle
 };
 
 /**
@@ -165,6 +207,12 @@ public:
 	// Host: run a step now (also what the timer calls).
 	void Step();
 
+	// Host: hours the clock is about to jump over (sleep), before anything else
+	// ages. The grid goes through them in steps with the sun, wind and weather
+	// of each, and takes the food stores along: fuel burns, banks drain, a lamp
+	// or heater goes out when the power does, the beacon's hours count.
+	void PassHours(double FromHour, float Hours);
+
 	// Host: an EMP arrow has just come down (UQRFieldEffects::AddSurge was
 	// called). How many pieces and benches went dark.
 	int32 Shock();
@@ -179,6 +227,12 @@ public:
 
 private:
 	void Relink();
+	void Run(const FQRPowerAir& Air);
+	// The overview on the colony board (QRPowerNote.h).
+	void Publish() const;
+
+	// The last step, one per grid.
+	TArray<QRPower::View> Views;
 
 	TArray<TWeakObjectPtr<AQRPowerPiece>> Pieces;
 	TArray<TWeakObjectPtr<AQRCraftingBench>> Benches;

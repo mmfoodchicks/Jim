@@ -238,8 +238,7 @@ private:
 	TWeakObjectPtr<AQRFramePiece> Wall;
 	TWeakObjectPtr<AActor> Shunned;    // could not be got at: leave them alone
 	double ShunUntil = 0.0;
-	FVector Detour = FVector::ZeroVector;
-	float DetourLeft = 0.0f;
+	float DetourLeft = 0.0f;   // seconds they may still look for a way round a rock
 	float LookTimer = 0.0f;
 	float ShotTimer = 0.0f;
 	float BreakSeconds = 0.0f;

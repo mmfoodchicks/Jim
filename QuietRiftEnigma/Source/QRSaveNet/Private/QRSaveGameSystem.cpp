@@ -11,9 +11,10 @@ namespace QRSaveSlots
 	FString BackupName(const FString& SlotName) { return SlotName + TEXT("_bak"); }
 	bool IsBackupName(const FString& SlotName) { return SlotName.EndsWith(TEXT("_bak")); }
 
-	bool WriteWithBackup(const TArray<uint8>& Bytes, const FString& SlotName, int32 UserIndex)
+	bool WriteWithBackup(const TArray<uint8>& Bytes, const FString& SlotName, int32 UserIndex, bool bKeepBackup = false)
 	{
-		const bool bBackupOk = UGameplayStatics::SaveDataToSlot(Bytes, BackupName(SlotName), UserIndex);
+		const bool bBackupOk = (bKeepBackup && UGameplayStatics::DoesSaveGameExist(BackupName(SlotName), UserIndex))
+			|| UGameplayStatics::SaveDataToSlot(Bytes, BackupName(SlotName), UserIndex);
 		const bool bMainOk   = UGameplayStatics::SaveDataToSlot(Bytes, SlotName, UserIndex);
 		if (!bBackupOk)
 		{
@@ -221,7 +222,7 @@ void UQRSaveGameSystem::WaitForPendingWrite()
 	}
 }
 
-void UQRSaveGameSystem::SaveGame(const FQRGameSaveData& DataToSave, const FString& SlotName, int32 UserIndex)
+void UQRSaveGameSystem::SaveGame(const FQRGameSaveData& DataToSave, const FString& SlotName, int32 UserIndex, bool bKeepBackup)
 {
 	UQRSaveGame* SaveObj = MakeSaveObject(DataToSave, SlotName);
 	if (!SaveObj) { OnSaveComplete.Broadcast(false); return; }
@@ -241,9 +242,9 @@ void UQRSaveGameSystem::SaveGame(const FQRGameSaveData& DataToSave, const FStrin
 
 	TWeakObjectPtr<UQRSaveGameSystem> WeakThis(this);
 	PendingWrite = Async(EAsyncExecution::ThreadPool,
-		[Bytes = MoveTemp(Bytes), SlotName, UserIndex, WeakThis]() -> bool
+		[Bytes = MoveTemp(Bytes), SlotName, UserIndex, bKeepBackup, WeakThis]() -> bool
 		{
-			const bool bOk = QRSaveSlots::WriteWithBackup(Bytes, SlotName, UserIndex);
+			const bool bOk = QRSaveSlots::WriteWithBackup(Bytes, SlotName, UserIndex, bKeepBackup);
 			AsyncTask(ENamedThreads::GameThread, [WeakThis, SlotName, UserIndex, bOk]()
 			{
 				if (UQRSaveGameSystem* Self = WeakThis.Get())

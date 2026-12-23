@@ -24,6 +24,7 @@ struct FQRErrand
 	TWeakObjectPtr<AQRNPCColonist>     Teller;
 	TWeakObjectPtr<AQRMissionStranger> Stranger;
 	TWeakObjectPtr<AQRFactionCamp>     Camp;
+	TWeakObjectPtr<AQRFactionCamp>     Foe;        // a contract: the raiders in it, or a third camp
 	TWeakObjectPtr<AQRWildlifeBase>    Animal;
 	TWeakObjectPtr<AActor>             Thing;      // a locked room
 	TArray<TWeakObjectPtr<AQRMissionSpot>> Spots;  // as many as Saved.Spots
@@ -59,6 +60,8 @@ namespace QRMissionErrand
 	// to what the map writes beside its mark.
 	FString The(const FString& Name);
 	FString LabelOf(const FString& Spoken);
+	// The camp of that id, standing or not.
+	AQRFactionCamp* CampNamed(const UWorld* World, FName CampId);
 	// Has any player this on the sheet?
 	bool OnAnyMap(const UWorld* World, QRMap::EMark Kind, const FVector& At);
 	// The same for whatever stands there.
@@ -72,6 +75,8 @@ namespace QRMissionErrand
 	bool Holds(const QRMissionMeasure::FColony& Colony, const FQRErrand& E, const char* Clauses);
 	// Does this goal ask for such a reading? "Back" and so on.
 	bool Asks(const char* Goal, std::string_view Measure);
+	// Everything is done but telling them ("Back"), so they can be told.
+	bool ReadyToTell(const QRMissionMeasure::FColony& Colony, const FQRErrand& E, const char* Goal);
 	// The raid or storm this waits for has gone by, whatever it cost.
 	bool ThreatOver(const UWorld* World, const FQRErrand& E);
 	// How much of what a raid asks for stands: guard, kits, shelter, walls,

@@ -42,7 +42,7 @@ namespace QRParleyTable
 
 	static FString Name(const UQRItemInstance* Item, int32 Count)
 	{
-		FString Out = Item->Definition->DisplayName.ToString();
+		FString Out = Item->GetShownName();   // "Rough Pistol Rounds"
 		if (Count > 1) Out += FString::Printf(TEXT("    x %d"), Count);
 		if (Item->Definition->LiquidCapacityML > 0 && Item->LiquidML > 0)
 		{

@@ -16,6 +16,7 @@ void AQRRefugee::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifeti
 	DOREPLIFETIME(AQRRefugee, FromCamp);
 	DOREPLIFETIME(AQRRefugee, Reason);
 	DOREPLIFETIME(AQRRefugee, GroupCount);
+	DOREPLIFETIME(AQRRefugee, Called);
 	DOREPLIFETIME(AQRRefugee, bLeaving);
 }
 
@@ -50,6 +51,8 @@ bool AQRRefugee::CanInteract_Implementation(AQRCharacter* By) const
 
 FText AQRRefugee::GetInteractPrompt_Implementation(AQRCharacter* /*By*/) const
 {
+	if (!bLeaving && !Called.IsEmpty())
+		return FText::Format(NSLOCTEXT("QR", "RefugeeOurs", "Talk    /    {0}, who used to live here"), FText::FromString(Called));
 	return bLeaving ? NSLOCTEXT("QR", "RefugeeGone", "They are leaving")
 		: NSLOCTEXT("QR", "RefugeeTalk", "Talk    /    Somebody who wants to stay");
 }

@@ -20,6 +20,7 @@
 #include "QRRaidPartyAI.h"
 #include "QRRemnantSite.h"
 #include "QRResearchComponent.h"
+#include "QRSky.h"
 #include "QRSurvivalComponent.h"
 #include "QRVanguardColony.h"
 #include "QRWaterSource.h"
@@ -678,7 +679,7 @@ bool UQRMapDirector::GetsHurt(const FQRScoutTrip& Trip, const AQRNPCColonist& Sc
 	}
 	const uint32 Roll = QRMap::Hash(uint32(Grid ? Grid->WorldSeed : 0),HashOf(Trip.Who),uint32(Trip.LeaveHour*4.f));
 	return QRMap::Unit(Roll)<QRMap::HurtChance(QRMap::EReach(FMath::Min<uint8>(Trip.Reach,uint8(QRMap::EReach::Distant))),
-		QRWork::Level(Scout.TradeXP()),bStrangers);
+		QRWork::Level(Scout.TradeXP()),bStrangers,QRWeather::StormRisk(Trip.StormHours));
 }
 
 FString UQRMapDirector::SendScout(AQRCharacter* Player, AQRNPCColonist* Who, int32 PinId)
@@ -742,8 +743,19 @@ void UQRMapDirector::TickScouts(AQRGameMode& Mode)
 		return C && !C->bAway;
 	});
 	const bool bRaid = bAnyLeaving && QRMapWorld::RaidersAbout(GetWorld());
+	// Caught by a storm out there they crawl under some rock until it is over.
+	float Strength = 0.f;
+	const QRWeather::ESky Sky = QRSky::Now(this,Strength);
+	const bool bHeld = QRWeather::HoldsUp(Sky,Strength);
+	const float Held = bHeld && LastScoutHour>0.0 ? float(FMath::Clamp(Now-LastScoutHour,0.0,3.0)) : 0.f;
+	LastScoutHour = Now;
 	for (int32 I=Trips.Num()-1; I>=0; --I)
 	{
+		if (const AQRNPCColonist* Out = Held>0.f ? FindScout(Trips[I].Who) : nullptr; Out && Out->bAway)
+		{
+			Trips[I].StormHours += Held;
+			Trips[I].BackHour += Held;
+		}
 		const FQRScoutTrip Trip = Trips[I];
 		AQRNPCColonist* Scout = FindScout(Trip.Who);
 		if (!Scout || !Scout->bRecruited)
@@ -775,7 +787,8 @@ void UQRMapDirector::TickScouts(AQRGameMode& Mode)
 		}
 		else if (Scout->bAway && Beats%64==0)
 		{
-			Scout->WorkReport = TEXT("Out scouting, back ")+QRMapWorld::Words(QRMap::BackWhen(Now,Trip.BackHour));
+			Scout->WorkReport = bHeld ? FString::Printf(TEXT("Out scouting, held up by the %s"),ANSI_TO_TCHAR(QRWeather::Name(Sky)))
+				: TEXT("Out scouting, back ")+QRMapWorld::Words(QRMap::BackWhen(Now,Trip.BackHour));
 		}
 	}
 
@@ -845,6 +858,7 @@ void UQRMapDirector::ComeHome(const FQRScoutTrip& Trip, AQRNPCColonist& Scout)
 	Report.OutM    = Trip.ReachM;
 	Report.NewKm2  = double(Board.Ground.Squares()-Before)*QRMap::SquareM*QRMap::SquareM/1.0e6;
 	Report.bHurt   = GetsHurt(Trip,Scout);
+	Report.bLate   = Trip.StormHours>1.f;
 	FGroundTally Tally;
 	for (const QRMap::FSpot& P : Way) Tally.Add(CountryAt(this,P.X,P.Y));
 	Tally.Into(Report);

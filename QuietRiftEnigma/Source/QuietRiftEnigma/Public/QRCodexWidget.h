@@ -32,6 +32,7 @@ protected:
 	virtual TSharedRef<SWidget> RebuildWidget() override;
 	virtual void NativeConstruct() override;
 	virtual void NativeDestruct() override;
+	virtual void NativeTick(const FGeometry& Geometry, float DeltaTime) override;
 	virtual FReply NativeOnMouseButtonDown(const FGeometry& Geometry, const FPointerEvent& Event) override;
 	virtual FReply NativeOnPreviewKeyDown(const FGeometry& InGeometry, const FKeyEvent& InKeyEvent) override;
 
@@ -60,6 +61,15 @@ private:
 	bool bCouncilAsked = false;
 	bool bCouncilDone = false;
 
+	// The last undertaking (QRRootCause.cpp): its orders go the same way, and
+	// its page follows it while it is open.
+	void ShowUndertaking(class UVerticalBox* Body);
+	class UQRCodexCategoryButton* AddOrder(class UVerticalBox* Body, uint8 Course, const FString& Title, const FString& Line);
+	FString OrderNotice;
+	bool bOrderAsked = false;
+	FString LiveWords;
+	float LiveCheck = 0.0f;
+
 	UFUNCTION() void HandleClose();
 	void RefreshCategories();
 	void RefreshEntryList();
@@ -80,7 +90,8 @@ public:
 
 	UPROPERTY() FName Category;
 	UPROPERTY() FName EntryId;
-	// Non-zero on a Last Council choice (QRStory::Ending).
+	// Non-zero on a Last Council choice (QRStory::Ending) or an order for the
+	// last undertaking (UQRStoryDirector::EOrder).
 	UPROPERTY() uint8 Course = 0;
 	UPROPERTY() TWeakObjectPtr<UQRCodexWidget> Owner;
 

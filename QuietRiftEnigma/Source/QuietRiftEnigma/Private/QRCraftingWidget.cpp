@@ -16,6 +16,7 @@
 #include "QRCharacter.h"
 #include "QRGameState.h"
 #include "QRItemCatalog.h"
+#include "QRCartridgeRules.h"
 #include "QRFuelRules.h"
 #include "QRPowerRules.h"
 #include "QRCoreSettings.h"
@@ -289,6 +290,15 @@ void UQRCraftingWidget::BindComponent(UQRCraftingComponent* InCrafting, const FT
 	RefreshDynamic();
 }
 
+namespace QRRoundRecipe
+{
+	// Three recipes make Pistol Rounds: rough, good and match.
+	static QRCartridge::ELoad LoadOf(FName RecipeId)
+	{
+		return QRCartridge::LoadOfRecipe(std::string_view(TCHAR_TO_ANSI(*RecipeId.ToString().ToUpper())));
+	}
+}
+
 FString UQRCraftingWidget::RecipeDisplayName(FName RecipeId) const
 {
 	if (FQRApart::IsJob(RecipeId)) return FQRApart::JobName(RecipeId).ToString();
@@ -296,6 +306,8 @@ FString UQRCraftingWidget::RecipeDisplayName(FName RecipeId) const
 	if (!Row) return RecipeId.ToString();
 	FString Name = !Row->DisplayName.IsEmpty() ? Row->DisplayName.ToString()
 		: (!Row->OutputItemId.IsNone() ? FQRItemCatalog::DisplayNameOf(Row->OutputItemId).ToString() : RecipeId.ToString());
+	const QRCartridge::ELoad Load = QRRoundRecipe::LoadOf(RecipeId);
+	if (Load != QRCartridge::ELoad::Good) Name = FString(ANSI_TO_TCHAR(QRCartridge::Adjective(Load))) + TEXT(" ") + Name;
 	if (Row->OutputQty > 1) Name += FString::Printf(TEXT("  x%d"), Row->OutputQty);
 	return Name;
 }
@@ -634,6 +646,8 @@ FString UQRCraftingWidget::BuildRecipeDetail(FName RecipeId, bool& bOutAvailable
 			*UQRCraftingComponent::WantedName(Ing.ItemId).ToString(), Have, Ing.Quantity,
 			Ing.bIsReusable ? TEXT(" (kept)") : TEXT(""));
 	}
+	const QRCartridge::ELoad Load = QRRoundRecipe::LoadOf(RecipeId);
+	if (Load != QRCartridge::ELoad::Good) Inputs += FString(TEXT("\n")) + ANSI_TO_TCHAR(QRCartridge::Explain(Load));
 	FText Reason;
 	bOutAvailable = Crafting->IsRecipeAvailable(RecipeId, Reason);
 	if (!bOutAvailable && !Reason.IsEmpty())
@@ -829,6 +843,7 @@ uint32 UQRCraftingWidget::PackState() const
 		One = HashCombine(One, GetTypeHash(FMath::RoundToInt(Item->Durability)));
 		One = HashCombine(One, GetTypeHash(Item->LoadedRounds));
 		One = HashCombine(One, GetTypeHash(Item->FittedParts.Num() * 2 + (Item->LiquidML > 0 ? 1 : 0)));
+		One = HashCombine(One, GetTypeHash(Item->GetLoad()));
 		Sum = HashCombine(Sum, HashCombine(One, Where));
 	};
 	if (const UQRInventoryComponent* Pack = PlayerPack())
@@ -906,7 +921,8 @@ void UQRCraftingWidget::RebuildApartList()
 	{
 		if (!Item || !Item->IsValid()) continue;
 		const FName ItemId = Item->Definition->ItemId;
-		const FString Name = FQRItemCatalog::DisplayNameOf(ItemId).ToString();
+		const FName Load = Item->GetLoad();
+		const FString Name = Item->GetShownName();
 		if (!Matches(Name)) continue;
 		const FQRApart What = FQRApart::Of(Item);
 		if (!What.Possible())
@@ -920,11 +936,12 @@ void UQRCraftingWidget::RebuildApartList()
 			Elsewhere.FindOrAdd(UQRCraftingComponent::StationDisplayName(There)).AddUnique(Name);
 			continue;
 		}
-		// Loose parts and rounds are one row, however many stacks they fill. A
-		// thing with a condition of its own is always a row of its own.
-		FThing* Same = Item->Durability >= 0.0f ? nullptr : Fit.FindByPredicate([ItemId](const FThing& Other)
+		// Loose parts and rounds are one row, however many stacks they fill;
+		// rough rounds are not good ones. A thing with a condition of its own
+		// is always a row of its own.
+		FThing* Same = Item->Durability >= 0.0f ? nullptr : Fit.FindByPredicate([ItemId, Load](const FThing& Other)
 		{
-			return Other.Item->Definition->ItemId == ItemId && Other.Item->Durability < 0.0f;
+			return Other.Item->Definition->ItemId == ItemId && Other.Item->Durability < 0.0f && Other.Item->GetLoad() == Load;
 		});
 		if (Same) Same->Have += Item->Quantity;
 		else Fit.Add({ Item, What, Name, Item->Quantity });

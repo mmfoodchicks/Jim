@@ -96,6 +96,11 @@ float QRSky::Sight(const UObject* Context)
 	return QRWeather::Sight(Kind, Strength);
 }
 
+float QRSky::SeenCm(const UObject* Context, float Cm)
+{
+	return QRWeather::SeenAt(Cm, Sight(Context));
+}
+
 bool QRSky::Jams(const UObject* Context)
 {
 	float Strength = 0.0f;

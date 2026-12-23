@@ -9,6 +9,8 @@
 #include "QRInventoryComponent.h"
 #include "QRItemDefinition.h"
 #include "QRItemInstance.h"
+#include "QRLegacyDirector.h"
+#include "QRLegacyRules.h"
 #include "QRCampFood.h"
 #include "QRMoraleRules.h"
 #include "QRNPCBrainComponent.h"
@@ -100,18 +102,23 @@ uint8 AQRNPCColonist::Grievances(float FoodDays) const
 	if (Career.bSpent || Career.Tiredness>=85.f) All|=Worn;
 	if (!Career.Bunk.IsValid()) All|=NoBed;
 	if (State && State->LeadershipInstabilityScore>=QRMoraleWork::MostDisorder) All|=Disorder;
+	if (Career.Runs>=RunsTooMany) All|=Raids;             // counted by UQRLegacyDirector
 	return All;
 }
 
 FString AQRNPCColonist::LeaveReason() const
 {
-	return UTF8_TO_TCHAR(QRMorale::Words(Career.LeaveCause));
+	const FString Why=UTF8_TO_TCHAR(QRMorale::Words(Career.LeaveCause));
+	return Career.LeaveWith>1 ? FString::Printf(TEXT("%s. %d of us go together"),*Why,Career.LeaveWith) : Why;
 }
 
 FString AQRNPCColonist::LeaverNotice(const UObject* WorldContext)
 {
 	const UWorld* World=WorldContext ? WorldContext->GetWorld() : nullptr;
 	const auto* GM=World ? World->GetAuthGameMode<AQRGameMode>() : nullptr;
+	if (GM)
+		if (const auto* Legacy=UQRLegacyDirector::Get(World))
+			if (const FString Together=Legacy->Notice(); !Together.IsEmpty()) return Together;
 	if (GM)
 		for (const AQRNPCColonist* It : UQRColonyActorIndex::Colonists(World))
 			if (It->bRecruited && It->GaveNotice() && !It->IsColonistDead())
@@ -146,11 +153,13 @@ void AQRNPCColonist::CheckLeavers(UWorld* World)
 	Crew.Sort([](const AQRNPCColonist& A,const AQRNPCColonist& B) { return A.CurrentMood()<B.CurrentMood(); });
 	const double Now=GM->GetTotalGameHours();
 	const float FoodDays=GM->GetColonyFoodDays();
+	const auto* Legacy=UQRLegacyDirector::Get(World);
+	const bool bTogether=Legacy && Legacy->HoldsTheRest();
 	for (AQRNPCColonist* It : Crew)
 	{
-		const bool bFree=!It->IsOnTrip() && !It->IsHunting() && !It->IsTraining() &&
-			(!It->Reaction || It->Reaction->Mode==EQRCivilianMode::Normal || It->Reaction->Mode==EQRCivilianMode::AlertCalm);
-		if (!It->GaveNotice() && !bFree) continue;      // nobody packs on the road
+		const bool bFree=UQRLegacyDirector::IsAtHome(*It);
+		if (It->Career.LeaveWith>0) continue;           // they go together: UQRLegacyDirector's
+		if (!It->GaveNotice() && (!bFree || bTogether)) continue;      // nobody packs on the road
 		QRMorale::FMind Mind=Read(It->Career);
 		const uint8 Named=Mind.Named;
 		const FString Who=It->DisplayName.ToString();
@@ -184,12 +193,20 @@ FText AQRNPCColonist::AskToStay()
 		return NSLOCTEXT("QR","StayAsked","We've talked about it today. Don't tell me again. Show me.");
 	Career.AskedDay=GM->DayNumber;
 	const FString Reason=LeaveReason();
-	const float Share=QRMorale::StayShare(Rapport,Grievances(GM->GetColonyFoodDays()),QRMoraleWork::Led(*this));
+	float Share=QRMorale::StayShare(Rapport,Grievances(GM->GetColonyFoodDays()),QRMoraleWork::Led(*this));
+	const bool bTogether=Career.LeaveWith>0;
+	if (auto* Legacy=bTogether ? UQRLegacyDirector::Get(this) : nullptr)
+	{
+		Share=QRLegacy::InGroup(Share,Legacy->SpeakerGoes());
+		Legacy->NoteTalk();
+	}
 	if (QRMorale::Roll(QRMoraleWork::NameOf(*this),GM->DayNumber,7)>=Share)
-		return FText::Format(NSLOCTEXT("QR","StayNo","No. Look around: {0}. Change that and we can talk."),FText::FromString(Reason));
+		return FText::Format(NSLOCTEXT("QR","StayNo","No. Look around: {0}. {1}, and we can talk."),FText::FromString(Reason),
+			FText::FromString(UTF8_TO_TCHAR(QRMorale::Remedy(Career.LeaveCause))));
 	QRMorale::FMind Mind=QRMoraleWork::Read(Career);
 	QRMorale::TalkedRound(Mind,GM->GetTotalGameHours());
 	QRMoraleWork::Write(Career,Mind);
+	Career.LeaveWith=0;
 	Rapport=FMath::Clamp(Rapport+5.f,0.f,100.f);
 	if (auto* State=FindColonyState())
 		for (FQRSurvivorRecord& Record : State->SurvivorRecords)
@@ -216,18 +233,20 @@ void AQRNPCColonist::WalkAway()
 		SetDuty(EQRLeaderDuty::Office);
 	}
 	Career.Bunk.Invalidate();
-	SetRecruited(false);
-	if (State) State->ApplyColonyMoraleEvent(QRMorale::LossMorale);
-
 	FVector Camp=GetActorLocation();
 	GM->GetColonyAnchor(Camp);
 	FVector Out=(GetActorLocation()-Camp).GetSafeNormal2D();
+	// Those who go together take one way, and UQRLegacyDirector tells of it once.
+	auto* Legacy=UQRLegacyDirector::Get(this);
+	const bool bTogether=Legacy && Legacy->NoteLeft(*this,Out);
+	SetRecruited(false);
+	if (State && !bTogether) State->ApplyColonyMoraleEvent(QRMorale::LossMorale);
 	if (Out.IsNearlyZero()) Out=FRotator(0.,360.*QRMorale::Roll(QRMoraleWork::NameOf(*this),1),0.).Vector();
 	const FVector Edge=GetActorLocation()+Out*QRMoraleWork::EdgeCm;
 	Brain->HomePosition=Brain->AssignedBed=Edge;
 	Brain->OrderHold(Edge);
 	SetOut(Edge,TEXT("Leaving for good"));
-	QRMoraleWork::Tell(World,FString::Printf(TEXT("%s has left the camp: \"%s.\""),*DisplayName.ToString(),*LeaveReason()));
+	if (!bTogether) QRMoraleWork::Tell(World,FString::Printf(TEXT("%s has left the camp: \"%s.\""),*DisplayName.ToString(),*LeaveReason()));
 	UE_LOG(LogTemp,Log,TEXT("[QR Colony] %s left at hour %.1f"),*DisplayName.ToString(),GM->GetTotalGameHours());
 }
 

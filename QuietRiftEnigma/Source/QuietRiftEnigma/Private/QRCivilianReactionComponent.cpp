@@ -6,6 +6,7 @@
 #include "QRDefenceRules.h"
 #include "QRGameMode.h"
 #include "QRGameState.h"
+#include "QRSky.h"
 #include "QRSurvivalComponent.h"
 #include "QRInventoryComponent.h"
 #include "QRItemInstance.h"
@@ -158,9 +159,10 @@ void UQRCivilianReactionComponent::ReleaseArmoryKit()
 	{
 		if (AQRArmoryRackActor* Rack = HeldKitRack.Get())
 		{
-			// Its magazine goes back with it, loose rounds to where rounds lie.
-			const int32 Loose = Rack->ReturnKit(KitRounds);
-			if (Loose > 0 && Director()) Director()->PutBackRounds(RoundsKind(), Loose, Rack->GetActorLocation());
+			// Its magazine goes back with it, loose rounds to where rounds lie. A
+			// rack keeps good rounds only.
+			const int32 Loose = KitLoad.IsNone() ? Rack->ReturnKit(KitRounds) : Rack->ReturnKit(0) + KitRounds;
+			if (Loose > 0 && Director()) Director()->PutBackRounds(RoundsKind(), Loose, Rack->GetActorLocation(), KitLoad);
 		}
 	}
 	bHasKit = false;
@@ -175,6 +177,7 @@ void UQRCivilianReactionComponent::ReleaseArmoryKit()
 bool UQRCivilianReactionComponent::TakeKit(AQRArmoryRackActor& Rack)
 {
 	if (!Rack.CheckOutKit(&KitRounds)) return false;
+	KitLoad     = NAME_None;
 	bHasKit     = true;
 	SinceReload = 0;
 	ReloadLeft  = 0.0f;
@@ -275,8 +278,8 @@ void UQRCivilianReactionComponent::TickComponent(float DeltaTime, ELevelTick Tic
 		ScanCooldown = 1.0f;
 		// A guard who has studied their rounds sees trouble from farther off.
 		const AQRNPCColonist* Watch = Cast<AQRNPCColonist>(Owner);
-		const float Sight = TriggerRadiusCm * (Watch && Watch->ColonistRole == EQRNPCRole::Guard
-			? UQRResearchComponent::ColonyBonus(this, FName(TEXT("PatrolDetectionRadius"))) : 1.0f);
+		const float Sight = QRSky::SeenCm(this, TriggerRadiusCm * (Watch && Watch->ColonistRole == EQRNPCRole::Guard
+			? UQRResearchComponent::ColonyBonus(this, FName(TEXT("PatrolDetectionRadius"))) : 1.0f));
 		AActor* Raider = Plan->NearestRaider(Owner->GetActorLocation(), bCalm ? Sight : Sight * 2.0f);
 		// The watch has rung the alarm: everybody who lives here acts on it,
 		// as long as the raid is anywhere near them.
@@ -363,7 +366,7 @@ void UQRCivilianReactionComponent::TickComponent(float DeltaTime, ELevelTick Tic
 		ReloadLeft   -= DeltaTime;
 
 		const bool bOnPost = Plan->PostHeldBy(Owner) != nullptr;
-		AActor* Target = AcquireFightTarget(EngageRangeCm * (bOnPost ? QRDefence::PostRange : 1.0f));
+		AActor* Target = AcquireFightTarget(QRSky::SeenCm(this, EngageRangeCm * (bOnPost ? QRDefence::PostRange : 1.0f)));
 		const bool bShoots = !RoundsKind().IsNone();
 		// The last round is gone: more, before anything else.
 		if (bShoots && TickRoundsRun(DeltaTime)) break;
@@ -435,8 +438,8 @@ AActor* UQRCivilianReactionComponent::NearestBeast(float Stretch) const
 	const FVector Here = Me->GetActorLocation();
 	const AQRGameMode* Game = GetWorld()->GetAuthGameMode<AQRGameMode>();
 	const bool bSeesFar = !Game || !Game->IsCurrentlyNight() || Plan->IsLit(Here);
-	return Wild->NearestHunter(Here, Stretch * QRPressure::MindedCm(Me->ColonistRole == EQRNPCRole::Guard,
-		Plan->PostHeldBy(Me) != nullptr, bSeesFar));
+	return Wild->NearestHunter(Here, QRSky::SeenCm(this, Stretch * QRPressure::MindedCm(Me->ColonistRole == EQRNPCRole::Guard,
+		Plan->PostHeldBy(Me) != nullptr, bSeesFar)));
 }
 
 
@@ -473,13 +476,18 @@ bool UQRCivilianReactionComponent::FireAtTarget(AActor* Target)
 	SpendRound();
 	if (UQRNPCBrainComponent* Brain = Owner->FindComponentByClass<UQRNPCBrainComponent>()) Brain->FlashAttack();
 	const UQRItemInstance* Gun = OwnGun();
+	// Rough rounds go wide and stop the gun now and then; match rounds hit more.
+	const FName Load = bHasKit ? KitLoad : Gun ? Gun->GetLoad() : FName();
+	if (FMath::FRand() < UQRItemInstance::CrewJam(Load)) ReloadLeft = FMath::Max(ReloadLeft, UQRItemInstance::CrewJamSeconds());
 	if (!Gun || QRMilitia::Known(Gun->Definition->ItemId).bLoud) UQRColonyBoardComponent::Noise(this, From, QRDefence::Sound::Shot);
 
 	// Stress miss roll: most civilian shots go wide. Better from a watch post
 	// and at somebody who stands in the light, worse in the dark.
 	const AQRGameMode* Game = W->GetAuthGameMode<AQRGameMode>();
-	const float Chance = QRDefence::HitChance(FightHitChance, Post != nullptr, Game && Game->IsCurrentlyNight(),
-		Plan && Plan->IsLit(Target->GetActorLocation()));
+	// Fog and dust are as bad as the night, and no lamp helps against them.
+	const bool bBlind = QRSky::Sight(this) < QRWeather::Blind;
+	const float Chance = QRDefence::HitChance(FightHitChance, Post != nullptr, bBlind || (Game && Game->IsCurrentlyNight()),
+		!bBlind && Plan && Plan->IsLit(Target->GetActorLocation())) * UQRItemInstance::CrewHit(Load);
 	if (FMath::FRand() > Chance) return true;
 
 	// A rack kit deals the rack's damage; a gun of their own hits harder
@@ -539,9 +547,11 @@ bool UQRCivilianReactionComponent::HasRound()
 	if (Gun->LoadedRounds < 0) Gun->LoadedRounds = Kind.Mag;
 	if (Gun->LoadedRounds > 0) return true;
 	UQRInventoryComponent* Pack = GetOwner()->FindComponentByClass<UQRInventoryComponent>();
-	const int32 Count = Pack ? FMath::Min(Kind.Mag, Pack->CountItem(Kind.Round)) : 0;
-	if (Count <= 0 || !Pack->TryRemoveItem(Kind.Round, Count)) return false;
+	FName Load;
+	const int32 Count = Pack ? Pack->TakeRounds(Kind.Round, Kind.Mag, Load) : 0;
+	if (Count <= 0) return false;
 	Gun->LoadedRounds = Count;
+	Gun->SetLoad(Load);
 	ReloadLeft = QRDefence::ReloadSeconds;
 	return true;
 }
@@ -599,20 +609,19 @@ bool UQRCivilianReactionComponent::TickRoundsRun(float DeltaTime)
 	const EQRNPCMoveResult Went = FQRNPCMovement::StepToward(Me, Side, FleeSpeed, DeltaTime, 130.0f);
 	if (Went == EQRNPCMoveResult::Arrived)
 	{
-		const int32 Got = Plan->DrawRounds(Source, Kind, QRDefence::DrawRounds);
+		FName Load;
+		const int32 Got = Plan->DrawRounds(Source, Kind, QRDefence::DrawRounds, &Load);
 		RoundsFrom = nullptr;
 		if (Got <= 0) return true;    // somebody was faster: look again
 		ReloadLeft = QRDefence::ReloadSeconds;
 		SinceReload = 0;
-		if (bHasKit) KitRounds += Got;
+		if (bHasKit) { KitRounds += Got; KitLoad = Load; }   // they were out, so it is one kind again
 		else if (UQRInventoryComponent* Pack = Me->FindComponentByClass<UQRInventoryComponent>())
 		{
 			UQRItemInstance* Gun = OwnGun();
 			const int32 In = Gun ? FMath::Min(Got, QRMilitia::Known(Gun->Definition->ItemId).Mag) : 0;
-			if (Gun) Gun->LoadedRounds = In;
-			int32 Left = 0;
-			const UQRItemDefinition* Def = UQRItemDefinition::FindById(Kind);
-			if (Def && Got > In) Pack->TryAddByDefinition(Def, Got - In, Left);
+			if (Gun) { Gun->LoadedRounds = In; Gun->SetLoad(Load); }
+			Pack->AddLoad(UQRItemDefinition::FindById(Kind), Got - In, Load);
 		}
 		return true;
 	}

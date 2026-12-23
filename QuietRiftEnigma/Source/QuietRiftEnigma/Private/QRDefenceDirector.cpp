@@ -28,6 +28,7 @@
 #include "QRSurvivalComponent.h"
 #include "QRUISound.h"
 #include "QRWeatherComponent.h"
+#include "QRSky.h"
 #include "QRWorldClock.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -369,21 +370,25 @@ void UQRDefenceDirector::KeepStocked()
 }
 
 
-AActor* UQRDefenceDirector::RoundsNear(FName Rounds, const FVector& From, float WithinCm) const
+AActor* UQRDefenceDirector::RoundsNear(FName Rounds, const FVector& From, float WithinCm, bool bGoodOnly) const
 {
+	const auto Holds = [Rounds, bGoodOnly](const UQRInventoryComponent* Shelf)
+	{
+		return Shelf && (bGoodOnly ? Shelf->CountLoad(Rounds, NAME_None) : Shelf->CountItem(Rounds)) > 0;
+	};
 	AActor* Best = nullptr;
 	double Near = FMath::Square(double(WithinCm));
 	for (const TWeakObjectPtr<AQRDefencePiece>& One : Pieces)
 	{
 		AQRDefencePiece* Piece = One.Get();
-		if (!Piece || Piece->GetPlace() != QRDefence::Place::Locker || Piece->RoundsOf(Rounds) <= 0) continue;
+		if (!Piece || Piece->GetPlace() != QRDefence::Place::Locker || !Holds(Piece->Stock)) continue;
 		const double Away = FVector::DistSquared2D(Piece->GetActorLocation(), From);
 		if (Away < Near) { Near = Away; Best = Piece; }
 	}
 	if (Best) return Best;
 	for (AQRDepotActor* Depot : UQRColonyActorIndex::Depots(this))
 	{
-		if (!Depot || !Depot->Storage || Depot->Storage->CountItem(Rounds) <= 0) continue;
+		if (!Depot || !Holds(Depot->Storage)) continue;
 		const double Away = FVector::DistSquared2D(Depot->GetActorLocation(), From);
 		if (Away < Near) { Near = Away; Best = Depot; }
 	}
@@ -391,17 +396,16 @@ AActor* UQRDefenceDirector::RoundsNear(FName Rounds, const FVector& From, float 
 }
 
 
-int32 UQRDefenceDirector::DrawRounds(AActor* Source, FName Rounds, int32 Count) const
+int32 UQRDefenceDirector::DrawRounds(AActor* Source, FName Rounds, int32 Count, FName* OutLoad) const
 {
-	if (AQRDefencePiece* Locker = Cast<AQRDefencePiece>(Source)) return Locker->TakeRounds(Rounds, Count);
+	if (AQRDefencePiece* Locker = Cast<AQRDefencePiece>(Source)) return Locker->TakeRounds(Rounds, Count, OutLoad);
 	const AQRDepotActor* Depot = Cast<AQRDepotActor>(Source);
 	if (!Depot || !Depot->Storage) return 0;
-	const int32 Got = FMath::Min(Count, Depot->Storage->CountItem(Rounds));
-	return Got > 0 && Depot->Storage->TryRemoveItem(Rounds, Got) ? Got : 0;
+	return OutLoad ? Depot->Storage->TakeRounds(Rounds, Count, *OutLoad) : Depot->Storage->TakeLoad(Rounds, NAME_None, Count);
 }
 
 
-void UQRDefenceDirector::PutBackRounds(FName Rounds, int32 Count, const FVector& From) const
+void UQRDefenceDirector::PutBackRounds(FName Rounds, int32 Count, const FVector& From, FName Load) const
 {
 	const UQRItemDefinition* Def = UQRItemDefinition::FindById(Rounds);
 	AQRDefencePiece* Locker = NearestPlace(QRDefence::Place::Locker, From, QRDefence::PlaceReachCm);
@@ -409,7 +413,7 @@ void UQRDefenceDirector::PutBackRounds(FName Rounds, int32 Count, const FVector&
 	int32 Left = Count;
 	if (Def && Shelf)
 	{
-		Shelf->TryAddByDefinition(Def, Count, Left);
+		Left = Shelf->AddLoad(Def, Count, Load);
 		Locker->NoteStock();
 	}
 	if (!Def || Left <= 0) return;
@@ -420,8 +424,7 @@ void UQRDefenceDirector::PutBackRounds(FName Rounds, int32 Count, const FVector&
 		const double Away = Depot && Depot->Storage ? FVector::DistSquared2D(Depot->GetActorLocation(), From) : Near;
 		if (Away < Near) { Near = Away; Best = Depot; }
 	}
-	int32 Rest = 0;
-	if (Best) Best->Storage->TryAddByDefinition(Def, Left, Rest);
+	if (Best) Best->Storage->AddLoad(Def, Left, Load);
 }
 
 
@@ -484,7 +487,7 @@ AActor* UQRDefenceDirector::NearestVictim(const UQRRaidPartyAI& Raider, float Wi
 	const AActor* Me = Raider.GetOwner();
 	if (!Me) return nullptr;
 	const FVector Here = Me->GetActorLocation();
-	const double Sight = FMath::Square(double(WithinCm));
+	const double Sight = FMath::Square(double(QRSky::SeenCm(this, WithinCm)));
 	AActor* Best = nullptr;
 	AActor* BestPlayer = nullptr;
 	double Near = Sight, NearPlayer = TNumericLimits<double>::Max();
@@ -527,7 +530,7 @@ const AQRDefencePiece* UQRDefenceDirector::PostThatSees(const FVector& At) const
 		const AQRDefencePiece* Post = One.Get();
 		if (!Post || !Post->Manned()) continue;
 		const FVector From = Post->GetActorLocation();
-		if (FVector::DistSquared2D(From, At) <= FMath::Square(double(QRDefence::AlarmCm(true, bNight, bLit || IsLit(From))))) return Post;
+		if (FVector::DistSquared2D(From, At) <= FMath::Square(double(QRSky::SeenCm(this, QRDefence::AlarmCm(true, bNight, bLit || IsLit(From)))))) return Post;
 	}
 	return nullptr;
 }
@@ -545,7 +548,7 @@ void UQRDefenceDirector::WatchAndWarn(float Seconds)
 		const AQRDefencePiece* Post = One.Get();
 		if (!Post || !Post->Manned()) continue;
 		const FVector At = Post->GetActorLocation();
-		if (AActor* Near = NearestRaider(At, QRDefence::AlarmCm(true, bNight, IsLit(At))))
+		if (AActor* Near = NearestRaider(At, QRSky::SeenCm(this, QRDefence::AlarmCm(true, bNight, IsLit(At)))))
 		{
 			SeenFrom = Post;
 			Spotted = Near;
@@ -556,7 +559,7 @@ void UQRDefenceDirector::WatchAndWarn(float Seconds)
 	{
 		const AQRGameMode* Mode = Cast<AQRGameMode>(GetOwner());
 		FVector Anchor;
-		if (Mode && Mode->GetColonyAnchor(Anchor)) Spotted = NearestRaider(Anchor, QRDefence::CallCm);
+		if (Mode && Mode->GetColonyAnchor(Anchor)) Spotted = NearestRaider(Anchor, QRSky::SeenCm(this, QRDefence::CallCm));
 	}
 	if (!Spotted) return;
 	if (AlarmLeft <= 0.0f) Rings = 4;

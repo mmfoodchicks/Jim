@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "Components/ActorComponent.h"
 #include "QRSaveTypes.h"
+#include <string_view>
 #include "QRMissionQuests.generated.h"
 
 class AQRCharacter;
@@ -16,6 +17,8 @@ struct FQRErrand;
 struct FQRQuestNote;
 namespace QRQuest { struct Quest; struct Way; struct Effect; }
 namespace QRTask { struct Case; }
+namespace QRContract { struct Case; }
+class AQRFactionCamp;
 
 /**
  * The side quests (Mission and Leadership Bible 1.4.1, section 4). What each
@@ -34,12 +37,18 @@ namespace QRTask { struct Case; }
  * camp lacks most is asked for, never the same kind twice in a row. They stand
  * on the mission board of a depot and can be dropped there.
  *
+ * The contracts of the other camps (QRContractRules.h) are a third table, two
+ * at once and never two with one camp. Whoever stands at that camp's gate
+ * holds the sheet, takes the answer and, at the end, the word that it is done.
+ * What they pay lies on their shelf before it lies in anybody's pack.
+ *
  * Sits on the game mode. Clock: UQRMissionDirector's beat (Look). A creative
  * game has none.
  *
  * Sources: QRMissionQuests.cpp (life of a quest), QRMissionQuestStarts.cpp
  * (what brings one up), QRMissionQuestEffects.cpp (what follows),
- * QRMissionTasks.cpp (what the camp lacks).
+ * QRMissionTasks.cpp (what the camp lacks), QRMissionContracts.cpp (what the
+ * other camps want, and what is agreed with them).
  */
 UCLASS()
 class QUIETRIFTENIGMA_API UQRMissionQuests : public UActorComponent
@@ -72,8 +81,10 @@ public:
 	void NoteStudy(const AQRCharacter* By, const AActor* Subject);
 
 	// ── The repeatable missions ──────────────────────────────────
-	// Dropped at a depot: it ends without anything following from it.
+	// Dropped at a depot. A task ends without anything following from it; a
+	// contract that was accepted ends as if its time had run out.
 	bool Drop(FName Id);
+	int32 CountContracts() const;
 	int32 CountOpen(bool bTasks) const;
 	// The hunts of the board (UQRMissionDirector::RollNewMission) keep step
 	// with them.
@@ -99,10 +110,12 @@ public:
 	void Apply(const FQRQuestSaveData& In);
 
 	// Console: qr.Quest <id> begins one now, without its pace; qr.Quest lists
-	// the side quests, qr.Quest tasks the repeatable missions.
+	// the side quests, qr.Quest tasks the repeatable missions, qr.Quest
+	// contracts those of the other camps.
 	FString ForceBegin(FName Id);
 	FString Describe() const;
 	FString DescribeTasks();
+	FString DescribeContracts();
 
 private:
 	AQRGameMode* Game() const;
@@ -114,6 +127,7 @@ private:
 	void Begin(const TSharedRef<FQRErrand>& E);
 	void Enter(FQRErrand& E, uint8 Step);
 	void End(FQRErrand& E, const char* Effects, const char* Words);
+	void NoteEnded(const FQRErrand& E);          // its row rests now, however it ended
 	void Forget(FQRErrand& E);                   // its things leave the world
 	void PutOut(FQRErrand& E);                   // its things stand in the world
 	void Settle();                               // drops the ended ones
@@ -128,6 +142,13 @@ private:
 	const FQRErrandPastSaveData* PastOf(FName Id) const;
 	bool Pay(AQRCharacter& By, const char* Cost, FString& OutShort) const;
 	void KeepMoods(float Hours);
+	// Hours of the row; for a contract the way there and back on top, for
+	// somebody who is taken to another camp the way there.
+	float LimitOf(const FQRErrand& E) const;
+	// Does somebody who is not of the camp belong to it right now?
+	bool BringsSomebody(const FQRErrand& E) const;
+	// Which way it goes: luck, or what the thing really is.
+	bool TurnsOut(const FQRErrand& E, int32 Way) const;
 
 	// ── What brings one up (QRMissionQuestStarts.cpp) ────────────
 	void SeekNew();
@@ -152,6 +173,19 @@ private:
 	AActor* KeepWord(const FQRErrand& E) const;              // the part is in the wreck they were told of
 	void KeepRoads();
 
+	// ── The other camps (QRMissionContracts.cpp) ─────────────────
+	void SeekContract();
+	// Is its reason there right now? Fills in the camp, the place, the names.
+	bool StageContract(const QRContract::Case& Case, FQRErrand& E);
+	// The raiders a contract is about: those it names, or the camp itself.
+	AQRFactionCamp* RaidersOf(const FQRErrand& E) const;
+	AActor* AtTheGate(const FQRErrand& E) const;             // whoever stands there now
+	bool DoDeal(FQRErrand& E, const QRQuest::Effect& Effect);   // false: not one of its words
+	void PayOut(FQRErrand& E, std::string_view Ids, int32 Pieces);
+	void ShareWreck(FQRErrand& E, int32 Percent, bool bOurs);   // the rest is theirs
+	bool HasPact(FName CampId, uint8 Kind) const;
+	void KeepPacts();
+
 	// ── What follows (QRMissionQuestEffects.cpp) ─────────────────
 	void Carry(FQRErrand& E, const char* Effects);
 	void Do(FQRErrand& E, const QRQuest::Effect& Effect);
@@ -168,5 +202,7 @@ private:
 	double LooseSince = -1000.0;       // game hours
 	TWeakObjectPtr<AQRCharacter> Actor;   // the player whose deed is being carried out
 	TArray<FVector> LitRoads;          // those of Kept.Roads whose lamp and bunk still stand
+	TMap<FName, double> NightVisits;   // when somebody of ours last passed a camp's fence after dark
+	bool bForced = false;              // the console asks: the state of a camp does not matter
 	FVector RoadsFrom = FVector::ZeroVector;
 };

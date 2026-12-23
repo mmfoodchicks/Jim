@@ -1,6 +1,6 @@
 # 27. Missions
 
-Part one: the side quests. Part two, at the end: the repeatable missions.
+Part one: the side quests. Part two: the repeatable missions. Part three: the contracts of the other camps.
 
 Source: Mission and Leadership Bible 1.4.1, section 4 (`DT_MissionsSideQuests.csv`, 25 rows).
 Type-checked offline and tested outside the engine. Never built or played.
@@ -76,14 +76,6 @@ Type-checked offline and tested outside the engine. Never built or played.
 
 ## Open
 
-- **"Pen Break" waits for one line** in the pens, which were being written at the same time. It
-  belongs where an animal gets out (`UQRMountHusbandryComponent::LiveInPen` answers `BrokeOut`),
-  after the animal has left the pen:
-  `if (UQRMissionQuests* Side = UQRMissionQuests::Get(this)) Side->NoteBreakout(Animal);`
-  The animal then runs 200 to 340 m out and the quest follows within ten hours. Without that line
-  it never begins; nothing else is affected.
-- The depot's mission board (`QRSettlementWidget.cpp`) prints side quests as if a leader had asked.
-  The lines for it are in the result of this job; `FQRBoardLine::bSideQuest` is there for them.
 - A child or an old person for "One More Mouth": the game has grown-up bodies only.
 - Nothing plays a sound of its own yet; the sheet uses the sounds of the other panels.
 - A quest that needs an event cannot be forced by the console when the event is missing. Use the
@@ -250,11 +242,6 @@ Type-checked offline and tested outside the engine. Never built or played.
 
 ## Open
 
-- Faster walking on a way with a light needs one line in `QRDepartment.cpp` (and the include
-  `QRMissionQuests.h`). Until then a way is only a mark on the map:
-  `C->TravelRate=FMath::Clamp(C->WorkRate*Mod.Travel*UQRMissionQuests::WayPace(C),.4f,1.8f);`
-- The depot's mission board (`QRSettlementWidget.cpp`) prints side quests as if a leader had asked, and
-  a task without the line that says what to do. `FQRBoardLine::Detail` has that line.
 - The survivor is found by text and marker, not by smoke.
 - Flying scavengers cannot be the subject of "What Is That Thing".
 
@@ -294,3 +281,148 @@ Type-checked offline and tested outside the engine. Never built or played.
 - `QRMissionPlaces.h` finds places by kind and distance, people at work and camps that talk to us.
 - `{Item}` and `{N}` in a goal are filled by `QRTask::Put` before it is parsed. The filled goal of a
   running task is `UQRMissionQuests::GoalOf`; never parse `Rule.Goal` of a task as it stands.
+
+# Part three: the contracts of the other camps
+
+Source: Mission and Leadership Bible 1.4.1, section 5 (`DT_MissionsFactionContracts.csv`, 24 rows: three for each
+of eight kinds of people). Type-checked offline and tested outside the engine. Never built or played.
+
+## What a player notices
+
+- From hour 30 on other camps ask for something, and always for a reason that is true: a camp whose water runs
+  out in three days, an engineers' yard with nothing to eat, a post beside a Remnant site that is getting warm,
+  raiders who are hungry, a wreck that nobody has on the map yet.
+- It is offered where those people are. A camp that talks: whoever stands at its gate; their talk panel has a new
+  button on top, `"Shared Water Ledger" - hear what they ask of you`. The Concordat sends a courier in dark kit to
+  our fence. A starving raider walks up alone. A raiders' store lies under a tarp where one of ours saw it. Two
+  are told by one of our own people.
+- The sheet says what they want, two to four answers with what each one costs and brings, how many hours are
+  left, and what happens if nobody does anything.
+- They pay with what they have. The goods come off that camp's real shelf, the one the barter page shows, and
+  are gone from it. If the shelf is bare they say so and owe you for it (trust 5). The Concordat has no shelf: its
+  rounds come out of the stock it would have armed soldiers with.
+- What happens to them really happens: a camp that nobody helped has fewer people and less water the next day, a
+  raiders' camp whose store burned marches later and with fewer rifles, a camp that was cheated trusts less, and
+  other camps of its kind hear of it.
+- Four things stay for good: a treaty (their trust does not fade any more), the bell (when raiders are at our
+  camp, two of them arrive half dead, once in three days), the border (no raid from that camp, and nobody of ours
+  near it after dark), and a broken word (no camp of that kind signs anything again).
+- Whoever asked is told when it is done, at the same place: the same sheet with one button, "It is done" or
+  "Here it is". What they wanted goes over then, from the pack or a store of ours near that gate.
+- **The map shows where to go.** Every step of a side quest, a task or a contract that has a place is a red diamond
+  with its name on the map sheet, for guests too. A place nobody knows for sure is still only told in words.
+
+## Decisions
+
+- Every contract is a row of the same make as the side quests and runs on the same runner. New are when one is
+  due (`UQRMissionQuests::StageContract`), what it pays with (`PayOut`), and what is agreed (`KeepPacts`), all in
+  `QRMissionContracts.cpp`. Words and numbers: `QRContractRules.h`.
+- Two contracts at most at a time, never two with one camp, eight hours from one to the next, and a camp rests 36
+  hours after its last one. They do not take a place from side quests or tasks. What was never asked comes first.
+- Two kinds of the sheet do not exist as camps. The "Isolationist Holdfast" is played by a camp that talks but does
+  not trust us yet (trust -20 to 25) and is afraid of what we carry. The "Remnant-Touched Cell" is somebody who was with
+  them, a garrison at a site, and the voice from a listening post. The "Security Junta" is the Concordat, so its three
+  rows need the capital to be standing.
+- "Kill the leader" uses the leader who walks along with every party of five or more; feeding the hungry ones behind the
+  leader's back is the way without a shot and works in 55 of 100 cases.
+- The hours of a row are for the work. The way comes on top: five game hours for each kilometre, there and back,
+  measured when it is offered. Without that no contract could be done on the 64 km map.
+- Distances that say "near" are shares of the map (raiders or a site within 45 % of the way from its middle to its
+  edge), because the default map is 16 km and the design's is 64.
+- Wrecks lie far from all camps, so the two scavenger contracts speak of a wreck near us.
+- An untested sample is no matter of luck: if the plant is poisonous in this world, two people of theirs die.
+- "Refugee Sponsorship" moves real people: they leave a camp that really is hungry, has lost its leader or has fallen.
+  Whoever is not taken by this contract still comes to our own gate the way they did before.
+- A contract that was accepted can be given up at a depot's board. That has the same end as letting it lapse.
+- Killing whoever was sent to us costs 25 trust and the same in hostility.
+
+## The 24 rows
+
+All 24 run. The last column is what the design sheet asks for
+and the game has no piece for.
+
+| Id | Name | Who asks, and in which state | Answers (price) | What is not there |
+|---|---|---|---|---|
+| FQ_001 | Shared Water Ledger | Commonwealth, water for less than 4 days | 1. Clear three intakes near them, tell them: treaty, goods. 2. Hand over our filters (needs `TN_WATER_SAFETY`): treaty. 3. Sell the help: more goods, trust -18, others hear of it | a pipe or a water route |
+| FQ_002 | Refugee Sponsorship | Commonwealth, while people leave another camp | 1. Find the one who fell behind and bring them there. 2. Bring them home. 3. Refuse | splitting a larger group |
+| FQ_003 | Mutual Defense Bell | Commonwealth, hostile raiders near it | 1. Two signal masts half way: the bell. 2. Only warn each other: their camp on our map. 3. Refuse | soldiers of theirs who really come |
+| FQ_004 | Proof of Discipline | Concordat, a listening post stands, at least 4 people here | 1. Twelve hours with 3 guards, 3 kits and no worn wall: rounds, drill, four quiet days. 2. Bribe (6 food or medicine): two quiet days. 3. Refuse | a patrol to rescue |
+| FQ_005 | The Cache Ledger | Concordat, a hardpoint stands, raiders somewhere | 1. Count four crates, touch nothing: rounds. 2. Empty them: a raid of the Concordat. 3. Burn them: the raiders lose rifles | - |
+| FQ_006 | Prisoner Transfer | Concordat, a forward post stands | 1. Pay 8 food: two people come. 2. Break the post: they come too, and the capital is angry. 3. Refuse: two more soldiers for it | a trial; a prisoner one can see |
+| FQ_007 | Sample Exchange | Science, we have an untested wild food | 1. Test it, bring 3 pieces: medicine, notes. 2. Give it untested. 3. Refuse | - |
+| FQ_008 | Unsafe Experiment | Science, an awake site near it or little medicine | 1. Shut down three devices round the camp: medicine, notes. 2. Steal the notes and get 120 m away. 3. Let it be: it goes wrong | - |
+| FQ_009 | Remnant Reading Pact | Science, a site near it that we know | 1. Study it while it is calm, share: it settles, treaty. 2. Study it in secret: broken word. 3. Stay away | - |
+| FQ_010 | Parts For Power | Engineers, food for less than 2.5 days | 1. Bring 12 food: everything you carry is mended, parts. 2. Walk with the one who has their sacks. 3. Refuse | a power piece as payment |
+| FQ_011 | Bridge Crew | Engineers, 1.2 km or more away, no road yet | 1. 6 logs or planks, shore up three places, a lamp and a bunk: a road. 2. Pay 16 materials, lamp and bunk only. 3. Refuse | a bridge; canyons |
+| FQ_012 | Grid Isolation | Engineers, an awake site near them | 1. Fit three isolators round the yard: parts, it settles. 2. Cut the feed in secret. 3. Let them: parts, it wakes | - |
+| FQ_013 | Finders Keepers | Scavengers, a wreck with loot that nobody has on the map | 1. Half each. 2. Buy the map (8 parts, rounds or medicine). 3. Race for it. 4. Follow their tracks | seeing them run |
+| FQ_014 | No Bosses | Scavengers at trust 25 or more, a known wreck with loot | 1. They work it: half comes to our stores after 18 h. 2. With a guard of ours: three quarters. 3. Refuse | - |
+| FQ_015 | The Bad Deal | Scavengers, food for less than 4 days, raiders near | 1. Pay 10 food. 2. Take the debt over: the raiders march on us. 3. Give the raiders away. 4. Squeeze them | - |
+| FQ_016 | Do Not Bring It Here | a wary camp, while we have sick people or turned beds | 1. A whole day without either, then tell them: food or medicine. 2. Say that the sick are kept outside. 3. Refuse | a Holdfast camp of its own |
+| FQ_017 | Closed Gate Medicine | a wary camp with medicine, while we have sick or wounded | 1. 6 food on the stone. 2. Take it all: trust -60, three kinds of camps hear of it. 3. Get everybody well and show it | the same |
+| FQ_018 | Border Lights | a wary camp, after somebody walked past it at night | 1. Four lights round it: the border. 2. Refuse | the same |
+| FQ_019 | The Price of Hunger | raiders with food for less than 2 days | 1. Give 12 food. 2. Take them in: two more people. 3. Point them at the Concordat. 4. Send them away: they march | - |
+| FQ_020 | Burn Their Teeth | raiders with 5 soldiers and hostility .35 | Find the store, then 1. burn it, 2. carry it home: they march, 3. leave an explosive arrow in it | - |
+| FQ_021 | The Leader Is The Raid | raiders after two raids, their leader alive | 1. Kill the leader. 2. Feed the hungry ones (14 food). 3. Buy a week (30 rounds) | taking a leader prisoner |
+| FQ_022 | The Bright Lie | somebody of the touched, any site that is not dead | 1. Study it. 2. Touch the lamp. 3. Let them sleep (2 medicine). 4. Send them away | a camp of the Cell |
+| FQ_023 | Human Relay | somebody who got away from a held site | 1. Drive the garrison out. 2. Pay 10 food or medicine. 3. Refuse | the two people as bodies |
+| FQ_024 | Cut The Signal | one of ours, a listening post stands and the Concordat is at hostility .30 | 1. Put the post out of action. 2. Stay unheard within 80 m of it for a minute | a tower of the Cell |
+
+## Stand-ins for the art list
+
+| What | Size | What stands in |
+|---|---|---|
+| Silted water intake | 1.6 m | `SM_Debris_Dry_Rocks1` |
+| Signal mast with a bell; it lies on the ground until it is put up | 2.4 m | `SM_antenna_01` |
+| Boundary light on a pole, the same | 1.6 m | `SM_antenna_01`, no lamp |
+| Ammunition crate of the Concordat | 0.9 m | `SM_Crate_01a` |
+| Raiders' crates and their store under a tarp | 1.0 m and 1.1 m | `SM_Crate_01a`, no tarp |
+| Humming device, power feed box, bright lamp | 1.3 m, 0.9 m, 0.9 m | `SM_Device01` |
+| Case of notes | 0.4 m | `SM_TEC_DATA_CORE` |
+| Isolator | 0.5 m | `SM_CON_FUSE_LINK` |
+| Shored-up slope | 2 m | `SingleLog1` |
+| Courier of the Concordat | a person | the raiders' dark kit |
+| A bell that rings, a knock at the gate | sounds | text only |
+
+## Open
+
+- What the bell does is felt, not seen: two raiders arrive wounded. Nobody of theirs walks to us.
+- The road of "Bridge Crew" counts like the ways of part two: people of ours walk faster along it.
+- A camp that falls or turns against us ends its contract with one line and nothing else.
+- Nothing of this has been played: the pace (eight hours, two at a time) is a guess.
+
+## Play test
+
+`qr.Quest contracts` lists all rows with what each one waits for, and what is agreed. `qr.Quest FQ_001` begins one at
+once with the nearest camp of the right kind, whatever state that camp is in; only what it speaks of has to be there
+(a wreck, a site, a post, a food nobody has tested, enough people here). Host only, survival game.
+
+1. `qr.Quest FQ_007` with a wild food nobody has tested in the pack. A line says which camp asks, and where its red diamond
+   stands on the map. Walk there, F: the talk panel has the button with the name of the contract.
+2. Read the sheet: their words, what happens if nobody comes, hours left. Take the first answer. The tracker
+   says what to do; the red diamond on the map stands at the camp.
+3. Test the food at a Research Bench, go back with three pieces. "Here it is" is greyed out with "Not yet" before the
+   test and open after it. The three pieces are gone, medicine is in the pack and no longer on their barter page.
+4. `qr.Quest FQ_001`: three heaps near that camp, "Clear" each, tell them. Afterwards `qr.Quest contracts` ends
+   with "agreed with ...: Treaty", and their trust stands still for days.
+5. `qr.Quest FQ_002`: go to the diamond, somebody waits there, F, walk them to
+   the gate. They walk in. The other way: bring them home, they are in the settlement list.
+6. `qr.Quest FQ_004`: a courier in dark kit walks up to the fence. Three guards, three kits, no worn wall, twelve hours.
+   Rounds are in the pack, or at the fence if nobody is near.
+7. `qr.Quest FQ_013`: take "Half each". The wreck is on the map, half of its loot is gone
+   and stands on their barter page.
+8. `qr.Quest FQ_019`: somebody thin walks up. Say "Go home": they march, the usual raid warning comes.
+9. `qr.Quest FQ_020`: rough direction only, no distance. At 35 m the store is found; F opens the sheet; burn it.
+10. `qr.Quest FQ_003`, put up both masts (they lie on the ground until F), tell them. Then let a raid come: "The bell at
+    ... has answered", two raiders are wounded.
+11. As a guest: F at the gate, take a contract, do it, tell them. The host sees the same lines and the same end.
+12. Save with one contract open and one agreement, load: both are there, the diamond too.
+
+## For the next builder
+
+- A row that needs another kind of camp: give its `Side`, write the state in `StageContract`, and add the words that
+  follow to `DoDeal`. `Tools/Tests/contract_rules.cpp` says what a row must have.
+- `UQRMissionQuests::HasPact(CampId, Kind)` answers what is agreed. The kinds are in `QRContract::Pact`.
+- New clauses for goals: `Headless`, `PostDown`, `Garrison`, `Studied`, `Wake`, `Larder:<store>`, `Shelf:<ids>`; `Back` is told to
+  whoever asked. New effects: from `Pay` to `Crew` in `Words` of `QRMissionQuestRules.h`.
+- A place on the map sheet for any step: set `FQRBoardLine::bHasLocation` and `Location`; the sheet draws it.

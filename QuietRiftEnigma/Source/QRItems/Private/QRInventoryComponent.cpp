@@ -1,8 +1,11 @@
 #include "QRInventoryComponent.h"
 #include "QRItemInstance.h"
+#include "QRCartridgeRules.h"
 #include "QRItemDefinition.h"
 #include "QRMath.h"
 #include "QRGridPlan.h"
+#include "QRReachRules.h"
+#include "TimerManager.h"
 #include "GameFramework/Actor.h"
 #include "Net/UnrealNetwork.h"
 #include "Engine/ActorChannel.h"
@@ -34,6 +37,9 @@ void UQRInventoryComponent::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>
 	DOREPLIFETIME(UQRInventoryComponent, BaseCarryWeightKg);
 	DOREPLIFETIME(UQRInventoryComponent, BaseVolumeLiters);
 	DOREPLIFETIME(UQRInventoryComponent, BaseSlots);
+	DOREPLIFETIME_CONDITION(UQRInventoryComponent, Answered, COND_OwnerOnly);
+	DOREPLIFETIME_CONDITION(UQRInventoryComponent, ReachItem, COND_OwnerOnly);
+	DOREPLIFETIME_CONDITION(UQRInventoryComponent, ReachLength, COND_OwnerOnly);
 }
 
 bool UQRInventoryComponent::ReplicateSubobjects(UActorChannel* Channel, FOutBunch* Bunch,
@@ -411,6 +417,78 @@ bool UQRInventoryComponent::TryRemoveItem(FName ItemId, int32 Quantity)
 	SettleUnplaced();
 	OnInventoryChanged.Broadcast();
 	return Remaining == 0;
+}
+
+namespace QRRoundsByLoad
+{
+	static bool Is(const UQRItemInstance* Item, FName ItemId, FName Load)
+	{
+		return Item && Item->IsValid() && Item->Definition->ItemId == ItemId && Item->GetLoad() == Load;
+	}
+}
+
+int32 UQRInventoryComponent::CountLoad(FName ItemId, FName Load) const
+{
+	int32 Total = 0;
+	for (const UQRItemInstance* Item : Items) if (QRRoundsByLoad::Is(Item, ItemId, Load)) Total += Item->Quantity;
+	for (const UQRItemInstance* Held : {HandSlot.Get(), OffhandSlot.Get()})
+		if (QRRoundsByLoad::Is(Held, ItemId, Load)) Total += Held->Quantity;
+	return Total;
+}
+
+UQRItemInstance* UQRInventoryComponent::DeepRounds(FName ItemId, FName Load) const
+{
+	for (const UQRItemInstance* Held : {HandSlot.Get(), OffhandSlot.Get()})
+		if (QRRoundsByLoad::Is(Held, ItemId, Load)) return nullptr;
+	UQRItemInstance* Deep = nullptr;
+	for (UQRItemInstance* Item : Items)
+	{
+		if (!QRRoundsByLoad::Is(Item, ItemId, Load)) continue;
+		if (ReachSeconds(Item) <= 0.0f) return nullptr;
+		Deep = Item;
+	}
+	return Deep;
+}
+
+int32 UQRInventoryComponent::TakeLoad(FName ItemId, FName Load, int32 Count)
+{
+	int32 Taken = 0;
+	while (Taken < Count)
+	{
+		UQRItemInstance* Stack = nullptr;
+		for (int32 At = Items.Num() - 1; At >= 0 && !Stack; --At) if (QRRoundsByLoad::Is(Items[At], ItemId, Load)) Stack = Items[At];
+		if (!Stack && QRRoundsByLoad::Is(HandSlot, ItemId, Load)) Stack = HandSlot;
+		if (!Stack && QRRoundsByLoad::Is(OffhandSlot, ItemId, Load)) Stack = OffhandSlot;
+		const int32 Part = Stack ? FMath::Min(Stack->Quantity, Count - Taken) : 0;
+		if (Part <= 0 || !ConsumeInstance(Stack, Part)) break;
+		Taken += Part;
+	}
+	return Taken;
+}
+
+int32 UQRInventoryComponent::AddLoad(const UQRItemDefinition* Def, int32 Count, FName Load)
+{
+	if (!Def || Count <= 0) return FMath::Max(Count, 0);
+	UQRItemInstance* Rounds = NewObject<UQRItemInstance>(this);
+	Rounds->Initialize(Def, Count);
+	Rounds->SetLoad(Load);
+	int32 Left = Count;
+	TryAddItem(Rounds, Left);
+	return Left;
+}
+
+int32 UQRInventoryComponent::TakeRounds(FName ItemId, int32 Count, FName& OutLoad)
+{
+	OutLoad = NAME_None;
+	for (const QRCartridge::ELoad Load : {QRCartridge::ELoad::Good, QRCartridge::ELoad::Rough, QRCartridge::ELoad::Match})
+	{
+		const FName Word = Load == QRCartridge::ELoad::Good ? FName(NAME_None) : FName(QRCartridge::WordOf(Load).data());
+		const int32 Got = TakeLoad(ItemId, Word, Count);
+		if (Got <= 0) continue;
+		OutLoad = Word;
+		return Got;
+	}
+	return 0;
 }
 
 bool UQRInventoryComponent::ConsumeInstance(UQRItemInstance* Item, int32 Quantity)
@@ -1001,7 +1079,11 @@ bool UQRInventoryComponent::Request(EQRInventoryRequest What, UQRItemInstance* I
 {
 	const AActor* Holder = GetOwner();
 	if (!Holder) return false;
-	if (Holder->HasAuthority()) return Perform(What, Item, Kind, X, Y, bRotate);
+	if (Holder->HasAuthority())
+	{
+		LastRequestAt = Clock();
+		return Perform(What, Item, Kind, X, Y, bRotate);
+	}
 
 	// Refuse what plainly cannot work, so the screen can say so at once.
 	if (What != EQRInventoryRequest::Sort && !Holds(Item)) return false;
@@ -1033,14 +1115,129 @@ bool UQRInventoryComponent::Request(EQRInventoryRequest What, UQRItemInstance* I
 		if (Was && Was != Item && bNeedsFreeCells && !QRInventoryCells::Find(*this, Was->Definition, Item, Room)
 			&& !QRInventoryCells::HandsFree(*this, Was->Definition, Item)) return false;
 	}
-	Server_Request(What, Item, Kind, X, Y, bRotate);
+	// The same thing again before the first press has an answer: wait for it.
+	if (const int32 Number = Ask(Item))
+		Server_Request(Number, What, Item, Kind, X, Y, bRotate, Item ? Item->Quantity : 0);
 	return true;
 }
 
-void UQRInventoryComponent::Server_Request_Implementation(EQRInventoryRequest What, UQRItemInstance* Item,
-	EQRContainerKind Kind, int32 X, int32 Y, bool bRotate)
+void UQRInventoryComponent::Server_Request_Implementation(int32 Number, EQRInventoryRequest What, UQRItemInstance* Item,
+	EQRContainerKind Kind, int32 X, int32 Y, bool bRotate, int32 Seen)
 {
-	Perform(What, Item, Kind, X, Y, bRotate);
+	if (!Accept(Number)) return;
+	const bool bChanged = What == EQRInventoryRequest::Destroy && Item && Item->Quantity != Seen;
+	if (!bChanged && Perform(What, Item, Kind, X, Y, bRotate)) return;
+	// The screen thought it would work, so something moved in between.
+	Refuse(NSLOCTEXT("QR", "PackMovedOn", "That changed in the meantime. Nothing was moved."));
+}
+
+double UQRInventoryComponent::Clock() const
+{
+	const UWorld* W = GetWorld();
+	return W ? W->GetTimeSeconds() : 0.0;
+}
+
+int32 UQRInventoryComponent::Ask(const UObject* Subject)
+{
+	const int32 Number = Asker.Ask(static_cast<QRRequest::FKey>(reinterpret_cast<UPTRINT>(Subject)), Clock());
+	if (Number && Subject) OnInventoryChanged.Broadcast();   // screens show it dimmed until the answer comes
+	return Number;
+}
+
+bool UQRInventoryComponent::Accept(int32 Number)
+{
+	if (!GetOwner() || !GetOwner()->HasAuthority()) return false;
+	const double Now = Clock();
+	const QRRequest::EVerdict Verdict = Book.Judge(Number, Now);
+	Answered = Book.Answer();
+	if (Verdict == QRRequest::EVerdict::TooFast && Now - LastFloodNote > 3.0)
+	{
+		LastFloodNote = Now;
+		Refuse(NSLOCTEXT("QR", "PackTooFast", "Too much at once. Take a breath and try again."));
+	}
+	if (Verdict != QRRequest::EVerdict::Do) return false;
+	LastRequestAt = Now;
+	return true;
+}
+
+bool UQRInventoryComponent::IsWaitingFor(const UObject* Subject) const
+{
+	return Subject && Asker.Waits(static_cast<QRRequest::FKey>(reinterpret_cast<UPTRINT>(Subject)));
+}
+
+double UQRInventoryComponent::SecondsSinceRequest() const
+{
+	return Clock() - LastRequestAt;
+}
+
+bool (*UQRInventoryComponent::InDanger)(const AActor*) = nullptr;
+
+float UQRInventoryComponent::ReachSeconds(const UQRItemInstance* Item) const
+{
+	if (!Item || Item->ContainerKind != EQRContainerKind::Backpack || !InDanger
+		|| !Items.ContainsByPredicate([Item](const UQRItemInstance* I) { return I == Item; })) return 0.0f;
+	int32 W = 0, H = 0;
+	if (!GetGridSize(EQRContainerKind::Backpack, W, H) || !InDanger(GetOwner())) return 0.0f;
+	return static_cast<float>(QRReach::Seconds(W * H));
+}
+
+void UQRInventoryComponent::ReachFor(UQRItemInstance* Item, TFunction<void()> Then, TFunction<void()> Lost)
+{
+	UWorld* W = GetWorld();
+	if (!W || !GetOwner() || !GetOwner()->HasAuthority() || !Then) return;
+	BreakReach(false);
+	const float Length = ReachSeconds(Item);
+	if (Length <= 0.0f) { Then(); return; }
+	ReachItem = Item;
+	ReachLength = Length;
+	ReachBegan = Clock();
+	ReachThen = MoveTemp(Then);
+	ReachLost = MoveTemp(Lost);
+	W->GetTimerManager().SetTimer(ReachTimer, this, &UQRInventoryComponent::EndReach, Length, false);
+	OnInventoryChanged.Broadcast();
+}
+
+void UQRInventoryComponent::EndReach()
+{
+	const bool bStillThere = ReachItem && ReachItem->IsValid() && Holds(ReachItem);
+	const TFunction<void()> Then = bStillThere ? MoveTemp(ReachThen) : MoveTemp(ReachLost);
+	ReachItem = nullptr;
+	ReachThen = nullptr;
+	ReachLost = nullptr;
+	if (Then) Then();
+	OnInventoryChanged.Broadcast();
+}
+
+bool UQRInventoryComponent::BreakReach(bool bHit)
+{
+	if (!ReachItem) return false;
+	if (UWorld* W = GetWorld()) W->GetTimerManager().ClearTimer(ReachTimer);
+	const FText Name = ReachItem->Definition ? ReachItem->Definition->DisplayName : FText::GetEmpty();
+	const TFunction<void()> Lost = MoveTemp(ReachLost);
+	ReachItem = nullptr;
+	ReachThen = nullptr;
+	ReachLost = nullptr;
+	if (Lost) Lost();
+	if (bHit) Refuse(FText::Format(NSLOCTEXT("QR", "ReachHit", "Hit. Still in the pack: {0}."), Name));
+	OnInventoryChanged.Broadcast();
+	return true;
+}
+
+float UQRInventoryComponent::GetReachShare() const
+{
+	return ReachItem ? QRReach::Share(ReachBegan, ReachLength, Clock()) : -1.0f;
+}
+
+void UQRInventoryComponent::OnRep_Reach()
+{
+	ReachBegan = Clock();
+	OnInventoryChanged.Broadcast();
+}
+
+void UQRInventoryComponent::OnRep_Answered()
+{
+	Asker.Answered(Answered);
+	OnInventoryChanged.Broadcast();
 }
 
 bool UQRInventoryComponent::Perform(EQRInventoryRequest What, UQRItemInstance* Item,
@@ -1049,6 +1246,20 @@ bool UQRInventoryComponent::Perform(EQRInventoryRequest What, UQRItemInstance* I
 	if (What == EQRInventoryRequest::Sort) return SortStorage();
 	// The pointer came over the wire: it has to be something carried here.
 	if (!Item || !Item->Definition || !Holds(Item)) return false;
+	const bool bTakesOut = What == EQRInventoryRequest::EquipHand || What == EQRInventoryRequest::EquipOffhand
+		|| What == EQRInventoryRequest::EquipArmour || What == EQRInventoryRequest::EquipContainer
+		|| (What == EQRInventoryRequest::Move && Kind != EQRContainerKind::Backpack);
+	if (!bTakesOut || ReachSeconds(Item) <= 0.0f) return Do(What, Item, Kind, X, Y, bRotate);
+	ReachFor(Item, [this, What, Which = TWeakObjectPtr<UQRItemInstance>(Item), Kind, X, Y, bRotate]
+	{
+		if (Which.IsValid()) Do(What, Which.Get(), Kind, X, Y, bRotate);
+	});
+	return true;
+}
+
+bool UQRInventoryComponent::Do(EQRInventoryRequest What, UQRItemInstance* Item,
+	EQRContainerKind Kind, int32 X, int32 Y, bool bRotate)
+{
 	const bool bLoose = Items.Contains(Item);
 	switch (What)
 	{

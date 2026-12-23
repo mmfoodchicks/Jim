@@ -108,6 +108,10 @@ private:
 	UPROPERTY() TObjectPtr<UWidget> TalkSheet = nullptr;
 	UPROPERTY() TObjectPtr<UWidget> TradeSheet = nullptr;
 	UPROPERTY() TObjectPtr<UTextBlock> TradeLabel = nullptr;     // the option on the talk page
+	// What this camp asks of us right now (QRContractRules.h), if anything.
+	UPROPERTY() TObjectPtr<UButton>    ContractButton = nullptr;
+	UPROPERTY() TObjectPtr<UTextBlock> ContractLabel = nullptr;
+	FName ContractAsked;
 	UPROPERTY() TObjectPtr<UTextBlock> TradeTitle = nullptr;
 	UPROPERTY() TObjectPtr<UTextBlock> StoresText = nullptr;
 	UPROPERTY() TObjectPtr<UVerticalBox> PackRows = nullptr;
@@ -147,6 +151,7 @@ private:
 	void RefreshStatus();
 	UButton* AddOption(UVerticalBox* Column, const FText& Label);
 
+	UFUNCTION() void HandleContract();
 	UFUNCTION() void HandleWho();
 	UFUNCTION() void HandleBye();
 	UFUNCTION() void HandleTakeIn();

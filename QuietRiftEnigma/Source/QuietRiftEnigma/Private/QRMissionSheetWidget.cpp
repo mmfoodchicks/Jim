@@ -134,7 +134,7 @@ void UQRMissionSheetWidget::Fill()
 	const FQRQuestNote* Note = NoteOf(this, Shown);
 	if (!Note || !Answers || LingerFor > 0.0f) return;
 	const FString Time = Note->HoursLeft <= 0 ? FString(TEXT("It can wait."))
-		: Note->HoursLeft == 1 ? FString(TEXT("Less than an hour left to decide."))
+		: Note->HoursLeft == 1 ? FString(TEXT("Less than an hour left."))
 		: FString::Printf(TEXT("%d hours left."), Note->HoursLeft);
 	if (TimeText->GetText().ToString() != Time) TimeText->SetText(FText::FromString(Time));
 	const uint32 State = QRMissionSheet::StateOf(*Note);

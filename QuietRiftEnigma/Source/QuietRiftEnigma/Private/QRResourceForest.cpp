@@ -60,8 +60,11 @@ void AQRResourceStreamer::RefreshForestNodes(const TArray<FVector>& Viewers)
 			if (Node) Node->Destroy();
 			// Keep the reduced visual while visible, even outside the interaction
 			// ring. Its original pose is needed when a sleep advances the clock.
+			// Somebody comes back: the empty node is made again below (Visit reaches
+			// farther than 6 m), for a guest whose own copy of the plant is whole.
 			const auto* Saved=Memory.Find(It->Key);
-			if (Live.bReduced && Live.Batch.IsValid() && Saved && Now<Saved->RegrowAtHour) continue;
+			if (Live.bReduced && Live.Batch.IsValid() && Saved && Now<Saved->RegrowAtHour &&
+				!NearAnyViewer(Live.Original.GetLocation(),600.)) continue;
 			Live.Reduce(false);
 			It.RemoveCurrent();
 		}

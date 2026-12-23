@@ -73,6 +73,19 @@ namespace QRFuel
 
 	inline constexpr bool CanAdd(float Fuel) { return Fuel < MaxSeconds; }
 
+	// Whole pieces that come back out of a firebox: of the ones that were laid
+	// in it, as many as the fuel left still covers. Takes them off Fuel. The
+	// piece on fire is lost, so nothing gains by going in and out.
+	inline constexpr int Unburnt(float& Fuel, std::string_view Id, int Laid, Fire Kind)
+	{
+		const float Worth = Seconds(Id, Kind);
+		if (Worth <= 0.f || Laid <= 0) return 0;
+		const int Whole = static_cast<int>((Fuel + .001f) / Worth);
+		const int Out = Whole < Laid ? Whole : Laid;
+		Fuel -= static_cast<float>(Out) * Worth;
+		return Out;
+	}
+
 	// Game minutes a fire lasts while it is being worked.
 	inline constexpr float GameMinutes(float Fuel, float DayLengthSeconds)
 	{

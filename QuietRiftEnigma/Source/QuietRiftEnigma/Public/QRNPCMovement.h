@@ -19,6 +19,9 @@ class AActor;
  *   3. report whether real progress was made, so callers can time out
  *      a blocked leg instead of standing still forever.
  *
+ * Whoever gets nowhere looks for a way round, through doors and gates
+ * (Private/QRWayfinder.h), and Blocked is only reported when there is none.
+ *
  * Queries use the Pawn trace channel with Pawn objects ignored: walls,
  * terrain and build pieces block; trigger volumes (overlap-only) and
  * other pawns (villagers, wildlife, the player) do not.
@@ -34,10 +37,11 @@ struct QUIETRIFTENIGMA_API FQRNPCMovement
 {
 	// Step Actor toward Dest (2D) by Speed * DeltaSeconds. Faces the move
 	// direction. IgnoreActor (optional) is skipped by the sweeps -- a
-	// raider ignores its own camp.
+	// raider ignores its own camp. bFindWay false: straight or not at all
+	// (raiders break walls down instead of walking round them).
 	static EQRNPCMoveResult StepToward(AActor* Actor, const FVector& Dest,
 		float Speed, float DeltaSeconds, float AcceptRadiusCm = 50.0f,
-		const AActor* IgnoreActor = nullptr, float StepHeightCm = 45.0f);
+		const AActor* IgnoreActor = nullptr, float StepHeightCm = 45.0f, bool bFindWay = true);
 
 	// Snap Actor onto the ground below/around it (spawn, teleport).
 	static void SnapToGround(AActor* Actor, const AActor* IgnoreActor = nullptr);

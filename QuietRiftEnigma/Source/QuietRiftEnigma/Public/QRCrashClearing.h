@@ -49,7 +49,9 @@ public:
 
 	// One batch per step. Boot fills the nearest cells, then Tick follows
 	// the local camera independently on each machine.
-	bool StepForest(const FVector& Viewer, bool bPrime);
+	// Guests: where the other players stand (host only). The host needs the
+	// trees they bump into and the plants they pick, nothing that is only seen.
+	bool StepForest(const FVector& Viewer, bool bPrime, const TArray<FVector>& Guests = TArray<FVector>());
 	int32 ForestTileCount() const { return ForestTiles.Num(); }
 	int32 ForestInstanceCount() const;
 
@@ -70,6 +72,7 @@ private:
 	TMap<FIntVector, FForestBatch> ForestTiles;
 	TArray<FIntVector> ForestQueue;
 	FIntPoint ForestCenter = FIntPoint(1000000,1000000);
+	TArray<FIntPoint> ForestGuests;
 	void RefreshForest(const FIntPoint& Center);
 	void BuildForestTile(const FIntVector& Tile);
 

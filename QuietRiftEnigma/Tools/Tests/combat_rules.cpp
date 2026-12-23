@@ -26,9 +26,9 @@ int main()
 	}
 
 	// Ten 30-round magazines stay inside the grace band; a thousand shots foul it solid.
-	static_assert(ShotConditionLoss(false, false) * 300.0f <= FoulingGrace + 1e-4f);
-	static_assert(ShotConditionLoss(false, false) * 1000.0f >= 1.0f - 1e-4f);
-	static_assert(Near(ShotConditionLoss(true, true), ConditionLossPerShot * 7.5f));
+	static_assert(ShotConditionLoss(1.0f, false) * 300.0f <= FoulingGrace + 1e-4f);
+	static_assert(ShotConditionLoss(1.0f, false) * 1000.0f >= 1.0f - 1e-4f);
+	static_assert(Near(ShotConditionLoss(5.0f, true), ConditionLossPerShot * 7.5f));
 
 	// 180 cm person standing on Z = 1000: head is the top ~25 cm.
 	static_assert(IsHeadshot(1170, 1000, 180) && !IsHeadshot(1140, 1000, 180) && !IsHeadshot(1090, 1000, 180));

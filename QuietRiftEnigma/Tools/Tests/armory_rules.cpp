@@ -63,6 +63,14 @@ int main()
 	static_assert(!SameFamily("AMO_ARROW_STANDARD", "AMO_BOLT_EXPLOSIVE"));
 	static_assert(SameFamily("AMO_BOLT_STANDARD", "AMO_BOLT_ARMOR_PIERCING"));
 	static_assert(!SameFamily("AMO_PISTOL", "AMO_ARROW_POISON"));
+	// The pistol takes the quiet round as well; every other gun only its own.
+	static_assert(SameFamily("AMO_PISTOL", "AMO_SUBSONIC_PISTOL") && SameFamily("AMO_RIFLE", "AMO_RIFLE"));
+	static_assert(!SameFamily("AMO_SMG", "AMO_SUBSONIC_PISTOL") && !SameFamily("AMO_RIFLE", "AMO_DMR") && !SameFamily("", ""));
+	static_assert(RoundFor("AMO_SUBSONIC_PISTOL").Noise < 0.8f && RoundFor("AMO_SUBSONIC_PISTOL").Damage < 1.0f);
+	static_assert(RoundFor("AMO_PISTOL").Noise == 1.0f && RoundFor("AMO_RIFLE").Damage == 1.0f);
+	// Bands load their own rounds; the hardest ones have better.
+	static_assert(RaiderLoot(1, 0, 0, 0, 0, 1, 0).AmmoLoad && !RaiderLoot(3, 0, 0, 0, 0, 1, 0).AmmoLoad);
+	static_assert(!RaiderLoot(1, .9f, 0, 0, 0, 1, 0).AmmoLoad);
 	static_assert(ArrowFor("AMO_ARROW_STANDARD").Kind == EArrow::Standard);
 	static_assert(ArrowFor("AMO_ARROW_BROADHEAD").Kind == EArrow::Broadhead);
 	static_assert(ArrowFor("AMO_BOLT_ARMOR_PIERCING").Kind == EArrow::ArmorPiercing);

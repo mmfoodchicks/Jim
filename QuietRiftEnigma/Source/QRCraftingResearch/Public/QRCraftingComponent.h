@@ -183,6 +183,8 @@ public:
 	float GetPowerRate() const;
 	// kW it asks of the grid right now (standby when idle).
 	float GetPowerDrawKW() const;
+	// kW with nothing in work, whatever is in the queue.
+	float GetStandbyKW() const;
 	// "Powered", "No power" ... and what to do about it; empty when the
 	// station does not use power.
 	FText GetPowerLine() const;
@@ -285,14 +287,20 @@ public:
 	// The inventory requests through this component act for.
 	UQRInventoryComponent* RequesterInventory() const;
 
+	// Goods leave and enter the asker's pack here, so each request carries a
+	// number from that pack (UQRInventoryComponent::Ask).
 	UFUNCTION(Server, Reliable)
-	void Server_Queue(UQRCraftingComponent* Target, FName RecipeId);
+	void Server_Queue(int32 Number, UQRCraftingComponent* Target, FName RecipeId);
 
 	UFUNCTION(Server, Reliable)
-	void Server_Cancel(UQRCraftingComponent* Target, bool bWholeQueue);
+	void Server_Cancel(int32 Number, UQRCraftingComponent* Target, bool bWholeQueue);
 
 	UFUNCTION(Server, Reliable)
-	void Server_Command(UQRCraftingComponent* Target, FName Command, FName Arg);
+	void Server_Command(int32 Number, UQRCraftingComponent* Target, FName Command, FName Arg);
+
+	// The next number out of this relay's pack, 0 = hold the press back.
+	int32 AskFor(const UObject* Subject) const;
+	bool MayDo(int32 Number) const;
 
 	UFUNCTION(Client, Reliable)
 	void Client_Notice(UQRCraftingComponent* Target, FName RecipeOrCommand, const FText& Message, bool bFailed);
@@ -412,7 +420,7 @@ private:
 	bool bTaskHasRequester = false;
 
 	// What the task in hand was paid with; cancelling gives this back. Empty
-	// after a load: then the recipe's own list goes back.
+	// after a load of an older save: then the recipe's own list goes back.
 	TArray<TPair<FName, int32>> TaskPaid;
 
 	// While set, the "pocket" is this pack and not the bound one. Set
@@ -447,7 +455,10 @@ private:
 	void BeginTask(FName Id, float Seconds, bool bAsked, UQRInventoryComponent* Asker);
 	void ResetTask();
 
+	// OnOutputOverflow for what fits in no pack: how those rounds are loaded is
+	// in GetOutputLoad() meanwhile.
 	void EmitOverflow(FName ItemId, int32 Quantity);
+	FName OutputLoad;
 	// OutPaid: what was really taken, stand-ins by their own names.
 	bool ConsumeList(const TArray<FQRRecipeIngredient>& Ingredients, FText& OutReason,
 		TArray<TPair<FName, int32>>* OutPaid = nullptr);
@@ -497,6 +508,11 @@ public:
 	// fresher. Saved with the bench.
 	float RoastSpoil=0.f;
 
+	// What the task in hand was paid with, stand-ins included (a tusk for a
+	// medium bone), for the save.
+	void CapturePaid(TMap<FName, int32>& Out) const;
+	void RestorePaid(const TMap<FName, int32>& In);
+
 	// What this station's queue is actually stalled on right now — the
 	// first missing ingredient of the head recipe. NAME_None when nothing
 	// is queued or the head is craftable. Drives scarcity-aware hauling
@@ -504,10 +520,16 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Crafting")
 	FName GetCurrentDemandItem(int32& OutMissingQty) const;
 
+	// While an output is handed over: how its cartridges are loaded.
+	FName GetOutputLoad() const { return OutputLoad; }
+	// How the rounds of a recipe are loaded: LOAD_ROUGH, LOAD_MATCH or none.
+	static FName LoadOfRecipe(FName RecipeId);
+
 private:
 
-	// Helpers for delivering an output (one item id + quantity).
-	void DeliverOutput(FName ItemId, int32 Quantity, TArray<FName>& OutDelivered);
+	// Helpers for delivering an output (one item id + quantity). Load: how
+	// cartridges are loaded (QRCartridgeRules.h), nothing for all else.
+	void DeliverOutput(FName ItemId, int32 Quantity, TArray<FName>& OutDelivered, FName Load = NAME_None);
 
 	void SetBlocker(const FText& Reason);
 	void ClearBlocker();

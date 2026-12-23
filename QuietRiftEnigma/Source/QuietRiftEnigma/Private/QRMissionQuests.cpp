@@ -6,9 +6,13 @@
 #include "QRColonyActorIndex.h"
 #include "QRColonyBoardComponent.h"
 #include "QRColonyStateComponent.h"
+#include "QRContractRules.h"
+#include "QRCrashSiteActor.h"
 #include "QRDepotActor.h"
 #include "QRFactionCamp.h"
 #include "QRFaunaStreamer.h"
+#include "QRFoodLore.h"
+#include "QRFoodRules.h"
 #include "QRGameMode.h"
 #include "QRInventoryComponent.h"
 #include "QRItemDefinition.h"
@@ -29,6 +33,7 @@
 #include "QRWreckHatch.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
+#include "GameFramework/Controller.h"
 #include <string>
 
 // The life of a side quest: it begins, its goals are read, somebody answers,
@@ -43,8 +48,9 @@ namespace QRQuestLife
 	constexpr double StoresCm = 8000.0;
 	constexpr double HandsCm = 400.0;    // near enough to hand something over
 	constexpr double OutThereCm = 22000.0;   // somebody out there is there once a player is this near
-	constexpr double DeedCm = 20000.0;   // an animal that dies with a player this near died of them
+	constexpr double DeedCm = 20000.0;   // a player who hurt it and is this near when it dies killed it
 	static const FName OtherCampsSick(TEXT("SQ_MORAL_001")), PenBreak(TEXT("SQ_FAUNA_001")), Nest(TEXT("SQ_FAUNA_002")), HurtDray(TEXT("SQ_FAUNA_005"));
+	static const FName SampleExchange(TEXT("FQ_007"));
 
 	static bool IsTame(const AQRWildlifeBase* Beast)
 	{
@@ -78,14 +84,47 @@ namespace QRQuestLife
 		return Item->Definition->Category != EQRItemCategory::Food || QRCampFood::Usable(Item->SpoilProgress);
 	}
 
+	static bool Stands(const TWeakObjectPtr<AQRFactionCamp>& Camp, FVector& Out)
+	{
+		if (Camp.IsValid()) Out = Camp->GetActorLocation();
+		return Camp.IsValid();
+	}
+
 	// Where the tracker sends people.
-	static bool Target(const FQRErrand& E, const char* Goal, const AActor* Holder, FVector& Out)
+	static bool Target(const QRQuest::Quest& Rule, const FQRErrand& E, const char* Goal, const AActor* Holder, const FVector& Home, FVector& Out)
 	{
 		const FQRErrandSaveData& S = E.Saved;
 		if (S.Step == QRMissionErrand::Choice)
 		{
 			if (Holder) Out = Holder->GetActorLocation();
-			return Holder != nullptr;
+			// Nobody stands at a gate before somebody comes near.
+			return Holder != nullptr || (Rule.Holder == QRQuest::Voice::Gate && Stands(E.Camp, Out));
+		}
+		if (S.Step == QRMissionErrand::Chosen && QRContract::Is(Rule))
+		{
+			const AQRMissionStranger* Walker = E.Stranger.Get();
+			const bool bAlong = Walker && Walker->GetMood() == AQRMissionStranger::Follows;
+			if (QRMissionErrand::Asks(Goal, "Used"))
+				for (int32 I = 0; I < S.Spots.Num(); ++I)
+					if (!(S.Used & (1 << I))) { Out = S.Spots[I]; return true; }
+			if (QRMissionErrand::Asks(Goal, "Used") && S.Spots.IsEmpty()) { Out = S.Place; return true; }
+			if (QRMissionErrand::Asks(Goal, "Arrived") || QRMissionErrand::Asks(Goal, "Home"))
+			{
+				Out = Walker ? Walker->GetActorLocation() : S.Where.IsZero() ? S.Place : S.Where;
+				if (!bAlong) return true;
+				if (QRMissionErrand::Asks(Goal, "Arrived")) return Stands(E.Camp, Out);
+				Out = Home;
+				return true;
+			}
+			if (QRMissionErrand::Asks(Goal, "Studied") && !(S.Best.IsValidIndex(0) && S.Best[0] > 0)) { Out = S.Place; return true; }
+			for (const char* Word : { "PostDown", "Garrison" }) if (QRMissionErrand::Asks(Goal, Word)) { Out = S.Place; return true; }
+			if (QRMissionErrand::Asks(Goal, "Back"))
+			{
+				if (Rule.Holder == QRQuest::Voice::Gate) return Stands(E.Camp, Out);
+				if (Walker) Out = Walker->GetActorLocation();
+				return Walker != nullptr;
+			}
+			if (QRMissionErrand::Asks(Goal, "Gate")) return false;     // away from there, wherever that is
 		}
 		if (QRMissionErrand::Asks(Goal, "Used"))
 			for (int32 I = 0; I < S.Spots.Num(); ++I)
@@ -176,6 +215,8 @@ FString UQRMissionQuests::Fill(const char* Text, const FQRErrand& E) const
 			return bVague ? QRMissionErrand::Roughly(Home, S.Place) : QRMissionErrand::Direction(Home, S.Place);
 		}
 		if (Name == TEXT("Camp"))  return E.Camp.IsValid() ? E.Camp->Title() : FString(TEXT("the other camp"));
+		if (Name == TEXT("Them"))  return E.Camp.IsValid() ? E.Camp->DisplayName.ToString() : FString(TEXT("the other camp"));
+		if (Name == TEXT("Foe"))   return E.Foe.IsValid() ? E.Foe->DisplayName.ToString() : FString(TEXT("the raiders"));
 		if (Name == TEXT("What"))  return S.What;
 		if (Name == TEXT("For"))   return S.Purpose;
 		return FString::FromInt(S.Number);
@@ -222,9 +263,11 @@ void UQRMissionQuests::Look()
 		if (const TSharedPtr<FQRErrand> Mine = Open[I]) Advance(*Mine, Hours, 1.0f);
 	Settle();
 	if (Beats % 30 == 0) KeepRoads();
+	if (Beats % 5 == 3) KeepPacts();
 	if (Mode->HasStarterObjectives()) return;
 	if (Beats % 5 == 0) SeekNew();
 	else if (Beats % 15 == 2) SeekTask();
+	else if (Beats % 15 == 8) SeekContract();
 }
 
 void UQRMissionQuests::Settle()
@@ -240,6 +283,7 @@ bool UQRMissionQuests::FindAgain(FQRErrand& E, FString& OutWhy)
 	if (!Rule || !World) return false;
 	const QRQuest::Way* Way = WayOf(E);
 	const bool bMedicOut = Way && QRQuestLife::IsMedicOut(*Way);
+	const bool bDeal = QRContract::Is(*Rule);
 	const auto Speaks = [&](std::string_view Name)
 	{
 		return QRQuest::Mentions(Rule->Word, Name) || QRQuest::Mentions(Rule->Ask, Name)
@@ -261,7 +305,7 @@ bool UQRMissionQuests::FindAgain(FQRErrand& E, FString& OutWhy)
 			S.What = Medic ? S.Subject : FString(TEXT("our medic"));
 		}
 	}
-	else if (!S.Subject.IsEmpty() && !QRQuest::HasStranger(*Rule))
+	else if (!S.Subject.IsEmpty() && !QRQuest::HasStranger(*Rule) && !QRContract::HasWalker(*Rule))
 	{
 		if (QRQuestLife::Gone(E.Subject.Get())) E.Subject = QRQuestLife::Named(World, S.Subject);
 		if (!E.Subject.IsValid() && (bMedicOut || Speaks("{Name}")))
@@ -271,7 +315,7 @@ bool UQRMissionQuests::FindAgain(FQRErrand& E, FString& OutWhy)
 		}
 	}
 	// Whoever stood at the fence is gone without having died.
-	if (QRQuest::HasStranger(*Rule) && E.bOut && !E.Stranger.IsValid()) E.bOut = false;
+	if (E.bOut && !E.Stranger.IsValid() && BringsSomebody(E)) E.bOut = false;
 	if (!S.Teller.IsEmpty())
 	{
 		if (QRQuestLife::Gone(E.Teller.Get())) E.Teller = QRQuestLife::Named(World, S.Teller);
@@ -290,12 +334,12 @@ bool UQRMissionQuests::FindAgain(FQRErrand& E, FString& OutWhy)
 	}
 	if (!S.CampId.IsNone())
 	{
-		if (!E.Camp.IsValid())
-			for (TActorIterator<AQRFactionCamp> It(World); It && !E.Camp.IsValid(); ++It)
-				if (It->Sim && It->Sim->CampId == S.CampId) E.Camp = *It;
-		if (E.Camp.IsValid() && E.Camp->HasFallen())
+		if (!E.Camp.IsValid()) E.Camp = QRMissionErrand::CampNamed(World, S.CampId);
+		// Raiders without a camp have no leader either: that is an answer.
+		const bool bAnswered = bDeal && QRMissionErrand::Asks(GoalOf(E), "Headless");
+		if (E.Camp.IsValid() && E.Camp->HasFallen() && !bAnswered)
 		{
-			if (Speaks("{Camp}"))
+			if (bDeal || Speaks("{Camp}"))
 			{
 				OutWhy = Fill("{Camp} is no more. What was between us is over.", E);
 				return false;
@@ -303,7 +347,25 @@ bool UQRMissionQuests::FindAgain(FQRErrand& E, FString& OutWhy)
 			E.Camp.Reset();          // only one of the answers is closed by that
 			S.CampId = NAME_None;
 		}
-		else if (!E.Camp.IsValid() && Speaks("{Camp}")) { bMissing = true; OutWhy.Reset(); }
+		else if (!E.Camp.IsValid() && (bDeal || Speaks("{Camp}"))) { bMissing = true; OutWhy.Reset(); }
+	}
+	if (bDeal)
+	{
+		if (!S.FoeId.IsNone() && !E.Foe.IsValid()) E.Foe = QRMissionErrand::CampNamed(World, S.FoeId);
+		if (E.Foe.IsValid() && E.Foe->HasFallen() && !QRContract::HasWalker(*Rule) && Speaks("{Foe}"))
+		{
+			OutWhy = Fill("There is nothing left of {Foe}. That settles what {Them} wanted from us.", E);
+			return false;
+		}
+		if (Rule->Holder == QRQuest::Voice::Gate && E.Camp.IsValid() && E.Camp->Trust() < QRContract::GivenUpTrust)
+		{
+			OutWhy = Fill("{Them} wants nothing from us any more, and nothing to do with us.", E);
+			return false;
+		}
+		// The wreck it is about.
+		if (!E.Thing.IsValid() && Rule->Holder == QRQuest::Voice::Gate && (QRQuest::Mentions(Rule->LapsedEffects, "Haul")))
+			for (TActorIterator<AQRCrashSiteActor> It(World); It && !E.Thing.IsValid(); ++It)
+				if (FVector::DistSquared2D(It->GetActorLocation(), S.Place) < 10000.0) E.Thing = *It;
 	}
 	// Tame animals are kept by the save of the mounts and stand where they stood.
 	if (S.Id == QRQuestLife::PenBreak && !E.Animal.IsValid() && !E.bAnimalDead)
@@ -341,6 +403,7 @@ void UQRMissionQuests::Advance(FQRErrand& E, float Hours, float Seconds)
 		Tell(Why);
 		E.bOver = true;   // first: only then does Forget send home whoever came with it
 		Forget(E);
+		NoteEnded(E);
 		return;
 	}
 	FQRErrandSaveData& S = E.Saved;
@@ -356,14 +419,18 @@ void UQRMissionQuests::Advance(FQRErrand& E, float Hours, float Seconds)
 	const char* Goal = GoalOf(E);
 	if (E.bAnimalDead && !QRMissionErrand::Asks(Goal, "Dead"))
 	{
-		// Somebody did not wait for an answer, or a hunter was faster.
+		// One of us did not wait for an answer, or broke the one they gave; or
+		// a hunter was faster, and then it is over as if nobody had come.
 		for (int32 I = 0; I < Rule->WayCount; ++I)
 		{
 			const QRQuest::Way& Killed = Rule->Ways[I];
 			if (!QRMissionErrand::Asks(Killed.Goal, "Dead")) continue;
+			// Weapons and tools of players leave their controller on what they hit;
+			// animals, raiders and the dog do not.
+			const AQRWildlifeBase* Body = E.Animal.Get();
+			const AController* Hand = Body ? Body->LastHitBy.Get() : nullptr;
 			double Away = 0.0;
-			QRMissionErrand::NearestPlayer(GetWorld(), S.Where, Away);
-			const bool bOurs = Away < QRQuestLife::DeedCm;
+			const bool bOurs = Hand && Cast<AQRCharacter>(Hand->GetPawn()) && QRMissionErrand::NearestPlayer(GetWorld(), S.Where, Away) && Away < QRQuestLife::DeedCm;
 			End(E, bOurs ? Killed.Effects : Rule->LapsedEffects, bOurs ? Killed.End : Rule->Lapsed);
 			return;
 		}
@@ -405,7 +472,7 @@ void UQRMissionQuests::Advance(FQRErrand& E, float Hours, float Seconds)
 	// The clock starts again with the answer: what was promised gets its time.
 	const float Clock = S.Step == QRMissionErrand::Chosen ? S.StepHours : S.Hours;
 	const bool bBuried = bStorm && S.StepHours >= 1.0f && Rule->Of == QRQuest::Sort::World && Rule->LapsedEffects && Rule->Things.Items[0];
-	if (bBuried || Clock >= QRQuest::LimitOf(*Rule)) End(E, Rule->LapsedEffects, *Rule->Lapsed ? Rule->Lapsed : "Nobody has asked about it for days. It will keep.");
+	if (bBuried || Clock >= LimitOf(E)) End(E, Rule->LapsedEffects, *Rule->Lapsed ? Rule->Lapsed : "Nobody has asked about it for days. It will keep.");
 }
 
 // ── Begin, step, end ──────────────────────────────────────────
@@ -419,7 +486,8 @@ void UQRMissionQuests::Begin(const TSharedRef<FQRErrand>& E)
 	S.Roll = FMath::RandRange(0, 99);
 	S.Step = *Rule->Goal ? QRMissionErrand::First : QRMissionErrand::Choice;
 	const bool bTask = QRTask::IsTask(*Rule);
-	if (bTask)
+	if (QRContract::Is(*Rule)) Kept.LastContractHour = Mode->GetTotalGameHours();
+	else if (bTask)
 	{
 		Kept.LastTask = S.Id;
 		Kept.LastTaskHour = Mode->GetTotalGameHours();
@@ -439,7 +507,7 @@ void UQRMissionQuests::Begin(const TSharedRef<FQRErrand>& E)
 	// Whoever has something on their mind says it to your face. News is told to
 	// everybody.
 	const bool bAsks = S.Step == QRMissionErrand::Choice && Rule->Holder != QRQuest::Voice::Thing;
-	if (bAsks && QRQuest::HasStranger(*Rule)) Tell(TEXT("Somebody is coming up to the camp, alone and on foot. They want to talk."));
+	if (bAsks && QRQuest::HasStranger(*Rule) && !(QRContract::Is(*Rule) && *Rule->Word)) Tell(TEXT("Somebody is coming up to the camp, alone and on foot. They want to talk."));
 	else if (bAsks && Rule->By == QRQuest::From::Person) Tell(Fill(Rule->Holder == QRQuest::Voice::Subject ? "{Name} would like a word with you." : "{Who} would like a word with you.", *E));
 	else Tell(Fill(Rule->Word, *E));
 	UE_LOG(LogTemp, Log, TEXT("[QRQuest] %s begins (%s, %s)"), *S.Id.ToString(), *S.Subject, *S.PlaceName);
@@ -460,13 +528,20 @@ void UQRMissionQuests::Enter(FQRErrand& E, uint8 Step)
 
 void UQRMissionQuests::End(FQRErrand& E, const char* Effects, const char* Words)
 {
-	const AQRGameMode* Mode = Game();
-	if (E.bOver || !Mode) return;
+	if (E.bOver || !Game()) return;
 	E.bOver = true;
 	// Effects first: some of them give the last sentence its name.
 	Carry(E, Effects);
 	Tell(Fill(Words, E));
 	Forget(E);
+	NoteEnded(E);
+	UE_LOG(LogTemp, Log, TEXT("[QRQuest] %s ends, way %d: %s"), *E.Saved.Id.ToString(), E.Saved.Way, UTF8_TO_TCHAR(Effects));
+}
+
+void UQRMissionQuests::NoteEnded(const FQRErrand& E)
+{
+	const AQRGameMode* Mode = Game();
+	if (!Mode) return;
 	FQRErrandPastSaveData* Was = Kept.Past.FindByPredicate([&E](const FQRErrandPastSaveData& Each) { return Each.Id == E.Saved.Id; });
 	if (!Was)
 	{
@@ -475,7 +550,7 @@ void UQRMissionQuests::End(FQRErrand& E, const char* Effects, const char* Words)
 	}
 	++Was->Times;
 	Was->EndedHour = Mode->GetTotalGameHours();
-	UE_LOG(LogTemp, Log, TEXT("[QRQuest] %s ends, way %d: %s"), *E.Saved.Id.ToString(), E.Saved.Way, UTF8_TO_TCHAR(Effects));
+	if (!E.Saved.CampId.IsNone() && QRContract::Find(TCHAR_TO_UTF8(*E.Saved.Id.ToString())) >= 0) Kept.CampRests.Add(E.Saved.CampId, Was->EndedHour);
 }
 
 void UQRMissionQuests::PutOut(FQRErrand& E)
@@ -493,8 +568,12 @@ void UQRMissionQuests::PutOut(FQRErrand& E)
 		if (S.Spots.Num() != Things->Count)
 		{
 			// Round the place, or, for a trail, away from it towards the camp.
-			const bool bTrail = E.Camp.IsValid() && std::string_view(Things->Mesh) == QRQuest::Look::Track;
+			const bool bTrail = E.Camp.IsValid() && !QRContract::Is(*Rule) && std::string_view(Things->Mesh) == QRQuest::Look::Track;
 			const double Turn = bTrail ? FMath::DegreesToRadians((E.Camp->GetActorLocation() - S.Place).Rotation().Yaw) : FMath::FRandRange(0.0, 2.0 * UE_DOUBLE_PI);
+			// Nothing is laid on top of the wreck it is about, after a load either.
+			const AActor* Hull = E.Thing.Get();
+			for (TActorIterator<AQRCrashSiteActor> It(World); It && !Hull; ++It)
+				if (FVector::DistSquared2D(It->GetActorLocation(), S.Place) < 250000.0) Hull = *It;
 			TArray<FVector> Found;
 			for (int32 I = 0; I < Things->Count; ++I)
 			{
@@ -503,7 +582,7 @@ void UQRMissionQuests::PutOut(FQRErrand& E)
 					const double Ring = 100.0 * (bTrail ? Things->RingM * (I + 1) / Things->Count : Things->RingM) + (Try / 6) * FMath::Max(40.0, 12.0 * Things->RingM);
 					const double Angle = Turn + (bTrail ? 0.0 : 2.0 * UE_DOUBLE_PI * I / Things->Count) + (Try % 6 - 2) * 0.22;
 					FVector Spot;
-					if (!QRMissionErrand::Ground(World, S.Place + FVector(FMath::Cos(Angle), FMath::Sin(Angle), 0.0) * Ring, Spot, E.Thing.Get())) continue;
+					if (!QRMissionErrand::Ground(World, S.Place + FVector(FMath::Cos(Angle), FMath::Sin(Angle), 0.0) * Ring, Spot, Hull)) continue;
 					if (FMath::Abs(Spot.Z - S.Place.Z) > 600.0 + 0.4 * Ring) continue;   // the top of a hull, a cliff
 					Found.Add(Spot);
 					break;
@@ -526,12 +605,13 @@ void UQRMissionQuests::PutOut(FQRErrand& E)
 			E.Spots.Add(Spot);
 		}
 	}
-	if (QRQuest::HasStranger(*Rule) && !E.Stranger.IsValid())
+	if (BringsSomebody(E) && !E.Stranger.IsValid())
 	{
 		// Somebody out there stands where they are; they need not be there
 		// before a player comes near.
 		double Away = 0.0;
-		if (QRTask::IsTask(*Rule) && S.Step != QRMissionErrand::Chosen && (!QRMissionErrand::NearestPlayer(World, S.Place, Away) || Away > QRQuestLife::OutThereCm)) return;
+		const bool bLater = QRTask::OutThere(*Rule) && (S.Step != QRMissionErrand::Chosen || QRContract::Is(*Rule));
+		if (bLater && (!QRMissionErrand::NearestPlayer(World, S.Where.IsZero() ? S.Place : S.Where, Away) || Away > QRQuestLife::OutThereCm)) return;
 		SpawnStranger(E, S.StepHours > 0.05f || S.Step != QRMissionErrand::Choice);
 	}
 	if (Way && QRQuestLife::IsMedicOut(*Way) && E.Subject.IsValid() && !E.Subject->IsOnTrip())
@@ -567,7 +647,12 @@ void UQRMissionQuests::Forget(FQRErrand& E)
 AActor* UQRMissionQuests::HolderOf(const FQRErrand& E) const
 {
 	const QRQuest::Quest* Rule = RuleOf(E);
+	// A contract is told as done to whoever asked for it.
+	const QRQuest::Way* Way = WayOf(E);
+	if (Rule && Way && QRContract::Is(*Rule) && QRContract::EndsWithThem(*Way))
+		return Rule->Holder == QRQuest::Voice::Gate ? AtTheGate(E) : E.Stranger.Get();
 	if (!Rule || E.Saved.Step != QRMissionErrand::Choice) return nullptr;
+	if (Rule->Holder == QRQuest::Voice::Gate) return AtTheGate(E);
 	if (Rule->Holder == QRQuest::Voice::Thing) return E.Spots.IsEmpty() ? nullptr : E.Spots[0].Get();
 	if (QRQuest::HasStranger(*Rule)) return E.Stranger.Get();
 	return Rule->Holder == QRQuest::Voice::Subject ? E.Subject.Get() : E.Teller.Get();
@@ -575,8 +660,33 @@ AActor* UQRMissionQuests::HolderOf(const FQRErrand& E) const
 
 bool UQRMissionQuests::AsksFor(FName Id) const
 {
-	return Open.ContainsByPredicate([Id](const TSharedPtr<FQRErrand>& Each)
-		{ return Each && !Each->bOver && Each->Saved.Id == Id && Each->Saved.Step == QRMissionErrand::Choice; });
+	return Open.ContainsByPredicate([this, Id](const TSharedPtr<FQRErrand>& Each)
+		{ return Each && !Each->bOver && Each->Saved.Id == Id && (Each->Saved.Step == QRMissionErrand::Choice || HolderOf(*Each) != nullptr); });
+}
+
+bool UQRMissionQuests::BringsSomebody(const FQRErrand& E) const
+{
+	const QRQuest::Quest* Rule = RuleOf(E);
+	if (!Rule || !QRContract::Is(*Rule)) return Rule && QRQuest::HasStranger(*Rule);
+	const QRQuest::Way* Way = WayOf(E);
+	if (QRQuest::HasStranger(*Rule)) return !Way || QRContract::Stays(*Way);
+	return Way && QRContract::Escorts(*Way);
+}
+
+bool UQRMissionQuests::TurnsOut(const FQRErrand& E, int32 Way) const
+{
+	const QRQuest::Quest* Rule = RuleOf(E);
+	if (!Rule) return false;
+	const QRQuest::Way& Pick = Rule->Ways[Way];
+	// Whether a wreck is dangerous is no matter of luck, and neither is what a
+	// plant does to whoever eats a few of it.
+	if (Rule->Of == QRQuest::Sort::World && *Pick.AltEnd) return (E.Saved.Number != 0) == (Way == 0);
+	if (E.Saved.Id == QRQuestLife::SampleExchange && *Pick.AltEnd)
+	{
+		const UQRFoodLore* Lore = UQRFoodLore::Get(this);
+		return Lore && QRFood::HarmOf(Lore->DoseOf(E.Saved.Item, float(QRContract::SamplePieces), false)) >= QRFood::EHarm::Moderate;
+	}
+	return QRQuest::Turns(Pick, unsigned(E.Saved.Roll));
 }
 
 bool UQRMissionQuests::IsOpen(const FQRErrand& E, const QRQuest::Way& Way, FString* OutWhy) const
@@ -627,25 +737,34 @@ FString UQRMissionQuests::Choose(AQRCharacter* By, const AActor* Holder, FName I
 	bDone = false;
 	TSharedPtr<FQRErrand> Mine;
 	for (const TSharedPtr<FQRErrand>& Each : Open)
-		if (Each && !Each->bOver && Each->Saved.Id == Id && Each->Saved.Step == QRMissionErrand::Choice) Mine = Each;
+		if (Each && !Each->bOver && Each->Saved.Id == Id && (Each->Saved.Step == QRMissionErrand::Choice || HolderOf(*Each))) Mine = Each;
 	if (!By || !Mine) return TEXT("That has been settled already.");
 	const QRQuest::Quest* Rule = RuleOf(*Mine);
-	if (!Rule || Way < 0 || Way >= Rule->WayCount || HolderOf(*Mine) != Holder) return TEXT("They are not the one to tell.");
-	const QRQuest::Way& Pick = Rule->Ways[Way];
+	if (!Rule || Way < 0 || Way >= Rule->WayCount || !Holder || HolderOf(*Mine) != Holder) return TEXT("They are not the one to tell.");
+	const bool bTold = Mine->Saved.Step == QRMissionErrand::Chosen;
+	const QRQuest::Way& Pick = bTold ? *WayOf(*Mine) : Rule->Ways[Way];
 	FString Why;
-	if (!IsOpen(*Mine, Pick, &Why)) return Why;
+	if (bTold)
+	{
+		QRMissionMeasure::FColony Colony;
+		if (!QRMissionMeasure::FromCamp(this, Colony) || !QRMissionErrand::ReadyToTell(Colony, *Mine, GoalOf(*Mine))) return TEXT("It is not done yet.");
+	}
+	else if (!IsOpen(*Mine, Pick, &Why)) return Why;
 	if (QRQuestLife::IsMedicOut(Pick) && !Mine->Subject.IsValid()) return Fill(Pick.OnlyWhy, *Mine);
-	if (*Pick.Cost && !Pay(*By, Pick.Cost, Why)) return Why;
+	// What it takes: at once, or now that it is brought.
+	char Cost[96] = {};
+	if (!QRTask::Put(Cost, bTold ? Pick.Bring : Pick.Cost, TCHAR_TO_UTF8(*Mine->Saved.Item.ToString()), Mine->Saved.Number)) return TEXT("They cannot say what they need.");
+	if (*Cost && !Pay(*By, Cost, Why)) return Why;
 
 	Actor = By;
 	bDone = true;
 	FQRErrandSaveData& S = Mine->Saved;
-	S.Way = Way;
+	if (!bTold) S.Way = Way;
 	FString Said;
-	if (!*Pick.Goal)
+	if (bTold || !*Pick.Goal)
 	{
-		// Which way it goes. Whether a wreck is dangerous is no matter of luck.
-		const bool bOther = Rule->Of == QRQuest::Sort::World && *Pick.AltEnd ? (S.Number != 0) == (Way == 0) : QRQuest::Turns(Pick, unsigned(S.Roll));
+		S.bBack = S.bBack || bTold;
+		const bool bOther = bTold ? QRQuest::Turns(Pick, unsigned(S.Roll)) : TurnsOut(*Mine, Way);
 		const char* Words = bOther ? Pick.AltEnd : Pick.End;
 		End(*Mine, bOther ? Pick.AltEffects : Pick.Effects, Words);
 		Said = Fill(Words, *Mine);
@@ -658,6 +777,13 @@ FString UQRMissionQuests::Choose(AQRCharacter* By, const AActor* Holder, FName I
 		{
 			Person->Brain->OrderFollow(By);
 			Person->SetMood(AQRMissionStranger::Follows);
+		}
+		// Whoever has their answer and nothing to wait for goes home.
+		else if (Person && !BringsSomebody(*Mine))
+		{
+			FVector Home = FVector::ZeroVector;
+			if (const AQRGameMode* Mode = Game()) Mode->GetColonyAnchor(Home);
+			Person->WalkOff(Home);
 		}
 		Tell(Said);
 	}
@@ -737,6 +863,19 @@ void UQRMissionQuests::StrangerDied(const AQRMissionStranger& Who, const AQRChar
 	for (const TSharedPtr<FQRErrand>& Each : Open)
 	{
 		if (!Each || Each->bOver || Each->Stranger.Get() != &Who) continue;
+		if (const QRQuest::Quest* Rule = RuleOf(*Each); Rule && QRContract::Is(*Rule))
+		{
+			// Whoever speaks for a camp is missed there.
+			const bool bSent = !Each->Saved.CampId.IsNone();
+			const FString Said = Fill(!By ? (QRContract::HasWalker(*Rule) ? "{Name} did not live to see the end of the way. We had promised to be there."
+					: "{Name} died at our fence, waiting for us.")
+				: !bSent ? "{Name} came to us and trusted us, and one of us killed them. The whole camp knows."
+				: "One of us killed {Name}. {Them} knows whose hands they were.", *Each);
+			if (Mode && Mode->ColonyState) Mode->ColonyState->ApplyColonyMoraleEvent(By ? -10.0f : -4.0f);
+			End(*Each, !bSent ? "" : By ? "Trust -25; Heat 25" : QRContract::HasWalker(*Rule) ? "Trust -8" : "Trust -3", "");
+			Tell(Said);
+			continue;
+		}
 		const FString Line = Fill(By ? "{Name} came to us for help, and one of us killed them. The whole camp knows."
 			: QRTask::KindOf(TCHAR_TO_UTF8(*Each->Saved.Id.ToString())) >= 0 ? (Each->Saved.Step == QRMissionErrand::Chosen
 				? "{Name} did not live to see the camp. We had promised to bring them home." : "{Name} is dead. We had seen the smoke, and we were too late.")
@@ -746,6 +885,7 @@ void UQRMissionQuests::StrangerDied(const AQRMissionStranger& Who, const AQRChar
 		if (Mode && Mode->ColonyState) Mode->ColonyState->ApplyColonyMoraleEvent(By ? -10.0f : -5.0f);
 		Tell(Line);
 		Forget(*Each);
+		NoteEnded(*Each);
 	}
 }
 
@@ -755,6 +895,7 @@ FString UQRMissionQuests::LineOf(const FQRErrand& E) const
 {
 	const QRQuest::Quest* Rule = RuleOf(E);
 	if (!Rule) return FString();
+	if (E.Saved.Step == QRMissionErrand::Choice && Rule->Holder == QRQuest::Voice::Gate) return Fill("Talk to whoever stands at the gate of {Them}", E);
 	if (E.Saved.Step == QRMissionErrand::Choice)
 		return Rule->Holder == QRQuest::Voice::Thing ? Fill("Look at it and decide", E)
 			: Fill(Rule->Holder == QRQuest::Voice::Subject ? "Talk to {Name} and decide" : "Talk to {Who} and decide", E);
@@ -767,6 +908,8 @@ void UQRMissionQuests::Publish(TArray<FQRBoardLine>& Lines, TArray<FQRQuestNote>
 	Notes.Reset();
 	QRMissionMeasure::FColony Colony;
 	const bool bCamp = QRMissionMeasure::FromCamp(this, Colony);
+	FVector Home = FVector::ZeroVector;
+	if (const AQRGameMode* Mode = Game()) Mode->GetColonyAnchor(Home);
 	for (const TSharedPtr<FQRErrand>& Each : Open)
 	{
 		const QRQuest::Quest* Rule = Each && !Each->bOver ? RuleOf(*Each) : nullptr;
@@ -787,18 +930,35 @@ void UQRMissionQuests::Publish(TArray<FQRBoardLine>& Lines, TArray<FQRQuestNote>
 			Line.Done = Now.Done;
 			Line.Target = Now.Target;
 		}
-		Line.HoursLeft = Rule->Hours > 0.0f ? FMath::Max(1, FMath::CeilToInt(Rule->Hours - Clock)) : 0;
-		Line.bCanAbandon = QRTask::IsTask(*Rule);
-		Line.bHasLocation = QRQuestLife::Target(*Each, GoalOf(*Each), Holder, Line.Location)
-			&& !(QRTask::Rumoured(*Rule) && !QRMissionErrand::Known(GetWorld(), S.Place));
-		if (S.Step != QRMissionErrand::Choice || !Holder) continue;
+		Line.HoursLeft = Rule->Hours > 0.0f ? FMath::Max(1, FMath::CeilToInt(LimitOf(*Each) - Clock)) : 0;
+		// A contract nobody has accepted lapses; one that was accepted can also
+		// be given up, and that has the same end.
+		const bool bDeal = QRContract::Is(*Rule);
+		Line.bCanAbandon = QRTask::IsTask(*Rule) || (bDeal && S.Step == QRMissionErrand::Chosen);
+		// Only heard of: the way is told in words. Not hidden is who tells it,
+		// nor a place somebody has stood at for the step before.
+		const bool bSecret = QRTask::Rumoured(*Rule) && !(bDeal && S.Step == QRMissionErrand::Choice) && !(S.Step == QRMissionErrand::Chosen && *Rule->Goal)
+			&& !QRMissionErrand::Known(GetWorld(), S.Place);
+		Line.bHasLocation = QRQuestLife::Target(*Rule, *Each, GoalOf(*Each), Holder, Home, Line.Location) && !bSecret;
+		if (!Holder) continue;
 
 		FQRQuestNote& Note = Notes.AddDefaulted_GetRef();
 		Note.Id = S.Id;
 		Note.Holder = Holder;
 		Note.Title = Line.Title;
-		Note.Words = Fill(*Rule->Ask ? Rule->Ask : Rule->Word, *Each);
 		Note.HoursLeft = Line.HoursLeft;
+		if (const QRQuest::Way* Way = WayOf(*Each))
+		{
+			// The same sheet once more: it is done, or here it is.
+			const bool bReady = bCamp && QRMissionErrand::ReadyToTell(Colony, *Each, GoalOf(*Each));
+			Note.Words = TEXT("\"So, how does it stand?\"\n\n") + Fill(Way->Line, *Each) + TEXT(".");
+			Note.Ways.Add(*Way->Bring ? TEXT("Here it is") : TEXT("It is done"));
+			Note.Prices.Add(bReady ? Fill(Way->Price, *Each) : Line.Target > 1 ? FString::Printf(TEXT("Not yet: %d of %d."), Line.Done, Line.Target) : FString(TEXT("Not yet.")));
+			Note.Shut = bReady ? 0 : 1;
+			continue;
+		}
+		Note.Words = Fill(*Rule->Ask ? Rule->Ask : Rule->Word, *Each);
+		if (bDeal) Note.Words += TEXT("\n\n") + Fill(QRContract::CaseOf(Rule->Id)->IfNot, *Each);
 		for (int32 I = 0; I < Rule->WayCount; ++I)
 		{
 			FString Price = Fill(Rule->Ways[I].Price, *Each);
@@ -862,6 +1022,7 @@ void UQRMissionQuests::Apply(const FQRQuestSaveData& In)
 	StormEndedAt = LooseSince = -1000.0;
 	Runaway.Reset();
 	LitRoads.Reset();
+	NightVisits.Reset();
 	for (const FQRErrandSaveData& Entry : In.Open)
 	{
 		// A row that has left the table, or cannot run any more, is dropped.

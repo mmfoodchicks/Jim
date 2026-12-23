@@ -133,6 +133,13 @@ int main(int Count, char** Args)
 								assert(!P.Stones[I].bSolid || !Inside(P.Stones[I],RX+A,RY+B,Z,20.f));
 				for (int I=0;I<P.VentCount;++I) assert(std::hypot(P.Vents[I].X-RX,P.Vents[I].Y-RY)>250.f);
 				for (const FSpotAt& S : P.Spots) assert(!S.bThere || std::hypot(S.X-RX,S.Y-RY)>250.f);
+				// Room beside it for three who keep it, not in each other's way.
+				float KX[3]={}, KY[3]={};
+				for (int I=0;I<3;++I)
+				{
+					assert(KeeperAt(P,I,KX[I],KY[I]) && !Blocked(P,KX[I],KY[I],0.f) && std::hypot(KX[I]-RX,KY[I]-RY)<1000.f);
+					for (int J=0;J<I;++J) assert(std::hypot(KX[I]-KX[J],KY[I]-KY[J])>120.f);
+				}
 			}
 			// 30 to 60 m across, and something tall at its edge.
 			assert(P.Edge>1500.f && P.Edge<3150.f);

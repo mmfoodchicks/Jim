@@ -5,6 +5,7 @@
 #include "QRCapitalOutpost.h"
 #include "QRCaveEntrance.h"
 #include "QRColonyActorIndex.h"
+#include "QRColonyStateComponent.h"
 #include "QRCrashSiteActor.h"
 #include "QRFactionCamp.h"
 #include "QRMapRules.h"
@@ -93,6 +94,21 @@ namespace QRMissionPlaces
 		TArray<FString> Head = Words;
 		const FString Last = Head.Pop();
 		return FString::Join(Head, TEXT(", ")) + TEXT(" and ") + Last;
+	}
+
+	// A first name nobody here has.
+	inline FString FreeName(const UWorld* World, const UQRColonyStateComponent* Colony)
+	{
+		TSet<FString> Used;
+		for (const AQRNPCColonist* Person : UQRColonyActorIndex::Colonists(World)) Used.Add(Person->DisplayName.ToString());
+		if (Colony) for (const FQRSurvivorRecord& Person : Colony->SurvivorRecords) Used.Add(Person.DisplayName.ToString());
+		const int32 First = FMath::RandRange(0, QRCamp::NameCount - 1);
+		for (int32 I = 0; I < QRCamp::NameCount; ++I)
+		{
+			const FString Try = ANSI_TO_TCHAR(QRCamp::FirstNames[(First + I) % QRCamp::NameCount]);
+			if (!Used.Contains(Try)) return Try;
+		}
+		return ANSI_TO_TCHAR(QRCamp::FirstNames[First]);
 	}
 
 	// Level ground nobody is standing on.

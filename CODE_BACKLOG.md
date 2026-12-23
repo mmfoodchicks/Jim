@@ -15,17 +15,17 @@ When a line changes, update it here in the same commit.
 - [x] 1.1 **Aiming down the real sights**, with raise time, sway, red dot and a melee guard (report 16).
 - [x] 1.2 **Each gun keeps its own jam and magazine**; a crafted gun starts empty.
 - [x] 1.3 **Stance and noise on the HUD**, one noise rule for animals and raiders (report 15).
-- [ ] 1.4 **Character creator.** The look is stored (`FQRCharacterAppearance`); there is no screen for it.
-- [ ] 1.5 **Sleeping in co-op.** Resting works solo only.
-- [ ] 1.6 **Reaching into a backpack takes time**, and a fight interrupts it (GDD 9).
+- [x] 1.4 **Character creator**: name, how people speak of you, build, skin, clothes and gear on a turning figure; the Wash Stand changes it later (report 30). More heads, hair and a feminine kit are on the art list.
+- [x] 1.5 **Sleeping in co-op**: everybody lies down or says yes, a blow wakes everybody (report 29).
+- [x] 1.6 **Reaching into a backpack takes time** with danger near, and a fight interrupts it (report 29).
 - [x] 1.7 Half-chopped trees and half-butchered bodies are saved (report 32).
 
 ## 2. World and exploration
 
 - [x] 2.1 **The map**: your own sheet on M, pins, a Map Board, scouts who report, places people tell you about (report 18).
-- [ ] 2.1b The late-game HUD map: a small sheet on the screen that needs research, an engineer and power (Encyclopedia 18.10).
+- [x] 2.1b The late-game HUD map: the Map Eyepiece (report 30).
 - [x] 2.2 **Locked wreck compartments**: 20 rooms in nine wrecks with pry bar, torch, power and rope, behind some of them bad air, contamination, cold or radiation, and the sealed suit against it (report 22).
-- [x] 2.3 **Weather that matters**: signs, harm in the open, roofs, guns, sight, beds, walls, the grid, scouts; saved, and guests have it too (report 24). Left: colonists who walk to a roof.
+- [x] 2.3 **Weather that matters**: signs, harm in the open, roofs, guns, sight, beds, walls, the grid, scouts; saved, and guests have it too (report 24). People go under a roof, everybody sees less, a storm holds scouts up (report 33).
 - [x] 2.4 **Remnant sites as places**: four a world, each about 60 m across, with spots behind dangers, a level from asleep to overclocked, the named Still Choir and Cinderjaw Engine, and who holds a site: garrison, cleared, your relay, taken back, burned (report 28).
 - [x] 2.5 **World edge**: dust and wind that get worse towards the rim, a wall nobody passes, and nobody falls out of the world any more (report 32).
 - [x] 2.6 A way on foot from the start to every depth and every kind of land is looked for when the world is made (report 32).
@@ -48,19 +48,20 @@ When a line changes, update it here in the same commit.
 - [x] 4.2 **Raids that choose**, break in, steal and run, with a report afterwards (report 23). Left: climbing, fire, explosives.
 - [x] 4.3 **Jobs that do work**: hunter, researcher, engineer and cook (report 21), scouts (report 18).
 - [x] 4.4 Skill, tiredness and mistakes at work (report 21).
-- [ ] 4.5 **Splinter groups** when morale collapses, and the Collapse ending. Refusing, giving notice and leaving are in (report 21).
+- [x] 4.5 **Splinter groups** when morale collapses, and the Collapse ending (report 31). Refusing, giving notice and leaving are in report 21.
+- [x] 4.8 **People find their way** round walls, rocks and whole camps, and through doors and gates (report 33).
 - [x] 4.6 **Depots by kind**, sorting by porters, deliveries by shortage (report 21).
 - [x] 4.7 **Heads that act between directives** (report 21).
 
 ## 5. Factions and story
 
 - [x] 5.1 **Trade and trust at camps**: an envoy at the edge of each camp that talks, barter by value, trust in words, aid and trade (MQ_017).
-- [ ] 5.2 **The 24 faction contracts.** Data only.
+- [x] 5.2 **The 24 faction contracts**: offered at the gate, by couriers and by our own people; paid off the camp's real shelf; treaty, bell, border and broken word stay; steps on the map (report 27, part three).
 - [x] 5.3 **Refugees**: one group at a time at your camp, take them in or send them on (MQ_022).
 - [x] 5.4 **Outposts that stand and fall**: up to eight posts around the capital; each lost one makes raids rarer or smaller (MQ_023).
 - [x] 5.5 **The beacon and the Rescue ending** (MQ_024).
 - [x] 5.6 **The Escape Craft and the Escape ending** (MQ_025): three ship parts, two hours of fitting each, a dawn beside it (report 17).
-- [~] 5.7 **The Root Cause ending.** The trail to Obscura is in: 19 leads, a search area that shrinks on the map (report 28, section 7). Left: the last undertaking and the ending itself (section 11).
+- [x] 5.7 **The Root Cause ending**: 19 leads to Obscura, then All at Once: up to three sites held together, people at the relays, a storm, other camps, three ways (understand, provoke, quiet), failure that can be tried again, three closing pages (report 28, sections 7 and 11 to 14).
 - [x] 5.8 **25 side quests and 12 repeatable mission kinds** (report 27).
 - [~] 5.9 More of the 124 leader requests as the systems they name appear. 67 run; the other 57 have a reason each in `Audits/2026-12-21/leader_directives_coverage.md`.
 
@@ -69,15 +70,15 @@ When a line changes, update it here in the same commit.
 - [x] 6.1 **Travois and drag sled** (report 15). Colonists and animals do not pull them yet.
 - [x] 6.2 **Polymer Vat and Remnant Printer**, with the stabilizer (Inverter Module) the printer needs (report 26).
 - [x] 6.3 **Taking items apart** at four benches (GDD 20.8), tested so that no round gains anything (report 26). Colonists do not do it on their own yet.
-- [~] 6.4 **Smoke, EMP and cryo arrows** do what their name says (report 26 C). Left: dirty and match cartridges.
-- [ ] 6.5 Power leftovers: outdoor rule for solar and wind, an overview, and a grid that runs while you sleep (a slept night costs no fuel today).
+- [x] 6.4 **Smoke, EMP and cryo arrows** do what their name says (report 26 C), and **cartridges** are rough, good or match (report 26 E).
+- [x] 6.5 **Power leftovers**: panels and spires want open sky, one overview of every grid (crouch and F), a slept night runs on the grid (report 26 F). No cables are drawn.
 - [x] 6.6 Saddle, harness, pack frame, reins, calm band, hoof pads, hobble kit; the respirator and barding for animals work; whistle on H (report 25 C).
 
 ## 7. Co-op and saving
 
-- [ ] 7.1 **Transaction numbers on every item move** (GDD 16), so nothing doubles or vanishes on a bad connection.
-- [ ] 7.2 **No autosave in a fight, just after damage or mid-move** (GDD 16).
-- [ ] 7.3 Guests: sprint that agrees with the host, trees to chop far from the host, a message when someone else was first.
+- [x] 7.1 **Numbers on every item move of a guest**, so nothing doubles or vanishes on a bad connection (report 29).
+- [x] 7.2 **No autosave in a fight, just after damage or mid-move**; every 3 minutes otherwise (report 29).
+- [x] 7.3 Guests: sprint that agrees with the host, woods and plants round a guest far from the host, "Somebody else was first." (report 29).
 
 ## 8. Opening and terrain
 

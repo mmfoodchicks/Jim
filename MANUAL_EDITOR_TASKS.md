@@ -33,7 +33,7 @@ Nothing here was run in Unreal by Claude. `python3 Tools/Tests/test_editor_scrip
 | `art` | art | Codex packs in `Art/` → `/Game/Meshes/{Flora,Rocks,POIProps,Handheld}/SM_QR_*` | `qr_import_art_packs.run(biomes=False)` |
 | `wildlife` | art | creature skeletons, clips and the `DA_QR_<species>` motion sets | `qr_wildlife_setup.run(motion=False, surface=False, materials=False)` |
 | `pbr` | art | every mesh in `QR_PBR_Manifest.json`: mesh, textures, `M_QR_PBR` instances | `qr_apply_pbr_manifest.run()` |
-| `characters` | art | dyeable villager and raider clothes | `qr_setup_characters.run()` |
+| `characters` | art | dyeable clothes and skin for villagers, raiders and players | `qr_setup_characters.run()` |
 | `biomes` | world | the 14 biome palettes and the per-biome fauna rules | `qr_seed_biome_profiles.run()`, `qr_seed_fauna_rules.run()` |
 | `audio` | audio | prologue sounds into `/Game/QuietRift/Audio/Prologue`, cue paths rewired | `qr_import_prologue_audio.run()` |
 | `testmaps` | maps | creates `L_MainMenu` / `L_DevTest` only when one is missing | `qr_create_test_maps.run(only=...)` |

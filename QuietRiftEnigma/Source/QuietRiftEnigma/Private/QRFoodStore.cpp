@@ -287,6 +287,48 @@ float AQRFoodStore::GetLoadKW() const
 	return GetStoreKind() == QRStore::EKind::Cold ? QRStore::ColdKW : 0.0f;
 }
 
+bool AQRFoodStore::HasPower() const
+{
+	const AQRPowerPiece* Plug = GetPlug();
+	return Plug && (Plug->GridState == uint8(QRPower::State::Powered)
+		|| (Plug->GridState == uint8(QRPower::State::Brownout) && Plug->GridPercent >= QRFoodStoreLocal::EnoughPower));
+}
+
+AQRFoodStore::FAir AQRFoodStore::AirNow(uint8 Sky, float Strength) const
+{
+	const QRWeather::ESky Kind = QRWeather::ESky(Sky);
+	FAir Out;
+	Out.Heat = Kind == QRWeather::ESky::HeatWave ? Strength : 0.0f;
+	Out.Wet = Kind == QRWeather::ESky::AcidRain ? Strength : Kind == QRWeather::ESky::IceFog ? 0.5f * Strength : 0.0f;
+	if (Out.Wet > 0.0f) Out.Wet *= 1.0f - QRSky::Cover(GetWorld(), GetActorLocation() + FVector(0.0, 0.0, 120.0), this);
+	return Out;
+}
+
+void AQRFoodStore::PassHours(double GameHour, float Hours, EQRWeatherEvent Event, float Strength)
+{
+	if (!HasAuthority() || !Def || !Storage || Hours <= 0.0f) return;
+	float Scale = QRStore::CrateSpoil;
+	if (Def->Kind == QRStore::EKind::Cold)
+	{
+		bPowered = HasPower();
+		Cold = QRStore::ColdAfter(Cold, bPowered, Hours);
+		Scale = QRStore::ColdSpoil(Cold);
+	}
+	else if (Def->Kind == QRStore::EKind::Rack)
+	{
+		const FAir Air = AirNow(uint8(Event), Strength);
+		Scale = QRStore::RackSpoil(Air.Wet);
+		SleptDry += Hours * QRStore::DryRate(FMath::Fmod(GameHour, 24.0) >= 12.0, Air.Wet, Air.Heat, FireNear());
+	}
+	SleptHours += Hours;
+	SleptAge += Hours * Scale;
+	// AQRGameMode ages all food by those hours next, in one go.
+	Storage->SpoilScale = SleptAge / SleptHours;
+	// They are done here: the next step counts from behind them.
+	if (LastHours < 0.0) LastHours = GameHour - 0.5 * Hours;
+	LastHours += Hours;
+}
+
 bool AQRFoodStore::FireNear() const
 {
 	const FVector Here = GetActorLocation();
@@ -306,6 +348,7 @@ void AQRFoodStore::Step()
 	const double Now = Game->GetTotalGameHours();
 	const double From = LastHours < 0.0 || LastHours > Now ? Now : FMath::Max(LastHours, Now - QRFoodStoreLocal::MaxHours);
 	LastHours = Now;
+	SleptHours = SleptAge = 0.0f;
 
 	FString Line;
 	int32 Bad = 0;
@@ -330,19 +373,19 @@ FString AQRFoodStore::StepRack(double From, double Now)
 {
 	float Strength = 0.0f;
 	const QRWeather::ESky Sky = QRSky::Now(this, Strength);
-	float Wet = Sky == QRWeather::ESky::AcidRain ? Strength : Sky == QRWeather::ESky::IceFog ? 0.5f * Strength : 0.0f;
-	if (Wet > 0.0f) Wet *= 1.0f - QRSky::Cover(GetWorld(), GetActorLocation() + FVector(0.0, 0.0, 120.0), this);
-	const float Heat = Sky == QRWeather::ESky::HeatWave ? Strength : 0.0f;
+	const FAir Air = AirNow(uint8(Sky), Strength);
+	const float Wet = Air.Wet, Heat = Air.Heat;
 	const bool bFire = FireNear();
 	Storage->SpoilScale = QRStore::RackSpoil(Wet);
 
-	// A night slept through comes in one piece: go through it hour by hour.
-	// Hour 0 is dawn, so the second half of every 24 is dark.
+	// Hour 0 is dawn, so the second half of every 24 is dark. A night slept
+	// through has been gone through already (PassHours).
 	const auto Rate = [Wet, Heat, bFire](double Hour)
 	{
 		return QRStore::DryRate(FMath::Fmod(Hour, 24.0) >= 12.0, Wet, Heat, bFire);
 	};
-	float Dried = 0.0f;
+	float Dried = SleptDry;
+	SleptDry = 0.0f;
 	for (double At = From; At < Now; At += 1.0) Dried += Rate(At) * static_cast<float>(FMath::Min(Now - At, 1.0));
 
 	TMap<FName, int32> Hanging;
@@ -425,8 +468,7 @@ int32 AQRFoodStore::Finish(FName Food, const QRStore::FDrying& Drying, int32 Cou
 FString AQRFoodStore::StepCold(float Passed)
 {
 	const AQRPowerPiece* Plug = GetPlug();
-	bPowered = Plug && (Plug->GridState == uint8(QRPower::State::Powered)
-		|| (Plug->GridState == uint8(QRPower::State::Brownout) && Plug->GridPercent >= QRFoodStoreLocal::EnoughPower));
+	bPowered = HasPower();
 	Cold = QRStore::ColdAfter(Cold, bPowered, Passed);
 	Storage->SpoilScale = QRStore::ColdSpoil(Cold);
 	const bool bCold = Cold >= QRStore::WarmsUpHours;

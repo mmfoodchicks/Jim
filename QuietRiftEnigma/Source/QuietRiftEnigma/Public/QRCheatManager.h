@@ -94,6 +94,12 @@ public:
 	// it as small as it gets. Survival worlds only
 	UFUNCTION(Exec)
 	void QRObscura(int32 Leads = 3);
+	// The last undertaking of the Root Cause ending: the story moves on to it,
+	// and the three nearest sites are ready for it. 1 understand, 2 provoke,
+	// 3 quiet. Again while it runs: only the last minutes are left. Survival
+	// worlds only, and there is no way back
+	UFUNCTION(Exec)
+	void QRRootCause(int32 Way = 1);
 
 	// Reset scent intensity on the local pawn to zero
 	UFUNCTION(Exec)

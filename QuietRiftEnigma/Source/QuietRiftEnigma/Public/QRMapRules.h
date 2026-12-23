@@ -338,10 +338,10 @@ namespace QRMap
 
 	// Practice halves the risk by level 8; a camp of strangers near the way
 	// adds to it.
-	constexpr double HurtChance(EReach R, int Level, bool bNearStrangers)
+	constexpr double HurtChance(EReach R, int Level, bool bNearStrangers, double Weather=0.0)
 	{
 		const double Skill = 1.0-0.06*double(Level<0 ? 0 : Level>8 ? 8 : Level);
-		return (ReachRisk(R)+(bNearStrangers ? 0.06 : 0.0))*Skill;
+		return (ReachRisk(R)+(bNearStrangers ? 0.06 : 0.0)+Weather)*Skill;
 	}
 
 	// They leave between first light and noon, so a near trip is home the

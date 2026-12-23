@@ -68,7 +68,9 @@ public:
 	// What is fitted to this weapon: ATT_ ids, at most one per slot
 	// (QRArmoryRules), and for a bow or crossbow the AMO_ id of the arrow
 	// type it is set to shoot. Changed only through UQRWeaponComponent
-	// (RequestFit / RequestUnfit / RequestLoadAmmo). Save v16.
+	// (RequestFit / RequestUnfit / RequestLoadAmmo). A stack of cartridges
+	// and the gun they are in say here how they are loaded: LOAD_ROUGH or
+	// LOAD_MATCH, nothing for good ones (QRCartridgeRules.h). Save v16.
 	UPROPERTY(BlueprintReadOnly, ReplicatedUsing = OnRep_Fitted, Category = "Item|Weapon")
 	TArray<FName> FittedParts;
 
@@ -123,7 +125,8 @@ public:
 	void CopyStateFrom(const UQRItemInstance* Other);
 
 	// Whether two stacks may become one: the same item, equally worn, nothing
-	// poured or loaded into either, and good food never with food gone off.
+	// poured or loaded into either, good food never with food gone off, and
+	// rough rounds never with match rounds.
 	// Ignores how much room is left.
 	bool CanMergeWith(const UQRItemInstance* Other) const;
 
@@ -144,6 +147,27 @@ public:
 	// Earth rations and ship food are safe while the package is whole
 	// (integrity above 0.80). A pack that has begun to spoil has leaked.
 	bool IsSealed() const;
+
+	// ── Cartridges (QRCartridgeRules.h) ──────
+	// How this stack of rounds is loaded, or the rounds in this gun: LOAD_ROUGH,
+	// LOAD_MATCH, or none for good ones.
+	FName GetLoad() const;
+	void SetLoad(FName Load);
+	static bool IsLoadWord(FName Word);
+	bool IsCartridge() const;
+	// "Rough Pistol Rounds": the name with how it is loaded, for a list or a
+	// tile. Every other item gives its plain name.
+	FString GetShownName() const;
+	// What such rounds do for a colonist who shoots them: times their chance
+	// to hit, and the chance per shot that the gun stops for CrewJamSeconds().
+	static float CrewHit(FName Load);
+	static float CrewJam(FName Load);
+	static float CrewJamSeconds();
+	// Times the price of a good round.
+	static float LoadWorth(FName Load);
+	// For the item card: what kind of rounds these are and what that does, or
+	// what is in this gun. "" when there is nothing to say.
+	FString DescribeLoad() const;
 
 	// F10-11: "600 mL, unsafe" / "empty" for a liquid container (canteen),
 	// "" for anything else. Hotbar label + inventory inspect.

@@ -1,12 +1,15 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "QRLookRules.h"
 #include "QRTypes.h"
 #include "QRNPCAppearance.generated.h"
 
+class AActor;
 class AQRNPCActor;
 class UPrimitiveComponent;
 class USkeletalMesh;
+class USkeletalMeshComponent;
 class UWorld;
 
 /**
@@ -28,6 +31,9 @@ class UWorld;
  * Clothing colours need the tintable material instances built once by
  * Tools/EditorScripts/qr_setup_characters.py; without them each piece
  * keeps the pack's own colours.
+ *
+ * Players wear the same kit (WearLook), with the pieces and colours they
+ * chose in the character creator (QRLookRules.h) instead of a seed.
  */
 
 // What a person wears on top of the base clothes. Chosen from the job,
@@ -104,4 +110,24 @@ namespace QRAppearance
 	// visible. Never call on a dedicated server.
 	bool DressNPC(AQRNPCActor* NPC, const FQRNPCAppearance& Look,
 		TArray<TObjectPtr<UPrimitiveComponent>>& OutParts);
+
+	// ── Players ────────────────────────────────────────────
+	// What the packs in this project can show for one build of body: which
+	// rows the character creator offers. Loads the kit.
+	QUIETRIFTENIGMA_API QRLook::Kit KitFor(EQRBodyType BodyType, const UWorld* World);
+
+	// The look a player chose, as saved and sent, and as the creator counts it.
+	QUIETRIFTENIGMA_API QRLook::Choice ChoiceOf(const FQRCharacterAppearance& Look);
+	QUIETRIFTENIGMA_API FQRCharacterAppearance LookOf(const QRLook::Choice& Choice);
+
+	// Puts a chosen look on a body: the right mannequin, the height, the kit.
+	// Parts holds the pieces between calls and is emptied first. A missing pack
+	// leaves the plain mannequin, a body of a Blueprint's own is only scaled.
+	struct FWorn
+	{
+		bool bDressed = false;
+		bool bNewBody = false;   // the mesh was swapped: its clip has to be started again
+	};
+	QUIETRIFTENIGMA_API FWorn WearLook(AActor* Host, USkeletalMeshComponent* Leader,
+		const FQRCharacterAppearance& Look, TArray<TObjectPtr<UPrimitiveComponent>>& Parts);
 }

@@ -63,11 +63,13 @@ public:
 
 	// Rounds for a fighter from the nearest locker, armory depot or depot
 	// within reach: where to go. Null = there are none anywhere near.
-	AActor* RoundsNear(FName Rounds, const FVector& From, float WithinCm) const;
-	// At that place: how many they get.
-	int32 DrawRounds(AActor* Source, FName Rounds, int32 Count) const;
+	// A rack takes good rounds only (QRCartridgeRules.h).
+	AActor* RoundsNear(FName Rounds, const FVector& From, float WithinCm, bool bGoodOnly = false) const;
+	// At that place: how many they get, and how those are loaded. Without
+	// OutLoad only good ones are drawn.
+	int32 DrawRounds(AActor* Source, FName Rounds, int32 Count, FName* OutLoad = nullptr) const;
 	// Loose rounds back into the nearest locker or depot.
-	void PutBackRounds(FName Rounds, int32 Count, const FVector& From) const;
+	void PutBackRounds(FName Rounds, int32 Count, const FVector& From, FName Load = NAME_None) const;
 
 	// ── Raiders ─────────────────────────────────────────
 	void Enter(UQRRaidPartyAI* Raider);

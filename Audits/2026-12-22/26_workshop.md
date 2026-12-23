@@ -1,4 +1,4 @@
-# 26 Workshop (backlog 3.9, 6.2, 6.3, 6.4): two stations, taking things apart, special arrows, animal parts
+# 26 Workshop (backlog 3.9, 6.2, 6.3, 6.4): two stations, taking things apart, special arrows, animal parts, cartridges, power
 
 Written for a reader who has not seen the work. Type-checked offline, never
 built or played.
@@ -185,6 +185,88 @@ Decisions:
   new `test_animal_parts.py` watch it. The last one fails when an animal gives
   something without a use.
 
+## E. Rough, good and match cartridges
+
+What a player notices:
+
+| | Rough | Good | Match |
+|---|---|---|---|
+| Made at | Camp Workbench, Ammunition Reloading research | Anvil Forge and Armory Bench, as before; all rounds you find | Armory Bench, Ammo research |
+| Costs | scrap, a strike chip, charcoal; no casing set | as before | the casing set of a full batch, a magnet ingot and clear grit, for half as many |
+| Fouls the gun | five times as fast | normal | normal |
+| Jams | three times as often | normal | half as often |
+| Spread | 25 % wider, and a little even when aimed | normal | a third tighter, 20 % more range |
+| Sold to a camp | half | full | double |
+
+- The rounds keep their name and icon. The pack, the hotbar, the bench and the
+  item card put "Rough" or "Match" in front, and the card says in a sentence
+  what that means. A gun's card says what is in its magazine.
+- **R never mixes.** It loads more of what is in the magazine. When those are
+  gone and the gun is empty, it takes the next kind on its own and says so.
+  **T** (or the item menu, "Load Rough Rifle Rounds") changes the kind; what was
+  loaded goes back into the pack.
+- The Service Pistol takes subsonic rounds now: 22 % quieter, 8 % weaker
+  (encyclopedia). Before this no gun could fire them.
+- Rough and good rounds do not stack together, nor does a gun with a sight
+  stack with one without.
+- Taken apart, rough rounds give one piece of scrap for a batch, no more.
+- Raiders carry rough rounds; only fanatics have better.
+- Fighters of the colony take good rounds first, then rough, then match. With
+  rough ones they hit a tenth less and now and then stand four seconds with a
+  jammed gun.
+
+Decisions:
+
+- **One word on the stack, nothing else.** `FittedParts` of an item already goes
+  through stacks, saves, guests, ground items, lockers and trade. A stack of
+  rounds holds `LOAD_ROUGH` or `LOAD_MATCH` there (nothing = good), a gun holds the
+  word for what is in its magazine. No new item, save field or stats row.
+- The recipe decides (`QRCartridge::LoadOfRecipe`): an id that ends in `_ROUGH` or
+  `_MATCH`, and Marksman Rounds (REC_018), which the design calls match rounds.
+- The design gives the jam formula and "dirty ammunition fouls five times as
+  fast". All other numbers in `QRCartridgeRules.h` are ours.
+- A Militia Kit is made with good rounds only and a rack loads only good ones,
+  because a kit does not remember what was put in.
+
+## F. Power: open sky, one overview, nights that cost something
+
+What a player notices:
+
+- **Open sky.** A Solar Array gives 40 % under trees and nothing under a roof, a
+  Wind Spire half and a tenth. The prompt says what it gives now, why it is less
+  and what to do: "gives 0.4 of 1.2 kW / trees take 60 % of its sun: fell them, or
+  build it in the open". After a tree falls it takes up to nine seconds to show.
+- **One overview.** Crouch and press F at any power piece. For every grid: what it
+  can make, what it needs, what is stored and for how long, what stands still for
+  want of power, what would help (the easiest first, with the kW it brings) and
+  every source and user by name. The grid in front of you comes first. Lamps and
+  benches on no grid have a page of their own. F alone switches or fuels, as before.
+- **A night costs what it costs.** Hours slept through go over the grid in
+  quarter hours, each with its own sun, wind and weather. Generators burn fuel
+  and take more from depots in reach, banks drain, lamps and heaters go out with
+  the power. In the morning a line says when the power went out and why.
+- The **beacon** counts those hours, and its count runs back in the ones without
+  power. The **cold store** stays cold or warms up hour by hour, and the food in it
+  ages by that; the **drying rack** dries faster only while a heater near it ran.
+- **Taking down** a generator gives back the fuel that is not lit, as the pieces
+  that were put in. A battery bank's charge flows into the other banks of its grid;
+  what does not fit is lost. The first press says which.
+
+Decisions:
+
+- The design puts panels and spires outdoors only. Here they may stand anywhere and
+  give less, so a roof built later is no error to sort out. The shares are ours.
+- What stands over a piece is looked at only while somebody is within 100 m:
+  trees are only there then. With nobody near, the last look holds. It is not
+  saved; after a load the first look comes within two seconds.
+- Benches stand by in hours slept through and draw a tenth: nothing is made in
+  them, as before.
+- Banks that last less than four hours count as short in the overview (ours).
+- The fuel comes back best first, as if the poorer pieces had burned, and never more
+  than was put in, so branches do not turn into charcoal. It is saved in the
+  piece's `StoredItems`; there is no new field.
+- Checked by `power_rules.cpp` (a whole night in steps) and `fuel_rules.cpp`.
+
 ## Stand-ins for the art list
 
 The sizes keep the footprint of the mesh that stands in, so stations already
@@ -205,6 +287,7 @@ placed keep their room.
 | Smoke of an arrow: thick, grey-white, a ball 9 m wide | 9 m | seven `P_Myst_Strong` of the Polar pack and `Whoosh_4-1` |
 | EMP arrow: a ring of sparks and a falling hum | 6 m around | a blue light for a quarter of a second and `Sci-Fi_Interface_8-1`, slowed down |
 | Frost on a body | the size of the body | a pale blue light on it |
+| Rough and match rounds: their own box or a mark on it | as the good round | the good round's model and icon |
 
 ## Open
 
@@ -215,7 +298,18 @@ placed keep their room.
 - Porters fetch only the very thing a bench asks for. What stands in for it
   counts from a pack, the bench's own storage and every depot in reach, not from
   a depot farther off. Repairs ask for the very thing, too.
-- Dirty and match cartridges, the other half of 6.4, are the next job.
+- Hunters of the colony take any rounds and hunt no better or worse with them.
+- On the ground rough and good rounds look and read the same; the pack tells them
+  apart. A colonist's or raider's kind of rounds needs lines in files of others,
+  returned with this job.
+- An open fire does not burn down in hours slept through, as before; only the
+  power grid and the food stores go through them.
+- People asleep in a bunk count as warm or cold by how the heater stands in the
+  morning, not hour by hour.
+- What stands over a panel or spire is not saved. One that is far from every
+  player after a load counts as standing in the open until somebody comes by.
+- Rounds beyond what a gun holds are lost when an extended magazine is taken off
+  a gun that lies in the pack; in the hands they come back. That was so before.
 - A villager at the bench speeds the work up, as with recipes. Nobody takes
   things apart on their own.
 - The item menu of the pack does not say where a thing comes apart.
@@ -261,6 +355,30 @@ placed keep their room.
 15. Wear a Wisp Cloak and walk up to a predator, then without it. Hold the Shell
     Shield up against a raider and look at the damage.
 
+Cartridges and power (E and F):
+
+1. Research Ammunition Reloading, make Rough Rifle Rounds at a Camp Workbench. The
+   panel, the pack and the card say "Rough" and what that means.
+2. With 20 good and 20 rough rifle rounds: fire, press R, see that only the same
+   kind goes in. Press T: the rough ones go in, the good ones are back in the pack.
+   Fire all good ones: the empty gun takes the rough ones and says so.
+3. Fire 60 rough rounds, then 60 good ones from a clean gun. The first fouls about
+   five times as fast and jams.
+4. Take a stack of rough and one of good rounds apart at the Grinder or Armory Bench.
+5. Save with rough rounds in the pack, in a locker and in the gun; load. As a guest:
+   the same names, the same spread.
+6. Build a Solar Array under a tree, look at it at noon, fell the tree, look again.
+   Build a roof over a Wind Spire.
+7. Crouch and F at a relay with a generator, a floodlight and a Chem Bench on it.
+   Let the fuel run out: read what stands still and what would help. As a guest, too.
+8. One charcoal piece in the generator, a floodlight, sleep the night: the fuel is
+   nearly gone. With a Chem Bench, a heater and a cold store and one branch: the morning says
+   when the power went out, and the cold store is warming up.
+9. Beacon on the air with fuel for half the night: sleep, and the hours sent have gone
+   up and come down again.
+10. Take a generator down with three charcoal pieces in it, one of two battery banks,
+    and then the last one. Read the first press each time.
+
 ## For the next builder
 
 - Anything that looks for somebody asks `UQRFieldEffects::SmokeBetween(this,
@@ -286,5 +404,14 @@ placed keep their room.
 - A station state that is not in Storage goes through
   `AQRCraftingBench::CaptureWork`, `RestoreWork` and `SpillWork`, never into
   the build component.
+- Rounds: `Pack->TakeRounds(Id, Count, OutLoad)` takes one kind, good ones first,
+  and says which; `AddLoad(Def, Count, Load)` puts them back as they were.
+  `TryAddByDefinition` makes good ones. `Item->GetShownName()` has the word in
+  front, `DescribeLoad()` the sentence for a card.
+- What has to follow the power through a slept night gets its hours in
+  `UQRPowerGridSubsystem::PassHours`, as `AQRFoodStore::PassHours` does. It runs
+  before the clock moves and before food ages.
+- `UQRColonyBoardComponent::Grids` has the finished lines of the overview for every
+  machine; a new kind of source or user gets its line in `QRPowerOverview.cpp`.
 - `bNeedsStabilizer` is set from `QRPower::NeedsStabilizer(tag)`; another
   station that needs the part takes one line there.

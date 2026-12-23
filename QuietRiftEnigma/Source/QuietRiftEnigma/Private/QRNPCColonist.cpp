@@ -6,6 +6,7 @@
 #include "QRHaulerComponent.h"
 #include "QRMapDirector.h"
 #include "QRMissionDirector.h"
+#include "QRMoraleRules.h"
 #include "QRFarmPlotActor.h"
 #include "QRCraftingBench.h"
 #include "QRBuildPieceTag.h"
@@ -341,7 +342,8 @@ FText AQRNPCColonist::TalkReply(AQRCharacter* Player, EQRColonistTalkCmd Cmd)
 			if (UQRMapDirector* Maps = UQRMapDirector::Get(this)) Tip = FText::FromString(Maps->Rumour(Player,this));
 		if (bRecruited)
 		{
-			if (GaveNotice()) return Say(TEXT("My things are packed. It's simple: {0}."), FText::FromString(LeaveReason()));
+			if (GaveNotice()) return Say(TEXT("My things are packed. It's simple: {0}. {1}, and I would think again."), FText::FromString(LeaveReason()),
+				FText::FromString(UTF8_TO_TCHAR(QRMorale::Remedy(Career.LeaveCause))));
 			if (!Tip.IsEmpty()) return Say(TEXT("I've been meaning to tell you. {0}"), Tip);
 			return Say(TEXT("I'm {0}. {1} for the colony. We'll get through this."), Me, GetRoleLabel());
 		}

@@ -296,6 +296,15 @@ void UQRCheatManager::QRObscura(int32 Leads)
 #endif
 }
 
+void UQRCheatManager::QRRootCause(int32 Way)
+{
+#if !UE_BUILD_SHIPPING
+	const AQRGameMode* Mode = GetWorld() ? GetWorld()->GetAuthGameMode<AQRGameMode>() : nullptr;
+	if (UQRStoryDirector* Story = Mode && Mode->MissionDirector ? Mode->MissionDirector->GetStory() : nullptr)
+		UE_LOG(LogTemp, Warning, TEXT("[QRCheat] Root Cause: %s"), *Story->SkipToRoot(uint8(FMath::Clamp(Way, 1, 3))));
+#endif
+}
+
 void UQRCheatManager::QRRemnantParty()
 {
 #if !UE_BUILD_SHIPPING

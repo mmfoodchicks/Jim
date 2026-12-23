@@ -657,7 +657,12 @@ void AQRCrashClearing::Tick(float DeltaSeconds)
 	if (GM && GM->IsWorldBuildActive()) return;
 	if (const APawn* Viewer = UGameplayStatics::GetPlayerPawn(this,0))
 	{
-		StepForest(Viewer->GetActorLocation(),false);
+		TArray<FVector> Guests;
+		if (GM)
+			for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
+				if (const APawn* Body = It->Get() ? It->Get()->GetPawn() : nullptr; Body && Body != Viewer)
+					Guests.Add(Body->GetActorLocation());
+		StepForest(Viewer->GetActorLocation(),false,Guests);
 		UpdateAmbience(Viewer,DeltaSeconds);
 	}
 }
@@ -674,6 +679,8 @@ void AQRCrashClearing::RefreshForest(const FIntPoint& Center)
 		const FIntVector K = It->Key;
 		const int32 Limit = K.Z == 0 ? Radius : 1;
 		if (FMath::Abs(K.X-Center.X) <= Limit && FMath::Abs(K.Y-Center.Y) <= Limit) continue;
+		if (ForestGuests.ContainsByPredicate([&K](const FIntPoint& G)
+			{ return FMath::Abs(K.X-G.X) <= 1 && FMath::Abs(K.Y-G.Y) <= 1; })) continue;
 		for (auto& Weak : It->Value)
 			if (auto* H = Weak.Get()) H->DestroyComponent();
 		It.RemoveCurrent();
@@ -684,14 +691,29 @@ void AQRCrashClearing::RefreshForest(const FIntPoint& Center)
 		const FIntVector Key(I,J,Layer);
 		if (!ForestTiles.Contains(Key)) ForestQueue.Add(Key);
 	});
+	// After the host's own: the nine tiles round every guest.
+	for (const FIntPoint& G : ForestGuests)
+	for (int32 Layer=0; Layer<2; ++Layer)
+	for (int32 J=-1; J<=1; ++J)
+	for (int32 I=-1; I<=1; ++I)
+	{
+		const FIntVector Key(G.X+I,G.Y+J,Layer);
+		if (!ForestTiles.Contains(Key)) ForestQueue.AddUnique(Key);
+	}
 }
 
-bool AQRCrashClearing::StepForest(const FVector& Viewer, bool bPrime)
+bool AQRCrashClearing::StepForest(const FVector& Viewer, bool bPrime, const TArray<FVector>& Guests)
 {
 	if (!HasWildlands() || GetNetMode() == NM_DedicatedServer) return true;
 	constexpr double Edge = QRWoodland::Tile * 100.0;
 	const FIntPoint Center(FMath::FloorToInt32(Viewer.X/Edge),FMath::FloorToInt32(Viewer.Y/Edge));
-	if (Center != ForestCenter) RefreshForest(Center);
+	TArray<FIntPoint> GuestTiles;
+	for (const FVector& G : Guests) GuestTiles.AddUnique(FIntPoint(FMath::FloorToInt32(G.X/Edge),FMath::FloorToInt32(G.Y/Edge)));
+	if (Center != ForestCenter || GuestTiles != ForestGuests)
+	{
+		ForestGuests = MoveTemp(GuestTiles);
+		RefreshForest(Center);
+	}
 	if (ForestQueue.IsEmpty()) return true;
 	const FIntVector Key = ForestQueue[0];
 	if (bPrime && (FMath::Abs(Key.X-Center.X)>1 || FMath::Abs(Key.Y-Center.Y)>1)) return true;

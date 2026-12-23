@@ -4,6 +4,7 @@
 #include "GameFramework/Character.h"
 #include "QRTypes.h"
 #include "QRSurvivalRules.h"
+#include "QRPaceRules.h"
 #include "QRCharacter.generated.h"
 
 class UUserWidget;
@@ -14,6 +15,8 @@ class UQRFactionComponent;
 class UQRFPViewComponent;
 class UQRVaultComponent;
 class UQRHotbarComponent;
+class UQRLookComponent;
+class UQREyepieceComponent;
 class UQRBuildModeComponent;
 class UQRItemInstance;
 class UQRItemDefinition;
@@ -58,6 +61,14 @@ public:
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
 	TObjectPtr<UQRWeaponComponent> Weapon;
+
+	// The look chosen in the character creator, on the body the others see.
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
+	TObjectPtr<UQRLookComponent> LookComp;
+
+	// The map eyepiece in the pack: the late map on the HUD.
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
+	TObjectPtr<UQREyepieceComponent> Eyepiece;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
 	TObjectPtr<UQRFactionComponent> Faction;
@@ -350,6 +361,14 @@ public:
 	UFUNCTION()
 	void OnRep_Ensnared();
 
+	// Lies at a shelter and waits for the others, or is awake and has agreed.
+	UPROPERTY(ReplicatedUsing = OnRep_LiesDown)
+	bool bLiesDown = false;
+	UPROPERTY(Replicated)
+	bool bAgreesToNight = false;
+	UFUNCTION()
+	void OnRep_LiesDown();
+
 	// Server. False: nothing to hold on to (dead, or in the saddle).
 	bool Ensnare(float Seconds);
 	void ShakeOffSnare();
@@ -383,6 +402,8 @@ public:
 	// HandleTalk on the authority; the reply comes back to the open menu.
 	// Cmd is an EQRColonistTalkCmd (QRNPCColonist.h).
 	void RequestColonistTalk(AQRNPCColonist* Colonist, uint8 Cmd);
+	// Host: what they answer, into this player's open talk menu.
+	void ReplyFrom(AQRNPCColonist* Colonist, const FText& Reply);
 
 	// Fire the equipped weapon along the camera forward vector. Local
 	// caller (input event); routes through Server_Fire on a client.
@@ -449,7 +470,7 @@ public:
 	void TryDropHeld();
 
 	UFUNCTION(Server, Reliable)
-	void Server_DropHeld();
+	void Server_DropHeld(int32 Number, UQRItemInstance* Seen);   // Number: UQRInventoryComponent::Ask
 
 	// "Use" the held item via right-mouse. Press/release pair lets
 	// weapons hold-to-aim while consumables fire once on press.
@@ -457,7 +478,7 @@ public:
 	void TryUseHeld(bool bPressed);
 
 	UFUNCTION(Server, Reliable)
-	void Server_UseHeld(bool bPressed);
+	void Server_UseHeld(int32 Number, bool bPressed);
 
 	// Widget classes spawned for the local player on BeginPlay. Default to
 	// the C++ HUD / browser; override in BP to swap in a designer-authored
@@ -639,6 +660,29 @@ public:
 
 	// Server: who or what hurt this person within the last Seconds.
 	AActor* HurtLately(double Seconds) const;
+	// Host. Seconds since a blow meant for them, and since they were in a fight
+	// at all: a blow, a shot of their own, or somebody after them right now (0).
+	double SecondsSinceHurt() const;
+	double SecondsSinceFight() const;
+	// ── Sleeping (QRCharacterCamp.cpp, UQRNightDirector) ────
+	// What the hours ahead take out of this body.
+	struct FNightCost
+	{
+		float Hours = 0.f, Food = 0.f, Water = 0.f, IllFood = 0.f, IllWater = 0.f;
+		double Seconds = 0.;
+		bool bNight = false;
+	};
+	// Host. Empty = this person can let the hours pass now, else what to do
+	// first. Shelter: where they lie down; none: they stay awake.
+	FString WhyNotRest(const class AQRFieldShelter* Shelter, FNightCost& Out) const;
+	void SpendRest(const FNightCost& Cost, bool bAsleep);
+	void SetNightPart(bool bLies, bool bAgrees);
+	bool LiesDown() const { return bLiesDown; }
+	bool AgreesToNight() const { return bAgreesToNight; }
+
+	// Host. Somebody near means this person harm, or did a moment ago: getting
+	// things out of the pack takes time then (QRReachRules.h).
+	static bool HasToHurry(const AActor* Who);
 
 	// Server: a blow of their own that the animals heard; a guest's noise bar jumps.
 	UFUNCTION(Client, Unreliable)
@@ -654,11 +698,11 @@ public:
 
 private:
 	UFUNCTION(Server, Reliable)
-	void Server_Interact(AActor* Target);
+	void Server_Interact(int32 Number, AActor* Target);
 
 	// Colonist talk RPCs (Cmd is an EQRColonistTalkCmd).
 	UFUNCTION(Server, Reliable)
-	void Server_ColonistTalk(AQRNPCColonist* Colonist, uint8 Cmd);
+	void Server_ColonistTalk(int32 Number, AQRNPCColonist* Colonist, uint8 Cmd);
 	UFUNCTION(Client, Reliable)
 	void Client_ColonistReply(AQRNPCColonist* Colonist, const FText& Reply);
 	void DoColonistTalk(AQRNPCColonist* Colonist, uint8 Cmd);
@@ -706,8 +750,8 @@ private:
 	void RedrawBarSoon();
 
 	UFUNCTION(Server, Reliable)
-	void Server_UseItem(UQRItemInstance* Item);
-	void UseItem(UQRItemInstance* Item);
+	void Server_UseItem(int32 Number, UQRItemInstance* Item);
+	void UseItem(UQRItemInstance* Item, bool bOutOfPack = false);
 	// Spends one of a used stack and lets the hotbar move on.
 	void SpendOne(UQRItemInstance* Item);
 
@@ -754,8 +798,14 @@ private:
 	void StopSprint();
 	void UpdateSprint(float DeltaTime);
 	void ApplySprint(bool bSprint);
+	// The pace a guest's machine moves its own body at, sent in step with its
+	// moves, and the host's word when it does not allow that (QRPaceRules.h).
 	UFUNCTION(Server, Reliable)
-	void Server_SetSprinting(bool bSprint);
+	void Server_Pace(bool bRuns, uint8 Share);
+	UFUNCTION(Client, Reliable)
+	void Client_Overruled(bool bMayRun, uint8 Share);
+	QRPace::FJudge PaceJudge;     // host, one per guest's body
+	QRPace::FWalker PaceWalker;   // guest, own body
 	bool bSprintHeld = false;
 	QRSurvivalRules::FBreath Breath;
 	float LoadRatio() const;
@@ -796,6 +846,12 @@ private:
 	void TickFieldStudy(float DeltaSeconds);
 	void TickFirstNight(float DeltaSeconds);
 	void RestAtShelter(class AQRFieldShelter* Shelter);
+	// This machine: the eyes go down with a body that lies down, and up again.
+	void SettleEyes(float DeltaSeconds);
+	// Y: yes to the night somebody else asks for; again: no, or gets up.
+	void OnNightKeyPressed();
+	UFUNCTION(Server, Reliable)
+	void Server_AnswerNight(bool bYes);
 	void RecordCampTask(FName Task);
 	TWeakObjectPtr<AQRFieldShelter> PendingRest;
 	double RestConfirmUntil = 0.;
@@ -1066,6 +1122,10 @@ private:
 	// Third-person single-node anim: swap idle/walk/run/crouch on velocity
 	// edges. Token stops PlayAnimation restarting the current loop.
 	void TickThirdPersonAnim();
+public:
+	// Another body mesh was put on: its clip starts from nothing.
+	void RestartBodyClip() { TPLastPlayed.Reset(); }
+private:
 	UPROPERTY()
 	TSoftObjectPtr<UAnimSequence> TPLastPlayed;
 	// QRLocomotion::EGait of the last third-person pick, for hysteresis.

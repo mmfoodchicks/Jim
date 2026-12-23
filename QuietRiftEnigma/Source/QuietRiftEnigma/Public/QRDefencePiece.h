@@ -65,8 +65,9 @@ public:
 	bool Supplied() const;
 	// One armful from the depots in reach, when something is short.
 	bool TopUp();
-	// Rounds of this kind; how many there were, at most Count.
-	int32 TakeRounds(FName Rounds, int32 Count);
+	// Rounds of this gun; how many there were, at most Count, and how they are
+	// loaded. Without OutLoad only good ones are taken.
+	int32 TakeRounds(FName Rounds, int32 Count, FName* OutLoad = nullptr);
 	int32 RoundsOf(FName Rounds) const;
 	// One helping or dressing used by somebody sheltering here.
 	bool Use(QRDefence::Good What);

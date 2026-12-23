@@ -14,6 +14,7 @@
 #include "QRMicroResearchRules.h"
 #include "QRPowerPiece.h"
 #include "QRCartographyBoard.h"
+#include "QRWashStand.h"
 #include "QREscapeCraft.h"
 #include "QRBuildTypes.h"
 #include "QRBuildModeComponent.h"
@@ -93,6 +94,8 @@ namespace QRResearchView
 		}
 		const FName Board = Build ? Build->RequiredResearchFor(AQRCartographyBoard::PieceId()) : AQRCartographyBoard::TechId();
 		if (!Board.IsNone()) Out.FindOrAdd(Board).AddUnique(AQRCartographyBoard::Plan().DisplayName.ToString());
+		const FName Wash = Build ? Build->RequiredResearchFor(AQRWashStand::PieceId()) : AQRWashStand::TechId();
+		if (!Wash.IsNone()) Out.FindOrAdd(Wash).AddUnique(AQRWashStand::Plan().DisplayName.ToString());
 		const FName Craft = Build ? Build->RequiredResearchFor(AQREscapeCraft::PieceId()) : AQREscapeCraft::TechId();
 		if (!Craft.IsNone()) Out.FindOrAdd(Craft).AddUnique(AQREscapeCraft::Plan().DisplayName.ToString());
 		Known.Add(TEXT("Station.CartographyBoard"));

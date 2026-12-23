@@ -68,4 +68,4 @@ edge and sets at the left.
 ## Open
 
 - The wall of the board shows blank sheets, not the real map (art list).
-- The late-game HUD map (needs research, an engineer and power) is on the backlog.
+- The late-game HUD map is made: the Map Eyepiece, report 30.

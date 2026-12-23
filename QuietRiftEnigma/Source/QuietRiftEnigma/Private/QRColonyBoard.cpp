@@ -15,6 +15,7 @@
 #include "QRInventoryComponent.h"
 #include "QRItemDefinition.h"
 #include "QRItemInstance.h"
+#include "QRLegacyDirector.h"
 #include "QRMissionDirector.h"
 #include "QRMissionQuests.h"
 #include "QRMissionRules.h"
@@ -354,12 +355,15 @@ void UQRColonyBoardComponent::GetLifetimeReplicatedProps(TArray<FLifetimePropert
 	DOREPLIFETIME(UQRColonyBoardComponent, CrewRequest);
 	DOREPLIFETIME(UQRColonyBoardComponent, bSurveyOpen);
 	DOREPLIFETIME(UQRColonyBoardComponent, Story);
+	DOREPLIFETIME(UQRColonyBoardComponent, Legacy);
 	DOREPLIFETIME(UQRColonyBoardComponent, Foods);
 	DOREPLIFETIME(UQRColonyBoardComponent, Pens);
 	DOREPLIFETIME(UQRColonyBoardComponent, Animals);
 	DOREPLIFETIME(UQRColonyBoardComponent, Hunters);
+	DOREPLIFETIME(UQRColonyBoardComponent, Night);
 	DOREPLIFETIME(UQRColonyBoardComponent, Raids);
 	DOREPLIFETIME(UQRColonyBoardComponent, Quests);
+	DOREPLIFETIME(UQRColonyBoardComponent, Grids);
 }
 
 UQRColonyBoardComponent* UQRColonyBoardComponent::Get(const UObject* WorldContext)
@@ -395,10 +399,20 @@ UQRColonyRelayComponent* UQRColonyRelayComponent::For(const AQRCharacter* Player
 	return Player ? Player->FindComponentByClass<UQRColonyRelayComponent>() : nullptr;
 }
 
-void UQRColonyRelayComponent::Server_Order_Implementation(AActor* Site,uint8 Action,AActor* Subject,FGuid Item,FName Record)
+void UQRColonyRelayComponent::Server_Order(AActor* Site,uint8 Action,AActor* Subject,FGuid Item,FName Record)
+{
+	// Two quick presses on "one more" are two orders, so none is held back.
+	const AQRCharacter* Player=Cast<AQRCharacter>(GetOwner());
+	const int32 Number=Player && Player->Inventory ? Player->Inventory->Ask(nullptr) : 0;
+	if (Number) Server_NumberedOrder(Number,Site,Action,Subject,Item,Record);
+}
+
+void UQRColonyRelayComponent::Server_NumberedOrder_Implementation(int32 Number,AActor* Site,uint8 Action,AActor* Subject,FGuid Item,FName Record)
 {
 	AQRCharacter* Player=Cast<AQRCharacter>(GetOwner());
-	if (!Player) return;
+	if (!Player || !Player->Inventory) return;
+	// Done before, or a flood of them. The panel hears about it either way.
+	if (!Player->Inventory->Accept(Number)) { Client_Answer(TEXT("Not so fast. Try that again."),false); return; }
 	if (Action==UQRFoodLore::Study) { if (UQRMissionQuests* Side=UQRMissionQuests::Get(this)) Side->NoteStudy(Player,Site); }
 	if (UQRFoodLore::Handle(Player,Action,Site,Item)) return;   // needs no station, answers by itself
 	bool bDone=false;
@@ -489,6 +503,7 @@ void UQRMissionDirector::PublishBoard()
 	Board->Lines=MoveTemp(Fresh);
 	Board->bSurveyOpen=!Game->bCreativeMode && !Game->IsMissionComplete(TEXT("FIELD_FIRST_SPECIES"));
 	if (Story) Story->Publish(Board->Story);
+	if (const UQRLegacyDirector* Legacy=UQRLegacyDirector::Get(this)) Legacy->Publish(Board->Legacy);
 	if (UQRFoodLore* Lore=UQRFoodLore::Get(this)) Lore->Publish(Board->Foods);
 	if (UQRPenDirector* Pens=UQRPenDirector::Get(this)) Pens->Publish(Board->Pens,Board->Animals);
 	if (const UQRPredatorDirector* Wild=UQRPredatorDirector::Get(this)) Board->Hunters=Wild->Describe();

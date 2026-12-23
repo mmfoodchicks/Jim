@@ -97,6 +97,17 @@ stops the game from running. Add a line whenever code ships with a stand-in.
 | Stack of wood that can be lit | 2.2 m | `SingleLog1` with the medium fire |
 | Vaultback Dray lying on one knee | a pose | the standing Dray |
 | Smoke of a small fire seen from far away; a small camp fire beside a survivor | 30 m high; 0.5 m | nothing, a line of text and the tracker's marker |
+| Box or mark for rough and for match rounds | as the good rounds | the good round; the word before the name tells them apart |
+| Wash Stand with bowl and mirror | 88 x 50 x 184 cm | logs, planks, a grey cylinder and a plate |
+| Map Eyepiece | 6 cm | the red dot sight |
+| Silted water intake; loose slope to shore up | 1.6 m; 2 m | `SM_Debris_Dry_Rocks1`; `SingleLog1` |
+| Signal mast with a bell; boundary light on a pole, both also lying down | 2.4 m; 1.6 m | `SM_antenna_01` |
+| Ammunition crate of the Concordat; raiders' crate and a store under a tarp | 0.9 m; 1.0 and 1.1 m | `SM_Crate_01a`, no tarp |
+| Humming device, power feed box, bright lamp | 1.3 m, 0.9 m, 0.9 m | `SM_Device01` |
+| Case of notes; isolator | 0.4 m; 0.5 m | `SM_TEC_DATA_CORE`; `SM_CON_FUSE_LINK` |
+| Camp of a handful of people who left the colony: lean-tos, a fire, a rope with washing | about 10 m across | the forward post of the other camps, 16 m |
+| Smoke over a camp of our own people, seen from far away | 30 m high | a line of text and the map mark |
+| Drawing for the journal page "What remains": an empty camp | journal page | text only |
 
 ### Remnant sites (all of it is engine cubes in the `SM_REM_STR_*` materials today)
 
@@ -113,6 +124,10 @@ stops the game from running. Add a line whenever code ships with a stand-in.
 | Burned-out site: split slabs, scorched ground | the whole 60 m |
 | Language Fragment, Thermal Stabilizer, Remnant Power Core, hand size and set in a relay | other Remnant artifacts today |
 | Relay: box with a tray, screen, mast | 105 cm; 120 cm; 430 cm; pack pieces today |
+| Two Capacitor Banks, and two Heatsink Blocks, fitted into the relay | 36 cm; `SM_TEC_DATA_CORE` today |
+| A site that is held: something between the relay and the middle that shows how firmly | whole site; only its lit or dark state today |
+| A site after it was quieted for good | whole site; the same stones, dark and open, today |
+| Somebody working at a relay (animation), with a weapon at hand | they stand there today |
 | Garrison: paper chest, flags, barricades, a uniform of the capital's own | 78 cm; 320 cm; 220 cm; pack pieces and raider dress today |
 | Map board | 1.8 x 2.1 m on two posts, pinned papers. The big sheet needs its own material slot with a texture parameter, so the real map can be drawn on it | planks and logs from a Fab pack, blank tan sheets |
 
@@ -134,6 +149,10 @@ canopy, the moon and Jupiter as seen from orbit. Names and rules:
 | Hunter's clothes | the scout's today |
 | Game carried home over the shoulder, a pack on somebody who leaves | about 0.8 x 0.4 x 0.3 m; 0.5 x 0.35 x 0.6 m; the satchel today |
 | Motions: aim and draw for bow, crossbow and rifle, cutting up a kill, stirring a pot, mending at a bench | the melee swing and the standing pose today |
+| Feminine kit as pieces `SKM_QRF_*` for the 169 cm body; `SKM_QRM_Head_02..`, `SKM_QRM_Hair_01..`, `SKM_QRM_Beard_01..` for the masculine one | the creator lists them by itself once files with these names exist |
+| Courier of the Concordat | the raiders' dark kit today |
+| Lying down, asleep, getting up (third person) | the standing body laid on its back today |
+| A hand in the pack (first person), 2 to 3 seconds | a bar and a line on the HUD today |
 
 ## Weather
 
@@ -166,4 +185,6 @@ canopy, the moon and Jupiter as seen from orbit. Names and rules:
 | Smoke arrow hissing, an EMP pulse with a falling hum, frost cracking | a whoosh; a menu sound slowed down; nothing |
 | A quiet drone for each Remnant site, its change of state, the eye's strike, the heart being cut out | sounds from the free pack |
 | Relay hum, a report coming in | nothing |
+| A held site pushing back, the answer, taking hold of the sites, all sites ending at once (1 to 6 s) | `Magical_Interface_8-1` for the push; only the sound of a changed state for the others |
+| A bell on a mast, somebody at the gate, a rustle of cloth in a pack, falling asleep and waking | text only, or nothing |
 | Voices for the story | text only |

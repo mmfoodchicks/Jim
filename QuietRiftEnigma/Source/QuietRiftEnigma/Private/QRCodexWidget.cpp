@@ -6,6 +6,7 @@
 #include "QRCodexSubsystem.h"
 #include "QRCharacter.h"
 #include "QRColonyBoardComponent.h"
+#include "QRLegacyRules.h"
 #include "QRRemnantSite.h"
 #include "QRStoryDirector.h"
 #include "QRStoryText.h"
@@ -150,6 +151,28 @@ namespace QRJournal
 		}
 	}
 
+	// People who break away, and what is left of a colony that ended. Off the
+	// board too, with the story or without it (UQRLegacyDirector writes them).
+	const FName LeftId(TEXT("QRLegacy_Left"));
+	const FName RemainsId(TEXT("QRLegacy_Remains"));
+	bool IsRecord(FName Id) { return Id==LeftId || Id==RemainsId || Id==TrailId; }
+	void LegacyPages(const UQRColonyBoardComponent* Board,TArray<FQRCodexEntry>& Out)
+	{
+		if (!Board) return;
+		const FQRLegacyBoard& Told=Board->Legacy;
+		const auto Add=[&Out](FName Id,const TCHAR* Heading)
+		{
+			FQRCodexEntry E;
+			E.Id=Id;
+			E.Category=StorySection;
+			E.DisplayName=FText::FromString(Heading);
+			E.State=State::Known;
+			Out.Add(E);
+		};
+		if (!Told.Trouble.IsEmpty() || !Told.Camps.IsEmpty()) Add(LeftId,TEXT("People who break away"));
+		if (!Told.Page.IsEmpty()) Add(RemainsId,TEXT("What remains"));
+	}
+
 	// Raids: one page each, the newest first, off the replicated board as well
 	// (UQRDefenceDirector writes them).
 	const FName RaidSection(TEXT("Raids"));
@@ -235,6 +258,7 @@ namespace QRJournal
 	{
 		TArray<FQRCodexEntry> Result;
 		StoryPages(UQRColonyBoardComponent::Get(Book),Result);
+		LegacyPages(UQRColonyBoardComponent::Get(Book),Result);
 		RaidPages(UQRColonyBoardComponent::Get(Book),Result);
 		for (const auto& Page : Guides)
 		{
@@ -398,7 +422,7 @@ void UQRCodexWidget::RefreshEntryList()
 	for (const auto& E : Entries)
 	{
 		const bool bChapter = QRJournal::StoryIndex(E.Id)!=INDEX_NONE;
-		const bool bGuide = bChapter || QRJournal::RaidIndex(E.Id)!=INDEX_NONE || QRJournal::Guide(E.Id)!=nullptr;
+		const bool bGuide = bChapter || QRJournal::IsRecord(E.Id) || QRJournal::RaidIndex(E.Id)!=INDEX_NONE || QRJournal::Guide(E.Id)!=nullptr;
 		if (bGuide) ++GuideCount;
 		else if (E.State>=EQRCodexDiscoveryState::Known) ++Complete;
 		auto* B = WidgetTree->ConstructWidget<UQRCodexCategoryButton>(UQRCodexCategoryButton::StaticClass());
@@ -408,7 +432,7 @@ void UQRCodexWidget::RefreshEntryList()
 		auto* Card = QRFieldMenu::Card(WidgetTree,B);
 		QRFieldMenu::Wrap(WidgetTree,Card,Title(E),15,QRFieldUI::Paper,3);
 		QRFieldMenu::Wrap(WidgetTree,Card,QRJournal::Label(E.Category)+TEXT("    /    ")+(bChapter ? (E.State>=EQRCodexDiscoveryState::Known ? TEXT("Done") : TEXT("Now")) : !bGuide ? Stage(E.State) :
-			QRJournal::RaidIndex(E.Id)!=INDEX_NONE ? TEXT("Report") : TEXT("Guide")),
+			QRJournal::IsRecord(E.Id) ? TEXT("Record") : QRJournal::RaidIndex(E.Id)!=INDEX_NONE ? TEXT("Report") : TEXT("Guide")),
 			11,E.State>=EQRCodexDiscoveryState::Known ? QRFieldUI::Dawn : QRFieldUI::Ice);
 		EntryList->AddChild(B);
 	}
@@ -472,6 +496,29 @@ void UQRCodexWidget::ShowDetail()
 		for (const FString& Line : Told->Lines) QRFieldMenu::Wrap(WidgetTree,Body,Line,16,QRFieldUI::Paper,8);
 		if (Told->Advice.Num()>0) QRFieldMenu::Wrap(WidgetTree,Body,TEXT("BEFORE THE NEXT ONE"),12,QRFieldUI::Ice,6,90);
 		for (const FString& Line : Told->Advice) QRFieldMenu::Wrap(WidgetTree,Body,Line,15,QRFieldUI::Paper,8);
+		return;
+	}
+	if (SelectedId==QRJournal::LeftId || SelectedId==QRJournal::RemainsId)
+	{
+		const UQRColonyBoardComponent* Told=UQRColonyBoardComponent::Get(this);
+		if (!Told) return;
+		const FQRLegacyBoard& Legacy=Told->Legacy;
+		const bool bRemains=SelectedId==QRJournal::RemainsId;
+		QRFieldMenu::Wrap(WidgetTree,Body,bRemains ? FString::Printf(TEXT("THE COLONY    /    DAY %d"),Legacy.EndDay) : FString(TEXT("THE COLONY    /    ITS PEOPLE")),
+			12,QRFieldUI::Dawn,6,90);
+		QRFieldMenu::Wrap(WidgetTree,Body,bRemains ? TEXT("What remains") : TEXT("People who break away"),21,QRFieldUI::Paper,12);
+		Body->AddChildToVerticalBox(QRFieldUI::Rule(WidgetTree,QRFieldUI::Dawn,2));
+		if (bRemains)
+		{
+			for (const FString& Line : Legacy.Page) QRFieldMenu::Wrap(WidgetTree,Body,Line,16,QRFieldUI::Paper,10);
+			QRFieldMenu::Wrap(WidgetTree,Body,UTF8_TO_TCHAR(QRLegacy::PageFooter(Legacy.bOver)),14,QRFieldUI::Soft,8);
+			return;
+		}
+		if (!Legacy.Trouble.IsEmpty()) QRFieldMenu::Wrap(WidgetTree,Body,Legacy.Trouble,16,QRFieldUI::Paper,10);
+		if (Legacy.Ways.Num()>0) QRFieldMenu::Wrap(WidgetTree,Body,TEXT("WHAT WOULD KEEP THEM"),12,QRFieldUI::Ice,6,90);
+		for (const FString& Line : Legacy.Ways) QRFieldMenu::Wrap(WidgetTree,Body,Line,15,QRFieldUI::Paper,8);
+		if (Legacy.Camps.Num()>0) QRFieldMenu::Wrap(WidgetTree,Body,TEXT("THOSE WHO WENT"),12,QRFieldUI::Ice,6,90);
+		for (const FString& Line : Legacy.Camps) QRFieldMenu::Wrap(WidgetTree,Body,Line,15,QRFieldUI::Paper,8);
 		return;
 	}
 	if (SelectedId==QRJournal::TrailId)
@@ -603,7 +650,8 @@ void UQRCodexWidget::ShowStoryPage(UVerticalBox* Body)
 		QRFieldMenu::Wrap(WidgetTree,Body,Help,15,QRFieldUI::Paper,10);
 	}
 	if (QRStory::IsWay(Index))
-		QRFieldMenu::Wrap(WidgetTree,Body,TEXT("One of three ways to the council: a signal, a craft, or a camp that lasts. Any one of them opens it, and the others stay open until the council has chosen."),13,QRFieldUI::Soft);
+		QRFieldMenu::Wrap(WidgetTree,Body,TEXT("There are several ways to the council: a signal, a craft, a camp that lasts, or knowing what the Remnant sites answer to. Any one of them opens it, and the others stay open until the council has chosen."),13,QRFieldUI::Soft);
+	if (Index==QRStory::RootHold) ShowUndertaking(Body);
 	if (Index!=QRStory::Council) return;
 
 	// The council. Every course is named; only one the camp can really
@@ -612,7 +660,7 @@ void UQRCodexWidget::ShowStoryPage(UVerticalBox* Body)
 	if (!CouncilNotice.IsEmpty()) QRFieldMenu::Wrap(WidgetTree,Body,CouncilNotice,15,QRFieldUI::Dawn,10);
 	if (bCouncilDone || Told.Ending!=0) return;
 	QRFieldMenu::Wrap(WidgetTree,Body,TEXT("This cannot be taken back. Everyone in the camp lives with it."),14,QRFieldUI::Soft,10);
-	for (const QRStory::Ending Path : {QRStory::Ending::Settlement,QRStory::Ending::Rescue,QRStory::Ending::Escape})
+	for (const QRStory::Ending Path : {QRStory::Ending::Settlement,QRStory::Ending::Rescue,QRStory::Ending::Escape,QRStory::Ending::RootCause})
 	{
 		const FString Name=QRStoryText::Words(QRStory::EndingName(Path));
 		if (const char* Why=QRStory::EndingBlock(Path,QRStory::Mask(Told.Finished)))
@@ -621,23 +669,91 @@ void UQRCodexWidget::ShowStoryPage(UVerticalBox* Body)
 			QRFieldMenu::Wrap(WidgetTree,Body,QRStoryText::Words(Why),13,QRFieldUI::Soft,10);
 			continue;
 		}
-		auto* Choice=WidgetTree->ConstructWidget<UQRCodexCategoryButton>(UQRCodexCategoryButton::StaticClass());
-		Choice->Course=uint8(Path);
-		Choice->Owner=this;
-		QRFieldUI::Style(Choice,QRFieldUI::Action);
-		auto* Face=QRFieldMenu::Card(WidgetTree,Choice);
-		QRFieldMenu::Wrap(WidgetTree,Face,Name,16,QRFieldUI::Paper,2);
-		QRFieldMenu::Wrap(WidgetTree,Face,QRStoryText::Words(QRStory::EndingPromise(Path)),13,QRFieldUI::Ice);
-		Body->AddChildToVerticalBox(Choice)->SetPadding(FMargin(0,0,0,10));
+		AddOrder(Body,uint8(Path),Name,QRStoryText::Words(QRStory::EndingPromise(Path)));
 	}
+}
+
+// A button that sends something to the host: a choice of the council, or an order.
+UQRCodexCategoryButton* UQRCodexWidget::AddOrder(UVerticalBox* Body, uint8 Course, const FString& Title, const FString& Line)
+{
+	auto* Choice=WidgetTree->ConstructWidget<UQRCodexCategoryButton>(UQRCodexCategoryButton::StaticClass());
+	Choice->Course=Course;
+	Choice->Owner=this;
+	QRFieldUI::Style(Choice,QRFieldUI::Action);
+	auto* Face=QRFieldMenu::Card(WidgetTree,Choice);
+	QRFieldMenu::Wrap(WidgetTree,Face,Title,16,QRFieldUI::Paper,2);
+	if (!Line.IsEmpty()) QRFieldMenu::Wrap(WidgetTree,Face,Line,13,QRFieldUI::Ice);
+	Body->AddChildToVerticalBox(Choice)->SetPadding(FMargin(0,0,0,10));
+	return Choice;
+}
+
+// All at Once: the three ways with their prices, and the sites one by one with
+// who keeps them. Everything here was worked out by the host.
+void UQRCodexWidget::ShowUndertaking(UVerticalBox* Body)
+{
+	using EOrder=UQRStoryDirector::EOrder;
+	const UQRColonyBoardComponent* Board=UQRColonyBoardComponent::Get(this);
+	if (!Board) return;
+	const FQRRootBoard& Told=Board->Story.Root;
+	LiveWords=QRStoryText::RootWords(Board->Story);
+	if (!OrderNotice.IsEmpty()) QRFieldMenu::Wrap(WidgetTree,Body,OrderNotice,15,QRFieldUI::Dawn,10);
+
+	const bool bRuns=Told.Stage==uint8(QRRoot::EStage::Running);
+	QRFieldMenu::Wrap(WidgetTree,Body,bRuns ? TEXT("THE WAY YOU CHOSE") : TEXT("THREE WAYS TO GO ABOUT IT"),12,QRFieldUI::Ice,6,90);
+	for (int32 I=1; I<int32(QRRoot::EWay::Count); ++I)
+	{
+		const QRRoot::FWay& Way=QRRoot::Of(QRRoot::EWay(I));
+		const FString Name=QRStoryText::Words(Way.Name), Price=QRStoryText::Words(Way.What), After=TEXT("Afterwards: ")+QRStoryText::Words(Way.After);
+		const FString Shut=Told.Shut.IsValidIndex(I) ? Told.Shut[I] : FString();
+		if (Told.Way==I)
+		{
+			QRFieldMenu::Wrap(WidgetTree,Body,Name+TEXT("    /    chosen"),16,QRFieldUI::Paper,2);
+			QRFieldMenu::Wrap(WidgetTree,Body,Price,14,QRFieldUI::Paper,2);
+			QRFieldMenu::Wrap(WidgetTree,Body,After,14,QRFieldUI::Paper,12);
+		}
+		else if (bRuns) continue;
+		else if (!Shut.IsEmpty())
+		{
+			QRFieldMenu::Wrap(WidgetTree,Body,Name,15,QRFieldUI::Soft,2);
+			QRFieldMenu::Wrap(WidgetTree,Body,Shut,13,QRFieldUI::Soft,12);
+		}
+		else AddOrder(Body,UQRStoryDirector::OrderOf(EOrder::Choose,I),Name,Price+TEXT(" ")+After);
+	}
+
+	QRFieldMenu::Wrap(WidgetTree,Body,TEXT("THE SITES YOU KNOW"),12,QRFieldUI::Ice,6,90);
+	if (Told.Sites.IsEmpty()) QRFieldMenu::Wrap(WidgetTree,Body,TEXT("None yet."),14,QRFieldUI::Soft,10);
+	for (const FQRRootRow& Site : Told.Sites)
+	{
+		QRFieldMenu::Wrap(WidgetTree,Body,Site.Name,16,QRFieldUI::Paper,2);
+		QRFieldMenu::Wrap(WidgetTree,Body,Site.Words,14,Site.Orders ? QRFieldUI::Paper : QRFieldUI::Soft,Site.Orders ? 6 : 12);
+		if (Site.Orders & 1) AddOrder(Body,UQRStoryDirector::OrderOf(EOrder::Send,Site.Number),TEXT("Send somebody to keep it"),
+			TEXT("Whoever suits the work best and can be spared goes there on foot."));
+		if (Site.Orders & 2) AddOrder(Body,UQRStoryDirector::OrderOf(EOrder::Home,Site.Number),TEXT("Call everybody home from there"),FString());
+	}
+}
+
+void UQRCodexWidget::NativeTick(const FGeometry& Geometry, float DeltaTime)
+{
+	Super::NativeTick(Geometry,DeltaTime);
+	LiveCheck-=DeltaTime;
+	if (LiveCheck>0.f || !Detail) return;
+	LiveCheck=2.f;
+	if (QRJournal::StoryIndex(SelectedId)!=QRStory::RootHold) return;
+	const UQRColonyBoardComponent* Board=UQRColonyBoardComponent::Get(this);
+	if (!Board || QRStoryText::RootWords(Board->Story)==LiveWords) return;
+	const float Offset=Detail->GetScrollOffset();
+	ShowDetail();
+	LiveWords=QRStoryText::RootWords(Board->Story);
+	Detail->SetScrollOffset(Offset);
 }
 
 void UQRCodexWidget::CommitCourse(uint8 Course)
 {
 	UQRColonyRelayComponent* Relay=UQRColonyRelayComponent::For(Cast<AQRCharacter>(GetOwningPlayerPawn()));
+	bOrderAsked=Course>=uint8(UQRStoryDirector::EOrder::Choose);
 	if (!Relay)
 	{
-		CouncilNotice=TEXT("The camp cannot hear you right now. Try again in a moment.");
+		(bOrderAsked ? OrderNotice : CouncilNotice)=TEXT("The camp cannot hear you right now. Try again in a moment.");
 		ShowDetail();
 		return;
 	}
@@ -651,9 +767,15 @@ void UQRCodexWidget::HandleCouncilAnswer(const FString& Message, bool bDone)
 	// The same line carries settlement orders; only our own question is ours.
 	if (!bCouncilAsked) return;
 	bCouncilAsked=false;
-	bCouncilDone=bDone;
-	CouncilNotice=Message;
+	if (bOrderAsked) OrderNotice=Message;
+	else
+	{
+		bCouncilDone=bDone;
+		CouncilNotice=Message;
+	}
+	const float Offset=Detail && bOrderAsked ? Detail->GetScrollOffset() : 0.f;
 	ShowDetail();
+	if (Offset>0.f) Detail->SetScrollOffset(Offset);
 }
 
 void UQRCodexWidget::HandleClose()

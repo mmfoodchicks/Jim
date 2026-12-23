@@ -88,6 +88,26 @@ int main()
 	assert(Fouling(ESky::DustStorm,1.f,0.f)==2.f && Sight(ESky::IceFog,1.f)<Sight(ESky::DustStorm,1.f));
 	assert(Jams(ESky::MagneticStorm,.5f) && !Jams(ESky::MagneticStorm,.4f) && !Jams(ESky::DustStorm,1.f));
 
+	// People's eyes: 13 m or so in the thickest fog, what stands before them
+	// always, clear air changes nothing, and a lamp helps till it is thick.
+	assert(SeenAt(5000.f,1.f)==5000.f && SeenAt(900.f,Sight(ESky::IceFog,1.f))==900.f);
+	for (int K=0; K<=Kinds; ++K)
+		for (float Cm=300.f; Cm<=30000.f; Cm+=700.f)
+		{
+			const float Seen=SeenAt(Cm,Sight(ESky(K),1.f));
+			assert(Seen<=Cm && Seen>=std::min(Cm,1200.f));
+		}
+	assert(SeenAt(5000.f,Sight(ESky::IceFog,1.f))<1600.f);
+	assert(Sight(ESky::IceFog,1.f)<Blind && Sight(ESky::DustStorm,1.f)<Blind && Sight(ESky::VentEruption,1.f)>=Blind);
+
+	// Who goes in: from two fifths up, for what hurts. Fog only stops the
+	// scouts, heat and a magnetic storm nobody.
+	assert(DrivesIn(ESky::DustStorm,.4f) && DrivesIn(ESky::AcidRain,1.f) && DrivesIn(ESky::VentEruption,.5f));
+	assert(!DrivesIn(ESky::DustStorm,.39f) && !DrivesIn(ESky::IceFog,1.f) && HoldsUp(ESky::IceFog,.4f));
+	assert(!HoldsUp(ESky::HeatWave,1.f) && !HoldsUp(ESky::MagneticStorm,1.f) && !HoldsUp(ESky::Clear,1.f));
+	assert(StormRisk(-1.)==0. && StormRisk(2.)>.05 && StormRisk(2.)<.07 && StormRisk(400.)<=.2);
+	assert(NoRoofMorale<0.f && NoRoofMorale>=-5.f);
+
 	// Beds: an average acid rain costs a third, the worst one stops at the cap,
 	// what grows here anyway shrugs most of it off.
 	const float Acid=CropHarm(ESky::AcidRain,.65f,false,false)*5.f;

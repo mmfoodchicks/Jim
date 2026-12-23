@@ -196,7 +196,10 @@ namespace QRCamp
 	// and when so few are left that it cannot be held. They walk to the
 	// player's camp and ask to be let in (UQRNeighbourDirector).
 	// The most pressing reason first: one camp's people go at a time.
-	enum class Why : unsigned char { Fallen, Leader, Hunger, Count };
+	// Home: they once left this colony and want to come back. Empty: nobody
+	// lives in the colony any more, and they would like to (UQRLegacyDirector
+	// sends those two).
+	enum class Why : unsigned char { Fallen, Leader, Hunger, Home, Empty, Count };
 
 	constexpr int   FallenAt     = 2;      // this few left: the camp is given up
 	constexpr int   HungryLeavers = 3;     // this many gone from hunger make a group
@@ -257,6 +260,10 @@ namespace QRCamp
 			"Our leader is dead, and the ones who are left fight over what there is. We walked out at night." },
 		{ "Please. We have not eaten in two days. Will you let us in?",
 			"There was nothing left to eat. Nobody stopped us when we went." },
+		{ "You know us. We hear it is different here now. Will you have us back?",
+			"We said we were better off without you. We were not. What drove us out is put right, people say, and out there every night is long." },
+		{ "There was no smoke over this place for days. Does anybody still live here? We would light the fire again, if you let us.",
+			"We were looking for a roof. Walls, beds, a hearth, and nobody in it. It would be a shame to leave that to the wind." },
 	};
 	static_assert(sizeof(Reasons)/sizeof(Reasons[0])==int(Why::Count));
 	constexpr const WhyRow& Of(Why W) { return Reasons[int(W)<int(Why::Count) ? int(W) : 0]; }

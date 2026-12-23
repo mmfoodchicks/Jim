@@ -211,12 +211,12 @@ void AQRCharacter::RequestUseItem(UQRItemInstance* Item)
 {
 	if (!Item || AreControlsLocked()) return;
 	if (HasAuthority()) UseItem(Item);
-	else Server_UseItem(Item);
+	else if (const int32 Number = Inventory ? Inventory->Ask(Item) : 0) Server_UseItem(Number, Item);
 }
 
-void AQRCharacter::Server_UseItem_Implementation(UQRItemInstance* Item)
+void AQRCharacter::Server_UseItem_Implementation(int32 Number, UQRItemInstance* Item)
 {
-	UseItem(Item);
+	if (Inventory && Inventory->Accept(Number)) UseItem(Item);
 }
 
 void AQRCharacter::SpendOne(UQRItemInstance* Item)
@@ -224,12 +224,17 @@ void AQRCharacter::SpendOne(UQRItemInstance* Item)
 	if (Inventory && Inventory->ConsumeInstance(Item, 1) && !Item->IsValid() && Hotbar) Hotbar->ForgetInstance(Item);
 }
 
-void AQRCharacter::UseItem(UQRItemInstance* Item)
+void AQRCharacter::UseItem(UQRItemInstance* Item, bool bOutOfPack)
 {
 	if (!HasAuthority() || !Inventory || !Survival || Survival->bIsDead || bHeldForWorldBuild) return;
 	const UQRItemDefinition* Def = (Item && Item->IsValid()) ? Item->Definition.Get() : nullptr;
 	// Only what this player holds or carries loose, whatever a guest asks for.
 	if (!Def || (Inventory->HandSlot != Item && Inventory->OffhandSlot != Item && !Inventory->Items.Contains(Item))) return;
+	if (!bOutOfPack && Inventory->ReachSeconds(Item) > 0.0f)
+	{
+		Inventory->ReachFor(Item, [this, Which = TWeakObjectPtr<UQRItemInstance>(Item)] { UseItem(Which.Get(), true); });
+		return;
+	}
 
 	// By what it does before what it is: a canteen is a tool, the pouches and
 	// kits are components.
@@ -419,9 +424,9 @@ void AQRCharacter::CycleArrowType()
 {
 	if (!Weapon || !Weapon->UsesAmmo() || AreControlsLocked() || IsToolSwapping() || IsMenuBlockingHotbar()) return;
 	TArray<FName> Types;
-	Weapon->GetCarriedAmmoTypes(Types);   // empty for a gun
+	Weapon->GetCarriedAmmoTypes(Types);   // arrows by type, cartridges by how they are loaded
 	if (Types.Num() == 0) return;
-	const int32 Now = Types.Find(Weapon->GetReloadAmmoId());
+	const int32 Now = Types.Find(Weapon->GetLoadedKind());
 	if (Types.Num() == 1 && Now == 0)
 	{
 		NotifyHUD(NSLOCTEXT("QR", "OneArrowType", "No other kind to load."), EQRNote::Refused);

@@ -78,6 +78,23 @@ namespace QRField
 	}
 	inline bool Spent(const FSurge& S, double Now) { return Now > S.Start + SurgeDark + SurgeRest; }
 
+	// Forgets the surges that no longer matter. A spent one stays for as long
+	// as a later one near it was judged against it: a pulse that was wasted on
+	// breakers that held would otherwise count once the real one is gone.
+	inline void Prune(std::vector<FSurge>& Surges, double Now)
+	{
+		std::vector<bool> Keep(Surges.size(), false);
+		for (std::size_t I = Surges.size(); I-- > 0;)
+		{
+			Keep[I] = !Spent(Surges[I], Now);
+			for (std::size_t Later = I + 1; Later < Surges.size() && !Keep[I]; ++Later)
+				Keep[I] = Keep[Later] && !Spent(Surges[I], Surges[Later].Start) && Dist(Surges[I].At, Surges[Later].At) <= 2.0 * SurgeCm;
+		}
+		std::size_t Kept = 0;
+		for (std::size_t I = 0; I < Surges.size(); ++I) if (Keep[I]) Surges[Kept++] = Surges[I];
+		Surges.resize(Kept);
+	}
+
 	// ── Cryo ─────────────────────────────────────────────────────────
 	// Slower for eight seconds, and then it does not take again for twelve.
 	// So nothing can be held off for good with a full quiver.

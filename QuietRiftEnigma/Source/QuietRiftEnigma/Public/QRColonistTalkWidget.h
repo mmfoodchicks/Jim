@@ -81,6 +81,8 @@ private:
 	UPROPERTY() TObjectPtr<UTextBlock> KeepLabel   = nullptr;
 	UPROPERTY() TObjectPtr<UButton> RoleButton     = nullptr;
 	UPROPERTY() TObjectPtr<UTextBlock> RoleLabel   = nullptr;
+	// An engineer, and an eyepiece in the pack that still needs its lens.
+	UPROPERTY() TObjectPtr<UButton> LensButton     = nullptr;
 	UPROPERTY() TObjectPtr<UButton> ByeButton      = nullptr;
 
 	int32 LastJoinState = INDEX_NONE;
@@ -100,6 +102,7 @@ private:
 	UFUNCTION() void HandleResume();
 	UFUNCTION() void HandleStay();
 	UFUNCTION() void HandleKeep();
+	UFUNCTION() void HandleLens();
 	UFUNCTION() void HandleRole();
 	UFUNCTION() void HandleBye();
 };

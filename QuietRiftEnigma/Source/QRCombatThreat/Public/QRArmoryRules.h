@@ -156,10 +156,22 @@ namespace QRArmoryRules
 	constexpr bool IsArrow(std::string_view Id) { return Has(Id, "AMO_ARROW"); }
 	constexpr bool IsBolt(std::string_view Id)  { return Has(Id, "AMO_BOLT"); }
 
-	// An arrow type suits a weapon whose own round is the same family.
+	// A round suits a weapon whose own round is the same family: any arrow for
+	// a bow, any bolt for a crossbow, and the pistol takes the quiet round too.
+	constexpr bool IsPistolRound(std::string_view Id) { return Id == "AMO_PISTOL" || Id == "AMO_SUBSONIC_PISTOL"; }
 	constexpr bool SameFamily(std::string_view WeaponAmmoId, std::string_view AmmoId)
 	{
-		return (IsArrow(WeaponAmmoId) && IsArrow(AmmoId)) || (IsBolt(WeaponAmmoId) && IsBolt(AmmoId));
+		return (IsArrow(WeaponAmmoId) && IsArrow(AmmoId)) || (IsBolt(WeaponAmmoId) && IsBolt(AmmoId))
+			|| (IsPistolRound(WeaponAmmoId) && IsPistolRound(AmmoId))
+			|| (!WeaponAmmoId.empty() && WeaponAmmoId == AmmoId);
+	}
+
+	// What a special cartridge changes on its gun (encyclopedia, "Subsonic
+	// Pistol Rounds"). How well it is loaded is QRCartridgeRules.h.
+	struct FRound { float Damage = 1.0f, Noise = 1.0f, Kick = 1.0f; };
+	constexpr FRound RoundFor(std::string_view AmmoId)
+	{
+		return AmmoId == "AMO_SUBSONIC_PISTOL" ? FRound{ 0.92f, 0.78f, 0.98f } : FRound{};
 	}
 
 	enum class EArrow : unsigned char
@@ -231,6 +243,7 @@ namespace QRArmoryRules
 		int         LoadedRounds  = -1;        // guns only
 		const char* AmmoId        = nullptr;   // stack 2, guns only
 		int         AmmoCount     = 0;
+		const char* AmmoLoad      = nullptr;   // how those are loaded, in the gun too (QRCartridgeRules.h)
 		const char* ExtraId       = nullptr;   // stack 3
 		int         ExtraCount    = 0;
 
@@ -259,6 +272,8 @@ namespace QRArmoryRules
 			Loot.LoadedRounds    = static_cast<int>(R2 * static_cast<float>(4 + T));       // 0 .. 3+T
 			Loot.AmmoId          = "AMO_PISTOL";
 			Loot.AmmoCount       = 2 + static_cast<int>(R3 * static_cast<float>(4 + 2 * T)); // 2 .. 5+2T
+			// Bands load their own; only the hardest ones have been given better (ours).
+			Loot.AmmoLoad        = T < 3 ? "LOAD_ROUGH" : nullptr;
 		}
 		else if (R1 < BladeChance)
 		{

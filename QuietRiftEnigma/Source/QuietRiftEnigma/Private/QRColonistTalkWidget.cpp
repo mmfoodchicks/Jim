@@ -1,4 +1,5 @@
 #include "QRColonistTalkWidget.h"
+#include "QREyepieceComponent.h"
 #include "QRColonyBoardComponent.h"
 #include "QRMissionSheetWidget.h"
 #include "QRFieldMenu.h"
@@ -109,6 +110,8 @@ TSharedRef<SWidget> UQRColonistTalkWidget::RebuildWidget()
 		JoinButton   = AddOption(Column, NSLOCTEXT("QR", "TalkJoin",   "Join my camp"), &JoinLabel);
 		StayButton   = AddOption(Column, NSLOCTEXT("QR", "TalkStay",   "Please stay with us"));
 		QRFieldUI::Style(StayButton,QRFieldUI::Action);
+		LensButton   = AddOption(Column, NSLOCTEXT("QR", "TalkLens",   "Fit a lens in my map eyepiece    /    1 Optic Lens"));
+		QRFieldUI::Style(LensButton,QRFieldUI::Action);
 		auto* Orders = QRFieldUI::Line(WidgetTree,Column,TEXT("ORDERS"),10,QRFieldUI::Ice,145);
 		CastChecked<UVerticalBoxSlot>(Orders->Slot)->SetPadding(FMargin(0,11,0,2));
 		FollowButton = AddOption(Column, NSLOCTEXT("QR", "TalkFollow", "Follow me"));
@@ -134,6 +137,7 @@ TSharedRef<SWidget> UQRColonistTalkWidget::RebuildWidget()
 		RoleButton  ->OnClicked.AddDynamic(this, &UQRColonistTalkWidget::HandleRole);
 		StayButton  ->OnClicked.AddDynamic(this, &UQRColonistTalkWidget::HandleStay);
 		KeepButton  ->OnClicked.AddDynamic(this, &UQRColonistTalkWidget::HandleKeep);
+		LensButton  ->OnClicked.AddDynamic(this, &UQRColonistTalkWidget::HandleLens);
 		ByeButton   ->OnClicked.AddDynamic(this, &UQRColonistTalkWidget::HandleBye);
 	}
 	return Super::RebuildWidget();
@@ -232,6 +236,8 @@ void UQRColonistTalkWidget::RefreshStatus()
 	}
 	QRTalkMenu::Show(RoleButton,C->bRecruited && !C->Leads());
 	QRTalkMenu::Show(StayButton,C->bRecruited && C->GaveNotice());
+	const AQRCharacter* Asking = Cast<AQRCharacter>(GetOwningPlayerPawn());
+	QRTalkMenu::Show(LensButton,Asking && Asking->Eyepiece && Asking->Eyepiece->CanAsk(C));
 	QRTalkMenu::Show(KeepButton,C->bRecruited && !C->Leads());
 	Write(KeepLabel,C->Career.bJobFixed ? NSLOCTEXT("QR","TalkJobFree","You chose this job    /    Let the heads decide")
 		: NSLOCTEXT("QR","TalkJobKeep","The heads may move them    /    Keep this job"));
@@ -288,6 +294,13 @@ void UQRColonistTalkWidget::HandleRole()   { Send(static_cast<uint8>(EQRColonist
 void UQRColonistTalkWidget::HandleStay()   { Send(static_cast<uint8>(EQRColonistTalkCmd::Stay)); }
 void UQRColonistTalkWidget::HandleKeep()   { Send(static_cast<uint8>(EQRColonistTalkCmd::KeepJob)); }
 void UQRColonistTalkWidget::HandleBye()    { QRUISound::PlayClick(this); Close(); }
+
+void UQRColonistTalkWidget::HandleLens()
+{
+	QRUISound::PlayClick(this);
+	const AQRCharacter* Me = Cast<AQRCharacter>(GetOwningPlayerPawn());
+	if (Me && Me->Eyepiece && Colonist.IsValid()) Me->Eyepiece->AskToFit(Colonist.Get());
+}
 
 void UQRColonistTalkWidget::HandleQuest()
 {

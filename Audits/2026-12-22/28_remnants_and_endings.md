@@ -1,9 +1,10 @@
 # 28 — Remnant sites and endings
 
-Four steps. Sections 1 to 5 are the first: **the sites become places.** Sections 6
-to 11 are the second: **who holds a site**, and **the trail to the capital**.
-Nothing here was built or played in Unreal. It passed the offline compile check
-and the two rule tests.
+Three steps so far. Sections 1 to 5: **the sites become places.** Sections 6 to 10:
+**who holds a site**, and **the trail to the capital**. Sections 11 to 14: **the Root
+Cause ending**, a last undertaking at the sites. Section 15 is a note for whoever
+builds the next step. Nothing here was built or played in Unreal. It passed the
+offline compile check and its rule tests.
 
 ## 1. What a player notices
 
@@ -135,16 +136,6 @@ site wants a quiet drone of its own; there is none yet.
 
 ## 4. Open points
 
-- **Noise does not reach the sites yet.** One line in the animals' file is
-  needed: in `AQRWildlifeAIController::ReportDisturbance`, after
-  `UQRPredatorDirector::Heard(...)`, call
-  `AQRRemnantSite::Heard(World, Source, Origin, Radius);`. Until then only hits
-  on the site itself count as violence.
-- Plants, rocks and ore can still be put down between the stones. The two
-  streamers should skip what `AQRRemnantSite::Covers` answers yes to.
-- The micro-research "Remnant Signal Suppression" works now (a site stirs a
-  tenth slower per level), but it is still marked as not for sale in
-  `QRMicroResearchRules.h`.
 - The design documents name a country for each named site. Worldgen puts all
   four into the Remnant belt by distance only.
 - `QRRemnantStructure.*` and `QRRemnantArtifact.*` are used by nothing and tell
@@ -231,8 +222,7 @@ Console, in a survival world with cheats on:
 - Word gets round. Commonwealths, scientists and engineers like a garrison driven
   out and a relay; scavengers do not like the relay; scientists do not forgive a
   burned site. The capital minds all three.
-- Herds keep away from a site that is awake or lived in (needs one line from the
-  main session, see below).
+- Herds keep away from a site that is awake or lived in.
 - The map says who holds a site, on every sheet that has it. The journal has a page
   for each site somebody has been to: what it is, who holds it, what the relay
   gives, when they come, what is emptied and what is left. Guests have the same.
@@ -247,7 +237,7 @@ Console, in a survival world with cheats on:
 - `Camp_Concordat` is the capital's garrison camp. Its people are called "the
   Concordat", the place is Obscura (section 7).
 - The relay needs no power line and no upkeep. The design asks for maintenance: that
-  is the parties here. Villagers cannot be posted at a relay yet.
+  is the parties here. Villagers can be posted at a relay only in section 11.
 - A garrison cannot be bargained with (MQ_019 names it as a fourth way). Papers,
   driving out and burning count for that chapter.
 - Saved in `FQRRemnantSaveData` (still version 16): holder, guards, the clock, the
@@ -310,16 +300,9 @@ Console, in a survival world with cheats on:
 
 ## 9. Open points of this part
 
-- Lines handed over to other builders with this step, not in yet: noise that wakes a
-  site (`QRWildlifeAIController.cpp`), herds that keep off (`QRFaunaStreamer.cpp`),
-  villagers who would point straight at the capital (`QRMapDirector.cpp`, `Rumour`),
-  plants and ore between the stones (`QRResourceStreamer.cpp`,
-  `QRProceduralScatterActor.cpp`), the sign in the middle of the search area
-  (`QRMapSheetView.cpp`), "Remnant Signal Suppression" for sale
-  (`QRMicroResearchRules.h`).
-- In the code backlog: 2.4 is covered by both steps together, 5.7 by half.
-- Nobody of the camp can be posted at a relay. On the 64 km map a camp at the edge is
-  too far away to defend one; that is meant to be a choice, but it is hard.
+- People of the camp can be posted at a relay only for the last undertaking (section
+  11). Before that, on the 64 km map, a camp at the edge is too far away to defend one;
+  that is meant to be a choice, but it is hard.
 - The story is off in creative mode, and so is the trail. The sites and who holds
   them work in both.
 - Not built, not played: whether three to six guards are the right fight, whether the
@@ -350,31 +333,172 @@ Survival world (creative has no story). Cheats: `QRRemnantGo 1`-`4`,
 9. Walk to the capital with three leads: found. The ring is gone, the name is there.
 10. As a guest: take the papers, set up a relay, burn a site, read both journal pages.
 
-## 11. For the next builder: the last undertaking of Root Cause
+## 11. The Root Cause ending: All at Once
 
-- `UQRStoryDirector::HasFoundCapital()` and the story fact `F_Capital`: the first half
-  is done. `Record.Trail` has the leads by kind (`QRObscura::EClue`).
-- `AQRRemnantSite::TallyOf(World, ETally)`: what happened at all sites together, saved
-  and never falling: studies while awake (**Understood**), overclocks (**Provoked**),
-  words and stabilizers that calmed a site (**Quieted**), garrisons driven out, relays,
-  burned hearts, papers. These are the three ways the design names for this ending.
-- `AQRRemnantSite::All(World, Out)`, `GetHold()`, `GetWake()`, `WordsKnown(World)`,
-  `BurnedElsewhere()`: the state of the sites now.
-- `Stir`, `SetWakeState`, `SetHold`: wake, calm or end one. `Changed` tells everybody
-  near it, and with a relay the whole colony.
-- The three ways to the council are `MQ_024` to `MQ_026` in `QRStoryRules.h`
-  (`FirstWay`, `LastWay`, `IsWay`); a fourth ending needs a value in `Ending`,
-  `EQREndingPath` and a branch in `EndingBlock`, `EndingName`, `EndingPromise`,
-  `EndingDecided`, `HoldHint` and `Report`.
-- A new thing to do with F at a site: `EJob` and `SecondsFor` in the rules, offer it in
-  `HoldOffer` or `OfferTo`, do it in `FinishHold` or `Finish`. Prompt, progress,
-  breaking off and guests come with it. A new saved field: `FQRRemnantSaveData`,
-  `Capture`, `Restore`.
-- What the design leaves open and these texts keep open: who built the sites, why the
-  capital holds them, what they are for. The pencil notes say only that the capital
-  knows what wakes and what calms them.
+One game hour is 50 real seconds.
 
-Checked: the offline compile check for every file of this step and every file that
-includes its headers (no errors), `remnant_rules`, `remnant_layout`,
-`obscura_rules`, `story_rules`, `outpost_rules`, `test_progression`,
-`test_item_stats`, `test_editor_scripts`.
+### What a player notices
+
+- **A fourth way to the council, "Root Cause".** It opens when Obscura is found, one
+  way in which the sites answer is known well enough, and a relay of yours runs at a
+  site. The council then has a fourth card beside settling, rescue and the escape.
+- **The choice does not end the story. It starts the last undertaking, All at Once.**
+  One site alone only wakes or sleeps. The colony takes hold of up to three at once
+  and keeps them in one state until the rest of the moon follows. A page in the
+  journal (K, Story) has everything: the three ways, each site with who keeps it,
+  and buttons to send people and call them home. The tracker says what is next.
+
+| | Understand it | Provoke it | Quiet it |
+|---|---|---|---|
+| must be known | 4 studies of sites that were awake | 3 sites that ran away with themselves | 4 sites calmed with words or a stabilizer |
+| in each relay | 1 Data Core | 2 Capacitor Banks | 2 Heatsink Blocks |
+| the sites are held | awake | overclocked | asleep |
+| for | 5 hours (4 min) | 3 hours (2.5 min) | 6 hours (5 min) |
+| storm | magnetic storm | the vents break open | ice fog |
+| people who suit it | researchers, engineers | engineers, miners, guards | medics, researchers |
+| when it pushes back, F | read along | feed it a battery cell | talk it down |
+| noise | loosens a little | helps | loosens a lot |
+| people get hurt | seldom | often | hardly ever |
+| afterwards | the eyes stay shut for your people, sites stir half as fast, relays send twice as much, 400 research | sites never sleep again, relays send half as much again, the garrisons leave, 120 research | nothing wakes the sites and what was shut in them stands open, nobody comes for them, the relays have nothing left to hear, the garrisons leave, 80 research |
+| others think | scientists much better, the capital a little worse | the capital and most camps worse, scavengers better | the settlers much better, the capital calmer, scientists much worse |
+
+**Getting ready**
+
+- Three sites are needed, or as many as still answer. Somebody has to be able to stand
+  at each, so a player alone needs one, and a camp of two people is enough for three.
+- Each site needs your relay and the part for the way you chose: F at the relay. The
+  way can be changed until it begins; a part that is replaced comes back into the pack.
+- **People at the relays.** "Send somebody to keep it" picks whoever suits the work and
+  can be spared. That person walks out of the camp and is missing from its work: 225 m
+  an hour, up to three at one site. Tired, hurt and angry people do not go, and nobody
+  goes in a storm or with raiders about. The page says how long they would hold the
+  site by themselves. Go there and they stand beside the relay.
+- From the first part in a relay on, camps raid twice as often. They can tell that
+  something is going on.
+
+**The hours that count**
+
+- Stand in the middle of a ready site and hold F ten seconds. All ready sites are taken
+  at once, each held 60 %. They can be anywhere: you are at one, your people at others.
+- A site loses its hold by itself, more with every hour, in the storm and for every
+  site a garrison still has. People and players beside it win it back. At 0 % it gets
+  away; an hour later whoever is still there takes hold of it again.
+- About once a minute the site you stand at **pushes back**: a tone, a flash, 25 seconds.
+  F in the middle for five seconds answers it. Not answered, it costs 18 to 26 %.
+- The storm breaks half an hour after the beginning. **Others come**: one party for the
+  site you are at, and a second for one your people keep alone, if the capital still has
+  posts or anybody still has a garrison at a site. With you there it is a real fight,
+  and your people shoot back. Without you they hold the door as long as they can, then
+  they give the site up and come home, some of them hurt. Nobody dies out of your sight.
+- The hours need not be in one piece. There are twelve, and the page counts.
+
+**When it goes wrong** (the twelve hours are over, or for an hour and a half too few
+sites are left): the parts are burned out, morale falls by 8, the sites rest for a day
+and a half. Relays and people stay. Each try makes the next one easier.
+
+**When it is done**: the night until the next dawn is the last chapter, as with the
+other endings. The record gets one of three closing pages and says how many tries it
+took. The game goes on, with the changes in the table for good.
+
+### Decisions
+
+- The rules are in `Public/QRRootCauseRules.h`, tested by
+  `Tools/Tests/root_cause_rules.cpp`. The design names the ending, the three ways and
+  what the last hours are made of. Every number is ours.
+- `Private/QRRootCause.cpp` is the undertaking itself (part of `UQRStoryDirector`, host
+  only). `Private/QRRemnantRoot.cpp` is the site's side of it (part of
+  `AQRRemnantSite`). Orders from the journal go through `Server_CommitCourse`, the F
+  prompts through the site's own jobs, so guests do all of it. What everybody reads is
+  `FQRStoryBoard::Root`.
+- Two new chapters, `MQ_ROOT` and `MQ_ROOT_HOLD`. They are not in the mission sheet and
+  not in `DT_MissionsMainQuestline.csv`. A world without a capital or without a living
+  site does not show the first; the second shows only after the choice.
+- **Older saves**: a story that is past the council, or over, stays where it is. The
+  story test runs 4000 random colonies through all four courses and looks for one that
+  jumps or sticks. If every site is burned after the choice, the chapter is left out,
+  the page in the record says so, and the story ends with the next dawn.
+- **How hard it is** (from the test): a player at one site who answers what comes, and
+  two people at each of the other two, get it done, also with the parties. Nobody sent,
+  or nobody answering, fails. While you read the sites, one that nobody keeps lasts 1.6
+  hours, with one ordinary person 3.2, with two 7.8; with a party at the door 2.2, 2.9
+  and, with three, 4 hours. Of 3000 random attempts 2370 worked.
+- While it runs, the middle of a held site is only for answering it, and its level does
+  not move by itself. The eye still opens over a site that is held awake or overclocked,
+  so there is something to hide from while you wait for the next push.
+- **What stays open.** The closing pages say what people saw: a count that all sites
+  keep and that is older than the first ship, something in the ground that takes up the
+  beat, a static that was not just static. They do not say who built the sites, what
+  for, or whether something answered.
+- Saved in `FQRStorySaveData::Root` and `FQRRemnantSaveData::RootPart`, version 16. The
+  ending is `EQREndingPath::RootCause`, added at the end.
+
+## 12. Stand-ins of this part
+
+| What is needed | Size | Stands in today |
+|---|---|---|
+| Two Capacitor Banks fitted into the relay | 36 cm | `Meshes/Handheld/SM_TEC_DATA_CORE` |
+| Two Heatsink Blocks fitted into the relay | 36 cm | the same |
+| A site that is held: something between the relay and the middle that shows how firmly | whole site | only the look of its state (dark, lit, blazing) and the number in the prompt |
+| A site after it was quieted for good | whole site | the same stones, dark and open |
+| Sounds: a push, the answer, the beginning, the end of all sites at once | 1 to 6 s | the push uses `Magical_Interface_8-1`; the others have only the sound of a changed state |
+| Somebody working at a relay | animation | they stand there |
+
+## 13. Open points of this part
+
+- Not built, not played. To watch: whether the keepers stand well on steep ground,
+  whether a party walks straight up to them, how hard the eye is on somebody who
+  answers pushes at an overclocked site.
+- On the 64 km map a site can be hours away on foot (225 m an hour, never more than 30
+  hours). Whoever is sent is away for that long, both ways.
+- The keepers eat from the camp's depots as before, wherever they are.
+- Whoever is sent has something to shoot with: no kit leaves the weapon rack for it and
+  no rounds are counted. No gun is to be seen in their hands.
+- The last day of the design has a raid on the camp at the same time. Here raids come
+  twice as often while it is prepared and while it runs; none is forced.
+
+## 14. Play-test of this part
+
+Survival world. `QRRootCause 1`, `2` or `3` (understand, provoke, quiet) finishes the
+story up to the council, chooses the way and puts relays and parts into the three
+nearest sites. Given again while it runs, only a few minutes are left.
+
+1. `QRRootCause 1`, then K, Story, All at Once: three ways, the chosen one marked, the
+   sites with "Ready", the buttons.
+2. "Send somebody to keep it" for two sites. Somebody walks out of the camp; the page
+   says on the way and for how long; the settlement page shows them as away.
+3. Follow one there (`QRRemnantGo 1`-`4`): that person stands beside the relay, not in a
+   stone. Go 400 m away and come back.
+4. In the middle of a site hold F. "It has begun". The page counts held sites and hours
+   by itself, without jumping back to its top.
+5. Wait for the tone, hold F five seconds. Let the next one pass: the hold drops.
+6. The storm comes, then a party. Shoot; your people shoot too. Go away during the
+   second one: a line says whether they gave the site up.
+7. Save in the middle and load: the same hours, holds, people and storm.
+8. Let it fail (send nobody, walk away): what was lost, a day and a half of rest, then
+   it can begin again with new parts.
+9. `QRRootCause 1` twice: it ends, the storm with it. Sleep to dawn: the closing page in
+   the record. The eyes stay shut, the relay says 24 a day.
+10. The same with `2` (the sites blaze and never sleep) and `3` (all dark and open, the
+    relay has nothing to listen to, nobody comes).
+11. As a guest: choose the way, send people, fit a part, begin, answer a push.
+12. An older save whose story is over: nothing new begins. One that stands before the
+    council: "Root Cause" is a fourth way, and nothing is finished by itself.
+
+## 15. For the next builder: splinter groups and the Collapse ending
+
+- An ending needs a value at the end of `EQREndingPath` and of `Ending`
+  (`QRStoryRules.h`), and a branch in `EndingBlock`, `EndingName`, `EndingPromise`,
+  `EndingDecided`, `HoldHint` and `Report`. Collapse is not a course of the council: it
+  must not get a card, and it must be possible at any time without the story sticking.
+  `story_rules.cpp` has the random colonies to try that on.
+- People who go out of the world and come back: `AQRNPCColonist::SetOut` (walks off in
+  sight), `HasLeftCamp`, `SetAway`. `TendCrew` in `QRRootCause.cpp` shows the whole way
+  there and back, also with a player beside them and after a load.
+- `UQRStoryDirector::RootPending()`: the undertaking is open. A group that splits off in
+  that time takes keepers with it; `TendCrew` drops whoever is no longer one of ours.
+- `AQRRemnantSite::SetHold`, `SendParty`, `Vacate`: a group that takes a site, comes for
+  one or leaves one. `AQRRemnantSite::TallyOf` is what happened at all sites together.
+
+Checked: the offline compile check for all 27 files that use the headers of this step
+(no errors), `root_cause_rules`, `story_rules`, `remnant_rules`, `remnant_layout`,
+`obscura_rules`, `test_progression`, `test_item_stats`, `test_editor_scripts`.

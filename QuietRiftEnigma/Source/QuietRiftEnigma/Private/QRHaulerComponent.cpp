@@ -630,7 +630,7 @@ void UQRHaulerComponent::TickComponent(float DeltaTime,ELevelTick TickType,FActo
 		(State!=EQRHaulerState::Idle && AssignedRole!=uint8(Person->ColonistRole)))
 	{
 		if (State!=EQRHaulerState::Idle) AbortRun();
-		Person->WorkReport.Reset();
+		Person->WorkReport=Person->Brain ? Person->Brain->StormWords() : FString();
 		Person->WorkBlocker=NAME_None;
 		return;
 	}

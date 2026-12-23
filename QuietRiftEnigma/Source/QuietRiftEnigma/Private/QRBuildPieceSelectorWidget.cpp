@@ -6,6 +6,7 @@
 #include "QRFieldShelter.h"
 #include "QRPowerPiece.h"
 #include "QRCartographyBoard.h"
+#include "QRWashStand.h"
 #include "QREscapeCraft.h"
 #include "QRFoodStore.h"
 #include "QRDefencePiece.h"
@@ -242,6 +243,7 @@ void UQRBuildPieceSelectorWidget::RebuildList(bool bReset)
 		if (E.Id==AQRFieldShelter::PieceId()) Guide=TEXT("Field camp   /   Dry ground or foundation");
 		if (AQRPowerPiece::IsPowerPiece(E.Id)) Guide=AQRPowerPiece::Hint(E.Id);
 		if (E.Id==AQRCartographyBoard::PieceId()) Guide=AQRCartographyBoard::Hint();
+		if (E.Id==AQRWashStand::PieceId()) Guide=AQRWashStand::Hint();
 		if (E.Id==AQREscapeCraft::PieceId()) Guide=AQREscapeCraft::Hint();
 		if (AQRFoodStore::IsFoodPiece(E.Id)) Guide=AQRFoodStore::Hint(E.Id);
 		if (AQRDefencePiece::IsDefencePiece(E.Id)) Guide=AQRDefencePiece::Hint(E.Id);

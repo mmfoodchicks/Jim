@@ -436,6 +436,7 @@ void AQRCharacter::BeginToolSwing()
 	if (Now < ServerNextSwingTime) return;
 	ServerNextSwingTime = Now + FMath::Max(SwingCycleSeconds, 0.2f) * 0.85f;
 
+	Inventory->BreakReach(false);   // the hand was in the pack
 	SwingItem = Inventory->HandSlot.Get();
 	if (Survival && !Survival->bIsDead)
 	{

@@ -85,20 +85,25 @@ void AQRMissionSpot::Dress()
 	if (!Mine || Look->GetStaticMesh()) return;
 	UStaticMesh* Shape = LoadObject<UStaticMesh>(nullptr, ANSI_TO_TCHAR(Mine->Mesh));
 	const double Size = 100.0 * Mine->SizeM;
-	if (Shape)
-	{
-		const FBox Bounds = Shape->GetBoundingBox();
-		const double Factor = Size / FMath::Max(1.0, Bounds.GetSize().GetMax());
-		const FVector Middle = Bounds.GetCenter() * Factor;
-		Look->SetStaticMesh(Shape);
-		Look->SetRelativeScale3D(FVector(Factor));
-		Look->SetRelativeLocation(FVector(-Middle.X, -Middle.Y, -Bounds.Min.Z * Factor));
-	}
+	Look->SetStaticMesh(Shape);
+	Stand(!QRQuest::Rises(*Mine));
 	// Nobody trips over a token in the grass.
 	if (Size < 100.0) Look->SetCollisionResponseToChannel(ECC_Pawn, ECR_Ignore);
 	Reach->SetSphereRadius(float(FMath::Clamp(Size * 0.55, 38.0, 160.0)));
 	Reach->SetRelativeLocation(FVector(0.0, 0.0, FMath::Min(Size * 0.4, 90.0)));
 	if (bUsed || bOver) OnRep_Used();
+}
+
+void AQRMissionSpot::Stand(bool bUpright)
+{
+	const UStaticMesh* Shape = Look->GetStaticMesh();
+	const QRQuest::Prop* Mine = About();
+	if (!Shape || !Mine) return;
+	const double Factor = 100.0 * Mine->SizeM / FMath::Max(1.0, Shape->GetBoundingBox().GetSize().GetMax());
+	const FRotator Turn(bUpright ? 0.0f : 90.0f, 0.0f, 0.0f);
+	const FBox Bounds = Shape->GetBoundingBox().TransformBy(FTransform(Turn, FVector::ZeroVector, FVector(Factor)));
+	Look->SetRelativeScale3D(FVector(Factor));
+	Look->SetRelativeLocationAndRotation(FVector(-Bounds.GetCenter().X, -Bounds.GetCenter().Y, -Bounds.Min.Z), Turn);
 }
 
 void AQRMissionSpot::OnRep_Used()
@@ -108,6 +113,7 @@ void AQRMissionSpot::OnRep_Used()
 	Reach->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	Glint->SetVisibility(false);
 	if (!bUsed) return;
+	if (QRQuest::Rises(*Mine)) Stand(true);
 	if (QRQuest::Goes(*Mine))
 	{
 		Look->SetVisibility(false);

@@ -54,6 +54,16 @@ public:
 	// A wall with a hole for a door in it (the door is a piece of its own).
 	bool IsDoorway() const;
 	bool IsGate() const { return FrameId==GateId(); }
+	// For whoever looks for a way (QRWayfinder.cpp): the walls on the ground near
+	// a place, and the doors and gates that are shut but open for them. For
+	// anybody else (bOpensForThem false) those are walls too.
+	struct FGroundPlan
+	{
+		TArray<FVector> Walls;                    // pairs of ends
+		TArray<const AQRFramePiece*> Shut;
+		const AQRFramePiece* Nearest = nullptr;   // all of a house stands on one lattice
+	};
+	static FGroundPlan GroundPlan(const UWorld* World, const FVector& At, double WithinCm, bool bOpensForThem);
 	virtual void Tick(float DeltaSeconds) override;
 	FString RemovalBlocker() const;
 	static const TMap<FName,FQRBuildPieceRow>& Plans();

@@ -5,6 +5,7 @@
 #include "QRDepotComponent.h"
 #include "QRItemInstance.h"
 #include "QRCampFood.h"
+#include "QRCartridgeRules.h"
 #include "QRDismantle.h"
 #include "QRFuelRules.h"
 #include "QRResearchComponent.h"
@@ -54,6 +55,11 @@ float UQRCraftingComponent::GetPowerDrawKW() const
 {
 	if (PowerNeed == 0) return 0.0f;
 	return PowerLoadKW * (CurrentRecipeId.IsNone() ? QRPower::IdleShare : 1.0f);
+}
+
+float UQRCraftingComponent::GetStandbyKW() const
+{
+	return PowerNeed == 0 ? 0.0f : PowerLoadKW * QRPower::IdleShare;
 }
 
 FText UQRCraftingComponent::GetPowerLine() const
@@ -528,7 +534,9 @@ void UQRCraftingComponent::RequestQueue(FName RecipeId, UQRCraftingComponent* Re
 		if (!QueueRecipeFor(RecipeId, Asker, Reason)) OnNotice.Broadcast(RecipeId, Reason, true);
 		return;
 	}
-	if (Relay) Relay->Server_Queue(this, RecipeId);
+	// One more of the same is a press of its own; only cancelling waits for
+	// the last press, or a quick second one would take the next task too.
+	if (Relay) { if (const int32 Number = Relay->AskFor(nullptr)) Relay->Server_Queue(Number, this, RecipeId); }
 	else OnNotice.Broadcast(RecipeId, FText::FromString(TEXT("Only the host can use this.")), true);
 }
 
@@ -540,7 +548,19 @@ void UQRCraftingComponent::RequestCancel(bool bWholeQueue, UQRCraftingComponent*
 		else CancelCurrentTask();
 		return;
 	}
-	if (Relay) Relay->Server_Cancel(this, bWholeQueue);
+	if (const int32 Number = Relay ? Relay->AskFor(this) : 0) Relay->Server_Cancel(Number, this, bWholeQueue);
+}
+
+int32 UQRCraftingComponent::AskFor(const UObject* Subject) const
+{
+	UQRInventoryComponent* Mine = RequesterInventory();
+	return Mine ? Mine->Ask(Subject) : 0;
+}
+
+bool UQRCraftingComponent::MayDo(int32 Number) const
+{
+	UQRInventoryComponent* Mine = RequesterInventory();
+	return Mine && Mine->Accept(Number);
 }
 
 void UQRCraftingComponent::RequestCommand(FName Command, FName Arg, UQRCraftingComponent* Relay)
@@ -553,19 +573,21 @@ void UQRCraftingComponent::RequestCommand(FName Command, FName Arg, UQRCraftingC
 		OnNotice.Broadcast(Command, Message, !bOk);
 		return;
 	}
-	if (Relay) Relay->Server_Command(this, Command, Arg);
+	if (Relay) { if (const int32 Number = Relay->AskFor(nullptr)) Relay->Server_Command(Number, this, Command, Arg); }
 	else OnNotice.Broadcast(Command, FText::FromString(TEXT("Only the host can use this.")), true);
 }
 
-void UQRCraftingComponent::Server_Queue_Implementation(UQRCraftingComponent* Target, FName RecipeId)
+void UQRCraftingComponent::Server_Queue_Implementation(int32 Number, UQRCraftingComponent* Target, FName RecipeId)
 {
+	if (!MayDo(Number)) return;
 	FText Reason = FText::FromString(TEXT("Stand at the station to use it."));
 	if (RelayReaches(Target) && Target->QueueRecipeFor(RecipeId, RequesterInventory(), Reason)) return;
 	Client_Notice(Target, RecipeId, Reason, true);
 }
 
-void UQRCraftingComponent::Server_Cancel_Implementation(UQRCraftingComponent* Target, bool bWholeQueue)
+void UQRCraftingComponent::Server_Cancel_Implementation(int32 Number, UQRCraftingComponent* Target, bool bWholeQueue)
 {
+	if (!MayDo(Number)) return;
 	if (!RelayReaches(Target))
 	{
 		Client_Notice(Target, NAME_None, FText::FromString(TEXT("Stand at the station to use it.")), true);
@@ -575,8 +597,9 @@ void UQRCraftingComponent::Server_Cancel_Implementation(UQRCraftingComponent* Ta
 	else Target->CancelCurrentTask();
 }
 
-void UQRCraftingComponent::Server_Command_Implementation(UQRCraftingComponent* Target, FName Command, FName Arg)
+void UQRCraftingComponent::Server_Command_Implementation(int32 Number, UQRCraftingComponent* Target, FName Command, FName Arg)
 {
+	if (!MayDo(Number)) return;
 	if (!RelayReaches(Target))
 	{
 		Client_Notice(Target, Command, FText::FromString(TEXT("Stand at the station to use it.")), true);
@@ -750,6 +773,19 @@ void UQRCraftingComponent::ResetTask()
 	TaskPaid.Reset();
 }
 
+void UQRCraftingComponent::CapturePaid(TMap<FName, int32>& Out) const
+{
+	Out.Reset();
+	for (const TPair<FName, int32>& Pair : TaskPaid) Out.FindOrAdd(Pair.Key) += Pair.Value;
+}
+
+void UQRCraftingComponent::RestorePaid(const TMap<FName, int32>& In)
+{
+	TaskPaid.Reset();
+	for (const TPair<FName, int32>& Pair : In)
+		if (!Pair.Key.IsNone() && Pair.Value > 0) TaskPaid.Emplace(Pair.Key, Pair.Value);
+}
+
 void UQRCraftingComponent::ClearQueue()
 {
 	// The task in hand first: of two things of a kind, the first one is its.
@@ -780,11 +816,15 @@ bool UQRCraftingComponent::LayOnBench(FName Request, UQRInventoryComponent* Pack
 		for (UQRItemInstance* Item : Pack->Items)
 		{
 			if (!Item || !Item->IsValid() || Item->Definition->ItemId != ItemId) continue;
-			Have += Item->Quantity;
 			// The one that was pointed at. Two stacks of loose parts may have
 			// become one meanwhile, so for those any stack will do.
 			const bool bPlain = Item->Durability < 0.0f && Item->LoadedRounds < 0 && Item->FittedParts.IsEmpty() && Item->LiquidML <= 0;
 			if (Item->InstanceGuid == Which || (!Thing && bPlain)) Thing = Item;
+		}
+		// A batch is of one kind: rough and good rounds give different things.
+		for (const UQRItemInstance* Item : Pack->Items)
+		{
+			if (Thing && Item && Item->IsValid() && Item->Definition->ItemId == ItemId && Item->GetLoad() == Thing->GetLoad()) Have += Item->Quantity;
 		}
 	}
 	if (!Thing)
@@ -813,7 +853,7 @@ bool UQRCraftingComponent::LayOnBench(FName Request, UQRInventoryComponent* Pack
 	UQRItemInstance* Mine = NewObject<UQRItemInstance>(this);
 	Mine->Initialize(Thing->Definition, Out.Batch);
 	Mine->CopyStateFrom(Thing);
-	const bool bTaken = Out.Batch > 1 ? Pack->TryRemoveItem(ItemId, Out.Batch) : Pack->ConsumeInstance(Thing, 1);
+	const bool bTaken = Out.Batch > 1 ? Pack->TakeLoad(ItemId, Mine->GetLoad(), Out.Batch) == Out.Batch : Pack->ConsumeInstance(Thing, 1);
 	if (!bTaken)
 	{
 		OutReason = FText::FromString(TEXT("It is not in your pack any more."));
@@ -877,7 +917,7 @@ void UQRCraftingComponent::CompleteApart()
 	const FQRApart Out = FQRApart::Of(Thing);
 	TArray<FName> Delivered;
 	for (const FQRApartPart& Part : Out.Parts) DeliverOutput(Part.ItemId, Part.Count, Delivered);
-	for (const FQRApartPart& Part : Out.Whole) DeliverOutput(Part.ItemId, Part.Count, Delivered);
+	for (const FQRApartPart& Part : Out.Whole) DeliverOutput(Part.ItemId, Part.Count, Delivered, Part.Load);
 }
 
 void UQRCraftingComponent::RestoreBenchThings(const TArray<TObjectPtr<UQRItemInstance>>& Saved)
@@ -1035,9 +1075,34 @@ namespace QRCraftStandIn
 	}
 }
 
+namespace QRCraftRounds
+{
+	static bool Is(FName ItemId)
+	{
+		return QRCartridge::IsCartridge(std::string_view(TCHAR_TO_ANSI(*ItemId.ToString().ToUpper())));
+	}
+	// A kit is packed with good rounds only: it forgets how they were loaded,
+	// so rough ones would come out of it as good.
+	static int32 Count(const UQRInventoryComponent& Inv, FName ItemId)
+	{
+		return Is(ItemId) ? Inv.CountLoad(ItemId, NAME_None) : Inv.CountItem(ItemId);
+	}
+	static bool Take(UQRInventoryComponent& Inv, FName ItemId, int32 Quantity)
+	{
+		return Is(ItemId) ? Inv.TakeLoad(ItemId, NAME_None, Quantity) == Quantity : Inv.TryRemoveItem(ItemId, Quantity);
+	}
+}
+
+FName UQRCraftingComponent::LoadOfRecipe(FName RecipeId)
+{
+	const QRCartridge::ELoad Load = QRCartridge::LoadOfRecipe(std::string_view(TCHAR_TO_ANSI(*RecipeId.ToString().ToUpper())));
+	return Load == QRCartridge::ELoad::Good ? FName(NAME_None) : FName(QRCartridge::WordOf(Load).data());
+}
+
 FText UQRCraftingComponent::WantedName(FName ItemId)
 {
 	FString Line = FQRItemCatalog::DisplayNameOf(ItemId).ToString();
+	if (QRCraftRounds::Is(ItemId)) return FText::FromString(TEXT("Good ") + Line);
 	if (ItemId == TEXT("MAT_RAW_HIDE")) return FText::FromString(Line + TEXT(" or any common hide"));
 	const TArray<QRCraftStandIn::FOther>& Others = QRCraftStandIn::For(ItemId);
 	for (int32 Index = 0; Index < Others.Num(); ++Index)
@@ -1064,11 +1129,11 @@ int32 UQRCraftingComponent::CountPlain(FName ItemId) const
 	UQRInventoryComponent* Input = GetReachableInput();
 	if (Input)
 	{
-		Total += Input->CountItem(ItemId);
+		Total += QRCraftRounds::Count(*Input, ItemId);
 	}
 	if (UQRInventoryComponent* OwnerInv = GetOwnerInventory())
 	{
-		if (OwnerInv != Input) Total += OwnerInv->CountItem(ItemId);
+		if (OwnerInv != Input) Total += QRCraftRounds::Count(*OwnerInv, ItemId);
 	}
 	if (const AQRStationBase* Station = Cast<AQRStationBase>(GetOwner()))
 	{
@@ -1084,7 +1149,7 @@ int32 UQRCraftingComponent::CountPlain(FName ItemId) const
 	// and three cells, so nobody carries a recipe's worth in their pack.
 	TArray<UQRInventoryComponent*> Stockpiles;
 	GatherStockpiles(Stockpiles);
-	for (const UQRInventoryComponent* Store : Stockpiles) Total += Store->CountItem(ItemId);
+	for (const UQRInventoryComponent* Store : Stockpiles) Total += QRCraftRounds::Count(*Store, ItemId);
 	return Total;
 }
 
@@ -1168,9 +1233,9 @@ int32 UQRCraftingComponent::ConsumeFromInputs(FName ItemId, int32 Quantity)
 	auto TakeFromInv = [&](UQRInventoryComponent* Inv)
 	{
 		if (!Inv || Taken >= Quantity) return;
-		const int32 Avail  = Inv->CountItem(ItemId);
+		const int32 Avail  = QRCraftRounds::Count(*Inv, ItemId);
 		const int32 ToTake = FMath::Min(Quantity - Taken, Avail);
-		if (ToTake > 0 && Inv->TryRemoveItem(ItemId, ToTake))
+		if (ToTake > 0 && QRCraftRounds::Take(*Inv, ItemId, ToTake))
 		{
 			Taken += ToTake;
 		}
@@ -1360,9 +1425,10 @@ FName UQRCraftingComponent::GetCurrentDemandItem(int32& OutMissingQty) const
 	return FindFirstMissingIngredient(*Row, OutMissingQty);
 }
 
-void UQRCraftingComponent::DeliverOutput(FName ItemId, int32 Quantity, TArray<FName>& OutDelivered)
+void UQRCraftingComponent::DeliverOutput(FName ItemId, int32 Quantity, TArray<FName>& OutDelivered, FName Load)
 {
 	if (ItemId.IsNone() || Quantity <= 0) return;
+	OutputLoad = Load;
 
 	// F6-5: the crafter's pocket (while at the bench), else the ground at
 	// the bench. Full inventories used to delete finished items.
@@ -1399,6 +1465,7 @@ void UQRCraftingComponent::DeliverOutput(FName ItemId, int32 Quantity, TArray<FN
 			// Straight off the bench a gun is empty. (One without a count of
 			// its own is "found loaded" and would come with a free magazine.)
 			if (Def->Category == EQRItemCategory::Weapon) Made->LoadedRounds = 0;
+			Made->SetLoad(Load);   // rough or match rounds; does nothing for all else
 			// A dish remembers its raw foods: some poisons stay in after cooking.
 			if (const FQRRecipeTableRow* Recipe = FindRecipeRow(CurrentRecipeId))
 			{
@@ -1521,7 +1588,7 @@ void UQRCraftingComponent::CompleteCurrentRecipe()
 			{
 				Quantity = QRMicro::ScaleCount(Quantity, UQRResearchComponent::ColonyBonus(this, Study), StudyCarry.FindOrAdd(Study));
 			}
-			DeliverOutput(O.ItemId, Quantity, Delivered);
+			DeliverOutput(O.ItemId, Quantity, Delivered, LoadOfRecipe(Id));
 		}
 	}
 

@@ -8,6 +8,7 @@
 #include "QRDefenceDirector.h"
 #include "QRDefencePiece.h"
 #include "QRHaulerComponent.h"
+#include "QRStormShelter.h"
 #include "QRGameMode.h"
 #include "GameFramework/Actor.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -285,7 +286,9 @@ void UQRNPCBrainComponent::Think()
 
 	// Worn out by day: to bed until they are fit again (QRWorkdayRules.h).
 	const auto* Worker = Cast<AQRNPCColonist>(GetOwner());
-	if (bNight || (Worker && Worker->IsSpent()))
+	const bool bToBed = bNight || (Worker && Worker->IsSpent());
+	if (ThinkStorm(bToBed)) return;
+	if (bToBed)
 	{
 		State = EQRNPCBrainState::Sleep;
 		CurrentTarget = AssignedBed;
@@ -322,6 +325,71 @@ void UQRNPCBrainComponent::Think()
 }
 
 
+bool UQRNPCBrainComponent::ThinkStorm(bool bToBed)
+{
+	auto* Me = Cast<AQRNPCColonist>(GetOwner());
+	if (!Me || !QRStormShelter::IsOn(Me))
+	{
+		if (Storm != EStorm::None)
+		{
+			if (Me && Storm == EStorm::Shelter) Me->WorkReport.Reset();
+			Storm = EStorm::None;
+			StormSpot = FVector::ZeroVector;
+			StormTried.Reset();
+		}
+		return false;
+	}
+	const double Now = GetWorld()->GetTimeSeconds();
+	if (Storm == EStorm::None || Now >= NextStormLook || bToBed != bStormBed)
+	{
+		NextStormLook = Now + 5.0 + GetUniqueID() % 3;
+		bStormBed = bToBed;
+		const bool bLost = BlockedLegCount != StormLegs;   // no way in there
+		if (QRStormShelter::MayStay(*Me, bToBed))
+		{
+			Storm = EStorm::CarryOn;
+			StormSpot = FVector::ZeroVector;
+		}
+		else if (Storm != EStorm::Shelter || bLost || !QRStormShelter::Roofed(GetWorld(), StormSpot, Me))
+		{
+			if (Storm == EStorm::Shelter) StormTried.Add(StormSpot);
+			FVector Spot;
+			if (StormTried.Num() < 4 && QRStormShelter::Find(*Me, StormTried, Spot))
+			{
+				Storm = EStorm::Shelter;
+				StormSpot = Spot;
+				StormLegs = BlockedLegCount;
+			}
+			else
+			{
+				if (Storm != EStorm::NoRoof) QRStormShelter::NoRoof(*Me);
+				Storm = EStorm::NoRoof;
+				StormSpot = FVector::ZeroVector;
+			}
+		}
+	}
+	if (Storm != EStorm::Shelter) return false;
+	State = bToBed ? EQRNPCBrainState::Sleep : EQRNPCBrainState::Idle;
+	StateTimer = 0.0f;
+	CurrentTarget = StormSpot;
+	Me->WorkReport = StormWords();
+	return true;
+}
+
+
+bool UQRNPCBrainComponent::IsUnderway() const
+{
+	return GetOwner() && FVector::DistSquared2D(GetOwner()->GetActorLocation(), CurrentTarget) > FMath::Square(ArriveRadius + 40.0f);
+}
+
+
+FString UQRNPCBrainComponent::StormWords() const
+{
+	if (Storm != EStorm::Shelter || !GetOwner()) return FString();
+	return QRStormShelter::Words(GetOwner(), FVector::DistSquared2D(GetOwner()->GetActorLocation(), StormSpot) < FMath::Square(180.0));
+}
+
+
 bool UQRNPCBrainComponent::StepTowardTarget(float DeltaSeconds)
 {
 	AActor* Owner = GetOwner();
@@ -347,6 +415,7 @@ bool UQRNPCBrainComponent::StepTowardTarget(float DeltaSeconds)
 		if (const auto* Worker=Cast<AQRNPCColonist>(Owner))
 			// A hunter on the trail jogs.
 			Speed*=Worker->TravelRate*(Worker->IsHunting() ? 1.7f : 1.f);
+	if (Storm == EStorm::Shelter) Speed = WalkSpeed * 2.4f;   // nobody strolls through acid rain
 	if (FollowLeader.IsValid())
 	{
 		const float Gap = FVector::Dist2D(Owner->GetActorLocation(), CurrentTarget);

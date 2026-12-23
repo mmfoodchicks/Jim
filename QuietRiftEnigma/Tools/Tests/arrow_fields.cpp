@@ -42,6 +42,35 @@ int main()
 	S.push_back({{0, 0, 0}, 160.0});                     // rested
 	assert(Near(DarkUntil(S, Lamp), 175.0));
 	assert(!Spent(S[0], 160.0) && Spent(S[0], 160.1));
+	// A pulse that did nothing is still nothing once the real one is forgotten.
+	{
+		std::vector<FSurge> Spot{{{0, 0, 0}, 0.0}, {{0, 0, 0}, 50.0}};
+		Prune(Spot, 62.0);
+		assert(Spot.size() == 2 && Near(DarkUntil(Spot, Lamp), 15.0));   // the lamp stays lit
+		Prune(Spot, 70.0);
+		Spot.push_back({{0, 0, 0}, 70.0});
+		assert(Near(DarkUntil(Spot, Lamp), 85.0));                       // and the third one takes
+		// Far from it, a wasted one never kept anything.
+		std::vector<FSurge> Two{{{0, 0, 0}, 0.0}, {{0, 5000, 0}, 50.0}};
+		Prune(Two, 62.0);
+		assert(Two.size() == 1 && Two[0].Start == 50.0);
+		Prune(Two, 110.1);
+		assert(Two.empty());
+		// Pruned as it goes, it gives the same answer as the whole list.
+		std::vector<FSurge> All, Short;
+		for (int T = 0; T < 900; T += 7)
+		{
+			const FSurge New{{0, double(T * 37 % 1300), 0}, double(T)};
+			Prune(Short, New.Start);
+			All.push_back(New);
+			Short.push_back(New);
+			for (const FPoint& P : {Lamp, Far, Edge})
+				assert((New.Start < DarkUntil(All, P)) == (New.Start < DarkUntil(Short, P)));
+		}
+		// It empties again when the shooting stops.
+		Prune(Short, 2000.0);
+		assert(Short.empty());
+	}
 	// Never dark for more than a quarter of the time.
 	{
 		std::vector<FSurge> Rain;

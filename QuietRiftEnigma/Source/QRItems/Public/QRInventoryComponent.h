@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "Components/ActorComponent.h"
 #include "QRTypes.h"
+#include "QRRequestRules.h"
 #include "QRInventoryComponent.generated.h"
 
 class UQRItemDefinition;
@@ -215,6 +216,18 @@ public:
 	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Inventory")
 	bool TryRemoveItem(FName ItemId, int32 Quantity);
 
+	// ── Cartridges by how they are loaded (QRCartridgeRules.h) ──
+	// Load is LOAD_ROUGH or LOAD_MATCH, NAME_None for good rounds. For an item
+	// that is not a cartridge they do what CountItem and TryRemoveItem do.
+	int32 CountLoad(FName ItemId, FName Load) const;
+	// Takes up to Count of them and returns how many it got.
+	int32 TakeLoad(FName ItemId, FName Load, int32 Count);
+	// Adds new rounds loaded that way and returns how many did not fit.
+	int32 AddLoad(const UQRItemDefinition* Def, int32 Count, FName Load);
+	// For those who don't choose (colonists, racks): up to Count rounds that
+	// are all loaded the same way, the good ones first, then rough, then match.
+	int32 TakeRounds(FName ItemId, int32 Count, FName& OutLoad);
+
 	// Remove Quantity units from THIS instance (eat / use / drop the stack
 	// actually in hand). Unlike TryRemoveItem(id), which drains loose grid
 	// stacks first, this never touches a different stack. At 0 the
@@ -412,10 +425,79 @@ public:
 	virtual bool ReplicateSubobjects(UActorChannel* Channel, FOutBunch* Bunch,
 		FReplicationFlags* RepFlags) override;
 
+	// ── Asking the host (QRRequestRules.h) ───
+	// A guest who wants goods moved asks the host, and every request carries a
+	// number from the guest's own pack, whatever the goods lie in:
+	//   guest     if (const int32 Number = Inventory->Ask(Item)) Server_X(Number, ...);
+	//   Server_X  if (!Inventory->Accept(Number)) return;   // first line
+	// All Server_ functions that carry one belong to the guest's body, so they
+	// arrive in the order they were sent. The host does its own at once.
+	//
+	// 0 = the last press on Subject has no answer yet: send nothing. Subject
+	// null = nothing in particular, never held back.
+	int32 Ask(const UObject* Subject);
+	// Authority. False = do nothing: done before, late, or far too many at once.
+	bool Accept(int32 Number);
+	// Asked for and not answered yet. Screens show such a thing dimmed.
+	bool IsWaitingFor(const UObject* Subject) const;
+	// Authority. Seconds since this person last had goods moved.
+	double SecondsSinceRequest() const;
+
+	// Authority. Something asked for was not done: why, for the person asking.
+	DECLARE_MULTICAST_DELEGATE_OneParam(FOnRefused, const FText&);
+	FOnRefused OnRefused;
+	void Refuse(const FText& Why) { OnRefused.Broadcast(Why); }
+
+	// ── Reaching into the pack (QRReachRules.h) ──
+	// Authority. Whether this person has a reason to hurry, set by the game.
+	// Unset = never, and then the pack is as quick as a pocket.
+	static bool (*InDanger)(const AActor* Who);
+	// Authority. Seconds until Item is in the hand; 0 unless it lies in the
+	// worn pack and there is a reason to hurry.
+	float ReachSeconds(const UQRItemInstance* Item) const;
+	// The stack to get out for a reload: null when some rounds of this load
+	// are at hand, or none lies in the pack.
+	UQRItemInstance* DeepRounds(FName ItemId, FName Load) const;
+	// Authority. Gets Item out, then does Then. Another one ends the first.
+	// Lost is called instead when a blow or another choice ended it.
+	void ReachFor(UQRItemInstance* Item, TFunction<void()> Then, TFunction<void()> Lost = nullptr);
+	// Authority. True when something was being got out. It stays in the pack.
+	bool BreakReach(bool bHit);
+	// The owner's screen: what is being got out and how far along (-1 = nothing).
+	UQRItemInstance* GetReachItem() const { return ReachItem; }
+	float GetReachShare() const;
+
 private:
-	UFUNCTION(Server, Reliable)
-	void Server_Request(EQRInventoryRequest What, UQRItemInstance* Item,
+	UPROPERTY(ReplicatedUsing = OnRep_Reach)
+	TObjectPtr<UQRItemInstance> ReachItem = nullptr;
+	UPROPERTY(Replicated)
+	float ReachLength = 0.0f;
+	double ReachBegan = 0.0;     // this machine's clock
+	FTimerHandle ReachTimer;
+	TFunction<void()> ReachThen, ReachLost;
+	UFUNCTION()
+	void OnRep_Reach();
+	void EndReach();
+	bool Do(EQRInventoryRequest What, UQRItemInstance* Item,
 		EQRContainerKind Kind, int32 X, int32 Y, bool bRotate);
+
+	QRRequest::FAsker Asker;     // the asking machine
+	QRRequest::FBook Book;       // authority
+	double LastRequestAt = -1.0e9;
+	double LastFloodNote = -1.0e9;
+	double Clock() const;
+
+	// The host has dealt with every request up to this number. Sent with the
+	// goods themselves, so the answer and the change arrive together.
+	UPROPERTY(ReplicatedUsing = OnRep_Answered)
+	int32 Answered = 0;
+	UFUNCTION()
+	void OnRep_Answered();
+
+	// Seen = the stack as the asker saw it. Destroying asks for exactly that.
+	UFUNCTION(Server, Reliable)
+	void Server_Request(int32 Number, EQRInventoryRequest What, UQRItemInstance* Item,
+		EQRContainerKind Kind, int32 X, int32 Y, bool bRotate, int32 Seen);
 	// Authority. Checks that Item is really carried here before touching it.
 	bool Perform(EQRInventoryRequest What, UQRItemInstance* Item,
 		EQRContainerKind Kind, int32 X, int32 Y, bool bRotate);

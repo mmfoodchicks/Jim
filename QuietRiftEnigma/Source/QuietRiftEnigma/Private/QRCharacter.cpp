@@ -3,6 +3,7 @@
 #include "QRGameState.h"
 #include "QRRemnantSite.h"
 #include "QRInventoryComponent.h"
+#include "QRFirstCome.h"
 #include "QRItemInstance.h"
 #include "QRItemDefinition.h"
 #include "QRSurvivalComponent.h"
@@ -14,6 +15,10 @@
 #include "QRLootContainerComponent.h"
 #include "QRVaultComponent.h"
 #include "QRHotbarComponent.h"
+#include "QRPlayerLook.h"
+#include "QREyepieceComponent.h"
+#include "QRCreatorWidget.h"
+#include "QRWashStand.h"
 #include "QRWorldItem.h"
 #include "QRHarvestableBase.h"
 #include "Engine/AssetManager.h"
@@ -56,6 +61,8 @@
 #include "QRSettlementWidget.h"
 #include "QRDepotActor.h"
 #include "QRDragSled.h"
+#include "QRPowerPiece.h"
+#include "QRPowerSheetWidget.h"
 #include "QRNoise.h"
 #include "QRCampFood.h"
 #include "QRMineralNode.h"
@@ -205,6 +212,8 @@ AQRCharacter::AQRCharacter()
 	Faction   = CreateDefaultSubobject<UQRFactionComponent>(TEXT("Faction"));
 	Vault         = CreateDefaultSubobject<UQRVaultComponent>(TEXT("Vault"));
 	Hotbar        = CreateDefaultSubobject<UQRHotbarComponent>(TEXT("Hotbar"));
+	LookComp      = CreateDefaultSubobject<UQRLookComponent>(TEXT("LookComp"));
+	Eyepiece      = CreateDefaultSubobject<UQREyepieceComponent>(TEXT("Eyepiece"));
 	Build         = CreateDefaultSubobject<UQRBuildModeComponent>(TEXT("Build"));
 	HandCrafting  = CreateDefaultSubobject<UQRCraftingComponent>(TEXT("HandCrafting"));
 	Exposure      = CreateDefaultSubobject<UQRExposureComponent>(TEXT("Exposure"));
@@ -242,6 +251,8 @@ void AQRCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLife
 	DOREPLIFETIME_CONDITION(AQRCharacter, bIsSprinting, COND_SkipOwner);   // the owner's machine decides
 	DOREPLIFETIME_CONDITION(AQRCharacter, bIsOverEncumbered, COND_OwnerOnly);
 	DOREPLIFETIME_CONDITION(AQRCharacter, bEnsnared, COND_OwnerOnly);
+	DOREPLIFETIME(AQRCharacter, bLiesDown);
+	DOREPLIFETIME_CONDITION(AQRCharacter, bAgreesToNight, COND_OwnerOnly);
 	DOREPLIFETIME(AQRCharacter, PlayerIdentity);
 	DOREPLIFETIME_CONDITION(AQRCharacter, SwingSerial, COND_SkipOwner);
 }
@@ -491,6 +502,9 @@ void AQRCharacter::BeginPlay()
 		Inventory->bNeedsFreeCells = !AQRGameState::IsCreativeMode(this);
 		Inventory->OnInventoryChanged.AddDynamic(this, &AQRCharacter::RefreshHeldItemMesh);
 		Inventory->OnInventoryChanged.AddDynamic(this, &AQRCharacter::RefreshArmour);
+		UQRInventoryComponent::InDanger = &AQRCharacter::HasToHurry;
+		if (HasAuthority())
+			Inventory->OnRefused.AddWeakLambda(this, [this](const FText& Why) { NotifyHUD(Why, EQRNote::Refused); });
 	}
 	if (Hotbar)
 	{
@@ -508,6 +522,9 @@ void AQRCharacter::BeginPlay()
 	}
 	RefreshHeldItemMesh();
 	RefreshArmour();
+
+	// The chosen look first (it may bring another body), for whoever can see it.
+	if (LookComp) LookComp->BodyReady();
 
 	// Third-person body: assign the default mesh when the BP left the
 	// slot empty, then flip to single-node animation so partners + the
@@ -778,16 +795,12 @@ void AQRCharacter::Tick(float DeltaTime)
 		}
 	}
 
-	// Injuries / exhaustion change speed over time, and a sprint that
+	// Injuries / exhaustion change speed over time, and a guest's sprint that
 	// becomes blocked mid-run (exhausted, over-encumbered) must end.
 	MoveSpeedRefreshAccum += DeltaTime;
 	if (MoveSpeedRefreshAccum >= 0.25f)
 	{
 		MoveSpeedRefreshAccum = 0.0f;
-		// The owner's machine runs the sprint; the server only ends one it can
-		// see is not allowed.
-		if (HasAuthority() && !IsLocallyControlled() && bIsSprinting && !CanSprint()
-			&& !UQRMountHusbandryComponent::RiddenBy(this)) SetSprinting(false);
 		RefreshMovementSpeed();
 		ListenForResearch();
 		// Continue applies the saved mode after BeginPlay.
@@ -798,6 +811,7 @@ void AQRCharacter::Tick(float DeltaTime)
 	if (IsLocallyControlled())
 		ScanForInteractable();
 	if (bStudying) TickFieldStudy(DeltaTime);
+	if (IsLocallyControlled()) SettleEyes(DeltaTime);
 	if (HasAuthority()) TickFirstNight(DeltaTime);
 
 	// Full-auto fire — when the trigger is held on a full-auto weapon,
@@ -825,6 +839,9 @@ void AQRCharacter::Tick(float DeltaTime)
 void AQRCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
 {
 	Super::SetupPlayerInputComponent(PlayerInputComponent);
+
+	// One answer, asked for now and then: no input action of its own.
+	if (PlayerInputComponent) PlayerInputComponent->BindKey(EKeys::Y, IE_Pressed, this, &AQRCharacter::OnNightKeyPressed);
 
 	// UE calls SetupPlayerInputComponent BEFORE BeginPlay, so any input
 	// actions that BeginPlay would fill in via UQRInputDefaults::Apply
@@ -1042,6 +1059,17 @@ void AQRCharacter::TryInteract()
 		if (!GetTopOpenModal()) NotifyHUD(Build->RequestRemoval(CurrentInteractable.Get()));
 		return;
 	}
+	if (CurrentInteractable->IsA<AQRWashStand>())
+	{
+		UQRCreatorWidget::OpenInWorld(this,/*bFirstTime*/ false);
+		return;
+	}
+	// Crouched, F at a power piece shows its whole grid instead of the switch.
+	if (const AQRPowerPiece* Power=Cast<AQRPowerPiece>(CurrentInteractable.Get()); Power && bIsCrouched)
+	{
+		UQRPowerSheetWidget::Open(this,Power);
+		return;
+	}
 	// A sled opens the same panel; crouched, F takes its rope instead.
 	if ((Frame && Frame->IsTerminal()) || CurrentInteractable->IsA<AQRDepotActor>()
 		|| (CurrentInteractable->IsA<AQRDragSled>() && !bIsCrouched))
@@ -1147,7 +1175,9 @@ void AQRCharacter::TryInteract()
 	// Trigger interaction on server if client
 	if (!HasAuthority())
 	{
-		Server_Interact(CurrentInteractable.Get());
+		// F again on the same thing waits for the first answer.
+		AActor* Wanted = CurrentInteractable.Get();
+		if (const int32 Number = Wanted && Inventory ? Inventory->Ask(Wanted) : 0) Server_Interact(Number, Wanted);
 		return;
 	}
 
@@ -1381,7 +1411,14 @@ void AQRCharacter::DoReload()
 
 	// The timer (or a reload notify) ends it through CompleteReload, which
 	// takes the rounds from the inventory in survival (F10-4).
-	if (Weapon->BeginReload() == EQRReloadResult::NoAmmo)
+	const EQRReloadResult Did = Weapon->BeginReload();
+	if (Did == EQRReloadResult::OtherKind)
+	{
+		// A magazine holds one kind of round (QRCartridgeRules.h).
+		NotifyHUD(FText::Format(NSLOCTEXT("QR", "NoneOfThisKind", "No more {0}. T loads another kind."),
+			UQRWeaponComponent::KindName(Weapon->GetLoadedKind())), EQRNote::Refused);
+	}
+	if (Did == EQRReloadResult::NoAmmo)
 	{
 		const FName AmmoId = Weapon->GetReloadAmmoId();
 		const UQRItemDefinition* AmmoDef = UQRItemDefinition::FindById(AmmoId);
@@ -1441,8 +1478,15 @@ void AQRCharacter::ConfigureWeaponForHand(UQRItemInstance* HandInst, const UQRIt
 		: (Weapon->CurrentAmmo > 0 || !Weapon->UsesAmmo()) ? EQRWeaponState::Ready : EQRWeaponState::Empty;
 }
 
-void AQRCharacter::Server_Interact_Implementation(AActor* Target)
+void AQRCharacter::Server_Interact_Implementation(int32 Number, AActor* Target)
 {
+	if (!Inventory || !Inventory->Accept(Number)) return;
+	if (!Target)
+	{
+		// It was there on the guest's screen and is gone here.
+		if (QRFirstCome::Beaten(nullptr, this)) NotifyHUD(QRFirstCome::Line(), EQRNote::Refused);
+		return;
+	}
 	if (WithinInteractReach(Target)) DoInteract(Target);
 }
 
@@ -1457,12 +1501,12 @@ void AQRCharacter::RequestColonistTalk(AQRNPCColonist* Colonist, uint8 Cmd)
 {
 	if (!Colonist) return;
 	if (HasAuthority()) DoColonistTalk(Colonist, Cmd);
-	else                Server_ColonistTalk(Colonist, Cmd);
+	else if (const int32 Number = Inventory ? Inventory->Ask(Colonist) : 0) Server_ColonistTalk(Number, Colonist, Cmd);
 }
 
-void AQRCharacter::Server_ColonistTalk_Implementation(AQRNPCColonist* Colonist, uint8 Cmd)
+void AQRCharacter::Server_ColonistTalk_Implementation(int32 Number, AQRNPCColonist* Colonist, uint8 Cmd)
 {
-	DoColonistTalk(Colonist, Cmd);
+	if (Inventory && Inventory->Accept(Number)) DoColonistTalk(Colonist, Cmd);
 }
 
 void AQRCharacter::DoColonistTalk(AQRNPCColonist* Colonist, uint8 Cmd)
@@ -1473,7 +1517,11 @@ void AQRCharacter::DoColonistTalk(AQRNPCColonist* Colonist, uint8 Cmd)
 	{
 		return;
 	}
-	const FText Reply = Colonist->HandleTalk(this, static_cast<EQRColonistTalkCmd>(Cmd));
+	ReplyFrom(Colonist, Colonist->HandleTalk(this, static_cast<EQRColonistTalkCmd>(Cmd)));
+}
+
+void AQRCharacter::ReplyFrom(AQRNPCColonist* Colonist, const FText& Reply)
+{
 	if (IsLocallyControlled()) ShowColonistReply(Colonist, Reply);
 	else                       Client_ColonistReply(Colonist, Reply);
 }
@@ -1561,10 +1609,12 @@ void AQRCharacter::DoInteract(AActor* Target)
 			const TMap<FName, int32> Before = CountCarried();
 			if (!Container->TryLoot(this))
 			{
-				NotifyHUD(NSLOCTEXT("QR", "LootSearched", "Already searched."), EQRNote::Refused);
+				NotifyHUD(QRFirstCome::Beaten(Target, this) ? QRFirstCome::Line()
+					: NSLOCTEXT("QR", "LootSearched", "Already searched."), EQRNote::Refused);
 			}
 			else
 			{
+				QRFirstCome::Took(Target, this);
 				FString Line = DescribeGain(Before);
 				if (Container->Spilled > 0)
 					Line += FString(Line.IsEmpty() ? TEXT("") : TEXT("   /   ")) + TEXT("No room: the rest is on the ground.");
@@ -1583,6 +1633,7 @@ void AQRCharacter::DoInteract(AActor* Target)
 		const int32 Took = WorldItem->LastTaken;
 		if (Took > 0)
 		{
+			QRFirstCome::Took(Target, this);
 			FString Line = FString::Printf(TEXT("+%d %s"), Took, *Name);
 			if (WorldItem->LastLeft > 0) Line += FString::Printf(TEXT(".  No room for the other %d."), WorldItem->LastLeft);
 			NotifyHUD(FText::FromString(Line), EQRNote::PickedUp);
@@ -1640,7 +1691,8 @@ void AQRCharacter::DoInteract(AActor* Target)
 	{
 		if (!Node->CanBeHarvested())
 		{
-			NotifyHUD(NSLOCTEXT("QR", "HarvestDepleted", "Picked clean. It will grow back."));
+			NotifyHUD(QRFirstCome::Beaten(Node, this) ? QRFirstCome::Line()
+				: NSLOCTEXT("QR", "HarvestDepleted", "Picked clean. It will grow back."));
 		}
 		else
 		{
@@ -1710,6 +1762,7 @@ void AQRCharacter::DoInteract(AActor* Target)
 				Got = Node->Harvest(FGameplayTag(), 1.0f);
 			}
 			if (Got.Num() > 0 && !bHandPicked) Node->OnHarvest(this);
+			if (Got.Num() > 0) QRFirstCome::Took(Node, this);
 
 			TArray<FString> Received;
 			int32 Dropped = 0;
@@ -1954,7 +2007,7 @@ void AQRCharacter::UpdateInteractPrompt(AActor* Target)
 	}
 	else if (Target->IsA<AQRFieldShelter>())
 	{
-		Verb=FText::FromString(PendingRest.IsValid() && GetWorld()->GetTimeSeconds()<RestConfirmUntil
+		Verb=FText::FromString(bLiesDown ? TEXT("Get up") : PendingRest.IsValid() && GetWorld()->GetTimeSeconds()<RestConfirmUntil
 			? TEXT("Confirm rest") : TEXT("Rest"));
 		Name=FText::FromString(Target->IsA<AQRBedroll>() ? TEXT("Woven bedroll") : TEXT("Field shelter"));
 	}
@@ -2117,15 +2170,17 @@ void AQRCharacter::TryDropHeld()
 			OpenBuildMenu();
 			return;
 		}
-		Server_DropHeld();
+		UQRItemInstance* Seen = Inventory ? Inventory->HandSlot.Get() : nullptr;
+		if (const int32 Number = Seen ? Inventory->Ask(Seen) : 0) Server_DropHeld(Number, Seen);
 		return;
 	}
 	DoDropHeld();
 }
 
-void AQRCharacter::Server_DropHeld_Implementation()
+void AQRCharacter::Server_DropHeld_Implementation(int32 Number, UQRItemInstance* Seen)
 {
-	DoDropHeld();
+	// Only what the guest saw in the hand, not what a swap has put there since.
+	if (Inventory && Inventory->Accept(Number) && Seen && Inventory->HandSlot == Seen) DoDropHeld();
 }
 
 void AQRCharacter::DoDropHeld()
@@ -2502,7 +2557,11 @@ void AQRCharacter::TryUseHeld(bool bPressed)
 		// server's FPView copy (set in DoUseHeld) is not the one this
 		// client's camera reads.
 		ApplyLocalADSPreview(bPressed);
-		Server_UseHeld(bPressed);
+		// Aiming moves no goods. Eating does: once per answer.
+		UQRItemInstance* Held = bPressed && Inventory ? Inventory->HandSlot.Get() : nullptr;
+		const bool bUses = !UseVerb(Held).IsEmpty();
+		const int32 Number = bUses ? Inventory->Ask(Held) : 0;
+		if (Number || !bUses) Server_UseHeld(Number, bPressed);
 		return;
 	}
 	DoUseHeld(bPressed);
@@ -2539,9 +2598,10 @@ void AQRCharacter::SetMouseSensitivity(float NewMult)
 	MouseSensitivityMult = FMath::Clamp(NewMult, 0.1f, 4.0f);
 }
 
-void AQRCharacter::Server_UseHeld_Implementation(bool bPressed)
+void AQRCharacter::Server_UseHeld_Implementation(int32 Number, bool bPressed)
 {
-	DoUseHeld(bPressed);
+	const bool bUses = bPressed && Inventory && !UseVerb(Inventory->HandSlot).IsEmpty();
+	if (!bUses || Inventory->Accept(Number)) DoUseHeld(bPressed);
 }
 
 void AQRCharacter::DoUseHeld(bool bPressed)
@@ -2995,6 +3055,7 @@ float AQRCharacter::FilterIncomingDamage(float Amount, AActor* DamageCauser)
 	{
 		LastHurtBy = DamageCauser;
 		LastHurtAt = Now;
+		if (Inventory) Inventory->BreakReach(true);
 	}
 
 	// Hit feedback. Rate-limited: hazard zones and the fogleech swarm
@@ -3107,6 +3168,7 @@ void AQRCharacter::OnDied_Implementation()
 	// get the ragdoll and the screen through the RPCs below.
 	if (HasAuthority())
 	{
+		if (Inventory) Inventory->BreakReach(false);   // the hand was in the pack
 		Multicast_SetDeathPose(true);
 		if (AQRGameMode* GM = GetWorld() ? GetWorld()->GetAuthGameMode<AQRGameMode>() : nullptr)
 		{

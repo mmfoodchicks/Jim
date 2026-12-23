@@ -1,6 +1,7 @@
 """
-qr_setup_characters.py -- dyeable cloth materials for the photoreal
-villagers and raiders (2026-12-18).
+qr_setup_characters.py -- dyeable cloth and skin materials for the
+photoreal people: villagers, raiders and players (2026-12-18, skin
+2026-12-23).
 
 The villagers wear the QuantumCharacter pack (head, forearms, shirt,
 jeans, vest, pouches, holster, cap), assembled in C++ by
@@ -23,9 +24,13 @@ Parameters: Tint (vector, default white), TintAmount (scalar, default 0
 TintGain (scalar, default 1; lower it on an instance whose dyed cloth
 reads too bright), RoughnessScale. C++ sets Tint and TintAmount per person from their seed.
 
-Without these assets the villagers are still dressed, in the pack's own
-colours, and the log says "[QRCast] no MI_QRChar_... -- clothes keep the
-pack colours".
+Skin (head and forearms) is simpler: BaseColor = BC * Tint. The scan keeps
+its lips, brows and pores, and Tint shifts its tone; white is the scan as it
+is. Only players use it, for the skin they chose in the character creator.
+
+Without these assets everybody is still dressed, in the pack's own colours,
+the creator leaves out the rows that would do nothing, and the log says
+"[QRCast] no MI_QRChar_... -- it keeps the pack's own colour".
 
 Run from the UE Python console (idempotent; rebuilds only when the graph
 version changes, or with force=True):
@@ -66,6 +71,11 @@ CLOTH = {
     "M_Cap_Bege": ("Cap/T_Cap_Bege_BC",
                    "Cap/T_Cap_N",
                    "Cap/T_Cap_ORM"),
+}
+
+SKIN = {
+    "M_Head": ("Body/T_Head_BC", "Body/T_Head_Unity_N", "Body/T_Head_ORM"),
+    "M_Arms": ("Arms/T_Arms_BC", "Arms/T_Arms_N", "Arms/T_Arms_ORM"),
 }
 
 # Rec. 709 luminance of linear colour.
@@ -183,37 +193,8 @@ def _wire(a, a_out, b, b_in, what):
         raise RuntimeError("could not wire " + what)
 
 
-def _build_master(pack_name, textures, force):
-    name = "M_QRChar_" + pack_name
-    path = "{}/{}".format(OUT_DIR, name)
-    if EAL.does_asset_exist(path):
-        mat = unreal.load_asset(path)
-        if not force and EAL.get_metadata_tag(mat, VERSION_TAG) == GRAPH_VERSION:
-            return mat
-        MEL.delete_all_material_expressions(mat)
-        _log("rebuilding " + path)
-    else:
-        mat = unreal.AssetToolsHelpers.get_asset_tools().create_asset(
-            name, OUT_DIR, unreal.Material, unreal.MaterialFactoryNew())
-        if mat is None:
-            raise RuntimeError("could not create " + path)
-
-    bc_tex, n_tex, orm_tex = textures
-    pack_mat = unreal.load_asset("{}/Materials/{}.{}".format(PACK, pack_name, pack_name))
-    two_sided = _two_sided(pack_mat)
-
-    mat.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_DEFAULT_LIT)
-    mat.set_editor_property("blend_mode", unreal.BlendMode.BLEND_OPAQUE)
-    mat.set_editor_property("two_sided", two_sided)
-    mat.set_editor_property("used_with_skeletal_mesh", True)
-
-    bc = _sample(mat, bc_tex, -1400, -300)
-    n = _sample(mat, n_tex, -1400, 200)
-    orm = _sample(mat, orm_tex, -1400, 500)
-
-    tint = _node(mat, unreal.MaterialExpressionVectorParameter, -900, -700)
-    tint.set_editor_property("parameter_name", "Tint")
-    tint.set_editor_property("default_value", unreal.LinearColor(1, 1, 1, 1))
+def _dye(mat, name, bc, bc_tex, tint):
+    """The cloth part of the graph; returns the node with the dyed colour."""
     amount = _node(mat, unreal.MaterialExpressionScalarParameter, -600, -560)
     amount.set_editor_property("parameter_name", "TintAmount")
     amount.set_editor_property("default_value", 0.0)
@@ -256,6 +237,46 @@ def _build_master(pack_name, textures, force):
     _wire(bc, "RGB", base, "A", "original colour")
     _wire(dyed, "", base, "B", "dyed colour")
     _wire(amount, "", base, "Alpha", "tint amount")
+    return base
+
+
+def _build_master(pack_name, textures, force, skin=False):
+    name = "M_QRChar_" + pack_name
+    path = "{}/{}".format(OUT_DIR, name)
+    if EAL.does_asset_exist(path):
+        mat = unreal.load_asset(path)
+        if not force and EAL.get_metadata_tag(mat, VERSION_TAG) == GRAPH_VERSION:
+            return mat
+        MEL.delete_all_material_expressions(mat)
+        _log("rebuilding " + path)
+    else:
+        mat = unreal.AssetToolsHelpers.get_asset_tools().create_asset(
+            name, OUT_DIR, unreal.Material, unreal.MaterialFactoryNew())
+        if mat is None:
+            raise RuntimeError("could not create " + path)
+
+    bc_tex, n_tex, orm_tex = textures
+    pack_mat = unreal.load_asset("{}/Materials/{}.{}".format(PACK, pack_name, pack_name))
+    two_sided = _two_sided(pack_mat)
+
+    mat.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_DEFAULT_LIT)
+    mat.set_editor_property("blend_mode", unreal.BlendMode.BLEND_OPAQUE)
+    mat.set_editor_property("two_sided", two_sided)
+    mat.set_editor_property("used_with_skeletal_mesh", True)
+
+    bc = _sample(mat, bc_tex, -1400, -300)
+    n = _sample(mat, n_tex, -1400, 200)
+    orm = _sample(mat, orm_tex, -1400, 500)
+
+    tint = _node(mat, unreal.MaterialExpressionVectorParameter, -900, -700)
+    tint.set_editor_property("parameter_name", "Tint")
+    tint.set_editor_property("default_value", unreal.LinearColor(1, 1, 1, 1))
+    if skin:
+        base = _node(mat, unreal.MaterialExpressionMultiply, -300, -300)
+        _wire(bc, "RGB", base, "A", "skin")
+        _wire(tint, "", base, "B", "tone shift")
+    else:
+        base = _dye(mat, name, bc, bc_tex, tint)
 
     rough_scale = _node(mat, unreal.MaterialExpressionScalarParameter, -1100, 760)
     rough_scale.set_editor_property("parameter_name", "RoughnessScale")
@@ -305,22 +326,22 @@ def _build_instance(pack_name, master):
 
 
 def run(force=False):
-    """Build the dyeable cloth graphs and the instances C++ loads."""
+    """Build the dyeable cloth and skin graphs and the instances C++ loads."""
     _ensure_dir(OUT_DIR)
     built, skipped = 0, []
-    for pack_name, rels in CLOTH.items():
+    for pack_name, rels in list(CLOTH.items()) + list(SKIN.items()):
         textures = [_load_texture(r) for r in rels]
         if any(t is None for t in textures):
             skipped.append(pack_name)
             continue
         try:
-            master = _build_master(pack_name, textures, force)
+            master = _build_master(pack_name, textures, force, skin=pack_name in SKIN)
             _build_instance(pack_name, master)
             built += 1
         except Exception as e:  # keep going: one broken cloth shouldn't stop the rest
             _warn("{}: {}".format(pack_name, e))
             skipped.append(pack_name)
-    _log("{} of {} cloth materials ready in {}".format(built, len(CLOTH), OUT_DIR))
+    _log("{} of {} cloth and skin materials ready in {}".format(built, len(CLOTH) + len(SKIN), OUT_DIR))
     if skipped:
         _warn("skipped (keep pack colours): " + ", ".join(skipped))
     else:

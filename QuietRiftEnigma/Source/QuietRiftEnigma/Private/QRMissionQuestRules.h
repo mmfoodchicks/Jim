@@ -23,8 +23,9 @@ namespace QRQuest
 	// something that happened.
 	enum class From : unsigned char { Person, Place, Event };
 	// Who holds the sheet with the choice: the person it is about, somebody
-	// of the camp who tells it, or the thing itself out there (F on it).
-	enum class Voice : unsigned char { Subject, Camp, Thing };
+	// of the camp who tells it, the thing itself out there (F on it), or the
+	// person at another camp's gate (contracts).
+	enum class Voice : unsigned char { Subject, Camp, Thing, Gate };
 
 	// Things out there that are part of a quest (AQRMissionSpot).
 	struct Prop
@@ -54,6 +55,7 @@ namespace QRQuest
 		const char* Only = "";       // level clauses that must hold for this way to be open
 		const char* OnlyWhy = "";    // what the sheet says when they do not
 		Prop Things = {};
+		const char* Bring = "";      // like Cost, but handed over at the end ("Back")
 	};
 
 	struct Quest
@@ -535,6 +537,28 @@ namespace QRQuest
 		{ "Perish", false, false },    // the animal does not live through the night
 		{ "Road", false, false },      // the way past the place is kept: people walk it faster
 		{ "Ease", false, false },      // what weighed on the leader is off their mind
+		// Contracts (QRContractRules.h). "The raiders" are the camp the row
+		// is about, or the one that asks when it is raiders who ask.
+		{ "Pay", true, true },         // off that camp's shelf, as much of it as lies there
+		{ "Arms", false, true },       // rounds, out of the stock of a camp that keeps no shelf
+		{ "Folk", false, true },       // that camp gains or loses people
+		{ "Raid", false, false },      // that camp sets out for us
+		{ "Pact", true, false },       // Treaty, Bell, Border or Broken
+		{ "Heard", true, true },       // what the other camps of a kind think of it
+		{ "Heat", false, true },       // how much the raiders want to come, in hundredths
+		{ "Hush", false, true },       // hours they stay at home
+		{ "Feed", false, true },       // days for so many people, into the raiders' store
+		{ "Blunt", false, true },      // so many of them fewer carry a gun; negative: more
+		{ "March", false, false },     // the raiders set out for us
+		{ "Headless", false, false },  // the raiders lose their leader
+		{ "MarkFoe", false, false },   // where the raiders live, on every player's map
+		{ "Drill", false, true },      // practice for every guard
+		{ "Service", false, false },   // their bench mends what the player carries
+		{ "Stir", false, true },       // the Remnant site near the place wakes a little
+		{ "Settle", false, false },    // it calms by one step
+		{ "Arrive", false, true },     // people who come to us and stay
+		{ "Haul", false, true },       // so many in a hundred of what lies loose at the wreck, onto their shelf
+		{ "Crew", false, true },       // the same into our stores, and the rest onto their shelf
 	};
 	struct Effect
 	{
@@ -660,11 +684,13 @@ namespace QRQuest
 
 	// Somebody from outside stands at the fence for this one.
 	constexpr bool HasStranger(const Quest& Q) { return Q.Of==Sort::Choice && Q.Holder==Voice::Subject; }
+	// It lies on its side until somebody has put it up.
+	constexpr bool Rises(const Prop& P) { const std::string_view Verb=P.Verb; return Verb=="Put up" || Verb=="Set up"; }
 	// Once seen to, is the thing gone from where it lay?
 	constexpr bool Goes(const Prop& P)
 	{
 		const std::string_view Verb=P.Verb;
-		return Verb=="Pick up" || Verb=="Take" || Verb=="Move" || Verb=="Take apart";
+		return Verb=="Pick up" || Verb=="Take" || Verb=="Move" || Verb=="Take apart" || Verb=="Clear";
 	}
 	constexpr bool Burns(const Prop& P) { return std::string_view(P.Verb)=="Set fire to"; }
 
@@ -740,6 +766,7 @@ namespace QRQuest
 	inline constexpr float LiftCap=15.f;          // no person climbs higher than this
 	inline constexpr float BolderBy=5.f;          // Calm
 	inline constexpr float LooseHours=10.f;       // an animal that broke out is news for this long
+	inline constexpr float RunsHours=1.f;         // and runs for this long: until then it is not home
 	inline constexpr float CarrionPressure=35.f;  // from here on waste is worth talking about
 	inline constexpr float SmellCm=30000.f;       // one Smell counts like noise heard this far
 }

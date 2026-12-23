@@ -11,6 +11,7 @@
 #include "QRFoodStore.h"
 #include "QRFieldMenu.h"
 #include "QRFramePiece.h"
+#include "QRPowerRules.h"
 #include "QRGameState.h"
 #include "QRInventoryComponent.h"
 #include "QRItemDefinition.h"
@@ -108,6 +109,25 @@ namespace QRSettlement
 		{
 			Label(TEXT("HUNTERS    /    What waits around the camp at night"),true);
 			Label(Board.Hunters,false);
+		}
+		if (!Board.Grids.IsEmpty())
+		{
+			Label(TEXT("POWER    /    Crouch and press F at a power piece for the whole list"),true);
+			for (int32 I=0; I<Board.Grids.Num(); ++I)
+			{
+				const FQRGridNote& Grid=Board.Grids[I];
+				const QRPower::State Now=QRPower::State(Grid.State);
+				if (Now==QRPower::State::Unplugged) continue;
+				Label(FString::Printf(TEXT("Grid %d: %s    /    %s"),I+1,ANSI_TO_TCHAR(QRPower::StateWord(Now)),*Grid.Sum),false);
+				if (Now!=QRPower::State::Powered && !Grid.Help.IsEmpty()) Label(Grid.Help[0],false);
+			}
+		}
+		if (!Board.Legacy.Trouble.IsEmpty() || !Board.Legacy.Camps.IsEmpty())
+		{
+			Label(TEXT("PEOPLE    /    Who means to go, and who went"),true);
+			if (!Board.Legacy.Trouble.IsEmpty()) Label(Board.Legacy.Trouble,false);
+			for (const FString& Line : Board.Legacy.Ways) Label(Line,false);
+			for (const FString& Line : Board.Legacy.Camps) Label(Line,false);
 		}
 	}
 

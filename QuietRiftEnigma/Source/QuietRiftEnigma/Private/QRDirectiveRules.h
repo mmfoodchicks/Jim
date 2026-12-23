@@ -69,6 +69,14 @@ namespace QRDirective
 	// one errand (UQRMissionQuests::ReadOwn), never from the colony. A leader's
 	// row that names one of these is never offered.
 	inline constexpr std::string_view ErrandReads[] = {
+		// About another camp (contracts, QRContractRules.h).
+		"Larder",       // :<Food|Water|Medicine>  whole days that store of theirs still lasts
+		"Shelf",        // :<ids>  pieces of this on their shelf
+		"Headless",     // 1 when the raiders it is about have lost their leader, or are no more
+		"PostDown",     // 1 when the capital's post at the place is out of action
+		"Garrison",     // 1 while people of a camp hold the Remnant site near the place
+		"Studied",      // 1 once that site was studied since this step began
+		"Wake",         // how awake it is: 0 asleep, 1 warm, 2 active, 3 overclock, 4 dead
 		"Used",         // things of this errand that were seen to: the case found, the readings taken
 		"Near",         // :<m>  1 while a player stands within so many metres of the place
 		"Quiet",        // :<m>  seconds a player spent within so many metres without being heard there

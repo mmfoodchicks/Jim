@@ -8,6 +8,7 @@ struct FQRApartPart
 {
 	FName ItemId;
 	int32 Count = 0;
+	FName Load;   // how these rounds are loaded (QRCartridgeRules.h), none for all else
 };
 
 /**

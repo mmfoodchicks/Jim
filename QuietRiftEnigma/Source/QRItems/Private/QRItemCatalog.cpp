@@ -433,6 +433,11 @@ bool FQRItemCatalog::GetSpec(FName ItemId, FQRItemSpec& Out)
 	{
 		S.MeshPath = TEXT("/Game/Meshes/Handheld/SM_EQP_TRAVOIS.SM_EQP_TRAVOIS");
 	}
+	// The map eyepiece has no body yet: a small sight stands in.
+	else if (Id == TEXT("EQP_MAP_EYEPIECE"))
+	{
+		S.MeshPath = TEXT("/Game/Meshes/AmmoAttachments/SM_ATT_RED_DOT.SM_ATT_RED_DOT");
+	}
 	else if (Id == TEXT("EQP_REINS") || Id == TEXT("EQP_HOBBLE_KIT"))
 	{
 		S.MeshPath = TEXT("/Game/Meshes/Handheld/SM_MAT_SINEW_STRAND.SM_MAT_SINEW_STRAND");

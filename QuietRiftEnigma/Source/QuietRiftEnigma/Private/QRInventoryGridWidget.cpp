@@ -2,6 +2,8 @@
 #include "QRCharacter.h"
 #include "QRFoodLore.h"
 #include "QRWeaponComponent.h"
+#include "QRArmoryIds.h"
+#include "QRCartridgeRules.h"
 #include "QRFieldUI.h"
 #include "QRItemPresentation.h"
 #include "QRItemCatalog.h"
@@ -38,6 +40,12 @@ static FString QRGridDisplayName(const UQRItemDefinition* Def)
 {
 	if (!Def) return TEXT("?");
 	return Def->DisplayName.IsEmpty() ? Def->ItemId.ToString() : Def->DisplayName.ToString();
+}
+
+// The same for a stack: cartridges say how they are loaded.
+static FString QRGridStackName(const UQRItemInstance* Item)
+{
+	return Item && Item->IsCartridge() ? Item->GetShownName() : QRGridDisplayName(Item ? Item->Definition.Get() : nullptr);
 }
 
 // ─── Click handlers for sub-buttons ──────────────────────────────────
@@ -354,7 +362,7 @@ void UQRInventoryGridWidget::Rebuild()
 			QRFieldUI::Type(Label,12,QRFieldUI::Paper);
 			Label->SetAutoWrapText(true);
 			Label->SetText(FText::FromString(FString::Printf(TEXT("%s    ×%d    •    %d × %d"),
-				*QRGridDisplayName(Item->Definition),Item->Quantity,Item->Definition->GridFootprintW,Item->Definition->GridFootprintH)));
+				*QRGridStackName(Item),Item->Quantity,Item->Definition->GridFootprintW,Item->Definition->GridFootprintH)));
 			Tile->SetToolTipText(FText::FromString(QRItemPresentation::Tooltip(Item)));
 			Tile->SetContent(Label);
 			Unplaced->AddChildToVerticalBox(Tile)->SetPadding(FMargin(0,0,0,4));
@@ -466,6 +474,7 @@ void UQRInventoryGridWidget::AddPaperDollSlot(const TCHAR* Label, int32 KindInde
 		Def ? FLinearColor(.028f,.065f,.095f) : QRFieldUI::Ink;
 	QRFieldUI::Style(Btn,Background,bGearList ? 10.f : 2.f,3);
 	Btn->SetClipping(EWidgetClipping::ClipToBounds);
+	if (Item && Inventory->IsWaitingFor(Item)) Btn->SetRenderOpacity(.45f);
 	Btn->SetToolTipText(FText::FromString(Def ? QRItemPresentation::Tooltip(Item) :
 		bReserved ? FString(TEXT("Your main item occupies both hands.")) : FString(Label)));
 
@@ -760,6 +769,8 @@ void UQRInventoryGridWidget::AddItem(UCanvasPanel* Panel, EQRContainerKind Kind,
 	const bool bIsGrabbed = (GrabbedItem == Item);
 	QRFieldUI::Style(ItemBtn,bIsGrabbed ? FLinearColor(.31f,.15f,.035f) : QRFieldUI::Action,2,2);
 	ItemBtn->SetClipping(EWidgetClipping::ClipToBounds);
+	// Asked for and no answer yet (a guest), or on its way out of the pack.
+	if (Inventory->IsWaitingFor(Item) || Inventory->GetReachItem() == Item) ItemBtn->SetRenderOpacity(.45f);
 	if (Item->Definition)
 	{
 		auto* Tile = WidgetTree->ConstructWidget<UOverlay>(UOverlay::StaticClass());
@@ -786,7 +797,7 @@ void UQRInventoryGridWidget::AddItem(UCanvasPanel* Panel, EQRContainerKind Kind,
 		}
 		if (bCaption)
 		{
-			const FString Full = QRGridDisplayName(Item->Definition);
+			const FString Full = QRGridStackName(Item);
 			const int32 Limit = FMath::Max(3,int32((W*CellSize-10)/8));
 			auto* Title = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
 			Title->SetText(FText::FromString(Full.Len()>Limit ? Full.Left(Limit-1)+TEXT("…") : Full));
@@ -794,6 +805,14 @@ void UQRInventoryGridWidget::AddItem(UCanvasPanel* Panel, EQRContainerKind Kind,
 			auto* NameLayer = Tile->AddChildToOverlay(QRFieldUI::FitLine(WidgetTree,Title,HAlign_Center));
 			NameLayer->SetVerticalAlignment(VAlign_Bottom);
 			NameLayer->SetPadding(FMargin(0,0,0,Bottom));
+		}
+		// Rough and match rounds look like good ones: say so on the tile.
+		if (!bCaption && Item->IsCartridge() && !Item->GetLoad().IsNone())
+		{
+			auto* Loaded = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
+			Loaded->SetText(FText::FromString(ANSI_TO_TCHAR(QRCartridge::Adjective(QRCartridge::LoadOf(QRRuleId(Item->GetLoad()))))));
+			QRFieldUI::Type(Loaded,10,QRFieldUI::Paper);
+			Tile->AddChildToOverlay(QRFieldUI::FitLine(WidgetTree,Loaded,HAlign_Left))->SetVerticalAlignment(VAlign_Top);
 		}
 		if (Item->Quantity>1)
 		{
@@ -860,7 +879,7 @@ void UQRInventoryGridWidget::UpdateHint()
 	if (Focus && Focus->Definition)
 	{
 		Hint = FString::Printf(TEXT("%s    ×%d    •    %.2f kg    •    %s"),
-			*QRGridDisplayName(Focus->Definition).Left(50), Focus->Quantity,
+			*QRGridStackName(Focus).Left(50), Focus->Quantity,
 			Focus->Quantity*Focus->Definition->MassKg,
 			GrabbedItem ? (bGrabbedRotation ? TEXT("Rotated   /   R to turn   /   Esc to cancel") :
 				TEXT("Choose a lit cell, slot or matching stack   /   R to turn   /   Esc to cancel")) : TEXT("1-9 for a quick slot   /   Right-click for actions"));
@@ -1108,7 +1127,7 @@ void UQRInventoryGridWidget::OpenContextMenu(UQRItemInstance* Item, FVector2D Sc
 	{
 		UTextBlock* Header = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
 		Header->SetAutoWrapText(true);
-		Header->SetText(FText::FromString(QRGridDisplayName(Item->Definition)));
+		Header->SetText(FText::FromString(QRGridStackName(Item)));
 		Header->SetColorAndOpacity(FSlateColor(FLinearColor(0.7f, 0.7f, 0.7f, 1.0f)));
 		FSlateFontInfo Font = Header->GetFont();
 		Font.Size = 11;
@@ -1192,16 +1211,17 @@ void UQRInventoryGridWidget::OpenContextMenu(UQRItemInstance* Item, FVector2D Sc
 			if (!Part.IsNone())
 				AddRow(FString::Printf(TEXT("Take off %s"), *FQRItemCatalog::DisplayNameOf(Part).ToString().Left(30)), FirstUnfitRow+At);
 		}
-		// The bow in hand, or a stack of arrows for it: what it shoots next.
+		// The weapon in hand, or a stack of arrows or rounds for it: what it
+		// shoots next.
 		TArray<FName> Types;
 		Guns->GetCarriedAmmoTypes(Types);
 		for (const FName& Type : Types)
 		{
-			const bool bThisStack = Item->Definition->ItemId == Type;
-			if (Type == Guns->GetReloadAmmoId() || (Inventory->HandSlot != Item && !bThisStack)) continue;
+			const bool bThisStack = UQRWeaponComponent::KindOf(Item) == Type;
+			if (Type == Guns->GetLoadedKind() || (Inventory->HandSlot != Item && !bThisStack)) continue;
 			AddRow(bThisStack && Inventory->HandSlot
 				? FString::Printf(TEXT("Load in %s"), *QRGridDisplayName(Inventory->HandSlot->Definition).Left(30))
-				: FString::Printf(TEXT("Load %s"), *FQRItemCatalog::DisplayNameOf(Type).ToString().Left(30)), FirstLoadRow+LoadChoices.Num());
+				: FString::Printf(TEXT("Load %s"), *UQRWeaponComponent::KindName(Type).ToString().Left(30)), FirstLoadRow+LoadChoices.Num());
 			LoadChoices.Add(Type);
 		}
 	}
@@ -1495,7 +1515,7 @@ void UQRInventoryGridWidget::ShowInspectPopup(UQRItemInstance* Item)
 		if (S) S->SetPadding(FMargin(14, 4));
 	};
 
-	QRFieldUI::Line(WidgetTree,Col,QRGridDisplayName(Def),18,QRFieldUI::Paper,0,6)->SetAutoWrapText(true);
+	QRFieldUI::Line(WidgetTree,Col,QRGridStackName(Item),18,QRFieldUI::Paper,0,6)->SetAutoWrapText(true);
 	const FString Grade = FQRItemCatalog::Grade(Def->ItemId);
 	if (!Grade.IsEmpty()) QRFieldUI::Line(WidgetTree,Col,Grade,12,QRFieldUI::Dawn,0,8);
 
@@ -1547,6 +1567,8 @@ void UQRInventoryGridWidget::ShowInspectPopup(UQRItemInstance* Item)
 			Age>=.4f ? TEXT("Aging") : TEXT("Fresh"));
 		Field(TEXT("Food"),UQRFoodLore::Describe(Item).ToString());   // what people here know about eating it
 	}
+	if (const FString Loaded = Item->DescribeLoad(); !Loaded.IsEmpty())   // rough, good or match rounds
+		Field(TEXT("Rounds"), Loaded);
 	if (Def->LiquidCapacityML > 0)   // F10-11: level + safety
 		Field(TEXT("Water"), FString::Printf(TEXT("%s (holds %d mL)"),
 			*Item->GetLiquidLabel(), Def->LiquidCapacityML));

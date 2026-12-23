@@ -146,7 +146,7 @@ namespace QRItemPresentation
 	{
 		if (!Item || !Item->Definition) return FString();
 		const UQRItemDefinition* D = Item->Definition;
-		FString Text = D->DisplayName.IsEmpty() ? FQRItemCatalog::PrettyName(D->ItemId) : D->DisplayName.ToString();
+		FString Text = Item->GetShownName();   // "Rough Pistol Rounds"
 		const FString Quality = FQRItemCatalog::Grade(D->ItemId);
 		if (!Quality.IsEmpty()) Text += TEXT("\n")+Quality;
 		Text += FString::Printf(TEXT("\n%.2f kg   •   %.2f L"),Item->Quantity*D->MassKg,Item->Quantity*D->VolumeLiters);
@@ -154,9 +154,14 @@ namespace QRItemPresentation
 			Text += FString::Printf(TEXT("\nCondition   %d%%     %.0f / %.0f"),QRFieldGeometry::Condition(Item->Durability,D->MaxDurability),Item->Durability<0?D->MaxDurability:Item->Durability,D->MaxDurability);
 		if (D->LiquidCapacityML>0) Text += TEXT("\n")+Item->GetLiquidLabel();
 		if (D->Category==EQRItemCategory::Food) Text += Wrapped(UQRFoodLore::Describe(Item).ToString(),58);
-		else for (const FName& Part : Item->FittedParts)
-			Text += (Part.ToString().StartsWith(TEXT("AMO_")) ? TEXT("\nShoots   ") : TEXT("\nFitted   "))
-				+ FQRItemCatalog::DisplayNameOf(Part).ToString();
+		else
+		{
+			for (const FName& Part : Item->FittedParts)
+				if (!UQRItemInstance::IsLoadWord(Part))
+					Text += (Part.ToString().StartsWith(TEXT("AMO_")) ? TEXT("\nShoots   ") : TEXT("\nFitted   "))
+						+ FQRItemCatalog::DisplayNameOf(Part).ToString();
+			Text += Wrapped(Item->DescribeLoad(), 58);   // rough, good or match rounds and what they do
+		}
 		if (!D->Description.IsEmpty())
 		{
 			const FString Desc = D->Description.ToString();

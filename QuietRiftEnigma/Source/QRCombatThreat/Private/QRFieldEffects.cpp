@@ -108,6 +108,6 @@ void UQRFieldEffects::AddSurge(const FVector& At)
 	const UWorld* World = GetWorld();
 	if (!World || World->GetNetMode() == NM_Client) return;
 	const double Time = Now();
-	std::erase_if(Surges, [Time](const QRField::FSurge& Old) { return QRField::Spent(Old, Time); });
+	QRField::Prune(Surges, Time);
 	Surges.push_back({QRFieldLocal::Of(At), Time});
 }

@@ -410,6 +410,33 @@ namespace QRRemnant
 		const float A=Ahead(S,X,Y);
 		return S.bThere && A>ThingBehind-RoomDeep*.5f && A<DoorAhead && Aside(S,X,Y)<RoomWide*.5f;
 	}
+	// Is a point, over flat ground, within Pad of a stone?
+	inline bool InStone(const FStone& S, float X, float Y, float Z, float Pad)
+	{
+		const float RX=X-S.X, RY=Y-S.Y, RZ=Z-S.Z;
+		const float F=RX*Cos(S.Yaw)+RY*Sin(S.Yaw), L=-RX*Sin(S.Yaw)+RY*Cos(S.Yaw);
+		const float A=F*Cos(S.Pitch)+RZ*Sin(S.Pitch), U=-F*Sin(S.Pitch)+RZ*Cos(S.Pitch);
+		return std::fabs(A)<=S.DX*.5f+Pad && std::fabs(L)<=S.DY*.5f+Pad && std::fabs(U)<=S.DZ*.5f+Pad*.2f;
+	}
+	// People who keep the relay stand round it on free ground: the spot of the
+	// Number-th of them, looked for from the relay outwards.
+	inline bool KeeperAt(const FPlan& P, int Number, float& OutX, float& OutY)
+	{
+		const float R=P.BodyReach+RelayOut, RX=R*Cos(RelayTurn), RY=R*Sin(RelayTurn);
+		for (float Far=230.f;Far<1000.f;Far+=130.f)
+			for (const float Turn : {0.f,45.f,-45.f,90.f,-90.f,135.f,-135.f})
+			{
+				const float X=RX+Far*Cos(RelayTurn+Turn), Y=RY+Far*Sin(RelayTurn+Turn);
+				bool bFree=std::hypot(X,Y)>P.BodyReach*1.1f+60.f;
+				for (int I=0;I<P.StoneCount && bFree;++I)
+					for (const float Z : {30.f,90.f,150.f})
+						bFree=bFree && !(P.Stones[I].bSolid && InStone(P.Stones[I],X,Y,Z,50.f));
+				for (int I=0;I<P.VentCount;++I) bFree=bFree && std::hypot(P.Vents[I].X-X,P.Vents[I].Y-Y)>260.f;
+				for (const FSpotAt& S : P.Spots) bFree=bFree && (!S.bThere || std::hypot(S.X-X,S.Y-Y)>260.f);
+				if (bFree && Number--<=0) { OutX=X; OutY=Y; return true; }
+			}
+		return false;
+	}
 	// In front of a room's door, near enough to work on it.
 	inline bool AtDoor(const FSpotAt& S, float X, float Y)
 	{

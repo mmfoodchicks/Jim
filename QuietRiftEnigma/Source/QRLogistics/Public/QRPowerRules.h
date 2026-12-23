@@ -145,6 +145,40 @@ namespace QRPower
 		return Weather == Sky::HeatWave ? Base * 0.5f : Base;
 	}
 
+	// ── Under cover ─────────────────────────────────────────────────
+	// The design puts panels and spires outdoors only. Here they may stand
+	// anywhere and give less where something is over them. Cover is
+	// QRSky::Cover: 0 open sky, a half under trees, 1 under a roof. The shares
+	// are ours.
+	inline constexpr float TreesFrom = 0.25f;
+	inline constexpr float RoofFrom = 0.9f;
+	inline constexpr bool WantsSky(Kind What) { return What == Kind::Solar || What == Kind::Wind; }
+	inline constexpr float SkyShare(Kind What, float Cover)
+	{
+		if (!WantsSky(What) || Cover < TreesFrom) return 1.f;
+		if (Cover >= RoofFrom) return What == Kind::Solar ? 0.f : 0.1f;
+		return What == Kind::Solar ? 0.4f : 0.5f;
+	}
+	// Said on the prompt and in the overview. "" under open sky.
+	inline constexpr const char* CoverNote(Kind What, float Cover)
+	{
+		if (!WantsSky(What) || Cover < TreesFrom) return "";
+		if (Cover >= RoofFrom) return What == Kind::Solar ? "a roof is over it, no sun gets in" : "a roof is over it, hardly any wind gets in";
+		return What == Kind::Solar ? "trees take 60 % of its sun" : "trees take half of its wind";
+	}
+
+	// ── Hours slept through ─────────────────────────────────────────
+	// The clock jumps. The grid goes through those hours in steps, each with
+	// its own sun, wind and weather; a jump of more than four days takes
+	// longer ones.
+	inline constexpr float SkipStepHours = 0.25f;
+	inline constexpr int MaxSkipSteps = 400;
+	inline constexpr float SkipStep(float Hours)
+	{
+		const float Even = Hours / float(MaxSkipSteps);
+		return Even > SkipStepHours ? Even : SkipStepHours;
+	}
+
 	// ── The grid ────────────────────────────────────────────────────
 	inline constexpr float TripRatio = 0.25f;       // under this the breaker opens
 	inline constexpr float LightsRatio = 0.6f;      // GDD: sensors off under 60 %
@@ -184,6 +218,7 @@ namespace QRPower
 		float GeneratorShare = 0.f; // 0 = stopped, else fuel burned per second
 		float StoredKWh = 0.f;      // after this step
 		float BatteryKW = 0.f;      // + charging, - draining
+		float GeneratorKW = 0.f;    // what the generators give of their rating
 		bool Lights = false;
 	};
 
@@ -240,6 +275,7 @@ namespace QRPower
 		{
 			const float Share = FromGenerator / In.GeneratorKW;
 			Out.GeneratorShare = Share < GeneratorIdle ? GeneratorIdle : Share;
+			Out.GeneratorKW = FromGenerator;
 		}
 		return Out;
 	}
@@ -332,6 +368,49 @@ namespace QRPower
 			}
 		}
 		return Grids;
+	}
+
+	// ── The overview of one grid ────────────────────────────────────
+	struct View
+	{
+		State Now = State::Unplugged;
+		float CanMakeKW = 0.f;      // sun, wind and generators with fuel, right now
+		float NeedsKW = 0.f;
+		float BatteryKW = 0.f;      // + filling, - draining
+		float StoredKWh = 0.f;
+		float CapacityKWh = 0.f;
+		float DryKW = 0.f;          // generators that are on and have no fuel
+		float OffKW = 0.f;          // sources switched off by hand, at their rating
+		float CoveredKW = 0.f;      // what trees and roofs take right now
+		bool SolarWaits = false;    // a solar array, and it is night
+	};
+	// Hours until the banks are empty (they drain) or full (they fill). 0 = neither.
+	inline constexpr float BankHours(const View& V)
+	{
+		if (V.BatteryKW < -0.001f) return V.StoredKWh / -V.BatteryKW;
+		if (V.BatteryKW > 0.001f) return (V.CapacityKWh - V.StoredKWh) / V.BatteryKW;
+		return 0.f;
+	}
+	// Banks that will be empty this soon count as a shortage already. Ours.
+	inline constexpr float LowHours = 4.f;
+	inline constexpr bool IsShort(const View& V)
+	{
+		if (V.NeedsKW <= 0.f || V.Now == State::Unplugged) return false;
+		return V.Now != State::Powered || (V.BatteryKW < -0.001f && BankHours(V) < LowHours);
+	}
+	// What would help a grid that is short, a bit each, the easiest first.
+	enum Help : unsigned { HelpFuel = 1, HelpSwitchOn = 2, HelpSky = 4, HelpBank = 8, HelpBuild = 16, HelpLess = 32 };
+	inline constexpr unsigned WhatHelps(const View& V)
+	{
+		if (!IsShort(V)) return 0u;
+		unsigned Out = 0u;
+		if (V.DryKW > 0.f) Out |= HelpFuel;
+		if (V.OffKW > 0.f) Out |= HelpSwitchOn;
+		if (V.CoveredKW > 0.05f) Out |= HelpSky;
+		if (V.SolarWaits && V.CapacityKWh <= 0.f) Out |= HelpBank;
+		// When all of that is not enough, something has to be built or has to wait.
+		if (!Out || V.CanMakeKW + V.DryKW + V.OffKW + V.CoveredKW < V.NeedsKW) Out |= HelpBuild | HelpLess;
+		return Out;
 	}
 
 	// ── Words for the panel ─────────────────────────────────────────

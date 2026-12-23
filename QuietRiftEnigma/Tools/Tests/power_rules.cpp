@@ -220,6 +220,86 @@ int main()
 		for (Need N : {Need::Optional, Need::Required})
 			assert(std::string(Advice(N, S)).size() > 10);
 
+	// open sky: panels and spires only, less under trees, next to nothing under a roof, and always with a reason
+	for (const Piece& P : Pieces)
+	{
+		const bool Sky = P.What == Kind::Solar || P.What == Kind::Wind;
+		assert(SkyShare(P.What, 0.f) == 1.f && std::string(CoverNote(P.What, 0.f)).empty());
+		for (float Cover : {0.5f, 1.f})
+			assert((SkyShare(P.What, Cover) < 1.f) == Sky && std::string(CoverNote(P.What, Cover)).empty() != Sky);
+	}
+	assert(SkyShare(Kind::Solar, 0.5f) == 0.4f && SkyShare(Kind::Solar, 1.f) == 0.f);
+	assert(SkyShare(Kind::Wind, 0.5f) > SkyShare(Kind::Wind, 1.f) && SkyShare(Kind::Wind, 1.f) > 0.f);
+
+	// a night slept through, in steps: the generator burns what the load asks for and the lamp goes out with it
+	assert(Near(SkipStep(12.f), 0.25f) && SkipStep(240.f) > 0.25f && 240.f / SkipStep(240.f) <= MaxSkipSteps + .5f);
+	{
+		// 1 kW of load, a generator with four charcoal pieces: 960 s of fuel, 19.2 hours at full load
+		auto Night = [](float Fuel, float Stored, int Banks, float From, float Sleep, float& DarkFrom)
+		{
+			State Last = State::Powered;
+			float Sent = 0.f;
+			DarkFrom = -1.f;
+			for (float Done = 0.f; Done < Sleep - .001f; Done += SkipStep(Sleep))
+			{
+				GridIn In; In.HasNode = true; In.LoadKW = 1.f; In.Tripped = Last == State::NoPower;
+				In.GeneratorKW = Fuel > 0.f ? 3.f : 0.f;
+				In.RenewableKW = 1.2f * SolarFactor((From + Done) / 24.f, Sky::Clear);
+				In.Batteries = Banks; In.CapacityKWh = 8.f * float(Banks); In.StoredKWh = Stored;
+				const GridOut Out = Solve(In, SkipStep(Sleep));
+				Fuel -= SkipStep(Sleep) * 50.f * Out.GeneratorShare;     // 50 real seconds an hour
+				Stored = Out.StoredKWh;
+				Last = Out.Now;
+				if (Last == State::NoPower && DarkFrom < 0.f) DarkFrom = From + Done;
+				Sent = Signal(Sent, OnAir(Last), SkipStep(Sleep));
+			}
+			return Sent;
+		};
+		float Dark = 0.f;
+		// one third load costs a third of the fuel: 960 s last the night
+		assert(Near(Night(960.f, 0.f, 0, 12.f, 12.f, Dark), 12.f) && Dark < 0.f);
+		// one piece of charcoal lasts a good fourteen hours at that load, one branch does not last an hour
+		assert(Night(240.f, 0.f, 0, 12.f, 12.f, Dark) > 11.f && Dark < 0.f);
+		assert(Night(15.f, 0.f, 0, 12.f, 12.f, Dark) < 1.f && Dark > 12.f && Dark < 13.5f);
+		// no fuel at all, a full bank: about eight hours, and the beacon's count runs back after it
+		const float Bank = Night(0.f, 8.f, 1, 12.f, 12.f, Dark);
+		assert(Dark > 19.f && Dark < 20.5f && Bank < 5.f);
+		// nothing at all: silent from the first step, until the sun is high enough
+		assert(Night(0.f, 0.f, 0, 12.f, 12.f, Dark) == 0.f && Near(Dark, 12.f));
+	}
+	// what a generator gives is told apart from what it could give
+	{
+		GridIn In; In.HasNode = true; In.GeneratorKW = 3.f; In.LoadKW = 0.3f;
+		const GridOut Out = Solve(In, 0.1f);
+		assert(Near(Out.GeneratorKW, 0.3f) && Out.GeneratorShare == GeneratorIdle);
+	}
+
+	// the overview: what would help, easiest first, and nothing where nothing is short
+	{
+		View V; V.Now = State::Powered; V.CanMakeKW = 3.f; V.NeedsKW = 1.f;
+		assert(!IsShort(V) && WhatHelps(V) == 0u && BankHours(V) == 0.f);
+		// the banks carry the rest: fine for a night, a warning for an hour
+		V.CanMakeKW = 0.f; V.BatteryKW = -1.f; V.StoredKWh = 8.f; V.CapacityKWh = 8.f;
+		assert(!IsShort(V) && Near(BankHours(V), 8.f));
+		V.StoredKWh = 1.f;
+		assert(IsShort(V) && (WhatHelps(V) & HelpBuild));
+		V.BatteryKW = 2.f; V.StoredKWh = 4.f;
+		assert(Near(BankHours(V), 2.f) && !IsShort(V));
+
+		V = View(); V.Now = State::NoPower; V.NeedsKW = 2.f; V.DryKW = 3.f;
+		assert(WhatHelps(V) == HelpFuel);                      // fuel alone does it
+		V.NeedsKW = 5.f; V.OffKW = 1.f;
+		assert(WhatHelps(V) == (HelpFuel | HelpSwitchOn | HelpBuild | HelpLess));
+		V = View(); V.Now = State::Brownout; V.NeedsKW = 1.f; V.CanMakeKW = 0.5f; V.CoveredKW = 0.7f;
+		assert(WhatHelps(V) == HelpSky);
+		V = View(); V.Now = State::NoPower; V.NeedsKW = 0.5f; V.SolarWaits = true;
+		assert(WhatHelps(V) == (HelpBank | HelpBuild | HelpLess));
+		V.NeedsKW = 0.f;
+		assert(WhatHelps(V) == 0u);                            // nothing asks for power
+		V.NeedsKW = 1.f; V.Now = State::Unplugged;
+		assert(!IsShort(V));
+	}
+
 	std::cout << "power rules ok\n";
 	return 0;
 }

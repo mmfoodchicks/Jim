@@ -1,4 +1,5 @@
 #include "QRMainMenuWidget.h"
+#include "QRCreatorWidget.h"
 #include "QRFieldUI.h"
 #include "QRFieldMenu.h"
 #include "Components/EditableTextBox.h"
@@ -184,7 +185,7 @@ void UQRMainMenuWidget::HandleNewGame()
 		QRUISound::PlayDeny(this);
 		return;
 	}
-	StartNewGame(/*bCreative*/ false);
+	ChooseLook(/*bCreative*/ false);
 }
 
 void UQRMainMenuWidget::HandleNewCreativeGame()
@@ -194,7 +195,16 @@ void UQRMainMenuWidget::HandleNewCreativeGame()
 		QRUISound::PlayDeny(this);
 		return;
 	}
-	StartNewGame(/*bCreative*/ true);
+	ChooseLook(/*bCreative*/ true);
+}
+
+void UQRMainMenuWidget::ChooseLook(bool bCreative)
+{
+	if (bTravelQueued) return;
+	QRUISound::PlayClick(this);
+	UQRCreatorWidget::OpenInMenu(GetOwningPlayer(), this,
+		bCreative || !bPrologueInstalled || !bPlayPrologue ? TEXT("Start the game") : TEXT("Start the prologue"),
+		FSimpleDelegate::CreateUObject(this, &UQRMainMenuWidget::StartNewGame, bCreative));
 }
 
 void UQRMainMenuWidget::StartNewGame(bool bCreative)

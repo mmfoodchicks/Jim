@@ -61,13 +61,13 @@ int main(int Argc, char** Argv)
 			for (const char* Bad : { "MQ_", "TN_", "REF_", "FIELD_", "ST_", "BLD_", "placeholder", "TODO" })
 				assert(std::string(Text).find(Bad) == std::string::npos);
 	}
-	assert(Chain == 30 && Find("MQ_NOPE") == -1);
+	assert(Chain == Count && Count == SheetRows + 2 && Find("MQ_NOPE") == -1);
 	// Acts 0 to 2 are all playable; so is every ending that is offered.
 	for (int I = 0; I <= Find("MQ_015"); ++I) assert(Playable(Table[I]));
-	for (const char* Id : { "MQ_024", "MQ_025", "MQ_026", "MQ_027", "MQ_028", "MQ_029" }) assert(Playable(Table[Find(Id)]));
-	// the three ways are read as they stand, and any world has them
-	for (int I = FirstWay; I <= LastWay; ++I) if (Playable(Table[I])) assert(Table[I].Together && Table[I].Needs == F_None && IsWay(I));
-	assert(AllWays == (Bit(24) | Bit(25) | Bit(26)) && !IsWay(23) && !IsWay(Council));
+	for (const char* Id : { "MQ_024", "MQ_025", "MQ_ROOT", "MQ_026", "MQ_027", "MQ_ROOT_HOLD", "MQ_028", "MQ_029" }) assert(Playable(Table[Find(Id)]));
+	// the ways are read as they stand, and any world has them; only the sites can be missing
+	for (int I = FirstWay; I <= LastWay; ++I) if (Playable(Table[I])) assert(Table[I].Together && (Table[I].Needs == F_None) == (I != RootWay) && IsWay(I));
+	assert(AllWays == (Bit(24) | Bit(25) | Bit(26) | Bit(27)) && !IsWay(23) && !IsWay(Council) && RootWay == 26 && RootHold == Council + 1 && LastNight == RootHold + 1);
 
 	// ── a new game ──
 	Facts World{};
@@ -114,7 +114,8 @@ int main(int Argc, char** Argv)
 		if (S.Completed < 0) Satisfy(Now, World);     // do what it asks, look again
 	}
 	assert(Current(Finished, Skipped, World) == -1 && Looks < 80);
-	for (int I = 0; I < Count; ++I) if (!IsWay(I)) assert((Finished & Bit(I)) && !(Skipped & Bit(I)));
+	for (int I = 0; I < Count; ++I) if (!IsWay(I) && I != RootHold) assert((Finished & Bit(I)) && !(Skipped & Bit(I)));
+	assert(!(Finished & Bit(RootHold)) && (Skipped & Bit(RootHold)));   // nobody chose that
 	// with nothing begun the camp itself is the way, and the others are let go
 	assert((Finished & AllWays) == Bit(LastWay) && (Skipped & AllWays) == (AllWays & ~Bit(LastWay)));
 
@@ -133,7 +134,7 @@ int main(int Argc, char** Argv)
 		assert(Readout(Table[A.Mission].Lines[1], W) == "14 / 24");
 		W[F_SignalHours] = 0;                               // it ran back: nothing was remembered
 		assert(Advance(F, K, A.Lines, W).Lines == 0b01);
-		for (int I = FirstWay; I <= LastWay; ++I) assert(WayOpen(I, A.Mission, F, K) == Playable(Table[I]));
+		for (int I = FirstWay; I <= LastWay; ++I) assert(WayOpen(I, A.Mission, F, K, W) == (I != RootWay));   // no sites in this world
 		// the camp becomes stable first: the council opens and only settling is offered
 		W[F_Morale] = 70; W[F_Recruits] = 6;
 		A = Advance(F, K, 0, W);
@@ -143,12 +144,12 @@ int main(int Argc, char** Argv)
 		W[F_SignalHours] = 24;
 		A = Advance(F, K, 0, W);
 		assert(A.Completed == Find("MQ_024") && A.Mission == Council && !EndingBlock(Ending::Rescue, F));
-		assert(!WayOpen(Find("MQ_024"), Council, F, K));
+		assert(!WayOpen(Find("MQ_024"), Council, F, K, W));
 		// the choice ends the matter
 		W[F_Committed] = 1;
 		A = Advance(F, K, 0, W);
 		assert(A.Completed == Council && A.Mission == Find("MQ_028"));
-		assert((K & AllWays) == (AllWays & ~F) && !WayOpen(Find("MQ_025"), A.Mission, F, K));
+		assert((K & AllWays) == (AllWays & ~F) && !WayOpen(Find("MQ_025"), A.Mission, F, K, W));
 	}
 	// a signal alone opens the council, however poor the camp
 	{
@@ -180,6 +181,48 @@ int main(int Argc, char** Argv)
 			assert(std::string(Table[Way].Hint).find(Part.Name) != std::string::npos && std::string(Table[Way].Hint).find(Part.From) != std::string::npos);
 		assert(std::string(HoldHint(Ending::Escape)).find(std::to_string(int(QREscape::WatchCm / 100.)) + " m") != std::string::npos);
 	}
+	// the sites: the capital found, one way of answering known, a relay of ours
+	{
+		Facts W{};
+		W[F_WorldRoot] = 1;
+		Mask F = Bit(FirstWay) - 1u, K = 0;
+		assert(Current(F, K, W) == LastWay);
+		W[F_Capital] = 1; W[F_RootKnown] = 2;
+		assert(Current(F, K, W) == RootWay && WayOpen(RootWay, RootWay, F, K, W));
+		assert(Readout(Table[RootWay].Lines[1], W) == "2 / 4");
+		W[F_RootKnown] = QRRoot::Steps; W[F_OwnRelays] = 1;
+		W[F_WorldRoot] = 0;                                 // the last site burned out before the council sat
+		assert(Current(F, K, W) == LastWay && !WayOpen(RootWay, LastWay, F, K, W) && Advance(F, K, 0, W).Completed < 0);
+		W[F_WorldRoot] = 1;
+		Step A = Advance(F, K, 0, W);
+		assert(A.Completed == RootWay && A.Mission == Council && !EndingBlock(Ending::RootCause, F) && EndingBlock(Ending::Settlement, F));
+
+		// Chosen: the undertaking comes before the dawn, and only then.
+		W[F_Committed] = 1; W[F_RootOpen] = 1; W[F_RootNeed] = 2; W[F_RootHours] = 5;
+		A = Advance(F, K, 0, W);
+		assert(A.Completed == Council && A.Mission == RootHold && !(K & Bit(RootHold)));
+		assert(Readout(Table[RootHold].Lines[1], W) == "0 / 2" && Readout(Table[RootHold].Lines[3], W) == "0 / 5");
+		W[F_RootWay] = 1; W[F_RootReady] = 2; W[F_RootBegun] = 1; W[F_RootHeld] = 3;
+		A = Advance(F, K, 0, W);
+		assert(A.Completed < 0 && A.Lines == 0b0111);
+		W[F_RootReady] = 1; W[F_RootBegun] = 0; W[F_RootHeld] = 0;   // it went wrong: back to the beginning, not further
+		A = Advance(F, K, A.Lines, W);
+		assert(A.Completed < 0 && A.Mission == RootHold && A.Lines == 0b0001);
+		const Mask F2 = F, K2 = K;
+		// Every site gone: the chapter goes too, and the night after is the last.
+		W[F_RootOpen] = 0; W[F_WorldRoot] = 0;
+		A = Advance(F, K, A.Lines, W);
+		assert(A.Mission == LastNight && A.Completed < 0 && (K & Bit(RootHold)));
+		W[F_DawnsHeld] = 1; W[F_Reported] = 1;
+		assert(Join(F, K, W) == -1);
+		// Done: it pays, and the story goes on.
+		F = F2; K = K2;
+		W[F_RootOpen] = 1; W[F_RootReady] = 2; W[F_RootBegun] = 1; W[F_RootHeld] = 5; W[F_DawnsHeld] = 0;
+		A = Advance(F, K, 0, W);
+		assert(A.Completed == RootHold && A.Mission == LastNight && Table[RootHold].Morale > 0.f);
+		W[F_RootOpen] = 0;                                  // nothing that happens to the sites later reopens it
+		assert(Advance(F, K, 0, W).Mission == LastNight);
+	}
 	// a save that stood at the council before chapters 21 to 23 were written still does
 	{
 		Facts W{};
@@ -197,6 +240,75 @@ int main(int Argc, char** Argv)
 		Mask F = Bit(LastWay) | Bit(Council) | Bit(Find("MQ_028")) | Bit(Find("MQ_029")), K = 0;
 		const Step A = Advance(F, K, 0, W);
 		assert(A.Completed < 0 && A.Mission == -1);
+	}
+	// one that waits for its dawn waits for its dawn, and is not sent back
+	{
+		Facts W{};
+		W[F_Committed] = 1; W[F_WorldRoot] = 1;
+		Mask F = Bit(LastWay) | Bit(Council), K = 0;
+		const Step A = Advance(F, K, 0, W);
+		assert(A.Completed < 0 && A.Mission == LastNight && (K & Bit(RootWay)) && (K & Bit(RootHold)));
+	}
+
+	// ── many colonies: nothing sticks, jumps back or is told twice ──
+	{
+		std::uint32_t Dice = 20261223u;
+		const auto Roll = [&Dice](int N) { Dice ^= Dice << 13; Dice ^= Dice >> 17; Dice ^= Dice << 5; return int(Dice % unsigned(N)); };
+		int Ended[int(Ending::Count)] = {};
+		for (int Game = 0; Game < 4000; ++Game)
+		{
+			Facts W{};
+			W[F_WorldSurvivors] = Roll(10); W[F_WorldCamps] = Roll(3); W[F_WorldTalkers] = Roll(3); W[F_WorldPosts] = Roll(4);
+			W[F_WorldRemnants] = Roll(5); W[F_WorldHeld] = std::min(1, W[F_WorldRemnants]); W[F_WorldLeads] = Roll(12); W[F_WorldMap] = Roll(2);
+			W[F_WorldRoot] = W[F_WorldRemnants] > 0 && Roll(4) > 0;
+			Mask F = 0, K = 0;
+			Ending Path = Ending::None;
+			// An older save: some chapters were finished before the new ones existed.
+			const int From = Roll(3) ? 0 : Roll(Count);
+			for (int I = 0; I < From; ++I) if (Table[I].State != Status::Added && !(IsWay(I) && I != LastWay)) F |= Bit(I);
+			if (F & Bit(Council)) { Path = Ending::Settlement; W[F_Committed] = 1; }
+			int Last = -1, Steps = 0;
+			unsigned Kept = 0;
+			std::set<int> Told;
+			for (; Steps < 400; ++Steps)
+			{
+				const Mask Before = F;
+				const Step S1 = Advance(F, K, Kept, W);
+				assert((F & Before) == Before && !(F & K));
+				if (S1.Completed >= 0) assert(Told.insert(S1.Completed).second && (F & Bit(S1.Completed)));
+				if (S1.Mission < 0) break;
+				// Forward, or from one way to another; never back.
+				assert(S1.Mission >= Last || (IsWay(S1.Mission) && IsWay(Last)));
+				assert(!(F & Bit(S1.Mission)) && !Absent(Table[S1.Mission], W));
+				if (Path != Ending::None && Path != Ending::RootCause) assert(S1.Mission != RootHold);
+				Last = S1.Mission;
+				Kept = S1.Lines;
+				// The world moves on by itself: a burned site, a dead camp, a lost relay.
+				if (Roll(40) == 0) W[F_WorldRoot] = W[F_RootOpen] = 0;
+				if (Roll(20) == 0) W[F_OwnRelays] = 0;
+				if (S1.Mission == Council && Path == Ending::None)
+				{
+					// Whatever can be chosen, one of them at random.
+					std::vector<Ending> Open;
+					for (int E = 1; E < int(Ending::Count); ++E) if (!EndingBlock(Ending(E), F)) Open.push_back(Ending(E));
+					assert(!Open.empty());
+					Path = Open[std::size_t(Roll(int(Open.size())))];
+					W[F_Committed] = 1;
+					W[F_RootOpen] = Path == Ending::RootCause && W[F_WorldRoot];
+					W[F_RootNeed] = 1 + Roll(3); W[F_RootHours] = 3 + Roll(4);
+				}
+				// Now and then people do something for one of the ways.
+				else if (IsWay(S1.Mission) && Roll(2) && !Absent(Table[RootWay], W)) Satisfy(RootWay, W);
+				else if (Roll(3)) Satisfy(S1.Mission, W);
+			}
+			assert(Steps < 400 && Current(F, K, W) < 0);
+			++Ended[int(Path)];
+			// Loaded again, whatever the world looks like now: it stays over.
+			W[F_WorldRoot] = W[F_RootOpen] = Roll(2);
+			assert(Advance(F, K, 0, W).Mission < 0);
+		}
+		std::cout << "4000 colonies: " << Ended[int(Ending::Settlement)] << " settled, " << Ended[int(Ending::RootCause)] << " went to the root of it\n";
+		assert(Ended[0] == 0 && Ended[int(Ending::RootCause)] > 100 && Ended[int(Ending::Settlement)] > 100);
 	}
 
 	// ── the capital: any three leads, and never more than the world has ──
@@ -284,7 +396,7 @@ int main(int Argc, char** Argv)
 	assert(std::string(Side(-45.)) == "ahead and to your left" && std::string(Side(725.)) == "ahead of you");
 
 	// ── the ending ──
-	for (const Ending Path : { Ending::Settlement, Ending::Rescue, Ending::Escape })
+	for (const Ending Path : { Ending::Settlement, Ending::Rescue, Ending::Escape, Ending::RootCause })
 	{
 		assert(EndingBlock(Path, 0) && EndingBlock(Ending::None, ~Mask(0)));
 		assert(DawnCounts(Path, true) && !DawnCounts(Ending::None, true));
@@ -317,6 +429,20 @@ int main(int Argc, char** Argv)
 		O.Path = Ending::Escape;
 		const auto Lifted = Report(O);
 		assert(Lifted.size() == 9 && Lifted[0] == "Day 41. The colony chose: to build a way off." && Lifted[1].find("one sleeper") != std::string::npos);
+		// Root Cause closes on a page of its own for each way, and one more for
+		// when nothing was left.
+		O.Path = Ending::RootCause;
+		std::set<std::string> Pages;
+		for (int Way = 0; Way < int(QRRoot::EWay::Count); ++Way)
+		{
+			O.Way = Way; O.Tries = Way;
+			const auto Page = Report(O);
+			assert(Page[0] == "Day 41. The colony chose: to go to the root of it." && Pages.insert(Page[1]).second);
+			assert(int(Page.size()) == (Way == 0 ? 9 : 8 + QRRoot::Sentences + 1));
+			assert((std::find(Page.begin(), Page.end(), "It went wrong 2 times before it worked.") != Page.end()) == (Way == 2));
+			assert((std::find(Page.begin(), Page.end(), "It went wrong once before it worked.") != Page.end()) == (Way == 1));
+		}
+		O.Path = Ending::Escape;
 		O.CapitalDay = 31; O.Relays = 1; O.SitesBurned = 2;
 		const auto Far = Report(O);
 		assert(Far.size() == Lifted.size() + 2);
@@ -340,6 +466,7 @@ int main(int Argc, char** Argv)
 	{
 		const auto C = Split(Text);
 		if (C.size() < 3 || C[0].rfind("MQ_", 0) != 0) continue;
+		while (Seen < Count && Table[Seen].State == Status::Added) ++Seen;   // another document's
 		assert(Seen < Count);
 		const Row& R = Table[Seen++];
 		const std::string Act = R.Act == 6 ? std::string("Epilogue")
@@ -351,6 +478,6 @@ int main(int Argc, char** Argv)
 		}
 	}
 	assert(Seen == Count);
-	std::cout << "story ok: " << Seen << " missions match the sheet, " << Chain << " playable, ending reached in " << Looks << " looks\n";
+	std::cout << "story ok: " << SheetRows << " missions match the sheet, " << Chain << " playable, ending reached in " << Looks << " looks\n";
 	return 0;
 }

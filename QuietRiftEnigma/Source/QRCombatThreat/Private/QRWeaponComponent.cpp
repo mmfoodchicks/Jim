@@ -1,5 +1,6 @@
 #include "QRWeaponComponent.h"
 #include "QRCombatRules.h"
+#include "QRCartridgeRules.h"
 #include "QRArmoryRules.h"
 #include "QRArmoryIds.h"
 #include "QRItemInstance.h"
@@ -364,14 +365,15 @@ bool UQRWeaponComponent::IsFirearmId(FName WeaponId)
 
 float UQRWeaponComponent::GetJamChance() const
 {
-	return QRCombatRules::JamChance(IsFirearm(), FoulingFactor);
+	return QRCombatRules::JamChance(IsFirearm(), FoulingFactor, QRCartridge::Of(QRCartridge::LoadOf(QRRuleId(LoadedAs))).Jam);
 }
 
 void UQRWeaponComponent::BindItemInstance(UQRItemInstance* Item)
 {
 	BoundItem = Item;
 
-	// What is fitted to this gun, and the arrow type this bow is set to.
+	// What is fitted to this gun, the kind of round it is set to and how the
+	// rounds in it are loaded.
 	ActiveParts.Reset();
 	EquippedAmmoItemId = NAME_None;
 	if (Item)
@@ -379,16 +381,14 @@ void UQRWeaponComponent::BindItemInstance(UQRItemInstance* Item)
 		for (const FName& Fitted : Item->FittedParts)
 		{
 			const std::string FittedId = QRRuleId(Fitted);
-			if (QRArmoryRules::PartFor(FittedId).Slot != QRArmoryRules::ESlot::None)
+			if (QRArmoryRules::PartFor(FittedId).Slot != QRArmoryRules::ESlot::None
+				|| (UsesAmmo() && UQRItemInstance::IsLoadWord(Fitted)))
 			{
 				ActiveParts.Add(Fitted);
 			}
-			else if (WeaponType == EQRWeaponType::Bow && Fitted != AmmoItemId)
+			else if (UsesAmmo() && Fitted != AmmoItemId && QRArmoryRules::SameFamily(QRRuleId(AmmoItemId), FittedId))
 			{
-				if (QRArmoryRules::SameFamily(QRRuleId(AmmoItemId), FittedId))
-				{
-					EquippedAmmoItemId = Fitted;
-				}
+				EquippedAmmoItemId = Fitted;
 			}
 		}
 	}
@@ -445,10 +445,6 @@ bool UQRWeaponComponent::TryFire(AActor* Target, UQRItemInstance* AmmoInstance)
 		LastFireTimeSeconds = W->GetTimeSeconds();
 	}
 
-	// Determine ammo quality for fouling calculation
-	const bool bIsDirtyAmmo = AmmoInstance && AmmoInstance->Definition &&
-		AmmoInstance->Definition->ItemTags.HasTag(FGameplayTag::RequestGameplayTag(TEXT("Ammo.Dirty")));
-
 	// Check jam before firing. Skipped entirely in unlimited-ammo (test)
 	// mode so the gun never jams to a stop on the range -- the prior
 	// behaviour accumulated fouling -> rising jam chance -> a permanent
@@ -497,7 +493,7 @@ bool UQRWeaponComponent::TryFire(AActor* Target, UQRItemInstance* AmmoInstance)
 		}
 	}
 
-	// v1.17: canonical fouling increment (dirty ammo ×5, suppressor ×1.5).
+	// v1.17: canonical fouling increment (rough rounds ×5, suppressor ×1.5).
 	// Unlimited-ammo (test) mode keeps the bore clean so accuracy + jam
 	// chance never degrade during a long range session.
 	if (!bUnlimitedAmmo && UsesAmmo())
@@ -506,7 +502,8 @@ bool UQRWeaponComponent::TryFire(AActor* Target, UQRItemInstance* AmmoInstance)
 		UQRItemInstance* Gun = BoundItem.Get();
 		if (bSimulateFouling && IsFirearm() && Gun && Gun->Definition && Gun->Definition->MaxDurability > 0.0f)
 		{
-			Gun->ApplyDurabilityDamage(QRCombatRules::ShotConditionLoss(bIsDirtyAmmo, bHasSuppressor)
+			const float AmmoWear = QRCartridge::Of(QRCartridge::LoadOf(QRRuleId(LoadedAs))).Wear;
+			Gun->ApplyDurabilityDamage(QRCombatRules::ShotConditionLoss(AmmoWear, bHasSuppressor)
 				* AirFoulingMult * Gun->Definition->MaxDurability);
 			RefreshFouling();
 		}
@@ -533,8 +530,9 @@ float UQRWeaponComponent::ComputeEffectiveDamage(float DistanceMeters) const
 {
 	if (WeaponType == EQRWeaponType::Melee) return BaseDamage;
 
-	// Linear falloff beyond effective range
-	float Falloff = FMath::Clamp(1.0f - (DistanceMeters - EffectiveRangeMeters) / EffectiveRangeMeters, 0.2f, 1.0f);
+	// Linear falloff beyond effective range, which lies farther out for match rounds
+	const float FullTo = EffectiveRangeMeters * QRCartridge::Of(QRCartridge::LoadOf(QRRuleId(LoadedAs))).Range;
+	const float Falloff = FMath::Clamp(1.0f - (DistanceMeters - FullTo) / FullTo, 0.2f, 1.0f);
 	return BaseDamage * Falloff;
 }
 
@@ -553,7 +551,17 @@ EQRReloadResult UQRWeaponComponent::BeginReload()
 	}
 	// F10-5: never charge rounds (or play a reload) into a full magazine.
 	if (CurrentAmmo >= MagazineCapacity) return EQRReloadResult::Full;
-	if (!IsAmmoFree() && GetReserveAmmo() <= 0) return EQRReloadResult::NoAmmo;
+	if (!IsAmmoFree() && CountKind(GetLoadedKind()) <= 0)
+	{
+		// None left of this kind. An empty gun takes the next one; what is
+		// still in the magazine is not mixed with another.
+		const FName Next = NextKind();
+		if (Next.IsNone()) return EQRReloadResult::NoAmmo;
+		if (CurrentAmmo > 0) return EQRReloadResult::OtherKind;
+		SetKind(Next);
+		Notice(FText::Format(NSLOCTEXT("QR", "AmmoNextKind", "Loading {0}."), KindName(Next)));
+	}
+	if (!bRoundsOut && ReachForRounds()) return EQRReloadResult::Started;
 	WeaponState = EQRWeaponState::Reloading;
 	if (IsFirearm()) Multicast_PlayReloadFX();
 
@@ -579,19 +587,17 @@ void UQRWeaponComponent::HandleReloadTimerElapsed()
 
 FName UQRWeaponComponent::GetReloadAmmoId() const
 {
-	if (WeaponType == EQRWeaponType::Bow && !AmmoItemId.IsNone() && !EquippedAmmoItemId.IsNone())
+	if (UsesAmmo() && !AmmoItemId.IsNone() && !EquippedAmmoItemId.IsNone())
 	{
-		return EquippedAmmoItemId;   // the selected arrow / bolt type
+		return EquippedAmmoItemId;   // the selected arrow, bolt or special round
 	}
 	return AmmoItemId;
 }
 
 int32 UQRWeaponComponent::GetReserveAmmo() const
 {
-	const FName Id = GetReloadAmmoId();
-	if (Id.IsNone() || !GetOwner()) return 0;
-	const UQRInventoryComponent* Inv = GetOwner()->FindComponentByClass<UQRInventoryComponent>();
-	return Inv ? Inv->CountItem(Id) : 0;
+	const int32 Same = CountKind(GetLoadedKind());
+	return Same > 0 || CurrentAmmo > 0 ? Same : CountKind(NextKind());
 }
 
 void UQRWeaponComponent::CompleteReload()
@@ -608,18 +614,10 @@ void UQRWeaponComponent::CompleteReload()
 		return;
 	}
 
-	// Survival: load only what is carried (min(missing, carried)).
-	int32 Taken = 0;
+	// Survival: load only what is carried of this kind (min(missing, carried)).
 	const FName Id = GetReloadAmmoId();
 	UQRInventoryComponent* Inv = GetOwner() ? GetOwner()->FindComponentByClass<UQRInventoryComponent>() : nullptr;
-	if (Inv && !Id.IsNone())
-	{
-		const int32 Want = FMath::Min(FMath::Max(0, MagazineCapacity - CurrentAmmo), Inv->CountItem(Id));
-		if (Want > 0 && Inv->TryRemoveItem(Id, Want))
-		{
-			Taken = Want;
-		}
-	}
+	const int32 Taken = Inv && !Id.IsNone() ? Inv->TakeLoad(Id, LoadedAs, FMath::Max(0, MagazineCapacity - CurrentAmmo)) : 0;
 	FinishReload(CurrentAmmo + Taken);
 }
 
@@ -706,6 +704,8 @@ void UQRWeaponComponent::ResolveAmmoEffect(EQRInjuryType& OutInjury, float& OutD
 		return;
 	}
 
+	OutDmgMult = QRArmoryRules::RoundFor(ArrowId).Damage;   // the quiet round hits a little softer
+
 	// Damage-payload arrows.
 	if      (S.Contains(TEXT("POISON")))     { OutInjury = EQRInjuryType::Toxin;        OutDmgMult = 0.6f; }
 	else if (S.Contains(TEXT("TOXIN")))      { OutInjury = EQRInjuryType::Toxin;        OutDmgMult = 0.6f; }
@@ -790,12 +790,14 @@ float UQRWeaponComponent::GetEffectiveSpreadDegrees(bool bIsAimed, bool bIsMovin
 	// they still have the per-weapon slow RPM and a full hip-fire penalty
 	// when not aimed, so they're only accurate at the cost of being slow
 	// and requiring a stop-aim discipline.
+	// Uneven, hand-loaded rounds are the one thing that spoils it.
+	const QRCartridge::FLoad Load = QRCartridge::Of(QRCartridge::LoadOf(QRRuleId(LoadedAs)));
 	if (bIsPrecisionWeapon && bIsAimed)
 	{
-		return 0.0f;
+		return Load.AimedDegrees;
 	}
 
-	float Spread = BaseSpreadDegrees * PartSpreadMult;
+	float Spread = BaseSpreadDegrees * PartSpreadMult * Load.Spread;
 	if (bIsAimed) Spread *= PartAimSpreadMult;   // an optic only helps when you look through it
 	if (!bIsAimed) Spread *= HipFireSpreadMult;
 	if (bIsMoving) Spread *= MovingSpreadMult;
@@ -893,6 +895,7 @@ FQRFireResult UQRWeaponComponent::TryFireFromTrace(FVector TraceStart, FVector T
 		}
 	}
 
+	if (UQRInventoryComponent* Mine = Pack()) Mine->BreakReach(false);   // the hand was in the pack
 	Result.bFired = true;
 	Result.bHitSomething = bAnyHit;
 	Result.HitActor      = bAnyHit ? BestHit.GetActor() : nullptr;
@@ -903,7 +906,7 @@ FQRFireResult UQRWeaponComponent::TryFireFromTrace(FVector TraceStart, FVector T
 
 	// Recoil — aimed shots get reduced kick. Standard FPS feel.
 	const float AimMult = bIsAimed ? 0.5f : 1.0f;
-	Result.RecoilPitch = RecoilPitch * AimMult;
+	Result.RecoilPitch = RecoilPitch * AimMult * QRArmoryRules::RoundFor(QRRuleId(GetReloadAmmoId())).Kick;
 	Result.RecoilYaw   = FMath::FRandRange(-RecoilYawRandomRange, RecoilYawRandomRange) * AimMult;
 
 	// Replicated cosmetic FX. Muzzle origin defaults to TraceStart — a

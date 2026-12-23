@@ -1,4 +1,7 @@
+#include "QRCharacter.h"
+#include "QREyepieceRules.h"
 #include "QRMapWidget.h"
+#include "QRColonyBoardComponent.h"
 #include "QRMapComponent.h"
 #include "QRMapDirector.h"
 #include "QRMapPaint.h"
@@ -179,6 +182,32 @@ void UQRMapSheetView::LookAt(double Xm, double Ym)
 	bStale = true;
 }
 
+void UQRMapSheetView::InCorner(double MetresPerUnit)
+{
+	bCorner = true;
+	SetVisibility(ESlateVisibility::HitTestInvisible);
+	View.MetresPerUnit = WantZoom = MetresPerUnit;
+	bStale = true;
+}
+
+const UQRMapComponent* UQRMapSheetView::Source() const
+{
+	if (bCorner) return UQRMapComponent::For(Cast<AQRCharacter>(GetOwningPlayerPawn()));
+	return Map.IsValid() ? Map->Link() : nullptr;
+}
+
+void UQRMapSheetView::FollowWearer()
+{
+	const APawn* Me = GetOwningPlayerPawn();
+	if (!Me) return;
+	View.East = QRMap::EastOf(Me->GetActorLocation().X/100.0);
+	View.North = QRMap::NorthOf(Me->GetActorLocation().Y/100.0);
+	const double Paper = View.MetresPerUnit*0.5, Paint = Painted.MetresPerUnit*0.5;
+	// While one is being painted there is nothing to ask for: it is meant for here.
+	if (!bPainting && (Painted.W<1 || QREyepiece::Outgrown(View.East-Painted.East,View.North-Painted.North,
+		View.W*Paper,View.H*Paper,Painted.W*Paint,Painted.H*Paint))) bStale = true;
+}
+
 void UQRMapSheetView::ShowLayers(int32 Which)
 {
 	Layers = FMath::Clamp(Which,int32(QRMap::WalkedLayer),int32(QRMap::BothLayers));
@@ -187,12 +216,19 @@ void UQRMapSheetView::ShowLayers(int32 Which)
 
 // ── The ground, painted elsewhere ───────────────────────────────────────
 
+const UQRWorldGenSubsystem* UQRMapSheetView::ReadyGrid() const
+{
+	const UQRWorldGenSubsystem* Grid = GetWorld() ? GetWorld()->GetSubsystem<UQRWorldGenSubsystem>() : nullptr;
+	return Grid && Grid->bGenerated && Grid->GridW>0 && Grid->GridH>0 && Grid->Cells.Num()==Grid->GridW*Grid->GridH ? Grid : nullptr;
+}
+
 void UQRMapSheetView::ReadGrid()
 {
 	Job = MakeShared<FQRMapPainting,ESPMode::ThreadSafe>();
 	bPainting = false;
-	const UQRWorldGenSubsystem* Grid = GetWorld() ? GetWorld()->GetSubsystem<UQRWorldGenSubsystem>() : nullptr;
-	if (!Grid || !Grid->bGenerated || Grid->GridW<1 || Grid->GridH<1 || Grid->Cells.Num()!=Grid->GridW*Grid->GridH) return;
+	bStale = true;
+	const UQRWorldGenSubsystem* Grid = ReadyGrid();
+	if (!Grid) return;
 	HalfWorldM = Grid->WorldMapSizeKm*500.0;
 	Job->GridW = Grid->GridW;
 	Job->GridH = Grid->GridH;
@@ -215,9 +251,12 @@ void UQRMapSheetView::ReadGrid()
 
 void UQRMapSheetView::StartPainting(const UQRMapComponent* Link, float PixelsPerUnit)
 {
-	if (Link && (SeenLink.Get()!=Link || SeenGround!=Link->GroundRev || Job->Ground.IsEmpty()))
+	const double Wider = bCorner ? 1.0+2.0*QREyepiece::Spare : 1.0;
+	if (Link && (bCorner || SeenLink.Get()!=Link || SeenGround!=Link->GroundRev || Job->Ground.IsEmpty()))
 	{
-		Job->Ground = Link->GetGround();
+		// The small sheet is painted all the time, so it takes only what lies in it.
+		const double Half = View.MetresPerUnit*Wider*0.5;
+		Job->Ground = bCorner ? QREyepiece::Cut(Link->GetGround(),View.East,View.North,View.W*Half,View.H*Half) : Link->GetGround();
 		SeenLink = Link;
 		SeenGround = Link->GroundRev;
 	}
@@ -226,7 +265,7 @@ void UQRMapSheetView::StartPainting(const UQRMapComponent* Link, float PixelsPer
 	const double Pixels = double(View.W)*View.H*Sharp*Sharp;
 	if (Pixels>1.0e6) Sharp *= FMath::Sqrt(1.0e6/Pixels);
 	Job->View = QRMapSheet::ViewOf(View.East,View.North,View.MetresPerUnit/Sharp,
-		FMath::Max(8,FMath::RoundToInt32(View.W*Sharp)),FMath::Max(8,FMath::RoundToInt32(View.H*Sharp)));
+		FMath::Max(8,FMath::RoundToInt32(View.W*Sharp*Wider)),FMath::Max(8,FMath::RoundToInt32(View.H*Sharp*Wider)));
 	Job->Layers = Layers;
 	Job->bDone.store(false);
 	bPainting = true;
@@ -275,7 +314,8 @@ void UQRMapSheetView::NativeTick(const FGeometry& Geometry, float Dt)
 	Super::NativeTick(Geometry,Dt);
 	const FVector2D Size = Geometry.GetLocalSize();
 	if (Size.X<32.0 || Size.Y<32.0) return;
-	if (!Job) ReadGrid();
+	// The small sheet can be up before the world is made on a guest's machine.
+	if (!Job || (bCorner && !bPainting && Job->Tone.empty() && ReadyGrid())) ReadGrid();
 
 	const int32 W = FMath::RoundToInt32(Size.X), H = FMath::RoundToInt32(Size.Y);
 	if (W!=View.W || H!=View.H)
@@ -283,11 +323,15 @@ void UQRMapSheetView::NativeTick(const FGeometry& Geometry, float Dt)
 		View.W = W;
 		View.H = H;
 		bStale = true;
-		std::vector<std::uint32_t> Folds;
-		QRMap::FPainter::Wear(W,H,Folds);
-		Creases = QRMapSheet::Upload(Creases,W,H,Folds);
-		QRMapSheet::Dress(CreaseBrush,Creases);
+		if (!bCorner)   // paper has folds, a lens has none
+		{
+			std::vector<std::uint32_t> Folds;
+			QRMap::FPainter::Wear(W,H,Folds);
+			Creases = QRMapSheet::Upload(Creases,W,H,Folds);
+			QRMapSheet::Dress(CreaseBrush,Creases);
+		}
 	}
+	if (bCorner) FollowWearer();
 
 	// The wheel glides instead of jumping.
 	if (FMath::Abs(FMath::Loge(View.MetresPerUnit/WantZoom))>0.002)
@@ -303,7 +347,7 @@ void UQRMapSheetView::NativeTick(const FGeometry& Geometry, float Dt)
 		bStale = true;
 	}
 
-	const UQRMapComponent* Link = Map.IsValid() ? Map->Link() : nullptr;
+	const UQRMapComponent* Link = Source();
 	if (Link && (SeenLink.Get()!=Link || SeenMarks!=Link->MarksRev))
 	{
 		SeenMarks = Link->MarksRev;
@@ -315,7 +359,8 @@ void UQRMapSheetView::NativeTick(const FGeometry& Geometry, float Dt)
 	const bool bNewGround = Link && (SeenLink.Get()!=Link || SeenGround!=Link->GroundRev);
 	if (!bPainting && Now>=NextPaint && (bStale || bNewGround))
 	{
-		NextPaint = Now+(bStale ? QRMapSheet::SecondsPerPicture : QRMapSheet::SecondsPerGround);
+		NextPaint = Now+(bCorner ? (bStale ? QREyepiece::SecondsPerPicture : QREyepiece::SecondsPerGround)
+			: bStale ? QRMapSheet::SecondsPerPicture : QRMapSheet::SecondsPerGround);
 		StartPainting(Link,Geometry.GetAccumulatedLayoutTransform().GetScale());
 	}
 }
@@ -373,9 +418,9 @@ int32 UQRMapSheetView::NativePaint(const FPaintArgs& Args, const FGeometry& Geom
 		}
 		if (S.Id==Chosen) Pen.Line(Rings,Circle(At,16.f,28),Colour(Pencil,.9f),2.f);
 		// The search area for the capital has no sign in its middle: it does not lie there.
-		if (S.Id!=QRObscura::MarkId) Pen.Sign(Signs,S.Kind,At,Look.MetresPerPixel>12.0 ? 6.5f : 8.5f,Ink);
+		if (S.Id!=QRObscura::MarkId) Pen.Sign(Signs,S.Kind,At,bCorner || Look.MetresPerPixel>12.0 ? 6.5f : 8.5f,Ink);
 
-		if (!bPointed && Look.MetresPerPixel>QRMap::LabelFrom(Kind)) continue;
+		if (bCorner || (!bPointed && Look.MetresPerPixel>QRMap::LabelFrom(Kind))) continue;
 		const FVector2f Spot(At.X+13.f,At.Y-8.f);
 		const FBox2f Area(Spot,Spot+FVector2f(6.2f*S.Title.Len()+4.f,16.f));
 		if (!bPointed && Taken.ContainsByPredicate([&Area](const FBox2f& Other) { return Other.Intersect(Area); })) continue;
@@ -384,6 +429,22 @@ int32 UQRMapSheetView::NativePaint(const FPaintArgs& Args, const FGeometry& Geom
 			S.Title,bPointed || QRMap::MarkWeight(Kind)>=3 ? Strong : Small,ESlateDrawEffect::None,Colour(QRMap::MarkColour(Kind,S.Flags),1.f)*Tint);
 	}
 
+	// Where the open missions lead: a diamond in pencil, its name below it, so
+	// it can stand on a mark that is there already.
+	if (const UQRColonyBoardComponent* Board = UQRColonyBoardComponent::Get(this))
+		for (const FQRBoardLine& Step : Board->Lines)
+		{
+			if (!Step.bHasLocation) continue;
+			const FVector2f At(float(Look.PxOf(QRMap::EastOf(Step.Location.X/100.0))),float(Look.PyOf(QRMap::NorthOf(Step.Location.Y/100.0))));
+			if (At.X<-20.f || At.Y<-20.f || At.X>View.W+20.f || At.Y>View.H+20.f) continue;
+			const FPath Diamond = {At+FVector2f(0.f,-9.f),At+FVector2f(9.f,0.f),At+FVector2f(0.f,9.f),At+FVector2f(-9.f,0.f),At+FVector2f(0.f,-9.f)};
+			Pen.Line(Signs,Diamond,Colour(Halo,.8f),5.f);
+			Pen.Line(Signs+1,Diamond,Colour(Pencil,1.f),2.f);
+			if (bCorner) continue;
+			FSlateDrawElement::MakeText(Elements,Names,Geometry.ToPaintGeometry(FVector2f(400.f,20.f),FSlateLayoutTransform(FVector2f(At.X+9.f,At.Y+5.f))),
+				Step.Title,Strong,ESlateDrawEffect::None,Colour(Pencil,1.f)*Tint);
+		}
+
 	if (const APawn* Me = GetOwningPlayerPawn())
 	{
 		const FVector Here = Me->GetActorLocation()/100.0;
@@ -391,7 +452,17 @@ int32 UQRMapSheetView::NativePaint(const FPaintArgs& Args, const FGeometry& Geom
 		Pen.Line(Signs,Circle(At,7.f,20),Colour(Halo,.8f),5.f);
 		Pen.Line(Signs+1,Circle(At,7.f,20),Colour(Pencil,1.f),2.f);
 		Pen.Line(Signs+1,Circle(At,1.2f,8),Colour(Pencil,1.f),2.4f);
+		if (bCorner)
+		{
+			// The eyepiece knows which way you look; paper does not.
+			const double Yaw = FMath::DegreesToRadians(double(Me->GetControlRotation().Yaw));
+			const FVector2f Ahead(float(QRMap::EastOf(FMath::Cos(Yaw))),float(-QRMap::NorthOf(FMath::Sin(Yaw))));
+			const FPath Way = {At+Ahead*7.f,At+Ahead*15.f};
+			Pen.Line(Signs,Way,Colour(Halo,.8f),5.f);
+			Pen.Line(Signs+1,Way,Colour(Pencil,1.f),2.4f);
+		}
 	}
+	if (bCorner) return Top+1;
 
 	// Which way is north, and how far is far.
 	const float Right = float(View.W)-30.f;

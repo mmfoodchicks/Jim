@@ -55,10 +55,11 @@ namespace QRMorale
 
 	// What a person holds against the camp, the heaviest first. A warning
 	// names the first; putting that right is enough to make them stay.
-	enum Cause : std::uint8_t { NoCause=0, Hungry=1, Hurt=2, Worn=4, NoBed=8, Disorder=16 };
+	enum Cause : std::uint8_t { NoCause=0, Hungry=1, Hurt=2, Worn=4, NoBed=8, Disorder=16, Raids=32 };
+	inline constexpr Cause ByWeight[]={ Hungry, Raids, Hurt, Worn, NoBed, Disorder };
 	constexpr Cause Heaviest(std::uint8_t All)
 	{
-		for (int I=0; I<5; ++I) if (All&(1<<I)) return Cause(1<<I);
+		for (const Cause One : ByWeight) if (All&One) return One;
 		return NoCause;
 	}
 	constexpr const char* Words(std::uint8_t Named)
@@ -70,6 +71,7 @@ namespace QRMorale
 		case Worn:     return "nobody can work like this and go on";
 		case NoBed:    return "there is no bed for me";
 		case Disorder: return "the heads change every other day";
+		case Raids:    return "I run from every raid, and there is always another one";
 		default:       return "I have stopped believing in this place";
 		}
 	}
@@ -83,8 +85,34 @@ namespace QRMorale
 		case Worn:     return "Let them rest";
 		case NoBed:    return "Give them a bunk";
 		case Disorder: return "Leave the heads in their offices";
+		case Raids:    return "Beat a raid off, and give them a safe room to sit it out in";
 		default:       return "Raise the mood of the camp";
 		}
+	}
+
+	// Running from raids. One who runs from raid after raid stops believing that
+	// it will ever be safe here. A raid counts once; one that costs nothing, a raid
+	// sat out in hiding or fought, and quiet days each take one back.
+	inline constexpr int RunsTooMany=3, RunsKept=5;
+	inline constexpr double RunGapHours=6., ForgetHours=72.;
+	struct FRuns
+	{
+		int Count=0;
+		double At=0.;      // the hour of the last one, or of the last one forgotten
+	};
+	inline bool Ran(FRuns& Runs,double Now)
+	{
+		if (Runs.Count>0 && Now-Runs.At<RunGapHours) return false;
+		Runs.Count=Runs.Count<RunsKept ? Runs.Count+1 : RunsKept;
+		Runs.At=Now;
+		return true;
+	}
+	inline void Stood(FRuns& Runs) { if (Runs.Count>0) --Runs.Count; }
+	inline void Forget(FRuns& Runs,double Now)
+	{
+		if (Runs.Count<=0 || Now-Runs.At<ForgetHours) return;
+		--Runs.Count;
+		Runs.At=Now;
 	}
 
 	inline constexpr float LeaveBelow=20.f;     // the design's lowest band
@@ -138,7 +166,7 @@ namespace QRMorale
 	constexpr float StayShare(float Trust,std::uint8_t Causes,bool bLed)
 	{
 		int Wrong=0;
-		for (int I=0; I<5; ++I) Wrong+=(Causes>>I)&1;
+		for (const Cause One : ByWeight) Wrong+=(Causes&One) ? 1 : 0;
 		return std::clamp(.35f+.006f*Trust-.1f*float(Wrong)+(bLed ? .1f : 0.f),.1f,.95f);
 	}
 	inline void TalkedRound(FMind& Mind,double Now) { Mind=FMind{0.,Now+PromiseHours,0}; }

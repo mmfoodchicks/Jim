@@ -37,8 +37,8 @@ namespace QRDoors
 	// Asleep beside it, or cowering behind it: not on their way through.
 	static bool StaysPut(const AQRNPCColonist& Person)
 	{
-		return (Person.Brain && Person.Brain->State==EQRNPCBrainState::Sleep) ||
-			(Person.Reaction && Person.Reaction->Mode==EQRCivilianMode::Hide && Person.GetVelocity().SizeSquared2D()<100.);
+		return (Person.Brain && Person.Brain->State==EQRNPCBrainState::Sleep && !Person.Brain->IsUnderway()) ||
+			(Person.Reaction && Person.Reaction->Mode==EQRCivilianMode::Hide && !Person.Reaction->IsRunningForCover());
 	}
 }
 
@@ -431,6 +431,50 @@ bool AQRFramePiece::Breakable() const
 bool AQRFramePiece::LetsThrough() const
 {
 	return Broken() || (IsDoor() && bDoorOpen);
+}
+
+AQRFramePiece::FGroundPlan AQRFramePiece::GroundPlan(const UWorld* World, const FVector& At, double WithinCm, bool bOpensForThem)
+{
+	using namespace QRFrame;
+	FGroundPlan Plan;
+	TArray<const AQRFramePiece*> Upright;
+	TArray<FVector> Decks;
+	double Best=FMath::Square(WithinCm);
+	for (TActorIterator<AQRFramePiece> It(World); It; ++It)
+	{
+		const double Away=FVector::DistSquared2D(It->GetActorLocation(),At);
+		const Kind K=TypeOf(It->FrameId);
+		if (Away>FMath::Square(WithinCm) || K==Kind::Other || Furniture(K)) continue;
+		if (Away<Best)
+		{
+			Best=Away;
+			Plan.Nearest=*It;
+		}
+		if (K==Kind::Floor) Decks.Add(It->GetActorLocation()+FVector(0,0,Dimensions(K).Z));
+		if (It->LetsThrough()) continue;
+		if (Swings(K) && bOpensForThem) Plan.Shut.Add(*It);
+		else if (Edge(K) || Swings(K)) Upright.Add(*It);
+	}
+	for (const AQRFramePiece* Piece : Upright)
+	{
+		// Nobody on the ground walks into a wall of the floor above.
+		const FVector Foot=Piece->GetActorLocation();
+		if (Decks.ContainsByPredicate([&Foot](const FVector& Deck)
+			{ return FMath::Abs(Deck.Z-Foot.Z)<5. && FVector::DistSquared2D(Deck,Foot)<FMath::Square(205.); })) continue;
+		const double End=Extent(TypeOf(Piece->FrameId)).Y;
+		const auto Stretch=[&](double A, double B)
+		{
+			Plan.Walls.Add(Piece->GetActorTransform().TransformPosition(FVector(0,A,0)));
+			Plan.Walls.Add(Piece->GetActorTransform().TransformPosition(FVector(0,B,0)));
+		};
+		if (Piece->IsDoorway())
+		{
+			Stretch(-End,-60);
+			Stretch(60,End);
+		}
+		else Stretch(-End,End);
+	}
+	return Plan;
 }
 
 bool AQRFramePiece::IsDoorway() const

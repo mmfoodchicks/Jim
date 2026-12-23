@@ -8,6 +8,7 @@
 #include "QRWeaponComponent.generated.h"
 
 class UQRItemInstance;
+class UQRInventoryComponent;
 class UNiagaraSystem;
 class USoundBase;
 
@@ -56,6 +57,7 @@ enum class EQRReloadResult : uint8
 	Jammed      UMETA(DisplayName = "Jammed (clear the jam first)"),
 	Full        UMETA(DisplayName = "Magazine already full"),
 	NoAmmo      UMETA(DisplayName = "No rounds carried"),
+	OtherKind   UMETA(DisplayName = "None left of the kind in the magazine, but another kind is carried"),
 	NoMagazine  UMETA(DisplayName = "Weapon has no magazine"),
 };
 
@@ -422,18 +424,34 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Weapon|Attachments")
 	void GetScopeView(bool& bOutScope, float& OutZoomMultiplier) const;
 
-	// ── Arrow and bolt types ─────────────────
-	// Sets the drawn weapon in hand to shoot AmmoId (an AMO_ARROW_ or
-	// AMO_BOLT_ id of its family that the owner carries). The nocked one
-	// goes back to the pack and the new one is nocked. The choice stays
-	// with that bow. Works from a guest.
-	UFUNCTION(BlueprintCallable, Category = "Weapon|Ammo")
-	void RequestLoadAmmo(FName AmmoId);
+	// ── Kinds of arrows, bolts and rounds ────
+	// A kind is one word: the item id, with how the rounds are loaded behind
+	// it when they are not plain good ones ("AMO_RIFLE+LOAD_ROUGH",
+	// QRCartridgeRules.h). A magazine holds one kind.
 
-	// The types of this weapon's family in the owner's pack, plain one
-	// first. Empty for anything but a bow or crossbow.
+	// Sets the weapon in hand to shoot a kind of its family that the owner
+	// carries. What is in it goes back to the pack (refused without room)
+	// and the new kind is loaded. The choice stays with that weapon. Works
+	// from a guest.
 	UFUNCTION(BlueprintCallable, Category = "Weapon|Ammo")
-	void GetCarriedAmmoTypes(TArray<FName>& OutAmmoIds) const;
+	void RequestLoadAmmo(FName AmmoKind);
+
+	// The kinds in the owner's pack that this weapon shoots, the plain one
+	// first. Empty for a weapon that takes no rounds.
+	UFUNCTION(BlueprintCallable, Category = "Weapon|Ammo")
+	void GetCarriedAmmoTypes(TArray<FName>& OutAmmoKinds) const;
+
+	// The kind this weapon is set to: what a reload takes.
+	UFUNCTION(BlueprintPure, Category = "Weapon|Ammo")
+	FName GetLoadedKind() const;
+
+	// "Rough Rifle Rounds" for a kind; and the kind of a stack.
+	static FText KindName(FName AmmoKind);
+	static FName KindOf(const UQRItemInstance* Rounds);
+
+	// For the ammunition readout: the arrow's name, "Rough", "Match" or the
+	// special round's name. Empty for a gun with plain good rounds.
+	FText GetKindNote() const;
 
 	// ── Jam clearing ─────────────────────────
 	// Starts clearing a jam: it is gone MalfunctionClearSeconds later.
@@ -484,7 +502,7 @@ public:
 	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Weapon")
 	void FinishReload(int32 NewAmmoCount);
 
-	// The item a reload takes: a drawn weapon's selected arrow / bolt
+	// The item a reload takes: the selected arrow, bolt or special round
 	// (EquippedAmmoItemId), else AmmoItemId.
 	UFUNCTION(BlueprintPure, Category = "Weapon|Ammo")
 	FName GetReloadAmmoId() const;
@@ -494,7 +512,9 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Weapon|Ammo")
 	bool IsAmmoFree() const { return bUnlimitedAmmo || !UsesAmmo() || AmmoItemId.IsNone(); }
 
-	// Rounds of GetReloadAmmoId() the owner carries (0 without an inventory).
+	// Rounds of GetLoadedKind() the owner carries (0 without an inventory).
+	// With an empty magazine and none left of that kind: those of the kind a
+	// reload would change to.
 	UFUNCTION(BlueprintPure, Category = "Weapon|Ammo")
 	int32 GetReserveAmmo() const;
 
@@ -572,12 +592,18 @@ public:
 	UFUNCTION(NetMulticast, Unreliable)
 	void Multicast_ArrowFX(FVector_NetQuantize Point, uint8 Kind, AActor* Target, float Seconds);
 
+	// Number: UQRInventoryComponent::Ask.
 	UFUNCTION(Server, Reliable)
-	void Server_Fit(UQRItemInstance* Gun, UQRItemInstance* Part);
+	void Server_Fit(int32 Number, UQRItemInstance* Gun, UQRItemInstance* Part);
 	UFUNCTION(Server, Reliable)
-	void Server_Unfit(UQRItemInstance* Gun, EQRAttachSlot Slot);
+	void Server_Unfit(int32 Number, UQRItemInstance* Gun, EQRAttachSlot Slot);
 	UFUNCTION(Server, Reliable)
-	void Server_LoadAmmo(FName AmmoId);
+	void Server_LoadAmmo(int32 Number, FName AmmoId);
+	UQRInventoryComponent* Pack() const;
+	// Rounds that lie only in the worn pack are got out before the reload
+	// starts, when there is a reason to hurry (QRReachRules.h).
+	bool ReachForRounds();
+	bool bRoundsOut = false;
 	UFUNCTION(Client, Reliable)
 	void Client_Notice(const FText& Message);
 
@@ -618,12 +644,22 @@ private:
 	void ApplyFittedParts();
 	void DoFit(UQRItemInstance* Gun, UQRItemInstance* Part);
 	void DoUnfit(UQRItemInstance* Gun, EQRAttachSlot Slot);
-	void DoLoadAmmo(FName AmmoId, bool bSayIt);
+	void DoLoadAmmo(FName AmmoKind, bool bSayIt);
+	// Writes the kind to this component and to the gun itself.
+	void SetKind(FName AmmoKind);
+	// The kind a gun changes to on its own when its magazine is empty and
+	// none of its kind is left. None for a bow: special arrows are chosen.
+	FName NextKind() const;
+	int32 CountKind(FName AmmoKind) const;
 	bool CarriesItem(const UQRItemInstance* Item) const;
 	// Tells this weapon's player, wherever they are.
 	void Notice(const FText& Message);
 	void HandleJamCleared();
 	void ApplyArrowHit(AActor* HitActor, const FHitResult& Hit);
+
+	// How the rounds in the gun in hand are loaded: LOAD_ROUGH, LOAD_MATCH, or
+	// none for good ones. Read from ActiveParts, so a guest has it too.
+	FName LoadedAs;
 
 	float BareRecoilPitch = 1.5f;
 	float BareRecoilYaw   = -1.0f;   // captured from the class default on first use
@@ -645,4 +681,7 @@ private:
 	// World time of the last successful shot, for rate-of-fire pacing.
 	// Authoritative (set inside TryFire on the server).
 	float LastFireTimeSeconds = -1000.0f;
+public:
+	// World seconds of the last shot; long ago when there was none.
+	float GetLastShotAt() const { return LastFireTimeSeconds; }
 };

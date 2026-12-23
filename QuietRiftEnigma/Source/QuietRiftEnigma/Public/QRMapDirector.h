@@ -124,6 +124,7 @@ private:
 	int32 ReportsPinned = 0;
 	bool bScoutsGoOut = true;
 	bool bNothingLeft = false;   // no blank way within any scout's reach
+	double LastScoutHour = 0.0;  // when the trips were last looked at
 
 	TArray<TWeakObjectPtr<AQRCartographyBoard>> Boards;
 	TArray<FPlace> Places;

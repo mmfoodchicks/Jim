@@ -471,6 +471,8 @@ bool AQRDefencePiece::TopUp()
 					const FString Id = Item->Definition->ItemId.ToString();
 					if (Need == Good::Drink && Item->Definition->LiquidCapacityML > 0 && (Item->LiquidML < 250 || !Item->bLiquidSafe)) continue;
 					if (Need == Good::Rounds && (Id.Contains(TEXT("ARROW")) || Id.Contains(TEXT("BOLT")))) continue;
+					// Match rounds are dear: they wait in the depot for whoever wants them.
+					if (Need == Good::Rounds && Item->GetLoad() == FName(TEXT("LOAD_MATCH"))) continue;
 					if (bPistolOnly && !bOther && Item->Definition->ItemId != QRDefencePieceLocal::PistolRounds) continue;
 					Best = Item;
 					From = Depot->Storage;
@@ -488,11 +490,11 @@ bool AQRDefencePiece::TopUp()
 }
 
 
-int32 AQRDefencePiece::TakeRounds(FName Rounds, int32 Count)
+int32 AQRDefencePiece::TakeRounds(FName Rounds, int32 Count, FName* OutLoad)
 {
-	const int32 Got = FMath::Min(Count, RoundsOf(Rounds));
-	if (!HasAuthority() || Got <= 0 || !Stock->TryRemoveItem(Rounds, Got)) return 0;
-	NoteStock();
+	if (!HasAuthority()) return 0;
+	const int32 Got = OutLoad ? Stock->TakeRounds(Rounds, Count, *OutLoad) : Stock->TakeLoad(Rounds, NAME_None, Count);
+	if (Got > 0) NoteStock();
 	return Got;
 }
 

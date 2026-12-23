@@ -293,6 +293,26 @@ struct QRCORE_API FQRCharacterAppearance
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Appearance",
 		meta = (ClampMin = "0"))
 	int32 FacialHairIndex = 0;
+
+	// Which of the heads in the project. 0 = the first one.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Appearance",
+		meta = (ClampMin = "0"))
+	int32 HeadIndex = 0;
+
+	// Clothes: the colour the cloth reads as (linear). The lists are in
+	// QRLookRules.h; another colour is taken for the nearest one there.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Appearance")
+	FLinearColor ShirtColor = FLinearColor(0.10f, 0.13f, 0.20f, 1.0f);
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Appearance")
+	FLinearColor TrousersColor = FLinearColor(0.05f, 0.08f, 0.14f, 1.0f);
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Appearance")
+	FLinearColor GearColor = FLinearColor(0.18f, 0.12f, 0.06f, 1.0f);
+
+	// What is worn over them: bits of QRLook::Piece (cap, pouches, holster, patch).
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Appearance")
+	int32 WornPieces = 0;
 };
 
 UENUM(BlueprintType)
@@ -664,6 +684,11 @@ enum class EQREndingPath : uint8
 	RescueWindow    UMETA(DisplayName = "Rescue Window"),
 	EscapeHardware  UMETA(DisplayName = "Escape Hardware"),
 	PermanentFoothold UMETA(DisplayName = "Permanent Foothold"),
+	// The number is saved: new endings go at the end.
+	RootCause       UMETA(DisplayName = "Root Cause"),
+	// Nobody is left (UQRLegacyDirector). Not one of the story's: it goes back
+	// to that one when people live here again.
+	Collapse        UMETA(DisplayName = "Colony Collapse"),
 };
 
 // ─────────────────────────────────────────────

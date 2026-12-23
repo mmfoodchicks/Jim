@@ -40,6 +40,7 @@ public:
 protected:
 	virtual void BeginPlay() override;
 	virtual void OnNPCDied() override;
+	virtual EQRNPCUniform ComputeUniform() const override;
 
 private:
 	UPROPERTY(Replicated)

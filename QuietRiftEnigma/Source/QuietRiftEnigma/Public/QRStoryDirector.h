@@ -7,12 +7,16 @@
 #include "QRStoryDirector.generated.h"
 
 struct FQRStoryBoard;
+struct FQRRootBoard;
 class AQRGameMode;
 class AQRCharacter;
+class AQRNPCColonist;
+class AQRRemnantSite;
 class UQRCraftingComponent;
 
 /**
- * The main questline, MQ_000 to MQ_029. The rules and the words are in
+ * The main questline, MQ_000 to MQ_029 and the two chapters of the Root Cause
+ * ending. The rules and the words are in
  * QRStoryRules.h (engine-free, tested by Tools/Tests/story_rules.cpp);
  * this only reads the world into numbers, pays what a mission pays and
  * tells the players.
@@ -44,8 +48,8 @@ public:
 	// Fill the replicated board from the last look.
 	void Publish(FQRStoryBoard& Out) const;
 
-	// The Last Council. Course is a QRStory::Ending. Returns the sentence
-	// to show the player who asked.
+	// The Last Council. Course is a QRStory::Ending, or an order for the last
+	// undertaking (EOrder). Returns the sentence to show the player who asked.
 	FString Commit(uint8 Course, bool& bOutDone);
 
 	// A save was applied: forget what was read from the old world.
@@ -68,6 +72,22 @@ public:
 	static FString TrailTitle(const FQRStoryBoard& Board);
 	static FString TrailText(const FQRStoryBoard& Board);
 	void GiveLeads(int32 Many);
+
+	// ── The last undertaking of Root Cause (QRRootCause.cpp) ──────
+	// Its orders use the way the council's choice takes from a guest's journal
+	// (UQRColonyRelayComponent::Server_CommitCourse), so they are numbers above
+	// the endings: Choose + a QRRoot::EWay, Send or Home + a site's number.
+	enum class EOrder : uint8 { Choose=10, Send=40, Home=80, End=120 };
+	static uint8 OrderOf(EOrder What, int32 Number) { return uint8(int32(What)+Number); }
+	// F in the middle of a site: to begin, and to answer it when it pushes back.
+	void BeginRoot(AQRRemnantSite& Site, AQRCharacter& By);
+	void AnswerRoot(AQRRemnantSite& Site, AQRCharacter& By);
+	// Something goes on at the sites that others can tell from afar: camps
+	// raid sooner (AQRFactionCamp).
+	static bool SitesDrawOthers(const UObject* Near);
+	// For play tests: chosen, known, three relays with the right part in them.
+	// Again: it is held for all but the last minutes.
+	FString SkipToRoot(uint8 Way);
 
 private:
 	QRStory::Facts Seen{};
@@ -92,6 +112,23 @@ private:
 	// How wide the search area on the maps is now, 0 = none.
 	int32 TrailM=0;
 	int32 FollowTrail(AQRGameMode& Mode, const TArray<AQRCharacter*>& Players, const TArray<int32>& Now);
+
+	// The last undertaking. Everything that lasts is in Record.Root.
+	double RootClock=-1.;            // game hours at the last look
+	int32 RootEmptyLooks=0;          // in a row, without a site that still answers
+	TSet<FString> RootSeen;          // who keeps a site and stands there to be seen
+	bool RootPending() const;        // chosen, and not over
+	void TickRoot(AQRGameMode& Mode, const TArray<AQRCharacter*>& Players);
+	void TendCrew(AQRGameMode& Mode, const TArray<AQRCharacter*>& Players, const TArray<AQRRemnantSite*>& Sites, float Hours);
+	void RunRoot(AQRGameMode& Mode, const TArray<AQRCharacter*>& Players, const TArray<AQRRemnantSite*>& Sites, float Hours);
+	void EndRoot(AQRGameMode& Mode, const TArray<AQRRemnantSite*>& Sites, QRRoot::EEnd How);
+	void RootFacts(const AQRGameMode& Mode, QRStory::Facts& Now) const;
+	void TellRoot(const AQRGameMode& Mode, FQRRootBoard& Out) const;
+	FString RootWait(const AQRGameMode& Mode) const;
+	FString OrderRoot(AQRGameMode& Mode, uint8 Order, bool& bOutDone);
+	FString SendKeeper(AQRGameMode& Mode, AQRRemnantSite& Site, bool& bOutDone);
+	void TurnHome(AQRGameMode& Mode, FQRRootCrewSave& Post, const AQRRemnantSite* Site);
+	void BringHome(AQRGameMode& Mode, AQRNPCColonist& Who, const AQRRemnantSite* Site, bool bHurt);
 
 	AQRGameMode* Game() const;
 	QRStory::Mask FinishedMask(const AQRGameMode& Mode) const;

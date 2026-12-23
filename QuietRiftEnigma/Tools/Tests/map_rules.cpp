@@ -168,6 +168,10 @@ static void Scouting()
 		assert(HurtChance(EReach::Far,L,false)<HurtChance(EReach::Distant,L,false));
 		assert(HurtChance(EReach::Distant,L,true)<.20 && HurtChance(EReach::Near,L,false)>0);
 		assert(L==0 || HurtChance(EReach::Far,L,true)<=HurtChance(EReach::Far,L-1,true));
+		// A storm on the way adds to it, practice helps there too, and even
+		// the worst day on the longest way is far from certain.
+		assert(HurtChance(EReach::Near,L,false,.1)>HurtChance(EReach::Near,L,false));
+		assert(HurtChance(EReach::Distant,L,true,.2)<.41);
 	}
 	static_assert(CanLeave(0) && CanLeave(.2) && !CanLeave(.25) && !CanLeave(.9));
 	static_assert(ReachHours(EReach::Near)<24*(.5)+1e-9);          // a dawn start is home before dark

@@ -3,6 +3,7 @@
 #include "QRCampCount.h"
 #include "QRCampRules.h"
 #include "QRCampSimComponent.h"
+#include "QRCapitalOutpost.h"
 #include "QRCharacter.h"
 #include "QRCodexSubsystem.h"
 #include "QRColonyActorIndex.h"
@@ -12,9 +13,13 @@
 #include "QRDefenceDirector.h"
 #include "QRDefencePiece.h"
 #include "QRDepotActor.h"
+#include "QRDirectiveRules.h"
 #include "QRFactionCamp.h"
 #include "QRFramePiece.h"
 #include "QRGameMode.h"
+#include "QRInventoryComponent.h"
+#include "QRItemDefinition.h"
+#include "QRItemInstance.h"
 #include "QRMapComponent.h"
 #include "QRMapDirector.h"
 #include "QRMapRules.h"
@@ -27,6 +32,8 @@
 #include "QRPowerPiece.h"
 #include "QRPowerRules.h"
 #include "QRPredatorDirector.h"
+#include "QRRemnantRules.h"
+#include "QRRemnantSite.h"
 #include "QRResearchComponent.h"
 #include "QRSky.h"
 #include "QRSurvivalComponent.h"
@@ -230,6 +237,14 @@ FString QRMissionErrand::LabelOf(const FString& Spoken)
 	return Name;
 }
 
+AQRFactionCamp* QRMissionErrand::CampNamed(const UWorld* World, FName CampId)
+{
+	if (CampId.IsNone()) return nullptr;
+	for (TActorIterator<AQRFactionCamp> It(World); It; ++It)
+		if (It->Sim && It->Sim->CampId == CampId) return *It;
+	return nullptr;
+}
+
 bool QRMissionErrand::OnAnyMap(const UWorld* World, QRMap::EMark Kind, const FVector& At)
 {
 	UQRMapDirector* Maps = UQRMapDirector::Get(World);
@@ -360,7 +375,9 @@ int32 QRMissionErrand::Read(const QRMissionMeasure::FColony& Colony, const FQREr
 	{
 		// An animal in a pen is home, wherever the pen stands.
 		const UQRMountHusbandryComponent* Care = E.Animal.IsValid() ? E.Animal->FindComponentByClass<UQRMountHusbandryComponent>() : nullptr;
-		return (Care && Care->bPenned) || (Whereabouts(E, At) && FVector::Dist2D(At, Colony.Office) <= Cm) ? 1 : 0;
+		// One that has only just broken out is still on its way through the camp.
+		const bool bRuns = Care && E.Saved.Hours < QRQuest::RunsHours;
+		return (Care && Care->bPenned) || (!bRuns && Whereabouts(E, At) && FVector::Dist2D(At, Colony.Office) <= Cm) ? 1 : 0;
 	}
 	if (Name == "Arrived")
 	{
@@ -452,6 +469,47 @@ int32 QRMissionErrand::Read(const QRMissionMeasure::FColony& Colony, const FQREr
 		}
 		return 1;
 	}
+
+	// ── About another camp (contracts) ──────────────────────────
+	if (Name == "Larder")
+	{
+		const AQRFactionCamp* Theirs = E.Camp.Get();
+		if (!Theirs || !Theirs->Sim) return 0;
+		const std::string_view What(Clause.Param);
+		return FMath::FloorToInt(Theirs->Sim->StoredDays(What == "Food" ? QRCamp::Food : What == "Water" ? QRCamp::Water : QRCamp::Medicine));
+	}
+	if (Name == "Shelf")
+	{
+		const AQRFactionCamp* Theirs = E.Camp.Get();
+		int32 Found = 0;
+		if (Theirs && Theirs->Goods)
+			for (const TObjectPtr<UQRItemInstance>& Entry : Theirs->Goods->Items)
+			{
+				const UQRItemInstance* Item = Entry.Get();
+				if (Item && Item->IsValid() && Item->Definition && QRDirective::Match(Clause.Param, TCHAR_TO_UTF8(*Item->Definition->ItemId.ToString()))) Found += Item->Quantity;
+			}
+		return Found;
+	}
+	if (Name == "Headless")
+	{
+		const AQRFactionCamp* Raiders = E.Foe.IsValid() ? E.Foe.Get() : E.Camp.Get();
+		return Raiders && (Raiders->HasFallen() || !Raiders->IsLeaderAlive()) ? 1 : 0;
+	}
+	if (Name == "PostDown")
+	{
+		for (TActorIterator<AQRCapitalOutpost> It(World); It; ++It)
+			if (FVector::Dist2D(It->GetActorLocation(), S.Place) < 1000.0) return It->bIsDestroyed ? 1 : 0;
+		return 0;
+	}
+	if (Name == "Garrison" || Name == "Studied" || Name == "Wake")
+	{
+		const AQRRemnantSite* Site = AQRRemnantSite::Nearest(World, S.Place);
+		if (!Site) return 0;
+		if (Name == "Garrison") return QRRemnant::Garrisoned(Site->GetHold()) ? 1 : 0;
+		if (Name == "Wake") return int32(Site->GetWake());
+		// Since this step began, not some time before.
+		return Colony.Game && Site->LastStudyGameHour >= 0.0f && double(Site->LastStudyGameHour) >= Colony.Game->GetTotalGameHours() - S.StepHours ? 1 : 0;
+	}
 	// Healed, Finished: nobody asks for them yet.
 	return -1;
 }
@@ -474,6 +532,20 @@ bool QRMissionErrand::Asks(const char* Goal, std::string_view Measure)
 	const QRDirective::List All = QRDirective::ParseList(Goal ? Goal : "", " and ", true);
 	for (int32 I = 0; I < All.Num; ++I) if (Measure == All.Items[I].Measure) return true;
 	return false;
+}
+
+bool QRMissionErrand::ReadyToTell(const QRMissionMeasure::FColony& Colony, const FQRErrand& E, const char* Goal)
+{
+	const QRDirective::List All = QRDirective::ParseList(Goal ? Goal : "", " and ", true);
+	const FQRErrandSaveData& S = E.Saved;
+	if (!All.bValid || S.Best.Num() != All.Num || S.Start.Num() != All.Num) return false;
+	for (int32 I = 0; I < All.Num; ++I)
+	{
+		if (std::string_view(All.Items[I].Measure) == "Back") continue;
+		const int32 Now = All.Items[I].How == QRDirective::Mode::Held ? FMath::FloorToInt(S.Held) : Read(Colony, E, All.Items[I]);
+		if (Now < 0 || !QRDirective::Met(All.Items[I], Now, FMath::Max(Now, S.Best[I]), S.Start[I])) return false;
+	}
+	return true;
 }
 
 void QRMissionErrand::ResetStep(FQRErrand& E)
@@ -556,6 +628,8 @@ QRMissionErrand::FProgress QRMissionErrand::Advance(const QRMissionMeasure::FCol
 	{
 		if (All.Items[I].How == Mode::Held) { Clock = I; continue; }
 		if (All.Items[I].How != Mode::Level) S.Best[I] = FMath::Max(S.Best[I], Now[I]);
+		// They are told once the time is up, so that does not hold the clock.
+		if (std::string_view(All.Items[I].Measure) == "Back") continue;
 		bHolds = bHolds && QRDirective::Met(All.Items[I], Now[I], S.Best[I], S.Start[I]);
 	}
 	if (Clock != INDEX_NONE)

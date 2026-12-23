@@ -5,6 +5,7 @@
 #include "QRDefenceRules.h"
 #include "QRFoodLore.h"
 #include "QRPenDirector.h"
+#include "QRPowerNote.h"
 #include "QRSaveTypes.h"
 #include "QRTypes.h"
 #include "QRColonyBoardComponent.generated.h"
@@ -62,6 +63,31 @@ struct FQRQuestNote
 	UPROPERTY() int32 HoursLeft=0;         // 0 = it can wait
 };
 
+// The last undertaking of the Root Cause ending, as the journal shows it. The
+// host writes the sentences: who is where and what is missing is known there.
+USTRUCT()
+struct FQRRootRow
+{
+	GENERATED_BODY()
+	UPROPERTY() FString Name;              // "The Still Choir"
+	UPROPERTY() FString Words;             // how it stands
+	UPROPERTY() uint8 Number=0;            // for an order that names it (UQRStoryDirector::OrderOf)
+	UPROPERTY() uint8 Orders=0;            // 1 = somebody can be sent there, 2 = called home
+};
+USTRUCT()
+struct FQRRootBoard
+{
+	GENERATED_BODY()
+	UPROPERTY() uint8 Stage=0;             // QRRoot::EStage
+	UPROPERTY() uint8 Way=0;               // QRRoot::EWay
+	UPROPERTY() uint8 Ready=0;             // sites with everything in place
+	UPROPERTY() uint8 Need=0;
+	UPROPERTY() FString Status;            // where it stands and what is next
+	UPROPERTY() FString Wait;              // why it cannot begin although the sites are ready
+	UPROPERTY() TArray<FString> Shut;      // by way: why it cannot be chosen, empty = it can
+	UPROPERTY() TArray<FQRRootRow> Sites;  // those the colony knows
+};
+
 // The main story as every player reads it. The words are in
 // QRStoryRules.h, which host and guest both have; only numbers travel.
 USTRUCT()
@@ -76,13 +102,14 @@ struct FQRStoryBoard
 	UPROPERTY() TArray<int32> Want;
 	// Lines already met (bit per line).
 	UPROPERTY() int32 LineBits=0;
-	// The same for the three ways to the council while they are open, so the
-	// journal shows them all: QRStory::MaxLines places each, in order.
+	// The same for the ways to the council while they are open (Ways: one bit
+	// each), so the journal shows them all: QRStory::MaxLines places each, in order.
+	UPROPERTY() uint8 Ways=0;
 	UPROPERTY() TArray<int32> WayHave;
 	UPROPERTY() TArray<int32> WayWant;
 	UPROPERTY() int32 WayBits=0;
 	// Missions finished (bit per mission) and the day of each (0 = unknown).
-	UPROPERTY() int32 Finished=0;
+	UPROPERTY() int64 Finished=0;
 	UPROPERTY() TArray<int32> DoneDays;
 	// Where the hint points, when the player would know (a survivor calling).
 	UPROPERTY() bool bHasPlace=false;
@@ -100,7 +127,28 @@ struct FQRStoryBoard
 	UPROPERTY() uint8 Obscura=0;
 	UPROPERTY() int32 ObscuraDay=0;
 	UPROPERTY() int32 TrailM=0;
+	UPROPERTY() FQRRootBoard Root;
 	UPROPERTY() bool bOn=false;
+};
+
+// People who mean to leave together, the camps of those who did, and what is
+// left of a colony that ended. The host writes the sentences (UQRLegacyDirector).
+USTRUCT()
+struct FQRLegacyBoard
+{
+	GENERATED_BODY()
+	UPROPERTY() FString Trouble;           // who, when and over what; empty = nobody
+	UPROPERTY() TArray<FString> Ways;      // what would keep them, the surest first
+	UPROPERTY() TArray<FString> Camps;     // one line a camp: where, how they stand to us, what would bring them home
+	UPROPERTY() TArray<FString> Page;      // the journal page; empty = no colony ended here
+	UPROPERTY() int32 EndDay=0;
+	UPROPERTY() bool bOver=false;          // and nobody lives here now
+
+	bool operator==(const FQRLegacyBoard& Other) const
+	{
+		return Trouble==Other.Trouble && Ways==Other.Ways && Camps==Other.Camps && Page==Other.Page &&
+			EndDay==Other.EndDay && bOver==Other.bOver;
+	}
 };
 
 /**
@@ -124,6 +172,8 @@ public:
 	UPROPERTY(Replicated) bool bSurveyOpen=false;
 	// The main questline (UQRStoryDirector).
 	UPROPERTY(Replicated) FQRStoryBoard Story;
+	// People who break away, and a colony that ended (UQRLegacyDirector).
+	UPROPERTY(Replicated) FQRLegacyBoard Legacy;
 	// What people know about eating the wild things here (UQRFoodLore).
 	UPROPERTY(Replicated) TArray<FQRFoodNote> Foods;
 	// What the raids cost, newest first (UQRDefenceDirector writes it).
@@ -133,9 +183,13 @@ public:
 	UPROPERTY(Replicated) TArray<FQRAnimalNote> Animals;
 	// How bold the hunters around the camp are, and why (UQRPredatorDirector).
 	UPROPERTY(Replicated) FString Hunters;
+	// Somebody wants to sleep and who is waited for; empty when nobody does (UQRNightDirector).
+	UPROPERTY(Replicated) FString Night;
 
 	// Side quests that wait for an answer (UQRMissionQuests, UQRMissionSheetWidget).
 	UPROPERTY(Replicated) TArray<FQRQuestNote> Quests;
+	// Every grid: what it makes, needs and lacks (UQRPowerGridSubsystem, UQRPowerSheetWidget).
+	UPROPERTY(Replicated) TArray<FQRGridNote> Grids;
 
 	static UQRColonyBoardComponent* Get(const UObject* WorldContext);
 	FString DeskNote(EQRNPCRole Desk) const;
@@ -193,11 +247,15 @@ public:
 
 	static UQRColonyRelayComponent* For(const AQRCharacter* Player);
 
-	UFUNCTION(Server, Reliable)
+	// Any machine: asks the host, under the next number of this player's pack
+	// (UQRInventoryComponent::Ask). The panels call this.
 	void Server_Order(AActor* Site, uint8 Action, AActor* Subject, FGuid Item, FName Record);
+	UFUNCTION(Server, Reliable)
+	void Server_NumberedOrder(int32 Number, AActor* Site, uint8 Action, AActor* Subject, FGuid Item, FName Record);
 
-	// The Last Council: a player commits the colony's course (QRStory::Ending).
-	// The answer comes back through Client_Answer like any other order.
+	// The Last Council: a player commits the colony's course (QRStory::Ending),
+	// or gives an order for the last undertaking (UQRStoryDirector::EOrder). The
+	// answer comes back through Client_Answer like any other order.
 	UFUNCTION(Server, Reliable)
 	void Server_CommitCourse(uint8 Course);
 
