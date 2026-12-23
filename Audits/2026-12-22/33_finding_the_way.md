@@ -23,12 +23,17 @@ navigation mesh. Until now any wall ended the walk.
 - `QRNPCStep.h`: a step tries the 45 cm lift, then 10 cm. That is what gets
   through a doorway.
 - `QRWayfinder`: when the straight way is blocked, a search on a grid round the
-  walker. First 24 m around, squares of half a metre; when that finds nothing,
-  the whole camp, 96 m each way. The work is cut into slices of 1 ms a frame for
+  walker. First 24 m around, squares of one metre; when that finds nothing,
+  the whole camp, 96 m each way, squares of two. The work is cut into slices of 1 ms a frame for
   everybody together.
 - Walls and gates the camp built are known before anybody walks into them
   (`AQRFramePiece::GroundPlan`). Doors and gates that open for the walker count
   as open.
+- Doorways are known too. The squares lie along one house; where another stands at its own
+  angle, its door falls anywhere between them. In 3,840 tries from one cabin into another,
+  one in twenty found no way (with two-metre squares nearly one in two), and its owner
+  would have stood outside. Two squares are now moved in front of and behind each doorway:
+  none fails any more.
 - Raiders do not use this for walls: they still go straight and hammer. It only
   leads them round rocks and trees.
 - Nobody searches again for 10 s after "no way".
@@ -41,8 +46,8 @@ Rules: `QRWayRules.h`, `QRDetourRules.h`; tests `way_rules.cpp`, `detour_rules.c
 
 - **Under a roof.** In dust, acid rain or vent ash of two fifths strength and up,
   colonists leave their work and go to the nearest finished roof, ceiling or
-  field shelter within 80 m, four to a tile, two to a shelter. Afterwards they go
-  back. Guards on duty stay.
+  field shelter within 80 m of them or of their home (then up to 400 m away), four to a
+  tile, two to a shelter. Afterwards they go back. Guards on duty stay.
 - **No roof.** Three points of mood each, and one line that says so, once a storm.
 - **Seeing.** Raiders, guards, watch posts, villagers and the alarm see less in
   fog, dust, ash and rain (about 15 m of 50 in the thickest ice fog, never less
@@ -54,10 +59,9 @@ Rules: `QRWeatherRules.h`, `QRMapRules.h`; tests `weather_rules.cpp`, `map_rules
 
 ## Open
 
-- Nobody has reviewed either part.
+- Reviewed on 23 December; the findings are in report 34, part D. The doorway part came later and is only tested.
 - No stairs exist, so the search knows one floor only.
-- "Storm Schedule" (leader request LD_WOODCUT_009) and "The Glass Drift"
-  (SQ_WORLD_005) can be built on this now.
+- "Storm Schedule" (leader request LD_WOODCUT_009) can be built on this now.
 
 ## Check in the editor
 

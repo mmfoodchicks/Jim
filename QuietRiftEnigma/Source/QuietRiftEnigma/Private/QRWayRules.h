@@ -31,6 +31,12 @@ namespace QRWays
 			for (const size_t E : {Key(A, B), Key(B, A)}) if (Edges[E] == 0) Edges[E] = 3;
 		}
 
+		// There is a doorway between these two after all.
+		void Trust(int A, int B)
+		{
+			for (const size_t E : {Key(A, B), Key(B, A)}) if (Edges[E] == 3) Edges[E] = 0;
+		}
+
 		// May(cell): somebody can be there at all. Walks(a, b): from one to its
 		// neighbour. Stop(): no more time; asked again for the same two cells it
 		// goes on where it was.

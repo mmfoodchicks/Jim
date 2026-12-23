@@ -471,6 +471,8 @@ AQRFramePiece::FGroundPlan AQRFramePiece::GroundPlan(const UWorld* World, const 
 		{
 			Stretch(-End,-60);
 			Stretch(60,End);
+			Plan.Doorways.Add(Foot);
+			Plan.Doorways.Add(Piece->GetActorForwardVector());
 		}
 		else Stretch(-End,End);
 	}

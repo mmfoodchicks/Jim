@@ -11,6 +11,7 @@ using QRWays::EFound;
 // whatever is in the way: what FQRNPCMovement does in the game.
 struct FBox { double X, Y, HalfX, HalfY, Yaw; };
 static std::vector<FBox> Walls;
+static std::vector<std::pair<FPoint, FPoint>> Doorways;   // the middle, and which way through
 constexpr double Body = 38.0;
 
 static bool Push(FPoint& P)
@@ -64,7 +65,13 @@ static void Tile(double Hx, double Hy, double Yaw, double Lx, double Ly, double 
 		const double Px = Lx + Ax * Tc - Ay * Ts, Py = Ly + Ax * Ts + Ay * Tc;
 		Walls.push_back({Hx + Px * C - Py * S, Hy + Px * S + Py * C, 10.0, HalfY, Yaw + Turn});
 	};
-	if (bDoorway) { Put(0, -130, 70); Put(0, 130, 70); }
+	if (bDoorway)
+	{
+		Put(0, -130, 70);
+		Put(0, 130, 70);
+		const double Through = (Yaw + Turn) * 0.017453292519943295;
+		Doorways.push_back({{Hx + Lx * C - Ly * S, Hy + Lx * S + Ly * C, 0.0}, {std::cos(Through), std::sin(Through), 0.0}});
+	}
 	else Put(0, 0, 200);
 }
 // The same walls as the game tells the search about them.
@@ -148,6 +155,32 @@ int main()
 						if (bTold) assert(Look.Blocked() == 0 && Look.Asked() < 30);
 					}
 		}
+
+	// From one house into another that stands at any angle to it, on the squares
+	// of the first or of the second. Without being told of the doorways one in
+	// twenty found no way (of two metre squares one in two).
+	for (const FScale& Scale : {Close, Wide})
+		for (int Turn = 0; Turn < 360; Turn += 90)
+			for (int Door = 0; Door < 4; ++Door)
+				for (int Other = 3; Other < 90; Other += 9)
+					for (int Shift = 0; Shift < 2; ++Shift)
+					{
+						Walls.clear();
+						Doorways.clear();
+						const FPoint A{0.0, 0.0, 0.0}, B{900.0 + 53.0 * Shift, 350.0 - 31.0 * Shift, 0.0};
+						Cabin(A.X, A.Y, Turn + 7.0, Door);
+						Cabin(B.X, B.Y, Other, (Door + Shift + 1) % 4);
+						for (const bool bFirst : {true, false})
+						{
+							const FGrid G = bFirst ? FGrid::On(A, A, Turn + 7.0, Scale) : FGrid::On(A, B, Other, Scale);
+							FLook Look(G, A, G.Of(B));
+							Tell(Look);
+							for (const auto& One : Doorways) Look.Doorway(One.first, One.second);
+							assert(Look.Find(Step, Never, Way) == EFound::Yes);
+							for (const FPoint& P : Way) assert(Free(P));
+							assert(Walked(A, Way) < 5000.0);
+						}
+					}
 
 	// A long palisade with one gate, 18 m along it.
 	{

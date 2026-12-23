@@ -24,6 +24,7 @@ namespace QRDetour
 	constexpr double StoreyCm   = 60.0;     // reached at another height: another floor
 	constexpr double PassedCm   = 45.0;     // a point of the way is behind them
 	constexpr double BodyCm     = 45.0;     // nobody walks nearer to the middle of a wall
+	constexpr double SillCm     = 80.0;     // in front of a doorway, and behind it
 
 	struct FPoint { double X = 0.0, Y = 0.0, Z = 0.0; };
 	inline double Gap(const FPoint& A, const FPoint& B) { return std::hypot(A.X - B.X, A.Y - B.Y); }
@@ -113,7 +114,12 @@ namespace QRDetour
 	public:
 		FLook(const FGrid& InGrid, const FPoint& InMe, int InGoal)
 			: Grid(InGrid), Me(InMe), Goal(InGoal), Search(InGrid.Across, InGrid.Across),
-			Where(size_t(InGrid.Across) * InGrid.Across), Known(size_t(InGrid.Across) * InGrid.Across, 0) {}
+			Where(size_t(InGrid.Across) * InGrid.Across), Known(size_t(InGrid.Across) * InGrid.Across, 0)
+		{
+			Spot.reserve(Where.size());
+			for (int I = 0; I < InGrid.Across * InGrid.Across; ++I) Spot.push_back(InGrid.At(I));
+			Moved.assign(Where.size(), 0);
+		}
 
 		int Asked() const { return Search.Asked; }
 		int Blocked() const { return Search.Blocked; }
@@ -134,6 +140,39 @@ namespace QRDetour
 					if (X < Last && Apart(Here, {X + 1.0, double(Y), 0.0}, A, B) * Grid.SquareCm < BodyCm) Search.Suspect(Cell, Cell + 1);
 					if (Y < Last && Apart(Here, {double(X), Y + 1.0, 0.0}, A, B) * Grid.SquareCm < BodyCm) Search.Suspect(Cell, Cell + Grid.Across);
 				}
+		}
+
+		// A doorway, told after all the walls: Through points out of it. The
+		// squares lie on one house's lattice; where another stands at its own
+		// angle, its doorway falls anywhere between them. The two neighbours that
+		// lie best for it are moved in front of it and behind it.
+		void Doorway(const FPoint& Middle, const FPoint& Through)
+		{
+			const double Long = std::hypot(Through.X, Through.Y);
+			const int Square = Grid.Of(Middle);
+			if (Square < 0 || Long < 1.0e-6) return;
+			const FPoint Way{Through.X / Long * SillCm, Through.Y / Long * SillCm, 0.0};
+			const FPoint Front{Middle.X + Way.X, Middle.Y + Way.Y, 0.0}, Back{Middle.X - Way.X, Middle.Y - Way.Y, 0.0};
+			const int Across = Grid.Across, X = Square % Across, Y = Square / Across;
+			int A = -1, B = -1;
+			double Best = Grid.SquareCm * 1.1;
+			for (int Sy = std::max(0, Y - 2); Sy <= std::min(Across - 1, Y + 2); ++Sy)
+				for (int Sx = std::max(0, X - 2); Sx <= std::min(Across - 1, X + 2); ++Sx)
+				{
+					const int One = Sy * Across + Sx;
+					if (Moved[size_t(One)]) continue;
+					for (const int Two : {Sx + 1 < Across ? One + 1 : -1, Sx > 0 ? One - 1 : -1, Sy + 1 < Across ? One + Across : -1, Sy > 0 ? One - Across : -1})
+					{
+						if (Two < 0 || Moved[size_t(Two)]) continue;
+						const double Far = std::max(Gap(Spot[size_t(One)], Front), Gap(Spot[size_t(Two)], Back));
+						if (Far < Best) { Best = Far; A = One; B = Two; }
+					}
+				}
+			if (A < 0) return;
+			Spot[size_t(A)] = Front;
+			Spot[size_t(B)] = Back;
+			Moved[size_t(A)] = Moved[size_t(B)] = 1;
+			Search.Trust(A, B);
 		}
 
 		template<class StepT, class StopT>
@@ -161,6 +200,8 @@ namespace QRDetour
 		FPoint Me;
 		int Goal, Start = -1;
 		QRWays::FSearch Search;
+		std::vector<FPoint> Spot;           // where to stand in a square: its middle, or before a doorway
+		std::vector<unsigned char> Moved;
 		std::vector<FPoint> Where;          // where one really stands in a square
 		std::vector<unsigned char> Known;
 
@@ -168,7 +209,7 @@ namespace QRDetour
 		bool Walk(const FPoint& From, int Square, StepT&& Step)
 		{
 			FPoint End;
-			const FPoint To = Grid.At(Square);
+			const FPoint To = Spot[size_t(Square)];
 			if (!Step(From, To, End) || Gap(End, To) > OffCm) return false;
 			FPoint& There = Where[size_t(Square)];
 			if (Known[size_t(Square)]) return std::abs(There.Z - End.Z) <= StoreyCm;

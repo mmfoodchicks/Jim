@@ -60,6 +60,7 @@ public:
 	struct FGroundPlan
 	{
 		TArray<FVector> Walls;                    // pairs of ends
+		TArray<FVector> Doorways;                 // pairs: the middle, and which way it leads through
 		TArray<const AQRFramePiece*> Shut;
 		const AQRFramePiece* Nearest = nullptr;   // all of a house stands on one lattice
 	};

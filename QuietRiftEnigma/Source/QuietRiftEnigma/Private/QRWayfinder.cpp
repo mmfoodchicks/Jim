@@ -167,6 +167,7 @@ namespace QRWayfinder
 			if (Square == INDEX_NONE) continue;
 			W.Look = MakeUnique<QRDetour::FLook>(Grid, Of(Here), Square);
 			for (int32 I = 0; I + 1 < Plan.Walls.Num(); I += 2) W.Look->Wall(Of(Plan.Walls[I]), Of(Plan.Walls[I + 1]));
+			for (int32 I = 0; I + 1 < Plan.Doorways.Num(); I += 2) W.Look->Doorway(Of(Plan.Doorways[I]), Of(Plan.Doorways[I + 1]));
 			W.bWide = Place.bWide;
 			W.WorkMs = 0.0;
 			return true;
