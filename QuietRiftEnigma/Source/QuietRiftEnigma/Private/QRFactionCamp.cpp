@@ -1,10 +1,17 @@
 #include "QRFactionCamp.h"
+#include "QRArrowEffects.h"
+#include "QRCampLife.h"
+#include "QRCreedRules.h"
 #include "QRCampEnvoy.h"
+#include "QRCampHomeRules.h"
+#include "QRCampPeople.h"
 #include "QRCampSimComponent.h"
 #include "QRCharacter.h"
 #include "QRColonyStateComponent.h"
 #include "QRDefenceDirector.h"
 #include "QRDefencePiece.h"
+#include "QRDifficultyRules.h"
+#include "QRGameState.h"
 #include "QRGameplayTags.h"
 #include "QRInventoryComponent.h"
 #include "QRLegacyDirector.h"
@@ -37,6 +44,7 @@
 #include "Engine/StaticMesh.h"
 #include "UObject/ConstructorHelpers.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
 #include "GameFramework/PlayerController.h"
 #include "Net/UnrealNetwork.h"
 
@@ -86,6 +94,7 @@ AQRFactionCamp::AQRFactionCamp()
 	}
 
 	Sim     = CreateDefaultSubobject<UQRCampSimComponent>(TEXT("Sim"));
+	Folk    = CreateDefaultSubobject<UQRCampPeople>(TEXT("People"));
 	Leader  = CreateDefaultSubobject<UQRLeaderComponent>(TEXT("Leader"));
 	Faction = CreateDefaultSubobject<UQRFactionComponent>(TEXT("Faction"));
 
@@ -144,6 +153,8 @@ void AQRFactionCamp::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLi
 	DOREPLIFETIME(AQRFactionCamp, Founder);
 	DOREPLIFETIME(AQRFactionCamp, LeftOver);
 	DOREPLIFETIME(AQRFactionCamp, Larder);
+	DOREPLIFETIME(AQRFactionCamp, VossFate);
+	DOREPLIFETIME(AQRFactionCamp, bStoodDown);
 }
 
 
@@ -266,7 +277,7 @@ bool AQRFactionCamp::MayRaidColony() const
 {
 	const bool bHostile = Faction && Faction->IsHostileTo(QRGameplayTags::Faction_Player);
 	// People who once lived here come for us only as enemies.
-	return !bFallen && (IsOurOwn() ? bHostile : QRCamp::MayRaid(Kind(), bHostile, OnGoodTerms()));
+	return !bFallen && !OnTerms() && (IsOurOwn() ? bHostile : QRCamp::MayRaid(Kind(), bHostile, OnGoodTerms()));
 }
 
 
@@ -329,18 +340,11 @@ void AQRFactionCamp::PassHours(float Hours)
 	if (!HasAuthority() || Hours <= 0.0f) return;
 	// The spawner writes its working name after BeginPlay.
 	SettleName();
-	// Too few left to hold the place. The capital's garrison never gives up.
+	if (Folk) Folk->PassHours(Hours);
+	// Too few left to hold the place; in a fight their nerve decides that
+	// (QRCampHome::Breaks). The capital's garrison never gives up.
 	if (Sim && !bFallen && Kind() != QRCamp::Kind::Concordat && Sim->State.DeployedMilitary <= 0 &&
-		Sim->State.Population <= QRCamp::FallenAt)
-	{
-		bFallen = true;
-		if (Sim->State.Population > 0) Leaving |= QRCampGate::WhyBit(QRCamp::Why::Fallen);
-		// What they took from us lies about where they lived.
-		ClearShelf();
-		Spoils.Reset();
-		AQRDefencePiece::Scatter(Goods, GetActorLocation() + FVector(0.0, 0.0, 60.0));
-		UE_LOG(LogTemp, Log, TEXT("[QRCamp %s] given up with %d left"), *Sim->CampId.ToString(), Sim->State.Population);
-	}
+		Sim->State.Population <= QRCamp::FallenAt && !(Folk && Folk->OnAlarm())) Fall(/*bDriven*/ false);
 	// How soon and how strong this camp raids again. The capital as well as
 	// its posts let it (QROutpostRules.h), and everybody sooner while a
 	// beacon tells the whole moon where the colony is (QRPowerRules.h) or it
@@ -359,6 +363,9 @@ void AQRFactionCamp::PassHours(float Hours)
 		// The beacon, ship parts in the yard, and what goes on at the Remnant
 		// sites before the Root Cause ending: anybody can tell from afar.
 		if (AQRPowerPiece::BeaconOnAir(this) || AQREscapeCraft::DrawsRaids(this) || UQRStoryDirector::SitesDrawOthers(this)) Gap *= QRPower::BeaconRaidGap;
+		const int32 Level = AQRGameState::DifficultyOf(this);
+		Gap      *= QRDifficulty::RaidGap(Level);
+		Strength *= QRDifficulty::Threat(Level);
 		Sim->RaidGapScale  = Gap;
 		Sim->RaidSizeScale = Strength;
 	}
@@ -382,6 +389,111 @@ void AQRFactionCamp::PassHours(float Hours)
 }
 
 
+// ─── At home ─────────────────────────────────────────────────────────
+
+void AQRFactionCamp::Fall(bool bDriven)
+{
+	bFallen = true;
+	// Whoever starved comes to ask for a place. Whoever we drove out does not.
+	if (Sim->State.Population > 0 && !bDriven) Leaving |= QRCampGate::WhyBit(QRCamp::Why::Fallen);
+	// What they took from us lies about where they lived.
+	ClearShelf();
+	Spoils.Reset();
+	AQRDefencePiece::Scatter(Goods, GetActorLocation() + FVector(0.0, 0.0, 60.0));
+	UE_LOG(LogTemp, Log, TEXT("[QRCamp %s] given up with %d left"), *Sim->CampId.ToString(), Sim->State.Population);
+}
+
+
+bool AQRFactionCamp::IsLeaderHome() const
+{
+	return bLeaderAlive && !bLeaderInField && !bFallen && VossFate != static_cast<uint8>(QRCampHome::Fate::Held);
+}
+
+
+bool AQRFactionCamp::HasGateKeeper() const { return IsValid(Envoy); }
+
+
+bool AQRFactionCamp::OnTerms() const
+{
+	return Kind() == QRCamp::Kind::Concordat && (bStoodDown || VossFate == static_cast<uint8>(QRCampHome::Fate::Terms));
+}
+
+
+AQRFactionCamp* AQRFactionCamp::Garrison(const UObject* WorldContext)
+{
+	UWorld* World = WorldContext ? WorldContext->GetWorld() : nullptr;
+	if (!World) return nullptr;
+	for (TActorIterator<AQRFactionCamp> It(World); It; ++It)
+	{
+		if (It->Kind() == QRCamp::Kind::Concordat) return *It;
+	}
+	return nullptr;
+}
+
+
+bool AQRFactionCamp::CapitalAtPeace(const UObject* WorldContext)
+{
+	const AQRFactionCamp* Home = Garrison(WorldContext);
+	return Home && Home->OnTerms();
+}
+
+
+void AQRFactionCamp::BreakTerms()
+{
+	if (!HasAuthority() || VossFate != static_cast<uint8>(QRCampHome::Fate::Terms)) return;
+	SettleVoss(static_cast<uint8>(QRCampHome::Fate::InOffice));
+	if (Sim) Sim->ModifyHostility(QRCampHome::BrokenWordHeat);
+	const AQRGameMode* Mode = GetWorld()->GetAuthGameMode<AQRGameMode>();
+	if (Mode && Mode->VanguardConcordat) Mode->VanguardConcordat->RaiseHostility(QRCampHome::BrokenWordAnger);
+}
+
+
+void AQRFactionCamp::SettleVoss(uint8 Fate)
+{
+	if (!HasAuthority() || VossFate == Fate) return;
+	VossFate = Fate;
+	AQRGameMode* Mode = GetWorld()->GetAuthGameMode<AQRGameMode>();
+	VossDay = Mode ? Mode->DayNumber : 0;
+	const FText Line = FText::FromString(ANSI_TO_TCHAR(QRCampHome::Decided(static_cast<QRCampHome::Fate>(Fate))));
+	if (Mode) Mode->BroadcastColonyAlert(Line);
+	UE_LOG(LogTemp, Log, TEXT("[QRVoss] fate %d on day %d"), int32(Fate), VossDay);
+}
+
+
+void AQRFactionCamp::DrivenOut(AQRCharacter* By)
+{
+	if (!HasAuthority() || !Sim || bFallen || bStoodDown) return;
+	AQRGameMode* Mode = GetWorld()->GetAuthGameMode<AQRGameMode>();
+	const FVector Here = GetActorLocation();
+	const uint32 Seed = Sim->CampSeed();
+	int32 Row = 0;
+	for (const QRCampHome::Find& Thing : QRCampHome::Loot)
+	{
+		const int32 Many = QRCampHome::Share(Thing, QRCamp::Roll(Seed + static_cast<uint32>(++Row) * 131u));
+		const FVector Out = FRotator(0.0f, 47.0f * Row, 0.0f).Vector() * (900.0 + 60.0 * Row);
+		if (Many > 0) UQRArrowEffects::DropOnGround(GetWorld(), FName(ANSI_TO_TCHAR(Thing.Id)), Many, GroundAt(Here + Out, Here.Z) + FVector(0.0, 0.0, 40.0), this);
+	}
+	if (Kind() == QRCamp::Kind::Concordat)
+	{
+		bStoodDown = true;
+		if (Mode) Mode->BroadcastColonyAlert(FText::FromString(ANSI_TO_TCHAR(QRCampHome::StoodDown)));
+		return;
+	}
+	const bool bRaiders = !QRCamp::Talks(Kind());
+	Fall(/*bDriven*/ true);
+	TellPlayers(FText::Format(bRaiders
+		? NSLOCTEXT("QR", "CampBeaten", "{0} is beaten, and whoever could still walk has run. No more raids will come from there.")
+		: NSLOCTEXT("QR", "CampDriven", "{0} is empty. You drove its people out, and the other camps trust you less."), FText::FromString(Title())));
+	if (!By) return;
+	if (Mode && Mode->ColonyState) Mode->ColonyState->ApplyColonyMoraleEvent(bRaiders ? QRCampHome::RaidersOutMorale : QRCampHome::PeopleOutMorale);
+	for (TActorIterator<AQRFactionCamp> It(GetWorld()); It; ++It)
+	{
+		if (*It != this && !It->HasFallen() && QRCamp::Talks(It->Kind()))
+			It->ChangeTrust(bRaiders ? QRCampHome::RaidersOutTrust : QRCampHome::PeopleOutTrust);
+	}
+}
+
+
 double AQRFactionCamp::NearestPlayerCm() const
 {
 	double Best = 1.0e12;
@@ -402,7 +514,7 @@ void AQRFactionCamp::TendGate()
 {
 	// Nobody stands there while their own raid is out: the raiders would not
 	// know a friend from the colony's people.
-	const bool bWanted = Sim && Sim->State.DeployedMilitary <= 0 &&
+	const bool bWanted = Sim && Sim->State.DeployedMilitary <= 0 && !(Folk && Folk->IsProvoked()) &&
 		QRCamp::KeepsGate(Kind(), Stance() == EQRFactionStance::AtWar, GateShutHours, Sim->State.Population);
 	if (!bWanted && !Envoy) return;
 	const double Near = NearestPlayerCm();
@@ -490,6 +602,7 @@ void AQRFactionCamp::EnvoyDied(AQRCharacter* By)
 	UQRLegacyDirector* Legacy = IsOurOwn() ? UQRLegacyDirector::Get(this) : nullptr;
 	const FString Known = Legacy ? Legacy->LostAt(*this) : FString();
 	if (!By) return;
+	if (UQRCampLife* Life = UQRCampLife::Get(this)) Life->Deed(QRCreed::EDeed::KilledGuest);
 	if (!Known.IsEmpty())
 	{
 		// Everybody at home knew that face.
@@ -564,6 +677,11 @@ void AQRFactionCamp::CaptureNeighbour(FQRCampSaveData& Out) const
 	Out.TradeToday = TradeToday;
 	Out.bMet       = bMet;
 	Out.Dealings   = Dealings;
+	Out.VossFate   = VossFate;
+	Out.VossDay    = VossDay;
+	Out.bStoodDown = bStoodDown;
+	if (Sim) Out.TrainPause = Sim->TrainPauseHours;
+	if (Folk) Folk->Capture(Out);
 	FQRInventorySaveData Stall;
 	FQRSaveSnapshot::CaptureInventory(Goods, Stall);
 	Out.Goods = Stall.Items;
@@ -596,6 +714,11 @@ void AQRFactionCamp::RestoreNeighbour(const FQRCampSaveData& Data)
 	TradeToday = Data.TradeToday;
 	bMet       = Data.bMet;
 	Dealings   = Data.Dealings;
+	VossFate   = Data.VossFate;
+	VossDay    = Data.VossDay;
+	bStoodDown = Data.bStoodDown;
+	if (Sim) Sim->TrainPauseHours = Data.TrainPause;
+	if (Folk) Folk->Restore(Data);
 	FQRInventorySaveData Stall;
 	Stall.Items = Data.Goods;
 	FQRSaveSnapshot::ApplyInventory(Goods, Stall);
@@ -733,8 +856,9 @@ void AQRFactionCamp::HandleRaidArrived(FQRRaidPlan Plan)
 		AI->SourceCampId       = Plan.SourceCampId;
 		AI->SourceCamp         = this;
 		AI->RaidSerial         = Plan.RaidSerial;
-		// The first raider of a big enough party is the camp's leader.
-		if (!bLeaderInField && QRRaidRules::LeaderMarches(bLeaderAlive, Plan.PartySize, LeaderMarchPartySize))
+		// The first raider of a big enough party is the camp's leader. The
+		// Director sends others.
+		if (!bLeaderInField && Kind() != QRCamp::Kind::Concordat && QRRaidRules::LeaderMarches(bLeaderAlive, Plan.PartySize, LeaderMarchPartySize))
 		{
 			bLeaderInField  = true;
 			AI->bCampLeader = true;
@@ -794,12 +918,54 @@ void AQRFactionCamp::OnLeaderDied()
 	if (Sim) Sim->ModifyHostility(-0.20f);
 	UE_LOG(LogTemp, Log, TEXT("[AQRFactionCamp %s] leader died — camp regresses"),
 		*GetName());
+	if (Kind() == QRCamp::Kind::Concordat)
+	{
+		SettleVoss(static_cast<uint8>(QRCampHome::Fate::Dead));
+		return;
+	}
 	if (AQRGameMode* GM = GetWorld() ? GetWorld()->GetAuthGameMode<AQRGameMode>() : nullptr)
 	{
 		GM->BroadcastColonyAlert(FText::Format(
 			NSLOCTEXT("QR", "CampLeaderDead", "The leader of {0} is dead. Their raids will be rash from now on."),
 			DisplayName));
 	}
+}
+
+
+void AQRFactionCamp::OnLeaderTaken()
+{
+	if (!bLeaderAlive) return;
+	bLeaderInField = false;
+	LoseLeader();
+	Leaving |= QRCampGate::WhyBit(QRCamp::Why::Leader);
+	if (Kind() == QRCamp::Kind::Concordat)
+	{
+		SettleVoss(static_cast<uint8>(QRCampHome::Fate::Held));
+		if (Folk) Folk->HoldFire(300.0f);   // while he is led out past them
+		return;
+	}
+	if (AQRGameMode* GM = GetWorld() ? GetWorld()->GetAuthGameMode<AQRGameMode>() : nullptr)
+		GM->BroadcastColonyAlert(FText::Format(NSLOCTEXT("QR", "CampLeaderTaken", "The leader of {0} is your prisoner. Their raids will be badly planned until they get their leader back."), DisplayName));
+}
+
+
+void AQRFactionCamp::OnLeaderBack()
+{
+	if (bLeaderAlive || bFallen)
+	{
+		bLeaderInField = false;
+		return;
+	}
+	RestoreLeader(true);
+	AQRGameMode* GM = GetWorld() ? GetWorld()->GetAuthGameMode<AQRGameMode>() : nullptr;
+	if (Kind() == QRCamp::Kind::Concordat)
+	{
+		VossFate = static_cast<uint8>(QRCampHome::Fate::InOffice);
+		VossDay  = GM ? GM->DayNumber : 0;
+		if (GM) GM->BroadcastColonyAlert(FText::FromString(TEXT(QR_DIRECTOR " is back in the capital.")));
+		return;
+	}
+	if (GM) GM->BroadcastColonyAlert(FText::Format(NSLOCTEXT("QR", "CampLeaderBack", "The leader of {0} is home again."), DisplayName));
 }
 
 

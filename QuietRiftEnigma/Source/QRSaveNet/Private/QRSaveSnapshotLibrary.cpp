@@ -276,6 +276,9 @@ void FQRSaveSnapshot::CaptureResearch(const UQRResearchComponent* Research, FQRR
 	Out.TechNodeStates      = Research->TechNodeStates;
 	Out.MicroResearchStates = Research->MicroResearchStates;
 	Out.MicroResearchQueue  = Research->MicroResearchQueue;
+	Out.StudyOffers         = Research->StudyOffers;
+	Out.StudyWhy            = Research->StudyWhy;
+	Out.StudyOthersLeft     = Research->StudyOthersLeft;
 	Out.CodexStates         = Research->CodexStates;
 	Out.KnownReferenceIds   = Research->KnownReferenceIds;
 }
@@ -299,6 +302,9 @@ void FQRSaveSnapshot::ApplyResearch(UQRResearchComponent* Research, const FQRRes
 	// before it existed.
 	Research->MicroResearchStates = Data.MicroResearchStates;
 	Research->MicroResearchQueue  = Data.MicroResearchQueue;
+	Research->StudyOffers         = Data.StudyOffers;
+	Research->StudyWhy            = Data.StudyWhy;
+	Research->StudyOthersLeft     = Data.StudyOthersLeft;
 	Research->CodexStates         = Data.CodexStates;
 	// RestoreNodeStates immediately checks discovery gates. It must see the
 	// saved discoveries, not the ones the player is rolling back.

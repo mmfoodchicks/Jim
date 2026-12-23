@@ -147,6 +147,8 @@ QRNoiseRules::EStance QRNoise::StanceOf(const APawn* Who)
 {
 	if (UQRMountHusbandryComponent::RiddenBy(Who)) return QRNoiseRules::EStance::Riding;
 	const ACharacter* Walker = Cast<ACharacter>(Who);
+	const AQRCharacter* Person = Cast<AQRCharacter>(Who);
+	if (Person && Person->IsProne()) return QRNoiseRules::EStance::Prone;
 	return Walker && Walker->bIsCrouched ? QRNoiseRules::EStance::Crouched : QRNoiseRules::EStance::Standing;
 }
 
@@ -166,7 +168,7 @@ float QRNoise::HeardAtCm(const APawn* Who)
 
 float QRNoise::NoticedAtCm(const APawn* Who, float LookCm)
 {
-	return QRNoiseRules::Noticed(LookCm * UQRCarriedLightComponent::SeenTimes(Who), HeardAtCm(Who), StanceOf(Who) == QRNoiseRules::EStance::Crouched,
+	return QRNoiseRules::Noticed(LookCm * UQRCarriedLightComponent::SeenTimes(Who), HeardAtCm(Who), StanceOf(Who),
 		QRSky::Sight(Who) * UQRFieldEffects::ShownShare(Who));
 }
 

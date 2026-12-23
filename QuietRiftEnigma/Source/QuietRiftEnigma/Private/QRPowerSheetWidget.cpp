@@ -6,6 +6,7 @@
 #include "QRPowerPiece.h"
 #include "QRSurvivalComponent.h"
 #include "QRUIInput.h"
+#include "QRKeys.h"
 #include "Blueprint/WidgetTree.h"
 #include "Components/Border.h"
 #include "Components/Button.h"
@@ -208,7 +209,7 @@ void UQRPowerSheetWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaT
 
 FReply UQRPowerSheetWidget::NativeOnPreviewKeyDown(const FGeometry& Geometry, const FKeyEvent& Key)
 {
-	if (Key.GetKey() != EKeys::Escape && Key.GetKey() != EKeys::F) return Super::NativeOnPreviewKeyDown(Geometry, Key);
+	if (Key.GetKey() != EKeys::Escape && !QRKeys::Is(EQRKey::Interact, Key.GetKey())) return Super::NativeOnPreviewKeyDown(Geometry, Key);
 	if (!Key.IsRepeat()) Close();
 	return FReply::Handled();
 }

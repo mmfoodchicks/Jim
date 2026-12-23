@@ -72,6 +72,10 @@ namespace QRDismantle
 		{"ATT_SUPPRESSOR",       Ar, 1, 111, 1, {{"CMP_BAFFLE_CORE",1},{"CMP_PIPE_SECTION",1},{"CMP_GASKET_RING",1}}},
 		{"ATT_COMPENSATOR",      Ar, 1, 111, 1, {{"CMP_BRACKET_SET",1},{"MAT_CERAMIC_PIPE",1},{"CMP_GASKET_RING",1}}},
 		{"ATT_EXT_MAG",          Ar, 1, 111, 1, {{"CMP_MAG_BODY",1},{"CMP_SPRING_COIL",1},{"CMP_RIVET_SET",1}}},
+		{"MAG_PISTOL",           Ar, 1, 69, 1, {{"CMP_SPRING_COIL",1}}},
+		{"MAG_SMG",              Ar, 1, 69, 1, {{"CMP_SPRING_COIL",1}}},
+		{"MAG_RIFLE",            Ar, 1, 69, 1, {{"CMP_SPRING_COIL",1}}},
+		{"MAG_DMR",              Ar, 1, 69, 1, {{"CMP_SPRING_COIL",1}}},
 		{"ATT_RED_DOT",          Ar, 1, 111, 1, {{"CMP_OPTIC_LENS",1},{"MAT_SUNWIRE_INGOT",1}}},   // two ways
 		{"ATT_4X_SCOPE",         Ar, 1, 111, 1, {{"MAT_GLASS_TUBE",1},{"CMP_LENS_BLANK",1},{"CMP_BRACKET_SET",1}}},   // two ways
 		{"ATT_8X_SCOPE",         Ar, 1, 111, 1, {{"MAT_GLASS_TUBE",1},{"CMP_LENS_BLANK",2},{"CMP_OPTIC_LENS",1},{"CMP_CIRCUIT_BOARD",1}}},
@@ -225,6 +229,7 @@ namespace QRDismantle
 		{"EQP_WISP_CLOAK",       Wb, 1, 86, 1, {{"MAT_WISP_RIBBON",3},{"MAT_CLOTH_PATCH",1}}},
 		{"EQP_BEAST_RESPIRATOR", Wb, 1, 86, 1, {{"CMP_CERAMIC_FILTER_CORE",1},{"CMP_LEATHER_ROLL",1},{"CMP_BUCKLE_SET",1}}},   // ours
 		{"EQP_DRAG_SLED",        Wb, 1, 86, 2, {{"MAT_GLASSBARK_PLANK",4},{"MAT_BINDING_ROPE",1}}},   // ours
+		{"EQP_HAND_CART",        Wb, 1, 86, 3, {{"MAT_GLASSBARK_PLANK",5},{"MAT_SCRAP_METAL",2},{"CMP_FASTENER_SET",1}}},   // ours
 		{"EQP_TRAVOIS",          Wb, 1, 86, 3, {{"MAT_BRANCH",6},{"MAT_BINDING_ROPE",1}}},   // ours
 		// ── Gear for animals (ours) ──
 		{"EQP_CALM_BAND",        Wb, 1, 86, 1, {{"MAT_LEATHER_SHEET",1}}},
@@ -407,6 +412,11 @@ namespace QRDismantle
 		{"WPN_CROSSBOW",         "AMO_BOLT_STANDARD",  1},
 		{"WPN_RECURVE_BOW",      "AMO_ARROW_STANDARD", 1},
 		{"WPN_SHORTBOW",         "AMO_ARROW_STANDARD", 1},
+		// Spare magazines (QRMagazineRules.h).
+		{"MAG_PISTOL",           "AMO_PISTOL",  15},
+		{"MAG_SMG",              "AMO_SMG",     30},
+		{"MAG_RIFLE",            "AMO_RIFLE",   30},
+		{"MAG_DMR",              "AMO_DMR",     20},
 	};
 
 	constexpr const Magazine* MagazineOf(std::string_view Gun)
@@ -415,7 +425,11 @@ namespace QRDismantle
 		return nullptr;
 	}
 
-	constexpr int RoundsIn(const Magazine& M, int Loaded) { return Loaded < 0 ? M.Holds : Loaded; }
+	// A spare magazine nobody has filled is empty.
+	constexpr int RoundsIn(const Magazine& M, int Loaded)
+	{
+		return Loaded >= 0 ? Loaded : std::string_view(M.Gun).substr(0, 4) == "MAG_" ? 0 : M.Holds;
+	}
 
 	// ── What is refused, and why ────────────────────────────────────
 

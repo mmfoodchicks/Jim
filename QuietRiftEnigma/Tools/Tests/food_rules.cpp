@@ -242,7 +242,7 @@ int main()
 	for (const std::string& Line : Lines) { assert(Line.size()>8 && Line.size()<=52); if (std::getenv("SAY")) std::puts(Line.c_str()); }
 	assert(SickNote(QRSick::EKind::None,false,"X").empty() && *SickLine(QRSick::EKind(7))==0);
 	assert(Clean(WormWarnNote("Boar Meat")) && Clean(SpoiledWarnNote("Boar Meat",true)) && Clean(SpoiledWarnNote("Boar Meat",false)));
-	assert(Clean(DoseNote("Nullmint",true)) && Clean(DoseNote("Antitoxin",false)) && Clean(CampWormNote("Mira Okafor","Strider Meat")));
+	assert(Clean(DoseNote("Nullmint",true)) && Clean(DoseNote("Antitoxin",false)) && Clean(CampWormNote("Mira Umeh","Strider Meat")));
 	assert(CampNote("Mira","Rustcap",EPoison::Gut,false)=="Mira is ill from the raw Rustcap in the stores: stomach cramps.");
 	if (std::getenv("SAY")) for (const std::string& Line : Said) std::puts(Line.c_str());
 	std::puts("food_rules ok");

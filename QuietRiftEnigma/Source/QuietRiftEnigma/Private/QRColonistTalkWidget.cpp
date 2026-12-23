@@ -8,6 +8,8 @@
 #include "InputCoreTypes.h"
 #include "Components/ScrollBox.h"
 #include "QRNPCColonist.h"
+#include "QRPeople.h"
+#include "QRCampLife.h"
 #include "QRNPCBrainComponent.h"
 #include "QRCharacter.h"
 #include "QRSurvivalComponent.h"
@@ -31,6 +33,12 @@ namespace QRTalkMenu
 	static void Show(UWidget* W, bool bShow)
 	{
 		if (W) W->SetVisibility(bShow ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
+	}
+
+	static FString Creed(const AQRNPCColonist& Who)
+	{
+		const UQRCampLife* Life = UQRCampLife::Get(&Who);
+		return Life ? Life->CreedLine(Who) : FString();
 	}
 }
 
@@ -212,7 +220,7 @@ void UQRColonistTalkWidget::RefreshStatus()
 	QRTalkMenu::Show(TrustLabel,!C->bRecruited);
 	if (C->bRecruited)
 	{
-		Write(StatusText,FText::FromString(C->Profile()+
+		Write(StatusText,FText::FromString(C->Profile()+TEXT("\n")+QRPeople::Meaning(*C)+TEXT("\n")+QRTalkMenu::Creed(*C)+
 			(Order.IsEmpty() ? FString() : FString(TEXT("\n"))+Order.ToString())));
 	}
 	else
@@ -222,7 +230,7 @@ void UQRColonistTalkWidget::RefreshStatus()
 			bReady ? NSLOCTEXT("QR","CanRecruit","Ready to join") : NSLOCTEXT("QR","AwaitTrust","Building trust")));
 		const FText NeedLine = C->bNeedMet ? NSLOCTEXT("QR","TalkNeedMet","You helped them.")
 			: FText::Format(NSLOCTEXT("QR","TalkNeedLine","Needs {0}."),C->GetNeedLabel());
-		Write(StatusText,FText::FromString(C->Profile()+TEXT("\n")+NeedLine.ToString()+TEXT(" ")+Order.ToString()));
+		Write(StatusText,FText::FromString(C->Profile()+TEXT("\n")+QRPeople::Meaning(*C)+TEXT("\n")+QRTalkMenu::Creed(*C)+TEXT("\n")+NeedLine.ToString()+TEXT(" ")+Order.ToString()));
 	}
 	QRTalkMenu::Show(NeedButton, !C->bRecruited && !C->bNeedMet);
 	Write(NeedLabel,FText::Format(NSLOCTEXT("QR","TalkGiveNeed","Give them {0}"),C->GetNeedLabel()));

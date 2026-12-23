@@ -25,6 +25,8 @@ public:
 	const FString& GetSurfaceMap() const { return SurfaceMap; }
 	bool WantsCreative() const { return bWantCreative; }
 	bool WantsListenServer() const { return bWantListen; }
+	// "?Difficulty=Hard" as the menu sent it, for the world behind the ship.
+	const FString& DifficultyOption() const { return WantDifficulty; }
 	EQRPrologueState GetJumpState() const { return JumpState; }
 	AQRPrologueDirector* GetDirector() const { return Director; }
 
@@ -39,6 +41,7 @@ private:
 	FString SurfaceMap;
 	bool bWantCreative = false;
 	bool bWantListen = false;
+	FString WantDifficulty;
 	EQRPrologueState JumpState = EQRPrologueState::None;
 
 	UPROPERTY() TObjectPtr<AQRPrologueDirector> Director;

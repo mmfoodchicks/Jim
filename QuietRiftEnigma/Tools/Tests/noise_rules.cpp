@@ -80,13 +80,17 @@ int main()
 	// Raiders: 11 m for a rabble, 26 m for a captain (QRRaidPartyAI).
 	for (float Look : {1100.f,1500.f,2200.f,2600.f})
 	{
-		assert(Noticed(Look,WalkCm,false)==Look);              // as it always was
-		assert(Noticed(Look,400.f,true)==Look*.5f);            // creeping halves it
-		assert(Noticed(Look,StillCm,false)==Look);             // a post in the open is still seen
-		assert(Noticed(Look,RunCm*1.7f,false)<=Look*1.5f);     // never past where they lose it
-		assert(Noticed(Look,RunCm,false)>=Noticed(Look,WalkCm,false));
+		assert(Noticed(Look,WalkCm,EStance::Standing)==Look);              // as it always was
+		assert(Noticed(Look,400.f,EStance::Crouched)==Look*.5f);            // creeping halves it
+		assert(Noticed(Look,StillCm,EStance::Standing)==Look);             // a post in the open is still seen
+		assert(Noticed(Look,RunCm*1.7f,EStance::Standing)<=Look*1.5f);     // never past where they lose it
+		assert(Noticed(Look,RunCm,EStance::Standing)>=Noticed(Look,WalkCm,EStance::Standing));
 	}
-	assert(Noticed(1100.f,RunCm,false)==1650.f);
+	assert(Noticed(1100.f,RunCm,EStance::Standing)==1650.f);
+	// Flat on the ground: quieter than a crouch and seen from less far.
+	assert(HeardAt(EPace::Walk,EStance::Prone,1.f)<HeardAt(EPace::Walk,EStance::Crouched,1.f));
+	assert(Noticed(2000.f,StillCm,EStance::Prone)<Noticed(2000.f,StillCm,EStance::Crouched));
+	assert(Shows(EStance::Prone)<=Shows(EStance::Crouched)*FlatterThanCrouched+1e-4f);
 
 	// The signs beside the meter: something to see, and no two alike.
 	for (int P=0; P<int(QRStanceArt::Pose::Count); ++P)

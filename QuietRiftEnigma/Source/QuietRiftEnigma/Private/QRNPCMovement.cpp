@@ -1,6 +1,7 @@
 #include "QRNPCMovement.h"
 #include "QRNPCStep.h"
 #include "QRWayfinder.h"
+#include "QRStairs.h"
 #include "GameFramework/Actor.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/PrimitiveComponent.h"
@@ -145,14 +146,23 @@ EQRNPCMoveResult FQRNPCMovement::StepToward(AActor* Actor, const FVector& Dest,
 	if (!W) return EQRNPCMoveResult::Blocked;
 
 	const FVector Cur = Actor->GetActorLocation();
-	if (FVector::Dist2D(Dest, Cur) <= AcceptRadiusCm)
+	// Another floor: the stairs first. Then the goal is where those are.
+	FVector Want = Dest;
+	bool bStraight = false;
+	const bool bStairs = QRStairs::Via(*Actor, Dest, Want, bStraight);
+	if (bStairs)
+	{
+		bFindWay = !bStraight;
+		AcceptRadiusCm = 1.0f;
+	}
+	else if (FVector::Dist2D(Dest, Cur) <= AcceptRadiusCm)
 	{
 		QRWayfinder::Forget(*Actor);
 		return EQRNPCMoveResult::Arrived;
 	}
 
 	// Straight there, or to the next point of the way round (QRWayfinder.h).
-	FVector To = (bFindWay ? QRWayfinder::Aim(*Actor, Dest) : Dest) - Cur;
+	FVector To = (bFindWay ? QRWayfinder::Aim(*Actor, Want) : Want) - Cur;
 	To.Z = 0.0f;
 	const float Dist = To.Size();
 	const FVector Dir = Dist > KINDA_SMALL_NUMBER ? To / Dist : FVector::ZeroVector;
@@ -187,7 +197,7 @@ EQRNPCMoveResult FQRNPCMovement::StepToward(AActor* Actor, const FVector& Dest,
 
 	const bool bMoved = Progress >= StepLen * 0.15f;
 	// Still looking for a way round: not hopeless yet.
-	const bool bLooking = bFindWay && QRWayfinder::Note(*Actor, Dest, Speed, AcceptRadiusCm, IgnoreActor);
+	const bool bLooking = bFindWay && QRWayfinder::Note(*Actor, Want, Speed, bStairs ? 60.0f : AcceptRadiusCm, IgnoreActor);
 	return bMoved || bLooking ? EQRNPCMoveResult::Moved : EQRNPCMoveResult::Blocked;
 }
 

@@ -1,6 +1,9 @@
 #include "QRCapitalOutpost.h"
 #include "QRCharacter.h"
 #include "QRCivilianReactionComponent.h"
+#include "QRCaptiveDirector.h"
+#include "QRCaptiveRules.h"
+#include "QRFactionCamp.h"
 #include "QRFactionComponent.h"
 #include "QRGameMode.h"
 #include "QRGameplayTags.h"
@@ -93,6 +96,11 @@ void UQRPostGuardAI::TickComponent(float DeltaTime, ELevelTick TickType,
 		Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
 		return;
 	}
+	if (bRunsOff)
+	{
+		FQRNPCMovement::StepToward(Me, Post, FMath::Max(EngageSpeed, 380.0f), DeltaTime, 200.0f);
+		return;
+	}
 	Angry = FMath::Max(0.0f, Angry - DeltaTime);
 	if (LastHealth >= 0.0f && Life->Health < LastHealth - 0.5f) Angry = QROutpost::AngrySeconds;
 	LastHealth = Life->Health;
@@ -130,6 +138,21 @@ void UQRPostGuardAI::TickComponent(float DeltaTime, ELevelTick TickType,
 	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
 	// A raider who has arrived, or cannot get on, goes home. A guard is home.
 	if (State == EQRRaidPartyState::Retreat) State = EQRRaidPartyState::Marching;
+}
+
+
+void UQRPostGuardAI::TakeCommand()
+{
+	bCommands = true;
+	bMarksman = true;
+	const int32 Tier = FMath::Min(static_cast<int32>(ExperienceTier) + 1, static_cast<int32>(EQRRaidExperienceTier::Fanatic));
+	ApplyExperienceTier(static_cast<EQRRaidExperienceTier>(Tier));
+	AActor* Me = GetOwner();
+	if (UQRSurvivalComponent* Life = Me ? Me->FindComponentByClass<UQRSurvivalComponent>() : nullptr)
+	{
+		Life->MaxHealth *= QRCaptive::CommanderHealth;
+		Life->Health = Life->MaxHealth;
+	}
 }
 
 
@@ -319,7 +342,12 @@ void AQRCapitalOutpost::TendGuards(float Hours)
 		const AQRNPCActor* Guard = Guards[I].Get();
 		if (QRCapitalPosts::Alive(Guard)) continue;
 		// One that a load wiped out of the world is not dead.
-		if (Guard && Guard->Survival && Guard->Survival->bIsDead) GuardsLeft = FMath::Max(0, GuardsLeft - 1);
+		if (Guard && Guard->Survival && Guard->Survival->bIsDead)
+		{
+			GuardsLeft = FMath::Max(0, GuardsLeft - 1);
+			const UQRPostGuardAI* AI = Guard->FindComponentByClass<UQRPostGuardAI>();
+			bBossGone |= AI && AI->bCommands;
+		}
 		Guards.RemoveAtSwap(I);
 	}
 	const double Near = NearestPlayerCm();
@@ -332,6 +360,18 @@ void AQRCapitalOutpost::TendGuards(float Hours)
 		return;
 	}
 	QROutpost::Relieve(GuardsLeft, Relief, Full, Hours, Near > QROutpost::LeaveCm);
+	// The Director gave his word, or nobody gives orders any more: they keep
+	// their posts and leave us alone, until somebody shoots at them.
+	const bool bPeace = AQRFactionCamp::CapitalAtPeace(this);
+	if (bPeace != bAtPeace)
+	{
+		bAtPeace = bPeace;
+		for (const TWeakObjectPtr<AQRNPCActor>& Who : Guards)
+		{
+			UQRPostGuardAI* AI = Who.IsValid() ? Who->FindComponentByClass<UQRPostGuardAI>() : nullptr;
+			if (AI) AI->bPeaceful = bPeace;
+		}
+	}
 	if (Near > QROutpost::LeaveCm) CallGuardsIn();
 	// One a beat: dressing somebody takes a while.
 	else if (Near < QROutpost::SeeCm && Guards.Num() < GuardsLeft) PostGuard(Guards.Num());
@@ -381,8 +421,34 @@ void AQRCapitalOutpost::PostGuard(int32 Number)
 	AI->SourceCamp     = nullptr;
 	AI->RegisterComponent();
 	AI->ApplyExperienceTier(GetRaidTier());
+	bool bLed = bBossGone;
+	for (const TWeakObjectPtr<AQRNPCActor>& One : Guards)
+	{
+		const UQRPostGuardAI* Other = One.IsValid() ? One->FindComponentByClass<UQRPostGuardAI>() : nullptr;
+		bLed |= Other && Other->bCommands;
+	}
+	if (!bLed)
+	{
+		AI->TakeCommand();
+		Guard->DisplayName = FText::Format(NSLOCTEXT("QR", "PostCommander", "Commander of the {0}"), FText::FromString(FString(ANSI_TO_TCHAR(QROutpost::Of(Tier()).Name)).ToLower()));
+	}
 	AI->MarchSpeed        = QROutpost::StrollCmS;
 	AI->RetreatHealthFrac = 0.0f;
+	AI->bPeaceful         = bAtPeace;
+	TWeakObjectPtr<AQRCapitalOutpost> WeakThis(this);
+	const bool bCommands = AI->bCommands;
+	AI->GaveUp = [WeakThis, bCommands]()
+	{
+		AQRCapitalOutpost* Self = WeakThis.Get();
+		if (!Self) return;
+		Self->GuardsLeft = FMath::Max(0, Self->GuardsLeft - 1);
+		Self->bBossGone |= bCommands;
+	};
+	AI->Crossed = [WeakThis](AActor* By)
+	{
+		AQRFactionCamp* Home = By && By->IsA<AQRCharacter>() ? AQRFactionCamp::Garrison(WeakThis.Get()) : nullptr;
+		if (Home) Home->BreakTerms();
+	};
 	Guards.Add(Guard);
 }
 
@@ -415,6 +481,10 @@ void AQRCapitalOutpost::PutOutOfAction(const AQRGameMode& Mode)
 		Mode.MissionDirector->TellAll(FText::FromString(FString::Printf(TEXT("%s    /    Out of action    /    %s"),
 			ANSI_TO_TCHAR(Kind.Name), ANSI_TO_TCHAR(Kind.Lost))));
 	}
+	// Not everybody in the holding pen ran for the hills.
+	const uint32 Dice = GetTypeHash(PostId.ToString());
+	if (Tier() == static_cast<int32>(QROutpost::Ring::Forward))
+		if (UQRCaptiveDirector* Captives = UQRCaptiveDirector::Get(this)) Captives->SetFree(GetActorLocation(), QRCaptive::Penned(Dice), Dice);
 	UE_LOG(LogTemp, Log, TEXT("[QRPost] %s out of action"), *PostId.ToString());
 }
 
@@ -465,6 +535,7 @@ void AQRCapitalOutpost::Capture(FQRPostSaveData& Out) const
 	Out.GuardsLeft = GuardsLeft;
 	Out.Relief     = Relief;
 	Out.Work       = bIsDestroyed ? 1.0f : Work;
+	Out.bBossGone  = bBossGone;
 }
 
 
@@ -474,6 +545,7 @@ void AQRCapitalOutpost::Restore(const FQRPostSaveData* In)
 	Worker     = nullptr;
 	GuardsLeft = In ? In->GuardsLeft : -1;
 	Relief     = In ? FMath::Max(0.0f, In->Relief) : 0.0f;
+	bBossGone  = In && In->bBossGone;
 	Work       = In ? FMath::Clamp(In->Work, 0.0f, 1.0f) : 0.0f;
 	LastHours  = -1.0;
 	bSettled   = In != nullptr;

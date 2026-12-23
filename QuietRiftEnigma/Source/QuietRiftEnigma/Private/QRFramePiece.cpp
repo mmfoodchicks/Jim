@@ -4,6 +4,7 @@
 #include "QRGameMode.h"
 #include "QRInventoryComponent.h"
 #include "QRFrameRules.h"
+#include "QRStairs.h"
 #include "QRDefenceDirector.h"
 #include "QRDefenceRules.h"
 #include "QRColonyActorIndex.h"
@@ -19,6 +20,9 @@
 #include "QRWildlands.h"
 #include "Components/BoxComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Components/CapsuleComponent.h"
+#include "GameFramework/Pawn.h"
+#include "Materials/MaterialInterface.h"
 #include "Engine/OverlapResult.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
@@ -52,28 +56,98 @@ namespace QRFrame
 			{TEXT("BLD_FOUNDATION_SQUARE_STONE"),Kind::Base,TEXT("Stone foundation"),4},
 			{TEXT("BLD_WALL_WOOD"),Kind::Wall,TEXT("Timber wall"),3},
 			{TEXT("BLD_WALL_STONE"),Kind::Wall,TEXT("Stone wall"),3},
+			{TEXT("BLD_WALL_STEEL"),Kind::Wall,TEXT("Steel wall"),4},
+			{TEXT("BLD_WALL_COMPOSITE"),Kind::Wall,TEXT("Composite wall"),3},
 			{TEXT("BLD_WALL_WINDOW"),Kind::Window,TEXT("Window wall"),3},
+			{TEXT("BLD_WALL_WINDOW_STEEL"),Kind::Window,TEXT("Steel window wall"),4},
 			{TEXT("BLD_WALL_DOORWAY"),Kind::Opening,TEXT("Doorway"),3},
 			{TEXT("BLD_WALL_HALF"),Kind::Half,TEXT("Half wall"),2},
+			{TEXT("BLD_WALL_HALF_STONE"),Kind::Half,TEXT("Stone half wall"),2},
 			{TEXT("BLD_DOOR_WOOD"),Kind::Door,TEXT("Timber door"),2},
 			{TEXT("BLD_DOOR_REINFORCED"),Kind::Door,TEXT("Reinforced door"),2},
+			{TEXT("BLD_DOOR_STEEL"),Kind::Door,TEXT("Steel door"),4},
 			{AQRFramePiece::GateId(),Kind::Gate,TEXT("Timber gate"),5},
+			{TEXT("BLD_GATE_STEEL"),Kind::Gate,TEXT("Steel gate"),6},
 			{TEXT("BLD_FLOOR_WOOD"),Kind::Floor,TEXT("Upper floor • Timber"),2},
 			{TEXT("BLD_FLOOR_STONE"),Kind::Floor,TEXT("Upper floor • Stone"),2},
+			{AQRFramePiece::StairsId(),Kind::Stairs,TEXT("Stairs"),5},
+			{AQRFramePiece::LadderId(),Kind::Ladder,TEXT("Ladder"),6},
 			{TEXT("BLD_ROOF_FLAT"),Kind::Flat,TEXT("Flat roof"),3},
 			{TEXT("BLD_ROOF_PITCHED"),Kind::Pitch,TEXT("Pitched roof"),3},
 			{AQRFramePiece::OfficeId(),Kind::Office,TEXT("Leader office"),4},
 			{AQRFramePiece::SchoolId(),Kind::School,TEXT("Field School"),6},
 			{AQRFramePiece::BunkId(),Kind::Bunk,TEXT("Crew bunk"),3},
+			{AQRFramePiece::ProperBedId(),Kind::Bunk,TEXT("Proper bed"),4},
 			{AQRFramePiece::LampId(),Kind::Lamp,TEXT("Cabin lamp"),2}
 		};
 		return Data;
+	}
+
+	// The way up, and what is made of something better. The same rows as in
+	// GATE_PIECES of qr_seed_data_tables.py (test_progression.py compares them).
+	struct Better { FName Id; const TCHAR* Node; const TCHAR* Shape; TArray<TPair<const TCHAR*,int32>> Cost; };
+	static const Better* BetterOf(FName Id)
+	{
+		static const TArray<Better> Data={
+			{TEXT("BLD_STAIRS"),TEXT(""),TEXT("/Game/Meshes/walls_structures/SM_BLD_STAIRS.SM_BLD_STAIRS"),
+				{{TEXT("MAT_GLASSBARK_LOG"),5}}},
+			{TEXT("BLD_LADDER"),TEXT("TN_PRIM_CORDAGE"),TEXT("/Game/WinterTown/Meshes/SM_Ladder01.SM_Ladder01"),
+				{{TEXT("MAT_BRANCH"),6},{TEXT("MAT_BINDING_ROPE"),2}}},
+			{TEXT("BLD_WALL_STEEL"),TEXT("TN_METALWORK_T1"),TEXT("/Game/Meshes/walls_structures/SM_BLD_WALL_WOOD.SM_BLD_WALL_WOOD"),
+				{{TEXT("CMP_PLATE_PANEL"),4},{TEXT("CMP_RIVET_SET"),3}}},
+			{TEXT("BLD_WALL_WINDOW_STEEL"),TEXT("TN_METALWORK_T1"),TEXT("/Game/Meshes/walls_structures/SM_BLD_WALL_WINDOW.SM_BLD_WALL_WINDOW"),
+				{{TEXT("CMP_PLATE_PANEL"),4},{TEXT("CMP_RIVET_SET"),3}}},
+			{TEXT("BLD_DOOR_STEEL"),TEXT("TN_METALWORK_T1"),TEXT("/Game/Meshes/walls_structures/SM_BLD_DOOR_REINFORCED.SM_BLD_DOOR_REINFORCED"),
+				{{TEXT("CMP_PLATE_PANEL"),4},{TEXT("CMP_RIVET_SET"),3}}},
+			{TEXT("BLD_GATE_STEEL"),TEXT("TN_METALWORK_T1"),TEXT("/Game/Meshes/walls_structures/SM_BLD_DOOR_WOOD.SM_BLD_DOOR_WOOD"),
+				{{TEXT("CMP_PLATE_PANEL"),6},{TEXT("CMP_RIVET_SET"),4}}},
+			{TEXT("BLD_WALL_COMPOSITE"),TEXT("TN_METALWORK_T2"),TEXT("/Game/Meshes/walls_structures/SM_BLD_WALL_STONE.SM_BLD_WALL_STONE"),
+				{{TEXT("CMP_PLATE_PANEL"),3},{TEXT("CMP_RIVET_SET"),4},{TEXT("MAT_CERAMIC_PLATE"),4},{TEXT("MAT_POLYMER_SHEET"),3}}},
+			{TEXT("BLD_WALL_HALF_STONE"),TEXT(""),TEXT("/Game/Meshes/walls_structures/SM_BLD_WALL_HALF.SM_BLD_WALL_HALF"),
+				{{TEXT("MAT_STONE_BLOCK"),2}}},
+		};
+		return Data.FindByPredicate([Id](const Better& B) { return B.Id==Id; });
 	}
 
 	static Kind TypeOf(FName Id)
 	{
 		for (const Plan& P : Definitions()) if (P.Id==Id) return P.Type;
 		return Kind::Other;
+	}
+
+	static QRDefence::Grade GradeOf(FName Id)
+	{
+		const FString Name=Id.ToString();
+		return Name.Contains(TEXT("COMPOSITE")) ? QRDefence::Grade::Composite : Name.Contains(TEXT("STEEL")) ? QRDefence::Grade::Steel :
+			Name.Contains(TEXT("STONE")) ? QRDefence::Grade::Stone : Name.Contains(TEXT("REINFORCED")) ? QRDefence::Grade::Plated :
+			QRDefence::Grade::Timber;
+	}
+
+	// New in place of Old: the same piece made of something better, or a window
+	// where there was a wall and the other way round.
+	static bool MayReplace(FName New, FName Old)
+	{
+		const Kind A=TypeOf(New), B=TypeOf(Old);
+		if (New==Old || Furniture(A)) return false;
+		if (A==B) return QRDefence::Times(GradeOf(New))>QRDefence::Times(GradeOf(Old));
+		return (A==Kind::Wall && B==Kind::Window) || (A==Kind::Window && B==Kind::Wall);
+	}
+
+	// No models of their own yet: the timber ones in steel, or in stone.
+	static void Dress(UStaticMeshComponent* View, FName Id)
+	{
+		const QRDefence::Grade G=GradeOf(Id);
+		const bool bHalf=TypeOf(Id)==Kind::Half && G==QRDefence::Grade::Stone;
+		if (G!=QRDefence::Grade::Steel && G!=QRDefence::Grade::Composite && !bHalf) return;
+		auto* Skin=LoadObject<UMaterialInterface>(nullptr,bHalf ? TEXT("/Game/Meshes/walls_structures/Stone.Stone") :
+			G==QRDefence::Grade::Composite ? TEXT("/Game/Meshes/walls_structures/DarkSteel.DarkSteel") :
+			TEXT("/Game/Meshes/walls_structures/Steel.Steel"));
+		if (Skin) for (int32 I=0; I<View->GetNumMaterials(); ++I) View->SetMaterial(I,Skin);
+	}
+
+	static UStaticMesh* LandingMesh()
+	{
+		return LoadObject<UStaticMesh>(nullptr,TEXT("/Game/Meshes/walls_structures/SM_BLD_FLOOR_WOOD.SM_BLD_FLOOR_WOOD"));
 	}
 
 	static FVector Position(Pose P) { return FVector(P.X,P.Y,P.Z); }
@@ -127,7 +201,16 @@ namespace QRFrame
 		if (bSwap) Swap(Target.X,Target.Y);
 		const FQuat Align=FRotator(0,bSwap ? 90 : 0,0).Quaternion();
 		const FVector Scale=Target/Source;
-		return FTransform(Align,FVector(0,0,Target.Z*.5)-Align.RotateVector(Box.GetCenter()*Scale),Scale);
+		const Size Aside=Shift(K);
+		return FTransform(Align,FVector(Aside.X,Aside.Y,Aside.Z+Target.Z*.5)-Align.RotateVector(Box.GetCenter()*Scale),Scale);
+	}
+
+	// Half a tile of upper floor beside the flight.
+	static FTransform FitLanding(UStaticMesh* Mesh)
+	{
+		const FBox Box=Mesh->GetBoundingBox();
+		const FVector Scale=FVector(400,200,20)/Box.GetSize().ComponentMax(FVector(.01));
+		return FTransform(FQuat::Identity,FVector(0,100,QRStairs::Rise-10)-Box.GetCenter()*Scale,Scale);
 	}
 }
 
@@ -141,7 +224,7 @@ const TMap<FName,FQRBuildPieceRow>& AQRFramePiece::Plans()
 		{
 			auto& Row=Result.Add(P.Id);
 			Row.DisplayName=FText::FromString(P.Name);
-			Row.Category=Edge(P.Type) ? EQRBuildCategory::Wall : Deck(P.Type) ? EQRBuildCategory::Floor :
+			Row.Category=Edge(P.Type) ? EQRBuildCategory::Wall : Carries(P.Type) || P.Type==Kind::Ladder ? EQRBuildCategory::Floor :
 				P.Type==Kind::Door ? EQRBuildCategory::Door : EQRBuildCategory::Roof;
 			if (P.Type==Kind::Gate) Row.Category=EQRBuildCategory::Door;
 			const FString Id=P.Id.ToString();
@@ -155,6 +238,14 @@ const TMap<FName,FQRBuildPieceRow>& AQRFramePiece::Plans()
 				Row.MaterialCost.Add({FName(TEXT("MAT_BINDING_ROPE")),2,false});
 				Row.RequiredTechNodeId=TEXT("RS_WOODWORK_T0");
 			}
+			if (const Better* B=BetterOf(P.Id))
+			{
+				Row.Mesh=TSoftObjectPtr<UStaticMesh>(FSoftObjectPath(B->Shape));
+				Row.RequiredTechNodeId=B->Node;
+				Row.MaterialCost.Reset();
+				for (const auto& Part : B->Cost) Row.MaterialCost.Add({FName(Part.Key),Part.Value,false});
+				continue;
+			}
 			if (Furniture(P.Type))
 			{
 				Row.Category=EQRBuildCategory::Structural;
@@ -165,6 +256,11 @@ const TMap<FName,FQRBuildPieceRow>& AQRFramePiece::Plans()
 				Row.Mesh=TSoftObjectPtr<UStaticMesh>(FSoftObjectPath(Path));
 				Row.MaterialCost.Add({FName(P.Type==Kind::Lamp ? TEXT("MAT_SCRAP_METAL") : TEXT("MAT_GLASSBARK_LOG")),P.Count,false});
 				if (P.Type==Kind::Bunk) Row.MaterialCost.Add({FName(TEXT("MAT_FIBER_BUNDLE")),4,false});
+				if (P.Id==AQRFramePiece::ProperBedId())
+				{
+					Row.MaterialCost.Add({FName(TEXT("MAT_CLOTH_PATCH")),6,false});
+					Row.RequiredTechNodeId=TEXT("RS_WOODWORK_T0");
+				}
 				if (P.Type==Kind::School) Row.MaterialCost.Add({FName(TEXT("MAT_SCRAP_METAL")),6,false});
 				continue;
 			}
@@ -201,7 +297,7 @@ int32 AQRFramePiece::BuildOrder(FName Id)
 	if (K==Kind::Base) return 0;
 	if (Edge(K)) return 1;
 	if (K==Kind::Door) return 2;
-	return Lid(K) ? 3 : 4;
+	return Lid(K) || K==Kind::Stairs || K==Kind::Ladder ? 3 : 4;
 }
 
 FString AQRFramePiece::Hint(FName Id)
@@ -210,10 +306,16 @@ FString AQRFramePiece::Hint(FName Id)
 	const Kind K=TypeOf(Id);
 	if (K==Kind::Office) return TEXT("One leader per desk   /   F to manage the team");
 	if (K==Kind::School) return TEXT("One mentorship trial at a time   /   Requires an instructor");
+	if (Id==AQRFramePiece::ProperBedId()) return TEXT("One resident   /   F to assign   /   A better home than a bunk under a warm, lit roof");
 	if (K==Kind::Bunk) return TEXT("One resident   /   F to assign");
 	if (K==Kind::Lamp) return TEXT("Warm light   /   F to switch");
 	if (K==Kind::Base) return TEXT("4 × 4 m   /   Level ground or adjoining foundation");
 	if (K==Kind::Door) return TEXT("Aim through a doorway   /   F to open and close");
+	if (K==Kind::Stairs) return TEXT("4 × 4 m, one floor up   /   Aim at a floor tile with nothing above it");
+	if (K==Kind::Ladder) return TEXT("One floor up   /   Aim at the foot of a wall   /   F to climb, for players only");
+	if ((Edge(K) || Swings(K)) && GradeOf(Id)!=QRDefence::Grade::Timber)
+		return FString(TEXT("Aim at a weaker one to swap it, half of that comes back   /   ")) +
+			(K==Kind::Door ? TEXT("Or at a doorway") : TEXT("Or at a floor edge"));
 	if (K==Kind::Half) return TEXT("1.5 m railing   /   Cannot support a roof");
 	if (K==Kind::Gate) return TEXT("4 m wide, slides aside   /   Opens for your people   /   No roof on top");
 	if (Edge(K)) return TEXT("3 m high   /   Aim at a foundation or floor edge");
@@ -283,11 +385,25 @@ void AQRFramePiece::Preview(AActor* Ghost, UStaticMesh* Mesh, FName Id)
 	View->SetStaticMesh(Mesh);
 	View->SetRelativeTransform(QRFrame::Fit(Mesh,QRFrame::TypeOf(Id)));
 	View->RegisterComponent();
+	if (Id==StairsId())
+		if (auto* Boards=QRFrame::LandingMesh())
+		{
+			auto* Flat=NewObject<UStaticMeshComponent>(Ghost);
+			Flat->SetupAttachment(Ghost->GetRootComponent());
+			Flat->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			Flat->SetCanEverAffectNavigation(false);
+			Flat->SetCastShadow(false);
+			Flat->SetStaticMesh(Boards);
+			Flat->SetRelativeTransform(QRFrame::FitLanding(Boards));
+			Flat->RegisterComponent();
+		}
 	if (QRFrame::TypeOf(Id)==QRFrame::Kind::Pitch) QRFrame::Gables(Ghost,Mesh);
 }
 
 bool AQRFramePiece::IsDoor() const { return QRFrame::Swings(QRFrame::TypeOf(FrameId)); }
-bool AQRFramePiece::ProvidesCover() const { return QRFrame::Lid(QRFrame::TypeOf(FrameId)); }
+bool AQRFramePiece::IsGate() const { return QRFrame::TypeOf(FrameId)==QRFrame::Kind::Gate; }
+bool AQRFramePiece::IsFloor() const { return QRFrame::Carries(QRFrame::TypeOf(FrameId)); }
+bool AQRFramePiece::ProvidesCover() const { return QRFrame::Lid(QRFrame::TypeOf(FrameId)) || FrameId==StairsId(); }
 
 void AQRFramePiece::Refresh()
 {
@@ -318,6 +434,7 @@ void AQRFramePiece::Refresh()
 	if (K==Kind::Gate) Hinge->SetRelativeLocationAndRotation(bDoorOpen && !bGone ? FVector(QRDoors::GateOutCm,QRDoors::GateAsideCm,0) : FVector::ZeroVector,FRotator::ZeroRotator);
 	else Hinge->SetRelativeLocationAndRotation(Pivot,FRotator(0,bDoorOpen || (bGone && K==Kind::Door) ? -90 : 0,bGone && K==Kind::Door ? 9 : 0));
 	Surface->SetStaticMesh(SurfaceMesh);
+	Dress(Surface,FrameId);
 	if (K==Kind::Pitch) Gables(this,SurfaceMesh);
 	FTransform Local=Fit(SurfaceMesh,K);
 	Local.AddToTranslation(-Pivot);
@@ -328,9 +445,10 @@ void AQRFramePiece::Refresh()
 		Local.SetTranslation(Local.GetTranslation()*FVector(1,1,Height));
 	}
 	Surface->SetRelativeTransform(Local);
-	auto Solid=[&](int32 Index, FVector Center, FVector Radius)
+	auto Solid=[&](int32 Index, FVector Center, FVector Radius, FRotator Tilt=FRotator::ZeroRotator)
 	{
 		auto* Box=Blocks[Index].Get();
+		Box->SetRelativeRotation(Tilt);
 		Box->SetRelativeLocation(Center-Pivot);
 		Box->SetBoxExtent(Radius);
 		Box->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
@@ -341,6 +459,26 @@ void AQRFramePiece::Refresh()
 		Solid(1,FVector(0,130,150),FVector(10,70,150));
 		Solid(2,FVector(0,0,260),FVector(10,60,40));
 	}
+	else if (K==Kind::Stairs)
+	{
+		const QRStairs::FAt Middle=QRStairs::Middle();
+		Solid(0,FVector(Middle.X,Middle.Y,Middle.Z),FVector(QRStairs::Length()*.5,97,QRStairs::Thick*.5),FRotator(QRStairs::PitchDegrees(),0,0));
+		Solid(1,FVector(0,100,QRStairs::Rise-10),FVector(200,100,10));
+		// The last hand's breadth, level with the floor beyond.
+		Solid(2,FVector(188,-100,QRStairs::Rise-10),FVector(12,100,10));
+		if (!Landing)
+			if (auto* Boards=LandingMesh())
+			{
+				Landing=NewObject<UStaticMeshComponent>(this);
+				Landing->SetupAttachment(GetRootComponent());
+				Landing->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+				Landing->SetCanEverAffectNavigation(false);
+				Landing->SetStaticMesh(Boards);
+				Landing->SetRelativeTransform(FitLanding(Boards));
+				Landing->RegisterComponent();
+			}
+	}
+	else if (K==Kind::Ladder) Solid(0,FVector(0,0,Shift(K).Z+Half.Z),Half);
 	else Solid(0,FVector(0,0,Half.Z*Height),Half*FVector(1,1,Height));
 }
 
@@ -377,6 +515,7 @@ bool AQRFramePiece::Swing(bool bOpen)
 void AQRFramePiece::BeginPlay()
 {
 	Super::BeginPlay();
+	if (HasAuthority() && FrameId==StairsId()) QRStairs::Built(*this);
 	if (!HasAuthority() || !IsDoor()) return;
 	// Each door in its own beat, so a row of them never looks at once.
 	GetWorldTimerManager().SetTimer(DoorTimer,this,&AQRFramePiece::MindTheDoor,QRDoors::LookSeconds,true,
@@ -386,6 +525,7 @@ void AQRFramePiece::BeginPlay()
 void AQRFramePiece::EndPlay(const EEndPlayReason::Type Reason)
 {
 	GetWorldTimerManager().ClearTimer(DoorTimer);
+	if (FrameId==StairsId()) QRStairs::Gone(*this);
 	Super::EndPlay(Reason);
 }
 
@@ -437,7 +577,7 @@ AQRFramePiece::FGroundPlan AQRFramePiece::GroundPlan(const UWorld* World, const 
 {
 	using namespace QRFrame;
 	FGroundPlan Plan;
-	TArray<const AQRFramePiece*> Upright;
+	TArray<const AQRFramePiece*> Upright, Doors, Flights;
 	TArray<FVector> Decks;
 	double Best=FMath::Square(WithinCm);
 	for (TActorIterator<AQRFramePiece> It(World); It; ++It)
@@ -450,17 +590,33 @@ AQRFramePiece::FGroundPlan AQRFramePiece::GroundPlan(const UWorld* World, const 
 			Best=Away;
 			Plan.Nearest=*It;
 		}
-		if (K==Kind::Floor) Decks.Add(It->GetActorLocation()+FVector(0,0,Dimensions(K).Z));
+		if (K==Kind::Floor || K==Kind::Stairs) Decks.Add(It->GetActorLocation()+FVector(0,0,Dimensions(K).Z));
+		if (K==Kind::Stairs) Flights.Add(*It);
 		if (It->LetsThrough()) continue;
-		if (Swings(K) && bOpensForThem) Plan.Shut.Add(*It);
+		if (Swings(K) && bOpensForThem) Doors.Add(*It);
 		else if (Edge(K) || Swings(K)) Upright.Add(*It);
 	}
+	// At is the middle of somebody who walks. Upstairs only the walls up there
+	// count, and the hole the stairs come up through; on the ground only those below.
+	const double Sole=At.Z-92.5;
+	const bool bUpstairs=Decks.ContainsByPredicate([&](const FVector& Deck)
+		{ return FMath::Abs(Deck.Z-Sole)<60. && FVector::DistSquared2D(Deck,At)<FMath::Square(290.); });
+	const auto Elsewhere=[&](const FVector& Foot)
+	{
+		if (bUpstairs) return FMath::Abs(Foot.Z-Sole)>80.;
+		return Decks.ContainsByPredicate([&Foot](const FVector& Deck)
+			{ return FMath::Abs(Deck.Z-Foot.Z)<5. && FVector::DistSquared2D(Deck,Foot)<FMath::Square(205.); });
+	};
+	for (const AQRFramePiece* Door : Doors) if (!Elsewhere(Door->GetActorLocation())) Plan.Shut.Add(Door);
+	if (bUpstairs)
+		for (const AQRFramePiece* Flight : Flights)
+			if (!Elsewhere(Flight->GetActorLocation()+FVector(0,0,QRStairs::Rise)))
+				for (const QRStairs::FAt& Corner : QRStairs::Hole)
+					Plan.Walls.Add(Flight->GetActorTransform().TransformPosition(FVector(Corner.X,Corner.Y,Corner.Z)));
 	for (const AQRFramePiece* Piece : Upright)
 	{
-		// Nobody on the ground walks into a wall of the floor above.
 		const FVector Foot=Piece->GetActorLocation();
-		if (Decks.ContainsByPredicate([&Foot](const FVector& Deck)
-			{ return FMath::Abs(Deck.Z-Foot.Z)<5. && FVector::DistSquared2D(Deck,Foot)<FMath::Square(205.); })) continue;
+		if (Elsewhere(Foot)) continue;
 		const double End=Extent(TypeOf(Piece->FrameId)).Y;
 		const auto Stretch=[&](double A, double B)
 		{
@@ -488,11 +644,9 @@ float AQRFramePiece::HpWhole() const
 {
 	using namespace QRFrame;
 	const Kind K=TypeOf(FrameId);
-	const FString Id=FrameId.ToString();
 	const QRDefence::Piece What=K==Kind::Gate ? QRDefence::Piece::Gate : K==Kind::Door ? QRDefence::Piece::Door :
 		K==Kind::Half ? QRDefence::Piece::Half : K==Kind::Window ? QRDefence::Piece::Frame : QRDefence::Piece::Wall;
-	return QRDefence::Strength(What,Id.Contains(TEXT("STONE")),Id.Contains(TEXT("REINFORCED")))*
-		FMath::Max(.2f,WallProgress);
+	return QRDefence::Strength(What,GradeOf(FrameId))*FMath::Max(.2f,WallProgress);
 }
 
 float AQRFramePiece::HpLeft() const
@@ -522,6 +676,16 @@ bool AQRFramePiece::Solve(UWorld* World, FName Id, const FVector& Eye, const FHi
 	const FVector Ray=(Aim-Eye).GetSafeNormal();
 	const double Reach=FVector::Distance(Eye,Aim);
 	const double Twist=Rotation.Yaw;
+	// Aimed at one it may replace: into the same slot, whatever stands around it.
+	const auto Swap=[&](const AQRFramePiece* Old)
+	{
+		if (!Old || Old->Unfinished() || !MayReplace(Id,Old->FrameId)) return false;
+		Point=Old->GetActorLocation();
+		Rotation=FRotator(0,Old->GetActorRotation().Yaw,0);
+		return true;
+	};
+	const auto* Aimed=Cast<AQRFramePiece>(Hit.GetActor());
+	if (K!=Kind::Floor && Aimed && (K!=Kind::Base || FVector::DistSquared2D(Aim,Aimed->GetActorLocation())<FMath::Square(150.)) && Swap(Aimed)) return true;
 	TArray<Pose,TInlineAllocator<32>> Nearby;
 	for (TActorIterator<AQRFramePiece> It(World); It; ++It)
 	{
@@ -549,8 +713,35 @@ bool AQRFramePiece::Solve(UWorld* World, FName Id, const FVector& Eye, const FHi
 			}
 			continue;
 		}
-		if (!bContact || !Deck(P.K) || (K==Kind::Base && P.K!=Kind::Base)) continue;
-		if (Lid(K))
+		if (K==Kind::Ladder ? !bContact || !Deck(P.K) : !bContact || !Carries(P.K) || (K==Kind::Base && P.K!=Kind::Base)) continue;
+		if (K==Kind::Stairs)
+		{
+			const FVector Local=FRotator(0,P.Yaw,0).UnrotateVector(Aim-Position(P));
+			if (!Deck(P.K) || FMath::Abs(Local.X)>205 || FMath::Abs(Local.Y)>205 || FMath::Abs(Local.Z-Dimensions(P.K).Z)>30) continue;
+			if (Local.Size2D()>=Best) continue;
+			Best=Local.Size2D();
+			Support=P;
+			Chosen={K,P.X,P.Y,P.Z+Dimensions(P.K).Z,P.Yaw+90*FMath::RoundToDouble(Twist/90.)};
+		}
+		else if (K==Kind::Ladder)
+		{
+			for (int I=0; I<4; ++I)
+			{
+				Pose Slot=Side(P,I,Kind::Wall);
+				const FVector Delta=Aim-Position(Slot);
+				if (Delta.Z<-90 || Delta.Z>260) continue;
+				const double Score=Delta.Size2D()+FMath::Max(0.,Delta.Z)*.1;
+				if (Score>150 || Score>=Best) continue;
+				Best=Score;
+				// On the side the builder stands on, or the other with R.
+				const FVector Face=FRotator(0,Slot.Yaw,0).Vector();
+				const bool bFar=(FVector::DotProduct(Eye-Position(Slot),Face)<0)!=(FMath::Fmod(FMath::Abs(Twist),180.)>45.);
+				if (bFar) Slot.Yaw+=180;
+				const FVector At=Position(Slot)+FRotator(0,Slot.Yaw,0).Vector()*LadderOutCm;
+				Chosen={K,At.X,At.Y,At.Z,Slot.Yaw};
+			}
+		}
+		else if (Lid(K))
 		{
 			const FVector Local=FRotator(0,P.Yaw,0).UnrotateVector(Aim-Position(P));
 			const double H=Local.Z-Dimensions(P.K).Z;
@@ -601,7 +792,8 @@ bool AQRFramePiece::Solve(UWorld* World, FName Id, const FVector& Eye, const FHi
 	else if (Best==TNumericLimits<double>::Max())
 	{
 		if (K==Kind::Door) return Reject(TEXT("Aim at the centre of a doorway."));
-		if (Lid(K)) return Reject(TEXT("Aim at the floor below the span."));
+		if (Lid(K) || K==Kind::Stairs) return Reject(K==Kind::Stairs ? TEXT("Aim at a floor tile or foundation.") : TEXT("Aim at the floor below the span."));
+		if (K==Kind::Ladder) return Reject(TEXT("Aim at the foot of a wall or the edge of a floor."));
 		if (Edge(K)) return Reject(TEXT("Aim at the edge of a foundation or floor."));
 		if (!bContact || Hit.ImpactNormal.Z<.92) return Reject(TEXT("Aim at level ground."));
 		Chosen.Z-=14;
@@ -614,11 +806,21 @@ bool AQRFramePiece::Solve(UWorld* World, FName Id, const FVector& Eye, const FHi
 		for (int I=0; I<4; ++I)
 			for (const Pose& Other : Nearby)
 				if (Supports(Side(Support,I,Kind::Wall),Other)) Mask|=1<<I;
-		if (!Spans(Mask)) return Reject(TEXT("Add full walls on two opposite edges."));
+		if (!Spans(Mask)) return K==Kind::Floor && Swap(Aimed) ? true : Reject(TEXT("Add full walls on two opposite edges."));
 	}
+	const double Upstairs=K==Kind::Stairs ? Chosen.Z+300 : Lid(K) ? Chosen.Z-300 : 0.;
+	if (Upstairs!=0.)
+		for (const Pose& Other : Nearby)
+		{
+			if (K==Kind::Stairs ? !Lid(Other.K) : Other.K!=Kind::Stairs) continue;
+			if (FMath::Abs(Other.X-Chosen.X)<1 && FMath::Abs(Other.Y-Chosen.Y)<1 && FMath::Abs(Other.Z-Upstairs)<2)
+				return Reject(K==Kind::Stairs ? TEXT("Take out the floor above first.") : TEXT("The stairs come up here."));
+		}
 	for (const Pose& Other : Nearby)
 	{
 		if (!Coincident(Chosen,Other)) continue;
+		if (Swap(Replaced(World,Id,Position(Chosen)))) return true;
+		if (K==Kind::Ladder && Other.K!=Kind::Ladder) continue;
 		if (K==Kind::Door && Other.K==Kind::Door) return Reject(TEXT("Door already fitted."));
 		if (K!=Kind::Door && Other.K!=Kind::Door) return Reject(TEXT("That slot is occupied."));
 	}
@@ -680,7 +882,69 @@ bool AQRFramePiece::Solve(UWorld* World, FName Id, const FVector& Eye, const FHi
 		// The lower part of the footings is buried. Check above it for obstructions.
 		if (Blocked(FVector(0,0,35),FVector(198,198,4))) return Reject(TEXT("Clear the foundation footprint."));
 	}
+	else if (K==Kind::Stairs)
+	{
+		// The tile up to the landing, and head room over it; walls beside it may stand.
+		if (Blocked(FVector(0,-100,170),FVector(186,86,148)) || Blocked(FVector(0,100,330),FVector(186,86,28)))
+			return Reject(TEXT("Clear this tile first. Step back."));
+	}
+	else if (K==Kind::Ladder)
+	{
+		if (Blocked(FVector(0,0,190),FVector(5,26,140))) return Reject(TEXT("Something is in the way of the ladder."));
+		// A place to stand at its foot.
+		FHitResult Ground;
+		const FVector Foot=Point+Rotation.RotateVector(FVector(QRStairs::StandOffCm,0,0));
+		if (!World->LineTraceSingleByObjectType(Ground,Foot+FVector(0,0,120),Foot-FVector(0,0,110),FCollisionObjectQueryParams(ECC_WorldStatic)))
+			return Reject(TEXT("No ground at the foot of it."));
+	}
 	else if (Blocked(Centre,Half)) return Reject(TEXT("Space blocked. Step back or clear the site."));
+	return true;
+}
+
+AQRFramePiece* AQRFramePiece::Replaced(const UWorld* World, FName Id, const FVector& At)
+{
+	if (!World || !Plans().Contains(Id)) return nullptr;
+	for (TActorIterator<AQRFramePiece> It(World); It; ++It)
+		if (FVector::DistSquared(It->GetActorLocation(),At)<4. && !It->Unfinished() && QRFrame::MayReplace(Id,It->FrameId)) return *It;
+	return nullptr;
+}
+
+bool AQRFramePiece::LeadsUp(const APawn& Who) const
+{
+	double Half=90.;
+	if (const auto* Body=Cast<UCapsuleComponent>(Who.GetRootComponent())) Half=Body->GetScaledCapsuleHalfHeight();
+	return QRStairs::ClimbsUp(Who.GetActorLocation().Z-Half-GetActorLocation().Z);
+}
+
+bool AQRFramePiece::LadderEnd(const APawn& Who, FVector& OutAt, FText& OutReason) const
+{
+	const UWorld* World=GetWorld();
+	const auto Reject=[&](const TCHAR* Why) { OutReason=FText::FromString(Why); return false; };
+	if (!World || !IsLadder()) return false;
+	const FVector Local=GetActorTransform().InverseTransformPosition(Who.GetActorLocation());
+	if (Local.Size2D()>QRStairs::ClimbReachCm) return Reject(TEXT("Step up to the ladder."));
+	float Radius=34.f, Half=90.f;
+	if (const auto* Body=Cast<UCapsuleComponent>(Who.GetRootComponent())) { Radius=Body->GetScaledCapsuleRadius(); Half=Body->GetScaledCapsuleHalfHeight(); }
+	const bool bUp=LeadsUp(Who);
+	// Up there one gets off on the far side of the wall it leans on.
+	const FVector There=GetActorTransform().TransformPosition(FVector(bUp ? -QRStairs::StandOffCm-QRFrame::LadderOutCm : QRStairs::StandOffCm,0,0));
+	FCollisionQueryParams Query(SCENE_QUERY_STAT(QRLadder),false,&Who);
+	Query.AddIgnoredActor(this);
+	const FVector Over=GetActorTransform().TransformPosition(FVector(8,0,QRStairs::Rise+QRStairs::OverRailCm));
+	const FVector Top(There.X,There.Y,Over.Z);
+	FHitResult Hit;
+	if (World->LineTraceSingleByChannel(Hit,Over,Top,ECC_Pawn,Query)) return Reject(bUp ? TEXT("There is a wall up there.") : TEXT("Something is in the way."));
+	if (bUp)
+	{
+		const FVector Beside=GetActorTransform().TransformPosition(FVector(32,0,120));
+		if (World->LineTraceSingleByChannel(Hit,Beside,FVector(Beside.X,Beside.Y,Over.Z),ECC_Pawn,Query)) return Reject(TEXT("There is a ceiling over the ladder."));
+	}
+	const double From=bUp ? Top.Z : GetActorLocation().Z+120., To=bUp ? GetActorLocation().Z+QRStairs::Rise-70. : GetActorLocation().Z-150.;
+	if (!World->LineTraceSingleByChannel(Hit,FVector(There.X,There.Y,From),FVector(There.X,There.Y,To),ECC_Pawn,Query) || Hit.ImpactNormal.Z<.7)
+		return Reject(bUp ? TEXT("There is nothing to stand on up there.") : TEXT("There is no ground below."));
+	OutAt=Hit.ImpactPoint+FVector(0,0,Half+3.);
+	if (World->OverlapBlockingTestByChannel(OutAt,FQuat::Identity,ECC_Pawn,FCollisionShape::MakeCapsule(Radius-2.f,Half-2.f),Query))
+		return Reject(TEXT("There is no room at the other end."));
 	return true;
 }
 
@@ -738,12 +1002,15 @@ FString AQRFramePiece::RemovalBlocker() const
 			return TEXT("Take the door off its hinges first.");
 		if (Bearing(K) && Lid(Other) && bInside && FMath::Abs(Local.Z-300)<2)
 			return TEXT("Remove the ceiling above this wall first.");
-		if (Deck(K) && bInside && FMath::Abs(Local.Z-Dimensions(K).Z)<2)
+		// The ladder stands a hand's breadth beside the edge it belongs to.
+		if (Deck(K) && Other==Kind::Ladder && FMath::Max(FMath::Abs(Local.X),FMath::Abs(Local.Y))<=225. && FMath::Abs(Local.Z-Dimensions(K).Z)<2)
+			return TEXT("Take the ladder away first.");
+		if (Carries(K) && bInside && FMath::Abs(Local.Z-Dimensions(K).Z)<2)
 			return TEXT("Clear the floor and its edges first.");
 		if (Lid(K) && bInside && Furniture(Other) && FMath::Abs(Local.Z+300)<2)
 			return TEXT("Remove the furnishings underneath first.");
 	}
-	if (Deck(K) || Lid(K))
+	if (Carries(K) || Lid(K))
 	{
 		// Tagged camp equipment and stations use their own collision and pivots.
 		for (TActorIterator<AActor> It(GetWorld()); It; ++It)
@@ -751,7 +1018,7 @@ FString AQRFramePiece::RemovalBlocker() const
 			if (It->IsA<AQRFramePiece>() || !It->FindComponentByClass<UQRBuildPieceTag>()) continue;
 			const FVector Local=GetActorTransform().InverseTransformPosition(It->GetActorLocation());
 			if (FMath::Max(FMath::Abs(Local.X),FMath::Abs(Local.Y))<205. &&
-				((Deck(K) && FMath::Abs(Local.Z-Dimensions(K).Z)<25.) ||
+				((Carries(K) && FMath::Abs(Local.Z-Dimensions(K).Z)<25.) ||
 				(Lid(K) && FMath::Abs(Local.Z+300)<25.))) return TEXT("Move the equipment first.");
 		}
 	}
@@ -766,7 +1033,15 @@ bool AQRFramePiece::CrewBuildable(FName Id)
 
 FName AQRFramePiece::RepairPart() const
 {
-	return FrameId.ToString().Contains(TEXT("STONE")) ? FName(TEXT("MAT_STONE_CHUNK")) : FName(TEXT("MAT_GLASSBARK_LOG"));
+	const QRDefence::Grade Made=QRFrame::GradeOf(FrameId);
+	return Made==QRDefence::Grade::Stone ? FName(TEXT("MAT_STONE_CHUNK")) : Made==QRDefence::Grade::Timber ? FName(TEXT("MAT_GLASSBARK_LOG")) :
+		FName(TEXT("MAT_SCRAP_METAL"));
+}
+
+FName AQRFramePiece::RepairIssue() const
+{
+	const FName Part=RepairPart();
+	return Part==TEXT("MAT_STONE_CHUNK") ? FName(TEXT("Stone")) : Part==TEXT("MAT_SCRAP_METAL") ? FName(TEXT("Scrap")) : FName(TEXT("Logs"));
 }
 
 void AQRFramePiece::RestoreWall(float Progress,float Health,float Age)
@@ -788,6 +1063,9 @@ void AQRFramePiece::WeatherWall(float Hours)
 	// Weather never takes a wall below half; one that raiders battered further
 	// than that stays as they left it.
 	if (Condition<.5f) return;
+	const QRDefence::Grade Made=QRFrame::GradeOf(FrameId);
+	if (Made==QRDefence::Grade::Steel) Hours*=.5f;
+	else if (Made==QRDefence::Grade::Composite) Hours*=.2f;
 	// Acid and blown dust eat at it. A night slept through counts one bad hour.
 	Hours+=FMath::Min(Hours,1.f)*(QRSky::WallWear(this)-1.f);
 	Condition=QRWork::Wear(ExposureHours,Hours,Condition);

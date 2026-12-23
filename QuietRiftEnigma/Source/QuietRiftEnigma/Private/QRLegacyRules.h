@@ -202,6 +202,8 @@ namespace QRLegacy
 		case QRMorale::NoBed:    return "there are no beds for them";
 		case QRMorale::Disorder: return "the heads change every other day";
 		case QRMorale::Raids:    return "they run from every raid, and there is always another one";
+		case QRMorale::Thirsty:  return "there is nothing to drink";
+		case QRMorale::Beliefs:  return "they don't agree with what this camp does";
 		default:                 return "they have stopped believing in this place";
 		}
 	}
@@ -215,6 +217,8 @@ namespace QRLegacy
 		case QRMorale::NoBed:    return "there were no beds for us";
 		case QRMorale::Disorder: return "the heads changed every other day";
 		case QRMorale::Raids:    return "we ran from every raid, and there was always another one";
+		case QRMorale::Thirsty:  return "there was nothing to drink";
+		case QRMorale::Beliefs:  return "we didn't agree with what was done there";
 		default:                 return "we had stopped believing in it";
 		}
 	}
@@ -229,6 +233,8 @@ namespace QRLegacy
 		case QRMorale::NoBed:    return "a bunk for everybody";
 		case QRMorale::Disorder: return "heads who stay in their offices";
 		case QRMorale::Raids:    return "no raid that people had to run from";
+		case QRMorale::Thirsty:  return "water for two days in the casks";
+		case QRMorale::Beliefs:  return "a camp that does things they can live with";
 		default:                 return "a camp in good spirits";
 		}
 	}
@@ -236,9 +242,9 @@ namespace QRLegacy
 	// ── The camp they make ───────────────────────────────────────
 
 	// At its gate, to somebody from the colony they left.
-	inline constexpr const char* GateHello="So you found us. We did not leave a note, I know. Say what you came for.";
-	inline constexpr const char* GateFriend="It is good to see a face from home. Sit down. We still have your cups.";
-	inline constexpr const char* GateSour="You let us go without a word. Do not come any closer.";
+	inline constexpr const char* GateHello="You found us, then. I did mean to leave a note. What do you want?";
+	inline constexpr const char* GateFriend="Look who it is. Sit down. We've still got your cups, you can have them back.";
+	inline constexpr const char* GateSour="That's close enough. You watched us pack, and you didn't say one word.";
 
 	inline constexpr double CampNearM=900., CampFarM=1800.;
 	inline constexpr double CampApartM=600.;      // from every other camp
@@ -282,6 +288,8 @@ namespace QRLegacy
 		float FoodDays=0.f;
 		int Hurt=0, Worn=0, NoBed=0, Running=0;   // people with that trouble
 		float Disorder=0.f;       // of 100
+		int Astray=0;             // people who cannot stand behind the camp
+		float WaterDays=9.f;
 	};
 	constexpr bool PutRight(std::uint8_t Cause,const FHome& Home)
 	{
@@ -294,6 +302,8 @@ namespace QRLegacy
 		case QRMorale::NoBed:    return Home.NoBed==0;
 		case QRMorale::Disorder: return Home.Disorder<20.f;
 		case QRMorale::Raids:    return Home.Running==0;
+		case QRMorale::Thirsty:  return Home.WaterDays>=2.f;
+		case QRMorale::Beliefs:  return Home.Astray*4<=Home.Crew;
 		default:                 return Home.Mood>=50.f;
 		}
 	}
@@ -396,7 +406,7 @@ namespace QRLegacy
 		else if (Left>0) Out.push_back(Count(Left,"person","people")+" left.");
 		for (const FRemains::FCamp& Camp : Was.Camps)
 			Out.push_back(!Camp.bStands ? "Some of those who left made a camp of their own, "+Camp.Name+". Nobody lives there any more."
-				: Camp.bEnemies ? "Some of those who left live in "+Camp.Name+". They have not forgiven this place."
+				: Camp.bEnemies ? "Some of those who left live in "+Camp.Name+". They want nothing to do with this place."
 				: "Some of those who left live in "+Camp.Name+". They still speak of this place.");
 		std::string Stands;
 		const auto Add=[&Stands](int N,const char* One,const char* Many)
@@ -411,7 +421,7 @@ namespace QRLegacy
 		Out.push_back(Stands.empty() ? "Nothing that was built here still stands." : "What still stands: "+Stands+".");
 		Out.push_back(Was.Meals<1.f ? "The stores are empty."
 			: "The stores would feed one person for "+Count(int(Was.Meals),"more day","more days")+".");
-		if (Was.Relays>0) Out.push_back("Out there "+Count(Was.Relays,"relay still answers","relays still answer")+" from the old sites, to nobody.");
+		if (Was.Relays>0) Out.push_back("Out there "+Count(Was.Relays,"relay still answers","relays still answer")+" from the old sites.");
 		if (Was.Projects+Was.Species+Was.Places>0)
 			Out.push_back("What they learned is written down: "+Count(Was.Projects,"piece","pieces")+" of research, "+
 				Count(Was.Species,"living thing","living things")+", "+Count(Was.Places,"place","places")+".");
@@ -428,6 +438,6 @@ namespace QRLegacy
 	constexpr const char* PageFooter(bool bOver)
 	{
 		return bOver ? "You are still here. Take somebody in, and it can begin again. If nobody lives here, somebody may come by in time."
-			: "The camp goes on. This is kept so that nobody forgets.";
+			: "The camp goes on.";
 	}
 }

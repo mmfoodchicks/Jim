@@ -13,6 +13,7 @@
 #include "QRSurvivalComponent.h"
 #include "QRFactionCamp.h"
 #include "QRCampSimComponent.h"
+#include "QRCaptiveDirector.h"
 #include "QRNPCMovement.h"
 #include "QRWayfinder.h"
 #include "QRCombatRules.h"
@@ -145,6 +146,22 @@ void UQRRaidPartyAI::TickComponent(float DeltaTime, ELevelTick TickType,
 
 	LookTimer -= DeltaTime;
 	ShotTimer -= DeltaTime;
+	// Called off: nobody here is an enemy any more.
+	if (bPeaceful && State == EQRRaidPartyState::Engage)
+	{
+		CurrentTarget = nullptr;
+		SetState(EQRRaidPartyState::Marching);
+	}
+
+	// Badly hurt, with nobody of theirs about: is it worth it?
+	ThinkTimer -= DeltaTime;
+	if (!bThought && !bPeaceful && ThinkTimer <= 0.0f && Owner->HasAuthority() && State != EQRRaidPartyState::Dead)
+	{
+		ThinkTimer = 0.5f;
+		const UQRSurvivalComponent* Life = Owner->FindComponentByClass<UQRSurvivalComponent>();
+		UQRCaptiveDirector* Captives = Life && Life->Health < Life->MaxHealth * 0.56f ? UQRCaptiveDirector::Get(this) : nullptr;
+		if (Captives && Captives->GivesUp(*this)) return;
+	}
 
 	// Retreat takes priority over everything else when wounded.
 	if (State != EQRRaidPartyState::Retreat && !bHomeward && ShouldRetreat()) GoHome();
@@ -173,9 +190,16 @@ void UQRRaidPartyAI::StartRoute()
 }
 
 
+bool UQRRaidPartyAI::IsFoe(const AActor& Who)
+{
+	const UQRRaidPartyAI* Fighter = Who.FindComponentByClass<UQRRaidPartyAI>();
+	return Fighter && !Fighter->bPeaceful;
+}
+
+
 AActor* UQRRaidPartyAI::LookForFight()
 {
-	if (LookTimer > 0.0f) return nullptr;
+	if (LookTimer > 0.0f || bPeaceful) return nullptr;
 	LookTimer = 0.3f;
 	const UQRDefenceDirector* Plan = Director();
 	if (!Plan) return nullptr;
@@ -469,7 +493,7 @@ void UQRRaidPartyAI::Fight(float DeltaTime)
 	const bool bAtArm = bIn2D && FMath::Abs(Delta.Z) <= 150.0;
 	const UQRDefenceDirector* Plan = Director();
 	const bool bOnPost = IsRaiding() && Plan && Plan->PostHeldBy(T) != nullptr;
-	const bool bGun = bOnPost || (IsRaiding() && Part == QRDefence::Part::Cover && DistSq2D > FMath::Square(500.0));
+	const bool bGun = bOnPost || ((bMarksman || (IsRaiding() && Part == QRDefence::Part::Cover)) && DistSq2D > FMath::Square(500.0));
 	if (!bAtArm && bGun && Delta.SizeSquared() <= FMath::Square(double(QRDefence::ShotReachCm)))
 	{
 		FaceTo(T->GetActorLocation());
@@ -724,11 +748,26 @@ void UQRRaidPartyAI::NotifyOwnerDied()
 }
 
 
+void UQRRaidPartyAI::StepDown()
+{
+	// Their camp is told the same as of a death, except of its leader: that is
+	// not decided yet.
+	bCampLeader = false;
+	NotifyOwnerDied();
+	if (GaveUp) GaveUp();
+}
+
+
 void UQRRaidPartyAI::NoteHurtBy(AActor* Causer)
 {
 	AActor* Me = GetOwner();
 	if (!Causer || !Me || Causer == Me || Causer->FindComponentByClass<UQRRaidPartyAI>()) return;
 	if (State == EQRRaidPartyState::Dead || State == EQRRaidPartyState::Retreat || bHomeward) return;
+	if (bPeaceful)
+	{
+		bPeaceful = false;
+		if (Crossed) Crossed(Causer);
+	}
 	// Somebody after goods keeps at it under fire from afar or from a post:
 	// the others are there to answer that.
 	if (WantsGoods() && ExperienceTier != EQRRaidExperienceTier::Inexperienced)

@@ -4,6 +4,7 @@
 #include "QRNPCColonist.h"
 #include "QRCampCount.h"
 #include "QRCampFood.h"
+#include "QRCampLife.h"
 #include "QRColonyActorIndex.h"
 #include "QRColonyBoardComponent.h"
 #include "QRCraftingBench.h"
@@ -62,7 +63,8 @@ namespace QRBenchJobs
 		}
 		else
 			for (const QRMicro::Def& Study : QRMicro::Table)
-				if (const FName Id(ANSI_TO_TCHAR(Study.Id)); Study.Live && Research.GetMicroResearchStacks(Id)<Study.MaxLevels)
+				if (const FName Id(ANSI_TO_TCHAR(Study.Id)); Study.Live && Research.GetMicroResearchStacks(Id)<Study.MaxLevels &&
+					(Research.IsMicroPaid(Id) || Research.IsStudyOffered(Id)))
 					List.Add({Id,Study.Points-Research.GetMicroPoints(Id)});
 		List.Sort([](const FOption& A,const FOption& B) { return A.Points!=B.Points ? A.Points<B.Points : A.Id.LexicalLess(B.Id); });
 		FText Why;
@@ -110,6 +112,8 @@ void AQRNPCColonist::TickCookJob()
 		Ready+=Item->Quantity;
 		Dishes+=RationsIn(Item->Definition)*Item->Quantity;
 	}
+	// Nobody has to be asked to put the kettle on: raw water in the casks first.
+	if (auto* Life=UQRCampLife::Get(this); Life && Ready==0 && Life->BoilWater(*this,*Craft)) { bAtTask=true; return; }
 	const auto Bring=[this,Ready]()
 	{
 		if (Ready>0) WorkReport=TEXT("Bringing the meals to the stores");

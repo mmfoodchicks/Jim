@@ -11,6 +11,7 @@
 #include "QRMath.h"
 #include "QRMountHusbandryComponent.h"
 #include "QRNoise.h"
+#include "QRProneRules.h"
 #include "QRSurvivalComponent.h"
 #include "QRUISound.h"
 #include "QRVaultComponent.h"
@@ -37,7 +38,7 @@ void AQRCharacter::StartSprint()
 {
 	bSprintHeld = true;
 	// Shift from a crouch stands up and runs.
-	if (bIsCrouched && !AreControlsLocked()) UnCrouch();
+	if (bIsCrouched && !ShiftsStance() && !AreControlsLocked()) UnCrouch();
 }
 
 void AQRCharacter::StopSprint()
@@ -94,7 +95,12 @@ void AQRCharacter::UpdateSprint(float DeltaTime)
 	const FVector Wish = GetLastMovementInputVector();
 	const bool bForward = !Wish.IsNearlyZero()
 		&& FVector::DotProduct(Wish, GetActorForwardVector()) > 0.5 * Wish.Size();
-	ApplySprint(bAsk && bForward && !bIsCrouched && !(CachedView && CachedView->IsADS())
+	if (ProneShiftEnds > 0.0 && !ShiftsStance())
+	{
+		ProneShiftEnds = 0.0;
+		RefreshMovementSpeed();
+	}
+	ApplySprint(bAsk && bForward && !bIsCrouched && !ShiftsStance() && !(CachedView && CachedView->IsADS())
 		&& CanSprint() && Breath.CanRun() && PaceWalker.MayRun(GetWorld()->GetTimeSeconds()));
 	Breath.Tick(bIsSprinting && GetVelocity().Size2D() > WalkSpeed * 0.5f, Load, DeltaTime);
 }
@@ -146,7 +152,8 @@ void AQRCharacter::RefreshMovementSpeed()
 		if (bTell) Client_Overruled(bMayRun, Pace.Share);
 	}
 	CMC->MaxWalkSpeed         = (bIsSprinting ? SprintSpeed : WalkSpeed) * Mult;
-	CMC->MaxWalkSpeedCrouched = CrouchSpeed * Mult;   // crouched movement reads this, not MaxWalkSpeed
+	if (ShiftsStance()) Mult *= QRProne::ShiftSpeed;
+	CMC->MaxWalkSpeedCrouched = (bProne ? QRProne::SpeedCm : CrouchSpeed) * Mult;   // crouched movement reads this, not MaxWalkSpeed
 }
 
 bool AQRCharacter::Ensnare(float Seconds)
@@ -186,6 +193,11 @@ bool AQRCharacter::AreControlsLocked() const
 void AQRCharacter::HandleCrouchPressed()
 {
 	if (AreControlsLocked()) return;
+	if (bProne)
+	{
+		LieFlat(false);
+		return;
+	}
 	if (bIsCrouched)
 	{
 		UnCrouch();
@@ -193,6 +205,120 @@ void AQRCharacter::HandleCrouchPressed()
 	}
 	bSprintHeld = false;
 	Crouch();
+}
+
+// ── Flat on the ground ───────────────────────────────────────────
+
+bool AQRCharacter::ShiftsStance() const
+{
+	const UWorld* W = GetWorld();
+	return W && W->GetTimeSeconds() < ProneShiftEnds;
+}
+
+bool AQRCharacter::MayLieFlat() const
+{
+	const UCharacterMovementComponent* CMC = GetCharacterMovement();
+	return CMC && CMC->IsMovingOnGround() && !bEnsnared && !bHeldForWorldBuild
+		&& !(Survival && Survival->bIsDead)
+		&& !UQRMountHusbandryComponent::RiddenBy(this) && !AQRDragSled::DraggedBy(this);
+}
+
+void AQRCharacter::HandlePronePressed()
+{
+	if (AreControlsLocked() || ShiftsStance()) return;
+	if (bProne)
+	{
+		LieFlat(false);
+		return;
+	}
+	if (AQRDragSled::DraggedBy(this))
+	{
+		NotifyHUD(NSLOCTEXT("QR", "ProneRoped", "Not with the rope in hand. F lets go."), EQRNote::Refused);
+		return;
+	}
+	if (!MayLieFlat()) return;
+	bSprintHeld = false;
+	LieFlat(true);
+}
+
+void AQRCharacter::LieFlat(bool bDown)
+{
+	SetProne(bDown);
+	if (!HasAuthority() && IsLocallyControlled()) Server_Prone(bDown);
+}
+
+void AQRCharacter::Server_Prone_Implementation(bool bDown)
+{
+	if (!bDown || MayLieFlat()) SetProne(bDown);
+}
+
+void AQRCharacter::SetProne(bool bDown)
+{
+	UCharacterMovementComponent* CMC = GetCharacterMovement();
+	const UCapsuleComponent* Cap = GetCapsuleComponent();
+	if (!CMC || !Cap || bDown == bProne) return;
+	CMC->SetCrouchedHalfHeight(bDown ? QRProne::HalfHeightCm : QRProne::CrouchHalfCm);
+	if (bIsCrouched)
+	{
+		// Already low: the engine only changes the height, and only with room for it.
+		CMC->Crouch(false);
+		if (!bDown && Cap->GetUnscaledCapsuleHalfHeight() < QRProne::CrouchHalfCm - 1.0f)
+		{
+			CMC->SetCrouchedHalfHeight(QRProne::HalfHeightCm);
+			if (IsLocallyControlled()) NotifyHUD(NSLOCTEXT("QR", "ProneNoRoom", "Too low to get up here."), EQRNote::Refused);
+			return;
+		}
+	}
+	else if (bDown) Crouch();
+	bProne = bDown;
+	if (const UWorld* W = GetWorld()) ProneShiftEnds = W->GetTimeSeconds() + QRProne::ShiftSeconds;
+	RefreshMovementSpeed();
+}
+
+void AQRCharacter::OnRep_Prone()
+{
+	// Somebody else's body: their crouch may have come a moment before or after.
+	UCharacterMovementComponent* CMC = GetCharacterMovement();
+	if (!CMC) return;
+	CMC->SetCrouchedHalfHeight(bProne ? QRProne::HalfHeightCm : QRProne::CrouchHalfCm);
+	if (bIsCrouched) CMC->Crouch(true);
+}
+
+void AQRCharacter::OnStartCrouch(float HalfHeightAdjust, float ScaledHalfHeightAdjust)
+{
+	Super::OnStartCrouch(HalfHeightAdjust, ScaledHalfHeightAdjust);
+	bProneShown = false;   // the engine has just put the figure back on its feet
+}
+
+void AQRCharacter::OnEndCrouch(float HalfHeightAdjust, float ScaledHalfHeightAdjust)
+{
+	Super::OnEndCrouch(HalfHeightAdjust, ScaledHalfHeightAdjust);
+	// Whatever stood them up (Shift, a saddle, dying) ends the lying as well.
+	if (UCharacterMovementComponent* CMC = GetCharacterMovement()) CMC->SetCrouchedHalfHeight(QRProne::CrouchHalfCm);
+	if (!bProne || GetLocalRole() == ROLE_SimulatedProxy) return;
+	bProne = false;
+	if (const UWorld* W = GetWorld()) ProneShiftEnds = W->GetTimeSeconds() + QRProne::ShiftSeconds;
+	RefreshMovementSpeed();
+}
+
+void AQRCharacter::ShowProne()
+{
+	USkeletalMeshComponent* Figure = GetMesh();
+	const UCapsuleComponent* Cap = GetCapsuleComponent();
+	if (!Figure || !Cap || (Survival && Survival->bIsDead)) return;
+	bProneShown = bProne;
+	FVector At = MeshBaseRelLocation;
+	FRotator Turned = MeshBaseRelRotation;
+	if (bProne)
+	{
+		// Face down, the head forward: the standing figure tipped over its toes.
+		At = FVector(-QRProne::BodyBehindCm, 0.0f, QRProne::BodyOverGround - Cap->GetUnscaledCapsuleHalfHeight());
+		Turned = (FRotator(-90.0f, 0.0f, 0.0f).Quaternion() * MeshBaseRelRotation.Quaternion()).Rotator();
+	}
+	else if (bIsCrouched) At.Z += GetDefaultHalfHeight() - Cap->GetUnscaledCapsuleHalfHeight();
+	Figure->SetRelativeLocationAndRotation(At, Turned);
+	// Between two updates from the host the figure is smoothed about this place.
+	CacheInitialMeshOffset(At, Turned);
 }
 
 void AQRCharacter::HandleJumpPressed()
@@ -204,6 +330,11 @@ void AQRCharacter::HandleJumpPressed()
 	{
 		if (bIsCrouched) UnCrouch();
 		else NotifyHUD(NSLOCTEXT("QR", "JumpRoped", "Not with the rope in hand. F lets go."), EQRNote::Refused);
+		return;
+	}
+	if (bProne || ShiftsStance())
+	{
+		if (bProne && !ShiftsStance()) LieFlat(false);
 		return;
 	}
 	// Try a vault first; fall through to a jump only if nothing is in the way.
@@ -257,7 +388,7 @@ void AQRCharacter::TickFootsteps(float DeltaTime)
 	// 0 at a walk, 1 at a sprint.
 	const float Pace = FMath::Clamp((Speed - WalkSpeed) / FMath::Max(SprintSpeed - WalkSpeed, 1.0f), 0.0f, 1.0f);
 	const EQRFootGait Gait = Pace > 0.66f ? EQRFootGait::Run : Pace > 0.33f ? EQRFootGait::Jog : EQRFootGait::Walk;
-	PlayStep(Gait, FMath::Lerp(0.6f, 1.0f, Pace) * (bIsCrouched ? 0.35f : 1.0f));
+	PlayStep(Gait, FMath::Lerp(0.6f, 1.0f, Pace) * (bProne ? 0.2f : bIsCrouched ? 0.35f : 1.0f));
 }
 
 void AQRCharacter::PlayStep(EQRFootGait Gait, float Volume)

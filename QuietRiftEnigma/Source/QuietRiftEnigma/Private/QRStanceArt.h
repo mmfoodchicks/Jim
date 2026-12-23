@@ -7,7 +7,7 @@
 // Tested by Tools/Tests/noise_rules.cpp.
 namespace QRStanceArt
 {
-	enum class Pose { Standing, Crouched, Riding, Hauling, Count };
+	enum class Pose { Standing, Crouched, Prone, Riding, Hauling, Count };
 
 	inline QRFieldArt::Canvas Figure(Pose Which)
 	{
@@ -31,6 +31,13 @@ namespace QRStanceArt
 			A.Line(18,34,30,36,3,White);
 			A.Line(30,36,27,44,2,White);
 			A.Line(17,34,13,44,2,White);
+			break;
+		case Pose::Prone:
+			A.Oval(39,27,5,5,White);
+			A.Line(33,31,17,35,4,White);
+			A.Line(33,33,38,40,2,White);
+			A.Line(16,35,4,38,3,White);
+			A.Line(3,43,44,43,1,White);
 			break;
 		case Pose::Riding:
 			A.Oval(22,6,4,4,White);

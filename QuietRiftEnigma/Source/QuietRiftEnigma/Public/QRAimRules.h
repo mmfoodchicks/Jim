@@ -118,13 +118,14 @@ namespace QRAimRules
 
 	// Degrees the point of aim drifts. Crouched and rested it is small; on
 	// the move, winded, or behind a 16x scope (design: "increased sway") more.
-	constexpr float SwayDegrees(float Zoom, bool bCrouched, float SpeedCmPerSec, float BreathLeft)
+	constexpr float SwayDegrees(float Zoom, bool bCrouched, float SpeedCmPerSec, float BreathLeft, bool bProne = false)
 	{
 		const float Breath = BreathLeft < 0.0f ? 0.0f : (BreathLeft > 1.0f ? 1.0f : BreathLeft);
 		const float Walk = SpeedCmPerSec > 0.0f ? (SpeedCmPerSec < 600.0f ? SpeedCmPerSec : 600.0f) / 350.0f : 0.0f;
 		float Sway = 0.11f;
 		if (Zoom >= 16.0f) Sway *= 1.35f;
-		if (bCrouched) Sway *= 0.6f;
+		if (bProne) Sway *= 0.3f;   // both elbows on the ground
+		else if (bCrouched) Sway *= 0.6f;
 		Sway *= (1.0f + 1.2f * Walk) * (1.0f + 1.5f * (1.0f - Breath));
 		return Sway < 0.9f ? Sway : 0.9f;
 	}

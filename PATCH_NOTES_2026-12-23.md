@@ -1,4 +1,4 @@
-# Quiet Rift: Enigma | Patch 0.8 (23 December 2026, second list)
+# Quiet Rift: Enigma | Patch 0.9 (23 December 2026, third list)
 
 Everything since the last build you made in Unreal (`0099a3c3`, 18 December).
 
@@ -7,9 +7,94 @@ and 121 rule tests. None of it has been built in Unreal or played yet. "Fixed" m
 fixed in the code. The part under "New since the first list" has not been reviewed by a
 second pair of eyes yet either.
 
-Contents: [New since the first list](#new-since-the-first-list) ·
+Contents: [New since the second list](#new-since-the-second-list) ·
+[New since the first list](#new-since-the-first-list) ·
 [1. What was fixed](#1-what-was-fixed-and-what-it-would-have-done) ·
 [2. What was added](#2-what-was-added) · [3. What is left](#3-what-is-left)
+
+---
+
+# New since the second list
+
+## Added
+
+**The start and the story**
+- **You wake inside the pod.** Pull the release, the lid flies off, you climb out. Open the
+  kit, bandage the cut, find daylight. Then three flares go up: yours, the survivors', and one
+  from the nearest camp. If you quit halfway you go on where you were.
+- **The last night.** After the council has decided, a storm and a raid come together, and
+  nobody sleeps through it.
+- **32 notes, logs and orders to find** at wrecks, caves, posts and Remnant sites. Read them
+  again in the journal.
+- **New names and a full text edit.** Director Graeme Imrie, a new crew, the moon Semele. Every
+  item has a description of its own now. All old lines beside the new ones:
+  `Docs/Writing/TEXT_CHANGES_2026-12-23.md`.
+
+**You**
+- **Easy, Normal, Hard,** chosen before a new game, changed in the pause menu.
+- **Lie down with Z.** Crawl, be harder to see, shoot steadier.
+- **Down in co-op.** A friend has three minutes to get you up (more on Easy, less on Hard). If everybody is down you wake a
+  day or two later and the camp has paid for it.
+- **Change any key, play with an Xbox controller.**
+- **Spare magazines.** Fill them in the pack and a reload takes about 70 % of the time.
+  Loading loose rounds takes longer than before.
+- **A red arc** shows the side you were hit from.
+- **A resin torch and a headlamp,** L to switch. Others see the light too.
+
+**The land**
+- **Eight caves you can walk into,** with ore, bad air and a roof that comes down if you dig too
+  much. Timber frames hold it.
+- **Country that is dangerous in good weather:** steam vents, ice, sinkholes with bad air, and
+  iron ground where your map wanders.
+- **Others get to the wrecks before you.** What lies open gets less as days pass. Locked rooms,
+  keys and story parts stay.
+
+**The camp**
+- **Water.** Everybody needs three litres a day. Casks, rain catchers, porters with buckets, a
+  cook who boils it.
+- **Homes differ.** Roof, fire, lamp, room and bed make a home rough, plain, good or fine.
+- **Camp fever,** a sickbed and a latrine.
+- **People with character:** 25 traits, a trade from before the crash, and an opinion of what
+  the camp does. Heads can be overwhelmed, vengeful, grieving, and six other things, each with
+  something you can do about it.
+- **A memorial** with the names of your dead, and a service.
+- **Survivors to find** at far wrecks, and strangers who come because your camp does well.
+- **Three small studies to choose from** instead of a fixed list.
+- **Stairs, a ladder,** and walls of stone, steel and composite that take the place of the old
+  one. The roof stays on.
+- **Machines wear and stop.** An engineer looks after them if there are parts.
+- **Rounds between two depots.** A porter walks them with a sled, an animal or the new hand
+  cart, and robbers know about it.
+- **102 of the 124 leader requests** can be asked now, 67 before. Drills, a change of guard, medics who
+  fetch the right medicine, stock wishes on a depot.
+- **A gun nest** for a guard and **a sentry turret** on the power grid.
+
+**Other people**
+- **Camps have people in them.** Guards on their round, a leader, and a fight if you want one.
+  A camp can be driven out.
+- **Director Imrie** stands in his camp. Make the capital angry and he sends his own guard. He
+  can be killed, or taken and made to call them off.
+- **Raiders give up** when they are hurt and alone. Send them home, hold them, ask them things,
+  or win them over.
+
+**Saving and screens**
+- The last eight autosaves are kept and listed in the main menu.
+- Esc closes the top screen only. Tame animals can be given a name.
+
+## Fixed
+
+| What was wrong | What you would have seen |
+|---|---|
+| The way into a house that stands at an angle was not found | One cabin in twenty has an owner who sleeps outside |
+| One lonely animal near the camp counted as a raid | Everybody drops their work and hides, morale falls |
+| People far out in a storm had nowhere to run to | They stand in acid rain |
+| The dog charged a hunter behind a wall again and again | Every 24 seconds, until the hunter leaves |
+| Contracts of other camps and orders before the Root Cause trip got lost in a load | The work is done, nobody pays |
+| A dead or held player could still act | You eat, build and trade while you lie there |
+| Bad air hurt without a word | You die in a cave and don't know of what |
+| Esc closed several screens, and some opened behind others | You press a key and nothing seems to happen |
+| Deleting a save left its autosaves behind | A deleted world is still in the list |
+| The Concordat's anger was counted and nobody read the number | You can do what you like to them |
 
 ---
 
@@ -223,9 +308,8 @@ The full numbers and a play-test list for each part are in `Audits/2026-12-22`.
 # 3. What is left
 
 - The first Unreal build and play test of all this. Expect some errors to fix. Paste them to me.
-- The full escape-pod scene at the start.
 - Real terrain. This one needs Unreal to prove anything.
-- Some leader requests and one side quest that name things the game only has since today.
-- Art, all of it with a stand-in today: [ART_NEEDED.md](ART_NEEDED.md). First-person hands
-  come first.
+- 22 of the 124 leader requests, which ask for things the game doesn't have.
+- Art, all of it with a stand-in today: [ART_NEEDED.md](ART_NEEDED.md).
 - The ATLAS tablet, last.
+- Your decisions: [DECISIONS_FOR_REVIEW.md](DECISIONS_FOR_REVIEW.md) lists what I chose for you.

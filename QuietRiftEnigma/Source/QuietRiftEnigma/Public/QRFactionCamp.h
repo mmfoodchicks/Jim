@@ -9,6 +9,7 @@
 
 class UStaticMeshComponent;
 class USphereComponent;
+class UQRCampPeople;
 class UQRCampSimComponent;
 class UQRLeaderComponent;
 class UQRFactionComponent;
@@ -58,6 +59,10 @@ public:
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "QR|Camp")
 	TObjectPtr<UQRCampSimComponent> Sim;
+
+	// Guards, walkers and the one who leads, while a player is near.
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "QR|Camp")
+	TObjectPtr<UQRCampPeople> Folk;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "QR|Camp")
 	TObjectPtr<UQRLeaderComponent> Leader;
@@ -110,6 +115,11 @@ public:
 	// The leader's raider left the field (died, got home, or was pulled
 	// by a load): they may lead a later raid if still alive.
 	void NoteLeaderLeftField() { bLeaderInField = false; }
+	// They put the gun down, and it is not decided what becomes of them.
+	void NoteLeaderOut() { bLeaderInField = true; }
+	// Led away as a prisoner, and home again (UQRCaptiveDirector).
+	void OnLeaderTaken();
+	void OnLeaderBack();
 
 	// What a loaded save says about this camp's leader. Dead: the same
 	// lasting state as OnLeaderDied, without the one-off hostility drop (the
@@ -203,6 +213,34 @@ public:
 	// Given up: no raids, nobody at the gate, and it never comes back.
 	bool HasFallen() const { return bFallen; }
 
+	// ── At home (UQRCampPeople) ──────────────────────────────────
+
+	// Server. The leader is here, not dead, held by us or out with a raid.
+	bool IsLeaderHome() const;
+	bool HasGateKeeper() const;
+	// Server. Those who fought for it have had enough. The camp is given up;
+	// the capital's garrison lays down its arms instead.
+	void DrivenOut(AQRCharacter* By);
+
+	// The Director (QRCampHome::Fate) and what became of his garrison. Only
+	// the capital's own camp uses these.
+	UPROPERTY(Replicated)
+	uint8 VossFate = 0;
+	UPROPERTY(Replicated)
+	bool bStoodDown = false;
+	int32 VossDay = 0;                    // the day it was decided
+	bool OnTerms() const;
+	void BreakTerms();
+	// Server. What becomes of him, and everybody is told.
+	void SettleVoss(uint8 Fate);
+	// The capital's camp in this world, or null.
+	static AQRFactionCamp* Garrison(const UObject* WorldContext);
+	// Its people leave the colony alone. False without a capital.
+	static bool CapitalAtPeace(const UObject* WorldContext);
+
+	// To the nearest living player on foot, cm. Very far when there is none.
+	double NearestPlayerCm() const;
+
 	void CaptureNeighbour(FQRCampSaveData& Out) const;
 	void RestoreNeighbour(const FQRCampSaveData& Data);
 
@@ -238,8 +276,7 @@ private:
 	bool bFallen = false;
 	int32 Leaving = 0;            // a bit per QRCamp::Why nobody has walked out over yet
 
-	// To the nearest living player on foot, cm. Very far when there is none.
-	double NearestPlayerCm() const;
+	void Fall(bool bDriven);
 	void TellPlayers(const FText& Line) const;
 
 	UPROPERTY(Transient) TObjectPtr<AQRCampEnvoy> Envoy;

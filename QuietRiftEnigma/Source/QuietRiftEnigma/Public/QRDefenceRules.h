@@ -399,11 +399,18 @@ namespace QRDefence
 
 	// ── Walls ───────────────────────────────────────────
 	enum class Piece { Other, Wall, Frame, Door, Half, Gate };
-	constexpr float Strength(Piece P, bool bStone, bool bPlated)
+	// What a piece is made of. The Math Bible's wall tiers (1400, 2200, 3200, 4200
+	// for timber to composite) against the timber wall of the Field Manual.
+	enum class Grade { Timber, Plated, Stone, Steel, Composite };
+	constexpr float Times(Grade G)
+	{
+		return G==Grade::Plated ? 1.6f : G==Grade::Stone ? 1.7f : G==Grade::Steel ? 2.5f : G==Grade::Composite ? 3.4f : 1.f;
+	}
+	constexpr float Strength(Piece P, Grade G)
 	{
 		const float Hp = P==Piece::Wall ? 650.f : P==Piece::Frame ? 600.f : P==Piece::Door ? 450.f :
 			P==Piece::Half ? 325.f : P==Piece::Gate ? 1100.f : 0.f;
-		return Hp*(bStone ? 1.7f : bPlated ? 1.6f : 1.f);
+		return Hp*Times(G);
 	}
 	// One swing with what they brought: hands and clubs, axes and bars, cutters.
 	constexpr float Blow(Tier T)

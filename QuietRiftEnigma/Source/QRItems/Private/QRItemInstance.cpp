@@ -8,6 +8,7 @@
 #include "QRCampFood.h"
 #include "QRFoodRules.h"
 #include "QRCartridgeRules.h"
+#include "QRMagazineRules.h"
 #include <string>
 
 void UQRItemInstance::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
@@ -168,8 +169,69 @@ FString UQRItemInstance::GetShownName() const
 	return Load == QRCartridge::ELoad::Good ? Name : FString(ANSI_TO_TCHAR(QRCartridge::Adjective(Load))) + TEXT(" ") + Name;
 }
 
+namespace QRItemMagazine
+{
+	static const QRMag::FKind* Of(const UQRItemInstance& Item)
+	{
+		return Item.Definition ? QRMag::Find(QRItemLoad::Id(Item.Definition->ItemId)) : nullptr;
+	}
+}
+
+float UQRItemInstance::GetMassKg() const
+{
+	if (!Definition) return 0.0f;
+	float Mass = Definition->MassKg * Quantity;
+	if (const int32 Rounds = RoundsInside())
+	{
+		const UQRItemDefinition* Round = UQRItemDefinition::FindById(RoundsOf());
+		if (Round) Mass += Round->MassKg * Rounds;
+	}
+	return Mass;
+}
+
+bool UQRItemInstance::IsMagazine() const { return QRItemMagazine::Of(*this) != nullptr; }
+
+int32 UQRItemInstance::RoundsInside() const
+{
+	const QRMag::FKind* Kind = QRItemMagazine::Of(*this);
+	return Kind ? QRMag::In(*Kind, LoadedRounds) : 0;
+}
+
+FName UQRItemInstance::RoundsOf() const
+{
+	const QRMag::FKind* Kind = QRItemMagazine::Of(*this);
+	if (!Kind) return NAME_None;
+	for (const FName& Word : FittedParts) if (Word.ToString().StartsWith(TEXT("AMO_"))) return Word;
+	return FName(ANSI_TO_TCHAR(Kind->Round));
+}
+
+void UQRItemInstance::SetRounds(int32 Count, FName RoundId, FName Load)
+{
+	const QRMag::FKind* Kind = QRItemMagazine::Of(*this);
+	if (!Kind) return;
+	LoadedRounds = FMath::Clamp(Count, 0, Kind->Holds);
+	FittedParts.RemoveAll([](const FName& Word) { return Word.ToString().StartsWith(TEXT("AMO_")); });
+	if (LoadedRounds > 0 && !RoundId.IsNone() && RoundId != FName(ANSI_TO_TCHAR(Kind->Round))) FittedParts.Add(RoundId);
+	SetLoad(LoadedRounds > 0 ? Load : FName(NAME_None));
+}
+
+FString UQRItemInstance::GetRoundsLabel() const
+{
+	const QRMag::FKind* Kind = QRItemMagazine::Of(*this);
+	return Kind ? FString::Printf(TEXT("%d/%d"), QRMag::In(*Kind, LoadedRounds), Kind->Holds) : FString();
+}
+
 FString UQRItemInstance::DescribeLoad() const
 {
+	if (const QRMag::FKind* Kind = QRItemMagazine::Of(*this))
+	{
+		const int32 Rounds = QRMag::In(*Kind, LoadedRounds);
+		if (Rounds <= 0) return FString::Printf(TEXT("Empty. It holds %d."), Kind->Holds);
+		const QRCartridge::ELoad How = QRCartridge::LoadOf(QRItemLoad::Id(GetLoad()));
+		const FString Name = FQRItemCatalog::DisplayNameOf(RoundsOf()).ToString();
+		return FString::Printf(TEXT("%d of %d: %s%s"), Rounds, Kind->Holds,
+			*(How == QRCartridge::ELoad::Good ? FString() : FString(ANSI_TO_TCHAR(QRCartridge::Adjective(How))) + TEXT(" ")), *Name);
+	}
 	const FName Word = GetLoad();
 	if (!IsCartridge() && (Word.IsNone() || LoadedRounds == 0)) return FString();
 	const FString What = ANSI_TO_TCHAR(QRCartridge::Explain(QRCartridge::LoadOf(QRItemLoad::Id(Word))));

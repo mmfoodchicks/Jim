@@ -75,7 +75,8 @@ namespace QRFood
 	{
 		return K == QRSick::EKind::Queasy ? "Queasy: safe water, rest or nullmint"
 			: K == QRSick::EKind::Worms ? "Cramps, always hungry: antiparasitic"
-			: K == QRSick::EKind::BadFood ? "Bad food: water and rest, or antibiotic" : "";
+			: K == QRSick::EKind::BadFood ? "Bad food: water and rest, or antibiotic"
+			: K == QRSick::EKind::Fever ? "Camp fever: water and rest, or antibiotic" : "";
 	}
 
 	// Parasites in a raw food without a poison of its own, or beside it. "" =
@@ -240,6 +241,9 @@ namespace QRFood
 				+ " of two days ago. It lasts for days. An antiparasitic drives them out.";
 		case QRSick::EKind::BadFood:
 			return (bWorse ? "The rotten " + Name + " comes back up, and it does not stop." : "The spoiled " + Name + " comes back up.")
+				+ " Drink safe water and rest, or take an antibiotic.";
+		case QRSick::EKind::Fever:
+			return std::string(bWorse ? "The fever climbs again." : "Shivers and a cough: camp fever, from somebody close to you.")
 				+ " Drink safe water and rest, or take an antibiotic.";
 		default: return "";
 		}

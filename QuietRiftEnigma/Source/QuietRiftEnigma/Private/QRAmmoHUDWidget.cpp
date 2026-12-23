@@ -8,6 +8,7 @@
 #include "QRItemInstance.h"
 #include "QRItemDefinition.h"
 #include "QRTypes.h"
+#include "QRKeys.h"
 #include "Blueprint/WidgetTree.h"
 #include "Components/CanvasPanel.h"
 #include "Components/CanvasPanelSlot.h"
@@ -225,15 +226,19 @@ void UQRAmmoHUDWidget::RefreshAll()
 		FString R;
 		if (bHasMag)
 		{
+			// Loose rounds, and what lies ready in spare magazines.
+			int32 InSpares = 0;
+			const int32 Spares = Weapon->IsAmmoFree() ? 0 : Weapon->CountSpareMagazines(InSpares);
 			R = Weapon->IsAmmoFree()
 				? FString(TEXT("/ \u221E"))
-				: FString::Printf(TEXT("/ %d"), Weapon->GetReserveAmmo());
+				: FString::Printf(TEXT("/ %d"), Weapon->GetReserveAmmo() + InSpares);
+			if (Spares > 0) R += FString::Printf(TEXT("   %d %s"), Spares, Spares == 1 ? TEXT("magazine") : TEXT("magazines"));
 		}
 		if (Weapon->FoulingFactor > QRCombatRules::FoulingGrace) R += TEXT("   fouled");
 		// The arrow on the string, or rounds that are not plain good ones.
 		if (const FString Kind = Weapon->GetKindNote().ToString(); !Kind.IsEmpty()) R += TEXT("   ") + Kind;
 		// The count is gone while jammed: say how to get it back.
 		if (Weapon->bIsJammed) R = Weapon->IsClearingJam() ? TEXT("Clearing the jam") : TEXT("Press R to clear");
-		ReserveText->SetText(FText::FromString(R));
+		ReserveText->SetText(FText::FromString(QRKeys::Say(R)));
 	}
 }

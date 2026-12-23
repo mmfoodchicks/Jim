@@ -363,7 +363,7 @@ void UQRMissionQuests::KeepRoads()
 		{
 			if (FVector::Dist2D(It->GetActorLocation(), Half) > QRTask::HalfwayM * 100.0) continue;
 			bLight |= It->PlanId() == AQRFramePiece::LampId() && !It->LampOff();
-			bBunk |= It->PlanId() == AQRFramePiece::BunkId();
+			bBunk |= AQRFramePiece::IsBed(It->PlanId());
 		}
 		if (bLight && bBunk) LitRoads.Add(Half);
 	}
@@ -587,7 +587,7 @@ float UQRMissionQuests::Lacks(const QRTask::Case& Case, FQRErrand& E) const
 		for (const QRMicro::Def& Def : QRMicro::Table)
 		{
 			const FName Study(ANSI_TO_TCHAR(Def.Id));
-			if (!Def.Live || !QRMicro::CanBuy(Def, Mode->Research->GetMicroResearchStacks(Study), Mode->Research->IsMicroPaid(Study))) continue;
+			if (!Def.Live || !Mode->Research->IsStudyOffered(Study) || !QRMicro::CanBuy(Def, Mode->Research->GetMicroResearchStacks(Study), Mode->Research->IsMicroPaid(Study))) continue;
 			const std::string_view Stat(Def.Stat);
 			const bool bNow = (Stat == "FoodSpoilRateReduction" && bRots) || (Stat == "MedicineEffectivenessBonus" && bHurt)
 				|| ((Stat == "PatrolDetectionRadius" || Stat == "RaidDetectionLeadTime") && bRaided) || (Stat == "FuelConsumptionReduction" && bShort)

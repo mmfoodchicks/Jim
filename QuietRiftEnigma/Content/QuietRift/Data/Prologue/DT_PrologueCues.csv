@@ -1,57 +1,57 @@
 ---,Bus,Speaker,Subtitle,Sound,SoundB,FallbackSeconds,VolumeDb,bLoop,bDuckOthers,bAttachToSource
-REY_S00_01,PA,CRW_REYES,"Six-one-four. Sergeant First Class Reyes, Colonial Security. For the next twenty minutes I am the most important person in your life.",/Game/QuietRift/Audio/Prologue/VO/VO_REY_S00_01.VO_REY_S00_01,,0,0,False,True,False
-REY_S00_02,PA,CRW_REYES,This is the Standard Readiness Assessment. The crew call it the Rat Run. Fourteen stations. None of them are hard. All of them are mandatory.,/Game/QuietRift/Audio/Prologue/VO/VO_REY_S00_02.VO_REY_S00_02,,0,0,False,True,False
-REY_S00_03,PA,CRW_REYES,"Nobody goes back in a cradle until I've seen them walk, run, climb, eat and shoot straight. Yellow pad. Now.",/Game/QuietRift/Audio/Prologue/VO/VO_REY_S00_03.VO_REY_S00_03,,0,0,False,True,False
-REY_S01_IN,PA,CRW_REYES,Walk to the yellow pad. Then look at each light as it comes on. Left. Up. Right.,/Game/QuietRift/Audio/Prologue/VO/VO_REY_S01_IN.VO_REY_S01_IN,,0,0,False,True,False
-REY_S01_OK,PA,CRW_REYES,Eyes work. Legs work. Strong start.,/Game/QuietRift/Audio/Prologue/VO/VO_REY_S01_OK.VO_REY_S01_OK,,0,0,False,True,False
-REY_S01_HINT,PA,CRW_REYES,"The lights, six-one-four. West wall, ceiling, east wall.",/Game/QuietRift/Audio/Prologue/VO/VO_REY_S01_HINT.VO_REY_S01_HINT,,0,0,False,True,False
-REY_S02_IN,PA,CRW_REYES,"Twenty metres in four and a half seconds. That's a sprint, not a jog. Watch your stamina. The ring will lie to you about how fit you are.",/Game/QuietRift/Audio/Prologue/VO/VO_REY_S02_IN.VO_REY_S02_IN,,0,0,False,True,False
-REY_S02_FAIL,PA,CRW_REYES,"Too slow. Seven years asleep, I'll allow it. Go again.",/Game/QuietRift/Audio/Prologue/VO/VO_REY_S02_FAIL.VO_REY_S02_FAIL,,0,0,False,True,False
-REY_S02_OK,PA,CRW_REYES,That'll do. Breathe through it.,/Game/QuietRift/Audio/Prologue/VO/VO_REY_S02_OK.VO_REY_S02_OK,,0,0,False,True,False
-REY_S03_IN,PA,CRW_REYES,Gap. One point eight metres. The foam pit is for people who don't jump. Don't be one of them.,/Game/QuietRift/Audio/Prologue/VO/VO_REY_S03_IN.VO_REY_S03_IN,,0,0,False,True,False
-REY_S03_FAIL,PA,CRW_REYES,Foam pit. Ladder's on your right. Nobody saw that. I saw that.,/Game/QuietRift/Audio/Prologue/VO/VO_REY_S03_FAIL.VO_REY_S03_FAIL,,0,0,False,True,False
-REY_S03_OK,PA,CRW_REYES,Clean.,/Game/QuietRift/Audio/Prologue/VO/VO_REY_S03_OK.VO_REY_S03_OK,,0,0,False,True,False
-REY_S04_IN,PA,CRW_REYES,A hundred and ten centimetres. Too high to jump flat. Go at it and climb.,/Game/QuietRift/Audio/Prologue/VO/VO_REY_S04_IN.VO_REY_S04_IN,,0,0,False,True,False
-REY_S04_HINT,PA,CRW_REYES,"Jump at the edge, not before it. Let your hands do the work.",/Game/QuietRift/Audio/Prologue/VO/VO_REY_S04_HINT.VO_REY_S04_HINT,,0,0,False,True,False
-REY_S04_OK,PA,CRW_REYES,There it is.,/Game/QuietRift/Audio/Prologue/VO/VO_REY_S04_OK.VO_REY_S04_OK,,0,0,False,True,False
-REY_S05_IN,PA,CRW_REYES,"Duct. One point two metres of clearance, six long. Doctor Sato has failed this station twice, and she is seventy-two. Do not let her beat you.",/Game/QuietRift/Audio/Prologue/VO/VO_REY_S05_IN.VO_REY_S05_IN,,0,0,False,True,False
-REY_S05_HINT,PA,CRW_REYES,Crouch before you go in. You can't fold in half once you're stuck.,/Game/QuietRift/Audio/Prologue/VO/VO_REY_S05_HINT.VO_REY_S05_HINT,,0,0,False,True,False
-REY_S05_OK,PA,CRW_REYES,Sato's going to hate you.,/Game/QuietRift/Audio/Prologue/VO/VO_REY_S05_OK.VO_REY_S05_OK,,0,0,False,True,False
-REY_S06_IN,PA,CRW_REYES,"Without stepping out from that wall, read me the three numbers on the placards behind it.",/Game/QuietRift/Audio/Prologue/VO/VO_REY_S06_IN.VO_REY_S06_IN,,0,0,False,True,False
-REY_S06_HINT,PA,CRW_REYES,Lean. Don't step. Your feet stay behind the wall.,/Game/QuietRift/Audio/Prologue/VO/VO_REY_S06_HINT.VO_REY_S06_HINT,,0,0,False,True,False
-REY_S06_OK,PA,CRW_REYES,Seven. Two. Nine. You'll want that habit on the ground.,/Game/QuietRift/Audio/Prologue/VO/VO_REY_S06_OK.VO_REY_S06_OK,,0,0,False,True,False
-REY_S07_IN,PA,CRW_REYES,Issue locker. Ration and canteen. Thumb on the plate to sign for them.,/Game/QuietRift/Audio/Prologue/VO/VO_REY_S07_IN.VO_REY_S07_IN,,0,0,False,True,False
-REY_S07_OK,PA,CRW_REYES,Everything in that locker has a serial number. So do you.,/Game/QuietRift/Audio/Prologue/VO/VO_REY_S07_OK.VO_REY_S07_OK,,0,0,False,True,False
-REY_S08_IN,PA,CRW_REYES,Open your pack. Know where everything lives before you need it in the dark.,/Game/QuietRift/Audio/Prologue/VO/VO_REY_S08_IN.VO_REY_S08_IN,,0,0,False,True,False
-REY_S08_OK,PA,CRW_REYES,Close it. Now you know.,/Game/QuietRift/Audio/Prologue/VO/VO_REY_S08_OK.VO_REY_S08_OK,,0,0,False,True,False
-REY_S09_IN,PA,CRW_REYES,"Seven years on a drip and your stomach has forgotten what it's for. Doctor's orders, nothing after nineteen hundred, so eat now. Ration, then water. Slowly.",/Game/QuietRift/Audio/Prologue/VO/VO_REY_S09_IN.VO_REY_S09_IN,,0,0,False,True,False
-REY_S09_OK,PA,CRW_REYES,Look at that. A digestive system.,/Game/QuietRift/Audio/Prologue/VO/VO_REY_S09_OK.VO_REY_S09_OK,,0,0,False,True,False
-REY_S10_IN,PA,CRW_REYES,"Range. This lane runs fore and aft, along the spin axis. Fire across the ring and it turns under your round, twenty centimetres over fifteen metres. The hull is not a backstop.",/Game/QuietRift/Audio/Prologue/VO/VO_REY_S10_IN.VO_REY_S10_IN,,0,0,False,True,False
-REY_S10_IN2,PA,CRW_REYES,"Frangible rounds. Even so. Five hits, at least one aimed, and reload before you run dry, not after.",/Game/QuietRift/Audio/Prologue/VO/VO_REY_S10_IN2.VO_REY_S10_IN2,,0,0,False,True,False
-REY_S10_RESUP,PA,CRW_REYES,Out? I've restocked the rack. The Authority is billing you.,/Game/QuietRift/Audio/Prologue/VO/VO_REY_S10_RESUP.VO_REY_S10_RESUP,,0,0,False,True,False
-REY_S10_OK,PA,CRW_REYES,Holster it. It stays here.,/Game/QuietRift/Audio/Prologue/VO/VO_REY_S10_OK.VO_REY_S10_OK,,0,0,False,True,False
-REY_S10_STRIP,PA,CRW_REYES,Range weapons don't leave the range.,/Game/QuietRift/Audio/Prologue/VO/VO_REY_S10_STRIP.VO_REY_S10_STRIP,,0,0,False,True,False
-REY_S11_IN,PA,CRW_REYES,"Crash axe. Every corridor has one behind red glass. If a pressure door jams, you don't go through the door. You go through the panel beside it. Three strikes.",/Game/QuietRift/Audio/Prologue/VO/VO_REY_S11_IN.VO_REY_S11_IN,,0,0,False,True,False
-REY_S11_OK,PA,CRW_REYES,Door's open. Somebody lives.,/Game/QuietRift/Audio/Prologue/VO/VO_REY_S11_OK.VO_REY_S11_OK,,0,0,False,True,False
-REY_S11_STRIP,PA,CRW_REYES,Back behind the glass.,/Game/QuietRift/Audio/Prologue/VO/VO_REY_S11_STRIP.VO_REY_S11_STRIP,,0,0,False,True,False
-REY_S12_IN,PA,CRW_REYES,Open your log. Everything you study goes in there. Out there it's the only memory you can trust.,/Game/QuietRift/Audio/Prologue/VO/VO_REY_S12_IN.VO_REY_S12_IN,,0,0,False,True,False
-REY_S12_OK,PA,CRW_REYES,Good. Write things down. People forget. Logs don't.,/Game/QuietRift/Audio/Prologue/VO/VO_REY_S12_OK.VO_REY_S12_OK,,0,0,False,True,False
-REY_S13_IN,PA,CRW_REYES,"If you ever need the world to wait, know where your pause is. Out there the world won't wait, so don't make a habit of it.",/Game/QuietRift/Audio/Prologue/VO/VO_REY_S13_IN.VO_REY_S13_IN,,0,0,False,True,False
-REY_S13_OK,PA,CRW_REYES,And back. Up the stairs. Sign-off.,/Game/QuietRift/Audio/Prologue/VO/VO_REY_S13_OK.VO_REY_S13_OK,,0,0,False,True,False
-REY_S14_01,PA,CRW_REYES,"Six-one-four, you are fit for descent. Don't make me regret it.",/Game/QuietRift/Audio/Prologue/VO/VO_REY_S14_01.VO_REY_S14_01,,0,0,False,True,False
-REY_S14_02,PA,CRW_REYES,"Go see the doctor. Despin is at twenty-one hundred. If you're not strapped in when the stars stop, you'll be on the ceiling.",/Game/QuietRift/Audio/Prologue/VO/VO_REY_S14_02.VO_REY_S14_02,,0,0,False,True,False
-REY_SKIP,PA,CRW_REYES,"If it isn't clicking, open your pause menu and I'll mark this one done. I won't tell Sato.",/Game/QuietRift/Audio/Prologue/VO/VO_REY_SKIP.VO_REY_SKIP,,0,0,False,True,False
+REY_S00_01,PA,CRW_MATOS,"Six-one-four. Sergeant First Class Matos, Colonial Security. I have you for twenty minutes and Group D is already in the corridor.",/Game/QuietRift/Audio/Prologue/VO/VO_REY_S00_01.VO_REY_S00_01,,0,0,False,True,False
+REY_S00_02,PA,CRW_MATOS,"This is the Standard Readiness Assessment. The crew call it the Rat Run. Fourteen stations, and you do all of them.",/Game/QuietRift/Audio/Prologue/VO/VO_REY_S00_02.VO_REY_S00_02,,0,0,False,True,False
+REY_S00_03,PA,CRW_MATOS,"Nobody goes back in a cradle until I've seen them walk, run, climb, eat and shoot. Yellow pad. Now.",/Game/QuietRift/Audio/Prologue/VO/VO_REY_S00_03.VO_REY_S00_03,,0,0,False,True,False
+REY_S01_IN,PA,CRW_MATOS,Walk to the yellow pad. Then look at each light as it comes on. Left. Up. Right.,/Game/QuietRift/Audio/Prologue/VO/VO_REY_S01_IN.VO_REY_S01_IN,,0,0,False,True,False
+REY_S01_OK,PA,CRW_MATOS,Eyes work. Legs work. Strong start.,/Game/QuietRift/Audio/Prologue/VO/VO_REY_S01_OK.VO_REY_S01_OK,,0,0,False,True,False
+REY_S01_HINT,PA,CRW_MATOS,"The lights, six-one-four. West wall, ceiling, east wall.",/Game/QuietRift/Audio/Prologue/VO/VO_REY_S01_HINT.VO_REY_S01_HINT,,0,0,False,True,False
+REY_S02_IN,PA,CRW_MATOS,"Twenty metres in four and a half seconds. You'll have to sprint. Watch your stamina. The ring will lie to you about how fit you are.",/Game/QuietRift/Audio/Prologue/VO/VO_REY_S02_IN.VO_REY_S02_IN,,0,0,False,True,False
+REY_S02_FAIL,PA,CRW_MATOS,"Too slow. Seven years asleep, I'll allow it. Go again.",/Game/QuietRift/Audio/Prologue/VO/VO_REY_S02_FAIL.VO_REY_S02_FAIL,,0,0,False,True,False
+REY_S02_OK,PA,CRW_MATOS,That'll do. Breathe through it.,/Game/QuietRift/Audio/Prologue/VO/VO_REY_S02_OK.VO_REY_S02_OK,,0,0,False,True,False
+REY_S03_IN,PA,CRW_MATOS,Gap. One point eight metres. Run at it. The foam's there for people who stop to think.,/Game/QuietRift/Audio/Prologue/VO/VO_REY_S03_IN.VO_REY_S03_IN,,0,0,False,True,False
+REY_S03_FAIL,PA,CRW_MATOS,Foam pit. Ladder's on your right.,/Game/QuietRift/Audio/Prologue/VO/VO_REY_S03_FAIL.VO_REY_S03_FAIL,,0,0,False,True,False
+REY_S03_OK,PA,CRW_MATOS,Clean.,/Game/QuietRift/Audio/Prologue/VO/VO_REY_S03_OK.VO_REY_S03_OK,,0,0,False,True,False
+REY_S04_IN,PA,CRW_MATOS,A hundred and ten centimetres. Too high to jump flat. Go at it and climb.,/Game/QuietRift/Audio/Prologue/VO/VO_REY_S04_IN.VO_REY_S04_IN,,0,0,False,True,False
+REY_S04_HINT,PA,CRW_MATOS,"Jump at the edge, not before it. Let your hands do the work.",/Game/QuietRift/Audio/Prologue/VO/VO_REY_S04_HINT.VO_REY_S04_HINT,,0,0,False,True,False
+REY_S04_OK,PA,CRW_MATOS,There it is.,/Game/QuietRift/Audio/Prologue/VO/VO_REY_S04_OK.VO_REY_S04_OK,,0,0,False,True,False
+REY_S05_IN,PA,CRW_MATOS,"Duct. One point two metres of clearance, six long. Doctor Onodera has failed this one twice. She's seventy-two and she's coming back tomorrow.",/Game/QuietRift/Audio/Prologue/VO/VO_REY_S05_IN.VO_REY_S05_IN,,0,0,False,True,False
+REY_S05_HINT,PA,CRW_MATOS,Crouch before you go in. You can't fold in half once you're stuck.,/Game/QuietRift/Audio/Prologue/VO/VO_REY_S05_HINT.VO_REY_S05_HINT,,0,0,False,True,False
+REY_S05_OK,PA,CRW_MATOS,Onodera's going to hate you.,/Game/QuietRift/Audio/Prologue/VO/VO_REY_S05_OK.VO_REY_S05_OK,,0,0,False,True,False
+REY_S06_IN,PA,CRW_MATOS,"Without stepping out from that wall, read me the three numbers on the placards behind it.",/Game/QuietRift/Audio/Prologue/VO/VO_REY_S06_IN.VO_REY_S06_IN,,0,0,False,True,False
+REY_S06_HINT,PA,CRW_MATOS,Lean. Don't step. Your feet stay behind the wall.,/Game/QuietRift/Audio/Prologue/VO/VO_REY_S06_HINT.VO_REY_S06_HINT,,0,0,False,True,False
+REY_S06_OK,PA,CRW_MATOS,Seven. Two. Nine. You'll want that habit on the ground.,/Game/QuietRift/Audio/Prologue/VO/VO_REY_S06_OK.VO_REY_S06_OK,,0,0,False,True,False
+REY_S07_IN,PA,CRW_MATOS,Issue locker. Ration and canteen. Thumb on the plate to sign for them.,/Game/QuietRift/Audio/Prologue/VO/VO_REY_S07_IN.VO_REY_S07_IN,,0,0,False,True,False
+REY_S07_OK,PA,CRW_MATOS,"If you lose the canteen, there's a form. Don't lose the canteen.",/Game/QuietRift/Audio/Prologue/VO/VO_REY_S07_OK.VO_REY_S07_OK,,0,0,False,True,False
+REY_S08_IN,PA,CRW_MATOS,Open your pack. Know where everything lives before you need it in the dark.,/Game/QuietRift/Audio/Prologue/VO/VO_REY_S08_IN.VO_REY_S08_IN,,0,0,False,True,False
+REY_S08_OK,PA,CRW_MATOS,Close it.,/Game/QuietRift/Audio/Prologue/VO/VO_REY_S08_OK.VO_REY_S08_OK,,0,0,False,True,False
+REY_S09_IN,PA,CRW_MATOS,"Seven years on a drip and your stomach has forgotten what it's for. Doctor's orders, nothing after nineteen hundred, so eat now. Ration, then water. Slowly.",/Game/QuietRift/Audio/Prologue/VO/VO_REY_S09_IN.VO_REY_S09_IN,,0,0,False,True,False
+REY_S09_OK,PA,CRW_MATOS,Good. Sit a second if it wants to come back up.,/Game/QuietRift/Audio/Prologue/VO/VO_REY_S09_OK.VO_REY_S09_OK,,0,0,False,True,False
+REY_S10_IN,PA,CRW_MATOS,"Range. This lane runs fore and aft, along the spin axis. Fire across the ring and it turns under your round, twenty centimetres over fifteen metres. The hull is not a backstop.",/Game/QuietRift/Audio/Prologue/VO/VO_REY_S10_IN.VO_REY_S10_IN,,0,0,False,True,False
+REY_S10_IN2,PA,CRW_MATOS,"Frangible rounds. Even so. Five hits, at least one aimed, and reload before you run dry, not after.",/Game/QuietRift/Audio/Prologue/VO/VO_REY_S10_IN2.VO_REY_S10_IN2,,0,0,False,True,False
+REY_S10_RESUP,PA,CRW_MATOS,Out? I've restocked the rack. The Authority is billing you.,/Game/QuietRift/Audio/Prologue/VO/VO_REY_S10_RESUP.VO_REY_S10_RESUP,,0,0,False,True,False
+REY_S10_OK,PA,CRW_MATOS,Holster it. It stays here.,/Game/QuietRift/Audio/Prologue/VO/VO_REY_S10_OK.VO_REY_S10_OK,,0,0,False,True,False
+REY_S10_STRIP,PA,CRW_MATOS,Range weapons don't leave the range.,/Game/QuietRift/Audio/Prologue/VO/VO_REY_S10_STRIP.VO_REY_S10_STRIP,,0,0,False,True,False
+REY_S11_IN,PA,CRW_MATOS,"Crash axe. Every corridor has one behind red glass. If a pressure door jams, you don't go through the door. You go through the panel beside it. Three strikes.",/Game/QuietRift/Audio/Prologue/VO/VO_REY_S11_IN.VO_REY_S11_IN,,0,0,False,True,False
+REY_S11_OK,PA,CRW_MATOS,Door's open. Good.,/Game/QuietRift/Audio/Prologue/VO/VO_REY_S11_OK.VO_REY_S11_OK,,0,0,False,True,False
+REY_S11_STRIP,PA,CRW_MATOS,Back behind the glass.,/Game/QuietRift/Audio/Prologue/VO/VO_REY_S11_STRIP.VO_REY_S11_STRIP,,0,0,False,True,False
+REY_S12_IN,PA,CRW_MATOS,Open your log. Anything you study goes in there. Write it down while you're looking at it.,/Game/QuietRift/Audio/Prologue/VO/VO_REY_S12_IN.VO_REY_S12_IN,,0,0,False,True,False
+REY_S12_OK,PA,CRW_MATOS,Good. I still write down what I had for breakfast.,/Game/QuietRift/Audio/Prologue/VO/VO_REY_S12_OK.VO_REY_S12_OK,,0,0,False,True,False
+REY_S13_IN,PA,CRW_MATOS,"There's a pause on your handset. Find it now, so you're not looking for it later.",/Game/QuietRift/Audio/Prologue/VO/VO_REY_S13_IN.VO_REY_S13_IN,,0,0,False,True,False
+REY_S13_OK,PA,CRW_MATOS,And back. Up the stairs. Sign-off.,/Game/QuietRift/Audio/Prologue/VO/VO_REY_S13_OK.VO_REY_S13_OK,,0,0,False,True,False
+REY_S14_01,PA,CRW_MATOS,"Six-one-four, you are fit for descent. I'm putting you down as adequate.",/Game/QuietRift/Audio/Prologue/VO/VO_REY_S14_01.VO_REY_S14_01,,0,0,False,True,False
+REY_S14_02,PA,CRW_MATOS,"Go see the doctor. Despin is at twenty-one hundred. If you're not strapped in when the stars stop, you'll be on the ceiling.",/Game/QuietRift/Audio/Prologue/VO/VO_REY_S14_02.VO_REY_S14_02,,0,0,False,True,False
+REY_SKIP,PA,CRW_MATOS,"If it isn't clicking, open your pause menu and I'll mark this one done. I won't tell Onodera.",/Game/QuietRift/Audio/Prologue/VO/VO_REY_SKIP.VO_REY_SKIP,,0,0,False,True,False
 ORA_PA_01,PA,ORA,"Attention, Group C. The Readiness Assessment is open in Rib B5, the Well.",/Game/QuietRift/Audio/Prologue/VO/VO_ORA_PA_01.VO_ORA_PA_01,,0,0,False,True,False
-ORA_PA_02,PA,ORA,Range to Tharsis Four: sixty-eight thousand kilometres. Moon orbit insertion is scheduled for zero zero forty-one.,/Game/QuietRift/Audio/Prologue/VO/VO_ORA_PA_02.VO_ORA_PA_02,,0,0,False,True,False
+ORA_PA_02,PA,ORA,Range to Semele: sixty-eight thousand kilometres. Moon orbit insertion is scheduled for zero zero forty-one.,/Game/QuietRift/Audio/Prologue/VO/VO_ORA_PA_02.VO_ORA_PA_02,,0,0,False,True,False
 ORA_PA_03,PA,ORA,Galley Three closes at nineteen hundred.,/Game/QuietRift/Audio/Prologue/VO/VO_ORA_PA_03.VO_ORA_PA_03,,0,0,False,True,False
 ORA_PA_04,PA,ORA,Ring B despin begins at twenty-one hundred. All passengers to cradles by twenty fifty.,/Game/QuietRift/Audio/Prologue/VO/VO_ORA_PA_04.VO_ORA_PA_04,,0,0,False,True,False
 ORA_PA_05,PA,ORA,Reminder. Rib B6 is a restricted section.,/Game/QuietRift/Audio/Prologue/VO/VO_ORA_PA_05.VO_ORA_PA_05,,0,0,False,True,False
 ORA_POST_01,PA,ORA,"Passenger six-one-four, Readiness Assessment complete. Please report to Cryo Bay C, cradle six-one-four.",/Game/QuietRift/Audio/Prologue/VO/VO_ORA_POST_01.VO_ORA_POST_01,,0,0,False,True,False
 ORA_POST_02,PA,ORA,"Passenger six-one-four, despin in fifteen minutes. Please report to Cryo Bay C.",/Game/QuietRift/Audio/Prologue/VO/VO_ORA_POST_02.VO_ORA_POST_02,,0,0,False,True,False
 ORA_POST_03,PA,ORA,Six-one-four. The doctor is waiting.,/Game/QuietRift/Audio/Prologue/VO/VO_ORA_POST_03.VO_ORA_POST_03,,0,0,False,True,False
-OKA_POD_01,VO,CRW_OKAFOR,Arms in. Good.,/Game/QuietRift/Audio/Prologue/VO/VO_OKA_POD_01.VO_OKA_POD_01,,1.0,0,False,True,False
-OKA_POD_02,VO,CRW_OKAFOR,"Deep breath for me, {name}.",/Game/QuietRift/Audio/Prologue/VO/VO_OKA_POD_02.VO_OKA_POD_02,,1.4,0,False,True,False
-OKA_POD_03,VO,CRW_OKAFOR,"Next time you open your eyes, there'll be a whole new sky out that window. I'll be right behind you.",/Game/QuietRift/Audio/Prologue/VO/VO_OKA_POD_03.VO_OKA_POD_03,,2.9,0,False,True,False
+OKA_POD_01,VO,CRW_UMEH,Arms in. Good.,/Game/QuietRift/Audio/Prologue/VO/VO_OKA_POD_01.VO_OKA_POD_01,,1.0,0,False,True,False
+OKA_POD_02,VO,CRW_UMEH,"Deep breath for me, {name}.",/Game/QuietRift/Audio/Prologue/VO/VO_OKA_POD_02.VO_OKA_POD_02,,1.4,0,False,True,False
+OKA_POD_03,VO,CRW_UMEH,"Next time you open your eyes there'll be a different sky in that window. I'm in six-one-two, right behind you.",/Game/QuietRift/Audio/Prologue/VO/VO_OKA_POD_03.VO_OKA_POD_03,,2.9,0,False,True,False
 ORA_POD_01,VO,ORA,Cradle six-one-four. Occupant secure.,/Game/QuietRift/Audio/Prologue/VO/VO_ORA_POD_01.VO_ORA_POD_01,,1.9,0,False,True,False
 ORA_POD_02,VO,ORA,Beginning sedation. You may feel cold in your hand.,/Game/QuietRift/Audio/Prologue/VO/VO_ORA_POD_02.VO_ORA_POD_02,,2.4,0,False,True,False
 ORA_POD_03,VO,ORA,Sleep well. I'll wake you in orbit.,/Game/QuietRift/Audio/Prologue/VO/VO_ORA_POD_03.VO_ORA_POD_03,,2.4,0,False,True,False
@@ -60,8 +60,8 @@ ORA_DESPIN_02,PA,ORA,Despin complete. Ring B is at rest.,/Game/QuietRift/Audio/P
 ORA_ALM_01,VO,ORA,Collision warning. Collision warning.,/Game/QuietRift/Audio/Prologue/VO/VO_ORA_ALM_01.VO_ORA_ALM_01,,1.9,0,False,True,False
 ORA_ALM_02,VO,ORA,Emergency arousal. Sedation reversal administered.,/Game/QuietRift/Audio/Prologue/VO/VO_ORA_ALM_02.VO_ORA_ALM_02,,2.8,0,False,True,False
 ORA_ALM_03,VO,ORA,"Debris track inbound. Contact in eighteen seconds. All hands, brace for impact.",/Game/QuietRift/Audio/Prologue/VO/VO_ORA_ALM_03.VO_ORA_ALM_03,,3.9,0,False,True,False
-OKA_POD_04,Intercom,CRW_OKAFOR,"Breathe with me, {name}. In. Out. Look at me, not the window.",/Game/QuietRift/Audio/Prologue/VO/VO_OKA_POD_04.VO_OKA_POD_04,,3.8,0,False,True,False
-REY_POD_01,Intercom,CRW_REYES,Heads back! Chins down! Hands on the bar!,/Game/QuietRift/Audio/Prologue/VO/VO_REY_POD_01.VO_REY_POD_01,,2.6,0,False,True,False
+OKA_POD_04,Intercom,CRW_UMEH,"Breathe with me, {name}. In. Out. Look at me, not the window.",/Game/QuietRift/Audio/Prologue/VO/VO_OKA_POD_04.VO_OKA_POD_04,,3.8,0,False,True,False
+REY_POD_01,Intercom,CRW_MATOS,Heads back! Chins down! Hands on the bar!,/Game/QuietRift/Audio/Prologue/VO/VO_REY_POD_01.VO_REY_POD_01,,2.6,0,False,True,False
 ORA_ALM_04,VO,ORA,Impact imminent. Brace. Brace. Brace.,/Game/QuietRift/Audio/Prologue/VO/VO_ORA_ALM_04.VO_ORA_ALM_04,,4.2,0,False,True,False
 PLY_HYPER,PlayerVO,PLAYER,[breathing fast],/Game/QuietRift/Audio/Prologue/VO/Player/VO_PLY_HYPER_A.VO_PLY_HYPER_A,/Game/QuietRift/Audio/Prologue/VO/Player/VO_PLY_HYPER_B.VO_PLY_HYPER_B,12.0,0,True,False,False
 PLY_NO_01,PlayerVO,PLAYER,"No. No, no, no.",/Game/QuietRift/Audio/Prologue/VO/Player/VO_PLY_NO_01_A.VO_PLY_NO_01_A,/Game/QuietRift/Audio/Prologue/VO/Player/VO_PLY_NO_01_B.VO_PLY_NO_01_B,1.5,0,False,False,False
@@ -89,7 +89,7 @@ POD_W_02,VO,POD,Occupant: alive.,/Game/QuietRift/Audio/Prologue/VO/VO_POD_W_02.V
 POD_W_03,VO,POD,Lid actuators failed. Use manual release.,/Game/QuietRift/Audio/Prologue/VO/VO_POD_W_03.VO_POD_W_03,,2.8,0,False,True,False
 POD_W_04,VO,POD,Beacon active.,/Game/QuietRift/Audio/Prologue/VO/VO_POD_W_04.VO_POD_W_04,,1.4,0,False,True,True
 POD_W_05,VO,POD,Survivor locator transmitting.,/Game/QuietRift/Audio/Prologue/VO/VO_POD_W_05.VO_POD_W_05,,2.2,0,False,True,True
-OKA_ECHO_01,VO,CRW_OKAFOR,Put it on before you drip on my floor.,/Game/QuietRift/Audio/Prologue/VO/VO_OKA_ECHO_01.VO_OKA_ECHO_01,,2.6,-3,False,True,False
+OKA_ECHO_01,VO,CRW_UMEH,Put it on before you drip on my floor.,/Game/QuietRift/Audio/Prologue/VO/VO_OKA_ECHO_01.VO_OKA_ECHO_01,,2.6,-3,False,True,False
 SFX_GeneralAlarm,SFX,None,[general alarm],/Game/QuietRift/Audio/Prologue/SFX/SFX_GeneralAlarm.SFX_GeneralAlarm,,13.3,-4,False,False,False
 SFX_Tinnitus,SFX,None,[ringing],/Game/QuietRift/Audio/Prologue/SFX/SFX_Tinnitus.SFX_Tinnitus,,12.0,-6,True,False,False
 WAKE_TINNITUS,SFX,None,[ringing],/Game/QuietRift/Audio/Prologue/SFX/SFX_Tinnitus.SFX_Tinnitus,,12.0,-6,True,False,False

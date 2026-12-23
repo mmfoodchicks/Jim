@@ -10,6 +10,7 @@
 #include "QRArrowEffects.h"
 #include "QRDefencePiece.h"
 #include "QRPenPiece.h"
+#include "QRCampPiece.h"
 #include "InputCoreTypes.h"
 #include "QRWorldItem.h"
 #include "QRItemDefinition.h"
@@ -39,6 +40,7 @@
 #include "QRCraftingBench.h"
 #include "QRCraftingComponent.h"
 #include "QRResearchComponent.h"
+#include "QRKeys.h"
 #include "GameFramework/GameStateBase.h"
 #include "Camera/CameraComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -65,6 +67,7 @@ namespace QRBuildRemoval
 		if (Piece->IsA<AQRWashStand>()) return QRRemoval::Kind::Board;          // holds nothing either
 		if (Piece->IsA<AQRDefencePiece>()) return QRRemoval::Kind::Defence;
 		if (Piece->IsA<AQRPenPiece>()) return QRRemoval::Kind::Pen;
+		if (Piece->IsA<AQRCampPiece>()) return QRRemoval::Kind::Board;   // the water in it runs away, the first press says so
 		return QRRemoval::Kind::None;
 	}
 
@@ -125,6 +128,11 @@ namespace QRBuildRemoval
 		else if (const AQRPenPiece* Pen=Cast<AQRPenPiece>(Piece))
 		{
 			const FString Said=Pen->RemovalWarning();
+			if (!Said.IsEmpty()) return TEXT("   /   ")+Said;
+		}
+		else if (const AQRCampPiece* Thing=Cast<AQRCampPiece>(Piece))
+		{
+			const FString Said=Thing->RemovalWarning();
 			if (!Said.IsEmpty()) return TEXT("   /   ")+Said;
 		}
 		return FString();
@@ -231,6 +239,7 @@ TArray<FName> UQRBuildModeComponent::GetPieceIds() const
 	for (const auto& Pair : AQRFoodStore::Plans()) Ids.AddUnique(Pair.Key);
 	for (const auto& Pair : AQRDefencePiece::Plans()) Ids.AddUnique(Pair.Key);
 	for (const auto& Pair : AQRPenPiece::Plans()) Ids.AddUnique(Pair.Key);
+	for (const auto& Pair : AQRCampPiece::Plans()) Ids.AddUnique(Pair.Key);
 	// A catalogue seeded before the Remnant Printer still lists the lathe.
 	Ids.Remove(AQRCraftingBench::RemnantLathePieceId());
 	return Ids;
@@ -293,6 +302,7 @@ const FQRBuildPieceRow* UQRBuildModeComponent::FindPieceRow(FName PieceId) const
 	if (AQRFoodStore::IsFoodPiece(PieceId)) return AQRFoodStore::Plans().Find(PieceId);
 	if (AQRDefencePiece::IsDefencePiece(PieceId)) return AQRDefencePiece::Plans().Find(PieceId);
 	if (AQRPenPiece::IsPenPiece(PieceId)) return AQRPenPiece::Plans().Find(PieceId);
+	if (AQRCampPiece::IsCampThing(PieceId)) return AQRCampPiece::Plans().Find(PieceId);
 	return PieceId==AQRCartographyBoard::PieceId() ? &AQRCartographyBoard::Plan() : AQRPowerPiece::Plans().Find(PieceId);
 }
 
@@ -441,6 +451,11 @@ void UQRBuildModeComponent::SpawnGhost(UStaticMesh* Mesh)
 		SMC->SetVisibility(false);
 		AQRPenPiece::Preview(*GhostActor,CurrentPieceId);
 	}
+	else if (AQRCampPiece::IsCampThing(CurrentPieceId))
+	{
+		SMC->SetVisibility(false);
+		AQRCampPiece::Preview(*GhostActor,CurrentPieceId);
+	}
 
 	if (!GhostMaterialValid || !GhostMaterialInvalid)
 	{
@@ -509,10 +524,15 @@ void UQRBuildModeComponent::Readout(const FQRBuildPieceRow* Row)
 	FString Title=Row->DisplayName.IsEmpty() ? FQRItemCatalog::PrettyName(CurrentPieceId) : Row->DisplayName.ToString();
 	FString Status=!bCurrentPlacementValid ? LastBlockerReason.ToString() :
 		AQRDefencePiece::IsDefencePiece(CurrentPieceId) ? AQRDefencePiece::Hint(CurrentPieceId) :
-		AQRPenPiece::IsPenPiece(CurrentPieceId) ? AQRPenPiece::Hint(CurrentPieceId) : AQRFramePiece::Hint(CurrentPieceId);
+		AQRPenPiece::IsPenPiece(CurrentPieceId) ? AQRPenPiece::Hint(CurrentPieceId) :
+		AQRCampPiece::IsCampThing(CurrentPieceId) ? AQRCampPiece::Hint(CurrentPieceId) : AQRFramePiece::Hint(CurrentPieceId);
+	if (bCurrentPlacementValid && GhostActor)
+		if (const AQRFramePiece* Old=AQRFramePiece::Replaced(GetWorld(),CurrentPieceId,GhostActor->GetActorLocation()))
+			if (const FQRBuildPieceRow* Was=AQRFramePiece::Plans().Find(Old->PlanId()))
+				Status=FString::Printf(TEXT("Takes the place of the %s   /   Half of it comes back"),*Was->DisplayName.ToString().ToLower());
 	if (Status.IsEmpty()) Status=TEXT("Ready to place");
 	if (bCurrentPlacementValid && AQRFramePiece::CrewBuildable(CurrentPieceId)) Status+=TEXT("   /   Shift + click to assign crew");
-	HUD->SetBuildReadout(Title,Status,FString::Join(Costs,TEXT("    /    ")),bCurrentPlacementValid);
+	HUD->SetBuildReadout(Title,QRKeys::Say(Status),FString::Join(Costs,TEXT("    /    ")),bCurrentPlacementValid);
 }
 
 void UQRBuildModeComponent::TickComponent(float DeltaTime, ELevelTick TickType,
@@ -593,7 +613,7 @@ bool UQRBuildModeComponent::SolvePlacement(FName PieceId, const FVector& Eye, co
 	const bool bHit=W->LineTraceSingleByChannel(Hit,Eye,End,ECC_Visibility,P);
 	OutLocation=bHit ? Hit.ImpactPoint : End;
 
-	const bool bCamp=IsCampPiece(PieceId) || AQRDefencePiece::IsDefencePiece(PieceId) || AQRPenPiece::IsPenPiece(PieceId);   // level ground, no snapping
+	const bool bCamp=IsCampPiece(PieceId) || AQRDefencePiece::IsDefencePiece(PieceId) || AQRPenPiece::IsPenPiece(PieceId) || AQRCampPiece::IsCampThing(PieceId);   // level ground, no snapping
 	bool bGeomOK=false;
 	if (bFrame)
 		bGeomOK=AQRFramePiece::Solve(W,PieceId,Eye,Hit,OutLocation,OutRotation,OutReason);
@@ -687,19 +707,20 @@ bool UQRBuildModeComponent::ValidatePlacement(FName PieceId, const FVector& Loca
 	const bool bFood=AQRFoodStore::IsFoodPiece(PieceId);
 	const bool bDefence=AQRDefencePiece::IsDefencePiece(PieceId);
 	const bool bPen=AQRPenPiece::IsPenPiece(PieceId);
+	const bool bThing=AQRCampPiece::IsCampThing(PieceId);
 	const QRPen::FYard Yard=QRPen::Yard(AQRPenPiece::KindOf(PieceId));
 	FVector DefenceAt=FVector::ZeroVector, DefenceHalf=FVector::ZeroVector;
 	if (bDefence) AQRDefencePiece::Footprint(PieceId,DefenceAt,DefenceHalf);
 	// The camp pieces use fixed footprints below; only the rest need a mesh
 	// to measure (stations placed by class may have no row mesh at all).
-	if (!Mesh && !bBed && !bTent && !bFire && !bBoard && !bWash && !bCraft && !bFood && !bDefence && !bPen)
+	if (!Mesh && !bBed && !bTent && !bFire && !bBoard && !bWash && !bCraft && !bFood && !bDefence && !bPen && !bThing)
 	{
 		if (UClass* PieceClass=ResolvePieceClass(FindPieceRow(PieceId),PieceId))
 			if (const AActor* CDO=PieceClass->GetDefaultObject<AActor>())
 				if (const UStaticMeshComponent* Body=CDO->FindComponentByClass<UStaticMeshComponent>())
 					Mesh=Body->GetStaticMesh();
 	}
-	if (!Mesh && !bBed && !bTent && !bFire && !bBoard && !bWash && !bCraft && !bFood && !bDefence && !bPen)
+	if (!Mesh && !bBed && !bTent && !bFire && !bBoard && !bWash && !bCraft && !bFood && !bDefence && !bPen && !bThing)
 	{
 		OutReason = FText::FromString(TEXT("This plan has no model yet. Check the mesh import."));
 		return false;
@@ -720,6 +741,7 @@ bool UQRBuildModeComponent::ValidatePlacement(FName PieceId, const FVector& Loca
 		bFood ? AQRFoodStore::Footprint(PieceId) :
 		bDefence ? FBox(DefenceAt-DefenceHalf,DefenceAt+DefenceHalf) :
 		bPen ? AQRPenPiece::Footprint(PieceId) :
+		bThing ? AQRCampPiece::Footprint(PieceId) :
 		bCraft ? FBox(FVector(-QREscape::HalfWidthCm,-QREscape::HalfWidthCm,0),
 			FVector(QREscape::HalfWidthCm,QREscape::HalfWidthCm,QREscape::HeightCm)) : Mesh->GetBoundingBox();
 	// Slightly shrink so face-to-face snapping doesn't false-overlap.
@@ -755,14 +777,15 @@ bool UQRBuildModeComponent::ValidatePlacement(FName PieceId, const FVector& Loca
 			return false;
 		}
 	}
-	if (bTent || bFire || bBed || bCraft || bDefence || bPen)
+	if (bTent || bFire || bBed || bCraft || bDefence || bPen || bThing)
 	{
 		const FVector Foot=bBed ? FVector(98,42,0) : bTent ? FVector(105,87,0) :
 			bCraft ? FVector(QREscape::HalfWidthCm-25.,QREscape::HalfWidthCm-25.,0) :
 			bDefence ? FVector(DefenceHalf.X-15.,DefenceHalf.Y-15.,0) :
-			bPen ? FVector(Yard.HalfX-15.,Yard.HalfY-15.,0) : FVector(38,38,0);
+			bPen ? FVector(Yard.HalfX-15.,Yard.HalfY-15.,0) :
+			bThing ? FVector(LocalBounds.Max.X-12.,LocalBounds.Max.Y-12.,0) : FVector(38,38,0);
 		const FVector FootAt=bDefence ? FVector(DefenceAt.X,DefenceAt.Y,0) : FVector::ZeroVector;
-		const double Slope=bCraft ? QREscape::StepCm : bDefence ? AQRDefencePiece::GroundStepCm : bPen ? Yard.StepCm : bTent ? 20. : 10.;
+		const double Slope=bCraft ? QREscape::StepCm : bDefence ? AQRDefencePiece::GroundStepCm : bPen ? Yard.StepCm : bTent || bThing ? 20. : 10.;
 		const double Probe=bCraft || bDefence || bPen ? Slope+30. : 40.;
 		for (double X : {-1.,1.})
 		for (double Y : {-1.,1.})
@@ -797,7 +820,7 @@ bool UQRBuildModeComponent::ValidatePlacement(FName PieceId, const FVector& Loca
 	{
 		AActor* Other = O.GetActor();
 		if (!Other) continue;
-		if ((bTent || bFire || bBed || bCraft || bDefence || bPen) && Other->IsA<AQRWaterSource>())
+		if ((bTent || bFire || bBed || bCraft || bDefence || bPen || bThing) && Other->IsA<AQRWaterSource>())
 		{
 			OutReason=FText::FromString(TEXT("Choose a dry patch away from the water."));
 			return false;
@@ -976,7 +999,7 @@ bool UQRBuildModeComponent::TryConfirmPlacement()
 	const APawn* BuilderPawn=Cast<APawn>(Builder);
 	const APlayerController* BuilderPC=BuilderPawn ? Cast<APlayerController>(BuilderPawn->GetController()) : nullptr;
 	const bool bCrewBuild=BuilderPC && AQRFramePiece::CrewBuildable(PieceId) &&
-		(BuilderPC->IsInputKeyDown(EKeys::LeftShift) || BuilderPC->IsInputKeyDown(EKeys::RightShift));
+		(BuilderPC->IsInputKeyDown(QRKeys::Of(EQRKey::Sprint)) || BuilderPC->IsInputKeyDown(EKeys::RightShift) || BuilderPC->IsInputKeyDown(EKeys::Gamepad_LeftThumbstick));
 
 	if (!Builder->HasAuthority())
 	{
@@ -1031,8 +1054,10 @@ AActor* UQRBuildModeComponent::PlaceSolved(FName PieceId, const FTransform& Pose
 	const FText Short=FText::FromString(TEXT("The materials are no longer there."));
 	if (!HasMaterialsAt(PieceId,Site)) { OutReason=Short; return nullptr; }
 
+	// A better wall, door or floor where a weaker one stands: same slot, same id.
+	AQRFramePiece* Old=AQRFramePiece::Replaced(W,PieceId,Site);
 	AActor* Piece=AQRFramePiece::Plans().Contains(PieceId)
-		? AQRFramePiece::Place(W,PieceMesh,PieceId,Pose,FGuid::NewGuid())
+		? AQRFramePiece::Place(W,PieceMesh,PieceId,Pose,Old ? Old->Guid() : FGuid::NewGuid(),Old && Old->IsOpen())
 		: SpawnPlacedPiece(W,PieceMesh,PieceId,Pose,FGuid::NewGuid(),PieceClass);
 	if (!Piece)
 	{
@@ -1044,6 +1069,13 @@ AActor* UQRBuildModeComponent::PlaceSolved(FName PieceId, const FTransform& Pose
 		Piece->Destroy();
 		OutReason=Short;
 		return nullptr;
+	}
+	if (Old)
+	{
+		const auto* Paid=Old->FindComponentByClass<UQRBuildPieceTag>();
+		const TMap<FName,int32> Half=Paid ? Paid->Salvage : TMap<FName,int32>();
+		Old->Destroy();
+		GiveBack(Half);
 	}
 
 	if (IsCampPiece(PieceId))
@@ -1148,6 +1180,7 @@ UClass* UQRBuildModeComponent::ResolvePieceClass(const FQRBuildPieceRow* Row, FN
 	if (AQRFoodStore::IsFoodPiece(PieceId)) return AQRFoodStore::StaticClass();
 	if (AQRDefencePiece::IsDefencePiece(PieceId)) return AQRDefencePiece::StaticClass();
 	if (AQRPenPiece::IsPenPiece(PieceId)) return AQRPenPiece::StaticClass();
+	if (AQRCampPiece::IsCampThing(PieceId)) return AQRCampPiece::StaticClass();
 	if (AQRCraftingBench::FindStationSpec(PieceId)) return AQRCraftingBench::StaticClass();
 	return nullptr;
 }
@@ -1212,6 +1245,7 @@ AActor* UQRBuildModeComponent::SpawnPlacedPiece(UWorld* World, UStaticMesh* Mesh
 		if (AQRFoodStore* Food = Cast<AQRFoodStore>(Piece)) Food->Configure(PieceId);
 		if (AQRDefencePiece* Place = Cast<AQRDefencePiece>(Piece)) Place->Configure(PieceId);
 		if (AQRPenPiece* Pen = Cast<AQRPenPiece>(Piece)) Pen->Configure(PieceId);
+		if (AQRCampPiece* Thing = Cast<AQRCampPiece>(Piece)) Thing->Configure(PieceId);
 		Piece->FinishSpawning(Xform);
 		UQRBuildPieceTag* Tag = NewObject<UQRBuildPieceTag>(Piece);
 		Tag->PieceId   = PieceId;
@@ -1297,6 +1331,8 @@ void UQRBuildModeComponent::CapturePieceState(const AActor* Piece, FQRBuildableS
 		Out.FuelSeconds = Power->GetKind() == QRPower::Kind::Generator ? Power->GetFuel() : -1.0f;
 		Out.StoredKWh   = Power->GetStored();
 		Out.bPowerOff   = !Power->bSwitchedOn;
+		Out.MachineWear = Power->Upkeep.Exact;
+		Out.bBrokenDown = Power->Upkeep.bBroken;
 		Power->CaptureLaid(Out.StoredItems);   // what comes back out when it is taken down
 	}
 	else if (const AQRArmoryRackActor* Rack = Cast<AQRArmoryRackActor>(Piece))
@@ -1334,6 +1370,7 @@ void UQRBuildModeComponent::CapturePieceState(const AActor* Piece, FQRBuildableS
 		Out.StoredItems = MoveTemp(Inv.Items);
 		Pen->Capture(Out.Pen);
 	}
+	else if (const AQRCampPiece* Thing = Cast<AQRCampPiece>(Piece)) Thing->Capture(Out.Camp);
 	else if (const AQREscapeCraft* Craft = Cast<AQREscapeCraft>(Piece)) Craft->Capture(Out);
 }
 
@@ -1385,6 +1422,7 @@ void UQRBuildModeComponent::ApplyPieceState(AActor* Piece, const FQRBuildableSav
 		if (Saved.FuelSeconds >= 0.0f) Power->SetFuel(Saved.FuelSeconds);
 		Power->RestoreLaid(Saved.StoredItems);
 		Power->SetStored(Saved.StoredKWh);
+		Power->Upkeep.Set(Saved.MachineWear, Saved.bBrokenDown);
 		Power->SetSwitchedOn(!Saved.bPowerOff);
 	}
 	else if (AQRArmoryRackActor* Rack = Cast<AQRArmoryRackActor>(Piece))
@@ -1420,6 +1458,7 @@ void UQRBuildModeComponent::ApplyPieceState(AActor* Piece, const FQRBuildableSav
 		}
 		Pen->Restore(Saved.Pen);
 	}
+	else if (AQRCampPiece* Thing = Cast<AQRCampPiece>(Piece)) Thing->Restore(Saved.Camp);
 	else if (AQREscapeCraft* Craft = Cast<AQREscapeCraft>(Piece)) Craft->Restore(Saved);
 }
 
@@ -1564,6 +1603,12 @@ FText UQRBuildModeComponent::RemovePiece(AActor* Piece)
 	if (bWorkSite)
 		for (TActorIterator<AQRNPCColonist> It(GetWorld()); It; ++It)
 			if (It->CanWorkJob()) It->RefreshWorkPost();
+	GiveBack(Refund);
+	return FText::FromString(TEXT("Piece dismantled."));
+}
+
+void UQRBuildModeComponent::GiveBack(const TMap<FName,int32>& Refund)
+{
 	for (const auto& Pair : Refund)
 	{
 		const auto* Def=UQRItemDefinition::FindById(Pair.Key);
@@ -1579,5 +1624,4 @@ FText UQRBuildModeComponent::RemovePiece(AActor* Piece)
 				Drop->InitializeFrom(Def,Left);
 		}
 	}
-	return FText::FromString(TEXT("Piece dismantled."));
 }

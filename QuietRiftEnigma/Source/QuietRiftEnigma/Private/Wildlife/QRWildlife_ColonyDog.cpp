@@ -63,7 +63,7 @@ namespace QRDogLocal
 	static bool IsOurs(const AActor& Who)
 	{
 		if (Who.IsA<AQRCharacter>() || Who.IsA<AQRWildlife_ColonyDog>()) return true;
-		if (Who.IsA<AQRNPCActor>()) return Who.FindComponentByClass<UQRRaidPartyAI>() == nullptr;
+		if (Who.IsA<AQRNPCActor>()) return !UQRRaidPartyAI::IsFoe(Who);
 		const UQRMountHusbandryComponent* Care = Who.FindComponentByClass<UQRMountHusbandryComponent>();
 		return Care && Care->IsKept();
 	}
@@ -364,7 +364,7 @@ bool AQRWildlife_ColonyDog::Sniff(const AQRCharacter* With, double Now)
 	{
 		const double D = FVector::Dist(Nose, It->GetActorLocation());
 		if (!QRDogWarn::Smells(D, true, true) || It->IsA<AQRWildlifeBase>()) continue;
-		if (!It->FindComponentByClass<UQRRaidPartyAI>()) continue;
+		if (!UQRRaidPartyAI::IsFoe(**It)) continue;
 		const UQRSurvivalComponent* Vitals = It->FindComponentByClass<UQRSurvivalComponent>();
 		if (Vitals && Vitals->bIsDead) continue;
 		if (!bRaiders || D < Best)
@@ -407,7 +407,7 @@ double AQRWildlife_ColonyDog::RankOf(const AActor& Who, const FVector& Ground, c
 {
 	const AQRWildlifeBase* Beast = Cast<AQRWildlifeBase>(&Who);
 	if (QRDogLocal::IsSpent(Who) || QRDogLocal::IsOurs(Who) || (Beast && Beast->IsConcealed())) return 0.0;
-	if (!Beast && !Who.FindComponentByClass<UQRRaidPartyAI>()) return 0.0;
+	if (!Beast && !UQRRaidPartyAI::IsFoe(Who)) return 0.0;
 	if (&Who == Shunned.Get() && QRDogFight::Shuns(Now - ShunnedAt, FVector::Dist2D(Who.GetActorLocation(), ShunnedFrom))) return 0.0;
 	QRDogFight::FFoe F;
 	F.bRaider = !Beast;

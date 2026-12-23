@@ -1,7 +1,12 @@
 #include "QRHaulerComponent.h"
+#include "QRMending.h"
+#include "QRUpkeep.h"
 #include "QRCave.h"
 #include "QRNPCMovement.h"
 #include "QRNPCColonist.h"
+#include "QRCampLife.h"
+#include "QRPeople.h"
+#include "QRResearchComponent.h"
 #include "QRMissionDirector.h"
 #include "QRDepotActor.h"
 #include "QRFoodStore.h"
@@ -205,6 +210,11 @@ void UQRHaulerComponent::Plan(AQRNPCColonist* Person,UQRInventoryComponent* Pack
 	const bool Gathering=Role==EQRNPCRole::Gatherer || Mining;
 	const bool Builder=Role==EQRNPCRole::Builder || Role==EQRNPCRole::Engineer;
 	const bool Porter=Role==EQRNPCRole::Hauler;
+	CarryCapacity=FMath::Max(1,FMath::RoundToInt32(GetDefault<UQRHaulerComponent>()->CarryCapacity*QRPeople::Of(*Person).Carry*
+		UQRResearchComponent::ColonyBonus(Person,FName(TEXT("ColonistCarry")))));
+	// Water for the camp comes on foot, two buckets at a time.
+	if (auto* Life=UQRCampLife::Get(this); Life && (Porter || Role==EQRNPCRole::Gatherer || Role==EQRNPCRole::Cook) &&
+		!Loaded && !Person->bAtTask && Life->FetchWater(*Person)) return;
 	if (!Loaded && !Gathering && !Builder && !Porter)
 	{
 		// Jobs done at a post write their own line (QRNPCColonist.cpp, QRWork*.cpp).
@@ -216,7 +226,8 @@ void UQRHaulerComponent::Plan(AQRNPCColonist* Person,UQRInventoryComponent* Pack
 	// A cook empties the pack when the fire is done, not after every dish.
 	if (Role==EQRNPCRole::Cook && Person->bAtTask) return;
 	const auto Home=Person->Brain->HomePosition;
-	const double Radius=FMath::Square(double(SearchRadiusCm)*(MineRoute ? 1.25 : 1.));
+	const auto* Life=UQRCampLife::Get(Person);
+	const double Radius=FMath::Square(double(SearchRadiusCm)*(MineRoute ? 1.25 : 1.)*(Life ? Life->Reach(*Person) : 1.f));
 	const TArray<AQRDepotActor*> Depots=StoresInReach(Person,MineRoute ? 1.25f : 1.f);
 	if (Loaded && HeadForStore(Person,Pack,Depots)) return;
 	TSet<AActor*> Claimed;
@@ -348,7 +359,7 @@ void UQRHaulerComponent::Plan(AQRNPCColonist* Person,UQRInventoryComponent* Pack
 					if (D->GetDistanceTo(*It)<=D->PullRadiusCm && Stack(D->Storage,It->RepairPart()) &&
 						(!Source || D->PullPriority>Source->PullPriority ||
 						(D->PullPriority==Source->PullPriority && D->GetDistanceTo(*It)<Source->GetDistanceTo(*It)))) Source=D;
-				if (!Source) { Issue=It->RepairPart()==TEXT("MAT_STONE_CHUNK") ? TEXT("Stone") : TEXT("Logs"); continue; }
+				if (!Source) { Issue=It->RepairIssue(); continue; }
 			}
 			const float Bias=Person->TeamFocus==(Repair ? 2 : 1) ? 3.f : 1.f;
 			const float Score=QRWork::Score(Repair ? 1.f : 1.5f,Bias,1,1,Person->GetDistanceTo(*It));
@@ -442,6 +453,33 @@ void UQRHaulerComponent::PlanRound(AQRNPCColonist* Person,const TArray<AQRDepotA
 			}
 		if (!bFound && Issue.IsNone()) Issue=TEXT("Fire");
 	};
+	// What has stopped comes before a low fire, what is only worn after it.
+	auto See=[&](AActor* Machine)
+	{
+		const FQRUpkeep* Wear=QRMending::StateOf(Machine);
+		if (!Wear || !Wear->WantsCrew() || Claimed.Contains(Machine) || FVector::DistSquared(Home,Machine->GetActorLocation())>Radius) return;
+		const FName Part=QRMending::PartFor(Machine);
+		const int32 Parts=QRMending::PartsFor(Machine);
+		bool bFound=false;
+		for (AQRDepotActor* D : Depots)
+		{
+			if (!Stack(D->Storage,Part) || D->Storage->CountItem(Part)<Parts) continue;
+			bFound=true;
+			const float Score=QRWork::Score(Wear->bBroken ? 2.6f : .8f+.01f*Wear->Wear,Bias,1,1,Person->GetDistanceTo(D)+D->GetDistanceTo(Machine));
+			if (Score<=Best) continue;
+			Best=Score;
+			Job=EJob::Service;
+			Site=Machine;
+			Depot=D;
+			Pickup=Part;
+			Amount=Parts;
+		}
+		if (!bFound && (Issue.IsNone() || Wear->bBroken)) Issue=TEXT("Spares");
+	};
+	for (AActor* Table : UQRColonyActorIndex::Benches(Person)) See(Table);
+	if (const auto* Grid=UQRPowerGridSubsystem::Get(Person))
+		for (const auto& Entry : Grid->GetPieces())
+			if (Entry.IsValid()) See(Entry.Get());
 	for (AActor* Table : UQRColonyActorIndex::Benches(Person))
 	{
 		auto* Bench=Cast<AQRCraftingBench>(Table);
@@ -648,6 +686,12 @@ void UQRHaulerComponent::Commit(AQRNPCColonist* Person,UQRInventoryComponent* Pa
 		}
 		if (Fed>0) Person->CreditTask(Person->ColonistRole,TEXT("Fuel"));
 	}
+	else if (Job==EJob::Service)
+	{
+		Person->WorkReport=TEXT("Working on the ")+QRMending::NameOf(Target);
+		if (Elapsed*Speed<QRUpkeep::WorkSeconds) return;
+		if (QRMending::Mend(Target,Pack)) Person->CreditTask(Person->ColonistRole,TEXT("Machine"));
+	}
 	else if (Job==EJob::Mend)
 	{
 		auto* Shop=Cast<AQRDepotActor>(Target);
@@ -694,7 +738,7 @@ void UQRHaulerComponent::Commit(AQRNPCColonist* Person,UQRInventoryComponent* Pa
 			Person->WorkReport=TEXT("Repairing wall");
 			if (Elapsed*Speed<6.f) return;
 			if (Wall->RepairWall(Pack)) Person->CreditTask(Person->ColonistRole,
-				Wall->RepairPart()==TEXT("MAT_STONE_CHUNK") ? FName(TEXT("Stone")) : FName(TEXT("Logs")));
+				Wall->RepairIssue());
 		}
 	}
 	if (!Pack->Items.IsEmpty() && HeadForStore(Person,Pack,StoresInReach(Person))) return;
@@ -762,6 +806,7 @@ void UQRHaulerComponent::TickComponent(float DeltaTime,ELevelTick TickType,FActo
 	const auto* Target=Cast<AQRDepotActor>(Site.Get());
 	Person->WorkReport=Job==EJob::Supply ? FString(TEXT("Delivering bench inputs")) :
 		Job==EJob::Refuel ? FString(TEXT("Bringing fuel")) :
+		Job==EJob::Service ? FString(TEXT("Bringing spare parts")) :
 		Job==EJob::Hang ? FString(TEXT("Hanging food up to dry")) :
 		Job==EJob::Sort && Target ? TEXT("Sorting stock into the ")+Target->DisplayName.ToString() :
 		FString(TEXT("Taking supplies to work site"));

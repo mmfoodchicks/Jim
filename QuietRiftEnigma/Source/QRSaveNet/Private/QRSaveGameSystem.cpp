@@ -438,6 +438,12 @@ bool UQRSaveGameSystem::DeleteSave(const FString& SlotName, int32 UserIndex)
 	WaitForPendingWrite();
 	const FString Backup = QRSaveSlots::BackupName(SlotName);
 	if (UGameplayStatics::DoesSaveGameExist(Backup, UserIndex)) UGameplayStatics::DeleteGameInSlot(Backup, UserIndex);
+	// Continue would bring back the newest of these otherwise.
+	for (int32 I = 0; I < QRShelf::Kept; ++I)
+	{
+		const FString Auto = QRSaveSlots::AutoName(SlotName, I);
+		if (UGameplayStatics::DoesSaveGameExist(Auto, UserIndex)) UGameplayStatics::DeleteGameInSlot(Auto, UserIndex);
+	}
 	return UGameplayStatics::DeleteGameInSlot(SlotName, UserIndex);
 }
 

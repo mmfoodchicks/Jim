@@ -18,6 +18,7 @@
 #include "QRUISound.h"
 #include "QRUIInput.h"
 #include "QRHotbarComponent.h"
+#include "QRKeys.h"
 #include "GameFramework/Actor.h"
 #include "Blueprint/WidgetTree.h"
 #include "Components/CanvasPanel.h"
@@ -813,13 +814,13 @@ void UQRInventoryGridWidget::AddItem(UCanvasPanel* Panel, EQRContainerKind Kind,
 			QRFieldUI::Type(Loaded,10,QRFieldUI::Paper);
 			Tile->AddChildToOverlay(QRFieldUI::FitLine(WidgetTree,Loaded,HAlign_Left))->SetVerticalAlignment(VAlign_Top);
 		}
-		if (Item->Quantity>1)
+		if (const FString Rounds = Item->GetRoundsLabel(); Item->Quantity>1 || !Rounds.IsEmpty())
 		{
 			auto* Badge = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass());
 			Badge->SetBrushColor(QRFieldUI::Ink);
 			Badge->SetPadding(FMargin(3,0));
 			auto* CountText = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
-			CountText->SetText(FText::FromString(FString::Printf(TEXT("×%d"),Item->Quantity)));
+			CountText->SetText(FText::FromString(Rounds.IsEmpty() ? FString::Printf(TEXT("×%d"),Item->Quantity) : Rounds));
 			QRFieldUI::Type(CountText,12,QRFieldUI::Dawn);
 			Badge->SetContent(CountText);
 			auto* CountLayer = Tile->AddChildToOverlay(QRFieldUI::FitLine(WidgetTree,Badge,HAlign_Right));
@@ -879,11 +880,11 @@ void UQRInventoryGridWidget::UpdateHint()
 	{
 		Hint = FString::Printf(TEXT("%s    ×%d    •    %.2f kg    •    %s"),
 			*QRGridStackName(Focus).Left(50), Focus->Quantity,
-			Focus->Quantity*Focus->Definition->MassKg,
+			Focus->GetMassKg(),
 			GrabbedItem ? (bGrabbedRotation ? TEXT("Rotated   /   R to turn   /   Esc to cancel") :
 				TEXT("Choose a lit cell, slot or matching stack   /   R to turn   /   Esc to cancel")) : TEXT("1-9 for a quick slot   /   Right-click for actions"));
 	}
-	StatusText->SetText(FText::FromString(Hint));
+	StatusText->SetText(FText::FromString(QRKeys::Say(Hint)));
 }
 
 void UQRInventoryGridWidget::HandleItemClicked(UQRItemInstance* Item)
@@ -933,7 +934,7 @@ void UQRInventoryGridWidget::HandleCellClicked(int32 PackedKey)
 	else
 	{
 		QRUISound::PlayDeny(this);
-		if (StatusText) StatusText->SetText(FText::FromString(TEXT("No room there. Choose a lit cell or press R to rotate.")));
+		if (StatusText) StatusText->SetText(FText::FromString(QRKeys::Say(FString(TEXT("No room there. Choose a lit cell or press R to rotate.")))));
 		return;
 	}
 	GrabbedItem = nullptr;
@@ -944,7 +945,7 @@ void UQRInventoryGridWidget::HandleCellClicked(int32 PackedKey)
 FReply UQRInventoryGridWidget::NativeOnKeyDown(const FGeometry& InGeometry, const FKeyEvent& InKeyEvent)
 {
 	const FKey Key = InKeyEvent.GetKey();
-	if (Key == EKeys::R && GrabbedItem && !ContextMenu && !InspectPopup && !InKeyEvent.IsRepeat())
+	if (QRKeys::Is(EQRKey::Reload, Key) && GrabbedItem && !ContextMenu && !InspectPopup && !InKeyEvent.IsRepeat())
 	{
 		bGrabbedRotation = !bGrabbedRotation;
 		QRUISound::PlayClick(this);
@@ -954,11 +955,9 @@ FReply UQRInventoryGridWidget::NativeOnKeyDown(const FGeometry& InGeometry, cons
 	}
 	// 1-9 over an item binds it to that hotbar slot. Handled here so the
 	// key never also reaches the game's own 1-9 (select) binding.
-	static const FKey NumberKeys[] = { EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four,
-		EKeys::Five, EKeys::Six, EKeys::Seven, EKeys::Eight, EKeys::Nine };
-	for (int32 i = 0; i < UE_ARRAY_COUNT(NumberKeys); ++i)
+	for (int32 i = 0; i < 9; ++i)
 	{
-		if (Key != NumberKeys[i]) continue;
+		if (!QRKeys::Is(static_cast<EQRKey>(int32(EQRKey::Slot1) + i), Key)) continue;
 		if (InKeyEvent.IsRepeat()) return FReply::Handled();
 		UQRItemInstance* Target = GrabbedItem ? GrabbedItem.Get() : HoveredItem.Get();
 		if (Target && !ContextMenu && !InspectPopup) BindToHotbar(Target, i);
@@ -1203,6 +1202,9 @@ void UQRInventoryGridWidget::OpenContextMenu(UQRItemInstance* Item, FVector2D Sc
 			Offer(Inventory->OffhandSlot);
 			for (UQRItemInstance* Gun : Inventory->Items) Offer(Gun);
 		}
+		// A spare magazine: rounds in, rounds out.
+		if (Guns->CanFill(Item)) AddRow(Item->RoundsInside() > 0 ? TEXT("Fill up") : TEXT("Fill"), 18);
+		if (Item->RoundsInside() > 0) AddRow(TEXT("Take the rounds out"), 19);
 		// A gun: what is on it.
 		for (int32 At = int32(EQRAttachSlot::Muzzle); At <= int32(EQRAttachSlot::Optic); ++At)
 		{
@@ -1252,7 +1254,7 @@ UQRWeaponComponent* UQRInventoryGridWidget::FindWeapon() const
 
 void UQRInventoryGridWidget::ShowStatus(const FText& Message)
 {
-	if (StatusText && !Message.IsEmpty()) StatusText->SetText(Message);
+	if (StatusText && !Message.IsEmpty()) StatusText->SetText(QRKeys::Say(Message));
 }
 
 void UQRInventoryGridWidget::HandleWeaponRow(UQRItemInstance* Item, int32 ActionId)
@@ -1364,6 +1366,12 @@ void UQRInventoryGridWidget::HandleContextAction(int32 ActionId)
 		Rebuild();
 		return;
 	}
+	case 18: // Fill a spare magazine
+	case 19: // Take the rounds out of it. The weapon says how it went.
+		CloseContextMenu();
+		if (UQRWeaponComponent* Guns = FindWeapon()) Guns->RequestFill(Item, ActionId == 19);
+		Rebuild();
+		return;
 	case 1: // Equip
 	{
 		const bool bWorn = UQRInventoryComponent::WearSlotOf(Item->Definition) != EQRArmourSlot::None;
@@ -1572,7 +1580,7 @@ void UQRInventoryGridWidget::ShowInspectPopup(UQRItemInstance* Item)
 		Field(TEXT("Water"), FString::Printf(TEXT("%s (holds %d mL)"),
 			*Item->GetLiquidLabel(), Def->LiquidCapacityML));
 	if (!Def->Description.IsEmpty())
-		Field(TEXT("Description"), Def->Description.ToString());
+		Field(TEXT("Description"), QRKeys::Say(Def->Description.ToString()));
 
 	UQRInventoryActionButton* Close = WidgetTree->ConstructWidget<UQRInventoryActionButton>(UQRInventoryActionButton::StaticClass());
 	Close->OwnerWidget = this;

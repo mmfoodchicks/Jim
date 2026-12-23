@@ -8,7 +8,7 @@
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnRemnantStructureWakeChanged,
 	AQRRemnantStructure*, Structure, EQRRemnantWakeState, NewState);
 
-// Base class for all Progenitor (Remnant) structures on Tharsis IV.
+// Base class for all Progenitor (Remnant) structures on Semele.
 //
 // The Progenitors (Colonial Authority classified designation: Source Culture Zero / SC-0)
 // have no surviving representatives. What remains is automated infrastructure still running

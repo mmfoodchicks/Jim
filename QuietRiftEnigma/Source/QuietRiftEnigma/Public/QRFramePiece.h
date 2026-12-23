@@ -21,11 +21,15 @@ public:
 	static FName OfficeId() { return TEXT("BLD_LEADER_OFFICE"); }
 	static FName SchoolId() { return TEXT("BLD_FIELD_SCHOOL"); }
 	static FName BunkId() { return TEXT("BLD_CREW_BUNK"); }
+	static FName ProperBedId() { return TEXT("BLD_PROPER_BED"); }
+	static bool IsBed(FName Id) { return Id==BunkId() || Id==ProperBedId(); }
 	static FName LampId() { return TEXT("BLD_CABIN_LAMP"); }
 	static FName GateId() { return TEXT("BLD_GATE_TIMBER"); }
+	static FName StairsId() { return TEXT("BLD_STAIRS"); }
+	static FName LadderId() { return TEXT("BLD_LADDER"); }
 	FName PlanId() const { return FrameId; }
 	FGuid Guid() const;
-	bool IsTerminal() const { return FrameId==OfficeId() || FrameId==SchoolId() || FrameId==BunkId(); }
+	bool IsTerminal() const { return FrameId==OfficeId() || FrameId==SchoolId() || IsBed(FrameId); }
 	bool LampOff() const { return bLampOff; }
 	void SetLampOff(bool bOff);
 	void Assemble();
@@ -53,7 +57,19 @@ public:
 	float HpLeft() const;
 	// A wall with a hole for a door in it (the door is a piece of its own).
 	bool IsDoorway() const;
-	bool IsGate() const { return FrameId==GateId(); }
+	bool IsGate() const;
+	// Something to stand on: a foundation, an upper floor, the landing of the stairs.
+	bool IsFloor() const;
+	bool IsLadder() const { return FrameId==LadderId(); }
+	// The far end of a ladder, for a player who stands at the other one. False with
+	// a reason when there is nothing to stand on or no room.
+	bool LadderEnd(const APawn& Who, FVector& OutAt, FText& OutReason) const;
+	bool LeadsUp(const APawn& Who) const;
+	// The piece in this slot that a better one, or a window for a wall, may take the
+	// place of. Everything that stands on it or hangs in it stays.
+	static AQRFramePiece* Replaced(const UWorld* World, FName Id, const FVector& At);
+	// What repairs are short of, in the words of UQRDepartment.
+	FName RepairIssue() const;
 	// For whoever looks for a way (QRWayfinder.cpp): the walls on the ground near
 	// a place, and the doors and gates that are shut but open for them. For
 	// anybody else (bOpensForThem false) those are walls too.
@@ -99,6 +115,7 @@ private:
 	UPROPERTY() TObjectPtr<UStaticMeshComponent> Surface;
 	UPROPERTY() TObjectPtr<USceneComponent> Hinge;
 	UPROPERTY() TArray<TObjectPtr<UBoxComponent>> Blocks;
+	UPROPERTY() TObjectPtr<UStaticMeshComponent> Landing;   // of the stairs
 	UPROPERTY(ReplicatedUsing=Refresh) bool bLampOff=false;
 	UPROPERTY() TObjectPtr<class UPointLightComponent> Light;
 	float AssemblyAge=0.f;

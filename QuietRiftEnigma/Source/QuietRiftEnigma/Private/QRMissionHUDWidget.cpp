@@ -23,6 +23,7 @@
 #include "GameFramework/Pawn.h"
 #include "QRMissionDirector.h"
 #include "QRStarterSteps.h"
+#include "QRKeys.h"
 #include "Blueprint/WidgetTree.h"
 #include "Components/CanvasPanel.h"
 #include "Components/CanvasPanelSlot.h"
@@ -429,7 +430,8 @@ void UQRMissionHUDWidget::Refresh()
 		// Unchanged text is left alone: no re-layout on the 2 Hz refresh.
 		auto Write = [](UTextBlock* Label,const FString& Copy)
 		{
-			if (Label->GetText().ToString()!=Copy) Label->SetText(FText::FromString(Copy));
+			const FString Shown=QRKeys::Say(Copy);
+			if (Label->GetText().ToString()!=Shown) Label->SetText(FText::FromString(Shown));
 		};
 		if (bOpening && I==0)
 		{
@@ -481,7 +483,8 @@ bool UQRMissionHUDWidget::RefreshStory(const UQRColonyBoardComponent* Board, boo
 	if (!StoryBox || !StoryTitle || !StoryHint) return false;
 	auto Write = [](UTextBlock* Label,const FString& Copy)
 	{
-		if (Label->GetText().ToString()!=Copy) Label->SetText(FText::FromString(Copy));
+		const FString Shown=QRKeys::Say(Copy);
+		if (Label->GetText().ToString()!=Shown) Label->SetText(FText::FromString(Shown));
 		Label->SetVisibility(Copy.IsEmpty() ? ESlateVisibility::Collapsed : ESlateVisibility::HitTestInvisible);
 	};
 

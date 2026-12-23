@@ -40,9 +40,9 @@ int main(int Argc, char** Argv)
 	assert(Near(Scalar(Spoil, 2), 0.92f * 0.92f) && Scalar(Spoil, 5) > 0.6f);
 	for (const Def& D : Table)
 	{
-		assert(D.Factor > 0.f && D.Factor < 0.5f && D.MaxLevels >= 1 && D.MaxLevels <= 10 && D.Points > 0.f);
+		assert(D.Factor > 0.f && (D.Factor < 0.5f || D.MaxLevels == 1) && D.MaxLevels >= 1 && D.MaxLevels <= 10 && D.Points > 0.f);
 		assert(D.Costs[0].Item != nullptr && std::string(D.What).size() > 3);
-		assert(Scalar(D, D.MaxLevels) > 0.5f && Scalar(D, D.MaxLevels) < 2.f);   // never runaway
+		assert(Scalar(D, D.MaxLevels) > 0.5f && Scalar(D, D.MaxLevels) <= 2.f);   // never runaway
 		assert(Reduces(D.Stat) ? Scalar(D, 1) < 1.f : Scalar(D, 1) > 1.f);
 		assert(FindStat(D.Stat) == &D);                                           // one row per stat
 	}
@@ -55,7 +55,7 @@ int main(int Argc, char** Argv)
 	assert(Find("MR_REMNANT_INTERFERENCE")->Live && CanBuy(*Find("MR_REMNANT_INTERFERENCE"), 0, false));
 	int Sold = 0;
 	for (const Def& D : Table) Sold += D.Live ? 1 : 0;
-	assert(Sold == 16);
+	assert(Sold == 21);
 
 	// yield carry: 1 unit at +5 % gives 21 units over 20 harvests, never a lost one
 	{

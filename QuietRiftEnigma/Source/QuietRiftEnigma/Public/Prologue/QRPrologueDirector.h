@@ -67,7 +67,7 @@ private:
 	void StartNarration(FName NodeId);
 	void TickSpeech(float DeltaSeconds);
 
-	// Cues played one after another (Reyes's briefing).
+	// Cues played one after another (Matos's briefing).
 	TArray<FName> CueChain;
 	float CueChainLeft = 0.f;
 	void TickCueChain(float DeltaSeconds);

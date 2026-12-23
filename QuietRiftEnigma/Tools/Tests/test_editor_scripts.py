@@ -303,7 +303,7 @@ def test_tables():
     # Loose CSVs the game reads at run time must exist where C++ looks.
     catalog = read(os.path.join(SOURCE, "QRItems", "Private", "QRItemCatalog.cpp"))
     loose = sorted(set(re.findall(r'LoadCsv\(TEXT\("([^"]+\.csv)"\)', catalog)))
-    check(loose == ["DT_ItemStats.csv", "DT_Items_Master.csv"],
+    check(loose == ["DT_ItemStats.csv", "DT_ItemText.csv", "DT_Items_Master.csv"],
           "QRItemCatalog.cpp now reads {} as loose files; update this test and MANUAL_EDITOR_TASKS.md".format(loose))
     columns = set()
     for name in loose:

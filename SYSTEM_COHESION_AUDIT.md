@@ -201,6 +201,8 @@ Sources and credits: `ART_CREDITS.md`.
 | Minor POIs | `AQRMinorPOIActor` | `AQRWorldGenSpawner` (deferred, archetype stamped) | Landmark mesh + name only |
 | Biome system | `UQRBiomeProfile` | Data assets | Scatter actor + AQRBiomeZone + character poll |
 | Item numbers (2026-12-22) | `DT_ItemStats.csv` → `FQRItemCatalog` | Startup | Text file, wins over item assets; edit and restart |
+| Item descriptions (2026-12-23) | `DT_ItemText.csv` → `FQRItemCatalog` | Startup | Same: text file, wins over item assets. `test_item_stats.py` checks that each item has one |
+| Spare magazines (2026-12-23) | `QRMagazineRules.h`, `UQRWeaponComponent` (`QRWeaponMagazines.cpp`), `UQRItemInstance::RoundsInside/SetRounds` | Reload, item menu | Count in `LoadedRounds`, kind in `FittedParts`, as in a gun |
 | Fuel (2026-12-22) | `QRFuelRules.h` + `UQRCraftingComponent::FuelSeconds` | Cookfire, kilns, forge | F or the Add fuel button; draws from depots; jobs pause when cold; saved v16 |
 | Electric power (2026-12-22) | `AQRPowerPiece`, `QRPowerRules.h` | Build pieces `PL_*` | Pieces link within 12 m (relay 30 m); benches read `PowerState`; F fuels or switches |
 | Colony studies (2026-12-22) | `QRMicroResearchRules.h`, `UQRResearchComponent` | Research Bench, Studies tab | `QRMicro::Scale*` at the point of use (harvest, spoil, medicine, guards, benches) |

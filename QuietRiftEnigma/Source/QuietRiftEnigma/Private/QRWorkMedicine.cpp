@@ -2,6 +2,8 @@
 // and care by hand when there is none. Which medicine fits what, and the hours,
 // are in QRMedicRules.h. Also the dressing scouts and hunters take along.
 #include "QRNPCColonist.h"
+#include "QRPeople.h"
+#include "QRCampLife.h"
 #include "QRMissionDirector.h"
 #include "QRCharacter.h"
 #include "QRColonyActorIndex.h"
@@ -16,11 +18,12 @@
 #include "QRResearchComponent.h"
 #include "QRSurvivalComponent.h"
 #include "Engine/World.h"
-#include "EngineUtils.h"
+#include "GameFramework/PlayerController.h"
 
 static_assert(int32(EQRInjuryType::Bleeding)==int32(QRMedic::Ill::Bleeding) && int32(EQRInjuryType::Infection)==int32(QRMedic::Ill::Infection) &&
 	int32(EQRInjuryType::Toxin)==int32(QRMedic::Ill::Toxin) && int32(EQRInjuryType::Frostbite)==int32(QRMedic::Ill::Frostbite) &&
-	int32(EQRInjuryType::Marked)==int32(QRMedic::Ill::Marked) && int32(EQRInjuryType::FoodSickness)==int32(QRMedic::Ill::FoodSickness),
+	int32(EQRInjuryType::Marked)==int32(QRMedic::Ill::Marked) && int32(EQRInjuryType::FoodSickness)==int32(QRMedic::Ill::FoodSickness) &&
+	int32(EQRInjuryType::Fever)==int32(QRMedic::Ill::Fever),
 	"QRMedicRules.h numbers the injuries as EQRInjuryType does");
 
 namespace QRMedicWork
@@ -73,10 +76,16 @@ void AQRNPCColonist::TickMedicJob()
 	UQRSurvivalComponent* Worst=nullptr;
 	AActor* Patient=nullptr;
 	float Most=0.f;
-	for (TActorIterator<AActor> It(World); It; ++It)
+	const auto* Life=UQRCampLife::Get(this);
+	// Those who belong here: the crew, and the players.
+	TArray<AActor*> Ours;
+	for (AQRNPCColonist* One : UQRColonyActorIndex::Colonists(this))
+		if (One->bRecruited && !One->IsColonistDead()) Ours.Add(One);
+	for (FConstPlayerControllerIterator It=World->GetPlayerControllerIterator(); It; ++It)
+		if (const APlayerController* PC=It->Get(); PC && PC->GetPawn()) Ours.Add(PC->GetPawn());
+	for (AActor* Each : Ours)
 	{
-		AActor* Each=*It;
-		if (!Each || Each==this || Each->IsHidden() ||      // hidden: away scouting
+		if (Each==this || Each->IsHidden() ||      // hidden: away scouting
 			FVector::DistSquared(Here,Each->GetActorLocation())>double(MaxClaimRangeCm)*MaxClaimRangeCm) continue;
 		auto* Body=Each->FindComponentByClass<UQRSurvivalComponent>();
 		// Never the dead, and never raiders.
@@ -85,7 +94,8 @@ void AQRNPCColonist::TickMedicJob()
 		const bool bIllOrHurt=!Body->ActiveInjuries.IsEmpty();
 		if (Share>=.999f && !bIllOrHurt) continue;
 		// Whoever is being seen to is not left half treated for a small difference.
-		const float Now=QRMedic::Urgency(Share,Body->HasInjury(EQRInjuryType::Bleeding),bIllOrHurt)+(Each==CarePatient.Get() ? .15f : 0.f);
+		const float Now=QRMedic::Urgency(Share,Body->HasInjury(EQRInjuryType::Bleeding),bIllOrHurt)+(Each==CarePatient.Get() ? .15f : 0.f)+
+			(Life && Cast<AQRNPCColonist>(Each) && Life->SickbedOf(*CastChecked<AQRNPCColonist>(Each)) ? QRFever::BedFirst : 0.f);
 		if (Now<=Most) continue;
 		Most=Now;
 		Worst=Body;
@@ -136,7 +146,7 @@ void AQRNPCColonist::TickMedicJob()
 	WorkReport=TEXT("Tending ")+Name;
 	if (FVector::Dist2D(Here,Patient->GetActorLocation())>ReachCm) return;
 
-	const float Potency=UQRResearchComponent::ColonyBonus(this,FName(TEXT("MedicineEffectivenessBonus")));
+	const float Potency=UQRResearchComponent::ColonyBonus(this,FName(TEXT("MedicineEffectivenessBonus")))*QRPeople::Of(*this).Heal;
 	AQRDepotActor* Shelf=Dose.IsNone() ? nullptr : StoreWith(*this,Dose);
 	if (Shelf && Shelf->Storage->TryRemoveItem(Dose,1))
 	{

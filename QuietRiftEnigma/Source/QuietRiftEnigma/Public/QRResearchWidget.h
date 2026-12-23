@@ -30,6 +30,7 @@ public:
 	// Called by a row button.
 	void HandleProjectClicked(FName NodeId, bool bJump = false);
 
+	void AskOtherStudies();
 	void ChooseFilter(int32 Index);
 
 protected:
@@ -100,6 +101,7 @@ public:
 	UPROPERTY() FName NodeId;
 	UPROPERTY() TWeakObjectPtr<UQRResearchWidget> OwningWidget;
 	bool bJump = false;
+	bool bOthers = false;      // asks the bench for three other studies
 
 	UFUNCTION() void HandleClicked();
 };

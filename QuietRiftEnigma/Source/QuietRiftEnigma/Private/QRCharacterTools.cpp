@@ -283,7 +283,7 @@ void AQRCharacter::UpdateHeldPose(float DeltaTime)
 	{
 		const bool bAims = Raised > 0.0f && Weapon && Weapon->UsesAmmo();
 		CachedView->SetSwayDegrees(bAims ? QRAimRules::SwayDegrees(Weapon->GetOpticZoom(), bIsCrouched,
-			float(GetVelocity().Size2D()), Breath.Left / QRSurvivalRules::BreathMax) : 0.0f);
+			float(GetVelocity().Size2D()), Breath.Left / QRSurvivalRules::BreathMax, bProne) : 0.0f);
 	}
 
 	const bool bOffset = E > 0.0f || bSwinging || HeldAimBlend > 0.0f;
@@ -427,6 +427,11 @@ void AQRCharacter::TryToolSwing()
 	const double Now = W->GetTimeSeconds();
 	if (Now < NextSwingTime) return;
 	NextSwingTime = Now + FMath::Max(SwingCycleSeconds, 0.2f);
+	if (bProne)
+	{
+		if (IsLocallyControlled()) NotifyHUD(NSLOCTEXT("QR", "SwingProne", "There is no room to swing it down here."), EQRNote::Refused);
+		return;
+	}
 	if (IsLocallyControlled()) StartSwingVisual();
 	if (!HasAuthority())
 	{
@@ -444,7 +449,7 @@ void AQRCharacter::Server_ToolSwing_Implementation()
 void AQRCharacter::BeginToolSwing()
 {
 	UWorld* W = GetWorld();
-	if (!W || !Inventory || IsToolSwapping() || !CanAct() || !WantsToolSwing()) return;
+	if (!W || !Inventory || bProne || IsToolSwapping() || !CanAct() || !WantsToolSwing()) return;
 	const double Now = W->GetTimeSeconds();
 	// Server cadence, with a little slack for network jitter.
 	if (Now < ServerNextSwingTime) return;

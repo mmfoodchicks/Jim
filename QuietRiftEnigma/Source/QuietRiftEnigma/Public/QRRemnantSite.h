@@ -416,6 +416,7 @@ private:
 	void Note(QRRemnant::ETally What);
 	double HoldAt = -1.0;                    // game hours at the last look
 	int32 GuardsLeft = 0, GuardsFull = 0;
+	bool bBossGone = false;         // whoever commanded this garrison is dead or taken
 	float Relief = 0.0f;
 	int32 Party = 0;                         // of theirs, here for it; 0 = none
 	float PartyFor = 0.0f;                   // hours they have been at it

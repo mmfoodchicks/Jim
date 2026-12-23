@@ -1,4 +1,5 @@
 #include "QRMountHusbandryComponent.h"
+#include "QRDragSled.h"
 #include "Wildlife/QRMountRules.h"
 #include "QRArrowEffects.h"
 #include "QRWildlifeBase.h"
@@ -382,6 +383,7 @@ bool UQRMountHusbandryComponent::TryMount(AActor* Rider)
 	{
 		Brain->YieldToRider();
 	}
+	if (AQRCharacter* Player = Cast<AQRCharacter>(Person)) Player->RiseFromProne();
 	Person->UnCrouch();
 	SeatRider(Person);
 	SetComponentTickEnabled(true);
@@ -603,7 +605,7 @@ void UQRMountHusbandryComponent::TickComponent(float DeltaTime, ELevelTick TickT
 	{
 		const double Walk = RideWalkSpeed > 0.0f ? RideWalkSpeed : Animal->MoveSpeedWalk;
 		const double Run = RideRunSpeed > 0.0f ? RideRunSpeed : Animal->MoveSpeedFlee;
-		Move->MaxWalkSpeed = float(QRMountRules::Speed(Pace, Walk, Run, Enc));
+		Move->MaxWalkSpeed = float(QRMountRules::Speed(Pace, Walk, Run, Enc)) * AQRDragSled::PaceFor(Animal, 1.0f);
 	}
 	if (Pace != QRMountRules::EPace::Stand)
 		Animal->AddMovementInput(QRWorldEdge::Lean(this, Animal->GetActorLocation(), RideDirection), 1.0f);

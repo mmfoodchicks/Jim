@@ -2,6 +2,8 @@
 #include "QRLocomotion.h"
 #include "QRMeshFacing.h"
 #include "QRNPCColonist.h"
+#include "QRCampLife.h"
+#include "QRResearchComponent.h"
 #include "QRNPCMovement.h"
 #include "QRCivilianReactionComponent.h"
 #include "QRRaidPartyAI.h"
@@ -9,6 +11,7 @@
 #include "QRDefencePiece.h"
 #include "QRHaulerComponent.h"
 #include "QRStormShelter.h"
+#include "QRStairs.h"
 #include "QRGameMode.h"
 #include "GameFramework/Actor.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -270,6 +273,43 @@ void UQRNPCBrainComponent::Think()
 	const bool bNight = IsNightHour();
 	const bool bWork  = IsWorkHour();
 
+	// On a round between two depots: on to the next one, at night too, and
+	// under a roof while the sky burns (UQRRouteDirector).
+	if (const auto* Porter = Cast<AQRNPCColonist>(GetOwner()); Porter && Porter->RoutePace > 0.0f)
+	{
+		if (ThinkStorm(false)) return;
+		State = EQRNPCBrainState::Work;
+		CurrentTarget = AssignedWorkPost;
+		return;
+	}
+
+	// Ill, and there is a sickbed: that is where they are, day and night.
+	if (const auto* Patient = Cast<AQRNPCColonist>(GetOwner()); Patient && Patient->bRecruited)
+	{
+		const UQRCampLife* Care = UQRCampLife::Get(this);
+		FVector Cot;
+		if (Care && Care->LiesDown(*Patient, Cot))
+		{
+			State = EQRNPCBrainState::Sleep;
+			CurrentTarget = Cot;
+			return;
+		}
+	}
+
+	// A service at the memorial: whoever can stands there with the others.
+	if (const auto* Mourner = Cast<AQRNPCColonist>(GetOwner()); Mourner && Mourner->bRecruited)
+	{
+		const UQRCampLife* Care = UQRCampLife::Get(this);
+		FVector Place;
+		if (Care && Care->ServiceSpot(*Mourner, Place))
+		{
+			State = EQRNPCBrainState::Socialize;
+			CurrentTarget = Place;
+			StateTimer = 0.0f;
+			return;
+		}
+	}
+
 	// A guard with a watch post, or with the night shift, keeps other hours.
 	if (auto* Guard = Cast<AQRNPCColonist>(GetOwner()))
 	{
@@ -298,6 +338,17 @@ void UQRNPCBrainComponent::Think()
 	{
 		State = EQRNPCBrainState::Work;
 		CurrentTarget = AssignedWorkPost;
+		return;
+	}
+
+	// Free hours: to the table, when there is one with a seat for them.
+	FVector Chair;
+	const UQRCampLife* Life = Worker && Worker->bRecruited ? UQRCampLife::Get(this) : nullptr;
+	if (Life && Life->SeatFor(*Worker, Chair))
+	{
+		State = EQRNPCBrainState::Socialize;
+		CurrentTarget = Chair;
+		StateTimer = 0.0f;
 		return;
 	}
 
@@ -381,7 +432,10 @@ bool UQRNPCBrainComponent::ThinkStorm(bool bToBed)
 
 bool UQRNPCBrainComponent::IsUnderway() const
 {
-	return GetOwner() && FVector::DistSquared2D(GetOwner()->GetActorLocation(), CurrentTarget) > FMath::Square(ArriveRadius + 40.0f);
+	FVector Step;
+	bool bStraight = false;
+	return GetOwner() && (FVector::DistSquared2D(GetOwner()->GetActorLocation(), CurrentTarget) > FMath::Square(ArriveRadius + 40.0f)
+		|| QRStairs::Via(*GetOwner(), CurrentTarget, Step, bStraight));   // under their bed, not in it
 }
 
 
@@ -416,7 +470,7 @@ bool UQRNPCBrainComponent::StepTowardTarget(float DeltaSeconds)
 	if (State==EQRNPCBrainState::Work)
 		if (const auto* Worker=Cast<AQRNPCColonist>(Owner))
 			// A hunter on the trail jogs.
-			Speed*=Worker->TravelRate*(Worker->IsHunting() ? 1.7f : 1.f);
+			Speed*=Worker->TravelRate*(Worker->IsHunting() ? 1.7f : Worker->RoutePace>0.f ? Worker->RoutePace : 1.f)*UQRResearchComponent::ColonyBonus(Worker,FName(TEXT("ColonistPace")));
 	if (Storm == EStorm::Shelter) Speed = WalkSpeed * 2.4f;   // nobody strolls through acid rain
 	if (FollowLeader.IsValid())
 	{

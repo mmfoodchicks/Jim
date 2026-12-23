@@ -11,7 +11,7 @@
 //   DetectScore = BaseNoise * StanceMult * SurfaceMult * EncumbranceMult * WeatherMult
 // It gives the shape and no values: every number here is ours. The plain case
 // (dirt, light pack, calm air) is what the animals heard before this rule:
-// 1.6 m standing still, 4 m crouched, 10 m walking, 24 m running.
+// 1.6 m standing still, 2 m crawling, 4 m crouched, 10 m walking, 24 m running.
 //
 // No engine types: Tools/Tests/noise_rules.cpp runs this file as it is.
 namespace QRNoiseRules
@@ -28,9 +28,13 @@ namespace QRNoiseRules
 	constexpr float Base(EPace Pace) { return Pace==EPace::Still ? StillCm : Pace==EPace::Walk ? WalkCm : RunCm; }
 
 	// ── StanceMult ───────────────────────────────────────────────
-	// The documents also name prone; the game has no prone.
-	enum class EStance : unsigned char { Standing, Crouched, Riding, Count };
-	constexpr float Stance(EStance S) { return S==EStance::Crouched ? .4f : S==EStance::Riding ? 1.3f : 1.f; }
+	enum class EStance : unsigned char { Standing, Crouched, Prone, Riding, Count };
+	constexpr float Stance(EStance S) { return S==EStance::Prone ? .2f : S==EStance::Crouched ? .4f : S==EStance::Riding ? 1.3f : 1.f; }
+	// How much of the usual distance eyes pick them out from.
+	constexpr float Shows(EStance S) { return S==EStance::Prone ? .3f : S==EStance::Crouched ? .5f : 1.f; }
+	// Flat on the ground, against somebody who crouches: for the animals' own
+	// rules, which know only the crouch (QRWildlifeEcology.h).
+	constexpr float FlatterThanCrouched=.6f;
 
 	// ── SurfaceMult ──────────────────────────────────────────────
 	constexpr float Surface(QRFootRules::ESurface On)
@@ -77,12 +81,12 @@ namespace QRNoiseRules
 
 	// ── Raiders ──────────────────────────────────────────────────
 	// They look as well as listen. Walking upright they pick somebody out at
-	// their usual range; a crouch halves it; running is heard beyond it, up to
+	// their usual range; a crouch halves it, lying flat hides even more; running is heard beyond it, up to
 	// the distance at which they would lose the trail again (half as far again).
 	// Sight: how far eyes reach in this weather, 0..1. Ears do not mind.
-	constexpr float Noticed(float LookCm, float HeardCm, bool bCrouched, float Sight=1.f)
+	constexpr float Noticed(float LookCm, float HeardCm, EStance How, float Sight=1.f)
 	{
-		return std::max(LookCm*Sight*(bCrouched ? .5f : 1.f),std::min(HeardCm,LookCm*1.5f));
+		return std::max(LookCm*Sight*Shows(How),std::min(HeardCm,LookCm*1.5f));
 	}
 
 	// ── The meter ────────────────────────────────────────────────

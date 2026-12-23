@@ -8,6 +8,7 @@
 class AQRCharacter;
 class UInputAction;
 class UInputMappingContext;
+enum class EQRKey : unsigned char;
 
 /**
  * Runtime default input setup.
@@ -23,20 +24,8 @@ class UInputMappingContext;
  * If the user has already authored matching IA / IMC assets in BP and
  * assigned them to the character, those win — Apply only fills holes.
  *
- * Default keys (none of these collide with Q/E which are lean):
- *   WASD             move
- *   Mouse            look
- *   Space            jump (consults vault first)
- *   Left Shift       sprint
- *   Left Ctrl        crouch
- *   F                interact
- *   LMB              fire
- *   R                reload
- *   Q / E            lean L / R
- *   G                drop held item
- *   Tab              toggle creative browser
- *   1..9             hotbar slot select
- *   Mouse wheel      hotbar prev / next
+ * Which key does what: QRKeyRules.h. The player's own choices win over it
+ * and over keys a Blueprint brings along.
  */
 UCLASS()
 class QUIETRIFTENIGMA_API UQRInputDefaults : public UObject
@@ -49,6 +38,9 @@ public:
 	// keys, and pushes the IMC into the local player's Enhanced Input
 	// subsystem. Safe to call on remote pawns (no-ops gracefully).
 	static void Apply(AQRCharacter* Character);
+
+	// The action behind a row of the key table. Null for the four of walking.
+	static const UInputAction* ActionOf(const AQRCharacter& Character, EQRKey What);
 
 private:
 	static UInputAction* MakeAction(UObject* Outer, FName Name, EInputActionValueType ValueType);

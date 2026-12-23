@@ -12,7 +12,7 @@ namespace QRMedic
 	// The kinds that matter here, by the number of EQRInjuryType (QRWorkMedicine.cpp
 	// checks that they still agree).
 	enum class Ill : std::uint8_t { None=0, Bleeding=1, Fracture=2, Infection=3, Concussion=4, Burn=5, Toxin=6, Exhaustion=7,
-		Hypothermia=8, Sedated=9, Frostbite=10, Shock=11, Suffocation=12, Marked=13, Illness=14, Parasites=15, FoodSickness=16, Count };
+		Hypothermia=8, Sedated=9, Frostbite=10, Shock=11, Suffocation=12, Marked=13, Illness=14, Parasites=15, FoodSickness=16, Fever=17, Count };
 
 	struct FTreat
 	{
@@ -36,6 +36,7 @@ namespace QRMedic
 		case Ill::Toxin:        return bSevere ? FTreat{"MED_ANTITOXIN","MED_NULLMINT",10.f,10.f} : FTreat{"MED_NULLMINT","MED_ANTITOXIN",10.f,6.f};
 		case Ill::Illness:      return {"MED_NULLMINT",nullptr,0.f,5.f};
 		case Ill::FoodSickness: return {"MED_ANTIBIOTIC",nullptr,0.f,8.f};
+		case Ill::Fever:        return {"MED_ANTIBIOTIC",nullptr,0.f,12.f};
 		// Nobody can press a worm out of a patient: care only makes the wait shorter.
 		case Ill::Parasites:    return {"MED_ANTIPARASITIC",nullptr,0.f,24.f};
 		default:                return {nullptr,nullptr,0.f,1.5f};
@@ -45,7 +46,7 @@ namespace QRMedic
 	// poisons and the parasites; wounds through TreatInjury.
 	constexpr bool IsIllness(Ill What)
 	{
-		return What==Ill::Infection || What==Ill::Toxin || What==Ill::Illness || What==Ill::Parasites || What==Ill::FoodSickness;
+		return What==Ill::Infection || What==Ill::Toxin || What==Ill::Illness || What==Ill::Parasites || What==Ill::FoodSickness || What==Ill::Fever;
 	}
 
 	// Lost blood and pain, when no single wound is left to treat.

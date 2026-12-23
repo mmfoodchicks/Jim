@@ -325,6 +325,17 @@ public:
 	// bSkipMarch = arrive on the next sim step. False when no target.
 	bool ForceLaunchRaid(bool bSkipMarch);
 
+	// Voss's own people (QRVossRules.h): so many of the soldiers here, all of
+	// them fanatics, on a march of Share of the usual one. False = no target.
+	bool LaunchGuard(int32 Many, float Share);
+
+	// Somebody died at home (UQRCampPeople): gone from the camp, a soldier
+	// from the garrison too, and nobody new is trained for a day.
+	void LoseAtHome(bool bSoldier);
+	float TrainPauseHours = 0.0f;
+	// How good those at home are: as good as the next raid would be.
+	EQRRaidExperienceTier HomeTier() const { return DetermineRaidTier(); }
+
 	// Raids still on the march (not saved: capture folds Deployed back
 	// into the garrison, which is where these soldiers return on load).
 	int32 GetMarchingRaidCount() const { return MarchingRaids.Num(); }

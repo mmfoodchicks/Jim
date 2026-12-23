@@ -21,12 +21,12 @@
 namespace QRPenLife
 {
 	static const TCHAR* const Names[] = {
-		TEXT("Gale"), TEXT("Ember"), TEXT("Flint"), TEXT("Juno"), TEXT("Moss"), TEXT("Pike"),
-		TEXT("Sable"), TEXT("Tarn"), TEXT("Vesper"), TEXT("Wren"), TEXT("Basalt"), TEXT("Quill"),
-		TEXT("Alder"), TEXT("Bramble"), TEXT("Cinder"), TEXT("Clover"), TEXT("Comet"), TEXT("Dusk"),
-		TEXT("Echo"), TEXT("Fennel"), TEXT("Garnet"), TEXT("Hazel"), TEXT("Ivy"), TEXT("Jasper"),
-		TEXT("Kestrel"), TEXT("Lark"), TEXT("Maple"), TEXT("Nettle"), TEXT("Onyx"), TEXT("Pebble"),
-		TEXT("Rook"), TEXT("Sorrel"), TEXT("Thistle"), TEXT("Umber"), TEXT("Willow"), TEXT("Yarrow")};
+		TEXT("Barbara"), TEXT("Bertha"), TEXT("Bucket"), TEXT("Button"), TEXT("Chairman"), TEXT("Clive"),
+		TEXT("Colin"), TEXT("Doris"), TEXT("Dotty"), TEXT("Dumpling"), TEXT("Ethel"), TEXT("Gladys"),
+		TEXT("Gravy"), TEXT("Hank"), TEXT("Hoover"), TEXT("Horace"), TEXT("Kevin"), TEXT("Lefty"),
+		TEXT("Mabel"), TEXT("Mildred"), TEXT("Mister"), TEXT("Noodle"), TEXT("Norman"), TEXT("Olga"),
+		TEXT("Patches"), TEXT("Peaches"), TEXT("Porridge"), TEXT("Pudding"), TEXT("Sprout"), TEXT("Stumpy"),
+		TEXT("Tractor"), TEXT("Trudy"), TEXT("Tuesday"), TEXT("Turnip"), TEXT("Waffles"), TEXT("Wellington")};
 
 	static double HoursNow(const UObject* WorldContext)
 	{

@@ -40,11 +40,11 @@ def _run_sibling(script_name, fn_name="run"):
 # Designer can mix-in real names later via DialogueTable; for now a
 # small rolodex so the village reads as a place, not a clone army.
 DEFAULT_NAMES = [
-    "Iris Kowalski",    "Mara Sundholm",  "Theo Beckford",  "June Halpern",
-    "Vance Ohira",      "Sela Voss",      "Cory Wren",      "Adrian Kells",
-    "Pria Vasquez",     "Kit Renwood",    "Niall Otway",    "Brynn Halls",
-    "Zev Conlan",       "Saskia Lir",     "Mira Tanaka",    "Quin Asher",
-    "Dell Bartow",      "Eun-Ji Park",    "Roan Halverson", "Faye Atalay",
+    "Agnieszka Wrona",    "Craig Stubbs",       "Wanjiru Kamau",      "Bogdan Lupu",
+    "Siobhan Keane",      "Hyun-woo Seo",       "Rhiannon Pugh",      "Edson Pacheco",
+    "Oksana Hrytsenko",   "Pritam Gill",        "Paulette Gagnon",    "Ramon Quispe",
+    "Ingunn Strand",      "Theo Beckford",      "Nazli Erdem",        "Duc Truong",
+    "Khadija Ouazzani",   "Farid Tannous",      "Gintaras Petkus",    "Desmond Tull",
 ]
 
 # Rotating role pool so the spawn is a real colony, not 8 unassigned

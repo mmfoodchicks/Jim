@@ -2,10 +2,12 @@
 
 #include "CoreMinimal.h"
 #include "Components/ActorComponent.h"
+#include "QRCampLife.h"
 #include "QRDefenceRules.h"
 #include "QRFoodLore.h"
 #include "QRPenDirector.h"
 #include "QRPowerNote.h"
+#include "QRRouteNote.h"
 #include "QRSaveTypes.h"
 #include "QRTypes.h"
 #include "QRColonyBoardComponent.generated.h"
@@ -193,6 +195,8 @@ public:
 	// The pens and the animals people keep (UQRPenDirector).
 	UPROPERTY(Replicated) TArray<FQRPenNote> Pens;
 	UPROPERTY(Replicated) TArray<FQRAnimalNote> Animals;
+	// How the crew lives: food, water, health, homes (UQRCampLife).
+	UPROPERTY(Replicated) TArray<FQRCampLine> Camp;
 	// How bold the hunters around the camp are, and why (UQRPredatorDirector).
 	UPROPERTY(Replicated) FString Hunters;
 	// What the player wants kept in stock, by QRStock::Good (QRStockRules.h).
@@ -206,6 +210,10 @@ public:
 	UPROPERTY(Replicated) TArray<FQRPaperNote> Papers;
 	// Every grid: what it makes, needs and lacks (UQRPowerGridSubsystem, UQRPowerSheetWidget).
 	UPROPERTY(Replicated) TArray<FQRGridNote> Grids;
+
+	// Rounds between depots, and the depots one could go to (UQRRouteDirector).
+	UPROPERTY(Replicated) TArray<FQRRouteNote> Routes;
+	UPROPERTY(Replicated) TArray<FQRStoreNote> Stores;
 
 	static UQRColonyBoardComponent* Get(const UObject* WorldContext);
 	FString DeskNote(EQRNPCRole Desk) const;
@@ -225,7 +233,10 @@ namespace QRSettlement
 		Store, Take, CycleFocus, Abandon, BurnBed, LimeBed, Scrub, SowPotato, ValueRoll=20, FullRoll=23,
 		SetUse=30 /* what a depot is for; the kind is the record */,
 		SetWish=31 /* how much of a good is wanted; "Timber 50" is the record */,
-		CallDrill=32 /* at a leader's office */ };
+		CallDrill=32 /* at a leader's office */,
+		DraftRoute=33 /* only the panel's own: what the next line of a new round says */,
+		StartRoute=34 /* a round from this depot; the record says where and how */,
+		EndRoute=35 /* the round's number is the record */ };
 }
 
 // The orders the parley panel can send: to the person at another camp's gate,

@@ -9,6 +9,8 @@
 #include "QRItemDefinition.h"
 #include "QRItemInstance.h"
 #include "QRMountHusbandryComponent.h"
+#include "QRNPCColonist.h"
+#include "QRWildlifeBase.h"
 #include "QRSaveSnapshotLibrary.h"
 #include "QRSaveTypes.h"
 #include "QRSledRules.h"
@@ -56,7 +58,11 @@ namespace QRSledActor
 		static const FModel Boards = {TEXT("/Game/Meshes/Handheld/SM_EQP_DRAG_SLED.SM_EQP_DRAG_SLED"),
 			80.3, FVector(-32.0, 0.0, -13.7), 0.0, 30.0, FVector(80.0, 0.0, -7.0),
 			FVector(-32.0, 0.0, -12.0), 0.0, 97.0, 60.0, FVector(82.0, 34.0, 24.0)};
-		return Kind.CarryCm > 0.0f ? Poles : Boards;
+		// The sled's boards, larger, on two wheels, until there is a cart.
+		static const FModel Cart = {TEXT("/Game/Meshes/Handheld/SM_EQP_DRAG_SLED.SM_EQP_DRAG_SLED"),
+			105.0, FVector(-10.0, 0.0, -50.0), 17.1, 10.0, FVector(104.0, 0.0, -9.0),
+			FVector(-20.0, 0.0, -15.7), 0.0, 127.0, 78.0, FVector(108.0, 46.0, 48.0)};
+		return Kind.RearCm > 0.0f ? Boards : Kind.CarryCm > 60.0f ? Poles : Cart;
 	}
 	static const QRSled::FKind* KindOf(FName Id)
 	{
@@ -68,9 +74,8 @@ namespace QRSledActor
 	constexpr double LooseCm = 400.0;    // "what lies around"
 	constexpr double DepotCm = 800.0;    // a depot this near can be filled straight from the sled
 
-	// The ball that feels for trees and walls: low enough for a trunk, high
-	// enough to pass over a kerb or a stone, and up any slope a person walks.
-	constexpr float BallCm = 24.0f;
+	// The ball that feels for trees and walls (FKind::BallCm): low enough for a
+	// trunk, high enough to pass over a kerb or a stone.
 	constexpr double BallUpCm = 45.0;
 
 	// What stops a sled is the world, not people or animals.
@@ -90,7 +95,7 @@ namespace QRSledActor
 		OutZ = Hit.ImpactPoint.Z;
 		return true;
 	}
-	static bool Bump(const UWorld* World, const AActor* Self, const FVector& From, const FVector& To, FHitResult& Hit)
+	static bool Bump(const UWorld* World, const AActor* Self, const FVector& From, const FVector& To, float BallCm, FHitResult& Hit)
 	{
 		const FVector Up(0.0, 0.0, BallUpCm);
 		FCollisionQueryParams Query(SCENE_QUERY_STAT(QRSledBump), /*bTraceComplex*/ false, Self);
@@ -174,6 +179,14 @@ AQRDragSled::AQRDragSled()
 		Cargo.Add(Piece);
 	}
 
+	for (int32 I = 0; I < 2; ++I)
+	{
+		UStaticMeshComponent* Wheel = CreateDefaultSubobject<UStaticMeshComponent>(I ? TEXT("WheelRight") : TEXT("WheelLeft"));
+		Look(Wheel, Body);
+		Wheel->SetVisibility(false);
+		Wheels.Add(Wheel);
+	}
+
 	Touch = CreateDefaultSubobject<UBoxComponent>(TEXT("Touch"));
 	Touch->SetupAttachment(Middle);
 	Touch->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
@@ -192,6 +205,7 @@ void AQRDragSled::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifet
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 	DOREPLIFETIME(AQRDragSled, ItemId);
 	DOREPLIFETIME(AQRDragSled, Puller);
+	DOREPLIFETIME(AQRDragSled, Team);
 	DOREPLIFETIME(AQRDragSled, Rest);
 }
 
@@ -261,7 +275,19 @@ void AQRDragSled::ApplyLook()
 	if (UStaticMesh* Line = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cylinder.Cylinder")))
 	{
 		Rope->SetStaticMesh(Line);
-		if (UMaterialInterface* Skin = Frame->GetMaterial(0)) Rope->SetMaterial(0, Skin);
+		UMaterialInterface* Skin = Frame->GetMaterial(0);
+		if (Skin) Rope->SetMaterial(0, Skin);
+		if (Kind->Climb > 0.0f)
+			for (int32 I = 0; I < Wheels.Num(); ++I)
+			{
+				// 80 cm high, 7 wide, on the axle that drags.
+				Wheels[I]->SetStaticMesh(Line);
+				Wheels[I]->SetRelativeLocationAndRotation(FVector(Model.Drag.X, (I ? 1.0 : -1.0) * double(Kind->HalfWidthCm), Model.Drag.Z + 40.0),
+					FRotator(0.0, 0.0, 90.0));
+				Wheels[I]->SetRelativeScale3D(FVector(0.8, 0.8, 0.07));
+				if (Skin) Wheels[I]->SetMaterial(0, Skin);
+				Wheels[I]->SetVisibility(true);
+			}
 	}
 	ShowLoad();
 }
@@ -353,10 +379,11 @@ void AQRDragSled::Lie(const FVector& Drag, double YawDeg, float DeltaTime)
 
 	double Here = Drag.Z;
 	bOnGround = QRSledActor::GroundAt(GetWorld(), this, Drag, 60.0, 2000.0, Here);
-	if (IsValid(Puller))
+	const AActor* Holder = Tug();
+	if (Holder)
 	{
 		// It cut a corner and slid in under the floor its puller walks on: up again.
-		const double Feet = Puller->GetActorLocation().Z - Puller->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+		const double Feet = Holder->GetActorLocation().Z - Holder->GetSimpleCollisionHalfHeight();
 		double Floor = Here;
 		if (Feet - Here > 100.0 && QRSledActor::GroundAt(GetWorld(), this, FVector(Drag.X, Drag.Y, Feet), 60.0, 60.0, Floor))
 		{
@@ -375,7 +402,7 @@ void AQRDragSled::Lie(const FVector& Drag, double YawDeg, float DeltaTime)
 	};
 	const double Back = double(Kind->RearCm), Run = Back + double(Kind->ForeCm);
 	const double Rear = Back > 0.0 ? Under(Ahead * -Back) : Here;
-	const double Fore = Under(Ahead * double(Kind->ForeCm)) + (Puller ? double(Kind->CarryCm) : 0.0);
+	const double Fore = Under(Ahead * double(Kind->ForeCm)) + (Holder ? double(Kind->CarryCm) : 0.0);
 	const double Side = double(Kind->HalfWidthCm);
 	const double Right = Under(Across * Side), Left = Under(Across * -Side);
 
@@ -405,7 +432,7 @@ FVector AQRDragSled::PastWalls(const FVector& Drag, FVector Step) const
 	for (int32 Try = 0; Try < 2 && Step.SizeSquared2D() > 0.01; ++Try)
 	{
 		FHitResult Hit;
-		if (!QRSledActor::Bump(GetWorld(), this, Drag + Done, Drag + Done + Step, Hit) || Hit.bStartPenetrating) return Done + Step;
+		if (!QRSledActor::Bump(GetWorld(), this, Drag + Done, Drag + Done + Step, Kind->BallCm, Hit) || Hit.bStartPenetrating) return Done + Step;
 		const FVector Went = Step * FMath::Max(0.0, double(Hit.Time) - 0.02);
 		const FVector Wall = Hit.ImpactNormal.GetSafeNormal2D();
 		Done += Went;
@@ -415,13 +442,14 @@ FVector AQRDragSled::PastWalls(const FVector& Drag, FVector Step) const
 	return Done;
 }
 
-void AQRDragSled::Trail(const AQRCharacter* Person, FVector& Drag, double& YawDeg, float DeltaTime)
+void AQRDragSled::Trail(const AActor* Person, FVector& Drag, double& YawDeg, float DeltaTime)
 {
 	const FVector Hand = Person->GetActorLocation();
 	const QRSled::FPoint To{Hand.X, Hand.Y};
 	const QRSled::FTrail Was{{Drag.X, Drag.Y}, FMath::DegreesToRadians(YawDeg)};
 	QRSled::FKind Line = *Kind;
-	Extra = FMath::Clamp(QRSled::Strain(Was, To, *Kind), 0.0, Extra);
+	Line.RopeCm += float(RopeAdd());
+	Extra = FMath::Clamp(QRSled::Strain(Was, To, Line), 0.0, Extra);
 	Line.RopeCm += float(Extra);
 	const QRSled::FTrail Now = QRSled::Follow(Was, To, Line, double(DeltaTime));
 	FVector Step(Now.At.X - Was.At.X, Now.At.Y - Was.At.Y, 0.0);
@@ -440,8 +468,8 @@ void AQRDragSled::Tick(float DeltaTime)
 	}
 	FVector Drag = DragPoint();
 	double YawDeg = GetActorRotation().Yaw;
-	if (HasAuthority() && bPulled && !CanHold(Puller)) LetGo();
-	const AQRCharacter* Person = IsValid(Puller) ? Puller.Get() : nullptr;
+	if (HasAuthority() && bPulled && !(Team ? CanDraw(Team) : CanHold(Puller))) LetGo();
+	const AActor* Person = Tug();
 	bool bThere = true;
 	if (Person) Trail(Person, Drag, YawDeg, DeltaTime);
 	else if (!HasAuthority())
@@ -471,7 +499,7 @@ void AQRDragSled::OnRep_Rest()
 	if (!HasActorBegunPlay() || !Kind) return;
 	// The guest's own pawn runs a little ahead of the host's, so some distance
 	// is normal while it is pulled.
-	if (IsValid(Puller) && FVector::DistSquared(DragPoint(), Rest.At) > FMath::Square(300.0))
+	if (Tug() && FVector::DistSquared(DragPoint(), Rest.At) > FMath::Square(300.0))
 	{
 		bLaid = false;
 		Lie(Rest.At, double(Rest.Yaw), 0.0f);
@@ -481,11 +509,12 @@ void AQRDragSled::OnRep_Rest()
 
 void AQRDragSled::DrawRope()
 {
-	const bool bShow = IsValid(Puller) && GetNetMode() != NM_DedicatedServer && Rope->GetStaticMesh();
+	const AActor* Holder = Tug();
+	const bool bShow = Holder && GetNetMode() != NM_DedicatedServer && Rope->GetStaticMesh();
 	Rope->SetVisibility(bShow);
 	if (!bShow) return;
 	const FVector From = Body->GetComponentTransform().TransformPosition(QRSledActor::ModelOf(*Kind).Eye);
-	const FVector To = Puller->GetActorLocation() - Puller->GetActorForwardVector() * 14.0 + FVector(0.0, 0.0, 6.0);
+	const FVector To = Holder->GetActorLocation() - Holder->GetActorForwardVector() * (14.0 + 0.8 * RopeAdd()) + FVector(0.0, 0.0, 6.0);
 	const FVector Line = To - From;
 	const double Long = FMath::Max(Line.Size(), 1.0);
 	Rope->SetWorldLocationAndRotation((From + To) * 0.5, FRotationMatrix::MakeFromZ(Line / Long).ToQuat());
@@ -500,7 +529,7 @@ AQRDragSled* AQRDragSled::DraggedBy(const AActor* Person)
 	for (const TWeakObjectPtr<AQRDragSled>& Entry : QRSledActor::InPlay)
 	{
 		AQRDragSled* Sled = Entry.Get();
-		if (Sled && Sled->Puller.Get() == Person) return Sled;
+		if (Sled && (Sled->Puller.Get() == Person || Sled->Team.Get() == Person)) return Sled;
 	}
 	return nullptr;
 }
@@ -508,13 +537,19 @@ AQRDragSled* AQRDragSled::DraggedBy(const AActor* Person)
 float AQRDragSled::PaceFor(const AActor* Person, float PackPace)
 {
 	const AQRDragSled* Sled = DraggedBy(Person);
-	return Sled ? QRSled::Pace(PackPace, Sled->Share()) : PackPace;
+	if (!Sled || !Sled->Kind) return PackPace;
+	// On the level its poles or shafts are what stands at an angle, not the ground.
+	const float Slope = float(Sled->SlopeDeg - (Sled->Kind->CarryCm > 0.0f
+		? FMath::RadiansToDegrees(FMath::Atan2(double(Sled->Kind->CarryCm), double(Sled->Kind->ForeCm))) : 0.0));
+	if (const UQRMountHusbandryComponent* Care = Person->FindComponentByClass<UQRMountHusbandryComponent>())
+		return PackPace * QRSled::TeamPace(*Sled->Kind, Sled->Storage->GetCurrentWeightKg(), QRSled::PullsKg(Care->Beast()), Slope);
+	return QRSled::Pace(PackPace, QRSled::Drag(*Sled->Kind, Sled->Share(), Slope));
 }
 
 bool AQRDragSled::HandleInteractKey(AQRCharacter* Person, const AActor* Prompted)
 {
 	AQRDragSled* Sled = DraggedBy(Person);
-	if (!Sled || (Prompted && !Prompted->IsA<AQRDragSled>())) return false;
+	if (!Sled || Sled->Puller.Get() != Person || (Prompted && !Prompted->IsA<AQRDragSled>())) return false;
 	if (Sled->HasAuthority()) Sled->LetGo();
 	else Sled->Server_LetGo();
 	return true;
@@ -523,6 +558,74 @@ bool AQRDragSled::HandleInteractKey(AQRCharacter* Person, const AActor* Prompted
 void AQRDragSled::Server_LetGo_Implementation()
 {
 	LetGo();
+}
+
+AActor* AQRDragSled::Tug() const
+{
+	return IsValid(Puller) ? static_cast<AActor*>(Puller.Get()) : IsValid(Team) ? Team.Get() : nullptr;
+}
+
+// From the middle of a broad animal to its tail.
+double AQRDragSled::RopeAdd() const
+{
+	return IsValid(Team) && !Team->IsA<AQRNPCColonist>() ? double(Team->GetSimpleCollisionRadius()) + 40.0 : 0.0;
+}
+
+bool AQRDragSled::CanDraw(const AActor* Who) const
+{
+	if (!IsValid(Who) || !Kind) return false;
+	if (const AQRNPCColonist* Person = Cast<AQRNPCColonist>(Who))
+	{
+		if (Person->IsColonistDead() || Person->bAway) return false;
+	}
+	else
+	{
+		const AQRWildlifeBase* Animal = Cast<AQRWildlifeBase>(Who);
+		const UQRMountHusbandryComponent* Care = Animal ? Animal->FindComponentByClass<UQRMountHusbandryComponent>() : nullptr;
+		if (!Care || Animal->IsDead() || Animal->bJuvenile || !Care->bIsTamed || Care->bPenned || Care->bPanicking
+			|| Care->Wears(QRPen::EPlace::Back) != QRPen::EGear::Harness || QRSled::PullsKg(Care->Beast()) <= 0.0f) return false;
+	}
+	const FVector Hand = Who->GetActorLocation(), Drag = DragPoint();
+	return FMath::Abs(Hand.Z - Drag.Z) < QRSled::LostCm && !QRSled::Lost(
+		{{Drag.X, Drag.Y}, FMath::DegreesToRadians(GetActorRotation().Yaw)}, {Hand.X, Hand.Y}, *Kind);
+}
+
+bool AQRDragSled::Hitch(AActor* To)
+{
+	if (!HasAuthority() || Tug() || DraggedBy(To) || !CanDraw(To)) return false;
+	Team = To;
+	OnRep_Puller();
+	ForceNetUpdate();
+	return true;
+}
+
+float AQRDragSled::CapacityKg() const { return Kind ? Kind->CapacityKg : 0.0f; }
+
+void AQRDragSled::SetGone(bool bNow)
+{
+	if (!HasAuthority() || IsHidden() == bNow) return;
+	if (bNow) LetGo();
+	SetActorHiddenInGame(bNow);
+	SetActorEnableCollision(!bNow);
+	ForceNetUpdate();
+}
+
+void AQRDragSled::CarryTo(const FVector& At, double YawDeg)
+{
+	if (!HasAuthority() || !Kind) return;
+	bLaid = false;
+	Lie(At, YawDeg, 0.0f);
+	Rest.At = DragPoint();
+	Rest.Yaw = float(YawDeg);
+	ForceNetUpdate();
+}
+
+TArray<AQRDragSled*> AQRDragSled::All(const UWorld* World)
+{
+	TArray<AQRDragSled*> Out;
+	for (const TWeakObjectPtr<AQRDragSled>& Entry : QRSledActor::InPlay)
+		if (Entry.IsValid() && Entry->GetWorld() == World) Out.Add(Entry.Get());
+	return Out;
 }
 
 bool AQRDragSled::CanHold(const AQRCharacter* Person) const
@@ -537,7 +640,7 @@ bool AQRDragSled::CanHold(const AQRCharacter* Person) const
 
 void AQRDragSled::TakeRope(AQRCharacter* Person)
 {
-	if (!HasAuthority() || !CanHold(Person) || DraggedBy(Person)) return;
+	if (!HasAuthority() || Team || !CanHold(Person) || DraggedBy(Person)) return;
 	Puller = Person;
 	SetOwner(Person->GetController());   // their machine may now ask to let go
 	OnRep_Puller();
@@ -549,6 +652,7 @@ void AQRDragSled::LetGo()
 {
 	if (!HasAuthority() || !bPulled) return;
 	Puller = nullptr;
+	Team = nullptr;
 	SetOwner(nullptr);
 	Rest.At = DragPoint();
 	Rest.Yaw = float(GetActorRotation().Yaw);
@@ -559,15 +663,15 @@ void AQRDragSled::LetGo()
 void AQRDragSled::OnRep_Puller()
 {
 	if (!Kind) return;
-	bPulled = Puller != nullptr;
+	bPulled = Puller != nullptr || Team != nullptr;
 	Extra = 0.0;
-	if (IsValid(Puller))
+	if (const AActor* Holder = Tug())
 	{
 		// Taken from the side or the back: enough line that nothing jerks until
 		// they walk.
-		const FVector Drag = DragPoint(), Hand = Puller->GetActorLocation();
+		const FVector Drag = DragPoint(), Hand = Holder->GetActorLocation();
 		Extra = FMath::Max(0.0, QRSled::Strain({{Drag.X, Drag.Y}, FMath::DegreesToRadians(GetActorRotation().Yaw)},
-			{Hand.X, Hand.Y}, *Kind));
+			{Hand.X, Hand.Y}, *Kind) - RopeAdd());
 	}
 	DrawRope();
 	SetActorTickEnabled(true);   // it stops itself once everything lies still
@@ -582,7 +686,7 @@ FText AQRDragSled::Title() const
 
 bool AQRDragSled::CanInteract_Implementation(AQRCharacter* By) const
 {
-	return By && Kind && (!IsValid(Puller) || Puller.Get() == By);
+	return By && Kind && (!IsValid(Puller) || Puller.Get() == By) && !(Team && Team->IsA<AQRNPCColonist>());
 }
 
 FText AQRDragSled::GetInteractPrompt_Implementation(AQRCharacter* By) const
@@ -592,7 +696,13 @@ FText AQRDragSled::GetInteractPrompt_Implementation(AQRCharacter* By) const
 	const FString What = FString::Printf(TEXT("%s   /   %.0f of %.0f kg"), *Title().ToString(),
 		Storage->GetCurrentWeightKg(), Kind->CapacityKg);
 	if (IsValid(Puller)) return FText::FromString(What + TEXT("   /   someone has the rope"));
-	return FText::FromString(FString(By && By->bIsCrouched ? TEXT("Take the rope   ") : TEXT("Open   (crouch to take the rope)   ")) + What);
+	const UQRMountHusbandryComponent* Beast = Team ? Team->FindComponentByClass<UQRMountHusbandryComponent>() : nullptr;
+	const UQRMountHusbandryComponent* Led = Beast ? nullptr : UQRMountHusbandryComponent::LedBy(By);
+	if (Led && !CanDraw(Led->GetOwner())) Led = nullptr;
+	const FString Deed = Beast ? TEXT("nhitch ") + Beast->Called() : Led ? TEXT("itch ") + Led->Called() + TEXT(" to it") : FString(TEXT("ake the rope"));
+	const TCHAR* const First = Beast ? TEXT("U") : Led ? TEXT("H") : TEXT("T");
+	return FText::FromString((By && By->bIsCrouched ? First + Deed + TEXT("   ")
+		: TEXT("Open   (crouch to ") + FString(First).ToLower() + Deed + TEXT(")   ")) + What);
 }
 
 void AQRDragSled::Interact_Implementation(AQRCharacter* By)
@@ -601,7 +711,16 @@ void AQRDragSled::Interact_Implementation(AQRCharacter* By)
 	// gets here.
 	if (!HasAuthority() || !By) return;
 	if (Puller.Get() == By) LetGo();
-	else if (!IsValid(Puller)) TakeRope(By);
+	else if (Team)
+	{
+		if (!Team->IsA<AQRNPCColonist>()) LetGo();   // unhitched
+	}
+	else if (!IsValid(Puller))
+	{
+		const UQRMountHusbandryComponent* Led = UQRMountHusbandryComponent::LedBy(By);
+		if (Led && Hitch(Led->GetOwner())) By->NotifyHUD(FText::FromString(Led->Called(true) + TEXT(" pulls the ") + Title().ToString() + TEXT(" now.")));
+		else TakeRope(By);
+	}
 }
 
 // ── The panel ────────────────────────────────────────────────────
@@ -637,8 +756,8 @@ TArray<AQRDragSled::FRow> AQRDragSled::Rows(const AQRCharacter* Player) const
 		Row.Action = Action;
 		Row.Item = Item;
 	};
-	Say(FString::Printf(TEXT("%.0f of %.0f kg    /    %d of %d stacks\nPulling it, you walk at %.0f%% of your pace and cannot run. Crouch and F takes the rope."),
-		Storage->GetCurrentWeightKg(), Kind->CapacityKg, Storage->Items.Num(), Kind->Stacks, 100.0f * QRSled::Drag(Share())), false);
+	Say(FString::Printf(TEXT("%.0f of %.0f kg    /    %d of %d stacks\nPulling it, you walk at %.0f%% of your pace and cannot run. Crouch and F takes the rope, or hitches an animal in harness that you lead."),
+		Storage->GetCurrentWeightKg(), Kind->CapacityKg, Storage->Items.Num(), Kind->Stacks, 100.0f * QRSled::Drag(*Kind, Share())), false);
 
 	int32 Loose = 0;
 	for (TActorIterator<AQRWorldItem> It(GetWorld()); It; ++It)
@@ -838,7 +957,7 @@ AQRDragSled* AQRDragSled::SetDown(UWorld* World, FName Id, const FVector& Near)
 		// Room along its whole length, and nothing between it and the person.
 		FVector Tip = Stand + Dir * FMath::Max(0.0, Away - double(Type->TowCm));
 		FHitResult Hit;
-		if (!QRSledActor::GroundAt(World, By, Tip, 120.0, 400.0, Tip.Z) || QRSledActor::Bump(World, By, Tip, Drag, Hit)) continue;
+		if (!QRSledActor::GroundAt(World, By, Tip, 120.0, 400.0, Tip.Z) || QRSledActor::Bump(World, By, Tip, Drag, Type->BallCm, Hit)) continue;
 		return Place(World, Id, Drag, Yaw);
 	}
 	return Place(World, Id, First, FirstYaw);

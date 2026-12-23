@@ -156,7 +156,7 @@ public:
 
 	// How far a room is from coming down (0..100), its frames that stand, and all
 	// there is room for.
-	double StrainOf(int32 Room) const { return Strain.IsValidIndex(Room) ? Strain[Room] : 0.0; }
+	double StrainOf(int32 Room) const;   // what it is by now, also while nobody is near
 	int32 FramesUp(int32 Room) const;
 	int32 FramesWanted(int32 Room) const;
 	bool IsBlocked(int32 Room) const { return (Blocked >> Room & 1) != 0; }

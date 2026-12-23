@@ -16,6 +16,7 @@
 #include "GameplayTagContainer.h"
 #include "Net/UnrealNetwork.h"
 #include "QRResearchComponent.h"
+#include "QRCampLife.h"
 #include "QRItemDefinition.h"
 #include "QRItemInstance.h"
 #include "QRWorldItem.h"
@@ -195,6 +196,8 @@ void AQRCraftingBench::ConfigureStation(FName PieceId)
 		const FString TagText = Spec->StationTag.ToString();
 		Crafting->PowerNeed = int32(QRPower::StationNeed(std::string_view(TCHAR_TO_ANSI(*TagText))));
 		Crafting->PowerLoadKW = QRPower::StationLoadKW(std::string_view(TCHAR_TO_ANSI(*TagText)));
+		Crafting->WearADay = QRUpkeep::BenchADay(std::string_view(TCHAR_TO_ANSI(*TagText)));
+		Crafting->SparePart = FName(ANSI_TO_TCHAR(QRUpkeep::BenchWants(std::string_view(TCHAR_TO_ANSI(*TagText)))));
 		// A lathe from an old save runs as it did: no stabilizer, and its old
 		// node still opens what it makes.
 		const bool bOldLathe = PieceId == RemnantLathePieceId();
@@ -281,6 +284,8 @@ void AQRCraftingBench::CaptureWork(FQRBuildableSaveData& Out) const
 {
 	if (!Crafting) return;
 	Out.bStabilizer = Crafting->bStabilizerFitted;
+	Out.MachineWear = Crafting->Upkeep.Exact;
+	Out.bBrokenDown = Crafting->Upkeep.bBroken;
 	if (Crafting->BenchThings.IsEmpty()) return;
 	// What lies here to be taken apart, written the way a pack is written, so
 	// it keeps everything a pack would keep.
@@ -295,6 +300,7 @@ void AQRCraftingBench::RestoreWork(const FQRBuildableSaveData& Saved)
 {
 	if (!Crafting) return;
 	Crafting->bStabilizerFitted = Saved.bStabilizer;
+	Crafting->Upkeep.Set(Saved.MachineWear, Saved.bBrokenDown);
 	// With nothing saved too: a job without its thing must not stay queued.
 	UQRInventoryComponent* Tray = NewObject<UQRInventoryComponent>();
 	FQRInventorySaveData Things;
@@ -389,6 +395,13 @@ FText AQRCraftingBench::HandleBenchCommand(FName Command, FName Arg, UQRInventor
 				"Studied {0} reference part(s). The colony knows them now. You keep the parts."), FText::AsNumber(Learned))
 			: NSLOCTEXT("QR", "ResearchNoParts",
 				"No needed reference parts on you, in the bench or in a depot in reach. Wrecks and remnant sites hold them.");
+	}
+	if (Command == CmdResearchOthers())
+	{
+		UQRCampLife* Life = UQRCampLife::Get(this);
+		bOutOk = Life && Life->OtherStudies();
+		return bOutOk ? NSLOCTEXT("QR", "StudyOthers", "The list has changed.")
+			: NSLOCTEXT("QR", "StudyNoOthers", "The list can't be changed again today.");
 	}
 	return NSLOCTEXT("QR", "BenchNoCommand", "This station can't do that.");
 }
@@ -502,6 +515,11 @@ bool AQRCraftingBench::StartStudyFor(FName StudyId, UQRInventoryComponent* Reque
 	}
 	if (!Research->IsMicroPaid(StudyId))
 	{
+		if (Def->Live && !Research->IsStudyOffered(StudyId) && Research->GetMicroResearchStacks(StudyId) < Def->MaxLevels)
+		{
+			OutReason = NSLOCTEXT("QR", "StudyNotListed", "This study is not on the list now.");
+			return false;
+		}
 		if (!Def->Live)
 		{
 			OutReason = NSLOCTEXT("QR", "StudyNotLive", "This study has no effect yet.");

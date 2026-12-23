@@ -239,7 +239,7 @@ void AQRPrologueDirector::EnterState(EQRPrologueState NewState)
 		Hub->SetInputLock(true, false);
 		FadeTo(1.f, 0.f);
 		Hub->ShowCard(LOCTEXT("TitleCard",
-			"UCAV MERIDIAN'S THRESHOLD\nMISSION DAY 2,637 \u00B7 SHIP TIME 17:52\nRANGE TO THARSIS IV: 71,400 KM\nMOON ORBIT INSERTION: 00:41"),
+			"UCAV MERIDIAN'S THRESHOLD\nMISSION DAY 2,637 \u00B7 SHIP TIME 17:52\nRANGE TO SEMELE: 71,400 KM\nMOON ORBIT INSERTION: 00:41"),
 			QRPrologueRules::TitleCardSeconds, EQRCardStyle::ShipLog);
 		break;
 
@@ -559,7 +559,7 @@ void AQRPrologueDirector::RefreshObjective()
 	if (!Hub || Hub->GetState() != EQRPrologueState::ShipOpen) return;
 	if (!bWellBriefed)
 	{
-		Hub->SetObjective(LOCTEXT("ObjectiveWell", "Report to Sergeant Reyes in the Well, aft along Main Street"));
+		Hub->SetObjective(LOCTEXT("ObjectiveWell", "Report to Sergeant Matos in the Well, aft along Main Street"));
 		return;
 	}
 	const int32 Open = Plan.FirstOpen();
@@ -584,7 +584,7 @@ void AQRPrologueDirector::HandleStationEvent(FName StationId, EQRStationEvent Ev
 
 	if (Plan.AllPassed())
 	{
-		// Reyes's last word, then the ship calls the player to bed.
+		// Matos's last word, then the ship calls the player to bed.
 		if (Event == EQRStationEvent::Passed) CueChain.Add(FName(TEXT("REY_S14_02")));
 		EnterState(EQRPrologueState::PostAssessment);
 		return;
@@ -633,7 +633,7 @@ void AQRPrologueDirector::TickShipOpen(float DeltaSeconds)
 
 void AQRPrologueDirector::TickPostAssessment()
 {
-	// The first call waits for Reyes to finish, within reason.
+	// The first call waits for Matos to finish, within reason.
 	const bool bHoldFirstCall = Reminders.Sent == 0 && StateSeconds < 30.f && (Hub->IsVoicePlaying() || CueChain.Num() > 0);
 	const int32 Call = bHoldFirstCall ? -1 : Reminders.Tick(StateSeconds);
 	if (Call >= 0)
@@ -921,7 +921,8 @@ void AQRPrologueDirector::Travel()
 	const FString Map = Mode && !Mode->GetSurfaceMap().IsEmpty() ? Mode->GetSurfaceMap() : FString(QRPrologue::DefaultSurfaceMap);
 	const bool bShipPlayed = QRPrologueRules::CarriesPrologueFlag(static_cast<QRPrologueRules::EState>(Furthest));
 	const bool bCreative = Mode && Mode->WantsCreative();
-	const FString Options(UTF8_TO_TCHAR(QRPrologueRules::HandoffOptions(bCreative, bShipPlayed, Mode && Mode->WantsListenServer()).c_str()));
+	const FString Options(UTF8_TO_TCHAR(QRPrologueRules::HandoffOptions(bCreative, bShipPlayed, Mode && Mode->WantsListenServer()).c_str())
+		+ (Mode ? Mode->DifficultyOption() : FString()));
 
 	if (!bNothingToShow) FQRPrologueSettings::SetBool(TEXT("PrologueSeen"), true);
 	if (Hub)
@@ -947,7 +948,8 @@ void AQRPrologueDirector::OpenSurfaceDirectly()
 	const AQRPrologueGameMode* Mode = GetWorld() ? Cast<AQRPrologueGameMode>(GetWorld()->GetAuthGameMode()) : nullptr;
 	const FString Map = Mode && !Mode->GetSurfaceMap().IsEmpty() ? Mode->GetSurfaceMap() : FString(QRPrologue::DefaultSurfaceMap);
 	const bool bShipPlayed = QRPrologueRules::CarriesPrologueFlag(static_cast<QRPrologueRules::EState>(Furthest));
-	const FString Options(UTF8_TO_TCHAR(QRPrologueRules::HandoffOptions(Mode && Mode->WantsCreative(), bShipPlayed, Mode && Mode->WantsListenServer()).c_str()));
+	const FString Options(UTF8_TO_TCHAR(QRPrologueRules::HandoffOptions(Mode && Mode->WantsCreative(), bShipPlayed, Mode && Mode->WantsListenServer()).c_str())
+		+ (Mode ? Mode->DifficultyOption() : FString()));
 	UGameplayStatics::OpenLevel(this, FName(*Map), true, Options);
 }
 

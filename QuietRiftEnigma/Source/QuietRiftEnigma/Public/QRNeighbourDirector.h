@@ -23,7 +23,8 @@ class AQRRefugee;
  * by the mission director's beat. The group is Record; the people standing
  * there (AQRRefugee) are made again from it after a load.
  *
- * It also keeps the save's word on the capital's posts (AQRCapitalOutpost).
+ * It also keeps the save's word on the capital's posts (AQRCapitalOutpost),
+ * on its anger and on the wrecks others went through (QRDaysPass.h).
  */
 UCLASS()
 class QUIETRIFTENIGMA_API UQRNeighbourDirector : public UActorComponent
@@ -44,6 +45,10 @@ public:
 	// = those of them we know, Many = how many when we know none. They leave From
 	// only when they are taken in. False = another group is on its way.
 	bool Send(const AQRFactionCamp* From, QRCamp::Why Reason, const TArray<FQRNPCSaveData>& Known, int32 Many);
+	// So many strangers heard of the camp. False = another group is about, or was not long ago.
+	bool DrawnHere(int32 Many);
+	// A first name nobody of the colony has.
+	static FString FreshName(const UObject* WorldContext, uint32 Seed);
 	// The group left its camp only to ask and goes back when it is turned away.
 	bool IsVisit() const;
 	// Walkable ground at XY.
@@ -83,4 +88,6 @@ private:
 	TArray<TWeakObjectPtr<AQRRefugee>> People;
 	double LastHours = -1.0;
 	bool bStoryWaits = false;
+	// The save knows the capital's mood and the capital does not stand yet.
+	bool bCapitalWaits = false;
 };

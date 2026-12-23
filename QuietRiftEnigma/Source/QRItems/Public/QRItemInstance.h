@@ -130,6 +130,17 @@ public:
 	// Ignores how much room is left.
 	bool CanMergeWith(const UQRItemInstance* Other) const;
 
+	// What the whole stack weighs, with the rounds in a spare magazine.
+	float GetMassKg() const;
+
+	// ── Spare magazines (QRMagazineRules.h) ──
+	// Rounds and their kind lie in LoadedRounds and FittedParts, as in a gun.
+	bool IsMagazine() const;
+	int32 RoundsInside() const;          // 0 for everything that is no magazine
+	FName RoundsOf() const;              // the AMO_ id of what is or goes in it
+	void SetRounds(int32 Count, FName RoundId, FName Load);
+	FString GetRoundsLabel() const;      // "24/30"; empty for everything else
+
 	// Takes up to Count of From into this stack and returns how many fitted.
 	// The caller takes them off From. Freshness averages by amount, so one old
 	// berry no longer ages nineteen fresh ones, and mixing never resets rot.

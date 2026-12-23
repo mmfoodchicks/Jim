@@ -43,6 +43,15 @@ public:
 	UPROPERTY(BlueprintReadOnly, Replicated, Category = "Research")
 	TArray<FQRMicroResearchRuntime> MicroResearchStates;
 
+	// The studies the bench proposes now and why (QRStudy::EWhy), kept by
+	// UQRCampLife. Off in Creative: there every study can be started.
+	UPROPERTY(Replicated) bool bStudyChoice = false;
+	UPROPERTY(Replicated) TArray<FName> StudyOffers;
+	UPROPERTY(Replicated) TArray<uint8> StudyWhy;
+	UPROPERTY(Replicated) TArray<FName> StudiesAsked;   // a leader or a task waits for these
+	UPROPERTY(Replicated) int32 StudyOthersLeft = 1;    // times today the list can still be changed
+	bool IsStudyOffered(FName StudyId) const { return !bStudyChoice || StudyOffers.Contains(StudyId) || StudiesAsked.Contains(StudyId); }
+
 	// Current active micro-research queue (ordered)
 	UPROPERTY(BlueprintReadOnly, Replicated, Category = "Research")
 	TArray<FName> MicroResearchQueue;

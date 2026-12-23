@@ -22,6 +22,7 @@
 #include "QRUISound.h"
 #include "QRUIInput.h"
 #include "Blueprint/WidgetTree.h"
+#include "QRStudyRules.h"
 #include "Components/CanvasPanel.h"
 #include "Components/CanvasPanelSlot.h"
 #include "Components/Border.h"
@@ -42,6 +43,15 @@ namespace QRResearchView
 	static const QRMicro::Def* Study(FName Id)
 	{
 		return Id.IsNone() ? nullptr : QRMicro::Find(std::string_view(TCHAR_TO_UTF8(*Id.ToString())));
+	}
+	// Why the bench has this study on its list.
+	static const TCHAR* WhyListed(const UQRResearchComponent& Research,FName Id)
+	{
+		static const FString Words[]={ANSI_TO_TCHAR(QRStudy::Words[0]),ANSI_TO_TCHAR(QRStudy::Words[1]),ANSI_TO_TCHAR(QRStudy::Words[2]),ANSI_TO_TCHAR(QRStudy::Words[3])};
+		if (Research.StudiesAsked.Contains(Id)) return *Words[3];
+		const int32 Place=Research.StudyOffers.IndexOfByKey(Id);
+		if (Place==INDEX_NONE) return TEXT("NOT ON THE LIST");
+		return *Words[Research.StudyWhy.IsValidIndex(Place) ? FMath::Min<int32>(Research.StudyWhy[Place],2) : 0];
 	}
 	static FString StudyWords(const QRMicro::Def& Def, int32 Levels)
 	{
@@ -137,7 +147,8 @@ void UQRResearchProjectButton::HandleClicked()
 {
 	if (UQRResearchWidget* W = OwningWidget.Get())
 	{
-		if (FilterIndex!=INDEX_NONE) W->ChooseFilter(FilterIndex);
+		if (bOthers) W->AskOtherStudies();
+		else if (FilterIndex!=INDEX_NONE) W->ChooseFilter(FilterIndex);
 		else W->HandleProjectClicked(NodeId,bJump);
 	}
 }
@@ -414,7 +425,31 @@ void UQRResearchWidget::RebuildStudies()
 		Most += Def.MaxLevels;
 		const FString Name(UTF8_TO_TCHAR(Def.Name));
 		if (!Query.IsEmpty() && !Name.Contains(Query) && !FString(UTF8_TO_TCHAR(Def.What)).Contains(Query)) continue;
+		// What can be started or is under way; a search shows the finished ones too.
+		if (Have<=0 && !Research->IsStudyOffered(Id) && !Research->IsMicroPaid(Id)) continue;
 		Shown.Add(Id);
+	}
+	const auto Rank = [Research](FName Id)
+	{
+		const int32 Place = Research->StudyOffers.IndexOfByKey(Id);
+		return !Research->bStudyChoice ? 0 : Research->IsMicroPaid(Id) ? 0 : Research->StudiesAsked.Contains(Id) ? 1 : Place!=INDEX_NONE ? 2+Place : 9;
+	};
+	Shown.StableSort([&Rank](const FName& A,const FName& B) { return Rank(A)<Rank(B); });
+	if (Research->bStudyChoice && Query.IsEmpty())
+	{
+		auto* Others = WidgetTree->ConstructWidget<UQRResearchProjectButton>(UQRResearchProjectButton::StaticClass());
+		Others->OwningWidget = this;
+		Others->bOthers = true;
+		Others->SetIsEnabled(Research->StudyOthersLeft>0);
+		QRFieldUI::Style(Others,QRFieldUI::Ink,13,9);
+		QRFieldMenu::Wrap(WidgetTree,QRFieldMenu::Card(WidgetTree,Others),Research->StudyOthersLeft>0
+			? FString::Printf(TEXT("Show three other studies    /    %d left today"),Research->StudyOthersLeft)
+			: FString(TEXT("Show three other studies    /    Again tomorrow")),12,QRFieldUI::Paper);
+		auto* Room = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass());
+		Room->SetBrushColor(FLinearColor::Transparent);
+		Room->SetPadding(FMargin(0,0,4,10));
+		Room->SetContent(Others);
+		NodeList->AddChild(Room);
 	}
 	ListTitle->SetText(FText::FromString(FString::Printf(TEXT("%d shown     •     %d / %d levels studied"),Shown.Num(),Levels,Most)));
 	if (!Shown.Contains(Selected)) Selected = bListDirty && Shown.Num() ? Shown[0] : NAME_None;
@@ -436,7 +471,7 @@ void UQRResearchWidget::RebuildStudies()
 		QRFieldUI::Style(B,Id==Selected ? QRFieldUI::Action : QRFieldUI::Well,13,9);
 		auto* Block = QRFieldMenu::Card(WidgetTree,B);
 		const TCHAR* Tag = Have>=Def.MaxLevels ? TEXT("COMPLETE") : Bench->ResearchProjectId==Id ? TEXT("ACTIVE") :
-			Research->IsMicroPaid(Id) ? TEXT("PAID") : TEXT("OPEN");
+			Research->IsMicroPaid(Id) ? TEXT("PAID") : !Research->bStudyChoice ? TEXT("OPEN") : QRResearchView::WhyListed(*Research,Id);
 		QRFieldMenu::Wrap(WidgetTree,Block,FString::Printf(TEXT("%s    /    LEVEL %d OF %d"),Tag,Have,Def.MaxLevels),10,QRFieldUI::Ice,4,45);
 		QRFieldMenu::Wrap(WidgetTree,Block,FString(UTF8_TO_TCHAR(Def.Name)),14,QRFieldUI::Paper);
 		auto* Space = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass());
@@ -455,6 +490,7 @@ void UQRResearchWidget::RefreshStudyDetail(const UQRResearchComponent* Research)
 	const bool bPaid = Research->IsMicroPaid(Selected);
 	const bool bActive = Bench->ResearchProjectId==Selected;
 	const bool bDone = Have>=Def.MaxLevels;
+	const bool bListed = Research->IsStudyOffered(Selected);
 	bool bStocked = true;
 	TArray<FString> Costs;
 	for (const QRMicro::Cost& Part : Def.Costs)
@@ -468,13 +504,13 @@ void UQRResearchWidget::RefreshStudyDetail(const UQRResearchComponent* Research)
 			: FQRItemCatalog::DisplayNameOf(ItemId).ToString()+(Held>0 ? TEXT("    •    Here, kept") : TEXT("    •    Bring one, it is kept")));
 	}
 	const TCHAR* Label = bDone ? TEXT("Complete") : bActive ? TEXT("In progress") : bPaid ? TEXT("Resume study") :
-		bStocked ? TEXT("Pay & study next level") : TEXT("Needs supplies");
+		!bListed ? TEXT("Not on the list") : bStocked ? TEXT("Pay & study next level") : TEXT("Needs supplies");
 	StartLabel->SetText(FText::FromString(Label));
-	StartButton->SetIsEnabled(!bDone && !bActive && (bPaid || bStocked));
+	StartButton->SetIsEnabled(!bDone && !bActive && (bPaid || (bStocked && bListed)));
 	const FString Points = bPaid ? FString::Printf(TEXT("Effort    %d / %d points"),
 		FMath::FloorToInt(FMath::Min(Research->GetMicroPoints(Selected),Def.Points)),FMath::CeilToInt(Def.Points)) :
 		FString::Printf(TEXT("Each level takes %d points at a Research Bench."),FMath::CeilToInt(Def.Points));
-	FString Sig = FString::Printf(TEXT("S|%s|%d|%d|%d|%d|"),*Selected.ToString(),Have,int32(bPaid),int32(bActive),int32(bStocked))
+	FString Sig = FString::Printf(TEXT("S|%s|%d|%d|%d|%d|%d|"),*Selected.ToString(),Have,int32(bPaid),int32(bActive),int32(bStocked),int32(bListed))
 		+FString::Join(Costs,TEXT("|"));
 	if (Sig==DetailSignature)
 	{
@@ -550,6 +586,12 @@ void UQRResearchWidget::RefreshDynamic()
 	if (Research)
 		for (const auto& Entry : Research->MicroResearchStates)
 			Sig += FString::Printf(TEXT("|%s/%d/%d"),*Entry.MicroResearchId.ToString(),Entry.CompletedStacks,int32(Entry.bIsQueued));
+	if (Research)
+	{
+		Sig += FString::Printf(TEXT("|%d|%d"),int32(Research->bStudyChoice),Research->StudyOthersLeft);
+		for (FName Id : Research->StudyOffers) Sig += TEXT("|")+Id.ToString();
+		for (FName Id : Research->StudiesAsked) Sig += TEXT("?")+Id.ToString();
+	}
 	if (bListDirty || Sig!=ListSignature)
 	{
 		ListSignature = MoveTemp(Sig);
@@ -728,6 +770,11 @@ void UQRResearchWidget::HandleStart()
 {
 	if (!IsValid(Bench.Get()) || Selected.IsNone() || !StartButton || !StartButton->GetIsEnabled()) return;
 	SendCommand(AQRCraftingBench::CmdResearchStart(),Selected);
+}
+
+void UQRResearchWidget::AskOtherStudies()
+{
+	SendCommand(AQRCraftingBench::CmdResearchOthers(),NAME_None);
 }
 
 void UQRResearchWidget::SendCommand(FName Command, FName Arg)

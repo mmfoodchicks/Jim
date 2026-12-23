@@ -157,6 +157,10 @@ private:
 	// Somebody of the camp who tells it: whoever does that work before others.
 	AQRNPCColonist* SomebodyElse(const FString& Than, EQRNPCRole First = EQRNPCRole::Unassigned) const;
 	bool IsBusy(const FString& Name) const;                  // is a quest about them already?
+public:
+	bool Concerns(const FString& Name) const { return IsBusy(Name); }
+	void StudiesAsked(TArray<FName>& Out) const;             // studies an open task waits for
+private:
 	bool Taken(FName Id, const FVector& Place) const;        // had its quest before
 	static int32 PlaceKey(FName Id, const FVector& Place);
 

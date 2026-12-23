@@ -63,7 +63,7 @@ RECIPES = [
 TECH = [
     [NODE, NODE, "Hauling", "T0_Primitive", "Materials", "TN_PRIM_CORDAGE", "", "0",
      "RC_HAND_TRAVOIS+RC_HAND_DRAG_SLED",
-     "Field Notes: what a back cannot carry, a rope can drag. A travois wants a hide, a drag sled wants planks.",
+     "Field Notes: when your back has had enough, use a rope. A travois wants a hide, a drag sled wants planks.",
      "MAT_BRANCH"],
 ]
 

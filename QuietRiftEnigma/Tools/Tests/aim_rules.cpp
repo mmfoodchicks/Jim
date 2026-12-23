@@ -56,6 +56,7 @@ int main()
 
 	// Sway: crouching and rest help, walking and a 16x scope do not, and it is bounded.
 	static_assert(SwayDegrees(1.0f, true, 0.0f, 1.0f) < SwayDegrees(1.0f, false, 0.0f, 1.0f));
+	static_assert(SwayDegrees(16.0f, true, 0.0f, 1.0f, true) < SwayDegrees(16.0f, true, 0.0f, 1.0f));   // flat on the ground
 	static_assert(SwayDegrees(1.0f, false, 350.0f, 1.0f) > SwayDegrees(1.0f, false, 0.0f, 1.0f));
 	static_assert(SwayDegrees(16.0f, false, 0.0f, 1.0f) > SwayDegrees(4.0f, false, 0.0f, 1.0f));
 	static_assert(SwayDegrees(1.0f, false, 0.0f, 0.1f) > SwayDegrees(1.0f, false, 0.0f, 1.0f));

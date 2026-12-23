@@ -276,6 +276,25 @@ namespace QRItemCatalogImpl
 		return Rows;
 	}
 
+	// ── DT_ItemText.csv: the one line a player reads on an item's card ─
+	static const TMap<FName, FString>& TextRows()
+	{
+		static TMap<FName, FString> Rows;
+		static bool bLoaded = false;
+		if (bLoaded) return Rows;
+		bLoaded = true;
+		TArray<FString> Lines, Cells;
+		if (!LoadCsv(TEXT("DT_ItemText.csv"), Lines)) return Rows;
+		for (int32 i = 1; i < Lines.Num(); ++i)
+		{
+			SplitCsvLine(Lines[i], Cells);
+			if (Cells.Num() >= 2 && !Cells[0].IsEmpty() && !Cells[1].IsEmpty())
+				Rows.Add(FName(*Cells[0].TrimStartAndEnd()), Cells[1]);
+		}
+		UE_LOG(LogTemp, Log, TEXT("[QRItems] item texts: %d rows"), Rows.Num());
+		return Rows;
+	}
+
 	// ── Prefix rules (mirror qr_seed_master_items CATEGORY_RULES) ────
 	static bool PrefixRule(const FString& Id, FQRItemSpec& S)
 	{
@@ -297,6 +316,7 @@ namespace QRItemCatalogImpl
 			{ TEXT("AMO_"),   C::Ammo,          0.02f, 60, 0.0f },
 			{ TEXT("AMM_"),   C::Ammo,          0.02f, 60, 0.0f },
 			{ TEXT("ATT_"),   C::Attachment,    0.3f,  1, 0.0f },
+			{ TEXT("MAG_"),   C::Attachment,    0.15f, 1, 0.0f },
 			{ TEXT("COS_"),   C::Cosmetic,      0.3f,  1, 0.0f },
 			{ TEXT("PLT_"),   C::Flora,         0.3f, 20, 0.0f },
 			{ TEXT("SEED_"),  C::Seed,          0.05f, 50, 0.0f },
@@ -432,6 +452,10 @@ bool FQRItemCatalog::GetSpec(FName ItemId, FQRItemSpec& Out)
 	{
 		S.MeshPath = TEXT("/Game/Meshes/Handheld/SM_EQP_BOILED_LEATHER_VEST.SM_EQP_BOILED_LEATHER_VEST");
 	}
+	else if (Id == TEXT("EQP_HAND_CART"))
+	{
+		S.MeshPath = TEXT("/Game/Meshes/Handheld/SM_EQP_DRAG_SLED.SM_EQP_DRAG_SLED");
+	}
 	else if (Id == TEXT("EQP_PACK_FRAME"))
 	{
 		S.MeshPath = TEXT("/Game/Meshes/Handheld/SM_EQP_TRAVOIS.SM_EQP_TRAVOIS");
@@ -444,6 +468,11 @@ bool FQRItemCatalog::GetSpec(FName ItemId, FQRItemSpec& Out)
 	else if (Id == TEXT("EQP_HEADLAMP"))
 	{
 		S.MeshPath = TEXT("/Game/Meshes/AmmoAttachments/SM_ATT_RED_DOT.SM_ATT_RED_DOT");
+	}
+	// Spare magazines: the long one stands in for all four.
+	else if (Id.StartsWith(TEXT("MAG_")))
+	{
+		S.MeshPath = TEXT("/Game/Meshes/AmmoAttachments/SM_ATT_EXT_MAG.SM_ATT_EXT_MAG");
 	}
 	// The map eyepiece has no body yet: a small sight stands in.
 	else if (Id == TEXT("EQP_MAP_EYEPIECE"))
@@ -542,6 +571,8 @@ void FQRItemCatalog::ApplyStats(UQRItemDefinition& Def)
 			Def.Description = FText::FromString(Row->Notes);
 		}
 	}
+	// The seeders write "Rivet Set (auto-seeded)"; the text table wins over it.
+	if (const FString* Words = TextRows().Find(Def.ItemId)) Def.Description = FText::FromString(*Words);
 	const FStatRow* R = StatRows().Find(Def.ItemId);
 	if (!R) return;
 

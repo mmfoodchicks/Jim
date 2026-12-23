@@ -1,10 +1,13 @@
 #include "QRNeighbourDirector.h"
+#include "QRCampLife.h"
+#include "QRCreedRules.h"
 #include "QRCampSimComponent.h"
 #include "QRCapitalOutpost.h"
 #include "QRCharacter.h"
 #include "QRColonyActorIndex.h"
 #include "QRColonyBoardComponent.h"
 #include "QRColonyStateComponent.h"
+#include "QRDaysPass.h"
 #include "QRFactionCamp.h"
 #include "QRGameMode.h"
 #include "QRLegacyDirector.h"
@@ -138,8 +141,9 @@ void UQRNeighbourDirector::Loaded()
 		if (AQRRefugee* Person = Who.Get()) Person->Destroy();
 	}
 	People.Reset();
-	LastHours   = -1.0;
-	bStoryWaits = false;
+	LastHours     = -1.0;
+	bStoryWaits   = false;
+	bCapitalWaits = true;
 	for (TActorIterator<AQRCapitalOutpost> It(GetWorld()); It; ++It) RestorePost(**It);
 }
 
@@ -153,6 +157,7 @@ void UQRNeighbourDirector::RestorePost(AQRCapitalOutpost& Post) const
 void UQRNeighbourDirector::Capture(FQRNeighbourSaveData& Out) const
 {
 	Out = Record;
+	if (!bCapitalWaits && Game()) QRDaysPass::Capture(*Game(), Out);
 	for (TActorIterator<AQRCapitalOutpost> It(GetWorld()); It; ++It)
 	{
 		FQRPostSaveData* Row = Out.Posts.FindByPredicate([&It](const FQRPostSaveData& Old) { return Old.Id == It->PostId; });
@@ -176,7 +181,7 @@ bool UQRNeighbourDirector::FindWaiting(FVector& Out) const
 
 void UQRNeighbourDirector::Look()
 {
-	const AQRGameMode* Mode = Game();
+	AQRGameMode* Mode = Game();
 	if (!Mode || !GetWorld()) return;
 	const bool bAsked = bStoryWaits;
 	bStoryWaits = false;
@@ -192,6 +197,9 @@ void UQRNeighbourDirector::Look()
 	LastHours = Now;
 	UQRLegacyDirector* Legacy = UQRLegacyDirector::Get(this);
 	if (Legacy) Legacy->Look(Now, Hours, *this);
+	if (bCapitalWaits && QRDaysPass::Restore(*Mode, Record)) bCapitalWaits = false;
+	if (!bCapitalWaits) QRDaysPass::Voss(*Mode, Hours, Record);
+	QRDaysPass::Wrecks(*Mode, Now, Hours, Record);
 
 	// Nobody lives here any more, and nobody answers them: the place is theirs.
 	if (Record.Count > 0 && Record.HoursToArrive <= 0.0f &&
@@ -295,6 +303,22 @@ bool UQRNeighbourDirector::Send(const AQRFactionCamp* From, QRCamp::Why Reason, 
 	Record.HoursWaiting  = 0.0f;
 	UE_LOG(LogTemp, Log, TEXT("[QRNeighbours] %d set out from '%s' for the colony (reason %d)"), Count, *Record.FromCamp.ToString(), static_cast<int32>(Reason));
 	return true;
+}
+
+
+bool UQRNeighbourDirector::DrawnHere(int32 Many)
+{
+	if (Record.HoursSince < QRCamp::GroupEveryHours || !Send(nullptr, QRCamp::Why::Word, TArray<FQRNPCSaveData>(), Many)) return false;
+	Record.HoursSince = 0.0f;
+	return true;
+}
+
+
+FString UQRNeighbourDirector::FreshName(const UObject* WorldContext, uint32 Seed)
+{
+	const UWorld* World = WorldContext ? WorldContext->GetWorld() : nullptr;
+	const AQRGameMode* Mode = World ? World->GetAuthGameMode<AQRGameMode>() : nullptr;
+	return QRNewcomers::Name(World, Mode ? Mode->ColonyState.Get() : nullptr, Seed);
 }
 
 
@@ -462,20 +486,21 @@ FString UQRNeighbourDirector::Answer(AQRCharacter* Player, int32 Action, bool& b
 		if (UQRLegacyDirector* Legacy = bVisit ? UQRLegacyDirector::Get(this) : nullptr) Legacy->NoteRefused(Record.FromCamp, true);
 		WalkOff();
 		if (Colony) Colony->ApplyColonyMoraleEvent(QRCamp::SentAwayMorale);
+		if (UQRCampLife* Life = UQRCampLife::Get(this)) Life->Deed(QRCreed::EDeed::SentAway);
 		if (bVisit)
 		{
 			QRNewcomers::TellAll(Mode, NSLOCTEXT("QR", "OwnSentOn", "The people who used to live here were sent away again. They go back to their own camp."));
 			bDone = true;
-			return TEXT("\"So that is how it is. Then we know.\"");
+			return TEXT("\"Right. I'll tell the others you said no.\"");
 		}
 		QRNewcomers::TellAll(Mode, NSLOCTEXT("QR", "NewcomersSentOn", "The people at the edge of the camp were sent away. Some of the camp did not like to see it."));
 		bDone = true;
-		return TEXT("\"Then we will go to people who ask fewer questions.\"");
+		return TEXT("\"There's other people out here, you know. They'll have us.\"");
 	}
 	if (Action != QRParley::TakeIn) return TEXT("They did not understand that.");
 	MoveIn(true);
 	bDone = true;
-	return TEXT("\"Thank you. Show us where to put our hands.\"");
+	return TEXT("\"Thank you. Is there anything left from breakfast?\"");
 }
 
 
@@ -505,7 +530,11 @@ void UQRNeighbourDirector::MoveIn(bool bAsked)
 		const float Missing = Was->Survival->MaxHealth - Was->Survival->Health;
 		const uint32 Theirs = QRCamp::GroupSeed(Dice, I);
 		const FQRNPCSaveData* Known = Was->Called.IsEmpty() ? nullptr : KnownAs(Was->Called);
-		const FString Name = Known ? Was->Called : QRNewcomers::Name(World, Colony, Theirs);
+		// Of three who could stand there, the one this camp suits best.
+		TArray<FString> Could;
+		for (int32 Each = 0; !Known && Each < QRCreed::Candidates; ++Each) Could.AddUnique(QRNewcomers::Name(World, Colony, Theirs + Each * 7u));
+		const UQRCampLife* Life = UQRCampLife::Get(this);
+		const FString Name = Known ? Was->Called : Could[Life ? Life->WhoFits(Could) : 0];
 		Was->bLeaving = true;
 		Was->Destroy();
 
@@ -546,6 +575,7 @@ void UQRNeighbourDirector::MoveIn(bool bAsked)
 		if (From->MayRaidColony()) { if (From->Sim) From->Sim->ModifyHostility(QRCamp::TakenInHeat); }
 		else if (QRCamp::Talks(From->Kind())) From->ChangeTrust(QRCamp::TakenInTrust);
 	}
+	if (UQRCampLife* Life = bAsked && Joined.Num() > 0 ? UQRCampLife::Get(this) : nullptr) Life->Deed(QRCreed::EDeed::TookIn);
 	if (Joined.Num() > 0)
 	{
 		const FString Last = Joined.Pop();
@@ -572,5 +602,6 @@ void UQRNeighbourDirector::LostOne(AQRRefugee* Who, AQRCharacter* By)
 	const AQRGameMode* Mode = Game();
 	if (!By || !Mode) return;
 	if (UQRColonyStateComponent* Colony = Mode->ColonyState) Colony->ApplyColonyMoraleEvent(QRCamp::KilledMorale);
+	if (UQRCampLife* Life = UQRCampLife::Get(this)) Life->Deed(QRCreed::EDeed::KilledGuest);
 	QRNewcomers::TellAll(Mode, NSLOCTEXT("QR", "NewcomerKilled", "Somebody who came to ask for help was killed by one of yours. The whole camp heard it."));
 }

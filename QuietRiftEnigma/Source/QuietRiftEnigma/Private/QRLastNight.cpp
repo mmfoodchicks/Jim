@@ -59,7 +59,7 @@ void UQRStoryDirector::HoldTheNight(AQRGameMode& Mode)
 	case QRLastNight::Told:
 		if (Mode.MissionDirector)
 			Mode.MissionDirector->TellAll(FText::FromString(Camp
-				? FString::Printf(TEXT("%s has sent people this way, and the sky is closing in. Get everybody inside the walls and hold until dawn."), *Camp->Title())
+				? FString::Printf(TEXT("%s has sent people this way, and a storm is coming in behind them. Get everybody inside the walls and hold until dawn."), *Camp->Title())
 				: FString(UTF8_TO_TCHAR(QRLastNight::Peace))));
 		break;
 

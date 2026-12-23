@@ -265,7 +265,7 @@ namespace QRJournal
 		{
 			const int32 Row=PaperRow(Note.Id);
 			if (Row<0) continue;
-			bOrders|=QRPaper::IsFromVoss(Row);
+			bOrders|=QRPaper::IsFromDirector(Row);
 			FQRCodexEntry E;
 			E.Id=Note.Id;
 			E.Category=UQRPaperDirector::Section;
@@ -274,12 +274,12 @@ namespace QRJournal
 			E.State=State::Known;
 			Out.Add(E);
 		}
-		const QRPaper::FFact* Voss=bOrders ? Fact(FName(QRPaper::VossPage)) : nullptr;
-		if (!Voss) return;
+		const QRPaper::FFact* Director=bOrders ? Fact(FName(QRPaper::DirectorPage)) : nullptr;
+		if (!Director) return;
 		FQRCodexEntry E;
-		E.Id=FName(Voss->Id);
-		E.Category=FName(Voss->Section);
-		E.DisplayName=FText::FromString(UTF8_TO_TCHAR(Voss->Title));
+		E.Id=FName(Director->Id);
+		E.Category=FName(Director->Section);
+		E.DisplayName=FText::FromString(UTF8_TO_TCHAR(Director->Title));
 		E.State=State::Known;
 		Out.Add(E);
 	}

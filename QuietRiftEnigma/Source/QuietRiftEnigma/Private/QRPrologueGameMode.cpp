@@ -38,6 +38,9 @@ void AQRPrologueGameMode::InitGame(const FString& MapName, const FString& Option
 	// host's co-op choice is carried to the surface map instead.
 	bWantListen = UGameplayStatics::ParseOption(Options, TEXT("Coop")) == TEXT("1");
 
+	const FString Level = UGameplayStatics::ParseOption(Options, TEXT("Difficulty"));
+	WantDifficulty = Level.IsEmpty() ? FString() : TEXT("?Difficulty=") + Level;
+
 	const FString Jump = UGameplayStatics::ParseOption(Options, TEXT("Jump"));
 	if (!Jump.IsEmpty())
 	{
@@ -82,7 +85,7 @@ void AQRPrologueGameMode::StartPlay()
 	{
 		UE_LOG(LogTemp, Error, TEXT("[Prologue] no director: going straight to the surface"));
 		// The same options the director would have sent, so a creative or hosted game stays one.
-		const FString Options(UTF8_TO_TCHAR(QRPrologueRules::HandoffOptions(bWantCreative, false, bWantListen).c_str()));
+		const FString Options(UTF8_TO_TCHAR(QRPrologueRules::HandoffOptions(bWantCreative, false, bWantListen).c_str()) + WantDifficulty);
 		UGameplayStatics::OpenLevel(this, FName(*SurfaceMap), true, Options);
 	}
 }

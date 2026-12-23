@@ -37,7 +37,7 @@ namespace QRMicro
 		bool Live = true;       // false: nothing in the game reads it yet, so it is not sold
 	};
 
-	inline constexpr std::array<Def, 16> Table{{
+	inline constexpr std::array<Def, 21> Table{{
 		{"MR_HARVEST_YIELD_WOOD", "Improved Wood Harvest", "Materials", "HarvestYield_Wood", 0.05f, 5, 50.f,
 			{{"MAT_SMOKEBARK_RESIN", 1}}, "wood from each tree"},
 		{"MR_HARVEST_YIELD_STONE", "Improved Stone Harvest", "Materials", "HarvestYield_Stone", 0.05f, 5, 50.f,
@@ -70,6 +70,16 @@ namespace QRMicro
 			{{"MAT_SCRAP_METAL", 2}}, "generator fuel use"},
 		{"MR_REMNANT_INTERFERENCE", "Remnant Signal Suppression", "Remnant", "RemnantWakeChanceReduction", 0.1f, 3, 150.f,
 			{{"REF_TOOLMAKING_JIG", 0}, {"CMP_WIRE_COIL", 3}}, "how fast a Remnant site is stirred"},
+		{"MR_LOAD_BALANCING", "Load Balancing", "Materials", "ColonistCarry", 0.08f, 5, 60.f,
+			{{"MAT_FIBER_BUNDLE", 2}, {"MAT_BINDING_ROPE", 1}}, "goods a colonist carries at a time"},
+		{"MR_RUNNER_ORDERS", "Runner Orders", "Materials", "ColonistPace", 0.05f, 5, 70.f,
+			{{"MAT_SCRAP_METAL", 2}, {"MAT_BINDING_ROPE", 1}}, "how fast colonists walk to and from work"},
+		{"MR_FIELD_DRESSING", "Field Dressing", "Food", "MeatYield", 0.08f, 5, 60.f,
+			{{"MAT_FIBER_BUNDLE", 2}, {"MAT_FLUX_PEBBLE", 2}}, "meat from each animal"},
+		{"MR_HIDE_SAFE_CUTS", "Hide-Safe Cuts", "Materials", "HideYield", 0.08f, 5, 60.f,
+			{{"MAT_CHARCOAL_CHUNK", 1}, {"MAT_CLEAR_GRIT", 2}}, "hides from each animal"},
+		{"MR_BETTER_SHORTLISTS", "Better Shortlists", "Materials", "StudyLists", 1.0f, 1, 80.f,
+			{{"MAT_SCRAP_METAL", 2}, {"MAT_FLUX_PEBBLE", 2}}, "chances a day to ask for other studies"},
 	}};
 
 	inline constexpr const Def* Find(std::string_view Id)

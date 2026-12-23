@@ -241,29 +241,29 @@ def _tech_rows():
           "RC_WPN_BLACKGLASS_SWORD+RC_WPN_BLACKGLASS_AXE+RC_WPN_BLACKGLASS_SPEAR+"
           "RC_ARM_BLACKGLASS_HELM+RC_ARM_BLACKGLASS_CHEST+RC_ARM_BLACKGLASS_LEGS+"
           "RC_WPN_RIOT_SHIELD+RC_AMO_ARROW_ARMOR_PIERCING+RC_AMO_BOLT_ARMOR_PIERCING",
-          "Volcanic-glass edged weapons + riot shield + AP rounds."),
+          "Blades and armour from blackglass, a riot shield, and arrows that go through armour."),
         T("TN_CHEMISTRY_T1", "Chemistry Tier 1", "T1_Basic", "Materials",
           "TN_BASIC_TOOLING", 80,
           "RC_AMO_ARROW_POISON+RC_AMO_ARROW_TRANQ+RC_AMO_ARROW_SMOKE",
-          "Toxin extraction + fungal sedative + aerosol arrows."),
+          "Arrows dipped in poison, arrows that put an animal to sleep, and arrows full of smoke."),
         T("TN_ELECTRONICS_T1", "Electronics Tier 1", "T1_Basic", "Energy",
           "TN_BASIC_TOOLING", 120,
           "RC_AMO_ARROW_EMP+RC_AMO_ARROW_TRACKER+"
           "RC_WPN_SUNWIRE_SWORD+RC_WPN_SUNWIRE_AXE+RC_WPN_SUNWIRE_SPEAR+"
           "RC_ARM_SUNWIRE_HELM+RC_ARM_SUNWIRE_CHEST+RC_ARM_SUNWIRE_LEGS",
-          "Capacitor-based projectiles + sunwire alloys."),
+          "Work with sunwire, tracker and EMP arrows, and a headlamp."),
         T("TN_CRYO_T2", "Cryogenics Tier 2", "T2_Intermediate", "Energy",
           "TN_ELECTRONICS_T1", 200,
           "RC_AMO_ARROW_CRYO+"
           "RC_WPN_FROSTSPARK_SWORD+RC_WPN_FROSTSPARK_AXE+RC_WPN_FROSTSPARK_SPEAR+"
           "RC_ARM_FROSTSPARK_HELM+RC_ARM_FROSTSPARK_CHEST+RC_ARM_FROSTSPARK_LEGS",
-          "Frostspark-crystal payloads + cryo armour."),
+          "Weapons and armour from frostspark, and arrows that freeze what they hit."),
         T("TN_ENERGETICS_T2", "Energetics Tier 2", "T2_Intermediate", "Energy",
           "TN_ELECTRONICS_T1", 250,
           "RC_AMO_ARROW_EXPLOSIVE+RC_AMO_BOLT_EXPLOSIVE+"
           "RC_WPN_SPARKSTONE_SWORD+RC_WPN_SPARKSTONE_AXE+RC_WPN_SPARKSTONE_SPEAR+"
           "RC_ARM_SPARKSTONE_HELM+RC_ARM_SPARKSTONE_CHEST+RC_ARM_SPARKSTONE_LEGS",
-          "Sparkstone warheads + sparkstone armour set."),
+          "Sparkstone used the way it wants to be used: blades, thick armour and heads that explode."),
     ]
 
 

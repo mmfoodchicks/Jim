@@ -291,6 +291,14 @@ public:
 	// was this think.
 	bool ThinkKept(AQRWildlifeAIController& Brain);
 	bool OnLead() const { return Leader != nullptr; }
+	// The animal this person has on a lead, null for none.
+	static UQRMountHusbandryComponent* LedBy(const AActor* Person);
+	// Host: a porter takes it along on their round (UQRRouteDirector), or
+	// leaves it (null).
+	void SetDrover(AActor* Person);
+	AActor* GetDrover() const { return Drover.Get(); }
+	// Free to go: tame, grown, well, and nobody has it.
+	bool FreeForWork() const;
 	// It waits where it stands.
 	void DropLead();
 	// The nearest free tame animal comes. False when there is none in earshot.
@@ -415,6 +423,8 @@ private:
 	};
 	FKeep Keep;
 	TWeakObjectPtr<AQRPenPiece> HomePen;
+	TWeakObjectPtr<AActor> Drover;
+	TWeakObjectPtr<AQRPenPiece> WorkPen;   // where it goes again after the round
 	TWeakObjectPtr<AQRPenPiece> LuredTo;
 	double LureLeavesAt = 0.0;               // game hour, 0 while it is on its way
 	double LureSince = 0.0;                  // seconds, 0 = nothing draws it

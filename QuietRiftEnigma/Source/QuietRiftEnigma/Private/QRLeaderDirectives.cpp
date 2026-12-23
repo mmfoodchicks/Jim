@@ -30,6 +30,9 @@
 #include "QRMapDirector.h"
 #include "QRMountHusbandryComponent.h"
 #include "QRNPCColonist.h"
+#include "QRCampLife.h"
+#include "QRStrainRules.h"
+#include "QRCreedRules.h"
 #include "QRResearchComponent.h"
 #include "QRWildlifeBase.h"
 #include "Engine/DataTable.h"
@@ -368,7 +371,8 @@ void UQRMissionDirector::EvaluateDepartment(AQRNPCColonist* Head,const FVector& 
 			for (; !bMet && Live.Escalations<Asked->Escalations; ++Live.Escalations)
 			{
 				QRDirectiveBoard::MoveDeskMorale(Game->ColonyState.Get(),Desk,-QRDirective::PressureMorale(Row.Severity));
-				Head->Career.ShakenHours=FMath::Max(Head->Career.ShakenHours,QRDirective::ShakenHours);
+				if (auto* Life=UQRCampLife::Get(this))
+					Life->Strain(*Head,QRStrain::EKind::Overwhelmed,FString::Printf(TEXT("since \"%s\" goes unanswered"),*Row.Title.ToString()));
 				Tell(FText::Format(NSLOCTEXT("QR","DirPressed","{0} is still unanswered. {1}"),Row.Title,Row.FailureText));
 			}
 		}
@@ -397,6 +401,7 @@ void UQRMissionDirector::EvaluateDepartment(AQRNPCColonist* Head,const FVector& 
 			Boss->HealCondition(Oldest);
 		}
 		if (Boss) Boss->ResolveDirective(Id);
+		if (auto* Life=UQRCampLife::Get(this)) Life->Relieve(QRStrain::Answered,Desk);
 		Tell(FText::Format(NSLOCTEXT("QR","DirDone","{0}: answered. The {1} crew noticed."),
 			Row.Title,FText::FromString(AQRNPCColonist::RoleName(Desk))));
 		Drop(true,Row.RepeatHours);
@@ -420,6 +425,21 @@ void UQRMissionDirector::EvaluateDepartment(AQRNPCColonist* Head,const FVector& 
 		return;
 	}
 	QRDirectiveBoard::MirrorLegacy(Live,Game->WorkOrders);
+}
+
+void UQRMissionDirector::StudiesAsked(TArray<FName>& Out) const
+{
+	TArray<QRDirectiveBoard::FEntry> All;
+	for (const FQRDirectiveSaveData& State : DirectiveStates)
+	{
+		if (!State.bActive) continue;
+		if (All.IsEmpty()) QRDirectiveBoard::Rows(LeaderDirectiveTable,All);
+		const QRDirectiveBoard::FEntry* Entry=All.FindByPredicate([&State](const QRDirectiveBoard::FEntry& Each) { return Each.Id==State.Id; });
+		if (!Entry) continue;
+		const QRDirective::List Wanted=QRMissionMeasure::Parsed(Entry->Row.Objective," and ",true);
+		for (int32 I=0; I<Wanted.Num; ++I)
+			if (std::string_view(Wanted.Items[I].Measure)=="Study") Out.AddUnique(FName(ANSI_TO_TCHAR(Wanted.Items[I].Param)));
+	}
 }
 
 void UQRMissionDirector::ReleaseHeadlessDesks(const TArray<EQRNPCRole>& Staffed,float Hours)
@@ -451,7 +471,11 @@ void UQRMissionDirector::ReleaseHeadlessDesks(const TArray<EQRNPCRole>& Staffed,
 	}
 }
 
-void UQRMissionDirector::NoteWallDone(const FGuid& WallId) { NoteEvent("WallsDone",WallId); }
+void UQRMissionDirector::NoteWallDone(const FGuid& WallId)
+{
+	NoteEvent("WallsDone",WallId);
+	if (auto* Life=UQRCampLife::Get(this)) Life->Deed(QRCreed::EDeed::WallDone);
+}
 
 void UQRMissionDirector::NoteTalk(const FString& Name)
 {

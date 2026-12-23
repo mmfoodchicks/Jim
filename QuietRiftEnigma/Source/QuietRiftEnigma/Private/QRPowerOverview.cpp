@@ -10,6 +10,7 @@
 #include "QRDepotActor.h"
 #include "QRFoodStore.h"
 #include "QRFuelRules.h"
+#include "QRMending.h"
 #include "Engine/World.h"
 
 // The overview of every grid, written by the host after each step for the
@@ -111,6 +112,8 @@ void UQRPowerGridSubsystem::Publish() const
 	TArray<FQRGridNote> Notes;
 	Notes.SetNum(GridCount + 1);
 	TArray<bool> bPlaced, bShock;
+	TArray<int32> Broken;
+	Broken.Init(0, GridCount + 1);
 	bPlaced.Init(false, GridCount + 1);
 	bShock.Init(false, GridCount + 1);
 	for (int32 Index = 0; Index < Pieces.Num(); ++Index)
@@ -127,7 +130,8 @@ void UQRPowerGridSubsystem::Publish() const
 			bPlaced[Page] = true;
 		}
 		bShock[Page] |= Piece->bShocked;
-		const FString Off = Piece->bShocked ? TEXT("shocked, back in a moment") : Piece->bSwitchedOn ? TEXT("") : TEXT("switched off");
+		const FString Off = Piece->Upkeep.bBroken ? TEXT("broken down, needs ") + QRMending::Bill(Piece) : Piece->bShocked ? TEXT("shocked, back in a moment") : Piece->bSwitchedOn ? TEXT("") : TEXT("switched off");
+		if (Piece->Upkeep.bBroken) ++Broken[Page];
 		switch (Def->What)
 		{
 		case QRPower::Kind::Generator:
@@ -150,7 +154,7 @@ void UQRPowerGridSubsystem::Publish() const
 		default:
 			if (Page == GridCount)
 			{
-				if (Piece->bSwitchedOn) QRPowerBook::Add(To.Dark, What);
+				if (Piece->bSwitchedOn) QRPowerBook::Add(To.Dark, What, Piece->Upkeep.bBroken ? Off : FString());
 				break;
 			}
 			QRPowerBook::Add(To.Needs, What, Off, Off.IsEmpty() ? Def->LoadKW : 0.0f);
@@ -170,6 +174,12 @@ void UQRPowerGridSubsystem::Publish() const
 		if (Page == GridCount)
 		{
 			if (Wants == QRPower::Need::Required) QRPowerBook::Add(Pages[Page].Dark, What);
+			continue;
+		}
+		if (Work->Upkeep.bBroken)
+		{
+			++Broken[Page];
+			QRPowerBook::Add(Pages[Page].Dark, What, TEXT("broken down, needs ") + QRMending::Bill(Bench));
 			continue;
 		}
 		const bool bIdle = Work->CurrentRecipeId.IsNone();
@@ -226,6 +236,8 @@ void UQRPowerGridSubsystem::Publish() const
 		Note.Dark = QRPowerBook::Told(Pages[Page].Dark);
 		if (bShock[Page]) Note.Help.Add(TEXT("An EMP arrow has put part of it out. That passes in a few seconds."));
 		else Note.Help = QRPowerBook::Advice(Seen, Pages[Page].Needs);
+		if (Broken[Page] > 0) Note.Help.Insert(Broken[Page] == 1 ? FString(TEXT("Repair what has broken down, or leave it to an engineer with parts in the stores."))
+			: FString::Printf(TEXT("Repair the %d machines that have broken down, or leave them to an engineer with parts in the stores."), Broken[Page]), 0);
 	}
 	// What hangs on no line at all.
 	if (Pages[GridCount].Dark.IsEmpty()) Notes.SetNum(GridCount);

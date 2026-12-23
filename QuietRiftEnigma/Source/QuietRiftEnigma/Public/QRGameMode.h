@@ -200,6 +200,10 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "QR|Mode")
 	void SetCreativeMode(bool bCreative);
 
+	// QRDifficulty::ELevel, kept on AQRGameState. ?Difficulty= at a new game,
+	// then the save, then whatever the host picks in the pause menu.
+	void SetDifficulty(int32 Level);
+
 	// Seed used when auto-bootstrapping. With bRollWorldSeedOnNewGame
 	// (default) every New Game replaces it with a fresh random seed
 	// (logged, and saved, so the world resumes); turn that off to get
@@ -382,6 +386,12 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Player")
 	void HandlePlayerDied(AQRCharacter* DeadPawn);
 
+	// Nobody is left standing (in solo: the player died). Everybody wakes at the
+	// start; the days in between are lost and the camp got by alone (QRDownedRules.h).
+	void EverybodyFell();
+	// A fallen player nobody helped in time, or who gave up: wakes at the start.
+	void GiveUpFallen(AQRCharacter* Body);
+
 	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "Player",
 		meta = (ClampMin = "0.5", ClampMax = "30"))
 	float RespawnDelaySeconds = 3.5f;
@@ -410,6 +420,11 @@ public:
 	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 
 private:
+	void WakeAtStart(AQRCharacter* Body);
+	void AfterWipe();
+	bool bWipeRunning = false;
+	float RationShare = 1.0f;   // of the plates that comes out of the stores until the next sunrise
+
 	// Real seconds queued by AdvanceWorldTime, folded into the next Tick.
 	float PendingTimeSkipSeconds = 0.0f;
 

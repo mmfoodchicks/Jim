@@ -5,10 +5,13 @@
 #include "QRColonyBoardComponent.h"
 #include "QRFactionCamp.h"
 #include "QRMissionSheetWidget.h"
+#include "QRCaptive.h"
+#include "QRCaptiveRules.h"
 #include "QRRefugee.h"
 #include "QRSurvivalComponent.h"
 #include "QRUIInput.h"
 #include "QRUISound.h"
+#include "QRKeys.h"
 #include "Blueprint/WidgetTree.h"
 #include "Components/Border.h"
 #include "Components/Button.h"
@@ -123,6 +126,7 @@ const AQRFactionCamp* UQRParleyWidget::Camp() const
 const AQRNPCActor* UQRParleyWidget::Partner() const
 {
 	if (const AQRCampEnvoy* Gate = Envoy.Get()) return Gate->CanTalk() ? Gate : nullptr;
+	if (const AQRCaptive* Held = Captive.Get()) return Held->CanTalk() ? Held : nullptr;
 	const AQRRefugee* Asking = Newcomer.Get();
 	return Asking && Asking->CanTalk() ? Asking : nullptr;
 }
@@ -193,6 +197,21 @@ TSharedRef<SWidget> UQRParleyWidget::RebuildWidget()
 			->OnClicked.AddDynamic(this, &UQRParleyWidget::HandleTakeIn);
 		AddOption(NewcomerOptions, NSLOCTEXT("QR", "NewcomerGo", "We have no room. You have to move on."))
 			->OnClicked.AddDynamic(this, &UQRParleyWidget::HandleSendOn);
+		CaptiveOptions = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
+		Choices->AddChild(CaptiveOptions);
+		for (int32 Word = QRCaptive::Go; Word <= QRCaptive::Here; ++Word)
+		{
+			UQRParleyButton* B = WidgetTree->ConstructWidget<UQRParleyButton>(UQRParleyButton::StaticClass());
+			QRFieldUI::Style(B);
+			B->Panel  = this;
+			B->Action = Word;
+			B->OnClicked.AddDynamic(B, &UQRParleyButton::Press);
+			UTextBlock* T = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
+			T->SetAutoWrapText(true);
+			QRFieldUI::Type(T, 13, QRFieldUI::Paper);
+			CastChecked<UButtonSlot>(B->AddChild(T))->SetHorizontalAlignment(HAlign_Fill);
+			CaptiveOptions->AddChildToVerticalBox(B)->SetPadding(FMargin(0.0f, 3.0f, 0.0f, 0.0f));
+		}
 		GateOptions = Column;
 		ContractButton = AddOption(Column, FText::GetEmpty());
 		ContractButton->OnClicked.AddDynamic(this, &UQRParleyWidget::HandleContract);
@@ -216,15 +235,23 @@ void UQRParleyWidget::Greet(AQRNPCActor* Who)
 {
 	Envoy = Cast<AQRCampEnvoy>(Who);
 	Newcomer = Cast<AQRRefugee>(Who);
-	const bool bAsking = Newcomer.IsValid();
+	Captive = Cast<AQRCaptive>(Who);
+	const bool bAsking = Newcomer.IsValid(), bCaptive = Captive.IsValid();
 	auto Show = [](UWidget* Part, bool bShow)
 	{
 		if (Part) Part->SetVisibility(bShow ? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::Collapsed);
 	};
-	Show(TrustLabel, !bAsking);
-	Show(TrustGauge, !bAsking);
-	Show(GateOptions, !bAsking);
+	Show(TrustLabel, !bAsking && !bCaptive);
+	Show(TrustGauge, !bAsking && !bCaptive);
+	Show(GateOptions, !bAsking && !bCaptive);
 	Show(NewcomerOptions, bAsking);
+	Show(CaptiveOptions, bCaptive);
+	if (const AQRCaptive* Held = Captive.Get())
+	{
+		QRParleyPanel::Write(CaptionText, Held->Who() == QRCaptive::Who::LockedUp ? TEXT("LET OUT") :
+			Held->Stands() == QRCaptive::State::Beaten ? TEXT("THE GUN IS ON THE GROUND") : TEXT("PRISONER"));
+		Say(QRParleyPanel::Spoken(QRCaptive::Opening(Held->Who(), Held->Stands())));
+	}
 	if (const AQRRefugee* Asking = Newcomer.Get())
 	{
 		QRParleyPanel::Write(CaptionText, TEXT("AT THE EDGE OF THE CAMP"));
@@ -243,6 +270,23 @@ void UQRParleyWidget::Say(const FString& Line)
 
 void UQRParleyWidget::RefreshStatus()
 {
+	if (const AQRCaptive* Held = Captive.Get())
+	{
+		QRParleyPanel::Write(NameText, Held->Title());
+		const FString From = Held->FromCamp.IsEmpty() ? FString() : FString::Printf(TEXT("Of %s. "), *Held->FromCamp);
+		QRParleyPanel::Write(StatusText, From + (Held->Who() == QRCaptive::Who::LockedUp
+			? TEXT("They were locked up here. Walk home with them, or they stay where they are.") : Held->Stands() == QRCaptive::State::Held
+			? TEXT("They eat from your depots. Ask them a question every day, and after some days they may want to stay. With nobody on guard they slip away at night, and for as long as you hold them their camp gets angrier.")
+			: TEXT("If you let them go, their camp hears of it. If you take them home, they have to be fed and guarded.")));
+		for (int32 I = 0; CaptiveOptions && I < CaptiveOptions->GetChildrenCount(); ++I)
+		{
+			UQRParleyButton* B = Cast<UQRParleyButton>(CaptiveOptions->GetChildAt(I));
+			if (!B) continue;
+			B->SetVisibility(LingerFor <= 0.0f && (Held->Offers & QRCaptive::Bit(B->Action)) ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
+			if (UTextBlock* T = Cast<UTextBlock>(B->GetChildAt(0))) QRParleyPanel::Write(T, ANSI_TO_TCHAR(QRCaptive::Label(B->Action, Held->Who())));
+		}
+		return;
+	}
 	if (const AQRRefugee* Asking = Newcomer.Get())
 	{
 		QRParleyPanel::Write(NameText, Asking->GroupCount == 1 ? FString(TEXT("Somebody who wants to stay"))
@@ -302,7 +346,7 @@ void UQRParleyWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTime)
 
 FReply UQRParleyWidget::NativeOnPreviewKeyDown(const FGeometry& Geometry, const FKeyEvent& Key)
 {
-	if (Key.GetKey() != EKeys::Escape && Key.GetKey() != EKeys::F)
+	if (Key.GetKey() != EKeys::Escape && !QRKeys::Is(EQRKey::Interact, Key.GetKey()))
 	{
 		return Super::NativeOnPreviewKeyDown(Geometry, Key);
 	}
@@ -350,7 +394,8 @@ void UQRParleyWidget::HandleBye()
 
 void UQRParleyWidget::HandleAnswer(const FString& Message, bool bDone)
 {
-	if (!bDone) QRUISound::PlayDeny(this);
+	if (Captive.IsValid() && !Message.IsEmpty()) QRUISound::PlayClick(this);
+	else if (!bDone) QRUISound::PlayDeny(this);
 	else if (Message.IsEmpty()) QRUISound::PlayClick(this);
 	else QRUISound::PlayConfirm(this);
 	if (bTrading)
@@ -364,6 +409,7 @@ void UQRParleyWidget::HandleAnswer(const FString& Message, bool bDone)
 	{
 		LingerFor = 5.0f;
 		if (NewcomerOptions) NewcomerOptions->SetVisibility(ESlateVisibility::Collapsed);
+		if (CaptiveOptions) CaptiveOptions->SetVisibility(ESlateVisibility::Collapsed);
 		return;
 	}
 	RefreshStatus();

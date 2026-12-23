@@ -69,21 +69,21 @@ PLAYER_START = (50.0, 8.0, 0.0, 90.0)   # the Whitebox chair, facing forward
 
 # Passenger posts: id -> (x, y, z, yaw)
 POSTS = {
-    "CRW_OKAFOR":      (50.0, 10.0, 0.0, -90.0),
-    "CRW_REYES":       (70.0, 8.0, 3.5, -90.0),
-    "CRW_HOLLIS":      (52.5, 0.6, 0.0, 90.0),
-    "CRW_RAMAN":       (24.5, 13.8, 0.0, -90.0),
-    "CRW_LINDQVIST":   (1.5, 13.5, 0.0, -45.0),
+    "CRW_UMEH":      (50.0, 10.0, 0.0, -90.0),
+    "CRW_MATOS":       (70.0, 8.0, 3.5, -90.0),
+    "CRW_DOCHERTY":      (52.5, 0.6, 0.0, 90.0),
+    "CRW_BHAT":       (24.5, 13.8, 0.0, -90.0),
+    "CRW_FORSGREN":   (1.5, 13.5, 0.0, -45.0),
     "CRW_HAUSER":      (6.5, 9.5, 0.0, -90.0),
-    "CA_KESSLER":      (82.5, 1.5, 0.0, 180.0),
-    "CA_HADDAD":       (27.0, 5.0, 0.0, 135.0),
+    "CA_CLAES":      (82.5, 1.5, 0.0, 180.0),
+    "CA_SAYEGH":       (27.0, 5.0, 0.0, 135.0),
     "COL_ABREU_TOMAS": (17.0, 9.0, 0.0, -90.0),
     "COL_ABREU_LINA":  (14.5, 13.5, 0.0, -45.0),
-    "COL_SATO":        (77.5, 15.0, 0.0, 180.0),
+    "COL_ONODERA":        (77.5, 15.0, 0.0, 180.0),
 }
-POST_ROOM = {"CRW_OKAFOR": "Whitebox", "CRW_REYES": "Well", "CRW_HOLLIS": "MainStreet", "CRW_RAMAN": "Lounge",
-             "CRW_LINDQVIST": "Galley", "CRW_HAUSER": "Galley", "CA_KESSLER": "MainStreet", "CA_HADDAD": "Lounge",
-             "COL_ABREU_TOMAS": "Commons", "COL_ABREU_LINA": "Commons", "COL_SATO": "Well"}
+POST_ROOM = {"CRW_UMEH": "Whitebox", "CRW_MATOS": "Well", "CRW_DOCHERTY": "MainStreet", "CRW_BHAT": "Lounge",
+             "CRW_FORSGREN": "Galley", "CRW_HAUSER": "Galley", "CA_CLAES": "MainStreet", "CA_SAYEGH": "Lounge",
+             "COL_ABREU_TOMAS": "Commons", "COL_ABREU_LINA": "Commons", "COL_ONODERA": "Well"}
 
 # Cradles: front row 613-624 at Y 12, back row 601-612 at Y 8 on a 0.6 m
 # riser, all facing the +Y Long Window.
@@ -232,8 +232,8 @@ def check_layout():
     for row in passengers:
         if row["CradleId"] and int(row["CradleId"]) not in seen:
             problems.append("%s sleeps in cradle %s, which does not exist" % (row["---"], row["CradleId"]))
-    if POSTS["CRW_REYES"][2] != GANTRY[4] or not (GANTRY[0] <= POSTS["CRW_REYES"][0] <= GANTRY[2] and GANTRY[1] <= POSTS["CRW_REYES"][1] <= GANTRY[3]):
-        problems.append("Reyes must stand on the gantry")
+    if POSTS["CRW_MATOS"][2] != GANTRY[4] or not (GANTRY[0] <= POSTS["CRW_MATOS"][0] <= GANTRY[2] and GANTRY[1] <= POSTS["CRW_MATOS"][1] <= GANTRY[3]):
+        problems.append("Matos must stand on the gantry")
     if not _inside("Whitebox", PLAYER_START[0], PLAYER_START[1], 0.5):
         problems.append("the player must wake in Whitebox")
 
@@ -581,7 +581,7 @@ def _build_lights():
 
 
 def _build_rooms():
-    # Galley Three: Hauser's counter, long tables, Lindqvist's corner.
+    # Galley Three: Hauser's counter, long tables, Forsgren's corner.
     _box(4.5, 8.2, 0, 9.5, 8.9, 1.05, "Hull", (), "Dressing")
     _prop("screens", 7, 14.7, 1.4, -90)
     for x in (3.0, 7.0, 11.0):
@@ -594,12 +594,12 @@ def _build_rooms():
     for x, y, yaw in ((15, 6, 0), (18.5, 6, 0), (15, 11.5, 180), (18.5, 11.5, 180)):
         _prop("lounger", x, y, 0, yaw)
     _box(16.4, 8.4, 0, 17.6, 9.2, 0.4, "Teal", (), "Dressing")
-    # Observation Lounge: seats facing the Long Window, Haddad's chair and cup.
+    # Observation Lounge: seats facing the Long Window, Sayegh's chair and cup.
     for x in (22.5, 26.5):
         _prop("lounger", x, 12.5, 0, 90)
-    _prop("chair", 27.2, 4.4, 0, 135, ("PRO_HaddadChair",))
-    _prop("device", 27.3, 5.4, 0.0, 0, ("PRO_HaddadCup",), scale=0.5)
-    # Whitebox: the chair the player wakes in, three beds, Okafor's terminal.
+    _prop("chair", 27.2, 4.4, 0, 135, ("PRO_SayeghChair",))
+    _prop("device", 27.3, 5.4, 0.0, 0, ("PRO_SayeghCup",), scale=0.5)
+    # Whitebox: the chair the player wakes in, three beds, Umeh's terminal.
     _box(44.2, 3.2, 0, 55.8, 14.8, 0.012, "White", (), "Dressing", False)
     _prop("lounger", PLAYER_START[0], PLAYER_START[1] - 0.7, 0, 90, ("PRO_WakeChair",))
     for x in (45.5, 47.5, 54.5):
@@ -672,7 +672,7 @@ def _build_well():
     px, py, pz = S11_PAD
     if _cls("QRStrikePad") is None or _spawn_class("QRStrikePad", px, py, pz, 0, ("PRO_S11_Pad",), "Stations") is None:
         _box(px - 0.5, py - 0.06, 0.6, px + 0.5, py + 0.06, 2.0, "Red", ("PRO_S11_Pad",), "Stations")
-    # Gantry: deck, legs, kerb rails, steps, Reyes's desk.
+    # Gantry: deck, legs, kerb rails, steps, Matos's desk.
     gx0, gy0, gx1, gy1, deck = GANTRY
     _box(gx0, gy0, deck - 0.15, gx1, gy1, deck, "Hull", (), "Stations")
     for x in (gx0 + 0.2, (gx0 + gx1) / 2, gx1 - 0.2):

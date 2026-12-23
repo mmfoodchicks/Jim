@@ -253,6 +253,9 @@ def defence_pieces():
         extra = re.findall(r'FName\(TEXT\("(\w+)"\)\),(\d+),false', own.group(0))
         native[pid.group(1)] = (node.group(1) if node else "",
                                 sorted([(i, int(q)) for i, q in extra] + [("MAT_GLASSBARK_LOG", int(logs.group(1)))]))
+    for pid, node, costs in re.findall(
+            r'\{TEXT\("(BLD_\w+)"\),TEXT\("(\w*)"\),TEXT\("/Game/[^"]+"\),\s*\{(.*?)\}\},\n', cpp, re.S):
+        native[pid] = (node, sorted((i, int(q)) for i, q in re.findall(r'TEXT\("(\w+)"\),(\d+)', costs)))
     return seeded, native
 
 
@@ -263,6 +266,17 @@ def pen_pieces():
     for pid, node, costs in re.findall(
             r'Out\.Add\(TEXT\("(\w+)"\), Row\(TEXT\("[^"]+"\), \w+, TEXT\("(\w+)"\),\s*\{(.*?)\}\)\);',
             _read(os.path.join(GAME, "QRPenPiece.cpp")), re.S):
+        native[pid] = (node, sorted((i, int(q)) for i, q in re.findall(r'TEXT\("(\w+)"\), (\d+)', costs)))
+    return seeded, native
+
+
+def camp_pieces():
+    """Water, sickbed, table, from the seeder and from AQRCampPiece::Plans."""
+    seeded = {r[0]: (r[3], sorted(r[4])) for r in _seeder_list("CAMP_PIECES")}
+    native = {}
+    for pid, node, costs in re.findall(
+            r'Out\.Add\(TEXT\("(\w+)"\), Row\(TEXT\("[^"]+"\), \w+, TEXT\("(\w+)"\),\s*\{(.*?)\}\)\);',
+            _read(os.path.join(GAME, "QRCampPiece.cpp")), re.S):
         native[pid] = (node, sorted((i, int(q)) for i, q in re.findall(r'TEXT\("(\w+)"\), (\d+)', costs)))
     return seeded, native
 
@@ -319,6 +333,7 @@ def main():
     food_seeded, food_native, food_nodes = food_pieces()
     defence_seeded, defence_native = defence_pieces()
     pen_seeded, pen_native = pen_pieces()
+    camp_seeded, camp_native = camp_pieces()
     placed = set()
 
     have, why = set(), {}
@@ -342,7 +357,7 @@ def main():
             if iid not in have and tool_ok(need):
                 have.add(iid); why[iid] = where; changed = True
         for pid, (node, cost) in {**power_pieces, **board_seeded, **wash_seeded, **craft_seeded, **food_seeded,
-                                  **defence_seeded, **pen_seeded}.items():
+                                  **defence_seeded, **pen_seeded, **camp_seeded}.items():
             if pid not in placed and (not node or node in unlocked) and all(i in have for i, _q in cost):
                 placed.add(pid); changed = True
                 if pid in power_makers and POWER not in built:
@@ -420,7 +435,9 @@ def main():
                          "qr_seed_data_tables.py differ")
     if not pen_seeded or pen_seeded != pen_native:
         bad("PL_CORRAL_T1", "pens: AQRPenPiece::Plans and PEN_PIECES in qr_seed_data_tables.py differ")
-    others = {**board_seeded, **wash_seeded, **craft_seeded, **food_seeded, **defence_seeded, **pen_seeded}
+    if not camp_seeded or camp_seeded != camp_native:
+        bad("BLD_WATER_CASK", "camp pieces: AQRCampPiece::Plans and CAMP_PIECES in qr_seed_data_tables.py differ")
+    others = {**board_seeded, **wash_seeded, **craft_seeded, **food_seeded, **defence_seeded, **pen_seeded, **camp_seeded}
     for pid in sorted(set(others) - placed):
         node, cost = others[pid]
         bad(pid, "build piece: needs " + ", ".join([i for i, _q in cost if i not in have]

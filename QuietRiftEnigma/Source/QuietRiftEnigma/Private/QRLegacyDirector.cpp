@@ -1,6 +1,7 @@
 #include "QRLegacyDirector.h"
 #include "QRBuildPieceActor.h"
 #include "QRCampFood.h"
+#include "QRCampLife.h"
 #include "QRCampSimComponent.h"
 #include "QRCharacter.h"
 #include "QRCivilianReactionComponent.h"
@@ -593,6 +594,7 @@ void UQRLegacyDirector::TendCamps(double Now, float Hours, const TArray<AQRNPCCo
 	// What they hear about us out there.
 	QRLegacy::FHome Home;
 	Home.FoodDays = Mode->GetColonyFoodDays();
+	if (const UQRCampLife* Life = UQRCampLife::Get(this)) Home.WaterDays = float(Life->WaterDays());
 	Home.Disorder = Mode->ColonyState ? Mode->ColonyState->LeadershipInstabilityScore : 0.0f;
 	float Mood = 0.0f;
 	for (const AQRNPCColonist* It : People)
@@ -604,6 +606,7 @@ void UQRLegacyDirector::TendCamps(double Now, float Hours, const TArray<AQRNPCCo
 		Home.Worn    += (Causes & QRMorale::Worn)  ? 1 : 0;
 		Home.NoBed   += (Causes & QRMorale::NoBed) ? 1 : 0;
 		Home.Running += (Causes & QRMorale::Raids) ? 1 : 0;
+		Home.Astray  += (Causes & QRMorale::Beliefs) ? 1 : 0;
 	}
 	Home.Mood = Home.Crew > 0 ? Mood / Home.Crew : 0.0f;
 
@@ -825,7 +828,7 @@ void UQRLegacyDirector::WritePage()
 	{
 		const AActor* Thing = *It;
 		const AQRFramePiece* Frame = Cast<AQRFramePiece>(Thing);
-		if (Frame) { if (Frame->PlanId() == AQRFramePiece::BunkId()) ++Was.Beds; else if (!Frame->IsTerminal()) ++Was.Walls; }
+		if (Frame) { if (AQRFramePiece::IsBed(Frame->PlanId())) ++Was.Beds; else if (!Frame->IsTerminal()) ++Was.Walls; }
 		else if (Thing->IsA<AQRBuildPieceActor>()) ++Was.Walls;
 		else if (Thing->IsA<AQRBedroll>()) ++Was.Beds;
 		else if (Thing->IsA<AQRCraftingBench>()) ++Was.Benches;

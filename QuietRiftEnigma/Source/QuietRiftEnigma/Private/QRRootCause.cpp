@@ -341,7 +341,7 @@ void UQRStoryDirector::TickRoot(AQRGameMode& Mode, const TArray<AQRCharacter*>& 
 			Root.bNothingLeft=true;
 			Root.Stage=uint8(EStage::Preparing);
 			Record.CommitDay=Record.DawnJudged=Mode.DayNumber;
-			TellAll(Mode,TEXT("No site on this moon answers any more. What the council chose cannot be done, and nobody else will ever do it either."));
+			TellAll(Mode,TEXT("No site on this moon answers any more. What the council chose cannot be done any more."));
 		}
 	}
 	if (Root.Stage==uint8(EStage::Spent) && (Root.Wait-=Passed)<=0.f)
@@ -641,7 +641,7 @@ void UQRStoryDirector::RunRoot(AQRGameMode& Mode, const TArray<AQRCharacter*>& P
 	{
 		Root.bStorm=true;
 		Mode.Weather->TriggerWeatherEvent(StormOf(Way),Of(Way).Storm,FMath::Max(1.f,Window-Root.Into));
-		TellAll(Mode,FString::Printf(TEXT("The sky takes notice: %s. Every site pulls harder while it lasts."),*Say(SkyWords[int32(Of(Way).Sky)])));
+		TellAll(Mode,FString::Printf(TEXT("The weather has turned: %s. Every site pulls harder while it lasts."),*Say(SkyWords[int32(Of(Way).Sky)])));
 	}
 	int32 Posts=0;
 	for (TActorIterator<AQRCapitalOutpost> It(GetWorld()); It; ++It) if (!It->bIsDestroyed) ++Posts;

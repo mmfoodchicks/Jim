@@ -113,8 +113,12 @@ int main()
 
 	// Walls: the Field Manual's numbers, a gate stronger than a door, stone
 	// stronger than timber, and a worn wall gives sooner.
-	static_assert(Strength(Piece::Wall,false,false)==650.f && Strength(Piece::Frame,false,false)==600.f && Strength(Piece::Door,false,false)==450.f);
-	static_assert(Strength(Piece::Gate,false,false)>Strength(Piece::Wall,false,false) && Strength(Piece::Wall,true,false)>650.f);
+	static_assert(Strength(Piece::Wall,Grade::Timber)==650.f && Strength(Piece::Frame,Grade::Timber)==600.f && Strength(Piece::Door,Grade::Timber)==450.f);
+	static_assert(Strength(Piece::Gate,Grade::Timber)>Strength(Piece::Wall,Grade::Timber) && Strength(Piece::Wall,Grade::Stone)>650.f);
+	static_assert(Times(Grade::Plated)<Times(Grade::Stone) && Times(Grade::Stone)<Times(Grade::Steel) && Times(Grade::Steel)<Times(Grade::Composite));
+	// One competent raider alone loses heart at a composite wall, a veteran does not.
+	static_assert(Strength(Piece::Wall,Grade::Composite)/Blow(Tier::Competent)*1.f>BreakSeconds(Tier::Competent));
+	static_assert(Strength(Piece::Wall,Grade::Composite)/Blow(Tier::Veteran)*1.f<BreakSeconds(Tier::Veteran));
 	auto Blows=[](float Condition, float Hp, Tier T)
 	{
 		int N=0;

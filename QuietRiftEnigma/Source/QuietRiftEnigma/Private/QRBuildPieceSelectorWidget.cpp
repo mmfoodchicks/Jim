@@ -11,12 +11,14 @@
 #include "QRFoodStore.h"
 #include "QRDefencePiece.h"
 #include "QRPenPiece.h"
+#include "QRCampPiece.h"
 #include "QRCraftingBench.h"
 #include "InputCoreTypes.h"
 #include "QRBuildModeComponent.h"
 #include "QRBuildTypes.h"
 #include "QRUISound.h"
 #include "QRUIInput.h"
+#include "QRKeys.h"
 #include "Blueprint/WidgetTree.h"
 #include "Components/CanvasPanel.h"
 #include "Components/CanvasPanelSlot.h"
@@ -91,7 +93,8 @@ TSharedRef<SWidget> UQRBuildPieceSelectorWidget::RebuildWidget()
 
 		Column->AddChildToVerticalBox(QRFieldUI::Rule(WidgetTree,QRFieldUI::Action,2))->SetPadding(FMargin(0,8));
 		QRFieldMenu::Wrap(WidgetTree,Column,TEXT("Preview any unlocked plan. Placing it takes the materials from your pack first, then from depots within reach of the spot."),12,QRFieldUI::Soft,6);
-		QRFieldUI::Line(WidgetTree,Column,TEXT("LMB Place    R Rotate    B Plans    F Dismantle    G Exit"),11,QRFieldUI::Ice,10,8);
+		QRFieldUI::Line(WidgetTree,Column,FString::Printf(TEXT("%s Place    %s Rotate    %s Plans    %s Dismantle    %s Exit"),
+			*QRKeys::Name(EQRKey::Fire),*QRKeys::Name(EQRKey::Reload),*QRKeys::Name(EQRKey::Craft),*QRKeys::Name(EQRKey::Interact),*QRKeys::Name(EQRKey::Drop)),11,QRFieldUI::Ice,10,8);
 		CloseButton = QRFieldUI::MenuAction(WidgetTree,Column,TEXT("Close picker"));
 		CloseButton->OnClicked.AddDynamic(this, &UQRBuildPieceSelectorWidget::HandleClose);
 	}
@@ -248,6 +251,7 @@ void UQRBuildPieceSelectorWidget::RebuildList(bool bReset)
 		if (AQRFoodStore::IsFoodPiece(E.Id)) Guide=AQRFoodStore::Hint(E.Id);
 		if (AQRDefencePiece::IsDefencePiece(E.Id)) Guide=AQRDefencePiece::Hint(E.Id);
 		if (AQRPenPiece::IsPenPiece(E.Id)) Guide=AQRPenPiece::Hint(E.Id);
+		if (AQRCampPiece::IsCampThing(E.Id)) Guide=AQRCampPiece::Hint(E.Id);
 		if (!Guide.IsEmpty()) QRFieldMenu::Wrap(WidgetTree,Block,Guide,12,QRFieldUI::Soft,3);
 		QRFieldMenu::Wrap(WidgetTree,Block,E.Cost,12,E.Rank==1 ? QRFieldUI::Dawn : QRFieldUI::Ice);
 		if (!E.Lock.IsEmpty()) QRFieldMenu::Wrap(WidgetTree,Block,E.Lock,12,QRFieldUI::Dawn);

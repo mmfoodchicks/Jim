@@ -7,6 +7,7 @@
 #include "QRInventoryComponent.h"
 #include "QRItemDefinition.h"
 #include "QRItemInstance.h"
+#include "QRCaptive.h"
 #include "QRRefugee.h"
 #include "QRTradeRules.h"
 #include "QRUISound.h"
@@ -326,6 +327,7 @@ void UQRParleyWidget::Order(int32 Action, const FGuid& Item)
 {
 	AQRNPCActor* Who = Envoy.Get();
 	if (!Who) Who = Newcomer.Get();
+	if (!Who) Who = Captive.Get();
 	UQRColonyRelayComponent* Wire = Relay.Get();
 	if (!Who || !Wire) { Close(); return; }
 	const bool bFive = bByFives && (Action == QRParley::PutOne || Action == QRParley::BackOne);

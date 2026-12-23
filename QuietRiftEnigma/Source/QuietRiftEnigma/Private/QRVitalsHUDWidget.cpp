@@ -69,6 +69,7 @@ namespace QRVitalsRow
 		if (AQRDragSled::DraggedBy(Pawn)) return P::Hauling;
 		const QRNoiseRules::EStance How = QRNoise::StanceOf(Pawn);
 		return How == QRNoiseRules::EStance::Riding ? P::Riding
+			: How == QRNoiseRules::EStance::Prone ? P::Prone
 			: How == QRNoiseRules::EStance::Crouched ? P::Crouched : P::Standing;
 	}
 }
@@ -318,6 +319,7 @@ void UQRVitalsHUDWidget::RefreshAll()
 			else if (const FQRInjury* Toxin = Of(EQRInjuryType::Toxin))    Status = FString(UTF8_TO_TCHAR(QRFood::Complaint(Poison)))
 				+ UTF8_TO_TCHAR(QRFood::PoisonCure(static_cast<int32>(Toxin->Severity)));
 			else if (const FQRInjury* Bad = Of(EQRInjuryType::FoodSickness)) Sick(*Bad, QRSick::EKind::BadFood);
+			else if (const FQRInjury* Hot = Of(EQRInjuryType::Fever))      Sick(*Hot, QRSick::EKind::Fever);
 			else if (Of(EQRInjuryType::Infection))                         Status = TEXT("Infected: antibiotics");
 			else if (Of(EQRInjuryType::Fracture))                          Status = TEXT("Fracture: splint it");
 			else if (const FQRInjury* Worms = Of(EQRInjuryType::Parasites)) Sick(*Worms, QRSick::EKind::Worms);

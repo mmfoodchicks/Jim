@@ -36,7 +36,7 @@ static void Helps()
 
 	static_assert(MedicineOf("med_nullmint")==EMedicine::Nullmint && MedicineOf("MED_BANDAGE")==EMedicine::Other);
 	static_assert(MedicineOf("MED_ANTIPARASITIC")==EMedicine::Antiparasitic && MedicineOf("MED_ANTITOXIN")==EMedicine::Antitoxin);
-	// Each sickness has exactly one medicine, and no medicine ends two of them.
+	// Each sickness has exactly one medicine; the antibiotic ends bad food and camp fever.
 	for (int K=1; K<=Kinds; ++K)
 	{
 		int Cures=0;

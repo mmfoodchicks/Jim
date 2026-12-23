@@ -2,6 +2,8 @@
 #include "QREyepieceRules.h"
 #include "QRMapWidget.h"
 #include "QRColonyBoardComponent.h"
+#include "QRLandDangers.h"
+#include "QRLandRules.h"
 #include "QRMapComponent.h"
 #include "QRMapDirector.h"
 #include "QRMapPaint.h"
@@ -455,10 +457,20 @@ int32 UQRMapSheetView::NativePaint(const FPaintArgs& Args, const FGeometry& Geom
 			FString::Printf(TEXT("You are somewhere in the dust to the %s."),*QRWorldEdge::WayOut(Me->GetActorLocation())),
 			Strong,ESlateDrawEffect::None,Colour(Pencil,1.f)*Tint);
 	}
+	else if (const QRLand::EPull Pull = Me ? UQRLandDangers::Pull(Me,Me->GetActorLocation()) : QRLand::EPull::None; Pull==QRLand::EPull::Full)
+	{
+		if (!bCorner) FSlateDrawElement::MakeText(Elements,Names,Geometry.ToPaintGeometry(FVector2f(420.f,20.f),
+			FSlateLayoutTransform(FVector2f(24.f,14.f))),
+			TEXT("Iron in the ground. The needle spins, and there is no telling where you are."),
+			Strong,ESlateDrawEffect::None,Colour(Pencil,1.f)*Tint);
+	}
 	else if (Me)
 	{
 		const FVector Here = Me->GetActorLocation()/100.0;
-		const FVector2f At(float(Look.PxOf(QRMap::EastOf(Here.X))),float(Look.PyOf(QRMap::NorthOf(Here.Y))));
+		// Where the needle and the stars say you are, which is not always so.
+		double OffE = 0.0, OffN = 0.0;
+		if (Pull==QRLand::EPull::Some) QRLand::Drift(GetWorld()->GetTimeSeconds(),OffE,OffN);
+		const FVector2f At(float(Look.PxOf(QRMap::EastOf(Here.X)+OffE)),float(Look.PyOf(QRMap::NorthOf(Here.Y)+OffN)));
 		Pen.Line(Signs,Circle(At,7.f,20),Colour(Halo,.8f),5.f);
 		Pen.Line(Signs+1,Circle(At,7.f,20),Colour(Pencil,1.f),2.f);
 		Pen.Line(Signs+1,Circle(At,1.2f,8),Colour(Pencil,1.f),2.4f);

@@ -86,6 +86,10 @@ public:
 	UPROPERTY(BlueprintReadOnly, Category = "World Item")
 	TArray<FName> FittedParts;
 
+	// Scattered at a wreck by the world: others may carry it off while nobody
+	// looks (QRDaysPass.h). Never set on what a player put down.
+	bool bWreckLoot = false;
+
 	// Copy durability / spoil / edibility / liquid / loaded rounds / fitted
 	// parts from an inventory instance.
 	void CaptureInstanceState(const UQRItemInstance* From);

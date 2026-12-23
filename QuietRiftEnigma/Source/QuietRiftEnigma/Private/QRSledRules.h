@@ -3,7 +3,7 @@
 #include <cmath>
 #include <string_view>
 
-// The travois and the drag sled: what they hold, how much they slow the
+// The travois, the drag sled and the cart: what they hold, how much they slow the
 // person on the rope, how they trail behind and how a load is stacked.
 //
 // The Master GDD names both and the ladder they belong to (carried by hand,
@@ -26,11 +26,19 @@ namespace QRSled
 		float CarryCm;
 		// From the middle of the puller to the tow point when the line is taut.
 		float RopeCm;
+		// Walking pace empty and full. Wheels roll easier than runners drag.
+		float Empty=.92f, Full=.5f;
+		// A slope of 30 degrees takes this share of the pace.
+		float Climb=0.f;
+		// What feels for trees and walls. A cart needs a wider gap.
+		float BallCm=24.f;
 	};
 	// Lengths follow the two models: SM_EQP_TRAVOIS 261 x 117 cm, SM_EQP_DRAG_SLED 161 x 67 cm.
 	inline constexpr FKind Kinds[] = {
 		{"EQP_TRAVOIS",   80.f, 32,  0.f, 228.f, 228.f, 46.f, 76.f,  60.f},
-		{"EQP_DRAG_SLED", 130.f, 48, 43.f,  43.f, 112.f, 28.f,  0.f, 150.f}};
+		{"EQP_DRAG_SLED", 130.f, 48, 43.f,  43.f, 112.f, 28.f,  0.f, 150.f},
+		// Ours: the sled's bed a third larger, on two wheels, with shafts.
+		{"EQP_HAND_CART", 260.f, 80,  0.f, 130.f, 150.f, 52.f, 40.f,  60.f, .95f, .62f, .5f, 44.f}};
 	constexpr const FKind* Find(std::string_view Item)
 	{
 		for (const FKind& Entry : Kinds) if (Entry.Item==Item) return &Entry;
@@ -43,11 +51,24 @@ namespace QRSled
 	}
 	// Walking speed with the rope in hand: 92 % empty, half when full. The
 	// puller's own pack counts as well, but the two together never stop them.
-	constexpr float Drag(float Share) { return .92f-.42f*std::clamp(Share,0.f,1.f); }
-	constexpr float SlowestPace=.28f;
-	constexpr float Pace(float PackPace, float Share)
+	constexpr float Drag(const FKind& Kind, float Share, float SlopeDeg=0.f)
 	{
-		return std::max(std::min(PackPace,SlowestPace),PackPace*Drag(Share));
+		const float Steep=std::clamp((SlopeDeg<0.f ? -SlopeDeg : SlopeDeg)/30.f,0.f,1.f);
+		return (Kind.Empty-(Kind.Empty-Kind.Full)*std::clamp(Share,0.f,1.f))*(1.f-Kind.Climb*Steep);
+	}
+	constexpr float SlowestPace=.28f;
+	constexpr float Pace(float PackPace, float Pull)
+	{
+		return std::max(std::min(PackPace,SlowestPace),PackPace*Pull);
+	}
+	// An animal in harness: what it pulls all day, by QRPen::Beasts (Courser,
+	// Tetherback, Dray), and the pace it has left. Ours.
+	constexpr float PullsKg(int Beast) { return Beast==2 ? 180.f : Beast==3 ? 280.f : Beast==4 ? 400.f : 0.f; }
+	constexpr float TeamPace(const FKind& Kind, float LoadKg, float Strength, float SlopeDeg=0.f)
+	{
+		const float Share=Strength>0.f ? std::clamp(LoadKg/Strength,0.f,1.f) : 1.f;
+		const float Steep=std::clamp((SlopeDeg<0.f ? -SlopeDeg : SlopeDeg)/30.f,0.f,1.f);
+		return (1.f-.4f*Share)*(1.f-.5f*Kind.Climb*Steep);
 	}
 
 	// ── Trailing ─────────────────────────────────────────────────

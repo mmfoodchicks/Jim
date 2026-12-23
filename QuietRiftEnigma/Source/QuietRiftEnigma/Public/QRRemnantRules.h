@@ -71,7 +71,7 @@ namespace QRRemnant
 	constexpr FDesign Designs[]=
 	{
 		{"REM_STILL_CHOIR","The Still Choir",
-			"Twelve bowed ribs round a spire, all leaning in as if to listen. It answers sound more than anything else.",
+			"Twelve bowed ribs round a spire, all leaning inward. It answers sound more than anything else.",
 			25.f,55.f,92.f, .22f,75.f, .8f,1.5f,.8f,1.f,.8f,
 			{.5f,0.f,0.f,0.f,0.f},{1.1f,0.f,0.f,0.f,0.f},{}},
 		{"REM_CINDERJAW_ENGINE","The Cinderjaw Engine",

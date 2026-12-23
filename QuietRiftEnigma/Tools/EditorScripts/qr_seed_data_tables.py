@@ -324,6 +324,23 @@ FOOD_PIECES = [
 # (ART_NEEDED.md).
 # Pens and what stands beside them: AQRPenPiece::Plans, compared by
 # Tools/Tests/test_progression.py.
+# Water, health and company (AQRCampPiece::Plans, the C++ side wins).
+CAMP_CLASS = "/Script/QuietRiftEnigma.QRCampPiece"
+CAMP_PIECES = [
+    ("BLD_WATER_CASK", "Water Cask", "/Game/WoodenProps/StaticMeshes/SingleParts/Barrel1.Barrel1", "RS_CAMP_T0",
+     [("MAT_GLASSBARK_PLANK", 8), ("MAT_BINDING_ROPE", 2)]),
+    ("BLD_RAIN_CATCHER", "Rain Catcher", "/Game/WoodenProps/StaticMeshes/SingleParts/Barrel1.Barrel1", "RS_CAMP_T0",
+     [("MAT_BRANCH", 4), ("MAT_FIBER_BUNDLE", 6), ("MAT_GLASSBARK_PLANK", 2), ("MAT_BINDING_ROPE", 1)]),
+    ("BLD_LATRINE", "Latrine", "/Game/Meshes/walls_structures/SM_BLD_WALL_WOOD.SM_BLD_WALL_WOOD", "RS_CAMP_T0",
+     [("MAT_GLASSBARK_PLANK", 6), ("MAT_BRANCH", 4), ("MAT_BINDING_ROPE", 1)]),
+    ("BLD_SICKBED", "Sickbed", "/Game/WinterTown/Meshes/FurnitureMeshes/SM_Bed01.SM_Bed01", "RS_CAMP_T0",
+     [("MAT_GLASSBARK_PLANK", 4), ("MAT_FIBER_BUNDLE", 4), ("MAT_BINDING_ROPE", 1)]),
+    ("BLD_MESS_TABLE", "Mess Table", "/Game/WinterTown/Meshes/FurnitureMeshes/SM_Table01.SM_Table01", "RS_WOODWORK_T0",
+     [("MAT_GLASSBARK_PLANK", 8), ("MAT_GLASSBARK_LOG", 1)]),
+    ("BLD_MEMORIAL", "Memorial", "/Game/Meshes/walls_structures/SM_BLD_PILLAR.SM_BLD_PILLAR", "RS_CAMP_T0",
+     [("MAT_STONE_CHUNK", 8), ("MAT_GLASSBARK_PLANK", 1), ("MAT_BRANCH", 2)]),
+]
+
 PEN_CLASS = "/Script/QuietRiftEnigma.QRPenPiece"
 PEN_PIECES = [
     # (RowId, DisplayName, MeshObjectPath, RequiredTechNodeId, [(ItemId, Qty), ...])
@@ -366,6 +383,23 @@ DEFENCE_PIECES = [
 GATE_PIECES = [
     ("BLD_GATE_TIMBER", "Timber Gate", "/Game/Meshes/walls_structures/SM_BLD_DOOR_WOOD.SM_BLD_DOOR_WOOD",
      "RS_WOODWORK_T0", [("MAT_BINDING_ROPE", 2), ("MAT_GLASSBARK_LOG", 5)]),
+    # The way up, and the better materials (2026-12-23). A better piece takes the
+    # place of a weaker one where it stands. Old shapes in another material.
+    ("BLD_STAIRS", "Stairs", "/Game/Meshes/walls_structures/SM_BLD_STAIRS.SM_BLD_STAIRS", "", [("MAT_GLASSBARK_LOG", 5)]),
+    ("BLD_LADDER", "Ladder", "/Game/WinterTown/Meshes/SM_Ladder01.SM_Ladder01", "TN_PRIM_CORDAGE",
+     [("MAT_BRANCH", 6), ("MAT_BINDING_ROPE", 2)]),
+    ("BLD_WALL_STEEL", "Steel wall", "/Game/Meshes/walls_structures/SM_BLD_WALL_WOOD.SM_BLD_WALL_WOOD", "TN_METALWORK_T1",
+     [("CMP_PLATE_PANEL", 4), ("CMP_RIVET_SET", 3)]),
+    ("BLD_WALL_WINDOW_STEEL", "Steel window wall", "/Game/Meshes/walls_structures/SM_BLD_WALL_WINDOW.SM_BLD_WALL_WINDOW",
+     "TN_METALWORK_T1", [("CMP_PLATE_PANEL", 4), ("CMP_RIVET_SET", 3)]),
+    ("BLD_DOOR_STEEL", "Steel door", "/Game/Meshes/walls_structures/SM_BLD_DOOR_REINFORCED.SM_BLD_DOOR_REINFORCED",
+     "TN_METALWORK_T1", [("CMP_PLATE_PANEL", 4), ("CMP_RIVET_SET", 3)]),
+    ("BLD_GATE_STEEL", "Steel gate", "/Game/Meshes/walls_structures/SM_BLD_DOOR_WOOD.SM_BLD_DOOR_WOOD", "TN_METALWORK_T1",
+     [("CMP_PLATE_PANEL", 6), ("CMP_RIVET_SET", 4)]),
+    ("BLD_WALL_COMPOSITE", "Composite wall", "/Game/Meshes/walls_structures/SM_BLD_WALL_STONE.SM_BLD_WALL_STONE", "TN_METALWORK_T2",
+     [("CMP_PLATE_PANEL", 3), ("CMP_RIVET_SET", 4), ("MAT_CERAMIC_PLATE", 4), ("MAT_POLYMER_SHEET", 3)]),
+    ("BLD_WALL_HALF_STONE", "Stone half wall", "/Game/Meshes/walls_structures/SM_BLD_WALL_HALF.SM_BLD_WALL_HALF", "",
+     [("MAT_STONE_BLOCK", 2)]),
 ]
 
 
@@ -420,6 +454,7 @@ def seed_build_catalog(overwrite=False):
             if name in seen: continue
             seen.add(name)
             row_id   = name.replace("SM_BLD_", "BLD_")
+            if row_id in {g[0] for g in GATE_PIECES}: continue   # has its own price below
             category = _build_category(name)
             pretty   = _build_pretty_name(name)
             obj_path = "{}.{}".format(ad.package_name, ad.asset_name)
@@ -435,7 +470,7 @@ def seed_build_catalog(overwrite=False):
               | {b[0] for b in BOARD_PIECES} | {c[0] for c in CRAFT_PIECES}
               | {w[0] for w in WASH_PIECES}
               | {f[0] for f in FOOD_PIECES} | {d[0] for d in DEFENCE_PIECES}
-              | {g[0] for g in GATE_PIECES} | {p[0] for p in PEN_PIECES})
+              | {g[0] for g in GATE_PIECES} | {p[0] for p in PEN_PIECES} | {p[0] for p in CAMP_PIECES})
     if not overwrite and wanted.issubset(existing):
         print("[seed-dt] DT_BuildCatalog : all {} piece rows present — "
               "skipped (run(overwrite=True) to rebuild)".format(len(wanted)))
@@ -478,6 +513,9 @@ def seed_build_catalog(overwrite=False):
     for row_id, pretty, obj_path, node, costs in PEN_PIECES:
         lines.append('{},"{}",Structural,"{}","{}",{},"{}"'.format(
             row_id, pretty, obj_path, _cost_cell(costs), node, PEN_CLASS))
+    for row_id, pretty, obj_path, node, costs in CAMP_PIECES:
+        lines.append('{},"{}",Structural,"{}","{}",{},"{}"'.format(
+            row_id, pretty, obj_path, _cost_cell(costs), node, CAMP_CLASS))
     for row_id, pretty, obj_path, node, costs in GATE_PIECES:
         lines.append('{},"{}",Door,"{}","{}",{},'.format(
             row_id, pretty, obj_path, _cost_cell(costs), node))
@@ -487,7 +525,7 @@ def seed_build_catalog(overwrite=False):
     unreal.EditorAssetLibrary.save_loaded_asset(dt)
     total = (len(rows) + len(GAMEPLAY_PIECES) + len(STATION_PIECES)
              + len(POWER_PIECES) + len(BOARD_PIECES) + len(WASH_PIECES) + len(CRAFT_PIECES)
-             + len(FOOD_PIECES) + len(DEFENCE_PIECES) + len(GATE_PIECES) + len(PEN_PIECES))
+             + len(FOOD_PIECES) + len(DEFENCE_PIECES) + len(GATE_PIECES) + len(PEN_PIECES) + len(CAMP_PIECES))
     print("[seed-dt] DT_BuildCatalog : {} rows ({} gameplay pieces, {} "
           "stations)".format(total, len(GAMEPLAY_PIECES), len(STATION_PIECES)))
     return total

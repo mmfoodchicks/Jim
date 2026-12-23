@@ -128,8 +128,8 @@ namespace QRDogFight
 	// One name per world.
 	inline const char* NameFor(unsigned Seed)
 	{
-		static const char* const Names[] = {"Rook","Juno","Kepler","Tess","Bodie","Mica",
-			"Pico","Wren","Flint","Moss","Comet","Birch"};
+		static const char* const Names[] = {"Biscuit","Bruno","Duke","Gus","Lola","Monty",
+			"Nacho","Pepper","Pickle","Rita","Sausage","Tess"};
 		return Names[(Seed*2654435761u >> 16) % (sizeof(Names)/sizeof(Names[0]))];
 	}
 }

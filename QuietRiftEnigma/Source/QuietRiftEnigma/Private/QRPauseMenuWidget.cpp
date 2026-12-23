@@ -1,4 +1,5 @@
 #include "QRPauseMenuWidget.h"
+#include "QRDifficultyRules.h"
 #include "QRFieldUI.h"
 #include "QRGameState.h"
 #include "QRCodexSubsystem.h"
@@ -77,6 +78,13 @@ TSharedRef<SWidget> UQRPauseMenuWidget::RebuildWidget()
 		ResumeButton        = MakeMenuButton(Column, TEXT("Resume"));
 		SaveButton          = MakeMenuButton(Column, TEXT("Save Game"));
 		SettingsButton      = MakeMenuButton(Column, TEXT("Settings"));
+		if (GM)
+		{
+			UButton* LevelButton = QRFieldUI::MenuAction(WidgetTree, Column, DifficultyLine(), &DifficultyLabel);
+			QRFieldUI::MenuStyle(LevelButton, QRFieldUI::MenuRow);
+			LevelButton->OnClicked.AddDynamic(this, &UQRPauseMenuWidget::HandleDifficulty);
+		}
+		else if (!bSolo) QRFieldUI::Line(WidgetTree, Column, DifficultyLine(), 12, QRFieldUI::Soft, 0, 6);
 		// On the prologue ship: no save (the ship keeps its own log), and the ways past it.
 		UQRPrologueSubsystem* Prologue = UQRPrologueSubsystem::Get(this);
 		const bool bOnShip = Prologue && Prologue->IsPrologueWorld();
@@ -166,6 +174,21 @@ UButton* UQRPauseMenuWidget::MakeMenuButton(UVerticalBox* Parent, const FString&
 	auto* Button = QRFieldUI::MenuAction(WidgetTree,Parent,Label);
 	QRFieldUI::MenuStyle(Button,QRFieldUI::MenuRow);
 	return Button;
+}
+
+FString UQRPauseMenuWidget::DifficultyLine() const
+{
+	const int32 Level = AQRGameState::DifficultyOf(this);
+	return FString::Printf(TEXT("Difficulty: %s  (%s)"), ANSI_TO_TCHAR(QRDifficulty::Name(Level)), ANSI_TO_TCHAR(QRDifficulty::Means(Level)));
+}
+
+void UQRPauseMenuWidget::HandleDifficulty()
+{
+	AQRGameMode* Mode = GetWorld() ? GetWorld()->GetAuthGameMode<AQRGameMode>() : nullptr;
+	if (!Mode) return;
+	QRUISound::PlayClick(this);
+	Mode->SetDifficulty(QRDifficulty::Next(AQRGameState::DifficultyOf(this)));
+	if (DifficultyLabel) DifficultyLabel->SetText(FText::FromString(DifficultyLine()));
 }
 
 void UQRPauseMenuWidget::HandleResume()

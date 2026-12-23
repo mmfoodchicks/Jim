@@ -1,4 +1,5 @@
 #include "QRCampEnvoy.h"
+#include "QRCampPeople.h"
 #include "QRCharacter.h"
 #include "QRCivilianReactionComponent.h"
 #include "QRColonyBoardComponent.h"
@@ -41,7 +42,12 @@ void AQRCampEnvoy::BeginPlay()
 				AQRCharacter* Player = Cast<AQRCharacter>(Causer);
 				Self->HurtBy = Player;
 				Self->HurtAt = Self->GetWorld()->GetTimeSeconds();
-				if (Player && Self->Camp) Self->Camp->EnvoyHurt(Player);
+				if (Player && Self->Camp)
+				{
+					Self->Camp->EnvoyHurt(Player);
+					// Their guards stand a few steps away.
+					if (Self->Camp->Folk) Self->Camp->Folk->Shout(Player, Self->GetActorLocation());
+				}
 			}
 			return Amount;
 		};

@@ -15,3 +15,8 @@ MR_SHORING_HABIT,MR_SHORING_HABIT,"Shoring Habit",Materials,CaveInReduction,0.1,
 MR_LEATHER_YIELD,MR_LEATHER_YIELD,"Tanning Efficiency",Materials,HarvestYield_Leather,0.08,5,60,MAT_SMOKEBARK_RESIN:1+MAT_BOAR_HIDE:1,"Each stack: +8% leather processing yield"
 MR_FUEL_EFFICIENCY,MR_FUEL_EFFICIENCY,"Generator Fuel Efficiency",Electronics,FuelConsumptionReduction,0.08,5,80,MAT_SCRAP_METAL:2,"Each stack: -8% generator fuel consumption"
 MR_REMNANT_INTERFERENCE,MR_REMNANT_INTERFERENCE,"Remnant Signal Suppression",Remnant,RemnantWakeChanceReduction,0.1,3,150,REF_TOOLMAKING_JIG:0+CMP_WIRE_COIL:3,"Each stack: -10% Remnant wake escalation chance. Ref not consumed"
+MR_LOAD_BALANCING,MR_LOAD_BALANCING,"Load Balancing",Materials,ColonistCarry,0.08,5,60,MAT_FIBER_BUNDLE:2+MAT_BINDING_ROPE:1,"Each stack: +8% goods a colonist carries at a time"
+MR_RUNNER_ORDERS,MR_RUNNER_ORDERS,"Runner Orders",Materials,ColonistPace,0.05,5,70,MAT_SCRAP_METAL:2+MAT_BINDING_ROPE:1,"Each stack: +5% walking speed of colonists at work"
+MR_FIELD_DRESSING,MR_FIELD_DRESSING,"Field Dressing",Food,MeatYield,0.08,5,60,MAT_FIBER_BUNDLE:2+MAT_FLUX_PEBBLE:2,"Each stack: +8% meat from each animal"
+MR_HIDE_SAFE_CUTS,MR_HIDE_SAFE_CUTS,"Hide-Safe Cuts",Materials,HideYield,0.08,5,60,MAT_CHARCOAL_CHUNK:1+MAT_CLEAR_GRIT:2,"Each stack: +8% hides from each animal"
+MR_BETTER_SHORTLISTS,MR_BETTER_SHORTLISTS,"Better Shortlists",Materials,StudyLists,1,1,80,MAT_SCRAP_METAL:2+MAT_FLUX_PEBBLE:2,"The bench's list of studies can be changed twice a day"

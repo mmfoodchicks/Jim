@@ -46,6 +46,6 @@ namespace QRLastNight
 		return Progress >= Dusk && Progress < TooLate && (!(Done & Raid) || Progress < RestAgain);
 	}
 
-	constexpr const char* Peace = "Every camp within reach leaves you in peace. Tonight there is only the sky, and it is closing in. Hold until dawn.";
-	constexpr const char* Sleepless = "Nobody sleeps tonight. Not before the worst is over.";
+	constexpr const char* Peace = "No camp within reach wants anything from you tonight. There is a storm coming in, though. Hold until dawn.";
+	constexpr const char* Sleepless = "Nobody sleeps before the worst of it is over.";
 }

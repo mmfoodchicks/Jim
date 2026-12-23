@@ -71,8 +71,8 @@ def _tech_rows():
         T("TN_DECRYPTION", "Signal Decryption", "T2_Intermediate", "Energy",
           "TN_ELECTRONICS_T1", 220,
           "RC_TOL_DECRYPT_SPIKE",
-          "Remnant-derived handshake spoofing. Unlocks the avionics "
-          "wreck's decryption spike."),
+          "A Remnant splinter answers a lock faster than the ship's own "
+          "computer did. Unlocks the decryption spike."),
     ]
 
 

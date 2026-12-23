@@ -76,7 +76,7 @@ public:
 	void ReleaseFrom(const AActor* Station);
 	virtual void TickComponent(float DeltaTime,ELevelTick TickType,FActorComponentTickFunction* ThisTickFunction) override;
 private:
-	enum class EJob : uint8 { Return, Supply, Gather, Build, Repair, Refuel, Mend, Sort, Hang };
+	enum class EJob : uint8 { Return, Supply, Gather, Build, Repair, Refuel, Mend, Sort, Hang, Service };
 	EJob Job=EJob::Return;
 	uint8 AssignedRole=0;
 	float Elapsed=0.f;
@@ -91,8 +91,8 @@ private:
 	void Phase(EQRHaulerState Next);
 	void Reject(AQRNPCColonist* Person,AActor* Target,FName Why);
 	void Plan(AQRNPCColonist* Person,UQRInventoryComponent* Pack);
-	// The engineer's round: fires and generators that burn low, and worn
-	// tools or weapons in the stores. Takes the job when it beats Best.
+	// The engineer's round: fires and generators that burn low, machines that
+	// are worn or have stopped, and worn tools or weapons in the stores. Takes the job when it beats Best.
 	void PlanRound(AQRNPCColonist* Person,const TArray<AQRDepotActor*>& Depots,const TSet<AActor*>& Claimed,
 		float& Best,FName& Issue);
 	// What lies in the wrong store goes to its own (QRDepotRules.h).

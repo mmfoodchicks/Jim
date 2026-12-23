@@ -37,6 +37,7 @@ void UQRCraftingComponent::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>&
 	DOREPLIFETIME(UQRCraftingComponent, FuelSeconds);
 	DOREPLIFETIME(UQRCraftingComponent, PowerState);
 	DOREPLIFETIME(UQRCraftingComponent, PowerPercent);
+	DOREPLIFETIME(UQRCraftingComponent, Upkeep);
 	DOREPLIFETIME(UQRCraftingComponent, bStabilizerFitted);
 }
 
@@ -48,22 +49,26 @@ void UQRCraftingComponent::SetPower(uint8 NewState, float Ratio)
 
 float UQRCraftingComponent::GetPowerRate() const
 {
+	if (Upkeep.bBroken) return 0.0f;
 	return QRPower::BenchRate(QRPower::Need(PowerNeed), QRPower::State(PowerState), float(PowerPercent) / 100.0f);
 }
 
 float UQRCraftingComponent::GetPowerDrawKW() const
 {
-	if (PowerNeed == 0) return 0.0f;
+	if (PowerNeed == 0 || Upkeep.bBroken) return 0.0f;
 	return PowerLoadKW * (CurrentRecipeId.IsNone() ? QRPower::IdleShare : 1.0f);
 }
 
 float UQRCraftingComponent::GetStandbyKW() const
 {
-	return PowerNeed == 0 ? 0.0f : PowerLoadKW * QRPower::IdleShare;
+	return PowerNeed == 0 || Upkeep.bBroken ? 0.0f : PowerLoadKW * QRPower::IdleShare;
 }
 
 FText UQRCraftingComponent::GetPowerLine() const
 {
+	if (Upkeep.bBroken)
+		return FText::FromString(FString::Printf(TEXT("Broken down. Press F at it with %d x %s in your pack."),
+			QRUpkeep::Parts(true, bNeedsStabilizer), *FQRItemCatalog::DisplayNameOf(SparePart).ToString()));
 	if (PowerNeed == 0) return FText::GetEmpty();
 	const QRPower::State Now = QRPower::State(PowerState);
 	FString Line = FString(ANSI_TO_TCHAR(QRPower::StateWord(Now)));

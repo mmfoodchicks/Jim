@@ -133,6 +133,7 @@ protected:
 	// and other friendly people leave nothing.
 	void DropBodyLoot();
 	bool bBodyLootDropped = false;
+	friend class UQRCaptiveDirector;   // what they put down when they give up
 
 	// Subclass hook, last thing HandleDied does (the colonist marks its
 	// colony-registry record dead here).

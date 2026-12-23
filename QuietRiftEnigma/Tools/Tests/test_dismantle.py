@@ -45,6 +45,7 @@ sys.path.insert(0, os.path.join(PROJECT, "Tools", "EditorScripts"))
 import qr_import_datatables as imp   # noqa: E402  (offline-safe)
 
 RULES = os.path.join(SOURCE, "QRCraftingResearch", "Public", "QRDismantleRules.h")
+MAGAZINES = os.path.join(PROJECT, "Source", "QRItems", "Public", "QRMagazineRules.h")
 STAND_INS = os.path.join(SOURCE, "QRCraftingResearch", "Public", "QRStandInRules.h")
 STUDIES = os.path.join(SOURCE, "QRCraftingResearch", "Public", "QRMicroResearchRules.h")
 CRAFTING = os.path.join(SOURCE, "QRCraftingResearch", "Private", "QRCraftingComponent.cpp")
@@ -367,7 +368,15 @@ def main():
 
     # ── magazines ──
     text = read(RULES).split("Magazine Magazines[] = {", 1)[1].split("};", 1)[0]
-    guns = {g: (r, int(n)) for g, r, n in re.findall(r'\{"(\w+)",\s*"(\w+)",\s*(\d+)\}', text)}
+    both = {g: (r, int(n)) for g, r, n in re.findall(r'\{"(\w+)",\s*"(\w+)",\s*(\d+)\}', text)}
+    guns = {g: v for g, v in both.items() if not g.startswith("MAG_")}
+    # Spare magazines: the same in both lists, and each holds what its gun holds.
+    spares = {m: (r, int(n)) for m, r, n in re.findall(r'\{"(MAG_\w+)",\s*"(\w+)",\s*(\d+)\}', read(MAGAZINES))}
+    if spares != {m: v for m, v in both.items() if m.startswith("MAG_")} or not spares:
+        bad("MAG_", "QRMagazineRules.h and QRDismantleRules.h disagree about spare magazines")
+    for magazine, holds in spares.items():
+        if holds not in guns.values():
+            bad(magazine, "no gun holds {} x{}".format(*holds))
     money(rows, recs, mass, guns)
     with io.open(os.path.join(DATA, "DT_ArmoryWeapons.csv"), encoding="utf-8-sig", newline="") as f:
         for row in csv.DictReader(f):

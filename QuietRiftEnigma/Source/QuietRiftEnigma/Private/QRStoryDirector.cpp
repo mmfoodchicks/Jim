@@ -4,6 +4,7 @@
 #include "QRStoryDirector.h"
 #include "QRArmoryRackActor.h"
 #include "QRBuildModeComponent.h"
+#include "QRCaptiveDirector.h"
 #include "QRCampFood.h"
 #include "QRCapitalOutpost.h"
 #include "QRCharacter.h"
@@ -468,8 +469,8 @@ void UQRStoryDirector::ReadFacts(AQRGameMode& Mode, const TArray<AQRCharacter*>&
 	Now[F_HeldDealt]=Tally(ETally::Papers)+Tally(ETally::Cleared)+Tally(ETally::Burned);
 	// What points to the capital. In the order of QRObscura::EClue.
 	const TArray<int32> Held={Fragments,Cores,AQRRemnantSite::WordsKnown(Level),SitesStudied,Tally(ETally::Papers),
-		Tally(ETally::Claimed),Now[F_CampsWonOver],PostsSeen};
-	static_assert(QRObscura::Kinds==8 && int(QRObscura::EClue::Posts)==7);
+		Tally(ETally::Claimed),Now[F_CampsWonOver],PostsSeen,UQRCaptiveDirector::LeadsFrom(Level)};
+	static_assert(QRObscura::Kinds==9 && int(QRObscura::EClue::Prisoners)==8);
 	Now[F_Leads]=FollowTrail(Mode,Players,Held);
 	const bool bWrecks=static_cast<bool>(TActorIterator<AQRCrashSiteActor>(Level));
 	Now[F_WorldLeads]=LeadsInWorld(Now[F_Leads],bWrecks,Now[F_WorldPosts],Now[F_WorldTalkers],Now[F_WorldRemnants]);
@@ -672,6 +673,7 @@ void UQRStoryDirector::WriteReport(AQRGameMode& Mode)
 	Told.Places=Seen[F_Places];
 	Told.Remnants=Seen[F_RemnantsStudied];
 	Told.CapitalDay=HasFoundCapital() ? FMath::Max(Record.ObscuraDay,1) : 0;
+	if (const AQRFactionCamp* Home=AQRFactionCamp::Garrison(Level)) { Told.Voss=Home->VossFate; Told.VossDay=Home->VossDay; }
 	for (TActorIterator<AQRRemnantSite> It(Level); It; ++It)
 	{
 		if (It->GetHold()==QRRemnant::EHold::Claimed) ++Told.Relays;

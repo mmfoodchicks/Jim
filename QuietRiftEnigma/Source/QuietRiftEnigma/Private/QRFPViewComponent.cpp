@@ -1,5 +1,6 @@
 #include "QRFPViewComponent.h"
 #include "QRAimRules.h"
+#include "QRCharacter.h"
 #include "Camera/CameraComponent.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -194,7 +195,8 @@ void UQRFPViewComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 		}
 		LastCapsuleHalfHeight = HH;
 	}
-	const float TargetEyeZ = bCrouched ? CrouchedEyeHeight : StandingEyeHeight;
+	const AQRCharacter* Person = Cast<AQRCharacter>(OwnerCharacter);
+	const float TargetEyeZ = Person && Person->IsProne() ? ProneEyeHeight : bCrouched ? CrouchedEyeHeight : StandingEyeHeight;
 	CurrentEyeZ = FMath::FInterpTo(CurrentEyeZ, TargetEyeZ, DeltaTime, CrouchInterpSpeed);
 
 	// ── 3. Aim camera offset ────────────────────

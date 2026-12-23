@@ -3,6 +3,7 @@
 #include "QRCharacter.h"
 #include "QRGameMode.h"
 #include "QRInputDefaults.h"
+#include "QRKeys.h"
 #include "QRSurvivalComponent.h"
 #include "QRInventoryComponent.h"
 #include "QRHotbarComponent.h"
@@ -21,6 +22,7 @@
 #include "Engine/LocalPlayer.h"
 #include "Engine/World.h"
 #include "EnhancedInputSubsystems.h"
+#include "InputMappingContext.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerController.h"
 #include "Misc/ConfigCacheIni.h"
@@ -65,7 +67,9 @@ void AQRCharacter::SetUpForLocalPlayer()
 		// context outranks the raw runtime context Apply() adds at 0.
 		// The old 0-vs-50 arrangement was inverted: runtime defaults
 		// silently overrode any BP-authored rebinds.
-		if (DefaultMappingContext)
+		// The player's own keys (UQRInputDefaults) win over a Blueprint's.
+		const bool bRuntime = DefaultMappingContext && DefaultMappingContext->GetOuter() == this;
+		if (DefaultMappingContext && (bRuntime || !QRKeys::AnyChanged()))
 			Subsystem->AddMappingContext(DefaultMappingContext, 100);
 	}
 

@@ -277,6 +277,9 @@ void AQRCave::BuildSkin(double Seconds)
 
 	if (UMaterialInterface* Look = QRCaveBuild::Stone(Biome)) Rock->SetMaterial(0, Look);
 	else UE_LOG(LogTemp, Warning, TEXT("[QRCave] no scanned rock found. Check the scan import."));
+	// Built bit by bit while somebody walks up to it, the collision is cooked
+	// beside the game. Built all at once, somebody stands in it already.
+	Rock->bUseAsyncCooking = Seconds > 0.0;
 	Rock->CreateMeshSection_LinearColor(0, Points, Triangles, Normals, UV, TArray<FLinearColor>(), Tangents, true, false);
 	Rock->SetCanEverAffectNavigation(true);
 	DressSkin();

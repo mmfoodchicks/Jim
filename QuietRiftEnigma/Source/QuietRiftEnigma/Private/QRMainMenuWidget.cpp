@@ -1,4 +1,5 @@
 #include "QRMainMenuWidget.h"
+#include "QRDifficultyRules.h"
 #include "QRCreatorWidget.h"
 #include "QRFieldUI.h"
 #include "QRFieldMenu.h"
@@ -92,6 +93,10 @@ TSharedRef<SWidget> UQRMainMenuWidget::RebuildWidget()
 			RefreshPrologueLabel();
 		}
 		NewCreativeButton = MakeMenuButton(Column, TEXT("New Creative Game"), &NewCreativeLabel);
+		UButton* LevelButton = MakeMenuButton(Column, TEXT("Difficulty"), &DifficultyLabel);
+		LevelButton->OnClicked.AddDynamic(this, &UQRMainMenuWidget::HandleDifficulty);
+		if (GConfig) GConfig->GetInt(QRMenuCoop::Section, TEXT("Difficulty"), NewDifficulty, GGameUserSettingsIni);
+		RefreshDifficultyLabel();
 		// Co-op. The switch applies to the three buttons above.
 		HostButton = MakeMenuButton(Column, TEXT("Host co-op: OFF"), &HostLabel);
 		JoinButton = MakeMenuButton(Column, TEXT("Join game"));
@@ -224,6 +229,7 @@ void UQRMainMenuWidget::StartNewGame(bool bCreative)
 {
 	if (bTravelQueued) return;
 	QRUISound::PlayConfirm(this);
+	const FString Level = FString(TEXT("?Difficulty=")) + ANSI_TO_TCHAR(QRDifficulty::Name(NewDifficulty));
 	// Only a completed world's first save should replace the previous slot.
 	if (!bCreative && bPrologueInstalled && bPlayPrologue)
 	{
@@ -233,14 +239,32 @@ void UQRMainMenuWidget::StartNewGame(bool bCreative)
 		// The game mode is named here as well as in the map, so a ship map saved before
 		// the C++ was built still opens as the prologue and not as an empty survival world.
 		const FString ShipOptions = FString::Printf(TEXT("Mode=Survival?Next=%s%s?game=%s"),
-			*GameplayLevelName.ToString(), bHostCoop ? TEXT("?Coop=1") : TEXT(""), QRPrologue::ShipGameMode);
+			*GameplayLevelName.ToString(), bHostCoop ? TEXT("?Coop=1") : TEXT(""), QRPrologue::ShipGameMode) + Level;
 		QueueTravel(ShipOptions, NewGameLabel.Get(), EQRLoadReason::NewSurvival, FName(QRPrologue::ShipMapPackage));
 		return;
 	}
 	// Survival wakes at the crash cradle with or without the ship (PROLOGUE_DESIGN.md 8.6).
-	QueueTravel(bCreative ? TEXT("Mode=Creative?QRStart=New") : TEXT("Mode=Survival?QRStart=New?Start=CrashPod"),
+	QueueTravel((bCreative ? TEXT("Mode=Creative?QRStart=New") : TEXT("Mode=Survival?QRStart=New?Start=CrashPod")) + Level,
 		bCreative ? NewCreativeLabel.Get() : NewGameLabel.Get(),
 		bCreative ? EQRLoadReason::NewCreative : EQRLoadReason::NewSurvival);
+}
+
+void UQRMainMenuWidget::RefreshDifficultyLabel()
+{
+	if (DifficultyLabel) DifficultyLabel->SetText(FText::FromString(FString::Printf(TEXT("Difficulty: %s  (%s)"),
+		ANSI_TO_TCHAR(QRDifficulty::Name(NewDifficulty)), ANSI_TO_TCHAR(QRDifficulty::Means(NewDifficulty)))));
+}
+
+void UQRMainMenuWidget::HandleDifficulty()
+{
+	if (bTravelQueued) return;
+	Disarm();
+	QRUISound::PlayClick(this);
+	NewDifficulty = QRDifficulty::Next(NewDifficulty);
+	RefreshDifficultyLabel();
+	if (!GConfig) return;
+	GConfig->SetInt(QRMenuCoop::Section, TEXT("Difficulty"), NewDifficulty, GGameUserSettingsIni);
+	GConfig->Flush(false, GGameUserSettingsIni);
 }
 
 void UQRMainMenuWidget::RefreshPrologueLabel()

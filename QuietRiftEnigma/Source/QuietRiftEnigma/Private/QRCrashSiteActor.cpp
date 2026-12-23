@@ -1,5 +1,8 @@
 #include "QRCrashSiteActor.h"
 #include "QRCodexArt.h"
+#include "QRDifficultyRules.h"
+#include "QRGameState.h"
+#include "QRScavengedRules.h"
 #include "QRWorldItem.h"
 #include "QRSalvageLayout.h"
 #include "QRItemDefinition.h"
@@ -241,7 +244,10 @@ void AQRCrashSiteActor::PopulateLoot(const FQRCrashLootTemplate& Template, int32
 	for (const FQRCrashLootEntry& Entry : Template.Entries)
 	{
 		if (Entry.ItemId.IsNone()) continue;
-		if (Rng.FRand() > Entry.SpawnChance) continue;
+		// Reference parts, keys and data are as likely on every difficulty.
+		const float Chance = QRScavenged::Left(TCHAR_TO_ANSI(*Entry.ItemId.ToString())) ? Entry.SpawnChance
+			: QRDifficulty::LootChance(Entry.SpawnChance, AQRGameState::DifficultyOf(this));
+		if (Rng.FRand() > Chance) continue;
 
 		// Asset-registry resolver — seeders put every definition in a
 		// bucket subfolder (Items/<Bucket>/<Id>), so the old flat-path
@@ -324,6 +330,7 @@ void AQRCrashSiteActor::PopulateLoot(const FQRCrashLootTemplate& Template, int32
 		if (Spawned)
 		{
 			Spawned->InitializeFrom(Def, Quantity);
+			Spawned->bWreckLoot = true;
 			// One ration in six came down hard: the package leaks, eat it soon
 			// (UQRItemInstance::IsSealed). Its own stream, the others stay as they were.
 			if (Def->FoodOriginClass == EQRFoodOriginClass::EarthSealed || Def->FoodOriginClass == EQRFoodOriginClass::ShipRation)

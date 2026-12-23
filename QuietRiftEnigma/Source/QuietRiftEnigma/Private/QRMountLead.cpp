@@ -6,6 +6,7 @@
 #include "QRColonyActorIndex.h"
 #include "QRDefencePiece.h"
 #include "QRDepotActor.h"
+#include "QRDragSled.h"
 #include "QRInventoryComponent.h"
 #include "QRItemCatalog.h"
 #include "QRItemDefinition.h"
@@ -16,6 +17,7 @@
 #include "QRWildlifeAIController.h"
 #include "QRWildlifeBase.h"
 #include "Components/CapsuleComponent.h"
+#include "Engine/OverlapResult.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -319,6 +321,7 @@ UQRMountHusbandryComponent::EDeed UQRMountHusbandryComponent::NextDeed(const AQR
 
 bool UQRMountHusbandryComponent::CanInteract(const AQRCharacter* By) const
 {
+	if (Drover.IsValid()) return false;   // out with a porter
 	AQRDepotActor* Depot = nullptr;
 	const EDeed What = By ? NextDeed(*By, Depot) : EDeed::Nothing;
 	return What != EDeed::Nothing && What != EDeed::Taken && What != EDeed::Frightened;
@@ -374,6 +377,11 @@ bool UQRMountHusbandryComponent::Interact(AQRCharacter* By)
 {
 	AQRWildlifeBase* Animal = Self();
 	if (!Animal || !By || !By->Inventory || !Animal->HasAuthority() || Animal->IsDead()) return false;
+	if (Drover.IsValid())
+	{
+		Say(By, Called(true) + TEXT(" is on a round with a porter."));
+		return false;
+	}
 	AQRDepotActor* Depot = nullptr;
 	const EDeed What = NextDeed(*By, Depot);
 	if (What == EDeed::GetOff)
@@ -560,6 +568,59 @@ void UQRMountHusbandryComponent::TakeLead(AQRCharacter& By)
 	Animal->SetAIState(EQRWildlifeAIState::Idle);
 }
 
+UQRMountHusbandryComponent* UQRMountHusbandryComponent::LedBy(const AActor* Person)
+{
+	if (!Person || !Person->GetWorld()) return nullptr;
+	// Whoever is led is close by.
+	TArray<FOverlapResult> Near;
+	FCollisionQueryParams Query(SCENE_QUERY_STAT(QRLedBy), false, Person);
+	Person->GetWorld()->OverlapMultiByObjectType(Near, Person->GetActorLocation(), FQuat::Identity,
+		FCollisionObjectQueryParams(ECC_Pawn), FCollisionShape::MakeSphere(1500.0f), Query);
+	for (const FOverlapResult& One : Near)
+	{
+		UQRMountHusbandryComponent* Care = One.GetActor() ? One.GetActor()->FindComponentByClass<UQRMountHusbandryComponent>() : nullptr;
+		if (Care && Care->Leader.Get() == Person && !Care->bCalled) return Care;
+	}
+	return nullptr;
+}
+
+bool UQRMountHusbandryComponent::FreeForWork() const
+{
+	const AQRWildlifeBase* Animal = Self();
+	return Animal && !Animal->IsDead() && !Animal->bJuvenile && bIsTamed && !bSick && !bHobbled && !bPanicking
+		&& !Leader && !CurrentRider && !Drover.IsValid();
+}
+
+void UQRMountHusbandryComponent::SetDrover(AActor* Person)
+{
+	if (Drover.Get() == Person) return;
+	Drover = Person;
+	AQRWildlifeBase* Animal = Self();
+	if (!Animal) return;
+	if (!Person)
+	{
+		// The porter puts it back where they fetched it.
+		AQRPenPiece* Pen = WorkPen.Get();
+		WorkPen.Reset();
+		if (Pen && !Animal->IsDead() && FVector::Dist2D(Pen->MiddleAt(), Animal->GetActorLocation()) < QRFaunaTraits::TetherSnapCm
+			&& Animal->TeleportTo(Pen->MiddleAt() + FVector(0.0, 0.0, Animal->GetSimpleCollisionHalfHeight() + 10.0), Animal->GetActorRotation()))
+			SetPen(Pen);
+		else if (AQRWildlifeAIController* Will = Mind()) Will->StayNear(Animal->GetActorLocation());
+		return;
+	}
+	WorkPen = HomePen;
+	if (bPenned)
+	{
+		// Out through the gate, to the porter.
+		Animal->TeleportTo(Person->GetActorLocation() - Person->GetActorForwardVector() * 280.0
+			+ FVector(0.0, 0.0, Animal->GetSimpleCollisionHalfHeight() - Person->GetSimpleCollisionHalfHeight() + 10.0), Person->GetActorRotation());
+	}
+	SetPen(nullptr);
+	if (Animal->IsDormant()) Animal->SetDormant(false);
+	if (AQRWildlifeAIController* Will = Mind()) Will->YieldToRider();
+	Animal->SetAIState(EQRWildlifeAIState::Idle);
+}
+
 void UQRMountHusbandryComponent::DropLead()
 {
 	Leader = nullptr;
@@ -571,6 +632,21 @@ bool UQRMountHusbandryComponent::ThinkKept(AQRWildlifeAIController& Brain)
 {
 	AQRWildlifeBase* Animal = Self();
 	if (!Animal) return false;
+	if (!Leader && Drover.IsValid())
+	{
+		// Behind a porter: as on a lead. It bolts like any other when it is
+		// frightened, and comes back to them.
+		if (bPanicking || Animal->AIState == EQRWildlifeAIState::Fleeing || Animal->AIState == EQRWildlifeAIState::Fleeing_Injured) return false;
+		const FVector Off = Drover->GetActorLocation() - Animal->GetActorLocation();
+		const double Behind = Off.Size2D();
+		const QRFaunaTraits::ETether Go = QRFaunaTraits::Tether(FMath::Min(Behind, QRFaunaTraits::TetherSnapCm - 1.0), Animal->AIState == EQRWildlifeAIState::Wandering);
+		if (Go == QRFaunaTraits::ETether::Wait) { Brain.Halt(); return true; }
+		if (UCharacterMovementComponent* Legs = Animal->GetCharacterMovement())
+			Legs->MaxWalkSpeed = float(QRFaunaTraits::LeadPace(Go, CargoKg() + GearKg(), FMath::Max(PackKg(), CarryCapacityKg)))
+				* Animal->SlowScale * AQRDragSled::PaceFor(Animal, 1.0f);
+		Brain.LegTo(Drover->GetActorLocation() - Off.GetSafeNormal2D() * QRFaunaTraits::TetherSideCm, Behind);
+		return true;
+	}
 	if (!Leader) return LureSince > 0.0 && ThinkLured(Brain);
 
 	const FVector Here = Animal->GetActorLocation();
@@ -628,7 +704,8 @@ bool UQRMountHusbandryComponent::ThinkKept(AQRWildlifeAIController& Brain)
 		return true;
 	}
 	if (UCharacterMovementComponent* Move = Animal->GetCharacterMovement())
-		Move->MaxWalkSpeed = float(QRFaunaTraits::LeadPace(Want, CargoKg() + GearKg(), FMath::Max(PackKg(), CarryCapacityKg))) * Animal->SlowScale;
+		Move->MaxWalkSpeed = float(QRFaunaTraits::LeadPace(Want, CargoKg() + GearKg(), FMath::Max(PackKg(), CarryCapacityKg))) * Animal->SlowScale
+			* AQRDragSled::PaceFor(Animal, 1.0f);
 	// To arm's length, not onto the person.
 	Brain.LegTo(Leader->GetActorLocation() - To.GetSafeNormal2D() * QRFaunaTraits::TetherSideCm, Gap);
 	return true;
@@ -648,7 +725,7 @@ bool UQRMountHusbandryComponent::Whistle(AQRCharacter* By)
 	{
 		if (It->IsDead()) continue;
 		UQRMountHusbandryComponent* Care = It->FindComponentByClass<UQRMountHusbandryComponent>();
-		if (!Care || !Care->bIsTamed || Care->CurrentRider || Care->Leader || Care->bPanicking) continue;
+		if (!Care || !Care->bIsTamed || Care->CurrentRider || Care->Leader || Care->Drover.IsValid() || Care->bPanicking) continue;
 		const AQRPenPiece* Pen = Care->HomePen.Get();
 		if (Pen && Pen->IsShut()) continue;
 		double Away = FVector::Dist(It->GetActorLocation(), By->GetActorLocation());

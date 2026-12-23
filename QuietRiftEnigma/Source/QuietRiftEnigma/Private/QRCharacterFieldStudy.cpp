@@ -39,27 +39,27 @@ namespace QRFieldStudy
 			{TEXT("PRD_SUTURE_WISP"), TEXT("Look below the ribbon of tissue for four supporting legs. The wisp must close the distance before its filaments can bind prey.")},
 			{TEXT("PRD_TRENCH_DIGGERS"), TEXT("A low body lets the digger disappear into shallow trenches. These animals work in packs. Watch for soil shifting beyond the first disturbance.")},
 			{TEXT("PRD_VANE_RIPPERS"), TEXT("Fast-moving vanes give the flock a sharp, flickering outline. A disturbance can bring several individuals in at once.")},
-			{TEXT("ANI_PILLARBACK_TITAN"), TEXT("A hauler grown to twice the bulk, with minerals along its back that glow. It lets people pass at a distance. Come close and it does not run: it stamps.")},
+			{TEXT("ANI_PILLARBACK_TITAN"), TEXT("A hauler grown to twice the bulk, with minerals along its back that glow. It lets people pass at a distance and stamps when they come close.")},
 			{TEXT("PRD_SUTURE_WISP_PRIME"), TEXT("Taller and darker than the others. At night it notices movement from much farther off. Whoever is bound by its filaments should tear loose before anything else.")},
-			{TEXT("PRD_VANE_RIPPERS_GALEPACK"), TEXT("Six to twelve that hunt as one. They come from both sides at the same time and bite harder from behind. A back against a rock takes that away from them.")},
+			{TEXT("PRD_VANE_RIPPERS_GALEPACK"), TEXT("Six to twelve that hunt as one. They come from both sides at the same time and bite harder from behind. Stand with your back to a rock.")},
 			{TEXT("PRD_TRENCH_DIGGERS_SAPPER"), TEXT("A digger with a tooth collar as wide as a cartwheel. Timber walls hold it for half a minute, stone for longer. It stops when it is hurt, and it does not work in lamplight.")},
 			{TEXT("ANI_RIDGE_COURSER_STORMLINE"), TEXT("Longer in the leg than any other courser. It runs in short bursts that nothing here can follow, then needs time to breathe. With patience it can be tamed.")},
-			{TEXT("ANI_VAULTBACK_DRAY_BASTION"), TEXT("Plates like a bunker door cover head and shoulders. Little frightens it, and little hurries it. It carries more than any other dray once it trusts somebody.")},
+			{TEXT("ANI_VAULTBACK_DRAY_BASTION"), TEXT("Plates like a bunker door cover head and shoulders. It is hard to frighten and harder to hurry. Once it trusts somebody it carries more than any other dray.")},
 			{TEXT("ANI_PEBBLE_SKITTER"), TEXT("Ten stilt legs fold under a body the size of a palm until it looks like one more pebble. The swarm lies still, then scatters all at once when somebody steps among it.")},
 			{TEXT("ANI_GLEAM_LARVER"), TEXT("A glossy grub that grips the ground with three bone hooks. One sharp snap carries it clear, then it digs in. Step well back and it comes up again.")},
 			{TEXT("ANI_BASIN_TREADER"), TEXT("Eight legs work like pistons under a wide disc. The herd is placid and walks one slow circuit.")},
 			{TEXT("ANI_MILKBLADDER_HERDLING"), TEXT("A full bladder swings below the belly. Walk up without running and it stands still to be milked, about once a day. Mites on the hide stop the milk.")},
 			{TEXT("ANI_BONE_LANTERN"), TEXT("A gas bladder on a thin bone frame, dark and nearly still by day. At night it glows a cold blue and drifts toward carrion. Several lights in one place can mark a carcass.")},
 			{TEXT("ANI_LATCHFIN_MITE"), TEXT("Each mite is no bigger than a fingernail. A patch hops onto the nearest large grazer and holds on with sticky fins. Tame animals grow restless under it. One blow clears the patch.")},
-			{TEXT("ANI_CRACKRUNNER"), TEXT("It crawls until something chases it, then curls into a hoop and rolls. The slope decides the race. Downhill it gets away, uphill it slows.")},
+			{TEXT("ANI_CRACKRUNNER"), TEXT("It crawls until something chases it, then curls into a hoop and rolls. Downhill it gets away. Chase it uphill.")},
 			{TEXT("ANI_TETHERBACK_PACKGRAZER"), TEXT("Ridges along the back hold a load steady. It is calmer than a dray and takes no rider. Once it trusts somebody it follows on a lead and carries a heavy pack.")},
-			{TEXT("PRD_NEEDLE_MAW"), TEXT("A ring of needle tips marks the rim of a buried cone. It feels footsteps, not sight. Cross slowly in a crouch, or walk around it.")},
+			{TEXT("PRD_NEEDLE_MAW"), TEXT("A ring of needle tips marks the rim of a buried cone. It cannot see, but it feels footsteps. Cross slowly in a crouch, or walk around it.")},
 			{TEXT("PRD_DRIFT_STALKER"), TEXT("Vanes along the body catch the wind. It gains speed for as long as it runs straight and loses it in a turn. Its bite goes for the legs.")},
 			{TEXT("PRD_GLASSJAW_CLUSTER"), TEXT("Small hinged jaws strung on one tendon cord. Chains that reach the same victim bite harder together. When about half the group is gone, the rest scatters.")},
 			{TEXT("PRD_SILT_HOUNDS"), TEXT("Flat hunters that lie in the mud by the water with only their backs showing. One calls and the whole pack rises. They tire within seconds, so keep moving.")},
 			{TEXT("ANM_PaleRafter"), TEXT("A cave glider with a pale flight membrane. Rafters visit exposed remains, circling above a feeding site before sweeping low. Watch where the glide ends.")},
 			{TEXT("PRD_CARRION_CHOIR"), TEXT("The blue resonator sacs belong to a floating colony. Several deaths close together can draw the Choir. Other hunters may already be following the scent below.")},
-			{TEXT("ANM_ColonyDog"), TEXT("A German Shepherd from the colony. Watch how it adjusts its pace to a moving companion and waits when they stop. Told to stay, it guards the spot. It goes for whatever hunts its person, and backs off when it is badly hurt.")}
+			{TEXT("ANM_ColonyDog"), TEXT("A German Shepherd from the colony. It keeps pace with whoever it follows and waits when they stop. Told to stay, it guards the spot. It goes for whatever hunts its person, and backs off when it is badly hurt.")}
 		};
 		const FString* Found = Journal.Find(Id);
 		return Found ? **Found : TEXT("");

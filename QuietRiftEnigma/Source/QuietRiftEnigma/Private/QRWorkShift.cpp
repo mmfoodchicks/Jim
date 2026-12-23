@@ -2,6 +2,8 @@
 // The numbers and the formulas are in QRWorkdayRules.h.
 #include "QRNPCColonist.h"
 #include "QRMissionDirector.h"
+#include "QRCampLife.h"
+#include "QRPeople.h"
 #include "QRColonyActorIndex.h"
 #include "QRCraftingBench.h"
 #include "QRCraftingComponent.h"
@@ -11,6 +13,7 @@
 #include "QRDefenceDirector.h"
 #include "QRDefencePiece.h"
 #include "QRGameMode.h"
+#include "QRHomeRules.h"
 #include "QRHaulerComponent.h"
 #include "QRInventoryComponent.h"
 #include "QRItemCatalog.h"
@@ -63,8 +66,9 @@ bool AQRNPCColonist::IsBusy() const
 
 float AQRNPCColonist::ShiftRate() const
 {
+	const auto* Life=UQRCampLife::Get(this);
 	return QRWorkday::Efficiency(Career.Tiredness)*QRWorkday::PlacePace(QRWorkday::Place(WorkSpot))*
-		(Survival ? Survival->GetWorkFactor() : 1.f);
+		(Survival ? Survival->GetWorkFactor() : 1.f)*(Life ? Life->ThirstPace() : 1.f);
 }
 
 int32 AQRNPCColonist::CampHeads(const UObject* WorldContext)
@@ -121,7 +125,8 @@ void AQRNPCColonist::SurveySpot()
 	}
 	WorkSpot=uint8(QRWorkday::Judge(bDark,bLamp,bStorm,bRoof,Heat<-1.f,bWarm));
 	const bool bBunk=Career.Bunk.IsValid() && Brain && FVector::Dist2D(Here,Brain->AssignedBed)<200.;
-	RestSpot=uint8(bBunk ? QRWorkday::Rest::Bed : bRoof || bWarm ? QRWorkday::Rest::Shelter : QRWorkday::Rest::Ground);
+	const auto* Life=UQRCampLife::Get(this);
+	RestSpot=uint8(bBunk || (Life && Life->InSickbed(*this)) ? QRWorkday::Rest::Bed : bRoof || bWarm ? QRWorkday::Rest::Shelter : QRWorkday::Rest::Ground);
 }
 
 void AQRNPCColonist::PassHours(float Hours,float Seconds,float Morale,float LeadPace)
@@ -149,26 +154,31 @@ void AQRNPCColonist::PassHours(float Hours,float Seconds,float Morale,float Lead
 	if (ColonistRole==EQRNPCRole::Guard)
 		if (const auto* Defence=UQRDefenceDirector::Get(this))
 			if (const auto* Post=Defence->PostOf(this); Post && Post->GetWatcher()==this) Effort*=QRDefence::WatchEffort;
+	const QRTrait::FRow Like=QRPeople::Of(*this);
+	const QRHome::Grade Home=QRHome::Grade(FMath::Min<uint8>(Career.HomeGrade,3));
+	Effort*=Like.Tire;
 	const float Stamina=QRShiftWork::TraitOf(*this,Trait::Stamina);
 	float& Tired=Career.Tiredness;
 	for (double T=Now-Hours; T<Now; T+=1.)      // one round, except after a skip
 	{
 		const float Step=float(FMath::Min(1.,Now-T));
 		const Phase What=bLive ? Doing : PhaseAt(T);
-		Tired=What==Phase::Sleep ? Recover(Tired,Step,Bed,Stamina) : What==Phase::Work ? Tire(Tired,Step,Effort,Stamina) :
+		Tired=What==Phase::Sleep ? Recover(Tired,Step*Like.Rest*(Bed==Rest::Bed ? QRHome::Rest(Home) : 1.f),Bed,Stamina) : What==Phase::Work ? Tire(Tired,Step,Effort,Stamina) :
 			Recover(Tired,Step,Rest::Awake,Stamina);
 	}
 	Career.bSpent=Spent(Career.bSpent,Tired);
 	if (Career.MishapHour>=0.f && Now-Career.MishapHour>48.) { Career.MishapHour=-1.f; Career.LastMishap.Reset(); }
 
-	const float PerDay=MendPerDay(Bed==Rest::Bed && (bAsleep || !bLive));
+	const bool bInBed=Bed==Rest::Bed && (bAsleep || !bLive);
+	const auto* Life=UQRCampLife::Get(this);
+	const float PerDay=MendPerDay(bInBed)*(!bInBed ? 1.f : Life && Life->InSickbed(*this) ? QRFever::BedHeals : QRHome::Heal(Home));
 	Survival->HealthRegenPerSecond=PerDay/FMath::Max(GM->DayLengthRealSeconds,1.f);
 	// The body's own tick knows nothing of skipped hours.
 	if (!bLive && !Survival->bIsDead && !QRShiftWork::Festers(*Survival)) Survival->ApplyHealing(PerDay*Hours/24.f);
 
 	if (!bLive || bAway || ClearingUp || !CanWorkJob() || Brain->State!=EQRNPCBrainState::Work || !IsBusy()) return;
 	const float PerMinute=SlipsPerMinute(QRWork::Level(TradeXP()),Stress(Morale,Tired),
-		CrossRole(Matches(),FitsDepartment()),Place(WorkSpot),LeaderSlips(LeadPace));
+		CrossRole(Matches(),FitsDepartment() || QRPeople::Knows(*this,ColonistRole)),Place(WorkSpot),LeaderSlips(LeadPace))*Like.Slips;
 	if (FMath::FRand()>=SlipChance(PerMinute,Seconds)) return;
 	const auto* Pack=FindComponentByClass<UQRInventoryComponent>();
 	const auto* Bench=Station.Get();

@@ -102,7 +102,7 @@ namespace QRSurfaceWake
 	{
 		return Next == ETask::Done || FromPodCm > WalkedOffCm || SecondsOut >= LongEnoughSeconds;
 	}
-	constexpr float EchoAfterKitSeconds = 20.0f;   // Okafor, remembered, when the cut is still open
+	constexpr float EchoAfterKitSeconds = 20.0f;   // Umeh, remembered, when the cut is still open
 	constexpr bool EchoDue(bool bShipPlayed, bool bSaid, bool bBleeding, float SecondsSinceKit)
 	{
 		return bShipPlayed && !bSaid && bBleeding && SecondsSinceKit >= EchoAfterKitSeconds;

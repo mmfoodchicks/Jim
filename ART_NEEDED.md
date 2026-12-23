@@ -35,6 +35,7 @@ stops the game from running. Add a line whenever code ships with a stand-in.
 | `SM_PWR_FLOODLIGHT_POST` | 0.4 x 0.4 x 3.4 m | existing mesh |
 | `SM_PWR_HEATER` | 0.8 x 0.4 x 0.7 m | existing mesh |
 | Potato plant and young crops | bed rows, three growth stages | wild plants, scaled |
+| `SM_EQP_HAND_CART`: a hand cart with shafts, wheels as parts of their own | bed 1.4 x 0.9 m, wheels 0.8 m, shafts to 1.5 m before the axle | the drag sled, larger, on two flat cylinders |
 | Logs, stone chunks and planks lying on a sled | log 1.2 m, chunk 25 cm, plank 1.5 m | Fab logs and rocks, scaled; the item's own model or a hide roll for the rest |
 | Velvetspine tree | 10 to 14 m | jungle trunk from a Fab pack |
 | Bones left after butchering | small and large | the body disappears |
@@ -62,11 +63,19 @@ stops the game from running. Add a line whenever code ships with a stand-in.
 | Rally point | flag 3.4 m high and two supply boxes | a Fab flag and boxes |
 | Ammunition locker | 0.7 x 1.2 x 0.85 m | a Fab crate |
 | Timber gate that slides aside | 4 x 3 m | the wooden door, stretched |
+| Stairs with a landing | flight 3.7 x 2 x 3.2 m rising along +X, landing 4 x 2 m level with the floor above | `SM_BLD_STAIRS` scaled, half an upper floor |
+| Ladder for the outside of a wall | 0.56 x 4.4 m, rungs every 30 cm | a WinterTown ladder, scaled |
+| Steel wall, window wall, door and gate | the timber sizes: 4 x 3 m, door 1.18 x 2.18 m | the timber shapes in the project's steel material |
+| Composite wall | 4 x 3 m, ceramic tiles behind a polymer skin | the stone wall in dark steel |
+| Stone half wall | 4 x 1.5 m | the timber one in stone |
 | Broken wall, one per wall type | as the wall | the wall pressed to 12 % of its height |
 | Raider's sack | 40 x 40 x 60 cm on the back | nothing, a laden raider only walks slower |
 | Weapon in the hands of a villager or raider, muzzle flash, tracer | as the player's weapons | nothing in the hands, a shot sound and an arm swing |
 | Nine looks for a depot: Log Yard, Fiber Rack, Stone Pile, Scrap Heap, Ore Bins, Pantry, Armory Locker, Medical Store, Research Store | about 2.4 m | the plain depot for all, told apart by the name |
 | Corral with a gate that swings, chute gate, quarantine pen | 12 x 12 x 1.5 m, gate 3.4 m wide; 5 x 4.6 x 1.4 m; 6 x 6 x 1.9 m | beams and planks from a Fab pack |
+| Water cask on a rack with a tap; rain catcher of canvas over a barrel | 1.0 x 0.9 x 1.3 m; 1.7 x 1.7 x 1.7 m | barrel, logs and flat boxes |
+| Proper bed, broader than the bunk and with bedding | 1.0 x 2.05 x 0.7 m | the bunk's Fab bed |
+| Latrine with a curtain, sickbed with a screen, mess table with two benches, memorial stone with room for names | 1.3 x 1.3 x 2.1 m; 2.1 x 1.0 x 1.6 m; 2.1 x 1.8 x 0.8 m; 0.7 x 0.8 x 1.6 m | wall boards, a Fab cot and table, a pillar |
 | Stable | 9 x 6 x 3.3 m, gate 3.4 m wide | project walls and flat roof tiles |
 | Feed trough (empty, half, full), waterer, sanitation pit | 2.4 x .8 x .6 m; 3 x .9 x .95 m; 3 x 3 x .7 m | floor boards, a Fab barrel, painted cubes |
 | Saddle, pack frame, harness, reins, calm band, hoof pads, barding and respirator on the bodies of Courser, Dray and Tetherback; the same as things on the ground | fitted to the three bodies | straps, plates and beams made of boxes on the animal (`QRMountDress.cpp`); a leather vest, the travois, a sinew strand and a cloth bundle on the ground |
@@ -91,6 +100,8 @@ stops the game from running. Add a line whenever code ships with a stand-in.
 | Engineer's tool case | 55 cm | `SM_Crate_01a` |
 | Flight recorder | 40 cm | `SM_TEC_DATA_CORE` |
 | Reading instrument on a steam vent | 70 cm | `SM_Device01` |
+| Mouth of a steam vent: crusted mineral ring, dark hole | about 1.2 m across, 25 cm high | nothing, only the steam |
+| Spare magazines for pistol, SMG, carbine and marksman's rifle, rounds showing at the lips when filled | 13, 19, 19 and 14 cm | the extended magazine for all four |
 | Packed glass crate, half buried in sand | 80 cm | `SM_Crate_01a` |
 | Cut cable or sawn plank | 30 cm | `SM_CON_FUSE_LINK` |
 | Cryo pods with one green and one yellow lamp, and an open pod | 4.2 m | `SM_POI_CryoPodCluster`, no lamps |
@@ -159,10 +170,15 @@ canopy, the moon and Jupiter as seen from orbit. Names and rules:
 | Game carried home over the shoulder, a pack on somebody who leaves | about 0.8 x 0.4 x 0.3 m; 0.5 x 0.35 x 0.6 m; the satchel today |
 | Motions: aim and draw for bow, crossbow and rifle, cutting up a kill, stirring a pot, mending at a bench | the melee swing and the standing pose today |
 | Feminine kit as pieces `SKM_QRF_*` for the 169 cm body; `SKM_QRM_Head_02..`, `SKM_QRM_Hair_01..`, `SKM_QRM_Beard_01..` for the masculine one | the creator lists them by itself once files with these names exist |
+| Director Imrie: about sixty-four, thin, a coat over an old ship's uniform | a stock villager body with a fixed face |
+| Poses: hands raised, sitting guarded, walking with bound hands | standing and walking as everybody does |
+| People at other camps: clothes that show which camp they belong to | the villagers' clothes; the raiders' dark kit at Splinter camps and the capital |
 | Courier of the Concordat | the raiders' dark kit today |
 | Lying down, asleep, getting up (third person) | the standing body laid on its back today |
 | Medic's bag, and hands at work on somebody (loop of about 3 s) | 0.3 x 0.2 x 0.2 m; nothing in the hands and the standing pose today |
 | Hanging food on the rack and taking it down (2 s); climbing up and down a watch post | they stand still, or step up, today |
+| Going down, lying hurt, being helped up; crawling flat (third person) | the standing body laid down |
+| Changing a magazine, and pressing rounds into one (first person) | the weapon stays still |
 | A hand in the pack (first person), 2 to 3 seconds | a bar and a line on the HUD today |
 
 ## Weather

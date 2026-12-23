@@ -17,7 +17,7 @@
 
 namespace QRObscura
 {
-	enum class EClue : int { Fragments, Cores, Words, Sites, Papers, Relay, Camps, Posts, Count };
+	enum class EClue : int { Fragments, Cores, Words, Sites, Papers, Relay, Camps, Posts, Prisoners, Count };
 	constexpr int Kinds=int(EClue::Count);
 	constexpr int MostLines=4;
 
@@ -39,7 +39,7 @@ namespace QRObscura
 			 "A sketch of a road with the end torn off. Beside it somebody wrote: never the same way twice."}},
 		{2,false,"Data Cores",
 			"Data Cores lie in the wrecks and deep inside Remnant sites.",
-			{"The core holds hours of radio. One voice never gives its name, and all the others do what it says.",
+			{"The core holds hours of radio. One voice never gives its name, and the others always say yes to it.",
 			 "More radio. That voice always comes in clearest from the same side."}},
 		{2,true,"Language Fragments",
 			"Language Fragments lie deep inside Remnant sites. Read them at a site.",
@@ -66,6 +66,10 @@ namespace QRObscura
 			{"One of the capital's posts. Its guards look outwards. What they guard lies behind them.",
 			 "A second post. Its guards have their backs to the same stretch of country.",
 			 "A third post. Draw a line back from each of them and the lines nearly meet."}},
+		{2,false,"Prisoners",
+			"One of the capital's people who gave up may talk, if you hold them and ask.",
+			{"A prisoner pulled a sled for the capital, out loaded and back empty, through the same gap every time. They drew us the gap.",
+			 "Another prisoner was sent back at the second ridge, where one can smell the fuel. It is the same direction."}},
 	};
 	constexpr int AllOfThem()
 	{

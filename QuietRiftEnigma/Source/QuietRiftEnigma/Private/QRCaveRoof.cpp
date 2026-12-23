@@ -352,6 +352,13 @@ void AQRCave::Live(float DeltaTime)
 	MindLurker();
 }
 
+double AQRCave::StrainOf(int32 Room) const
+{
+	if (!Strain.IsValidIndex(Room)) return 0.0;
+	const AQRGameMode* Mode = GetWorld() ? GetWorld()->GetAuthGameMode<AQRGameMode>() : nullptr;
+	return Mode && LastHours >= 0.0 ? QRCave::Settled(Strain[Room], Mode->GetTotalGameHours() - LastHours) : Strain[Room];
+}
+
 void AQRCave::Furnish()
 {
 	bFurnished = true;

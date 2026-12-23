@@ -247,9 +247,9 @@ void AQRSurfaceWake::CarryShipCodex(UWorld* World)
 	static const FName People(TEXT("People"));
 	Codex->Record(FName(TEXT("CDX_LORE_MERIDIAN")), Lore, LOCTEXT("CodexMeridian", "UCAV Meridian's Threshold"), EQRCodexDiscoveryState::Known);
 	Codex->Record(FName(TEXT("CDX_LORE_SRA")), Lore, LOCTEXT("CodexSra", "Standard Readiness Assessment"), EQRCodexDiscoveryState::Known);
-	Codex->Record(FName(TEXT("CDX_LORE_THARSIS")), Lore, LOCTEXT("CodexTharsis", "Tharsis IV"), EQRCodexDiscoveryState::Known);
-	Codex->Record(FName(TEXT("CDX_PERSON_OKAFOR")), People, LOCTEXT("CodexOkafor", "Dr. Adaeze Okafor"), EQRCodexDiscoveryState::Known);
-	Codex->Record(FName(TEXT("CDX_PERSON_REYES")), People, LOCTEXT("CodexReyes", "SFC Marisol Reyes"), EQRCodexDiscoveryState::Known);
+	Codex->Record(FName(TEXT("CDX_LORE_SEMELE")), Lore, LOCTEXT("CodexSemele", "Semele"), EQRCodexDiscoveryState::Known);
+	Codex->Record(FName(TEXT("CDX_PERSON_UMEH")), People, LOCTEXT("CodexUmeh", "Dr. Ngozi Umeh"), EQRCodexDiscoveryState::Known);
+	Codex->Record(FName(TEXT("CDX_PERSON_MATOS")), People, LOCTEXT("CodexMatos", "SFC Ivelisse Matos"), EQRCodexDiscoveryState::Known);
 	Codex->Record(FName(TEXT("CDX_PERSON_LINA")), People, LOCTEXT("CodexLina", "Lina Abreu"), EQRCodexDiscoveryState::Known);
 }
 

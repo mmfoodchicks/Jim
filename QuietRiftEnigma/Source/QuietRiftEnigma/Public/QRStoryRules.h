@@ -20,6 +20,7 @@
 #include <string>
 #include <string_view>
 #include <vector>
+#include "QRDirectorName.h"
 #include "QRObscuraRules.h"
 #include "QRRootCauseRules.h"
 
@@ -167,11 +168,11 @@ namespace QRStory
 			"The wake in cradle 614 lists the steps itself (AQRSurfaceWake): release, kit, wound, daylight. This completes with the last of them, or when the player walks off.",
 			false, F_None, Where::Nowhere, 0.f, 0, 0.f, 0.f, true},
 		{"MQ_001", 0, "The First Safe Pocket",
-			"Nights are cold here. Make one place that is yours before dark.",
+			"Nights are cold here. Have a roof and a fire before dark.",
 			{{"Stand under a shelter you built", F_Shelter, 1}, {"Light a cookfire to mark the camp", F_Fire, 1},
 			 {"Eat a cooked meal", F_Meal, 1}},
 			"Press B to build. Sticks, stone and fiber lie around the crash clearing.",
-			"The camp is a place people can find. Camp morale rose.", Status::Mapped,
+			"People can see your fire from a long way off now. Camp morale rose.", Status::Mapped,
 			"Windbreak = field shelter or roof (FIELD_SHELTER). Camp marker = cookfire (FIELD_FIRE). Ration cache = first cooked meal (FIELD_MEAL). No BaseClaimToken item exists.",
 			false, F_None, Where::Nowhere, 5.f},
 		{"MQ_002", 0, "Voices in the Debris",
@@ -196,7 +197,7 @@ namespace QRStory
 			"Assign rest and emergency stores are the First Night tracker's own steps. The daily report and leader requests already run without this mission, so the payoff is trust.",
 			false, F_None, Where::Nowhere, 0.f, 0, 0.f, 10.f},
 		{"MQ_005", 1, "No Global Stockpile",
-			"Nothing in this camp comes from nowhere. Benches and builders draw from the depots near them.",
+			"Benches and builders take what they need from the depots near them. Fill one.",
 			{{"Timber in a depot", F_DepotLogs, 4}, {"Stone in a depot", F_DepotStone, 4},
 			 {"Food in a depot", F_DepotFood, 2}, {"Scrap metal in a depot", F_DepotScrap, 2}},
 			"Press F at a depot to store what you carry. Build more depots with B where the work is.",
@@ -204,14 +205,14 @@ namespace QRStory
 			"The game has one depot kind, not Log Yard / Stone Pile / Pantry / Scrap Heap. Mapped to the four kinds of stock in any depot. Station pull from depots already works without the mission.",
 			false, F_None, Where::Nowhere, 5.f},
 		{"MQ_006", 1, "A Place for Work",
-			"Hands can only make so much. The camp needs a bench.",
+			"Some things can't be made sitting on the ground. Build a bench.",
 			{{"Have a Camp Workbench", F_Workbench, 1}, {"Make something at it", F_BenchCrafts, 1}},
 			"Press F at the workbench and queue a recipe. It takes materials from your pack and from depots in reach.",
 			"The camp can make and mend its own gear. Camp morale rose.", Status::Mapped,
 			"No repair kit recipe exists at the Camp Workbench (RCP_REPAIR_KIT is named by TN_BASIC_TOOLING but has no row). Mapped to the first item finished at a Camp Workbench.",
 			false, F_None, Where::Nowhere, 2.f},
 		{"MQ_007", 1, "Names on the Board",
-			"A crowd is not a crew. Give people work, and give one of them the say.",
+			"People have joined and most of them stand about. Give them work, and put one of them in charge.",
 			{{"Give three different jobs", F_Jobs, 3, F_WorldSurvivors}, {"Seat a leader in a Leader Office", F_Heads, 1, F_WorldSurvivors}},
 			"Press F on a survivor to choose their job. Build a Leader Office with B, then promote someone there.",
 			"The camp has someone to answer to. Leaders now bring you their team's problems.", Status::Works,
@@ -232,10 +233,10 @@ namespace QRStory
 			"A new game stocks REF_TOOLMAKING_JIG in the starter depot, so a wreck run cannot be demanded. Mapped to understanding the jig and finishing TN_BASIC_TOOLING. Micro-research has no queue slots to unlock.",
 			false, F_None},
 		{"MQ_010", 2, "Smoke, Clay, and Metal",
-			"Metal and fired clay are the difference between a camp and a workshop.",
+			"With metal and fired clay the camp can start on real tools.",
 			{{"Build an Anvil Forge", F_Forge, 1}, {"Build a Kiln Furnace", F_Kiln, 1}},
 			"Both need research first. The Research Bench lists what each project wants, including a part you must find in the wrecks.",
-			"The camp works metal and clay now. The builders stand taller.", Status::Works,
+			"The camp works metal and clay now. The builders' morale rose.", Status::Works,
 			"Both stations, as designed. The payoff is the Engineering team's morale.",
 			false, F_None, Where::Nowhere, 0.f, RoleEngineer, 5.f},
 		{"MQ_011", 2, "The First Real Schedule",
@@ -250,7 +251,7 @@ namespace QRStory
 			{{"Build an Emergency Weapon Rack", F_Rack, 1}, {"Stock it with a militia kit", F_RackKits, 1},
 			 {"Give one survivor the Guard job", F_Guards, 1, F_WorldSurvivors}},
 			"In a raid, steady survivors run to the rack and arm themselves. The shaken hide or run.",
-			"The camp knows where to run when the alarm sounds. The guards stand taller.", Status::Mapped,
+			"The camp knows where to run when the alarm sounds. The guards' morale rose.", Status::Mapped,
 			"There is no drill action. Mapped to a rack, a kit and one Guard. Fight / hide / flee already runs without the mission.",
 			false, F_None, Where::Nowhere, 0.f, RoleGuard, 8.f},
 		{"MQ_013", 2, "The Cartography Board",
@@ -261,14 +262,14 @@ namespace QRStory
 			"As designed. The player's own walks give reports too (UQRMapDirector), so nobody needs a scout for it.",
 			false, F_WorldMap},
 		{"MQ_014", 2, "Micro Improvements",
-			"Small gains, kept, add up.",
+			"Somebody always knows a quicker way to do it. Let them prove it at the bench.",
 			{{"Finish studies in three different fields", F_StudyFamilies, 3}},
 			"Research Bench, Studies tab. Each study costs materials and makes one thing a little better for the whole camp.",
 			"Three small gains now work for the whole camp.", Status::Works,
 			"As designed. Stacking and the level cap already show in the Studies tab.",
 			false, F_None},
 		{"MQ_015", 2, "Grid in the Dark",
-			"Nobody is going to hand you a generator. Build one.",
+			"The wrecks have wire and magnets in them. Build something that makes power.",
 			{{"Build a power source", F_PowerSources, 1}, {"Build a Battery Bank", F_Batteries, 1},
 			 {"Run a bench on the grid", F_PoweredBenches, 1}},
 			"Research Power Engineering first. Power pieces link within 12 m, and a bench plugs into the nearest one.",
@@ -283,7 +284,7 @@ namespace QRStory
 			"Mapped to seeing a camp (within 250 m), which records it in the journal. 'Without starting a fight' is not checked.",
 			false, F_WorldCamps},
 		{"MQ_017", 3, "Terms of Trust",
-			"They are as careful of you as you are of them. Somebody has to walk up and speak first.",
+			"They've seen your smoke. Somebody has to walk up and speak first.",
 			{{"Talk with someone at another camp", F_CampsMet, 1}, {"Help a camp or trade with one, two times", F_CampDealings, 2},
 			 {"Win one camp's trust", F_CampsWonOver, 1}},
 			"A camp that talks keeps someone at its edge. Press F on them. Food, clean water or medicine they are short of wins trust, and trust opens trade.",
@@ -298,42 +299,42 @@ namespace QRStory
 			"Both halves are there: a site studied, and one with a garrison seen (AQRRemnantSite). There is no planning board: the journal and the map say who holds what.",
 			false, F_WorldRemnants},
 		{"MQ_019", 3, "Extraction, Not Victory",
-			"Knowing a site is there is not enough. Bring a piece of it home.",
+			"Your researchers want a piece of one on the bench.",
 			{{"Get at a garrison's papers, or drive the garrison out", F_HeldDealt, 1, F_WorldHeld}, {"Recover a Remnant Printhead", F_RefPrinthead, 1}},
 			"The papers lie in a chest beside the middle. Somebody quiet can have them without a shot. A sleeping site gives up nothing but notes, so wake one: go deep into it, make a noise or bring it power. Study it then, with a slab between you and its eye.",
 			"You carried a piece of the Remnant home. It opens the deepest research.", Status::Mapped,
 			"Clearing, sneaking in and burning all count for the garrison. Nobody can bargain with it. The printhead is the first relic a site gives that is studied while it is awake (AQRRemnantSite::Study).",
 			false, F_WorldRemnants},
 		{"MQ_020", 4, "Warm Systems",
-			"The sites answer whoever disturbs them. Find out what that means.",
+			"The first piece only raised more questions. Wake a site again.",
 			{{"Recover an Encrypted Core Capsule", F_RefCapsule, 1}},
 			"A day after the first study, wake a site and study it again. Leave at once if its light turns red.",
 			"You have seen what wakes the sites and what they do awake.", Status::Mapped,
 			"Mapped to the second relic from an awake site; surviving an overclock is not asked for (AQRRemnantSite).",
 			false, F_WorldRemnants},
 		{"MQ_021", 4, "Capital Breadcrumbs",
-			"Everybody out here knows a little about the capital. Nobody has laid the pieces side by side.",
+			"Everybody out here knows a little about the capital. Put it together.",
 			{{"Gather three leads on the capital", F_Leads, 3, F_WorldLeads}},
 			"An Intel Fragment is a lead. So is a site you studied, a garrison's papers, a camp that trusts you, and one of the capital's posts once you have seen it. The journal lists what you have and what would help.",
 			"Three leads lie side by side, and a search area is on your map. Every further lead makes it smaller.", Status::Mapped,
 			"The sheet wants three fragments or a leader's clue. Any three leads count here (QRObscuraRules.h), and none is ever lost, so a fragment that was sold cannot stop the story. The posts keep one guard more from then on.",
 			false, F_WorldLeads},
 		{"MQ_022", 4, "The Human Cost",
-			"Camps fail out here. The people in them do not stop needing somewhere to be.",
+			"A camp has failed, and some of its people are walking your way.",
 			{{"Meet people who left another camp", F_GroupsCame, 1}, {"Take them in or send them away", F_GroupsAnswered, 1}},
 			"They come to the edge of your camp and wait there. Press F to hear them out. They do not wait forever.",
-			"You decided who may stay. Your camp and theirs will both remember it.", Status::Mapped,
+			"You decided who may stay.", Status::Mapped,
 			"Accept and refuse are real choices (UQRNeighbourDirector). Escorting them elsewhere and trading custody are left out. The story sends a group itself when no camp has lost one.",
 			false, F_WorldCamps, Where::Newcomers},
 		{"MQ_023", 4, "Capital Approach",
-			"The capital does not reach this far by itself. Its posts do the reaching.",
+			"The capital keeps rings of posts around it, and its raids start from there.",
 			{{"Put two of the capital's posts out of action", F_PostsDown, 2, F_WorldPosts}},
 			"They stand in rings around the capital, and the closer in, the harder. Deal with the guards, press F at the post, then stay close until the work is done.",
 			"Two posts are silent. The capital's raids are rarer or smaller for it, and every further post counts.", Status::Mapped,
 			"Each post keeps one of the sheet's four systems: relay, holding pen, armory, power tap (QROutpostRules.h). There is no way to bypass one without putting it out of action.",
 			false, F_WorldPosts, Where::Post},
 		{"MQ_024", 5, "The Long Signal",
-			"Nobody can come for you if nobody knows you are here. Say it loud enough, for long enough.",
+			"As far as Earth knows, the ship was lost with everybody on it. Tell them otherwise.",
 			{{"Build a Beacon Array", F_Beacons, 1}, {"Keep it on the air for 24 hours", F_SignalHours, 24}},
 			"Research Communications Tier 3 first. The array takes 8 kW, all of it. When the power fails the hours run back, and hours you sleep through do not count. Raiders hear it too.",
 			"Somebody answered. The council can choose rescue now. Camp morale rose.", Status::Mapped,
@@ -348,7 +349,7 @@ namespace QRStory
 			"The parts lie in wrecks alone: there is no Remnant Manufacturing Cell. Studying does not use them up, the craft does (AQREscapeCraft). Camps that raid wait half as long between raids while a part lies in camp or the craft stands unfinished (QREscapeRules.h). The parts are bulky, but nothing breaks them.",
 			true, F_None, Where::Nowhere, 5.f},
 		{"MQ_ROOT", 5, "Root Cause",
-			"The sites answer: to steps, to noise, to power, to blood. Whatever does the answering is still at work under this moon.",
+			"The sites answer to steps, noise, power and blood. Whatever does the answering is still running, under all of them.",
 			{{"Find the capital, Obscura", F_Capital, 1}, {"Learn one way the sites answer", F_RootKnown, QRRoot::Steps},
 			 {"A relay of yours at a Remnant site", F_OwnRelays, 1}},
 			"Any one of three will do: study sites four times while they are awake, push them until they run away with themselves three times, or calm them four times with words or a stabilizer. What is known of the way to Obscura is in the journal (K), under Story.",
@@ -356,38 +357,38 @@ namespace QRStory
 			"The master design's fourth ending: investigate Remnant sites deeply enough to understand, provoke or quiet the moon's system. The counts are ours (QRRootCauseRules.h). A world without a capital, or with every site burned out, does not show it.",
 			true, F_WorldRoot, Where::Nowhere, 5.f},
 		{"MQ_026", 5, "Permanent Foothold",
-			"No one is coming soon. Make this a place that lasts.",
+			"Nobody is coming soon. Get the camp to where it can look after itself.",
 			{{"Five days of food in the depots", F_FoodDays, 5}, {"A power grid that is running", F_LiveGrid, 1},
 			 {"A stocked weapon rack", F_RackKits, 1}, {"Camp morale at 60 or better", F_Morale, 60},
 			 {"Six survivors in camp", F_Recruits, 6, F_WorldSurvivors}},
 			"All five must be true at the same time. Your leaders tell you what is short.",
-			"The camp can carry itself. Camp morale rose.", Status::Mapped,
+			"The camp can look after itself. Camp morale rose.", Status::Mapped,
 			"Faction treaties are left out: trust with other camps is its own chapter. Food, power, defence, morale and people are read from the colony, all at once.",
 			true, F_None, Where::Nowhere, 5.f},
 		{"MQ_027", 5, "The Last Council",
-			"There is more than surviving now. The camp has to decide what it is for.",
+			"The camp is standing. Sit down together and settle what happens next.",
 			{{"Decide the colony's course", F_Committed, 1}},
 			"Open the journal (K), choose Story, then The Last Council. A course the camp has not earned says what is missing, and stays open until you choose.",
 			"The colony has chosen its course.", Status::Mapped,
 			"There is no debate scene. The choice is made on the journal's council page. Any one of the four chapters before it opens the council; each opens its own course.",
 			false, F_None, Where::Nowhere, 5.f},
 		{"MQ_ROOT_HOLD", 5, "All at Once",
-			"One site alone only wakes or sleeps. Held together, all of it has to answer.",
+			"Hold enough sites at the same moment, and all of it has to answer.",
 			{{"Decide how to go about it", F_RootWay, 1}, {"Sites with your relay and the right part in it", F_RootReady, QRRoot::MostSites, F_RootNeed},
 			 {"Begin it in the middle of one of them", F_RootBegun, 1}, {"Hours held together", F_RootHeld, 24, F_RootHours}},
 			"Open the journal (K), choose Story, then All at Once.",
-			"All the sites answered, in the same moment. What it was like will be in the colony's record. Camp morale rose.", Status::Added,
+			"All the sites answered, in the same moment. Camp morale rose.", Status::Added,
 			"Only after the council chose Root Cause. Three ways to do it, people posted at the relays, the capital's people and a storm at the same time (QRRootCauseRules.h, QRRootCause.cpp). When it goes wrong it can be tried again after a day and a half. When no site is left to do it with, the chapter is left out.",
 			true, F_RootOpen, Where::Nowhere, 10.f},
 		{"MQ_028", 5, "Hold Until Dawn",
-			"A choice only counts if you are still here in the morning.",
+			"It's decided. Now there is a night to get through.",
 			{{"Keep the camp alive until the next dawn", F_DawnsHeld, 1}},
 			"Stay close to camp tonight. Keep the fire fed and the weapon rack stocked.",
 			"Dawn. The camp held.", Status::Mapped,
 			"On the first night after the choice a storm comes at dusk and the nearest camp with a reason to raid sends people (QRLastNightRules.h); a colony at peace with everybody has only the storm. The mission is the next dawn after the choice, for rescue one with the beacon on the air, for escape one with somebody at the craft (DawnCounts).",
 			false, F_None},
 		{"MQ_029", 6, "What We Built",
-			"This is the record of what the colony became.",
+			"Somebody has been writing it all down.",
 			{{"The colony's record is written", F_Reported, 1}},
 			"",
 			"The record is in your journal (K), under Story. The colony goes on.", Status::Works,
@@ -603,7 +604,7 @@ namespace QRStory
 	constexpr const char* EndingBlock(Ending Path, Mask Finished)
 	{
 		if (Path == Ending::Settlement) return Finished & Bit(Find("MQ_026")) ? nullptr :
-			"Not yet. The camp cannot carry itself. Permanent Foothold, under Story, says what is short.";
+			"Not yet. The camp can't look after itself. Permanent Foothold, under Story, says what is short.";
 		if (Path == Ending::Rescue) return Finished & Bit(Find("MQ_024")) ? nullptr :
 			"Not yet. Nobody beyond this moon has heard you. A Beacon Array on the air for a full day would change that.";
 		if (Path == Ending::Escape) return Finished & Bit(Find("MQ_025")) ? nullptr :
@@ -665,6 +666,7 @@ namespace QRStory
 		int MissionsDone = 0, Chapters = SheetRows;
 		int Way = 0, Tries = 0;             // Root Cause: QRRoot::EWay (0 = no site was left) and how often it went wrong first
 		int CapitalDay = 0;                 // the day Obscura was found, 0 = never
+		int Voss = 0, VossDay = 0;          // QRCampHome::Fate: 1 dead, 2 held, 3 on terms
 		int Relays = 0, SitesBurned = 0;    // Remnant sites, as they are now
 	};
 
@@ -712,6 +714,13 @@ namespace QRStory
 			Out.push_back(Camps);
 		}
 		if (O.CapitalDay > 0) Out.push_back("On day " + std::to_string(O.CapitalDay) + " you stood before Obscura, where the raids come from.");
+		if (O.Voss > 0 && O.VossDay > 0)
+		{
+			const std::string Day = std::to_string(O.VossDay);
+			Out.push_back(O.Voss == 1 ? "On day " + Day + " " QR_DIRECTOR " was killed." :
+				O.Voss == 2 ? QR_DIRECTOR " has been a prisoner in your camp since day " + Day + "." :
+				"On day " + Day + " " QR_DIRECTOR " agreed to leave the colony alone, and he has.");
+		}
 		if (O.Relays > 0 || O.SitesBurned > 0)
 			Out.push_back((O.Relays > 0 ? "Your relay runs at " + Plural(O.Relays, "Remnant site", "Remnant sites") + "." : std::string())
 				+ (O.Relays > 0 && O.SitesBurned > 0 ? " " : "")

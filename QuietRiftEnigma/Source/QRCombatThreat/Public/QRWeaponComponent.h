@@ -505,6 +505,16 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Weapon|Ammo")
 	int32 GetReserveAmmo() const;
 
+	// Spare magazines for this gun that hold anything, and the rounds in them
+	// (QRMagazineRules.h). A reload puts in the best one.
+	int32 CountSpareMagazines(int32& OutRounds) const;
+
+	// Fills a spare magazine from the loose rounds carried, five at a time, or
+	// takes everything out of it. From the item menu, by guests too.
+	void RequestFill(UQRItemInstance* Magazine, bool bTakeOut);
+	// Whether a row for it makes sense now.
+	bool CanFill(const UQRItemInstance* Magazine) const;
+
 	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Weapon")
 	void ClearJam();
 
@@ -587,6 +597,25 @@ public:
 	// starts, when there is a reason to hurry (QRReachRules.h).
 	bool ReachForRounds();
 	bool bRoundsOut = false;
+
+	// ── Spare magazines (QRWeaponMagazines.cpp) ──
+	UFUNCTION(Server, Reliable)
+	void Server_Fill(int32 Number, UQRItemInstance* Magazine, bool bTakeOut);
+	void DoFill(UQRItemInstance* Magazine, bool bTakeOut);
+	void FillSome();
+	// The spare a reload would put in now. None: loose rounds.
+	UQRItemInstance* FindSpare() const;
+	void SwapIn(UQRItemInstance* Magazine);
+	float SecondsToReload();
+	// Loose rounds of that kind the magazine takes; the first there are if it is empty.
+	FName KindToFill(const UQRItemInstance* Magazine) const;
+	TWeakObjectPtr<UQRItemInstance> SwapFor;    // while Reloading with a spare
+	bool bSwapping = false;
+	bool bLooseOnly = false;                    // the player chose a kind of loose round
+	bool bToldOfSpares = false;
+	TWeakObjectPtr<UQRItemInstance> Filling;
+	float FillBegan = 0.0f;
+	FTimerHandle FillTimerHandle;
 	UFUNCTION(Client, Reliable)
 	void Client_Notice(const FText& Message);
 

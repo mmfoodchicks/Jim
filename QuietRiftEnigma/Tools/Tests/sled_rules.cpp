@@ -26,14 +26,24 @@ int main()
 		float Was=2.f;
 		for (int i=0;i<=20;++i)
 		{
-			const float Now=Pace(Pack,float(i)/20.f);
+			const float Now=Pace(Pack,Drag(Boards,float(i)/20.f));
 			assert(Now<=Was && Now<=Pack && Now>=std::min(Pack,SlowestPace));
 			Was=Now;
 		}
 	}
-	assert(Pace(1.f,0.f)>.9f && Pace(1.f,1.f)<=.5f);
-	// A full pack and a full sled still cover a metre a second (350 cm/s walk).
-	assert(350.f*Pace(.45f,1.f)>=95.f);
+	for (const FKind& K : Kinds)
+	{
+		assert(Pace(1.f,Drag(K,0.f))>.9f && Pace(1.f,Drag(K,1.f))<=.65f);
+		// A full pack and a full sled still cover a metre a second (350 cm/s walk).
+		assert(350.f*Pace(.45f,Drag(K,1.f))>=95.f);
+		// Up or down a slope a sled goes as before and a cart gets slow.
+		assert(Drag(K,.5f,20.f)==Drag(K,.5f,-20.f) && (K.Climb>0.f)==(Drag(K,.5f,20.f)<Drag(K,.5f)));
+	}
+	const FKind& Cart=*Find("EQP_HAND_CART");
+	assert(Cart.CapacityKg>=2.f*Boards.CapacityKg && Drag(Cart,.5f)>Drag(Boards,.5f) && Cart.BallCm>Boards.BallCm);
+	// The strong ones pull a full cart at a walk; nothing small is harnessed.
+	assert(PullsKg(0)==0.f && PullsKg(1)==0.f && PullsKg(2)<PullsKg(3) && PullsKg(3)<PullsKg(4));
+	assert(TeamPace(Cart,260.f,PullsKg(4))>.7f && TeamPace(Cart,260.f,PullsKg(2))>=.6f && TeamPace(Cart,0.f,0.f)<=.6f+1e-6f);
 
 	for (const FKind& K : Kinds)
 	{

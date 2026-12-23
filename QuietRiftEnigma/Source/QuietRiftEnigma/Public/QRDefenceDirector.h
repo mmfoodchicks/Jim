@@ -103,6 +103,8 @@ public:
 
 	// ── A party in the field ────────────────────────────
 	// The camp has put its people down: give each their part and their way in.
+	// Nobody is left to raid against: they go with what they have (AQRGameMode::AfterWipe).
+	void CallOffAll();
 	void RaidFielded(AQRFactionCamp& Camp, const FQRRaidPlan& Plan, const TArray<UQRRaidPartyAI*>& Party);
 	// The camp's tally is closed. False when this raid was none of ours.
 	bool RaidOver(int32 Serial, const AQRFactionCamp& Camp, bool bDefeated, int32 Survivors);

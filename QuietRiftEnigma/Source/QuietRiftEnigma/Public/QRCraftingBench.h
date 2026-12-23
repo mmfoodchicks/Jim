@@ -154,6 +154,7 @@ public:
 	static FName CmdResearchStart() { return FName(TEXT("ResearchStart")); }
 	static FName CmdResearchStop()  { return FName(TEXT("ResearchStop")); }
 	static FName CmdResearchStudy() { return FName(TEXT("ResearchStudy")); }
+	static FName CmdResearchOthers() { return FName(TEXT("ResearchOthers")); }   // three other studies
 
 	class UQRResearchComponent* GetResearch() const;
 

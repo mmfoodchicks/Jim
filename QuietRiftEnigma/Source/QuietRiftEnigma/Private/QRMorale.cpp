@@ -1,4 +1,8 @@
 #include "QRNPCColonist.h"
+#include "QRCampLife.h"
+#include "QRStrainRules.h"
+#include "QRCreedRules.h"
+#include "QRPeople.h"
 #include "QRCharacter.h"
 #include "QRCivilianReactionComponent.h"
 #include "QRColonyActorIndex.h"
@@ -80,6 +84,9 @@ float AQRNPCColonist::CurrentMood() const
 
 bool AQRNPCColonist::RefusesTrip() const
 {
+	// A head who lost somebody lets nobody of theirs go out there.
+	const auto* Life=UQRCampLife::Get(this);
+	if (const auto* Over=Life && !Leads() ? Life->HeadOver(*this) : nullptr; Over && Over->bStays) return true;
 	const auto* GM=GetWorld() ? GetWorld()->GetAuthGameMode<AQRGameMode>() : nullptr;
 	return GM && !GM->bCreativeMode && bRecruited && !Leads() &&
 		QRMorale::Refuses(QRMoraleWork::NameOf(*this),GM->DayNumber,CurrentMood(),QRMorale::Danger::Wild,QRMoraleWork::Led(*this));
@@ -103,6 +110,8 @@ uint8 AQRNPCColonist::Grievances(float FoodDays) const
 	if (!Career.Bunk.IsValid()) All|=NoBed;
 	if (State && State->LeadershipInstabilityScore>=QRMoraleWork::MostDisorder) All|=Disorder;
 	if (Career.Runs>=RunsTooMany) All|=Raids;             // counted by UQRLegacyDirector
+	if (const auto* Life=UQRCampLife::Get(this); Life && Life->IsThirsty()) All|=Thirsty;
+	if (const auto* Life=UQRCampLife::Get(this); Life && Life->FitOf(*this)<=QRCreed::Against) All|=Beliefs;
 	return All;
 }
 
@@ -193,7 +202,8 @@ FText AQRNPCColonist::AskToStay()
 		return NSLOCTEXT("QR","StayAsked","We've talked about it today. Don't tell me again. Show me.");
 	Career.AskedDay=GM->DayNumber;
 	const FString Reason=LeaveReason();
-	float Share=QRMorale::StayShare(Rapport,Grievances(GM->GetColonyFoodDays()),QRMoraleWork::Led(*this));
+	float Share=FMath::Clamp(QRMorale::StayShare(Rapport,Grievances(GM->GetColonyFoodDays()),QRMoraleWork::Led(*this))+QRPeople::Of(*this).Stays+
+		(UQRCampLife::Get(this) ? QRCreed::Stays(UQRCampLife::Get(this)->FitOf(*this)) : 0.f),.05f,.95f);
 	const bool bTogether=Career.LeaveWith>0;
 	if (auto* Legacy=bTogether ? UQRLegacyDirector::Get(this) : nullptr)
 	{

@@ -31,7 +31,10 @@ public:
 	// the widget self-updates and stops at 0 (game mode handles the
 	// actual respawn, this is purely cosmetic).
 	UFUNCTION(BlueprintCallable, Category = "QR|UI")
-	void StartCountdown(float RespawnSeconds);
+	void StartCountdown(float RespawnSeconds, bool bFallen = false);
+
+	// Down, and a friend is there: how long it takes them. An empty name = nobody now, Left seconds to go.
+	void ShowHelp(const FString& Name, float Seconds, float Left);
 
 protected:
 	virtual TSharedRef<SWidget> RebuildWidget() override;
@@ -47,6 +50,16 @@ private:
 	UPROPERTY()
 	TObjectPtr<UTextBlock> CountdownText = nullptr;
 
+	UPROPERTY()
+	TObjectPtr<UTextBlock> Heading = nullptr;
+
+	UPROPERTY()
+	TObjectPtr<UTextBlock> Title = nullptr;
+
+	void TickDown(float DeltaTime, int32 Seconds);
+	bool bDown = false;       // a friend may still come (co-op)
+	FString HelperName;
+	float GiveUpHeld = 0.f;
 	double StartTime = 0.;
 	float Duration = 0.f;
 	int32 LastSeconds = -1;

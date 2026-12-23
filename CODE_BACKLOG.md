@@ -93,27 +93,27 @@ When a line changes, update it here in the same commit.
 
 Details, sources and proposals: `Audits/2026-12-22/38_last_sweep.md`.
 
-- [ ] 9.1 **Difficulty**: a difficulty setting.
-- [ ] 9.2 **Lying prone**: lying prone.
-- [ ] 9.3 **Downed in co-op, lost days**: co-op downed state: a team-mate gets you up, bleeding out, and a lost day when all are down.
-- [ ] 9.4 **Changing the keys, controller**: changing the keys, and playing with a controller.
-- [ ] 9.5 **Voss comes himself**: voss never comes himself: the Concordat's anger is counted and read by nothing.
-- [ ] 9.6 **Dangerous country**: dangerous country is only dangerous when the weather is bad.
-- [ ] 9.7 **Wrecks picked clean**: others reach the wrecks first: sites get picked clean as days pass.
-- [ ] 9.8 **Spare magazines**: spare magazines are not things.
-- [ ] 9.9 **Water for the colony**: the colony never needs water.
-- [ ] 9.10 **Traits and former trades**: personal traits and former trades of colonists.
-- [ ] 9.11 **What the camp stands for**: what people believe in, and what the camp stands for, has no effect inside the camp.
-- [ ] 9.12 **Conditions of heads, memorial**: a leader's bad days: the named leader conditions.
-- [ ] 9.13 **Illness that spreads, sickbed, latrine**: sickness does not come from dirt, crowding or a sick neighbour, and there is no sick room.
-- [ ] 9.14 **Homes that differ**: housing is a yes or no: no better beds, no comfort.
-- [ ] 9.15 **People to find, people drawn to the camp**: no people out in the world to find, and nobody drawn by a camp that does well.
-- [ ] 9.16 **Small studies: a choice of three**: small studies are a fixed shop list, not a choice of three.
-- [ ] 9.17 **Camps with people in them, the capital and Voss**: other camps and the capital are empty: nobody lives in them, nobody defends them.
-- [ ] 9.18 **Prisoners, captives, commanders**: prisoners, captives to free, people who surrender, commanders to capture or win over.
-- [ ] 9.19 **Stairs, ladder, better walls in place**: no stairs or ladder for the upper floor, and no piece can be upgraded.
-- [ ] 9.20 **Wear and breakdown of machines**: machines, benches and power pieces wear and break down (maintenance debt).
-- [ ] 9.21 **Routes between depots, animals in harness, cart**: nobody hauls between distant places by themselves.
+- [x] 9.1 (report 44) **Difficulty**: a difficulty setting.
+- [x] 9.2 (report 44) **Lying prone**: lying prone.
+- [x] 9.3 (report 44) **Downed in co-op, lost days**: co-op downed state: a team-mate gets you up, bleeding out, and a lost day when all are down.
+- [x] 9.4 (report 44) **Changing the keys, controller**: changing the keys, and playing with a controller.
+- [x] 9.5 (report 44) **The Director's guard**: Imrie never sends anybody himself: the Concordat's anger is counted and read by nothing.
+- [x] 9.6 (report 44) **Dangerous country**: dangerous country is only dangerous when the weather is bad.
+- [x] 9.7 (report 44) **Wrecks picked clean**: others reach the wrecks first: sites get picked clean as days pass.
+- [x] 9.8 (report 44) **Spare magazines**: spare magazines are not things.
+- [x] 9.9 **Water for the colony**: the colony never needs water. (report 39)
+- [x] 9.10 **Traits and former trades**: personal traits and former trades of colonists. (report 40)
+- [x] 9.11 **What the camp stands for**: what people believe in, and what the camp stands for, has no effect inside the camp. (report 40)
+- [x] 9.12 **Conditions of heads, memorial**: a leader's bad days: the named leader conditions. (report 40)
+- [x] 9.13 **Illness that spreads, sickbed, latrine**: sickness does not come from dirt, crowding or a sick neighbour, and there is no sick room. (report 39)
+- [x] 9.14 **Homes that differ**: housing is a yes or no: no better beds, no comfort. (report 39)
+- [x] 9.15 **People to find, people drawn to the camp**: no people out in the world to find, and nobody drawn by a camp that does well. (report 40)
+- [x] 9.16 **Small studies: a choice of three**: small studies are a fixed shop list, not a choice of three. (report 40)
+- [x] 9.17 **Camps with people in them, the capital and Imrie**: other camps and the capital are empty: nobody lives in them, nobody defends them. (report 41)
+- [x] 9.18 **Prisoners, captives, commanders**: prisoners, captives to free, people who surrender, commanders to capture or win over. (report 41)
+- [x] 9.19 (report 42) **Stairs, ladder, better walls in place**: no stairs or ladder for the upper floor, and no piece can be upgraded.
+- [x] 9.20 (report 42) **Wear and breakdown of machines**: machines, benches and power pieces wear and break down (maintenance debt).
+- [x] 9.21 (report 43) **Routes between depots, animals in harness, cart**: nobody hauls between distant places by themselves.
 - [ ] 9.22 **Trial beds, more crops**: only two crops: trial beds for unknown plants, then growing the safe ones.
 - [ ] 9.23 **Five plants, three that act**: five plants of the design do not exist, and three existing ones do not do what they should.
 - [ ] 9.24 **Posts that wake again, camps that found, move and join**: other camps do nothing to each other and never move, grow a second place or dig in.

@@ -7,6 +7,7 @@
 #include "QRFramePiece.h"
 #include "QRCampProgress.h"
 #include "QRGameMode.h"
+#include "QRLandDangers.h"
 #include "QRNightDirector.h"
 #include "QRLastNightRules.h"
 #include "QRStoryDirector.h"
@@ -84,6 +85,11 @@ void AQRCharacter::TickFirstNight(float DeltaSeconds)
 		Bad.Taint=Out.Taint;
 		Exposure->Feel(Bad,1.6f,Sky==QRWeather::ESky::VentEruption ? QRAir::EFrom::Vents : QRAir::EFrom::Dust);   // said again every second
 	}
+	// Cold and bad air of the land itself. A fire keeps the cold off, a roof
+	// half of it; neither helps against the air in a sinkhole.
+	FQRDangers Ground=UQRLandDangers::At(GetWorld(),Here);
+	Ground.Cold*=bFire ? 0.f : bCover ? .5f : 1.f;
+	if (Exposure && Ground.Any()) Exposure->Feel(Ground,1.6f,QRAir::EFrom::Room);
 	if (Out.Thirst>1.f)
 		Survival->Thirst=FMath::Max(0.f,Survival->Thirst-(Out.Thirst-1.f)*Survival->ThirstDrainPerSecond*Elapsed);
 	// The belt at the rim blows its dust into everything too.

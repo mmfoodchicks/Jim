@@ -404,7 +404,12 @@ bool UQRWeaponComponent::ReachForRounds()
 	UQRItemInstance* Deep = Mine && !IsAmmoFree()
 		? Mine->DeepRounds(QRWeaponKinds::Id(Kind), QRWeaponKinds::Load(Kind)) : nullptr;
 	if (!Deep) return false;
-	Mine->ReachFor(Deep, [this] { TGuardValue<bool> Got(bRoundsOut, true); BeginReload(); });
+	Mine->ReachFor(Deep, [this]
+	{
+		TGuardValue<bool> Got(bRoundsOut, true);
+		TGuardValue<bool> Loose(bLooseOnly, true);
+		BeginReload();
+	});
 	return true;
 }
 
@@ -472,6 +477,7 @@ void UQRWeaponComponent::DoLoadAmmo(FName AmmoKind, bool bSayIt)
 	{
 		if (UQRItemInstance* Gun = BoundItem.Get()) Gun->LoadedRounds = 0;
 		WeaponState = EQRWeaponState::Empty;
+		TGuardValue<bool> Loose(bLooseOnly, true);
 		BeginReload();
 	}
 	OnAmmoChanged.Broadcast(CurrentAmmo);

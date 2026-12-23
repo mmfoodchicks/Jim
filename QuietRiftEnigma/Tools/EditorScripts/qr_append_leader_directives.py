@@ -568,6 +568,25 @@ OFFERED = {
         "Good will goes stale like bread. Trade with them, or give them something, twice. Then it is worth calling a word.",
         (4, .3, 0, 0), (1, 3, 1), "",
         "Of the terms on the sheet, trade is the one a request can ask for. A treaty is made at their gate when they offer one."),
+    # Since the camp has water, sickbeds and a memorial (Audits/2026-12-22/39, 40).
+    "MEDICAL_004": (
+        "Sick >= 1", "Level Living:Sickbed >= 1 and Level Living:Latrine >= 1", "Roster >= 5",
+        "A sickbed; A latrine",
+        "They're coughing on each other in there. Give me a bed for the sick ones, and dig a latrine. Away from the fire, please.",
+        (8, .6, 48, 0), (1, 3, 0), "",
+        "Quarantine is the sickbed: whoever lies in it passes nothing on. Tools and food are not kept apart."),
+    "MEDICAL_011": (
+        REVIEW, "Level Living:Sickbed >= 2 and Level Living:Latrine >= 1 and Level Living:Cask >= 1 and Peak Kept:Medical >= 10", "Living:Sickbed >= 1 and Roster:Medic >= 1",
+        "Sickbeds; A latrine; A cask or rain catcher; Medicine in a Medical Store",
+        "I've stitched people up on a crate since we landed. I want two sickbeds, a latrine and a cask, and ten pieces of medicine on the shelf.",
+        (3, .3, 0, 0), (3, 4, 1), "RetireCondition",
+        "The med station is the sickbeds and the Medical Store together."),
+    "CIVIC_010": (
+        "Living:Unmourned >= 1", "Level Living:Memorial >= 1 and Count Services >= 1", "Living:Unmourned >= 1",
+        "A memorial; A service for the dead",
+        "There are people buried out there and no stone. I want one with their names on it, and an hour of everybody's day.",
+        (6, .5, 0, 48), (0, 4, 0), "",
+        "The service is held with F at the memorial, by day. It ends grief at once."),
 }
 
 # Rows that stay out, whose old reason names something the game has by now.
@@ -584,10 +603,8 @@ REASONS = {
     "MILITARY_010": "nobody is taken captive and nobody changes sides",
     "LOGISTICS_002": "nothing to stage: a bench draws from every store in reach and from the pack at no loss",
     "LOGISTICS_008": "camps trade through an envoy at the gate; there is no convoy to plan",
-    "LOGISTICS_010": "newcomers arrive with a job, there is no quarantine, and LD_CIVIC_002 asks for the bunks",
+    "LOGISTICS_010": "newcomers arrive with a job and in good health, and LD_CIVIC_002 asks for the bunks",
     "LOGISTICS_011": "no caravan route: one person pulls a sled, and nobody is sent along a route with one",
-    "MEDICAL_004": "no quarantine bed, and tools or water are not kept apart",
-    "MEDICAL_011": "no med station or quarantine to build",
     "CIVIC_004": "rations are the same for everybody and nobody hoards",
     "CIVIC_006": "answered at the gate itself when a group arrives (UQRNeighbourDirector)",
     "CIVIC_007": "nobody of the camp steals or sabotages",
@@ -595,7 +612,6 @@ REASONS = {
     "ENGINEER_008": "a bench does not wear and takes no calibration part",
     "RESEARCH_014": "a core is studied or used like any other find: nobody asks how it should be handled",
     "FARMER_011": "there is no seed vault, and only two crops can be sown",
-    "CIVIC_010": "there is no memorial to build and no service to hold",
     "CIVIC_011": "the camp has no council on what it wants to be; its course is chosen in the main story",
 }
 

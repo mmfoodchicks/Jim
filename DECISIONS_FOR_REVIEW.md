@@ -1,0 +1,104 @@
+# Decisions for you to review
+
+You asked on 23 December 2026 to make all recommended changes and log them, so that
+you can decide later. Every row has a number. Tell me "change P3" or "P3: make it
+30 seconds" and I do it. A row you say nothing about stays as it is.
+
+"Where" names the file for each number, under `QuietRiftEnigma/Source/QuietRiftEnigma/`
+unless another path is given. None of this has been built in Unreal or played, so the
+numbers in particular are first guesses.
+
+## N. Names and words
+
+The four marked "you chose" are your own answers from 23 December, listed so that
+everything is in one place.
+
+| No. | Before | Now | Where |
+|---|---|---|---|
+| N1 | Director Harlan Voss | Director Graeme Imrie, Scottish, about 64 (you chose) | `Public/QRDirectorName.h` and the texts |
+| N2 | Ship's crew: Dr. Adaeze Okafor, SFC Marisol Reyes, Lt. Priya Raman, Callum Hollis, Ezra Lindqvist, Dorian Kessler, Dr. Hana Sato and a name in the notes | Dr. Ngozi Umeh, SFC Ivelisse Matos, Lt. Sahana Bhat, Callum Docherty, Isak Forsgren, Olivier Claes, Dr. Tomoko Onodera, N. Sayegh (you chose) | `PROLOGUE_DESIGN.md` 2 |
+| N3 | The moon Tharsis IV | Semele (you chose) | texts everywhere |
+| N4 | Two lists of villagers' names | both replaced (you chose). Twenty people for the starter village, 24 first names for later arrivals that women and men both have | `Tools/EditorScripts/qr_spawn_starter_village.py`, `Public/QRCampRules.h` |
+| N5 | Names for dogs, penned animals and the character creator from the usual lists | 12 dog names, 36 for pen animals, 20 for the creator, chosen the same way | `Public/Wildlife/QRDogFollow.h`, `Private/QRMountPen.cpp`, `QRLookRules.h` |
+| N6 | Dialogue, notes, missions, camp talk in one voice | rewritten under your No AI Tells directive. Every line old beside new: `Docs/Writing/TEXT_CHANGES_2026-12-23.md` | the files named there |
+| N7 | Item cards showed "(auto-seeded)" or a developer's note, cut at 55 characters | one or two plain sentences for each of the 512 items | `Content/QuietRift/Data/DT_ItemText.csv` |
+| N8 | 22 research projects showed recipe codes | plain descriptions | `Content/QuietRift/Data/DT_TechNodes.csv`, column Notes |
+| N9 | Mission title "Extraction, Not Victory" | kept: it is the title in your design sheet, though the directive speaks against the form | `QRStoryRules.h` |
+
+## P. The player (report 44)
+
+| No. | Before | Now | Other way | Where |
+|---|---|---|---|---|
+| P1 | One difficulty | Easy, Normal, Hard: 0.85, 1 and 1.15 times the danger (your Math Bible's numbers) | a wider spread | `Private/QRDifficultyRules.h` |
+| P2 | Difficulty fixed | the host can change it in the pause menu | only at the start | `QRPauseMenuWidget.cpp` |
+| P3 | No lying down | Z, down in 0.9 s, crawling at 0.9 m/s | faster | `Public/QRProneRules.h` |
+| P4 | Co-op: back at the start after 3.5 s | lying hurt for 180 s, helped up in 12 s; Easy 225 s, Hard 135 s | shorter | `Private/QRDownedRules.h` |
+| P5 | Dying cost nothing | when nobody is up: Easy 1, Normal 1.5, Hard 2 days pass, the camp lives on 55 %, spirits fall by 8 a day. Without a camp 12 hours. Creative costs nothing | no lost days alone | `WipeHours`, same file |
+| P6 | Fixed keys | every key can be changed, a taken key changes places | refuse a taken key | `Source/QRUI/Public/QRKeyRules.h` |
+| P7 | No controller | layout of an Xbox pad, the stick moves a pointer in menus | menus you step through | same file, column Pad |
+| P8 | The capital's anger did nothing | at 40 Imrie warns, at 75 he says it again, 10 hours later 4 to 9 guards come and don't turn back | milder, or no guard | `Private/QRVossRules.h` |
+| P9 | Vents, ice and iron ground were only scenery | steam blasts for 17 health a second, cold round Ice Tunnels, bad air in sinkholes, a map and red dot that wander over iron | only a warning | `Private/QRLandRules.h` |
+| P10 | Wrecks waited for you for ever | half of what lies open is gone after 20 days, after 8 near salvagers. Keys, locked rooms, story parts stay | slower, or off (`PerDay` = 0) | `Private/QRScavengedRules.h` |
+| P11 | Loose rounds went in at the gun's full speed | 0.15 s for each loose round on top (30 rounds: 6.9 s instead of 2.4 s); a filled spare magazine 1.2 to 2 s | old speed for loose rounds | `Source/QRItems/Public/QRMagazineRules.h` |
+| P12 | Magazines were a word | four new items; colonists and creative do without them | colonists too | same file |
+
+## C. The camp and its people (reports 39 and 40)
+
+| No. | Decided | Other way | Where |
+|---|---|---|---|
+| C1 | Everybody in the camp needs 3 L of water a day. Cask 160 L, rain catcher 60 L | other amounts; the design gives none | `Private/QRWellRules.h` |
+| C2 | Four days of water in the wreck's tank, for old saves too | thirst from the first day | `GraceDays` |
+| C3 | Thirst never kills a colonist: health stops at 35, pace at 70 % | they can die of it | `HealthFloor`, `Pace` |
+| C4 | Raw water makes 8 % of those who drink it queasy. Dew gives 14 L of clean water a day, acid rain must be boiled | no risk | `RawSickChance`, `DewPerHour` |
+| C5 | Creative worlds need no water | the same need everywhere | `UQRCampLife::WaterDay` |
+| C6 | New pieces: Water Cask, Rain Catcher, Latrine, Sickbed, Mess Table, Proper Bed, Memorial | | `QRCampPiece.cpp`, `QRFramePiece.cpp` |
+| C7 | Homes have four grades: rest 90 to 120 %, mood -2 to +4 | all alike | `Private/QRHomeRules.h` |
+| C8 | Camp fever: 35 % a day at the very worst, none in a camp of four, ten safe days after it. Players can catch and carry it | wounds and bad food only | `Public/QRFeverRules.h` |
+| C9 | Quarantine is the sickbed. Tools and food are not kept apart | build that as well | report 39 |
+| C10 | A person's traits, opinions and former trade follow from the name | rolled once and saved | `Private/QRTraitRules.h` |
+| C11 | Nine bad states of the heads of the camp, with our own effects and hours. "Favoritism" is left out | build quarrels between two people first | `Private/QRStrainRules.h` |
+| C12 | An unanswered request costs that person 5 % pace, 15 % at most, for two days | no effect | same file |
+| C13 | A memorial gives +2 to +6 morale once for each group of dead | a grave for each | same file |
+| C14 | What the camp stands for: eight scales that move with what you do, 1.5 % forgotten a day. A person who disagrees is in a worse mood (+8 to -10) and may leave | mood only | `Private/QRCreedRules.h` |
+| C15 | Survivors to find at 40 % of the wrecks farther than 350 m, five in a world | more, or none | `Private/QRFindRules.h` |
+| C16 | Strangers come to a camp that does well: two at a time, 20 % a day at best, never above 24 people | off | same file |
+| C17 | People at the start: 8, 7, 6 or 5 for 1, 2, 3 or 4 players. Those too many whom nobody has talked to leave in the first night | always 8 | `QRFind::Starters` |
+| C18 | Small studies: three to choose from, one changes each day | three new ones a day | `Private/QRStudyRules.h` |
+
+## A. Other camps, prisoners (report 41)
+
+| No. | Decided | Other way | Where |
+|---|---|---|---|
+| A1 | Imrie stands at the garrison camp with two guards | a room in the capital, which needs a building | `Public/QRCampHomeRules.h` |
+| A2 | If he is killed or held the raids go on, badly planned, until the garrison is beaten | his end is the end of the raids | `Decided`, same file |
+| A3 | He can be taken prisoner and can agree to leave us alone. Hurting one of his people breaks that. He never joins us | he can only die; or he does join after a long time | `Public/QRCaptiveRules.h` |
+| A4 | Splinter camps and the Concordat shoot at sight, others only when attacked, and forgive after 6 hours | camps that dislike us shoot as well | `ShootsAtSight`, `ProvokedHours` |
+| A5 | Driving out a raiders' camp: morale +4, trust +4. A camp that never raided us: -8 and -12 | no price | `RaidersOutMorale` and below |
+| A6 | Four prisoners at most. They eat, don't work and have no cell. Without a guard 2 in 10 get away in a night | cells and work, which need models and a pose | `QRCaptiveRules.h` |
+| A7 | A raider joins after about 3 days, a commander after 5 to 7, a leader after 10 | slower | `PerDay`, `WonAt` |
+| A8 | Killing somebody who gave up: morale -6, trust -10 with every camp | a higher price | `KilledMorale`, `KilledTrust` |
+| A9 | Prisoners are asked questions. There is no torture in the game | a harsh choice with a price in morale | `Private/QRCaptiveDirector.cpp` |
+| A10 | Prisoners can give two of the leads to Obscura | none | `MostLeads` |
+
+## B. Building and upkeep (report 42)
+
+| No. | Decided | Other way | Where |
+|---|---|---|---|
+| B1 | A ladder takes you to its other end with one press. Villagers and raiders can't use one | an animated climb, for everybody | `QRFramePiece.cpp`, `Private/QRStairs.cpp` |
+| B2 | Stairs need no research, a ladder needs Cordage | research for both | `BetterOf` |
+| B3 | Building a better wall in place costs its full price and gives back half of the old one | pay the difference, as the design says | `GiveBack` in `QRBuildModeComponent.cpp` |
+| B4 | Four grades of wall: timber, stone, steel, composite | the design's six | `Public/QRDefenceRules.h` |
+| B5 | Raiders rob a store on the upper floor from below | only by the stairs | `QRDefenceDirector.cpp` |
+| B6 | Each machine wears by itself. The first 25 % cost nothing, a repair takes off 80 % and needs 2 or 3 parts | one number for the whole base, as in the design | `Source/QRLogistics/Public/QRUpkeepRules.h` |
+| B7 | Fastener Sets and Fuse Link Packs are the spare parts | an item of its own | `PieceWants`, `BenchWants` |
+
+## R. Rules I work by
+
+| No. | How I read it |
+|---|---|
+| R1 | Three Opus (I am one of them) and the one Fable while it is code. When the models start: two Opus, I am one, and the Fable only reviews |
+| R2 | No models, textures or Blender before all code is done. What is missing is in `ART_NEEDED.md` |
+| R3 | A new named character only with your word. People the game makes up take a first name from the lists of N4 |
+
+Routes, crops, plants and the new kinds of place (report 43) are still being written.
+Their decisions come here as section W.

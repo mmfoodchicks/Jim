@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Components/ActorComponent.h"
+#include "QRProneRules.h"
 #include "QRFPViewComponent.generated.h"
 
 class UCameraComponent;
@@ -93,6 +94,10 @@ public:
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "FP View")
 	float CrouchedEyeHeight = 30.0f;
+
+	// Lying flat: against the middle of the capsule as well, a little below it.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "FP View")
+	float ProneEyeHeight = QRProne::EyeHeight();
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "FP View",
 		meta = (ClampMin = "0.5", ClampMax = "30"))

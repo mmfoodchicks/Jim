@@ -18,6 +18,11 @@ class CabinPlans(unittest.TestCase):
         exec(compile(tree, str(source), "exec"), functions)
         cpp = (ROOT / "Source/QuietRiftEnigma/Private/QRFramePiece.cpp").read_text(encoding="utf8")
         plans = re.findall(r'TEXT\("(BLD_\w+)"\),Kind::(\w+),TEXT\("[^"]+"\),(\d+)', cpp)
+        # Stairs, ladder and the better materials have a price list of their own
+        # (test_progression.py compares it with GATE_PIECES).
+        own = set(re.findall(r'\{TEXT\("(BLD_\w+)"\),TEXT\("\w*"\),TEXT\("/Game/', cpp))
+        self.assertEqual(len(own), 8)
+        plans = [plan for plan in plans if plan[0] not in own]
         self.assertEqual(len({key for key, _, _ in plans}), 13)
         for key, kind, quantity in plans:
             with self.subTest(piece=key):

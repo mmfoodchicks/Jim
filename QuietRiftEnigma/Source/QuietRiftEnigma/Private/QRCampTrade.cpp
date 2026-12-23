@@ -1,5 +1,7 @@
 #include "QRFactionCamp.h"
 #include "QRArrowEffects.h"
+#include "QRCampLife.h"
+#include "QRCreedRules.h"
 #include "QRCampFood.h"
 #include "QRCampSimComponent.h"
 #include "QRCharacter.h"
@@ -326,8 +328,9 @@ FString AQRFactionCamp::Bargain(AQRCharacter* Player, TArray<FQRTradeLine>& Tabl
 	const float Won = QRTrade::TradeTrust(Yours, TradeToday);
 	TradeToday += Won;
 	ChangeTrust(Won);
+	if (UQRCampLife* Life = Won > 0.0f ? UQRCampLife::Get(this) : nullptr) Life->Deed(QRCreed::EDeed::Traded);
 	bDone = true;
-	return bOver ? TEXT("Done. Your pack is full, so the rest lies at your feet.") : TEXT("Done. Fair is fair.");
+	return bOver ? TEXT("Done. Your pack is full, so the rest lies at your feet.") : TEXT("Done.");
 }
 
 
@@ -337,7 +340,7 @@ FString AQRFactionCamp::TakeGift(AQRCharacter* Player, TArray<FQRTradeLine>& Tab
 	UQRInventoryComponent* Pack = Player->Inventory;
 	for (const FQRTradeLine& L : Table)
 	{
-		if (L.bTheirs) return TEXT("Put theirs back first. A gift asks for nothing.");
+		if (L.bTheirs) return TEXT("Put theirs back first, if this is a gift.");
 		float PersonDays = 0.0f;
 		const UQRItemInstance* Item = QRCampShelf::Stack(Pack, L.Item);
 		if (HelpFrom(Item, L.Count, PersonDays) < QRCamp::Stores) continue;
@@ -377,6 +380,6 @@ FString AQRFactionCamp::TakeGift(AQRCharacter* Player, TArray<FQRTradeLine>& Tab
 	AidToday += Won;
 	ChangeTrust(Won);
 	bDone = true;
-	return Won > 0.0f ? TEXT("They needed that. They will not forget it.")
+	return Won > 0.0f ? TEXT("They needed that.")
 		: TEXT("They thank you. Today it was more than they needed.");
 }

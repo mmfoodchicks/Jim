@@ -543,7 +543,9 @@ EQRReloadResult UQRWeaponComponent::BeginReload()
 	}
 	// F10-5: never charge rounds (or play a reload) into a full magazine.
 	if (CurrentAmmo >= MagazineCapacity) return EQRReloadResult::Full;
-	if (!IsAmmoFree() && CountKind(GetLoadedKind()) <= 0)
+	// A spare magazine goes in whole, whatever kind of round is in it.
+	UQRItemInstance* Spare = IsAmmoFree() || bLooseOnly ? nullptr : FindSpare();
+	if (!Spare && !IsAmmoFree() && CountKind(GetLoadedKind()) <= 0)
 	{
 		// None left of this kind. An empty gun takes the next one; what is
 		// still in the magazine is not mixed with another.
@@ -553,8 +555,19 @@ EQRReloadResult UQRWeaponComponent::BeginReload()
 		SetKind(Next);
 		Notice(FText::Format(NSLOCTEXT("QR", "AmmoNextKind", "Loading {0}."), KindName(Next)));
 	}
-	if (!bRoundsOut && ReachForRounds()) return EQRReloadResult::Started;
+	if (!bRoundsOut && Spare)
+	{
+		UQRInventoryComponent* Mine = Pack();
+		if (Mine && Mine->ReachSeconds(Spare) > 0.0f)
+		{
+			Mine->ReachFor(Spare, [this] { TGuardValue<bool> Got(bRoundsOut, true); BeginReload(); });
+			return EQRReloadResult::Started;
+		}
+	}
+	else if (!bRoundsOut && ReachForRounds()) return EQRReloadResult::Started;
 	WeaponState = EQRWeaponState::Reloading;
+	bSwapping = Spare != nullptr;
+	SwapFor = Spare;
 	if (IsFirearm()) Multicast_PlayReloadFX();
 
 	// Complete the reload after ReloadTimeSeconds. A reload-animation
@@ -563,7 +576,7 @@ EQRReloadResult UQRWeaponComponent::BeginReload()
 	{
 		W->GetTimerManager().SetTimer(ReloadTimerHandle, this,
 			&UQRWeaponComponent::HandleReloadTimerElapsed,
-			FMath::Max(0.05f, ReloadTimeSeconds), false);
+			FMath::Max(0.05f, SecondsToReload()), false);
 	}
 	else
 	{
@@ -606,6 +619,17 @@ void UQRWeaponComponent::CompleteReload()
 		return;
 	}
 
+	if (bSwapping)
+	{
+		// Dropped in the meantime: nothing goes in.
+		UQRItemInstance* Magazine = SwapFor.Get();
+		bSwapping = false;
+		SwapFor.Reset();
+		if (Magazine && CarriesItem(Magazine)) SwapIn(Magazine);
+		else FinishReload(CurrentAmmo);
+		return;
+	}
+
 	// Survival: load only what is carried of this kind (min(missing, carried)).
 	const FName Id = GetReloadAmmoId();
 	UQRInventoryComponent* Inv = GetOwner() ? GetOwner()->FindComponentByClass<UQRInventoryComponent>() : nullptr;
@@ -624,6 +648,8 @@ void UQRWeaponComponent::CancelReload()
 		W->GetTimerManager().ClearTimer(JamTimerHandle);
 	}
 	bClearingJam = false;
+	bSwapping = false;
+	SwapFor.Reset();
 	if (WeaponState == EQRWeaponState::Reloading)
 	{
 		WeaponState = CurrentAmmo > 0 ? EQRWeaponState::Ready : EQRWeaponState::Empty;

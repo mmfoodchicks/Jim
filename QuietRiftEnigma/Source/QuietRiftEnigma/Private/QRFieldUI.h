@@ -2,6 +2,7 @@
 
 #include "Blueprint/WidgetTree.h"
 #include "QRFieldGeometry.h"
+#include "QRKeys.h"
 #include "Components/ScrollBox.h"
 #include "Components/Border.h"
 #include "Components/Button.h"
@@ -69,7 +70,7 @@ namespace QRFieldUI
 	{
 		UTextBlock* T = Tree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
 		Type(T,Size,Tint,Tracking);
-		T->SetText(FText::FromString(Copy));
+		T->SetText(FText::FromString(QRKeys::Say(Copy)));
 		Box->AddChildToVerticalBox(T)->SetPadding(FMargin(0,0,0,Below));
 		return T;
 	}
@@ -182,7 +183,7 @@ namespace QRFieldUI
 		Style(B,Well,18,10);
 		UTextBlock* Text = Tree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
 		Type(Text,15,Paper);
-		Text->SetText(FText::FromString(Label));
+		Text->SetText(FText::FromString(QRKeys::Say(Label)));
 		Text->SetAutoWrapText(true);
 		CastChecked<UButtonSlot>(B->AddChild(Text))->SetHorizontalAlignment(HAlign_Fill);
 		if (Out) *Out=Text;

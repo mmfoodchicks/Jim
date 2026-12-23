@@ -55,8 +55,8 @@ namespace QRMorale
 
 	// What a person holds against the camp, the heaviest first. A warning
 	// names the first; putting that right is enough to make them stay.
-	enum Cause : std::uint8_t { NoCause=0, Hungry=1, Hurt=2, Worn=4, NoBed=8, Disorder=16, Raids=32 };
-	inline constexpr Cause ByWeight[]={ Hungry, Raids, Hurt, Worn, NoBed, Disorder };
+	enum Cause : std::uint8_t { NoCause=0, Hungry=1, Hurt=2, Worn=4, NoBed=8, Disorder=16, Raids=32, Thirsty=64, Beliefs=128 };
+	inline constexpr Cause ByWeight[]={ Hungry, Thirsty, Raids, Hurt, Worn, NoBed, Beliefs, Disorder };
 	constexpr Cause Heaviest(std::uint8_t All)
 	{
 		for (const Cause One : ByWeight) if (All&One) return One;
@@ -72,6 +72,8 @@ namespace QRMorale
 		case NoBed:    return "there is no bed for me";
 		case Disorder: return "the heads change every other day";
 		case Raids:    return "I run from every raid, and there is always another one";
+		case Thirsty:  return "there is nothing to drink";
+		case Beliefs:  return "I don't agree with what this camp does";
 		default:       return "I have stopped believing in this place";
 		}
 	}
@@ -86,6 +88,8 @@ namespace QRMorale
 		case NoBed:    return "Give them a bunk";
 		case Disorder: return "Leave the heads in their offices";
 		case Raids:    return "Beat a raid off, and give them a safe room to sit it out in";
+		case Thirsty:  return "Fill a Water Cask or build a Rain Catcher";
+		case Beliefs:  return "Do something they care about";
 		default:       return "Raise the mood of the camp";
 		}
 	}

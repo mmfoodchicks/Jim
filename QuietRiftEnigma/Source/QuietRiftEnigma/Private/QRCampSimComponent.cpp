@@ -1,4 +1,5 @@
 #include "QRCampSimComponent.h"
+#include "QRCampHomeRules.h"
 #include "QRDefenceDirector.h"
 #include "QRFactionCamp.h"
 #include "QRRaidRules.h"
@@ -66,7 +67,8 @@ void UQRCampSimComponent::AdvanceGameHours(float DeltaGameHours)
 	// have spare population to train.
 	// Deployed raiders are neither spare nor garrison (S4-P3).
 	const int32 SpareCivilians = State.Population - State.MilitaryStrength - State.DeployedMilitary;
-	if (State.Resources >= ResourcesPerSoldier && SpareCivilians > 0)
+	TrainPauseHours = FMath::Max(0.0f, TrainPauseHours - DeltaGameHours);
+	if (State.Resources >= ResourcesPerSoldier && SpareCivilians > 0 && TrainPauseHours <= 0.0f)
 	{
 		const int32 NewSoldiers = FMath::Min(
 			static_cast<int32>(State.Resources / ResourcesPerSoldier),
@@ -238,9 +240,36 @@ bool UQRCampSimComponent::ForceLaunchRaid(bool bSkipMarch)
 }
 
 
+bool UQRCampSimComponent::LaunchGuard(int32 Many, float Share)
+{
+	FVector Target;
+	if (Many <= 0 || State.MilitaryStrength < Many || !FindRaidTargetLocation(Target)) return false;
+	// Borrow the ordinary launch: only its size and its nerve differ.
+	const float Size = RaidSizeScale;
+	const bool bWere = bForceFanaticTier;
+	RaidSizeScale     = (Many + 0.5f) / FMath::Max(KINDA_SMALL_NUMBER, State.MilitaryStrength * MilitaryRaidCommitment);
+	bForceFanaticTier = true;
+	LaunchRaid(Target, ComputeMarchHours(Target) * FMath::Clamp(Share, 0.1f, 1.0f));
+	RaidSizeScale     = Size;
+	bForceFanaticTier = bWere;
+	return true;
+}
+
+
 void UQRCampSimComponent::ModifyHostility(float Delta)
 {
 	State.Hostility = FMath::Clamp(State.Hostility + Delta, 0.0f, 1.0f);
+}
+
+
+void UQRCampSimComponent::LoseAtHome(bool bSoldier)
+{
+	if (bSoldier) State.MilitaryStrength = FMath::Max(0, State.MilitaryStrength - 1);
+	State.Population = FMath::Max(State.MilitaryStrength + State.DeployedMilitary, State.Population - 1);
+	TrainPauseHours  = QRCampHome::TrainPauseHours;
+	// They have other things to do than to raid now.
+	State.HoursSinceLastRaid   = FMath::Min(State.HoursSinceLastRaid, 0.0f);
+	State.HoursSinceLastDefeat = 0.0f;
 }
 
 

@@ -71,7 +71,7 @@ namespace QRDepot
 		{"FOD_",Where::Begins,Kind::Pantry}, {"MAT_BULK_MEAT",Where::Begins,Kind::Pantry},
 		{"RAW_GRAIN",Where::Begins,Kind::Pantry}, {"RAW_SALT",Where::Begins,Kind::Pantry},
 		{"MED_",Where::Begins,Kind::Medical}, {"RAW_HERB",Where::Begins,Kind::Medical},
-		{"WPN_",Where::Begins,Kind::Armory}, {"AMO_",Where::Begins,Kind::Armory}, {"ATT_",Where::Begins,Kind::Armory},
+		{"WPN_",Where::Begins,Kind::Armory}, {"AMO_",Where::Begins,Kind::Armory}, {"ATT_",Where::Begins,Kind::Armory}, {"MAG_",Where::Begins,Kind::Armory},
 		{"ARM_",Where::Begins,Kind::Armory}, {"KIT_",Where::Begins,Kind::Armory}, {"_VEST",Where::Ends,Kind::Armory},
 		{"_BARDING",Where::Ends,Kind::Armory}, {"CLEANING_KIT",Where::Ends,Kind::Armory},
 		{"REF_",Where::Begins,Kind::Research}, {"TEC_",Where::Begins,Kind::Research}, {"REM_",Where::Begins,Kind::Research},

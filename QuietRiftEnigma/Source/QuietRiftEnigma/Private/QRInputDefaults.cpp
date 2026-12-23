@@ -1,5 +1,6 @@
 #include "QRInputDefaults.h"
 #include "QRCharacter.h"
+#include "QRKeys.h"
 #include "EnhancedInputSubsystems.h"
 #include "InputAction.h"
 #include "InputMappingContext.h"
@@ -46,6 +47,8 @@ void UQRInputDefaults::Apply(AQRCharacter* Character)
 	if (!Character->CraftAction)      Character->CraftAction      = MakeAction(Character, "IA_Craft_RT",      EInputActionValueType::Boolean);
 	if (!Character->AmmoTypeAction)   Character->AmmoTypeAction   = MakeAction(Character, "IA_AmmoType_RT",   EInputActionValueType::Boolean);
 	if (!Character->WhistleAction)    Character->WhistleAction    = MakeAction(Character, "IA_Whistle_RT",    EInputActionValueType::Boolean);
+	if (!Character->ProneAction)      Character->ProneAction      = MakeAction(Character, "IA_Prone_RT",      EInputActionValueType::Boolean);
+	if (!Character->NightAction)      Character->NightAction      = MakeAction(Character, "IA_Night_RT",      EInputActionValueType::Boolean);
 	if (!Character->LightAction)      Character->LightAction      = MakeAction(Character, "IA_Light_RT",      EInputActionValueType::Boolean);
 
 	if (Character->HotbarSlotActions.Num() < 9) Character->HotbarSlotActions.SetNum(9);
@@ -59,25 +62,26 @@ void UQRInputDefaults::Apply(AQRCharacter* Character)
 		}
 	}
 
-	// Apply runs from both BeginPlay and SetupPlayerInputComponent. A
-	// second NewObject with the same outer + name re-constructs the live
-	// context in place while the input subsystem still holds it, so if
-	// the runtime context already exists, just (re)register it and stop.
-	// The actions it maps are only ever created when null above, so the
-	// existing context still points at the right ones.
-	if (UInputMappingContext* Existing = FindObject<UInputMappingContext>(Character, TEXT("IMC_QR_Runtime")))
+	// Apply runs from BeginPlay, from SetupPlayerInputComponent and after a key
+	// was changed. A second NewObject with the same outer + name re-constructs
+	// the live context in place while the input subsystem still holds it, so the
+	// one there is stays: emptied and filled again if the keys are other ones.
+	UEnhancedInputLocalPlayerSubsystem* Subsystem =
+		ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(PC->GetLocalPlayer());
+	UInputMappingContext* IMC = FindObject<UInputMappingContext>(Character, TEXT("IMC_QR_Runtime"));
+	const bool bOwnKeys = QRKeys::AnyChanged();
+	if (IMC && Character->MappedKeys == QRKeys::Edition())
 	{
-		if (UEnhancedInputLocalPlayerSubsystem* Subsystem =
-			ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(PC->GetLocalPlayer()))
-		{
-			// Re-adding an applied context only refreshes its priority.
-			Subsystem->AddMappingContext(Existing, /*Priority*/ 0);
-		}
+		// Re-adding an applied context only refreshes its priority.
+		if (Subsystem) Subsystem->AddMappingContext(IMC, /*Priority*/ 0);
 		return;
 	}
+	const bool bAgain = IMC != nullptr;
+	if (bAgain) IMC->UnmapAll();
+	Character->MappedKeys = QRKeys::Edition();
 
 	// ── Build the mapping context ──
-	UInputMappingContext* IMC = NewObject<UInputMappingContext>(Character, "IMC_QR_Runtime");
+	if (!IMC) IMC = NewObject<UInputMappingContext>(Character, "IMC_QR_Runtime");
 
 	// Move: WASD with axis modifiers (W = +Y, S = -Y, D = +X, A = -X).
 	auto AddMoveKey = [&](FKey Key, bool bNegate, bool bSwizzleYX)
@@ -86,10 +90,10 @@ void UQRInputDefaults::Apply(AQRCharacter* Character)
 		if (bSwizzleYX) M.Modifiers.Add(NewObject<UInputModifierSwizzleAxis>(IMC));
 		if (bNegate)    M.Modifiers.Add(NewObject<UInputModifierNegate>(IMC));
 	};
-	AddMoveKey(EKeys::W, /*negate*/ false, /*swizzleYX*/ true);   // +Y
-	AddMoveKey(EKeys::S, /*negate*/ true,  /*swizzleYX*/ true);   // -Y
-	AddMoveKey(EKeys::D, /*negate*/ false, /*swizzleYX*/ false);  // +X
-	AddMoveKey(EKeys::A, /*negate*/ true,  /*swizzleYX*/ false);  // -X
+	AddMoveKey(QRKeys::Of(EQRKey::Forward), /*negate*/ false, /*swizzleYX*/ true);   // +Y
+	AddMoveKey(QRKeys::Of(EQRKey::Back), /*negate*/ true,  /*swizzleYX*/ true);   // -Y
+	AddMoveKey(QRKeys::Of(EQRKey::Right), /*negate*/ false, /*swizzleYX*/ false);  // +X
+	AddMoveKey(QRKeys::Of(EQRKey::Left), /*negate*/ true,  /*swizzleYX*/ false);  // -X
 
 	// Look: mouse XY → action Axis2D. Negate Y so up = look up (UE Y-down).
 	{
@@ -100,37 +104,14 @@ void UQRInputDefaults::Apply(AQRCharacter* Character)
 		MY.Modifiers.Add(NewObject<UInputModifierNegate>(IMC));
 	}
 
-	IMC->MapKey(Character->JumpAction,             EKeys::SpaceBar);
-	IMC->MapKey(Character->SprintAction,           EKeys::LeftShift);
-	IMC->MapKey(Character->CrouchAction,           EKeys::LeftControl);
-	IMC->MapKey(Character->CrouchAction,           EKeys::C);
-	IMC->MapKey(Character->InteractAction,         EKeys::F);
-	IMC->MapKey(Character->FireAction,             EKeys::LeftMouseButton);
-	IMC->MapKey(Character->ReloadAction,           EKeys::R);
-	IMC->MapKey(Character->LeanLeftAction,         EKeys::Q);
-	IMC->MapKey(Character->LeanRightAction,        EKeys::E);
-	IMC->MapKey(Character->DropAction,             EKeys::G);
-	IMC->MapKey(Character->CreativeBrowserAction,  EKeys::Tab);
-	IMC->MapKey(Character->HotbarNextAction,       EKeys::MouseScrollDown);
-	IMC->MapKey(Character->HotbarPrevAction,       EKeys::MouseScrollUp);
-	IMC->MapKey(Character->UseHeldAction,          EKeys::RightMouseButton);
-	IMC->MapKey(Character->PauseAction,            EKeys::Escape);
-	IMC->MapKey(Character->InventoryAction,        EKeys::I);
-	IMC->MapKey(Character->CodexAction,            EKeys::K);
-	IMC->MapKey(Character->MapAction,              EKeys::M);
-	IMC->MapKey(Character->FieldStudyAction,       EKeys::V);
-	IMC->MapKey(Character->CraftAction,            EKeys::B);
-	IMC->MapKey(Character->AmmoTypeAction,         EKeys::T);
-	IMC->MapKey(Character->WhistleAction,          EKeys::H);
-	IMC->MapKey(Character->LightAction,            EKeys::L);
-
-	const FKey SlotKeys[9] = {
-		EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five,
-		EKeys::Six, EKeys::Seven, EKeys::Eight, EKeys::Nine
-	};
-	for (int32 i = 0; i < 9; ++i)
+	for (int32 I = 0; I < QRKeyRules::Rows; ++I)
 	{
-		IMC->MapKey(Character->HotbarSlotActions[i], SlotKeys[i]);
+		const EQRKey What = static_cast<EQRKey>(I);
+		const UInputAction* Action = ActionOf(*Character, What);
+		if (!Action) continue;
+		IMC->MapKey(Action, QRKeys::Of(What));
+		const FKey Also = QRKeys::AlsoOf(What);
+		if (Also.IsValid()) IMC->MapKey(Action, Also);
 	}
 
 	// Save as the character's default mapping context. The runtime context
@@ -144,9 +125,45 @@ void UQRInputDefaults::Apply(AQRCharacter* Character)
 		Character->DefaultMappingContext = IMC;
 	}
 
-	if (UEnhancedInputLocalPlayerSubsystem* Subsystem =
-		ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(PC->GetLocalPlayer()))
+	if (Subsystem)
 	{
+		if (bAgain) Subsystem->RemoveMappingContext(IMC);
 		Subsystem->AddMappingContext(IMC, Priority);
+		// Keys a Blueprint brought along would win over the player's own.
+		if (bOwnKeys && Character->DefaultMappingContext != IMC) Subsystem->RemoveMappingContext(Character->DefaultMappingContext);
 	}
+}
+
+const UInputAction* UQRInputDefaults::ActionOf(const AQRCharacter& Character, EQRKey What)
+{
+	switch (What)
+	{
+	case EQRKey::Jump:      return Character.JumpAction;
+	case EQRKey::Sprint:    return Character.SprintAction;
+	case EQRKey::Crouch:    return Character.CrouchAction;
+	case EQRKey::Prone:     return Character.ProneAction;
+	case EQRKey::LeanLeft:  return Character.LeanLeftAction;
+	case EQRKey::LeanRight: return Character.LeanRightAction;
+	case EQRKey::Interact:  return Character.InteractAction;
+	case EQRKey::Fire:      return Character.FireAction;
+	case EQRKey::Aim:       return Character.UseHeldAction;
+	case EQRKey::Reload:    return Character.ReloadAction;
+	case EQRKey::Rounds:    return Character.AmmoTypeAction;
+	case EQRKey::Drop:      return Character.DropAction;
+	case EQRKey::Light:     return Character.LightAction;
+	case EQRKey::Whistle:   return Character.WhistleAction;
+	case EQRKey::Study:     return Character.FieldStudyAction;
+	case EQRKey::Craft:     return Character.CraftAction;
+	case EQRKey::Inventory: return Character.InventoryAction;
+	case EQRKey::Codex:     return Character.CodexAction;
+	case EQRKey::Map:       return Character.MapAction;
+	case EQRKey::Browser:   return Character.CreativeBrowserAction;
+	case EQRKey::Night:     return Character.NightAction;
+	case EQRKey::BeltNext:  return Character.HotbarNextAction;
+	case EQRKey::BeltPrev:  return Character.HotbarPrevAction;
+	case EQRKey::Pause:     return Character.PauseAction;
+	default: break;
+	}
+	const int32 Belt = int32(What) - int32(EQRKey::Slot1);
+	return Character.HotbarSlotActions.IsValidIndex(Belt) ? Character.HotbarSlotActions[Belt].Get() : nullptr;   // walking is no single action
 }

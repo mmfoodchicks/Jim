@@ -111,12 +111,6 @@ void AQRVanguardColony::ForgetOutpost(AQRSatelliteOutpost* Outpost)
 void AQRVanguardColony::AdvanceTime(float GameHoursElapsed)
 {
 	HoursSinceLastDirectRaid += GameHoursElapsed;
-
-	// Hostility above 75 decays slowly once the direct-raid cooldown has
-	// lapsed, so sustained pressure doesn't lock it at the top. (Raids
-	// themselves come from the garrison camp sim -- see the header.)
-	if (HostilityScore >= 75.0f && HoursSinceLastDirectRaid >= DirectRaidCooldownHours)
-	{
-		HostilityScore = FMath::Max(0.0f, HostilityScore - 2.0f * GameHoursElapsed);
-	}
+	// What the anger does, and how it cools, is in QRDaysPass::Voss
+	// (game module, QRVossRules.h).
 }

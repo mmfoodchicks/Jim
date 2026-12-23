@@ -43,7 +43,7 @@ int main()
 		assert(Pages.insert(One.Id).second && std::strlen(One.Words) > 80);
 		for (const char* C = One.Words; *C; ++C) assert(static_cast<unsigned char>(*C) >= 32 && static_cast<unsigned char>(*C) < 127);
 	}
-	assert(FindFact(VossPage) >= 0 && FindFact("CDX_LORE_MERIDIAN") == 0 && FindFact("PAPER_LINA") == -1);
-	assert(IsFromVoss(Find("PAPER_ORDER_RING")) && !IsFromVoss(Find("PAPER_MANIFEST")) && !IsFromVoss(Find("PAPER_GUARD")));
+	assert(FindFact(DirectorPage) >= 0 && FindFact("CDX_LORE_MERIDIAN") == 0 && FindFact("PAPER_LINA") == -1);
+	assert(IsFromDirector(Find("PAPER_ORDER_RING")) && !IsFromDirector(Find("PAPER_MANIFEST")) && !IsFromDirector(Find("PAPER_GUARD")));
 	std::printf("paper rules ok (%d papers, %d pages)\n", Count, FactCount);
 }

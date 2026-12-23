@@ -4,6 +4,8 @@
 #include "InputCoreTypes.h"
 #include "QRUISound.h"
 #include "QRUIInput.h"
+#include "QRInputDefaults.h"
+#include "QRKeys.h"
 #include "Blueprint/WidgetTree.h"
 #include "Components/CanvasPanel.h"
 #include "Components/CanvasPanelSlot.h"
@@ -87,7 +89,7 @@ TSharedRef<SWidget> UQRSettingsWidget::RebuildWidget()
 		GConfig->GetBool(kCfgSection,TEXT("LeftHanded"),bOpeningLeft,GGameUserSettingsIni);
 
 		QRFieldUI::Line(WidgetTree,Column,TEXT("CONTROLS"),11,QRFieldUI::Ice,125,3);
-		MakeSliderRow(Column,TEXT("Mouse sensitivity"),SensitivityMin,SensitivityMax,OpeningSensitivity,SensitivitySlider,SensitivityValue);
+		MakeSliderRow(Column,TEXT("Mouse and stick sensitivity"),SensitivityMin,SensitivityMax,OpeningSensitivity,SensitivitySlider,SensitivityValue);
 		auto* LeftRow = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass());
 		LeftHandedCheck = WidgetTree->ConstructWidget<UCheckBox>(UCheckBox::StaticClass());
 		LeftHandedCheck->SetIsChecked(bOpeningLeft);
@@ -97,6 +99,8 @@ TSharedRef<SWidget> UQRSettingsWidget::RebuildWidget()
 		Label->SetText(FText::FromString(TEXT("Left-handed view")));
 		LeftRow->AddChildToHorizontalBox(Label)->SetPadding(FMargin(10,0));
 		Column->AddChildToVerticalBox(LeftRow)->SetPadding(FMargin(0,4,0,18));
+
+		MakeKeyRows(Column);
 
 		QRFieldUI::Line(WidgetTree,Column,TEXT("DISPLAY"),11,QRFieldUI::Ice,125,3);
 		MakeSliderRow(Column,TEXT("Field of view"),FOVMin,FOVMax,OpeningFOV,FOVSlider,FOVValue);
@@ -167,12 +171,19 @@ void UQRSettingsWidget::HandleDefaults()
 	bool Defaults[ComfortCount];
 	for (int32 I = 0; I < ComfortCount; ++I) Defaults[I] = kComfort[I].bDefault;
 	ApplyComfort(Defaults, SubtitleDef, 0);
+	HandleKeyDefaults();
 }
 
 void UQRSettingsWidget::HandleUndo()
 {
 	ApplyValues(OpeningSensitivity,OpeningFOV,OpeningVolume,OpeningScale,bOpeningLeft);
 	ApplyComfort(bOpeningComfort, OpeningSubtitlePercent, OpeningVoice);
+	for (int32 I = 0; I < OpeningKeys.Num(); ++I)
+	{
+		const EQRKey What = static_cast<EQRKey>(I);
+		if (QRKeys::Of(What) != OpeningKeys[I]) QRKeys::Give(What, OpeningKeys[I]);
+	}
+	ApplyKeys(FString());
 }
 
 void UQRSettingsWidget::ApplyComfort(const bool* Checks, float SubtitlePercent, int32 Voice)
@@ -237,9 +248,129 @@ UCheckBox* UQRSettingsWidget::MakeCheckRow(UVerticalBox* Parent, const FString& 
 
 FReply UQRSettingsWidget::NativeOnPreviewKeyDown(const FGeometry& Geometry, const FKeyEvent& Key)
 {
+	if (Asking!=INDEX_NONE)
+	{
+		if (!Key.IsRepeat()) TakeKey(Key.GetKey());
+		return FReply::Handled();
+	}
 	if (Key.GetKey()!=EKeys::Escape) return Super::NativeOnPreviewKeyDown(Geometry,Key);
 	if (!Key.IsRepeat()) HandleClose();
 	return FReply::Handled();
+}
+
+FReply UQRSettingsWidget::NativeOnPreviewMouseButtonDown(const FGeometry& Geometry, const FPointerEvent& Event)
+{
+	if (Asking==INDEX_NONE) return Super::NativeOnPreviewMouseButtonDown(Geometry,Event);
+	TakeKey(Event.GetEffectingButton());
+	return FReply::Handled();
+}
+
+// ── Keys ─────────────────────────────────────────────────────────
+
+UQRKeyButton::UQRKeyButton()
+{
+	OnClicked.AddDynamic(this,&UQRKeyButton::HandleClicked);
+}
+
+void UQRKeyButton::HandleClicked()
+{
+	if (UQRSettingsWidget* Screen=Page.Get()) Screen->AskKey(Row);
+}
+
+void UQRSettingsWidget::MakeKeyRows(UVerticalBox* Column)
+{
+	QRFieldUI::Line(WidgetTree,Column,TEXT("KEYS"),11,QRFieldUI::Ice,125,3);
+	KeyLine = QRFieldMenu::Wrap(WidgetTree,Column,TEXT("Click a key to change it."),13,QRFieldUI::Soft,6);
+	KeyNames.Reset();
+	OpeningKeys.Reset();
+	for (int32 I = 0; I < QRKeyRules::Rows; ++I)
+	{
+		const EQRKey What = static_cast<EQRKey>(I);
+		OpeningKeys.Add(QRKeys::Of(What));
+		KeyNames.Add(nullptr);
+		if (What == EQRKey::Pause) continue;   // the way out stays where it is
+		auto* Button = WidgetTree->ConstructWidget<UQRKeyButton>(UQRKeyButton::StaticClass());
+		Button->Row = I;
+		Button->Page = this;
+		QRFieldUI::Style(Button,QRFieldUI::Well,14,5);
+		auto* Line = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass());
+		CastChecked<UButtonSlot>(Button->AddChild(Line))->SetHorizontalAlignment(HAlign_Fill);
+		auto* Name = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
+		QRFieldUI::Type(Name,14,QRFieldUI::Paper);
+		Name->SetText(FText::FromString(ANSI_TO_TCHAR(QRKeyRules::Table[I].Label)));
+		Line->AddChildToHorizontalBox(Name)->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+		auto* KeyName = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
+		QRFieldUI::Type(KeyName,14,QRFieldUI::Dawn);
+		Line->AddChildToHorizontalBox(KeyName);
+		KeyNames[I] = KeyName;
+		Column->AddChildToVerticalBox(Button)->SetPadding(FMargin(0,1));
+	}
+	QRFieldUI::MenuAction(WidgetTree,Column,TEXT("All keys back to normal"))->OnClicked.AddDynamic(this,&UQRSettingsWidget::HandleKeyDefaults);
+
+	FString Pad = TEXT("Controller:   Left stick  Walk     Right stick  Look");
+	for (const QRKeyRules::FRow& R : QRKeyRules::Table)
+	{
+		if (!*R.Pad) continue;
+		Pad += FString::Printf(TEXT("     %s%s  %s"),*QRKeys::NameOfKey(FKey(FName(ANSI_TO_TCHAR(R.Pad)))),
+			R.bHold ? TEXT(" (hold)") : TEXT(""),ANSI_TO_TCHAR(R.Label));
+	}
+	auto* Buttons = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
+	QRFieldUI::Type(Buttons,12,QRFieldUI::Soft);
+	Buttons->SetAutoWrapText(true);
+	Buttons->SetText(FText::FromString(Pad+TEXT("     On a screen: left stick moves the pointer, A clicks, X is the right button, B goes back, Y turns an item, right stick scrolls.")));
+	Column->AddChildToVerticalBox(Buttons)->SetPadding(FMargin(0,6,0,18));
+	ApplyKeys(FString());
+}
+
+void UQRSettingsWidget::AskKey(int32 Row)
+{
+	if (!KeyNames.IsValidIndex(Row) || !KeyNames[Row]) return;
+	if (Asking!=INDEX_NONE) ApplyKeys(FString());
+	Asking = Row;
+	KeyNames[Row]->SetText(FText::FromString(TEXT("press a key")));
+	if (KeyLine) KeyLine->SetText(FText::FromString(FString::Printf(TEXT("%s: press a key or a mouse button. Esc leaves it."),
+		ANSI_TO_TCHAR(QRKeyRules::Table[Row].Label))));
+}
+
+void UQRSettingsWidget::TakeKey(const FKey& Key)
+{
+	const int32 Row = Asking;
+	Asking = INDEX_NONE;
+	if (Key==EKeys::Escape || Row==INDEX_NONE) { ApplyKeys(FString()); return; }
+	const FString Label = ANSI_TO_TCHAR(QRKeyRules::Table[Row].Label);
+	if (!QRKeys::MayUse(Key))
+	{
+		QRUISound::PlayDeny(this);
+		ApplyKeys(TEXT("That key cannot be used."));
+		return;
+	}
+	const EQRKey Had = QRKeys::Give(static_cast<EQRKey>(Row),Key);
+	QRUISound::PlayConfirm(this);
+	ApplyKeys(Had==EQRKey::Count ? FString::Printf(TEXT("%s is now %s."),*Label,*QRKeys::NameOfKey(Key))
+		: FString::Printf(TEXT("%s is now %s. That was \"%s\", which has %s instead."),*Label,*QRKeys::NameOfKey(Key),
+			ANSI_TO_TCHAR(QRKeyRules::Of(Had).Label),*QRKeys::NameOfKey(QRKeys::Of(Had))));
+}
+
+void UQRSettingsWidget::ApplyKeys(const FString& Line)
+{
+	Asking = INDEX_NONE;
+	for (int32 I = 0; I < KeyNames.Num(); ++I)
+	{
+		if (!KeyNames[I]) continue;
+		const EQRKey What = static_cast<EQRKey>(I);
+		const FKey Also = QRKeys::AlsoOf(What);
+		KeyNames[I]->SetText(FText::FromString(QRKeys::NameOfKey(QRKeys::Of(What))
+			+ (Also.IsValid() ? TEXT(" or ")+QRKeys::NameOfKey(Also) : FString())));
+	}
+	if (KeyLine) KeyLine->SetText(FText::FromString(Line.IsEmpty() ? FString(TEXT("Click a key to change it.")) : Line));
+	const APlayerController* PC = GetOwningPlayer();
+	UQRInputDefaults::Apply(PC ? Cast<AQRCharacter>(PC->GetPawn()) : nullptr);
+}
+
+void UQRSettingsWidget::HandleKeyDefaults()
+{
+	QRKeys::Reset();
+	ApplyKeys(FString());
 }
 
 void UQRSettingsWidget::NativeDestruct()

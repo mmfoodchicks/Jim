@@ -105,7 +105,7 @@ Ironbrine Cups / (+ trees above).
 | GDD species | Implementation |
 |---|---|
 | Pebble Skitter, Gleam Larver, Shardback Grazer, Silt Strider, Pillarback Hauler, Basin Treader, Nestweaver Drifter, Milkbladder Herdling, Bone Lantern, Latchfin Mite, Crackrunner | 🟡 All eleven have C++ actors with AI and live in their biomes; the last seven came 2026-12-22 (uncompiled, report 14) |
-| Ridge Courser, Vaultback Dray, Tetherback Packgrazer (mounts) | 🟡 Courser and Dray: feeding, taming, stress, riding, carry weight, saved (2026-12-22, uncompiled). Tetherback: tamed the same way, led, never ridden, carries 180 kg, unloads into a depot, load saved (report 14). Saddles, packs, barding, pens, breeding and milk since 2026-12-23 (report 25). No hauling routes of their own |
+| Ridge Courser, Vaultback Dray, Tetherback Packgrazer (mounts) | 🟡 Courser and Dray: feeding, taming, stress, riding, carry weight, saved (2026-12-22, uncompiled). Tetherback: tamed the same way, led, never ridden, carries 180 kg, unloads into a depot, load saved (report 14). Saddles, packs, barding, pens, breeding and milk since 2026-12-23 (report 25). In harness they pull a sled or cart, and go on rounds with a porter (report 43) |
 | Suture Wisp, Needle Maw, Drift Stalker, Vane Rippers, Glassjaw Cluster, Silt Hounds, Trench Diggers, Carrion Choir, Fogleech Swarm, Ironstag Stalker, Shellmaw Ambusher (predators) | 🟡 Ten of eleven driven by `AQRWildlifeAIController`: Suture Wisp, Needle Maw, Drift Stalker, Vane Rippers, Glassjaw Cluster, Silt Hounds, Trench Diggers, Fogleech Swarm, Ironstag Stalker, Shellmaw Ambusher (plus Hookjaw Stalker). Carrion Choir is a form of `AQRScavengerFlight` |
 | `AQRWildlifeActor` placeholder for everything | Only a place marker since 2026-12-23: old maps still hold one, and it becomes a real animal when the world starts. 30 species classes derive from `AQRWildlifeBase` |
 | `DT_Species_Wildlife.csv` with 9 placeholder rows | 🟡 legacy names |
@@ -138,7 +138,8 @@ Galepack, Trench Diggers Sapper): ✅ `QREliteRules.h`, `QRWildlife_Elites.cpp` 
 | Hand slot states (Empty / Occupied) | `EQRHandsSlotState` + replicated logic. Shoulder stacks and bulk items are not in the game: weight, sleds and haulers carry the heavy loads | ✅ |
 | Encumbrance + sprint cutoff at E≥0.85 | `UQRInventoryComponent::IsSprintBlocked`, load slows walking and drains breath faster (GDD formulas, `QRSurvivalRules.h`), 2026-12-22 | ✅ |
 | Footstep cadence + surface SFX | `QRCharacterMotion.cpp`: stride from speed and stance, sound from the ground underfoot, landing sounds (`foot_rules` test) | ✅ Post |
-| Item numbers | `DT_ItemStats.csv` (482 rows): weight, volume, stack, size, durability, armour, food, packs. Read as text at startup; wins over item assets (2026-12-22) | ✅ |
+| Item numbers | `DT_ItemStats.csv` (512 rows): weight, volume, stack, size, durability, armour, food, packs. Read as text at startup; wins over item assets (2026-12-22) | ✅ |
+| Item descriptions | `DT_ItemText.csv`: the sentence on each card, read the same way (2026-12-23) | ✅ |
 | Inventory feel | Stacks top up and merge, packs swap with their contents, clothes and armour can be worn and wear out, repair, use, eat, drink, fit gun parts and choose arrows from the item menu (2026-12-22) | 🟡 uncompiled |
 | First-person hands | Held items float in the air. Hand model about 80 % done, parked with the other art (`Tools/BlenderScripts/wip_fp_hands/`) | ❌ art, parked |
 | Aiming down the sights | `QRAimRules.h`: each gun's own front sight lands on the middle of the screen, raise time by class and optic, sway, red dot, melee guard (2026-12-22) | ✅ not yet played |
@@ -179,7 +180,7 @@ Galepack, Trench Diggers Sapper): ✅ `QREliteRules.h`, `QRWildlife_Elites.cpp` 
 | Ghost placement + snap + rotate + cancel | `UQRBuildModeComponent` | ✅ |
 | BuildPieceCatalog DataTable | `FQRBuildPieceRow`, seeder populates 19 BLD_ pieces | ✅ |
 | Build piece selector widget | `UQRBuildPieceSelectorWidget` | ✅ Post |
-| Buildable health / repair / decay | QRFramePiece has age, paid repair and upkeep for solid, window and half walls. Any placed piece can be taken down for part of its cost (2026-12-22). Other structures do not decay. | 🟡 |
+| Buildable health / repair / decay | QRFramePiece has age, paid repair and upkeep for solid, window and half walls. Any placed piece can be taken down for part of its cost (2026-12-22). Walls can be swapped for stronger ones where they stand, stairs and a ladder lead to the upper floor, and power pieces and powered benches wear and break down (report 42). Other structures do not decay. | 🟡 |
 | Snap profiles per piece (Wall / Floor / Door / Roof / Structural) | `EQRBuildCategory`; snap logic in build component | ✅ |
 | Storage stations w/ pull radius + priority | Local depot actors with pull priority and worker access. Separate QRLogistics station layer remains. | 🟡 |
 
@@ -203,7 +204,7 @@ Galepack, Trench Diggers Sapper): ✅ `QREliteRules.h`, `QRWildlife_Elites.cpp` 
 | Electric power | `AQRPowerPiece` (`PL_*`): generator, solar, wind, battery, relay, floodlight, heater; `QRPowerRules.h` (tested): links of 12 m, brownout 25 to 100 %, breaker below 25 %, stored charge saved v16; panels and spires want open sky, one overview of every grid, slept hours run on the grid (report 26 F). Models are stand-ins; no cables (2026-12-23) | 🟡 uncompiled |
 | Tech tree (TechNodes + unlock by Reference Components) | `DT_ResearchGraph` (generated from `DT_Research` + `DT_TechNodes`) builds the tree at boot: prerequisites, supply cost (paid at a Research Bench), colony-known reference parts, effort points. Start unlock `RS_CAMP_T0`. Saved states merge by id (save v8) | ✅ |
 | Research Bench | `BLD_STATION_RESEARCH_BENCH` → `UQRResearchWidget`: Pay + Start / Resume a project (1 pt/s), Study Parts (learn held REF parts, kept) | ✅ |
-| Micro-research stacking (repeatable family research) | Studies tab at the Research Bench, 13 of 14 studies on sale, each changes a number in the game (`QRMicroResearchRules.h`, 2026-12-22) | 🟡 uncompiled |
+| Micro-research stacking (repeatable family research) | Studies tab at the Research Bench: 21 studies, three proposed at a time (what the camp lacks, what fits it, any other), the list changed once a day (`QRMicroResearchRules.h`, `QRStudyRules.h`, report 40) | 🟡 uncompiled |
 | Passive learning | Family points from every finished craft (recipe's family), every harvest (plants → Ecology, ore → Materials) and remnant study; they reach free or paid nodes only | ✅ |
 | Reference Components (haul physical objects to unlock) | REF parts in crash loot by wreck type (hero crashes guarantee the T0 ones), starter depot kit, first Active remnant study gives the Printhead; Study Parts at the Research Bench teaches them | ✅ |
 
@@ -217,13 +218,17 @@ Galepack, Trench Diggers Sapper): ✅ `QREliteRules.h`, `QRWildlife_Elites.cpp` 
 | NPC role component | `UQRNPCRoleComponent` | ✅ |
 | Talk to villagers + recruit (MQ_002 "Voices in the Debris") | F on a villager opens `UQRColonistTalkWidget`. In survival the starter village are unrecruited survivors: no job, no colony record, don't eat from the depots. Trust (`Rapport`) rises from talking (once a day), food (2 a day) and meeting their name-seeded need (food / clean water / medicine / tool / weapon); Join at 50 makes them colony members who follow you home. Follow me / Wait here / Back to routine / Change job. Saved in `FQRNPCSaveData` (save v10). The villager capsule now blocks the QRInteract trace -- before that no NPC could be focused at all (2026-12-11) | ✅ |
 | Leader component (Aptitudes + Morale + Issues) | `UQRLeaderComponent` + `FQRLeaderSaveData` | ✅ |
+| Water, homes and health of the crew | `UQRCampLife`, `AQRCampPiece`: casks, dew and rain, boiling, thirst; four grades of a home, mess table; camp fever, sickbed, latrine (report 39) | 🟡 uncompiled |
+| Personal traits, former trades, what people believe in | 25 traits, three trades for each craft, eight axes a camp is known for (`QRTraitRules.h`, `QRCreedRules.h`, report 40) | 🟡 uncompiled |
+| Conditions of heads, memorial | Nine states with cause, effect and remedy; "Favoritism" is open (`QRStrainRules.h`, report 40) | 🟡 uncompiled |
+| People to find, people drawn to the camp | Somebody at two in five far wrecks, strangers who heard of a good camp, fewer starters with more players (`QRFindRules.h`, report 40) | 🟡 uncompiled |
 | Faction component | `UQRFactionComponent` | ✅ |
 | Dialogue | `UQRDialogueComponent` + `UQRDialogueWidget` + pronoun substitution | ✅ |
 | AI Behavior Tree | By design none: animals, colonists, raiders and guards run on state machines in C++ | ✅ (other way) |
 | Worker / labor scheduling (assignment by role-fit) | Departments, specialties, tiredness, mistakes, XP, heads that move idle hands (reports 21, 33) | ✅ |
-| Hauling / depot pull (auto-move stockpile → station) | Real worker packs, depots by kind of goods, demand from the benches (report 21). Caravans between camps: open | 🟡 |
+| Hauling / depot pull (auto-move stockpile → station) | Real worker packs, depots by kind of goods, demand from the benches (report 21). Rounds between far depots with a sled, a cart or an animal, robbers and storms on the way (report 43, uncompiled) | 🟡 |
 | Civilian raid response (panic / fight / hide) | By morale; rally points, safe rooms, racks and lockers (report 23) | ✅ |
-| Leader directives → side missions | `QRLeaderDirectives.cpp` + `DT_LeaderDirectiveBindings.csv` offer 99 of the sheet's 124 directives (the other 25 have a reason each in `Audits/2026-12-21/leader_directives_coverage.md`), plus the QRWorkOrders work orders. Saved v16 | 🟡 uncompiled |
+| Leader directives → side missions | `QRLeaderDirectives.cpp` + `DT_LeaderDirectiveBindings.csv` offer 102 of the sheet's 124 directives (the other 22 have a reason each in `Audits/2026-12-21/leader_directives_coverage.md`), plus the QRWorkOrders work orders. Saved v16 | 🟡 uncompiled |
 
 ---
 
@@ -236,7 +241,8 @@ Galepack, Trench Diggers Sapper): ✅ `QREliteRules.h`, `QRWildlife_Elites.cpp` 
 | Raid scheduler (weather-aware, base-aware) | From every camp's sim: weather, the camp's defence score, spoils; parties choose their target and steal (reports 23, 24) | ✅ |
 | Faction contracts (DT_MissionsFactionContracts) | 24 contracts of other camps (report 27) | ✅ |
 | Hostility decay + cooldowns | `VanguardConcordat->AdvanceTime` ticked from GameMode | ✅ |
-| Voss as leader (Fanatic-tier guard) | Leads the Concordat; speaks through his standing orders, found at the posts, and has a page in the journal (report 37). Never met in person | 🟡 |
+| Imrie as leader (Fanatic-tier guard) | Leads the Concordat; speaks through his standing orders (report 37) and stands at the garrison camp in person: he can fall, give his word or be taken prisoner (report 41) | ✅ |
+| Camps with people in them, prisoners, commanders | Guards, walkers and a leader at every camp while a player is near; people give up, are held, asked, won over or sent home; commanders at posts and sites (report 41) | ✅ |
 
 ---
 
@@ -439,7 +445,7 @@ sprint closed items 2, 4-9 but only CLAUDE.md said so). CLAUDE.md's
    `FoodBlockerDays`); its QuestIssued edge reaches the mission director
    through `BindColonyLeader` and issues a FetchItem directive. Daily
    rations come out of the depots; a shortfall costs colony morale.
-   Saved in `LeaderStates` (v6). 99 of the sheet's 124 directives are
+   Saved in `LeaderStates` (v6). 102 of the sheet's 124 directives are
    offered (`QRLeaderDirectives.cpp`), saved v16; heads act between them.
 8. **Faction raid experience bands** — ✅ closed 2026-06-11.
    `FQRRaidPlan::Experience` via `DetermineRaidTier`; raid AI restamps

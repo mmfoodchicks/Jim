@@ -61,6 +61,15 @@ private:
 	bool bStockList=false;
 	FName OpenGood;
 	void StockList();
+	// Rounds from this depot, and the one that is being put together.
+	void RouteList(const class UQRColonyBoardComponent& Board,const class AQRDepotActor& Depot);
+	void TurnRoute(FName Part);
+	TArray<struct FQRStoreNote> RouteEnds(const UQRColonyBoardComponent& Board,const AQRDepotActor& Depot) const;
+	FString RouteSpec() const;
+	bool bNewRoute=false;
+	FVector RouteTo=FVector::ZeroVector;
+	int32 RouteTakes=255, RouteBrings=255, RouteWith=0;
+	FString RouteWho;
 	bool Accessible() const;
 	// The player's line to the server, bound on first use.
 	TWeakObjectPtr<class UQRColonyRelayComponent> Relay;

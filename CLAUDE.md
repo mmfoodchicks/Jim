@@ -14,10 +14,31 @@ user re-explain the project.
 audits (`NN_<slice>_opus.md`), ONE Fable agent reviews (`_fable.md`),
 the two reconcile (`_agreed.md`), Opus implements, Fable signs off the
 diff (`_diff_fable.md`). User decisions: `00_user_decisions.md`.
-**Agents (user, 2026-12-23 12:00 UTC, "use 1 less agent", replaces every
+**Agents (user, 2026-12-23 12:00 UTC, confirmed ~16:46 UTC, replaces every
 earlier rule):** four in all while the work is code: three Opus (the main
 session and two builders) and one Fable agent that only reviews. Each is
 scoped tight. The user pays for every agent; no fan-outs beyond these four.
+Once models start, the art directive below counts instead.
+
+**Decisions (user, 2026-12-23 ~16:46 UTC):** "do all recommended changes but log
+them for me to review them and then make the decision later". Make the recommended
+change, don't stop to ask, and write a line in `DECISIONS_FOR_REVIEW.md`: what it
+was, what it is now, where to change it back.
+
+**Writing (user, 2026-12-23): anything a player reads, every name and every line
+of dialogue follows `Docs/Writing/No_AI_Tells_Directive.md`.**
+Read the No AI Tells directive before you write or edit anything. It overrides any
+other style note it conflicts with. Before you show me a draft, run the revision
+pass in section 9 and fix what it finds. Don't tell me a draft is clean unless you
+ran the pass.
+- `python3 Tools/TextAudit/read_text.py` (in QuietRiftEnigma) counts, `--find`
+  lists, `--names` finds default names, `--against DIR` shows old beside new.
+- No new named character without the user. Chosen by the user: Director Graeme
+  Imrie (was Voss), the ship's crew in `PROLOGUE_DESIGN.md` 2, the moon Semele
+  (was Tharsis IV). Name lists: starter village in `qr_spawn_starter_village.py`,
+  later arrivals in `QRCampRules.h` (names both women and men have), the creator's
+  in `QRLookRules.h`. No name is in two of them.
+- The sentence on an item's card is in `DT_ItemText.csv` (read as text at startup).
 
 **2026-12-22 core gameplay pass:** `Audits/2026-12-22/01` … `33`, one
 report per area with what changed, what is open and a PIE check list.
@@ -46,7 +67,7 @@ editor-scripts/smoke — re-run those first when resuming audit work).
 
 ## World canon (set 2026-05-24, Tyson-defensible)
 
-Player is on a **fictional larger Jovian moon** at roughly Callisto's
+Player is on **Semele**, a **fictional larger Jovian moon** at roughly Callisto's
 orbital distance (~1.88 million km from Jupiter). Earth-mass, breathable
 N₂/O₂ atmosphere (geological replenishment + retention), **outside
 Jupiter's main radiation belt** so long-term habitation is plausible.
@@ -331,7 +352,11 @@ the reverse). Keep it that way.
   (what was agreed, when each camp last asked), Remnant sites with holders,
   leads and the Root Cause ending, caves (roof, frames, falls), people who leave together, their camps and
   the end of a colony (`Legacy`), printer stabilizer and what a job has
-  already taken (`CraftPaid`), strokes in half-chopped trees and half-butchered
+  already taken (`CraftPaid`), difficulty, wrecks
+  picked clean, the capital's patience, water and homes of the camp, camp
+  fever, people found, studies on offer, strain of the heads (`CampLife`,
+  `FQRColonistCareer`), casks (`FQRBuildableSaveData::Camp`), wear of
+  machines, prisoners (`Captives`), routes (`Routes`), strokes in half-chopped trees and half-butchered
   bodies, scouts' storm hours, the look and identity of host and guests, an
   end marker as the last field
   (a file without it was cut short: load the `_bak`) —
@@ -370,7 +395,8 @@ alongside the item seeder. The crude arsenal pass
 
 After running the appender, commit the CSVs; the user's next
 `qr_update.run()` imports them. A new item also needs its row in
-`DT_ItemStats.csv` (weight, size, stack), or a test fails.
+`DT_ItemStats.csv` (weight, size, stack) and in `DT_ItemText.csv` (the sentence
+on its card), or a test fails.
 
 When removing items: drop the recipe rows AND scrub every
 `UnlockedRecipeIds` cell that listed them, so research nodes don't
@@ -518,7 +544,7 @@ Genuinely-missing gaps, in priority order (see §N of
    FetchItem for `FOD_LATTICE_TUBER`. Colonists eat 0.5 food/day from
    the depots at each day rollover. Leader state saves in
    `LeaderStates` (save v6). Moral Compass math is in
-   `UpdateCampAlignment`. `UQRMissionDirector` offers 99 of the sheet's 124
+   `UpdateCampAlignment`. `UQRMissionDirector` offers 102 of the sheet's 124
    directives (`QRLeaderDirectives.cpp`, `DT_LeaderDirectiveBindings.csv`),
    and heads move idle hands between them (report 21).
 8. **Faction raid leader experience bands** — ✅ closed 2026-06-11.

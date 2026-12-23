@@ -46,6 +46,10 @@ private:
 	UFUNCTION() void HandleResume();
 	UFUNCTION() void HandleSave();
 	UFUNCTION() void HandleSettings();
+	// Host: how hard the world is, from now on.
+	UFUNCTION() void HandleDifficulty();
+	UPROPERTY() TObjectPtr<UTextBlock> DifficultyLabel;
+	FString DifficultyLine() const;
 	UFUNCTION() void HandleQuitToMenu();
 	UFUNCTION() void HandleQuitToDesktop();
 

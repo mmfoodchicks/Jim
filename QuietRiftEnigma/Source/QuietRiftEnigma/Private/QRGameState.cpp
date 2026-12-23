@@ -51,6 +51,7 @@ void AQRGameState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLife
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 	DOREPLIFETIME(AQRGameState, bCreativeMode);
+	DOREPLIFETIME(AQRGameState, Difficulty);
 	DOREPLIFETIME(AQRGameState, ClockSync);
 	DOREPLIFETIME(AQRGameState, WorldGenNet);
 	DOREPLIFETIME(AQRGameState, bWorldReady);
@@ -63,6 +64,13 @@ bool AQRGameState::IsCreativeMode(const UObject* WorldContextObject)
 		: nullptr;
 	const AQRGameState* GS = World ? World->GetGameState<AQRGameState>() : nullptr;
 	return GS ? GS->bCreativeMode : true;
+}
+
+int32 AQRGameState::DifficultyOf(const UObject* WorldContextObject)
+{
+	const UWorld* World = WorldContextObject ? WorldContextObject->GetWorld() : nullptr;
+	const AQRGameState* GS = World ? World->GetGameState<AQRGameState>() : nullptr;
+	return GS ? GS->Difficulty : 1;
 }
 
 namespace QRGameStateClock

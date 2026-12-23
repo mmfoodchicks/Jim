@@ -31,6 +31,7 @@
 #include "Engine/DamageEvents.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Animation/AnimSequence.h"
+#include "QRResearchComponent.h"
 #include "AIController.h"
 #include "BehaviorTree/BehaviorTree.h"
 #include "BehaviorTree/BlackboardComponent.h"
@@ -981,6 +982,11 @@ TArray<FQRWildlifeDrop> AQRWildlifeBase::Harvest()
 		{
 			FQRWildlifeDrop Actual = Drop;
 			Actual.MinQuantity = FMath::RandRange(Drop.MinQuantity, Drop.MaxQuantity);
+			// Colony studies: cleaner cuts. The fraction is a chance of one more.
+			const FString Cut = Drop.ItemId.ToString();
+			if (const bool bHide = Cut.EndsWith(TEXT("_HIDE")); bHide || Cut.Contains(TEXT("MEAT")))
+				Actual.MinQuantity = FMath::FloorToInt32(float(Actual.MinQuantity) * UQRResearchComponent::ColonyBonus(this,
+					FName(bHide ? TEXT("HideYield") : TEXT("MeatYield"))) + FMath::FRand() * 0.999f);
 			Actual.MaxQuantity = Actual.MinQuantity;
 			Result.Add(Actual);
 		}

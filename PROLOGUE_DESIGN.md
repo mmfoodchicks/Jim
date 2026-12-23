@@ -65,7 +65,7 @@ The bibles were searched as text extracts, with line numbers cited:
    - **Resolution:** the player *is* asleep at the moment of impact. Group C passengers were revived three days early for reconditioning and the assessment. They go back into their cradles, sedated, for the despin and the capture burn. The alarm triggers an emergency arousal ("Sedation reversal administered"), so the bible's line still happens word for word. Pod release stays automatic, which keeps "too late for organized evacuation" (Master L79) true.
 2. **The tutorial's job.** MQ_000 is "Tutorial authority" for *survival*.
    - **Resolution:** the controls (move, sprint, jump, vault, crouch, lean, interact, inventory, eat and drink, aim, fire, reload, melee, codex, pause) move to the ship's assessment. MQ_000 keeps bleeding, the emergency kit, cold and daylight, which the Dev Data calls "immediate survival, not quest UI dependency".
-   - One deliberate bridge: Okafor teaches the bandage on the ship, so the bleed on the surface is a callback, not a lecture.
+   - One deliberate bridge: Umeh teaches the bandage on the ship, so the bleed on the surface is a callback, not a lecture.
    - If the prologue is skipped, MQ_000 shows its own key prompts as a fallback (§8.6).
 3. **Timeline.**
    - The Encyclopedia says "2040s-era expedition travels seven years in cryo".
@@ -80,19 +80,18 @@ The bibles were searched as text extracts, with line numbers cited:
    - "sky the color of a bruise" becomes blue Rayleigh sky.
    - "limited oxygen" becomes limited water, since the air is breathable.
    - "a fragment of rock the size of a building" becomes a 2.5 m rock at 14 km/s, which is plenty (§2.6).
-6. **The moon's name.** "Tharsis IV" appears in `GAME_OVERVIEW.md` and in code comments (`QRTypes.h`, `QRRemnantStructure.h`, `QRVanguardColony.h`), not in the bibles.
-   - The prologue uses it, spoken as "Tharsis Four" by ORA and "Tharsis" by the crew, because it is already the team's name.
-   - **Flagged for the user:** say the word and it becomes a single string table entry, `PRO_MoonName`.
-7. **Voss and the Concordat timing.**
-   - `GAME_OVERVIEW.md` says "Six years before the Meridian's Threshold launched…", which with the new launch date would put Voss's departure in 2043. The probes only confirmed the signal in 2044.
-   - The `QRVanguardColony.h` comment says he "arrived on Tharsis IV six years before the Meridian's Threshold".
-   - **Resolution:** Voss leaves in 2044 on a faster, smaller ship, arrives in 2051 and has six years on the ground before the *Meridian* arrives. The code comment stays true. GAME_OVERVIEW changes to "Five years before the *Meridian's Threshold* launched" and "By the time your colony ship arrived, he had been there six years."
+6. **The moon's name.** Semele, chosen by the user on 2026-12-23. It follows the astronomers' rule for Jupiter's moons (people close to Zeus). It was "Tharsis IV" before, which is a region on Mars; older audits still say so.
+   - ORA and the crew both say "Semele" (SEM-uh-lee).
+7. **Imrie and the Concordat timing.**
+   - `GAME_OVERVIEW.md` says "Six years before the Meridian's Threshold launched…", which with the new launch date would put Imrie's departure in 2043. The probes only confirmed the signal in 2044.
+   - The `QRVanguardColony.h` comment says he "arrived on Semele six years before the Meridian's Threshold".
+   - **Resolution:** Imrie leaves in 2044 on a faster, smaller ship, arrives in 2051 and has six years on the ground before the *Meridian* arrives. The code comment stays true. GAME_OVERVIEW changes to "Five years before the *Meridian's Threshold* launched" and "By the time your colony ship arrived, he had been there six years."
 
 ### 1.3 Documents to change when this ships (integration step, §11.9)
 
 | File | Change |
 |---|---|
-| `QuietRiftEnigma/GAME_OVERVIEW.md` | Launch date and transit time. Voss timing (two sentences). Rewrite "The Opening" to match §6–§8. "bruise" sky becomes blue sky. "limited oxygen" becomes "limited water". Building-sized rock becomes "a rock the size of a car at fourteen kilometres a second". |
+| `QuietRiftEnigma/GAME_OVERVIEW.md` | Launch date and transit time. Imrie timing (two sentences). Rewrite "The Opening" to match §6–§8. "bruise" sky becomes blue sky. "limited oxygen" becomes "limited water". Building-sized rock becomes "a rock the size of a car at fourteen kilometres a second". |
 | `CLAUDE.md` | Add a pointer to this file. Add the travel options `?Start=CrashPod` and `?Prologue=1`. Add the L_Prologue_Ship map and the `qr_build_prologue_ship.run()` one-liner to the user-paths section. Add to the active-priorities list. |
 | `GDD_IMPLEMENTATION_STATUS.md` | A new row, "Prologue (ship + SRA + crash cinematic)". Update the MQ_000 row to "crash-pod wake implemented". |
 | `SYSTEM_COHESION_AUDIT.md` | A new system section: the prologue director/subsystem, the cue player, `IQRInteractable`, `AQRSurfaceWakePod`, the input map additions (none: it reuses the existing bindings). |
@@ -110,17 +109,17 @@ The rule for this section: every number below is used somewhere, in a line of di
 
 | Date (UTC) | Event | Used where |
 |---|---|---|
-| 2040 | The moon "appears suddenly" in Jupiter orbit (Encyclopedia L8319) | Raman: "She wasn't there in 2039." |
-| 2041–2046 | Seventeen probes sent; none return meaningful data (L8322). One image shows a geometric formation. | Lindqvist's drones line |
-| 2044 | The low-frequency periodic signal is confirmed to be structured. Voss's Concordat leaves the same year on a small, fast ship. | Lindqvist plays "the Song" |
-| 2044–2048 | The UN Colonial Authority argues for four years | Kessler's "sequencing" |
-| **2049-11-14** | **UCAV *Meridian's Threshold* launches.** She is a Mars-class colony ship refitted for Jupiter ("built for Mars; they bolted on a bigger tank"). Venus–Earth–Earth gravity assists, the same family of trajectory Galileo flew. | Hollis |
-| 2051 | Voss arrives. He gets six years on the ground before the *Meridian* arrives. | later lore |
+| 2040 | The moon "appears suddenly" in Jupiter orbit (Encyclopedia L8319) | Bhat: "She wasn't there in 2039." |
+| 2041–2046 | Seventeen probes sent; none return meaningful data (L8322). One image shows a geometric formation. | Forsgren's drones line |
+| 2044 | The low-frequency periodic signal is confirmed to be structured. Imrie's Concordat leaves the same year on a small, fast ship. | Forsgren plays "the Song" |
+| 2044–2048 | The UN Colonial Authority argues for four years | Claes's "sequencing" |
+| **2049-11-14** | **UCAV *Meridian's Threshold* launches.** She is a Mars-class colony ship refitted for Jupiter ("built for Mars; they bolted on a bigger tank"). Venus–Earth–Earth gravity assists, the same family of trajectory Galileo flew. | Docherty |
+| 2051 | Imrie arrives. He gets six years on the ground before the *Meridian* arrives. | later lore |
 | 2056, late November | Jupiter orbit insertion. Months-long pump-down toward the moon. | — |
-| 2057-01-03 | Ring spin-up begins; revival of Groups A and B | Hollis: "spun her up a month ago" |
-| 2057-01-30 | Group C (the player) revived | Okafor: "three days behind" |
+| 2057-01-03 | Ring spin-up begins; revival of Groups A and B | Docherty: "spun her up a month ago" |
+| 2057-01-30 | Group C (the player) revived | Umeh: "three days behind" |
 | **2057-02-02, 17:52 ship time** | **Prologue begins.** Mission Day 2,637, counting launch day as day 0 (14 Nov 2049 + 2,637 days = 2 Feb 2057). Range to the moon about 71,400 km. | Title card |
-| 21:00 | Ring despin begins | ORA, Hollis |
+| 21:00 | Ring despin begins | ORA, Docherty |
 | 23:55 | Impact, about 45 minutes before periapsis | Pod sequence |
 | 00:41 (3 Feb) | Planned moon orbit insertion burn, which never happens | Title card |
 | About 03 Feb, first light (06:00 local surface time) | Pod lands at the dawn terminator | Surface start |
@@ -154,13 +153,13 @@ The rooms the player walks through on the ship are the wrecks they will later lo
 | Floor radius R | 112 m | Chosen so 1 g lands under 3 rpm |
 | Angular speed ω | 0.296 rad/s = **2.83 rpm** | ω = √(g/R) = √(9.81/112) |
 | Rotation period | **21.2 s** | 2π/ω. The sun sweeps the lounge every 21 seconds; Jupiter rises in the floor cupola every 21 seconds. |
-| Rim speed | **33.1 m/s** | ωR. Hollis: "the floor's doing thirty-three metres a second" |
+| Rim speed | **33.1 m/s** | ωR. Docherty: "the floor's doing thirty-three metres a second" |
 | Ring circumference | 704 m; 24 ribs at about 29 m each | The level uses 28 m ribs plus pressure-door joints |
 | Floor curvature over one rib | 0.87 m sagitta across 28 m | Hidden by dog-leg rib joints (§3.1) |
-| Coriolis on a 9 mm round fired spinward | ω·d²/v = 0.296 × 15² / 360 ≈ **0.19 m over 15 m** | Reyes: "twenty centimetres over fifteen metres". So the range lane runs **fore–aft, along the spin axis**. There ω × v = 0 and there is no Coriolis drift. |
+| Coriolis on a 9 mm round fired spinward | ω·d²/v = 0.296 × 15² / 360 ≈ **0.19 m over 15 m** | Matos: "twenty centimetres over fifteen metres". So the range lane runs **fore–aft, along the spin axis**. There ω × v = 0 and there is no Coriolis drift. |
 | Ring A | Same radius, counter-rotating | Out the forward window it turns at 2ω relative to you: one lap every 10.6 s |
 
-**Stretch goal (Track B, optional):** while sprinting, `g_eff = (V_rim ± v)² / R`. Spinward at 6 m/s is 1.39 g and anti-spinward is 0.67 g. That can scale `GravityScale` by ±10 % (clamped for playability) with a one-line Hollis bark the first time it is felt: "Feel that? Run spinward and you weigh more. Physics, not your legs."
+**Stretch goal (Track B, optional):** while sprinting, `g_eff = (V_rim ± v)² / R`. Spinward at 6 m/s is 1.39 g and anti-spinward is 0.67 g. That can scale `GravityScale` by ±10 % (clamped for playability) with a one-line Docherty bark the first time it is felt: "Feel that? Run spinward and you weigh more. Physics, not your legs."
 
 ### 2.4 "Cryo" is torpor
 
@@ -170,27 +169,27 @@ Nobody is frozen. The cradles hold passengers in **induced torpor**:
 - Neuromuscular electrical stimulation (NMES) and bisphosphonates against atrophy.
 
 The real costs drive the medical scenes:
-- About **8 % hip bone-density loss** over seven years, which is Okafor's line.
-- **Vestibular readaptation**, so head turns in a spinning ring make the room tilt. Hollis covers this.
+- About **8 % hip bone-density loss** over seven years, which is Umeh's line.
+- **Vestibular readaptation**, so head turns in a spinning ring make the room tilt. Docherty covers this.
 - Torpor slows epigenetic aging; hibernating mammals show a slowed epigenetic clock. Lina is "sixteen on paper", but nine biologically.
 
 **Sedation, not torpor, for the last night.** Group C were revived three days ago and go back into the cradles under ordinary sedation for despin and the capture burn:
 - A midazolam-class sedative with an anti-nausea drug for space motion sickness.
 - On alarm the cradle reverses it ("Sedation reversal administered", a flumazenil-class antagonist).
 - That is why the player is awake, foggy and pinned at the moment of impact.
-- It is also why Okafor's fasting rule exists: "nothing after nineteen hundred".
+- It is also why Umeh's fasting rule exists: "nothing after nineteen hundred".
 
 ### 2.5 Why everyone goes back in the cradles
 
 - The capture burn at periapsis is a high-thrust burn along the spine. A spinning ring under axial thrust loads its bearings sideways, so **both rings are despun to zero** for the burn.
 - At zero spin there is no gravity, so everyone straps in.
 - **Every bed is a lifeboat.** Cradles are pressure vessels with an ablative backshell, a drogue, a main parachute and Soyuz-style soft-landing retro-rockets. They mount on each bay's aft bulkhead, facing forward toward the "Long Window", so engine thrust presses occupants *into* the cradle (eyeballs-in, +Gx).
-- The Colonial Authority required the lifeboat rating after the Mars-class losses. Okafor jokes about it, and the design pays it off.
+- The Colonial Authority required the lifeboat rating after the Mars-class losses. Umeh jokes about it, and the design pays it off.
 
 ### 2.6 The debris stream and the impactor
 
 The stream:
-- Raman tracks a **retrograde debris stream** crossing the approach that is **not in the ephemeris**.
+- Bhat tracks a **retrograde debris stream** crossing the approach that is **not in the ephemeris**.
 - Physically, a stream like that is swept clean in a few thousand years by collisions and perturbations, "unless something keeps feeding it". This plants the Remnant mystery without claiming anything.
 - Retrograde is what makes it deadly. The ship falls in at about 7 km/s, the stream moves the other way, and the closing speed is about **14 km/s**.
 
@@ -199,12 +198,12 @@ The stream:
 | Size | About 2.5 m, about 25 t (stony, 3 t/m³) |
 | Speed relative to the ship | 14.1 km/s |
 | Kinetic energy | ½mv² ≈ **2.5 TJ, about 0.6 kt TNT** |
-| Energy per kg | 99 MJ/kg, **about 24 times its weight in TNT** (Raman's line) |
+| Energy per kg | 99 MJ/kg, **about 24 times its weight in TNT** (Bhat's line) |
 | First lidar track | 25 s out at 352 km. The window overlay shows `TRK 0417 · 352 km · 14.1 km/s · T-25`. |
 | What the eye sees | A sunlit point that does **not** move against the stars and brightens about 10,000 times (10 magnitudes) as range falls from 350 km to 3.5 km. It resolves to a visible disk only in the last tenth of a second. The game stretches that last instant with adrenaline time-dilation (§6). |
 | Impact point | The Waist, about 70 m forward of Cryo Bay C, at about 18,000 km from the moon's centre on the night side |
 
-**The constant-bearing rule (planted, then paid off).** Raman tells the player the old sailors' rule: a light that does not drift across your window is on a collision course ("constant bearing, decreasing range"). In the pod, every meteor streaks across the moon except one.
+**The constant-bearing rule (planted, then paid off).** Bhat tells the player the old sailors' rule: a light that does not drift across your window is on a collision course ("constant bearing, decreasing range"). In the pod, every meteor streaks across the moon except one.
 
 ### 2.7 The break-up
 
@@ -244,7 +243,7 @@ The stream:
 - **General alarm:** seven short blasts and one long, the maritime general emergency signal.
 - **"Brace, brace, brace"** is the real cabin-crew command.
 - **"Heads down, stay down"**, the brace position, is adapted for a reclined cradle as "Head back, chin down".
-- Crew address passengers by **cradle number**, the way medical staff use bed numbers. Reyes uses it as a personality trait.
+- Crew address passengers by **cradle number**, the way medical staff use bed numbers. Matos uses it as a personality trait.
 
 ---
 
@@ -262,7 +261,7 @@ The origin is the aft-west corner of Main Street at floor level. Values below ar
 
 - **Hiding the flat floor.** A real 28 m rib bends 0.87 m (§2.3). The level is flat, so at each rib joint the corridor passes a 4 m **pressure vestibule** (door each side) and jogs 1.5 m aft. No sightline is longer than one rib.
 - **Visual hint of curvature.** Ceiling light strips get 2 % closer together toward each vestibule, which reads as curve at a glance.
-- **Sealed ends.** The west end of Main Street is the **Rib B2 hatch** next to the **Spoke 2 lift**. Its screen reads `LIFT LOCKED — DESPIN PREP`. The east end is the **Rib B6 hatch**, marked `COLONIAL AUTHORITY — RESTRICTED`, with Kessler on post.
+- **Sealed ends.** The west end of Main Street is the **Rib B2 hatch** next to the **Spoke 2 lift**. Its screen reads `LIFT LOCKED — DESPIN PREP`. The east end is the **Rib B6 hatch**, marked `COLONIAL AUTHORITY — RESTRICTED`, with Claes on post.
 
 ```
  +Y (forward, toward Ring A)
@@ -271,13 +270,13 @@ The origin is the aft-west corner of Main Street at floor level. Values below ar
   |                                                  | S07 locker  S09 bench    <-- S05 duct <--+   |
 15|+== LONG WINDOW ==+=======+=== LW ===++=== LONG WINDOW ===+--------+ S10 lane  S06 corner      S04 wall|
   ||  GALLEY THREE   |COMMONS| OBS.     ||  CRYO BAY C        |WHITEBOX| | (fore-aft)                S03 gap |
-  ||  Hauser counter |Abreus | LOUNGE   ||  back  601-612     |Okafor  | |  S11 pad  [gantry: Reyes,   ^   |
-  ||  Lindqvist      |       | Raman (o)||  front 613-624     |chair   | v            S12 S13 S14]   |   |
+  ||  Hauser counter |Abreus | LOUNGE   ||  back  601-612     |Umeh  | |  S11 pad  [gantry: Matos,   ^   |
+  ||  Forsgren      |       | Bhat (o)||  front 613-624     |chair   | v            S12 S13 S14]   |   |
  3|+--------+--------+-------+----+-----++--------+-----------+---+----+ S01 pad -> S02 sprint 20 m -+   |
-  | [lift]  ====== MAIN STREET ======  [vestibule] ====== MAIN ====== [vestibule] ==== MAIN ==== [B6] Kessler
+  | [lift]  ====== MAIN STREET ======  [vestibule] ====== MAIN ====== [vestibule] ==== MAIN ==== [B6] Claes
  0+------------------------------------------------------------------------------------------------------> +X (spinward)
    0        13      21    28            44         56                                                84
-   B2 hatch           (o) = floor cupola                      Hollis at the service panel by the B4/B5 vestibule
+   B2 hatch           (o) = floor cupola                      Docherty at the service panel by the B4/B5 vestibule
 ```
 
 ### 3.2 Rooms
@@ -286,12 +285,12 @@ The origin is the aft-west corner of Main Street at floor level. Values below ar
 |---|---|---|---|
 | **Main Street** | X 0–84, Y 0–3, Z 0–3.2 | Spine corridor. Clocks show phase time (§9.1). | ModularSciFiStation `floor_400x400_01`, `wall_400_a_02`, `ceiling_pipes_*`, `lamp_200_01`, `cable_cover_*`, `vent_02`. Red `MI_stripes_red` floor bands at each vestibule. |
 | **Vestibules** | X 26–30 and 54–58 | Pressure doors, corridor jog, sightline break | `wall_door_400_b_01` with `door_left_01` / `door_right_01` (open state). Overhead `speaker_01`. |
-| **Galley Three** | X 0–13, Y 3–15 | Hauser's counter; Lindqvist's corner table. Bible POI_GALLEY_RIB_03. | DeepWaterStation `SM_LabTable01` as long tables, `SM_ChairA04`, `SM_ScreensA01` as a menu board. IndustryProps `SM_Rack01` and `SM_Box*` as pantry. |
+| **Galley Three** | X 0–13, Y 3–15 | Hauser's counter; Forsgren's corner table. Bible POI_GALLEY_RIB_03. | DeepWaterStation `SM_LabTable01` as long tables, `SM_ChairA04`, `SM_ScreensA01` as a menu board. IndustryProps `SM_Rack01` and `SM_Box*` as pantry. |
 | **Commons** | X 13–21, Y 3–15 | Abreu family. Lina's corner has a paper "Capitão" drawing (a decal is optional). | `SM_DecompChairA01` as lounge seats, IndustryProps pallet as a low table, `SM_Tarp01` over crates. |
-| **Observation Lounge** | X 21–28, Y 3–15 | Long Window on the +Y wall (6 × 2.4 m); floor cupola (3 m diameter, centred X 24.5, Y 9). Raman at the window; Haddad at the back. | `MI_glass_01` window panes, `railing_*` around the cupola, `lamp_80_01` dimmed. |
-| **Cryo Bay C** | X 28–44, Y 3–15 | 24 cradles: front row 613–624 at Y 12, back row 601–612 on a 0.6 m riser at Y 8, all facing the +Y Long Window. Player = **614**, Lina = 613, Tomas = 615, Sato = 616, Reyes = 624, Okafor = 612. Bible POI_START_CRYO_FAN source. | Cradles are Track F meshes (§11.8). Placeholder: `SM_BedBase01` tilted 60° with a `SM_WinMetal01` lid. Ceiling `lamp_120_02` night-dimmed. |
+| **Observation Lounge** | X 21–28, Y 3–15 | Long Window on the +Y wall (6 × 2.4 m); floor cupola (3 m diameter, centred X 24.5, Y 9). Bhat at the window; Sayegh at the back. | `MI_glass_01` window panes, `railing_*` around the cupola, `lamp_80_01` dimmed. |
+| **Cryo Bay C** | X 28–44, Y 3–15 | 24 cradles: front row 613–624 at Y 12, back row 601–612 on a 0.6 m riser at Y 8, all facing the +Y Long Window. Player = **614**, Lina = 613, Tomas = 615, Onodera = 616, Matos = 624, Umeh = 612. Bible POI_START_CRYO_FAN source. | Cradles are Track F meshes (§11.8). Placeholder: `SM_BedBase01` tilted 60° with a `SM_WinMetal01` lid. Ceiling `lamp_120_02` night-dimmed. |
 | **Whitebox** | X 44–56, Y 3–15 | Player wakes in the decompression chair. Bible POI_MEDBAY_WHITEBOX. | `MI_tiles_wall_01` walls, `MI_cross_red` decals, 3 × `SM_BedBase01` + `SM_BedSheets01`, `SM_DecompChairA01`, `SM_Terminal01`, `SM_ScreensA02`, `SM_LabLampA01`, `SM_OxygenCylinder01`. |
-| **The Well** | X 56–84, Y 3–19, Z 0–7 | Assessment bay (§5). Gantry at Z 3.5 along X 62–74, Y 7–9, with stairs at X 64. Reyes's desk is on the gantry. | `scaffold_*` gantry, `stairs_01`, `railing_*`, `ladder_200` (out of the foam pit), `hydraulic_pillar`. Station hardware is in §5.3. |
+| **The Well** | X 56–84, Y 3–19, Z 0–7 | Assessment bay (§5). Gantry at Z 3.5 along X 62–74, Y 7–9, with stairs at X 64. Matos's desk is on the gantry. | `scaffold_*` gantry, `stairs_01`, `railing_*`, `ladder_200` (out of the foam pit), `hydraulic_pillar`. Station hardware is in §5.3. |
 
 ### 3.3 Out the windows
 
@@ -337,7 +336,7 @@ All characters are `AQRPrologueNPC`: brain off, faces the player when talked to,
 Lina is Quinn at 0.72 scale (see §12.1 risk R11).
 
 The player is addressed in two ways:
-- **Okafor** uses `{name}`, through the existing `UQRPronounLibrary` tokens. She is the only one who knows the player as a person.
+- **Umeh** uses `{name}`, through the existing `UQRPronounLibrary` tokens. She is the only one who knows the player as a person.
 - **Everyone else** uses the cradle number, "six-one-four", or nothing.
 
 Pronoun tokens appear only where the player is talked *about*.
@@ -350,19 +349,21 @@ Pronoun tokens appear only where the player is talked *about*.
 
 ### 4.1 Roster
 
+Names chosen by the user on 2026-12-23. The ids of dialogue nodes keep their first prefixes (`OKA_` Umeh, `REY_` Matos, `RAM_` Bhat, `HOL_` Docherty, `LIN_` Forsgren, `KES_` Claes, `SAT_` Onodera, `HAD_` Sayegh): only the ids, never shown.
+
 | Id | Name, role | Post | Voice direction | After the crash (hooks, not built here) |
 |---|---|---|---|---|
-| `CRW_OKAFOR` | **Dr. Adaeze Okafor**, Chief Medical Officer, 54, Lagos-born, trained in London | Whitebox, then Bay C (cradle 612) | Alto, unhurried, dry warmth, clinical precision | Strong MQ_002 leader candidate. The voice in the player's head on the surface (§8.3). |
-| `CRW_REYES` | **SFC Marisol Reyes**, Colonial Security, assessment instructor, 44, San Juan | The Well's gantry (cradle 624) | Clipped, deadpan, never raises her voice, which is why it lands when she does | **First MQ_002 survivor.** |
-| `CRW_HOLLIS` | **Callum Hollis**, ring engineer, 36, Glasgow | Main Street service panel by the B4/B5 vestibule | Fast, cheerful, fatalistic | Bore Eight engineering hook |
-| `CRW_RAMAN` | **Lt. Priya Raman**, Flight Dynamics Officer, 29, Bengaluru | Observation Lounge, at the Long Window | Precise; anxiety disguised as numbers | Forward half; likely lost |
-| `CRW_LINDQVIST` | **Ezra Lindqvist**, comms officer, 47, Uppsala | Galley Three, corner table, headset | Soft, insomniac, half-amused | Tallfall mast comms puzzle |
+| `CRW_UMEH` | **Dr. Ngozi Umeh**, Chief Medical Officer, 54, Lagos-born, trained in London | Whitebox, then Bay C (cradle 612) | Alto, unhurried, dry warmth, clinical precision | Strong MQ_002 leader candidate. The voice in the player's head on the surface (§8.3). |
+| `CRW_MATOS` | **SFC Ivelisse Matos**, Colonial Security, assessment instructor, 44, San Juan | The Well's gantry (cradle 624) | Clipped, deadpan, never raises her voice, which is why it lands when she does | **First MQ_002 survivor.** |
+| `CRW_DOCHERTY` | **Callum Docherty**, ring engineer, 36, Glasgow | Main Street service panel by the B4/B5 vestibule | Fast, cheerful, fatalistic | Bore Eight engineering hook |
+| `CRW_BHAT` | **Lt. Sahana Bhat**, Flight Dynamics Officer, 29, Bengaluru | Observation Lounge, at the Long Window | Precise; anxiety disguised as numbers | Forward half; likely lost |
+| `CRW_FORSGREN` | **Isak Forsgren**, comms officer, 47, Uppsala | Galley Three, corner table, headset | Soft, insomniac, half-amused | Tallfall mast comms puzzle |
 | `CRW_HAUSER` | **Benedikt "Benno" Hauser**, galley chief, 61, Rosenheim | Galley Three counter | Warm, theatrical | POI_GALLEY_RIB_03 flavour |
-| `CA_KESSLER` | **Dorian Kessler**, Colonial Authority liaison, 45 | Rib B6 hatch | Courteous, immovable | Rib B6 = Blackglass hook |
-| `CA_HADDAD` | **N. Haddad**, "unlisted specialist", no badge | Back of the lounge, by the cupola | Quiet, curious, unsettlingly calm | Never in a cradle. Gone after the assessment: her seat is empty, her cup is still warm. |
+| `CA_CLAES` | **Olivier Claes**, Colonial Authority liaison, 45 | Rib B6 hatch | Courteous, immovable | Rib B6 = Blackglass hook |
+| `CA_SAYEGH` | **N. Sayegh**, "unlisted specialist", no badge | Back of the lounge, by the cupola | Quiet, curious, unsettlingly calm | Never in a cradle. Gone after the assessment: her seat is empty, her cup is still warm. |
 | `COL_ABREU_TOMAS` | **Tomás Abreu**, agronomist, 41, Goiás | Commons (cradle 615) | Gentle, proud | Seed potatoes: a farming hook |
 | `COL_ABREU_LINA` | **Lina Abreu**, 9 ("sixteen on paper"), with **Capitão**, a toy capybara | Commons (cradle 613, next to the player) | Bright, deadpan | Pod 613's beacon is a natural MQ_002 lead; Capitão is a findable keepsake |
-| `COL_SATO` | **Dr. Hana Sato**, geologist, 72, Sendai | The Well, by the duct (cradle 616) | Sharp, competitive, funny | Basalt / meltline knowledge NPC |
+| `COL_ONODERA` | **Dr. Tomoko Onodera**, geologist, 72, Sendai | The Well, by the duct (cradle 616) | Sharp, competitive, funny | Basalt / meltline knowledge NPC |
 | `ORA` | **ORA**, ship's operations voice | PA speakers, cradle speakers | Female, calm, clinical, precise to the second; never hurried, even at the end | Dies with the ship. The pod keeps a compressed copy (**Pod 614**). |
 | `PLAYER` | **You** | — | Two drop-in takes, A and B (§10.4) | — |
 
@@ -370,7 +371,7 @@ Pronoun tokens appear only where the player is talked *about*.
 
 `→` marks the `NextNodeId` chain. Every node's speaker is the character unless noted.
 
-**Okafor** (auto-starts on `MedBayWake`)
+**Umeh** (auto-starts on `MedBayWake`)
 - `OKA_MB_01`
   - "There you are. Don't stand yet. Your inner ear is three days behind the rest of you."
   - "Follow my finger. Good. Your eyes have caught up with your body."
@@ -384,61 +385,61 @@ Pronoun tokens appear only where the player is talked *about*.
   - *(End. The objective prompt takes over; §5.1.)*
 - `OKA_MB_03` (auto when Bleeding clears)
   - "Neat. Remember how that felt. You won't always have a doctor standing over you."
-  - "Sergeant Reyes runs your Readiness Assessment in the Well, aft along Main Street, Rib Five. Pass it and I sign you back into your cradle."
-  - "Fail it and you do it again. Those are the options. Go on, {name}. Walk like you mean it."
+  - "Sergeant Matos runs your Readiness Assessment in the Well, aft along Main Street, Rib Five. Pass it and I sign you back into your cradle."
+  - "If you fail she makes you do it again, and I stay up late. Off you go, {name}. Slowly."
 - `OKA_REPEAT`
-  - "The Well is through the second pressure door. Reyes doesn't bite. Much."
+  - "The Well is through the second pressure door. If she shouts, it's because the fans are loud in there."
 - `OKA_POST`
-  - "Reyes says you're fit. I've read her notes. Adequate. From her, that's practically a love letter."
-  - "Cradle six-one-four, front row. I'll be there to tuck you in."
+  - "Matos says you're fit. I've read her notes. Adequate. From her, that's practically a love letter."
+  - "Cradle six-one-four, front row. I'll come round and do your straps."
 
-**Reyes** (on the gantry; her station lines are PA cues in §5)
+**Matos** (on the gantry; her station lines are PA cues in §5)
 - `REY_TALK`
   - "You want a conversation, six-one-four, pass something first."
 - `REY_REPEAT`
-  - "Keep moving. I see every station from up here, and so does the ship."
+  - "Keep moving. I can see all fourteen from up here."
 - `REY_POST`
   - "You're done. Go."
-  - "And six-one-four. Nothing will go wrong tonight. But if it does, you do what you did in here. Move. Look. Think. In that order."
+  - "Six-one-four. If anything does go wrong tonight, get moving first. You can look around once you're moving."
 
-**Hollis**
+**Docherty**
 - `HOL_01`
-  - "You're one of Okafor's fresh ones. Turn your head slow. This ring does a full lap every twenty-one seconds, and your inner ear's keeping score."
+  - "You're one of Umeh's fresh ones. Turn your head slow. This ring does a full lap every twenty-one seconds, and your inner ear's keeping score."
   - "Floor's doing thirty-three metres a second. Whip your head round and your semicircular canals file a complaint. That's Coriolis, that."
   - "She was built for Mars, the old girl. They bolted on a bigger tank and pointed her at Jupiter. Seven years later, here we are."
   → `HOL_02`
 - `HOL_02`
   - "Despin's at twenty-one hundred. Four minutes from three rpm to nothing."
-  - "If you hear a bang tonight, it's the ring clamps."
+  - "If you hear two, come and find me."
   - "Probably."
 - `HOL_REPEAT`
-  - "Panel's open because I'm tightening things, not because they're loose. Mostly."
+  - "I'm only tightening a few things. Mind the panel, it's got my supper in it."
 - `HOL_POST`
-  - "Passed the Rat Run? Reyes said adequate. Highest mark she's given since Mars."
+  - "Passed the Rat Run? Matos said adequate. Highest mark she's given since Mars."
 
-**Raman**
+**Bhat**
 - `RAM_01`
   - "Come and look. That's Ring A going the other way. They counter-rotate so the ship doesn't twist itself apart every time we turn."
-  - "And that's her. Tharsis. Seventy thousand kilometres and closing. She wasn't there in 2039. Then one morning she was."
+  - "And that's her. Semele. Seventy thousand kilometres and closing. I was eleven when she turned up. My father woke me to look, and you couldn't see a thing."
   → `RAM_02`
 - `RAM_02`
   - "I'm tracking a debris stream across our approach. Retrograde. It isn't in the ephemeris."
   - "A stream like that gets swept clean in a few thousand years. Unless something keeps feeding it."
-  - "It's nowhere near our corridor. I've checked. Eleven times."
+  - "It's nowhere near our corridor. I've run it eleven times."
   → `RAM_03`
 - `RAM_03`
   - "Old sailors' rule, if you ever stand a watch. A light that drifts across your window is going somewhere else."
   - "A light that doesn't move is coming straight at you. Constant bearing, decreasing range."
 - `RAM_REPEAT`
-  - "Watch the floor window. Jupiter comes round every twenty-one seconds. I never get tired of it."
+  - "Stand here and watch the floor window. Jupiter comes round every twenty-one seconds."
 - `RAM_POST`
   - "Twelve times now. Still nowhere near us."
-  - "They're pretty from up here, you know, the ones that hit the atmosphere. If you're still awake on the night side, look for them."
+  - "The small ones burn when they hit the air down there. If you're still awake on the night side, look for them."
 
-**Lindqvist**
+**Forsgren**
 - `LIN_01`
   - "We sent four drones ahead at forty thousand kilometres. Atmospheric profilers. All four went quiet at entry interface."
-  - "Not burned up. Not a fault. Just quiet. Like someone closed a door."
+  - "The last packet from each one is clean. Temperature, pressure, all of it normal. Then there isn't a next packet."
   → `LIN_02`
 - `LIN_02`
   - "Want to hear something?"
@@ -450,62 +451,62 @@ Pronoun tokens appear only where the player is talked *about*.
   - "There's encrypted traffic on a Colonial Authority key. The light-lag is wrong for Earth."
   - "It's coming from down there."
 - `LIN_REPEAT`
-  - "Kessler says it's a relay echo. Relay echoes don't answer back."
+  - "Claes says it's a relay echo. I sent it a line of rubbish this morning. It asked me to repeat."
 - `LIN_POST`
-  - "Kessler took my headset. A security matter, he says. It's a headset."
+  - "Claes took my headset. A security matter, he says. It's a headset."
 
 **Hauser**
 - `HAU_01`
   - "Eat! Real potatoes, first in seven years. Well. Reconstituted. Well. Potato-adjacent."
-  - "Doctor says nothing after nineteen hundred, so tonight is the last supper. Don't make that face, it's an expression."
+  - "Doctor says nothing after nineteen hundred, so tonight is the last supper. Ach, don't make that face. Eat."
 - `HAU_REPEAT`
-  - "Ration bars are at the Well. Mine taste better. Don't tell Reyes."
+  - "Ration bars are at the Well. Mine taste better. Don't tell Matos."
 - `HAU_POST`
-  - "Kitchen's closed, cradles are open. Gute Nacht. See you on the ground."
+  - "Kitchen's closed. Gute Nacht. Tomorrow I bake."
 
-**Kessler**
+**Claes**
 - `KES_01`
   - "Rib Six is a Colonial Authority section. Nothing in there concerns the passenger manifest."
   - "Your instructions are sealed until arrival. For everyone's benefit, including yours."
   → `KES_02`
 - `KES_02`
-  - "You'll be told what you need when you need it. That isn't secrecy. It's sequencing."
+  - "You'll be briefed when your group is briefed. There is a schedule. I don't write it."
 - `KES_REPEAT`
   - "Still sealed."
 - `KES_POST`
   - "Shouldn't you be in your cradle?"
 
-**Haddad**
+**Sayegh**
 - `HAD_01`
   - "Do you know what's strange about it? Not that it appeared. Its orbit."
-  - "Eccentricity zero. Inclination zero. A perfect circle in Jupiter's plane. Nothing in nature is that tidy."
+  - "I grew up with four brothers. I know what a room looks like when somebody has just tidied it."
   - "Somebody tidied it."
 - `HAD_REPEAT`
-  - "Me? I'm not on your manifest."
+  - "You won't find me on the list. I looked."
 - *(No post node. On `PostAssessment` the actor hides, and an empty chair plus a steaming cup, `SM_Device01` as placeholder, stay.)*
 
 **Tomás Abreu**
 - `ABT_01`
   - "Seed potatoes. Forty kilos from the Cerrado, and they let me bring every one."
-  - "You know what the hardest crop is? The first one."
+  - "I wanted lime as well, for sour ground. They made me choose, lime or a winter coat. So I hope it's warm."
 - `ABT_REPEAT`
   - "If you see Lina, tell her the capybara can't come to dinner."
 - `ABT_POST`
-  - "She's already asleep. Of course she is. First one to bed in seven years."
+  - "She's asleep already. She got in before they called her row."
 
 **Lina Abreu**
 - `ABL_01`
-  - "This is Capitão. He's a capybara. He isn't allowed in the cradle, but Doctor Okafor said she didn't see him."
+  - "This is Capitão. He's a capybara. He isn't allowed in the cradle, but Doctor Umeh said she didn't see him."
   - "Papai says I'm sixteen on paper. I'm nine. Sleeping doesn't count."
 - `ABL_REPEAT`
   - "Capitão says you walk funny. It's the ring. Everybody does."
 - `ABL_POST` (at her cradle)
   - "Capitão's scared of the dark. I'm not. I'm just telling you about him."
 
-**Sato**
+**Onodera**
 - `SAT_01`
   - "I failed the duct twice. My knees are older than this ship's design."
-  - "I'll pass it on the ground tomorrow, where it counts."
+  - "I'll crawl through something on the ground tomorrow and nobody will be holding a stopwatch."
   → `SAT_02`
 - `SAT_02`
   - "Have you looked out the lounge window? Those dark plains are flood basalt. The bright edges are meltlines, where ice meets rock and makes water."
@@ -522,7 +523,7 @@ Pronoun tokens appear only where the player is talked *about*.
 This is the one survival skill taught on the ship, because the surface opens with a bleed (§8).
 
 1. On `MedBayWake`, the player sits in the decompression chair. Look is allowed; movement unlocks after `OKA_MB_01`.
-2. Okafor's `OKA_MB_02` applies `UQRSurvivalComponent::AddInjury(EQRInjuryType::Bleeding, Minor)` **(exists)**, and gives `MED_BANDAGE` ×2 into hotbar slot 1.
+2. Umeh's `OKA_MB_02` applies `UQRSurvivalComponent::AddInjury(EQRInjuryType::Bleeding, Minor)` **(exists)**, and gives `MED_BANDAGE` ×2 into hotbar slot 1.
 3. The prompt reads: `{key:Hotbar1} Select bandage · {key:UseHeld} Apply`.
    - Medicine use is the existing hotbar path: `UseHeld`, then `ApplyMedicine`. Any id containing `BANDAGE` treats Bleeding **(exists)**.
 4. When `HasInjury(Bleeding)` turns false, the director plays `OKA_MB_03` and moves to `ShipOpen`. One bandage is left in slot 1 and is not carried to the surface (§9.4).
@@ -533,12 +534,12 @@ This is the one survival skill taught on the ship, because the surface opens wit
 - **Prompts show the player's real bindings.** `{key:Sprint}`-style tokens resolve through `UEnhancedInputLocalPlayerSubsystem::QueryKeysMappedToAction` against the character's `UInputAction` properties (`SprintAction`, `JumpAction` and so on), looked up by reflection. `{key:HotbarN}` maps to `HotbarSlotActions[N-1]`. Rebinding is therefore respected for free.
 - **Nobody fails out.** A failed check replays the fail line and resets the station.
   - A **hint** cue plays after `HintAfterSeconds` (default 45 s).
-  - After `SkipAfterSeconds` (default 150 s), Reyes offers a skip (`REY_SKIP`) and the pause menu shows **Skip this station**.
+  - After `SkipAfterSeconds` (default 150 s), Matos offers a skip (`REY_SKIP`) and the pause menu shows **Skip this station**.
 - **Weapons never leave their station.**
   - The pistol and rounds are issued at the S10 rack and removed when the player leaves the lane volume.
   - The crash axe is issued at S11 and removed when the player leaves the S11 volume.
   - With no weapon anywhere else on the ship, NPC safety becomes a backstop, not the main defence (§11.4).
-- **Reyes watches from the gantry.** Her station lines are PA cues (`EQRCueBus::PA`), with a slight reverb so they read as coming from the room. Talking to her directly uses the dialogue nodes in §4.2.
+- **Matos watches from the gantry.** Her station lines are PA cues (`EQRCueBus::PA`), with a slight reverb so they read as coming from the room. Talking to her directly uses the dialogue nodes in §4.2.
 - **Order is free after S01.** Stations unlock in sequence by default. `bStrictOrder=false` on a row lets later stations be done early. Default: S01–S06 strict, S07–S13 free, S14 last.
 - **Vitals on entry to the prologue:** Hunger 35, Thirst 30 ("seven years on a drip"). Health is clamped to at least 20 for the whole prologue.
 
@@ -559,43 +560,43 @@ Coordinates are in Well space (map metres, §3.1). Params are columns `ParamA`, 
 | S09 | Fuel | Select, use, eat, drink | Bench X 63–66, Y 17–19 | `{key:Hotbar2} Ration · {key:Hotbar3} Canteen · {key:UseHeld} Use` | `Survival->Hunger` rose after a `Food` use, **and** the canteen instance's `LiquidML` fell | — |
 | S10 | Lane | Aim, fire, reload | Lane X 56.5–59.5, Y 8–19, **fore–aft**. Firing line at Y 19. Targets at 5, 8 and 11 m (Y 14, 11, 8). Backstop at Y 7.5. Rack at the firing line. | `{key:UseHeld} Aim · {key:Fire} Fire · {key:Reload} Reload` | Rack interact grants `WPN_SERVICE_PISTOL` (`LoadedRounds` 4) and `AMO_PISTOL` ×12. Count `Weapon->OnWeaponFired` **(exists)** events whose Target is an `AQRAssessmentTarget`. Pass when hits ≥ ParamA, and ≥ 1 hit while `FPView->IsADS()`, and ≥ 1 `OnWeaponReloaded`. If rounds left plus loaded < hits still needed, auto-resupply +8 (`REY_S10_RESUP`). Leaving the lane strips the pistol and all `AMO_PISTOL`. | A = 5 (hits), B = 8 (resupply) |
 | S11 | Breach | Melee | Red-glass axe box and strike pad on a mock pressure-door panel, X 61, Y 15 (east of the lane) | `{key:Interact} Take the crash axe · {key:Fire} Swing` | Grants `EQP_HATCHET_T1` (melee by name **(exists)**). ParamA hits on `AQRStrikePad`, via `OnWeaponFired` Target or the pad's `TakeDamage`. Leaving the volume strips the axe. | A = 3 |
-| S12 | Log | Codex | Reyes's gantry desk (stairs X 64, Y 8) | `{key:Codex} Codex` | `CodexWidget` opened, then closed. On station entry, codex entries are recorded so the log isn't empty: `CDX_LORE_MERIDIAN`, `CDX_LORE_SRA`, `CDX_LORE_THARSIS`, `CDX_PERSON_OKAFOR`, `CDX_PERSON_REYES` (Category `Lore` / `Person`, via `UQRCodexSubsystem::Record` **(exists)**). | — |
+| S12 | Log | Codex | Matos's gantry desk (stairs X 64, Y 8) | `{key:Codex} Codex` | `CodexWidget` opened, then closed. On station entry, codex entries are recorded so the log isn't empty: `CDX_LORE_MERIDIAN`, `CDX_LORE_SRA`, `CDX_LORE_SEMELE`, `CDX_PERSON_UMEH`, `CDX_PERSON_MATOS` (Category `Lore` / `Person`, via `UQRCodexSubsystem::Record` **(exists)**). | — |
 | S13 | Hold | Pause | Same desk | `{key:Pause} Pause` | Pause menu opened, then closed | — |
-| S14 | Sign-off | — | Same desk | `{key:Interact} Sign off with Reyes` | Interact once all of S01–S13 have passed; plays `REY_S14_*` | — |
+| S14 | Sign-off | — | Same desk | `{key:Interact} Sign off with Matos` | Interact once all of S01–S13 have passed; plays `REY_S14_*` | — |
 
 Expected total: 8–11 minutes for a first-timer.
 
-### 5.4 Reyes's PA lines
+### 5.4 Matos's PA lines
 
 | Cue | Line |
 |---|---|
-| `REY_S00_01` (entering the Well) | "Six-one-four. Sergeant First Class Reyes, Colonial Security. For the next twenty minutes I am the most important person in your life." |
-| `REY_S00_02` | "This is the Standard Readiness Assessment. The crew call it the Rat Run. Fourteen stations. None of them are hard. All of them are mandatory." |
-| `REY_S00_03` | "Nobody goes back in a cradle until I've seen them walk, run, climb, eat and shoot straight. Yellow pad. Now." |
+| `REY_S00_01` (entering the Well) | "Six-one-four. Sergeant First Class Matos, Colonial Security. I have you for twenty minutes and Group D is already in the corridor." |
+| `REY_S00_02` | "This is the Standard Readiness Assessment. The crew call it the Rat Run. Fourteen stations, and you do all of them." |
+| `REY_S00_03` | "Nobody goes back in a cradle until I've seen them walk, run, climb, eat and shoot. Yellow pad. Now." |
 | `REY_S01_IN` | "Walk to the yellow pad. Then look at each light as it comes on. Left. Up. Right." |
 | `REY_S01_OK` | "Eyes work. Legs work. Strong start." |
 | `REY_S01_HINT` | "The lights, six-one-four. West wall, ceiling, east wall." |
-| `REY_S02_IN` | "Twenty metres in four and a half seconds. That's a sprint, not a jog. Watch your stamina. The ring will lie to you about how fit you are." |
+| `REY_S02_IN` | "Twenty metres in four and a half seconds. You'll have to sprint. Watch your stamina. The ring will lie to you about how fit you are." |
 | `REY_S02_FAIL` | "Too slow. Seven years asleep, I'll allow it. Go again." |
 | `REY_S02_OK` | "That'll do. Breathe through it." |
-| `REY_S03_IN` | "Gap. One point eight metres. The foam pit is for people who don't jump. Don't be one of them." |
+| `REY_S03_IN` | "Gap. One point eight metres. Run at it. The foam's there for people who stop to think." |
 | `REY_S03_FAIL` | "Foam pit. Ladder's on your right. Nobody saw that." *(beat)* "I saw that." |
 | `REY_S03_OK` | "Clean." |
 | `REY_S04_IN` | "A hundred and ten centimetres. Too high to jump flat. Go at it and climb." |
 | `REY_S04_HINT` | "Jump at the edge, not before it. Let your hands do the work." |
 | `REY_S04_OK` | "There it is." |
-| `REY_S05_IN` | "Duct. One point two metres of clearance, six long. Doctor Sato has failed this station twice, and she is seventy-two. Do not let her beat you." |
+| `REY_S05_IN` | "Duct. One point two metres of clearance, six long. Doctor Onodera has failed this one twice. She's seventy-two and she's coming back tomorrow." |
 | `REY_S05_HINT` | "Crouch before you go in. You can't fold in half once you're stuck." |
-| `REY_S05_OK` | "Sato's going to hate you." |
+| `REY_S05_OK` | "Onodera's going to hate you." |
 | `REY_S06_IN` | "Without stepping out from that wall, read me the three numbers on the placards behind it." |
 | `REY_S06_HINT` | "Lean. Don't step. Your feet stay behind the wall." |
 | `REY_S06_OK` | "Seven. Two. Nine. You'll want that habit on the ground." |
 | `REY_S07_IN` | "Issue locker. Ration and canteen. Thumb on the plate to sign for them." |
-| `REY_S07_OK` | "Everything in that locker has a serial number. So do you." |
+| `REY_S07_OK` | "If you lose the canteen, there's a form. Don't lose the canteen." |
 | `REY_S08_IN` | "Open your pack. Know where everything lives before you need it in the dark." |
 | `REY_S08_OK` | "Close it. Now you know." |
 | `REY_S09_IN` | "Seven years on a drip and your stomach has forgotten what it's for. Doctor's orders, nothing after nineteen hundred, so eat now. Ration, then water. Slowly." |
-| `REY_S09_OK` | "Look at that. A digestive system." |
+| `REY_S09_OK` | "Good. Sit a second if it wants to come back up." |
 | `REY_S10_IN` | "Range. This lane runs fore and aft, along the spin axis. Fire across the ring and it turns under your round, twenty centimetres over fifteen metres. The hull is not a backstop." |
 | `REY_S10_IN2` | "Frangible rounds. Even so. Five hits, at least one aimed, and reload before you run dry, not after." |
 | `REY_S10_RESUP` | "Out? I've restocked the rack. The Authority is billing you." |
@@ -604,13 +605,13 @@ Expected total: 8–11 minutes for a first-timer.
 | `REY_S11_IN` | "Crash axe. Every corridor has one behind red glass. If a pressure door jams, you don't go through the door. You go through the panel beside it. Three strikes." |
 | `REY_S11_OK` | "Door's open. Somebody lives." |
 | `REY_S11_STRIP` | "Back behind the glass." |
-| `REY_S12_IN` | "Open your log. Everything you study goes in there. Out there it's the only memory you can trust." |
-| `REY_S12_OK` | "Good. Write things down. People forget. Logs don't." |
-| `REY_S13_IN` | "If you ever need the world to wait, know where your pause is. Out there the world won't wait, so don't make a habit of it." |
+| `REY_S12_IN` | "Open your log. Anything you study goes in there. Write it down while you're looking at it." |
+| `REY_S12_OK` | "Good. I still write down what I had for breakfast." |
+| `REY_S13_IN` | "There's a pause on your handset. Find it now, so you're not looking for it later." |
 | `REY_S13_OK` | "And back. Up the stairs. Sign-off." |
-| `REY_S14_01` | "Six-one-four, you are fit for descent. Don't make me regret it." |
+| `REY_S14_01` | "Six-one-four, you are fit for descent. I'm putting you down as adequate." |
 | `REY_S14_02` | "Go see the doctor. Despin is at twenty-one hundred. If you're not strapped in when the stars stop, you'll be on the ceiling." |
-| `REY_SKIP` | "If it isn't clicking, open your pause menu and I'll mark this one done. I won't tell Sato." |
+| `REY_SKIP` | "If it isn't clicking, open your pause menu and I'll mark this one done. I won't tell Onodera." |
 
 ---
 
@@ -624,20 +625,20 @@ Expected total: 8–11 minutes for a first-timer.
 
 | t (s) | Picture | Sound | Cue: line |
 |---|---|---|---|
-| 0.0 | Inside the cradle. Okafor at the side rail. Lina in 613 to the left, Capitão on her chest. | Bay ambience, ring hum | — |
-| 0.5 | Okafor checks the straps | strap clicks | `OKA_POD_01` Okafor: "Arms in. Good." |
-| 1.5 | | | `OKA_POD_02` Okafor: "Deep breath for me, {name}." |
-| 3.0 | She steps back toward 612 | | `OKA_POD_03` Okafor: "Next time you open your eyes, there'll be a whole new sky out that window. I'll be right behind you." |
+| 0.0 | Inside the cradle. Umeh at the side rail. Lina in 613 to the left, Capitão on her chest. | Bay ambience, ring hum | — |
+| 0.5 | Umeh checks the straps | strap clicks | `OKA_POD_01` Umeh: "Arms in. Good." |
+| 1.5 | | | `OKA_POD_02` Umeh: "Deep breath for me, {name}." |
+| 3.0 | She steps back toward 612 | | `OKA_POD_03` Umeh: "Next time you open your eyes there'll be a different sky in that window. I'm in six-one-two, right behind you." |
 | 5.0 | Lid lowers; glass shows the cradle HUD `614 · 20:52` | servo whine, seal hiss; outside sound low-passes to "inside the cradle" | — |
 | 6.0 | | dry cradle speaker | `ORA_POD_01` ORA: "Cradle six-one-four. Occupant secure." |
 | 8.0 | Hand-cold shimmer at the frame edge | IV pump tick | `ORA_POD_02` ORA: "Beginning sedation. You may feel cold in your hand." |
 | 10.5 | Blur starts; vignette 0.3 | | `ORA_POD_03` ORA: "Sleep well. I'll wake you in orbit." |
 | 11–14 | Slow blink: close 0.6 s, black 0.8 s, open 0.8 s | breath slows | — |
 | 14.0 | **The stars stop.** Over 6 s the backdrop spin ramps from ω to 0. Ring A's turning slows too. Capitão drifts up off Lina's chest and bumps her lid glass. | ring hum pitches down (`SFX_Despin`) | `ORA_DESPIN_01` ORA (PA, muffled): "Ring B despin in progress." |
-| 17.5 | | three clamp bangs through the frame (Hollis's bang) | `ORA_DESPIN_02` ORA: "Despin complete. Ring B is at rest." |
+| 17.5 | | three clamp bangs through the frame (Docherty's bang) | `ORA_DESPIN_02` ORA: "Despin complete. Ring B is at rest." |
 | 20.0 | Long blink, heavier blur | | — |
 | 22.0 | **Eyes close.** Black for 2.0 s. Lid HUD ghost: `614 · 21:04`, ticking fast to `23:51`. | near silence, slow heartbeat | — |
-| 24.0 | Eyes half-open, heavy blur. The moon's **night side** fills the lower window, faintly Jovianlit. Thin, bright **meteor streaks** scratch silently across its atmosphere: Raman's stream. | faint hum, breath | — |
+| 24.0 | Eyes half-open, heavy blur. The moon's **night side** fills the lower window, faintly Jovianlit. Thin, bright **meteor streaks** scratch silently across its atmosphere: Bhat's stream. | faint hum, breath | — |
 | 25–31 | More streaks; HUD `23:52 … 23:54` | | — |
 | 31.0 | **One point of light does not move.** It brightens. The window's collision overlay snaps a red bracket onto it: `TRK 0417 · 352 km · 14.1 km/s · T-25`. | overlay chirp (`Sci-Fi_Interface_8-1`) | — |
 | 33.0 | **Lights go red** (`SetShipLights(Alarm)`), visible through the lid | **General alarm**: 7 short + 1 long (`SFX_GeneralAlarm`, 10 s) | `ORA_ALM_01` ORA: "Collision warning. Collision warning." |
@@ -645,8 +646,8 @@ Expected total: 8–11 minutes for a first-timer.
 | 36.0 | Look-assist: the camera eases 25° left for 2.5 s (player can override). **Lina is awake**, both palms on her glass, staring at the player, Capitão clutched to her. Her mouth moves. | `[muffled shouting]` (caption only) | — |
 | 38.0 | Bracket reads `T-18`. The point is brighter than any star. | | `ORA_ALM_03` ORA: "Debris track inbound. Contact in eighteen seconds. All hands, brace for impact." |
 | 40–52 | **Hyperventilation builds.** Chromatic aberration 0 → 0.8; FOV pulses ±1.5° with each breath; vignette tightens to 0.6; slight camera tremor. | `PLY_HYPER` breath loop rising; heartbeat to 140 bpm | — |
-| 42.0 | | intercom from 612, behind | `OKA_POD_04` Okafor: "Breathe with me, {name}. In. Out. Look at me, not the window." |
-| 46.0 | | intercom from 624 | `REY_POD_01` Reyes: "Heads back! Chins down! Hands on the bar!" |
+| 42.0 | | intercom from 612, behind | `OKA_POD_04` Umeh: "Breathe with me, {name}. In. Out. Look at me, not the window." |
+| 46.0 | | intercom from 624 | `REY_POD_01` Matos: "Heads back! Chins down! Hands on the bar!" |
 | 50.0 | | each "Brace" 0.9 s apart | `ORA_ALM_04` ORA: "Impact imminent. Brace. Brace. Brace." |
 | 52.5 | **Adrenaline time-dilation.** The rock's approach slows to 0.35×; it resolves into a tumbling, sunlit stone in the last frames. | world audio low-passes; heartbeat and breath dominate | — |
 | 54.0 | | | `PLY_NO_01` You: "No. No, no, no." |
@@ -657,9 +658,9 @@ Expected total: 8–11 minutes for a first-timer.
 | 60.0 | Hand-off to the fall cinematic; no cut | cradle speaker crackles | `ORA_HIT_01` ORA (degraded): "Hull breach. Rib B4." / `ORA_HIT_02`: "Spine integrity lost." |
 
 **Why this lands.**
-- The player has been told the constant-bearing rule (Raman), so the still point is dread before ORA says a word.
-- They were told about the clamps (Hollis), so the despin bangs are familiar and safe, and the real bang is not.
-- Okafor's calm is the last human voice, and the player's body refuses to obey it.
+- The player has been told the constant-bearing rule (Bhat), so the still point is dread before ORA says a word.
+- They were told about the clamps (Docherty), so the despin bangs are familiar and safe, and the real bang is not.
+- Umeh's calm is the last human voice, and the player's body refuses to obey it.
 
 ---
 
@@ -739,7 +740,7 @@ At t = 99 the director runs **Handoff** (§9.2). The black screen and tinnitus c
 | 8+ | **Objective 1, "Pull the emergency release":** `{key:Interact}`. A pyro bang (`Explosion_Medium_2-1` + `Whoosh_4-1`) and the lid flies off as a physics-simulated mesh with impulse. Wind and fire ambience rush in (`Ambient_Wind_Loop_1`, `Fire_Burning_Loop_2`). The **emergency cord kit**, an orange bag on the lid tether, is flung about 4 m and lands with a strobe blinking. All input unlocks. |
 | — | **Objective 2, "Get out of the pod":** leaving the pod's exit volume runs `ActivateMission("MQ_001")` (DT_MissionsMainQuestline trigger: "Player leaves pod."). Autosave suppression ends. |
 | — | **Objective 3, "Recover the emergency kit":** interact grants `MED_BANDAGE` ×2 (slot 1), `FOD_MRE` ×1 (slot 2), `EQP_CANTEEN` ×1 (slot 3, 500 mL safe, the same values as `GrantPendingStarterKit`), `EQP_MULTI_TOOL` ×1 (slot 4). `GrantPendingStarterKit`'s canteen is skipped when `bCrashPodStart` is set. |
-| — | **Objective 4, "Stop the bleeding":** prompt `You know how. {key:Hotbar1} Bandage · {key:UseHeld} Apply`. If Bleeding is still on 20 s after the kit, play **`OKA_ECHO_01`** (Okafor, through a memory reverb): "Put it on before you drip on my floor." Without `Prologue=1` the echo is skipped and the prompt reads `{key:Hotbar1} Select bandage · {key:UseHeld} Apply`. |
+| — | **Objective 4, "Stop the bleeding":** prompt `You know how. {key:Hotbar1} Bandage · {key:UseHeld} Apply`. If Bleeding is still on 20 s after the kit, play **`OKA_ECHO_01`** (Umeh, through a memory reverb): "Put it on before you drip on my floor." Without `Prologue=1` the echo is skipped and the prompt reads `{key:Hotbar1} Select bandage · {key:UseHeld} Apply`. |
 | — | **Objective 5, "Reach daylight":** the player reaches the marker (≤ 6 m) **and** the sun pitch is ≥ 0°. Arriving early changes the text to **"Watch the horizon"** (about 40 s worst case). |
 | on sunrise | **First Light.** The sun's limb clears the ridge at the canon 2,800 lux. Long shadows. The crystalline forest below lights up like stained glass. `MUS_FirstLight` sting. **Title drop:** `QUIET RIFT: ENIGMA` fades in for 4 s, once per profile (`bTitleDropShown` in settings). |
 | when objectives 3–5 are all done | `CompleteMission("MQ_000")`. `Codex->Record(CDX_EVENT_IMPACT_HOUR, Lore, "Impact Hour")`. |
@@ -751,8 +752,8 @@ At t = 99 the director runs **Handoff** (§9.2). The black screen and tinnitus c
 ### 8.4 Codex carry-over
 
 `UQRCodexSubsystem` is a **world** subsystem **(exists)**, so entries recorded on the ship die with the ship's world. When `Prologue=1` is present, Track D records the ship entries again on `L_DevTest`:
-- `CDX_LORE_MERIDIAN`, `CDX_LORE_SRA`, `CDX_LORE_THARSIS`.
-- `CDX_PERSON_OKAFOR`, `CDX_PERSON_REYES`, `CDX_PERSON_LINA`.
+- `CDX_LORE_MERIDIAN`, `CDX_LORE_SRA`, `CDX_LORE_SEMELE`.
+- `CDX_PERSON_UMEH`, `CDX_PERSON_MATOS`, `CDX_PERSON_LINA`.
 
 They then save normally through `ExportEntries`.
 
@@ -772,7 +773,7 @@ They then save normally through `ExportEntries`.
 ### 8.6 When the prologue is skipped
 
 - **New Survival without the prologue** still starts in the crash pod. That is the bible opening, and it is now the only Survival start.
-  - `Prologue=1` is absent: no Okafor echo, no codex carry-over.
+  - `Prologue=1` is absent: no Umeh echo, no codex carry-over.
   - Movement and look prompts appear for 6 s after control unlocks, because the player never did the Rat Run.
 - **New Creative** is unchanged: no pod, the existing start.
 
@@ -786,10 +787,10 @@ Wall clocks are `ATextRenderActor`s tagged `PRO_Clock`. They show `MISSION DAY 2
 
 | State | Ship clock | What the player can do | Enters on | Exits when |
 |---|---|---|---|---|
-| `TitleCard` | — | Nothing (any key skips after 2 s) | Map BeginPlay | 8 s or skip. Card text (typewriter, `ShipLog` style): `UCAV MERIDIAN'S THRESHOLD` / `MISSION DAY 2,637 · SHIP TIME 17:52` / `RANGE TO THARSIS IV: 71,400 KM` / `MOON ORBIT INSERTION: 00:41` |
+| `TitleCard` | — | Nothing (any key skips after 2 s) | Map BeginPlay | 8 s or skip. Card text (typewriter, `ShipLog` style): `UCAV MERIDIAN'S THRESHOLD` / `MISSION DAY 2,637 · SHIP TIME 17:52` / `RANGE TO SEMELE: 71,400 KM` / `MOON ORBIT INSERTION: 00:41` |
 | `MedBayWake` | 17:58 | Look; movement unlocks after `OKA_MB_01` | — | Bleeding treated and `OKA_MB_03` finished |
 | `ShipOpen` | 18:10 | Everything. Stations live. ORA PA every 150 s (cycling `ORA_PA_01…05`, skipped while any VO/PA cue is playing). | — | S14 passed (or skip assessment) |
-| `PostAssessment` | 20:40 | Roam. Bay C lights go `Night`. NPCs switch to `_POST` nodes. Haddad's actor hides. Okafor moves to cradle 612 (teleported while not rendered). Cradle 614 becomes interactable. | — | Player climbs into 614 |
+| `PostAssessment` | 20:40 | Roam. Bay C lights go `Night`. NPCs switch to `_POST` nodes. Sayegh's actor hides. Umeh moves to cradle 612 (teleported while not rendered). Cradle 614 becomes interactable. | — | Player climbs into 614 |
 | `PodSequence` | 20:52 → 23:55 (lid HUD) | Look only; hold-to-skip | Cradle interact | `ReportSequenceFinished(Pod)` |
 | `FallCinematic` | — | Hold-to-skip | Pod finished | `ReportSequenceFinished(Fall)` |
 | `Handoff` | — | — | Fall finished or skip | Level opens |
@@ -799,7 +800,7 @@ ORA's PA and post-assessment lines:
 | Cue | Line |
 |---|---|
 | `ORA_PA_01` | "Attention, Group C. The Readiness Assessment is open in Rib B5, the Well." |
-| `ORA_PA_02` | "Range to Tharsis Four: sixty-eight thousand kilometres. Moon orbit insertion is scheduled for zero zero forty-one." |
+| `ORA_PA_02` | "Range to Semele: sixty-eight thousand kilometres. Moon orbit insertion is scheduled for zero zero forty-one." |
 | `ORA_PA_03` | "Galley Three closes at nineteen hundred." |
 | `ORA_PA_04` | "Ring B despin begins at twenty-one hundred. All passengers to cradles by twenty fifty." |
 | `ORA_PA_05` | "Reminder. Rib B6 is a restricted section." |
@@ -812,7 +813,7 @@ In `PostAssessment` the wall clocks step with each ORA line: 20:40, then 20:45, 
 ### 9.2 Handoff
 
 1. The director sets `PrologueSeen=true` and `PlayPrologue=false`, auto-unchecking the box after the first full or skipped run. The player can tick it again.
-2. It runs `UGameplayStatics::OpenLevel(this, NextLevel, true, "Mode=<Survival|Creative>?Start=CrashPod?Prologue=1")`. `Prologue=1` is passed only if `MedBayWake` was completed, so the Okafor echo always refers to something the player saw.
+2. It runs `UGameplayStatics::OpenLevel(this, NextLevel, true, "Mode=<Survival|Creative>?Start=CrashPod?Prologue=1")`. `Prologue=1` is passed only if `MedBayWake` was completed, so the Umeh echo always refers to something the player saw.
 3. `NextLevel` comes from the `Next=` travel option the main menu passes. The menu's `GameplayLevelName` ("L_DevTest") **(exists)** stays the single source of truth. The default when the option is missing (PIE on the ship map) is `L_DevTest`; `Mode` defaults to Survival.
 
 ### 9.3 Skips
@@ -831,7 +832,7 @@ In `PostAssessment` the wall clocks step with each ORA line: 20:40, then 20:45, 
 
 - **Carries:**
   - The mode (`Mode=`).
-  - The fact that the prologue was played (`Prologue=1`): the Okafor echo and the codex carry-over (§8.4).
+  - The fact that the prologue was played (`Prologue=1`): the Umeh echo and the codex carry-over (§8.4).
   - Settings, which live in the ini.
 - **Does not carry:**
   - Inventory. The ship's ration, canteen and spare bandage stay on the ship; the pod's cord kit replaces them.
@@ -868,7 +869,7 @@ New keys live in the existing GConfig section `/Script/QuietRiftEnigma.UserSetti
 |---|---|---|---|
 | `Subtitles` | true | toggle | All cue and dialogue subtitles |
 | `SubtitleScale` | 1.0 | slider 0.8–1.6 | Font scale |
-| `SpeakerNames` | true | toggle | "Okafor:" prefixes |
+| `SpeakerNames` | true | toggle | "Umeh:" prefixes |
 | `ReduceCameraShake` | false | toggle | Shake ×0.25; disables FOV breath pulses and the pod look-assist |
 | `ReduceFlashing` | false | toggle | Impact flash becomes a 0.4 s fade; alarm lights steady instead of 1 Hz |
 | `ReduceGraphicContent` | false | toggle | Drops `bGraphic` debris rows (falling bodies) |
@@ -927,7 +928,7 @@ New keys live in the existing GConfig section `/Script/QuietRiftEnigma.UserSetti
 - **Subtitles:**
   - Text passes through `UQRPronounLibrary::Substitute` with the local player's `FQRPlayerIdentity` **(exists)**.
   - Bracketed text renders in italics as a caption.
-  - Speaker colours: ORA pale cyan, Pod 614 amber, Reyes khaki, Okafor white, You italic white, others light grey.
+  - Speaker colours: ORA pale cyan, Pod 614 amber, Matos khaki, Umeh white, You italic white, others light grey.
 - **Pause:** world timers pause with `SetGamePaused`, so cues pause too. Audio components are created with `bIsUISound=false`, so they pause with the world.
 
 ### 10.2 Paths and names
@@ -953,17 +954,17 @@ A drop-in recording with the right name simply replaces the placeholder. The re-
 | ORA (cradle speaker, close) | same | `highpass=f=90,lowpass=f=11000,acompressor=threshold=-22dB:ratio=2.5,loudnorm=I=-16:TP=-1.5` |
 | ORA (degraded, post-hit) | same | the cradle chain, plus `acrusher=bits=10:mode=log:aa=1:mix=0.35,tremolo=f=7:d=0.15`. The script also cuts 3–5 random 40–120 ms dropouts. |
 | **Pod 614** (compressed ORA) | same voice, "a cheap copy" | `aresample=11025,highpass=f=350,lowpass=f=3400,acrusher=bits=8:mix=0.4,aresample=48000,asetrate=48000*0.97,aresample=48000,loudnorm=I=-16:TP=-1.5` |
-| Reyes (Well PA) | `en_US-libritts_r-medium`, speaker chosen at audition | `highpass=f=200,lowpass=f=6000,aecho=0.7:0.5:60\|90:0.3\|0.2,loudnorm=I=-18` |
-| Intercom (pod scene: Okafor, Reyes) | as cast | `highpass=f=400,lowpass=f=3200,acompressor=threshold=-24dB:ratio=4,asoftclip=type=tanh,loudnorm=I=-17` |
-| Okafor memory echo (`OKA_ECHO_01`) | as cast | `aecho=0.8:0.7:180\|360:0.4\|0.25,lowpass=f=5000,volume=0.7` |
-| Room dialogue (everyone else) | libritts_r speakers; Hollis from a Scottish-accented `en_GB-vctk-medium` speaker | `highpass=f=80,acompressor=threshold=-20dB:ratio=2,loudnorm=I=-18` |
+| Matos (Well PA) | `en_US-libritts_r-medium`, speaker chosen at audition | `highpass=f=200,lowpass=f=6000,aecho=0.7:0.5:60\|90:0.3\|0.2,loudnorm=I=-18` |
+| Intercom (pod scene: Umeh, Matos) | as cast | `highpass=f=400,lowpass=f=3200,acompressor=threshold=-24dB:ratio=4,asoftclip=type=tanh,loudnorm=I=-17` |
+| Umeh memory echo (`OKA_ECHO_01`) | as cast | `aecho=0.8:0.7:180\|360:0.4\|0.25,lowpass=f=5000,volume=0.7` |
+| Room dialogue (everyone else) | libritts_r speakers; Docherty from a Scottish-accented `en_GB-vctk-medium` speaker | `highpass=f=80,acompressor=threshold=-20dB:ratio=2,loudnorm=I=-18` |
 
 - `--audition` renders three lines per candidate speaker id into `Saved/QRPrologueAudio/audition/`, so the user can pick ids. The picks go in a `VOICE_MAP` dict at the top of the script.
 - The ORA voice should sound like **one person across four processing chains**. Her identity holds even as the ship dies. That is the point of the pod being "a cheap copy".
 - **Direction for real actors (later):**
   - **ORA:** never emotes, never rushes. "Impact imminent" is read at the same tempo as "Galley Three closes at nineteen hundred."
-  - **Okafor:** warm only in the pod.
-  - **Reyes:** never louder than conversational, except `REY_POD_01`.
+  - **Umeh:** warm only in the pod.
+  - **Matos:** never louder than conversational, except `REY_POD_01`.
 
 ### 10.4 The player's voice (hyperventilation and "NO")
 
@@ -1481,7 +1482,7 @@ Text cells avoid inner double quotes (§4 writing rules). Text imports as plain 
 The dialogue JSON row shape the seed script emits:
 
 ```json
-[{"Name":"RAM_03","Lines":[{"Speaker":"Raman","Text":"Old sailors' rule, if you ever stand a watch. A light that drifts across your window is going somewhere else."},{"Speaker":"Raman","Text":"A light that doesn't move is coming straight at you. Constant bearing, decreasing range."}],"NextNodeId":"None","RequiredTags":{"GameplayTags":[]}}]
+[{"Name":"RAM_03","Lines":[{"Speaker":"Bhat","Text":"Old sailors' rule, if you ever stand a watch. A light that drifts across your window is going somewhere else."},{"Speaker":"Bhat","Text":"A light that doesn't move is coming straight at you. Constant bearing, decreasing range."}],"NextNodeId":"None","RequiredTags":{"GameplayTags":[]}}]
 ```
 
 JSON import (`fill_data_table_from_json_string`) is more reliable than CSV for nested `TArray<FQRDialogueLine>`.
@@ -1541,7 +1542,7 @@ Estimate: about 1,500 lines of Python.
 ### 11.10 In-editor acceptance checklist (for the user after `Ctrl+B`)
 
 1. Main menu shows **Play prologue**. New Survival lands in Whitebox after the title card.
-2. Okafor's bleed lesson works, and the bandage clears Bleeding.
+2. Umeh's bleed lesson works, and the bandage clears Bleeding.
 3. All 14 stations pass and fail as specified. Prompts show *your* bindings (rebind Sprint and check S02).
 4. The pistol and axe disappear when leaving their stations. NPCs cannot be hurt.
 5. Lounge: the sun sweeps every 21 s; Jupiter passes the cupola; Ring A counter-rotates.
@@ -1627,22 +1628,22 @@ Estimate: about 1,500 lines of Python.
 | # | Question | Default |
 |---|---|---|
 | D1 | Where is the starter colony relative to the crash pod? | Pod **250 m west** of the colony, which stays where it spawns today. You wake alone, walk out of the smoke at sunrise and see the colony's smoke. Alternative: hold the colony until MQ_002. |
-| D2 | Say "Tharsis IV" out loud? | Yes. One string entry if you'd rather rename the moon. |
+| D2 | The moon's name | Semele (user, 2026-12-23). |
 | D3 | Show falling people in the fall cinematic? | Yes: distant silhouettes, with a toggle. |
 | D4 | Lina's fate | Pod 613 is seen ejecting. Her beacon becomes a natural MQ_002 lead, and Capitão a keepsake to find. |
 | D5 | Player's voice | Record two takes (A/B) yourself. Until then: synthesized breath plus subtitles. |
 | D6 | Prologue for New Creative too? | No. Creative stays a sandbox start. |
-| D7 | Keep the Haddad thread (unlisted, vanishes before despin)? | Yes, as an unanswered hook. |
+| D7 | Keep the Sayegh thread (unlisted, vanishes before despin)? | Yes, as an unanswered hook. |
 
 ### 12.4 Hooks this sets up (not built here)
 
 - **MQ_002 "Voices in the Debris"** can name its first survivors from `DT_ProloguePassengers`:
-  - Reyes first (bible: "first potential leader candidate", with Okafor as the alternative).
+  - Matos first (bible: "first potential leader candidate", with Umeh as the alternative).
   - Pod 613 as a beacon lead.
 - **Wreck POIs echo rooms the player walked through:**
   - POI_GALLEY_RIB_03 has Hauser's menu board.
   - POI_MEDBAY_WHITEBOX has the decompression chair.
   - POI_START_CRYO_FAN has the cradles.
 - **POI_MERIDIAN_HULL_SCAR** is the forward half seen falling in F08.
-- **Rib B6 / Blackglass:** Kessler's sealed manifest.
-- **The Song:** its motif in `MUS_FirstLight` and Lindqvist's line set up the signal mystery and the Remnants. "Unless something keeps feeding it" and "Somebody tidied it" both point the same way without saying it.
+- **Rib B6 / Blackglass:** Claes's sealed manifest.
+- **The Song:** its motif in `MUS_FirstLight` and Forsgren's line set up the signal mystery and the Remnants. "Unless something keeps feeding it" and "Somebody tidied it" both point the same way without saying it.

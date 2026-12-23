@@ -1,4 +1,5 @@
 #include "QRWildlifeAIController.h"
+#include "QRCampPeople.h"
 #include "QRPredatorDirector.h"
 #include "QRDefenceDirector.h"
 #include "QRFieldEffects.h"
@@ -10,6 +11,7 @@
 #include "QRNPCBrainComponent.h"
 #include "QRNPCColonist.h"
 #include "QRNoise.h"
+#include "QRNoiseRules.h"
 #include "QRCharacter.h"
 #include "QRWildlifeBase.h"
 #include "QRForaging.h"
@@ -317,7 +319,8 @@ bool AQRWildlifeAIController::Senses(const APawn* Subject, double Distance) cons
 	// The number on the player's noise meter. It wakes sleepers too.
 	if (Distance <= QRNoise::HeardAtCm(Subject)) return true;
 	const ACharacter* Walker = Cast<ACharacter>(Subject);
-	return QRWildlifeEcology::Sees(Distance, PerceptionRadius * QRSky::Sight(this) * UQRFieldEffects::ShownShare(Subject), Subject->GetVelocity().Size2D(),
+	return QRWildlifeEcology::Sees(Distance, PerceptionRadius * QRSky::Sight(this) * UQRFieldEffects::ShownShare(Subject)
+		* (QRNoise::StanceOf(Subject) == QRNoiseRules::EStance::Prone ? QRNoiseRules::FlatterThanCrouched : 1.0f), Subject->GetVelocity().Size2D(),
 		Walker && Walker->bIsCrouched, WildlifePawn->AIState == EQRWildlifeAIState::Sleeping)
 		&& LineOfSightTo(Subject);
 }
@@ -342,6 +345,7 @@ void AQRWildlifeAIController::ReportDisturbance(UWorld* World, AActor* Source,
 		if (Guest && Guest->IsPlayerControlled() && !Guest->IsLocallyControlled()) Guest->Client_OwnBlow(Radius);
 		UQRPredatorDirector::Heard(World, Origin, Radius);
 		AQRRemnantSite::Heard(World, Source, Origin, Radius);
+		UQRCampPeople::Heard(World, Source, Origin, Radius);
 	}
 	const float Now = World->GetTimeSeconds();
 	for (TActorIterator<AQRWildlifeBase> It(World); It; ++It)
@@ -527,7 +531,8 @@ AActor* AQRWildlifeAIController::ScanForPrey(bool bAmbush) const
 		const ACharacter* Walker = Cast<ACharacter>(PlayerPawn);
 		const double CloseRadius = bAmbush ? double(PerceptionRadius) :
 			QRWildlifeEcology::HuntNotice(PerceptionRadius, PlayerPawn->GetVelocity().Size2D(),
-				Walker && Walker->bIsCrouched, bNight) * PlayerNoticeScale * UQRCarriedLightComponent::SeenTimes(PlayerPawn);
+				Walker && Walker->bIsCrouched, bNight) * PlayerNoticeScale *
+			(QRNoise::StanceOf(PlayerPawn) == QRNoiseRules::EStance::Prone ? QRNoiseRules::FlatterThanCrouched : 1.0f) * UQRCarriedLightComponent::SeenTimes(PlayerPawn);
 		const double D2 = FVector::DistSquared(PlayerPawn->GetActorLocation(), Origin);
 		if (D2 <= CloseRadius * CloseRadius && D2 < BestDistSq && LineOfSightTo(PlayerPawn))
 		{
@@ -1186,6 +1191,7 @@ void AQRWildlifeAIController::Think()
 {
 	// Pre-flight: pawn dead / hazard / BT-driven -- nothing to do.
 	if (!WildlifePawn || WildlifePawn->IsDead()) return;
+	if (WildlifePawn->IsHidden()) return;   // far off with a porter (UQRRouteDirector)
 	if (IsHazardRole()) return;
 	if (IsPawnBTDriven())
 	{

@@ -1,4 +1,6 @@
 #include "QRGameMode.h"
+#include "QRDownedRules.h"
+#include "QRFallenMark.h"
 #include "QRFoodLore.h"
 #include "QRFoodStore.h"
 #include "QRCrashClearing.h"
@@ -16,6 +18,10 @@
 #include "QRColonyStateComponent.h"
 #include "QRResearchComponent.h"
 #include "QRPenDirector.h"
+#include "QRCampLife.h"
+#include "QRFindRules.h"
+#include "QRPeople.h"
+#include "QRHomeRules.h"
 #include "QRPlayerLook.h"
 #include "QRPowerPiece.h"
 #include "QRPredatorDirector.h"
@@ -34,6 +40,10 @@
 #include "QRMissionStranger.h"
 #include "QRFactionCamp.h"
 #include "QRCampEnvoy.h"
+#include "QRCampPerson.h"
+#include "QRCaptive.h"
+#include "QRCaptiveDirector.h"
+#include "QRRouteDirector.h"
 #include "QRRefugee.h"
 #include "QRCampSimComponent.h"
 #include "QRSkyManager.h"
@@ -77,6 +87,8 @@
 #include "QRCrashSiteActor.h"
 #include "QRLeaderComponent.h"
 #include "QRDefenceDirector.h"
+#include "QRDifficultyRules.h"
+#include "QRStoryDirector.h"
 #include "QRDepotActor.h"
 #include "QRArmoryRackActor.h"
 #include "QRCraftingBench.h"
@@ -196,6 +208,7 @@ void AQRGameMode::InitGameState()
 	FQRBootScope Boot(TEXT("InitGameState"));
 	Super::InitGameState();
 	SetCreativeMode(bCreativeMode);   // push the parsed flag to the replicated copy
+	SetDifficulty(QRDifficulty::FromName(TCHAR_TO_ANSI(*UGameplayStatics::ParseOption(OptionsString, TEXT("Difficulty")))));
 }
 
 void AQRGameMode::SetCreativeMode(bool bCreative)
@@ -205,6 +218,11 @@ void AQRGameMode::SetCreativeMode(bool bCreative)
 	{
 		QGS->bCreativeMode = bCreative;
 	}
+}
+
+void AQRGameMode::SetDifficulty(int32 Level)
+{
+	if (AQRGameState* QGS = GetGameState<AQRGameState>()) QGS->Difficulty = static_cast<uint8>(QRDifficulty::Clean(Level));
 }
 
 void AQRGameMode::BeginPlay()
@@ -650,6 +668,7 @@ void AQRGameMode::HandleLoadComplete(bool bSuccess, const FQRGameSaveData& Data)
 
 	// v9: Continue keeps the game's mode (pre-v9 saves migrate to creative).
 	SetCreativeMode(Data.bCreativeMode);
+	SetDifficulty(Data.Difficulty);
 
 	// Resuming skipped the BeginPlay world bootstrap on purpose — we
 	// needed the SAVED seed first. Regenerate/populate the deterministic
@@ -717,6 +736,9 @@ void AQRGameMode::RestoreSavedWorldState(const FQRGameSaveData& Data)
 	// Camps made by people who left this colony stand again before the camps'
 	// numbers are put back: they are in the same list.
 	if (UQRLegacyDirector* Legacy = UQRLegacyDirector::Get(this)) Legacy->Restore(Data.Legacy);
+	if (UQRCampLife* CampLife = UQRCampLife::Get(this)) CampLife->Restore(Data.CampLife);
+	if (UQRCaptiveDirector* Captives = UQRCaptiveDirector::Get(this)) Captives->Restore(Data.Captives);
+	if (UQRRouteDirector* Rounds = UQRRouteDirector::Get(this)) Rounds->Restore(Data.Routes);
 	if (W && Data.FactionCamps.Num() > 0)
 	{
 		RestoreCamps(W, Data.FactionCamps);
@@ -1173,6 +1195,7 @@ void AQRGameMode::CaptureWorldItems(UWorld* W, TArray<FQRWorldItemSaveData>& Out
 		{
 			S.ClassPath = WI->GetClass()->GetPathName();
 		}
+		S.bWreckLoot = WI->bWreckLoot;   // v16
 		Out.Add(MoveTemp(S));
 	}
 	if (const UQRDefenceDirector* Raids = UQRDefenceDirector::Get(this)) Raids->CaptureSacks(Out);
@@ -1213,6 +1236,7 @@ void AQRGameMode::RestoreWorldItems(UWorld* W, const TArray<FQRWorldItemSaveData
 		AQRWorldItem* WI = W->SpawnActor<AQRWorldItem>(Cls, S.Location, S.Rotation, P);
 		if (!WI) continue;
 		WI->InitializeFrom(Def, S.Item.Quantity);
+		WI->bWreckLoot = S.bWreckLoot;
 		// Exactly where it lay. A fresh item drops to the ground below it, and
 		// the floor this one was on is only built later in the load.
 		WI->SetActorLocationAndRotation(S.Location, S.Rotation, /*bSweep*/ false, nullptr, ETeleportType::TeleportPhysics);
@@ -1377,6 +1401,7 @@ void AQRGameMode::Tick(float DeltaTime)
 	}
 
 	if (UQRPenDirector* Pens = UQRPenDirector::Get(this)) Pens->PassHours(GameHoursElapsed);
+	if (UQRCampLife* CampLife = UQRCampLife::Get(this)) CampLife->PassHours(GameHoursElapsed);
 	// Drive mount husbandry on every tameable animal — taming days
 	// advance, stress decays, panic fires. Iterates the components
 	// themselves (class-hash lookup) instead of every actor in the world
@@ -1412,6 +1437,8 @@ void AQRGameMode::Tick(float DeltaTime)
 		const int32 DaysPassed = FMath::Clamp(NewDay - DayNumber, 0, 7);
 		DayNumber = NewDay;
 		if (DaysPassed > 0) ConsumeDailyRations(DaysPassed);
+		RationShare = 1.0f;
+		if (UQRCampLife* CampLife = UQRCampLife::Get(this)) CampLife->DayPassed(DaysPassed);
 		OnDayStarted(DayNumber);
 	}
 
@@ -1424,8 +1451,8 @@ void AQRGameMode::Tick(float DeltaTime)
 
 int32 AQRGameMode::GetStartingNPCCount() const
 {
-	// Solo = 3, 2 players = 2, 3 players = 1, 4+ players = 0
-	return FMath::Max(0, 4 - MaxPlayers);
+	// QRFindRules.h; UQRCampLife brings the starter village to it after the first day.
+	return QRFind::Starters(GetNumPlayers());
 }
 
 void AQRGameMode::PublishSessionToClients()
@@ -1613,6 +1640,9 @@ bool AQRGameMode::BuildSaveData(FQRGameSaveData& Data)
 	Data.HourOfDay           = QRWorldClock::HourOfDay(GetDayProgress());
 	Data.Place               = UQRMapDirector::CountryNameAt(this, Player->GetActorLocation());
 	if (Weather) Weather->Capture(Data.Weather);
+	if (const UQRCampLife* CampLife = UQRCampLife::Get(this)) CampLife->Capture(Data.CampLife);
+	if (const UQRCaptiveDirector* Captives = UQRCaptiveDirector::Get(this)) Captives->Capture(Data.Captives);
+	if (const UQRRouteDirector* Rounds = UQRRouteDirector::Get(this)) Rounds->Capture(Data.Routes);
 	if (const UQRPredatorDirector* Hunters = UQRPredatorDirector::Get(this)) Hunters->Capture(Data.Predators);
 	Data.CompletedMissionIds = CompletedMissionIds;
 	Data.ActiveMissionIds    = ActiveMissionIds;
@@ -1702,6 +1732,8 @@ bool AQRGameMode::BuildSaveData(FQRGameSaveData& Data)
 				// Their camp sends somebody again, and people asking to stay
 				// come back from their own record (UQRNeighbourDirector).
 				if (NPC->IsA<AQRCampEnvoy>() || NPC->IsA<AQRRefugee>() || NPC->IsA<AQRMissionStranger>()) continue;
+				if (NPC->IsA<AQRCampPerson>()) continue;   // the camp counts them (UQRCampPeople)
+				if (NPC->IsA<AQRCaptive>()) continue;      // UQRCaptiveDirector keeps the list
 
 				FQRNPCSaveData N;
 #if WITH_EDITOR
@@ -1794,6 +1826,7 @@ bool AQRGameMode::BuildSaveData(FQRGameSaveData& Data)
 
 	// v9: survival or creative.
 	Data.bCreativeMode = bCreativeMode;
+	Data.Difficulty    = static_cast<uint8>(AQRGameState::DifficultyOf(this));
 
 	// v6: the colony leader, keyed by its type.
 	if (ColonyLeader)
@@ -1865,51 +1898,94 @@ void AQRGameMode::PostLogin(APlayerController* NewPlayer)
 
 void AQRGameMode::HandlePlayerDied(AQRCharacter* DeadPawn)
 {
-	if (!DeadPawn) return;
-	APlayerController* PC = Cast<APlayerController>(DeadPawn->GetController());
-	if (!PC) return;
-
+	if (!DeadPawn || !Cast<APlayerController>(DeadPawn->GetController())) return;
+	if (!AQRFallenMark::AnyoneUp(GetWorld()))
+	{
+		EverybodyFell();
+		return;
+	}
+	// Somebody can still help: they lie there for a while.
+	const float Seconds = float(QRDowned::Bleed(QRDifficulty::Clean(AQRGameState::DifficultyOf(this))));
 	// The death screen is built on the machine that owns the pawn: a
 	// widget made here would only ever show on the host's screen.
-	DeadPawn->Client_ShowDeathScreen(DeathScreenClass, RespawnDelaySeconds);
+	DeadPawn->Client_ShowDeathScreen(DeathScreenClass, Seconds, /*bFallen*/ true);
+	if (!AQRFallenMark::Put(*DeadPawn, Seconds)) GiveUpFallen(DeadPawn);
+}
 
-	// Defer the actual respawn so the death screen can play its fade.
-	// A lambda captures the PC and the dying pawn via weak pointers so
-	// teardown failures (PC quits mid-fade) don't crash the respawn.
-	TWeakObjectPtr<APlayerController> WeakPC   = PC;
-	TWeakObjectPtr<AQRCharacter>      WeakDead = DeadPawn;
+void AQRGameMode::EverybodyFell()
+{
+	if (bWipeRunning) return;
+	bWipeRunning = true;
+	for (TActorIterator<AQRFallenMark> It(GetWorld()); It; ++It) It->Destroy();
+	for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
+	{
+		AQRCharacter* Body = It->Get() ? Cast<AQRCharacter>(It->Get()->GetPawn()) : nullptr;
+		if (Body && Body->Survival && Body->Survival->bIsDead) Body->Client_ShowDeathScreen(DeathScreenClass, RespawnDelaySeconds, false);
+	}
+	// Later, so the death screen can play its fade.
 	FTimerHandle Handle;
-	GetWorldTimerManager().SetTimer(Handle, FTimerDelegate::CreateLambda(
-		[this, WeakPC, WeakDead]()
-		{
-			APlayerController* P = WeakPC.Get();
-			if (!P) return;
+	GetWorldTimerManager().SetTimer(Handle, this, &AQRGameMode::AfterWipe, RespawnDelaySeconds, /*bLoop*/ false);
+}
 
-			AQRCharacter* Pawn = WeakDead.Get();
-			if (!Pawn) return;
+static int32 QRForEachLivingColonist(UWorld* W, TFunctionRef<void(AQRNPCColonist*)> Fn);
 
-			// Respawn-in-place: revive the SAME pawn rather than spawning a
-			// fresh one via RestartPlayer. RestartPlayer would have wiped the
-			// player's inventory and left the dead pawn's HUD widgets stranded
-			// in the viewport (stale 0-HP bar + old hotbar that wouldn't
-			// cycle). Reusing the pawn keeps inventory, HUDs, and input bindings
-			// intact — Revive refills vitals, un-ragdolls, takes the death
-			// screen down on the owner and teleports to the start.
-			FVector  SpawnLoc = Pawn->GetActorLocation();
-			FRotator SpawnRot = Pawn->GetActorRotation();
-			if (AActor* Start = FindPlayerStart(P))
-			{
-				SpawnLoc = Start->GetActorLocation();
-				SpawnRot = Start->GetActorRotation();
-			}
-			// The Surface-ring start lives in a member now (the PlayerStart
-			// stays where the level put it -- the origin, the DEEPEST zone).
-			if (bHasSurfaceStart)
-			{
-				SpawnLoc = SurfaceStartLocation;
-			}
-			Pawn->Revive(SpawnLoc, SpawnRot);
-		}), RespawnDelaySeconds, /*bLoop*/ false);
+void AQRGameMode::AfterWipe()
+{
+	bWipeRunning = false;
+	const int32 Level = QRDifficulty::Clean(AQRGameState::DifficultyOf(this));
+	const int32 Crew = QRForEachLivingColonist(GetWorld(), [](AQRNPCColonist*) {});
+	// No days are lost where nothing is at stake, nor on the night the story ends on.
+	const bool bCosts = !bCreativeMode && !UQRStoryDirector::NobodySleeps(this);
+	const double Hours = bCosts ? QRDowned::WipeHours(Level, Crew > 0) : 0.0;
+
+	for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
+	{
+		AQRCharacter* Body = It->Get() ? Cast<AQRCharacter>(It->Get()->GetPawn()) : nullptr;
+		if (Body && Body->Survival && Body->Survival->bIsDead) WakeAtStart(Body);
+	}
+	if (Hours <= 0.0) return;
+
+	if (UQRDefenceDirector* Defence = UQRDefenceDirector::Get(this)) Defence->CallOffAll();
+	if (Crew > 0)
+	{
+		RationShare = float(QRDowned::FromStores);
+		if (ColonyState) ColonyState->ApplyColonyMoraleEvent(-float(QRDowned::SpiritsLost(Hours)));
+	}
+	AdvanceWorldTime(float(Hours));
+	if (MissionDirector)
+	{
+		MissionDirector->TellAll(FText::FromString(Crew <= 0 ? FString(TEXT("Half a day is gone before you can stand again."))
+			: FString::Printf(TEXT("%s before you can stand again. The camp got by without you, badly."),
+				Hours <= 24.0 ? TEXT("A day is gone") : Hours < 48.0 ? TEXT("A day and a half is gone") : TEXT("Two days are gone"))));
+	}
+}
+
+void AQRGameMode::GiveUpFallen(AQRCharacter* Body)
+{
+	if (!Body || !Body->Survival || !Body->Survival->bIsDead || bWipeRunning) return;
+	if (AQRFallenMark* Mark = AQRFallenMark::Of(*Body)) Mark->Destroy();
+	WakeAtStart(Body);
+}
+
+// Revives the SAME pawn rather than spawning a fresh one via RestartPlayer.
+// That would have wiped the player's inventory and left the dead pawn's HUD
+// widgets stranded in the viewport (stale 0-HP bar + old hotbar that wouldn't
+// cycle). Reusing the pawn keeps inventory, HUDs, and input bindings intact:
+// Revive refills vitals, un-ragdolls, takes the death screen down on the
+// owner and teleports to the start.
+void AQRGameMode::WakeAtStart(AQRCharacter* Body)
+{
+	FVector  SpawnLoc = Body->GetActorLocation();
+	FRotator SpawnRot = Body->GetActorRotation();
+	if (AActor* Start = FindPlayerStart(Body->GetController()))
+	{
+		SpawnLoc = Start->GetActorLocation();
+		SpawnRot = Start->GetActorRotation();
+	}
+	// The Surface-ring start lives in a member now (the PlayerStart
+	// stays where the level put it -- the origin, the DEEPEST zone).
+	if (bHasSurfaceStart) SpawnLoc = SurfaceStartLocation;
+	Body->Revive(SpawnLoc, SpawnRot);
 }
 
 // ─── Co-op guests ───────────────────────────────────────────
@@ -2918,8 +2994,10 @@ int32 AQRGameMode::CountDepotFood() const
 
 float AQRGameMode::GetColonyFoodDays() const
 {
-	const int32 Mouths = QRForEachLivingColonist(GetWorld(), [](AQRNPCColonist*) {});
-	const float PerDay = Mouths * FoodRationPerColonistPerDay;
+	float Plates = 0.0f;      // some eat more than others (QRTraitRules.h)
+	QRForEachLivingColonist(GetWorld(), [&Plates](AQRNPCColonist* C) { Plates += QRPeople::Of(*C).Eats; });
+	Plates += UQRCaptiveDirector::HeldBy(this);   // prisoners eat too
+	const float PerDay = Plates * FoodRationPerColonistPerDay;
 	if (PerDay <= 0.0f) return 0.0f;
 	return CountDepotFood() / PerDay;
 }
@@ -2928,10 +3006,12 @@ void AQRGameMode::ConsumeDailyRations(int32 Days)
 {
 	UWorld* W = GetWorld();
 	if (!W || Days <= 0 || FoodRationPerColonistPerDay <= 0.0f) return;
-	const int32 Mouths = QRForEachLivingColonist(W, [](AQRNPCColonist*) {});
+	float Plates = 0.0f;
+	const int32 Mouths = QRForEachLivingColonist(W, [&Plates](AQRNPCColonist* C) { Plates += QRPeople::Of(*C).Eats; });
 	if (Mouths <= 0) return;
+	Plates += UQRCaptiveDirector::HeldBy(this);
 
-	const float Need = Mouths * FoodRationPerColonistPerDay * Days + RationCarry;
+	const float Need = Plates * FoodRationPerColonistPerDay * Days * RationShare + RationCarry;
 	const bool bWaited = RationCarry >= 1.0f;   // yesterday they waited for a taster's word
 	// Below zero = yesterday's dish still feeds them.
 	const int32 Wanted = FMath::Max(0, FMath::FloorToInt(Need));
@@ -3018,7 +3098,11 @@ void AQRGameMode::ConsumeDailyRations(int32 Days)
 	}
 	// A cook at work: a day fed mostly on hot dishes lifts everybody a little.
 	if (ColonyState && ToEat == 0 && FromDishes * 2 >= Wanted && Wanted > 0)
-		ColonyState->ApplyColonyMoraleEvent(QRWorkday::HotMealMorale);
+	{
+		// Around a table, when there is a seat for everybody (QRHomeRules.h).
+		const UQRCampLife* Life = UQRCampLife::Get(this);
+		ColonyState->ApplyColonyMoraleEvent(QRWorkday::HotMealMorale + (Life && Life->Seats() >= Mouths ? QRHome::TableMorale : 0.0f));
+	}
 
 	UE_LOG(LogTemp, Log, TEXT("[QR Colony] %d colonist(s) ate %d of %d ration(s) over %d day(s), %d from dishes, %d serving(s) nobody knew, %d waiting for a taster, %d left alone as harmful"),
 		Mouths, Wanted - ToEat - Later, Wanted, Days, FromDishes, Unknown, Later, Harmful);

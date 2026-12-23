@@ -375,6 +375,7 @@ enum class EQRInjuryType : uint8
 	Illness         UMETA(DisplayName = "Mild Illness"),    // raw water
 	Parasites       UMETA(DisplayName = "Parasites"),       // raw meat and plants of the wet lowland
 	FoodSickness    UMETA(DisplayName = "Food Sickness"),   // food gone off
+	Fever           UMETA(DisplayName = "Camp Fever"),      // dirt, crowding, somebody who has it
 };
 
 UENUM(BlueprintType)
@@ -536,7 +537,7 @@ enum class EQRRemnantArtifactType : uint8
 	MemoryCore      UMETA(DisplayName = "Memory Core"),     // Dense data cluster — rare; unlocks codex lore directly
 };
 
-// Classification of Progenitor (Remnant) structure types found on Tharsis IV.
+// Classification of Progenitor (Remnant) structure types found on Semele.
 UENUM(BlueprintType)
 enum class EQRRemnantStructureType : uint8
 {

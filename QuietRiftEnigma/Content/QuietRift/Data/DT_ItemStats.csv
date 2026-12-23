@@ -506,3 +506,8 @@ EQP_WISP_CLOAK,1.2,2.4,1,2,2,140,,,,,,,,,,,,Chest,0.02,MAT_WISP_RIBBON,1,40,set
 EQP_MAP_EYEPIECE,0.5,0.6,1,1,1,100,,,,,,,,,,,,,,CON_BATTERY_CELL,1,100,set
 TOL_RESIN_TORCH,0.8,1.1,1,1,2,100,0,,,,,,,,,,,,,,,,set
 EQP_HEADLAMP,0.45,0.5,1,1,1,100,,,,,,,,,,,,,,CON_BATTERY_CELL,1,100,set
+EQP_HAND_CART,19,24,1,4,4,,,,,,,,,,,,,,,,,,set
+MAG_PISTOL,0.2,0.1,1,1,1,,,,,,,,,,,,,,,,,,set
+MAG_SMG,0.25,0.16,1,1,2,,,,,,,,,,,,,,,,,,set
+MAG_RIFLE,0.25,0.18,1,1,2,,,,,,,,,,,,,,,,,,set
+MAG_DMR,0.28,0.2,1,1,2,,,,,,,,,,,,,,,,,,set

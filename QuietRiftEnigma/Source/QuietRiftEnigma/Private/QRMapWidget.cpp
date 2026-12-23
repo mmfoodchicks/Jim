@@ -12,6 +12,7 @@
 #include "QRUIInput.h"
 #include "QRSky.h"
 #include "QRUISound.h"
+#include "QRKeys.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/PlayerController.h"
@@ -93,7 +94,7 @@ TSharedRef<SWidget> UQRMapWidget::RebuildWidget()
 		Column->AddChildToVerticalBox(TabStrip);
 		Pages = QRFieldBrowser::Scroll(WidgetTree,Column);
 		Notice = QRFieldMenu::Wrap(WidgetTree,Column,FString(),13,QRFieldUI::Dawn);
-		AddButton(AddRow(Column,0.f),TEXT("Fold the map    /    M or Esc"),EQRMapPress::Close,0);
+		AddButton(AddRow(Column,0.f),TEXT("Fold the map    /    ")+QRKeys::Name(EQRKey::Map)+TEXT(" or Esc"),EQRMapPress::Close,0);
 	}
 	return Super::RebuildWidget();
 }
@@ -454,7 +455,7 @@ void UQRMapWidget::ReportPage(UVerticalBox* Body, const UQRMapComponent& Sheet)
 
 FReply UQRMapWidget::NativeOnPreviewKeyDown(const FGeometry& Geometry, const FKeyEvent& Key)
 {
-	if (Key.GetKey()!=EKeys::Escape && Key.GetKey()!=EKeys::M) return Super::NativeOnPreviewKeyDown(Geometry,Key);
+	if (Key.GetKey()!=EKeys::Escape && !QRKeys::Is(EQRKey::Map,Key.GetKey())) return Super::NativeOnPreviewKeyDown(Geometry,Key);
 	if (!Key.IsRepeat())
 	{
 		if (Armed && Key.GetKey()==EKeys::Escape) { Armed = 0; bDirty = true; }

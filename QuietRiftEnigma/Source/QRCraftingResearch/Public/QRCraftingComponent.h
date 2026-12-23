@@ -4,6 +4,7 @@
 #include "Components/ActorComponent.h"
 #include "Engine/DataTable.h"
 #include "QRRecipeDefinition.h"
+#include "QRUpkeep.h"
 #include "QRCraftingComponent.generated.h"
 
 class UQRInventoryComponent;
@@ -180,6 +181,15 @@ public:
 	UPROPERTY(BlueprintReadOnly, Replicated, Category = "Crafting")
 	uint8 PowerPercent = 0;
 
+	// ── Wear (QRUpkeepRules.h) ───────────────
+	// Broken down, the bench keeps its job and its inputs and waits for parts.
+	// Aged by the power grid, set right by QRMending. The pace a day and the
+	// part are set by the owning station on every machine; 0 = never wears.
+	UPROPERTY(Replicated)
+	FQRUpkeep Upkeep;
+	float WearADay = 0.0f;
+	FName SparePart;
+
 	// Host: the grid's answer for this step.
 	void SetPower(uint8 NewState, float Ratio);
 	// Work speed from power: 1 unpowered-capable, 1.25 boosted, 0 = cannot run.
@@ -193,6 +203,8 @@ public:
 	FText GetPowerLine() const;
 	bool IsLit() const { return !NeedsFuel() || GetFuelSeconds() > 0.0f; }
 	float GetFuelSeconds() const;
+	// Host: burning, or lit now with something out of the stores in reach.
+	bool Stoke() { return IsLit() || TryAutoRefuel(); }
 
 	// Host: set what is left (a new fire's first fuel, or a loaded save).
 	void SetFuel(float Seconds);

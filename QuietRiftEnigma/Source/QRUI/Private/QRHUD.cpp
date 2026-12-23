@@ -1,4 +1,5 @@
 #include "QRHUD.h"
+#include "QRKeys.h"
 #include "QRHitSide.h"
 #include "Blueprint/UserWidget.h"
 #include "Engine/Canvas.h"
@@ -181,13 +182,13 @@ void AQRHUD::ShowInteractionPrompt(FText ActionText, FText TargetName, bool bSho
 {
 	if (!bShowKey)
 	{
-		InteractPrompt = TargetName.IsEmpty() ? ActionText
-			: FText::Format(NSLOCTEXT("QR", "PromptNoKey", "{0} {1}"), ActionText, TargetName);
+		InteractPrompt = QRKeys::Say(TargetName.IsEmpty() ? ActionText
+			: FText::Format(NSLOCTEXT("QR", "PromptNoKey", "{0} {1}"), ActionText, TargetName));
 		return;
 	}
-	InteractPrompt = TargetName.IsEmpty()
+	InteractPrompt = QRKeys::Say(TargetName.IsEmpty()
 		? FText::Format(NSLOCTEXT("QR", "PromptNoTarget", "[F] {0}"), ActionText)
-		: FText::Format(NSLOCTEXT("QR", "PromptTarget", "[F] {0} {1}"), ActionText, TargetName);
+		: FText::Format(NSLOCTEXT("QR", "PromptTarget", "[F] {0} {1}"), ActionText, TargetName));
 }
 
 void AQRHUD::HideInteractionPrompt()
@@ -203,7 +204,7 @@ void AQRHUD::PushNotification(FText Message, float Duration, bool bIsWarning)
 	const UWorld* W = GetWorld();
 	if (!W || Message.IsEmpty()) return;
 	FQRHUDToast T;
-	T.Text           = Message.ToString();
+	T.Text           = QRKeys::Say(Message.ToString());
 	T.ExpireRealTime = W->GetRealTimeSeconds() + FMath::Max(0.5f, Duration);
 	T.bWarning       = bIsWarning;
 	Toasts.Add(MoveTemp(T));

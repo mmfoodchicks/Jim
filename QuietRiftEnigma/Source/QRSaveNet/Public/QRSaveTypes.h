@@ -81,6 +81,8 @@ struct QRSAVENET_API FQRWorldItemSaveData
 	// Blueprint subclass path (a crash site's WorldItemClass). Empty =
 	// the native AQRWorldItem.
 	UPROPERTY() FString ClassPath;
+	// v16: scattered by the world, nobody of ours ever held it.
+	UPROPERTY() bool bWreckLoot = false;
 };
 
 // SaveVersion 5: one faction camp's strategy sim (UQRCampSimComponent,
@@ -127,6 +129,13 @@ struct QRSAVENET_API FQRCampSaveData
 	UPROPERTY() bool bFallen = false;         // given up: nobody lives there any more
 	UPROPERTY() int32 Leaving = 0;            // reasons to walk out not acted on yet (a bit per QRCamp::Why)
 	UPROPERTY() int32 HungerLeft = 0;         // gone from hunger since the last group
+	UPROPERTY() float TrainPause = 0.0f;      // hours without new soldiers, after a death at home
+	UPROPERTY() float Provoked = 0.0f;        // hours for which they shoot at sight, after an attack
+	// The capital's garrison only: what became of Director Voss
+	// (QRCampHome::Fate) and since which day, and whether it still fights.
+	UPROPERTY() uint8 VossFate = 0;
+	UPROPERTY() int32 VossDay = 0;
+	UPROPERTY() bool bStoodDown = false;
 };
 
 // Serializable weapon runtime state (per-equipped weapon on a survivor)
@@ -259,6 +268,16 @@ struct QRSAVENET_API FQRPenSaveData
 	UPROPERTY() TArray<float> Courting;       // days, by QRPen::Beasts row
 };
 
+// What a water cask or rain catcher holds, in litres (v16, AQRCampPiece)
+USTRUCT()
+struct QRSAVENET_API FQRCampPieceSaveData
+{
+	GENERATED_BODY()
+
+	UPROPERTY() float Clean = 0.0f;
+	UPROPERTY() float Raw = 0.0f;
+};
+
 // Save data for a placed buildable/station
 USTRUCT()
 struct QRSAVENET_API FQRBuildableSaveData
@@ -345,6 +364,14 @@ struct QRSAVENET_API FQRBuildableSaveData
 
 	// Pens, troughs and waterers (v16). A trough's fodder is StoredItems.
 	UPROPERTY() FQRPenSaveData Pen;
+
+	// Water casks and rain catchers (v16).
+	UPROPERTY() FQRCampPieceSaveData Camp;
+
+	// SaveVersion 16: how worn a power piece or a powered bench is, 0 to 100
+	// (QRUpkeepRules.h). Zero in older saves: as good as new.
+	UPROPERTY() float MachineWear = 0.0f;
+	UPROPERTY() bool bBrokenDown = false;
 };
 
 // One codex entry snapshot — mirrors the game module's FQRCodexEntry,
@@ -373,6 +400,11 @@ struct QRSAVENET_API FQRResearchSaveData
 	UPROPERTY() TArray<FQRTechNodeRuntime> TechNodeStates;
 	UPROPERTY() TArray<FQRMicroResearchRuntime> MicroResearchStates;
 	UPROPERTY() TArray<FName> MicroResearchQueue;
+	// v16: the three studies the bench proposes, why, and how often the list
+	// can still be changed today. Empty = drawn afresh.
+	UPROPERTY() TArray<FName> StudyOffers;
+	UPROPERTY() TArray<uint8> StudyWhy;
+	UPROPERTY() int32 StudyOthersLeft = 1;
 	// v8: reference parts the colony has presented at a Research Bench.
 	UPROPERTY() TArray<FName> KnownReferenceIds;
 	UPROPERTY() TMap<FName, EQRCodexDiscoveryState> CodexStates;
@@ -423,6 +455,12 @@ struct QRSAVENET_API FQRColonistCareer
 	UPROPERTY() EQRLeaderDuty Duty=EQRLeaderDuty::Office;
 	UPROPERTY() TArray<FQRTeamAura> Auras;
 	UPROPERTY() float ShakenHours=0.f;
+	// SaveVersion 16: what it is that shakes them (QRStrainRules.h; 0 with hours
+	// left = plainly shaken, as in older saves), since when, and whether they
+	// have come through something like it before.
+	UPROPERTY() uint8 StrainKind=0;
+	UPROPERTY() FString StrainAbout;
+	UPROPERTY() bool bProven=false;
 	UPROPERTY() int32 Trials=0;
 	UPROPERTY() int32 TrainingSlot=INDEX_NONE;
 	UPROPERTY() float TrainingHours=0.f;
@@ -453,6 +491,11 @@ struct QRSAVENET_API FQRColonistCareer
 	// A player chose this job: no head of department moves them. And the game
 	// hour a head last did, 0 = never.
 	UPROPERTY() bool bJobFixed=false;
+	// SaveVersion 16: what their home is like (QRHome::Grade). Looked at anew
+	// all the time; saved so that the first night after loading counts right.
+	UPROPERTY() uint8 HomeGrade=1;
+	// SaveVersion 16: before this game hour they do not catch camp fever again.
+	UPROPERTY() double FeverSafeHour=0.;
 	UPROPERTY() double PlacedHour=0.;
 };
 
@@ -886,6 +929,7 @@ struct QRSAVENET_API FQRPostSaveData
 	UPROPERTY() int32 GuardsLeft=-1;       // -1 = full strength
 	UPROPERTY() float Relief=0.0f;         // hours towards the next guard
 	UPROPERTY() float Work=0.0f;           // 0..1 of the job done
+	UPROPERTY() bool bBossGone=false;      // whoever commanded it is dead or taken
 };
 
 // SaveVersion 16: one errand that is running (QRMissionErrand). Which one it
@@ -1021,9 +1065,87 @@ struct QRSAVENET_API FQRRemnantSaveData
 	UPROPERTY() uint8 Tray=0;              // things waiting in it
 	UPROPERTY() float TrayHours=0.0f;      // towards the next
 	UPROPERTY() bool bPapers=false;        // the garrison's chest is still full
+	UPROPERTY() bool bBossGone=false;      // whoever commanded this garrison is dead or taken
 	UPROPERTY() bool bBurning=false;       // its heart is cut: it blows when the overclock ends
 	UPROPERTY() TArray<int32> Tally;       // what happened there, by QRRemnant::ETally
 	UPROPERTY() uint8 RootPart=0;          // in the relay, for the last undertaking: QRRoot::EWay it is for
+};
+
+// SaveVersion 16: a wreck others have been at (QRDaysPass.h).
+USTRUCT()
+struct QRSAVENET_API FQRPickedSaveData
+{
+	GENERATED_BODY()
+	UPROPERTY() FGuid Wreck;
+	UPROPERTY() FVector Place=FVector::ZeroVector;
+	UPROPERTY() int32 Taken=0;             // things
+	UPROPERTY() bool bTold=false;          // a player came and saw it
+};
+
+// SaveVersion 16: somebody who gave up, or was locked up (UQRCaptiveDirector).
+USTRUCT()
+struct QRSAVENET_API FQRCaptiveSaveData
+{
+	GENERATED_BODY()
+	UPROPERTY() FGuid Id;
+	UPROPERTY() uint8 Who=0;               // QRCaptive::Who
+	UPROPERTY() uint8 State=0;             // QRCaptive::State
+	UPROPERTY() FString Called;
+	UPROPERTY() FName CampId;              // whose they were; none = nobody's camp
+	UPROPERTY() FString CampName;
+	UPROPERTY() bool bCapital=false;       // one of the Concordat's
+	UPROPERTY() uint8 Tier=0;              // EQRRaidExperienceTier
+	UPROPERTY() FVector At=FVector::ZeroVector;
+	UPROPERTY() float Health=1.0f;         // share of full
+	UPROPERTY() float Trust=0.0f;
+	UPROPERTY() int32 Look=1;              // seed of their face
+	UPROPERTY() uint8 Body=0;              // EQRBodyType
+	UPROPERTY() uint8 Kit=0;               // EQRNPCUniform
+	UPROPERTY() int32 AskedDay=-1;         // last asked something
+	UPROPERTY() int32 HeldDays=0;
+	UPROPERTY() bool bCounted=false;       // their camp counts as leaderless
+};
+
+USTRUCT()
+struct QRSAVENET_API FQRCaptivesSaveData
+{
+	GENERATED_BODY()
+	UPROPERTY() TArray<FQRCaptiveSaveData> People;
+	UPROPERTY() int32 Leads=0;             // to the capital, from prisoners
+	UPROPERTY() int32 Taken=0;             // how many ever gave up
+	UPROPERTY() int32 Won=0;               // and joined us
+	UPROPERTY() int32 Freed=0;             // brought home from a cell
+};
+
+// SaveVersion 16: rounds between two depots (UQRRouteDirector). The goods are
+// in the pack, on the sled and on the animal, which are saved by themselves.
+USTRUCT()
+struct QRSAVENET_API FQRRouteSaveData
+{
+	GENERATED_BODY()
+	UPROPERTY() int32 Id=0;
+	UPROPERTY() FVector From=FVector::ZeroVector;
+	UPROPERTY() FVector To=FVector::ZeroVector;
+	UPROPERTY() FString Who;               // empty = whoever is free
+	UPROPERTY() bool bAnybody=true;        // a different porter may take the next round
+	UPROPERTY() uint8 Takes=255;           // QRDepot::Kind there, 255 = nothing
+	UPROPERTY() uint8 Brings=255;          // and back
+	UPROPERTY() uint8 With=0;              // QRRoute::EWith
+	UPROPERTY() uint8 Step=0;              // QRRoute::EStep
+	UPROPERTY() float TroubleAt=-1.0f;     // share of this leg where robbers wait
+	UPROPERTY() double NextHour=0.0;       // game hours: the next round not before this
+	UPROPERTY() bool bEnds=false;          // over once they are home
+	UPROPERTY() int32 Rounds=0;
+	UPROPERTY() float LastKg=0.0f;         // brought home by the last round
+	UPROPERTY() int32 Robberies=0;
+};
+
+USTRUCT()
+struct QRSAVENET_API FQRRoutesSaveData
+{
+	GENERATED_BODY()
+	UPROPERTY() TArray<FQRRouteSaveData> Routes;
+	UPROPERTY() int32 Serial=0;
 };
 
 // SaveVersion 16: people who left another camp and ask to be let into the
@@ -1046,6 +1168,17 @@ struct QRSAVENET_API FQRNeighbourSaveData
 	UPROPERTY() TArray<FQRNPCSaveData> Known;
 	// The posts round the capital. One this has no row for is as worldgen made it.
 	UPROPERTY() TArray<FQRPostSaveData> Posts;
+	// Director Voss (QRVossRules.h).
+	UPROPERTY() float CapitalAnger=0.0f;
+	UPROPERTY() float CapitalSince=0.0f;   // hours since his own guard set out
+	UPROPERTY() float CapitalQuiet=0.0f;
+	UPROPERTY() float CapitalBefore=0.0f;
+	UPROPERTY() float CapitalNotice=0.0f;
+	UPROPERTY() uint8 CapitalTold=0;
+	UPROPERTY() int32 CapitalStudies=-1;   // -1 = not counted yet
+	// Wrecks others went through (QRScavengedRules.h).
+	UPROPERTY() TArray<FQRPickedSaveData> Picked;
+	UPROPERTY() float PickHours=0.0f;
 };
 
 // SaveVersion 16: a camp made by people who left this colony together
@@ -1099,6 +1232,22 @@ struct QRSAVENET_API FQRLegacySaveData
 	UPROPERTY() TArray<FString> Dead;      // names, in order
 	UPROPERTY() TArray<FString> Gone;      // of those who left, in order
 	UPROPERTY() int32 GoneMore=0;          // left, past the list
+};
+
+// SaveVersion 16: how the crew lives (UQRCampLife). The defaults are an older
+// save: the wreck's water tank is then found full, so no camp starts dry.
+USTRUCT()
+struct QRSAVENET_API FQRCampLifeSaveData
+{
+	GENERATED_BODY()
+	UPROPERTY() bool bTankKnown=false;
+	UPROPERTY() float Tank=0.0f;           // litres left in the wreck
+	UPROPERTY() float DryDays=0.0f;
+	UPROPERTY() bool bShore=false;         // where they fetch water
+	UPROPERTY() FVector Shore=FVector::ZeroVector;
+	UPROPERTY() double FeverQuiet=0.;      // game hour; no camp fever starts before it
+	UPROPERTY() int32 Served=0;            // so many of Legacy.Dead have had their service
+	UPROPERTY() TArray<FGuid> FoundAt;     // wrecks where somebody waited, found or not
 };
 
 // Top-level save game structure
@@ -1158,6 +1307,9 @@ struct QRSAVENET_API FQRGameSaveData
 	UPROPERTY() FQRStorySaveData Story;
 	UPROPERTY() FQRNeighbourSaveData Neighbours;
 	UPROPERTY() FQRLegacySaveData Legacy;
+	UPROPERTY() FQRCaptivesSaveData Captives;
+	UPROPERTY() FQRRoutesSaveData Routes;
+	UPROPERTY() FQRCampLifeSaveData CampLife;
 	UPROPERTY() FQRDefenceSaveData Defence;
 	UPROPERTY() FQRQuestSaveData Quests;
 
@@ -1285,6 +1437,9 @@ struct QRSAVENET_API FQRGameSaveData
 	// ammo + the item browser. Pre-v9 saves migrate to true: they were all
 	// played with free ammo and the browser.
 	UPROPERTY() bool bCreativeMode = false;
+
+	// v16: how hard the world is, QRDifficulty::ELevel. Older files are Normal.
+	UPROPERTY() uint8 Difficulty = 1;
 
 	// v16: co-op guests' characters, one record each. The host's own
 	// character stays in PlayerData / PlayerInventory above. Guests who are

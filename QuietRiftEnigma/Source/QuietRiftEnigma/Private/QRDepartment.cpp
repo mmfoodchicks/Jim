@@ -1,4 +1,8 @@
 #include "QRNPCColonist.h"
+#include "QRCampLife.h"
+#include "QRPeople.h"
+#include "QRStrainRules.h"
+#include "QRHomeRules.h"
 #include "QRColonyActorIndex.h"
 #include "QRCharacter.h"
 #include "QRCraftingBench.h"
@@ -106,8 +110,10 @@ FString AQRNPCColonist::Profile() const
 	const FString Craft=RoleName(Career.Specialty);
 	FString Result=FString::Printf(TEXT("Specialty   %s"),*Craft);
 	if (Career.bVeteran) Result+=TEXT("    /    Veteran");
+	Result+=FString::Printf(TEXT("\n%s    /    Once a %s"),*QRPeople::Names(*this),*QRPeople::Wide(QRPeople::TradeOf(*this).Was));
 	if (!bRecruited) return Result;
-	Result+=FString::Printf(TEXT("    /    %s"),Career.Bunk.IsValid() ? TEXT("Housed") : TEXT("No bunk"));
+	Result+=FString::Printf(TEXT("    /    %s"),Career.Bunk.IsValid() ?
+		*QRPeople::Wide(QRHome::Name(QRHome::Grade(FMath::Min<uint8>(Career.HomeGrade,3)))) : TEXT("No bunk"));
 	if (GaveNotice()) Result+=TEXT("\nWANTS TO LEAVE    /    \"")+LeaveReason()+TEXT("\"");
 	if (Leads())
 	{
@@ -115,7 +121,6 @@ FString AQRNPCColonist::Profile() const
 			Career.Duty==EQRLeaderDuty::Escort ? TEXT("Field escort") : TEXT("Field work");
 		Result+=FString::Printf(TEXT("\n%s lead    /    %s    /    %.1f XP%s"),*RoleName(Department(ColonistRole)),State,
 			Career.XP,Aptitude()<3.f ? TEXT("    /    Inexperienced") : TEXT(""));
-		if (Career.ShakenHours>0.f) Result+=FString::Printf(TEXT("\nShaken   -10%%   /   %.1f h left"),Career.ShakenHours);
 		// The concern this head is waiting to raise as a directive.
 		if (const AQRGameMode* GM=GetWorld()->GetAuthGameMode<AQRGameMode>())
 			if (GM->MissionDirector)
@@ -124,11 +129,14 @@ FString AQRNPCColonist::Profile() const
 				if (!Note.IsEmpty()) Result+=FString(TEXT("\n"))+Note;
 			}
 	}
+	if (const auto* Life=UQRCampLife::Get(this))
+		if (const FString Weighs=Life->StrainLine(*this); !Weighs.IsEmpty()) Result+=FString(TEXT("\n"))+Weighs;
 	if (Leads() && !Career.Bottleneck.IsNone())
 		Result+=FString::Printf(TEXT("\n%s   /   %.1f h   /   %s"),
 			Career.bRecoveryGoal ? TEXT("Restore service") : TEXT("Reported"),Career.BlockedHours,*Guidance(Career.Bottleneck));
 	if (!AtDesk() && !IsTraining())
-		Result+=FString::Printf(TEXT("\n%s    /    Work rate %d%%"),Matches() ? TEXT("In specialty") : TEXT("Outside specialty"),
+		Result+=FString::Printf(TEXT("\n%s    /    Work rate %d%%"),Matches() ? TEXT("In specialty") :
+			QRPeople::Knows(*this,ColonistRole) ? TEXT("Knows it from before") : TEXT("Outside specialty"),
 			FMath::RoundToInt(WorkRate*100.f));
 	if (!WorkReport.IsEmpty()) Result+=FString::Printf(TEXT("\nTrade %d   /   %s"),QRWork::Level(TradeXP()),*WorkReport);
 	Result+=FString(TEXT("\n"))+ShiftLine();
@@ -202,6 +210,7 @@ void AQRNPCColonist::AdvanceTeams(UWorld* World,float Hours,float Seconds)
 		C->CropContam=QRCrop::HandsDecay(C->CropContam,Hours);
 		C->WashHoursLeft=FMath::Max(0.f,C->WashHoursLeft-Hours);
 		Job.ShakenHours=FMath::Max(0.f,Job.ShakenHours-Hours);
+		if (Job.ShakenHours<=0.f && Job.StrainKind>0) { Job.StrainKind=0; Job.StrainAbout.Reset(); }
 		Job.CooldownHours=FMath::Max(0.f,Job.CooldownHours-Hours);
 		if (C->Leads())
 		{
@@ -320,32 +329,40 @@ void AQRNPCColonist::AdvanceTeams(UWorld* World,float Hours,float Seconds)
 		if (bLeading) AtDesks.Add(C);
 		Job.XP=FMath::Min(100000.f,Job.XP+QRTeam::Experience(Seconds,Working.FindRef(Pair.Key),bLeading));
 		const float Base=UQRMath::LeaderBuffScalar(C->Aptitude(),C->FitsDepartment() ? Job.Skill : 2.f);
-		Benefits.Add(Pair.Key,QRTeam::Effects(bOffice,bField,C->FitsDepartment(),Job.bVeteran,Base,
-			Job.Auras[0].Value,Job.Auras[1].Value,Job.Auras[2].Value,Job.ShakenHours>0,
+		auto& Gives=Benefits.Add(Pair.Key,QRTeam::Effects(bOffice,bField,C->FitsDepartment(),Job.bVeteran,Base,
+			Job.Auras[0].Value,Job.Auras[1].Value,Job.Auras[2].Value,false,
 			(Job.Auras[0].bAlternative ? 1 : 0) | (Job.Auras[1].bAlternative ? 2 : 0) |
 			(Job.Auras[2].bAlternative ? 4 : 0)));
+		// What weighs on them, and the requests nobody answered (QRStrainRules.h).
+		if (const auto* Row=bOffice ? UQRCampLife::StrainOf(*C) : nullptr) { Gives.Pace*=Row->Pace; Gives.Travel*=Row->Travel; }
+		if (const auto* Camp=UQRCampLife::Get(World)) Gives.Pace*=1.f-Camp->Unanswered(Pair.Key);
 	}
 
 	// A bought labour study lifts everyone's pace; 1.0 until one is.
 	const float Labor=UQRResearchComponent::ColonyBonus(World, FName(TEXT("NPCWorkRateBonus")));
+	const auto* Life=UQRCampLife::Get(World);
 	for (auto* C : Crew)
 	{
+		const QRTrait::FRow Like=QRPeople::Of(*C);
 		const auto Mod=Benefits.FindRef(Department(C->ColonistRole));
 		for (auto& Record : State->SurvivorRecords)
 		{
 			if (Record.SurvivorId!=C->GetFName()) continue;
-			Record.FieldMorale=Mod.Morale;
+			Record.FieldMorale=Mod.Morale+(Life ? Life->MoodOf(*C) : 0.f);
 			break;
 		}
 		const float Mood=State->GetSurvivorMorale(C->GetFName());
 		const float Stability=1.f-.003f*State->LeadershipInstabilityScore;
-		const float Personal=QRTeam::Worker(C->Matches(),C->FitsDepartment());
+		const float Personal=QRTeam::Worker(C->Matches(),C->FitsDepartment() || QRPeople::Knows(*C,C->ColonistRole))*
+			QRTrait::Pace(Like,GM->GetDayProgress(),Mood,AtDesks.ContainsByPredicate([C](const AQRNPCColonist* Head)
+				{ return Department(Head->ColonistRole)==Department(C->ColonistRole); }));
+		const QRStrain::FRow* Weighs=C->Leads() ? nullptr : UQRCampLife::StrainOf(*C);
 		// Their day goes on first, so a tired body works slower from this second.
 		C->PassHours(Hours,Seconds,Mood,Mod.Pace);
-		C->WorkRate=Personal*Mod.Pace*Stability*(.50f+.007f*Mood)/.85f*Labor*C->ShiftRate();
+		C->WorkRate=Personal*(Weighs ? Weighs->Pace : 1.f)*Mod.Pace*Stability*(.50f+.007f*Mood)/.85f*Labor*C->ShiftRate();
 		C->SkillRate=Mod.Technique;
 		// 12 % faster along a way with a light and a bunk half way (QRMissionTaskRules.h).
-		C->TravelRate=FMath::Clamp(C->WorkRate*Mod.Travel*UQRMissionQuests::WayPace(C),.4f,1.8f);
+		C->TravelRate=FMath::Clamp(C->WorkRate*Mod.Travel*Like.Travel*UQRMissionQuests::WayPace(C),.4f,1.8f);
 	}
 
 	// One operator per station. Empty benches retain their original player rate.
@@ -408,7 +425,7 @@ void AQRNPCColonist::ReportService(UWorld* World,EQRNPCRole Job,FName Evidence)
 		const FName Issue=Head.Bottleneck;
 		if (Issue==TEXT("Axe") && Evidence!=TEXT("MAT_GLASSBARK_LOG")) continue;
 		if (Issue==TEXT("Pick") && Evidence!=TEXT("MAT_STONE_CHUNK")) continue;
-		if ((Issue==TEXT("Logs") || Issue==TEXT("Stone") || Issue==TEXT("Inputs")) && Evidence!=Issue) continue;
+		if ((Issue==TEXT("Logs") || Issue==TEXT("Stone") || Issue==TEXT("Scrap") || Issue==TEXT("Inputs")) && Evidence!=Issue) continue;
 		if (auto* State=It->FindColonyState())
 			for (auto& R : State->SurvivorRecords)
 				if (Department(R.CurrentRole)==Department(Job)) R.Morale=FMath::Min(100.f,R.Morale+4.f);
@@ -429,10 +446,12 @@ FString AQRNPCColonist::Guidance(FName Issue)
 	if (Issue==TEXT("Path")) return TEXT("Open the route to the work site");
 	if (Issue==TEXT("Logs")) return TEXT("Stock a Glassbark log near the damaged wall");
 	if (Issue==TEXT("Stone")) return TEXT("Stock stone near the damaged wall");
+	if (Issue==TEXT("Scrap")) return TEXT("Stock scrap metal near the damaged wall");
 	if (Issue==TEXT("Inputs")) return TEXT("Supply the stalled bench from a nearby depot");
 	if (Issue==TEXT("Station")) return TEXT("Build the station this job is done at");
 	if (Issue==TEXT("Food")) return TEXT("Stock raw meat or tubers near the Cookfire");
 	if (Issue==TEXT("Fire")) return TEXT("Stock branches or logs, the fire is out");
+	if (Issue==TEXT("Spares")) return TEXT("Stock fastener sets and fuse links, a machine needs work");
 	if (Issue==TEXT("Project")) return TEXT("Choose a project or a study at the Research Bench");
 	if (Issue==TEXT("Parts")) return TEXT("The project waits for a reference part");
 	if (Issue==TEXT("Weapon")) return TEXT("Stock a bow, a spear or a gun for the hunter");

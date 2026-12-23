@@ -6,6 +6,7 @@
 #include "QRItemCatalog.h"
 #include "QRItemDefinition.h"
 #include "QRItemInstance.h"
+#include "QRKeys.h"
 #include "Engine/Texture2D.h"
 
 namespace QRItemPresentation
@@ -164,8 +165,7 @@ namespace QRItemPresentation
 		}
 		if (!D->Description.IsEmpty())
 		{
-			const FString Desc = D->Description.ToString();
-			Text += TEXT("\n") + (Desc.Len()>58 ? Desc.Left(55)+TEXT("…") : Desc);
+			Text += Wrapped(QRKeys::Say(D->Description.ToString()), 58);
 		}
 		return Text;
 	}

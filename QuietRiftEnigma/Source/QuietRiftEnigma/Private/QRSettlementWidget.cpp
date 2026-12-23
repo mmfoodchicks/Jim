@@ -5,6 +5,9 @@
 #include "QRColonyBoardComponent.h"
 #include "QRDepotActor.h"
 #include "QRStockRules.h"
+#include "QRMapRules.h"
+#include "QRRouteNote.h"
+#include "QRRouteRules.h"
 #include "QRDragSled.h"
 #include "Wildlife/QRPenRules.h"
 #include "QRCropRules.h"
@@ -23,6 +26,7 @@
 #include "QRUIInput.h"
 #include "QRItemCatalog.h"
 #include "QRUISound.h"
+#include "QRKeys.h"
 #include "Blueprint/WidgetTree.h"
 #include "Components/CanvasPanel.h"
 #include "Components/ScrollBox.h"
@@ -55,6 +59,15 @@ namespace QRSettlement
 
 	// The pens and who lives in them, then those that go free. What people
 	// have to do about it stands in the animal's own line.
+	// How the crew lives, one line a matter. Worries stand first.
+	static void Living(const UQRColonyBoardComponent& Board,TFunctionRef<void(const FString&,bool)> Label)
+	{
+		if (Board.Camp.IsEmpty()) return;
+		Label(TEXT("THE CAMP    /    What the crew lives on"),true);
+		for (int32 Pass=0; Pass<2; ++Pass)
+			for (const FQRCampLine& One : Board.Camp)
+				if (One.bWorry==(Pass==0)) Label((One.bWorry ? TEXT("!  ") : TEXT(""))+One.Head+TEXT("    /    ")+One.Text,false);
+	}
 	static void Livestock(const UQRColonyBoardComponent& Board,TFunctionRef<void(const FString&,bool)> Label)
 	{
 		if (!Board.Pens.IsEmpty() || !Board.Animals.IsEmpty())
@@ -194,7 +207,7 @@ TSharedRef<SWidget> UQRSettlementWidget::RebuildWidget()
 		Body->AddChildToVerticalBox(Scroll)->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
 		Rows=WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
 		Scroll->AddChild(Rows);
-		auto* Done=QRFieldUI::MenuAction(WidgetTree,Body,TEXT("Close    /    F"));
+		auto* Done=QRFieldUI::MenuAction(WidgetTree,Body,TEXT("Close    /    ")+QRKeys::Name(EQRKey::Interact));
 		Done->OnClicked.AddDynamic(this,&UQRSettlementWidget::Close);
 	}
 	return Super::RebuildWidget();
@@ -230,7 +243,7 @@ void UQRSettlementWidget::NativeTick(const FGeometry& Geometry,float DeltaTime)
 
 FReply UQRSettlementWidget::NativeOnPreviewKeyDown(const FGeometry& Geometry,const FKeyEvent& Key)
 {
-	if (Key.GetKey()==EKeys::Escape || Key.GetKey()==EKeys::F)
+	if (Key.GetKey()==EKeys::Escape || QRKeys::Is(EQRKey::Interact,Key.GetKey()))
 	{
 		if (!Key.IsRepeat()) Close();
 		return FReply::Handled();
@@ -295,6 +308,104 @@ void UQRSettlementWidget::StockList()
 			Option(Gap+Gap+FString::Printf(TEXT("Leave it to the %s"),*FString(UTF8_TO_TCHAR(Row.Crew)).ToLower()),
 				QRSettlement::SetWish,nullptr,FName(*FString::Printf(TEXT("%s %d"),*Id,QRStock::NoWish)));
 	}
+}
+
+// ── Rounds ──────────────────────────────────────────────────────────────
+
+TArray<FQRStoreNote> UQRSettlementWidget::RouteEnds(const UQRColonyBoardComponent& Board,const AQRDepotActor& Depot) const
+{
+	TArray<FQRStoreNote> Ends;
+	const FVector Here=Depot.GetActorLocation();
+	for (const FQRStoreNote& One : Board.Stores)
+	{
+		const double Far=FVector::Dist2D(One.At,Here)/100.0;
+		if (Far>=QRRoute::MinM && Far<=QRRoute::MaxM) Ends.Add(One);
+	}
+	Ends.Sort([&Here](const FQRStoreNote& A,const FQRStoreNote& B) { return FVector::DistSquared2D(A.At,Here)<FVector::DistSquared2D(B.At,Here); });
+	return Ends;
+}
+
+FString UQRSettlementWidget::RouteSpec() const
+{
+	return FString::Printf(TEXT("%.0f %.0f %d %d %d%s%s"),RouteTo.X,RouteTo.Y,RouteTakes,RouteBrings,RouteWith,
+		RouteWho.IsEmpty() ? TEXT("") : TEXT(" "),*RouteWho);
+}
+
+// Each press on a line of the new round moves it on to the next choice.
+void UQRSettlementWidget::TurnRoute(FName Part)
+{
+	const auto* Board=UQRColonyBoardComponent::Get(this);
+	const auto* Depot=Cast<AQRDepotActor>(Site.Get());
+	if (!Board || !Depot) return;
+	const auto Good=[](int32 Now) { return Now>=QRDepot::KindCount ? 0 : Now+1>=QRDepot::KindCount ? int32(QRRoute::Nothing) : Now+1; };
+	if (Part==TEXT("open"))
+	{
+		bNewRoute=!bNewRoute;
+		if (bNewRoute) RouteTakes=int32(Depot->GetKind());
+	}
+	else if (Part==TEXT("to"))
+	{
+		const TArray<FQRStoreNote> Ends=RouteEnds(*Board,*Depot);
+		const int32 Now=Ends.IndexOfByPredicate([this](const FQRStoreNote& One) { return One.At.Equals(RouteTo,10.0); });
+		if (!Ends.IsEmpty()) RouteTo=Ends[(Now+1)%Ends.Num()].At;
+	}
+	else if (Part==TEXT("takes")) RouteTakes=Good(RouteTakes);
+	else if (Part==TEXT("brings")) RouteBrings=Good(RouteBrings);
+	else if (Part==TEXT("with")) RouteWith=(RouteWith+1)%QRRoute::WithCount;
+	else if (Part==TEXT("who"))
+	{
+		TArray<FString> Porters;
+		for (const AQRNPCColonist* It : QRSettlement::Members(GetWorld()))
+			if (It->ColonistRole==EQRNPCRole::Hauler) Porters.Add(It->DisplayName.ToString());
+		const int32 Now=Porters.IndexOfByKey(RouteWho);
+		RouteWho=Porters.IsValidIndex(Now+1) ? Porters[Now+1] : FString();
+	}
+}
+
+void UQRSettlementWidget::RouteList(const UQRColonyBoardComponent& Board,const AQRDepotActor& Depot)
+{
+	const TArray<FQRStoreNote> Ends=RouteEnds(Board,Depot);
+	const FVector Here=Depot.GetActorLocation();
+	const auto Far=[&Here](const FVector& At)
+	{
+		const FVector Off=At-Here;
+		return FString::Printf(TEXT("%d m %s"),QRMap::SpokenMetres(Off.Size2D()/100.0),
+			ANSI_TO_TCHAR(QRMap::Compass(QRMap::BearingDeg(QRMap::EastOf(Off.X),QRMap::NorthOf(Off.Y)))));
+	};
+	const auto Named=[&Board](const FVector& At)
+	{
+		const FQRStoreNote* Found=Board.Stores.FindByPredicate([&At](const FQRStoreNote& One) { return One.At.Equals(At,300.0); });
+		return Found ? Found->Name : FString(TEXT("a depot that is gone"));
+	};
+	const auto Goods=[](int32 Kind) { return FString(QRRoute::IsGood(Kind) ? UTF8_TO_TCHAR(QRDepot::Kinds[Kind].Holds) : TEXT("nothing")); };
+	bool bAny=false;
+	for (const FQRRouteNote& One : Board.Routes)
+	{
+		const bool bFrom=One.From.Equals(Here,300.0);
+		if (!bFrom && !One.To.Equals(Here,300.0)) continue;
+		if (!bAny) QRFieldMenu::Wrap(WidgetTree,Rows,TEXT("ROUNDS    /    Between this depot and others"),13,QRFieldUI::Ice,7);
+		bAny=true;
+		const FVector& Other=bFrom ? One.To : One.From;
+		QRFieldMenu::Wrap(WidgetTree,Rows,(bFrom ? TEXT("To ") : TEXT("From "))+Named(Other)+TEXT(", ")+Far(Other)+TEXT("\n")+One.Text,13,QRFieldUI::Soft,7);
+		Option(TEXT("End this round"),QRSettlement::EndRoute,nullptr,FName(*FString::FromInt(One.Id)));
+	}
+	if (Ends.IsEmpty() || Depot.PullRadiusCm<=0.f) return;
+	Option(bNewRoute ? TEXT("New round to another depot    /    Leave it") : TEXT("New round to another depot    /    Set it up"),QRSettlement::DraftRoute,nullptr,TEXT("open"));
+	if (!bNewRoute) return;
+	if (!Ends.ContainsByPredicate([this](const FQRStoreNote& One) { return One.At.Equals(RouteTo,10.0); })) RouteTo=Ends[0].At;
+	const FString Gap=TEXT("        ");
+	const auto Line=[&](const TCHAR* Head,const FString& Now,const TCHAR* Part)
+	{
+		Option(Gap+Head+TEXT("    /    ")+Now,QRSettlement::DraftRoute,nullptr,FName(Part));
+	};
+	Line(TEXT("Goes to"),Named(RouteTo)+TEXT(", ")+Far(RouteTo),TEXT("to"));
+	Line(TEXT("Takes there"),Goods(RouteTakes),TEXT("takes"));
+	Line(TEXT("Brings back"),Goods(RouteBrings),TEXT("brings"));
+	Line(TEXT("How"),ANSI_TO_TCHAR(QRRoute::WithWords(QRRoute::EWith(RouteWith))),TEXT("with"));
+	Line(TEXT("Who"),RouteWho.IsEmpty() ? FString(TEXT("whichever porter is free")) : RouteWho,TEXT("who"));
+	const double Metres=FVector::Dist2D(RouteTo,Here)/100.0;
+	const int32 Hours=FMath::CeilToInt32(QRRoute::LegHours(Metres,QRRoute::EWith(RouteWith),1.f)+QRRoute::LegHours(Metres,QRRoute::EWith(RouteWith),0.f));
+	Option(Gap+FString::Printf(TEXT("Start the round    /    About %d h there and back"),Hours),QRSettlement::StartRoute,nullptr,FName(*RouteSpec()));
 }
 
 void UQRSettlementWidget::Refresh()
@@ -362,6 +473,8 @@ void UQRSettlementWidget::Refresh()
 			if (bStockList) StockList();
 		}
 		if (!Larder) Label(TEXT("Crew borrow working axes and picks here. Leave space for tools and deliveries."));
+		if (const auto* Shared=UQRColonyBoardComponent::Get(this)) RouteList(*Shared,*Depot);
+		if (const auto* Shared=UQRColonyBoardComponent::Get(this); Shared && Depot->PullRadiusCm>0.f) Living(*Shared,Label);
 		for (int32 Side=0; Side<2; ++Side)
 		{
 			auto* Inv=Side ? Depot->Storage.Get() : Player->Inventory.Get();
@@ -445,13 +558,14 @@ void UQRSettlementWidget::Refresh()
 	}
 	auto* Frame=CastChecked<AQRFramePiece>(Site.Get());
 	const bool bSchool=Frame->PlanId()==AQRFramePiece::SchoolId();
-	const bool bBed=Frame->PlanId()==AQRFramePiece::BunkId();
+	const bool bBed=AQRFramePiece::IsBed(Frame->PlanId());
 	Heading->SetText(FText::FromString(bSchool ? TEXT("FIELD SCHOOL") : bBed ? TEXT("CREW BUNK") : TEXT("LEADER OFFICE")));
 	auto Crew=Members(GetWorld());
 	auto* Current=Resident(Crew,Frame);
 	Label(Current ? FString(TEXT("ASSIGNED    /    "))+Current->DisplayName.ToString() : TEXT("AVAILABLE"),true);
 	if (bBed)
 	{
+		Label(UQRCampLife::HomeLine(*Frame));
 		if (Current) Option(TEXT("Release bunk"),Release,Current);
 		else for (auto* Person : Crew)
 			Option(Person->DisplayName.ToString()+TEXT("    /    ")+Person->GetRoleLabel().ToString()+
@@ -597,6 +711,13 @@ void UQRSettlementWidget::Execute(int32 Action,UObject* Subject,const FString& O
 		return;
 	}
 	if (Action==SetUse) bChoosingUse=false;
+	if (Action==DraftRoute)
+	{
+		TurnRoute(PressedRecord);
+		Refresh();
+		return;
+	}
+	if (Action==StartRoute) bNewRoute=false;
 	if (Action==SetWish)
 	{
 		// Without an amount it only opens and closes a line of the list.

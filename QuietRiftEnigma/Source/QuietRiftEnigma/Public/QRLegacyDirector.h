@@ -98,7 +98,7 @@ private:
 	void WritePage();
 
 	bool FindGround(const FVector& Colony, FVector& Out) const;
-	// "Mara's camp in the north", or what there is to say without the camp.
+	// "Tumelo's camp in the north", or what there is to say without the camp.
 	FString NameOf(const FQRBreakawaySaveData& Row) const;
 	AQRFactionCamp* Raise(FQRBreakawaySaveData& Row);
 	AQRFactionCamp* CampOf(FName Id) const;

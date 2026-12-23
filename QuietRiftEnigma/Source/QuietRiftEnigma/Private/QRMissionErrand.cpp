@@ -77,7 +77,7 @@ namespace QRMissionErrandParts
 		if (!Person.Career.Bunk.IsValid()) return false;
 		const AQRFramePiece* Bed = nullptr;
 		for (TActorIterator<AQRFramePiece> It(World); It && !Bed; ++It)
-			if (It->PlanId() == AQRFramePiece::BunkId() && It->Guid() == Person.Career.Bunk) Bed = *It;
+			if (AQRFramePiece::IsBed(It->PlanId()) && It->Guid() == Person.Career.Bunk) Bed = *It;
 		if (!Bed) return false;
 		const FVector At = Bed->GetActorLocation();
 		const double Loud = FMath::Square(double(QRQuest::QuietBunkM) * 100.0);
@@ -409,7 +409,7 @@ int32 QRMissionErrand::Read(const QRMissionMeasure::FColony& Colony, const FQREr
 		return Found;
 	}
 	if (Name == "LampsNear") return Pieces(World, S.Place, Cm, [](const AQRFramePiece& P) { return P.PlanId() == AQRFramePiece::LampId() && !P.LampOff(); });
-	if (Name == "RestNear") return Pieces(World, S.Place, Cm, [](const AQRFramePiece& P) { return P.PlanId() == AQRFramePiece::BunkId(); });
+	if (Name == "RestNear") return Pieces(World, S.Place, Cm, [](const AQRFramePiece& P) { return AQRFramePiece::IsBed(P.PlanId()); });
 	if (Name == "Dead") return E.bAnimalDead ? 1 : 0;
 	if (Name == "Dealt") { const AQRFactionCamp* Theirs = E.Camp.Get(); return Theirs ? Theirs->DealingsSoFar() : 0; }
 	if (Name == "Gate")

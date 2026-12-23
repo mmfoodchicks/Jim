@@ -2,6 +2,8 @@
 
 #include "CoreMinimal.h"
 #include "Blueprint/UserWidget.h"
+#include "Components/Button.h"
+#include "InputCoreTypes.h"
 #include "QRSettingsWidget.generated.h"
 
 class USlider;
@@ -9,6 +11,23 @@ class UTextBlock;
 class UButton;
 class UVerticalBox;
 class UCheckBox;
+
+class UQRSettingsWidget;
+
+/** One row of the key list: asks for a new key. */
+UCLASS()
+class QUIETRIFTENIGMA_API UQRKeyButton : public UButton
+{
+	GENERATED_BODY()
+
+public:
+	UQRKeyButton();
+	int32 Row = 0;   // of QRKeyRules::Table
+	TWeakObjectPtr<UQRSettingsWidget> Page;
+
+private:
+	UFUNCTION() void HandleClicked();
+};
 
 /** Live settings shared by the main and pause menus. Undo restores the opening values. */
 UCLASS()
@@ -19,11 +38,15 @@ class QUIETRIFTENIGMA_API UQRSettingsWidget : public UUserWidget
 public:
 	UQRSettingsWidget(const FObjectInitializer& OI);
 
+	// The next key or mouse button belongs to this row. Esc leaves it as it is.
+	void AskKey(int32 Row);
+
 protected:
 	virtual TSharedRef<SWidget> RebuildWidget() override;
 
 	virtual void NativeDestruct() override;
 	virtual FReply NativeOnMouseButtonDown(const FGeometry& Geometry, const FPointerEvent& Event) override;
+	virtual FReply NativeOnPreviewMouseButtonDown(const FGeometry& Geometry, const FPointerEvent& Event) override;
 	virtual FReply NativeOnPreviewKeyDown(const FGeometry& Geometry, const FKeyEvent& Key) override;
 private:
 	float OpeningSensitivity = 1.f, OpeningFOV = 90.f, OpeningVolume = 1.f, OpeningScale = 100.f;
@@ -89,6 +112,16 @@ private:
 	void ApplyComfort(const bool* Checks, float SubtitlePercent, int32 Voice);
 	void RefreshVoiceLabel();
 	UCheckBox* MakeCheckRow(UVerticalBox* Parent, const FString& Label, bool bChecked);
+
+	// ── Keys ──
+	UPROPERTY() TArray<TObjectPtr<UTextBlock>> KeyNames;
+	UPROPERTY() TObjectPtr<UTextBlock> KeyLine;
+	TArray<FKey> OpeningKeys;
+	int32 Asking = INDEX_NONE;
+	void MakeKeyRows(UVerticalBox* Column);
+	void TakeKey(const FKey& Key);
+	void ApplyKeys(const FString& Line);
+	UFUNCTION() void HandleKeyDefaults();
 
 	void MakeSliderRow(UVerticalBox* Parent, const FString& Label,
 		float Min, float Max, float Current,

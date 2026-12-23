@@ -9,6 +9,7 @@
 #include "QRItemDefinition.h"
 #include "QRUISound.h"
 #include "QRUIInput.h"
+#include "QRKeys.h"
 #include "Blueprint/WidgetTree.h"
 #include "Components/CanvasPanel.h"
 #include "Components/CanvasPanelSlot.h"
@@ -97,7 +98,7 @@ TSharedRef<SWidget> UQRCreativeBrowserWidget::RebuildWidget()
 			Tile->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
 			Tile->SetPadding(FMargin(2,0));
 		}
-		QRFieldUI::MenuAction(WidgetTree,Body,TEXT("Close catalog    /    Tab"))->OnClicked.AddDynamic(this,&UQRCreativeBrowserWidget::Close);
+		QRFieldUI::MenuAction(WidgetTree,Body,TEXT("Close catalog    /    ")+QRKeys::Name(EQRKey::Browser))->OnClicked.AddDynamic(this,&UQRCreativeBrowserWidget::Close);
 	}
 	return Super::RebuildWidget();
 }
@@ -162,7 +163,7 @@ void UQRCreativeBrowserWidget::ApplyInputMode()
 
 FReply UQRCreativeBrowserWidget::NativeOnPreviewKeyDown(const FGeometry& Geometry, const FKeyEvent& Key)
 {
-	if (Key.GetKey()!=EKeys::Tab && Key.GetKey()!=EKeys::Escape)
+	if (!QRKeys::Is(EQRKey::Browser,Key.GetKey()) && Key.GetKey()!=EKeys::Escape)
 		return Super::NativeOnPreviewKeyDown(Geometry,Key);
 	if (!Key.IsRepeat())
 	{
@@ -296,7 +297,7 @@ void UQRCreativeBrowserWidget::RefreshStatus()
 		12,QRFieldUI::Dawn,5,100);
 	QRFieldMenu::Wrap(WidgetTree,Body,QRFieldBrowser::NameOf(Selected),21,QRFieldUI::Paper,6);
 	QRFieldBrowser::Item(WidgetTree,Body,Selected);
-	QRFieldMenu::Wrap(WidgetTree,Body,Selected->Description.ToString(),14,QRFieldUI::Soft);
+	QRFieldMenu::Wrap(WidgetTree,Body,QRKeys::Say(Selected->Description.ToString()),14,QRFieldUI::Soft);
 }
 
 FReply UQRCreativeBrowserWidget::NativeOnMouseButtonDown(const FGeometry& Geometry, const FPointerEvent& Event)

@@ -9,6 +9,7 @@
 #include "QRPrologueData.h"
 #include "QRCharacter.h"
 #include "QRPronounLibrary.h"
+#include "QRKeys.h"
 #include "Components/LightComponentBase.h"
 #include "Components/TextRenderComponent.h"
 #include "Engine/Engine.h"
@@ -299,6 +300,15 @@ TArray<FKey> UQRPrologueSubsystem::GetKeysForAction(FName ActionName) const
 			Keys = Input->QueryKeysMappedToAction(Action);
 		}
 	}
+	// A pad is no mapping: UQRPadSubsystem sends the action itself.
+	if (Keys.IsEmpty()) return Keys;
+	const FString Row = ActionName == TEXT("UseHeld") ? FString(TEXT("Aim")) : ActionName.ToString();
+	for (int32 I = 0; I < QRKeyRules::Rows; ++I)
+	{
+		const FKey Button = Row == ANSI_TO_TCHAR(QRKeyRules::Table[I].Id) ? QRKeys::PadOf(static_cast<EQRKey>(I)) : FKey();
+		if (Button.IsValid()) Keys.Add(Button);
+	}
+	if (ActionName == TEXT("Move")) Keys.Append({ EKeys::Gamepad_LeftStick_Up, EKeys::Gamepad_LeftStick_Down, EKeys::Gamepad_LeftStick_Left, EKeys::Gamepad_LeftStick_Right });
 	return Keys;
 }
 
@@ -314,11 +324,15 @@ FText UQRPrologueSubsystem::ResolveKeyTokens(const FText& In) const
 		// An unbound action still reads: "[Sprint]".
 		FString Shown = FString(Name.c_str());
 		const TArray<FKey> Keys = GetKeysForAction(FName(Name.c_str()));
-		for (const FKey& Key : Keys)
+		const bool bPad = QRKeys::UsesPad();
+		if (bPad && Name == TEXT("Move")) Shown = TEXT("Left stick");
+		else if (bPad && Name == TEXT("Look")) Shown = TEXT("Right stick");
+		else for (const FKey& Key : Keys)
 		{
-			if (!Key.IsGamepadKey()) { Shown = Key.GetDisplayName().ToString(); break; }
+			if (bPad && Key.IsGamepadKey()) { Shown = QRKeys::NameOfKey(Key); break; }
+			if (!bPad && !Key.IsGamepadKey()) { Shown = Key.GetDisplayName().ToString(); break; }
 		}
-		if (Keys.Num() > 0 && Shown == FString(Name.c_str())) Shown = Keys[0].GetDisplayName().ToString();
+		if (!bPad && Keys.Num() > 0 && Shown == FString(Name.c_str())) Shown = Keys[0].GetDisplayName().ToString();
 		const FStdString Replacement = FStdString(TEXT("[")) + FStdString(*Shown) + FStdString(TEXT("]"));
 		Work.replace(Begin, End - Begin, Replacement);
 		From = Begin + Replacement.size();
@@ -429,7 +443,7 @@ FText UQRPrologueSubsystem::GetSpeakerDisplayName(FName Speaker) const
 	{
 		if (const FQRPassengerRow* Row = Table->FindRow<FQRPassengerRow>(Speaker, TEXT("PrologueSpeaker"), false))
 		{
-			// "Dr. Adaeze Okafor" is called Okafor on screen.
+			// "Dr. Ngozi Umeh" is called Umeh on screen.
 			const FString Full = Row->DisplayName.ToString();
 			int32 LastSpace = INDEX_NONE;
 			return FText::FromString(Full.FindLastChar(TEXT(' '), LastSpace) ? Full.Mid(LastSpace + 1) : Full);

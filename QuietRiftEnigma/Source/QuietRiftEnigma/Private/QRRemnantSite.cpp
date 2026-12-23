@@ -334,7 +334,7 @@ void AQRRemnantSite::Changed(QRRemnant::ECause Why)
 		// Seen for miles: somebody will come and look.
 		const float Before = Clock.Hours;
 		QRRemnant::Attract(Clock, Seed, GetHold());
-		if (Clock.Hours != Before && !bRelay) TellNear(TEXT("A light like that is seen for miles. Somebody will come and look."));
+		if (Clock.Hours != Before && !bRelay) TellNear(TEXT("That light can be seen a long way off. Somebody will come and look."));
 	}
 	if (bRelay) NoteOnMaps();
 	UE_LOG(LogTemp, Log, TEXT("[QRRemnant] %s: %s (level %.0f)"), *SiteId.ToString(),
@@ -945,6 +945,7 @@ void AQRRemnantSite::Capture(FQRRemnantSaveData& Out) const
 	Out.bCore = bRelayCore;
 	Out.bStabilizer = bRelayStabilizer;
 	Out.bPapers = bPapers;
+	Out.bBossGone = bBossGone;
 	Out.bBurning = bBurning;
 	Out.Tray = Tray;
 	Out.TrayHours = TrayInto;
@@ -982,6 +983,7 @@ void AQRRemnantSite::Restore(const FQRRemnantSaveData& In)
 	bRelayCore = In.bCore;
 	bRelayStabilizer = In.bStabilizer;
 	bPapers = In.bPapers;
+	bBossGone = In.bBossGone;
 	bBurning = In.bBurning;
 	Tray = static_cast<uint8>(FMath::Clamp(int32(In.Tray), 0, QRRemnant::TrayHolds));
 	TrayInto = In.TrayHours;

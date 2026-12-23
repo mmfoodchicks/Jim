@@ -13,7 +13,7 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnConcordatRaidCapacityChanged);
 
 // The Vanguard Concordat — the hardcoded primary antagonist colony.
 //
-// Lore: Director Harlan Voss arrived on Tharsis IV six years before the Meridian's Threshold
+// Lore: Director Harlan Voss arrived on Semele six years before the Meridian's Threshold
 // as head of the Colonial Authority's classified advance mission. He found the Quiet Rift,
 // claimed the moon as CA property, and has been suppressing all outside knowledge of what's
 // here while extracting Progenitor technology for the Authority's profit.
@@ -64,17 +64,14 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Concordat")
 	int32 ConcordatBaseRaidSlots = 2;
 
-	// Minimum game-hours between Concordat-direct raids (satellites have their own cooldowns)
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Concordat")
-	float DirectRaidCooldownHours = 72.0f;
-
+	// Hours since Voss last sent his own guard (QRVoss::CooldownHours apart at least)
 	UPROPERTY(BlueprintReadOnly, Replicated, Category = "Concordat")
 	float HoursSinceLastDirectRaid = 0.0f;
 
 	// ── Voss Hostility Escalation ─────────────
 	// Rises each time the player attacks an outpost or advances Rift research past a threshold.
-	// High escalation causes the Concordat to issue direct Fanatic-tier raids rather than
-	// delegating to satellites.
+	// At 40 and 75 Voss says so on the radio, and then his own guard comes: a small
+	// Fanatic-tier raid (QRVossRules.h, QRDaysPass::Voss in the game module).
 	UPROPERTY(BlueprintReadOnly, Replicated, Category = "Concordat")
 	float HostilityScore = 0.0f;
 

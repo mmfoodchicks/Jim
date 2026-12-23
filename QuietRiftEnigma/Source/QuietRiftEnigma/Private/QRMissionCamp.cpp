@@ -24,6 +24,7 @@
 #include "QRNPCColonist.h"
 #include "QRObscuraRules.h"
 #include "QRPenDirector.h"
+#include "QRCampLife.h"
 #include "QRPenPiece.h"
 #include "QRPowerPiece.h"
 #include "QRPredatorDirector.h"
@@ -227,6 +228,15 @@ int32 QRMissionMeasure::ReadCamp(const FColony& Colony, const QRDirective::Claus
 		return Map && (Arg.empty() || Kind != EMark::Count) ? Map->CountPins(int32(Kind)) : -1;
 	}
 	if (What == "Pens") return Pens(Colony, Arg);
+	if (What == "Living")
+	{
+		const UQRCampLife* Life = UQRCampLife::Get(World);
+		if (!Life) return -1;
+		if (Arg == "Unmourned") return Life->Unmourned();
+		return Arg == "Cask" ? Life->Things(EQRCampThing::Cask).Num() + Life->Things(EQRCampThing::Catcher).Num() :
+			Arg == "Latrine" ? Life->Things(EQRCampThing::Latrine).Num() : Arg == "Sickbed" ? Life->Things(EQRCampThing::Sickbed).Num() :
+			Arg == "Table" ? Life->Things(EQRCampThing::Table).Num() : Arg == "Memorial" ? Life->Things(EQRCampThing::Memorial).Num() : -1;
+	}
 	if (What == "SickAnimals")
 	{
 		int32 Ill = 0;

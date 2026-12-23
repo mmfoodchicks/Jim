@@ -47,7 +47,7 @@ namespace QRLoadingLook
 		static const TArray<FText> List = {
 			LOCTEXT("Tip01", "From here, Jupiter looks eight times as wide as Earth's Moon."),
 			LOCTEXT("Tip02", "The air is breathable. Watch your O2 in caves, underwater and in hazard zones."),
-			LOCTEXT("Tip03", "This moon gets just one twenty-seventh of Earth's sunlight."),
+			LOCTEXT("Tip03", "This moon gets one twenty-seventh of Earth's sunlight."),
 			LOCTEXT("Tip04", "On clear nights, Jupiter casts 500 times as much light as a full Moon on Earth."),
 			LOCTEXT("Tip05", "Look closely at a leaf. Crystal veins carry light through the tissue."),
 			LOCTEXT("Tip06", "Local creatures build shells and other hard parts from silica."),

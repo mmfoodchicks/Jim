@@ -84,6 +84,13 @@ public:
 	UFUNCTION(BlueprintPure, Category = "QR|Mode", meta = (WorldContext = "WorldContextObject"))
 	static bool IsCreativeMode(const UObject* WorldContextObject);
 
+	// How hard the world is, QRDifficulty::ELevel (QRDifficultyRules.h). The
+	// menu asks at a new game, the host may change it in the pause menu.
+	UPROPERTY(Replicated, BlueprintReadOnly, Category = "QR|Mode")
+	uint8 Difficulty = 1;
+
+	static int32 DifficultyOf(const UObject* WorldContextObject);
+
 	// ── World clock (replicated start point, advanced locally) ──────
 	// Every reader of the time of day that can run on a client (sky, fog,
 	// stars, HUD) uses these; the GameMode's own fields exist on the

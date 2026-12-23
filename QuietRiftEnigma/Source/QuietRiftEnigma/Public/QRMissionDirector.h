@@ -367,6 +367,9 @@ public:
 	// completes or withdraws the one already out.
 	void EvaluateDepartment(class AQRNPCColonist* Head, const FVector& Office, float Hours, bool bOnDuty);
 
+	// Studies that requests on the board wait for: the bench keeps them on its list.
+	void StudiesAsked(TArray<FName>& Out) const;
+
 	// A wall was finished or repaired; counts once per wall toward any
 	// active request with a "Count WallsDone" clause.
 	void NoteWallDone(const FGuid& WallId);

@@ -18,6 +18,9 @@
 #include "QRNPCBrainComponent.h"
 #include "QRNPCMovement.h"
 #include "QRNPCColonist.h"
+#include "QRPeople.h"
+#include "QRCampLife.h"
+#include "QRStrainRules.h"
 #include "QRArmoryRackActor.h"
 #include "QRColonyStateComponent.h"
 #include "QRResearchComponent.h"
@@ -874,6 +877,9 @@ float UQRCivilianReactionComponent::GetMorale() const
 	// Guards are the colony's trained fighters.
 	if (const AQRNPCColonist* C = Cast<AQRNPCColonist>(Owner))
 	{
+		Morale += QRPeople::Of(*C).Nerve;
+		if (const UQRCampLife* Life = UQRCampLife::Get(C))
+			if (const QRStrain::FRow* Over = Life->HeadOver(*C)) Morale += Over->Nerve;
 		if (C->ColonistRole == EQRNPCRole::Guard) Morale += 25.0f;   // both starter guards clear the 65 fight line at colony morale 50
 	}
 	return FMath::Clamp(Morale, 0.0f, 100.0f);

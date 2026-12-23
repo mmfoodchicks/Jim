@@ -72,7 +72,7 @@ steps()                           # list the steps
 - [ ] **Git LFS.** FBX, PNG, JPG, zips and `QR_PBR_Manifest.json` are LFS files. `run()` reports "Git LFS pointers" when they were not pulled: `git lfs pull`.
 - [ ] **Prologue sound**, once and whenever the synth script changes. From `D:\QuietRiftEnigma\Jim\QuietRiftEnigma`, in a normal terminal: `python Tools\AudioScripts\qr_synth_prologue_sfx.py`. It writes `Saved\QRPrologueAudio`. Then `run(only=["audio"])`. Until then the prologue plays with text only.
 - [ ] **Blender is not needed.** The repo ships the final FBX. Run `Tools\BlenderScripts\regenerate_all_fbx.bat` or a `qr_build_photoreal_*.py` builder only after changing a generator. Optional exception: the wildlife graze / drink / rest clips are baked by Blender from inside the editor, see `qr_wildlife_setup` in the reference.
-- [ ] **CSV edits.** Edit `DT_Recipes.csv`, `DT_Research.csv`, `DT_TechNodes.csv`, `DT_Items_Master.csv` in `Content\QuietRift\Data`, then `run(only=["tables", "items"])`. Never hand-edit the `DT_Recipes` / `DT_ResearchGraph` assets: the next import replaces them. `DT_Items_Master.csv` and `DT_ItemStats.csv` are also read by the game directly as files, so they take effect on the next editor start even without an import. The `qr_append_*.py` scripts are history (their rows are already in the CSVs); re-running one changes nothing.
+- [ ] **CSV edits.** Edit `DT_Recipes.csv`, `DT_Research.csv`, `DT_TechNodes.csv`, `DT_Items_Master.csv` in `Content\QuietRift\Data`, then `run(only=["tables", "items"])`. The numbers (`DT_ItemStats.csv`) and the sentence on an item's card (`DT_ItemText.csv`) are read as text at startup: edit and restart, no import. Never hand-edit the `DT_Recipes` / `DT_ResearchGraph` assets: the next import replaces them. `DT_Items_Master.csv` and `DT_ItemStats.csv` are also read by the game directly as files, so they take effect on the next editor start even without an import. The `qr_append_*.py` scripts are history (their rows are already in the CSVs); re-running one changes nothing.
 
 ### In the editor, once, when it applies
 
@@ -255,6 +255,35 @@ Everything else either ships in C++ or runs from `qr_update.run()`.
 ## Checks in Play
 
 Cross items off with `[x]`. These are the checks Claude cannot do; the newest batches are first.
+
+### The first look at everything since December 18 (in this order)
+
+The build comes first: paste the Error List if there is one. After it `qr_update.py` `run()`, a restart of the
+editor, `run(maps=True)` with `L_DevTest` open. The prologue ship map and the starter village have to be made again
+because people and actors in them have new names. Each report has its own list; this is the short way through.
+
+1. **Main menu.** New Survival, choose a difficulty and a look. Change two keys in the settings and give one of them the
+   key of the other: they change places. [44](Audits/2026-12-22/44_player_side.md)
+2. **The pod.** You wake lying down, F opens the lid. Kit, bandage, daylight, three flares.
+   Quit in the middle, Continue. [34](Audits/2026-12-22/34_the_pod.md)
+3. **The first camp.** Talk to three people, bring one in. The depot screen says how much water is left.
+   [39](Audits/2026-12-22/39_water_homes_health.md), [40](Audits/2026-12-22/40_people_and_values.md)
+4. **A wreck** more than 350 m away: a locked room, something to read, perhaps somebody waiting.
+   [22](Audits/2026-12-22/22_wreck_rooms.md), [37](Audits/2026-12-22/37_notes_and_hits.md)
+5. **A cave** with a torch (L). Dig until the roof creaks, put up a frame. [35](Audits/2026-12-22/35_caves.md),
+   [36](Audits/2026-12-22/36_carried_light.md)
+6. **A gun.** Reload loose rounds, fill a magazine in the pack, reload again. Lie down with Z and shoot.
+   [16](Audits/2026-12-22/16_aiming.md), [44](Audits/2026-12-22/44_player_side.md)
+7. **Building.** Two floors with stairs, somebody's bed upstairs, a timber wall swapped for a stone one.
+   [42](Audits/2026-12-22/42_building_and_upkeep.md)
+8. **A night** with a raid. Shut the gate, read the report in the morning. A raider who gives up.
+   [23](Audits/2026-12-22/23_base_defence.md), [41](Audits/2026-12-22/41_camps_with_people.md)
+9. **Another camp.** Talk at the gate, trade, take a contract. Later one that shoots at sight.
+   [17](Audits/2026-12-22/17_camps_trade_endings.md), [27](Audits/2026-12-22/27_missions.md)
+10. **Two depots** and a round between them. [43](Audits/2026-12-22/43_routes_crops_places.md)
+11. **A second player.** Go down and be helped up, sleep together, trade an item back and forth.
+    [29](Audits/2026-12-22/29_coop_and_saving.md)
+12. **A controller,** once through the menus, the pack and the build menu.
 
 ### Electric power and colony studies (December 22)
 

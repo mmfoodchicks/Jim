@@ -178,6 +178,14 @@ private:
 	UFUNCTION() void HandlePrologueToggle();
 	void RefreshPrologueLabel();
 
+	// ── Difficulty ───────────────────────────────────────────────
+	// Easy, Normal or Hard for the next new game (QRDifficultyRules.h),
+	// remembered in GameUserSettings.ini. A loaded game keeps its own.
+	UPROPERTY() TObjectPtr<UTextBlock> DifficultyLabel = nullptr;
+	int32 NewDifficulty = 1;
+	UFUNCTION() void HandleDifficulty();
+	void RefreshDifficultyLabel();
+
 	FText  ArmedOriginalText;
 	double ArmedAtSeconds = 0.0;
 	static constexpr double ConfirmWindowSeconds = 4.0;

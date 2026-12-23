@@ -1,6 +1,9 @@
 #include "QRDefenceDirector.h"
 #include "QRFieldEffects.h"
 #include "QRArmoryRackActor.h"
+#include "QRCampEnvoy.h"
+#include "QRCampPerson.h"
+#include "QRCaptive.h"
 #include "QRCampSimComponent.h"
 #include "QRCharacter.h"
 #include "QRCivilianReactionComponent.h"
@@ -22,6 +25,11 @@
 #include "QRNPCActor.h"
 #include "QRNPCBrainComponent.h"
 #include "QRNPCColonist.h"
+#include "QRPeople.h"
+#include "QRFeverRules.h"
+#include "QRCampLife.h"
+#include "QRStairs.h"
+#include "QRStrainRules.h"
 #include "QRPowerPiece.h"
 #include "QRRaidPartyAI.h"
 #include "QRSaveSnapshotLibrary.h"
@@ -34,6 +42,16 @@
 #include "EngineUtils.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/PlayerState.h"
+
+namespace QRWatchEyes
+{
+	// Some see farther than others (QRTraitRules.h).
+	static float Of(const AQRDefencePiece* Post)
+	{
+		const AQRNPCColonist* Who = Cast<AQRNPCColonist>(Post->GetWatcher());
+		return Who ? QRPeople::Of(*Who).Sight : 1.0f;
+	}
+}
 
 namespace QRDefenceWork
 {
@@ -506,6 +524,8 @@ void UQRDefenceDirector::LookForRaiders()
 	{
 		AQRNPCActor* Person = *It;
 		if (!Person || Person->IsHidden() || (Person->Survival && Person->Survival->bIsDead)) continue;
+		// People of other camps are nobody's prey: raiders come for the colony.
+		if (Person->IsA<AQRCampPerson>() || Person->IsA<AQRCampEnvoy>() || Person->IsA<AQRCaptive>()) continue;
 		if (!Person->FindComponentByClass<UQRRaidPartyAI>()) Victims.Add(Person);
 	}
 }
@@ -543,6 +563,8 @@ AActor* UQRDefenceDirector::NearestVictim(const UQRRaidPartyAI& Raider, float Wi
 		AActor* Who = One.Get();
 		if (!Who || Who == Me || Who == Not || Who->IsHidden() || !QRDefenceWork::Alive(Who)) continue;
 		if (bNotOnPosts && PostHeldBy(Who)) continue;
+		// Upstairs with no stairs up to them: somebody to shoot at, for who has a gun.
+		if (!Raider.bMarksman && !PostHeldBy(Who) && !QRStairs::Reaches(GetWorld(), Here, Who->GetActorLocation())) continue;
 		const double Away = FVector::DistSquared(Who->GetActorLocation(), Here);
 		// Through smoke they only find somebody by ear.
 		if (UQRFieldEffects::SmokeBetween(this, Here, Who->GetActorLocation()) &&
@@ -557,9 +579,13 @@ AActor* UQRDefenceDirector::NearestVictim(const UQRRaidPartyAI& Raider, float Wi
 				BestPlayer = Who;
 			}
 		}
-		else if (Away <= Near)
+		else
 		{
-			Near = Away;
+			// Somebody with camp fever coughs: found from twice as far.
+			const UQRSurvivalComponent* Body = Who->FindComponentByClass<UQRSurvivalComponent>();
+			const double Felt = Away * (Body && Body->HasInjury(EQRInjuryType::Fever) ? FMath::Square(QRFever::CoughDraw) : 1.0);
+			if (Felt > Near) continue;
+			Near = Felt;
 			Best = Who;
 		}
 	}
@@ -658,7 +684,7 @@ const AQRDefencePiece* UQRDefenceDirector::PostThatSees(const FVector& At) const
 		const AQRDefencePiece* Post = One.Get();
 		if (!Post || !Post->Manned()) continue;
 		const FVector From = Post->GetActorLocation();
-		if (FVector::DistSquared2D(From, At) <= FMath::Square(double(QRSky::SeenCm(this, QRDefence::SightCm(Post->GetPlace(), bNight, bLit || IsLit(From)))))) return Post;
+		if (FVector::DistSquared2D(From, At) <= FMath::Square(double(QRSky::SeenCm(this, QRDefence::SightCm(Post->GetPlace(), bNight, bLit || IsLit(From)) * QRWatchEyes::Of(Post))))) return Post;
 	}
 	return nullptr;
 }
@@ -714,7 +740,9 @@ void UQRDefenceDirector::EndDrill(bool bBroken)
 	if (DrillNowhere.Num() > 0) Line += FString::Printf(TEXT(" No place to go to: %s."), *FString::Join(DrillNowhere, TEXT(", ")));
 	if (DrillGoing.Num() > 0) Line += FString::Printf(TEXT(" Still on the way: %s."), *FString::Join(DrillGoing, TEXT(", ")));
 	Tell(Line);
-	if (QRDefence::DrillWentWell(Called, Safe)) UQRMissionDirector::Note(this, "Drills");
+	if (!QRDefence::DrillWentWell(Called, Safe)) return;
+	UQRMissionDirector::Note(this, "Drills");
+	if (UQRCampLife* Life = UQRCampLife::Get(this)) Life->Relieve(QRStrain::DrillDone);
 }
 
 
@@ -730,7 +758,7 @@ void UQRDefenceDirector::WatchAndWarn(float Seconds)
 		const AQRDefencePiece* Post = One.Get();
 		if (!Post || !Post->Manned()) continue;
 		const FVector At = Post->GetActorLocation();
-		if (AActor* Near = NearestRaider(At, QRSky::SeenCm(this, QRDefence::SightCm(Post->GetPlace(), bNight, IsLit(At)))))
+		if (AActor* Near = NearestRaider(At, QRSky::SeenCm(this, QRDefence::SightCm(Post->GetPlace(), bNight, IsLit(At)) * QRWatchEyes::Of(Post))))
 		{
 			SeenFrom = Post;
 			Spotted = Near;
@@ -1099,6 +1127,12 @@ void UQRDefenceDirector::CallOff(FRaid& Raid, bool bNow)
 }
 
 
+void UQRDefenceDirector::CallOffAll()
+{
+	// By number: taking the last of them off the field closes a raid.
+	for (int32 I = Raids.Num() - 1; I >= 0; --I) if (Raids.IsValidIndex(I)) CallOff(Raids[I], /*bNow*/ true);
+}
+
 void UQRDefenceDirector::MindRaid(FRaid& Raid, float Seconds)
 {
 	using QRDefence::Leave;
@@ -1383,6 +1417,7 @@ void UQRDefenceDirector::WriteReport(const FRaid& Raid, const AQRFactionCamp& Ca
 		Report.Lines.Add(Was == Is ? FString::Printf(TEXT("Morale stays at %d."), Is)
 			: FString::Printf(TEXT("Morale: %d, it was %d."), Is, Was));
 	}
+	if (UQRCampLife* Life = UQRCampLife::Get(this)) Life->RaidEnded(Report.bLoss);
 	QRDefence::Advice Told[2];
 	const int32 Many = QRDefence::Advise(Facts, Told);
 	for (int32 I = 0; I < Many; ++I) Report.Advice.Add(AdviceText(Told[I]));

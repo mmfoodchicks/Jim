@@ -291,6 +291,16 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input")
 	TObjectPtr<UInputAction> LightAction;
 
+	// Z: lie flat, and up again.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input")
+	TObjectPtr<UInputAction> ProneAction;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input")
+	TObjectPtr<UInputAction> NightAction;   // answer to "sleep until dawn?"
+
+	// Which edition of the player's keys the runtime map was made from (UQRInputDefaults).
+	int32 MappedKeys = INDEX_NONE;
+
 	// ── Config ───────────────────────────────
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Movement")
 	float WalkSpeed = 350.0f;
@@ -304,6 +314,10 @@ public:
 	// Short-term breath, spent by sprinting, jumping and vaulting. Only the
 	// machine that controls this pawn keeps it (QRSurvivalRules::FBreath).
 	const QRSurvivalRules::FBreath& GetBreath() const { return Breath; }
+
+	bool IsProne() const { return bProne; }
+	// Up to a crouch, whether there is room to stand or not.
+	void RiseFromProne() { if (bProne) LieFlat(false); }
 
 	// Interaction ray distance (cm)
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Interaction")
@@ -456,7 +470,15 @@ public:
 	// widget and input calls never reach a co-op guest, so the game mode
 	// sends these instead (they run locally for the host).
 	UFUNCTION(Client, Reliable)
-	void Client_ShowDeathScreen(TSubclassOf<UUserWidget> ScreenClass, float RespawnSeconds);
+	void Client_ShowDeathScreen(TSubclassOf<UUserWidget> ScreenClass, float RespawnSeconds, bool bFallen);
+
+	// To a player who is down (AQRFallenMark): who helps, for how long. Empty = nobody now.
+	UFUNCTION(Client, Reliable)
+	void Client_FallenHelp(const FString& Helper, float Seconds, float Left);
+
+	// They would rather wake at the start than wait.
+	UFUNCTION(Server, Reliable)
+	void Server_GiveUp();
 
 	UFUNCTION(Client, Reliable)
 	void Client_HideDeathScreen();
@@ -836,6 +858,25 @@ private:
 	QRSurvivalRules::FBreath Breath;
 	float LoadRatio() const;
 	void HandleCrouchPressed();
+
+	// Z: flat on the ground and up to a crouch again (QRProneRules.h). It is a
+	// crouch with a lower body, so whatever asks for a crouch is content.
+	void HandlePronePressed();
+	void LieFlat(bool bDown);
+	void SetProne(bool bDown);
+	bool MayLieFlat() const;
+	UFUNCTION(Server, Reliable)
+	void Server_Prone(bool bDown);
+	UFUNCTION()
+	void OnRep_Prone();
+	void ShowProne();   // the body other players see
+	virtual void OnStartCrouch(float HalfHeightAdjust, float ScaledHalfHeightAdjust) override;
+	virtual void OnEndCrouch(float HalfHeightAdjust, float ScaledHalfHeightAdjust) override;
+	UPROPERTY(ReplicatedUsing = OnRep_Prone)
+	bool bProne = false;
+	bool bProneShown = false;
+	double ProneShiftEnds = 0.0;
+	bool ShiftsStance() const;
 	UFUNCTION(Server, Reliable)
 	void Server_Vault();
 	// The prologue holds the controls during a scene.

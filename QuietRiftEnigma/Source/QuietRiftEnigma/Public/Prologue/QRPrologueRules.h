@@ -43,7 +43,7 @@ namespace QRPrologueRules
 		return ESkipResult::Ignored;
 	}
 
-	// The surface only refers back to the ship (Okafor's echo, the codex
+	// The surface only refers back to the ship (Umeh's echo, the codex
 	// entries) when the med bay scene was finished.
 	constexpr bool CarriesPrologueFlag(EState FurthestReached) { return FurthestReached >= EState::ShipOpen; }
 

@@ -629,8 +629,7 @@ float UQRInventoryComponent::GetCurrentWeightKg() const
 	float Total = 0.0f;
 	for (const UQRItemInstance* Inst : Items)
 	{
-		if (Inst && Inst->Definition)
-			Total += Inst->Definition->MassKg * Inst->Quantity;
+		if (Inst) Total += Inst->GetMassKg();
 	}
 	// Equipped gear lives outside Items[] but you're still carrying it — a
 	// 4 kg rifle in hand or a 3 kg rig on your chest counts toward
@@ -639,8 +638,7 @@ float UQRInventoryComponent::GetCurrentWeightKg() const
 	GetEquippedInstances(Equipped);
 	for (const UQRItemInstance* Inst : Equipped)
 	{
-		if (Inst->Definition)
-			Total += Inst->Definition->MassKg * Inst->Quantity;
+		if (Inst) Total += Inst->GetMassKg();
 	}
 	return Total;
 }

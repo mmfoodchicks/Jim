@@ -53,6 +53,11 @@ void UQRResearchComponent::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>&
 	DOREPLIFETIME(UQRResearchComponent, TechNodeStates);
 	DOREPLIFETIME(UQRResearchComponent, MicroResearchStates);
 	DOREPLIFETIME(UQRResearchComponent, MicroResearchQueue);
+	DOREPLIFETIME(UQRResearchComponent, bStudyChoice);
+	DOREPLIFETIME(UQRResearchComponent, StudyOffers);
+	DOREPLIFETIME(UQRResearchComponent, StudyWhy);
+	DOREPLIFETIME(UQRResearchComponent, StudiesAsked);
+	DOREPLIFETIME(UQRResearchComponent, StudyOthersLeft);
 	DOREPLIFETIME(UQRResearchComponent, ResearchPointsPerSecond);
 	DOREPLIFETIME(UQRResearchComponent, KnownReferenceIds);
 	DOREPLIFETIME(UQRResearchComponent, DiscoveredItemIds);
@@ -243,7 +248,7 @@ void UQRResearchComponent::AppendBuiltinPrimitiveNodes(TArray<UQRTechNode*>& Nod
 		  {}, { TEXT("MAT_STONE_CHUNK"), TEXT("MAT_SPARKSTONE_SHARD") },
 		  { TEXT("RC_HAND_STONE_FLAKE") }, {} },
 		{ TEXT("TN_PRIM_HAFTING"), TEXT("Hafting"),
-		  TEXT("A stone head lashed to a stick: the axe, the pick and the spear."),
+		  TEXT("Tie a stone head to a stick and you have an axe, a pick or a spear."),
 		  { TEXT("TN_PRIM_CORDAGE"), TEXT("TN_PRIM_KNAPPING") }, { TEXT("MAT_BRANCH") },
 		  { TEXT("RC_HAND_STONE_AXE"), TEXT("RC_HAND_STONE_PICK"), TEXT("RC_HAND_STONE_SPEAR") }, {} },
 		{ TEXT("TN_PRIM_FIRE"), TEXT("Firecraft"),

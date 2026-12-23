@@ -86,7 +86,7 @@ int main()
 	assert(Through(ETask::Kit, WalkedOffCm + 1., 0.f) && Through(ETask::Bandage, 0., LongEnoughSeconds));
 	assert(WalkedOffCm > SunRingCm[1] * 1.5);   // going to the light is not walking off
 
-	// Okafor's line: only for who met her, once, twenty seconds after the kit.
+	// Umeh's line: only for who met her, once, twenty seconds after the kit.
 	assert(EchoDue(true, false, true, EchoAfterKitSeconds) && !EchoDue(true, false, true, 5.f));
 	assert(!EchoDue(false, false, true, 99.f) && !EchoDue(true, true, true, 99.f) && !EchoDue(true, false, false, 99.f));
 

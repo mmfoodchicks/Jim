@@ -23,6 +23,9 @@
 #include "QRMissionQuests.h"
 #include "QRMissionRules.h"
 #include "QRMissionSheetWidget.h"
+#include "QRCaptive.h"
+#include "QRCaptiveDirector.h"
+#include "QRRouteDirector.h"
 #include "QRNeighbourDirector.h"
 #include "QRNPCBrainComponent.h"
 #include "QRNPCColonist.h"
@@ -225,6 +228,13 @@ namespace QRColonyOrders
 		if (AQRDragSled* Sled=Cast<AQRDragSled>(Site)) return Sled->Order(Player,Action,Item,bDone);
 		if (AQRCampEnvoy* Who=Cast<AQRCampEnvoy>(Site)) return Parley(Player,Who,Action,Item,bDone);
 		if (AQRRefugee* Who=Cast<AQRRefugee>(Site)) return Newcomers(Player,Who,Action,bDone);
+		if (AQRCaptive* Who=Cast<AQRCaptive>(Site))
+		{
+			UQRCaptiveDirector* Captives=UQRCaptiveDirector::Get(Player);
+			if (!Captives || !Who->CanTalk()) return TEXT("They have nothing to say.");
+			if (Player->GetDistanceTo(Who)>TalkReachCm) return TEXT("Come closer to talk.");
+			return Captives->Answer(Player,Who,Action,bDone);
+		}
 		AQRDepotActor* Depot=Cast<AQRDepotActor>(Site);
 		AQRFramePiece* Frame=Cast<AQRFramePiece>(Site);
 		if ((!Depot && !(Frame && Frame->IsTerminal())) || Site->IsActorBeingDestroyed() || Player->GetDistanceTo(Site)>ReachCm)
@@ -267,6 +277,13 @@ namespace QRColonyOrders
 					Wish==0 ? FString::Printf(TEXT("%s: %s bring no more of it."),*Name,*Who.ToLower()) :
 					FString::Printf(TEXT("%s: %s work until the stores hold %d."),*Name,*Who.ToLower(),Wish);
 			}
+			if (Action==StartRoute || Action==EndRoute)
+			{
+				UQRRouteDirector* Rounds=UQRRouteDirector::Get(Player);
+				if (!Rounds) return TEXT("Not now.");
+				return Action==StartRoute ? Rounds->Start(*Depot,Record.ToString(),bDone)
+					: Rounds->Stop(*Depot,FCString::Atoi(*Record.ToString()),bDone);
+			}
 			if (Action!=Store && Action!=Take) return TEXT("This depot cannot do that.");
 			UQRInventoryComponent* Src=Action==Store ? Player->Inventory.Get() : Depot->Storage.Get();
 			UQRInventoryComponent* Dst=Action==Store ? Depot->Storage.Get() : Player->Inventory.Get();
@@ -298,7 +315,7 @@ namespace QRColonyOrders
 		const bool bTrial=Action>=ValueRoll && Action<FullRoll+3;
 		const int32 AuraIndex=(Action-ValueRoll)%3;
 		FString Message=TEXT("Assignment updated.");
-		if (Frame->PlanId()==AQRFramePiece::BunkId())
+		if (AQRFramePiece::IsBed(Frame->PlanId()))
 		{
 			if (!C->Brain || (Current && Current!=C)) return TEXT("Bunk already assigned.");
 			if (Action==Release && Current==C)
@@ -386,12 +403,15 @@ void UQRColonyBoardComponent::GetLifetimeReplicatedProps(TArray<FLifetimePropert
 	DOREPLIFETIME(UQRColonyBoardComponent, Pens);
 	DOREPLIFETIME(UQRColonyBoardComponent, Animals);
 	DOREPLIFETIME(UQRColonyBoardComponent, Hunters);
+	DOREPLIFETIME(UQRColonyBoardComponent, Camp);
 	DOREPLIFETIME(UQRColonyBoardComponent, Night);
 	DOREPLIFETIME(UQRColonyBoardComponent, Raids);
 	DOREPLIFETIME(UQRColonyBoardComponent, Quests);
 	DOREPLIFETIME(UQRColonyBoardComponent, Wishes);
 	DOREPLIFETIME(UQRColonyBoardComponent, Grids);
 	DOREPLIFETIME(UQRColonyBoardComponent, Papers);
+	DOREPLIFETIME(UQRColonyBoardComponent, Routes);
+	DOREPLIFETIME(UQRColonyBoardComponent, Stores);
 }
 
 UQRColonyBoardComponent* UQRColonyBoardComponent::Get(const UObject* WorldContext)
@@ -515,6 +535,9 @@ void UQRMissionDirector::PublishBoard()
 	const AQRGameMode* Game=World ? World->GetAuthGameMode<AQRGameMode>() : nullptr;
 	if (!Game) return;
 	if (UQRNeighbourDirector* Neighbours=UQRNeighbourDirector::Get(this)) Neighbours->Look();
+	if (UQRCaptiveDirector* Captives=UQRCaptiveDirector::Get(this)) Captives->Look();
+	UQRRouteDirector* Rounds=UQRRouteDirector::Get(this);
+	if (Rounds) Rounds->Look();
 	if (!Board)
 	{
 		AGameStateBase* State=World->GetGameState();
@@ -544,9 +567,11 @@ void UQRMissionDirector::PublishBoard()
 	Board->bSurveyOpen=!Game->bCreativeMode && !Game->IsMissionComplete(TEXT("FIELD_FIRST_SPECIES"));
 	Board->FirstSteps=QRStarterSteps::Of(*Game);
 	if (Story) Story->Publish(Board->Story);
+	if (Rounds) Rounds->Publish(Board->Routes,Board->Stores);
 	if (const UQRLegacyDirector* Legacy=UQRLegacyDirector::Get(this)) Legacy->Publish(Board->Legacy);
 	if (UQRFoodLore* Lore=UQRFoodLore::Get(this)) Lore->Publish(Board->Foods);
 	if (UQRPenDirector* Pens=UQRPenDirector::Get(this)) Pens->Publish(Board->Pens,Board->Animals);
+	if (UQRCampLife* Life=UQRCampLife::Get(this)) Life->Publish(Board->Camp);
 	if (const UQRPredatorDirector* Wild=UQRPredatorDirector::Get(this)) Board->Hunters=Wild->Describe();
 
 	// One pass over the crew: the longest-stalled lead, and which desks are staffed.

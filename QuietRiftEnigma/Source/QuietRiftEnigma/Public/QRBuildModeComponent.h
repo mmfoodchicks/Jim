@@ -246,6 +246,9 @@ private:
 	// follows a new piece. Null with a reason when refused.
 	AActor* PlaceSolved(FName PieceId, const FTransform& Pose, bool bCrewBuild, FText& OutReason);
 
+	// Authority. Into the builder's pack, the rest in front of their feet.
+	void GiveBack(const TMap<FName,int32>& Refund);
+
 	// Authority. The two-press dismantle.
 	FText RemovePiece(AActor* Piece);
 

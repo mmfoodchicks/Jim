@@ -176,7 +176,7 @@ FString UQRStoryDirector::TrailText(const FQRStoryBoard& Board)
 	if (bFound) Out=FString::Printf(TEXT("Found on day %d. It is marked on every map. The people the camps call the Concordat live there, and the raids start there."),FMath::Max(Board.ObscuraDay,1));
 	else if (Board.TrailM>0) Out=FString::Printf(TEXT("%d leads. The search area on your map is %s wide, and the capital lies somewhere in it, not in the middle. %s"),
 		Held,*Width(Board.TrailM*.5),RingOf(Held)==Rings-1 ? TEXT("It cannot get any smaller. Somebody has to go and look.") : TEXT("Every new lead makes it smaller."));
-	else if (Held<FirstRing) Out=FString::Printf(TEXT("%d of the %d leads it takes to draw a search area on the map. Everybody out here knows a little about the capital, and nobody knows it all."),Held,FirstRing);
+	else if (Held<FirstRing) Out=FString::Printf(TEXT("%d of the %d leads it takes to draw a search area on the map. Other camps, prisoners, posts and wrecks all know a little about it."),Held,FirstRing);
 	else Out=FString::Printf(TEXT("%d leads."),Held);
 	if ((Board.Obscura & SeenIt) && !bFound) Out+=TEXT("\n\nYou have stood before a place that raids come from. A few leads would tell you whether it is the one.");
 	Out+=TEXT("\n\nWHAT YOU KNOW");
@@ -187,6 +187,6 @@ FString UQRStoryDirector::TrailText(const FQRStoryBoard& Board)
 	for (int32 K=0; K<Kinds; ++K)
 		if (Board.Trail[K]<Clues[K].Most) Left+=FString::Printf(TEXT("\n%s (%d of %d)"),*Say(Clues[K].Where),Board.Trail[K],Clues[K].Most);
 	if (!Left.IsEmpty()) Out+=(bFound ? TEXT("\n\nWHAT ELSE COULD BE LEARNED") : TEXT("\n\nWHAT WOULD HELP"))+Left;
-	if (bFound) Out+=TEXT("\n\nWhat they want with the old sites is written nowhere. Perhaps the sites themselves say more than their papers do.");
+	if (bFound) Out+=TEXT("\n\nNothing you have found says what they want with the old sites. The sites may.");
 	return Out;
 }

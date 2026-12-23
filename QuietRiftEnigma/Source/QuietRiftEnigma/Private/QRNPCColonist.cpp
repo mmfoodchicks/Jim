@@ -1,4 +1,6 @@
 #include "QRNPCColonist.h"
+#include "QRCampLife.h"
+#include "QRPeople.h"
 #include "QRCivilianReactionComponent.h"
 #include "QRColonyActorIndex.h"
 #include "QRCropRules.h"
@@ -321,7 +323,7 @@ FText AQRNPCColonist::TalkReply(AQRCharacter* Player, EQRColonistTalkCmd Cmd)
 	};
 	auto Bump = [this](float Delta) { Rapport = FMath::Clamp(Rapport + Delta, 0.0f, 100.0f); };
 
-	if (IsLeaving()) return Say(TEXT("No. I'm done here. Look after each other."));
+	if (IsLeaving()) return Say(TEXT("No. I've said goodbye to everybody already, and I'm not doing that twice."));
 	// A head may have asked the player to talk to people (QRDirective "Talked").
 	if (bRecruited && Cmd==EQRColonistTalkCmd::Chat)
 		if (const auto* GM=GetWorld()->GetAuthGameMode<AQRGameMode>(); GM && GM->MissionDirector)
@@ -342,18 +344,18 @@ FText AQRNPCColonist::TalkReply(AQRCharacter* Player, EQRColonistTalkCmd Cmd)
 			if (UQRMapDirector* Maps = UQRMapDirector::Get(this)) Tip = FText::FromString(Maps->Rumour(Player,this));
 		if (bRecruited)
 		{
-			if (GaveNotice()) return Say(TEXT("My things are packed. It's simple: {0}. {1}, and I would think again."), FText::FromString(LeaveReason()),
+			if (GaveNotice()) return Say(TEXT("My bag's packed. You want to know why? {0}. {1}, and I might unpack it."), FText::FromString(LeaveReason()),
 				FText::FromString(UTF8_TO_TCHAR(QRMorale::Remedy(Career.LeaveCause))));
 			if (!Tip.IsEmpty()) return Say(TEXT("I've been meaning to tell you. {0}"), Tip);
-			return Say(TEXT("I'm {0}. {1} for the colony. We'll get through this."), Me, GetRoleLabel());
+			return Say(TEXT("{0}. {1}, most days. Was there something?"), Me, GetRoleLabel());
 		}
 		if (bFirstToday) Bump(5.0f);
 		if (bNeedMet)
 		{
-			if (!Tip.IsEmpty()) return Say(TEXT("{0}. You helped me, so listen. {1}"), Me, Tip);
-			return Say(TEXT("{0}. You helped me when you didn't have to. I haven't forgotten."), Me);
+			if (!Tip.IsEmpty()) return Say(TEXT("{0}. You did me a good turn, so I'll tell you something. {1}"), Me, Tip);
+			return Say(TEXT("{0}. You're the one who helped me. I've told people about you."), Me);
 		}
-		return Say(TEXT("{0}. I came down with the wreck like everyone else. Truth is, I need {1}."),
+		return Say(TEXT("{0}. I came down in one of the pods, same as you, I suppose. You haven't got {1}, have you?"),
 			Me, GetNeedLabel());
 	}
 	case EQRColonistTalkCmd::GiveFood:
@@ -361,7 +363,7 @@ FText AQRNPCColonist::TalkReply(AQRCharacter* Player, EQRColonistTalkCmd Cmd)
 		if (GiftDay != Day) { GiftDay = Day; GiftsToday = 0; }
 		if (GiftsToday >= 2)
 		{
-			return Say(TEXT("Keep it. You'll need it more than I do today."));
+			return Say(TEXT("No, keep it. I've had something today."));
 		}
 		const FText Given = TakeFromPlayer(Player, [](const UQRItemInstance* I)
 			{ return I->Definition->Category == EQRItemCategory::Food; });
@@ -373,7 +375,7 @@ FText AQRNPCColonist::TalkReply(AQRCharacter* Player, EQRColonistTalkCmd Cmd)
 		const bool bWasNeed = !bNeedMet && Need == EQRSurvivorNeed::Food;
 		Bump(bWasNeed ? 30.0f : 10.0f);
 		if (bWasNeed) bNeedMet = true;
-		return Say(bWasNeed ? TEXT("{0}... I haven't eaten in days. Thank you.") : TEXT("{0}. Thanks."), Given);
+		return Say(bWasNeed ? TEXT("{0}? For me? Sorry, I'm going to eat this now.") : TEXT("{0}. Thanks."), Given);
 	}
 	case EQRColonistTalkCmd::GiveNeed:
 	{
@@ -408,7 +410,7 @@ FText AQRNPCColonist::TalkReply(AQRCharacter* Player, EQRColonistTalkCmd Cmd)
 		}
 		bNeedMet = true;
 		Bump(30.0f);
-		return Say(TEXT("{0}. You don't know what this means. If you've got a camp... I'd work for it."), Given);
+		return Say(TEXT("{0}! Where did you find that? Have you got a camp? I can work."), Given);
 	}
 	case EQRColonistTalkCmd::Join:
 	{
@@ -416,14 +418,14 @@ FText AQRNPCColonist::TalkReply(AQRCharacter* Player, EQRColonistTalkCmd Cmd)
 		if (Rapport < RecruitRapportNeeded)
 		{
 			return bNeedMet
-				? Say(TEXT("Give me a little more time. I want to know who I'm throwing in with."))
-				: Say(TEXT("I don't know you yet. Help me out first -- I need {0}."), GetNeedLabel());
+				? Say(TEXT("Not yet. I hardly know you, and the last lot seemed nice too."))
+				: Say(TEXT("I don't know you. If you could find me {0}, that would be a start."), GetNeedLabel());
 		}
 		SetRecruited(true);
 		Bump(10.0f);
 		// They walk back with the player (GDD MQ_002: escort survivors home).
 		if (Brain) Brain->OrderFollow(Player);
-		return Say(TEXT("All right. I'm with you. I'll work as a {0} -- lead the way."), GetRoleLabel());
+		return Say(TEXT("All right. Put me down as {0}. Which way is it?"), GetRoleLabel());
 	}
 	case EQRColonistTalkCmd::Follow:
 		if (!bRecruited && Rapport < RecruitRapportNeeded * 0.6f)
@@ -473,8 +475,8 @@ FText AQRNPCColonist::TalkReply(AQRCharacter* Player, EQRColonistTalkCmd Cmd)
 		Career.PlacedHour = 0.;
 		SetJob(Cycle[Next]);
 		AdvanceTeams(GetWorld(),0.f,0.f);
-		return Say(Matches() ? TEXT("{0} is my specialty. Count me in.") :
-			TEXT("I can work as a {0}, but I will be slower."), GetRoleLabel());
+		return Say(Matches() ? TEXT("{0}? That's what I did before. Fine.") :
+			TEXT("I can have a go as {0}. I'll be slow at it."), GetRoleLabel());
 	}
 	}
 	return FText::GetEmpty();
@@ -513,15 +515,8 @@ void AQRNPCColonist::EndPlay(const EEndPlayReason::Type EndPlayReason)
 
 void AQRNPCColonist::OnNPCDied()
 {
-	if (bInColonyRegistry && !Leads())
-	{
-		for (AQRNPCColonist* It : UQRColonyActorIndex::Colonists(this))
-		{
-			if (!It->Leads() || It->IsColonistDead() || Department(It->ColonistRole)!=Department(ColonistRole)) continue;
-			const float Chance=FMath::Clamp(.55f-.03f*It->Career.Composure-.02f*It->Aptitude(),.05f,.55f);
-			if (FMath::FRand()<Chance) It->Career.ShakenHours=24.f*FMath::Max(.5f,.9f-.05f*It->Aptitude());
-		}
-	}
+	// Their head, and those who worked beside them (QRStrainRules.h).
+	if (UQRCampLife* Life=bInColonyRegistry ? UQRCampLife::Get(this) : nullptr) Life->NoteDeath(*this);
 	if (bInColonyRegistry)
 	{
 		bInColonyRegistry = false;
@@ -624,6 +619,8 @@ void AQRNPCColonist::Tick(float DeltaTime)
 		WorkReport = TEXT("Clearing up after a mishap");
 		return;
 	}
+	// Out for water: the creek is no work post (UQRHaulerComponent leads the way).
+	if (const UQRCampLife* Life = UQRCampLife::Get(this); Life && Life->IsFetching(*this)) return;
 	const bool bAtPost =
 		FVector::Dist2D(GetActorLocation(), Brain->AssignedWorkPost) <= JobReachCm;
 
@@ -700,7 +697,7 @@ void AQRNPCColonist::TickFarmerJob()
 			}
 			const auto* Def=FQRSaveSnapshot::ResolveItemDefinition(Plot->CurrentYieldItemId);
 			if (!Def) continue;
-			const float Total=CropFraction+Plot->YieldShare()*HarvestYieldPerPlot*WorkRate*SkillRate*UQRResearchComponent::ColonyBonus(this, FName(TEXT("CropYieldBonus")));
+			const float Total=CropFraction+Plot->YieldShare()*HarvestYieldPerPlot*QRPeople::Of(*this).Yield*WorkRate*SkillRate*UQRResearchComponent::ColonyBonus(this, FName(TEXT("CropYieldBonus")));
 			const int32 Amount=FMath::FloorToInt(Total);
 			if (Amount<1) { CropFraction=Total; continue; }
 			if (Amount>Pack->MaxSlots*FMath::Max(Def->MaxStackSize,1) ||

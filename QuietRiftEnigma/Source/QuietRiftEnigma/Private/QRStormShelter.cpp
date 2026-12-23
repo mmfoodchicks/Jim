@@ -32,7 +32,7 @@ namespace QRStormShelter
 
 	bool MayStay(const AQRNPCColonist& Who, bool bToBed)
 	{
-		if (Who.IsOnTrip()) return true;
+		if (Who.IsOnTrip() && Who.RoutePace <= 0.0f) return true;
 		const UQRNPCBrainComponent* Brain = Who.Brain;
 		if (bToBed) return !Brain || Roofed(Who.GetWorld(), Brain->AssignedBed, &Who);
 		if (Who.ColonistRole == EQRNPCRole::Guard || (Who.ColonistRole == EQRNPCRole::Medic && Who.IsBusy())) return true;

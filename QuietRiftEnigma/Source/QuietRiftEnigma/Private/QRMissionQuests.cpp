@@ -867,19 +867,19 @@ void UQRMissionQuests::StrangerDied(const AQRMissionStranger& Who, const AQRChar
 		{
 			// Whoever speaks for a camp is missed there.
 			const bool bSent = !Each->Saved.CampId.IsNone();
-			const FString Said = Fill(!By ? (QRContract::HasWalker(*Rule) ? "{Name} did not live to see the end of the way. We had promised to be there."
+			const FString Said = Fill(!By ? (QRContract::HasWalker(*Rule) ? "{Name} died on the road. We'd said we would be there."
 					: "{Name} died at our fence, waiting for us.")
-				: !bSent ? "{Name} came to us and trusted us, and one of us killed them. The whole camp knows."
+				: !bSent ? "One of us killed {Name}, who had come here to talk."
 				: "One of us killed {Name}. {Them} knows whose hands they were.", *Each);
 			if (Mode && Mode->ColonyState) Mode->ColonyState->ApplyColonyMoraleEvent(By ? -10.0f : -4.0f);
 			End(*Each, !bSent ? "" : By ? "Trust -25; Heat 25" : QRContract::HasWalker(*Rule) ? "Trust -8" : "Trust -3", "");
 			Tell(Said);
 			continue;
 		}
-		const FString Line = Fill(By ? "{Name} came to us for help, and one of us killed them. The whole camp knows."
+		const FString Line = Fill(By ? "{Name} came to us for help, and one of us killed them. People have stopped talking at supper."
 			: QRTask::KindOf(TCHAR_TO_UTF8(*Each->Saved.Id.ToString())) >= 0 ? (Each->Saved.Step == QRMissionErrand::Chosen
-				? "{Name} did not live to see the camp. We had promised to bring them home." : "{Name} is dead. We had seen the smoke, and we were too late.")
-			: Each->Saved.Step == QRMissionErrand::Chosen ? "{Name} did not reach {Camp}. We had promised to bring them there."
+				? "{Name} died before we got them home." : "{Name} is dead. We had seen the smoke. We were too late.")
+			: Each->Saved.Step == QRMissionErrand::Chosen ? "{Name} never got to {Camp}. It was us who were to bring them."
 			: "{Name} died at our fence, waiting for an answer.", *Each);
 		Each->bOver = true;
 		if (Mode && Mode->ColonyState) Mode->ColonyState->ApplyColonyMoraleEvent(By ? -10.0f : -5.0f);

@@ -39,7 +39,7 @@ namespace QRFieldMenu
 	{
 		auto* T = Tree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
 		Type(T,Size,Paper);
-		T->SetText(FText::FromString(Copy));
+		T->SetText(FText::FromString(QRKeys::Say(Copy)));
 		CastChecked<UButtonSlot>(Button->AddChild(FitLine(Tree,T,HAlign_Center)))->SetHorizontalAlignment(HAlign_Fill);
 		return T;
 	}

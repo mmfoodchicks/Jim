@@ -10,6 +10,7 @@ class AQRCampEnvoy;
 class AQRCharacter;
 class AQRFactionCamp;
 class AQRNPCActor;
+class AQRCaptive;
 class AQRRefugee;
 class UCanvasPanel;
 class UProgressBar;
@@ -42,7 +43,8 @@ public:
  * trade or as a gift (QRParleyTrade.cpp).
  *
  * F on somebody who left another camp and waits at the edge of this one
- * opens the same sheet with one question on it: may they stay?
+ * opens the same sheet with one question on it: may they stay? Somebody who
+ * gave up, or was locked up, hears what we want of them (AQRCaptive).
  *
  * Everything shown is read from the replicated camp or person; anything that
  * changes something goes to the host through
@@ -85,14 +87,16 @@ protected:
 	virtual void NativeTick(const FGeometry& MyGeometry, float InDeltaTime) override;
 
 private:
-	// One of the two is who the talk is with.
+	// One of the three is who the talk is with.
 	TWeakObjectPtr<AQRCampEnvoy> Envoy;
 	TWeakObjectPtr<AQRRefugee> Newcomer;
+	TWeakObjectPtr<AQRCaptive> Captive;
 
 	UPROPERTY() TObjectPtr<UTextBlock> CaptionText = nullptr;
 	UPROPERTY() TObjectPtr<UWidget> TrustGauge = nullptr;
 	UPROPERTY() TObjectPtr<UVerticalBox> GateOptions = nullptr;
 	UPROPERTY() TObjectPtr<UVerticalBox> NewcomerOptions = nullptr;
+	UPROPERTY() TObjectPtr<UVerticalBox> CaptiveOptions = nullptr;   // one button for each QRCaptive::Ask
 	UPROPERTY() TObjectPtr<UTextBlock> NameText = nullptr;
 	UPROPERTY() TObjectPtr<UTextBlock> TrustLabel = nullptr;
 	UPROPERTY() TObjectPtr<UProgressBar> TrustBar = nullptr;

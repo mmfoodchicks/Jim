@@ -1,11 +1,15 @@
 #include "QRRemnantSite.h"
 #include "QRCampRules.h"
+#include "QRCampLife.h"
+#include "QRCreedRules.h"
 #include "QRCampSimComponent.h"
 #include "QRCapitalOutpost.h"
 #include "QRCharacter.h"
 #include "QRCivilianReactionComponent.h"
 #include "QRCodexSubsystem.h"
 #include "QRColonyStateComponent.h"
+#include "QRCaptiveDirector.h"
+#include "QRCaptiveRules.h"
 #include "QRFactionCamp.h"
 #include "QRFactionComponent.h"
 #include "QRGameMode.h"
@@ -234,6 +238,8 @@ void AQRRemnantSite::WordGetsRound(QRRemnant::EDeed What) const
 	using namespace QRRemnant;
 	const AQRGameMode* Mode = Game();
 	if (!Mode) return;
+	if (UQRCampLife* Life = UQRCampLife::Get(this))
+		Life->Deed(What == EDeed::DroveOut ? QRCreed::EDeed::DroveOut : What == EDeed::Burned ? QRCreed::EDeed::Burned : QRCreed::EDeed::Claimed);
 	const int32 Deed = int32(What);
 	if (AQRVanguardColony* Capital = Mode->VanguardConcordat) Capital->RaiseHostility(CapitalMinds[Deed]);
 	TArray<FString> Glad, Cross;
@@ -301,6 +307,7 @@ void AQRRemnantSite::SetHold(QRRemnant::EHold NewHold)
 		if (HolderCamp.IsNone()) { HolderCamp = FName(QRRemnantHeld::CapitalCamp); HolderName = TEXT("the Concordat"); }
 		if (GuardsLeft <= 0) GuardsLeft = GuardsFull = LeastGuards + 1;
 		bPapers = true;
+		bBossGone = false;
 	}
 	else
 	{
@@ -348,7 +355,7 @@ AQRFactionCamp* AQRRemnantSite::WhoWants() const
 	for (TActorIterator<AQRFactionCamp> It(GetWorld()); It; ++It)
 	{
 		AQRFactionCamp* Camp = *It;
-		if (!Camp->Sim || QRCamp::Talks(Camp->Kind()) || Camp->HasFallen() || Spare(Camp->Sim->State.Population) <= 0) continue;
+		if (!Camp->Sim || QRCamp::Talks(Camp->Kind()) || Camp->HasFallen() || Camp->OnTerms() || Spare(Camp->Sim->State.Population) <= 0) continue;
 		if (Camp->Kind() == QRCamp::Kind::Concordat) { Capital = Camp; continue; }
 		const double Away = FVector::Dist2D(Camp->GetActorLocation(), GetActorLocation());
 		if (Away < BestAway) { BestAway = Away; Best = Camp; }
@@ -414,7 +421,12 @@ void AQRRemnantSite::CountGuards(int32& Left)
 		const AQRNPCActor* Guard = Guards[I].Get();
 		if (QRRemnantHeld::Alive(Guard)) continue;
 		// One that a load wiped out of the world is not dead.
-		if (Guard && Guard->Survival && Guard->Survival->bIsDead) Left = FMath::Max(0, Left - 1);
+		if (Guard && Guard->Survival && Guard->Survival->bIsDead)
+		{
+			Left = FMath::Max(0, Left - 1);
+			const UQRPostGuardAI* AI = Guard->FindComponentByClass<UQRPostGuardAI>();
+			bBossGone |= AI && AI->bCommands;
+		}
 		Guards.RemoveAtSwap(I);
 	}
 }
@@ -545,8 +557,37 @@ void AQRRemnantSite::PostGuard(int32 Number, int32 Many, bool bComing)
 	AI->RegisterComponent();
 	// They send better people the longer it goes on.
 	AI->ApplyExperienceTier(Clock.Times >= 3 ? EQRRaidExperienceTier::Veteran : EQRRaidExperienceTier::Competent);
+	AI->Serves = HolderCamp;
+	bool bLed = bComing || bBossGone;
+	for (const TWeakObjectPtr<AQRNPCActor>& One : Guards)
+	{
+		const UQRPostGuardAI* Other = One.IsValid() ? One->FindComponentByClass<UQRPostGuardAI>() : nullptr;
+		bLed |= Other && Other->bCommands;
+	}
+	if (!bLed)
+	{
+		AI->TakeCommand();
+		Guard->DisplayName = FText::FromString(FString(TEXT("Commander of ")) + (HolderName.IsEmpty() ? FString(TEXT("the capital")) : HolderName));
+	}
+	TWeakObjectPtr<AQRRemnantSite> WeakThis(this);
+	const bool bCommands = AI->bCommands;
+	AI->GaveUp = [WeakThis, bCommands, bComing]()
+	{
+		AQRRemnantSite* Self = WeakThis.Get();
+		if (!Self) return;
+		int32& Left = bComing ? Self->Party : Self->GuardsLeft;
+		Left = FMath::Max(0, Left - 1);
+		Self->bBossGone |= bCommands;
+	};
 	if (!bComing) AI->MarchSpeed = QROutpost::StrollCmS;
 	AI->RetreatHealthFrac = 0.0f;
+	// The capital's people keep the Director's word, until somebody shoots.
+	AI->bPeaceful = HolderCamp == FName(QRRemnantHeld::CapitalCamp) && AQRFactionCamp::CapitalAtPeace(this);
+	AI->Crossed = [](AActor* By)
+	{
+		AQRFactionCamp* Home = By && By->IsA<AQRCharacter>() ? AQRFactionCamp::Garrison(By) : nullptr;
+		if (Home) Home->BreakTerms();
+	};
 	Guards.Add(Guard);
 }
 
@@ -561,6 +602,9 @@ void AQRRemnantSite::DrivenOut()
 	const AQRGameMode* Mode = Game();
 	if (Mode && Mode->ColonyState) Mode->ColonyState->ApplyColonyMoraleEvent(4.0f);
 	WordGetsRound(QRRemnant::EDeed::DroveOut);
+	const uint32 Dice = QRRemnant::Mix(Seed, 977u);
+	if (UQRCaptiveDirector* Captives = QRCaptive::SiteHasOne(Dice) ? UQRCaptiveDirector::Get(this) : nullptr)
+		Captives->SetFree(GetActorLocation() + FVector(0.0, 700.0, 0.0), 1, Dice);
 }
 
 // The clock ran out: people of a camp are at the site.
@@ -568,7 +612,7 @@ void AQRRemnantSite::SomebodyComes()
 {
 	using namespace QRRemnant;
 	AQRFactionCamp* Camp = FindCamp(HolderCamp);
-	if (!Camp || !Camp->Sim || Camp->HasFallen() || Spare(Camp->Sim->State.Population) <= 0) Camp = WhoWants();
+	if (!Camp || !Camp->Sim || Camp->HasFallen() || Camp->OnTerms() || Spare(Camp->Sim->State.Population) <= 0) Camp = WhoWants();
 	if (!Camp) { Wind(Clock, Seed, GetHold(), bRelayCore); return; }
 	const int32 People = Spare(Camp->Sim->State.Population);
 	Camp->Sim->State.Population -= People;

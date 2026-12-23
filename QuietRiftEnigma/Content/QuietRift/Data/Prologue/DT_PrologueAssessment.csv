@@ -12,4 +12,4 @@ S10,10,Lane,FiringLane,5,8,0,REY_S10_IN,REY_S10_IN2,REY_S10_OK,,,{key:UseHeld} A
 S11,11,Breach,StrikePad,3,0,0,REY_S11_IN,,REY_S11_OK,,,{key:Interact} Take the crash axe · {key:Fire} Swing,45,150,False
 S12,12,Log,OpenCodex,0,0,0,REY_S12_IN,,REY_S12_OK,,,{key:Codex} Codex,45,150,False
 S13,13,Hold,OpenPause,0,0,0,REY_S13_IN,,REY_S13_OK,,,{key:Pause} Pause,45,150,False
-S14,14,Sign-off,SignOff,0,0,0,,,REY_S14_01,,,{key:Interact} Sign off with Reyes,45,150,True
+S14,14,Sign-off,SignOff,0,0,0,,,REY_S14_01,,,{key:Interact} Sign off with Matos,45,150,True

@@ -135,6 +135,7 @@ class _Known(object):
             "Depots": _store_kinds(),
             "Pins": _header_list("PinKinds"),
             "Pens": _header_list("PenKinds"),
+            "Living": _header_list("LivingKinds"),
             "Archive": _header_list("ArchiveKinds"),
             "Remnants": _header_list("RemnantKinds"),
             "Claims": _header_list("ClaimKinds"),

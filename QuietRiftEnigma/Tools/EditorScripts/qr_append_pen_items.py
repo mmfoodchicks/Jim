@@ -73,7 +73,7 @@ GEAR = [
      "Worn on the back of a mount. A ride upsets it half as much, and running no longer more than walking."),
     ("EQP_MOUNT_HARNESS", "Mount Harness", 2, T2, "7.5", "18", 2, 2, "150s",
      "CMP_LEATHER_ROLL x4; MAT_BINDING_ROPE x3; CMP_BUCKLE_SET x4", "GDD",
-     "Worn on the back of a mount or a Tetherback. It carries 15 percent more before it slows down."),
+     "Worn on the back of a mount or a Tetherback. It carries 15 percent more before it slows down. It can pull a sled or a cart: lead it there and press F while crouched."),
     ("EQP_HOOF_PADS", "Hoof Pads", 2, T2, "1.2", "1.6", 2, 1, "80s",
      "MAT_RUBBER_STRIP x2; MAT_SINEW_STRAND x4", "GDD",
      "Worn on the feet of a mount. Its breath lasts a quarter longer when it runs."),

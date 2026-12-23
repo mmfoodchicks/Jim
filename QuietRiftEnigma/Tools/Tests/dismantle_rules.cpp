@@ -66,6 +66,7 @@ int main()
 	const Magazine* Carbine = MagazineOf("WPN_CARBINE");
 	CHECK(Carbine && !std::strcmp(Carbine->Round, "AMO_RIFLE"));
 	CHECK(RoundsIn(*Carbine, -1) == 30 && RoundsIn(*Carbine, 0) == 0 && RoundsIn(*Carbine, 7) == 7);
+	CHECK(RoundsIn(*MagazineOf("MAG_RIFLE"), -1) == 0 && RoundsIn(*MagazineOf("MAG_RIFLE"), 12) == 12);
 	CHECK(!MagazineOf("WPN_FERRIC_SWORD"));
 
 	// Refused, each with its reason.

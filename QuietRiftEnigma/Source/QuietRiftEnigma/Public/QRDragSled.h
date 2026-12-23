@@ -68,6 +68,19 @@ public:
 	// with nothing offered, the rope is let go. False = the key is still free.
 	static bool HandleInteractKey(AQRCharacter* Person, const AActor* Prompted);
 	void LetGo();
+	// Host: an animal in harness or a porter takes the rope instead of a
+	// player. False when they cannot.
+	bool Hitch(AActor* To);
+	bool CanDraw(const AActor* Who) const;
+	AActor* GetTeam() const { return Team; }
+	bool IsFree() const { return !Puller && !Team; }
+	FName GetItemId() const { return ItemId; }
+	float CapacityKg() const;
+	// Host: out of the world with a porter nobody can see, and back.
+	void SetGone(bool bNow);
+	void CarryTo(const FVector& At, double YawDeg);
+	// Every sled of a world.
+	static TArray<AQRDragSled*> All(const UWorld* World);
 	// 0..1 of what it can carry.
 	float Share() const;
 
@@ -109,6 +122,12 @@ protected:
 	TObjectPtr<AQRCharacter> Puller = nullptr;
 	UFUNCTION() void OnRep_Puller();
 
+	// An animal in harness or a porter on their round.
+	UPROPERTY(ReplicatedUsing = OnRep_Puller)
+	TObjectPtr<AActor> Team = nullptr;
+	AActor* Tug() const;
+	double RopeAdd() const;
+
 	UPROPERTY(ReplicatedUsing = OnRep_Rest)
 	FQRSledRest Rest;
 	UFUNCTION() void OnRep_Rest();
@@ -131,6 +150,8 @@ protected:
 	TObjectPtr<UStaticMeshComponent> Rope;
 	UPROPERTY(VisibleAnywhere, Category = "QR|Sled")
 	TArray<TObjectPtr<UStaticMeshComponent>> Cargo;
+	UPROPERTY(VisibleAnywhere, Category = "QR|Sled")
+	TArray<TObjectPtr<UStaticMeshComponent>> Wheels;
 
 private:
 	static AQRDragSled* Place(UWorld* World, FName Id, const FVector& Drag, double YawDeg);
@@ -138,7 +159,7 @@ private:
 	void TakeRope(AQRCharacter* Person);
 	bool CanHold(const AQRCharacter* Person) const;
 	FVector DragPoint() const;
-	void Trail(const AQRCharacter* Person, FVector& Drag, double& YawDeg, float DeltaTime);
+	void Trail(const AActor* Person, FVector& Drag, double& YawDeg, float DeltaTime);
 	FVector PastWalls(const FVector& Drag, FVector Step) const;
 	void Lie(const FVector& Drag, double YawDeg, float DeltaTime);
 	void DrawRope();

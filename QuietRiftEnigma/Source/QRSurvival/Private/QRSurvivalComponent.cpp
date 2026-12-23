@@ -23,13 +23,13 @@ namespace QRSurvivalFood
 	static QRSick::EKind KindOf(EQRInjuryType Type)
 	{
 		return Type == EQRInjuryType::Illness ? QRSick::EKind::Queasy : Type == EQRInjuryType::Parasites ? QRSick::EKind::Worms
-			: Type == EQRInjuryType::FoodSickness ? QRSick::EKind::BadFood : QRSick::EKind::None;
+			: Type == EQRInjuryType::FoodSickness ? QRSick::EKind::BadFood : Type == EQRInjuryType::Fever ? QRSick::EKind::Fever : QRSick::EKind::None;
 	}
 
 	static EQRInjuryType TypeOf(QRSick::EKind Kind)
 	{
 		return Kind == QRSick::EKind::Queasy ? EQRInjuryType::Illness : Kind == QRSick::EKind::Worms ? EQRInjuryType::Parasites
-			: Kind == QRSick::EKind::BadFood ? EQRInjuryType::FoodSickness : EQRInjuryType::None;
+			: Kind == QRSick::EKind::BadFood ? EQRInjuryType::FoodSickness : Kind == QRSick::EKind::Fever ? EQRInjuryType::Fever : EQRInjuryType::None;
 	}
 
 	// Came with food or water, so it has symptoms besides the damage.
@@ -780,7 +780,7 @@ UQRSurvivalComponent::FSickToll UQRSurvivalComponent::SickToll(float GameHours, 
 bool UQRSurvivalComponent::IsIll() const
 {
 	return HasInjury(EQRInjuryType::Infection) || HasInjury(EQRInjuryType::Toxin) || HasInjury(EQRInjuryType::Illness)
-		|| HasInjury(EQRInjuryType::Parasites) || HasInjury(EQRInjuryType::FoodSickness);
+		|| HasInjury(EQRInjuryType::Parasites) || HasInjury(EQRInjuryType::FoodSickness) || HasInjury(EQRInjuryType::Fever);
 }
 
 float UQRSurvivalComponent::GetWorkFactor() const

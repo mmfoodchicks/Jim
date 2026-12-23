@@ -6,6 +6,7 @@
 #include "QRInteractable.h"
 #include "QRBuildTypes.h"
 #include "QRPowerRules.h"
+#include "QRUpkeep.h"
 #include "QRPowerPiece.generated.h"
 
 class UStaticMeshComponent;
@@ -65,6 +66,12 @@ public:
 	// An EMP arrow has put it out for a few seconds (QRFieldEffects.h).
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Replicated, Category = "QR|Power")
 	bool bShocked = false;
+
+	// How worn it is. Broken down it neither gives nor takes, and a relay
+	// carries no line.
+	UPROPERTY(Replicated)
+	FQRUpkeep Upkeep;
+	bool Works() const { return bSwitchedOn && !Upkeep.bBroken; }
 
 	// A QRPower::State value and supply over load in percent, for its grid.
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Replicated, Category = "QR|Power")
@@ -179,6 +186,7 @@ struct FQRPowerAir
 	float Hours = 0.0f;         // game hours in this step
 	float Seconds = 0.0f;       // the same in real seconds: fuel is counted in them
 	bool  bSlept = false;       // nobody is awake: the benches stand idle
+	bool  bHarsh = false;       // dust or acid is in the air
 };
 
 /**
@@ -234,6 +242,10 @@ public:
 private:
 	void Relink();
 	void Run(const FQRPowerAir& Air);
+	// Everything on a grid gets a little older; what stops goes into Stopped.
+	void Wear(const FQRPowerAir& Air);
+	void TellStopped(bool bAsleep);
+	TArray<TWeakObjectPtr<AActor>> Stopped;
 	// The overview on the colony board (QRPowerNote.h).
 	void Publish() const;
 

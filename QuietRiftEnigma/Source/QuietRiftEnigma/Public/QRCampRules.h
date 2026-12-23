@@ -34,31 +34,31 @@ namespace QRCamp
 	{
 		// The Commonwealth helps and is helped: water and filters, rarely a raid.
 		{ "Commonwealth camp",
-			"We pooled what we had on the first night and never stopped. Whoever works, eats. We know water better than most.",
-			"You look like you walked a long way. Sit down, if you mean no harm.",
-			"Good to see you. Come in out of the wind.",
-			"You have hurt people here. Say what you came to say.",
+			"We put everything in one pot the first night, and then we voted to carry on. You work, you eat. And ask anybody here about water, we've got a whole book on it.",
+			"Have you walked? Sit down, somebody will bring you something. You'll have to sign in, everybody does.",
+			"Oh, it's you. Come in, and shut it behind you, there's a meeting on.",
+			"You've got a nerve. You can say it from there, and I'm writing it down.",
 			15.f, true, false, { 1.05f, 1.20f, .85f } },
 		// The Science Directorate wants samples and has a real infirmary.
 		{ "Science Directorate post",
-			"Survey staff, most of us. We measure, we write it down, and we do not eat anything we have not tested.",
-			"Stay outside the marker line, please. We can talk from here.",
-			"Your last notes were useful. What have you brought this time?",
-			"We have a file on you now. It is not a good one.",
+			"Survey staff, mostly. Half of us do the soil and the other half do whatever's eating it. We test everything before it goes in the pot, so supper is late.",
+			"Could you stay behind the marker line? It's the pollen on your boots. No, the other line.",
+			"Ah, good, the one with handwriting I can read. What have you brought?",
+			"I have the incident sheets here. There are several. What did you want?",
 			5.f, true, false, { .90f, 1.f, 1.20f } },
 		// The Engineer Compact has the tools and too few cooks and guards.
 		{ "Engineer Compact yard",
-			"Reactor crew and riggers. We can fix nearly anything here. What we cannot do is grow it.",
-			"Hands where I can see them. What do you need, and what can you carry?",
-			"There you are. Mind the cables, they are live today.",
-			"You broke something here that we cannot fix. Keep your distance.",
+			"Reactor crew and riggers. If it's got a bolt in it, we'll fix it. Nobody here can keep a bean alive.",
+			"Don't touch that, it's live. Right. What's broken?",
+			"There you are. Mind that cable. What have you done to it this time?",
+			"Stop there. You know what you did. Say it and go.",
 			10.f, true, true, { .80f, .95f, .95f } },
 		// The Free Scavengers deal with anybody, from the first day.
 		{ "Free Scavengers camp",
-			"No bosses and no roll call. We find things, and you would be surprised what people walk past.",
-			"Everything here is for sale, except whoever is asleep.",
-			"I kept something back for you. Probably. Let me look.",
-			"Pay up front, and then walk away slowly.",
+			"No bosses, no roll call. We go in the places you lot walk past. You wouldn't believe what people walk past. No, I'm not telling you where.",
+			"Have a look, have a look. That's for sale. That's for sale. That's somebody's bed.",
+			"You! I put something by for you. Where did I ... it was under the tarp yesterday.",
+			"Goods on the table first. On the table. Then you go out the way you came in, where I can see you.",
 			25.f, true, true, { .95f, .90f, .85f } },
 		// Splinters take what they need. Nobody has got near one to ask.
 		{ "raider hideout", "", "", "", "", -70.f, false, true, { .95f, .90f, .80f } },
@@ -198,8 +198,9 @@ namespace QRCamp
 	// The most pressing reason first: one camp's people go at a time.
 	// Home: they once left this colony and want to come back. Empty: nobody
 	// lives in the colony any more, and they would like to (UQRLegacyDirector
-	// sends those two).
-	enum class Why : unsigned char { Fallen, Leader, Hunger, Home, Empty, Count };
+	// sends those two). Word: strangers out of no camp who heard of this one
+	// (QRFindRules.h).
+	enum class Why : unsigned char { Fallen, Leader, Hunger, Home, Empty, Word, Count };
 
 	constexpr int   FallenAt     = 2;      // this few left: the camp is given up
 	constexpr int   HungryLeavers = 3;     // this many gone from hunger make a group
@@ -254,16 +255,18 @@ namespace QRCamp
 	};
 	inline constexpr WhyRow Reasons[] =
 	{
-		{ "We have nowhere else to go. Will you let us in?",
-			"There is no camp any more. We are what is left of it." },
-		{ "We saw your fire. We are not here to fight. Will you let us in?",
-			"Our leader is dead, and the ones who are left fight over what there is. We walked out at night." },
-		{ "Please. We have not eaten in two days. Will you let us in?",
-			"There was nothing left to eat. Nobody stopped us when we went." },
-		{ "You know us. We hear it is different here now. Will you have us back?",
-			"We said we were better off without you. We were not. What drove us out is put right, people say, and out there every night is long." },
-		{ "There was no smoke over this place for days. Does anybody still live here? We would light the fire again, if you let us.",
-			"We were looking for a roof. Walls, beds, a hearth, and nobody in it. It would be a shame to leave that to the wind." },
+		{ "Have you got room? We've asked at two places already.",
+			"The camp's gone. It was one night. There were a lot more of us than this." },
+		{ "We saw your fire. We don't want trouble, you can look in the bags. Can we come in?",
+			"The boss got killed, and then it was who gets the food and who gets the rifle. We went out the back while they were shouting." },
+		{ "Please, we haven't eaten for two days. Can we come in?",
+			"There was nothing left. We said we were going, and nobody even got up." },
+		{ "It's us. We heard it's better here now. Can we come back?",
+			"I said we'd do better on our own. It was me who said it. Then we heard that you'd put it right, and we had a vote, and it was a short one." },
+		{ "Hello? There hasn't been any smoke for days. Does anybody still live here? We could get the fire going, if you don't mind.",
+			"We were after a roof, that's all, and here was a whole camp with nobody in it. We did knock." },
+		{ "We can work. Have you got room for us?",
+			"We went the wrong way for a week. Then somebody with a sled told us where you are." },
 	};
 	static_assert(sizeof(Reasons)/sizeof(Reasons[0])==int(Why::Count));
 	constexpr const WhyRow& Of(Why W) { return Reasons[int(W)<int(Why::Count) ? int(W) : 0]; }
@@ -289,11 +292,12 @@ namespace QRCamp
 		return Jobs[int(K)<int(Kind::Count) ? int(K) : int(Kind::Splinter)][Mix(Seed)%3u];
 	}
 
-	// First names for the colony's lists, any of them for anybody. None of the
+	// First names for people who turn up later. Each is given to women and to men
+	// where it comes from, because the game never says which. None of the
 	// people the world starts with is called one of these.
-	inline constexpr const char* FirstNames[] = { "Ari", "Blair", "Casey", "Dana", "Eden", "Finley", "Gray", "Harper",
-		"Indy", "Jules", "Kai", "Lane", "Morgan", "Noor", "Oakley", "Perry", "Quinn", "Robin", "Sasha", "Toby", "Uli",
-		"Wren", "Yael", "Zion" };
+	inline constexpr const char* FirstNames[] = { "Andrea", "Camille", "Deniz", "Dominique", "Guadalupe", "Harpreet", "Jiwon", "Jona",
+		"Kagiso", "Kelechi", "Kerry", "Kiran", "Makoto", "Manaia", "Merle", "Minh",
+		"Rosario", "Temitope", "Tenzin", "Toni", "Tumelo", "Umut", "Yuval", "Zhenya" };
 	constexpr int NameCount=int(sizeof(FirstNames)/sizeof(FirstNames[0]));
 
 	// ── Raids ────────────────────────────────────────────────────

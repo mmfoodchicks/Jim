@@ -72,6 +72,7 @@ namespace QRDirective
 		"Pins",         // [:<PinKinds>]  pins the players have put on their maps
 		"Pens",         // :<PenKinds>  pieces for keeping animals
 		"SickAnimals",  // tame animals that are ill
+		"Living",       // :<LivingKinds>  what the camp lives with (AQRCampPiece); Unmourned = the dead who had no service
 		"Archive",      // :<ArchiveKinds>  different animals or plants somebody has studied
 		"Remnants",     // :<RemnantKinds>  sites awake or running away; studies of an awake one
 		"Claims",       // :<ClaimKinds>  Remnant sites with our relay, and what stands beside it
@@ -91,6 +92,7 @@ namespace QRDirective
 		"Shored",       // timber frames put up in caves
 		"Cleared",      // falls of rock in caves dug away
 		"FacesDug",     // pieces of ore broken out in caves
+		"Services",     // held at the memorial for the dead
 		"Dressings",    // scouts and hunters who set out with a dressing in the pack
 		"HerdsWatched", // times somebody stood by a herd that kept calm
 		"Days",         // days every other clause has held (Held only, see HeldHours)
@@ -162,6 +164,7 @@ namespace QRDirective
 	inline constexpr std::string_view PinKinds[] = { "Shelter", "Water", "Danger" };
 	// Lit = pens with a burning lamp near.
 	inline constexpr std::string_view PenKinds[] = { "Any", "Quarantine", "Pit", "Lit" };
+	inline constexpr std::string_view LivingKinds[] = { "Cask", "Latrine", "Sickbed", "Table", "Memorial", "Unmourned" };
 	inline constexpr std::string_view ArchiveKinds[] = { "Flora", "Fauna", "Hunters" };
 	inline constexpr std::string_view RemnantKinds[] = { "Awake", "Runaway", "Understood" };
 	inline constexpr std::string_view ClaimKinds[] = { "Any", "Depot", "Power" };
@@ -173,7 +176,7 @@ namespace QRDirective
 	inline constexpr std::string_view IssueKinds[] = { "Nodes", "Axe", "Pick", "Space", "Inputs" };
 	// Counted from what happens (UQRMissionDirector::NoteEvent), never read.
 	inline constexpr std::string_view Events[] = { "WallsDone", "Talked", "SafeStorms", "Drills", "CleanKills", "Escorted", "Dressings", "HerdsWatched",
-		"Shored", "Cleared", "FacesDug" };
+		"Shored", "Cleared", "FacesDug", "Services" };
 	constexpr bool IsEvent(std::string_view Measure)
 	{
 		for (const auto Name : Events) if (Name==Measure) return true;

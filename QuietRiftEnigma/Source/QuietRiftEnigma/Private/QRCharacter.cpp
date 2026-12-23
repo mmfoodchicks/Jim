@@ -1,9 +1,11 @@
 #include "QRCharacter.h"
 #include "QRLocomotion.h"
 #include "QRGameState.h"
+#include "QRDifficultyRules.h"
 #include "QRRemnantSite.h"
 #include "QRInventoryComponent.h"
 #include "QRFirstCome.h"
+#include "QRMending.h"
 #include "QRItemInstance.h"
 #include "QRItemDefinition.h"
 #include "QRSurvivalComponent.h"
@@ -100,6 +102,7 @@
 #include "Engine/StaticMeshSocket.h"
 #include "Blueprint/UserWidget.h"
 #include "QRDeathScreenWidget.h"
+#include "QRFallenMark.h"
 #include "Camera/CameraComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/SpringArmComponent.h"
@@ -249,6 +252,7 @@ AQRCharacter::AQRCharacter()
 void AQRCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+	DOREPLIFETIME_CONDITION(AQRCharacter, bProne, COND_SkipOwner);
 	DOREPLIFETIME_CONDITION(AQRCharacter, bIsSprinting, COND_SkipOwner);   // the owner's machine decides
 	DOREPLIFETIME_CONDITION(AQRCharacter, bIsOverEncumbered, COND_OwnerOnly);
 	DOREPLIFETIME_CONDITION(AQRCharacter, bEnsnared, COND_OwnerOnly);
@@ -734,9 +738,6 @@ void AQRCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCompone
 {
 	Super::SetupPlayerInputComponent(PlayerInputComponent);
 
-	// One answer, asked for now and then: no input action of its own.
-	if (PlayerInputComponent) PlayerInputComponent->BindKey(EKeys::Y, IE_Pressed, this, &AQRCharacter::OnNightKeyPressed);
-
 	// UE calls SetupPlayerInputComponent BEFORE BeginPlay, so any input
 	// actions that BeginPlay would fill in via UQRInputDefaults::Apply
 	// don't exist yet — every if (MoveAction) BindAction below would
@@ -751,6 +752,7 @@ void AQRCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCompone
 		if (JumpAction)      EI->BindAction(JumpAction,      ETriggerEvent::Started,   this, &AQRCharacter::HandleJumpPressed);
 		if (JumpAction)      EI->BindAction(JumpAction,      ETriggerEvent::Completed, this, &AQRCharacter::HandleJumpReleased);
 		if (CrouchAction)    EI->BindAction(CrouchAction,    ETriggerEvent::Started,   this, &AQRCharacter::HandleCrouchPressed);
+		if (ProneAction)     EI->BindAction(ProneAction,     ETriggerEvent::Started,   this, &AQRCharacter::HandlePronePressed);
 		if (InteractAction)  EI->BindAction(InteractAction,  ETriggerEvent::Started,   this, &AQRCharacter::TryInteract);
 		if (SprintAction)    EI->BindAction(SprintAction,    ETriggerEvent::Started,   this, &AQRCharacter::StartSprint);
 		if (SprintAction)    EI->BindAction(SprintAction,    ETriggerEvent::Completed, this, &AQRCharacter::StopSprint);
@@ -813,6 +815,10 @@ void AQRCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCompone
 		if (WhistleAction)
 		{
 			EI->BindAction(WhistleAction, ETriggerEvent::Started, this, &AQRCharacter::OnWhistlePressed);
+		}
+		if (NightAction)
+		{
+			EI->BindAction(NightAction, ETriggerEvent::Started, this, &AQRCharacter::OnNightKeyPressed);
 		}
 		if (LightAction)
 		{
@@ -970,7 +976,8 @@ void AQRCharacter::TryInteract()
 	// widget call into the component which RPCs the server.
 	// W5 / F10-7: unsafe water at a fire station boils instead -- checked
 	// here, before the menu opens and returns, so F reaches DoInteract.
-	if (CraftingWidgetClass && !WantsToBoilAt(Cast<AQRCraftingBench>(CurrentInteractable.Get())))
+	if (CraftingWidgetClass && !WantsToBoilAt(Cast<AQRCraftingBench>(CurrentInteractable.Get()))
+		&& !(CurrentInteractable.IsValid() && QRMending::Offers(Inventory, CurrentInteractable.Get())))
 	{
 		if (AQRCraftingBench* Bench = Cast<AQRCraftingBench>(CurrentInteractable.Get()))
 		{
@@ -1151,7 +1158,7 @@ void AQRCharacter::TryFireWeapon()
 		// through the scope); hip-fire is scaled a touch lower so spray
 		// weapons stay controllable. AddControllerPitchInput is negative
 		// for "up". A little random yaw adds life.
-		const float ViewKick = Weapon->RecoilPitch * CameraRecoilScale * (bAimed ? 1.0f : 0.8f);
+		const float ViewKick = Weapon->RecoilPitch * CameraRecoilScale * (bAimed ? 1.0f : 0.8f) * (bProne ? QRProne::KickShare : 1.0f);
 		AddControllerPitchInput(-ViewKick);
 		AddControllerYawInput(FMath::FRandRange(-ViewKick, ViewKick) * 0.25f);
 
@@ -1439,6 +1446,15 @@ void AQRCharacter::DoInteract(AActor* Target)
 		Bed->UseBy(this);
 		return;
 	}
+	if (auto* Frame=Cast<AQRFramePiece>(Target); Frame && Frame->IsLadder())
+	{
+		FVector To;
+		FText Why;
+		if (AQRDragSled::DraggedBy(this)) NotifyHUD(FText::FromString(TEXT("Let go of the sled first.")));
+		else if (!Frame->LadderEnd(*this,To,Why)) NotifyHUD(Why);
+		else if (TeleportTo(To,GetActorRotation())) GetCharacterMovement()->StopMovementImmediately();
+		return;
+	}
 	if (auto* Frame=Cast<AQRFramePiece>(Target))
 	{
 		if (GetDistanceTo(Frame)<=InteractDistance+130.f)
@@ -1448,7 +1464,7 @@ void AQRCharacter::DoInteract(AActor* Target)
 			{
 				if (Frame->RepairWall(Inventory))
 					AQRNPCColonist::ReportService(GetWorld(),EQRNPCRole::Engineer,
-						Frame->RepairPart()==TEXT("MAT_STONE_CHUNK") ? FName(TEXT("Stone")) : FName(TEXT("Logs")));
+						Frame->RepairIssue());
 				else NotifyHUD(FText::FromString(FString(TEXT("Repair needs one "))+FQRItemCatalog::DisplayNameOf(Frame->RepairPart()).ToString()));
 			}
 		}
@@ -1549,7 +1565,12 @@ void AQRCharacter::DoInteract(AActor* Target)
 	// W5: boil at a fire station (TryInteract skipped the menu for this).
 	if (AQRCraftingBench* Bench = Cast<AQRCraftingBench>(Target))
 	{
-		if (WantsToBoilAt(Bench))
+		if (QRMending::Offers(Inventory, Bench))
+		{
+			const FString Used = (Bench->Crafting->Upkeep.bBroken ? TEXT("Repaired with ") : TEXT("Serviced with ")) + QRMending::Bill(Bench) + TEXT(".");
+			if (QRMending::Mend(Bench, Inventory)) NotifyHUD(FText::FromString(Used));
+		}
+		else if (WantsToBoilAt(Bench))
 		{
 			UQRItemInstance* Held = Inventory->HandSlot;
 			Held->bLiquidSafe = true;
@@ -1870,7 +1891,8 @@ void AQRCharacter::UpdateInteractPrompt(AActor* Target)
 	}
 	else if (const auto* Frame=Cast<AQRFramePiece>(Target))
 	{
-		if (Frame->Unfinished()) Verb=FText::FromString(FString::Printf(TEXT("Help build  %d%%"),FMath::FloorToInt(Frame->Completion()*100.f)));
+		if (Frame->IsLadder()) Verb=FText::FromString(Frame->LeadsUp(*this) ? TEXT("Climb up") : TEXT("Climb down"));
+		else if (Frame->Unfinished()) Verb=FText::FromString(FString::Printf(TEXT("Help build  %d%%"),FMath::FloorToInt(Frame->Completion()*100.f)));
 		// F on a worn door mends it and moves it in one go.
 		else if (Frame->NeedsRepair()) Verb=FText::FromString(FString::Printf(TEXT("%sRepair  %d%%"),
 			!Frame->IsDoor() || Frame->Broken() ? TEXT("") : Frame->IsOpen() ? TEXT("Close   /   ") : TEXT("Open   /   "),
@@ -1964,6 +1986,9 @@ void AQRCharacter::UpdateInteractPrompt(AActor* Target)
 		{
 			Verb = NSLOCTEXT("QR", "PromptUse", "Use");
 			Name = Bench->DisplayName.IsEmpty() ? FText::FromString(Bench->GetName()) : Bench->DisplayName;
+			if (QRMending::Offers(Inventory, Bench))
+				Verb = Bench->Crafting->Upkeep.bBroken ? NSLOCTEXT("QR", "PromptMend", "Repair") : NSLOCTEXT("QR", "PromptService", "Service");
+			if (const FString Worn = QRMending::Note(Bench); !Worn.IsEmpty()) Name = FText::FromString(Name.ToString() + TEXT("   /   ") + Worn);
 		}
 	}
 	else if (AQRNPCActor* NPC = Cast<AQRNPCActor>(Target))
@@ -2783,6 +2808,7 @@ void AQRCharacter::TickThirdPersonAnim()
 {
 	USkeletalMeshComponent* Body = GetMesh();
 	if (!Body || !Body->GetSkeletalMeshAsset()) return;
+	if (bProne != bProneShown) ShowProne();
 	if (Body->GetAnimationMode() != EAnimationMode::AnimationSingleNode) return;
 
 	// Gait from velocity against the body's facing (the controller yaw in
@@ -2801,7 +2827,8 @@ void AQRCharacter::TickThirdPersonAnim()
 	// Pick by movement state; each slot falls back to the previous tier
 	// so a partially-authored set still animates.
 	TSoftObjectPtr<UAnimSequence> Want = TPIdleAnim;
-	if (bIsCrouched && !TPCrouchAnim.IsNull())
+	if (bProne) {}   // flat on the ground, the idle clip keeps the arms still
+	else if (bIsCrouched && !TPCrouchAnim.IsNull())
 	{
 		Want = TPCrouchAnim;
 	}
@@ -2875,7 +2902,7 @@ float AQRCharacter::FilterIncomingDamage(float Amount, AActor* DamageCauser)
 	// Frozen behind the loading screen: nothing hurts yet.
 	if (bHeldForWorldBuild) return 0.0f;
 
-	float Incoming = Amount;
+	float Incoming = Amount * QRDifficulty::Threat(AQRGameState::DifficultyOf(this));
 	UWorld* W = GetWorld();
 	const double Now = W ? W->GetTimeSeconds() : 0.0;
 
@@ -3027,6 +3054,19 @@ void AQRCharacter::OnDied_Implementation()
 
 	GetMesh()->SetSimulatePhysics(true);
 	GetCapsuleComponent()->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	// Without its collision the capsule would fall for ever, and they may lie
+	// here for minutes: it stands still, on the ground below.
+	if (GetCharacterMovement()) GetCharacterMovement()->DisableMovement();
+	if (HasAuthority())
+	{
+		FHitResult Below;
+		FCollisionQueryParams Skip(SCENE_QUERY_STAT(QRFallen), false, this);
+		const FVector Here = GetActorLocation();
+		if (GetWorld()->LineTraceSingleByChannel(Below, Here, Here - FVector(0.0, 0.0, 20000.0), ECC_WorldStatic, Skip))
+		{
+			SetActorLocation(Below.ImpactPoint + FVector(0.0, 0.0, GetCapsuleComponent()->GetScaledCapsuleHalfHeight()), false, nullptr, ETeleportType::TeleportPhysics);
+		}
+	}
 
 	// Hand off to the game mode to show the death screen and schedule the
 	// respawn. Server only: the same pawn is revived in place, and clients
@@ -3047,6 +3087,8 @@ void AQRCharacter::Revive(FVector Location, FRotator Rotation)
 	if (!HasAuthority()) return;
 
 	// Refill vitals (clears bIsDead so the survival component ticks again).
+	RiseFromProne();
+	if (bIsCrouched) UnCrouch();
 	if (Survival)
 	{
 		Survival->Revive();
@@ -3083,7 +3125,7 @@ void AQRCharacter::Revive(FVector Location, FRotator Rotation)
 	}
 }
 
-void AQRCharacter::Client_ShowDeathScreen_Implementation(TSubclassOf<UUserWidget> ScreenClass, float RespawnSeconds)
+void AQRCharacter::Client_ShowDeathScreen_Implementation(TSubclassOf<UUserWidget> ScreenClass, float RespawnSeconds, bool bFallen)
 {
 	APlayerController* PC = Cast<APlayerController>(GetController());
 	if (!PC || !PC->IsLocalController()) return;
@@ -3124,8 +3166,19 @@ void AQRCharacter::Client_ShowDeathScreen_Implementation(TSubclassOf<UUserWidget
 	DeathScreen->AddToViewport(/*ZOrder*/ 1000);
 	if (UQRDeathScreenWidget* Timed = Cast<UQRDeathScreenWidget>(DeathScreen.Get()))
 	{
-		Timed->StartCountdown(RespawnSeconds);
+		Timed->StartCountdown(RespawnSeconds, bFallen);
 	}
+}
+
+void AQRCharacter::Client_FallenHelp_Implementation(const FString& Helper, float Seconds, float Left)
+{
+	if (UQRDeathScreenWidget* Timed = Cast<UQRDeathScreenWidget>(DeathScreen.Get())) Timed->ShowHelp(Helper, Seconds, Left);
+}
+
+void AQRCharacter::Server_GiveUp_Implementation()
+{
+	AQRGameMode* GM = GetWorld() ? GetWorld()->GetAuthGameMode<AQRGameMode>() : nullptr;
+	if (GM && AQRFallenMark::Of(*this)) GM->GiveUpFallen(this);
 }
 
 void AQRCharacter::Client_HideDeathScreen_Implementation()
@@ -3152,8 +3205,10 @@ void AQRCharacter::Multicast_SetDeathPose_Implementation(bool bDead)
 	{
 		if (Body) Body->SetSimulatePhysics(true);
 		GetCapsuleComponent()->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		if (GetCharacterMovement()) GetCharacterMovement()->DisableMovement();
 		return;
 	}
+	if (GetCharacterMovement()) GetCharacterMovement()->SetMovementMode(MOVE_Walking);
 	if (Body)
 	{
 		Body->SetSimulatePhysics(false);

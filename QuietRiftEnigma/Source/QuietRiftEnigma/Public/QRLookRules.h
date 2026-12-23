@@ -329,7 +329,7 @@ namespace QRLook
 	}
 
 	// Given when the name was left empty.
-	inline constexpr const char* Names[] = { "Alder", "Brook", "Casey", "Dana", "Ellis", "Finley", "Harper",
-		"Indra", "Jules", "Kai", "Lane", "Morgan", "Noor", "Quinn", "Reese", "Robin", "Sasha", "Toni", "Val", "Wren" };
+	inline constexpr const char* Names[] = { "Alexis", "Ayo", "Billie", "Derya", "Frankie", "Hikaru", "Jean", "Jo", "Linh", "Nao",
+		"Nikita", "Noor", "Rene", "Robin", "Sam", "Sasha", "Simran", "Stevie", "Uche", "Val" };
 	inline const char* NameFor(std::uint32_t Seed) { return Names[Seed % (sizeof(Names) / sizeof(Names[0]))]; }
 }

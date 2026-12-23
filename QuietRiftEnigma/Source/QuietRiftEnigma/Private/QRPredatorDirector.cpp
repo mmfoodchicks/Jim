@@ -9,7 +9,9 @@
 #include "QRDefenceDirector.h"
 #include "QRDefencePiece.h"
 #include "QRDepotActor.h"
+#include "QRDifficultyRules.h"
 #include "QRGameMode.h"
+#include "QRGameState.h"
 #include "QRInventoryComponent.h"
 #include "QRItemCatalog.h"
 #include "QRItemDefinition.h"
@@ -390,7 +392,7 @@ bool UQRPredatorDirector::Consider(double Hour, bool bSkipped, bool bForced)
 		Total = 10.0f + Dare;
 		Most = Dare;
 	}
-	if (!bForced && FMath::FRand() >= QRPressure::Chance(Most, Lamps)) return false;
+	if (!bForced && FMath::FRand() >= QRPressure::Chance(Most, Lamps) * QRDifficulty::Threat(AQRGameState::DifficultyOf(this))) return false;
 
 	const FCaller* Chosen = &Callers.Last();
 	float At = FMath::FRand() * Total;

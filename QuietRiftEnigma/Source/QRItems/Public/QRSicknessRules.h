@@ -9,6 +9,9 @@
 //   Queasy    mild illness, from raw water
 //   Worms     parasites, from raw meat and plants, most of all of the wet lowland
 //   BadFood   from food that has gone off
+//   Fever     camp fever, from dirt, crowding and somebody who has it; not from
+//             food at all, but a body deals with it the same way. When it starts
+//             and how it travels is in QRFeverRules.h.
 //
 // From the threat table of the master GDD: what causes each, that it slows the
 // work and costs water, and what helps. From the disease table of the
@@ -24,8 +27,8 @@
 namespace QRSick
 {
 	// Order of FQRMeal::Sickness, which is saved.
-	enum class EKind : std::uint8_t { None, Queasy, Worms, BadFood };
-	inline constexpr int Kinds = 3;
+	enum class EKind : std::uint8_t { None, Queasy, Worms, BadFood, Fever };
+	inline constexpr int Kinds = 4;
 
 	// ── What it does ─────────────────────────────────────────────
 	// Severity 0 = minor, 1 and more = moderate; there is nothing worse. The
@@ -40,6 +43,8 @@ namespace QRSick
 			{{0.000f, 96.0f,  0.0f, 1.0f, 0.5f, 1.00f, false}, {0.004f, 144.0f, 0.0f, 1.5f, 1.0f, 0.95f, false}},
 			// Bad food: one very long day. Spoiled costs 12 health, rotten 36.
 			{{0.010f, 24.0f,  2.0f, 1.0f, 1.0f, 0.95f, false}, {0.030f, 24.0f,  4.0f, 2.0f, 2.0f, 0.85f, true}},
+			// Camp fever: two and a half days, thirsty and weak. Nobody dies of it.
+			{{0.000f, 60.0f,  1.5f, 0.0f, 1.5f, 0.95f, false}, {0.004f, 72.0f,  2.5f, 0.5f, 2.5f, 0.90f, true}},
 		};
 		return All[int(K) - 1][Severity > 0 ? 1 : 0];
 	}
@@ -47,21 +52,21 @@ namespace QRSick
 	// What is left of a colonist's work.
 	constexpr float WorkOf(EKind K, int Severity)
 	{
-		constexpr float All[Kinds][2] = {{0.85f, 0.75f}, {0.85f, 0.75f}, {0.75f, 0.60f}};
+		constexpr float All[Kinds][2] = {{0.85f, 0.75f}, {0.85f, 0.75f}, {0.75f, 0.60f}, {0.75f, 0.55f}};
 		return K == EKind::None || int(K) > Kinds || Severity < 0 ? 1.0f : All[int(K) - 1][Severity > 0 ? 1 : 0];
 	}
 	// The same with a poisoning; somebody badly poisoned can hardly stand.
 	constexpr float WorkPoisoned(int Severity) { return Severity < 0 ? 1.0f : Severity == 0 ? 0.85f : Severity == 1 ? 0.60f : 0.35f; }
 
 	// Game hours from the mouthful to the first sign.
-	constexpr float FeltAfter(EKind K) { return K == EKind::Worms ? 48.0f : K == EKind::BadFood ? 4.8f : K == EKind::Queasy ? 3.0f : 0.0f; }
+	constexpr float FeltAfter(EKind K) { return K == EKind::Worms ? 48.0f : K == EKind::BadFood ? 4.8f : K == EKind::Queasy ? 3.0f : K == EKind::Fever ? 10.0f : 0.0f; }
 
 	// ── What helps ───────────────────────────────────────────────
 	// "Hydration and rest": an hour asleep does as much as three awake, and
 	// every 125 mL of clean water that a thirsty body takes in is worth an hour.
 	// A night in bed ends a mild illness. Worms wait for neither.
-	constexpr float RestCounts(EKind K) { return K == EKind::Queasy || K == EKind::BadFood ? 3.0f : 1.0f; }
-	constexpr float WaterCounts(EKind K, float CleanML) { return (K == EKind::Queasy || K == EKind::BadFood) && CleanML > 0.0f ? CleanML / 125.0f : 0.0f; }
+	constexpr float RestCounts(EKind K) { return K == EKind::Queasy || K == EKind::BadFood ? 3.0f : K == EKind::Fever ? 2.0f : 1.0f; }
+	constexpr float WaterCounts(EKind K, float CleanML) { return (K == EKind::Queasy || K == EKind::BadFood || K == EKind::Fever) && CleanML > 0.0f ? CleanML / 125.0f : 0.0f; }
 
 	enum class EMedicine : std::uint8_t { Other, Nullmint, Antitoxin, Antibiotic, Antiparasitic };
 	constexpr EMedicine MedicineOf(std::string_view Item)
@@ -74,7 +79,7 @@ namespace QRSick
 	// One dose against one sickness: gone, or no use.
 	constexpr bool Ends(EMedicine M, EKind K)
 	{
-		return (M == EMedicine::Nullmint && K == EKind::Queasy) || (M == EMedicine::Antibiotic && K == EKind::BadFood)
+		return (M == EMedicine::Nullmint && K == EKind::Queasy) || (M == EMedicine::Antibiotic && (K == EKind::BadFood || K == EKind::Fever))
 			|| (M == EMedicine::Antiparasitic && K == EKind::Worms);
 	}
 	// One dose against a poisoning: the severity that is left, -1 = cured.

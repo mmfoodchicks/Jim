@@ -1108,9 +1108,9 @@ void UQRCraftingWidget::RefreshFuel()
 		PowerText->SetVisibility(Power.IsEmpty() ? ESlateVisibility::Collapsed : ESlateVisibility::HitTestInvisible);
 		if (!Power.IsEmpty())
 		{
-			const bool bGood = Crafting->PowerState == uint8(QRPower::State::Powered);
+			const bool bGood = Crafting->PowerState == uint8(QRPower::State::Powered) && !Crafting->Upkeep.bBroken;
 			PowerText->SetColorAndOpacity(FSlateColor(bGood ? QRFieldUI::Ice : QRFieldUI::Dawn));
-			PowerText->SetText(FText::Format(NSLOCTEXT("QR", "BenchPowerLine", "Power: {0}"), Power));
+			PowerText->SetText(Crafting->Upkeep.bBroken ? Power : FText::Format(NSLOCTEXT("QR", "BenchPowerLine", "Power: {0}"), Power));
 		}
 	}
 	if (!FuelText || !FuelButton || !Crafting) return;

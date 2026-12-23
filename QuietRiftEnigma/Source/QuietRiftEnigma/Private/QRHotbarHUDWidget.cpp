@@ -9,6 +9,7 @@
 #include "QRHotbarComponent.h"
 #include "QRItemInstance.h"
 #include "QRItemDefinition.h"
+#include "QRKeys.h"
 #include "Blueprint/WidgetTree.h"
 #include "Components/CanvasPanel.h"
 #include "Components/CanvasPanelSlot.h"
@@ -230,7 +231,7 @@ void UQRHotbarHUDWidget::UpdateNight()
 	}
 	if (!NightLine || Line == NightShown) return;
 	NightShown = Line;
-	NightLine->SetText(FText::FromString(Line));
+	NightLine->SetText(FText::FromString(QRKeys::Say(Line)));
 	NightLine->SetVisibility(Line.IsEmpty() ? ESlateVisibility::Collapsed : ESlateVisibility::HitTestInvisible);
 }
 

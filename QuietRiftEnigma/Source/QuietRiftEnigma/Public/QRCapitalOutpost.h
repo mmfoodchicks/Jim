@@ -29,6 +29,11 @@ public:
 	float RoundCm = 600.0f;      // how wide the round is
 	int32 Number = 0;            // which of the guards, out of
 	int32 Many = 1;
+	// Beaten: away from here, for good. Whoever put them there takes them out
+	// of the world later.
+	void RunOff(const FVector& To) { Post = To; bRunsOff = true; bPeaceful = true; }
+	// This one is in charge: better than the rest, and armed. After the tier.
+	void TakeCommand();
 
 	virtual void TickComponent(float DeltaTime, ELevelTick TickType,
 		FActorComponentTickFunction* ThisTickFunction) override;
@@ -40,6 +45,7 @@ private:
 	float Stuck = 0.0f;
 	float LastHealth = -1.0f;
 	bool bGoingBack = false;
+	bool bRunsOff = false;
 };
 
 /**
@@ -120,6 +126,8 @@ private:
 	float Relief = 0.0f;            // hours towards the next one
 	float RoundCm = 600.0f;
 	double LastHours = -1.0;
+	bool bAtPeace = false;          // the capital leaves us alone (AQRFactionCamp::OnTerms)
+	bool bBossGone = false;         // whoever commanded it is dead or taken
 	bool bSettled = false;          // this world is known to have the post here
 
 	TWeakObjectPtr<AQRCharacter> Worker;

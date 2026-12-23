@@ -352,19 +352,19 @@ namespace QRRoot
 	constexpr int Sentences=4;
 	constexpr const char* Closing[int(EWay::Count)][Sentences]=
 	{
-		{"Every site on this moon is burned out or dead. Whatever it was that answered does not answer any more, and nobody will ask it again.",
+		{"Every site on this moon is burned out or dead. The count has stopped. The last reading anybody took is pinned up by the Research Bench.",
 			"","",""},
-		{"For five hours the sites lay open side by side and people read what they could. All of them keep the same count. It was running long before the first ship came down.",
-			"It answers to weight, to power, to noise and to blood, and always in the same way. Nobody could say what it is waiting for, or whether it waits.",
+		{"For five hours the sites lay open side by side and people read what they could. All of them keep the same count, and by the length of it, it was started before there were people.",
+			"It answers weight, power, noise and blood, in the same way every time. The readers disagreed about what the count is for, and wrote down both opinions.",
 			"There are gaps in the count, hours in which nothing on this moon looks up. A ship could come down in one of them, or leave.",
 			"The sites know your people now. The eyes over them no longer open when you come."},
-		{"For three hours every site you held ran at once, and the light stood over half the moon. Then they stopped, all of them in the same moment, as if something had been said.",
-			"An hour later something in the ground took up the beat again, lower and slower. Nobody can say whether that was an answer or an echo.",
+		{"For three hours every site you held ran at once, and the light stood over half the moon. Then they stopped, all of them in the same moment.",
+			"An hour later something in the ground took up the beat again, lower and slower. It has kept that beat since.",
 			"The garrisons left the sites that night and would not say what they had seen.",
-			"The sites do not sleep any more. Whoever comes to this moon after you will see it awake from a long way off, and will have to think about landing."},
-		{"In the sixth hour the sites went out, one after the other, like lamps in a house. They have not stirred since.",
-			"The static that lay under every frequency since the crash is gone. Until that night nobody had known it was not just static.",
-			"The garrisons stood about in the dark for a while and then went home.",
-			"If a ship calls now, it will be heard clearly. Nobody knows what else was turned off, or who will miss it."},
+			"The sites do not sleep any more. The glow can be seen from orbit, and the next ship will want to know what it is before it lands."},
+		{"In the sixth hour the sites went out, one after the other, the nearest first. They have not stirred since.",
+			"The static that lay under every frequency since the crash is gone. It had come from the sites the whole time.",
+			"The garrisons packed up their tents and went home.",
+			"If a ship calls now, it will be heard clearly."},
 	};
 }

@@ -21,6 +21,8 @@
 #include "Wildlife/QRWildlife_ColonyDog.h"
 #include "QRResearchComponent.h"
 #include "QRSurvivalComponent.h"
+#include "QRLandDangers.h"
+#include "QRLandRules.h"
 #include "QRSky.h"
 #include "QRUISound.h"
 #include "QRWeaponComponent.h"
@@ -507,8 +509,10 @@ void AQRCharacter::PushReticle()
 	// or the dot of a red dot sight.
 	const bool bAiming = CachedView && CachedView->IsADS();
 	const bool bDownSights = bHeldAimSights && CachedView && CachedView->GetAimAlpha() > 0.5f;
-	// The dot runs on a battery: gone while a magnetic storm is at its worst.
-	const bool bRedDot = bDownSights && bAiming && Weapon && Weapon->HasDotSight() && !QRSky::Jams(this);
+	// The dot runs on a battery: gone while a magnetic storm is at its worst
+	// and over iron ground, flickering on the ridges round it.
+	const bool bRedDot = bDownSights && bAiming && Weapon && Weapon->HasDotSight() && !QRSky::Jams(this)
+		&& QRLand::DotLit(UQRLandDangers::Pull(this, GetActorLocation()), GetWorld()->GetTimeSeconds());
 	const bool bHide = bHeldForWorldBuild || (Survival && Survival->bIsDead) || AreControlsLocked()
 		|| IsMenuBlockingHotbar() || UQRMountHusbandryComponent::RiddenBy(this)
 		|| (bDownSights && !bRedDot);

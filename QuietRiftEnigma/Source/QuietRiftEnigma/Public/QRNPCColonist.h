@@ -164,7 +164,9 @@ public:
 	// them. They took their meals along; the colony still counts them.
 	UPROPERTY(ReplicatedUsing=OnRep_Away, BlueprintReadOnly, Category="QR|Colonist") bool bAway=false;
 	UFUNCTION() void OnRep_Away();
-	bool IsOnTrip() const { return bAway || SetOutAt>0.; }
+	bool IsOnTrip() const { return bAway || SetOutAt>0. || RoutePace>0.f; }
+	// Host: on a round between two depots, times the usual walk (UQRRouteDirector).
+	float RoutePace=0.f;
 	bool CanScout(double NowHour) const;
 	void SetOut(const FVector& EdgeOfCamp,const FString& Report);
 	bool HasLeftCamp() const;    // at the edge, or long enough on the way there
@@ -216,7 +218,7 @@ public:
 	bool GaveNotice() const { return Career.LeaveAtHour>0.; }
 	bool IsLeaving() const { return Career.LeaveAtHour<0.; }
 	FString LeaveReason() const;
-	// "Mara wants to leave tonight", for the HUD; empty while nobody does. Server.
+	// "Tumelo wants to leave tonight", for the HUD; empty while nobody does. Server.
 	static FString LeaverNotice(const UObject* WorldContext);
 	// Warnings, changes of mind and the night itself. From AdvanceTeams.
 	static void CheckLeavers(UWorld* World);

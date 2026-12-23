@@ -122,6 +122,15 @@ for item in ("WPN_STONE_AXE", "TOL_STONE_PICK", "MAT_GLASSBARK_LOG"):
     check(max(int(stats[item]["GridW"]), int(stats[item]["GridH"])) <= int(sling["ContW"]), "%s does not fit the sling" % item)
 check(float(stats["MAT_GLASSBARK_LOG"]["MassKg"]) * 3 < CARRY_KG, "three logs are more than a person carries")
 
+# The sentence on the card: every item has one, short, without developers' words.
+texts = {r["ItemId"]: r["Text"] for r in csv.DictReader(open(os.path.join(DATA, "DT_ItemText.csv"), encoding="utf-8-sig", newline=""))}
+for item in stats:
+    text = texts.get(item, "")
+    check(8 <= len(text) <= 230, "%s: no text for its card, or one that is too long" % item)
+    check(not re.search(r"\u2014|auto-seeded|[A-Z]{3,}_[A-Z]|\btier\b|x\d", text), "%s: a note for developers on the card: %s" % (item, text))
+for item in texts:
+    check(item in stats, "%s has a text but no numbers" % item)
+
 if fails:
     print("%d problem(s):" % len(fails))
     for f in fails:

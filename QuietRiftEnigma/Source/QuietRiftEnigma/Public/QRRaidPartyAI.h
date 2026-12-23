@@ -92,6 +92,23 @@ public:
 	UPROPERTY(BlueprintReadOnly, Category = "QR|Raid")
 	bool bCampLeader = false;
 
+	// At home and with no quarrel (UQRCampPeople): looks for nobody until hurt.
+	bool bPeaceful = false;
+	// Fires from afar without being on a raid.
+	bool bMarksman = false;
+	// Somebody at peace was struck by a player.
+	TFunction<void(AActor*)> Crossed;
+	// The one in charge of a post or a garrison.
+	bool bCommands = false;
+	// Whose people these are, when they are out on no raid (a camp's id).
+	FName Serves;
+	// Hurt and alone, they have made up their mind once (UQRCaptiveDirector).
+	bool bThought = false;
+	// They put the gun down: whoever posted them has one less.
+	TFunction<void()> GaveUp;
+	// Out of the fight for good, without dying. The body goes right after.
+	void StepDown();
+
 	// 2D distance from CampOrigin that counts as "home" on retreat. Set
 	// by the camp to clear its mesh (the old 300 cm sat inside it).
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "QR|Raid")
@@ -146,6 +163,13 @@ public:
 	static QRDefence::Tier TierOf(EQRRaidExperienceTier Tier) { return static_cast<QRDefence::Tier>(static_cast<uint8>(Tier)); }
 	// Out on a raid. A guard at a post of the capital is not.
 	bool IsRaiding() const { return RaidSerial > 0; }
+	// Whom they are after now.
+	AActor* Foe() const { return CurrentTarget.Get(); }
+	// Turn on whoever did it, as when hit: a shout, or the owner's own filter.
+	void HurtBy(AActor* Causer) { NoteHurtBy(Causer); }
+	// Somebody who would do ours harm: raiders and foreign guards, but not the
+	// guards of a camp that leaves us alone.
+	static bool IsFoe(const AActor& Who);
 	bool IsLaden() const { return SackKg() > 0.0f; }
 	float SackKg() const;
 	// Still up, still after goods and with an empty sack.
@@ -197,6 +221,7 @@ private:
 	// happened. Installed as the owner's survival damage filter.
 	void NoteHurtBy(AActor* Causer);
 	double AggroUntil = 0.0;
+	float ThinkTimer = 0.5f;
 	bool bHurtHooked = false;
 
 	class UQRCampSimComponent* FindSourceSim() const;
