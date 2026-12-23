@@ -30,6 +30,7 @@ When a line changes, update it here in the same commit.
 - [x] 2.5 **World edge**: dust and wind that get worse towards the rim, a wall nobody passes, and nobody falls out of the world any more (report 32).
 - [x] 2.7 **Caves you can walk into**: eight a world, ore in the walls, a roof that creaks and falls, timber frames, falls to dig away, bad air, something at the far end (report 35).
 - [x] 2.8 **Light to carry**: a resin torch in the hand, a headlamp in the pack, switched with L, seen by others (report 36).
+- [x] 2.9 **32 notes to find**, readable in the journal, and **the side a hit came from** on the screen (report 37).
 - [x] 2.6 A way on foot from the start to every depth and every kind of land is looked for when the world is made (report 32).
 
 ## 3. Food, plants and animals
@@ -88,4 +89,34 @@ When a line changes, update it here in the same commit.
 - [ ] 8.2 Real terrain (Landscape import) and World Partition. Needs an Unreal build to prove anything.
 - [ ] 8.3 ATLAS held terminal: parked by the user.
 
-Left out on purpose: body temperature (user: "Later").
+## 9. The last sweep of the design texts (23 December 2026)
+
+Details, sources and proposals: `Audits/2026-12-22/38_last_sweep.md`.
+
+- [ ] 9.1 **Difficulty**: a difficulty setting.
+- [ ] 9.2 **Lying prone**: lying prone.
+- [ ] 9.3 **Downed in co-op, lost days**: co-op downed state: a team-mate gets you up, bleeding out, and a lost day when all are down.
+- [ ] 9.4 **Changing the keys, controller**: changing the keys, and playing with a controller.
+- [ ] 9.5 **Voss comes himself**: voss never comes himself: the Concordat's anger is counted and read by nothing.
+- [ ] 9.6 **Dangerous country**: dangerous country is only dangerous when the weather is bad.
+- [ ] 9.7 **Wrecks picked clean**: others reach the wrecks first: sites get picked clean as days pass.
+- [ ] 9.8 **Spare magazines**: spare magazines are not things.
+- [ ] 9.9 **Water for the colony**: the colony never needs water.
+- [ ] 9.10 **Traits and former trades**: personal traits and former trades of colonists.
+- [ ] 9.11 **What the camp stands for**: what people believe in, and what the camp stands for, has no effect inside the camp.
+- [ ] 9.12 **Conditions of heads, memorial**: a leader's bad days: the named leader conditions.
+- [ ] 9.13 **Illness that spreads, sickbed, latrine**: sickness does not come from dirt, crowding or a sick neighbour, and there is no sick room.
+- [ ] 9.14 **Homes that differ**: housing is a yes or no: no better beds, no comfort.
+- [ ] 9.15 **People to find, people drawn to the camp**: no people out in the world to find, and nobody drawn by a camp that does well.
+- [ ] 9.16 **Small studies: a choice of three**: small studies are a fixed shop list, not a choice of three.
+- [ ] 9.17 **Camps with people in them, the capital and Voss**: other camps and the capital are empty: nobody lives in them, nobody defends them.
+- [ ] 9.18 **Prisoners, captives, commanders**: prisoners, captives to free, people who surrender, commanders to capture or win over.
+- [ ] 9.19 **Stairs, ladder, better walls in place**: no stairs or ladder for the upper floor, and no piece can be upgraded.
+- [ ] 9.20 **Wear and breakdown of machines**: machines, benches and power pieces wear and break down (maintenance debt).
+- [ ] 9.21 **Routes between depots, animals in harness, cart**: nobody hauls between distant places by themselves.
+- [ ] 9.22 **Trial beds, more crops**: only two crops: trial beds for unknown plants, then growing the safe ones.
+- [ ] 9.23 **Five plants, three that act**: five plants of the design do not exist, and three existing ones do not do what they should.
+- [ ] 9.24 **Posts that wake again, camps that found, move and join**: other camps do nothing to each other and never move, grow a second place or dig in.
+- [ ] 9.25 **Four more kinds of place**: four kinds of place are never put in the world: rover bay wreck, comms relay, pod banks, abandoned structures.
+
+Left out on purpose: body temperature (user: "Later"); camps that raid each other (user, 2026-12-10); a rover to drive (needs a vehicle model and a play test first).

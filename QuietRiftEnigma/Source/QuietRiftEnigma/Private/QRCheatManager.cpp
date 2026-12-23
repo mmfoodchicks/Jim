@@ -9,6 +9,7 @@
 #include "QRFactionCamp.h"
 #include "QRCampSimComponent.h"
 #include "EngineUtils.h"
+#include "QRPaperDirector.h"
 #include "QRPredatorDirector.h"
 #include "QRRemnantSite.h"
 #include "QRStoryDirector.h"
@@ -292,6 +293,18 @@ void UQRCheatManager::QRObscura(int32 Leads)
 #if !UE_BUILD_SHIPPING
 	const AQRGameMode* Mode = GetWorld() ? GetWorld()->GetAuthGameMode<AQRGameMode>() : nullptr;
 	if (UQRStoryDirector* Story = Mode && Mode->MissionDirector ? Mode->MissionDirector->GetStory() : nullptr) Story->GiveLeads(Leads);
+#endif
+}
+
+void UQRCheatManager::QRPapers(int32 Row)
+{
+#if !UE_BUILD_SHIPPING
+	UQRPaperDirector* Keeper = GetWorld() ? GetWorld()->GetSubsystem<UQRPaperDirector>() : nullptr;
+	if (!Keeper) return;
+	UE_LOG(LogTemp, Warning, TEXT("[QRCheat] Notes\n%s"), *Keeper->Report());
+	AQRCharacter* Chr = GetLocalCharacter(GetPlayerController());
+	FVector Where;
+	if (Row >= 0 && Chr && Keeper->PlaceOf(Row, Where)) Chr->TeleportTo(Where + FVector(0.0, 0.0, 200.0), Chr->GetActorRotation());
 #endif
 }
 

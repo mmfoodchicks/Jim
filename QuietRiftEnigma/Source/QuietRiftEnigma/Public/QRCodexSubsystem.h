@@ -87,6 +87,8 @@ public:
 	void RecordFlora(FName Id, const FText& Name, const FText& Notes);
 	// A Remnant site somebody studied: known from then on, with these notes.
 	void RecordRemnant(FName Id, const FText& Name, const FText& Notes);
+	// A note somebody found and read (UQRPaperDirector): where it was. The words are in QRPaperRules.h.
+	void RecordPaper(FName Id, const FText& Name, const FText& Where);
 
 	void ExportEntries(TArray<FQRCodexEntrySaveData>& Out) const;
 	void ImportEntries(const TArray<FQRCodexEntrySaveData>& In);

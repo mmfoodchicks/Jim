@@ -391,6 +391,7 @@ void UQRColonyBoardComponent::GetLifetimeReplicatedProps(TArray<FLifetimePropert
 	DOREPLIFETIME(UQRColonyBoardComponent, Quests);
 	DOREPLIFETIME(UQRColonyBoardComponent, Wishes);
 	DOREPLIFETIME(UQRColonyBoardComponent, Grids);
+	DOREPLIFETIME(UQRColonyBoardComponent, Papers);
 }
 
 UQRColonyBoardComponent* UQRColonyBoardComponent::Get(const UObject* WorldContext)

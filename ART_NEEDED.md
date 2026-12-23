@@ -182,6 +182,7 @@ canopy, the moon and Jupiter as seen from orbit. Names and rules:
 | Dust storm, vent rumble, magnetic hum, ice fog, the wind before a storm | one wind loop for all; heat has none |
 | A bell for a drill, about 1 s | the raid alarm |
 | A cave: dripping water, a roof that creaks, stones, the fall | a door creak, one rock, large debris and an explosion, pitched down; no dripping |
+| Taking up and unfolding a sheet of paper (0.5 s) | nothing |
 | A torch: catching fire, crackling, going out | one whoosh; no crackle |
 | Burst of a mounted gun; motor of a sentry turret | one ordinary shot for each burst; no motor |
 | A call for each animal, warning sounds for hunters | shared pack sounds |

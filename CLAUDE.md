@@ -23,8 +23,13 @@ scoped tight. The user pays for every agent; no fan-outs beyond these four.
 report per area with what changed, what is open and a PIE check list.
 **Direction (user, 2026-12-22, repeated 2026-12-23): code the whole game before
 any more art. No models, no textures, no Blender, not even a check render: it
-"absolutely kills our usage". When ALL the code is done, stop and ask the user
-for a directive about art and models; do not start on them by yourself.**
+"absolutely kills our usage".**
+**Art directive (user, 2026-12-23 ~16:08 UTC), for when ALL the code is done:** two
+Opus, the main session included, make the models, photorealistic. First look for a
+repo or free pack that has what is needed and works with the game (licence checked,
+credited in `ART_CREDITS.md`), and edit it to fit; only if there is none, make it in
+Blender or with whatever service it takes. One Fable agent is REVIEW ONLY: it looks
+at the models and checks looks, physics and hit boxes, and edits nothing.
 What is left to write is in `CODE_BACKLOG.md` (tick a line in the commit
 that closes it); every missing model or sound goes into `ART_NEEDED.md`
 with its stand-in. ATLAS is parked
@@ -660,7 +665,8 @@ Genuinely-missing gaps, in priority order (see §N of
     and raids that steal (23); weather (24); workshop, dismantling, rough and
     match rounds (26); character creator, Wash Stand, Map Eyepiece (30);
     world edge (32); the pod (34); caves with ore and a roof that falls (35);
-    torch and headlamp on L (36). Numbers are reports in
+    torch and headlamp on L (36); notes to find and the side a hit came
+    from (37). Numbers are reports in
     `Audits/2026-12-22/`. Next: the first Unreal build and play test, terrain.
 
 Build-blockers (urgent — gameplay fails without these):

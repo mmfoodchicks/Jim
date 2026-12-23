@@ -129,6 +129,10 @@ public:
 		bReticle=bShow; ReticleSpread=SpreadDegrees; bReticleRedDot=bRedDot;
 	}
 
+	// Something hit this player from there: a mark on that side of the middle
+	// of the screen, which turns with the view and fades (QRHitSide.h).
+	void NoteHit(const FVector& From, float Amount);
+
 	// Notification system for transient on-screen messages. Drawn by the
 	// HUD itself (top-centre, newest last) so toasts show without any WBP;
 	// a designer HUD can turn bDrawNativeToasts off and render its own.
@@ -177,6 +181,9 @@ private:
 	float ReticleSpread=-1.f;
 	bool bReticleRedDot=false;
 	void DrawReticle();
+	struct FHitMark { FVector From=FVector::ZeroVector; double At=0.0; float Weight=0.f; };
+	TArray<FHitMark> HitMarks;
+	void DrawHitMarks();
 	FString BuildLabel, BuildStatus, BuildCost;
 	bool bBuildReady=false;
 	FString StudyLabel;

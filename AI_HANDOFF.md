@@ -44,6 +44,7 @@ First commit `4a068968`; everything on the branch after `0099a3c3` (the last bui
 | World's edge, half-done work | Dust and wind at the rim, a net under the ground, half-chopped trees and half-butchered bodies saved | [32](Audits/2026-12-22/32_world_leftovers.md) |
 | Finding the way, storms | People walk round walls and rocks and through doors; they go under a roof in a storm and see less in it | [33](Audits/2026-12-22/33_finding_the_way.md) |
 | Caves, carried light | Eight hollow rocks a world with rooms, ore, a roof that falls, timber frames; a resin torch and a headlamp on L | [35](Audits/2026-12-22/35_caves.md), [36](Audits/2026-12-22/36_carried_light.md) |
+| Notes, hit direction | 32 notes, logs and orders at wrecks, caves, posts and sites, readable in the journal; an arc on the side a blow came from | [37](Audits/2026-12-22/37_notes_and_hits.md) |
 | Editor scripts | One button, `qr_update.py`; stale scripts listed as such | [07](Audits/2026-12-22/07_editor_scripts.md) |
 
 **Rules to keep:**

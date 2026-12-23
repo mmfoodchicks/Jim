@@ -1,4 +1,5 @@
 #include "QRCharacter.h"
+#include "QRColonyBoardComponent.h"
 #include "QRNoise.h"
 #include "QRBuildModeComponent.h"
 #include "QRCarriedLightComponent.h"
@@ -87,9 +88,47 @@ void AQRCharacter::Client_NotifyHUD_Implementation(const FText& Message, uint8 N
 	RedrawBarSoon();
 }
 
+void AQRCharacter::Client_OpenJournalAt_Implementation(FName Page)
+{
+	OpenJournalAt(Page, 15);
+}
+
+void AQRCharacter::OpenJournalAt(FName Page, int32 Tries)
+{
+	UWorld* World = GetWorld();
+	if (!World || !IsLocallyControlled()) return;
+	// A guest's copy of the list comes a moment after the call.
+	const UQRColonyBoardComponent* Board = UQRColonyBoardComponent::Get(this);
+	const bool bHere = Board && Board->Papers.ContainsByPredicate([Page](const FQRPaperNote& Note) { return Note.Id == Page; });
+	if (!bHere && Tries > 0)
+	{
+		TWeakObjectPtr<AQRCharacter> WeakThis(this);
+		FTimerHandle Later;
+		World->GetTimerManager().SetTimer(Later, FTimerDelegate::CreateLambda([WeakThis, Page, Tries]()
+		{
+			if (AQRCharacter* Self = WeakThis.Get()) Self->OpenJournalAt(Page, Tries - 1);
+		}), 0.15f, false);
+		return;
+	}
+	LastStudyId = Page;
+	// Not over another screen, and nobody reads while being shot at.
+	const bool bBusy = GetTopOpenModal() || World->GetTimeSeconds() - LastHurtAt < 8.0 || (Survival && Survival->bIsDead);
+	if (bBusy) ShowNote(NSLOCTEXT("QRPaper", "Kept", "Note taken    /    K  Read it"), EQRNote::Good);
+	else OnCodexPressed();
+}
+
 void AQRCharacter::Client_OwnBlow_Implementation(float RadiusCm)
 {
 	QRNoise::Struck(this, FMath::Clamp(RadiusCm, 0.0f, 100000.0f));
+}
+
+void AQRCharacter::Client_HitFrom_Implementation(FVector_NetQuantize From, float Amount)
+{
+	const UWorld* World = GetWorld();
+	const APlayerController* PC = Cast<APlayerController>(GetController());
+	if (!World || !PC) return;
+	if (!HasAuthority()) LastHurtAt = World->GetTimeSeconds();   // the host knows already, and by whom
+	if (AQRHUD* HUD = Cast<AQRHUD>(PC->GetHUD())) HUD->NoteHit(From, Amount);
 }
 
 void AQRCharacter::ShowNote(const FText& Message, EQRNote Note)

@@ -151,6 +151,16 @@ struct FQRLegacyBoard
 	}
 };
 
+// A note somebody found and read: the row of QRPaperRules.h, and where it lay.
+USTRUCT()
+struct FQRPaperNote
+{
+	GENERATED_BODY()
+
+	UPROPERTY() FName Id;
+	UPROPERTY() FString Where;
+};
+
 /**
  * The colony's public record, on the game state so it reaches guests.
  * Written by the mission director once a second on the server; the
@@ -192,6 +202,8 @@ public:
 
 	// Side quests that wait for an answer (UQRMissionQuests, UQRMissionSheetWidget).
 	UPROPERTY(Replicated) TArray<FQRQuestNote> Quests;
+	// Notes and logs that were found and read, in the order of QRPaperRules.h (UQRPaperDirector).
+	UPROPERTY(Replicated) TArray<FQRPaperNote> Papers;
 	// Every grid: what it makes, needs and lacks (UQRPowerGridSubsystem, UQRPowerSheetWidget).
 	UPROPERTY(Replicated) TArray<FQRGridNote> Grids;
 

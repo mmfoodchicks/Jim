@@ -2915,6 +2915,12 @@ float AQRCharacter::FilterIncomingDamage(float Amount, AActor* DamageCauser)
 		LastHurtBy = DamageCauser;
 		LastHurtAt = Now;
 		if (Inventory) Inventory->BreakReach(true);
+		// Swarms bite every frame; one mark says it all.
+		if (Now - LastHitToldAt >= 0.15 && Cast<APlayerController>(GetController()))
+		{
+			LastHitToldAt = Now;
+			Client_HitFrom(DamageCauser->GetActorLocation(), Amount);
+		}
 	}
 
 	// Hit feedback. Rate-limited: hazard zones and the fogleech swarm

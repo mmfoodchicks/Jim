@@ -56,6 +56,8 @@ public:
 
 	static bool IsMinorArchetype(FName Archetype);
 	static FText ArchetypeDisplayName(FName Archetype);
+	// Bore Eight came down here.
+	bool HoldsBore() const { return AssemblySet != 0; }
 	static void GetClusterSpec(FName Archetype, TArray<FQRMinorPOIClusterEntry>& Out);
 
 	// Bore Eight's host: the first RazorstoneRidge in the POI plan (fixed

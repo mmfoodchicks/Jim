@@ -1,10 +1,12 @@
 #include "QRHUD.h"
+#include "QRHitSide.h"
 #include "Blueprint/UserWidget.h"
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
 #include "Engine/Font.h"
 #include "Engine/World.h"
 #include "Camera/PlayerCameraManager.h"
+#include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
 
 namespace QRHudText
@@ -241,6 +243,54 @@ void AQRHUD::DrawReticle()
 	Mark(CX-Thin*.5f,CY+Gap,Thin,Long);
 }
 
+void AQRHUD::NoteHit(const FVector& From, float Amount)
+{
+	const UWorld* World=GetWorld();
+	if (!World || Amount<=0.f) return;
+	const FVector Me=PlayerOwner && PlayerOwner->GetPawn() ? PlayerOwner->GetPawn()->GetActorLocation() : From;
+	const double Now=World->GetTimeSeconds();
+	const float Weight=float(QRHitSide::Weight(Amount));
+	// Another blow from the same side refreshes the mark that is there.
+	for (FHitMark& Mark : HitMarks)
+		if (QRHitSide::SameSide(Mark.From.X-Me.X,Mark.From.Y-Me.Y,From.X-Me.X,From.Y-Me.Y))
+		{
+			Mark={From,Now,FMath::Max(Weight,Mark.Weight)};
+			return;
+		}
+	if (HitMarks.Num()>=QRHitSide::Most) HitMarks.RemoveAt(0);
+	HitMarks.Add({From,Now,Weight});
+}
+
+void AQRHUD::DrawHitMarks()
+{
+	const UWorld* World=GetWorld();
+	const APawn* Me=PlayerOwner ? PlayerOwner->GetPawn() : nullptr;
+	if (!World || HitMarks.IsEmpty()) return;
+	const double Now=World->GetTimeSeconds();
+	HitMarks.RemoveAll([Now](const FHitMark& Mark) { return QRHitSide::Fade(Now-Mark.At)<=0.0; });
+	if (!Me || !PlayerOwner->PlayerCameraManager) return;
+	const double Yaw=PlayerOwner->PlayerCameraManager->GetCameraRotation().Yaw;
+	const float CX=Canvas->ClipX*.5f, CY=Canvas->ClipY*.5f, Radius=Canvas->ClipY*float(QRHitSide::RadiusShare);
+	const float S=FMath::Clamp(Canvas->ClipY/1080.f,.75f,2.f);
+	for (const FHitMark& Mark : HitMarks)
+	{
+		const FVector To=Mark.From-Me->GetActorLocation();
+		const double Side=QRHitSide::BearingDeg(To.X,To.Y,Yaw), Wide=QRHitSide::HalfWidthDeg(Mark.Weight);
+		const float Seen=float(QRHitSide::Fade(Now-Mark.At));
+		constexpr int32 Pieces=9;
+		// Thick in the middle and thin at both ends, dark underneath so it reads on snow.
+		for (int32 Pass=0; Pass<2; ++Pass)
+			for (int32 I=0; I<Pieces; ++I)
+			{
+				const double A=FMath::DegreesToRadians(Side-Wide+2.0*Wide*I/Pieces), B=FMath::DegreesToRadians(Side-Wide+2.0*Wide*(I+1)/Pieces);
+				const float Bulge=1.f-FMath::Abs((I+.5f)/Pieces*2.f-1.f);
+				const float Thick=(2.f+(4.f+5.f*Mark.Weight)*Bulge)*S+(Pass==0 ? 3.f*S : 0.f);
+				DrawLine(CX+float(FMath::Sin(A))*Radius,CY-float(FMath::Cos(A))*Radius,CX+float(FMath::Sin(B))*Radius,CY-float(FMath::Cos(B))*Radius,
+					Pass==0 ? FLinearColor(0.f,0.f,0.f,.30f*Seen) : FLinearColor(.86f,.10f,.05f,.80f*Seen),Thick);
+			}
+	}
+}
+
 void AQRHUD::DrawHUD()
 {
 	Super::DrawHUD();
@@ -249,6 +299,7 @@ void AQRHUD::DrawHUD()
 	UFont* Font = GEngine ? GEngine->GetMediumFont() : nullptr;
 
 	DrawReticle();
+	DrawHitMarks();
 
 	// Interact prompt, just under the crosshair.
 	if (!BuildLabel.IsEmpty())

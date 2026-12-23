@@ -16,7 +16,7 @@ Legend: ✅ shipped · 🟡 partial · 🔧 scaffolded only · ❌ missing
 
 | GDD item | Implementation | Status |
 |---|---|---|
-| Setting: Jovian moon, 2057 crash | Codified in `GAME_OVERVIEW.md`; no in-game lore plumbing | 🔧 |
+| Setting: Jovian moon, 2057 crash | Told on board, in the pod and in the journal: standing pages on the ship, the moon and its people, and 32 notes to find (report 37) | ✅ |
 | Opening pod sequence (MQ_000 Cryo Wake) | Prologue ship scene (`AQRPrologueDirector`, `L_Prologue_Ship`), then the wake inside cradle 614 on the surface: lid release, kit bag, bleeding, daylight, title, flares (`AQRSurfaceWake`, 2026-12-23, report 34). Open: sound, staging, ship models | 🟡 uncompiled |
 | Endings | Five: settle, rescue by beacon, escape craft, Root Cause (understand, provoke or quiet the Remnant sites; `QRRootCauseRules.h`, report 28), and Collapse, a colony nobody lives in any more (`UQRLegacyDirector`, report 31). Each has a written record, and the game goes on (2026-12-23) | 🟡 uncompiled |
 | Main questline (30 missions) | `UQRStoryDirector` + `QRStoryRules.h`: all 30 playable, read from the live world, shown in the tracker and the journal's Story section for host and guest (reports 12, 17, 28) | 🟡 2026-12-23, uncompiled |
@@ -34,10 +34,10 @@ Legend: ✅ shipped · 🟡 partial · 🔧 scaffolded only · ❌ missing
 | Macro terrain generation pipeline | `qr_generate_heightmap.py` bakes a heightmap + per-biome ground weightmaps from the cell grid; Landscape import is editor-assisted | 🟡 |
 | Macro / Micro / Habitat / Context biome tag layering | `FQRWorldCell` carries MacroBiome + MicroBiome + HabitatFlags + DepthBand per cell | ✅ |
 | Canonical biome list (BasaltShelf, WindPlains, WetBasins, etc.) | All 14 created by `qr_seed_biome_profiles.py`; the subsystem assigns them per depth band | ✅ |
-| Traversal validation from PlayerStart to each depth band | None | ❌ |
+| Traversal validation from PlayerStart to each depth band | Checked after the build; a way on foot to each band or a warning in the log (report 32) | ✅ |
 | Depth-band gating (surface → mid → deep → remnant) | `EQRDepthBand` per cell in concentric rings; gameplay gating on the band is partial | 🟡 |
 | Place order: Remnant → faction capital → wrecks → minor POIs → fauna | `UQRWorldGenSubsystem::PlacePOIs` + `AQRWorldGenSpawner` place in canonical order. v1 (2026-12-10): crashes retry until placed with same-family spacing scaled to the map and a 300 m keep-out around the surface start (`GetSurfaceStartXY`); remnant spacing fits the Remnant band. On a 16 km map the old rules never placed the CommandBridge (the only `TOL_MED_KEY` source); v0 worlds get it back through an append-only repair pass. Fauna loads the `FR_<Biome>` rules at runtime with an alias table for biomes that have none . Minor POIs spawn as `AQRMinorPOIActor` landmarks (Razorstone Ridge, Thermal Vent Field, Flooded Sinkhole, Ice Tunnel, Meteor Impact Field -- formerly "SurveyMarker"); their themed node clusters are resource-streamer slots | ✅ |
-| Navmesh + chunk IDs + discovery + save deltas | World partition / save deltas: missing | ❌ |
+| Navmesh + chunk IDs + discovery + save deltas | Harvested plants, ore, trees and bodies saved by chunk; the map keeps what was seen. World Partition itself: open (backlog 8.2) | 🟡 |
 
 **Worldgen Phase 1 + 2 are built** (post-dates the 2026-05-15 audit).
 `UQRWorldGenSubsystem` generates the biome-tagged cell grid + POI plan;
@@ -98,14 +98,14 @@ Ironbrine Cups / (+ trees above).
 |---|---|
 | `DT_Species_Flora.csv` exists w/ 9 plants (Smokebark, Blackstem, etc.) | 🟡 legacy names from pre-v1.5 |
 | Item definitions for each as `UQRItemDefinition` | 🟡 `qr_seed_master_items.py` (2026-12-10) creates every missing `DT_Items_Master` row; run it in the editor |
-| Edibility state machine (Unknown → Observed → Sampled → Researched) | `EQREdibilityState` enum exists; no UI / state advance code | 🔧 |
+| Edibility state machine (Unknown → Observed → Sampled → Researched) | Study, taste, wait, test at a bench; shared by the whole camp (report 20) | ✅ |
 
 ### Fauna (Visual World Bible §6, ~17 animals + 9 predators + 4 mounts)
 
 | GDD species | Implementation |
 |---|---|
 | Pebble Skitter, Gleam Larver, Shardback Grazer, Silt Strider, Pillarback Hauler, Basin Treader, Nestweaver Drifter, Milkbladder Herdling, Bone Lantern, Latchfin Mite, Crackrunner | 🟡 All eleven have C++ actors with AI and live in their biomes; the last seven came 2026-12-22 (uncompiled, report 14) |
-| Ridge Courser, Vaultback Dray, Tetherback Packgrazer (mounts) | 🟡 Courser and Dray: feeding, taming, stress, riding, carry weight, saved (2026-12-22, uncompiled). Tetherback: tamed the same way, led, never ridden, carries 180 kg, unloads into a depot, load saved (report 14). No saddle, harness, pens or hauling routes |
+| Ridge Courser, Vaultback Dray, Tetherback Packgrazer (mounts) | 🟡 Courser and Dray: feeding, taming, stress, riding, carry weight, saved (2026-12-22, uncompiled). Tetherback: tamed the same way, led, never ridden, carries 180 kg, unloads into a depot, load saved (report 14). Saddles, packs, barding, pens, breeding and milk since 2026-12-23 (report 25). No hauling routes of their own |
 | Suture Wisp, Needle Maw, Drift Stalker, Vane Rippers, Glassjaw Cluster, Silt Hounds, Trench Diggers, Carrion Choir, Fogleech Swarm, Ironstag Stalker, Shellmaw Ambusher (predators) | 🟡 Ten of eleven driven by `AQRWildlifeAIController`: Suture Wisp, Needle Maw, Drift Stalker, Vane Rippers, Glassjaw Cluster, Silt Hounds, Trench Diggers, Fogleech Swarm, Ironstag Stalker, Shellmaw Ambusher (plus Hookjaw Stalker). Carrion Choir is a form of `AQRScavengerFlight` |
 | `AQRWildlifeActor` placeholder for everything | Only a place marker since 2026-12-23: old maps still hold one, and it becomes a real animal when the world starts. 30 species classes derive from `AQRWildlifeBase` |
 | `DT_Species_Wildlife.csv` with 9 placeholder rows | 🟡 legacy names |
@@ -114,7 +114,7 @@ Ironbrine Cups / (+ trees above).
 
 **Elite variants** (Mawcap Bloom Prime, Pillarback Titan, Ridge Courser
 Stormline, Vaultback Dray Bastion, Suture Wisp Prime, Vane Rippers
-Galepack, Trench Diggers Sapper): ❌ no system.
+Galepack, Trench Diggers Sapper): ✅ `QREliteRules.h`, `QRWildlife_Elites.cpp` (report 25).
 
 ---
 
@@ -154,7 +154,7 @@ Galepack, Trench Diggers Sapper): ❌ no system.
 | Canteen + purification (2026-12-10) | `EQP_CANTEEN` (1 L, `LiquidCapacityML`); instance `LiquidML` / `bLiquidSafe` saved since v9. F at a pool fills it (safe only with an `EQP_WATER_FILTER` carried; brine refused without one); use-held drinks; F at a fire station boils; Filter Pellets Pouch purifies. Survival New Game starts with one canteen, 500 mL safe. Hotbar + inspect show "600 mL, unsafe" | ✅ |
 | Death + respawn flow | `OnDied` → `AQRGameMode::HandlePlayerDied` → death screen → timer → `RestartPlayer` | ✅ Post |
 | Injuries (Bleed / Fracture / Infection / Burn / Hypothermia / Heatstroke) | `EQRInjuryType` enum + `AddInjury / TreatInjury` | ✅ |
-| Food edibility state machine | Studying a species and researching food basics clear it; labels in the journal and item menu. No per-food sampling action | 🟡 |
+| Food edibility state machine | See above: `UQRFoodLore`, tasting a crumb, tests, poison that differs by world (report 20) | ✅ |
 | Status tags (Bleeding / Hungry / etc.) | `FGameplayTagContainer ActiveStatusTags` | ✅ |
 
 ### Combat
@@ -170,7 +170,7 @@ Galepack, Trench Diggers Sapper): ❌ no system.
 | Reload anim notify | `UQRReloadFinishNotify` | ✅ Post |
 | Long-range scope / optics (v8 patch) | `UQRFPViewComponent::ScopeZoomMultiplier`, 4X to 16X, `UQRScopeOverlayWidget` | ✅ |
 | Attachments | Nine parts fit real slots per gun from the item menu, stay on the gun when dropped, saved v16 (2026-12-22) | 🟡 uncompiled |
-| Ammo types (Standard / Dirty / Match) | Arrow and bolt types (T cycles, stamped per shot). `DirtyAmmoFoulingMult` exists; no dirty or match cartridges as items | 🟡 |
+| Ammo types (Standard / Dirty / Match) | Rough, good and match rounds as they were made, arrow and bolt types with an effect (report 26) | ✅ |
 
 ### Build mode
 
@@ -219,10 +219,10 @@ Galepack, Trench Diggers Sapper): ❌ no system.
 | Leader component (Aptitudes + Morale + Issues) | `UQRLeaderComponent` + `FQRLeaderSaveData` | ✅ |
 | Faction component | `UQRFactionComponent` | ✅ |
 | Dialogue | `UQRDialogueComponent` + `UQRDialogueWidget` + pronoun substitution | ✅ |
-| AI Behavior Tree | None | ❌ |
-| Worker / labor scheduling (assignment by role-fit) | QRDepartment and QRHaulerComponent schedule physical routes and apply specialty, mood, XP and leadership. Detailed needs and work mistakes remain open. | 🟡 |
-| Hauling / depot pull (auto-move stockpile → station) | AQRDepotActor to AQRCraftingBench via real worker packs. Pull radius for wall repairs. Category-specific storage and caravan routes remain open. | 🟡 |
-| Civilian raid response (panic / fight / hide) | QRCivilianReactionComponent interrupts work and takes movement control. | 🟡 |
+| AI Behavior Tree | By design none: animals, colonists, raiders and guards run on state machines in C++ | ✅ (other way) |
+| Worker / labor scheduling (assignment by role-fit) | Departments, specialties, tiredness, mistakes, XP, heads that move idle hands (reports 21, 33) | ✅ |
+| Hauling / depot pull (auto-move stockpile → station) | Real worker packs, depots by kind of goods, demand from the benches (report 21). Caravans between camps: open | 🟡 |
+| Civilian raid response (panic / fight / hide) | By morale; rally points, safe rooms, racks and lockers (report 23) | ✅ |
 | Leader directives → side missions | `QRLeaderDirectives.cpp` + `DT_LeaderDirectiveBindings.csv` offer 99 of the sheet's 124 directives (the other 25 have a reason each in `Audits/2026-12-21/leader_directives_coverage.md`), plus the QRWorkOrders work orders. Saved v16 | 🟡 uncompiled |
 
 ---
@@ -232,11 +232,11 @@ Galepack, Trench Diggers Sapper): ❌ no system.
 | GDD item | Implementation | Status |
 |---|---|---|
 | Vanguard Concordat as hardcoded mega-faction | `AQRVanguardColony` actor (located by class) | ✅ |
-| Satellite outposts (rings of difficulty) | `AQRSatelliteOutpost` exists in code but nothing spawns it, and nothing can destroy one | ❌ |
-| Raid scheduler (weather-aware, base-aware) | Removed 2026-12-10 (dead code). Raids come from `UQRCampSimComponent` on every `AQRFactionCamp`, including the Concordat garrison (`Camp_Concordat`), aimed at the colony anchor; `AreConditionsFavorable` counts an active weather event | 🟡 (no base-defence scoring) |
-| Faction contracts (DT_MissionsFactionContracts) | Data row exists; no contract system | 🟡 |
+| Satellite outposts (rings of difficulty) | Up to eight posts round the capital, guarded; each one lost makes raids rarer or smaller (report 17) | ✅ |
+| Raid scheduler (weather-aware, base-aware) | From every camp's sim: weather, the camp's defence score, spoils; parties choose their target and steal (reports 23, 24) | ✅ |
+| Faction contracts (DT_MissionsFactionContracts) | 24 contracts of other camps (report 27) | ✅ |
 | Hostility decay + cooldowns | `VanguardConcordat->AdvanceTime` ticked from GameMode | ✅ |
-| Voss as leader (Fanatic-tier guard) | Lore only | 🔧 |
+| Voss as leader (Fanatic-tier guard) | Leads the Concordat; speaks through his standing orders, found at the posts, and has a page in the journal (report 37). Never met in person | 🟡 |
 
 ---
 
@@ -247,7 +247,7 @@ Galepack, Trench Diggers Sapper): ❌ no system.
 | Signal Spires / Power Cores / Data Archives / Resonance Chambers | `AQRRemnantSite` (one per Remnant-band POI, kind cycled; the spawner stamps `Kind` before BeginPlay so each shows its own `SM_REM_STR_<Kind>` mesh). E on a site = Study: `BaseStudyPoints × wake yield` Remnant research points + a codex entry, once per site per game day (cooldown saved in v7). `AQRRemnantStructure` / `AQRRemnantArtifact` are dead classes | ✅ |
 | Wake states: Dormant, Warm, Active, Overclock, Dead | `AQRRemnantSite` + `QRRemnantRules.h` (tested): a level from 0 to 100, raised by what players do (coming deep, noise, power, taking, reading, damage) and calming when they leave. Research no longer sets it. A site is a place of about 60 m with 3 to 5 spots behind dangers (`QRRemnantLayout.h`), a heart and an eye; who holds it (garrison, cleared, relay, taken back, burned) in `QRRemnantHold.cpp`. Report `Audits/2026-12-22/28_remnants_and_endings.md` | 🟡 uncompiled |
 | Artifacts: Data Shards / Power Cells / Signal Fragments / Memory Cores | Item definitions exist (REM_ART_*) | 🟡 |
-| Codex lore unlock on Memory Core pickup | None | ❌ |
+| Codex lore pages | 32 notes, logs and orders at wrecks, caves, posts and Remnant sites; read once, kept for everybody, saved (report 37). Data Cores give leads to the capital instead | ✅ |
 
 ---
 
@@ -272,6 +272,7 @@ Galepack, Trench Diggers Sapper): ❌ no system.
 | GDD item | Implementation | Status |
 |---|---|---|
 | Hotbar + vitals HUD | both shipped | ✅ Post |
+| Hit direction | A red arc on the side a blow came from, thicker for a heavier one, gone after two seconds (`QRHitSide.h`, report 37) | ✅ |
 | Inventory grid (Tarkov-style) | shipped | ✅ Post |
 | Pause / Main / Settings menus | shipped | ✅ Post |
 | Crafting widget | shipped | ✅ Post |
@@ -297,8 +298,8 @@ Galepack, Trench Diggers Sapper): ❌ no system.
 | Surface-aware footstep cues (10 surfaces × gait) | `QRUISound::PlayFootstep` w/ EQRFootSurface + EQRFootGait | ✅ Post |
 | Weapon fire SFX | Gunshot_1-1 wired to multicast | ✅ Post |
 | Hit / death cries | PlayHitImpact + PlayDeathCry | ✅ Post |
-| Ambient loops per biome (wind / rain / birds / drone) | `UQRBiomeProfile.AmbientLoop` field; no actor that plays it on biome entry | 🟡 |
-| Predator audio signatures | None | ❌ |
+| Ambient loops per biome (wind / rain / birds / drone) | Played on entering a biome (`QRCharacterMotion.cpp`) | ✅ |
+| Predator audio signatures | Stalk, charge and warning voices (`AQRWildlifeBase::Voice`), one set of sounds per kind of voice, not per species | 🟡 |
 
 ---
 
@@ -319,13 +320,8 @@ Galepack, Trench Diggers Sapper): ❌ no system.
 | Codex art packs (Art/Forest Shelf01–04, Art/Crash Impact01 / Rib02 / Bore03) | `qr_import_art_packs.run()` imports + re-seeds palettes; `QRCodexArt` (`qr.CodexArt`); harvestable `BodyVariants`; Ring B on MinorCrash_Galley (POI_GALLEY_RIB_03), Bore Eight by the first RazorstoneRidge (POI_ENGINEERING_BORE); First Impact props + creek banks in the clearing | 🟡 2026-12-18, uncompiled |
 
 **Open worldgen gaps:**
-- Weather has no gameplay effect: `UQRWeatherComponent`'s acid-rain damage,
-  fouling and temperature getters have no callers. Events now show FX,
-  play a loop and toast (`AQRWeatherFXManager` default bindings, 2026-12-10)
-  with neutral text that promises no effect.
 - Ground coverage: POIs and fauna need real ground under each cell. Off the
   scripted floor, POIs spawn at Z = 0 and fauna is skipped.
-- Co-op: `AQRSkyManager` reads `GetAuthGameMode` (client-side null).
 - Rolled seed vs level-baked content: a map saved after `run_full` keeps
   seed-1337 POI actors, and level-placed scatter tiles / a baked heightmap
   keep the level seed's biomes, so they disagree with a rolled New Game

@@ -132,6 +132,8 @@ public:
 
 	// What the maps call this kind of wreck.
 	static FText NameOf(FName Archetype);
+	// How far the hull reaches from the middle.
+	double HullCm() const { return HullRadiusCm(); }
 	FText GetSiteName() const { return DisplayName.IsEmpty() ? NameOf(ArchetypeId) : DisplayName; }
 
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;

@@ -700,6 +700,12 @@ public:
 	// Server: a blow of their own that the animals heard; a guest's noise bar jumps.
 	UFUNCTION(Client, Unreliable)
 	void Client_OwnBlow(float RadiusCm);
+	// Server: a note was read. The journal opens on its page, unless another
+	// screen is open or somebody is shooting at this player.
+	void ShowPage(FName Page) { Client_OpenJournalAt(Page); }
+	// Server: this player was hit from there; their screen shows the side.
+	UFUNCTION(Client, Unreliable)
+	void Client_HitFrom(FVector_NetQuantize From, float Amount);
 
 	// What using this item does -- Eat, Drink, Treat, Use -- or empty for
 	// something you only hold. RMB in the hand, the item menu in the pack.
@@ -757,6 +763,9 @@ private:
 
 	UFUNCTION(Client, Reliable)
 	void Client_NotifyHUD(const FText& Message, uint8 Note);
+	UFUNCTION(Client, Reliable)
+	void Client_OpenJournalAt(FName Page);
+	void OpenJournalAt(FName Page, int32 Tries);
 	void ShowNote(const FText& Message, EQRNote Note);
 	// Redraws the hotbar now, and on a guest again once the item's new
 	// numbers have arrived.
@@ -1023,6 +1032,7 @@ private:
 	float FilterIncomingDamage(float Amount, AActor* DamageCauser);
 	TWeakObjectPtr<AActor> LastHurtBy;
 	double LastHurtAt = -1.0e9;
+	double LastHitToldAt = -1.0e9;
 	// What stops a blow wears: one point per QRSurvivalRules::
 	// DamagePerWearPoint, shared by the worn pieces. Broken protects nothing.
 	void WearProtection(UQRItemInstance* Item, float DamageStopped);

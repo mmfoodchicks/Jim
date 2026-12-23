@@ -1,5 +1,6 @@
 #include "QRCodexSubsystem.h"
 #include "QRFoodLore.h"
+#include "QRPaperDirector.h"
 #include "Misc/DateTime.h"
 
 
@@ -47,6 +48,11 @@ void UQRCodexSubsystem::RecordFlora(FName Id, const FText& Name, const FText& No
 void UQRCodexSubsystem::RecordRemnant(FName Id, const FText& Name, const FText& Notes)
 {
 	RecordStudied(TEXT("Remnant"), Id, Name, Notes, false);
+}
+
+void UQRCodexSubsystem::RecordPaper(FName Id, const FText& Name, const FText& Where)
+{
+	RecordStudied(UQRPaperDirector::Section, Id, Name, Where, false);
 }
 
 void UQRCodexSubsystem::RecordStudied(FName Category, FName Id, const FText& Name, const FText& Notes, bool bUpdateEvidence)

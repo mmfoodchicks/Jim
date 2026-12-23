@@ -7,6 +7,8 @@
 #include "QRCharacter.h"
 #include "QRColonyBoardComponent.h"
 #include "QRLegacyRules.h"
+#include "QRPaperDirector.h"
+#include "QRPaperRules.h"
 #include "QRRemnantSite.h"
 #include "QRStoryDirector.h"
 #include "QRStoryText.h"
@@ -101,6 +103,7 @@ namespace QRJournal
 		if (Cat==TEXT("POI")) return TEXT("Places");
 		if (Cat==TEXT("Remnant")) return TEXT("Remnants");
 		if (Cat==TEXT("FinalClan")) return TEXT("Final Clan");
+		if (Cat==UQRPaperDirector::Section) return TEXT("Recovered notes");
 		return Cat.ToString();
 	}
 
@@ -246,6 +249,41 @@ namespace QRJournal
 		}
 	}
 
+	// Notes that were found. The board says which, for guests as well; the
+	// words are the table's (QRPaperRules.h). A few standing pages follow from them.
+	int32 PaperRow(FName Id) { return QRPaper::Find(TCHAR_TO_UTF8(*Id.ToString())); }
+	const QRPaper::FFact* Fact(FName Id)
+	{
+		const int32 Index=QRPaper::FindFact(TCHAR_TO_UTF8(*Id.ToString()));
+		return Index>=0 ? &QRPaper::Facts[Index] : nullptr;
+	}
+	void PaperPages(const UQRColonyBoardComponent* Board,TArray<FQRCodexEntry>& Out)
+	{
+		if (!Board) return;
+		bool bOrders=false;
+		for (const FQRPaperNote& Note : Board->Papers)
+		{
+			const int32 Row=PaperRow(Note.Id);
+			if (Row<0) continue;
+			bOrders|=QRPaper::IsFromVoss(Row);
+			FQRCodexEntry E;
+			E.Id=Note.Id;
+			E.Category=UQRPaperDirector::Section;
+			E.DisplayName=FText::FromString(UTF8_TO_TCHAR(QRPaper::Table[Row].Title));
+			E.Description=FText::FromString(Note.Where);
+			E.State=State::Known;
+			Out.Add(E);
+		}
+		const QRPaper::FFact* Voss=bOrders ? Fact(FName(QRPaper::VossPage)) : nullptr;
+		if (!Voss) return;
+		FQRCodexEntry E;
+		E.Id=FName(Voss->Id);
+		E.Category=FName(Voss->Section);
+		E.DisplayName=FText::FromString(UTF8_TO_TCHAR(Voss->Title));
+		E.State=State::Known;
+		Out.Add(E);
+	}
+
 	FQRCodexEntry Entry(UQRCodexSubsystem* Book, FName Id)
 	{
 		TArray<FQRCodexEntry> Sent;
@@ -271,7 +309,7 @@ namespace QRJournal
 		}
 		for (FName Cat : Book->GetKnownCategories())
 		{
-			if (Cat.IsNone()) continue;
+			if (Cat.IsNone() || Cat==UQRPaperDirector::Section) continue;
 			for (auto& E : Book->GetEntriesByCategory(Cat))
 			{
 				if (E.Id.IsNone() || E.State==State::Undiscovered || Guide(E.Id) || Site(Book,E.Id)) continue;
@@ -281,6 +319,7 @@ namespace QRJournal
 		}
 		SentPlaces(UQRColonyBoardComponent::Get(Book),Result);
 		SitePages(Book,Result);
+		PaperPages(UQRColonyBoardComponent::Get(Book),Result);
 		return Result;
 	}
 
@@ -318,7 +357,7 @@ namespace QRJournal
 		}
 		if (const FQRRaidReport* Told=Raid(Book,Id)) return Told->Title+FString::Join(Told->Lines,TEXT("|"));
 		if (const AQRRemnantSite* Place=Site(Book,Id)) return Place->GetPageText()+FString::Printf(TEXT("|%d"),int32(Place->GetVisited()));
-		if (Guide(Id)) return FString();
+		if (Guide(Id) || PaperRow(Id)>=0 || Fact(Id)) return FString();
 		const FQRCodexEntry E=Entry(Book,Id);
 		return FString::Printf(TEXT("%d|%d|"),int32(E.State),E.SeenCount)+E.Description.ToString();
 	}
@@ -436,6 +475,9 @@ void UQRCodexWidget::RefreshEntryList()
 		if (Query.IsEmpty() || Title(E).Contains(Query) || QRJournal::Label(E.Category).Contains(Query)) return false;
 		if (const auto* Page=QRJournal::Guide(E.Id))
 			return !FString(Page->Note).Contains(Query) && !FString(TEXT("Guide")).Contains(Query);
+		if (const int32 Row=QRJournal::PaperRow(E.Id); Row>=0)
+			return !FString(UTF8_TO_TCHAR(QRPaper::Table[Row].Words)).Contains(Query) && !FString(UTF8_TO_TCHAR(QRPaper::Table[Row].By)).Contains(Query);
+		if (const auto* Known=QRJournal::Fact(E.Id)) return !FString(UTF8_TO_TCHAR(Known->Words)).Contains(Query);
 		if (const auto* Told=QRJournal::Raid(Codex,E.Id))
 			return !FString::Join(Told->Lines,TEXT(" ")).Contains(Query);
 		if (E.State>=EQRCodexDiscoveryState::Known && E.Description.ToString().Contains(Query)) return false;
@@ -462,7 +504,8 @@ void UQRCodexWidget::RefreshEntryList()
 	for (const auto& E : Entries)
 	{
 		const bool bChapter = QRJournal::StoryIndex(E.Id)!=INDEX_NONE;
-		const bool bGuide = bChapter || QRJournal::IsRecord(E.Id) || QRJournal::RaidIndex(E.Id)!=INDEX_NONE || QRJournal::Guide(E.Id)!=nullptr;
+		const bool bNote = QRJournal::PaperRow(E.Id)>=0, bKnownPage = QRJournal::Fact(E.Id)!=nullptr;
+		const bool bGuide = bChapter || bNote || bKnownPage || QRJournal::IsRecord(E.Id) || QRJournal::RaidIndex(E.Id)!=INDEX_NONE || QRJournal::Guide(E.Id)!=nullptr;
 		if (bGuide) ++GuideCount;
 		else if (E.State>=EQRCodexDiscoveryState::Known) ++Complete;
 		auto* B = WidgetTree->ConstructWidget<UQRCodexCategoryButton>(UQRCodexCategoryButton::StaticClass());
@@ -472,11 +515,11 @@ void UQRCodexWidget::RefreshEntryList()
 		auto* Card = QRFieldMenu::Card(WidgetTree,B);
 		QRFieldMenu::Wrap(WidgetTree,Card,Title(E),15,QRFieldUI::Paper,3);
 		QRFieldMenu::Wrap(WidgetTree,Card,QRJournal::Label(E.Category)+TEXT("    /    ")+(bChapter ? (E.State>=EQRCodexDiscoveryState::Known ? TEXT("Done") : TEXT("Now")) : !bGuide ? Stage(E.State) :
-			QRJournal::IsRecord(E.Id) ? TEXT("Record") : QRJournal::RaidIndex(E.Id)!=INDEX_NONE ? TEXT("Report") : TEXT("Guide")),
+			bNote ? TEXT("Note") : bKnownPage || QRJournal::IsRecord(E.Id) ? TEXT("Record") : QRJournal::RaidIndex(E.Id)!=INDEX_NONE ? TEXT("Report") : TEXT("Guide")),
 			11,E.State>=EQRCodexDiscoveryState::Known ? QRFieldUI::Dawn : QRFieldUI::Ice);
 		EntryList->AddChild(B);
 	}
-	ProgressText->SetText(FText::FromString(FString::Printf(TEXT("%d discoveries    /    %d researched or mastered    /    %d pages of story, raids and guides"),Entries.Num()-GuideCount,Complete,GuideCount)));
+	ProgressText->SetText(FText::FromString(FString::Printf(TEXT("%d discoveries    /    %d researched or mastered    /    %d pages of story, notes, raids and guides"),Entries.Num()-GuideCount,Complete,GuideCount)));
 	ShowDetail();
 }
 
@@ -484,7 +527,10 @@ void UQRCodexWidget::OpenStudy(FName Id)
 {
 	if (Search) Search->SetText(FText::GetEmpty());
 	Query.Reset();
-	SetCategory(TEXT("Fauna"));
+	// Wherever that page is filed: an animal, a plant, a note.
+	const auto Pages = QRJournal::Visible(Codex);
+	const FQRCodexEntry* Wanted = Pages.FindByPredicate([Id](const FQRCodexEntry& E) { return E.Id==Id; });
+	SetCategory(Wanted ? Wanted->Category : FName(TEXT("Fauna")));
 	SelectEntry(Id);
 	if (!EntryList) return;
 	for (int32 I=0; I<EntryList->GetChildrenCount(); ++I)
@@ -578,6 +624,33 @@ void UQRCodexWidget::ShowDetail()
 		QRFieldMenu::Wrap(WidgetTree,Body,Place->GetSiteName(),21,QRFieldUI::Paper,12);
 		Body->AddChildToVerticalBox(QRFieldUI::Rule(WidgetTree,QRFieldUI::Action,2));
 		QRFieldMenu::Wrap(WidgetTree,Body,Place->GetPageText(),15,QRFieldUI::Paper,10);
+		return;
+	}
+	const auto Paragraphs=[&](const char* Words,int32 Size)
+	{
+		TArray<FString> Parts;
+		FString(UTF8_TO_TCHAR(Words)).ParseIntoArray(Parts,TEXT("|"));
+		for (const FString& Part : Parts) QRFieldMenu::Wrap(WidgetTree,Body,Part,Size,QRFieldUI::Paper,10);
+	};
+	if (const int32 Row=QRJournal::PaperRow(SelectedId); Row>=0)
+	{
+		const UQRColonyBoardComponent* Told=UQRColonyBoardComponent::Get(this);
+		const FQRPaperNote* Note=Told ? Told->Papers.FindByPredicate([this](const FQRPaperNote& One) { return One.Id==SelectedId; }) : nullptr;
+		if (!Note) return;
+		QRFieldMenu::Wrap(WidgetTree,Body,FString::Printf(TEXT("RECOVERED NOTES    /    %d OF %d FOUND"),Told->Papers.Num(),QRPaper::Count),12,QRFieldUI::Dawn,6,90);
+		QRFieldMenu::Wrap(WidgetTree,Body,UTF8_TO_TCHAR(QRPaper::Table[Row].Title),21,QRFieldUI::Paper,4);
+		QRFieldMenu::Wrap(WidgetTree,Body,UTF8_TO_TCHAR(QRPaper::Table[Row].By),13,QRFieldUI::Ice,12);
+		Body->AddChildToVerticalBox(QRFieldUI::Rule(WidgetTree,QRFieldUI::Action,2));
+		Paragraphs(QRPaper::Table[Row].Words,16);
+		QRFieldMenu::Wrap(WidgetTree,Body,Note->Where,13,QRFieldUI::Soft);
+		return;
+	}
+	if (const auto* Known=QRJournal::Fact(SelectedId))
+	{
+		QRFieldMenu::Wrap(WidgetTree,Body,FString(UTF8_TO_TCHAR(Known->Section)).ToUpper()+TEXT("    /    WHAT IS KNOWN"),12,QRFieldUI::Dawn,6,90);
+		QRFieldMenu::Wrap(WidgetTree,Body,UTF8_TO_TCHAR(Known->Title),21,QRFieldUI::Paper,12);
+		Body->AddChildToVerticalBox(QRFieldUI::Rule(WidgetTree,QRFieldUI::Action,2));
+		Paragraphs(Known->Words,16);
 		return;
 	}
 	if (const auto* Page = QRJournal::Guide(SelectedId))
