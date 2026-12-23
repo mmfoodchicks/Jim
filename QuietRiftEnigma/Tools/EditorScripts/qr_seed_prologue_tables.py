@@ -158,6 +158,11 @@ def run():
         good = False
     else:
         try:
+            # RequiredTags is left out on purpose; without this the log gets a warning for every row.
+            table.set_editor_property("ignore_missing_fields", True)
+        except Exception:
+            pass
+        try:
             unreal.DataTableFunctionLibrary.fill_data_table_from_json_string(table, text)
             good = _finish(table, PRO_DIALOGUE[0], [node["Name"] for node in nodes]) and good
         except Exception as error:
