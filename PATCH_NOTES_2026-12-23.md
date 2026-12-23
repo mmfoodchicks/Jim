@@ -3,10 +3,10 @@
 Everything since the last build you made in Unreal (`0099a3c3`, 18 December).
 
 **Read this first:** nothing here has been built in Unreal or played yet. "Fixed" means fixed
-in the code. All of it passes the offline compile check (@FILES@ files, 0 errors, also in the
-shipping configuration) and @TESTS@ tests of the rules and tables. A second model has read
-every part and what it found is fixed. The offline check knows Unreal only as far as we
-have described it to it, so your first build may still turn up errors.
+in the code. All of it passes the offline compile check (586 files, 0 errors, also in the
+shipping configuration) and 155 tests of the rules and tables. A second model has read it in
+turns; what it found is fixed, or named in the reports as left. The offline check knows only the
+parts of Unreal I described to it, so your first build may still turn up errors.
 
 Contents: [New since the second list](#new-since-the-second-list) ·
 [New since the first list](#new-since-the-first-list) ·

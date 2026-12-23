@@ -14,11 +14,13 @@ user re-explain the project.
 audits (`NN_<slice>_opus.md`), ONE Fable agent reviews (`_fable.md`),
 the two reconcile (`_agreed.md`), Opus implements, Fable signs off the
 diff (`_diff_fable.md`). User decisions: `00_user_decisions.md`.
-**Agents (user, 2026-12-23 12:00 UTC, confirmed ~16:46 UTC, replaces every
-earlier rule):** four in all while the work is code: three Opus (the main
-session and two builders) and one Fable agent that only reviews. Each is
-scoped tight. The user pays for every agent; no fan-outs beyond these four.
-Once models start, the art directive below counts instead.
+**Agents (user, 2026-12-23 ~20:55 UTC, replaces every earlier rule):** the main
+session and one Fable agent that only reviews. The user pays for every agent; no
+fan-outs.
+**The code is done (2026-12-23 ~21:20 UTC) and the work is PAUSED:** "Go ahead and
+finish the code. Only, pause there." Open are build errors and what the user finds in
+play. Art, terrain and ATLAS start only when the user says so; the art directive
+below then gives the number of agents.
 
 **Decisions (user, 2026-12-23 ~16:46 UTC):** "do all recommended changes but log
 them for me to review them and then make the decision later". Make the recommended
