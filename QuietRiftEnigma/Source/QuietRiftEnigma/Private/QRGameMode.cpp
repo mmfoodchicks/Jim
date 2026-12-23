@@ -2972,13 +2972,13 @@ void AQRGameMode::BroadcastColonyAlert(const FText& Message) const
 
 // Food in a depot that can be handed out now. Spoiled stock is not a ration:
 // the same line the cookfire and the trial payment draw (QRCampFood::Usable).
-// Nor is what still hangs on a drying rack.
+// Nor is what still hangs on a drying rack, or the seed in a vault.
 static bool QRIsStoreFood(const AQRDepotActor* Depot, const UQRItemInstance* I)
 {
 	if (!I || !I->Definition || I->Definition->Category != EQRItemCategory::Food || I->Quantity <= 0
 		|| !QRCampFood::Usable(I->SpoilProgress)) return false;
 	const AQRFoodStore* Rack = Cast<AQRFoodStore>(Depot);
-	return !Rack || !Rack->IsHanging(I);
+	return !Rack || (!Rack->IsVault() && !Rack->IsHanging(I));
 }
 
 int32 AQRGameMode::CountDepotFood() const

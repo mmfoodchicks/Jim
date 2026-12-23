@@ -231,7 +231,7 @@ Galepack, Trench Diggers Sapper): ✅ `QREliteRules.h`, `QRWildlife_Elites.cpp` 
 | Worker / labor scheduling (assignment by role-fit) | Departments, specialties, tiredness, mistakes, XP, heads that move idle hands (reports 21, 33) | ✅ |
 | Hauling / depot pull (auto-move stockpile → station) | Real worker packs, depots by kind of goods, demand from the benches (report 21). Rounds between far depots with a sled, a cart or an animal, robbers and storms on the way (report 43, uncompiled) | 🟡 |
 | Civilian raid response (panic / fight / hide) | By morale; rally points, safe rooms, racks and lockers (report 23) | ✅ |
-| Leader directives → side missions | `QRLeaderDirectives.cpp` + `DT_LeaderDirectiveBindings.csv` offer 102 of the sheet's 124 directives (the other 22 have a reason each in `Audits/2026-12-21/leader_directives_coverage.md`), plus the QRWorkOrders work orders. Saved v16 | 🟡 uncompiled |
+| Leader directives → side missions | `QRLeaderDirectives.cpp` + `DT_LeaderDirectiveBindings.csv` offer 110 of the sheet's 124 directives (the other 14 have a reason each in `Audits/2026-12-21/leader_directives_coverage.md`), plus the QRWorkOrders work orders. Saved v16 | 🟡 uncompiled |
 
 ---
 
@@ -449,7 +449,7 @@ sprint closed items 2, 4-9 but only CLAUDE.md said so). CLAUDE.md's
    `FoodBlockerDays`); its QuestIssued edge reaches the mission director
    through `BindColonyLeader` and issues a FetchItem directive. Daily
    rations come out of the depots; a shortfall costs colony morale.
-   Saved in `LeaderStates` (v6). 102 of the sheet's 124 directives are
+   Saved in `LeaderStates` (v6). 110 of the sheet's 124 directives are
    offered (`QRLeaderDirectives.cpp`), saved v16; heads act between them.
 8. **Faction raid experience bands** — ✅ closed 2026-06-11.
    `FQRRaidPlan::Experience` via `DetermineRaidTier`; raid AI restamps
@@ -482,7 +482,10 @@ sprint closed items 2, 4-9 but only CLAUDE.md said so). CLAUDE.md's
 15. **Story systems** — ✅ coded 2026-12-23: camps that trade, refugees,
     outposts, beacon, escape craft (report 17), Root Cause (28), people who
     break away and the end of a colony (31). All 30 missions playable.
-16. **Prologue** — sound, staging and ship models.
+    Camp life, other camps' people, prisoners, supply runs, crops, new
+    places, the player's side: reports 39 to 44.
+16. **Prologue** — people, stations, lockers (report 45), cradle and fall
+    (report 46) coded 2026-12-23. Open: recorded voices, ship models.
 17. **Models** — everything in `ART_NEEDED.md`, with its stand-in.
 18. **First Unreal build and play test** of everything since `0099a3c3`.
 

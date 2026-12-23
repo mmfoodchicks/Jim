@@ -343,8 +343,13 @@ void AQRAssessmentStation::Listen(AQRCharacter& Who)
 	const FQRAssessmentStationRow* Mine = Row();
 	if (Mine->Check != EQRAssessmentCheck::EatDrink || !Who.Survival || !Who.Inventory) return;
 	const float Hunger = Who.Survival->Hunger;
-	if (LastHunger >= 0.f && Hunger > LastHunger + 1.f) bAte = true;
+	int32 Food = 0;
+	for (const auto& Item : Who.Inventory->Items)
+		if (Item && Item->IsValid() && Item->Definition->Category == EQRItemCategory::Food) Food += Item->Quantity;
+	// Somebody who is full already gains nothing from the ration, but it is gone.
+	if (LastHunger >= 0.f && (Hunger > LastHunger + 1.f || (Hunger >= 95.f && Food < LastFood))) bAte = true;
 	LastHunger = Hunger;
+	LastFood = Food;
 	const UQRItemInstance* Bottle = QRStation::Carried(*Who.Inventory, QRStation::Canteen);
 	const int32 Water = Bottle ? Bottle->LiquidML : -1;
 	if (Water >= 0 && LastWater > Water) bDrank = true;
@@ -487,6 +492,7 @@ bool AQRAssessmentStation::CheckLamps(const AQRCharacter& Who, float DeltaSecond
 bool AQRAssessmentStation::CheckPlacards(const AQRCharacter& Who, float DeltaSeconds)
 {
 	const int32 Every = (1 << Marks.Num()) - 1;
+	if (Marks.Num() == 0) UE_LOG(LogTemp, Warning, TEXT("[QRPrologue] station %s has no placards in this map and passes by itself. Build the ship map again."), *StationId.ToString());
 	if (MarksDone == Every) return true;
 	const FQRAssessmentStationRow* Mine = Row();
 	const APlayerController* Eyes = Cast<APlayerController>(Who.GetController());

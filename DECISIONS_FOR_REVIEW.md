@@ -135,6 +135,16 @@ everything is in one place.
 | W18 | Old worlds do not get the new places | add them on load; they could land on a base | `CurrentWorldGenVersion` in `Public/QRWorldGenSubsystem.h` |
 | W19 | Left out: frost haze, name tags and gas at the pods, papers and survivors in the new places | later, with the art | here |
 
+## L. Requests of the heads of the camp (report 47)
+
+| No. | Decided | Other way | Where |
+|---|---|---|---|
+| L1 | Eight more requests can be asked, 110 of 124 in all. The 14 that stay out need things the game does not have: set rations, traps, masks for miners, thieves among your own people | build those too | `DT_LeaderDirectiveBindings.csv`, written by `Tools/EditorScripts/qr_append_leader_directives.py` |
+| L2 | A **Seed Vault** to build: a chest only players open. Nobody eats from it, raiders pass it by, seed keeps for months | the pantry with a rule that some food may not be eaten | `Private/QRFoodStore.cpp`, numbers in `Public/QRFoodStoreRules.h` |
+| L3 | Four pieces of a crop count as enough to start again | one, since one is a seed | `VaultStart`, same file |
+| L4 | A leg of a supply run counts as escorted from 200 m on, with a player within 200 m for 60 % of the time | the whole way | `Escorted` in `Public/QRRouteRules.h` |
+| L5 | The story asks for two of the capital's posts to be put out of action, and only posts with people in them count now. With fewer than two it asks for fewer | let empty posts count when somebody burns them down | `Private/QRStoryDirector.cpp` |
+
 ## S. The ship before the crash (report 45)
 
 | No. | Decided | Other way | Where |

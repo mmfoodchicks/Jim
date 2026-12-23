@@ -48,6 +48,8 @@ int main()
 	assert(Worth(500.0)<=8.0 && Worth(-1.0)==0.0 && Worth(40.0)==2.0);
 
 	// The pantry at home is never emptied for the outpost.
+	// A leg with somebody beside them: 200 m at least, and most of the way.
+	assert(Escorted(200.0,60.0,100.0) && !Escorted(199.0,100.0,100.0) && !Escorted(900.0,50.0,100.0) && !Escorted(900.0,0.0,0.0));
 	assert(MayTake(int(QRDepot::Kind::Pantry),21)==10 && MayTake(int(QRDepot::Kind::Medical),1)==0 && MayTake(int(QRDepot::Kind::Ore),21)==21);
 	static_assert(!IsGood(Nothing) && IsGood(0) && !IsGood(-1));
 

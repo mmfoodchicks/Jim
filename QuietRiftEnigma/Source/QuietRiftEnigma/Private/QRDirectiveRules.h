@@ -22,6 +22,7 @@ namespace QRDirective
 		"WallsOpen",    // frame pieces still under construction
 		"Pieces",       // :<PieceKinds>  built pieces of a kind
 		"Beds",         // :<BedKinds>  farm beds by contamination state
+		"Crops",        // :<CropKinds>  different crops: on the beds, known to people, put by in a seed vault
 		"DirtyFarmers", // colonists whose hands would contaminate an Earth crop
 		"Unhoused",     // recruited colonists with no bunk
 		"Roster",       // [:<Role>]  recruited colonists, optionally of one job
@@ -46,6 +47,7 @@ namespace QRDirective
 		"Served",       // benches a store can supply
 		"Unserved",     // benches no store can supply
 		"PowerShort",   // benches with too little power
+		"Machines",     // :<MachineKinds>  power pieces and powered benches (QRUpkeepRules.h)
 		"StuckProjects",// research that waits for a reference part
 		"PartsMissing", // :<NodeId>  reference parts a research node still needs
 		"Study",        // :<StudyId>  times a colony study was finished
@@ -84,6 +86,8 @@ namespace QRDirective
 		"Cover",        // trees that stand in the view of a watch post
 		"Stumps",       // felled trees near the camp that have not grown back
 		"Wish",         // :<good>  what the player wants kept (QRStockRules.h), 1000 = nothing asked
+		"Prisoners",    // people held in the camp (UQRCaptiveDirector)
+		"Runs",         // supply runs that are set up (UQRRouteDirector)
 		// Acts (Count only).
 		"SafeStorms",   // storms that went by with nobody of the crew hurt
 		"Drills",       // drills that went well (UQRDefenceDirector::CallDrill)
@@ -93,6 +97,11 @@ namespace QRDirective
 		"Cleared",      // falls of rock in caves dug away
 		"FacesDug",     // pieces of ore broken out in caves
 		"Services",     // held at the memorial for the dead
+		"Serviced",     // machines repaired or serviced
+		"Questioned",   // questions put to a prisoner
+		"Settled",      // prisoners let go or taken in
+		"RunsDone",     // supply runs that came home
+		"Convoys",      // legs of a supply run, 200 m or longer, walked with a player beside it most of the way
 		"Dressings",    // scouts and hunters who set out with a dressing in the pack
 		"HerdsWatched", // times somebody stood by a herd that kept calm
 		"Days",         // days every other clause has held (Held only, see HeldHours)
@@ -155,6 +164,10 @@ namespace QRDirective
 	// Earth = planted with a crop that has a mutant cultivar. RawWater = drinks
 	// from open water that may carry spores.
 	inline constexpr std::string_view BedKinds[] = { "AtRisk", "Mutated", "Earth", "All", "Planted", "RawWater" };
+	// Known = no trial bed needed. Vaulted = enough pieces in a seed vault to start again (QRStore::VaultStart).
+	inline constexpr std::string_view CropKinds[] = { "Sown", "Known", "Vaulted", "VaultedEarth" };
+	// Worn = due for service or broken down. WornBench = the same, benches only.
+	inline constexpr std::string_view MachineKinds[] = { "Any", "Worn", "Broken", "WornBench" };
 	inline constexpr std::string_view FoodKinds[] = { "Meat", "Plant", "Any" };
 	inline constexpr std::string_view ProtocolKinds[] = { "Animal", "Plant" };
 	inline constexpr std::string_view MountKinds[] = { "Tame", "Hungry" };
@@ -176,7 +189,7 @@ namespace QRDirective
 	inline constexpr std::string_view IssueKinds[] = { "Nodes", "Axe", "Pick", "Space", "Inputs" };
 	// Counted from what happens (UQRMissionDirector::NoteEvent), never read.
 	inline constexpr std::string_view Events[] = { "WallsDone", "Talked", "SafeStorms", "Drills", "CleanKills", "Escorted", "Dressings", "HerdsWatched",
-		"Shored", "Cleared", "FacesDug", "Services" };
+		"Shored", "Cleared", "FacesDug", "Services", "Serviced", "Questioned", "Settled", "RunsDone", "Convoys" };
 	constexpr bool IsEvent(std::string_view Measure)
 	{
 		for (const auto Name : Events) if (Name==Measure) return true;

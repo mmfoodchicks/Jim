@@ -106,4 +106,5 @@ private:
 	bool bAte = false, bDrank = false;
 	float LastHunger = -1.f;
 	int32 LastWater = -1;
+	int32 LastFood = 0;                                 // pieces in the pack
 };

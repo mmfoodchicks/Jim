@@ -7,14 +7,14 @@
 #include <string_view>
 
 // Three stores that keep food from going off: the drying rack, the sealed
-// crate and the cold store (AQRFoodStore). Master GDD, threat table, against
+// crate and the cold store (AQRFoodStore). And one that keeps seed: the vault. Master GDD, threat table, against
 // spoilage: "drying, sealed storage, refrigeration/power, pantry discipline".
 // The design gives no numbers, so all of these are ours. For comparison: in a
 // pack or a general depot food ages at 1, in a pantry (QRDepotRules.h) at .5.
 // No engine types: Tools/Tests/food_store.cpp runs this file on its own.
 namespace QRStore
 {
-	enum class EKind : std::uint8_t { None, Rack, Crate, Cold };
+	enum class EKind : std::uint8_t { None, Rack, Crate, Cold, Vault };
 
 	struct FStore
 	{
@@ -30,6 +30,7 @@ namespace QRStore
 		{"PL_DRYING_RACK_T0",  "Drying Rack",       "TN_FOOD_BASICS",    EKind::Rack,  4, 2, 16.0f, 20.0f,   70.0f, 190.0f, 165.0f},
 		{"PL_SEALED_CRATE_T0", "Sealed Food Crate", "TN_AGRICULTURE_T1", EKind::Crate, 5, 4, 60.0f, 75.0f,   70.0f, 100.0f, 65.0f},
 		{"PL_COLD_STORE_T1",   "Cold Store",        "TN_POWER_T2",       EKind::Cold,  8, 5, 160.0f, 200.0f, 75.0f, 80.0f,  175.0f},
+		{"PL_SEED_VAULT_T1",   "Seed Vault",        "TN_AGRICULTURE_T1", EKind::Vault, 4, 2, 24.0f, 30.0f,   60.0f, 90.0f, 70.0f},
 	};
 	constexpr const FStore* Find(std::string_view Id)
 	{
@@ -115,14 +116,24 @@ namespace QRStore
 		return 1.0f - (1.0f - ColdSpoilRate) * std::clamp(Cold / WarmsUpHours, 0.0f, 1.0f);
 	}
 
+	// ── The seed vault ───────────────────────────────────────────
+	// Leader directive 'The Seed Vault': "store safe crop, native crop, and
+	// emergency Earth crop starts". Nobody of the crew eats, cooks or carries
+	// from it, and raiders find nothing in it worth the time. A potato keeps
+	// 200 days in there.
+	inline constexpr float VaultSpoil = 0.05f;
+	inline constexpr int VaultStart = 4;   // pieces of one crop to start again with
+
 	// ── What goes in ─────────────────────────────────────────────
 	// Dried food may stay on the rack until somebody takes it.
+	// The vault's own list is the crops (AQRFarmPlotActor::CanSow).
 	constexpr bool TakesFood(EKind Kind, std::string_view Food)
 	{
 		return Kind != EKind::Rack || !DryingOf(Food).Dried.empty() || QRFood::OriginOf(Food) == QRFood::EOrigin::Dried;
 	}
 	constexpr const char* TakesWhat(EKind Kind)
 	{
-		return Kind == EKind::Rack ? "The rack takes raw meat, mushrooms and tubers." : "This store is only for food.";
+		return Kind == EKind::Rack ? "The rack takes raw meat, mushrooms and tubers."
+			: Kind == EKind::Vault ? "The vault takes what can be sown in a bed." : "This store is only for food.";
 	}
 }

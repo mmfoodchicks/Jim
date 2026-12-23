@@ -48,6 +48,12 @@ public:
 	void Configure(FName InPieceId);
 	QRStore::EKind GetStoreKind() const { return Def ? Def->Kind : QRStore::EKind::None; }
 
+	// Seed put by. It is not in the list of stores, so nobody of the crew eats,
+	// cooks, sorts or steals it: only players open it.
+	bool IsVault() const { return GetStoreKind() == QRStore::EKind::Vault; }
+	// Adds what a vault holds of each crop. Nothing for any other store.
+	void CountSeed(TMap<FName, int32>& Crops) const;
+
 	// Raw food on a rack that is still drying. Nobody serves or cooks it.
 	bool IsHanging(const UQRItemInstance* Item) const;
 	// Host. So many pieces of this stack somebody of the camp would hang on this
@@ -131,6 +137,7 @@ private:
 	FAir AirNow(uint8 Sky, float Strength) const;
 	FString StepRack(double From, double Now);
 	FString StepCold(float Passed);
+	FString StepVault();
 	bool FireNear() const;
 	int32 Finish(FName Food, const QRStore::FDrying& Drying, int32 Count);
 };

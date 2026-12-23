@@ -4,6 +4,7 @@
 #include "QRCraftingComponent.h"
 #include "QRInventoryComponent.h"
 #include "QRItemCatalog.h"
+#include "QRMissionDirector.h"
 #include "QRItemDefinition.h"
 #include "QRItemInstance.h"
 #include "QRPowerPiece.h"
@@ -65,6 +66,7 @@ namespace QRMending
 		const FName Part = PartFor(Machine);
 		if (From->CountItem(Part) < Need || !From->TryRemoveItem(Part, Need)) return false;
 		State->Repair();
+		UQRMissionDirector::Note(Machine, "Serviced");
 		Machine->ForceNetUpdate();
 		if (UQRPowerGridSubsystem* Grid = UQRPowerGridSubsystem::Get(Machine))
 		{

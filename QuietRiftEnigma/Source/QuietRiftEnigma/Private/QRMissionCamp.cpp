@@ -8,6 +8,7 @@
 #include "QRCampCount.h"
 #include "QRStockRules.h"
 #include "QRCapitalOutpost.h"
+#include "QRCaptiveDirector.h"
 #include "QRCharacter.h"
 #include "QRCodexSubsystem.h"
 #include "QRColonyActorIndex.h"
@@ -29,6 +30,7 @@
 #include "QRPowerPiece.h"
 #include "QRPredatorDirector.h"
 #include "QRRemnantSite.h"
+#include "QRRouteDirector.h"
 #include "QRStoryDirector.h"
 #include "QRWeatherComponent.h"
 #include "QRWildlifeBase.h"
@@ -292,6 +294,12 @@ int32 QRMissionMeasure::ReadCamp(const FColony& Colony, const QRDirective::Claus
 	{
 		const UQRStoryDirector* Main = Colony.Game->MissionDirector ? Colony.Game->MissionDirector->GetStory() : nullptr;
 		return !Main ? -1 : Main->Record.Trail.Num() == QRObscura::Kinds ? QRObscura::Leads(Main->Record.Trail) : 0;
+	}
+	if (What == "Prisoners") return UQRCaptiveDirector::HeldBy(World);
+	if (What == "Runs")
+	{
+		const UQRRouteDirector* Roads = UQRRouteDirector::Get(World);
+		return Roads ? Roads->Standing() : 0;
 	}
 	if (What == "Cover") return Woods(Colony).Cover;
 	if (What == "Stumps") return Woods(Colony).Stumps;

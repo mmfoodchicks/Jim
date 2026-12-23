@@ -317,6 +317,7 @@ void UQRRouteDirector::FetchSled(FQRRouteSaveData& Row, FLive& Now, AQRNPCColoni
 
 void UQRRouteDirector::SetOff(FQRRouteSaveData& Row, FLive& Now, AQRNPCColonist& Who, const AQRDepotActor& From, const AQRDepotActor& To)
 {
+	Now.Walked = Now.Guarded = 0.0;
 	const FVector A = From.GetActorLocation(), B = To.GetActorLocation();
 	bool bHostile = false;
 	double Anger = 0.0;
@@ -355,6 +356,8 @@ void UQRRouteDirector::Travel(FQRRouteSaveData& Row, FLive& Now, AQRNPCColonist&
 	if (Now.Beast.IsValid() && Now.Beast->IsDead()) Now.Beast.Reset();
 	double PlayerCm = TNumericLimits<double>::Max();
 	QRMissionErrand::NearestPlayer(World, Who.GetActorLocation(), PlayerCm);
+	Now.Walked += Seconds;
+	if (PlayerCm <= QRRoute::GuardedM * 100.0) Now.Guarded += Seconds;
 	const bool bShow = QRRoute::Shown(Now.bShown, PlayerCm / 100.0);
 	if (bShow != Now.bShown)
 	{
@@ -447,6 +450,7 @@ void UQRRouteDirector::Travel(FQRRouteSaveData& Row, FLive& Now, AQRNPCColonist&
 	if (Left > ReachCm) return;
 
 	const float Brought = Empty(Row, Now, Who, Goal);
+	if (QRRoute::Escorted(Whole / 100.0, Now.Guarded, Now.Walked)) UQRMissionDirector::Note(this, "Convoys");
 	if (bOut)
 	{
 		Fill(Row, Now, Who, Goal, Row.Brings);
@@ -455,10 +459,18 @@ void UQRRouteDirector::Travel(FQRRouteSaveData& Row, FLive& Now, AQRNPCColonist&
 		return;
 	}
 	++Row.Rounds;
+	UQRMissionDirector::Note(this, "RunsDone");
 	Row.LastKg = Brought;
 	Row.NextHour = Mode->GetTotalGameHours() + QRRoute::RestHours;
 	Release(Row, Now);
 	Step(Row, Now, uint8(EStep::Home));
+}
+
+int32 UQRRouteDirector::Standing() const
+{
+	int32 Found = 0;
+	for (const FQRRouteSaveData& Row : Record.Routes) Found += !Row.bEnds;
+	return Found;
 }
 
 void UQRRouteDirector::Hide(FLive& Now, AQRNPCColonist& Who)

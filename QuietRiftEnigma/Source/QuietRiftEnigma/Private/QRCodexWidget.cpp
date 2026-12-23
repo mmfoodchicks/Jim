@@ -704,7 +704,7 @@ void UQRCodexWidget::ShowDetail()
 	if (E.State>=EQRCodexDiscoveryState::Known && !Copy.IsEmpty())
 	{
 		SectionHeading(E.Category==TEXT("Fauna") ? TEXT("FIELD STUDY") : TEXT("FINDINGS"));
-		QRFieldMenu::Wrap(WidgetTree,Body,Copy.ToString(),15,QRFieldUI::Paper);
+		QRFieldMenu::Wrap(WidgetTree,Body,QRKeys::Say(Copy.ToString()),15,QRFieldUI::Paper);
 	}
 }
 

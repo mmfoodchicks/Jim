@@ -71,6 +71,8 @@ namespace QRRoute
 	constexpr double Loses(double Unit)     { return .4+.3*std::clamp(Unit,0.0,1.0); }    // of the load
 	constexpr int    Lost(int Count, double Share) { return Count<=0 ? 0 : std::min(Count,int(double(Count)*Share+.999)); }
 	constexpr double GuardedM = 200.0;     // with a player this near nobody tries it
+	// A leg somebody walked beside them: long enough to need it, most of the way.
+	constexpr bool Escorted(double LegM, double Guarded, double Walked) { return LegM>=200.0 && Walked>0.0 && Guarded>=.6*Walked; }
 	// What a camp makes of it, in its own resources (it earns about 4 a day).
 	constexpr double Worth(double Kg) { return std::min(8.0,std::max(0.0,Kg)*.05); }
 

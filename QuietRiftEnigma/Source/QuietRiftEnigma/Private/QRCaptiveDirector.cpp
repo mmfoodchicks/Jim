@@ -550,6 +550,7 @@ void UQRCaptiveDirector::Join(FQRCaptiveSaveData& Row)
 	if (Person->Survival) Person->Survival->DrainHealth(Person->Survival->MaxHealth * FMath::Clamp(1.0f - Row.Health, 0.0f, 0.9f));
 	if (Mode->ColonyState) Mode->ColonyState->ApplyColonyMoraleEvent(bFreed ? FreedMorale : WonMorale);
 	++(bFreed ? Record.Freed : Record.Won);
+	if (!bFreed) UQRMissionDirector::Note(this, "Settled");
 	Mercy(CompassMercy);
 	Tell(bFreed ? FString::Printf(TEXT("%s has moved in    /    They need a bed."), *Row.Called)
 		: FString::Printf(TEXT("%s has joined the colony as a guard."), *Row.Called));
@@ -595,6 +596,7 @@ FString UQRCaptiveDirector::Answer(AQRCharacter* Player, AQRCaptive* To, int32 A
 	switch (Action)
 	{
 	case Go:
+		if (Now == State::Held) UQRMissionDirector::Note(this, "Settled");
 		SendHome(Row, true);
 		bDone = true;
 		return W == Who::Director ? TEXT("\"Then get your people off my road.\"")
@@ -602,6 +604,7 @@ FString UQRCaptiveDirector::Answer(AQRCharacter* Player, AQRCaptive* To, int32 A
 	case Question:
 	{
 		const FString Said = Ask(Row);
+		UQRMissionDirector::Note(this, "Questioned");
 		Show(Row, *To);
 		return Said;
 	}
@@ -614,6 +617,7 @@ FString UQRCaptiveDirector::Answer(AQRCharacter* Player, AQRCaptive* To, int32 A
 	case Terms:
 		if (Camp) Camp->SettleImrie(static_cast<uint8>(QRCampHome::Fate::Terms));
 		if (Mode->VanguardConcordat) Mode->VanguardConcordat->RaiseHostility(-Mode->VanguardConcordat->HostilityScore);
+		if (Now == State::Held) UQRMissionDirector::Note(this, "Settled");
 		SendHome(Row, true);
 		bDone = true;
 		return TEXT("\"You have my word. Keep off the hill, and I'll keep mine off your fields.\"");

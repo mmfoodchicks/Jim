@@ -2,6 +2,7 @@
 #include "QRCampFood.h"
 #include "QRColonyActorIndex.h"
 #include "QRCraftingBench.h"
+#include "QRFarmPlotActor.h"
 #include "QRGameMode.h"
 #include "QRInventoryComponent.h"
 #include "QRItemCatalog.h"
@@ -92,6 +93,8 @@ const TMap<FName, FQRBuildPieceRow>& AQRFoodStore::Plans()
 		Out.Add(FName(TEXT("PL_COLD_STORE_T1")), Row(TEXT("PL_COLD_STORE_T1"), TEXT("TN_POWER_T2"),
 			{{TEXT("MAT_SCRAP_METAL"), 6}, {TEXT("CMP_PLATE_PANEL"), 4}, {TEXT("MAT_POLYMER_SHEET"), 4}, {TEXT("CMP_WIRE_COIL"), 2},
 			 {TEXT("CMP_CIRCUIT_BOARD"), 1}, {TEXT("CMP_FASTENER_SET"), 2}}));
+		Out.Add(FName(TEXT("PL_SEED_VAULT_T1")), Row(TEXT("PL_SEED_VAULT_T1"), TEXT("TN_AGRICULTURE_T1"),
+			{{TEXT("MAT_SCRAP_METAL"), 6}, {TEXT("CMP_PLATE_PANEL"), 4}, {TEXT("MAT_SMOKEBARK_RESIN"), 2}, {TEXT("CMP_FASTENER_SET"), 1}}));
 		return Out;
 	}();
 	return Made;
@@ -119,6 +122,8 @@ FString AQRFoodStore::Hint(FName Id)
 		return TEXT("Dries meat, mushrooms and tubers within a day; dry, they keep for weeks   /   Rain stops it, a roof helps   /   A fire close by speeds it up");
 	case QRStore::EKind::Crate:
 		return FString::Printf(TEXT("Food keeps three times as long   /   %d stacks, %.0f kg"), Plan->Wide * Plan->High, Plan->MaxKg);
+	case QRStore::EKind::Vault:
+		return FString::Printf(TEXT("Seed keeps for a year   /   The crew neither eats nor cooks from it   /   %d pieces of a crop are enough to start again"), QRStore::VaultStart);
 	default:
 		return FString::Printf(TEXT("Food keeps eight times as long   /   Needs %.2f kW from a power piece within %.0f m   /   Stays cold %.0f h without"),
 			QRStore::ColdKW, QRPower::PlugMeters, QRStore::FullColdHours);
@@ -157,6 +162,22 @@ void AQRFoodStore::Dress(AActor* Host, FName Id)
 		Bar(Crate ? Crate : QRMeshFit::Cube(), FVector(0.0, 0.0, 0.5 * Plan->Tall), Across, Up, FVector(Plan->Broad, Plan->Deep, Plan->Tall));
 		break;
 	}
+	case QRStore::EKind::Vault:
+	{
+		// A steel chest on two runners: a lid with a rim, two clasps, a strip of
+		// yellow so nobody takes it for a food box.
+		UStaticMesh* Cube = QRMeshFit::Cube();
+		const FLinearColor Steel(0.17f, 0.19f, 0.20f), Lid(0.24f, 0.27f, 0.28f), Dark(0.05f, 0.05f, 0.06f), Sign(0.62f, 0.45f, 0.06f);
+		const double Skin = -0.5 * Plan->Deep;
+		for (const double Y : {-28.0, 28.0})
+			QRMeshFit::Paint(Bar(Cube, FVector(0.0, Y, 3.0), -Front, Up, FVector(Plan->Deep - 6.0, 8.0, 6.0)), Dark);
+		QRMeshFit::Paint(Bar(Cube, FVector(0.0, 0.0, 29.0), Across, Up, FVector(Plan->Broad - 4.0, Plan->Deep - 4.0, 46.0)), Steel);
+		QRMeshFit::Paint(Bar(Cube, FVector(0.0, 0.0, 61.0), Across, Up, FVector(Plan->Broad, Plan->Deep, 18.0)), Lid);
+		QRMeshFit::Paint(Bar(Cube, FVector(Skin + 1.0, 0.0, 34.0), Across, Front, FVector(Plan->Broad - 24.0, 7.0, 3.0)), Sign);
+		for (const double Y : {-26.0, 26.0})
+			QRMeshFit::Paint(Bar(Cube, FVector(Skin - 0.5, Y, 52.0), Up, Front, FVector(14.0, 6.0, 3.0)), Dark);
+		break;
+	}
 	default:
 	{
 		// A pale cabinet with one door, a handle and a vent.
@@ -192,10 +213,16 @@ void AQRFoodStore::ReadPlan()
 	const QRStore::EKind Kind = Def->Kind;
 	Storage->Accepts = [Kind](const UQRItemDefinition& Item)
 	{
+		if (Kind == QRStore::EKind::Vault) return AQRFarmPlotActor::CanSow(Item.ItemId);
 		return (Item.Category == EQRItemCategory::Food || AQRDepotActor::HomeOf(&Item) == QRDepot::Kind::Pantry)
 			&& QRStore::TakesFood(Kind, TCHAR_TO_ANSI(*Item.ItemId.ToString()));
 	};
 	if (Kind == QRStore::EKind::Rack) PullRadiusCm = 0.0f;   // no bench cooks what hangs here
+	if (Kind == QRStore::EKind::Vault)
+	{
+		PullRadiusCm = 0.0f;
+		Storage->SpoilScale = QRStore::VaultSpoil;
+	}
 	if (Kind == QRStore::EKind::Crate) Storage->SpoilScale = QRStore::CrateSpoil;
 }
 
@@ -210,7 +237,7 @@ void AQRFoodStore::BeginPlay()
 	Shape();
 	if (!HasAuthority()) return;
 	// The depot list is what porters, cooks and benches go through.
-	if (GetStoreKind() == QRStore::EKind::Rack) UQRColonyActorIndex::Leave(this);
+	if (GetStoreKind() == QRStore::EKind::Rack || IsVault()) UQRColonyActorIndex::Leave(this);
 	GetWorldTimerManager().SetTimer(StepTimer, this, &AQRFoodStore::Step, QRFoodStoreLocal::StepSeconds, true, FMath::FRandRange(0.5f, 2.0f));
 }
 
@@ -299,7 +326,7 @@ AQRFoodStore::FAir AQRFoodStore::AirNow(uint8 Sky, float Strength) const
 void AQRFoodStore::PassHours(double GameHour, float Hours, EQRWeatherEvent Event, float Strength)
 {
 	if (!HasAuthority() || !Def || !Storage || Hours <= 0.0f) return;
-	float Scale = QRStore::CrateSpoil;
+	float Scale = IsVault() ? QRStore::VaultSpoil : QRStore::CrateSpoil;
 	if (Def->Kind == QRStore::EKind::Cold)
 	{
 		bPowered = HasPower();
@@ -348,6 +375,7 @@ void AQRFoodStore::Step()
 	{
 	case QRStore::EKind::Rack: Line = StepRack(From, Now); break;
 	case QRStore::EKind::Cold: Line = StepCold(static_cast<float>(Now - From)); break;
+	case QRStore::EKind::Vault: Line = StepVault(); break;
 	default:
 		Storage->SpoilScale = QRStore::CrateSpoil;
 		Line = FString::Printf(TEXT("Food keeps three times as long   /   %d of %d places used"), Storage->Items.Num(), Storage->MaxSlots);
@@ -468,6 +496,26 @@ FString AQRFoodStore::StepCold(float Passed)
 	const FString Why = Plug ? FString(TEXT("No power"))
 		: FString::Printf(TEXT("Not plugged in: put a power piece within %.0f m"), QRPower::PlugMeters);
 	return Why + (Cold > 0.0f ? FString::Printf(TEXT("   /   warm in %s"), *QRFoodStoreLocal::About(Cold)) : FString(TEXT("   /   warm: food ages as anywhere")));
+}
+
+FString AQRFoodStore::StepVault()
+{
+	Storage->SpoilScale = QRStore::VaultSpoil;
+	TMap<FName, int32> Crops;
+	CountSeed(Crops);
+	if (Crops.IsEmpty()) return TEXT("Empty   /   Put in what can be sown in a bed");
+	int32 Enough = 0;
+	for (const TPair<FName, int32>& Crop : Crops) Enough += Crop.Value >= QRStore::VaultStart;
+	return FString::Printf(TEXT("Enough to start %d %s again   /   %d of %d places used"), Enough, Enough == 1 ? TEXT("crop") : TEXT("crops"),
+		Storage->Items.Num(), Storage->MaxSlots);
+}
+
+void AQRFoodStore::CountSeed(TMap<FName, int32>& Crops) const
+{
+	if (!IsVault() || !Storage) return;
+	for (const auto& Item : Storage->Items)
+		if (Item && Item->IsValid() && QRCampFood::Usable(Item->SpoilProgress) && AQRFarmPlotActor::CanSow(Item->Definition->ItemId))
+			Crops.FindOrAdd(Item->Definition->ItemId) += Item->Quantity;
 }
 
 void AQRFoodStore::CaptureState(TMap<FName, float>& OutDrying, float& OutCold) const

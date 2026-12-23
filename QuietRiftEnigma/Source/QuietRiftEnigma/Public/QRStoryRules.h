@@ -89,7 +89,7 @@ namespace QRStory
 		F_WorldTalkers,     // the ones among them that would talk to you
 		F_WorldRemnants,    // Remnant sites that exist in this world
 		F_WorldHeld,        // the ones among them a garrison holds, or was seen to hold
-		F_WorldPosts,       // posts round the capital, standing or not
+		F_WorldPosts,       // posts round the capital that are manned or were put out of action
 		F_WorldLeads,       // leads this world can give, those already held among them
 		F_WorldMap,         // the ground here can be mapped
 		// Root Cause (QRRootCauseRules.h).

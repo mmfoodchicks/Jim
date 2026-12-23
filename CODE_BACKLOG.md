@@ -66,7 +66,7 @@ When a line changes, update it here in the same commit.
 - [x] 5.6 **The Escape Craft and the Escape ending** (MQ_025): three ship parts, two hours of fitting each, a dawn beside it (report 17).
 - [x] 5.7 **The Root Cause ending**: 19 leads to Obscura, then All at Once: up to three sites held together, people at the relays, a storm, other camps, three ways (understand, provoke, quiet), failure that can be tried again, three closing pages (report 28, sections 7 and 11 to 14).
 - [x] 5.8 **25 side quests and 12 repeatable mission kinds** (report 27).
-- [~] 5.9 More of the 124 leader requests as the systems they name appear. 102 run; the other 22 have a reason each in `Audits/2026-12-21/leader_directives_coverage.md`.
+- [x] 5.9 More of the 124 leader requests as the systems they name appear. 110 run (machines serviced, spare parts, prisoners, supply runs, more crops, a seed vault, newcomers); the other 14 have a reason each in `Audits/2026-12-21/leader_directives_coverage.md`.
 
 ## 6. Crafting and items
 

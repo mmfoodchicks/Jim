@@ -83,6 +83,9 @@ int main()
 	static_assert(DefaultEscalateHours(0)==72.f && DefaultEscalateHours(9)==192.f);
 	static_assert(PressureMorale(0)==2.f && PressureMorale(5)==6.f);
 	static_assert(!Withdrawn(2) && Withdrawn(3));
+	// Every act that is counted is a measure too, or its row would never be offered.
+	for (const auto Name : Events) assert(Known(Name) && IsEvent(Name));
+	static_assert(IsEvent("Serviced") && !IsEvent("Machines") && Known("Machines") && Known("Crops") && Known("Prisoners") && Known("Runs"));
 	static_assert(Known("Stock") && Known("FoodDays") && !Known("stock") && !Known(""));
 	std::puts("Directives: clauses, lists, progress bars, selectors, board order and pressure passed");
 }

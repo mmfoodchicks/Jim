@@ -432,9 +432,11 @@ void UQRStoryDirector::ReadFacts(AQRGameMode& Mode, const TArray<AQRCharacter*>&
 	double StandingD2=0.;
 	for (TActorIterator<AQRCapitalOutpost> It(Level); It; ++It)
 	{
+		// Nobody has to be driven out of a post that stands empty, and once
+		// Imrie is out of the way the capital mans none again.
+		if (!It->WasDown() && It->bEmpty) continue;
 		++Now[F_WorldPosts];
 		if (It->WasDown()) { ++Now[F_PostsDown]; continue; }
-		if (It->bEmpty) continue;
 		const double D2=FVector::DistSquared2D(It->GetActorLocation(),Listener);
 		if (!Standing || D2<StandingD2) { Standing=*It; StandingD2=D2; }
 	}

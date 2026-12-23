@@ -234,6 +234,26 @@ Sources and credits: `ART_CREDITS.md`.
 | Endings that end it (2026-12-23) | `UQRLegacyDirector`, `QRRootCause.cpp`, `QRRootCauseRules.h` | GameMode / story | Groups that leave, a colony nobody lives in, Root Cause (reports 28, 31) |
 | Your own looks (2026-12-23) | `UQRCreatorWidget`, `FQRPlayerIdentity`, `QRLookRules.h`, `AQRWashStand` | Main menu, each guest, build piece | Creator before a new game; saved per player (report 30) |
 | Map Eyepiece (2026-12-23) | `UQREyepieceComponent`, `UQRMapCornerWidget`, `QREyepieceRules.h` | Worn item | A small map in the corner that needs a charge (report 30) |
+| Camp life (2026-12-23) | `UQRCampLife` (`QRCampLife.cpp`, `QRCampWater.cpp`, `QRCampHomes.cpp`, `QRCampHeads.cpp`, `QRCampFinds.cpp`), `AQRCampPiece`, `QRWellRules.h`, `QRHomeRules.h`, `QRFeverRules.h` | World subsystem, host | Water a day, four grades of a home, camp fever, sickbed, latrine, memorial. Saved as `CampLife` (reports 39, 40) |
+| What people are and think (2026-12-23) | `QRTraitRules.h`, `QRStrainRules.h`, `QRCreedRules.h`, `QRCampCreed.cpp` | Colonists, heads | 25 traits, former trades, nine bad states of the heads, eight axes the camp is known for; who comes, who leaves and why (report 40) |
+| Other camps' people (2026-12-23) | `UQRCampPeople`, `AQRCampPerson`, `QRCampHomeRules.h` | Each camp; people exist while a player is near | Guards, walkers, a leader, alarm, reserves, a camp driven out; Director Imrie at the garrison (report 41) |
+| Prisoners (2026-12-23) | `UQRCaptiveDirector`, `QRCaptiveRules.h` | GameMode | Giving up, holding, asking, winning over, Imrie's terms. Saved as `Captives` (report 41) |
+| Posts and camps that move (2026-12-23) | `UQRCampMoves`, `QRCampMoveRules.h`, `QROutpostRules.h`, `AQRCapitalOutpost::Man` | GameMode, every six game hours | Empty posts are manned, lost ones come back unless burned out; camps join, flee, split. Saved as `CampMoves` (report 41) |
+| The Director's guard (2026-12-23) | `QRImrieRules.h`, `UQRNeighbourDirector` | GameMode | Anger from posts, sites and studies; two warnings, then a guard that doesn't turn back (report 44) |
+| Up, down, better walls (2026-12-23) | `QRFramePiece.cpp`, `QRStairs`, `QRBuildModeComponent` | Build pieces | Stairs for everybody, a ladder for players; a better wall in place of the old one (report 42) |
+| Wear of machines (2026-12-23) | `QRUpkeepRules.h`, `UQRMissionDirector` beat, engineers | Benches, power pieces, turrets | Each machine wears by itself, slows, stops; Fastener Sets and Fuse Link Packs repair it (report 42) |
+| Supply runs (2026-12-23) | `UQRRouteDirector`, `QRRouteRules.h`, orders 33 to 35 of `QRSettlement` | GameMode, depot panel | A porter between two depots with sled, animal or cart; robbers. Saved as `Routes` (report 43) |
+| Crops, trial beds (2026-12-23) | `AQRFarmPlotActor`, `QRCropRules.h`, `UQRFoodLore::Prove` | Beds, depot panel | Eight foods grow; an unknown one is a trial that tells what it does to people (report 43) |
+| Plants that hurt (2026-12-23) | `QRPlantTouch`, `QRPlantRules.h`, `Flora/QRFlora_FarPlants` | Harvestables, `AQRCharacter` | Thorns, blades, spores, timed pods; Work Gloves in the pack (report 43) |
+| New places (2026-12-23) | `UQRWorldGenSubsystem::PlacePOIs` part 7, `UQRMapDirector::Survey`, `AQRMinorPOIActor::BuildOldCamp` | World generator version 6 | Rover Bay, Fallen Comms Relay, Pod Bank, Abandoned Camps; the relay opens 2 km of map (report 43) |
+| Difficulty (2026-12-23) | `QRDifficultyRules.h`, `AQRGameState::DifficultyOf` | GameState, saved | Blows, raids, hunters, loot (report 44) |
+| Down and out (2026-12-23) | `QRFallenMark`, `QRDownedRules.h`, `QRDaysPass` | GameMode, one mark per fallen player | Getting a friend up; days that pass when nobody is left standing (report 44) |
+| Keys and controller (2026-12-23) | `QRKeyRules.h`, `QRKeys`, `UQRPadSubsystem`, `QRPadInput.cpp` | QRUI, local player | Every key can be changed; `QRKeys::Say` puts the player's key into every sentence (report 44) |
+| Dangerous country (2026-12-23) | `UQRLandDangers`, `QRLandRules.h` | World subsystem | Steam, cold, bad air, iron ground (report 44) |
+| Wrecks picked clean (2026-12-23) | `QRScavengedRules.h`, `UQRLootedRegistry` | Crash sites | What lies open goes with the days; locked rooms and story parts stay (report 44) |
+| Spare magazines (2026-12-23) | `QRMagazineRules.h`, `QRWeaponMagazines.cpp` | Weapon component, item menu | Fill, swap, keep the rounds (report 44) |
+| The ship's people and stations (2026-12-23) | `AQRPrologueNPC`, `AQRAssessmentStation`, `AQRAssessmentTarget`, `AQRStrikePad`, `AQRIssueLocker`, `QRAssessmentRules.h` | `L_Prologue_Ship`, built by script | Beats `PRO_Say_<Node>`, `ReportStation`; prompts from `DT_PrologueAssessment` (report 45) |
+| Seed Vault (2026-12-23) | `AQRFoodStore` (`EKind::Vault`, `PL_SEED_VAULT_T1`), `QRFoodStoreRules.h` | Out of `UQRColonyActorIndex`, so no crew, cook, raider or animal finds it; read by `Crops:Vaulted` | [47](Audits/2026-12-22/47_requests_and_review_fixes.md) |
 | Dropped items (2026-12-22) | `AQRWorldItem` | World | Lies on the ground, keeps instance state (wear, water, parts), refusal text on F |
 
 ---
@@ -266,6 +286,10 @@ Sources and credits: `ART_CREDITS.md`.
 | M | Your map | `OnMapPressed` |
 | L | Torch in the hand out / lit, else the headlamp on / off | `AQRCharacter::OnLightPressed` |
 | H | Whistle for your mount; on a tame animal: name it | `AQRCharacter::OnWhistlePressed` |
+| Z | Lie down / get up | `QRCharacterMotion.cpp` |
+
+These are the default keys. Each can be changed in the settings; the list is `QRKeyRules.h`, with the
+controller's buttons beside it.
 
 ---
 
@@ -277,12 +301,12 @@ Sources and credits: `ART_CREDITS.md`.
 | Behavior trees | Combat/idle behaviors are tick-based FSMs, not true BTs | Substantial — author BT assets per AI archetype |
 | Bench deliveries | QRHaulerComponent rechecks GetCurrentDemandItem before unloading | Test changed queues and full storage during a trip |
 | Faction-faction alliances | Multi-camp coordination (gang up / split targets) | Camp sim already considers other camps as targets; alliance + shared planning is the next layer |
-| Camp recovery after leader death | Leader killed → no rebuild path | Add a promotion-from-ranks timer that picks a new leader and slowly rebuilds skill |
+| Camps without a leader | Killing one lasts, as a reward; only raiders who move away find a new leader (report 41) | Promote somebody after some weeks, if wanted |
 | Master material authoring | All meshes use Fab MIs assigned by Python script | Designer authors project-specific master mats later |
 | AnimBP state machines | `ABP_QRPlayer` clean shell (ControlRig skeleton); NOT used by BP_QRCharacter — the third-person body runs C++ single-node idle/walk/run (`qr_repair_player_anims.py`, 2026-12-10) | Designer builds a state machine reading `UQRPlayerAnimInstance` publics, then `qr_create_player_blueprint.run(with_anim_bp=True)` |
 | DataTable row content | Python seeded 4 DataTables with row keys; field contents need designer fill | UE5.7 Python limit — designer edits in table editor |
 | L_MainMenu visuals | Map functional; backdrop / skybox / mood lighting plain | Editor decoration pass |
-| First-person arms | Held items float in the air | In progress |
+| First-person arms | Held items float in the air | Art, after the code (`wip_fp_hands`) |
 | Models | Seven power pieces and crops use stand-ins or nothing | Blender pass |
 | Co-op | Never tested with two machines; no online sessions | PIE with two players |
 

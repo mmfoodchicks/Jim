@@ -6,7 +6,7 @@ Audits/2026-12-22/21_colony_work.md).
 The sheet DT_MissionsLeaderDirectives.csv says what a head asks for. The rows of
 DT_LeaderDirectiveBindings.csv say how the game reads it: a trigger, an
 objective and what must exist, in the clauses of QRDirectiveRules.h. This script
-writes the 60 rows that became possible with stores by kind, sleds, tiredness,
+writes the 68 rows that became possible with stores by kind, sleds, tiredness,
 the lab, power, food tests, illness, places to defend from, raid reports and
 scouts' reports, and corrects the reasons of rows that name what the game has.
 
@@ -587,6 +587,55 @@ OFFERED = {
         "There are people buried out there and no stone. I want one with their names on it, and an hour of everybody's day.",
         (6, .5, 0, 48), (0, 4, 0), "",
         "The service is held with F at the memorial, by day. It ends grief at once."),
+    # Since machines wear, eight crops can be sown, runs go on supply and prisoners are held (Audits/2026-12-22/41 to 45).
+    "FARMER_007": (
+        "Crops:Sown <= 1", "Gain Crops:Known >= 2 and Level Crops:Sown >= 3",
+        "Beds:Planted >= 2 and Crops:Known <= 6", "Crops tried out; Different crops on the beds",
+        "One crop in every bed. If a rot takes to it, that's all of them gone. Try two of the wild ones and get three kinds in the ground.",
+        (5, .4, 0, 0), (2, 4, 0), "",
+        "Classified = tested on the Research Bench, grown once in a trial bed or eaten. A sample is one piece of the crop."),
+    "FARMER_011": (
+        "HeadLevel >= 3", "Level Crops:Vaulted >= 3 and Level Crops:VaultedEarth >= 1 and Held Days >= 1",
+        "Tech:TN_AGRICULTURE_T1 >= 1 and Beds:Planted >= 2", "Crops put by in the vault; Potatoes from Earth in the vault; Hours kept",
+        "If the beds go, there's nothing to put back in the ground. Build me a vault and shut three crops away in it, potatoes too. Nobody eats those.",
+        (4, .4, 0, 0), (3, 4, 2), "",
+        "The vault is a store of its own (PL_SEED_VAULT_T1). Four pieces of a crop count as enough to start again. The settling ending does not ask for it."),
+    "ENGINEER_008": (
+        "Machines:WornBench >= 1", "Level Machines:WornBench <= 0 and Count Serviced >= 1",
+        "", "Worn benches; Machines serviced",
+        "That bench is a quarter worn. One part fixes it today, two when it has stopped.",
+        (6, .5, 48, 120), (1, 3, 0), "",
+        "Calibration = a service with the part the bench asks for. A worn bench makes no bad parts; it stops."),
+    "ENGINEER_009": (
+        "Machines:Any >= 6", "Level Machines:Worn <= 0 and Peak Stock:CMP_FASTENER_SET,CMP_FUSE_LINK_PACK >= 6 and Level PowerShort <= 0 and Held Days >= 2",
+        "Pieces:Depot >= 1 and HeadLevel >= 2", "Machines due for service; Spare parts in the stores; Benches short of power; Hours in order",
+        "Six machines now, and I'm mending them with what's in my pockets. Six spare parts in the stores, everything serviced, two days without a stop.",
+        (5, .5, 0, 0), (2, 4, 0), "",
+        "The maintenance schedule is the engineers' own (QRUpkeepRules.h). Nobody can say what is switched off first."),
+    "MILITARY_010": (
+        "Prisoners >= 1", "Count Questioned >= 1 and Count Settled >= 1",
+        "", "Questions put to a prisoner; Prisoners let go or taken in",
+        "We have a prisoner. Ask what they know. Then let them go or take them in. My people can't stand at that door forever.",
+        (7, .6, 72, 120), (1, 3, 1), "",
+        "Secured = brought to the camp and held. Treating is feeding: a prisoner eats with the camp. A prisoner who escapes counts as neither."),
+    "LOGISTICS_008": (
+        "Runs >= 1", "Count Convoys >= 1 and Gain Pins:Shelter >= 1",
+        "Roster:Hauler >= 1 and HeadLevel >= 2", "Legs walked with one of you beside them; Fallback places marked",
+        "They walk that road alone with our goods on their back. Go with them once, and mark a place to put the load down if it comes to that.",
+        (5, .4, 0, 0), (2, 4, 0), "",
+        "A leg counts from 200 m on, with a player within 200 m for most of the way. The manifest is what the run takes and brings. The cache is a shelter marked on the map."),
+    "LOGISTICS_010": (
+        "Unhoused >= 3", "Level Unhoused <= 0 and Count Talked >= 3 and Level Living:Sickbed >= 1",
+        "Roster:Hauler >= 1 and Tech:RS_CAMP_T0 >= 1", "Colonists without a bunk; People you have talked to; Sickbeds",
+        "Three of them sleep on the ground and I don't know what any of them can do. A bed each, a word with each, and a sickbed in case one starts coughing.",
+        (6, .5, 72, 120), (1, 0, 3), "",
+        "A newcomer is read as a colonist without a bunk. Everybody eats the same, so no ration is set."),
+    "LOGISTICS_011": (
+        "Blocked:Nodes >= 1 or Waiting >= 1", "Level Runs >= 1 and Count RunsDone >= 2",
+        "Relays >= 1 and Runs < 1 and Roster:Hauler >= 1", "Supply runs set up; Runs that came home",
+        "There's a depot out there with goods in it, and we fetch them when somebody thinks of it. Set up a run. Out, back, out again, without anyone asking.",
+        (5, .4, 0, 0), (3, 4, 1), "",
+        "The route is a supply run between two depots, with a sled or a pack animal where there is one. Rest and danger are the run's own rules (QRRouteRules.h)."),
 }
 
 # Rows that stay out, whose old reason names something the game has by now.
@@ -594,24 +643,16 @@ REASONS = {
     "MINER_005": "colonists do not wear masks or hazard gear",
     "MINER_011": "no other camp claims a deposit, so there is nothing to share, sabotage or defend",
     "FARMER_001": "there is no quarantine store: porters bring every food to the pantry. Untested food is asked for by LD_RESEARCH_001",
-    "FARMER_007": "only two crops can be sown, and there is no seed stock",
     "FARMER_010": "a heat wave passes within a day, and rations cannot be set",
     "ENGINEER_004": "no store for one building site: builders draw from every depot in reach",
-    "ENGINEER_009": "power pieces do not wear and need no spare parts, and nobody can say what is switched off first",
     "RESEARCH_011": "Remnant modules do not disturb the power grid",
     "RESEARCH_013": "traded goods are what they look like: nothing is sabotaged or incompatible",
-    "MILITARY_010": "nobody is taken captive and nobody changes sides",
     "LOGISTICS_002": "nothing to stage: a bench draws from every store in reach and from the pack at no loss",
-    "LOGISTICS_008": "camps trade through an envoy at the gate; there is no convoy to plan",
-    "LOGISTICS_010": "newcomers arrive with a job and in good health, and LD_CIVIC_002 asks for the bunks",
-    "LOGISTICS_011": "no caravan route: one person pulls a sled, and nobody is sent along a route with one",
     "CIVIC_004": "rations are the same for everybody and nobody hoards",
     "CIVIC_006": "answered at the gate itself when a group arrives (UQRNeighbourDirector)",
     "CIVIC_007": "nobody of the camp steals or sabotages",
     "HUNTER_005": "there are no traps to set",
-    "ENGINEER_008": "a bench does not wear and takes no calibration part",
     "RESEARCH_014": "a core is studied or used like any other find: nobody asks how it should be handled",
-    "FARMER_011": "there is no seed vault, and only two crops can be sown",
     "CIVIC_011": "the camp has no council on what it wants to be; its course is chosen in the main story",
 }
 

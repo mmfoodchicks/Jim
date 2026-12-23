@@ -75,7 +75,8 @@ Contents: [New since the second list](#new-since-the-second-list) ·
   cart, and robbers know about it.
 - **Eight crops** instead of two. A plant nobody knows can be sown as a trial bed, and the
   harvest tells you what it does to people.
-- **102 of the 124 leader requests** can be asked now, 67 before. Drills, a change of guard, medics who
+- **A Seed Vault** to put seed by. Nobody eats from it and raiders pass it by.
+- **110 of the 124 leader requests** can be asked now, 67 before. Drills, a change of guard, medics who
   fetch the right medicine, stock wishes on a depot.
 - **A gun nest** for a guard and **a sentry turret** on the power grid.
 
@@ -335,7 +336,7 @@ The full numbers and a play-test list for each part are in `Audits/2026-12-22`.
 
 - The first Unreal build and play test of all this. Expect some errors to fix. Paste them to me.
 - Real terrain. This one needs Unreal to prove anything.
-- 22 of the 124 leader requests, which ask for things the game doesn't have.
+- 14 of the 124 leader requests, which ask for things the game doesn't have.
 - Art, all of it with a stand-in today: [ART_NEEDED.md](ART_NEEDED.md).
 - The ATLAS tablet, last.
 - Your decisions: [DECISIONS_FOR_REVIEW.md](DECISIONS_FOR_REVIEW.md) lists what I chose for you.

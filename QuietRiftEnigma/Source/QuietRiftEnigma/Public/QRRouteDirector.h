@@ -36,6 +36,8 @@ public:
 	void Look();
 	void Restore(const FQRRoutesSaveData& In);
 	void Capture(FQRRoutesSaveData& Out) const { Out = Record; }
+	// Runs that go on being walked.
+	int32 Standing() const;
 
 	// "x y takes brings with name", the place in centimetres.
 	FString Start(const AQRDepotActor& From, const FString& Spec, bool& bDone);
@@ -55,6 +57,8 @@ private:
 		double BestCm = 0.0;       // nearest to the goal so far
 		double BestAt = 0.0;
 		double Owed = 0.0;         // seconds of a skipped night still to walk
+		double Walked = 0.0;       // seconds of this leg
+		double Guarded = 0.0;      // of those with a player beside them
 		int32 Missing = 0;         // beats without one of the two depots
 		FString Line;
 	};

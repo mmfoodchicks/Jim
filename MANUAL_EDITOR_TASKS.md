@@ -264,7 +264,9 @@ because people and actors in them have new names. Each report has its own list; 
 
 1. **Main menu.** New Survival, choose a difficulty and a look. Change two keys in the settings and give one of them the
    key of the other: they change places. [44](Audits/2026-12-22/44_player_side.md)
-2. **The pod.** You wake lying down, F opens the lid. Kit, bandage, daylight, three flares.
+2. **The ship.** Talk to Umeh, put the bandage on, do a few of the fourteen stations well and one badly,
+   sign off. [45](Audits/2026-12-22/45_the_ships_people.md)
+   **The pod.** You wake lying down, F opens the lid. Kit, bandage, daylight, three flares.
    Quit in the middle, Continue. [34](Audits/2026-12-22/34_the_pod.md)
 3. **The first camp.** Talk to three people, bring one in. The depot screen says how much water is left.
    [39](Audits/2026-12-22/39_water_homes_health.md), [40](Audits/2026-12-22/40_people_and_values.md)
@@ -280,7 +282,7 @@ because people and actors in them have new names. Each report has its own list; 
    [23](Audits/2026-12-22/23_base_defence.md), [41](Audits/2026-12-22/41_camps_with_people.md)
 9. **Another camp.** Talk at the gate, trade, take a contract. Later one that shoots at sight.
    [17](Audits/2026-12-22/17_camps_trade_endings.md), [27](Audits/2026-12-22/27_missions.md)
-10. **Two depots** and a round between them. [43](Audits/2026-12-22/43_routes_crops_places.md)
+10. **Two depots** and a supply run between them. Sow something you have never eaten. [43](Audits/2026-12-22/43_routes_crops_places.md)
 11. **A second player.** Go down and be helped up, sleep together, trade an item back and forth.
     [29](Audits/2026-12-22/29_coop_and_saving.md)
 12. **A controller,** once through the menus, the pack and the build menu.

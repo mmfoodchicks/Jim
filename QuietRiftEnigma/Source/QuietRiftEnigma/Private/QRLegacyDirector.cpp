@@ -15,6 +15,7 @@
 #include "QRFactionCamp.h"
 #include "QRFactionComponent.h"
 #include "QRFarmPlotActor.h"
+#include "QRFoodStore.h"
 #include "QRFieldShelter.h"
 #include "QRFramePiece.h"
 #include "QRGameMode.h"
@@ -142,7 +143,8 @@ namespace QRLegacyWork
 		int32 Rations = 0;
 		for (TActorIterator<AQRDepotActor> It(World); It; ++It)
 		{
-			if (!It->Storage) continue;
+			const AQRFoodStore* Kept = Cast<AQRFoodStore>(*It);
+			if (!It->Storage || (Kept && Kept->IsVault())) continue;
 			for (const auto& Item : It->Storage->Items)
 			{
 				if (!Item || !Item->IsValid() || Item->Definition->Category != EQRItemCategory::Food || !QRCampFood::Usable(Item->SpoilProgress)) continue;

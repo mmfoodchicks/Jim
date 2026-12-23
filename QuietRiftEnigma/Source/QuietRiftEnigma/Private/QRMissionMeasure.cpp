@@ -15,14 +15,17 @@
 #include "QRFoodLore.h"
 #include "QRFoodStore.h"
 #include "QRSurvivalComponent.h"
+#include "QRUpkeep.h"
 #include "QRFramePiece.h"
 #include "QRGameMode.h"
 #include "QRInventoryComponent.h"
 #include "QRItemDefinition.h"
 #include "QRItemInstance.h"
 #include "QRMapDirector.h"
+#include "QRMending.h"
 #include "QRMountHusbandryComponent.h"
 #include "QRNPCColonist.h"
+#include "QRPowerPiece.h"
 #include "QRResearchComponent.h"
 #include "QRWildlifeBase.h"
 #include "Engine/World.h"
@@ -193,6 +196,39 @@ namespace QRMissionMeasure
 		}
 		if (What=="PowerShort") return QRCampCount::ShortOfPower(World);
 		if (What=="StuckProjects") return QRCampCount::StuckProjects(World);
+		if (What=="Crops")
+		{
+			TMap<FName,int32> Seen;
+			if (Arg=="Sown")
+			{
+				for (TActorIterator<AQRFarmPlotActor> It(World); It; ++It)
+					if (!It->PlantedSeedId.IsNone()) Seen.Add(It->PlantedSeedId,1);
+				return Seen.Num();
+			}
+			if (Arg=="Known")
+			{
+				for (const QRCrop::FCrop& Crop : QRCrop::Crops) Total+=!AQRFarmPlotActor::IsUnproven(World,FName(UTF8_TO_TCHAR(Crop.Id.data())));
+				return Total;
+			}
+			if (Arg!="Vaulted" && Arg!="VaultedEarth") return -1;
+			for (TActorIterator<AQRFoodStore> It(World); It; ++It) It->CountSeed(Seen);
+			for (const TPair<FName,int32>& Crop : Seen)
+				Total+=Crop.Value>=QRStore::VaultStart && (Arg=="Vaulted" || Crop.Key==AQRFarmPlotActor::PotatoId());
+			return Total;
+		}
+		if (What=="Machines")
+		{
+			const bool bBench=Arg=="WornBench", bWorn=bBench || Arg=="Worn", bBroken=Arg=="Broken";
+			if (!bWorn && !bBroken && Arg!="Any") return -1;
+			const auto Count=[&](AActor* Machine)
+			{
+				const FQRUpkeep* State=QRMending::StateOf(Machine);
+				Total+=State && (bWorn ? State->WantsService() : !bBroken || State->bBroken);
+			};
+			for (TActorIterator<AQRCraftingBench> It(World); It; ++It) Count(*It);
+			if (!bBench) for (TActorIterator<AQRPowerPiece> It(World); It; ++It) Count(*It);
+			return Total;
+		}
 		if (What=="Foods")
 		{
 			if (Arg!="Meat" && Arg!="Plant" && Arg!="Any") return -1;

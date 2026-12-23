@@ -300,8 +300,8 @@ CRAFT_PIECES = [
 ]
 
 
-# The food stores (food safety pass, 2026-12-22): a drying rack, a sealed crate
-# and a cold store. AQRFoodStore::Plans carries the same rows for a table that
+# The food stores (food safety pass, 2026-12-22): a drying rack, a sealed crate,
+# a cold store and a seed vault. AQRFoodStore::Plans carries the same rows for a table that
 # has not been seeded again; test_progression.py compares the two. Numbers:
 # QRFoodStoreRules.h. The actor builds its own look (ART_NEEDED.md).
 FOOD_CLASS = "/Script/QuietRiftEnigma.QRFoodStore"
@@ -314,6 +314,8 @@ FOOD_PIECES = [
     ("PL_COLD_STORE_T1", "Cold Store", "/Engine/BasicShapes/Cube.Cube", "TN_POWER_T2",
      [("MAT_SCRAP_METAL", 6), ("CMP_PLATE_PANEL", 4), ("MAT_POLYMER_SHEET", 4), ("CMP_WIRE_COIL", 2),
       ("CMP_CIRCUIT_BOARD", 1), ("CMP_FASTENER_SET", 2)]),
+    ("PL_SEED_VAULT_T1", "Seed Vault", "/Engine/BasicShapes/Cube.Cube", "TN_AGRICULTURE_T1",
+     [("MAT_SCRAP_METAL", 6), ("CMP_PLATE_PANEL", 4), ("MAT_SMOKEBARK_RESIN", 2), ("CMP_FASTENER_SET", 1)]),
 ]
 
 

@@ -49,6 +49,11 @@ int main()
 	for (const FStore& S : Stores) { assert(Ids.insert(S.Id).second && Find(S.Id)==&S && S.Wide*S.High>0); }
 	assert(!Find("BLD_STORAGE_DEPOT"));
 	static_assert(CrateSpoil<.5f && ColdSpoil(FullColdHours)<CrateSpoil && RackSpoil(0.f)<.5f);
+	// Seed in the vault outlives everything else, and there is room to start
+	// every crop of the vault request again.
+	static_assert(VaultSpoil<ColdSpoil(FullColdHours) && Find("PL_SEED_VAULT_T1")->Kind==EKind::Vault);
+	assert(Items["FOD_POTATO_EARTH"]["SpoilHours"]/VaultSpoil>=24.f*100.f && Items["FOD_LATTICE_TUBER"]["SpoilHours"]/VaultSpoil>=24.f*60.f);
+	assert(Items["FOD_POTATO_EARTH"]["MassKg"]*float(8*VaultStart)<=Find("PL_SEED_VAULT_T1")->MaxKg);
 
 	// Every meat, mushroom and tuber dries; nothing else does.
 	int Dries=0;

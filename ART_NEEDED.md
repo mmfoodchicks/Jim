@@ -91,6 +91,7 @@ stops the game from running. Add a line whenever code ships with a stand-in.
 | Drifter egg, hobble kit | 9 cm; coil 30 cm | the nullmint node; a sinew strand |
 | Drying rack | 70 x 190 x 165 cm, up to 12 strips on it | Fab poles, painted cubes as strips |
 | Sealed food crate | 70 x 100 x 65 cm | a Fab crate |
+| Seed vault: a steel chest on runners, two clasps, a yellow strip | 60 x 90 x 70 cm | painted boxes |
 | Cold store | 75 x 80 x 175 cm | painted cubes |
 | Antiparasitic bottle, bundle of dried slices | 8 cm; 15 cm | the threadlock vial; the jerky strip |
 | Sample dish on the Research Bench while a test runs | 10 cm | nothing |

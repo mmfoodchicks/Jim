@@ -356,7 +356,8 @@ the reverse). Keep it that way.
   picked clean, the capital's patience, water and homes of the camp, camp
   fever, people found, studies on offer, strain of the heads (`CampLife`,
   `FQRColonistCareer`), casks (`FQRBuildableSaveData::Camp`), wear of
-  machines, prisoners (`Captives`), routes (`Routes`), strokes in half-chopped trees and half-butchered
+  machines, prisoners (`Captives`), routes (`Routes`), camps and posts that
+  move (`CampMoves`), trial beds, strokes in half-chopped trees and half-butchered
   bodies, scouts' storm hours, the look and identity of host and guests, an
   end marker as the last field
   (a file without it was cut short: load the `_bak`) —
@@ -544,7 +545,7 @@ Genuinely-missing gaps, in priority order (see §N of
    FetchItem for `FOD_LATTICE_TUBER`. Colonists eat 0.5 food/day from
    the depots at each day rollover. Leader state saves in
    `LeaderStates` (save v6). Moral Compass math is in
-   `UpdateCampAlignment`. `UQRMissionDirector` offers 102 of the sheet's 124
+   `UpdateCampAlignment`. `UQRMissionDirector` offers 110 of the sheet's 124
    directives (`QRLeaderDirectives.cpp`, `DT_LeaderDirectiveBindings.csv`),
    and heads move idle hands between them (report 21).
 8. **Faction raid leader experience bands** — ✅ closed 2026-06-11.
@@ -679,7 +680,9 @@ Genuinely-missing gaps, in priority order (see §N of
 
 25. **Prologue** — 🟡 ship scene reviewed; new survival worlds wake inside
     cradle 614: lid, kit bag, wound, daylight, flares (`AQRSurfaceWake`,
-    report 34). Open: sound (B), staging (C), ship models (F).
+    report 34). 2026-12-23: the ship's people, fourteen stations, lockers
+    (report 45); cradle and fall as a scene (report 46). Open: recorded
+    voices, ship models (F).
 
 26. **First-person hands** — parked with the other art (2026-12-22), about
     80 % done in `Tools/BlenderScripts/wip_fp_hands/`. Held items float in
@@ -692,7 +695,11 @@ Genuinely-missing gaps, in priority order (see §N of
     match rounds (26); character creator, Wash Stand, Map Eyepiece (30);
     world edge (32); the pod (34); caves with ore and a roof that falls (35);
     torch and headlamp on L (36); notes to find and the side a hit came
-    from (37). Numbers are reports in
+    from (37); water, homes, fever, traits, creed, people found (39, 40);
+    camps with people, prisoners, Director Imrie, camps that move (41);
+    stairs, better walls, wear of machines (42); supply runs, crops, plants
+    that hurt, new places (43); difficulty, prone, downed, keys and pad,
+    spare magazines (44). Numbers are reports in
     `Audits/2026-12-22/`. Next: the first Unreal build and play test, terrain.
 
 Build-blockers (urgent — gameplay fails without these):

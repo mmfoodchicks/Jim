@@ -249,6 +249,6 @@ namespace QRPressure
 	// Stores that let no smell out and nothing in.
 	constexpr bool KeepsShut(std::string_view PieceId)
 	{
-		return PieceId=="PL_SEALED_CRATE_T0" || PieceId=="PL_COLD_STORE_T1";
+		return PieceId=="PL_SEALED_CRATE_T0" || PieceId=="PL_COLD_STORE_T1" || PieceId=="PL_SEED_VAULT_T1";
 	}
 }

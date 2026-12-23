@@ -90,7 +90,7 @@ CELLS = {
     },
     TECH: {
         "TN_FOOD_BASICS": {"Notes": "What people know about a food shows on its card. Unlocks the Drying Rack in build mode, and dried slices."},
-        "TN_AGRICULTURE_T1": {"Notes": "Seeds, beds and what gets into them. Also the Sealed Food Crate in build mode."},
+        "TN_AGRICULTURE_T1": {"Notes": "Seeds, beds and what gets into them. Also the Sealed Food Crate and the Seed Vault in build mode."},
     },
 }
 # Added to what a cell says already.

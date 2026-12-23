@@ -127,6 +127,8 @@ class _Known(object):
         # The other lists of words a measure takes.
         self.words = {
             "Foods": _header_list("FoodKinds"),
+            "Crops": _header_list("CropKinds"),
+            "Machines": _header_list("MachineKinds"),
             "Protocol": _header_list("ProtocolKinds"),
             "Mounts": _header_list("MountKinds"),
             "Posts": _header_list("PostKinds"),

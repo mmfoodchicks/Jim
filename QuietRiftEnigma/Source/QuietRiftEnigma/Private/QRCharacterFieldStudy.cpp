@@ -44,7 +44,7 @@ namespace QRFieldStudy
 			{TEXT("PRD_VANE_RIPPERS_GALEPACK"), TEXT("Six to twelve that hunt as one. They come from both sides at the same time and bite harder from behind. Stand with your back to a rock.")},
 			{TEXT("PRD_TRENCH_DIGGERS_SAPPER"), TEXT("A digger with a tooth collar as wide as a cartwheel. Timber walls hold it for half a minute, stone for longer. It stops when it is hurt, and it does not work in lamplight.")},
 			{TEXT("ANI_RIDGE_COURSER_STORMLINE"), TEXT("Longer in the leg than any other courser. It runs in short bursts that nothing here can follow, then needs time to breathe. With patience it can be tamed.")},
-			{TEXT("ANI_VAULTBACK_DRAY_BASTION"), TEXT("Plates like a bunker door cover head and shoulders. It is hard to frighten and harder to hurry. Once it trusts somebody it carries more than any other dray.")},
+			{TEXT("ANI_VAULTBACK_DRAY_BASTION"), TEXT("Plates like a bunker door cover head and shoulders. Little frightens it, and it keeps its own pace. Once it trusts somebody it carries more than any other dray.")},
 			{TEXT("ANI_PEBBLE_SKITTER"), TEXT("Ten stilt legs fold under a body the size of a palm until it looks like one more pebble. The swarm lies still, then scatters all at once when somebody steps among it.")},
 			{TEXT("ANI_GLEAM_LARVER"), TEXT("A glossy grub that grips the ground with three bone hooks. One sharp snap carries it clear, then it digs in. Step well back and it comes up again.")},
 			{TEXT("ANI_BASIN_TREADER"), TEXT("Eight legs work like pistons under a wide disc. The herd is placid and walks one slow circuit.")},
