@@ -175,3 +175,11 @@ everything is in one place.
 | F12 | Brightness of space not said | sunlit white is 80 nits, sun 300 lux, and the exposure is set to it | real sunlight, far brighter than any lamp on the ship | `Private/QRSceneShapes.h` |
 | F13 | Pack, journal, map, crafting and item list opened over the scene | they stay shut while you lie in the cradle; Esc still opens the pause menu | leave them open | `IsWatchingScene` in `Private/QRCharacterMotion.cpp` |
 | F14 | The launch tube stood still and the pod fell out of it | it goes with the pod, and its lamps pass at 9 m a second, 1.2 with Reduce Flashing on | the pod's real speed, which would flicker | `TickFall` in `Private/QRPrologueCinematic.cpp` |
+
+## D. Your downloaded packs (2026-12-24)
+
+| No. | Before | Now | Other way | Where |
+|---|---|---|---|---|
+| D1 | 141 large meshes with the wrong material: big cave rocks, cliffs, whole ruined buildings. No part of the game's code or data names them | still so. Getting them back means another 6.6 GB for you to download | restore them too: tell me, it is one step | `ScifiJungle` and `Ruined_Modern_Buildings` under `QuietRiftEnigma/Content/` |
+| D2 | 1,898 pack files without their textures, materials, skeletons or sounds | the copies from May, which still have them | the June files: undo the commit "Restore 1,898 damaged Fab pack files" | list in `QuietRiftEnigma/Tools/EditorScripts/qr_pack_files.tsv` |
+| D3 | `qr_wire_fab_packs.py` gave a mesh without a material the first one in the pack | it leaves the mesh alone and only shows what it would do | | `QuietRiftEnigma/Tools/EditorScripts/qr_wire_fab_packs.py` |

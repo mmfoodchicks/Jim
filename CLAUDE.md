@@ -416,7 +416,9 @@ reference dangling recipes.
   the old `Content/Fabs/<Pack>` layout; all qr_*.py scripts and
   QRUISound.cpp reference root paths (the C++ sound loader retries
   the legacy Fabs prefix as fallback). Pack *contents* are
-  borrowed assets — reference them, don't edit them.
+  borrowed assets — reference them, don't edit them. 1,898 damaged pack
+  files were put back to their May copies on 2026-12-24 with the user's
+  yes (`qr_pack_files.tsv`, checked by `qr_check_packs.py`, AI_HANDOFF.md).
 - `GDD_Dictionaries/*.docx`, `*.xlsx`, `*.pdf` — source-of-truth design
   artifacts owned by the human.
 - `.gitignore`, `.gitattributes` — LFS config; don't reconfigure.

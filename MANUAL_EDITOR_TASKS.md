@@ -447,7 +447,7 @@ Run from a shell, not Unreal. Each is a no-op now; `Tools/Tests/test_editor_scri
 | Script | Why |
 |---|---|
 | `qr_repoint_fab_packs` | Written for the pre-June layout (`/Game/Fabs/<Pack>` moved to `/Game/<Pack>`). Today `/Game/Fabs` holds only `LED_Generator` and `StampIt`, which belong there; this would move them. |
-| `qr_wire_fab_packs` | Companion of the above; edits material slots **inside Fab packs**, which are now read-only. |
+| `qr_wire_fab_packs` | Companion of the above; edits material slots **inside Fab packs**, which are read-only. It put wrong materials on hundreds of meshes; since 2026-12-24 it no longer guesses and only previews unless told `dry_run=False`. |
 | `qr_assign_fab_materials` | Puts a Fab material on `/Game/Meshes` meshes with empty slots. With `force=True` it overwrites the photoreal materials from `pbr`. |
 | `qr_route_fab_meshes` | Fills empty item meshes and build rows from Fab packs; superseded by the photoreal meshes. Only fills empty slots. |
 | `qr_build_qr_materials` | The flat-colour material library from before the PBR pass. Skips manifest meshes; still usable for a mesh left grey. |

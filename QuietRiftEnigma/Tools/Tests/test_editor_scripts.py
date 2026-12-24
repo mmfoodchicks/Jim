@@ -482,11 +482,11 @@ def test_update(trees):
         for k in waiting:
             check("Waiting" in out, "clean run: waiting steps are not listed")
 
-        # everything up to date
+        # everything up to date: only the read-only pack check runs every time
         ed.calls.clear()
         res, out = quiet(update["run"])
-        check(not ed.calls, "second run called {} step function(s)".format(len(ed.calls)))
-        check(all(res[k][0] in ("skipped", "waiting") for k in plain), "second run: {}".format(res))
+        check([c[0] for c in ed.calls] == ["qr_check_packs.py"], "second run called {}".format([c[0] for c in ed.calls]))
+        check(all(res[k][0] in ("skipped", "waiting") for k in plain if k != "packs"), "second run: {}".format(res))
         check("up to date" in out, "second run does not say 'up to date'")
 
         # a made asset went missing -> only that step, and what depends on it, runs

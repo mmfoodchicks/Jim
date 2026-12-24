@@ -9,8 +9,10 @@ pack:
     Any material slot that's empty or set to WorldGridMaterial (the
     UE engine default) gets a best-name-match material assigned from
     the same pack. Matching prefers exact slot-name match, then
-    substring (mesh basename in material name or vice versa), then
-    falls back to the first M_* / MI_* in the pack.
+    substring (mesh basename in material name or vice versa). A slot
+    without a match is left alone and printed. (Until 2026-12-24 it got
+    the first material in the pack, which put wrong materials on
+    hundreds of meshes. They were restored; see qr_check_packs.py.)
 
   AnimSequence
     If the target Skeleton is null, the script assigns the only
@@ -35,13 +37,13 @@ what would change without modifying anything.
 Run from the UE Python console:
   exec(open(r'<Project>/Tools/EditorScripts/qr_wire_fab_packs.py').read())
 
-  # preview only:
+  # that only previews. To really save into the packs:
   import qr_wire_fab_packs
-  qr_wire_fab_packs.run(dry_run=True)
+  qr_wire_fab_packs.run(dry_run=False)
 
   # restrict to specific packs (names as immediate /Game/Fabs/ subdirs
   # OR their repointed /Game/<Pack>/ equivalents):
-  qr_wire_fab_packs.run(only_packs=['ScifiJungle', 'OWD_Plants_Pack'])
+  qr_wire_fab_packs.run(only_packs=['ScifiJungle', 'OWD_Plants_Pack'], dry_run=False)
 """
 
 import os
@@ -220,12 +222,11 @@ def _wire_mesh_materials(mesh, materials_in_pack, dry_run, stats):
                 best_score = score
                 best_mat = mat
 
-        if best_mat is None and materials_in_pack:
-            # Last-resort: just use the first material so the mesh isn't pink.
-            best_mat = materials_in_pack[0]
-            best_score = 1
-
         if best_mat is None:
+            # Never guess. Until 2026-12-24 this took the pack's first material,
+            # and hundreds of meshes were saved with a wrong one.
+            stats['mesh_slots_unmatched'] = stats.get('mesh_slots_unmatched', 0) + 1
+            print("[wire] no match for {}.slot[{}]({}), left alone".format(mesh_name, idx, slot_name))
             continue
 
         stats['mesh_slots_wired'] += 1
@@ -323,9 +324,10 @@ def _process_pack(pack_name, content_root, dry_run):
 
 # ─── Entry point ─────────────────────────────────────────────────────
 
-def run(only_packs=None, dry_run=False):
+def run(only_packs=None, dry_run=True):
     """only_packs: optional iterable of pack names to restrict to.
-       dry_run: True logs intended changes without modifying anything."""
+       dry_run: True (the default) logs intended changes without modifying
+       anything. The packs' own files are not ours to edit (CLAUDE.md)."""
     only = set(only_packs) if only_packs else None
     print("[wire] {} mode".format("DRY-RUN" if dry_run else "LIVE"))
 

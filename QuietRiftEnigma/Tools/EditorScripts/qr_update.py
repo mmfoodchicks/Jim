@@ -98,6 +98,11 @@ PRO = "/Game/QuietRift/Data/Prologue/"
 # note     what a person does after this step ran
 # maps     True for steps that change a level
 STEPS = [
+    dict(key="packs", group="art",
+         title="Restored Fab pack files (read only)",
+         calls=[("qr_check_packs.py", "run", {})],
+         inputs=["Tools/EditorScripts/qr_pack_files.tsv"],
+         always=True),
     dict(key="tables", group="data",
          title="Data tables: recipes, research graph, missions, armory",
          calls=[("qr_import_datatables.py", "run", {"overwrite": True})],
