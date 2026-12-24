@@ -709,7 +709,7 @@ void UQRCodexWidget::ShowDetail()
 }
 
 // One chapter of the main story: why, what was asked, and what it changed.
-// The current chapter shows live counts; The Last Council carries the choice.
+// The current chapter shows live counts; The Council carries the choice.
 void UQRCodexWidget::ShowStoryPage(UVerticalBox* Body)
 {
 	const UQRColonyBoardComponent* Board=UQRColonyBoardComponent::Get(this);

@@ -282,7 +282,7 @@ public:
 	UFUNCTION(Server, Reliable)
 	void Server_NumberedOrder(int32 Number, AActor* Site, uint8 Action, AActor* Subject, FGuid Item, FName Record);
 
-	// The Last Council: a player commits the colony's course (QRStory::Ending),
+	// The Council: a player commits the colony's course (QRStory::Ending),
 	// or gives an order for the last undertaking (UQRStoryDirector::EOrder). The
 	// answer comes back through Client_Answer like any other order.
 	UFUNCTION(Server, Reliable)

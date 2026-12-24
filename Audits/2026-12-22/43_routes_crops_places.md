@@ -174,7 +174,7 @@ Paths are under `QuietRiftEnigma/Source/QuietRiftEnigma/`.
 | Robbers strike only out of sight and never within 200 m of a player; they hurt a porter to 60 % and never kill | an ambush one can walk into, deaths | same file |
 | Out of sight the way is a straight clock, also across water | real walking all the time | `Private/QRRouteDirector.cpp` |
 | Half of the food and medicine always stays in the store a round loads from | take all | `MayTake` in `Public/QRRouteRules.h` |
-| The third sled kind is a Hand Cart (Metalwork 1, Camp Workbench). The design has a motor cart that becomes a rover | an engine cart; you said no rover | `Private/QRSledRules.h` |
+| The third sled kind is a Hand Cart (Metalwork 1, Camp Workbench). The design goes on to an engine cart and a rover, on the list for later (`CODE_BACKLOG.md`, part 10) | an engine cart | `Private/QRSledRules.h` |
 | Animals pull 180, 280 and 400 kg | lighter, heavier | `PullsKg` in the same file |
 | Growing times, yields and the effect of water are ours | the design gives none | `Crops` in `Private/QRCropRules.h` |
 | Trial bed: one piece, dust over 15 m, and a poison no fire takes out is not sown again | a separate quarantine plot | `TrialSpores` there, `SettleTrial` in `Private/QRFarmPlotActor.cpp` |

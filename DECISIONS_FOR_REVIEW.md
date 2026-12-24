@@ -5,8 +5,8 @@ you can decide later. Every row has a number. Tell me "change P3" or "P3: make i
 30 seconds" and I do it. A row you say nothing about stays as it is.
 
 "Where" names the file for each number, under `QuietRiftEnigma/Source/QuietRiftEnigma/`
-unless another path is given. None of this has been built in Unreal or played, so the
-numbers in particular are first guesses.
+unless another path is given. The code has been built in Unreal, but nobody has played it
+yet, so the numbers in particular are first guesses. Rows marked **Decided** are settled.
 
 ## N. Names and words
 
@@ -23,7 +23,7 @@ everything is in one place.
 | N6 | Dialogue, notes, missions, camp talk in one voice | rewritten under your No AI Tells directive. Every line old beside new: `Docs/Writing/TEXT_CHANGES_2026-12-23.md` | the files named there |
 | N7 | Item cards showed "(auto-seeded)" or a developer's note, cut at 55 characters | one or two plain sentences for each of the 512 items | `Content/QuietRift/Data/DT_ItemText.csv` |
 | N8 | 22 research projects showed recipe codes | plain descriptions | `Content/QuietRift/Data/DT_TechNodes.csv`, column Notes |
-| N9 | Six mission titles that sound like headlines: Extraction, Not Victory; The Last Council; The Human Cost; No Global Stockpile; Micro Improvements; Capital Breadcrumbs | kept: they are the titles in your design sheet | `QRStoryRules.h` |
+| N9 | **Decided 24 December.** Three mission titles changed: Extraction, Not Victory is now The Printhead; The Human Cost is People at the Edge of Camp; The Last Council is The Council. No Global Stockpile, Micro Improvements and Capital Breadcrumbs stay as in your design sheet | the titles of the sheet | `QRStoryRules.h`, `DT_MissionsMainQuestline.csv`, `DT_MainQuests.csv` |
 | N10 | Everybody in the camp asked for things in the same voice | each trade has its own: guards give short orders, the cook complains, the engineer says a number and stops, the scout counts metres, the researcher doesn't finish sentences. About half the results are now one plain sentence | `Private/QRMissionTaskRules.h` |
 | N11 | A walk between two of your depots was called a round | supply run | `Private/QRRouteDirector.cpp`, `Private/QRSettlementWidget.cpp` |
 | N12 | Somebody who leaves over how the camp is run: "I don't agree with what this camp does" | they name it, for instance "here it's always sending people away, and I've had enough of it", and the screen says what would keep them | `Quarrel`, `Amends` in `Private/QRCampCreed.cpp` |
@@ -67,7 +67,7 @@ everything is in one place.
 | C13 | A memorial gives +2 to +6 morale once for each group of dead | a grave for each | same file |
 | C14 | What the camp stands for: eight scales that move with what you do, 1.5 % forgotten a day. A person who disagrees is in a worse mood (+8 to -10) and may leave | mood only | `Private/QRCreedRules.h` |
 | C15 | Survivors to find at 40 % of the wrecks farther than 350 m, five in a world | more, or none | `Private/QRFindRules.h` |
-| C16 | Strangers come to a camp that does well: two at a time, 20 % a day at best, never above 24 people | off | same file |
+| C16 | **Decided 24 December.** Strangers come to a camp that does well: one at a time, 10 % a day at best, none once 16 people live there (was: two at a time, 20 %, 24 people) | off | same file |
 | C17 | People at the start: 8, 7, 6 or 5 for 1, 2, 3 or 4 players. Those too many whom nobody has talked to leave in the first night | always 8 | `QRFind::Starters` |
 | C18 | Small studies: three to choose from, one changes each day | three new ones a day | `Private/QRStudyRules.h` |
 
@@ -99,7 +99,7 @@ everything is in one place.
 | B2 | Stairs need no research, a ladder needs Cordage | research for both | `BetterOf` |
 | B3 | Building a better wall in place costs its full price and gives back half of the old one | pay the difference, as the design says | `GiveBack` in `QRBuildModeComponent.cpp` |
 | B4 | Four grades of wall: timber, stone, steel, composite | the design's six | `Public/QRDefenceRules.h` |
-| B5 | Raiders rob a store on the upper floor from below | only by the stairs | `QRDefenceDirector.cpp` |
+| B5 | **Decided 24 December.** Raiders reach a store on an upper floor by the stairs only, and no store through a wall. With only a ladder up there they give up and try another store; your own people cannot get up there either | from below, as before | `QRRaidPartyAI.cpp` (`AtStore`) |
 | B6 | Each machine wears by itself. The first 25 % cost nothing, a repair takes off 80 % and needs 2 or 3 parts | one number for the whole base, as in the design | `Source/QRLogistics/Public/QRUpkeepRules.h` |
 | B7 | Fastener Sets and Fuse Link Packs are the spare parts | an item of its own | `PieceWants`, `BenchWants` |
 
@@ -119,7 +119,7 @@ everything is in one place.
 | W2 | Robbers strike only out of sight and never within 200 m of a player; they hurt a porter to 60 % and never kill | an ambush one can walk into, deaths | same file |
 | W3 | Out of sight the way is a straight clock, also across water | real walking all the time | `Private/QRRouteDirector.cpp` |
 | W4 | Half of the food and medicine always stays in the store a round loads from | take all | `MayTake` in `Public/QRRouteRules.h` |
-| W5 | The third sled kind is a Hand Cart (Metalwork 1, Camp Workbench). The design has a motor cart that becomes a rover | an engine cart; you said no rover | `Private/QRSledRules.h` |
+| W5 | The third sled kind is a Hand Cart (Metalwork 1, Camp Workbench). The design goes on to an engine cart and a rover: both are on the list for later (`CODE_BACKLOG.md`, part 10). An earlier version of this row said that you had ruled out a rover; you never did | an engine cart | `Private/QRSledRules.h` |
 | W6 | Animals pull 180, 280 and 400 kg | lighter, heavier | `PullsKg` in the same file |
 | W7 | Growing times, yields and the effect of water are ours | the design gives none | `Crops` in `Private/QRCropRules.h` |
 | W8 | Trial bed: one piece, dust over 15 m, and a poison no fire takes out is not sown again | a separate quarantine plot | `TrialSpores` there, `SettleTrial` in `Private/QRFarmPlotActor.cpp` |

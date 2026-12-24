@@ -16,6 +16,7 @@
 #include "QRCaptiveDirector.h"
 #include "QRNPCMovement.h"
 #include "QRWayfinder.h"
+#include "QRStairs.h"
 #include "QRCombatRules.h"
 #include "CollisionQueryParams.h"
 #include "GameFramework/Actor.h"
@@ -211,18 +212,43 @@ AActor* UQRRaidPartyAI::LookForFight()
 }
 
 
+bool UQRRaidPartyAI::OnItsFloor(const AActor& Shelf) const
+{
+	const AActor* Body = GetOwner();
+	return Body && QRStairs::SameFloor(Body->GetActorLocation().Z - QRStairs::SoleCm,
+		Shelf.GetActorLocation().Z, Shelf.GetComponentsBoundingBox().Max.Z);
+}
+
+
+bool UQRRaidPartyAI::StairsTo(const FVector& There) const
+{
+	const AActor* Body = GetOwner();
+	FVector Step;
+	bool bStraight = false;
+	return Body && QRStairs::Via(*Body, There, Step, bStraight);
+}
+
+
 bool UQRRaidPartyAI::AtStore() const
 {
 	const AActor* Shelf = Store.Get();
 	const AActor* Body = GetOwner();
-	if (!Shelf || !Body) return false;
+	const UWorld* World = GetWorld();
+	if (!Shelf || !Body || !World) return false;
 	const FVector Here = Body->GetActorLocation();
 	const FVector At = Shelf->GetActorLocation();
-	if (FVector::DistSquared2D(Here, At) > FMath::Square(800.0) || FMath::Abs(Here.Z - At.Z) > 300.0) return false;
+	if (FVector::DistSquared2D(Here, At) > FMath::Square(800.0) || !OnItsFloor(*Shelf)) return false;
 	// An arm's length from its side, whatever its size.
 	const FBox Box = Shelf->GetComponentsBoundingBox();
 	const FVector Near(FMath::Clamp(Here.X, Box.Min.X, Box.Max.X), FMath::Clamp(Here.Y, Box.Min.Y, Box.Max.Y), Here.Z);
-	return FVector::DistSquared2D(Here, Near) <= FMath::Square(130.0);
+	if (FVector::DistSquared2D(Here, Near) > FMath::Square(130.0)) return false;
+	// Not through a wall: that has to come down first, or they take the door.
+	FHitResult Hit;
+	FCollisionQueryParams Query(SCENE_QUERY_STAT(QRRaidReach), false, Body);
+	Query.AddIgnoredActor(Shelf);
+	if (!World->LineTraceSingleByChannel(Hit, Here, At + FVector(0, 0, 90), ECC_WorldStatic, Query)) return true;
+	const AQRFramePiece* Piece = Cast<AQRFramePiece>(Hit.GetActor());
+	return !Piece || Piece->LetsThrough() || !(Piece->Breakable() || Piece->IsFloor());
 }
 
 
@@ -242,10 +268,20 @@ void UQRRaidPartyAI::March(float DeltaTime)
 	}
 	const bool bLast = !Route.IsValidIndex(RouteLeg + 1);
 	const FVector Aim = Route.IsValidIndex(RouteLeg) ? Route[RouteLeg] : TargetLocation;
+	// Their store is on another floor: the stairs come first, however near it is.
+	const bool bStairs = bLast && WantsGoods() && !OnItsFloor(*Store) && StairsTo(Aim);
+	if (bStairs && !bClimbed)
+	{
+		// Going home they come back to this spot first: no stairs lead to a camp far away.
+		bClimbed = bInside = true;
+		WayOut.Insert(Body->GetActorLocation(), 0);
+	}
 	MoveToward(Aim, MarchSpeed * Pace(), DeltaTime);
 	// 2D distance: MoveToward ground-follows, so a target picked at a
 	// different altitude would never satisfy a 3D check.
-	if (FVector::DistSquared2D(Body->GetActorLocation(), Aim) < FMath::Square(bLast ? 200.0 : 90.0))
+	// A wall right in front of their store is not there yet either: they break it (Hindered).
+	if (!bStairs && FVector::DistSquared2D(Body->GetActorLocation(), Aim) < FMath::Square(bLast ? 200.0 : 90.0)
+		&& !(bLast && WantsGoods() && PieceAhead(Aim)))
 	{
 		if (!bLast)
 		{
@@ -383,7 +419,9 @@ void UQRRaidPartyAI::BreakIn(float DeltaTime)
 				// The same way back out again.
 				const FVector Here = Body->GetActorLocation();
 				const FVector Through = (Piece->GetActorLocation() - Here).GetSafeNormal2D();
-				WayOut = { Here + Through * 260.0, Here };
+				if (!bClimbed) WayOut.Reset();
+				WayOut.Insert(Here, 0);
+				WayOut.Insert(Here + Through * 260.0, 0);
 				bInside = true;
 			}
 			GoOn();
@@ -621,7 +659,8 @@ void UQRRaidPartyAI::GoOnHome(float DeltaTime)
 	const double Away = FVector::DistSquared2D(Body->GetActorLocation(), Aim);
 	if (!bOut)
 	{
-		if (Away < FMath::Square(90.0))
+		// Right over it on the floor above is not there yet.
+		if (Away < FMath::Square(90.0) && !StairsTo(Aim))
 		{
 			++HomeLeg;
 			bInside = false;

@@ -372,6 +372,16 @@ Then play, and look at these first, because everything else stands on them:
 | 8 | Sleep, save, quit, Continue | bring back the same day, camp and pack |
 | 9 | "Play prologue" on, New Survival Game | run the ship from cradle to crash |
 
+## Changed on 24 December
+
+- **Raiders use the stairs.** A depot on an upper floor could be robbed from the room below, and a
+  depot near a wall from outside. Now they need the stairs, and a wall has to be broken first.
+- **Fewer strangers walk in:** one at a time, about half as often, and none once 16 people live with
+  you. More of your people have to come from rescues and other camps.
+- **Three missions have new titles:** The Printhead, People at the Edge of Camp, The Council.
+- **The village you start with** has the names from your list.
+- **1,898 damaged files of the downloaded packs** are whole again.
+
 ## Open
 
 - Real terrain. This one needs Unreal to prove anything.

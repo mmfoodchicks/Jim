@@ -420,7 +420,9 @@ void UQRNeighbourDirector::Arrive(bool bAgain)
 		QRNewcomers::TellAll(Mode, FText::Format(NSLOCTEXT("QR", "SettlersCome", "Strangers are walking up to the empty camp from the {0}. They are looking for a roof."), Way));
 		return;
 	}
-	QRNewcomers::TellAll(Mode, Theirs.IsEmpty()
+	QRNewcomers::TellAll(Mode, Theirs.IsEmpty() && Record.Count == 1
+		? FText::Format(NSLOCTEXT("QR", "NewcomerComes", "Somebody is walking up to your camp from the {0}. They want to talk."), Way)
+		: Theirs.IsEmpty()
 		? FText::Format(NSLOCTEXT("QR", "NewcomersCome", "Strangers are walking up to your camp from the {0}. They want to talk."), Way)
 		: FText::Format(NSLOCTEXT("QR", "NewcomersComeFrom", "People from {1} are walking up to your camp from the {0}. They want to talk."),
 			Way, FText::FromString(Theirs)));
@@ -482,7 +484,7 @@ FString UQRNeighbourDirector::Answer(AQRCharacter* Player, int32 Action, bool& b
 	{
 		Record.SentAway += Record.Count;
 		++Record.Answered;
-		const bool bVisit = IsVisit();
+		const bool bVisit = IsVisit(), bAlone = Record.Count == 1;
 		if (UQRLegacyDirector* Legacy = bVisit ? UQRLegacyDirector::Get(this) : nullptr) Legacy->NoteRefused(Record.FromCamp, true);
 		WalkOff();
 		if (Colony) Colony->ApplyColonyMoraleEvent(QRCamp::SentAwayMorale);
@@ -493,9 +495,12 @@ FString UQRNeighbourDirector::Answer(AQRCharacter* Player, int32 Action, bool& b
 			bDone = true;
 			return TEXT("\"Right. I'll tell the others you said no.\"");
 		}
-		QRNewcomers::TellAll(Mode, NSLOCTEXT("QR", "NewcomersSentOn", "The people at the edge of the camp were sent away. Some of the camp did not like to see it."));
+		QRNewcomers::TellAll(Mode, bAlone
+			? NSLOCTEXT("QR", "NewcomerSentOn", "The person at the edge of the camp was sent away. Some of the camp did not like to see it.")
+			: NSLOCTEXT("QR", "NewcomersSentOn", "The people at the edge of the camp were sent away. Some of the camp did not like to see it."));
 		bDone = true;
-		return TEXT("\"There's other people out here, you know. They'll have us.\"");
+		return bAlone ? TEXT("\"There's other people out here, you know. They'll have me.\"")
+			: TEXT("\"There's other people out here, you know. They'll have us.\"");
 	}
 	if (Action != QRParley::TakeIn) return TEXT("They did not understand that.");
 	MoveIn(true);

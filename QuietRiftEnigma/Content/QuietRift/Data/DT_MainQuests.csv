@@ -18,14 +18,14 @@ MQ_015,MQ_015,"Act 2 - Industry","Grid in the Dark","Assemble basic generator + 
 MQ_016,MQ_016,"Act 3 - Factions","Not Alone","Identify first non-player camp without starting a fight","Faction diplomacy screen; moral compass comparison",MQ_017
 MQ_017,MQ_017,"Act 3 - Factions","Terms of Trust","Complete believable faction trust objective: shared route/prisoner exchange/med aid/trade convoy","Access to faction market/services; item rewards from visible faction stockpile only",MQ_018
 MQ_018,MQ_018,"Act 3 - Factions","Occupied Signal","Find occupied Remnant satellite site; identify garrison pattern","Unlock site planning board; ControlState telemetry",MQ_019
-MQ_019,MQ_019,"Act 3 - Factions","Extraction Not Victory","Clear/infiltrate/bargain/sabotage site; extract physical core/module; haul home","Major TechNode stalls resolve via ReferenceComponentId/module delivery",MQ_020
+MQ_019,MQ_019,"Act 3 - Factions","The Printhead","Clear/infiltrate/bargain/sabotage site; extract physical core/module; haul home","Major TechNode stalls resolve via ReferenceComponentId/module delivery",MQ_020
 MQ_020,MQ_020,"Act 4 - Remnant","Warm Systems","Survive first Remnant wake escalation; document trigger cause","D diagnostic protocol; Research/Engineering leaders gain issue awareness",MQ_021
 MQ_021,MQ_021,"Act 4 - Remnant","Capital Breadcrumbs","Assemble stacked intel to triangulate antagonist capital region","Capital search region appears — not exact coordinates",MQ_022
-MQ_022,MQ_022,"Act 4 - Remnant","The Human Cost","Choose: accept/refuse/escort elsewhere/trade custody of refugees","Camp culture shifts; labor or diplomacy outcomes; no binary good/evil loot",MQ_023
+MQ_022,MQ_022,"Act 4 - Remnant","People at the Edge of Camp","Choose: accept/refuse/escort elsewhere/trade custody of refugees","Camp culture shifts; labor or diplomacy outcomes; no binary good/evil loot",MQ_023
 MQ_023,MQ_023,"Act 4 - Remnant","Capital Approach","Disable or bypass two satellite systems: relay/power tap/recruitment hold/armory cache","Capital raid difficulty reduced; enemy raid cadence changes",MQ_024
 MQ_024,MQ_024,"Act 5 - Resolution","The Long Signal","Build or claim high-power beacon array; defend through startup","Rescue ending path opens",MQ_027
 MQ_025,MQ_025,"Act 5 - Resolution","Escape Hardware","Recover launch/guidance/cryopod ref components from high-tier sites","Escape ending path opens",MQ_027
 MQ_026,MQ_026,"Act 5 - Resolution","Permanent Foothold","Stabilize food/power/defense/morale/faction treaties for long-duration colony","Settlement ending path opens; colony self-sustaining simulation",MQ_027
-MQ_027,MQ_027,"Act 5 - Resolution","The Last Council","Leaders debate evacuation/rescue wait/settlement; player commits policy","Locks final objective set; applies colony-wide moral compass result",MQ_028
+MQ_027,MQ_027,"Act 5 - Resolution","The Council","Leaders debate evacuation/rescue wait/settlement; player commits policy","Locks final objective set; applies colony-wide moral compass result",MQ_028
 MQ_028,MQ_028,"Act 5 - Resolution","Hold Until Dawn","Survive final multi-front: raid + D wake + weather + supply strain","Complete selected ending",MQ_029
 MQ_029,MQ_029,"Epilogue","What We Built","Generate persistent outcome report from survivors/factions/losses/leaders/truth","New-game modifiers/codex unlocks only — no combat loot handout",

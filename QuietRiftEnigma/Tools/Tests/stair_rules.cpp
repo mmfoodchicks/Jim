@@ -101,5 +101,11 @@ int main()
 		const FAt U{ -400, Far(Rng), Rise }, V{ 400, Far(Rng), Rise };
 		assert(!Lead(U, V) && !Lead(V, U));
 	}
+	// A store is in reach from its own floor: not through a ceiling, not down through the boards.
+	static_assert(SameFloor(0, 0, 150) && !SameFloor(0, Rise, Rise + 150) && !SameFloor(-20, Rise, Rise + 150));
+	static_assert(!SameFloor(Rise, 0, 150) && !SameFloor(Rise, 0, 300) && SameFloor(Rise, Rise, Rise + 240));
+	static_assert(SameFloor(-180, 0, 150) && SameFloor(180, 0, 150) && SameFloor(240, 0, 260));   // a big one on a slope
+	// The way in lies on the lowest floor of the house, the ground right under it counts as that floor.
+	static_assert(Lower(Rise * 2, Rise) == Rise && Lower(Rise, 20) == 20 && Lower(20, -60) == 20 && Lower(0, 0) == 0);
 	std::printf("stair_rules: ok (%d up and down, %d steps at most)\n", Went, Slowest);
 }

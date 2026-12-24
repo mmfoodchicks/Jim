@@ -291,9 +291,10 @@ void UQRParleyWidget::RefreshStatus()
 	{
 		QRParleyPanel::Write(NameText, Asking->GroupCount == 1 ? FString(TEXT("Somebody who wants to stay"))
 			: FString::Printf(TEXT("%d people who want to stay"), Asking->GroupCount));
-		QRParleyPanel::Write(StatusText, (Asking->FromCamp.IsEmpty() ? FString(TEXT("They come from a camp nobody here knew."))
+		QRParleyPanel::Write(StatusText, (Asking->Reason == static_cast<uint8>(QRCamp::Why::Word) ? FString(TEXT("They have no camp of their own."))
+			: Asking->FromCamp.IsEmpty() ? FString(TEXT("They come from a camp nobody here knew."))
 			: FString::Printf(TEXT("They left %s."), *Asking->FromCamp)) +
-			TEXT("\nIf you take them in, they eat from your depots, need beds and take up work. If you send them away, some of the camp will hold it against you, and raiders take anybody."));
+			TEXT("\nIf you take them in, they eat from your depots, need somewhere to sleep and take up work. If you send them away, some of the camp will hold it against you, and raiders take anybody."));
 		return;
 	}
 	const AQRFactionCamp* Theirs = Camp();

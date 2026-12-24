@@ -56,6 +56,9 @@ stone half wall. Weather eats steel half as fast and composite a fifth as fast a
 4. Swap a timber wall under a roof for stone, then steel. Swap a door that is open.
 5. Do 3 and 4 as a guest.
 6. A raid while everybody is upstairs, once with stairs and once with a ladder.
+7. A raid on a depot upstairs, once with stairs (they come up, fill the sack, go down the same way
+   and leave) and once with a ladder (they look for another store). Then a depot against the inside
+   of a wall: from outside they have to break in first.
 
 ## Machines wear and stop (9.20)
 
@@ -123,7 +126,7 @@ from the Anvil Forge. Nothing wears in creative.
 | One flight fills a 4 x 4 m tile and has no rail | a steeper flight in half a tile | `Public/QRStairRules.h` |
 | A swap costs the full price and gives back half of the old wall | pay only the difference, as the design says | `GiveBack` in `QRBuildModeComponent.cpp` |
 | The design's six wall grades are four here (timber, stone, steel, composite); its strengths are used as ratios | palisade and Remnant barrier as well | `Grade`, `Times` in `Public/QRDefenceRules.h` |
-| Raiders rob a store upstairs from below | only with stairs | `QRDefenceDirector.cpp` |
+| Raiders take the stairs to a store upstairs and reach none through a wall (user, 2026-12-24; was from below) | from below | `UQRRaidPartyAI::AtStore`, `QRStairs::SameFloor`, `QRStairs::Street` |
 | Every machine has its own wear; the design keeps one debt for the whole base | one number for the base | `Public/QRUpkeepRules.h` in QRLogistics |
 | Wear a day, 25 % harmless, 80 % off per repair, 2 or 3 parts | softer or harder | the constants at the top of the same file |
 | Machines wear at every difficulty, never in creative | a switch of its own | `UQRPowerGridSubsystem::Wear` |

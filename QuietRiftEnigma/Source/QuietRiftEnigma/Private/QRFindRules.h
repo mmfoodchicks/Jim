@@ -50,15 +50,16 @@ namespace QRFind
 		for (const FNeed& One : Needs) if (!(Missing&One.Bit)) Sum+=One.Share;
 		return Sum-.1f*float(std::clamp(C.RaidsLately,0,3));
 	}
-	// A big camp draws fewer, and 24 heads nobody: there is no room to be seen.
-	constexpr int Plenty=12, Full=24;
+	// A big camp draws fewer, and 16 heads nobody. Beyond that people come the way
+	// the design wants them to: rescued, won over, taken in from other camps.
+	constexpr int Plenty=12, Full=16;
 	constexpr float Room(int Heads) { return std::clamp(float(Full-Heads)/float(Full-Plenty),0.f,1.f); }
 	// Chance a day, once three days have passed since the last group.
 	constexpr float PerDay(const FCamp& C)
 	{
-		return C.Heads<=0 ? 0.f : .4f*std::max(0.f,Score(C)-.5f)*Room(C.Heads);
+		return C.Heads<=0 ? 0.f : .2f*std::max(0.f,Score(C)-.5f)*Room(C.Heads);
 	}
-	constexpr int Together=2;                  // they come in twos
+	constexpr int Together=1;                  // one at a time
 
 	// ── Several players ─────────────────────────────────────────
 	// The design scales the crew down with the number of players. One less for

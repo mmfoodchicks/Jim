@@ -53,7 +53,7 @@ private:
 
 	FName CurrentCategory;
 
-	// The Last Council page sends the choice to the host and shows the answer.
+	// The Council page sends the choice to the host and shows the answer.
 	void HandleCouncilAnswer(const FString& Message, bool bDone);
 	void ShowStoryPage(class UVerticalBox* Body);
 	FDelegateHandle CouncilHandle;
@@ -93,7 +93,7 @@ public:
 
 	UPROPERTY() FName Category;
 	UPROPERTY() FName EntryId;
-	// Non-zero on a Last Council choice (QRStory::Ending) or an order for the
+	// Non-zero on a choice of The Council (QRStory::Ending) or an order for the
 	// last undertaking (UQRStoryDirector::EOrder).
 	UPROPERTY() uint8 Course = 0;
 	UPROPERTY() TWeakObjectPtr<UQRCodexWidget> Owner;

@@ -265,8 +265,9 @@ namespace QRCamp
 			"I said we'd do better on our own. It was me who said it. Then we heard that you'd put it right, and we had a vote, and it was a short one." },
 		{ "Hello? There hasn't been any smoke for days. Does anybody still live here? We could get the fire going, if you don't mind.",
 			"We were after a roof, that's all, and here was a whole camp with nobody in it. We did knock." },
-		{ "We can work. Have you got room for us?",
-			"We went the wrong way for a week. Then somebody with a sled told us where you are." },
+		// Comes alone (QRFind::Together).
+		{ "I can work. Have you got room for one more?",
+			"I went the wrong way for a week. Then somebody with a sled told me where you are." },
 	};
 	static_assert(sizeof(Reasons)/sizeof(Reasons[0])==int(Why::Count));
 	constexpr const WhyRow& Of(Why W) { return Reasons[int(W)<int(Why::Count) ? int(W) : 0]; }

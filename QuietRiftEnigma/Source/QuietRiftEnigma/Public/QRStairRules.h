@@ -11,6 +11,8 @@
 namespace QRStairs
 {
 	inline constexpr double Half = 200.0, Rise = 320.0;
+	// From the middle of somebody on two legs down to the floor they stand on.
+	inline constexpr double SoleCm = 92.5;
 	inline constexpr double LowX = -170.0, LowZ = 20.0, HighX = 177.0, Thick = 20.0;
 
 	struct FAt { double X, Y, Z; };
@@ -95,6 +97,15 @@ namespace QRStairs
 
 	// Somebody further than this from the flight, or whose goal is, has other ways.
 	inline constexpr double NearCm = 1600.0;
+
+	// Somebody whose soles are at Feet, and a thing that stands at Low and ends at High.
+	// Two thirds of a storey either way: a big store on a slope is still in reach.
+	constexpr bool SameFloor(double Feet, double Low, double High)
+	{
+		return Feet > Low - 210.0 && Feet < std::max(High, Low + 210.0);
+	}
+	// From floor to floor down to the lowest: Next is what lies under Z.
+	constexpr double Lower(double Z, double Next) { return Z - Next > 210.0 ? Next : Z; }
 
 	// A ladder: which way it leads from here, and how far one stands from it.
 	constexpr bool ClimbsUp(double FeetOverItsFoot) { return FeetOverItsFoot < Rise * 0.5; }

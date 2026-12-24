@@ -957,9 +957,11 @@ bool UQRDefenceDirector::WayIn(const FRaid& Raid, const FVector& From, const AAc
 {
 	using namespace QRDefenceWork;
 	UWorld* World = GetWorld();
-	const FVector Goal = Store.GetActorLocation();
+	FVector Goal = Store.GetActorLocation();
 	const FVector Out = (From - Goal).GetSafeNormal2D();
 	if (!World || Out.IsNearlyZero()) return false;
+	// The doors of a house are on its lowest floor, wherever the store is.
+	Goal.Z = QRStairs::Street(*World, Goal);
 	// Is there a wall in the way at all?
 	FHitResult Hit;
 	FCollisionQueryParams Query(SCENE_QUERY_STAT(QRRaidWayIn), false, &Store);
@@ -1016,6 +1018,7 @@ void UQRDefenceDirector::PlanWay(const FRaid& Raid, UQRRaidPartyAI& Raider) cons
 	if (Raider.bInside) Raider.Route.Append(Raider.WayOut);
 	Raider.WayOut.Reset();
 	Raider.bInside = false;
+	Raider.bClimbed = false;
 	Raider.bByOpenWay = false;
 	const bool bFresh = FVector::DistSquared2D(From, Goal) > FMath::Square(10000.0);
 	if (Raider.Part == Part::Decoy)

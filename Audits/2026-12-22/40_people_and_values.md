@@ -184,7 +184,7 @@ players, and treat nobody of another camp.
 4. Walk to a wreck beyond 350 m. After a few tries somebody stands beside it, on the ground and
    outside the hull. Talk, recruit, walk home: near the depot they stop following and stay.
 5. Save before the way home and load: they are still there, once.
-6. A camp with fire, food, water, cook and guard: within about a week two strangers come.
+6. A camp with fire, food, water, cook and guard: within about ten days a stranger comes.
    The NEWCOMERS line has nothing under "Missing".
 7. Two players, first night: seven survivors are left. Alone: eight.
 8. Studies tab: three cards with a reason, "Show three other studies" works once, then says
@@ -212,7 +212,7 @@ players, and treat nobody of another camp.
 | Eight axes, points for each deed, 1.5 % a day forgotten | change them by quests alone | `QRCreed` table of deeds |
 | Opinions move mood by +8 to -10 and are a reason to leave from -0.5 on | mood alone | `QRCreedRules.h` |
 | 40 % of the wrecks beyond 350 m, five people in a world | more, or none | `QRFind::Somebody`, `FarCm`, `AtMost` |
-| Strangers in twos, 20 % a day at best, never above 24 heads | off: set the .4f to 0 | `QRFind::PerDay`, `Full`, `Together` |
+| Strangers one at a time, 10 % a day at best, none from 16 heads on (user, 2026-12-24; was twos, 20 %, 24) | off: set the .2f to 0 | `QRFind::PerDay`, `Full`, `Together` |
 | Starters 8, 7, 6, 5 by number of players. The design scales them but the code had 3 to 0, used nowhere | 8 for everybody | `QRFind::Starters` |
 | Surplus survivors leave at the first sunrise | ask the host for the number of players before the world is made | `UQRCampLife::PartWays` |
 | Three studies that stay until one is paid, one change a day | three new ones every day | `QRStudy::OthersADay`, `UQRCampLife::StudyHours` |

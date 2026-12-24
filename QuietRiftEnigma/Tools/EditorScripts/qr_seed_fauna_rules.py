@@ -229,13 +229,17 @@ def _create_rule(biome_tag, roster):
     asset_name = "FR_{}".format(biome_tag)
     asset_path = "{}/{}".format(RULES_DIR, asset_name)
 
+    # A rule that is there gets new values. Deleting it first fails while the
+    # open map still holds it, and then Unreal asks "Overwrite the existing
+    # object?" for every single one. All four fields are set below.
+    rule = None
     if unreal.EditorAssetLibrary.does_asset_exist(asset_path):
-        unreal.EditorAssetLibrary.delete_asset(asset_path)
-
-    factory = unreal.DataAssetFactory()
-    factory.set_editor_property('data_asset_class', unreal.QRFaunaSpawnRule)
-    tools = unreal.AssetToolsHelpers.get_asset_tools()
-    rule = tools.create_asset(asset_name, RULES_DIR, unreal.QRFaunaSpawnRule, factory)
+        rule = unreal.load_asset(asset_path)
+    if not isinstance(rule, unreal.QRFaunaSpawnRule):
+        factory = unreal.DataAssetFactory()
+        factory.set_editor_property('data_asset_class', unreal.QRFaunaSpawnRule)
+        tools = unreal.AssetToolsHelpers.get_asset_tools()
+        rule = tools.create_asset(asset_name, RULES_DIR, unreal.QRFaunaSpawnRule, factory)
     if not rule:
         print("[fauna] failed to create " + asset_path)
         return None
@@ -271,7 +275,7 @@ def _create_rule(biome_tag, roster):
     rule.set_editor_property('max_predator_fraction', 0.25)
 
     unreal.EditorAssetLibrary.save_asset(asset_path)
-    print("[fauna] created {} ({} entries)".format(asset_name, len(entries)))
+    print("[fauna] wrote {} ({} entries)".format(asset_name, len(entries)))
     return rule
 
 
@@ -282,7 +286,7 @@ def run():
     for biome_tag, roster in ROSTERS.items():
         if _create_rule(biome_tag, roster):
             created += 1
-    print("[fauna] done — {} / {} rule assets created".format(created, len(ROSTERS)))
+    print("[fauna] done — {} / {} rule assets written".format(created, len(ROSTERS)))
 
 
 if __name__ == "__main__":

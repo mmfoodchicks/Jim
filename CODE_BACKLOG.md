@@ -121,4 +121,12 @@ Details, sources and proposals: `Audits/2026-12-22/38_last_sweep.md`.
 - [x] 9.24 (report 41) **Posts that wake again, camps that found, move and join**: other camps do nothing to each other and never move, grow a second place or dig in.
 - [x] 9.25 (report 43) **Four more kinds of place**: four kinds of place are never put in the world: rover bay wreck, comms relay, pod banks, abandoned structures.
 
-Left out on purpose: body temperature (user: "Later"); camps that raid each other (user, 2026-12-10); a rover to drive (needs a vehicle model and a play test first).
+Left out on purpose: body temperature (user: "Later"); camps that raid each other (user, 2026-12-10).
+
+## 10. After the first play test (from the review of the decisions, 2026-12-24)
+
+Do not start these before the user has played and says so.
+
+- [ ] 10.1 **Rations, theft and favoritism in the camp**: LD_CIVIC_004 The Fair Share Problem, LD_FARMER_010 Dry Day Rationing, LD_CIVIC_007 Justice After Theft, COND_FAVORITISM. Needs quarrels between two people first. (DECISIONS L1, C11)
+- [ ] 10.2 **Remnant barrier**: the top wall of the design (T6, 5600 HP), a reward for clearing Remnant sites. Needs its model. (DECISIONS B4)
+- [ ] 10.3 **Engine cart, then a rover**: the design's line is hand carry, sled, engine cart, rover. Needs vehicle models. (DECISIONS W5)

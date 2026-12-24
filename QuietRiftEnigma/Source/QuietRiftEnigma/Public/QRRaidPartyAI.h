@@ -157,6 +157,7 @@ public:
 	TArray<FVector> Route;             // where to go, one after the other
 	TArray<FVector> WayOut;            // out of the house: inside, outside
 	bool  bInside = false;             // came through that way
+	bool  bClimbed = false;            // took the stairs; WayOut leads down them first
 	bool  bByOpenWay = false;          // and nothing had to be broken for it
 	int32 StoresTried = 0;
 
@@ -244,6 +245,10 @@ private:
 	// Whom to turn on now, looked up three times a second.
 	AActor* LookForFight();
 	bool AtStore() const;
+	// On the floor their store stands on, not under it or over it.
+	bool OnItsFloor(const AActor& Shelf) const;
+	// Stairs lead on from here to that place.
+	bool StairsTo(const FVector& There) const;
 	// Something is in the way: a wall to break, or a rock to walk round.
 	// True when neither helped for a while.
 	bool Hindered(const FVector& Aim, float DeltaTime);

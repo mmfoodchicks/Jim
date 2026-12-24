@@ -7,9 +7,6 @@
 
 namespace QRStairs
 {
-	// From the middle of somebody on two legs down to the floor they stand on.
-	static constexpr double SoleCm = 92.5;
-
 	static TArray<TWeakObjectPtr<AQRFramePiece>>& Flights()
 	{
 		static TArray<TWeakObjectPtr<AQRFramePiece>> All;
@@ -92,6 +89,23 @@ namespace QRStairs
 			OutAim = One->GetActorTransform().TransformPosition(FVector(Go.X, Go.Y, Go.Z + SoleCm));
 		}
 		return Least < TNumericLimits<double>::Max();
+	}
+
+	double Street(const UWorld& World, const FVector& At)
+	{
+		TArray<FHitResult> Hits;
+		World.LineTraceMultiByObjectType(Hits, At + FVector(0, 0, 60), At - FVector(0, 0, Rise * 4.0),
+			FCollisionObjectQueryParams(ECC_WorldStatic), FCollisionQueryParams(SCENE_QUERY_STAT(QRStairStreet), false));
+		double Z = At.Z;
+		for (const FHitResult& Hit : Hits)
+		{
+			// Floors and the ground. A shelf or a bench is nothing to stand on.
+			const AActor* What = Hit.GetActor();
+			const AQRFramePiece* Piece = Cast<AQRFramePiece>(What);
+			if (Hit.bStartPenetrating || Hit.ImpactNormal.Z < 0.7 || (Piece && !Piece->IsFloor())) continue;
+			Z = Lower(Z, Hit.ImpactPoint.Z);
+		}
+		return Z;
 	}
 
 	bool Reaches(const UWorld* World, const FVector& Here, const FVector& There)

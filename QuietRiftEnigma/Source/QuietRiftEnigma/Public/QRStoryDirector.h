@@ -48,7 +48,7 @@ public:
 	// Fill the replicated board from the last look.
 	void Publish(FQRStoryBoard& Out) const;
 
-	// The Last Council. Course is a QRStory::Ending, or an order for the last
+	// The Council. Course is a QRStory::Ending, or an order for the last
 	// undertaking (EOrder). Returns the sentence to show the player who asked.
 	FString Commit(uint8 Course, bool& bOutDone);
 

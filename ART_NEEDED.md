@@ -43,6 +43,7 @@ stops the game from running. Add a line whenever code ships with a stand-in.
 | `SM_FLR_CRYSTAL_LICHEN`: angular plates, gel along the edges | 0.45 m high | `SM_Shroom_Plate1` |
 | `SM_EQP_WORK_GLOVES`, `SM_FOD_EMBER_LACE`, `SM_FOD_LICHEN_GEL` | in the hand | cloth bundle, jerky strip, nullmint node |
 | Abandoned camp: walls gone grey, a fallen roof, an open crate, a field locker | 8 x 5 m; locker 1 x 2 m | the build pieces for floors, walls and roof set askew, `POI_FoodCrate`; the locker is the wreck hatch |
+| Remnant barrier, the top wall (`CODE_BACKLOG.md` 10.2); engine cart and a rover to drive (10.3) | wall 4 x 3 m; cart about 2 m, rover about 4 m | not in the game yet |
 | Rover bay with a rover in it; relay mast on a slope; pod bank with frost and name tags | 18 m each | `SM_POI_RoverBayWreck`, `SM_POI_CommsRelayDebris`, `SM_POI_CryoPodCluster`, no frost, no tags |
 | Plants on a bed of their own for reed grain, berries, meltpod, nullmint, mawcap, rustcap | as the wild ones, smaller | the shapes of `QRCrop::Plant` |
 | Logs, stone chunks and planks lying on a sled | log 1.2 m, chunk 25 cm, plank 1.5 m | Fab logs and rocks, scaled; the item's own model or a hide roll for the rest |
