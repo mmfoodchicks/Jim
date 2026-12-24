@@ -12,6 +12,11 @@ WHY IT BREAKS
   the only thing that uses ABP_QRPlayer (as its AnimClass), so the broken
   AnimBP loads at every editor start and every Play lists it.
 
+  SINCE 2026-12-24 the MPMECH clips and the dog have their skeletons again
+  (damaged pack files restored, see qr_check_packs.py). fix_dog() then says
+  "nothing to do", and the AnimBP may compile again; the game still does
+  not need it.
+
 WHAT THE GAME ACTUALLY NEEDS
   Nothing from that AnimBP. AQRCharacter animates its third-person body
   (co-op partners + your own shadow) with single-node idle / walk / run
@@ -341,8 +346,8 @@ def run(reset_abp=False):
 
     broken = [a for a in _anims_under(MPMECH_ROOT) if _skeleton_of(a) is None]
     if broken:
-        print("[repair-anims] note: {} MPMECH anim(s) have no skeleton (the pack's "
-              "MESHES folder isn't in the project). Nothing of ours uses them now.".format(len(broken)))
+        print("[repair-anims] note: {} MPMECH anim(s) have no skeleton. Nothing of "
+              "ours uses them; qr_check_packs.run() says whether the pack files are here.".format(len(broken)))
     print("[repair-anims] DONE. Restart the editor, then press Play -- the "
           "'Blueprint Compilation Errors' dialog should be gone.")
     print("[repair-anims] Optional: fix_dog() repairs the colony dog's skeleton.")

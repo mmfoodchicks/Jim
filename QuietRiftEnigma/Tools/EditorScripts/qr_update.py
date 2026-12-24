@@ -97,12 +97,13 @@ PRO = "/Game/QuietRift/Data/Prologue/"
 # after    steps whose run in this call makes this one run again
 # note     what a person does after this step ran
 # maps     True for steps that change a level
+# check    True for steps that only read: nothing to save or restart for
 STEPS = [
     dict(key="packs", group="art",
          title="Restored Fab pack files (read only)",
          calls=[("qr_check_packs.py", "run", {})],
          inputs=["Tools/EditorScripts/qr_pack_files.tsv"],
-         always=True),
+         always=True, check=True),
     dict(key="tables", group="data",
          title="Data tables: recipes, research graph, missions, armory",
          calls=[("qr_import_datatables.py", "run", {"overwrite": True})],
@@ -493,7 +494,8 @@ def run(maps=False, only=None, force=False, dry=False):
             if still:
                 raise RuntimeError("ran, but {} was not made (see the lines above)".format(", ".join(still)))
 
-            ran.add(key)
+            if not step.get("check"):
+                ran.add(key)
             results[key] = ("done", why)
             stamps["steps"][key] = {"sig": sig, "when": time.strftime("%Y-%m-%d %H:%M:%S")}
             if step.get("note"):

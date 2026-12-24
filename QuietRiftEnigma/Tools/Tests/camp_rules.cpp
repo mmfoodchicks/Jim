@@ -114,7 +114,8 @@ int main()
 	{
 		std::set<std::string> Names(std::begin(FirstNames), std::end(FirstNames));
 		assert(int(Names.size()) == NameCount);
-		for (const char* Taken : { "Asha", "Bram", "Cyra", "Dev", "Enna", "Frey", "Goran", "Hale", "Iona", "Tarin", "Marek" })
+		for (const char* Taken : { "Agnieszka", "Craig", "Wanjiru", "Bogdan", "Siobhan", "Hyun-woo", "Rhiannon", "Edson", "Oksana", "Pritam",
+			"Paulette", "Ramon", "Ingunn", "Theo", "Nazli", "Duc", "Khadija", "Farid", "Gintaras", "Desmond" })
 			assert(!Names.count(Taken));
 	}
 	{

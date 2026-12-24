@@ -488,6 +488,7 @@ def test_update(trees):
         check([c[0] for c in ed.calls] == ["qr_check_packs.py"], "second run called {}".format([c[0] for c in ed.calls]))
         check(all(res[k][0] in ("skipped", "waiting") for k in plain if k != "packs"), "second run: {}".format(res))
         check("up to date" in out, "second run does not say 'up to date'")
+        check("Restart the editor" not in out, "a run that only checked asks for a restart")
 
         # a made asset went missing -> only that step, and what depends on it, runs
         ed.assets.discard("/Game/QuietRift/Data/DT_Recipes")

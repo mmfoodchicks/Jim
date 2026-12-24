@@ -37,7 +37,8 @@ ran the pass.
   lists, `--names` finds default names, `--against DIR` shows old beside new.
 - No new named character without the user. Chosen by the user: Director Graeme
   Imrie (was Voss), the ship's crew in `PROLOGUE_DESIGN.md` 2, the moon Semele
-  (was Tharsis IV). Name lists: starter village in `qr_spawn_starter_village.py`,
+  (was Tharsis IV). Name lists: starter village in `qr_spawn_starter_village.py` (eleven of
+  them again in `QRGameMode.cpp`),
   later arrivals in `QRCampRules.h` (names both women and men have), the creator's
   in `QRLookRules.h`. No name is in two of them.
 - The sentence on an item's card is in `DT_ItemText.csv` (read as text at startup).

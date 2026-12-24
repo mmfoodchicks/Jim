@@ -436,9 +436,17 @@ namespace QRAppearance
 	EQRBodyType BodyTypeForName(const FString& Name)
 	{
 		static const TCHAR* const FeminineNames[] = {
+			TEXT("Agnieszka Wrona"), TEXT("Wanjiru Kamau"), TEXT("Siobhan Keane"), TEXT("Rhiannon Pugh"),
+			TEXT("Oksana Hrytsenko"), TEXT("Paulette Gagnon"), TEXT("Ingunn Strand"), TEXT("Nazli Erdem"),
+			TEXT("Khadija Ouazzani"),
+			// Saves from before 24 December 2026.
 			TEXT("Asha"), TEXT("Cyra"), TEXT("Enna"), TEXT("Iona"),
 		};
 		static const TCHAR* const MasculineNames[] = {
+			TEXT("Craig Stubbs"), TEXT("Bogdan Lupu"), TEXT("Hyun-woo Seo"), TEXT("Edson Pacheco"),
+			TEXT("Pritam Gill"), TEXT("Ramon Quispe"), TEXT("Theo Beckford"), TEXT("Duc Truong"),
+			TEXT("Farid Tannous"), TEXT("Gintaras Petkus"), TEXT("Desmond Tull"),
+			// Saves from before 24 December 2026.
 			TEXT("Bram"), TEXT("Dev"), TEXT("Frey"), TEXT("Goran"), TEXT("Hale"),
 			TEXT("Tarin"), TEXT("Marek"),
 		};

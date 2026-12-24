@@ -101,8 +101,9 @@ def _slot_names(mesh):
 
 
 def check_links():
-    """Loads a few restored assets. Returns the list of links that are wrong."""
-    wrong = []
+    """Loads a few restored assets. Returns (links that are wrong, assets that
+    could not be asked)."""
+    wrong, unasked = [], []
 
     def ask(path, question):
         try:
@@ -114,7 +115,7 @@ def check_links():
             if problem:
                 wrong.append("{}: {}".format(path, problem))
         except Exception as exc:  # noqa: BLE001 - a renamed property is not a broken link
-            _log("could not ask {} ({})".format(path, exc))
+            unasked.append("{} ({})".format(path, exc))
 
     for path, want in SLOTS.items():
         def slots(mesh, want=want):
@@ -136,7 +137,7 @@ def check_links():
             have = _name(anim.get_editor_property("skeleton"))
             return "" if have == want else "skeleton is {}, not {}".format(have, want)
         ask(path, clip)
-    return wrong
+    return wrong, unasked
 
 
 def run(deep=False):
@@ -154,9 +155,11 @@ def run(deep=False):
         return False
     if unreal is None:
         return True
-    wrong = check_links()
+    wrong, unasked = check_links()
+    total = len(SLOTS) + len(INSTANCES) + len(CLIPS)
     for line in wrong:
         _log("  wrong link: " + line)
-    if not wrong:
-        _log("links: {} assets asked, none is wrong".format(len(SLOTS) + len(INSTANCES) + len(CLIPS)))
+    for line in unasked:
+        _log("  could not ask: " + line)
+    _log("links: {} of {} assets are linked as they should be".format(total - len(wrong) - len(unasked), total))
     return not wrong

@@ -6,6 +6,7 @@
 2. qr_check_packs.py tells ok / placeholder / missing / different apart,
    and reports a wrong or empty link (stand-in `unreal`)
 3. qr_wire_fab_packs.py does not guess a material and only previews by default
+4. the starter village in C++ and in qr_spawn_starter_village.py share one list of names
 """
 import contextlib
 import hashlib
@@ -123,12 +124,21 @@ def editor(broken):
 
 
 count = sum(len(packs[g]) for g in ("SLOTS", "INSTANCES", "CLIPS"))
-good, _ = quiet(load("qr_check_packs.py", editor(False))["check_links"])
-check(good == [], "sound links reported: {}".format(good))
-wrong, _ = quiet(load("qr_check_packs.py", editor(True))["check_links"])
-check(len(wrong) == count, "{} of {} broken links reported".format(len(wrong), count))
-none, _ = quiet(load("qr_check_packs.py", types.SimpleNamespace(SkeletalMesh=Skeletal, load_asset=lambda p: None))["check_links"])
-check(len(none) == count, "assets that do not load are not reported")
+
+
+def links(unreal):
+    return quiet(load("qr_check_packs.py", unreal)["check_links"])[0]
+
+
+good = links(editor(False))
+check(good == ([], []), "sound links reported: {}".format(good))
+wrong, unasked = links(editor(True))
+check(len(wrong) == count and not unasked, "{} of {} broken links reported".format(len(wrong), count))
+wrong, unasked = links(types.SimpleNamespace(SkeletalMesh=Skeletal, load_asset=lambda p: None))
+check(len(wrong) == count and not unasked, "assets that do not load are not reported")
+# an asset without the property we read: not a wrong link, and not a good one
+wrong, unasked = links(types.SimpleNamespace(SkeletalMesh=Skeletal, load_asset=lambda p: Obj(p)))
+check(not wrong and len(unasked) == count, "a renamed property counts as {} wrong, {} unasked".format(len(wrong), len(unasked)))
 
 # 3. the script that guessed
 wire = load("qr_wire_fab_packs.py", types.SimpleNamespace())
@@ -160,6 +170,17 @@ for mats, want in (([Obj("M_First"), Obj("M_Other")], []), ([Obj("M_First"), Obj
     mesh = Mesh()
     quiet(wire["_wire_mesh_materials"], mesh, mats, False, {"mesh_slots_wired": 0})
     check(mesh.set == want, "materials {} gave {}, expected {}".format([m.get_name() for m in mats], mesh.set, want))
+
+# 4. the village the game spawns uses the names of the editor script, each once
+source = open(os.path.join(PROJECT, "Source", "QuietRiftEnigma", "Private", "QRGameMode.cpp"), encoding="utf-8").read()
+village = load("qr_spawn_starter_village.py", types.SimpleNamespace())["DEFAULT_NAMES"]
+used = []
+for start in ("bool AQRGameMode::SpawnStarterColonist(", "void AQRGameMode::SpawnFieldVeterans("):
+    body = source[source.index(start):]
+    body = body[body.index("Names[]"):]
+    used += re.findall(r'TEXT\("([^"]+)"\)', body[:body.index("}")])
+check(len(used) == 11 and len(set(used)) == 11, "the game spawns {}".format(used))
+check(set(used) <= set(village), "not in the user's list: {}".format(sorted(set(used) - set(village))))
 
 print("pack files: {} rows, {} link checks".format(len(rows), count))
 print("{} FAILED".format(len(fails)) if fails else "all pass")

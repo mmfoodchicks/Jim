@@ -2660,8 +2660,9 @@ bool AQRGameMode::SpawnStarterColonist(int32 Index, const FVector& Center)
 		EQRNPCRole::Guard, EQRNPCRole::Hauler,
 	};
 	static const TCHAR* Names[] = {
-		TEXT("Asha"), TEXT("Bram"), TEXT("Cyra"), TEXT("Dev"),
-		TEXT("Enna"), TEXT("Frey"), TEXT("Goran"), TEXT("Hale"),
+		// The user's list: qr_spawn_starter_village.py, first eight of twenty.
+		TEXT("Agnieszka Wrona"), TEXT("Craig Stubbs"), TEXT("Wanjiru Kamau"), TEXT("Bogdan Lupu"),
+		TEXT("Siobhan Keane"), TEXT("Hyun-woo Seo"), TEXT("Rhiannon Pugh"), TEXT("Edson Pacheco"),
 	};
 
 	const int32 i = Index;
@@ -2711,7 +2712,8 @@ void AQRGameMode::SpawnFieldVeterans(const FVector& Center)
 	for (TActorIterator<AQRNPCColonist> It(W); It; ++It)
 		if (It->Career.bVeteran) return;
 	const EQRNPCRole Crafts[]={EQRNPCRole::Medic,EQRNPCRole::Engineer,EQRNPCRole::Guard};
-	const TCHAR* Names[]={TEXT("Iona"),TEXT("Tarin"),TEXT("Marek")};
+	// Same list, from its far end: a village laid out in the editor starts at the front.
+	const TCHAR* Names[]={TEXT("Khadija Ouazzani"),TEXT("Gintaras Petkus"),TEXT("Desmond Tull")};
 	for (int32 I=0; I<3; ++I)
 	for (int32 Attempt=0; Attempt<12; ++Attempt)
 	{
