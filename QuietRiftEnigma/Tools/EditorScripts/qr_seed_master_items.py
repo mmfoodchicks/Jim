@@ -124,14 +124,15 @@ def run(dry_run=False, overwrite=False):
             skipped += 1
             continue
         if item_id.startswith(SPECIALISED_PREFIXES):
-            print("[master]   {} has no asset — owned by a specialised seeder, skipped".format(item_id))
+            print("[master]   {} — no asset (specialised kind), the game builds it from its row".format(item_id))
             specialised += 1
             continue
 
         csv_cat = (row.get("Category") or "").strip()
         rule = CATEGORY_RULES.get(csv_cat)
         if rule is None:
-            print("[master]   {} — unknown CSV category '{}', skipped".format(item_id, csv_cat))
+            print("[master]   {} — no asset for category '{}', the game builds it from its row".format(
+                item_id, csv_cat))
             unknown += 1
             continue
         bucket, cat_member, mass, stack = rule

@@ -6,6 +6,14 @@ Use only `claude/unreal-cpp-blueprint-catchup-nGaRb`. Check the remote tip and l
 
 Brodey confirmed on 2026-12-14 that the final animals should look photorealistic and move like living creatures. Keep the alien anatomy and species cues in the Visual World Bible and PLANET_MATERIALS_SCIENCE.md. The simplified December rig reel demonstrates motion only. For final art, judge close-up surface detail, weight transfer, breathing, ground contact and reactions to the environment in Unreal under actual gameplay lighting. Check performance at herd scale too.
 
+## 2026-12-24 | Claude | First Unreal build and first `qr_update.run()`; pack materials have lost their textures
+
+The C++ builds in Unreal 5.7.4. `run()` finished in 582 s: 11 steps done, `audio` waits for `qr_synth_prologue_sfx.py`. Read from the user's full log; nothing has been played yet.
+
+- **False alarm, fixed:** 261 lines "the FBX has N UCX hulls but the mesh has no simple collision". The scripts counted boxes, spheres and capsules only; hulls are counted by `get_convex_collision_count`. Fixed in `qr_apply_pbr_manifest.py` (also used by `qr_check_art_collision.py`) and `qr_terrain_devtest.py`. The next `run()` imports art and meshes again because the script changed; that run is the proof that the hulls are there.
+- **Harmless:** "unknown CSV category" for 11 items (the game builds an item without an asset from its row in `DT_Items_Master.csv`); one engine ensure in `BodySetup.cpp` while a mesh was imported over itself; the audio timeouts while the editor was busy.
+- **Open, needs the user's yes (it changes pack files):** the texture links inside the Fab packs' materials are empty. 280 of 315 materials and functions with texture nodes have at least one empty link, and so do all 231 texture values of 60 sampled instances. Links to materials, meshes and parents are intact. The copies in commit `21d2cd46` (13 May, under `Content/Fabs/<Pack>`) still have them: 228 of the same 231. The damaged files came in with `71cd2add` (11 June), when the packs moved to the content root. No May copy: German_Shepherd_3D_Model (the dog), DeadBodies_Poses_nikoff, DynamicFalling, FogArea. The restored files point at `/Game/Fabs/<Pack>`, so every restored pack needs a line under `[CoreRedirects]` in `DefaultEngine.ini` (six have one). Villagers are not affected: `qr_setup_characters.py` builds its own materials from the textures.
+
 ## 2026-12-22 | Claude | Core gameplay pass, co-op, power, main story (save v16)
 
 First commit `4a068968`; everything on the branch after `0099a3c3` (the last build known to compile in Visual Studio) belongs to it. Type-checked offline, 0 errors; all rule tests in `Tools/Tests` pass. **Not built in Unreal and not played.** Every system below needs its first PIE run; the check lists are in the reports.

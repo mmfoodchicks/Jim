@@ -472,13 +472,17 @@ def _catalog():
 
 
 def _simple_collision_count(mesh):
-    for get in (lambda: unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem)
-                .get_simple_collision_count(mesh),
-                lambda: unreal.EditorStaticMeshLibrary.get_simple_collision_count(mesh)):
+    """Boxes, spheres, capsules and convex hulls: the engine counts the hulls
+    apart, and hulls are what an FBX's UCX_ meshes become."""
+    for owner in (lambda: unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem),
+                  lambda: unreal.EditorStaticMeshLibrary):
         try:
-            return int(get())
+            counts = [int(owner().get_simple_collision_count(mesh)),
+                      int(owner().get_convex_collision_count(mesh))]
         except Exception:
             continue
+        if max(counts) >= 0:
+            return sum(max(c, 0) for c in counts)
     return -1          # unknown: trust the FBX's UCX hulls
 
 

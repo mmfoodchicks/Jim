@@ -177,13 +177,20 @@ def _mesh_sub():
 
 
 def simple_collision_count(mesh):
-    sub = _mesh_sub()
-    for owner in (sub, getattr(unreal, "EditorStaticMeshLibrary", None)):
-        if owner is not None and hasattr(owner, "get_simple_collision_count"):
-            try:
-                return int(owner.get_simple_collision_count(mesh))
-            except Exception:
-                pass
+    """Every collision shape a pawn can stop at, -1 when the editor can't say.
+    get_simple_collision_count leaves convex hulls out (boxes, spheres and
+    capsules only) and a UCX_ hull always imports as a convex one, so the two
+    counts are added."""
+    for owner in (_mesh_sub(), getattr(unreal, "EditorStaticMeshLibrary", None)):
+        if owner is None:
+            continue
+        try:
+            counts = [int(owner.get_simple_collision_count(mesh)),
+                      int(owner.get_convex_collision_count(mesh))]
+        except Exception:
+            continue
+        if max(counts) >= 0:
+            return sum(max(c, 0) for c in counts)
     return -1
 
 
